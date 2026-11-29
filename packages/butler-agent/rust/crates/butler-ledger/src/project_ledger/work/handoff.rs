@@ -1,4 +1,3 @@
-//! Moving a handoff binding preserves earlier Work and its delegated owner.
 use super::codec::Snapshot;
 use serde_json::Value;
 

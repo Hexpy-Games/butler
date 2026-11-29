@@ -53,8 +53,9 @@ impl ProjectWorkRepository {
         Ok(self.require_current(&target_id).await?.view)
     }
 
-    /// The plan updates on the scope's current Work, or on a new Work opened
-    /// for it (abandoning the session's previous head).
+    /// The plan updates on the scope's current Work, or opens a new Work.
+    /// Opening calls `retire_priors` to clear the previous head and current-turn
+    /// bindings on prior Work, and abandon open Work without a steward owner.
     async fn replace_plan_updates(
         &self,
         command: &ReplacePlanCommand,
