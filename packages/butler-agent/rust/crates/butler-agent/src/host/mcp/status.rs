@@ -19,14 +19,10 @@ pub(super) async fn text(data_root: &Path) -> Result<String, crate::host::HostEr
     let telemetry = operations::read_prompt_cache_telemetry(data_root, Some(now_ms - 86_400_000.0));
     let control = models.render_text(&telemetry, None);
     let counts = operations::read_mcp_task_counts(data_root);
-    let mut hot_files = 0_usize;
-    if let Ok(mut entries) = tokio::fs::read_dir(data_root.join("cognition/memory/hot")).await {
-        while let Ok(Some(entry)) = entries.next_entry().await {
-            if entry.file_name().to_string_lossy().ends_with(".md") {
-                hot_files += 1;
-            }
-        }
-    }
+    let hot_root = data_root.to_path_buf();
+    let hot_files = tokio::task::spawn_blocking(move || hot_cache_files(&hot_root))
+        .await
+        .unwrap_or_default();
     let uptime_root = data_root.to_path_buf();
     let uptime = tokio::task::spawn_blocking(move || uptime(&uptime_root))
         .await
@@ -35,6 +31,25 @@ pub(super) async fn text(data_root: &Path) -> Result<String, crate::host::HostEr
         "Uptime: {}\n{}\nTasks: {} total ({} running, {} done, {} failed)\nContext: native-local session state\nHot cache: {} files",
         uptime, control, counts.total, counts.running, counts.done, counts.failed, hot_files,
     ))
+}
+
+/// Markdown files of the active generation's hot cache; zero while no
+/// generation is published.
+fn hot_cache_files(data_root: &Path) -> usize {
+    let paths = butler_memory::cognition::CognitionPathEnvironment {
+        cognition_home: std::env::var("BUTLER_COGNITION_HOME").ok(),
+        memory_home: std::env::var("BUTLER_COGNITION_MEMORY_HOME").ok(),
+    };
+    let Ok(generation) = butler_memory::cognition::resolve_active_generation(data_root, &paths)
+    else {
+        return 0;
+    };
+    std::fs::read_dir(generation.root.join("hot")).map_or(0, |entries| {
+        entries
+            .filter_map(Result::ok)
+            .filter(|entry| entry.file_name().to_string_lossy().ends_with(".md"))
+            .count()
+    })
 }
 
 fn uptime(data_root: &Path) -> String {
