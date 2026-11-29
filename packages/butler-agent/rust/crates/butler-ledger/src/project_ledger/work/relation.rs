@@ -99,7 +99,7 @@ impl ProjectWorkRepository {
     }
 
     /// The session's Work among `hints` (or all Work), read once each.
-    async fn session_works(
+    pub(super) async fn session_works(
         &self,
         session_id: &str,
         hints: Option<&[String]>,
@@ -334,7 +334,7 @@ impl ProjectWorkRepository {
     }
 }
 
-fn is_session_head(work: &Snapshot) -> bool {
+pub(super) fn is_session_head(work: &Snapshot) -> bool {
     work.manifest.get("sessionHead").and_then(Value::as_bool) == Some(true)
 }
 

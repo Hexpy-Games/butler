@@ -105,10 +105,12 @@ impl AppApplication {
             let now_db = now.clone();
             let text = prepared.text.clone();
             let controls_json = stringify(&controls_value)?;
+            let subscribers = self.subscribers.clone();
             self.storage
                 .execute(move |connection| {
                     accept_turn(
                         connection,
+                        &subscribers,
                         &claim_db,
                         &turn_db,
                         &message_db,

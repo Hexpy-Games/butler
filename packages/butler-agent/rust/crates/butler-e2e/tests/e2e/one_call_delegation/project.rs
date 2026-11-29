@@ -6,23 +6,33 @@ use tokio::io::AsyncReadExt;
 #[tokio::test]
 async fn project_parent_and_ledger_steward_settle_in_one_call() -> Result<(), HarnessError> {
     butler_e2e::gate!();
-    project_flow(false, false).await
+    project_flow(false, false, false).await
 }
 
 #[tokio::test]
 async fn project_plan_survives_crash_and_journal_replay_without_duplicates()
 -> Result<(), HarnessError> {
     butler_e2e::gate!();
-    project_flow(true, false).await
+    project_flow(true, false, false).await
 }
 
 #[tokio::test]
 async fn project_result_outbox_retries_settlement_after_restart() -> Result<(), HarnessError> {
     butler_e2e::gate!();
-    project_flow(false, true).await
+    project_flow(false, true, false).await
 }
 
-async fn project_flow(crash: bool, settle_crash: bool) -> Result<(), HarnessError> {
+#[tokio::test]
+async fn superseded_interrupted_turn_and_unowned_work_settle() -> Result<(), HarnessError> {
+    butler_e2e::gate!();
+    project_flow(true, false, true).await
+}
+
+async fn project_flow(
+    crash: bool,
+    settle_crash: bool,
+    supersede: bool,
+) -> Result<(), HarnessError> {
     let barrier = tokio::net::TcpListener::bind("127.0.0.1:0").await?;
     let (url, script, server) = stub::start().await?;
     let mut setup = Setup::new("ONE-CALL-PROJECT")?
@@ -49,9 +59,62 @@ async fn project_flow(crash: bool, settle_crash: bool) -> Result<(), HarnessErro
     std::fs::write(workspace.join("source.txt"), "source evidence")?;
     bind_epic(&s, &script, &project, &chat).await?;
     let accepted = s.gw.say(&chat, stub::REQUEST).await?;
-    let turn = s.gw.accepted_turn(&accepted).await?;
+    let mut turn = s.gw.accepted_turn(&accepted).await?;
+    let mut expected_counts = (1, 1, 2);
+    if supersede {
+        let first = turn;
+        crash_plan(&mut s, &barrier, &project, &first, &chat, true).await?;
+        let first_work = parent_manifest(&s, &project, &first)?["workId"].clone();
+        turn = s.gw.say_turn(&chat, stub::REQUEST).await?;
+        crash_plan(&mut s, &barrier, &project, &turn, &chat, false).await?;
+
+        let db = rusqlite::Connection::open(s.sandbox.data.join("agent-runtime/btcc.sqlite"))?;
+        let (first_state, second_state): (String, String) = db.query_row(
+            "SELECT (SELECT semantic_state FROM btcc_turns WHERE turn_id=?1),
+                    (SELECT semantic_state FROM btcc_turns WHERE turn_id=?2)",
+            [&first, &turn],
+            |row| Ok((row.get(0)?, row.get(1)?)),
+        )?;
+        assert_eq!(first_state, "cancelled");
+        let conversation =
+            rusqlite::Connection::open(s.sandbox.data.join("runtime/conversation-store.sqlite"))?;
+        let status: String = conversation.query_row(
+            "SELECT status FROM conversation_turns WHERE id=?1",
+            [&first],
+            |row| row.get(0),
+        )?;
+        assert_eq!(status, "aborted");
+        let interrupted =
+            s.gw.wait_terminal(&chat, &first, Duration::from_secs(30))
+                .await?;
+        assert_eq!(interrupted["state"], "failed", "{interrupted}");
+        assert_eq!(
+            interrupted["safe_error_code"], "turn_interrupted",
+            "{interrupted}"
+        );
+        let retry =
+            s.gw.post(&format!("/turns/{first}/retry"), json!({}))
+                .await?;
+        assert_ne!(retry.status, 202, "{retry:?}");
+        let manifest = parent_manifest(&s, &project, &first)?;
+        assert_eq!(
+            (manifest["workId"].clone(), &manifest["status"]),
+            (first_work, &json!("abandoned"))
+        );
+        assert_eq!(second_state, "admitted");
+        let latest =
+            s.gw.wait_terminal(&chat, &turn, Duration::from_secs(30))
+                .await?;
+        assert_eq!(latest["retryable"], true, "{latest}");
+        expected_counts = (1, 2, 3);
+    } else if crash {
+        crash_plan(&mut s, &barrier, &project, &turn, &chat, false).await?;
+    }
     if crash {
-        crash_plan(&mut s, &barrier, &project, &turn, &chat).await?;
+        let retry =
+            s.gw.post(&format!("/turns/{turn}/retry"), json!({}))
+                .await?;
+        assert_eq!(retry.status, 202, "{retry:?}");
     }
     tokio::time::timeout(Duration::from_secs(30), script.held.acquire())
         .await
@@ -86,7 +149,7 @@ async fn project_flow(crash: bool, settle_crash: bool) -> Result<(), HarnessErro
     }
     wait_answer(&s, &chat).await?;
     verify_public_records(&s, &project, &active).await?;
-    verify_project(&s, &script, &project, &turn)?;
+    verify_project(&s, &script, &project, &turn, expected_counts)?;
     assert_eq!(
         std::fs::read_to_string(workspace.join("evidence.txt"))?,
         "verified"
@@ -194,6 +257,7 @@ fn verify_project(
     script: &stub::Script,
     project: &str,
     turn: &str,
+    expected_counts: (i64, i64, i64),
 ) -> Result<(), HarnessError> {
     let manifest = parent_manifest(s, project, turn)?;
     assert_eq!(manifest["status"], "completed", "{manifest}");
@@ -202,7 +266,10 @@ fn verify_project(
     assert_eq!(manifest["dispositionRevision"], 1);
     let db = rusqlite::Connection::open(s.sandbox.data.join("agent-runtime/btcc.sqlite"))?;
     let counts: (i64, i64, i64) = db.query_row("SELECT (SELECT count(*) FROM btcc_subsession_delegations), (SELECT count(*) FROM btcc_guided_tool_calls WHERE tool_name='delegate_to_steward'), (SELECT count(*) FROM btcc_guided_works WHERE scope_kind='project')", [], |row| Ok((row.get(0)?,row.get(1)?,row.get(2)?)))?;
-    assert_eq!(counts, (1, 1, 2), "One Ledger parent and one Ledger child");
+    assert_eq!(
+        counts, expected_counts,
+        "One Ledger parent and one Ledger child"
+    );
     let (child_scope, acknowledgement): (String, String) = db.query_row("SELECT w.scope_kind,c.result_json FROM btcc_subsession_delegations d JOIN btcc_guided_works w ON w.work_id=d.root_work_id JOIN btcc_guided_tool_calls c ON c.tool_name='record_work_disposition' AND json_extract(c.result_json,'$.already_settled')=1", [], |row| Ok((row.get(0)?,row.get(1)?)))?;
     assert_eq!(child_scope, "project");
     assert_eq!(
@@ -227,6 +294,7 @@ async fn crash_plan(
     project: &str,
     turn: &str,
     chat: &str,
+    keep_barrier: bool,
 ) -> Result<(), HarnessError> {
     let (mut socket, _) = tokio::time::timeout(Duration::from_secs(30), barrier.accept())
         .await
@@ -238,17 +306,15 @@ async fn crash_plan(
     let before = parent_manifest(s, project, turn)?;
     assert_eq!(before["status"], "open");
     assert_eq!(before["planRevision"], 1);
-    s.agent.launch.remove_env("BUTLER_E2E_HANDOFF_PLAN_BARRIER");
+    if !keep_barrier {
+        s.agent.launch.remove_env("BUTLER_E2E_HANDOFF_PLAN_BARRIER");
+    }
     s.crash_and_restart().await?;
     let interrupted =
         s.gw.wait_terminal(chat, turn, Duration::from_secs(30))
             .await?;
     assert_eq!(interrupted["state"], "failed", "{interrupted}");
     assert_eq!(parent_manifest(s, project, turn)?["status"], "open");
-    let retry =
-        s.gw.post(&format!("/turns/{turn}/retry"), json!({}))
-            .await?;
-    assert_eq!(retry.status, 202, "{retry:?}");
     Ok(())
 }
 

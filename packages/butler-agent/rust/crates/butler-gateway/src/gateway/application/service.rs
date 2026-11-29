@@ -375,8 +375,13 @@ pub(super) fn assert_scope(
     Ok(())
 }
 
+#[expect(
+    clippy::too_many_arguments,
+    reason = "one dispatch call with its event subscribers"
+)]
 pub(super) fn accept_turn(
     db: &mut Connection,
+    subscribers: &events::EventSubscribers,
     claim: &QueueClaim,
     turn_id: &str,
     message_id: &str,
@@ -396,6 +401,39 @@ pub(super) fn accept_turn(
         }
     }
     tx.execute("INSERT INTO turns(id,chat_id,state,safe_status_label,retryable,cancellable,attempt,execution_controls_json,created_at,updated_at) VALUES(?1,?2,'accepted','Accepted',0,0,1,?3,?4,?4)",params![turn_id,claim.chat_id,controls_json,now]).map_err(AppStorageError::sqlite)?;
+    let sources: Vec<String> = tx.prepare(
+        "SELECT id FROM turns WHERE chat_id=?1 AND id<>?2 AND state='failed' AND safe_error_code=?3 AND retryable=1",
+    ).map_err(AppStorageError::sqlite)?
+        .query_map(
+            params![claim.chat_id, turn_id, retry::INTERRUPTED_TURN_CODE],
+            |row| row.get(0),
+        )
+        .map_err(AppStorageError::sqlite)?
+        .collect::<Result<Vec<_>, _>>()
+        .map_err(AppStorageError::sqlite)?;
+    for source in sources {
+        tx.execute("UPDATE turns SET retryable=0 WHERE id=?1", [&source])
+            .map_err(AppStorageError::sqlite)?;
+        tx.execute("UPDATE messages SET retryable=0,retry_mode=NULL,retry_with_current_controls=0 WHERE turn_id=?1 AND chat_id=?2 AND role='assistant' AND status='failed'", params![source, claim.chat_id])
+            .map_err(AppStorageError::sqlite)?;
+        let turn = read_model::exact_turn(&tx, &source)?;
+        let target = Some(source.as_str());
+        let payload = map(&json!({"turn":turn}))?;
+        let kind = "turn.state_changed";
+        events::append(&tx, subscribers, kind, target, payload, now)?;
+        let mut statement = tx.prepare("SELECT id FROM messages WHERE turn_id=?1 AND chat_id=?2 AND role='assistant' AND status='failed'").map_err(AppStorageError::sqlite)?;
+        let ids: Vec<String> = statement
+            .query_map(params![source, claim.chat_id], |row| row.get(0))
+            .map_err(AppStorageError::sqlite)?
+            .collect::<Result<Vec<_>, _>>()
+            .map_err(AppStorageError::sqlite)?;
+        for id in ids {
+            let message = read_model::exact_message(&tx, &claim.chat_id, &id)?;
+            let payload = map(&json!({"message":message}))?;
+            let kind = "message.updated";
+            events::append(&tx, subscribers, kind, target, payload, now)?;
+        }
+    }
     let content: Option<String> = tx
         .query_row(
             "SELECT content_parts_json FROM session_queued_messages WHERE id=?1",

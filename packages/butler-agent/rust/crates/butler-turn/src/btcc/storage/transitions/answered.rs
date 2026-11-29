@@ -22,9 +22,7 @@ pub(in crate::btcc::storage) fn settled_turns(
          WHERE session_id=?1 AND semantic_state='admitted' AND suspension_reason='waiting_for_worker' ORDER BY rowid",
     ).map_err(StorageError::sqlite)?;
     let waiting = waiting
-        .query_map([session_id], |row| {
-            Ok((row.get::<_, String>(0)?, row.get::<_, i64>(1)?))
-        })
+        .query_map([session_id], |row| Ok((row.get(0)?, row.get(1)?)))
         .map_err(StorageError::sqlite)?;
     let mut own = db
         .prepare(concat!(
@@ -42,7 +40,7 @@ pub(in crate::btcc::storage) fn settled_turns(
         .map_err(StorageError::sqlite)?;
     let mut turns = Vec::new();
     for parent in waiting {
-        let (turn_id, parent_rowid) = parent.map_err(StorageError::sqlite)?;
+        let (turn_id, parent_rowid): (String, i64) = parent.map_err(StorageError::sqlite)?;
         let relations =
             parent_relations(&mut own, &mut earlier, session_id, &turn_id, parent_rowid)?;
         if relations.iter().any(|(_, owes, _)| *owes) {
@@ -82,6 +80,16 @@ pub(in crate::btcc::storage) fn settled_turns(
                     .map(|(_, id, _)| id),
             });
         }
+    }
+    let mut superseded = db.prepare("SELECT turn_id FROM btcc_turns WHERE session_id=?1 AND semantic_state IN ('admitted','delivery_committed') AND semantic_state='admitted' AND suspension_reason IS NULL AND rowid<(SELECT MAX(rowid) FROM btcc_turns WHERE session_id=?1) ORDER BY rowid").map_err(StorageError::sqlite)?;
+    let mut rows = superseded
+        .query([session_id])
+        .map_err(StorageError::sqlite)?;
+    while let Some(row) = rows.next().map_err(StorageError::sqlite)? {
+        turns.push(SettledTurn {
+            turn_id: row.get(0).map_err(StorageError::sqlite)?,
+            answer_turn_id: None,
+        });
     }
     Ok(turns)
 }
@@ -152,7 +160,11 @@ pub(in crate::btcc::storage) fn waiting_sessions(
     let mut waiting = db
         .prepare(
             "SELECT DISTINCT session_id FROM btcc_turns INDEXED BY idx_btcc_turns_worker_waiting
-         WHERE semantic_state='admitted' AND suspension_reason='waiting_for_worker'",
+         WHERE semantic_state='admitted' AND suspension_reason='waiting_for_worker'
+         UNION
+         SELECT t.session_id FROM btcc_turns t WHERE t.semantic_state IN ('admitted','delivery_committed')
+         AND t.semantic_state='admitted' AND t.suspension_reason IS NULL
+         AND EXISTS(SELECT 1 FROM btcc_turns n WHERE n.session_id=t.session_id AND n.rowid>t.rowid)",
         )
         .map_err(StorageError::sqlite)?;
     waiting
@@ -174,11 +186,13 @@ pub(in crate::btcc::storage) fn close_settled(
             continue;
         };
         if parent.semantic_state != TurnSemanticState::Admitted
-            || parent.suspension != Some(SuspensionReason::WaitingForWorker)
+            || parent.suspension == Some(SuspensionReason::AuthorityPending)
         {
             continue;
         }
-        if let Some(answer_id) = &s.answer_turn_id {
+        if parent.suspension == Some(SuspensionReason::WaitingForWorker)
+            && let Some(answer_id) = &s.answer_turn_id
+        {
             let answer = hydration::find_turn(&tx, answer_id)?;
             if let Some(answer) = answer
                 && answer.semantic_state == TurnSemanticState::Delivered
@@ -273,7 +287,8 @@ fn close_unanswered_parent(tx: &Transaction<'_>, parent: &TurnRecord) -> Storage
         .execute(
             "UPDATE btcc_turns SET semantic_state='cancelled', final_disposition='cancelled', suspension_reason=NULL,
              active_checkpoint_id=NULL, authority_continuation_json=NULL, revision=?1, execution_fence=execution_fence+1
-             WHERE turn_id=?2 AND revision=?3 AND semantic_state='admitted' AND suspension_reason='waiting_for_worker'",
+             WHERE turn_id=?2 AND revision=?3 AND semantic_state='admitted'
+             AND (suspension_reason IS NULL OR suspension_reason='waiting_for_worker')",
             params![parent.revision + 1, parent.turn_id, parent.revision],
         )
         .map_err(StorageError::sqlite)?;

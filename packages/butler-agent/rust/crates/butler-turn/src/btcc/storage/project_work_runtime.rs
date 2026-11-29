@@ -21,7 +21,7 @@ use crate::btcc::work::{
 use crate::btcc::work::{OriginalRequest, WorkResultFact, WorkTurnScope, WorkView};
 use crate::btcc::{BtccError, PortFuture};
 
-use super::{BtccStorage, StorageError, StorageResult};
+use super::{BtccStorage, StorageError, StorageResult, work::STEWARD_OWNED_WORKS_SQL};
 
 /// The SQLite project Work runtime: projection, results and legacy import.
 #[derive(Clone)]
@@ -91,6 +91,21 @@ impl ProjectWorkRuntimeProjection for SqliteProjectWorkRuntime {
         Box::pin(async move {
             self.read(move |db| projection::result_facts(db, &work_id))
                 .await
+        })
+    }
+    fn steward_owned_works(&self, session_id: String) -> PortFuture<'_, Vec<String>> {
+        Box::pin(async move {
+            self.read(move |db| {
+                let mut statement = db.prepare(&format!(
+                    "SELECT DISTINCT json_extract(d.packet_json,'$.parent_work_ref.work_id') {STEWARD_OWNED_WORKS_SQL}
+                     AND json_extract(d.packet_json,'$.parent_work_ref.work_id') IS NOT NULL"
+                )).map_err(StorageError::sqlite)?;
+                statement
+                    .query_map([session_id], |row| row.get(0))
+                    .map_err(StorageError::sqlite)?
+                    .collect::<Result<Vec<_>, _>>()
+                    .map_err(StorageError::sqlite)
+            }).await
         })
     }
     fn operation_recorded_at(

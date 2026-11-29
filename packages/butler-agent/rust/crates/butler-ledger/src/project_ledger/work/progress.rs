@@ -85,10 +85,15 @@ impl ProjectWorkRepository {
                 .await;
         }
         let (current, opening) = self.opening_work(command, identity, &at).await?;
-        let mut leading = Vec::new();
-        if let Some(prior) = relation.head {
-            leading.push(self.abandon_prior_head(&prior, identity, &at).await?);
-        }
+        let leading = self
+            .retire_priors(
+                &scope.session_id,
+                &scope.turn_id,
+                &current.view.work_id,
+                identity,
+                &at,
+            )
+            .await?;
         self.plan_updates(PlanUpdatesInput {
             current: &current,
             command,
