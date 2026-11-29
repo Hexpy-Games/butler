@@ -219,13 +219,17 @@ async fn deleted_turn_handoff_is_reclaimed_without_restart() -> Result<(), Harne
     let db = butler_platform::sqlite::open(s.sandbox.data.join("app-server/butler-client.sqlite"))?;
     db.execute("INSERT INTO turns(id,chat_id,state,safe_status_label,created_at,updated_at) VALUES('abandoned',?1,'failed','Failed','2026-01-01','2026-01-01')", [&chat])?;
     drop(db);
-    let orphan = s.sandbox.data.join(MESSAGE_HANDOFFS).join("abandoned");
-    std::fs::create_dir_all(&orphan)?;
+    let handoffs = s.sandbox.data.join(MESSAGE_HANDOFFS);
+    let orphan = handoffs.join("abandoned");
+    // Publish like the product: build under an ignored `.handoff.` name, then rename into place.
+    let building = handoffs.join(".handoff.abandoned.tmp");
+    std::fs::create_dir_all(&building)?;
     std::fs::write(
-        orphan.join(".turn"),
+        building.join(".turn"),
         serde_json::to_vec(&json!({"turn":"abandoned","child_session":null}))?,
     )?;
-    std::fs::write(orphan.join("copy"), "Never attached")?;
+    std::fs::write(building.join("copy"), "Never attached")?;
+    butler_platform::secure_fs::rename(&building, &orphan)?;
     let deleted =
         s.gw.delete(&format!("/sessions/{chat}?permanent=true"))
             .await?;
