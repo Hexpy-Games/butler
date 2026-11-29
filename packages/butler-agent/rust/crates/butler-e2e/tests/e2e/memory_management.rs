@@ -17,7 +17,7 @@ const ORPHAN: &str = "00000000-0000-4000-8000-000000000333";
 const RETIRED: &str = "00000000-0000-4000-8000-000000000444";
 const MIGRATED: &str = "00000000-0000-4000-8000-000000000555";
 /// The pre-generation layout as an old folder holds it: removable name, seeded file.
-const OLD_LAYOUT: [(&str, &str); 7] = [
+const OLD_LAYOUT: [(&str, &str); 8] = [
     ("db", "db/graph.sqlite"),
     ("hot", "hot/cache.md"),
     ("conversations", "conversations/old.jsonl"),
@@ -25,6 +25,7 @@ const OLD_LAYOUT: [(&str, &str); 7] = [
     ("logs", "logs/old.jsonl.gz"),
     ("user-profile.md", "user-profile.md"),
     ("sleep-cycle-summary.jsonl", "sleep-cycle-summary.jsonl"),
+    ("metadata.sqlite", "metadata.sqlite"),
 ];
 
 fn sql_count(path: &Path, sql: &str) -> i64 {

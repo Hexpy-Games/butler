@@ -6,8 +6,7 @@ use serde_json::{Map, Value, json};
 use tokio_util::sync::CancellationToken;
 
 use butler_memory::cognition::{
-    CycleEventSink, KnowHowService, LegacyMetadataIntegrityService, MemoryHealthService, Phase,
-    PhaseError, PhaseExecutor,
+    CycleEventSink, KnowHowService, MemoryHealthService, Phase, PhaseError, PhaseExecutor,
 };
 use butler_runtime::operations::CycleMetrics;
 
@@ -31,7 +30,6 @@ pub(in crate::host) struct CyclePhases {
     pub(in crate::host) briefing: Arc<BriefingGeneration>,
     pub(in crate::host) patterns: Arc<butler_memory::cognition::PatternExtractionService>,
     pub(in crate::host) profile: Arc<ProfileConsolidation>,
-    pub(in crate::host) legacy_metadata: Arc<LegacyMetadataIntegrityService>,
     pub(in crate::host) knowhow: Arc<KnowHowService>,
     pub(in crate::host) health: Arc<MemoryHealthService>,
 }
@@ -48,17 +46,6 @@ impl PhaseExecutor for CyclePhases {
                 Phase::Preflight => Ok(butler_core::json::json_object!({ "ok": true })),
                 Phase::FeedbackTriage => self.profile.feedback_triage(cancellation).await,
                 Phase::ProfileConsolidation => self.profile.consolidate(run_id, cancellation).await,
-                Phase::MemoryMetadataIntegrity => self
-                    .legacy_metadata
-                    .check()
-                    .await
-                    .map(|report| {
-                        butler_core::json::json_object!({
-                            "chunk_count": report.chunk_count,
-                            "missing_feedback_refs_count": report.missing_feedback_refs_count,
-                        })
-                    })
-                    .map_err(cognition_phase_error),
                 Phase::SourceQualityAggregation => self
                     .knowhow
                     .aggregate_and_rebuild()
