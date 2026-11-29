@@ -443,6 +443,7 @@ impl AppServerOwners {
         Ok(AppSetup::start(AppSetupParts {
             computer_memory: Arc::new(ComputerMemory {
                 conversations: runtime.conversations.clone(),
+                observer: runtime.conversation_observer.clone(),
                 rules: runtime.memory_writes.clone(),
                 profile: runtime.profile.clone(),
                 reads: runtime.memory_reads.clone(),

@@ -306,6 +306,11 @@ pub fn login_shell(
     }
 }
 
+/// Keeps `path` (a computer's PATH) ahead of whatever the login profile sets.
+pub fn keep_path_first(environment: &mut HashMap<String, String>, path: &str) {
+    shell::keep_path_first(environment, path);
+}
+
 /// Read-only shell with denied private roots and an explicit project exception.
 pub fn login_shell_contained(
     command: &str,

@@ -340,10 +340,9 @@ impl AgentRuntime {
             factory,
             environment.model_route_retry_base_ms,
         );
-        let bindings = stores.bindings.clone();
         let conversations = Arc::new(stores.conversations.clone());
         let progress = StorageProgressPublication::new(stores.btcc.clone());
-        let memory_consumer = memory_sync.consumer();
+        let (bindings, memory_consumer) = (stores.bindings.clone(), memory_sync.consumer());
         let owner = Arc::new(RuntimeOwners {
             stores,
             project_work,
@@ -359,7 +358,7 @@ impl AgentRuntime {
             memory_recall: reads.recall.clone(),
             conversation_reference: reads.reference.clone(),
             conversation_tools: reads.tools.clone(),
-            observer,
+            observer: observer.clone(),
             plans,
             command,
             commands,
@@ -393,6 +392,7 @@ impl AgentRuntime {
             thinking: repositories.thinking.clone(),
             answer_drafts: repositories.answer_drafts.clone(),
             conversations,
+            conversation_observer: observer,
             image_files,
             authority,
             project_ledger,
