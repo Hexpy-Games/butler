@@ -229,7 +229,7 @@ async fn deleted_turn_handoff_is_reclaimed_without_restart() -> Result<(), Harne
         serde_json::to_vec(&json!({"turn":"abandoned","child_session":null}))?,
     )?;
     std::fs::write(building.join("copy"), "Never attached")?;
-    std::fs::rename(&building, &orphan)?;
+    butler_platform::secure_fs::rename(&building, &orphan)?;
     let deleted =
         s.gw.delete(&format!("/sessions/{chat}?permanent=true"))
             .await?;
