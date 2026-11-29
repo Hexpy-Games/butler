@@ -234,18 +234,18 @@ export function frameRequest(page: ElectronPage) {
 }
 
 export async function requestFramed(page: ElectronPage): Promise<RequestFrame> {
-  const measure = `(${requestFrame})(${JSON.stringify({ selectors: requestSelectors, mode: "measure" })})`;
-  let cause: unknown;
+  const check = `(${requestFrame})(${JSON.stringify({ selectors: requestSelectors, mode: "check" })})`;
   try {
-    await page.waitForFunction(requestFrame, { selectors: requestSelectors, mode: "check" });
-  } catch (error) {
-    cause = error;
-  }
-  const measured = await page.expression<{ frame: RequestFrame | null }>(measure).catch(() => null);
-  if (cause || !measured?.frame) {
+    return await until(async () => {
+      await frameRequest(page);
+      await page.expression("new Promise(done => requestAnimationFrame(() => requestAnimationFrame(() => done(true))))");
+      return page.expression<RequestFrame | null>(check);
+    }, "chat request framing", 30_000);
+  } catch (cause) {
+    const measure = `(${requestFrame})(${JSON.stringify({ selectors: requestSelectors, mode: "measure" })})`;
+    const measured = await page.expression(measure).catch(() => null);
     throw new Error(`Chat request framing failed: ${JSON.stringify(measured)}`, { cause });
   }
-  return measured.frame;
 }
 
 export async function pendingZip(page: ElectronPage, words: Demo, locale: Locale) {
