@@ -60,9 +60,7 @@ pub(super) fn scratch_environment(
 ) -> Result<HashMap<String, String>, CommandError> {
     let mut env = butler_platform::command_sandbox::tool_environment(host);
     env.extend(computer.clone());
-    if let Some(path) = computer.get("PATH").filter(|path| !path.is_empty()) {
-        butler_platform::command_sandbox::keep_path_first(&mut env, path);
-    }
+    keep_computer_path(computer, &mut env);
     std::fs::create_dir_all(&scratch.temporary).map_err(CommandError::io)?;
     std::fs::create_dir_all(&scratch.cache).map_err(CommandError::io)?;
     let temporary = scratch.temporary.to_string_lossy().into_owned();
@@ -79,6 +77,16 @@ pub(super) fn scratch_environment(
     env.insert("BUTLER_ARTIFACTS_DIR".into(), artifacts.clone());
     env.insert("BUTLER_ARTIFACT_DIR".into(), artifacts);
     Ok(env)
+}
+
+/// A computer's PATH stays ahead of what the login profile sets.
+pub(super) fn keep_computer_path(
+    computer: &BTreeMap<String, String>,
+    environment: &mut HashMap<String, String>,
+) {
+    if let Some(path) = computer.get("PATH").filter(|path| !path.is_empty()) {
+        butler_platform::command_sandbox::keep_path_first(environment, path);
+    }
 }
 
 /// A command whose credential reads are denied authenticates over SSH only
