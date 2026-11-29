@@ -207,6 +207,8 @@ export interface ApprovalRequestCopy {
   switchFolder: string;
   /** A chat's own working folder, shown in place of its internal name. */
   chatFolder: string;
+  /** The folder a command runs in, shown under the command. */
+  commandFolder: (folder: string) => string;
   /** Any kind this App does not know yet. */
   generic: string;
   /** The line after the examples. */
@@ -1417,6 +1419,7 @@ export interface AppCopy {
   };
   automations: {
     modelDefaultDescription: string;
+    deletedChat: string;
     saved: string;
     frequency: string;
     time: string;

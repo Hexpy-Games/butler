@@ -923,6 +923,7 @@ export const enUsCopy: AppCopy = {
       createWorktree: "Create a worktree for this conversation?",
       switchFolder: "Move the working folder?",
       chatFolder: "Chat folder",
+      commandFolder: folder => `Runs in: ${folder}`,
       generic: "Allow this action?",
       more: count => `+${count} more`,
       risk: { low: "Low risk", medium: "Medium risk", high: "High risk" },
@@ -1600,6 +1601,7 @@ rowMenu: (title) => `${title} menu`, organized: (title) => `Organized into ${tit
   },
   automations: {
     modelDefaultDescription: "Follows the target chat's model.",
+    deletedChat: "Deleted chat",
 
     saved: "Schedule saved", frequency: "Frequency", time: "Time", weekday: "Day",
     interval: "Interval", daily: "Daily", weekdays: "Weekdays", weekly: "Weekly", once: "Once",

@@ -35,8 +35,8 @@ use crate::host::runtime::environment::ProcessEnvironment;
 use crate::host::runtime::stores::RuntimeStores;
 use boundary::setup;
 use butler_ledger::project_ledger::{ProjectLedger, ProjectWork};
+use butler_memory::cognition::MemoryRecall;
 use butler_memory::cognition::{CognitionPromptReader, ExactMemoryQuery};
-use butler_memory::cognition::{MemoryRecall, ProjectCapsuleService};
 use butler_memory::profile::ProfileService;
 use butler_models::models::ModelConfigurationClock;
 use butler_runtime::context::{
@@ -136,11 +136,6 @@ impl AgentRuntime {
         let memory_acquisition =
             memory_bootstrap::acquisition(&paths.data_root, &embedding, &memory_sync).await;
         startup.phase("defaults_observer_and_memory_consumer");
-        let capsule_service = Arc::new(ProjectCapsuleService::new(
-            paths.data_root.clone(),
-            environment.cognition_paths.clone(),
-            coordinator.clone(),
-        ));
         let cognition = Arc::new(CognitionPromptReader::new(
             paths.data_root.clone(),
             environment.cognition_paths.clone(),
@@ -181,18 +176,15 @@ impl AgentRuntime {
             coordinator: coordinator.clone(),
             metrics: metric_files.clone(),
             consumer: memory_sync.consumer(),
-            capsules: capsule_service,
             provider: models.provider.clone(),
             configuration: models.configuration.clone(),
             profile: profile.clone(),
             ledger: project_ledger.clone(),
             date_parser: date_parser.clone(),
-            bindings: stores.bindings.clone(),
-            embedding: embedding.clone(),
         })
         .await?;
         let context_maintenance =
-            daily_cognition.context_maintenance(&tool_output, &metric_files, &date_parser);
+            daily_cognition.context_maintenance(&tool_output, &metric_files, &date_parser, stop);
         let command = Arc::new(crate::host::guided::command::GuidedCommand::new(
             commands.clone(),
             tool_output.clone(),
@@ -346,10 +338,9 @@ impl AgentRuntime {
             factory,
             environment.model_route_retry_base_ms,
         );
-        let bindings = stores.bindings.clone();
         let conversations = Arc::new(stores.conversations.clone());
         let progress = StorageProgressPublication::new(stores.btcc.clone());
-        let memory_consumer = memory_sync.consumer();
+        let (bindings, memory_consumer) = (stores.bindings.clone(), memory_sync.consumer());
         let owner = Arc::new(RuntimeOwners {
             stores,
             project_work,
@@ -365,7 +356,7 @@ impl AgentRuntime {
             memory_recall: reads.recall.clone(),
             conversation_reference: reads.reference.clone(),
             conversation_tools: reads.tools.clone(),
-            observer,
+            observer: observer.clone(),
             plans,
             command,
             commands,
@@ -399,6 +390,7 @@ impl AgentRuntime {
             thinking: repositories.thinking.clone(),
             answer_drafts: repositories.answer_drafts.clone(),
             conversations,
+            conversation_observer: observer,
             image_files,
             authority,
             project_ledger,

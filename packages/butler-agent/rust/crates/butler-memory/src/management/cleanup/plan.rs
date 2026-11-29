@@ -2,6 +2,18 @@ use super::{CleanupItem, files, safety};
 use std::{fs, io, path::Path};
 use tokio_util::sync::CancellationToken;
 
+/// Folders and files of the pre-generation layout.
+pub(super) const OLD_LAYOUT: [&str; 8] = [
+    "db",
+    "hot",
+    "conversations",
+    "query",
+    "logs",
+    "user-profile.md",
+    "sleep-cycle-summary.jsonl",
+    "metadata.sqlite",
+];
+
 pub(in crate::management) fn analyze(
     memory: &Path,
     active: &str,
@@ -13,11 +25,11 @@ pub(in crate::management) fn analyze(
     let generations = memory.join("generations");
     let references = manifest_references(&generations, active);
     let pending = pending_reset(memory)?;
+    let serving = without_migration_note(manifest);
     for entry in fs::read_dir(&generations)? {
         safety::cancelled(token)?;
         let entry = entry?;
         let id = entry.file_name().to_string_lossy().into_owned();
-
         let path = entry.path();
         let bytes = match files(&path, token) {
             Ok(measured) => measured.bytes,
@@ -34,7 +46,7 @@ pub(in crate::management) fn analyze(
         };
         let empty = entry.file_type()?.is_dir() && fs::read_dir(&path)?.next().is_none();
         let referenced = contains(descriptor, &id)
-            || contains(manifest, &id)
+            || contains(&serving, &id)
             || references
                 .as_ref()
                 .is_some_and(|values| values.iter().any(|value| contains(value, &id)));
@@ -65,15 +77,13 @@ pub(in crate::management) fn analyze(
         });
         // Nested snapshots/evidence are counted in their generation, never twice.
     }
-    for (name, reason) in [
-        ("db", "project_capsule_legacy_graph_reader"),
-        ("hot", "legacy_prompt_and_recovery_reader"),
-        ("conversations", "legacy_source_authority_reader"),
-    ] {
+    // Cleanup runs only under an active v2 generation, and then nothing reads
+    // the pre-generation layout.
+    for name in OLD_LAYOUT {
         if fs::symlink_metadata(memory.join(name))
             .map_or_else(|error| error.kind() != io::ErrorKind::NotFound, |_| true)
         {
-            items.push(retained_artifact(memory, name, reason, token)?);
+            items.push(measured_artifact(memory, name, token)?);
         }
     }
     items.extend(super::nested::analyze(
@@ -93,6 +103,19 @@ fn references(value: &serde_json::Value, id: &str) -> bool {
         serde_json::Value::Object(values) => values.values().any(|value| references(value, id)),
         _ => false,
     }
+}
+
+/// The active manifest without its note of a finished schema migration. The
+/// note names the generation that was migrated; nothing reads that
+/// generation through it.
+fn without_migration_note(manifest: &[u8]) -> Vec<u8> {
+    let Ok(serde_json::Value::Object(mut fields)) =
+        serde_json::from_slice::<serde_json::Value>(manifest)
+    else {
+        return manifest.to_vec();
+    };
+    fields.remove("schema_migration");
+    serde_json::to_vec(&fields).unwrap_or_else(|_| manifest.to_vec())
 }
 
 fn manifest_references(generations: &Path, active: &str) -> Option<Vec<Vec<u8>>> {
@@ -118,14 +141,15 @@ fn manifest_references(generations: &Path, active: &str) -> Option<Vec<Vec<u8>>>
     Some(references)
 }
 
-fn retained_artifact(
+/// A pre-generation path; kept only when it cannot be measured (a link or an
+/// unreadable entry).
+fn measured_artifact(
     memory: &Path,
     name: &str,
-    reason: &str,
     token: &CancellationToken,
 ) -> io::Result<CleanupItem> {
     let (allocated_bytes, reason) = match files(&memory.join(name), token) {
-        Ok(measured) => (measured.bytes, reason),
+        Ok(measured) => (measured.bytes, "unreferenced_artifact"),
         Err(error) if error.kind() == io::ErrorKind::Interrupted => return Err(error),
         Err(_) => (None, "unreadable_or_linked_artifact"),
     };

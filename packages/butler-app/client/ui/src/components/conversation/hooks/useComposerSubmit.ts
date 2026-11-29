@@ -1,5 +1,5 @@
 import { clearElementDraft, useElementDraft } from "../../browser/browserElements";
-import { useCallback } from "react";
+import { useCallback, useRef } from "react";
 import type { FormEvent } from "react";
 import type {
   AccessMode,
@@ -56,6 +56,7 @@ export function useComposerSubmit({
   setAccessMenuOpen,
   onSend,
 }: UseComposerSubmitProps) {
+  const inFlight = useRef<object | null>(null);
   const slotSessionId = useComposerStore((state) => state.draftSessionId);
   const rightSlot = useRightSlot(slotSessionId);
   return useCallback(
@@ -68,6 +69,7 @@ export function useComposerSubmit({
       const elementDraft = useElementDraft.getState();
       const elements = elementDraft.session === useComposerStore.getState().draftSessionId ? elementDraft.items : [];
       if (
+        inFlight.current !== null ||
         (!value && attachments.length === 0 && elements.length === 0) ||
         useComposerStore.getState().blockedAttachments.size > 0 ||
         (isSending && !activeTurn) ||
@@ -94,7 +96,10 @@ export function useComposerSubmit({
       setAccessMenuOpen(false);
       // The sent bubble flies from where the text sat (DS send flight).
       recordSendOrigin(submitted.textAreaRef?.current);
-      onSend(draftText, { ...composerControlsForSubmit({
+      const token = {};
+      inFlight.current = token;
+      const release = () => { if (inFlight.current === token) inFlight.current = null; };
+      void Promise.resolve(onSend(draftText, { ...composerControlsForSubmit({
         model,
         reasoning,
         accessMode,
@@ -103,6 +108,7 @@ export function useComposerSubmit({
         activeTurn,
         attachments: [...attachments, ...elements.map(item => ({ file: item.file }))],
       }), contentParts: messageContent, workspaceMode: submitted.workspaceMode, computerId: submitted.computerId, onRejected: (targetSessionId) => {
+        release();
         const current = useComposerStore.getState();
         if (targetSessionId === sessionId || current.draftSessionId !== targetSessionId || current.text) return;
         if (contentParts) current.setContentParts(contentParts);
@@ -124,7 +130,8 @@ export function useComposerSubmit({
             writeCachedComposerDraft(sessionId, "");
           }
         }
-      } });
+        release();
+      } })).finally(release);
     },
     [
       readText,

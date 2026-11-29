@@ -7,13 +7,15 @@ use std::{future::Future, pin::Pin};
 mod briefing;
 mod completion;
 mod configured_cycle;
-mod configured_projects;
 mod consolidation;
 mod standing;
+pub(crate) use standing::legacy_capsule_path;
 pub use standing::{
-    Batch as StandingBatch, INSTRUCTIONS as STANDING_INSTRUCTIONS, MAX_BYTES as STANDING_MAX_BYTES,
-    Sheet as StandingSheet, batch as standing_batch, prompt as standing_prompt,
-    shorten_prompt as standing_shorten_prompt, start as standing_start, write as write_standing,
+    Batch as StandingBatch, MAX_BYTES as STANDING_MAX_BYTES, Page as StandingPage,
+    Pass as StandingPass, Sheet as StandingSheet, Start as StandingStart, batch as standing_batch,
+    discard as discard_standing, projects as standing_projects, prompt as standing_prompt,
+    prune as prune_standing, shorten_prompt as standing_shorten_prompt, start as standing_start,
+    write as write_standing,
 };
 mod continuity;
 pub use continuity::{
@@ -31,17 +33,13 @@ pub(crate) mod generation;
 mod generation_vectors;
 pub use generation_vectors::{requeue_vectors, vectors_pending_since};
 mod graph;
-mod graph_consolidation;
-mod hot_cache;
 mod knowhow_store;
 mod lance_maintenance;
 mod lance_store;
-mod legacy;
 mod lexical;
 mod mcp_graph;
 mod memory_health;
 mod memory_recall;
-mod migration;
 mod mutable_paths;
 mod paths;
 mod patterns;
@@ -50,7 +48,6 @@ pub use patterns::{
     PatternError, PatternEvent, PatternExtractionService, PatternFuture, PatternInput,
     PatternInputSource, PatternRepository,
 };
-mod project_capsule;
 mod prompt;
 mod recall;
 mod registration;
@@ -61,16 +58,6 @@ mod vector_optimize;
 mod windows;
 pub use source_reader::MemorySourceReader;
 
-pub(crate) use crate::cognition::legacy::lance_writer::{LegacyLanceWriter, LegacyVectorRow};
-pub use crate::cognition::legacy::memory_import::{
-    LegacyMemoryImportChunk, LegacyMemoryImportPlan, LegacyMemoryImportService,
-};
-pub use crate::cognition::legacy::metadata::{LegacyMetadataIntegrityService, MissingFeedbackRef};
-pub use crate::cognition::legacy::session_sync::{
-    LegacySessionOffsets, append_legacy_session_diagnostic, index_legacy_transcript_query,
-    legacy_hot_prefix, normalize_session_id_for_storage, prepare_legacy_transcript,
-    read_legacy_new_lines,
-};
 pub use briefing::{
     BriefingContextFuture, BriefingGenerationCode, BriefingGenerationError,
     BriefingGenerationService, BriefingInputFuture, BriefingInputSnapshot, BriefingInputSource,
@@ -86,9 +73,8 @@ pub use completion::{
 };
 pub use configured_cycle::{
     ConfiguredCycleOptions, ConfiguredCycleResult, ConfiguredCycleService, ConfiguredPhase,
-    ConfiguredPhaseExecutor, ConfiguredPhaseFuture,
+    ConfiguredPhaseExecutor, ConfiguredPhaseFuture, append_cycle_event,
 };
-pub(crate) use configured_projects::{registered_project_names, registered_projects};
 pub use consolidation::{
     CycleEventSink, CycleService, CycleStatus, Phase, PhaseError, PhaseExecutor, RateBudget,
     RunCycle,
@@ -115,11 +101,9 @@ pub use generation::{
 };
 pub use generation_vectors::GenerationVectorAdapter;
 pub use graph::{GRAPH_BUSY_TIMEOUT, GraphProgress, JobOutcome, StageState, StageStatus};
-pub use graph_consolidation::GraphConsolidationService;
-pub use hot_cache::{LegacyIndexService, extract_legacy_import_transcript};
 pub use knowhow_store::FeedbackTarget;
 pub use knowhow_store::{FeedbackResolvePort, KnowHowService};
-pub use mcp_graph::read_mcp_legacy_graph;
+pub use mcp_graph::read_mcp_graph;
 pub use memory_health::{MemoryHealthReport, MemoryHealthService};
 pub use memory_recall::{
     ConfiguredRecallJudge, RecallJudgeCandidate, RecallJudgeFuture, RecallJudgeModelFuture,
@@ -127,10 +111,8 @@ pub use memory_recall::{
 };
 pub use memory_recall::{MemoryRecall, RecallVectorFuture, RecallVectorPort};
 pub use memory_recall::{RecallMetric, RecallMetricSink};
-pub use migration::CognitionNamespaceMigrationService;
 pub use mutable_paths::ensure_data_authority;
 pub use paths::{CognitionPathEnvironment, explicit_memory_rules_root};
-pub use project_capsule::ProjectCapsuleService;
 pub use prompt::{CapsulePresence, CognitionPromptReader};
 pub(crate) use recall::RecallRequest;
 pub use registration::RegisterTypedSourceInput;
@@ -160,8 +142,6 @@ pub(crate) type PhaseExecutionFuture<'a> = Pin<
             + 'a,
     >,
 >;
-
-pub(crate) use project_capsule::capsule_path;
 
 mod admission;
 

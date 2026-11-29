@@ -45,6 +45,9 @@ pub(super) fn artifact_name(name: &str) -> bool {
 }
 
 pub(super) fn validate_name(name: &str) -> io::Result<()> {
+    if super::plan::OLD_LAYOUT.contains(&name) {
+        return Ok(());
+    }
     let mut parts = name.split('/');
     if parts.next() != Some("generations") {
         return Err(io::Error::other("Unknown trash provenance"));

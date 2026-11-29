@@ -920,6 +920,7 @@ export const koKrCopy: AppCopy = {
       createWorktree: "이 대화용 워크트리를 만들까요?",
       switchFolder: "작업 폴더를 옮길까요?",
       chatFolder: "대화 폴더",
+      commandFolder: folder => `실행 위치: ${folder}`,
       generic: "이 작업을 허용할까요?",
       more: count => `외 ${count}개`,
       risk: { low: "위험 낮음", medium: "위험 보통", high: "위험 높음" },
@@ -1605,6 +1606,7 @@ rowMenu: (title) => `${title} 메뉴`, organized: (title) => `${title} 그룹으
   },
   automations: {
     modelDefaultDescription: "대상 대화의 모델을 따릅니다.",
+    deletedChat: "삭제된 대화",
 
     saved: "예약 작업 저장됨", frequency: "주기", time: "시간", weekday: "요일",
     interval: "간격", daily: "매일", weekdays: "평일", weekly: "매주", once: "한 번",

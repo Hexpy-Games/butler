@@ -7,34 +7,38 @@ use tokio_util::sync::CancellationToken;
 use butler_ledger::project_ledger::ProjectLedger;
 use butler_memory::cognition::{
     CognitionPathEnvironment, ConfiguredCycleOptions, ConfiguredCycleResult,
-    ConfiguredCycleService, CycleService, CycleStatus, GraphConsolidationService, KnowHowService,
-    LegacyMetadataIntegrityService, MemoryHealthService, MemorySyncConsumer, PatternRepository,
-    ProjectCapsuleService, RunCycle, VectorOptimizeService, active_memory_descriptor_exists,
-    resolve_active_generation,
+    ConfiguredCycleService, CycleService, CycleStatus, KnowHowService, MemoryHealthService,
+    MemorySyncConsumer, PatternRepository, RunCycle, VectorOptimizeService,
+    active_memory_descriptor_exists, resolve_active_generation,
 };
 use butler_memory::coordination::CognitionWriteCoordinator;
 use butler_memory::profile::ProfileService;
 use butler_models::models::{ModelConfiguration, ModelProvider};
 use butler_runtime::operations::{CycleMetrics, MetricFiles};
-use butler_turn::workspace::SessionBindingStore;
 
 use crate::host::memory_jobs::briefing::BriefingGeneration;
 use crate::host::memory_jobs::consolidation_phase::{CycleEvents, CyclePhases};
 use crate::host::memory_jobs::maintain_phase::ConfiguredPhases;
 use crate::host::memory_jobs::profile_consolidation::ProfileConsolidation;
-use crate::host::memory_jobs::transcript_sync::LegacySessionSync;
-use crate::host::{DateParser, EmbeddingOwner, SystemIdentity};
+use crate::host::{DateParser, SystemIdentity};
 
 pub(in crate::host) struct DailyCognitionJobs {
     data_root: PathBuf,
     paths: CognitionPathEnvironment,
     coordinator: Arc<CognitionWriteCoordinator>,
     pub(in crate::host) consumer: Arc<MemorySyncConsumer>,
-    capsules: Arc<ProjectCapsuleService>,
     phases: CyclePhases,
-    legacy: LegacySessionSync,
     standing: super::standing::StandingFacts,
     pub(in crate::host) gate: Arc<super::consolidation::ConsolidationRunGate>,
+}
+
+/// How far a consolidation run got.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(in crate::host) enum CycleRun {
+    /// Every part ran.
+    Full,
+    /// Another writer held the lock, so the generic cycle did not run.
+    GenericSkipped,
 }
 
 pub(in crate::host) struct DailyCognitionOwners {
@@ -43,14 +47,11 @@ pub(in crate::host) struct DailyCognitionOwners {
     pub(in crate::host) coordinator: Arc<CognitionWriteCoordinator>,
     pub(in crate::host) metrics: Arc<MetricFiles>,
     pub(in crate::host) consumer: Arc<MemorySyncConsumer>,
-    pub(in crate::host) capsules: Arc<ProjectCapsuleService>,
     pub(in crate::host) provider: Arc<ModelProvider>,
     pub(in crate::host) configuration: Arc<ModelConfiguration>,
     pub(in crate::host) profile: Arc<ProfileService>,
     pub(in crate::host) ledger: ProjectLedger,
     pub(in crate::host) date_parser: Arc<DateParser>,
-    pub(in crate::host) bindings: SessionBindingStore,
-    pub(in crate::host) embedding: Arc<EmbeddingOwner>,
 }
 
 impl DailyCognitionJobs {
@@ -78,23 +79,12 @@ impl DailyCognitionJobs {
             coordinator,
             metrics,
             consumer,
-            capsules,
             provider,
             configuration,
             profile,
             ledger,
             date_parser,
-            bindings,
-            embedding,
         } = owners;
-        let legacy = LegacySessionSync::new(
-            data_root.clone(),
-            paths.clone(),
-            coordinator.clone(),
-            bindings,
-            provider.clone(),
-            embedding,
-        );
         let knowhow = Arc::new(KnowHowService::new(
             data_root.clone(),
             paths.clone(),
@@ -128,10 +118,6 @@ impl DailyCognitionJobs {
                 rules: feedback_rules(&data_root, &paths, coordinator.clone()),
                 profile,
             }),
-            legacy_metadata: Arc::new(LegacyMetadataIntegrityService::new(
-                &data_root.clone(),
-                paths.clone(),
-            )),
             knowhow,
             health: feedback_health(&data_root, &paths, coordinator.clone()),
         };
@@ -140,9 +126,7 @@ impl DailyCognitionJobs {
             paths,
             coordinator,
             consumer,
-            capsules,
             phases,
-            legacy,
             standing,
             gate,
         }
@@ -157,6 +141,7 @@ impl DailyCognitionJobs {
         output: &butler_runtime::context::ToolOutput,
         metrics: &Arc<MetricFiles>,
         timezone: &Arc<DateParser>,
+        shutdown: &CancellationToken,
     ) -> Arc<super::context_maintenance::ContextMaintenance> {
         super::context_maintenance::ContextMaintenance::for_cognition(
             &self.data_root,
@@ -164,6 +149,7 @@ impl DailyCognitionJobs {
             metrics,
             timezone,
             self,
+            shutdown,
         )
     }
 
@@ -171,17 +157,13 @@ impl DailyCognitionJobs {
         &self.data_root
     }
 
+    /// Catches up the active generation; reports unavailable while none is published.
     pub(in crate::host) async fn session_sync(
         &self,
         cancellation: &CancellationToken,
     ) -> Result<(), crate::host::HostError> {
         if cancellation.is_cancelled() {
             return Err("memory_write_aborted".into());
-        }
-        if !active_memory_descriptor_exists(&self.data_root, &self.paths)
-            .map_err(|error| error.code().to_owned())?
-        {
-            return self.legacy.run(cancellation).await;
         }
         let result = self
             .consumer
@@ -203,7 +185,7 @@ impl DailyCognitionJobs {
         run_id: String,
         started_ms: i64,
         cancellation: &CancellationToken,
-    ) -> Result<(), crate::host::HostError> {
+    ) -> Result<CycleRun, crate::host::HostError> {
         if cancellation.is_cancelled() {
             return Err("memory_write_aborted".into());
         }
@@ -230,7 +212,7 @@ impl DailyCognitionJobs {
             .map_err(|error| error.code().to_owned())?;
         // Contention counts as done for today, but must not skip configured maintenance.
         let configured = self.run_configured(cancellation).await?;
-        if let Err(error) = self.standing.refresh(cancellation).await {
+        if let Err(error) = self.standing.refresh(started_ms, cancellation).await {
             butler_core::diagnostic!("[standing-facts] {}", error.message());
         }
         let generic_ok = matches!(
@@ -251,7 +233,11 @@ impl DailyCognitionJobs {
             configured.failed_phases.join(","),
         );
         if completed {
-            Ok(())
+            Ok(if generic.status == CycleStatus::LockHeld {
+                CycleRun::GenericSkipped
+            } else {
+                CycleRun::Full
+            })
         } else {
             Err("scheduled_consolidation_completed_with_errors".into())
         }
@@ -286,25 +272,17 @@ impl DailyCognitionJobs {
             .map_err(|error| error.code().to_owned())?;
         let phases = Arc::new(ConfiguredPhases {
             consumer: self.consumer.clone(),
-            consolidate: GraphConsolidationService::new(
-                self.data_root.clone(),
-                self.paths.clone(),
-                self.coordinator.clone(),
-            ),
             optimize: VectorOptimizeService::new(
                 self.data_root.clone(),
                 self.paths.clone(),
                 self.coordinator.clone(),
             ),
-            capsules: self.capsules.clone(),
             health: MemoryHealthService::new(
                 self.data_root.clone(),
                 self.paths.clone(),
                 self.coordinator.clone(),
             ),
             generation_id: generation.generation_id,
-            activation_decay_d: config.activation_decay_d,
-            project_capsule_refresh_limit: config.project_capsule_refresh_limit,
         });
         ConfiguredCycleService::new(self.data_root.clone(), self.paths.clone(), phases)
             .run(&config, cancellation)
