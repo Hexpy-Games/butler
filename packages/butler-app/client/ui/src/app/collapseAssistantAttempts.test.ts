@@ -11,7 +11,9 @@ test("a later accepted user turn supersedes earlier failures, including attached
     { id: "pending-user", role: "user", status: "pending", text: "Pending follow-up" },
   ];
   const collapsed = collapseAssistantAttempts(messages);
-  expect(collapsed.find((message) => message.id === "failure-1")?.superseded).toBe(true);
+  const firstFailure = collapsed.find((message) => message.id === "failure-1");
+  expect(firstFailure?.superseded).toBe(true);
+  expect(collapseAssistantAttempts(messages).find((message) => message.id === "failure-1")).toBe(firstFailure);
   expect(collapsed.find((message) => message.id === "failure-2")!.superseded).not.toBe(true);
 
   const partial: MessageRecord = {
