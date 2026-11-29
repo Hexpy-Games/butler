@@ -1,6 +1,7 @@
 //! Extractor responses: the strict parser used for transcript capture
-//! (every candidate must validate) and the forgiving one used for
-//! third-party imports (invalid candidates are dropped).
+//! (a malformed response fails; a candidate that fails any check is dropped)
+//! and the forgiving one used for third-party imports (invalid candidates are
+//! dropped).
 
 use std::collections::{HashMap, HashSet};
 
@@ -72,6 +73,7 @@ fn valid_items(field: &Arg<Vec<Arg<String>>>) -> impl Iterator<Item = &str> {
         .map(String::as_str)
 }
 
+/// A response that is not a JSON object with a `candidates` array fails; a candidate that fails any check is dropped and the rest are kept.
 pub(super) fn strict(
     raw: &str,
     allowed: &HashSet<String>,
@@ -83,15 +85,11 @@ pub(super) fn strict(
         .get("candidates")
         .and_then(Value::as_array)
         .ok_or_else(|| validation("profile extractor response missing candidates"))?;
-    items
+    Ok(items
         .iter()
-        .map(|item| {
-            if !item.is_object() {
-                return Err(validation("profile extractor candidate has invalid shape"));
-            }
-            strict_candidate(&lenient::view(item), allowed, mode, targets)
-        })
-        .collect()
+        .filter(|item| item.is_object())
+        .filter_map(|item| strict_candidate(&lenient::view(item), allowed, mode, targets).ok())
+        .collect())
 }
 
 fn strict_candidate(

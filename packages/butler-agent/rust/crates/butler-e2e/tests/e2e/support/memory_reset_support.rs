@@ -95,17 +95,31 @@ pub(super) async fn cycle(s: &mut Scenario) -> Result<(), HarnessError> {
 
 pub(super) async fn profile_server() -> Result<(String, tokio::task::JoinHandle<()>), HarnessError>
 {
+    serve(false).await
+}
+
+pub(super) async fn profile_server_with_stray_ref()
+-> Result<(String, tokio::task::JoinHandle<()>), HarnessError> {
+    serve(true).await
+}
+
+async fn serve(stray: bool) -> Result<(String, tokio::task::JoinHandle<()>), HarnessError> {
     use axum::{Router, routing::post};
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await?;
     let base = format!("http://{}", listener.local_addr()?);
-    let router = Router::new().route("/v1/chat/completions", post(profile_reply));
+    let router = Router::new()
+        .route("/v1/chat/completions", post(profile_reply))
+        .with_state(stray);
     let task = tokio::spawn(async move {
         axum::serve(listener, router).await.unwrap();
     });
     Ok((base, task))
 }
 
-async fn profile_reply(axum::Json(request): axum::Json<Value>) -> axum::response::Response {
+async fn profile_reply(
+    axum::extract::State(stray): axum::extract::State<bool>,
+    axum::Json(request): axum::Json<Value>,
+) -> axum::response::Response {
     use axum::response::IntoResponse;
     let prompt = request["messages"]
         .as_array()
@@ -126,10 +140,19 @@ async fn profile_reply(axum::Json(request): axum::Json<Value>) -> axum::response
             if references.is_empty() {
                 json!({"candidates":[]}).to_string()
             } else {
-                json!({"candidates":[{"category":"communication","summary":FACT,
-                "source_type":"explicit","confidence":"high","evidence_refs":references,
-                "sensitive_domain":false}]})
-                .to_string()
+                let mut candidates = vec![json!({"category":"communication","summary":FACT,
+                    "source_type":"explicit","confidence":"high","evidence_refs":references,
+                    "sensitive_domain":false})];
+                if stray {
+                    candidates.push(json!({
+                        "category":"communication",
+                        "summary":"Undelivered evidence",
+                        "source_type":"inference",
+                        "evidence_refs":["profile_window:000000000000000000000000"],
+                        "sensitive_domain":false
+                    }));
+                }
+                json!({"candidates":candidates}).to_string()
             }
         }
         Some(_) => {

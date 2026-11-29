@@ -293,6 +293,7 @@ mod memory_consolidation;
 mod memory_instructions;
 mod memory_management;
 mod memory_patterns;
+mod memory_profile_capture;
 mod memory_profile_reset;
 mod memory_reset;
 mod memory_wiring_more;
