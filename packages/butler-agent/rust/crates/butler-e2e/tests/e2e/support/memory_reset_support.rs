@@ -144,11 +144,13 @@ async fn profile_reply(
                     "source_type":"explicit","confidence":"high","evidence_refs":references,
                     "sensitive_domain":false})];
                 if stray {
+                    let mut stray_references = references;
+                    stray_references.push(json!("profile_window:000000000000000000000000"));
                     candidates.push(json!({
                         "category":"communication",
                         "summary":"Undelivered evidence",
                         "source_type":"inference",
-                        "evidence_refs":["profile_window:000000000000000000000000"],
+                        "evidence_refs":stray_references,
                         "sensitive_domain":false
                     }));
                 }

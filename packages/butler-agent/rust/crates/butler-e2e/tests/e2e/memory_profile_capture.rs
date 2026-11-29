@@ -37,6 +37,15 @@ async fn profile_capture_drops_a_candidate_with_an_undelivered_ref() -> Result<(
         |row| row.get(0),
     )?;
     assert_eq!(incomplete, 0);
+    let undelivered: i64 = db.query_row(
+        "SELECT COUNT(*) FROM profile_candidates WHERE payload_json LIKE '%Undelivered evidence%'",
+        [],
+        |row| row.get(0),
+    )?;
+    assert_eq!(
+        undelivered, 0,
+        "a candidate citing an undelivered ref was kept"
+    );
     drop(db);
 
     let mut found = false;
