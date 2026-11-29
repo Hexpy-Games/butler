@@ -1044,6 +1044,12 @@ export function mergeMessages(
   return messageArrayReferencesEqual(current, merged) ? current : merged;
 }
 
+const derivedRecords = new WeakMap<MessageRecord, {
+  notice: MessageRecord | undefined;
+  superseded: boolean;
+  record: MessageRecord;
+}>();
+
 export function collapseAssistantAttempts(
   messages: MessageRecord[],
 ): MessageRecord[] {
@@ -1063,14 +1069,38 @@ export function collapseAssistantAttempts(
       partialByTurn.set(message.turn_id, message);
     }
   }
+  const laterUserTurns = new Set<string>();
+  const supersededFailures = new Set<MessageRecord>();
+  for (let index = messages.length - 1; index >= 0; index--) {
+    const message = messages[index]!;
+    const turnId = message.turn_id;
+    if (!turnId) continue;
+    if (message.role === "user") {
+      laterUserTurns.add(turnId);
+    } else if (isAssistantFailureNoticeMessage(message) &&
+      laterUserTurns.size > (laterUserTurns.has(turnId) ? 1 : 0)) {
+      supersededFailures.add(message);
+    }
+  }
   return messages.filter(message => {
     if (isAssistantFailureNoticeMessage(message) && message.turn_id && partialByTurn.has(message.turn_id)) return false;
     return message.role === "user" || !message.turn_id || message.status === "delivered" || message.incomplete === true
       || latestByTurn.get(message.turn_id)?.id === message.id;
   }).map(message => {
     const failure = message.turn_id ? latestByTurn.get(message.turn_id) : undefined;
-    return failure && isAssistantFailureNoticeMessage(failure) && partialByTurn.get(message.turn_id!) === message
-      ? { ...message, failure_notice: failure } : message;
+    const notice = failure && isAssistantFailureNoticeMessage(failure) && partialByTurn.get(message.turn_id!) === message
+      ? failure : undefined;
+    const superseded = supersededFailures.has(notice ?? message);
+    if (!notice && !superseded) return message;
+
+    const cached = derivedRecords.get(message);
+    if (cached && cached.notice === notice && cached.superseded === superseded) return cached.record;
+
+    const record: MessageRecord = notice
+      ? { ...message, failure_notice: superseded ? { ...notice, superseded: true } : notice }
+      : { ...message, superseded: true };
+    derivedRecords.set(message, { notice, superseded, record });
+    return record;
   });
 }
 

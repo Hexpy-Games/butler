@@ -13,6 +13,10 @@ export interface AnchoredStewardProgress {
   rows: ProgressRow[];
 }
 
+/** Rows come from `turn`; the projection rebuilds the wrapper on every message update. */
+export const stewardProgressEqual = (a?: AnchoredStewardProgress, b?: AnchoredStewardProgress) =>
+  a === b || (!!a && !!b && a.child === b.child && a.turn === b.turn);
+
 /**
  * Resolve the one factual parent message that owns a Steward child activity
  * card. Both durable relation anchors are required; neither a live nor a

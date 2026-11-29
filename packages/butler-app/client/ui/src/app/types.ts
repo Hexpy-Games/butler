@@ -923,6 +923,8 @@ export interface MessageRecord {
   quiet?: boolean;
   /** Terminal failure grouped with this turn's retained partial answer. */
   failure_notice?: MessageRecord;
+  /** A later accepted turn exists in the chat: this failure is history, no card. */
+  superseded?: boolean;
   initiated?: import("./initiatedTypes").InitiatedOrigin;
   question_answer?: AnsweredUserQuestions;
   question_summary?: UserQuestion[];

@@ -59,6 +59,8 @@ pub trait ProjectWorkRuntimeProjection: Send + Sync {
     fn load_original_request(&self, scope: WorkTurnScope) -> PortFuture<'_, OriginalRequest>;
     /// The attached result facts of a Work.
     fn load_result_facts(&self, work_id: String) -> PortFuture<'_, Vec<WorkResultFact>>;
+    /// Open project Works of the session with no outstanding steward.
+    fn unowned_open_works(&self, input: ProjectWorkLocateInput) -> PortFuture<'_, Vec<String>>;
     /// When a project operation was recorded.
     fn operation_recorded_at(
         &self,

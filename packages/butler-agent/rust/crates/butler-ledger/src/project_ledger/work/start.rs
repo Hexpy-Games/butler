@@ -1,15 +1,16 @@
 use serde_json::{Value, json};
 
 use butler_turn::btcc::{
-    BtccError, DurableWorkStatus as WorkStatus, ProjectWorkOperationIdentity, StartWorkCommand,
-    WorkOrigin, WorkScope, WorkView,
+    BtccError, DurableWorkStatus as WorkStatus, ProjectWorkLocateInput,
+    ProjectWorkOperationIdentity, StartWorkCommand, WorkOrigin, WorkScope, WorkView,
 };
 
 use super::super::publication::ProjectLedgerRecordOperation;
 use super::super::publication::{ProjectLedgerRecordKind, ProjectLedgerRecordUpdate};
-use super::codec::{self, Snapshot};
+use super::codec;
+use super::codec::Snapshot;
 use super::publication::Projection;
-use super::relation::is_open;
+use super::relation::{Relation, has_binding, is_open, is_session_head};
 use super::{ProjectWorkRepository, invalid};
 
 impl ProjectWorkRepository {
@@ -45,8 +46,7 @@ impl ProjectWorkRepository {
         Ok(self.require_current(&work_id).await?.view)
     }
 
-    /// A new open Work bound to the turn (with its binding child), after
-    /// abandoning the session's previous head.
+    /// A new open Work bound to the turn, with updates for superseded Works.
     async fn start_updates(
         &self,
         command: &StartWorkCommand,
@@ -89,15 +89,16 @@ impl ProjectWorkRepository {
             identity,
             &at,
         );
-        let mut updates = Vec::<ProjectLedgerRecordUpdate>::new();
-        if let Some(prior) = relation.head {
-            updates.push(if handoff {
-                self.retire_handoff_head(&prior, &scope.turn_id, identity, &at)
-                    .await?
-            } else {
-                self.abandon_prior_head(&prior, identity, &at).await?
-            });
-        }
+        let mut updates = self
+            .retire_priors(
+                &relation,
+                &scope.session_id,
+                &scope.turn_id,
+                work_id,
+                identity,
+                &at,
+            )
+            .await?;
         updates.push(
             self.manifest_update(super::write::ManifestPublicationInput {
                 prior: None,
@@ -125,33 +126,100 @@ impl ProjectWorkRepository {
         Ok(updates)
     }
 
-    /// The session's previous head, no longer head and abandoned if open.
-    pub(super) async fn abandon_prior_head(
+    /// The head, the binding and the session's unowned open Works, with the unowned ids.
+    async fn retire_candidates(
         &self,
-        prior: &Snapshot,
+        relation: &Relation,
+        session: &str,
+        new_work_id: &str,
+    ) -> Result<(Vec<Snapshot>, Vec<String>), BtccError> {
+        let unowned = self
+            .shared
+            .projection
+            .unowned_open_works(ProjectWorkLocateInput {
+                scope: self.scope.clone(),
+                session_id: Some(session.to_owned()),
+                turn_id: None,
+            })
+            .await?;
+        let mut works = relation.head.iter().cloned().collect::<Vec<_>>();
+        if let Some(binding) = &relation.binding
+            && works
+                .first()
+                .is_none_or(|head| head.view.work_id != binding.view.work_id)
+        {
+            works.push(binding.clone());
+        }
+        let extra = unowned
+            .iter()
+            .filter(|id| {
+                id.as_str() != new_work_id && !works.iter().any(|work| &work.view.work_id == *id)
+            })
+            .cloned()
+            .collect::<Vec<_>>();
+        if !extra.is_empty() {
+            let (additional, _) = self.session_works(session, Some(&extra)).await?;
+            works.extend(additional);
+        }
+        Ok((works, unowned))
+    }
+
+    pub(super) async fn retire_priors(
+        &self,
+        relation: &Relation,
+        session: &str,
+        turn: &str,
+        new_work_id: &str,
         identity: &ProjectWorkOperationIdentity,
         at: &str,
-    ) -> Result<ProjectLedgerRecordUpdate, BtccError> {
-        let mut prior_view = prior.view.clone();
-        if is_open(&prior_view) {
-            prior_view.status = WorkStatus::Abandoned;
-            prior_view.latest_disposition = None;
-        }
-        prior_view.updated_at = at.to_owned();
-        self.manifest_update(super::write::ManifestPublicationInput {
-            prior: Some(prior),
-            view: &prior_view,
-            identity,
-            binding_refs: prior
+    ) -> Result<Vec<ProjectLedgerRecordUpdate>, BtccError> {
+        let (works, unowned) = self
+            .retire_candidates(relation, session, new_work_id)
+            .await?;
+        let mut updates = Vec::new();
+        for prior in works {
+            if prior.view.work_id == new_work_id {
+                continue;
+            }
+            let close = is_open(&prior.view) && unowned.contains(&prior.view.work_id);
+            if !is_session_head(&prior) && !has_binding(&prior, turn) && !close {
+                continue;
+            }
+            let mut bindings = prior
                 .manifest
                 .get("bindingRefs")
+                .and_then(Value::as_array)
                 .cloned()
-                .ok_or_else(|| invalid("project_work_managed_record_invalid"))?,
-            session_head: false,
-            revisions: &codec::revisions(&prior.manifest),
-            operation: ProjectLedgerRecordOperation::Update,
-        })
-        .await
+                .ok_or_else(|| invalid("project_work_managed_record_invalid"))?;
+            let bound =
+                |binding: &&mut Value| binding.get("turnId").and_then(Value::as_str) == Some(turn);
+            for binding in bindings.iter_mut().filter(bound) {
+                crate::project_ledger::work_json::set_field(
+                    binding,
+                    "isCurrent",
+                    Value::Bool(false),
+                );
+            }
+            let mut view = prior.view.clone();
+            view.updated_at = at.into();
+            if close {
+                view.status = WorkStatus::Abandoned;
+                view.latest_disposition = None;
+            }
+            updates.push(
+                self.manifest_update(super::write::ManifestPublicationInput {
+                    prior: Some(&prior),
+                    view: &view,
+                    identity,
+                    binding_refs: Value::Array(bindings),
+                    session_head: false,
+                    revisions: &codec::revisions(&prior.manifest),
+                    operation: ProjectLedgerRecordOperation::Update,
+                })
+                .await?,
+            );
+        }
+        Ok(updates)
     }
 }
 

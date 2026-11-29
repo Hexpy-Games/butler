@@ -286,7 +286,7 @@ async fn first_failure_returned(
     assert_eq!(script.hold_seen.load(Ordering::SeqCst), 1);
     let turn = s.gw.turn("general", held).await?.unwrap();
     assert_eq!(turn["state"], "failed", "{turn}");
-    assert_eq!(turn["retryable"], true, "{turn}");
+    assert_eq!(turn["retryable"], false, "{turn}");
     let root = s.sandbox.data.join("runtime/inbound-events");
     for path in records(&root, "failed") {
         let record = read_record(&path);

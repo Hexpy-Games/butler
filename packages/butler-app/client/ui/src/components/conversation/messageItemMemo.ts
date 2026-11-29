@@ -1,4 +1,6 @@
+import { footerMetaEqual } from "./messageFooterMeta";
 import type { MessageItemProps } from "./messageItemTypes";
+import { stewardProgressEqual } from "./stewardParentProgressProjection";
 
 export function areMessageItemPropsEqual(
   previous: MessageItemProps,
@@ -10,11 +12,11 @@ export function areMessageItemPropsEqual(
     previous.topOffset === next.topOffset &&
     previous.copied === next.copied &&
     previous.entering === next.entering &&
-    previous.footerMeta === next.footerMeta &&
+    footerMetaEqual(previous.footerMeta, next.footerMeta) &&
     previous.onCopyAssistantMessage === next.onCopyAssistantMessage &&
     previous.onCopyContextMenuText === next.onCopyContextMenuText &&
     previous.rowVirtualizer === next.rowVirtualizer &&
-    previous.stewardProgress === next.stewardProgress &&
+    stewardProgressEqual(previous.stewardProgress, next.stewardProgress) &&
     previous.virtualRow.index === next.virtualRow.index &&
     previous.virtualRow.start === next.virtualRow.start &&
     previous.virtualRow.size === next.virtualRow.size;

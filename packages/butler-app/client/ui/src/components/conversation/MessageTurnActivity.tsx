@@ -48,7 +48,7 @@ export function MessageLiveGroup({ live, kept, children, bubble = false }: {
   useAppLocale();
   const work = kept ? liveWork(kept) : null;
   return (
-    <Stack gap="none" alignSelf={bubble ? "stretch" : undefined}>
+    <Stack gap="none" alignSelf={bubble ? "stretch" : undefined} data-message-live-group="">
       <Collapsible open={Boolean(live && work)} data-test-class="turn-live-work">
         <Stack gap="none">{work}<Space size="lg" /></Stack>
       </Collapsible>

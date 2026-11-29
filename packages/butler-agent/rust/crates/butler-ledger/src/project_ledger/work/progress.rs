@@ -53,8 +53,9 @@ impl ProjectWorkRepository {
         Ok(self.require_current(&target_id).await?.view)
     }
 
-    /// The plan updates on the scope's current Work, or on a new Work opened
-    /// for it (abandoning the session's previous head).
+    /// The plan updates on the scope's current Work, or opens a new Work.
+    /// Opening calls `retire_priors` to clear the previous head and current-turn
+    /// bindings on prior Work, and abandon open Work without a steward owner.
     async fn replace_plan_updates(
         &self,
         command: &ReplacePlanCommand,
@@ -85,10 +86,16 @@ impl ProjectWorkRepository {
                 .await;
         }
         let (current, opening) = self.opening_work(command, identity, &at).await?;
-        let mut leading = Vec::new();
-        if let Some(prior) = relation.head {
-            leading.push(self.abandon_prior_head(&prior, identity, &at).await?);
-        }
+        let leading = self
+            .retire_priors(
+                &relation,
+                &scope.session_id,
+                &scope.turn_id,
+                &current.view.work_id,
+                identity,
+                &at,
+            )
+            .await?;
         self.plan_updates(PlanUpdatesInput {
             current: &current,
             command,

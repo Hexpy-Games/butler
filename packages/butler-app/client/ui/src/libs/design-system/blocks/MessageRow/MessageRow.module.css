@@ -104,6 +104,16 @@
   display: none;
 }
 
+/* A live group with no open live parts and no non-empty content takes no
+   space, so .body adds no gap for it. */
+.body
+  > [data-message-live-group]:not(
+    :has(> [data-slot="collapsible"]),
+    :has(> * > :not(:empty))
+  ) {
+  display: none;
+}
+
 .assistant .body > .footer,
 .assistant .body > .statusRow {
   margin-top: 0;
