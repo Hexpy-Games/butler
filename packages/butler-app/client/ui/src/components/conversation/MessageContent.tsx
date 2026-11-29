@@ -25,7 +25,7 @@ import { UserMessageText } from "./UserMessageText";
 import { MessageImageContext, openMessageImage } from "./messageImages";
 import type { LiveTurnActivity } from "./TurnActivityPanel";
 import { footerMetaEqual, type AssistantFooterMeta } from "./messageFooterMeta";
-import type { AnchoredStewardProgress } from "./stewardParentProgressProjection";
+import { stewardProgressEqual, type AnchoredStewardProgress } from "./stewardParentProgressProjection";
 
 interface MessageContentProps {
   message: MessageRecord;
@@ -109,7 +109,7 @@ export const MessageContent = memo(
     previous.turnLiveBelow === next.turnLiveBelow &&
     previous.copied === next.copied &&
     footerMetaEqual(previous.footerMeta, next.footerMeta) &&
-    previous.stewardProgress === next.stewardProgress &&
+    stewardProgressEqual(previous.stewardProgress, next.stewardProgress) &&
     previous.onCopyAssistantMessage === next.onCopyAssistantMessage,
 );
 MessageContent.displayName = "MessageContent";
