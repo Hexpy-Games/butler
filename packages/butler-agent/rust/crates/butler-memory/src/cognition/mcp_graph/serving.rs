@@ -4,14 +4,14 @@ use std::{collections::HashSet, path::Path};
 use rusqlite::{Connection, params};
 use serde_json::{Value, json};
 
-use super::{Entity, LegacyGraphReadError, entity_row, entity_value};
+use super::{Entity, McpGraphReadError, entity_row, entity_value};
 use crate::cognition::{
     CognitionCode, CognitionError, CognitionPathEnvironment, graph::GraphRecallReader, lexical,
     resolve_active_generation,
 };
 
-fn generation_error(error: CognitionError) -> LegacyGraphReadError {
-    LegacyGraphReadError::GenerationUnavailable(error.into())
+fn generation_error(error: CognitionError) -> McpGraphReadError {
+    McpGraphReadError::GenerationUnavailable(error.into())
 }
 
 pub(super) fn read(
@@ -21,7 +21,7 @@ pub(super) fn read(
     entity_type: Option<&str>,
     project: Option<&str>,
     max_hops: u32,
-) -> Result<String, LegacyGraphReadError> {
+) -> Result<String, McpGraphReadError> {
     let generation = resolve_active_generation(data_root, paths).map_err(generation_error)?;
     let graph = GraphRecallReader::open(&generation.graph_path).map_err(generation_error)?;
     let db = graph.connection().map_err(generation_error)?;
