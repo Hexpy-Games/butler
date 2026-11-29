@@ -16,6 +16,16 @@ use std::{path::Path, time::Duration};
 const ORPHAN: &str = "00000000-0000-4000-8000-000000000333";
 const RETIRED: &str = "00000000-0000-4000-8000-000000000444";
 const MIGRATED: &str = "00000000-0000-4000-8000-000000000555";
+/// The pre-generation layout as an old folder holds it: removable name, seeded file.
+const OLD_LAYOUT: [(&str, &str); 7] = [
+    ("db", "db/graph.sqlite"),
+    ("hot", "hot/cache.md"),
+    ("conversations", "conversations/old.jsonl"),
+    ("query", "query/messages.sqlite"),
+    ("logs", "logs/old.jsonl.gz"),
+    ("user-profile.md", "user-profile.md"),
+    ("sleep-cycle-summary.jsonl", "sleep-cycle-summary.jsonl"),
+];
 
 fn sql_count(path: &Path, sql: &str) -> i64 {
     sqlite::open_with_flags(path, OpenFlags::SQLITE_OPEN_READ_ONLY)
@@ -88,6 +98,9 @@ async fn inventory_and_explicit_cleanup_preserve_memory_and_replay_receipts()
     assert!(!memory.join(format!("generations/{ORPHAN}")).exists());
     assert!(!memory.join(format!("generations/{RETIRED}")).exists());
     assert!(!memory.join(format!("generations/{MIGRATED}")).exists());
+    for (name, _) in OLD_LAYOUT {
+        assert!(!memory.join(name).exists(), "{name}");
+    }
     assert!(!generation.join("qualification").exists());
     assert!(!generation.join("source-snapshot-deadbeef").exists());
     assert_eq!(
@@ -362,8 +375,15 @@ fn seed_dormant(s: &Scenario) -> Result<CleanupFixture, HarnessError> {
         std::fs::create_dir_all(generation.join(artifact))?;
         std::fs::write(generation.join(artifact).join("detached"), vec![2; 4096])?;
     }
-    std::fs::create_dir_all(memory.join("db"))?;
-    std::fs::write(memory.join("db/graph.sqlite"), "legacy source")?;
+    let mut old_bytes = Some(0);
+    for (name, file) in OLD_LAYOUT {
+        let file = memory.join(file);
+        std::fs::create_dir_all(file.parent().unwrap())?;
+        std::fs::write(&file, "legacy source")?;
+        old_bytes = old_bytes
+            .zip(tree_bytes(&memory.join(name))?)
+            .map(|(a, b)| a + b);
+    }
     std::fs::create_dir_all(memory.join("queue"))?;
     std::fs::write(memory.join("queue/dead-letter.jsonl"), "unresolved")?;
     let orphan_bytes = butler_platform::storage_size::allocated_bytes(
@@ -373,7 +393,8 @@ fn seed_dormant(s: &Scenario) -> Result<CleanupFixture, HarnessError> {
     .zip(tree_bytes(&migrated)?)
     .zip(tree_bytes(&generation.join("qualification"))?)
     .zip(tree_bytes(&generation.join("source-snapshot-deadbeef"))?)
-    .map(|((((a, b), c), d), e)| a + b + c + d + e);
+    .zip(old_bytes)
+    .map(|(((((a, b), c), d), e), f)| a + b + c + d + e + f);
     Ok(CleanupFixture {
         memory,
         generation,

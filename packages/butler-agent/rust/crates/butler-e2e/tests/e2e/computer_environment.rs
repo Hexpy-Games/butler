@@ -27,7 +27,7 @@ async fn computer_environment_reaches_remote_commands_only_as_names_on_the_main(
     );
     const ORIGINAL: &str = "ce-7f3a9c21-value-a1";
     const REPLACEMENT: &str = "ce-7f3a9c21-value-b2";
-    const COMMAND: &str = "printenv PATH E2E_PLAIN E2E_EMPTY E2E_PROBE";
+    const COMMAND: &str = r#"printf '%s\n' "$PATH" "$E2E_PLAIN" "$E2E_EMPTY" "$E2E_PROBE""#;
     const TEXT: &str = "\u{feff}# remote\r\n  export\t E2E_PLAIN \t= \" a=b#c\\n$HOME \"\r\nPATH=/custom/bin:/usr/bin:/bin # tools\nE2E_EMPTY=\r";
     let (url, script, server) = stub::start().await?;
     let authority = FakeChatGptAuthority::start().await?;
@@ -151,12 +151,10 @@ async fn computer_environment_reaches_remote_commands_only_as_names_on_the_main(
                     .and_then(|output| output["output"]["stdout"].as_str().map(str::to_owned))
                     .is_some_and(|stdout| {
                         let mut lines = stdout.lines();
-                        lines.next().is_some_and(|path| {
-                            path.split(':')
-                                .collect::<Vec<_>>()
-                                .windows(3)
-                                .any(|entries| entries == ["/custom/bin", "/usr/bin", "/bin"])
-                        }) && lines.eq([r" a=b#c\n$HOME ", "", expected])
+                        lines
+                            .next()
+                            .is_some_and(|path| path.starts_with("/custom/bin:/usr/bin:/bin"))
+                            && lines.eq([r" a=b#c\n$HOME ", "", expected])
                     })
             }),
             "{prompt}: {outputs:?}"

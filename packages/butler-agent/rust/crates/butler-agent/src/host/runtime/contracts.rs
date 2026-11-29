@@ -43,6 +43,7 @@ pub(crate) struct AgentRuntime {
     pub thinking: butler_turn::btcc::AnswerDraftPublisher,
     pub answer_drafts: butler_turn::btcc::AnswerDraftPublisher,
     pub conversations: Arc<AgentConversationStore>,
+    pub conversation_observer: Arc<crate::host::ConversationObserver>,
     pub image_files: Arc<butler_gateway::gateway::AppImageFiles>,
     pub authority: Arc<PrincipalAuthority>,
     pub project_ledger: ProjectLedger,

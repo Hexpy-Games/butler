@@ -91,6 +91,7 @@ pub(super) fn invocation(
             .as_millis()
             .to_string(),
     );
+    super::environment::keep_computer_path(&input.computer_environment, &mut environment);
     let access = match input.access {
         GuidedAccess::FullAccessContained
         | GuidedAccess::SecretReadsDenied
