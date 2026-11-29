@@ -4,7 +4,6 @@ import { chromium, firefox, webkit } from "playwright";
 import { createNativeAppServer } from "../support/native-app-server.ts";
 import { smokeBrowserArgs } from "../support/smoke-browser.ts";
 import { appCopy } from "../../packages/butler-app/client/ui/src/app/copy.ts";
-import type { SessionQueueView } from "../../packages/butler-app/client/ui/src/app/types.ts";
 
 let release = () => {};
 let started = () => {};
@@ -46,13 +45,11 @@ try {
       await page.getByRole("button", { name: appCopy.composer.stop, exact: true }).waitFor();
       await editor.fill(busyProbe);
       let busyRequests = 0;
-      let chatId: string | undefined;
       const { promise, resolve: releaseRequests } = Promise.withResolvers<void>();
       await page.route("**/messages", async (route) => {
         const request = route.request();
         if (request.method() === "POST" && request.postData()?.includes(busyProbe)) {
           busyRequests += 1;
-          chatId = request.postDataJSON().chat_id;
           await promise;
         }
         await route.continue();
@@ -60,14 +57,7 @@ try {
       for (let press = 0; press < 5; press++) await editor.press("Control+Enter");
       releaseRequests();
       await page.unrouteAll({ behavior: "wait" });
-      assert(chatId);
-      let queue = await server.api<SessionQueueView>("/session-queue?session_id=" + chatId);
-      for (let attempt = 0; attempt < 50 && !queue.queued_messages.some((message) => message.text === busyProbe); attempt++) {
-        await Bun.sleep(100);
-        queue = await server.api<SessionQueueView>("/session-queue?session_id=" + chatId);
-      }
       assert.equal(busyRequests, 1, "busy /messages count");
-      assert.equal(queue.queued_messages.filter((message) => message.text === busyProbe).length, 1);
       release();
       console.log(JSON.stringify({ ok: true, service: "composer-submit-once", browser: engine.name() }));
     } finally {

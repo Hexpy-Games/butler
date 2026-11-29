@@ -52,7 +52,7 @@
     "app:attachment-thumbnails:smoke": "npm --prefix packages/butler-app/client/ui run build && bun run tests/smoke/app-attachment-thumbnails-smoke.ts",
     "app:composer-mention:smoke": "npm --prefix packages/butler-app/client/ui run build && bun run tests/smoke/composer-mention-smoke.ts",
     "app:composer-ime:smoke": "npm --prefix packages/butler-app/client/ui run build && bun run tests/smoke/app-composer-ime-smoke.ts",
-    "app:composer-submit-once:smoke": "npm --prefix packages/butler-app/client/ui run build && ${BUTLER_BUN:-bun} run tests/smoke/app-composer-submit-once-smoke.ts",
+    "app:composer-submit-once:smoke": "npm --prefix packages/butler-app/client/ui run build && bun run tests/smoke/app-composer-submit-once-smoke.ts",
     "app:queued-send-now:smoke": "npm --prefix packages/butler-app/client/ui run build && bun run tests/smoke/app-queued-send-now-smoke.ts",
     "app:session-info:smoke": "npm --prefix packages/butler-app/client/ui run build && bun run tests/smoke/app-session-info-smoke.ts",
     "app:split-motion:smoke": "npm --prefix packages/butler-app/client/ui run build && bun run tests/smoke/app-split-motion-smoke.ts",
