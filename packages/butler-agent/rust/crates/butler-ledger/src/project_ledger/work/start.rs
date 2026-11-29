@@ -1,15 +1,16 @@
 use serde_json::{Value, json};
 
 use butler_turn::btcc::{
-    BtccError, DurableWorkStatus as WorkStatus, ProjectWorkOperationIdentity, StartWorkCommand,
-    WorkOrigin, WorkScope, WorkView,
+    BtccError, DurableWorkStatus as WorkStatus, ProjectWorkLocateInput,
+    ProjectWorkOperationIdentity, StartWorkCommand, WorkOrigin, WorkScope, WorkView,
 };
 
 use super::super::publication::ProjectLedgerRecordOperation;
 use super::super::publication::{ProjectLedgerRecordKind, ProjectLedgerRecordUpdate};
 use super::codec;
+use super::codec::Snapshot;
 use super::publication::Projection;
-use super::relation::{has_binding, is_open, is_session_head};
+use super::relation::{Relation, has_binding, is_open, is_session_head};
 use super::{ProjectWorkRepository, invalid};
 
 impl ProjectWorkRepository {
@@ -89,7 +90,14 @@ impl ProjectWorkRepository {
             &at,
         );
         let mut updates = self
-            .retire_priors(&scope.session_id, &scope.turn_id, work_id, identity, &at)
+            .retire_priors(
+                &relation,
+                &scope.session_id,
+                &scope.turn_id,
+                work_id,
+                identity,
+                &at,
+            )
             .await?;
         updates.push(
             self.manifest_update(super::write::ManifestPublicationInput {
@@ -118,26 +126,62 @@ impl ProjectWorkRepository {
         Ok(updates)
     }
 
+    /// The head, the binding and the session's unowned open Works, with the unowned ids.
+    async fn retire_candidates(
+        &self,
+        relation: &Relation,
+        session: &str,
+        new_work_id: &str,
+    ) -> Result<(Vec<Snapshot>, Vec<String>), BtccError> {
+        let unowned = self
+            .shared
+            .projection
+            .unowned_open_works(ProjectWorkLocateInput {
+                scope: self.scope.clone(),
+                session_id: Some(session.to_owned()),
+                turn_id: None,
+            })
+            .await?;
+        let mut works = relation.head.iter().cloned().collect::<Vec<_>>();
+        if let Some(binding) = &relation.binding
+            && works
+                .first()
+                .is_none_or(|head| head.view.work_id != binding.view.work_id)
+        {
+            works.push(binding.clone());
+        }
+        let extra = unowned
+            .iter()
+            .filter(|id| {
+                id.as_str() != new_work_id && !works.iter().any(|work| &work.view.work_id == *id)
+            })
+            .cloned()
+            .collect::<Vec<_>>();
+        if !extra.is_empty() {
+            let (additional, _) = self.session_works(session, Some(&extra)).await?;
+            works.extend(additional);
+        }
+        Ok((works, unowned))
+    }
+
     pub(super) async fn retire_priors(
         &self,
+        relation: &Relation,
         session: &str,
         turn: &str,
         new_work_id: &str,
         identity: &ProjectWorkOperationIdentity,
         at: &str,
     ) -> Result<Vec<ProjectLedgerRecordUpdate>, BtccError> {
-        let (works, _) = self.session_works(session, None).await?;
-        let owned = self
-            .shared
-            .projection
-            .steward_owned_works(session.to_owned())
+        let (works, unowned) = self
+            .retire_candidates(relation, session, new_work_id)
             .await?;
         let mut updates = Vec::new();
         for prior in works {
             if prior.view.work_id == new_work_id {
                 continue;
             }
-            let close = is_open(&prior.view) && !owned.contains(&prior.view.work_id);
+            let close = is_open(&prior.view) && unowned.contains(&prior.view.work_id);
             if !is_session_head(&prior) && !has_binding(&prior, turn) && !close {
                 continue;
             }

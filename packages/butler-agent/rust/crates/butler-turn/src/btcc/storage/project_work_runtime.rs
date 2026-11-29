@@ -8,7 +8,7 @@ mod result;
 
 use std::sync::Arc;
 
-use rusqlite::{Connection, TransactionBehavior};
+use rusqlite::{Connection, TransactionBehavior, params};
 
 use crate::btcc::work::{
     LegacyProjectWorkSource, ProjectWorkCapturedMaterial, ProjectWorkCommittedResultInput,
@@ -93,19 +93,36 @@ impl ProjectWorkRuntimeProjection for SqliteProjectWorkRuntime {
                 .await
         })
     }
-    fn steward_owned_works(&self, session_id: String) -> PortFuture<'_, Vec<String>> {
+    fn unowned_open_works(&self, input: ProjectWorkLocateInput) -> PortFuture<'_, Vec<String>> {
         Box::pin(async move {
             self.read(move |db| {
-                let mut statement = db.prepare(&format!(
-                    "SELECT DISTINCT json_extract(d.packet_json,'$.parent_work_ref.work_id') {STEWARD_OWNED_WORKS_SQL}
-                     AND json_extract(d.packet_json,'$.parent_work_ref.work_id') IS NOT NULL"
-                )).map_err(StorageError::sqlite)?;
+                let mut statement = db
+                    .prepare(&format!(
+                        "SELECT w.work_id FROM btcc_guided_works w
+                         WHERE w.session_id=?1 AND w.status IN ('open','blocked')
+                         AND w.scope_kind='project' AND w.scope_ref=?2 AND w.ledger_project_id=?3
+                         AND w.canonical_head_sha256 IS NOT NULL
+                         AND w.work_id NOT IN (
+                             SELECT json_extract(d.packet_json,'$.parent_work_ref.work_id')
+                             {STEWARD_OWNED_WORKS_SQL}
+                             AND json_extract(d.packet_json,'$.parent_work_ref.work_id') IS NOT NULL
+                         )"
+                    ))
+                    .map_err(StorageError::sqlite)?;
                 statement
-                    .query_map([session_id], |row| row.get(0))
+                    .query_map(
+                        params![
+                            input.session_id,
+                            input.scope.app_project_id,
+                            input.scope.ledger_project_id
+                        ],
+                        |row| row.get(0),
+                    )
                     .map_err(StorageError::sqlite)?
                     .collect::<Result<Vec<_>, _>>()
                     .map_err(StorageError::sqlite)
-            }).await
+            })
+            .await
         })
     }
     fn operation_recorded_at(

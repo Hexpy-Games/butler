@@ -121,7 +121,6 @@ async fn assert_failed_and_drained(s: &Scenario, id: &str) -> Result<(), Harness
         s.gw.wait_terminal("general", id, Duration::from_secs(20))
             .await?;
     assert_eq!(turn_state(&turn), "failed", "{turn}");
-    assert_eq!(turn["retryable"], true);
     let view = s.gw.get("/session-view?session_id=general").await?;
     assert_ne!(view.data()["active_turn"]["id"], id, "{}", view.text);
     let deadline = Instant::now() + Duration::from_secs(20);
@@ -137,6 +136,8 @@ async fn assert_failed_and_drained(s: &Scenario, id: &str) -> Result<(), Harness
         );
         tokio::time::sleep(Duration::from_millis(25)).await;
     }
+    let turn = s.gw.turn("general", id).await?.unwrap();
+    assert_eq!(turn["retryable"], false);
     assert_eq!(
         s.provider()?.served(),
         2,

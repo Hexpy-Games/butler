@@ -125,7 +125,6 @@ async fn runtime_interrupt_keeps_process_and_drains_followups_truthfully()
         s.gw.wait_terminal("general", &turn, Duration::from_secs(15))
             .await?;
     assert_eq!(turn_state(&interrupted), "failed", "{interrupted}");
-    assert_eq!(interrupted["retryable"], true);
     let view = s.gw.get("/session-view?session_id=general").await?;
     assert_ne!(view.data()["active_turn"]["id"], turn, "{}", view.text);
     let deadline = Instant::now() + Duration::from_secs(15);
@@ -141,6 +140,8 @@ async fn runtime_interrupt_keeps_process_and_drains_followups_truthfully()
         );
         tokio::time::sleep(Duration::from_millis(20)).await;
     }
+    let interrupted = s.gw.turn("general", &turn).await?.unwrap();
+    assert_eq!(interrupted["retryable"], false);
     assert_eq!(
         s.provider()?.served(),
         2,

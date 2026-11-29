@@ -88,6 +88,7 @@ impl ProjectWorkRepository {
         let (current, opening) = self.opening_work(command, identity, &at).await?;
         let leading = self
             .retire_priors(
+                &relation,
                 &scope.session_id,
                 &scope.turn_id,
                 &current.view.work_id,
