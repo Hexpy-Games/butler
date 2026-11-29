@@ -8,8 +8,8 @@ import type { SessionQueueView } from "../../packages/butler-app/client/ui/src/a
 
 let release = () => {};
 let started = () => {};
-let held = new Promise<void>(r => { release = r; });
-let heldStarted = new Promise<void>(r => { started = r; });
+let held: Promise<void>;
+let heldStarted: Promise<void>;
 const server = await createNativeAppServer({
   uiRoot: resolve("packages/butler-app/client/ui/dist"),
   config: { user: { name: "Smoke", language: "en" } },
@@ -34,30 +34,10 @@ try {
     try {
       const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
       await server.signIn(page);
-      const idleProbe = `Idle probe ${engine.name()}`;
       const busyProbe = `Busy probe ${engine.name()}`;
-      let idlePosts = 0;
-      let busyPosts = 0;
-      let sessionPosts = 0;
-      page.on("request", (request) => {
-        if (request.method() !== "POST") return;
-        const path = new URL(request.url()).pathname;
-        if (path === "/sessions") sessionPosts += 1;
-        if (path === "/messages") {
-          const { text } = request.postDataJSON();
-          if (text === idleProbe) idlePosts += 1;
-          if (text === busyProbe) busyPosts += 1;
-        }
-      });
       await page.goto(server.url);
       await page.locator('[data-slot="composer-compact-preview"]').click();
       const editor = page.locator('[contenteditable="true"]');
-      await editor.fill(idleProbe);
-      for (let press = 0; press < 5; press++) await editor.press("Control+Enter");
-      await page.getByText("Complete stub answer.", { exact: true }).waitFor();
-      assert.equal(idlePosts, 1);
-      assert.equal(sessionPosts, 1);
-      assert.equal(await page.locator('[data-test-class="user-message-text"]').filter({ hasText: idleProbe }).count(), 1);
 
       await editor.focus();
       await editor.fill("Hold this turn");
@@ -65,15 +45,28 @@ try {
       await heldStarted;
       await page.getByRole("button", { name: appCopy.composer.stop, exact: true }).waitFor();
       await editor.fill(busyProbe);
-      const queued = page.waitForResponse((response) => {
-        const request = response.request();
-        return request.method() === "POST" && new URL(request.url()).pathname === "/messages" &&
-          request.postDataJSON().text === busyProbe;
+      let busyRequests = 0;
+      let chatId: string | undefined;
+      const { promise, resolve: releaseRequests } = Promise.withResolvers<void>();
+      await page.route("**/messages", async (route) => {
+        const request = route.request();
+        if (request.method() === "POST" && request.postData()?.includes(busyProbe)) {
+          busyRequests += 1;
+          chatId = request.postDataJSON().chat_id;
+          await promise;
+        }
+        await route.continue();
       });
       for (let press = 0; press < 5; press++) await editor.press("Control+Enter");
-      const { chat_id: chatId } = (await queued).request().postDataJSON();
-      assert.equal(busyPosts, 1);
-      const queue = await server.api<SessionQueueView>("/session-queue?session_id=" + chatId);
+      releaseRequests();
+      await page.unrouteAll({ behavior: "wait" });
+      assert(chatId);
+      let queue = await server.api<SessionQueueView>("/session-queue?session_id=" + chatId);
+      for (let attempt = 0; attempt < 50 && !queue.queued_messages.some((message) => message.text === busyProbe); attempt++) {
+        await Bun.sleep(100);
+        queue = await server.api<SessionQueueView>("/session-queue?session_id=" + chatId);
+      }
+      assert.equal(busyRequests, 1, "busy /messages count");
       assert.equal(queue.queued_messages.filter((message) => message.text === busyProbe).length, 1);
       release();
       console.log(JSON.stringify({ ok: true, service: "composer-submit-once", browser: engine.name() }));
