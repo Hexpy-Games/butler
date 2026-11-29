@@ -1,8 +1,4 @@
-use super::{
-    MemoryCard, MemoryInventory,
-    measurement::{Files, files},
-    safety,
-};
+use super::{MemoryCard, MemoryInventory, measurement::files, safety};
 use crate::cognition::CognitionPathEnvironment;
 use rusqlite::{OpenFlags, OptionalExtension};
 use serde_json::{Value, json};
@@ -53,11 +49,7 @@ pub(super) fn measure(
             token,
         )?
     } else {
-        // No generation is published yet, so there are no capsules.
-        Files {
-            bytes: Some(0),
-            ..Files::default()
-        }
+        files(&memory.join("projects"), token)?
     };
     let profile = files(&root.join("cognition/profile"), token)?;
     let mut automatic_bytes = Some(0_u64);
@@ -171,7 +163,7 @@ fn read_automatic(
         .join("active-generation.json")
         .exists()
     {
-        card.item_count = Some(0);
+        card.item_count = (!paths.memory_root(root).join("db").exists()).then_some(0);
         return Ok(());
     }
     let handle = super::safety::active(root, paths)?;

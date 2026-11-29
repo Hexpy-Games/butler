@@ -3,7 +3,7 @@ use std::{fs, io, path::Path};
 use tokio_util::sync::CancellationToken;
 
 /// Folders and files of the pre-generation layout.
-pub(super) const OLD_LAYOUT: [&str; 8] = [
+pub(super) const OLD_LAYOUT: [&str; 7] = [
     "db",
     "hot",
     "conversations",
@@ -11,7 +11,6 @@ pub(super) const OLD_LAYOUT: [&str; 8] = [
     "logs",
     "user-profile.md",
     "sleep-cycle-summary.jsonl",
-    "metadata.sqlite",
 ];
 
 pub(in crate::management) fn analyze(

@@ -7,6 +7,7 @@ use std::{future::Future, pin::Pin};
 mod briefing;
 mod completion;
 mod configured_cycle;
+mod configured_projects;
 mod consolidation;
 mod standing;
 pub(crate) use standing::legacy_capsule_path;
@@ -33,9 +34,11 @@ pub(crate) mod generation;
 mod generation_vectors;
 pub use generation_vectors::{requeue_vectors, vectors_pending_since};
 mod graph;
+mod hot_cache;
 mod knowhow_store;
 mod lance_maintenance;
 mod lance_store;
+mod legacy;
 mod lexical;
 mod mcp_graph;
 mod memory_health;
@@ -58,6 +61,13 @@ mod vector_optimize;
 mod windows;
 pub use source_reader::MemorySourceReader;
 
+pub(crate) use crate::cognition::legacy::lance_writer::{LegacyLanceWriter, LegacyVectorRow};
+pub use crate::cognition::legacy::metadata::{LegacyMetadataIntegrityService, MissingFeedbackRef};
+pub use crate::cognition::legacy::session_sync::{
+    LegacySessionOffsets, append_legacy_session_diagnostic, index_legacy_transcript_query,
+    legacy_hot_prefix, normalize_session_id_for_storage, prepare_legacy_transcript,
+    read_legacy_new_lines,
+};
 pub use briefing::{
     BriefingContextFuture, BriefingGenerationCode, BriefingGenerationError,
     BriefingGenerationService, BriefingInputFuture, BriefingInputSnapshot, BriefingInputSource,
@@ -75,6 +85,7 @@ pub use configured_cycle::{
     ConfiguredCycleOptions, ConfiguredCycleResult, ConfiguredCycleService, ConfiguredPhase,
     ConfiguredPhaseExecutor, ConfiguredPhaseFuture, append_cycle_event,
 };
+pub(crate) use configured_projects::registered_project_names;
 pub use consolidation::{
     CycleEventSink, CycleService, CycleStatus, Phase, PhaseError, PhaseExecutor, RateBudget,
     RunCycle,
@@ -101,9 +112,10 @@ pub use generation::{
 };
 pub use generation_vectors::GenerationVectorAdapter;
 pub use graph::{GRAPH_BUSY_TIMEOUT, GraphProgress, JobOutcome, StageState, StageStatus};
+pub use hot_cache::LegacyIndexService;
 pub use knowhow_store::FeedbackTarget;
 pub use knowhow_store::{FeedbackResolvePort, KnowHowService};
-pub use mcp_graph::read_mcp_graph;
+pub use mcp_graph::read_mcp_legacy_graph;
 pub use memory_health::{MemoryHealthReport, MemoryHealthService};
 pub use memory_recall::{
     ConfiguredRecallJudge, RecallJudgeCandidate, RecallJudgeFuture, RecallJudgeModelFuture,

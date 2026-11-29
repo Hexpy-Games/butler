@@ -181,6 +181,8 @@ impl AgentRuntime {
             profile: profile.clone(),
             ledger: project_ledger.clone(),
             date_parser: date_parser.clone(),
+            bindings: stores.bindings.clone(),
+            embedding: embedding.clone(),
         })
         .await?;
         let context_maintenance =

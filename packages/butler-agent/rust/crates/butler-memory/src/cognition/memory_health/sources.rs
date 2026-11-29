@@ -1,16 +1,19 @@
-//! The active generation's stores, the queue, maintenance and the writer lock,
-//! gathered into one [`MemoryHealthReport`].
+//! The legacy file-based memory stores, the serving generation and the
+//! writer lock, gathered into one [`MemoryHealthReport`].
 
 use std::{
+    collections::HashSet,
     fs::{self, File},
     io::{BufRead, BufReader},
-    path::Path,
+    path::{Path, PathBuf},
 };
 
 use rusqlite::OpenFlags;
+use serde::Deserialize;
 
-use crate::cognition::{CognitionPathEnvironment, CognitionResult};
+use crate::cognition::{CognitionPathEnvironment, CognitionResult, MemoryGenerationHandle};
 use crate::coordination::{CognitionWriteCoordinator, ConsolidationLockState};
+use butler_core::js_date;
 
 use super::maintenance::MaintenanceState;
 use super::report::{HealthDimensions, HealthSummary, ServingHealth, WriterGate};
@@ -18,27 +21,46 @@ use super::{MaintenanceStatus, MemoryHealthReport, error, maintenance};
 use crate::cognition::CognitionCode;
 use crate::profile::ProfileCoverageHealth;
 mod files;
-use files::{count_jsonl, count_sqlite_rows, memory_model_off, scan_files};
+use files::{
+    count_jsonl, count_sqlite_rows, memory_model_off, read_project_failures,
+    read_registered_projects, read_vector_stats, sanitize_project_memory_id, scan_files,
+};
 
 const STALE_AFTER_MS: i64 = 7 * 24 * 60 * 60 * 1_000;
 #[derive(Default)]
 struct FileStats {
     count: usize,
     newest_mtime_ms: Option<i64>,
+    stems: HashSet<String>,
 }
 
 struct VectorStats {
     count: Option<f64>,
+    updated_at_ms: Option<i64>,
 }
 
-/// Counts and times of the active generation; zero while none is published.
+struct ProjectFailures {
+    count: usize,
+    latest_at: Option<String>,
+}
+
+/// Whether a file scan also records the file stems.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Stems {
+    Collect,
+    Skip,
+}
+
+/// Counts and times of the store that serves recall: the active generation, or the legacy file-based store when no generation serves.
 struct StoreCounts {
     hot_cache_files: usize,
     rule_files: usize,
     transcript_files: usize,
     task_memory_entries: usize,
     project_capsules: usize,
+    missing_projects: usize,
     newest_project_capsule_ms: Option<i64>,
+    project_failures: ProjectFailures,
     queue_backlog: usize,
     dead_letter_count: usize,
     vector_stats: VectorStats,
@@ -51,8 +73,8 @@ struct StoreCounts {
     stale: bool,
 }
 
-/// The whole report: the active generation's stores, maintenance, the writer lock
-/// and the serving generation (with the profile coverage, when given).
+/// The whole report: legacy stores, maintenance, the writer lock and the
+/// serving generation (with the profile coverage, when given).
 pub(super) fn read(
     data_root: &Path,
     paths: &CognitionPathEnvironment,
@@ -96,7 +118,7 @@ pub(super) fn read(
         } else {
             "ok"
         },
-        summary: summary(&stores, maintenance, serving, gate, diagnostics),
+        summary: summary(stores, maintenance, serving, gate, diagnostics),
     })
 }
 
@@ -114,48 +136,105 @@ impl StoreCounts {
                 serving.available
                     && serving.generation_id.as_deref() == Some(handle.generation_id.as_str())
             });
-        let rules = scan_files(&memory_root.join("rules"), ".md", Some("INDEX.md"))?;
-        let transcripts = scan_files(&data_root.join("transcripts"), ".jsonl", None)?;
-        let task_entries = scan_files(&memory_root.join("tasks"), ".md", None)?;
-        let (hot, hot_topics, projects) = match &generation {
-            Some(handle) => (
-                scan_files(&handle.root.join("hot"), ".md", None)?,
-                scan_files(&handle.root.join("hot/topics"), ".md", None)?,
-                scan_files(&handle.root.join("hot/projects"), ".md", None)?,
-            ),
-            None => Default::default(),
-        };
-        let rows = |table: &'static str| {
-            generation
-                .as_ref()
-                .map_or(0, |handle| count_sqlite_rows(&handle.graph_path, table))
+        let (hot_root, graph, chunks) = sources(&memory_root, generation.as_ref());
+        let hot = scan_files(&hot_root, ".md", None, Stems::Skip)?;
+        let hot_topics = scan_files(&hot_root.join("topics"), ".md", None, Stems::Skip)?;
+        let rules = scan_files(
+            &memory_root.join("rules"),
+            ".md",
+            Some("INDEX.md"),
+            Stems::Skip,
+        )?;
+        let transcripts = scan_files(&data_root.join("transcripts"), ".jsonl", None, Stems::Skip)?;
+        let task_entries = scan_files(&memory_root.join("tasks"), ".md", None, Stems::Skip)?;
+        let (projects, missing_projects, project_failures) =
+            project_health(data_root, &memory_root, generation.as_ref())?;
+        let vector_stats = if generation.is_some() {
+            VectorStats {
+                count: Some(
+                    (serving.stages.episode_vectors.complete + serving.stages.node_vectors.complete)
+                        as f64,
+                ),
+                updated_at_ms: None,
+            }
+        } else {
+            read_vector_stats(&memory_root.join("db/vector-stats.json"))
         };
         let newest_hot_cache_ms = max_option(hot.newest_mtime_ms, hot_topics.newest_mtime_ms);
+        let ingestion_lag_ms = if generation.is_some() {
+            serving.oldest_pending_age_ms
+        } else {
+            match (transcripts.newest_mtime_ms, vector_stats.updated_at_ms) {
+                (Some(transcript), Some(vector)) if transcript != 0 && vector != 0 => {
+                    Some(transcript.saturating_sub(vector).max(0))
+                }
+                _ => None,
+            }
+        };
         Ok(Self {
             hot_cache_files: hot.count + hot_topics.count,
             rule_files: rules.count,
             transcript_files: transcripts.count,
             task_memory_entries: task_entries.count,
             project_capsules: projects.count,
+            missing_projects,
             newest_project_capsule_ms: projects.newest_mtime_ms,
+            project_failures,
             queue_backlog: count_jsonl(&memory_root.join("queue/sync.jsonl")),
             dead_letter_count: count_jsonl(&memory_root.join("queue/dead-letter.jsonl")),
-            vector_stats: VectorStats {
-                count: generation.as_ref().map(|_| {
-                    (serving.stages.episode_vectors.complete + serving.stages.node_vectors.complete)
-                        as f64
-                }),
-            },
-            memory_chunks: rows("memory_chunks"),
-            graph_entities: rows("memory_nodes"),
-            graph_edges: rows("edges"),
-            graph_mentions: rows("memory_evidence"),
+            vector_stats,
+            memory_chunks: count_sqlite_rows(&chunks, "memory_chunks"),
+            graph_entities: count_sqlite_rows(&graph, "memory_nodes"),
+            graph_edges: count_sqlite_rows(&graph, "edges"),
+            graph_mentions: count_sqlite_rows(&graph, "memory_evidence"),
             newest_hot_cache_ms,
-            ingestion_lag_ms: generation.as_ref().and(serving.oldest_pending_age_ms),
+            ingestion_lag_ms,
             stale: newest_hot_cache_ms
                 .is_none_or(|updated| now.saturating_sub(updated) > STALE_AFTER_MS),
         })
     }
+}
+
+fn project_health(
+    data_root: &Path,
+    memory_root: &Path,
+    generation: Option<&MemoryGenerationHandle>,
+) -> CognitionResult<(FileStats, usize, ProjectFailures)> {
+    if let Some(handle) = generation {
+        let projects = scan_files(&handle.root.join("hot/projects"), ".md", None, Stems::Skip)?;
+        return Ok((
+            projects,
+            0,
+            ProjectFailures {
+                count: 0,
+                latest_at: None,
+            },
+        ));
+    }
+    let projects = scan_files(&memory_root.join("projects"), ".md", None, Stems::Collect)?;
+    let missing = read_registered_projects(&data_root.join("butler.config.json"))
+        .iter()
+        .filter(|name| !projects.stems.contains(&sanitize_project_memory_id(name)))
+        .count();
+    let failures = read_project_failures(&memory_root.join("projects/.refresh-failures.jsonl"));
+    Ok((projects, missing, failures))
+}
+
+fn sources(
+    memory_root: &Path,
+    generation: Option<&MemoryGenerationHandle>,
+) -> (PathBuf, PathBuf, PathBuf) {
+    let hot_root =
+        generation.map_or_else(|| memory_root.join("hot"), |handle| handle.root.join("hot"));
+    let graph = generation.map_or_else(
+        || memory_root.join("db/graph.sqlite"),
+        |handle| handle.graph_path.clone(),
+    );
+    let chunks = generation.map_or_else(
+        || memory_root.join("metadata.sqlite"),
+        |handle| handle.graph_path.clone(),
+    );
+    (hot_root, graph, chunks)
 }
 
 /// Human-readable problems, in the source's order.
@@ -174,6 +253,18 @@ fn diagnostics(stores: &StoreCounts, maintenance: &MaintenanceState) -> Vec<Stri
         diagnostics.push(format!(
             "{} memory sync request(s) are in dead-letter",
             stores.dead_letter_count
+        ));
+    }
+    if stores.missing_projects > 0 {
+        diagnostics.push(format!(
+            "{} registered project capsule(s) are missing",
+            stores.missing_projects
+        ));
+    }
+    if stores.project_failures.count > 0 {
+        diagnostics.push(format!(
+            "{} project capsule refresh failure(s) recorded",
+            stores.project_failures.count
         ));
     }
     if stores.vector_stats.count.is_none() {
@@ -230,7 +321,7 @@ fn dimensions(
         transcript_files_count: stores.transcript_files,
         task_memory_entries_count: stores.task_memory_entries,
         project_capsules_count: stores.project_capsules,
-        missing_project_capsules_count: 0,
+        missing_project_capsules_count: stores.missing_projects,
         vector_rows_count: stores.vector_stats.count,
         memory_chunks_count: stores.memory_chunks,
         graph_entities_count: stores.graph_entities,
@@ -265,7 +356,7 @@ fn dimensions(
 }
 
 fn summary(
-    stores: &StoreCounts,
+    stores: StoreCounts,
     maintenance: MaintenanceState,
     serving: ServingHealth,
     gate: WriterGate,
@@ -287,10 +378,10 @@ fn summary(
         transcript_files: stores.transcript_files,
         task_memory_entries: stores.task_memory_entries,
         project_capsules: stores.project_capsules,
-        missing_project_capsules: 0,
+        missing_project_capsules: stores.missing_projects,
         newest_project_capsule_at: to_iso(stores.newest_project_capsule_ms),
-        project_refresh_failure_count: 0,
-        latest_project_refresh_failure_at: None,
+        project_refresh_failure_count: stores.project_failures.count,
+        latest_project_refresh_failure_at: stores.project_failures.latest_at,
         vector_row_count: stores.vector_stats.count,
         memory_chunk_count: stores.memory_chunks,
         graph_entity_count: stores.graph_entities,

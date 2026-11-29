@@ -7,20 +7,22 @@ use tokio_util::sync::CancellationToken;
 use butler_ledger::project_ledger::ProjectLedger;
 use butler_memory::cognition::{
     CognitionPathEnvironment, ConfiguredCycleOptions, ConfiguredCycleResult,
-    ConfiguredCycleService, CycleService, CycleStatus, KnowHowService, MemoryHealthService,
-    MemorySyncConsumer, PatternRepository, RunCycle, VectorOptimizeService,
-    active_memory_descriptor_exists, resolve_active_generation,
+    ConfiguredCycleService, CycleService, CycleStatus, KnowHowService,
+    LegacyMetadataIntegrityService, MemoryHealthService, MemorySyncConsumer, PatternRepository,
+    RunCycle, VectorOptimizeService, active_memory_descriptor_exists, resolve_active_generation,
 };
 use butler_memory::coordination::CognitionWriteCoordinator;
 use butler_memory::profile::ProfileService;
 use butler_models::models::{ModelConfiguration, ModelProvider};
 use butler_runtime::operations::{CycleMetrics, MetricFiles};
+use butler_turn::workspace::SessionBindingStore;
 
 use crate::host::memory_jobs::briefing::BriefingGeneration;
 use crate::host::memory_jobs::consolidation_phase::{CycleEvents, CyclePhases};
 use crate::host::memory_jobs::maintain_phase::ConfiguredPhases;
 use crate::host::memory_jobs::profile_consolidation::ProfileConsolidation;
-use crate::host::{DateParser, SystemIdentity};
+use crate::host::memory_jobs::transcript_sync::LegacySessionSync;
+use crate::host::{DateParser, EmbeddingOwner, SystemIdentity};
 
 pub(in crate::host) struct DailyCognitionJobs {
     data_root: PathBuf,
@@ -28,6 +30,7 @@ pub(in crate::host) struct DailyCognitionJobs {
     coordinator: Arc<CognitionWriteCoordinator>,
     pub(in crate::host) consumer: Arc<MemorySyncConsumer>,
     phases: CyclePhases,
+    legacy: LegacySessionSync,
     standing: super::standing::StandingFacts,
     pub(in crate::host) gate: Arc<super::consolidation::ConsolidationRunGate>,
 }
@@ -52,6 +55,8 @@ pub(in crate::host) struct DailyCognitionOwners {
     pub(in crate::host) profile: Arc<ProfileService>,
     pub(in crate::host) ledger: ProjectLedger,
     pub(in crate::host) date_parser: Arc<DateParser>,
+    pub(in crate::host) bindings: SessionBindingStore,
+    pub(in crate::host) embedding: Arc<EmbeddingOwner>,
 }
 
 impl DailyCognitionJobs {
@@ -84,7 +89,17 @@ impl DailyCognitionJobs {
             profile,
             ledger,
             date_parser,
+            bindings,
+            embedding,
         } = owners;
+        let legacy = LegacySessionSync::new(
+            data_root.clone(),
+            paths.clone(),
+            coordinator.clone(),
+            bindings,
+            provider.clone(),
+            embedding,
+        );
         let knowhow = Arc::new(KnowHowService::new(
             data_root.clone(),
             paths.clone(),
@@ -118,6 +133,10 @@ impl DailyCognitionJobs {
                 rules: feedback_rules(&data_root, &paths, coordinator.clone()),
                 profile,
             }),
+            legacy_metadata: Arc::new(LegacyMetadataIntegrityService::new(
+                &data_root.clone(),
+                paths.clone(),
+            )),
             knowhow,
             health: feedback_health(&data_root, &paths, coordinator.clone()),
         };
@@ -127,6 +146,7 @@ impl DailyCognitionJobs {
             coordinator,
             consumer,
             phases,
+            legacy,
             standing,
             gate,
         }
@@ -157,13 +177,17 @@ impl DailyCognitionJobs {
         &self.data_root
     }
 
-    /// Catches up the active generation; reports unavailable while none is published.
     pub(in crate::host) async fn session_sync(
         &self,
         cancellation: &CancellationToken,
     ) -> Result<(), crate::host::HostError> {
         if cancellation.is_cancelled() {
             return Err("memory_write_aborted".into());
+        }
+        if !active_memory_descriptor_exists(&self.data_root, &self.paths)
+            .map_err(|error| error.code().to_owned())?
+        {
+            return self.legacy.run(cancellation).await;
         }
         let result = self
             .consumer

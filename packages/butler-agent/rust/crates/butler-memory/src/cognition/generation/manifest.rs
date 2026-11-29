@@ -26,7 +26,7 @@ pub(crate) const ACTIVE_DESCRIPTOR_SCHEMA: &str = "butler.memory-active-generati
 pub enum GenerationFormat {
     /// Native generation under `generations/<id>/`.
     V2,
-    /// Pre-generation memory under `db/`, adopted as a baseline. No longer served; kept so its manifests still parse.
+    /// Pre-generation memory under `db/`, adopted as a baseline.
     Legacy,
 }
 
