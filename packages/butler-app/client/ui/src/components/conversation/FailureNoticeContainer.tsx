@@ -14,6 +14,7 @@ export const AssistantFailureNotice = memo(function AssistantFailureNotice({
   const retryTurnWithCurrentControls = useButlerStore(
     (state) => state.retryTurnWithCurrentControls,
   );
+  if (message.superseded) return null;
   return (
     <FailureNotice
       message={message}
