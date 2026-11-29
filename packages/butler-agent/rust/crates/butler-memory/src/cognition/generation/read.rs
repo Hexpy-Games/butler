@@ -63,10 +63,11 @@ pub fn resolve_generation(
     {
         return Err(error(CognitionCode::MemoryGenerationChanged));
     }
-    let root = match format {
-        GenerationFormat::Legacy => memory_root.join("db"),
-        GenerationFormat::V2 => manifest_root,
-    };
+    // The adopted pre-generation baseline is no longer served.
+    if format != GenerationFormat::V2 {
+        return Err(error(CognitionCode::MemoryGenerationVersionUnsupported));
+    }
+    let root = manifest_root;
     let source_root = data_root.to_owned();
     let reader_pin = super::pins::pin(&root);
     if active && read_descriptor(&memory_root)?.generation_id != generation_id {

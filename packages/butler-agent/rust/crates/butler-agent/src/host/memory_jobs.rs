@@ -18,7 +18,6 @@ pub(super) mod signals;
 pub(super) mod standing;
 pub(super) mod suggestion_context;
 pub(super) mod sync;
-pub(super) mod transcript_sync;
 
 mod resets;
 pub(crate) use resets::{drive_reextract, recover_resets, reset_profile};

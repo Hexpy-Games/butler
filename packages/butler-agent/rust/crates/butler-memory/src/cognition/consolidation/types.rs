@@ -18,8 +18,6 @@ pub enum Phase {
     ProfileConsolidation,
     /// Write the new-chat briefings.
     NewChatBriefing,
-    /// Check memory metadata links.
-    MemoryMetadataIntegrity,
     /// Aggregate source quality feedback.
     SourceQualityAggregation,
     /// Extract recurring habits from new conversation evidence.
@@ -32,12 +30,11 @@ pub enum Phase {
 }
 
 impl Phase {
-    pub(crate) const ALL: [Self; 9] = [
+    pub(crate) const ALL: [Self; 8] = [
         Self::Preflight,
         Self::FeedbackTriage,
         Self::ProfileConsolidation,
         Self::NewChatBriefing,
-        Self::MemoryMetadataIntegrity,
         Self::SourceQualityAggregation,
         Self::PatternExtraction,
         Self::MemoryHealth,
@@ -51,7 +48,6 @@ impl Phase {
             Self::FeedbackTriage => "feedback_triage",
             Self::ProfileConsolidation => "profile_consolidation",
             Self::NewChatBriefing => "new_chat_briefing",
-            Self::MemoryMetadataIntegrity => "memory_metadata_integrity",
             Self::SourceQualityAggregation => "source_quality_aggregation",
             Self::PatternExtraction => "pattern_extraction",
             Self::MemoryHealth => "memory_health",
