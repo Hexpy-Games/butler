@@ -35,6 +35,7 @@ export function AssistantMessageBody({ message, running, liveActivity, turnLiveB
 }) {
   useAppLocale();
   const kept = useKeptLiveActivity(liveActivity);
+  const settledSupersededFailure = failureNotice && message.superseded === true && !liveActivity;
   const hasPhaseActivity = projectTurnActivity(message.turn_activity_rows ?? [], message.turn_id).phaseActivities.length > 0;
   const bubble = isGeneralChat(message.chat_id);
   const attachments = <AssistantAttachments message={message}>{attachedParts}</AssistantAttachments>;
@@ -49,7 +50,7 @@ export function AssistantMessageBody({ message, running, liveActivity, turnLiveB
         {message.initiated.plan_title ? appCopy.canon.queue.step(message.initiated.plan_title, message.initiated.epic_title ?? "")
           : appCopy.canon.queue.stepEpic(message.initiated.epic_title ?? "")}
       </Typo.Caption>}
-      <MessageLiveGroup live={liveActivity} kept={kept} bubble={bubble}>
+      {!settledSupersededFailure && <MessageLiveGroup live={liveActivity} kept={kept} bubble={bubble}>
         {bubble ? <>
           {message.initiated?.kind === "approval_needed" ? (
             <MessageBubble><InitiatedApprovalLine origin={message.initiated} /></MessageBubble>
@@ -66,7 +67,7 @@ export function AssistantMessageBody({ message, running, liveActivity, turnLiveB
           <AnswerReply message={message} failureNotice={failureNotice} stewardProgress={stewardProgress} refreshFileUrls={refreshFileUrls} />
           {attachments}
         </>}
-      </MessageLiveGroup>
+      </MessageLiveGroup>}
     </>
   );
 }

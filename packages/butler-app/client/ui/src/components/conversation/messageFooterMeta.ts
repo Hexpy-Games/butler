@@ -8,6 +8,9 @@ export interface AssistantFooterMeta {
   completedAtIso: string | null;
 }
 
+export const footerMetaEqual = (a: AssistantFooterMeta | null, b: AssistantFooterMeta | null) =>
+  a === b || (!!a && !!b && a.durationLabel === b.durationLabel && a.timeLabel === b.timeLabel && a.completedAtIso === b.completedAtIso);
+
 export function buildAssistantFooterMetaById(
   messages: MessageRecord[],
   locale: AppLocale = getAppLocale(),

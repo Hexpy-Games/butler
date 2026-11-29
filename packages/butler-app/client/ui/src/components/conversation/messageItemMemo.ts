@@ -1,3 +1,4 @@
+import { footerMetaEqual } from "./messageFooterMeta";
 import type { MessageItemProps } from "./messageItemTypes";
 
 export function areMessageItemPropsEqual(
@@ -10,7 +11,7 @@ export function areMessageItemPropsEqual(
     previous.topOffset === next.topOffset &&
     previous.copied === next.copied &&
     previous.entering === next.entering &&
-    previous.footerMeta === next.footerMeta &&
+    footerMetaEqual(previous.footerMeta, next.footerMeta) &&
     previous.onCopyAssistantMessage === next.onCopyAssistantMessage &&
     previous.onCopyContextMenuText === next.onCopyContextMenuText &&
     previous.rowVirtualizer === next.rowVirtualizer &&
