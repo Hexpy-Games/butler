@@ -69,6 +69,8 @@ pub(super) fn add_arguments(command: &mut std::process::Command, invocation: &In
     }
 }
 
+pub(super) fn keep_path_first(_environment: &mut HashMap<String, String>, _path: &str) {}
+
 pub(super) fn login_shell(command: &str, environment: &HashMap<String, String>) -> Invocation {
     let environment = environment
         .iter()

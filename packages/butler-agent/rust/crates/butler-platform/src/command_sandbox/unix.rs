@@ -8,6 +8,8 @@ pub(super) const ESCAPE: char = '\\';
 
 pub(super) const POSIX: bool = true;
 
+const KEPT_PATH: &str = "BUTLER_KEPT_PATH";
+
 pub(super) fn working_directory(path: &std::path::Path) -> std::io::Result<std::path::PathBuf> {
     Ok(path.to_path_buf())
 }
@@ -24,10 +26,27 @@ pub(super) fn add_arguments(command: &mut std::process::Command, invocation: &In
     command.args(&invocation.arguments);
 }
 
-pub(super) fn login_shell(command: &str, _environment: &HashMap<String, String>) -> Invocation {
+pub(super) fn keep_path_first(environment: &mut HashMap<String, String>, path: &str) {
+    environment.insert(KEPT_PATH.to_owned(), path.to_owned());
+}
+
+fn script(command: &str, kept: bool) -> String {
+    if kept {
+        format!(
+            "PATH=\"${KEPT_PATH}${{PATH:+:$PATH}}\"; export PATH; unset {KEPT_PATH}\n{command}"
+        )
+    } else {
+        command.to_owned()
+    }
+}
+
+pub(super) fn login_shell(command: &str, environment: &HashMap<String, String>) -> Invocation {
     Invocation {
         program: "/bin/sh".into(),
-        arguments: vec!["-lc".into(), command.to_owned()],
+        arguments: vec![
+            "-lc".into(),
+            script(command, environment.contains_key(KEPT_PATH)),
+        ],
         ..Default::default()
     }
 }
@@ -39,14 +58,20 @@ pub(super) fn hook_shell(command: &str, environment: &HashMap<String, String>) -
 pub(super) fn legacy_shell(
     command: &str,
     pipefail: bool,
-    _environment: &HashMap<String, Option<String>>,
+    environment: &HashMap<String, Option<String>>,
 ) -> Invocation {
     let mut arguments = if pipefail {
         vec!["-o".into(), "pipefail".into()]
     } else {
         Vec::new()
     };
-    arguments.extend(["-lc".into(), command.into()]);
+    arguments.extend([
+        "-lc".into(),
+        script(
+            command,
+            environment.get(KEPT_PATH).is_some_and(Option::is_some),
+        ),
+    ]);
     Invocation {
         program: "/bin/bash".into(),
         arguments,

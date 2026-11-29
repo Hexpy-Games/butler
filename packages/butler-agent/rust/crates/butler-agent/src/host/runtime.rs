@@ -344,6 +344,7 @@ impl AgentRuntime {
         let conversations = Arc::new(stores.conversations.clone());
         let progress = StorageProgressPublication::new(stores.btcc.clone());
         let memory_consumer = memory_sync.consumer();
+        let conversation_observer = observer.clone();
         let owner = Arc::new(RuntimeOwners {
             stores,
             project_work,
@@ -393,6 +394,7 @@ impl AgentRuntime {
             thinking: repositories.thinking.clone(),
             answer_drafts: repositories.answer_drafts.clone(),
             conversations,
+            conversation_observer,
             image_files,
             authority,
             project_ledger,

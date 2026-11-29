@@ -9,14 +9,17 @@ use butler_gateway::gateway::{
 use butler_memory::cognition::RememberedRuleOwner;
 use butler_memory::profile::ProfileService;
 use butler_turn::context_ports::{ProfilePromptPort, PromptProjectionInput};
-use butler_turn::conversation::TransferToolStep;
-use butler_turn::conversation::{AgentConversationStore, CanonicalMemoryReadBinding, TransferTurn};
+use butler_turn::conversation::{
+    AgentConversationStore, CanonicalMemoryReadBinding, CompletionObservation,
+    ConversationAdmissionObserver, TransferToolStep, TransferTurn,
+};
 use butler_turn::remote_memory::{CopiedRule, MemoryCopy};
 use serde::Deserialize;
 use serde_json::{Value, json};
 
 pub(crate) struct ComputerMemory {
     pub(crate) conversations: Arc<AgentConversationStore>,
+    pub(crate) observer: Arc<crate::host::ConversationObserver>,
     pub(crate) rules: Arc<RememberedRuleOwner>,
     pub(crate) profile: Arc<ProfileService>,
     pub(crate) reads: MemoryReads,
@@ -203,7 +206,33 @@ impl ComputerMemory {
             source: None,
         };
         let turn: TransferTurn = serde_json::from_slice(&line).map_err(|_| skipped())?;
-        self.conversations
+        let completion = turn
+            .outcome
+            .request_message_id
+            .clone()
+            .map(|inbound| CompletionObservation {
+                project_id: None,
+                runtime_session_id: turn.session_id.clone(),
+                conversation_session_id: turn.session_id.clone(),
+                conversation_turn_id: turn.turn.id.clone(),
+                inbound_message_id: inbound,
+                outbound_message_id: if turn.turn.status == "complete" {
+                    turn.outcome
+                        .public_assistant_message_id
+                        .clone()
+                        .unwrap_or_default()
+                } else {
+                    String::new()
+                },
+                outcome_generation: turn.outcome.generation,
+                completed_at: turn
+                    .turn
+                    .completed_at
+                    .clone()
+                    .unwrap_or_else(|| turn.turn.started_at.clone()),
+            });
+        let imported = self
+            .conversations
             .import_transfer_turn(computer_id, turn)
             .await
             .map_err(|error| {
@@ -212,7 +241,13 @@ impl ComputerMemory {
                 } else {
                     GatewayApplicationError::internal()
                 }
-            })
+            })?;
+        if imported && let Some(completion) = completion {
+            // Diagnostic only: memory catch-up reconciles canonical outcomes
+            // whose notice was not accepted.
+            let _ignored_observation = self.observer.completion_observation(completion).await;
+        }
+        Ok(imported)
     }
 
     /// Answers a computer's read with the main's own tool, as for a
