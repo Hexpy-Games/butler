@@ -206,31 +206,31 @@ impl ComputerMemory {
             source: None,
         };
         let turn: TransferTurn = serde_json::from_slice(&line).map_err(|_| skipped())?;
-        let completion = turn
-            .outcome
-            .request_message_id
-            .clone()
-            .map(|inbound| CompletionObservation {
-                project_id: None,
-                runtime_session_id: turn.session_id.clone(),
-                conversation_session_id: turn.session_id.clone(),
-                conversation_turn_id: turn.turn.id.clone(),
-                inbound_message_id: inbound,
-                outbound_message_id: if turn.turn.status == "complete" {
-                    turn.outcome
-                        .public_assistant_message_id
+        let completion =
+            turn.outcome
+                .request_message_id
+                .clone()
+                .map(|inbound| CompletionObservation {
+                    project_id: None,
+                    runtime_session_id: turn.session_id.clone(),
+                    conversation_session_id: turn.session_id.clone(),
+                    conversation_turn_id: turn.turn.id.clone(),
+                    inbound_message_id: inbound,
+                    outbound_message_id: if turn.turn.status == "complete" {
+                        turn.outcome
+                            .public_assistant_message_id
+                            .clone()
+                            .unwrap_or_default()
+                    } else {
+                        String::new()
+                    },
+                    outcome_generation: turn.outcome.generation,
+                    completed_at: turn
+                        .turn
+                        .completed_at
                         .clone()
-                        .unwrap_or_default()
-                } else {
-                    String::new()
-                },
-                outcome_generation: turn.outcome.generation,
-                completed_at: turn
-                    .turn
-                    .completed_at
-                    .clone()
-                    .unwrap_or_else(|| turn.turn.started_at.clone()),
-            });
+                        .unwrap_or_else(|| turn.turn.started_at.clone()),
+                });
         let imported = self
             .conversations
             .import_transfer_turn(computer_id, turn)

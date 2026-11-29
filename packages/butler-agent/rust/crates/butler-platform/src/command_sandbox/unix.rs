@@ -32,9 +32,7 @@ pub(super) fn keep_path_first(environment: &mut HashMap<String, String>, path: &
 
 fn script(command: &str, kept: bool) -> String {
     if kept {
-        format!(
-            "PATH=\"${KEPT_PATH}${{PATH:+:$PATH}}\"; export PATH; unset {KEPT_PATH}\n{command}"
-        )
+        format!("PATH=\"${KEPT_PATH}${{PATH:+:$PATH}}\"; export PATH; unset {KEPT_PATH}\n{command}")
     } else {
         command.to_owned()
     }
