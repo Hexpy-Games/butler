@@ -3,15 +3,12 @@
 
 use std::time::{Duration, Instant};
 
-use butler_e2e::e2e::{HarnessError, scenario::Scenario, scenario::Setup, security::AdminClient};
+use butler_e2e::e2e::{
+    HarnessError, fake_butler_cloud::FakeButlerCloud, scenario::Scenario, scenario::Setup,
+    security::AdminClient,
+};
 use reqwest::Method;
 use serde_json::{Value, json};
-
-mod cloud;
-mod connection;
-mod work;
-use butler_e2e::e2e::cassette::Cassette;
-use cloud::Cloud;
 
 const A: &str = "a@example.com";
 const B: &str = "b@example.com";
@@ -22,23 +19,8 @@ struct Device {
 }
 
 /// A Setup with the Butler account on, signed in as `email`.
-async fn device(cloud: &Cloud, name: &str, email: &str) -> Result<Device, HarnessError> {
-    device_with(cloud, name, email, None).await
-}
-/// `model`: a stub model server URL (canon_link::stub) for a device that runs a 과제 step.
-async fn device_with(
-    cloud: &Cloud,
-    name: &str,
-    email: &str,
-    model: Option<&str>,
-) -> Result<Device, HarnessError> {
-    let mut setup = Setup::new(name)?.env("BUTLER_CLOUD_API_URL", cloud.url_for(email));
-    if let Some(url) = model {
-        setup = setup
-            .data_folder_token()
-            .stub_cassette(Cassette::load("TOOL-01")?)
-            .env("BUTLER_CHATGPT_API_BASE_URL", url);
-    }
+async fn device(fake: &FakeButlerCloud, name: &str, email: &str) -> Result<Device, HarnessError> {
+    let setup = Setup::new(name)?.env("BUTLER_CLOUD_API_URL", &fake.url);
     std::fs::create_dir_all(setup.sandbox.data.join("gateways"))?;
     std::fs::write(
         setup.sandbox.data.join("gateways/app.json"),
@@ -105,79 +87,11 @@ impl Device {
         let reply = self.s.gw.get(&format!("/canon/epics/{id}")).await.unwrap();
         (reply.status == 200).then(|| reply.body["data"].clone())
     }
-    /// `GET /canon/epics/{id}` answers exactly 404 `work_model_not_found`: the 과제 does not exist on this device.
-    async fn gone(&self, id: &str) -> bool {
-        let reply = self.s.gw.get(&format!("/canon/epics/{id}")).await.unwrap();
-        reply.status == 404 && reply.error_code() == Some("work_model_not_found")
-    }
     async fn edit(&self, id: &str, mut body: Value) -> u16 {
         body["expected_revision"] = self.epic(id).await.unwrap()["revision"].clone();
         let path = format!("/canon/epics/{id}");
         let reply = self.s.gw.patch(&path, body).await.unwrap();
         reply.status
-    }
-}
-
-/// A shares an empty project; B joins it as editor; both workers connected. Returns (A's, B's project id).
-async fn share(cloud: &Cloud, a: &Device, b: &Device) -> (String, String) {
-    let ap = a.project("Team").await;
-    a.online(json!({"action": "link", "project_id": ap, "name": "Team"}))
-        .await;
-    let token = cloud.invite(a, &ap, B, "editor").await;
-    let bp = b.project("Team").await;
-    b.online(json!({"action": "join", "project_id": bp, "token": token}))
-        .await;
-    let (ap_ref, bp_ref) = (ap.as_str(), bp.as_str());
-    eventually("both links connected", move || async move {
-        a.link(ap_ref).await["connection"] == "connected"
-            && b.link(bp_ref).await["connection"] == "connected"
-    })
-    .await;
-    (ap, bp)
-}
-/// `email`'s account id in `project`'s space, from the owner's member list.
-async fn member(owner: &Device, project: &str, email: &str) -> Value {
-    let members = owner
-        .online(json!({"action": "members", "project_id": project}))
-        .await;
-    members["members"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .find(|m| m["email"] == email)
-        .unwrap()["account_id"]
-        .clone()
-}
-/// `GET /projects/{project}/canon` on `device`.
-async fn board(device: &Device, project: &str) -> Value {
-    device
-        .call(
-            Method::GET,
-            &format!("/projects/{project}/canon"),
-            json!({}),
-            200,
-        )
-        .await
-}
-/// The `id`s of a card list, in order.
-fn ids(list: &Value) -> Vec<String> {
-    list.as_array()
-        .unwrap()
-        .iter()
-        .map(|card| card["id"].as_str().unwrap().to_owned())
-        .collect()
-}
-
-/// Polls `check` every 100 ms for up to `limit`.
-async fn within<F, Fut>(what: &str, limit: Duration, check: F)
-where
-    F: Fn() -> Fut,
-    Fut: std::future::Future<Output = bool>,
-{
-    let deadline = Instant::now() + limit;
-    while !check().await {
-        assert!(Instant::now() < deadline, "timed out waiting for {what}");
-        tokio::time::sleep(Duration::from_millis(100)).await;
     }
 }
 
@@ -187,31 +101,35 @@ where
     F: Fn() -> Fut,
     Fut: std::future::Future<Output = bool>,
 {
-    within(what, Duration::from_secs(20), check).await;
-}
-
-/// The server's response keys (fixtures/canon-call-keys.json): every one must reach the app's response.
-fn covers(value: &Value, list: &str) {
-    let keys: Value =
-        serde_json::from_str(include_str!("../../fixtures/canon-call-keys.json")).unwrap();
-    for key in keys[list].as_array().unwrap() {
-        let key = key.as_str().unwrap();
-        assert!(
-            value.get(key).is_some(),
-            "{list}: `{key}` missing in {value}"
-        );
+    let deadline = Instant::now() + Duration::from_secs(20);
+    while !check().await {
+        assert!(Instant::now() < deadline, "timed out waiting for {what}");
+        tokio::time::sleep(Duration::from_millis(100)).await;
     }
 }
 
 #[tokio::test]
 async fn canon_online_01_shared_project() -> Result<(), HarnessError> {
     butler_e2e::gate!();
-    let cloud = Cloud::start().await?;
-    let a = device(&cloud, "CANON-ONLINE-01-A", A).await?;
-    let b = device(&cloud, "CANON-ONLINE-01-B", B).await?;
-    let (ap, bp) = share(&cloud, &a, &b).await;
-    let on_b = &b;
-    let bp_ref = bp.as_str();
+    let fake = FakeButlerCloud::start().await?;
+    let a = device(&fake, "CANON-ONLINE-01-A", A).await?;
+    let b = device(&fake, "CANON-ONLINE-01-B", B).await?;
+    let ap = a.project("Team").await;
+    a.online(json!({"action": "link", "project_id": ap, "name": "Team"}))
+        .await;
+    a.online(json!({"action": "invite", "project_id": ap, "email": B, "role": "editor"}))
+        .await;
+    let bp = b.project("Team").await;
+    let token = fake.invite_token(B).unwrap();
+    b.online(json!({"action": "join", "project_id": bp, "token": token}))
+        .await;
+    let (on_a, on_b) = (&a, &b);
+    let (ap_ref, bp_ref) = (ap.as_str(), bp.as_str());
+    eventually("both links connected", move || async move {
+        on_a.link(ap_ref).await["connection"] == "connected"
+            && on_b.link(bp_ref).await["connection"] == "connected"
+    })
+    .await;
 
     // A creates and edits a 과제; B reaches it only through the `changed` frame (no read of its board first).
     let epic = a.create(&ap, "epics", json!({"title": "t0"})).await;
@@ -254,8 +172,17 @@ async fn canon_online_01_shared_project() -> Result<(), HarnessError> {
     assert_eq!(count(), 2);
 
     // B is removed: its project's Canon is empty here and its link is detached.
-    let account = member(&a, &ap, B).await;
-    let removed = json!({"action": "remove_member", "project_id": ap, "account_id": account});
+    let members = a
+        .online(json!({"action": "members", "project_id": ap}))
+        .await;
+    let member = members["members"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|m| m["email"] == B)
+        .unwrap();
+    let removed =
+        json!({"action": "remove_member", "project_id": ap, "account_id": member["account_id"]});
     a.online(removed).await;
     eventually("B's link is detached", move || async move {
         on_b.link(bp_ref).await["state"] == "detached"
@@ -270,7 +197,7 @@ async fn canon_online_01_shared_project() -> Result<(), HarnessError> {
         )
         .await;
     assert_eq!(board["backlog"], json!([]));
-    assert!(b.gone(&epic).await);
+    assert!(b.epic(&epic).await.is_none());
     assert_eq!(count(), 0);
     drop(db);
     a.s.finish().await?;

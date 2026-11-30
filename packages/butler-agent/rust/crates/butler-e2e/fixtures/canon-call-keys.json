@@ -1,9 +1,0 @@
-{
-  "source": "butler-cloud f823849 apps/api/test/canon-call.test.ts (key constants) and src/canon-store.ts (planDetail, deleteEpic)",
-  "overview": ["backlog", "backlog_revision", "plans", "project_id"],
-  "overview_plan": ["created_at", "created_by", "description", "due_on", "id", "project_id", "revision", "status", "title", "updated_at", "works"],
-  "plan_detail": ["created_at", "created_by", "description", "due_on", "id", "progress", "project_id", "revision", "status", "title", "updated_at", "works"],
-  "card": ["agent", "assignee", "canon_status", "canon_status_source", "created_at", "created_by", "criteria", "description", "home_session_id", "id", "kind", "origin", "plan_id", "plan_rank", "project_id", "revision", "session_ids", "sessions", "spec_node_id", "tags", "task_counts", "tasks", "title", "updated_at"],
-  "epic_detail": ["activity", "activity_before", "agent", "assignee", "canon_status", "canon_status_source", "created_at", "created_by", "criteria", "description", "home_session_id", "id", "kind", "origin", "plan_id", "plan_rank", "project_id", "proposals", "revision", "session_ids", "sessions", "spec_node_id", "specs", "tags", "task_counts", "tasks", "title", "updated_at"],
-  "deleted_epic": ["deleted", "id", "title"]
-}

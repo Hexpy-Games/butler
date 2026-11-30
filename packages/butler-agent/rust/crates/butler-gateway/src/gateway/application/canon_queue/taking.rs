@@ -1,4 +1,3 @@
-use super::super::turn_cancellation::QueueAfterCancel;
 use super::*;
 
 /// Release the source identity atomically with the move. Both delivery locks
@@ -79,8 +78,7 @@ async fn stop_source(
                 let id = turn.clone();
                 let active = app.storage.read(move |db| db.query_row("SELECT state NOT IN ('delivered','cancelled','failed','runtime_fault') FROM turns WHERE id=?1", [id], |r| r.get::<_, bool>(0)).map_err(AppStorageError::sqlite)).await.map_err(app_error)?;
                 if active {
-                    app.cancel_turn_then(turn, QueueAfterCancel::Unchanged)
-                        .await?;
+                    app.cancel_turn_owned(turn).await?;
                     return Ok(());
                 }
             }
@@ -121,14 +119,12 @@ pub(super) async fn reconcile(app: &AppApplication) -> Result<(), GatewayApplica
             input: json!({}),
         })
         .await?;
-    let mut result = Ok(());
     for row in pending.as_array().into_iter().flatten() {
         if let Err(error) = reconcile_one(app, row).await {
             tracing::warn!(op_id = %row["op_id"], %error, "Canon source cancellation remains pending");
-            result = Err(error);
         }
     }
-    result
+    Ok(())
 }
 
 async fn reconcile_one(app: &AppApplication, row: &Value) -> Result<(), GatewayApplicationError> {
@@ -173,8 +169,7 @@ async fn stop(app: &AppApplication, turn: String) -> Result<(), GatewayApplicati
     if !active {
         return Ok(());
     }
-    app.cancel_turn_then(turn.clone(), QueueAfterCancel::Unchanged)
-        .await?;
+    app.cancel_turn_owned(turn.clone()).await?;
     loop {
         let notified = changed.notified();
         let id = turn.clone();

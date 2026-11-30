@@ -42,10 +42,6 @@ pub(super) async fn canon_socket(
     let account = account(&email);
     let (tx, mut rx) = mpsc::unbounded_channel();
     let mut canon = state.canon.lock().unwrap_or_else(PoisonError::into_inner);
-    if canon.cut.contains(&email) {
-        *canon.refused.entry(email.clone()).or_default() += 1;
-        return failure(StatusCode::SERVICE_UNAVAILABLE, "unavailable");
-    }
     let Some(space) = canon.spaces.get_mut(&id).filter(|space| {
         space
             .role(account["id"].as_str().unwrap_or_default())

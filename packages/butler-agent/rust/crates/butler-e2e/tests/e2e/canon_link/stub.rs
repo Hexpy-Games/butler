@@ -79,7 +79,7 @@ impl Script {
         self.released.store(false, Ordering::SeqCst);
     }
 }
-pub(crate) async fn start(
+pub(super) async fn start(
     rejects: bool,
     revise: bool,
 ) -> Result<(String, Arc<Script>, tokio::task::JoinHandle<()>), HarnessError> {
