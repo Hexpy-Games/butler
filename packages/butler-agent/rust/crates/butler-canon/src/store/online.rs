@@ -223,18 +223,28 @@ fn wipe(tx: &Transaction<'_>, ctx: &Context, project: &str) -> Result<()> {
         json!({"kind":"all","id":project,"revision":0,"origin":"remote","ended":true}),
     )
 }
-/// Inserts the id placeholder if absent; `kind` is "plan", "work" or "tag".
+/// Inserts the id placeholder if absent; `kind` is "plan", "work" or "tag". An id that is already
+/// a row of another project is skipped: by-id requests keep resolving to that project.
 fn put(tx: &Transaction<'_>, kind: &str, project: &str, id: &str) -> Result<()> {
-    let statement = match kind {
-        "plan" => sql::PUT_PLAN,
-        "work" => sql::PUT_EPIC,
-        "tag" => sql::PUT_TAG,
+    let (statement, owner) = match kind {
+        "plan" => (sql::PUT_PLAN, sql::PLAN_OWNER),
+        "work" => (sql::PUT_EPIC, sql::EPIC_OWNER),
+        "tag" => (sql::PUT_TAG, sql::TAG_OWNER),
         _ => return Ok(()),
     };
-    tx.execute(statement, params![id, project])?;
+    if tx.execute(statement, params![id, project])? == 0
+        && tx.query_row(owner, [id], |r| r.get::<_, String>(0))? != project
+    {
+        tracing::warn!(
+            kind,
+            id,
+            "Canon online id is a row of another project; skipped"
+        );
+    }
     Ok(())
 }
 /// One 과제 removed on the server: the same local cleanup as a local delete, then its placeholder.
+/// A step running here gets its cancellation recorded first, as `wipe` does (WIPE_RUNNING).
 fn forget_epic(
     tx: &Transaction<'_>,
     ctx: &Context,
@@ -253,6 +263,7 @@ fn forget_epic(
         project,
         json!({"kind":"work","id":id,"revision":revision,"origin":origin,"deleted":true,"attachments":[]}),
     )?;
+    tx.execute(sql::FORGET_RUNNING, [id])?;
     super::api::epic_relations(tx, ctx, id)?;
     tx.execute(sql::DELETE_EPIC, params![id, project])?;
     Ok(())

@@ -33,6 +33,11 @@ impl CanonOnline {
                 .store(true, std::sync::atomic::Ordering::Relaxed);
             return Err(unavailable());
         };
+        if status == 404 && body["error"]["code"] == "canon_not_member" {
+            // Removed, or the space is gone: the same end as the worker's (§4.5).
+            self.detach(space).await;
+            return Err(detached());
+        }
         if !matches!(status, 200 | 201) {
             return Err(refused(status, &body));
         }
@@ -64,7 +69,7 @@ impl CanonOnline {
     }
 
     /// The server says the space is gone or this account was removed: the project's Canon becomes
-    /// empty here (owner ruling 2026-11-26). Called only by the worker (§4.5).
+    /// empty here (owner ruling 2026-11-26). Called by the worker and by `call` (§4.5).
     pub(super) async fn detach(&self, space: &str) {
         let space = space.to_owned();
         let ctx = store::runtime_context(chrono::Utc::now().timestamp_millis());

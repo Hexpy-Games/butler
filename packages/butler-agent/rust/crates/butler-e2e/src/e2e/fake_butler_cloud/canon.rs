@@ -81,11 +81,12 @@ impl Canon {
         else {
             return failure(StatusCode::NOT_FOUND, "not_found");
         };
+        // Not a member of this space id (never one, removed, or no such space): server `canon_not_member`.
         let Some(space) = self.spaces.get_mut(id) else {
-            return failure(StatusCode::NOT_FOUND, "not_found");
+            return failure(StatusCode::NOT_FOUND, "canon_not_member");
         };
         let Some(role) = space.role(account_id).map(str::to_owned) else {
-            return failure(StatusCode::NOT_FOUND, "not_found");
+            return failure(StatusCode::NOT_FOUND, "canon_not_member");
         };
         match (method, resource) {
             (Method::GET, "members") => {

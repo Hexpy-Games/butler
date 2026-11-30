@@ -9,7 +9,6 @@ use super::butler_account::{ButlerAccount, check, signed_out, unavailable};
 pub(crate) struct CloudIdentity {
     pub token: String,
     pub account_id: String,
-    pub device_id: String,
 }
 
 impl ButlerAccount {
@@ -17,7 +16,6 @@ impl ButlerAccount {
         Ok(self.read().await?.map(|stored| CloudIdentity {
             token: stored.device_token,
             account_id: stored.account_id,
-            device_id: stored.device_id,
         }))
     }
 

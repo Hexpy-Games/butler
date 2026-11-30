@@ -54,7 +54,6 @@ struct Worker {
 struct Pass {
     token: String,
     account: String,
-    device: String,
 }
 
 pub(super) async fn run(online: Arc<CanonOnline>, space: String, cancel: CancellationToken) {
@@ -151,7 +150,6 @@ impl Worker {
         let pass = Pass {
             token: id.token,
             account: id.account_id,
-            device: id.device_id,
         };
         match self.start(&pass, &link).await {
             Outcome::Reconnect => Next::Retry,
@@ -205,10 +203,11 @@ impl Worker {
         // Connected means reconciled: from here every change reaches this device as a frame.
         self.state("connected");
         self.backoff = Duration::from_secs(1);
-        self.connected(pass, link, socket).await
+        self.connected(link, socket).await
     }
 
-    /// Members at pass start. Only a JSON `not_found` detaches (§4.5); 401 signs out; anything else retries.
+    /// Members at pass start. Only a JSON `canon_not_member` detaches (§4.5); 401 signs out; anything else
+    /// (a 404 `not_found` too) retries.
     async fn members(&mut self, pass: &Pass) -> Result<Value, Outcome> {
         let path = format!("{}/members", self.path);
         match self
@@ -219,7 +218,7 @@ impl Worker {
         {
             Ok((200, _, body)) => Ok(body),
             Ok((401, _, _)) => Err(Outcome::SignedOut),
-            Ok((404, _, body)) if body["error"]["code"] == "not_found" => {
+            Ok((404, _, body)) if body["error"]["code"] == "canon_not_member" => {
                 self.online.detach(&self.space).await;
                 Err(Outcome::Detached)
             }
@@ -255,12 +254,7 @@ impl Worker {
             .map_err(|_| Outcome::Reconnect)
     }
 
-    async fn connected(
-        &mut self,
-        pass: &Pass,
-        link: &Value,
-        mut socket: socket::Socket,
-    ) -> Outcome {
+    async fn connected(&mut self, link: &Value, mut socket: socket::Socket) -> Outcome {
         let mut ping = tokio::time::interval_at(tokio::time::Instant::now() + PING, PING);
         let mut last_seen = Instant::now();
         let outcome = loop {
@@ -270,7 +264,7 @@ impl Worker {
                     last_seen = Instant::now();
                     match frame {
                         Some(Ok(Message::Text(text))) => {
-                            if let Err(outcome) = self.frame(pass, link, text.as_str()).await {
+                            if let Err(outcome) = self.frame(link, text.as_str()).await {
                                 break outcome;
                             }
                         }
@@ -299,11 +293,11 @@ impl Worker {
         outcome
     }
 
-    /// Another device's write: placeholders and change events in one transaction.
-    /// This device's own writes already did both (app/canon/online.rs).
-    async fn frame(&self, pass: &Pass, link: &Value, text: &str) -> Result<(), Outcome> {
+    /// A write on the space, this device's own included: placeholders and change events in one
+    /// transaction. Applying is idempotent, so an own write whose response was lost still lands here.
+    async fn frame(&self, link: &Value, text: &str) -> Result<(), Outcome> {
         let frame: Value = serde_json::from_str(text).unwrap_or(Value::Null);
-        if frame["type"] != "changed" || frame["actor"]["device_id"] == pass.device.as_str() {
+        if frame["type"] != "changed" {
             return Ok(());
         }
         let changes = frame["changes"].as_array().cloned().unwrap_or_default();

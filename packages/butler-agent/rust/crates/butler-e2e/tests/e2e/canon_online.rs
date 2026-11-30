@@ -153,6 +153,24 @@ async fn canon_online_01_shared_project() -> Result<(), HarnessError> {
     assert_eq!(reply.body["error"]["code"], "conflict");
     assert_eq!(reply.body["error"]["current"]["revision"], 2);
 
+    // B opens a conversation from the 과제 and queues it there (session link + queue row).
+    let path = format!("/canon/epics/{epic}/conversation");
+    let opened = b.call(Method::POST, &path, json!({}), 200).await;
+    let chat = opened["session_id"].as_str().unwrap().to_owned();
+    let queue = json!({"op": "start_now", "epic_id": epic});
+    b.call(
+        Method::POST,
+        &format!("/sessions/{chat}/canon/queue"),
+        queue,
+        200,
+    )
+    .await;
+    let db =
+        rusqlite::Connection::open(b.s.sandbox.data.join("agent-runtime/btcc.sqlite")).unwrap();
+    let rows = "SELECT (SELECT count(*) FROM canon_session_epics)+(SELECT count(*) FROM canon_session_queue)";
+    let count = || db.query_row(rows, [], |r| r.get::<_, i64>(0)).unwrap();
+    assert_eq!(count(), 2);
+
     // B is removed: its project's Canon is empty here and its link is detached.
     let members = a
         .online(json!({"action": "members", "project_id": ap}))
@@ -180,6 +198,8 @@ async fn canon_online_01_shared_project() -> Result<(), HarnessError> {
         .await;
     assert_eq!(board["backlog"], json!([]));
     assert!(b.epic(&epic).await.is_none());
+    assert_eq!(count(), 0);
+    drop(db);
     a.s.finish().await?;
     b.s.finish().await
 }

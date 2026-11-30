@@ -52,7 +52,6 @@ export interface CanonCopy {
     makeLocal: string;
     loadFailed: string;
     status: Record<"connected" | "offline" | "error" | "detached", string>;
-    pending: (status: string, n: number) => string;
     lockedDetached: string;
     lockedViewer: string;
     join: string;
