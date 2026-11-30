@@ -195,7 +195,11 @@ pub fn turn_ended(
         }
     }
     for epic in changed_epics {
-        runtime::progress_event(tx, ctx, &epic)?;
+        // A 과제 deleted on the server while its step ran has no progress to report.
+        match runtime::progress_event(tx, ctx, &epic) {
+            Err(Error::NotFound) => {}
+            result => result?,
+        }
     }
     Ok(json!({"ok":true}))
 }

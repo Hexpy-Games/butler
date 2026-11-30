@@ -1,3 +1,4 @@
+use super::super::turn_cancellation::QueueAfterCancel;
 use super::*;
 
 /// Release the source identity atomically with the move. Both delivery locks
@@ -78,7 +79,8 @@ async fn stop_source(
                 let id = turn.clone();
                 let active = app.storage.read(move |db| db.query_row("SELECT state NOT IN ('delivered','cancelled','failed','runtime_fault') FROM turns WHERE id=?1", [id], |r| r.get::<_, bool>(0)).map_err(AppStorageError::sqlite)).await.map_err(app_error)?;
                 if active {
-                    app.cancel_turn_owned(turn).await?;
+                    app.cancel_turn_then(turn, QueueAfterCancel::KeepRunning)
+                        .await?;
                     return Ok(());
                 }
             }
@@ -169,7 +171,8 @@ async fn stop(app: &AppApplication, turn: String) -> Result<(), GatewayApplicati
     if !active {
         return Ok(());
     }
-    app.cancel_turn_owned(turn.clone()).await?;
+    app.cancel_turn_then(turn.clone(), QueueAfterCancel::KeepRunning)
+        .await?;
     loop {
         let notified = changed.notified();
         let id = turn.clone();

@@ -124,6 +124,16 @@ impl AppApplication {
         &self,
         turn_id: String,
     ) -> Result<Value, GatewayApplicationError> {
+        self.cancel_turn_then(turn_id, QueueAfterCancel::Pause)
+            .await
+    }
+
+    /// The user's Stop pauses the chat's queue; a stop the Canon queue makes for its own step keeps it running.
+    pub(super) async fn cancel_turn_then(
+        &self,
+        turn_id: String,
+        queue_after: QueueAfterCancel,
+    ) -> Result<Value, GatewayApplicationError> {
         let requested_at = self.dependencies.identity_clock.now_iso();
         let stored_at = requested_at.clone();
         let turn = turn_id.clone();
@@ -131,7 +141,7 @@ impl AppApplication {
             .storage
             .execute(move |db| {
                 let mut tx = db.savepoint().map_err(AppStorageError::sqlite)?;
-                let prepared = prepare_cancel(&mut tx, &turn, &stored_at, QueueAfterCancel::Pause)?;
+                let prepared = prepare_cancel(&mut tx, &turn, &stored_at, queue_after)?;
                 tx.commit().map_err(AppStorageError::sqlite)?;
                 Ok(prepared)
             })
