@@ -313,7 +313,7 @@ async fn running_delete(a: &Device, b: &Device, ap: &str, script: &Script) {
         },
     )
     .await;
-    // Retry bound: a failing reconcile backs off (1 s, doubling), so it logs a few lines at most, never a storm.
+    // Retry bound: a failing reconcile retries at most once per second, so it logs a few lines at most, never a storm.
     let warnings: usize = std::fs::read_dir(b.s.sandbox.data.join("logs/agent/main"))
         .unwrap()
         .filter_map(|entry| std::fs::read_to_string(entry.unwrap().path()).ok())

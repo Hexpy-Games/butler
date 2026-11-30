@@ -264,22 +264,25 @@ pub(super) fn start(app: &AppApplication) {
             tracing::error!(%error, "Canon queue startup reconciliation failed");
         }
         // A failed write still marks a change, so a lasting failure would replay at once, forever.
-        // After a failed pass wait 1 s, doubling to 60 s; a pass that succeeds resets it.
-        let mut backoff = Duration::ZERO;
+        // After a failed pass wait 1 s before the next one; a pass that succeeds clears the wait.
+        let mut failing = false;
         loop {
             changes.borrow_and_update();
-            backoff = match replay(&app).await {
-                Ok(()) => Duration::ZERO,
+            failing = match replay(&app).await {
+                Ok(()) => false,
                 Err(error) => {
-                    // Each failing row or intent logs its own line; the pass itself logs at debug only.
+                    // One warning when passes start failing; each failing row or intent logs its own line.
+                    if !failing {
+                        tracing::warn!(%error, "Canon replay failed; retrying");
+                    }
                     tracing::debug!(%error, "Canon conversation replay failed");
-                    (backoff * 2).clamp(Duration::from_secs(1), Duration::from_secs(60))
+                    true
                 }
             };
-            if !backoff.is_zero() {
+            if failing {
                 tokio::select! {
                     ()=app.dependencies.service_shutdown.cancelled()=>return,
-                    ()=tokio::time::sleep(backoff)=>{}
+                    ()=tokio::time::sleep(Duration::from_secs(1))=>{}
                 }
             }
             tokio::select! {
