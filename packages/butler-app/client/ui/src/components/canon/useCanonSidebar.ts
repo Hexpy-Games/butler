@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { apiErrorCode } from "@/app/api.ts";
 import { getCanonSidebar, orderCanonSidebar, editCanonEpic, type EpicCard } from "@/app/canonApi.ts";
 import { singleFlight, subscribeCanonChanges } from "@/app/canonEvents.ts";
 import { useCanonSidebarState } from "@/app/canonSidebarState.ts";
@@ -17,7 +18,11 @@ export function useCanonSidebar(projectId: string, expanded: boolean) {
       const data = await getCanonSidebar(projectId);
       if (generation !== epoch.current) return;
       useCanonSidebarState.getState().rememberSidebar(data);
-    } catch (error) { if (generation === epoch.current) notifyError(error, appCopy.interfaceFeedback.requestFailed); }
+    } catch (error) {
+      if (generation !== epoch.current) return;
+      if (apiErrorCode(error) === "butler_account_signed_out") useCanonSidebarState.getState().forgetSidebar(projectId);
+      else notifyError(error, appCopy.interfaceFeedback.requestFailed);
+    }
   }, [projectId]);
   const refresh = useMemo(() => singleFlight(read), [read]);
   useEffect(() => {

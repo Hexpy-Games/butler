@@ -54,6 +54,7 @@ export function useCanonOnlineLink(projectId: string, { poll = false } = {}): Ca
     if (!poll || !hasLink) return;
     const { refresh } = useCanonOnlineStore.getState();
     const refreshVisible = () => { if (document.visibilityState === "visible") void refresh(); };
+    refreshVisible();
     const interval = window.setInterval(refreshVisible, 5000);
     document.addEventListener("visibilitychange", refreshVisible);
     return () => {

@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { GatewayError } from "../../../butler-protocol/src/client/index.ts";
 import type { CanonSidebar } from "../../../butler-protocol/src/index.ts";
 import { useConversation } from "./live";
 
@@ -17,7 +18,10 @@ export function useCanonSidebars(projectIds: readonly string[]): ReadonlyMap<str
     const online = new Set<string>();
     const load = (id: string) => client.request<CanonSidebar>(`/projects/${encodeURIComponent(id)}/canon/sidebar`)
       .then(sidebar => { if (!closed) setSidebars(previous => new Map(previous).set(id, sidebar)); })
-      .catch(() => {});
+      .catch(error => {
+        if (closed || !(error instanceof GatewayError) || error.code !== "butler_account_signed_out") return;
+        setSidebars(previous => { const next = new Map(previous); next.delete(id); return next; });
+      });
     const flights = new Map<string, { busy: boolean; dirty: boolean; last: number }>();
     // Online projects only: one read at a time, starts at least REFETCH_GAP_MS apart.
     const gated = (id: string) => {
