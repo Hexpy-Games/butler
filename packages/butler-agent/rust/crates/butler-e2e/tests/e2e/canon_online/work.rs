@@ -301,14 +301,28 @@ async fn running_delete(a: &Device, b: &Device, ap: &str, script: &Script) {
         move || async move { sample().1.is_some() },
     )
     .await;
-    assert_eq!(
-        one(
-            "SELECT count(*) FROM canon_step_cancellations WHERE epic_id=?1",
-            &first
-        ),
-        0,
-        "E1's cancellation row is cleared when its turn ends"
-    );
+    let first_id = first.as_str();
+    within(
+        "E1's cancellation row is cleared when its turn ends",
+        Duration::from_secs(10),
+        move || async move {
+            one(
+                "SELECT count(*) FROM canon_step_cancellations WHERE epic_id=?1",
+                first_id,
+            ) == 0
+        },
+    )
+    .await;
+    // Retry bound: a failing reconcile backs off (1 s, doubling), so it logs a few lines at most, never a storm.
+    let warnings: usize = std::fs::read_dir(b.s.sandbox.data.join("logs/agent/main"))
+        .unwrap()
+        .filter_map(|entry| std::fs::read_to_string(entry.unwrap().path()).ok())
+        .map(|log| {
+            log.matches("Canon source cancellation remains pending")
+                .count()
+        })
+        .sum();
+    assert!(warnings <= 5, "{warnings} pending-cancellation warnings");
     // Cleanup only: the stub's handler for E1's cancelled request is still waiting.
     script.finish_report();
     drop(db);

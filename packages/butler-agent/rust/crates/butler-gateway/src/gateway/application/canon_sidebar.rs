@@ -3,6 +3,7 @@ mod order;
 use super::*;
 use rusqlite::OptionalExtension;
 use serde_json::json;
+use std::time::Duration;
 
 async fn canon(app: &AppApplication, id: String) -> Result<Value, GatewayApplicationError> {
     canon::execute(
@@ -262,10 +263,24 @@ pub(super) fn start(app: &AppApplication) {
         if let Err(error) = startup(&app).await {
             tracing::error!(%error, "Canon queue startup reconciliation failed");
         }
+        // A failed write still marks a change, so a lasting failure would replay at once, forever.
+        // After a failed pass wait 1 s, doubling to 60 s; a pass that succeeds resets it.
+        let mut backoff = Duration::ZERO;
         loop {
             changes.borrow_and_update();
-            if let Err(error) = replay(&app).await {
-                tracing::error!(%error,"Canon conversation replay failed");
+            backoff = match replay(&app).await {
+                Ok(()) => Duration::ZERO,
+                Err(error) => {
+                    // Each failing row or intent logs its own line; the pass itself logs at debug only.
+                    tracing::debug!(%error, "Canon conversation replay failed");
+                    (backoff * 2).clamp(Duration::from_secs(1), Duration::from_secs(60))
+                }
+            };
+            if !backoff.is_zero() {
+                tokio::select! {
+                    ()=app.dependencies.service_shutdown.cancelled()=>return,
+                    ()=tokio::time::sleep(backoff)=>{}
+                }
             }
             tokio::select! {
                 ()=app.dependencies.service_shutdown.cancelled()=>return,
@@ -276,8 +291,10 @@ pub(super) fn start(app: &AppApplication) {
 }
 async fn replay(app: &AppApplication) -> Result<(), GatewayApplicationError> {
     super::canon_proposals::recover(app).await?;
-    super::canon_queue::replay(app).await?;
-    conversations(app).await
+    // A failed queue pass does not hold back the conversation intents; its error still ends the pass as failed.
+    let queue = super::canon_queue::replay(app).await;
+    conversations(app).await?;
+    queue
 }
 async fn startup(app: &AppApplication) -> Result<(), GatewayApplicationError> {
     super::canon_proposals::recover(app).await?;

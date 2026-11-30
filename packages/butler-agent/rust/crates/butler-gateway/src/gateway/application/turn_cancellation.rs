@@ -16,8 +16,10 @@ const SENT_CANCEL_SQL: &str = "SELECT 1 FROM app_turn_cancel_outbox outbox \
 
 #[derive(Clone, Copy)]
 pub(super) enum QueueAfterCancel {
+    /// The user's Stop: the chat's queue waits for the user.
     Pause,
-    KeepRunning,
+    /// A stop the App makes itself (send-now, a Canon step the queue replaced): the pause state stays as it is.
+    Unchanged,
 }
 
 impl AppApplication {
@@ -107,8 +109,6 @@ impl AppApplication {
             .await
             .map_err(app_error)?;
         if settled {
-            super::canon_queue::turn_ended(&self.storage, &self.dependencies.canon, reported_turn)
-                .await?;
             self.queue_wake.chat(chat_id).await?;
             if self
                 .automation_queued
@@ -116,6 +116,8 @@ impl AppApplication {
             {
                 self.automation_wake.notify_one();
             }
+            super::canon_queue::turn_ended(&self.storage, &self.dependencies.canon, reported_turn)
+                .await?;
         }
         Ok(())
     }
@@ -128,7 +130,7 @@ impl AppApplication {
             .await
     }
 
-    /// The user's Stop pauses the chat's queue; a stop the Canon queue makes for its own step keeps it running.
+    /// The user's Stop pauses the chat's queue; a stop the App makes itself leaves it as it is.
     pub(super) async fn cancel_turn_then(
         &self,
         turn_id: String,
@@ -273,8 +275,8 @@ fn mark_cancelling(
         params![turn_id, now],
     )
     .map_err(AppStorageError::sqlite)?;
-    match queue_after {
-        QueueAfterCancel::Pause => queue::pause(tx, chat_id, turn_id, now),
-        QueueAfterCancel::KeepRunning => queue::resume(tx, chat_id),
+    if matches!(queue_after, QueueAfterCancel::Pause) {
+        queue::pause(tx, chat_id, turn_id, now)?;
     }
+    Ok(())
 }
