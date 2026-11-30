@@ -184,10 +184,7 @@ impl StandingFacts {
         effect.text_before = sheet.text.clone();
         effect.text_after = sheet.text.clone();
         let model = self.profile.read_extractor_model().await.map_err(failure)?;
-        loop {
-            if cancellation.is_cancelled() {
-                return Ok(());
-            }
+        while !cancellation.is_cancelled() {
             let graph_path = generation.graph_path.clone();
             let batch_page = page.clone();
             let (previous, batch) = tokio::task::spawn_blocking(move || {
@@ -197,28 +194,29 @@ impl StandingFacts {
             .await
             .map_err(failure)?
             .map_err(failure)?;
-            let Some(batch) = batch else {
-                return Ok(());
+            let reread = batch.is_none();
+            let mut next = previous;
+            let lines = match batch {
+                Some(batch) => {
+                    next.through_at = batch.through_at;
+                    next.through_id = batch.through_id;
+                    next.sources = batch.sources;
+                    next.pass = batch.pass;
+                    batch.lines
+                }
+                None if effect.calls == 0 && !next.text.is_empty() => String::new(),
+                None => return Ok(()),
             };
-            let text = if batch.lines.is_empty() {
-                previous.text
-            } else {
-                let prompt = cognition::standing_prompt(page, &previous.text, &batch.lines, today);
+            if reread || !lines.is_empty() {
+                let prompt = cognition::standing_prompt(page, &next.text, &lines, today);
                 let Some(text) = self
                     .fold_text(page, &model, &prompt, cancellation, effect, &mut budget)
                     .await?
                 else {
                     return Ok(());
                 };
-                text
-            };
-            let next = StandingSheet {
-                text,
-                through_at: batch.through_at,
-                through_id: batch.through_id,
-                sources: batch.sources,
-                pass: batch.pass,
-            };
+                next.text = text;
+            }
             let Some(published) = self
                 .publish(generation, page, next, &model.effective_model, building)
                 .await?
@@ -230,8 +228,12 @@ impl StandingFacts {
             }
             effect.sources_after = folded_sources(&published);
             effect.text_after = published.text.clone();
+            if reread {
+                break;
+            }
             sheet = published;
         }
+        Ok(())
     }
 
     async fn fold_text(
