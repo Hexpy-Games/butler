@@ -1,6 +1,6 @@
 use super::*;
 use butler_gateway::gateway::{APP_PERSON_ID, AppCanonDelegate, delegate_capability};
-fn context(delegate: Option<AppCanonDelegate>) -> store::Context {
+pub(super) fn context(delegate: Option<AppCanonDelegate>) -> store::Context {
     store::Context {
         now: chrono::Utc::now().timestamp_millis(),
         actor: delegate
@@ -33,9 +33,20 @@ pub(super) fn admit(
 pub(super) fn execute(
     storage: BtccStorage,
     ledger: progress::ProjectReader,
-    request: AppCanonRequest,
+    online: Option<Arc<CanonOnline>>,
+    mut request: AppCanonRequest,
 ) -> ApplicationFuture<Value> {
     Box::pin(async move {
+        match super::online::route(&storage, &mut request).await? {
+            super::online::Route::Cloud(link) => {
+                return super::online::execute(storage, ledger, online, link, request).await;
+            }
+            super::online::Route::Detached if super::online::writes(request.resource) => {
+                return Err(crate::host::canon_online::detached());
+            }
+            _ => {}
+        }
+        let retry = request.clone();
         let AppCanonRequest {
             resource,
             id,
@@ -50,14 +61,23 @@ pub(super) fn execute(
         let result = if input.is_some() && !query {
             let input = input.unwrap_or(Value::Null);
             let ctx = context(delegate);
-            storage
+            let written = storage
                 .canon_write(move |tx| {
                     require(tx, &ctx, resource, Some(&input))?;
                     let value = store::write_api(tx, &ctx, store_resource(resource), &id, input)?;
                     project(tx, resource, value, delegated)
                 })
-                .await
-                .map_err(error)
+                .await;
+            match written {
+                // Linked after routing (§2.9): nothing was written; route again, now to the server.
+                Err(StorageError::Port {
+                    code: "canon_online_unsupported",
+                    ..
+                }) => {
+                    return execute(storage, ledger, online, retry).await;
+                }
+                other => other.map_err(error),
+            }
         } else {
             let ctx = context(delegate);
             storage
@@ -97,7 +117,7 @@ fn project(
     Ok(value)
 }
 
-fn require(
+pub(super) fn require(
     db: &rusqlite::Connection,
     ctx: &store::Context,
     resource: AppCanonResource,

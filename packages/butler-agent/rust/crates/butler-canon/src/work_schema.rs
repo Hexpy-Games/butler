@@ -54,7 +54,16 @@ fn create(connection: &Connection) -> rusqlite::Result<()> {
     proposals::upgrade(connection)?;
     connection.execute_batch(include_str!("work_schema/mcp.sql"))?;
     connection.execute_batch(include_str!("work_schema/activity.sql"))?;
-    connection.execute_batch(include_str!("work_schema/sync.sql"))?;
+    // A phase-1 link table (cursor/resync columns) is dropped: its projects keep their local rows as plain
+    // local projects. No phase-1 space exists on the server.
+    let phase_one: bool = connection.query_row(
+        "SELECT EXISTS(SELECT 1 FROM pragma_table_info('canon_space_links') WHERE name='cursor_seq')",
+        [], |r| r.get(0),
+    )?;
+    if phase_one {
+        connection.execute_batch("DROP TABLE canon_space_links")?;
+    }
+    connection.execute_batch(include_str!("work_schema/online.sql"))?;
     criteria::upgrade(connection)?;
     let mut stmt = connection.prepare("PRAGMA table_info(canon_epic_work_links)")?;
     let columns = stmt

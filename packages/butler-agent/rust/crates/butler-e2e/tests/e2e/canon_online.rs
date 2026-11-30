@@ -1,4 +1,4 @@
-//! Canon online: two signed-in devices sync one project through the stub cloud.
+//! Canon online: two devices share one project; Canon goes straight to the (stub) cloud API.
 #![allow(clippy::unwrap_used, clippy::panic, reason = "test assertions")]
 
 use std::time::{Duration, Instant};
@@ -93,12 +93,6 @@ impl Device {
         let reply = self.s.gw.patch(&path, body).await.unwrap();
         reply.status
     }
-    async fn idle(&self, project: &str) {
-        eventually("no pending ops", move || async move {
-            self.link(project).await["pending"] == 0
-        })
-        .await;
-    }
 }
 
 /// Polls `check` every 100 ms for up to 20 s.
@@ -113,159 +107,71 @@ where
         tokio::time::sleep(Duration::from_millis(100)).await;
     }
 }
-fn has(activity: &Value, kind: &str, body: &str) -> bool {
-    activity
-        .as_array()
-        .unwrap()
-        .iter()
-        .any(|row| row["kind"] == kind && row["body"] == body)
-}
-
-/// Field of an epic on a device, or Null when the epic is gone.
-async fn field(device: &Device, id: &str, name: &str) -> Value {
-    device
-        .epic(id)
-        .await
-        .map_or(Value::Null, |epic| epic[name].clone())
-}
 
 #[tokio::test]
-async fn canon_online_01_two_devices_converge() -> Result<(), HarnessError> {
+async fn canon_online_01_shared_project() -> Result<(), HarnessError> {
     butler_e2e::gate!();
     let fake = FakeButlerCloud::start().await?;
     let a = device(&fake, "CANON-ONLINE-01-A", A).await?;
     let b = device(&fake, "CANON-ONLINE-01-B", B).await?;
     let ap = a.project("Team").await;
-    let tag = a
-        .create(&ap, "tags", json!({"name": "T", "color": "blue"}))
-        .await;
-    let plan = a.create(&ap, "plans", json!({"title": "P"})).await;
-    let body = json!({"title": "t0", "plan_id": plan, "tags": [tag]});
-    let epic = a.create(&ap, "epics", body).await;
-    let path = format!("/canon/epics/{epic}/comments");
-    a.call(Method::POST, &path, json!({"body": "hello"}), 200)
-        .await;
     a.online(json!({"action": "link", "project_id": ap, "name": "Team"}))
         .await;
-    let invite = json!({"action": "invite", "project_id": ap, "email": B, "role": "editor"});
-    a.online(invite).await;
+    a.online(json!({"action": "invite", "project_id": ap, "email": B, "role": "editor"}))
+        .await;
     let bp = b.project("Team").await;
     let token = fake.invite_token(B).unwrap();
     b.online(json!({"action": "join", "project_id": bp, "token": token}))
         .await;
-    let (on_b, canon, ids) = (&b, format!("/projects/{bp}/canon"), (&*plan, &*tag, &*epic));
-    let canon = canon.as_str();
-    eventually("B has the project", move || async move {
-        let view = on_b.call(Method::GET, canon, json!({}), 200).await;
-        let e = on_b.epic(ids.2).await.unwrap_or_default();
-        view["plans"][0]["id"] == ids.0
-            && e["plan_id"] == ids.0
-            && e["tags"][0]["id"] == ids.1
-            && has(&e["activity"], "comment", "hello")
+    let (on_a, on_b) = (&a, &b);
+    let (ap_ref, bp_ref) = (ap.as_str(), bp.as_str());
+    eventually("both links connected", move || async move {
+        on_a.link(ap_ref).await["connection"] == "connected"
+            && on_b.link(bp_ref).await["connection"] == "connected"
     })
     .await;
-    concurrent_edits(&fake, &a, &b, (&ap, &bp), &epic).await;
-    let e2 = delete_and_resync(&fake, &a, &b, (&ap, &bp), &epic).await;
-    viewer_downgrade(&fake, &a, &b, (&ap, &bp), &e2).await;
-    sign_out_and_back(&a, &b, (&ap, &bp), &e2).await;
-    a.s.finish().await?;
-    b.s.finish().await
-}
 
-/// Steps 5–6: different fields merge; a stale same-field edit is replaced
-/// and recorded as a conflict.
-async fn concurrent_edits(
-    fake: &FakeButlerCloud,
-    a: &Device,
-    b: &Device,
-    (ap, bp): (&str, &str),
-    epic: &str,
-) {
-    a.idle(ap).await;
-    b.idle(bp).await;
-    fake.pause_delivery(A, true);
-    assert_eq!(b.edit(epic, json!({"title": "tB"})).await, 200);
-    b.idle(bp).await;
-    assert_eq!(a.edit(epic, json!({"description": "dA"})).await, 200);
-    a.idle(ap).await;
-    fake.pause_delivery(A, false);
-    for device in [a, b] {
-        eventually("both fields merged", move || async move {
-            field(device, epic, "title").await == "tB"
-                && field(device, epic, "description").await == "dA"
-        })
-        .await;
-    }
-    a.idle(ap).await;
-    b.idle(bp).await;
-    fake.pause_delivery(A, true);
-    assert_eq!(b.edit(epic, json!({"title": "tB2"})).await, 200);
-    b.idle(bp).await;
-    assert_eq!(a.edit(epic, json!({"title": "tA"})).await, 200);
-    let conflict = &json!({"conflict": true, "fields": {"title": "tA"}});
-    eventually("A takes the newer title", move || async move {
-        let e = a.epic(epic).await.unwrap();
-        e["title"] == "tB2"
-            && a.link(ap).await["pending"] == 0
-            && e["activity"].as_array().unwrap().iter().any(|row| {
-                row["kind"] == "edited"
-                    && row["body"]
-                        .as_str()
-                        .and_then(|b| serde_json::from_str(b).ok())
-                        == Some(conflict.clone())
-            })
+    // A creates and edits a 과제; B reaches it only through the `changed` frame (no read of its board first).
+    let epic = a.create(&ap, "epics", json!({"title": "t0"})).await;
+    assert_eq!(a.edit(&epic, json!({"title": "t1"})).await, 200);
+    let id = epic.as_str();
+    eventually("B sees A's edit", move || async move {
+        on_b.epic(id).await.is_some_and(|e| e["title"] == "t1")
     })
     .await;
-    assert_eq!(field(b, epic, "title").await, "tB2");
-    fake.pause_delivery(A, false);
-}
 
-/// Steps 7–8: a remote delete lands; a pruned log makes A resync.
-async fn delete_and_resync(
-    fake: &FakeButlerCloud,
-    a: &Device,
-    b: &Device,
-    (_ap, bp): (&str, &str),
-    epic: &str,
-) -> String {
-    let revision = b.epic(epic).await.unwrap()["revision"].clone();
-    let body = json!({"expected_revision": revision}).to_string();
+    // Same-field conflict: B edits from revision 1 and wins; A's edit from revision 1 is refused.
+    let stale = a.epic(&epic).await.unwrap()["revision"].clone();
+    assert_eq!(b.edit(&epic, json!({"title": "by B"})).await, 200);
     let path = format!("/canon/epics/{epic}");
     let reply =
-        b.s.gw
-            .send(Method::DELETE, &path, Some(body))
+        a.s.gw
+            .patch(&path, json!({"title": "by A", "expected_revision": stale}))
             .await
             .unwrap();
-    assert_eq!(reply.status, 200, "{}", reply.text);
-    eventually("A drops the epic", move || async move {
-        a.epic(epic).await.is_none()
-    })
-    .await;
-    fake.pause_delivery(A, true);
-    let e2 = b.create(bp, "epics", json!({"title": "E2"})).await;
-    b.idle(bp).await;
-    fake.prune_ops();
-    fake.pause_delivery(A, false);
-    let created = e2.as_str();
-    eventually("A resyncs", move || async move {
-        a.epic(created).await.is_some() && a.epic(epic).await.is_none()
-    })
-    .await;
-    e2
-}
+    assert_eq!(reply.status, 409, "{}", reply.text);
+    assert_eq!(reply.body["error"]["code"], "conflict");
+    assert_eq!(reply.body["error"]["current"]["revision"], 2);
 
-/// Step 9: a 403 demotes B to viewer, drops its queue and resyncs it; a role change then reaches a connected B with no write from B.
-async fn viewer_downgrade(
-    fake: &FakeButlerCloud,
-    a: &Device,
-    b: &Device,
-    (ap, bp): (&str, &str),
-    e2: &str,
-) {
-    a.idle(ap).await;
-    b.idle(bp).await;
-    fake.hold_ops(B, true);
-    assert_eq!(b.edit(e2, json!({"title": "tV"})).await, 200);
+    // B opens a conversation from the 과제 and queues it there (session link + queue row).
+    let path = format!("/canon/epics/{epic}/conversation");
+    let opened = b.call(Method::POST, &path, json!({}), 200).await;
+    let chat = opened["session_id"].as_str().unwrap().to_owned();
+    let queue = json!({"op": "start_now", "epic_id": epic});
+    b.call(
+        Method::POST,
+        &format!("/sessions/{chat}/canon/queue"),
+        queue,
+        200,
+    )
+    .await;
+    let db =
+        rusqlite::Connection::open(b.s.sandbox.data.join("agent-runtime/btcc.sqlite")).unwrap();
+    let rows = "SELECT (SELECT count(*) FROM canon_session_epics)+(SELECT count(*) FROM canon_session_queue)";
+    let count = || db.query_row(rows, [], |r| r.get::<_, i64>(0)).unwrap();
+    assert_eq!(count(), 2);
+
+    // B is removed: its project's Canon is empty here and its link is detached.
     let members = a
         .online(json!({"action": "members", "project_id": ap}))
         .await;
@@ -273,161 +179,27 @@ async fn viewer_downgrade(
         .as_array()
         .unwrap()
         .iter()
-        .find(|m| m["email"] == B);
-    let account = member.unwrap()["account_id"].clone();
-    let role =
-        json!({"action": "set_role", "project_id": ap, "account_id": account, "role": "viewer"});
-    a.online(role).await;
-    fake.hold_ops(B, false);
-    let title = &field(a, e2, "title").await;
-    eventually("B is a viewer with A's title", move || async move {
-        let link = b.link(bp).await;
-        link["role"] == "viewer" && link["pending"] == 0 && field(b, e2, "title").await == *title
-    })
-    .await;
-    assert_ne!(*title, "tV");
-    let revision = b.epic(e2).await.unwrap()["revision"].clone();
-    let body = json!({"expected_revision": revision, "title": "tW"});
-    let reply =
-        b.s.gw
-            .patch(&format!("/canon/epics/{e2}"), body)
-            .await
-            .unwrap();
-    assert_eq!(reply.status, 403, "{}", reply.text);
-    assert_eq!(reply.error_code(), Some("permission"));
-    let promote =
-        json!({"action": "set_role", "project_id": ap, "account_id": account, "role": "editor"});
-    a.online(promote).await;
-    eventually("B is an editor without writing", move || async move {
-        b.link(bp).await["role"] == "editor"
-    })
-    .await;
-    let demote =
-        json!({"action": "set_role", "project_id": ap, "account_id": account, "role": "viewer"});
-    a.online(demote).await;
-    eventually("B is a viewer without writing", move || async move {
-        b.link(bp).await["role"] == "viewer"
-    })
-    .await;
-}
-
-/// Step 10: B signs out: its link goes offline and A's edits stop arriving; signing in again catches up.
-async fn sign_out_and_back(a: &Device, b: &Device, (ap, bp): (&str, &str), e2: &str) {
-    a.idle(ap).await;
-    let reply = b
-        .app
-        .send(Method::DELETE, "/setup/butler-account", None, &[])
-        .await
+        .find(|m| m["email"] == B)
         .unwrap();
-    assert_eq!(reply.status, 200, "{}", reply.text);
-    eventually("B is offline", move || async move {
-        b.link(bp).await["connection"] == "offline"
+    let removed =
+        json!({"action": "remove_member", "project_id": ap, "account_id": member["account_id"]});
+    a.online(removed).await;
+    eventually("B's link is detached", move || async move {
+        on_b.link(bp_ref).await["state"] == "detached"
     })
     .await;
-    let before = field(b, e2, "title").await;
-    assert_eq!(a.edit(e2, json!({"title": "tS"})).await, 200);
-    a.idle(ap).await;
-    tokio::time::sleep(Duration::from_secs(1)).await;
-    assert_eq!(
-        field(b, e2, "title").await,
-        before,
-        "B got an edit while signed out"
-    );
-    sign_in(&b.app, B).await.unwrap();
-    eventually("B is back with A's edit", move || async move {
-        b.link(bp).await["connection"] == "connected" && field(b, e2, "title").await == "tS"
-    })
-    .await;
-}
-
-#[tokio::test]
-async fn canon_online_02_ops_stay_in_their_project() -> Result<(), HarnessError> {
-    butler_e2e::gate!();
-    let fake = FakeButlerCloud::start().await?;
-    let a = device(&fake, "CANON-ONLINE-02-A", A).await?;
-    let b = device(&fake, "CANON-ONLINE-02-B", B).await?;
-    let (px, py) = (a.project("X").await, a.project("Y").await);
-    let ex = a.create(&px, "epics", json!({"title": "x0"})).await;
-    let ty = a
-        .create(&py, "tags", json!({"name": "TY", "color": "red"}))
+    let board = b
+        .call(
+            Method::GET,
+            &format!("/projects/{bp}/canon"),
+            json!({}),
+            200,
+        )
         .await;
-    let ty2 = a
-        .create(&py, "tags", json!({"name": "TY2", "color": "blue"}))
-        .await;
-    let ey = a
-        .create(&py, "epics", json!({"title": "y0", "tags": [ty]}))
-        .await;
-    let path = format!("/canon/epics/{ey}/comments");
-    a.call(Method::POST, &path, json!({"body": "keep"}), 200)
-        .await;
-    let (bx, by) = (b.project("X").await, b.project("Y").await);
-    let mut spaces = Vec::new();
-    for (project, name, joined) in [(&px, "SX", &bx), (&py, "SY", &by)] {
-        let link = a
-            .online(json!({"action": "link", "project_id": project, "name": name}))
-            .await;
-        spaces.push(link["link"]["space_id"].as_str().unwrap().to_owned());
-        let invite =
-            json!({"action": "invite", "project_id": project, "email": B, "role": "editor"});
-        a.online(invite).await;
-        let token = fake.invite_token(B).unwrap();
-        b.online(json!({"action": "join", "project_id": joined, "token": token}))
-            .await;
-    }
-    for (device, project) in [(&a, &px), (&a, &py), (&b, &bx), (&b, &by)] {
-        device.idle(project).await;
-    }
-    let ops = fake.ops(&spaces[1]);
-    let comment = ops.iter().find(|op| op["kind"] == "comment").unwrap()["entity_id"].clone();
-    let members = a
-        .online(json!({"action": "members", "project_id": px}))
-        .await;
-    let member = members["members"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .find(|m| m["email"] == B);
-    let account = member.unwrap()["account_id"].clone();
-    for (n, entity, kind, action, fields) in [
-        (1, comment, "comment", "delete", json!({})),
-        (2, json!(ey), "epic", "set", json!({"title": "hijack"})),
-        (
-            3,
-            json!(format!("et_{:026}", 1)),
-            "epic_tag",
-            "create",
-            json!({"epic_id": ey, "tag_id": ty2}),
-        ),
-    ] {
-        fake.inject_op(
-            &spaces[0],
-            json!({"op_id": format!("{n:026}"), "entity_id": entity,
-            "kind": kind, "action": action, "revision": 9, "fields": fields,
-            "account_id": account, "device_id": "dev_fake_1", "created_at": 0}),
-        );
-    }
-    // X's own next op lands after the injected ones: A has processed them.
-    assert_eq!(b.edit(&ex, json!({"title": "x1"})).await, 200);
-    let (on_a, ex_id, ey_id) = (&a, ex.as_str(), ey.as_str());
-    eventually("A shows x1", move || async move {
-        field(on_a, ex_id, "title").await == "x1"
-    })
-    .await;
-    let shown = a.epic(&ey).await.unwrap();
-    assert_eq!(shown["title"], "y0");
-    assert!(has(&shown["activity"], "comment", "keep"));
-    let tags: Vec<_> = shown["tags"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .map(|t| t["id"].clone())
-        .collect();
-    assert_eq!(tags, vec![json!(ty)]);
-    assert_eq!(b.edit(&ey, json!({"title": "y1"})).await, 200);
-    eventually("A shows y1", move || async move {
-        field(on_a, ey_id, "title").await == "y1"
-    })
-    .await;
+    assert_eq!(board["backlog"], json!([]));
+    assert!(b.epic(&epic).await.is_none());
+    assert_eq!(count(), 0);
+    drop(db);
     a.s.finish().await?;
     b.s.finish().await
 }

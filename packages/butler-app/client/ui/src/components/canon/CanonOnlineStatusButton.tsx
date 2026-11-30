@@ -14,7 +14,7 @@ export function CanonOnlineStatusButton({ link, onOpen }: { link: CanonOnlineLin
     error: <CircleAlert size="sm" />,
     detached: <Unlink size="sm" />,
   };
-  return <IconButton label={link.pending > 0 ? copy.pending(status, link.pending) : status} badge={link.pending} onClick={onOpen}>
+  return <IconButton label={status} onClick={onOpen}>
     <Presence key={state} present motion="fade">{icons[state]}</Presence>
   </IconButton>;
 }

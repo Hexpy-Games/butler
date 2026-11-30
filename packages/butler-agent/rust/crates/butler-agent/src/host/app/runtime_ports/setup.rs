@@ -5,7 +5,7 @@
 pub(in crate::host::app) mod butler_account;
 mod canon_cloud;
 mod push_relay;
-pub(crate) use butler_account::{ButlerAccount, signed_out};
+pub(crate) use butler_account::{ButlerAccount, signed_out, unavailable};
 pub(crate) use canon_cloud::CloudIdentity;
 mod butler_vault;
 mod chatgpt_account;

@@ -36,8 +36,7 @@ pub fn comment(tx: &Transaction<'_>, ctx: &Context, id: &str, input: Value) -> R
     if !(1..=8000).contains(&input.body.chars().count()) {
         return Err(Error::Invalid("body must be 1..8000 characters"));
     }
-    let seq = record_comment(tx, ctx, id, &input.body)?;
-    sync::capture_comment(tx, ctx, id, seq, &input.body)?;
+    record_comment(tx, ctx, id, &input.body)?;
     Ok(json!({"id":id,"activity":page_visible(tx,id,None,ctx.actor["origin"]=="mcp")?["activity"]}))
 }
 /// Writes one comment row and its change event; returns the row's `seq`.
@@ -71,8 +70,6 @@ pub(in crate::store) fn comment_changed(
         "mcp"
     } else if ctx.actor["via"] == "butler" {
         "butler"
-    } else if ctx.actor["via"] == "sync" {
-        "remote"
     } else {
         "local"
     };

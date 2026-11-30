@@ -2,7 +2,7 @@ import { useEffect } from "react";
 import { create } from "zustand";
 import { api, apiErrorCode } from "./api.ts";
 import type { CanonOnlineAction, CanonOnlineLink, CanonOnlineStatus } from "./canonApi.ts";
-import { singleFlight } from "./canonEvents.ts";
+import { setOnlineProjects, singleFlight } from "./canonEvents.ts";
 import { appCopy, useAppLocale } from "./copy.ts";
 
 export function getCanonOnline(): Promise<CanonOnlineStatus> {
@@ -25,9 +25,10 @@ export const useCanonOnlineStore = create<{
   refresh: singleFlight(async () => {
     try {
       const { links } = await getCanonOnline();
+      setOnlineProjects(links.filter(link => link.state === "linked").map(link => link.project_id));
       set({ available: true, loaded: true, links: Object.fromEntries(links.map(link => [link.project_id, link])) });
     } catch (error) {
-      if (apiErrorCode(error) === "butler_account_disabled") set({ available: false, loaded: true, links: {} });
+      if (apiErrorCode(error) === "butler_account_disabled") { setOnlineProjects([]); set({ available: false, loaded: true, links: {} }); }
       else set({ loaded: true });
     }
   }),

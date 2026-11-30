@@ -2,19 +2,18 @@ use super::{FakeButlerCloud, failure, pending, timestamp};
 use axum::{
     Json,
     extract::ws::{CloseFrame, Message},
-    http::{Method, StatusCode, header::RETRY_AFTER},
+    http::{Method, StatusCode},
     response::{IntoResponse, Response},
 };
 use chrono::{Days, SecondsFormat, Utc};
 use serde_json::{Value, json};
 use std::{
-    collections::{BTreeMap, HashMap, HashSet, VecDeque},
+    collections::{BTreeMap, HashMap},
     sync::{MutexGuard, PoisonError},
 };
 use tokio::sync::mpsc::UnboundedSender;
 
-mod ops;
-use ops::{StoredEntity, decide};
+mod call;
 
 #[derive(Default)]
 pub(super) struct Canon {
@@ -22,7 +21,6 @@ pub(super) struct Canon {
     memberships: HashMap<String, Vec<String>>,
     invite_spaces: HashMap<String, String>,
     latest_invites: HashMap<String, String>,
-    held: HashSet<String>,
 }
 
 #[derive(Default)]
@@ -30,65 +28,14 @@ pub(super) struct Space {
     info: Value,
     members: Vec<Value>,
     invites: Vec<(String, Value)>,
-    entities: HashMap<String, StoredEntity>,
-    log: VecDeque<Value>,
-    accepted: HashMap<String, Value>,
-    head: u64,
-    frozen: HashMap<String, u64>,
+    epics: BTreeMap<String, call::Epic>,
+    backlog_revision: i64,
     pub(super) sockets: Vec<(String, UnboundedSender<Message>)>,
 }
 
 impl FakeButlerCloud {
     pub fn invite_token(&self, email: &str) -> Option<String> {
         self.canon().latest_invites.get(email).cloned()
-    }
-
-    pub fn pause_delivery(&self, email: &str, pause: bool) {
-        for space in self.canon().spaces.values_mut() {
-            if pause {
-                space.frozen.insert(email.to_owned(), space.head);
-            } else {
-                space.frozen.remove(email);
-                space.sockets.retain(|(recipient, socket)| {
-                    if recipient != email {
-                        return !socket.is_closed();
-                    }
-                    let _ = socket.send(Message::Close(Some(CloseFrame {
-                        code: 1001,
-                        reason: "going away".into(),
-                    })));
-                    false
-                });
-            }
-        }
-    }
-
-    pub fn prune_ops(&self) {
-        for space in self.canon().spaces.values_mut() {
-            space.log.clear();
-            space.accepted.clear();
-        }
-    }
-
-    pub fn hold_ops(&self, email: &str, hold: bool) {
-        let mut canon = self.canon();
-        if hold {
-            canon.held.insert(email.to_owned());
-        } else {
-            canon.held.remove(email);
-        }
-    }
-
-    pub fn ops(&self, space: &str) -> Vec<Value> {
-        self.canon().spaces[space].log.iter().cloned().collect()
-    }
-
-    pub fn inject_op(&self, space: &str, mut record: Value) {
-        if let Some(space) = self.canon().spaces.get_mut(space) {
-            record["seq"] = json!(space.head + 1);
-            space.append(record.clone());
-            space.deliver(&[record]);
-        }
     }
 
     fn canon(&self) -> MutexGuard<'_, Canon> {
@@ -104,7 +51,6 @@ impl Canon {
         &mut self,
         method: Method,
         path: &str,
-        query: Option<&str>,
         account: &Value,
         device: &Value,
         body: &[u8],
@@ -135,11 +81,12 @@ impl Canon {
         else {
             return failure(StatusCode::NOT_FOUND, "not_found");
         };
+        // Not a member of this space id (never one, removed, or no such space): server `canon_not_member`.
         let Some(space) = self.spaces.get_mut(id) else {
-            return failure(StatusCode::NOT_FOUND, "not_found");
+            return failure(StatusCode::NOT_FOUND, "canon_not_member");
         };
         let Some(role) = space.role(account_id).map(str::to_owned) else {
-            return failure(StatusCode::NOT_FOUND, "not_found");
+            return failure(StatusCode::NOT_FOUND, "canon_not_member");
         };
         match (method, resource) {
             (Method::GET, "members") => {
@@ -171,19 +118,16 @@ impl Canon {
                 }
                 response
             }
-            (Method::POST, "ops") if self.held.contains(email) => (
-                [(RETRY_AFTER, "1")],
-                failure(StatusCode::SERVICE_UNAVAILABLE, "canon_capacity"),
-            )
-                .into_response(),
-            (Method::POST, "ops") if role == "viewer" => {
-                failure(StatusCode::FORBIDDEN, "canon_forbidden")
-            }
-            (Method::POST, "ops") => space.apply_ops(&account["id"], &device["id"], body),
-            (Method::GET, "ops") => space.pull(email, query.unwrap_or_default()),
-            (Method::GET, "snapshot") => {
-                let entities: Vec<_> = space.entities.values().map(|row| &row.entity).collect();
-                Json(json!({"head_seq": space.head, "entities": entities})).into_response()
+            (Method::POST, "call") => space.call(&role, account, device, body),
+            (Method::DELETE, path) if path.starts_with("members/") => {
+                let target = &path["members/".len()..];
+                let response = space.remove(&role, account_id, target);
+                if response.status() == StatusCode::NO_CONTENT
+                    && let Some(spaces) = self.memberships.get_mut(target)
+                {
+                    spaces.retain(|space| space != id);
+                }
+                response
             }
             _ => failure(StatusCode::NOT_FOUND, "not_found"),
         }
@@ -324,84 +268,35 @@ impl Space {
         Json(json!({"member": {"account_id": account, "role": role}})).into_response()
     }
 
-    fn apply_ops(&mut self, account: &Value, device: &Value, body: &[u8]) -> Response {
-        let ops = match ops::validate(body) {
-            Ok(ops) => ops,
-            Err((status, code)) => return failure(status, code),
-        };
-        let now = Utc::now().timestamp_millis();
-        let mut records = Vec::new();
-        let mut results = Vec::new();
-        for op in ops {
-            if let Some(result) = self.accepted.get(&op.op_id) {
-                results.push(result.clone());
-                continue;
-            }
-            let Some((revision, fields)) = decide(&mut self.entities, &op) else {
-                let current = self.entities.get(&op.entity_id).map(|row| &row.entity);
-                results.push(json!({"op_id": op.op_id, "status": "rejected", "current": current}));
-                continue;
-            };
-            let record = json!({"seq": self.head + 1, "op_id": op.op_id, "entity_id": op.entity_id,
-                "kind": op.kind, "action": op.action, "revision": revision, "fields": fields,
-                "account_id": account, "device_id": device, "created_at": now});
-            results.push(self.append(record.clone()));
-            records.push(record);
+    /// Owner removes a member, or a member leaves; their sockets close with 4003 (server do-socket.ts).
+    fn remove(&mut self, role: &str, caller: &str, account: &str) -> Response {
+        if role != "owner" && caller != account {
+            return failure(StatusCode::FORBIDDEN, "canon_forbidden");
         }
-        if !records.is_empty() {
-            self.deliver(&records);
-        }
-        Json(json!({"results": results})).into_response()
-    }
-
-    fn append(&mut self, record: Value) -> Value {
-        self.head += 1;
-        let id = record["op_id"].as_str().unwrap_or_default();
-        let result = json!({"op_id": id, "status": "accepted", "seq": self.head, "revision": record["revision"]});
-        self.accepted.insert(id.to_owned(), result.clone());
-        self.log.push_back(record);
-        result
-    }
-
-    fn pull(&self, email: &str, query: &str) -> Response {
-        let query: BTreeMap<_, _> = url::form_urlencoded::parse(query.as_bytes()).collect();
-        let after = query
-            .get("after")
-            .map_or(Ok(0), |after| after.parse::<u64>());
-        let limit = query
-            .get("limit")
-            .map_or(Ok(500), |limit| limit.parse::<usize>());
-        let (Ok(after), Ok(limit @ 1..=1000)) = (after, limit) else {
+        if self.info["owner_account_id"] == account {
             return failure(StatusCode::BAD_REQUEST, "invalid_request");
-        };
-        let frozen = self.frozen.get(email).copied();
-        let head = frozen.unwrap_or(self.head);
-        let oldest = self.log.front().and_then(|op| op["seq"].as_u64());
-        if frozen.is_none() && after < head && oldest.is_none_or(|seq| seq > after + 1) {
-            return Json(json!({"resync": true, "head_seq": head})).into_response();
         }
-        let start = self
-            .log
-            .partition_point(|op| op["seq"].as_u64().unwrap_or_default() <= after);
-        let mut ops: Vec<_> = self
-            .log
-            .range(start..)
-            .take_while(|op| op["seq"].as_u64().unwrap_or_default() <= head)
-            .take(limit + 1)
-            .collect();
-        let more = frozen.is_none() && ops.len() > limit;
-        ops.truncate(limit);
-        Json(json!({"ops": ops, "head_seq": head, "more": more})).into_response()
-    }
-
-    fn deliver(&mut self, records: &[Value]) {
-        let frame = Message::Text(json!({"type": "ops", "ops": records}).to_string().into());
-        self.sockets.retain(|(email, socket)| {
-            if self.frozen.contains_key(email) {
-                !socket.is_closed()
-            } else {
-                socket.send(frame.clone()).is_ok()
+        let Some(index) = self
+            .members
+            .iter()
+            .position(|member| member["account_id"] == account)
+        else {
+            return failure(StatusCode::NOT_FOUND, "not_found");
+        };
+        let email = self.members.remove(index)["email"]
+            .as_str()
+            .unwrap_or_default()
+            .to_owned();
+        self.sockets.retain(|(recipient, socket)| {
+            if *recipient != email {
+                return !socket.is_closed();
             }
+            let _ = socket.send(Message::Close(Some(CloseFrame {
+                code: 4003,
+                reason: "removed".into(),
+            })));
+            false
         });
+        StatusCode::NO_CONTENT.into_response()
     }
 }

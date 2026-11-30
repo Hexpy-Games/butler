@@ -141,11 +141,13 @@ export interface CanonOrderInput { work_ids: string[]; expected_revision: number
 export interface CanonProgressChanged { project_id: string; epic_id: string }
 export interface CanonChanged {
   project_id: string;
-  kind: "plan" | "backlog" | "work" | "spec_node" | "tag";
+  kind: "plan" | "backlog" | "work" | "spec_node" | "tag" | "all";
   id: string;
   revision: number;
   origin: "local" | "remote" | "mcp" | "butler";
   event_seq: number;
+  online?: true;
+  ended?: true;
 }
 export interface CanonConflict extends Error {
   code: "conflict";
@@ -172,7 +174,7 @@ export type CanonQueueMoveSelection =
 
 export type CanonSpaceRole = "owner" | "editor" | "viewer";
 export interface CanonSpace { id: string; name: string; owner_account_id: string; role: CanonSpaceRole; created_at: string; project_id: string | null }
-export interface CanonOnlineLink { project_id: string; space_id: string; role: CanonSpaceRole; state: "linked" | "detached"; connection: "connected" | "offline" | "error"; pending: number }
+export interface CanonOnlineLink { project_id: string; space_id: string; role: CanonSpaceRole; state: "linked" | "detached"; connection: "connected" | "offline" | "error" }
 export interface CanonOnlineStatus { links: CanonOnlineLink[] }
 export interface CanonSpaceMember { account_id: string; email: string; role: CanonSpaceRole; added_at: string }
 export interface CanonSpaceInvite { id: string; email: string; role: "editor" | "viewer"; expires_at: string }

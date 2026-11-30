@@ -14,14 +14,26 @@ pub(super) fn execute(
     Box::pin(async move {
         delegated::prepare(&app, &mut request).await?;
         validate_scope(&app, &request).await?;
+        // An online 과제 is written on the server: no file pinning here (attachments online come with phase 2),
+        // and the cloud call must not hold the relay's file-lifetime lock.
+        let online = matches!(request.resource, CreateEpic | EditEpic)
+            && app
+                .dependencies
+                .canon
+                .online(request.resource, request.id.clone())
+                .await?;
         // A relay batch cannot consume this write's lifetime pin before canon commits.
-        let writing = matches!(request.resource, CreateEpic | EditEpic);
+        let writing = !online && matches!(request.resource, CreateEpic | EditEpic);
         let _files = if writing {
             Some(app.canon_file_lifetimes.lock().await)
         } else {
             None
         };
-        let ids = files::validate_write(&app, &request).await?;
+        let ids = if online {
+            None
+        } else {
+            files::validate_write(&app, &request).await?
+        };
         #[cfg(feature = "e2e-fixtures")]
         if writing {
             hold(&app, "canon_write").await?;

@@ -29,6 +29,15 @@ pub(in crate::store) fn delete(
         ("work", id, revision(&old)?, "delete"),
         &json!({"deleted":true,"title":old["title"]}),
     )?;
+    relations(tx, ctx, id)?;
+    tx.execute("DELETE FROM canon_epics WHERE id=?1", [id])?;
+    let project = text(&old, "project_id")?;
+    count(tx, ("project", project), "epics", -1)?;
+    canon::bump_order(tx, ctx, old["plan_id"].as_str(), project)?;
+    Ok(json!({"id":id,"title":old["title"],"deleted":true}))
+}
+/// Local-only relations of a removed 과제: queue, panels, intents, session and work links, spec binding.
+pub(in crate::store) fn relations(tx: &Transaction<'_>, ctx: &Context, id: &str) -> Result<()> {
     super::super::queue::epic_deleted(tx, ctx, id)?;
     settle_panels(tx, ctx, id)?;
     for sql in [
@@ -40,15 +49,11 @@ pub(in crate::store) fn delete(
     }
     // Spec content and immutable revisions survive as unbound specs in their scope.
     tx.execute("UPDATE canon_spec_nodes SET epic_id=NULL,revision=revision+1,updated_at=?2 WHERE epic_id=?1", params![id,ctx.now])?;
-    tx.execute("DELETE FROM canon_epics WHERE id=?1", [id])?;
-    let project = text(&old, "project_id")?;
-    count(tx, ("project", project), "epics", -1)?;
-    canon::bump_order(tx, ctx, old["plan_id"].as_str(), project)?;
-    Ok(json!({"id":id,"title":old["title"],"deleted":true}))
+    Ok(())
 }
 
 /// Preserve terminal panels as replayable intents, even when their first posting is in flight.
-fn settle_panels(tx: &Transaction<'_>, ctx: &Context, id: &str) -> Result<()> {
+pub(in crate::store) fn settle_panels(tx: &Transaction<'_>, ctx: &Context, id: &str) -> Result<()> {
     let panels = rows(
         tx,
         "SELECT op_id,kind,payload_json,state FROM canon_intents WHERE json_extract(payload_json,'$.epic_id')=?1 AND kind IN ('canon_hold','canon_take_here') ORDER BY rowid",
@@ -89,7 +94,11 @@ fn settle_panels(tx: &Transaction<'_>, ctx: &Context, id: &str) -> Result<()> {
     Ok(())
 }
 
-fn stale_spec_drafts(tx: &Transaction<'_>, ctx: &Context, id: &str) -> Result<()> {
+pub(in crate::store) fn stale_spec_drafts(
+    tx: &Transaction<'_>,
+    ctx: &Context,
+    id: &str,
+) -> Result<()> {
     let nodes = rows(
         tx,
         "SELECT node_id FROM canon_spec_nodes WHERE epic_id=?1",

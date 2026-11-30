@@ -434,11 +434,13 @@ impl AppServerOwners {
             None
         };
         let canon_online = butler_account.as_ref().map(|account| {
-            CanonOnline::start(
+            let online = CanonOnline::start(
                 account.clone(),
                 runtime.canon.storage(),
                 runtime.service_shutdown.clone(),
-            )
+            );
+            runtime.canon.attach_online(online.clone());
+            online
         });
         Ok(AppSetup::start(AppSetupParts {
             computer_memory: Arc::new(ComputerMemory {

@@ -179,14 +179,7 @@ async fn route(
             .canon
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .route(
-                method,
-                path,
-                uri.query(),
-                &account,
-                &device(device_id),
-                &body,
-            );
+            .route(method, path, &account, &device(device_id), &body);
     }
     if let Some(path) = path.strip_prefix("/v1/backup") {
         let quota = match state

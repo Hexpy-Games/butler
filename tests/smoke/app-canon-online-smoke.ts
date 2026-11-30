@@ -22,7 +22,7 @@ async function installGatewayRoutes(page: Page, server: NativeAppServerHandle, p
   const members: CanonSpaceMembers = {
     members: [owner, editor, viewer], invites: [{ id: "pending", email: "e@example.com", role: "viewer", expires_at: "" }],
   };
-  const linked: CanonOnlineLink = { project_id: projectId, space_id: "space", role: "owner", state: "linked", connection: "connected", pending: 0 };
+  const linked: CanonOnlineLink = { project_id: projectId, space_id: "space", role: "owner", state: "linked", connection: "connected" };
   const fake = { signedIn: !shots, links: [] as CanonOnlineLink[], rejectJoin: undefined as Promise<void> | undefined };
   const conflict: CanonActivity = {
     seq: 1000, entity_id: epicId, kind: "edited", summary: "", at: Date.now(),
@@ -196,14 +196,8 @@ async function verifyOnline(page: Page, server: NativeAppServerHandle, projectId
   const newEpic = board.getByRole("button", { name: "새 과제", exact: true }).first();
   const header = newEpic.locator('xpath=ancestor::*[@data-slot="button-container"][1]');
   await captureStatus(page, board, header, `${cell}-connected`, "온라인");
-  if (shots) {
-    fake.links = [{ ...linked, pending: 3 }];
-    await captureStatus(page, board, header, `${cell}-connected-pending`, "온라인 · 보낼 변경 3건");
-  }
-  fake.links = [{ ...linked, connection: "offline", pending: 3 }];
-  const offline = board.getByRole("button", { name: "오프라인 · 보낼 변경 3건", exact: true });
-  await offline.getByText("3", { exact: true }).waitFor();
-  await captureStatus(page, board, header, `${cell}-offline`, "오프라인 · 보낼 변경 3건");
+  fake.links = [{ ...linked, connection: "offline" }];
+  await captureStatus(page, board, header, `${cell}-offline`, "오프라인");
   fake.links = [{ ...linked, connection: "error" }];
   await captureStatus(page, board, header, `${cell}-error`, "동기화 오류");
   fake.links = [{ ...linked, state: "detached", connection: "offline" }];
