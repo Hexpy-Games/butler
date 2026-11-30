@@ -10,8 +10,15 @@ export async function canonWriteFailure(error: unknown, refresh: () => Promise<v
   } else if (code === "conflict" || code === "running") {
     notifyStatus(code === "conflict" ? appCopy.canon.conflict : appCopy.canon.running, { tone: "error" });
     await refresh();
-  } else if (code === "permission") {
-    notifyStatus(appCopy.canon.online.lockedViewer, { tone: "error" });
+  } else if (code === "permission" || code === "canon_online_detached") {
+    notifyStatus(code === "permission" ? appCopy.canon.online.lockedViewer : appCopy.canon.online.lockedDetached, { tone: "error" });
     await useCanonOnlineStore.getState().refresh();
-  } else notifyError(error, appCopy.interfaceFeedback.requestFailed);
+    if (code === "canon_online_detached") await refresh();
+  } else if (code === "butler_account_signed_out") {
+    notifyStatus(appCopy.canon.online.signInNeeded, { tone: "error" });
+  } else {
+    notifyError(error, appCopy.interfaceFeedback.requestFailed);
+    // A lost write may still have been applied on the server: show the truth (never retried).
+    if (code === "cloud_unavailable") await refresh();
+  }
 }
