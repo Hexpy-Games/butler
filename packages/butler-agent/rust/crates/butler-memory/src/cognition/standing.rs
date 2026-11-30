@@ -488,7 +488,12 @@ pub fn shorten_prompt(text: &str) -> String {
         text.len()
     )
 }
-
+/// Leading whole lines of `text` that fit in `MAX_BYTES`.
+pub fn fit(text: &str) -> String {
+    let last_newline = |bytes: &[u8]| bytes.iter().rposition(|&byte| byte == b'\n').unwrap_or(0);
+    let prefix = text.as_bytes().get(..=MAX_BYTES);
+    text[..prefix.map_or(text.len(), last_newline)].to_owned()
+}
 fn failure(error: io::Error) -> CognitionError {
     CognitionError::new(CognitionCode::CognitionPromptReadFailed, error.to_string())
         .with_source(error)

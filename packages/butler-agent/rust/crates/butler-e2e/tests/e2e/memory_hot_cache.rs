@@ -23,7 +23,7 @@ fn readonly(path: &Path) -> butler_platform::sqlite::Connection {
 
 // Await durable state, never an elapsed delay. The timeout is a harness failure
 // guard, not a product latency assertion.
-async fn until(mut ready: impl FnMut() -> bool) {
+pub(crate) async fn until(mut ready: impl FnMut() -> bool) {
     tokio::time::timeout(std::time::Duration::from_secs(90), async {
         while !ready() {
             tokio::task::yield_now().await;
