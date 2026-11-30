@@ -235,7 +235,7 @@ fn put(tx: &Transaction<'_>, kind: &str, project: &str, id: &str) -> Result<()> 
     if tx.execute(statement, params![id, project])? == 0
         && tx.query_row(owner, [id], |r| r.get::<_, String>(0))? != project
     {
-        tracing::warn!(
+        tracing::debug!(
             kind,
             id,
             "Canon online id is a row of another project; skipped"
@@ -372,13 +372,16 @@ pub fn wrote(
     }
 }
 
-/// Another device's `changed` frame. Returns true when the frame asks for a full
-/// refetch (`all`), which the caller answers with a reconcile. Writes nothing unless still linked.
+/// A `changed` frame from the space. Returns true when the frame asks for a full refetch
+/// (`all`), which the caller answers with a reconcile. Writes nothing unless still linked.
+/// `own` = this device wrote it: `wrote` already emitted its events, so only placeholder and
+/// delete upkeep runs, and a delete emits only when this frame is what removed the row.
 pub fn apply_frame(
     tx: &Transaction<'_>,
     ctx: &Context,
     project: &str,
     changes: &[Value],
+    own: bool,
 ) -> Result<bool> {
     if !linked(tx, project)? {
         return Ok(false);
@@ -389,26 +392,24 @@ pub fn apply_frame(
             continue;
         };
         let revision = change["revision"].as_i64().unwrap_or(0);
-        let event = json!({"kind":kind,"id":id,"revision":revision,"origin":"remote"});
-        match (kind, change["deleted"] == true) {
-            ("work", true) => forget_epic(tx, ctx, project, id, revision, "remote")?,
-            ("tag", true) => {
-                tx.execute(sql::DELETE_TAG, params![id, project])?;
-                changed(tx, ctx.now, project, event)?;
+        all |= kind == "all";
+        let emit = match (kind, change["deleted"] == true) {
+            ("work", true) => {
+                forget_epic(tx, ctx, project, id, revision, "remote")?;
+                false
             }
+            ("tag", true) => tx.execute(sql::DELETE_TAG, params![id, project])? > 0 || !own,
             ("work" | "plan" | "tag", false) => {
                 put(tx, kind, project, id)?;
-                changed(tx, ctx.now, project, event)?;
+                !own
             }
-            ("backlog", _) => changed(
-                tx,
-                ctx.now,
-                project,
-                json!({"kind":"backlog","id":project,"revision":revision,"origin":"remote"}),
-            )?,
-            ("activity", _) => changed(tx, ctx.now, project, event)?,
-            ("all", _) => all = true,
-            _ => {}
+            ("backlog" | "activity", _) => !own,
+            _ => false,
+        };
+        if emit {
+            let id = if kind == "backlog" { project } else { id };
+            let event = json!({"kind":kind,"id":id,"revision":revision,"origin":"remote"});
+            changed(tx, ctx.now, project, event)?;
         }
     }
     Ok(all)
