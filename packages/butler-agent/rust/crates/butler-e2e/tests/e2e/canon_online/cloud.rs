@@ -1,20 +1,43 @@
-//! The one place that chooses the cloud the Canon-online E2E runs against. Today the Rust fake
-//! (src/e2e/fake_butler_cloud/canon*.rs). The scenarios use only this type, so a switch to the real
-//! butler-cloud Worker changes this file and nothing in the scenarios.
-use super::Device;
-use butler_e2e::e2e::{HarnessError, fake_butler_cloud::FakeButlerCloud};
+//! The one place that chooses the cloud the Canon-online E2E runs against: the real butler-cloud
+//! API Worker (`wrangler dev --local` at E2E/cloud-commit), one proxy per device email.
+use super::{A, B, Device};
+use butler_e2e::e2e::{
+    HarnessError,
+    cloud_worker::{CloudWorker, proxy::Proxy},
+};
 use serde_json::json;
 
-pub(super) struct Cloud(FakeButlerCloud);
+pub(super) struct Cloud {
+    _worker: CloudWorker,
+    proxies: Vec<(&'static str, Proxy)>,
+}
 impl Cloud {
-    pub(super) async fn start() -> Result<Self, HarnessError> {
-        Ok(Self(FakeButlerCloud::start().await?))
+    /// None: skipped (logged by CloudWorker::start) because no butler-cloud checkout is configured.
+    pub(super) async fn start() -> Result<Option<Self>, HarnessError> {
+        let Some(worker) = CloudWorker::start().await? else {
+            return Ok(None);
+        };
+        let mut proxies = Vec::new();
+        for email in [A, B] {
+            proxies.push((email, Proxy::start(worker.url()).await?));
+        }
+        Ok(Some(Self {
+            _worker: worker,
+            proxies,
+        }))
     }
-    /// The API URL `email`'s device uses (on the fake, one URL for every device).
-    pub(super) fn url_for(&self, _email: &str) -> String {
-        self.0.url.clone()
+    fn proxy(&self, email: &str) -> &Proxy {
+        &self
+            .proxies
+            .iter()
+            .find(|(known, _)| *known == email)
+            .unwrap()
+            .1
     }
-    /// `inviter` invites `email` to `project` as `role`; returns the invite token.
+    pub(super) fn url_for(&self, email: &str) -> String {
+        self.proxy(email).url()
+    }
+    /// `inviter` invites `email` to `project` as `role`; returns the token the dev Worker returns.
     pub(super) async fn invite(
         &self,
         inviter: &Device,
@@ -22,27 +45,28 @@ impl Cloud {
         email: &str,
         role: &str,
     ) -> String {
-        inviter
+        let reply = inviter
             .online(
                 json!({"action": "invite", "project_id": project, "email": email, "role": role}),
             )
             .await;
-        self.0.invite_token(email).unwrap()
+        reply["dev_token"].as_str().unwrap().to_owned()
     }
-    /// Cuts or restores `email`'s network to the Canon API.
     pub(super) fn cut(&self, email: &str, cut: bool) {
-        self.0.cut_canon(email, cut);
+        self.proxy(email).cut(cut);
     }
-    /// Canon requests refused while `email` was cut (the worker's members reads, socket attempts).
+    /// The worker's member reads refused while `email` was cut.
     pub(super) fn refused(&self, email: &str) -> usize {
-        self.0.canon_refused(email)
+        self.proxy(email).refused()
     }
-    /// `/call` requests from `email`.
     pub(super) fn calls(&self, email: &str) -> usize {
-        self.0.canon_calls(email)
+        self.proxy(email).calls()
     }
-    /// Open Canon sockets of `email`.
+    /// The worker's connection attempts from `email` (members reads and socket upgrades).
+    pub(super) fn attempts(&self, email: &str) -> usize {
+        self.proxy(email).attempts()
+    }
     pub(super) fn sockets(&self, email: &str) -> usize {
-        self.0.canon_sockets(email)
+        self.proxy(email).sockets()
     }
 }

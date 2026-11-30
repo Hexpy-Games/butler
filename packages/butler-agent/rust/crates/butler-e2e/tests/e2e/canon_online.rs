@@ -51,15 +51,29 @@ async fn device_with(
 }
 
 async fn sign_in(app: &AdminClient, email: &str) -> Result<(), HarnessError> {
-    for body in [
-        json!({"action": "start", "email": email}),
-        json!({"action": "verify", "email": email, "code": "123456"}),
-    ] {
-        let reply = app
-            .send(Method::POST, "/setup/butler-account", Some(body), &[])
-            .await?;
-        assert_eq!(reply.status, 200, "{}", reply.text);
-    }
+    let reply = app
+        .send(
+            Method::POST,
+            "/setup/butler-account",
+            Some(json!({"action": "start", "email": email})),
+            &[],
+        )
+        .await?;
+    assert_eq!(reply.status, 200, "{}", reply.text);
+    #[expect(clippy::expect_used, reason = "test assertion")]
+    let code = reply.body["data"]["dev_code"]
+        .as_str()
+        .expect("the dev Worker returns dev_code")
+        .to_owned();
+    let reply = app
+        .send(
+            Method::POST,
+            "/setup/butler-account",
+            Some(json!({"action": "verify", "email": email, "code": code})),
+            &[],
+        )
+        .await?;
+    assert_eq!(reply.status, 200, "{}", reply.text);
     Ok(())
 }
 impl Device {
@@ -190,23 +204,12 @@ where
     within(what, Duration::from_secs(20), check).await;
 }
 
-/// The server's response keys (fixtures/canon-call-keys.json): every one must reach the app's response.
-fn covers(value: &Value, list: &str) {
-    let keys: Value =
-        serde_json::from_str(include_str!("../../fixtures/canon-call-keys.json")).unwrap();
-    for key in keys[list].as_array().unwrap() {
-        let key = key.as_str().unwrap();
-        assert!(
-            value.get(key).is_some(),
-            "{list}: `{key}` missing in {value}"
-        );
-    }
-}
-
 #[tokio::test]
 async fn canon_online_01_shared_project() -> Result<(), HarnessError> {
     butler_e2e::gate!();
-    let cloud = Cloud::start().await?;
+    let Some(cloud) = Cloud::start().await? else {
+        return Ok(());
+    };
     let a = device(&cloud, "CANON-ONLINE-01-A", A).await?;
     let b = device(&cloud, "CANON-ONLINE-01-B", B).await?;
     let (ap, bp) = share(&cloud, &a, &b).await;

@@ -1,0 +1,66 @@
+name: Pinned butler-cloud API
+description: >-
+  Check out butler-cloud at the Canon online E2E pin (crates/butler-e2e/cloud-commit), install its API
+  dependencies, and point the E2E harness at the checkout.
+inputs:
+  deploy-key:
+    description: Read-only deploy key for Hexpy-Games/butler-cloud (secrets.BUTLER_CLOUD_DEPLOY_KEY).
+    required: true
+runs:
+  using: composite
+  steps:
+    - name: Require the butler-cloud deploy key
+      shell: bash
+      working-directory: ${{ github.workspace }}
+      env:
+        HAS_KEY: ${{ inputs.deploy-key != '' }}
+      run: |
+        if [ "$HAS_KEY" != true ]; then
+          echo "::error::BUTLER_CLOUD_DEPLOY_KEY is not available to this job, so butler-cloud cannot be checked out and the Canon online E2E cannot run."
+          exit 1
+        fi
+    - name: Read the butler-cloud pin
+      id: pin
+      shell: bash
+      working-directory: ${{ github.workspace }}
+      run: echo "sha=$(tr -d '[:space:]' < packages/butler-agent/rust/crates/butler-e2e/cloud-commit)" >> "$GITHUB_OUTPUT"
+    - name: Check out butler-cloud from GitHub
+      id: checkout
+      continue-on-error: true
+      uses: actions/checkout@v4
+      with:
+        repository: Hexpy-Games/butler-cloud
+        ref: ${{ steps.pin.outputs.sha }}
+        ssh-key: ${{ inputs.deploy-key }}
+        path: .butler-cloud
+        persist-credentials: false
+    - name: Report a failed butler-cloud checkout
+      if: steps.checkout.outcome == 'failure'
+      shell: bash
+      working-directory: ${{ github.workspace }}
+      env:
+        SHA: ${{ steps.pin.outputs.sha }}
+      run: |
+        echo "::error::Could not check out Hexpy-Games/butler-cloud at $SHA from GitHub with BUTLER_CLOUD_DEPLOY_KEY (GitHub unreachable, deploy key rejected, or the pinned commit is not pushed). The Canon online E2E did not run."
+        exit 1
+    - uses: actions/setup-node@v4
+      with:
+        node-version: 22.23.3
+        cache: npm
+        cache-dependency-path: .butler-cloud/apps/api/package-lock.json
+    - name: Install the pinned butler-cloud API dependencies
+      shell: bash
+      working-directory: ${{ github.workspace }}/.butler-cloud/apps/api
+      env:
+        SHA: ${{ steps.pin.outputs.sha }}
+      run: |
+        if ! npm ci --no-audit --no-fund; then
+          echo "::error::npm ci failed in butler-cloud apps/api at $SHA (npm registry unreachable, or package-lock.json rejected). The Canon online E2E did not run."
+          exit 1
+        fi
+    - name: Point the Canon online E2E at the checkout
+      shell: bash
+      working-directory: ${{ github.workspace }}
+      run: |
+        echo "BUTLER_E2E_CLOUD_DIR=$GITHUB_WORKSPACE/.butler-cloud" >> "$GITHUB_ENV"
+        echo "BUTLER_E2E_REQUIRE_CLOUD=1" >> "$GITHUB_ENV"

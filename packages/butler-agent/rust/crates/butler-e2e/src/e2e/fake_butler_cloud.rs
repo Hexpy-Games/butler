@@ -26,11 +26,10 @@ use tokio::{
 
 use super::HarnessError;
 
-mod canon;
-mod canon_socket;
+mod identity;
 mod tunnel;
 
-use canon_socket::{account, pending, timestamp};
+use identity::account;
 use tunnel::FakePush;
 
 const PAGE_ID: &str = "k7m2q9xd4b3hn";
@@ -41,7 +40,6 @@ struct State {
     plan: Mutex<String>,
     devices: AtomicU64,
     emails: Mutex<HashMap<u64, String>>,
-    canon: Mutex<canon::Canon>,
     backup: Mutex<Backup>,
     blobs: Mutex<BTreeSet<String>>,
     page: Mutex<Option<(String, u64)>>,
@@ -66,7 +64,6 @@ impl FakeButlerCloud {
             plan: Mutex::new("free".into()),
             devices: AtomicU64::new(0),
             emails: Mutex::default(),
-            canon: Mutex::default(),
             backup: Mutex::default(),
             blobs: Mutex::new(BTreeSet::new()),
             page: Mutex::new(None),
@@ -74,10 +71,6 @@ impl FakeButlerCloud {
             push: Mutex::default(),
         });
         let router = Router::new()
-            .route(
-                "/v1/canon/spaces/{id}/socket",
-                axum::routing::get(canon_socket::canon_socket),
-            )
             .fallback(route)
             .layer(DefaultBodyLimit::max(8 * 1024 * 1024 + 32))
             .with_state(state.clone());
@@ -174,13 +167,6 @@ async fn route(
         return failure(StatusCode::UNAUTHORIZED, "unauthorized");
     };
     let account = account(&email);
-    if let Some(path) = path.strip_prefix("/v1/canon/") {
-        return state
-            .canon
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .route(method, path, &account, &device(device_id), &body);
-    }
     if let Some(path) = path.strip_prefix("/v1/backup") {
         let quota = match state
             .plan

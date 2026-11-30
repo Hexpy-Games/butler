@@ -169,12 +169,12 @@ class Gate(unittest.TestCase):
     # test-category: pure-logic
     def test_every_selected_job_must_succeed(self):
         jobs = ['lint', 'windows-check', 'shellcheck', 'ci-invariants', 'selftest',
-                'linux-clippy', 'linux-archive', 'linux-tests', 'linux-native', 'linux-perf-archive', 'linux-perf', 'macos-archive', 'macos-tests', 'macos-native', 'macos-perf-archive', 'macos-perf',
+                'linux-clippy', 'linux-archive', 'linux-tests', 'linux-canon-online', 'linux-native', 'linux-perf-archive', 'linux-perf', 'macos-archive', 'macos-tests', 'macos-native', 'macos-perf-archive', 'macos-perf',
                 'macos-package', 'macos-updates', 'linux-arm64-archive', 'linux-arm64-tests', 'linux-package-x64',
                 'linux-package-arm64', 'linux-arm64-native', 'linux-arm64-perf-archive', 'linux-arm64-perf', 'install-x64', 'install-arm64', 'install-macos', 'install-merge', 'ui', 'site', 'ds', 'mobile']
         outputs = dict.fromkeys(['rust', 'package', 'install', 'linux-package', 'ui', 'site', 'ds', 'mobile', 'workflows'], 'true')
         from ci_policy import rust_jobs
-        integration_only = ['linux-perf-archive', 'linux-perf', 'macos-native', 'macos-perf-archive', 'macos-perf', 'macos-package', 'macos-updates', 'install-macos', 'install-merge', 'linux-arm64-tests', 'linux-arm64-perf', 'linux-arm64-perf-archive']
+        integration_only = ['linux-canon-online', 'linux-perf-archive', 'linux-perf', 'macos-native', 'macos-perf-archive', 'macos-perf', 'macos-package', 'macos-updates', 'install-macos', 'install-merge', 'linux-arm64-tests', 'linux-arm64-perf', 'linux-arm64-perf-archive']
         for event, platform in [('pull_request', False), ('pull_request', True), ('push', False)]:
             outputs.update(tier='smoke', macos=str(platform).lower())
             selected = rust_jobs(outputs, event) | {'lint': True}
@@ -205,7 +205,7 @@ class Gate(unittest.TestCase):
         source = (ROOT.parent / 'workflows/rust-quality.yml').read_text()
         blocks = {block.split(':', 1)[0].strip(): block
                   for block in re.split(r'(?=^  [a-z][a-z0-9-]*:\n)', source, flags=re.M)}
-        forbidden = ['linux-perf', 'linux-perf-archive', 'macos-perf', 'macos-perf-archive',
+        forbidden = ['linux-canon-online', 'linux-perf', 'linux-perf-archive', 'macos-perf', 'macos-perf-archive',
                      'linux-arm64-perf', 'linux-arm64-perf-archive', 'linux-arm64-tests',
                      'macos-native', 'macos-package', 'macos-updates', 'install-macos']
         for event in ['pull_request', 'push']:

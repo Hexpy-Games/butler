@@ -5,7 +5,9 @@ use super::*;
 #[tokio::test]
 async fn canon_online_03_connection() -> Result<(), HarnessError> {
     butler_e2e::gate!();
-    let cloud = Cloud::start().await?;
+    let Some(cloud) = Cloud::start().await? else {
+        return Ok(());
+    };
     let a = device(&cloud, "CANON-ONLINE-03-A", A).await?;
     let b = device(&cloud, "CANON-ONLINE-03-B", B).await?;
     let (ap, bp) = share(&cloud, &a, &b).await;
@@ -112,6 +114,7 @@ async fn network(cloud: &Cloud, a: &Device, b: &Device, ap: &str, bp: &str) {
 /// Sign-out closes B's socket (no updates can arrive) and B's reads fail as signed out; signing in again
 /// reconnects and the reconcile brings the 과제 created meanwhile.
 async fn sign_out_and_in(cloud: &Cloud, a: &Device, b: &Device, ap: &str, bp: &str) {
+    let attempts = cloud.attempts(B);
     let reply = b
         .app
         .send(Method::DELETE, "/setup/butler-account", None, &[])
@@ -122,6 +125,13 @@ async fn sign_out_and_in(cloud: &Cloud, a: &Device, b: &Device, ap: &str, bp: &s
         cloud.sockets(B) == 0
     })
     .await;
+    // The server closed the socket itself (4006); signed out, B's worker must stay idle: no members read, no upgrade.
+    tokio::time::sleep(Duration::from_secs(5)).await;
+    assert_eq!(
+        cloud.attempts(B),
+        attempts,
+        "B tried to reconnect while signed out"
+    );
     let read = b.s.gw.get(&format!("/projects/{bp}/canon")).await.unwrap();
     assert_eq!(
         (read.status, read.error_code()),
