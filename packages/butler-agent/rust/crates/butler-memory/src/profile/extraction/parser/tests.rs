@@ -24,7 +24,7 @@ fn strict_parser_accepts_case_insensitive_json_fence() {
 }
 
 #[test]
-fn strict_parser_validates_correction_refs_beyond_retained_six() {
+fn strict_parser_drops_candidate_with_correction_refs_beyond_retained_six() {
     let allowed = HashSet::from(["evidence".into()]);
     let targets = (0..6)
         .map(|index| (format!("target-{index}"), target(index)))
@@ -37,5 +37,9 @@ fn strict_parser_validates_correction_refs_beyond_retained_six() {
         "evidence_refs":["evidence"],"contradiction_refs":corrections
     }]})
     .to_string();
-    assert!(strict(&raw, &allowed, ProfilingMode::Basic, &targets).is_err());
+    assert!(
+        strict(&raw, &allowed, ProfilingMode::Basic, &targets)
+            .unwrap()
+            .is_empty()
+    );
 }
