@@ -23,7 +23,7 @@ fn readonly(path: &Path) -> butler_platform::sqlite::Connection {
 
 // Await durable state, never an elapsed delay. The timeout is a harness failure
 // guard, not a product latency assertion.
-async fn until(mut ready: impl FnMut() -> bool) {
+pub(crate) async fn until(mut ready: impl FnMut() -> bool) {
     tokio::time::timeout(std::time::Duration::from_secs(90), async {
         while !ready() {
             tokio::task::yield_now().await;
@@ -409,6 +409,64 @@ async fn mem_hot_active_refresh_reaches_another_chat() -> Result<(), HarnessErro
     );
     s.finish().await?;
     Ok(())
+}
+
+#[tokio::test]
+async fn mem_standing_rereads_sheet_without_new_statements() -> Result<(), HarnessError> {
+    butler_e2e::gate!();
+    let server = FakeServer::local_models(ChatBehavior::default()).await?;
+    let setup = Setup::new("MEM-STANDING-REREAD")?
+        .fixture(Fixture::Empty)
+        .env("BUTLER_E2E_APP_NOW", NOW)
+        .env(
+            "BUTLER_E2E_EMBED_MANIFEST",
+            format!("{}/unavailable", server.base_url),
+        );
+    fixtures::onboarding_complete(&setup.sandbox.data)?;
+    fixtures::scheduler_ran_today(&setup.sandbox.data, NOW)?;
+    let mut s = setup.start().await?;
+    let data = &s.sandbox.data;
+    let memory = data.join("cognition/memory");
+    let descriptor = memory.join("active-generation.json");
+    until(|| descriptor.exists()).await;
+    let active: Value = serde_json::from_slice(&std::fs::read(descriptor)?)?;
+    let hot = memory
+        .join("generations")
+        .join(active["generation_id"].as_str().unwrap())
+        .join("hot");
+    super::memory_reset_support::local_model(&s, &server.base_url).await?;
+    s.agent.terminate().await?;
+    std::fs::create_dir_all(&hot)?;
+    std::fs::write(
+        hot.join("standing.md"),
+        "<!-- butler-standing {\"v\":3,\"through_at\":\"9999-12-31T00:00:00Z\",\"through_id\":\"~\",\"sources\":0,\"model\":\"old\",\"updated_at\":\"2026-10-01T00:00:00Z\"} -->\n- Old sheet line.",
+    )?;
+    super::memory_fixture::arm_consolidation(data, "2026-10-02T03:59:00.000Z")?;
+    s.gw = s.agent.start_again().await?;
+    let marker = data.join("state/scheduler/consolidation-cycle.json");
+    until(|| {
+        std::fs::read(&marker)
+            .ok()
+            .and_then(|bytes| serde_json::from_slice::<Value>(&bytes).ok())
+            .is_some_and(|state| state["lastRunDate"] == NOW[..10])
+    })
+    .await;
+    let standing: Vec<Value> = std::fs::read_dir(data.join("cognition/consolidation/logs"))?
+        .map(|entry| std::fs::read_to_string(entry.unwrap().path()).unwrap())
+        .flat_map(|text| {
+            text.lines()
+                .map(|line| serde_json::from_str(line).unwrap())
+                .collect::<Vec<Value>>()
+        })
+        .filter(|event| event["phase"] == "standing_facts")
+        .collect();
+    assert_eq!(standing.len(), 1, "{standing:?}");
+    assert_eq!(standing[0]["metrics"]["calls"], 1, "{standing:?}");
+    assert!(server.chat_requests().iter().any(|request| {
+        let text = request.to_string();
+        text.contains("- Old sheet line.") && text.contains(r"New statements by the user:\n(none)")
+    }));
+    s.finish().await
 }
 
 // Include every relative path (also empty directories), bytes and timestamps so
