@@ -37,18 +37,18 @@ pub use runtime::{
 };
 mod entities;
 mod intents;
+pub mod online;
+/// The Canon-online facade for hosts.
+pub use online::{
+    Ids as OnlineIds, Linked as OnlineLinked, apply_frame as online_apply_frame,
+    detach as online_detach, ensure as online_ensure, forget as online_forget, link as online_link,
+    link_by_project as online_link_by_project, link_by_space as online_link_by_space,
+    links as online_links, marks as online_marks, missing as online_missing,
+    project_used as online_project_used, reconcile as online_reconcile,
+    sessions as online_sessions, set_role as online_set_role, wrote as online_wrote,
+};
 mod specs;
 pub mod sql;
-pub mod sync;
-/// The online-sync facade for hosts.
-pub use sync::{
-    Applied as SyncApplied, Recorded as SyncRecorded, apply as sync_apply, demote as sync_demote,
-    has_sendable as sync_has_sendable, join as sync_join, link as sync_link,
-    link_by_project as sync_link_by_project, link_by_space as sync_link_by_space,
-    links as sync_links, mark_resync as sync_mark_resync, project_used as sync_project_used,
-    record_results as sync_record_results, resync as sync_resync, set_role as sync_set_role,
-    set_state as sync_set_state, take_sendable as sync_take_sendable, unlink as sync_unlink,
-};
 mod transaction;
 pub use entities::*;
 pub use intents::*;
@@ -88,6 +88,8 @@ pub enum Error {
     BodyCodec(#[source] std::io::Error),
     #[error(transparent)]
     Json(#[from] serde_json::Error),
+    #[error("This Canon feature is not available for online projects yet.")]
+    Online,
 }
 pub type Result<T> = std::result::Result<T, Error>;
 #[derive(Debug, Clone)]
@@ -192,7 +194,6 @@ fn event_with_details(
             payload.to_string()
         ],
     )?;
-    sync::capture(tx, ctx, kind, id, op)?;
     api::outbox(tx, ctx, kind, id, revision, details)?;
     Ok(())
 }

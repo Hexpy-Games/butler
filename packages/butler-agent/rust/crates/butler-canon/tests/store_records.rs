@@ -204,7 +204,7 @@ fn every_store_statement_has_an_indexed_query_plan() {
     for (name, sql) in sql::ALL
         .iter()
         .chain(butler_canon::store::api::sql::ALL)
-        .chain(butler_canon::store::sync::sql::ALL)
+        .chain(butler_canon::store::online::sql::ALL)
     {
         let mut stmt = db.prepare(&format!("EXPLAIN QUERY PLAN {sql}")).unwrap();
         let n = stmt.parameter_count();

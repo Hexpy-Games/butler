@@ -1,35 +1,32 @@
-//! One linked space: flush the queue, pull the stream, then hold the socket.
-//! No timers while idle besides the socket ping; every wait also ends on
-//! cancellation (return) or a wake (next pass).
-mod stream;
+//! One linked space: members and role, the push socket, then `changed` frames.
+//! Members, socket connect and reconcile are awaited directly, each bounded by its request
+//! timeouts: HTTP calls use the account client (10 s total, 5 s connect); the socket's TCP
+//! connect is 5 s, and its TLS/WebSocket handshake has no timeout of its own (socket.rs,
+//! unchanged). Cancellation and account wakes are seen at the wait points (backoff, idle,
+//! the connected loop), not mid-request. Idle is the held socket plus a ping. No BTCC change wakes it.
 use super::*;
 use std::time::{Duration, Instant};
 
-use butler_canon::store::Context;
 use futures_util::{SinkExt, StreamExt};
 use reqwest::Method;
-use serde_json::Map;
 use tokio_tungstenite::tungstenite::Message;
 
 const MAX_BACKOFF: Duration = Duration::from_secs(300);
 const PING: Duration = Duration::from_secs(50);
 const SILENT: Duration = Duration::from_secs(120);
 
-/// How one step ended; anything but `Done` leaves the connected loop.
+/// Why the connected part of a pass ended.
 #[derive(Clone, Copy)]
 enum Outcome {
-    Done,
     Reconnect,
     SignedOut,
     Detached,
-    Stopped,
     Wake,
     Cancelled,
 }
 /// What the worker does after a pass.
 enum Next {
     Exit,
-    Stopped,
     Retry,
     Wake,
     Idle,
@@ -46,31 +43,25 @@ struct Worker {
     path: String,
     cancel: CancellationToken,
     wake: watch::Receiver<u64>,
-    changes: watch::Receiver<()>,
+    nudge: watch::Receiver<u64>,
     backoff: Duration,
     /// A token the server refused; never retried on its own.
     dead: Option<String>,
     /// Set while the signed-in account differs from the link's; warns once.
     mismatched: bool,
 }
-/// Read once per pass; the token goes to every call of the pass.
+/// The signed-in identity, read once per pass.
 struct Pass {
     token: String,
     account: String,
-    actor: Value,
-    members: Map<String, Value>,
+    device: String,
 }
 
-pub(super) async fn run(
-    online: Arc<CanonOnline>,
-    space: String,
-    cancel: CancellationToken,
-    errored: Arc<Mutex<HashSet<String>>>,
-) {
+pub(super) async fn run(online: Arc<CanonOnline>, space: String, cancel: CancellationToken) {
     let mut worker = Worker {
         path: path(&space),
         wake: online.account.changes(),
-        changes: online.storage.subscribe_changes(),
+        nudge: online.nudge.subscribe(),
         online,
         space,
         cancel,
@@ -82,11 +73,6 @@ pub(super) async fn run(
         match worker.pass().await {
             Next::Exit => {
                 worker.state("offline");
-                return;
-            }
-            Next::Stopped => {
-                worker.state("error");
-                errored.lock().insert(worker.space.clone());
                 return;
             }
             Next::Wake => worker.state("offline"),
@@ -111,65 +97,39 @@ impl Worker {
     fn state(&self, state: &'static str) {
         self.online.connect_state(&self.space, state);
     }
-    fn me(pass: &Pass) -> Context {
-        Context {
-            now: chrono::Utc::now().timestamp_millis(),
-            actor: pass.actor.clone(),
-        }
+    fn context() -> store::Context {
+        store::runtime_context(chrono::Utc::now().timestamp_millis())
     }
+    /// Backoff: also ends on an account wake or a nudge (a call reached the server after a failed send).
     async fn pause(&mut self, duration: Duration) -> Pause {
         tokio::select! {
             () = self.cancel.cancelled() => Pause::Cancelled,
             changed = self.wake.changed() => if changed.is_err() { Pause::Cancelled } else { Pause::Wake },
+            changed = self.nudge.changed() => if changed.is_err() { Pause::Cancelled } else { Pause::Wake },
             () = tokio::time::sleep(duration) => Pause::Elapsed,
         }
     }
-    /// Signed out or another account: wait for a wake or any BTCC change.
+    /// Signed out or another account: wait for an account wake.
     async fn idle(&mut self) -> bool {
         tokio::select! {
             () = self.cancel.cancelled() => false,
             changed = self.wake.changed() => changed.is_ok(),
-            changed = self.changes.changed() => changed.is_ok(),
         }
     }
-    async fn link(&self) -> Result<Option<Value>, Outcome> {
+    async fn link(&self) -> Result<Option<Value>, ()> {
         let space = self.space.clone();
         self.online
             .storage
-            .canon_read(move |db| sync_link_by_space(db, &space))
+            .canon_read(move |db| store::online_link_by_space(db, &space))
             .await
-            .map_err(|_| Outcome::Reconnect)
-    }
-    async fn detach(&self) {
-        let space = self.space.clone();
-        let result = self
-            .online
-            .storage
-            .canon_write(move |tx| sync_set_state(tx, &space, "detached"))
-            .await;
-        if let Err(error) = result {
-            tracing::warn!(%error, "Canon online link could not be detached");
-        }
-    }
-    fn after(&mut self, outcome: Outcome, pass: Pass) -> Next {
-        match outcome {
-            Outcome::Done | Outcome::Reconnect => Next::Retry,
-            Outcome::SignedOut => {
-                self.dead = Some(pass.token);
-                self.state("offline");
-                Next::Idle
-            }
-            Outcome::Detached | Outcome::Cancelled => Next::Exit,
-            Outcome::Stopped => Next::Stopped,
-            Outcome::Wake => Next::Wake,
-        }
+            .map_err(|_| ())
     }
 
     async fn pass(&mut self) -> Next {
         let link = match self.link().await {
             Ok(Some(link)) if link["state"] == "linked" => link,
             Ok(_) => return Next::Exit,
-            Err(_) => return Next::Retry,
+            Err(()) => return Next::Retry,
         };
         let id = match self.online.account.identity().await {
             Ok(Some(id)) if self.dead.as_deref() != Some(id.token.as_str()) => id,
@@ -188,52 +148,45 @@ impl Worker {
             self.state("error");
             return Next::Idle;
         }
-        let mut pass = Pass {
-            actor: json!({"via": "sync", "account": id.account_id, "device": id.device_id}),
+        let pass = Pass {
             token: id.token,
             account: id.account_id,
-            members: Map::new(),
+            device: id.device_id,
         };
-        match self.online.account.email(&pass.token).await {
-            Ok(email) => pass.actor["person"] = json!(email),
-            Err(GatewayApplicationError::Public { status: 401, .. }) => {
-                return self.after(Outcome::SignedOut, pass);
+        match self.start(&pass, &link).await {
+            Outcome::Reconnect => Next::Retry,
+            Outcome::SignedOut => {
+                self.dead = Some(pass.token);
+                self.state("offline");
+                Next::Idle
             }
-            Err(_) => return Next::Retry,
+            Outcome::Detached | Outcome::Cancelled => Next::Exit,
+            Outcome::Wake => Next::Wake,
         }
-        let outcome = self.start(&mut pass, &link).await;
-        self.after(outcome, pass)
     }
 
-    /// Members, resync, role, socket; then the connected loop.
-    async fn start(&mut self, pass: &mut Pass, link: &Value) -> Outcome {
+    /// Members and role, socket, placeholder reconcile; then the connected loop.
+    async fn start(&mut self, pass: &Pass, link: &Value) -> Outcome {
         let members = match self.members(pass).await {
             Ok(members) => members,
             Err(outcome) => return outcome,
         };
-        pass.members = email_map(&members);
-        let outcome = self.ensure_resync(pass).await;
-        if !matches!(outcome, Outcome::Done) {
-            return outcome;
-        }
-        let own = members["members"]
+        let role = members["members"]
             .as_array()
             .into_iter()
             .flatten()
-            .find(|member| member["account_id"] == pass.account.as_str());
-        let Some(role) = own
+            .find(|member| member["account_id"] == pass.account.as_str())
             .and_then(|member| member["role"].as_str())
-            .map(str::to_owned)
-        else {
-            self.detach().await;
-            return Outcome::Detached;
+            .map(str::to_owned);
+        let Some(role) = role else {
+            return Outcome::Reconnect;
         };
         if link["role"] != role.as_str() {
             let space = self.space.clone();
             let saved = self
                 .online
                 .storage
-                .canon_write(move |tx| sync_set_role(tx, &space, &role))
+                .canon_write(move |tx| store::online_set_role(tx, &space, &role))
                 .await;
             if saved.is_err() {
                 return Outcome::Reconnect;
@@ -242,101 +195,137 @@ impl Worker {
         let base = self.online.account.base_url().to_owned();
         let socket = match socket::connect(&base, &self.path, &pass.token).await {
             Ok(socket) => socket,
-            Err(socket::ConnectError::Status(404)) => {
-                self.detach().await;
-                return Outcome::Detached;
-            }
             Err(socket::ConnectError::Status(401)) => return Outcome::SignedOut,
             Err(_) => return Outcome::Reconnect,
         };
+        if let Err(outcome) = self.reconcile(link).await {
+            socket.finish(Ok(()));
+            return outcome;
+        }
+        // Connected means reconciled: from here every change reaches this device as a frame.
         self.state("connected");
-        self.connected(pass, socket).await
+        self.backoff = Duration::from_secs(1);
+        self.connected(pass, link, socket).await
     }
 
-    async fn connected(&mut self, pass: &mut Pass, mut socket: socket::Socket) -> Outcome {
-        let mut outcome = self.flush(pass).await;
-        if matches!(outcome, Outcome::Done) {
-            outcome = self.pull(pass).await;
+    /// Members at pass start. Only a JSON `not_found` detaches (§4.5); 401 signs out; anything else retries.
+    async fn members(&mut self, pass: &Pass) -> Result<Value, Outcome> {
+        let path = format!("{}/members", self.path);
+        match self
+            .online
+            .account
+            .canon_raw(&pass.token, Method::GET, &path, None)
+            .await
+        {
+            Ok((200, _, body)) => Ok(body),
+            Ok((401, _, _)) => Err(Outcome::SignedOut),
+            Ok((404, _, body)) if body["error"]["code"] == "not_found" => {
+                self.online.detach(&self.space).await;
+                Err(Outcome::Detached)
+            }
+            _ => Err(Outcome::Reconnect),
         }
-        if matches!(outcome, Outcome::Done) {
-            outcome = self.flush_if_sendable(pass).await;
+    }
+
+    /// Placeholders follow the space's ids; then every view of the project re-reads once.
+    async fn reconcile(&self, link: &Value) -> Result<(), Outcome> {
+        let project = link["project_id"].as_str().unwrap_or_default().to_owned();
+        let marks = self
+            .online
+            .storage
+            .canon_read(store::online_marks)
+            .await
+            .map_err(|_| Outcome::Reconnect)?;
+        let mut views = Vec::new();
+        for resource in ["canon", "tags"] {
+            let envelope = json!({"resource": resource, "project_id": project, "via": "app"});
+            views.push(
+                self.online
+                    .call(link, envelope)
+                    .await
+                    .map_err(|error| outcome(&error))?,
+            );
         }
-        if matches!(outcome, Outcome::Done) {
-            // The connection held through a full flush and pull.
-            self.backoff = Duration::from_secs(1);
-        }
+        let ids = store::OnlineIds::of(&views[0], &views[1]);
+        let ctx = Self::context();
+        self.online
+            .storage
+            .canon_write(move |tx| store::online_reconcile(tx, &ctx, &project, &ids, marks))
+            .await
+            .map_err(|_| Outcome::Reconnect)
+    }
+
+    async fn connected(
+        &mut self,
+        pass: &Pass,
+        link: &Value,
+        mut socket: socket::Socket,
+    ) -> Outcome {
         let mut ping = tokio::time::interval_at(tokio::time::Instant::now() + PING, PING);
         let mut last_seen = Instant::now();
-        while matches!(outcome, Outcome::Done) {
+        let outcome = loop {
             tokio::select! {
-                () = self.cancel.cancelled() => outcome = Outcome::Cancelled,
+                () = self.cancel.cancelled() => break Outcome::Cancelled,
                 frame = socket.stream.next() => {
                     last_seen = Instant::now();
                     match frame {
-                        Some(Ok(Message::Text(text))) => outcome = self.frame(pass, text.as_str()).await,
+                        Some(Ok(Message::Text(text))) => {
+                            if let Err(outcome) = self.frame(pass, link, text.as_str()).await {
+                                break outcome;
+                            }
+                        }
                         Some(Ok(Message::Close(close))) => {
                             if close.is_some_and(|close| matches!(u16::from(close.code), 4003 | 4004)) {
-                                self.detach().await;
-                                outcome = Outcome::Detached;
+                                self.online.detach(&self.space).await;
+                                break Outcome::Detached;
                             }
-                            break;
+                            break Outcome::Reconnect;
                         }
                         Some(Ok(_)) => {}
-                        Some(Err(_)) | None => break,
+                        Some(Err(_)) | None => break Outcome::Reconnect,
                     }
                 }
                 _ = ping.tick() => {
                     if last_seen.elapsed() > SILENT
                         || socket.stream.send(Message::Ping(Default::default())).await.is_err()
                     {
-                        break;
+                        break Outcome::Reconnect;
                     }
                 }
-                changed = self.changes.changed() => {
-                    outcome = if changed.is_err() { Outcome::Cancelled } else { self.debounced(pass).await };
-                }
-                _ = self.wake.changed() => outcome = Outcome::Wake,
+                _ = self.wake.changed() => break Outcome::Wake,
             }
-        }
+        };
         socket.finish(Ok(()));
         outcome
     }
-    async fn debounced(&mut self, pass: &mut Pass) -> Outcome {
-        match self.pause(Duration::from_millis(300)).await {
-            Pause::Cancelled => Outcome::Cancelled,
-            Pause::Wake => Outcome::Wake,
-            Pause::Elapsed => {
-                self.changes.borrow_and_update();
-                self.flush_if_sendable(pass).await
-            }
-        }
-    }
-    async fn frame(&mut self, pass: &mut Pass, text: &str) -> Outcome {
+
+    /// Another device's write: placeholders and change events in one transaction.
+    /// This device's own writes already did both (app/canon/online.rs).
+    async fn frame(&self, pass: &Pass, link: &Value, text: &str) -> Result<(), Outcome> {
         let frame: Value = serde_json::from_str(text).unwrap_or(Value::Null);
-        if frame["type"] != "ops" {
-            return Outcome::Done;
+        if frame["type"] != "changed" || frame["actor"]["device_id"] == pass.device.as_str() {
+            return Ok(());
         }
-        let ops = frame["ops"].as_array().cloned().unwrap_or_default();
-        let outcome = match self.apply(pass, ops).await {
-            Ok(applied) if applied.gap => self.pull(pass).await,
-            Ok(_) => Outcome::Done,
-            Err(outcome) => outcome,
-        };
-        if !matches!(outcome, Outcome::Done) {
-            return outcome;
+        let changes = frame["changes"].as_array().cloned().unwrap_or_default();
+        let project = link["project_id"].as_str().unwrap_or_default().to_owned();
+        let ctx = Self::context();
+        let all = self
+            .online
+            .storage
+            .canon_write(move |tx| store::online_apply_frame(tx, &ctx, &project, &changes))
+            .await
+            .map_err(|_| Outcome::Reconnect)?;
+        if all {
+            self.reconcile(link).await?;
         }
-        self.flush_if_sendable(pass).await
+        Ok(())
     }
 }
 
-fn email_map(members: &Value) -> Map<String, Value> {
-    members["members"]
-        .as_array()
-        .into_iter()
-        .flatten()
-        .filter_map(|m| Some((m["account_id"].as_str()?.to_owned(), m["email"].clone())))
-        .collect()
-}
-fn retry_after(seconds: Option<u64>) -> Duration {
-    Duration::from_secs(seconds.unwrap_or(60)).min(MAX_BACKOFF)
+/// How a failed reconcile read ends the pass.
+fn outcome(error: &GatewayApplicationError) -> Outcome {
+    match error {
+        GatewayApplicationError::Public { status: 401, .. } => Outcome::SignedOut,
+        _ => Outcome::Reconnect,
+    }
 }

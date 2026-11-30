@@ -1,7 +1,6 @@
 //! `/setup/canon-online` actions. Each request reads the signed-in identity
 //! once and passes its token to every cloud call it makes.
 use super::*;
-use butler_canon::store::Context;
 use reqwest::Method;
 
 use crate::host::app::canon::error as storage_error;
@@ -29,6 +28,9 @@ fn already_linked() -> GatewayApplicationError {
         "This project is already online.",
     )
 }
+fn not_empty(message: &str) -> GatewayApplicationError {
+    public(409, "canon_online_project_not_empty", message)
+}
 fn now() -> i64 {
     chrono::Utc::now().timestamp_millis()
 }
@@ -47,7 +49,7 @@ pub(super) async fn handle(
     if let CanonOnlineRequest::Status = request {
         let links = online
             .storage
-            .canon_read(sync_links)
+            .canon_read(store::online_links)
             .await
             .map_err(storage_error)?;
         let links: Vec<Value> = links.iter().map(|link| online.view(link)).collect();
@@ -65,7 +67,7 @@ pub(super) async fn handle(
                 .await?;
             let links = online
                 .storage
-                .canon_read(sync_links)
+                .canon_read(store::online_links)
                 .await
                 .map_err(storage_error)?;
             for space in value["spaces"].as_array_mut().into_iter().flatten() {
@@ -178,7 +180,7 @@ async fn link_row(
     let project = project.to_owned();
     online
         .storage
-        .canon_read(move |db| sync_link_by_project(db, &project))
+        .canon_read(move |db| store::online_link_by_project(db, &project))
         .await
         .map_err(storage_error)
 }
@@ -189,23 +191,16 @@ async fn linked(online: &CanonOnline, project: &str) -> Result<String, GatewayAp
         .and_then(|link| link["space_id"].as_str().map(str::to_owned))
         .ok_or_else(not_linked)
 }
-/// The link view of one project, with its pending count.
+/// The link view of one project.
 async fn view(online: &CanonOnline, project: &str) -> Result<Value, GatewayApplicationError> {
-    let links = online
-        .storage
-        .canon_read(sync_links)
-        .await
-        .map_err(storage_error)?;
-    let link = links
-        .iter()
-        .find(|link| link["project_id"] == project)
-        .ok_or_else(not_linked)?;
-    Ok(json!({"link": online.view(link)}))
+    let link = link_row(online, project).await?.ok_or_else(not_linked)?;
+    Ok(json!({"link": online.view(&link)}))
 }
 async fn forget(online: &CanonOnline, project: String) -> Result<(), GatewayApplicationError> {
+    let ctx = store::runtime_context(now());
     online
         .storage
-        .canon_write(move |tx| sync_unlink(tx, &project))
+        .canon_write(move |tx| store::online_forget(tx, &ctx, &project))
         .await
         .map_err(storage_error)?;
     online.poke();
@@ -218,8 +213,22 @@ async fn link(
     project: String,
     name: String,
 ) -> Result<Value, GatewayApplicationError> {
-    if link_row(online, &project).await?.is_some() {
+    let target = project.clone();
+    let (linked, used) = online
+        .storage
+        .canon_read(move |db| {
+            Ok((
+                store::online_link_by_project(db, &target)?.is_some(),
+                store::online_project_used(db, &target)?,
+            ))
+        })
+        .await
+        .map_err(storage_error)?;
+    if linked {
         return Err(already_linked());
+    }
+    if used {
+        return Err(not_empty("Only an empty project can be shared for now."));
     }
     let created = online
         .account
@@ -235,21 +244,27 @@ async fn link(
         .as_str()
         .ok_or_else(GatewayApplicationError::internal)?
         .to_owned();
-    let ctx = Context {
-        now: now(),
-        actor: json!({"person": id.account_id, "via": "app"}),
-    };
     let (target, space_id, account_id) = (project.clone(), space.clone(), id.account_id.clone());
     let linked = online
         .storage
-        .canon_write(move |tx| sync_link(tx, &ctx, &target, &space_id, &account_id))
+        .canon_write(move |tx| {
+            store::online_link(tx, &target, &space_id, &account_id, "owner", now())
+        })
         .await;
-    if let Err(error) = linked {
+    let refusal = match linked {
+        Ok(store::OnlineLinked::Done) => None,
+        Ok(store::OnlineLinked::AlreadyLinked) => Some(already_linked()),
+        Ok(store::OnlineLinked::NotEmpty) => {
+            Some(not_empty("Only an empty project can be shared for now."))
+        }
+        Err(error) => Some(storage_error(error)),
+    };
+    if let Some(refusal) = refusal {
         let _ = online
             .account
             .canon(&id.token, Method::DELETE, &path(&space), None, 204)
             .await;
-        return Err(storage_error(error));
+        return Err(refusal);
     }
     online.poke();
     view(online, &project).await
@@ -262,21 +277,17 @@ async fn join(
     invite: String,
 ) -> Result<Value, GatewayApplicationError> {
     let account = &online.account;
-    let email = account.email(&id.token).await?;
     let target = project.clone();
     let used = online
         .storage
         .canon_read(move |db| {
-            Ok(sync_link_by_project(db, &target)?.is_some() || sync_project_used(db, &target)?)
+            Ok(store::online_link_by_project(db, &target)?.is_some()
+                || store::online_project_used(db, &target)?)
         })
         .await
         .map_err(storage_error)?;
     if used {
-        return Err(public(
-            409,
-            "canon_online_project_not_empty",
-            "Join into a new, empty project.",
-        ));
+        return Err(not_empty("Join into a new, empty project."));
     }
     let accepted = account
         .canon(
@@ -287,52 +298,34 @@ async fn join(
             200,
         )
         .await?;
-    let space = accepted["space"].clone();
-    let space_id = space["id"]
+    let space_id = accepted["space"]["id"]
         .as_str()
         .ok_or_else(GatewayApplicationError::internal)?
         .to_owned();
-    let lookup = space_id.clone();
-    if online
+    let role = accepted["space"]["role"]
+        .as_str()
+        .unwrap_or("viewer")
+        .to_owned();
+    let (target, space, account_id) = (project.clone(), space_id.clone(), id.account_id.clone());
+    let linked = online
         .storage
-        .canon_read(move |db| sync_link_by_space(db, &lookup))
-        .await
-        .map_err(storage_error)?
-        .is_some()
-    {
-        return Err(already_linked());
-    }
-    let snapshot = account
-        .canon(
-            &id.token,
-            Method::GET,
-            &format!("{}/snapshot", path(&space_id)),
-            None,
-            200,
-        )
-        .await?;
-    let me = Context {
-        now: now(),
-        actor: json!({"person": email, "via": "sync", "account": id.account_id, "device": id.device_id}),
-    };
-    let (target, account_id) = (project.clone(), id.account_id.clone());
-    let role = space["role"].as_str().unwrap_or("viewer").to_owned();
-    let skipped = online
-        .storage
-        .canon_write(move |tx| {
-            sync_join(tx, &me, &target, &space_id, &account_id, &role, &snapshot)
-        })
+        .canon_write(move |tx| store::online_link(tx, &target, &space, &account_id, &role, now()))
         .await
         .map_err(storage_error)?;
-    if !skipped.is_empty() {
-        tracing::warn!(?skipped, "Canon online join skipped entities");
+    match linked {
+        store::OnlineLinked::Done => {}
+        store::OnlineLinked::AlreadyLinked => return Err(already_linked()),
+        store::OnlineLinked::NotEmpty => return Err(not_empty("Join into a new, empty project.")),
     }
     online.poke();
     view(online, &project).await
 }
 
 /// Leave and owner Unlink act on the server only as the link's own account.
-fn same_account(link: &Value, id: &CloudIdentity) -> Result<(), GatewayApplicationError> {
+pub(super) fn same_account(
+    link: &Value,
+    id: &CloudIdentity,
+) -> Result<(), GatewayApplicationError> {
     if link["account_id"] == id.account_id.as_str() {
         return Ok(());
     }

@@ -169,6 +169,10 @@ fn epic_context(db: &Connection, epics: Vec<Value>) -> Result<Vec<Value>> {
 
 fn advance_label(tx: &Transaction<'_>, ctx: &Context, id: &str, target: &str) -> Result<()> {
     let row = read_work(tx, id)?;
+    // An online 과제's status lives on the server; its local row is an id placeholder (과제 3 sends it).
+    if super::online::link_by_project(tx, text(&row, "project_id")?)?.is_some() {
+        return Ok(());
+    }
     let rank = |status: &str| match status {
         "planned" => 0,
         "in_progress" | "blocked" => 1,

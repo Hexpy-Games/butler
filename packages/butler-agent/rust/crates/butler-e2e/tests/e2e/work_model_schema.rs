@@ -108,8 +108,6 @@ async fn cb_12_dev_upgrade_preserves_canon_and_second_start_is_identical()
             "canon_spec_nodes",
             "canon_spec_revisions",
             "canon_step_cancellations",
-            "canon_sync_entities",
-            "canon_sync_outbox",
             "canon_tags",
         ]
     );

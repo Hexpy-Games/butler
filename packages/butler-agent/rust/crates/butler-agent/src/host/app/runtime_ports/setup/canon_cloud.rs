@@ -21,23 +21,6 @@ impl ButlerAccount {
         }))
     }
 
-    /// The account file has no email; `/v1/me` does.
-    pub(crate) async fn email(&self, token: &str) -> Result<String, GatewayApplicationError> {
-        let response = self.send(Method::GET, "/v1/me", Some(token), None).await?;
-        if response.status().as_u16() == 401 {
-            return Err(signed_out());
-        }
-        let value: Value = check(response, 200)
-            .await?
-            .json()
-            .await
-            .map_err(|_| unavailable())?;
-        value["account"]["email"]
-            .as_str()
-            .map(str::to_owned)
-            .ok_or_else(unavailable)
-    }
-
     pub(crate) async fn canon(
         &self,
         token: &str,

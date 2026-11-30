@@ -52,6 +52,7 @@ pub(super) fn work_error(error: store::Error) -> StorageError {
         store::Error::TagExists { .. } => "tag_exists",
         store::Error::NotFound => "work_model_not_found",
         store::Error::InvalidRank => "invalid_rank",
+        store::Error::Online => "canon_online_unsupported",
         store::Error::Invalid(_)
         | store::Error::Fields(_)
         | store::Error::Chain(_)

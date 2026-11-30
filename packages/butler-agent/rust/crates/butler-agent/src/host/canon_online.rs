@@ -1,17 +1,15 @@
-//! Canon online: links local Canon projects to butler-cloud spaces and keeps
-//! them in sync. One worker per linked space; idle is a held socket plus a ping.
+//! Canon online: links local projects to butler-cloud spaces. One worker per linked space holds
+//! its socket; Canon requests themselves go straight to the server (app/canon/online.rs).
+mod call;
 mod requests;
 mod socket;
 mod worker;
+pub(crate) use call::detached;
 
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
-use butler_canon::store::{
-    sync_apply, sync_demote, sync_has_sendable, sync_join, sync_link, sync_link_by_project,
-    sync_link_by_space, sync_links, sync_mark_resync, sync_project_used, sync_record_results,
-    sync_resync, sync_set_role, sync_set_state, sync_take_sendable, sync_unlink,
-};
+use butler_canon::store;
 use butler_gateway::gateway::{CanonOnlineRequest, GatewayApplicationError};
 use butler_turn::btcc::BtccStorage;
 use parking_lot::Mutex;
@@ -26,6 +24,10 @@ pub(crate) struct CanonOnline {
     storage: BtccStorage,
     /// space_id → "connected" | "offline" | "error"
     connections: Arc<Mutex<HashMap<String, &'static str>>>,
+    /// Bumped once by the first successful call after a failed send: workers waiting in backoff reconnect at once.
+    nudge: watch::Sender<u64>,
+    /// Set when a call is lost (see `post`); cleared by the next successful call.
+    send_failed: std::sync::atomic::AtomicBool,
 }
 
 impl CanonOnline {
@@ -38,6 +40,8 @@ impl CanonOnline {
             account,
             storage,
             connections: Arc::default(),
+            nudge: watch::channel(0).0,
+            send_failed: std::sync::atomic::AtomicBool::new(false),
         });
         tokio::spawn(supervise(online.clone(), shutdown));
         online
@@ -59,7 +63,7 @@ impl CanonOnline {
         self.connections.lock().insert(space.to_owned(), state);
     }
 
-    /// `{project_id, space_id, role, state, connection, pending}` for one link row.
+    /// `{project_id, space_id, role, state, connection}` for one link row.
     fn view(&self, link: &Value) -> Value {
         let space = link["space_id"].as_str().unwrap_or_default();
         let connection = if link["state"] == "linked" {
@@ -72,7 +76,7 @@ impl CanonOnline {
             "offline"
         };
         json!({"project_id": link["project_id"], "space_id": space, "role": link["role"],
-            "state": link["state"], "connection": connection, "pending": link["pending"]})
+            "state": link["state"], "connection": connection})
     }
 }
 
@@ -88,14 +92,12 @@ fn path(space: &str) -> String {
 
 type Running = HashMap<String, (CancellationToken, tokio::task::JoinHandle<()>)>;
 
-/// Starts a worker per linked space; no timers. A worker that stopped on an
-/// error is not restarted until the next wake or app start.
+/// Starts a worker per linked space; no timers.
 async fn supervise(online: Arc<CanonOnline>, shutdown: CancellationToken) {
     let mut wake = online.account.changes();
-    let errored = Arc::new(Mutex::new(HashSet::new()));
     let mut running = Running::new();
     loop {
-        match online.storage.canon_read(sync_links).await {
+        match online.storage.canon_read(store::online_links).await {
             Ok(links) => {
                 let spaces: HashSet<String> = links
                     .iter()
@@ -113,7 +115,6 @@ async fn supervise(online: Arc<CanonOnline>, shutdown: CancellationToken) {
                         continue;
                     };
                     if link["state"] != "linked"
-                        || errored.lock().contains(space)
                         || running
                             .get(space)
                             .is_some_and(|(_, task)| !task.is_finished())
@@ -121,12 +122,8 @@ async fn supervise(online: Arc<CanonOnline>, shutdown: CancellationToken) {
                         continue;
                     }
                     let token = shutdown.child_token();
-                    let task = tokio::spawn(worker::run(
-                        online.clone(),
-                        space.to_owned(),
-                        token.clone(),
-                        errored.clone(),
-                    ));
+                    let task =
+                        tokio::spawn(worker::run(online.clone(), space.to_owned(), token.clone()));
                     running.insert(space.to_owned(), (token, task));
                 }
             }
@@ -143,7 +140,6 @@ async fn supervise(online: Arc<CanonOnline>, shutdown: CancellationToken) {
                 if changed.is_err() {
                     return;
                 }
-                errored.lock().clear();
             }
         }
     }
