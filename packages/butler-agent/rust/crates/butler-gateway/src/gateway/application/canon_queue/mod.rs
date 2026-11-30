@@ -201,7 +201,8 @@ fn field(input: &Value, key: &str) -> Result<String, GatewayApplicationError> {
 
 pub(super) async fn replay(app: &AppApplication) -> Result<(), GatewayApplicationError> {
     delete::replay_deletes(app).await?;
-    taking::reconcile(app).await?;
+    // A row that stays pending does not hold back the intents; its error still ends the pass as failed.
+    let mut result = taking::reconcile(app).await;
     let mut after = 0;
     loop {
         let pending = app
@@ -213,7 +214,7 @@ pub(super) async fn replay(app: &AppApplication) -> Result<(), GatewayApplicatio
             .as_array()
             .ok_or_else(GatewayApplicationError::internal)?;
         if pending.is_empty() {
-            return Ok(());
+            return result;
         }
         for intent in pending {
             after = intent["replay_cursor"]
@@ -221,6 +222,7 @@ pub(super) async fn replay(app: &AppApplication) -> Result<(), GatewayApplicatio
                 .ok_or_else(GatewayApplicationError::internal)?;
             if let Err(error) = apply(app, intent.clone()).await {
                 tracing::error!(op_id = %intent["op_id"], %error, "Canon queue intent failed");
+                result = Err(error);
             }
         }
     }

@@ -96,7 +96,7 @@ fn prepare_send_now(
     queue::resume(&tx, &row.chat_id)?;
     let cancel = active
         .map(
-            |turn| match prepare_cancel(&mut tx, &turn, now, QueueAfterCancel::KeepRunning) {
+            |turn| match prepare_cancel(&mut tx, &turn, now, QueueAfterCancel::Unchanged) {
                 Ok((_, claim, sent)) => Ok(Some((turn, claim, sent))),
                 Err(error) if error.code() == "turn_not_cancellable" => Ok(None),
                 Err(error) => Err(error),

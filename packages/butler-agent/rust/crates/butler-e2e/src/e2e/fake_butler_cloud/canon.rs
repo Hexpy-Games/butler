@@ -8,7 +8,7 @@ use axum::{
 use chrono::{Days, SecondsFormat, Utc};
 use serde_json::{Value, json};
 use std::{
-    collections::{BTreeMap, HashMap},
+    collections::{BTreeMap, HashMap, HashSet},
     sync::{MutexGuard, PoisonError},
 };
 use tokio::sync::mpsc::UnboundedSender;
@@ -21,6 +21,12 @@ pub(super) struct Canon {
     memberships: HashMap<String, Vec<String>>,
     invite_spaces: HashMap<String, String>,
     latest_invites: HashMap<String, String>,
+    /// Emails whose network to the Canon API is cut (test knob).
+    pub(super) cut: HashSet<String>,
+    /// Canon requests refused while cut (members, socket), per email.
+    pub(super) refused: HashMap<String, usize>,
+    /// `/call` requests received per email, cut or not.
+    calls: HashMap<String, usize>,
 }
 
 #[derive(Default)]
@@ -28,7 +34,10 @@ pub(super) struct Space {
     info: Value,
     members: Vec<Value>,
     invites: Vec<(String, Value)>,
-    epics: BTreeMap<String, call::Epic>,
+    epics: HashMap<String, call::Entity>,
+    plans: BTreeMap<String, call::Entity>,
+    /// Card order per container: a plan id, or "" for the backlog.
+    lists: HashMap<String, Vec<String>>,
     backlog_revision: i64,
     pub(super) sockets: Vec<(String, UnboundedSender<Message>)>,
 }
@@ -36,6 +45,47 @@ pub(super) struct Space {
 impl FakeButlerCloud {
     pub fn invite_token(&self, email: &str) -> Option<String> {
         self.canon().latest_invites.get(email).cloned()
+    }
+
+    /// Cuts (or restores) `email`'s network to the Canon API: its open sockets close (1001),
+    /// `/call` answers are lost (2xx without a JSON body), other Canon requests get 503.
+    pub fn cut_canon(&self, email: &str, cut: bool) {
+        let mut canon = self.canon();
+        if !cut {
+            canon.cut.remove(email);
+            return;
+        }
+        canon.cut.insert(email.to_owned());
+        for space in canon.spaces.values_mut() {
+            space.sockets.retain(|(recipient, socket)| {
+                if recipient.as_str() != email {
+                    return !socket.is_closed();
+                }
+                let _ = socket.send(Message::Close(Some(CloseFrame {
+                    code: 1001,
+                    reason: "going away".into(),
+                })));
+                false
+            });
+        }
+    }
+    /// Canon requests refused while `email` was cut (the worker's members reads, socket attempts).
+    pub fn canon_refused(&self, email: &str) -> usize {
+        self.canon().refused.get(email).copied().unwrap_or(0)
+    }
+    /// `/call` requests from `email`.
+    pub fn canon_calls(&self, email: &str) -> usize {
+        self.canon().calls.get(email).copied().unwrap_or(0)
+    }
+    /// Open Canon sockets of `email`.
+    pub fn canon_sockets(&self, email: &str) -> usize {
+        let canon = self.canon();
+        canon
+            .spaces
+            .values()
+            .flat_map(|space| &space.sockets)
+            .filter(|(recipient, socket)| recipient.as_str() == email && !socket.is_closed())
+            .count()
     }
 
     fn canon(&self) -> MutexGuard<'_, Canon> {
@@ -58,6 +108,17 @@ impl Canon {
         let account_id = account["id"].as_str().unwrap_or_default();
         let email = account["email"].as_str().unwrap_or_default();
         let input = || serde_json::from_slice::<Value>(body).unwrap_or(Value::Null);
+        if path.ends_with("/call") {
+            *self.calls.entry(email.to_owned()).or_default() += 1;
+        }
+        if self.cut.contains(email) {
+            if path.ends_with("/call") {
+                // A 2xx cut off mid-body: the app's `post()` counts the call as lost.
+                return (StatusCode::OK, "cut").into_response();
+            }
+            *self.refused.entry(email.to_owned()).or_default() += 1;
+            return failure(StatusCode::SERVICE_UNAVAILABLE, "unavailable");
+        }
         match (&method, path) {
             (&Method::POST, "spaces") => return self.create_space(account_id, email, &input()),
             (&Method::GET, "spaces") => {
@@ -81,6 +142,20 @@ impl Canon {
         else {
             return failure(StatusCode::NOT_FOUND, "not_found");
         };
+        self.space_route(method, id, resource, account, device, body)
+    }
+
+    fn space_route(
+        &mut self,
+        method: Method,
+        id: &str,
+        resource: &str,
+        account: &Value,
+        device: &Value,
+        body: &[u8],
+    ) -> Response {
+        let account_id = account["id"].as_str().unwrap_or_default();
+        let input = || serde_json::from_slice::<Value>(body).unwrap_or(Value::Null);
         // Not a member of this space id (never one, removed, or no such space): server `canon_not_member`.
         let Some(space) = self.spaces.get_mut(id) else {
             return failure(StatusCode::NOT_FOUND, "canon_not_member");
