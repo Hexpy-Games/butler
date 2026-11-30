@@ -6,6 +6,7 @@ interface CanonSidebarState {
   projects: Record<string, CanonSidebar>;
   sessions: Record<string, SessionEpic[]>;
   forgetEpic: (projectId: string, epicId: string) => void;
+  forgetSidebar: (projectId: string) => void;
   rememberSidebar: (sidebar: CanonSidebar) => void;
   rememberCanon: (canon: CanonOverview) => void;
 }
@@ -43,6 +44,10 @@ export function nestedChatIds(sidebar: CanonSidebar | undefined): Set<string> {
 /** Indexed at read completion; conversation renders never scan the project's works. */
 export const useCanonSidebarState = create<CanonSidebarState>(set => ({
   projects: {}, sessions: {},
+  forgetSidebar: projectId => set(state => {
+    const { [projectId]: _gone, ...projects } = state.projects;
+    return { projects, sessions: sessionIndex(projectId, [], state.sessions) };
+  }),
   forgetEpic: (projectId, epicId) => set(state => {
     const sidebar = state.projects[projectId];
     return {
