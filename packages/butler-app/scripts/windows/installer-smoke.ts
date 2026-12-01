@@ -112,6 +112,8 @@ try {
   await bridge(page, "updateSettings", { language: "en", onboarding: {
     consent_version: FIRST_RUN_CONSENT_VERSION, accepted_at: new Date().toISOString(), completed_at: new Date().toISOString(),
   } });
+  // Without a keychain the Vault offer is a modal over Settings.
+  await bridge(page, "declineButlerVault");
   phase = "silent install reload";
   console.log(JSON.stringify({ beforeReload: await bridge(page, "getAppInfo"), appPid: app.pid, instance: readJson(join(data, "app/runtime/foreground/instance.json"))?.app_pid }));
   await page.reload();
