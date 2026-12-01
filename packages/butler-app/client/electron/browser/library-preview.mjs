@@ -44,6 +44,24 @@ function textPartition() {
   return textSession;
 }
 
+async function firstFrame(contents, signal) {
+  while (!signal.aborted && !contents.isDestroyed()) {
+    const image = await contents.capturePage(undefined, { stayHidden: true }).catch(() => null);
+    if (signal.aborted || contents.isDestroyed()) break;
+    if (image && !image.isEmpty()) return image;
+    await new Promise(resolve => {
+      const resume = () => {
+        clearTimeout(timer);
+        signal.removeEventListener("abort", resume);
+        resolve();
+      };
+      const timer = setTimeout(resume, 100);
+      signal.addEventListener("abort", resume, { once: true });
+    });
+  }
+  throw new Error("preview_not_ready");
+}
+
 async function capture(source, origin) {
   const page = source.kind === "page";
   if (page) {
@@ -63,6 +81,7 @@ async function capture(source, origin) {
     webPreferences: { ...outputWindowOptions.webPreferences, session: partition, javascript: page },
   });
   const contents = host.webContents;
+  const controller = new AbortController();
   let denied = false;
   let timeout;
   try {
@@ -86,7 +105,7 @@ async function capture(source, origin) {
         }
         await loadOutsideNavigation(contents, "data:text/html;charset=utf-8," + encodeURIComponent((TEXT_PAGE + source.html).toWellFormed()));
       }
-      const image = await contents.capturePage(undefined, { stayHidden: true });
+      const image = await firstFrame(contents, controller.signal);
       return page && (denied || !allowed(contents.getURL(), origin)) ? null : image;
     };
     // A render that loses the race may still reject once its window is gone.
@@ -96,6 +115,7 @@ async function capture(source, origin) {
       timeout = setTimeout(() => reject(new Error("preview_timeout")), 7500);
     })]);
   } finally {
+    controller.abort();
     clearTimeout(timeout);
     if (!host.isDestroyed()) host.destroy();
   }
