@@ -13,6 +13,7 @@ mod migration;
 mod open_original;
 mod opened_files;
 mod paths;
+mod ranges;
 mod security;
 mod session_results;
 mod stub;

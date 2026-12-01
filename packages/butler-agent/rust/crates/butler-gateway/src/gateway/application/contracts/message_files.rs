@@ -12,5 +12,8 @@ pub trait AppMessageFileStorage: Send + Sync + 'static {
     ) -> ApplicationFuture<MaterializedResponderFile>;
     fn write_upload(&self, input: AppFileWrite) -> ApplicationFuture<MaterializedResponderFile>;
     fn prepare_uploaded(&self, file: AppMessageFileSnapshot) -> ApplicationFuture<()>;
-    fn read_original(&self, file: AppMessageFileSnapshot) -> ApplicationFuture<Bytes>;
+    fn open_original(
+        &self,
+        file: AppMessageFileSnapshot,
+    ) -> ApplicationFuture<(std::fs::File, u64)>;
 }

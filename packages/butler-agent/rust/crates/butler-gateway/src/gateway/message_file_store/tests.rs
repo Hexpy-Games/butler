@@ -215,12 +215,13 @@ async fn download_snapshot_after_unlink_is_not_found(
         storage_name: file.storage_name.clone(),
         created_at: file.created_at.clone(),
     };
-    assert_eq!(
-        owner.read_original(snapshot.clone()).await.unwrap(),
-        Bytes::from_static(b"native artifact\n")
-    );
+    let (mut content, _) = owner.open_original(snapshot.clone()).await.unwrap();
+    let mut bytes = Vec::new();
+    std::io::Read::read_to_end(&mut content, &mut bytes).unwrap();
+    drop(content);
+    assert_eq!(bytes.as_slice(), b"native artifact\n");
     // GET has its SQLite snapshot, but its file job has not run yet.
-    let download = owner.read_original(snapshot.clone());
+    let download = owner.open_original(snapshot.clone());
     owner.remove_original(snapshot.id.clone()).await.unwrap();
     assert!(matches!(
         download.await.unwrap_err(),
@@ -230,7 +231,7 @@ async fn download_snapshot_after_unlink_is_not_found(
     // Other filesystem failures must still surface as internal errors.
     std::fs::create_dir(root.join("app-server/message-files").join(&snapshot.id)).unwrap();
     assert!(matches!(
-        owner.read_original(snapshot).await.unwrap_err(),
+        owner.open_original(snapshot).await.unwrap_err(),
         GatewayApplicationError::Internal { .. }
     ));
 }

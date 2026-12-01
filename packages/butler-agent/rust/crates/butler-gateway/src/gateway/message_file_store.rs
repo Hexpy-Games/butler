@@ -9,6 +9,8 @@ mod snapshot;
 mod tests;
 mod upload;
 
+pub(in crate::gateway) use names::media_mime;
+
 use parking_lot::Mutex;
 use std::{
     path::{Path, PathBuf},
@@ -152,7 +154,10 @@ impl AppMessageFileStorage for AppMessageFiles {
         self.run_file_job(move |root, _| upload::prepare(root, &file))
     }
 
-    fn read_original(&self, file: AppMessageFileSnapshot) -> ApplicationFuture<Bytes> {
-        self.run_file_job(move |root, _| upload::read(root, &file))
+    fn open_original(
+        &self,
+        file: AppMessageFileSnapshot,
+    ) -> ApplicationFuture<(std::fs::File, u64)> {
+        self.run_file_job(move |root, _| upload::open(root, &file))
     }
 }
