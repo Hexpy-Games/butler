@@ -221,8 +221,11 @@ impl Worker {
             Ok((200, _, body)) => Ok(body),
             Ok((401, _, _)) => Err(Outcome::SignedOut),
             Ok((404, _, body)) if body["error"]["code"] == "canon_not_member" => {
-                self.online.detach(&self.space).await;
-                Err(Outcome::Detached)
+                if self.online.detach(&self.space).await {
+                    Err(Outcome::Detached)
+                } else {
+                    Err(Outcome::Reconnect)
+                }
             }
             _ => Err(Outcome::Reconnect),
         }
@@ -277,8 +280,11 @@ impl Worker {
                         }
                         Some(Ok(Message::Close(close))) => {
                             if close.is_some_and(|close| matches!(u16::from(close.code), 4003 | 4004)) {
-                                self.online.detach(&self.space).await;
-                                break Outcome::Detached;
+                                break if self.online.detach(&self.space).await {
+                                    Outcome::Detached
+                                } else {
+                                    Outcome::Reconnect
+                                };
                             }
                             break Outcome::Reconnect;
                         }

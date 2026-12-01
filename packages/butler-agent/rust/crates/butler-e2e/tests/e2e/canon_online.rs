@@ -9,6 +9,7 @@ use serde_json::{Value, json};
 
 mod cloud;
 mod connection;
+mod keep;
 mod work;
 use butler_e2e::e2e::cassette::Cassette;
 use cloud::Cloud;
