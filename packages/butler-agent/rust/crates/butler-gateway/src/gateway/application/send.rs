@@ -8,8 +8,8 @@ use super::{
     queue::QueueReservation,
     service::assert_scope,
 };
-use crate::gateway::MessageContentPart;
 use crate::gateway::application::storage::AppStorageCode;
+use crate::gateway::{InputOrigin, MessageContentPart};
 use butler_turn::btcc::ControlResolution;
 
 pub(super) struct ResolvedAppAdmission {
@@ -111,7 +111,7 @@ impl AppApplication {
             request,
             inspected,
             settings_facts,
-            retry_source_turn,
+            (command.origin, retry_source_turn),
         )
         .await
     }
@@ -123,7 +123,7 @@ impl AppApplication {
         request: crate::gateway::MessageSendRequest,
         inspected: admission::Inspected,
         settings_facts: Arc<AppSettingsFacts>,
-        retry_source_turn: Option<String>,
+        (origin, retry_source_turn): (InputOrigin, Option<String>),
     ) -> Result<MessageSendResult, GatewayApplicationError> {
         let hook_context_json = self
             .prompt_hook(&chat_id, &client_id, &request, &inspected)
@@ -150,6 +150,7 @@ impl AppApplication {
         let queued_id = format!("queued-{}", self.dependencies.identity_clock.new_uuid());
         let created_at = self.dependencies.identity_clock.now_iso();
         let reservation_base = QueueReservation {
+            origin,
             id: queued_id.clone(),
             chat_id: chat_id.clone(),
             text: prepared.text.clone(),
@@ -176,11 +177,11 @@ impl AppApplication {
             text: prepared.text,
             controls: resolved,
         };
+        let title_model = prepared.controls.model.clone();
         if inserted {
-            self.complete_visual_admission(&chat_id, &queued_id, &prepared, inspected.files)
+            self.complete_visual_admission(&chat_id, &queued_id, &title_model, inspected.files)
                 .await?;
         }
-        let title_model = prepared.controls.model.clone();
         let result = self.dispatch(&chat_id, &client_id, prepared).await;
         if inserted
             && result.as_ref().is_ok_and(|sent| sent.accepted.is_some())
@@ -273,16 +274,16 @@ impl AppApplication {
             .map_err(app_error)
     }
 
-    async fn complete_visual_admission(
+    pub(super) async fn complete_visual_admission(
         &self,
         chat_id: &str,
         queued_id: &str,
-        prepared: &ResolvedAppAdmission,
+        model: &str,
         files: Vec<AppMessageFileSnapshot>,
     ) -> Result<(), GatewayApplicationError> {
         let visual = self
             .admit_visual_localized(VisualAdmissionRequest {
-                model_ref: prepared.controls.model.clone(),
+                model_ref: model.to_owned(),
                 files,
             })
             .await;

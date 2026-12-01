@@ -54,12 +54,6 @@ pub enum MessageFileKind {
     Generic,
 }
 
-/// A message send addressed to one chat.
-pub struct SendMessageCommand {
-    pub request: MessageSendRequest,
-    pub chat_id: String,
-}
-
 #[derive(Clone, Debug)]
 pub struct SessionQueueUpdateRequest {
     pub content_parts: Option<MessageContent>,
@@ -492,7 +486,7 @@ pub(super) struct ApiError<'a> {
 }
 
 mod image_edit;
-pub use image_edit::{ImageEditRequest, MessageSendRequest};
+pub use image_edit::{ImageEditRequest, InputOrigin, MessageSendRequest, SendMessageCommand};
 
 mod message_status;
 pub use message_status::MessageStatus;

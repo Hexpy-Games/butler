@@ -150,6 +150,7 @@ fn create_plan_queue_message(
         ],
     )
     .map_err(AppStorageError::sqlite)?;
+    super::super::queue::resume(db, &input.chat_id)?;
     let payload = json!({
         "session_id":input.chat_id,
         "queued_message_id":input.queued_id,

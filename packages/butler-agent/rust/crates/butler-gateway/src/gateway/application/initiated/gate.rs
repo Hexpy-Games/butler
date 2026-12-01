@@ -104,13 +104,10 @@ impl AppApplication {
             return self
                 .storage
                 .read(move |db| {
-                    Ok(
-                        if super::super::queue_dispatcher::session_has_active_turn(db, &chat)? {
-                            Hold::Busy
-                        } else {
-                            Hold::Free
-                        },
-                    )
+                    let busy = stopped(db, &chat)?
+                        || super::super::queue_dispatcher::session_has_active_turn(db, &chat)?
+                        || queued(db, &chat)?;
+                    Ok(if busy { Hold::Busy } else { Hold::Free })
                 })
                 .await
                 .map_err(app_error);
@@ -118,7 +115,12 @@ impl AppApplication {
         let mut gate = self.initiated_gate().await?;
         gate.now = now;
         self.storage
-            .read(move |db| gate.hold(db, &chat, false))
+            .read(move |db| {
+                if stopped(db, &chat)? {
+                    return Ok(Hold::Busy);
+                }
+                gate.hold(db, &chat, false)
+            })
             .await
             .map_err(app_error)
     }
@@ -155,7 +157,8 @@ impl Gate {
         if chat != "general" {
             return Ok(Hold::Free);
         }
-        let queued: bool = db.query_row("SELECT EXISTS(SELECT 1 FROM session_queued_messages WHERE chat_id=?1 AND state IN ('queued','dispatching'))", [chat], |r| r.get(0)).map_err(AppStorageError::sqlite)?;
+        // Nothing queued can start in a stopped chat, so a card or note cannot cut into a turn.
+        let queued: bool = db.query_row("SELECT EXISTS(SELECT 1 FROM session_queued_messages WHERE chat_id=?1 AND state IN ('queued','dispatching') AND (state='dispatching' OR NOT EXISTS(SELECT 1 FROM session_queue_pauses p WHERE p.chat_id=?1)))", [chat], |r| r.get(0)).map_err(AppStorageError::sqlite)?;
         if queued {
             return Ok(Hold::Busy);
         }
@@ -210,6 +213,23 @@ impl Gate {
 }
 fn string(settings: &Value, key: &str, default: &str) -> String {
     settings[key].as_str().unwrap_or(default).to_owned()
+}
+
+fn stopped(db: &Connection, chat: &str) -> Result<bool, AppStorageError> {
+    db.query_row(
+        "SELECT EXISTS(SELECT 1 FROM session_queue_pauses WHERE chat_id=?1)",
+        [chat],
+        |r| r.get(0),
+    )
+    .map_err(AppStorageError::sqlite)
+}
+
+fn queued(db: &Connection, chat: &str) -> Result<bool, AppStorageError> {
+    db.query_row(
+        "SELECT EXISTS(SELECT 1 FROM session_queued_messages WHERE chat_id=?1 AND state IN ('queued','dispatching'))",
+        [chat],
+        |r| r.get(0),
+    ).map_err(AppStorageError::sqlite)
 }
 
 fn relocating(db: &Connection, chat: &str) -> Result<bool, AppStorageError> {

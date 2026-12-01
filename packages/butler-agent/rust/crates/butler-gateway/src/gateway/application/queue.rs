@@ -1,5 +1,8 @@
 //! Durable App admission queue and exact-claim transitions.
 
+mod pause;
+use crate::gateway::InputOrigin;
+pub(super) use pause::{pause, resume, stop_id};
 use rusqlite::{Connection, OptionalExtension, params};
 
 use super::{
@@ -14,6 +17,7 @@ pub(super) const SESSION_QUEUE_LEASE_MILLIS: i64 = 60_000;
 
 #[derive(Clone, Debug)]
 pub(super) struct QueueReservation {
+    pub origin: InputOrigin,
     pub id: String,
     pub chat_id: String,
     pub text: String,
@@ -83,34 +87,6 @@ pub(super) fn existing_control_resolution(
     })
 }
 
-/// Pauses the session's queue after the user stopped `turn_id`.
-pub(super) fn pause(
-    connection: &Connection,
-    chat_id: &str,
-    turn_id: &str,
-    now: &str,
-) -> Result<(), AppStorageError> {
-    connection
-        .execute_cached(
-            "INSERT INTO session_queue_pauses(chat_id,turn_id,created_at) VALUES(?1,?2,?3) \
-             ON CONFLICT(chat_id) DO NOTHING",
-            params![chat_id, turn_id, now],
-        )
-        .map_err(AppStorageError::sqlite)?;
-    Ok(())
-}
-
-/// Explicit user input resumes the durable session queue.
-pub(super) fn resume(connection: &Connection, chat_id: &str) -> Result<(), AppStorageError> {
-    connection
-        .execute_cached(
-            "DELETE FROM session_queue_pauses WHERE chat_id=?1",
-            [chat_id],
-        )
-        .map_err(AppStorageError::sqlite)?;
-    Ok(())
-}
-
 pub(super) fn reserve(
     connection: &Connection,
     input: &QueueReservation,
@@ -158,9 +134,10 @@ pub(super) fn reserve(
             ],
         )
         .map_err(AppStorageError::sqlite)?;
-    // New user input (a send, a queue add or a retry) resumes a queue paused
-    // by Stop; the messages queued before it run first (see `claim`).
-    resume(connection, &input.chat_id)?;
+    // The user's own new input resumes a queue paused by Stop; anything the App posts waits for it.
+    if input.origin == InputOrigin::User {
+        resume(connection, &input.chat_id)?;
+    }
     Ok(true)
 }
 
@@ -178,6 +155,7 @@ pub(super) const CLAIM_SQL: &str =
     "UPDATE session_queued_messages SET state='dispatching', claim_id=?1, \
                claim_owner=?2, claimed_at=?3, lease_expires_at=?4, updated_at=?3 \
              WHERE id=?5 AND chat_id=?6 AND state='queued'
+               AND NOT EXISTS (SELECT 1 FROM session_queue_pauses p WHERE p.chat_id=?6)
                AND (json_type(control_resolution_json,'$.subsession_result') IS 'object'
                     OR NOT EXISTS (SELECT 1 FROM app_initiated_messages i WHERE i.chat_id=?6 AND i.kind='work_result' AND i.state='held' AND i.posting=1))
                AND NOT EXISTS (SELECT 1 FROM session_queued_messages active

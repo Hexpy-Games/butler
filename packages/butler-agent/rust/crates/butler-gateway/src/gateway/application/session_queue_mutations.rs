@@ -9,7 +9,9 @@ use super::{
     settings,
 };
 use crate::gateway::application::storage::AppStorageCode;
-use crate::gateway::{MessageSendRequest, SessionControlState, VisualAdmissionRequest};
+use crate::gateway::{
+    InputOrigin, MessageSendRequest, SessionControlState, VisualAdmissionRequest,
+};
 use butler_core::public_text::trim_js_whitespace;
 pub(in crate::gateway::application) use owner::SessionQueueMutationOwner;
 use support::{
@@ -127,6 +129,7 @@ impl AppApplication {
         let queued_id = format!("queued-{}", self.dependencies.identity_clock.new_uuid());
         let created_at = self.dependencies.identity_clock.now_iso();
         let reservation_base = queue::QueueReservation {
+            origin: InputOrigin::User,
             id: queued_id.clone(),
             chat_id: chat_id.clone(),
             text: prepared.text.clone(),
@@ -146,7 +149,7 @@ impl AppApplication {
         let request_for_resolution = request.clone();
         let subscribers = self.subscribers.clone();
         let project_sources = prepared.project_sources.clone();
-        let (inserted, controls) = self
+        let (inserted, resumed, controls) = self
             .storage
             .execute(move |db| {
                 let transaction = db.savepoint().map_err(AppStorageError::sqlite)?;
@@ -164,7 +167,7 @@ impl AppApplication {
                 )? {
                     let resolved = settings::resolution_from_persisted(&persisted)?;
                     transaction.commit().map_err(AppStorageError::sqlite)?;
-                    return Ok((false, resolved));
+                    return Ok((false, false, resolved));
                 }
                 let resolved = settings::resolve_for_message_send(
                     &transaction,
@@ -182,30 +185,22 @@ impl AppApplication {
                         .get("controls")
                         .ok_or_else(invalid_resolution_storage)?,
                 )?;
+                let resumed = queue::stop_id(&transaction, &reservation.chat_id)?.is_some();
                 let inserted = queue::reserve(&transaction, &reservation)?;
                 transaction.commit().map_err(AppStorageError::sqlite)?;
-                Ok((inserted, resolved.resolution))
+                Ok((inserted, resumed, resolved.resolution))
             })
             .await
             .map_err(app_error)?;
 
         if inserted {
-            let visual = self
-                .admit_visual_localized(VisualAdmissionRequest {
-                    model_ref: controls.model.clone(),
-                    files: inspected.files,
-                })
+            let admitted = self
+                .complete_visual_admission(&chat_id, &queued_id, &controls.model, inspected.files)
                 .await;
-            match visual {
-                Ok(attachments) => {
-                    self.finish_visual(&chat_id, &queued_id, attachments)
-                        .await?;
-                }
-                Err(error) => {
-                    self.fail_admission(&chat_id, &queued_id, &error).await?;
-                    return Err(error);
-                }
+            if resumed {
+                self.queue_wake.chat(chat_id.clone()).await?;
             }
+            admitted?;
         }
         self.queue_page(chat_id).await
     }
@@ -474,6 +469,7 @@ impl AppApplication {
             })
             .await
             .map_err(app_error)?;
+        self.automation_wake.notify_one();
         self.queue_page(chat_id).await
     }
 }

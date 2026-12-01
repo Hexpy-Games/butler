@@ -87,6 +87,7 @@ mod updates;
 mod wallpaper_modules;
 mod wallpapers;
 
+use crate::gateway::InputOrigin;
 use std::{net::SocketAddr, path::PathBuf, sync::Arc};
 
 use axum::{
@@ -458,6 +459,7 @@ async fn post_message(
     let result = state
         .application
         .send_message(SendMessageCommand {
+            origin: InputOrigin::User,
             request: message,
             chat_id,
         })

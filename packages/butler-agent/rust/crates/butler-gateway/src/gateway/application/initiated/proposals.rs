@@ -4,6 +4,7 @@ use super::super::{
 };
 use super::outbox;
 use crate::gateway::GatewayApplication;
+use crate::gateway::InputOrigin;
 use rusqlite::OptionalExtension;
 use serde_json::{Value, json};
 use tokio_util::sync::CancellationToken;
@@ -152,6 +153,7 @@ impl AppApplication {
     ) -> Result<Option<String>, GatewayApplicationError> {
         let sent = self
             .send_message(crate::gateway::SendMessageCommand {
+                origin: InputOrigin::User,
                 chat_id: "general".into(),
                 request: crate::gateway::MessageSendRequest {
                     text: Some(json!(prompt)),

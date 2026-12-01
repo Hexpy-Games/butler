@@ -1,3 +1,4 @@
+use crate::gateway::InputOrigin;
 use butler_turn::btcc::AccessMode;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -115,6 +116,11 @@ pub struct AutomationRunSummary {
     pub queued_message_id: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub turn_id: Option<String>,
+}
+#[derive(Debug, Clone)]
+pub struct RunAutomationRequest {
+    pub id: String,
+    pub origin: InputOrigin,
 }
 #[derive(Debug, Clone)]
 pub struct RunsQuery {

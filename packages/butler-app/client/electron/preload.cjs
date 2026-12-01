@@ -1711,7 +1711,7 @@ const butlerApp = Object.freeze({
   }),
   runAutomation: ({ automationId }) => requestJson(`/automations/${encodeURIComponent(automationId)}/run`, {
     method: "POST",
-    body: JSON.stringify({}),
+    body: JSON.stringify({ origin: "user" }),
   }),
   pauseAutomation: ({ automationId }) => requestJson(`/automations/${encodeURIComponent(automationId)}/pause`, {
     method: "POST",
