@@ -1,4 +1,5 @@
 use super::*;
+use butler_e2e::e2e::scenario::Access;
 use butler_platform::{data_paths::MESSAGE_FILES, secure_fs};
 use reqwest::Method;
 use std::{fs, time::Duration};
@@ -169,5 +170,67 @@ async fn large_results_deliver_and_a_full_delivery_space_is_refused() -> Result<
     );
     s.finish().await?;
     server.abort();
+    Ok(())
+}
+
+#[tokio::test]
+async fn command_outputs_over_the_total_are_refused() -> Result<(), HarnessError> {
+    butler_e2e::gate!();
+    for access in [Access::FullAccess, Access::Auto] {
+        let (url, script, server) = stub::start().await?;
+        let setup = Setup::new("COMMAND-OUTPUT-TOTAL")?
+            .access(access)
+            .stub_cassette(Cassette::load("TOOL-01")?)
+            .env("BUTLER_CHATGPT_API_BASE_URL", format!("{url}/v1"));
+        let folder = setup.sandbox.chat_folder("general")?;
+        let paths: Vec<_> = (0..12).map(|n| format!("out-{n}.bin")).collect();
+        for path in &paths {
+            fs::File::create(folder.join(path))?.set_len(22 * 1024 * 1024)?;
+        }
+        let s = setup.start().await?;
+        let published = s.sandbox.data.join("artifacts/generated/published");
+        let staging = s.sandbox.data.join("sandbox/output-publish");
+        *script.steps.lock().unwrap() = [
+            call(
+                "run_command",
+                json!({"command":"echo finished", "summary":"List command outputs",
+                    "state_effect":"read_only", "output_paths":paths}),
+            ),
+            done(),
+        ]
+        .into();
+        run_turn(&s, &script, "List all twelve outputs.").await?;
+        let outputs = stub::tool_outputs(&script);
+        let result = outputs.last().unwrap();
+        assert_eq!(result["ok"], true, "{result}");
+        assert_eq!(result["exit_code"], 0, "{result}");
+        assert!(result["stdout"].as_str().unwrap().contains("finished"));
+        assert_eq!(
+            result["artifact_publication"]["error"]["code"], "deliver_space_full",
+            "{result}"
+        );
+        let message = last(&s).await?;
+        assert!(message.get("attachments").is_none(), "{message}");
+        assert!(!published.exists() || fs::read_dir(&published)?.next().is_none());
+        assert!(!staging.exists() || fs::read_dir(&staging)?.next().is_none());
+
+        *script.steps.lock().unwrap() = [
+            call(
+                "run_command",
+                json!({"command":"echo finished", "summary":"List command outputs",
+                    "state_effect":"read_only", "output_paths":paths[..11]}),
+            ),
+            done(),
+        ]
+        .into();
+        run_turn(&s, &script, "List the first eleven outputs.").await?;
+        let outputs = stub::tool_outputs(&script);
+        let result = outputs.last().unwrap();
+        assert_eq!(result["artifact_publication"]["ok"], true, "{result}");
+        assert_eq!(result["artifact_publication"]["published"], 11, "{result}");
+        assert!(!staging.exists() || fs::read_dir(&staging)?.next().is_none());
+        s.finish().await?;
+        server.abort();
+    }
     Ok(())
 }

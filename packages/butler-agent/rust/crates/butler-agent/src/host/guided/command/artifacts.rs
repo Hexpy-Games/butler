@@ -1,18 +1,17 @@
 //! Bounded guided generated-artifact observation and declared publication.
 
-use std::collections::{HashMap, HashSet};
+mod declared;
+
+use std::collections::HashMap;
 use std::fs;
-use std::io::{self, Read, Seek};
 use std::path::{Path, PathBuf};
 
 use chrono::{DateTime, SecondsFormat, Utc};
 use serde::Serialize;
 use serde_json::Value;
-use sha2::{Digest, Sha256};
-use unicode_normalization::UnicodeNormalization;
 
 use butler_core::locale::LocaleCollation;
-use butler_platform::secure_fs::{self, MAX_RESULT_FILE_BYTES};
+use butler_platform::secure_fs;
 
 const MAX_FILES: usize = 20_000;
 const MAX_DEPTH: usize = 8;
@@ -47,7 +46,11 @@ pub(super) fn changed(before: &Snapshot, after: &Snapshot) -> Vec<String> {
 pub(super) struct Publication {
     pub requested: usize,
     pub artifacts: Vec<Artifact>,
-    pub error: Option<String>,
+    pub error: Option<SpaceRefused>,
+}
+
+pub(super) struct SpaceRefused {
+    pub needed: u64,
 }
 
 struct File {
@@ -95,7 +98,7 @@ pub(super) fn publish(
         };
     }
     if requested > 0 {
-        return declared(args, data, workspace, cwd, requested, inventory);
+        return declared::declared(args, data, workspace, cwd, requested, inventory);
     }
     let Some(before) = before else {
         return Publication {
@@ -115,204 +118,6 @@ pub(super) fn publish(
             .collect(),
         error: None,
     }
-}
-
-fn declared(
-    args: &serde_json::Map<String, Value>,
-    data: &Path,
-    workspace: &Path,
-    cwd: &Path,
-    requested: usize,
-    inventory: &secure_fs::SecretInventory,
-) -> Publication {
-    let generated = data.join("artifacts/generated");
-    if fs::create_dir_all(&generated).is_err() {
-        return Publication {
-            requested: requested.min(24),
-            artifacts: Vec::new(),
-            error: None,
-        };
-    }
-    let root = inventory.canonical_root(&generated).unwrap_or(generated);
-    let data_root = canonical(data);
-    if !root.starts_with(&data_root) {
-        return Publication {
-            requested: requested.min(24),
-            artifacts: Vec::new(),
-            error: None,
-        };
-    }
-    let workspace_root = inventory
-        .canonical_root(workspace)
-        .unwrap_or_else(|_| workspace.to_path_buf());
-    let mut artifacts = Vec::new();
-    let mut seen = HashSet::new();
-    for source in args
-        .get("output_paths")
-        .and_then(Value::as_array)
-        .into_iter()
-        .flatten()
-        .filter_map(Value::as_str)
-        .map(butler_core::public_text::trim_js_whitespace)
-        .filter(|path| !path.is_empty())
-        .take(24)
-    {
-        let Some(candidate) = source_path(source, data, cwd, &root) else {
-            continue;
-        };
-        let Some((real, file, _)) =
-            verified_source(&candidate, &workspace_root, &root, data, inventory)
-        else {
-            continue;
-        };
-        let published = publish_file(&root, &real, file, inventory);
-        let Some(published) = published else { continue };
-        let published = canonical(&published);
-        if !published.starts_with(&root) {
-            continue;
-        }
-        let Ok(stat) = fs::symlink_metadata(&published) else {
-            continue;
-        };
-        if !stat.is_file() || stat.file_type().is_symlink() || stat.len() == 0 {
-            continue;
-        }
-        let Ok(relative) = published.strip_prefix(&root) else {
-            continue;
-        };
-        let label = format!(
-            "artifacts/generated/{}",
-            relative.to_string_lossy().replace('\\', "/")
-        );
-        if seen.insert(label.clone()) {
-            artifacts.push(declared_file(&published, &stat, label));
-        }
-        if artifacts.len() >= MAX_ARTIFACTS {
-            break;
-        }
-    }
-    Publication {
-        requested: requested.min(24),
-        artifacts,
-        error: None,
-    }
-}
-
-fn source_path(source: &str, data: &Path, cwd: &Path, generated: &Path) -> Option<PathBuf> {
-    if let Some(path) = source.strip_prefix("artifacts/generated/") {
-        if Path::new(path).components().any(|part| {
-            matches!(
-                part,
-                std::path::Component::ParentDir
-                    | std::path::Component::RootDir
-                    | std::path::Component::Prefix(_)
-            )
-        }) {
-            return None;
-        }
-        let candidate = generated.join(path);
-        return candidate.starts_with(generated).then_some(candidate);
-    }
-    for (token, base) in [
-        ("${BUTLER_ARTIFACTS_DIR}", generated),
-        ("$BUTLER_ARTIFACTS_DIR", generated),
-        ("${BUTLER_ARTIFACT_DIR}", generated),
-        ("$BUTLER_ARTIFACT_DIR", generated),
-        ("${BUTLER_DATA}", data),
-        ("$BUTLER_DATA", data),
-    ] {
-        if source == token {
-            return Some(base.to_path_buf());
-        }
-        if let Some(suffix) = source
-            .strip_prefix(token)
-            .and_then(|value| value.strip_prefix('/'))
-        {
-            return Some(base.join(suffix));
-        }
-    }
-    let path = Path::new(source);
-    Some(if path.is_absolute() {
-        path.to_path_buf()
-    } else {
-        cwd.join(path)
-    })
-}
-
-fn verified_source(
-    path: &Path,
-    workspace: &Path,
-    generated: &Path,
-    data: &Path,
-    inventory: &secure_fs::SecretInventory,
-) -> Option<(PathBuf, fs::File, u64)> {
-    let scratch = data.join(butler_platform::data_paths::PROJECT_WRITE_TMP);
-    let root = [workspace, generated, &scratch]
-        .into_iter()
-        .find(|root| path.starts_with(root))?;
-    let relative = path.strip_prefix(root).ok()?;
-    let file = secure_fs::open_contained(root, relative, inventory).ok()?;
-    let size = file.metadata().ok()?.len();
-    if size == 0 || size > MAX_RESULT_FILE_BYTES {
-        return None;
-    }
-    Some((path.to_path_buf(), file, size))
-}
-
-fn publish_file(
-    root: &Path,
-    source: &Path,
-    mut file: fs::File,
-    inventory: &secure_fs::SecretInventory,
-) -> Option<PathBuf> {
-    let (hash, size) = digest(&mut file)?;
-    file.rewind().ok()?;
-    let directory = root.join("published").join(&hash);
-    fs::create_dir_all(&directory).ok()?;
-    let safe = safe_name(source.file_name()?.to_str()?);
-    let destination = directory.join(safe);
-    if !butler_platform::secure_fs::canonicalize(&directory)
-        .ok()?
-        .starts_with(root)
-    {
-        return None;
-    }
-    if destination.exists() {
-        let stat = fs::symlink_metadata(&destination).ok()?;
-        if !stat.is_file() || stat.file_type().is_symlink() || stat.len() != size {
-            return None;
-        }
-    } else {
-        secure_fs::replace_private(
-            &destination,
-            |target| io::copy(&mut file.take(size), target).map(|_| ()),
-            std::convert::identity,
-        )
-        .ok()?;
-    }
-    let mut published =
-        secure_fs::open_contained(root, destination.strip_prefix(root).ok()?, inventory).ok()?;
-    (digest(&mut published)? == (hash, size)).then_some(destination)
-}
-
-fn safe_name(source: &str) -> String {
-    let clean: String = source
-        .nfc()
-        .map(|ch| {
-            if ch.is_alphanumeric() || "_ .@()+-[]".contains(ch) {
-                ch
-            } else {
-                '_'
-            }
-        })
-        .collect();
-    let clean = butler_core::public_text::trim_js_whitespace(&clean);
-    let clean = if clean.is_empty() || clean == "." || clean == ".." {
-        "attachment"
-    } else {
-        clean
-    };
-    clean.chars().take(120).collect()
 }
 
 fn scan(data: &Path, inventory: &secure_fs::SecretInventory) -> Vec<File> {
@@ -454,22 +259,5 @@ fn declared_file(path: &Path, stat: &fs::Metadata, label: String) -> Artifact {
         artifact_kind: kind(path),
         size_bytes: stat.len(),
         modified_at: iso(stat.modified().unwrap_or(std::time::UNIX_EPOCH)),
-    }
-}
-
-fn digest(file: &mut fs::File) -> Option<(String, u64)> {
-    let mut hash = Sha256::new();
-    let mut size = 0;
-    let mut chunk = vec![0_u8; 64 * 1024];
-    loop {
-        let count = file.read(&mut chunk).ok()?;
-        if count == 0 {
-            return Some((format!("{:x}", hash.finalize()), size));
-        }
-        size += count as u64;
-        if size > MAX_RESULT_FILE_BYTES {
-            return None;
-        }
-        hash.update(&chunk[..count]);
     }
 }

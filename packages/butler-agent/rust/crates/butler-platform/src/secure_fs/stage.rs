@@ -9,6 +9,8 @@ use std::{
 /// The most bytes one result file may hold.
 pub const MAX_RESULT_FILE_BYTES: u64 = 50 * 1024 * 1024;
 const MAX_TOTAL: u64 = 256 * 1024 * 1024;
+/// The most bytes one delivery, or one command's declared outputs, may total.
+pub const MAX_RESULT_TOTAL_BYTES: u64 = MAX_TOTAL;
 /// Room for the `.turn` records that the handoff total also counts.
 const HANDOFF_RECORDS: u64 = 1024 * 1024;
 static CHANGES: Mutex<()> = Mutex::new(());
