@@ -181,6 +181,22 @@ async function removalAndGroups() {
   await app.page.press("Escape");
   notes.push({ bulkTags: ["add", "remove", "rename", "merge", "delete"], groups: ["create", "rename", "ungroup", "tile order", "chip order"] });
 }
+async function documentDelete() {
+  const { id } = await app.gateway.api<{ id: string }>("/documents", { method: "POST", body: JSON.stringify({ title: "Trip draft", body: "# Trip draft", author: "user" }) });
+  await app.page.reload(); await shellReady(app, "en"); await library();
+  const kept = async () => (await rows("doc")).some((item) => item.id === id);
+  const dialog = () => app.page.expression<boolean>("document.querySelector('[role=alertdialog]')!==null");
+  const ask = async () => {
+    await app.page.clickSelector(`[data-library-item="${id}"] button[aria-label="More"]`);
+    await app.page.clickText("Delete", "[role=menuitem]");
+    await waitBrowser(dialog, "deleting a document asks first");
+  };
+  await ask(); await app.page.clickText("Cancel", "[role=alertdialog] button");
+  await waitBrowser(async () => !await dialog(), "confirmation closed");
+  assert.ok(await kept()); assert.ok(await app.page.expression(`document.querySelector('[data-library-item="${id}"]')!==null`));
+  await ask(); await app.page.clickText("Delete", "[role=alertdialog] button");
+  await waitBrowser(async () => !await kept(), "confirmed deletion removes the document");
+}
 // Kept separate from the native gestures so the locale/size matrix has no transient input state.
 async function matrix(group: string) {
   for (const language of ["ko", "en"]) for (const theme of ["light", "dark"]) for (const width of [1440, 1100, 390]) {
@@ -252,6 +268,7 @@ try {
     await app.page.clickText("Cancel", '[data-test-class=library-selection] button');
     await filtersAndTags();
     await removalAndGroups();
+    await documentDelete();
   }
   if (phase !== "organize") await matrix(groups[0]!);
   writeFileSync(join(evidence, "result.json"), JSON.stringify({ ok: true, phase, notes }, null, 2));

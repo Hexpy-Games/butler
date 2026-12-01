@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Fixture tests for main failure ranges and draft-only revert follow-up."""
+"""Fixture tests for main failure ranges and follow-up issues."""
 import json
 import os
 from pathlib import Path
@@ -13,11 +13,31 @@ import ci_main_failure as failure
 REPO = 'owner/repo'
 RUN = dict(id=10, workflow_id=4, run_attempt=1, name='Rust quality', head_sha='bad',
            html_url='https://example.invalid/run/10', event='push', head_branch='main',
+           path='.github/workflows/ci.yml',
            conclusion='failure', repository={'full_name': REPO}, head_repository={'full_name': REPO})
 PR = dict(number=7, html_url='https://example.invalid/pull/7', merged_at='today',
           merge_commit_sha='merge', base={'ref': 'main', 'repo': {'full_name': REPO}})
 BOT = {'login': 'github-actions[bot]'}
 FAILED_JOB = dict(name='linux-tests', html_url='job-url', conclusion='failure')
+WORKFLOW = '''on: push
+jobs:
+  changes:
+    runs-on: a
+  build:
+    needs: changes
+    runs-on: a
+  tests:
+    needs: build
+    uses: ./tests.yml
+  shards:
+    name: Shard (${{ matrix.part }})
+    runs-on: a
+  other:
+    needs: changes
+    runs-on: a
+  gate:
+    needs: [build, tests, shards, other]
+    runs-on: a'''
 
 
 def section(workflow, run=10, job='linux-tests'):
@@ -107,39 +127,14 @@ class Followup(unittest.TestCase):
             self.assertIn(expected, body)
 
     # test-category: security
-    def test_single_pr_creates_draft_and_multi_pr_never_mutates(self):
-        with patch.object(failure, 'pages', return_value=[]), \
-             patch.object(failure, 'git', return_value='') as git, \
-             patch.object(failure, 'api') as api:
-            failure.draft_revert(REPO, RUN, [('merge', 7)], {7: PR}, 'marker', 'body')
-            data = api.call_args.args[2]
-            self.assertTrue(data['draft'])
-            self.assertTrue(data['head'].startswith('fix/revert-pr-7-'))
-            self.assertEqual(data['base'], 'main')
-            self.assertIn('GITHUB_TOKEN', data['body'])
-            self.assertIn('git commit --allow-empty', data['body'])
-            self.assertIn('close and reopen', data['body'])
-            self.assertTrue(any('revert' in call.args for call in git.call_args_list))
-            git.reset_mock()
-            api.reset_mock()
-            failure.draft_revert(REPO, RUN, [('merge', 7), ('other', 8)], {7: PR, 8: PR}, 'marker', 'body')
-            git.assert_not_called()
-            api.assert_not_called()
-
-    # test-category: security
-    def test_issue_range_and_revert_pr_deduplicate(self):
+    def test_issue_range_deduplicates(self):
         marker = '<!-- main-ci-range:green:bad -->'
         github = FakeGitHub([dict(number=2, body=marker)])
         with patch.object(failure, 'failure_range', return_value=('green', ['merge'])), \
              patch.object(failure, 'range_prs', return_value=([('merge', 7)], {7: PR})), \
-             github.patches(), patch.object(failure, 'draft_revert'):
+             github.patches():
             failure.report(REPO, RUN)
         self.assertEqual([w[:2] for w in github.writes], [('repos/owner/repo/issues/2', 'PATCH')])
-        with patch.object(failure, 'pages', return_value=[dict(number=3)]), \
-             patch.object(failure, 'git') as git, patch.object(failure, 'api') as api:
-            failure.draft_revert(REPO, RUN, [('merge', 7)], {7: PR}, marker, 'body')
-            git.assert_not_called()
-            api.assert_not_called()
 
     # test-category: security
     def test_forks_and_non_main_events_cannot_write(self):
@@ -156,12 +151,11 @@ class Followup(unittest.TestCase):
         github = FakeGitHub([dict(number=2, body=previous)])
         with patch.object(failure, 'failure_range', return_value=('green', ['merge'])), \
              patch.object(failure, 'range_prs', return_value=([('merge', 7)], {7: PR})), \
-             github.patches(), patch.object(failure, 'draft_revert') as revert:
+             github.patches():
             failure.report(REPO, RUN)
         self.assertEqual([w[:2] for w in github.writes], [('repos/owner/repo/issues/2', 'PATCH')])
         self.assertIn('earlier failure', github.issues[2]['body'])
         self.assertIn('<!-- workflow:4 -->', github.issues[2]['body'])
-        self.assertEqual(revert.call_args.args[4], marker)
 
     # test-category: pure-logic
     def test_cancelled_run_with_failed_job_and_missing_baseline_still_reports(self):
@@ -179,13 +173,6 @@ class Followup(unittest.TestCase):
             match = next(i for i in failure.pages('repos/owner/repo/issues') if i['number'] == 3)
             self.assertEqual(match['number'], 3)
             api.assert_called_once()
-
-    # test-category: security
-    def test_recheck_prevents_pr_created_during_git_work(self):
-        with patch.object(failure, 'pages', side_effect=[[], [dict(number=3, body='marker')]]), \
-             patch.object(failure, 'git', return_value=''), patch.object(failure, 'api') as api:
-            failure.draft_revert(REPO, RUN, [('merge', 7)], {7: PR}, 'marker', 'body')
-            api.assert_not_called()
 
     # test-category: security
     def test_closed_matching_issue_reopens_before_body_update(self):
@@ -262,7 +249,7 @@ class Followup(unittest.TestCase):
         github = FakeGitHub([dict(number=2, body=forged, user={'login': 'someone'})],
                             conclusions={'linux-tests': 'success'})
         with patch.object(failure, 'failure_range', side_effect=ValueError('No green baseline')), \
-             github.patches(), patch.object(failure, 'draft_revert') as revert:
+             github.patches():
             failure.report(REPO, RUN)
             failure.resolve(REPO, dict(RUN, id=12, conclusion='success'))
         # The report opens the bot's own issue (#3); the passing run then closes only that one.
@@ -270,7 +257,6 @@ class Followup(unittest.TestCase):
         self.assertFalse(any('/issues/2' in w[0] for w in github.writes))
         self.assertEqual((github.issues[2]['body'], github.issues[2]['state']), (forged, 'open'))
         self.assertEqual(github.issues[3]['state'], 'closed')
-        self.assertNotIn(forged, revert.call_args.args[5])
         self.assertTrue(all('creator=github-actions%5Bbot%5D' in p for p in github.paths if '/issues?' in p))
 
     # test-category: security
@@ -341,10 +327,48 @@ class Followup(unittest.TestCase):
         second = dict(RUN, run_attempt=2, status='completed', conclusion='success')
         github = FakeGitHub(jobs=[unacquired, FAILED_JOB])
         with github.patches(), patch.object(failure, 'api', return_value=second) as api, \
+                patch.object(failure, 'git', return_value=WORKFLOW), \
                 patch.object(failure.subprocess, 'check_call') as rerun, patch.object(failure.time, 'sleep'):
             failure.report(REPO, RUN)
         rerun.assert_called_once_with(['gh', 'api', '--method', 'POST', f'repos/{REPO}/actions/runs/10/rerun-failed-jobs'])
         api.assert_called_once_with(f'repos/{REPO}/actions/runs/10')
+
+    # test-category: pure-logic
+    def test_revert_is_withheld_only_when_every_failure_needs_a_job_without_a_runner(self):
+        def job(name, conclusion, runner='r', step='Run tests'):
+            return dict(name=name, html_url=f'https://x/{name}', conclusion=conclusion, runner_name=runner,
+                        steps=[dict(name=step, conclusion=conclusion)] if runner else [])
+        lost, gate = job('build / archive', 'cancelled', ''), job('gate', 'failure')
+        download = job('tests / workspace', 'failure', step='Run actions/download-artifact@v4')
+        blocked = [lost, download, gate]
+        lost_shard = [job('Shard (1)', 'cancelled', ''), job('gate', 'failure')]
+        known = dict(return_value=WORKFLOW)
+        ambiguous = dict(return_value=WORKFLOW.replace('  tests:', '  again:\n    name: tests\n    runs-on: a\n  tests:'))
+        unreadable = dict(side_effect=subprocess.CalledProcessError(128, 'git'))
+        for jobs, reverts, workflow in [(blocked, False, known), (lost_shard, False, known),
+                                        ([job('changes', 'cancelled', ''), download, gate], False, known),
+                                        ([lost, job('tests / workspace', 'failure'), gate], True, known),
+                                        ([lost, job('tests / a', 'failure'), job('tests / b', 'failure'),
+                                          job('other', 'success')], True, known),
+                                        (blocked + [job('other', 'success'), job('docs', 'skipped')], False, known),
+                                        (blocked + [job('tests / lint', 'failure')], True, known),
+                                        (blocked + [job('other', 'failure')], True, known),
+                                        (blocked + [job('other', 'cancelled')], True, known),
+                                        (lost_shard + [job('Shard (2)', 'failure')], True, known),
+                                        ([job('build / archive', 'failure'), download, gate], True, known),
+                                        (blocked, True, ambiguous), (blocked, True, unreadable)]:
+            github = FakeGitHub(jobs=jobs)
+            with github.patches(), patch.object(failure, 'git', **workflow) as git, \
+                    patch.object(failure, 'failure_range', return_value=('green', ['merge'])), \
+                    patch.object(failure, 'range_prs', return_value=([('merge', 7)], {7: PR})):
+                failure.report(REPO, dict(RUN, run_attempt=2))
+            for call in git.call_args_list:
+                self.assertEqual(call.args, ('show', 'bad:.github/workflows/ci.yml'))
+            body = github.issues[1]['body']
+            self.assertEqual('git revert -m 1 merge' in body, reverts, jobs)
+            self.assertEqual('no revert is proposed' in body, not reverts, jobs)
+            self.assertEqual('Jobs no runner was assigned to:' in body, any(not j['runner_name'] for j in jobs))
+            self.assertEqual([w[:2] for w in github.writes], [(f'repos/{REPO}/issues', 'POST')])
 
 
 if __name__ == '__main__':
