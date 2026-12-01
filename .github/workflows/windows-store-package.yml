@@ -1,7 +1,14 @@
 name: Windows Store package check
-# On demand only: dispatch it, or add the ci:windows-store label to a PR.
+# Run the check by dispatching without a version or adding the ci:windows-store label to a PR.
+# Dispatch with a version to build an uploadable pre-tag Store package.
+# Only preview versions are accepted because the release tag's package needs the stable version.
 on:
   workflow_dispatch:
+    inputs:
+      version:
+        description: Preview version of an uploadable Store package (release profile); empty runs the check only
+        required: false
+        type: string
   pull_request:
     types: [labeled]
 permissions:
@@ -16,20 +23,33 @@ jobs:
       CARGO_TARGET_DIR: ${{ github.workspace }}/target/windows-release
     steps:
       - uses: actions/checkout@v4
+      - name: Accept only a preview version
+        if: inputs.version
+        shell: powershell -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "{0}"
+        env:
+          VERSION: ${{ inputs.version }}
+        run: |
+          if ($env:VERSION -cnotmatch '\A(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)-preview\.(0|[1-9][0-9]{0,2})\z') { throw 'Expected M.m.p-preview.N' }
       - uses: ./.github/actions/build-windows-agent
         with:
-          profile: ci-fast
+          profile: ${{ inputs.version && 'release' || 'ci-fast' }}
           cache-key: windows-store-package
-          version: '0.1.0-preview.0'
+          version: ${{ inputs.version || '0.1.0-preview.0' }}
           artifact-base-url: http://127.0.0.1/unused
       - uses: ./.github/actions/package-windows-app
         with:
-          version: '0.1.0-preview.0'
+          version: ${{ inputs.version || '0.1.0-preview.0' }}
       - uses: ./.github/actions/windows-store-msix
         with:
-          version: '0.1.0-preview.0'
+          version: ${{ inputs.version || '0.1.0-preview.0' }}
           output: ${{ runner.temp }}/store-package
           check-output: ${{ runner.temp }}/store-check
+      - uses: actions/upload-artifact@v4
+        if: inputs.version
+        with:
+          name: windows-store-msix-x64
+          path: ${{ runner.temp }}/store-package
+          if-no-files-found: error
       - uses: actions/upload-artifact@v4
         if: always()
         with:
