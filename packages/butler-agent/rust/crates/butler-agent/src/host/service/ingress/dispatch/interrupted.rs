@@ -3,12 +3,12 @@
 //! re-run; any other crash-interrupted turn is not resumed automatically, ends
 //! failed with retry available, and no tool effect runs twice.
 //!
-//! The App is told with a `turn_failed` / `turn_interrupted` report and the
-//! queue record is settled. When the report cannot be delivered the record is
+//! For any other turn the App is told with a `turn_failed` /
+//! `turn_interrupted` report and the queue record is settled. When the report cannot be delivered the record is
 //! never executed instead: a transient failure defers it for another report
 //! attempt, a record that can never be reported (no App target, invalid
-//! envelope) is settled failed. Only a turn whose session was never bound runs:
-//! BTCC never started it, so running it is not a resume.
+//! envelope) is settled failed. Of those turns, only one whose session was never
+//! bound runs: BTCC never started it, so running it is not a resume.
 
 use serde_json::json;
 
@@ -36,7 +36,7 @@ pub(super) fn by_crash(record: &QueuedInboundEvent) -> bool {
         && plain_turn(record)
 }
 
-/// Report-only provenance after a runtime interruption, including legacy
+/// Provenance after a runtime interruption, including legacy
 /// records parked by a previous version for process replacement.
 pub(super) fn replaced_once(record: &QueuedInboundEvent) -> bool {
     metadata_flag(record, "recoveredFromRuntimeInterruption")

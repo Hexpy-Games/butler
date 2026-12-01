@@ -21,10 +21,10 @@ use source::{
     current_controls_retry_source, reservation, retry_snapshot, verified_execution_controls,
 };
 
-/// Safe error code of a turn a crashed service process was running. Such a
-/// turn is failed and retryable; `/retry` resumes it (owner decision: never
-/// resumed automatically). `/retry-current` refuses it: a fresh turn could
-/// run the interrupted turn's completed tool effects again.
+/// Safe error code of a turn reported failed and retryable after an
+/// interruption. `/retry` resumes it (owner decision: never resumed
+/// automatically). `/retry-current` refuses it: a fresh turn could run the
+/// interrupted turn's completed tool effects again.
 pub(super) const INTERRUPTED_TURN_CODE: &str = "turn_interrupted";
 
 impl AppApplication {
