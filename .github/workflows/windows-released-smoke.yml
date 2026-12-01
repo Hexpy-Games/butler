@@ -113,13 +113,13 @@ jobs:
           RELEASE_TAG: ${{ inputs.tag }}
         run: bash deploy/verify-store-only-windows.sh "$RELEASE_TAG"
 
-  # The uncached debug harness build takes about 15 minutes on a hosted
+  # The uncached debug harness build takes about 20 minutes on a hosted
   # runner. It needs no credentials, so it runs beside the install check and
   # the live job spends its own budget on the turn alone.
   harness:
     name: Build the E2E harness for the released live chat
     runs-on: windows-latest
-    timeout-minutes: 20
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/rust-agent-setup
