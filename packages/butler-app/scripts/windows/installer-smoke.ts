@@ -22,8 +22,11 @@ const release = resolve(process.argv[2]);
 const second = resolve(process.argv[3]);
 const from = process.env.BUTLER_WINDOWS_SMOKE_FROM ?? "0.1.0-preview.90";
 const to = process.env.BUTLER_WINDOWS_SMOKE_TO ?? "0.1.0-preview.91";
-assert.match(from, /^0\.1\.0-preview\.\d+$/u);
-assert.match(to, /^0\.1\.0-preview\.\d+$/u);
+assert.match(from, /^\d+\.\d+\.\d+(-preview\.\d+)?$/u);
+assert.match(to, /^\d+\.\d+\.\d+(-preview\.\d+)?$/u);
+// A stable update is offered with previews off; 0.1.0 must not match 0.1.0-preview.N.
+const stable = !to.includes("-");
+const candidate = new RegExp(`${to.replaceAll(".", "\\.")}(?![\\w.-])`, "u");
 const root = realpathSync.native(mkdtempSync(join(tmpdir(), "butler-installer-e2e-")));
 const data = join(root, "data");
 const owned: OwnedProcesses = new Map();
@@ -412,10 +415,14 @@ async function settingsUpdate() {
   await click(page!, "Updates");
   const row = "document.querySelector('[data-test-id=\"update-component-app\"] button')";
   const component = "document.querySelector('[data-test-id=\"update-component-app\"]')";
-  await waitFor(async () => await page!.expression(`Boolean(${row}) && ${row}.disabled && !${component}.innerText.includes(${JSON.stringify(to)})`), "preview hidden");
-  assert.equal(await page!.expression("document.querySelector('[data-setting-id=\"update-previews\"] [role=\"switch\"]').getAttribute('aria-checked')"), "false");
-  await page!.expression("document.querySelector('[data-setting-id=\"update-previews\"] [role=\"switch\"]').click()");
-  await waitFor(async () => await page!.expression(`${row} && !${row}.disabled`), "Update enabled");
-  assert.ok((await page!.expression<string>(`${component}.innerText`)).includes(to));
+  const previews = "document.querySelector('[data-setting-id=\"update-previews\"] [role=\"switch\"]')";
+  const offered = () => page!.expression<boolean>(`${row} && !${row}.disabled`);
+  const text = () => page!.expression<string>(`${component}.innerText`);
+  if (stable) await waitFor(offered, "stable update offered with previews off");
+  else await waitFor(async () => await page!.expression<boolean>(`Boolean(${row}) && ${row}.disabled`) && !candidate.test(await text()), "preview hidden");
+  assert.equal(await page!.expression(`${previews}.getAttribute('aria-checked')`), "false");
+  if (!stable) await page!.expression(`${previews}.click()`);
+  await waitFor(offered, "Update enabled");
+  assert.match(await text(), candidate);
   await page!.expression(`(${row}).click(); true`);
 }
