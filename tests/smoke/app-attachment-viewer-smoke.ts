@@ -172,6 +172,24 @@ async function assertVideoAndFiles(app: App, files: StoredFile[]) {
   console.log("Video plays in the viewer without autoplay; PDF and unknown file open in the inspector: passed");
 }
 
+async function assertMediaFiles(app: App, files: StoredFile[]) {
+  for (const [name, tag] of [["형식_없는_영상.webm", "video"], ["녹음.wav", "audio"]]) {
+    const file = files.find((item) => item.safe_name === name)!;
+    const selector = JSON.stringify(`[data-test-class="artifact-viewer"] ${tag}`);
+    await click(app, `${tile} button[aria-label="${file.safe_name}"]`);
+    await waitBrowser(() => app.page.expression(`Boolean(document.querySelector(${selector}))`), `${name} in the artifact viewer`);
+    assert.deepEqual(await app.page.expression(`(() => {
+      const media = window.__media = document.querySelector(${selector});
+      return { controls: media.controls, paused: media.paused, autoplay: media.autoplay, preload: media.preload };
+    })()`), { controls: true, paused: true, autoplay: false, preload: "metadata" }, `${name} waits for play`);
+    await app.page.expression("window.__media.play()");
+    await waitBrowser(() => app.page.expression("window.__media.currentTime > 0 && !window.__media.error"), `${name} plays`);
+    await click(app, '[data-test-class="file-viewer-close"]');
+    await waitBrowser(() => app.page.expression("window.__media.paused && !window.__media.isConnected"), `${name} stops when closed`);
+  }
+  console.log("Artifact viewer video and audio play on demand and stop when closed: passed");
+}
+
 /** A tab on a sandboxed message file (scripts off) closes on ✕ and can navigate away. */
 async function assertSandboxedTab(app: App, src: string, plainUrl: string) {
   assert.match(src, /^http:\/\/127\.0\.0\.1:\d+\/message-files\//u);
@@ -310,16 +328,37 @@ async function rangeFacts(app: App) {
 }
 
 async function electronChecks(fixtures: FixtureFile[]) {
+  const sampleRate = 8_000;
+  const pcmBytes = sampleRate * 2;
+  const wav = Buffer.alloc(44 + pcmBytes);
+  wav.write("RIFF", 0);
+  wav.writeUInt32LE(wav.length - 8, 4);
+  wav.write("WAVEfmt ", 8);
+  wav.writeUInt32LE(16, 16);
+  wav.writeUInt16LE(1, 20);
+  wav.writeUInt16LE(1, 22);
+  wav.writeUInt32LE(sampleRate, 24);
+  wav.writeUInt32LE(sampleRate * 2, 28);
+  wav.writeUInt16LE(2, 32);
+  wav.writeUInt16LE(16, 34);
+  wav.write("data", 36);
+  wav.writeUInt32LE(pcmBytes, 40);
+  const video = fixtures.find((file) => file.mimeType === "video/webm")!;
   const plain = Bun.serve({ port: 0, hostname: "127.0.0.1", fetch: () => new Response("<title>Plain</title><h1>Plain page</h1>", { headers: { "content-type": "text/html" } }) });
   const app = await browserAgentApp(evidence, () => null, uiRoot);
   try {
-    const { files } = await seed(app.gateway, fixtures);
+    const { files } = await seed(app.gateway, [
+      ...fixtures,
+      { name: "형식_없는_영상.webm", mimeType: "application/octet-stream", buffer: video.buffer },
+      { name: "녹음.wav", mimeType: "audio/wav", buffer: wav },
+    ]);
     await openElectronSession(app);
     // The image file's own URL: the old attachment link's target.
     const src = await app.page.expression<string>("document.querySelector('[data-test-class=\"message-attachment-list\"] img')?.src ?? document.querySelector('[data-test-class=\"message-attachment-list\"] a')?.href");
     if (!baseline) {
       await assertViewer(app, files);
       await assertVideoAndFiles(app, files);
+      await assertMediaFiles(app, files);
       await rangeFacts(app);
     } else {
       await click(app, '[data-test-class="message-attachment-list"] a');

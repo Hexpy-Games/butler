@@ -61,6 +61,21 @@
   cursor: zoom-in;
 }
 
+.video {
+  display: block;
+  max-width: 100%;
+  max-height: calc(
+    var(--adaptive-viewport-block-size) - var(--titlebar-safe-area-top) - 210px
+  );
+  border-radius: var(--radius-control);
+}
+
+.audio {
+  display: block;
+  width: 100%;
+  border-radius: var(--radius-pill);
+}
+
 .frame {
   width: 100%;
   min-height: 520px;

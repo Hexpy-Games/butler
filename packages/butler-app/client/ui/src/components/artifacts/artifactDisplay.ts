@@ -4,6 +4,8 @@ import type { SessionArtifactSummary } from "@/app/types.ts";
 import { absoluteGatewayUrl, messageFileSource } from "@/app/messageFileUrls.ts";
 
 const IMAGE_EXTENSIONS = [".png", ".jpg", ".jpeg", ".webp", ".gif", ".svg"];
+const VIDEO_EXTENSIONS = [".mp4", ".m4v", ".mov", ".webm", ".mkv"];
+const AUDIO_EXTENSIONS = [".mp3", ".m4a", ".aac", ".wav", ".ogg", ".oga", ".opus", ".flac"];
 const TEXT_EXTENSIONS = [
   ".csv",
   ".json",
@@ -32,6 +34,8 @@ export type ArtifactPreviewMode =
   | "web"
   | "html"
   | "image"
+  | "video"
+  | "audio"
   | "markdown"
   | "pdf"
   | "text"
@@ -83,6 +87,8 @@ export function artifactPreviewMode(
   if (artifact.kind === "image" || IMAGE_EXTENSIONS.includes(extension)) {
     return "image";
   }
+  if (VIDEO_EXTENSIONS.includes(extension)) return "video";
+  if (AUDIO_EXTENSIONS.includes(extension)) return "audio";
   // A page Butler made runs on the content host; the user's own uploaded page is untrusted and shows as source.
   if ([".html", ".htm"].includes(extension)) return artifact.kind === "attachment" ? "text" : "html";
   if (extension === ".pdf" || artifact.kind === "report") return "pdf";
