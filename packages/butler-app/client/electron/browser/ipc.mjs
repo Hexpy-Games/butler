@@ -20,7 +20,7 @@ async function signOutSite(site) {
   return { removed: cookies.length };
 }
 
-export function installUserBrowser(app, getWindow, getLanguage) {
+export function installUserBrowser(app, getWindow, getLanguage, getServerUrl) {
   const browser = createUserBrowser(app, getWindow, getLanguage);
   installSignInOffers(browser);
   ipcMain.handle("butler-browser:call", async (event, op, input = {}) => {
@@ -31,7 +31,7 @@ export function installUserBrowser(app, getWindow, getLanguage) {
       case "selection-command": return browser.selection.command(input.op, input.id);
       case "selection-snapshot": return browser.selection.snapshot(input.id, input.item);
       case "app-snapshot": return snapshotApp(win, input.target);
-      case "library-preview": return libraryPreview(input);
+      case "library-preview": return libraryPreview(input, getServerUrl());
       case "open-link": return openLink(browser, input.url);
       case "open-external-signin": return openExternalSignIn(input.url);
       case "downloads": return browser.downloads.list();

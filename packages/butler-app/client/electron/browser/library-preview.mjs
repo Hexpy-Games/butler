@@ -19,10 +19,20 @@ const inFlight = new Map();
 const waiting = [];
 let active = 0;
 let cacheWrites = Promise.resolve();
+let textSession;
+
+/** One session for every text page: no network but data: URLs, no downloads. */
+function textPartition() {
+  if (textSession) return textSession;
+  textSession = session.fromPartition("butler-preview-text", { cache: false });
+  textSession.on("will-download", event => event.preventDefault());
+  textSession.webRequest.onBeforeRequest((details, callback) => callback({ cancel: !details.url.startsWith("data:") }));
+  return textSession;
+}
 
 async function capture(source, origin) {
   const page = source.kind === "page";
-  const partition = session.fromPartition(`butler-preview-${crypto.randomUUID()}`, { cache: false });
+  const partition = page ? session.fromPartition(`butler-preview-${crypto.randomUUID()}`, { cache: false }) : textPartition();
   const host = new BrowserWindow({
     ...outputWindowOptions, width: page ? 1280 : 800, height: page ? 960 : 1000,
     webPreferences: { ...outputWindowOptions.webPreferences, session: partition, javascript: page },
@@ -43,14 +53,13 @@ async function capture(source, origin) {
         for (const event of ["will-navigate", "will-frame-navigate", "will-redirect"]) {
           contents.on(event, event => event.preventDefault());
         }
-        partition.on("will-download", event => event.preventDefault());
-        partition.webRequest.onBeforeRequest((details, callback) => callback({ cancel: !details.url.startsWith("data:") }));
         await loadOutsideNavigation(contents, "data:text/html;charset=utf-8," + encodeURIComponent((TEXT_PAGE + source.html).toWellFormed()));
       }
       const image = await contents.capturePage(undefined, { stayHidden: true });
       return page && (denied || !allowed(contents.getURL(), origin)) ? null : image;
     };
-    return await Promise.race([render(), new Promise(resolve => { timeout = setTimeout(resolve, 7500, null); })]);
+    // A render that loses the race may still reject once its window is gone.
+    return await Promise.race([render().catch(() => null), new Promise(resolve => { timeout = setTimeout(resolve, 7500, null); })]);
   } finally {
     clearTimeout(timeout);
     if (!host.isDestroyed()) host.destroy();
@@ -130,13 +139,13 @@ async function preview(key, source, origin) {
   }
 }
 
-export function libraryPreview(input) {
+export function libraryPreview(input, serverUrl) {
   const { key, source } = input ?? {};
   const url = typeof source?.url === "string" ? URL.parse(source.url) : null;
   const origin = url?.origin;
   const valid = source?.kind === "page" ? origin?.startsWith("http://127.0.0.1:") && allowed(source.url, origin)
     : source?.kind === "text" ? typeof source.html === "string" && source.html.length <= 200_000
-    : source?.kind === "file" && url?.protocol === "http:" && ["127.0.0.1", "localhost"].includes(url.hostname) && typeof source.name === "string";
+    : source?.kind === "file" && url?.origin === URL.parse(serverUrl)?.origin && typeof source.name === "string";
   if (typeof key !== "string" || !KEY.test(key) || !valid) throw new Error("invalid_preview");
   if (!inFlight.has(key)) inFlight.set(key, preview(key, source, origin).finally(() => inFlight.delete(key)));
   return inFlight.get(key);
