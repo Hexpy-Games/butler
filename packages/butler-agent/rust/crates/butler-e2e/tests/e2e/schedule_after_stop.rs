@@ -74,10 +74,6 @@ async fn schedule_waits_and_run_now_resumes() -> Result<(), HarnessError> {
         let before = s.gw.get(attempts).await?.data().as_u64().unwrap();
         tokio::time::sleep(Duration::from_secs(2)).await;
         let after = s.gw.get(attempts).await?.data().as_u64().unwrap();
-        eprintln!(
-            "{chat}: {} scheduler dispatch attempts in 2 s",
-            after - before
-        );
         assert!(after - before < 100);
         let run = format!("/automations/{id}/run");
         let r = s.gw.post(&run, json!({})).await?;

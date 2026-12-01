@@ -30,14 +30,14 @@ async fn wait_row(
     db: &Connection,
     chat: &str,
     predicate: &str,
-) -> Result<(String, String, Option<String>), HarnessError> {
+) -> Result<(String, Option<String>), HarnessError> {
     let deadline = Instant::now() + Duration::from_secs(30);
     loop {
         if let Some(row) = db
             .query_row(
-                &format!("SELECT id,state,turn_id FROM session_queued_messages WHERE chat_id=?1 AND {predicate}"),
+                &format!("SELECT id,turn_id FROM session_queued_messages WHERE chat_id=?1 AND {predicate}"),
                 [chat],
-                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+                |r| Ok((r.get(0)?, r.get(1)?)),
             )
             .optional()?
         {
@@ -84,12 +84,12 @@ async fn step_after_stop_waits_for_the_user() -> Result<(), HarnessError> {
         .await?;
     assert_eq!(r.status, 200, "{}", r.text);
     let db = Connection::open(s.sandbox.data.join("app-server/butler-client.sqlite"))?;
-    let (row, _, _) = wait_row(&db, &chat, "text LIKE 'canon:epic/%'").await?;
-    tokio::time::sleep(Duration::from_secs(3)).await;
+    let (row, _) = wait_row(&db, &chat, "text LIKE 'canon:epic/%'").await?;
     for restart in [false, true] {
         if restart {
             s.restart().await?;
         }
+        tokio::time::sleep(Duration::from_secs(3)).await;
         let state: String = db.query_row(
             "SELECT state FROM session_queued_messages WHERE id=?1",
             [&row],
@@ -139,7 +139,7 @@ async fn result_after_stop_waits_for_the_user() -> Result<(), HarnessError> {
     script.finish_report();
     script.release();
     let db = Connection::open(s.sandbox.data.join("app-server/butler-client.sqlite"))?;
-    let (row, _, _) = wait_row(
+    let (row, _) = wait_row(
         &db,
         &chat,
         "json_type(control_resolution_json,'$.subsession_result')='object'",
@@ -257,7 +257,7 @@ Do the thing.
             .await?;
         assert_eq!(r.status, 200, "{}", r.text);
         let db = Connection::open(s.sandbox.data.join("app-server/butler-client.sqlite"))?;
-        let (_, _, id) = wait_row(
+        let (_, id) = wait_row(
             &db,
             &chat,
             &format!("text='canon:epic/{}' AND turn_id IS NOT NULL", epics[1]),
@@ -288,7 +288,7 @@ Do the thing.
         let r = s.gw.post(&format!("{path}/edits"), json!({"op":"start_now","epic_id":epics[2],"expected_graph_revision":view.data()["graph_revision"]})).await?;
         assert_eq!(r.status, 200, "{}", r.text);
         let db = Connection::open(s.sandbox.data.join("app-server/butler-client.sqlite"))?;
-        let (_, _, id) = wait_row(
+        let (_, id) = wait_row(
             &db,
             &chat,
             &format!("text='canon:epic/{}' AND turn_id IS NOT NULL", epics[2]),
@@ -342,7 +342,7 @@ Do the thing.
             )
             .await?;
         assert_eq!(r.status, 200, "{}", r.text);
-        let (_, _, id) = wait_row(
+        let (_, id) = wait_row(
             &db,
             other,
             &format!("text='canon:epic/{}' AND turn_id IS NOT NULL", epics[2]),
