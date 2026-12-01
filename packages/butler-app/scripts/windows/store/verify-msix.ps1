@@ -1,7 +1,7 @@
 # Signs a copy of the supplied MSIX with a certificate created in the job,
 # installs it and checks Store-build behaviour against the unpacked App.
 # Trusts a certificate and installs a package: disposable GitHub-hosted runners only.
-param([Parameter(Mandatory)][string]$AppDir, [Parameter(Mandatory)][string]$Msix, [Parameter(Mandatory)][string]$Out)
+param([Parameter(Mandatory)][string]$AppDir, [Parameter(Mandatory)][string]$Msix, [Parameter(Mandatory)][string]$Out, [Parameter(Mandatory)][string]$Setup)
 if ($env:RUNNER_ENVIRONMENT -ne 'github-hosted') { throw 'MSIX verification requires a disposable GitHub-hosted runner' }
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
@@ -12,6 +12,10 @@ $script:Failures = 0
 $id = Get-Content -Raw "$PSScriptRoot\identity.json" | ConvertFrom-Json
 $Identity = $id.name
 $Data = "$env:USERPROFILE\.butler"
+$run = [guid]::NewGuid().ToString('N')
+$previewTitle = "preview-$run"
+$storeTitle = "store-$run"
+$sentinel = "$Data\sentinel-$run.txt"
 
 function Check([string]$Name, [bool]$Ok, [string]$Detail) {
     $label = if ($Ok) { 'PASS' } else { $script:Failures++; 'FAIL' }
@@ -69,6 +73,33 @@ function Get-Gateway($Tree) {
     Get-NetTCPConnection -State Listen -ErrorAction SilentlyContinue |
         Where-Object { $ids -contains [int]$_.OwningProcess } | Select-Object -ExpandProperty LocalPort -Unique
 }
+function Invoke-Gateway([int]$Port, [string]$Path, [string]$Method = 'Get', [string]$Body, [int]$Timeout = 10) {
+    $params = @{
+        Uri = "http://127.0.0.1:$Port$Path"
+        Method = $Method
+        Headers = @{ Authorization = 'Bearer ' + (Read-Token) }
+        TimeoutSec = $Timeout
+    }
+    if ($Body) { $params.ContentType = 'application/json'; $params.Body = $Body }
+    Invoke-RestMethod @params
+}
+function Wait-Gateway([scriptblock]$Tree) {
+    # The Agent listens on more than one port; identify the App gateway by authenticated health.
+    $deadline = (Get-Date).AddSeconds(180)
+    do {
+        foreach ($candidate in @(Get-Gateway (& $Tree))) {
+            try {
+                $null = Invoke-Gateway $candidate '/health' -Timeout 5
+                return $candidate
+            } catch { }
+        }
+        Start-Sleep -Seconds 1
+    } while ((Get-Date) -lt $deadline)
+}
+function Get-RedirectedData([string]$PackageData) {
+    Get-ChildItem -LiteralPath $PackageData -Force -Recurse -Directory -Filter '.butler' |
+        Select-Object -ExpandProperty FullName
+}
 function Find-SdkTool([string]$Name) {
     $hit = Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\bin\10.*\x64\$Name" -ErrorAction SilentlyContinue |
         Sort-Object { [version]$_.Directory.Parent.Name } -Descending | Select-Object -First 1
@@ -84,6 +115,34 @@ Export-Certificate -Cert $cert -FilePath "$Work\store-check.cer" | Out-Null
 Import-Certificate -FilePath "$Work\store-check.cer" -CertStoreLocation 'Cert:\LocalMachine\TrustedPeople' | Out-Null
 & (Find-SdkTool 'signtool.exe') sign /fd SHA256 /sha1 $cert.Thumbprint /s My "$Work\Butler.msix"
 if ($LASTEXITCODE -ne 0) { throw "MSIX signing exited $LASTEXITCODE" }
+
+$previewInstall = "$env:LOCALAPPDATA\butler-app"
+$previewStub = "$previewInstall\Butler.exe"
+$updater = "$previewInstall\Update.exe"
+$setupProcess = Start-Process -FilePath $Setup -ArgumentList '--silent' -Wait -PassThru
+if ($setupProcess.ExitCode -ne 0) { throw "Preview Setup exited $($setupProcess.ExitCode)" }
+if (-not (Wait-Until { (Test-Path $updater) -and (Test-Path $previewStub) } 120)) { throw 'Preview App did not install' }
+$previewProcesses = {
+    Get-CimInstance Win32_Process | Where-Object {
+        $_.ExecutablePath -and $_.ExecutablePath.StartsWith("$previewInstall\", [StringComparison]::OrdinalIgnoreCase)
+    }
+}
+Start-Process $previewStub -RedirectStandardOutput "$Out\preview-stdout.txt" -RedirectStandardError "$Out\preview-stderr.txt"
+try {
+    $port = Wait-Gateway $previewProcesses
+    if (-not $port) { throw 'Preview App gateway did not start' }
+    $null = Invoke-Gateway $port '/sessions' Post (@{ kind = 'chat'; title = $previewTitle } | ConvertTo-Json -Compress)
+    Set-Content -LiteralPath $sentinel -Value $run
+} finally {
+    $ids = @(& $previewProcesses | ForEach-Object { [int]$_.ProcessId })
+    $ids | ForEach-Object { Stop-Process -Id $_ -Force -ErrorAction SilentlyContinue }
+    if ($ids.Count -gt 0 -and -not (Wait-Until { @(Get-Process -Id $ids -ErrorAction SilentlyContinue).Count -eq 0 } 30)) { throw 'Preview tree did not stop' }
+}
+$uninstall = Start-Process $updater -ArgumentList '--uninstall', '--silent' -Wait -PassThru
+if ($uninstall.ExitCode -ne 0) { throw "Preview uninstall exited $($uninstall.ExitCode)" }
+if (-not (Wait-Until { -not (Test-Path $previewStub) } 120)) { throw 'Preview App did not uninstall' }
+Check 'preview_uninstall_keeps_data' ((Test-Path $sentinel) -and (Test-Path "$Data\butler.config.json") -and -not (Test-Path "$Data\app\runtime")) 'sentinel and config remain; App runtime removed'
+
 Add-AppxPackage -Path "$Work\Butler.msix"
 $pkg = Get-AppxPackage -Name $Identity
 $pfn = $pkg.PackageFamilyName
@@ -104,25 +163,37 @@ try {
 
     Set-Content -LiteralPath "$Work\applaunch.cmd" -Encoding ASCII -Value "@echo off`r`n`"$Install\Butler.exe`" > `"$Out\app-stdout.txt`" 2>&1"
     Invoke-CommandInDesktopPackage -PackageFamilyName $pfn -AppId Butler -Command "$env:SystemRoot\System32\cmd.exe" -Args "/c `"$Work\applaunch.cmd`""
-    $listening = Wait-Until {
-        $tree = @(Get-CimInstance Win32_Process | Where-Object { [PkgId]::OfPid([int]$_.ProcessId) -eq $pkg.PackageFullName })
-        Get-Gateway $tree
-    } 180
-    # The Agent listens on more than one port; the gateway is the one whose authenticated /health answers.
-    $headers = @{}
-    try { $headers = @{ Authorization = 'Bearer ' + (Read-Token) } } catch { Write-Host "check error: $($_.Exception.Message)" }
-    $script:port = $null
-    $healthy = Wait-Until {
-        foreach ($candidate in @(Get-Gateway @(Get-CimInstance Win32_Process | Where-Object { [PkgId]::OfPid([int]$_.ProcessId) -eq $pkg.PackageFullName }))) {
+    $port = Wait-Gateway {
+        Get-CimInstance Win32_Process | Where-Object { [PkgId]::OfPid([int]$_.ProcessId) -eq $pkg.PackageFullName }
+    }
+    $healthy = [bool]$port
+    Check 'app_agent_gateway_start' $healthy "gateway port=$port; authenticated health=$healthy"
+    $ok = $false
+    try {
+        $sessions = (Invoke-Gateway $port '/sessions').data.sessions
+        $ok = $previewTitle -in @($sessions | ForEach-Object { $_.title })
+    } catch { Write-Host "check error: $($_.Exception.Message)" }
+    Check 'preview_data_opens_in_store_package' $ok 'preview chat listed by the Store gateway'
+    try {
+        $null = Invoke-Gateway $port '/sessions' Post (@{ kind = 'chat'; title = $storeTitle } | ConvertTo-Json -Compress)
+    } catch { Write-Host "check error: $($_.Exception.Message)" }
+
+    $ok = $false
+    try {
+        $packageData = "$env:LOCALAPPDATA\Packages\$pfn"
+        if (Test-Path -LiteralPath $packageData -PathType Container) {
+            $probe = "$packageData\LocalCache\.butler"
+            New-Item -ItemType Directory -Path $probe | Out-Null
             try {
-                $health = Invoke-WebRequest -UseBasicParsing -TimeoutSec 5 -Uri "http://127.0.0.1:$candidate/health" -Headers $headers
-                if ($health.StatusCode -eq 200) { $script:port = $candidate; return $true }
-            } catch { }
+                $found = $probe -in @(Get-RedirectedData $packageData)
+            } finally {
+                Remove-Item -LiteralPath $probe
+            }
+            $remaining = @(Get-RedirectedData $packageData)
+            $ok = $found -and $remaining.Count -eq 0
         }
-        $false
-    } 120
-    $port = $script:port
-    Check 'app_agent_gateway_start' ($listening -and $healthy) "gateway port=$port; authenticated health=$healthy"
+    } catch { Write-Host "check error: $($_.Exception.Message)" }
+    Check 'data_not_redirected' $ok 'found the LocalCache probe; no package-local .butler after probe removal'
     $updatesOk = $false
     $statesOk = $false
     $refused = $false
@@ -130,6 +201,7 @@ try {
     $applyCode = $null
     try {
         $base = "http://127.0.0.1:$port"
+        $headers = @{ Authorization = 'Bearer ' + (Read-Token) }
         $post = Invoke-RestMethod -TimeoutSec 10 -Uri "$base/updates/check" -Method Post -Headers $headers -ContentType 'application/json' -Body '{"component":"app"}'
         $component = $post.data.components[0]
         $statesOk = $component.updater_owner -eq 'store' -and $component.check_state -eq 'unavailable' -and $component.check_error -eq 'update_store_unassociated' -and $component.update_available -eq $false
@@ -201,5 +273,16 @@ Remove-AppxPackage -Package $pkg.PackageFullName
 $ok = $false
 try { $ok = (Test-Path "$folder\x.txt") -and (Get-ItemPropertyValue 'HKCU:\Software\ButlerStoreCheck' -Name probe) -eq $guid } catch { Write-Host "check error: $($_.Exception.Message)" }
 Check 'shell_writes_survive_uninstall' $ok 'AppData file and HKCU probe remain after uninstall'
+$unpackaged = Start-Process "$AppDir\Butler.exe" -PassThru -RedirectStandardOutput "$Out\after-uninstall-stdout.txt" -RedirectStandardError "$Out\after-uninstall-stderr.txt"
+try {
+    $port = Wait-Gateway { Get-Tree @($unpackaged.Id) }
+    if (-not $port) { throw 'Unpackaged App gateway did not start after Store uninstall' }
+    $titles = @((Invoke-Gateway $port '/sessions').data.sessions | ForEach-Object { $_.title })
+    Check 'data_survives_store_uninstall' ($previewTitle -in $titles -and $storeTitle -in $titles -and (Test-Path $sentinel)) 'both chats are listed and the sentinel remains'
+} finally {
+    $ids = @(Get-Tree @($unpackaged.Id) | ForEach-Object { [int]$_.ProcessId })
+    $ids | ForEach-Object { Stop-Process -Id $_ -Force -ErrorAction SilentlyContinue }
+    if ($ids.Count -gt 0 -and -not (Wait-Until { @(Get-Process -Id $ids -ErrorAction SilentlyContinue).Count -eq 0 } 30)) { throw 'Unpackaged tree did not stop' }
+}
 Get-Content -LiteralPath "$Out\results.txt" | Write-Host
 if ($script:Failures -gt 0) { exit 1 }
