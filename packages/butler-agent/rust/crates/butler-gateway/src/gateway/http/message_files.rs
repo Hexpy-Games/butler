@@ -1,22 +1,27 @@
 //! Multipart upload and original-file HTTP responses over the App owner.
 
 mod mime;
+pub(super) mod range;
 
 use std::sync::Arc;
 
 use axum::{
     body::Body,
     extract::{FromRequest, Multipart, multipart::MultipartError},
-    http::{HeaderValue, Method, Request, StatusCode, header},
+    http::{HeaderMap, HeaderValue, Method, Request, StatusCode, header},
     response::Response,
 };
 use bytes::BytesMut;
 use serde_json::json;
 
-use super::{HttpError, HttpState, MAX_REQUEST_BODY_SIZE, json, read_body_with_limit};
-use crate::gateway::AppFileUpload;
+use super::{
+    HttpError, HttpState, MAX_REQUEST_BODY_SIZE, error_response, json, read_body_with_limit,
+};
+use crate::gateway::message_file_store::media_mime;
+use crate::gateway::{AppFileDownload, AppFileUpload};
 use crate::gateway::protocol::{APP_PROTOCOL_VERSION, ApiEnvelope};
 use butler_core::public_text::trim_js_whitespace;
+use range::ByteRange;
 
 // Retain one extra byte to preserve App's size-error ordering after owner checks.
 // The rest of the multipart body is still parsed, but never retained as a file.
@@ -62,17 +67,61 @@ pub(super) async fn route(
         .filter(|value| !value.is_empty() && !value.contains('/'))
         .ok_or_else(not_found)?;
     let id = decode_file_id(encoded)?;
-    let download = state.application.download_message_file(id).await?;
-    let size = download.bytes.len();
-    let rendering = FileRendering::of(&download.file.mime_type);
-    let mut response = Response::new(Body::from(download.bytes));
+    let (parts, _) = request.into_parts();
+    serve_file(&state, &parts.headers, id).await
+}
+
+async fn serve_file(
+    state: &HttpState,
+    headers: &HeaderMap,
+    id: String,
+) -> Result<Response, HttpError> {
+    let AppFileDownload {
+        file,
+        content,
+        size,
+    } = state.application.download_message_file(id).await?;
+    let (status, start, length, content_range) = match range::requested(headers, size) {
+        ByteRange::Full => (StatusCode::OK, 0, size, None),
+        ByteRange::Part { start, end } => (
+            StatusCode::PARTIAL_CONTENT,
+            start,
+            end - start + 1,
+            Some(format!("bytes {start}-{end}/{size}")),
+        ),
+        ByteRange::Unsatisfiable => {
+            let mut response = error_response(&HttpError::public(
+                416,
+                "range_not_satisfiable",
+                "Requested range is not available.",
+            ));
+            response
+                .headers_mut()
+                .insert(header::ACCEPT_RANGES, HeaderValue::from_static("bytes"));
+            response.headers_mut().insert(
+                header::CONTENT_RANGE,
+                format!("bytes */{size}")
+                    .parse()
+                    .map_err(|_| HttpError::Internal)?,
+            );
+            return Ok(response);
+        }
+    };
+    let mime = media_mime(&file.mime_type, &file.safe_name).unwrap_or(&file.mime_type);
+    let rendering = FileRendering::of(mime);
+    let mut response = Response::new(range::stream(content, start, length).await?);
+    *response.status_mut() = status;
+    if let Some(content_range) = content_range {
+        response.headers_mut().insert(
+            header::CONTENT_RANGE,
+            content_range.parse().map_err(|_| HttpError::Internal)?,
+        );
+    }
     for (name, value) in [
         (header::CONTENT_TYPE, rendering.content_type().to_owned()),
-        (header::CONTENT_LENGTH, size.to_string()),
-        (
-            header::CONTENT_DISPOSITION,
-            disposition(&download.file.safe_name),
-        ),
+        (header::CONTENT_LENGTH, length.to_string()),
+        (header::ACCEPT_RANGES, "bytes".to_owned()),
+        (header::CONTENT_DISPOSITION, disposition(&file.safe_name)),
         (header::CACHE_CONTROL, "no-store".to_owned()),
         (header::X_CONTENT_TYPE_OPTIONS, "nosniff".to_owned()),
     ] {

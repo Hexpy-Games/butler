@@ -87,19 +87,24 @@ pub(super) fn prepare(
     replace_private(PathBuf::from(sidecar), text.as_bytes(), "pdf_sidecar").map_err(internal)
 }
 
-pub(super) fn read(
+pub(super) fn open(
     root: &Path,
     file: &AppMessageFileSnapshot,
-) -> Result<Bytes, GatewayApplicationError> {
+) -> Result<(std::fs::File, u64), GatewayApplicationError> {
     let path = file_path(root, file)?;
     // A download can retain its row snapshot while cleanup unlinks the original.
-    fs::read(path).map(Bytes::from).map_err(|error| {
+    let file = butler_platform::secure_fs::open_read_no_follow(&path).map_err(|error| {
         if error.kind() == std::io::ErrorKind::NotFound {
             public(404, "message_file_not_found", "Attachment file not found.")
         } else {
             internal(error)
         }
-    })
+    })?;
+    let metadata = file.metadata().map_err(internal)?;
+    if !metadata.is_file() {
+        return Err(GatewayApplicationError::internal());
+    }
+    Ok((file, metadata.len()))
 }
 
 fn file_path(
