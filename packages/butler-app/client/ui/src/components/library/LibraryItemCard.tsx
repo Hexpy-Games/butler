@@ -12,6 +12,7 @@ import { startCardDrag, useCardDrag } from "./libraryCardDrag";
 import { useLibraryDialogs } from "./libraryDialogs";
 import { publishable, usePublishingAvailable } from "./publishing";
 import { openDetail } from "./libraryNav";
+import { useArtifactPreview } from "./artifactPreview";
 
 export interface CardSelection {
   mode: boolean;
@@ -24,6 +25,7 @@ export interface CardSelection {
 /** One saved item: open (a scrap opens its detail panel), rename in place, file, tag, attach, open source, delete, drag. */
 export function LibraryItemCard({ item, view, selection, onAttach }: { item: LibraryItem; view: LibraryView; selection?: CardSelection; onAttach: () => void }) {
   const image = libraryImageSource(item, 400);
+  const preview = useArtifactPreview(item);
   const copy = appCopy.library;
   const publishing = appCopy.publishing;
   const available = usePublishingAvailable();
@@ -51,7 +53,7 @@ export function LibraryItemCard({ item, view, selection, onAttach }: { item: Lib
   ];
   return (
     <Box data-library-item={item.id} data-butler-link={hasWebSource(item) ? item.url : undefined}><LibraryCard title={item.title} tag={tag} meta={itemMeta(item)} tags={item.tags ?? []}
-      media={documentKind(item)?.media ?? (item.block ? { kind: "block", content: <BlockScrap item={item} preview /> } : image ? { kind: "image", src: image, alt: item.title } : kind === "bookmark" ? { kind: "quote", text: itemMeta(item).split(" · ")[0] ?? item.url } : { kind: "document" })}
+      media={preview ? { kind: "image", src: preview, alt: item.title } : documentKind(item)?.media ?? (item.block ? { kind: "block", content: <BlockScrap item={item} preview /> } : image ? { kind: "image", src: image, alt: item.title } : kind === "bookmark" ? { kind: "quote", text: itemMeta(item).split(" · ")[0] ?? item.url } : { kind: "document" })}
       onOpen={open} selected={selection?.selected} selectionMode={selection?.mode} selectLabel={selection ? copy.select : undefined}
       onSelectedChange={selection?.onSelect} dragging={dragging}
       onDragPointerDown={(event) => startCardDrag(event, () => selection?.selected ? selection.dragItems() : [item])}

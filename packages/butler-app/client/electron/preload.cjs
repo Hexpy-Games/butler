@@ -1851,6 +1851,7 @@ contextBridge.exposeInMainWorld("butlerBrowser", {
     return () => ipcRenderer.removeListener("butler-browser:selection-action", listener);
   },
   call: browserCall,
+  libraryPreview: (input) => ipcRenderer.invoke("butler-browser:call", "library-preview", input),
   subscribe: (handler) => {
     const listener = (_event, state) => handler(state);
     ipcRenderer.on("butler-browser:state", listener);

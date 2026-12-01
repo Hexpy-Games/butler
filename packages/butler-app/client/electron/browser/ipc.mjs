@@ -8,6 +8,7 @@ import { createUserBrowser } from "./tabs.mjs";
 import { installQuitClose } from "./quit.mjs";
 import { clearOffer, installSignInOffers, saveOffer } from "./signin-offer.mjs";
 import { clearSiteData } from "./site-data.mjs";
+import { libraryPreview } from "./library-preview.mjs";
 
 /** "이 사이트 로그아웃": the site's cookies and storage leave the signed-in profile. */
 async function signOutSite(site) {
@@ -30,6 +31,7 @@ export function installUserBrowser(app, getWindow, getLanguage) {
       case "selection-command": return browser.selection.command(input.op, input.id);
       case "selection-snapshot": return browser.selection.snapshot(input.id, input.item);
       case "app-snapshot": return snapshotApp(win, input.target);
+      case "library-preview": return libraryPreview(input);
       case "open-link": return openLink(browser, input.url);
       case "open-external-signin": return openExternalSignIn(input.url);
       case "downloads": return browser.downloads.list();

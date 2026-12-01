@@ -8,6 +8,10 @@ const DESKTOP = { width: 1280, height: 800 };
 const hosts = new Set();
 const reports = new Map();
 const MAX_DIAGNOSTICS = 1024;
+export const outputWindowOptions = { show: false, ...DESKTOP, useContentSize: true, webPreferences: {
+  sandbox: true, contextIsolation: true, nodeIntegration: false,
+  backgroundThrottling: false, disableDialogs: true, webgl: false,
+} };
 
 export function closeOutputChecks() {
   for (const host of hosts) if (!host.isDestroyed()) host.destroy();
@@ -23,7 +27,7 @@ export function allowed(url, origin, frame = true) {
   catch { return false; }
 }
 
-function guard(contents, partition, origin, denied) {
+export function guard(contents, partition, origin, denied) {
   const navigate = (event, url) => {
     if (!allowed(event.url ?? url, origin)) { event.preventDefault(); denied(); }
   };
@@ -97,10 +101,7 @@ export async function checkOutput(args, policy) {
   }
   if (hosts.size >= 6) return { status: "unknown", reason: "browser_busy" };
   const partition = session.fromPartition(`butler-output-${crypto.randomUUID()}`, { cache: false });
-  const host = new BrowserWindow({ show: false, width: 1280, height: 800, useContentSize: true, webPreferences: {
-    session: partition, sandbox: true, contextIsolation: true, nodeIntegration: false,
-    backgroundThrottling: false, disableDialogs: true, webgl: false,
-  } });
+  const host = new BrowserWindow({ ...outputWindowOptions, webPreferences: { ...outputWindowOptions.webPreferences, session: partition } });
   hosts.add(host);
   const contents = host.webContents;
   let denied = false;
