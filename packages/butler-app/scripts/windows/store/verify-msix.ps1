@@ -141,7 +141,7 @@ try {
 $uninstall = Start-Process $updater -ArgumentList '--uninstall', '--silent' -Wait -PassThru
 if ($uninstall.ExitCode -ne 0) { throw "Preview uninstall exited $($uninstall.ExitCode)" }
 if (-not (Wait-Until { -not (Test-Path $previewStub) } 120)) { throw 'Preview App did not uninstall' }
-Check 'preview_uninstall_keeps_settings_and_files' ((Test-Path $sentinel) -and (Test-Path "$Data\butler.config.json")) 'sentinel and settings file remain after preview uninstall'
+Check 'preview_uninstall_keeps_settings_file_and_sentinel' ((Test-Path $sentinel) -and (Test-Path "$Data\butler.config.json")) 'settings file and sentinel exist after preview uninstall'
 
 Add-AppxPackage -Path "$Work\Butler.msix"
 $pkg = Get-AppxPackage -Name $Identity
@@ -279,7 +279,7 @@ try {
     $port = Wait-Gateway { Get-Tree @($unpackaged.Id) }
     if (-not $port) { throw 'Unpackaged App gateway did not start after Store uninstall' }
     $titles = @((Invoke-Gateway $port '/sessions').data.sessions | ForEach-Object { $_.title })
-    Check 'store_uninstall_keeps_chats_settings_and_files' ($filesKept -and $previewTitle -in $titles -and $storeTitle -in $titles) 'sentinel and settings file remained after Store uninstall; both chats listed'
+    Check 'store_uninstall_keeps_listed_chats_settings_file_and_sentinel' ($filesKept -and $previewTitle -in $titles -and $storeTitle -in $titles) 'settings file and sentinel existed after Store uninstall; both chat titles listed'
 } finally {
     $ids = @(Get-Tree @($unpackaged.Id) | ForEach-Object { [int]$_.ProcessId })
     $ids | ForEach-Object { Stop-Process -Id $_ -Force -ErrorAction SilentlyContinue }
