@@ -148,7 +148,7 @@ runs:
         set -euo pipefail
         # setup-mold's wget never retries GitHub's 618 (expired redirect); each curl retry starts at the original URL.
         archive="$RUNNER_TEMP/mold.tar.gz"
-        curl -fsSL --retry 5 --retry-all-errors --retry-delay 10 "https://github.com/rui314/mold/releases/download/v2.30.0/mold-2.30.0-$(uname -m)-linux.tar.gz" -o "$archive"
+        curl -fsSL --retry 5 --retry-all-errors --retry-delay 10 --connect-timeout 30 --max-time 120 "https://github.com/rui314/mold/releases/download/v2.30.0/mold-2.30.0-$(uname -m)-linux.tar.gz" -o "$archive"
         sudo=(); if [ "$(id -u)" != 0 ]; then sudo=(sudo); fi
         "${sudo[@]}" tar -C /usr/local --strip-components=1 --no-overwrite-dir -xzf "$archive"
         rm "$archive"
