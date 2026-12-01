@@ -40,6 +40,13 @@ WIPE_EMPTY_CHAINS = "DELETE FROM canon_session_queue_chains WHERE session_id=?1 
 QUEUE_HEAD = "INSERT INTO canon_session_queue_heads(session_id,graph_revision) VALUES(?1,1) ON CONFLICT(session_id) DO UPDATE SET graph_revision=graph_revision+1 RETURNING graph_revision";
 DELETE_PROJECT_EPICS = "DELETE FROM canon_epics WHERE project_id=?1";
 DELETE_PROJECT_TAGS = "DELETE FROM canon_tags WHERE project_id=?1";
+RETAIN_EPIC_ROWS = "SELECT * FROM canon_epics WHERE project_id=?1";
+RETAIN_PLAN_ROWS = "SELECT * FROM canon_plans WHERE project_id=?1";
+RETAIN_TAG_ROWS = "SELECT * FROM canon_tags WHERE project_id=?1";
+RETAIN_SESSION_LINKS = "SELECT s.* FROM canon_epics e JOIN canon_session_epics s ON s.epic_id=e.id WHERE e.project_id=?1";
+RETAIN_SPEC_BINDINGS = "SELECT n.* FROM canon_epics e JOIN canon_spec_nodes n ON n.epic_id=e.id WHERE e.project_id=?1";
+RETAIN_EPIC_SPEC_NODES = "SELECT node_id FROM canon_spec_nodes WHERE epic_id=?1";
+RETAIN_INSERT = "INSERT INTO canon_retained(project_id,kind,id,row,retained_at,import_id) VALUES(?1,?2,?3,?4,?5,?6)";
 }
 /// Whole link table for the status view and the supervisor: one row per linked project.
 pub const LINKS: &str = "SELECT * FROM canon_space_links ORDER BY linked_at";
