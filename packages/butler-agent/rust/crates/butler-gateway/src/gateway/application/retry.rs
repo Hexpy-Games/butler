@@ -235,7 +235,7 @@ fn mark_retrying(
     }
 }
 
-fn delete_assistant_messages(
+pub(in crate::gateway::application) fn delete_assistant_messages(
     db: &Connection,
     subscribers: &super::events::EventSubscribers,
     turn_id: &str,

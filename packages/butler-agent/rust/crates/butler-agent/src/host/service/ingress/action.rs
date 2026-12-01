@@ -40,7 +40,12 @@ pub(super) fn actions(
         .and_then(|control| control.get("kind"))
         .and_then(Value::as_str)
         == Some("cancel_turn");
-    if cancelling && matches!(outcome.result, TurnOutcomeKind::AlreadyDelivered(_)) {
+    if cancelling
+        && matches!(
+            outcome.result,
+            TurnOutcomeKind::AlreadyDelivered(_) | TurnOutcomeKind::AlreadyFinalizing { .. }
+        )
+    {
         return Ok(projected);
     }
     // BTCC cancelled the turn, or stopped it before admission: the turn never
@@ -165,6 +170,9 @@ fn base_metadata(item: &ClaimedInboundEvent, envelope: &Envelope) -> Map<String,
             "appQueueClaimProvenance".into(),
             "matching_app_target".into(),
         );
+    }
+    if let Some(committed) = item.record.metadata.get("replyCommitted") {
+        metadata.insert("replyCommitted".into(), committed.clone());
     }
     metadata
 }

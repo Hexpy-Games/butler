@@ -8,6 +8,7 @@
 use butler_e2e::e2e::{
     HarnessError,
     cassette::Cassette,
+    events::{LiveEvents, event_turn_id, turn_event_kind},
     scenario::{Scenario, Setup},
 };
 use butler_platform::sqlite;
@@ -37,7 +38,7 @@ async fn normalized_outbox_delivers_once_across_both_restart_windows() -> Result
         change_stored_text(&s, &id, phase);
         s.agent.launch.set_env("BUTLER_E2E_HOLD_DELIVERY", "");
         s.gw = s.agent.start_again().await?;
-        resume_interrupted(&s, &id).await?;
+        wait_delivered(&s, &id).await?;
         assert_delivered(&s, &id, phase).await?;
         // Replay the completed queue/admission identity with the same client id.
         let client = {
@@ -59,6 +60,10 @@ async fn normalized_outbox_delivers_once_across_both_restart_windows() -> Result
         s.restart().await?;
         assert_delivered(&s, &id, phase).await?;
         assert_eq!(s.provider()?.served(), 1, "restart repeated model work");
+        assert!(!s.gw.events_since(0).await?.iter().any(|event| {
+            event_turn_id(event) == Some(id.as_str())
+                && (event["type"] == "turn.failed" || turn_event_kind(event) == Some("turn.failed"))
+        }));
         eprintln!(
             "{phase} normalization/restart delivery: {:?}; canonical=1, receipt=1, model_calls=1",
             started.elapsed()
@@ -215,23 +220,18 @@ fn korean_response(cassette: &mut Cassette) {
     assert_eq!(cassette.exchanges[0].response.output_text(), NFD);
 }
 
-async fn resume_interrupted(s: &Scenario, id: &str) -> Result<(), HarnessError> {
-    // Preserve the owner's policy: crashed active input needs explicit retry.
-    let deadline = Instant::now() + Duration::from_secs(20);
-    loop {
-        let turn = s.gw.turn("general", id).await?.unwrap();
-        if turn["state"] == "failed" {
-            assert_eq!(turn["retryable"], true);
-            break;
-        }
-        assert!(
-            Instant::now() < deadline,
-            "interruption not reported: {turn}\n{}",
-            s.agent.logs()
-        );
-        tokio::time::sleep(Duration::from_millis(20)).await;
-    }
-    let retry = s.gw.post(&format!("/turns/{id}/retry"), json!({})).await?;
-    assert_eq!(retry.status, 202, "{retry:?}");
+async fn wait_delivered(s: &Scenario, id: &str) -> Result<(), HarnessError> {
+    // A committed reply is delivered after a crash without a Retry.
+    let live = LiveEvents::subscribe(&s.gw, 0).await?;
+    live.wait_for(Duration::from_secs(20), |event| {
+        assert_ne!(turn_event_kind(event), Some("turn.failed"), "{event}");
+        event["type"] == "turn.state_changed"
+            && event_turn_id(event) == Some(id)
+            && event["payload"]["turn"]["state"]
+                .as_str()
+                .or_else(|| event["payload"]["state"].as_str())
+                == Some("delivered")
+    })
+    .await?;
     Ok(())
 }

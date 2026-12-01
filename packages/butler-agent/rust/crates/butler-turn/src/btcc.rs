@@ -259,6 +259,11 @@ impl Btcc {
         self.inner.has_active_session_execution(session_id)
     }
 
+    /// Whether the turn has a committed reply for App delivery.
+    pub async fn reply_committed(&self, turn_id: &str) -> Result<bool, BtccError> {
+        self.inner.reply_committed(turn_id).await
+    }
+
     /// Stops a turn and reports how it ended.
     pub async fn stop_turn(&self, request: StopRequest) -> Result<TurnOutcome, BtccError> {
         #[cfg(feature = "e2e-fixtures")]

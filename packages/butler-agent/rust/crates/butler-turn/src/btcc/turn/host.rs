@@ -117,6 +117,10 @@ impl Coordinator {
         self.facade.runtime.interrupt(turn_id);
     }
 
+    pub(crate) async fn reply_committed(&self, turn_id: &str) -> Result<bool, BtccError> {
+        self.facade.reply_committed(turn_id).await
+    }
+
     pub(super) async fn stop(self: &Arc<Self>, turn_id: &str) -> Result<TurnOutcome, BtccError> {
         let (generation, flight) = {
             let mut state = self.state.lock();

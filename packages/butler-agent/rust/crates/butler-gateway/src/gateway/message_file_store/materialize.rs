@@ -84,6 +84,10 @@ pub(super) fn run(
         );
         let kind = names::kind(&mime, &name.stored);
         let (size, digest, bytes) = read_and_hash(file, pending.len() < MAX_FILES)?;
+        if size > MAX_BYTES as u64 {
+            unavailable |= candidate.deliverable;
+            continue;
+        }
         if size == 0 && !candidate.deliverable {
             continue;
         }
@@ -151,13 +155,6 @@ fn publish_files(
 ) -> Result<Vec<MaterializedResponderFile>, GatewayApplicationError> {
     let mut files = Vec::with_capacity(pending.len());
     for item in pending {
-        if item.size > MAX_BYTES as u64 {
-            return Err(public(
-                413,
-                "message_file_too_large",
-                "Attachment file is too large.",
-            ));
-        }
         let id = format!("file-{}", clock.new_uuid());
         if !valid_file_id(&id) {
             return Err(GatewayApplicationError::internal());
@@ -234,12 +231,4 @@ fn valid_file_id(id: &str) -> bool {
 
 fn internal(_: std::io::Error) -> GatewayApplicationError {
     GatewayApplicationError::internal()
-}
-fn public(status: u16, code: &str, message: &str) -> GatewayApplicationError {
-    GatewayApplicationError::Public {
-        status,
-        code: code.into(),
-        message: message.into(),
-        source: None,
-    }
 }

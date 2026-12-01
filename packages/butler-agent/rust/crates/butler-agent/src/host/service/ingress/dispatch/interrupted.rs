@@ -1,5 +1,7 @@
-//! Turns a crashed or replaced service process was running (owner decision:
-//! such a turn is never resumed automatically; it ends failed and retryable).
+//! Turns a crashed or replaced service process was running. Owner decision: a
+//! turn whose reply was already committed has it delivered and nothing is
+//! re-run; any other crash-interrupted turn is not resumed automatically, ends
+//! failed with retry available, and no tool effect runs twice.
 //!
 //! The App is told with a `turn_failed` / `turn_interrupted` report and the
 //! queue record is settled. When the report cannot be delivered the record is
