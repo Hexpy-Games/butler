@@ -143,10 +143,15 @@ runs:
     # taiki-e/install-action does not support mold. Upstream provides x64/arm64 prebuilts.
     - name: Install pinned mold on Linux
       if: runner.os == 'Linux'
-      uses: rui314/setup-mold@339e96b4ff1f3bd865856ba4cbbe8818a7acb038 # v1
-      with:
-        mold-version: '2.30.0'
-        make-default: false
+      shell: bash
+      run: |
+        set -euo pipefail
+        # setup-mold's wget never retries GitHub's 618 (expired redirect); each curl retry starts at the original URL.
+        archive="$RUNNER_TEMP/mold.tar.gz"
+        curl -fsSL --retry 5 --retry-all-errors --retry-delay 10 "https://github.com/rui314/mold/releases/download/v2.30.0/mold-2.30.0-$(uname -m)-linux.tar.gz" -o "$archive"
+        sudo=(); if [ "$(id -u)" != 0 ]; then sudo=(sudo); fi
+        "${sudo[@]}" tar -C /usr/local --strip-components=1 --no-overwrite-dir -xzf "$archive"
+        rm "$archive"
 
     - name: Use mold on Linux
       if: runner.os == 'Linux'
