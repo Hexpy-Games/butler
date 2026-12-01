@@ -53,7 +53,12 @@ impl AppApplication {
         self.ensure_dispatch_open(&claim).await?;
         let queue_replay = self.claimed_dispatch(&claim).await?.is_some();
         let (message_id, turn_id) = match self.admit_claimed_turn(&claim, prepared).await {
-            Ok(linked) => linked,
+            Ok(Some(linked)) => linked,
+            Ok(None) => {
+                let client = self.claimed_client_message_id(&claim).await?;
+                self.fail_dispatch(&claim, "canon_step_withdrawn").await?;
+                return self.queued_result(&claim.chat_id, &client).await;
+            }
             Err(error) => return Err(self.dispatch_error(&claim, error).await?),
         };
         tracing::Span::current()
@@ -72,7 +77,7 @@ impl AppApplication {
         &self,
         claim: &QueueClaim,
         prepared: ResolvedAppAdmission,
-    ) -> Result<(String, String), GatewayApplicationError> {
+    ) -> Result<Option<(String, String)>, GatewayApplicationError> {
         let linked = self.claimed_dispatch(claim).await?;
         let (message_id, turn_id) = if let Some(linked) = linked {
             (linked.message_id, linked.turn_id)
@@ -106,7 +111,12 @@ impl AppApplication {
             let text = prepared.text.clone();
             let controls_json = stringify(&controls_value)?;
             let subscribers = self.subscribers.clone();
-            self.storage
+            let queued = claim.queued_message_id.clone();
+            if !canon_queue::steps::admit(self, &queued, &turn_id).await? {
+                return Ok(None);
+            }
+            let accepted = self
+                .storage
                 .execute(move |connection| {
                     accept_turn(
                         connection,
@@ -119,13 +129,19 @@ impl AppApplication {
                         &now_db,
                     )
                 })
-                .await
-                .map_err(app_error)?;
+                .await;
+            let claim_lost = accepted
+                .as_ref()
+                .is_err_and(|error| error.code() == "queued_message_claim_lost");
+            if claim_lost && let Ok(Some(op)) = canon_queue::steps::step_of(self, queued).await {
+                let _ = canon_queue::steps::unadmit(self, &op, Some(&turn_id)).await;
+            }
+            accepted.map_err(app_error)?;
             self.publish_acceptance(&claim.chat_id, &message_id, &turn_id)
                 .await?;
             (message_id, turn_id)
         };
-        Ok((message_id, turn_id))
+        Ok(Some((message_id, turn_id)))
     }
 
     async fn enqueue_claimed_turn(

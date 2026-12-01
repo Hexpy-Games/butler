@@ -37,6 +37,12 @@ pub(super) async fn execute(
                 .await
                 .map_err(error);
         }
+        AppCanonOperation::Queue { action, input, .. } if action == "step" => {
+            return storage
+                .canon_read(move |db| store::queue::step(db, field(&input, "op_id")?))
+                .await
+                .map_err(error);
+        }
         AppCanonOperation::Queue {
             session_id,
             action,
@@ -73,6 +79,22 @@ fn write(
         } => match action.as_str() {
             "request" => store::queue::request(tx, ctx, &session_id, &input),
             "stop_running" => store::queue::engine::stop_running(tx, ctx, &session_id),
+            "admit" => store::queue::engine::admit(
+                tx,
+                ctx,
+                field(&input, "op_id")?,
+                field(&input, "turn_id")?,
+            ),
+            "mark_admitted" => store::queue::engine::mark_admitted(
+                tx,
+                field(&input, "op_id")?,
+                field(&input, "turn_id")?,
+            ),
+            "unadmit" => store::queue::engine::unadmit(
+                tx,
+                field(&input, "op_id")?,
+                input["turn_id"].as_str(),
+            ),
             "hold" => store::queue::decide_hold(
                 tx,
                 ctx,

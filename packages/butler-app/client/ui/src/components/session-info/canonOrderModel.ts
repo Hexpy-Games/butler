@@ -10,7 +10,7 @@ const donePrefix = (chain: CanonQueueView["chains"][number]) => {
 const faceRank = (item: CanonQueueItem) => item.state === "running" ? (item.hold_reason ? 0 : 1) : item.state === "done" ? 3 : 2;
 export function orderChains(view: CanonQueueView): StepSortableChain<OrderItem>[] {
   return view.chains.map(chain => ({ id: chain.chain_id, label: chain.origin, steps: chain.steps.slice(donePrefix(chain)).map(step => [...step.items].sort((a, b) => faceRank(a) - faceRank(b)).map(epic => ({
-    id: epic.epic_id, label: epic.title, epic, running: epic.state === "running" && !epic.hold_reason,
+    id: epic.epic_id, label: epic.title, epic, running: epic.state === "running" && !epic.hold_reason && !epic.waiting_to_start,
     done: epic.state === "done", pinned: epic.state === "running" || epic.state === "done",
   }))) }));
 }

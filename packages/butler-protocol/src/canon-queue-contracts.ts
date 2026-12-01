@@ -6,6 +6,7 @@ export interface CanonQueueItem {
   title: string;
   canon_status: CanonStatus;
   state: "waiting" | "running" | "held" | "done";
+  waiting_to_start?: true;
   hold_reason?: string;
   held_by_epic_id?: string;
   progress: EpicProgressSnapshot;

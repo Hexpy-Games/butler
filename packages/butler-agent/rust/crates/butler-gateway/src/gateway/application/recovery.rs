@@ -55,12 +55,21 @@ impl AppApplication {
             if (!expired && !dead) || retained || self.adopt_native(&row, &now).await? {
                 continue;
             }
+            let lost = if row.turn_id.is_none() {
+                canon_queue::steps::admission(self, row.id.clone()).await?
+            } else {
+                None
+            };
             let timestamp = now.clone();
             let subscribers = self.subscribers.clone();
-            self.storage
+            let unlinked = self
+                .storage
                 .execute(move |db| recover_one(db, &row, &timestamp, &subscribers))
                 .await
                 .map_err(app_error)?;
+            if unlinked && let Some((op, turn)) = lost {
+                canon_queue::steps::unadmit(self, &op, Some(&turn)).await?;
+            }
         }
         Ok(())
     }
@@ -171,14 +180,15 @@ fn dispatching_claims(db: &Connection) -> Result<Vec<ExpiredClaim>, AppStorageEr
         .collect::<Result<Vec<_>, _>>()
         .map_err(AppStorageError::sqlite)
 }
+/// True when it released a claim whose Turn was never created.
 fn recover_one(
     db: &Connection,
     row: &ExpiredClaim,
     now: &str,
     subscribers: &EventSubscribers,
-) -> Result<(), AppStorageError> {
-    let changed=db.execute_cached("UPDATE session_queued_messages SET state='queued',claim_id=NULL,claim_owner=NULL,claimed_at=NULL,lease_expires_at=NULL,updated_at=?1 WHERE id=?2 AND state='dispatching' AND claim_id IS ?3",params![now,row.id,row.claim_id]).map_err(AppStorageError::sqlite)?;
-    if changed == 1 {
+) -> Result<bool, AppStorageError> {
+    let released=db.query_row_cached("UPDATE session_queued_messages SET state='queued',claim_id=NULL,claim_owner=NULL,claimed_at=NULL,lease_expires_at=NULL,updated_at=?1 WHERE id=?2 AND state='dispatching' AND claim_id IS ?3 RETURNING turn_id",params![now,row.id,row.claim_id],|r|r.get::<_,Option<String>>(0)).optional().map_err(AppStorageError::sqlite)?;
+    if released.is_some() {
         events::append(
             db,
             subscribers,
@@ -190,5 +200,5 @@ fn recover_one(
             now,
         )?;
     }
-    Ok(())
+    Ok(matches!(released, Some(None)))
 }

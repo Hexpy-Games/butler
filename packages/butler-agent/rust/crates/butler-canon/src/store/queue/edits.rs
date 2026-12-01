@@ -19,7 +19,7 @@ pub fn edit(tx: &Transaction<'_>, ctx: &Context, session: &str, input: &Value) -
     let chain = chains.get(source).ok_or(Error::NotFound)?.clone();
     let running = items
         .iter()
-        .filter(|i| i["state"] == "running")
+        .filter(|i| i["state"] == "running" && !(input["op"] == "delete" && engine::posted(i)))
         .map(|i| text(i, "epic_id").map(|s| EpicId(s.to_owned())))
         .collect::<Result<BTreeSet<_>>>()?;
     let target = || text(input, "target_epic_id").map(|s| EpicId(s.to_owned()));
@@ -32,6 +32,7 @@ pub fn edit(tx: &Transaction<'_>, ctx: &Context, session: &str, input: &Value) -
         "set_order" => reorder(&chain, order, &items, source, &running)?,
         "delete" => {
             let next = chain.delete(&id, &running)?;
+            engine::withdraw(tx, item)?;
             tx.execute(sql::REMOVE, params![session, id.as_str()])?;
             next
         }

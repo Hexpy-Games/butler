@@ -51,6 +51,14 @@ fn create(connection: &Connection) -> rusqlite::Result<()> {
     if !has_turn {
         connection.execute_batch("ALTER TABLE canon_session_queue ADD COLUMN step_turn_id TEXT")?;
     }
+    // NULL: not known to be waiting, so the step counts as started.
+    let has_admission: bool = connection.query_row(
+        "SELECT EXISTS(SELECT 1 FROM pragma_table_info('canon_session_queue') WHERE name='admission')",
+        [], |r| r.get(0),
+    )?;
+    if !has_admission {
+        connection.execute_batch("ALTER TABLE canon_session_queue ADD COLUMN admission TEXT")?;
+    }
     proposals::upgrade(connection)?;
     connection.execute_batch(include_str!("work_schema/mcp.sql"))?;
     connection.execute_batch(include_str!("work_schema/activity.sql"))?;
