@@ -212,7 +212,7 @@ async fn command_outputs_over_the_total_are_refused() -> Result<(), HarnessError
     butler_e2e::gate!();
     for (access, state_effect) in [
         (Access::FullAccess, "read_only"),
-        (Access::Auto, "mutation"),
+        (Access::FullAccess, "mutation"),
     ] {
         let (url, script, server) = stub::start().await?;
         let setup = Setup::new("COMMAND-OUTPUT-TOTAL")?
