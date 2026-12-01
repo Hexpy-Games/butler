@@ -343,11 +343,14 @@ class Followup(unittest.TestCase):
         blocked = [lost, download, gate]
         lost_shard = [job('Shard (1)', 'cancelled', ''), job('gate', 'failure')]
         known = dict(return_value=WORKFLOW)
-        ambiguous = dict(return_value=WORKFLOW + '\n  again:\n    name: tests\n    runs-on: a')
+        ambiguous = dict(return_value=WORKFLOW.replace('  tests:', '  again:\n    name: tests\n    runs-on: a\n  tests:'))
         unreadable = dict(side_effect=subprocess.CalledProcessError(128, 'git'))
         for jobs, reverts, workflow in [(blocked, False, known), (lost_shard, False, known),
                                         ([job('changes', 'cancelled', ''), download, gate], False, known),
                                         ([lost, job('tests / workspace', 'failure'), gate], True, known),
+                                        ([lost, job('tests / a', 'failure'), job('tests / b', 'failure'),
+                                          job('other', 'success')], True, known),
+                                        (blocked + [job('other', 'success'), job('docs', 'skipped')], False, known),
                                         (blocked + [job('tests / lint', 'failure')], True, known),
                                         (blocked + [job('other', 'failure')], True, known),
                                         (blocked + [job('other', 'cancelled')], True, known),

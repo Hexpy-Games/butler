@@ -111,14 +111,14 @@ def only_missing_runners(run, jobs):
         return any(needed == other or reaches(needed, other) for needed in needs.get(job, []))
 
     failed = [job for job in jobs if job['conclusion'] not in ('success', 'skipped') and not unacquired(job)]
-    names = {ids.get(base_name(job['name'])) for job in failed}
+    ran = {ids.get(base_name(job['name'])) for job in jobs if job['conclusion'] != 'skipped'}
 
     def consequence(job):
         name = ids.get(base_name(job['name']))
         step = next((s.get('name') or '' for s in job.get('steps') or [] if s.get('conclusion') == 'failure'), '')
-        # It could not fetch a lost job's output, or it only sums up every other failure.
+        # It could not fetch a lost job's output, or it only sums up every other job of the run.
         return blocked(name) and ('actions/download-artifact@' in step
-                                  or all(reaches(name, other) for other in names - {name}))
+                                  or all(reaches(name, other) for other in ran - {name}))
 
     return all(consequence(job) for job in failed)
 
