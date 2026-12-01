@@ -85,9 +85,9 @@ function Invoke-Gateway([int]$Port, [string]$Path, [string]$Method = 'Get', [str
 }
 function Wait-Gateway([scriptblock]$Tree) {
     # The Agent listens on more than one port; identify the App gateway by authenticated health.
-    $deadline = (Get-Date).AddSeconds(180)
+    $deadline = (Get-Date).AddSeconds(300)
     do {
-        foreach ($candidate in @(Get-Gateway (& $Tree))) {
+        foreach ($candidate in @(Get-Gateway @(& $Tree))) {
             try {
                 $null = Invoke-Gateway $candidate '/health' -Timeout 5
                 return $candidate
@@ -97,7 +97,7 @@ function Wait-Gateway([scriptblock]$Tree) {
     } while ((Get-Date) -lt $deadline)
 }
 function Get-RedirectedData([string]$PackageData) {
-    Get-ChildItem -LiteralPath $PackageData -Force -Recurse -Directory -Filter '.butler' |
+    Get-ChildItem -LiteralPath $PackageData -Force -Recurse -Filter '.butler' |
         Select-Object -ExpandProperty FullName
 }
 function Find-SdkTool([string]$Name) {
@@ -141,7 +141,7 @@ try {
 $uninstall = Start-Process $updater -ArgumentList '--uninstall', '--silent' -Wait -PassThru
 if ($uninstall.ExitCode -ne 0) { throw "Preview uninstall exited $($uninstall.ExitCode)" }
 if (-not (Wait-Until { -not (Test-Path $previewStub) } 120)) { throw 'Preview App did not uninstall' }
-Check 'preview_uninstall_keeps_data' ((Test-Path $sentinel) -and (Test-Path "$Data\butler.config.json") -and -not (Test-Path "$Data\app\runtime")) 'sentinel and config remain; App runtime removed'
+Check 'preview_uninstall_keeps_data' ((Test-Path $sentinel) -and (Test-Path "$Data\butler.config.json") -and -not (Test-Path "$Data\app\runtime") -and -not (Test-Path "$Data\updates")) 'sentinel and config remain, App runtime and updates removed'
 
 Add-AppxPackage -Path "$Work\Butler.msix"
 $pkg = Get-AppxPackage -Name $Identity
@@ -190,7 +190,7 @@ try {
                 Remove-Item -LiteralPath $probe
             }
             $remaining = @(Get-RedirectedData $packageData)
-            $ok = $found -and $remaining.Count -eq 0
+            $ok = $healthy -and $found -and $remaining.Count -eq 0
         }
     } catch { Write-Host "check error: $($_.Exception.Message)" }
     Check 'data_not_redirected' $ok 'found the LocalCache probe; no package-local .butler after probe removal'
