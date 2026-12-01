@@ -185,6 +185,10 @@ pub trait AppCanonPort: Send + Sync + 'static {
     fn project_scope(&self, _resource: AppCanonResource, _id: String) -> ApplicationFuture<String> {
         Box::pin(async { Err(GatewayApplicationError::internal()) })
     }
+    /// Whether the request's project is an online project (its Canon lives on butler-cloud).
+    fn online(&self, _resource: AppCanonResource, _id: String) -> ApplicationFuture<bool> {
+        Box::pin(async { Ok(false) })
+    }
     /// Retry durable pending work after its application locks become available.
     /// This is a memory-only signal, with no database mutation.
     fn wake_replay(&self) {}

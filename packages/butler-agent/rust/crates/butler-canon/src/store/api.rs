@@ -3,8 +3,9 @@ mod canon;
 pub mod canon_conversation;
 mod epic_delete;
 mod outbox;
-pub(in crate::store) use canon::bump_order;
-pub(in crate::store) use epic_delete::delete as delete_epic;
+pub(in crate::store) use epic_delete::{
+    relations as epic_relations, settle_panels, stale_spec_drafts,
+};
 pub(super) use outbox::append as outbox;
 mod reads;
 pub mod sql;
@@ -101,6 +102,10 @@ pub fn write(
     id: &str,
     input: Value,
 ) -> Result<Value> {
+    // A project linked after routing: write nothing; the host sends the request to the server (§3.2).
+    if super::online::linked_scope(tx, resource, id)? {
+        return Err(Error::Online);
+    }
     match resource {
         List => page::list(tx, id, &input),
         Spec => mcp_proposals::spec(tx, id),

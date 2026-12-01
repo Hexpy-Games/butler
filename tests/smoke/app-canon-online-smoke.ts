@@ -22,8 +22,8 @@ async function installGatewayRoutes(page: Page, server: NativeAppServerHandle, p
   const members: CanonSpaceMembers = {
     members: [owner, editor, viewer], invites: [{ id: "pending", email: "e@example.com", role: "viewer", expires_at: "" }],
   };
-  const linked: CanonOnlineLink = { project_id: projectId, space_id: "space", role: "owner", state: "linked", connection: "connected", pending: 0 };
-  const fake = { signedIn: !shots, links: [] as CanonOnlineLink[], rejectJoin: undefined as Promise<void> | undefined };
+  const linked: CanonOnlineLink = { project_id: projectId, space_id: "space", role: "owner", state: "linked", connection: "connected" };
+  const fake = { signedIn: !shots, signedOut: false, links: [] as CanonOnlineLink[], rejectJoin: undefined as Promise<void> | undefined };
   const conflict: CanonActivity = {
     seq: 1000, entity_id: epicId, kind: "edited", summary: "", at: Date.now(),
     actor: { person: editor.email, via: "sync" },
@@ -78,6 +78,9 @@ async function installGatewayRoutes(page: Page, server: NativeAppServerHandle, p
     }
     if (pathname.startsWith("/projects/") && method === "DELETE") {
       requests.push({ action: "delete", path: pathname + search });
+    }
+    if (fake.signedOut && pathname === `/projects/${projectId}/canon`) {
+      return route.fulfill({ status: 401, json: { error: { code: "butler_account_signed_out" } } });
     }
     if (pathname === `/canon/epics/${epicId}` && method === "GET") {
       const response = await route.fetch({ headers });
@@ -196,14 +199,8 @@ async function verifyOnline(page: Page, server: NativeAppServerHandle, projectId
   const newEpic = board.getByRole("button", { name: "새 과제", exact: true }).first();
   const header = newEpic.locator('xpath=ancestor::*[@data-slot="button-container"][1]');
   await captureStatus(page, board, header, `${cell}-connected`, "온라인");
-  if (shots) {
-    fake.links = [{ ...linked, pending: 3 }];
-    await captureStatus(page, board, header, `${cell}-connected-pending`, "온라인 · 보낼 변경 3건");
-  }
-  fake.links = [{ ...linked, connection: "offline", pending: 3 }];
-  const offline = board.getByRole("button", { name: "오프라인 · 보낼 변경 3건", exact: true });
-  await offline.getByText("3", { exact: true }).waitFor();
-  await captureStatus(page, board, header, `${cell}-offline`, "오프라인 · 보낼 변경 3건");
+  fake.links = [{ ...linked, connection: "offline" }];
+  await captureStatus(page, board, header, `${cell}-offline`, "오프라인");
   fake.links = [{ ...linked, connection: "error" }];
   await captureStatus(page, board, header, `${cell}-error`, "동기화 오류");
   fake.links = [{ ...linked, state: "detached", connection: "offline" }];
@@ -260,7 +257,15 @@ async function verifyOnline(page: Page, server: NativeAppServerHandle, projectId
   await page.getByRole("menuitem", { name: "계획 개요", exact: true }).click();
   await page.locator('[data-test-class="canon-plan-overview"]').waitFor();
   assert(await page.locator('[data-test-class="canon-plan-overview"]').getByRole("combobox", { name: "단축키가 입력창과 충돌 · 상태", exact: true }).isDisabled());
+  if (!mobile) fake.signedOut = true;
   await openCanonBoard(page);
+  if (!mobile) {
+    await board.getByText("버틀러 계정에 로그인해야 합니다", { exact: true }).waitFor();
+    await page.locator(`[data-tree-item="p:${projectId}"] [data-canon-group="backlog"]`).waitFor({ state: "detached" });
+    fake.signedOut = false;
+    await board.getByRole("button", { name: "다시 시도", exact: true }).click();
+    await board.locator(`[data-kanban-item="${epicId}"]`).waitFor();
+  }
 
   members.members = [{ ...owner, account_id: "acc_owner" }, { ...editor, account_id: owner.account_id }, viewer];
   fake.links = [{ ...linked, role: "editor" }];

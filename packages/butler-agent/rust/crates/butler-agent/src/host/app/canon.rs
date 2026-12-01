@@ -1,9 +1,11 @@
 //! Host-owned BTCC adapter; every SQL operation stays on its owning lane.
 mod canon_sidebar;
+mod online;
 mod progress;
 mod proposals;
 mod queue;
 mod requests;
+use crate::host::canon_online::CanonOnline;
 use butler_canon::{store, work_queries::Query};
 use butler_gateway::gateway::{
     AppCanonConflict, AppCanonEvent, AppCanonPort, AppCanonRequest, AppCanonResource,
@@ -17,6 +19,8 @@ pub(crate) struct AppCanon {
     storage: BtccStorage,
     ledger: progress::ProjectReader,
     feed_after: Arc<std::sync::atomic::AtomicI64>,
+    /// Set once when Canon online starts (Butler account on); linked projects route through it.
+    online: std::sync::OnceLock<Arc<CanonOnline>>,
 }
 impl AppCanon {
     pub(crate) fn new(
@@ -27,12 +31,16 @@ impl AppCanon {
             storage,
             ledger: progress::ProjectReader::new(ledger),
             feed_after: Arc::new(std::sync::atomic::AtomicI64::new(0)),
+            online: std::sync::OnceLock::new(),
         }
     }
 }
 impl AppCanon {
     pub(crate) fn storage(&self) -> BtccStorage {
         self.storage.clone()
+    }
+    pub(crate) fn attach_online(&self, online: Arc<CanonOnline>) {
+        let _ = self.online.set(online);
     }
 }
 impl AppCanonPort for AppCanon {
@@ -85,7 +93,12 @@ impl AppCanonPort for AppCanon {
         requests::admit(self.storage.clone(), delegate, capability)
     }
     fn execute(&self, request: AppCanonRequest) -> ApplicationFuture<Value> {
-        requests::execute(self.storage.clone(), self.ledger.clone(), request)
+        requests::execute(
+            self.storage.clone(),
+            self.ledger.clone(),
+            self.online.get().cloned(),
+            request,
+        )
     }
     fn project_scope(&self, resource: AppCanonResource, id: String) -> ApplicationFuture<String> {
         let storage = self.storage.clone();
@@ -94,6 +107,21 @@ impl AppCanonPort for AppCanon {
                 .canon_read(move |db| store::api::project_scope(db, store_resource(resource), &id))
                 .await
                 .map_err(error)
+        })
+    }
+    fn online(&self, resource: AppCanonResource, id: String) -> ApplicationFuture<bool> {
+        let storage = self.storage.clone();
+        Box::pin(async move {
+            let mut request = AppCanonRequest {
+                resource,
+                id,
+                input: None,
+                delegate: None,
+            };
+            Ok(matches!(
+                online::route(&storage, &mut request).await?,
+                online::Route::Cloud(_)
+            ))
         })
     }
     fn wake_replay(&self) {
@@ -161,7 +189,7 @@ pub(crate) fn error(error: StorageError) -> GatewayApplicationError {
         "permission" => 403,
         "conflict" | "tag_exists" | "running" => 409,
         "work_model_not_found" => 404,
-        "invalid_rank" | "work_model_invalid" => 400,
+        "invalid_rank" | "work_model_invalid" | "canon_online_unsupported" => 400,
         _ => return GatewayApplicationError::internal_from(error),
     };
     let source = if *code == "tag_exists" {

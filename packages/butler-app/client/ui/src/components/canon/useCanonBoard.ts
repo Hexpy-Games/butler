@@ -36,7 +36,10 @@ export function useCanonBoard(projectId: string) {
     } catch (error) {
       if (mounted.current && epoch === generation.current) {
         if (apiErrorCode(error) === "work_model_not_found") { setDetail(null); setTasks(null); setMissing(true); setError(null); }
-        else setError(error);
+        else {
+          if (apiErrorCode(error) === "butler_account_signed_out") useCanonSidebarState.getState().forgetSidebar(projectId);
+          setError(error);
+        }
       }
     }
   }, [projectId]);

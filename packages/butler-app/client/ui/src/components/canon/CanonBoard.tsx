@@ -1,3 +1,4 @@
+import { apiErrorCode } from "@/app/api.ts";
 import { useCanonOnlineLink, useCanonOnlineLock } from "@/app/canonOnline.ts";
 import { CanonOnlineDialog } from "./CanonOnlineDialog.tsx";
 import { CanonOnlineStatusButton } from "./CanonOnlineStatusButton.tsx";
@@ -61,7 +62,7 @@ export function CanonBoard({ projectId, bottomInset }: { projectId: string; bott
       <Tooltip label={locked}><Button size="sm" disabled={Boolean(locked)} onClick={() => setPlanForm({})}><Plus size="sm" />{copy.newPlan}</Button></Tooltip>
     </ButtonContainer>
     </Stack>
-    {Boolean(board.error) && <Stack align="row" cross="center"><Typo.Caption role="status">{appCopy.feedback.dashboardRetry}</Typo.Caption>
+    {Boolean(board.error) && <Stack align="row" cross="center"><Typo.Caption role="status">{apiErrorCode(board.error) === "butler_account_signed_out" ? copy.online.signInNeeded : appCopy.feedback.dashboardRetry}</Typo.Caption>
       <Button size="sm" variant="ghost" onClick={() => void board.refresh()}>{appCopy.feedback.retry}</Button></Stack>}
     {!canon && !board.error && <Typo.Caption role="status">{appCopy.feedback.dashboardLoading}</Typo.Caption>}
     {canon && <Grid columns="1" cross="start" gap="lg">

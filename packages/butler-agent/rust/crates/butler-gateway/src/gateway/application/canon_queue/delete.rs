@@ -33,7 +33,7 @@ pub(in crate::gateway::application) async fn reconcile(
                 .await?;
         }
     }
-    taking::reconcile(app).await?;
+    let reconciled = taking::reconcile(app).await;
     let running = app
         .dependencies
         .canon
@@ -46,7 +46,7 @@ pub(in crate::gateway::application) async fn reconcile(
     for item in running.as_array().into_iter().flatten() {
         reconcile_step(app, field(item, "step_op_id")?).await?;
     }
-    Ok(())
+    reconciled
 }
 
 /// Read only identities belonging to the existing indexed running-step list.

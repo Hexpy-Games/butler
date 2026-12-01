@@ -16,6 +16,10 @@ pub(super) fn execute(
                 .await
                 .map_err(error);
         }
+        if action == "apply" && online_target(&storage, &input).await? {
+            // An online project's 과제/plans/tags live in the space; apply sends them in 과제 3.
+            return Err(super::online::unsupported());
+        }
         let ctx = store::Context {
             now: chrono::Utc::now().timestamp_millis(),
             actor: json!({"person":butler_gateway::gateway::APP_PERSON_ID,
@@ -116,4 +120,27 @@ fn write(
         }
         _ => Err(store::Error::Invalid("unknown proposal action")),
     }
+}
+
+/// Whether the proposal applies into an online project (the selected target, else the proposal's own).
+async fn online_target(
+    storage: &BtccStorage,
+    input: &Value,
+) -> Result<bool, GatewayApplicationError> {
+    let id = input["id"].as_str().unwrap_or_default().to_owned();
+    let target = input["project_id"].as_str().unwrap_or_default().to_owned();
+    storage
+        .canon_read(move |db| {
+            let project = if target.is_empty() {
+                store::get_canon_proposal(db, &id)?["project_id"]
+                    .as_str()
+                    .unwrap_or_default()
+                    .to_owned()
+            } else {
+                target
+            };
+            Ok(store::online_link_by_project(db, &project)?.is_some())
+        })
+        .await
+        .map_err(error)
 }
