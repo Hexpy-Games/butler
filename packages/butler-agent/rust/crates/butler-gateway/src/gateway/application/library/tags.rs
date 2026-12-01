@@ -143,10 +143,7 @@ pub(super) fn facets(db: &Connection, query: &AppLibraryQuery) -> Result<Value, 
     .map(|row| json!({"site": row["name"], "count": row["count"]}))
     .collect::<Vec<_>>();
     let mut reply = json!({"total": total, "ungrouped": ungrouped, "tags": tags, "sites": sites});
-    if kind
-        .split(',')
-        .all(|kind| matches!(kind, "doc" | "document" | "output"))
-    {
+    if kind.split(',').all(artifact::is_kind) {
         let mut menu = query.clone();
         menu.artifact_type = None;
         let (clauses, args) = query::filters(&menu, "");

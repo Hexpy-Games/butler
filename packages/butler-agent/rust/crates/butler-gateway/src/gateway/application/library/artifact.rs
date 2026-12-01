@@ -8,6 +8,10 @@ use std::collections::HashMap;
 /// The 종류 values in menu order.
 pub(super) const TYPES: [&str; 5] = ["document", "image", "video", "page", "other"];
 
+pub(super) fn is_kind(kind: &str) -> bool {
+    matches!(kind, "doc" | "document" | "output")
+}
+
 /// The 종류 of Library row `l`, NULL for kinds that are not artifacts. A specific MIME type decides; a generic one
 /// (none, application/octet-stream, text/plain) defers to the name's extension. Editable documents are markdown,
 /// published outputs are web pages; files use their stored MIME type and name.

@@ -1,6 +1,6 @@
 //! Filtered, sorted keyset pages over indexed Library columns.
 use super::AppStorageError;
-use super::artifact::TYPE_SQL;
+use super::artifact::{TYPE_SQL, is_kind};
 use super::item::{self, sql};
 use butler_core::search_text::analyze_search_query;
 use rusqlite::Connection;
@@ -109,8 +109,17 @@ fn statement(query: &AppLibraryQuery, terms: &str, limit: usize) -> (String, Vec
     } else {
         "browser_library_fts JOIN browser_library l ON l.rowid=browser_library_fts.rowid"
     };
+    let type_column = if query
+        .kind
+        .as_deref()
+        .is_some_and(|kinds| kinds.split(',').any(is_kind))
+    {
+        TYPE_SQL
+    } else {
+        "NULL"
+    };
     let mut sql_text = format!(
-        "SELECT CASE WHEN d.id IS NULL THEN l.payload ELSE json_set(l.payload,'$.author',r.author,'$.updatedAt',d.updated_at) END,l.created_at,l.id,l.title_key,l.site,{TYPE_SQL} FROM {from}"
+        "SELECT CASE WHEN d.id IS NULL THEN l.payload ELSE json_set(l.payload,'$.author',r.author,'$.updatedAt',d.updated_at) END,l.created_at,l.id,l.title_key,l.site,{type_column} FROM {from}"
     );
     sql_text.push_str(" LEFT JOIN documents d ON d.id=l.id LEFT JOIN document_revisions r ON r.document_id=d.id AND r.rev=d.head_rev");
     let (mut clauses, mut args) = filters(query, terms);
