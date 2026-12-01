@@ -1,5 +1,8 @@
 //! App SQLite owns upload rows and download identity; file I/O stays in its required port.
 
+use std::io::Read;
+
+use bytes::Bytes;
 use rusqlite::{Connection, OptionalExtension, params};
 
 use super::{
@@ -9,6 +12,25 @@ use super::{
 use crate::gateway::application::storage::AppStorageCode;
 use crate::gateway::{AppFileWrite, ApplicationFuture, MessageFileRef};
 use butler_core::public_text::trim_js_whitespace;
+
+impl AppFileDownload {
+    pub(in crate::gateway) async fn into_bytes(
+        self,
+    ) -> Result<(MessageFileRef, Bytes), GatewayApplicationError> {
+        let Self {
+            file, mut content, ..
+        } = self;
+        let bytes = tokio::task::spawn_blocking(move || {
+            let mut bytes = Vec::new();
+            content.read_to_end(&mut bytes)?;
+            Ok::<_, std::io::Error>(Bytes::from(bytes))
+        })
+        .await
+        .map_err(GatewayApplicationError::internal_from)?
+        .map_err(GatewayApplicationError::internal_from)?;
+        Ok((file, bytes))
+    }
+}
 
 impl AppApplication {
     pub(super) fn message_file_origin_owned(
@@ -71,8 +93,12 @@ impl AppApplication {
     ) -> Result<AppFileDownload, GatewayApplicationError> {
         let row = self.message_file_row(id).await?;
         let file = read_model::message_file_ref(&row).map_err(app_error)?;
-        let bytes = self.dependencies.message_files.read_original(row).await?;
-        Ok(AppFileDownload { file, bytes })
+        let (content, size) = self.dependencies.message_files.open_original(row).await?;
+        Ok(AppFileDownload {
+            file,
+            content,
+            size,
+        })
     }
     pub(super) async fn message_file_metadata(
         &self,

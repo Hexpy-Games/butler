@@ -178,8 +178,13 @@ async fn stored(
     file_id: String,
     original: Option<PathBuf>,
 ) -> Result<Target, HttpError> {
-    let download = state.application.download_message_file(file_id).await?;
-    prepare_copy(root, download.file.safe_name, download.bytes, original).await
+    let (file, bytes) = state
+        .application
+        .download_message_file(file_id)
+        .await?
+        .into_bytes()
+        .await?;
+    prepare_copy(root, file.safe_name, bytes, original).await
 }
 
 async fn prepare_copy(

@@ -13,6 +13,7 @@ mod migration;
 mod open_original;
 mod opened_files;
 mod paths;
+mod ranges;
 mod requires_e2e_fixtures;
 mod security;
 mod session_results;
