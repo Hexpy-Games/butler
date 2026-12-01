@@ -22,7 +22,7 @@ export type LibraryPreviewSource = { kind: "page"; url: string } | { kind: "text
 interface BrowserBridge {
   onFrame: (tabId: string, handler: (frame: BrowserFrame) => void, widthPx?: number) => () => void;
   call: (op: string, input?: unknown) => Promise<unknown>;
-  libraryPreview?: (input: { key: string; source: LibraryPreviewSource }) => Promise<{ src: string | null }>;
+  libraryPreview?: (input: { key: string; source: LibraryPreviewSource }) => Promise<{ src: string | null; unrenderable?: true }>;
   subscribe: (handler: (state: BrowserSnapshot) => void) => () => void;
   onPointer: (handler: (point: { x: number; y: number } | null) => void) => () => void;
   onElementDrag: (handler: (event: ElementDragEvent) => void) => () => void;

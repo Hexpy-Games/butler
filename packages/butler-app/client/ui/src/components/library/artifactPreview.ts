@@ -70,12 +70,13 @@ export function useArtifactPreview(item: LibraryItem): string | undefined {
       const key = Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, "0")).join("");
       if (!active || failed.has(key)) return;
       if (!previews.has(key) && !pending.has(key)) {
-        const result = previewSource(item, kind, mime).then(source => request({ key, source })).then(result => result.src ?? undefined).catch(() => undefined);
-        pending.set(key, result.then(src => {
+        const result = previewSource(item, kind, mime).then(source => request({ key, source })).catch(() => undefined);
+        pending.set(key, result.then(result => {
           pending.delete(key);
-          if (src) previews.set(key, src); else failed.add(key);
+          if (result?.src) previews.set(key, result.src);
+          else if (result?.unrenderable === true) failed.add(key);
           if (previews.size > 300) previews.delete(previews.keys().next().value!);
-          return src;
+          return result?.src ?? undefined;
         }));
       }
       const src = previews.get(key) ?? await pending.get(key);
