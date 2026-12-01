@@ -3,6 +3,9 @@ import { createVisitQueue } from "./history.mjs";
 import { checkOutput, closeOutputChecks } from "./output-check.mjs";
 import { closeReaderRenders, renderReader } from "./reader-render.mjs";
 
+let knownContentOrigin = null;
+export const contentOrigin = () => knownContentOrigin;
+
 // Dedicated main-only SSE. Credentials and page diagnostics never reach a renderer.
 // `onClosed` (the hidden host): a lost channel ends the host instead of reconnecting.
 export function createBrowserHost({ fetch, adminCredential, executeBrowser, resetBrowser, snapshot, enabled = () => true, onClosed, stillDirectory, replayDirectories, onStillDelivered }) {
@@ -32,6 +35,7 @@ export function createBrowserHost({ fetch, adminCredential, executeBrowser, rese
     try {
       const response = await request("/internal/browser-host");
       if (!response.ok) throw new Error("host_unavailable");
+      knownContentOrigin = response.headers.get("x-butler-content-origin");
       await flushState();
       await history.flush();
       void stills.connect().catch(() => {});

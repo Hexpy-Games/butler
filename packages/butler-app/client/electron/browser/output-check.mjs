@@ -28,11 +28,19 @@ export function allowed(url, origin, frame = true) {
 }
 
 export function guard(contents, partition, origin, denied) {
+  guardContents(contents, origin, denied);
+  guardPartition(partition, origin, denied);
+}
+
+export function guardContents(contents, origin, denied) {
   const navigate = (event, url) => {
     if (!allowed(event.url ?? url, origin)) { event.preventDefault(); denied(); }
   };
   for (const event of ["will-navigate", "will-frame-navigate", "will-redirect"]) contents.on(event, navigate);
   contents.setWindowOpenHandler(() => { denied(); return { action: "deny" }; });
+}
+
+export function guardPartition(partition, origin, denied) {
   partition.setPermissionRequestHandler((_wc, _permission, callback) => callback(false));
   partition.setPermissionCheckHandler(() => false);
   partition.on("will-download", event => event.preventDefault());

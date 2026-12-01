@@ -2,8 +2,9 @@ import { mkdir, readdir, readFile, rename, rm, stat, writeFile } from "node:fs/p
 import { tmpdir } from "node:os";
 import { extname, join } from "node:path";
 import { app, BrowserWindow, nativeImage, session } from "electron";
+import { contentOrigin } from "./host-channel.mjs";
 import { configureWebSession } from "./identity.mjs";
-import { allowed, guard, outputWindowOptions } from "./output-check.mjs";
+import { allowed, guardContents, guardPartition, outputWindowOptions } from "./output-check.mjs";
 import { loadOutsideNavigation } from "./settled-load.mjs";
 
 const KEY = /^[a-f0-9]{64}$/;
@@ -19,6 +20,8 @@ const inFlight = new Map();
 const waiting = [];
 let active = 0;
 let cacheWrites = Promise.resolve();
+let cacheBytes = null;
+let pageSession;
 let textSession;
 
 /** One session for every text page: no network but data: URLs, no downloads. */
@@ -32,7 +35,17 @@ function textPartition() {
 
 async function capture(source, origin) {
   const page = source.kind === "page";
-  const partition = page ? session.fromPartition(`butler-preview-${crypto.randomUUID()}`, { cache: false }) : textPartition();
+  if (page) {
+    if (origin !== contentOrigin()) return null;
+    if (pageSession?.origin !== origin) {
+      // Electron retains sessions by name, so an origin change needs a fresh partition name.
+      const name = pageSession ? `butler-preview-page-${crypto.randomUUID()}` : "butler-preview-page";
+      const partition = session.fromPartition(name, { cache: false });
+      guardPartition(partition, origin, () => {});
+      pageSession = { origin, partition };
+    }
+  }
+  const partition = page ? pageSession.partition : textPartition();
   const host = new BrowserWindow({
     ...outputWindowOptions, width: page ? 1280 : 800, height: page ? 960 : 1000,
     webPreferences: { ...outputWindowOptions.webPreferences, session: partition, javascript: page },
@@ -43,7 +56,7 @@ async function capture(source, origin) {
   try {
     const render = async () => {
       if (page) {
-        guard(contents, partition, origin, () => { denied = true; });
+        guardContents(contents, origin, () => { denied = true; });
         await new Promise(resolve => setTimeout(resolve, 0));
         await configureWebSession(partition);
         if (host.isDestroyed()) return null;
@@ -95,41 +108,53 @@ async function fileThumbnail({ url, name }) {
   }
 }
 
-async function storePreview(folder, path, jpeg) {
+async function storePreview(folder, path, bytes) {
   const temporary = join(folder, `${crypto.randomUUID()}.tmp`);
   await mkdir(folder, { recursive: true });
   try {
-    await writeFile(temporary, jpeg);
+    await writeFile(temporary, bytes);
     await rename(temporary, path);
   } finally {
     await rm(temporary, { force: true });
   }
+  if (cacheBytes !== null) {
+    cacheBytes += bytes.length;
+    if (cacheBytes <= CACHE_LIMIT) return;
+  }
   const entries = await readdir(folder, { withFileTypes: true });
-  const files = await Promise.all(entries.filter(entry => entry.isFile() && /^[a-f0-9]{64}\.jpg$/.test(entry.name))
+  const files = await Promise.all(entries.filter(entry => entry.isFile() && /^[a-f0-9]{64}\.(jpg|png)$/.test(entry.name))
     .map(async entry => { const path = join(folder, entry.name); return { path, info: await stat(path) }; }));
-  let total = files.reduce((sum, { info }) => sum + info.size, 0);
+  cacheBytes = files.reduce((sum, { info }) => sum + info.size, 0);
+  if (cacheBytes <= CACHE_LIMIT) return;
   for (const { path, info } of files.sort((a, b) => a.info.mtimeMs - b.info.mtimeMs)) {
-    if (total <= CACHE_LIMIT) break;
+    if (cacheBytes <= CACHE_LIMIT) break;
     await rm(path, { force: true });
-    total -= info.size;
+    cacheBytes -= info.size;
   }
 }
 
 async function preview(key, source, origin) {
   const folder = join(app.getPath("userData"), "library-previews");
-  const path = join(folder, `${key}.jpg`);
-  const cached = await readFile(path).catch(() => null);
-  if (cached?.length) return { src: `data:image/jpeg;base64,${cached.toString("base64")}` };
+  for (const [ext, mime] of [["jpg", "jpeg"], ["png", "png"]]) {
+    const cached = await readFile(join(folder, `${key}.${ext}`)).catch(() => null);
+    if (cached?.length) return { src: `data:image/${mime};base64,${cached.toString("base64")}` };
+  }
   if (active < 2) active++;
   else await new Promise(resolve => waiting.push(resolve));
   try {
     const image = await (source.kind === "file" ? fileThumbnail(source) : capture(source, origin));
     if (!image || image.isEmpty()) return { src: null };
-    const jpeg = (image.getSize().width > 480 ? image.resize({ width: 480 }) : image).toJPEG(80);
-    if (!jpeg.length) return { src: null };
-    cacheWrites = cacheWrites.then(() => storePreview(folder, path, jpeg)).catch(() => {});
+    const thumbnail = image.getSize().width > 480 ? image.resize({ width: 480 }) : image;
+    const bitmap = thumbnail.toBitmap();
+    let alpha = 3;
+    while (alpha < bitmap.length && bitmap[alpha] === 255) alpha += 4;
+    const transparent = alpha < bitmap.length;
+    const bytes = transparent ? thumbnail.toPNG() : thumbnail.toJPEG(80);
+    if (!bytes.length) return { src: null };
+    const path = join(folder, `${key}.${transparent ? "png" : "jpg"}`);
+    cacheWrites = cacheWrites.then(() => storePreview(folder, path, bytes)).catch(() => {});
     await cacheWrites;
-    return { src: `data:image/jpeg;base64,${jpeg.toString("base64")}` };
+    return { src: `data:image/${transparent ? "png" : "jpeg"};base64,${bytes.toString("base64")}` };
   } catch {
     return { src: null };
   } finally {
@@ -143,7 +168,7 @@ export function libraryPreview(input, serverUrl) {
   const { key, source } = input ?? {};
   const url = typeof source?.url === "string" ? URL.parse(source.url) : null;
   const origin = url?.origin;
-  const valid = source?.kind === "page" ? origin?.startsWith("http://127.0.0.1:") && allowed(source.url, origin)
+  const valid = source?.kind === "page" ? origin != null && origin === contentOrigin() && allowed(source.url, origin)
     : source?.kind === "text" ? typeof source.html === "string" && source.html.length <= 200_000
     : source?.kind === "file" && url?.origin === URL.parse(serverUrl)?.origin && typeof source.name === "string";
   if (typeof key !== "string" || !KEY.test(key) || !valid) throw new Error("invalid_preview");
