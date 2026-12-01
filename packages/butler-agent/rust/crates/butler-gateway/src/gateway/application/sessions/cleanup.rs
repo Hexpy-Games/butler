@@ -1,4 +1,4 @@
-//! Post-commit cleanup debt, recovered only at startup or a deletion/archive.
+//! Post-commit cleanup debt, recovered only at startup or before a deletion/archive.
 use super::super::{
     AppApplication, AppAssetCommand, GatewayApplicationError, app_error, canon, canon_queue,
     storage::AppStorageError,
@@ -17,8 +17,7 @@ async fn complete(app: &AppApplication, session_id: String) -> Result<(), Gatewa
     complete_locked(app, session_id, &guard).await
 }
 
-/// Mutations keep this same lock from the archive/unarchive commit through
-/// cleanup. A replay cannot remove outputs belonging to a newly unarchived turn.
+/// Permanent deletion keeps this same lock from its commit through cleanup.
 pub(super) async fn complete_locked(
     app: &AppApplication,
     session_id: String,
@@ -29,16 +28,14 @@ pub(super) async fn complete_locked(
         .storage
         .read(move |db| {
             db.query_row(
-                "SELECT d.kind,d.session_hint,COALESCE(c.archived,0),d.generation \
-                 FROM app_session_delete_cleanups d LEFT JOIN chats c ON c.id=d.session_id \
-                 WHERE d.session_id=?1",
+                "SELECT kind,session_hint,generation FROM app_session_delete_cleanups \
+                 WHERE session_id=?1",
                 [id],
                 |row| {
                     Ok((
                         row.get::<_, String>(0)?,
                         row.get::<_, Option<String>>(1)?,
-                        row.get::<_, bool>(2)?,
-                        row.get::<_, i64>(3)?,
+                        row.get::<_, i64>(2)?,
                     ))
                 },
             )
@@ -47,17 +44,12 @@ pub(super) async fn complete_locked(
         })
         .await
         .map_err(app_error)?;
-    let Some((kind, hint, archived, generation)) = record else {
+    let Some((kind, hint, generation)) = record else {
         return Ok(());
     };
     let results = match (kind.as_str(), hint) {
-        ("archive", _) if !archived => {
-            return clear_record(app, session_id, kind, generation).await;
-        }
-        ("archive", _) => vec![(
-            "outputs",
-            app.collect_session_outputs(session_id.clone()).await,
-        )],
+        // Older versions recorded archive debt. Archiving keeps outputs, so there is none.
+        ("archive", _) => return clear_record(app, session_id, kind, generation).await,
         ("delete", Some(hint)) => delete_steps(app, session_id.clone(), hint).await,
         _ => return Err(GatewayApplicationError::internal()),
     };

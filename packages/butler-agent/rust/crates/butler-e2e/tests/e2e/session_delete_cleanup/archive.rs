@@ -1,4 +1,4 @@
-//! Archive cleanup debt must not survive unarchive and touch new outputs.
+//! Archiving keeps published pages; older archive debt never collects them.
 use super::*;
 
 #[derive(Clone, Copy, Debug)]
@@ -10,164 +10,40 @@ enum Archive {
 
 const ROUTES: [Archive; 3] = [Archive::Post, Archive::Patch, Archive::Delete];
 
-async fn fail_archive(s: &Scenario, chat: &str, route: Archive) -> Result<(), HarnessError> {
+async fn archive(s: &Scenario, chat: &str, route: Archive) -> Result<(), HarnessError> {
     let path = format!("/sessions/{chat}");
     let reply = match route {
         Archive::Post => s.gw.post(&format!("{path}/archive"), json!({})).await?,
         Archive::Patch => s.gw.patch(&path, json!({"archived":true})).await?,
         Archive::Delete => s.gw.delete(&path).await?,
     };
-    assert_eq!(reply.status, 500, "{route:?}: {reply:?}");
-    let db = app(s)?;
-    assert!(
-        db.query_row("SELECT archived FROM chats WHERE id=?1", [chat], |r| {
-            r.get::<_, bool>(0)
-        })?
-    );
-    let pending: i64 = db.query_row(
-        "SELECT count(*) FROM app_session_delete_cleanups WHERE session_id=?1",
-        [chat],
-        |r| r.get(0),
-    )?;
-    assert_eq!(pending, 1, "archive cleanup must be recorded durably");
-    assert_eq!(kind(s, chat)?, "archive");
-    assert_eq!(count(&*outputs(s)?, "outputs"), 1);
-    Ok(())
-}
-
-fn kind(s: &Scenario, chat: &str) -> Result<String, HarnessError> {
-    Ok(app(s)?.query_row(
-        "SELECT kind FROM app_session_delete_cleanups WHERE session_id=?1",
-        [chat],
-        |r| r.get(0),
-    )?)
-}
-
-fn assert_outputs_gone(s: &Scenario, fixture: &Deleted) -> Result<(), HarnessError> {
-    let db = outputs(s)?;
-    assert_eq!(count(&db, "outputs"), 0);
-    assert_eq!(count(&db, "output_refs"), 0);
-    let root = s.sandbox.data.join("outputs");
-    assert!(
-        !root
-            .join("manifests")
-            .join(format!("{}.json", fixture.output))
-            .exists()
-    );
-    assert!(
-        !root
-            .join("sessions")
-            .join(format!("{:x}", Sha256::digest(fixture.chat.as_bytes())))
-            .exists()
-    );
-    assert_eq!(count(&*app(s)?, "app_session_delete_cleanups"), 0);
+    assert_eq!(reply.status, 200, "{route:?}: {reply:?}");
     Ok(())
 }
 
 #[tokio::test]
-async fn failed_archive_cleanup_recovers_on_restart() -> Result<(), HarnessError> {
+async fn older_archive_records_never_collect_outputs() -> Result<(), HarnessError> {
     butler_e2e::gate!();
-    for route in ROUTES {
-        let mut s = setup("ARCHIVE-CLEANUP-RESTART")?.start().await?;
-        let fixture = inject(&mut s).await?;
-        fail_archive(&s, &fixture.chat, route).await?;
-        s.agent.terminate().await?;
-        outputs(&s)?.execute_batch("DROP TRIGGER fail_delete")?;
-        s.gw = s.agent.start_again().await?;
-        assert_outputs_gone(&s, &fixture)?;
-        assert!(app(&s)?.query_row(
-            "SELECT archived FROM chats WHERE id=?1",
-            [&fixture.chat],
-            |r| r.get::<_, bool>(0)
-        )?);
-        // Archive preserves continuity and message-file ownership.
-        assert!(fixture.summary.exists());
-        assert!(fixture.upload.exists());
-        assert!(fixture.asset.exists());
-        s.finish().await?;
+    enum ChatState {
+        Live,
+        Archived,
+        Missing,
     }
-    Ok(())
-}
-
-#[tokio::test]
-async fn unarchive_cancels_pending_archive_cleanup() -> Result<(), HarnessError> {
-    butler_e2e::gate!();
-    for route in ROUTES {
-        let mut s = setup("ARCHIVE-CLEANUP-CANCEL")?.start().await?;
-        let fixture = inject(&mut s).await?;
-        fail_archive(&s, &fixture.chat, route).await?;
-        outputs(&s)?.execute_batch("DROP TRIGGER fail_delete")?;
-        let reply =
-            s.gw.patch(
-                &format!("/sessions/{}", fixture.chat),
-                json!({"archived":false}),
-            )
-            .await?;
-        assert_eq!(reply.status, 200, "{reply:?}");
-        assert_eq!(count(&*app(&s)?, "app_session_delete_cleanups"), 0);
-        let (turn_id, turn) = s.turn(&fixture.chat, "Fix").await?;
-        assert_eq!(turn["state"], "delivered", "{turn}");
-        let manifest = s
-            .sandbox
-            .data
-            .join("outputs/manifests")
-            .join(format!("{}.json", fixture.output));
-        let published: serde_json::Value = serde_json::from_slice(&std::fs::read(&manifest)?)?;
-        assert_eq!(
-            published["turn_id"], turn_id,
-            "new turn must publish output"
-        );
-        assert_ne!(
-            published["revisions"].as_array().unwrap().as_slice(),
-            &[] as &[serde_json::Value]
-        );
-        s.agent.terminate().await?;
-        s.gw = s.agent.start_again().await?;
-        let actual: serde_json::Value = serde_json::from_slice(&std::fs::read(&manifest)?)?;
-        assert_eq!(actual, published);
-        assert_eq!(count(&*outputs(&s)?, "outputs"), 1);
-        assert!(
-            s.sandbox
-                .data
-                .join("outputs/manifests")
-                .join(format!("{}.json", fixture.output))
-                .exists()
-        );
-        assert_eq!(count(&*app(&s)?, "app_session_delete_cleanups"), 0);
-        s.finish().await?;
-    }
-    Ok(())
-}
-
-#[tokio::test]
-async fn delete_supersedes_pending_archive_cleanup() -> Result<(), HarnessError> {
-    butler_e2e::gate!();
-    let mut s = setup("ARCHIVE-CLEANUP-DELETE")?.start().await?;
-    let fixture = inject(&mut s).await?;
-    fail_archive(&s, &fixture.chat, Archive::Post).await?;
-    fail_delete(&s, &fixture).await?;
-    assert_eq!(kind(&s, &fixture.chat)?, "delete");
-    s.agent.terminate().await?;
-    outputs(&s)?.execute_batch("DROP TRIGGER fail_delete")?;
-    s.gw = s.agent.start_again().await?;
-    recovered(&s, &fixture)?;
-    s.finish().await
-}
-
-#[tokio::test]
-async fn stale_archive_records_never_collect_live_or_missing_chat_outputs()
--> Result<(), HarnessError> {
-    butler_e2e::gate!();
-    for missing in [false, true] {
+    for state in [ChatState::Live, ChatState::Archived, ChatState::Missing] {
         let mut s = setup("ARCHIVE-CLEANUP-STALE")?.start().await?;
         let fixture = inject(&mut s).await?;
         s.agent.terminate().await?;
         outputs(&s)?.execute_batch("DROP TRIGGER fail_delete")?;
         let db = app(&s)?;
-        if missing {
-            db.execute("DELETE FROM chats WHERE id=?1", [&fixture.chat])?;
+        match state {
+            ChatState::Live => {}
+            ChatState::Archived => {
+                db.execute("UPDATE chats SET archived=1 WHERE id=?1", [&fixture.chat])?;
+            }
+            ChatState::Missing => {
+                db.execute("DELETE FROM chats WHERE id=?1", [&fixture.chat])?;
+            }
         }
-        // Simulate a stale recovery record independently of mutation cancellation.
         db.execute(
             "INSERT INTO app_session_delete_cleanups(session_id,kind) VALUES(?1,'archive')",
             [&fixture.chat],
@@ -188,6 +64,90 @@ async fn stale_archive_records_never_collect_live_or_missing_chat_outputs()
 }
 
 #[tokio::test]
+async fn archive_keeps_published_pages() -> Result<(), HarnessError> {
+    butler_e2e::gate!();
+    for route in ROUTES {
+        let mut s = setup("ARCHIVE-KEEPS-PAGES")?.start().await?;
+        let chat = chat(&s).await?;
+        for prompt in ["Publish", "Fix"] {
+            let (_, turn) = s.turn(&chat, prompt).await?;
+            assert_eq!(turn["state"], "delivered", "{turn}");
+        }
+        let db = outputs(&s)?;
+        let output: String =
+            db.query_row("SELECT id FROM outputs WHERE session=?1", [&chat], |row| {
+                row.get(0)
+            })?;
+        let root = s.sandbox.data.join("outputs");
+        let path = root.join("manifests").join(format!("{output}.json"));
+        let manifest = std::fs::read(&path)?;
+        let parsed: serde_json::Value = serde_json::from_slice(&manifest)?;
+        let revisions = parsed["revisions"].as_array().unwrap();
+        assert_eq!(revisions.len(), 2);
+
+        archive(&s, &chat, route).await?;
+        page_kept(&s, &output, &manifest).await?;
+        s.agent.terminate().await?;
+        s.gw = s.agent.start_again().await?;
+        page_kept(&s, &output, &manifest).await?;
+        let reply =
+            s.gw.patch(&format!("/sessions/{chat}"), json!({"archived":false}))
+                .await?;
+        assert_eq!(reply.status, 200, "{reply:?}");
+        page_kept(&s, &output, &manifest).await?;
+
+        let reply =
+            s.gw.delete(&format!("/sessions/{chat}?permanent=true"))
+                .await?;
+        assert_eq!(reply.status, 200, "{reply:?}");
+        let remaining: i64 = db.query_row(
+            "SELECT count(*) FROM outputs WHERE session=?1",
+            [&chat],
+            |row| row.get(0),
+        )?;
+        assert_eq!(remaining, 0);
+        assert!(!path.exists());
+        for revision in revisions {
+            for sha in revision["files"].as_object().unwrap().values() {
+                let sha = sha.as_str().unwrap();
+                assert!(!root.join("blobs").join(&sha[..2]).join(sha).exists());
+            }
+        }
+        s.finish().await?;
+    }
+    Ok(())
+}
+
+async fn page_kept(s: &Scenario, output: &str, manifest: &[u8]) -> Result<(), HarnessError> {
+    let root = s.sandbox.data.join("outputs");
+    let path = root.join("manifests").join(format!("{output}.json"));
+    assert_eq!(std::fs::read(path)?, manifest);
+    let parsed: serde_json::Value = serde_json::from_slice(manifest)?;
+    for revision in parsed["revisions"].as_array().unwrap() {
+        for sha in revision["files"].as_object().unwrap().values() {
+            let sha = sha.as_str().unwrap();
+            assert!(root.join("blobs").join(&sha[..2]).join(sha).is_file());
+        }
+    }
+    let view = s.gw.get(&format!("/outputs/{output}/view")).await?;
+    assert_eq!(view.status, 200);
+    let response = reqwest::get(view.data()["url"].as_str().unwrap()).await?;
+    assert_eq!(response.status(), 200);
+    assert!(response.text().await?.contains("Fixed"));
+    let library = s.gw.get("/library?kind=output").await?;
+    assert_eq!(library.status, 200);
+    let item_id = format!("output-{output}");
+    assert!(
+        library.data()["items"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|item| item["id"] == item_id)
+    );
+    Ok(())
+}
+
+#[tokio::test]
 async fn next_archive_recovers_previous_cleanup() -> Result<(), HarnessError> {
     butler_e2e::gate!();
     for route in ROUTES {
@@ -196,13 +156,7 @@ async fn next_archive_recovers_previous_cleanup() -> Result<(), HarnessError> {
         fail_delete(&s, &fixture).await?;
         outputs(&s)?.execute_batch("DROP TRIGGER fail_delete")?;
         let other = chat(&s).await?;
-        let path = format!("/sessions/{other}");
-        let reply = match route {
-            Archive::Post => s.gw.post(&format!("{path}/archive"), json!({})).await?,
-            Archive::Patch => s.gw.patch(&path, json!({"archived":true})).await?,
-            Archive::Delete => s.gw.delete(&path).await?,
-        };
-        assert_eq!(reply.status, 200, "{reply:?}");
+        archive(&s, &other, route).await?;
         recovered(&s, &fixture)?;
         s.finish().await?;
     }
