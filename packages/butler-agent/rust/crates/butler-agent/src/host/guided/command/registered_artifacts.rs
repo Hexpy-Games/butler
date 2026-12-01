@@ -10,7 +10,7 @@ use serde_json::{Map, Value};
 
 use butler_platform::secure_fs::{MAX_RESULT_FILE_BYTES, MAX_RESULT_TOTAL_BYTES};
 
-use super::artifacts::{Artifact, SpaceRefused};
+use super::artifacts::{Artifact, MAX_ARTIFACTS, SpaceRefused};
 
 pub(super) use git::{GitSnapshot, snapshot};
 
@@ -38,6 +38,7 @@ pub(super) fn publish(
         .iter()
         .map(|file| file.size_bytes)
         .filter(|&size| size <= MAX_RESULT_FILE_BYTES)
+        .take(MAX_ARTIFACTS)
         .sum::<u64>();
     if needed > MAX_RESULT_TOTAL_BYTES {
         return RegisteredArtifacts {

@@ -69,15 +69,15 @@ pub(super) fn declared(
                     error = Some(SpaceRefused { needed });
                     return None;
                 }
-                Err(Stop::Failed) => return None,
+                Err(Stop::Failed) => {}
             }
         }
-        // Published files are content-addressed and may be in use by another
-        // command. Leave completed renames in place if a later one fails.
         let mut labels = HashSet::new();
         let mut artifacts = Vec::new();
         for (source, temp, hash, size) in staged {
-            let artifact = publish_file(&root, &source, &temp, hash, size, inventory)?;
+            let Some(artifact) = publish_file(&root, &source, &temp, hash, size, inventory) else {
+                continue;
+            };
             if labels.insert(artifact.path.clone()) {
                 artifacts.push(artifact);
             }
@@ -217,6 +217,8 @@ fn verified_source(
     Some((path.to_path_buf(), file, size))
 }
 
+// Published files are content-addressed and may be in use by another
+// command. Leave completed renames in place if a later one fails.
 fn publish_file(
     root: &Path,
     source: &Path,

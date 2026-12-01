@@ -15,7 +15,7 @@ use butler_platform::secure_fs;
 
 const MAX_FILES: usize = 20_000;
 const MAX_DEPTH: usize = 8;
-const MAX_ARTIFACTS: usize = 12;
+pub(super) const MAX_ARTIFACTS: usize = 12;
 
 #[derive(Clone, Debug, Serialize)]
 pub(super) struct Artifact {

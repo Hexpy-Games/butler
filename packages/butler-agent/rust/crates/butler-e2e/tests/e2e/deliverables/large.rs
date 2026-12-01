@@ -210,7 +210,10 @@ async fn large_results_deliver_and_a_full_delivery_space_is_refused() -> Result<
 #[tokio::test]
 async fn command_outputs_over_the_total_are_refused() -> Result<(), HarnessError> {
     butler_e2e::gate!();
-    for access in [Access::FullAccess, Access::Auto] {
+    for (access, state_effect) in [
+        (Access::FullAccess, "read_only"),
+        (Access::Auto, "mutation"),
+    ] {
         let (url, script, server) = stub::start().await?;
         let setup = Setup::new("COMMAND-OUTPUT-TOTAL")?
             .access(access)
@@ -228,7 +231,7 @@ async fn command_outputs_over_the_total_are_refused() -> Result<(), HarnessError
             call(
                 "run_command",
                 json!({"command":"echo finished", "summary":"List command outputs",
-                    "state_effect":"read_only", "output_paths":paths}),
+                    "state_effect":state_effect, "output_paths":paths}),
             ),
             done(),
         ]
@@ -252,7 +255,7 @@ async fn command_outputs_over_the_total_are_refused() -> Result<(), HarnessError
             call(
                 "run_command",
                 json!({"command":"echo finished", "summary":"List command outputs",
-                    "state_effect":"read_only", "output_paths":paths[..11]}),
+                    "state_effect":state_effect, "output_paths":paths[..11]}),
             ),
             done(),
         ]
