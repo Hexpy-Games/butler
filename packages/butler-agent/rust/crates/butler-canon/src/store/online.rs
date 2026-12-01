@@ -5,6 +5,7 @@ use super::*;
 use rusqlite::params;
 use std::collections::HashSet;
 
+mod retain;
 pub mod sql;
 
 /// Plan, 과제 and tag ids, from server responses.
@@ -175,9 +176,10 @@ pub fn forget(tx: &Transaction<'_>, ctx: &Context, project: &str) -> Result<()> 
 /// `stale_spec_drafts` / `settle_panels` calls; settling also removes the 과제's pending step
 /// intents). A running step gets its cancellation recorded (the statement the queue's take path
 /// uses, queue/operations.rs). Cancellation rows are kept, as a local delete keeps them.
-/// App DB rows (conversation links, sidebar order, file refs) go when the relay
-/// publishes the per-과제 deleted events (sessions::canon::epic_deleted, files::replace).
+/// The relay removes App DB conversation links and sidebar order on the deleted events.
+/// File refs stay when the uploader's originals are copied.
 fn wipe(tx: &Transaction<'_>, ctx: &Context, project: &str) -> Result<()> {
+    let copied = retain::copy(tx, ctx, project)?;
     let epics = ids(tx, sql::EPIC_ROWS, project)?;
     let sessions = ids(tx, sql::WIPE_SESSIONS, project)?;
     for id in &epics {
@@ -190,11 +192,10 @@ fn wipe(tx: &Transaction<'_>, ctx: &Context, project: &str) -> Result<()> {
         sql::WIPE_HOLDS,
         sql::WIPE_QUEUE,
         sql::WIPE_WORK_LINKS,
-        sql::WIPE_SESSION_LINKS,
     ] {
         tx.execute(statement, [project])?;
     }
-    tx.execute(sql::WIPE_SPEC_BINDINGS, params![project, ctx.now])?;
+    let unbound = tx.execute(sql::WIPE_SPEC_BINDINGS, params![project, ctx.now])?;
     for session in &sessions {
         tx.execute(sql::WIPE_EMPTY_CHAINS, [session])?;
         let revision: i64 = tx.query_row(sql::QUEUE_HEAD, [session], |r| r.get(0))?;
@@ -209,12 +210,10 @@ fn wipe(tx: &Transaction<'_>, ctx: &Context, project: &str) -> Result<()> {
             tx,
             ctx.now,
             project,
-            json!({"kind":"work","id":id,"revision":0,"origin":"remote","deleted":true,"attachments":[]}),
+            retain::deleted_event(id, copied.is_some()),
         )?;
     }
-    tx.execute(sql::DELETE_PROJECT_EPICS, [project])?;
-    tx.execute(sql::DELETE_PROJECT_PLANS, [project])?;
-    tx.execute(sql::DELETE_PROJECT_TAGS, [project])?;
+    retain::delete(tx, project, copied.as_ref(), unbound)?;
     // `ended` tells the UI the project is no longer online (canonEvents.ts stops gating it).
     changed(
         tx,

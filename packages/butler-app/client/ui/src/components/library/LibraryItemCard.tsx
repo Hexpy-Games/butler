@@ -2,13 +2,12 @@ import { documentKind } from "./documentKinds";
 import { BlockScrap } from "./BlockScrap";
 import { useRef, useState, type MouseEvent } from "react";
 import { appCopy } from "@/app/copy";
-import { notifyStatus } from "@/app/notifications";
 import type { LibraryView } from "@/app/types";
 import { Box, Folder, Globe2, LibraryCard, MessageSquarePlus, DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger, IconButton, MoreHorizontal, PencilLine, Popup, TagIcon, Trash2 } from "@/butler-ds";
-import { libraryImageSource, deleteLibrary, type LibraryItem } from "../browser/libraryStore";
+import { libraryImageSource, type LibraryItem } from "../browser/libraryStore";
 import { goesToChat, openLibraryItem } from "../browser/LibraryItemCard";
 import { hasGroups } from "./libraryApi";
-import { hasWebSource, itemMeta, renameItem } from "./libraryActions";
+import { deleteItem, hasWebSource, itemMeta, renameItem } from "./libraryActions";
 import { startCardDrag, useCardDrag } from "./libraryCardDrag";
 import { useLibraryDialogs } from "./libraryDialogs";
 import { publishable, usePublishingAvailable } from "./publishing";
@@ -30,7 +29,7 @@ export function LibraryItemCard({ item, view, selection, onAttach }: { item: Lib
   const copy = appCopy.library;
   const publishing = appCopy.publishing;
   const available = usePublishingAvailable();
-  const renaming = useRef(false);
+  const renaming = useRef(false), deleting = useRef(false);
   const [editing, setEditing] = useState(false);
   const dragging = useCardDrag((s) => s.items.some((dragged) => dragged.id === item.id));
   const kind = item.kind;
@@ -38,7 +37,6 @@ export function LibraryItemCard({ item, view, selection, onAttach }: { item: Lib
     if ((event.metaKey || event.ctrlKey || event.shiftKey) && selection) { selection.onSelect(!selection.selected, event); return; }
     if (kind === "scrap") openDetail(item, view); else void openLibraryItem(item);
   };
-  const remove = () => void deleteLibrary(item.id).catch(() => notifyStatus(copy.failed, { tone: "error" }));
   const items = [
     { icon: <PencilLine size="sm" />, label: copy.rename, onSelect: () => { renaming.current = true; setEditing(true); } },
     ...(hasGroups(kind) ? [{ icon: <Folder size="sm" />, label: `${copy.groups[kind].moveTo}…`, onSelect: () => useLibraryDialogs.setState({ move: { kind, items: [item] } }) }] : []),
@@ -47,7 +45,7 @@ export function LibraryItemCard({ item, view, selection, onAttach }: { item: Lib
     ...(item.block || documentKind(item) || item.file || item.output || hasWebSource(item) ? [{ icon: <Popup size="sm" />, label: goesToChat(item) ? appCopy.fileViewer.goToChat : appCopy.browser.openSource, onSelect: () => void openLibraryItem(item, true) }] : []),
     ...(available && publishable(item) ? [{ icon: <Globe2 size="sm" />, label: item.published ? publishing.menuPublished : publishing.menuPublish,
       onSelect: () => useLibraryDialogs.setState({ publish: item }) }] : []),
-    { icon: <Trash2 size="sm" />, label: copy.deleteItem, variant: "destructive" as const, onSelect: remove },
+    { icon: <Trash2 size="sm" />, label: copy.deleteItem, variant: "destructive" as const, onSelect: () => { deleting.current = true; } },
   ];
   return (
     <Box data-library-item={item.id} data-butler-link={hasWebSource(item) ? item.url : undefined}><LibraryCard title={item.title} tag={item.block ? appCopy.conversation.answerBlocks.block : KIND_TAG()[kind]} meta={itemMeta(item)} tags={item.tags ?? []}
@@ -56,8 +54,11 @@ export function LibraryItemCard({ item, view, selection, onAttach }: { item: Lib
       onSelectedChange={selection?.onSelect} dragging={dragging}
       onDragPointerDown={(event) => startCardDrag(event, () => selection?.selected ? selection.dragItems() : [item])}
       editing={editing ? { value: item.title, label: copy.name, onCommit: (title) => { setEditing(false); void renameItem(item, title); }, onCancel: () => setEditing(false) } : undefined}
-      menu={<DropdownMenu><DropdownMenuTrigger asChild><IconButton label={appCopy.browser.more}><MoreHorizontal size="sm" /></IconButton></DropdownMenuTrigger>
-        <DropdownMenuContent align="end" onCloseAutoFocus={(event) => { if (renaming.current) { event.preventDefault(); renaming.current = false; } }}>
+      menu={<DropdownMenu onOpenChange={(open) => { if (open) deleting.current = false; }}><DropdownMenuTrigger asChild><IconButton label={appCopy.browser.more}><MoreHorizontal size="sm" /></IconButton></DropdownMenuTrigger>
+        <DropdownMenuContent align="end" onCloseAutoFocus={(event) => {
+          if (renaming.current) { event.preventDefault(); renaming.current = false; }
+          if (deleting.current) { deleting.current = false; queueMicrotask(() => void deleteItem(item)); }
+        }}>
           {items.map((action) => <DropdownMenuItem key={action.label} variant={"variant" in action ? action.variant : undefined} onSelect={action.onSelect}>{action.icon}{action.label}</DropdownMenuItem>)}
         </DropdownMenuContent></DropdownMenu>} /></Box>
   );

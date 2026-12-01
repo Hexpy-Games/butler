@@ -318,7 +318,7 @@ async fn perf_published_outputs_idle_ten_minutes_without_writes() -> Result<(), 
 }
 
 #[tokio::test]
-async fn archive_collects_only_unreferenced_output_blobs() -> Result<(), HarnessError> {
+async fn permanent_delete_collects_only_unreferenced_output_blobs() -> Result<(), HarnessError> {
     butler_e2e::gate!();
     let s = Setup::new("OUTPUT-GC")?
         .stub_cassette(stub::cassette()?)
@@ -340,10 +340,10 @@ async fn archive_collects_only_unreferenced_output_blobs() -> Result<(), Harness
     let (turn, _) = s.turn(&second_id, "Publish").await?;
     let second_output = result(&s, &turn);
     assert_eq!(second_output["new_blobs"], 0);
-    let archived =
-        s.gw.post(&format!("/sessions/{first_id}/archive"), json!({}))
+    let deleted =
+        s.gw.delete(&format!("/sessions/{first_id}?permanent=true"))
             .await?;
-    assert_eq!(archived.status, 200, "{}", archived.text);
+    assert_eq!(deleted.status, 200, "{}", deleted.text);
     assert_eq!(blob_count(&s.sandbox.data.join("outputs/blobs")), 2);
     let survivor = s.gw.get(second_output["view"].as_str().unwrap()).await?;
     assert_eq!(survivor.status, 200);
@@ -353,10 +353,10 @@ async fn archive_collects_only_unreferenced_output_blobs() -> Result<(), Harness
             .status(),
         200
     );
-    let archived =
-        s.gw.post(&format!("/sessions/{second_id}/archive"), json!({}))
+    let deleted =
+        s.gw.delete(&format!("/sessions/{second_id}?permanent=true"))
             .await?;
-    assert_eq!(archived.status, 200, "{}", archived.text);
+    assert_eq!(deleted.status, 200, "{}", deleted.text);
     assert_eq!(blob_count(&s.sandbox.data.join("outputs/blobs")), 0);
     s.finish().await
 }

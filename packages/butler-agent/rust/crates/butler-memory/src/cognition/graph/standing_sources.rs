@@ -33,12 +33,6 @@ const PASS_ROWS: &str = "SELECT n.created_at AS a, n.id AS i,
 const PASS_RANGE: &str = "AND (n.created_at, n.id) > (:from_at, :from_id)
     AND (n.created_at, n.id) <= (:to_at, :to_id) GROUP BY c.node_id";
 
-const USER_MENTIONS: &str = "(SELECT COUNT(DISTINCT ev.episode_id) FROM edges s
-    JOIN memory_aliases a1 ON a1.node_id = s.target_node_id
-    JOIN memory_aliases a2 ON a2.folded_key = a1.folded_key
-    JOIN memory_evidence ev ON ev.node_id = a2.node_id
-    WHERE s.source_node_id = i AND s.rel_type = 'has_subject' AND s.status = 'active')";
-
 /// A statement to fold, with its sort key.
 pub(in crate::cognition) struct StandingRow {
     pub time: String,
@@ -46,8 +40,6 @@ pub(in crate::cognition) struct StandingRow {
     pub id: String,
     pub label: String,
     pub statement: String,
-    /// Conversations in which the statement's subject name has come up; 0 when unknown.
-    pub mentions: u64,
     /// The period the speaker gave, as written.
     pub valid_from: Option<String>,
     pub valid_to: Option<String>,
@@ -60,11 +52,7 @@ impl StandingRow {
             .split_whitespace()
             .collect::<Vec<_>>()
             .join(" ");
-        let mut label = self.label.clone();
-        if self.mentions >= 2 {
-            label.push_str(&format!(" ×{}", self.mentions));
-        }
-        let mut line = format!("[{label}] {statement}");
+        let mut line = format!("[{}] {statement}", self.label);
         let from = self
             .valid_from
             .as_deref()
@@ -128,14 +116,14 @@ impl GraphRepository {
         limit: usize,
     ) -> CognitionResult<Vec<StandingRow>> {
         let sources = sources(page);
-        let (label, mentions) = match page {
-            Page::User => ("substr(t, 1, 10)", USER_MENTIONS),
-            Page::Project(_) => ("substr(t, 1, 10) || ' ' || speaker || ' ' || kind", "0"),
+        let label = match page {
+            Page::User => "substr(t, 1, 10)",
+            Page::Project(_) => "substr(t, 1, 10) || ' ' || speaker || ' ' || kind",
         };
         let (time, at, id) = &pass.at;
         self.connection()?
             .prepare(&format!(
-                "SELECT a, i, t, {label}, statement, valid_from, valid_to, {mentions} AS mentions
+                "SELECT a, i, t, {label}, statement, valid_from, valid_to
                  FROM (
                      SELECT * FROM ({PASS_ROWS} {sources} {PASS_RANGE})
                      WHERE (t, a, i) > (:t, :a, :i) ORDER BY t, a, i LIMIT :limit
@@ -158,7 +146,6 @@ impl GraphRepository {
                         statement: row.get(4)?,
                         valid_from: row.get(5)?,
                         valid_to: row.get(6)?,
-                        mentions: row.get(7)?,
                     })
                 },
             )
