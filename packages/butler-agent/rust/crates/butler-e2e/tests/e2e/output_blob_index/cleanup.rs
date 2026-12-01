@@ -26,15 +26,8 @@ async fn delete_does_not_walk_the_store() -> Result<(), HarnessError> {
     if secure_fs::PERMISSION_MODES {
         assert!(std::fs::read_dir(&unreadable.0).is_err());
     }
-    for (n, chat) in chats.iter().enumerate() {
-        if n % 2 == 0 {
-            delete(&s, chat).await?;
-        } else {
-            let r =
-                s.gw.post(&format!("/sessions/{chat}/archive"), json!({}))
-                    .await?;
-            assert_eq!(r.status, 200, "{r:?}");
-        }
+    for chat in &chats {
+        delete(&s, chat).await?;
     }
     content(&s, &survivor, "Shared").await?;
     drop(unreadable);

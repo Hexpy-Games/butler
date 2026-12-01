@@ -464,7 +464,9 @@ async fn general_clear_preserves_outputs_and_routes_deferred_answers() -> Result
         stable_artifacts(archived_again.data()),
         stable_artifacts(kept.data())
     );
-    let deleted = s.gw.delete(&format!("/sessions/{archive}")).await?;
+    let deleted =
+        s.gw.delete(&format!("/sessions/{archive}?permanent=true"))
+            .await?;
     assert_eq!(deleted.status, 200, "{}", deleted.text);
     s.turn("general", "Again").await?;
     let revised = s.gw.get("/artifacts?session_id=general").await?;
