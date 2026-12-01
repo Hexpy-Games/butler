@@ -31,27 +31,33 @@ class Selection(unittest.TestCase):
                   base=dict(ref='main', sha='base', repo=dict(full_name='o/r')))
         crates = canon_path.RUST + '/crates/'
         worker = crates + 'butler-agent/src/host/canon_online/worker.rs'
-        cases = [('pull_request', [worker, 'README.md'], 'true'),
-                 ('pull_request', [crates + 'butler-e2e/cloud-commit'], 'true'),
-                 ('pull_request', [canon_path.TESTS + '/work.rs'], 'true'),
-                 ('pull_request', [crates + 'butler-memory/src/lib.rs'], 'false'),
-                 ('pull_request', [crates + 'butler-e2e/src/e2e/fake_butler_cloud.rs'], 'false'),
-                 ('pull_request', ['README.md'], 'false'),
-                 ('push', [worker], 'false')]
-        for event, paths, expected in cases:
+        cases = [('pull_request', [worker, 'README.md'], 'true', 'o/r', ''),
+                 ('pull_request', [crates + 'butler-e2e/cloud-commit'], 'true', 'o/r', ''),
+                 ('pull_request', [canon_path.TESTS + '/work.rs'], 'true', 'o/r', ''),
+                 ('pull_request', [crates + 'butler-memory/src/lib.rs'], 'false', 'o/r', ''),
+                 ('pull_request', [crates + 'butler-e2e/src/e2e/fake_butler_cloud.rs'], 'false', 'o/r', ''),
+                 ('pull_request', ['README.md'], 'false', 'o/r', ''),
+                 ('push', [worker], 'false', 'o/r', ''),
+                 ('pull_request', [worker], 'false', 'someone/r', ''),
+                 ('pull_request', [worker], 'false', None, ''),
+                 ('pull_request', [worker], 'false', 'o/r', 'dependabot[bot]')]
+        for event, paths, expected, head, actor in cases:
             with self.subTest(event=event, paths=paths), tempfile.TemporaryDirectory() as directory:
                 env = dict(GITHUB_EVENT_NAME=event, GITHUB_REF='refs/pull/12/merge',
-                           GITHUB_REPOSITORY='o/r', GITHUB_RUN_ID='2', GITHUB_SHA='head',
+                           GITHUB_REPOSITORY='o/r', GITHUB_RUN_ID='2', GITHUB_SHA='head', GITHUB_ACTOR=actor,
                            GITHUB_OUTPUT=directory + '/out', GITHUB_STEP_SUMMARY=directory + '/summary')
+                payload_pr = dict(pr, head=dict(pr['head'], repo=None if head is None else dict(full_name=head)))
                 with patch.dict(os.environ, env), patch.object(changes, 'command', return_value='tree'), \
                      patch.object(changes, 'changed', return_value=paths), \
                      patch.object(changes, 'main_base', return_value='base'), \
                      patch.object(changes, 'hashes', return_value=dict.fromkeys(changes.GROUPS, 'hash')), \
                      patch.object(changes, 'previous', return_value=[]):
-                    changes.select({'pull_request': pr} if event == 'pull_request' else {'before': 'base'},
+                    changes.select({'pull_request': payload_pr} if event == 'pull_request' else {'before': 'base'},
                                    'rust-quality.yml')
                 outputs = dict(line.split('=', 1) for line in Path(env['GITHUB_OUTPUT']).read_text().splitlines())
                 self.assertEqual(outputs['canon-online-e2e'], expected)
+                if head != 'o/r' or actor == 'dependabot[bot]':
+                    self.assertIn(canon_path.NOTICE, Path(env['GITHUB_STEP_SUMMARY']).read_text())
 
 
 if __name__ == '__main__':

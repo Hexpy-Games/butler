@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 use std::process::Stdio;
 use std::time::Duration;
 
-use butler_platform::process_control::{self, GroupSignal};
+use butler_platform::process_control::{self, GroupSignal, Liveness};
 use tokio::process::{Child, Command};
 use tokio::time::{self, Instant};
 
@@ -21,6 +21,7 @@ pub struct CloudWorker {
     child: Child,
     pid: u32,
     state: PathBuf,
+    record: Option<PathBuf>,
 }
 
 impl CloudWorker {
@@ -38,6 +39,7 @@ impl CloudWorker {
             return Ok(None);
         };
         let api = checkout(Path::new(&dir)).await?;
+        reap_orphans(&api);
         let mut attempt = 0;
         loop {
             attempt += 1;
@@ -120,13 +122,23 @@ impl CloudWorker {
         let pid = child
             .id()
             .ok_or_else(|| harness_error("wrangler has no process id"))?;
-        let worker = Self {
+        let mut worker = Self {
             url: format!("http://127.0.0.1:{port}"),
             child,
             pid,
             state: state.to_owned(),
+            record: None,
         };
         process_control::contain(&worker.child)?;
+        let started = butler_platform::instance::process_started_at_ms(pid);
+        if let Some(started) = started {
+            let directory = api.join(".wrangler/butler-e2e");
+            fs::create_dir_all(&directory)?;
+            let record = directory.join(format!("{}-{port}", std::process::id()));
+            let state = std::path::absolute(state)?;
+            fs::write(&record, format!("{pid} {started} {}\n", state.display()))?;
+            worker.record = Some(record);
+        }
         Ok(worker)
     }
 
@@ -162,6 +174,50 @@ impl Drop for CloudWorker {
     fn drop(&mut self) {
         let _ = process_control::signal_group(self.pid, GroupSignal::Kill);
         let _ = fs::remove_dir_all(&self.state);
+        if let Some(record) = &self.record {
+            let _ = fs::remove_file(record);
+        }
+    }
+}
+
+fn reap_orphans(api: &Path) {
+    let Ok(entries) = fs::read_dir(api.join(".wrangler/butler-e2e")) else {
+        return;
+    };
+    for entry in entries.flatten() {
+        let name = entry.file_name();
+        let Some((owner, port)) = name.to_str().and_then(|name| name.split_once('-')) else {
+            continue;
+        };
+        let (Ok(owner), Ok(_)) = (owner.parse::<u32>(), port.parse::<u16>()) else {
+            continue;
+        };
+        if process_control::liveness(owner) != Liveness::Gone {
+            continue;
+        }
+        let record = entry.path();
+        if let Ok(contents) = fs::read_to_string(&record)
+            && let Some((pid, rest)) = contents.trim_end().split_once(' ')
+            && let Some((started, state)) = rest.split_once(' ')
+            && let (Ok(pid), Ok(started)) = (pid.parse::<u32>(), started.parse::<i64>())
+        {
+            match butler_platform::instance::process_started_at_ms(pid) {
+                Some(now) if now == started => {
+                    let _ = process_control::signal_group(pid, GroupSignal::Kill);
+                }
+                None if process_control::liveness(pid) != Liveness::Gone => continue,
+                _ => {}
+            }
+            let state = Path::new(state);
+            if state
+                .file_name()
+                .and_then(|name| name.to_str())
+                .is_some_and(|name| name.starts_with("butler-cloud-e2e-"))
+            {
+                let _ = fs::remove_dir_all(state);
+            }
+        }
+        let _ = fs::remove_file(record);
     }
 }
 
