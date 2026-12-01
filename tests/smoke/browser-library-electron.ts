@@ -19,10 +19,11 @@ async function fill(selector: string, value: string) {
 async function library() {
   if (await app.page.expression("document.querySelector('[data-test-class=mac-window]').dataset.leftOpen==='false'")) await app.click("Show sidebar");
   await app.click("Library");
-  await waitBrowser(() => app.page.expression("document.querySelector('[data-library-kind=output] [data-library-card]')!==null"), "produced output in Library");
+  await waitBrowser(() => app.page.expression("document.querySelector('[data-library-kind=artifact] [data-library-card]')!==null"), "published artifact in Library");
 }
 async function itemMenu(kind: string, label: string) {
-  await app.page.clickSelector(`[data-library-kind=${kind}] [data-library-card] button[aria-label="More"]`); await app.page.clickText(label, "[role=menuitem]");
+  const card = kind === "artifact" ? "[data-library-item^=document-] [data-library-card]" : "[data-library-card]";
+  await app.page.clickSelector(`[data-library-kind=${kind}] ${card} button[aria-label="More"]`); await app.page.clickText(label, "[role=menuitem]");
 }
 try {
   const destination = await app.gateway.api<{ session: { id: string } }>("/sessions", { method: "POST", body: JSON.stringify({ kind: "chat", title: "Library destination" }) });
@@ -44,8 +45,8 @@ try {
     () => ({ name: "deliver_files", arguments: { files: [{ path: "redesign/index.html", title: "Browser fixture" }, { path: "redesign/live.html", title: "Live Library" }] } }),
   ]);
   await app.send("Publish a second document"); await app.delivered();
-  await waitBrowser(() => app.page.expression("document.querySelectorAll('[data-library-kind=document] [data-library-card]').length===2 && document.querySelector('[data-library-kind=output]').textContent.includes('Live Library')"), "Library reflects committed documents and output without polling");
-  assert.deepEqual(await app.page.expression("[...document.querySelectorAll('[data-library-kind]')].map(n=>n.dataset.libraryKind)"), ["scrap", "document", "bookmark", "output"]);
+  await waitBrowser(() => app.page.expression("document.querySelectorAll('[data-library-kind=artifact] [data-library-card]').length===3 && document.querySelector('[data-library-kind=artifact]').textContent.includes('Live Library')"), "Library reflects committed documents and output without polling");
+  assert.deepEqual(await app.page.expression("[...document.querySelectorAll('[data-library-kind]')].map(n=>n.dataset.libraryKind)"), ["scrap", "artifact", "bookmark"]);
   for (const query of ["청자", "cafe", "図書館"]) {
     await fill('[aria-label="Search the library"]', query);
     await waitBrowser(() => app.page.expression("document.querySelectorAll('[data-library-kind=scrap] [data-library-card]').length===1"), `Script15 UI search ${query}`);
@@ -56,7 +57,7 @@ try {
   await waitBrowser(() => app.page.expression("document.querySelectorAll('[data-slot=element-chip]').length===1"), "scrap attaches to selected conversation");
   await app.page.reload(); await shellReady(app, "en"); await app.click("Library destination");
   await waitBrowser(() => app.page.expression("document.querySelectorAll('[data-slot=element-chip]').length===1"), "Library attachment survives reload");
-  await library(); await itemMenu("document", "Attach to chat"); await app.page.clickText("Library destination", "[role=dialog] button");
+  await library(); await itemMenu("artifact", "Attach to chat"); await app.page.clickText("Library destination", "[role=dialog] button");
   await waitBrowser(() => app.page.expression("document.querySelectorAll('[data-slot=element-chip], [data-slot=attachment-item]').length===2"), "document copied to destination draft");
   await library(); await itemMenu("bookmark", "Attach to chat"); await app.page.clickText("Library destination", "[role=dialog] button");
   await waitBrowser(() => app.page.expression("document.querySelectorAll('[data-slot=element-chip], [data-slot=attachment-item]').length===3"), "bookmark attaches to destination draft");

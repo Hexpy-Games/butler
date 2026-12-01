@@ -94,7 +94,7 @@ function openInLibrary(title: string) {
   useFileViewerState.getState().setShown(LIBRARY_VIEWER, false);
   clearFilters();
   setFilters({ text: title, q: title });
-  openLibrary({ section: "document" });
+  openLibrary({ section: "artifact" });
 }
 
 /** The web build saves through a download link. */

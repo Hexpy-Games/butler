@@ -36,7 +36,6 @@ try {
   await capture(page, "viewer-over-drawer");
   await closeViewer(page);
   for (const item of [...drawerFiles.slice(1), drawerDoc, drawerOutput]) {
-    if (item === drawerOutput) await page.locator('[data-test-class="library-entry"]').click();
     await page.locator(`[data-library-item="${item.id}"]`).getByText(item.title, { exact: true }).click();
     await viewer.waitFor();
     if (item === drawerDoc) await viewer.getByText("세션에서 작성한 본문입니다.", { exact: true }).waitFor();
@@ -104,7 +103,6 @@ try {
   assert.equal(await scroller.evaluate((node) => node.scrollTop), scrollTop, "same drawer scroll position");
   await page.setViewportSize({ width: 1440, height: 960 });
   for (const item of [...drawerFiles, drawerDoc, drawerOutput]) {
-    if (item === drawerOutput) await page.locator('[data-test-class="library-entry"]').click();
     const card = page.locator(`[data-library-item="${item.id}"]`);
     await card.getByRole("button", { name: "더 보기", exact: true }).click();
     await page.getByRole("menuitem", { name: "대화로 이동", exact: true }).waitFor();
@@ -123,8 +121,8 @@ try {
 async function openDrawer(page: Page) {
   await page.locator('[data-test-class="library-entry"]').click();
   await page.locator(`[data-library-item="${drawerFiles[0]!.id}"]`).waitFor();
-  // Kind view lists all documents rather than the main screen's latest row.
-  await page.locator('[data-library-kind="document"]').getByRole("button", { name: "모두 보기", exact: true }).click();
+  // The artifact view lists every item.
+  await page.locator('[data-library-kind="artifact"]').getByRole("button", { name: "모두 보기", exact: true }).click();
   await page.locator(`[data-library-item="${drawerDoc.id}"]`).waitFor();
 }
 async function assertDrawer(page: Page) {

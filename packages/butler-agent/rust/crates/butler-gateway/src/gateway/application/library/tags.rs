@@ -1,8 +1,8 @@
 //! Tags shared by every kind, and the counts that filter a listing.
 use super::super::storage::AppStorageCode;
-use super::AppStorageError;
 use super::item::{self, failure, sql};
-use rusqlite::{Connection, OptionalExtension, params};
+use super::{AppLibraryQuery, AppStorageError, artifact, query};
+use rusqlite::{Connection, OptionalExtension, params, types::Value as Sql};
 use serde_json::{Value, json};
 
 /// Every tag with its item count: most used first, then by name.
@@ -16,7 +16,7 @@ pub(super) fn list(db: &Connection) -> Result<Value, AppStorageError> {
 }
 
 /// `[{name, count}]` rows of a two-column count query.
-fn counted(db: &Connection, text: &str, args: &[&str]) -> Result<Vec<Value>, AppStorageError> {
+fn counted(db: &Connection, text: &str, args: &[Sql]) -> Result<Vec<Value>, AppStorageError> {
     let mut statement = db.prepare(text).map_err(sql)?;
     statement
         .query_map(rusqlite::params_from_iter(args), |r| {
@@ -108,25 +108,11 @@ pub(super) fn delete(db: &Connection, name: &str) -> Result<Value, AppStorageErr
     Ok(json!({"ok": true}))
 }
 
-/// Counts of `kind` (in group `group` when given: an id or `none`):
-/// `{total, ungrouped, tags, sites}`; `ungrouped` is null for kinds without groups.
-pub(super) fn facets(
-    db: &Connection,
-    kind: &str,
-    group: Option<&str>,
-) -> Result<Value, AppStorageError> {
-    let kinds = json!(kind.split(',').collect::<Vec<_>>()).to_string();
-    let (scope, args): (&str, Vec<&str>) = match group {
-        None => ("l.kind IN (SELECT value FROM json_each(?1))", vec![&kinds]),
-        Some("none") => (
-            "l.kind IN (SELECT value FROM json_each(?1)) AND l.group_id IS NULL",
-            vec![&kinds],
-        ),
-        Some(id) => (
-            "l.kind IN (SELECT value FROM json_each(?1)) AND l.group_id=?2",
-            vec![&kinds, id],
-        ),
-    };
+/// Counts for the listing, with each artifact menu scoped by the other filter.
+pub(super) fn facets(db: &Connection, query: &AppLibraryQuery) -> Result<Value, AppStorageError> {
+    let (clauses, args) = query::filters(query, "");
+    let scope = clauses.join(" AND ");
+    let kind = query.kind.as_deref().unwrap_or_default();
     let count = |extra: &str| -> Result<i64, AppStorageError> {
         db.query_row(
             &format!("SELECT COUNT(*) FROM browser_library l WHERE {scope}{extra}"),
@@ -156,5 +142,20 @@ pub(super) fn facets(
     .into_iter()
     .map(|row| json!({"site": row["name"], "count": row["count"]}))
     .collect::<Vec<_>>();
-    Ok(json!({"total": total, "ungrouped": ungrouped, "tags": tags, "sites": sites}))
+    let mut reply = json!({"total": total, "ungrouped": ungrouped, "tags": tags, "sites": sites});
+    if kind
+        .split(',')
+        .all(|kind| matches!(kind, "doc" | "document" | "output"))
+    {
+        let mut menu = query.clone();
+        menu.artifact_type = None;
+        let (clauses, args) = query::filters(&menu, "");
+        reply["types"] = json!(artifact::types(db, &clauses.join(" AND "), &args)?);
+
+        menu.artifact_type.clone_from(&query.artifact_type);
+        menu.session = None;
+        let (clauses, args) = query::filters(&menu, "");
+        reply["sessions"] = json!(artifact::sessions(db, &clauses.join(" AND "), &args)?);
+    }
+    Ok(reply)
 }

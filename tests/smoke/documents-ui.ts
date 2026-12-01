@@ -204,7 +204,7 @@ async function closeAndFlush(page: Page) {
 async function drawer(page: Page) {
   const viewer = page.locator('[data-test-class="library-region"] [data-test-class="file-viewer"]');
   while (await viewer.count()) await page.locator('[data-test-class="titlebar-back"]').click();
-  await page.evaluate(async () => { const path = "/src/components/library/libraryNav.ts"; (await import(/* @vite-ignore */ path)).openLibrary({ section: "document" }); });
+  await page.evaluate(async () => { const path = "/src/components/library/libraryNav.ts"; (await import(/* @vite-ignore */ path)).openLibrary({ section: "artifact" }); });
   await page.locator('[data-library-item="doc_report"]').waitFor(); await page.locator('[data-library-item="file-report"]').waitFor();
 }
 async function outsideUndo(page: Page) {

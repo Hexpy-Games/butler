@@ -203,7 +203,7 @@ async function signIn(page: Page) {
 
 async function libraryFlow(page: Page, cloud: FakeCloud, releaseUpload: () => void) {
   await page.locator('[data-test-class="library-entry"]').click();
-  await page.getByRole("radio", { name: appCopy.library.kinds.output, exact: true }).click();
+  await page.getByRole("radio", { name: appCopy.library.kinds.artifact, exact: true }).click();
   const card = page.locator(`[data-library-item="${item.id}"]`);
   const more = card.getByRole("button", { name: appCopy.browser.more, exact: true });
   const publishMenu = page.getByRole("menuitem", { name: copy.menuPublish, exact: true });

@@ -9,12 +9,12 @@ import { useButlerStore } from "@/app/store";
 import type { ElementFileRef } from "../../../../../../butler-protocol/src/browser-element";
 import { messageFileUrl } from "../conversation/messageMedia";
 import { attachElements, attachLibraryReference, type PickedElement, type ScrapSnapshot } from "./browserElements";
-import type { ArtifactRevision, LibraryKind } from "@/app/types";
+import type { ArtifactRevision, ArtifactType } from "@/app/types";
 export type { LibraryKind } from "@/app/types";
 /** The structured fields of a scrap saved from an answer (a card, a gallery item), kept beside its copy. */
 export interface ScrapFields { title?: string; sub?: string; label?: string; value?: unknown; facts?: string[]; text?: string; source?: string; checked?: string }
 /** A saved item. `group` is its scrap group or bookmark folder id; `tags` are shared across kinds; `autoTitle` is the name it had before a rename. */
-export type LibraryItem = Partial<PickedElement> & { id: string; asset?: string; image_url?: string; kind: LibraryKind | "doc"; author?: "user" | "butler"; updatedAt?: string; rev?: number; title: string; url: string; capturedAt: string; file?: ElementFileRef; output?: string; published?: { page_id: string; url: string }; folder?: string; session?: string; snapshot?: ScrapSnapshot; group?: string | null; tags?: string[]; autoTitle?: string; fields?: ScrapFields; block?: AnswerBlocksView; origin?: { document?: string; session: string; message: string; path: string; id?: string }; revisions?: ArtifactRevision[] };
+export type LibraryItem = Partial<PickedElement> & { id: string; asset?: string; image_url?: string; kind: "scrap" | "bookmark" | "doc" | "document" | "output"; type?: ArtifactType; author?: "user" | "butler"; updatedAt?: string; rev?: number; title: string; url: string; capturedAt: string; file?: ElementFileRef; output?: string; published?: { page_id: string; url: string }; folder?: string; session?: string; snapshot?: ScrapSnapshot; group?: string | null; tags?: string[]; autoTitle?: string; fields?: ScrapFields; block?: AnswerBlocksView; origin?: { document?: string; session: string; message: string; path: string; id?: string }; revisions?: ArtifactRevision[] };
 /** Signed library asset URLs keep originals referenced; crops retain their own stored preview. */
 export function libraryImageSource(item: LibraryItem, width?: number): string | undefined {
   return item.asset && item.image_url ? assetSource({ image_url: item.image_url }, width) : item.crop;
@@ -29,7 +29,7 @@ export async function librarySnapshot(id: string) {
 }
 export async function deleteLibrary(id: string) { await api(`/library/${encodeURIComponent(id)}`, { method: "DELETE" }); libraryChanged(); }
 /** Keyset pages; late searches cannot replace the latest query. No polling. */
-export function useLibraryPage(kind: LibraryKind, q = "") {
+export function useLibraryPage(kind: "scrap" | "bookmark", q = "") {
   const version = useLibraryVersion(s => s.version);
   const [page, setPage] = useState<Page>({ items: [] });
   const [failed, setFailed] = useState(false), [loading, setLoading] = useState(false);
