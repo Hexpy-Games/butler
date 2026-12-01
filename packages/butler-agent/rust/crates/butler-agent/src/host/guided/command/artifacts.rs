@@ -2,6 +2,7 @@
 
 use std::collections::{HashMap, HashSet};
 use std::fs;
+use std::io::{self, Read, Seek};
 use std::path::{Path, PathBuf};
 
 use chrono::{DateTime, SecondsFormat, Utc};
@@ -11,12 +12,11 @@ use sha2::{Digest, Sha256};
 use unicode_normalization::UnicodeNormalization;
 
 use butler_core::locale::LocaleCollation;
-use butler_platform::secure_fs;
+use butler_platform::secure_fs::{self, MAX_RESULT_FILE_BYTES};
 
 const MAX_FILES: usize = 20_000;
 const MAX_DEPTH: usize = 8;
 const MAX_ARTIFACTS: usize = 12;
-const MAX_BYTES: u64 = 10 * 1024 * 1024;
 
 #[derive(Clone, Debug, Serialize)]
 pub(super) struct Artifact {
@@ -160,12 +160,12 @@ fn declared(
         let Some(candidate) = source_path(source, data, cwd, &root) else {
             continue;
         };
-        let Some((real, bytes)) =
+        let Some((real, file, _)) =
             verified_source(&candidate, &workspace_root, &root, data, inventory)
         else {
             continue;
         };
-        let published = publish_file(&root, &real, &bytes, inventory);
+        let published = publish_file(&root, &real, file, inventory);
         let Some(published) = published else { continue };
         let published = canonical(&published);
         if !published.starts_with(&root) {
@@ -245,34 +245,29 @@ fn verified_source(
     generated: &Path,
     data: &Path,
     inventory: &secure_fs::SecretInventory,
-) -> Option<(PathBuf, Vec<u8>)> {
-    use std::io::Read;
+) -> Option<(PathBuf, fs::File, u64)> {
     let scratch = data.join(butler_platform::data_paths::PROJECT_WRITE_TMP);
     let root = [workspace, generated, &scratch]
         .into_iter()
         .find(|root| path.starts_with(root))?;
     let relative = path.strip_prefix(root).ok()?;
     let file = secure_fs::open_contained(root, relative, inventory).ok()?;
-    let before = file.metadata().ok()?;
-    if before.len() == 0 || before.len() > MAX_BYTES {
+    let size = file.metadata().ok()?.len();
+    if size == 0 || size > MAX_RESULT_FILE_BYTES {
         return None;
     }
-    let mut bytes = Vec::new();
-    file.take(MAX_BYTES + 1).read_to_end(&mut bytes).ok()?;
-    if bytes.len() as u64 > MAX_BYTES {
-        return None;
-    }
-    Some((path.to_path_buf(), bytes))
+    Some((path.to_path_buf(), file, size))
 }
 
 fn publish_file(
     root: &Path,
     source: &Path,
-    bytes: &[u8],
+    mut file: fs::File,
     inventory: &secure_fs::SecretInventory,
 ) -> Option<PathBuf> {
-    let hash = format!("{:x}", Sha256::digest(bytes));
-    let directory = root.join("published").join(hash);
+    let (hash, size) = digest(&mut file)?;
+    file.rewind().ok()?;
+    let directory = root.join("published").join(&hash);
     fs::create_dir_all(&directory).ok()?;
     let safe = safe_name(source.file_name()?.to_str()?);
     let destination = directory.join(safe);
@@ -284,19 +279,20 @@ fn publish_file(
     }
     if destination.exists() {
         let stat = fs::symlink_metadata(&destination).ok()?;
-        if !stat.is_file() || stat.file_type().is_symlink() || stat.len() != bytes.len() as u64 {
+        if !stat.is_file() || stat.file_type().is_symlink() || stat.len() != size {
             return None;
         }
-        return (read_published(root, &destination, inventory)?.as_slice() == bytes)
-            .then_some(destination);
+    } else {
+        secure_fs::replace_private(
+            &destination,
+            |target| io::copy(&mut file.take(size), target).map(|_| ()),
+            std::convert::identity,
+        )
+        .ok()?;
     }
-    secure_fs::replace_private(
-        &destination,
-        |file| std::io::Write::write_all(file, bytes),
-        std::convert::identity,
-    )
-    .ok()?;
-    (read_published(root, &destination, inventory)?.as_slice() == bytes).then_some(destination)
+    let mut published =
+        secure_fs::open_contained(root, destination.strip_prefix(root).ok()?, inventory).ok()?;
+    (digest(&mut published)? == (hash, size)).then_some(destination)
 }
 
 fn safe_name(source: &str) -> String {
@@ -461,14 +457,19 @@ fn declared_file(path: &Path, stat: &fs::Metadata, label: String) -> Artifact {
     }
 }
 
-fn read_published(
-    root: &Path,
-    path: &Path,
-    inventory: &secure_fs::SecretInventory,
-) -> Option<Vec<u8>> {
-    use std::io::Read;
-    let file = secure_fs::open_contained(root, path.strip_prefix(root).ok()?, inventory).ok()?;
-    let mut bytes = Vec::new();
-    file.take(MAX_BYTES + 1).read_to_end(&mut bytes).ok()?;
-    (bytes.len() as u64 <= MAX_BYTES).then_some(bytes)
+fn digest(file: &mut fs::File) -> Option<(String, u64)> {
+    let mut hash = Sha256::new();
+    let mut size = 0;
+    let mut chunk = vec![0_u8; 64 * 1024];
+    loop {
+        let count = file.read(&mut chunk).ok()?;
+        if count == 0 {
+            return Some((format!("{:x}", hash.finalize()), size));
+        }
+        size += count as u64;
+        if size > MAX_RESULT_FILE_BYTES {
+            return None;
+        }
+        hash.update(&chunk[..count]);
+    }
 }

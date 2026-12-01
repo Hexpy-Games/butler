@@ -19,8 +19,9 @@ pub use inventory::{RootPin, SecretInventory, environment_data, secret_name};
 pub(crate) use inventory::{secret_pattern, ssh_agent_readable};
 mod stage;
 pub use stage::{
-    ReaderStaging, StageScope, StagedFiles, handoff_staged, reclaim_handoff, remove_staged,
-    reset_reader_staging, stage_file,
+    MAX_RESULT_FILE_BYTES, ReaderStaging, StageRefusal, StageScope, StageSource, StagedFiles,
+    handoff_staged, reclaim_handoff, remove_staged, reset_reader_staging, stage_deliveries,
+    stage_file,
 };
 mod canonical;
 #[cfg(windows)]

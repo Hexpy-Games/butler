@@ -7,6 +7,7 @@ use std::{
     path::{Path, PathBuf},
 };
 
+use butler_platform::secure_fs::MAX_RESULT_FILE_BYTES;
 use sha2::{Digest, Sha256};
 
 use super::{names, path::AllowedPaths};
@@ -15,7 +16,6 @@ use crate::gateway::{
     ArtifactMaterializationResult, GatewayApplicationError, MaterializedResponderFile,
 };
 
-const MAX_BYTES: u64 = 10 * 1024 * 1024;
 const MAX_FILES: usize = 12;
 
 struct PendingFile {
@@ -67,7 +67,7 @@ pub(super) fn run(
         if pending.len() >= MAX_FILES {
             continue;
         }
-        if file.metadata().map_err(internal)?.len() > MAX_BYTES {
+        if file.metadata().map_err(internal)?.len() > MAX_RESULT_FILE_BYTES {
             unavailable |= candidate.deliverable;
             continue;
         }
@@ -154,7 +154,7 @@ fn stage(
                     break;
                 }
                 size += n as u64;
-                if size > MAX_BYTES {
+                if size > MAX_RESULT_FILE_BYTES {
                     return Err(GatewayApplicationError::internal());
                 }
                 digest.update(&chunk[..n]);
@@ -164,7 +164,7 @@ fn stage(
         },
         internal,
     );
-    if size > MAX_BYTES {
+    if size > MAX_RESULT_FILE_BYTES {
         return Ok(None);
     }
     result?;

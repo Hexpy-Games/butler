@@ -1,5 +1,6 @@
 use super::*;
 use butler_platform::{data_paths::MESSAGE_FILES, secure_fs};
+use reqwest::Method;
 use std::{fs, time::Duration};
 
 #[tokio::test]
@@ -28,7 +29,7 @@ async fn over_limit_changed_file_is_left_out_of_the_reply() -> Result<(), Harnes
     fs::OpenOptions::new()
         .write(true)
         .open(s.sandbox.chat_folder("general")?.join("b-large.txt"))?
-        .set_len(10 * 1024 * 1024 + 1)?;
+        .set_len(butler_platform::secure_fs::MAX_RESULT_FILE_BYTES + 1)?;
     fs::write(&release, "release")?;
     let turn =
         s.gw.wait_terminal("general", &turn, Duration::from_secs(30))
@@ -98,6 +99,74 @@ async fn over_limit_changed_file_is_left_out_of_the_reply() -> Result<(), Harnes
                 .starts_with(".artifact-staging-")
         );
     }
+    s.finish().await?;
+    server.abort();
+    Ok(())
+}
+
+#[tokio::test]
+async fn large_results_deliver_and_a_full_delivery_space_is_refused() -> Result<(), HarnessError> {
+    butler_e2e::gate!();
+    let (url, script, server) = stub::start().await?;
+    let setup = Setup::new("DELIVERABLE-LARGE-RESULTS")?
+        .stub_cassette(Cassette::load("TOOL-01")?)
+        .env("BUTLER_CHATGPT_API_BASE_URL", format!("{url}/v1"));
+    let folder = setup.sandbox.chat_folder("general")?;
+    let max = secure_fs::MAX_RESULT_FILE_BYTES;
+    fs::File::create(folder.join("movie.mp4"))?.set_len(max)?;
+    fs::File::create(folder.join("over.bin"))?.set_len(max + 1)?;
+    let mut parts = Vec::new();
+    for n in 0..6 {
+        let path = format!("part-{n}.bin");
+        fs::File::create(folder.join(&path))?.set_len(max)?;
+        parts.push(json!({"path":path}));
+    }
+    let s = setup.start().await?;
+    *script.steps.lock().unwrap() = [deliver("movie.mp4", "Movie"), done()].into();
+    let (_, turn) = run_turn(&s, &script, "Deliver the movie.").await?;
+    assert_eq!(turn["state"], "delivered", "{turn}");
+    let message = last(&s).await?;
+    let attachments = message["attachments"].as_array().unwrap();
+    assert_eq!(attachments.len(), 1, "{message}");
+    assert_eq!(attachments[0]["size_bytes"], max);
+    let response =
+        s.gw.raw(
+            Method::GET,
+            attachments[0]["url"].as_str().unwrap(),
+            &[("range", "bytes=-1")],
+        )
+        .await?;
+    assert_eq!(response.status(), 206);
+
+    *script.steps.lock().unwrap() = [deliver("over.bin", "Large file"), done()].into();
+    let (_, turn) = run_turn(&s, &script, "Deliver the large file.").await?;
+    let outputs = stub::tool_outputs(&script);
+    assert_eq!(outputs.last().unwrap()["error"], "deliver_file_unavailable");
+    assert_eq!(turn["state"], "delivered", "{turn}");
+    let message = last(&s).await?;
+    assert!(message.get("attachments").is_none(), "{message}");
+
+    *script.steps.lock().unwrap() = [
+        call("deliver_files", json!({"files":parts})),
+        deliver("part-0.bin", "Part"),
+        done(),
+    ]
+    .into();
+    let (_, turn) = run_turn(&s, &script, "Deliver the parts.").await?;
+    let outputs = stub::tool_outputs(&script);
+    let refused = &outputs[outputs.len() - 2];
+    assert_eq!(refused["ok"], false);
+    assert_eq!(refused["error"], "deliver_space_full");
+    assert_eq!(refused["needed_bytes"], 6 * max);
+    assert!(refused["available_bytes"].as_u64().unwrap() < 6 * max);
+    assert_eq!(outputs.last().unwrap()["ok"], true);
+    assert_eq!(turn["state"], "delivered", "{turn}");
+    let message = last(&s).await?;
+    assert_eq!(
+        message["attachments"].as_array().unwrap().len(),
+        1,
+        "{message}"
+    );
     s.finish().await?;
     server.abort();
     Ok(())

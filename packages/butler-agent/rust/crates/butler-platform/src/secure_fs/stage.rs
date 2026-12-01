@@ -6,7 +6,11 @@ use std::{
     path::{Path, PathBuf},
     sync::Mutex,
 };
+/// The most bytes one result file may hold.
+pub const MAX_RESULT_FILE_BYTES: u64 = 50 * 1024 * 1024;
 const MAX_TOTAL: u64 = 256 * 1024 * 1024;
+/// Room for the `.turn` records that the handoff total also counts.
+const HANDOFF_RECORDS: u64 = 1024 * 1024;
 static CHANGES: Mutex<()> = Mutex::new(());
 
 /// Discard all process-owned copies under the Agent instance lock. Call on a
@@ -33,6 +37,86 @@ pub fn stage_file(
         .map_err(|_| io::Error::other("staging_unavailable"))?;
     let base = data.join(crate::data_paths::READER_STAGING);
     super::create_private_dir_all(&base)?;
+    let used = total(&base)?;
+    // Account for the atomic replacement temporary while the old copy exists.
+    let bound = MAX_TOTAL.saturating_sub(used).min(limit);
+    copy_stage(data, scope, &base, source, file, bound)
+}
+
+/// An open delivery source and its verified size.
+pub struct StageSource {
+    /// The source path.
+    pub path: PathBuf,
+    /// The validated open file.
+    pub file: File,
+    /// The size in bytes.
+    pub size: u64,
+}
+
+/// Why a batch of deliveries could not be staged.
+pub enum StageRefusal {
+    /// The requested files exceed the remaining delivery space.
+    Full {
+        /// The bytes required by the batch.
+        needed: u64,
+        /// The bytes remaining for new copies.
+        available: u64,
+    },
+    /// A filesystem operation failed.
+    Io(io::Error),
+}
+
+impl From<io::Error> for StageRefusal {
+    fn from(error: io::Error) -> Self {
+        Self::Io(error)
+    }
+}
+
+/// Check the entire batch against shared staging and handoff space before copying.
+pub fn stage_deliveries(
+    data: &Path,
+    scope: &str,
+    sources: Vec<StageSource>,
+) -> Result<Vec<PathBuf>, StageRefusal> {
+    let _lock = CHANGES
+        .lock()
+        .map_err(|_| io::Error::other("staging_unavailable"))?;
+    let base = data.join(crate::data_paths::READER_STAGING);
+    super::create_private_dir_all(&base)?;
+    let used = total(&base)?;
+    let handoffs = data.join(crate::data_paths::MESSAGE_HANDOFFS);
+    let handoffs = match total(&handoffs) {
+        Ok(size) => size,
+        Err(error) if error.kind() == io::ErrorKind::NotFound && !handoffs.try_exists()? => 0,
+        Err(error) => return Err(error.into()),
+    };
+    let available = MAX_TOTAL
+        .saturating_sub(HANDOFF_RECORDS)
+        .saturating_sub(used)
+        .saturating_sub(handoffs);
+    let needed = sources
+        .iter()
+        .fold(0u64, |sum, source| sum.saturating_add(source.size));
+    if needed > available {
+        return Err(StageRefusal::Full { needed, available });
+    }
+    sources
+        .into_iter()
+        .map(|source| {
+            copy_stage(data, scope, &base, &source.path, source.file, source.size)
+                .map_err(StageRefusal::from)
+        })
+        .collect()
+}
+
+fn copy_stage(
+    data: &Path,
+    scope: &str,
+    base: &Path,
+    source: &Path,
+    mut file: File,
+    bound: u64,
+) -> io::Result<PathBuf> {
     let key = format!(
         "{:x}",
         Sha256::new()
@@ -41,7 +125,6 @@ pub fn stage_file(
             .chain_update(source.as_os_str().as_encoded_bytes())
             .finalize()
     );
-    let used = total(&base)?;
     let directory = base.join(key);
     super::create_private_dir_all(&directory)?;
     let destination = directory.join(
@@ -49,13 +132,11 @@ pub fn stage_file(
             .file_name()
             .ok_or_else(|| io::Error::other("missing_filename"))?,
     );
-    // Account for the atomic replacement temporary while the old copy exists.
-    let available = MAX_TOTAL.saturating_sub(used).min(limit);
     let result = super::replace_private(
         &destination,
         |target| {
-            let length = io::copy(&mut file.take(available + 1), target)?;
-            if length > available {
+            let length = io::copy(&mut (&mut file).take(bound), target)?;
+            if length == bound && io::copy(&mut file.take(1), &mut io::sink())? != 0 {
                 return Err(io::Error::other("staging_limit_exceeded"));
             }
             Ok(())
