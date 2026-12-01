@@ -1,4 +1,4 @@
-name: Verify published Windows preview
+name: Verify published Windows release
 on:
   workflow_call:
     inputs:
@@ -14,7 +14,7 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: Published preview tag to install
+        description: Published release tag to verify
         required: true
         type: string
       from-tag:
@@ -26,6 +26,8 @@ permissions:
 jobs:
   verify:
     name: Install and use the released Windows asset
+    # Only previews publish a Windows App; `store-only` covers stable tags.
+    if: ${{ contains(inputs.tag, '-preview.') }}
     runs-on: windows-latest
     timeout-minutes: 20
     steps:
@@ -95,6 +97,22 @@ jobs:
             if ($LASTEXITCODE) { throw 'Published preview update failed' }
           } finally { Remove-Item -Recurse -Force $profile }
 
+  store-only:
+    name: Check the Store-only Windows release
+    if: ${{ !contains(inputs.tag, '-preview.') }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check the Windows assets and the Store package
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RELEASE_TAG: ${{ inputs.tag }}
+        run: bash deploy/verify-store-only-windows.sh "$RELEASE_TAG"
+
   # The uncached debug harness build takes about 15 minutes on a hosted
   # runner. It needs no credentials, so it runs beside the install check and
   # the live job spends its own budget on the turn alone.
@@ -149,7 +167,7 @@ jobs:
           BUTLER_E2E_MODEL: ${{ vars.BUTLER_E2E_LIVE_MODEL }}
         run: |
           $ErrorActionPreference = 'Stop'
-          if ($env:RELEASE_TAG -notmatch '^v0\.1\.0-preview\.\d+$') { throw 'Expected a preview tag' }
+          if ($env:RELEASE_TAG -notmatch '^v\d+\.\d+\.\d+(-preview\.\d+)?$') { throw 'Expected a release tag' }
           if (!$env:BUTLER_E2E_PROVIDER) { throw 'Set the live-e2e variable BUTLER_E2E_LIVE_PROVIDER' }
           if (!$env:BUTLER_E2E_MODEL) { throw 'Set the live-e2e variable BUTLER_E2E_LIVE_MODEL' }
           $subscription = $env:BUTLER_E2E_PROVIDER -eq 'openai-subscription'
@@ -190,12 +208,13 @@ jobs:
             $env:APPDATA = Join-Path $root 'roaming'
             New-Item -ItemType Directory $env:LOCALAPPDATA,$env:APPDATA | Out-Null
             $version = python .github/scripts/isolated.py $env:BUTLER_E2E_BIN --version
-            if ($LASTEXITCODE -or $version -notmatch [regex]::Escape($env:BUTLER_E2E_RELEASED_VERSION)) { throw 'Released binary version mismatch' }
+            if ($LASTEXITCODE -or $version -notmatch ([regex]::Escape($env:BUTLER_E2E_RELEASED_VERSION) + '(?![\w.-])')) { throw 'Released binary version mismatch' }
             $harness = Join-Path $env:RUNNER_TEMP 'released-live-harness/e2e.exe'
             Push-Location packages/butler-agent/rust
             try {
               $env:BUTLER_E2E_WORKSPACE_ROOT = (Get-Location).Path
-              python ../../../.github/scripts/isolated.py $harness downloads_live::released_windows_folder_real_chat --exact --test-threads=1 --nocapture
+              python ../../../.github/scripts/isolated.py $harness downloads_live::released_windows_folder_real_chat --exact --test-threads=1 --nocapture | Tee-Object -Variable chat
               if ($LASTEXITCODE) { throw 'Released real folder chat failed' }
+              if (!($chat -match '^test result: ok\. 1 passed')) { throw 'Released real folder chat did not run' }
             } finally { Pop-Location }
           } finally { Remove-Item -Recurse -Force $root }
