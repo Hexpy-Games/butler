@@ -1,4 +1,5 @@
 //! The service owns the logging thread for its complete serving lifetime.
+use super::output_leftovers::OutputLeftovers;
 use super::*;
 use crate::host::ServiceConfiguration;
 
@@ -90,6 +91,7 @@ pub(super) async fn run_until_stopped(
         .and_then(|listener| listener.local_addr().ok())
         .map_or(config.app.port, |address| address.port());
     let structured_logs = start(&config, port).await?;
+    let leftovers = output_leftovers::OutputLeftovers::start(config.data_root.clone()).await;
     let result = serve_initialized(
         &config,
         &user_home,
@@ -104,13 +106,7 @@ pub(super) async fn run_until_stopped(
         structured_logs.close(),
     )
     .await;
-    if let Err(error) = tokio::task::spawn_blocking(move || staging.cleanup())
-        .await
-        .map_err(io)
-        .and_then(|result| result.map_err(io))
-    {
-        eprintln!("[agent] reader staging cleanup failed; startup will retry: {error}");
-    }
+    close_staging(staging, leftovers).await;
     // serve_initialized has joined App DB/artifact jobs, native dispatcher,
     // BTCC/conversation/binding stores, memory/cognition, developer capture and
     // transcript writer. Browser owners are joined by the HTTP listener;
@@ -171,6 +167,20 @@ async fn reader_staging(
         .await
         .map_err(io)?
         .map_err(io)
+}
+
+async fn close_staging(
+    staging: butler_platform::secure_fs::ReaderStaging,
+    leftovers: OutputLeftovers,
+) {
+    leftovers.finish().await;
+    if let Err(error) = tokio::task::spawn_blocking(move || staging.cleanup())
+        .await
+        .map_err(io)
+        .and_then(|result| result.map_err(io))
+    {
+        eprintln!("[agent] reader staging cleanup failed; startup will retry: {error}");
+    }
 }
 
 async fn serve_initialized(

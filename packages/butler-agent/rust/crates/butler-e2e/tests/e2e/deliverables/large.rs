@@ -5,6 +5,40 @@ use reqwest::Method;
 use std::{fs, time::Duration};
 
 #[tokio::test]
+async fn leftover_command_outputs_are_removed_at_start() -> Result<(), HarnessError> {
+    butler_e2e::gate!();
+    let setup = Setup::new("COMMAND-OUTPUT-LEFTOVERS")?;
+    let sandbox = setup.sandbox.data.join("sandbox");
+    let publishing = sandbox.join("output-publish");
+    let leftover = publishing.join("left");
+    fs::create_dir_all(&leftover)?;
+    fs::write(leftover.join("0"), b"leftover")?;
+    let keep = sandbox.join("keep");
+    fs::create_dir(&keep)?;
+    let keep_file = keep.join("file.txt");
+    fs::write(&keep_file, b"keep")?;
+    let outside = setup.sandbox.root.join("outside");
+    let outside_file = outside.join("file.txt");
+    if secure_fs::NO_FOLLOW {
+        fs::create_dir(&outside)?;
+        fs::write(&outside_file, b"outside")?;
+        secure_fs::symlink(&outside, &publishing.join("link"))?;
+    }
+
+    let s = setup.start().await?;
+    handoff::wait_for(|| {
+        fs::read_dir(&publishing).is_ok_and(|mut entries| entries.next().is_none())
+    })
+    .await;
+    assert_eq!(fs::read(keep_file)?, b"keep");
+    if secure_fs::NO_FOLLOW {
+        assert_eq!(fs::read(outside_file)?, b"outside");
+    }
+    s.finish().await?;
+    Ok(())
+}
+
+#[tokio::test]
 async fn over_limit_changed_file_is_left_out_of_the_reply() -> Result<(), HarnessError> {
     butler_e2e::gate!();
     let (url, script, server) = stub::start().await?;
