@@ -94,7 +94,7 @@ def workflow_graph(run):
 
 
 def only_missing_runners(run, jobs):
-    """Whether every job that did not pass needs, directly or not, a job that never got a runner.
+    """Whether every failure only follows from a job that never got a runner.
 
     Anything that cannot be tied to such a job counts as a failure of its own.
     """
@@ -102,13 +102,25 @@ def only_missing_runners(run, jobs):
     if not missing:
         return False
     ids, needs = workflow_graph(run)
-    missing = {ids.get(base_name(job['name'])) for job in missing} - {None}
+    missing = {ids.get(base_name(job['name'])) for job in missing}
 
     def blocked(job):
         return any(needed in missing or blocked(needed) for needed in needs.get(job, []))
 
-    return all(blocked(ids.get(base_name(job['name']))) for job in jobs
-               if job['conclusion'] not in ('success', 'skipped') and not unacquired(job))
+    def reaches(job, other):
+        return any(needed == other or reaches(needed, other) for needed in needs.get(job, []))
+
+    failed = [job for job in jobs if job['conclusion'] not in ('success', 'skipped') and not unacquired(job)]
+    names = {ids.get(base_name(job['name'])) for job in failed}
+
+    def consequence(job):
+        name = ids.get(base_name(job['name']))
+        step = next((s.get('name') or '' for s in job.get('steps') or [] if s.get('conclusion') == 'failure'), '')
+        # It could not fetch a lost job's output, or it only sums up every other failure.
+        return blocked(name) and ('actions/download-artifact@' in step
+                                  or all(reaches(name, other) for other in names - {name}))
+
+    return all(consequence(job) for job in failed)
 
 
 def issue_body(run, base, commits, merges, prs, jobs, marker):

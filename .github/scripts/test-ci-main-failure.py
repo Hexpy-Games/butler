@@ -335,25 +335,36 @@ class Followup(unittest.TestCase):
 
     # test-category: pure-logic
     def test_revert_is_withheld_only_when_every_failure_needs_a_job_without_a_runner(self):
-        def job(name, conclusion, runner='r'):
+        def job(name, conclusion, runner='r', step='Run tests'):
             return dict(name=name, html_url=f'https://x/{name}', conclusion=conclusion, runner_name=runner,
-                        steps=[dict(name='step')] if runner else [])
-        lost = job('build / archive', 'cancelled', '')
-        blocked = [lost, job('tests / workspace', 'failure'), job('gate', 'failure')]
+                        steps=[dict(name=step, conclusion=conclusion)] if runner else [])
+        lost, gate = job('build / archive', 'cancelled', ''), job('gate', 'failure')
+        download = job('tests / workspace', 'failure', step='Run actions/download-artifact@v4')
+        blocked = [lost, download, gate]
         lost_shard = [job('Shard (1)', 'cancelled', ''), job('gate', 'failure')]
-        for jobs, reverts in [(blocked, False), (lost_shard, False),
-                              (blocked + [job('other', 'failure')], True),
-                              (blocked + [job('other', 'cancelled')], True),
-                              (lost_shard + [job('Shard (2)', 'failure')], True),
-                              ([job('build / archive', 'failure')] + blocked[1:], True)]:
+        known = dict(return_value=WORKFLOW)
+        ambiguous = dict(return_value=WORKFLOW + '\n  again:\n    name: tests\n    runs-on: a')
+        unreadable = dict(side_effect=subprocess.CalledProcessError(128, 'git'))
+        for jobs, reverts, workflow in [(blocked, False, known), (lost_shard, False, known),
+                                        ([job('changes', 'cancelled', ''), download, gate], False, known),
+                                        ([lost, job('tests / workspace', 'failure'), gate], True, known),
+                                        (blocked + [job('tests / lint', 'failure')], True, known),
+                                        (blocked + [job('other', 'failure')], True, known),
+                                        (blocked + [job('other', 'cancelled')], True, known),
+                                        (lost_shard + [job('Shard (2)', 'failure')], True, known),
+                                        ([job('build / archive', 'failure'), download, gate], True, known),
+                                        (blocked, True, ambiguous), (blocked, True, unreadable)]:
             github = FakeGitHub(jobs=jobs)
-            with github.patches(), patch.object(failure, 'git', return_value=WORKFLOW), \
+            with github.patches(), patch.object(failure, 'git', **workflow) as git, \
                     patch.object(failure, 'failure_range', return_value=('green', ['merge'])), \
                     patch.object(failure, 'range_prs', return_value=([('merge', 7)], {7: PR})):
                 failure.report(REPO, dict(RUN, run_attempt=2))
+            for call in git.call_args_list:
+                self.assertEqual(call.args, ('show', 'bad:.github/workflows/ci.yml'))
             body = github.issues[1]['body']
             self.assertEqual('git revert -m 1 merge' in body, reverts, jobs)
             self.assertEqual('no revert is proposed' in body, not reverts, jobs)
+            self.assertEqual('Jobs no runner was assigned to:' in body, any(not j['runner_name'] for j in jobs))
             self.assertEqual([w[:2] for w in github.writes], [(f'repos/{REPO}/issues', 'POST')])
 
 
