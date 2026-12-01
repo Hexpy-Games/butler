@@ -17,6 +17,7 @@ import ci_parts
 import ci_rust_inputs
 import ci_runtime_crates
 import ci_tool_path
+import ci_canon_online_path
 import ci_receipts
 import ci_shell
 from ci_main_baseline import latest_main_run
@@ -86,7 +87,7 @@ CI_CONSUMERS = (
     # their transitive imports must invalidate the license receipt as well.
     (('licenses',), (
         '.github/scripts/test-*.py', '.github/scripts/ds-approval.py', '.github/scripts/cargo-artifact-cache.py', '.github/scripts/agent-provenance.py',
-        '.github/scripts/integration-proof.py', '.github/scripts/recover-release.py', '.github/scripts/check-gate.py', '.github/scripts/ci_tool_path.py',
+        '.github/scripts/integration-proof.py', '.github/scripts/recover-release.py', '.github/scripts/check-gate.py', '.github/scripts/ci_tool_path.py', '.github/scripts/ci_canon_online_path.py',
         '.github/scripts/ci-check-selected.py', '.github/scripts/cargo-target-release.py',
         '.github/scripts/runner_cache.py', '.github/scripts/ci-changes.py',
         '.github/scripts/ci_policy.py', '.github/scripts/ci_parts.py',
@@ -103,7 +104,7 @@ CI_CONSUMERS = (
                   '.github/scripts/runtime-crates.json')),
     (NATIVE_CI, (
         '.github/workflows/rust-archive.yml', '.github/workflows/rust-tests.yml',
-        '.github/actions/e2e-stub/*', '.github/workflows/native-agent.yml',
+        '.github/actions/e2e-stub/*', '.github/actions/butler-cloud/*', '.github/workflows/native-agent.yml',
         '.github/actions/publish-cargo-target/*', '.github/workflows/install-smoke.yml',
         '.github/workflows/merge-agent-manifests.yml',
         '.github/scripts/test-ci-invariants.py', '.github/scripts/test-native-archive-safety.py',
@@ -113,7 +114,7 @@ CI_CONSUMERS = (
         '.github/scripts/agent-provenance.py', '.github/scripts/cargo-artifact-cache.py',
         '.github/scripts/cargo-target-release.py', '.github/scripts/runner_cache.py',
         '.github/scripts/check-gate.py', '.github/scripts/ci_policy.py',
-        '.github/scripts/ci_tool_path.py', '.github/actions/release-python/**',
+        '.github/scripts/ci_tool_path.py', '.github/scripts/ci_canon_online_path.py', '.github/actions/release-python/**',
         '.github/actions/rust-agent-setup/*', '.github/actions/build-agent-archive/*',
         '.github/workflows/linux-packages.yml', '.github/workflows/macos-app-package.yml',
         '.github/scripts/*windows*safety.py', '.github/scripts/prepare-windows-zstd.py')),
@@ -445,7 +446,8 @@ def select(event, workflow):
     if os.environ['GITHUB_EVENT_NAME'] == 'pull_request' and workflow not in ('rust-quality.yml', 'windows-preview-smoke.yml'):
         jobs = dict.fromkeys(jobs, False)
     outputs.update({'parts': json.dumps(parts), 'docs-only': str(not required).lower(), 'electron': outputs['package'],
-                    'tool-e2e': ci_tool_path.runs(os.environ['GITHUB_EVENT_NAME'], paths), 'tier': level,
+                    'tool-e2e': ci_tool_path.runs(os.environ['GITHUB_EVENT_NAME'], paths),
+                    'canon-online-e2e': ci_canon_online_path.runs(os.environ['GITHUB_EVENT_NAME'], paths), 'tier': level,
                     'candidate': candidate, 'jobs': json.dumps(jobs), 'artifacts': json.dumps(artifacts)})
     state = dict(schema=1, repository=repository, workflow=workflow, pr=pr.get('number'),
                  run=int(os.environ['GITHUB_RUN_ID']), base=base, checkout=command('git', 'rev-parse', 'HEAD'), hashes=current,
@@ -461,7 +463,9 @@ def select(event, workflow):
                f'Base: `{base}`; paths: {len(paths)}',
                f'Run groups: {", ".join(k for k, v in outputs.items() if v == "true")}',
                'Reused: ' + json.dumps(job_reuse or reuse),
-               'E2E / perf: ' + ('integration only' if candidate else ci_tool_path.SUMMARY if outputs['tool-e2e'] == 'true' else 'NONE (smoke)'),
+               'E2E / perf: ' + ('integration only' if candidate else
+                   (', '.join(s for s, on in ((ci_tool_path.SUMMARY, outputs['tool-e2e']),
+                       (ci_canon_online_path.SUMMARY, outputs['canon-online-e2e'])) if on == 'true') or 'NONE (smoke)')),
                'Jobs: ' + json.dumps(jobs)]
     with open(os.environ['GITHUB_STEP_SUMMARY'], 'a') as output:
         output.write('\n\n'.join(summary) + '\n')

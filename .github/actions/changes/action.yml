@@ -56,6 +56,9 @@ outputs:
   tool-e2e:
     description: PR changes the tool-call path
     value: ${{ steps.paths.outputs.tool-e2e }}
+  canon-online-e2e:
+    description: PR changes the Canon online path
+    value: ${{ steps.paths.outputs.canon-online-e2e }}
   licenses:
     description: Selected licenses inputs
     value: ${{ steps.paths.outputs.licenses }}

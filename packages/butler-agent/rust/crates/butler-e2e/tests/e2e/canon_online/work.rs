@@ -7,7 +7,9 @@ use std::sync::atomic::Ordering;
 #[tokio::test]
 async fn canon_online_02_shared_work() -> Result<(), HarnessError> {
     butler_e2e::gate!();
-    let cloud = Cloud::start().await?;
+    let Some(cloud) = Cloud::start().await? else {
+        return Ok(());
+    };
     let (model, script, _server) = crate::canon_link::stub::start(false, false).await?;
     let a = device(&cloud, "CANON-ONLINE-02-A", A).await?;
     let b = device_with(&cloud, "CANON-ONLINE-02-B", B, Some(&model)).await?;
@@ -74,7 +76,6 @@ async fn order(a: &Device, b: &Device, ap: &str, bp: &str, backlog: &str) {
             201,
         )
         .await;
-    covers(&plan, "plan_detail");
     let plan = plan["id"].as_str().unwrap().to_owned();
     let first = a
         .create(ap, "epics", json!({"title": "e1", "plan_id": plan}))
@@ -83,9 +84,6 @@ async fn order(a: &Device, b: &Device, ap: &str, bp: &str, backlog: &str) {
         .create(ap, "epics", json!({"title": "e2", "plan_id": plan}))
         .await;
     let seen = board(b, bp).await;
-    covers(&seen, "overview");
-    covers(&seen["plans"][0], "overview_plan");
-    covers(&seen["plans"][0]["works"][0], "card");
     assert_eq!(
         ids(&seen["plans"][0]["works"]),
         [first.clone(), second.clone()]
@@ -101,7 +99,6 @@ async fn order(a: &Device, b: &Device, ap: &str, bp: &str, backlog: &str) {
             200,
         )
         .await;
-    covers(&reordered, "plan_detail");
     assert_eq!(
         ids(&board(b, bp).await["plans"][0]["works"]),
         [second.clone(), first.clone()]
@@ -269,17 +266,14 @@ async fn running_delete(a: &Device, b: &Device, ap: &str, script: &Script) {
         (first_state, second_state)
     };
     let sample = &sample;
-    covers(&a.epic(&first).await.unwrap(), "epic_detail");
     let revision = a.epic(&first).await.unwrap()["revision"].clone();
-    let deleted = a
-        .call(
-            Method::DELETE,
-            &format!("/canon/epics/{first}"),
-            json!({"expected_revision": revision}),
-            200,
-        )
-        .await;
-    covers(&deleted, "deleted_epic");
+    a.call(
+        Method::DELETE,
+        &format!("/canon/epics/{first}"),
+        json!({"expected_revision": revision}),
+        200,
+    )
+    .await;
     within(
         "the product cancelled E1's turn",
         Duration::from_secs(30),

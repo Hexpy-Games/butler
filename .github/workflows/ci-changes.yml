@@ -58,6 +58,9 @@ on:
       tool-e2e:
         description: PR changes the tool-call path
         value: ${{ jobs.paths.outputs.tool-e2e }}
+      canon-online-e2e:
+        description: PR changes the Canon online path
+        value: ${{ jobs.paths.outputs.canon-online-e2e }}
       licenses:
         description: Selected licenses inputs
         value: ${{ jobs.paths.outputs.licenses }}
@@ -88,6 +91,7 @@ jobs:
       docs-only: ${{ steps.paths.outputs.docs-only }}
       electron: ${{ steps.paths.outputs.electron }}
       tool-e2e: ${{ steps.paths.outputs.tool-e2e }}
+      canon-online-e2e: ${{ steps.paths.outputs.canon-online-e2e }}
       licenses: ${{ steps.paths.outputs.licenses }}
       selection: ${{ steps.paths.outputs.selection }}
     steps:
