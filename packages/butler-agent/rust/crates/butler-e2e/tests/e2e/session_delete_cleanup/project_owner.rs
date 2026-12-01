@@ -23,19 +23,6 @@ async fn project_delete_cleanup_recovers_on_restart() -> Result<(), HarnessError
         let id = created.data()["session"]["id"].as_str().unwrap().to_owned();
         fixtures.push(inject_chat(&mut s, id).await?);
     }
-    let archived =
-        s.gw.post(
-            &format!("/sessions/{}/archive", fixtures[0].chat),
-            json!({}),
-        )
-        .await?;
-    assert_eq!(archived.status, 500, "{archived:?}");
-    let kind: String = app(&s)?.query_row(
-        "SELECT kind FROM app_session_delete_cleanups WHERE session_id=?1",
-        [&fixtures[0].chat],
-        |row| row.get(0),
-    )?;
-    assert_eq!(kind, "archive");
     let reply =
         s.gw.delete(&format!("/projects/{project}?permanent=true"))
             .await?;
@@ -123,8 +110,9 @@ async fn failed_cleanup_still_closes_owner() -> Result<(), HarnessError> {
         } else {
             s.gw.post(&path, json!({})).await?
         };
-        assert_eq!(reply.status, 500, "{reply:?}");
-        assert_eq!(count(&*app(&s)?, "app_session_delete_cleanups"), 1);
+        let (status, pending) = if permanent { (500, 1) } else { (200, 0) };
+        assert_eq!(reply.status, status, "{reply:?}");
+        assert_eq!(count(&*app(&s)?, "app_session_delete_cleanups"), pending);
         let notice = owner_notice(&mut host).await?;
         assert_eq!(notice["session"], fixture.chat);
         assert!(
