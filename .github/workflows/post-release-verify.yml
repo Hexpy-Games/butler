@@ -3,7 +3,7 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: Existing published preview tag (nothing is built or published)
+        description: Existing published release tag (nothing is built or published)
         required: true
         type: string
       baseline-tag:
@@ -27,11 +27,17 @@ jobs:
           GH_REPO: ${{ github.repository }}
         run: |
           set -euo pipefail
-          [[ "$TAG" =~ ^v0\.1\.0-preview\.[0-9]+$ ]]
-          [[ "$BASELINE" =~ ^v0\.1\.0-preview\.[0-9]+$ ]]
+          pattern='^v[0-9]+\.[0-9]+\.[0-9]+(-preview\.[0-9]+)?$'
+          [[ "$TAG" =~ $pattern ]]
+          [[ "$BASELINE" =~ $pattern ]]
           test "$TAG" != "$BASELINE"
           gh release view "$TAG" --json isDraft --jq '.isDraft' | grep -qx false
           gh release view "$BASELINE" --json isDraft --jq '.isDraft' | grep -qx false
+          # install.sh, install.ps1 and Apps on the stable channel read releases/latest.
+          if [[ "$TAG" != *-preview.* ]]; then
+            gh release view "$TAG" --json isPrerelease --jq '.isPrerelease' | grep -qx false
+            test "$(gh api "repos/$GH_REPO/releases/latest" --jq '.tag_name')" = "$TAG"
+          fi
           echo "version=${TAG#v}" >> "$GITHUB_OUTPUT"
   macos:
     needs: validate
