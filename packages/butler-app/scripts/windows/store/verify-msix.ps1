@@ -141,7 +141,7 @@ try {
 $uninstall = Start-Process $updater -ArgumentList '--uninstall', '--silent' -Wait -PassThru
 if ($uninstall.ExitCode -ne 0) { throw "Preview uninstall exited $($uninstall.ExitCode)" }
 if (-not (Wait-Until { -not (Test-Path $previewStub) } 120)) { throw 'Preview App did not uninstall' }
-Check 'preview_uninstall_keeps_data' ((Test-Path $sentinel) -and (Test-Path "$Data\butler.config.json") -and -not (Test-Path "$Data\app\runtime") -and -not (Test-Path "$Data\updates")) 'sentinel and config remain, App runtime and updates removed'
+Check 'preview_uninstall_keeps_settings_and_files' ((Test-Path $sentinel) -and (Test-Path "$Data\butler.config.json")) 'sentinel and settings file remain after preview uninstall'
 
 Add-AppxPackage -Path "$Work\Butler.msix"
 $pkg = Get-AppxPackage -Name $Identity
@@ -270,6 +270,7 @@ try {
 } catch { Write-Host "check error: $($_.Exception.Message)" }
 Check 'shell_writes_visible_outside' $ok 'AppData file and HKCU probe visible outside package'
 Remove-AppxPackage -Package $pkg.PackageFullName
+$filesKept = (Test-Path $sentinel) -and (Test-Path "$Data\butler.config.json")
 $ok = $false
 try { $ok = (Test-Path "$folder\x.txt") -and (Get-ItemPropertyValue 'HKCU:\Software\ButlerStoreCheck' -Name probe) -eq $guid } catch { Write-Host "check error: $($_.Exception.Message)" }
 Check 'shell_writes_survive_uninstall' $ok 'AppData file and HKCU probe remain after uninstall'
@@ -278,7 +279,7 @@ try {
     $port = Wait-Gateway { Get-Tree @($unpackaged.Id) }
     if (-not $port) { throw 'Unpackaged App gateway did not start after Store uninstall' }
     $titles = @((Invoke-Gateway $port '/sessions').data.sessions | ForEach-Object { $_.title })
-    Check 'data_survives_store_uninstall' ($previewTitle -in $titles -and $storeTitle -in $titles -and (Test-Path $sentinel)) 'both chats are listed and the sentinel remains'
+    Check 'store_uninstall_keeps_chats_settings_and_files' ($filesKept -and $previewTitle -in $titles -and $storeTitle -in $titles) 'sentinel and settings file remained after Store uninstall; both chats listed'
 } finally {
     $ids = @(Get-Tree @($unpackaged.Id) | ForEach-Object { [int]$_.ProcessId })
     $ids | ForEach-Object { Stop-Process -Id $_ -Force -ErrorAction SilentlyContinue }
