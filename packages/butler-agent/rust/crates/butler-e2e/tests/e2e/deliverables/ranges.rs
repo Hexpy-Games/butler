@@ -22,7 +22,7 @@ async fn message_files_serve_byte_ranges() -> Result<(), HarnessError> {
     let files = message["attachments"].as_array().unwrap();
     assert_eq!(files.len(), 1);
     let file = &files[0];
-    assert_eq!(file["mime_type"], "video/mp4");
+    assert_eq!(file["mime_type"], "application/octet-stream");
     assert_eq!(file["kind"], "generic");
     let url = file["url"].as_str().unwrap();
     let signed_url = file["signed_url"].as_str().unwrap();

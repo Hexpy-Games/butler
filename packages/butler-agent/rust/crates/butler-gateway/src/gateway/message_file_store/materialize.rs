@@ -119,10 +119,6 @@ fn named(candidate: &ArtifactFileCandidate, path: &Path) -> (names::SafeName, St
             .unwrap_or_else(|| names::mime_for_path(&path_string)),
         &name.stored,
     );
-    let mime = match names::media_mime(&mime, &name.stored) {
-        Some(media) => media.to_owned(),
-        None => mime,
-    };
     (name, mime)
 }
 

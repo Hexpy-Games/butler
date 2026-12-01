@@ -18,8 +18,8 @@ use super::{
     HttpError, HttpState, MAX_REQUEST_BODY_SIZE, error_response, json, read_body_with_limit,
 };
 use crate::gateway::message_file_store::media_mime;
-use crate::gateway::{AppFileDownload, AppFileUpload};
 use crate::gateway::protocol::{APP_PROTOCOL_VERSION, ApiEnvelope};
+use crate::gateway::{AppFileDownload, AppFileUpload};
 use butler_core::public_text::trim_js_whitespace;
 use range::ByteRange;
 
