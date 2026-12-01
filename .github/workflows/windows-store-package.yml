@@ -1,7 +1,7 @@
 name: Windows Store package check
 # Run the check by dispatching without a version or adding the ci:windows-store label to a PR.
 # Dispatch with a version to build an uploadable pre-tag Store package.
-# Only preview versions are accepted because the release tag's package needs the stable version.
+# Only previews of this checkout's Agent version are accepted: they sort below its stable package.
 on:
   workflow_dispatch:
     inputs:
@@ -29,7 +29,10 @@ jobs:
         env:
           VERSION: ${{ inputs.version }}
         run: |
-          if ($env:VERSION -cnotmatch '\A(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)-preview\.(0|[1-9][0-9]{0,2})\z') { throw 'Expected M.m.p-preview.N' }
+          $ErrorActionPreference = 'Stop'
+          $cargo = 'packages/butler-agent/rust/crates/butler-agent-cli/Cargo.toml'
+          $base = (Select-String -LiteralPath $cargo -Pattern '^version *= *"([^"]+)"' | Select-Object -First 1).Matches[0].Groups[1].Value
+          if ($env:VERSION -cnotmatch "\A$([regex]::Escape($base))-preview\.(0|[1-9][0-9]{0,2})\z" -or [int]$Matches[1] -gt 998) { throw "Expected $base-preview.N (N <= 998)" }
       - uses: ./.github/actions/build-windows-agent
         with:
           profile: ${{ inputs.version && 'release' || 'ci-fast' }}
