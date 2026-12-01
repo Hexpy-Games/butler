@@ -362,6 +362,31 @@ async fn delivered_transcript_final_projects_and_settles_exact_queue_claim() {
         assert_eq!(turns.len(), number + 1);
         assert_eq!(turns[number].text, format!("Child output {number}"));
     }
+    // A plan the App activates is not the user's input: it leaves the Stop.
+    let facts = app.dependencies.settings_facts.snapshot().unwrap();
+    let subscribers = app.subscribers.clone();
+    let stop = app
+        .storage
+        .execute(move |db| {
+            queue::pause(db, "general", "stopped", "2026-09-14T00:00:05.000Z")?;
+            settings::create_plan_continuation(
+                db,
+                &subscribers,
+                settings::PlanContinuation {
+                    queued_id: "queued-stopped".into(),
+                    client_message_id: "client-plan-stopped".into(),
+                    chat_id: "general".into(),
+                    plan_id: "plan-2".into(),
+                    plan_title: "Ship again".into(),
+                    facts,
+                },
+                "2026-09-14T00:00:05.000Z",
+            )?;
+            queue::stop_id(db, "general")
+        })
+        .await
+        .unwrap();
+    assert!(stop.is_some(), "an activated plan ended the Stop");
     app.close().await.unwrap();
     let _ = std::fs::remove_dir_all(root);
 }
