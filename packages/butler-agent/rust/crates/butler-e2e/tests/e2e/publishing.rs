@@ -158,7 +158,7 @@ async fn publishing_03_share_link_access_and_delete() -> Result<(), HarnessError
 }
 
 #[tokio::test]
-async fn publishing_04_documents_and_files() -> Result<(), HarnessError> {
+async fn publishing_04_documents() -> Result<(), HarnessError> {
     butler_e2e::gate!();
     let fake = FakeButlerCloud::start().await?;
     let setup = Setup::new("PUBLISH-04")?.env("BUTLER_CLOUD_API_URL", &fake.url);
@@ -208,27 +208,13 @@ async fn publishing_04_documents_and_files() -> Result<(), HarnessError> {
         .await?;
     assert_eq!(edit.status, 200, "{}", edit.text);
     let shared = s.gw.get(&format!("/library/{doc_id}")).await?;
-    assert_eq!(shared.data()["published"]["url"], "https://pages.test/p/k7m2q9xd4b3hn/");
+    assert_eq!(
+        shared.data()["published"]["url"],
+        "https://pages.test/p/k7m2q9xd4b3hn/"
+    );
     let reply = s.gw.post(&path, json!({})).await?;
     assert_eq!(reply.status, 400, "{}", reply.text);
     assert_eq!(reply.error_code(), Some("not_publishable"));
 
-    let png = crate::image_only::proof::upload_png();
-    let upload =
-        s.gw.upload("number.png", "image/png", &png, Some("general"))
-            .await?;
-    assert_eq!(upload.status, 201, "{}", upload.text);
-    let file = &upload.data()["file"];
-    let item =
-        s.gw.post(
-            "/library",
-            json!({"id": "document-number", "kind": "document", "title": "number.png", "url": file["url"],
-                "file": file, "capturedAt": "2026-12-01T00:00:00Z"}),
-        )
-        .await?;
-    assert_eq!(item.status, 200, "{}", item.text);
-    let path = format!("/library/{}/publish", item.data()["id"].as_str().unwrap());
-    let reply = s.gw.post(&path, json!({})).await?;
-    assert_eq!(reply.status, 200, "{}", reply.text);
     s.finish().await
 }
