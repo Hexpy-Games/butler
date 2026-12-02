@@ -50,7 +50,8 @@ export function FileViewerHeader({ title, meta, leading, actions = [], onClose, 
   const compact = size === "compact";
   // A compact header puts the leading control on its own line, so it takes no room here.
   const folded = (compact || size === "narrow") && actions.length + Number(size === "narrow" && Boolean(leading)) > MAX_HEADER_CONTROLS;
-  const shown = folded ? actions.filter((action) => action.primary) : actions;
+  // A disabled action keeps its button and tooltip; the ⋯ menu holds only runnable actions.
+  const shown = folded ? actions.filter((action) => action.primary || action.disabled) : actions;
   return <>
     <div ref={ref}>
       <Box paddingX="2xl" paddingY="md" data-test-class="file-viewer-header" data-compact={compact || undefined}>

@@ -37,7 +37,7 @@ function FileViewerFile({ sessionId, artifact: latest, onClose, onBack }: FileVi
   const meta = [artifactDescription(artifact), artifactMeta(artifact)].filter(Boolean).join(" · ");
   return <>
     <FileViewerHeader title={artifact.title} meta={meta} onClose={onClose} onBack={onBack} actions={fileActions(latest, artifact, sessionId !== LIBRARY_VIEWER, sessionId, sharing)}
-      leading={(latest.revisions?.length ?? 0) > 1 ? <ArtifactRevisionSelect artifact={latest} index={index} onChange={setIndex} /> : undefined} />
+      leading={<ArtifactRevisionSelect artifact={latest} index={index} onChange={setIndex} />} />
     <FileViewerPage frame={previewIsFrame(artifactPreviewMode(artifact))}><ArtifactBody artifact={artifact} refreshFileUrls={refreshFileUrls} surface="page" /></FileViewerPage>
   </>;
 }

@@ -230,6 +230,15 @@ async function libraryFlow(page: Page, cloud: FakeCloud, releaseUpload: () => vo
   await panel.getByText(copy.shareOnlyMeHint, { exact: true }).waitFor();
   assert.equal(await link.inputValue(), pageUrl);
   assert.equal(cloud.state.requestedAccess, "owner");
+  for (const width of [390, 1440]) {
+    await page.setViewportSize(viewport(width));
+    const fits = await panel.evaluate((node) => {
+      const bounds = node.getBoundingClientRect();
+      return node.scrollWidth <= node.clientWidth + 1 && bounds.left >= -1 && bounds.right <= window.innerWidth + 1;
+    });
+    assert.equal(fits, true, `Share panel fits ${width}px`);
+  }
+  await page.setViewportSize(viewport(1440));
   await capture(page, "private");
 
   const confirm = page.getByRole("dialog", { name: copy.publicConfirm });
