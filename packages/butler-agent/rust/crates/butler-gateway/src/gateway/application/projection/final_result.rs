@@ -1,5 +1,7 @@
 //! Claim-fenced App projection of transport final results.
 
+mod ended;
+
 use rusqlite::{Connection, OptionalExtension, params};
 use serde_json::{Map, Value, json};
 
@@ -9,7 +11,7 @@ use crate::gateway::application::{
     MaterializedResponderFile,
     events::EventSubscribers,
     queue::{self, QueuedTurnClaimStatus},
-    read_model,
+    read_model, retry,
     storage::AppStorageError,
 };
 
@@ -33,18 +35,18 @@ pub(super) fn apply_library(
     outputs: Vec<Value>,
 ) -> Result<bool, AppStorageError> {
     let mut tx = db.savepoint().map_err(AppStorageError::sqlite)?;
-    if !self::apply(
+    let outcome = self::apply(
         tx.savepoint().map_err(AppStorageError::sqlite)?,
         input,
         apply,
-    )? {
-        return Ok(false);
-    }
-    for item in outputs {
-        super::super::library::save(&tx, &item)?;
+    )?;
+    if outcome {
+        for item in outputs {
+            super::super::library::save(&tx, &item)?;
+        }
     }
     tx.commit().map_err(AppStorageError::sqlite)?;
-    Ok(true)
+    Ok(outcome)
 }
 
 fn apply(
@@ -52,41 +54,9 @@ fn apply(
     input: &FinalCandidate,
     apply: FinalApply<'_>,
 ) -> Result<bool, AppStorageError> {
-    if staging::projected(&tx, &input.action_id)? {
-        return Ok(false);
-    }
-    let mut status = queue::claim_status(
-        &tx,
-        &input.chat_id,
-        &input.turn_id,
-        input.claim_id.as_deref(),
-    )?;
-    if status == QueuedTurnClaimStatus::Stale
-        && input.processed_claim_verified
-        && let (Some(claim), Some(reply_to)) = (
-            input.claim_id.as_deref(),
-            input.reply_to_message_id.as_deref(),
-        )
-        && queue::restore_delivered_claim(&tx, &input.chat_id, &input.turn_id, claim, reply_to)?
-    {
-        status = QueuedTurnClaimStatus::Current;
-    }
-    if matches!(
-        status,
-        QueuedTurnClaimStatus::Terminal | QueuedTurnClaimStatus::Stale
-    ) {
-        return Ok(false);
-    }
-    if status == QueuedTurnClaimStatus::Current
-        && !queue::fence(
-            &tx,
-            &input.chat_id,
-            &input.turn_id,
-            input.claim_id.as_deref().unwrap_or(""),
-        )?
-    {
-        return Ok(false);
-    }
+    let ended::Gate::Apply { ended, current } = ended::gate(&tx, input)? else {
+        return ended::retire(tx, input, &apply);
+    };
     let current_existing: Option<String>=tx.query_row(
         "SELECT id FROM app_owned_messages WHERE chat_id=?1 AND turn_id=?2 AND role='assistant' AND status<>'delivered' ORDER BY rowid DESC LIMIT 1",
         params![input.chat_id,input.turn_id],|row|row.get(0)).optional().map_err(AppStorageError::sqlite)?;
@@ -98,6 +68,9 @@ fn apply(
     }
     let visible = visible_result(&tx, input, &apply.files)?;
     if input.no_visible_reply || !visible {
+        if ended && !current {
+            return ended::retire(tx, input, &apply);
+        }
         project_unanswered(&tx, input, &apply)?;
     } else {
         let message_id = current_existing.as_deref().unwrap_or(apply.reply_id);
@@ -120,6 +93,15 @@ fn apply(
             message_id,
             current_existing.is_some(),
         )?;
+        if ended {
+            retry::delete_assistant_messages(
+                &tx,
+                apply.subscribers,
+                &input.turn_id,
+                &input.chat_id,
+                apply.now,
+            )?;
+        }
         attach_files(&tx, &input.chat_id, message_id, apply.files)?;
         for (position, detail) in input.changed_files.iter().enumerate() {
             tx.execute("INSERT INTO message_changed_files(message_id,position,safe_path_label,detail_json) VALUES(?1,?2,?3,?4)",
@@ -169,7 +151,7 @@ fn apply(
             apply.now,
             apply.language,
         )?;
-        if let Some(continuation) = apply.continuation {
+        if !ended && let Some(continuation) = apply.continuation {
             super::super::settings::create_plan_continuation(
                 &tx,
                 apply.subscribers,
@@ -177,28 +159,20 @@ fn apply(
                 apply.now,
             )?;
         }
-        let message = read_model::list_messages(&tx, &input.chat_id, 0.0, 200)?
-            .messages
-            .into_iter()
-            .find(|row| row.id == message_id)
-            .ok_or_else(|| {
-                AppStorageError::new(
-                    AppStorageCode::ProjectedMessageMissing,
-                    "Projected message was not found.",
-                )
-            })?;
-        super::super::events::append(
-            &tx,
-            apply.subscribers,
-            if current_existing.is_some() {
-                "message.updated"
-            } else {
-                "message.created"
-            },
-            Some(&input.turn_id),
-            object_value(&json!({"message":message}))?,
-            apply.now,
-        )?;
+        if let Some(message) = ended::message_event(&tx, &input.chat_id, message_id)? {
+            super::super::events::append(
+                &tx,
+                apply.subscribers,
+                if current_existing.is_some() {
+                    "message.updated"
+                } else {
+                    "message.created"
+                },
+                Some(&input.turn_id),
+                object_value(&json!({"message":message}))?,
+                apply.now,
+            )?;
+        }
     }
     staging::delete(&tx, &input.action_id)?;
     staging::mark(
@@ -279,13 +253,15 @@ fn settle(
             language.as_str(),
         )?;
     }
-    if queue::claim_status(
-        db,
-        &input.chat_id,
-        &input.turn_id,
-        input.claim_id.as_deref(),
-    )? == QueuedTurnClaimStatus::Unlinked
-    {
+    if matches!(
+        queue::claim_status(
+            db,
+            &input.chat_id,
+            &input.turn_id,
+            input.claim_id.as_deref()
+        )?,
+        QueuedTurnClaimStatus::Unlinked | QueuedTurnClaimStatus::Terminal
+    ) {
         return Ok(());
     }
     let claim = input.claim_id.as_deref().ok_or_else(|| {

@@ -59,15 +59,6 @@ async fn epic_delete_review_archive_waits_for_linked_step_turn_to_end() -> Resul
         200,
     );
     assert_eq!(canon.query_row::<String,_,_>("SELECT hold_reason FROM canon_session_queue WHERE epic_id=?1 AND turn_ended_at IS NULL", [&first], |r|r.get(0))?,"cancelled");
-    wait_receipt(&s, &first).await?;
-    assert_eq!(
-        canon.query_row::<String, _, _>(
-            "SELECT step_turn_id FROM canon_session_queue WHERE epic_id=?1",
-            [&first],
-            |r| r.get(0)
-        )?,
-        turn
-    );
     assert_eq!(
         canon.query_row::<String, _, _>(
             "SELECT semantic_state FROM btcc_turns WHERE turn_id=?1",
@@ -95,6 +86,15 @@ async fn epic_delete_review_archive_waits_for_linked_step_turn_to_end() -> Resul
         );
         tokio::time::sleep(Duration::from_millis(20)).await;
     }
+    wait_receipt(&s, &first).await?;
+    assert_eq!(
+        canon.query_row::<String, _, _>(
+            "SELECT step_turn_id FROM canon_session_queue WHERE epic_id=?1",
+            [&first],
+            |r| r.get(0)
+        )?,
+        turn
+    );
     assert_eq!(delete(&s, &epic, &epic["revision"]).await?.status, 200);
     drop(canon);
     s.finish().await?;

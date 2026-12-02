@@ -137,7 +137,7 @@ fn app_final_projects_bounded_rich_result_then_source_ordered_cancellation() {
         &finalizing,
     )
     .unwrap();
-    assert_eq!(finalizing_actions.len(), 2);
+    assert_eq!(finalizing_actions.len(), 1);
     assert_eq!(
         finalizing_actions[0]["metadata"]["outcome"],
         "already_finalizing"
@@ -146,7 +146,6 @@ fn app_final_projects_bounded_rich_result_then_source_ordered_cancellation() {
         finalizing_actions[0]["metadata"]["turnId"],
         "app:finalizing"
     );
-    assert_eq!(finalizing_actions[1]["metadata"]["kind"], "turn_cancelled");
     fs::remove_dir_all(root).unwrap();
 }
 
