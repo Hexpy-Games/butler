@@ -15,6 +15,7 @@ export function ArtifactMedia({ mode, src, artifact, refreshFileUrls, fallback }
   const [source, setSource] = useState(src);
   const [failed, setFailed] = useState<string | undefined>(undefined);
   const retried = useRef(false);
+  const renewing = useRef(false);
   const resume = useRef<{ time: number; playing: boolean } | null>(null);
   const ref = useRef<HTMLMediaElement>(null);
 
@@ -28,6 +29,19 @@ export function ArtifactMedia({ mode, src, artifact, refreshFileUrls, fallback }
     setSource(src);
   }
   if (failed !== undefined) return fallback;
+
+  async function renewIfExpired(event: SyntheticEvent<HTMLMediaElement>, playing: boolean) {
+    if (renewing.current) return;
+    const url = new URL(source, window.location.href);
+    const expiry = signedUrlExpiry(url.pathname + url.search);
+    if (expiry === undefined || expiry * 1000 > Date.now()) return;
+    renewing.current = true;
+    resume.current ??= { time: event.currentTarget.currentTime, playing };
+    await refreshFileUrls?.().catch(() => {});
+    const next = artifactUrl(artifact);
+    if (next && next !== source) setSource(next);
+    renewing.current = false;
+  }
 
   async function onError(event: SyntheticEvent<HTMLMediaElement>) {
     const { currentTime: time, paused } = event.currentTarget;
@@ -63,6 +77,9 @@ export function ArtifactMedia({ mode, src, artifact, refreshFileUrls, fallback }
     src: source,
     title: artifact.title,
     "aria-label": artifact.title,
+    onPlay: (event: SyntheticEvent<HTMLMediaElement>) => void renewIfExpired(event, true),
+    onSeeking: (event: SyntheticEvent<HTMLMediaElement>) => void renewIfExpired(event, !event.currentTarget.paused),
+    onWaiting: (event: SyntheticEvent<HTMLMediaElement>) => void renewIfExpired(event, true),
     onError,
     onLoadedMetadata,
   };
