@@ -5,6 +5,12 @@ import { ArtifactPreviewAudio, ArtifactPreviewVideo, Stack } from "@/butler-ds";
 import type { RefreshFileUrls } from "@/hooks/useMessageFileSource.ts";
 import { artifactUrl } from "./artifactDisplay";
 
+function sourceExpired(source: string): boolean {
+  const url = new URL(source, window.location.href);
+  const expiry = signedUrlExpiry(url.pathname + url.search);
+  return expiry !== undefined && expiry * 1000 <= Date.now();
+}
+
 export function ArtifactMedia({ mode, src, artifact, refreshFileUrls, fallback }: {
   mode: "video" | "audio";
   src: string;
@@ -30,26 +36,22 @@ export function ArtifactMedia({ mode, src, artifact, refreshFileUrls, fallback }
   }
   if (failed !== undefined) return fallback;
 
-  async function renewIfExpired(event: SyntheticEvent<HTMLMediaElement>, playing: boolean) {
-    if (renewing.current) return;
-    const url = new URL(source, window.location.href);
-    const expiry = signedUrlExpiry(url.pathname + url.search);
-    if (expiry === undefined || expiry * 1000 > Date.now()) return;
+  async function renewIfExpired(event: SyntheticEvent<HTMLMediaElement>) {
+    if (renewing.current || !sourceExpired(source)) return;
     renewing.current = true;
-    resume.current ??= { time: event.currentTarget.currentTime, playing };
+    resume.current ??= { time: event.currentTarget.currentTime, playing: !event.currentTarget.paused };
     await refreshFileUrls?.().catch(() => {});
     const next = artifactUrl(artifact);
     if (next && next !== source) setSource(next);
+    else resume.current = null;
     renewing.current = false;
   }
 
   async function onError(event: SyntheticEvent<HTMLMediaElement>) {
     const { currentTime: time, paused } = event.currentTarget;
     resume.current ??= { time, playing: !paused };
-    const url = new URL(source, window.location.href);
-    const expiry = signedUrlExpiry(url.pathname + url.search);
-    const expired = expiry !== undefined && expiry * 1000 <= Date.now();
-    if (retried.current && !expired) {
+    if (!sourceExpired(source) && retried.current) {
+      resume.current = null;
       setFailed(source);
       return;
     }
@@ -61,9 +63,11 @@ export function ArtifactMedia({ mode, src, artifact, refreshFileUrls, fallback }
     }
     const next = artifactUrl(artifact);
     if (next && next !== source) setSource(next);
-    else setFailed(source);
+    else {
+      resume.current = null;
+      setFailed(source);
+    }
   }
-
   function onLoadedMetadata(event: SyntheticEvent<HTMLMediaElement>) {
     if (!resume.current) return;
     const element = event.currentTarget;
@@ -77,9 +81,9 @@ export function ArtifactMedia({ mode, src, artifact, refreshFileUrls, fallback }
     src: source,
     title: artifact.title,
     "aria-label": artifact.title,
-    onPlay: (event: SyntheticEvent<HTMLMediaElement>) => void renewIfExpired(event, true),
-    onSeeking: (event: SyntheticEvent<HTMLMediaElement>) => void renewIfExpired(event, !event.currentTarget.paused),
-    onWaiting: (event: SyntheticEvent<HTMLMediaElement>) => void renewIfExpired(event, true),
+    onPlay: (event: SyntheticEvent<HTMLMediaElement>) => void renewIfExpired(event),
+    onSeeking: (event: SyntheticEvent<HTMLMediaElement>) => void renewIfExpired(event),
+    onWaiting: (event: SyntheticEvent<HTMLMediaElement>) => void renewIfExpired(event),
     onError,
     onLoadedMetadata,
   };
