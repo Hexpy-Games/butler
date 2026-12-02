@@ -188,13 +188,11 @@ async function capture(page: Page, state: string, section?: Locator) {
   await page.setViewportSize(viewport(1440));
 }
 
-async function signIn(page: Page) {
-  await page.locator('[data-test-class="share-panel"]').getByRole("button", { name: account.signIn, exact: true }).click();
-  const signIn = page.getByRole("dialog", { name: account.dialogTitle });
-  await signIn.getByLabel(account.email, { exact: true }).fill("user@example.com");
-  await signIn.getByRole("button", { name: account.sendCode, exact: true }).click();
-  await signIn.getByLabel(account.code, { exact: true }).fill("123456");
-  await signIn.getByRole("button", { name: account.signIn, exact: true }).click();
+// The in-page bridge has no security IPC (the account dialog cannot send a code here), so sign in through the gateway.
+async function signIn() {
+  const reply = await fetch(`${server!.url}/setup/butler-account`, { method: "POST", body: JSON.stringify({ action: "verify", email: "user@example.com", code: "123456" }),
+    headers: { ...server!.authHeaders, "x-butler-admin": secret, "content-type": "application/json" } });
+  assert.equal(reply.status, 200);
 }
 
 async function libraryFlow(page: Page, cloud: FakeCloud, releaseUpload: () => void) {
@@ -215,7 +213,13 @@ async function libraryFlow(page: Page, cloud: FakeCloud, releaseUpload: () => vo
   await shareMenu.click();
   await panel.getByText(copy.shareSignIn, { exact: true }).waitFor();
   await capture(page, "signedOut");
-  await signIn(page);
+  await signIn();
+  await page.keyboard.press("Escape");
+  await panel.waitFor({ state: "detached" });
+  await page.getByRole("menu").waitFor({ state: "detached" });
+  await more.click();
+  await shareMenu.waitFor();
+  await shareMenu.click();
 
   const createLink = panel.getByRole("button", { name: copy.createLink, exact: true });
   await createLink.waitFor();
@@ -241,7 +245,7 @@ async function libraryFlow(page: Page, cloud: FakeCloud, releaseUpload: () => vo
   await page.setViewportSize(viewport(1440));
   await capture(page, "private");
 
-  const confirm = page.getByRole("dialog", { name: copy.publicConfirm });
+  const confirm = page.getByRole("alertdialog", { name: copy.publicConfirm });
   await choose(copy.shareOnlyMe, copy.shareWithLink);
   await confirm.waitFor();
   await capture(page, "public-confirm");
@@ -257,7 +261,7 @@ async function libraryFlow(page: Page, cloud: FakeCloud, releaseUpload: () => vo
   await panel.getByText(copy.shareOnlyMeHint, { exact: true }).waitFor();
   assert.equal(await link.inputValue(), pageUrl);
   await panel.getByRole("button", { name: copy.shareStop, exact: true }).click();
-  const stop = page.getByRole("dialog", { name: copy.shareStopConfirm });
+  const stop = page.getByRole("alertdialog", { name: copy.shareStopConfirm });
   await stop.waitFor();
   await capture(page, "stop");
   await stop.getByRole("button", { name: copy.shareStop, exact: true }).click();
