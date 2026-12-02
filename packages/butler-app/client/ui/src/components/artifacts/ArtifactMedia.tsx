@@ -1,4 +1,4 @@
-import { useRef, useState, type ReactNode, type SyntheticEvent } from "react";
+import { useEffect, useRef, useState, type ReactNode, type SyntheticEvent } from "react";
 import { signedUrlExpiry } from "@/app/messageFileUrls.ts";
 import type { SessionArtifactSummary } from "@/app/types.ts";
 import { ArtifactPreviewAudio, ArtifactPreviewVideo, Stack } from "@/butler-ds";
@@ -16,6 +16,12 @@ export function ArtifactMedia({ mode, src, artifact, refreshFileUrls, fallback }
   const [failed, setFailed] = useState<string | undefined>(undefined);
   const retried = useRef(false);
   const resume = useRef<{ time: number; playing: boolean } | null>(null);
+  const ref = useRef<HTMLMediaElement>(null);
+
+  useEffect(() => window.butlerApp?.onWindowClosedToTray?.(() => {
+    ref.current?.pause();
+    if (resume.current) resume.current.playing = false;
+  }), []);
 
   if (failed !== undefined && failed !== src) {
     setFailed(undefined);
@@ -53,6 +59,7 @@ export function ArtifactMedia({ mode, src, artifact, refreshFileUrls, fallback }
   }
 
   const props = {
+    ref,
     src: source,
     title: artifact.title,
     "aria-label": artifact.title,

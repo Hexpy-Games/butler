@@ -184,6 +184,14 @@ async function assertMediaFiles(app: App, files: StoredFile[]) {
     })()`), { controls: true, paused: true, autoplay: false, preload: "metadata" }, `${name} waits for play`);
     assert.equal(await app.page.expression("window.__media.play().then(() => true, (error) => String(error))"), true, `${name} starts playback`);
     await waitBrowser(() => app.page.expression("window.__media.currentTime > 0 && !window.__media.error"), `${name} plays`);
+    if (tag === "video") {
+      assert.equal(await app.main(`(() => { const win = ${app.win}; win.close(); return !win.isDestroyed() && !win.isVisible(); })()`), true,
+        "Closing the main window requires the tray to be enabled");
+      await waitBrowser(() => app.page.expression("window.__media.paused"), "video pauses when the window closes to the tray");
+      await app.main(`${app.win}.show()`);
+      await Bun.sleep(500);
+      assert.equal(await app.page.expression("window.__media.paused"), true, "video stays paused when the window reopens");
+    }
     await click(app, '[data-test-class="file-viewer-close"]');
     await waitBrowser(() => app.page.expression("window.__media.paused && !window.__media.isConnected"), `${name} stops when closed`);
   }

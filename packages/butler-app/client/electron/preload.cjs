@@ -1332,6 +1332,12 @@ const butlerApp = Object.freeze({
     ipcRenderer.on("butler:native-navigation", listener);
     return () => ipcRenderer.removeListener("butler:native-navigation", listener);
   },
+  onWindowClosedToTray: (handler) => {
+    if (typeof handler !== "function") return () => {};
+    const listener = () => handler();
+    ipcRenderer.on("butler:window-closed-to-tray", listener);
+    return () => ipcRenderer.removeListener("butler:window-closed-to-tray", listener);
+  },
   listWallpapers: () => requestBridgeResult("/wallpapers"),
   uploadWallpaper: ({ name, mimeType, bytes } = {}) => {
     const form = new FormData();

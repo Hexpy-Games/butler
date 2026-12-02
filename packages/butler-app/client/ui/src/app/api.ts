@@ -135,6 +135,7 @@ interface ButlerAppBridge extends PendingAsksBridge {
   onNativeNavigation?: (
     handler: (request: unknown) => void,
   ) => (() => void) | Promise<() => void>;
+  onWindowClosedToTray?: (handler: () => void) => () => void;
   [method: string]: unknown;
 }
 
