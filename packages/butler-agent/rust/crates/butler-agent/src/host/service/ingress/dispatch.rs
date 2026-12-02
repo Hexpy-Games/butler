@@ -102,6 +102,13 @@ mod trace;
 pub(super) use trace::one;
 
 async fn one_traced(item: ClaimedInboundEvent, deps: DispatchDependencies) -> IngressPoll {
+    // Owner decision: a turn whose reply was already committed has it delivered
+    // and nothing is re-run; any other crash-interrupted turn is not resumed
+    // automatically, ends failed with retry available, and no tool effect runs
+    // twice. A turn whose session was never bound runs (BTCC never started it).
+    if let Some(poll) = committed::interruption_report(&item, &deps).await {
+        return poll;
+    }
     let DispatchDependencies {
         shutdown,
         queue,
@@ -113,21 +120,6 @@ async fn one_traced(item: ClaimedInboundEvent, deps: DispatchDependencies) -> In
         subsessions,
         restart_handoff,
     } = deps;
-    // Owner decision: a turn a crashed process was running is not resumed;
-    // it runs only when its session was never bound (BTCC never started it).
-    if needs_interruption_report(&item.record)
-        && let Some(poll) = interrupted::settle_returning_child(
-            &item,
-            &queue,
-            &bindings,
-            delivery.as_ref(),
-            subsessions.as_ref(),
-            "crash-interrupted",
-        )
-        .await
-    {
-        return poll;
-    }
     let result = execute(
         &item,
         (&btcc, &shutdown),
@@ -153,6 +145,7 @@ async fn one_traced(item: ClaimedInboundEvent, deps: DispatchDependencies) -> In
                 &bindings,
                 delivery.as_ref(),
                 subsessions,
+                &btcc,
             )
             .await;
             // Retryability depends on the settled queue, so invalidate after settlement.
@@ -175,6 +168,7 @@ async fn failed(
     bindings: &SessionBindingStore,
     delivery: &dyn IngressDelivery,
     subsessions: &butler_turn::btcc::SubsessionService,
+    btcc: &Btcc,
 ) -> IngressPoll {
     #[cfg(feature = "e2e-fixtures")]
     if let Ok(envelope) = Envelope::from_record(&item.record) {
@@ -200,6 +194,11 @@ async fn failed(
             error.message
         );
     }
+    let mut item = item.clone();
+    if committed::defer_failure(&mut item, error, queue, btcc).await {
+        return IngressPoll::default();
+    }
+    let item = &item;
     if let Some(code) = rejected::safe_code(error) {
         return rejected::reject(item, queue, bindings, delivery, subsessions, code).await;
     }
@@ -448,6 +447,8 @@ async fn complete_subsession_child(
         .map_err(|error| super::IngressError::new("subsession_result_commit_failed", error.code()))
 }
 
+mod committed;
+pub(in crate::host::service::ingress) use committed::recover_interrupted;
 mod errors;
 mod interrupted;
 mod plain_turn;
@@ -457,30 +458,4 @@ mod tests;
 
 pub(super) fn needs_interruption_report(record: &QueuedInboundEvent) -> bool {
     interrupted::by_crash(record) || interrupted::replaced_once(record)
-}
-
-/// Startup publishes only old interrupted outcomes; it never executes queued work.
-pub(super) async fn recover_interrupted(
-    item: ClaimedInboundEvent,
-    queue: &InboundQueue,
-    bindings: &SessionBindingStore,
-    delivery: &dyn IngressDelivery,
-    subsessions: &butler_turn::btcc::SubsessionService,
-) -> Result<(), super::IngressError> {
-    if interrupted::settle_returning_child(
-        &item,
-        queue,
-        bindings,
-        delivery,
-        subsessions,
-        "shutdown-interrupted",
-    )
-    .await
-    .is_none()
-    {
-        queue
-            .defer_async(item, "startup_turn_not_started".into())
-            .await?;
-    }
-    Ok(())
 }
