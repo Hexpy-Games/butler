@@ -26,6 +26,7 @@ struct ManifestFile {
 enum Content {
     Output { output_id: String, revision: u64 },
     File(PathBuf),
+    Bytes(Vec<u8>),
 }
 
 struct Manifest {
@@ -89,12 +90,41 @@ impl ButlerAccount {
                 item_id,
                 title,
                 source,
+                access,
             } => {
                 let stored = self.read().await?.ok_or_else(signed_out)?;
                 let manifest = self.manifest(source).await?;
-                self.publish(&stored, &item_id, &title, manifest).await
+                self.publish(&stored, &item_id, &title, manifest, &access).await
             }
+            PublishingRequest::Access { page_id, access } => self.set_access(&page_id, &access).await,
         }
+    }
+
+    async fn set_access(
+        &self,
+        page_id: &str,
+        access: &str,
+    ) -> Result<Value, GatewayApplicationError> {
+        let stored = self.read().await?.ok_or_else(signed_out)?;
+        let response = self
+            .send(
+                Method::PUT,
+                &format!("{}/access", page_path(page_id)),
+                Some(&stored.device_token),
+                Some(json!({"access": access})),
+            )
+            .await?;
+        let body: Value = self
+            .check_publishing(response, 200)
+            .await?
+            .json()
+            .await
+            .map_err(|_| unavailable())?;
+        Ok(json!({
+            "page_id": page_id,
+            "url": body["url"].as_str().ok_or_else(unavailable)?,
+            "access": body["access"].as_str().ok_or_else(unavailable)?,
+        }))
     }
 
     async fn publish(
@@ -103,16 +133,11 @@ impl ButlerAccount {
         item_id: &str,
         title: &str,
         manifest: Manifest,
+        access: &str,
     ) -> Result<Value, GatewayApplicationError> {
         let title = title.trim();
-        let title: String = if title.is_empty() {
-            &manifest.entry
-        } else {
-            title
-        }
-        .chars()
-        .take(200)
-        .collect();
+        let title: String = (if title.is_empty() { &manifest.entry } else { title })
+            .chars().take(200).collect();
         let token = &stored.device_token;
         let response = self
             .send(
@@ -121,7 +146,7 @@ impl ButlerAccount {
                 Some(token),
                 Some(json!({
                     "source_key": format!("{}:{item_id}", stored.device_id),
-                    "title": title, "entry": manifest.entry, "files": manifest.files,
+                    "title": title, "entry": manifest.entry, "files": manifest.files, "access": access,
                 })),
             )
             .await?;
@@ -172,6 +197,7 @@ impl ButlerAccount {
             .map_err(|_| unavailable())?;
         Ok(json!({"page_id": id,
             "url": published["url"].as_str().ok_or_else(unavailable)?,
+            "access": published["access"].as_str().ok_or_else(unavailable)?,
             "version": published["version"].as_u64().ok_or_else(unavailable)?,
             "file_count": manifest.files.len(), "size_bytes": manifest.size_bytes}))
     }
@@ -234,6 +260,16 @@ impl ButlerAccount {
                     }];
                     (Content::File(path), name, files)
                 }
+                PublishSource::Html { html } => {
+                    let bytes = html.into_bytes();
+                    let entry = "index.html".to_owned();
+                    let files = vec![ManifestFile {
+                        path: entry.clone(),
+                        sha256: format!("{:x}", Sha256::digest(&bytes)),
+                        size: bytes.len() as u64,
+                    }];
+                    (Content::Bytes(bytes), entry, files)
+                }
             };
             let size_bytes = files.iter().map(|file| file.size).sum();
             Ok(Manifest {
@@ -265,6 +301,7 @@ impl ButlerAccount {
                 Ok(bytes)
             }
             Content::File(file) => std::fs::read(file),
+            Content::Bytes(bytes) => Ok(bytes.clone()),
         })
         .await
         .map_err(GatewayApplicationError::internal_from)?

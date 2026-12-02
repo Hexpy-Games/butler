@@ -52,7 +52,7 @@ export async function tagItems(items: LibraryItem[], addTags: string[], removeTa
 /** One line of meta: source, version (when kept in several), saved date. The version precedes the date so a narrow card truncates the date. */
 export function itemMeta(item: LibraryItem) {
   const meta = documentKind(item)?.meta;
-  const published = item.published ? appCopy.publishing.metaPublished : undefined;
+  const published = item.published ? appCopy.publishing.metaShared : undefined;
   if (meta) return [published, meta(item)].filter(Boolean).join(" · ");
   const host = hasWebSource(item) ? item.site ?? (item.kind === "bookmark" ? safeHost(item.url) : undefined) : undefined;
   const versions = item.revisions?.length ?? 0;

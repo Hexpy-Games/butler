@@ -36,11 +36,11 @@ export function usePublishedPages() {
   }
 
   async function stop(page: PublishedPage) {
-    if (!await confirmAction(copy.stopBody, { title: copy.stopConfirm, confirmLabel: copy.stop, destructive: true })) return;
+    if (!await confirmAction(copy.stopBody, { title: copy.shareStopConfirm, confirmLabel: copy.shareStop, destructive: true })) return;
     try {
       await unpublishPage(page);
       if (page.item_id) libraryChanged();
-      notifyStatus(copy.stopped, { tone: "ok", id: "publishing" });
+      notifyStatus(copy.shareStopped, { tone: "ok", id: "publishing" });
       reload();
     } catch (error) { notifyPublishingError(error, pages); }
   }
