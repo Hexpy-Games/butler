@@ -94,9 +94,12 @@ impl ButlerAccount {
             } => {
                 let stored = self.read().await?.ok_or_else(signed_out)?;
                 let manifest = self.manifest(source).await?;
-                self.publish(&stored, &item_id, &title, manifest, &access).await
+                self.publish(&stored, &item_id, &title, manifest, &access)
+                    .await
             }
-            PublishingRequest::Access { page_id, access } => self.set_access(&page_id, &access).await,
+            PublishingRequest::Access { page_id, access } => {
+                self.set_access(&page_id, &access).await
+            }
         }
     }
 
@@ -136,8 +139,14 @@ impl ButlerAccount {
         access: &str,
     ) -> Result<Value, GatewayApplicationError> {
         let title = title.trim();
-        let title: String = (if title.is_empty() { &manifest.entry } else { title })
-            .chars().take(200).collect();
+        let title: String = if title.is_empty() {
+            &manifest.entry
+        } else {
+            title
+        }
+        .chars()
+        .take(200)
+        .collect();
         let token = &stored.device_token;
         let response = self
             .send(
