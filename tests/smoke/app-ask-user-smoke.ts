@@ -1,4 +1,5 @@
 import { launchSmokeBrowser } from "../support/smoke-browser.ts";
+import { probeFocusRing } from "../support/focus-ring-clipping.ts";
 // Stub App harness: approval priority, question delivery, transcript and reload at mobile/desktop widths.
 import { strict as assert } from "node:assert";
 import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
@@ -123,6 +124,26 @@ try {
     if (name === "free-text") {
       assert.equal(await panel.locator("[data-question-option]").count(), 0, "free text has no option rows");
       assert.equal(await panel.locator("input").count(), 1, "free text is one input");
+      for (const width of [390, 1280]) {
+        await page.setViewportSize({ width, height: 800 });
+        // Keyboard focus on the free-text input keeps its own rounded ring when
+        // the question scroller does not overflow; a clipping-only audit also
+        // accepts the wrong (rectangular) delegated ring.
+        const input = panel.locator("input");
+        await page.keyboard.press("Tab");
+        await input.focus();
+        await page.waitForTimeout(100);
+        assert(await input.evaluate(element => element.matches(":focus-visible")));
+        assert.equal(await input.evaluate(element => element.closest("[data-focus-ring-host]") !== null), false,
+          "a fitting question input must paint its own ring");
+        const ring = await probeFocusRing(page);
+        assert(ring && !ring.noIndicator, "question input has a focus indicator");
+        assert.deepEqual(ring.clips, [], "question input ring is not clipped");
+        if (process.env.BUTLER_SMOKE_EVIDENCE) {
+          mkdirSync(process.env.BUTLER_SMOKE_EVIDENCE, { recursive: true });
+          await page.screenshot({ path: join(process.env.BUTLER_SMOKE_EVIDENCE, `ask-user-focused-${width}.png`) });
+        }
+      }
       await panel.locator("input").fill("Grace");
       await panel.locator("input").press("Enter");
       for (let i = 0; i < 100 && !response; i++) await page.waitForTimeout(20);
