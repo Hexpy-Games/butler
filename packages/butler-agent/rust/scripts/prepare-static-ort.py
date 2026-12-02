@@ -113,7 +113,8 @@ def download(spec, destination, target):
         subprocess.run([
             str(curl), "--fail", "--location", "--silent", "--show-error",
             "--connect-timeout", "30", "--max-time", str(MAX_DOWNLOAD_SECONDS),
-            "--max-filesize", str(MAX_ARCHIVE_BYTES), "--retry", "2",
+            "--max-filesize", str(MAX_ARCHIVE_BYTES),
+            "--retry", "5", "--retry-all-errors", "--retry-delay", "10",
             "--output", str(temporary), spec["url"],
         ], check=True, timeout=MAX_DOWNLOAD_SECONDS + 30)
         if sha256(temporary) != spec["sha256"]:

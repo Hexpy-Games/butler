@@ -42,7 +42,7 @@ impl AppApplication {
             self.ensure_output_transfer_complete(&session_id).await?;
             super::cleanup::replay(self).await;
         }
-        let cleanup_guard = self.session_cleanup_locks.acquire(session_id.clone()).await;
+        let _cleanup_guard = self.session_cleanup_locks.acquire(session_id.clone()).await;
         self.read_session_row(session_id.clone()).await?;
         if archived {
             if session_id == "general" {
@@ -59,8 +59,7 @@ impl AppApplication {
         let clock = self.dependencies.identity_clock.clone();
         let subscribers = self.subscribers.clone();
         let session = session_id.clone();
-        let updated = self
-            .storage
+        self.storage
             .execute(move |db| {
                 mutate_session(
                     db,
@@ -72,13 +71,7 @@ impl AppApplication {
                 )
             })
             .await
-            .map_err(app_error)?;
-        if archived {
-            super::cleanup::complete_locked(self, session_id, &cleanup_guard)
-                .await
-                .map_err(GatewayApplicationError::after_commit)?;
-        }
-        Ok(updated)
+            .map_err(app_error)
     }
 
     pub(crate) async fn archive_session_owned(
@@ -88,7 +81,7 @@ impl AppApplication {
     ) -> Result<AppSessionActionResult, GatewayApplicationError> {
         self.ensure_output_transfer_complete(&session_id).await?;
         super::cleanup::replay(self).await;
-        let cleanup_guard = self.session_cleanup_locks.acquire(session_id.clone()).await;
+        let _cleanup_guard = self.session_cleanup_locks.acquire(session_id.clone()).await;
         self.read_session_row(session_id.clone()).await?;
         if session_id == "general" {
             return Err(public(
@@ -111,8 +104,7 @@ impl AppApplication {
         let clock = self.dependencies.identity_clock.clone();
         let subscribers = self.subscribers.clone();
         let session = session_id.clone();
-        let result = self
-            .storage
+        self.storage
             .execute(move |db| {
                 mutate_session(
                     db,
@@ -124,11 +116,7 @@ impl AppApplication {
                 )
             })
             .await
-            .map_err(app_error)?;
-        super::cleanup::complete_locked(self, session_id, &cleanup_guard)
-            .await
-            .map_err(GatewayApplicationError::after_commit)?;
-        Ok(result)
+            .map_err(app_error)
     }
 
     pub(crate) async fn delete_session_owned(
@@ -253,7 +241,6 @@ fn mutate_session(
         ));
     }
     let title = title.unwrap_or(current.title);
-    let archive_requested = archived == Some(true);
     let archived = archived.unwrap_or(current.archived);
     let now = clock.now_iso();
     tx.execute(
@@ -261,20 +248,6 @@ fn mutate_session(
         params![title, i32::from(archived), now, session_id],
     )
     .map_err(AppStorageError::sqlite)?;
-    if !archived {
-        tx.execute(
-            "DELETE FROM app_session_delete_cleanups WHERE session_id=?1 AND kind='archive'",
-            [session_id],
-        )
-        .map_err(AppStorageError::sqlite)?;
-    } else if archive_requested {
-        tx.execute(
-            "INSERT INTO app_session_delete_cleanups(session_id,kind) VALUES(?1,'archive') \
-             ON CONFLICT(session_id) DO NOTHING",
-            [session_id],
-        )
-        .map_err(AppStorageError::sqlite)?;
-    }
     finish_update(tx, subscribers, session_id, clock)
 }
 

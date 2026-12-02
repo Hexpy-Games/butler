@@ -96,7 +96,7 @@ impl StandingFacts {
     ) -> Result<(), HostError> {
         let data_root = self.data_root.clone();
         let paths = self.paths.clone();
-        let Some((generation, pages)) = tokio::task::spawn_blocking(move || {
+        let Some((generation, mut pages)) = tokio::task::spawn_blocking(move || {
             if !cognition::active_memory_descriptor_exists(&data_root, &paths)? {
                 return Ok(None);
             }
@@ -124,37 +124,46 @@ impl StandingFacts {
             });
         let mut calls_left = FOLD_CALLS_PER_RUN;
         let mut first_error = None;
-        for page in pages {
-            if cancellation.is_cancelled() {
-                break;
-            }
-            let started = std::time::Instant::now();
-            let mut effect = FoldEffect::default();
-            let result = self
-                .fold(
-                    &generation,
-                    &page,
-                    &mut calls_left,
-                    cancellation,
-                    &mut effect,
-                    &today,
-                )
-                .await;
-            if effect.calls > 0 {
-                let event = effect.event(&page, result.as_ref().err(), started.elapsed());
-                if let Err(error) =
-                    cognition::append_cycle_event(&self.data_root, &self.paths, event).await
-                {
-                    butler_core::diagnostic!("[standing-facts] event {}", error.code());
+        for reread in [false, true] {
+            for page in std::mem::take(&mut pages) {
+                if cancellation.is_cancelled() {
+                    break;
                 }
-            }
-            if let Err(error) = result {
-                first_error.get_or_insert(error);
+                let started = std::time::Instant::now();
+                let mut effect = FoldEffect::default();
+                let result = self
+                    .fold(
+                        &generation,
+                        &page,
+                        &mut calls_left,
+                        cancellation,
+                        &mut effect,
+                        &today,
+                        reread,
+                    )
+                    .await;
+                if effect.calls > 0 {
+                    let event = effect.event(&page, result.as_ref().err(), started.elapsed());
+                    if let Err(error) =
+                        cognition::append_cycle_event(&self.data_root, &self.paths, event).await
+                    {
+                        butler_core::diagnostic!("[standing-facts] event {}", error.code());
+                    }
+                } else if !reread {
+                    pages.push(page);
+                }
+                if let Err(error) = result {
+                    first_error.get_or_insert(error);
+                }
             }
         }
         first_error.map_or(Ok(()), Err)
     }
 
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "the refresh pass controls whether the fold may re-read the sheet"
+    )]
     async fn fold(
         &self,
         generation: &MemoryGenerationHandle,
@@ -163,6 +172,7 @@ impl StandingFacts {
         cancellation: &CancellationToken,
         effect: &mut FoldEffect,
         today: &str,
+        may_reread: bool,
     ) -> Result<(), HostError> {
         let graph_path = generation.graph_path.clone();
         let root = generation.root.clone();
@@ -184,41 +194,38 @@ impl StandingFacts {
         effect.text_before = sheet.text.clone();
         effect.text_after = sheet.text.clone();
         let model = self.profile.read_extractor_model().await.map_err(failure)?;
-        loop {
-            if cancellation.is_cancelled() {
-                return Ok(());
-            }
+        while !cancellation.is_cancelled() {
             let graph_path = generation.graph_path.clone();
             let batch_page = page.clone();
-            let (previous, batch) = tokio::task::spawn_blocking(move || {
+            let (mut next, batch) = tokio::task::spawn_blocking(move || {
                 cognition::standing_batch(&graph_path, &batch_page, &sheet)
                     .map(|batch| (sheet, batch))
             })
             .await
             .map_err(failure)?
             .map_err(failure)?;
-            let Some(batch) = batch else {
-                return Ok(());
+            let reread = batch.is_none();
+            let lines = match batch {
+                Some(batch) => {
+                    next.through_at = batch.through_at;
+                    next.through_id = batch.through_id;
+                    next.sources = batch.sources;
+                    next.pass = batch.pass;
+                    batch.lines
+                }
+                None if may_reread && effect.calls == 0 && !next.text.is_empty() => String::new(),
+                None => return Ok(()),
             };
-            let text = if batch.lines.is_empty() {
-                previous.text
-            } else {
-                let prompt = cognition::standing_prompt(page, &previous.text, &batch.lines, today);
+            if reread || !lines.is_empty() {
+                let prompt = cognition::standing_prompt(page, &next.text, &lines, today);
                 let Some(text) = self
                     .fold_text(page, &model, &prompt, cancellation, effect, &mut budget)
                     .await?
                 else {
                     return Ok(());
                 };
-                text
-            };
-            let next = StandingSheet {
-                text,
-                through_at: batch.through_at,
-                through_id: batch.through_id,
-                sources: batch.sources,
-                pass: batch.pass,
-            };
+                next.text = text;
+            }
             let Some(published) = self
                 .publish(generation, page, next, &model.effective_model, building)
                 .await?
@@ -230,8 +237,12 @@ impl StandingFacts {
             }
             effect.sources_after = folded_sources(&published);
             effect.text_after = published.text.clone();
+            if reread {
+                break;
+            }
             sheet = published;
         }
+        Ok(())
     }
 
     async fn fold_text(
@@ -268,10 +279,7 @@ impl StandingFacts {
                 )
                 .await?;
         }
-        if text.len() > cognition::STANDING_MAX_BYTES {
-            return Err(HostError::new("standing_facts_reply_invalid"));
-        }
-        Ok(Some(text))
+        Ok(Some(cognition::standing_fit(&text)))
     }
 
     async fn publish(

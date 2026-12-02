@@ -1,6 +1,7 @@
 //! Explicit HTML previews use the content listener, never the authenticated origin.
 use super::*;
 use crate::gateway::MessageFileRef;
+use crate::gateway::http::message_files::range;
 
 pub(in crate::gateway::http) fn is_html(file: &MessageFileRef) -> bool {
     let name = file.safe_name.to_ascii_lowercase();
@@ -49,7 +50,7 @@ pub(super) async fn serve(
     if !is_html(&download.file) {
         return Err(refused());
     }
-    let mut response = Response::new(Body::from(download.bytes));
+    let mut response = Response::new(range::stream(download.content, 0, download.size).await?);
     response.extensions_mut().insert(Preview);
     response.headers_mut().insert(
         header::CONTENT_TYPE,

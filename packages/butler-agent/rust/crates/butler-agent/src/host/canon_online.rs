@@ -28,6 +28,7 @@ pub(crate) struct CanonOnline {
     nudge: watch::Sender<u64>,
     /// Set when a call is lost (see `post`); cleared by the next successful call.
     send_failed: std::sync::atomic::AtomicBool,
+    detach_failing: std::sync::atomic::AtomicBool,
 }
 
 impl CanonOnline {
@@ -42,6 +43,7 @@ impl CanonOnline {
             connections: Arc::default(),
             nudge: watch::channel(0).0,
             send_failed: std::sync::atomic::AtomicBool::new(false),
+            detach_failing: std::sync::atomic::AtomicBool::new(false),
         });
         tokio::spawn(supervise(online.clone(), shutdown));
         online
