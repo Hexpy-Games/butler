@@ -161,6 +161,21 @@ impl TurnFacade {
         Ok(())
     }
 
+    pub(super) async fn reply_committed(&self, turn_id: &str) -> Result<bool, BtccError> {
+        Ok(self.store.find_turn(turn_id).await?.is_some_and(|turn| {
+            matches!(
+                turn.semantic_state,
+                TurnSemanticState::DeliveryCommitted | TurnSemanticState::Delivered
+            ) && turn.final_payload.is_some()
+                && !matches!(
+                    turn.context
+                        .pointer("/executionPolicy/role")
+                        .and_then(serde_json::Value::as_str),
+                    Some("steward" | "worker")
+                )
+        }))
+    }
+
     pub(super) async fn stop(&self, turn_id: &str) -> Result<TurnOutcome, BtccError> {
         let outcome = self.runtime.stop(turn_id).await?;
         if matches!(

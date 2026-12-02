@@ -1,7 +1,8 @@
 //! J. Restart / crash recovery (SCENARIOS.md REC-02, REC-03, REC-05).
 //!
-//! Owner decision: a crash-interrupted turn is not auto-resumed; it ends
-//! `failed` with retry available, and no tool effect is executed twice.
+//! Owner decision: a crash-interrupted turn whose reply was not committed is
+//! not auto-resumed; it ends `failed` with retry available, and no tool effect
+//! is executed twice.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -151,7 +152,8 @@ async fn rec_02_crash_during_streaming_recovers_without_duplicates() -> Result<(
     s.finish().await
 }
 
-/// REC-02 (owner decision) — a crash-interrupted turn is not auto-resumed.
+/// REC-02 (owner decision) — a crash-interrupted turn whose reply was not
+/// committed is not auto-resumed.
 #[tokio::test]
 async fn rec_02_crash_interrupted_turn_is_failed_not_resumed() -> Result<(), HarnessError> {
     butler_e2e::gate!();

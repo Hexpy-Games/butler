@@ -20,7 +20,18 @@ pub(super) fn stage(
     })?;
     if let Some(existing) = load(db, action_id)? {
         let existing_claim = claim_id_from_event(&existing.1);
-        if existing_claim.is_some() && existing_claim.as_deref() != claim_id {
+        if existing_claim.is_some() && claim_id.is_none() {
+            return Ok(());
+        }
+        let replace = if existing_claim.as_deref() == claim_id {
+            matches!(
+                (metadata_token(&existing.1, "dispatchClaimId"), metadata_token(event, "dispatchClaimId")),
+                (Some(a), Some(b)) if a != b
+            )
+        } else {
+            existing_claim.is_some()
+        };
+        if replace {
             db.execute_cached(
                 "DELETE FROM app_transport_projection_staged_outbounds WHERE action_id=?1",
                 [action_id],
@@ -151,6 +162,19 @@ pub(super) fn delete(db: &Connection, action_id: &str) -> Result<(), AppStorageE
     Ok(())
 }
 
+pub(super) fn retire(
+    db: &Connection,
+    action_id: &str,
+    chat_id: &str,
+) -> Result<(), AppStorageError> {
+    db.execute_cached(
+        "DELETE FROM app_transport_projection_staged_outbounds WHERE action_id=?1 AND chat_id=?2",
+        params![action_id, chat_id],
+    )
+    .map_err(AppStorageError::sqlite)?;
+    Ok(())
+}
+
 pub(super) fn projected(db: &Connection, action_id: &str) -> Result<bool, AppStorageError> {
     let current = db
         .query_row_cached(
@@ -204,14 +228,17 @@ pub(super) fn mark(
 }
 
 pub(super) fn claim_id_from_event(event: &TranscriptEvent) -> Option<String> {
+    metadata_token(event, "appQueueClaimId").map(str::to_owned)
+}
+
+fn metadata_token<'a>(event: &'a TranscriptEvent, key: &str) -> Option<&'a str> {
     event
         .payload
         .get("metadata")
-        .and_then(|value| value.get("appQueueClaimId"))
+        .and_then(|value| value.get(key))
         .and_then(|value| value.as_str())
         .map(str::trim)
         .filter(|value| !value.is_empty())
-        .map(str::to_owned)
 }
 
 #[cfg(test)]
