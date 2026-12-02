@@ -7,6 +7,7 @@ use std::{
     path::{Path, PathBuf},
 };
 
+use butler_platform::secure_fs::MAX_RESULT_FILE_BYTES;
 use sha2::{Digest, Sha256};
 
 use super::{names, path::AllowedPaths};
@@ -15,7 +16,6 @@ use crate::gateway::{
     ArtifactMaterializationResult, GatewayApplicationError, MaterializedResponderFile,
 };
 
-const MAX_BYTES: u64 = 10 * 1024 * 1024;
 const MAX_FILES: usize = 12;
 
 struct PendingFile {
@@ -58,7 +58,7 @@ pub(super) fn run(
     let mut unavailable = false;
     let mut staging = Staging(None);
     for candidate in &request.candidates {
-        // A deliverable that cannot be read (gone or refused) is reported unavailable.
+        // A gone or refused deliverable, or one over the size limit, is reported unavailable.
         let Some((path, file)) = paths.first_readable(candidate, &seen) else {
             unavailable |= candidate.deliverable && !paths.already_seen(candidate, &seen);
             continue;
@@ -67,17 +67,13 @@ pub(super) fn run(
         if pending.len() >= MAX_FILES {
             continue;
         }
-        let staged = if file.metadata().map_err(internal)?.len() > MAX_BYTES {
-            Err(too_large())
-        } else {
-            stage(root, &mut staging, pending.len(), file)
-        };
-        let (staged, size, digest) = match staged {
-            Err(GatewayApplicationError::Public { status: 413, .. }) => {
-                unavailable |= candidate.deliverable;
-                continue;
-            }
-            staged => staged?,
+        if file.metadata().map_err(internal)?.len() > MAX_RESULT_FILE_BYTES {
+            unavailable |= candidate.deliverable;
+            continue;
+        }
+        let Some((staged, size, digest)) = stage(root, &mut staging, pending.len(), file)? else {
+            unavailable |= candidate.deliverable;
+            continue;
         };
         if size == 0 && !candidate.deliverable {
             continue;
@@ -135,7 +131,7 @@ fn stage(
     staging: &mut Staging,
     index: usize,
     mut file: File,
-) -> Result<(PathBuf, u64, String), GatewayApplicationError> {
+) -> Result<Option<(PathBuf, u64, String)>, GatewayApplicationError> {
     let directory = match &staging.0 {
         Some(directory) => directory,
         None => {
@@ -149,7 +145,7 @@ fn stage(
     let mut digest = Sha256::new();
     let mut size = 0_u64;
     let mut chunk = vec![0_u8; 64 * 1024];
-    butler_platform::secure_fs::replace_private(
+    let result = butler_platform::secure_fs::replace_private(
         &path,
         |output| {
             loop {
@@ -158,8 +154,8 @@ fn stage(
                     break;
                 }
                 size += n as u64;
-                if size > MAX_BYTES {
-                    return Err(too_large());
+                if size > MAX_RESULT_FILE_BYTES {
+                    return Err(GatewayApplicationError::internal());
                 }
                 digest.update(&chunk[..n]);
                 output.write_all(&chunk[..n]).map_err(internal)?;
@@ -167,8 +163,12 @@ fn stage(
             butler_platform::secure_fs::fault_checkpoint("message_materialize").map_err(internal)
         },
         internal,
-    )?;
-    Ok((path, size, format!("{:x}", digest.finalize())))
+    );
+    if size > MAX_RESULT_FILE_BYTES {
+        return Ok(None);
+    }
+    result?;
+    Ok(Some((path, size, format!("{:x}", digest.finalize()))))
 }
 
 fn publish_files(
@@ -219,14 +219,6 @@ fn content_key(name: &[u16], mime: &str, size: u64, digest: &str) -> Vec<u16> {
     key
 }
 
-fn too_large() -> GatewayApplicationError {
-    public(
-        413,
-        "message_file_too_large",
-        "Attachment file is too large.",
-    )
-}
-
 fn valid_file_id(id: &str) -> bool {
     id.len() == 41
         && id.starts_with("file-")
@@ -237,12 +229,4 @@ fn valid_file_id(id: &str) -> bool {
 
 fn internal(_: std::io::Error) -> GatewayApplicationError {
     GatewayApplicationError::internal()
-}
-fn public(status: u16, code: &str, message: &str) -> GatewayApplicationError {
-    GatewayApplicationError::Public {
-        status,
-        code: code.into(),
-        message: message.into(),
-        source: None,
-    }
 }

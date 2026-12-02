@@ -281,7 +281,7 @@ async fn from_streams(
                 publication.artifacts,
                 publication.requested,
                 publication.declared,
-                None,
+                publication.error,
             )
         } else {
             let origin = GeneratedOrigin {
@@ -309,7 +309,7 @@ async fn from_streams(
         artifacts: &artifacts,
         requested,
         declared,
-        publication_error: publication_error.as_deref(),
+        publication_error: publication_error.as_ref(),
         registered,
         effect,
         structured: structured.as_ref(),

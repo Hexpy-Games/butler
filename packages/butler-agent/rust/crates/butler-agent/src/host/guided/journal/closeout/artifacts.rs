@@ -1,4 +1,5 @@
 use super::{invalid, safe_path, trimmed};
+use butler_platform::secure_fs::MAX_RESULT_FILE_BYTES;
 use butler_turn::btcc::{ArtifactKind, BtccError, FinalArtifact, ToolJournalCloseoutRow};
 use serde_json::Value;
 
@@ -103,7 +104,7 @@ pub(super) fn final_artifact(value: &Value) -> Option<FinalArtifact> {
         .and_then(Value::as_f64)
         .filter(|number| number.is_finite() && *number > 0.0)
         .map(|number| butler_core::json::saturating_u64(number.trunc()));
-    if size_bytes.is_some_and(|size| size > 10 * 1024 * 1024) {
+    if size_bytes.is_some_and(|size| size > MAX_RESULT_FILE_BYTES) {
         return None;
     }
     let kind = kind(

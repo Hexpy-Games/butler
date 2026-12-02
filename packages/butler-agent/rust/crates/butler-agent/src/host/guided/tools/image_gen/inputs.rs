@@ -1,6 +1,9 @@
 use super::*;
 use butler_models::models::{Background, InputImage, NormalizedRect};
 use tokio_util::sync::CancellationToken;
+
+const MAX_INPUT_BYTES: u64 = 10 * 1024 * 1024;
+
 pub(super) async fn prepare(
     owner: &GuidedTools,
     client: &Client,
@@ -137,8 +140,13 @@ async fn folder(
     let bytes = tokio::task::spawn_blocking(move || {
         let inventory =
             inventory.unwrap_or_else(|| butler_platform::secure_fs::SecretInventory::cached(&data));
-        let (_, _, mut file, _) =
-            super::super::deliver::contained(&workspace, &data, &label, &inventory)?;
+        let (_, _, mut file, _) = super::super::deliver::contained(
+            &workspace,
+            &data,
+            &label,
+            &inventory,
+            MAX_INPUT_BYTES,
+        )?;
         let mut bytes = Vec::new();
         std::io::Read::read_to_end(&mut file, &mut bytes).ok()?;
         Some(bytes)
