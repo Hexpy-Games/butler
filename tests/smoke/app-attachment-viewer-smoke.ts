@@ -117,6 +117,20 @@ const focusedTile = (app: App) => app.page.expression<string | null>("document.a
 
 /** A real pointer click (the preload's link capture sees it); a miss names what covers the target. */
 async function click(app: App, selector: string) {
+  await waitBrowser(() => app.page.expression<boolean>(`new Promise((resolve) => {
+    const selector = ${JSON.stringify(selector)};
+    requestAnimationFrame(() => {
+      const element = document.querySelector(selector);
+      if (!element) return resolve(false);
+      const first = element.getBoundingClientRect();
+      requestAnimationFrame(() => {
+        if (document.querySelector(selector) !== element) return resolve(false);
+        const second = element.getBoundingClientRect();
+        resolve(first.x === second.x && first.y === second.y &&
+          first.width === second.width && first.height === second.height);
+      });
+    });
+  })`), `stable bounds for ${selector}`);
   try { await app.page.clickSelector(selector); } catch (error) {
     const cover = await app.page.expression<string>(`(() => { const node = document.querySelector(${JSON.stringify(selector)}); if (!node) return "missing";
       const box = node.getBoundingClientRect(); const hit = document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2);
