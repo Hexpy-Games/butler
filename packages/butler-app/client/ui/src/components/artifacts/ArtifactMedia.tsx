@@ -1,4 +1,5 @@
 import { useRef, useState, type ReactNode, type SyntheticEvent } from "react";
+import { signedUrlExpiry } from "@/app/messageFileUrls.ts";
 import type { SessionArtifactSummary } from "@/app/types.ts";
 import { ArtifactPreviewAudio, ArtifactPreviewVideo, Stack } from "@/butler-ds";
 import type { RefreshFileUrls } from "@/hooks/useMessageFileSource.ts";
@@ -12,27 +13,35 @@ export function ArtifactMedia({ mode, src, artifact, refreshFileUrls, fallback }
   fallback: ReactNode;
 }) {
   const [source, setSource] = useState(src);
-  const [failed, setFailed] = useState(false);
+  const [failed, setFailed] = useState<string | undefined>(undefined);
+  const retried = useRef(false);
   const resume = useRef<{ time: number; playing: boolean } | null>(null);
 
-  if (failed) return fallback;
+  if (failed !== undefined && failed !== src) {
+    setFailed(undefined);
+    setSource(src);
+  }
+  if (failed !== undefined) return fallback;
 
   async function onError(event: SyntheticEvent<HTMLMediaElement>) {
-    if (resume.current) {
-      setFailed(true);
+    const { currentTime: time, paused } = event.currentTarget;
+    resume.current ??= { time, playing: !paused };
+    const url = new URL(source, window.location.href);
+    const expiry = signedUrlExpiry(url.pathname + url.search);
+    const expired = expiry !== undefined && expiry * 1000 <= Date.now();
+    if (retried.current && !expired) {
+      setFailed(source);
       return;
     }
-    const element = event.currentTarget;
-    resume.current = { time: element.currentTime, playing: !element.paused };
+    retried.current = true;
     try {
       await refreshFileUrls?.();
     } catch {
-      setFailed(true);
-      return;
+      // A refresh may already have supplied a new URL.
     }
     const next = artifactUrl(artifact);
     if (next && next !== source) setSource(next);
-    else setFailed(true);
+    else setFailed(source);
   }
 
   function onLoadedMetadata(event: SyntheticEvent<HTMLMediaElement>) {
@@ -40,12 +49,7 @@ export function ArtifactMedia({ mode, src, artifact, refreshFileUrls, fallback }
     const element = event.currentTarget;
     element.currentTime = resume.current.time;
     if (resume.current.playing) void element.play().catch(() => {});
-  }
-
-  function onTimeUpdate(event: SyntheticEvent<HTMLMediaElement>) {
-    if (resume.current && event.currentTarget.currentTime > resume.current.time) {
-      resume.current = null;
-    }
+    resume.current = null;
   }
 
   const props = {
@@ -54,7 +58,6 @@ export function ArtifactMedia({ mode, src, artifact, refreshFileUrls, fallback }
     "aria-label": artifact.title,
     onError,
     onLoadedMetadata,
-    onTimeUpdate,
   };
   return mode === "video" ? (
     <Stack align="row" justify="center" cross="start"><ArtifactPreviewVideo {...props} /></Stack>

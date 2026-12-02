@@ -182,7 +182,7 @@ async function assertMediaFiles(app: App, files: StoredFile[]) {
       const media = window.__media = document.querySelector(${selector});
       return { controls: media.controls, paused: media.paused, autoplay: media.autoplay, preload: media.preload };
     })()`), { controls: true, paused: true, autoplay: false, preload: "metadata" }, `${name} waits for play`);
-    await app.page.expression("window.__media.play()");
+    assert.equal(await app.page.expression("window.__media.play().then(() => true, (error) => String(error))"), true, `${name} starts playback`);
     await waitBrowser(() => app.page.expression("window.__media.currentTime > 0 && !window.__media.error"), `${name} plays`);
     await click(app, '[data-test-class="file-viewer-close"]');
     await waitBrowser(() => app.page.expression("window.__media.paused && !window.__media.isConnected"), `${name} stops when closed`);
@@ -347,18 +347,19 @@ async function electronChecks(fixtures: FixtureFile[]) {
   const plain = Bun.serve({ port: 0, hostname: "127.0.0.1", fetch: () => new Response("<title>Plain</title><h1>Plain page</h1>", { headers: { "content-type": "text/html" } }) });
   const app = await browserAgentApp(evidence, () => null, uiRoot);
   try {
-    const { files } = await seed(app.gateway, [
-      ...fixtures,
-      { name: "형식_없는_영상.webm", mimeType: "application/octet-stream", buffer: video.buffer },
-      { name: "녹음.wav", mimeType: "audio/wav", buffer: wav },
-    ]);
+    const { sessionId, files } = await seed(app.gateway, fixtures);
     await openElectronSession(app);
     // The image file's own URL: the old attachment link's target.
     const src = await app.page.expression<string>("document.querySelector('[data-test-class=\"message-attachment-list\"] img')?.src ?? document.querySelector('[data-test-class=\"message-attachment-list\"] a')?.href");
     if (!baseline) {
       await assertViewer(app, files);
       await assertVideoAndFiles(app, files);
-      await assertMediaFiles(app, files);
+      const mediaFiles = [
+        await uploadFixture(app.gateway, sessionId, { name: "형식_없는_영상.webm", mimeType: "application/octet-stream", buffer: video.buffer }),
+        await uploadFixture(app.gateway, sessionId, { name: "녹음.wav", mimeType: "audio/wav", buffer: wav }),
+      ];
+      await sendWithFiles(app.gateway, sessionId, "이 파일들 확인해 줘", mediaFiles);
+      await assertMediaFiles(app, mediaFiles);
       await rangeFacts(app);
     } else {
       await click(app, '[data-test-class="message-attachment-list"] a');

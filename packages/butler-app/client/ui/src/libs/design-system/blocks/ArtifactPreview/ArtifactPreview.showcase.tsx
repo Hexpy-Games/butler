@@ -40,7 +40,6 @@ export const stories: ShowcaseStory[] = [
   { name: "Text", render: (context) => <ArtifactPreview><ArtifactPreviewPre>{text(context).text}</ArtifactPreviewPre></ArtifactPreview> },
   { name: "Image", widths: ["375", "app"], render: (context) => <ArtifactPreview><ArtifactPreviewImage alt={text(context).image} src={IMAGE} /></ArtifactPreview> },
   { name: "Video", widths: ["375", "app"], render: () => <ArtifactPreview><ArtifactPreviewVideo title="Video" aria-label="Video" width={320} height={180} /></ArtifactPreview> },
-  { name: "Video: portrait", widths: ["375", "app"], render: () => <ArtifactPreview><ArtifactPreviewVideo title="Portrait video" aria-label="Portrait video" width={180} height={320} /></ArtifactPreview> },
   { name: "Audio", widths: ["375", "app"], render: () => <ArtifactPreview><ArtifactPreviewAudio title="Audio" aria-label="Audio" src={AUDIO} /></ArtifactPreview> },
   { name: "Frame (PDF, HTML)", render: (context) => <ArtifactPreview><ArtifactPreviewFrame src={PAGE} title={text(context).frame} /></ArtifactPreview> },
   // A scrap opens at the clipped part's own size (intrinsicSize), sandboxed with no scripts.
