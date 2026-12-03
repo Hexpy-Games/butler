@@ -8,8 +8,9 @@ use serde_json::Value;
 use zeroize::Zeroizing;
 
 use super::super::runtime_ports::setup::butler_account::{
-    ButlerAccount, DEFAULT_API_URL, check, signed_out, unavailable,
+    ButlerAccount, check, signed_out, unavailable,
 };
+use crate::host::online::DEFAULT_API_URL;
 use crate::host::service::configuration::local_credentials;
 
 pub(super) struct AppTunnelPort {

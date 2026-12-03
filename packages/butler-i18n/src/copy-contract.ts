@@ -523,7 +523,6 @@ export interface MobileCopy {
     computer: string;
     notifications: string;
     notificationsFailed: string;
-    notificationsSignIn: string;
     notificationsAllow: string;
     notificationsPermissionFooter: string;
     notificationsKindsTitle: string;

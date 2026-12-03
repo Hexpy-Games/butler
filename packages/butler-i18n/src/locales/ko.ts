@@ -628,7 +628,6 @@ export const koKrCopy: AppCopy = {
       computer: "컴퓨터",
       notifications: "알림",
       notificationsFailed: "알림 설정을 바꾸지 못했습니다.",
-      notificationsSignIn: "컴퓨터에서 버틀러 계정에 로그인하면 알림을 받을 수 있습니다.",
       notificationsAllow: "알림 허용",
       notificationsPermissionFooter: "설정에서 알림을 허용해야 받을 수 있습니다.",
       notificationsKindsTitle: "받을 알림",
