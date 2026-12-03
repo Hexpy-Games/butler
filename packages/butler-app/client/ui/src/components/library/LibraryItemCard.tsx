@@ -48,7 +48,9 @@ export function LibraryItemCard({ item, view, selection, onAttach }: { item: Lib
   const tag = item.block ? appCopy.conversation.answerBlocks.block
     : kind === "scrap" ? appCopy.browser.element
     : kind === "bookmark" ? appCopy.browser.bookmarks
-    : copy.types[item.type ?? "other"];
+    : item.type ? undefined : copy.types.other;
+  // Artifacts name their kind first in the date row instead of a chip.
+  const meta = item.type ? [copy.types[item.type], itemMeta(item)].join(" · ") : itemMeta(item);
   const open = (event: MouseEvent) => {
     if ((event.metaKey || event.ctrlKey || event.shiftKey) && selection) { selection.onSelect(!selection.selected, event); return; }
     if (kind === "scrap") openDetail(item, view); else void openLibraryItem(item);
@@ -64,7 +66,7 @@ export function LibraryItemCard({ item, view, selection, onAttach }: { item: Lib
     { icon: <Trash2 size="sm" />, label: copy.deleteItem, variant: "destructive" as const, onSelect: () => { deleting.current = true; } },
   ];
   return (
-    <Box data-library-item={item.id} data-butler-link={hasWebSource(item) ? item.url : undefined}><LibraryCard title={item.title} tag={tag} meta={itemMeta(item)} tags={item.tags ?? []}
+    <Box data-library-item={item.id} data-butler-link={hasWebSource(item) ? item.url : undefined}><LibraryCard title={item.title} tag={tag} meta={meta} tags={item.tags ?? []}
       media={preview ? { kind: "image", src: preview, alt: item.title }
         : item.type ? { kind: "icon", icon: TYPE_ICON[item.type] }
         : item.block ? { kind: "block", content: <BlockScrap item={item} preview /> }
