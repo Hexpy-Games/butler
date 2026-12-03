@@ -147,16 +147,10 @@ async fn rules_crash_recovery_replays_operation_and_drains_queued_followup()
             let turn =
                 s.gw.wait_terminal("general", &active_turn, Duration::from_secs(90))
                     .await?;
-            if turn["state"] == "failed" {
-                // The queued follow-up was admitted after the crash, so Retry is closed.
-                assert_eq!(turn["safe_error_code"], "turn_interrupted", "{turn}");
-                assert_eq!(turn["retryable"], false, "{turn}");
-            } else {
-                assert_eq!(
-                    turn["state"], "delivered",
-                    "stage={stage} tool={tool_name} turn={turn}"
-                );
-            }
+            // The queued follow-up was admitted after the crash, so Retry is closed.
+            assert_eq!(turn["state"], "failed", "stage={stage} tool={tool_name} turn={turn}");
+            assert_eq!(turn["safe_error_code"], "turn_interrupted", "{turn}");
+            assert_eq!(turn["retryable"], false, "{turn}");
             trace("active_terminal");
             let root = s.sandbox.data.join("cognition/memory/rules");
             support::until(|| !root.join("pending.json").exists()).await;
