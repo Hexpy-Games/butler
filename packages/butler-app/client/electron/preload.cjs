@@ -722,6 +722,7 @@ const butlerApp = Object.freeze({
   listLibrary: (input = {}) => requestJson(`/library?${new URLSearchParams(input)}`),
   saveLibrary: (item) => requestJson("/library", { method: "POST", body: JSON.stringify(item) }),
   deleteLibrary: (id) => requestJson(`/library/${encodeURIComponent(id)}`, { method: "DELETE" }),
+  libraryItem: (id) => requestJson(`/library/${encodeURIComponent(id)}`),
   librarySnapshot: (id) => requestJson(`/library/${encodeURIComponent(id)}/snapshot`),
   imageModelSettings: ({ method = "GET", body } = {}) => {
     if (!["GET", "PUT"].includes(method)) throw new Error("invalid_image_settings_method");
@@ -806,7 +807,8 @@ const butlerApp = Object.freeze({
   listPublishedPages: () => requestBridgeResult("/publishing/pages"),
   unpublishPage: ({ id } = {}) => requestBridgeResult(`/publishing/pages/${encodeURIComponent(id ?? "")}`, { method: "DELETE" }),
   previewPublish: ({ id } = {}) => requestBridgeResult(`/library/${encodeURIComponent(id ?? "")}/publish`),
-  publishItem: ({ id } = {}) => requestBridgeResult(`/library/${encodeURIComponent(id ?? "")}/publish`, { method: "POST" }),
+  publishItem: ({ id, body } = {}) => requestBridgeResult(`/library/${encodeURIComponent(id ?? "")}/publish`, { method: "POST", body: JSON.stringify(body ?? {}) }),
+  setPublishAccess: ({ id, access } = {}) => requestBridgeResult(`/library/${encodeURIComponent(id ?? "")}/publish`, { method: "PUT", body: JSON.stringify({ access }) }),
   unpublishItem: ({ id } = {}) => requestBridgeResult(`/library/${encodeURIComponent(id ?? "")}/publish`, { method: "DELETE" }),
   getButlerVault: () => requestBridgeResult("/setup/butler-vault"),
   enableButlerVault: (request) => requestBridgeResult("/setup/butler-vault/enable", {

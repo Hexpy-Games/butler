@@ -73,6 +73,7 @@ interface ButlerAppBridge extends PendingAsksBridge {
   organizeLibrary?: (input: { path: string; method: string; body?: unknown }) => Promise<unknown>;
   listLibrary?: (input: Record<string, string>) => Promise<unknown>;
   saveLibrary?: (item: unknown) => Promise<unknown>;
+  libraryItem?: (id: string) => Promise<unknown>;
   librarySnapshot?: (id: string) => Promise<unknown>;
   deleteLibrary?: (id: string) => Promise<unknown>;
   setUpdateProgress?: (value: number | "indeterminate" | null) => Promise<void>;
@@ -345,9 +346,12 @@ async function bridgeRequest<T>(bridge: ButlerAppBridge, path: string, options: 
     return unwrapBridgeResult<T>(await callBridge<BridgeResult<T> | T>(bridge, "unpublishPage", { id: decodeURIComponent(publishedPage[1]!) }));
   }
   const itemPublish = url.pathname.match(/^\/library\/([^/]+)\/publish$/u);
-  if (itemPublish && (method === "GET" || method === "POST" || method === "DELETE")) {
-    const operation = method === "GET" ? "previewPublish" : method === "POST" ? "publishItem" : "unpublishItem";
-    return unwrapBridgeResult<T>(await callBridge<BridgeResult<T> | T>(bridge, operation, { id: decodeURIComponent(itemPublish[1]!) }));
+  if (itemPublish) {
+    const id = decodeURIComponent(itemPublish[1]!);
+    if (method === "GET") return unwrapBridgeResult<T>(await callBridge(bridge, "previewPublish", { id }));
+    if (method === "POST") return unwrapBridgeResult<T>(await callBridge(bridge, "publishItem", { id, body: parseBody(options.body) }));
+    if (method === "PUT") return unwrapBridgeResult<T>(await callBridge(bridge, "setPublishAccess", { id, access: parseBody(options.body).access }));
+    if (method === "DELETE") return unwrapBridgeResult<T>(await callBridge(bridge, "unpublishItem", { id }));
   }
   if (url.pathname === "/library" && method === "GET") return callBridge<T>(bridge,"listLibrary",Object.fromEntries(url.searchParams));
   if (method === "POST" && ["/library/documents", "/library/blocks"].includes(url.pathname)) {
@@ -367,6 +371,8 @@ async function bridgeRequest<T>(bridge: ButlerAppBridge, path: string, options: 
   if (url.pathname === "/library" && method === "POST") return callBridge<T>(bridge,"saveLibrary",parseBody(options.body));
   if (url.pathname.startsWith("/library/") && url.pathname.endsWith("/snapshot") && method === "GET") return callBridge<T>(bridge,"librarySnapshot",decodeURIComponent(url.pathname.slice(9, -9)));
   if (/^\/library\/(groups|tags|facets|items)(\/|$)/.test(url.pathname)) return callBridge<T>(bridge, "organizeLibrary", { path: url.pathname + url.search, method, ...(options.body == null ? {} : { body: parseBody(options.body) }) });
+  const libraryItem = method === "GET" ? url.pathname.match(/^\/library\/([^/]+)$/u) : null;
+  if (libraryItem) return callBridge<T>(bridge, "libraryItem", decodeURIComponent(libraryItem[1]!));
   if (url.pathname.startsWith("/library/") && method === "DELETE") return callBridge<T>(bridge,"deleteLibrary",decodeURIComponent(url.pathname.slice(9)));
   if (url.pathname === "/settings/image-model" && (method === "GET" || method === "PUT"))
     return unwrapBridgeResult<T>(await callBridge(bridge, "imageModelSettings", { method, body: method === "PUT" ? parseBody(options.body) : undefined }));

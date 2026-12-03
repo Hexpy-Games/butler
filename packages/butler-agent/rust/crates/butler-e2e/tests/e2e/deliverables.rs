@@ -18,6 +18,7 @@ mod ranges;
 mod requires_e2e_fixtures;
 mod security;
 mod session_results;
+mod shared_files;
 mod stub;
 use butler_e2e::e2e::{
     HarnessError,

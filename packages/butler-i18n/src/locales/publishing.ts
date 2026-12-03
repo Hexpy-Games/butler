@@ -17,6 +17,18 @@ const ko = {
   link: "링크", more: "더 보기",
   sheetPublish: "웹에 공개", sheetPublished: "공개 링크",
   storageFull: "저장 공간이 가득 찼습니다.", pageTakenDown: "운영 정책에 따라 공개가 중단된 페이지입니다.", publishBlocked: "이 계정은 웹에 공개할 수 없습니다.",
+  shareTitle: "공유", shareMenu: "공유…", shareAccess: "일반 액세스", shareOnlyMe: "나만", shareWithLink: "링크가 있는 사람",
+  shareOnlyMeHint: "나만 볼 수 있습니다.", shareAction: "링크로 공유", shareDone: "링크로 공유했습니다.", metaShared: "공유 중",
+  shareStop: "링크 삭제", shareStopConfirm: "링크를 삭제할까요?", shareStopped: "링크를 삭제했습니다.",
+  createLink: "링크 생성", linkCreated: "링크를 만들었습니다.", madePrivate: "이제 나만 볼 수 있습니다.",
+  publicConfirm: "링크가 있는 사람에게 공유할까요?", publicConfirmBody: "링크가 있으면 로그인하지 않아도 누구나 볼 수 있습니다.", publicConfirmAction: "공유",
+  shareLatest: "최신 버전이 공유됩니다.", sharedList: "공유한 페이지",
+  shareState: (state: string) => `공유, ${state}`,
+  shareSignIn: "버틀러 계정에 로그인해야 공유할 수 있습니다.", shareUsage: "링크", shareTakeDown: "내리기",
+  shareLimit: (limit: number) => `무료 요금제는 공유한 페이지 ${limit}개까지입니다. 하나를 내리면 공유할 수 있습니다.`,
+  shareLimitTooltip: "하나를 내리면 공유할 수 있습니다.", shareTakenDown: "운영 정책에 따라 중단된 페이지입니다.",
+  shareRefused: "비밀번호 입력란이 있는 페이지는 무료 요금제에서 공유할 수 없습니다.", shareDailyLimit: "오늘 공유 횟수를 모두 썼습니다.",
+  sharePaused: "지금은 공유할 수 없습니다. 잠시 후 다시 시도해 주세요.", shareBlocked: "이 계정은 공유할 수 없습니다.",
 };
 type PublishCopy = typeof ko;
 const en: PublishCopy = {
@@ -38,6 +50,18 @@ const en: PublishCopy = {
   link: "Link", more: "More",
   sheetPublish: "Publish to the web", sheetPublished: "Public link",
   storageFull: "Storage is full.", pageTakenDown: "This page was taken down.", publishBlocked: "This account can't publish.",
+  shareTitle: "Share", shareMenu: "Share…", shareAccess: "General access", shareOnlyMe: "Only me", shareWithLink: "Anyone with the link",
+  shareOnlyMeHint: "Only you can view it.", shareAction: "Share with link", shareDone: "Shared with link.", metaShared: "Shared",
+  shareStop: "Delete link", shareStopConfirm: "Delete this link?", shareStopped: "Link deleted.",
+  createLink: "Create link", linkCreated: "Link created.", madePrivate: "Only you can view it now.",
+  publicConfirm: "Share with anyone with the link?", publicConfirmBody: "Anyone with the link can view it without signing in.", publicConfirmAction: "Share",
+  shareLatest: "The latest version is shared.", sharedList: "Shared pages",
+  shareState: (state) => `Share, ${state}`,
+  shareSignIn: "Sign in to your Butler account to share.", shareUsage: "Links", shareTakeDown: "Stop sharing",
+  shareLimit: (limit) => `The free plan allows ${limit} shared pages. Stop sharing one to continue.`,
+  shareLimitTooltip: "Stop sharing one to continue.", shareTakenDown: "This page was taken down.",
+  shareRefused: "Pages with password fields can't be shared on the free plan.", shareDailyLimit: "Daily share limit reached.",
+  sharePaused: "Sharing is paused. Try again later.", shareBlocked: "This account can't share.",
 };
 
 export const PUBLISHING_COPY = { "ko-KR": ko, "en-US": en };

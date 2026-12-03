@@ -35,6 +35,12 @@ use tunnel::FakePush;
 const PAGE_ID: &str = "k7m2q9xd4b3hn";
 const PAGE_URL: &str = "https://pages.test/p/k7m2q9xd4b3hn/";
 
+struct Page {
+    source_key: String,
+    version: u64,
+    access: String,
+}
+
 struct State {
     seen: Mutex<Vec<String>>,
     plan: Mutex<String>,
@@ -42,7 +48,7 @@ struct State {
     emails: Mutex<HashMap<u64, String>>,
     backup: Mutex<Backup>,
     blobs: Mutex<BTreeSet<String>>,
-    page: Mutex<Option<(String, u64)>>,
+    page: Mutex<Option<Page>>,
     tunnel: mpsc::UnboundedSender<WebSocket>,
     push: Mutex<FakePush>,
 }
@@ -269,14 +275,20 @@ fn authenticated(
         (Method::POST, "/v1/pages") => {
             let input: Value = serde_json::from_slice(body).unwrap_or(Value::Null);
             let mut page = state.page.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
-            let version = page.as_ref().map_or(1, |(_, version)| version + 1);
-            *page = Some((input["source_key"].as_str().unwrap_or_default().to_owned(), version));
+            let source_key = input["source_key"].as_str().unwrap_or_default();
+            let existing = page.as_ref().filter(|page| page.source_key == source_key);
+            let version = existing.map_or(1, |page| page.version + 1);
+            let access = existing.map_or_else(
+                || input["access"].as_str().unwrap_or("owner").to_owned(),
+                |page| page.access.clone(),
+            );
+            *page = Some(Page { source_key: source_key.to_owned(), version, access: access.clone() });
             let blobs = state.blobs.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
             let missing: BTreeSet<_> = input["files"].as_array().into_iter().flatten()
                 .filter_map(|file| file["sha256"].as_str())
                 .filter(|sha| !blobs.contains(*sha))
                 .collect();
-            Json(json!({"id": PAGE_ID, "url": PAGE_URL, "version": version, "missing": missing})).into_response()
+            Json(json!({"id": PAGE_ID, "url": PAGE_URL, "version": version, "missing": missing, "access": access})).into_response()
         }
         (Method::PUT, path) if path.starts_with("/v1/pages/k7m2q9xd4b3hn/blobs/") => {
             let sha = path.trim_start_matches("/v1/pages/k7m2q9xd4b3hn/blobs/");
@@ -285,14 +297,24 @@ fn authenticated(
         }
         (Method::POST, "/v1/pages/k7m2q9xd4b3hn/publish") => {
             let page = state.page.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
-            let version = page.as_ref().map(|(_, version)| version);
-            Json(json!({"id": PAGE_ID, "url": PAGE_URL, "version": version})).into_response()
+            let version = page.as_ref().map(|page| page.version);
+            let access = page.as_ref().map(|page| &page.access);
+            Json(json!({"id": PAGE_ID, "url": PAGE_URL, "version": version, "access": access})).into_response()
+        }
+        (Method::PUT, "/v1/pages/k7m2q9xd4b3hn/access") => {
+            let input: Value = serde_json::from_slice(body).unwrap_or(Value::Null);
+            let mut page = state.page.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+            let Some(page) = page.as_mut() else {
+                return failure(StatusCode::NOT_FOUND, "not_found");
+            };
+            page.access = input["access"].as_str().unwrap_or_default().to_owned();
+            Json(json!({"id": PAGE_ID, "url": PAGE_URL, "access": page.access})).into_response()
         }
         (Method::GET, "/v1/pages") => {
             let page = state.page.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
-            let pages: Vec<_> = page.iter().map(|(source_key, _)| json!({
-                "id": PAGE_ID, "url": PAGE_URL, "title": "Output", "status": "live",
-                "size_bytes": 0, "file_count": 0, "updated_at": "2026-01-01T00:00:00Z", "source_key": source_key,
+            let pages: Vec<_> = page.iter().map(|page| json!({
+                "id": PAGE_ID, "url": PAGE_URL, "title": "Output", "status": "live", "access": page.access,
+                "size_bytes": 0, "file_count": 0, "updated_at": "2026-01-01T00:00:00Z", "source_key": page.source_key,
             })).collect();
             Json(json!({"pages": pages, "used": pages.len(), "limit": 3, "badge": true,
                 "page_bytes": 10_000_000, "page_files": 200})).into_response()

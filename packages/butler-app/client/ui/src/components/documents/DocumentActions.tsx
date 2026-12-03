@@ -1,24 +1,28 @@
 import { useRef, type ReactNode } from "react";
-import { Download, History, MessageSquare, IconButton, Inline, Popover, PopoverAnchor, PopoverContent, PopoverTrigger, type OverflowActionMenuItem } from "@/butler-ds";
+import { Button, Download, History, MessageSquare, IconButton, Inline, Popover, PopoverAnchor, PopoverContent, PopoverTrigger, type OverflowActionMenuItem } from "@/butler-ds";
 import { appCopy } from "@/app/copy";
 import { useButlerStore } from "@/app/store";
+import { useViewerSharing } from "../library/viewerSharing";
 import { DocumentExportMenu, useDocumentExport } from "./DocumentExportMenu";
 import type { EditableDocument } from "./documentApi";
 
 type Props = {
+  id: string;
+  older: boolean;
   chatId?: string | null; historyOpen: boolean; setHistoryOpen: (open: boolean) => void;
-  prepare: () => Promise<EditableDocument>;
+  prepare: (latest: boolean) => Promise<EditableDocument>;
 };
 
 /** Share actions and a single history surface across the inline row and overflow menu. */
-export function useDocumentActions({ chatId, historyOpen, setHistoryOpen, prepare }: Props) {
+export function useDocumentActions({ id, older, chatId, historyOpen, setHistoryOpen, prepare }: Props) {
   const copy = appCopy.documents;
   const menuRef = useRef<HTMLDivElement>(null), inlineRef = useRef<HTMLButtonElement>(null);
   const fromMenu = useRef(false);
   const menuButton = () => menuRef.current?.querySelector("button");
   const visibleAnchor = () => inlineRef.current?.getClientRects().length ? inlineRef.current : menuButton();
   const anchor = useRef({ getBoundingClientRect: () => visibleAnchor()?.getBoundingClientRect() ?? new DOMRect() });
-  const { start, portal } = useDocumentExport(prepare);
+  const { start, portal, html } = useDocumentExport(prepare);
+  const sharing = useViewerSharing(id, { older, html });
   const openChat = () => { if (chatId) useButlerStore.getState().openSession(chatId); };
   const menuActions: OverflowActionMenuItem[] = [
     { icon: <History size="sm" />, label: copy.versions, onSelect: () => { fromMenu.current = true; setHistoryOpen(true); } },
@@ -31,6 +35,11 @@ export function useDocumentActions({ chatId, historyOpen, setHistoryOpen, prepar
     {chatId ? <IconButton label={copy.originalChat} onClick={openChat}><MessageSquare size="sm" /></IconButton> : null}
     <DocumentExportMenu start={start} />
   </Inline>;
+  const share = sharing && ((compact: boolean) => compact
+    ? <IconButton label={sharing.tooltip} aria-label={sharing.ariaLabel} aria-haspopup="dialog" aria-expanded={sharing.expanded}
+      data-test-class="document-share" onClick={(event) => sharing.run(event.currentTarget)}>{sharing.icon}</IconButton>
+    : <Button size="sm" variant="outline" iconStart={sharing.icon} text={sharing.label} aria-label={sharing.ariaLabel} aria-haspopup="dialog"
+      aria-expanded={sharing.expanded} data-test-class="document-share" onClick={(event) => sharing.run(event.currentTarget)} />);
   const wrap = (page: ReactNode, children: ReactNode) => <Popover open={historyOpen} onOpenChange={setHistoryOpen}>
     {page}<PopoverAnchor virtualRef={anchor} />
     <PopoverContent align="end" onFocusOutside={event => {
@@ -47,5 +56,5 @@ export function useDocumentActions({ chatId, historyOpen, setHistoryOpen, prepar
       {children}
     </PopoverContent>
   </Popover>;
-  return { layout: { actions, menuActions, menuLabel: copy.moreActions, menuRef }, wrap, portal };
+  return { layout: { actions, menuActions, menuLabel: copy.moreActions, menuRef }, share, wrap, portal };
 }

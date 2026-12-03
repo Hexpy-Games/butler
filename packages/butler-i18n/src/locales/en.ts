@@ -144,7 +144,7 @@ const butlerAccount: AppCopy["butlerAccount"] = {
   devices: "Devices",
   thisDevice: "This device",
   justNow: "Just now",
-  platforms: { macos: "macOS", windows: "Windows", linux: "Linux", ios: "iOS", android: "Android" },
+  platforms: { macos: "macOS", windows: "Windows", linux: "Linux", ios: "iOS", android: "Android", web: "Web" },
   revoke: "Remove",
   revokeDevice: (name) => `Remove ${name}`,
   revokeConfirm: (name) => `Remove ${name} from your account?`,
