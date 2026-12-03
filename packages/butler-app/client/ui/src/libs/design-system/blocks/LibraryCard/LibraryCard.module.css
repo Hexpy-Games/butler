@@ -21,7 +21,7 @@
   grid-column: 1 / -1;
 }
 
-/* A quote or document preview; an image is a MediaFrame with this class (its
+/* A quote, document, block or icon preview; an image is a MediaFrame with this class (its
    16:10 shape, matte and fit rule live in MediaFrame). */
 .media {
   position: relative;
