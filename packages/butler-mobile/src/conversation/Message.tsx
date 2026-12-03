@@ -1,5 +1,7 @@
 import { fileSource } from "@/connection/access";
 import { MessageResults } from "@/outputs/MessageResults";
+import { openResult } from "@/outputs/openResult";
+import { artifactTarget, fileArtifact } from "@/outputs/results";
 import { memo, useState } from "react";
 import { Platform, View } from "react-native";
 import * as Clipboard from "expo-clipboard";
@@ -39,7 +41,11 @@ export function UserMessage({ message, children, selectable }: {
           ? fileSource(access, file.url) : undefined,
         extension: file.safe_name.trim().match(/\.([^.]+)$/)?.[1]?.toUpperCase() || copy.chat.fileLabel,
         meta: file.size_bytes < 1024 * 1024 ? `${Math.round(file.size_bytes / 1024)} KB` : `${(file.size_bytes / (1024 * 1024)).toFixed(1)} MB`,
-      }))} uploadingLabel={copy.chat.uploading} failedLabel={copy.chat.uploadFailed} /> : null}
+      }))} uploadingLabel={copy.chat.uploading} failedLabel={copy.chat.uploadFailed} onOpen={access ? key => {
+        const file = message.attachments!.find(f => f.file_id === key);
+        const target = file && artifactTarget(fileArtifact(file));
+        if (target) openResult(target, access, copy.outputs.loadFailed, appCopy);
+      } : undefined} /> : null}
       {references.length ? <AttachmentTiles layout="wrap" items={references.map((part, index) => ({
         key: `${part.source.kind}:${part.source.id}:${index}`, name: part.titleSnapshot, kind: "file",
         extension: documentKindLabel(part.source.kind, appCopy),
