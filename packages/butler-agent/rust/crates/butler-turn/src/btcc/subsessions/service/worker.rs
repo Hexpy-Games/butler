@@ -34,9 +34,10 @@ impl SubsessionService {
             BtccCode::WorkerDelegationPlanModeRequired,
         )?;
         let Some(task) = request.task.as_mut() else {
-            return Ok(
-                json!({"ok":false,"error":{"code":"task_fields_required","fields":["task.scope","task.output"]}}),
-            );
+            return Ok(super::task_scope::refusal(
+                "task_fields_required",
+                json!({"fields":["task.scope","task.output"]}),
+            ));
         };
         if let Some(error) = super::task_scope::validate(task, plan) {
             return Ok(error);

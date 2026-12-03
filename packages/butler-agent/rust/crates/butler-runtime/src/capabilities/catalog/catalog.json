@@ -4867,6 +4867,7 @@
               "properties": {
                 "scope": {
                   "type": "object",
+                  "description": "What this Worker owns: at least one entry in owns or in paths.",
                   "properties": {
                     "owns": {
                       "type": "array",
@@ -4934,10 +4935,11 @@
                 },
                 "output": {
                   "type": "object",
-                  "description": "What it returns: format and fields, or files.",
+                  "description": "What it returns: a format plus at least one entry in fields (what the result reports) or files (what it delivers).",
                   "properties": {
                     "format": {
-                      "type": "string"
+                      "type": "string",
+                      "minLength": 1
                     },
                     "fields": {
                       "type": "array",
@@ -9475,6 +9477,7 @@
             "properties": {
               "scope": {
                 "type": "object",
+                "description": "What this Worker owns: at least one entry in owns or in paths.",
                 "properties": {
                   "owns": {
                     "type": "array",
@@ -9542,10 +9545,11 @@
               },
               "output": {
                 "type": "object",
-                "description": "What it returns: format and fields, or files.",
+                "description": "What it returns: a format plus at least one entry in fields (what the result reports) or files (what it delivers).",
                 "properties": {
                   "format": {
-                    "type": "string"
+                    "type": "string",
+                    "minLength": 1
                   },
                   "fields": {
                     "type": "array",
