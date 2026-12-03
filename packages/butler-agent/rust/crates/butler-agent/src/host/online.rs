@@ -14,24 +14,36 @@ pub(crate) const DEV_API_URL: &str = "https://butler-cloud-api-dev.hexpy-dev.wor
 /// online services on in a dev build that has no `butlerAccountEnabled` setting.
 pub(crate) const DEV_ACCESS_FILE: &str = "auth/cloud-dev-access.json";
 
+/// A shipped release build. Test-instrumented agents (`e2e-fixtures`, never shipped)
+/// are treated like dev builds, so CI can run the online E2E on its release-shaped builds.
+fn locked() -> bool {
+    !dev_build() && !cfg!(feature = "e2e-fixtures")
+}
+
 /// A release build follows `ONLINE_SERVICES` only. A dev build follows the
 /// `butlerAccountEnabled` setting, else is on only when the dev access file exists.
 pub(crate) fn online_enabled(data_root: &Path, setting: Option<bool>) -> bool {
-    if !dev_build() {
+    if locked() {
         return ONLINE_SERVICES;
     }
     setting.unwrap_or_else(|| data_root.join(DEV_ACCESS_FILE).is_file())
 }
 
-/// The butler-cloud base URL. Only a dev build honors `BUTLER_CLOUD_API_URL`.
+/// The butler-cloud base URL. A shipped release build never honors `BUTLER_CLOUD_API_URL`.
 pub(crate) fn cloud_api_url() -> String {
-    let dev = dev_build();
     std::env::var("BUTLER_CLOUD_API_URL")
         .ok()
-        .filter(|_| dev)
+        .filter(|_| !locked())
         .map(|value| value.trim().to_owned())
         .filter(|value| !value.is_empty())
-        .unwrap_or_else(|| if dev { DEV_API_URL } else { DEFAULT_API_URL }.to_owned())
+        .unwrap_or_else(|| {
+            if dev_build() {
+                DEV_API_URL
+            } else {
+                DEFAULT_API_URL
+            }
+            .to_owned()
+        })
         .trim_end_matches('/')
         .to_owned()
 }
