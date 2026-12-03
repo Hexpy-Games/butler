@@ -6,6 +6,8 @@ pub struct TunnelAccount {
     pub base_url: String,
     pub qr_cloud: Option<String>,
     pub device_token: Zeroizing<String>,
+    /// Extra headers for every relay request (the dev server's Access token).
+    pub headers: http::HeaderMap,
 }
 
 pub trait GatewayTunnelPort: Send + Sync {

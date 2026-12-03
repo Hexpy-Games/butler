@@ -14,7 +14,7 @@ use butler_core::json::number_from_string;
 use butler_core::public_text::trim_js_whitespace;
 use butler_gateway::gateway::{GatewayConfig, LocalAuthConfig, RemoteSocket, SocketActivity};
 
-use crate::host::build_info::dev_build;
+use crate::host::online::online_enabled;
 
 use super::local_credentials::{CredentialFiles, LocalCredentialError, LocalCredentials};
 
@@ -46,7 +46,7 @@ struct TypedGatewaySettings {
     content_hosts: Vec<String>,
     /// `remoteAccessEnabled`: also listen on the LAN (Settings → Security).
     remote_access_enabled: bool,
-    /// `butlerAccountEnabled`: the Butler account (sign-in, plan, devices); enabled by default on dev builds.
+    /// `butlerAccountEnabled`: the Butler account and the online services built on it; see `host::online`.
     butler_account_enabled: bool,
     /// `headlessBrowser`: Chrome fallback on or off; absent
     /// means on, including when the App launched the Agent.
@@ -54,10 +54,10 @@ struct TypedGatewaySettings {
 }
 
 impl TypedGatewaySettings {
-    fn read(config: Option<&Value>) -> Self {
+    fn read(data_root: &Path, config: Option<&Value>) -> Self {
         let Some(config) = config else {
             return Self {
-                butler_account_enabled: dev_build(),
+                butler_account_enabled: online_enabled(data_root, None),
                 ..Self::default()
             };
         };
@@ -74,10 +74,10 @@ impl TypedGatewaySettings {
                 .get("remoteAccessEnabled")
                 .and_then(Value::as_bool)
                 .unwrap_or(false),
-            butler_account_enabled: config
-                .get("butlerAccountEnabled")
-                .and_then(Value::as_bool)
-                .unwrap_or_else(dev_build),
+            butler_account_enabled: online_enabled(
+                data_root,
+                config.get("butlerAccountEnabled").and_then(Value::as_bool),
+            ),
             headless_browser: config.get("headlessBrowser").and_then(Value::as_bool),
         }
     }
@@ -174,7 +174,7 @@ impl AppServiceConfiguration {
         let folder_secret = folder_secret
             .map_err(|error| credential_errors.push(error))
             .ok();
-        let settings = TypedGatewaySettings::read(config);
+        let settings = TypedGatewaySettings::read(data_root, config);
         let mut configuration = Self {
             butler_account_enabled: settings.butler_account_enabled,
             host,

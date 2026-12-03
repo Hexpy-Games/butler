@@ -193,7 +193,14 @@ impl Worker {
             }
         }
         let base = self.online.account.base_url().to_owned();
-        let socket = match socket::connect(&base, &self.path, &pass.token).await {
+        let socket = match socket::connect(
+            &base,
+            &self.path,
+            &pass.token,
+            self.online.account.access_headers(),
+        )
+        .await
+        {
             Ok(socket) => socket,
             Err(socket::ConnectError::Status(401)) => return Outcome::SignedOut,
             Err(_) => return Outcome::Reconnect,

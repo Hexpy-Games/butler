@@ -16,6 +16,7 @@ mod error;
 mod installation;
 mod mcp;
 mod oauth_callback;
+pub(crate) mod online;
 pub(crate) use crate::host::guided::tool_artifact::ToolArtifactReader;
 pub(crate) use butler_memory::cognition::MemorySourceReader;
 #[cfg(feature = "e2e-fixtures")]
