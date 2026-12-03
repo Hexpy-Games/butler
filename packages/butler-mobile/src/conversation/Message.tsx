@@ -14,6 +14,8 @@ import { BranchSheet } from "./BranchSheet";
 import { MessageActivity } from "./ActivityHistory";
 import { useSelectableRow } from "@/ds/internal/textSelection";
 import { StewardCard } from "./StewardCard";
+import { AnswerBlocks } from "./AnswerBlocks";
+import { InitiatedPanels } from "./InitiatedPanels";
 
 export function messageCopyText(message: ConversationMessage): string {
   return message.role === "user" ? message.text : [message.text, ...(message.answer_blocks ?? []).map(set => toMarkdown(set.spec, url => url))].filter(Boolean).join("\n\n");
@@ -47,10 +49,11 @@ export function UserMessage({ message, children, selectable }: {
   </View>;
 }
 
-export const Message = memo(function Message({ message, retryable, sessionId, projectId, stewardChild, liveRows }: {
+export const Message = memo(function Message({ message, retryable, sessionId, projectId, stewardChild, liveRows, onReload }: {
   stewardChild?: { child: StewardChild; turn: SessionViewTurn };
   message: ConversationMessage; retryable?: boolean; sessionId?: string; projectId?: string;
   liveRows?: ProgressSummaryRow[];
+  onReload?: () => void;
 }) {
   const copy = useMobileCopy();
   const t = useTokens();
@@ -64,13 +67,14 @@ export const Message = memo(function Message({ message, retryable, sessionId, pr
   const cancelled = message.status === "cancelled" || message.delivery_state === "cancelled";
   return <View style={{ ...(bubble ? { alignSelf: "flex-start", width: "90%" } : { width: "100%" }), gap: t.length("--space-1") }}>
     {!bubble ? <MessageActivity message={message} liveRows={liveRows} /> : null}
-    <MessageBody selectable={selectable} style={{ gap: t.length(bubble ? "--space-1" : "--space-3"), ...(bubble ? { alignSelf: "flex-start" } : {}) }}>
-      {bubble ? (message.text.trim() ? <MessageBubble><Markdown text={message.text} /></MessageBubble> : null)
+    <MessageBody selectable={selectable} style={{ gap: t.length(bubble ? "--space-1" : "--space-3") }}>
+      {bubble ? (message.text.trim() ? <View style={{ alignSelf: "flex-start" }}><MessageBubble><Markdown text={message.text} /></MessageBubble></View> : null)
         : <Markdown text={message.text} />}
-      {message.answer_blocks?.map((set, index) => <Markdown key={index} text={toMarkdown(set.spec, url => url)} />)}
+      {message.answer_blocks?.length ? <AnswerBlocks sets={message.answer_blocks} /> : null}
       {failed ? <Text tone="danger">{copy.chat.failed}</Text> : null}
       {cancelled ? <Text tone="tertiary">{copy.chat.cancelled}</Text> : null}
     </MessageBody>
+    <InitiatedPanels initiated={message.initiated} onReload={onReload} />
     <MessageResults message={message} />
     {stewardChild ? <StewardCard child={stewardChild.child} /> : null}
     {message.status !== "streaming" && (message.text.trim() || message.answer_blocks?.length) ? <MessageInfo message={message}

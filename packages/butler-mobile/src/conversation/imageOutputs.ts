@@ -47,7 +47,7 @@ export async function readImageAssets(
     client.request<ImageAsset>(`/message-assets/${encodeURIComponent(image.image)}/meta`, { signal })));
 }
 
-export function assetImage(asset: ImageAsset, access: Access, width?: number): { uri: string; headers: Record<string, string> } {
+export function assetImage(asset: Pick<ImageAsset, "image_url">, access: Access, width?: number): { uri: string; headers: Record<string, string> } {
   const w = width === undefined ? "" : `${asset.image_url.includes("?") ? "&" : "?"}w=${Math.max(1, Math.min(1280, Math.ceil(width)))}`;
   return fileSource(access, asset.image_url + w);
 }
