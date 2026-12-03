@@ -191,6 +191,7 @@ async fn connect(account: &TunnelAccount, tls: Option<&Connector>) -> Result<Opt
             .map_err(|_| invalid_url())?;
         auth.set_sensitive(true);
         request.headers_mut().insert(header::AUTHORIZATION, auth);
+        request.headers_mut().extend(account.headers.clone());
         let connection = Connection::new(host, port, &Purpose::new("butler-cloud.tunnel"));
         let addresses: Vec<_> = tokio::net::lookup_host((host.trim_matches(['[', ']']), port))
             .await?

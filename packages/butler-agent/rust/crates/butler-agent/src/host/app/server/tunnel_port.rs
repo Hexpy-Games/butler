@@ -26,6 +26,7 @@ impl GatewayTunnelPort for AppTunnelPort {
                 base_url: account.base_url.clone(),
                 qr_cloud: (account.base_url != DEFAULT_API_URL).then(|| account.base_url.clone()),
                 device_token: Zeroizing::new(stored.device_token),
+                headers: account.access_headers().clone(),
             }))
         })
     }
