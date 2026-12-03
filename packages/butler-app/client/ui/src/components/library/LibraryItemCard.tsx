@@ -3,7 +3,11 @@ import { BlockScrap } from "./BlockScrap";
 import { useRef, useState, type MouseEvent } from "react";
 import { appCopy } from "@/app/copy";
 import type { LibraryView } from "@/app/types";
-import { Box, Folder, Globe2, LibraryCard, MessageSquarePlus, DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger, IconButton, MoreHorizontal, PencilLine, Popup, TagIcon, Trash2 } from "@/butler-ds";
+import {
+  Box, DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger, FileText, Folder,
+  Globe2, IconButton, ImageIcon, LibraryCard, MessageSquarePlus, MoreHorizontal, Paperclip, PencilLine,
+  Play, Popup, TagIcon, Trash2,
+} from "@/butler-ds";
 import { libraryImageSource, type LibraryItem } from "../browser/libraryStore";
 import { goesToChat, openLibraryItem } from "../browser/LibraryItemCard";
 import { hasGroups } from "./libraryApi";
@@ -13,6 +17,14 @@ import { useLibraryDialogs } from "./libraryDialogs";
 import { publishable, usePublishingAvailable } from "./publishing";
 import { openDetail } from "./libraryNav";
 import { useArtifactPreview } from "./artifactPreview";
+
+const TYPE_ICON = {
+  document: <FileText size="2xl" />,
+  image: <ImageIcon size="2xl" />,
+  video: <Play size="2xl" />,
+  page: <Globe2 size="2xl" />,
+  other: <Paperclip size="2xl" />,
+};
 
 export interface CardSelection {
   mode: boolean;
@@ -53,7 +65,12 @@ export function LibraryItemCard({ item, view, selection, onAttach }: { item: Lib
   ];
   return (
     <Box data-library-item={item.id} data-butler-link={hasWebSource(item) ? item.url : undefined}><LibraryCard title={item.title} tag={tag} meta={itemMeta(item)} tags={item.tags ?? []}
-      media={preview ? { kind: "image", src: preview, alt: item.title } : documentKind(item)?.media ?? (item.block ? { kind: "block", content: <BlockScrap item={item} preview /> } : image ? { kind: "image", src: image, alt: item.title } : kind === "bookmark" ? { kind: "quote", text: itemMeta(item).split(" · ")[0] ?? item.url } : { kind: "document" })}
+      media={preview ? { kind: "image", src: preview, alt: item.title }
+        : item.type ? { kind: "icon", icon: TYPE_ICON[item.type] }
+        : item.block ? { kind: "block", content: <BlockScrap item={item} preview /> }
+        : image ? { kind: "image", src: image, alt: item.title }
+        : kind === "bookmark" ? { kind: "quote", text: itemMeta(item).split(" · ")[0] ?? item.url }
+        : { kind: "document" }}
       onOpen={open} selected={selection?.selected} selectionMode={selection?.mode} selectLabel={selection ? copy.select : undefined}
       onSelectedChange={selection?.onSelect} dragging={dragging}
       onDragPointerDown={(event) => startCardDrag(event, () => selection?.selected ? selection.dragItems() : [item])}
