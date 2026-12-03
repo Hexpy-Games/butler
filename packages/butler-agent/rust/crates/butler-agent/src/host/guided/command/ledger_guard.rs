@@ -57,6 +57,37 @@ static ASYNC: LazyLock<Regex> = LazyLock::new(|| {
     )
 });
 
+/// How a command reaches the Project Ledger; it decides the next step.
+#[derive(Clone, Copy)]
+enum Reach {
+    /// A recognised write target (redirect, tee, dd, file operation).
+    Write,
+    /// A mention, path token or opaque program: a read or an unrecognised write.
+    Any,
+}
+
+const UPDATE: &str = "`project-ledger record update --id <id> --from FILE|-`";
+
+fn refusal(path: &str, reach: Reach) -> Value {
+    let (message, next) = match reach {
+        Reach::Write => (
+            format!(
+                "{path} is a Project Ledger record. run_command cannot change Project Ledger records. Nothing ran."
+            ),
+            format!("Change the record with the Project Ledger tools or {UPDATE}."),
+        ),
+        Reach::Any => (
+            format!(
+                "{path} is in the Project Ledger. run_command cannot read or change Project Ledger records. Nothing ran."
+            ),
+            format!(
+                "Read records with project_ledger_list, project_ledger_show or project_ledger_status; change them with the Project Ledger tools or {UPDATE}."
+            ),
+        ),
+    };
+    json!({"message":message,"protected_path":path,"next_action":next})
+}
+
 pub(super) fn guard(
     command: &str,
     cwd: &Path,
@@ -73,29 +104,28 @@ pub(super) fn guard(
     ];
     if !trusted
         && trust::looks_like_cli(command)
-        && let Some(value) = first_protected(fallback, cwd, workspace, data, home)
+        && let Some(value) = first_protected(fallback, cwd, workspace, data, home, Reach::Any)
     {
         return Some(value);
     }
-    if !trusted
-        && (ASYNC.is_match(command) || has_background(command))
-        && let Some(value) = first_protected(fallback, cwd, workspace, data, home)
-    {
-        return Some(value);
-    }
-    if !trusted && let Some(value) = native_paths(command, cwd, workspace, data, home) {
+    if !trusted && let Some(value) = native_paths(command, cwd, workspace, data, home, Reach::Any) {
         return Some(value);
     }
     let write = write_candidates(command);
-    if let Some(value) =
-        first_protected(write.iter().map(String::as_str), cwd, workspace, data, home)
-    {
+    if let Some(value) = first_protected(
+        write.iter().map(String::as_str),
+        cwd,
+        workspace,
+        data,
+        home,
+        Reach::Write,
+    ) {
         return Some(value);
     }
     if !trusted
         && OPAQUE.is_match(command)
         && (ENCODED.is_match(command) || RISK.is_match(command) && WRITE_HINT.is_match(command))
-        && let Some(value) = first_protected(fallback, cwd, workspace, data, home)
+        && let Some(value) = first_protected(fallback, cwd, workspace, data, home, Reach::Any)
     {
         return Some(value);
     }
@@ -112,6 +142,7 @@ pub(super) fn guard(
             workspace,
             data,
             home,
+            Reach::Any,
         ) {
             return Some(value);
         }
@@ -126,6 +157,7 @@ fn native_paths(
     workspace: &Path,
     data: &Path,
     home: Option<&Path>,
+    reach: Reach,
 ) -> Option<Value> {
     let paths = butler_platform::command_sandbox::path_tokens(command);
     let normalized: Vec<_> = paths
@@ -138,6 +170,7 @@ fn native_paths(
         workspace,
         data,
         home,
+        reach,
     )
 }
 
@@ -194,6 +227,7 @@ fn first_protected<'a>(
     workspace: &Path,
     data: &Path,
     home: Option<&Path>,
+    reach: Reach,
 ) -> Option<Value> {
     for raw in candidates {
         let candidate = raw
@@ -207,12 +241,7 @@ fn first_protected<'a>(
             continue;
         };
         if protected(&path, workspace, data, home) {
-            return Some(json!({
-                "ok":false,"error":"protected_path",
-                "message":"Project Ledger source records must be mutated through Project Ledger commands.",
-                "protected_path":candidate,
-                "next":[{"command":"project-ledger record update --id <id> --from FILE|-"}]
-            }));
+            return Some(refusal(candidate, reach));
         }
     }
     None
@@ -291,8 +320,4 @@ fn lexical(path: &Path) -> PathBuf {
         }
     }
     result
-}
-
-fn has_background(command: &str) -> bool {
-    butler_platform::command_sandbox::has_background_operator(command)
 }

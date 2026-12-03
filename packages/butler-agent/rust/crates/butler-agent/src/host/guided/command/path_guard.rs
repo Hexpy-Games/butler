@@ -36,13 +36,13 @@ impl GuidedCommand {
             timing.mark("cwd_done");
             let inventory = deny_secret_reads.then(|| inventory.unwrap_or_else(||
                 butler_platform::secure_fs::SecretInventory::for_environment(&data, &environment)));
-            let denied = sensitive(&command, &cwd, &data, home.as_deref(), inventory.as_deref())
-                .or_else(|| ledger_guard::guard(&command, &cwd, &root, &data, installation.as_deref(), home.as_deref()));
+            let denied = ledger_guard::guard(&command, &cwd, &root, &data, installation.as_deref(), home.as_deref())
+                .or_else(|| sensitive(&command, &cwd, &data, home.as_deref(), inventory.as_deref()));
             timing.mark("guard_done");
             Ok::<_, butler_turn::workspace::CommandError>(denied.map(|denied| json!({
-                "ok":false,"command":command,"cwd":cwd.to_string_lossy(),"exit_code":1,
-                "timed_out":false,"stdout":"","stderr":denied["message"],
-                "error":denied["error"],"protected_path":denied["protected_path"],"next":denied["next"]
+                "ok":false,"command":command,"cwd":cwd.to_string_lossy(),
+                "error":{"code":"protected_path","message":denied["message"],"next_action":denied["next_action"]},
+                "protected_path":denied["protected_path"]
             })))
         }).await?.map_err(BtccError::from)?;
         rejected
@@ -62,9 +62,9 @@ fn sensitive(
     inventory: Option<&butler_platform::secure_fs::SecretInventory>,
 ) -> Option<Value> {
     let denied = |target: &str| {
-        json!({"error":"protected_path", "message":"Credential paths are protected.",
+        json!({"message":format!("{target} holds credentials. Credential paths are off-limits to commands. Nothing ran."),
         "protected_path":target,
-        "next":[{"action":"Use credential tools for credentials; inspect ordinary files with normal approval."}]})
+        "next_action":"Don't read or copy it another way. Use credential tools for credentials, or ask the user."})
     };
     let credentials: Vec<_> = if let Some(inventory) = inventory {
         inventory

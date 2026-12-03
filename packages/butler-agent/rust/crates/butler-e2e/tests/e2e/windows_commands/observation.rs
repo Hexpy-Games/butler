@@ -79,7 +79,7 @@ async fn run(access: Access, protected: Option<&str>) -> Result<(), HarnessError
         !requests
             .iter()
             .flat_map(provider::outputs)
-            .any(|v| v["error"].is_object()),
+            .any(|v| v["error"].is_object() && v["error"]["code"] != "protected_path"),
         "read-only observation never requires Work/Plan effect repair"
     );
     let output = requests
@@ -89,7 +89,7 @@ async fn run(access: Access, protected: Option<&str>) -> Result<(), HarnessError
         .find(|v| v["command"] == command)
         .expect("model gets structured command result");
     if refused {
-        assert_eq!(output["error"], "protected_path", "{output}");
+        assert_eq!(output["error"]["code"], "protected_path", "{output}");
         assert!(
             !requests
                 .last()
