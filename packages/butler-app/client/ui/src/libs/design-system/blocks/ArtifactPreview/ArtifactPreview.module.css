@@ -61,6 +61,28 @@
   cursor: zoom-in;
 }
 
+.video {
+  display: block;
+  max-width: 100%;
+  max-height: calc(
+    var(--adaptive-viewport-block-size) - var(--titlebar-safe-area-top) - 210px
+  );
+  border-radius: var(--radius-control);
+}
+
+.viewer:not([data-surface="page"]) .video {
+  max-height: calc(
+    var(--adaptive-viewport-block-size) - var(--titlebar-safe-area-top) -
+      210px - 2 * var(--space-md) - 2px
+  );
+}
+
+.audio {
+  display: block;
+  width: 100%;
+  border-radius: var(--radius-pill);
+}
+
 .frame {
   width: 100%;
   min-height: 520px;

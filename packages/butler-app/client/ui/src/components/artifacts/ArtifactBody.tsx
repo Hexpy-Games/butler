@@ -26,6 +26,7 @@ import { HtmlFileFrame } from "./HtmlFileFrame";
 import { OutputFrame } from "./OutputFrame";
 import { useArtifactText, type ArtifactTextState } from "./useArtifactText";
 import { ArtifactSaveButton, OpenInAppButton } from "./artifactActions";
+import { ArtifactMedia } from "./ArtifactMedia";
 
 const MARKDOWN_COMPONENTS: Components = { a: MarkdownLink };
 
@@ -49,9 +50,13 @@ export function ArtifactBody({ artifact, refreshFileUrls, surface = "card" }: {
     refreshFileUrls,
   });
   useFreshFrameSource(file, mode === "pdf", refreshFileUrls);
+  const save = surface === "page" ? <OpenInAppButton artifact={artifact} /> : <ArtifactSaveButton artifact={artifact} />;
+  const unsupported = <Stack gap="md"><Typo.Caption>{appCopy.artifacts.unsupported}</Typo.Caption>{save}</Stack>;
   return (
     <ArtifactPreview surface={surface} fill={surface === "page" && previewIsFrame(mode)} data-test-class="artifact-viewer" data-preview-mode={mode}>
-      {mode === "web" ? <OutputFrame key={artifact.id} outputId={artifact.id} title={artifact.title} sessionId={artifact.session_id} preview={artifact.url?.startsWith("/previews/")} /> : mode === "html" ? <HtmlFileFrame key={file.path} path={file.path} title={artifact.title} sessionId={artifact.session_id} /> : renderPreview({ mode, state, text, title: artifact.title, file, save: surface === "page" ? <OpenInAppButton artifact={artifact} /> : <ArtifactSaveButton artifact={artifact} /> })}
+      {mode === "web" ? <OutputFrame key={artifact.id} outputId={artifact.id} title={artifact.title} sessionId={artifact.session_id} preview={artifact.url?.startsWith("/previews/")} /> : mode === "html" ? <HtmlFileFrame key={file.path} path={file.path} title={artifact.title} sessionId={artifact.session_id} />
+        : (mode === "video" || mode === "audio") && file.src ? <ArtifactMedia key={file.path} mode={mode} src={file.src} artifact={artifact} refreshFileUrls={refreshFileUrls} fallback={unsupported} />
+        : renderPreview({ mode, state, text, title: artifact.title, file, unsupported })}
     </ArtifactPreview>
   );
 }
@@ -71,12 +76,11 @@ function renderPreview(input: {
   text: string;
   title: string;
   file: MessageFileSourceState;
-  /** What an unpreviewable file offers instead (save, open in another app). */
-  save: ReactNode;
+  unsupported: ReactNode;
 }) {
   const { file } = input;
   if (!file.src || input.mode === "unsupported") {
-    return <Stack gap="md"><Typo.Caption>{appCopy.artifacts.unsupported}</Typo.Caption>{input.save}</Stack>;
+    return input.unsupported;
   }
   if (input.mode === "image") {
     return (

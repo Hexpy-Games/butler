@@ -72,6 +72,9 @@ This routine requires Ledger access and publication authorization. Codex workers
 
 Newest first. The coordinator adds an entry whenever a mistake repeats. Each entry gives the rule, then what happened.
 
+- **2026-12-01: A guard never sits below the rule's floor, and a version string doesn't prove a shared-target binary.** Stop your own build at the floor, not under it. Evidence runs use a binary built from a clean checkout in your own target, with its hash recorded.
+  - What happened: a prototype build ran on the mini down to 12 GiB because its guard stopped at 13 instead of 15, and screens were taken with a binary copied from the shared target because it printed the right commit.
+
 - **2026-11-25: Never skip git hooks.** Never commit or push with `--no-verify`. When a host lacks a tool a hook needs (WSL has no `zstd`), push from the mini or butler-win instead; never install packages on the Windows host. A commit already pushed without hooks must pass the real hook before it merges.
   - What happened: #2518 was pushed from WSL with `--no-verify` after the pre-push hook failed there. The hook's cargo-target, cargo-units and runner-cache script tests need `zstd`, which WSL lacks.
 

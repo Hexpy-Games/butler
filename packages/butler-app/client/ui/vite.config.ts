@@ -92,8 +92,8 @@ export default defineConfig({
     apply: "build",
     buildStart: () => checkWallpaperPosters(process.cwd()),
   }],
-  // Font slices stay files so unicode-range fetches them lazily.
-  build: { rollupOptions: { input: { app: path.resolve(process.cwd(), "index.html"), overlay: path.resolve(process.cwd(), "browser-overlay.html") } }, assetsInlineLimit: (file) => (file.endsWith(".woff2") ? false : undefined) },
+  // Font slices stay files so unicode-range fetches them lazily; media stays files because the app CSP's media-src has no data:.
+  build: { rollupOptions: { input: { app: path.resolve(process.cwd(), "index.html"), overlay: path.resolve(process.cwd(), "browser-overlay.html") } }, assetsInlineLimit: (file) => (/\.(woff2|webm|mp4|mov|m4v|mp3|m4a|wav|ogg|oga|opus|flac)$/.test(file) ? false : undefined) },
   resolve: {
     alias: [
       {
