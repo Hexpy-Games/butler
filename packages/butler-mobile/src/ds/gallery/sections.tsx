@@ -18,6 +18,7 @@ import { icons } from "../icons";
 import { ForcedState } from "../internal/press";
 import { Markdown } from "../Markdown";
 import { ListRow } from "../ListRow";
+import { AudioBarSection } from "./AudioBarSection";
 import { ListGroupSection } from "./ListGroupSection";
 import { BrowserHandoffSection } from "./BrowserHandoffSection";
 import { QueuedMessage } from "../QueuedMessage";
@@ -342,6 +343,9 @@ function AttachmentTilesSection() {
       { ...items[0], key: "uploading", upload: "uploading" }, { ...items[1], key: "failed", upload: "failed" },
     ]} onRemove={noop} removeLabel={name => `Remove ${name}`} uploadingLabel="Uploading" failedLabel="Upload failed" /></Cell>
     <Cell name="wrap"><AttachmentTiles layout="wrap" items={items} uploadingLabel="Uploading" failedLabel="Upload failed" /></Cell>
+    {(["pressed", "focused"] as const).map(state => <Cell key={state} name={`wrap · ${state}`}><Forcing state={state}>
+      <AttachmentTiles layout="wrap" items={items} onOpen={noop} uploadingLabel="Uploading" failedLabel="Upload failed" />
+    </Forcing></Cell>)}
   </>;
 }
 
@@ -487,6 +491,7 @@ export const sections: { id: string; title: string; render: (state?: string) => 
   { id: "context-ring", title: "ContextRing", render: () => <>{[0.05, 0.5, 0.95].map(ratio =>
     <Cell key={ratio} name={String(ratio)}><ContextRing ratio={ratio} label={`${ratio * 100}% used`} onPress={noop} /></Cell>)}</> },
   { id: "attachment-tiles", title: "AttachmentTiles", render: () => <AttachmentTilesSection /> },
+  { id: "audio-bar", title: "AudioBar", render: () => <AudioBarSection /> },
   { id: "composer", title: "Composer", render: () => <ComposerSection /> },
   { id: "sheet", title: "Sheet", render: (state) => <SheetSection state={state} /> },
   { id: "toast", title: "Toast", render: (state) => <ToastSection state={state} /> },

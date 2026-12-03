@@ -1,12 +1,11 @@
-import type { SessionArtifactSummary } from "../../../butler-protocol/src/index.ts";
 import { getAppCopy } from "../../../butler-i18n/src/index.ts";
 import { useConversation } from "@/conversation/live";
 import { icons, ListRow } from "@/ds";
 import { useAppLocale, useMobileCopy } from "@/i18n";
-import { artifactName, artifactTarget, resultDescription } from "./results";
+import { artifactName, artifactTarget, resultDescription, type ResultArtifact } from "./results";
 import { openResult } from "./openResult";
 
-export function ResultRow({ artifact, onBeforeOpen }: { artifact: SessionArtifactSummary; onBeforeOpen?: () => void }) {
+export function ResultRow({ artifact, onBeforeOpen }: { artifact: ResultArtifact; onBeforeOpen?: () => void }) {
   const target = artifactTarget(artifact);
   const { access } = useConversation();
   const copy = getAppCopy(useAppLocale());

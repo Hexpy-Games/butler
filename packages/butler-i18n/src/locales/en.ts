@@ -644,7 +644,7 @@ export const enUsCopy: AppCopy = {
       applyUpdateBody: "Butler on your computer restarts to finish the update.",
       version: (version: string, build?: string) => `Version ${version}${build === undefined ? "" : ` (${build})`}`,
     },
-    outputs: { share: "Share", shareFailed: "Could not share.", loadFailed: "Could not load.", unsupported: "This file can't be previewed.", savedToLibrary: "Saved to Library.", saveFailed: "Could not save to Library." },
+    outputs: { share: "Share", shareFailed: "Could not share.", loadFailed: "Could not load.", unsupported: "This file can't be previewed.", savedToLibrary: "Saved to Library.", saveFailed: "Could not save to Library.", openElsewhere: "Open in another app", play: "Play", pause: "Pause", back10: "10s back", forward10: "10s forward" },
     library: { changeFailed: "Could not save the change." },
     automations: { nextRun: "Next run", lastRun: "Last run", deleteFailed: "Could not delete the schedule.", edit: "Edit", allRuns: "All runs" },
     browserLive: { screen: "Browser screen", keyboard: "Keyboard", connecting: "Connecting…", ended: "Screen closed.", failed: "Couldn't open the screen." },
