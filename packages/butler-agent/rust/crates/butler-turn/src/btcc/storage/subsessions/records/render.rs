@@ -1,6 +1,6 @@
 //! Render a persisted Worker packet, including when a waiting Task is admitted.
 use super::SubsessionPacket;
-const WORKER_GAPS: &str = "Fix a tool error or try another source; after one corrected call and one other route, report what still fails and what you tried. Observe produced files as the user will and fix them. Where evidence cannot settle a question, give your judgment and why. Report surviving gaps once, without per-item caveats. Give each fact with the page it came from. Report once the facts your objective needs are settled. Stay inside your Task: use its inputs as given, and report a gap outside your scope instead of researching or editing it.";
+const WORKER_GAPS: &str = "Observe produced files as the user will and fix them. Where evidence cannot settle a question, give your judgment and why. Report surviving gaps once, without per-item caveats. Give each fact with the page it came from. Report once the facts your objective needs are settled. Stay inside your Task: use its inputs as given, and report a gap outside your scope instead of researching or editing it.";
 
 impl SubsessionPacket {
     /// Facts the goal needs are worth getting, also behind a page control;
