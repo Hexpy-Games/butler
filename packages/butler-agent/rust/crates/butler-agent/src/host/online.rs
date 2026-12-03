@@ -2,6 +2,9 @@
 
 use std::path::Path;
 
+use reqwest::header::{HeaderMap, HeaderValue};
+use serde::Deserialize;
+
 use crate::host::build_info::dev_build;
 
 /// Flip to true in the release that launches online services.
@@ -46,4 +49,33 @@ pub(crate) fn cloud_api_url() -> String {
         })
         .trim_end_matches('/')
         .to_owned()
+}
+
+/// Cloudflare Access service-token headers from the dev access file, sent only to the dev server.
+pub(crate) fn dev_access_headers(data_root: &Path, base_url: &str) -> HeaderMap {
+    #[derive(Deserialize)]
+    struct Access {
+        client_id: String,
+        client_secret: String,
+    }
+    let mut headers = HeaderMap::new();
+    if base_url != DEV_API_URL {
+        return headers;
+    }
+    let Some(access) = std::fs::read(data_root.join(DEV_ACCESS_FILE))
+        .ok()
+        .and_then(|bytes| serde_json::from_slice::<Access>(&bytes).ok())
+    else {
+        return headers;
+    };
+    for (name, value) in [
+        ("cf-access-client-id", access.client_id),
+        ("cf-access-client-secret", access.client_secret),
+    ] {
+        if let Ok(mut value) = HeaderValue::from_str(&value) {
+            value.set_sensitive(true);
+            headers.insert(name, value);
+        }
+    }
+    headers
 }
