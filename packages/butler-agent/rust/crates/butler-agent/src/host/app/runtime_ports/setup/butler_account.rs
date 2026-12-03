@@ -14,11 +14,6 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use tokio::sync::watch;
 
-use crate::host::build_info::dev_build;
-
-pub(crate) const DEFAULT_API_URL: &str = "https://api.butler.hexpy.games";
-const DEV_API_URL: &str = "https://butler-cloud-api-dev.hexpy-dev.workers.dev";
-
 pub(crate) struct ButlerAccount {
     http: Client,
     pub(crate) base_url: String,
@@ -40,19 +35,7 @@ pub(crate) struct StoredAccount {
 
 impl ButlerAccount {
     pub(crate) fn new(data_root: &Path) -> Result<Self, BtccError> {
-        let base_url = std::env::var("BUTLER_CLOUD_API_URL")
-            .ok()
-            .map(|value| value.trim().to_owned())
-            .filter(|value| !value.is_empty())
-            .unwrap_or_else(|| {
-                if dev_build() {
-                    DEV_API_URL.to_owned()
-                } else {
-                    DEFAULT_API_URL.to_owned()
-                }
-            })
-            .trim_end_matches('/')
-            .to_owned();
+        let base_url = crate::host::online::cloud_api_url();
         let client = |timeout| {
             butler_log::http::external(Purpose::new("butler-cloud"))
                 .timeout(Duration::from_secs(timeout))

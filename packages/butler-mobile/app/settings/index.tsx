@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Platform, ScrollView, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import * as Application from "expo-application";
@@ -24,7 +24,12 @@ export default function Settings() {
   const t = useTokens();
   const insets = useSafeAreaInsets();
   const gutter = t.length("--adaptive-page-gutter");
-  const { pairing, disconnect } = useConversation();
+  const { pairing, disconnect, client } = useConversation();
+  const [pushAvailable, setPushAvailable] = useState(false);
+  useEffect(() => {
+    if (!client) return;
+    void client.request<{ available: boolean }>("/devices/self/push").then(v => setPushAvailable(v.available), () => setPushAvailable(false));
+  }, [client]);
   const computer = pairing ? pairing.computerName ?? lanAddresses(pairing)[0]?.replace(/^[^:]+:\/\//, "") : undefined;
   const [open, setOpen] = useState(false);
   const leaving = useRef(false);
@@ -40,7 +45,7 @@ export default function Settings() {
         <ListRow icon={icons.Computer} title={computer} />
       </ListGroup> : null}
       {SETTINGS_GROUPS.map(group => <ListGroup key={group.label} label={S.groups[group.label]}>
-        {group.ids.map(id => <ListRow key={id} icon={SECTION_ICONS[id]} title={sections[id]}
+        {group.ids.filter(id => id !== "notifications" || pushAvailable).map(id => <ListRow key={id} icon={SECTION_ICONS[id]} title={sections[id]}
           navigates onPress={() => router.push(`/settings/${id}`)} />)}
       </ListGroup>)}
       <ListGroup>
