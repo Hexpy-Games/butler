@@ -1,5 +1,6 @@
 import type { InterfaceTextReference } from "../../butler-i18n/src/index.ts";
 import type { AnswerBlockSet } from "./app-contracts.ts";
+import type { CanonHoldPanel, CanonTakeHerePanel } from "./canon-queue-contracts.ts";
 import type { ChatKind, SessionArtifactSummary, MessageContent, MessageFileRef, ProgressSummaryRow, SessionSummary, TurnState, WorkerActivityWorkBlock } from "./message-session-contracts.ts";
 
 export type RuntimeDeliveryState =
@@ -93,6 +94,40 @@ export interface SessionViewCursors {
 
 export type MessageRole = "user" | "assistant" | "system" | "system_event" | "tool_summary" | "automation";
 
+export interface InitiatedSchedule {
+  type: "daily" | "weekdays" | "weekly" | "interval" | "once";
+  time?: string;
+  weekdays?: number[];
+}
+
+export interface PatternCandidate {
+  pattern_id: string;
+  state: "pending" | "accepted" | "declined";
+  title: string;
+  action:
+    | { kind: "schedule"; title: string; schedule: InitiatedSchedule; deliver_to: "chats" }
+    | { kind: "once"; title: string; deliver_to: "chats" };
+  evidence?: { count: number; first_at: string; last_at: string };
+  automation_id?: string;
+}
+
+export interface PatternProposalPanel {
+  kind: "pattern_proposal";
+  bundle_id: string;
+  candidates: PatternCandidate[];
+}
+
+export interface SchedulePausePanel {
+  kind: "schedule_pause";
+  automation_id: string;
+  state: "pending" | "continued" | "stopped";
+  title: string;
+  schedule: InitiatedSchedule;
+  unopened_count: number;
+}
+
+export type InitiatedPanel = PatternProposalPanel | SchedulePausePanel | CanonHoldPanel | CanonTakeHerePanel;
+
 export interface ConversationMessage {
   artifacts?: SessionArtifactSummary[];
   turn_activity_rows?: ProgressSummaryRow[];
@@ -105,7 +140,15 @@ export interface ConversationMessage {
   answer_blocks?: AnswerBlockSet[];
   work_blocks?: WorkerActivityWorkBlock[];
   /** Set when Butler started the turn (schedule, canon step, delegated result); its request is not in the chat. */
-  initiated?: { kind: string; work_session_id?: string; work_title?: string };
+  initiated?: {
+    kind: string;
+    quiet?: boolean;
+    work_session_id?: string;
+    work_title?: string;
+    automation_id?: string;
+    automation_title?: string;
+    panel?: InitiatedPanel;
+  };
   attachments?: MessageFileRef[];
   status?: string;
   delivery_state?: RuntimeDeliveryState;
