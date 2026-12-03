@@ -83,9 +83,14 @@ async fn delegated_browser_tools_use_public_parent_ownership() -> Result<(), Har
             .any(|request| request.to_string().contains("input_image"))
     );
     assert!(
-        script.requests.lock().unwrap().iter().any(|request| request
-            .to_string()
-            .contains("Another element covers this image. Do not retry the same source.")),
+        script
+            .requests
+            .lock()
+            .unwrap()
+            .iter()
+            .any(|request| request.to_string().contains(
+                "Another element covers this image. Do not retry the same source; try another"
+            )),
         "a refused collection names another source instead of a retry"
     );
     assert!(

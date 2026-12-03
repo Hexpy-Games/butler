@@ -55,6 +55,6 @@ fn collect_recovery(reason: &str) -> String {
         _ => "This source was not collected.",
     };
     format!(
-        "{cause} Do not retry the same source. Try one other source once: the image element's own ref, its image URL from the page, or a region around it. If that also fails, continue without this image."
+        "{cause} Do not retry the same source; try another: the image element's own ref, its image URL from the page, a region around it, or another page. Leave the item without an image only after those fail."
     )
 }
