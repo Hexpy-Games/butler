@@ -15,17 +15,17 @@ static WRITE_HINT: LazyLock<Regex> = LazyLock::new(|| {
         r#"(?s)(?:^|[\s;&|])(?:cat|printf|echo)\b.*>{1,2}\s*|(?:^|[\s;&|])tee(?:\s+-a)?\s+|(?:^|[\s;&|])(?:touch|mkdir|rm|mv|cp|truncate|install|rsync)\b|(?:^|[\s;&|])dd\b[^;&|]*\bof=|(?:^|[\s;&|])(?:sed|perl)\s+-i\b|(?:^|[\s;&|])find\b.*\s-delete(?:\s|$)|\b(?:writeFileSync|writeFile|appendFileSync|appendFile|createWriteStream|write_text|rmSync|unlinkSync|rmdirSync|renameSync|copyFileSync|cpSync|mkdirSync)\b|\bopen\s*\([^)]*,\s*['"][wax]"#,
     )
 });
-static REDIRECT: LazyLock<Regex> =
-    LazyLock::new(|| fixed_regex(r"(?:^|[\s;&|])(?:\d?>{1,2}|&>)\s*([^\s;&|]+)"));
-static TEE: LazyLock<Regex> =
-    LazyLock::new(|| fixed_regex(r"(?:^|[\s;&|])tee(?:\s+-a)?\s+([^\s;&|]+)"));
+static REDIRECT: LazyLock<Regex> = LazyLock::new(|| {
+    fixed_regex(r#"(?:^|[^\-=>&<])(?:\d?>{1,2}\|?|&>)\s*("[^"]*"|'[^']*'|[^\s;&|<>]+)"#)
+});
 static FILE_OP: LazyLock<Regex> = LazyLock::new(|| {
     fixed_regex(
-        r"(?:^|[\s;&|])(?:touch|mkdir|rm|mv|cp|truncate|install|rsync)\b([^;&|]*)|(?:^|[\s;&|])(?:sed|perl)\s+-i\b([^;&|]*)",
+        r"(?:^|[\s;&|])(touch|mkdir|rm|mv|cp|truncate|install|rsync|tee|(?i:Set-Content|Add-Content|Out-File|New-Item|Remove-Item|Move-Item|Copy-Item|Rename-Item|Clear-Content|Tee-Object|del|erase|ri|cpi|mi|rni|ni))\b([^;&|<>]*)|(?:^|[\s;&|])(?:sed|perl)\s+-i\b([^;&|]*)",
     )
 });
 static DD: LazyLock<Regex> =
-    LazyLock::new(|| fixed_regex(r"(?:^|[\s;&|])dd\b[^;&|]*\bof=([^\s;&|]+)"));
+    LazyLock::new(|| fixed_regex(r#"(?:^|[\s;&|])dd\b[^;&|]*\bof=("[^"]*"|'[^']*'|[^\s;&|]+)"#));
+static WORD: LazyLock<Regex> = LazyLock::new(|| fixed_regex(r#""[^"]*"|'[^']*'|\S+"#));
 static MENTION: LazyLock<Regex> = LazyLock::new(|| {
     fixed_regex(
         r#"(?:^|[\s"'])(\.project-ledger(?:/[^\s"';&|)]*)?|(?:\$BUTLER_DATA|\$\{BUTLER_DATA\}|~/\.butler)/project-ledger/projects(?:/[^\s"';&|)]*)?|(?:\$HOME|\$\{HOME\})/\.butler/project-ledger/projects(?:/[^\s"';&|)]*)?|/[^\s"']*/project-ledger/projects(?:/[^\s"';&|)]*)?)"#,
@@ -66,7 +66,19 @@ enum Reach {
     Any,
 }
 
+/// Whether a candidate is also checked against the data-folder Ledger.
+#[derive(Clone, Copy)]
+enum DataRoot {
+    /// Workspace Ledger only: reads, mentions, quoted tokens, copy sources.
+    Off,
+    /// A write target inside the data-folder Ledger.
+    Within,
+    /// A removal or move: also a folder that contains the data-folder Ledger.
+    WithinOrAbove,
+}
+
 const UPDATE: &str = "`project-ledger record update --id <id> --from FILE|-`";
+const CHANGE: &str = "project_ledger_update, project_ledger_create, project_ledger_work_update or project_ledger_task_update";
 
 fn refusal(path: &str, reach: Reach) -> Value {
     let (message, next) = match reach {
@@ -74,14 +86,14 @@ fn refusal(path: &str, reach: Reach) -> Value {
             format!(
                 "{path} is a Project Ledger record. run_command cannot change Project Ledger records. Nothing ran."
             ),
-            format!("Change the record with the Project Ledger tools or {UPDATE}."),
+            format!("Change the record with {CHANGE}, or {UPDATE}."),
         ),
         Reach::Any => (
             format!(
                 "{path} is in the Project Ledger. run_command cannot read or change Project Ledger records. Nothing ran."
             ),
             format!(
-                "Read records with project_ledger_list, project_ledger_show or project_ledger_status; change them with the Project Ledger tools or {UPDATE}."
+                "Read records with project_ledger_list, project_ledger_show or project_ledger_status; change them with {CHANGE}, or {UPDATE}."
             ),
         ),
     };
@@ -104,45 +116,60 @@ pub(super) fn guard(
     ];
     if !trusted
         && trust::looks_like_cli(command)
-        && let Some(value) = first_protected(fallback, cwd, workspace, data, home, Reach::Any)
+        && let Some(value) = first_protected(
+            fallback,
+            cwd,
+            workspace,
+            data,
+            home,
+            Reach::Any,
+            DataRoot::Off,
+        )
     {
         return Some(value);
     }
     if !trusted && let Some(value) = native_paths(command, cwd, workspace, data, home, Reach::Any) {
         return Some(value);
     }
-    let write = write_candidates(command);
-    if let Some(value) = first_protected(
-        write.iter().map(String::as_str),
-        cwd,
-        workspace,
-        data,
-        home,
-        Reach::Write,
-    ) {
+    let write = writes(command);
+    if let Some(value) = first_write(&write, cwd, workspace, data, home) {
         return Some(value);
     }
     if !trusted
         && OPAQUE.is_match(command)
         && (ENCODED.is_match(command) || RISK.is_match(command) && WRITE_HINT.is_match(command))
-        && let Some(value) = first_protected(fallback, cwd, workspace, data, home, Reach::Any)
-    {
-        return Some(value);
-    }
-    if !trusted {
-        let mut mentions = write;
-        mentions.extend(
-            MENTION
-                .captures_iter(command)
-                .filter_map(|match_| match_.get(1).map(|m| m.as_str().to_owned())),
-        );
-        if let Some(value) = first_protected(
-            mentions.iter().map(String::as_str),
+        && let Some(value) = first_protected(
+            fallback,
             cwd,
             workspace,
             data,
             home,
             Reach::Any,
+            DataRoot::Off,
+        )
+    {
+        return Some(value);
+    }
+    if !trusted {
+        let mentions = write
+            .targets
+            .iter()
+            .chain(&write.removals)
+            .chain(&write.others)
+            .map(String::as_str)
+            .chain(
+                MENTION
+                    .captures_iter(command)
+                    .filter_map(|c| c.get(1).map(|m| m.as_str())),
+            );
+        if let Some(value) = first_protected(
+            mentions,
+            cwd,
+            workspace,
+            data,
+            home,
+            Reach::Any,
+            DataRoot::Off,
         ) {
             return Some(value);
         }
@@ -171,34 +198,89 @@ fn native_paths(
         data,
         home,
         reach,
+        DataRoot::Off,
     )
 }
 
-fn write_candidates(command: &str) -> Vec<String> {
-    if !WRITE_HINT.is_match(command) {
-        return Vec::new();
-    }
-    let mut result = Vec::new();
+/// Paths a command writes, by how the data-folder Ledger treats them.
+#[derive(Default)]
+struct Writes {
+    /// Redirect, `dd of=`, copy destination and changed-operand targets.
+    targets: Vec<String>,
+    /// Operands of removing or moving verbs.
+    removals: Vec<String>,
+    /// Quoted ledger-looking tokens, copy sources and `process.*` hints.
+    others: Vec<String>,
+}
+
+fn first_write(
+    write: &Writes,
+    cwd: &Path,
+    workspace: &Path,
+    data: &Path,
+    home: Option<&Path>,
+) -> Option<Value> {
+    [
+        (&write.targets, DataRoot::Within),
+        (&write.removals, DataRoot::WithinOrAbove),
+        (&write.others, DataRoot::Off),
+    ]
+    .into_iter()
+    .find_map(|(candidates, data_root)| {
+        first_protected(
+            candidates.iter().map(String::as_str),
+            cwd,
+            workspace,
+            data,
+            home,
+            Reach::Write,
+            data_root,
+        )
+    })
+}
+
+fn writes(command: &str) -> Writes {
+    let mut result = Writes::default();
     for captures in REDIRECT
         .captures_iter(command)
-        .chain(TEE.captures_iter(command))
         .chain(DD.captures_iter(command))
     {
         if let Some(value) = captures.get(1) {
-            result.push(value.as_str().into());
+            result.targets.push(value.as_str().into());
         }
     }
     for captures in FILE_OP.captures_iter(command) {
-        if let Some(part) = captures.get(1).or_else(|| captures.get(2)) {
-            result.extend(
-                part.as_str()
-                    .split_whitespace()
-                    .filter(|word| !word.starts_with('-'))
-                    .map(str::to_owned),
-            );
+        let Some(part) = captures.get(2).or_else(|| captures.get(3)) else {
+            continue;
+        };
+        let words: Vec<_> = WORD
+            .find_iter(part.as_str())
+            .map(|word| word.as_str())
+            .filter(|word| !word.bytes().all(|byte| byte.is_ascii_digit()))
+            .collect();
+        let operands = words.iter().copied().filter(|word| !word.starts_with('-'));
+        let verb = captures.get(1).map(|m| m.as_str().to_ascii_lowercase());
+        match verb.as_deref() {
+            Some("cp" | "install" | "rsync" | "copy-item" | "cpi") => {
+                let target = copy_target(&words);
+                result.others.extend(
+                    operands
+                        .filter(|word| Some(*word) != target.as_deref())
+                        .map(str::to_owned),
+                );
+                result.targets.extend(target);
+            }
+            Some(
+                "rm" | "mv" | "remove-item" | "move-item" | "rename-item" | "del" | "erase" | "ri"
+                | "mi" | "rni",
+            ) => result.removals.extend(operands.map(str::to_owned)),
+            _ => result.targets.extend(operands.map(str::to_owned)),
         }
     }
-    result.extend(
+    if !WRITE_HINT.is_match(command) {
+        return result;
+    }
+    result.others.extend(
         QUOTED
             .captures_iter(command)
             .filter_map(|c| c.get(1).map(|v| v.as_str().to_owned())),
@@ -209,16 +291,38 @@ fn write_candidates(command: &str) -> Vec<String> {
         && ASYNC.is_match(command)
     {
         if command.contains("process.cwd()") {
-            result.push(".project-ledger".into());
+            result.others.push(".project-ledger".into());
         }
         if command.contains("process.env.BUTLER_DATA") {
-            result.push("/project-ledger/projects".into());
+            result.others.push("/project-ledger/projects".into());
         }
         if command.contains("process.env.HOME") {
-            result.push("$HOME/.butler/project-ledger/projects".into());
+            result
+                .others
+                .push("$HOME/.butler/project-ledger/projects".into());
         }
     }
     result
+}
+
+/// A copy's destination: the word after `-t`, `--target-directory` or a
+/// PowerShell `-Destination` prefix, else the last operand.
+fn copy_target(words: &[&str]) -> Option<String> {
+    for (index, word) in words.iter().enumerate() {
+        if let Some(target) = word.strip_prefix("--target-directory=") {
+            return Some(target.to_owned());
+        }
+        if matches!(*word, "-t" | "--target-directory")
+            || word.len() >= 3 && "-destination".starts_with(&word.to_ascii_lowercase())
+        {
+            return words.get(index + 1).map(|target| (*target).to_owned());
+        }
+    }
+    words
+        .iter()
+        .rev()
+        .find(|word| !word.starts_with('-'))
+        .map(|word| (*word).to_owned())
 }
 
 fn first_protected<'a>(
@@ -228,6 +332,7 @@ fn first_protected<'a>(
     data: &Path,
     home: Option<&Path>,
     reach: Reach,
+    data_root: DataRoot,
 ) -> Option<Value> {
     for raw in candidates {
         let candidate = raw
@@ -240,7 +345,7 @@ fn first_protected<'a>(
         let Some(path) = resolve(candidate, cwd, data, home) else {
             continue;
         };
-        if protected(&path, workspace, data, home) {
+        if protected(&path, workspace, data, data_root) {
             return Some(refusal(candidate, reach));
         }
     }
@@ -256,6 +361,8 @@ pub(super) fn resolve(
     let path = if let Some(suffix) = candidate
         .strip_prefix("$BUTLER_DATA/")
         .or_else(|| candidate.strip_prefix("${BUTLER_DATA}/"))
+        .or_else(|| candidate.strip_prefix("$env:BUTLER_DATA/"))
+        .or_else(|| candidate.strip_prefix("$env:BUTLER_DATA\\"))
     {
         data.join(suffix)
     } else if let Some(suffix) = candidate
@@ -279,13 +386,23 @@ pub(super) fn resolve(
     Some(lexical(&path))
 }
 
-fn protected(path: &Path, workspace: &Path, _data: &Path, _home: Option<&Path>) -> bool {
-    let roots = [workspace.join(".project-ledger")];
+fn protected(path: &Path, workspace: &Path, data: &Path, data_root: DataRoot) -> bool {
     let target = real_or_nearest(path);
-    roots
-        .into_iter()
-        .map(|root| real_or_nearest(&root))
-        .any(|root| butler_platform::secure_fs::path_is_within(&target, &root))
+    let within =
+        |root: &Path| butler_platform::secure_fs::path_is_within(&target, &real_or_nearest(root));
+    let ledger = data.join("project-ledger").join("projects");
+    within(&workspace.join(".project-ledger"))
+        || match data_root {
+            DataRoot::Off => false,
+            DataRoot::Within => within(&ledger),
+            DataRoot::WithinOrAbove => {
+                within(&ledger)
+                    || butler_platform::secure_fs::path_is_within(
+                        &real_or_nearest(&ledger),
+                        &target,
+                    )
+            }
+        }
 }
 
 pub(super) fn real_or_nearest(path: &Path) -> PathBuf {
