@@ -9,7 +9,7 @@ export function publishedPagesSection({ locale, pages, state, reload, copyLink, 
   if (state === "hidden") return null;
   const date = new Intl.DateTimeFormat(locale, { dateStyle: "medium" });
   return (
-    <SettingsSection id="butler-pages" kind="list" title={copy.listTitle}
+    <SettingsSection id="butler-pages" kind="list" title={copy.sharedList}
       description={pages ? copy.usage(pages.used, pages.limit) : undefined} emptyMessage={copy.listEmpty}
       state={state === "ready" && !pages?.pages.length ? "empty" : state} errorMessage={appCopy.butlerAccount.loadFailed} onRetry={reload}>
       {pages?.pages.map((page) => (
@@ -21,7 +21,7 @@ export function publishedPagesSection({ locale, pages, state, reload, copyLink, 
           <OverflowActionMenu label={copy.more} items={[
             { icon: <Link size="sm" />, label: copy.copyLink, onSelect: () => void copyLink(page.url) },
             { icon: <Popup size="sm" />, label: copy.open, onSelect: () => void openLink(page.url) },
-            { icon: <Unlink size="sm" />, label: copy.stop, variant: "destructive", onSelect: () => void stop(page) },
+            { icon: <Unlink size="sm" />, label: copy.shareStop, variant: "destructive", onSelect: () => void stop(page) },
           ]} />
         </Stack>
       ))}

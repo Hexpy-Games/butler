@@ -150,7 +150,7 @@ const butlerAccount: AppCopy["butlerAccount"] = {
   devices: "기기",
   thisDevice: "이 기기",
   justNow: "방금",
-  platforms: { macos: "macOS", windows: "Windows", linux: "Linux", ios: "iOS", android: "Android" },
+  platforms: { macos: "macOS", windows: "Windows", linux: "Linux", ios: "iOS", android: "Android", web: "웹" },
   revoke: "해제",
   revokeDevice: (name) => `${name} 해제`,
   revokeConfirm: (name) => `${name}을(를) 계정에서 해제할까요?`,
