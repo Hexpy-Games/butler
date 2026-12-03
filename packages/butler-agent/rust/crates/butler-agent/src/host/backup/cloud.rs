@@ -38,6 +38,7 @@ impl Cloud {
     pub(super) fn new(account: Arc<Account>) -> Result<Self> {
         let http = butler_log::http::external(Purpose::new("butler-backup"))
             .timeout(Duration::from_secs(60))
+            .default_headers(account.access_headers().clone())
             .redirect(RedirectPolicy::none())
             .build()
             .map_err(|_| unavailable())?;

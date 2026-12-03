@@ -1,4 +1,5 @@
 export { AttachmentTiles, type AttachmentTile, type AttachmentTilesProps } from "./AttachmentTiles";
+export { AudioBar, type AudioBarProps } from "./AudioBar";
 export { useTokens } from "../design/useTokens";
 export { Badge, UnreadDot, type BadgeProps, type UnreadDotProps } from "./Badge";
 export { Button, IconButton, type ButtonProps, type ButtonVariant, type IconButtonProps } from "./Button";

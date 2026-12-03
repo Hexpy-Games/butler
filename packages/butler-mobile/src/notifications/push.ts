@@ -55,6 +55,8 @@ export async function syncPush(client: GatewayClient, butlerId: string): Promise
   try {
     const pairing = await pairingStore.loadActive();
     if (pairing?.butlerId !== butlerId || !pairing.pushEnabled) return;
+    const { available } = await client.request<{ available: boolean }>("/devices/self/push");
+    if (!available) return;
     if (!(await Notifications.getPermissionsAsync()).granted) return;
     const token = await expoToken();
     if (token === null) return;

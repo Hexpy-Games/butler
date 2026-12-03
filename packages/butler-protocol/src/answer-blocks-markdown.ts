@@ -6,7 +6,7 @@ function text(value: string | number | null | undefined): string {
     .replace(/[\n\r]+/g, " ").replace(/([`*_{}[\]()<>#+.!|~-])/g, "\\$1");
 }
 
-function link(label: string, source?: string): string {
+export function link(label: string, source?: string): string {
   if (!source) return text(label);
   try {
     const url = new URL(source);
