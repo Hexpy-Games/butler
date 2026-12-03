@@ -23,6 +23,39 @@ const AUDIO = "data:audio/wav;base64," +
   "pJuPgXRnXllZXWVwfouXoKWmo5uQhHdrYlxbXmVve4iTnKKjoZqRhXpuZmBeYGZveoWQmZ6gn5mRh3xyaWRhY2hveYONlZqdnJiR" +
   "iH51bWhlZmpweIGJkZaZmJWQiIB4cWxpaWxxeH+HjZKVlZKOiIF6dXBubW9zeH6Eio6QkY+Mh4J9eHRycXN1eX6Dh4qMjIuJhoJ+" +
   "e3h2dnd4e36BhIaIiIeGhIJ/fXx7ent8fX+AgoODg4ODgoGAf39/f39/gIA=";
+const VIDEO = "data:video/webm;base64," +
+  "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";
 
 const PART = "data:text/html,%3Cbody style='margin:0;font:14px system-ui'%3E%3Cdiv style='width:240px;height:96px;box-sizing:border-box;padding:12px;border:1px solid %23d8dce6;border-radius:12px;background:white'%3E%3Cb%3EClipped card%3C/b%3E%3Cp style='margin:6px 0 0'%3EShown at its own size.%3C/p%3E%3C/div%3E%3C/body%3E";
 
@@ -39,7 +72,7 @@ function text({ locale }: ShowcaseRenderContext) {
 export const stories: ShowcaseStory[] = [
   { name: "Text", render: (context) => <ArtifactPreview><ArtifactPreviewPre>{text(context).text}</ArtifactPreviewPre></ArtifactPreview> },
   { name: "Image", widths: ["375", "app"], render: (context) => <ArtifactPreview><ArtifactPreviewImage alt={text(context).image} src={IMAGE} /></ArtifactPreview> },
-  { name: "Video", widths: ["375", "app"], render: () => <ArtifactPreview><ArtifactPreviewVideo title="Video" aria-label="Video" width={320} height={180} /></ArtifactPreview> },
+  { name: "Video", widths: ["375", "app"], render: () => <ArtifactPreview><ArtifactPreviewVideo title="Video" aria-label="Video" src={VIDEO} width={320} height={180} /></ArtifactPreview> },
   { name: "Audio", widths: ["375", "app"], render: () => <ArtifactPreview><ArtifactPreviewAudio title="Audio" aria-label="Audio" src={AUDIO} /></ArtifactPreview> },
   { name: "Frame (PDF, HTML)", render: (context) => <ArtifactPreview><ArtifactPreviewFrame src={PAGE} title={text(context).frame} /></ArtifactPreview> },
   // A scrap opens at the clipped part's own size (intrinsicSize), sandboxed with no scripts.
