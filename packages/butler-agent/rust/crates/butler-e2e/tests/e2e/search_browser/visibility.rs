@@ -1,5 +1,5 @@
-//! Each browser result tells the model what the user sees of the tab, and a
-//! local address names where such pages open instead.
+//! Browser results tell the model what the user sees and give recovery steps
+//! for a local address, a local file, and a refused browser call.
 use super::{host, model};
 use axum::{Json, Router, extract::State, response::Response, routing::post};
 use butler_e2e::e2e::{
@@ -76,13 +76,24 @@ async fn browser_results_say_what_the_user_sees() -> Result<(), HarnessError> {
         recovery.contains("preview_start") && recovery.contains("deliver_files"),
         "{recovery}"
     );
+    assert!(recovery.contains("read_file"), "{recovery}");
+    assert_eq!(outputs[3]["reason"], "navigation_denied", "{}", outputs[3]);
+    let recovery = outputs[3]["recovery"].as_str().unwrap();
+    assert!(recovery.contains("read_file"), "{recovery}");
+    assert_eq!(outputs[4]["reason"], "browser_refused", "{}", outputs[4]);
+    assert_eq!(outputs[4]["code"], "choose_one_source", "{}", outputs[4]);
+    let recovery = outputs[4]["recovery"].as_str().unwrap();
+    assert!(recovery.contains("browser_tabs"), "{recovery}");
     let opens = log
         .lock()
         .unwrap()
         .iter()
         .filter(|frame| frame["op"] == "tab.open")
         .count();
-    assert_eq!(opens, 1, "the local address never reaches the browser");
+    assert_eq!(
+        opens, 1,
+        "local addresses and files never reach the browser"
+    );
     s.finish().await
 }
 
@@ -108,7 +119,8 @@ async fn respond(State(script): State<Arc<Script>>, Json(body): Json<Value>) -> 
         .unwrap()
 }
 
-/// Open a page (the pane is closed), look at it after the user opened it, then try a local address.
+/// Open a page (the pane is closed), look at it after the user opened it, then
+/// try a local address, a local file, and a call the browser refuses.
 fn step(script: &Script, outputs: &[Value]) -> Value {
     match outputs.len() {
         0 => model::call(
@@ -121,6 +133,12 @@ fn step(script: &Script, outputs: &[Value]) -> Value {
             model::call(1, "browser_read", &json!({"tab":outputs[0]["tab"]}))
         }
         2 => model::call(2, "browser_open", &json!({"url":"http://localhost/"})),
+        3 => model::call(3, "browser_open", &json!({"url":"file:///tmp/tides.html"})),
+        4 => model::call(
+            4,
+            "image_collect",
+            &json!({"tab":outputs[0]["tab"],"ref":"e1","url":"https://example.com/tides/chart.png"}),
+        ),
         _ => model::message(
             "The tide table is open in the pane; the local page opens with preview_start.",
         ),
