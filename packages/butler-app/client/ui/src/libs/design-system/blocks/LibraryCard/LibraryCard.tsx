@@ -12,12 +12,13 @@ import styles from "./LibraryCard.module.css";
 
 export type { LibraryCardEditing } from "./LibraryTitleInput";
 
-/** What the card previews: a picture (element crop, page view), a quote (a text scrap), a document or a block (a block scrap, rendered live). */
+/** What the card previews: a picture (element crop, page view), a quote (a text scrap), a document, a block (a block scrap, rendered live), or an icon (an item without a picture: its kind's icon on the media ground). */
 export type LibraryCardMedia =
   | { kind: "image"; src: string; alt?: string }
   | { kind: "quote"; text: string }
   | { kind: "document" }
-  | { kind: "block"; content: ReactNode };
+  | { kind: "block"; content: ReactNode }
+  | { kind: "icon"; icon: ReactNode };
 
 export interface LibraryCardProps extends DsPrivateStyleProps {
   media: LibraryCardMedia;
@@ -52,6 +53,7 @@ export interface LibraryCardProps extends DsPrivateStyleProps {
 function Media({ media }: { media: Exclude<LibraryCardMedia, { kind: "image" }> }) {
   if (media.kind === "quote") return <span className={styles.quote}>{media.text}</span>;
   if (media.kind === "block") return <LibraryBlockPreview>{media.content}</LibraryBlockPreview>;
+  if (media.kind === "icon") return <span className={styles.icon} aria-hidden="true">{media.icon}</span>;
   return (
     <span className={styles.document} aria-hidden="true">
       <span /><span /><span /><span />

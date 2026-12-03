@@ -70,6 +70,15 @@
   width: 72%;
 }
 
+/* An item without a picture: its kind's icon, centred on the media ground. */
+.icon {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  justify-content: center;
+  color: var(--text-tertiary);
+}
+
 .tag {
   position: absolute;
   top: var(--space-xs);

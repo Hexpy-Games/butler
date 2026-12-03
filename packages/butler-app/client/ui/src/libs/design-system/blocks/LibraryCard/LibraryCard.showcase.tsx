@@ -1,6 +1,6 @@
 import type { ShowcaseMeta, ShowcaseRenderContext, ShowcaseStory } from "../../showcase";
 import { Grid } from "../../components/Grid";
-import { MessageSquarePlus, Popup, Trash2 } from "../../components/Icons";
+import { FileText, MessageSquarePlus, Popup, Trash2 } from "../../components/Icons";
 import { cropImage, stripCrop, viewImage } from "../BrowserPane/fixtures/pages";
 import { MetricCard } from "../MetricCard";
 import { MetricGrid } from "../MetricGrid";
@@ -24,7 +24,8 @@ const COPY = {
       ["Lumbar height comes first", "desk.example.kr · Today", "“Adjust the lumbar height before the backrest angle.”"],
       ["Mesh Office Chair M2 · ₩129,000", "shop.example.com · Today"], ["Air Mesh Chair · ₩139,000", "shop.example.com · Today"],
       ["Choosing a chair that protects your back", "desk.example.kr · Yesterday"], ["Cloudnest invoices", "console.example.net · 10/6"],
-      ["Weekly summary", "Butler output · 10/5"], ["Getting started", "docs.example.com · 10/3"], ["Q3 report", "Files · 10/2"],
+      ["Weekly summary", "Butler output · 10/5"], ["Q3 report", "Files · 10/2"],
+      ["Meeting notes", "Files · 10/2"], ["Getting started", "docs.example.com · 10/3"],
     ],
   },
   "ko-KR": {
@@ -35,7 +36,8 @@ const COPY = {
       ["요추 지지대 높이 조절이 먼저", "desk.example.kr · 오늘", "“등받이 각도보다 요추 지지대의 높이 조절이 먼저입니다.”"],
       ["메쉬 사무용 의자 M2 · 129,000원", "shop.example.com · 오늘"], ["에어 메쉬 체어 · 139,000원", "shop.example.com · 오늘"],
       ["허리를 지키는 사무용 의자 고르는 법", "desk.example.kr · 어제"], ["Cloudnest 청구서 목록", "console.example.net · 10/6"],
-      ["이번 주 요약", "버틀러 출력물 · 10/5"], ["Getting started", "docs.example.com · 10/3"], ["3분기 보고서", "파일 · 10/2"],
+      ["이번 주 요약", "버틀러 출력물 · 10/5"], ["3분기 보고서", "파일 · 10/2"],
+      ["회의록", "파일 · 10/2"], ["Getting started", "docs.example.com · 10/3"],
     ],
   },
 } as const;
@@ -45,9 +47,9 @@ function cards({ locale }: ShowcaseRenderContext, count: number) {
   const media: LibraryCardMedia[] = [
     { kind: "quote", text: copy.items[0][2] }, { kind: "image", src: cropImage(0) }, { kind: "image", src: cropImage(1) },
     { kind: "image", src: viewImage("article") }, { kind: "image", src: viewImage("console") }, { kind: "image", src: viewImage("docs") },
-    { kind: "image", src: viewImage("docs") }, { kind: "document" },
+    { kind: "document" }, { kind: "icon", icon: <FileText size="2xl" /> }, { kind: "image", src: viewImage("docs") },
   ];
-  const tags = [copy.element, copy.element, copy.element, copy.view, copy.view, copy.view, copy.view, copy.doc];
+  const tags = [copy.element, copy.element, copy.element, copy.view, copy.view, copy.view, copy.doc, copy.doc, copy.view];
   const menu = (
     <OverflowActionMenu label={copy.more} items={[
       { icon: <MessageSquarePlus size="sm" />, label: copy.attach, onSelect: () => undefined },
@@ -69,9 +71,10 @@ function Organizing({ locale }: ShowcaseRenderContext) {
       <LibraryCard {...base} media={{ kind: "image", src: cropImage(0) }} title={copy.items[1][0]} tags={copy.tags} selectionMode selected />
       <LibraryCard {...base} media={{ kind: "image", src: cropImage(1) }} title={copy.items[2][0]} tags={copy.tags.slice(0, 1)} selectionMode selected />
       <LibraryCard {...base} media={{ kind: "quote", text: copy.items[0][2] }} title={copy.items[0][0]} selectionMode />
-      <LibraryCard {...base} media={{ kind: "document" }} tag={copy.doc} title={copy.items[7][0]} tags={copy.tags.slice(2, 3)} />
-      <LibraryCard {...base} media={{ kind: "image", src: viewImage("docs") }} title={copy.items[6][0]}
-        editing={{ value: copy.items[6][0], label: copy.name, onCommit: () => undefined, onCancel: () => undefined }} />
+      <LibraryCard {...base} media={{ kind: "document" }} tag={copy.doc} title={copy.items[6][0]} tags={copy.tags.slice(2, 3)} />
+      <LibraryCard {...base} media={{ kind: "icon", icon: <FileText size="2xl" /> }} tag={copy.doc} title={copy.items[7][0]} />
+      <LibraryCard {...base} media={{ kind: "image", src: viewImage("docs") }} title={copy.items[8][0]}
+        editing={{ value: copy.items[8][0], label: copy.name, onCommit: () => undefined, onCancel: () => undefined }} />
       <LibraryCard {...base} media={{ kind: "image", src: viewImage("article") }} title={copy.items[3][0]} dragging />
     </Grid>
   );
@@ -80,7 +83,7 @@ function Organizing({ locale }: ShowcaseRenderContext) {
 export const stories: ShowcaseStory[] = [
   { name: "Organizing: tags, selection, rename, dragging", widths: ["app", "wide"], render: (context) => <Organizing {...context} /> },
   { name: "3-column grid", widths: ["app", "wide"], render: (context) => <Grid columns="3" gap="md">{cards(context, 6)}</Grid> },
-  { name: "4-column grid", widths: ["app", "wide"], render: (context) => <Grid columns="4" gap="md">{cards(context, 8)}</Grid> },
+  { name: "4-column grid", widths: ["app", "wide"], render: (context) => <Grid columns="4" gap="md">{cards(context, 9)}</Grid> },
   { name: "Phone: one column", widths: ["375"], render: (context) => <Grid columns="1" gap="md">{cards(context, 3)}</Grid> },
   {
     // Typical crops (a square card, a page view) span the slot; extreme ones (a page title at 3.75:1 as the
@@ -115,7 +118,8 @@ export const stories: ShowcaseStory[] = [
         <Grid columns={{ compact: "1", base: "3" }} gap="md">
           <LibraryCard media={{ kind: "block", content: metrics }} title={copy.blockTitles[0]} meta="Butler · Today" tag={copy.block} onOpen={() => undefined} />
           <LibraryCard media={{ kind: "block", content: checklist }} title={copy.blockTitles[1]} meta="Butler · Today" tag={copy.block} onOpen={() => undefined} />
-          <LibraryCard media={{ kind: "document" }} title={copy.items[7][0]} meta={copy.items[7][1]} tag={copy.doc} onOpen={() => undefined} />
+          <LibraryCard media={{ kind: "document" }} title={copy.items[6][0]} meta={copy.items[6][1]} tag={copy.doc} onOpen={() => undefined} />
+          <LibraryCard media={{ kind: "icon", icon: <FileText size="2xl" /> }} title={copy.items[7][0]} meta={copy.items[7][1]} tag={copy.doc} onOpen={() => undefined} />
         </Grid>
       );
     },
