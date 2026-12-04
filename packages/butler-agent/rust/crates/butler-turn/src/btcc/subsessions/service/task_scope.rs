@@ -12,7 +12,7 @@ pub(super) fn refusal(code: &str, detail: Value) -> Value {
     ]);
     let next_action = match code {
         "task_fields_required" => Some(
-            "Give task.scope (owns: subjects with aspects, or paths) and task.output (format plus fields or files), then delegate again.",
+            "Fill each part named in detail.fields: task.scope needs at least one entry in owns (Plan subjects with aspects) or paths (files or folders it may change); task.output needs a format and at least one entry in fields (what the result reports) or files (what it delivers). Then delegate again.",
         ),
         "task_subject_unknown" => Some(
             "Use a subject key listed in registered, or add the subject to the Plan's subjects with replace_work_plan, then delegate again.",
