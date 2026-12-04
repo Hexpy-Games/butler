@@ -408,8 +408,8 @@ def select(event, workflow):
                     and branch and pr.get('base', {}).get('ref'))
     job_inputs = (integration_inputs(workflow, current, candidate) if candidate else
                   ci_receipts.smoke_inputs(workflow, current, job_groups(workflow), command) if smoke_pr else {})
-    receipts = None
-    if candidate or smoke_pr:
+    receipts = [] if ci_receipts.fresh(event) else None
+    if receipts is None and (candidate or smoke_pr):
         try:
             receipts = list(previous(repository, pr.get('number'), workflow, branch,
                                      pr.get('base', {}).get('ref'), pr.get('head', {}).get('sha')))
