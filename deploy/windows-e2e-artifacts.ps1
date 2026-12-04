@@ -55,8 +55,11 @@ if ($Mode -eq 'Export') {
             & "$PSScriptRoot/windows-test-log.ps1" -Log $log
             throw "E2E failed: $test ($testCode)"
         }
+        $ErrorActionPreference = 'Continue'
         python "$PSScriptRoot/../.github/scripts/check-e2e-ran.py" $log $env:BUTLER_E2E_RAN $env:BUTLER_E2E_SKIPPED
-        if ($LASTEXITCODE -ne 0) { throw "E2E passed without running: $test" }
+        $checkCode = $LASTEXITCODE
+        $ErrorActionPreference = 'Stop'
+        if ($checkCode -ne 0) { throw "E2E passed without running: $test" }
         Add-Content "$env:PREVIEW_ROOT/logs/completed-harnesses.txt" $test
     }
 }
