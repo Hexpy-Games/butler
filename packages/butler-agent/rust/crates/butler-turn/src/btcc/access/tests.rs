@@ -138,7 +138,6 @@ const ALLOW: &[(
         Some(ApprovalRisk::Low),
     ),
     // A folder switch within the consented folder or its repository.
-    (AskAlways, FolderSwitch, Some(ProjectFolder), None),
     (AskExceptReads, FolderSwitch, Some(ProjectFolder), None),
     (Auto, FolderSwitch, Some(ProjectFolder), None),
     // Auto (알아서 진행): Ask first plus project edits, project-sandboxed
