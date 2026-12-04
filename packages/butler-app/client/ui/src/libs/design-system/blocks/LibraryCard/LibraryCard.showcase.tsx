@@ -1,7 +1,6 @@
 import type { ShowcaseMeta, ShowcaseRenderContext, ShowcaseStory } from "../../showcase";
 import { Grid } from "../../components/Grid";
 import { FileText, Globe2, MessageSquarePlus, Popup, Trash2 } from "../../components/Icons";
-import { Tag } from "../../components/Tag";
 import { cropImage, stripCrop, viewImage } from "../BrowserPane/fixtures/pages";
 import { MetricCard } from "../MetricCard";
 import { MetricGrid } from "../MetricGrid";
@@ -73,8 +72,8 @@ function Organizing({ locale }: ShowcaseRenderContext) {
       <LibraryCard {...base} media={{ kind: "image", src: cropImage(1) }} title={copy.items[2][0]} tags={copy.tags.slice(0, 1)} selectionMode selected />
       <LibraryCard {...base} media={{ kind: "quote", text: copy.items[0][2] }} title={copy.items[0][0]} selectionMode />
       <LibraryCard {...base} media={{ kind: "document" }} tag={copy.doc} title={copy.items[7][0]} tags={copy.tags.slice(2, 3)}
-        corner={<><span role="img" aria-label={copy.published}><Tag size="sm" icon={<Globe2 />}>{null}</Tag></span>
-          <span role="img" aria-label={copy.version}><Tag size="sm">v12</Tag></span></>} />
+        corner={<><span role="img" aria-label={copy.published}><Globe2 size="xs" /></span>
+          <span role="img" aria-label={copy.version}>v12</span></>} />
       <LibraryCard {...base} media={{ kind: "icon", icon: <FileText size="2xl" /> }} tag={copy.doc} title={copy.items[6][0]} />
       <LibraryCard {...base} media={{ kind: "image", src: viewImage("docs") }} title={copy.renameTitle}
         editing={{ value: copy.renameTitle, label: copy.name, onCommit: () => undefined, onCancel: () => undefined }} />

@@ -90,7 +90,16 @@
   top: var(--space-xs);
   right: var(--space-xs);
   display: flex;
-  gap: var(--space-xs);
+  align-items: center;
+  gap: calc(var(--space-xs) / 2);
+  min-height: calc(var(--icon-size-xs) + var(--space-xs));
+  padding-inline: var(--space-xs);
+  border: var(--border-hairline) solid var(--line);
+  border-radius: var(--radius-pill);
+  background: var(--surface);
+  color: var(--text-secondary);
+  font-size: var(--typo-caption-size);
+  line-height: var(--typo-caption-line-height);
   transition: opacity var(--motion-fast) var(--motion-ease-standard);
 }
 

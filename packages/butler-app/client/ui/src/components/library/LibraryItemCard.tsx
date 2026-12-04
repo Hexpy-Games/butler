@@ -6,7 +6,7 @@ import type { LibraryView } from "@/app/types";
 import {
   Box, DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger, FileText, Folder,
   Globe2, IconButton, ImageIcon, LibraryCard, MessageSquarePlus, MoreHorizontal, Paperclip, PencilLine,
-  Play, Popup, Tag, TagIcon, Trash2,
+  Play, Popup, TagIcon, Trash2,
 } from "@/butler-ds";
 import { libraryImageSource, type LibraryItem } from "../browser/libraryStore";
 import { goesToChat, openLibraryItem } from "../browser/LibraryItemCard";
@@ -73,9 +73,9 @@ export function LibraryItemCard({ item, view, selection, onAttach }: { item: Lib
   const versionCount = item.revisions?.length ?? 0;
   const corner = item.published || versionCount > 1 ? (
     <>
-      {/* role="img" carries each mark's name; a generic Tag container cannot. */}
-      {item.published ? <span role="img" aria-label={publishing.metaPublished}><Tag size="sm" icon={<Globe2 />}>{null}</Tag></span> : null}
-      {versionCount > 1 ? <span role="img" aria-label={`${appCopy.artifacts.revision} ${versionCount}`}><Tag size="sm">{`v${versionCount}`}</Tag></span> : null}
+      {/* role="img" carries each mark's name. */}
+      {item.published ? <span role="img" aria-label={publishing.metaPublished}><Globe2 size="xs" /></span> : null}
+      {versionCount > 1 ? <span role="img" aria-label={`${appCopy.artifacts.revision} ${versionCount}`}>{`v${versionCount}`}</span> : null}
     </>
   ) : undefined;
   return (
