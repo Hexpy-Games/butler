@@ -1,14 +1,27 @@
 //! Replays terminal events staged while their terminal records were not yet
 //! decidable: accept projects the final result, reject retires the staging row.
 
-use super::{ProjectionContext, project_final, staging, terminal_records};
+use super::{ProjectionContext, owner::diagnostics, project_final, staging, terminal_records};
 use crate::gateway::application::{GatewayApplicationError, app_error};
 
 pub(super) async fn sync_deferred_once(
     context: &ProjectionContext,
 ) -> Result<bool, GatewayApplicationError> {
     let mut after = String::new();
-    while sync_deferred_step(context, &mut after).await? {}
+    loop {
+        let before = after.clone();
+        match sync_deferred_step(context, &mut after).await {
+            Ok(true) => {}
+            Ok(false) => break,
+            Err(error) if before != after => {
+                eprintln!(
+                    "[gateway] transcript projection failed: {}",
+                    diagnostics::code(&error)
+                );
+            }
+            Err(error) => return Err(error),
+        }
+    }
     Ok(false)
 }
 
@@ -40,18 +53,9 @@ pub(super) async fn sync_deferred_step(
             let _ = project_final(context, chat, event, None).await?;
         }
         terminal_records::Disposition::Reject => {
-            let now = context.dependencies.identity_clock.now_iso();
             context
                 .storage
-                .execute(move |db| {
-                    let tx = db
-                        .savepoint()
-                        .map_err(super::super::storage::AppStorageError::sqlite)?;
-                    staging::delete(&tx, &action)?;
-                    staging::mark(&tx, &action, &event.event_id, &chat, &now)?;
-                    tx.commit()
-                        .map_err(super::super::storage::AppStorageError::sqlite)
-                })
+                .execute(move |db| staging::delete(db, &action))
                 .await
                 .map_err(app_error)?;
         }

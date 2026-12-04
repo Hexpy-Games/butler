@@ -2,9 +2,10 @@
 
 use serde_json::Value;
 
-use super::super::artifacts::Artifact;
+use super::super::artifacts::{Artifact, SpaceRefused};
 use super::super::{evidence, structured_stdout, validation};
 use butler_core::json::JsonDocument;
+use butler_platform::secure_fs::MAX_RESULT_TOTAL_BYTES;
 use butler_runtime::context::BudgetedToolOutput;
 use butler_turn::btcc::BtccError;
 use butler_turn::workspace::GuidedSummary;
@@ -17,7 +18,7 @@ pub(super) struct Assembly<'a> {
     pub artifacts: &'a [Artifact],
     pub requested: usize,
     pub declared: usize,
-    pub publication_error: Option<&'a str>,
+    pub publication_error: Option<&'a SpaceRefused>,
     pub registered: bool,
     pub effect: Option<&'a str>,
     pub structured: Option<&'a structured_stdout::Metadata>,
@@ -65,10 +66,7 @@ pub(super) fn assemble(input: Assembly<'_>) -> Result<JsonDocument, BtccError> {
             "unpublished": unpublished,
         });
         if unpublished > 0 || publication_error.is_some() {
-            details["error"] = serde_json::json!({
-                "code": publication_error.unwrap_or("declared_output_files_unavailable"),
-                "message": "Some declared output files could not be published. Declare existing regular files inside the active workspace or Butler artifact directory."
-            });
+            details["error"] = publication_failure(publication_error);
         }
         append_value(&mut encoded, "artifact_publication", &details)?;
     }
@@ -161,6 +159,22 @@ pub(super) fn assemble(input: Assembly<'_>) -> Result<JsonDocument, BtccError> {
     encoded.push('}');
     JsonDocument::from_encoded(encoded)
         .map_err(|source| error("command_result_encoding_failed").with_source(source))
+}
+
+fn publication_failure(error: Option<&SpaceRefused>) -> Value {
+    if let Some(error) = error {
+        serde_json::json!({
+            "code": "deliver_space_full",
+            "needed_bytes": error.needed,
+            "available_bytes": MAX_RESULT_TOTAL_BYTES,
+            "message": "The declared output files do not fit in the delivery space. None were delivered. Declare fewer or smaller files."
+        })
+    } else {
+        serde_json::json!({
+            "code": "declared_output_files_unavailable",
+            "message": "Some declared output files could not be published. Declare existing regular files inside the active workspace or Butler artifact directory."
+        })
+    }
 }
 
 fn append_sandbox(encoded: &mut String, input: Assembly<'_>) -> Result<(), BtccError> {

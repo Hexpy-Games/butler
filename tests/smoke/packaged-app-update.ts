@@ -24,8 +24,11 @@ const data = join(dir, "data");
 const home = join(dir, "home");
 const from = process.env.BUTLER_UPDATE_SMOKE_FROM ?? "0.1.0-preview.90";
 const to = process.env.BUTLER_UPDATE_SMOKE_TO ?? "0.1.0-preview.91";
-assert.match(from, /^0\.1\.0-preview\.\d+$/u);
-assert.match(to, /^0\.1\.0-preview\.\d+$/u);
+assert.match(from, /^\d+\.\d+\.\d+(-preview\.\d+)?$/u);
+assert.match(to, /^\d+\.\d+\.\d+(-preview\.\d+)?$/u);
+// A stable update is offered whatever the preview switch says.
+const stable = !to.includes("-");
+const candidate = new RegExp(`${to.replaceAll(".", "\\.")}(?![\\w.-])`, "u");
 const profile = process.env.BUTLER_UPDATE_SMOKE_PROFILE ?? "release";
 const agentBuilds = process.env.BUTLER_UPDATE_SMOKE_AGENT_BUILDS;
 const discovery = process.env.BUTLER_UPDATE_SMOKE_DISCOVERY === "1";
@@ -102,6 +105,27 @@ async function clickNamed(page: ElectronPage, name: string) {
   await page.expression(`(${find}).click()`);
 }
 
+async function checkPublishedFeed(page: ElectronPage) {
+  const beforeCheck = await page.expression<{ progress: { revision: number } }>("window.butlerApp.getUpdates()");
+  console.log(`BEFORE SETTINGS CHECK: ${JSON.stringify(beforeCheck)}`);
+  await page.waitForFunction(() => Array.from(document.querySelectorAll("button")).some(button => button.textContent?.trim() === "Check" && !button.hasAttribute("disabled")));
+  await clickNamed(page, "Check");
+  // The row was already enabled before Check; wait for this check's own result.
+  await page.waitForFunction(async (after: number) => {
+    const { progress } = await (window.butlerApp as { getUpdates(): Promise<{ progress: { revision: number; stage: string } }> }).getUpdates();
+    return progress.revision > after && progress.stage !== "checking";
+  }, beforeCheck.progress.revision);
+  console.log("REFRESH: Settings Check, default published feed");
+}
+
+async function waitForUpdateButton(page: ElectronPage) {
+  // While checking, the row shows status text instead of a button.
+  await page.waitForFunction(() => {
+    const button = document.querySelector("[data-test-id='update-component-app'] button");
+    return button && !button.hasAttribute("disabled");
+  });
+}
+
 async function proof(page: ElectronPage, version: string, sessionId?: string) {
   const installed = join(dir, "installed/Butler.app");
   verifyMacPackageMetadata(installed, version, true);
@@ -135,7 +159,7 @@ async function serveUpdate(packages: string[]) {
       return new Response(Bun.file(requested.path));
     }
     return Response.json({ artifacts: offered.map(item => ({
-      component: "app", product: "butler-app", platform: "darwin-arm64", version: to, channel: "preview", bundled_agent_version: to,
+      component: "app", product: "butler-app", platform: "darwin-arm64", version: to, channel: stable ? "stable" : "preview", bundled_agent_version: to,
       artifact_url: `http://127.0.0.1:${server!.port}/update.${item.format}`, sha256: item.sha256, package_format: item.format,
       staging_policy: "butler-data-updates", activation_policy: "user-installs-app-package", rollback_policy: "not-managed-by-butler",
     })) });
@@ -254,30 +278,23 @@ async function smoke() {
   await clickNamed(page, "Updates");
   await page.waitForFunction(() => Boolean(document.querySelector("[data-test-id='update-component-app'] button")));
   assert.equal(await page.expression(`document.querySelector("[data-setting-id='update-previews'] [role='switch']").getAttribute('aria-checked')`), "false");
-  await page.waitForFunction(() => document.querySelector("[data-test-id='update-component-app'] button")?.hasAttribute("disabled"));
   const rowText = () => page.expression<string>(`document.querySelector('[data-test-id="update-component-app"]').innerText`);
-  console.log(`OFF: ${await rowText()} (preview hidden)`);
+  if (stable) {
+    if (discovery) await checkPublishedFeed(page);
+    await waitForUpdateButton(page);
+    assert.match(await rowText(), candidate, "Stable update is offered with previews off");
+  } else {
+    await page.waitForFunction(() => document.querySelector("[data-test-id='update-component-app'] button")?.hasAttribute("disabled"));
+  }
+  console.log(`OFF: ${await rowText()} (${stable ? "stable offered" : "preview hidden"})`);
   await page.waitForFunction(() => !document.querySelector("[data-setting-id='update-previews'] [role='switch']")?.hasAttribute("disabled"));
   await page.expression(`document.querySelector("[data-setting-id='update-previews'] [role='switch']").click()`);
   if (discovery) {
     await page.waitForFunction(() => document.querySelector("[data-setting-id='update-previews'] [role='switch']")?.getAttribute("aria-checked") === "true" && !document.querySelector("[data-setting-id='update-previews'] [role='switch']")?.hasAttribute("disabled"));
-    const beforeCheck = await page.expression<{ progress: { revision: number } }>("window.butlerApp.getUpdates()");
-    console.log(`BEFORE SETTINGS CHECK: ${JSON.stringify(beforeCheck)}`);
-    await page.waitForFunction(() => Array.from(document.querySelectorAll("button")).some(button => button.textContent?.trim() === "Check" && !button.hasAttribute("disabled")));
-    await clickNamed(page, "Check");
-    // The row was already enabled before Check; wait for this check's own result.
-    await page.waitForFunction(async (after: number) => {
-      const { progress } = await (window.butlerApp as { getUpdates(): Promise<{ progress: { revision: number; stage: string } }> }).getUpdates();
-      return progress.revision > after && progress.stage !== "checking";
-    }, beforeCheck.progress.revision);
-    console.log("REFRESH: Settings Check, default published feed");
+    await checkPublishedFeed(page);
   }
-  // While checking, the row shows status text instead of a button.
-  await page.waitForFunction(() => {
-    const button = document.querySelector("[data-test-id='update-component-app'] button");
-    return button && !button.hasAttribute("disabled");
-  });
-  assert.ok((await rowText()).includes(to), "Settings shows the exact candidate version");
+  await waitForUpdateButton(page);
+  assert.match(await rowText(), candidate, "Settings shows the exact candidate version");
   console.log(`ON: ${await rowText()}`);
   if (mode === "now" || mode === "defer") await work.start(page, session.id);
   await page.expression(`document.querySelector("[data-test-id='update-component-app'] button").click()`);

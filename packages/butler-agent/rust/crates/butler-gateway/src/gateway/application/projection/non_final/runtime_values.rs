@@ -309,6 +309,17 @@ pub(super) fn terminal_turn(db: &Connection, turn: &str) -> Result<bool, AppStor
     ))
 }
 
+pub(super) fn wait_for_authority(
+    db: &Connection,
+    turn: &str,
+    metadata: &Map<String, Value>,
+) -> Result<bool, AppStorageError> {
+    Ok(metadata.get("safeErrorCode").and_then(Value::as_str)
+        == Some(crate::gateway::application::retry::INTERRUPTED_TURN_CODE)
+        && metadata.get("replyCommitted").and_then(Value::as_bool) != Some(true)
+        && terminal_authority_pending(db, turn)?)
+}
+
 pub(super) fn terminal_authority_pending(
     db: &Connection,
     turn: &str,

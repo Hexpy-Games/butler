@@ -156,7 +156,12 @@ fn steward(script: &Script, stage: usize, body: &Value) -> Value {
             Some(&script.first_relation.lock().unwrap()),
         );
     }
-    let stage = if mode == Mode::Replace && stage >= 5 {
+    if mode == Mode::Facts && stage == 3 {
+        let mut unknown = assign("unknown action", None);
+        unknown["arguments"]["action_key"] = json!("C");
+        return unknown;
+    }
+    let stage = if (mode == Mode::Replace && stage >= 5) || (mode == Mode::Facts && stage >= 4) {
         stage - 1
     } else {
         stage

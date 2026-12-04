@@ -9,12 +9,16 @@ pub(super) mod delegation;
 mod drawer_formats;
 mod handoff;
 mod handoff_lifetime;
+mod large;
 mod migration;
 mod open_original;
 mod opened_files;
 mod paths;
+mod ranges;
+mod requires_e2e_fixtures;
 mod security;
 mod session_results;
+mod shared_files;
 mod stub;
 use butler_e2e::e2e::{
     HarnessError,

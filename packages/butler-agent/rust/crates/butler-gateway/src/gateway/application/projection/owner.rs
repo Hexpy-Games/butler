@@ -1,6 +1,6 @@
 //! Native watcher and bounded projection worker ownership.
 mod append;
-mod diagnostics;
+pub(super) mod diagnostics;
 
 use parking_lot::Mutex;
 use std::{

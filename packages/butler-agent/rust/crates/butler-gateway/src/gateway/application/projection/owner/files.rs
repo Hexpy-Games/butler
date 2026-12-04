@@ -1,7 +1,7 @@
 //! Source-shaped transcript filename admission for the projection watcher.
 
 use super::super::{sync_chat_once, sync_deferred_once};
-use super::ProjectionContext;
+use super::{ProjectionContext, diagnostics};
 use crate::gateway::GatewayApplicationError;
 
 /// Transcript files of chats that may still be waiting on projection: those
@@ -93,10 +93,23 @@ pub(super) async fn drain_open_turns(
 ) -> Result<(), GatewayApplicationError> {
     // Existing checkpoints read only appended bytes, never whole transcripts.
     for file in open_turn_transcripts(context).await? {
-        if let Some(chat) = resolve_chat_file(context, &file).await? {
-            sync_chat(context, &chat).await?;
+        let result = match resolve_chat_file(context, &file).await {
+            Ok(Some(chat)) => sync_chat(context, &chat).await,
+            Ok(None) => continue,
+            Err(error) => Err(error),
+        };
+        if let Err(error) = result {
+            eprintln!(
+                "[gateway] transcript projection failed: {}",
+                diagnostics::code(&error)
+            );
         }
     }
-    while sync_deferred_once(context).await? {}
+    if let Err(error) = sync_deferred_once(context).await {
+        eprintln!(
+            "[gateway] transcript projection failed: {}",
+            diagnostics::code(&error)
+        );
+    }
     context.streaming.flush_all(context).await
 }

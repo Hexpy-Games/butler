@@ -282,13 +282,13 @@ fn file_not_found() -> AppStorageError {
     )
 }
 
-/// Editable document titles are authoritative, with history owned by documents.
+/// Editable document titles are authoritative, with history owned by documents; an edit keeps the share link.
 pub(in crate::gateway::application) fn editable_document(
     db: &Connection,
     item: &Value,
 ) -> Result<Value, AppStorageError> {
     let id = item["id"].as_str().unwrap_or_default();
-    db.execute("INSERT INTO browser_library(id,kind,title,url,payload,created_at) VALUES(?1,'doc',?2,?3,?4,?5) ON CONFLICT(id) DO UPDATE SET title=excluded.title,payload=excluded.payload,created_at=excluded.created_at",
+    db.execute("INSERT INTO browser_library(id,kind,title,url,payload,created_at) VALUES(?1,'doc',?2,?3,?4,?5) ON CONFLICT(id) DO UPDATE SET title=excluded.title,payload=CASE WHEN json_type(browser_library.payload,'$.published') IS NULL THEN excluded.payload ELSE json_set(excluded.payload,'$.published',json_extract(browser_library.payload,'$.published')) END,created_at=excluded.created_at",
         params![id,item["title"].as_str(),item["url"].as_str(),item.to_string(),item["updatedAt"].as_str()]).map_err(sql)?;
     item::refresh(db, id)
 }

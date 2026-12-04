@@ -332,6 +332,9 @@ async fn work_folder_image_is_edited_by_path() -> Result<(), HarnessError> {
     let folder = f.s.sandbox.chat_folder("general")?.join("art");
     std::fs::create_dir_all(&folder)?;
     std::fs::write(folder.join("reina.png"), &bytes)?;
+    let mut huge = bytes.clone();
+    huge.resize(10 * 1024 * 1024 + 1, 0);
+    std::fs::write(folder.join("huge.png"), huge)?;
     // A picture outside the work folder stays out of reach.
     let outside = f.s.sandbox.root.join("outside.png");
     std::fs::write(&outside, &bytes)?;
@@ -348,10 +351,16 @@ async fn work_folder_image_is_edited_by_path() -> Result<(), HarnessError> {
                 "edit_image",
                 &json!({"image":"art/reina.png","prompt":"Paint it gold"}),
             ),
+            call(
+                "huge",
+                "edit_image",
+                &json!({"image":"art/huge.png","prompt":"Paint it gold"}),
+            ),
         ],
     );
     f.run("Edit the reina picture").await?;
     assert_eq!(f.output("outside")["error"]["code"], "image_not_in_chat");
+    assert_eq!(f.output("huge")["error"]["code"], "image_not_in_chat");
     let output = f.output("folder");
     assert_eq!(output["status"], "ok", "{output}");
     // The folder file became this chat's original, like an attachment.

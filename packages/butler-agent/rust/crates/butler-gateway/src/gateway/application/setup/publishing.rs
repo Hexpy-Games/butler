@@ -13,6 +13,11 @@ pub enum PublishingRequest {
         item_id: String,
         title: String,
         source: PublishSource,
+        access: String,
+    },
+    Access {
+        page_id: String,
+        access: String,
     },
     Unpublish {
         page_id: String,
@@ -21,6 +26,15 @@ pub enum PublishingRequest {
 
 #[derive(Debug, Clone)]
 pub enum PublishSource {
-    Output { output_id: String },
-    File { file_id: String, name: String },
+    Output {
+        output_id: String,
+    },
+    File {
+        file_id: String,
+        name: String,
+    },
+    /// A rendered document, published as `index.html`.
+    Html {
+        html: String,
+    },
 }

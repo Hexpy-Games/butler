@@ -102,6 +102,9 @@ pub(super) fn result(error: &BtccError) -> Result<JsonDocument, ToolExecutionErr
         "worker_delegation_plan_mode_required" => {
             "Revise the current Plan to execution_mode workers and record an accepting Plan Review before retrying."
         }
+        "worker_plan_action_missing" => {
+            "action_key names no action in the current Plan. Use an action_key listed in current_state.dependencies, or add the action with replace_work_plan and record an accepting Plan Review, then delegate again. No Worker was assigned."
+        }
         "todo_multiple_active" => {
             "Only one todo may be in_progress. Set the other todos to pending, completed or cancelled, then retry."
         }

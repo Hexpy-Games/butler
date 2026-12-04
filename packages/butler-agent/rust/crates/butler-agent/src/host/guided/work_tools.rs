@@ -93,7 +93,7 @@ impl GuidedWorkTools {
             return Ok(json!({"ok":true,"already_settled":true,"work":view::success(&work)}));
         }
         if let Some(error) = self.handoff_rejection(args) {
-            return Ok(self.rejected(error).await);
+            return Ok(self.rejected(|_| error).await);
         }
         // Source safeBindOpenWork runs outside the tool result catch for these
         // non-relationship mutations; it must not silently choose unrelated Work.
@@ -122,7 +122,7 @@ impl GuidedWorkTools {
         };
         Ok(match result {
             Ok(work) => json!({"ok":true,"work":view::success(&work)}),
-            Err(error) => self.rejected(source_error(&error)).await,
+            Err(error) => self.rejected(|work| source_error(&error, work)).await,
         })
     }
 
@@ -144,15 +144,17 @@ impl GuidedWorkTools {
     }
 
     /// A rejected Work call answers the model with the error and the current Work.
-    async fn rejected(&self, error: Value) -> Value {
-        let mut response = json!({"ok":false,"error":error});
-        if let Some(context) = self
+    async fn rejected(&self, error: impl FnOnce(Option<&str>) -> Value) -> Value {
+        let context = self
             .service
             .load_context(self.scope.clone())
             .await
             .ok()
-            .flatten()
-        {
+            .flatten();
+        let mut response = json!({"ok":false,"error":error(
+            context.as_ref().map(|context| context.work.work_id.as_str())
+        )});
+        if let Some(context) = context {
             response["work"] = view::current(&context.work);
         }
         response
@@ -213,7 +215,7 @@ fn settled_by_steward(work: &WorkView) -> Result<bool, BtccError> {
             == butler_turn::btcc::disposition_material_fingerprint(work)?)
 }
 
-fn source_error(error: &BtccError) -> Value {
+fn source_error(error: &BtccError, work: Option<&str>) -> Value {
     if matches!(
         error.code(),
         "canon_epic_refs_multiple" | "canon_epic_not_bound" | "canon_epic_link_conflict"
@@ -230,5 +232,49 @@ fn source_error(error: &BtccError) -> Value {
             "current_stage":stage,"requested_action":requested,
             "unmet_guard":unmet,"next_action":next});
     }
-    json!({"code":"work_update_rejected","message":error.message()})
+    let mut value = json!({"code":"work_update_rejected","message":error.message()});
+    if let Some(next) = next_action(error.code(), work) {
+        value["next_action"] = next.into();
+    }
+    value
+}
+
+/// The next step for a Work rejection the model can act on; `work` is the
+/// turn's current Work, which the rejection also returns.
+fn next_action(code: &str, work: Option<&str>) -> Option<String> {
+    let named = work.map_or_else(|| "this turn's Work".to_owned(), |id| format!("Work {id}"));
+    Some(match code {
+        "project_work_turn_already_bound" => format!(
+            "This turn already works on {named}. Keep it: call replace_work_plan with start_new false to change its Plan, or record progress on it. Start unrelated Work in a later turn."
+        ),
+        "project_work_disposition_target_mismatch" | "project_work_closeout_target_mismatch" => {
+            format!("Retry with the exact bound work_id: {}", work?)
+        }
+        "durable_work_plan_missing" | "durable_work_stage_missing" => format!(
+            "{named} has no Plan yet. Call replace_work_plan with start_new false first, then retry."
+        ),
+        "durable_work_open_missing" | "project_work_turn_binding_missing" => {
+            "No Work is selected for this turn. Call start_work, or continue_work for the session's open Work, first.".into()
+        }
+        "project_work_not_open" => format!(
+            "{named} is closed. Do not record more on it in this turn; report what was done. New Work starts in a later turn."
+        ),
+        "project_work_continuation_target_invalid" => {
+            "continue_work takes only this session's open current Work. Call start_work for new Work.".into()
+        }
+        "project_work_checkpoint_precondition_mismatch"
+        | "project_work_review_precondition_mismatch"
+        | "project_work_progress_revision_mismatch"
+        | "project_work_material_fingerprint_mismatch"
+        | "project_work_expected_work_mismatch"
+        | "project_work_snapshot_unstable" => format!(
+            "{named} changed after this call was prepared. Check the current Work returned here, then retry once."
+        ),
+        "project_work_managed_record_invalid"
+        | "project_work_publication_uncertain"
+        | "project_work_publication_not_applied" => {
+            "This Work's progress could not be saved or confirmed. Do not retry Work tools in this turn; finish the request and say its progress may not have been saved.".into()
+        }
+        _ => return None,
+    })
 }

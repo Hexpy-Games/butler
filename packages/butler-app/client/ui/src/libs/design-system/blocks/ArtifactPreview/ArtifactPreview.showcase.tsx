@@ -1,7 +1,9 @@
 import type { ShowcaseMeta, ShowcaseRenderContext, ShowcaseStory } from "../../showcase";
 import { Typo } from "../../components/Typo";
 import { ShellFrameDemo } from "../AdaptiveShell/fixtures/ShellFrameDemo";
-import { ArtifactPreview, ArtifactPreviewFrame, ArtifactPreviewImage, ArtifactPreviewPre } from "./index";
+import { ArtifactPreview, ArtifactPreviewAudio, ArtifactPreviewFrame, ArtifactPreviewImage, ArtifactPreviewPre, ArtifactPreviewVideo } from "./index";
+import sampleVideo from "./samples/sample.webm";
+import sampleAudio from "./samples/sample.wav";
 
 export const meta: ShowcaseMeta = {
   title: "ArtifactPreview",
@@ -28,6 +30,8 @@ function text({ locale }: ShowcaseRenderContext) {
 export const stories: ShowcaseStory[] = [
   { name: "Text", render: (context) => <ArtifactPreview><ArtifactPreviewPre>{text(context).text}</ArtifactPreviewPre></ArtifactPreview> },
   { name: "Image", widths: ["375", "app"], render: (context) => <ArtifactPreview><ArtifactPreviewImage alt={text(context).image} src={IMAGE} /></ArtifactPreview> },
+  { name: "Video", widths: ["375", "app"], render: () => <ArtifactPreview><ArtifactPreviewVideo title="Video" aria-label="Video" src={sampleVideo} width={320} height={180} /></ArtifactPreview> },
+  { name: "Audio", widths: ["375", "app"], render: () => <ArtifactPreview><ArtifactPreviewAudio title="Audio" aria-label="Audio" src={sampleAudio} /></ArtifactPreview> },
   { name: "Frame (PDF, HTML)", render: (context) => <ArtifactPreview><ArtifactPreviewFrame src={PAGE} title={text(context).frame} /></ArtifactPreview> },
   // A scrap opens at the clipped part's own size (intrinsicSize), sandboxed with no scripts.
   { name: "Frame at its own size", widths: ["375", "app"], render: (context) => <ArtifactPreview><ArtifactPreviewFrame src={PART} title={text(context).part} sandbox="" intrinsicSize={{ width: 240, height: 96 }} /></ArtifactPreview> },

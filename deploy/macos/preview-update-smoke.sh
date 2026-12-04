@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 # Published baseline -> exact candidate using the product Settings update action.
 set -euo pipefail
-[[ "$BASELINE_TAG" =~ ^v0\.1\.0-preview\.[0-9]+$ ]]
-[[ "$CANDIDATE_VERSION" =~ ^0\.1\.0-preview\.[0-9]+$ ]]
+release='[0-9]+\.[0-9]+\.[0-9]+(-preview\.[0-9]+)?'
+[[ "$BASELINE_TAG" =~ ^v$release$ ]]
+[[ "$CANDIDATE_VERSION" =~ ^$release$ ]]
 test "$PUBLISHED_CANDIDATE" = true
 profile="$(mktemp -d)"
 export HOME="$profile/home" BUTLER_DATA="$profile/data"

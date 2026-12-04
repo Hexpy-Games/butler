@@ -221,10 +221,9 @@ async fn owner_downloads_six_real_chats() -> Result<(), HarnessError> {
 #[tokio::test]
 async fn released_windows_folder_real_chat() -> Result<(), HarnessError> {
     butler_e2e::gate!();
-    let Ok(version) = std::env::var("BUTLER_E2E_RELEASED_VERSION") else {
+    if std::env::var_os("BUTLER_E2E_RELEASED_VERSION").is_none() {
         return Ok(());
-    };
-    assert!(version.starts_with("0.1.0-preview."));
+    }
     let mut setup = Setup::new("RELEASED-FOLDER-LIVE")?;
     let downloads = setup.sandbox.home.join("Downloads");
     std::fs::create_dir_all(downloads.join("reports"))?;

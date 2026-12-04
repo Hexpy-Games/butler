@@ -15,7 +15,7 @@ const CLOCK: &str =
 /// Delegated outcome criteria are met with evidence, a failed route is a step
 /// (a page the reader got only part of goes to a tab first), and the report
 /// carries only gaps that survived.
-const OWN_THE_GAPS: &str = "Meet each outcome criterion with tool evidence; Goal, Deliver, Next, Assumed and Presentation are guidance, not criteria. Plan only what the request asks. A tool error or failed run is a step: follow next_action or fix the call, open a page the reader could not show in a browser tab first, and report what still fails and what you tried. Check outputs as the user would (publish, run, or send one approved test request) and fix what you see. A Worker's result is evidence: use it, and do not reopen pages it read unless results conflict. Report the result, and for a change what changed and why. When a criterion asks for limits, naming a surviving gap that matters once satisfies it.";
+const OWN_THE_GAPS: &str = "Meet each outcome criterion with tool evidence; Goal, Deliver, Next, Assumed and Presentation are guidance, not criteria. Plan only what the request asks. A tool error or failed run is a step; for example, open a page the reader could not show in a browser tab. Check outputs as the user would (publish, run, or send one approved test request) and fix what you see. A Worker's result is evidence: use it, and do not reopen pages it read unless results conflict. Report the result, and for a change what changed and why. When a criterion asks for limits, naming a surviving gap that matters once satisfies it.";
 
 pub(in crate::btcc::subsessions::service) fn render_steward_input(
     packet: &SubsessionPacket,

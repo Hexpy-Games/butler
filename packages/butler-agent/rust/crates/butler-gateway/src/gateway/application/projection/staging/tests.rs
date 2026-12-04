@@ -41,11 +41,12 @@ enum Outcome {
 /// transcript envelope differs (event id, timestamp, record metadata) and
 /// keeps the first record even when content differs. A claim
 /// added to a claimless row or another chat is still an identity conflict.
-/// A send under a new claim replaces the row.
+/// A send under a new claim replaces the row; a send without a claim never
+/// replaces one that has it.
 // test-category: format-pin
 #[tokio::test]
 async fn a_resent_action_stages_as_itself_and_a_different_one_conflicts() {
-    let cases: [(&str, Record, Record, Outcome); 5] = [
+    let cases: [(&str, Record, Record, Outcome); 6] = [
         (
             "re-sent with a new envelope",
             FIRST,
@@ -88,6 +89,16 @@ async fn a_resent_action_stages_as_itself_and_a_different_one_conflicts() {
                 ..FIRST
             },
             Outcome::Conflict,
+        ),
+        (
+            "a claimless line over a claimed row",
+            FIRST,
+            Record {
+                event_id: "outbound-claimless",
+                claim: None,
+                ..FIRST
+            },
+            Outcome::Keeps("outbound-first"),
         ),
         (
             "a new claim",

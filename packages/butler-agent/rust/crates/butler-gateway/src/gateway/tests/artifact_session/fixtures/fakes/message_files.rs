@@ -7,7 +7,7 @@ impl AppMessageFileStorage for TestMaterializer {
     fn replace_browser_still(
         &self,
         _: crate::gateway::AppMessageFileSnapshot,
-        _: bytes::Bytes,
+        _: Bytes,
         _: String,
     ) -> ApplicationFuture<MaterializedResponderFile> {
         Box::pin(async { Err(GatewayApplicationError::internal()) })
@@ -20,7 +20,7 @@ impl AppMessageFileStorage for TestMaterializer {
         Box::pin(async { Err(GatewayApplicationError::internal()) })
     }
 
-    fn read_original(&self, _: AppMessageFileSnapshot) -> ApplicationFuture<Bytes> {
+    fn open_original(&self, _: AppMessageFileSnapshot) -> ApplicationFuture<(std::fs::File, u64)> {
         Box::pin(async { Err(GatewayApplicationError::internal()) })
     }
 }

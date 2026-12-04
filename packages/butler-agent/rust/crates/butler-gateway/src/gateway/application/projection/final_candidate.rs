@@ -58,7 +58,7 @@ pub(super) fn candidate(
             "SELECT id FROM turns WHERE chat_id=?1 AND user_message_id=?2 ORDER BY rowid DESC LIMIT 1",
             params![chat_id,reply], |row| row.get(0)).optional().ok().flatten())
     });
-    let Some(turn_id) = turn_id else {
+    let Some(turn_id) = owned_turn(db, chat_id, turn_id)? else {
         return Ok(None);
     };
     let project_root: Option<String> = db.query_row(
@@ -398,4 +398,21 @@ fn activates_plan(
         plan.is_some_and(|value| value.get("status").and_then(Value::as_str) == Some("active"))
             && turn_plan_mode(db, turn)?,
     )
+}
+
+fn owned_turn(
+    db: &Connection,
+    chat_id: &str,
+    turn_id: Option<String>,
+) -> Result<Option<String>, AppStorageError> {
+    let Some(turn_id) = turn_id else {
+        return Ok(None);
+    };
+    db.query_row(
+        "SELECT id FROM turns WHERE id=?1 AND chat_id=?2",
+        params![turn_id, chat_id],
+        |row| row.get(0),
+    )
+    .optional()
+    .map_err(AppStorageError::sqlite)
 }
