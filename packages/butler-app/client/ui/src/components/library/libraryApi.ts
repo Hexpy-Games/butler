@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { api } from "@/app/api";
 import { libraryChanged, useLibraryVersion } from "@/app/libraryEvents";
 import { useLibraryNames } from "./libraryNav";
-import type { LibraryKind } from "@/app/types";
+import type { ArtifactType, LibraryKind } from "@/app/types";
 import type { LibraryItem } from "../browser/libraryStore";
 
 export type GroupKind = "scrap" | "bookmark";
@@ -11,11 +11,18 @@ export const hasGroups = (kind: string): kind is GroupKind => kind === "scrap" |
 export interface LibraryGroup { id: string; kind: GroupKind; name: string; position: number; count: number; updatedAt: string; recent: LibraryItem[] }
 export interface LibraryGroups { groups: LibraryGroup[]; ungrouped: number; total: number }
 export interface TagCount { name: string; count: number }
-export interface LibraryFacets { total: number; ungrouped: number | null; tags: TagCount[]; sites: Array<{ site: string; count: number }> }
+export interface LibraryFacets {
+  total: number;
+  ungrouped: number | null;
+  tags: TagCount[];
+  sites: Array<{ site: string; count: number }>;
+  types?: { type: ArtifactType; count: number }[];
+  sessions?: { id: string; title: string; count: number }[];
+}
 export type LibrarySort = "new" | "old" | "name" | "site";
 export type DatePreset = "today" | "week" | "month" | "year";
 /** What a list shows: the kind, a group ("none" = ungrouped) and the filters, all AND. */
-export interface LibraryQuery { kind: LibraryKind; group?: string; q?: string; tags?: readonly string[]; site?: string; date?: DatePreset; since?: string; until?: string; sort?: LibrarySort }
+export interface LibraryQuery { kind: LibraryKind; group?: string; q?: string; tags?: readonly string[]; site?: string; date?: DatePreset; since?: string; until?: string; sort?: LibrarySort; type?: ArtifactType; session?: string }
 
 export function sinceFor(date: DatePreset | undefined, now = new Date()): string | undefined {
   if (!date) return undefined;
@@ -27,8 +34,16 @@ export function sinceFor(date: DatePreset | undefined, now = new Date()): string
   return start.toISOString();
 }
 
+function kindParams(kind: LibraryKind): Record<string, string> {
+  return kind === "artifact" ? { kinds: "doc,document,output" } : { kind };
+}
+
 export function queryString(query: LibraryQuery, cursor = "") {
-  const params = new URLSearchParams(query.kind === "document" ? { kinds: "doc,document" } : { kind: query.kind });
+  const params = new URLSearchParams(kindParams(query.kind));
+  if (query.kind === "artifact") {
+    if (query.type) params.set("type", query.type);
+    if (query.session) params.set("session", query.session);
+  }
   if (query.group) params.set("group", query.group);
   if (query.q?.trim()) params.set("q", query.q.trim());
   if (query.tags?.length) params.set("tags", query.tags.join(","));
@@ -66,8 +81,15 @@ export function useLibraryGroups(kind: GroupKind | null) {
   }, [kind, read.loading, read.failed, read.groups]);
   return read;
 }
-export const useLibraryFacets = (kind: LibraryKind, group?: string, enabled = true) =>
-  useLibraryRead<LibraryFacets>(enabled ? `/library/facets?${new URLSearchParams({ ...(kind === "document" ? { kinds: "doc,document" } : { kind }), ...(group ? { group } : {}) })}` : null, { total: 0, ungrouped: null, tags: [], sites: [] });
+export function useLibraryFacets(kind: LibraryKind, group?: string, enabled = true, artifact?: { type?: ArtifactType; session?: string }) {
+  const params = new URLSearchParams(kindParams(kind));
+  if (group) params.set("group", group);
+  if (kind === "artifact") {
+    if (artifact?.type) params.set("type", artifact.type);
+    if (artifact?.session) params.set("session", artifact.session);
+  }
+  return useLibraryRead<LibraryFacets>(enabled ? `/library/facets?${params}` : null, { total: 0, ungrouped: null, tags: [], sites: [] });
+}
 export const useLibraryTags = () => useLibraryRead<{ tags: TagCount[] }>("/library/tags", { tags: [] });
 
 /** Keyset pages of one query; a newer query never shows an older answer. */

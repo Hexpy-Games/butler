@@ -42,8 +42,8 @@ regenerate after the app copy or the Korean pages change.
 | 검색하지 못했습니다. 연결을 확인하고 다시 시도해 주세요. | **Could not search. Check your connection and try again.** | basics/command-palette |
 | 검토 기록 | **Review recorded** | projects |
 | 검토 중 | **In review** (`canon.statuses.in_review`)<br />**Reviewing** (`guided.workerStatus.verifying`) | projects |
-| 결과물 | **Results** (`sessionInfo.artifacts`)<br />**Outputs** (`browser.outputs`) | basics/library, basics/right-panel |
-| 결과물 호스트 | **Output host** | advanced/remote-access, settings |
+| 아티팩트 | **Artifacts** (`sessionInfo.artifacts`)<br />**Artifacts** (`library.kinds.artifact`) | basics/library, basics/right-panel |
+| 아티팩트 호스트 | **Artifact host** | advanced/remote-access, settings |
 | 결제 수단 | **Payment methods** | basics/browser, settings |
 | 결제 정보 꺼짐 | **Payment info off** | scheduled-tasks |
 | 결제 정보 사용 | **Use payment info** | scheduled-tasks |
@@ -310,7 +310,7 @@ regenerate after the app copy or the Korean pages change.
 | 보내지 못했습니다 | **Couldn't send** | basics/conversation |
 | 보드 | **Board** | projects |
 | 보안 | **Security** | advanced/remote-access, basics/command-palette, models/cloud, settings, troubleshooting |
-| 보안 설정에서 결과물 호스트를 지정해 주세요. | **Set an output host in Security settings.** | basics/right-panel |
+| 보안 설정에서 아티팩트 호스트를 지정해 주세요. | **Set an artifact host in Security settings.** | basics/right-panel |
 | 보안 키패드 | **Security keypad** | basics/browser |
 | 복사 | **Copy** | basics/conversation |
 | 북마크 | **Bookmarks** (`browser.bookmarks`)<br />**bookmarks** (`settings.sectionAliases.browser[5]`) | basics/browser, basics/library, settings |
@@ -552,7 +552,7 @@ regenerate after the app copy or the Korean pages change.
 | 자동 | **Auto** | settings |
 | 자동입력 방지 | **CAPTCHA** | basics/browser |
 | 자료 | **Materials** | projects |
-| 자료와 결과물의 변화 | **Materials and results** | projects |
+| 자료와 아티팩트의 변화 | **Materials and artifacts** | projects |
 | 자세히 | **Details** (`sessionInfo.contextMore`)<br />**More details** (`firstRun.learnMore`)<br />**Detailed** (`settings.logs.levels.detailed`) | basics/conversation, basics/right-panel, getting-started/first-run, settings |
 | 자주 | **Often** | personalization |
 | 작성 중인 메시지에 참조 | **Reference in message** | basics/conversation, basics/sidebar-and-spaces |

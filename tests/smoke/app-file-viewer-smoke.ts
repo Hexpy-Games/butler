@@ -1,6 +1,6 @@
 // The file viewer in the conversation's right slot, through the real native App with a stub model only.
 // Files are uploaded to the isolated App and served by it; the session view is replayed with them as Butler's
-// results and an answer showing the picture. Covers: a 결과물 from 세션 정보 docks the viewer (세션 정보 floats),
+// results and an answer showing the picture. Covers: a 아티팩트 from 세션 정보 docks the viewer (세션 정보 floats),
 // a second file adds tabs, the browser toggle takes the slot with the viewer kept behind, '파일 보기' brings it
 // back, the answer image's 열기 opens it, closing every file hides the toggle, no sideways overflow,
 // every file filling the pane's width with 48px gutters, reduced motion, and a phone
@@ -66,7 +66,7 @@ try {
   const tabs = viewer.locator('[data-test-class="file-viewer-tabs"] [role="tab"]');
   assert.equal(await fileToggle.count(), 0, "no '파일 보기' while no file is open");
 
-  // A 결과물 from 세션 정보 docks the viewer in the right slot; 세션 정보 floats beside it.
+  // A 아티팩트 from 세션 정보 docks the viewer in the right slot; 세션 정보 floats beside it.
   await infoToggle.click();
   await aside.waitFor();
   assert.equal(await aside.getAttribute("data-layout"), "docked");
