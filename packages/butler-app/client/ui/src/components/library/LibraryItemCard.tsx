@@ -72,11 +72,13 @@ export function LibraryItemCard({ item, view, selection, onAttach }: { item: Lib
     { icon: <Trash2 size="sm" />, label: copy.deleteItem, variant: "destructive" as const, onSelect: () => { deleting.current = true; } },
   ];
   const versionCount = item.revisions?.length ?? 0;
-  const corner = item.published || versionCount > 1 ? (
+  // The globe marks a page on the web: link sharing, or an item published before sharing levels (no access field).
+  const onWeb = Boolean(item.published) && item.published?.access !== "owner";
+  const corner = onWeb || versionCount > 1 ? (
     <>
       {/* role="img" carries each mark's name. */}
       {versionCount > 1 ? <span role="img" aria-label={`${appCopy.artifacts.revision} ${versionCount}`}>{`v${versionCount}`}</span> : null}
-      {item.published ? <span role="img" aria-label={publishing.metaShared}><Globe2 size="xs" /></span> : null}
+      {onWeb ? <span role="img" aria-label={publishing.metaShared}><Globe2 size="xs" /></span> : null}
     </>
   ) : undefined;
   return (
