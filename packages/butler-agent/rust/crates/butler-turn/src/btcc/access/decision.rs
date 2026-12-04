@@ -93,6 +93,7 @@ pub enum AccessDecision {
 /// project-sandboxed commands and Butler's own ledger records run without a
 /// card. Network and connector calls always ask; once the turn read external
 /// content, a standing conversation permission no longer covers them (D5).
+/// Ask always (모두 확인) skips a card only where the user made a rule: an allowed folder here, a prefix rule in `apply_allow`.
 pub fn decide(mode: &AccessMode, request: AccessRequest) -> AccessDecision {
     use AccessDecision::{Allow, Ask, Deny};
     use CapabilityKind::{
@@ -137,7 +138,8 @@ pub fn decide(mode: &AccessMode, request: AccessRequest) -> AccessDecision {
     let project = request.scope == TargetScope::ProjectFolder;
     let in_scope = project || request.scope == TargetScope::AllowedFolder;
     let auto = *mode == AccessMode::Auto;
-    let first = auto || *mode == AccessMode::AskExceptReads;
+    let first = matches!(mode, AccessMode::Auto | AccessMode::AskExceptReads)
+        || (*mode == AccessMode::AskAlways && request.scope == TargetScope::AllowedFolder);
     match request.kind {
         Exempt(_) | InternalRead | WorkRecord | ButlerOutput | DeliverFiles | ComputerSetup => {
             Allow
@@ -148,7 +150,7 @@ pub fn decide(mode: &AccessMode, request: AccessRequest) -> AccessDecision {
         FileRead if first && (in_scope || request.scope == TargetScope::Attachment) => Allow,
         // A folder switch within the consented folder or its repository.
         FolderSwitch if project => Allow,
-        CommandObservation { sandboxed: true } if in_scope => Allow,
+        CommandObservation { sandboxed: true } if first && in_scope => Allow,
         CommandObservation { sandboxed: false } | CommandMutation { .. }
             if first && in_scope && request.risk == ApprovalRisk::Low =>
         {
@@ -207,14 +209,12 @@ pub fn command_target_scope(
 /// Whether `decide` reads the target scope of `kind` under `mode`; callers
 /// classify the filesystem only then.
 pub fn needs_scope(mode: &AccessMode, kind: CapabilityKind) -> bool {
-    let first = matches!(mode, AccessMode::AskExceptReads | AccessMode::Auto);
+    let first = !matches!(mode, AccessMode::ReadOnly | AccessMode::FullAccess);
     match kind {
         CapabilityKind::FileRead => first,
-        CapabilityKind::CommandObservation { sandboxed: true } | CapabilityKind::FolderSwitch => {
-            *mode != AccessMode::FullAccess
-        }
-        CapabilityKind::CommandObservation { sandboxed: false }
-        | CapabilityKind::CommandMutation { .. } => first || *mode == AccessMode::ReadOnly,
+        CapabilityKind::CommandObservation { .. }
+        | CapabilityKind::CommandMutation { .. }
+        | CapabilityKind::FolderSwitch => *mode != AccessMode::FullAccess,
         CapabilityKind::FileEdit => *mode == AccessMode::Auto,
         _ => false,
     }
