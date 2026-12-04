@@ -356,8 +356,8 @@ async fn command_tool_still_refuses_ledger_writes() -> Result<(), HarnessError> 
         "echo changed > .project-ledger/records.json",
     )
     .await?;
-    assert_eq!(output["error"], "protected_path", "{output}");
-    assert_eq!(output["exit_code"], 1, "{output}");
+    assert_eq!(output["error"]["code"], "protected_path", "{output}");
+    assert!(output.get("exit_code").is_none(), "{output}");
     Ok(())
 }
 
@@ -373,7 +373,7 @@ async fn windows_ledger_case_alias_is_still_protected() -> Result<(), HarnessErr
         r"echo changed > .PROJECT-LEDGER\records.json",
     )
     .await?;
-    assert_eq!(output["error"], "protected_path", "{output}");
+    assert_eq!(output["error"]["code"], "protected_path", "{output}");
     Ok(())
 }
 
@@ -391,7 +391,7 @@ async fn powershell_ledger_cmdlets_and_aliases_stay_protected() -> Result<(), Ha
         "ren .PROJECT-LEDGER/records.json changed.json",
     ] {
         let output = run("PS-LEDGER-GUARD", command).await?;
-        assert_eq!(output["error"], "protected_path", "{output}");
+        assert_eq!(output["error"]["code"], "protected_path", "{output}");
     }
     Ok(())
 }

@@ -6,8 +6,11 @@ use std::time::Duration;
 use tokio::time::Instant;
 use tokio_util::sync::CancellationToken;
 
-/// Why a non-public address does not open in a tab, and where such pages go.
-const NON_PUBLIC: &str = "Browser tabs open only public web addresses. Open a local server with preview_start, and hand a local file to the user with deliver_files (a page or site with output_publish). Never open either with run_command.";
+/// Why a local file or non-public address does not open in a tab, and where each goes.
+const NON_PUBLIC: &str = "Browser tabs open only public web addresses. Read a local file with read_file. Open a local server with preview_start. Hand a local file to the user with deliver_files (a page or site with output_publish). Never open a local file or server with run_command.";
+
+/// The next step after the browser refused a call it could not carry out as sent.
+const REFUSED: &str = "The browser refused this call as sent (see code). Check the tab id with browser_tabs and the arguments against the tool's schema, then retry once. If it is refused again, continue without this step and tell the user what was not done.";
 
 /// A direction to work parked on a browser hand-off hands that tab back, as the
 /// card's Done does, so the work reads the direction at its next round.
@@ -131,7 +134,8 @@ impl Client {
                     if body["error"]["code"] == "navigation_denied" {
                         json!({"status":"not_dispatched","reason":"navigation_denied","recovery":NON_PUBLIC})
                     } else {
-                        json!({"status":"not_dispatched","reason":"browser_refused"})
+                        json!({"status":"not_dispatched","reason":"browser_refused",
+                            "code":body["error"]["code"],"recovery":REFUSED})
                     }
                 }
                 Err(_) => json!({"status":"unknown","reason":"browser_host_lost"}),

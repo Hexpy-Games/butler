@@ -134,8 +134,12 @@ impl AppApplication {
         if let Some(row) = promoted {
             return Ok(row.asset);
         }
-        let download = self.download_message_file(file_id.clone()).await?;
-        self.store_wallpaper(download.bytes, Some(file_id)).await
+        let (_, bytes) = self
+            .download_message_file(file_id.clone())
+            .await?
+            .into_bytes()
+            .await?;
+        self.store_wallpaper(bytes, Some(file_id)).await
     }
 
     /// The global setting, the project's wallpaper and effective source when
@@ -224,8 +228,12 @@ impl GatewayWallpapers for AppApplication {
     ) -> ApplicationFuture<AppWallpaperAsset> {
         let this = self.clone_handle();
         Box::pin(async move {
-            let download = this.download_message_file(file_id.clone()).await?;
-            this.store_wallpaper(download.bytes, Some(file_id)).await
+            let (_, bytes) = this
+                .download_message_file(file_id.clone())
+                .await?
+                .into_bytes()
+                .await?;
+            this.store_wallpaper(bytes, Some(file_id)).await
         })
     }
     fn list_wallpapers(&self) -> ApplicationFuture<Vec<AppWallpaperAsset>> {

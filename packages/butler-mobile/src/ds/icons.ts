@@ -66,6 +66,8 @@ import Album02Icon from "@hugeicons/core-free-icons/Album02Icon";
 import Bookmark02Icon from "@hugeicons/core-free-icons/Bookmark02Icon";
 import Share08Icon from "@hugeicons/core-free-icons/Share08Icon";
 import PauseIcon from "@hugeicons/core-free-icons/PauseIcon";
+import GoBackward10SecIcon from "@hugeicons/core-free-icons/GoBackward10SecIcon";
+import GoForward10SecIcon from "@hugeicons/core-free-icons/GoForward10SecIcon";
 import UnfoldMoreIcon from "@hugeicons/core-free-icons/UnfoldMoreIcon";
 
 export const icons = {
@@ -73,6 +75,8 @@ export const icons = {
   Bookmark: Bookmark02Icon,
   Share: Share08Icon,
   Pause: PauseIcon,
+  SkipBack: GoBackward10SecIcon,
+  SkipForward: GoForward10SecIcon,
   SlidersHorizontal: SlidersHorizontalIcon,
   Palette: PaintBoardIcon,
   UserRound: UserIcon,

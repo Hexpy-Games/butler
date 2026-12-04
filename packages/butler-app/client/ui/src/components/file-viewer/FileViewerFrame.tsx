@@ -1,17 +1,25 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { appCopy } from "@/app/copy";
-import { ArrowLeft, Box, Button, ButtonContainer, IconButton, PageContainer, ScrollArea, Separator, Stack, Typo, X } from "@/butler-ds";
+import { ArrowLeft, Box, Button, ButtonContainer, IconButton, OverflowActionMenu, PageContainer, ScrollArea, Separator, Stack, Typo, X, type OverflowActionMenuItem } from "@/butler-ds";
 
 export const FILE_VIEWER_PAGE_ID = "file-viewer-page";
 
 /** Below this header width the actions show as icons (with tooltips) so name, actions and close keep one row. */
 const COMPACT_HEADER_WIDTH = 480;
+/** Below this header width, more than MAX_HEADER_CONTROLS controls fold into one ⋯ so the title keeps its width. */
+const FOLD_HEADER_WIDTH = 720;
+const MAX_HEADER_CONTROLS = 3;
+
+/** Below this header width the main action is an icon, so the title keeps its width. */
+const PRIMARY_LABEL_WIDTH = 854;
 
 export interface FileViewerAction {
   id: string;
   label: string;
   /** Names the target too ("저장하기: 릴리스-노트.md"). */
   ariaLabel?: string;
+  /** The icon button's tooltip when it says more than the label. */
+  tooltip?: string;
   icon: ReactNode;
   /** Show the icon beside the label in the wide header too. */
   labelIcon?: boolean;
@@ -20,7 +28,11 @@ export interface FileViewerAction {
   disabled?: boolean;
   /** Tooltip of a disabled labelled action: why it is unavailable. */
   disabledReason?: string;
-  run: () => void;
+  /** The header's main action: its label shows only where there is room, and it stays visible when the others fold into ⋯. */
+  primary?: boolean;
+  /** The action opens a panel at its button: whether the panel is open. */
+  expanded?: boolean;
+  run: (trigger?: HTMLElement) => void;
 }
 
 /**
@@ -34,7 +46,12 @@ export function FileViewerHeader({ title, meta, leading, actions = [], onClose, 
   onBack?: () => void;
 }) {
   const [node, ref] = useState<HTMLDivElement | null>(null);
-  const compact = useCompactHeader(node);
+  const size = useHeaderSize(node);
+  const compact = size === "compact";
+  // A compact header puts the leading control on its own line, so it takes no room here.
+  const folded = (compact || size === "narrow") && actions.length + Number(size === "narrow" && Boolean(leading)) > MAX_HEADER_CONTROLS;
+  // A disabled action keeps its button and tooltip; the ⋯ menu holds only runnable actions.
+  const shown = folded ? actions.filter((action) => action.primary || action.disabled) : actions;
   return <>
     <div ref={ref}>
       <Box paddingX="2xl" paddingY="md" data-test-class="file-viewer-header" data-compact={compact || undefined}>
@@ -46,12 +63,15 @@ export function FileViewerHeader({ title, meta, leading, actions = [], onClose, 
           </Stack>
           {compact ? null : leading}
           <ButtonContainer size={compact ? "icon-sm" : "sm"} wrap={false} shrink={false}>
-            {actions.map((action) => compact || action.iconOnly
-              ? <IconButton key={action.id} label={action.label} aria-label={action.ariaLabel ?? action.label} data-test-class={`file-viewer-${action.id}`}
-                disabled={action.disabled} onClick={action.run}>{action.icon}</IconButton>
+            {shown.map((action) => compact || action.iconOnly || (action.primary && size !== "wide")
+              ? <IconButton key={action.id} label={action.tooltip ?? action.label} aria-label={action.ariaLabel ?? action.label} data-test-class={`file-viewer-${action.id}`}
+                aria-haspopup={action.expanded === undefined ? undefined : "dialog"} aria-expanded={action.expanded}
+                disabled={action.disabled} onClick={(event) => action.run(event.currentTarget)}>{action.icon}</IconButton>
               : <Button key={action.id} size="sm" variant="outline" iconStart={action.labelIcon ? action.icon : undefined} text={action.label}
                 aria-label={action.ariaLabel} data-test-class={`file-viewer-${action.id}`}
-                disabled={action.disabled} title={action.disabled ? action.disabledReason : undefined} onClick={action.run} />)}
+                aria-haspopup={action.expanded === undefined ? undefined : "dialog"} aria-expanded={action.expanded}
+                disabled={action.disabled} title={action.disabled ? action.disabledReason : undefined} onClick={(event) => action.run(event.currentTarget)} />)}
+            {folded ? <OverflowActionMenu items={foldedActions(actions)} label={appCopy.browser.more} /> : null}
             {onClose ? <FileViewerCloseButton onClose={onClose} /> : null}
           </ButtonContainer>
         </Stack>{compact ? leading : null}</Stack>
@@ -59,6 +79,10 @@ export function FileViewerHeader({ title, meta, leading, actions = [], onClose, 
     </div>
     <Separator space="none" />
   </>;
+}
+
+function foldedActions(actions: FileViewerAction[]): OverflowActionMenuItem[] {
+  return actions.filter((action) => !action.primary && !action.disabled).map((action) => ({ icon: action.icon, label: action.label, onSelect: () => action.run() }));
 }
 
 /** Back to the chat, at the start of the open file's title row (the viewer took the whole workspace). */
@@ -71,15 +95,20 @@ export function FileViewerCloseButton({ onClose }: { onClose: () => void }) {
   return <IconButton label={appCopy.fileViewer.close} data-test-class="file-viewer-close" onClick={onClose}><X size="md" /></IconButton>;
 }
 
-function useCompactHeader(node: HTMLElement | null): boolean {
-  const [compact, setCompact] = useState(false);
+type HeaderSize = "compact" | "narrow" | "medium" | "wide";
+
+export function useHeaderSize(node: HTMLElement | null): HeaderSize {
+  const [size, setSize] = useState<HeaderSize>("wide");
   useEffect(() => {
     if (!node) return;
-    const observer = new ResizeObserver(([entry]) => setCompact(entry!.contentRect.width < COMPACT_HEADER_WIDTH));
+    const observer = new ResizeObserver(([entry]) => {
+      const width = entry!.contentRect.width;
+      setSize(width < COMPACT_HEADER_WIDTH ? "compact" : width < FOLD_HEADER_WIDTH ? "narrow" : width < PRIMARY_LABEL_WIDTH ? "medium" : "wide");
+    });
     observer.observe(node);
     return () => observer.disconnect();
   }, [node]);
-  return compact;
+  return size;
 }
 
 /** A fixed title band over the page: the row at the page's reading insets, then a hairline. */

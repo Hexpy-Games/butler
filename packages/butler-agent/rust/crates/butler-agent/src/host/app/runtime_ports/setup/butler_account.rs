@@ -9,18 +9,16 @@ use butler_gateway::gateway::{ButlerAccountRequest, GatewayApplicationError};
 use butler_log::http::{Client, Phase, Purpose, RedirectPolicy};
 use butler_platform::secure_fs;
 use butler_turn::btcc::BtccError;
-use reqwest::{Method, Response};
+use reqwest::{Method, Response, header::HeaderMap};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use tokio::sync::watch;
 
-use crate::host::build_info::dev_build;
-
-pub(crate) const DEFAULT_API_URL: &str = "https://api.butler.hexpy.games";
-const DEV_API_URL: &str = "https://butler-cloud-api-dev.hexpy-dev.workers.dev";
+use crate::host::online;
 
 pub(crate) struct ButlerAccount {
     http: Client,
+    access_headers: HeaderMap,
     pub(crate) base_url: String,
     pub(super) data: PathBuf,
     pub(super) uploads: Client,
@@ -40,23 +38,13 @@ pub(crate) struct StoredAccount {
 
 impl ButlerAccount {
     pub(crate) fn new(data_root: &Path) -> Result<Self, BtccError> {
-        let base_url = std::env::var("BUTLER_CLOUD_API_URL")
-            .ok()
-            .map(|value| value.trim().to_owned())
-            .filter(|value| !value.is_empty())
-            .unwrap_or_else(|| {
-                if dev_build() {
-                    DEV_API_URL.to_owned()
-                } else {
-                    DEFAULT_API_URL.to_owned()
-                }
-            })
-            .trim_end_matches('/')
-            .to_owned();
+        let base_url = online::cloud_api_url();
+        let access_headers = online::dev_access_headers(data_root, &base_url);
         let client = |timeout| {
             butler_log::http::external(Purpose::new("butler-cloud"))
                 .timeout(Duration::from_secs(timeout))
                 .connect_timeout(Duration::from_secs(5))
+                .default_headers(access_headers.clone())
                 .redirect(RedirectPolicy::none())
                 .build()
                 .map_err(|_| {
@@ -69,6 +57,7 @@ impl ButlerAccount {
         Ok(Self {
             http: client(10)?,
             uploads: client(60)?,
+            access_headers,
             data: data_root.to_owned(),
             base_url,
             file: data_root.join("auth/butler-account.json"),
@@ -261,6 +250,10 @@ impl ButlerAccount {
 
     pub(crate) fn base_url(&self) -> &str {
         &self.base_url
+    }
+
+    pub(crate) fn access_headers(&self) -> &HeaderMap {
+        &self.access_headers
     }
 
     pub(crate) async fn read(&self) -> Result<Option<StoredAccount>, GatewayApplicationError> {

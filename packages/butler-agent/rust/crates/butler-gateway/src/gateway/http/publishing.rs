@@ -9,7 +9,7 @@ use serde_json::{Value, json};
 
 pub(super) async fn item(
     state: &HttpState,
-    method: &Method,
+    request: Request<Body>,
     id: &str,
 ) -> Result<Response, HttpError> {
     let setup = state.application.setup()?;
@@ -27,35 +27,41 @@ pub(super) async fn item(
         .application
         .library(C::Item { id: id.clone() })
         .await?;
-    let source = source(&item)?;
-    let data = match *method {
-        Method::GET => setup.publishing(P::Preview { source }).await?,
-        Method::POST => {
-            let published = setup
-                .publishing(P::Publish {
-                    item_id: id.clone(),
-                    title: item["title"].as_str().unwrap_or_default().to_owned(),
-                    source,
+    let data = match request.method().clone() {
+        Method::GET if item["kind"] == "doc" => json!({"signed_in": true}),
+        Method::GET => {
+            setup
+                .publishing(P::Preview {
+                    source: source(&item)?,
                 })
-                .await?;
+                .await?
+        }
+        method @ (Method::POST | Method::PUT) => {
+            let body = share_body(request).await?;
+            let operation = if method == Method::POST {
+                publish_request(&item, id.clone(), &body)?
+            } else {
+                P::Access {
+                    access: access(&body["access"])?,
+                    page_id: page_id(&item)?,
+                }
+            };
+            let result = setup.publishing(operation).await?;
             state
                 .application
                 .library(C::SetPublished {
                     id,
-                    published: Some(
-                        json!({"page_id": published["page_id"], "url": published["url"]}),
-                    ),
+                    published: Some(json!({
+                        "page_id": result["page_id"], "url": result["url"], "access": result["access"],
+                    })),
                 })
                 .await?;
-            published
+            result
         }
         Method::DELETE => {
-            let page_id = item["published"]["page_id"].as_str().ok_or_else(|| {
-                HttpError::public(404, "not_published", "This item is not published.")
-            })?;
             setup
                 .publishing(P::Unpublish {
-                    page_id: page_id.to_owned(),
+                    page_id: page_id(&item)?,
                 })
                 .await?;
             state
@@ -78,6 +84,56 @@ pub(super) async fn item(
     envelope(StatusCode::OK, data)
 }
 
+fn publish_request(item: &Value, item_id: String, body: &Value) -> Result<P, HttpError> {
+    let access = match body.get("access") {
+        Some(value) => access(value)?,
+        None => "link".to_owned(),
+    };
+    let source = if item["kind"] == "doc" {
+        let html = body["html"]
+            .as_str()
+            .filter(|html| !html.is_empty())
+            .ok_or_else(not_publishable)?;
+        PublishSource::Html {
+            html: html.to_owned(),
+        }
+    } else {
+        source(item)?
+    };
+    Ok(P::Publish {
+        item_id,
+        title: item["title"].as_str().unwrap_or_default().to_owned(),
+        source,
+        access,
+    })
+}
+
+async fn share_body(request: Request<Body>) -> Result<Value, HttpError> {
+    let bytes = read_body_with_limit(request.into_body(), 25 * 1024 * 1024).await?;
+    if bytes.is_empty() {
+        return Ok(json!({}));
+    }
+    serde_json::from_slice(&bytes).map_err(|_| HttpError::invalid_json())
+}
+
+fn access(value: &Value) -> Result<String, HttpError> {
+    match value.as_str() {
+        Some(access @ ("owner" | "link")) => Ok(access.to_owned()),
+        _ => Err(HttpError::public(
+            400,
+            "invalid_request",
+            "Invalid share access.",
+        )),
+    }
+}
+
+fn page_id(item: &Value) -> Result<String, HttpError> {
+    item["published"]["page_id"]
+        .as_str()
+        .map(str::to_owned)
+        .ok_or_else(|| HttpError::public(404, "not_published", "This item is not published."))
+}
+
 fn source(item: &Value) -> Result<PublishSource, HttpError> {
     if let Some(output_id) = item["output"].as_str() {
         return Ok(PublishSource::Output {
@@ -88,7 +144,7 @@ fn source(item: &Value) -> Result<PublishSource, HttpError> {
     let file = &item["file"];
     if let (Some(mime), Some(file_id), Some(name)) = (
         file["mime_type"].as_str(),
-        file["id"].as_str(),
+        file["file_id"].as_str(),
         file["safe_name"].as_str(),
     ) && (mime == "text/html" || mime.starts_with("image/") || mime == "application/pdf")
     {
@@ -97,11 +153,11 @@ fn source(item: &Value) -> Result<PublishSource, HttpError> {
             name: name.to_owned(),
         });
     }
-    Err(HttpError::public(
-        400,
-        "not_publishable",
-        "This item can't be published.",
-    ))
+    Err(not_publishable())
+}
+
+fn not_publishable() -> HttpError {
+    HttpError::public(400, "not_publishable", "This item can't be published.")
 }
 
 pub(super) async fn route(

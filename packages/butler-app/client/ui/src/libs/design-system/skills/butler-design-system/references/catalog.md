@@ -581,6 +581,7 @@
 | Plan steps | `TodoProgressPanel` | `WorkerActivityPanel` |
 | Plans and specs on the project dashboard | `DocumentTile` |  |
 | Plans or tasks grouped by status | `KanbanBoard` |  |
+| Play video and audio artifacts with native controls | `ArtifactPreview` |  |
 | Preview an artifact in the artifact viewer or a document dialog | `ArtifactPreview` |  |
 | Progress in an icon slot (a sidebar row, a status line) | `ProgressRing` |  |
 | Progress in an icon slot (sidebar row, status line) | `ProgressRing` | `ProgressMeter` |
@@ -2960,9 +2961,10 @@ Message results, the files Butler produced in an answer: open the artifact, save
 
 `import { ArtifactPreview } from "@/butler-ds";` · stable · viewer: `?visual=design-system&page=blocks/ArtifactPreview`
 
-The artifact viewer body: exactly one of text, image or frame (PDF/HTML), or a loading/failed caption.
+The artifact viewer body shows text, an image, video, audio, a frame (PDF/HTML), or a loading or failure caption.
 
 - Use for: Preview an artifact in the artifact viewer or a document dialog
+- Use for: Play video and audio artifacts with native controls
 - Use for: Show a file as a reading page in a docked viewer (surface="page")
 - Use for: Fill a docked viewer with a page, HTML file or PDF (surface="page" fill)
 - Not for: Rendered markdown documents → `MarkdownContent`

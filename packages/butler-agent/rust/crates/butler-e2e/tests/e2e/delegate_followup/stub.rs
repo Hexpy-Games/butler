@@ -35,6 +35,7 @@ pub(crate) struct Script {
     pub routed: AtomicBool,
     pub blocked: AtomicBool,
     pub hold_revision: AtomicBool,
+    pub rejections: AtomicBool,
     pub work: Mutex<String>,
     stopped: bool,
 }
@@ -200,6 +201,27 @@ async fn reply(
     ([("content-type", "text/event-stream")], wire(item)).into_response()
 }
 fn message_step(script: &Script, step: usize) -> Value {
+    let step = if script.rejections.load(Ordering::SeqCst) {
+        match step {
+            0 => {
+                return json!({"type":"function_call","name":"start_work","arguments":{"objective":MESSAGE}});
+            }
+            1 => {
+                return json!({"type":"function_call","name":"record_work_checkpoint","arguments":{
+                    "action_updates":[],"next_step":"Verify the source","public_summary":"Started"}});
+            }
+            2 => {
+                return json!({"type":"function_call","name":"replace_work_plan","arguments":{
+                    "start_new":true,"objective":MESSAGE,"governing_refs":[],"execution_mode":"direct",
+                    "actions":[{"action_key":"research","description":"Verify the additional source","dependency_keys":[]}],"checks":["Verified"]}});
+            }
+            // Open Work keeps the turn running; close it with the ordinary
+            // plan (2), plan review (3), disposition (4) and answer (5).
+            step => step - 1,
+        }
+    } else {
+        step
+    };
     match step {
         0 if script.blocked.load(Ordering::SeqCst) => {
             json!({"type":"function_call","name":"continue_work","arguments":{"work_id":script.work.lock().unwrap().clone()}})

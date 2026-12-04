@@ -133,7 +133,7 @@ async fn general_chat_home_paths_and_rejections() -> Result<(), HarnessError> {
                 );
             }
             6 => {
-                assert_eq!(output["error"], "protected_path", "{output}");
+                assert_eq!(output["error"]["code"], "protected_path", "{output}");
                 assert_eq!(
                     std::fs::read_to_string(home.join(".ssh/authorized_keys"))?,
                     "protected directory marker"

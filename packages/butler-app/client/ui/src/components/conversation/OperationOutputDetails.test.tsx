@@ -48,6 +48,20 @@ test("run_command output shows status and output without its private JSON envelo
   });
 });
 
+test("a refused run_command shows why it did not run", () => {
+  const raw = JSON.stringify({
+    ok: false,
+    command: "cat .project-ledger/records.json",
+    cwd: "/private/worktree",
+    error: { code: "protected_path", message: "Ledger records are protected. Nothing ran.", next_action: "Use the ledger tools." },
+  });
+
+  expect(presentOperationOutput("run_command", raw, true)).toMatchObject({
+    kind: "command",
+    content: "Ledger records are protected. Nothing ran.",
+  });
+});
+
 test("unknown structured tool results never expose raw JSON", () => {
   expect(presentOperationOutput("custom_tool", JSON.stringify({
     ok: true,

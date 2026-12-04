@@ -87,21 +87,21 @@ pub(super) async fn attach(
     if artifact.revision != revision {
         return Err(source_changed("Source changed. Reload it."));
     }
-    let original = application
+    let (file, bytes) = application
         .download_message_file(artifact.file.file_id.clone())
+        .await?
+        .into_bytes()
         .await?;
-    if original.bytes.len() as u64 != original.file.size_bytes
-        || digest(&original.bytes) != revision
-    {
+    if bytes.len() as u64 != file.size_bytes || digest(&bytes) != revision {
         return Err(source_changed("Source changed. Reload it."));
     }
     application
         .upload_message_file(AppFileUpload {
             browser_tab: None,
             owner_session_id: None,
-            name: original.file.safe_name,
-            mime_type: Some(original.file.mime_type),
-            bytes: original.bytes,
+            name: file.safe_name,
+            mime_type: Some(file.mime_type),
+            bytes,
         })
         .await
 }

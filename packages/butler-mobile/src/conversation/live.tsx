@@ -8,6 +8,7 @@ import type { Problem } from "@/connection/problems";
 import type { Route } from "@/connection/route";
 import { pairingStore } from "@/connection/store";
 import type { RelayPeer } from "@/connection/tunnel/transport";
+import { clearOpenedFiles } from "@/outputs/fileAccess";
 import { clearSessionViews } from "./sessionViewCache";
 import { useLiveRoute } from "./useLiveRoute";
 
@@ -65,6 +66,7 @@ export function ConversationProvider({ children }: { children: React.ReactNode }
       if (current) {
         await pairingStore.clear(current.butlerId);
         clearSessionViews();
+        clearOpenedFiles();
       }
     } finally {
       if (revoked) setRevoked({ computerName: revoked.computerName });

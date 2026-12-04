@@ -7,6 +7,11 @@ use butler_runtime::web_access::LivePage;
 use butler_turn::btcc::{GuidedInvocation, ModelRoundToolCall, ToolExecutionError};
 use serde_json::{Value, json};
 
+/// A named tab that is not this conversation's.
+const NOT_LISTED: &str = "Use an open tab id from browser_open or browser_tabs.";
+/// The browser did not list its tabs, so no tab could be checked.
+const NO_LIST: &str = "The browser did not answer (see reason). Retry once; if it fails again, read the page by url with web_read.";
+
 /// `Ok(None)` when no open tab shows the page (the reader fetches it);
 /// `Err` is the result for a named tab that could not be read.
 pub(in crate::host::guided::tools) async fn page(
@@ -38,11 +43,25 @@ pub(in crate::host::guided::tools) async fn page(
         });
     };
     client.approval_handoff = executor;
-    let Some(tab) = find(owner, invocation, &client, named, url).await else {
-        return Ok(match named {
-            Some(_) => Err(unreadable(&json!("not_your_tab"))),
-            None => Ok(None),
-        });
+    let tab = match find(owner, invocation, &client, named, url).await {
+        Ok(Some(tab)) => tab,
+        Ok(None) => {
+            return Ok(match named {
+                Some(_) => Err(unreadable(&json!("not_your_tab"), NOT_LISTED)),
+                None => Ok(None),
+            });
+        }
+        Err(listed) => {
+            let cause = if listed["code"].is_string() {
+                &listed["code"]
+            } else {
+                &listed["reason"]
+            };
+            return Ok(match named {
+                Some(_) => Err(unreadable(cause, NO_LIST)),
+                None => Ok(None),
+            });
+        }
     };
     let read = super::grant::call(
         owner,
@@ -68,7 +87,7 @@ pub(in crate::host::guided::tools) async fn page(
             && read["reason"].is_string()
             && read["status"] != "needs_approval" =>
         {
-            Err(unreadable(&read["reason"]))
+            Err(unreadable(&read["reason"], NOT_LISTED))
         }
         _ if named.is_some() => Err(read),
         _ => Ok(None),
@@ -88,7 +107,7 @@ async fn find(
     client: &Client,
     named: Option<&str>,
     url: Option<&str>,
-) -> Option<OpenTab> {
+) -> Result<Option<OpenTab>, Value> {
     let listed = client
         .call(
             "tabs.list",
@@ -97,8 +116,10 @@ async fn find(
             invocation.cancellation,
         )
         .await;
-    let tabs = listed["tabs"]
-        .as_array()?
+    let Some(tabs) = listed["tabs"].as_array() else {
+        return Err(listed);
+    };
+    let tabs = tabs
         .iter()
         .filter(|tab| tab["holder"] != "user")
         .filter(|tab| named.is_some() || tab["profile"] != "signed_in")
@@ -111,22 +132,22 @@ async fn find(
         })
         .collect::<Vec<_>>();
     let id = match named {
-        Some(tab) => tab.trim().to_owned(),
+        Some(tab) => Some(tab.trim().to_owned()),
         None => {
             let pairs = tabs
                 .iter()
                 .map(|tab| (tab.id.clone(), tab.url.clone()))
                 .collect::<Vec<_>>();
-            owner.web_session.open_tab_for(url?, &pairs)?
+            url.and_then(|url| owner.web_session.open_tab_for(url, &pairs))
         }
     };
-    tabs.into_iter().find(|tab| tab.id == id)
+    Ok(id.and_then(|id| tabs.into_iter().find(|tab| tab.id == id)))
 }
 
-fn unreadable(reason: &Value) -> Value {
+fn unreadable(reason: &Value, recovery: &str) -> Value {
     json!({"ok":false,"error":{"code":"tab_unreadable","message":"That tab could not be read.",
         "reason":reason,
-        "recovery":"Use an open tab id from browser_open or browser_tabs."}})
+        "recovery":recovery}})
 }
 
 fn failure(message: &str) -> Value {

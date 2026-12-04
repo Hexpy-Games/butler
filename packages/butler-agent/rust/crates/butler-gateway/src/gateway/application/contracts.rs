@@ -219,7 +219,8 @@ pub struct AppFileOrigin {
 
 pub struct AppFileDownload {
     pub file: MessageFileRef,
-    pub bytes: Bytes,
+    pub content: std::fs::File,
+    pub size: u64,
 }
 
 #[derive(Clone, Debug)]

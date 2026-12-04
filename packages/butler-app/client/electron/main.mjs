@@ -2116,6 +2116,7 @@ async function openMainWindow() {
     }
     if (!nativeShellPreferences.trayEnabled || isQuitting) return;
     event.preventDefault();
+    win.webContents.send("butler:window-closed-to-tray");
     win.hide();
   });
   win.on("closed", () => {

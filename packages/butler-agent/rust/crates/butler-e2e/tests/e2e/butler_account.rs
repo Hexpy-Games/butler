@@ -12,11 +12,6 @@ async fn butler_account_01_off_by_default_makes_no_request() -> Result<(), Harne
     butler_e2e::gate!();
     let fake = FakeButlerCloud::start().await?;
     let setup = Setup::new("ACCT-01")?.env("BUTLER_CLOUD_API_URL", &fake.url);
-    std::fs::create_dir_all(setup.sandbox.data.join("gateways"))?;
-    std::fs::write(
-        setup.sandbox.data.join("gateways/app.json"),
-        json!({"config": {"butlerAccountEnabled": false}}).to_string(),
-    )?;
     let s = setup.start().await?;
     let app = AdminClient::new(s.gw.clone(), s.agent.launch.admin_credential().unwrap());
     let reply = app
@@ -125,5 +120,25 @@ async fn butler_account_02_sign_in_plan_devices_sign_out() -> Result<(), Harness
     assert_eq!(reply.data()["signed_in"], false);
     assert!(!file.exists());
     assert!(fake.seen().contains(&"POST /v1/auth/sign-out".to_owned()));
+    s.finish().await
+}
+
+#[tokio::test]
+async fn butler_account_03_dev_access_file_turns_it_on() -> Result<(), HarnessError> {
+    butler_e2e::gate!();
+    let fake = FakeButlerCloud::start().await?;
+    let setup = Setup::new("ACCT-03")?.env("BUTLER_CLOUD_API_URL", &fake.url);
+    std::fs::create_dir_all(setup.sandbox.data.join("auth"))?;
+    std::fs::write(
+        setup.sandbox.data.join("auth/cloud-dev-access.json"),
+        json!({"client_id": "id", "client_secret": "secret"}).to_string(),
+    )?;
+    let s = setup.start().await?;
+    let app = AdminClient::new(s.gw.clone(), s.agent.launch.admin_credential().unwrap());
+    let reply = app
+        .send(Method::GET, "/setup/butler-account", None, &[])
+        .await?;
+    assert_eq!(reply.status, 200);
+    assert_eq!(reply.data()["signed_in"], false);
     s.finish().await
 }

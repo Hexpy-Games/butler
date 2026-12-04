@@ -3,24 +3,24 @@
 use std::{
     collections::HashSet,
     fs::{self, File},
-    io::Read,
+    io::{Read, Write},
     path::{Path, PathBuf},
 };
 
+use butler_platform::secure_fs::MAX_RESULT_FILE_BYTES;
 use sha2::{Digest, Sha256};
 
 use super::{names, path::AllowedPaths};
 use crate::gateway::{
-    AppIdentityClock, ArtifactMaterializationRequest, ArtifactMaterializationResult,
-    GatewayApplicationError, MaterializedResponderFile,
+    AppIdentityClock, ArtifactFileCandidate, ArtifactMaterializationRequest,
+    ArtifactMaterializationResult, GatewayApplicationError, MaterializedResponderFile,
 };
 
-const MAX_BYTES: usize = 10 * 1024 * 1024;
 const MAX_FILES: usize = 12;
 
 struct PendingFile {
     origin_path: Option<String>,
-    staged: Option<PathBuf>,
+    staged: PathBuf,
     title: Option<String>,
     source_label: Option<String>,
     deliverable: bool,
@@ -58,45 +58,32 @@ pub(super) fn run(
     let mut unavailable = false;
     let mut staging = Staging(None);
     for candidate in &request.candidates {
-        // A deliverable that cannot be read (gone or refused) is reported unavailable.
+        // A gone or refused deliverable, or one over the size limit, is reported unavailable.
         let Some((path, file)) = paths.first_readable(candidate, &seen) else {
             unavailable |= candidate.deliverable && !paths.already_seen(candidate, &seen);
             continue;
         };
         seen.insert(path.clone());
-        let fallback = path
-            .file_name()
-            .and_then(|name| name.to_str())
-            .unwrap_or("attachment");
-        let source_name = if candidate.name.is_empty() {
-            fallback
-        } else {
-            &candidate.name
+        if pending.len() >= MAX_FILES {
+            continue;
+        }
+        if file.metadata().map_err(internal)?.len() > MAX_RESULT_FILE_BYTES {
+            unavailable |= candidate.deliverable;
+            continue;
+        }
+        let Some((staged, size, digest)) = stage(root, &mut staging, pending.len(), file)? else {
+            unavailable |= candidate.deliverable;
+            continue;
         };
-        let name = names::safe_name(source_name);
-        let path_string = path.to_string_lossy();
-        let mime = names::normalized_mime(
-            candidate
-                .mime_type
-                .as_deref()
-                .unwrap_or_else(|| names::mime_for_path(&path_string)),
-            &name.stored,
-        );
-        let kind = names::kind(&mime, &name.stored);
-        let (size, digest, bytes) = read_and_hash(file, pending.len() < MAX_FILES)?;
         if size == 0 && !candidate.deliverable {
             continue;
         }
+        let (name, mime) = named(candidate, &path);
+        let kind = names::kind(&mime, &name.stored);
         let key = content_key(&name.units, &mime, size, &digest);
         if !keys.insert(key) {
             continue;
         }
-        if pending.len() >= MAX_FILES {
-            continue;
-        }
-        let staged = bytes
-            .map(|bytes| stage(root, &mut staging, pending.len(), &bytes))
-            .transpose()?;
         pending.push(PendingFile {
             origin_path: candidate.origin_path.clone(),
             staged,
@@ -117,12 +104,34 @@ pub(super) fn run(
     })
 }
 
+fn named(candidate: &ArtifactFileCandidate, path: &Path) -> (names::SafeName, String) {
+    let fallback = path
+        .file_name()
+        .and_then(|name| name.to_str())
+        .unwrap_or("attachment");
+    let source_name = if candidate.name.is_empty() {
+        fallback
+    } else {
+        &candidate.name
+    };
+    let name = names::safe_name(source_name);
+    let path_string = path.to_string_lossy();
+    let mime = names::normalized_mime(
+        candidate
+            .mime_type
+            .as_deref()
+            .unwrap_or_else(|| names::mime_for_path(&path_string)),
+        &name.stored,
+    );
+    (name, mime)
+}
+
 fn stage(
     root: &Path,
     staging: &mut Staging,
     index: usize,
-    bytes: &[u8],
-) -> Result<PathBuf, GatewayApplicationError> {
+    mut file: File,
+) -> Result<Option<(PathBuf, u64, String)>, GatewayApplicationError> {
     let directory = match &staging.0 {
         Some(directory) => directory,
         None => {
@@ -133,15 +142,33 @@ fn stage(
         }
     };
     let path = directory.join(index.to_string());
-    butler_platform::secure_fs::replace_private(
+    let mut digest = Sha256::new();
+    let mut size = 0_u64;
+    let mut chunk = vec![0_u8; 64 * 1024];
+    let result = butler_platform::secure_fs::replace_private(
         &path,
-        |file| {
-            butler_platform::secure_fs::fault_write(file, bytes, "message_materialize")
-                .map_err(internal)
+        |output| {
+            loop {
+                let n = file.read(&mut chunk).map_err(internal)?;
+                if n == 0 {
+                    break;
+                }
+                size += n as u64;
+                if size > MAX_RESULT_FILE_BYTES {
+                    return Err(GatewayApplicationError::internal());
+                }
+                digest.update(&chunk[..n]);
+                output.write_all(&chunk[..n]).map_err(internal)?;
+            }
+            butler_platform::secure_fs::fault_checkpoint("message_materialize").map_err(internal)
         },
         internal,
-    )?;
-    Ok(path)
+    );
+    if size > MAX_RESULT_FILE_BYTES {
+        return Ok(None);
+    }
+    result?;
+    Ok(Some((path, size, format!("{:x}", digest.finalize()))))
 }
 
 fn publish_files(
@@ -151,22 +178,14 @@ fn publish_files(
 ) -> Result<Vec<MaterializedResponderFile>, GatewayApplicationError> {
     let mut files = Vec::with_capacity(pending.len());
     for item in pending {
-        if item.size > MAX_BYTES as u64 {
-            return Err(public(
-                413,
-                "message_file_too_large",
-                "Attachment file is too large.",
-            ));
-        }
         let id = format!("file-{}", clock.new_uuid());
         if !valid_file_id(&id) {
             return Err(GatewayApplicationError::internal());
         }
         let created_at = clock.now_iso();
-        let staged = item.staged.ok_or(GatewayApplicationError::internal())?;
         butler_platform::secure_fs::fault_checkpoint("message_materialize_publish")
             .map_err(internal)?;
-        butler_platform::secure_fs::rename(&staged, &root.join(&id)).map_err(internal)?;
+        butler_platform::secure_fs::rename(&item.staged, &root.join(&id)).map_err(internal)?;
         butler_platform::secure_fs::sync_directory(root)
             .unwrap_or(Ok(()))
             .map_err(internal)?;
@@ -200,30 +219,6 @@ fn content_key(name: &[u16], mime: &str, size: u64, digest: &str) -> Vec<u16> {
     key
 }
 
-fn read_and_hash(
-    mut file: File,
-    buffer: bool,
-) -> Result<(u64, String, Option<Vec<u8>>), GatewayApplicationError> {
-    let mut digest = Sha256::new();
-    let mut size = 0_u64;
-    let mut bytes = buffer.then(Vec::new);
-    let mut chunk = vec![0_u8; 64 * 1024];
-    loop {
-        let n = file.read(&mut chunk).map_err(internal)?;
-        if n == 0 {
-            break;
-        }
-        size += n as u64;
-        digest.update(&chunk[..n]);
-        if size > MAX_BYTES as u64 {
-            bytes = None;
-        } else if let Some(buffer) = &mut bytes {
-            buffer.extend_from_slice(&chunk[..n]);
-        }
-    }
-    Ok((size, format!("{:x}", digest.finalize()), bytes))
-}
-
 fn valid_file_id(id: &str) -> bool {
     id.len() == 41
         && id.starts_with("file-")
@@ -234,12 +229,4 @@ fn valid_file_id(id: &str) -> bool {
 
 fn internal(_: std::io::Error) -> GatewayApplicationError {
     GatewayApplicationError::internal()
-}
-fn public(status: u16, code: &str, message: &str) -> GatewayApplicationError {
-    GatewayApplicationError::Public {
-        status,
-        code: code.into(),
-        message: message.into(),
-        source: None,
-    }
 }

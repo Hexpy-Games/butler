@@ -51,10 +51,10 @@ async fn sample(access: Access) -> Result<(), HarnessError> {
         let (mut output, elapsed) =
             super::operation::observe_operation(&s, &chat, &script, &case, access).await?;
         assert_eq!(output["ok"], false);
-        assert_eq!(output["exit_code"], 1);
-        assert_eq!(output["timed_out"], false);
-        assert_eq!(output["stdout"], "");
-        assert_eq!(output["error"], "protected_path");
+        assert!(output.get("exit_code").is_none());
+        assert!(output.get("timed_out").is_none());
+        assert!(output.get("stdout").is_none());
+        assert_eq!(output["error"]["code"], "protected_path");
         assert_eq!(output["command"], case.args["command"]);
         if effect == "mutation" {
             let receipt = output
