@@ -8,6 +8,7 @@ use std::{
 
 use crate::cognition::CognitionCode;
 use serde::Serialize;
+use serde_json::Value;
 
 use crate::cognition::{CognitionError, CognitionPathEnvironment, CognitionResult};
 
@@ -64,7 +65,13 @@ pub(crate) fn read_checkpoint(
     if bytes.len() > MAX_STATE_JSON_BYTES {
         return Err(error(CognitionCode::MemoryConsolidationStateTooLarge));
     }
-    let checkpoint: Checkpoint = serde_json::from_slice(&bytes).map_err(|source| {
+    let value: Value = serde_json::from_slice(&bytes).map_err(|source| {
+        error(CognitionCode::MemoryConsolidationCheckpointInvalid).with_source(source)
+    })?;
+    if is_older_checkpoint(&value) {
+        return Ok(None);
+    }
+    let checkpoint: Checkpoint = serde_json::from_value(value).map_err(|source| {
         error(CognitionCode::MemoryConsolidationCheckpointInvalid).with_source(source)
     })?;
     if checkpoint.schema != CHECKPOINT_SCHEMA
@@ -74,6 +81,19 @@ pub(crate) fn read_checkpoint(
         return Err(error(CognitionCode::MemoryConsolidationCheckpointInvalid));
     }
     Ok(Some(checkpoint))
+}
+
+fn is_older_checkpoint(value: &Value) -> bool {
+    let is_removed_phase = |phase: &Value| {
+        matches!(
+            phase.as_str(),
+            Some("preflight" | "source_quality_aggregation")
+        )
+    };
+    value["completed_phases"]
+        .as_array()
+        .is_some_and(|phases| phases.iter().any(is_removed_phase))
+        || is_removed_phase(&value["active_phase"]["phase"])
 }
 
 pub(crate) fn write_checkpoint(

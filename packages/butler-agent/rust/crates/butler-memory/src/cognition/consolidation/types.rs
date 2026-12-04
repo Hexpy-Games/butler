@@ -11,7 +11,6 @@ pub(crate) const USAGE_RATE_SOURCE: &str = "openai_codex_rate_card_2026_05";
 #[serde(rename_all = "snake_case")]
 pub enum Phase {
     /// Route buffered feedback to its owners.
-    #[serde(alias = "preflight")]
     FeedbackTriage,
     /// Promote profile candidates and refresh the runtime projection.
     ProfileConsolidation,
@@ -19,7 +18,6 @@ pub enum Phase {
     NewChatBriefing,
     /// Extract recurring habits from new conversation evidence.
     #[serde(alias = "knowhow_revision")]
-    #[serde(alias = "source_quality_aggregation")]
     PatternExtraction,
     /// Record memory health.
     MemoryHealth,
@@ -233,25 +231,29 @@ pub(crate) struct UsageReport {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::cognition::CognitionPathEnvironment;
+    use crate::cognition::consolidation::checkpoint;
 
     // test-category: pure-logic
     #[test]
-    fn checkpoint_deserializes_removed_phase_names() {
-        let checkpoint: Checkpoint = serde_json::from_value(serde_json::json!({
+    fn checkpoint_with_removed_phases_is_discarded() {
+        let root = std::env::temp_dir().join(format!("butler-checkpoint-{}", uuid::Uuid::new_v4()));
+        let environment = CognitionPathEnvironment::default();
+        let path = checkpoint::checkpoint_path(&root, &environment, "run").unwrap();
+        let value = serde_json::json!({
             "schema": CHECKPOINT_SCHEMA,
             "run_id": "run",
             "status": "running",
             "created_at": "2026-10-01T00:00:00Z",
             "updated_at": "2026-10-01T00:00:00Z",
-            "next_phase_index": 5,
+            "next_phase_index": 8,
             "completed_phases": ["preflight", "source_quality_aggregation"],
             "errors": [],
             "rate_limit_reset_at": null
-        }))
-        .unwrap();
-        assert_eq!(
-            checkpoint.completed_phases,
-            [Phase::FeedbackTriage, Phase::PatternExtraction]
-        );
+        });
+        checkpoint::write_atomic(&path, &value).unwrap();
+        let checkpoint = checkpoint::read_checkpoint(&root, &environment, "run");
+        std::fs::remove_dir_all(root).unwrap();
+        assert_eq!(checkpoint.unwrap(), None);
     }
 }
