@@ -209,7 +209,7 @@ where
 async fn canon_online_01_shared_project() -> Result<(), HarnessError> {
     butler_e2e::gate!();
     let Some(cloud) = Cloud::start().await? else {
-        return Ok(());
+        butler_e2e::skip!("BUTLER_E2E_CLOUD_DIR not set")
     };
     let a = device(&cloud, "CANON-ONLINE-01-A", A).await?;
     let b = device(&cloud, "CANON-ONLINE-01-B", B).await?;

@@ -92,10 +92,10 @@ fn failed_commit_rolls_back_and_writer_commits_next_batch() -> Result<(), Box<dy
 #[test]
 fn failed_wal_sync_after_commit_keeps_writer() -> Result<(), Box<dyn std::error::Error>> {
     butler_e2e::gate!();
-    if !butler_platform::sqlite::wal_index_sync_supported() {
-        eprintln!("SKIPPED: this platform has no WAL-index sync implementation");
-        return Ok(());
-    }
+    butler_e2e::skip_unless!(
+        butler_platform::sqlite::wal_index_sync_supported(),
+        "no WAL-index sync on this platform"
+    );
     run("sync")
 }
 

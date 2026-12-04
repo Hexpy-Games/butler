@@ -99,9 +99,10 @@ async fn entries_with(
 #[tokio::test]
 async fn a_butler_page_reads_its_console_network_and_dom() -> Result<(), HarnessError> {
     butler_e2e::gate!();
-    if !selected() {
-        return Ok(());
-    }
+    butler_e2e::skip_unless!(
+        selected(),
+        "BUTLER_E2E_BROWSER_BACKEND is not headless or hidden-app"
+    );
     let s = setup("HEADLESS-DEVTOOLS")?.start().await?;
     let admin = admin(&s);
     let (_, url) = publish_as(&s, "Publish devtools").await?;
@@ -195,9 +196,10 @@ async fn a_butler_page_reads_its_console_network_and_dom() -> Result<(), Harness
 #[tokio::test]
 async fn a_long_page_reads_in_parts_and_says_so() -> Result<(), HarnessError> {
     butler_e2e::gate!();
-    if !selected() {
-        return Ok(());
-    }
+    butler_e2e::skip_unless!(
+        selected(),
+        "BUTLER_E2E_BROWSER_BACKEND is not headless or hidden-app"
+    );
     let s = setup("HEADLESS-DEVTOOLS-LONG")?.start().await?;
     let admin = admin(&s);
     let (_, url) = publish_as(&s, "Publish devtools long").await?;
@@ -258,9 +260,10 @@ async fn a_long_page_reads_in_parts_and_says_so() -> Result<(), HarnessError> {
 #[tokio::test]
 async fn a_preview_reads_only_its_current_document() -> Result<(), HarnessError> {
     butler_e2e::gate!();
-    if !selected() {
-        return Ok(());
-    }
+    butler_e2e::skip_unless!(
+        selected(),
+        "BUTLER_E2E_BROWSER_BACKEND is not headless or hidden-app"
+    );
     let setup = setup("HEADLESS-DEVTOOLS-PREVIEW")?.env(
         "PATH",
         std::env::var("PATH").expect("runner PATH is required"),
@@ -330,9 +333,10 @@ pub(super) const HUNG_PAGE: &str = r#"<!doctype html><meta charset="utf-8"><titl
 #[tokio::test]
 async fn a_hung_page_still_answers_for_its_console_and_network() -> Result<(), HarnessError> {
     butler_e2e::gate!();
-    if !selected() {
-        return Ok(());
-    }
+    butler_e2e::skip_unless!(
+        selected(),
+        "BUTLER_E2E_BROWSER_BACKEND is not headless or hidden-app"
+    );
     let s = setup("HEADLESS-DEVTOOLS-HUNG")?.start().await?;
     let admin = admin(&s);
     let (_, url) = publish_as(&s, "Publish devtools hung").await?;

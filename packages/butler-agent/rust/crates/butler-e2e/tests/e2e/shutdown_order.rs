@@ -187,9 +187,10 @@ async fn stop_reaps_a_hung_mcp_server_and_releases_the_instance() -> Result<(), 
 #[tokio::test]
 async fn sigterm_during_store_open_never_publishes_ready() -> Result<(), HarnessError> {
     butler_e2e::gate!();
-    if !butler_platform::process_control::SIGNALS {
-        return Ok(());
-    }
+    butler_e2e::skip_unless!(
+        butler_platform::process_control::SIGNALS,
+        "no process signals on this platform"
+    );
     let mut s = Setup::new("SHUTDOWN-STARTUP")?.start().await?;
     s.agent.terminate().await?;
     let lock = sqlite::open(s.sandbox.data.join("runtime/session-store.sqlite"))
@@ -348,9 +349,10 @@ pub(crate) async fn streaming_with_setup(setup: Setup) -> Result<(Scenario, Stri
 async fn unannounced_sigterm_has_a_deadline_even_when_storage_is_blocked()
 -> Result<(), HarnessError> {
     butler_e2e::gate!();
-    if !butler_platform::process_control::SIGNALS {
-        return Ok(());
-    }
+    butler_e2e::skip_unless!(
+        butler_platform::process_control::SIGNALS,
+        "no process signals on this platform"
+    );
     let (mut s, turn_id) = streaming_scenario("SHUTDOWN-DEADLINE").await?;
     let db = sqlite::open(s.sandbox.data.join("agent-runtime/btcc.sqlite"))
         .map_err(|e| HarnessError(e.to_string()))?;
@@ -409,9 +411,10 @@ async fn unannounced_sigterm_has_a_deadline_even_when_storage_is_blocked()
 #[tokio::test]
 async fn deadline_waits_for_an_in_progress_record_write() -> Result<(), HarnessError> {
     butler_e2e::gate!();
-    if !butler_platform::process_control::SIGNALS {
-        return Ok(());
-    }
+    butler_e2e::skip_unless!(
+        butler_platform::process_control::SIGNALS,
+        "no process signals on this platform"
+    );
     record_write_deadline("lock-wait").await?;
     record_write_deadline("stalled-rename").await
 }

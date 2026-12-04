@@ -148,9 +148,10 @@ fn assert_version(sandbox: &Sandbox) -> Result<(), HarnessError> {
 #[test]
 fn sandbox_setup_measurement() -> Result<(), HarnessError> {
     butler_e2e::gate!();
-    if !butler_e2e::e2e::config::flag("BUTLER_E2E_PERF") {
-        return Ok(());
-    }
+    butler_e2e::skip_unless!(
+        butler_e2e::e2e::config::flag("BUTLER_E2E_PERF"),
+        "perf measurement only (BUTLER_E2E_PERF=1)"
+    );
     let source = agent_binary()?; // Exclude optional compilation from setup measurements.
     let mut binaries = vec![source.clone()];
     if let Some(helper) = butler_platform::command_sandbox::FixtureInstallation::command_helper() {
