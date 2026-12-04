@@ -10,16 +10,12 @@ pub(crate) const USAGE_RATE_SOURCE: &str = "openai_codex_rate_card_2026_05";
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Phase {
-    /// Check the rate budget and the stores before starting.
-    Preflight,
     /// Route buffered feedback to its owners.
     FeedbackTriage,
     /// Promote profile candidates and refresh the runtime projection.
     ProfileConsolidation,
     /// Write the new-chat briefings.
     NewChatBriefing,
-    /// Aggregate source quality feedback.
-    SourceQualityAggregation,
     /// Extract recurring habits from new conversation evidence.
     #[serde(alias = "knowhow_revision")]
     PatternExtraction,
@@ -30,12 +26,10 @@ pub enum Phase {
 }
 
 impl Phase {
-    pub(crate) const ALL: [Self; 8] = [
-        Self::Preflight,
+    pub(crate) const ALL: [Self; 6] = [
         Self::FeedbackTriage,
         Self::ProfileConsolidation,
         Self::NewChatBriefing,
-        Self::SourceQualityAggregation,
         Self::PatternExtraction,
         Self::MemoryHealth,
         Self::MetricsSummary,
@@ -44,11 +38,9 @@ impl Phase {
     #[cfg(test)]
     pub(crate) const fn as_str(self) -> &'static str {
         match self {
-            Self::Preflight => "preflight",
             Self::FeedbackTriage => "feedback_triage",
             Self::ProfileConsolidation => "profile_consolidation",
             Self::NewChatBriefing => "new_chat_briefing",
-            Self::SourceQualityAggregation => "source_quality_aggregation",
             Self::PatternExtraction => "pattern_extraction",
             Self::MemoryHealth => "memory_health",
             Self::MetricsSummary => "metrics_summary",
@@ -234,4 +226,34 @@ pub(crate) struct UsageReport {
     #[serde(flatten)]
     pub(crate) usage: ModelUsageSummary,
     pub(crate) phases: Vec<PhaseUsageSummary>,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::cognition::CognitionPathEnvironment;
+    use crate::cognition::consolidation::checkpoint;
+
+    // test-category: pure-logic
+    #[test]
+    fn checkpoint_with_removed_phases_is_discarded() {
+        let root = std::env::temp_dir().join(format!("butler-checkpoint-{}", uuid::Uuid::new_v4()));
+        let environment = CognitionPathEnvironment::default();
+        let path = checkpoint::checkpoint_path(&root, &environment, "run").unwrap();
+        let value = serde_json::json!({
+            "schema": CHECKPOINT_SCHEMA,
+            "run_id": "run",
+            "status": "running",
+            "created_at": "2026-10-01T00:00:00Z",
+            "updated_at": "2026-10-01T00:00:00Z",
+            "next_phase_index": 8,
+            "completed_phases": ["preflight", "source_quality_aggregation"],
+            "errors": [],
+            "rate_limit_reset_at": null
+        });
+        checkpoint::write_atomic(&path, &value).unwrap();
+        let checkpoint = checkpoint::read_checkpoint(&root, &environment, "run");
+        std::fs::remove_dir_all(root).unwrap();
+        assert_eq!(checkpoint.unwrap(), None);
+    }
 }

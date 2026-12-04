@@ -393,6 +393,15 @@ async fn wiring_daily_project_page_reaches_project_chat() -> Result<(), HarnessE
                 .collect::<Vec<Value>>()
         })
         .collect();
+    assert!(
+        !data.join("cognition/know-how/index.sqlite").exists()
+            && !events.iter().any(|event| {
+                event["phase"].as_str().is_some_and(|phase| {
+                    phase.contains("knowhow") || phase.contains("source_quality")
+                })
+            }),
+        "{events:?}"
+    );
     let folds: Vec<_> = events
         .iter()
         .filter(|event| event["phase"] == "project_page")

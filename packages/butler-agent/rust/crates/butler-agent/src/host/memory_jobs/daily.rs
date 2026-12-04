@@ -7,9 +7,9 @@ use tokio_util::sync::CancellationToken;
 use butler_ledger::project_ledger::ProjectLedger;
 use butler_memory::cognition::{
     CognitionPathEnvironment, ConfiguredCycleOptions, ConfiguredCycleResult,
-    ConfiguredCycleService, CycleService, CycleStatus, KnowHowService, MemoryHealthService,
-    MemorySyncConsumer, PatternRepository, RunCycle, VectorOptimizeService,
-    active_memory_descriptor_exists, resolve_active_generation,
+    ConfiguredCycleService, CycleService, CycleStatus, MemoryHealthService, MemorySyncConsumer,
+    PatternRepository, RunCycle, VectorOptimizeService, active_memory_descriptor_exists,
+    resolve_active_generation,
 };
 use butler_memory::coordination::CognitionWriteCoordinator;
 use butler_memory::profile::ProfileService;
@@ -24,7 +24,7 @@ use crate::host::{DateParser, SystemIdentity};
 
 pub(in crate::host) struct DailyCognitionJobs {
     data_root: PathBuf,
-    paths: CognitionPathEnvironment,
+    pub(super) paths: CognitionPathEnvironment,
     coordinator: Arc<CognitionWriteCoordinator>,
     pub(in crate::host) consumer: Arc<MemorySyncConsumer>,
     phases: CyclePhases,
@@ -85,11 +85,6 @@ impl DailyCognitionJobs {
             ledger,
             date_parser,
         } = owners;
-        let knowhow = Arc::new(KnowHowService::new(
-            data_root.clone(),
-            paths.clone(),
-            coordinator.clone(),
-        ));
         let cycle_metrics = Arc::new(CycleMetrics::new(metrics));
         let briefing = Arc::new(BriefingGeneration::from_runtime(
             data_root.clone(),
@@ -118,7 +113,6 @@ impl DailyCognitionJobs {
                 rules: feedback_rules(&data_root, &paths, coordinator.clone()),
                 profile,
             }),
-            knowhow,
             health: feedback_health(&data_root, &paths, coordinator.clone()),
         };
         Self {
