@@ -11,7 +11,7 @@ pub use codes::CognitionCode;
 pub(crate) type CognitionSource = Arc<dyn Error + Send + Sync>;
 
 /// Failures of Cognition memory: registration, graph, generations, hot cache,
-/// feedback, know-how, capsules and recovery.
+/// feedback, capsules and recovery.
 ///
 /// `code()` is the persisted wire code, `message()` the user-facing text and
 /// `Display` renders `code: message`.

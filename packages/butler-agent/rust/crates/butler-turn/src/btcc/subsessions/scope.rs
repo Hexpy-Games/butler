@@ -25,13 +25,6 @@ pub(crate) enum SubsessionExecutionMode {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) struct SubsessionProjectContext {
-    pub project_id: String,
-    pub mandatory_hot_cache_refs: Vec<String>,
-    pub optional_hot_cache_refs: Vec<String>,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct SubsessionMetadata {
     pub root_session_id: Option<String>,
     pub relation_id: String,
@@ -40,8 +33,6 @@ pub(crate) struct SubsessionMetadata {
     pub execution_mode: SubsessionExecutionMode,
     pub mutation_scope: Vec<String>,
     pub allowed_tools_and_effects: Vec<String>,
-    pub recent_feedback_refs: Vec<String>,
-    pub project_context: Option<SubsessionProjectContext>,
 }
 
 // Passthrough: parse boundary validating untyped JSON into typed values.
@@ -82,8 +73,6 @@ pub(crate) fn read_subsession_metadata(
         execution_mode,
         mutation_scope,
         allowed_tools_and_effects,
-        recent_feedback_refs: string_array(object.get("recent_feedback_refs"))?,
-        project_context: read_project_context(object.get("project_context"))?,
     }))
 }
 
@@ -164,23 +153,6 @@ fn normalize_scope_path(value: &str) -> Option<String> {
             normalized.into()
         }
     })
-}
-
-// Passthrough: parse boundary validating untyped JSON into typed values.
-fn read_project_context(
-    // Passthrough: parse boundary validating untyped JSON into typed values.
-    value: Option<&Value>,
-) -> Result<Option<SubsessionProjectContext>, BtccError> {
-    let Some(value) = value else { return Ok(None) };
-    if value.is_null() {
-        return Ok(None);
-    }
-    let object = value.as_object().ok_or_else(invalid)?;
-    Ok(Some(SubsessionProjectContext {
-        project_id: optional_text(object, "project_id").ok_or_else(invalid)?,
-        mandatory_hot_cache_refs: string_array(object.get("mandatory_hot_cache_refs"))?,
-        optional_hot_cache_refs: string_array(object.get("optional_hot_cache_refs"))?,
-    }))
 }
 
 // Passthrough: parse boundary validating untyped JSON into typed values.

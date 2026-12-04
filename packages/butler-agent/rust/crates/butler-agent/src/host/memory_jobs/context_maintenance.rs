@@ -13,6 +13,7 @@ use serde_json::{Value, json};
 use tokio::task::JoinHandle;
 use tokio_util::sync::CancellationToken;
 
+use butler_memory::cognition::{CognitionPathEnvironment, prune_cycle_logs};
 use butler_runtime::context::{PruneToolOutputInput, ToolOutput};
 use butler_runtime::operations::MetricFiles;
 
@@ -121,8 +122,16 @@ impl ContextMaintenance {
                         if cancellation.is_cancelled() {
                             break;
                         }
-                        if let Err(error) =
-                            run_tick(&data_root, &tool_output, &metrics, now_ms, &day, minute).await
+                        if let Err(error) = run_tick(
+                            &data_root,
+                            &daily_cognition.paths,
+                            &tool_output,
+                            &metrics,
+                            now_ms,
+                            &day,
+                            minute,
+                        )
+                        .await
                         {
                             butler_core::diagnostic!("[context-maintenance] {error}");
                         }
@@ -206,6 +215,7 @@ async fn run_daily_jobs(
 
 pub(crate) async fn run_tick(
     data_root: &std::path::Path,
+    paths: &CognitionPathEnvironment,
     tool_output: &ToolOutput,
     metrics: &Arc<MetricFiles>,
     now_ms: i64,
@@ -235,11 +245,20 @@ pub(crate) async fn run_tick(
             .map_err(crate::host::HostError::from_error)?
             .map_err(crate::host::HostError::from_error)?;
         let metrics = Arc::clone(metrics);
-        let retained =
-            tokio::task::spawn_blocking(move || metrics.retain(now_ms as f64, 90.0 * DAY_MS))
-                .await
-                .map_err(crate::host::HostError::from_error)?
+        let root = data_root.to_owned();
+        let paths = paths.clone();
+        let today = chrono::DateTime::from_timestamp_millis(now_ms)
+            .ok_or("scheduler_intent_invalid")?
+            .date_naive();
+        let retained = tokio::task::spawn_blocking(move || {
+            let retained = metrics
+                .retain(now_ms as f64, 90.0 * DAY_MS)
                 .map_err(crate::host::HostError::from_error)?;
+            prune_cycle_logs(&root, &paths, today).map_err(crate::host::HostError::from_error)?;
+            Ok::<_, crate::host::HostError>(retained)
+        })
+        .await
+        .map_err(crate::host::HostError::from_error)??;
         Ok::<_, crate::host::HostError>((artifacts, retained))
     }
     .await;

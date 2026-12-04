@@ -33,7 +33,6 @@ pub(crate) mod generation;
 mod generation_vectors;
 pub use generation_vectors::{requeue_vectors, vectors_pending_since};
 mod graph;
-mod knowhow_store;
 mod lance_maintenance;
 mod lance_store;
 mod lexical;
@@ -73,7 +72,7 @@ pub use completion::{
 };
 pub use configured_cycle::{
     ConfiguredCycleOptions, ConfiguredCycleResult, ConfiguredCycleService, ConfiguredPhase,
-    ConfiguredPhaseExecutor, ConfiguredPhaseFuture, append_cycle_event,
+    ConfiguredPhaseExecutor, ConfiguredPhaseFuture, append_cycle_event, prune_cycle_logs,
 };
 pub use consolidation::{
     CycleEventSink, CycleService, CycleStatus, Phase, PhaseError, PhaseExecutor, RateBudget,
@@ -101,8 +100,6 @@ pub use generation::{
 };
 pub use generation_vectors::GenerationVectorAdapter;
 pub use graph::{GRAPH_BUSY_TIMEOUT, GraphProgress, JobOutcome, StageState, StageStatus};
-pub use knowhow_store::FeedbackTarget;
-pub use knowhow_store::{FeedbackResolvePort, KnowHowService};
 pub use mcp_graph::read_mcp_graph;
 pub use memory_health::{MemoryHealthReport, MemoryHealthService};
 pub use memory_recall::{

@@ -231,7 +231,7 @@ impl CycleService {
     ) -> CognitionResult<CycleResult> {
         let mut phases = cycle.phases;
         phases.push(rate_phase(
-            Phase::Preflight,
+            Phase::ALL[0],
             PhaseResultStatus::DeferredRateLimited,
             budget,
         ));
