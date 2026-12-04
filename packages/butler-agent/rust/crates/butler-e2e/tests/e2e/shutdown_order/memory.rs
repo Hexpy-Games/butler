@@ -5,9 +5,10 @@ use super::*;
 #[tokio::test]
 async fn stop_cancels_memory_before_waiting_for_blocked_turn_storage() -> Result<(), HarnessError> {
     butler_e2e::gate!();
-    if !butler_platform::process_control::SIGNALS {
-        return Ok(());
-    }
+    butler_e2e::skip_unless!(
+        butler_platform::process_control::SIGNALS,
+        "no process signals on this platform"
+    );
     let id = "SHUTDOWN-MEMORY";
     let setup = Setup::new(id)?.env("BUTLER_E2E_HOLD_MEMORY_BOOTSTRAP", "1");
     let (mut s, _) = super::streaming_with_setup(setup).await?;

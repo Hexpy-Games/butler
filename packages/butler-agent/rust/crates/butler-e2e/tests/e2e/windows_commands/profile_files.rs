@@ -168,7 +168,7 @@ async fn replay(downloads: &Path, access: Access) -> Result<(), HarnessError> {
 async fn owner_downloads_file_tool_replay_in_both_access_modes() -> Result<(), HarnessError> {
     butler_e2e::gate!();
     let Some(path) = std::env::var_os("BUTLER_E2E_DOWNLOADS_REAL_PATH") else {
-        return Ok(());
+        butler_e2e::skip!("BUTLER_E2E_DOWNLOADS_REAL_PATH not set")
     };
     for access in [Access::AskAlways, Access::FullAccess] {
         replay(Path::new(&path), access).await?;

@@ -8,7 +8,7 @@ use std::sync::atomic::Ordering;
 async fn canon_online_02_shared_work() -> Result<(), HarnessError> {
     butler_e2e::gate!();
     let Some(cloud) = Cloud::start().await? else {
-        return Ok(());
+        butler_e2e::skip!("BUTLER_E2E_CLOUD_DIR not set")
     };
     let (model, script, _server) = crate::canon_link::stub::start(false, false).await?;
     let a = device(&cloud, "CANON-ONLINE-02-A", A).await?;
