@@ -36,7 +36,7 @@ async function readFileText(url: string) {
 async function previewSource(item: LibraryItem, kind: LibraryPreviewSource["kind"], mime: string): Promise<LibraryPreviewSource> {
   const file = item.file;
   if (kind === "page") {
-    const view = await api<{ url: string; expires_at?: number }>(item.output ? `/outputs/${item.output}/view` : `${file!.url}/view`);
+    const view = await api<{ url: string; expires_at?: number }>(item.output ? `/outputs/${item.output}/view` : `/message-files/${encodeURIComponent(file!.file_id)}/view`);
     const url = new URL(view.url);
     const expiresAt = view.expires_at ?? NaN;
     if (!["http:", "https:"].includes(url.protocol) || url.origin === location.origin
