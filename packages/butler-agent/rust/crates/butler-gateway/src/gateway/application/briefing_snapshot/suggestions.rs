@@ -9,6 +9,8 @@ use super::AppNewChatBriefingReadError;
 use crate::gateway::application::message_visibility::owner_visible;
 
 const CHATS: usize = 50;
+const PROJECTS: usize = 50;
+const GROUPS: usize = 100;
 const TEXT_CHARS: usize = 600;
 const DRAWER_ITEMS: usize = 200;
 
@@ -29,6 +31,8 @@ pub struct AppSuggestionChat {
 #[derive(Clone, Debug, Default)]
 pub struct AppSuggestionContext {
     pub chats: Vec<AppSuggestionChat>,
+    pub groups: Vec<Value>,
+    pub projects: Vec<Value>,
     pub schedules: Vec<Value>,
     pub drawer_groups: Vec<Value>,
     pub drawer_items: Vec<Value>,
@@ -52,6 +56,30 @@ pub fn read_suggestion_context(
         } else {
             Vec::new()
         },
+        groups: rows(
+            &db,
+            &format!(
+                "SELECT id,title,scope_project_id FROM app_space_groups ORDER BY updated_at DESC,id LIMIT {GROUPS}"
+            ),
+            |r| {
+                Ok(
+                    json!({"id":r.get::<_, String>(0)?,"title":r.get::<_, String>(1)?,"project_id":r.get::<_, Option<String>>(2)?}),
+                )
+            },
+            [],
+        )?,
+        projects: rows(
+            &db,
+            &format!(
+                "SELECT id,display_name,status,updated_at FROM projects WHERE archived=0 ORDER BY updated_at DESC,id LIMIT {PROJECTS}"
+            ),
+            |r| {
+                Ok(
+                    json!({"id":r.get::<_, String>(0)?,"title":r.get::<_, String>(1)?,"status":r.get::<_, String>(2)?,"updated_at":day(&r.get::<_, String>(3)?)}),
+                )
+            },
+            [],
+        )?,
         schedules: rows(
             &db,
             "SELECT title,prompt_body,schedule_type,schedule_json,state,last_run_at FROM app_automations ORDER BY created_at,id",

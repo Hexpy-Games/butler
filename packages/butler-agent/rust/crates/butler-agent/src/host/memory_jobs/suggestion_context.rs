@@ -94,7 +94,7 @@ impl SuggestionContextBuilder {
         .await
         .map_err(std::io::Error::other)??;
         let work = super::briefing::project_signals(self.app_database_path.clone(), &self.ledger, self.paths.cognition_root(&self.data_root).join("consolidation")).await.map_err(std::io::Error::other)?
-            .into_iter().map(|p| json!({"project":p.display_name,"open":p.open_work_titles,"completed":p.completed_work_titles})).collect::<Vec<_>>();
+            .into_iter().map(|p| json!({"project":p.display_name,"project_id":p.id,"open":p.open_work_titles,"completed":p.completed_work_titles})).collect::<Vec<_>>();
         let earlier = self
             .patterns
             .offered_since(now - Duration::days(60))
@@ -103,6 +103,19 @@ impl SuggestionContextBuilder {
         local["since"] = since[..10].into();
         local["work"] = work.into();
         local["earlier_suggestions"] = earlier.into();
+        let projection = self
+            .profile
+            .read_runtime_profile_projection()
+            .await
+            .map_err(std::io::Error::other)?;
+        local["about_user"] = json!(projection.as_ref().map(|p| &p.about_user));
+        local["current_attention"] = json!(projection.as_ref().map(|p| &p.current_attention));
+        local["muted_topics"] = self
+            .patterns
+            .muted_topics()
+            .await
+            .map_err(std::io::Error::other)?
+            .into();
         Ok(local)
     }
 }
@@ -147,6 +160,7 @@ fn read_local(
     .unwrap_or_default();
     Ok(
         json!({"conversations":app_context.chats.iter().map(|c| conversation(c, summaries.get(&c.runtime_session_id))).collect::<Vec<_>>(),
+        "groups":app_context.groups,"projects":app_context.projects,
         "schedules":app_context.schedules,"drawer":{"groups":app_context.drawer_groups,"items":app_context.drawer_items},
         "instructions":instructions,"earlier_cards":earlier_cards}),
     )

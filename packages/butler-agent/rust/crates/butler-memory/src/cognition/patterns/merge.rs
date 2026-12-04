@@ -135,6 +135,12 @@ struct Proposal {
     title: String,
     action: ProposedAction,
     #[serde(default)]
+    topic: String,
+    #[serde(default)]
+    route: Option<Route>,
+    #[serde(default)]
+    research_brief: Option<ResearchBrief>,
+    #[serde(default)]
     lens: String,
     #[serde(default)]
     evidence: Vec<Value>,
@@ -146,72 +152,126 @@ struct Proposal {
 #[derive(Deserialize)]
 struct ProposedAction {
     title: String,
+    #[serde(default)]
     prompt: String,
     #[serde(default)]
     schedule: Option<Schedule>,
 }
 
+/// Hard bound per night; the prompt asks for the level's count.
+const MAX_CANDIDATES: usize = 3;
+/// Each research candidate becomes a background job, so it has its own bound.
+fn research_limit(level: &str) -> usize {
+    if level == "often" { 2 } else { 1 }
+}
+
+struct Shape {
+    key: String,
+    prompt: String,
+    schedule: Option<Schedule>,
+    evidence: Option<Evidence>,
+    research_brief: Option<ResearchBrief>,
+}
+
+fn shape(store: &PatternStore, used: &mut HashSet<String>, p: &Proposal) -> Option<Shape> {
+    let mut shape = Shape {
+        key: String::new(),
+        prompt: String::new(),
+        schedule: None,
+        evidence: None,
+        research_brief: None,
+    };
+    match p.kind.as_str() {
+        "schedule" => {
+            let pattern = store.patterns.iter().find(|pattern| {
+                Some(&pattern.id) == p.pattern_id.as_ref() && pattern.proposed_at.is_none()
+            })?;
+            let schedule = p.action.schedule.as_ref()?;
+            if p.action.prompt.trim().is_empty()
+                || !matches!(schedule.r#type.as_str(), "daily" | "weekdays")
+                || !valid_time(&schedule.time)
+                || !used.insert(pattern.id.clone())
+            {
+                return None;
+            }
+            shape.key = pattern.id.clone();
+            shape.prompt = p.action.prompt.clone();
+            shape.schedule = Some(schedule.clone());
+            shape.evidence = Some(pattern.evidence.clone());
+            return Some(shape);
+        }
+        "once" if !p.action.prompt.trim().is_empty() => shape.prompt = p.action.prompt.clone(),
+        "research" => {
+            let brief = p.research_brief.as_ref()?;
+            if brief.brief.trim().is_empty() || brief.returns.trim().is_empty() {
+                return None;
+            }
+            shape.research_brief = Some(brief.clone());
+        }
+        "check_in" | "resume_project" => {}
+        _ => return None,
+    }
+    shape.key = format!("{}_{}", p.kind, uuid::Uuid::new_v4());
+    Some(shape)
+}
+
 /// Valid candidates (at most three), each with the item the reviewer reads.
-pub(super) fn candidates(store: &PatternStore, values: Vec<Value>) -> Vec<(Candidate, Value)> {
+pub(super) fn candidates(
+    store: &PatternStore,
+    values: Vec<Value>,
+    level: &str,
+    places: &super::route::Places,
+) -> Vec<(Candidate, Value)> {
     let mut candidates = Vec::new();
     let mut used = HashSet::new();
+    let mut research = 0;
     for value in values {
         let Ok(p) = serde_json::from_value::<Proposal>(value) else {
             continue;
         };
         if p.message.trim().is_empty()
             || p.title.trim().is_empty()
+            || p.topic.trim().is_empty()
             || p.action.title.trim().is_empty()
-            || p.action.prompt.trim().is_empty()
         {
             continue;
         }
-        let (key, schedule, evidence) = match p.kind.as_str() {
-            "schedule" => {
-                let Some(pattern) = store.patterns.iter().find(|pattern| {
-                    Some(&pattern.id) == p.pattern_id.as_ref() && pattern.proposed_at.is_none()
-                }) else {
-                    continue;
-                };
-                let Some(schedule) = p.action.schedule else {
-                    continue;
-                };
-                if !matches!(schedule.r#type.as_str(), "daily" | "weekdays")
-                    || !valid_time(&schedule.time)
-                    || !used.insert(pattern.id.clone())
-                {
-                    continue;
-                }
-                (
-                    pattern.id.clone(),
-                    Some(schedule),
-                    Some(pattern.evidence.clone()),
-                )
-            }
-            "once" => (format!("once_{}", uuid::Uuid::new_v4()), None, None),
-            _ => continue,
+        let Some(shape) = shape(store, &mut used, &p) else {
+            continue;
         };
-        let item = json!({"id":key,"kind":p.kind,"lens":p.lens,"message":p.message,
-            "title":p.title,"action":{"title":p.action.title,"prompt":p.action.prompt,"schedule":schedule},
-            "evidence":p.evidence,"related_existing":p.related_existing,"what_is_new":p.what_is_new});
+        if shape.research_brief.is_some() {
+            if research == research_limit(level) {
+                continue;
+            }
+            research += 1;
+        }
+        let route = places.resolve(p.route);
+        let item = json!({"id":shape.key,"kind":p.kind,"lens":p.lens,"topic":p.topic,
+            "route":route,"message":p.message,"title":p.title,
+            "action":{"title":p.action.title,"prompt":shape.prompt,"schedule":shape.schedule},
+            "research_brief":shape.research_brief,"evidence":p.evidence,
+            "related_existing":p.related_existing,"what_is_new":p.what_is_new});
         candidates.push((
             Candidate {
-                pattern_id: key,
+                pattern_id: shape.key,
                 state: "pending".into(),
                 title: p.title,
                 message: p.message,
+                topic: p.topic,
+                route,
                 action: Action {
                     kind: p.kind,
                     title: p.action.title,
-                    prompt: p.action.prompt,
-                    schedule,
+                    prompt: shape.prompt,
+                    schedule: shape.schedule,
                     deliver_to: "chats".into(),
+                    research_brief: shape.research_brief,
                 },
-                evidence,
+                evidence: shape.evidence,
             },
             item,
         ));
-        if candidates.len() == 3 {
+        if candidates.len() == MAX_CANDIDATES {
             break;
         }
     }

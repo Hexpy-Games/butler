@@ -32,7 +32,7 @@ pub(super) async fn command(
             let bundle_id = id(path, "/memory/pattern-proposals/")?;
             let bytes = read_body_with_limit(request.into_body(), 4096).await?;
             let input: Decision = serde_json::from_slice(&bytes).map_err(|_| invalid())?;
-            if !matches!(input.decision.as_str(), "accepted" | "declined")
+            if !matches!(input.decision.as_str(), "accepted" | "declined" | "muted")
                 || input.pattern_id.is_empty()
             {
                 return Err(invalid());

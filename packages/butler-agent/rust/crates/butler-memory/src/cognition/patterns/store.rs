@@ -29,11 +29,40 @@ impl PatternRepository {
             .flat_map(|b| {
                 b.candidates.iter().map(move |c| {
                     json!({"date":b.created_at.format("%Y-%m-%d").to_string(),
-                "kind":c.action.kind,"title":c.title,"message":c.message,"action":c.action.title,"answer":c.state})
+                "kind":c.action.kind,"topic":c.topic,"title":c.title,"message":c.message,"action":c.action.title,"answer":c.state})
                 })
             })
             .collect())
     }
+    /// Topics the user muted, oldest first.
+    pub async fn muted_topics(&self) -> Result<Vec<String>, PatternError> {
+        Ok(self
+            .load()
+            .await?
+            .muted_topics
+            .into_iter()
+            .map(|m| m.topic)
+            .collect())
+    }
+
+    /// Lets Butler bring a muted topic up again; NotFound when it was not muted.
+    pub async fn unmute(
+        &self,
+        topic: String,
+        expected: u64,
+        cancellation: &CancellationToken,
+    ) -> Result<(), PatternError> {
+        self.mutate(expected, cancellation, move |s| {
+            let count = s.muted_topics.len();
+            s.muted_topics.retain(|m| m.topic != topic);
+            if s.muted_topics.len() == count {
+                return Err(PatternError::NotFound);
+            }
+            Ok(())
+        })
+        .await
+    }
+
     /// Bind the repository to the data root and its write coordinator.
     pub fn new(root: PathBuf, coordinator: Arc<CognitionWriteCoordinator>) -> Self {
         Self {
@@ -162,7 +191,7 @@ impl PatternRepository {
         now: DateTime<Utc>,
         cancellation: &CancellationToken,
     ) -> Result<(), PatternError> {
-        if !matches!(decision.as_str(), "accepted" | "declined") {
+        if !matches!(decision.as_str(), "accepted" | "declined" | "muted") {
             return Err(PatternError::InvalidDecision);
         }
         self.mutate(expected, cancellation, move |s| {
@@ -175,9 +204,24 @@ impl PatternRepository {
             if candidate.state != "pending" {
                 return Err(PatternError::Conflict);
             }
-            candidate.state = decision.clone();
-            if decision == "declined" && s.patterns.iter().any(|p| p.id == pattern) {
-                remove(s, &pattern, "declined", now)?;
+            let muted = decision == "muted";
+            if muted && candidate.topic.trim().is_empty() {
+                return Err(PatternError::InvalidDecision);
+            }
+            candidate.state = if muted {
+                "declined".into()
+            } else {
+                decision.clone()
+            };
+            let topic = candidate.topic.clone();
+            if muted && !s.muted_topics.iter().any(|m| m.topic == topic) {
+                s.muted_topics.push(MutedTopic {
+                    topic,
+                    muted_at: now,
+                });
+            }
+            if decision != "accepted" && s.patterns.iter().any(|p| p.id == pattern) {
+                remove(s, &pattern, &decision, now)?;
             }
             Ok(())
         })

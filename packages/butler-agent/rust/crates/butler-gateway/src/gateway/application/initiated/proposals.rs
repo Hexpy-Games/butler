@@ -41,7 +41,7 @@ impl AppApplication {
                     }
                     let text = candidates
                         .iter()
-                        .filter(|c| c["state"] == "pending")
+                        .filter(|c| c["state"] == "pending" && c["action"]["kind"] != "research")
                         .filter_map(|c| c["message"].as_str())
                         .filter(|m| !m.trim().is_empty())
                         .collect::<Vec<_>>()
@@ -49,6 +49,12 @@ impl AppApplication {
                     if text.is_empty() {
                         continue;
                     }
+                    let candidates = candidates
+                        .into_iter()
+                        .filter(|c| {
+                            matches!(c["action"]["kind"].as_str(), Some("once" | "schedule"))
+                        })
+                        .collect::<Vec<_>>();
                     let mut panel =
                         json!({"kind":"pattern_proposal","bundle_id":id,"candidates":candidates});
                     redact(&mut panel);
@@ -96,6 +102,7 @@ impl AppApplication {
             ));
         }
         let schedule = candidate["action"]["kind"] == "schedule";
+        let once = candidate["action"]["kind"] == "once";
         let prompt = candidate["action"]["prompt"]
             .as_str()
             .unwrap_or_default()
@@ -126,14 +133,19 @@ impl AppApplication {
                 return Err(error);
             }
         };
+        let state = if decision == "accepted" {
+            "accepted"
+        } else {
+            "declined"
+        };
         self.update_proposal_panel(
             bundle_id.clone(),
             pattern_id.clone(),
-            decision.clone(),
+            state.into(),
             automation.clone(),
         )
         .await?;
-        if decision == "accepted" && !schedule {
+        if decision == "accepted" && once {
             response["turn_id"] =
                 json!(self.run_suggestion(&bundle_id, &pattern_id, prompt).await?);
         }

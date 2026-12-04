@@ -160,7 +160,7 @@ const WORK: &str = "Gather the recipes from our chats into one drawer group.";
 fn once_responder(request: &Value) -> Option<ResponseRecord> {
     if patterns::task(request)["task"] == "pattern_proposal" {
         return Some(title_response(
-            &json!({"candidates":[{"lens":"productivity","kind":"once","message":ONCE,
+            &json!({"candidates":[{"lens":"productivity","kind":"once","topic":"Recipes","message":ONCE,
             "title":"Gather recipes","action":{"title":"Recipe group","prompt":WORK}}]})
             .to_string(),
         ));
@@ -217,5 +217,45 @@ async fn once_suggestion_runs_in_chat_and_later_turns_read_it() -> Result<(), Ha
         last.contains(ONCE) && last.contains("The user's answer: accepted"),
         "{last}"
     );
+    s.finish().await
+}
+
+#[tokio::test]
+async fn check_in_routes_keep_known_chats_and_fall_back_to_general() -> Result<(), HarnessError> {
+    butler_e2e::gate!();
+    let s = patterns::setup("SS3-CHECK-IN-ROUTES").await?;
+    let response =
+        s.gw.post("/sessions", json!({"title":"Garden log","kind":"chat"}))
+            .await?;
+    assert_eq!(response.status, 201, "{}", response.text);
+    let chat = response.data()["session"]["id"].clone();
+    patterns::seed(&s, 0, 8)?;
+    patterns::enable(&s).await?;
+    s.provider()?.set_chat_responder(|request| {
+        let task = patterns::task(request);
+        if task["task"] != "pattern_proposal" {
+            return patterns::responder(request);
+        }
+        let garden = task["context"]["conversations"].as_array()?.iter()
+            .find(|chat| chat["title"] == "Garden log")?;
+        Some(title_response(&json!({"candidates":[
+            {"kind":"check_in","topic":"Garden","route":{"to":"chat","id":garden["id"]},
+             "message":"How is the garden coming along?","title":"Garden check-in","action":{"title":"Garden check-in"}},
+            {"kind":"check_in","topic":"Reading","route":{"to":"chat","id":"chat-not-in-context"},
+             "message":"How is your reading going?","title":"Reading check-in","action":{"title":"Reading check-in"}}
+        ]}).to_string()))
+    });
+    let store = patterns::run(&s).await?;
+    let candidates = &store["bundles"][0]["candidates"];
+    assert_eq!(candidates[0]["route"], json!({"to":"chat","id":chat}));
+    assert_eq!(candidates[1]["route"], json!({"to":"here"}));
+    let row = proposal(&s).await?;
+    assert_eq!(
+        row["text"],
+        "How is the garden coming along?
+
+How is your reading going?"
+    );
+    assert_eq!(row["initiated"]["panel"]["candidates"], json!([]));
     s.finish().await
 }

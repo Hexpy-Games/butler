@@ -1,6 +1,7 @@
 //! Incremental consolidation-owned habit notes. No idle worker or model tools.
 mod merge;
 mod prompt;
+mod route;
 mod service;
 mod store;
 mod types;
@@ -36,7 +37,7 @@ pub enum PatternError {
     /// The durable notes have an unsupported schema.
     InvalidStore,
     #[error("Invalid proposal decision")]
-    /// Only acceptance and decline are supported.
+    /// Only accept, decline and mute are supported.
     InvalidDecision,
     #[error("Pattern operation failed: {0}")]
     /// An existing source, provider or storage port failed.
