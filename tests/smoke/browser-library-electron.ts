@@ -46,6 +46,15 @@ try {
   ]);
   await app.send("Publish a second document"); await app.delivered();
   await waitBrowser(() => app.page.expression("document.querySelectorAll('[data-library-kind=artifact] [data-library-card]').length===3 && document.querySelector('[data-library-kind=artifact]').textContent.includes('Live Library')"), "Library reflects committed documents and output without polling");
+  await waitBrowser(() => app.page.expression(`(() => {
+    const cards = [...document.querySelectorAll('[data-library-kind=artifact] [data-library-card]')];
+    return cards.length === 3 && cards.every(card => card.querySelector('img[src^="data:image/jpeg"]'));
+  })()`), "artifact cards show JPEG previews");
+  const documentPictures = await app.page.expression<string[]>(`[...document.querySelectorAll(
+    '[data-library-kind=artifact] [data-library-item^=document-] [data-library-card] img'
+  )].map(image => image.src)`);
+  assert.equal(documentPictures.length, 2);
+  assert.notEqual(documentPictures[0], documentPictures[1], "the two documents have different previews");
   assert.deepEqual(await app.page.expression("[...document.querySelectorAll('[data-library-kind]')].map(n=>n.dataset.libraryKind)"), ["scrap", "artifact", "bookmark"]);
   for (const query of ["청자", "cafe", "図書館"]) {
     await fill('[aria-label="Search the library"]', query);

@@ -204,8 +204,8 @@ async function matrix(group: string) {
     await app.settings(language, theme, width); await library();
     const prefix = `${language}-${theme}-${width}`;
     await app.shot(`${prefix}-main`);
-    await waitBrowser(() => app.page.expression("document.querySelector('[data-library-kind=artifact] [data-library-card]')!==null"), "document preview loaded");
-    const documentGap = await app.page.expression<number>("(()=>{const c=document.querySelector('[data-library-kind=artifact] [data-library-card]'),tag=c.querySelector('[data-kind=document] [data-tone=neutral]'),line=c.querySelector('[data-kind=document] [aria-hidden=true] span');return line.getBoundingClientRect().top-tag.getBoundingClientRect().bottom})()");
+    await waitBrowser(() => app.page.expression("Boolean(document.querySelector('[data-library-kind=artifact] [data-library-card]')?.querySelector('[data-clear-top] img'))"), "document preview loaded");
+    const documentGap = await app.page.expression<number>("(()=>{const c=document.querySelector('[data-library-kind=artifact] [data-library-card]'),tag=c.querySelector('[data-clear-top] [data-tone=neutral]'),img=c.querySelector('[data-clear-top] img');return img.getBoundingClientRect().top-tag.getBoundingClientRect().bottom})()");
     assert.ok(documentGap >= 0, `document kind badge clears preview: ${documentGap}`);
     const layouts = await app.page.expression<{ columns: number; overflow: boolean }[]>(`[...document.querySelectorAll('[data-library-kind] [data-columns]')].map(n=>({columns:getComputedStyle(n).gridTemplateColumns.split(' ').length,overflow:n.scrollWidth>n.clientWidth+1}))`);
     assert.ok(layouts.length > 0);
