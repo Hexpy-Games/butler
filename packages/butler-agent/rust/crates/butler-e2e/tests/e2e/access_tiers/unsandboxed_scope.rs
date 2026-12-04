@@ -10,6 +10,8 @@ use butler_e2e::e2e::{
 use serde_json::{Value, json};
 use std::{path::Path, sync::Arc, time::Duration};
 
+mod data_ledger;
+
 const SECRET: &str = "scope-secret-marker";
 const REASON: &str = "authority.unsandboxedReason";
 
@@ -124,8 +126,28 @@ async fn submit(
     form: &Form,
     effect: &str,
 ) -> Result<(String, Value), HarnessError> {
-    script.rounds.lock().unwrap().insert(prompt.into(), vec![call(prompt, "run_command",
-        &json!({"command":form.command,"cwd":form.cwd,"summary":"Run step","state_effect":effect}))]);
+    submit_args(
+        s,
+        chat,
+        script,
+        prompt,
+        json!({"command":form.command,"cwd":form.cwd,"summary":"Run step","state_effect":effect}),
+    )
+    .await
+}
+
+async fn submit_args(
+    s: &Scenario,
+    chat: &str,
+    script: &Script,
+    prompt: &str,
+    args: Value,
+) -> Result<(String, Value), HarnessError> {
+    script
+        .rounds
+        .lock()
+        .unwrap()
+        .insert(prompt.into(), vec![call(prompt, "run_command", &args)]);
     let turn = s.gw.say_turn(chat, prompt).await?;
     let state =
         s.gw.wait_turn(
