@@ -8,6 +8,8 @@ use std::io::{Read, Write};
 use std::iter;
 use zeroize::Zeroizing;
 
+const AGE_V1_HEADER: &[u8] = b"age-encryption.org/v1\n";
+
 /// The shortest new password, in characters: a password-protected file can be
 /// attacked offline, slowed only by scrypt.
 pub const MIN_PASSWORD_CHARS: usize = 12;
@@ -46,6 +48,12 @@ pub(super) fn check_new_password(password: &SecretText) -> Result<(), VaultError
         return Err(VaultError::WeakPassword);
     }
     Ok(())
+}
+
+impl super::ProductVault {
+    pub fn is_sealed_blob(bytes: &[u8]) -> bool {
+        bytes.starts_with(AGE_V1_HEADER)
+    }
 }
 
 /// Encrypts to every recipient; age refuses an empty list.

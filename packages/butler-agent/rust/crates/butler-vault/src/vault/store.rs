@@ -108,6 +108,22 @@ impl Vault {
         self.with_key(|key| self.read_with(key))
     }
 
+    /// Seals bytes in age format to the current vault recipients.
+    pub fn seal_blob(&self, plain: &[u8]) -> Result<Vec<u8>, VaultError> {
+        if !self.exists()? {
+            return Err(VaultError::Absent);
+        }
+        cipher::seal_to(&self.read()?.recipients, plain)
+    }
+
+    /// Opens an age blob with the device key in memory.
+    pub fn open_blob(&self, sealed: &[u8]) -> Result<Vec<u8>, VaultError> {
+        if !self.exists()? {
+            return Err(VaultError::Absent);
+        }
+        self.with_key(|key| Ok(cipher::open_with(key.identity(), sealed)?.to_vec()))
+    }
+
     /// One item's secret; `None` when there is no such item.
     pub fn get(&self, id: &str) -> Result<Option<SecretText>, VaultError> {
         Ok(self
