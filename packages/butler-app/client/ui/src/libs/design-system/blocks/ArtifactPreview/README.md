@@ -11,6 +11,10 @@ stay consistent with Butler surfaces.
 clipped part: the frame takes exactly that size and the preview scrolls when
 it is larger.
 
+`ArtifactPreviewVideo` and `ArtifactPreviewAudio` show native controls and
+wait for the user to start playback. Video height is bounded by the available
+viewport height.
+
 ## Surfaces
 
 - `surface="card"` (default): a bordered box with its own scroll and height

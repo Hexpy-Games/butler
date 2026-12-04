@@ -147,7 +147,7 @@ jobs:
 
   linux-canon-online:
     needs: [changes, linux-archive]
-    if: always() && !cancelled() && needs.changes.result == 'success' && needs.changes.outputs.tier == 'integration' && fromJSON(needs.changes.outputs.jobs)['linux-canon-online']
+    if: always() && !cancelled() && needs.changes.result == 'success' && needs.changes.outputs.tier == 'integration' && fromJSON(needs.changes.outputs.jobs)['linux-canon-online'] && needs.linux-archive.result != 'failure'
     name: Canon online E2E (real butler-cloud Worker)
     runs-on: ubuntu-24.04
     timeout-minutes: 20

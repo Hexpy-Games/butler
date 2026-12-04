@@ -464,11 +464,11 @@ async fn general_clear_preserves_outputs_and_routes_deferred_answers() -> Result
         stable_artifacts(archived_again.data()),
         stable_artifacts(kept.data())
     );
-    let deleted = s.gw.delete(&format!("/sessions/{archive}")).await?;
+    let path = format!("/sessions/{archive}?permanent=true");
+    let deleted = s.gw.delete(&path).await?;
     assert_eq!(deleted.status, 200, "{}", deleted.text);
     s.turn("general", "Again").await?;
-    let revised = s.gw.get("/artifacts?session_id=general").await?;
-    let revised_cards = output_cards(revised.data());
+    let revised_cards = output_cards(s.gw.get("/artifacts?session_id=general").await?.data());
     assert_eq!(revised_cards.len(), 1);
     assert_eq!(revised_cards[0]["id"], fresh_cards[0]["id"]);
     drop(db);

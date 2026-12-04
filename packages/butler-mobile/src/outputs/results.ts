@@ -1,58 +1,40 @@
 import type { ConversationMessage, MessageFileRef, SessionArtifactSummary } from "../../../butler-protocol/src/index.ts";
-export type ViewMode = "image" | "markdown" | "text" | "pdf" | "html" | "unsupported";
+import { extension, fileViewMode } from "./fileTypes";
+
+export type ResultArtifact = SessionArtifactSummary & { mime_type?: string };
 export type ResultTarget =
   | { kind: "image"; path: string; name?: string; title: string }
-  | { kind: "file"; id: string; name: string; title: string; type?: string }
+  | { kind: "file"; id: string; name: string; title: string; type?: string; mime?: string }
   | { kind: "output"; id: string; title: string }
   | { kind: "doc"; id: string; title: string }
   | { kind: "url"; url: string; title: string };
-export type ViewerParams = { kind: "file" | "output" | "doc" | "url"; id: string; title: string; name?: string; type?: string };
-
-const IMAGE_EXTENSIONS = [".png", ".jpg", ".jpeg", ".webp", ".gif", ".svg"];
-const TEXT_EXTENSIONS = [".csv", ".json", ".log", ".md", ".txt", ".tsv", ".xml", ".yaml", ".yml"];
-const CODE_EXTENSIONS = [".css", ".go", ".java", ".js", ".jsx", ".kt", ".py", ".rs", ".ts", ".tsx"];
-
-export function extension(value?: string): string {
-  const name = value?.trim().toLocaleLowerCase("en-US").split(/[/\\]/u).pop() ?? "";
-  const index = name.lastIndexOf(".");
-  return index >= 0 ? name.slice(index) : "";
-}
-
-export function fileViewMode(name: string, kind?: string): ViewMode {
-  const ext = extension(name);
-  if (kind === "image" || IMAGE_EXTENSIONS.includes(ext)) return "image";
-  if ([".html", ".htm"].includes(ext)) return "html";
-  if (ext === ".pdf" || kind === "report") return "pdf";
-  if (ext === ".md") return "markdown";
-  if (kind === "code" || kind === "csv_file" || kind === "table_file" || kind === "document"
-    || TEXT_EXTENSIONS.includes(ext) || CODE_EXTENSIONS.includes(ext)) return "text";
-  return "unsupported";
-}
+export type ViewerParams = { kind: "file" | "output" | "doc" | "url"; id: string; title: string; name?: string; type?: string; mime?: string };
 
 export function artifactName(a: SessionArtifactSummary): string {
   return [a.source_label, a.safe_path_label, a.title].find(name => extension(name ?? undefined)) ?? a.title;
 }
 
-export function artifactTarget(a: SessionArtifactSummary): ResultTarget | null {
+export function artifactTarget(a: ResultArtifact): ResultTarget | null {
   if (a.kind === "web") return { kind: "output", id: a.id, title: a.title };
   if (a.kind === "doc") return { kind: "doc", id: a.id, title: a.title };
   if (!a.file_id) return null;
-  if (fileViewMode(artifactName(a), a.kind) === "image") {
+  if (fileViewMode(artifactName(a), a.kind, a.mime_type) === "image") {
     return { kind: "image", path: `/message-files/${encodeURIComponent(a.file_id)}`, name: artifactName(a), title: a.title };
   }
-  return { kind: "file", id: a.file_id, name: artifactName(a), title: a.title, type: a.kind };
+  return { kind: "file", id: a.file_id, name: artifactName(a), title: a.title, type: a.kind,
+    ...(a.mime_type !== undefined ? { mime: a.mime_type } : {}) };
 }
 
-export function fileArtifact(file: MessageFileRef): SessionArtifactSummary {
+export function fileArtifact(file: MessageFileRef): ResultArtifact {
   return {
     id: `artifact-${file.file_id}`, file_id: file.file_id, title: file.safe_name,
     kind: file.kind === "image" ? "image" : "file", safe_path_label: file.safe_name,
-    source_label: file.source_label, deliverable: file.deliverable, url: file.url,
+    source_label: file.source_label, deliverable: file.deliverable, url: file.url, mime_type: file.mime_type,
     signed_url: file.signed_url, size_bytes: file.size_bytes, created_at: file.created_at, open_action: "route",
   };
 }
 
-export function messageResults(message: Pick<ConversationMessage, "artifacts" | "attachments">): SessionArtifactSummary[] {
+export function messageResults(message: Pick<ConversationMessage, "artifacts" | "attachments">): ResultArtifact[] {
   const attachments = message.attachments ?? [];
   const legacy = attachments.every(x => x.source_label == null);
   return (message.artifacts?.length ? message.artifacts : attachments.map(fileArtifact)).filter(a => legacy || a.deliverable);
@@ -88,7 +70,7 @@ export function viewerParams(t: Exclude<ResultTarget, { kind: "image" }>): Viewe
 
 export function paramsTarget(p: ViewerParams): Exclude<ResultTarget, { kind: "image" }> {
   if (p.kind === "url") return { kind: "url", url: p.id, title: p.title };
-  if (p.kind === "file") return { kind: "file", id: p.id, title: p.title, name: p.name!, type: p.type };
+  if (p.kind === "file") return { kind: "file", id: p.id, title: p.title, name: p.name!, type: p.type, mime: p.mime };
   return { kind: p.kind, id: p.id, title: p.title };
 }
 

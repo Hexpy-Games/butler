@@ -523,7 +523,6 @@ export interface MobileCopy {
     computer: string;
     notifications: string;
     notificationsFailed: string;
-    notificationsSignIn: string;
     notificationsAllow: string;
     notificationsPermissionFooter: string;
     notificationsKindsTitle: string;
@@ -538,7 +537,7 @@ export interface MobileCopy {
     applyUpdateBody: string;
     version: (version: string, build?: string) => string;
   };
-  outputs: { share: string; shareFailed: string; loadFailed: string; unsupported: string; savedToLibrary: string; saveFailed: string };
+  outputs: { share: string; shareFailed: string; loadFailed: string; unsupported: string; savedToLibrary: string; saveFailed: string; openElsewhere: string; play: string; pause: string; back10: string; forward10: string };
   library: { changeFailed: string };
   automations: { nextRun: string; lastRun: string; deleteFailed: string; edit: string; allRuns: string };
   browserLive: { screen: string; keyboard: string; connecting: string; ended: string; failed: string };

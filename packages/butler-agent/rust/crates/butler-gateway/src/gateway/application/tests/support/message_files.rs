@@ -18,7 +18,7 @@ impl AppMessageFileStorage for Materializer {
     fn prepare_uploaded(&self, _: AppMessageFileSnapshot) -> ApplicationFuture<()> {
         Box::pin(async { Err(GatewayApplicationError::internal()) })
     }
-    fn read_original(&self, _: AppMessageFileSnapshot) -> ApplicationFuture<bytes::Bytes> {
+    fn open_original(&self, _: AppMessageFileSnapshot) -> ApplicationFuture<(std::fs::File, u64)> {
         Box::pin(async { Err(GatewayApplicationError::internal()) })
     }
 }

@@ -12,6 +12,15 @@ export type TunnelRequest = { target: "api" | "content"; method: string; path: s
 export type TunnelResponse = { status: number; headers: Record<string, string>; reader: ByteReader };
 
 const MAX_REQUEST_BYTES = 67_108_864;
+const DEV_RELAY_HOST = "butler-cloud-api-dev.hexpy-dev.workers.dev";
+
+/** Cloudflare Access service-token headers for the locked dev relay; only a dev bundle built with the owner's .env.local has them. */
+function devAccessHeaders(address: string): Record<string, string> {
+  const id = process.env.EXPO_PUBLIC_BUTLER_DEV_ACCESS_ID;
+  const secret = process.env.EXPO_PUBLIC_BUTLER_DEV_ACCESS_SECRET;
+  if (!__DEV__ || !id || !secret || new URL(address).host !== DEV_RELAY_HOST) return {};
+  return { "CF-Access-Client-Id": id, "CF-Access-Client-Secret": secret };
+}
 
 class RecordStream {
   private readonly decoder = new RecordDecoder();
@@ -67,7 +76,7 @@ export async function tunnelRequest(peer: RelayPeer, request: TunnelRequest): Pr
   const bytes = concat(...[message, ...(request.body ? sealBody(bodyKey, request.body) : [])].map(frame));
   if (bytes.length > MAX_REQUEST_BYTES) throw new GatewayError(413, "too_large", "too_large");
   const response = await expoFetch(`${peer.address}/r`, {
-    method: "POST", headers: { "content-type": "application/octet-stream" }, body: bytes,
+    method: "POST", headers: { "content-type": "application/octet-stream", ...devAccessHeaders(peer.address) }, body: bytes,
     signal: request.signal instanceof AbortSignal ? request.signal : undefined,
   });
   if (response.status !== 200) throw cloudError(response.status, await response.json().catch(() => null));

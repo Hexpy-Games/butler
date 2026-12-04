@@ -84,8 +84,8 @@ export function ConversationScreen({ id, title, project, group, initialText = ""
   </Surface>;
 }
 
-function ConversationMessages({ view, loadingEarlier, loadEarlier, dockHeight, keyboard, sends, jumps, onAtEndChange, onLatestChange, children }: {
-  view: SessionView | null; loadingEarlier: boolean; loadEarlier(): void;
+function ConversationMessages({ view, reload, loadingEarlier, loadEarlier, dockHeight, keyboard, sends, jumps, onAtEndChange, onLatestChange, children }: {
+  view: SessionView | null; reload(): void; loadingEarlier: boolean; loadEarlier(): void;
   dockHeight: number; keyboard: number; sends: number; jumps: number; children: (anchors: ReturnType<typeof anchoredStewardChildren>) => React.ReactNode;
   onAtEndChange(atEnd: boolean): void; onLatestChange(latest: string): void;
 }) {
@@ -124,6 +124,7 @@ function ConversationMessages({ view, loadingEarlier, loadEarlier, dockHeight, k
     <SelectableRowsContext.Provider value={selection}>
       <FlatList ref={ref} data={rows} keyExtractor={message => message.id}
         renderItem={({ item }) => "questionAnswer" in item ? <QuestionAnswerCard answer={item.questionAnswer} /> : <Message message={item}
+          onReload={reload}
           liveRows={item.role === "assistant" && !!item.turn_id && item.turn_id === view?.active_turn?.id ? view.active_turn.progress?.safe_progress_rows : undefined}
           retryable={item.turn_id === view?.latest_turn?.id && !!view?.latest_turn?.retryable}
           stewardChild={anchors.get(item.id)} sessionId={view?.session_id} projectId={view?.project_id} />}

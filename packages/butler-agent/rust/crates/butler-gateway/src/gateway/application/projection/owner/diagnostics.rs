@@ -2,7 +2,7 @@
 use crate::gateway::GatewayApplicationError;
 use crate::gateway::application::storage::AppStorageError;
 
-pub(super) fn code(error: &GatewayApplicationError) -> String {
+pub(in crate::gateway::application::projection) fn code(error: &GatewayApplicationError) -> String {
     let source = match error {
         GatewayApplicationError::Public { code, source, .. } => {
             if source.is_none() {

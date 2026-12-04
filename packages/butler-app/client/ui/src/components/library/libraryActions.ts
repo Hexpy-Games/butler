@@ -1,11 +1,21 @@
 import { documentKind } from "./documentKinds";
+import { confirmAction } from "@/app/confirmation";
 import { appCopy } from "@/app/copy";
 import { notifyStatus } from "@/app/notifications";
-import type { LibraryItem } from "../browser/libraryStore";
+import { deleteLibrary, type LibraryItem } from "../browser/libraryStore";
 import { errorCode, patchItems } from "./libraryApi";
 import { useLibraryNames } from "./libraryNav";
 
 const failed = (error?: unknown) => notifyStatus(errorCode(error) === "library_group_kind_mismatch" ? appCopy.library.mixedKinds : appCopy.library.failed, { tone: "error" });
+
+const losesContent = (kind: LibraryItem["kind"]) => kind === "doc" || kind === "scrap";
+/** Deletes one item, asking first when its content is lost with it; false when kept. */
+export async function deleteItem(item: LibraryItem): Promise<boolean> {
+  if (losesContent(item.kind) && !await confirmAction(appCopy.library.deleteSelectedBody, {
+    title: appCopy.interfaceTemplates.deleteItem(item.title), confirmLabel: appCopy.library.deleteItem, destructive: true,
+  })) return false;
+  try { await deleteLibrary(item.id); return true; } catch { failed(); return false; }
+}
 
 /** Puts items into a group (null: out of their group) with an undo that restores each item's own group. */
 export async function fileItems(items: LibraryItem[], group: string | null) {
@@ -42,7 +52,7 @@ export async function tagItems(items: LibraryItem[], addTags: string[], removeTa
 /** One line of meta: source, version (when kept in several), saved date. The version precedes the date so a narrow card truncates the date. */
 export function itemMeta(item: LibraryItem) {
   const meta = documentKind(item)?.meta;
-  const published = item.published ? appCopy.publishing.metaPublished : undefined;
+  const published = item.published ? appCopy.publishing.metaShared : undefined;
   if (meta) return [published, meta(item)].filter(Boolean).join(" · ");
   const host = hasWebSource(item) ? item.site ?? (item.kind === "bookmark" ? safeHost(item.url) : undefined) : undefined;
   const versions = item.revisions?.length ?? 0;

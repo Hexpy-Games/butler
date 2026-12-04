@@ -64,6 +64,13 @@ fn create(connection: &Connection) -> rusqlite::Result<()> {
         connection.execute_batch("DROP TABLE canon_space_links")?;
     }
     connection.execute_batch(include_str!("work_schema/online.sql"))?;
+    let has_key: bool = connection.query_row(
+        "SELECT EXISTS(SELECT 1 FROM pragma_table_info('canon_space_links') WHERE name='client_key')",
+        [], |r| r.get(0),
+    )?;
+    if !has_key {
+        connection.execute_batch(include_str!("work_schema/online_import.sql"))?;
+    }
     criteria::upgrade(connection)?;
     let mut stmt = connection.prepare("PRAGMA table_info(canon_epic_work_links)")?;
     let columns = stmt

@@ -176,9 +176,9 @@ async fn project_final(
     outbound: TranscriptEvent,
     checkpoint: Option<Checkpoint>,
 ) -> Result<bool, GatewayApplicationError> {
-    let candidate = load_final_candidate(context, stored_chat, &outbound).await?;
+    let candidate = load_final_candidate(context, stored_chat.clone(), &outbound).await?;
     let Some(mut candidate) = candidate else {
-        return discard_final(context, &outbound, checkpoint).await;
+        return discard_final(context, stored_chat, &outbound, checkpoint).await;
     };
     #[cfg(feature = "e2e-fixtures")]
     if handoffs::held().await? {
@@ -228,7 +228,7 @@ async fn project_final(
     if projected {
         settle_final(context, settled_chat, settled_turn).await?;
     }
-    Ok(projected)
+    Ok(true)
 }
 
 async fn save_checkpoint(
@@ -305,6 +305,7 @@ async fn settle_final(
 
 async fn discard_final(
     context: &ProjectionContext,
+    chat: String,
     outbound: &TranscriptEvent,
     checkpoint: Option<Checkpoint>,
 ) -> Result<bool, GatewayApplicationError> {
@@ -322,7 +323,7 @@ async fn discard_final(
                     let tx = db
                         .savepoint()
                         .map_err(super::storage::AppStorageError::sqlite)?;
-                    staging::delete(&tx, &action)?;
+                    staging::retire(&tx, &action, &chat)?;
                     checkpoint::save(&tx, &checkpoint, &now)?;
                     tx.commit().map_err(super::storage::AppStorageError::sqlite)
                 })
@@ -331,7 +332,13 @@ async fn discard_final(
                 .map(|()| true)
         }
         (Some(checkpoint), None) => save_checkpoint(context, checkpoint).await.map(|()| true),
-        (None, _) => Ok(true),
+        (None, Some(action)) => context
+            .storage
+            .execute(move |db| staging::retire(db, &action, &chat))
+            .await
+            .map_err(app_error)
+            .map(|()| true),
+        (None, None) => Ok(true),
     }
 }
 

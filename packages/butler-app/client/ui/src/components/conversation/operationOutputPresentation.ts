@@ -53,7 +53,10 @@ function commandOutput(value: Record<string, unknown>): OperationOutputPresentat
     }`;
   const stdout = stringValue(value.stdout);
   const stderr = stringValue(value.stderr);
-  const output = commandText(stdout, stderr);
+  const refusal = value.error && typeof value.error === "object"
+    ? stringValue((value.error as Record<string, unknown>).message)
+    : "";
+  const output = commandText(stdout, stderr) || refusal;
   return { kind: "command", summary,
     ...(typeof value.command === "string" ? { command: value.command } : {}),
     ...(output ? { content: output } : {}),

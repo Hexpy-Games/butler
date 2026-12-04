@@ -4867,6 +4867,7 @@
               "properties": {
                 "scope": {
                   "type": "object",
+                  "description": "What this Worker owns: at least one entry in owns or in paths.",
                   "properties": {
                     "owns": {
                       "type": "array",
@@ -4934,10 +4935,11 @@
                 },
                 "output": {
                   "type": "object",
-                  "description": "What it returns: format and fields, or files.",
+                  "description": "What it returns: a format plus at least one entry in fields (what the result reports) or files (what it delivers).",
                   "properties": {
                     "format": {
-                      "type": "string"
+                      "type": "string",
+                      "minLength": 1
                     },
                     "fields": {
                       "type": "array",
@@ -5247,14 +5249,14 @@
       "definition": {
         "type": "function",
         "name": "replace_work_plan",
-        "description": "Open or revise the Plan for the Work that start_work or continue_work selected. Call start_work or continue_work first, since ordinary tools never select Work. A revision may start from any stage without a prior result Review; keep completed action keys and their results. Keep objective as the overall multi-Turn user outcome, and put the current milestone in actions and checkpoints. Use start_new only as a compatibility translation for older callers that cannot use start_work. Skip a Plan for simple conversation, stable knowledge or a single read-only lookup.",
+        "description": "Open or revise the Plan for the Work that start_work or continue_work selected. Call start_work or continue_work first, since ordinary tools never select Work. A revision may start from any stage without a prior result Review; keep completed action keys and their results. Keep objective as the overall multi-Turn user outcome, and put the current milestone in actions and checkpoints. After start_work or continue_work, leave start_new false: this turn's Work is already selected, and start_new true is refused. Start unrelated Work in a later turn. Skip a Plan for simple conversation, stable knowledge or a single read-only lookup.",
         "parameters": {
           "type": "object",
           "additionalProperties": false,
           "properties": {
             "start_new": {
               "type": "boolean",
-              "description": "True only when abandoning current open Work and starting unrelated Work.",
+              "description": "True only before this turn has selected Work: it abandons the session's open Work and starts unrelated Work. Refused after start_work or continue_work in this turn.",
               "default": false
             },
             "objective": {
@@ -5434,7 +5436,7 @@
       "definition": {
         "type": "function",
         "name": "record_work_checkpoint",
-        "description": "Update the current Managed Work action checklist or concise progress summary when no Review is being recorded. Use it at a meaningful boundary, not to narrate every tool call. When execution starts or the current action changes, include action_updates that mark the current action active and any completed prior action done; the runtime records exactly the action keys you name. The runtime checks only known action keys and durable binding; this tool does not choose a Work stage.",
+        "description": "Update the current Managed Work action checklist or concise progress summary when no Review is being recorded. Use it at a meaningful boundary, not to narrate every tool call. When execution starts or the current action changes, include action_updates that mark the current action active and any completed prior action done; the runtime records exactly the action keys you name. It requires a current Plan: call replace_work_plan first. The runtime then checks known action keys and the turn's Work binding; this tool does not choose a Work stage.",
         "parameters": {
           "type": "object",
           "additionalProperties": false,
@@ -9046,14 +9048,14 @@
     "replace_work_plan": {
       "type": "function",
       "name": "replace_work_plan",
-      "description": "Open or revise the Plan for the Work that start_work or continue_work selected. Call start_work or continue_work first, since ordinary tools never select Work. A revision may start from any stage without a prior result Review; keep completed action keys and their results. Keep objective as the overall multi-Turn user outcome, and put the current milestone in actions and checkpoints. Use start_new only as a compatibility translation for older callers that cannot use start_work. Skip a Plan for simple conversation, stable knowledge or a single read-only lookup.",
+      "description": "Open or revise the Plan for the Work that start_work or continue_work selected. Call start_work or continue_work first, since ordinary tools never select Work. A revision may start from any stage without a prior result Review; keep completed action keys and their results. Keep objective as the overall multi-Turn user outcome, and put the current milestone in actions and checkpoints. After start_work or continue_work, leave start_new false: this turn's Work is already selected, and start_new true is refused. Start unrelated Work in a later turn. Skip a Plan for simple conversation, stable knowledge or a single read-only lookup.",
       "parameters": {
         "type": "object",
         "additionalProperties": false,
         "properties": {
           "start_new": {
             "type": "boolean",
-            "description": "True only when abandoning current open Work and starting unrelated Work.",
+            "description": "True only before this turn has selected Work: it abandons the session's open Work and starts unrelated Work. Refused after start_work or continue_work in this turn.",
             "default": false
           },
           "objective": {
@@ -9475,6 +9477,7 @@
             "properties": {
               "scope": {
                 "type": "object",
+                "description": "What this Worker owns: at least one entry in owns or in paths.",
                 "properties": {
                   "owns": {
                     "type": "array",
@@ -9542,10 +9545,11 @@
               },
               "output": {
                 "type": "object",
-                "description": "What it returns: format and fields, or files.",
+                "description": "What it returns: a format plus at least one entry in fields (what the result reports) or files (what it delivers).",
                 "properties": {
                   "format": {
-                    "type": "string"
+                    "type": "string",
+                    "minLength": 1
                   },
                   "fields": {
                     "type": "array",
@@ -12830,7 +12834,7 @@
     "record_work_checkpoint": {
       "type": "function",
       "name": "record_work_checkpoint",
-      "description": "Update the current Managed Work action checklist or concise progress summary when no Review is being recorded. Use it at a meaningful boundary, not to narrate every tool call. When execution starts or the current action changes, include action_updates that mark the current action active and any completed prior action done; the runtime records exactly the action keys you name. The runtime checks only known action keys and durable binding; this tool does not choose a Work stage.",
+      "description": "Update the current Managed Work action checklist or concise progress summary when no Review is being recorded. Use it at a meaningful boundary, not to narrate every tool call. When execution starts or the current action changes, include action_updates that mark the current action active and any completed prior action done; the runtime records exactly the action keys you name. It requires a current Plan: call replace_work_plan first. The runtime then checks known action keys and the turn's Work binding; this tool does not choose a Work stage.",
       "parameters": {
         "type": "object",
         "additionalProperties": false,

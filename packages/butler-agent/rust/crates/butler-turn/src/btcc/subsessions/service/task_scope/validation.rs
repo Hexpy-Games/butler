@@ -4,20 +4,7 @@ pub(in crate::btcc::subsessions::service) fn validate(
     task: &mut TaskContract,
     plan: &crate::btcc::WorkPlan,
 ) -> Option<Value> {
-    let mut missing = Vec::new();
-    if task
-        .scope
-        .as_ref()
-        .is_none_or(|s| s.owns.is_empty() && s.paths.is_empty())
-    {
-        missing.push("task.scope");
-    }
-    if task.output.as_ref().is_none_or(|o| {
-        butler_core::public_text::trim_js_whitespace(&o.format).is_empty()
-            || o.fields.is_empty() && o.files.is_empty()
-    }) {
-        missing.push("task.output");
-    }
+    let missing = missing(task);
     if !missing.is_empty() {
         return Some(refusal("task_fields_required", json!({"fields":missing})));
     }
@@ -53,6 +40,30 @@ pub(in crate::btcc::subsessions::service) fn validate(
         ));
     }
     None
+}
+
+/// Each empty required part of a Task contract, named as the model must fill it.
+fn missing(task: &TaskContract) -> Vec<&'static str> {
+    let mut missing = Vec::new();
+    match &task.scope {
+        None => missing.push("task.scope"),
+        Some(s) if s.owns.is_empty() && s.paths.is_empty() => {
+            missing.push("task.scope.owns or task.scope.paths");
+        }
+        Some(_) => {}
+    }
+    match &task.output {
+        None => missing.push("task.output"),
+        Some(o) => {
+            if butler_core::public_text::trim_js_whitespace(&o.format).is_empty() {
+                missing.push("task.output.format");
+            }
+            if o.fields.is_empty() && o.files.is_empty() {
+                missing.push("task.output.fields or task.output.files");
+            }
+        }
+    }
+    missing
 }
 
 pub(super) fn check_inputs(task: &TaskContract, tasks: &[WorkTask]) -> Option<Value> {

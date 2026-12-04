@@ -5,3 +5,4 @@ dist/
 /android/
 expo-env.d.ts
 *.tsbuildinfo
+.env*.local

@@ -145,6 +145,26 @@ async fn next_task_receives_confirmed_inputs() -> Result<(), HarnessError> {
     butler_e2e::gate!();
     let (s, script, server) = run(Mode::Facts).await?;
     let requests = script.requests.lock().unwrap().clone();
+    let refused = requests
+        .iter()
+        .filter(|(r, _)| r == "steward")
+        .flat_map(|(_, b)| stub::outputs(b))
+        .find(|o| o["error"]["code"] == "worker_plan_action_missing")
+        .expect("unknown action_key is refused");
+    assert!(
+        refused["error"]["message"]
+            .as_str()
+            .unwrap()
+            .contains("current_state.dependencies"),
+        "{refused}"
+    );
+    let keys: Vec<_> = refused["current_state"]["dependencies"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|d| d["action_key"].clone())
+        .collect();
+    assert_eq!(keys, vec![json!("A"), json!("B")], "{refused}");
     let a: String = db(&s)?.query_row(
         "SELECT task_id FROM btcc_work_tasks WHERE action_key='A'",
         [],
