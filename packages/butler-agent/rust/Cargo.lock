@@ -1304,6 +1304,7 @@ dependencies = [
  "butler-runtime",
  "butler-test-support",
  "butler-turn",
+ "butler-vault",
  "chrono",
  "futures-util",
  "indexmap 2.14.2",
