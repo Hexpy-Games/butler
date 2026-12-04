@@ -221,3 +221,26 @@ pub fn live_max_turns() -> u32 {
         .and_then(|value| value.parse().ok())
         .unwrap_or(60)
 }
+
+/// Appends the running test's name, and `detail` after a tab, to the file
+/// `var` names. Libtest runs each test on a thread named after it; other
+/// threads record nothing. CI compares the files with the passed tests.
+pub fn record_test(var: &str, detail: Option<&str>) {
+    let thread = std::thread::current();
+    let (Some(path), Some(test)) = (nonempty(var), thread.name().filter(|name| *name != "main"))
+    else {
+        return;
+    };
+    let line = match detail {
+        Some(detail) => format!("{test}\t{detail}"),
+        None => test.to_owned(),
+    };
+    if let Ok(mut file) = std::fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(path)
+    {
+        use std::io::Write;
+        let _ = writeln!(file, "{line}");
+    }
+}

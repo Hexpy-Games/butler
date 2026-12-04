@@ -35,7 +35,9 @@ macro_rules! gate {
 macro_rules! skip_unless {
     ($capability:expr, $reason:expr) => {
         if !$capability {
-            eprintln!("butler-e2e: SKIPPED ({})", $reason);
+            let reason = $reason;
+            $crate::e2e::config::record_test("BUTLER_E2E_SKIPPED", Some(&reason.to_string()));
+            eprintln!("butler-e2e: SKIPPED ({})", reason);
             return Ok(());
         }
     };

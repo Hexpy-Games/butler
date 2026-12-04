@@ -16,6 +16,7 @@ static LIVE_TURNS: AtomicU32 = AtomicU32::new(0);
 pub fn gate(scenario: &str) -> Result<Option<LiveProvider>, HarnessError> {
     let tier = Tier::from_env();
     if !tier.runs_live() {
+        super::config::record_test("BUTLER_E2E_SKIPPED", Some("tier: stub"));
         report(scenario, "SKIPPED (tier: stub)");
         return Ok(None);
     }
@@ -34,6 +35,7 @@ pub fn gate(scenario: &str) -> Result<Option<LiveProvider>, HarnessError> {
                 "BUTLER_E2E_TIER=live but {reason}; see crates/butler-e2e/README.md"
             )));
         }
+        super::config::record_test("BUTLER_E2E_SKIPPED", Some(&reason));
         report(scenario, &format!("SKIPPED ({reason})"));
         return Ok(None);
     }
