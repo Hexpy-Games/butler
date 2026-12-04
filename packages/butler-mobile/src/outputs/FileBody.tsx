@@ -34,9 +34,8 @@ export function FileBody({ target, mode, onFile }: {
       : <MediaPlayer uri={file.uri} onError={onError} />;
   }
   const showOpen = canOpen && !(mode === "archive" && Platform.OS === "ios");
-  if (mode !== "external") return <OpenElsewhere target={target} file={file} showOpen={showOpen} open={open} />;
+  if (mode !== "external" || !showOpen) return <OpenElsewhere target={target} file={file} showOpen={showOpen} open={open} />;
   return <ViewerState>
-    {!showOpen ? <Text tone="secondary">{M.outputs.unsupported}</Text> : null}
     <ButtonGroup layout="stack">
       {showOpen ? <Button label={app.artifacts.open} onPress={() => {
         void open(file).catch(() => showToast({ message: app.artifacts.openInAppFailed, tone: "error" }));
