@@ -51,8 +51,8 @@ export function LibraryItemCard({ item, view, selection, onAttach }: { item: Lib
     : item.type ? undefined : copy.types.other;
   let meta = itemMeta(item);
   if (item.type) {
-    // The file's own extension (letters and digits, at most 8, so a dotted sentence never becomes a label); items without one keep their kind word.
-    const extension = /\.([a-z0-9]{1,8})$/i.exec(item.file?.safe_name ?? "")?.[1];
+    // Use the file name's extension when present, HTML for published pages, and the kind word otherwise.
+    const extension = /\.([a-z0-9]{1,8})$/i.exec(item.file?.safe_name ?? "")?.[1] ?? (item.kind === "output" && item.type === "page" ? "html" : undefined);
     const label = extension ? extension.toUpperCase() : copy.types[item.type];
     meta = [label, meta].join(" · ");
   }
