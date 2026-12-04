@@ -244,8 +244,7 @@ pub fn prune_cycle_logs(
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(()),
         Err(error) => return Err(log_error(error)),
     };
-    for entry in entries {
-        let entry = entry.map_err(log_error)?;
+    for entry in entries.flatten() {
         let name = entry.file_name();
         let Some(date) = name
             .to_str()
@@ -256,9 +255,9 @@ pub fn prune_cycle_logs(
             continue;
         };
         if today.signed_duration_since(date).num_days() > 14
-            && entry.file_type().map_err(log_error)?.is_file()
+            && entry.file_type().is_ok_and(|kind| kind.is_file())
         {
-            std::fs::remove_file(entry.path()).map_err(log_error)?;
+            let _ = std::fs::remove_file(entry.path());
         }
     }
     Ok(())

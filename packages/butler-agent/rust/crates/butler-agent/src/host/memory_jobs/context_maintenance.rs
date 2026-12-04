@@ -254,7 +254,9 @@ pub(crate) async fn run_tick(
             let retained = metrics
                 .retain(now_ms as f64, 90.0 * DAY_MS)
                 .map_err(crate::host::HostError::from_error)?;
-            prune_cycle_logs(&root, &paths, today).map_err(crate::host::HostError::from_error)?;
+            if let Err(error) = prune_cycle_logs(&root, &paths, today) {
+                butler_core::diagnostic!("[context-maintenance] cycle logs: {}", error.code());
+            }
             Ok::<_, crate::host::HostError>(retained)
         })
         .await
