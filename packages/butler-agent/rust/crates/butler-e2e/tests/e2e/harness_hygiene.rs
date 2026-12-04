@@ -72,9 +72,10 @@ async fn unfinished_setup_keeps_only_the_last_five_failures() -> Result<(), Harn
 #[test]
 fn retention_child() -> Result<(), HarnessError> {
     butler_e2e::gate!();
-    if std::env::var("BUTLER_E2E_RETENTION_CHILD").as_deref() != Ok("1") {
-        return Ok(());
-    }
+    butler_e2e::skip_unless!(
+        std::env::var("BUTLER_E2E_RETENTION_CHILD").as_deref() == Ok("1"),
+        "child process entry; runs only when re-executed"
+    );
     std::fs::create_dir_all(std::env::temp_dir())?;
     for index in 0..FAILURE_LIMIT + 2 {
         let failed = (|| -> Result<(), HarnessError> {

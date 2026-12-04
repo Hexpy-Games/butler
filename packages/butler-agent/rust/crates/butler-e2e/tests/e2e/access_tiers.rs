@@ -1,6 +1,7 @@
 //! PERM-01: project reads, exact approvals, real-path sensitivity and normal-chat isolation.
 #![allow(clippy::unwrap_used, clippy::expect_used, reason = "E2E assertions")]
 mod approval_rules;
+mod ask_always_rules;
 mod authority;
 mod auto;
 mod composer_mode;

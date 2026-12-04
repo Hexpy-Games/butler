@@ -594,7 +594,8 @@ export interface AppCopy {
   library: LibraryCopy;
   documents: { title: string; saved: string; editing: string; edited: string; restore: string;
     versions: string; current: string; me: string; butler: string; export: string; markdown: string; pdf: string; moreActions: string; exportMarkdown: string; exportPdf: string;
-    bold: string; heading: string; list: string; addBlock: string; format: string; originalChat: string };
+    bold: string; heading: string; list: string; addBlock: string; format: string; originalChat: string;
+    deleted: string; deletedNotice: string; saveAsNew: string };
   projectSignpost: {
     evidenceCount: (count: number) => string;
     importantMaterials: string; projectDocuments: string; selectedDay: string; calculation: string;

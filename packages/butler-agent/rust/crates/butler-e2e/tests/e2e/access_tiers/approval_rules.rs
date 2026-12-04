@@ -114,9 +114,7 @@ async fn prefix_rule_from_card_covers_later_commands() -> Result<(), HarnessErro
 #[tokio::test]
 async fn prefix_rules_apply_through_cmd_wrapper() -> Result<(), HarnessError> {
     butler_e2e::gate!();
-    if !WINDOWS_SHELL {
-        return Ok(());
-    }
+    butler_e2e::skip_unless!(WINDOWS_SHELL, "needs the Windows cmd shell");
     let (url, script, server) = stub::start().await?;
     let setup = Setup::new("APPROVAL-CMD-PREFIX")?
         .access(Access::AskExceptReads)

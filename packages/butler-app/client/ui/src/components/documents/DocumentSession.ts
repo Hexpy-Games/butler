@@ -1,14 +1,14 @@
 import { api } from "@/app/api";
 import { appCopy } from "@/app/copy";
 import { libraryChanged } from "@/app/libraryEvents";
-import { notifyStatus } from "@/app/notifications";
-import { documentPath, readDocument, restoreDocument, type EditableDocument } from "./documentApi";
+import { dismissNotification, notifyStatus } from "@/app/notifications";
+import { documentPath, openDocument, readDocument, restoreDocument, type EditableDocument } from "./documentApi";
 import { mergeDocument } from "./documentMerge";
 import type { DocumentUpdate } from "@/app/documentEvents";
-export interface DocumentState { head?: EditableDocument; loadId: number; body: string; saved: boolean; editing: boolean; changed: DocumentUpdate["changed"]; failed: boolean }
+export interface DocumentState { head?: EditableDocument; loadId: number; body: string; saved: boolean; editing: boolean; changed: DocumentUpdate["changed"]; failed: boolean; deleted: boolean }
 /** One owner for lazy drafts and serialized server operations, including saves that finish after close. */
 export class DocumentSession {
-  state: DocumentState = { loadId: 0, body: "", saved: false, editing: false, changed: [], failed: false };
+  state: DocumentState = { loadId: 0, body: "", saved: false, editing: false, changed: [], failed: false, deleted: false };
   private listeners = new Set<() => void>();
   private pending = Promise.resolve();
   private debounce?: ReturnType<typeof setTimeout>;
@@ -32,11 +32,35 @@ export class DocumentSession {
     }
     return this.state.body;
   }
+  /** A document that no longer exists is final: nothing more is sent, and its last text stays readable. */
   private enqueue(work: () => Promise<void>) {
-    this.pending = this.pending.then(work).catch(() => {
+    this.pending = this.pending.then(() => this.state.deleted ? undefined : work()).catch((error: unknown) => {
+      if ((error as { code?: string }).code === "document_not_found") { this.markDeleted(); return; }
       this.update({ failed: true }); notifyStatus(appCopy.library.failed, { tone: "error" });
     });
     return this.pending;
+  }
+  private markDeleted() {
+    clearTimeout(this.debounce); clearTimeout(this.finishTimer); this.undoRev = undefined;
+    this.update({ deleted: true, saved: false, editing: false, changed: [] });
+    if (this.state.head) this.notifyDeleted();
+  }
+  private notifyDeleted() {
+    notifyStatus(appCopy.documents.deletedNotice, { id: `document-deleted-${this.id}`, tone: "error", duration: Infinity,
+      action: { label: appCopy.documents.saveAsNew, onClick: () => { void this.saveAsNew(); } } });
+  }
+  saveAsNew = async () => {
+    const head = this.state.head; if (!head) return;
+    const body = this.captureDraft();
+    try {
+      const doc = await api<EditableDocument>("/documents", { method: "POST", body: JSON.stringify({ title: head.title, body, author: "user", chat_id: head.chat_id }) });
+      dismissNotification(`document-deleted-${this.id}`); libraryChanged(); openDocument(doc);
+    } catch { notifyStatus(appCopy.interfaceFeedback.requestFailed, { tone: "error" }); this.notifyDeleted(); }
+  };
+  /** A read in the same queue: skipped once the document is deleted; undefined when skipped or failed. */
+  read<T>(work: () => Promise<T>): Promise<T | undefined> {
+    let result: T | undefined;
+    return this.enqueue(async () => { result = await work(); }).then(() => result);
   }
   load() { return this.enqueue(async () => this.accept(await readDocument(this.id))); }
   private accept(head: EditableDocument) {
