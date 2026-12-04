@@ -93,7 +93,7 @@ pub use extraction::{CandidateSearchInput, CognitionVectorSearch, VectorSearchFu
 pub use feedback::{
     Applied, CountsFile, Evidence, Experiment, FeedbackStore, FixEntry, FixList, Lesson,
     LessonEvent, LessonFile, LineRef, NightCount, Sealing, WorkCounts, WorkFailure, WorkRecord,
-    apply_edit_list, scope_key,
+    apply_edit_list, delivered_text, scope_key,
 };
 pub use generation::{
     AcceptanceBinding, ActiveDescriptor, CanonicalSnapshot, EmbeddingSlot, FreshMemoryGeneration,

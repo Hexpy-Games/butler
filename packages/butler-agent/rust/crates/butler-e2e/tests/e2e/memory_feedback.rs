@@ -19,11 +19,11 @@ use serde_json::{Value, json};
 
 use crate::memory_patterns::{responder, run, setup, task};
 
-fn feedback(s: &Scenario) -> PathBuf {
+pub(crate) fn feedback(s: &Scenario) -> PathBuf {
     s.sandbox.data.join("cognition/feedback")
 }
 
-fn json(path: &Path) -> Value {
+pub(crate) fn json(path: &Path) -> Value {
     let bytes = fs::read(path).unwrap_or_else(|error| panic!("{}: {error}", path.display()));
     serde_json::from_slice(&bytes).unwrap_or_else(|error| panic!("{}: {error}", path.display()))
 }

@@ -177,7 +177,7 @@ impl DayRange {
     }
 }
 
-fn enabled(data_root: &Path) -> (bool, bool) {
+pub(in crate::host) fn enabled(data_root: &Path) -> (bool, bool) {
     let raw = std::fs::read(data_root.join("butler.config.json"))
         .ok()
         .and_then(|bytes| serde_json::from_slice::<Value>(&bytes).ok())
