@@ -93,6 +93,7 @@
   display: flex;
   align-items: center;
   gap: var(--space-xs);
+  pointer-events: none;
   transition: opacity var(--motion-fast) var(--motion-ease-standard);
 }
 
@@ -120,7 +121,6 @@
 .layout[data-selection="active"] .corner,
 .layout:has(.check[data-checked]) .corner {
   opacity: 0;
-  pointer-events: none;
 }
 
 .title,

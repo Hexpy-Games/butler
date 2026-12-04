@@ -27,7 +27,7 @@ export interface LibraryCardProps extends DsPrivateStyleProps {
   meta?: string;
   /** The kind, a word ("Element", "View"), on the media's corner. */
   tag?: string;
-  /** Small status marks for the media's top-end corner (for example a published icon and a version badge as small Tags). They step aside while the selection checkbox shows there. */
+  /** Status marks for the media's top-end corner: separate small marks (a short text or an `xs` icon), styled by the slot. They step aside while the selection checkbox shows there. */
   corner?: ReactNode;
   /** The item's tags, one line under the meta: the first `maxTags`, then "+N". None: no line. */
   tags?: readonly string[];
