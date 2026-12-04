@@ -18,7 +18,7 @@ matte bars, which reads as a spill; it sits inset on the matte with a
 hairline frame instead. It stays hidden until its shape is known.
 
 ## Organizing
-- `corner`: status marks as one small pill (a bare icon and/or a short text such as v12) on the media's top-end corner. The pill steps aside whenever the selection checkbox appears.
+- `corner` holds separate small marks of one height, inset `--space-sm` from top and end. The published globe always comes last (rightmost). The marks step aside whenever the selection checkbox appears.
 - `tags`: one line under the meta, the first `maxTags` (2) then “+N”; no tags, no line.
 - `onSelectedChange` + `selectLabel`: a selection checkbox on the media's top-end corner (on hover or focus,
   always in `selectionMode`). In `selectionMode` a click on the card toggles selection; the click event is

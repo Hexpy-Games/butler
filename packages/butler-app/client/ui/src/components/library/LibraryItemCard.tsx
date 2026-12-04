@@ -74,8 +74,8 @@ export function LibraryItemCard({ item, view, selection, onAttach }: { item: Lib
   const corner = item.published || versionCount > 1 ? (
     <>
       {/* role="img" carries each mark's name. */}
-      {item.published ? <span role="img" aria-label={publishing.metaPublished}><Globe2 size="xs" /></span> : null}
       {versionCount > 1 ? <span role="img" aria-label={`${appCopy.artifacts.revision} ${versionCount}`}>{`v${versionCount}`}</span> : null}
+      {item.published ? <span role="img" aria-label={publishing.metaPublished}><Globe2 size="xs" /></span> : null}
     </>
   ) : undefined;
   return (

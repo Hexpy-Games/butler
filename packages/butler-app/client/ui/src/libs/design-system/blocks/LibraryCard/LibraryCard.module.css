@@ -85,22 +85,34 @@
   left: var(--space-xs);
 }
 
+/* The same top and right inset, --space-sm (8px), clears the media's --radius-control (8px) corner. */
 .corner {
   position: absolute;
-  top: var(--space-xs);
-  right: var(--space-xs);
+  top: var(--space-sm);
+  right: var(--space-sm);
   display: flex;
   align-items: center;
-  gap: calc(var(--space-xs) / 2);
-  min-height: calc(var(--icon-size-xs) + var(--space-xs));
-  padding-inline: var(--space-xs);
+  gap: var(--space-xs);
+  transition: opacity var(--motion-fast) var(--motion-ease-standard);
+}
+
+.corner > * {
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: calc(var(--icon-size-xs) + var(--space-sm));
+  min-width: calc(var(--icon-size-xs) + var(--space-sm));
+  /* With the hairline, an icon mark is exactly as wide as it is tall. */
+  padding-inline: calc(var(--space-xs) - var(--border-hairline));
   border: var(--border-hairline) solid var(--line);
   border-radius: var(--radius-pill);
   background: var(--surface);
   color: var(--text-secondary);
   font-size: var(--typo-caption-size);
-  line-height: var(--typo-caption-line-height);
-  transition: opacity var(--motion-fast) var(--motion-ease-standard);
+  line-height: calc(
+    var(--icon-size-xs) + var(--space-sm) - 2 * var(--border-hairline)
+  );
 }
 
 .layout[data-selectable="true"]:hover .corner,
