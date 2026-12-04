@@ -1,4 +1,4 @@
-use crate::cognition::{CognitionCode, CognitionResult};
+use crate::cognition::CognitionResult;
 
 use super::{FeedbackStore, LessonFile};
 
@@ -7,7 +7,6 @@ const MAX_BYTES: usize = 6_000;
 /// The text of the lessons delivered to turns in one scope, newest support first.
 pub fn delivered_text(store: &FeedbackStore, scope: &str) -> CognitionResult<Option<String>> {
     let Some(mut file) = store.read_json::<LessonFile>(&format!("lessons/{scope}.json"))? else {
-        butler_core::diagnostic!("{}", CognitionCode::CognitionFeedbackReadFailed);
         return Ok(None);
     };
     file.items
