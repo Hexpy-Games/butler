@@ -90,10 +90,14 @@ fn is_older_checkpoint(value: &Value) -> bool {
             Some("preflight" | "source_quality_aggregation")
         )
     };
-    value["completed_phases"]
-        .as_array()
+    value
+        .get("completed_phases")
+        .and_then(Value::as_array)
         .is_some_and(|phases| phases.iter().any(is_removed_phase))
-        || is_removed_phase(&value["active_phase"]["phase"])
+        || value
+            .get("active_phase")
+            .and_then(|active_phase| active_phase.get("phase"))
+            .is_some_and(is_removed_phase)
 }
 
 pub(crate) fn write_checkpoint(
