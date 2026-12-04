@@ -1,4 +1,3 @@
-import { faviconSrc } from "@/app/favicons.ts";
 import {
   Button,
   CheckIcon,
@@ -56,7 +55,7 @@ export function FirstRunKeyForm({ cardId, flow }: { cardId: FirstRunProviderCard
         <KeyStatusLine copy={copy} status={connected ? "valid" : connecting ? "checking" : key.status} onRetry={key.retry} />
       </Field>
       <Inline gap="md">
-        {spec.keyUrl ? <Typo.Body as="span"><InlineReference kind="external" href={spec.keyUrl} iconSrc={faviconSrc(spec.keyUrl)}>{copy.getKey}</InlineReference></Typo.Body> : null}
+        {spec.keyUrl ? <Typo.Body as="span"><InlineReference kind="external" href={spec.keyUrl} iconSrc={spec.keyIcon}>{copy.getKey}</InlineReference></Typo.Body> : null}
         <Typo.Caption tone="tertiary">{copy.keyStored}</Typo.Caption>
       </Inline>
     </FirstRunStepCard>

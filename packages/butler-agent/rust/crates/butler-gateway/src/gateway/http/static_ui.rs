@@ -21,6 +21,8 @@ fn mime(path: &str) -> Option<&'static str> {
         Some("gz") => Some("application/gzip"),
         Some("json") => Some("application/json; charset=utf-8"),
         Some("svg") => Some("image/svg+xml"),
+        Some("png") => Some("image/png"),
+        Some("ico") => Some("image/x-icon"),
         // Bundled UI fonts: @font-face requests carry no Authorization header.
         Some("woff2") => Some("font/woff2"),
         _ => None,
