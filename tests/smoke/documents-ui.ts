@@ -21,6 +21,7 @@ const message = { id: "answer", cursor: 1, chat_id: "butler-client", role: "assi
 let head = { id: artifact.id, title: "Report", body: initial, rev: 1, author: "butler", chat_id: "butler-client", message_id: "answer", created_at: artifact.created_at, updated_at: artifact.created_at,
   assets: [{ id: "img_abcdefghij", url: "/message-assets/img_abcdefghij", signed_url: "/message-assets/img_abcdefghij?expires=9999999999&signature=fixture", image_width: 600, image_height: 400 }] };
 let history = [structuredClone(head)], conflict = false, projectImageSize = true;
+const gone = new Set<string>();
 const projected = (doc: typeof head) => projectImageSize ? doc : { ...doc, assets: doc.assets.map(({ image_width, image_height, ...asset }) => asset) };
 const puts: Record<string, unknown>[] = [], restores: Record<string, unknown>[] = [], exports: Record<string, string>[] = [], queries: string[] = [], errors: string[] = [];
 const file = { file_id: "mf_abcdefghij", safe_name: "report.md", size_bytes: 16, mime_type: "text/markdown", kind: "text", url: "/message-files/mf_abcdefghij", created_at: artifact.created_at };
@@ -54,6 +55,10 @@ async function setup(page: Page) {
       const body = request.postDataJSON();
       head = { ...head, id: "doc_created", title: body.title, body: body.body, chat_id: body.chat_id ?? head.chat_id, rev: head.rev + 1 };
       history = [structuredClone(head)]; return answer(head);
+    }
+    if (path.startsWith("/documents/") && gone.has(path.split("/")[2]!)) {
+      if (request.method() === "PUT") puts.push(request.postDataJSON());
+      return route.fulfill({ status: 404, json: { error: { code: "document_not_found", message: "Document or revision not found." } } });
     }
     if (path === `/documents/${head.id}`) {
       if (request.method() === "PUT") {
@@ -206,6 +211,24 @@ async function drawer(page: Page) {
   while (await viewer.count()) await page.locator('[data-test-class="titlebar-back"]').click();
   await page.evaluate(async () => { const path = "/src/components/library/libraryNav.ts"; (await import(/* @vite-ignore */ path)).openLibrary({ section: "document" }); });
   await page.locator('[data-library-item="doc_report"]').waitFor(); await page.locator('[data-library-item="file-report"]').waitFor();
+}
+async function deletedElsewhere(page: Page) {
+  head = { ...head, body: initial }; history = [structuredClone(head)];
+  await open(page);
+  await editor(page).locator("h1").click(); await page.keyboard.press("ControlOrMeta+End"); await page.keyboard.type(" before delete");
+  await page.getByText("저장됨", { exact: true }).waitFor();
+  gone.add(head.id); const count = puts.length;
+  await page.keyboard.type(" after delete");
+  await page.getByText("삭제됨", { exact: true }).waitFor();
+  const text = page.locator("[data-document-read-only]");
+  assert.equal(await editor(page).count(), 0, "a deleted document is read-only");
+  for (const words of [" before delete", " after delete"]) assert.ok((await text.innerText()).includes(words.trim()), words);
+  assert.equal(await page.getByText("서랍을 불러오지 못함").count(), 0, "no load-failure toast for a deleted document");
+  await page.locator("[data-sonner-toast]").filter({ hasText: "삭제된 문서입니다" }).getByRole("button", { name: "새 문서로 저장", exact: true }).click();
+  await page.locator('[data-document-id="doc_created"]').waitFor();
+  assert.equal(puts.length, count + 1, "one save reaches the deleted document, then none");
+  assert.ok(head.body.includes(" before delete") && head.body.includes(" after delete"), head.body);
+  head = { ...head, id: "doc_report", title: "Report" }; gone.clear();
 }
 async function outsideUndo(page: Page) {
   head = { ...head, body: initial }; history = [structuredClone(head)];
@@ -476,6 +499,7 @@ try {
     await navigation(page);
     await outsideUndo(page);
     await unknownImage(page);
+    await deletedElsewhere(page);
     await matrix(page);
     for (const width of [1440, 390]) for (const theme of ["light", "dark"]) for (background of ["plain", "wallpaper"]) {
       head = { ...head, body: initial };
