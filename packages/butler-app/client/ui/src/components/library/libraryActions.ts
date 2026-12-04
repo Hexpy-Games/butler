@@ -49,20 +49,17 @@ export async function tagItems(items: LibraryItem[], addTags: string[], removeTa
   try { syncDetail((await patchItems({ ids: items.map((item) => item.id), addTags, removeTags })).items); } catch (error) { failed(error); }
 }
 
-/** One line of meta: source, version (when kept in several), saved date. The version precedes the date so a narrow card truncates the date. */
+/** One line of meta: source and saved date, or relative time and author for an editable document. */
 export function itemMeta(item: LibraryItem) {
   const meta = documentKind(item)?.meta;
-  const published = item.published ? appCopy.publishing.metaPublished : undefined;
-  if (meta) return [published, meta(item)].filter(Boolean).join(" · ");
+  if (meta) return meta(item);
   const host = hasWebSource(item) ? item.site ?? (item.kind === "bookmark" ? safeHost(item.url) : undefined) : undefined;
-  const versions = item.revisions?.length ?? 0;
-  const version = versions > 1 ? `${appCopy.artifacts.revision} ${versions}` : undefined;
   const lang = document.documentElement.lang;
   const capturedAt = new Date(item.capturedAt);
   const sameYear = capturedAt.getFullYear() === new Date().getFullYear();
   // This year's dates drop the year, in the locale's own short form.
   const date = capturedAt.toLocaleDateString(lang, sameYear ? { month: "numeric", day: "numeric" } : undefined);
-  return [published, host, version, date].filter(Boolean).join(" · ");
+  return [host, date].filter(Boolean).join(" · ");
 }
 /** A web source must be a non-empty, absolute HTTP(S) URL. */
 export function hasWebSource(item: Pick<LibraryItem, "url">) {

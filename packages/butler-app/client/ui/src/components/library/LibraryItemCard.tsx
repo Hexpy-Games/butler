@@ -6,7 +6,7 @@ import type { LibraryView } from "@/app/types";
 import {
   Box, DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger, FileText, Folder,
   Globe2, IconButton, ImageIcon, LibraryCard, MessageSquarePlus, MoreHorizontal, Paperclip, PencilLine,
-  Play, Popup, TagIcon, Trash2,
+  Play, Popup, Tag, TagIcon, Trash2,
 } from "@/butler-ds";
 import { libraryImageSource, type LibraryItem } from "../browser/libraryStore";
 import { goesToChat, openLibraryItem } from "../browser/LibraryItemCard";
@@ -70,8 +70,16 @@ export function LibraryItemCard({ item, view, selection, onAttach }: { item: Lib
       onSelect: () => useLibraryDialogs.setState({ publish: item }) }] : []),
     { icon: <Trash2 size="sm" />, label: copy.deleteItem, variant: "destructive" as const, onSelect: () => { deleting.current = true; } },
   ];
+  const versionCount = item.revisions?.length ?? 0;
+  const corner = item.published || versionCount > 1 ? (
+    <>
+      {/* role="img" carries each mark's name; a generic Tag container cannot. */}
+      {item.published ? <span role="img" aria-label={publishing.metaPublished}><Tag size="sm" icon={<Globe2 />}>{null}</Tag></span> : null}
+      {versionCount > 1 ? <span role="img" aria-label={`${appCopy.artifacts.revision} ${versionCount}`}><Tag size="sm">{`v${versionCount}`}</Tag></span> : null}
+    </>
+  ) : undefined;
   return (
-    <Box data-library-item={item.id} data-butler-link={hasWebSource(item) ? item.url : undefined}><LibraryCard title={item.title} tag={tag} meta={meta} tags={item.tags ?? []}
+    <Box data-library-item={item.id} data-butler-link={hasWebSource(item) ? item.url : undefined}><LibraryCard title={item.title} tag={tag} meta={meta} tags={item.tags ?? []} corner={corner}
       media={preview ? { kind: "image", src: preview, alt: item.title }
         : item.type ? { kind: "icon", icon: TYPE_ICON[item.type] }
         : item.block ? { kind: "block", content: <BlockScrap item={item} preview /> }

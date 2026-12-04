@@ -1,6 +1,7 @@
 import type { ShowcaseMeta, ShowcaseRenderContext, ShowcaseStory } from "../../showcase";
 import { Grid } from "../../components/Grid";
-import { FileText, MessageSquarePlus, Popup, Trash2 } from "../../components/Icons";
+import { FileText, Globe2, MessageSquarePlus, Popup, Trash2 } from "../../components/Icons";
+import { Tag } from "../../components/Tag";
 import { cropImage, stripCrop, viewImage } from "../BrowserPane/fixtures/pages";
 import { MetricCard } from "../MetricCard";
 import { MetricGrid } from "../MetricGrid";
@@ -19,6 +20,7 @@ const COPY = {
   "en-US": {
     element: "Element", view: "View", doc: "Document", block: "Block", spend: "Spending", income: "Income", steps: ["Book the venue", "Send invitations", "Order the cake"], blockTitles: ["This month", "Party checklist"], more: "More", attach: "Attach to chat", open: "Open source", remove: "Delete",
     tags: ["chairs", "office", "under 150k", "reviews"], select: "Select", name: "Name", renameTitle: "Getting started",
+    published: "Published", version: "Version 12",
     crops: ["Office chairs (heading)", "128 items (a line)", "Filters (a column)", "Getting started (a view)", "Browser fixture (page title)"],
     items: [
       ["Lumbar height comes first", "desk.example.kr · Today", "“Adjust the lumbar height before the backrest angle.”"],
@@ -30,6 +32,7 @@ const COPY = {
   "ko-KR": {
     element: "요소", view: "화면", doc: "문서", block: "블록", spend: "지출", income: "수입", steps: ["장소 예약", "초대장 보내기", "케이크 주문"], blockTitles: ["이번 달", "파티 준비"], more: "더 보기", attach: "대화에 첨부", open: "원본 열기", remove: "삭제",
     tags: ["의자", "사무실", "15만원 이하", "후기"], select: "선택", name: "이름", renameTitle: "Getting started",
+    published: "공개 중", version: "버전 12",
     crops: ["사무용 의자 (제목)", "128개 상품 (한 줄)", "필터 (세로 칸)", "Getting started (화면)", "Browser fixture (페이지 제목)"],
     items: [
       ["요추 지지대 높이 조절이 먼저", "desk.example.kr · 오늘", "“등받이 각도보다 요추 지지대의 높이 조절이 먼저입니다.”"],
@@ -69,7 +72,9 @@ function Organizing({ locale }: ShowcaseRenderContext) {
       <LibraryCard {...base} media={{ kind: "image", src: cropImage(0) }} title={copy.items[1][0]} tags={copy.tags} selectionMode selected />
       <LibraryCard {...base} media={{ kind: "image", src: cropImage(1) }} title={copy.items[2][0]} tags={copy.tags.slice(0, 1)} selectionMode selected />
       <LibraryCard {...base} media={{ kind: "quote", text: copy.items[0][2] }} title={copy.items[0][0]} selectionMode />
-      <LibraryCard {...base} media={{ kind: "document" }} tag={copy.doc} title={copy.items[7][0]} tags={copy.tags.slice(2, 3)} />
+      <LibraryCard {...base} media={{ kind: "document" }} tag={copy.doc} title={copy.items[7][0]} tags={copy.tags.slice(2, 3)}
+        corner={<><span role="img" aria-label={copy.published}><Tag size="sm" icon={<Globe2 />}>{null}</Tag></span>
+          <span role="img" aria-label={copy.version}><Tag size="sm">v12</Tag></span></>} />
       <LibraryCard {...base} media={{ kind: "icon", icon: <FileText size="2xl" /> }} tag={copy.doc} title={copy.items[6][0]} />
       <LibraryCard {...base} media={{ kind: "image", src: viewImage("docs") }} title={copy.renameTitle}
         editing={{ value: copy.renameTitle, label: copy.name, onCommit: () => undefined, onCancel: () => undefined }} />

@@ -36,6 +36,7 @@ export const guidance: ShowcaseGuidance = {
   ],
   content: [
     "Kind tags are one word: Element / 요소, View / 화면, Document / 문서. Meta is “source · date”.",
+    "Status marks go in `corner`: each a small Tag inside a `role=\"img\"` span that carries its name (an icon, or a short badge); never words like ‘Published’ on the media.",
     "Pass crops as they are: every picture is whole; typical shapes span the slot, extreme strips and columns sit inset on the matte. Never pre-crop or pad them.",
     "An item with no picture passes `{ kind: \"icon\", icon }` with its kind's DS icon at `2xl`; never draw per-format art.",
     "Tags: at most two then “+N”. Select label: “Select” / “선택”. Rename field label: “Name” / “이름”.",

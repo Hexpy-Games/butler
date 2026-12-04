@@ -85,6 +85,23 @@
   left: var(--space-xs);
 }
 
+.corner {
+  position: absolute;
+  top: var(--space-xs);
+  right: var(--space-xs);
+  display: flex;
+  gap: var(--space-xs);
+  transition: opacity var(--motion-fast) var(--motion-ease-standard);
+}
+
+.layout[data-selectable="true"]:hover .corner,
+.layout[data-selectable="true"]:focus-within .corner,
+.layout[data-selection="active"] .corner,
+.layout:has(.check[data-checked]) .corner {
+  opacity: 0;
+  pointer-events: none;
+}
+
 .title,
 .meta {
   min-width: 0;
