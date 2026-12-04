@@ -45,6 +45,20 @@ def selection(paths, event='pull_request', workflow='rust-quality.yml', labels=(
 
 class ApprovedTiers(unittest.TestCase):
     # test-category: pure-logic
+    def test_fresh_dispatch_reuses_no_receipt(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            env = dict(GITHUB_EVENT_NAME='workflow_dispatch', GITHUB_REF='refs/heads/release/0.1.0', GITHUB_REPOSITORY='owner/repo',
+                       GITHUB_RUN_ID='2', GITHUB_OUTPUT=str(Path(temporary) / 'output'),
+                       GITHUB_STEP_SUMMARY=str(Path(temporary) / 'summary'))
+            with patch.dict(os.environ, env), patch.object(changes, 'command', return_value='checkout'), \
+                 patch.object(changes, 'previous', side_effect=AssertionError('receipts read')), \
+                 patch.object(changes, 'hashes', return_value=dict.fromkeys(changes.GROUPS, 'hash')):
+                changes.select({'inputs': {'fresh': 'true'}}, 'rust-quality.yml')
+            output = dict(line.split('=', 1) for line in (Path(temporary) / 'output').read_text().splitlines())
+            self.assertTrue(all(json.loads(output['jobs']).values()))
+            self.assertEqual(json.loads(output['artifacts']), [])
+
+    # test-category: pure-logic
     def test_every_pr_shape_selects_only_hosted_fast_lane(self):
         from ci_policy import PR_FAST_JOBS
         shapes = [

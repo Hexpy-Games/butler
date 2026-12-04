@@ -34,17 +34,49 @@ const ALLOW: &[(
     (AskAlways, InternalRead, None, None),
     (AskAlways, ButlerOutput, None, None),
     (AskAlways, DeliverFiles, None, None),
+    // Ask always: an allowed folder (a user rule) grants what Ask first grants there.
+    (AskAlways, FileRead, Some(AllowedFolder), None),
+    (
+        AskAlways,
+        CommandObservation { sandboxed: true },
+        Some(AllowedFolder),
+        None,
+    ),
+    (
+        AskAlways,
+        CommandObservation { sandboxed: false },
+        Some(AllowedFolder),
+        Some(ApprovalRisk::Low),
+    ),
+    (
+        AskAlways,
+        CommandMutation {
+            sandbox: CommandSandbox::None,
+        },
+        Some(AllowedFolder),
+        Some(ApprovalRisk::Low),
+    ),
+    (
+        AskAlways,
+        CommandMutation {
+            sandbox: CommandSandbox::ProjectWrite,
+        },
+        Some(AllowedFolder),
+        Some(ApprovalRisk::Low),
+    ),
+    (
+        AskAlways,
+        CommandMutation {
+            sandbox: CommandSandbox::ProjectAndFolders,
+        },
+        Some(AllowedFolder),
+        Some(ApprovalRisk::Low),
+    ),
     (AskExceptReads, InternalRead, None, None),
     (AskExceptReads, ButlerOutput, None, None),
     (AskExceptReads, DeliverFiles, None, None),
     (AskExceptReads, FileRead, Some(ProjectFolder), None),
     (AskExceptReads, FileRead, Some(Attachment), None),
-    (
-        AskAlways,
-        CommandObservation { sandboxed: true },
-        Some(ProjectFolder),
-        None,
-    ),
     (
         AskExceptReads,
         CommandObservation { sandboxed: true },
@@ -404,10 +436,6 @@ fn access_boundary_matches_the_owner_table() {
     ] {
         assert_eq!(kind.gated_effect(), OtherEffect);
     }
-    assert!(!needs_scope(
-        &AskAlways,
-        CommandObservation { sandboxed: false }
-    ));
     for spelling in [
         r"C:foo",
         r"C:\p\a.txt:s",
