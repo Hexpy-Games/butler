@@ -102,6 +102,8 @@ pub struct PatternInput {
     pub timezone: String,
     /// Model evidence bar: off, sometimes or often.
     pub level: String,
+    /// Whether the nightly proposal may suggest a research run.
+    pub research_enabled: bool,
     /// Canonical consolidation model reference.
     pub model: String,
     /// Catalog-resolved reasoning effort.

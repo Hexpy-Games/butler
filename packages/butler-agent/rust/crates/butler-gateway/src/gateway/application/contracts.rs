@@ -352,7 +352,8 @@ mod smart_group_prompt;
 pub use smart_group_prompt::SMART_GROUP_INSTRUCTIONS;
 mod subsessions;
 pub use subsessions::{
-    AppSessionViewPage, AppSubsessionPort, AppTaskGraphQuery, AppWorkerActivitySourcePage,
+    AppBackgroundRun, AppBackgroundRunResult, AppSessionViewPage, AppSubsessionPort,
+    AppTaskGraphQuery, AppWorkerActivitySourcePage,
 };
 
 #[derive(Clone, Debug)]

@@ -1,6 +1,6 @@
 use serde_json::{Map, Value};
 
-use crate::btcc::{AccessMode, TurnRecord};
+use crate::btcc::{AccessMode, TurnOptions, TurnRecord};
 
 use super::super::work::GuidedPreparationError;
 
@@ -45,6 +45,7 @@ impl std::fmt::Display for PolicyRole {
 
 #[derive(Clone, Debug)]
 pub struct GuidedExecutionPolicy {
+    pub turn_options: TurnOptions,
     pub role: PolicyRole,
     pub access_mode: AccessMode,
     pub tracking_mode: String,
@@ -202,6 +203,11 @@ impl GuidedExecutionPolicy {
             && policy.get("sessionKind").and_then(Value::as_str) == Some("chat")
             && !context.get("scheduleRun").is_some_and(truthy);
         Ok(Self {
+            turn_options: policy
+                .get("turnOptions")
+                .cloned()
+                .and_then(|value| serde_json::from_value(value).ok())
+                .unwrap_or_default(),
             role,
             access_mode,
             tracking_mode: string(policy, "trackingMode")?,
@@ -241,6 +247,7 @@ fn default_policy(
         "local"
     };
     GuidedExecutionPolicy {
+        turn_options: TurnOptions::default(),
         role: PolicyRole::Butler,
         access_mode: admitted,
         tracking_mode: tracking.into(),

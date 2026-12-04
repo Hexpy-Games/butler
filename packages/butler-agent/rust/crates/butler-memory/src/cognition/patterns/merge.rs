@@ -220,6 +220,7 @@ pub(super) fn candidates(
     store: &PatternStore,
     values: Vec<Value>,
     level: &str,
+    research_enabled: bool,
     places: &super::route::Places,
 ) -> Vec<(Candidate, Value)> {
     let mut candidates = Vec::new();
@@ -229,7 +230,8 @@ pub(super) fn candidates(
         let Ok(p) = serde_json::from_value::<Proposal>(value) else {
             continue;
         };
-        if p.message.trim().is_empty()
+        if (!research_enabled && p.kind == "research")
+            || p.message.trim().is_empty()
             || p.title.trim().is_empty()
             || p.topic.trim().is_empty()
             || p.action.title.trim().is_empty()

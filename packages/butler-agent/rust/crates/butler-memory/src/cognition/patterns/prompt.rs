@@ -115,7 +115,11 @@ pub(super) fn proposal_prompt(
                 .collect::<Vec<_>>()
         ),
     );
-    crate::lenient::set_field(&mut value, "rules", json!(rules(input.persona.is_some())));
+    let mut rules = rules(input.persona.is_some());
+    if !input.research_enabled {
+        rules.push("Research is turned off: never suggest `research`.");
+    }
+    crate::lenient::set_field(&mut value, "rules", json!(rules));
     crate::lenient::set_field(
         &mut value,
         "output_shape",

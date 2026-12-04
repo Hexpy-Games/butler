@@ -1,26 +1,31 @@
 //! Host adapter from App session projection/control to the BTCC owner.
 
+mod background;
 mod control;
 mod lifecycle;
 mod progress;
 mod task_graphs;
 mod turn;
 use progress::with_progress;
-use std::sync::Arc;
+use std::{path::PathBuf, sync::Arc};
 use turn::project_turn;
 
 use butler_gateway::gateway::{
-    AppSessionViewPage, AppSubsessionPort, ApplicationFuture, GatewayApplicationError,
-    OperationOutputChunk,
+    AppBackgroundRun, AppBackgroundRunResult, AppSessionViewPage, AppSubsessionPort,
+    ApplicationFuture, GatewayApplicationError, OperationOutputChunk,
 };
 use butler_turn::btcc::{StorageProgressPublication, SubsessionResumeRequest, SubsessionService};
 use butler_turn::conversation::{
     AgentConversationStore, ConversationMessageWithParts, ConversationPartKind, ConversationRole,
     ConversationStatus, conversation_session_id_for_durable_session,
 };
-use butler_turn::workspace::SessionRole;
+use butler_turn::workspace::{SessionBindingStore, SessionRole};
 
+#[derive(Clone)]
 pub(crate) struct AppSubsessions {
+    bindings: SessionBindingStore,
+    default_workspace: PathBuf,
+    app_endpoint: Arc<crate::host::ActiveAppEndpoint>,
     service: Arc<SubsessionService>,
     conversations: Arc<AgentConversationStore>,
     progress: StorageProgressPublication,
@@ -33,8 +38,12 @@ impl AppSubsessions {
     pub(crate) fn new(
         runtime: &crate::host::AgentRuntime,
         settings: Arc<super::runtime_ports::AppSettingsFactsAdapter>,
+        default_workspace: PathBuf,
     ) -> Self {
         Self {
+            bindings: runtime.bindings.clone(),
+            default_workspace,
+            app_endpoint: runtime.app_endpoint.clone(),
             service: runtime.subsessions.clone(),
             conversations: runtime.conversations.clone(),
             progress: runtime.progress.clone(),
@@ -46,6 +55,11 @@ impl AppSubsessions {
 }
 
 impl AppSubsessionPort for AppSubsessions {
+    fn run_background(&self, run: AppBackgroundRun) -> ApplicationFuture<AppBackgroundRunResult> {
+        let adapter = self.clone();
+        Box::pin(async move { background::run(&adapter, run).await })
+    }
+
     fn worker_settings_changed(&self) -> ApplicationFuture<()> {
         let service = self.service.clone();
         Box::pin(async move {

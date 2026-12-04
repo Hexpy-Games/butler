@@ -169,6 +169,7 @@ impl PatternExtractionService {
             store,
             merge::reply(&reply, "candidates")?,
             &input.level,
+            input.research_enabled,
             &places,
         );
         if candidates.is_empty() {

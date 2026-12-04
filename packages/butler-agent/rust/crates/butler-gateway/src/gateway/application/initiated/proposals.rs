@@ -2,7 +2,7 @@
 use super::super::{
     AppApplication, AppMemoryCommand, GatewayApplicationError, app_error, events, public,
 };
-use super::outbox;
+use super::{outbox, proposal_panel, research};
 use crate::gateway::GatewayApplication;
 use rusqlite::OptionalExtension;
 use serde_json::{Value, json};
@@ -21,57 +21,61 @@ impl AppApplication {
                 CancellationToken::new(),
             )
             .await?;
-        let Some(bundles) = view["bundles"].as_array() else {
-            return Ok(());
-        };
-        if bundles.is_empty() {
-            return Ok(());
-        }
-        let bundles = bundles.clone();
+        let bundles = view["bundles"].as_array().cloned().unwrap_or_default();
         let clock = self.dependencies.identity_clock.clone();
+        let facts = self.dependencies.settings_facts.snapshot()?;
+        let enabled =
+            facts.native_settings["proactive_settings"]["proactive_research_enabled"] != false;
         self.storage
             .execute(move |db| {
+                let language = super::super::settings::ui_language(db, &facts)?;
                 for bundle in bundles {
-                    let Some(id) = bundle["id"].as_str() else {
+                    let (Some(id), Some(candidates)) =
+                        (bundle["id"].as_str(), bundle["candidates"].as_array())
+                    else {
                         continue;
                     };
-                    let candidates = bundle["candidates"].as_array().cloned().unwrap_or_default();
-                    if !candidates.iter().any(|c| c["state"] == "pending") {
-                        continue;
-                    }
-                    let text = candidates
+                    if !candidates
                         .iter()
-                        .filter(|c| c["state"] == "pending" && c["action"]["kind"] != "research")
-                        .filter_map(|c| c["message"].as_str())
-                        .filter(|m| !m.trim().is_empty())
-                        .collect::<Vec<_>>()
-                        .join("\n\n");
-                    if text.is_empty() {
+                        .any(|candidate| candidate["state"] == "pending")
+                    {
                         continue;
                     }
-                    let candidates = candidates
-                        .into_iter()
-                        .filter(|c| {
-                            matches!(c["action"]["kind"].as_str(), Some("once" | "schedule"))
+                    let mut panel = proposal_panel::panel(id, candidates);
+                    let source = format!("pattern-bundle:{id}");
+                    let identity = (&*clock.new_uuid(), "general");
+                    let now = clock.now_iso();
+                    if enabled
+                        && candidates.iter().any(|candidate| {
+                            let fields = proposal_panel::fields(candidate);
+                            candidate["state"] == "pending"
+                                && fields.kind == "research"
+                                && fields.brief.is_some()
                         })
-                        .collect::<Vec<_>>();
-                    let mut panel =
-                        json!({"kind":"pattern_proposal","bundle_id":id,"candidates":candidates});
-                    redact(&mut panel);
-                    outbox::enqueue(
-                        db,
-                        (&clock.new_uuid(), "general"),
-                        &format!("pattern-bundle:{id}"),
-                        "pattern_proposal",
-                        &text,
-                        &json!({"panel":panel}),
-                        &clock.now_iso(),
-                    )?;
+                    {
+                        research::stage(db, identity, &source, &json!({"panel":panel}), &now)?;
+                        continue;
+                    }
+                    proposal_panel::drop_empty_research(&mut panel);
+                    let text = proposal_panel::compose_text(&panel, language.as_str());
+                    if !text.is_empty() {
+                        proposal_panel::redact(&mut panel);
+                        outbox::enqueue(
+                            db,
+                            identity,
+                            &source,
+                            "pattern_proposal",
+                            &text,
+                            &json!({"panel":panel}),
+                            &now,
+                        )?;
+                    }
                 }
                 Ok(())
             })
             .await
             .map_err(app_error)?;
+        self.resume_research().await?;
         self.automation_wake.notify_one();
         Ok(())
     }
@@ -258,20 +262,10 @@ fn candidate<'a>(
         .find(|c| c["pattern_id"] == pattern)
         .ok_or_else(|| public(404, "pattern_not_found", "Pattern not found."))
 }
-fn redact(panel: &mut Value) {
-    if let Some(candidates) = panel["candidates"].as_array_mut() {
-        for candidate in candidates {
-            if let Some(action) = candidate["action"].as_object_mut() {
-                action.remove("prompt");
-            }
-        }
-    }
-}
-
 pub(in crate::gateway::application) fn public_proposals(view: &mut Value) {
     if let Some(bundles) = view["bundles"].as_array_mut() {
         for bundle in bundles {
-            redact(bundle);
+            proposal_panel::redact(bundle);
         }
     }
 }

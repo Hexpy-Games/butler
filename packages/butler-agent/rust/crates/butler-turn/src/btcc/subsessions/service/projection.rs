@@ -47,7 +47,9 @@ impl SubsessionService {
                     .transport_bindings
                     .into_iter()
                     .find(|transport| {
-                        transport.transport == "app" && !transport.peer_id.trim().is_empty()
+                        (transport.transport == "app"
+                            || transport.transport == crate::btcc::BACKGROUND_TRANSPORT)
+                            && !transport.peer_id.trim().is_empty()
                     })
                     .map(|transport| transport.peer_id)
             }))

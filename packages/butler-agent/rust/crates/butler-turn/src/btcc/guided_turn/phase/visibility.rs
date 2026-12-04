@@ -1,5 +1,6 @@
 mod browser;
 mod names;
+mod options;
 use names::*;
 use std::collections::HashSet;
 
@@ -95,6 +96,7 @@ pub(super) fn legacy_authorized<'a>(
         );
     }
     apply_role(&mut names, policy);
+    options::apply(&mut names, &policy.turn_options);
     catalog
         .tools
         .iter()
@@ -315,6 +317,9 @@ pub(super) fn legacy_visible<'a>(
     policy: &GuidedExecutionPolicy,
 ) -> Vec<&'a GuidedCatalogTool> {
     let project = policy.tracking_mode == "ledger" && policy.has_project_id();
+    if policy.turn_options.tools.is_some() {
+        return authorized.to_vec();
+    }
     let mut names: HashSet<&str> = LEGACY_BASE.into_iter().collect();
     names.extend(
         authorized

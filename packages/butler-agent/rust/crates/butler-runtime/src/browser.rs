@@ -25,7 +25,8 @@ pub use headless::{
     reader as headless_reader,
 };
 pub use reader::{
-    RenderFuture, RenderPort, host_attached, render as reader_render, set_render_port,
+    HEADLESS_READER, RenderFuture, RenderPort, host_attached, render as reader_render,
+    set_render_port,
 };
 use serde_json::Value;
 use std::{collections::HashMap, net::IpAddr};

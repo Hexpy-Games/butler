@@ -156,6 +156,8 @@ async fn load(
         "web_search_credentials": web_search_credentials(&private_environment),
         "proactive_settings": {
             "proactive_level": read.config.pointer("/proactive/level"),
+            "proactive_research_enabled": read.config.pointer("/proactive/research/enabled"),
+            "proactive_research_browser": read.config.pointer("/proactive/research/browser"),
             "quiet_hours_start": read.config.pointer("/proactive/quietHours/start"),
             "quiet_hours_end": read.config.pointer("/proactive/quietHours/end"),
             "chats_intro_seen": read.config.pointer("/chats/introSeen"),

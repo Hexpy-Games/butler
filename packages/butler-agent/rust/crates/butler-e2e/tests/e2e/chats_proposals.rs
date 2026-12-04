@@ -58,3 +58,4 @@ async fn proposal(s: &Scenario) -> Result<Value, HarnessError> {
     .expect("one proposal bubble")
 }
 mod requires_e2e_fixtures;
+mod research;
