@@ -34,13 +34,7 @@ pub(super) fn subsession_binding() -> UpsertSessionBinding {
             "allowed_tools_and_effects":[
                 "grep_files:workspace", "list_files:workspace", "read_file:workspace",
                 "web_read:network", "web_search:network"
-            ],
-            "recent_feedback_refs":["feedback"],
-            "project_context":{
-                "project_id":"sub-project",
-                "mandatory_hot_cache_refs":["mandatory"],
-                "optional_hot_cache_refs":["optional"]
-            }
+            ]
         }})
         .as_object()
         .unwrap()
