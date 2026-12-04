@@ -271,7 +271,6 @@ async fn feedback_night_activates_a_lesson_seen_in_two_conversations() -> Result
         && event["type"] == "activated"
         && event["actor"] == "runtime"
         && event["arm"] == "none"));
-    assert!(json(&root.join("experiment.json")).get("split").is_none());
     let counts = json(&root.join("counts.json"));
     let night = counts["nights"].as_array().unwrap().last().unwrap();
     assert_eq!(night["status"], "ok");

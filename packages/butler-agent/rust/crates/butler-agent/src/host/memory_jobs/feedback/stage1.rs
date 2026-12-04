@@ -58,7 +58,6 @@ pub(in crate::host) async fn stage1(
         .map_err(failure)?
         .map_err(failure)?
         .unwrap_or_default();
-    let mut fix_changed = false;
     let mut code = None;
     for ((_, scope), chats) in scopes {
         if tally.calls_left == 0 {
@@ -76,24 +75,24 @@ pub(in crate::host) async fn stage1(
             .filter(|chat| !existing.contains(record_id(chat).as_str()))
             .collect();
         let before = lines.len();
-        fix_changed |=
+        let fix_changed =
             scope_records(&chats, day, caller, tally, &mut lines, &mut fix, &mut code).await;
         let written = lines.len() - before;
         if written > 0 {
-            let store = store.clone();
-            spawn_blocking(move || store.write_lines(&rel, &lines))
+            let month_store = store.clone();
+            spawn_blocking(move || month_store.write_lines(&rel, &lines))
                 .await
                 .map_err(failure)?
                 .map_err(failure)?;
+            if fix_changed {
+                let (store, fix) = (store.clone(), fix.clone());
+                spawn_blocking(move || store.write_json("fix-list.json", &fix))
+                    .await
+                    .map_err(failure)?
+                    .map_err(failure)?;
+            }
             tally.records += u32::try_from(written).unwrap_or(u32::MAX);
         }
-    }
-    if fix_changed {
-        let store = store.clone();
-        spawn_blocking(move || store.write_json("fix-list.json", &fix))
-            .await
-            .map_err(failure)?
-            .map_err(failure)?;
     }
     Ok(code)
 }

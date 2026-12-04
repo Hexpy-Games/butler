@@ -186,8 +186,6 @@ pub(super) fn prune_work(
         for month in store.list(&dir).map_err(failure)? {
             if let Some(stem) = month.strip_suffix(".jsonl")
                 && stem < cutoff
-                && stem.len() == 7
-                && chrono::NaiveDate::parse_from_str(&format!("{stem}-01"), "%Y-%m-%d").is_ok()
             {
                 store.remove(&format!("{dir}/{month}")).map_err(failure)?;
             }
