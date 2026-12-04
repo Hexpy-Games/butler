@@ -57,7 +57,12 @@ export function itemMeta(item: LibraryItem) {
   const host = hasWebSource(item) ? item.site ?? (item.kind === "bookmark" ? safeHost(item.url) : undefined) : undefined;
   const versions = item.revisions?.length ?? 0;
   const version = versions > 1 ? `${appCopy.artifacts.revision} ${versions}` : undefined;
-  return [published, host, version, new Date(item.capturedAt).toLocaleDateString(document.documentElement.lang)].filter(Boolean).join(" · ");
+  const lang = document.documentElement.lang;
+  const capturedAt = new Date(item.capturedAt);
+  const sameYear = capturedAt.getFullYear() === new Date().getFullYear();
+  // This year's dates drop the year, in the locale's own short form.
+  const date = capturedAt.toLocaleDateString(lang, sameYear ? { month: "numeric", day: "numeric" } : undefined);
+  return [published, host, version, date].filter(Boolean).join(" · ");
 }
 /** A web source must be a non-empty, absolute HTTP(S) URL. */
 export function hasWebSource(item: Pick<LibraryItem, "url">) {

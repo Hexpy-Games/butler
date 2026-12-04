@@ -49,8 +49,13 @@ export function LibraryItemCard({ item, view, selection, onAttach }: { item: Lib
     : kind === "scrap" ? appCopy.browser.element
     : kind === "bookmark" ? appCopy.browser.bookmarks
     : item.type ? undefined : copy.types.other;
-  // Artifacts name their kind first in the date row instead of a chip.
-  const meta = item.type ? [copy.types[item.type], itemMeta(item)].join(" · ") : itemMeta(item);
+  let meta = itemMeta(item);
+  if (item.type) {
+    // The file's own extension (letters and digits, at most 8, so a dotted sentence never becomes a label); items without one keep their kind word.
+    const extension = /\.([a-z0-9]{1,8})$/i.exec(item.file?.safe_name ?? "")?.[1];
+    const label = extension ? extension.toUpperCase() : copy.types[item.type];
+    meta = [label, meta].join(" · ");
+  }
   const open = (event: MouseEvent) => {
     if ((event.metaKey || event.ctrlKey || event.shiftKey) && selection) { selection.onSelect(!selection.selected, event); return; }
     if (kind === "scrap") openDetail(item, view); else void openLibraryItem(item);
