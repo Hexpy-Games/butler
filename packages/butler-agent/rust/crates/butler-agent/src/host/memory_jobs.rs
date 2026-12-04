@@ -6,6 +6,7 @@ pub(super) mod context_maintenance;
 pub(crate) mod continuity;
 pub(super) mod daily;
 pub(super) mod daily_schedule;
+mod feedback;
 pub(super) mod maintain_phase;
 mod pattern_sources;
 mod patterns;

@@ -29,6 +29,7 @@ pub(in crate::host) struct DailyCognitionJobs {
     pub(in crate::host) consumer: Arc<MemorySyncConsumer>,
     phases: CyclePhases,
     standing: super::standing::StandingFacts,
+    pub(super) feedback: super::feedback::FeedbackLoop,
     pub(in crate::host) gate: Arc<super::consolidation::ConsolidationRunGate>,
 }
 
@@ -73,6 +74,7 @@ impl DailyCognitionJobs {
         gate: Arc<super::consolidation::ConsolidationRunGate>,
     ) -> Self {
         let standing = super::standing::StandingFacts::new(&owners);
+        let feedback = super::feedback::FeedbackLoop::new(&owners);
         let DailyCognitionOwners {
             data_root,
             paths,
@@ -122,6 +124,7 @@ impl DailyCognitionJobs {
             consumer,
             phases,
             standing,
+            feedback,
             gate,
         }
     }
