@@ -104,7 +104,7 @@ CI_CONSUMERS = (
                   '.github/scripts/runtime-crates.json')),
     (NATIVE_CI, (
         '.github/workflows/rust-archive.yml', '.github/workflows/rust-tests.yml',
-        '.github/actions/e2e-stub/*', '.github/actions/butler-cloud/*', '.github/workflows/native-agent.yml', '.github/scripts/check-e2e-ran.py',
+        '.github/actions/e2e-stub/*', '.github/actions/butler-cloud/*', '.github/workflows/native-agent.yml', '.github/scripts/report-e2e-skips.py',
         '.github/actions/publish-cargo-target/*', '.github/workflows/install-smoke.yml',
         '.github/workflows/merge-agent-manifests.yml',
         '.github/scripts/test-ci-invariants.py', '.github/scripts/test-native-archive-safety.py',

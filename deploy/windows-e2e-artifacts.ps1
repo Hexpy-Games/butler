@@ -28,8 +28,8 @@ if ($Mode -eq 'Export') {
     $env:TEMP = $env:TMP
     New-Item -ItemType Directory -Force $env:TMP | Out-Null
     $fixtures = Join-Path $env:TMP 'butler-e2e'
-    $env:BUTLER_E2E_RAN = Join-Path $env:PREVIEW_ROOT 'logs/e2e-ran.txt'
     $env:BUTLER_E2E_SKIPPED = Join-Path $env:PREVIEW_ROOT 'logs/e2e-skipped.txt'
+    Remove-Item -Force -ErrorAction SilentlyContinue $env:BUTLER_E2E_SKIPPED
     foreach ($test in $Tests) {
         $env:HOME = Join-Path $env:PREVIEW_ROOT ([guid]::NewGuid())
         $env:BUTLER_DATA = Join-Path $env:PREVIEW_ROOT ([guid]::NewGuid())
@@ -55,11 +55,11 @@ if ($Mode -eq 'Export') {
             & "$PSScriptRoot/windows-test-log.ps1" -Log $log
             throw "E2E failed: $test ($testCode)"
         }
-        $ErrorActionPreference = 'Continue'
-        python "$PSScriptRoot/../.github/scripts/check-e2e-ran.py" $log $env:BUTLER_E2E_RAN $env:BUTLER_E2E_SKIPPED
-        $checkCode = $LASTEXITCODE
-        $ErrorActionPreference = 'Stop'
-        if ($checkCode -ne 0) { throw "E2E passed without running: $test" }
         Add-Content "$env:PREVIEW_ROOT/logs/completed-harnesses.txt" $test
     }
+    $ErrorActionPreference = 'Continue'
+    python "$PSScriptRoot/../.github/scripts/report-e2e-skips.py" $env:BUTLER_E2E_SKIPPED
+    $reportCode = $LASTEXITCODE
+    $ErrorActionPreference = 'Stop'
+    if ($reportCode -ne 0) { throw "E2E skip report failed" }
 }

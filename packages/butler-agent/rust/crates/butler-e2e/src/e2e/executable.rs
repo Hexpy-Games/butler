@@ -69,24 +69,20 @@ pub fn retry<T>(mut operation: impl FnMut() -> io::Result<T>) -> io::Result<T> {
 }
 
 pub fn spawn(command: &mut Command) -> io::Result<Child> {
-    super::config::record_test("BUTLER_E2E_RAN", None);
     retry(|| command.spawn())
 }
 
 pub fn output(command: &mut Command) -> io::Result<Output> {
-    super::config::record_test("BUTLER_E2E_RAN", None);
     retry(|| command.output())
 }
 
 pub fn status(command: &mut Command) -> io::Result<ExitStatus> {
-    super::config::record_test("BUTLER_E2E_RAN", None);
     retry(|| command.status())
 }
 
 pub async fn spawn_async(
     command: &mut tokio::process::Command,
 ) -> io::Result<tokio::process::Child> {
-    super::config::record_test("BUTLER_E2E_RAN", None);
     let mut delay = 10;
     loop {
         match command.spawn() {

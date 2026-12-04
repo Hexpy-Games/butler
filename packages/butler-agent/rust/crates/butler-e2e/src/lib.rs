@@ -28,6 +28,17 @@ macro_rules! gate {
     };
 }
 
+/// Skips the calling test: records it with the reason and returns `Ok(())`.
+#[macro_export]
+macro_rules! skip {
+    ($reason:expr) => {{
+        let reason = $reason;
+        $crate::e2e::config::record_skip(&reason.to_string());
+        eprintln!("butler-e2e: SKIPPED ({})", reason);
+        return Ok(());
+    }};
+}
+
 /// Ends a scenario that needs a capability this host lacks, and says so: the
 /// run prints `butler-e2e: SKIPPED (<reason>)` (visible with `--nocapture`),
 /// so a skipped scenario is never mistaken for a passed one.
@@ -35,10 +46,7 @@ macro_rules! gate {
 macro_rules! skip_unless {
     ($capability:expr, $reason:expr) => {
         if !$capability {
-            let reason = $reason;
-            $crate::e2e::config::record_test("BUTLER_E2E_SKIPPED", Some(&reason.to_string()));
-            eprintln!("butler-e2e: SKIPPED ({})", reason);
-            return Ok(());
+            $crate::skip!($reason);
         }
     };
 }
