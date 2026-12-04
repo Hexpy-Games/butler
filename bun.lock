@@ -100,7 +100,7 @@
     },
     "packages/butler-progress-projection": {
       "name": "@butler/progress-projection",
-      "version": "0.0.21",
+      "version": "0.1.0",
     },
     "packages/butler-protocol": {
       "name": "@butler/protocol",

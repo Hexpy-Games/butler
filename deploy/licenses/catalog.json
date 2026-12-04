@@ -1,6 +1,6 @@
 {
   "inputs": {
-    "bun.lock": "dcd6815299f9c809a359d631013b9cec8914b511138a9f6d871f35750a6e6032",
+    "bun.lock": "f5f3dc0b2cf0c359a00473e2cc40bc0d5924612ec8673afac4de6aec2f472d3f",
     "deploy/licenses/disclosure.py": "992c3d7f47a0944dc1c0ab0628e11a818b88f9ae7d5f62a5c5692715a175d859",
     "deploy/licenses/generate.mjs": "a8045dc38e8bcc0a58d9dff8fd6a7603dd50ced14b4696081b3b53fcf4765d22",
     "deploy/licenses/inputs.mjs": "8cba6cf767aa7206a8ee2662a960bf24858709701d7a26eee74f95d17875a77d",
