@@ -7,7 +7,7 @@ use serde_json::{Value, json};
 use std::time::Instant;
 
 /// Every item of a listing, following `next_cursor`, and the page count.
-async fn all(s: &Scenario, path: &str) -> Result<(Vec<Value>, usize), HarnessError> {
+pub(super) async fn all(s: &Scenario, path: &str) -> Result<(Vec<Value>, usize), HarnessError> {
     let (mut items, mut pages, mut cursor) = (Vec::new(), 0, String::new());
     loop {
         let mut url = reqwest::Url::parse(&format!("http://fixture{path}")).unwrap();

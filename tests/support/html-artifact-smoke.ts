@@ -44,7 +44,7 @@ export async function htmlArtifactSmoke(server: NativeAppServerHandle, browser: 
     await page.locator('[data-test-class="file-viewer-close"]').click();
     await page.locator('[data-test-class="file-viewer"]').waitFor({ state: "detached" });
     await page.getByRole("button", { name: appCopy.library.title, exact: true }).click();
-    await page.locator('[data-library-kind="document"]').getByText("standalone.HTML", { exact: true }).click();
+    await page.locator('[data-library-kind="artifact"]').getByText("standalone.HTML", { exact: true }).click();
     await page.locator('[data-test-class="file-viewer"]').waitFor();
     await verify(page, "library");
     if (!baseline) {

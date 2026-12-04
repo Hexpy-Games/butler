@@ -2,7 +2,7 @@ import type { AppView } from "./types";
 /** The document id travels in the URL so a drawer document survives a reload. */
 export function initialDocumentView(): AppView {
   const id = typeof window === "undefined" ? null : new URL(window.location.href).searchParams.get("doc");
-  return id ? { kind: "library", section: "document", doc: id } : { kind: "session" };
+  return id ? { kind: "library", section: "artifact", doc: id } : { kind: "session" };
 }
 export function persistDocumentView(view: AppView) {
   const url = new URL(window.location.href);
