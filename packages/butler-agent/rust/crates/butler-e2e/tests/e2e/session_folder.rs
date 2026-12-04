@@ -1,10 +1,10 @@
 //! FOLDER: the agent moves the session's working folder. A command that adds
 //! a git worktree moves the session into it; file tools and commands then
 //! work there, and the folder survives a restart (FOLDER-01). `switch_folder`
-//! into a subfolder runs without asking, while a folder elsewhere asks on
-//! 먼저 확인 and becomes consented once approved; full access moves without
-//! asking (FOLDER-02). A delegated child starts in the parent's current
-//! folder (FOLDER-03).
+//! into a subfolder runs without asking on 먼저 확인 and asks on 모두 확인
+//! (FOLDER-02A), while a folder elsewhere asks on 먼저 확인 and becomes
+//! consented once approved; full access moves without asking (FOLDER-02).
+//! A delegated child starts in the parent's current folder (FOLDER-03).
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -14,6 +14,9 @@
 
 #[path = "session_folder/stub.rs"]
 mod stub;
+
+#[path = "session_folder/ask_always.rs"]
+mod ask_always;
 
 use butler_e2e::e2e::{
     HarnessError,
