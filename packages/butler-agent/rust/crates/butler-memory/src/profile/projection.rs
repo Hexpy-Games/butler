@@ -1,6 +1,7 @@
 //! The runtime profile projection: the prompt hints built from eligible
 //! stable entries, and the reflective summary shown to the user.
 
+mod about;
 mod eligibility;
 use std::collections::HashSet;
 use std::path::Path;
@@ -36,11 +37,13 @@ pub(super) fn read_current(
     }
     let entries = storage::stable_entries(data_root)?;
     let entries = eligibility::eligible_sources(data_root, sources, entries, consent.mode, now_ms)?;
-    if entries.is_empty() {
+    let stated = about::stated(data_root);
+    if entries.is_empty() && stated.is_empty() {
         return Ok(None);
     }
     Ok(Some(build(
         entries,
+        stated,
         consent.mode,
         Some(stored.version),
         Some(stored.updated_at),
@@ -57,10 +60,17 @@ pub(super) fn build_current(
 ) -> ProfileResult<Option<RuntimeProfileProjection>> {
     let entries = storage::stable_entries(data_root)?;
     let entries = eligibility::eligible_sources(data_root, sources, entries, mode, now_ms)?;
-    if entries.is_empty() {
+    let stated = about::stated(data_root);
+    if entries.is_empty() && stated.is_empty() {
         return Ok(None);
     }
-    Ok(Some(build(entries, mode, Some(version), Some(updated_at))))
+    Ok(Some(build(
+        entries,
+        stated,
+        mode,
+        Some(version),
+        Some(updated_at),
+    )))
 }
 
 pub(super) fn correction_entries(
@@ -115,6 +125,7 @@ pub(super) fn normalize(mut value: RuntimeProfileProjection) -> RuntimeProfilePr
     value.how_to_collaborate = hints(&value.how_to_collaborate);
     value.response_hints = value.how_to_answer.clone();
     value.current_attention = hints(&value.current_attention);
+    value.about_user = hints(&value.about_user);
     value.active_boundaries = hints(&value.active_boundaries);
     value.likely_failure_modes = hints(&value.likely_failure_modes);
     value.ask_before = hints(&value.ask_before);
@@ -138,17 +149,20 @@ pub(super) fn normalize(mut value: RuntimeProfileProjection) -> RuntimeProfilePr
 
 fn build(
     entries: Vec<StoredEntry>,
+    stated: Vec<String>,
     mode: ProfilingMode,
     version: Option<f64>,
     updated: Option<String>,
 ) -> RuntimeProfileProjection {
+    let ids = entries.iter().map(|entry| entry.id.clone()).collect();
+    let (about, entries) = about::split(entries);
+    let about_user = about::lines(stated, about);
     let mut answer = Vec::new();
     let mut collaborate = Vec::new();
     let mut attention = Vec::new();
     let mut boundaries = Vec::new();
     let mut failures = Vec::new();
     let mut ask = Vec::new();
-    let ids = entries.iter().map(|entry| entry.id.clone()).collect();
     for entry in entries {
         let understanding = entry.understanding;
         let summary = understanding.summary_text().to_owned();
@@ -202,6 +216,7 @@ fn build(
         how_to_collaborate: hints(&collaborate),
         response_hints: answer,
         current_attention: hints(&attention),
+        about_user: hints(&about_user),
         active_boundaries: boundaries.clone(),
         likely_failure_modes: failures.clone(),
         ask_before: ask.clone(),
@@ -214,6 +229,7 @@ fn build(
 pub(super) fn render(value: &RuntimeProfileProjection) -> String {
     let mut lines=vec!["# Runtime Profile Projection".into(),String::new(),format!("- Mode: {}",value.mode),format!("- Version: {}",value.version),String::new(),"Use these as lightweight adaptation hints. Do not treat them as a raw biography or expose them as profile data.".into()];
     for (title, items) in [
+        ("About the user", &value.about_user),
         ("How to answer", &value.how_to_answer),
         ("How to collaborate", &value.how_to_collaborate),
         ("Current attention", &value.current_attention),

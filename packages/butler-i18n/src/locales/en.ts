@@ -2289,9 +2289,9 @@ rowMenu: (title) => `${title} menu`, organized: (title) => `Organized into ${tit
       profilingOff:
         "Butler doesn't build a profile. It uses only the settings it needs to work.",
       profilingBasic:
-        "Use tone, explanation style, and workflow preferences for personalized replies.",
+        "Use tone, explanation style, workflow preferences, work, interests, and ongoing projects for personalized replies.",
       profilingDeep:
-        "Use recent interests, meaningful context, and values for personalized replies.",
+        "Also use meaningful context, values, and relationships for personalized replies.",
       profilingExtractorModel:
         "The model used to extract information needed for personalization.",
       profilingExtractorDefault:
