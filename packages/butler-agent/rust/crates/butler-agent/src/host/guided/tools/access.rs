@@ -203,6 +203,7 @@ async fn target_scope(
     let installation = owner.binding.installation_root.clone();
     let args = args.clone();
     let name = call.name.clone();
+    let ask_always = owner.access_mode() == AccessMode::AskAlways;
     tokio::task::spawn_blocking(move || {
         let folder_roots = FolderRoots {
             butler_data: &data,
@@ -223,33 +224,58 @@ async fn target_scope(
             protected_ledger_roots: &protected,
             installation_root: installation.as_deref(),
         };
-        let scope = if name == "run_command" {
-            let command = args["command"].as_str().unwrap_or("");
-            if command_scope_unresolved(command) {
-                return (TargetScope::Outside, allowed_folders);
-            }
-            let Ok(cwd) =
-                butler_platform::tool_paths::parse(&root, args["cwd"].as_str().unwrap_or("."))
-            else {
-                return (TargetScope::Outside, allowed_folders);
-            };
-            let cwd = root.join(cwd);
-            let targets = command_targets(command, &cwd);
-            command_target_scope(
-                &roots,
-                &cwd,
-                &targets.iter().map(String::as_str).collect::<Vec<_>>(),
+        let mut scope = classify_call(&roots, &root, &name, &args, kind);
+        // Ask always: an allowed folder covers a call only when every target lies in one.
+        if ask_always
+            && scope == TargetScope::AllowedFolder
+            && classify_call(
+                &ScopeRoots {
+                    project: None,
+                    ..roots
+                },
+                &root,
+                &name,
+                &args,
                 kind,
-            )
-        } else {
-            file_targets(&name, &args).map_or(TargetScope::Outside, |targets| {
-                classify_targets(&roots, &root, &targets)
-            })
-        };
+            ) != TargetScope::AllowedFolder
+        {
+            scope = TargetScope::ProjectFolder;
+        }
         (scope, allowed_folders)
     })
     .await
     .map_err(|e| BtccError::relayed("scope_classification_failed", e.to_string()))
+}
+
+fn classify_call(
+    roots: &ScopeRoots<'_>,
+    root: &Path,
+    name: &str,
+    args: &Value,
+    kind: CapabilityKind,
+) -> TargetScope {
+    if name == "run_command" {
+        let command = args["command"].as_str().unwrap_or("");
+        if command_scope_unresolved(command) {
+            return TargetScope::Outside;
+        }
+        let Ok(cwd) = butler_platform::tool_paths::parse(root, args["cwd"].as_str().unwrap_or("."))
+        else {
+            return TargetScope::Outside;
+        };
+        let cwd = root.join(cwd);
+        let targets = command_targets(command, &cwd);
+        command_target_scope(
+            roots,
+            &cwd,
+            &targets.iter().map(String::as_str).collect::<Vec<_>>(),
+            kind,
+        )
+    } else {
+        file_targets(name, args).map_or(TargetScope::Outside, |targets| {
+            classify_targets(roots, root, &targets)
+        })
+    }
 }
 
 fn command_targets(command: &str, cwd: &Path) -> Vec<String> {
