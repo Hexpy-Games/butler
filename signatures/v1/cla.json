@@ -1,1 +1,12 @@
-{"signedContributors": []}
+{
+  "signedContributors": [
+    {
+      "name": "nabigraphics",
+      "id": 16166356,
+      "comment_id": 7415442891,
+      "created_at": "2026-12-04T15:10:10Z",
+      "repoId": 1219477730,
+      "pullRequestNo": 2622
+    }
+  ]
+}
