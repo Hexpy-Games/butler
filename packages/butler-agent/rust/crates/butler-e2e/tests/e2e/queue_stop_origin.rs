@@ -14,6 +14,7 @@ use std::{
     sync::atomic::Ordering,
     time::{Duration, Instant},
 };
+mod requires_e2e_fixtures;
 
 const QUESTION: &str = "What does this mean?";
 const F1: &str = "Summarize the result.";
