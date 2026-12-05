@@ -93,7 +93,8 @@ impl AppMemoryManagement {
             command @ (AppMemoryCommand::Patterns
             | AppMemoryCommand::PatternProposals
             | AppMemoryCommand::DeletePattern { .. }
-            | AppMemoryCommand::DecidePattern { .. }) => {
+            | AppMemoryCommand::DecidePattern { .. }
+            | AppMemoryCommand::UnmuteTopic { .. }) => {
                 self.pattern_command(command, sink, cancellation).await
             }
             command @ (AppMemoryCommand::RememberInstruction { .. }

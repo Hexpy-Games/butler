@@ -59,3 +59,4 @@ async fn proposal(s: &Scenario) -> Result<Value, HarnessError> {
 }
 mod requires_e2e_fixtures;
 mod research;
+mod routing;

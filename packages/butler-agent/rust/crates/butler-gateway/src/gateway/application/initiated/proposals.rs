@@ -8,6 +8,13 @@ use rusqlite::OptionalExtension;
 use serde_json::{Value, json};
 use tokio_util::sync::CancellationToken;
 
+struct PanelChange {
+    state: String,
+    automation_id: Option<String>,
+    conversation: Option<Value>,
+    language: String,
+}
+
 impl AppApplication {
     pub(in crate::gateway::application) async fn collect_proposals(
         &self,
@@ -105,18 +112,15 @@ impl AppApplication {
                 "This suggestion was already handled.",
             ));
         }
+        let language = self.initiated_gate().await?.language;
+        let accepted = decision == "accepted";
         let schedule = candidate["action"]["kind"] == "schedule";
-        let once = candidate["action"]["kind"] == "once";
-        let prompt = candidate["action"]["prompt"]
-            .as_str()
-            .unwrap_or_default()
-            .to_owned();
-        let automation = if decision == "accepted" && schedule {
+        let automation = if accepted && schedule {
             Some(self.create_proposal_schedule(candidate).await?)
         } else {
             None
         };
-        let result = port
+        let mut response = match port
             .execute(
                 AppMemoryCommand::DecidePattern {
                     bundle_id: bundle_id.clone(),
@@ -127,8 +131,8 @@ impl AppApplication {
                 self.memory_event_sink(),
                 cancellation,
             )
-            .await;
-        let mut response = match result {
+            .await
+        {
             Ok(response) => response,
             Err(error) => {
                 if let Some(id) = automation {
@@ -137,24 +141,32 @@ impl AppApplication {
                 return Err(error);
             }
         };
-        let state = if decision == "accepted" {
-            "accepted"
+        let conversation = if accepted {
+            self.route_proposal(&bundle_id, &pattern_id, candidate)
+                .await?
         } else {
-            "declined"
+            None
         };
-        self.update_proposal_panel(
-            bundle_id.clone(),
-            pattern_id.clone(),
-            state.into(),
-            automation.clone(),
-        )
-        .await?;
-        if decision == "accepted" && once {
-            response["turn_id"] =
-                json!(self.run_suggestion(&bundle_id, &pattern_id, prompt).await?);
+        if let Some(conversation) = &conversation {
+            response["conversation"] = conversation.clone();
         }
-        if let Some(id) = automation {
+        let here = accepted && !schedule && conversation.is_none();
+        if let Some(id) = &automation {
             response["automation_id"] = json!(id);
+        }
+        let change = PanelChange {
+            state: decision,
+            automation_id: automation,
+            conversation,
+            language,
+        };
+        self.update_proposal_panel(bundle_id.clone(), pattern_id.clone(), change)
+            .await?;
+        if here {
+            let turn = self
+                .run_suggestion(&bundle_id, &pattern_id, candidate)
+                .await?;
+            response["turn_id"] = json!(turn);
         }
         Ok(response)
     }
@@ -164,8 +176,13 @@ impl AppApplication {
         &self,
         bundle: &str,
         key: &str,
-        prompt: String,
+        candidate: &Value,
     ) -> Result<Option<String>, GatewayApplicationError> {
+        let prompt = candidate["action"]["prompt"]
+            .as_str()
+            .filter(|p| !p.trim().is_empty())
+            .or_else(|| candidate["message"].as_str())
+            .unwrap_or_default();
         let sent = self
             .send_message(crate::gateway::SendMessageCommand {
                 chat_id: "general".into(),
@@ -201,8 +218,7 @@ impl AppApplication {
         &self,
         bundle: String,
         pattern: String,
-        decision: String,
-        automation: Option<String>,
+        change: PanelChange,
     ) -> Result<(), GatewayApplicationError> {
         let now = self.dependencies.identity_clock.now_iso();
         let subscribers = self.subscribers.clone();
@@ -227,13 +243,23 @@ impl AppApplication {
                         for candidate in
                             candidates.iter_mut().filter(|c| c["pattern_id"] == pattern)
                         {
-                            candidate["state"] = json!(decision);
-                            if let Some(id) = &automation {
+                            candidate["state"] = json!(change.state);
+                            if let Some(id) = &change.automation_id {
                                 candidate["automation_id"] = json!(id);
+                            }
+                            if let Some(conversation) = &change.conversation {
+                                candidate["conversation"] = conversation.clone();
                             }
                         }
                     }
-                    let event = outbox::update_payload(&tx, &source, &payload, &now)?;
+                    let text = proposal_panel::compose_text(&payload["panel"], &change.language);
+                    let event = outbox::update_payload_with_text(
+                        &tx,
+                        &source,
+                        &payload,
+                        (!text.is_empty()).then_some(text.as_str()),
+                        &now,
+                    )?;
                     tx.commit().map_err(super::super::AppStorageError::sqlite)?;
                     if let Some(event) = event {
                         events::publish(&subscribers, &event);

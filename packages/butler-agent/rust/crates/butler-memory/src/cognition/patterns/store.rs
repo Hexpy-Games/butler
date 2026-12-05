@@ -157,7 +157,8 @@ impl PatternRepository {
         Ok(
             json!({"revision":store.revision,"patterns":store.patterns.iter().map(|p|
             json!({"id":p.id,"title":p.title,"intent":p.intent,"window":p.window,
-                "evidence":p.evidence,"proposed":p.proposed_at.is_some()})).collect::<Vec<_>>()}),
+                "evidence":p.evidence,"proposed":p.proposed_at.is_some()})).collect::<Vec<_>>(),
+                "muted_topics":store.muted_topics.iter().map(|m| &m.topic).collect::<Vec<_>>()}),
         )
     }
     /// Read bundles containing at least one pending candidate.
