@@ -9,15 +9,20 @@ import type { Page } from "playwright";
 import { installSmokeUiAssets } from "./smoke-ui-assets";
 
 export const proposal: PatternProposalPanel = { kind: "pattern_proposal", bundle_id: "bundle-1", candidates: [
-  { pattern_id: "pattern-1", state: "pending", title: "아침에 경제 소식을 자주 확인하셨어요", action: { kind: "schedule", title: "환율·미국 증시 정리", schedule: { type: "daily", time: "07:50" }, deliver_to: "chats" },
+  { pattern_id: "pattern-1", state: "pending", title: "아침에 경제 소식을 자주 확인하셨어요", topic: "경제 소식", action: { kind: "schedule", title: "환율·미국 증시 정리", schedule: { type: "daily", time: "07:50" }, deliver_to: "chats" },
     evidence: { count: 11, first_at: "2026-10-06T00:00:00Z", last_at: "2026-10-26T00:00:00Z" } },
   { pattern_id: "pattern-2", state: "pending", title: "평일마다 일정을 살펴보셨어요", action: { kind: "schedule", title: "오늘 일정 정리", schedule: { type: "weekdays", time: "08:30" }, deliver_to: "chats" },
     evidence: { count: 8, first_at: "2026-10-06T00:00:00Z", last_at: "2026-10-26T00:00:00Z" } },
 ] };
-export function initiatedMessage(kind: "proposal" | "report" | "pause", en = false): MessageRecord {
+const routed: PatternProposalPanel = { kind: "pattern_proposal", bundle_id: "bundle-2", candidates: [
+  { pattern_id: "check-1", state: "pending", title: "사슴벌레 근황", topic: "사슴벌레", action: { kind: "check_in", title: "사슴벌레 근황", deliver_to: "chats" } },
+] };
+export function initiatedMessage(kind: "proposal" | "report" | "pause" | "routed", en = false): MessageRecord {
   const base: MessageRecord = { id: kind, chat_id: "general", role: "assistant", status: "delivered", cursor: 1, created_at: "2026-10-26T23:00:00Z", text: "" };
   if (kind === "proposal") return { ...base, text: en ? "Want me to get these ready before you ask?" : "자주 찾으시는 걸 미리 준비해 둘까요?",
     initiated: { kind: "pattern_proposal", quiet: false, panel: structuredClone(proposal) } };
+  if (kind === "routed") return { ...base, text: "사슴벌레 소식을 3주째 듣지 못했습니다. 개체별 근황을 알려주시면 정리하겠습니다.",
+    initiated: { kind: "pattern_proposal", quiet: false, panel: structuredClone(routed) } };
   if (kind === "pause") return { ...base, text: "‘아침 소식’ 보고를 3번 연속 안 열어보셔서 잠시 멈춰 뒀어요. 계속 받으실래요?",
     initiated: { kind: "schedule_pause", quiet: false, automation_id: "schedule-1", automation_title: "아침 소식", panel: {
       kind: "schedule_pause", automation_id: "schedule-1", state: "pending", title: "아침 소식", schedule: { type: "daily", time: "07:50" }, unopened_count: 3,
@@ -106,7 +111,7 @@ export async function installInitiatedGateway(page: Page, language: "ko" | "en",
     if (path.endsWith("/controls")) return send({ session_id: url.pathname.split("/")[2], revision: 0, catalog_generation: HARNESS_MODEL_CATALOG.generation,
       controls: { model: HARNESS_MODEL_CATALOG.default_model_ref, reasoning_effort: "none", access_mode: "ask_first", plan_mode: false } });
     if (path === "/sessions/general/read") general.unread = false;
-    if (path === "/memory/pattern-proposals") return send({ revision: 7, bundles: [proposal] });
+    if (path === "/memory/pattern-proposals") return send({ revision: 7, bundles: [proposal, routed] });
     if (path === "/automations/schedule-1") return send({ automation: { id: "schedule-1", title: "환율·미국 증시 정리", prompt_body: "소식 정리", target_session_id: "general", target_label: "대화",
       state: "enabled", interval_seconds: 86400, access_mode: "ask_first", schedule_type: "daily", schedule: { kind: "daily", time: "07:50", tz: "Asia/Seoul", weekdays: [] }, next_run_at: "2026-10-27T22:50:00Z" } });
     if (path === "/automations") return send({ automations: [] });
