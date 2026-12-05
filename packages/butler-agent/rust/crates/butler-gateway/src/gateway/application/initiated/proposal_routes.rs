@@ -138,7 +138,7 @@ impl AppApplication {
                 let after = body.as_ref().map(|_| start.as_str());
                 outbox::enqueue(&tx, (&run_id, &chat), &run, "pattern_run", &step, &json!({"after": after}), &now)?;
                 tx.execute("UPDATE app_initiated_messages SET message_id=?1,bypass_quiet_hours=1 WHERE id=?2 AND message_id IS NULL",
-                    params![super::super::canonical_client_id(&run_id), run_id]).map_err(AppStorageError::sqlite)?;
+                    params![super::super::admission_identity::canonical_client_id(&run_id), run_id]).map_err(AppStorageError::sqlite)?;
             }
             tx.commit().map_err(AppStorageError::sqlite)
         }).await.map_err(app_error)?;

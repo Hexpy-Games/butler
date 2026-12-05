@@ -21,7 +21,7 @@ pub(crate) async fn settle(data: &Path) -> Result<(), HarnessError> {
             if settled(data, &turns)? {
                 return Ok::<_, HarnessError>(());
             }
-            tokio::task::yield_now().await;
+            tokio::time::sleep(Duration::from_millis(100)).await;
         }
     })
     .await
