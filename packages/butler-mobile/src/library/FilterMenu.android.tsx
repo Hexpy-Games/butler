@@ -14,14 +14,15 @@ export function FilterMenu({ value, onChange, label, display, options, maxWidth 
   return <View style={{ maxWidth }}>
     <Pressable accessibilityRole="button" accessibilityLabel={label} accessibilityValue={{ text: display }}
       onPress={() => setOpen(true)}
-      style={({ pressed }) => ({ flexDirection: "row", alignItems: "center", gap: t.length("--space-1"), height: 36,
-        paddingHorizontal: t.length("--space-sm"), borderRadius: radius, opacity: pressed ? 0.6 : 1,
-        borderWidth: t.length("--border-hairline"), borderColor: t.color("--tinted-glass-border"), boxShadow: glassShadow(t) })}>
+      android_ripple={{ color: t.color("--selection-strong") }}
+      style={{ flexDirection: "row", alignItems: "center", gap: t.length("--space-1"), height: 36,
+        paddingHorizontal: t.length("--space-sm"), borderRadius: radius,
+        borderWidth: t.length("--border-hairline"), borderColor: t.color("--tinted-glass-border"), boxShadow: glassShadow(t) }}>
       <GlassFill radii={{ topLeft: radius, topRight: radius, bottomRight: radius, bottomLeft: radius }} />
       <View style={{ flexShrink: 1 }}><Text variant="caption" weight="medium" lines={1}>{display}</Text></View>
       <Icon glyph={icons.ChevronDown} size="sm" />
     </Pressable>
-    <Host style={StyleSheet.absoluteFill} pointerEvents="none" colorScheme={t.scheme}>
+    {open ? <Host style={StyleSheet.absoluteFill} pointerEvents="none" colorScheme={t.scheme}>
       <Box modifiers={[fillMaxSize()]}>
         <DropdownMenuPopup expanded={open} onDismissRequest={() => setOpen(false)}>
           <DropdownMenuGroup>
@@ -32,6 +33,6 @@ export function FilterMenu({ value, onChange, label, display, options, maxWidth 
           </DropdownMenuGroup>
         </DropdownMenuPopup>
       </Box>
-    </Host>
+    </Host> : null}
   </View>;
 }
