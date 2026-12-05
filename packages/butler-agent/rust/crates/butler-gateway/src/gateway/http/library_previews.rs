@@ -21,9 +21,9 @@ pub(super) async fn route(
     client: &Client,
 ) -> Result<Response, HttpError> {
     let path = request.uri().path();
-    let (key, upload) = match request.method() {
-        &Method::GET => (path.strip_prefix("/library/previews/"), false),
-        &Method::PUT => (path.strip_prefix(UPLOAD_PREFIX), true),
+    let (key, upload) = match *request.method() {
+        Method::GET => (path.strip_prefix("/library/previews/"), false),
+        Method::PUT => (path.strip_prefix(UPLOAD_PREFIX), true),
         _ => return Err(not_found()),
     };
     let key = key.ok_or_else(not_found)?;
