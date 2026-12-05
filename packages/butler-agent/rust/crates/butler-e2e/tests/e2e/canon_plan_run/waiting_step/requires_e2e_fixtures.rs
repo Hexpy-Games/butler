@@ -64,15 +64,6 @@ async fn startup_matches_admissions_to_turns() -> Result<(), HarnessError> {
                 .get("waiting_to_start")
                 .is_none()
         );
-        assert_eq!(
-            canon_db(&s)?.query_row::<i64, _, _>(
-                "SELECT count(*) FROM canon_step_cancellations",
-                [],
-                |r| r.get(0)
-            )?,
-            0
-        );
-        assert_eq!(row(&s, &chat, &first)?.unwrap().2, "queued");
         s.finish().await?;
         server.abort();
     }
@@ -112,29 +103,6 @@ async fn startup_matches_admissions_to_turns() -> Result<(), HarnessError> {
         for epic in [&first, &second] {
             delete_epic(&s, epic, 200).await?;
         }
-        s.finish().await?;
-        server.abort();
-    }
-    {
-        let (mut s, script, server, first, chat) = setup("WAITING-RETURNED", false, false).await?;
-        script.release();
-        let turn = t1(&s, &script, &chat).await?;
-        start_now(&s, &chat, &first).await?;
-        let (row_id, _, _) = wait_row(&s, &chat, &first, &["queued"]).await?;
-        stop(&s, &chat, &turn).await?;
-        wait_cancelled(&s, &turn).await?;
-        s.agent.terminate().await?;
-        link_turn(&s, &row_id)?;
-        restart_held(&mut s).await?;
-        assert_linked_thinking(&s)?;
-        let view = queue(&s, &chat).await?;
-        assert!(
-            item(&view, &first)
-                .unwrap()
-                .get("waiting_to_start")
-                .is_none()
-        );
-        delete_epic(&s, &first, 409).await?;
         s.finish().await?;
         server.abort();
     }

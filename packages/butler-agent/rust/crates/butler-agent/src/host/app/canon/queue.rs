@@ -86,11 +86,6 @@ fn write(
                 field(&input, "op_id")?,
                 field(&input, "turn_id")?,
             ),
-            "mark_admitted" => store::queue::engine::mark_admitted(
-                tx,
-                field(&input, "op_id")?,
-                field(&input, "turn_id")?,
-            ),
             "unadmit" => store::queue::engine::unadmit(
                 tx,
                 field(&input, "op_id")?,

@@ -175,7 +175,7 @@ async fn step_call(
 }
 
 /// The step intent behind a queue row, if it is a step's message.
-pub(in crate::gateway::application) async fn step_of(
+async fn step_of(
     app: &AppApplication,
     queued: String,
 ) -> Result<Option<String>, GatewayApplicationError> {
@@ -206,40 +206,8 @@ pub(in crate::gateway::application) async fn admit(
     Ok(admitted == true)
 }
 
-/// The Turn Canon admitted for this step, if any.
-async fn admission_of(
-    app: &AppApplication,
-    op: &str,
-) -> Result<Option<String>, GatewayApplicationError> {
-    let step = step_call(app, "step", json!({"op_id":op})).await?;
-    Ok(step["admission"]
-        .as_str()
-        .filter(|value| *value != op)
-        .map(str::to_owned))
-}
-
-/// The admission a dispatch recorded for this queue row, if it is a step's.
-pub(in crate::gateway::application) async fn admission(
-    app: &AppApplication,
-    queued: String,
-) -> Result<Option<(String, String)>, GatewayApplicationError> {
-    let Some(op) = step_of(app, queued).await? else {
-        return Ok(None);
-    };
-    Ok(admission_of(app, &op).await?.map(|turn| (op, turn)))
-}
-
-async fn mark_admitted(
-    app: &AppApplication,
-    op: &str,
-    turn: &str,
-) -> Result<(), GatewayApplicationError> {
-    step_call(app, "mark_admitted", json!({"op_id":op,"turn_id":turn})).await?;
-    Ok(())
-}
-
 /// Clears exactly this admission; a newer one stays.
-pub(in crate::gateway::application) async fn unadmit(
+async fn unadmit(
     app: &AppApplication,
     op: &str,
     turn: Option<&str>,
@@ -285,11 +253,8 @@ async fn recover_admission(
         })
         .await
         .map_err(app_error)?;
-    let waiting = admission == Some(op.as_str());
-    match turn {
-        Some(turn) if waiting => mark_admitted(app, &op, &turn).await?,
-        None if !waiting => unadmit(app, &op, admission).await?,
-        _ => {}
+    if turn.is_none() && admission != Some(op.as_str()) {
+        unadmit(app, &op, admission).await?;
     }
     Ok(())
 }

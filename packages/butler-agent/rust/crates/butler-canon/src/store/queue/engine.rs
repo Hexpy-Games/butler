@@ -245,7 +245,6 @@ pub(crate) fn unadmitted(item: &Value) -> bool {
 pub(super) fn posted(item: &Value) -> bool {
     item["state"] == "running"
         && item["hold_reason"].is_null()
-        && !item["step_op_id"].is_null()
         && item["admission"] == item["step_op_id"]
         && item["turn_ended_at"].is_null()
 }
@@ -256,7 +255,10 @@ pub(super) fn withdraw(tx: &Transaction<'_>, item: &Value) -> Result<()> {
         return Ok(());
     }
     let op = text(item, "step_op_id")?;
-    tx.execute("INSERT INTO canon_step_cancellations(op_id,epic_id,source_session_id) VALUES(?1,?2,?3) ON CONFLICT(op_id) DO NOTHING", params![op, text(item,"epic_id")?, text(item,"session_id")?])?;
+    tx.execute(
+        "INSERT INTO canon_step_cancellations(op_id,epic_id,source_session_id) VALUES(?1,?2,?3)",
+        params![op, text(item, "epic_id")?, text(item, "session_id")?],
+    )?;
     tx.execute("UPDATE canon_intents SET state='applied',revision=revision+1 WHERE op_id=?1 AND state='pending'", [op])?;
     Ok(())
 }
@@ -286,11 +288,6 @@ pub fn admit(tx: &Transaction<'_>, ctx: &Context, op: &str, turn: &str) -> Resul
         runtime::progress_event(tx, ctx, text(row, "epic_id")?)?;
     }
     Ok(json!(!admitted.is_empty()))
-}
-/// Startup, for a step an older build ran after this build posted it. Never removes or judges it.
-pub fn mark_admitted(tx: &Transaction<'_>, op: &str, turn: &str) -> Result<Value> {
-    tx.execute("UPDATE canon_session_queue SET admission=?2 WHERE step_op_id=?1 AND admission=step_op_id AND turn_ended_at IS NULL", params![op, turn])?;
-    Ok(json!({"ok":true}))
 }
 /// The admission of `turn` was lost before the Turn was created. Compare-and-clear: a newer admission stays.
 pub fn unadmit(tx: &Transaction<'_>, op: &str, turn: Option<&str>) -> Result<Value> {

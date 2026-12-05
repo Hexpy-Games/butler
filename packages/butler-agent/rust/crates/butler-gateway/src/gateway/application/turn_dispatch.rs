@@ -111,12 +111,10 @@ impl AppApplication {
             let text = prepared.text.clone();
             let controls_json = stringify(&controls_value)?;
             let subscribers = self.subscribers.clone();
-            let queued = claim.queued_message_id.clone();
-            if !canon_queue::steps::admit(self, &queued, &turn_id).await? {
+            if !canon_queue::steps::admit(self, &claim.queued_message_id, &turn_id).await? {
                 return Ok(None);
             }
-            let accepted = self
-                .storage
+            self.storage
                 .execute(move |connection| {
                     accept_turn(
                         connection,
@@ -129,14 +127,8 @@ impl AppApplication {
                         &now_db,
                     )
                 })
-                .await;
-            let claim_lost = accepted
-                .as_ref()
-                .is_err_and(|error| error.code() == "queued_message_claim_lost");
-            if claim_lost && let Ok(Some(op)) = canon_queue::steps::step_of(self, queued).await {
-                let _ = canon_queue::steps::unadmit(self, &op, Some(&turn_id)).await;
-            }
-            accepted.map_err(app_error)?;
+                .await
+                .map_err(app_error)?;
             self.publish_acceptance(&claim.chat_id, &message_id, &turn_id)
                 .await?;
             (message_id, turn_id)
