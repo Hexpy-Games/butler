@@ -62,7 +62,7 @@ mod new_chat_briefing_view;
 mod operation_output;
 mod panic_isolation;
 mod personalization;
-pub use memory_management::{AppMemoryCommand, AppMemoryPort, MemoryEventSink};
+pub use memory_management::{AppMemoryCommand, AppMemoryPort, LessonChange, MemoryEventSink};
 mod outputs;
 mod pending_asks;
 mod plan_decisions;

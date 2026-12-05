@@ -1,4 +1,7 @@
-use std::collections::HashMap;
+use std::{
+    collections::HashMap,
+    sync::{Arc, Mutex},
+};
 
 use butler_memory::cognition::{
     CognitionResult, Experiment, FeedbackStore, LessonEvent, LessonFile, LineRef, WorkRecord,
@@ -25,6 +28,7 @@ pub(in crate::host) async fn stage2(
     now: &str,
     caller: &ModelCaller<'_>,
     tally: &mut Tally,
+    lock: &Arc<Mutex<()>>,
 ) -> Result<Option<&'static str>, HostError> {
     let work = store.clone();
     let scopes = spawn_blocking(move || work.list("work"))
@@ -40,16 +44,16 @@ pub(in crate::host) async fn stage2(
             break;
         }
         let work = store.clone();
-        let lesson_rel = format!("lessons/{scope}.json");
-        let (mut file, lines, failures) = spawn_blocking(move || {
+        let work_scope = scope.clone();
+        let (file, lines, failures) = spawn_blocking(move || {
             let file: LessonFile = work
-                .read_json(&format!("lessons/{scope}.json"))
+                .read_json(&format!("lessons/{work_scope}.json"))
                 .map_err(failure)?
                 .unwrap_or_else(|| LessonFile {
-                    scope: scope.clone(),
+                    scope: work_scope.clone(),
                     ..LessonFile::default()
                 });
-            let (lines, failures) = scope_lines(&work, &scope, file.through.as_deref())?;
+            let (lines, failures) = scope_lines(&work, &work_scope, file.through.as_deref())?;
             Ok::<_, HostError>((file, lines, failures))
         })
         .await
@@ -88,32 +92,46 @@ pub(in crate::host) async fn stage2(
             code.get_or_insert("stage2_reply_invalid");
             continue;
         };
-        let applied = apply_edit_list(&mut file, &edits, &lines, experiment, split, now);
-        file.through = lines.into_values().map(|line| line.date).max();
-        let (created, activated) = (applied.created, applied.activated);
-        write_lessons(store, lesson_rel, now, file, applied.events).await?;
+        let (created, activated) =
+            apply_lessons(store, lock, scope, edits, lines, (experiment, split), now).await?;
         tally.candidates += created;
         tally.activated += activated;
     }
     Ok(code)
 }
 
-async fn write_lessons(
+async fn apply_lessons(
     store: &FeedbackStore,
-    lesson_rel: String,
+    lock: &Arc<Mutex<()>>,
+    scope: String,
+    edits: Vec<Value>,
+    lines: HashMap<String, LineRef>,
+    (experiment, split): (&Experiment, bool),
     now: &str,
-    file: LessonFile,
-    added: Vec<LessonEvent>,
-) -> Result<(), HostError> {
+) -> Result<(u32, u32), HostError> {
     let store = store.clone();
-    let month = now[..7].to_owned();
+    let lock = lock.clone();
+    let experiment = experiment.clone();
+    let now = now.to_owned();
+    let through = lines.values().map(|line| &line.date).max().cloned();
     spawn_blocking(move || {
-        store.write_json(&lesson_rel, &file)?;
-        append_events(&store, &month, added)
+        let _guard = lock.lock().map_err(|_| "feedback_lock_failed")?;
+        let lesson_rel = format!("lessons/{scope}.json");
+        let mut file = store
+            .read_json(&lesson_rel)
+            .map_err(failure)?
+            .unwrap_or_else(|| LessonFile {
+                scope,
+                ..LessonFile::default()
+            });
+        let applied = apply_edit_list(&mut file, &edits, &lines, &experiment, split, &now);
+        file.through = through;
+        store.write_json(&lesson_rel, &file).map_err(failure)?;
+        append_events(&store, &now[..7], applied.events).map_err(failure)?;
+        Ok((applied.created, applied.activated))
     })
     .await
     .map_err(failure)?
-    .map_err(failure)
 }
 
 pub(super) fn append_events(

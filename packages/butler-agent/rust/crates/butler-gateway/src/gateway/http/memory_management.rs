@@ -9,6 +9,7 @@ use axum::{
     response::Response,
 };
 use std::sync::Arc;
+mod lessons;
 mod patterns;
 
 pub(super) async fn route(
@@ -24,6 +25,9 @@ pub(super) async fn route(
     {
         let command = patterns::command(request, uri.path()).await?;
         return execute(state, command, StatusCode::OK).await;
+    }
+    if uri.path().starts_with("/memory/lessons") {
+        return lessons::route(state, request, uri.path()).await;
     }
     let (command, status) = match (request.method(), uri.path()) {
         (&Method::GET, "/memory/consolidation") => {

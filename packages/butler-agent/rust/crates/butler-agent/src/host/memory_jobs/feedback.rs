@@ -1,6 +1,7 @@
 mod collect;
 mod digest;
 mod model;
+mod owner;
 mod prompts;
 mod stage1;
 mod stage2;
@@ -9,7 +10,7 @@ mod tools;
 use std::{
     error::Error,
     path::{Path, PathBuf},
-    sync::Arc,
+    sync::{Arc, Mutex},
     time::Duration,
 };
 
@@ -41,6 +42,7 @@ pub(in crate::host) struct FeedbackLoop {
     provider: Arc<ModelProvider>,
     date_parser: Arc<DateParser>,
     signal: Option<Arc<Notify>>,
+    lock: Arc<Mutex<()>>,
 }
 
 pub(in crate::host) struct DayRange {
@@ -61,6 +63,7 @@ impl FeedbackLoop {
             provider: owners.provider.clone(),
             date_parser: owners.date_parser.clone(),
             signal,
+            lock: Arc::new(Mutex::new(())),
         }
     }
 
@@ -181,13 +184,19 @@ impl FeedbackLoop {
             cancellation,
         };
         let first = stage1::stage1(store, &self.data_root, &day, &caller, tally).await?;
-        let second = stage2::stage2(store, &experiment, split, &now, &caller, tally).await?;
+        let second =
+            stage2::stage2(store, &experiment, split, &now, &caller, tally, &self.lock).await?;
         let store = store.clone();
         let parser = self.date_parser.clone();
         let signal = self.signal.clone();
+        let lock = self.lock.clone();
         spawn_blocking(move || {
             if second.is_none() {
-                match digest::announce(&store, &day.day, &now) {
+                let announced = {
+                    let _guard = lock.lock().map_err(|_| "feedback_lock_failed")?;
+                    digest::announce(&store, &day.day, &now)
+                };
+                match announced {
                     Ok(true) => {
                         if let Some(signal) = signal {
                             signal.notify_one();

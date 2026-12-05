@@ -124,7 +124,7 @@ pub use application::{
     AppWorkStatusConversationFact, AppWorkStreamQuery, AppWorkStreamReader,
     AppWorkStreamTurnOutcome, AppWorkerActivityQuery, AppWorkerActivitySourcePage,
     AppWorkspaceMode, ArtifactFileCandidate, ArtifactMaterializationRequest,
-    ArtifactMaterializationResult, ClaimedNativeSnapshot, EnqueueReceipt,
+    ArtifactMaterializationResult, ClaimedNativeSnapshot, EnqueueReceipt, LessonChange,
     MaterializedResponderFile, MemoryEventSink, OperationOutputChunk, OperationOutputView,
     ProjectSnapshot, ResolvedNativeAssets, TranscriptExport, UnavailableCanon,
     VisualAdmissionRequest, project_task_graphs, task_graph_label, task_graph_model_label,
