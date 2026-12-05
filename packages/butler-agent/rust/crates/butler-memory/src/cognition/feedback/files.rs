@@ -162,7 +162,7 @@ pub fn scope_key(project: Option<&str>) -> Option<String> {
     .then(|| id.to_owned())
 }
 
-fn failed(error: impl Error + Send + Sync + 'static) -> CognitionError {
+pub(super) fn failed(error: impl Error + Send + Sync + 'static) -> CognitionError {
     CognitionError::new(CognitionCode::MemoryFeedbackFailed, error.to_string()).with_source(error)
 }
 
