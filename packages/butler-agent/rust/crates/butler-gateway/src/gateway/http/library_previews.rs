@@ -18,7 +18,6 @@ static WRITES: Mutex<()> = Mutex::new(());
 pub(super) async fn route(
     state: Arc<HttpState>,
     request: Request<Body>,
-    client: &Client,
 ) -> Result<Response, HttpError> {
     let path = request.uri().path();
     let (key, upload) = match *request.method() {
@@ -27,7 +26,11 @@ pub(super) async fn route(
         _ => return Err(not_found()),
     };
     let key = key.ok_or_else(not_found)?;
-    if upload && !(client.local && client.admin) {
+    let admin = request
+        .extensions()
+        .get::<Client>()
+        .is_some_and(|client| client.local && client.admin);
+    if upload && !admin {
         return Err(HttpError::public(
             403,
             "forbidden",

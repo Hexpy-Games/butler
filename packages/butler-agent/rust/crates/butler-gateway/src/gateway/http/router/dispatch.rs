@@ -51,7 +51,6 @@ pub(in crate::gateway::http) async fn route(
         Handler::Logs => logs::route(state, request, &uri).await,
         Handler::Documents => documents::route(state, request).await,
         Handler::Library => library::route(state, request).await,
-        Handler::LibraryPreviews => library_previews::route(state, request, &client).await,
         Handler::Publishing => publishing::route(state, request).await,
         Handler::History => library::history::route(state, request).await,
         Handler::Browser => browser_host::route(state, request, &client).await,
@@ -90,6 +89,7 @@ async fn commands(
 ) -> Result<Response, HttpError> {
     match handler {
         Handler::ImageModels => image_models::route(state, request).await,
+        Handler::LibraryPreviews => library_previews::route(state, request).await,
         #[cfg(feature = "e2e-fixtures")]
         Handler::ImageFixtures => image_fixtures::route(state, request).await,
         Handler::CanonSidebar => canon_sidebar::route(state, request, uri).await,
