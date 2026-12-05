@@ -209,10 +209,6 @@ async fn computer_edit_keeps_the_same_machine() -> Result<(), HarnessError> {
     assert_eq!(refused.status, 409, "{refused:?}");
     assert_eq!(refused.error_code(), Some("computer_name_taken"));
 
-    input["folder"] = json!(home.join("missing"));
-    let refused = api.send(Method::PUT, &path, Some(input), &[]).await?;
-    assert_eq!(refused.status, 422, "{refused:?}");
-    assert_eq!(refused.error_code(), Some("computer_folder_missing"));
     s.finish().await
 }
 
@@ -274,16 +270,18 @@ async fn computer_add_reports_each_ssh_failure() -> Result<(), HarnessError> {
         .await?;
     assert_eq!(first.status, 201, "{first:?}");
     add["name"] = json!("Second");
-    let folder = add["folder"].clone();
-    add["folder"] = json!(missing);
-    let absent = api
+    let file = home.join("file");
+    fs::write(&file, "")?;
+    add["folder"] = json!(file);
+    let refused = api
         .send(Method::POST, "/computers", Some(add.clone()), &[])
         .await?;
-    assert_eq!(absent.status, 422, "{absent:?}");
-    assert_eq!(absent.error_code(), Some("computer_folder_missing"));
-    add["folder"] = folder;
+    assert_eq!(refused.status, 422, "{refused:?}");
+    assert_eq!(refused.error_code(), Some("computer_folder_unavailable"));
+    add["folder"] = json!(missing);
     let second = api.send(Method::POST, "/computers", Some(add), &[]).await?;
     assert_eq!(second.status, 201, "{second:?}");
+    assert!(missing.is_dir());
     let removed = api
         .send(
             Method::DELETE,

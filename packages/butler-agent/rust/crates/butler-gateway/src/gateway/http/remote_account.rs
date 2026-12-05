@@ -125,6 +125,9 @@ pub(super) async fn create_session(
             .to_string_lossy()
             .into_owned();
     }
+    tokio::fs::create_dir_all(&folder)
+        .await
+        .map_err(|_| invalid_folder())?;
     let project = state
         .application
         .create_project(AppCreateProjectRequest {

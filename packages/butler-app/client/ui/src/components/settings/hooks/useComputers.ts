@@ -10,7 +10,7 @@ export type ComputerStatus = "connected" | "disconnected" | "aiNeeded" | "stopsO
 
 export function computerStatus(computer: Computer, connection: ComputerConnection): ComputerStatus {
   if (connection === "unreachable" || connection === "reconnecting") return "disconnected";
-  if (!computer.ai_connected) return "aiNeeded";
+  if (!computer.ai_connected) return computer.model_source === "none" || computer.model_source === "chatgpt" ? "aiNeeded" : "disconnected";
   if (computer.stops_on_logout) return "stopsOnLogout";
   return "connected";
 }
