@@ -6,7 +6,7 @@ use serde_json::{Value, json};
 use std::collections::BTreeSet;
 const SQL: fn(rusqlite::Error) -> AppStorageError = AppStorageError::sqlite;
 pub(super) fn record(db: &Connection, visits: &[Value]) -> Result<Value, AppStorageError> {
-    let mut insert = db.prepare_cached("INSERT OR IGNORE INTO browser_history(url,title,favicon,visited_at,transition,tab_kind,conversation_id,butler_driven,source) VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9)").map_err(SQL)?;
+    let mut insert = db.prepare_cached("INSERT OR IGNORE INTO browser_history(url,title,favicon,visited_at,transition,tab_kind,conversation_id,butler_driven,source,preview) VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10)").map_err(SQL)?;
     let mut index = db
         .prepare_cached("INSERT INTO browser_history_visit_fts(rowid,terms) VALUES(?1,?2)")
         .map_err(SQL)?;
@@ -43,7 +43,8 @@ pub(super) fn record(db: &Connection, visits: &[Value]) -> Result<Value, AppStor
                 visit["tabKind"].as_str().unwrap_or("mine"),
                 visit["conversationId"].as_str(),
                 visit["butlerDriven"].as_bool().unwrap_or(false),
-                source
+                source,
+                preview(visit).unwrap_or_default()
             ])
             .map_err(SQL)?;
         if inserted > 0 {
@@ -105,13 +106,30 @@ fn eligible(db: &Connection, visit: &Value) -> Result<Option<(String, i64)>, App
     Ok(Some((url.to_string(), time.timestamp_millis())))
 }
 fn refresh(db: &Connection, url: &str) -> Result<(), AppStorageError> {
-    let latest = db.query_row("SELECT title,favicon,visited_at FROM browser_history WHERE url=?1 ORDER BY visited_at DESC,id DESC LIMIT 1", [url], |r| Ok((r.get::<_,String>(0)?,r.get::<_,String>(1)?,r.get::<_,i64>(2)?))).optional().map_err(SQL)?;
-    let Some((title, favicon, time)) = latest else {
+    let latest = db.query_row(
+        "SELECT title,favicon,visited_at,preview FROM browser_history INDEXED BY browser_history_url_time
+         WHERE url=?1 ORDER BY visited_at DESC,id DESC LIMIT 1",
+        [url],
+        |r| Ok((r.get::<_,String>(0)?,r.get::<_,String>(1)?,r.get::<_,i64>(2)?,r.get::<_,String>(3)?)),
+    ).optional().map_err(SQL)?;
+    let Some((title, favicon, time, preview)) = latest else {
         db.execute("DELETE FROM browser_history_url WHERE url=?1", [url])
             .map_err(SQL)?;
         return Ok(());
     };
-    db.execute("INSERT INTO browser_history_url(url,title,favicon,last_visit,visits) VALUES(?1,?2,?3,?4,(SELECT count(*) FROM browser_history WHERE url=?1)) ON CONFLICT(url) DO UPDATE SET title=excluded.title,favicon=excluded.favicon,last_visit=excluded.last_visit,visits=excluded.visits", params![url,title,favicon,time]).map_err(SQL)?;
+    db.execute(
+        "WITH totals AS (
+            SELECT count(*) AS visits,count(*) FILTER (WHERE tab_kind='mine') AS own_visits,
+                   max(visited_at) FILTER (WHERE tab_kind='mine') AS own_last_visit
+            FROM browser_history INDEXED BY browser_history_url_time WHERE url=?1
+         )
+         INSERT INTO browser_history_url(url,title,favicon,last_visit,preview,visits,own_visits,own_last_visit)
+         SELECT ?1,?2,?3,?4,?5,visits,own_visits,own_last_visit FROM totals WHERE true
+         ON CONFLICT(url) DO UPDATE
+         SET title=excluded.title,favicon=excluded.favicon,last_visit=excluded.last_visit,preview=excluded.preview,
+             visits=excluded.visits,own_visits=excluded.own_visits,own_last_visit=excluded.own_last_visit",
+        params![url,title,favicon,time,preview],
+    ).map_err(SQL)?;
     index_summary(db, url)
 }
 fn index_summary(db: &Connection, url: &str) -> Result<(), AppStorageError> {
@@ -206,7 +224,14 @@ pub(super) fn clear(
 fn metadata(db: &Connection, url: &str, time: i64, visit: &Value) -> Result<(), AppStorageError> {
     let title = visit["title"].as_str().unwrap_or(url);
     let favicon = visit["favicon"].as_str().unwrap_or("");
-    let changed = db.execute("UPDATE browser_history SET title=?3,favicon=?4 WHERE url=?1 AND visited_at=?2 AND (title!=?3 OR favicon!=?4)",params![url,time,title,favicon]).map_err(SQL)?;
+    let preview = preview(visit);
+    let changed = db
+        .execute(
+            "UPDATE browser_history SET title=?3,favicon=?4,preview=coalesce(?5,preview)
+         WHERE url=?1 AND visited_at=?2 AND (title!=?3 OR favicon!=?4 OR preview!=?5)",
+            params![url, time, title, favicon, preview],
+        )
+        .map_err(SQL)?;
     if changed == 0 {
         return Ok(());
     }
@@ -225,8 +250,8 @@ fn metadata(db: &Connection, url: &str, time: i64, visit: &Value) -> Result<(), 
     )
     .map_err(SQL)?;
     db.execute(
-        "UPDATE browser_history_url SET title=?3,favicon=?4 WHERE url=?1 AND last_visit=?2",
-        params![url, time, title, favicon],
+        "UPDATE browser_history_url SET title=?3,favicon=?4,preview=coalesce(?5,preview) WHERE url=?1 AND last_visit=?2",
+        params![url, time, title, favicon, preview],
     )
     .map_err(SQL)?;
     index_summary(db, url)
@@ -238,8 +263,33 @@ fn insert_summary(
     time: i64,
     visit: &Value,
 ) -> Result<(), AppStorageError> {
-    db.prepare_cached("INSERT INTO browser_history_url(url,title,favicon,last_visit,visits) VALUES(?1,?2,?3,?4,1) ON CONFLICT(url) DO UPDATE SET visits=visits+1,title=CASE WHEN excluded.last_visit>=last_visit THEN excluded.title ELSE title END,favicon=CASE WHEN excluded.last_visit>=last_visit THEN excluded.favicon ELSE favicon END,last_visit=max(last_visit,excluded.last_visit)").map_err(SQL)?.execute(params![url,visit["title"].as_str().unwrap_or(url),visit["favicon"].as_str().unwrap_or(""),time]).map_err(SQL)?;
+    let own = visit["tabKind"] == "mine";
+    db.prepare_cached(
+        "INSERT INTO browser_history_url(url,title,favicon,last_visit,visits,preview,own_visits,own_last_visit)
+         VALUES(?1,?2,?3,?4,1,?5,?6,?7)
+         ON CONFLICT(url) DO UPDATE SET visits=visits+1,
+           title=CASE WHEN excluded.last_visit>=last_visit THEN excluded.title ELSE title END,
+           favicon=CASE WHEN excluded.last_visit>=last_visit THEN excluded.favicon ELSE favicon END,
+           preview=CASE WHEN excluded.last_visit>=last_visit THEN excluded.preview ELSE preview END,
+           last_visit=max(last_visit,excluded.last_visit),own_visits=own_visits+excluded.own_visits,
+           own_last_visit=coalesce(max(own_last_visit,excluded.own_last_visit),own_last_visit,excluded.own_last_visit)",
+    ).map_err(SQL)?.execute(params![
+        url, visit["title"].as_str().unwrap_or(url), visit["favicon"].as_str().unwrap_or(""),
+        time, preview(visit).unwrap_or_default(), own, own.then_some(time)
+    ]).map_err(SQL)?;
     Ok(())
+}
+fn preview(visit: &Value) -> Option<&str> {
+    let value = visit.get("preview")?;
+    Some(
+        value
+            .as_str()
+            .filter(|s| {
+                s.chars().take(2049).count() <= 2048
+                    && url::Url::parse(s).is_ok_and(|url| matches!(url.scheme(), "http" | "https"))
+            })
+            .unwrap_or_default(),
+    )
 }
 /// Only inserted visits carry this receipt; native or previously imported visits survive.
 pub(super) fn undo_import(db: &Connection, run: &str) -> Result<Value, AppStorageError> {

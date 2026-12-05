@@ -54,12 +54,30 @@ export function wireHistory(browser, tab) {
     if (!pending.length) return;
     // The tab's icon counts once this document has reported or confirmed it (tab-events.mjs).
     let favicon = tab.documentIcon === false ? "" : tab.favicon || "";
+    let image, pageUrl;
     if (!quitting) {
       try {
         // WebContents.executeJavaScript waits for did-stop-loading, adding a listener per call
         // during a load; the committed frame answers at once.
-        const found = await contents.mainFrame.executeJavaScript("document.querySelector('link[rel~=icon]')?.href||''");
-        if (typeof found === "string" && /^https?:/u.test(found)) favicon = found;
+        const found = await contents.mainFrame.executeJavaScript(`(() => {
+          const icon = document.querySelector('link[rel~=icon]')?.href || "";
+          let image = "";
+          for (const key of ["og:image:secure_url", "og:image", "twitter:image"]) {
+            const content = document.querySelector('meta[property="' + key + '"], meta[name="' + key + '"]')?.content;
+            if (!content) continue;
+            try {
+              const url = new URL(content, document.baseURI);
+              if (url.protocol === "http:" || url.protocol === "https:") {
+                image = url.href;
+              }
+            } catch { /* Ignore unparseable metadata. */ }
+            break;
+          }
+          return { icon, image, url: location.href };
+        })()`);
+        if (typeof found?.icon === "string" && /^https?:/u.test(found.icon)) favicon = found.icon;
+        image = found?.image;
+        pageUrl = found?.url;
       } catch { /* A closed or superseded page still has its committed visit. */ }
     }
     // Visits stay pending through the lookup, so a quit meanwhile still writes them.
@@ -68,7 +86,13 @@ export function wireHistory(browser, tab) {
     let currentUrl = "", title = "";
     try { currentUrl = contents.getURL(); title = contents.getTitle(); } catch { /* Destroyed: committed visits keep their URL title. */ }
     for (const visit of visits) {
-      if (visit.url === currentUrl) { visit.title = title || visit.url; visit.favicon = favicon; }
+      if (visit.url === currentUrl) {
+        visit.title = title || visit.url;
+        visit.favicon = favicon;
+        if (visit.url === pageUrl && typeof image === "string") {
+          visit.preview = image;
+        }
+      }
       browser.history?.add({ ...visit, metadataOnly: true });
     }
   }

@@ -31,7 +31,9 @@ mod browser_import;
 mod dashboard;
 mod error;
 mod favicons;
+mod history_previews;
 mod hooks;
+mod image_fetch;
 mod latency_trace;
 mod listeners;
 mod tunnel;
@@ -137,6 +139,7 @@ pub(super) struct HttpState {
     pairing: security::PairingLimits,
     shutdown: CancellationToken,
     favicons: Arc<favicons::Favicons>,
+    history_previews: history_previews::Previews,
     uploads: tokio::sync::Semaphore,
     static_ui_root: Option<PathBuf>,
     output_data: Option<PathBuf>,

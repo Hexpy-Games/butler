@@ -393,6 +393,14 @@ fn save_message(
         db.execute("INSERT INTO messages(id,chat_id,turn_id,role,text,status,created_at,updated_at,retryable,plan_json,blocks_json) VALUES(?1,?2,?3,'assistant',?4,'delivered',?5,?5,0,?6,?7)",
                 params![message_id,input.chat_id,input.turn_id,input.text,now,input.plan.as_ref().map(Value::to_string),input.answer_blocks.as_ref().map(Value::to_string)]).map_err(AppStorageError::sqlite)?;
     }
+    super::super::storage::history::found::save(
+        db,
+        message_id,
+        &input.chat_id,
+        &input.text,
+        input.answer_blocks.as_ref(),
+        now,
+    )?;
     super::super::documents::bind_reply(
         db,
         &input.chat_id,

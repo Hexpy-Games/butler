@@ -6,6 +6,14 @@ use super::super::AppStorageError;
 use crate::gateway::application::storage::AppStorageCode;
 
 const COLUMNS: &[(&str, &str, &str)] = &[
+    ("browser_history", "preview", "TEXT NOT NULL DEFAULT ''"),
+    ("browser_history_url", "preview", "TEXT NOT NULL DEFAULT ''"),
+    (
+        "browser_history_url",
+        "own_visits",
+        "INTEGER NOT NULL DEFAULT 0",
+    ),
+    ("browser_history_url", "own_last_visit", "INTEGER"),
     ("chats", "conversation_session_id", "TEXT"),
     ("chats", "runtime_session_hint", "TEXT"),
     ("chats", "pinned", "INTEGER NOT NULL DEFAULT 0"),

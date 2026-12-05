@@ -59,6 +59,13 @@ pub(in crate::gateway) async fn prepare(
         ),
         pairing: Default::default(),
         shutdown: shutdown.clone(),
+        history_previews: super::history_previews::Previews::new(
+            config
+                .favicon_cache_root
+                .as_deref()
+                .and_then(std::path::Path::parent)
+                .map(|root| root.join("browser-previews")),
+        ),
         favicons: Arc::new(super::favicons::Favicons::new(config.favicon_cache_root)),
         uploads: tokio::sync::Semaphore::new(2),
         static_ui_root: config.static_ui_root,
