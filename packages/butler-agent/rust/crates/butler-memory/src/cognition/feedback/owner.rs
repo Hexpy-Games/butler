@@ -7,7 +7,12 @@ use super::{FeedbackStore, LessonEvent, LessonFile, apply::event};
 /// A change the owner makes to one lesson from the memory screen.
 pub enum OwnerChange {
     /// Replace the lesson's two lines.
-    Edit { when: String, action: String },
+    Edit {
+        /// The situation in which the lesson applies.
+        when: String,
+        /// The action to take.
+        action: String,
+    },
     /// Stop using the lesson.
     Retire,
     /// Use the lesson again.
