@@ -216,6 +216,9 @@ async function call(page: Page, op: string, input = {}) {
 async function waitTitle(page: Page, title: string) {
   await waitUntil(async () => (await state(page)).tabs.some(tab => tab.title === title && tab.status === "idle"), `title ${title}`);
 }
+async function waitTitlebar(page: Page, title: string) {
+  await waitUntil(async () => await page.expression(`document.querySelector('[data-test-class="titlebar-title"]')?.textContent ?? ""`) === title, `titlebar ${title}`);
+}
 async function shot(_page: Page, name: string) {
   await _page.evaluate(() => new Promise<void>(done=>requestAnimationFrame(()=>requestAnimationFrame(()=>done()))));
   const executable = process.env.BUTLER_WINDOW_CAPTURE_EXECUTABLE;
@@ -301,6 +304,7 @@ try {
   await page.waitForFunction(() => document.activeElement?.getAttribute("aria-label") === "Address");
   assert.equal((await state(page)).tabs.length, 1, "hub creates exactly one new tab");
   await assertNewTabContent(page, "en");
+  await waitTitlebar(page, "New tab");
   for (const locale of ["ko", "en"]) for (const theme of ["dark", "light"]) {
     await gateway.api("/settings", { method:"PATCH", body:JSON.stringify({ language:locale, appearance_theme:theme }) });
     await page.reload(); await click(page, locale === "ko" ? "브라우저" : "Browser");
@@ -312,9 +316,11 @@ try {
   await populatedNewTab(page, gateway, () => shot(page, "en-light-newtab-populated"));
   await navigate(page, `http://127.0.0.1:${fixture.port}/first`);
   await waitTitle(page, "Fixture");
+  await waitTitlebar(page, "Fixture");
   let snapshot = await state(page); const first = snapshot.activeId;
   await navigate(page, `http://127.0.0.1:${fixture.port}/second`);
   await waitTitle(page, "Second");
+  await waitTitlebar(page, "Second");
   await click(page, "Back"); await waitTitle(page, "Fixture");
   await click(page, "Forward"); await waitTitle(page, "Second");
   await click(page, "Reload"); await waitTitle(page, "Second");
@@ -325,9 +331,11 @@ try {
   await call(page, "create", { url: `http://127.0.0.1:${fixture.port}/another` });
   await waitUntil(async () => (await state(page)).tabs.some(t => t.url === `http://127.0.0.1:${fixture.port}/another` && t.title === "Fixture" && t.status === "idle"), "second local page");
   snapshot = await state(page);
+  await call(page, "activate", { id: snapshot.tabs.find(t => t.url.endsWith("/another"))!.id }); await waitTitlebar(page, "Fixture");
   await call(page, "move", { tabId: first, toGroupId: "mine", index: 1 });
   assert.equal((await state(page)).tabs[1]!.id, first);
   await call(page, "activate", { id: first });
+  await waitTitlebar(page, "Second");
   for (const locale of ["ko", "en"]) for (const theme of ["light", "dark"]) await screenStates(page, locale, theme);
   await artifact(page);
   await call(page, "activate", { id:first });
