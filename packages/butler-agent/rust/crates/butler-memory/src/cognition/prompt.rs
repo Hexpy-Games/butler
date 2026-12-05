@@ -5,7 +5,7 @@ mod owner;
 
 use std::path::{Path, PathBuf};
 
-use crate::cognition::{CognitionPathEnvironment, CognitionResult};
+use crate::cognition::{CognitionPathEnvironment, CognitionResult, FeedbackStore};
 
 use owner::PromptReadOwner;
 
@@ -47,6 +47,16 @@ impl CognitionPromptReader {
             environment,
             owner: PromptReadOwner::new(max_blocking_reads),
         }
+    }
+
+    /// The data root used by this reader.
+    pub fn data_root(&self) -> &Path {
+        &self.data_root
+    }
+
+    /// Opens the feedback store for this reader.
+    pub fn feedback_store(&self) -> CognitionResult<Option<FeedbackStore>> {
+        FeedbackStore::open(&self.data_root, &self.environment)
     }
 
     /// The active generation's hot cache for the project, when readable.

@@ -151,6 +151,7 @@ async function captureStates(page: Page, output: string, variant: string) {
   fake.computers = [
     ...computerFixtures.map((computer) => ({ ...computer })),
     ...fake.computers.map((computer) => ({ ...computer, model_source: "none" as const, ai_connected: false })),
+    { ...computerFixtures[0]!, id: "10000000-0000-4000-8000-000000000009", name: "Build server", address: "build", ai_connected: false },
   ];
   await page.reload();
   const [connected, unreachable, logout] = computerFixtures;
@@ -158,6 +159,7 @@ async function captureStates(page: Page, output: string, variant: string) {
   await assertVisible(row(page, unreachable!.name), copy.status.disconnected);
   await assertVisible(row(page, logout!.name), copy.status.stopsOnLogout);
   await assertVisible(row(page, name), copy.status.aiNeeded);
+  await assertVisible(row(page, "Build server"), copy.status.disconnected);
   await screenshot("A2-list", section(page));
 
   fake.computers = computerFixtures.map((computer) => ({ ...computer }));
