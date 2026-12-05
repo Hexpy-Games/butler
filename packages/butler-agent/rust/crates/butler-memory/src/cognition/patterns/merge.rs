@@ -201,7 +201,7 @@ fn shape(store: &PatternStore, used: &mut HashSet<String>, p: &Proposal) -> Opti
             return Some(shape);
         }
         "once" | "check_in" | "resume_project" if !p.action.prompt.trim().is_empty() => {
-            shape.prompt = p.action.prompt.clone()
+            shape.prompt = p.action.prompt.clone();
         }
         "research" => {
             let brief = p.research_brief.as_ref()?;

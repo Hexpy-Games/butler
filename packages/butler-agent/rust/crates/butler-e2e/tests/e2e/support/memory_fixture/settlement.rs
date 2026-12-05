@@ -4,6 +4,7 @@ use butler_platform::sqlite;
 use rusqlite::{Connection, OpenFlags};
 use serde_json::Value;
 use std::{fs, path::Path, time::Duration};
+use tokio::time::Instant;
 
 pub(crate) async fn settle(data: &Path) -> Result<(), HarnessError> {
     let canonical = sqlite::open_with_flags(
@@ -16,16 +17,24 @@ pub(crate) async fn settle(data: &Path) -> Result<(), HarnessError> {
         .query_map([], |row| row.get::<_, String>(0))?
         .collect::<Result<Vec<_>, _>>()?;
     drop(canonical);
-    tokio::time::timeout(Duration::from_secs(90), async {
-        loop {
-            if settled(data, &turns)? {
-                return Ok::<_, HarnessError>(());
-            }
-            tokio::time::sleep(Duration::from_millis(100)).await;
+    let mut deadline = Instant::now() + Duration::from_secs(90);
+    let mut last = None;
+    loop {
+        let (done, mark) = settled(data, &turns)?;
+        if done {
+            break;
         }
-    })
-    .await
-    .map_err(|_| HarnessError("memory work did not settle before reset measurement".into()))??;
+        if mark != last {
+            last = mark;
+            deadline = Instant::now() + Duration::from_secs(90);
+        }
+        if Instant::now() >= deadline {
+            return Err(HarnessError(
+                "memory work did not settle before reset measurement".into(),
+            ));
+        }
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
     eprintln!(
         "MEMORY-RESET canonical_turns={} committed_projections=true fts_drained=true writer_released=true",
         turns.len()
@@ -33,7 +42,7 @@ pub(crate) async fn settle(data: &Path) -> Result<(), HarnessError> {
     Ok(())
 }
 
-fn settled(data: &Path, turns: &[String]) -> Result<bool, HarnessError> {
+fn settled(data: &Path, turns: &[String]) -> Result<(bool, Option<i64>), HarnessError> {
     let memory = data.join("cognition/memory");
     let active: Value = serde_json::from_slice(&fs::read(memory.join("active-generation.json"))?)?;
     let generation = active["generation_id"]
@@ -48,11 +57,16 @@ fn settled(data: &Path, turns: &[String]) -> Result<bool, HarnessError> {
     )?;
     let schema_ready: bool = db.query_row("SELECT COUNT(*)=6 FROM sqlite_schema WHERE type='table' AND name IN ('memory_projection_windows','memory_projection_jobs','memory_chunks','memory_vector_units','memory_state','memory_episode_fts_pending')", [], |row| row.get(0))?;
     if !schema_ready {
-        return Ok(false);
+        return Ok((false, None));
     }
+    let mark = Some(db.query_row(
+        "SELECT (SELECT COUNT(*) FROM memory_projection_windows WHERE state NOT IN ('pending','running','planned')) + (SELECT COUNT(*) FROM memory_projection_jobs WHERE json_extract(semantic_graph_state,'$.state') IN ('complete','unsupported') AND json_extract(hot_cache_state,'$.state') IN ('complete','not_configured')) - (SELECT COUNT(*) FROM memory_episode_fts_pending)",
+        [],
+        |row| row.get(0),
+    )?);
     let gate_path = data.join("cognition/consolidation/locks/consolidation.lock.coord.sqlite");
     if !turns_complete(&db, turns)? {
-        return Ok(false);
+        return Ok((false, mark));
     }
     let complete: bool = db.query_row("SELECT NOT EXISTS(SELECT 1 FROM memory_projection_windows WHERE state IN ('pending','running','planned')) AND NOT EXISTS(SELECT 1 FROM memory_projection_jobs j JOIN memory_chunks c ON c.memory_chunk_id=j.episode_id AND c.current_revision=j.revision WHERE c.status='active' AND (json_extract(j.semantic_graph_state,'$.state') NOT IN ('complete','unsupported') OR json_extract(j.hot_cache_state,'$.state') NOT IN ('complete','not_configured'))) AND NOT EXISTS(SELECT 1 FROM memory_vector_units WHERE state='running') AND NOT EXISTS(SELECT 1 FROM memory_episode_fts_pending) AND NOT EXISTS(SELECT 1 FROM memory_state WHERE key='episode_fts_script_cursor') AND EXISTS(SELECT 1 FROM memory_state WHERE key='episode_fts_script_seeded') AND EXISTS(SELECT 1 FROM memory_state WHERE key='episode_fts_trigger_version' AND value='2')", [], |row| row.get(0))?;
     let captures = match fs::read_dir(memory.join("rules/captures")) {
@@ -66,13 +80,16 @@ fn settled(data: &Path, turns: &[String]) -> Result<bool, HarnessError> {
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => true,
         Err(error) => return Err(error.into()),
     };
-    Ok(complete
-        && captures
-        && !memory.join("rules/pending.json").exists()
-        && !gate_path
-            .with_file_name("consolidation.lock.coord.sqlite-journal")
-            .exists()
-        && queue_empty)
+    Ok((
+        complete
+            && captures
+            && !memory.join("rules/pending.json").exists()
+            && !gate_path
+                .with_file_name("consolidation.lock.coord.sqlite-journal")
+                .exists()
+            && queue_empty,
+        mark,
+    ))
 }
 
 fn turns_complete(db: &Connection, turns: &[String]) -> Result<bool, HarnessError> {
