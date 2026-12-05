@@ -140,7 +140,7 @@ async fn refuses(route: Route) -> Result<(), HarnessError> {
     assert_eq!(r.body["error"]["code"], "output_transfer_pending", "{r:?}");
     assert_eq!(
         r.body["error"]["message"],
-        "결과물을 옮기는 중입니다. 잠시 후 다시 시도해 주세요."
+        "아티팩트를 옮기는 중입니다. 잠시 후 다시 시도해 주세요."
     );
     assert_pending(&s, &archive)?;
     let after: String = app(&s)?.query_row("SELECT json_array(id,title,archived,updated_at,runtime_session_hint,project_id) FROM chats WHERE id=?1", [&archive], |r| r.get(0))?;

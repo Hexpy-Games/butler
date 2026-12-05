@@ -2016,7 +2016,7 @@ async function openMainWindow() {
   }
   if (!legacyDataBlocked) {
     void loadInitialNativeShellPreferences().catch(() => undefined);
-    userBrowser ??= installUserBrowser(app, () => mainWindow, readDesktopLanguage);
+    userBrowser ??= installUserBrowser(app, () => mainWindow, readDesktopLanguage, () => serverUrl);
     userBrowser.history = browserHost.history;
     userBrowser.onState = () => browserHost.changed();
     userBrowser.pullCredential = (token, origin) => browserHost.credential(token, origin);
@@ -2099,7 +2099,7 @@ async function openMainWindow() {
   });
   win.webContents.on("did-finish-load", () => { void syncPowerStateToWindow(win); });
   const firstDataPaint = waitForStartupRenderer(win);
-  userBrowser ??= installUserBrowser(app, () => mainWindow, readDesktopLanguage);
+  userBrowser ??= installUserBrowser(app, () => mainWindow, readDesktopLanguage, () => serverUrl);
   win.on("hide", () => userBrowser.syncAll());
   win.on("show", () => userBrowser.syncAll());
   win.on("closed", () => userBrowser.hide());

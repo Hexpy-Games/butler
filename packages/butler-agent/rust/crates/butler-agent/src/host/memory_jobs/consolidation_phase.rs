@@ -6,7 +6,7 @@ use serde_json::{Map, Value, json};
 use tokio_util::sync::CancellationToken;
 
 use butler_memory::cognition::{
-    CycleEventSink, KnowHowService, MemoryHealthService, Phase, PhaseError, PhaseExecutor,
+    CycleEventSink, MemoryHealthService, Phase, PhaseError, PhaseExecutor,
 };
 use butler_runtime::operations::CycleMetrics;
 
@@ -30,7 +30,6 @@ pub(in crate::host) struct CyclePhases {
     pub(in crate::host) briefing: Arc<BriefingGeneration>,
     pub(in crate::host) patterns: Arc<butler_memory::cognition::PatternExtractionService>,
     pub(in crate::host) profile: Arc<ProfileConsolidation>,
-    pub(in crate::host) knowhow: Arc<KnowHowService>,
     pub(in crate::host) health: Arc<MemoryHealthService>,
 }
 
@@ -43,20 +42,8 @@ impl PhaseExecutor for CyclePhases {
     ) -> Pin<Box<dyn Future<Output = Result<Map<String, Value>, PhaseError>> + Send + 'a>> {
         Box::pin(async move {
             match phase {
-                Phase::Preflight => Ok(butler_core::json::json_object!({ "ok": true })),
                 Phase::FeedbackTriage => self.profile.feedback_triage(cancellation).await,
                 Phase::ProfileConsolidation => self.profile.consolidate(run_id, cancellation).await,
-                Phase::SourceQualityAggregation => self
-                    .knowhow
-                    .aggregate_and_rebuild()
-                    .await
-                    .map(|report| {
-                        butler_core::json::json_object!({
-                            "source_quality_summary_count": report.source_quality_summary_count,
-                            "knowhow_indexed_count": report.knowhow_indexed_count,
-                        })
-                    })
-                    .map_err(cognition_phase_error),
                 Phase::PatternExtraction => self
                     .patterns
                     .extract(run_id, self.briefing_at, cancellation)

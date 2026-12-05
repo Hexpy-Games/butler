@@ -5,7 +5,7 @@ use rusqlite::{Connection, params};
 async fn canon_online_07_account_switch() -> Result<(), HarnessError> {
     butler_e2e::gate!();
     let Some(cloud) = Cloud::start().await? else {
-        return Ok(());
+        butler_e2e::skip!("BUTLER_E2E_CLOUD_DIR not set")
     };
     let a = device(&cloud, "CANON-ONLINE-07-A", A).await?;
     let b = device(&cloud, "CANON-ONLINE-07-B", B).await?;
@@ -64,7 +64,7 @@ async fn canon_online_07_account_switch() -> Result<(), HarnessError> {
 async fn canon_online_08_uploader_keeps_originals() -> Result<(), HarnessError> {
     butler_e2e::gate!();
     let Some(cloud) = Cloud::start().await? else {
-        return Ok(());
+        butler_e2e::skip!("BUTLER_E2E_CLOUD_DIR not set")
     };
     let mut a = device(&cloud, "CANON-ONLINE-08-A", A).await?;
     let ap = a.project("Team").await;

@@ -11,7 +11,7 @@ import { launchSmokeBrowser } from "../support/smoke-browser";
 
 const output = process.env.BUTLER_ARCHIVE_DELETE_CAPTURES;
 const phase = process.env.BUTLER_ARCHIVE_DELETE_PHASE ?? "after";
-const pending = "결과물을 옮기는 중입니다. 잠시 후 다시 시도해 주세요.";
+const pending = "아티팩트를 옮기는 중입니다. 잠시 후 다시 시도해 주세요.";
 const failures: string[] = [];
 if (output) mkdirSync(output, { recursive: true });
 
@@ -81,7 +81,7 @@ try {
           assert(await list.getByText(title, { exact: true }).isVisible(), "failed delete retains the row");
           assert(await remove.isEnabled()); assert(await restore.isEnabled());
           const expected = status === 409
-            ? language === "ko" ? pending : "Outputs are being moved. Please try again shortly."
+            ? language === "ko" ? pending : "Artifacts are being moved. Please try again shortly."
             : language === "ko" ? "삭제하지 못했습니다." : "Couldn't delete it.";
           const messages = await page.locator('[data-sonner-toast][data-type="error"]').allTextContents();
           if (!messages.includes(expected)) failures.push(`${language}/${theme}/${kind}/${status}: expected toast ${JSON.stringify(expected)}; got ${JSON.stringify(messages)}`);

@@ -307,9 +307,10 @@ async fn run(heavy: bool, verify: bool) -> Result<(), HarnessError> {
 #[tokio::test]
 async fn record_main_prompt_golden() -> Result<(), HarnessError> {
     butler_e2e::gate!();
-    if std::env::var("BUTLER_PROMPT_MAIN_RECORD").as_deref() != Ok("1") {
-        return Ok(());
-    }
+    butler_e2e::skip_unless!(
+        std::env::var("BUTLER_PROMPT_MAIN_RECORD").as_deref() == Ok("1"),
+        "golden recording only (BUTLER_PROMPT_MAIN_RECORD=1)"
+    );
     for heavy in [false, true] {
         run(heavy, false).await?;
     }
@@ -329,9 +330,10 @@ async fn direct_phase_preserves_main_content() -> Result<(), HarnessError> {
 #[tokio::test]
 async fn record_main_direct_golden() -> Result<(), HarnessError> {
     butler_e2e::gate!();
-    if std::env::var("BUTLER_PROMPT_MAIN_RECORD").as_deref() != Ok("1") {
-        return Ok(());
-    }
+    butler_e2e::skip_unless!(
+        std::env::var("BUTLER_PROMPT_MAIN_RECORD").as_deref() == Ok("1"),
+        "golden recording only (BUTLER_PROMPT_MAIN_RECORD=1)"
+    );
     direct_case(false).await
 }
 

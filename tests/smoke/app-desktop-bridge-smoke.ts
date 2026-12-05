@@ -97,7 +97,7 @@ async function editDocument(page: Page, server: NativeAppServerHandle, output: s
   const path = `/documents/${encodeURIComponent(doc.id)}`;
   await page.locator('[data-test-class~="settings-titlebar"]').getByRole("button", { name: "돌아가기", exact: true }).click();
   await page.locator('[data-test-class="library-entry"]').click();
-  await page.locator('[data-library-kind="document"]').getByText(title, { exact: true }).click();
+  await page.locator('[data-library-kind="artifact"]').getByText(title, { exact: true }).click();
   const document = page.locator('[data-test-class="editable-document"]');
   const editor = document.locator(`[contenteditable="true"][data-document-id="${doc.id}"]`);
   await editor.waitFor();

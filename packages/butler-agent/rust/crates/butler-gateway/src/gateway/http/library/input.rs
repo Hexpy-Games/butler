@@ -102,8 +102,38 @@ fn filters(args: &HashMap<String, String>, query: &mut AppLibraryQuery) -> Resul
         sort @ ("new" | "old" | "name" | "site") => sort.to_owned(),
         _ => return Err(invalid("sort must be new, old, name or site.")),
     };
+    artifact(args, query)
+}
+
+fn artifact(args: &HashMap<String, String>, query: &mut AppLibraryQuery) -> Result<(), HttpError> {
+    let text = |key: &str| args.get(key).map(|v| v.trim()).filter(|v| !v.is_empty());
+    if let Some(kind) = text("type") {
+        if !matches!(kind, "document" | "image" | "video" | "page" | "other") {
+            return Err(invalid(
+                "type must be document, image, video, page or other.",
+            ));
+        }
+        query.artifact_type = Some(kind.to_owned());
+    }
+    if let Some(session) = text("session") {
+        if session.len() > 128 {
+            return Err(invalid("session must be a session id."));
+        }
+        query.session = Some(session.to_owned());
+    }
     Ok(())
 }
+
+pub(super) fn facets(args: &HashMap<String, String>) -> Result<AppLibraryQuery, HttpError> {
+    let mut query = AppLibraryQuery {
+        kind: Some(kinds(args)?),
+        group: args.get("group").cloned(),
+        ..AppLibraryQuery::default()
+    };
+    artifact(args, &mut query)?;
+    Ok(query)
+}
+
 pub(super) fn kinds(args: &HashMap<String, String>) -> Result<String, HttpError> {
     let Some(values) = args.get("kinds") else {
         return kind(args.get("kind"));

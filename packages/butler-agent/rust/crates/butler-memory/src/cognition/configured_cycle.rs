@@ -231,6 +231,38 @@ async fn append_event(data_root: PathBuf, root: PathBuf, mut event: Value) -> Co
     append(data_root, path, event).await
 }
 
+/// Removes daily cycle logs dated more than 14 days before today.
+pub fn prune_cycle_logs(
+    data_root: &std::path::Path,
+    paths: &CognitionPathEnvironment,
+    today: chrono::NaiveDate,
+) -> CognitionResult<()> {
+    let logs = paths.cognition_root(data_root).join("consolidation/logs");
+    ensure_data_authority(data_root, &[&logs])?;
+    let entries = match std::fs::read_dir(logs) {
+        Ok(entries) => entries,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(()),
+        Err(error) => return Err(log_error(error)),
+    };
+    for entry in entries.flatten() {
+        let name = entry.file_name();
+        let Some(date) = name
+            .to_str()
+            .and_then(|name| name.strip_prefix("consolidation-cycle-"))
+            .and_then(|date| date.strip_suffix(".jsonl"))
+            .and_then(|date| chrono::NaiveDate::parse_from_str(date, "%Y-%m-%d").ok())
+        else {
+            continue;
+        };
+        if today.signed_duration_since(date).num_days() > 14
+            && entry.file_type().is_ok_and(|kind| kind.is_file())
+        {
+            let _ = std::fs::remove_file(entry.path());
+        }
+    }
+    Ok(())
+}
+
 async fn append_summary(
     data_root: PathBuf,
     root: PathBuf,

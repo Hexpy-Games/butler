@@ -31,9 +31,10 @@ async fn until_gone(pid: u32) {
 async fn supervisor_death_and_sigterm_reap_native_initializing_workers() -> Result<(), HarnessError>
 {
     butler_e2e::gate!();
-    if !butler_platform::process_control::SIGNALS {
-        return Ok(());
-    }
+    butler_e2e::skip_unless!(
+        butler_platform::process_control::SIGNALS,
+        "no process signals on this platform"
+    );
     for killed in [true, false] {
         let mut s = Setup::new("SUPERVISOR-NATIVE-OWNER")?
             .stub_cassette(Cassette::load("Q-02")?)
@@ -178,9 +179,10 @@ async fn recover_queue(s: &mut Scenario, id: &str) -> Result<(), HarnessError> {
 #[test]
 fn wake_watcher_ends_with_its_runtime() -> Result<(), HarnessError> {
     butler_e2e::gate!();
-    if !butler_platform::system_wake::CHILD_PROCESS {
-        return Ok(());
-    }
+    butler_e2e::skip_unless!(
+        butler_platform::system_wake::CHILD_PROCESS,
+        "no wake watcher child process on this platform"
+    );
     let runtime = tokio::runtime::Runtime::new()?;
     let watcher = runtime.block_on(async {
         let _events = butler_platform::system_wake::wake_events();

@@ -4,8 +4,10 @@ Glossary: 저장 자료 카드 / saved item card (`LibraryCard`).
 
 ## What is this block
 `LibraryCard` is one saved item card in the library (서랍), on a `Card` with a media slot: an image,
-a quote, a document or a block preview at 16:10, a kind tag, the title with its source
+a quote, a document, a block preview or an icon at 16:10, a kind tag, the title with its source
 and a ⋯ menu.
+
+An item with no picture passes `{ kind: "icon", icon }` with its kind's DS icon at `2xl`; never draw per-format art.
 
 An image is always whole (`contain`) and never spills. Once it loads, a
 typical shape (width/height 0.75–2.4: a product card, a square crop, a page
@@ -16,6 +18,7 @@ matte bars, which reads as a spill; it sits inset on the matte with a
 hairline frame instead. It stays hidden until its shape is known.
 
 ## Organizing
+- `corner` holds separate small marks of one height, inset `--space-sm` from top and end. The published globe always comes last (rightmost). The marks step aside whenever the selection checkbox appears.
 - `tags`: one line under the meta, the first `maxTags` (2) then “+N”; no tags, no line.
 - `onSelectedChange` + `selectLabel`: a selection checkbox on the media's top-end corner (on hover or focus,
   always in `selectionMode`). In `selectionMode` a click on the card toggles selection; the click event is

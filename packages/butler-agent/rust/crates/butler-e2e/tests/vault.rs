@@ -9,6 +9,8 @@
     reason = "E2E assertions"
 )]
 
+#[path = "vault/blob.rs"]
+mod blob;
 #[path = "vault/file.rs"]
 mod file;
 #[path = "vault/merge.rs"]

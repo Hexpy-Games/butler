@@ -221,3 +221,22 @@ pub fn live_max_turns() -> u32 {
         .and_then(|value| value.parse().ok())
         .unwrap_or(60)
 }
+
+/// Records the calling test as skipped, with the reason.
+pub fn record_skip(reason: &str) {
+    let thread = std::thread::current();
+    let (Some(path), Some(test)) = (
+        nonempty("BUTLER_E2E_SKIPPED"),
+        thread.name().filter(|name| *name != "main"),
+    ) else {
+        return;
+    };
+    if let Ok(mut file) = std::fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(path)
+    {
+        use std::io::Write;
+        let _ = writeln!(file, "{test}\t{reason}");
+    }
+}

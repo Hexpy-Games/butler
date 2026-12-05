@@ -80,6 +80,7 @@ of agent stdout/stderr. The readiness deadline remains 90 seconds.
 | `BUTLER_E2E_LIVE_MAX_TURNS` | live spend guard (default 60) |
 | Failure retention | successful sandboxes are deleted; last five failures are kept under `$TMPDIR/butler-e2e/failures`, with paths printed |
 | `BUTLER_E2E_REPORT` | file that collects live `PASSED`/`SKIPPED` lines |
+| `BUTLER_E2E_SKIPPED` | file that collects skipped tests and their reasons (CI sets it) |
 
 With `openai-subscription`, the live tier passes the auth directory to the agent as an absolute
 `BUTLER_CHATGPT_AUTH_DIR` and runs without `OPENAI_API_KEY`, so the ChatGPT

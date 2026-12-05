@@ -18,9 +18,11 @@ export interface BrowserSnapshot {
 export interface BrowserFrame { tab: string; seq: number; bytes: Uint8Array; masked: boolean }
 export type BrowserDownloadEntry = { id: string; name: string; path: string; url: string; bytes: number; total: number;
   state: "progress" | "done" | "failed" | "cancelled"; time: string };
+export type LibraryPreviewSource = { kind: "page"; url: string } | { kind: "text"; html: string } | { kind: "file"; url: string; name: string };
 interface BrowserBridge {
   onFrame: (tabId: string, handler: (frame: BrowserFrame) => void, widthPx?: number) => () => void;
   call: (op: string, input?: unknown) => Promise<unknown>;
+  libraryPreview?: (input: { key: string; source: LibraryPreviewSource }) => Promise<{ src: string | null; unrenderable?: true }>;
   subscribe: (handler: (state: BrowserSnapshot) => void) => () => void;
   onPointer: (handler: (point: { x: number; y: number } | null) => void) => () => void;
   onElementDrag: (handler: (event: ElementDragEvent) => void) => () => void;

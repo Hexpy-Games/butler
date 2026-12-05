@@ -15,7 +15,7 @@ export function LibraryKindView({ view, onAttach }: { view: LibraryView; onAttac
   const kind = view.section!;
   const copy = appCopy.library;
   const filters = useLibraryFilters();
-  const page = useLibraryItems({ kind, group: view.group, ...filters });
+  const page = useLibraryItems({ kind, group: view.group, ...filters, session: filters.session?.id });
   const groups = useLibraryGroups(hasGroups(kind) ? kind : null);
   const [selected, setSelected] = useState<string[]>([]);
   const [anchor, setAnchor] = useState<string>();
