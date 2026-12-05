@@ -58,7 +58,7 @@ export function SheetPanel({ onClose, title, description, children, action, canc
         gap: space,
       }}
     >
-      <GlassFill radii={{ topLeft: radius, topRight: radius, bottomRight: 0, bottomLeft: 0 }} />
+      <GlassFill tinted radii={{ topLeft: radius, topRight: radius, bottomRight: 0, bottomLeft: 0 }} />
       <View
         {...drag}
         style={{
