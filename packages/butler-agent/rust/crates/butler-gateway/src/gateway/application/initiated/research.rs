@@ -58,12 +58,8 @@ impl AppApplication {
         for (source, attempts, payload) in claims {
             let app = self.clone_handle();
             tokio::spawn(async move {
-                if app
-                    .research_bundle(source, attempts, payload)
-                    .await
-                    .is_err()
-                {
-                    tracing::warn!(category = "proactive", event = "research.bundle_failed");
+                if let Err(error) = app.research_bundle(source, attempts, payload).await {
+                    tracing::warn!(category = "proactive", event = "research.bundle_failed", %error);
                 }
             });
         }
@@ -160,12 +156,11 @@ impl AppApplication {
         let text = proposal_panel::compose_text(panel, language);
         let state = if text.is_empty() { "dropped" } else { "held" };
         self.storage.execute(move |db| {
-            let tx = db.transaction().map_err(AppStorageError::sqlite)?;
-            tx.execute(
+            db.execute(
                 "UPDATE app_initiated_messages SET payload_json=?2,text=?3,state=?4,posting=0 WHERE source_key=?1 AND state='researching'",
                 params![source,payload.to_string(),text,state],
             ).map_err(AppStorageError::sqlite)?;
-            tx.commit().map_err(AppStorageError::sqlite)
+            Ok(())
         }).await.map_err(app_error)?;
         self.automation_wake.notify_one();
         Ok(())

@@ -224,6 +224,12 @@ async fn once_suggestion_runs_in_chat_and_later_turns_read_it() -> Result<(), Ha
 async fn check_in_routes_keep_known_chats_and_fall_back_to_general() -> Result<(), HarnessError> {
     butler_e2e::gate!();
     let s = patterns::setup("SS3-CHECK-IN-ROUTES").await?;
+    assert_eq!(
+        s.gw.patch("/settings", json!({"timezone":"Asia/Seoul"}))
+            .await?
+            .status,
+        200
+    );
     let response =
         s.gw.post("/sessions", json!({"title":"Garden log","kind":"chat"}))
             .await?;
