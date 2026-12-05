@@ -172,7 +172,7 @@ async fn followup_turn(s: &Scenario) -> Result<Value, HarnessError> {
     )
     .await
 }
-async fn wait_first(s: &Scenario) -> Result<Value, HarnessError> {
+pub(crate) async fn wait_first(s: &Scenario) -> Result<Value, HarnessError> {
     let deadline = Instant::now() + Duration::from_secs(30);
     loop {
         if let Some(child) = children(s).await?.first()
