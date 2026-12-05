@@ -18,11 +18,7 @@ export const GLASS_BLUR_IOS = 50; // UIVisualEffectView intensity
 export const GLASS_BLUR_DP = 16; // Android fallback blur radius in dp
 
 /** The glass layers: a blur and one uniform tint. Without a blur it is a plain, fully opaque --popover fill. */
-export function GlassFill({ radii, tinted }: {
-  radii: Radii;
-  /** Sheets: tint the Liquid Glass with --tinted-glass-bg so colours behind read muted */
-  tinted?: boolean;
-}) {
+export function GlassFill({ radii }: { radii: Radii }) {
   const t = useTokens();
   const target = useContext(GlassTarget);
   const canBlur = Platform.OS === "ios" || (Platform.OS === "android" && Number(Platform.Version) >= 31 && target != null);
@@ -40,8 +36,7 @@ export function GlassFill({ radii, tinted }: {
     return (
       <View pointerEvents="none" style={box}>
         <BlurView style={StyleSheet.absoluteFill} intensity={GLASS_BLUR_IOS} tint={tint} />
-        <GlassView style={StyleSheet.absoluteFill} glassEffectStyle="regular" colorScheme={t.scheme}
-          tintColor={tinted ? t.color("--tinted-glass-bg") : undefined} />
+        <GlassView style={StyleSheet.absoluteFill} glassEffectStyle="regular" colorScheme={t.scheme} />
       </View>
     );
   }
