@@ -280,7 +280,7 @@ fn arm_for(experiment: &Experiment, split: bool, item: &Lesson) -> &'static str 
     }
 }
 
-fn event(lesson: &Lesson, now: &str, kind: &str, actor: &str) -> LessonEvent {
+pub(super) fn event(lesson: &Lesson, now: &str, kind: &str, actor: &str) -> LessonEvent {
     LessonEvent {
         v: 1,
         ts: now.into(),

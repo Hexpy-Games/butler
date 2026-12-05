@@ -1,13 +1,13 @@
 import { Fragment } from "react";
 import { appCopy } from "@/app/copy.ts";
-import { EmptyLine, ExpandableText, IconButton, ScrollArea, Separator, SettingsField, SettingsSection, SkeletonRows, Stack, Button, Spinner, Trash2, Typo } from "@/butler-ds";
+import { EmptyLine, ExpandableText, IconButton, ScrollArea, Separator, SettingsField, SkeletonRows, Stack, Button, Spinner, Trash2, Typo } from "@/butler-ds";
 import { patternMeta, usePatterns } from "./hooks/usePatterns";
 import { ProactiveFields } from "./ProactiveFields";
 
 export function PatternsSection({ consentOn }: { consentOn?: boolean }) {
   const patterns = usePatterns();
   const copy = appCopy.settings;
-  return <SettingsSection id="noticed-patterns" kind="form" title={copy.pageSections.noticedPatterns} description={copy.pageSectionDescriptions.noticedPatterns}>
+  return <>
     {consentOn === false && <Typo.Caption tone="secondary">{copy.memory.profileBuildingOff}</Typo.Caption>}
     {patterns.state === "loading" ? <SkeletonRows rows={2} /> : patterns.state === "error" ?
       <Stack gap="sm"><Typo.Caption tone="secondary" role="alert">{copy.sectionState.error}</Typo.Caption>
@@ -33,5 +33,5 @@ export function PatternsSection({ consentOn }: { consentOn?: boolean }) {
         <Button size="sm" variant="ghost" aria-label={copy.memory.unmuteTopic(topic)} disabled={Boolean(patterns.unmuting)}
           aria-busy={patterns.unmuting === topic || undefined} onClick={() => { void patterns.unmute(topic); }}>{copy.memory.unmute}</Button>
       </Stack>)}</Stack>} />}
-  </SettingsSection>;
+  </>;
 }

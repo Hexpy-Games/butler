@@ -4,6 +4,8 @@ use serde_json::{Map, Value};
 use std::sync::Arc;
 use tokio_util::sync::CancellationToken;
 
+mod lessons;
+
 /// Authenticated memory owner requests.
 pub enum AppMemoryCommand {
     /// Read current consolidation and its latest result.
@@ -94,6 +96,12 @@ pub enum AppMemoryCommand {
     Cancel { operation_id: String },
     /// The latest weekly lessons announcement, if any.
     LessonsDigest,
+    /// The lessons the owner can see.
+    Lessons,
+    /// Every feedback record, opened, for analysis outside Butler.
+    LessonsExport,
+    /// Delete one lesson from the owner's view.
+    DeleteLesson { scope: String, id: String },
 }
 
 /// Persists one operation update through the existing App change-event transport.
@@ -140,12 +148,16 @@ impl super::AppApplication {
         let command = self.canonical_project_command(command).await?;
         let listing = matches!(&command, AppMemoryCommand::Instructions);
         let proposals = matches!(&command, AppMemoryCommand::PatternProposals);
+        let lessons = matches!(&command, AppMemoryCommand::Lessons);
         let sink = self.memory_event_sink();
         let mut view = self
             .dependencies
             .memory_management
             .execute(command, sink, cancellation)
             .await?;
+        if lessons {
+            return self.lesson_project_names(view).await;
+        }
         if proposals {
             super::initiated::public_proposals(&mut view);
         }

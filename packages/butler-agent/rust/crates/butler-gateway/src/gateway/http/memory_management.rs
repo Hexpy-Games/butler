@@ -8,7 +8,8 @@ use axum::{
     http::{Method, StatusCode, Uri},
     response::Response,
 };
-use std::sync::Arc;
+use std::{ops::ControlFlow, sync::Arc};
+mod lessons;
 mod patterns;
 
 pub(super) async fn route(
@@ -16,9 +17,10 @@ pub(super) async fn route(
     request: axum::http::Request<Body>,
     uri: &Uri,
 ) -> Result<Response, HttpError> {
-    if uri.path().starts_with("/memory/instructions/pending") {
-        return pending_route(state, request, uri).await;
-    }
+    let request = match prefix_route(&state, request, uri).await {
+        ControlFlow::Break(response) => return response,
+        ControlFlow::Continue(request) => request,
+    };
     if uri.path().starts_with("/memory/patterns")
         || uri.path().starts_with("/memory/pattern-proposals")
         || uri.path().starts_with("/memory/pattern-topics")
@@ -88,6 +90,20 @@ pub(super) async fn route(
         _ => return Err(HttpError::public(404, "not_found", "Route not found.")),
     };
     execute(state, command, status).await
+}
+
+async fn prefix_route(
+    state: &Arc<HttpState>,
+    request: axum::http::Request<Body>,
+    uri: &Uri,
+) -> ControlFlow<Result<Response, HttpError>, axum::http::Request<Body>> {
+    if uri.path().starts_with("/memory/instructions/pending") {
+        return ControlFlow::Break(pending_route(state.clone(), request, uri).await);
+    }
+    if uri.path().starts_with("/memory/lessons") {
+        return ControlFlow::Break(lessons::route(state.clone(), request, uri.path()).await);
+    }
+    ControlFlow::Continue(request)
 }
 
 async fn pending_route(

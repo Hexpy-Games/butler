@@ -63,6 +63,12 @@ async function fixture(page: Page, state: string) {
     }
     if (path.includes("inventory")) return send({ revision: 1, kinds, operation: state === "consolidation-busy" ? { operation_id: crypto.randomUUID(), phase: "preparing", sequence: 1, bytes_reclaimed: 0 } : undefined });
     if (path === "/memory/instructions") return send({ instructions });
+    if (path === "/memory/lessons") return send({ items: [
+      { id: "l-000000000001", scope: "general", when: "When sending a weekly report", do: "Put the three key numbers at the top.", example: "" },
+      { id: "l-000000000002", scope: "general", when: "When naming exported files", do: "Start the name with the date.", example: "" },
+      { id: "l-000000000003", scope: "p-demo", project_name: "Spring catalog", when: "When resizing product photos", do: "Keep the original ratio and export at 2x.", example: "" },
+    ] });
+    if (path.startsWith("/memory/lessons/") && route.request().method() === "DELETE") return send({ ok: true });
     if (path === "/projects") return send({ projects: [{ id: "sample-project", display_name: "Project" }] });
     if (path.startsWith("/memory/projects/")) return send({ project_id: "sample-project", conversations: 5, instructions: 2, summary_bytes: 1024 });
     if (path === "/setup/readiness") return send({ status: "ready", steps: [], memory_model: { state: "ready", bytes_done: 100, bytes_total: 100 } });
@@ -124,11 +130,21 @@ try {
         assert.equal(await page.locator('[data-settings-section-id="memory-cleanup"]').count(), 0);
       } else {
         const ids = await page.locator('[data-settings-section-id]').evaluateAll(nodes => nodes.map(node => node.getAttribute("data-settings-section-id")));
-        assert.deepEqual(ids, ["instructions", "chat-memory", "memory-cleanup", "memory-model", "profile-memory", "project-memory"]);
+        assert.deepEqual(ids, ["instructions", "noticed-patterns", "lessons", "chat-memory", "memory-cleanup", "memory-model", "profile-memory", "project-memory"]);
         for (const id of ids) await page.locator(`[data-settings-section-id="${id}"]`).screenshot({ path: resolve(output, `${requested}-${section}-${theme}-${width}-${id}.png`) });
       }
       await page.screenshot({ path: resolve(output, `${requested}-${section}-${theme}-${width}.png`), fullPage: true });
       console.log(`${requested}: ${section}/${theme}/${width} screenshot`);
     } finally { await page.close(); }
   }
+  const page = await browser.newPage({ viewport: { width: 1280, height: 1000 }, reducedMotion: "reduce" });
+  try {
+    await fixture(page, "consolidation-idle");
+    await page.goto(`http://127.0.0.1:${port}/__memory_settings?locale=ko&theme=light&page=memory`);
+    const section = page.locator('[data-settings-section-id="lessons"]');
+    await section.locator('[data-test-class="lessons-disclosure"]').getByRole("button").click();
+    await section.locator('[data-test-class="lesson-row"]').first().waitFor();
+    await page.evaluate(() => document.fonts.ready);
+    await section.screenshot({ path: resolve(output, `${requested}-lessons-open.png`) });
+  } finally { await page.close(); }
 } finally { await browser.close(); await server.close(); }

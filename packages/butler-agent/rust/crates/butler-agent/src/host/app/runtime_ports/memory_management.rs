@@ -1,3 +1,4 @@
+use butler_gateway::gateway::AppMemoryCommand::{DeleteLesson, Lessons, LessonsExport};
 use butler_gateway::gateway::{
     AppIdentityClock, AppMemoryCommand, AppMemoryPort, ApplicationFuture, GatewayApplicationError,
     MemoryEventSink,
@@ -92,6 +93,7 @@ impl AppMemoryManagement {
             }
             AppMemoryCommand::Instructions => self.list_instructions().await,
             AppMemoryCommand::LessonsDigest => self.lessons_digest().await,
+            cmd @ (Lessons | LessonsExport | DeleteLesson { .. }) => self.lesson_command(cmd).await,
             command @ (AppMemoryCommand::Patterns
             | AppMemoryCommand::PatternProposals
             | AppMemoryCommand::DeletePattern { .. }
