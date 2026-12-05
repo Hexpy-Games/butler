@@ -195,8 +195,9 @@ async fn epic_delete_bound_unrelated_turn_has_no_progress_spinner() -> Result<()
 
 mod requires_e2e_fixtures {
     use super::*;
+    use rusqlite::OptionalExtension;
     #[tokio::test]
-    async fn epic_delete_refuses_step_before_turn_admission() -> Result<(), HarnessError> {
+    async fn epic_delete_withdraws_step_before_turn_admission() -> Result<(), HarnessError> {
         butler_e2e::gate!();
         let (mut s, _, server, project, chat) =
             setup("EPIC-DELETE-BEFORE-ADMISSION", Access::AskAlways).await?;
@@ -226,24 +227,50 @@ mod requires_e2e_fixtures {
         }
         let canon = db(&s)?;
         assert_eq!(canon.query_row::<i64,_,_>("SELECT count(*) FROM btcc_turns WHERE semantic_state IN ('admitted','delivery_committed')",[],|r|r.get(0))?,0);
-        let refusal = delete(&s, &epic, &epic["revision"]).await?;
-        assert_eq!(refusal.status, 409);
-        assert_eq!(refusal.body["error"]["code"], "running");
+        let withdrawn = delete(&s, &epic, &epic["revision"]).await?;
+        assert_eq!(withdrawn.status, 200, "{}", withdrawn.text);
         std::fs::write(release, b"continue")?;
-        let events = LiveEvents::subscribe(&s.gw, 0).await?;
-        events
-            .wait_for(Duration::from_secs(15), |e| {
-                e["type"] == "message.updated"
-                    && e["payload"]["message"]["initiated"]["epic_id"] == id
-                    && e["payload"]["message"]["status"] == "delivered"
-            })
-            .await?;
-        for turn in s.gw.turns(&chat).await? {
-            s.gw.wait_terminal(&chat, turn["id"].as_str().unwrap(), Duration::from_secs(60))
-                .await?;
+        let app =
+            butler_platform::sqlite::open(s.sandbox.data.join("app-server/butler-client.sqlite"))?;
+        let text = format!("canon:epic/{id}");
+        let deadline = std::time::Instant::now() + Duration::from_secs(30);
+        loop {
+            let state: Option<String> = app
+                .query_row(
+                    "SELECT state FROM session_queued_messages WHERE chat_id=?1 AND text=?2 ORDER BY rowid DESC LIMIT 1",
+                    [chat.as_str(), text.as_str()],
+                    |r| r.get(0),
+                )
+                .optional()?;
+            if matches!(state.as_deref(), Some("deleted" | "failed")) {
+                break;
+            }
+            assert!(
+                std::time::Instant::now() < deadline,
+                "withdrawn step row did not end: {state:?}"
+            );
+            tokio::time::sleep(Duration::from_millis(20)).await;
         }
-        wait_receipt(&s, id).await?;
-        assert_eq!(delete(&s, &epic, &epic["revision"]).await?.status, 200);
+        crate::canon_plan_run::stop_paths::wait_nothing_runs(&s).await?;
+        let turns: i64 = app.query_row(
+            "SELECT count(*) FROM turns t JOIN messages m ON m.id=t.user_message_id WHERE t.chat_id=?1 AND m.text=?2",
+            [chat.as_str(), text.as_str()],
+            |r| r.get(0),
+        )?;
+        assert_eq!(turns, 0);
+        let view = data(
+            s.gw.get(&format!("/sessions/{chat}/canon/queue")).await?,
+            200,
+        );
+        assert!(
+            view["chains"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .flat_map(|chain| chain["steps"].as_array().unwrap())
+                .flat_map(|step| step["items"].as_array().unwrap())
+                .all(|item| item["epic_id"] != id)
+        );
         server.abort();
         s.finish().await
     }
