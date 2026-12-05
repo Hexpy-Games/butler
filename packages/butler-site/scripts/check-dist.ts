@@ -1,7 +1,8 @@
 #!/usr/bin/env bun
 /**
  * Checks the Pages artifact (dist/) after `bun run build`: the CNAME for the
- * configured domain, `/` and every old /docs/ page forwarding into /help/,
+ * configured domain, the intro page at `/` and `/en/` with its feature pages,
+ * robots.txt and llms.txt, every old /docs/ page forwarding into /help/,
  * each locale's manual (/help/, /en/help/) with its <html lang> and its own
  * search index, both privacy policy pages with their <html lang>, the
  * site-wide 404.html loading the DS redirect helper, and the DS Viewer at
@@ -40,9 +41,19 @@ export function checkDist(dir: string, { base, domain }: Target): string[] {
 
   const cname = read("CNAME")?.trim();
   if (cname !== domain) problems.push(`CNAME: expected ${domain}, got ${cname ?? "nothing"}`);
-  const help = `${base}help/`;
-  const root = read("index.html");
-  if (root === undefined || !root.includes(`url=${help}"`)) problems.push(`index.html: does not redirect to ${help}`);
+  // The intro: `/` (ko) and `/en/`, each a page of its own that search engines may index, with its feature pages.
+  const intro = (path: string, lang: string) => {
+    const html = read(path);
+    if (html === undefined) problems.push(`${path}: missing (the ${lang} intro)`);
+    else if (!html.includes(`<html lang="${lang}"`) || !html.includes('rel="canonical"')) problems.push(`${path}: is not the ${lang} intro page`);
+  };
+  intro("index.html", "ko");
+  intro("en/index.html", "en");
+  const featurePages = (root: string) => pages(file(root)).map((page) => relative(file(root), page).split("\\").join("/")).sort();
+  if (featurePages("features").length === 0) problems.push("features/: no feature pages");
+  if (featurePages("features").join() !== featurePages("en/features").join()) problems.push("en/features/: not the same pages as features/");
+  if (!read("robots.txt")?.includes("Sitemap:")) problems.push("robots.txt: missing or names no sitemap");
+  if (read("llms.txt") === undefined) problems.push("llms.txt: missing");
 
   const built = (root: string) => pages(file(root)).map((page) => relative(dir, page).split("\\").join("/")).sort();
   for (const path of built("help")) {
@@ -84,5 +95,5 @@ if (import.meta.main) {
     for (const problem of problems) console.error(`  ${problem}`);
     process.exit(1);
   }
-  console.log("Site dist check passed: /, /help/, /en/help/, /privacy/, /en/privacy/, /docs/ redirects, 404, per-locale search, /ds/ and CNAME.");
+  console.log("Site dist check passed: /, /en/, /features/, robots.txt, llms.txt, /help/, /en/help/, /privacy/, /en/privacy/, /docs/ redirects, 404, per-locale search, /ds/ and CNAME.");
 }

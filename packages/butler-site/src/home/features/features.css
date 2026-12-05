@@ -1,0 +1,444 @@
+/* The feature detail pages. Site-local styles in the main page's tone: its paper,
+   inks, headline face and buttons come from round22 (.v-page, .v-wall, .n-button); this file adds only the
+   document's own layout. Calmer and denser than the main page: smaller headlines, hairlines between chapters,
+   nothing moves on its own except an illustration. */
+.f-wrap {
+  box-sizing: border-box;
+  max-width: 1120px;
+  margin-inline: auto;
+  padding-inline: 24px;
+}
+
+.f-page a:focus-visible,
+.f-page summary:focus-visible {
+  outline: 2px solid var(--s-ink);
+  outline-offset: 4px;
+  border-radius: 4px;
+}
+
+/* Top: where this page is, what it is about, one large visual. */
+.f-hero {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 520px);
+  align-items: center;
+  gap: clamp(28px, 5vw, 72px);
+}
+
+.f-crumb {
+  display: flex;
+  gap: 8px;
+  margin: 0 0 18px;
+  color: var(--s-soft);
+  font: 600 15px / 1 var(--font-body);
+}
+
+.f-crumb a { color: inherit; text-decoration: none; }
+.f-crumb a:hover { text-decoration: underline; text-underline-offset: 4px; }
+.f-crumb span:last-child { color: var(--s-ink); }
+
+.f-h1,
+.f-h2 {
+  margin: 0;
+  font-family: var(--s-headline);
+  font-weight: 800;
+  word-break: keep-all;
+}
+
+.f-h1 {
+  font-size: clamp(34px, 4.8vw, 60px);
+  line-height: 1.18;
+  letter-spacing: -0.022em;
+}
+
+.f-h2 {
+  font-size: clamp(26px, 3.1vw, 40px);
+  line-height: 1.24;
+  letter-spacing: -0.02em;
+}
+
+.f-lede {
+  max-width: 30em;
+  margin: clamp(14px, 2.2vh, 22px) 0 0;
+  color: var(--s-soft);
+  font: 500 clamp(17px, 1.5vw, 20px) / 1.65 var(--font-body);
+  word-break: keep-all;
+}
+
+.f-hero-visual {
+  --illust-s1-max: 100%;
+  --illust-s5-max: 100%;
+  --illust-s7-max: 100%;
+}
+
+/* The index: the page's chapters as lines that jump to them. */
+.f-index {
+  display: grid;
+  grid-template-columns: minmax(0, 0.42fr) minmax(0, 1fr);
+  gap: 12px clamp(24px, 4vw, 56px);
+  margin-top: clamp(40px, 7vh, 76px);
+}
+
+.f-index::before,
+.f-faq::before {
+  content: "";
+  grid-column: 1 / -1;
+  height: 1px;
+  margin-bottom: 14px;
+  background: var(--s-line);
+}
+
+.f-index-title {
+  margin: 0;
+  color: var(--s-soft);
+  font: 600 15px / 1.5 var(--font-body);
+}
+
+.f-index ol {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 2px clamp(20px, 3vw, 40px);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  counter-reset: f-index;
+}
+
+.f-index li { counter-increment: f-index; }
+
+.f-index a {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  padding: 7px 0;
+  color: var(--s-ink);
+  font: 600 clamp(16px, 1.3vw, 17.5px) / 1.45 var(--font-body);
+  text-decoration: none;
+  word-break: keep-all;
+}
+
+.f-index a::before {
+  content: counter(f-index, decimal-leading-zero);
+  flex: none;
+  color: var(--s-blue);
+  font: 650 13.5px / 1 var(--font-body);
+  font-variant-numeric: tabular-nums;
+}
+
+.f-index a:hover { text-decoration: underline; text-underline-offset: 5px; }
+
+/* The chapters: the question, the answer, the body; one visual beside them. */
+.f-chapters {
+  margin-top: clamp(28px, 5vh, 56px);
+}
+
+.f-chapter {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  align-items: center;
+  gap: clamp(28px, 5vw, 72px);
+  padding-block: clamp(56px, 9vh, 104px);
+  border-top: 1px solid var(--s-line);
+  scroll-margin-top: 76px;
+}
+
+.f-chapter[data-visual="wide"] { grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.2fr); }
+
+.f-ask {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  margin: 0 0 14px;
+  color: var(--s-soft);
+  font: 600 15px / 1.4 var(--font-body);
+}
+
+.f-ask span {
+  color: var(--s-blue);
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+
+.f-body p,
+.f-body li {
+  color: var(--s-soft);
+  font: 500 clamp(16px, 1.25vw, 18px) / 1.7 var(--font-body);
+  word-break: keep-all;
+}
+
+.f-body p {
+  max-width: 32em;
+  margin: 14px 0 0;
+}
+
+.f-body strong {
+  color: var(--s-ink);
+  font-weight: 650;
+}
+
+/* Short facts under the body, one per line. */
+.f-body ul {
+  max-width: 32em;
+  margin: 20px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.f-body li {
+  padding: 11px 0;
+  border-top: 1px solid var(--s-line);
+}
+
+.f-visual astro-island,
+.f-hero-visual astro-island { display: block; }
+
+/* The app's own UI, on the paper it would sit on in the app. */
+.f-app {
+  box-sizing: border-box;
+  padding: clamp(16px, 2.4vw, 26px);
+  border: 1px solid var(--s-line);
+  border-radius: 22px;
+  background: var(--conversation-bg, none), var(--s-paper);
+  box-shadow: 0 24px 60px rgb(0 0 0 / 10%);
+  font-family: var(--font-body);
+  text-align: start;
+}
+
+.f-app[data-kind="levels"] {
+  display: grid;
+  justify-items: center;
+  background: var(--s-tint);
+}
+
+/* The app's compact menu popover: its width and inset (Popover.module.css, data-menu-size="compact"). */
+.f-app .f-menu {
+  box-sizing: border-box;
+  width: min(340px, 100%);
+  padding: var(--space-1);
+}
+
+/* A figure the site typesets itself (never a product screen): a small table on paper. */
+.f-figure {
+  box-sizing: border-box;
+  margin: 0;
+  padding: clamp(18px, 2.4vw, 28px);
+  border: 1px solid var(--s-line);
+  border-radius: 22px;
+  background: var(--s-paper);
+}
+
+.f-figure figcaption {
+  margin-bottom: 8px;
+  color: var(--s-soft);
+  font: 600 14px / 1.4 var(--font-body);
+}
+
+.f-figure table {
+  width: 100%;
+  border-collapse: collapse;
+  font: 500 clamp(15px, 1.2vw, 17px) / 1.5 var(--font-body);
+}
+
+.f-figure th,
+.f-figure td {
+  padding: 13px 0;
+  border-top: 1px solid var(--s-line);
+  text-align: start;
+  vertical-align: top;
+  word-break: keep-all;
+}
+
+.f-figure tr:first-child th,
+.f-figure tr:first-child td { border-top: 0; }
+.f-figure thead th { padding-top: 4px; color: var(--s-soft); font-weight: 600; font-size: 14px; }
+.f-figure tbody th { width: 30%; padding-right: 14px; color: var(--s-soft); font-weight: 500; }
+.f-figure td { color: var(--s-ink); font-weight: 600; }
+.f-figure td + td,
+.f-figure thead th:nth-child(3) { padding-left: 14px; }
+.f-figure[data-kind="ledger"] td { font-weight: 500; }
+.f-figure[data-kind="ledger"] tbody th { width: 22%; }
+.f-figure td small { display: block; margin-top: 2px; color: var(--s-soft); font: 500 14px / 1.5 var(--font-body); }
+
+/* The place of a real screen that is not captured yet. */
+.f-slot {
+  box-sizing: border-box;
+  display: grid;
+  place-items: center;
+  width: 100%;
+  padding: 20px;
+  border: 1.5px dashed color-mix(in srgb, var(--s-ink) 26%, transparent);
+  border-radius: 22px;
+  color: var(--s-soft);
+  text-align: center;
+}
+
+.f-slot p { max-width: 22em; margin: 0; font: 500 15.5px / 1.55 var(--font-body); word-break: keep-all; }
+.f-slot span { display: block; margin-bottom: 6px; font: 650 13.5px / 1 var(--font-body); }
+
+/* 알아 두세요: what it does not do, on tinted paper. */
+.f-notes {
+  padding: clamp(28px, 4.4vw, 56px);
+  border-radius: 26px;
+  background: var(--s-tint);
+  scroll-margin-top: 76px;
+}
+
+.f-notes dl {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: clamp(22px, 3vw, 36px) clamp(24px, 4vw, 56px);
+  margin: clamp(24px, 3.6vh, 36px) 0 0;
+}
+
+.f-notes dt { font: 650 clamp(17px, 1.45vw, 20px) / 1.4 var(--font-body); word-break: keep-all; }
+.f-notes dd { margin: 6px 0 0; color: var(--s-soft); font: 500 clamp(16px, 1.25vw, 17.5px) / 1.7 var(--font-body); word-break: keep-all; }
+
+/* 자주 묻는 것. */
+.f-faq {
+  display: grid;
+  grid-template-columns: minmax(0, 0.42fr) minmax(0, 1fr);
+  gap: 12px clamp(24px, 4vw, 56px);
+  margin-top: clamp(64px, 10vh, 112px);
+}
+
+.f-faq::before { margin-bottom: 18px; }
+
+.f-q { border-bottom: 1px solid var(--s-line); }
+.f-q:first-child summary { padding-top: 4px; }
+
+.f-q summary {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 18px 0;
+  font: 650 clamp(17px, 1.4vw, 19px) / 1.45 var(--font-body);
+  list-style: none;
+  word-break: keep-all;
+  cursor: pointer;
+}
+
+.f-q summary::-webkit-details-marker { display: none; }
+.f-q summary::after { content: "+"; flex: none; color: var(--s-soft); font: 500 22px / 1 var(--font-body); }
+.f-q[open] summary::after { content: "−"; }
+
+.f-q p {
+  max-width: 34em;
+  margin: 0;
+  padding-bottom: 20px;
+  color: var(--s-soft);
+  font: 500 clamp(16px, 1.25vw, 17.5px) / 1.7 var(--font-body);
+  word-break: keep-all;
+}
+
+/* The next feature, the others. */
+.f-next {
+  margin-top: clamp(64px, 10vh, 112px);
+}
+
+.f-next-main {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 6px 20px;
+  padding: clamp(22px, 3.2vw, 38px) clamp(22px, 3.4vw, 44px);
+  border: 1px solid var(--s-line);
+  border-radius: 26px;
+  background: var(--s-paper);
+  color: var(--s-ink);
+  text-decoration: none;
+  transition: transform 160ms var(--s-ease), box-shadow 160ms var(--s-ease);
+}
+
+.f-next-main::after {
+  content: "→";
+  grid-row: 1 / span 2;
+  grid-column: 2;
+  font: 500 clamp(24px, 2.6vw, 34px) / 1 var(--font-body);
+  transition: transform 160ms var(--s-ease);
+}
+
+.f-next-main:hover { box-shadow: 0 10px 30px rgb(0 0 0 / 8%); transform: translateY(-2px); }
+.f-next-main:hover::after { transform: translateX(4px); }
+.f-next-label { color: var(--s-soft); font: 600 15px / 1.4 var(--font-body); }
+
+.f-next-title {
+  grid-column: 1;
+  font-family: var(--s-headline);
+  font-size: clamp(22px, 2.8vw, 34px);
+  font-weight: 800;
+  line-height: 1.25;
+  letter-spacing: -0.02em;
+  word-break: keep-all;
+}
+
+.f-next-rest {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 22px;
+  margin: 18px 0 0;
+  padding: 0 4px;
+  list-style: none;
+}
+
+.f-next-rest a { color: var(--s-soft); font: 600 15.5px / 1.5 var(--font-body); text-decoration: none; }
+.f-next-rest a:hover { color: var(--s-ink); text-decoration: underline; text-underline-offset: 4px; }
+
+/* The download call, on the same plain paper. */
+.f-get {
+  padding-block: clamp(80px, 13vh, 144px) clamp(56px, 9vh, 96px);
+  text-align: center;
+}
+
+.f-get .f-h2 { font-size: clamp(30px, 4.2vw, 52px); }
+.f-get-note { margin: 14px auto 0; color: var(--s-soft); font: 500 clamp(16px, 1.3vw, 18px) / 1.65 var(--font-body); word-break: keep-all; }
+.f-get-buttons { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; margin-top: clamp(22px, 3.6vh, 32px); }
+.f-get-links { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px 22px; margin-top: 20px; }
+.f-get-links a { color: var(--s-soft); font: 500 15px / 1.4 var(--font-body); text-decoration: underline; text-underline-offset: 4px; }
+
+.f-foot {
+  display: flex;
+  justify-content: center;
+  padding: 0 12px clamp(20px, 4vh, 36px);
+}
+
+.f-foot footer {
+  display: grid;
+  justify-items: center;
+  gap: 6px;
+  max-width: 100%;
+  margin: 0;
+  padding: 12px 22px;
+  border: 1px solid var(--line);
+  border-radius: 26px;
+  background: var(--s-paper);
+  text-align: center;
+}
+
+.f-foot footer ul { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px 18px; margin: 0; padding: 0; }
+
+@media (width <= 860px) {
+  .f-hero,
+  .f-chapter,
+  .f-chapter[data-visual="wide"] { grid-template-columns: minmax(0, 1fr); }
+  .f-hero-visual { width: min(100%, 520px); margin-inline: auto; }
+  .f-chapter { gap: 26px; padding-block: clamp(44px, 7vh, 64px); }
+  .f-index,
+  .f-faq { grid-template-columns: minmax(0, 1fr); }
+  .f-notes dl { grid-template-columns: minmax(0, 1fr); }
+}
+
+@media (width <= 560px) {
+  .f-wrap { padding-inline: 20px; }
+  .f-index ol { grid-template-columns: minmax(0, 1fr); }
+  .f-notes { margin-inline: -8px; padding: 26px 22px; border-radius: 22px; }
+  .f-figure tbody th { width: 34%; }
+}
+
+/* Links in running text: the page's ink, underlined, never the browser's default blue. */
+.f-body a { color: inherit; text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 3px; }
+.f-body a:hover { color: var(--s-soft); }
+
+/* A product window inside a chapter: the whole window at the chapter's width (shared by every page that shows one). */
+.f-page .f-shot { margin-top: 0; }
+.f-page .f-shot .n-window.s-window { width: 100%; box-shadow: 0 24px 60px rgb(0 0 0 / 14%), 0 0 0 0.5px rgb(0 0 0 / 10%); }
+.f-page .f-shot astro-island:empty { aspect-ratio: 840 / 480; }

@@ -1,0 +1,288 @@
+---
+import { langOf, langPaths, pick } from "../../home/lang";
+
+export const getStaticPaths = langPaths;
+const lang = langOf(Astro.params.lang);
+const t = pick(lang);
+// Round 35 of the main page with the new section system (r34.css); the hero and the close are round 22's, unchanged.
+// Round 22 said: Hero R on top, unchanged at rest. The riso print is one fixed sheet behind the whole page; the hero's content scrolls up and the ink leaves the sheet, sections 1 to 7 sit on bare paper, and the ink comes back around the closing words (HeroN drives it; wallpaper/ is the site's own copy of the renderer).
+import Gnb from "../../home/features/Gnb.astro";
+import "../../ds/base.css";
+import "../../home/round6/gnb.css";
+import { THEME_STORAGE_KEY } from "../../ds/web/client/theme";
+import { docsRoot } from "../../site/nav";
+import { REPOSITORY_URL } from "../../site/meta";
+import "../../home/round22/hero-n.css";
+import { PROPOSAL_COPY } from "../../home/content";
+import { featureHref, type Feature } from "../../home/features/features";
+import Foot from "../../home/Foot.astro";
+import Head from "../../home/Head.astro";
+import { HeroN } from "../../home/round22/HeroN";
+import IllustS1 from "../../home/illust-s1/IllustS1.astro";
+import IllustS5 from "../../home/illust-s5/IllustS5.astro";
+import IllustS7 from "../../home/illust-s7/IllustS7.astro";
+import { Shot } from "../../home/round22/Shots";
+import "../../home/round22/home.css";
+import "../../home/round34/r34.css";
+import { AutoBoard } from "../../home/round34/AutoScene";
+import Scroll from "../../home/round34/Scroll.astro";
+import { ProactiveScreen } from "../../home/round34/ProactiveScreen";
+import titleFace from "../../home/round22/HappinessSansTitle.woff2?url";
+
+const copy = PROPOSAL_COPY[lang];
+
+const base = import.meta.env.BASE_URL;
+// Each section's "더 보기" goes to its feature's own page (proposal/features/features.ts).
+const more = (slug: Feature["slug"]) => featureHref(base, slug, lang);
+// What people ask for: now, and on a schedule (예약 작업 folded into the use cases).
+const asksNow = [t("견적서 세 군데서 받았는데 비교 좀 해 줘", "I got three quotes. Compare them for me"), t("토요일 저녁에 넷이 갈 만한 식당 찾아 줘", "Find a restaurant for four on Saturday night"), t("이 계약서에 나한테 불리한 조항 있는지 봐 줘", "Check this contract for terms that work against me"), t("제주도 2박 3일, 숙소 좀 골라 줘", "Jeju, three days, two nights. Pick a place to stay"), t("애 생일 초대장 만들어 줘", "Make an invitation for my kid's birthday"), t("회의록에서 내가 할 일만 정리해 줘", "Pull just my action items out of the meeting notes")];
+const asksLater = [[t("매일 오전 8:00", "Every day, 8:00 AM"), t("날씨랑 뉴스 정리해 줘", "Round up the weather and the news")], [t("30분마다", "Every 30 minutes"), t("재입고됐는지 봐 줘", "Check if it's back in stock")], [t("평일 오후 6:00", "Weekdays, 6:00 PM"), t("오늘 한 일 정리해 줘", "Sum up what I did today")], [t("매주 월요일", "Every Monday"), t("제일 싼 항공권 찾아 줘", "Find the cheapest flight")], [t("매일 오전 9:00", "Every day, 9:00 AM"), t("환율 알려 줘", "Tell me the exchange rate")]];
+import { StarShot } from "../../home/features/browser/StarSim";
+---
+<!doctype html>
+<html lang={lang}>
+  <head>
+    <meta charset="utf-8" />
+    <meta content="width=device-width, initial-scale=1, viewport-fit=cover" name="viewport" />
+    <Head lang={lang} />
+    <link as="font" crossorigin href={titleFace} rel="preload" type="font/woff2" />
+    <link href={`${base.replace(/\/?$/u, "/")}favicon.svg`} rel="icon" type="image/svg+xml" />
+    <meta content="light dark" name="color-scheme" />
+    <script define:vars={{ key: THEME_STORAGE_KEY }} is:inline>
+      document.documentElement.classList.add("n-js");
+      // The page's theme is always written on the root: the stored choice, else the system's. The sections' dark
+      // colours read it there, so a phone in dark mode with no stored choice gets them too (owner 2026-12-05).
+      {
+        let choice = null;
+        try { choice = localStorage.getItem(key); } catch {}
+        const system = matchMedia("(prefers-color-scheme: dark)");
+        const stored = choice === "light" || choice === "dark";
+        document.documentElement.dataset.theme = stored ? choice : system.matches ? "dark" : "light";
+        if (!stored) system.addEventListener("change", () => { let now = null; try { now = localStorage.getItem(key); } catch {} if (now !== "light" && now !== "dark") document.documentElement.dataset.theme = system.matches ? "dark" : "light"; });
+      }
+    </script>
+    <style is:global>
+      /* The app tokens.css carries the native window's resets; this page scrolls like a site. */
+      html body {
+        height: auto;
+        min-height: 100dvh;
+        overflow: visible;
+      }
+
+      /* Before the page's script runs: the paper is already there and the footer stays below the first screen. */
+      #content {
+        min-height: 100dvh;
+      }
+
+      /* Owner 2026-12-05: the page under the hero waits for the hero, then comes in after it. Without script it shows. */
+      .n-js #n-hero ~ .v-page { transition: opacity 600ms linear 200ms; }
+      .n-js #n-hero:not([data-in]) ~ .v-page { opacity: 0; }
+    </style>
+  </head>
+  <body>
+    <!-- The sheet: one fixed layer behind the whole page. It never scrolls, splits or gets covered. -->
+    <div aria-hidden="true" class="n-wall v-wall" id="n-wall"></div>
+    <Gnb brand="word" lang={lang} />
+    <main id="content">
+      <section aria-labelledby="hero-title" class="n-hero" data-proposal-section="hero" id="n-hero">
+        <span aria-hidden="true" class="n-drop"></span>
+        <div class="n-layout">
+          <div class="n-words" id="n-words">
+            <div class="n-lockup">
+              <span class="n-mark" id="n-mark"><svg aria-hidden="true" viewBox="0 0 1200 1200"><path d="M600 600L328 478A298 298 0 0 0 328 722ZM600 600L872 478A298 298 0 0 1 872 722Z" fill="currentColor" stroke="currentColor" stroke-linejoin="round" stroke-width="62"></path><circle cx="600" cy="600" fill="none" r="420" stroke="currentColor" stroke-width="104"></circle></svg></span>
+              <h1 class="n-headline" id="hero-title">{t("맡겨만 주세요.", "Leave it to Butler.")}</h1>
+            </div>
+            <p class="n-sub">{t("내 컴퓨터에서 일하는 AI 비서, 버틀러", "The AI assistant that works on your computer")}</p>
+            <div class="n-buttons">
+              <a class="n-button" data-kind="primary" href={copy.releases}>{copy.mac}</a>
+              <a class="n-button" href={copy.releases}>{copy.windows}</a>
+            </div>
+          </div>
+          <div class="n-stage" id="n-stage"></div>
+        </div>
+      </section>
+      <HeroN client:only="react" locale={lang} />
+      <div class="v-page r34" data-proposal-section="sheet">
+        <!-- 1. 선언: the statement at poster size, the print at stage size, three gains as tiles. -->
+        <section aria-labelledby="s1" class="t-paper r-s1" id="computer">
+          <h2 class="s-title r-mega" id="s1">{t("내 컴퓨터에서", "Because it works")}<br />{t("일하니까.", "on your computer.")}</h2>
+          <div class="t-slot" data-illustration-slot><IllustS1 /></div>
+          <dl class="r-bento" data-phone="swipe">
+            <div class="r-tile"><dt>{t("내 컴퓨터에 남는 데이터.", "Data that stays on your computer.")}</dt><dd>{t("대화와 기억, 파일은 이 컴퓨터에 저장됩니다. 버틀러 서버로 기본으로 보내는 것은 없습니다.", "Chats, memories and files are stored on this computer. Nothing is sent to Butler's servers by default.")}</dd></div>
+            <div class="r-tile"><dt>{t("로컬 모델이라면, 대화도 이 안에서.", "With a local model, your chats stay in here too.")}</dt><dd>{t("답을 만드는 모델까지 이 컴퓨터에 있으면, 대화가 밖으로 나갈 일이 없습니다.", "When the model that writes the answers is on this computer as well, your chats have no reason to leave it.")}</dd></div>
+            <div class="r-tile" data-tone="ink"><dt>{t("쓰던 AI 그대로.", "The AI you already use.")}</dt><dd>{t("ChatGPT는 계정으로 로그인해 내 플랜으로 쓰고, 다른 클라우드 제공자는 API 키로 연결합니다.", "Sign in to ChatGPT with your account and use your own plan. Connect other cloud providers with an API key.")}</dd></div>
+          </dl>
+          <a class="s-more" href={more("local")}>{t("더 보기", "Learn more")}</a>
+        </section>
+
+        <!-- 2. 띠: a weak beat on a tinted band; the requests themselves are the picture. -->
+        <section aria-labelledby="s2" class="r-band" data-align="center" data-tone="tint" id="asks">
+          <div class="r-in">
+            <p class="r-eyebrow s-rise">{t("맡기기", "Hand off")}</p>
+            <h2 class="s-title r-mid s-rise" id="s2">{t("할 일은 말로, 나머지는 버틀러가.", "Say what you need. Butler does the rest.")}</h2>
+            <p class="s-text s-rise" style="--s-delay: 70ms">{t("지금 부탁하거나, 정한 시간마다 맡깁니다. 예약 작업은 자리에 없어도 정한 시간에 시작하고, 확인이 필요한 단계는 건너뛴 뒤 알려 줍니다.", "Ask now, or hand it off for the times you set. A schedule starts at its time even when you are away, skips any step that needs your OK, and tells you afterwards.")}</p>
+          </div>
+          <div class="s-asks s-rise" data-live style="--s-delay: 140ms">
+            <div class="s-row">{[0, 1].flatMap((copyIndex) => asksNow.map((line) => <span aria-hidden={copyIndex === 1 ? "true" : undefined} class="s-ask-line">{line}</span>))}</div>
+            <div class="s-row" data-dir="back">{[0, 1].flatMap((copyIndex) => asksLater.map(([when, line]) => <span aria-hidden={copyIndex === 1 ? "true" : undefined} class="s-ask-line"><time>{when}</time>{line}</span>))}</div>
+          </div>
+          <div class="r-in"><a class="s-more s-rise" href={more("tasks")}>{t("맡길 수 있는 일 더 보기", "More things to hand off")}</a></div>
+        </section>
+
+        <!-- 3. 타일: the type is the picture. The model rolls at poster size; what 버틀러 keeps stands still in ink. -->
+        <section aria-labelledby="s3" class="s-sec" data-width="wide" id="models">
+          <div class="r-split-head">
+            <div><p class="r-eyebrow s-rise">{t("모델", "Models")}</p><h2 class="s-title r-mid s-rise" id="s3">{t("외부 모델 없이도 움직이는 나만의 에이전트.", "An agent of your own that runs without outside models.")}</h2></div>
+            <p class="s-text s-rise" style="--s-delay: 70ms">{t("Ollama 같은 프로그램으로 이 컴퓨터에서 돌리는 로컬 모델을 연결하면, 계정이나 API 키 없이 모델 요청까지 이 컴퓨터 안에서 처리합니다. 기억과 지침은 버틀러가 이 컴퓨터에 보관하므로, 모델을 바꿔도 하던 일이 이어집니다.", "Connect a local model running on this computer in a program like Ollama, and even the model requests are handled on this computer, with no account and no API key. Butler keeps your memory and instructions on this computer, so your work carries on when you switch models.")}</p>
+          </div>
+          <!-- Owner 2026-12-05: a bold + between the two, so they read as joined. -->
+          <div class="r-bento s-rise" data-live data-plus style="--s-delay: 140ms">
+            <div class="r-tile" data-span="7"><span class="s-label">{t("모델", "Model")}</span><div class="s-roll r-roll"><ul><li>{t("로컬 모델", "Local models")}</li><li>ChatGPT</li><li>Claude</li><li>Gemini</li><li aria-hidden="true">{t("로컬 모델", "Local models")}</li></ul></div></div>
+            <span aria-hidden="true" class="r-plus"></span>
+            <div class="r-tile" data-span="5" data-tone="ink"><span class="s-label">{t("버틀러", "Butler")}</span><ul class="r-keep"><li>{t("기억", "Memory")}</li><li>{t("지침", "Instructions")}</li><li>{t("하던 일", "Work in progress")}</li></ul></div>
+          </div>
+          <a class="s-more s-rise" href={more("models")}>{t("모델 더 보기", "More about models")}</a>
+        </section>
+
+        <!-- 4. 무대: the strongest beat after the hero. A band of the print's blue; the window at full width, hanging out of the band. -->
+        <section aria-labelledby="s4" class="r-band r-stage" data-align="center" id="browser">
+          <div class="r-in">
+            <p class="r-eyebrow s-rise">{t("버틀러 브라우저", "Butler Browser")}</p>
+            <!-- Owner 2026-12-06: a saying for "what I see, 버틀러 sees too"; the form follows the owner's example ("이심전심 버틀러 브라우저"). -->
+            <h2 class="s-title r-big s-rise" id="s4">{t("백문이 불여일견,", "Seeing is believing:")}<br />{t("버틀러 브라우저.", "Butler Browser.")}</h2>
+            <p class="s-text s-rise" style="--s-delay: 70ms">{t("버틀러 브라우저에서 웹사이트를 둘러보고, 버틀러에게 조작을 맡기고, 같은 화면을 보며 이야기합니다. 지금 보고 있는 것을 가리켜서 바로 물어봅니다.", "Browse the web in Butler Browser, let Butler drive it, and talk while you both look at the same screen. Point at what you are looking at and ask right away.")}</p>
+            <div class="r-stage-desk s-rise" style="--s-delay: 140ms"><StarShot client:only="react" /></div>
+          </div>
+        </section>
+        <div class="s-sec" data-width="wide" style="padding-top: 0">
+          <!-- Four strengths, each stated as on /features/browser/ (the same facts, the same headings). -->
+          <ul class="r-points" style="margin-top: 0">
+            <li class="r-point is-on"><b>{t("설명 대신 가리키기.", "Point instead of explaining.")}</b><p>{t("말로 옮기기 어려운 것은 페이지에서 사진이나 글을 골라 대화에 넘기고 바로 묻습니다.", "When something is hard to put into words, pick the photo or text on the page, hand it to the chat and ask.")}</p></li>
+            <li class="r-point is-on"><b>{t("웹에서 하는 일까지 맡기기.", "Hand off the web work too.")}</b><p>{t("사이트에서 할 일은 버틀러가 탭을 직접 다뤄 처리하고, 결과는 대화로 돌아옵니다.", "Butler works the tabs itself to get things done on a site, and the result comes back to the chat.")}</p></li>
+            <li class="r-point is-on"><b>{t("제어권은 언제나 나에게.", "Control is always yours.")}</b><p>{t("버틀러가 다루는 탭은 브라우저를 닫아 두어도 대화 옆에 보이고, 언제든 넘겨받아 직접 조작합니다.", "The tabs Butler is working in show beside the chat even with the browser closed, and you can take one over at any time.")}</p></li>
+            <li class="r-point is-on"><b>{t("비밀번호를 모델이 모르게.", "Passwords the model never learns.")}</b><p>{t("저장한 로그인은 브라우저가 금고에서 꺼내 입력하고, 버틀러는 비밀번호를 받지 않습니다.", "The browser takes a saved login from the vault and types it in. Butler never receives the password.")}</p></li>
+          </ul>
+          <a class="s-more" href={more("browser")}>{t("브라우저 더 보기", "More about the browser")}</a>
+        </div>
+
+        <!-- 5. 조용한 쌍: the weak beat between two strong ones. -->
+        <section aria-labelledby="s5" class="s-sec r-quiet" data-width="wide" id="memory">
+          <div class="s-pair" data-illust>
+            <div>
+              <p class="r-eyebrow s-rise">{t("기억", "Memory")}</p>
+              <h2 class="s-title s-rise" id="s5">{t("쓸수록 나를 알아가는 버틀러.", "A Butler that knows you better the more you use it.")}</h2>
+              <p class="s-text s-rise" style="--s-delay: 70ms">{t("정해 둔 지침은 적용 범위 안에서 대답할 때마다 먼저 읽고 따릅니다. 대화에서 기억할 것은 버틀러가 골라 이 컴퓨터에 남깁니다. 매일 새벽에는 그 기억을 정리해 나에 대한 사실을 최신으로 맞추므로, 새 대화를 열 때마다 나를 다시 설명하지 않아도 됩니다. 알아가기는 처음에 꺼져 있고, 끄기·기본·깊게 가운데 내가 고릅니다.", "Butler reads the instructions you set first, every time it answers within their scope, and follows them. It picks what is worth remembering from your chats and keeps it on this computer. Every night it tidies those memories and brings the facts about you up to date, so you don't explain yourself again in every new chat. Profile building starts off, and you choose between Off, Basic and Deep.")}</p>
+              <a class="s-more s-rise" href={more("memory")}>{t("기억 더 보기", "More about memory")}</a>
+            </div>
+            <div class="s-graph s-rise" style="--s-delay: 140ms"><IllustS5 /></div>
+          </div>
+        </section>
+
+        <!-- 5b. 먼저 말 걸기 (owner 2026-12-05: "잊고 있었던 일, 도움이 될 만한 일들을 버틀러가 먼저 제안하는 기능", on the main page).
+             The screen is the app's own message and its two answers (ProactiveScreen). -->
+        <section aria-labelledby="s5b" class="r-sec" id="proactive">
+          <div class="r-two" style="align-items: center; margin-top: 0">
+            <div class="r-tile-visual" data-desk style="padding-top: 0"><div class="r-desk" data-at="left"><div class="s-shot"><ProactiveScreen client:only="react" /></div></div></div>
+            <div>
+              <p class="r-eyebrow">{t("먼저 말 걸기", "Reach out first")}</p>
+              <h2 class="s-title r-mid" id="s5b">{t("잊고 있던 일은 버틀러가 먼저.", "What slipped your mind, Butler brings up first.")}</h2>
+              <p class="s-text" style="margin-top: 16px">{t("버틀러는 기억을 정리할 때, 잊고 있던 일이나 도움이 될 일을 찾으면 대화에서 먼저 제안합니다. '좋아요'라고 답하면 한 번 할 일은 대화에서 바로 시작하고, 되풀이되는 일은 예약 작업으로 만듭니다. '괜찮아요'라고 답하면 넘어갑니다. 얼마나 자주 말을 걸지는 끄기, 가끔, 자주 가운데 고르고, 조용한 시간에는 말을 걸지 않습니다.", "When Butler tidies its memory and finds something you forgot or something that would help, it suggests it in the chat first. Answer 'Sounds good' and a one-time job starts right in the chat, while a recurring one becomes a schedule. Answer 'No thanks' and it moves on. You choose how often it reaches out, from Off, Sometimes and Often, and it stays quiet during quiet hours.")}</p>
+              <a class="s-more" href={more("memory")}>{t("기억 더 보기", "More about memory")}</a>
+            </div>
+          </div>
+        </section>
+
+        <!-- 6. 고정 장면: the board holds still while the four lines pass; the board follows the line on screen. -->
+        <!-- Round 41 (owner 2026-12-05): the section opens as one full-screen scene driven by the scroll. The desk's
+             colour starts enlarged past the screen and comes down to its frame; the dashboard window arrives large
+             from below; the board's lanes and cards fly in and lock into place; then the board plays by itself.
+             Without scripting, on narrow screens and under reduced motion it is the plain section it was. -->
+        <section aria-labelledby="s6" class="r-band r-fly" data-tone="tint" id="projects">
+          <div class="r-fly-track">
+            <div class="r-in r-fly-stick">
+              <div class="r-fly-head">
+                <p class="r-eyebrow">{t("프로젝트", "Projects")}</p>
+                <!-- Owner 2026-12-05 (second note): the heading is "캐논으로 진두지휘"; the paragraph is the owner's own
+                     (only the spacing is corrected). -->
+                <h2 class="s-title r-mega" id="s6">{t("캐논으로 진두지휘.", "Run the show with Canon.")}</h2>
+                <p class="s-text" style="margin-top: 16px; max-width: 38em">{t("버틀러와 함께라면 프로젝트 관리도 문제없죠. 프로젝트 캐논에 계획을 만들고 과제를 등록하세요. 버틀러가 과제를 수행하고 변경 사항은 보드에 바로 반영됩니다. 어떤 일을 하고 있는지, 무엇이 남았는지 더 이상 잃어버리지 마세요.", "Project management is no trouble with Butler. Make a plan in the project's Canon and add epics. Butler works through them, and every change shows on the board right away. Never lose track of what is in progress or what is left.")}</p>
+              </div>
+              <div class="r-play" data-pin="board" data-zoom="board-main">
+                <div aria-hidden="true" class="r-fly-bg"></div>
+                <div class="r-desk" data-at="left"><div class="s-shot" data-kind="board"><AutoBoard beats={["board", "doing", "review"]} client:only="react" end="done" from="board" pin="board" /></div></div>
+              </div>
+            </div>
+          </div>
+          <div class="r-in">
+            <!-- While the opening runs, the paragraph waits here, under the scene (the heading alone rides it). -->
+            <ul class="r-points">
+              <li class="r-point"><b>{t("한눈에 들어오는 과제들.", "Every epic at a glance.")}</b><p>{t("계획의 과제가 어디까지 왔는지 보드 한 장에서 살핍니다. 무엇이 진행 중이고 어디가 막혔는지 대화를 하나씩 열어 보지 않아도 됩니다.", "See how far each epic in the plan has come on a single board. No need to open chats one by one to learn what is in progress and what is blocked.")}</p></li>
+              <li class="r-point"><b>{t("언제나 최신 상태.", "Always up to date.")}</b><p>{t("버틀러가 과제를 맡으면 알아서 상태를 업데이트하며 진행합니다.", "When Butler takes an epic, it updates the status by itself as it goes.")}</p></li>
+              <li class="r-point"><b>{t("순서대로 알아서 척척.", "One after another, in order.")}</b><p>{t("버틀러는 캐논의 계획에 등록된 과제들을 순차적으로 진행할 수 있습니다.", "Butler works through the epics in a Canon plan in sequence.")}</p></li>
+              <li class="r-point"><b>{t("다른 도구와 협력하기.", "Working with your other tools.")}</b><p>{t("Canon MCP를 사용하면 Codex, Claude Code, Antigravity와 같은 외부 에이전트 도구에서도 과제를 읽고 진행할 수 있습니다.", "With Canon MCP, outside agent tools such as Codex, Claude Code and Antigravity read the epics and work on them too.")}</p></li>
+            </ul>
+            <a class="s-more" href={more("projects")}>{t("프로젝트 더 보기", "More about projects")}</a>
+          </div>
+        </section>
+
+        <!-- 7. 먹: the night band. The second strong beat; the print on its own sheet, four reasons as tiles. -->
+        <section aria-labelledby="s7" class="r-band" data-tone="night" id="security">
+          <div class="r-in">
+            <div class="r-night-head">
+              <div>
+                <p class="r-eyebrow s-rise">{t("금고·보안", "Vault & security")}</p>
+                <!-- Owner 2026-12-05: headings in this section are the owner's own words (spacing corrected). -->
+                <h2 class="s-title r-big s-rise" id="s7">{t("안 보이는 곳에서도", "Security, even where")}<br />{t("보안을 챙기는 법.", "you can't see it.")}</h2>
+                <p class="s-text s-rise" style="--s-delay: 70ms">{t("비밀번호와 카드, API 키는 암호화해서 버틀러 금고에 보관합니다. 금고는 내 컴퓨터에만 있고, 다른 곳에 올리지 않습니다.", "Passwords, cards and API keys are encrypted and kept in the Butler Vault. The vault exists only on your computer and is never uploaded anywhere.")}</p>
+                <a class="s-more s-rise" href={more("security")}>{t("보안 더 보기", "More about security")}</a>
+              </div>
+              <div class="r-plate s-rise" style="--s-delay: 140ms"><IllustS7 /></div>
+            </div>
+            <dl class="r-bento s-rise" data-phone="swipe" style="--s-delay: 200ms">
+              <div class="r-tile" data-span="6"><dt>{t("아무나 열어볼 수 없는 이유.", "Why nobody else can open it.")}</dt><dd>{t("금고는 이 컴퓨터에 있는 암호화된 파일이고, 여는 열쇠는 운영체제 키체인에 두거나 마스터 비밀번호로 잠가 둡니다. 금고 파일만 가져가서는 열지 못합니다.", "The vault is an encrypted file on this computer, and its key is kept in the operating system's keychain or locked with a master password. Taking the vault file alone does not open it.")}</dd></div>
+              <div class="r-tile" data-span="6"><dt>{t("비밀번호, 알지도 알 수도 없죠.", "Passwords it doesn't know, and can't.")}</dt><dd>{t("AI는 \"이 탭에 로그인해 줘\"라고 부탁하고 결과만 받습니다. 비밀번호와 카드 번호는 브라우저가 금고에서 꺼내 입력란에 넣고, AI가 읽는 화면에서는 빠집니다.", "The AI asks \"sign in on this tab\" and gets back only the result. The browser takes passwords and card numbers from the vault and puts them in the fields, and they are left out of the screen the AI reads.")}</dd></div>
+              <div class="r-tile" data-span="6"><dt>{t("마음대로 하지 않으니까.", "It doesn't act on its own.")}</dt><dd>{t("저장한 로그인이나 카드를 쓰기 전에 어느 사이트에서 무엇을 쓰는지 보여 주고 확인을 받습니다. 항상 쓰도록 정해 둔 항목은 묻지 않습니다. 비밀번호는 저장한 사이트 주소에서만 입력하고, 겉모습이 같아도 주소가 다르면 입력하지 않습니다.", "Before using a saved login or card, Butler shows which site it is for and what it will use, and asks you. Items you set to always use are not asked about. A password is typed only at the site address it was saved for, never at a different address that looks the same.")}</dd></div>
+              <!-- Owner 2026-12-05: taking a tab over is a browser matter, not security; it lives on the browser page.
+                   In its place, the one security fact outside the vault (the sentence is the 내 컴퓨터 page's). -->
+              <div class="r-tile" data-span="6"><dt>{t("알아서 진행할 수 있는 이유.", "Why it can run on Auto.")}</dt><dd>{t("'알아서 진행'에서는 파일을 바꾸는 명령을 운영체제의 격리 기능 안에서 실행합니다. 허용한 폴더 밖에 파일을 쓰거나 네트워크에 연결하려 하면 운영체제가 막습니다.", "On 'Auto', commands that change files run inside the operating system's sandbox. If one tries to write outside the allowed folders or reach the network, the operating system blocks it.")}</dd></div>
+            </dl>
+          </div>
+        </section>
+
+        <section aria-labelledby="s8" class="s-close" id="download">
+          <div class="s-close-screen">
+            <div data-closing-words>
+              <h2 class="s-title s-rise" id="s8">{t("지금 바로 시작하기.", "Get started now.")}</h2>
+              <p class="s-text s-rise" style="--s-delay: 70ms">{t("버틀러는 오픈소스입니다.", "Butler is open source.")}</p>
+              <div class="s-buttons s-rise" style="--s-delay: 140ms">
+                <a class="n-button" data-kind="primary" href={copy.releases}>{copy.mac}</a>
+                <a class="n-button" href={copy.releases}>{copy.windows}</a>
+              </div>
+              <div class="s-links s-rise" style="--s-delay: 200ms"><a href={copy.releases}>{t("Linux 패키지", "Linux packages")}</a><a href={REPOSITORY_URL}>GitHub</a><a href={docsRoot(base, lang)}>{t("사용 설명서", "User guide")}</a></div>
+            </div>
+          </div>
+          <Foot lang={lang} />
+        </section>
+      </div>
+    </main>
+    <script is:inline>
+      // If the ink's script never arrives, the hero still lands.
+      setTimeout(() => { const hero = document.getElementById("n-hero"); if (!hero.hasAttribute("data-in")) { for (const name of ["ink", "mark", "in", "stage", "still"]) hero.setAttribute(`data-${name}`, ""); } }, 6000);
+      // The other mark placement, kept as a sketch: ?mark=above.
+      if (new URLSearchParams(location.search).get("mark") === "above") document.getElementById("n-hero").dataset.lockup = "above";
+      // One mark at a time: the GNB shows its own only once the hero's has scrolled away.
+      new IntersectionObserver(([entry]) => { document.querySelector("[data-gnb]").dataset.brand = entry.isIntersecting ? "word" : "mark"; }).observe(document.getElementById("n-mark"));
+    </script>
+    <script is:inline>
+      // Loops (the requests, the model roll, the illustration) run only while their block is on screen.
+      const live = new IntersectionObserver((entries) => { for (const entry of entries) entry.target.classList.toggle("is-live", entry.isIntersecting); });
+      for (const block of document.querySelectorAll("[data-live]")) live.observe(block);
+      // The GNB offers the download once the hero's own buttons have gone up.
+      let gnbFrame = 0;
+      const gnb = () => { gnbFrame = 0; document.querySelector("[data-gnb]").toggleAttribute("data-past", scrollY > innerHeight * 0.7); };
+      addEventListener("scroll", () => { if (!gnbFrame) gnbFrame = requestAnimationFrame(gnb); }, { passive: true });
+    </script>
+    <Scroll />
+      <script>import "../../home/round34/fly";</script>
+</body>
+</html>

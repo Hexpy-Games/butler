@@ -1,7 +1,7 @@
 name: Butler Site
 
 # The repository's one GitHub Pages site, https://butler.hexpy.games:
-#   /       redirects to /help/ until the intro page exists
+#   /       the intro page and its feature pages (/features/…), in Korean and in English (/en/)
 #   /help/  the user manual (packages/butler-site; old /docs/ URLs redirect here)
 #   /ds/    the DS Viewer (client/ui `build:ds-site:ds`, DS_SITE_BASE=/ds/; see ds-site/README.md)
 # plus one 404.html that forwards /ds/<path> links to the viewer (ds-404-redirect.js) and shows the

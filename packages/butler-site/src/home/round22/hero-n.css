@@ -1,0 +1,469 @@
+/* Round 18 (hero R, unchanged at rest). Site-local styles: the homepage keeps the product's tone and manner
+   without following the app's design system. The words are plain HTML, so they are readable at first paint; the
+   ink and the product stage arrive behind and below them. */
+@font-face {
+  /* Happiness Sans Title, the official web font file, unmodified (SIL OFL 1.1; licence beside this file). */
+  font-family: "Happiness Sans Title";
+  font-display: swap;
+  font-weight: 800;
+  src: url("./HappinessSansTitle.woff2") format("woff2");
+}
+
+.n-hero {
+  --n-headline-family: "Happiness Sans Title", var(--font-body);
+  --n-headline-tracking: -0.025em;
+  --n-headline-size: clamp(40px, min(calc(19vh - 84px), 8.6vw), 100px);
+  --n-ink: var(--color-text-primary);
+  --n-soft: var(--color-text-secondary);
+  --n-paper: var(--color-surface-raised-opaque, var(--surface));
+  --n-ease: cubic-bezier(0.2, 0, 0, 1);
+  /* Round 18: the hero is ordinary content on the fixed sheet (.v-wall in home.css): it scrolls up and away. */
+  position: relative;
+  isolation: isolate;
+  height: 100dvh;
+  min-height: 540px;
+  /* Nothing is clipped at the hero's edge: the window's shadow goes on past it as the hero scrolls up. */
+  color: var(--n-ink);
+}
+
+/* One centred column: words, then the stage, which takes all the height that is left. */
+.n-layout {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr);
+  justify-items: center;
+  height: 100%;
+  padding: clamp(68px, 10.2vh, 96px) 24px clamp(14px, 2.4vh, 24px);
+}
+
+.n-words {
+  position: relative;
+  display: grid;
+  justify-items: center;
+  max-width: 100%;
+  text-align: center;
+}
+
+/* The words' own paper: the print keeps this area clear once it has dried, and this soft plate keeps it clear
+   while the ink is still spreading, so the headline is readable from the first frame. Static; it never animates. */
+.n-words::before {
+  position: absolute;
+  z-index: -1;
+  inset: -22px -64px -26px;
+  border-radius: 80px;
+  background: var(--n-paper);
+  content: "";
+  filter: blur(26px);
+  opacity: 0.94;
+}
+
+/* The lockup: the mark at the headline's left, sized and weighted to the letters. One size drives both. */
+.n-lockup {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.15em;
+  font-size: var(--n-headline-size);
+}
+
+.n-mark {
+  display: block;
+  flex: none;
+  width: 0.94em;
+  height: 0.94em;
+  /* The letters sit a little low in their line box; the mark follows their optical middle. */
+  margin-top: -0.01em;
+}
+
+.n-mark svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.n-headline {
+  margin: 0;
+  font-family: var(--n-headline-family);
+  font-size: 1em;
+  font-weight: 800;
+  line-height: 1.1;
+  letter-spacing: var(--n-headline-tracking);
+  white-space: nowrap;
+}
+
+/* The other placement (kept as a sketch, ?mark=above): the mark centred above the headline. */
+.n-hero[data-lockup="above"] .n-lockup {
+  flex-direction: column;
+  gap: 0.14em;
+}
+
+.n-hero[data-lockup="above"] .n-mark {
+  width: 0.72em;
+  height: 0.72em;
+  margin-top: 0;
+}
+
+.n-hero[data-lockup="above"] {
+  --n-headline-size: clamp(38px, min(calc(17.4vh - 84px), 8.6vw), 92px);
+}
+
+.n-sub {
+  margin: clamp(5px, 1vh, 10px) 0 0;
+  color: var(--n-soft);
+  font: 500 clamp(15px, 2.1vh, 20px) / 1.4 var(--font-body);
+  word-break: keep-all;
+}
+
+.n-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 10px;
+  margin-top: clamp(12px, 2.3vh, 22px);
+}
+
+.n-button {
+  display: inline-flex;
+  align-items: center;
+  height: 46px;
+  padding: 0 22px;
+  border: 1px solid var(--line-strong, var(--line));
+  border-radius: 999px;
+  background: var(--n-paper);
+  color: var(--n-ink);
+  font: 560 15px / 1 var(--font-body);
+  text-decoration: none;
+  white-space: nowrap;
+  transition: transform 160ms var(--n-ease), box-shadow 160ms var(--n-ease);
+}
+
+.n-button[data-kind="primary"] {
+  border-color: transparent;
+  background: var(--n-ink);
+  color: var(--n-paper);
+}
+
+.n-button:hover {
+  box-shadow: 0 6px 18px rgb(0 0 0 / 14%);
+  transform: translateY(-2px);
+}
+
+.n-button:active {
+  transform: translateY(0) scale(0.98);
+}
+
+.n-button:focus-visible,
+.n-product .k-tab:focus-visible {
+  outline: 2px solid var(--butler-ink-blue, #2f6fed);
+  outline-offset: 3px;
+}
+
+.n-stage {
+  display: grid;
+  width: 100%;
+  min-height: 0;
+  margin-top: clamp(14px, 2.9vh, 28px);
+}
+
+.n-product {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr);
+  justify-items: center;
+  min-height: 0;
+}
+
+/* The selector: plain text tabs with a progress line, so the two download buttons stay the only pills. */
+.n-product .k-tabs {
+  display: inline-flex;
+  gap: clamp(18px, 2.4vw, 30px);
+  margin-bottom: clamp(8px, 1.3vh, 13px);
+}
+
+.n-product .k-tab {
+  position: relative;
+  height: 30px;
+  padding: 0 1px;
+  border: 0;
+  background: none;
+  color: var(--n-soft);
+  font: 560 14px / 1 var(--font-body);
+  white-space: nowrap;
+  cursor: pointer;
+  transition: color 200ms var(--n-ease);
+}
+
+.n-product .k-tab:hover,
+.n-product .k-tab[aria-selected="true"] {
+  color: var(--n-ink);
+}
+
+.n-product .k-tab::after {
+  position: absolute;
+  inset: auto 0 0;
+  height: 2px;
+  border-radius: 2px;
+  background: color-mix(in srgb, var(--n-ink) 14%, transparent);
+  content: "";
+  opacity: 0;
+}
+
+.n-product .k-tab[aria-selected="true"]::after {
+  opacity: 1;
+}
+
+.n-product .k-tab-bar {
+  position: absolute;
+  z-index: 1;
+  inset: auto 0 0;
+  height: 2px;
+  border-radius: 2px;
+  background: currentcolor;
+  transform: scaleX(0);
+  transform-origin: left;
+}
+
+/* The whole window, as large as the space left allows in both directions; never cropped, never stretched. */
+.n-fit {
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  width: 100%;
+  min-height: 0;
+  container-type: size;
+}
+
+.n-window {
+  position: relative;
+  overflow: hidden;
+  width: min(100cqw, 100cqh * 840 / 480);
+  aspect-ratio: 840 / 480;
+  border: 1px solid color-mix(in srgb, var(--n-ink) 16%, transparent);
+  border-radius: 13px;
+  background: var(--n-paper);
+  box-shadow: 0 44px 110px rgb(0 0 0 / 26%), 0 14px 34px rgb(0 0 0 / 14%), 0 0 0 0.5px rgb(0 0 0 / 10%);
+  cursor: pointer;
+}
+
+
+/* The opening. The page opens on the ink and the logo alone: the ink draws the mark in the open middle of the
+   screen, and as the mark glides to its place at the headline's left the hero lands as one entrance, a tight
+   stagger down the eye path (headline, category line, buttons, tabs and window). After that only the simulation
+   moves. Without script the words are simply there. */
+.n-js .n-mark {
+  opacity: 0;
+}
+
+.n-js .n-hero[data-mark] .n-mark {
+  opacity: 1;
+  transition: opacity 140ms linear;
+}
+
+.n-js .n-headline,
+.n-js .n-sub,
+.n-js .n-buttons,
+.n-stage {
+  opacity: 0;
+  transform: translate3d(0, 22px, 0);
+}
+
+.n-js .n-words::before {
+  opacity: 0;
+}
+
+.n-hero[data-in] .n-headline,
+.n-hero[data-in] .n-sub,
+.n-hero[data-in] .n-buttons,
+.n-hero[data-in] .n-stage {
+  opacity: 1;
+  transform: none;
+  transition: opacity 320ms linear var(--n-in, 0ms), transform 560ms var(--n-ease) var(--n-in, 0ms);
+}
+
+.n-hero[data-in] .n-words::before {
+  opacity: 0.94;
+  transition: opacity 520ms linear;
+}
+
+.n-sub { --n-in: 50ms; }
+.n-buttons { --n-in: 100ms; }
+.n-stage { --n-in: 150ms; }
+
+.n-hero[data-still] .n-mark,
+.n-hero[data-still] .n-headline,
+.n-hero[data-still] .n-sub,
+.n-hero[data-still] .n-buttons,
+.n-hero[data-still] .n-words::before,
+.n-hero[data-still] .n-stage {
+  transition: none;
+}
+
+/* Before the ink's script has loaded the screen is not blank: the first drop is already there, swelling where the
+   ink will bloom. It leaves the moment the ink starts. */
+.n-drop {
+  display: none;
+}
+
+.n-js .n-drop {
+  position: absolute;
+  z-index: 1;
+  top: 46%;
+  left: 50%;
+  display: block;
+  width: 22px;
+  height: 22px;
+  margin: -11px 0 0 -11px;
+  pointer-events: none;
+}
+
+.n-drop::before,
+.n-drop::after {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background: #2f6fed;
+  content: "";
+  mix-blend-mode: multiply;
+  opacity: 0.8;
+  animation: n-drop 1100ms cubic-bezier(0.2, 0, 0, 1) infinite alternate;
+}
+
+.n-drop::after {
+  background: #ec4f9c;
+  transform: translate3d(5px, 3px, 0);
+  animation-delay: 160ms;
+}
+
+.n-hero[data-ink] .n-drop,
+.n-hero[data-still] .n-drop {
+  opacity: 0;
+  transition: opacity 160ms linear;
+}
+
+@keyframes n-drop {
+  from { scale: 0.35; }
+  to { scale: 1.15; }
+}
+
+/* While the hero's mark is on screen the GNB keeps only the wordmark: one mark at a time. */
+.j-gnb .j-brand svg {
+  transition: width 240ms var(--n-ease, ease), margin 240ms var(--n-ease, ease), opacity 160ms linear;
+}
+
+.j-gnb[data-brand="word"] .j-brand svg {
+  width: 0;
+  margin-right: -7px;
+  opacity: 0;
+}
+
+@media (width <= 700px) {
+  /* The stage's place is held before its script arrives (the window is 4:7 of the column plus its tab row), so
+     the page under the hero does not jump down when it does. */
+  .n-stage { min-height: calc((100vw - 32px) * 0.92 + 42px); }
+
+  .n-hero {
+    --n-headline-tracking: -0.02em;
+    --n-headline-size: clamp(30px, 11.2vw, 60px);
+  }
+
+  .n-hero[data-lockup="above"] {
+    --n-headline-size: clamp(30px, 11.6vw, 60px);
+  }
+
+  /* A narrow screen: the hero is as tall as what it holds. The window is the desktop app scaled to the screen's
+     width (its own aspect), so it sets its own height and nothing is left empty under it. */
+  .n-hero {
+    height: auto;
+    min-height: 0;
+  }
+
+  .n-layout {
+    height: auto;
+    padding: 80px 16px 28px;
+  }
+
+  .n-fit {
+    container-type: inline-size;
+  }
+
+  .n-window {
+    width: 100cqw;
+  }
+
+  /* Round 44: on a narrow screen the stage is taller, so the camera's close shots have room. */
+  .n-window[data-stage] {
+    aspect-ratio: 1 / 0.92;
+  }
+
+  .n-hero[data-lockup="above"] .n-layout {
+    padding-top: 72px;
+  }
+
+  .n-words::before {
+    inset: -14px -20px -18px;
+    filter: blur(18px);
+  }
+
+  .n-buttons {
+    gap: 8px;
+  }
+
+  .n-button {
+    height: 42px;
+    padding: 0 14px;
+    font-size: 14px;
+  }
+}
+
+/* Reduced motion: the finished hero, no intro. */
+@media (prefers-reduced-motion: reduce) {
+  .n-js .n-mark,
+  .n-js .n-headline,
+  .n-js .n-sub,
+  .n-js .n-buttons,
+  .n-stage,
+  .n-hero[data-in] .n-headline,
+  .n-hero[data-in] .n-sub,
+  .n-hero[data-in] .n-buttons,
+  .n-hero[data-in] .n-stage,
+  .n-js .n-hero[data-mark] .n-mark {
+    opacity: 1;
+    transform: none;
+    transition: none;
+  }
+
+  .n-js .n-words::before {
+    opacity: 0.94;
+  }
+
+  .j-gnb .j-brand svg {
+    transition: none;
+  }
+
+  .n-js .n-drop {
+    display: none;
+  }
+}
+
+/* The page below rises over the pinned first screen. */
+.n-sheet {
+  position: relative;
+  z-index: 2;
+}
+
+/* Round 18. Once the hero has scrolled away nothing in it runs: the window's spinners and shimmering status lines are
+   the app's own and would otherwise repaint every frame behind the page. The loading dot stops as soon as the ink is in. */
+.n-hero[data-rest] *,
+.n-hero[data-rest] *::before,
+.n-hero[data-rest] *::after,
+.n-hero[data-ink] .n-drop::before,
+.n-hero[data-ink] .n-drop::after,
+.n-hero[data-still] .n-drop::before,
+.n-hero[data-still] .n-drop::after { animation-play-state: paused !important; }
+
+/* English: the headline is a longer line than the Korean one, so its size follows the width on every screen
+   (the mark and the letters together are about 8.6em wide) and the words under it stay inside the page. */
+:root[lang="en"] .n-hero {
+  --n-headline-size: clamp(24px, min(calc(19vh - 84px), 9.4vw), 100px);
+}

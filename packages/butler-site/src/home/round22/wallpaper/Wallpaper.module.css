@@ -1,0 +1,50 @@
+.root {
+  z-index: 0;
+  pointer-events: none;
+  opacity: 1;
+  contain: strict;
+}
+
+/* Fixed full-screen layer; the leading corners follow the workspace frame
+   (a compact conversation sets --workspace-left-radius: 0). */
+.viewport {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: var(--adaptive-viewport-block-size);
+  border-radius: var(--workspace-left-radius, calc(18px / var(--ui-scale))) 0 0
+    var(--workspace-left-radius, calc(18px / var(--ui-scale)));
+}
+
+.container {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+/* Drift modules: the top layer starts hidden (the engine steps its opacity); the
+   WebGL canvas they copy from stays out of the composite while they show. */
+.driftTop {
+  opacity: 0;
+}
+
+.root[data-drift-covered] {
+  visibility: hidden;
+}
+
+/* One uniform layer of the theme's paper over the whole wallpaper. */
+.paper {
+  background: var(--riso-paper-day);
+}
+
+.paper[data-tone="dark"] {
+  background: var(--riso-paper-night);
+}
+
+/* Drift modules draw a static print under reduced motion and are not dimmed. */
+@media (prefers-reduced-motion: reduce) {
+  .root:not([data-drift-layer]) {
+    opacity: 0.72;
+  }
+}

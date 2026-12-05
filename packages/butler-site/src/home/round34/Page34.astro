@@ -1,0 +1,95 @@
+---
+// The feature page shell for the new section system. The page composes its own
+// hero and sections (r34.css); the shell keeps the navigation, the next feature, the download call and the foot.
+// From the approved template (2026-11-26):
+//   the navigation (Gnb.astro: the GNB with the 기능 menu, then the nine pages as the local nav, the one sticky bar),
+//   the hero statement (a meaning headline, the line that carries it, one visual),
+//   the page's sections (default slot: <Block>, <Footnotes>),
+//   the next feature, the download call, the foot.
+// Headlines say what a section means for the reader; the line under them and the body carry how it works.
+import "../../ds/base.css";
+import "../round6/gnb.css";
+import "../round22/hero-n.css";
+import "../round22/home.css";
+import "../features/features.css";
+import "../features/v2/v2.css";
+import "./r34.css";
+import { THEME_STORAGE_KEY } from "../../ds/web/client/theme";
+import { docsRoot } from "../../site/nav";
+import { REPOSITORY_URL } from "../../site/meta";
+import { PROPOSAL_COPY } from "../content";
+import titleFace from "../round22/HappinessSansTitle.woff2?url";
+import Gnb from "../features/Gnb.astro";
+import Scroll from "./Scroll.astro";
+import Foot from "../Foot.astro";
+import Head from "../Head.astro";
+import { pick, type Lang } from "../lang";
+import { featureHref, nextFeature, type Feature } from "../features/features";
+
+interface Props {
+  lang: Lang;
+  slug: Feature["slug"];
+  /** The page's own headline; the main page's section title is the default. */
+  title?: string;
+}
+
+const { slug, lang } = Astro.props;
+const t = pick(lang);
+const next = nextFeature(slug, lang);
+const copy = PROPOSAL_COPY[lang];
+const base = import.meta.env.BASE_URL;
+---
+<!doctype html>
+<html lang={lang}>
+  <head>
+    <meta charset="utf-8" />
+    <meta content="width=device-width, initial-scale=1, viewport-fit=cover" name="viewport" />
+    <Head lang={lang} slug={slug} />
+    <link as="font" crossorigin href={titleFace} rel="preload" type="font/woff2" />
+    <link href={`${base.replace(/\/?$/u, "/")}favicon.svg`} rel="icon" type="image/svg+xml" />
+    <meta content="light dark" name="color-scheme" />
+    <script define:vars={{ key: THEME_STORAGE_KEY }} is:inline>
+      // The page's theme is always written on the root: the stored choice, else the system's. The sections' dark
+      // colours read it there, so a phone in dark mode with no stored choice gets them too (owner 2026-12-05).
+      {
+        let choice = null;
+        try { choice = localStorage.getItem(key); } catch {}
+        const system = matchMedia("(prefers-color-scheme: dark)");
+        const stored = choice === "light" || choice === "dark";
+        document.documentElement.dataset.theme = stored ? choice : system.matches ? "dark" : "light";
+        if (!stored) system.addEventListener("change", () => { let now = null; try { now = localStorage.getItem(key); } catch {} if (now !== "light" && now !== "dark") document.documentElement.dataset.theme = system.matches ? "dark" : "light"; });
+      }
+    </script>
+    <style is:global>
+      html body { height: auto; min-height: 100dvh; overflow: visible; }
+    </style>
+  </head>
+  <body>
+    <div aria-hidden="true" class="v-wall"></div>
+    <Gnb brand="mark" current={slug} lang={lang} past />
+    <main class="v-page f-page r34" data-feature={slug} id="content">
+      <slot />
+      <div class="f2">
+      <nav aria-label={t("다음 기능", "Next feature")} class="f2-next">
+        <a href={featureHref(base, next.slug, lang)}>
+          <span class="f2-next-label">{t("다음 기능 ·", "Next feature ·")} {next.page}</span>
+          <span class="f2-next-title">{next.title}</span>
+        </a>
+      </nav>
+
+      <section aria-labelledby="f2-get-title" class="f2-get">
+        <h2 class="f2-h2" id="f2-get-title">{t("지금 바로 시작하기.", "Get started now.")}</h2>
+        <p class="f2-get-note">{t("버틀러는 무료 오픈소스입니다. AI 요금은 연결한 모델 제공자에 따라 따로 들 수 있습니다.", "Butler is free and open source. Your model provider may charge separately for AI usage.")}</p>
+        <div class="f2-get-buttons">
+          <a class="n-button" data-kind="primary" href={copy.releases}>{copy.mac}</a>
+          <a class="n-button" href={copy.releases}>{copy.windows}</a>
+        </div>
+        <div class="f2-get-links"><a href={copy.releases}>{t("Linux 패키지", "Linux packages")}</a><a href={REPOSITORY_URL}>GitHub</a><a href={docsRoot(base, lang)}>{t("사용 설명서", "User guide")}</a></div>
+      </section>
+
+      <Foot lang={lang} />
+      </div>
+    </main>
+    <Scroll />
+  </body>
+</html>

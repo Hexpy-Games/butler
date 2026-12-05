@@ -1,0 +1,74 @@
+---
+import { langOf, langPaths, pick } from "../../../home/lang";
+
+export const getStaticPaths = langPaths;
+const lang = langOf(Astro.params.lang);
+const t = pick(lang);
+// Round 35: /features/environments/ (실행 환경) on the section system (분할 선언 → 무대 →
+// 타일 → 조용한 쌍 → 먹 선언). Copy is the approved page's, laid out anew; nothing is reworded.
+// Facts: origin/main 855f13bf2 (#2462…#2538), verified 2026-11-26.
+import Page34 from "../../../home/round34/Page34.astro";
+import Footnotes from "../../../home/features/v2/Footnotes.astro";
+import { EnvironmentScreen } from "../../../home/features/environments/EnvironmentScreens";
+---
+<Page34 lang={lang} slug="environments">
+  <!-- Owner 2026-12-06: every line rewritten with the copywriting rules (no paired contrasts, no port talk). Facts are
+       the earlier page's, unchanged. -->
+  <header class="r-hero" data-split>
+    <div><p class="r-eyebrow">{t("실행 환경", "Environments")}</p><h1 class="r-big">{t("다른 컴퓨터의 일도", "Hand off work on another computer,")}<br />{t("여기서 맡기기.", "right from here.")}</h1></div>
+    <p class="r-lede">{t("서버나 작업용 컴퓨터에 있는 코드와 파일을 버틀러가 그 컴퓨터에서 직접 다룹니다. SSH로 접속되는 컴퓨터를 추가해 두고, 대화를 시작할 때 고릅니다.", "Butler works on the code and files of a server or a work machine directly on that computer. Add a computer you reach over SSH, and pick it when you start a chat.")}</p>
+  </header>
+  <section aria-label={t("대화에서 컴퓨터 고르기", "Picking a computer in a chat")} class="r-sec r-stage" style="padding-top: 0">
+    <div class="r-stage-desk" style="margin-top: 0"><div class="r-desk" data-pad="tile"><EnvironmentScreen client:only="react" kind="composer" /></div></div>
+  </section>
+
+  <section class="r-band" data-tone="tint">
+    <div class="r-in">
+      <div class="r-bento" data-phone="swipe">
+        <article class="r-tile" data-span="6" id="install">
+          <h2>{t("SSH만 되면 준비 끝.", "If SSH works, you're ready.")}</h2>
+          <p class="r-tile-sub">{t("상대 컴퓨터에 직접 설치할 것이 없습니다.", "There is nothing for you to install on the other computer.")}</p>
+          <p>{t("컴퓨터를 추가하면 설치는 버틀러가 끝냅니다. 릴리스 파일과 다른 파일은 실행하지 않고, 인터넷이 막힌 컴퓨터에도 설치합니다.", "Add a computer and Butler does the installing. It runs nothing but the release files, and it installs on computers with no internet access too.")}</p>
+          <div class="r-tile-visual" data-desk><div class="r-desk" data-at="left"><EnvironmentScreen client:only="react" kind="list" /></div></div>
+        </article>
+        <article class="r-tile" data-span="6" id="models">
+          <h2>{t("컴퓨터별로 모델 설정.", "Model settings per computer.")}</h2>
+          <p class="r-tile-sub">{t("컴퓨터를 추가할 때 그 컴퓨터에서 쓸 모델 연결을 고릅니다.", "When you add a computer, you choose the model connection it will use.")}</p>
+          <p>{t("이 컴퓨터와 같은 설정을 쓰거나, 저장해 둔 다른 키를 고르거나, \"ChatGPT로 로그인 (이 컴퓨터 전용)\"으로 따로 로그인합니다. 환경 변수와 비밀 값도 컴퓨터마다 둡니다.", "Use the same settings as this computer, pick another saved key, or sign in separately with \"Sign in with ChatGPT (this computer only)\". Environment variables and secrets are kept per computer too.")}</p>
+          <div class="r-tile-visual" data-desk><div class="r-desk" data-at="right"><EnvironmentScreen client:only="react" kind="form" /></div></div>
+        </article>
+      </div>
+    </div>
+  </section>
+
+  <section class="r-sec" id="history">
+    <div class="r-two" style="margin-top: 0">
+      <div>
+        <h2 class="r-mid">{t("컴퓨터를 지워도 남는 대화.", "Chats that stay when the computer is removed.")}</h2>
+        <p class="r-lead" style="margin-top: 14px"><b>{t("대화 기록은 이 컴퓨터에 보관합니다.", "Chat history is kept on this computer.")}</b></p>
+      </div>
+      <div class="r-prose" style="margin-top: 0">
+        <p>{t("명령 실행과 파일 작업은 상대 컴퓨터에서 하고, 그 과정과 결과는 이 컴퓨터의 대화에 남습니다. 실행 환경에서 컴퓨터를 지워도 그 컴퓨터에서 한 대화는 그대로 열립니다.", "Commands and file work run on the other computer, and the steps and results stay in the chat on this one. Remove a computer from Environments and the chats that ran on it still open.")}</p>
+        <p>{t("지침과 프로필은 읽기 전용 사본으로 상대 컴퓨터에 보냅니다. 그쪽에서 저장한 지침은 이 컴퓨터에서 내가 승인해야 반영됩니다.", "Instructions and your profile are sent to the other computer as read-only copies. An instruction saved over there takes effect only after you approve it on this computer.")}</p>
+      </div>
+    </div>
+  </section>
+
+  <section class="r-band" data-tone="night" id="ssh">
+    <div class="r-in">
+      <h2 class="r-mega">{t("이미 쓰는", "The SSH access")}<br />{t("SSH 접속 그대로.", "you already use.")}</h2>
+      <!-- Owner 2026-12-06: what the visitor gets, not how the connection works; the two inferred lines are out. -->
+      <p class="r-lead" style="margin-top: clamp(32px, 6vh, 72px)">{t("처음 연결한 그 컴퓨터가 맞는지 매번 확인하고, 다르면 연결하지 않습니다.", "Butler checks every time that it is the same computer it first connected to, and does not connect if it differs.")}</p>
+    </div>
+  </section>
+
+  <div class="r-foot f2-foot-notes">
+    <Footnotes
+      items={[
+        // origin/main remote_computers/probe.rs (2026-12-06): Darwin arm64, Linux x86_64/aarch64 (glibc 2.39+), Windows AMD64 (#2566).
+        t("상대 컴퓨터는 macOS(Apple silicon), Linux(x64·arm64, glibc 2.39 이상), Windows(x64)를 지원합니다. Intel Mac은 상대 컴퓨터로 쓸 수 없습니다.", "The other computer can run macOS (Apple silicon), Linux (x64 or arm64, glibc 2.39 or later) or Windows (x64). An Intel Mac cannot be used as the other computer."),
+        t("작업 폴더는 상대 컴퓨터의 홈 폴더 안에 둡니다.", "The working folder is kept inside the home folder on the other computer."),
+      ]}
+    />
+  </div>
+</Page34>

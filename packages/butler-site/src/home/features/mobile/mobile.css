@@ -1,0 +1,110 @@
+/* The phone app's conversation, rebuilt from butler-mobile's own values
+   (tokens.generated.json, ds/MessageBubble, ds/DecisionCard, ds/Composer). One radius (28) and pills. */
+.m-phone {
+  --m-text: #222326; --m-text-2: #52565a; --m-text-3: #5a5e64; --m-sent: #e9eaec; --m-card: rgba(255, 255, 255, 0.96); --m-line: #e9eaec;
+  --m-primary: #26282c; --m-on-primary: #fff; --m-secondary: rgba(32, 35, 39, 0.08); --m-placeholder: #6a6e74;
+  --m-warn-bg: #fff9e6; --m-warn-text: #8f6500; --m-warn-line: #ffedb3; --m-divider: rgba(0, 0, 0, 0.045); --m-glass-line: rgba(255, 255, 255, 0.65);
+  --m-bg: linear-gradient(180deg, #fff, rgba(250, 250, 248, 0.96));
+  position: relative;
+  display: grid;
+  grid-template-rows: auto 1fr auto;
+  width: min(100%, 360px);
+  aspect-ratio: 9 / 18.5;
+  margin-inline: auto;
+  overflow: hidden;
+  border: 10px solid #111214;
+  border-radius: 54px;
+  background: var(--m-bg);
+  color: var(--m-text);
+  font-family: Pretendard, "Apple SD Gothic Neo", system-ui, sans-serif;
+  box-shadow: 0 30px 70px rgb(0 0 0 / 18%);
+}
+
+.theme-dark .m-phone {
+  --m-text: #f2f3f4; --m-text-2: #b5b8bd; --m-text-3: #a4a8ae; --m-sent: rgba(255, 255, 255, 0.1); --m-card: rgba(35, 36, 39, 0.96); --m-line: rgba(255, 255, 255, 0.1);
+  --m-primary: #f2f3f4; --m-on-primary: #1f2023; --m-secondary: rgba(255, 255, 255, 0.08); --m-placeholder: #969a9f;
+  --m-warn-bg: rgba(230, 176, 0, 0.12); --m-warn-text: #ffc71a; --m-warn-line: rgba(230, 176, 0, 0.32); --m-divider: rgba(255, 255, 255, 0.055); --m-glass-line: rgba(0, 0, 0, 0.08);
+  --m-bg: linear-gradient(180deg, #1c1d20, #161719);
+}
+
+.m-head { padding: 40px 16px 8px; text-align: center; font-size: 17px; font-weight: 620; line-height: 24px; }
+.m-list { display: flex; flex-direction: column; justify-content: flex-end; gap: 16px; padding: 16px; overflow: hidden; }
+.m-row { display: grid; gap: 4px; }
+.m-user { justify-items: end; }
+.m-bubble { max-width: 80%; padding: 12px 18px; border-radius: 28px; background: var(--m-sent); font-size: 17px; line-height: 26px; }
+.m-meta { color: var(--m-text-3); font-size: 14px; line-height: 20px; }
+.m-working { color: var(--m-text-2); font-size: 14px; line-height: 20px; }
+.m-card { display: grid; gap: 12px; padding: 16px; border: 1px solid var(--m-line); border-radius: 28px; background: var(--m-card); }
+.m-card-top { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.m-eyebrow { color: var(--m-text-2); font-size: 14px; line-height: 20px; }
+.m-risk { min-height: 22px; padding: 2px 8px; box-sizing: border-box; border: 1px solid var(--m-warn-line); border-radius: 999px; background: var(--m-warn-bg); color: var(--m-warn-text); font-size: 14px; line-height: 16px; display: inline-flex; align-items: center; }
+.m-card-title { font-size: 17px; font-weight: 560; line-height: 26px; }
+.m-code { margin: 0; padding: 10px 12px; border-radius: 12px; background: var(--m-secondary); font: 400 14px / 20px ui-monospace, Menlo, monospace; white-space: pre-wrap; }
+.m-pair { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.m-button { display: flex; align-items: center; justify-content: center; min-height: 44px; padding: 0 16px; border: 1px solid transparent; border-radius: 999px; background: var(--m-primary); color: var(--m-on-primary); font-size: 17px; font-weight: 500; line-height: 24px; }
+.m-button[data-kind="secondary"] { background: var(--m-secondary); color: var(--m-text); }
+.m-composer { margin: 0 12px 14px; border: 1px solid var(--m-glass-line); border-radius: 28px; background: var(--m-card); }
+.m-input { padding: 12px 16px; color: var(--m-placeholder); font-size: 17px; line-height: 26px; }
+.m-divider { height: 1px; background: var(--m-divider); }
+.m-tools { display: flex; align-items: center; gap: 8px; padding: 8px; }
+.m-grow { flex: 1; }
+.m-round { display: inline-flex; align-items: center; justify-content: center; width: 34px; height: 34px; border-radius: 999px; color: var(--m-text-2); font-size: 20px; }
+.m-send { background: var(--m-primary); color: var(--m-on-primary); opacity: 0.56; font-size: 16px; }
+
+/* The Plus badge (main's DS Badge tokens: --badge-*). */
+.m-badge { display: inline-flex; align-items: center; height: 18px; margin-inline-start: 6px; padding: 0 8px; border-radius: 999px; background: #0d64d8; color: #fff; font-size: 11px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; vertical-align: middle; }
+.theme-dark .m-badge { background: #5a99e6; color: #06203f; }
+
+/* The phone is its own frame: no app-card panel around it. */
+.f-app[data-kind="mobile-phone"] { padding: 0; border: 0; background: none; box-shadow: none; }
+
+/* 설정 → 알림 in the phone app (butler-mobile SettingsScreen, ListGroup, ListRow grouped, UISwitch): 16 gutter, 24
+   between groups, the label 20 in from the card, rows 20 / 16 with a 17 / 24 title, hairlines from the text edge. */
+.m-phone[data-screen="settings"] { grid-template-rows: auto 1fr; }
+.m-head-back { position: relative; }
+.m-head-back svg { position: absolute; left: 14px; bottom: 9px; }
+.m-settings { display: flex; flex-direction: column; gap: 24px; padding: 16px; }
+.m-group { display: grid; gap: 8px; }
+.m-group-label { padding-inline: 20px; color: var(--m-text-2); font-size: 14px; font-weight: 500; line-height: 20px; }
+.m-group-card { overflow: hidden; border: 1px solid var(--m-line); border-radius: 28px; background: var(--m-card); }
+.m-lrow { position: relative; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 16px 20px; }
+.m-lrow + .m-lrow::before { content: ""; position: absolute; top: 0; right: 20px; left: 20px; height: 1px; background: var(--m-line); }
+.m-lrow-title { font-size: 17px; line-height: 24px; }
+.m-switch { position: relative; flex: none; width: 51px; height: 31px; margin: -4px 0; padding: 0; border: 0; border-radius: 999px; background: rgba(120, 120, 128, 0.16); cursor: pointer; transition: background-color 0.2s ease; }
+.theme-dark .m-switch { background: rgba(120, 120, 128, 0.32); }
+.m-switch::after { content: ""; position: absolute; top: 2px; left: 2px; width: 27px; height: 27px; border-radius: 999px; background: #fff; box-shadow: 0 3px 8px rgb(0 0 0 / 15%), 0 1px 1px rgb(0 0 0 / 6%); transition: transform 0.2s ease; }
+.m-switch[aria-checked="true"] { background: rgb(0 122 255); }
+.m-switch[aria-checked="true"]::after { transform: translateX(20px); }
+.m-switch:focus-visible { outline: 2px solid var(--m-text); outline-offset: 2px; }
+@media (prefers-reduced-motion: reduce) { .m-switch, .m-switch::after { transition: none; } }
+
+/* Real iOS captures inside a drawn device outline. */
+.m-shots { display: flex; justify-content: center; align-items: flex-start; gap: clamp(14px, 3vw, 44px); }
+.m-shot { flex: 0 1 300px; min-width: 0; overflow: hidden; border: 8px solid #111214; border-radius: 46px; background: #111214; box-shadow: 0 0 0 0.5px rgb(0 0 0 / 16%), 0 24px 60px rgb(0 0 0 / 20%); }
+.m-shot img { display: block; width: 100%; height: auto; border-radius: 38px; }
+.m-shot img[data-theme-only="dark"], :root[data-theme="dark"] .m-shot img[data-theme-only="light"] { display: none; }
+:root[data-theme="dark"] .m-shot img[data-theme-only="dark"] { display: block; }
+.m-shots[data-count="3"] .m-shot:nth-child(2) { flex-basis: 330px; }
+.m-shots[data-count="3"] .m-shot:not(:nth-child(2)) { margin-top: clamp(24px, 5vw, 64px); }
+.m-shots[data-count="1"] .m-shot { flex-basis: 280px; }
+@media (max-width: 720px) {
+  /* Owner 2026-12-05: on a phone the three screens are a row to swipe through, one whole screen at a time; the next
+     one shows at the edge. */
+  .m-shots[data-count="3"] { justify-content: flex-start; gap: 16px; margin-inline: -20px; padding: 6px 19vw 30px; overflow: auto hidden; scroll-snap-type: x mandatory; scrollbar-width: none; overscroll-behavior-x: contain; }
+  .m-shots[data-count="3"]::-webkit-scrollbar { display: none; }
+  .m-shots[data-count="3"] .m-shot { flex: 0 0 62vw; border-width: 6px; border-radius: 34px; scroll-snap-align: center; }
+  .m-shots[data-count="3"] .m-shot:nth-child(2) { flex-basis: 62vw; }
+  .m-shots[data-count="3"] .m-shot:not(:nth-child(2)) { margin-top: 0; }
+  .m-shots[data-count="3"] .m-shot img { border-radius: 28px; }
+  .m-shots[data-count="2"] { gap: 12px; }
+  .m-shots[data-count="2"] .m-shot { border-width: 5px; border-radius: 28px; }
+  .m-shots[data-count="2"] .m-shot img { border-radius: 23px; }
+}
+
+/* 출시 준비 중 (owner 2026-12-06): the hero's mark, in the shape of the page's buttons; it does nothing. */
+.m-soon { margin: clamp(18px, 3vh, 28px) 0 0; }
+.m-soon .n-button { cursor: default; opacity: 0.72; pointer-events: none; }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .m-shot img[data-theme-only="light"] { display: none; }
+  :root:not([data-theme="light"]) .m-shot img[data-theme-only="dark"] { display: block; }
+}

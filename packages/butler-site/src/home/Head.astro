@@ -1,0 +1,83 @@
+---
+// What a search engine, an answer engine and a link preview read: the title and summary, the page's one address
+// (canonical) with its other language (hreflang), the Open Graph card, and structured data (schema.org JSON-LD).
+import { BUTLER_VERSION, REPOSITORY_URL } from "../site/meta";
+import { feature, featureHref, homeHref, type Feature } from "./features/features";
+import type { Lang } from "./lang";
+
+interface Props {
+  lang: Lang;
+  /** A feature page's slug; none on the intro page. */
+  slug?: Feature["slug"];
+}
+
+const { lang, slug } = Astro.props;
+const base = import.meta.env.BASE_URL;
+const origin = Astro.site ?? new URL("https://butler.hexpy.games");
+const abs = (path: string) => new URL(path, origin).href;
+const href = (target: Lang) => abs(slug ? featureHref(base, slug, target) : homeHref(base, target));
+const here = slug ? feature(slug, lang) : undefined;
+const name = lang === "en" ? "Butler" : "버틀러";
+const tagline = lang === "en" ? "The AI assistant that works on your computer" : "내 컴퓨터에서 일하는 AI 비서";
+const summary = lang === "en"
+  ? "Butler is a free, open-source AI assistant that works on your own computer. Hand off tasks and schedules, connect local models or ChatGPT, and keep your chats, memory and passwords on your machine. For macOS, Windows and Linux."
+  : "버틀러는 내 컴퓨터에서 일하는 무료 오픈소스 AI 비서입니다. 할 일과 예약 작업을 맡기고, 로컬 모델이나 ChatGPT를 연결하고, 대화와 기억, 비밀번호는 내 컴퓨터에 둡니다. macOS, Windows, Linux를 지원합니다.";
+const title = here ? `${here.page} · ${name}` : `${name} · ${tagline}`;
+const description = here ? here.description : summary;
+const image = abs(`${base.replace(/\/?$/u, "/")}og-${lang}.jpg`);
+const publisher = { "@type": "Organization", name: "HexpyGames", url: "https://hexpy.games" };
+const app = {
+  "@type": "SoftwareApplication",
+  "@id": `${abs(homeHref(base, "ko"))}#app`,
+  name: "Butler",
+  alternateName: "버틀러",
+  description: summary,
+  applicationCategory: "ProductivityApplication",
+  operatingSystem: "macOS, Windows, Linux",
+  softwareVersion: BUTLER_VERSION || undefined,
+  url: href(lang),
+  downloadUrl: `${REPOSITORY_URL}/releases`,
+  license: `${REPOSITORY_URL}/blob/main/LICENSE`,
+  isAccessibleForFree: true,
+  offers: { "@type": "Offer", price: "0", priceCurrency: "USD" },
+  inLanguage: ["ko", "en"],
+  image,
+  publisher,
+  sameAs: [REPOSITORY_URL],
+};
+const graph = here
+  ? [
+      { "@type": "WebPage", "@id": href(lang), url: href(lang), name: title, description, inLanguage: lang, isPartOf: { "@id": `${abs(homeHref(base, "ko"))}#site` }, about: { "@id": `${abs(homeHref(base, "ko"))}#app` } },
+      { "@type": "BreadcrumbList", itemListElement: [
+        { "@type": "ListItem", position: 1, name, item: abs(homeHref(base, lang)) },
+        { "@type": "ListItem", position: 2, name: here.page, item: href(lang) },
+      ] },
+    ]
+  : [
+      { "@type": "WebSite", "@id": `${abs(homeHref(base, "ko"))}#site`, url: abs(homeHref(base, "ko")), name: "Butler", alternateName: "버틀러", inLanguage: ["ko", "en"], publisher },
+      app,
+    ];
+const jsonLd = JSON.stringify({ "@context": "https://schema.org", "@graph": graph }).replace(/</gu, "\\u003c");
+---
+<title>{title}</title>
+<meta content={description} name="description" />
+<link href={href(lang)} rel="canonical" />
+<link href={href("ko")} hreflang="ko" rel="alternate" />
+<link href={href("en")} hreflang="en" rel="alternate" />
+<link href={href("ko")} hreflang="x-default" rel="alternate" />
+<meta content="index, follow, max-image-preview:large, max-snippet:-1" name="robots" />
+<meta content={here ? "article" : "website"} property="og:type" />
+<meta content={name} property="og:site_name" />
+<meta content={title} property="og:title" />
+<meta content={description} property="og:description" />
+<meta content={href(lang)} property="og:url" />
+<meta content={image} property="og:image" />
+<meta content="1200" property="og:image:width" />
+<meta content="630" property="og:image:height" />
+<meta content={lang === "en" ? "en_US" : "ko_KR"} property="og:locale" />
+<meta content={lang === "en" ? "ko_KR" : "en_US"} property="og:locale:alternate" />
+<meta content="summary_large_image" name="twitter:card" />
+<meta content={title} name="twitter:title" />
+<meta content={description} name="twitter:description" />
+<meta content={image} name="twitter:image" />
+<script is:inline set:html={jsonLd} type="application/ld+json"></script>

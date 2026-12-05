@@ -1,0 +1,20 @@
+---
+// The phone captures as plain HTML (owner 2026-12-06: they came up late). They were drawn by a script-only island, so
+// nothing showed until the page's script had loaded; an image needs no script. Both themes are in the page and the
+// theme picks one; the one not shown is lazy, so it is not fetched.
+import type { ImageMetadata } from "astro";
+
+type ShotName = "chat-working" | "approval" | "proposal" | "notifications" | "question" | "home";
+interface Props { names: ShotName[]; alt: Record<string, string>; first?: boolean }
+const { names, alt, first = false } = Astro.props;
+const shots = import.meta.glob<{ default: ImageMetadata }>("./ios/*.webp", { eager: true });
+const src = (name: string, theme: string) => shots[`./ios/${name}-${theme}.webp`]?.default.src;
+---
+<div class="m-shots" data-count={names.length}>
+  {names.map((name) => (
+    <div class="m-shot">
+      <img alt={alt[name]} data-theme-only="light" decoding="async" fetchpriority={first ? "high" : undefined} height="1748" loading={first ? "eager" : "lazy"} src={src(name, "light")} width="804" />
+      <img alt={alt[name]} data-theme-only="dark" decoding="async" height="1748" loading="lazy" src={src(name, "dark")} width="804" />
+    </div>
+  ))}
+</div>

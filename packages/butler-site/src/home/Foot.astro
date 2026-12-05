@@ -1,0 +1,53 @@
+---
+// The foot of every intro and feature page: a site map and the legal line on opaque paper. No seller details:
+// nothing is sold here, so the e-commerce law's operator notice does not apply.
+import { docsRoot, privacyHref } from "../site/nav";
+import { REPOSITORY_URL } from "../site/meta";
+import { PROPOSAL_COPY } from "./content";
+import { featureHref, features } from "./features/features";
+import { pick, type Lang } from "./lang";
+
+interface Props { lang: Lang }
+const { lang } = Astro.props;
+const t = pick(lang);
+const base = import.meta.env.BASE_URL;
+const copy = PROPOSAL_COPY[lang];
+const legal = [
+  { label: t("개인정보 처리방침", "Privacy Policy"), href: privacyHref(base, lang), strong: true, external: false },
+  { label: t("MIT 라이선스", "MIT License"), href: `${REPOSITORY_URL}/blob/main/LICENSE`, strong: false, external: true },
+  { label: t("상표 안내", "Trademarks"), href: `${REPOSITORY_URL}/blob/main/TRADEMARKS.md`, strong: false, external: true },
+];
+---
+<footer class="z-foot" data-pagefind-ignore>
+  <nav aria-label={t("사이트 맵", "Site map")} class="z-foot-map">
+    <div><h3>{t("기능", "Features")}</h3><ul>{features(lang).map((item) => <li><a href={featureHref(base, item.slug, lang)}>{item.page}</a></li>)}</ul></div>
+    <div><h3>{t("시작하기", "Get started")}</h3><ul>
+      <li><a href={copy.releases}>{copy.mac}</a></li><li><a href={copy.releases}>{copy.windows}</a></li><li><a href={copy.releases}>{t("Linux 패키지", "Linux packages")}</a></li>
+      <li><a href={docsRoot(base, lang)}>{t("사용 설명서", "User guide")}</a></li>
+    </ul></div>
+    <div><h3>{t("오픈소스", "Open source")}</h3><ul>
+      <li><a href={REPOSITORY_URL} rel="noopener" target="_blank">GitHub</a></li><li><a href={`${REPOSITORY_URL}/releases`} rel="noopener" target="_blank">{t("릴리스 노트", "Release notes")}</a></li>
+      <li><a href={`${REPOSITORY_URL}/blob/main/LICENSE`} rel="noopener" target="_blank">{t("MIT 라이선스", "MIT License")}</a></li><li><a href={`${REPOSITORY_URL}/blob/main/TRADEMARKS.md`} rel="noopener" target="_blank">{t("상표 안내", "Trademarks")}</a></li>
+    </ul></div>
+  </nav>
+  <div class="z-foot-legal">
+    <span>{t("Copyright © 2026 HexpyGames. 모든 권리 보유.", "Copyright © 2026 HexpyGames. All rights reserved.")}</span>
+    <ul>{legal.map((link) => <li><a data-strong={link.strong ? "" : undefined} href={link.href} {...(link.external ? { rel: "noopener", target: "_blank" } : {})}>{link.label}</a></li>)}</ul>
+    <span>{t("대한민국", "South Korea")}</span>
+  </div>
+</footer>
+<style>
+  .z-foot { position: relative; z-index: 1; padding: clamp(36px, 6vh, 64px) clamp(20px, 5.6vw, 116px) clamp(22px, 4vh, 36px); border-top: 1px solid var(--line); background: var(--color-surface-raised-opaque, var(--surface)); color: var(--s-soft, currentColor); font: 500 14px / 1.5 var(--font-body); text-align: start; }
+  .z-foot-map { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 28px clamp(20px, 4vw, 64px); max-width: 1100px; }
+  .z-foot h3 { margin: 0 0 12px; color: var(--s-ink, currentColor); font: 700 14px / 1.4 var(--font-body); }
+  .z-foot ul { display: grid; gap: 9px; margin: 0; padding: 0; list-style: none; }
+  .z-foot a { color: inherit; text-decoration: none; }
+  .z-foot a:hover { color: var(--s-ink, currentColor); text-decoration: underline; text-underline-offset: 3px; }
+  .z-foot-legal { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 28px; margin-top: clamp(28px, 5vh, 48px); padding-top: 18px; border-top: 1px solid var(--line); font-size: 13px; }
+  .z-foot-legal ul { display: flex; flex-wrap: wrap; gap: 6px 0; }
+  .z-foot-legal li + li::before { content: "|"; margin-inline: 12px; opacity: 0.4; }
+  .z-foot-legal a { color: var(--s-ink, currentColor); }
+  .z-foot-legal a[data-strong] { font-weight: 700; }
+  .z-foot-legal > span:last-child { margin-left: auto; }
+  @media (width <= 620px) { .z-foot-map { grid-template-columns: repeat(2, minmax(0, 1fr)); } .z-foot-legal > span:last-child { margin-left: 0; } }
+</style>

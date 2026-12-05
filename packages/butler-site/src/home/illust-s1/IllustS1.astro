@@ -1,0 +1,60 @@
+---
+// The illustration for section 1, "내 컴퓨터에서 일하니까".
+// A two-ink halftone print that moves: my computer is where my files stand, and 버틀러 (the bow tie) works on each
+// one in its own slot. One import, no global styles or globals; ids and classes are namespaced `illust-s1`.
+//
+//   import IllustS1 from "../proposal/illust-s1/IllustS1.astro";
+//   <IllustS1 />
+//
+// It fills its container's width at 3:2 (up to `--illust-s1-max`, 600px by default), takes the page's text colour
+// for the key plate and `--butler-ink-blue` / `--butler-ink-pink` for the inks, and has no background of its own.
+// It runs only while on screen and shows its resting frame under prefers-reduced-motion.
+interface Props {
+  class?: string;
+  /** Leave out when the illustration is decoration beside text that already says it. */
+  label?: string;
+}
+
+const { class: className, label } = Astro.props;
+---
+
+<div aria-hidden={label ? undefined : "true"} aria-label={label} class:list={["illust-s1", className]} data-illust-s1 role={label ? "img" : undefined}>
+  <canvas data-plate="blue"></canvas>
+  <canvas data-plate="pink"></canvas>
+  <canvas data-plate="key"></canvas>
+</div>
+
+<style>
+  .illust-s1 {
+    --illust-blue: var(--butler-ink-blue, rgb(0 120 191));
+    --illust-pink: var(--butler-ink-pink, rgb(255 72 176));
+    position: relative;
+    width: 100%;
+    max-width: var(--illust-s1-max, 600px);
+    aspect-ratio: 3 / 2;
+    margin-inline: auto;
+    color: var(--color-text-primary, CanvasText);
+    contain: layout style;
+    pointer-events: none;
+  }
+
+  .illust-s1 canvas {
+    position: absolute;
+    inset: 0;
+    display: block;
+    width: 100%;
+    height: 100%;
+  }
+
+  /* The pink plate is printed lighter over the blue one, as on the rest of the page: their overlap reads violet. */
+  .illust-s1 canvas[data-plate="pink"] {
+    opacity: 0.6;
+  }
+</style>
+
+<script>
+  import { mount } from "../illust-shared/mount";
+  import { scene } from "./scene";
+
+  for (const root of document.querySelectorAll<HTMLElement>("[data-illust-s1]:not([data-ready])")) mount(root, scene);
+</script>

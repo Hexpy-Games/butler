@@ -1,0 +1,44 @@
+---
+// Round 35: what scrolling does on these pages, in one place (main and feature pages).
+// After the Apple study of 2026-12-05 (50 px steps on four pages): text there is never dimmed by position; a block
+// comes in once, on time (about 0.6 s, a few px of travel), when it is roughly an eighth of the way into the screen,
+// and the picture beside it plays by itself from that moment. So here:
+//   1. 등장: a block rises once when it is well inside the screen, slowly enough to be seen.
+//   2. 고정 장면: a line is lit from the moment it arrives and stays lit; its arrival is what plays the window on.
+---
+<script is:inline>
+  document.documentElement.classList.add("n-js");
+  {
+    const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
+    // 1. 등장. Blocks that carry `s-rise` already, plus the system's own blocks; siblings follow each other.
+    const root = document.querySelector(".r34");
+    if (root && !still) {
+      const blocks = new Set(root.querySelectorAll(".s-rise, .r-hero > *, .r-sec-head, .r-in > h2, .r-in > .r-lead, .r-in > .r-eyebrow, .r-tile, .r-stage-desk, .r-pin-visual, .r-two > *, .r-captions > *, .r-list > li, .r-plate, .r-night-head > *, .r-prose, .r-split-head > *, .r-facts, .s-more"));
+      const rise = new IntersectionObserver((entries) => {
+        let order = 0;
+        for (const entry of entries) if (entry.isIntersecting) { entry.target.style.setProperty("--s-delay", `${160 + Math.min(order++, 4) * 130}ms`); entry.target.classList.add("is-in"); rise.unobserve(entry.target); }
+      }, { rootMargin: "0px 0px -27% 0px" });
+      for (const block of blocks) { if (block.closest(".r-pin-step")) continue; block.classList.add("s-rise"); rise.observe(block); }
+    } else for (const block of document.querySelectorAll(".s-rise")) block.classList.add("is-in");
+    // 2. 고정 장면. The line whose middle has come up past four fifths of the screen has arrived.
+    for (const pin of document.querySelectorAll("[data-pin]:not([data-static])")) {
+      const steps = [...pin.querySelectorAll(".r-pin-step")];
+      let on = -2, frame = 0;
+      const update = () => {
+        frame = 0;
+        const line = innerHeight * 0.8;
+        let next = -1;
+        steps.forEach((step, index) => { const box = step.getBoundingClientRect(); if (box.top + box.height / 2 < line) next = index; });
+        if (next === on) return;
+        on = next;
+        pin.dataset.step = String(next);
+        steps.forEach((step, index) => { step.classList.toggle("is-on", index === next); step.classList.toggle("is-seen", index <= next); });
+        dispatchEvent(new CustomEvent("r34-step", { detail: { pin: pin.dataset.pin, step: next } }));
+      };
+      const ask = () => { if (!frame) frame = requestAnimationFrame(update); };
+      addEventListener("scroll", ask, { passive: true });
+      addEventListener("resize", ask);
+      update();
+    }
+  }
+</script>

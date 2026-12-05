@@ -1,0 +1,388 @@
+/* Round 22: the main page below the hero. Site-local styles in the product's tone.
+   The riso print is one fixed sheet behind the whole page (.v-wall). The hero's words and window scroll up like any
+   content; as they go the ink leaves the sheet (the print itself, see wallpaper/), and sections 1 to 7 sit on bare
+   paper, set apart by their spacing alone. At the close the ink comes back around the download call. */
+.v-wall {
+  position: fixed;
+  z-index: -1;
+  inset: 0;
+  /* The print's paper, so the first paint and a browser without WebGL show the same sheet. */
+  background: var(--riso-paper-day, rgb(250 250 248));
+}
+
+:root[data-theme="dark"] .v-wall { background: var(--riso-paper-night, rgb(22 23 25)); }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .v-wall { background: var(--riso-paper-night, rgb(22 23 25)); } }
+
+.v-page {
+  --s-headline: "Happiness Sans Title", var(--font-body);
+  --s-ink: var(--color-text-primary);
+  --s-soft: var(--color-text-secondary);
+  --s-paper: var(--color-surface-raised-opaque, var(--surface));
+  --s-line: color-mix(in srgb, var(--s-ink) 12%, transparent);
+  --s-tint: color-mix(in srgb, var(--s-ink) 4%, var(--s-paper));
+  --s-ease: cubic-bezier(0.2, 0, 0, 1);
+  --n-ink: var(--s-ink);
+  --n-soft: var(--s-soft);
+  --n-paper: var(--s-paper);
+  --n-ease: var(--s-ease);
+  --s-blue: var(--butler-ink-blue, rgb(0 120 191));
+  --s-pink: var(--butler-ink-pink, rgb(255 72 176));
+  position: relative;
+  color: var(--s-ink);
+  font-family: var(--font-body);
+}
+
+.s-sec {
+  box-sizing: border-box;
+  max-width: 1120px;
+  margin-inline: auto;
+  padding: clamp(72px, 11vh, 128px) 24px;
+}
+
+.s-sec[data-width="narrow"] { max-width: 760px; }
+.s-sec[data-width="wide"] { max-width: 1240px; }
+.s-sec[data-width="bleed"] { max-width: none; }
+.s-sec[data-align="center"] { text-align: center; }
+
+.s-title {
+  margin: 0;
+  font-family: var(--s-headline);
+  font-size: clamp(30px, 4.5vw, 54px);
+  font-weight: 800;
+  line-height: 1.18;
+  letter-spacing: -0.022em;
+  word-break: keep-all;
+}
+
+.s-sec[data-lead] .s-title { font-size: clamp(34px, 5.6vw, 68px); }
+
+.s-text {
+  max-width: 34em;
+  margin: clamp(14px, 2.2vh, 22px) 0 0;
+  color: var(--s-soft);
+  font: 500 clamp(17px, 1.55vw, 21px) / 1.65 var(--font-body);
+  word-break: keep-all;
+}
+
+.s-sec[data-align="center"] .s-text { margin-inline: auto; }
+
+.s-more {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: clamp(22px, 3.4vh, 32px);
+  color: var(--s-ink);
+  font: 600 16.5px / 1 var(--font-body);
+  text-decoration: none;
+}
+
+.s-more::after {
+  content: "→";
+  transition: transform 160ms var(--s-ease);
+}
+
+.s-more:hover::after { transform: translateX(4px); }
+.s-more:focus-visible { outline: 2px solid var(--s-ink); outline-offset: 4px; border-radius: 4px; }
+
+/* Entrance: each block rises once as it comes into view. */
+.n-js .s-rise { opacity: 0; transform: translate3d(0, 22px, 0); }
+.n-js .s-rise.is-in { opacity: 1; transform: none; transition: opacity 420ms linear var(--s-delay, 0ms), transform 720ms var(--s-ease) var(--s-delay, 0ms); }
+
+/* 1. Two facts under the statement. */
+.s-facts {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0 clamp(24px, 5vw, 64px);
+  margin-top: clamp(34px, 6vh, 60px);
+  padding-top: clamp(22px, 3.4vh, 32px);
+  border-top: 1px solid var(--s-line);
+  text-align: start;
+}
+
+.s-facts dt { font: 650 clamp(18px, 1.7vw, 22px) / 1.4 var(--font-body); }
+.s-facts dd { margin: 8px 0 0; color: var(--s-soft); font: 500 clamp(16px, 1.3vw, 18px) / 1.6 var(--font-body); word-break: keep-all; }
+
+/* 2. What people ask for: two slow rows, one for now, one on a schedule. */
+.s-asks {
+  display: grid;
+  gap: 14px;
+  margin-top: clamp(30px, 5vh, 52px);
+  overflow: hidden;
+  mask-image: linear-gradient(to right, transparent 0, #000 7%, #000 93%, transparent 100%);
+}
+
+.s-row {
+  display: flex;
+  gap: 14px;
+  width: max-content;
+  animation: s-drift 64s linear infinite paused;
+}
+
+.is-live .s-row,
+.is-live .s-roll ul { animation-play-state: running; }
+
+.s-row[data-dir="back"] { animation-direction: reverse; animation-duration: 72s; }
+.s-asks:hover .s-row { animation-play-state: paused !important; }
+
+.s-ask-line {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  height: 64px;
+  padding: 0 28px;
+  border: 1px solid var(--s-line);
+  border-radius: 32px 32px 8px 32px;
+  background: var(--s-paper);
+  font: 550 clamp(17px, 1.6vw, 22px) / 1 var(--font-body);
+  white-space: nowrap;
+}
+
+.s-ask-line time {
+  padding: 5px 9px;
+  border-radius: 999px;
+  background: var(--s-ink);
+  color: var(--s-paper);
+  font: 650 14px / 1 var(--font-body);
+}
+
+@keyframes s-drift {
+  to { transform: translate3d(-50%, 0, 0); }
+}
+
+/* 3. The model changes, 버틀러 does not: the left side rolls, the right side stays. */
+.s-swap {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: stretch;
+  gap: clamp(14px, 3vw, 36px);
+  margin-top: clamp(30px, 5vh, 52px);
+}
+
+.s-swap > div {
+  padding: clamp(20px, 3vw, 34px);
+  border: 1px solid var(--s-line);
+  border-radius: 22px;
+}
+
+.s-swap > div { background: var(--s-paper); }
+.s-swap .s-keep { background: var(--s-ink); color: var(--s-paper); border-color: transparent; }
+.s-swap .s-keep .s-label { color: color-mix(in srgb, var(--s-paper) 66%, transparent); }
+.s-swap .s-plus { background: none; }
+.s-swap .s-plus { display: grid; place-items: center; padding: 0; border: 0; color: var(--s-soft); font: 500 24px / 1 var(--font-body); }
+
+.s-label {
+  display: block;
+  color: var(--s-soft);
+  font: 600 13.5px / 1 var(--font-body);
+}
+
+.s-roll {
+  height: 1.3em;
+  margin-top: 14px;
+  overflow: hidden;
+  font: 700 clamp(26px, 3.6vw, 44px) / 1.3 var(--font-body);
+  letter-spacing: -0.01em;
+  white-space: nowrap;
+}
+
+.s-roll ul,
+.s-keep ul { margin: 0; padding: 0; list-style: none; }
+.s-roll ul { animation: s-roll 10s cubic-bezier(0.7, 0, 0.2, 1) infinite paused; }
+.s-roll li { height: 1.3em; }
+
+@keyframes s-roll {
+  0%, 20% { transform: translate3d(0, 0, 0); }
+  25%, 45% { transform: translate3d(0, -1.3em, 0); }
+  50%, 70% { transform: translate3d(0, -2.6em, 0); }
+  75%, 95% { transform: translate3d(0, -3.9em, 0); }
+  100% { transform: translate3d(0, -5.2em, 0); }
+}
+
+.s-keep ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 22px;
+  margin-top: 14px;
+  font: 700 clamp(26px, 3.6vw, 44px) / 1.3 var(--font-body);
+  letter-spacing: -0.01em;
+}
+
+/* 4, 6. A product still: the whole window, never cropped. */
+.s-shot {
+  margin-top: clamp(30px, 5vh, 52px);
+}
+
+.s-shot astro-island { display: block; }
+
+.s-shot .n-window.s-window {
+  /* The whole window in one screen with its title: as wide as the column, never taller than most of the viewport. */
+  width: min(100%, 58vh * 840 / 480);
+  margin-inline: auto;
+  cursor: default;
+  box-shadow: 0 34px 90px rgb(0 0 0 / 20%), 0 10px 26px rgb(0 0 0 / 10%), 0 0 0 0.5px rgb(0 0 0 / 10%);
+}
+
+.s-shot .n-window.s-window[data-far] { visibility: hidden; }
+
+/* A window that is a still (the board), or a clip that is not on screen, runs nothing: the app's own spinners and
+   shimmering status lines inside it would otherwise repaint every frame, wherever the visitor is on the page. */
+.s-shot .n-window.s-window[data-rest] *,
+.s-shot .n-window.s-window[data-rest] *::before,
+.s-shot .n-window.s-window[data-rest] *::after { animation-play-state: paused !important; }
+
+.s-shot .n-window.s-window[data-size="phone"] {
+  width: min(100%, 380px, 62vh * 340 / 520);
+  margin-inline: auto;
+}
+
+/* Until the still has loaded it keeps its place. */
+.s-shot[data-kind="browser"] astro-island:empty,
+.s-shot[data-kind="board"] astro-island:empty { aspect-ratio: 840 / 480; }
+
+/* 5. Text beside what 버틀러 keeps. */
+.s-pair {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  align-items: center;
+  gap: clamp(28px, 6vw, 84px);
+}
+
+/* The illustration (proposal/illust-s5): 4:3, a wider column than the copy so its small glyphs read. */
+.s-pair[data-illust] { grid-template-columns: minmax(0, 0.72fr) minmax(0, 1.28fr); gap: clamp(24px, 4vw, 56px); }
+.s-graph { --illust-s5-max: 100%; }
+
+/* 7. The vault: the statement beside its illustration (4:3, 600px at most), then four reasons in a row. */
+.s-pair[data-illust="even"] { grid-template-columns: minmax(0, 1fr) minmax(0, 600px); }
+.s-safe { --illust-s7-max: 100%; }
+.s-four { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: clamp(20px, 2.6vw, 40px); margin: clamp(36px, 6vh, 64px) 0 0; }
+.s-four dt { font: 650 clamp(17px, 1.5vw, 21px) / 1.4 var(--font-body); word-break: keep-all; }
+.s-four dd { margin: 8px 0 0; color: var(--s-soft); font: 500 clamp(15px, 1.2vw, 17px) / 1.65 var(--font-body); word-break: keep-all; }
+@media (width <= 1000px) { .s-four { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (width <= 760px) { .s-four { grid-template-columns: minmax(0, 1fr); gap: 22px; } }
+
+/* 7. Security: the vault statement, the card that asks, three facts. */
+.s-vault {
+  box-sizing: border-box;
+  max-width: 620px;
+  margin: clamp(28px, 4.6vh, 46px) auto 0;
+  padding: clamp(16px, 2.4vw, 26px);
+  border: 1px solid var(--s-line);
+  border-radius: 22px;
+  background: var(--conversation-bg, none), var(--s-paper);
+  box-shadow: 0 24px 60px rgb(0 0 0 / 12%);
+  font-family: var(--font-body);
+  text-align: start;
+}
+
+.s-three {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0 clamp(20px, 3.4vw, 44px);
+  margin: clamp(34px, 6vh, 60px) 0 0;
+  padding-top: clamp(22px, 3.4vh, 32px);
+  border-top: 1px solid var(--s-line);
+  text-align: start;
+}
+
+.s-three dt { font: 650 clamp(18px, 1.7vw, 22px) / 1.4 var(--font-body); word-break: keep-all; }
+.s-three dd { margin: 8px 0 0; color: var(--s-soft); font: 500 clamp(16px, 1.3vw, 18px) / 1.6 var(--font-body); word-break: keep-all; }
+
+/* 8. The close. Open paper first (the last section has gone up before the ink starts coming back), then one full
+   screen: the words sit at its exact centre, which is the centre of the viewport when the page is at its end, and the
+   foot of the page rests at the bottom of that screen on its own paper, like the GNB at the top. */
+.s-close {
+  position: relative;
+  padding-top: 30vh;
+  text-align: center;
+}
+
+.s-close-screen {
+  position: relative;
+  box-sizing: border-box;
+  display: grid;
+  place-items: center;
+  min-height: 100dvh;
+  padding: 0 24px;
+}
+
+.s-close .s-title { font-size: clamp(34px, 5.6vw, 68px); }
+.s-close .s-text { margin-inline: auto; }
+.s-close .s-note { margin-top: 4px; }
+.s-close .s-buttons { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; margin-top: clamp(24px, 4vh, 36px); }
+.s-close .s-links { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px 22px; margin-top: 22px; }
+.s-close .s-links a { color: var(--s-soft); font: 500 15px / 1.4 var(--font-body); text-decoration: underline; text-underline-offset: 4px; }
+
+/* The GNB's own download: there once the hero's buttons have left the screen. */
+.j-gnb .j-get {
+  display: none;
+  margin-left: 4px;
+  background: var(--color-text-primary);
+  color: var(--color-surface-raised-opaque, var(--surface));
+  font-weight: 620;
+}
+
+.j-gnb[data-past] .j-get { display: inline-flex; }
+.j-gnb .j-get:hover { background: var(--color-text-primary); }
+
+@media (width <= 760px) {
+  .s-sec,
+  .s-sec[data-width="narrow"],
+  .s-sec[data-width="wide"] { max-width: none; padding-inline: 20px; }
+  .s-facts,
+  .s-three { grid-template-columns: minmax(0, 1fr); gap: 22px; }
+  .s-pair,
+  .s-pair[data-illust] { grid-template-columns: minmax(0, 1fr); }
+  .s-swap { grid-template-columns: minmax(0, 1fr); }
+  .s-swap .s-plus { height: 8px; }
+  .s-ask-line { height: 46px; padding: 0 17px; }
+  .j-gnb[data-past] .j-doc { display: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .n-js .s-rise { opacity: 1; transform: none; }
+  .s-row { flex-wrap: wrap; justify-content: center; width: auto; animation: none; }
+  .s-row [aria-hidden="true"] { display: none; }
+  .s-asks { mask-image: none; }
+  .s-roll ul { animation: none; }
+}
+
+/* 1. "내 컴퓨터에서 일하니까": the statement, the illustration, three gains. It follows the hero in the page's flow and
+   rises with the scroll; its top room is what lets the ink finish making way before the words arrive. */
+.t-paper {
+  box-sizing: border-box;
+  display: grid;
+  justify-items: center;
+  max-width: 1120px;
+  margin-inline: auto;
+  padding: clamp(150px, 24vh, 260px) 24px clamp(72px, 11vh, 128px);
+  text-align: center;
+}
+
+.t-paper .s-title { font-size: clamp(32px, 5.4vw, 66px); }
+
+/* The illustration (proposal/illust-s1): 3:2, about 600 x 400 on a desktop, the content's width on a phone. */
+.t-slot {
+  box-sizing: border-box;
+  width: min(100%, 600px, 44vh * 1.5);
+  aspect-ratio: 3 / 2;
+  margin-top: clamp(18px, 3.4vh, 36px);
+  --illust-s1-max: 100%;
+}
+
+.t-gains {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0 clamp(18px, 3.2vw, 44px);
+  width: min(100%, 860px);
+  margin: clamp(18px, 3.4vh, 34px) 0 0;
+  text-align: start;
+}
+
+.t-gains dt { font: 700 clamp(17px, 1.7vw, 22px) / 1.4 var(--font-body); word-break: keep-all; }
+.t-gains dd { margin: 6px 0 0; color: var(--s-soft); font: 500 clamp(15px, 1.3vw, 18px) / 1.6 var(--font-body); word-break: keep-all; }
+
+@media (width <= 760px) {
+  .t-paper { max-width: none; padding: clamp(150px, 27vh, 250px) 20px 56px; }
+  .t-gains { grid-template-columns: minmax(0, 1fr); gap: 12px; width: 100%; }
+  .t-slot { width: 100%; }
+}

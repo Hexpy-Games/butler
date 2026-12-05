@@ -1,0 +1,225 @@
+/* The GNB's 기능 menu and the narrow screen's full-screen menu (Gnb.astro). Same
+   line and type as the bar (round6/gnb.css); the shared inks and the "this page" fill are in local-nav.css. */
+.j-feat { display: inline-flex; }
+
+.j-gnb .j-feat-button { gap: 4px; }
+.j-chev { width: 12px !important; height: 12px !important; transition: transform 160ms cubic-bezier(0.2, 0, 0, 1); }
+.j-feat-button[aria-expanded="true"] .j-chev { transform: rotate(180deg); }
+
+/* The 기능 panel: the nine pages under the bar, three across. */
+.j-feat-panel {
+  position: absolute;
+  top: calc(100% + 12px);
+  left: 50%;
+  box-sizing: border-box;
+  width: min(660px, calc(100vw - 24px));
+  max-height: calc(100dvh - 100px);
+  overflow-y: auto;
+  padding: 10px;
+  border: 1px solid var(--line);
+  border-radius: 24px;
+  /* Inside the bar's glass a second backdrop blur has nothing to blur, so the panel carries its own opaque paper
+     to keep the page under it from showing through the type. */
+  background: var(--j-paper);
+  box-shadow: 0 1px 2px rgb(0 0 0 / 4%), 0 20px 56px rgb(0 0 0 / 14%);
+  opacity: 0;
+  transform: translate(-50%, -6px) scale(0.985);
+  transform-origin: top center;
+  transition: opacity 120ms linear, transform 180ms var(--j-ease);
+  white-space: normal;
+}
+
+.j-feat-panel[data-open] {
+  opacity: 1;
+  transform: translate(-50%, 0);
+}
+
+.j-feat-panel ul {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.j-gnb .j-feat-panel a {
+  display: grid;
+  gap: 5px;
+  height: auto;
+  padding: 13px 14px 14px;
+  border-radius: 14px;
+  align-content: start;
+}
+
+/* The bar's hover fill is white glass, which the panel's paper swallows: the panel uses the ink tint. */
+.j-gnb .j-feat-panel a:hover,
+.j-gnb .j-feat-panel a[aria-current="page"] { background: var(--j-tint); }
+.j-gnb .j-feat-panel a:active { transform: scale(0.98); }
+.j-feat-panel b { font-weight: 620; font-size: 14.5px; line-height: 1.3; word-break: keep-all; }
+.j-feat-panel small { color: var(--j-soft); font-weight: 450; font-size: 12.5px; line-height: 1.4; word-break: keep-all; }
+
+.j-gnb .j-menu { display: none; }
+
+/* The full-screen menu. Its top row repeats the narrow GNB's own geometry, so the brand stays where it was and the
+   ✕ lands exactly on the ☰. Below it one list scrolls, fading the edge where it is clipped. */
+.j-sheet {
+  position: fixed;
+  z-index: 70;
+  inset: 0;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  background: var(--j-paper);
+  color: var(--j-ink);
+  font: 500 16px / 1.2 var(--font-body);
+  opacity: 0;
+  transition: opacity 140ms linear;
+  white-space: normal;
+}
+
+.j-sheet[hidden] { display: none; }
+.j-sheet[data-open] { opacity: 1; }
+
+.j-sheet a,
+.j-sheet button {
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.j-sheet a:focus-visible,
+.j-sheet button:focus-visible {
+  outline: 2px solid var(--j-ink);
+  outline-offset: 1px;
+}
+
+.j-sheet-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  box-sizing: border-box;
+  height: 50px;
+  margin: calc(14px + env(safe-area-inset-top, 0px)) max(12px, env(safe-area-inset-right, 0px)) 0 max(12px, env(safe-area-inset-left, 0px));
+  padding: 0 6px 0 13px;
+}
+
+.j-sheet-top .j-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 34px;
+  padding: 0 9px 0 2px;
+  border-radius: 999px;
+  font: 620 14px / 1 var(--font-body);
+}
+
+.j-sheet-top .j-brand svg { width: 22px; height: 22px; }
+
+.j-sheet-top .j-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  border-radius: 999px;
+}
+
+.j-sheet-top .j-icon svg { width: 18px; height: 18px; }
+
+.j-sheet-body {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 18px max(24px, env(safe-area-inset-right, 0px)) calc(28px + env(safe-area-inset-bottom, 0px)) max(24px, env(safe-area-inset-left, 0px));
+  transform: translateY(10px);
+  transition: transform 260ms var(--j-ease);
+  --scroll-fade-size: 28px;
+}
+
+.j-sheet[data-open] .j-sheet-body { transform: none; }
+
+.j-sheet-label {
+  margin: 0 0 6px;
+  color: var(--j-soft);
+  font: 600 13px / 1.4 var(--font-body);
+}
+
+.j-sheet-list {
+  display: grid;
+  gap: 2px;
+  margin: 0 -12px;
+  padding: 0;
+  list-style: none;
+}
+
+.j-sheet-list a {
+  display: flex;
+  align-items: center;
+  height: 48px;
+  padding: 0 12px;
+  border-radius: 14px;
+  font: 620 20px / 1.2 var(--font-body);
+  letter-spacing: -0.01em;
+}
+
+.j-sheet-list a[aria-current="page"] { background: var(--j-tint); }
+
+.j-sheet-more {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 2px;
+  margin: 14px -12px 0;
+  padding-top: 10px;
+  border-top: 1px solid var(--j-line);
+}
+
+.j-sheet-more a,
+.j-sheet-more button {
+  display: inline-flex;
+  align-items: center;
+  height: 44px;
+  padding: 0 12px;
+  border-radius: 999px;
+  color: var(--j-soft);
+  font: 560 15px / 1.2 var(--font-body);
+}
+
+.j-sheet .j-sheet-get {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 52px;
+  margin-top: 16px;
+  border-radius: 999px;
+  background: var(--j-ink);
+  color: var(--j-paper);
+  font: 620 16px / 1 var(--font-body);
+}
+
+:root.j-locked,
+:root.j-locked body { overflow: hidden; }
+
+/* Narrow: the bar keeps the brand, the download and the ☰; everything else is in the sheet. */
+@media (width <= 760px) {
+  .j-gnb .j-feat,
+  .j-gnb .j-doc,
+  .j-gnb .j-github,
+  .j-gnb .j-rule,
+  .j-gnb .j-en,
+  .j-gnb .j-theme { display: none; }
+  .j-gnb .j-menu { display: inline-flex; }
+  .j-gnb { transform: none; left: 12px; right: 12px; max-width: none; justify-content: space-between; }
+  .j-gnb .j-brand { margin-right: auto; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .j-chev,
+  .j-feat-panel,
+  .j-sheet,
+  .j-sheet-body { transition: none; }
+  .j-feat-panel { transform: translate(-50%, 0); }
+  .j-sheet-body { transform: none; }
+}

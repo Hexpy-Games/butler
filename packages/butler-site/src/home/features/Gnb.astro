@@ -1,0 +1,169 @@
+---
+// The site's navigation, shared by the main page and the feature pages.
+//   GNB: the floating bar from round 6, with a 기능 menu (a panel of the nine feature pages on a wide screen) and,
+//   on a narrow screen, a ☰ that opens every destination as a full-screen list.
+//   Local nav (feature pages only, `current` set): the nine pages as one row under the GNB.
+// One sticky layer per page. The main page has no local nav, so its GNB stays. On a feature page the GNB scrolls
+// away with the page and the local nav becomes the bar: it sticks to the top edge, takes the glass and the hairline,
+// and shows the brand and the download the GNB carried. No framework: buttons, panels and a few lines of script.
+import { THEME_STORAGE_KEY } from "../../ds/web/client/theme";
+import { docsRoot } from "../../site/nav";
+import { REPOSITORY_URL } from "../../site/meta";
+import { PROPOSAL_COPY } from "../content";
+import { featureHref, features, homeHref, type Feature } from "./features";
+import { pick, type Lang } from "../lang";
+import "./gnb-menu.css";
+import "./local-nav.css";
+
+interface Props {
+  /** The bar's brand: the wordmark (main page top) or the mark. */
+  brand: "word" | "mark";
+  /** The download button shows from the start (feature pages) instead of after the hero. */
+  past?: boolean;
+  /** The page's own feature: marked in the menus, and the page gets the local nav. */
+  current?: Feature["slug"];
+  lang: Lang;
+}
+
+const { brand, past = false, current, lang } = Astro.props;
+const t = pick(lang);
+const FEATURES = features(lang);
+const other: Lang = lang === "en" ? "ko" : "en";
+const base = import.meta.env.BASE_URL;
+const home = homeHref(base, lang);
+// The same page in the other language.
+const otherHref = current ? featureHref(base, current, other) : homeHref(base, other);
+const copy = PROPOSAL_COPY[lang];
+const docs = docsRoot(base, lang);
+const mark = '<svg aria-hidden="true" viewBox="0 0 1200 1200"><path d="M600 600L300 464A329.43 329.43 0 0 0 300 736ZM600 600L900 464A329.43 329.43 0 0 1 900 736Z" fill="currentColor" stroke="currentColor" stroke-linejoin="round" stroke-width="68"></path><circle cx="600" cy="600" fill="none" r="435" stroke="currentColor" stroke-width="74"></circle></svg>';
+const github = '<svg aria-hidden="true" viewBox="0 0 16 16"><path d="M8 .2a8 8 0 0 0-2.53 15.59c.4.07.55-.17.55-.38v-1.33c-2.23.48-2.7-1.07-2.7-1.07-.36-.93-.89-1.17-.89-1.17-.73-.5.05-.49.05-.49.8.06 1.23.83 1.23.83.72 1.22 1.88.87 2.33.66.07-.52.28-.87.5-1.07-1.77-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82a7.6 7.6 0 0 1 4 0c1.53-1.03 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.28.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48v2.2c0 .21.15.46.55.38A8 8 0 0 0 8 .2Z" fill="currentColor"></path></svg>';
+const themeIcons = '<svg aria-hidden="true" class="j-moon" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.6" viewBox="0 0 20 20"><path d="M16.5 11.8A7 7 0 0 1 8.2 3.5a7 7 0 1 0 8.3 8.3Z"></path></svg><svg aria-hidden="true" class="j-sun" fill="none" stroke="currentColor" stroke-linecap="round" stroke-width="1.6" viewBox="0 0 20 20"><circle cx="10" cy="10" r="3.6"></circle><path d="M10 2v2M10 16v2M2 10h2M16 10h2M4.3 4.3l1.4 1.4M14.3 14.3l1.4 1.4M4.3 15.7l1.4-1.4M14.3 5.7l1.4-1.4"></path></svg>';
+---
+<header class="j-gnb" data-brand={brand} data-flow={current ? "" : undefined} data-gnb data-past={past ? "" : undefined}>
+  <a aria-label={t("버틀러", "Butler")} class="j-brand" href={home}><Fragment set:html={mark} />{t("버틀러", "Butler")}</a>
+  <div class="j-feat">
+    <button aria-controls="j-feat-panel" aria-expanded="false" class="j-feat-button" data-j-open="feat" type="button">
+      {t("기능", "Features")}<svg aria-hidden="true" class="j-chev" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.6" viewBox="0 0 12 12"><path d="M3 4.5 6 7.5 9 4.5"></path></svg>
+    </button>
+    <nav aria-label={t("기능", "Features")} class="j-feat-panel" hidden id="j-feat-panel">
+      <ul>
+        {FEATURES.map((item) => (
+          <li><a aria-current={item.slug === current ? "page" : undefined} href={featureHref(base, item.slug, lang)}><b>{item.page}</b><small>{item.blurb}</small></a></li>
+        ))}
+      </ul>
+    </nav>
+  </div>
+  <a class="j-doc" href={docs}>{t("사용 설명서", "User guide")}</a>
+  <a aria-label="GitHub" class="j-github" href={REPOSITORY_URL} rel="noopener" target="_blank"><Fragment set:html={github} /><span class="j-wide">GitHub</span></a>
+  <span aria-hidden="true" class="j-rule"></span>
+  <a aria-label={other === "en" ? "English" : "한국어"} class="j-en" href={otherHref} hreflang={other} lang={other}>{other === "en" ? "EN" : "KO"}</a>
+  <button aria-label={t("테마 전환", "Switch theme")} class="j-icon j-theme" data-j-theme type="button"><Fragment set:html={themeIcons} /></button>
+  <a class="j-get" href={copy.releases}>{t("다운로드", "Download")}</a>
+  <button aria-controls="j-sheet" aria-expanded="false" aria-label={t("메뉴", "Menu")} class="j-icon j-menu" data-j-open="sheet" type="button">
+    <svg aria-hidden="true" fill="none" stroke="currentColor" stroke-linecap="round" stroke-width="1.6" viewBox="0 0 20 20"><path d="M3.5 6.5h13M3.5 13.5h13"></path></svg>
+  </button>
+</header>
+{current && (
+  <Fragment>
+    <!-- The GNB's room at the top of the page. Once it has scrolled out, the local nav is the bar. -->
+    <div aria-hidden="true" class="j-local-top" data-j-local-top></div>
+    <nav aria-label={t("기능 페이지", "Feature pages")} class="j-local" data-j-local>
+      <div class="j-local-in">
+        <a aria-label={t("버틀러", "Butler")} class="j-local-home" href={home}><Fragment set:html={mark} />{t("버틀러", "Butler")}</a>
+        <div class="j-local-tabs" data-j-edges data-scroll-fade="x">
+          <ul>
+            {FEATURES.map((item) => <li><a aria-current={item.slug === current ? "page" : undefined} href={featureHref(base, item.slug, lang)}>{item.name}</a></li>)}
+          </ul>
+        </div>
+        <a class="j-local-get" href={copy.releases}>{t("다운로드", "Download")}</a>
+      </div>
+    </nav>
+  </Fragment>
+)}
+<div aria-label={t("메뉴", "Menu")} aria-modal="true" class="j-sheet" hidden id="j-sheet" role="dialog">
+  <div class="j-sheet-top">
+    <a aria-label={t("버틀러", "Butler")} class="j-brand" href={home}><Fragment set:html={mark} />{t("버틀러", "Butler")}</a>
+    <button aria-label={t("메뉴 닫기", "Close menu")} class="j-icon" data-j-close type="button"><svg aria-hidden="true" fill="none" stroke="currentColor" stroke-linecap="round" stroke-width="1.6" viewBox="0 0 20 20"><path d="M5 5l10 10M15 5 5 15"></path></svg></button>
+  </div>
+  <div class="j-sheet-body" data-j-edges data-scroll-fade="y">
+    <p class="j-sheet-label">{t("기능", "Features")}</p>
+    <ul class="j-sheet-list">
+      {FEATURES.map((item) => <li><a aria-current={item.slug === current ? "page" : undefined} href={featureHref(base, item.slug, lang)}>{item.page}</a></li>)}
+    </ul>
+    <div class="j-sheet-more">
+      <a href={docs}>{t("사용 설명서", "User guide")}</a>
+      <a href={REPOSITORY_URL} rel="noopener" target="_blank">GitHub</a>
+      <a href={otherHref} hreflang={other} lang={other}>{other === "en" ? "English" : "한국어"}</a>
+      <button data-j-theme type="button">{t("테마 전환", "Switch theme")}</button>
+    </div>
+    <a class="j-sheet-get" href={copy.releases}>{t("다운로드", "Download")}</a>
+  </div>
+</div>
+<script define:vars={{ key: THEME_STORAGE_KEY }} is:inline>
+  (() => {
+    const bar = document.querySelector("[data-gnb]");
+    const panel = document.getElementById("j-feat-panel");
+    const sheet = document.getElementById("j-sheet");
+    const featButton = bar.querySelector('[data-j-open="feat"]');
+    const menuButton = bar.querySelector('[data-j-open="sheet"]');
+    const still = matchMedia("(prefers-reduced-motion: reduce)");
+    // Open and close run the CSS transition on [data-open]; `hidden` follows once the way out has played.
+    const set = (button, target, open) => {
+      button.setAttribute("aria-expanded", String(open));
+      if (open) { target.hidden = false; void target.offsetWidth; target.dataset.open = ""; return; }
+      if (target.hidden) return;
+      delete target.dataset.open;
+      const done = () => { if (!("open" in target.dataset)) target.hidden = true; };
+      if (still.matches) done(); else setTimeout(done, 180);
+    };
+    const lock = (on) => {
+      document.documentElement.classList.toggle("j-locked", on);
+      for (const part of [document.getElementById("content"), document.querySelector("[data-j-local]")]) if (part) part.inert = on;
+    };
+    const closeAll = () => { set(featButton, panel, false); set(menuButton, sheet, false); lock(false); };
+    featButton.addEventListener("click", (event) => { event.stopPropagation(); set(featButton, panel, featButton.getAttribute("aria-expanded") !== "true"); });
+    menuButton.addEventListener("click", () => { set(menuButton, sheet, true); lock(true); sheet.querySelector("[data-j-close]").focus(); });
+    sheet.querySelector("[data-j-close]").addEventListener("click", () => { closeAll(); menuButton.focus(); });
+    document.addEventListener("click", (event) => { if (featButton.getAttribute("aria-expanded") === "true" && !panel.contains(event.target)) set(featButton, panel, false); });
+    document.addEventListener("keydown", (event) => {
+      const feat = featButton.getAttribute("aria-expanded") === "true";
+      const menu = menuButton.getAttribute("aria-expanded") === "true";
+      if (event.key === "Escape" && (feat || menu)) { closeAll(); (menu ? menuButton : featButton).focus(); }
+    });
+    // The ☰ exists only on a narrow screen: a window widened past it drops the sheet.
+    matchMedia("(width <= 760px)").addEventListener("change", (query) => { if (!query.matches && menuButton.getAttribute("aria-expanded") === "true") closeAll(); });
+    for (const button of document.querySelectorAll("[data-j-theme]")) button.addEventListener("click", () => {
+      const root = document.documentElement;
+      const dark = root.dataset.theme ? root.dataset.theme === "dark" : matchMedia("(prefers-color-scheme: dark)").matches;
+      root.dataset.theme = dark ? "light" : "dark";
+      try { localStorage.setItem(key, root.dataset.theme); } catch {}
+    });
+
+    // Scroll edges: a scroller fades only the edge where content is clipped (ds/scroll-fade.css reads these).
+    const edges = (scroller) => {
+      const across = scroller.dataset.scrollFade === "x";
+      const at = across ? scroller.scrollLeft : scroller.scrollTop;
+      const room = across ? scroller.scrollWidth - scroller.clientWidth : scroller.scrollHeight - scroller.clientHeight;
+      scroller.dataset.overflowing = String(room > 1);
+      scroller.dataset.atStart = String(at <= 1);
+      scroller.dataset.atEnd = String(at >= room - 1);
+    };
+    const sized = new ResizeObserver((entries) => { for (const entry of entries) edges(entry.target.closest("[data-j-edges]")); });
+    for (const scroller of document.querySelectorAll("[data-j-edges]")) {
+      scroller.addEventListener("scroll", () => edges(scroller), { passive: true });
+      sized.observe(scroller);
+      if (scroller.firstElementChild) sized.observe(scroller.firstElementChild);
+    }
+
+    // The local nav: start its row on this page's own entry, and know when it has become the bar.
+    const local = document.querySelector("[data-j-local]");
+    if (local) {
+      const tabs = local.querySelector(".j-local-tabs");
+      const here = tabs.querySelector('[aria-current="page"]');
+      if (here) tabs.scrollLeft = here.offsetLeft - (tabs.clientWidth - here.offsetWidth) / 2;
+      edges(tabs);
+      local.dataset.js = "";
+      new IntersectionObserver(([top]) => { local.toggleAttribute("data-stuck", !top.isIntersecting && top.boundingClientRect.top < 0); }).observe(document.querySelector("[data-j-local-top]"));
+    }
+  })();
+</script>

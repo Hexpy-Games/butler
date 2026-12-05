@@ -1,0 +1,443 @@
+/* Round 34/35: the page system with strong and weak beats, after the Apple study
+   (2026-12-05). Section types: 선언 (statement), 무대 (stage), 타일 (bento), 고정 장면 (pinned scene), 조용한 쌍
+   (quiet pair), 먹 (night band), 띠 (marquee band), 목록 (quiet list). Additive: round22 styles stay as they are. */
+.r34 { --r-night: rgb(22 23 25); --r-night-raised: rgb(36 38 42); --r-sheet: rgb(250 250 248); }
+
+/* Type scale (owner, 2026-12-05): the hero headline is the largest type on the site. --r-cap is the hero's own size
+   formula (hero-n.css), and every heading below it is min(cap, its own step), so no emphasis can pass the hero. */
+.r34 { --r-cap: clamp(40px, min(calc(19vh - 84px), 8.6vw), 100px); }
+@media (width <= 700px) { .r34 { --r-cap: clamp(30px, 11.2vw, 60px); } }
+.r34 .r-mega { font-size: min(var(--r-cap), clamp(34px, 5vw, 72px)); line-height: 1.1; letter-spacing: -0.034em; }
+.r34 .r-big { font-size: min(var(--r-cap), clamp(29px, 3.7vw, 54px)); line-height: 1.16; letter-spacing: -0.028em; }
+.r34 .r-mid { font-size: min(var(--r-cap), clamp(24px, 2.6vw, 38px)); line-height: 1.22; letter-spacing: -0.022em; }
+.r-eyebrow { margin: 0 0 clamp(10px, 1.6vh, 18px); color: var(--s-blue); font: 700 clamp(15px, 1.5vw, 21px) / 1.3 var(--font-body); letter-spacing: -0.01em; }
+.r-lead { margin: 0; color: var(--s-soft); font: 500 clamp(17px, 1.5vw, 21px) / 1.6 var(--font-body); word-break: keep-all; }
+.r-lead b { color: var(--s-ink); font-weight: 700; }
+
+/* Full-bleed bands: the page changes colour between chapters. */
+.r-band { position: relative; box-sizing: border-box; width: 100%; padding: clamp(84px, 14vh, 176px) 24px; color: var(--s-ink); }
+.r-in { box-sizing: border-box; max-width: 1240px; margin-inline: auto; }
+.r-band[data-align="center"] .r-in { text-align: center; }
+.r-band[data-align="center"] .s-text { margin-inline: auto; }
+.r-band[data-tone="tint"] { background: color-mix(in srgb, var(--s-ink) 5%, var(--r-sheet)); }
+.r-band[data-tone="night"] { --s-ink: rgb(246 246 242); --s-soft: rgb(178 180 185); --s-paper: var(--r-night-raised); --s-line: rgb(255 255 255 / 13%); --s-tint: rgb(44 46 50); background: var(--r-night); }
+.r-band[data-tone="night"] .r-eyebrow { color: var(--s-pink); }
+:root[data-theme="dark"] .r-band[data-tone="night"] { background: rgb(9 9 10); }
+:root[data-theme="dark"] .r-band[data-tone="tint"] { background: color-mix(in srgb, #fff 5%, var(--r-night)); }
+
+/* The riso touch on a coloured band: a halftone edge where the ink starts, printed in the second ink. */
+.r-band[data-tone="night"]::before {
+  content: "";
+  position: absolute;
+  inset: 0 0 auto;
+  height: clamp(60px, 12vh, 140px);
+  background-image: radial-gradient(circle at center, var(--s-pink) 0 1.7px, transparent 2.1px);
+  background-size: 9px 9px;
+  mask-image: linear-gradient(to bottom, #000, transparent);
+  opacity: 0.9;
+  pointer-events: none;
+}
+
+/* 선언: one oversized statement with the illustration at stage size. */
+.r-s1 .t-slot { width: min(100%, 940px, 62vh * 1.5); margin-top: clamp(8px, 2vh, 24px); }
+.r-s1 .r-bento { width: 100%; margin-top: clamp(20px, 4vh, 44px); text-align: start; }
+
+/* 타일: mixed-size tiles, one fact each. */
+.r-bento { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: clamp(12px, 1.5vw, 20px); margin: 0; }
+.r-tile { position: relative; box-sizing: border-box; display: flex; flex-direction: column; gap: 10px; min-width: 0; overflow: hidden; margin: 0; padding: clamp(22px, 2.6vw, 38px); border: 1px solid var(--s-line); border-radius: 28px; background: var(--s-paper); grid-column: span 4; }
+.r-tile[data-span="5"] { grid-column: span 5; }
+.r-tile[data-span="6"] { grid-column: span 6; }
+.r-tile[data-span="7"] { grid-column: span 7; }
+.r-tile[data-span="8"] { grid-column: span 8; }
+.r-tile[data-span="12"] { grid-column: span 12; }
+.r-tile[data-tone="ink"] { --s-soft: color-mix(in srgb, var(--s-paper) 70%, transparent); border-color: transparent; background: var(--s-ink); color: var(--s-paper); }
+.r-tile :is(dt, h2, h3):not(:where(.r-tile-visual *)) { margin: 0; font: 800 clamp(20px, 1.8vw, 26px) / 1.28 var(--s-headline); letter-spacing: -0.02em; word-break: keep-all; }
+.r-tile :is(dd, p):not(:where(.r-tile-visual *)) { margin: 0; color: var(--s-soft); font: 500 clamp(15.5px, 1.25vw, 17.5px) / 1.65 var(--font-body); word-break: keep-all; }
+.r-tile .r-tile-sub { color: inherit; font-weight: 650; }
+.r-tile-visual { min-width: 0; margin-top: auto; padding-top: clamp(14px, 2vw, 26px); }
+.r-tile-visual astro-island { display: block; }
+.r-tile-visual .f-app { box-shadow: none; }
+.r-figure { font: 800 min(var(--r-cap), clamp(40px, 5vw, 72px)) / 1 var(--s-headline); letter-spacing: -0.04em; }
+
+/* The models tile pair: the type is the picture. */
+.r-roll.s-roll { margin-top: clamp(18px, 4vh, 48px); font: 800 min(var(--r-cap), clamp(34px, 5vw, 72px)) / 1.3 var(--s-headline); letter-spacing: -0.034em; }
+.r-keep { display: grid; gap: 0; margin: clamp(18px, 4vh, 48px) 0 0; padding: 0; list-style: none; font: 800 clamp(27px, 3.4vw, 50px) / 1.2 var(--s-headline); letter-spacing: -0.03em; }
+.r-split-head { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 0.9fr); align-items: end; gap: clamp(20px, 4vw, 64px); margin-bottom: clamp(26px, 4.4vh, 48px); }
+.r-split-head .s-text { margin: 0; }
+
+/* 띠: the requests, bigger, on a full-bleed band. */
+.r-band .s-asks { margin-inline: -24px; }
+.r-band .s-ask-line { height: clamp(48px, 4.6vw, 66px); padding: 0 clamp(18px, 2vw, 30px); border-radius: 34px 34px 10px 34px; font-size: clamp(17px, 1.55vw, 22px); }
+.r-band .s-ask-line time { font-size: clamp(13px, 1.1vw, 16px); }
+
+/* 무대: the product at full width on a coloured band; the window hangs out of the band's lower edge. */
+.r-stage { padding-bottom: 0; }
+.r-stage .r-stage-window { width: min(100%, 1240px); margin: clamp(34px, 6vh, 72px) auto 0; }
+.r-stage[data-hang] .r-stage-window { margin-bottom: calc(-1 * clamp(70px, 12vw, 190px)); position: relative; z-index: 1; }
+.r-after-hang { padding-top: clamp(110px, 16vw, 250px) !important; }
+.r-stage .s-shot { margin-top: 0; }
+.r34 .r-stage .s-shot .n-window.s-window,
+.r34 .r-pin .s-shot .n-window.s-window { width: 100%; }
+.r-captions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: clamp(18px, 4vw, 64px); margin: 0; }
+.r-captions[data-cols="3"] { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.r-captions p { margin: 0; padding-top: 18px; border-top: 2px solid var(--s-ink); }
+
+/* A scene that is not recorded yet: an empty window, plainly marked. */
+.r-placeholder { box-sizing: border-box; display: grid; place-content: center; justify-items: center; gap: 12px; width: 100%; aspect-ratio: 840 / 480; padding: 24px; border: 2px dashed rgb(20 20 22 / 34%); border-radius: 16px; background: repeating-linear-gradient(135deg, rgb(250 250 248) 0 18px, rgb(242 242 238) 18px 36px); box-shadow: 0 44px 110px rgb(0 0 0 / 26%), 0 14px 34px rgb(0 0 0 / 14%); color: rgb(20 20 22); text-align: center; }
+.r-placeholder span { padding: 6px 12px; border-radius: 999px; background: rgb(20 20 22); color: #fff; font: 700 13px / 1 var(--font-body); }
+.r-placeholder b { font: 800 clamp(20px, 2.4vw, 32px) / 1.2 var(--s-headline); letter-spacing: -0.02em; }
+.r-placeholder small { max-width: 30em; color: rgb(20 20 22 / 70%); font: 500 clamp(13px, 1.2vw, 16px) / 1.5 var(--font-body); word-break: keep-all; }
+
+/* 고정 장면: the window holds still while the lines pass. */
+.r-pin { display: grid; grid-template-columns: minmax(0, 1.62fr) minmax(0, 0.78fr); align-items: start; gap: clamp(24px, 4vw, 72px); margin-top: clamp(28px, 5vh, 56px); }
+.r-pin[data-flip] .r-pin-visual { order: 2; }
+.r-pin[data-flip] { grid-template-columns: minmax(0, 0.78fr) minmax(0, 1.62fr); }
+.r-pin-visual { position: sticky; top: max(84px, calc(50vh - 21vw)); min-width: 0; }
+.r-pin-visual .s-shot { margin-top: 0; }
+.r-pin-steps { display: grid; margin: 0; padding: 0; list-style: none; counter-reset: pin; }
+/* A line is lit from the moment it arrives and stays lit (owner 2026-12-05: a line that dims as it appears no longer
+   matches what the window shows). Before it arrives it is not there yet; the number is filled on the line now on. */
+.r-pin-step { display: grid; align-content: center; gap: 12px; min-height: 58vh; counter-increment: pin; }
+.n-js .r-pin:not([data-static]) .r-pin-step { opacity: 0; transform: translate3d(0, 18px, 0); transition: opacity 700ms cubic-bezier(0.3, 0, 0.2, 1), transform 900ms cubic-bezier(0.16, 1, 0.3, 1); }
+.n-js .r-pin:not([data-static]) .r-pin-step.is-seen { opacity: 1; transform: none; }
+.r-pin-step::before { content: counter(pin); box-sizing: border-box; display: grid; place-items: center; width: 34px; height: 34px; border: 1.5px solid var(--s-ink); border-radius: 50%; background: transparent; color: var(--s-ink); font: 700 15px / 1 var(--font-body); transition: background-color 400ms linear, color 400ms linear; }
+.r-pin-step.is-on::before, .r-pin[data-static] .r-pin-step::before { background: var(--s-ink); color: var(--s-paper); }
+/* A scene whose picture has one state is not pinned: the picture and its lines sit side by side and scroll together. */
+.r-pin[data-static] { align-items: center; }
+.r-pin[data-static] .r-pin-visual { position: static; }
+.r-pin[data-static] .r-pin-steps { gap: clamp(18px, 3vh, 30px); }
+.r-pin[data-static] .r-pin-step { min-height: 0; padding-top: clamp(16px, 2.4vh, 24px); border-top: 1px solid var(--s-line); }
+.r-pin[data-static] .r-pin-step::before { content: none; }
+.r-pin-step b { font: 800 clamp(20px, 1.9vw, 27px) / 1.3 var(--s-headline); letter-spacing: -0.02em; word-break: keep-all; }
+.r-pin-step p { margin: 0; color: var(--s-soft); font: 500 clamp(16px, 1.3vw, 18.5px) / 1.65 var(--font-body); word-break: keep-all; }
+
+/* 조용한 쌍: the weak beat. Smaller words, the picture runs off the edge. */
+.r-quiet .s-title { font-size: clamp(24px, 2.6vw, 36px); }
+.r-quiet .s-text { font-size: clamp(16px, 1.3vw, 18px); }
+
+/* 먹: the night band. The print sits on its own sheet, like a page pinned to a dark wall. */
+.r-night-head { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.05fr); align-items: center; gap: clamp(24px, 4vw, 64px); }
+.r-plate { box-sizing: border-box; padding: clamp(10px, 2vw, 28px); border-radius: 28px; background: var(--r-sheet); color: rgb(28 29 31); --illust-s7-max: 100%; --illust-s1-max: 100%; --illust-s5-max: 100%; }
+.r-band[data-tone="night"] .r-bento { margin-top: clamp(36px, 7vh, 80px); }
+
+/* 목록: the quiet list for everything that is true but small. */
+.r-list { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: clamp(22px, 3vw, 44px) clamp(20px, 3vw, 48px); margin: clamp(28px, 5vh, 56px) 0 0; padding: 0; list-style: none; }
+.r-list li { padding-top: 16px; border-top: 1px solid var(--s-line); color: var(--s-soft); font: 500 clamp(15.5px, 1.25vw, 17.5px) / 1.65 var(--font-body); word-break: keep-all; }
+.r-list b { color: var(--s-ink); font-weight: 700; }
+
+/* Feature page hero: the statement at poster size. */
+.r-hero { box-sizing: border-box; display: grid; justify-items: center; max-width: 1240px; margin-inline: auto; padding: clamp(48px, 9vh, 104px) 24px clamp(36px, 6vh, 72px); text-align: center; }
+.r-hero h1 { margin: 0; font-family: var(--s-headline); font-weight: 800; word-break: keep-all; text-wrap: balance; }
+.r-hero .r-lede { max-width: 32em; margin: clamp(16px, 2.6vh, 28px) 0 0; color: var(--s-soft); font: 500 clamp(17px, 1.6vw, 22px) / 1.6 var(--font-body); word-break: keep-all; }
+.r-sec { box-sizing: border-box; max-width: 1288px; margin-inline: auto; padding: clamp(72px, 12vh, 150px) 24px; }
+.r-sec-head { max-width: min(100%, 980px); margin-bottom: clamp(24px, 4.4vh, 52px); }
+.r-sec-head[data-align="center"] { margin-inline: auto; text-align: center; }
+.r-sec-head h2, .r-in h2:not(:where(.r-tile-visual *, .r-pin-visual *, .r-desk *)) { margin: 0; font-family: var(--s-headline); font-weight: 800; word-break: keep-all; text-wrap: balance; }
+.r-sec-head p:not(.r-eyebrow) { max-width: 34em; margin: 18px 0 0; }
+.r-sec-head[data-align="center"] p:not(.r-eyebrow) { margin-inline: auto; }
+.r-two { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: clamp(20px, 4vw, 64px); margin-top: clamp(28px, 5vh, 56px); }
+.r-foot { box-sizing: border-box; max-width: 1120px; margin-inline: auto; padding-inline: 24px; }
+
+@media (width <= 900px) {
+  .r-pin, .r-pin[data-flip] { grid-template-columns: minmax(0, 1fr); gap: 0; }
+  .r-pin[data-flip] .r-pin-visual { order: 0; }
+  /* The window stays under the bar; the lines pass beneath it on a strip of the band's own colour. */
+  .r-pin-visual { top: 58px; z-index: 2; margin-inline: -24px; padding: 12px 16px 14px; background: inherit; }
+  .r-band[data-tone="tint"] .r-pin-visual { background: color-mix(in srgb, var(--s-ink) 5%, var(--r-sheet)); }
+  .r-sec .r-pin-visual { background: var(--r-sheet); }
+  .r-pin-step { min-height: 44vh; align-content: start; padding-top: 28px; }
+  .r-split-head, .r-night-head, .r-two { grid-template-columns: minmax(0, 1fr); }
+  .r-list { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+@media (width <= 760px) {
+  .r-band { padding: clamp(64px, 10vh, 96px) 20px; }
+  .r-stage { padding-bottom: 0; }
+  .r-sec { padding: clamp(56px, 9vh, 88px) 20px; }
+  .r-pin-visual { margin-inline: -20px; }
+  .r-captions, .r-captions[data-cols="3"] { grid-template-columns: minmax(0, 1fr); }
+  .r-list { grid-template-columns: minmax(0, 1fr); }
+  .r-tile, .r-tile[data-span] { grid-column: span 12; border-radius: 24px; }
+  /* Tiles in a row become a swipe row with the next tile showing at the edge. */
+  .r-bento[data-phone="swipe"] { display: flex; gap: 12px; margin-inline: -20px; padding-inline: 20px; overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none; }
+  .r-bento[data-phone="swipe"] > .r-tile { flex: 0 0 82%; scroll-snap-align: center; }
+  .r-band .s-asks { margin-inline: -20px; }
+}
+
+@media (prefers-reduced-motion: reduce) { .n-js .r-pin .r-pin-step { opacity: 1; transform: none; transition: none; } }
+
+/* ─── Round 34b (owner 2026-12-05): the app window is staged, never flat on the page. ───
+   A macOS window (the lights where the app has them: main.mjs macTrafficLightPosition x 20 y 18, three 14px buttons
+   9px apart as the app's own drawn preview does, the sidebar toggle after them at 86px) floats on the app's riso-print
+   wallpaper, blurred until only its light is left. The window stays sharp; only the backdrop is soft. */
+.r-desk { position: relative; box-sizing: border-box; overflow: hidden; padding: clamp(18px, 4.4vw, 68px); border-radius: clamp(22px, 2.6vw, 40px); background: rgb(238 240 250) url("./desk-light.jpg") center / cover no-repeat; }
+.r-desk[data-at="left"] { background-position: 0% 60%; background-size: 170% 170%; }
+.r-desk[data-at="right"] { background-position: 100% 30%; background-size: 170% 170%; }
+.r-desk[data-at="low"] { background-position: 40% 100%; background-size: 150% 150%; }
+:root[data-theme="dark"] .r-desk { background-image: url("./desk-dark.jpg"); background-color: rgb(24 24 40); }
+.r-desk .s-shot { margin-top: 0; }
+.r34 .r-desk .n-window.s-window,
+.r34 .r-desk .r-placeholder { width: 100%; border: 0; border-radius: 14px; box-shadow: 0 0 0 0.5px rgb(0 0 0 / 26%), 0 2px 6px rgb(0 0 0 / 10%), 0 28px 70px rgb(30 20 80 / 30%), 0 60px 120px rgb(30 20 80 / 18%); }
+.r-desk astro-island { display: block; }
+.r-desk astro-island:empty { aspect-ratio: 840 / 480; }
+
+/* The lights. Inside the window's own scaled sheet, so they keep the app's size against its title row. */
+/* macOS Electron: lights at x 20, three 12px buttons 8px apart (72px reserve); the sidebar toggle's box starts 14px after it. */
+.n-sim:is([data-size="desktop"], [data-size="wide"], [data-size="note"], [data-size="tall"], [data-size="duo"], [data-size="long"]) .n-titlebar { padding-left: 20px; }
+.n-sim:is([data-size="desktop"], [data-size="wide"], [data-size="note"], [data-size="tall"], [data-size="duo"], [data-size="long"]) .n-titlebar::before,
+.r-desk .r-placeholder::before { content: ""; flex: none; width: 12px; height: 12px; margin-right: 54px; border-radius: 50%; background: #ff5f57; box-shadow: 20px 0 #febc2e, 40px 0 #28c840, inset 0 0 0 0.5px rgb(0 0 0 / 14%); }
+.r-desk .r-placeholder { position: relative; border-style: none; background: rgb(252 252 250); }
+.r-desk .r-placeholder::before { position: absolute; top: 18px; left: 20px; margin: 0; }
+.r-desk .r-placeholder::after { content: ""; position: absolute; inset: 50px 0 0; border-top: 1.5px dashed rgb(20 20 22 / 22%); pointer-events: none; }
+
+/* 무대, staged: the frame is the stage, as wide as the page allows. */
+.r-stage-desk { width: min(100%, 1320px); margin: clamp(30px, 5vh, 60px) auto 0; }
+.r-stage-desk .r-desk { padding: clamp(18px, 5.2vw, 84px) clamp(18px, 6.4vw, 104px); }
+/* Round 45: a scene with a camera plays on a stage of its own (the desk picture, clipped), not in a window on a desk. */
+.r-camstage { position: relative; overflow: hidden; width: 100%; aspect-ratio: 16 / 10; border-radius: clamp(22px, 2.6vw, 40px); }
+.r-stage-desk > astro-island { display: block; }
+.r-stage-desk > astro-island:empty { aspect-ratio: 16 / 10; }
+@media (width <= 760px) { .r-camstage { aspect-ratio: 1 / 1; border-radius: 0; } .r-stage-desk > astro-island:empty { aspect-ratio: 1 / 1; } }
+.r-stage:has(.r-stage-desk) { padding-bottom: clamp(56px, 9vh, 104px); }
+
+/* A window cropped into its frame: bigger than the frame, running off the right and lower edges. */
+.r-desk[data-crop] { padding-right: 0; padding-bottom: 0; }
+.r-desk[data-crop] .s-shot { width: 128%; }
+.r-desk[data-crop] { padding-bottom: clamp(16px, 2.6vw, 40px); }
+.r34 .r-desk[data-crop] .n-window.s-window { border-radius: 14px 0 0 14px; }
+
+/* A piece of the app in a tile sits on the same backdrop, without a window around it. */
+.r-tile-visual[data-desk] { margin-top: auto; }
+.r-tile-visual[data-desk] > .r-desk { padding: clamp(16px, 2.6vw, 40px); border-radius: 20px; }
+.r-tile-visual[data-desk] .f-app { border: 0; box-shadow: 0 0 0 0.5px rgb(0 0 0 / 16%), 0 18px 44px rgb(30 20 80 / 22%); }
+
+@media (width <= 900px) {
+  .r-pin-visual:has(.r-desk) { padding: 8px 10px 10px; }
+  .r-pin-visual .r-desk { padding: 12px; border-radius: 18px; }
+}
+
+@media (width <= 760px) {
+  /* On a phone the frame runs to the screen's edges and the window is cropped inside it, so its text stays readable. */
+  .r-stage-desk { width: auto; margin-inline: -20px; }
+  .r-stage-desk .r-desk { padding: 22px 0 0 18px; border-radius: 0; }
+  .r-stage-desk .r-desk .s-shot { width: 168%; }
+  .r34 .r-stage-desk .r-desk .n-window.s-window { border-radius: 12px 0 0; }
+  .r-stage-desk .r-desk:has(.r-placeholder) { padding: 22px 18px; }
+  .r-desk .r-placeholder { aspect-ratio: 4 / 3; padding-top: 56px; }
+  .r-desk[data-crop] .s-shot { width: 190%; }
+  .r-tile-visual[data-desk] > .r-desk { padding: 14px; }
+}
+
+/* ─── Round 35: the system on every page. ─── */
+.r-hero-illust { width: min(100%, 940px, 62vh * 1.5); margin-top: clamp(20px, 4vh, 48px); --illust-s1-max: 100%; --illust-s5-max: 100%; }
+.r-hero-illust[data-size="small"] { width: min(100%, 620px, 48vh * 1.5); }
+.r-hero[data-split] { grid-template-columns: minmax(0, 1.25fr) minmax(0, 0.75fr); align-items: end; justify-items: start; gap: clamp(20px, 4vw, 64px); text-align: start; }
+.r-hero[data-split] .r-lede { margin: 0 0 0.5em; }
+.r-tile a:not(:where(.r-tile-visual *)), .r-prose a, .r-lead a { color: inherit; text-decoration: underline; text-underline-offset: 4px; }
+.r-tile small:not(:where(.r-tile-visual *)) { display: block; margin-top: 2px; color: var(--s-soft); font: 500 14px / 1.5 var(--font-body); }
+.r-tile-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: center; gap: clamp(18px, 4vw, 56px); }
+.r-tile-row > div:first-child { display: grid; gap: 10px; }
+.r-tile-row .r-tile-visual { padding-top: 0; }
+.r-facts { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 0 18px; margin: 6px 0 0; }
+.r-facts dt, .r-facts dd { margin: 0; padding: 12px 0; border-top: 1px solid var(--s-line); font: 500 clamp(15px, 1.2vw, 16.5px) / 1.5 var(--font-body); letter-spacing: 0; }
+.r-facts dt { color: var(--s-soft); }
+.r-facts dd { color: inherit; font-weight: 650; }
+.r-prose { display: grid; gap: 14px; margin-top: clamp(16px, 2.6vh, 26px); }
+.r-prose p { margin: 0; color: var(--s-soft); font: 500 clamp(16px, 1.3vw, 18.5px) / 1.7 var(--font-body); word-break: keep-all; }
+.r-band-asks { padding-block: clamp(40px, 7vh, 84px); overflow: hidden; }
+.r-band[data-flat] { padding-top: clamp(20px, 4vh, 56px); }
+.r-band[data-flat]::before { display: none; }
+.r-band-hero { padding-top: clamp(56px, 10vh, 120px); }
+.r-band[data-tone="night"] .r-lead b { color: var(--s-ink); }
+.r-desk[data-pad="tile"] { padding: clamp(16px, 3.4vw, 56px); }
+.r-desk[data-pad="tile"] .f-app, .r-desk-phone > * { border: 0; box-shadow: 0 0 0 0.5px rgb(0 0 0 / 16%), 0 18px 44px rgb(30 20 80 / 22%); }
+.r-desk-phone { display: grid; justify-items: center; }
+.r-ledger { box-sizing: border-box; margin: 0; padding: clamp(16px, 2.4vw, 32px); border: 1px solid var(--s-line); border-radius: 24px; background: var(--s-paper); }
+.r-pin-visual .f-app { max-width: 100%; }
+
+@media (width <= 900px) {
+  .r-hero[data-split], .r-tile-row { grid-template-columns: minmax(0, 1fr); }
+  .r-pin-visual:has(.r-ledger) { padding: 8px 10px 10px; }
+  .r-ledger { padding: 12px; border-radius: 16px; }
+}
+
+/* Motion is a choice: without it every line of a pinned scene is simply on, and nothing fades. */
+@media (prefers-reduced-motion: reduce) {
+  .n-js .r-pin .r-pin-step { opacity: 1; transform: none; transition: none; }
+}
+
+/* A tile's backdrop takes whatever height the row leaves, so tiles in a row end on the same line with no empty paper. */
+.r-tile > .r-tile-visual[data-desk] { display: grid; flex: 1 1 auto; margin-top: 0; }
+.r-tile > .r-tile-visual[data-desk] > .r-desk { display: grid; align-content: center; }
+.r-tile-row > .r-tile-visual[data-desk] { align-self: stretch; }
+
+/* On a phone, tiles that carry a screen stack; only word tiles swipe. A stretched swipe row would leave tall empty backdrops. */
+@media (width <= 760px) {
+  .r-bento[data-phone="swipe"]:has(.r-tile-visual) { display: grid; grid-template-columns: minmax(0, 1fr); margin-inline: 0; padding-inline: 0; overflow: visible; }
+  .r-bento[data-phone="swipe"]:has(.r-tile-visual) > .r-tile { flex: none; }
+}
+
+/* Dark theme: the sheet behind a print and the unrecorded scene follow the theme. */
+:root[data-theme="dark"] .r-plate { background: rgb(30 31 34); color: rgb(240 240 236); }
+:root[data-theme="dark"] .r-placeholder,
+:root[data-theme="dark"] .r-desk .r-placeholder { background: rgb(34 35 38); color: rgb(240 240 236); border-color: rgb(255 255 255 / 30%); }
+:root[data-theme="dark"] .r-placeholder small { color: rgb(240 240 236 / 70%); }
+:root[data-theme="dark"] .r-placeholder span { background: rgb(240 240 236); color: rgb(20 20 22); }
+:root[data-theme="dark"] .r-desk .r-placeholder::after { border-top-color: rgb(255 255 255 / 22%); }
+@media (width <= 900px) {
+  :root[data-theme="dark"] .r-sec .r-pin-visual { background: var(--s-paper); }
+  :root[data-theme="dark"] .r-band[data-tone="tint"] .r-pin-visual { background: color-mix(in srgb, #fff 5%, var(--r-night)); }
+}
+
+/* 등장 (owner 2026-12-05: "너무 빨리 재생돼서 재생됐는지도 모르겠어"): a block rises once it is well inside the screen,
+   over about a second, far enough to be seen. Siblings that arrive together follow each other (--s-delay). */
+.n-js .r34 .s-rise { opacity: 0; transform: translate3d(0, 40px, 0); }
+.n-js .r34 .s-rise.is-in { opacity: 1; transform: none; transition: opacity 1100ms cubic-bezier(0.3, 0, 0.2, 1) var(--s-delay, 160ms), transform 1400ms cubic-bezier(0.16, 1, 0.3, 1) var(--s-delay, 160ms); }
+.n-js .r34 .r-pin-visual.s-rise { transform: none; }
+@media (prefers-reduced-motion: reduce) { .n-js .r34 .s-rise { opacity: 1; transform: none; transition: none; } }
+
+/* The project dashboard's window: wider than the conversation windows (five lanes), so its scene gives it more room. */
+.r34 .n-window[data-size="wide"] { aspect-ratio: 1360 / 820; }
+/* The answer-block scene of /features/tasks/ (owner 2026-12-06: the window may be taller). */
+.r34 .n-window[data-size="long"] { aspect-ratio: 980 / 1150; width: 100%; }
+.r34 .n-window[data-size="duo"] { aspect-ratio: 1280 / 800; width: 100%; }
+.r-pin[data-wide] { grid-template-columns: minmax(0, 2.2fr) minmax(0, 0.8fr); gap: clamp(20px, 3vw, 52px); }
+.r-pin[data-wide][data-flip] { grid-template-columns: minmax(0, 0.8fr) minmax(0, 2.2fr); }
+.r-pin[data-wide] .r-pin-visual { top: max(84px, calc(50vh - 24vw)); }
+@media (width <= 900px) { .r-pin[data-wide], .r-pin[data-wide][data-flip] { grid-template-columns: minmax(0, 1fr); gap: 0; } .r-pin[data-wide] .r-pin-visual { top: 58px; } }
+.r-pin[data-wide] .r-desk { padding: clamp(12px, 2vw, 30px); }
+
+/* Round 39 (owner 2026-12-05: the lanes were too narrow): the window is 1360pt wide, so the five lanes keep the
+   app's own minimum width (15rem) without scrolling sideways. */
+
+/* 꽉 찬 장면 (owner 2026-12-05: "화면을 꽉차게 그리고 그 아래에 장점들을 나열"): the window at the page's full width,
+   playing by itself; what it is good for is listed under it. On a phone the window is shown larger than its frame
+   and pans to the lane the scene is at (data-step). */
+.r-play { width: min(100%, 1400px); margin: clamp(28px, 5vh, 56px) auto 0; }
+.r-in > .r-play, .r-sec > .r-play { width: auto; margin-inline: calc(-1 * clamp(0px, (100vw - 1288px) / 2, 80px)); }
+.r-play .r-desk { padding: clamp(12px, 2.4vw, 40px); }
+.r34 .r-play .s-shot .n-window.s-window { width: 100%; }
+.r-points { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: clamp(22px, 3vw, 44px) clamp(18px, 2.4vw, 40px); margin: clamp(28px, 5vh, 56px) 0 0; padding: 0; list-style: none; }
+.r-point { display: grid; align-content: start; gap: 10px; padding-top: 18px; border-top: 2px solid var(--s-line); transition: border-color 500ms linear; }
+.r-point.is-on { border-top-color: var(--s-ink); }
+.r-point b { font: 800 clamp(19px, 1.7vw, 24px) / 1.3 var(--s-headline); letter-spacing: -0.02em; word-break: keep-all; }
+.r-point p { margin: 0; color: var(--s-soft); font: 500 clamp(15.5px, 1.25vw, 17.5px) / 1.65 var(--font-body); word-break: keep-all; }
+@media (width <= 1100px) { .r-points { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (width <= 900px) {
+  .r-play { --z: 3; --vy: 0.56; --fx: 0.16; --fy: 0.6; margin-inline: -24px; }
+  .r-in > .r-play, .r-sec > .r-play { margin-inline: -24px; }
+  .r-play .r-desk { overflow: hidden; display: block; aspect-ratio: 1 / 1; min-height: 0; padding: 16px 16px 0; border-radius: 0; }
+  .r-play .r-desk .s-shot { display: block; width: calc(100% * var(--z)); max-width: none;
+    transform: translate3d(calc(max(-1 * (1 - 1 / var(--z)), min(0, -1 * (var(--fx) - 0.5 / var(--z)))) * 100%), calc(max(-1 * (1 - var(--vy)), min(0, -1 * (var(--fy) - var(--vy) / 2))) * 100%), 0);
+    transition: transform 1500ms cubic-bezier(0.22, 0.61, 0.2, 1); }
+  .r34 .r-play .r-desk .n-window.s-window { border-radius: 12px 12px 0 0; }
+  /* Where the scene looks: the lanes sit at 0.11, 0.30, 0.50, 0.69 and 0.89 of the window's width. */
+  .r-play[data-zoom="board-main"][data-step="1"] { --fx: 0.36; }
+  .r-play[data-zoom="board-main"][data-step="2"] { --fx: 0.55; }
+  .r-play[data-zoom="board-projects"][data-step="1"] { --fx: 0.36; }
+  .r-play[data-zoom="board-projects"][data-step="2"] { --fx: 0.55; }
+  .r-play[data-zoom="board-projects"][data-step="3"] { --fx: 0.84; }
+}
+@media (width <= 620px) { .r-points { grid-template-columns: minmax(0, 1fr); } }
+@media (width <= 760px) { .r-play, .r-in > .r-play, .r-sec > .r-play { margin-inline: -20px; } }
+@media (prefers-reduced-motion: reduce) { .r-play .r-desk .s-shot { transition: none; } }
+
+/* Round 35: the app's own ground. 버틀러's windows show the riso wallpaper behind the conversation and the board
+   (owner's macOS screenshots, 2026-12-05); these two images are that wallpaper as the app drew it (origin/main UI,
+   light and dark). Phone screens keep the plain ground. */
+.r34 :is(.r-desk, .r-pin, .r-stage) .n-sim:not([data-size="phone"]) > :nth-child(2),
+.r34 :is(.r-desk, .r-pin, .r-stage) .n-sim:not([data-size="phone"]) .n-board { background: url("./app-wall-light.jpg") center / 124% auto no-repeat, var(--color-surface-raised-opaque, var(--surface)); }
+.r34 :is(.r-desk, .r-pin, .r-stage) .theme-dark .n-sim:not([data-size="phone"]) > :nth-child(2),
+.r34 :is(.r-desk, .r-pin, .r-stage) .theme-dark .n-sim:not([data-size="phone"]) .n-board { background-image: url("./app-wall-dark.jpg"); }
+/* The tall window (/features/tasks/): the wallpaper covers it, as the app's does at any window shape. */
+.r34 :is(.r-desk, .r-pin, .r-stage) .n-sim[data-size="long"] > :nth-child(2) { background-size: cover; }
+/* Two cards on the shell (a document or the browser beside the conversation): their holder is not a card and paints
+   nothing, so the window's shell shows between the cards and behind their corners (owner 2026-12-06). */
+.r34 .n-sim:not([data-size="phone"]) > :is(.n-duo, .n-carry[data-panels]):nth-child(2),
+.r34 .theme-dark .n-sim:not([data-size="phone"]) > :is(.n-duo, .n-carry[data-panels]):nth-child(2) { background: none !important; }
+
+/* Round 35 (owner 2026-12-05): a window need not sit whole and small inside an even border. A zoomed scene shows the
+   window larger than its desk, held at the desk's top-left with the desk showing above and to the left, and pans to the
+   part each line is about. --fx / --fy: the point of the window to bring to the middle (0–1); --z: how much larger than
+   the desk the window is; --vy: the share of the window's height the desk shows. */
+.r34 .r-pin[data-zoom] { --z: 1.5; --vy: 0.6; --fx: 0.5; --fy: 0.3; }
+.r34 .r-pin[data-zoom] .r-desk { overflow: hidden; display: block; aspect-ratio: 16 / 11; min-height: 0; padding: clamp(16px, 2.2vw, 32px) clamp(16px, 2.2vw, 32px) 0; }
+.r34 .r-pin[data-zoom] .r-desk .s-shot { display: block; width: calc(100% * var(--z)); max-width: none;
+  transform: translate3d(calc(max(-1 * (1 - 1 / var(--z)), min(0, -1 * (var(--fx) - 0.5 / var(--z)))) * 100%), calc(max(-1 * (1 - var(--vy)), min(0, -1 * (var(--fy) - var(--vy) / 2))) * 100%), 0);
+  transition: transform 1500ms cubic-bezier(0.22, 0.61, 0.2, 1); }
+.r34 .r-pin[data-zoom] .r-desk .n-window.s-window { width: 100%; border-radius: 14px 14px 0 0; }
+@media (width <= 900px) { .r34 .r-pin[data-zoom] { --z: 2; --vy: 0.66; } .r34 .r-pin[data-zoom] .r-desk { aspect-ratio: 1 / 1; padding: 14px 14px 0; } }
+@media (prefers-reduced-motion: reduce) { .r34 .r-pin[data-zoom] .r-desk .s-shot { transition: none; } }
+/* Where each line looks. The board's lanes sit at 0.11, 0.30, 0.50, 0.69 and 0.89 of the window's width. */
+.r34 .r-pin[data-zoom="board-main"] { --fx: 0.2; --fy: 0.56; }
+.r34 .r-pin[data-zoom="board-main"][data-step="1"] { --fx: 0.3; }
+.r34 .r-pin[data-zoom="board-main"][data-step="2"] { --fx: 0.5; }
+.r34 .r-pin[data-zoom="board-projects"] { --fx: 0.25; --fy: 0.56; }
+.r34 .r-pin[data-zoom="board-projects"][data-step="1"] { --fx: 0.45; }
+.r34 .r-pin[data-zoom="board-projects"][data-step="2"] { --fx: 0.72; }
+.r34 .r-pin[data-zoom="board-projects"][data-step="3"] { --fx: 0.2; --fy: 0.46; }
+.r34 .r-pin[data-zoom="work"] { --z: 1.35; --vy: 0.8; --fx: 0.4; --fy: 0.4; }
+.r34 .r-pin[data-zoom="work"][data-step="1"] { --fx: 0.85; }
+.r34 .r-pin[data-zoom="work"]:is([data-step="2"], [data-step="3"]) { --fy: 0.6; }
+@media (width <= 900px) { .r34 .r-pin[data-zoom="work"] { --z: 1.35; --vy: 1; } .r34 .r-pin[data-zoom="work"] .r-desk { aspect-ratio: 4 / 3; } }
+/* Phone: the small conversation window fills its desk so the message stays readable. */
+@media (width <= 900px) { .r34 #proactive .r-desk { padding: 12px; } }
+
+.r34 .n-window[data-size="note"] { aspect-ratio: 540 / 300; width: 100%; }
+
+/* Round 36: a scene that plays by itself. Every line stays readable; the one the window is showing gets the ink rule. */
+.r34 .r-pin[data-auto] .r-pin-step { border-top: 2px solid var(--s-line); transition: border-color 500ms linear; }
+.r34 .r-pin[data-auto] .r-pin-step.is-on { border-top-color: var(--s-ink); }
+@media (width <= 900px) { .r34 .r-pin[data-auto] .r-pin-steps { margin-top: 22px; } }
+
+/* Round 40 (owner 2026-12-05): the model and 버틀러 are joined by a bold +, sitting on the seam between the two tiles. */
+.r-bento[data-plus] { grid-template-columns: minmax(0, 7fr) auto minmax(0, 5fr); align-items: stretch; }
+.r-bento[data-plus] > .r-tile { grid-column: auto; }
+/* A plain + in one colour, in the space between the two cards; it touches neither (owner 2026-12-05). */
+.r-plus { position: relative; align-self: center; width: clamp(26px, 3vw, 44px); aspect-ratio: 1; }
+.r-plus::before, .r-plus::after { content: ""; position: absolute; top: 50%; left: 50%; width: 100%; height: 22%; border-radius: 2px; background: var(--s-ink); transform: translate(-50%, -50%); }
+.r-plus::after { transform: translate(-50%, -50%) rotate(90deg); }
+@media (width <= 760px) { .r-bento[data-plus] { grid-template-columns: minmax(0, 1fr); } .r-plus { justify-self: center; margin-block: 4px; } }
+
+/* Round 40 (owner 2026-12-05): the window's frame is the app's translucent shell (what is behind the window shows
+   through it, blurred), not a flat colour; the workspace card inside stays opaque. Every desktop window, the
+   hero's too. The frame carries the window's own corners, so the blur ends exactly at the window's edge. */
+.n-window:has(.n-sim:not([data-size="phone"])) { background: none; isolation: isolate; }
+.n-sim-frame:has(> .n-sim:not([data-size="phone"])) { border-radius: inherit; background: rgb(246 246 248 / 80%); -webkit-backdrop-filter: blur(28px) saturate(1.5); backdrop-filter: blur(28px) saturate(1.5); }
+:root[data-theme="dark"] .n-sim-frame:has(> .n-sim:not([data-size="phone"])) { background: rgb(36 37 40 / 86%); }
+.n-sim-frame > .n-sim:not([data-size="phone"]) { background: none; }
+/* Round 44 (owner 2026-12-06: the board dropped frames while it played): on a desk what is behind the window is a
+   still picture, so the shell's blur is the same every frame. A live blur under moving content is computed again on
+   every frame; here it is that picture already blurred, under the same tint. */
+.r-desk .n-sim-frame:has(> .n-sim:not([data-size="phone"])) { -webkit-backdrop-filter: none; backdrop-filter: none; background: linear-gradient(rgb(246 246 248 / 80%), rgb(246 246 248 / 80%)), url("./desk-light-soft.jpg") center / cover no-repeat; }
+:root[data-theme="dark"] .r-desk .n-sim-frame:has(> .n-sim:not([data-size="phone"])) { background: linear-gradient(rgb(36 37 40 / 86%), rgb(36 37 40 / 86%)), url("./desk-dark-soft.jpg") center / cover no-repeat; }
+
+/* Round 41 (owner 2026-12-05): the project section's scroll-driven opening (fly.ts sets `data-fly` on wide screens
+   without reduced motion; without it every rule below is off and the section is the plain one). The track is tall;
+   the screen-high stage sticks while the track passes. */
+.r-fly-bg { display: none; }
+.r-fly[data-fly] { padding-top: 0; }
+.r-fly[data-fly] .r-fly-track { height: 520vh; margin-inline: -24px; }
+.r-fly[data-fly] .r-fly-stick { position: sticky; top: 0; display: grid; place-items: center; overflow: clip; width: 100%; max-width: none; height: 100vh; margin: 0; padding-top: 258px; }
+.r-fly[data-fly] .r-fly-head { position: absolute; z-index: 2; inset: 0; display: grid; place-content: center; justify-items: center; padding: 0 24px; text-align: center; will-change: transform, opacity; }
+/* The paragraph stays under the heading the whole way (owner 2026-12-06); only the heading changes size. */
+.r-fly[data-fly] .r-fly-head .s-text { max-width: 50em !important; margin: 14px 0 0 !important; font-size: 16px; line-height: 1.6; }
+.r-fly[data-fly] .r-fly-head :is(h2, .s-title) { margin: 0; transform-origin: 50% 100%; }
+.r-fly[data-fly] .r-fly-stick > .r-play { position: relative; width: min(100vw - 48px, (100vh - 286px) * 1.6); margin: 0; }
+.r-fly[data-fly] .r-fly-bg { position: absolute; inset: 0; display: block; border-radius: clamp(22px, 2.6vw, 40px); background: rgb(238 240 250) url("./desk-light.jpg") 0% 60% / 170% 170% no-repeat; transform-origin: 16% 84%; will-change: transform; }
+:root[data-theme="dark"] .r-fly[data-fly] .r-fly-bg { background-image: url("./desk-dark.jpg"); background-color: rgb(24 24 40); }
+.r-fly[data-fly] .r-play .r-desk { overflow: visible; background: none; }
+.r-fly[data-fly] .r-play .s-shot { transform-origin: 50% 0; }
+/* Layers only while it is being put together: at rest the window is the plain section's, so the board plays as it
+   does everywhere else. */
+.r-fly[data-fly]:not([data-fly-done]) .r-play .s-shot { will-change: transform, opacity; }
+.r-fly[data-fly] + *, .r-fly[data-fly] > .r-in { position: relative; }
+.r-fly[data-fly] > .r-in { padding-top: clamp(40px, 7vh, 80px); }
+.r-fly[data-fly] > .r-in > .r-points { margin-top: 0; }
+/* While the parts are in flight nothing in the window may clip them, and they follow the scroll, not a transition. */
+.r-fly[data-fly-parts] :is(.n-window, .n-window *:has([data-slot="kanban-lane"]), [data-slot="kanban-lane"], [data-slot="kanban-lane"] *:has([data-kanban-item])) { overflow: visible !important; mask-image: none !important; -webkit-mask-image: none !important; }
+.r-fly[data-fly]:not([data-fly-done]) :is([data-slot="kanban-lane"], [data-kanban-item]) { transition: none !important; will-change: transform, opacity; }
+.r-fly[data-fly]:not([data-fly-done]) .n-window { backdrop-filter: none; }
+
+/* A photo credit an open licence asks for: small, quiet, under the scene it belongs to. */
+.r-credit { margin: clamp(18px, 3vh, 28px) 0 0; color: var(--muted, currentColor); font-size: 13px; line-height: 1.5; text-align: center; }

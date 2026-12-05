@@ -1,0 +1,42 @@
+/* /features/models/ only. The frame of the composer's model menu (the app's popover at
+   data-menu-size="fit": Popover.module.css) and the page's top figure. */
+.f-app[data-kind="menu"] {
+  display: grid;
+  justify-items: center;
+  background: var(--s-tint);
+}
+
+.f-app .f-model-menu {
+  box-sizing: border-box;
+  width: min(340px, 100%);
+  padding: var(--space-1);
+}
+
+/* Inside the app's popover the list fills it ([data-slot="popover-content"] > .root in FilteredSelectPopover.module.css). */
+.f-app .f-model-menu > * {
+  width: auto;
+  min-width: 0;
+  max-width: none;
+}
+
+/* The top figure: the main page's "모델 + 버틀러" pair (home.css .s-swap), stacked to fit beside the headline. */
+.f-swap.s-swap {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
+  margin-top: 0;
+}
+
+.f-swap.s-swap .s-plus { height: 22px; }
+.f-swap .s-roll,
+.f-swap .s-keep ul { font-size: clamp(26px, 3vw, 38px); }
+
+/* TEMPORARY, site only: the app's SortableCardList card lays out four columns (grip, stretch, auto, auto), so a card
+   with a leading logo and a remove button puts the logo in the stretch column and squeezes the name; at phone width
+   the logo sits on the name. Here the name takes the stretch column, and on a narrow screen the context size drops
+   under the name (the block's title row never lets it wrap, so the name is cut to a letter). Remove both rules once
+   the DS block is fixed on main (SortableCardList.module.css .card and .titleRow). */
+.f-app[data-kind="fallback"] [data-sortable-id] > :last-child { grid-template-columns: auto auto minmax(0, 1fr) auto; }
+
+@media (width <= 760px) {
+  .f-app[data-kind="fallback"] [data-sortable-id] > :last-child > :nth-child(3) > :first-child { grid-template-columns: minmax(0, 1fr); }
+}

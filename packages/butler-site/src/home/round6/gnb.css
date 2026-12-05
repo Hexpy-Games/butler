@@ -1,0 +1,138 @@
+/* Round 6: the proposal page's own GNB. A small floating bar instead of a full-width
+   titlebar; same destinations (사용 설명서, GitHub, language, theme). */
+.j-gnb {
+  position: fixed;
+  z-index: 60;
+  top: 14px;
+  left: 50%;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  max-width: calc(100vw - 24px);
+  height: 48px;
+  padding: 0 7px 0 14px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--titlebar-bg);
+  box-shadow: 0 10px 34px rgb(0 0 0 / 10%);
+  color: var(--text-primary);
+  font: 500 14px / 1 var(--font-body);
+  white-space: nowrap;
+  transform: translateX(-50%);
+  -webkit-backdrop-filter: var(--tinted-glass-filter);
+  backdrop-filter: var(--tinted-glass-filter);
+}
+
+.j-gnb a,
+.j-gnb button {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 34px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 999px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-decoration: none;
+  cursor: pointer;
+  transition: background-color 120ms cubic-bezier(0.2, 0, 0, 1), transform 120ms cubic-bezier(0.2, 0, 0, 1);
+}
+
+.j-gnb a:hover,
+.j-gnb button:hover {
+  background: var(--control-hover-bg);
+}
+
+.j-gnb a:active,
+.j-gnb button:active {
+  transform: scale(0.96);
+}
+
+.j-gnb a:focus-visible,
+.j-gnb button:focus-visible {
+  outline: 2px solid var(--text-primary);
+  outline-offset: 1px;
+}
+
+.j-gnb .j-brand {
+  margin-right: 10px;
+  padding-left: 2px;
+  font-weight: 620;
+}
+
+.j-gnb svg {
+  flex: none;
+  width: 18px;
+  height: 18px;
+}
+
+.j-gnb .j-brand svg {
+  width: 22px;
+  height: 22px;
+}
+
+.j-gnb .j-rule {
+  width: 1px;
+  height: 18px;
+  margin: 0 6px;
+  background: var(--line);
+}
+
+.j-gnb .j-icon {
+  width: 34px;
+  padding: 0;
+  justify-content: center;
+}
+
+.j-gnb .j-sun,
+:root[data-theme="dark"] .j-gnb .j-moon {
+  display: none;
+}
+
+:root[data-theme="dark"] .j-gnb .j-sun {
+  display: block;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .j-gnb .j-moon {
+    display: none;
+  }
+
+  :root:not([data-theme="light"]) .j-gnb .j-sun {
+    display: block;
+  }
+}
+
+/* Narrow: the bar spans the screen; GitHub keeps only its mark, so nothing collides at 320px. */
+@media (width <= 560px) {
+  .j-gnb {
+    right: 12px;
+    left: 12px;
+    justify-content: space-between;
+    max-width: none;
+    padding: 0 5px 0 12px;
+    transform: none;
+  }
+
+  .j-gnb .j-brand {
+    margin-right: auto;
+  }
+
+  .j-gnb a,
+  .j-gnb button {
+    padding: 0 9px;
+  }
+
+  .j-gnb .j-wide,
+  .j-gnb .j-rule {
+    display: none;
+  }
+
+  .j-gnb .j-github {
+    width: 34px;
+    padding: 0;
+    justify-content: center;
+  }
+}

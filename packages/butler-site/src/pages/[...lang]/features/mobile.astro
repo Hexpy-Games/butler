@@ -1,0 +1,91 @@
+---
+import { langOf, langPaths, pick } from "../../../home/lang";
+
+export const getStaticPaths = langPaths;
+const lang = langOf(Astro.params.lang);
+const t = pick(lang);
+// Round 35: /features/mobile/ (스마트폰 앱) on the section system (선언 + 무대 →
+// 타일 → 조용한 쌍 → 먹 선언). Owner 2026-12-06: the name is 스마트폰 앱, every line is rewritten with the copywriting rules (no port talk), and the
+// hero carries a 출시 준비 중 mark. "휴대폰 및 기기" stays: it is the app's own settings label. Facts: origin/main
+// 855f13bf2, verified 2026-11-26. Not stated: that the relay cannot read traffic, zero-knowledge, or vault/API-key/MCP
+// control from the phone.
+import Page34 from "../../../home/round34/Page34.astro";
+import Footnotes from "../../../home/features/v2/Footnotes.astro";
+import { MobileScreen } from "../../../home/features/mobile/MobileScreens";
+import MobileShots from "../../../home/features/mobile/MobileShots.astro";
+import "../../../home/features/mobile/mobile.css";
+
+const alt = {
+  "chat-working": t("스마트폰 버틀러 앱의 대화 화면. 버틀러가 작업 중입니다.", "The chat screen of the Butler phone app. Butler is working."),
+  approval: t("스마트폰 버틀러 앱의 승인 카드.", "An approval card in the Butler phone app."),
+  proposal: t("스마트폰 버틀러 앱의 대화. 버틀러가 예약 작업을 먼저 제안합니다.", "A chat in the Butler phone app. Butler suggests a schedule first."),
+  notifications: t("스마트폰 버틀러 앱의 설정 › 알림.", "Settings › Notifications in the Butler phone app."),
+  question: t("스마트폰 버틀러 앱의 질문 카드.", "A question card in the Butler phone app."),
+  home: t("스마트폰 버틀러 앱의 첫 화면.", "The first screen of the Butler phone app."),
+};
+---
+<Page34 lang={lang} slug="mobile">
+  <header class="r-hero">
+    <p class="r-eyebrow">{t("스마트폰 앱", "Phone app")}</p>
+    <h1 class="r-big">{t("자리를 떠나도", "Step away, and Butler")}<br />{t("손안에 있는 버틀러.", "is still in your hand.")}</h1>
+    <p class="r-lede">{t("스마트폰의 버틀러 앱에서 내 컴퓨터의 버틀러와 대화하고, 맡긴 일을 확인하고, 승인합니다.", "From the Butler app on your phone, chat with the Butler on your computer, check on the work you handed off, and approve it.")}</p>
+    <p class="m-soon"><span aria-disabled="true" class="n-button" role="button">{t("출시 준비 중", "Coming soon")}</span></p>
+  </header>
+  <section aria-label={t("스마트폰의 버틀러 앱", "The Butler app on a phone")} class="r-sec r-stage" style="padding-top: 0">
+    <div class="r-in"><MobileShots alt={alt} first names={["home", "chat-working", "proposal"]} /></div>
+  </section>
+
+  <section class="r-band" data-tone="tint">
+    <div class="r-in">
+      <div class="r-bento" data-phone="swipe">
+        <article class="r-tile" data-span="7" id="anywhere">
+          <h2>{t("어디서나 이어지는 연결.", "A connection that follows you anywhere.")}</h2>
+          <p class="r-tile-sub">{t("집에서는 같은 네트워크로, 밖에서는 버틀러 계정으로 연결합니다.¹", "At home it connects over the same network, and away from home through your Butler account.¹")}</p>
+          <p>{t("스마트폰은 QR 코드로 한 번만 등록합니다. 기기마다 따로 등록되므로, 스마트폰을 잃어버려도 목록에서 그 기기만 끊으면 됩니다.", "A phone is registered once, with a QR code. Each device is registered separately, so if you lose a phone you disconnect just that device from the list.")}</p>
+          <div class="r-tile-visual" data-desk><div class="r-desk" data-at="left"><MobileScreen client:only="react" /></div></div>
+        </article>
+        <article class="r-tile" data-span="5" id="notify">
+          <h2>{t("지켜보지 않아도 놓치지 않는 일.", "Work you won't miss without watching.")}</h2>
+          <p class="r-tile-sub">{t("버틀러가 내 답을 기다리거나 일을 끝내면 알림이 옵니다.²", "A notification arrives when Butler is waiting for your answer or has finished.²")}</p>
+          <p>{t("입력이 필요할 때, 일이 끝나거나 실패했을 때, 예약 작업이 막혔을 때 알립니다. 받을 알림은 종류별로 고릅니다.", "It notifies you when input is needed, when work finishes or fails, and when a schedule is blocked. Choose which kinds of notification you get.")}</p>
+          <div class="r-tile-visual"><MobileShots alt={alt} names={["notifications"]} /></div>
+        </article>
+      </div>
+    </div>
+  </section>
+
+  <section class="r-sec" id="approve">
+    <div class="r-two" style="margin-top: 0">
+      <div>
+        <h2 class="r-mid">{t("컴퓨터 앞이 아니어도 승인하기.", "Approve away from your computer.")}</h2>
+        <p class="r-lead" style="margin-top: 14px"><b>{t("맡긴 일이 내 승인을 기다리며 멈춰 있지 않습니다.", "Work you handed off doesn't sit waiting for your approval.")}</b></p>
+      </div>
+      <div class="r-prose" style="margin-top: 0">
+        <p>{t("승인 카드와 질문 카드가 스마트폰에 그대로 오고, 그 자리에서 답하면 버틀러가 일을 이어 갑니다. 허용해 둔 권한도 스마트폰에서 확인하고 취소합니다.", "Approval cards and question cards arrive on your phone as they are, and once you answer there Butler carries on. Permissions you granted can be reviewed and revoked from the phone too.")}</p>
+        <p>{t("새 대화를 시작하고, 하던 일을 중지하고, 예약 작업과 서랍의 파일을 열어 봅니다. 모델, 기억, 알림 설정도 스마트폰에서 바꿉니다.", "Start a new chat, stop work in progress, and open schedules and the files in your Library. Model, memory and notification settings can be changed from the phone as well.")}</p>
+      </div>
+    </div>
+    <div class="r-in" style="margin-top: clamp(32px, 6vh, 72px)"><MobileShots alt={alt} names={["approval", "question"]} /></div>
+  </section>
+
+  <section class="r-band" data-tone="night" id="pairing">
+    <div class="r-in">
+      <h2 class="r-mega">{t("내 스마트폰만 닿는", "Your computer, reached")}<br />{t("내 컴퓨터.", "only by your phone.")}</h2>
+      <div class="r-captions" data-cols="3" style="margin-top: clamp(32px, 6vh, 72px)">
+        <!-- Owner 2026-12-06: what the visitor gets, not how pairing works (no code length, expiry or retry count). -->
+        <p class="r-lead"><b>{t("내 컴퓨터에 연결되는 스마트폰은 컴퓨터 앞에서 내가 직접 등록한 기기뿐입니다.", "The only phones that connect to your computer are the ones you registered yourself, in front of the computer.")}</b></p>
+        <p class="r-lead">{t("스마트폰과 컴퓨터가 주고받는 내용은 암호화된 연결로만 오갑니다.", "Everything your phone and computer exchange travels over an encrypted connection.")}</p>
+        <p class="r-lead">{t("밖에서 연결할 때도 공유기 설정을 바꿀 일이 없습니다.", "Connecting from outside needs no changes to your router.")}</p>
+      </div>
+    </div>
+  </section>
+
+  <div class="r-foot f2-foot-notes">
+    <Footnotes
+      items={[
+        t("어디서나 연결은 PLUS에서 쓸 수 있습니다 (출시 예정).", "Connect from anywhere is available with PLUS (coming soon)."),
+        t("알림을 받으려면 컴퓨터에서 버틀러 계정에 로그인해야 합니다.", "To get notifications, sign in to your Butler account on the computer."),
+      ]}
+    />
+  </div>
+</Page34>

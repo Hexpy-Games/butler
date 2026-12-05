@@ -223,10 +223,18 @@ export function knownTokens(): Set<string> {
   return names;
 }
 
+/**
+ * The intro pages (src/home, src/pages/[...lang]) are outside this lint. They are art-directed marketing pages with
+ * their own display type and illustration inks, and their product screens are the app's own design system, whose
+ * tokens the manual's fork does not carry. The manual and everything under src/ds stay token-only.
+ */
+const INTRO_SOURCES = ["src/home/", "src/pages/[...lang]/"];
+
 export function lintSite(root = join(SITE_ROOT, "src")): Finding[] {
   const options: CssLintOptions = { knownTokens: knownTokens() };
   return walk(root, [".css", ".tsx", ".astro", ".mdx"]).flatMap((file) => {
-    const path = relative(SITE_ROOT, file);
+    const path = relative(SITE_ROOT, file).split("\\").join("/");
+    if (INTRO_SOURCES.some((prefix) => path.startsWith(prefix))) return [];
     const source = readFileSync(file, "utf8");
     if (!file.endsWith(".css")) return lintMarkup(path, source, options);
     return lintCss(path, source, { ...options, isTokens: file === FORK_TOKENS_PATH });

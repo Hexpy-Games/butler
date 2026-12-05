@@ -1,0 +1,38 @@
+/* /features/tasks/ only. The page's top figure: the requests of the main page's
+   "무엇이든 맡겨 주세요" rows (home.css .s-ask-line), standing still in two groups: asked now, and on a schedule. */
+.f-asks {
+  display: grid;
+  gap: clamp(18px, 2.6vh, 26px);
+}
+
+.f-asks-group {
+  display: grid;
+  justify-items: start;
+  gap: 10px;
+}
+
+.f-asks-group[data-when="later"] { justify-items: end; }
+
+.f-asks-label {
+  margin: 0;
+  color: var(--s-soft);
+  font: 600 14px / 1.4 var(--font-body);
+}
+
+.f-asks .s-ask-line {
+  box-sizing: border-box;
+  max-width: 100%;
+  height: auto;
+  min-height: 52px;
+  padding: 10px 22px;
+  font-size: clamp(16px, 1.35vw, 18.5px);
+  line-height: 1.35;
+  white-space: normal;
+  word-break: keep-all;
+}
+
+.f-asks .s-ask-line time { flex: none; }
+
+/* The winter-sky answer (SkyShot.tsx) is a desktop window at any page width: the card grid keeps the columns the
+   window's own width gives it (the design system's Grid follows the visitor's viewport, which is not the window's). */
+.n-sim[data-size="long"] [data-columns="4"] { grid-template-columns: repeat(4, minmax(0, 1fr)) !important; }

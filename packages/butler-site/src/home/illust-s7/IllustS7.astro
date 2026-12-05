@@ -1,0 +1,65 @@
+---
+// The illustration for section 7, "중요한 내용은 금고에".
+// A two-ink halftone print that moves: why the vault is safe, as one small job. On the slab that is my computer, the
+// key is kept apart from the vault, in the computer's own key drawer. 버틀러 (the bow tie) hands in a slip that says
+// what it wants done; what comes out passes under a cover, straight to the page, and shows there only as dots.
+// One import, no global styles or globals; ids and classes are namespaced `illust-s7`.
+//
+//   import IllustS7 from "../proposal/illust-s7/IllustS7.astro";
+//   <IllustS7 />
+//
+// It fills its container's width at 4:3 (up to `--illust-s7-max`, 600px by default), takes the page's text colour
+// for the key plate and `--butler-ink-blue` / `--butler-ink-pink` for the inks, and has no background of its own.
+// It runs only while on screen and shows its resting frame (signed in, vault shut, key put away) under
+// prefers-reduced-motion. A page that reveals the section itself can hold it until then, as with sections 1 and 5:
+//   import { mounted } from "../proposal/illust-shared/mount";
+//   mounted.get(element)?.hold(0);   // …and .release() when the section is shown
+interface Props {
+  class?: string;
+  /** Leave out when the illustration is decoration beside text that already says it. */
+  label?: string;
+}
+
+const { class: className, label } = Astro.props;
+---
+
+<div aria-hidden={label ? undefined : "true"} aria-label={label} class:list={["illust-s7", className]} data-illust-s7 role={label ? "img" : undefined}>
+  <canvas data-plate="blue"></canvas>
+  <canvas data-plate="pink"></canvas>
+  <canvas data-plate="key"></canvas>
+</div>
+
+<style>
+  .illust-s7 {
+    --illust-blue: var(--butler-ink-blue, rgb(0 120 191));
+    --illust-pink: var(--butler-ink-pink, rgb(255 72 176));
+    position: relative;
+    width: 100%;
+    max-width: var(--illust-s7-max, 600px);
+    aspect-ratio: 4 / 3;
+    margin-inline: auto;
+    color: var(--color-text-primary, CanvasText);
+    contain: layout style;
+    pointer-events: none;
+  }
+
+  .illust-s7 canvas {
+    position: absolute;
+    inset: 0;
+    display: block;
+    width: 100%;
+    height: 100%;
+  }
+
+  /* The pink plate is printed lighter over the blue one, as on the rest of the page: their overlap reads violet. */
+  .illust-s7 canvas[data-plate="pink"] {
+    opacity: 0.6;
+  }
+</style>
+
+<script>
+  import { mount } from "../illust-shared/mount";
+  import { scene } from "./scene";
+
+  for (const root of document.querySelectorAll<HTMLElement>("[data-illust-s7]:not([data-ready])")) mount(root, scene, { width: 600, height: 450 });
+</script>

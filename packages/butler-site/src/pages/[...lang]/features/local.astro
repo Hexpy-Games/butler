@@ -1,0 +1,102 @@
+---
+import { langOf, langPaths, pick } from "../../../home/lang";
+
+export const getStaticPaths = langPaths;
+const lang = langOf(Astro.params.lang);
+const t = pick(lang);
+// Round 35: /features/local/ on the section system (선언 → 타일 → 먹 선언 → 타일).
+// Copy is the approved page's, laid out anew; nothing is reworded. The operating-system table became three tiles
+// with the same cells. Facts: origin/main d1fdd9b07c (verified 2026-11-26).
+import Page34 from "../../../home/round34/Page34.astro";
+import Footnotes from "../../../home/features/v2/Footnotes.astro";
+import { LocalScreen } from "../../../home/features/local/LocalScreens";
+import { featureHref } from "../../../home/features/features";
+import { ModelsScreen } from "../../../home/features/models/ModelsScreens";
+import { MemoryScreen } from "../../../home/features/memory/MemoryScreens";
+import IllustS1 from "../../../home/illust-s1/IllustS1.astro";
+import "../../../home/features/models/models.css";
+
+const base = import.meta.env.BASE_URL;
+const models = featureHref(base, "models");
+const security = featureHref(base, "security");
+---
+<Page34 lang={lang} slug="local">
+  <header class="r-hero">
+    <p class="r-eyebrow">{t("내 컴퓨터에서 일하기", "Working on your computer")}</p>
+    <h1 class="r-mega">{t("내 데이터는", "Your data stays")}<br />{t("내 컴퓨터에.", "on your computer.")}</h1>
+    <p class="r-lede">{t("대화와 기억, 파일, 지침, 예약 작업은 이 컴퓨터에 저장됩니다. 버틀러 서버로 기본으로 보내는 것은 없습니다.", "Chats, memories, files, instructions and schedules are stored on this computer. Nothing is sent to Butler's servers by default.")}</p>
+    <div class="r-hero-illust"><IllustS1 /></div>
+  </header>
+
+  <section class="r-band" data-tone="tint">
+    <div class="r-in">
+      <div class="r-bento" data-phone="swipe">
+        <article class="r-tile" data-span="7" id="local-model">
+          <h2>{t("로컬 모델이라면, 대화도 이 컴퓨터 안에서.", "With a local model, your chats stay on this computer too.")}</h2>
+          <p class="r-tile-sub">{t("답을 만드는 모델이 이 컴퓨터에 있으면, 대화가 밖으로 나갈 일이 없습니다.", "When the model that writes the answers is on this computer, your chats have no reason to leave it.")}</p>
+          <p>{t("AI에게 한 말은 답을 만드는 모델로 전달됩니다. 클라우드 모델은 다른 회사의 서버에 있어서 대화가 그곳까지 갑니다. Ollama 같은 프로그램으로 이 컴퓨터에서 실행하는 로컬 모델에 버틀러를 연결하면, 질문과 답이 이 컴퓨터 안에서만 오갑니다.", "What you say to an AI goes to the model that writes the answer. A cloud model lives on another company's servers, so your chat travels there. Connect Butler to a local model running on this computer in a program like Ollama, and questions and answers move only inside this computer.")}</p>
+          <p>{t("매일 새벽의 기억 정리는 따로 고르지 않으면 대화 모델이 맡습니다. 그 모델이 로컬 모델이면 정리도 이 컴퓨터 안에서 끝납니다.", "The nightly memory tidy-up is done by the chat model unless you pick another. If that model is local, the tidy-up finishes on this computer too.")}</p>
+          <p><a href={models}>{t("모델 연결 더 보기", "More about connecting models")}</a></p>
+          <div class="r-tile-visual" data-desk><div class="r-desk" data-at="left"><ModelsScreen client:only="react" kind="picker" /></div></div>
+        </article>
+        <article class="r-tile" data-span="5" id="memory">
+          <h2>{t("이 컴퓨터에서 만들어지는 기억.", "Memory made on this computer.")}</h2>
+          <p class="r-tile-sub">{t("기억을 뜻으로 찾을 수 있게 바꾸는 일까지 이 컴퓨터가 맡습니다.", "Even turning memories into something searchable by meaning happens on this computer.")}</p>
+          <p>{t("버틀러는 낱말이 달라도 뜻이 가까운 기억을 찾아냅니다. 그러려면 기억한 글을 뜻을 견줄 수 있는 숫자로 바꿔 두어야 합니다. 이 변환은 이 컴퓨터에서 실행하는 기억 모델이 하고, 변환하려고 기억한 내용을 다른 서버에 보내지 않습니다.", "Butler finds memories that are close in meaning even when the words differ. For that, remembered text has to be turned into numbers whose meanings can be compared. A memory model running on this computer does that conversion, and nothing you remembered is sent to another server to do it.")}</p>
+          <p>{t("기억과 프로필, 변환한 결과도 이 컴퓨터에 저장합니다. 기억 모델 파일은 기억을 켤 때만 내려받습니다.", "Memories, your profile and the converted results are stored on this computer as well. The memory model file is downloaded only when you turn memory on.")}</p>
+          <div class="r-tile-visual" data-desk><div class="r-desk" data-at="right"><MemoryScreen client:only="react" kind="chat" /></div></div>
+        </article>
+        <article class="r-tile r-tile-row" data-span="12" id="files">
+          <div>
+            <h2>{t("버틀러 서버에 쌓이지 않는 대화와 파일.", "Chats and files that don't pile up on Butler's servers.")}</h2>
+            <p class="r-tile-sub">{t("저장하는 곳이 이 컴퓨터의 폴더라서, 지우는 일도 내 손에서 끝납니다.", "They are stored in a folder on this computer, so deleting them is in your hands too.")}</p>
+            <p>{t("대화와 대화 기록, 파일과 서랍의 결과물은 이 컴퓨터의 데이터 폴더(~/.butler)에 있습니다. 지침과 스킬, 예약 작업, 브라우저 방문 기록 색인도 이 컴퓨터에 저장합니다.", "Chats and their history, files and the results in your Library live in this computer's data folder (~/.butler). Instructions, skills, schedules and the browser history index are stored on this computer too.")}<sup>1</sup></p>
+            <p>{t("설정의 '모든 데이터 지우기'를 누르면 채팅부터 기억까지 전부 지워집니다.", "Press 'Erase all data' in Settings and everything from chats to memory is erased.")}</p>
+            <p>{t("비밀번호와 API 키는 금고에 보관합니다.", "Passwords and API keys are kept in the vault.")} <a href={security}>{t("버틀러 금고와 보안 더 보기", "More about Butler Vault and security")}</a></p>
+          </div>
+          <div class="r-tile-visual" data-desk><div class="r-desk" data-at="low"><LocalScreen client:only="react" kind="reset" /></div></div>
+        </article>
+      </div>
+    </div>
+  </section>
+
+  <section class="r-band" data-tone="night" id="no-analytics">
+    <div class="r-in">
+      <h2 class="r-mega">{t("사용 기록을", "An app that doesn't collect")}<br />{t("모으지 않는 앱.", "how you use it.")}</h2>
+      <div class="r-captions" style="margin-top: clamp(32px, 6vh, 72px)">
+        <p class="r-lead"><b>{t("사용 통계, 분석, 오류 보고를 보내는 코드가 버틀러에 없습니다.", "Butler has no code that sends usage statistics, analytics or error reports.")}</b></p>
+        <p class="r-lead">{t("앱 화면이 연결하는 곳도 이 컴퓨터 안의 버틀러로 제한되어 있습니다. 버틀러는 오픈소스여서, 이 내용을 코드에서 직접 확인할 수 있습니다.", "The app's screens connect only to the Butler inside this computer. Butler is open source, so you can check this in the code yourself.")}</p>
+      </div>
+    </div>
+  </section>
+
+  <section class="r-sec" id="sandbox">
+    <div class="r-sec-head">
+      <h2 class="r-big">{t("알아서 진행할 수 있는 이유.", "Why it can run on Auto.")}</h2>
+      <p class="r-lead">{t("명령이 넘지 못하는 선은 운영체제가 지킵니다.", "The operating system guards the line commands cannot cross.")}</p>
+    </div>
+    <div class="r-captions">
+      <p class="r-lead">{t("'알아서 진행'에서는 파일을 바꾸는 명령을 운영체제의 격리 기능 안에서 실행합니다. 허용한 폴더 밖에 파일을 쓰거나 네트워크에 연결하려 하면 운영체제가 막습니다. 모델이 잘못 판단한 명령이어도 그 밖의 파일은 바뀌지 않습니다.", "On 'Auto', commands that change files run inside the operating system's sandbox. If one tries to write outside the allowed folders or reach the network, the operating system blocks it. Even when the model gets a command wrong, files outside stay untouched.")}</p>
+      <p class="r-lead">{t("격리를 끄면 실행 전에 확인합니다. 막는 범위는 운영체제마다 다릅니다.", "With the sandbox off, Butler asks before running. What is blocked differs by operating system.")}</p>
+    </div>
+    <!-- The approved table's cells, one tile per operating system. -->
+    <div class="r-bento" data-phone="swipe" style="margin-top: clamp(28px, 5vh, 56px)">
+      <article class="r-tile">
+        <h3>macOS</h3>
+        <dl class="r-facts"><dt>{t("쓰기", "Writes")}</dt><dd>{t("허용한 폴더 밖은 막음", "Blocked outside allowed folders")}</dd><dt>{t("네트워크", "Network")}</dt><dd>{t("막음", "Blocked")}</dd><dt>{t("비밀 파일 읽기", "Reading secret files")}</dt><dd>{t("막음", "Blocked")}<small>{t("~/.ssh, ~/.aws 등", "~/.ssh, ~/.aws and others")}</small></dd></dl>
+      </article>
+      <article class="r-tile">
+        <h3>Linux</h3>
+        <dl class="r-facts"><dt>{t("쓰기", "Writes")}</dt><dd>{t("프로젝트 안으로 제한", "Limited to the project")}</dd><dt>{t("네트워크", "Network")}</dt><dd>{t("막음", "Blocked")}</dd><dt>{t("비밀 파일 읽기", "Reading secret files")}</dt><dd>—</dd></dl>
+      </article>
+      <article class="r-tile">
+        <h3>Windows</h3>
+        <dl class="r-facts"><dt>{t("쓰기", "Writes")}</dt><dd>{t("프로젝트 폴더와 지정한 경로만", "Only the project folder and the paths you name")}</dd><dt>{t("네트워크", "Network")}</dt><dd>{t("막음", "Blocked")}<small>{t("들어오고 나가는 연결, 루프백 포함", "Inbound and outbound, loopback included")}</small></dd><dt>{t("비밀 파일 읽기", "Reading secret files")}</dt><dd>{t("막지 않음", "Not blocked")}<small>{t("읽기만 하는 명령은 실행 전에 확인. 데스크톱에 로그인한 세션 필요", "Read-only commands are confirmed before running. Needs a session signed in to the desktop")}</small></dd></dl>
+      </article>
+    </div>
+  </section>
+
+  <div class="r-foot f2-foot-notes">
+    <Footnotes items={[t("온라인 프로젝트, Plus 게시, 클라우드 백업 같은 온라인 서비스를 쓰면 해당 데이터는 버틀러 클라우드 서버에 저장됩니다. 클라우드 백업은 기기에서 암호화한 뒤 저장합니다.", "If you use online services such as online projects, Plus publishing or cloud backup, that data is stored on Butler's cloud servers. Cloud backups are encrypted on your device before they are stored.")]} />
+  </div>
+</Page34>

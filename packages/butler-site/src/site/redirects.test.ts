@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { isManualPage, redirectScript } from "./redirects";
+import { inSitemap, isIntroPage, isManualPage, redirectScript } from "./redirects";
 
 describe("redirectScript", () => {
   function run(script: string, hash: string): string | undefined {
@@ -31,5 +31,27 @@ describe("isManualPage", () => {
     expect(isManualPage("https://butler.hexpy.games/docs/", "/")).toBe(false);
     expect(isManualPage("https://butler.hexpy.games/docs/models/cloud/", "/")).toBe(false);
     expect(isManualPage("https://butler.hexpy.games/helper/", "/")).toBe(false);
+  });
+});
+
+describe("isIntroPage", () => {
+  test("the root and feature pages, in both languages", () => {
+    expect(isIntroPage("https://butler.hexpy.games/", "/")).toBe(true);
+    expect(isIntroPage("https://butler.hexpy.games/en/", "/")).toBe(true);
+    expect(isIntroPage("https://butler.hexpy.games/features/browser/", "/")).toBe(true);
+    expect(isIntroPage("https://butler.hexpy.games/en/features/browser/", "/")).toBe(true);
+    expect(isIntroPage("http://localhost:4321/preview/en/", "/preview/")).toBe(true);
+  });
+
+  test("nothing else", () => {
+    expect(isIntroPage("https://butler.hexpy.games/help/", "/")).toBe(false);
+    expect(isIntroPage("https://butler.hexpy.games/docs/", "/")).toBe(false);
+    expect(isIntroPage("https://butler.hexpy.games/privacy/", "/")).toBe(false);
+  });
+
+  test("the sitemap holds intro and manual pages, not the old /docs/ redirects", () => {
+    expect(inSitemap("https://butler.hexpy.games/", "/")).toBe(true);
+    expect(inSitemap("https://butler.hexpy.games/en/help/models/cloud/", "/")).toBe(true);
+    expect(inSitemap("https://butler.hexpy.games/docs/models/cloud/", "/")).toBe(false);
   });
 });

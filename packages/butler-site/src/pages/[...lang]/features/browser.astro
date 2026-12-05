@@ -1,0 +1,106 @@
+---
+import { langOf, langPaths, pick } from "../../../home/lang";
+
+export const getStaticPaths = langPaths;
+const lang = langOf(Astro.params.lang);
+const t = pick(lang);
+// Round 35: /features/browser/ on the new section system. Signature: 무대.
+// Copy is the approved page's (features/browser.astro) laid out anew. The luggage and museum scenes are out (owner,
+// 2026-12-05). The scene is the 갈비찜 case in the owner's order (request, question card, "4명", search, recipe
+// blocks): see features/browser/recipe.ts. Its answer is demo content until the real app's answer replaces it, and
+// the photos are generated pictures (recipe.ts), so nothing is credited.
+// Owner 2026-12-06: the top is the main page's browser section (its title, lede and the star scene), and the lamp
+// scenes are replaced: 제어권 → DriveSim (갈비찜), 가리키기 → the star scene held at the pick, 진행 상황 → the 갈비찜 window's
+// top right while 버틀러's tabs show beside the conversation.
+import Page34 from "../../../home/round34/Page34.astro";
+import Footnotes from "../../../home/features/v2/Footnotes.astro";
+import { featureHref } from "../../../home/features/features";
+import { DriveStill } from "../../../home/features/browser/DriveSim";
+import { StarShot, StarStill } from "../../../home/features/browser/StarSim";
+import { RecipeShot } from "../../../home/features/browser/RecipeSim";
+import "../../../home/features/browser/browser.css";
+
+const security = featureHref(import.meta.env.BASE_URL, "security");
+---
+<Page34 lang={lang} slug="browser">
+  <!-- 무대: the whole first screen is the band; the window hangs out of it. -->
+  <section class="r-band r-stage" data-align="center" style="padding-top: clamp(56px, 10vh, 120px)">
+    <div class="r-in">
+      <p class="r-eyebrow">{t("버틀러 브라우저", "Butler Browser")}</p>
+      <h1 class="s-title r-big">{t("백문이 불여일견,", "Seeing is believing:")}<br />{t("버틀러 브라우저.", "Butler Browser.")}</h1>
+      <p class="s-text">{t("버틀러 브라우저에서 웹사이트를 둘러보고, 버틀러에게 조작을 맡기고, 같은 화면을 보며 이야기합니다. 지금 보고 있는 것을 가리켜서 바로 물어봅니다.", "Browse the web in Butler Browser, let Butler drive it, and talk while you both look at the same screen. Point at what you are looking at and ask right away.")}</p>
+      <div class="r-stage-desk"><StarShot client:only="react" /></div>
+    </div>
+  </section>
+
+  <!-- 고정 장면: the tab under 버틀러's hand holds still; who has the tab is the story. -->
+  <section class="r-sec" id="drive">
+    <div class="r-sec-head">
+      <!-- Owner 2026-12-05: "제어권은 언제나 나에게" (said of this fact when it sat in the security section). -->
+      <h2 class="r-big">{t("제어권은 언제나 나에게.", "Control is always yours.")}</h2>
+      <p class="r-lead">{t("버틀러가 탭을 다루는 동안 '버틀러가 조작 중'이 표시되고, '직접 조작'을 누르면 바로 넘겨받습니다.", "While Butler works a tab it shows 'Butler is browsing', and pressing 'Take over' hands it to you at once.")}</p>
+    </div>
+    <div class="r-pin" data-pin="drive" data-static>
+      <div class="r-pin-visual"><DriveStill client:only="react" /></div>
+      <ol class="r-pin-steps">
+        <li class="r-pin-step"><p>{t("버틀러의 포인터가 지금 어디를 보는지 페이지 위에 보여 줍니다.", "Butler's pointer shows on the page where it is looking right now.")}</p></li>
+        <li class="r-pin-step"><p>{t("버틀러가 동작을 실행하는 중에는 내 클릭과 키 입력이 그 페이지에 들어가지 않습니다.", "While Butler is carrying out an action, your clicks and keystrokes do not reach that page.")}</p></li>
+        <li class="r-pin-step"><p>{t("동작과 동작 사이에 클릭하거나 키를 누르면 그 탭을 내가 이어받습니다. 버틀러가 할 수 없는 단계가 나오면 먼저 탭을 넘겨줍니다.", "Click or press a key between actions and the tab is yours. When a step comes up that Butler cannot do, it hands the tab over first.")}</p></li>
+        <li class="r-pin-step"><p>{t("버틀러 브라우저를 조종하는 것은 버틀러뿐입니다. 다른 프로그램이 끼어들어 조종할 길은 열어 두지 않습니다.", "Only Butler drives Butler Browser. No way is left open for another program to step in and drive it.")}</p></li>
+      </ol>
+    </div>
+  </section>
+
+  <!-- 타일: two ways the page and the conversation meet. -->
+  <section class="r-band" data-tone="tint">
+    <div class="r-in">
+      <div class="r-bento" data-phone="swipe">
+        <article class="r-tile" data-span="8" id="pick">
+          <h3>{t("설명 대신 가리키기.", "Point instead of explaining.")}</h3>
+          <p class="r-tile-sub">{t("페이지에서 고른 부분이 이미지와 글로 함께 넘어가서, 어디를 말하는지 설명할 필요가 없습니다.", "The part you pick on the page is handed over as both image and text, so there is no need to explain which part you mean.")}</p>
+          <p>{t("사진, 표, 문단 무엇이든 골라 대화로 끌어다 놓습니다. 위아래 화살표 키로 범위를 넓히거나 좁히고, 여러 부분을 함께 넘깁니다. 서랍에 놓으면 스크랩으로 저장합니다.", "Pick anything, a photo, a table or a paragraph, and drag it into the chat. Widen or narrow the selection with the up and down arrow keys, and hand over several parts together. Drop it on the Library to save it as a scrap.")}</p>
+          <div class="r-tile-visual"><StarStill at={5600} client:only="react" /></div>
+        </article>
+        <article class="r-tile" data-span="4" id="rail">
+          <h3>{t("닫아 둬도 보이는 진행 상황.", "Progress you can see with the browser closed.")}</h3>
+          <p class="r-tile-sub">{t("브라우저 영역을 닫아 두어도, 버틀러가 다루는 탭이 대화 옆에 실시간 카드로 보입니다.", "Even with the browser pane closed, the tabs Butler is working in show beside the chat as live cards.")}</p>
+          <p>{t("확인이 필요한 탭이 맨 위에 오고, 카드를 누르면 브라우저가 그 탭으로 열립니다. 내 탭은 여기에 나오지 않습니다.", "Tabs that need you come first, and pressing a card opens the browser on that tab. Your own tabs do not appear here.")}</p>
+          <p>{t("지나간 일은 방문 기록에서 '버틀러가 방문'만 골라 보고 지웁니다.", "For what has passed, filter History by 'Visited by Butler' to review and clear it.")}</p>
+          <div class="r-tile-visual" data-desk><div class="r-desk b-corner-desk" data-at="right"><div class="b-corner"><div class="s-shot f-shot"><RecipeShot at={16400} client:only="react" still /></div></div></div></div>
+        </article>
+      </div>
+    </div>
+  </section>
+
+  <!-- 조용한 쌍: the result, once the new scene is recorded. -->
+  <section class="r-sec" id="result">
+    <div class="r-two" style="align-items: center; margin-top: 0">
+      <div>
+        <h2 class="r-mid">{t("다시 정리할 필요 없는 결과.", "Results that need no tidying up.")}</h2>
+        <p class="r-lead" style="margin-top: 14px"><b>{t("찾은 결과는 사진 카드와 표로 대화에 돌아옵니다.", "What Butler finds comes back to the chat as photo cards and tables.")}</b></p>
+      </div>
+      <div class="r-tile-visual" data-desk style="padding-top: 0"><div class="r-desk" data-at="right"><div class="s-shot f-shot"><RecipeShot client:only="react" still /></div></div></div>
+    </div>
+  </section>
+
+  <!-- 먹: the promise about sign-ins, at statement size on the night band. -->
+  <section class="r-band" data-tone="night" id="signin">
+    <div class="r-in">
+      <h2 class="r-mega">{t("비밀번호를", "Passwords")}<br />{t("모델이 모르게.", "the model never learns.")}</h2>
+      <div class="r-captions" style="margin-top: clamp(32px, 6vh, 72px)">
+        <p class="r-lead"><b>{t("버틀러가 연 탭은 로그아웃 상태로 시작하고, 내 로그인은 사이트마다 허락해야 씁니다.", "Tabs Butler opens start signed out, and it uses your logins only on the sites you allow.")}</b> {t("브라우저를 맡겨도 로그인해 둔 계정이 함께 넘어가지 않습니다. 내 탭은 내 로그인 상태 그대로이고, 버틀러의 탭은 따로 시작합니다.", "Handing over the browser does not hand over the accounts you are signed in to. Your tabs keep your sign-ins, and Butler's tabs start apart from them.")}</p>
+        <p class="r-lead">{t("저장한 로그인과 카드는 브라우저가 금고에서 꺼내 입력란에 넣습니다. AI가 읽는 화면에서 비밀번호 칸과 금고가 채운 칸은 빠지고, 스크린샷에서는 가려집니다.", "The browser takes saved logins and cards from the vault and puts them in the fields. Password fields and fields the vault filled are left out of the screen the AI reads, and are masked in screenshots.")} <a href={security} style="color: inherit; text-underline-offset: 4px">{t("버틀러 금고와 보안 더 보기", "More about Butler Vault and security")}</a></p>
+      </div>
+    </div>
+  </section>
+
+  <div class="r-foot">
+    <Footnotes
+      items={[
+        t("브라우저는 데스크톱 앱에만 있습니다.", "The browser is in the desktop app only."),
+        t("2단계 인증, 패스키, 자동입력 방지, 보안 키패드는 직접 처리합니다. 버틀러는 탭을 넘겨주고 기다립니다.", "Two-step verification, passkeys, CAPTCHAs and secure keypads are yours to handle. Butler hands over the tab and waits."),
+        t("버틀러가 받는 파일은 대화의 작업 폴더에 저장하고, 파일당 100MB, 대화당 500MB까지 받습니다.", "Files Butler downloads are saved to the chat's working folder, up to 100 MB per file and 500 MB per chat."),
+      ]}
+    />
+  </div>
+</Page34>

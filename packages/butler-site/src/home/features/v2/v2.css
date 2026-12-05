@@ -1,0 +1,147 @@
+/* The feature page template (FeaturePage.astro). The main page's paper, inks, headline
+   face and buttons (round22); this file adds the page's own rhythm: a meaning headline per section, the line that
+   carries it, the body, hairlines between sections. Nothing moves on its own. */
+.f2 {
+  --f2-measure: 1120px;
+}
+
+.f2 > * {
+  box-sizing: border-box;
+  max-width: var(--f2-measure);
+  margin-inline: auto;
+  padding-inline: 24px;
+}
+
+.f2 a:focus-visible {
+  outline: 2px solid var(--s-ink);
+  outline-offset: 4px;
+  border-radius: 4px;
+}
+
+/* The hero statement. */
+.f2-hero {
+  display: grid;
+  justify-items: center;
+  padding-block: clamp(44px, 8vh, 88px) 0;
+  text-align: center;
+}
+
+.f2-eyebrow {
+  margin: 0 0 14px;
+  color: var(--s-blue);
+  font: 650 15px / 1.3 var(--font-body);
+}
+
+.f2-h1,
+.f2-h2 {
+  margin: 0;
+  font-family: var(--s-headline);
+  font-weight: 800;
+  word-break: keep-all;
+  text-wrap: balance;
+}
+
+.f2-h1 {
+  max-width: 15em;
+  font-size: clamp(36px, 5.4vw, 66px);
+  line-height: 1.16;
+  letter-spacing: -0.024em;
+}
+
+.f2-h2 {
+  font-size: clamp(26px, 3.2vw, 40px);
+  line-height: 1.24;
+  letter-spacing: -0.02em;
+}
+
+.f2-lede {
+  max-width: 34em;
+  margin: clamp(16px, 2.4vh, 24px) 0 0;
+  color: var(--s-soft);
+  font: 500 clamp(17px, 1.5vw, 20px) / 1.65 var(--font-body);
+  word-break: keep-all;
+}
+
+.f2-hero-visual {
+  width: min(100%, 760px);
+  margin-top: clamp(32px, 6vh, 64px);
+  --illust-s1-max: 100%;
+  --illust-s5-max: 100%;
+  --illust-s7-max: 100%;
+}
+
+.f2-hero-visual:empty { display: none; }
+
+/* Feature blocks: words beside one visual, alternating sides. */
+.f2-sections { display: grid; gap: 0; margin-top: clamp(48px, 9vh, 104px); }
+
+.f2-block {
+  display: grid;
+  grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr);
+  align-items: center;
+  gap: clamp(28px, 5vw, 72px);
+  padding-block: clamp(44px, 8vh, 88px);
+  border-top: 1px solid var(--s-line);
+}
+
+.f2-block[data-flip] .f2-words { order: 2; }
+.f2-block[data-solo] { grid-template-columns: minmax(0, 1fr); }
+.f2-block[data-solo] .f2-words { max-width: 46em; }
+
+.f2-sub-line {
+  margin: 14px 0 0;
+  color: var(--s-ink);
+  font: 650 clamp(17px, 1.4vw, 19px) / 1.5 var(--font-body);
+  word-break: keep-all;
+}
+
+.f2-body p,
+.f2-body li {
+  color: var(--s-soft);
+  font: 500 16.5px / 1.75 var(--font-body);
+  word-break: keep-all;
+}
+
+.f2-body p { margin: 12px 0 0; }
+.f2-body ul { margin: 12px 0 0; padding-left: 1.1em; }
+.f2-body a { color: var(--s-ink); text-decoration: underline; text-underline-offset: 4px; }
+.f2-body sup { font-size: 0.7em; line-height: 0; }
+
+.f2-visual { min-width: 0; }
+.f2-visual astro-island { display: block; }
+
+/* Footnotes. */
+.f2-notes { padding-block: 8px clamp(32px, 6vh, 56px); }
+.f2-notes ol { display: grid; gap: 6px; margin: 0; padding-left: 1.4em; color: var(--s-soft); font: 500 12.5px / 1.65 var(--font-body); word-break: keep-all; }
+
+/* Next feature and download. */
+.f2-next { padding-block: clamp(40px, 7vh, 72px) 0; }
+
+.f2-next a {
+  display: grid;
+  gap: 8px;
+  padding: clamp(24px, 4vw, 40px);
+  border: 1px solid var(--s-line);
+  border-radius: 26px;
+  background: var(--s-paper, var(--surface));
+  color: var(--s-ink);
+  text-decoration: none;
+}
+
+.f2-next a:hover .f2-next-title { text-decoration: underline; text-underline-offset: 6px; }
+.f2-next-label { color: var(--s-soft); font: 600 14px / 1.4 var(--font-body); }
+.f2-next-title { font: 800 clamp(22px, 2.6vw, 32px) / 1.3 var(--s-headline); word-break: keep-all; }
+
+.f2-get { display: grid; justify-items: center; padding-block: clamp(64px, 12vh, 120px) clamp(32px, 6vh, 56px); text-align: center; }
+.f2-get-note { margin: 14px 0 0; color: var(--s-soft); font: 500 16px / 1.6 var(--font-body); }
+.f2-get-buttons { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; margin-top: 24px; }
+.f2-get-links { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px 18px; margin-top: 18px; }
+.f2-get-links a { color: var(--s-soft); font: 600 14px / 1.4 var(--font-body); text-decoration: none; }
+
+/* A narrow screen: one column; visuals follow the words. */
+@media (width <= 760px) {
+  .f2 > * { padding-inline: 20px; }
+  .f2-block,
+  .f2-block[data-flip] { grid-template-columns: minmax(0, 1fr); }
+  .f2-block[data-flip] .f2-words { order: 0; }
+}

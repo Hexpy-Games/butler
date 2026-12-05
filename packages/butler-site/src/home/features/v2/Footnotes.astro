@@ -1,0 +1,11 @@
+---
+// The page's footnotes, Apple style: numbered, short, period-ended, small type.
+interface Props {
+  items: readonly string[];
+}
+
+const { items } = Astro.props;
+---
+<aside aria-label={Astro.params.lang === "en" ? "Footnotes" : "각주"} class="f2-notes">
+  <ol>{items.map((text) => <li>{text}</li>)}</ol>
+</aside>

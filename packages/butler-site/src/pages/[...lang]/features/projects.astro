@@ -1,0 +1,94 @@
+---
+import { langOf, langPaths, pick } from "../../../home/lang";
+
+export const getStaticPaths = langPaths;
+const lang = langOf(Astro.params.lang);
+const t = pick(lang);
+// Round 35: /features/projects/ on the new section system. Signature: 고정 장면.
+// Copy is the approved page's (features/projects.astro) laid out anew; new or split lines are marked NEW for the fact pass.
+import Page34 from "../../../home/round34/Page34.astro";
+import Footnotes from "../../../home/features/v2/Footnotes.astro";
+import { ProjectScreen } from "../../../home/features/projects/ProjectScreens";
+import { AutoBoard } from "../../../home/round34/AutoScene";
+import "../../../home/features/projects/projects.css";
+---
+<Page34 lang={lang} slug="projects">
+  <!-- 선언 + 무대: the page's name at poster size, then the board at full width on a tinted band. -->
+  <header class="r-hero">
+    <p class="r-eyebrow">{t("프로젝트 관리", "Project management")}</p>
+    <!-- Owner 2026-12-05 (second note): "캐논으로 진두지휘"; the paragraph is the owner's own (spacing corrected). -->
+    <h1 class="r-mega">{t("캐논으로 진두지휘.", "Run the show with Canon.")}</h1>
+    <p class="r-lede">{t("버틀러와 함께라면 프로젝트 관리도 문제없죠. 프로젝트 캐논에 계획을 만들고 과제를 등록하세요. 버틀러가 과제를 수행하고 변경 사항은 보드에 바로 반영됩니다. 어떤 일을 하고 있는지, 무엇이 남았는지 더 이상 잃어버리지 마세요.", "Project management is no trouble with Butler. Make a plan in the project's Canon and add epics. Butler works through them, and every change shows on the board right away. Never lose track of what is in progress or what is left.")}</p>
+  </header>
+
+  <!-- 꽉 찬 장면 (owner 2026-12-05): the board at full width, playing by itself; who moves the card is listed under it,
+       and the line the board is showing is marked. -->
+  <section class="r-sec" data-pin="board" id="board" style="padding-top: 0">
+    <div class="r-play" data-zoom="board-projects" style="margin-top: 0"><div class="r-desk"><div class="s-shot f-shot" data-kind="board"><AutoBoard beats={["board", "doing", "review", "done"]} client:only="react" end="counted" from="board" pin="board" /></div></div></div>
+  </section>
+  <!-- Owner 2026-12-06: the same four points as the main page; the board is not described again in words. They sit
+       outside the playing scene, so its beats do not mark them. -->
+  <section class="r-sec" style="padding-top: 0">
+    <ul class="r-points" style="margin-top: 0">
+      <li class="r-point"><b>{t("한눈에 들어오는 과제들.", "Every epic at a glance.")}</b><p>{t("계획의 과제가 어디까지 왔는지 보드 한 장에서 살핍니다. 무엇이 진행 중이고 어디가 막혔는지 대화를 하나씩 열어 보지 않아도 됩니다.", "See how far each epic in the plan has come on a single board. No need to open chats one by one to learn what is in progress and what is blocked.")}</p></li>
+      <li class="r-point"><b>{t("언제나 최신 상태.", "Always up to date.")}</b><p>{t("버틀러가 과제를 맡으면 알아서 상태를 업데이트하며 진행합니다.", "When Butler takes an epic, it updates the status by itself as it goes.")}</p></li>
+      <li class="r-point"><b>{t("순서대로 알아서 척척.", "One after another, in order.")}</b><p>{t("버틀러는 캐논의 계획에 등록된 과제들을 순차적으로 진행할 수 있습니다.", "Butler works through the epics in a Canon plan in sequence.")}</p></li>
+      <li class="r-point"><b>{t("다른 도구와 협력하기.", "Working with your other tools.")}</b><p>{t("Canon MCP를 사용하면 Codex, Claude Code, Antigravity와 같은 외부 에이전트 도구에서도 과제를 읽고 진행할 수 있습니다.", "With Canon MCP, outside agent tools such as Codex, Claude Code and Antigravity read the epics and work on them too.")}</p></li>
+    </ul>
+  </section>
+
+  <!-- 타일: three decisions that stay mine, one screen each. -->
+  <section class="r-band" data-tone="tint">
+    <div class="r-in">
+      <div class="r-bento" data-phone="swipe">
+        <article class="r-tile" data-span="7" id="draft">
+          <h3>{t("결정은 내가 하는 업무 분담.", "Shared work, with the decisions left to you.")}</h3>
+          <p class="r-tile-sub">{t("버틀러가 과제로 나눠 등록하고, 권한 단계에 따라 먼저 초안 카드로 묻습니다.", "Butler splits the work into epics and adds them, asking first with a draft card depending on the permission level.")}</p>
+          <p>{t("카드에는 어디에 등록할지와 과제마다 할 일이 적혀 있습니다. 취소하면 아무것도 바뀌지 않습니다. 과제를 고치거나 지울 때도 같은 카드로 확인합니다.", "The card states where the epics will be added and what each one is to do. Cancel, and nothing changes. Editing or deleting an epic is confirmed with the same card.")}</p>
+          <div class="r-tile-visual" data-desk><div class="r-desk" data-at="left"><ProjectScreen client:only="react" kind="draft" /></div></div>
+        </article>
+        <article class="r-tile" data-span="5" id="plan">
+          <h3>{t("시작 전에 방향 맞추기.", "Agree on the direction before starting.")}</h3>
+          <p class="r-tile-sub">{t("계획 모드에서는 버틀러가 바로 작업하지 않고, 계획을 먼저 대화에 올린 뒤 결정을 기다립니다.", "In plan mode Butler does not start working right away. It posts the plan to the chat first and waits for your decision.")}</p>
+          <p>{t("수락하면 계획대로 이어 가고, 거절하면 진행하지 않습니다. 고칠 점을 직접 입력하면 계획을 다시 씁니다.", "Accept and it carries on as planned. Reject and it does not proceed. Type what should change and it rewrites the plan.")}</p>
+          <div class="r-tile-visual" data-desk><div class="r-desk" data-at="right"><ProjectScreen client:only="react" kind="plan" /></div></div>
+        </article>
+        <article class="r-tile" data-span="12" id="queue" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr)); align-items: center; gap: clamp(18px, 4vw, 56px)">
+          <div style="display: grid; gap: 10px">
+            <h3>{t("여러 과제를 맡겨 두고 기다리기.", "Hand off several epics and wait.")}</h3>
+            <p class="r-tile-sub">{t("계획의 과제를 차례로 맡기면 순서대로 진행합니다.", "Hand over a plan's epics one after another and they are worked in order.")}</p>
+            <p>{t("앞 과제가 막히면 다음 과제로 넘어가지 않고, 멈춰서 어떻게 할지 물어봅니다. 순서는 세션 정보의 '진행 순서'에서 끌어서 바꿉니다. 계획의 일을 작업자 여럿에게 나눠 맡기기도 합니다.", "If one epic is blocked, Butler does not move to the next. It stops and asks what to do. Change the order by dragging under 'Run order' in the session info. A plan's work can also be split among several workers.")}</p>
+          </div>
+          <div class="r-tile-visual" data-desk style="padding-top: 0"><div class="r-desk" data-at="low"><ProjectScreen client:only="react" kind="order" /></div></div>
+        </article>
+      </div>
+    </div>
+  </section>
+
+  <!-- 먹 + 목록: the developer chapter, quiet type on the night band. -->
+  <section class="r-band" data-tone="night" id="dev">
+    <div class="r-in">
+      <h2 class="r-big" style="max-width: 12em">{t("쓰던 개발 도구와 그대로 이어지는 프로젝트.", "Projects that connect to the developer tools you already use.")}</h2>
+      <!-- The list's lead-ins are NEW labels (nouns from the approved sentences); the sentences are the approved ones. -->
+      <ul class="r-list">
+        <!-- Owner 2026-12-06: "합치는 것은 나" is out (it named no feature: 버틀러 does not merge); Canon MCP is told here
+             (butler-agent host/mcp/canon.rs: list, get, create, edit, status, comment). -->
+        <li><b>Canon MCP.</b> {t("Codex나 Claude Code 같은 에이전트 도구에 Canon MCP를 연결하면, 그 도구가 프로젝트 캐논의 계획과 과제를 읽고, 과제를 등록하고, 상태를 바꾸고, 댓글을 남깁니다. 어느 도구가 바꿔도 같은 보드에 반영됩니다.", "Connect Canon MCP to an agent tool such as Codex or Claude Code, and that tool reads the plans and epics in the project's Canon, adds epics, changes their status and leaves comments. Whichever tool makes the change, it shows on the same board.")}</li>
+        <li><b>{t("전용 작업 폴더.", "A dedicated working folder.")}</b> {t("Git 저장소에서 새 대화를 시작할 때 전용 작업 폴더를 고르면, 버틀러가 바꾼 내용은 그 안에 머물고 내가 작업하던 폴더의 파일은 그대로 있습니다. 이 전용 폴더를 Git에서는 워크트리라고 부릅니다.", "When you start a new chat in a Git repository and choose a dedicated working folder, Butler's changes stay inside it and the files in the folder you were working in are left as they are. Git calls this dedicated folder a worktree.")}</li>
+        <li><b>{t("MCP와 스킬.", "MCP and skills.")}</b> {t("쓰던 MCP 서버를 연결하고, 일하는 방법을 스킬로 적어 두면 맞는 요청에 골라 씁니다.", "Connect the MCP servers you already use, and write down how you work as skills. Butler picks the one that fits the request.")}</li>
+        <li><b>{t("훅과 명령.", "Hooks and commands.")}</b> {t("대화를 시작할 때나 도구를 쓰기 전후에 내 명령을 실행하는 훅과, 터미널에서 쓰는 butler 명령도 있습니다.", "There are hooks that run your own command when a chat starts or before and after a tool is used, and a butler command for the terminal.")}</li>
+      </ul>
+    </div>
+  </section>
+
+  <div class="r-foot f2-foot-notes">
+    <Footnotes
+      items={[
+        t("권한이 '전체 권한'이나 '알아서 진행'이면 초안 카드 없이 과제를 등록하거나 고칩니다. 과제 삭제는 어느 권한에서도 카드로 확인합니다.", "With the permission set to 'Full access' or 'Auto', epics are added or edited without a draft card. Deleting an epic is confirmed with a card at every permission level."),
+        t("워크트리를 고른 대화에서는 버틀러가 그 워크트리 안에서 일합니다. 원래 브랜치에 합치거나 워크트리를 지우는 일은 하지 않습니다.", "In a chat where you chose a worktree, Butler works inside that worktree. It does not merge into the original branch or delete the worktree."),
+        t("개요의 '진행 상황'과 '다음으로 살펴볼 만한 일'은 프로젝트 기록을 모델이 요약한 글입니다.", "'Project status' and 'Worth exploring next' in the Overview are written by a model as a summary of the project's records."),
+        t("버틀러에서 프로젝트를 삭제해도 프로젝트 폴더는 지우지 않습니다.", "Deleting a project in Butler does not delete the project folder."),
+      ]}
+    />
+  </div>
+</Page34>

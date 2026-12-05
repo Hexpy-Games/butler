@@ -1,0 +1,81 @@
+---
+import { langOf, langPaths, pick } from "../../../home/lang";
+
+export const getStaticPaths = langPaths;
+const lang = langOf(Astro.params.lang);
+const t = pick(lang);
+// Round 35: /features/models/ on the section system (글자 롤 선언 → 타일 → 조용한 쌍 →
+// 먹 선언). Copy is the approved page's, laid out anew; nothing is reworded. Screens are the app's own (ModelsScreen).
+import Page34 from "../../../home/round34/Page34.astro";
+import Footnotes from "../../../home/features/v2/Footnotes.astro";
+import { ModelsScreen } from "../../../home/features/models/ModelsScreens";
+import "../../../home/features/models/models.css";
+---
+<Page34 lang={lang} slug="models">
+  <header class="r-hero">
+    <p class="r-eyebrow">{t("모델 연결", "Connecting models")}</p>
+    <h1 class="r-big">{t("모델은 여럿,", "Many models,")}<br />{t("버틀러는 하나.", "one Butler.")}</h1>
+    <p class="r-lede">{t("기억과 지침은 버틀러가 이 컴퓨터에 보관합니다. 로컬 모델로 바꾸든 클라우드 모델로 바꾸든 하던 일이 이어집니다.", "Butler keeps your memory and instructions on this computer. Switch to a local model or to a cloud model, and your work carries on.")}</p>
+  </header>
+  <section aria-label={t("모델과 버틀러가 보관하는 것", "The models, and what Butler keeps")} class="r-sec" style="padding-top: 0">
+    <!-- Owner 2026-12-05: the same pair as the main page, joined by the same +. -->
+    <div class="r-bento is-live" data-live data-plus>
+      <div class="r-tile" data-span="7"><span class="s-label">{t("모델", "Model")}</span><div class="s-roll r-roll"><ul><li>{t("로컬 모델", "Local models")}</li><li>ChatGPT</li><li>Claude</li><li>Gemini</li><li aria-hidden="true">{t("로컬 모델", "Local models")}</li></ul></div></div>
+      <span aria-hidden="true" class="r-plus"></span>
+      <div class="r-tile" data-span="5" data-tone="ink"><span class="s-label">{t("버틀러", "Butler")}</span><ul class="r-keep"><li>{t("기억", "Memory")}</li><li>{t("지침", "Instructions")}</li><li>{t("하던 일", "Work in progress")}</li></ul></div>
+    </div>
+  </section>
+
+  <section class="r-band" data-tone="tint">
+    <div class="r-in">
+      <div class="r-bento" data-phone="swipe">
+        <article class="r-tile" data-span="6" id="local">
+          <h2>{t("로컬 모델과도 찰떡궁합.", "A perfect match for local models.")}</h2>
+          <p class="r-tile-sub">{t("모델이 이 컴퓨터에서 실행되니, 가입할 계정도 넣을 API 키도 없습니다.", "The model runs on this computer, so there is no account to sign up for and no API key to enter.")}</p>
+          <p>{t("Ollama나 LM Studio를 켜 두면 버틀러가 이 컴퓨터에서 찾아 모델 목록을 보여 주고, 고르면 바로 연결됩니다. 모델 요청을 이 컴퓨터 안에서 처리하므로, 인터넷이 없을 때도 첫 실행에서 이 컴퓨터의 모델을 골라 시작합니다.", "Leave Ollama or LM Studio running and Butler finds it on this computer, lists its models and connects as soon as you pick one. Model requests are handled on this computer, so even without internet you can pick a model on this computer at first run and start.")}</p>
+          <div class="r-tile-visual" data-desk><div class="r-desk" data-at="left"><ModelsScreen client:only="react" kind="picker" /></div></div>
+        </article>
+        <article class="r-tile" data-span="6" id="connect">
+          <h2>{t("원하는 방법으로 모델 연결하기.", "Connect models the way you want.")}</h2>
+          <p class="r-tile-sub">{t("ChatGPT는 계정으로 로그인해 내 플랜으로 쓰고, 다른 클라우드 제공자는 API 키로 연결합니다.", "Sign in to ChatGPT with your account and use your own plan. Connect other cloud providers with an API key.")}</p>
+          <p>{t("API 키는 붙여 넣는 즉시 그 서비스에 확인하므로, 잘못 넣은 키는 그 자리에서 알게 됩니다. 저장한 키는 같은 제공자의 모델을 더할 때 다시 씁니다.", "An API key is checked with its service the moment you paste it, so a wrong key shows up on the spot. A saved key is reused when you add more models from the same provider.")}</p>
+          <p>{t("직접 띄운 모델 서버는 주소를 넣어 연결합니다. 모델은 대화마다, 예약 작업마다 따로 고릅니다.", "Connect a model server you run yourself by entering its address. Models are chosen per chat and per schedule.")}</p>
+          <div class="r-tile-visual" data-desk><div class="r-desk" data-at="right"><ModelsScreen client:only="react" kind="menu" /></div></div>
+        </article>
+      </div>
+    </div>
+  </section>
+
+  <section class="r-sec" id="fallback">
+    <div class="r-two" style="align-items: center; margin-top: 0">
+      <div>
+        <h2 class="r-mid">{t("예비 모델로 멈추지 않는 작업.", "Work that doesn't stop, thanks to fallback models.")}</h2>
+        <p class="r-lead" style="margin-top: 14px"><b>{t("모델이 응답하지 않으면 예비 모델이 같은 일을 이어받습니다.", "When a model doesn't respond, a fallback model takes over the same job.")}</b></p>
+        <div class="r-prose"><p>{t("맡겨 둔 일이 모델 장애 때문에 멈춘 채 남지 않도록, 등록한 모델 가운데 다섯 개까지 골라 이어받을 순서를 정해 둡니다. 모델이 응답하지 않으면 버틀러가 그 순서대로 넘깁니다.", "So that work you handed off isn't left stuck by a model outage, pick up to five of your registered models and set the order they take over in. When a model doesn't respond, Butler passes the job down that order.")}</p></div>
+      </div>
+      <div class="r-tile-visual" data-desk style="padding-top: 0"><div class="r-desk" data-at="low"><ModelsScreen client:only="react" kind="fallback" /></div></div>
+    </div>
+  </section>
+
+  <section class="r-band" data-tone="night" id="keeps">
+    <div class="r-in">
+      <h2 class="r-mega">{t("버틀러가", "Why Butler")}<br />{t("잊지 않는 이유.", "doesn't forget.")}</h2>
+      <div class="r-captions" style="margin-top: clamp(32px, 6vh, 72px)">
+        <p class="r-lead"><b>{t("기억과 지침은 버틀러가 갖고 있고, 모델에는 답할 때마다 필요한 만큼 보냅니다.", "Butler holds your memory and instructions, and sends the model only what each answer needs.")}</b></p>
+        <p class="r-lead">{t("지침과 대화 기억은 이 컴퓨터에 있습니다. 버틀러는 답할 때마다 지침을 먼저 읽고, 필요한 기억을 골라 모델에 함께 보냅니다. 모델을 바꿔도 달라지는 것은 답하는 모델뿐입니다.", "Instructions and chat memory are on this computer. For every answer Butler reads the instructions first, picks the memories that matter and sends them along to the model. Switch models, and the only thing that changes is the model that answers.")}</p>
+      </div>
+    </div>
+  </section>
+
+  <div class="r-foot f2-foot-notes">
+    <Footnotes
+      items={[
+        t("파일을 읽거나 웹을 찾는 일에는 모델의 도구 호출이 필요합니다. 지원하지 않는 모델은 그 일을 하지 못하고, 지원하지 않는다고 알려 줍니다.", "Reading files and searching the web need the model to support tool calls. A model without them cannot do that work, and Butler tells you so."),
+        t("직접 연결하는 서버는 OpenAI 호환 Chat Completions API를 제공해야 합니다.", "A server you connect directly must offer an OpenAI-compatible Chat Completions API."),
+        t("이미지를 첨부한 요청은 예비 모델로 넘어가지 않습니다.", "A request with an image attached is not passed to a fallback model."),
+        t("그림을 만들려면 이미지 모델과 그 모델의 API 키가 필요합니다. ChatGPT 로그인으로는 쓸 수 없습니다.", "Making pictures needs an image model and an API key for it. A ChatGPT sign-in does not cover it."),
+        t("새 모델이 지금 추론 강도를 지원하지 않으면 그 모델의 기본값을 씁니다.", "If the new model does not support the current reasoning effort, its default is used."),
+      ]}
+    />
+  </div>
+</Page34>

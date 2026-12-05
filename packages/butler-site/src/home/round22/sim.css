@@ -1,0 +1,522 @@
+/* Round 17: the simulations' own chrome and their motion vocabulary. Everything that
+   moves does so with transform or opacity; the engine only flips `data-live` and sets transforms. */
+.n-sim-frame {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  background: var(--conversation-bg, var(--surface));
+}
+
+.n-sim {
+  position: relative;
+  display: grid;
+  grid-template-rows: 42px minmax(0, 1fr);
+  overflow: hidden;
+  transform-origin: top left;
+  background: var(--conversation-bg, var(--surface));
+  color: var(--color-text-primary);
+  font-family: var(--font-body);
+  text-align: start;
+  cursor: default;
+  --n-ease: cubic-bezier(0.22, 0.61, 0.2, 1);
+}
+
+/* A state applied at once (reset, reduced-motion still). */
+.n-sim[data-instant],
+.n-sim[data-instant] * {
+  transition: none !important;
+}
+
+/* The motion vocabulary. */
+.n-fade { opacity: 0; transition: opacity 260ms linear; }
+.n-fade[data-live] { opacity: 1; }
+.n-out { opacity: 1; transition: opacity 160ms linear; }
+.n-out[data-live] { opacity: 0; }
+.n-rise { opacity: 0; transform: translate3d(0, 12px, 0); transition: opacity 340ms linear, transform 560ms var(--n-ease); }
+.n-rise[data-live] { opacity: 1; transform: none; }
+.n-pop { opacity: 0; transform: scale(0.86); transition: opacity 180ms linear, transform 340ms cubic-bezier(0.2, 1.4, 0.4, 1); }
+.n-pop[data-live] { opacity: 1; transform: none; }
+
+/* Window chrome. */
+.n-titlebar {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  padding: 0 18px 0 12px;
+  font-size: 15px;
+}
+
+/* The app's title-row buttons: 30px boxes, 16px icons (TitlebarShell). */
+.n-titlebar button { --icon-button-size: 30px; pointer-events: none; }
+.n-toggle { flex: none; margin-right: 12px; }
+
+.n-titles {
+  display: grid;
+  min-width: 0;
+}
+
+.n-titles strong {
+  grid-area: 1 / 1;
+  overflow: hidden;
+  font-weight: 620;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.n-dots { flex: none; margin-left: 8px; }
+
+.n-titlebar-end {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+  margin-left: auto;
+  padding-left: 12px;
+}
+
+/* The conversation. */
+.n-chat {
+  position: relative;
+  display: grid;
+  grid-template-rows: minmax(0, 1fr) auto;
+  min-width: 0;
+  min-height: 0;
+}
+
+.n-view {
+  position: relative;
+  overflow: hidden;
+  min-height: 0;
+}
+
+.n-view[data-up] {
+  mask-image: linear-gradient(to bottom, transparent 0, #000 26px);
+}
+
+.n-col {
+  position: absolute;
+  top: 0;
+  right: var(--n-gutter, 7%);
+  left: var(--n-gutter, 7%);
+  display: grid;
+  gap: 18px;
+  padding-bottom: 14px;
+}
+
+.n-msg {
+  min-width: 0;
+}
+
+.n-think {
+  position: absolute;
+  bottom: 12px;
+  left: var(--n-gutter, 7%);
+}
+
+/* A status line in the column (waiting for an approval, a tool running): one row, the app's own spacing above it. */
+.n-status {
+  display: flex;
+  min-width: 0;
+  padding: 6px 0 10px;
+}
+
+.n-activity {
+  justify-items: start;
+}
+
+.n-composer {
+  position: relative;
+  z-index: 2;
+  padding: 4px var(--n-gutter, 7%) 12px;
+}
+
+.n-sim[data-size="phone"] {
+  --n-gutter: 12px;
+}
+
+.n-sim[data-size="phone"] .n-composer {
+  padding: 8px 10px 12px;
+}
+
+/* A mail inside a message: who and what first, quieter than the mail itself. */
+.n-from {
+  color: var(--color-text-secondary);
+  font-size: 0.92em;
+}
+
+.n-sign {
+  margin-top: 0.2em;
+}
+
+/* Typed text over the real field. */
+.n-input {
+  position: relative;
+}
+
+.n-input-over {
+  position: absolute;
+  inset: 0;
+  box-sizing: border-box;
+  overflow: hidden;
+  pointer-events: none;
+  white-space: nowrap;
+}
+
+.n-placeholder {
+  position: absolute;
+  color: var(--placeholder);
+}
+
+.n-type {
+  position: absolute;
+  display: inline-block;
+}
+
+.n-type [data-ch] {
+  display: inline-block;
+  opacity: 0;
+  white-space: pre;
+}
+
+.n-type[data-live] [data-ch] {
+  opacity: 1;
+  transition: opacity 36ms linear calc(var(--i) * var(--n-key, 78ms));
+}
+
+.n-caret {
+  position: absolute;
+  top: 0.12em;
+  left: 0;
+  width: 1.5px;
+  height: 1.1em;
+  border-radius: 1px;
+  background: var(--color-text-primary);
+  opacity: 0;
+}
+
+.n-type[data-live] .n-caret {
+  opacity: 1;
+}
+
+.n-send {
+  position: relative;
+  display: inline-flex;
+}
+
+.n-send-on {
+  position: absolute;
+  inset: 0;
+  display: inline-flex;
+}
+
+/* The visitor's pointer: x on the outer element, y on the inner one (two curves make its arc). */
+.n-cursor {
+  position: absolute;
+  z-index: 30;
+  top: 0;
+  left: 0;
+  pointer-events: none;
+}
+
+.n-cursor-y svg {
+  display: block;
+  margin: -1px 0 0 -2px;
+  filter: drop-shadow(0 1px 2px rgb(0 0 0 / 30%));
+}
+
+/* 브라우저: the conversation beside the browser pane, as the app's split lays them out. */
+.n-split {
+  display: grid;
+  grid-template-columns: 300px minmax(0, 1fr);
+  min-width: 0;
+  min-height: 0;
+  --n-gutter: 14px;
+}
+
+.n-split .n-composer {
+  padding: 8px 12px 14px;
+}
+
+.n-pane {
+  display: grid;
+  min-width: 0;
+  min-height: 0;
+}
+
+.n-pages {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  background: #fff;
+}
+
+.n-page {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: top left;
+}
+
+.n-layer {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.n-spot {
+  position: absolute;
+  visibility: hidden;
+}
+
+.n-chips {
+  display: none;
+}
+
+.n-chips[data-on] {
+  display: block;
+}
+
+.n-sent {
+  display: flex;
+  justify-content: flex-end;
+  margin-bottom: 6px;
+}
+
+.n-drag {
+  position: absolute;
+  top: 12px;
+  left: 14px;
+  transform-origin: top left;
+}
+
+/* On a phone-sized window the pane lies over the top of the conversation and its tab row steps aside for the page.
+   When 버틀러 has answered, the pane steps up (toolbar and band row leave under the title row) and the answer has
+   the room: the page it found, the answer, the composer. */
+.n-sim[data-size="phone"] .n-split {
+  position: relative;
+  grid-template-rows: 212px minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr);
+  overflow: hidden;
+}
+
+.n-sim[data-size="phone"] .n-split .n-pane {
+  z-index: 3;
+  grid-area: 1 / 1;
+  background: var(--color-surface-raised-opaque, var(--surface));
+}
+
+.n-sim[data-size="phone"] .n-split .n-chat {
+  grid-area: 1 / 1 / 3 / 2;
+}
+
+.n-sim[data-size="phone"] .n-pane [data-slot="browser-pane-tabs"] {
+  display: none;
+}
+
+/* No band (the app's own look for an empty band row): the page takes the card's top corners. */
+.n-pane [data-slot="page-card"][data-noband] [data-slot="page-card-content"] {
+  overflow: hidden;
+  border-radius: var(--page-card-radius, 12px) var(--page-card-radius, 12px) 0 0;
+}
+
+/* States rendered once and stacked in one place; the scenario cross-fades between them. */
+.n-stack {
+  display: grid;
+  min-width: 0;
+}
+
+.n-stack > * {
+  grid-area: 1 / 1;
+  min-width: 0;
+}
+
+span.n-stack {
+  display: inline-grid;
+}
+
+/* 프로젝트: the draft and its receipt share one place; the board covers the conversation when it is opened and,
+   as in the app, runs on under the composer. */
+.n-swap {
+  display: grid;
+}
+
+.n-swap > * {
+  grid-area: 1 / 1;
+  align-self: start;
+  min-width: 0;
+}
+
+.n-board {
+  position: absolute;
+  z-index: 1;
+  inset: 0;
+  overflow: hidden;
+  padding: 2px 22px 0;
+  /* Opaque: the conversation under it must not show through the app's translucent conversation ground. */
+  background: var(--conversation-bg, none), var(--color-surface-raised-opaque, var(--surface));
+  pointer-events: none;
+}
+
+.n-sim[data-size="phone"] .n-board {
+  padding: 2px 12px 0;
+}
+
+/* The card 버틀러 picks up travels above its neighbours; the mark that it is being worked on takes no room until then. */
+.n-lift {
+  position: relative;
+  z-index: 3;
+}
+
+.n-late {
+  position: relative;
+  min-width: 0;
+}
+
+.n-run {
+  position: absolute;
+  top: 50%;
+  left: 0;
+  display: inline-flex;
+  margin-top: -8px;
+}
+
+/* Streaming text (round 22): a burst is not there until its cue, so the bubble grows and wraps as the text arrives;
+   the fade of a new burst is the app's own class. Blocks that are not written yet take no room either. */
+.n-chunk { display: none; }
+.n-chunk[data-live] { display: inline; }
+.n-stream { display: none; }
+.n-stream[data-live] { display: block; }
+.n-sim[data-instant] .n-chunk { animation: none; }
+
+/* 브라우저 (round 25): the conversation with 버틀러's tabs beside it, the browser area closed. While the rail shows, the
+   column and the composer keep clear of it, as the app moves its column; the rail itself is the app's TabRail. */
+.n-carry {
+  display: grid;
+  min-width: 0;
+  min-height: 0;
+  /* The app's page container: blocks that follow the page's width (the answer cards' grid) read the window's
+     width, not the site page's, so a phone shows the same window scaled down. */
+  container: page / inline-size;
+}
+
+.n-rail {
+  position: absolute;
+  z-index: 3;
+  inset: 0;
+  pointer-events: none;
+  --tab-rail-width: 168px;
+}
+
+.n-carry .n-msg {
+  transition: opacity 340ms linear, transform 560ms var(--n-ease), margin-right 460ms var(--n-ease);
+}
+
+.n-carry .n-composer {
+  transition: padding-right 460ms var(--n-ease);
+}
+
+.n-sim[data-rail] .n-carry .n-msg {
+  margin-right: 147px;
+}
+
+.n-sim[data-rail] .n-carry .n-composer {
+  padding-right: calc(var(--n-gutter, 7%) + 147px);
+}
+
+/* A table row is not there until its cue. */
+.n-trow { display: none; }
+.n-trow[data-live] { display: table-row; }
+
+/* Answer cards as the app lays them out in a window this wide (three columns, each card its own height). The DS
+   Grid follows the site's viewport, which would change the window on a phone; this keeps it the same window. */
+.n-cards {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  align-items: start;
+  gap: var(--space-sm);
+}
+
+/* Round 35: the board as the app's project dashboard. The card that travels on (검토 중, 완료) leaves and takes a slot. */
+.n-slot { height: 0; }
+.n-late-row { display: flex; align-items: center; gap: var(--space-sm, 8px); min-width: 0; }
+.n-board { overflow: hidden; padding-top: 14px; }
+.n-plan-note[data-live] { animation: n-plan-pulse 1200ms ease-out 1; }
+@keyframes n-plan-pulse { 0% { color: var(--color-accent, currentColor); transform: scale(1.12); } 100% { transform: none; } }
+.n-plan-note { display: inline-block; transform-origin: left center; }
+
+/* Round 36 (owner 2026-12-05, from the macOS screenshots): the app's window is an opaque shell (title row and a narrow
+   frame) around the workspace card, which is inset from the window's edges (--shell-card-inset 8px), rounded
+   (--shell-card-radius 12px) and edged. The wallpaper and the conversation live inside the card. */
+.n-sim:not([data-size="phone"]) { box-sizing: border-box; grid-template-rows: 46px minmax(0, 1fr); padding: 0 8px 8px; background: var(--n-shell, #e9e9eb); }
+.theme-dark .n-sim:not([data-size="phone"]) { --n-shell: #2a2b30; }
+.n-sim:not([data-size="phone"]) > :nth-child(2) { overflow: hidden; border: 1px solid var(--shell-card-edge, rgb(0 0 0 / 8%)); border-radius: 12px; background: var(--conversation-bg, none), var(--color-surface-raised-opaque, var(--surface)); }
+.n-sim[data-size="note"] .n-composer { display: none; }
+
+/* 브라우저, round 44 (owner's screenshot of the app, 2026-12-06): a document opens as its own panel beside the
+   conversation. The workspace is then two cards on the shell: the conversation (narrower) and the document, whose
+   title line sits over a rule and whose page has a wide margin. 세션 정보 stays at the conversation's end. */
+.n-carry { position: relative; }
+.n-sim:not([data-size="phone"]) > .n-carry[data-panels] { overflow: visible; border: 0; border-radius: 0; background: none; }
+.n-carry[data-panels] > .n-chat { overflow: hidden; border: 1px solid var(--shell-card-edge, rgb(0 0 0 / 8%)); border-radius: 12px; background: var(--conversation-bg, none), var(--color-surface-raised-opaque, var(--surface)); }
+.n-carry .n-chat { transition: margin-right 460ms var(--n-ease); }
+.n-sim { --n-doc-w: 533px; }
+.n-sim[data-size="tall"] { --n-doc-w: 598px; }
+.n-doc {
+  position: absolute;
+  z-index: 4;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  overflow: hidden;
+  box-sizing: border-box;
+  width: var(--n-doc-w);
+  border: 1px solid var(--shell-card-edge, rgb(0 0 0 / 8%));
+  border-radius: 12px;
+  background: var(--color-surface-raised-opaque, var(--surface));
+  opacity: 0;
+  transform: translate3d(28px, 0, 0);
+  transition: opacity 320ms linear, transform 460ms var(--n-ease);
+  pointer-events: none;
+}
+.n-doc-head { padding: 8px 12px 8px 20px; border-bottom: 1px solid var(--color-border-default); }
+.n-doc-body { overflow: hidden; min-height: 0; padding: 36px 48px 0; }
+.n-sim[data-doc] .n-doc { opacity: 1; transform: none; }
+.n-sim[data-doc] .n-carry { --n-gutter: 16px; }
+.n-sim[data-doc] .n-carry .n-chat { margin-right: calc(var(--n-doc-w) + 8px); }
+.n-titlebar-end > :first-child { transition: transform 460ms var(--n-ease); }
+.n-sim[data-doc] .n-titlebar-end > :first-child { transform: translate3d(calc(70px - var(--n-doc-w)), 0, 0); }
+.n-sim[data-instant] .n-doc, .n-sim[data-instant] .n-carry .n-chat { transition: none; }
+.n-doc-cards { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+
+/* The camera's stage (round 44): the window is drawn at its own size on a clipped background and the camera's one
+   transform frames a part of it (engine.ts). */
+.n-sim-frame[data-stage] { background: rgb(238 240 250) url("../round34/desk-light.jpg") center / cover no-repeat; }
+.theme-dark .n-sim-frame[data-stage] { background-color: rgb(24 24 40); background-image: url("../round34/desk-dark.jpg"); }
+.n-cam { position: absolute; top: 0; left: 0; opacity: 0; transform-origin: 0 0; }
+/* The window's shell is the app's translucent one (round 40). On the stage what is behind it is the stage's own still
+   picture, so the shell shows that picture already blurred under the app's tint (a live blur under moving content
+   is computed again on every frame). */
+.n-cam > .n-sim:not([data-size="phone"]) { background: linear-gradient(rgb(246 246 248 / 78%), rgb(246 246 248 / 78%)), url("../round34/desk-light-soft.jpg") center / cover no-repeat; }
+.theme-dark .n-cam > .n-sim:not([data-size="phone"]) { background: linear-gradient(rgb(36 37 40 / 84%), rgb(36 37 40 / 84%)), url("../round34/desk-dark-soft.jpg") center / cover no-repeat; }
+.n-cam > .n-sim { border-radius: 12px; box-shadow: 0 0 0 0.5px rgb(0 0 0 / 26%), 0 2px 6px rgb(0 0 0 / 10%), 0 24px 60px rgb(30 20 80 / 28%); }
+
+/* 브라우저, round 45 (owner 2026-12-06: the scene is built anew on the app's own layout). With the browser open the
+   workspace is two cards on the shell, as the app's cards frame lays them out: the conversation card and the browser
+   sheet, 8px apart, the sheet a faint ink tint of the card surface with the page card inside it. */
+.n-sim[data-size="duo"] { --n-doc-w: 792px; }
+.n-duo { display: grid; grid-template-columns: minmax(0, 1fr) var(--n-doc-w); gap: 8px; --n-gutter: 20px; }
+.n-sim:not([data-size="phone"]) > .n-duo { overflow: visible; border: 0; border-radius: 0; background: none; }
+.n-duo > .n-chat { overflow: hidden; min-width: 0; border: 1px solid var(--shell-card-edge, rgb(0 0 0 / 8%)); border-radius: 12px; background: var(--conversation-bg, none), var(--color-surface-raised-opaque, var(--surface)); }
+.n-duo .n-pages { background: #fff; }
+.n-duo-pane { display: grid; min-width: 0; min-height: 0; --browser-pane-bg: color-mix(in srgb, var(--color-text-primary) var(--shell-sheet-tint, 1%), var(--color-surface-raised-opaque, var(--surface))); }
+.n-sim[data-size="duo"] .n-titlebar-end > :first-child { transform: translate3d(calc(70px - var(--n-doc-w)), 0, 0); }
+.n-duo .n-sent > * { flex: none; width: auto; max-width: 100%; }
+/* The answered question card is in the column like a message: it keeps clear of the tab rail with the rest (owner 2026-12-06). */
+.n-carry .n-col > .n-stream { transition: margin-right 460ms var(--n-ease); }
+.n-sim[data-rail] .n-carry .n-col > .n-stream { margin-right: 147px; }
+.n-sim[data-instant] .n-carry .n-col > .n-stream { transition: none; }

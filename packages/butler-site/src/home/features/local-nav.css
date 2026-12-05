@@ -1,0 +1,186 @@
+/* The feature pages' local nav (Gnb.astro) and its handover with the GNB.
+   One sticky layer at any scroll position. At the top of a feature page the GNB sits in the page and the nine pages
+   are a plain row under it, on bare paper. As the page scrolls the GNB leaves with it, the row reaches the top edge
+   and becomes the bar: full width, flush with the edge, glass and a hairline, with the brand and the download the
+   GNB carried. Nothing floats over it and no content shows above or beside it. */
+.j-gnb,
+.j-local,
+.j-sheet {
+  --j-ink: var(--color-text-primary);
+  --j-soft: var(--color-text-secondary);
+  --j-paper: var(--color-surface-raised-opaque, var(--surface));
+  --j-line: color-mix(in srgb, var(--j-ink) 11%, transparent);
+  --j-tint: color-mix(in srgb, var(--j-ink) 6%, transparent);
+  --j-ease: cubic-bezier(0.2, 0, 0, 1);
+}
+
+/* On a feature page the GNB belongs to the top of the page, not to the screen. */
+.j-gnb[data-flow] { position: absolute; }
+
+/* The GNB's room. Its bottom edge is where the local nav starts, so "this has scrolled out" is "the nav is the bar". */
+.j-local-top { height: 72px; }
+
+/* The nav keeps the page's top clearance itself; the page under it starts with its own first block. */
+.j-local + main { padding-top: 0; }
+:root:has(.j-local) { scroll-padding-top: 68px; }
+
+.j-local {
+  position: sticky;
+  z-index: 50;
+  top: 0;
+  padding-top: env(safe-area-inset-top, 0px);
+  color: var(--j-ink);
+  font: 500 14px / 1 var(--font-body);
+  white-space: nowrap;
+}
+
+/* The bar's material, on its own layer so it can come and go without touching the row. Its own glass, stronger
+   than the GNB's (which stays the DS tinted glass): mostly paper, and a blur wide enough that the text passing
+   right under this edge is colour, never readable type. */
+.j-local::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  border-bottom: 1px solid var(--j-line);
+  background: color-mix(in srgb, var(--j-paper) 80%, transparent);
+  -webkit-backdrop-filter: saturate(1.6) blur(20px);
+  backdrop-filter: saturate(1.6) blur(20px);
+  transition: opacity 180ms linear;
+}
+
+/* Until it is the bar (and only when the script that tells is running) the row sits on bare paper. */
+.j-local[data-js]:not([data-stuck])::before { opacity: 0; }
+
+.j-local-in {
+  display: grid;
+  grid-template-columns: minmax(max-content, 1fr) minmax(0, auto) minmax(max-content, 1fr);
+  align-items: center;
+  gap: 12px;
+  box-sizing: border-box;
+  max-width: 1120px;
+  height: 52px;
+  margin-inline: auto;
+  padding-inline: 24px;
+}
+
+.j-local a {
+  color: inherit;
+  text-decoration: none;
+}
+
+.j-local a:focus-visible {
+  outline: 2px solid var(--j-ink);
+  outline-offset: 1px;
+}
+
+/* The two ends the GNB hands over: the brand and the download. They keep their places from the start, so the row
+   between them never moves. */
+.j-local-home,
+.j-local-get {
+  display: inline-flex;
+  align-items: center;
+  border-radius: 999px;
+  font-weight: 620;
+  transition: opacity 180ms linear, transform 120ms var(--j-ease), background-color 120ms var(--j-ease);
+}
+
+.j-local-home {
+  justify-self: start;
+  gap: 7px;
+  height: 34px;
+  margin-left: -6px;
+  padding: 0 12px 0 6px;
+}
+
+.j-local-home svg { flex: none; width: 22px; height: 22px; }
+.j-local-home:hover { background: var(--j-tint); }
+
+.j-local .j-local-get {
+  justify-self: end;
+  height: 32px;
+  padding: 0 14px;
+  background: var(--j-ink);
+  color: var(--j-paper);
+  font-size: 13.5px;
+}
+
+.j-local-home:active,
+.j-local-get:active { transform: scale(0.96); }
+
+.j-local[data-js]:not([data-stuck]) :is(.j-local-home, .j-local-get) {
+  visibility: hidden;
+  opacity: 0;
+  transition: opacity 140ms linear, visibility 0s linear 140ms;
+}
+
+/* The nine pages. The row scrolls sideways when it does not fit and fades the edge where it is clipped; the room
+   above, below and at both ends keeps a focus ring whole. */
+.j-local-tabs {
+  position: relative;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  padding-block: 6px;
+  scroll-padding-inline: 36px;
+  scrollbar-width: none;
+  --scroll-fade-size: 36px;
+}
+
+.j-local-tabs::-webkit-scrollbar { display: none; }
+
+.j-local-tabs ul {
+  display: flex;
+  gap: 2px;
+  width: max-content;
+  margin: 0 auto;
+  padding: 0 4px;
+  list-style: none;
+}
+
+.j-local-tabs a {
+  display: inline-flex;
+  align-items: center;
+  height: 32px;
+  padding: 0 13px;
+  border-radius: 999px;
+  color: var(--j-soft);
+  font-weight: 560;
+  transition: background-color 120ms var(--j-ease), color 120ms var(--j-ease), transform 120ms var(--j-ease);
+}
+
+.j-local-tabs a:hover { color: var(--j-ink); }
+.j-local-tabs a:active { transform: scale(0.96); }
+
+/* This page: the same fill in the row, the 기능 panel and the full-screen menu. */
+.j-local-tabs a[aria-current="page"] {
+  background: var(--j-tint);
+  color: var(--j-ink);
+  font-weight: 650;
+}
+
+/* A narrow screen: the bar is the row alone, edge to edge. The brand, the download and the ☰ stay in the GNB at the
+   top of the page. */
+@media (width <= 760px) {
+  .j-local-top { height: 68px; }
+  :root:has(.j-local) { scroll-padding-top: 60px; }
+
+  .j-local-in {
+    grid-template-columns: minmax(0, 1fr);
+    height: 48px;
+    padding-inline: 0;
+  }
+
+  .j-local-home,
+  .j-local-get { display: none; }
+
+  .j-local-tabs { scroll-padding-inline: 28px; --scroll-fade-size: 28px; }
+  .j-local-tabs ul { padding-inline: 12px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .j-local::before,
+  .j-local-home,
+  .j-local-get,
+  .j-local[data-js]:not([data-stuck]) :is(.j-local-home, .j-local-get),
+  .j-local-tabs a { transition: none; }
+}

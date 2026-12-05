@@ -1,0 +1,102 @@
+---
+import { langOf, langPaths, pick } from "../../../home/lang";
+
+export const getStaticPaths = langPaths;
+const lang = langOf(Astro.params.lang);
+const t = pick(lang);
+// Round 35: /features/tasks/ on the section system (띠 → 무대 → 고정 장면 → 조용한 쌍).
+// Copy is the approved page's, laid out anew; the pinned scene's lines are the approved sentences, one or two per
+// line. The work card is the recorded run (carry-on-2). Owner 2026-12-06: the answer-block scene is the winter-sky
+// answer (SkyShot.tsx), the section's words are the owner's, and 먼저 말 걸기 is told here too ("조용히 준비해두는 버틀러").
+import Page34 from "../../../home/round34/Page34.astro";
+import Footnotes from "../../../home/features/v2/Footnotes.astro";
+import { TasksScreen } from "../../../home/features/tasks/TasksScreens";
+import { SkyStill } from "../../../home/features/tasks/SkyShot";
+import { ProactiveScreen } from "../../../home/round34/ProactiveScreen";
+import { AutoCarry } from "../../../home/round34/AutoScene";
+import "../../../home/features/tasks/tasks.css";
+
+// The main page's own requests (proposal-z.astro: asksNow, asksLater).
+const asksNow = [t("견적서 세 군데서 받았는데 비교 좀 해 줘", "I got three quotes. Compare them for me"), t("이 계약서에 나한테 불리한 조항 있는지 봐 줘", "Check this contract for terms that work against me"), t("애 생일 초대장 만들어 줘", "Make an invitation for my kid's birthday")];
+const asksLater = [[t("매일 오전 8:00", "Every day, 8:00 AM"), t("날씨랑 뉴스 정리해 줘", "Round up the weather and the news")], [t("30분마다", "Every 30 minutes"), t("재입고됐는지 봐 줘", "Check if it's back in stock")], [t("평일 오후 6:00", "Weekdays, 6:00 PM"), t("오늘 한 일 정리해 줘", "Sum up what I did today")]];
+---
+<Page34 lang={lang} slug="tasks">
+  <header class="r-hero">
+    <p class="r-eyebrow">{t("맡기기와 예약 작업", "Tasks and schedules")}</p>
+    <h1 class="r-big">{t("지금 할 일도,", "Hand off what's due now,")}<br />{t("되풀이할 일도 맡기기.", "and what comes around again.")}</h1>
+    <p class="r-lede">{t("지금 부탁하거나, 정한 시간마다 맡깁니다. 예약 작업은 자리에 없어도 정한 시간에 시작합니다.", "Ask now, or hand it off for the times you set. A schedule starts at its time even when you are away.")}</p>
+  </header>
+  <section aria-label={t("맡기는 말의 예", "Examples of things to ask")} class="r-band r-band-asks" data-tone="tint">
+    <div class="s-asks is-live" data-live>
+      <div class="s-row">{[0, 1].flatMap((copyIndex) => asksNow.map((line) => <span aria-hidden={copyIndex === 1 ? "true" : undefined} class="s-ask-line">{line}</span>))}</div>
+      <div class="s-row" data-dir="back">{[0, 1].flatMap((copyIndex) => asksLater.map(([when, line]) => <span aria-hidden={copyIndex === 1 ? "true" : undefined} class="s-ask-line"><time>{when}</time>{line}</span>))}</div>
+    </div>
+  </section>
+
+  <section class="r-sec r-stage" id="cards">
+    <div class="r-sec-head" data-align="center">
+      <h2 class="r-big">{t("데이터에 맞춰서 보기 좋게 척척.", "Answers shaped to fit the data.")}</h2>
+    </div>
+    <div class="r-stage-desk"><div class="r-desk"><div class="s-shot f-shot"><SkyStill client:only="react" /></div></div></div>
+    <div class="r-captions" style="margin-top: clamp(28px, 5vh, 56px)">
+      <p class="r-lead">{t("버틀러는 다양한 답변 블록을 사용하여 데이터에 맞춰 사용자가 보기 편하게 답변을 만듭니다.", "Butler builds its answers from a range of answer blocks, so the data is laid out in the way that is easiest to read.")}</p>
+      <p class="r-lead">{t("버틀러가 만든 블록이나 아티팩트들은 서랍에 저장하여 따로 모아볼 수 있습니다.", "Blocks and artifacts Butler makes can be saved to your Library and kept together there.")}</p>
+    </div>
+  </section>
+
+  <section class="r-band" data-tone="tint" id="work">
+    <div class="r-in">
+      <h2 class="r-big">{t("대화를 막지 않는 긴 작업.", "Long jobs that don't hold up the chat.")}</h2>
+      <div class="r-pin" data-auto data-pin="work" data-static data-zoom="work">
+        <div class="r-pin-visual"><div class="r-desk" data-at="left"><div class="s-shot f-shot"><AutoCarry beats={[null, "card", "tabs", "steps"]} client:only="react" end="back" pin="work" /></div></div></div>
+        <ol class="r-pin-steps">
+          <li class="r-pin-step"><b>{t("오래 걸리는 일은 대화와 따로 실행되어, 기다리는 동안에도 대화가 이어집니다.", "Work that takes a while runs apart from the chat, so the conversation carries on while you wait.")}</b></li>
+          <li class="r-pin-step"><p>{t("버틀러는 대부분의 요청을 작업으로 만들어 넘깁니다. 작업은 대화와 분리되어 실행되므로, 작업이 도는 동안 다른 부탁을 해도 서로 막지 않습니다.", "Butler turns most requests into work and hands it off. Work runs apart from the chat, so asking for something else while it runs holds nothing up.")}</p></li>
+          <li class="r-pin-step"><p>{t("작업 카드는 몇 단계 가운데 어디까지 끝났는지 보여 줍니다.", "The work card shows how many of its steps are done.")}</p></li>
+          <li class="r-pin-step"><p>{t("끝나면 결과가 같은 대화로 돌아오고 '작업 보기'가 남습니다.", "When it finishes, the result comes back to the same chat and 'View work' stays there.")}</p></li>
+        </ol>
+      </div>
+    </div>
+  </section>
+
+  <section class="r-sec" id="propose">
+    <div class="r-two" style="align-items: center; margin-top: 0">
+      <div>
+        <h2 class="r-mid">{t("반복을 먼저 알아채는 버틀러.", "A Butler that notices repetition first.")}</h2>
+        <p class="r-lead" style="margin-top: 14px"><b>{t("되풀이되는 부탁을 알아채면 예약 작업으로 만들지 묻고, 열어 보지 않는 보고는 계속 받을지 묻습니다.", "When it notices a request that keeps coming back, it asks whether to make it a schedule, and when reports go unopened it asks whether to keep sending them.")}</b></p>
+        <div class="r-prose">
+          <p>{t("버틀러는 매일 새벽 기억을 정리할 때 최근 대화에서 되풀이되는 부탁을 찾습니다. 제안 카드에는 만들 예약 작업의 주기와 내용이 그대로 적혀 있고, 만들지는 내가 정합니다. 보고를 세 번 연속 열어 보지 않으면 그 예약 작업을 멈추고 계속 받을지 물어봅니다. 얼마나 자주 제안할지는 설정 → 기억의 '먼저 말 걸기'에서 끄기, 가끔, 자주 가운데 고릅니다.", "When Butler tidies its memory each night, it looks for requests that keep recurring in your recent chats. The suggestion card states the schedule it would make, timing and all, and whether to make it is up to you. If you leave three reports in a row unopened, it pauses that schedule and asks whether you still want it. Choose how often it suggests under Settings → Memory, 'Reach out first': Off, Sometimes or Often.")}</p>
+          <p>{t("예약 작업은 내가 자리에 없을 때 실행됩니다. 그래서 확인이 필요한 단계는 건너뛰고 '확인 필요'로 알리며, 저장한 로그인과 결제는 예약 작업마다 켜 두어야 씁니다. 버틀러가 꺼져 있어 놓친 실행은 다시 켰을 때 한 번만 하고, 조용한 시간(기본 오후 10시–오전 7시)에 미뤄진 보고는 한 번으로 묶어 전합니다.", "A schedule runs while you are away. So it skips any step that needs your OK and flags it as 'Needs attention', and it uses saved logins and payment only where you turned them on for that schedule. A run missed while Butler was off happens once when you turn it back on, and reports held back during quiet hours (10 PM–7 AM by default) arrive bundled as one.")}</p>
+        </div>
+      </div>
+      <div class="r-tile-visual" data-desk style="padding-top: 0"><div class="r-desk" data-at="right"><TasksScreen client:only="react" kind="proposal" /></div></div>
+    </div>
+  </section>
+
+  <!-- 먼저 말 걸기 (owner 2026-12-06: "조용히 준비해두는 버틀러"). Same facts and screen as /features/memory/ and the main page. -->
+  <section class="r-band" data-tone="tint" id="proactive">
+    <div class="r-in">
+      <div class="r-two" style="align-items: center; margin-top: 0">
+        <div class="r-tile-visual" data-desk style="padding-top: 0"><div class="r-desk" data-at="left"><div class="s-shot"><ProactiveScreen client:only="react" /></div></div></div>
+        <div>
+          <h2 class="r-mid">{t("조용히 준비해두는 버틀러.", "A Butler that quietly gets things ready.")}</h2>
+          <p class="r-lead" style="margin-top: 14px"><b>{t("잊고 있던 일이나 도움이 될 일을 찾아 두었다가 대화에서 먼저 제안합니다.", "It finds what you forgot or what would help, and suggests it in the chat first.")}</b></p>
+          <div class="r-prose">
+            <p>{t("버틀러는 기억을 정리할 때 이런 일을 찾습니다. '좋아요'라고 답하면 한 번 할 일은 대화에서 바로 시작하고, 되풀이되는 일은 예약 작업으로 만듭니다. '괜찮아요'라고 답하면 넘어갑니다.", "Butler looks for these when it tidies its memory. Answer 'Sounds good' and a one-time job starts right in the chat, while a recurring one becomes a schedule. Answer 'No thanks' and it moves on.")}</p>
+            <p>{t("조용한 시간을 정해 두면 그 시간에는 말을 걸지 않습니다.", "Set quiet hours and it stays quiet during them.")}</p>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <div class="r-foot f2-foot-notes">
+    <Footnotes
+      items={[
+        t("예약 작업은 컴퓨터가 켜져 있고 버틀러가 실행 중일 때 시작합니다.", "A schedule starts when the computer is on and Butler is running."),
+        t("실행 기록의 '성공'은 부탁을 대화에 전달했다는 뜻입니다.", "'Succeeded' in the run history means the request was delivered to the chat."),
+        t("되풀이되는 부탁을 찾는 일은 알아가기를 켜 두었을 때 합니다.", "Butler looks for recurring requests only while Profile building is on."),
+      ]}
+    />
+  </div>
+</Page34>

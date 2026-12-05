@@ -1,0 +1,125 @@
+---
+import { langOf, langPaths, pick } from "../../../home/lang";
+
+export const getStaticPaths = langPaths;
+const lang = langOf(Astro.params.lang);
+const t = pick(lang);
+// Round 35: /features/security/ on the section system, the whole page on the night band
+// (선언 → 큰 선언 + 쌍 → 타일 → 고정 장면 → 쌍). Copy is the approved page's, laid out anew; the pinned scene's lines
+// are the approved sentences, one or two per line. Every statement is from the app's code (butler-vault); the names
+// stay here, not in the copy. The command sandbox is described once, per operating system, on /features/local/.
+import Page34 from "../../../home/round34/Page34.astro";
+import Footnotes from "../../../home/features/v2/Footnotes.astro";
+import { featureHref } from "../../../home/features/features";
+import { SecurityScreen } from "../../../home/features/SecurityScreens";
+import IllustS7 from "../../../home/illust-s7/IllustS7.astro";
+
+const local = featureHref(import.meta.env.BASE_URL, "local");
+---
+<Page34 lang={lang} slug="security">
+  <section class="r-band r-band-hero" data-tone="night">
+    <div class="r-in">
+      <div class="r-night-head">
+        <div>
+          <p class="r-eyebrow">{t("버틀러 금고와 보안", "Butler Vault and security")}</p>
+          <h1 class="r-big">{t("안 보이는 곳에서도", "Security, even where")}<br />{t("보안을 챙기는 법.", "you can't see it.")}</h1>
+          <p class="r-lead" style="margin-top: clamp(16px, 2.6vh, 28px)">{t("비밀번호와 카드, API 키는 암호화해서 버틀러 금고에 보관합니다. 금고는 이 컴퓨터에만 있고, 다른 곳에 올리지 않습니다.", "Passwords, cards and API keys are encrypted and kept in the Butler Vault. The vault exists only on this computer and is never uploaded anywhere.")}</p>
+        </div>
+        <div class="r-plate"><IllustS7 /></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="r-band" data-flat data-tone="night" id="file">
+    <div class="r-in">
+      <h2 class="r-mega">{t("1바이트만 바뀌어도", "Change a single byte")}<br />{t("열리지 않는 금고.", "and the vault won't open.")}</h2>
+      <div class="r-two" style="align-items: center">
+        <div>
+          <p class="r-lead"><b>{t("금고를 열기 전에, 파일이 저장한 그대로인지부터 확인합니다.", "Before the vault is opened, Butler first checks that the file is exactly as it was saved.")}</b></p>
+          <div class="r-prose">
+            <p>{t("사이트 로그인, 카드 번호와 CVC, 생년월일·여권 번호·주민등록번호 같은 신분 정보, API 키를 암호화된 파일에 보관합니다. 누가 이 파일에 손을 대면 버틀러는 금고를 열지 않으므로, 바뀐 내용이 로그인이나 결제에 쓰이지 않습니다.", "Site logins, card numbers and CVCs, identity details such as a date of birth, passport number or national ID number, and API keys are kept in an encrypted file. If anyone tampers with this file, Butler does not open the vault, so altered contents are never used to sign in or pay.")}</p>
+            <p>{t("암호화는 누구나 살펴볼 수 있는 공개 표준 형식을 따릅니다. 버틀러가 따로 만든 암호 방식은 쓰지 않습니다.", "The encryption follows an open, standard format that anyone can inspect. Butler uses no cipher of its own making.")}</p>
+            <p>{t("금고는 네트워크를 쓰지 않고, 동기화도 하지 않습니다.", "The vault does not use the network and does not sync.")}</p>
+          </div>
+        </div>
+        <div class="r-tile-visual" data-desk style="padding-top: 0"><div class="r-desk" data-at="right"><SecurityScreen client:only="react" kind="vault" /></div></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="r-band" data-flat data-tone="night" id="key">
+    <div class="r-in">
+      <div class="r-sec-head">
+        <h2 class="r-big">{t("아무나 열어볼 수 없는 이유.", "Why nobody else can open it.")}</h2>
+        <p class="r-lead">{t("금고를 여는 열쇠는 운영체제 키체인에 따로 두고, 키체인을 쓸 수 없으면 마스터 비밀번호로 잠급니다.", "The key that opens the vault is kept apart in the operating system's keychain, or locked with a master password where no keychain is available.")}</p>
+      </div>
+      <div class="r-bento" data-phone="swipe" style="margin-top: 0">
+        <article class="r-tile" data-span="7">
+          <p>{t("금고 파일을 복사해 가도 손에 남는 것은 암호화된 내용뿐입니다. 키체인이 있는 컴퓨터에서는 열쇠가 운영체제가 관리하는 그 보관함에 따로 있어서, 파일을 가져갈 때 함께 딸려 가지 않습니다.", "Copy the vault file away and all you hold is encrypted content. On a computer with a keychain, the key sits apart in that store managed by the operating system, so it does not travel with the file.")}</p>
+          <!-- The approved table's cells (열쇠를 두는 곳). -->
+          <dl class="r-facts" style="margin-top: auto"><dt>macOS</dt><dd>{t("로그인 키체인", "Login keychain")}</dd><dt>Windows</dt><dd>{t("자격 증명 관리자", "Credential Manager")}</dd><dt>Linux</dt><dd>Secret Service</dd></dl>
+        </article>
+        <article class="r-tile" data-span="5">
+          <p>{t("키체인을 쓸 수 없는 컴퓨터에서는 12자 이상의 마스터 비밀번호로 열쇠를 잠급니다. 비밀번호를 넣어 볼 때마다 오래 걸리는 계산을 거치게 해서, 하나씩 넣어 보는 공격을 늦춥니다.", "On a computer with no keychain, the key is locked with a master password of at least 12 characters. Every attempt at the password goes through a deliberately slow calculation, which slows down an attacker trying them one by one.")}</p>
+          <dl class="r-facts" style="margin-top: auto"><dt>{t("보관함이 없을 때", "Where there is no keychain")}</dt><dd>{t("마스터 비밀번호", "Master password")}<small>{t("12자 이상", "At least 12 characters")}</small></dd></dl>
+        </article>
+      </div>
+    </div>
+  </section>
+
+  <section class="r-band" data-flat data-tone="night" id="sees">
+    <div class="r-in">
+      <div class="r-sec-head">
+        <h2 class="r-big">{t("비밀번호, 알지도 알 수도 없죠.", "Passwords it doesn't know, and can't.")}</h2>
+        <p class="r-lead">{t("AI는 로그인을 부탁하고, 결과만 받습니다.", "The AI asks for a sign-in and gets back only the result.")}</p>
+      </div>
+      <div class="r-pin" data-pin="sees" data-static>
+        <div class="r-pin-visual">
+          <figure class="f-figure r-ledger" data-kind="ledger">
+            <table>
+              <thead><tr><th scope="col"></th><th scope="col">{t("AI가 받는 것", "What the AI receives")}</th><th scope="col">{t("AI가 받지 않는 것", "What the AI does not receive")}</th></tr></thead>
+              <tbody>
+                <tr><th scope="row">{t("로그인", "Sign-in")}</th><td>{t("결과, 탭, 주소", "The result, the tab, the address")}</td><td>{t("비밀번호", "The password")}</td></tr>
+                <tr><th scope="row">{t("카드", "Card")}</th><td>{t("별명, 끝 네 자리, 브랜드", "Nickname, last four digits, brand")}</td><td>{t("카드 번호, CVC", "Card number, CVC")}</td></tr>
+                <tr><th scope="row">{t("화면", "Screen")}</th><td>{t("페이지의 나머지 내용", "The rest of the page")}</td><td>{t("비밀번호 칸, 금고가 채운 칸", "Password fields, fields the vault filled")}</td></tr>
+              </tbody>
+            </table>
+          </figure>
+        </div>
+        <ol class="r-pin-steps">
+          <li class="r-pin-step"><p>{t("AI가 \"이 탭에 로그인해 줘\"라고 부탁하면, 브라우저가 금고에서 비밀번호를 꺼내 입력란에 바로 넣습니다.", "When the AI asks \"sign in on this tab\", the browser takes the password from the vault and puts it straight into the field.")}</p></li>
+          <li class="r-pin-step"><p>{t("꺼낼 때 쓰는 허가는 한 번만 쓸 수 있고 10초 뒤 사라지며, 꺼낸 값은 입력하고 나면 바로 버립니다. 카드 번호와 CVC도 브라우저가 넣습니다.", "The permit used to take it out works once and expires after 10 seconds, and the value is discarded as soon as it has been typed. The browser enters card numbers and CVCs as well.")}</p></li>
+          <li class="r-pin-step"><p>{t("AI가 페이지를 읽을 때 비밀번호 칸과 금고가 채운 칸은 빠지고, 스크린샷에서는 검게 가려집니다.", "When the AI reads a page, password fields and fields the vault filled are left out, and they are blacked out in screenshots.")}</p></li>
+          <li class="r-pin-step"><p>{t("AI에게 전달되지 않은 비밀번호는 대화에 섞여 모델로 넘어갈 일도 없습니다.", "A password that never reached the AI cannot slip into a chat and on to the model.")}</p></li>
+        </ol>
+      </div>
+    </div>
+  </section>
+
+  <section class="r-band" data-flat data-tone="night" id="levels">
+    <div class="r-in">
+      <div class="r-sec-head">
+        <h2 class="r-big">{t("어디까지 맡길지는 나의 선택.", "How much to hand over is your choice.")}</h2>
+        <p class="r-lead">{t("쓰기 전에 무엇을 하려는지 보여 주고, 얼마나 물어볼지는 다섯 단계 중에서 고릅니다.", "Butler shows what it is about to do before it does it, and you choose how often it asks from five levels.")}</p>
+      </div>
+      <div class="r-two" style="align-items: center; margin-top: 0">
+        <div class="r-tile-visual" data-desk style="padding-top: 0"><div class="r-desk" data-at="left"><SecurityScreen client:only="react" kind="levels" /></div></div>
+        <div class="r-prose" style="margin-top: 0">
+          <p>{t("저장한 로그인을 쓰기 전에는 어느 사이트에 어떤 아이디로 들어가는지, 결제 전에는 가맹점과 금액, 카드 별명과 끝 네 자리를 보여 주고 확인을 받습니다. 이 확인은 어느 단계에서도 하고, 항상 쓰도록 정해 둔 항목만 묻지 않습니다.", "Before using a saved login it shows which site and which username, and before paying it shows the merchant and amount, the card's nickname and its last four digits, and asks you. This check happens at every level; only items you set to always use are not asked about.")}</p>
+          <p>{t("비밀번호는 로그인을 저장한 사이트 주소에서만 입력합니다. 겉모습이 같은 사이트라도 주소가 다르면 입력하지 않습니다.", "A password is typed only at the site address the login was saved for. A site that looks the same but has a different address does not get it.")}</p>
+          <p>{t("새 대화는 '먼저 확인'으로 시작하고, 입력창에서 언제든 바꿉니다. '알아서 진행'에서 파일을 바꾸는 명령은 격리된 환경에서 실행합니다.", "A new chat starts on 'Ask first', and you can change it in the composer at any time. On 'Auto', commands that change files run in a sandboxed environment.")} <a href={local}>{t("운영체제별 격리 보기", "See the sandbox by operating system")}</a></p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <div class="r-foot f2-foot-notes">
+    <Footnotes
+      items={[
+        t("카드 별명과 끝 네 자리, 유효기간, 로그인 아이디, 주소와 전화번호는 금고가 아니라 앱의 데이터베이스에 있습니다.", "A card's nickname, last four digits and expiry date, login usernames, and addresses and phone numbers are kept in the app's database, not in the vault."),
+        t("ChatGPT로 로그인할 때 받는 토큰은 금고에 넣지 않습니다.", "The token received when you sign in with ChatGPT is not put in the vault."),
+        t("마스터 비밀번호로 잠그는 금고는 API 키를 보관하지 않습니다.", "A vault locked with a master password does not hold API keys."),
+      ]}
+    />
+  </div>
+</Page34>

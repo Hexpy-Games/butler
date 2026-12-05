@@ -1,0 +1,112 @@
+---
+import { langOf, langPaths, pick } from "../../../home/lang";
+
+export const getStaticPaths = langPaths;
+const lang = langOf(Astro.params.lang);
+const t = pick(lang);
+// Round 35: /features/memory/ on the section system (선언 → 먹 고정 장면 → 타일 →
+// 조용한 쌍 + 타일 → 조용한 쌍). Copy is the approved page's, laid out anew; nothing is reworded. The 알아가기 table
+// became three tiles with the same cells. The nightly run's facts: origin/main, checked 2026-11-27.
+import Page34 from "../../../home/round34/Page34.astro";
+import Footnotes from "../../../home/features/v2/Footnotes.astro";
+import { MemoryScreen } from "../../../home/features/memory/MemoryScreens";
+import IllustS5 from "../../../home/illust-s5/IllustS5.astro";
+import { ProactiveScreen } from "../../../home/round34/ProactiveScreen";
+---
+<Page34 lang={lang} slug="memory">
+  <header class="r-hero">
+    <p class="r-eyebrow">{t("지침과 기억", "Instructions and memory")}</p>
+    <h1 class="r-mega">{t("같은 말을", "So you never say")}<br />{t("두 번 하지 않도록.", "the same thing twice.")}</h1>
+    <p class="r-lede">{t("말해 둔 규칙은 지침으로 남고, 대화에서 기억할 것은 버틀러가 골라 이어 둡니다.", "Rules you state stay as instructions, and Butler picks what is worth remembering from your chats and links it together.")}</p>
+    <div class="r-hero-illust" data-size="small"><IllustS5 /></div>
+  </header>
+
+  <section class="r-band" data-tone="night" id="nightly">
+    <div class="r-in">
+      <div class="r-sec-head">
+        <h2 class="r-big">{t("밤사이 정리되는 기억, 아침이면 이미 아는 버틀러.", "Memory tidied overnight, and a Butler that already knows by morning.")}</h2>
+        <p class="r-lead">{t("매일 새벽 4시에 버틀러가 기억을 정리해서, 새 대화는 나에 대해 정리된 사실을 가진 채로 시작합니다.", "Every night at 4 AM Butler tidies its memory, so a new chat starts with the facts about you already in order.")}</p>
+      </div>
+      <div class="r-pin" data-pin="nightly" data-static>
+        <div class="r-pin-visual"><div class="r-desk" data-at="left" data-pad="tile"><MemoryScreen client:only="react" kind="nightly" /></div></div>
+        <ol class="r-pin-steps">
+          <li class="r-pin-step"><p>{t("정리의 중심은 나에 대해 오래 남을 사실을 추린 짧은 요약입니다. 이 요약이 새 대화마다 함께 들어가므로, 대화를 새로 열 때마다 나를 다시 설명하지 않아도 됩니다. 나중에 한 말이 먼저 한 말을 대신하고, 끝난 일은 날짜가 붙은 한 줄로 남습니다.", "At the heart of the tidy-up is a short summary of the lasting facts about you. That summary goes into every new chat, so you don't explain yourself again each time. What you said later replaces what you said earlier, and finished things stay as one dated line.")}</p></li>
+          <li class="r-pin-step"><p>{t("같은 시간에 기한이 지난 지침을 거두고, 최근 대화와 예약 작업, 서랍, 지침을 바탕으로 홈 화면의 제안 카드를 새로 만듭니다. 카드는 한 번 더 살펴서 이미 끝난 일은 뺍니다. 기억 저장소도 이때 정돈합니다.", "At the same time it retires instructions past their expiry and rebuilds the suggestion cards on the home screen from your recent chats, schedules, Library and instructions. The cards are checked once more and anything already done is dropped. The memory store is put in order then as well.")}</p></li>
+          <li class="r-pin-step"><p>{t("알아가기를 켜 두면 최근 대화에서 되풀이되는 습관을 찾아, 예약 작업으로 만들지 한 번에 묶어 제안합니다. 거절한 제안은 다시 꺼내지 않습니다.", "With Profile building on, it looks for habits that recur in your recent chats and suggests, in one batch, turning them into schedules. A suggestion you declined is not brought up again.")}</p></li>
+          <li class="r-pin-step"><p>{t("실행 시간은 설정에서 바꾸고, 기다리지 않고 '지금 실행'으로 바로 시작하기도 합니다. 정리를 맡을 모델도 고릅니다. 로컬 모델을 고르면 정리도 이 컴퓨터 안에서 끝납니다.", "Change the run time in Settings, or start right away with 'Run now' instead of waiting. You choose the model that does the tidying too. Pick a local model and the tidy-up finishes on this computer.")}</p></li>
+        </ol>
+      </div>
+    </div>
+  </section>
+
+  <section class="r-band" data-tone="tint">
+    <div class="r-in">
+      <div class="r-bento" data-phone="swipe">
+        <article class="r-tile" data-span="7" id="rules">
+          <h2>{t("매번 지켜지는 나의 규칙.", "Your rules, followed every time.")}</h2>
+          <p class="r-tile-sub">{t("\"답은 결론부터 말해 줘\"처럼 정한 규칙은 지침으로 남고, 버틀러는 대답할 때마다 지침을 먼저 읽습니다.", "A rule like \"Lead with the conclusion\" stays as an instruction, and Butler reads its instructions first every time it answers.")}</p>
+          <p>{t("지침은 버틀러가 보관하므로, 모든 대화에 적용하는 지침은 새 대화에서도 모델을 바꾼 뒤에도 그대로 지켜집니다.", "Butler holds the instructions, so one that applies to all chats is followed in a new chat and after you switch models.")}</p>
+          <p>{t("모든 대화, 특정 프로젝트, 이 대화 가운데 적용 범위를 고릅니다. 기한을 둔 지침은 남은 시간이 함께 보이고, 기한이 지나면 더 적용하지 않습니다.", "Choose the scope: all chats, one project, or this chat. An instruction with an expiry shows the time it has left, and stops applying once it passes.")}</p>
+          <div class="r-tile-visual" data-desk><div class="r-desk" data-at="left"><MemoryScreen client:only="react" kind="rules" /></div></div>
+        </article>
+        <article class="r-tile" data-span="5" id="graph">
+          <h2>{t("맥락까지 기억하는 대화.", "Chats remembered with their context.")}</h2>
+          <p class="r-tile-sub">{t("대화에 나온 사람과 일, 사실 가운데 기억할 것을 골라 서로 이어 둡니다.", "From the people, work and facts that come up in a chat, Butler picks what to remember and links them to one another.")}</p>
+          <p>{t("처음 나온 것은 새로 남기고, 다시 나온 것은 전에 남긴 것에 이어서 같은 것을 두 번 만들지 않습니다. 바뀐 사실은 새 사실로 대신하되 옛 사실을 지우지 않아서, 무엇이 달라졌는지도 남습니다. \"이건 기억해 줘\"라고 말한 내용도 남습니다.", "Something new is added, and something that comes up again is joined to what was kept before, so nothing is made twice. A changed fact is replaced by the new one without erasing the old, so what changed is kept too. Anything you say \"Remember this\" about is kept as well.")}</p>
+          <p>{t("다음 답을 만들 때는 낱말이 달라도 뜻이 가까운 기억을 찾아 함께 씁니다. 기억은 이 컴퓨터에 저장하고, 뜻으로 찾는 일도 이 컴퓨터에서 합니다. 찾는 데 쓰는 기억 모델은 고를 때만 내려받습니다.", "For the next answer, Butler finds memories close in meaning even when the words differ, and uses them. Memories are stored on this computer and the search by meaning runs here too. The memory model used for the search is downloaded only when you choose it.")}</p>
+          <div class="r-tile-visual" data-desk><div class="r-desk" data-at="right"><MemoryScreen client:only="react" kind="chat" /></div></div>
+        </article>
+      </div>
+    </div>
+  </section>
+
+  <!-- 먼저 말 걸기 (owner 2026-12-05). Same facts and words as the main page block. -->
+  <section class="r-sec" id="proactive">
+    <div class="r-two" style="align-items: center; margin-top: 0">
+      <div class="r-tile-visual" data-desk style="padding-top: 0"><div class="r-desk" data-at="left"><div class="s-shot"><ProactiveScreen client:only="react" /></div></div></div>
+      <div>
+        <h2 class="r-big">{t("잊고 있던 일은 버틀러가 먼저.", "What slipped your mind, Butler brings up first.")}</h2>
+        <p class="r-lead">{t("버틀러는 기억을 정리할 때, 잊고 있던 일이나 도움이 될 일을 찾으면 대화에서 먼저 제안합니다. '좋아요'라고 답하면 한 번 할 일은 대화에서 바로 시작하고, 되풀이되는 일은 예약 작업으로 만듭니다. '괜찮아요'라고 답하면 넘어갑니다.", "When Butler tidies its memory and finds something you forgot or something that would help, it suggests it in the chat first. Answer 'Sounds good' and a one-time job starts right in the chat, while a recurring one becomes a schedule. Answer 'No thanks' and it moves on.")}</p>
+        <p class="s-text" style="margin-top: 16px">{t("얼마나 자주 말을 걸지는 설정 → 기억의 '먼저 말 걸기'에서 끄기, 가끔, 자주 가운데 고릅니다. 조용한 시간을 정해 두면 그 시간에는 말을 걸지 않습니다.", "Choose how often it reaches out under Settings → Memory, 'Reach out first': Off, Sometimes or Often. Set quiet hours and it stays quiet during them.")}</p>
+      </div>
+    </div>
+  </section>
+
+  <section class="r-sec" id="learning">
+    <div class="r-sec-head">
+      <h2 class="r-big">{t("나를 알아 가는 속도는 내가 정하기.", "You set the pace at which it gets to know you.")}</h2>
+      <p class="r-lead"><b>{t("알아가기는 처음에 꺼져 있어서, 내가 켜기 전에는 알아 가지 않습니다.", "Profile building starts off, so nothing is learned until you turn it on.")}</b> {t("끄기, 기본, 깊게 가운데 고르고, 설정 → 개인화에서 언제든 다시 끕니다. 기본이나 깊게를 골라 적용하면 그때 동의한 것으로 기록합니다.", "Choose Off, Basic or Deep, and turn it off again at any time under Settings → Personalization. Applying Basic or Deep is recorded as your consent at that moment.")}</p>
+    </div>
+    <!-- The approved table's cells (알아가기 범위), one tile per level. -->
+    <div class="r-bento" data-phone="swipe">
+      <article class="r-tile"><h3>{t("끄기", "Off")}</h3><p>{t("알아 가지 않음", "Learns nothing")}</p><p><small>{t("처음 설치했을 때의 상태", "The state at first install")}</small></p></article>
+      <article class="r-tile"><h3>{t("기본", "Basic")}</h3><p>{t("말투, 설명 방식, 일하는 방식", "Tone, how you like things explained, how you work")}</p></article>
+      <article class="r-tile" data-tone="ink"><h3>{t("깊게", "Deep")}</h3><p>{t("최근 관심사, 의미 있는 맥락, 가치 판단까지", "Recent interests, meaningful context, and even your values")}</p></article>
+    </div>
+  </section>
+
+  <section class="r-band" data-tone="tint" id="import">
+    <div class="r-in">
+      <div class="r-two" style="align-items: center; margin-top: 0">
+        <div>
+          <h2 class="r-mid">{t("처음부터 다시 설명하지 않는 시작.", "A start with nothing to explain over again.")}</h2>
+          <p class="r-lead" style="margin-top: 14px"><b>{t("쓰던 AI에게 기억을 받아 옮겨 옵니다.", "Bring your memories over from the AI you have been using.")}</b></p>
+          <div class="r-prose"><p>{t("설정 → 개인화의 기억 가져오기에서 버틀러가 주는 프롬프트를 쓰던 AI에 보내고, 돌려받은 내용을 붙여 넣습니다. 아직 확실하지 않은 내용은 저장만 해 두고, 확실해지면 반영합니다.", "Under Import memory in Settings → Personalization, send the prompt Butler gives you to the AI you have been using, and paste back what it returns. Anything not yet certain is only stored, and is applied once it becomes certain.")}</p></div>
+        </div>
+        <div class="r-tile-visual" data-desk style="padding-top: 0"><div class="r-desk" data-at="low"><MemoryScreen client:only="react" kind="import" /></div></div>
+      </div>
+    </div>
+  </section>
+
+  <div class="r-foot f2-foot-notes">
+    <Footnotes
+      items={[
+        t("대화 기억은 항목별로 보지 못하고, 설정에는 대화 수와 크기만 나옵니다.", "Chat memory cannot be viewed item by item; Settings shows only the number of chats and the size."),
+        t("대화 기억만 따로 끄는 설정은 없습니다. '대화 기억 지우기'로 지웁니다.", "There is no setting to turn off chat memory alone. Erase it with 'Erase chat memory'."),
+        t("기억 정리와 알아가기는 '대화 기억 정리 모델'로 고른 모델이 하고, 처음에는 대화 모델을 따릅니다. 클라우드 모델이면 그 내용이 모델 제공자에게 전달됩니다.", "The memory tidy-up and Profile building are done by the model chosen as 'Chat memory model', which follows the chat model at first. If it is a cloud model, that content is passed to the model provider."),
+        t("기억 정리는 버틀러가 켜져 있을 때 실행합니다. 놓친 날은 다음에 버틀러를 켤 때 한 번 실행합니다.", "The memory tidy-up runs while Butler is on. A missed day runs once the next time you start Butler."),
+        t("알아가기를 꺼도 그동안 알게 된 내용은 남습니다. 지우려면 '프로필 지우기'를 누릅니다.", "Turning Profile building off keeps what was learned so far. To erase it, press 'Erase profile'."),
+      ]}
+    />
+  </div>
+</Page34>

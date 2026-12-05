@@ -1,0 +1,11 @@
+/* /features/projects/ only. Where the app's window and the developer table sit. */
+
+/* The main page's window (round22 .s-shot) at the page top: no top margin of its own, as wide as its column. */
+
+/* The developer table: what each thing does is a sentence, so it reads at body weight. */
+.f-figure.p-dev td { font-weight: 500; }
+.f-figure.p-dev tbody th { color: var(--s-ink); font-weight: 650; }
+
+/* 진행 순서 sits in the session-info margin in the app: a narrow docked card. */
+.f-app[data-kind="order"] { display: grid; justify-items: center; background: var(--s-tint); }
+.f-app .f-order { box-sizing: border-box; width: min(360px, 100%); }
