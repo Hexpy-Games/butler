@@ -216,7 +216,7 @@ async fn learning_off_does_not_create_notes_or_call_pattern_models() -> Result<(
     );
     assert_eq!(
         s.gw.get("/memory/patterns").await?.data(),
-        &json!({"revision":0,"patterns":[]})
+        &json!({"revision":0,"patterns":[],"muted_topics":[]})
     );
     run(&s).await?;
     assert!(read_store(&s).is_null());

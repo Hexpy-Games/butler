@@ -262,6 +262,11 @@ async fn check_in_routes_keep_known_chats_and_fall_back_to_general() -> Result<(
 
 How is your reading going?"
     );
-    assert_eq!(row["initiated"]["panel"]["candidates"], json!([]));
+    let panel_candidates = row["initiated"]["panel"]["candidates"].as_array().unwrap();
+    assert_eq!(panel_candidates.len(), 2);
+    assert_eq!(panel_candidates[0]["state"], "pending");
+    assert_eq!(panel_candidates[0]["route"], candidates[0]["route"]);
+    assert_eq!(panel_candidates[1]["state"], "pending");
+    assert_eq!(panel_candidates[1]["route"], candidates[1]["route"]);
     s.finish().await
 }

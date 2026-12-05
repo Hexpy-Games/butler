@@ -9,7 +9,7 @@ async fn accept_new_chat_starts_conversation_and_updates_proposal() -> Result<()
     let setup = Setup::new("PROPOSAL-NEW-CHAT")?
         .stub_cassette(Cassette::load("TOOL-01")?)
         .clock_after_daily_jobs("2026-10-27T12:00:00Z")?;
-    seed(&setup.sandbox.data, json!({"to":"new_chat"}))?;
+    seed(&setup.sandbox.data, &json!({"to":"new_chat"}))?;
     let s = setup.start().await?;
     let row = proposal(&s).await?;
     let accepted =
@@ -81,7 +81,7 @@ async fn accept_existing_chat_posts_without_creating_session() -> Result<(), Har
         .as_array()
         .unwrap()
         .len();
-    seed(&s.sandbox.data, json!({"to":"chat","id":chat}))?;
+    seed(&s.sandbox.data, &json!({"to":"chat","id":chat}))?;
     s.restart().await?;
     proposal(&s).await?;
     let accepted =
@@ -119,7 +119,7 @@ async fn mute_and_unmute_topic_check_revision() -> Result<(), HarnessError> {
     let setup = Setup::new("PROPOSAL-MUTE")?
         .stub_cassette(Cassette::load("TOOL-01")?)
         .clock_after_daily_jobs("2026-10-27T12:00:00Z")?;
-    seed(&setup.sandbox.data, json!({"to":"here"}))?;
+    seed(&setup.sandbox.data, &json!({"to":"here"}))?;
     let s = setup.start().await?;
     proposal(&s).await?;
     let muted =
@@ -158,7 +158,7 @@ async fn mute_and_unmute_topic_check_revision() -> Result<(), HarnessError> {
     s.finish().await
 }
 
-fn seed(data: &std::path::Path, route: Value) -> Result<(), HarnessError> {
+fn seed(data: &std::path::Path, route: &Value) -> Result<(), HarnessError> {
     let store = json!({"schema":"butler.cognition.patterns.v1","revision":1,"patterns":[],"removed":[],
         "bundles":[{"id":"bundle-report","run_id":"report","level":"often","created_at":"2026-10-27T12:00:00Z",
             "candidates":[{"pattern_id":"check_in_report","state":"pending","title":"Report","topic":TOPIC,
