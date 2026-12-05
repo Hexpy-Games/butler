@@ -51,15 +51,17 @@ export function useLessons() {
     changing.current = true;
     setBusy(row.id);
     try {
-      await api(`/memory/lessons/${encodeURIComponent(row.id)}`, {
-        method: "POST", body: JSON.stringify({ scope: row.scope, ...input }),
-      });
-      await load();
-      return true;
-    } catch {
+      try {
+        await api(`/memory/lessons/${encodeURIComponent(row.id)}`, {
+          method: "POST", body: JSON.stringify({ scope: row.scope, ...input }),
+        });
+      } catch {
+        await reload();
+        notifyStatus(appCopy.settings.memory.lessonFailed, { id: "lesson", tone: "error" });
+        return false;
+      }
       await reload();
-      notifyStatus(appCopy.settings.memory.lessonFailed, { id: "lesson", tone: "error" });
-      return false;
+      return true;
     } finally {
       changing.current = false;
       if (alive.current) setBusy(undefined);
