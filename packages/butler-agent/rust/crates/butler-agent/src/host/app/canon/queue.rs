@@ -1,5 +1,6 @@
 use super::*;
 use butler_gateway::gateway::AppCanonOperation;
+use rusqlite::OptionalExtension;
 
 pub(super) async fn execute(
     storage: BtccStorage,
@@ -80,14 +81,22 @@ fn write(
                 field(&input, "epic_id")?,
                 field(&input, "decision")?,
             ),
-            "take" => store::queue::take_here(
-                tx,
-                ctx,
-                &session_id,
-                field(&input, "epic_id")?,
-                field(&input, "source_session_id")?,
-                input["source_step_op_id"].as_str(),
-            ),
+            "take" => {
+                if let (Some(op), Some(turn)) = (
+                    input["source_step_op_id"].as_str(),
+                    input["source_turn_id"].as_str(),
+                ) {
+                    take_source(tx, op, turn)?;
+                }
+                store::queue::take_here(
+                    tx,
+                    ctx,
+                    &session_id,
+                    field(&input, "epic_id")?,
+                    field(&input, "source_session_id")?,
+                    input["source_step_op_id"].as_str(),
+                )
+            }
             _ => Err(store::Error::Invalid("queue operation")),
         },
         AppCanonOperation::StepTurnEnded {
@@ -102,6 +111,35 @@ fn write(
         _ => Err(store::Error::Invalid("queue operation")),
     }
 }
+
+/// A step whose reply is committed is finished: refuse the move. Otherwise stop its turn in this same
+/// transaction, so the source can never commit after the move.
+fn take_source(tx: &store::Transaction<'_>, op: &str, turn: &str) -> store::Result<()> {
+    let state: Option<String> = tx
+        .query_row(
+            "SELECT semantic_state FROM btcc_turns WHERE turn_id=?1",
+            [turn],
+            |r| r.get(0),
+        )
+        .optional()?;
+    let held: bool = tx
+        .query_row(
+            "SELECT hold_reason IS NOT NULL FROM canon_session_queue WHERE step_op_id=?1",
+            [op],
+            |r| r.get(0),
+        )
+        .optional()?
+        .unwrap_or(false);
+    match state.as_deref() {
+        Some("delivery_committed") => Err(store::Error::Running),
+        Some("delivered") if !held => Err(store::Error::Running),
+        None | Some("admitted") => butler_turn::btcc::stop_within(tx, turn)
+            .map(drop)
+            .map_err(|error| store::Error::BodyCodec(std::io::Error::other(error))),
+        _ => Ok(()),
+    }
+}
+
 fn field<'a>(input: &'a Value, name: &str) -> store::Result<&'a str> {
     input[name]
         .as_str()

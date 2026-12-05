@@ -39,6 +39,11 @@ pub(super) async fn execute(
     }
     input["source_session_id"] = owner["session_id"].clone();
     input["source_step_op_id"] = owner["step_op_id"].clone();
+    if let Some(op) = owner["step_op_id"].as_str() {
+        input["source_turn_id"] = source_turn(app, op.to_owned())
+            .await?
+            .map_or(Value::Null, Value::from);
+    }
     let result = app
         .dependencies
         .canon
@@ -55,6 +60,25 @@ pub(super) async fn execute(
     }
     drop(guards);
     Ok(result)
+}
+
+/// The App turn that runs the step (the App turn id is the BTCC turn id); the latest one when retried.
+async fn source_turn(
+    app: &AppApplication,
+    op: String,
+) -> Result<Option<String>, GatewayApplicationError> {
+    app.storage
+        .read(move |db| {
+            db.query_row(
+                "SELECT t.id FROM app_initiated_messages i JOIN turns t ON t.user_message_id=i.message_id WHERE i.source_key=?1 ORDER BY t.rowid DESC LIMIT 1",
+                [op],
+                |r| r.get(0),
+            )
+            .optional()
+            .map_err(AppStorageError::sqlite)
+        })
+        .await
+        .map_err(app_error)
 }
 
 async fn stop_source(
