@@ -1904,7 +1904,7 @@ rowMenu: (title) => `${title} menu`, organized: (title) => `Organized into ${tit
     pageSectionDescriptions: {
       allowedFolders: "Butler data and secret folders are always excluded.",
       noticedPatterns: "Habits Butler noticed in your chats. Delete one and Butler won't suggest it again.",
-      lessons: "What Butler learned from past work. Turn one off and Butler stops using it.",
+      lessons: "What Butler learned on its own from past work. Delete one and Butler stops using it.",
       grants: "Actions you chose to run or block without asking.",
       instructions: "Add or change these in chat.",
       chatMemory: "What Butler has picked up from your chats, including project chats.",
@@ -1921,7 +1921,7 @@ rowMenu: (title) => `${title} menu`, organized: (title) => `Organized into ${tit
       learning: "How much Butler picks up about you from your chats.",
     },
     memory: {
-      lessonsEmpty: "Nothing yet", lessonUse: "Use", lessonWhen: "When", lessonDo: "What to do", lessonFailed: "Couldn't change it",
+      lessonsEmpty: "Nothing yet", lessonsInUse: "In use", deleteLessonTitle: "Delete this?", deleteLessonBody: "Butler stops using it.",
       patternsEmpty: "Nothing yet", deletePatternTitle: "Delete this habit?", deletePatternBody: "Butler won't suggest it again.", patternDeleted: "Deleted",
       patternDays: n => `Last ${n} ${n === 1 ? "day" : "days"}`, patternWeeks: n => `Last ${n} ${n === 1 ? "week" : "weeks"}`, patternMonths: n => `Last ${n} ${n === 1 ? "month" : "months"}`, patternCount: n => `${n} ${n === 1 ? "time" : "times"}`,
       proactiveLevel: "Reach out first", proactiveDescription: "How readily Butler suggests things after memory consolidation.",

@@ -4,64 +4,21 @@ use crate::cognition::CognitionResult;
 
 use super::{FeedbackStore, LessonEvent, LessonFile, apply::event};
 
-/// A change the owner makes to one lesson from the memory screen.
-pub enum OwnerChange {
-    /// Replace the lesson's two lines.
-    Edit {
-        /// The situation in which the lesson applies.
-        when: String,
-        /// The action to take.
-        action: String,
-    },
-    /// Stop using the lesson.
-    Retire,
-    /// Use the lesson again.
-    Restore,
-}
-
-/// Applies an owner change to the lesson `id`. The error is a fixed code.
-pub fn owner_change(
-    file: &mut LessonFile,
-    id: &str,
-    change: OwnerChange,
-    now: &str,
-) -> Result<LessonEvent, &'static str> {
+/// Retires the lesson `id` for the owner. The error is a fixed code.
+pub fn owner_delete(file: &mut LessonFile, id: &str, now: &str) -> Result<LessonEvent, &'static str> {
     let lesson = file
         .items
         .iter_mut()
         .find(|item| item.id == id)
         .filter(|item| item.arm.is_some())
         .ok_or("lesson_unknown")?;
-    let kind = match change {
-        OwnerChange::Edit { when, action } => {
-            let (when, action) = (when.trim(), action.trim());
-            if when.is_empty() || action.is_empty() {
-                return Err("text_missing");
-            }
-            lesson.when = when.into();
-            lesson.action = action.into();
-            "edited"
-        }
-        OwnerChange::Retire => {
-            if lesson.state != "active" {
-                return Err("lesson_state");
-            }
-            lesson.state = "retired".into();
-            lesson.retired_reason = Some("owner".into());
-            "retired"
-        }
-        OwnerChange::Restore => {
-            if lesson.state != "retired" {
-                return Err("lesson_state");
-            }
-            lesson.state = "active".into();
-            lesson.retired_reason = None;
-            lesson.last_supported = now.into();
-            "restored"
-        }
-    };
+    if lesson.state != "active" {
+        return Err("lesson_state");
+    }
+    lesson.state = "retired".into();
+    lesson.retired_reason = Some("owner".into());
     lesson.updated = now.into();
-    Ok(event(lesson, now, kind, "owner"))
+    Ok(event(lesson, now, "retired", "owner"))
 }
 
 /// The lessons the owner can see, as JSON rows.
@@ -69,9 +26,11 @@ pub fn owner_view(store: &FeedbackStore) -> CognitionResult<Vec<Value>> {
     let mut lessons = Vec::new();
     for name in store.list("lessons")? {
         if let Some(file) = store.read_json::<LessonFile>(&format!("lessons/{name}"))? {
-            lessons.extend(file.items.into_iter().filter(|lesson| {
-                lesson.arm.is_some() && matches!(lesson.state.as_str(), "active" | "retired")
-            }));
+            lessons.extend(
+                file.items
+                    .into_iter()
+                    .filter(|lesson| lesson.arm.is_some() && lesson.state == "active"),
+            );
         }
     }
     lessons.sort_by(|a, b| {
@@ -86,7 +45,7 @@ pub fn owner_view(store: &FeedbackStore) -> CognitionResult<Vec<Value>> {
         .map(|lesson| {
             json!({
                 "id": lesson.id, "scope": lesson.scope, "when": lesson.when,
-                "do": lesson.action, "example": lesson.example, "on": lesson.state == "active",
+                "do": lesson.action, "example": lesson.example,
             })
         })
         .collect())

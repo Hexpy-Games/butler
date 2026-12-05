@@ -95,23 +95,8 @@ pub enum AppMemoryCommand {
     Lessons,
     /// Every feedback record, opened, for analysis outside Butler.
     LessonsExport,
-    /// One owner change to a lesson.
-    ChangeLesson {
-        scope: String,
-        id: String,
-        change: LessonChange,
-    },
-}
-
-/// What the owner does to a lesson.
-#[derive(Clone, Debug)]
-pub enum LessonChange {
-    /// Replace the two lines.
-    Edit { when: String, action: String },
-    /// Stop using it.
-    Retire,
-    /// Use it again.
-    Restore,
+    /// Delete one lesson from the owner's view.
+    DeleteLesson { scope: String, id: String },
 }
 
 /// Persists one operation update through the existing App change-event transport.

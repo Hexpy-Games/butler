@@ -1909,7 +1909,7 @@ rowMenu: (title) => `${title} 메뉴`, organized: (title) => `${title} 그룹으
     pageSectionDescriptions: {
       allowedFolders: "버틀러 데이터와 비밀 정보 폴더는 항상 제외됩니다.",
       noticedPatterns: "대화에서 버틀러가 알아챈 습관입니다. 지우면 다시 제안하지 않습니다.",
-      lessons: "일하면서 버틀러가 배운 점입니다. 끄면 쓰지 않습니다.",
+      lessons: "일하면서 버틀러가 스스로 배운 점입니다. 지우면 더는 쓰지 않습니다.",
       grants: "묻지 않고 실행하거나 막도록 정한 작업입니다.",
       instructions: "채팅에서 추가하고 고칩니다.",
       chatMemory: "대화에서 버틀러가 스스로 기억한 내용입니다. 프로젝트 채팅도 포함합니다.",
@@ -1926,7 +1926,7 @@ rowMenu: (title) => `${title} 메뉴`, organized: (title) => `${title} 그룹으
       learning: "버틀러가 대화하면서 사용자를 알아가는 범위입니다.",
     },
     memory: {
-      lessonsEmpty: "아직 없음", lessonUse: "사용", lessonWhen: "언제", lessonDo: "할 일", lessonFailed: "바꾸지 못했습니다",
+      lessonsEmpty: "아직 없음", lessonsInUse: "지금 쓰는 것", deleteLessonTitle: "배운 점을 지울까요?", deleteLessonBody: "버틀러가 더는 쓰지 않습니다.",
       patternsEmpty: "아직 없음", deletePatternTitle: "알아챈 것을 지울까요?", deletePatternBody: "다시 제안하지 않습니다.", patternDeleted: "지웠습니다",
       patternDays: n => `최근 ${n}일`, patternWeeks: n => `최근 ${n}주`, patternMonths: n => `최근 ${n}개월`, patternCount: n => `${n}번`,
       proactiveLevel: "먼저 말 걸기", proactiveDescription: "기억 정리 때 버틀러가 먼저 제안하는 정도입니다.",

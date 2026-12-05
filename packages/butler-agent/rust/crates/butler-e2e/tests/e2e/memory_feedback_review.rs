@@ -12,13 +12,12 @@ use crate::{
 };
 
 #[tokio::test]
-async fn owner_turns_a_lesson_off_edits_it_and_exports() -> Result<(), HarnessError> {
+async fn owner_deletes_a_lesson_and_exports() -> Result<(), HarnessError> {
     butler_e2e::gate!();
     let s = setup("FEEDBACK-REVIEW").await?;
     let root = feedback(&s);
     let id = "l-000000000001";
     let marker_a = "Use an amber heading for the summary.";
-    let marker_b = "Use a green heading for the summary.";
     let date = "2026-10-25";
     let lesson_path = root.join("lessons/general.json");
     fs::create_dir_all(root.join("lessons"))?;
@@ -43,56 +42,51 @@ async fn owner_turns_a_lesson_off_edits_it_and_exports() -> Result<(), HarnessEr
     assert_eq!(list.status, 200, "{}", list.text);
     let rows = list.data()["items"].as_array().unwrap();
     assert_eq!(rows.len(), 1);
-    assert_eq!(rows[0]["on"], true);
     assert_eq!(rows[0]["do"], marker_a);
+    assert!(rows[0].get("on").is_none());
 
     let path = format!("/memory/lessons/{id}");
-    let retire = json!({"scope": "general", "op": "retire"});
-    assert_eq!(s.gw.post(&path, retire.clone()).await?.status, 200);
+    let body = json!({"scope": "general"});
+    let deleted = s
+        .gw
+        .send(reqwest::Method::DELETE, &path, Some(body.to_string()))
+        .await?;
+    assert_eq!(deleted.status, 200, "{}", deleted.text);
     let message = "Summarize the notes.";
     let (_, turn) = s.turn("general", message).await?;
     assert_eq!(turn["state"], "delivered", "{turn}");
     let text = request_text(&s.provider()?.requests(), message);
     assert!(!text.contains("What I learned from past work"));
     assert!(!text.contains(marker_a));
+    let list = s.gw.get("/memory/lessons").await?;
+    assert_eq!(list.data()["items"], json!([]));
+
     assert_eq!(
-        s.gw.get("/memory/lessons").await?.data()["items"][0]["on"],
-        false
+        s.gw.send(reqwest::Method::DELETE, &path, Some(body.to_string()))
+            .await?
+            .status,
+        409
     );
-
-    let restore = json!({"scope": "general", "op": "restore"});
-    assert_eq!(s.gw.post(&path, restore).await?.status, 200);
-    let edit = json!({
-        "scope": "general", "op": "edit", "when": "When writing a summary", "do": marker_b,
-    });
-    assert_eq!(s.gw.post(&path, edit).await?.status, 200);
-    let message = "Summarize the remaining notes.";
-    let (_, turn) = s.turn("general", message).await?;
-    assert_eq!(turn["state"], "delivered", "{turn}");
-    let text = request_text(&s.provider()?.requests(), message);
-    assert!(text.contains(marker_b));
-    assert!(!text.contains(marker_a));
-
-    assert_eq!(s.gw.post(&path, retire.clone()).await?.status, 200);
-    assert_eq!(s.gw.post(&path, retire).await?.status, 409);
+    assert_eq!(s.gw.post(&path, body).await?.status, 404);
 
     let events = lines(&root.join("events/2026-10.jsonl"));
     let export = s.gw.get("/memory/lessons/export").await?;
     assert_eq!(export.status, 200, "{}", export.text);
     let data = export.data();
-    for kind in ["retired", "restored", "edited"] {
-        let event = events
-            .iter()
-            .find(|event| {
-                event["lesson"] == id && event["type"] == kind && event["actor"] == "owner"
-            })
-            .unwrap();
-        assert!(data["events"].as_array().unwrap().contains(event));
-    }
-    assert_eq!(
-        data["lessons"][0]["items"][0]["id"],
-        read_json(&lesson_path)["items"][0]["id"]
-    );
+    let retired: Vec<_> = data["events"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|event| {
+            event["lesson"] == id && event["type"] == "retired" && event["actor"] == "owner"
+        })
+        .collect();
+    assert_eq!(retired.len(), 1);
+    assert!(events.contains(retired[0]));
+    let lesson = &data["lessons"][0]["items"][0];
+    assert_eq!(lesson["id"], read_json(&lesson_path)["items"][0]["id"]);
+    assert_eq!(lesson["state"], "retired");
+    assert_eq!(lesson["retired_reason"], "owner");
     assert_eq!(data["work"]["general"][0]["id"], work[0]["id"]);
     s.finish().await
 }

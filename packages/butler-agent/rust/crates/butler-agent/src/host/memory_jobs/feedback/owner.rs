@@ -1,5 +1,5 @@
 use butler_memory::cognition::{
-    FeedbackStore, LessonFile, OwnerChange, owner_change, owner_export, owner_view, scope_key,
+    FeedbackStore, LessonFile, owner_delete, owner_export, owner_view, scope_key,
 };
 use serde_json::Value;
 use tokio::task::spawn_blocking;
@@ -45,11 +45,10 @@ impl FeedbackLoop {
         .map_err(|_| "failed")?
     }
 
-    pub(in crate::host) async fn change(
+    pub(in crate::host) async fn delete(
         &self,
         scope: String,
         id: String,
-        change: OwnerChange,
         now: String,
     ) -> Result<(), &'static str> {
         let scope = scope_key(Some(&scope)).ok_or("lesson_unknown")?;
@@ -66,7 +65,7 @@ impl FeedbackLoop {
                 .read_json(&rel)
                 .map_err(|_| "failed")?
                 .ok_or("lesson_unknown")?;
-            let event = owner_change(&mut file, &id, change, &now)?;
+            let event = owner_delete(&mut file, &id, &now)?;
             store.write_json(&rel, &file).map_err(|_| "failed")?;
             append_events(&store, &now[..7], vec![event]).map_err(|_| "failed")
         })

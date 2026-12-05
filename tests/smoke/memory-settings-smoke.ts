@@ -7,7 +7,6 @@ import { chromium, webkit, type Page } from "playwright";
 import { createServer } from "../../packages/butler-app/client/ui/node_modules/vite/dist/node/index.js";
 import react from "../../packages/butler-app/client/ui/node_modules/@vitejs/plugin-react/dist/index.js";
 import { EMPTY_SETTINGS } from "../../packages/butler-app/client/ui/src/app/constants.ts";
-import { CANON_COPY } from "../../packages/butler-i18n/src/locales/canon.ts";
 import { checkConsolidationControls, checkInstructionGeometry, checkInstructionScroll, checkTimePicker } from "../support/memory-settings-acceptance.ts";
 
 const uiRoot = resolve("packages/butler-app/client/ui");
@@ -65,11 +64,11 @@ async function fixture(page: Page, state: string) {
     if (path.includes("inventory")) return send({ revision: 1, kinds, operation: state === "consolidation-busy" ? { operation_id: crypto.randomUUID(), phase: "preparing", sequence: 1, bytes_reclaimed: 0 } : undefined });
     if (path === "/memory/instructions") return send({ instructions });
     if (path === "/memory/lessons") return send({ items: [
-      { id: "l-000000000001", scope: "general", when: "When sending a weekly report", do: "Put the three key numbers at the top.", example: "", on: true },
-      { id: "l-000000000002", scope: "general", when: "When naming exported files", do: "Start the name with the date.", example: "", on: false },
-      { id: "l-000000000003", scope: "p-demo", project_name: "Spring catalog", when: "When resizing product photos", do: "Keep the original ratio and export at 2x.", example: "", on: true },
+      { id: "l-000000000001", scope: "general", when: "When sending a weekly report", do: "Put the three key numbers at the top.", example: "" },
+      { id: "l-000000000002", scope: "general", when: "When naming exported files", do: "Start the name with the date.", example: "" },
+      { id: "l-000000000003", scope: "p-demo", project_name: "Spring catalog", when: "When resizing product photos", do: "Keep the original ratio and export at 2x.", example: "" },
     ] });
-    if (path.startsWith("/memory/lessons/") && route.request().method() === "POST") return send({ ok: true });
+    if (path.startsWith("/memory/lessons/") && route.request().method() === "DELETE") return send({ ok: true });
     if (path === "/projects") return send({ projects: [{ id: "sample-project", display_name: "Project" }] });
     if (path.startsWith("/memory/projects/")) return send({ project_id: "sample-project", conversations: 5, instructions: 2, summary_bytes: 1024 });
     if (path === "/setup/readiness") return send({ status: "ready", steps: [], memory_model: { state: "ready", bytes_done: 100, bytes_total: 100 } });
@@ -143,9 +142,9 @@ try {
     await fixture(page, "consolidation-idle");
     await page.goto(`http://127.0.0.1:${port}/__memory_settings?locale=ko&theme=light&page=memory`);
     const section = page.locator('[data-settings-section-id="lessons"]');
-    await section.locator('[data-test-class="lesson-row"]').first().getByRole("button", { name: CANON_COPY["ko-KR"].edit }).click();
-    await section.locator("textarea").waitFor();
+    await section.locator('[data-test-class="lessons-disclosure"]').getByRole("button").click();
+    await section.locator('[data-test-class="lesson-row"]').first().waitFor();
     await page.evaluate(() => document.fonts.ready);
-    await section.screenshot({ path: resolve(output, `${requested}-lessons-edit.png`) });
+    await section.screenshot({ path: resolve(output, `${requested}-lessons-open.png`) });
   } finally { await page.close(); }
 } finally { await browser.close(); await server.close(); }

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api } from "@/app/api.ts";
 import { appCopy } from "@/app/copy.ts";
+import { confirmAction } from "@/app/confirmation.ts";
 import { onMemoryEvent } from "@/app/memoryEvents.ts";
 import { notifyStatus } from "@/app/notifications.ts";
 import type { SettingsSectionState } from "@/butler-ds";
@@ -11,15 +12,14 @@ export interface Lesson {
   when: string;
   do: string;
   example: string;
-  on: boolean;
   project_name?: string | null;
 }
 
 export function useLessons() {
   const [rows, setRows] = useState<Lesson[]>([]);
   const [state, setState] = useState<SettingsSectionState>("loading");
-  const [busy, setBusy] = useState<string>();
-  const changing = useRef(false);
+  const [deleting, setDeleting] = useState<string>();
+  const busy = useRef(false);
   const alive = useRef(false);
   const request = useRef(0);
   const load = useCallback(async () => {
@@ -46,30 +46,27 @@ export function useLessons() {
     return () => { alive.current = false; ++request.current; off(); };
   }, [reload]);
 
-  const change = async (row: Lesson, input: { op: "retire" | "restore" } | { op: "edit"; when: string; do: string }) => {
-    if (changing.current) return false;
-    changing.current = true;
-    setBusy(row.id);
+  const remove = async (row: Lesson) => {
+    if (busy.current) return;
+    busy.current = true;
+    const copy = appCopy.settings.memory;
     try {
+      const accepted = await confirmAction(copy.deleteLessonBody, { title: copy.deleteLessonTitle,
+        confirmLabel: appCopy.common.delete, destructive: true, details: [{ text: row.do }] });
+      if (!accepted) return;
+      setDeleting(row.id);
       try {
         await api(`/memory/lessons/${encodeURIComponent(row.id)}`, {
-          method: "POST", body: JSON.stringify({ scope: row.scope, ...input }),
+          method: "DELETE", body: JSON.stringify({ scope: row.scope }),
         });
       } catch {
         await reload();
-        notifyStatus(appCopy.settings.memory.lessonFailed, { id: "lesson", tone: "error" });
-        return false;
+        notifyStatus(copy.deleteFailed, { id: "lesson", tone: "error" });
+        return;
       }
       await reload();
-      return true;
-    } finally {
-      changing.current = false;
-      if (alive.current) setBusy(undefined);
-    }
+      notifyStatus(copy.patternDeleted, { id: "lesson", tone: "ok" });
+    } finally { busy.current = false; if (alive.current) setDeleting(undefined); }
   };
-  return {
-    rows, state, busy, reload,
-    toggle: (row: Lesson) => change(row, { op: row.on ? "retire" : "restore" }),
-    save: (row: Lesson, when: string, action: string) => change(row, { op: "edit", when, do: action }),
-  };
+  return { rows, state, deleting, reload, remove };
 }

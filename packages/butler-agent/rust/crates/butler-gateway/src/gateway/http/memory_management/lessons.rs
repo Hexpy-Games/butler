@@ -1,18 +1,12 @@
 use super::{
     AppMemoryCommand, Arc, Body, HttpError, HttpState, Method, Response, StatusCode, execute,
-    invalid, read_body_with_limit,
+    read_body_with_limit,
 };
-use crate::gateway::LessonChange;
 
 #[derive(serde::Deserialize)]
 #[serde(deny_unknown_fields)]
-struct Change {
+struct Delete {
     scope: String,
-    op: String,
-    #[serde(default)]
-    when: Option<String>,
-    #[serde(default, rename = "do")]
-    action: Option<String>,
 }
 
 pub(super) async fn route(
@@ -37,22 +31,13 @@ async fn command(
     }
     let id = path
         .strip_prefix("/memory/lessons/")
-        .filter(|id| !id.is_empty() && !id.contains('/') && request.method() == Method::POST)
+        .filter(|id| !id.is_empty() && !id.contains('/') && request.method() == Method::DELETE)
         .ok_or_else(|| HttpError::public(404, "not_found", "Route not found."))?;
     let bytes = read_body_with_limit(request.into_body(), 16_384).await?;
-    let input: Change = serde_json::from_slice(&bytes).map_err(|_| invalid())?;
-    let change = match input.op.as_str() {
-        "edit" => LessonChange::Edit {
-            when: input.when.ok_or_else(invalid)?,
-            action: input.action.ok_or_else(invalid)?,
-        },
-        "retire" => LessonChange::Retire,
-        "restore" => LessonChange::Restore,
-        _ => return Err(invalid()),
-    };
-    Ok(AppMemoryCommand::ChangeLesson {
+    let input: Delete = serde_json::from_slice(&bytes)
+        .map_err(|_| HttpError::public(400, "invalid_request", "Invalid memory request."))?;
+    Ok(AppMemoryCommand::DeleteLesson {
         scope: input.scope,
         id: id.into(),
-        change,
     })
 }

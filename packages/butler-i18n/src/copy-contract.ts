@@ -1707,7 +1707,7 @@ export interface AppCopy {
       linkLabel: string; linkDescription: string; linkOpen: string; linkOpenLabel: string;
       freeSpace: string; project: string; none: string; profileBuildingOff: string;
       notMeasured: string; unavailable: string; noProjects: string; allChats: string;
-      lessonsEmpty: string; lessonUse: string; lessonWhen: string; lessonDo: string; lessonFailed: string;
+      lessonsEmpty: string; lessonsInUse: string; deleteLessonTitle: string; deleteLessonBody: string;
       patternsEmpty: string; deletePatternTitle: string; deletePatternBody: string; patternDeleted: string;
       patternDays: (n: number) => string; patternWeeks: (n: number) => string; patternMonths: (n: number) => string;
       patternCount: (n: number) => string;

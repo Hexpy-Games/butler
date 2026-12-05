@@ -950,7 +950,7 @@ const butlerApp = Object.freeze({
     if (proposals) return requestBridgeResult(path, { method, ...(method === "POST" ? { body: JSON.stringify(body) } : {}) });
     const consolidation = path === "/memory/consolidation" && ["GET", "POST"].includes(method);
     if (consolidation) return requestBridgeResult(path, { method, ...(method === "POST" ? { body: JSON.stringify(body) } : {}) });
-    const lessons = (method === "GET" && /^\/memory\/lessons(?:\/export)?$/.test(path)) || (method === "POST" && /^\/memory\/lessons\/[A-Za-z0-9_-]{1,64}$/.test(path));
+    const lessons = (method === "GET" && /^\/memory\/lessons(?:\/export)?$/.test(path)) || (method === "DELETE" && /^\/memory\/lessons\/[A-Za-z0-9_-]{1,64}$/.test(path));
     if (!existing && !reset && !patterns && !lessons) throw new Error("Invalid memory path");
     return requestJson(path, { method, ...(body && method !== "GET" && method !== "HEAD" ? { body: JSON.stringify(body) } : {}) });
   },

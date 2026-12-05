@@ -1,6 +1,3 @@
-use butler_gateway::gateway::LessonChange;
-use butler_memory::cognition::OwnerChange;
-
 use super::{
     AppMemoryCommand, AppMemoryManagement, GatewayApplicationError, Value, encode, json,
     public_error,
@@ -22,15 +19,10 @@ impl AppMemoryManagement {
         match command {
             AppMemoryCommand::Lessons => Ok(json!({"items": feedback.lessons().await})),
             AppMemoryCommand::LessonsExport => feedback.export().await.map_err(lesson_error),
-            AppMemoryCommand::ChangeLesson { scope, id, change } => {
-                let change = match change {
-                    LessonChange::Edit { when, action } => OwnerChange::Edit { when, action },
-                    LessonChange::Retire => OwnerChange::Retire,
-                    LessonChange::Restore => OwnerChange::Restore,
-                };
+            AppMemoryCommand::DeleteLesson { scope, id } => {
                 let now = self.clock.now_iso();
                 feedback
-                    .change(scope, id, change, now)
+                    .delete(scope, id, now)
                     .await
                     .map_err(lesson_error)?;
                 Ok(json!({"ok": true}))
@@ -44,7 +36,6 @@ fn lesson_error(code: &str) -> GatewayApplicationError {
     let (status, code) = match code {
         "lesson_unknown" => (404, "lesson_not_found"),
         "lesson_state" => (409, "lesson_conflict"),
-        "text_missing" => (400, "invalid_request"),
         "locked" => (423, "memory_feedback_locked"),
         _ => return GatewayApplicationError::internal(),
     };
