@@ -20,11 +20,13 @@ async fn delivered_lesson_reaches_the_main_chat_and_held_ones_do_not() -> Result
     let delivered = "Use an amber heading for the summary.";
     let held = "Use a violet heading for the summary.";
     let candidate = "Use a silver heading for the summary.";
+    let plain = "Use a teal heading for the summary.";
     let date = "2026-10-25";
     let items = [
         ("delivered", "active", Some("delivered"), delivered),
         ("held", "active", Some("held"), held),
         ("candidate", "candidate", None, candidate),
+        ("plain", "active", Some("none"), plain),
     ]
     .map(|(id, state, arm, action)| {
         json!({
@@ -55,6 +57,7 @@ async fn delivered_lesson_reaches_the_main_chat_and_held_ones_do_not() -> Result
     let title = "What I learned from past work";
     assert!(text.contains(title));
     assert!(text.contains(delivered));
+    assert!(text.contains(plain));
     assert!(!text.contains(held));
     assert!(!text.contains(candidate));
 

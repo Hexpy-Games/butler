@@ -10,7 +10,7 @@ pub fn delivered_text(store: &FeedbackStore, scope: &str) -> CognitionResult<Opt
         return Ok(None);
     };
     file.items
-        .retain(|lesson| lesson.state == "active" && lesson.arm.as_deref() == Some("delivered"));
+        .retain(|lesson| lesson.state == "active" && lesson.arm.as_deref() != Some("held"));
     file.items.sort_unstable_by(|a, b| {
         b.last_supported
             .cmp(&a.last_supported)
