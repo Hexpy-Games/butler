@@ -23,7 +23,7 @@ const WORKER_PROFILE_FIELDS = [
 export const settingsPageSchema: Record<SettingsSectionId, readonly SettingsSectionSchema[]> = {
   memory: [
     { id: "instructions", kind: "form", fields: [] },
-    { id: "noticed-patterns", kind: "form", fields: ["proactive-level", "quiet-hours"] },
+    { id: "noticed-patterns", kind: "form", fields: ["proactive-level", "proactive-research", "proactive-browser", "quiet-hours", "muted-topics"] },
     { id: "lessons", kind: "form", fields: [] },
     { id: "chat-memory", kind: "form", fields: ["recall-mode", "recall-judge-model", "free-space", "reset-chat-memory", "reextract-chat-memory"] },
     { id: "memory-cleanup", kind: "form", fields: ["consolidation-time", "consolidation-run", "consolidation-model", "consolidation-reasoning"] },

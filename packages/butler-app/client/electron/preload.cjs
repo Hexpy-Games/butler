@@ -944,7 +944,8 @@ const butlerApp = Object.freeze({
     const patterns = (method === "GET" && path === "/memory/patterns") ||
       (method === "DELETE" && /^\/memory\/patterns\/[A-Za-z0-9_-]+$/.test(path));
     const proposals = (method === "GET" && path === "/memory/pattern-proposals") ||
-      (method === "POST" && /^\/memory\/pattern-proposals\/[A-Za-z0-9_-]+$/.test(path));
+      (method === "POST" && /^\/memory\/pattern-proposals\/[A-Za-z0-9_-]+$/.test(path)) ||
+      (method === "POST" && path === "/memory/pattern-topics/unmute");
     const pendingInstruction = method === "POST" && /^\/memory\/instructions\/pending\/[A-Za-z0-9_-]{1,200}$/.test(path);
     if (pendingInstruction) return requestBridgeResult(path, { method, body: JSON.stringify(body) });
     if (proposals) return requestBridgeResult(path, { method, ...(method === "POST" ? { body: JSON.stringify(body) } : {}) });

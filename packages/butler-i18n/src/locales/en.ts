@@ -1234,6 +1234,7 @@ rowMenu: (title) => `${title} menu`, organized: (title) => `Organized into ${tit
       workFailed: (state, reasonCode) => workFailureLine("en-US", state, reasonCode),
       viewWork: "View work", needsApproval: "Needs your OK",
       noThanks: "No thanks", soundsGood: "Sounds good",
+      dontSuggest: "Don't suggest this", mutedTopic: topic => `Muted · ${topic}`, openConversation: title => `Open ‘${title}’`,
       created: action => `Created · ${action}`, skipped: action => `Skipped · ${action}`,
       onceAccepted: title => `On it · ${title}`, onceSkipped: title => `Skipped · ${title}`,
       continuing: action => `Continuing · ${action}`, paused: action => `Paused · ${action}`, alreadyHandled: "This suggestion was already handled", failed: "Couldn't complete that. Please try again.",
@@ -1927,6 +1928,10 @@ rowMenu: (title) => `${title} menu`, organized: (title) => `Organized into ${tit
       proactiveLevel: "Reach out first", proactiveDescription: "How readily Butler suggests things after memory consolidation.",
       proactiveOff: "Off", proactiveSometimes: "Sometimes", proactiveOften: "Often",
       quietHours: "Quiet hours", quietHoursDescription: "Butler won't reach out during these hours.", quietHoursStart: "Start time", quietHoursEnd: "End time",
+      researchAhead: "Research ahead", researchAheadDescription: "Butler looks up useful information during memory consolidation.",
+      researchBrowser: "Use the browser", researchBrowserDescription: "When off, Butler only searches the web and reads pages.",
+      researchNeedsProactive: "Reach out first is off", browserNeedsResearch: "Research ahead is off",
+      mutedTopics: "Muted topics", unmute: "Unmute", unmuteTopic: topic => `Unmute ${topic}`, unmuteFailed: "Couldn't unmute",
 
       reset: "Reset", resetChatTitle: "Reset chat memory?", resetProfileTitle: "Reset profile?", resetProjectTitle: "Reset project memory?",
       resetBody: "Butler starts remembering again with new chats. This can't be undone.",

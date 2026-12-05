@@ -729,7 +729,7 @@ async function bridgeRequest<T>(bridge: ButlerAppBridge, path: string, options: 
       path: url.pathname, method,
       ...(options.body == null ? {} : { body: parseBody(options.body) }),
     });
-    return /^\/memory\/(?:pattern-proposals(?:\/[^/]+)?|consolidation|instructions\/pending\/[^/]+)$/u.test(url.pathname) ? unwrapBridgeResult<T>(result) : result as T;
+    return /^\/memory\/(?:pattern-proposals(?:\/[^/]+)?|pattern-topics\/unmute|consolidation|instructions\/pending\/[^/]+)$/u.test(url.pathname) ? unwrapBridgeResult<T>(result) : result as T;
   }
   const projectMatch = url.pathname.match(/^\/projects\/([^/]+)$/);
   if (projectMatch && method === "PATCH") {

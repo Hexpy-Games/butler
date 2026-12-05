@@ -40,9 +40,7 @@ export function MemorySettings() {
       state={instructions.state} emptyMessage={instructions.unavailable ? copy.memory.unavailable : copy.memory.instructionsEmpty} onRetry={instructions.reload}>
       <InstructionsContent instructions={instructions} card={card("pinned")} locked={reset.kind === "project_memory"} />
     </SettingsSection>
-    <SettingsSection id="noticed-patterns" kind="form" title={copy.pageSections.noticedPatterns} description={copy.pageSectionDescriptions.noticedPatterns}>
-      <PatternsSection consentOn={profile?.health.consent_on} />
-    </SettingsSection>
+    <PatternsSection consentOn={profile?.health.consent_on} />
     <SettingsSection id="lessons" kind="form" title={copy.pageSections.lessons} description={copy.pageSectionDescriptions.lessons}>
       <LessonsSection />
     </SettingsSection>

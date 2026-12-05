@@ -1231,6 +1231,7 @@ rowMenu: (title) => `${title} 메뉴`, organized: (title) => `${title} 그룹으
       workFailed: (state, reasonCode) => workFailureLine("ko-KR", state, reasonCode),
       viewWork: "작업 보기", needsApproval: "확인 필요",
       noThanks: "괜찮아요", soundsGood: "좋아요",
+      dontSuggest: "앞으로 제안 받지 않기", mutedTopic: topic => `제안 받지 않아요 · ${topic}`, openConversation: title => `‘${title}’ 열기`,
       created: action => `만들었어요 · ${action}`, skipped: action => `안 만들었어요 · ${action}`,
       onceAccepted: title => `할게요 · ${title}`, onceSkipped: title => `안 했어요 · ${title}`,
       continuing: action => `계속 받아요 · ${action}`, paused: action => `멈춰 뒀어요 · ${action}`, alreadyHandled: "이미 처리된 제안이에요", failed: "처리하지 못했어요. 다시 해 주세요.",
@@ -1932,6 +1933,10 @@ rowMenu: (title) => `${title} 메뉴`, organized: (title) => `${title} 그룹으
       proactiveLevel: "먼저 말 걸기", proactiveDescription: "기억 정리 때 버틀러가 먼저 제안하는 정도입니다.",
       proactiveOff: "끄기", proactiveSometimes: "가끔", proactiveOften: "자주",
       quietHours: "조용한 시간", quietHoursDescription: "이 시간에는 버틀러가 먼저 말을 걸지 않습니다.", quietHoursStart: "시작 시간", quietHoursEnd: "종료 시간",
+      researchAhead: "미리 찾아보기", researchAheadDescription: "기억 정리 때 도움이 될 정보를 버틀러가 미리 찾아봅니다.",
+      researchBrowser: "브라우저 사용", researchBrowserDescription: "끄면 웹 검색과 페이지 읽기만 씁니다.",
+      researchNeedsProactive: "먼저 말 걸기가 꺼져 있습니다", browserNeedsResearch: "미리 찾아보기가 꺼져 있습니다",
+      mutedTopics: "제안 받지 않는 주제", unmute: "다시 받기", unmuteTopic: topic => `${topic} 다시 받기`, unmuteFailed: "되돌리지 못했습니다",
 
       reset: "초기화", resetChatTitle: "대화 기억을 초기화할까요?", resetProfileTitle: "프로필을 초기화할까요?", resetProjectTitle: "프로젝트 기억을 초기화할까요?",
       resetBody: "새 대화부터 다시 기억합니다. 되돌릴 수 없습니다.",
