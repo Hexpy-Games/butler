@@ -4,6 +4,7 @@ use rusqlite::{Connection, OptionalExtension, params};
 use serde_json::Value;
 
 use super::{AppStorageError, execution_controls_error, not_retryable_error, queue_snapshot_error};
+use crate::gateway::InputOrigin;
 use crate::gateway::application::storage::AppStorageCode;
 use butler_core::public_text::sanitize_public_text;
 use butler_turn::btcc::{
@@ -34,6 +35,7 @@ pub(super) fn reservation(
     now: &str,
 ) -> crate::gateway::application::queue::QueueReservation {
     crate::gateway::application::queue::QueueReservation {
+        origin: InputOrigin::User,
         id: queue_id.to_owned(),
         chat_id: snapshot.chat_id.clone(),
         text: snapshot.text.clone(),

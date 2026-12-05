@@ -2,6 +2,7 @@
 //! (`/internal/session-branches`) and App-originated (`/space/branches`),
 //! plus the way back to a branch's source answer (`/space/branch-source`).
 
+use crate::gateway::InputOrigin;
 use std::{collections::HashMap, sync::Arc};
 
 use axum::{
@@ -46,6 +47,7 @@ pub(super) async fn post(
         state
             .application
             .send_message(SendMessageCommand {
+                origin: InputOrigin::System,
                 chat_id: branch.session.id.clone(),
                 request: crate::gateway::MessageSendRequest {
                     image_edit: None,

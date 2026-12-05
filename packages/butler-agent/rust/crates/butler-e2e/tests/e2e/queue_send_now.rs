@@ -234,6 +234,19 @@ async fn finishing_turn() -> Result<(), HarnessError> {
     terminal(&s, &id, "delivered").await?;
     assert_eq!(s.gw.turns("general").await?.len(), 2);
     assert_eq!(cancel_count(&s), 1);
+    let turn = s.gw.say_turn("general", SECOND).await?;
+    let other = stub.next().await;
+    let reply =
+        s.gw.post(&format!("/turns/{turn}/cancel"), json!({}))
+            .await?;
+    assert_eq!(reply.status, 202, "{}", reply.text);
+    s.gw.wait_terminal("general", &turn, Duration::from_secs(30))
+        .await?;
+    queue(&s, "Summarize the result.").await?;
+    stub.next().await.answer();
+    let id = turn_for(&s, "Summarize the result.").await?;
+    terminal(&s, &id, "delivered").await?;
+    other.answer();
     held.answer();
     s.finish().await
 }

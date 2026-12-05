@@ -140,8 +140,8 @@ pub use application::{
 };
 pub(crate) use application::{
     AutomationDetailView, AutomationListView, AutomationMutationResult, AutomationRunListView,
-    AutomationRunResult, AutomationRunSummary, CreateAutomationRequest, RunsQuery,
-    UpdateAutomationRequest,
+    AutomationRunResult, AutomationRunSummary, CreateAutomationRequest, RunAutomationRequest,
+    RunsQuery, UpdateAutomationRequest,
 };
 pub use application::{SMART_GROUP_INSTRUCTIONS, app_session_hint, normalize_committed_turn_event};
 #[cfg(test)]
@@ -154,7 +154,7 @@ pub use auth::LocalAuthConfig;
 pub use image_files::AppImageFiles;
 pub use protocol::{
     AppEventEnvelope, ArtifactKind, ArtifactOpenAction, ChangedFileDetail, DeliveryState,
-    EventReplayView, HealthView, MessageContent, MessageContentPart, MessageFileKind,
+    EventReplayView, HealthView, InputOrigin, MessageContent, MessageContentPart, MessageFileKind,
     MessageFileRef, MessageListView, MessageRecord, MessageRole, MessageSendRequest,
     MessageSendResult, MessageStatus, ProgressState, ProjectSourceReference, QueueState,
     QueuedMessageRecord, RuntimeReadinessView, SendMessageCommand, SessionArtifactSummary,

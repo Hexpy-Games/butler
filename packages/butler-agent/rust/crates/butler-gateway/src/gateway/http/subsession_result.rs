@@ -1,5 +1,6 @@
 //! Authenticated BTCC Steward result admission through the canonical App queue.
 
+use crate::gateway::InputOrigin;
 use std::sync::Arc;
 
 use axum::{
@@ -58,6 +59,7 @@ pub(super) async fn post(
     let result = state
         .application
         .send_subsession_result(SendMessageCommand {
+            origin: InputOrigin::System,
             chat_id,
             request: crate::gateway::MessageSendRequest {
                 image_edit: None,

@@ -1,4 +1,5 @@
 use super::*;
+use crate::gateway::InputOrigin;
 use crate::gateway::{GatewayApplication, MessageSendRequest, SendMessageCommand};
 
 pub(super) async fn apply(
@@ -72,6 +73,7 @@ pub(in crate::gateway::application) async fn deliver(
     #[cfg(feature = "e2e-fixtures")]
     super::super::canon::hold(app, "canon_step_admission").await?;
     app.send_message(SendMessageCommand {
+        origin: InputOrigin::System,
         chat_id: chat,
         request: MessageSendRequest {
             text: Some(json!(text)),

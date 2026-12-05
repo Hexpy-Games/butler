@@ -8,12 +8,14 @@ pub(super) async fn route(
     uri: &Uri,
 ) -> Result<Response, HttpError> {
     let parts: Vec<_> = uri.path().trim_start_matches('/').split('/').collect();
-    if matches!(parts.as_slice(), ["sessions", _, "canon", "queue", ..]) {
+    if matches!(parts.as_slice(), ["sessions", _, "canon", "queue", ..])
+        && (parts.len() == 4 || delegate(request.headers())?.is_none())
+    {
         return super::canon_queue::route(state, request, &parts).await;
     }
     if matches!(
         parts.as_slice(),
-        ["canon", "proposals", _] | ["sessions", _, "canon", _]
+        ["canon", "proposals", _] | ["sessions", _, "canon", _, ..]
     ) {
         if delegate(request.headers())?.is_some() {
             return Err(HttpError::public(

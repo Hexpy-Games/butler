@@ -253,7 +253,7 @@ impl GatewayApplication for TestApplication {
     fn delete_automation(&self, _: String) -> ApplicationFuture<AutomationMutationResult> {
         Box::pin(async { Err(GatewayApplicationError::internal()) })
     }
-    fn run_automation(&self, _: String) -> ApplicationFuture<AutomationRunResult> {
+    fn run_automation(&self, _: RunAutomationRequest) -> ApplicationFuture<AutomationRunResult> {
         Box::pin(async { Err(GatewayApplicationError::internal()) })
     }
     fn dispatch_due_automations(&self) -> ApplicationFuture<AutomationRunListView> {

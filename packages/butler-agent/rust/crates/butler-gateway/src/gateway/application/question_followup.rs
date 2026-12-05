@@ -1,5 +1,6 @@
 //! Later answers enter the existing authenticated message queue with a stable id.
 use super::{AppApplication, GatewayApplicationError};
+use crate::gateway::InputOrigin;
 use crate::gateway::{GatewayApplication, MessageSendRequest, SendMessageCommand};
 use serde_json::json;
 
@@ -11,8 +12,10 @@ pub(super) async fn send(
     session: &str,
     request_ref: &str,
     input: &str,
+    origin: InputOrigin,
 ) -> Result<(), GatewayApplicationError> {
     app.send_message(SendMessageCommand {
+        origin,
         chat_id: session.into(),
         request: MessageSendRequest {
             image_edit: None,
@@ -75,7 +78,14 @@ impl AppApplication {
             .await?;
         timing.mark("handoff_done");
         if let Some(followup) = &result.question_followup {
-            super::question_followup::send(self, &session, &result.request_ref, followup).await?;
+            super::question_followup::send(
+                self,
+                &session,
+                &result.request_ref,
+                followup,
+                InputOrigin::User,
+            )
+            .await?;
         }
         if question {
             self.publish_gateway_event(
