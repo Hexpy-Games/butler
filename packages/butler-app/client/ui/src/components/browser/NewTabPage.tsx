@@ -1,5 +1,5 @@
 import { appCopy, useAppLocale } from "@/app/copy";
-import { pageIconSrc } from "@/app/favicons";
+import { faviconSrc, pageIconSrc } from "@/app/favicons";
 import { notifyStatus } from "@/app/notifications";
 import { useButlerStore } from "@/app/store";
 import { Button, ButlerThinkingMark, EmptyLine, StartGrid, StartPage, StartPageCard, StartSection, StartSiteTile } from "@/butler-ds";
@@ -38,7 +38,7 @@ export function NewTabPage({ tabId, sessionId }: { tabId?: string; sessionId?: s
       </StartSection>}
       {found.length > 0 && <StartSection title={copy.butlerFound} mark={<ButlerThinkingMark state="idle" size="md" />}>
         <StartGrid kind="finds">{found.map(page => <StartPageCard key={page.url} size="lg" title={page.title} host={visitHost(page.url)}
-          iconSrc={pageIconSrc(page.favicon, page.url)} previewSrc={page.preview ?? undefined} note={page.note ?? undefined}
+          iconSrc={pageIconSrc(page.favicon, page.url) ?? faviconSrc(page.url)} previewSrc={page.preview ?? undefined} note={page.note ?? undefined}
           source={{ label: page.conversation.title, title: `${copy.openConversation}: ${page.conversation.title}`,
             onOpen: () => useButlerStore.getState().openSession(page.conversation.id) }}
           onOpen={() => go(page.url)} />)}</StartGrid>
