@@ -50,5 +50,5 @@ async function openComputerSignIn(id: string, openSettings: (section: string) =>
   const computer = result?.computers.find((entry) => entry.id === id);
   if (!computer) return;
   useComputerChanges.setState({ signIn: computer });
-  if (!await openSettings("security")) useComputerChanges.setState({ signIn: null });
+  if (!await openSettings("computers")) useComputerChanges.setState({ signIn: null });
 }
