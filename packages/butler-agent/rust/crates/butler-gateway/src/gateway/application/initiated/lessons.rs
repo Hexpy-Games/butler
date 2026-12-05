@@ -40,7 +40,7 @@ impl AppApplication {
                 String::from("Here's what I learned from recent work.")
             };
             for item in items {
-                text.push_str("\n• ");
+                text.push_str("\n- ");
                 text.push_str(item);
             }
             let source = format!("lessons:{week}");

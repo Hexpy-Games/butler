@@ -126,7 +126,7 @@ async fn chat_reset_preserves_profile_instructions_and_chats_then_remembers_futu
     .expect("reset completion")?;
     tokio::time::timeout(Duration::from_secs(30), async {
         while feedback.exists() {
-            tokio::task::yield_now().await;
+            tokio::time::sleep(Duration::from_millis(25)).await;
         }
     })
     .await
