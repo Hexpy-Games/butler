@@ -14,13 +14,16 @@ export function FilterMenu({ value, onChange, label, display, options, maxWidth 
   return <View style={{ maxWidth }}>
     <Pressable accessibilityRole="button" accessibilityLabel={label} accessibilityValue={{ text: display }}
       onPress={() => setOpen(true)}
-      android_ripple={{ color: t.color("--selection-strong") }}
       style={{ flexDirection: "row", alignItems: "center", gap: t.length("--space-1"), height: 36,
         paddingHorizontal: t.length("--space-sm"), borderRadius: radius,
         borderWidth: t.length("--border-hairline"), borderColor: t.color("--tinted-glass-border"), boxShadow: glassShadow(t) }}>
-      <GlassFill radii={{ topLeft: radius, topRight: radius, bottomRight: radius, bottomLeft: radius }} />
-      <View style={{ flexShrink: 1 }}><Text variant="caption" weight="medium" lines={1}>{display}</Text></View>
-      <Icon glyph={icons.ChevronDown} size="sm" />
+      {({ pressed }) => <>
+        <GlassFill radii={{ topLeft: radius, topRight: radius, bottomRight: radius, bottomLeft: radius }} />
+        {pressed ? <View pointerEvents="none"
+          style={[StyleSheet.absoluteFill, { borderRadius: radius, backgroundColor: t.color("--selection-strong") }]} /> : null}
+        <View style={{ flexShrink: 1 }}><Text variant="caption" weight="medium" lines={1}>{display}</Text></View>
+        <Icon glyph={icons.ChevronDown} size="sm" />
+      </>}
     </Pressable>
     {open ? <Host style={StyleSheet.absoluteFill} pointerEvents="none" colorScheme={t.scheme}>
       <Box modifiers={[fillMaxSize()]}>

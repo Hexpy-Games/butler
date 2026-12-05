@@ -39,7 +39,7 @@ export function ArtifactRow({ item, access, locale, now, onPress, onLongPress }:
       boxShadow: press.focused ? t.shadow("--focus-ring").map(shadow => ({ ...shadow, inset: true })) : undefined }}>
     <GroupDivider inset={pad + 88 + GROUP_INNER_GAP} />
     <View style={{ width: 88, height: 66 }}>
-      <ImageFrame source={source} aspect="4:3" fit="fill" placeholderIcon={kindIcons[item.type ?? "other"]}
+      <ImageFrame source={source} aspect="4:3" fit="cover" placeholderIcon={kindIcons[item.type ?? "other"]}
         onError={() => setFailed(old => ({ ...old, [showPreview ? "preview" : "file"]: source?.uri }))} />
     </View>
     <View style={{ flex: 1, gap: t.length("--space-xs") }}>
