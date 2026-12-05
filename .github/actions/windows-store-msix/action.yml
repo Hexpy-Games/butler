@@ -7,7 +7,7 @@ inputs:
   app-directory:
     required: false
     default: dist/release/app-windows
-    description: Folder with the portable App zip
+    description: Folder with the portable App zip and Squirrel Setup
   output:
     required: true
     description: Folder for the MSIX and its .sha256
@@ -25,6 +25,8 @@ runs:
         $version = '${{ inputs.version }}' -replace '^v', ''
         $zip = @(Get-ChildItem '${{ inputs.app-directory }}/butler-app-*-windows-x64-portable.zip')
         if ($zip.Count -ne 1) { throw 'Expected one portable App zip' }
+        $setup = @(Get-ChildItem '${{ inputs.app-directory }}/ButlerSetup-*-x64.exe')
+        if ($setup.Count -ne 1) { throw 'Expected one Butler Setup exe' }
         $unpacked = Join-Path $env:RUNNER_TEMP ('butler-store-app-' + [guid]::NewGuid())
         Expand-Archive -LiteralPath $zip[0].FullName -DestinationPath $unpacked
         $app = (Get-ChildItem $unpacked -Recurse -Filter Butler.exe | Select-Object -First 1).DirectoryName
@@ -36,6 +38,6 @@ runs:
         $hash = (Get-FileHash $msix -Algorithm SHA256).Hash.ToLower()
         Set-Content -LiteralPath "$msix.sha256" -Encoding ASCII -Value "$hash  $name"
         # A child process, so the script's own exit code is the result.
-        powershell -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File ./packages/butler-app/scripts/windows/store/verify-msix.ps1 -AppDir $app -Msix $msix -Out '${{ inputs.check-output }}'
+        powershell -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File ./packages/butler-app/scripts/windows/store/verify-msix.ps1 -AppDir $app -Msix $msix -Out '${{ inputs.check-output }}' -Setup $setup[0].FullName
         if ($LASTEXITCODE) { throw "MSIX verification exited $LASTEXITCODE" }
         if ((Get-FileHash $msix -Algorithm SHA256).Hash.ToLower() -ne $hash) { throw 'Verified package changed' }

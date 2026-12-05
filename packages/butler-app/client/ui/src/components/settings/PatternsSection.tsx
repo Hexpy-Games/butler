@@ -1,13 +1,13 @@
 import { Fragment } from "react";
 import { appCopy } from "@/app/copy.ts";
-import { EmptyLine, ExpandableText, IconButton, ScrollArea, Separator, SettingsSection, SkeletonRows, Stack, Button, Spinner, Trash2, Typo } from "@/butler-ds";
+import { EmptyLine, ExpandableText, IconButton, ScrollArea, Separator, SettingsField, SkeletonRows, Stack, Button, Spinner, Trash2, Typo } from "@/butler-ds";
 import { patternMeta, usePatterns } from "./hooks/usePatterns";
 import { ProactiveFields } from "./ProactiveFields";
 
 export function PatternsSection({ consentOn }: { consentOn?: boolean }) {
   const patterns = usePatterns();
   const copy = appCopy.settings;
-  return <SettingsSection id="noticed-patterns" kind="form" title={copy.pageSections.noticedPatterns} description={copy.pageSectionDescriptions.noticedPatterns}>
+  return <>
     {consentOn === false && <Typo.Caption tone="secondary">{copy.memory.profileBuildingOff}</Typo.Caption>}
     {patterns.state === "loading" ? <SkeletonRows rows={2} /> : patterns.state === "error" ?
       <Stack gap="sm"><Typo.Caption tone="secondary" role="alert">{copy.sectionState.error}</Typo.Caption>
@@ -27,5 +27,11 @@ export function PatternsSection({ consentOn }: { consentOn?: boolean }) {
           </Fragment>)}
         </Stack></ScrollArea>}
     <ProactiveFields />
-  </SettingsSection>;
+    {patterns.muted.length > 0 && <SettingsField settingId="muted-topics" label={copy.memory.mutedTopics} controlWidth="full"
+      control={<Stack gap="xs">{patterns.muted.map(topic => <Stack key={topic} data-test-class="muted-topic-row" align="row" cross="center" gap="md">
+        <Stack.Item grow minWidth="0"><Typo.Body wrap="anywhere">{topic}</Typo.Body></Stack.Item>
+        <Button size="sm" variant="ghost" aria-label={copy.memory.unmuteTopic(topic)} disabled={Boolean(patterns.unmuting)}
+          aria-busy={patterns.unmuting === topic || undefined} onClick={() => { void patterns.unmute(topic); }}>{copy.memory.unmute}</Button>
+      </Stack>)}</Stack>} />}
+  </>;
 }

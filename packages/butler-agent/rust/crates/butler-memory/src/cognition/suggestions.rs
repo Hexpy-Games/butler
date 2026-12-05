@@ -9,6 +9,7 @@ pub(crate) const SUGGESTION_INSTRUCTIONS: &str = "You are Butler, thinking ahead
 const REVIEW_RULES: &[&str] = &[
     "You are reviewing candidate suggestions before the user sees them. Check each one against `context` as a skeptical reviewer would.",
     "Drop a candidate if it repeats or repackages something already done, already running, already in 서랍, or already suggested; if the context does not support it; or if the user would not miss it had it never appeared.",
+    "Drop a candidate about a topic in `context.muted_topics`, or close to one in meaning: the user asked Butler to stop bringing those up.",
     "Keep only what you would be glad to bring up to the user in person, and say why in one sentence.",
     "Give a verdict for every candidate id. Keeping none is a good result when nothing qualifies.",
 ];
@@ -21,10 +22,26 @@ pub(crate) fn review_prompt(
     context: &Value,
     candidates: &[Value],
 ) -> String {
+    review_prompt_with(task, locale, now, context, candidates, &[])
+}
+
+pub(crate) fn review_prompt_with(
+    task: &str,
+    locale: &str,
+    now: DateTime<Utc>,
+    context: &Value,
+    candidates: &[Value],
+    extra: &[&str],
+) -> String {
+    let rules = REVIEW_RULES
+        .iter()
+        .chain(extra)
+        .copied()
+        .collect::<Vec<_>>();
     json!({
         "task": task, "locale": locale,
         "now": now.to_rfc3339_opts(chrono::SecondsFormat::Millis, true),
-        "context": context, "candidates": candidates, "rules": REVIEW_RULES,
+        "context": context, "candidates": candidates, "rules": rules,
         "output_shape": {"reviews":[{"id":"candidate id","keep":true,"reason":"one sentence"}]},
     })
     .to_string()

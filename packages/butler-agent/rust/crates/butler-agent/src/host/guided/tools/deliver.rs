@@ -1,13 +1,12 @@
 //! Explicit handoff of existing files; no user-file mutation.
 use super::{GuidedTools, dispatch::encoded};
 use butler_core::json::JsonDocument;
-use butler_platform::secure_fs;
+use butler_platform::secure_fs::{self, MAX_RESULT_FILE_BYTES, StageRefusal, StageSource};
 use butler_turn::btcc::{ModelRoundToolCall, ToolExecutionError};
 use serde_json::{Value, json};
 use std::path::{Component, Path, PathBuf};
 
-const MAX_BYTES: u64 = 10 * 1024 * 1024;
-const UNAVAILABLE: &str = "Deliver an existing regular file of at most 10 MB inside the active workspace, or an artifacts/ label from a tool result.";
+const UNAVAILABLE: &str = "Deliver an existing regular file of at most 50 MB inside the active workspace, or an artifacts/ label from a tool result.";
 
 pub(super) async fn execute(
     owner: &GuidedTools,
@@ -71,11 +70,13 @@ fn collect(
     let Some(files) = files.as_array().filter(|f| !f.is_empty() && f.len() <= 12) else {
         return unavailable("");
     };
-    let mut artifacts = Vec::new();
-    let mut delivered = Vec::new();
+    let mut sources = Vec::new();
+    let mut details = Vec::new();
     for item in files {
         let path = item["path"].as_str().unwrap_or("");
-        let Some(mut artifact) = checked(workspace, data, turn, path, &inventory) else {
+        let Some((original, source, file, size)) =
+            contained(workspace, data, path, &inventory, MAX_RESULT_FILE_BYTES)
+        else {
             return unavailable(path);
         };
         let title = item["title"]
@@ -84,13 +85,36 @@ fn collect(
         if title.chars().count() > 200 {
             return unavailable(path);
         }
+        sources.push(StageSource {
+            path: original.clone(),
+            file,
+            size,
+        });
+        details.push((path, title, original, source, size));
+    }
+    let staged = match secure_fs::stage_deliveries(data, turn, sources) {
+        Ok(staged) => staged,
+        Err(StageRefusal::Full { needed, available }) => {
+            return json!({
+                "ok": false, "error": "deliver_space_full", "needed_bytes": needed, "available_bytes": available,
+                "message": "These files do not fit in the delivery space. Nothing was delivered. Deliver fewer or smaller files."
+            });
+        }
+        Err(StageRefusal::Io(_)) => return unavailable(""),
+    };
+    let mut artifacts = Vec::new();
+    let mut delivered = Vec::new();
+    for ((path, title, original, source, size), target) in details.into_iter().zip(staged) {
+        let Some(mut artifact) = artifact(path, &source, &original, &target, size) else {
+            return unavailable(path);
+        };
         artifact["title"] = json!(title);
         artifacts.push(artifact);
         delivered.push(json!({"path":path,"title":title}));
     }
     json!({"ok":true,"delivered":delivered,"artifacts":artifacts})
 }
-/// A regular file of at most 10 MB inside the active workspace (or an
+/// A regular file within `limit` bytes inside the active workspace (or an
 /// `artifacts/` label under Butler data), opened without following links:
 /// its full path, its workspace-relative label, the open file and its size.
 pub(super) fn contained(
@@ -98,6 +122,7 @@ pub(super) fn contained(
     data: &Path,
     label: &str,
     inventory: &secure_fs::SecretInventory,
+    limit: u64,
 ) -> Option<(PathBuf, String, std::fs::File, u64)> {
     let label = label.replace('\\', "/");
     let artifact = label.starts_with("artifacts/");
@@ -122,7 +147,7 @@ pub(super) fn contained(
     }
     let file = secure_fs::open_contained(&root, relative, inventory).ok()?;
     let metadata = file.metadata().ok()?;
-    if !metadata.is_file() || metadata.len() > MAX_BYTES {
+    if !metadata.is_file() || metadata.len() > limit {
         return None;
     }
     let source = relative.to_str()?.replace('\\', "/");
@@ -135,10 +160,24 @@ fn checked(
     label: &str,
     inventory: &secure_fs::SecretInventory,
 ) -> Option<Value> {
-    let (original, source, file, size) = contained(workspace, data, label, inventory)?;
-    let target = secure_fs::stage_file(data, turn, &original, file, MAX_BYTES).ok()?;
+    let (original, source, file, size) =
+        contained(workspace, data, label, inventory, MAX_RESULT_FILE_BYTES)?;
+    let mut staged = secure_fs::stage_deliveries(
+        data,
+        turn,
+        vec![StageSource {
+            path: original.clone(),
+            file,
+            size,
+        }],
+    )
+    .ok()?;
+    artifact(label, &source, &original, &staged.pop()?, size)
+}
+
+fn artifact(label: &str, source: &str, original: &Path, target: &Path, size: u64) -> Option<Value> {
     Some(
-        json!({"path":source,"staged_path":target.to_str()?.to_owned(),"origin_path":original.to_str()?.to_owned(),
+        json!({"path":source,"staged_path":target.to_str()?,"origin_path":original.to_str()?,
         "source":source,"deliverable":true,"size_bytes":size,"mime_type":super::super::journal::mime_for(label)}),
     )
 }

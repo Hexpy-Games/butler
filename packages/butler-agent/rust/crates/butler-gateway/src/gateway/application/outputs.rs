@@ -130,7 +130,7 @@ impl AppApplication {
                 return Err(GatewayApplicationError::Public {
                     status: 409,
                     code: "output_transfer_pending".into(),
-                    message: "결과물을 옮기는 중입니다. 잠시 후 다시 시도해 주세요.".into(),
+                    message: "아티팩트를 옮기는 중입니다. 잠시 후 다시 시도해 주세요.".into(),
                     source: None,
                 });
             }

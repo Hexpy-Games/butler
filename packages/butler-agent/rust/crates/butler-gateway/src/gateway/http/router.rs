@@ -58,6 +58,7 @@ pub(super) enum Handler {
     Hooks,
     Plugins,
     Library,
+    LibraryPreviews,
     Publishing,
     Documents,
     Live,

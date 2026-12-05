@@ -93,6 +93,25 @@ pub(super) fn normalized_mime(provided: &str, safe_name: &str) -> String {
     }
 }
 
+pub(in crate::gateway) fn media_mime(mime: &str, name: &str) -> Option<&'static str> {
+    let mime = mime.trim();
+    if !mime.is_empty() && !mime.eq_ignore_ascii_case("application/octet-stream") {
+        return None;
+    }
+    match name.rsplit_once('.')?.1.to_ascii_lowercase().as_str() {
+        "mp4" | "m4v" => Some("video/mp4"),
+        "mov" => Some("video/quicktime"),
+        "webm" => Some("video/webm"),
+        "mp3" => Some("audio/mpeg"),
+        "m4a" => Some("audio/mp4"),
+        "aac" => Some("audio/aac"),
+        "wav" => Some("audio/wav"),
+        "ogg" | "oga" | "opus" => Some("audio/ogg"),
+        "flac" => Some("audio/flac"),
+        _ => None,
+    }
+}
+
 pub(super) fn kind(mime: &str, safe_name: &str) -> &'static str {
     if matches!(
         mime,

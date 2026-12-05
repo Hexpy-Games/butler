@@ -559,6 +559,8 @@ export interface SettingsView {
   reasoning_effort: ReasoningEffort;
   recall_mode: "faster" | "accurate";
   recall_judge_model: string;
+  proactive_research_enabled: boolean;
+  proactive_research_browser: boolean;
   proactive_level: "off" | "sometimes" | "often";
   quiet_hours_start: string;
   quiet_hours_end: string;
@@ -1855,7 +1857,8 @@ export interface WorkStatusView {
 }
 
 /** A Library (서랍) kind; scraps and bookmarks have groups (bookmark groups are its folders). */
-export type LibraryKind = "scrap" | "document" | "bookmark" | "output";
+export type LibraryKind = "scrap" | "artifact" | "bookmark";
+export type ArtifactType = "document" | "image" | "video" | "page" | "other";
 /**
  * The Library: the main screen, a kind's full view (`section`), a group in it (`group`: an id or "none"
  * for ungrouped) and a scrap's detail (`item`). Each level is one step up from the next (titlebar back).

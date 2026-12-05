@@ -6,8 +6,11 @@ use std::time::Duration;
 use tokio::time::Instant;
 use tokio_util::sync::CancellationToken;
 
-/// Why a non-public address does not open in a tab, and where such pages go.
-const NON_PUBLIC: &str = "Browser tabs open only public web addresses. Open a local server with preview_start, and hand a local file to the user with deliver_files (a page or site with output_publish). Never open either with run_command.";
+/// Why a local file or non-public address does not open in a tab, and where each goes.
+const NON_PUBLIC: &str = "Browser tabs open only public web addresses. Read a local file with read_file. Open a local server with preview_start. Hand a local file to the user with deliver_files (a page or site with output_publish). Never open a local file or server with run_command.";
+
+/// The next step after the browser refused a call it could not carry out as sent.
+const REFUSED: &str = "The browser refused this call as sent (see code). Check the tab id with browser_tabs and the arguments against the tool's schema, then retry once. If it is refused again, continue without this step and tell the user what was not done.";
 
 /// A direction to work parked on a browser hand-off hands that tab back, as the
 /// card's Done does, so the work reads the direction at its next round.
@@ -54,6 +57,26 @@ pub(in crate::host::guided::tools) async fn hand_back_directed(
                 .await;
         }
     }
+}
+
+pub(in crate::host) async fn close_owner(
+    endpoint: &std::sync::Arc<crate::host::ActiveAppEndpoint>,
+    data_root: &std::path::Path,
+    session: &str,
+) {
+    let Some(admin) = AdminClient::for_endpoint(endpoint, data_root).await else {
+        return;
+    };
+    let body = json!({"op":"owner.closed","session":session,"args":{},"schedule_browser":{"headless":true}});
+    let deadline = Instant::now() + Duration::from_secs(2);
+    let _ = admin
+        .request(
+            Method::POST,
+            "/internal/browser/calls",
+            Some(&body),
+            Some(deadline),
+        )
+        .await;
 }
 
 #[derive(Clone)]
@@ -131,7 +154,8 @@ impl Client {
                     if body["error"]["code"] == "navigation_denied" {
                         json!({"status":"not_dispatched","reason":"navigation_denied","recovery":NON_PUBLIC})
                     } else {
-                        json!({"status":"not_dispatched","reason":"browser_refused"})
+                        json!({"status":"not_dispatched","reason":"browser_refused",
+                            "code":body["error"]["code"],"recovery":REFUSED})
                     }
                 }
                 Err(_) => json!({"status":"unknown","reason":"browser_host_lost"}),
@@ -139,7 +163,10 @@ impl Client {
         };
         let mut result = tokio::select! {
             ()=signal.cancelled()=>{
-                let body = json!({"op":"tab.cancel","session":self.session,"tab":tab,"args":{"call_id":call_id}});
+                let mut body = json!({"op":"tab.cancel","session":self.session,"tab":tab,"args":{"call_id":call_id}});
+                if let Some(options) = self.schedule_browser.as_ref().filter(|options| options.headless) {
+                    body["schedule_browser"] = json!(options);
+                }
                 let deadline = Instant::now() + Duration::from_secs(2);
                 let _ = self.admin.request(Method::POST, "/internal/browser/calls", Some(&body), Some(deadline)).await;
                 json!({"status":"unknown","reason":"cancelled"})

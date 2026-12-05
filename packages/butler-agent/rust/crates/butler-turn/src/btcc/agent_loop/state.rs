@@ -27,6 +27,8 @@ pub(super) struct State {
     pub provider_continuation: Option<Value>,
     pub next_item_ordinal: u64,
     pub model_round_index: u32,
+    pub started_at: std::time::Instant,
+    pub tool_rounds: u32,
     pub iteration: u32,
     pub empty_recovery_used: bool,
     pub automatic_continuations: u32,
@@ -60,6 +62,8 @@ impl State {
             provider_continuation: None,
             next_item_ordinal: 1,
             model_round_index: 0,
+            started_at: std::time::Instant::now(),
+            tool_rounds: 0,
             iteration: 0,
             empty_recovery_used: false,
             automatic_continuations: 0,
@@ -122,6 +126,8 @@ impl State {
             provider_continuation: restored.provider_continuation,
             next_item_ordinal: restored.next_item_ordinal,
             model_round_index: restored.model_round_index,
+            started_at: std::time::Instant::now(),
+            tool_rounds: 0,
             iteration: restored.iteration,
             empty_recovery_used: restored.empty_response_recovery_used,
             automatic_continuations: restored.automatic_continuations,
@@ -255,7 +261,7 @@ pub(super) fn begin_final_report(state: &mut State, offers_blocks: bool) {
     };
     state.messages.push(ModelRoundMessage::user(
         format!(
-            "Execution is settled. Write the final report as your normal assistant response now; the runtime delivers it to the recipient automatically. {presentation} Lead with the result, stating only what the results already received support. Add one line on an assumption, gap or remaining work only when it would change the recipient's next decision: what you did or assumed and how to change it. Never ask the recipient to check what a tool could check."
+            "Execution is settled. Write the final report as your normal assistant response now; the runtime delivers it to the recipient automatically. {presentation} Lead with the result, stating only what the results already received support. Add one line on an assumption, gap or remaining work only when it would change the recipient's next decision: what you did or assumed and how to change it. When the result is that something could not be done, say what failed, why, and what you tried. Never ask the recipient to check what a tool could check."
         ),
         None,
     ));

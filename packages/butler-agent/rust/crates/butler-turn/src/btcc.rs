@@ -58,11 +58,11 @@ pub use access::{
 };
 pub use contracts::{
     AcceptedWorkResult, AcceptedWorkStatus, AccessMode, AdmissionKind, AlreadyDeliveredOutcome,
-    ArtifactKind, AttachmentKind, AttachmentRef, ChangedFileLine, ChangedFileSummary,
-    ChangedLineKind, DeliveredOutcome, ExecutionOutcome, FinalArtifact, ModelIdentity, Peer,
-    PeerKind, ProgressDestination, ReasoningEffort, RuntimeFailure, Sender, SessionRole,
-    StopRequest, TurnMessage, TurnOutcome, TurnOutcomeKind, TurnRequest, TurnRoute, TurnTrigger,
-    WorkStatus,
+    ArtifactKind, AttachmentKind, AttachmentRef, BACKGROUND_TRANSPORT, ChangedFileLine,
+    ChangedFileSummary, ChangedLineKind, DeliveredOutcome, ExecutionOutcome, FinalArtifact,
+    ModelIdentity, Peer, PeerKind, ProgressDestination, ReasoningEffort, RuntimeFailure, Sender,
+    SessionRole, StopRequest, TurnMessage, TurnOutcome, TurnOutcomeKind, TurnRequest, TurnRoute,
+    TurnTrigger, WorkStatus,
 };
 pub use error::{BtccCode, BtccError, BtccSource};
 
@@ -144,7 +144,8 @@ pub use effects::workspace_file::{WorkspaceFileEffectAdapter, normalized_workspa
 pub use effects::{EffectService, accepted_plan_effect_id};
 pub use execution_controls::{
     ControlResolution, ControlSource, ExecutionControls, ModelFallback, ScheduleBrowserOptions,
-    ScheduleRunContext, SubsessionResultContext, VerifiedExecutionControls,
+    ScheduleRunContext, SubsessionResultContext, TurnOptions, TurnRunLimits,
+    VerifiedExecutionControls, turn_options,
 };
 pub use guided_budget::{GuidedContinuationBudgetFactory, TurnContinuationBudgetPort};
 pub use guided_turn::{
@@ -176,7 +177,7 @@ pub use storage::{
     ToolJournalCloseoutRow, ToolJournalFinish, ToolJournalFinishStatus, ToolJournalRecord,
     ToolJournalRepository, ToolJournalSignature, ToolJournalStart, WorkStatusObservation,
     begin_storage_startup, bootstrap_fresh_storage, read_activated_storage_manifest,
-    run_startup_correction, storage_error_is_corruption, storage_scan_delay,
+    run_startup_correction, stop_within, storage_error_is_corruption, storage_scan_delay,
     validate_storage_background,
 };
 pub use storage::{
@@ -257,6 +258,11 @@ impl Btcc {
     /// Whether a session has a live turn flight, including preparation and delivery.
     pub fn has_active_session_execution(&self, session_id: &str) -> bool {
         self.inner.has_active_session_execution(session_id)
+    }
+
+    /// Whether the turn has a committed reply for App delivery.
+    pub async fn reply_committed(&self, turn_id: &str) -> Result<bool, BtccError> {
+        self.inner.reply_committed(turn_id).await
     }
 
     /// Stops a turn and reports how it ended.

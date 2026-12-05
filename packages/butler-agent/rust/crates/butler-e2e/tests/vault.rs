@@ -9,10 +9,14 @@
     reason = "E2E assertions"
 )]
 
+#[path = "vault/blob.rs"]
+mod blob;
 #[path = "vault/file.rs"]
 mod file;
 #[path = "vault/merge.rs"]
 mod merge;
+#[path = "vault/page_seal.rs"]
+mod page_seal;
 #[path = "vault/transfer.rs"]
 mod transfer;
 #[path = "vault/unlock.rs"]

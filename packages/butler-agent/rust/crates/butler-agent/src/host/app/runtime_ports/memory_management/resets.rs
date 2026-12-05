@@ -91,6 +91,7 @@ impl AppMemoryManagement {
         if gate.active().is_some() {
             return Err(error(std::io::Error::other("Memory is in use")));
         }
+        let wipe_lessons = !profile_reset && origin.is_none();
         let receipt = if profile_reset {
             self.owner
                 .begin_profile_reset(operation_id.clone(), inventory_revision)
@@ -125,6 +126,7 @@ impl AppMemoryManagement {
         tokio::spawn(self.drive_reset(
             operation_id,
             profile_reset,
+            wipe_lessons,
             project_id,
             token,
             receipt,
@@ -169,10 +171,15 @@ impl AppMemoryManagement {
         Ok(response)
     }
 
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "The wipe flag carries reset origin after admission"
+    )]
     async fn drive_reset(
         self,
         operation_id: String,
         profile_reset: bool,
+        wipe_lessons: bool,
         project_id: Option<String>,
         token: CancellationToken,
         receipt: butler_memory::management::ResetResult,
@@ -198,6 +205,24 @@ impl AppMemoryManagement {
                 .reset_conversations(operation_id.clone(), token)
                 .await
         };
+        if result.is_ok() && wipe_lessons {
+            let data_root = self.daily.data_root().to_owned();
+            let paths = self.daily.paths.clone();
+            let wiped = tokio::task::spawn_blocking(move || {
+                butler_memory::cognition::wipe_feedback(&data_root, &paths, project_id.as_deref())
+            })
+            .await;
+            let code = match wiped {
+                Ok(Ok(())) => None,
+                Ok(Err(error)) => Some(error.code()),
+                Err(_) => {
+                    Some(butler_memory::cognition::CognitionCode::MemoryFeedbackFailed.as_str())
+                }
+            };
+            if let Some(code) = code {
+                butler_core::diagnostic!("{code}");
+            }
+        }
         let result = match result {
             Ok(result) => Some(result),
             Err(error) => self.failed_reset(&operation_id, error).await,

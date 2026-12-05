@@ -18,7 +18,7 @@ fn number(line: &str, key: &str) -> Option<u64> {
 async fn acceptance_payload_perf_1() -> Result<(), HarnessError> {
     butler_e2e::gate!();
     let Ok(evidence) = std::env::var("BUTLER_ACCEPTANCE_PERF_EVIDENCE") else {
-        return Ok(());
+        butler_e2e::skip!("BUTLER_ACCEPTANCE_PERF_EVIDENCE not set")
     };
     let baseline = std::env::var("BUTLER_ACCEPTANCE_PERF_BASELINE").as_deref() == Ok("1");
     let cache = std::env::var("BUTLER_ACCEPTANCE_PERF_CACHE")

@@ -722,6 +722,7 @@ const butlerApp = Object.freeze({
   listLibrary: (input = {}) => requestJson(`/library?${new URLSearchParams(input)}`),
   saveLibrary: (item) => requestJson("/library", { method: "POST", body: JSON.stringify(item) }),
   deleteLibrary: (id) => requestJson(`/library/${encodeURIComponent(id)}`, { method: "DELETE" }),
+  libraryItem: (id) => requestJson(`/library/${encodeURIComponent(id)}`),
   librarySnapshot: (id) => requestJson(`/library/${encodeURIComponent(id)}/snapshot`),
   imageModelSettings: ({ method = "GET", body } = {}) => {
     if (!["GET", "PUT"].includes(method)) throw new Error("invalid_image_settings_method");
@@ -806,7 +807,8 @@ const butlerApp = Object.freeze({
   listPublishedPages: () => requestBridgeResult("/publishing/pages"),
   unpublishPage: ({ id } = {}) => requestBridgeResult(`/publishing/pages/${encodeURIComponent(id ?? "")}`, { method: "DELETE" }),
   previewPublish: ({ id } = {}) => requestBridgeResult(`/library/${encodeURIComponent(id ?? "")}/publish`),
-  publishItem: ({ id } = {}) => requestBridgeResult(`/library/${encodeURIComponent(id ?? "")}/publish`, { method: "POST" }),
+  publishItem: ({ id, body } = {}) => requestBridgeResult(`/library/${encodeURIComponent(id ?? "")}/publish`, { method: "POST", body: JSON.stringify(body ?? {}) }),
+  setPublishAccess: ({ id, access } = {}) => requestBridgeResult(`/library/${encodeURIComponent(id ?? "")}/publish`, { method: "PUT", body: JSON.stringify({ access }) }),
   unpublishItem: ({ id } = {}) => requestBridgeResult(`/library/${encodeURIComponent(id ?? "")}/publish`, { method: "DELETE" }),
   getButlerVault: () => requestBridgeResult("/setup/butler-vault"),
   enableButlerVault: (request) => requestBridgeResult("/setup/butler-vault/enable", {
@@ -942,13 +944,15 @@ const butlerApp = Object.freeze({
     const patterns = (method === "GET" && path === "/memory/patterns") ||
       (method === "DELETE" && /^\/memory\/patterns\/[A-Za-z0-9_-]+$/.test(path));
     const proposals = (method === "GET" && path === "/memory/pattern-proposals") ||
-      (method === "POST" && /^\/memory\/pattern-proposals\/[A-Za-z0-9_-]+$/.test(path));
+      (method === "POST" && /^\/memory\/pattern-proposals\/[A-Za-z0-9_-]+$/.test(path)) ||
+      (method === "POST" && path === "/memory/pattern-topics/unmute");
     const pendingInstruction = method === "POST" && /^\/memory\/instructions\/pending\/[A-Za-z0-9_-]{1,200}$/.test(path);
     if (pendingInstruction) return requestBridgeResult(path, { method, body: JSON.stringify(body) });
     if (proposals) return requestBridgeResult(path, { method, ...(method === "POST" ? { body: JSON.stringify(body) } : {}) });
     const consolidation = path === "/memory/consolidation" && ["GET", "POST"].includes(method);
     if (consolidation) return requestBridgeResult(path, { method, ...(method === "POST" ? { body: JSON.stringify(body) } : {}) });
-    if (!existing && !reset && !patterns) throw new Error("Invalid memory path");
+    const lessons = (method === "GET" && /^\/memory\/lessons(?:\/export)?$/.test(path)) || (method === "DELETE" && /^\/memory\/lessons\/[A-Za-z0-9_-]{1,64}$/.test(path));
+    if (!existing && !reset && !patterns && !lessons) throw new Error("Invalid memory path");
     return requestJson(path, { method, ...(body && method !== "GET" && method !== "HEAD" ? { body: JSON.stringify(body) } : {}) });
   },
   listProjects: ({ includeSessions = false } = {}) => {
@@ -1331,6 +1335,12 @@ const butlerApp = Object.freeze({
     const listener = (_event, request) => handler(request);
     ipcRenderer.on("butler:native-navigation", listener);
     return () => ipcRenderer.removeListener("butler:native-navigation", listener);
+  },
+  onWindowClosedToTray: (handler) => {
+    if (typeof handler !== "function") return () => {};
+    const listener = () => handler();
+    ipcRenderer.on("butler:window-closed-to-tray", listener);
+    return () => ipcRenderer.removeListener("butler:window-closed-to-tray", listener);
   },
   listWallpapers: () => requestBridgeResult("/wallpapers"),
   uploadWallpaper: ({ name, mimeType, bytes } = {}) => {
@@ -1851,6 +1861,7 @@ contextBridge.exposeInMainWorld("butlerBrowser", {
     return () => ipcRenderer.removeListener("butler-browser:selection-action", listener);
   },
   call: browserCall,
+  libraryPreview: (input) => ipcRenderer.invoke("butler-browser:call", "library-preview", input),
   subscribe: (handler) => {
     const listener = (_event, state) => handler(state);
     ipcRenderer.on("butler-browser:state", listener);

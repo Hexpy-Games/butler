@@ -155,7 +155,6 @@ pub(super) async fn terminal(
                 .execute(move |db| {
                     let tx = db.savepoint().map_err(AppStorageError::sqlite)?;
                     staging::delete(&tx, &action)?;
-                    staging::mark(&tx, &action, &outbound.event_id, &stored_chat, &now)?;
                     checkpoint::save(&tx, &checkpoint, &now)?;
                     tx.commit().map_err(AppStorageError::sqlite)
                 })

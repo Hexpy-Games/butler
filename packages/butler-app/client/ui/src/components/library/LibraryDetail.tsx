@@ -2,16 +2,15 @@ import { BlockScrap } from "./BlockScrap";
 import { LibraryImage } from "../images/LibraryImage";
 import { useEffect, useRef, useState } from "react";
 import { appCopy } from "@/app/copy";
-import { notifyStatus } from "@/app/notifications";
 import type { LibraryView } from "@/app/types";
 import {
   ArtifactPreview, ArtifactPreviewFrame, ArtifactPreviewImage, Box, Button, ButtonContainer, Field, FieldLabel, Grid, Input, MessageSquarePlus,
   MetaList, PageContainer, Popup, ScrollArea, Select, SelectContent, SelectItem, SelectTrigger, SelectValue, Stack, TagField, Trash2, Typo,
 } from "@/butler-ds";
 import { openLibraryItem } from "../browser/LibraryItemCard";
-import { libraryImageSource, deleteLibrary, librarySnapshot, type LibraryItem } from "../browser/libraryStore";
+import { libraryImageSource, librarySnapshot, type LibraryItem } from "../browser/libraryStore";
 import { useLibraryGroups, useLibraryTags } from "./libraryApi";
-import { fileItems, hasWebSource, itemMeta, renameItem, safeHost, tagItems } from "./libraryActions";
+import { deleteItem, fileItems, hasWebSource, renameItem, safeHost, tagItems } from "./libraryActions";
 import { useLibraryDialogs } from "./libraryDialogs";
 import { libraryParent, openLibrary, useLibraryNames } from "./libraryNav";
 
@@ -53,7 +52,7 @@ export function LibraryDetail({ view, onAttach }: { view: LibraryView; onAttach:
     naming.current = true;
     void renameItem(item, title).finally(() => { naming.current = false; setName(useLibraryNames.getState().item?.title ?? item.title); });
   };
-  const remove = () => void deleteLibrary(item.id).then(() => openLibrary(libraryParent(view) ?? {}), () => notifyStatus(copy.failed, { tone: "error" }));
+  const remove = () => void deleteItem(item).then((deleted) => { if (deleted) openLibrary(libraryParent(view) ?? {}); });
   return (
     <ScrollArea fill dataTestClass="library-detail"><PageContainer width="full" gutter="xl"><Box paddingY="xl">
       <Grid columns={{ compact: "1", base: "1", wide: "main-aside" }} gap="xl">
@@ -81,7 +80,7 @@ export function LibraryDetail({ view, onAttach }: { view: LibraryView; onAttach:
               removeLabel={copy.removeTag} createLabel={copy.createTag} /></Field>
           <MetaList items={[
             ...(hasWebSource(item) ? [{ label: copy.source, value: item.site ?? safeHost(item.url) }] : []),
-            { label: copy.saved, value: itemMeta(item).split(" · ").pop() ?? "" },
+            { label: copy.saved, value: new Date(item.capturedAt).toLocaleDateString(document.documentElement.lang) },
             ...(item.snapshot ? [{ label: copy.size, value: `${Math.round(item.snapshot.width)} × ${Math.round(item.snapshot.height)}` }] : []),
           ]} />
           <ButtonContainer size="sm">

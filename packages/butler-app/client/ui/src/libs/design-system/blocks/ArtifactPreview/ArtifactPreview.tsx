@@ -1,9 +1,11 @@
 import type { DsBaseProps } from "../../lib/dsProps";
 import type {
+  AudioHTMLAttributes,
   HTMLAttributes,
   IframeHTMLAttributes,
   ImgHTMLAttributes,
   ReactNode,
+  VideoHTMLAttributes,
 } from "react";
 import { dsStyle } from "../../lib/internal";
 import { cn } from "../../lib/utils";
@@ -46,6 +48,20 @@ export function ArtifactPreviewImage({
   ...props
 }: DsBaseProps<ImgHTMLAttributes<HTMLImageElement>>) {
   return <img className={cn(styles.image, className)} data-openable={props.onClick ? "true" : undefined} {...props} />;
+}
+
+export function ArtifactPreviewVideo({
+  className,
+  ...props
+}: DsBaseProps<VideoHTMLAttributes<HTMLVideoElement>>) {
+  return <video className={cn(styles.video, className)} controls playsInline preload="metadata" {...props} />;
+}
+
+export function ArtifactPreviewAudio({
+  className,
+  ...props
+}: DsBaseProps<AudioHTMLAttributes<HTMLAudioElement>>) {
+  return <audio className={cn(styles.audio, className)} controls preload="metadata" {...props} />;
 }
 
 export interface ArtifactPreviewFrameProps extends DsBaseProps<IframeHTMLAttributes<HTMLIFrameElement>> {

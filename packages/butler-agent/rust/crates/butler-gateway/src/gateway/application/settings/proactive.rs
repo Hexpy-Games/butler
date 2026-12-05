@@ -4,6 +4,8 @@ use crate::gateway::GatewayApplicationError;
 use serde_json::{Map, Value, json};
 pub(super) const KEYS: &[&str] = &[
     "proactive_level",
+    "proactive_research_enabled",
+    "proactive_research_browser",
     "quiet_hours_start",
     "quiet_hours_end",
     "chats_intro_seen",
@@ -13,6 +15,9 @@ pub(super) fn valid(input: &Value) -> bool {
     input
         .get("proactive_level")
         .is_none_or(|v| matches!(v.as_str(), Some("off" | "sometimes" | "often")))
+        && ["proactive_research_enabled", "proactive_research_browser"]
+            .iter()
+            .all(|key| input.get(key).is_none_or(Value::is_boolean))
         && ["quiet_hours_start", "quiet_hours_end"].iter().all(|key| {
             input
                 .get(key)
@@ -56,6 +61,8 @@ pub(super) fn view(native: &Map<String, Value>, output: &mut Map<String, Value>)
         .unwrap_or(json!({}));
     for (key, default) in [
         ("proactive_level", json!("sometimes")),
+        ("proactive_research_enabled", json!(true)),
+        ("proactive_research_browser", json!(true)),
         ("quiet_hours_start", json!("22:00")),
         ("quiet_hours_end", json!("07:00")),
         ("chats_intro_seen", json!(false)),

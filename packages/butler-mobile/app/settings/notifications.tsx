@@ -70,7 +70,7 @@ export default function NotificationsSettings() {
   return <SettingsScreen title={copy.settings.notifications}>
     {needsSettings ? <ListGroup footer={copy.settings.notificationsPermissionFooter}>
       <ListRow title={copy.settings.notificationsAllow} meta={app.automations.off} navigates onPress={() => void Linking.openSettings()} />
-    </ListGroup> : <ListGroup footer={available === false ? copy.settings.notificationsSignIn : undefined}>
+    </ListGroup> : <ListGroup>
       <SwitchRow title={copy.settings.notificationsAllow} value={push && !denied} disabled={available === false || busy || !client || !pairing} onChange={on => void toggle(on)} />
     </ListGroup>}
     {push && available !== false && !denied ? <ListGroup label={copy.settings.notificationsKindsTitle}>

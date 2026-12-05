@@ -13,6 +13,7 @@ use crate::host::app::gateway_lifecycle::{
 use crate::host::service::{foreground_lease::ForegroundLease, ingress::IngressDispatcher};
 mod admission;
 mod maintenance;
+mod output_leftovers;
 mod poll;
 mod startup;
 mod stop_signal;

@@ -24,6 +24,10 @@ on:
         required: false
         type: boolean
         default: false
+      fresh:
+        description: Run every selected job; reuse no earlier receipts
+        type: boolean
+        default: false
 permissions:
   actions: read
   contents: read

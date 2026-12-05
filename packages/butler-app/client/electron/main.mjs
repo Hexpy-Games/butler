@@ -285,7 +285,8 @@ const isQuitMenuBarHelperSignalProcess = isQuitMenuBarHelperSignalMode({
   argv: process.argv,
 });
 const usesTransparentWindow = isMac || isLinux;
-const macTrafficLightPosition = { x: 20, y: 18 };
+// Light centers (y + 7) on the titlebar row's center line: 48px row / 2 - 7.
+const macTrafficLightPosition = { x: 20, y: 17 };
 const macTransparentBackground = "#00000000";
 const macVibrancy = "sidebar";
 const windowsBackgroundMaterial = "acrylic";
@@ -2016,7 +2017,7 @@ async function openMainWindow() {
   }
   if (!legacyDataBlocked) {
     void loadInitialNativeShellPreferences().catch(() => undefined);
-    userBrowser ??= installUserBrowser(app, () => mainWindow, readDesktopLanguage);
+    userBrowser ??= installUserBrowser(app, () => mainWindow, readDesktopLanguage, () => serverUrl);
     userBrowser.history = browserHost.history;
     userBrowser.onState = () => browserHost.changed();
     userBrowser.pullCredential = (token, origin) => browserHost.credential(token, origin);
@@ -2099,7 +2100,7 @@ async function openMainWindow() {
   });
   win.webContents.on("did-finish-load", () => { void syncPowerStateToWindow(win); });
   const firstDataPaint = waitForStartupRenderer(win);
-  userBrowser ??= installUserBrowser(app, () => mainWindow, readDesktopLanguage);
+  userBrowser ??= installUserBrowser(app, () => mainWindow, readDesktopLanguage, () => serverUrl);
   win.on("hide", () => userBrowser.syncAll());
   win.on("show", () => userBrowser.syncAll());
   win.on("closed", () => userBrowser.hide());
@@ -2116,6 +2117,7 @@ async function openMainWindow() {
     }
     if (!nativeShellPreferences.trayEnabled || isQuitting) return;
     event.preventDefault();
+    win.webContents.send("butler:window-closed-to-tray");
     win.hide();
   });
   win.on("closed", () => {

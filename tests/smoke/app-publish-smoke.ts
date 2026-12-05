@@ -6,6 +6,7 @@ import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import type { Locator, Page } from "playwright";
+import type { ShareAccess } from "../../packages/butler-app/client/ui/src/app/publishing";
 import { appCopy, setAppCopyLanguage } from "../../packages/butler-app/client/ui/src/app/copy";
 import { installMemoryDesktopBridge } from "../support/memory-desktop-bridge";
 import { createNativeAppServer, type NativeAppServerHandle } from "../support/native-app-server";
@@ -19,14 +20,14 @@ const capturedAt = "2026-11-22T00:00:00Z";
 const item = { id: `output-${output}`, kind: "output", output, title: "Smoke page", url: `/outputs/${output}/view`, capturedAt };
 const pageId = "k7m2q9xd4b3hn";
 const pageUrl = `https://pages.test/p/${pageId}/`;
-const entry = { id: pageId, url: pageUrl, title: item.title, status: "live", size_bytes: html.length,
+const entry = { access: "link" as ShareAccess, id: pageId, url: pageUrl, title: item.title, status: "live", size_bytes: html.length,
   file_count: 1, updated_at: capturedAt, source_key: `dev_fake:${item.id}` };
 const widths = [320, 375, 390, 430, 768, 1440];
 
 async function startFakeCloud() {
   const account = { id: "acc_fake", email: "user@example.com", created_at: capturedAt };
   const device = { id: "dev_fake", name: "Butler", platform: "macos" };
-  const state = { limit: 3 };
+  const state = { limit: 3, requestedAccess: undefined as ShareAccess | undefined };
   const pages = new Map([
     ["other", { ...entry, id: "other", url: "https://other.butler.page/", title: "Itinerary", source_key: "dev_other:itinerary" }],
     ["taken-down", { ...entry, id: "taken-down", url: "https://taken-down.butler.page/", title: "Budget dashboard",
@@ -34,6 +35,7 @@ async function startFakeCloud() {
   ]);
   const blobs = new Set<string>();
   let version = 0;
+  let access: ShareAccess = "owner";
   const cloud = createServer(async (request, response) => {
     const chunks: Buffer[] = [];
     for await (const chunk of request) chunks.push(chunk as Buffer);
@@ -56,15 +58,21 @@ async function startFakeCloud() {
     if (key === "POST /v1/pages") {
       const body = JSON.parse(Buffer.concat(chunks).toString());
       const missing = body.files.map((file: { sha256: string }) => file.sha256).filter((digest: string) => !blobs.has(digest));
-      return json({ id: pageId, url: pageUrl, version: ++version, missing });
+      if (!pages.has(pageId)) access = body.access ?? "owner";
+      return json({ id: pageId, url: pageUrl, version: ++version, missing, access });
     }
     if (key === `PUT /v1/pages/${pageId}/blobs/${sha}`) {
       blobs.add(sha);
       return response.writeHead(204).end();
     }
     if (key === `POST /v1/pages/${pageId}/publish`) {
-      pages.set(pageId, entry);
-      return json({ id: pageId, url: pageUrl, version });
+      pages.set(pageId, { ...entry, access });
+      return json({ id: pageId, url: pageUrl, version, access });
+    }
+    if (key === `PUT /v1/pages/${pageId}/access`) {
+      access = JSON.parse(Buffer.concat(chunks).toString()).access;
+      pages.set(pageId, { ...entry, access });
+      return json({ id: pageId, url: pageUrl, access });
     }
     if (request.method === "DELETE" && request.url?.startsWith("/v1/pages/")) {
       pages.delete(decodeURIComponent(request.url.slice("/v1/pages/".length)));
@@ -93,7 +101,7 @@ function seedOutput(data: string) {
 }
 
 // The public Library save route accepts scraps and bookmarks. Outputs are written by the agent.
-function saveLibraryItem(data: string, published?: { page_id: string; url: string }) {
+function saveLibraryItem(data: string, published?: { page_id: string; url: string; access: ShareAccess }) {
   const db = new Database(join(data, "app-server/butler-client.sqlite"));
   try {
     db.run("PRAGMA busy_timeout = 5000");
@@ -144,15 +152,23 @@ async function installGatewayRoutes(page: Page, server: NativeAppServerHandle, s
       if (pathname === itemPath) saveLibraryItem(server.butlerData);
       return respond({ unpublished: true });
     }
+    if (method === "PUT") {
+      const updated = await (await cloudRequest(`/v1/pages/${pageId}/access`, "PUT", route.request().postData()!)).json();
+      const data = { page_id: updated.id, url: updated.url, access: updated.access };
+      saveLibraryItem(server.butlerData, data);
+      return respond(data);
+    }
     assert.equal(method, "POST");
+    cloud.state.requestedAccess = route.request().postDataJSON().access;
     const drafted = await (await cloudRequest("/v1/pages", "POST", JSON.stringify({
-      source_key: entry.source_key, title: item.title, entry: "index.html", files: [{ path: "index.html", sha256: sha, size: html.length }],
+      access: cloud.state.requestedAccess, source_key: entry.source_key, title: item.title, entry: "index.html", files: [{ path: "index.html", sha256: sha, size: html.length }],
     }))).json();
     for (const digest of drafted.missing) assert.equal((await cloudRequest(`/v1/pages/${drafted.id}/blobs/${digest}`, "PUT", html)).status, 204);
     await uploadCapture;
     const published = await (await cloudRequest(`/v1/pages/${drafted.id}/publish`, "POST", JSON.stringify({ version: drafted.version }))).json();
-    saveLibraryItem(server.butlerData, { page_id: published.id, url: published.url });
-    return respond({ page_id: published.id, url: published.url, version: published.version, ...local });
+    const data = { page_id: published.id, url: published.url, access: published.access };
+    saveLibraryItem(server.butlerData, data);
+    return respond({ ...data, version: published.version, ...local });
   });
   return () => releaseUpload?.();
 }
@@ -172,84 +188,95 @@ async function capture(page: Page, state: string, section?: Locator) {
   await page.setViewportSize(viewport(1440));
 }
 
-async function verifyDialog(page: Page, dialog: Locator) {
-  for (const width of [390, 1440]) {
-    await page.setViewportSize(viewport(width));
-    const facts = await dialog.evaluate((node) => {
-      const footer = node.querySelector('[data-slot="dialog-footer"] > [data-slot="button-container"]')!;
-      const buttons = Array.from(footer.querySelectorAll("button"));
-      const rects = buttons.map((button) => button.getBoundingClientRect());
-      const right = footer.getBoundingClientRect().right;
-      const lastOnRows = rects.filter((rect, index) => !rects[index + 1] || Math.abs(rects[index + 1]!.top - rect.top) > 1);
-      const bounds = node.getBoundingClientRect();
-      return { fits: node.scrollWidth <= node.clientWidth + 1 && bounds.left >= -1 && bounds.right <= window.innerWidth + 1,
-        primary: buttons.at(-1)?.textContent?.trim(), offsets: lastOnRows.map((rect) => Math.abs(right - rect.right)) };
-    });
-    assert.equal(facts.fits, true, `Dialog fits ${width}px`);
-    assert.equal(facts.primary, copy.update, `Primary button is last at ${width}px`);
-    assert(facts.offsets.length && facts.offsets.every((offset) => offset <= 1), `Rows align at ${width}px: ${facts.offsets}`);
-    console.log(JSON.stringify({ width, footerRightOffsets: facts.offsets }));
-  }
-}
-
-async function signIn(page: Page) {
-  await page.getByRole("dialog", { name: copy.title }).getByRole("button", { name: account.signIn, exact: true }).click();
-  const signIn = page.getByRole("dialog", { name: account.dialogTitle });
-  await signIn.getByLabel(account.email, { exact: true }).fill("user@example.com");
-  await signIn.getByRole("button", { name: account.sendCode, exact: true }).click();
-  await signIn.getByLabel(account.code, { exact: true }).fill("123456");
-  await signIn.getByRole("button", { name: account.signIn, exact: true }).click();
+// The in-page bridge has no security IPC (the account dialog cannot send a code here), so sign in through the gateway.
+async function signIn() {
+  const reply = await fetch(`${server!.url}/setup/butler-account`, { method: "POST", body: JSON.stringify({ action: "verify", email: "user@example.com", code: "123456" }),
+    headers: { ...server!.authHeaders, "x-butler-admin": secret, "content-type": "application/json" } });
+  assert.equal(reply.status, 200);
 }
 
 async function libraryFlow(page: Page, cloud: FakeCloud, releaseUpload: () => void) {
   await page.locator('[data-test-class="library-entry"]').click();
-  await page.getByRole("radio", { name: appCopy.library.kinds.output, exact: true }).click();
+  await page.getByRole("radio", { name: appCopy.library.kinds.artifact, exact: true }).click();
   const card = page.locator(`[data-library-item="${item.id}"]`);
   const more = card.getByRole("button", { name: appCopy.browser.more, exact: true });
-  const publishMenu = page.getByRole("menuitem", { name: copy.menuPublish, exact: true });
-  const dialog = page.getByRole("dialog", { name: copy.title });
+  const shareMenu = page.getByRole("menuitem", { name: copy.shareMenu, exact: true });
+  const panel = page.locator('[data-test-class="share-panel"]');
+  const accessButton = (name: string) => panel.getByRole("button", { name: `${copy.shareAccess}, ${name}`, exact: true });
+  const choose = async (from: string, to: string) => {
+    await accessButton(from).click();
+    await page.locator('[data-slot="option-menu-item"]').filter({ has: page.getByText(to, { exact: true }) }).click();
+  };
   await more.click();
-  await publishMenu.waitFor();
+  await shareMenu.waitFor();
   await capture(page, "menu");
-  await publishMenu.click();
-  await dialog.getByText(copy.signInNeeded, { exact: true }).waitFor();
+  await shareMenu.click();
+  await panel.getByText(copy.shareSignIn, { exact: true }).waitFor();
   await capture(page, "signedOut");
-  await signIn(page);
+  await signIn();
+  await page.keyboard.press("Escape");
+  await panel.waitFor({ state: "detached" });
+  await page.getByRole("menu").waitFor({ state: "detached" });
+  await more.click();
+  await shareMenu.waitFor();
+  await shareMenu.click();
 
-  const blocked = dialog.getByRole("radio", { name: copy.privateOption });
-  await blocked.waitFor();
-  assert.equal(await blocked.getAttribute("aria-disabled"), "true");
+  const createLink = panel.getByRole("button", { name: copy.createLink, exact: true });
+  await createLink.waitFor();
   await capture(page, "choose");
-  await dialog.getByRole("button", { name: copy.publish, exact: true }).click();
+  await createLink.click();
   if (shots) {
-    await dialog.getByRole("button", { name: copy.uploading, exact: true }).waitFor();
+    await panel.getByRole("button", { name: copy.uploading, exact: true }).waitFor();
     await capture(page, "uploading");
     releaseUpload();
   }
-  const link = dialog.getByRole("textbox", { name: copy.link });
-  await link.waitFor();
+  const link = panel.getByRole("textbox", { name: copy.link, exact: true });
+  await panel.getByText(copy.shareOnlyMeHint, { exact: true }).waitFor();
   assert.equal(await link.inputValue(), pageUrl);
-  await verifyDialog(page, dialog);
-  await capture(page, "published");
+  assert.equal(cloud.state.requestedAccess, "owner");
+  for (const width of [390, 1440]) {
+    await page.setViewportSize(viewport(width));
+    const fits = await panel.evaluate((node) => {
+      const bounds = node.getBoundingClientRect();
+      return node.scrollWidth <= node.clientWidth + 1 && bounds.left >= -1 && bounds.right <= window.innerWidth + 1;
+    });
+    assert.equal(fits, true, `Share panel fits ${width}px`);
+  }
+  await page.setViewportSize(viewport(1440));
+  await capture(page, "private");
 
-  await dialog.getByRole("button", { name: appCopy.common.close, exact: true }).click();
-  await card.getByText(new RegExp(`^${copy.metaPublished}`, "u")).waitFor();
-  await more.click();
-  await page.getByRole("menuitem", { name: copy.menuPublished, exact: true }).click();
-  await dialog.getByRole("button", { name: copy.stop, exact: true }).click();
-  const stop = page.getByRole("dialog", { name: copy.stopConfirm });
+  const confirm = page.getByRole("alertdialog", { name: copy.publicConfirm });
+  await choose(copy.shareOnlyMe, copy.shareWithLink);
+  await confirm.waitFor();
+  await capture(page, "public-confirm");
+  await confirm.getByRole("button", { name: account.cancel, exact: true }).click();
+  await accessButton(copy.shareOnlyMe).waitFor();
+  await choose(copy.shareOnlyMe, copy.shareWithLink);
+  await confirm.getByRole("button", { name: copy.publicConfirmAction, exact: true }).click();
+  await panel.getByText(copy.publicHint, { exact: true }).waitFor();
+  assert.equal(await link.inputValue(), pageUrl);
+  await capture(page, "public");
+
+  await choose(copy.shareWithLink, copy.shareOnlyMe);
+  await panel.getByText(copy.shareOnlyMeHint, { exact: true }).waitFor();
+  assert.equal(await link.inputValue(), pageUrl);
+  await panel.getByRole("button", { name: copy.shareStop, exact: true }).click();
+  const stop = page.getByRole("alertdialog", { name: copy.shareStopConfirm });
   await stop.waitFor();
   await capture(page, "stop");
-  await stop.getByRole("button", { name: copy.stop, exact: true }).click();
-  await page.getByText(copy.stopped, { exact: true }).waitFor();
+  await stop.getByRole("button", { name: copy.shareStop, exact: true }).click();
+  await page.getByText(copy.shareStopped, { exact: true }).waitFor();
   await more.click();
-  await publishMenu.waitFor();
+  await shareMenu.waitFor();
   if (shots) {
     cloud.state.limit = 1;
-    await publishMenu.click();
-    await dialog.getByText(copy.limitReached(1), { exact: true }).waitFor();
+    await shareMenu.click();
+    await createLink.click();
+    const limit = page.getByRole("dialog", { name: copy.shareTitle }).filter({ hasText: copy.shareLimit(1) });
+    await limit.waitFor();
     await capture(page, "limit");
-    await dialog.getByRole("button", { name: account.cancel, exact: true }).click();
+    await limit.getByRole("button", { name: account.cancel, exact: true }).click();
+    await panel.getByRole("button", { name: appCopy.common.close, exact: true }).click();
     cloud.state.limit = 3;
   } else await page.keyboard.press("Escape");
 }
@@ -258,6 +285,7 @@ async function settingsFlow(page: Page) {
   await page.getByRole("button", { name: appCopy.sidebar.settings, exact: true }).click();
   await page.getByRole("button", { name: appCopy.settings.sections.account, exact: true }).click();
   const section = page.locator('[data-settings-section-id="butler-pages"]');
+  await section.getByText(copy.sharedList, { exact: true }).waitFor();
   await section.getByText(copy.takenDown, { exact: true }).waitFor();
   const menus = section.getByRole("button", { name: copy.more, exact: true });
   assert.equal(await menus.count(), 2);

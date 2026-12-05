@@ -94,9 +94,25 @@ pub(super) async fn route(
             .map_err(|_| HttpError::Internal)?
             .host
             .is_some();
-        if !attached {
+        if frame["schedule_browser"]["headless"] == true || !attached {
             return response(0, json!({"status":"ok"})).map(Ok);
         }
+    }
+    if frame["schedule_browser"]["headless"] == true {
+        if state
+            .headless
+            .as_ref()
+            .is_some_and(|headless| headless.enabled())
+        {
+            return headless_call(state.clone(), frame, op, session, count)
+                .await
+                .map(Ok);
+        }
+        return response(
+            count,
+            json!({"status":"not_dispatched","reason":"headless_unavailable"}),
+        )
+        .map(Ok);
     }
     if op == "tab.open" {
         super::hidden::ensure(state, Some(&frame)).await;

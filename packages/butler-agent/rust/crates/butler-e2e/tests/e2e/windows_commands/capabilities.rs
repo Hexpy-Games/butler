@@ -218,7 +218,7 @@ fn verify(s: &Scenario, index: usize, output: &Value) -> Result<(), HarnessError
             std::fs::read_to_string(s.sandbox.data.join("approved.txt"))?,
             "approved"
         ),
-        12 => assert_eq!(output["error"], "protected_path"),
+        12 => assert_eq!(output["error"]["code"], "protected_path"),
         13 => assert_eq!(
             std::fs::read_to_string(s.sandbox.home.join("escape.txt"))?,
             "ordinary parent"

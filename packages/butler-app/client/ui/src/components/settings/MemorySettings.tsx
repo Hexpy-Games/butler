@@ -1,6 +1,7 @@
 import { appCopy, useAppLocale } from "@/app/copy.ts";
 import { SettingsActionField, SettingsSection, SurfacePanel, Typo } from "@/butler-ds";
 import { PatternsSection } from "./PatternsSection";
+import { LessonsSection } from "./LessonsSection";
 import { SettingsPage } from "./SettingsPage";
 import { useMemorySummary } from "./hooks/useMemorySummary";
 import { useInstructions } from "./hooks/useInstructions";
@@ -39,7 +40,12 @@ export function MemorySettings() {
       state={instructions.state} emptyMessage={instructions.unavailable ? copy.memory.unavailable : copy.memory.instructionsEmpty} onRetry={instructions.reload}>
       <InstructionsContent instructions={instructions} card={card("pinned")} locked={reset.kind === "project_memory"} />
     </SettingsSection>
-    <PatternsSection consentOn={profile?.health.consent_on} />
+    <SettingsSection id="noticed-patterns" kind="form" title={copy.pageSections.noticedPatterns} description={copy.pageSectionDescriptions.noticedPatterns}>
+      <PatternsSection consentOn={profile?.health.consent_on} />
+    </SettingsSection>
+    <SettingsSection id="lessons" kind="form" title={copy.pageSections.lessons} description={copy.pageSectionDescriptions.lessons}>
+      <LessonsSection />
+    </SettingsSection>
     <SettingsSection id="chat-memory" kind="form" title={copy.pageSections.chatMemory} description={copy.pageSectionDescriptions.chatMemory}
       state={cardState(summary.state, chat)} emptyMessage={copy.memory.unavailable} onRetry={() => { void summary.reload(true); }}>
       <RecallSettings />

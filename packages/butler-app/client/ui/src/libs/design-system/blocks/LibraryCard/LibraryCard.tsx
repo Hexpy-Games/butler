@@ -12,12 +12,13 @@ import styles from "./LibraryCard.module.css";
 
 export type { LibraryCardEditing } from "./LibraryTitleInput";
 
-/** What the card previews: a picture (element crop, page view), a quote (a text scrap), a document or a block (a block scrap, rendered live). */
+/** What the card previews: a picture (element crop, page view), a quote (a text scrap), a document, a block (a block scrap, rendered live), or an icon (an item without a picture: its kind's icon on the media ground). */
 export type LibraryCardMedia =
   | { kind: "image"; src: string; alt?: string }
   | { kind: "quote"; text: string }
   | { kind: "document" }
-  | { kind: "block"; content: ReactNode };
+  | { kind: "block"; content: ReactNode }
+  | { kind: "icon"; icon: ReactNode };
 
 export interface LibraryCardProps extends DsPrivateStyleProps {
   media: LibraryCardMedia;
@@ -26,6 +27,8 @@ export interface LibraryCardProps extends DsPrivateStyleProps {
   meta?: string;
   /** The kind, a word ("Element", "View"), on the media's corner. */
   tag?: string;
+  /** Status marks for the media's top-end corner: separate small marks (a short text or an `xs` icon), styled by the slot. They step aside while the selection checkbox shows there. */
+  corner?: ReactNode;
   /** The item's tags, one line under the meta: the first `maxTags`, then "+N". None: no line. */
   tags?: readonly string[];
   maxTags?: number;
@@ -52,6 +55,7 @@ export interface LibraryCardProps extends DsPrivateStyleProps {
 function Media({ media }: { media: Exclude<LibraryCardMedia, { kind: "image" }> }) {
   if (media.kind === "quote") return <span className={styles.quote}>{media.text}</span>;
   if (media.kind === "block") return <LibraryBlockPreview>{media.content}</LibraryBlockPreview>;
+  if (media.kind === "icon") return <span className={styles.icon} aria-hidden="true">{media.icon}</span>;
   return (
     <span className={styles.document} aria-hidden="true">
       <span /><span /><span /><span />
@@ -75,7 +79,7 @@ function TagRow({ tags, max }: { tags: readonly string[]; max: number }) {
  * tag, the title with its source, its tags and a ⋯ menu. Lay several out in a Grid (2 · 3 · 4 columns).
  */
 export function LibraryCard({
-  media, title, meta, tag, tags = [], maxTags = 2, menu, selected = false, onSelectedChange, selectLabel,
+  media, title, meta, tag, corner, tags = [], maxTags = 2, menu, selected = false, onSelectedChange, selectLabel,
   selectionMode = false, editing, dragging = false, onDragPointerDown, onOpen, className,
 }: LibraryCardProps) {
   const selectable = Boolean(onSelectedChange && selectLabel);
@@ -102,7 +106,8 @@ export function LibraryCard({
   return (
     <Card className={className} padding="sm" interactive={Boolean(onOpen) && !editing} selected={selected}
       data-library-card="" onPointerDown={onDragPointerDown}>
-      <div className={styles.layout} data-selection={selectionMode ? "active" : undefined} data-dragging={dragging ? "true" : undefined}>
+      <div className={styles.layout} data-selectable={selectable ? "true" : undefined}
+        data-selection={selectionMode ? "active" : undefined} data-dragging={dragging ? "true" : undefined}>
         {onOpen && !editing ? <Clickable className={dsClass(styles.open)} variant="text" aria-label={title} onClick={open}>{body}</Clickable> : body}
         {selectable ? (
           <button type="button" role="checkbox" aria-checked={selected} aria-label={selectLabel} className={styles.check}
@@ -110,6 +115,7 @@ export function LibraryCard({
             {selected ? <CheckIcon size="xs" /> : null}
           </button>
         ) : null}
+        {corner ? <span className={styles.corner}>{corner}</span> : null}
         {menu ? <span className={styles.menu}>{menu}</span> : null}
       </div>
     </Card>

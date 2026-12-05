@@ -144,6 +144,35 @@ async fn tsk_07_exact_subject_registration_and_required_contract() -> Result {
             .len(),
         2
     );
+    let format_only = json!({"scope":{"owns":[{"subject":"item","aspects":["price"]}]},"output":{"format":"text"}});
+    let empty_paths = json!({"scope":{"paths":[],"excludes":["docs"]},"output":{"format":"text","fields":["summary"]}});
+    for (id, shape, part) in [
+        (
+            "format only",
+            format_only,
+            "task.output.fields or task.output.files",
+        ),
+        (
+            "empty paths",
+            empty_paths,
+            "task.scope.owns or task.scope.paths",
+        ),
+    ] {
+        let refused = assign(&b, &w, id, shape).await?;
+        assert_eq!(
+            refused["error"]["code"], "task_fields_required",
+            "{refused}"
+        );
+        assert_eq!(
+            refused["error"]["detail"]["fields"],
+            json!([part]),
+            "{refused}"
+        );
+    }
+    let mut corrected = task("price");
+    corrected["scope"]["excludes"] = json!(["docs"]);
+    let admitted = assign(&b, &w, "corrected", corrected).await?;
+    assert_eq!(admitted["ok"], true, "{admitted}");
     finish(b, dir).await
 }
 

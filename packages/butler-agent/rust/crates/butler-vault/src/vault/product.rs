@@ -292,6 +292,14 @@ impl ProductVault {
         self.data_root.join(DECLINED_MARKER).is_file()
     }
 
+    pub fn seal_blob(&self, plain: &[u8]) -> Result<Vec<u8>, VaultError> {
+        self.vault.seal_blob(plain)
+    }
+
+    pub fn open_blob(&self, sealed: &[u8]) -> Result<Vec<u8>, VaultError> {
+        self.vault.open_blob(sealed)
+    }
+
     pub fn get(&self, id: &str) -> Result<Option<SecretText>, VaultError> {
         self.vault.get(id)
     }

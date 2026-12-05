@@ -14,6 +14,20 @@ use super::runtime::{
 use super::{PromptAssembler, PromptProjectionInput, SharedAssemblyInput};
 use crate::context::ContextCode;
 
+pub(crate) fn is_memory_section(section: &ContextSection) -> bool {
+    matches!(
+        section.id.as_str(),
+        "personalization-profile"
+            | "profile-projection"
+            | "first-chat-onboarding"
+            | "hot-cache"
+            | "project-memory"
+    ) || matches!(
+        section.projection_class.as_str(),
+        "recent_feedback" | "optional_hot_cache"
+    )
+}
+
 impl PromptAssembler {
     pub(super) fn runtime_system_context(&self) -> ContextResult<Vec<ContextSection>> {
         let mut sections = Vec::new();
@@ -298,7 +312,11 @@ impl PromptAssembler {
             };
             live.push(section(
                 &id,
-                "Active Feedback Buffer",
+                if feedback.scope_kind == "user" {
+                    "What I learned from past work"
+                } else {
+                    "What I learned in this project"
+                },
                 feedback.content,
                 "live_configuration",
                 "recent_feedback",

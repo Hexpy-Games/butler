@@ -464,6 +464,7 @@ pub(super) async fn settle_batch(
     results: &[ToolResult],
 ) -> Result<Step, AgentLoopError> {
     let _timing = super::super::command_timing::CommandTiming::new("batch_settlement");
+    state.tool_rounds += 1;
     match after_batch(input, batch.calls, results, batch.iteration).await? {
         BatchDisposition::Continue => Ok(Step::Continue),
         BatchDisposition::FinalReport => {

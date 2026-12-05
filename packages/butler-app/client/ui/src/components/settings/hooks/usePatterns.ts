@@ -11,7 +11,7 @@ export interface NoticedPattern {
   title: string;
   evidence: { count: number; first_at: string; last_at: string };
 }
-interface PatternsView { revision: number; patterns: NoticedPattern[] }
+interface PatternsView { revision: number; patterns: NoticedPattern[]; muted_topics?: string[] }
 
 export function patternMeta(item: NoticedPattern) {
   const copy = appCopy.settings.memory;
@@ -25,6 +25,7 @@ export function usePatterns() {
   const [view, setView] = useState<PatternsView>({ revision: 0, patterns: [] });
   const [state, setState] = useState<SettingsSectionState>("loading");
   const [deleting, setDeleting] = useState<string>();
+  const [unmuting, setUnmuting] = useState<string>();
   const alive = useRef(false);
   const busy = useRef(false);
   const request = useRef(0);
@@ -70,5 +71,20 @@ export function usePatterns() {
       notifyStatus(copy.deleteFailed, { id: "pattern", tone: "error" });
     } finally { busy.current = false; if (alive.current) setDeleting(undefined); }
   };
-  return { rows: view.patterns, state, deleting, reload: refresh, remove };
+  const unmute = async (topic: string) => {
+    if (busy.current) return;
+    busy.current = true;
+    setUnmuting(topic);
+    try {
+      await api("/memory/pattern-topics/unmute", { method: "POST", body: JSON.stringify({ topic, expected_revision: view.revision }) });
+      await reload();
+      requestAnimationFrame(() => {
+        if (alive.current) document.querySelector<HTMLElement>('[data-test-class="muted-topic-row"] button, [data-setting-id="proactive-level"] [role="radio"]')?.focus();
+      });
+    } catch (error) {
+      if ((error as { status?: number }).status === 409) await reload().catch(() => { if (alive.current) setState("error"); });
+      notifyStatus(appCopy.settings.memory.unmuteFailed, { id: "pattern", tone: "error" });
+    } finally { busy.current = false; if (alive.current) setUnmuting(undefined); }
+  };
+  return { rows: view.patterns, muted: view.muted_topics ?? [], state, deleting, unmuting, reload: refresh, remove, unmute };
 }

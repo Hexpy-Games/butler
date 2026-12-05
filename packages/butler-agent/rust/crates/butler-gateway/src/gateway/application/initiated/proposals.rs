@@ -2,12 +2,17 @@
 use super::super::{
     AppApplication, AppMemoryCommand, GatewayApplicationError, app_error, events, public,
 };
-use super::outbox;
-use crate::gateway::GatewayApplication;
-use crate::gateway::InputOrigin;
+use super::{outbox, proposal_panel, research};
 use rusqlite::OptionalExtension;
 use serde_json::{Value, json};
 use tokio_util::sync::CancellationToken;
+
+struct PanelChange {
+    state: String,
+    automation_id: Option<String>,
+    conversation: Option<Value>,
+    language: String,
+}
 
 impl AppApplication {
     pub(in crate::gateway::application) async fn collect_proposals(
@@ -22,51 +27,60 @@ impl AppApplication {
                 CancellationToken::new(),
             )
             .await?;
-        let Some(bundles) = view["bundles"].as_array() else {
-            return Ok(());
-        };
-        if bundles.is_empty() {
-            return Ok(());
-        }
-        let bundles = bundles.clone();
+        let bundles = view["bundles"].as_array().cloned().unwrap_or_default();
         let clock = self.dependencies.identity_clock.clone();
+        let facts = self.dependencies.settings_facts.snapshot()?;
+        let enabled =
+            facts.native_settings["proactive_settings"]["proactive_research_enabled"] != false;
         self.storage
             .execute(move |db| {
+                let language = super::super::settings::ui_language(db, &facts)?;
                 for bundle in bundles {
-                    let Some(id) = bundle["id"].as_str() else {
+                    let (Some(id), Some(candidates)) =
+                        (bundle["id"].as_str(), bundle["candidates"].as_array())
+                    else {
                         continue;
                     };
-                    let candidates = bundle["candidates"].as_array().cloned().unwrap_or_default();
-                    if !candidates.iter().any(|c| c["state"] == "pending") {
-                        continue;
-                    }
-                    let text = candidates
+                    if !candidates
                         .iter()
-                        .filter(|c| c["state"] == "pending")
-                        .filter_map(|c| c["message"].as_str())
-                        .filter(|m| !m.trim().is_empty())
-                        .collect::<Vec<_>>()
-                        .join("\n\n");
-                    if text.is_empty() {
+                        .any(|candidate| candidate["state"] == "pending")
+                    {
                         continue;
                     }
-                    let mut panel =
-                        json!({"kind":"pattern_proposal","bundle_id":id,"candidates":candidates});
-                    redact(&mut panel);
-                    outbox::enqueue(
-                        db,
-                        (&clock.new_uuid(), "general"),
-                        &format!("pattern-bundle:{id}"),
-                        "pattern_proposal",
-                        &text,
-                        &json!({"panel":panel}),
-                        &clock.now_iso(),
-                    )?;
+                    let mut panel = proposal_panel::panel(id, candidates);
+                    let source = format!("pattern-bundle:{id}");
+                    let identity = (&*clock.new_uuid(), "general");
+                    let now = clock.now_iso();
+                    if enabled
+                        && candidates.iter().any(|candidate| {
+                            let fields = proposal_panel::fields(candidate);
+                            candidate["state"] == "pending"
+                                && fields.kind == "research"
+                                && fields.brief.is_some()
+                        })
+                    {
+                        research::stage(db, identity, &source, &json!({"panel":panel}), &now)?;
+                        continue;
+                    }
+                    proposal_panel::drop_empty_research(&mut panel);
+                    let text = proposal_panel::compose_text(&panel, language.as_str());
+                    if !text.is_empty() {
+                        outbox::enqueue(
+                            db,
+                            identity,
+                            &source,
+                            "pattern_proposal",
+                            &text,
+                            &json!({"panel":panel}),
+                            &now,
+                        )?;
+                    }
                 }
                 Ok(())
             })
             .await
             .map_err(app_error)?;
+        self.resume_research().await?;
         self.automation_wake.notify_one();
         Ok(())
     }
@@ -88,25 +102,16 @@ impl AppApplication {
                 cancellation.clone(),
             )
             .await?;
-        let candidate = candidate(&view, &bundle_id, &pattern_id)?;
-        if view["revision"].as_u64() != Some(revision) || candidate["state"] != "pending" {
-            return Err(public(
-                409,
-                "pattern_conflict",
-                "This suggestion was already handled.",
-            ));
-        }
+        let candidate = candidate(self, &view, &bundle_id, &pattern_id, revision).await?;
+        let language = self.initiated_gate().await?.language;
+        let accepted = decision == "accepted";
         let schedule = candidate["action"]["kind"] == "schedule";
-        let prompt = candidate["action"]["prompt"]
-            .as_str()
-            .unwrap_or_default()
-            .to_owned();
-        let automation = if decision == "accepted" && schedule {
+        let automation = if accepted && schedule {
             Some(self.create_proposal_schedule(candidate).await?)
         } else {
             None
         };
-        let result = port
+        let mut response = match port
             .execute(
                 AppMemoryCommand::DecidePattern {
                     bundle_id: bundle_id.clone(),
@@ -117,8 +122,8 @@ impl AppApplication {
                 self.memory_event_sink(),
                 cancellation,
             )
-            .await;
-        let mut response = match result {
+            .await
+        {
             Ok(response) => response,
             Err(error) => {
                 if let Some(id) = automation {
@@ -127,42 +132,27 @@ impl AppApplication {
                 return Err(error);
             }
         };
-        self.update_proposal_panel(
-            bundle_id.clone(),
-            pattern_id.clone(),
-            decision.clone(),
-            automation.clone(),
-        )
-        .await?;
-        if decision == "accepted" && !schedule {
-            response["turn_id"] =
-                json!(self.run_suggestion(&bundle_id, &pattern_id, prompt).await?);
+        let conversation = if accepted {
+            self.route_proposal(&bundle_id, &pattern_id, candidate, !schedule)
+                .await?
+        } else {
+            None
+        };
+        if let Some(conversation) = &conversation {
+            response["conversation"] = conversation.clone();
         }
-        if let Some(id) = automation {
+        if let Some(id) = &automation {
             response["automation_id"] = json!(id);
         }
-        Ok(response)
-    }
-
-    /// Agreed one-time work runs at once in 대화, sent as the user's request like a home card.
-    async fn run_suggestion(
-        &self,
-        bundle: &str,
-        key: &str,
-        prompt: String,
-    ) -> Result<Option<String>, GatewayApplicationError> {
-        let sent = self
-            .send_message(crate::gateway::SendMessageCommand {
-                origin: InputOrigin::User,
-                chat_id: "general".into(),
-                request: crate::gateway::MessageSendRequest {
-                    text: Some(json!(prompt)),
-                    client_message_id: Some(json!(format!("suggestion-{bundle}-{key}"))),
-                    ..Default::default()
-                },
-            })
+        let change = PanelChange {
+            state: decision,
+            automation_id: automation,
+            conversation,
+            language,
+        };
+        self.update_proposal_panel(bundle_id.clone(), pattern_id.clone(), change)
             .await?;
-        Ok(sent.turn.map(|turn| turn.id))
+        Ok(response)
     }
 
     async fn create_proposal_schedule(
@@ -187,8 +177,7 @@ impl AppApplication {
         &self,
         bundle: String,
         pattern: String,
-        decision: String,
-        automation: Option<String>,
+        change: PanelChange,
     ) -> Result<(), GatewayApplicationError> {
         let now = self.dependencies.identity_clock.now_iso();
         let subscribers = self.subscribers.clone();
@@ -213,13 +202,23 @@ impl AppApplication {
                         for candidate in
                             candidates.iter_mut().filter(|c| c["pattern_id"] == pattern)
                         {
-                            candidate["state"] = json!(decision);
-                            if let Some(id) = &automation {
+                            candidate["state"] = json!(change.state);
+                            if let Some(id) = &change.automation_id {
                                 candidate["automation_id"] = json!(id);
+                            }
+                            if let Some(conversation) = &change.conversation {
+                                candidate["conversation"] = conversation.clone();
                             }
                         }
                     }
-                    let event = outbox::update_payload(&tx, &source, &payload, &now)?;
+                    let text = proposal_panel::compose_text(&payload["panel"], &change.language);
+                    let event = outbox::update_payload_with_text(
+                        &tx,
+                        &source,
+                        &payload,
+                        (!text.is_empty()).then_some(text.as_str()),
+                        &now,
+                    )?;
                     tx.commit().map_err(super::super::AppStorageError::sqlite)?;
                     if let Some(event) = event {
                         events::publish(&subscribers, &event);
@@ -232,12 +231,14 @@ impl AppApplication {
     }
 }
 
-fn candidate<'a>(
+async fn candidate<'a>(
+    app: &AppApplication,
     view: &'a Value,
     bundle: &str,
     pattern: &str,
+    revision: u64,
 ) -> Result<&'a Value, GatewayApplicationError> {
-    view["bundles"]
+    let candidate = view["bundles"]
         .as_array()
         .into_iter()
         .flatten()
@@ -246,22 +247,34 @@ fn candidate<'a>(
         .into_iter()
         .flatten()
         .find(|c| c["pattern_id"] == pattern)
-        .ok_or_else(|| public(404, "pattern_not_found", "Pattern not found."))
-}
-fn redact(panel: &mut Value) {
-    if let Some(candidates) = panel["candidates"].as_array_mut() {
-        for candidate in candidates {
-            if let Some(action) = candidate["action"].as_object_mut() {
-                action.remove("prompt");
-            }
-        }
+        .ok_or_else(|| public(404, "pattern_not_found", "Pattern not found."))?;
+    let source = format!("pattern-bundle:{bundle}");
+    let researching: bool = app
+        .storage
+        .read(move |db| {
+            db.query_row(
+                "SELECT EXISTS(SELECT 1 FROM app_initiated_messages WHERE source_key=?1 AND state='researching')",
+                [&source],
+                |row| row.get(0),
+            )
+            .map_err(super::super::AppStorageError::sqlite)
+        })
+        .await
+        .map_err(app_error)?;
+    if researching || view["revision"].as_u64() != Some(revision) || candidate["state"] != "pending"
+    {
+        return Err(public(
+            409,
+            "pattern_conflict",
+            "This suggestion was already handled.",
+        ));
     }
+    Ok(candidate)
 }
-
 pub(in crate::gateway::application) fn public_proposals(view: &mut Value) {
     if let Some(bundles) = view["bundles"].as_array_mut() {
         for bundle in bundles {
-            redact(bundle);
+            proposal_panel::redact(bundle);
         }
     }
 }

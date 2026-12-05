@@ -147,37 +147,22 @@ async fn rules_crash_recovery_replays_operation_and_drains_queued_followup()
             let turn =
                 s.gw.wait_terminal("general", &active_turn, Duration::from_secs(90))
                     .await?;
-            if turn["state"] == "failed" {
-                assert_eq!(turn["safe_error_code"], "turn_interrupted", "{turn}");
-                assert_eq!(turn["retryable"], true, "{turn}");
-                let retry =
-                    s.gw.post(&format!("/turns/{active_turn}/retry"), json!({}))
-                        .await?;
-                assert_eq!(retry.status, 202, "{}", retry.text);
-                trace("active_retry_accepted");
-            }
-            let turn =
-                s.gw.wait_terminal("general", &active_turn, Duration::from_secs(90))
-                    .await?;
-            assert_eq!(
-                turn["state"], "delivered",
-                "stage={stage} tool={tool_name} turn={turn}"
-            );
-            trace("active_delivered");
+            // The queued follow-up was admitted after the crash, so Retry is closed.
+            assert_eq!(turn["state"], "failed", "stage={stage} tool={tool_name} turn={turn}");
+            assert_eq!(turn["safe_error_code"], "turn_interrupted", "{turn}");
+            assert_eq!(turn["retryable"], false, "{turn}");
+            trace("active_terminal");
             let root = s.sandbox.data.join("cognition/memory/rules");
             support::until(|| !root.join("pending.json").exists()).await;
             trace("pending_drained");
-            let operation = boundary["operation_id"].as_str().unwrap();
-            let output = support::result(&s, "general", &active_turn, tool_name).await?;
-            assert_eq!(output["ok"], true, "{output}");
-            assert_eq!(output["operation_id"], operation);
+            // Retry is closed, so the turn publishes a tool result only if it was committed
+            // before the crash. The rules owner completes the durable pending intent on
+            // restart either way, so every stage applies the operation exactly once.
             if let Some(committed) = committed {
+                let output = support::result(&s, "general", &active_turn, tool_name).await?;
+                assert_eq!(output["ok"], true, "{output}");
+                assert_eq!(output["operation_id"], boundary["operation_id"]);
                 assert_eq!(output, committed, "restart changed a committed tool result");
-            } else {
-                assert_eq!(
-                    output["replayed"], true,
-                    "owner receipt was not replayed: {output}"
-                );
             }
             let binding = support::read_json(&root.join(format!(
                 "{}.source.json",
@@ -208,7 +193,8 @@ async fn rules_crash_recovery_replays_operation_and_drains_queued_followup()
                 assert_eq!(support::active_rules(&s.sandbox.data), [] as [serde_json::Value; 0]);
             }
             eprintln!(
-                "RULES-CRASH stage={stage} tool={tool_name} applied_once=true active_and_followup_delivered=true admission_while_leased=true"
+                "RULES-CRASH stage={stage} tool={tool_name} applied_once=true followup_delivered=true active_state={} admission_while_leased=true",
+                turn["state"]
             );
             s.finish().await?;
             trace("finished");

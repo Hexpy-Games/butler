@@ -181,6 +181,22 @@ async function removalAndGroups() {
   await app.page.press("Escape");
   notes.push({ bulkTags: ["add", "remove", "rename", "merge", "delete"], groups: ["create", "rename", "ungroup", "tile order", "chip order"] });
 }
+async function documentDelete() {
+  const { id } = await app.gateway.api<{ id: string }>("/documents", { method: "POST", body: JSON.stringify({ title: "Trip draft", body: "# Trip draft", author: "user" }) });
+  await app.page.reload(); await shellReady(app, "en"); await library();
+  const kept = async () => (await rows("doc")).some((item) => item.id === id);
+  const dialog = () => app.page.expression<boolean>("document.querySelector('[role=alertdialog]')!==null");
+  const ask = async () => {
+    await app.page.clickSelector(`[data-library-item="${id}"] button[aria-label="More"]`);
+    await app.page.clickText("Delete", "[role=menuitem]");
+    await waitBrowser(dialog, "deleting a document asks first");
+  };
+  await ask(); await app.page.clickText("Cancel", "[role=alertdialog] button");
+  await waitBrowser(async () => !await dialog(), "confirmation closed");
+  assert.ok(await kept()); assert.ok(await app.page.expression(`document.querySelector('[data-library-item="${id}"]')!==null`));
+  await ask(); await app.page.clickText("Delete", "[role=alertdialog] button");
+  await waitBrowser(async () => !await kept(), "confirmed deletion removes the document");
+}
 // Kept separate from the native gestures so the locale/size matrix has no transient input state.
 async function matrix(group: string) {
   for (const language of ["ko", "en"]) for (const theme of ["light", "dark"]) for (const width of [1440, 1100, 390]) {
@@ -188,8 +204,8 @@ async function matrix(group: string) {
     await app.settings(language, theme, width); await library();
     const prefix = `${language}-${theme}-${width}`;
     await app.shot(`${prefix}-main`);
-    await waitBrowser(() => app.page.expression("document.querySelector('[data-library-kind=document] [data-library-card]')!==null"), "document preview loaded");
-    const documentGap = await app.page.expression<number>("(()=>{const c=document.querySelector('[data-library-kind=document] [data-library-card]'),tag=c.querySelector('[data-kind=document] [data-tone=neutral]'),line=c.querySelector('[data-kind=document] [aria-hidden=true] span');return line.getBoundingClientRect().top-tag.getBoundingClientRect().bottom})()");
+    await waitBrowser(() => app.page.expression("Boolean(document.querySelector('[data-library-kind=artifact] [data-library-card]')?.querySelector('[data-clear-top] img'))"), "document preview loaded");
+    const documentGap = await app.page.expression<number>("(()=>{const c=document.querySelector('[data-library-kind=artifact] [data-library-card]'),tag=c.querySelector('[data-clear-top] [data-tone=neutral]'),img=c.querySelector('[data-clear-top] img');return img.getBoundingClientRect().top-tag.getBoundingClientRect().bottom})()");
     assert.ok(documentGap >= 0, `document kind badge clears preview: ${documentGap}`);
     const layouts = await app.page.expression<{ columns: number; overflow: boolean }[]>(`[...document.querySelectorAll('[data-library-kind] [data-columns]')].map(n=>({columns:getComputedStyle(n).gridTemplateColumns.split(' ').length,overflow:n.scrollWidth>n.clientWidth+1}))`);
     assert.ok(layouts.length > 0);
@@ -218,12 +234,12 @@ async function matrix(group: string) {
     await app.main(`${app.win}.webContents.sendInputEvent({type:'keyDown',keyCode:'[',modifiers:['meta']});${app.win}.webContents.sendInputEvent({type:'keyUp',keyCode:'[',modifiers:['meta']})`);
     await waitBrowser(() => app.page.expression("document.querySelector('[data-test-class=library-group-chips] button')?.getAttribute('aria-pressed')==='true'"), "Command+[ goes back to all scraps");
     await app.page.clickSelector('[data-test-class=titlebar-back]');
-    await waitBrowser(() => app.page.expression("document.querySelectorAll('[data-library-kind]').length===4 && document.querySelector('[data-test-class=titlebar-back]')===null"), "back button returns to main and hides");
-    for (const kind of ["document", "bookmark", "output"]) {
+    await waitBrowser(() => app.page.expression("document.querySelectorAll('[data-library-kind]').length===3 && document.querySelector('[data-test-class=titlebar-back]')===null"), "back button returns to main and hides");
+    for (const kind of ["artifact", "bookmark"]) {
       await library();
       await app.page.clickSelector(`[data-library-kind=${kind}] button`);
       await waitBrowser(() => app.page.expression(`document.querySelectorAll('[data-library-kind]').length===1 && document.querySelector('[data-library-kind=${kind}]')!==null`), `${kind} View all enters its full view`);
-      if (kind !== "bookmark") assert.equal(await app.page.expression("document.querySelectorAll('[data-test-class=library-group-chips]').length"), 0, "documents and outputs have filters without groups");
+      if (kind !== "bookmark") assert.equal(await app.page.expression("document.querySelectorAll('[data-test-class=library-group-chips]').length"), 0, "artifacts have filters without groups");
       await app.shot(`${prefix}-${kind}`);
     }
     notes.push({ language, theme, width, layouts, documentGap });
@@ -252,6 +268,7 @@ try {
     await app.page.clickText("Cancel", '[data-test-class=library-selection] button');
     await filtersAndTags();
     await removalAndGroups();
+    await documentDelete();
   }
   if (phase !== "organize") await matrix(groups[0]!);
   writeFileSync(join(evidence, "result.json"), JSON.stringify({ ok: true, phase, notes }, null, 2));

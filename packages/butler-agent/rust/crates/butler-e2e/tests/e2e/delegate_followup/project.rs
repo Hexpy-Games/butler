@@ -14,21 +14,13 @@ async fn blocked_project_followup_rejected_plan_reaches_terminal() -> Result<(),
         .env("BUTLER_CHATGPT_API_BASE_URL", format!("{url}/v1"))
         .start()
         .await?;
-    let project =
-        s.gw.post(
-            "/projects",
-            json!({"source":"scratch","display_name":"Source verification"}),
-        )
-        .await?;
-    assert_eq!(project.status, 201, "{project:?}");
-    let parent = s.gw.post("/sessions", json!({"kind":"project","title":"Verification","project_id":project.data()["project"]["id"]})).await?;
-    assert_eq!(parent.status, 201, "{parent:?}");
-    let parent = parent.data()["session"]["id"].as_str().unwrap();
+    let (project_id, parent) = project_session(&s).await?;
+    let parent = parent.as_str();
     s.turn(parent, stub::OWNER).await?;
     let first = wait_project_result(&s, parent, None).await?;
     assert_eq!(first["result"]["status"], "blocked", "{first}");
     assert_eq!(first["approved_plan_revision"], 1, "{first}");
-    let project_id = project.data()["project"]["id"].as_str().unwrap();
+    let project_id = project_id.as_str();
     let work_id = script.work.lock().unwrap().clone();
     let ledger = s
         .sandbox
@@ -121,7 +113,82 @@ async fn blocked_project_followup_rejected_plan_reaches_terminal() -> Result<(),
     server.abort();
     Ok(())
 }
-async fn wait_project_result(
+
+#[tokio::test]
+async fn project_work_rejections_name_the_next_step() -> Result<(), HarnessError> {
+    butler_e2e::gate!();
+    let (url, script, server) = stub::start(false).await?;
+    script.rejections.store(true, Ordering::SeqCst);
+    let s = Setup::new("PROJECT-WORK-REJECTION-NEXT-STEP")?
+        .stub_cassette(Cassette::load("TOOL-01")?)
+        .env("BUTLER_CHATGPT_API_BASE_URL", format!("{url}/v1"))
+        .start()
+        .await?;
+    let (_, session) = project_session(&s).await?;
+    let (_, turn) = s.turn(&session, stub::MESSAGE).await?;
+    assert_eq!(turn["state"], "delivered");
+
+    let [started, checkpoint, plan] = {
+        let requests = script.requests.lock().unwrap();
+        ["message-0", "message-1", "message-2"].map(|call_id| {
+            let item = requests
+                .iter()
+                .filter_map(|body| body["input"].as_array())
+                .flatten()
+                .find(|item| item["type"] == "function_call_output" && item["call_id"] == call_id)
+                .unwrap_or_else(|| panic!("Missing output for {call_id}"));
+            serde_json::from_str::<Value>(item["output"].as_str().unwrap()).unwrap()
+        })
+    };
+    assert_eq!(started["output"]["ok"], true, "{started}");
+    let work_id = started["output"]["work"]["work_id"].as_str().unwrap();
+    assert_eq!(checkpoint["output"]["ok"], false, "{checkpoint}");
+    assert_eq!(
+        checkpoint["output"]["error"]["code"], "work_update_rejected",
+        "{checkpoint}"
+    );
+    assert!(
+        checkpoint["output"]["error"]["next_action"]
+            .as_str()
+            .is_some_and(|next| next.contains("replace_work_plan")),
+        "{checkpoint}"
+    );
+    assert_eq!(
+        plan["output"]["error"]["message"], "project_work_turn_already_bound",
+        "{plan}"
+    );
+    assert!(
+        plan["output"]["error"]["next_action"]
+            .as_str()
+            .is_some_and(|next| next.contains("start_new false") && next.contains(work_id)),
+        "{plan}"
+    );
+    s.finish().await?;
+    server.abort();
+    Ok(())
+}
+
+pub(crate) async fn project_session(s: &Scenario) -> Result<(String, String), HarnessError> {
+    let project =
+        s.gw.post(
+            "/projects",
+            json!({"source":"scratch","display_name":"Source verification"}),
+        )
+        .await?;
+    assert_eq!(project.status, 201, "{project:?}");
+    let project_id = project.data()["project"]["id"].as_str().unwrap();
+    let session =
+        s.gw.post(
+            "/sessions",
+            json!({"kind":"project","title":"Verification","project_id":project_id}),
+        )
+        .await?;
+    assert_eq!(session.status, 201, "{session:?}");
+    let session_id = session.data()["session"]["id"].as_str().unwrap();
+    Ok((project_id.to_owned(), session_id.to_owned()))
+}
+
+pub(crate) async fn wait_project_result(
     s: &Scenario,
     parent: &str,
     previous: Option<&Value>,

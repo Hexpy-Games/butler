@@ -7,7 +7,7 @@ use tokio_tungstenite::{
     tungstenite::{
         self,
         client::IntoClientRequest,
-        http::{HeaderValue, header::AUTHORIZATION},
+        http::{HeaderMap, HeaderValue, header::AUTHORIZATION},
     },
 };
 
@@ -32,6 +32,7 @@ pub(super) async fn connect(
     base: &str,
     space_path: &str,
     token: &str,
+    access: &HeaderMap,
 ) -> Result<Socket, ConnectError> {
     let mut url = url::Url::parse(&format!("{base}/v1/canon{space_path}/socket"))
         .map_err(|_| ConnectError::Failed)?;
@@ -62,6 +63,7 @@ pub(super) async fn connect(
     let bearer =
         HeaderValue::from_str(&format!("Bearer {token}")).map_err(|_| ConnectError::Failed)?;
     request.headers_mut().insert(AUTHORIZATION, bearer);
+    request.headers_mut().extend(access.clone());
     match tokio_tungstenite::client_async_tls_with_config(request, stream, None, None).await {
         Ok((stream, _)) => Ok(Socket { stream, connection }),
         Err(tungstenite::Error::Http(response)) => {

@@ -3,7 +3,6 @@
 use std::{
     collections::HashSet,
     fs, io,
-    io::Write,
     path::{Path, PathBuf},
 };
 
@@ -11,8 +10,11 @@ use serde::{Deserialize, Serialize};
 
 use super::{CognitionCode, CognitionError, CognitionResult, graph::GraphRepository};
 
-/// Hard cap on page text in UTF-8 bytes; the writer is asked to stay under 3,000.
-pub const MAX_BYTES: usize = 4 * 1024;
+mod codec;
+use codec::{read, write_file};
+
+/// Hard cap on page text in UTF-8 bytes; longer replies go through the shorten prompt.
+pub const MAX_BYTES: usize = 3_000;
 const BATCH_BYTES: usize = 12 * 1024;
 const BATCH_ROWS: usize = 400;
 const VERSION: u8 = 3;
@@ -23,18 +25,18 @@ const PREFIX: &str = "<!-- butler-standing ";
 /// Provenance text injected above the sheet.
 const USER_HEADER: &str = "What Butler knows about the user, kept by Butler from earlier chats. It can be out of date; check with the user or recall_memory before relying on it for anything that matters. Use it to understand what the user refers to; do not bring it up unprompted.";
 /// Stable instructions for maintaining the sheet.
-const USER_INSTRUCTIONS: &str = "You keep a short fact sheet about one person, the user of a personal assistant, so the assistant always knows the lasting facts of their life without looking them up. You receive today's date, the current sheet with its size in bytes, and new statements the user made in chats, each with its date. The statements are sorted by date, but one may be older than what the sheet already reflects: judge what is newer by the date, never by the order. A mark like ×12 after the date says in how many conversations the statement's subject has come up so far. A note in parentheses at the end of a statement, such as (until …), is the period the user gave for it. Return only the full updated sheet, in the user's main language, as Markdown bullet lines under a few headings of your choice.
-Keep what will probably still be true and useful months from now: who the user is, where they live and work, the people and animals in their life and what each name refers to (kind, species, sex, relation, dates), what they own or run, their ongoing projects, hobbies and routines, and lasting preferences.
-Write one fact per line as a short phrase, at most about 60 Korean, Chinese or Japanese characters or 120 English letters: name the thing and say what it is, without background, reasons or story. For example: \"Mango: female tabby cat, adopted March 2024\". When several names plainly refer to the same thing, put them on one line. A project gets one line that says what it is.
+const USER_INSTRUCTIONS: &str = "You keep a short fact sheet about one person, the user of a personal assistant, so the assistant always knows the lasting facts of their life without looking them up. You receive today's date, the current sheet with its size in bytes, and new statements the user made in chats, each with its date. The statements are sorted by date, but one may be older than what the sheet already reflects: judge what is newer by the date, never by the order. A note in parentheses at the end of a statement, such as (until …), is the period the user gave for it. Return only the full updated sheet, in the user's main language, as Markdown bullet lines under a few headings of your choice.
+Keep what will probably still be true and useful months from now: who the user is, where they live and work, the people and animals in their life and what each name refers to (kind, species, sex, relation), what they own or run, their ongoing projects, hobbies and routines, and lasting preferences.
+Write one fact per line as a short phrase, at most about 60 Korean, Chinese or Japanese characters or 120 English letters: name the thing and say what it is, without background, reasons or story. For example: \"Mango: female tabby cat\". When several names plainly refer to the same thing, put them on one line. A project gets one line that says what it is.
 Leave out:
 - one-off events and passing states: a meal, an errand, a symptom, a single question, a price the user checked, a recipe or product they were curious about once;
 - how the assistant or its apps are set up or should behave: instructions to the assistant, settings, model choices, feature switches;
 - software work details: file and folder paths, repository and branch names, tasks in progress;
 - secrets: passwords, keys, account numbers, ID numbers;
 - health, medical and mental-health details, money troubles, legal disputes and similar private matters, unless the user explicitly asked for that to be remembered.
-Carry every line of the current sheet forward unchanged unless a new statement corrects it or space runs out. A later statement overrides an earlier one. When something ended (a pet died, a plan was dropped, the user moved), keep one line that says so with its date instead of deleting it. Record only what the statements say; never guess or generalize. If the new statements add nothing lasting, return the current sheet unchanged.
-Each time, also read the current sheet against today's date: rewrite or remove a line whose stated time has passed, such as a plan dated in the past or a state that was said to be temporary.
-Keep the sheet under 3,000 UTF-8 bytes. A Korean, Chinese or Japanese character is 3 bytes, so that is about 1,000 such characters or 3,000 English letters. When a new fact would take the sheet past that, first shorten wordy lines, then drop the least lasting and least useful lines; keep lines about subjects that come up often.";
+Carry every line of the current sheet forward unchanged unless a new statement corrects it, it has ended, or space runs out. A later statement overrides an earlier one. Record only what the statements say; never guess or generalize.
+The sheet holds only what is true now. Each time, read the whole sheet against today's date and remove a line once what it says has ended or its stated time has passed: a pet that died, a plan that was dropped, done or dated in the past, a place the user moved away from, a state said to be temporary. Do not add a line for something that has already ended.
+Keep the sheet under 3,000 UTF-8 bytes. A Korean, Chinese or Japanese character is 3 bytes, so that is about 1,000 such characters or 3,000 English letters. When a new fact would take the sheet past that, first shorten wordy lines, then drop the least lasting and least useful lines.";
 const PROJECT_HEADER: &str = "What Butler keeps about this project from earlier chats in it. It can be out of date; check the workspace or recall_memory before relying on it for anything that matters.";
 const PROJECT_INSTRUCTIONS: &str = "You keep a short page about one project that the user of a personal assistant works on with it, so the assistant starts every chat in this project knowing where things stand. You receive today's date, the current page with its size in bytes, and new statements from this project's chats. Each statement carries its date, who said it (user or assistant) and its kind. A note in parentheses at the end of a statement, such as (until …), is the period the speaker gave for it. The statements are sorted by date, but one may be older than what the page already reflects: judge what is newer by the date, never by the order. Return only the full updated page, in the user's main language, as Markdown bullet lines under five headings in this order, with the headings written in that language: what it is; decisions; lessons; current state; open questions.
 What it is: one to three lines that say what the project is and what it is for.
@@ -182,55 +184,10 @@ pub struct Batch {
     pub pass: Option<Pass>,
 }
 
-#[derive(Serialize, Deserialize)]
-struct Marker {
-    v: u8,
-    through_at: String,
-    through_id: String,
-    sources: u64,
-    #[serde(default)]
-    pass: Option<Pass>,
-    model: String,
-    updated_at: String,
-}
-
-/// The page in `path` and its marker version; an absent or older-than-served
-/// file reads as an empty page of version 0.
-fn read(path: &Path) -> io::Result<(Sheet, u8)> {
-    let content = match fs::read_to_string(path) {
-        Ok(text) => text,
-        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok((Sheet::default(), 0)),
-        Err(error) => return Err(error),
-    };
-    if !content.starts_with(PREFIX) {
-        return Ok((Sheet::default(), 0));
-    }
-    let (line, text) = content
-        .split_once('\n')
-        .ok_or_else(|| io::Error::other("Invalid standing marker"))?;
-    let marker = line
-        .strip_prefix(PREFIX)
-        .and_then(|s| s.strip_suffix(" -->"))
-        .ok_or_else(|| io::Error::other("Invalid standing marker"))?;
-    let marker: Marker = serde_json::from_str(marker).map_err(io::Error::other)?;
-    if marker.v < SERVED_FROM {
-        return Ok((Sheet::default(), 0));
-    }
-    Ok((
-        Sheet {
-            through_at: marker.through_at,
-            through_id: marker.through_id,
-            sources: marker.sources,
-            pass: marker.pass,
-            text: text.to_owned(),
-        },
-        marker.v,
-    ))
-}
-
 /// Publishes one fold step. A build goes to the build file until its first
 /// pass closes; then it replaces the shown file and the build file is removed.
 pub fn write(
+    data_root: &Path,
     root: &Path,
     page: &Page,
     sheet: &Sheet,
@@ -238,33 +195,13 @@ pub fn write(
     building: bool,
 ) -> io::Result<()> {
     if building && sheet.pass.is_some() {
-        return write_file(&page.build_path(root), sheet, model);
+        return write_file(data_root, &page.build_path(root), sheet, model);
     }
-    write_file(&page.path(root), sheet, model)?;
+    write_file(data_root, &page.path(root), sheet, model)?;
     if building {
         remove(&page.build_path(root))?;
     }
     Ok(())
-}
-
-/// Atomically replaces `path` with a private file in the same directory.
-fn write_file(path: &Path, sheet: &Sheet, model: &str) -> io::Result<()> {
-    let parent = path
-        .parent()
-        .ok_or_else(|| io::Error::other("Invalid page path"))?;
-    butler_platform::secure_fs::create_private_dir_all(parent)?;
-    let marker = serde_json::to_string(&Marker {
-        v: VERSION,
-        through_at: sheet.through_at.clone(),
-        through_id: sheet.through_id.clone(),
-        sources: sheet.sources,
-        pass: sheet.pass.clone(),
-        model: model.into(),
-        updated_at: chrono::Utc::now().to_rfc3339(),
-    })
-    .map_err(io::Error::other)?;
-    let body = format!("{PREFIX}{marker} -->\n{}", sheet.text);
-    butler_platform::secure_fs::replace_private(path, |file| file.write_all(body.as_bytes()), |e| e)
 }
 
 /// Deletes the page's shown file and build file; missing files are fine.
@@ -401,11 +338,12 @@ fn intact(graph: &GraphRepository, page: &Page, sheet: &Sheet) -> CognitionResul
 }
 
 pub(super) fn current(
+    data_root: &Path,
     graph: &GraphRepository,
     root: &Path,
     page: &Page,
 ) -> CognitionResult<Option<String>> {
-    let (sheet, _) = read(&page.path(root)).map_err(failure)?;
+    let (sheet, _) = read(data_root, &page.path(root)).map_err(failure)?;
     let text = sheet.text.trim();
     if text.is_empty() || !intact(graph, page, &sheet)? {
         return Ok(None);
@@ -414,15 +352,25 @@ pub(super) fn current(
 }
 
 /// Where the next fold of the page starts.
-pub fn start(graph_path: &Path, root: &Path, page: &Page) -> CognitionResult<Start> {
+pub fn start(
+    data_root: &Path,
+    graph_path: &Path,
+    root: &Path,
+    page: &Page,
+) -> CognitionResult<Start> {
     let graph = GraphRepository::open_read_snapshot(graph_path)?;
-    let result = resume(&graph, root, page);
+    let result = resume(data_root, &graph, root, page);
     graph.close()?;
     result
 }
 
-fn resume(graph: &GraphRepository, root: &Path, page: &Page) -> CognitionResult<Start> {
-    let (shown, version) = read(&page.path(root)).map_err(failure)?;
+fn resume(
+    data_root: &Path,
+    graph: &GraphRepository,
+    root: &Path,
+    page: &Page,
+) -> CognitionResult<Start> {
+    let (shown, version) = read(data_root, &page.path(root)).map_err(failure)?;
     let mut lost = false;
     if version != 0 {
         if !intact(graph, page, &shown)? {
@@ -440,7 +388,7 @@ fn resume(graph: &GraphRepository, root: &Path, page: &Page) -> CognitionResult<
         }
     }
     // Nothing complete in this format is shown yet: continue or begin a build.
-    let (build, build_version) = read(&page.build_path(root)).map_err(failure)?;
+    let (build, build_version) = read(data_root, &page.build_path(root)).map_err(failure)?;
     let sheet = if build_version == VERSION && intact(graph, page, &build)? {
         build
     } else {
@@ -470,6 +418,7 @@ pub fn prompt(page: &Page, previous: &str, lines: &str, today: &str) -> String {
     } else {
         previous
     };
+    let lines = if lines.is_empty() { "(none)" } else { lines };
     match page {
         Page::User => format!(
             "Today is {today}.\nCurrent sheet ({n} bytes; keep it under 3,000):\n{previous}\n\nNew statements by the user:\n{lines}"
@@ -487,7 +436,12 @@ pub fn shorten_prompt(text: &str) -> String {
         text.len()
     )
 }
-
+/// Leading whole lines of `text` that fit in `MAX_BYTES`.
+pub fn fit(text: &str) -> String {
+    let last_newline = |bytes: &[u8]| bytes.iter().rposition(|&byte| byte == b'\n').unwrap_or(0);
+    let prefix = text.as_bytes().get(..=MAX_BYTES);
+    text[..prefix.map_or(text.len(), last_newline)].to_owned()
+}
 fn failure(error: io::Error) -> CognitionError {
     CognitionError::new(CognitionCode::CognitionPromptReadFailed, error.to_string())
         .with_source(error)

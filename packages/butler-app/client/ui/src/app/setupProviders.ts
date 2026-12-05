@@ -18,18 +18,20 @@ export interface ProviderCardSpec {
   icon?: "server";
   /** The service's own API key page. */
   keyUrl?: string;
+  /** keyUrl's site icon, shipped in the app (public/site-icons) so first run needs no network fetch for it. */
+  keyIcon?: string;
 }
 
 export const PROVIDER_CARDS: Record<FirstRunProviderCardId, ProviderCardSpec> = {
   chatgpt: { id: "chatgpt", kind: "signin", providerId: "openai", logo: "openai" },
-  claude: { id: "claude", kind: "key", providerId: "anthropic", logo: "claude", keyUrl: "https://console.anthropic.com/settings/keys" },
-  gemini: { id: "gemini", kind: "key", providerId: "google", logo: "gemini", keyUrl: "https://aistudio.google.com/apikey" },
-  openai: { id: "openai", kind: "key", providerId: "openai", logo: "openai", keyUrl: "https://platform.openai.com/api-keys" },
-  grok: { id: "grok", kind: "key", providerId: "xai", logo: "grok", keyUrl: "https://console.x.ai" },
+  claude: { id: "claude", kind: "key", providerId: "anthropic", logo: "claude", keyUrl: "https://console.anthropic.com/settings/keys", keyIcon: "/site-icons/console.anthropic.com.svg" },
+  gemini: { id: "gemini", kind: "key", providerId: "google", logo: "gemini", keyUrl: "https://aistudio.google.com/apikey", keyIcon: "/site-icons/aistudio.google.com.png" },
+  openai: { id: "openai", kind: "key", providerId: "openai", logo: "openai", keyUrl: "https://platform.openai.com/api-keys", keyIcon: "/site-icons/platform.openai.com.svg" },
+  grok: { id: "grok", kind: "key", providerId: "xai", logo: "grok", keyUrl: "https://console.x.ai", keyIcon: "/site-icons/console.x.ai.ico" },
   qwen: { id: "qwen", kind: "key", providerId: "qwen", logo: "qwen" },
-  kimi: { id: "kimi", kind: "key", providerId: "kimi", logo: "kimi", keyUrl: "https://platform.moonshot.ai/console/api-keys" },
-  zaiCoding: { id: "zaiCoding", kind: "key", providerId: "zai", logo: "zai", keyUrl: "https://z.ai/manage-apikey/apikey-list" },
-  zaiApi: { id: "zaiApi", kind: "key", providerId: "zai-api", logo: "zai", keyUrl: "https://z.ai/manage-apikey/apikey-list" },
+  kimi: { id: "kimi", kind: "key", providerId: "kimi", logo: "kimi", keyUrl: "https://platform.moonshot.ai/console/api-keys", keyIcon: "/site-icons/platform.moonshot.ai.ico" },
+  zaiCoding: { id: "zaiCoding", kind: "key", providerId: "zai", logo: "zai", keyUrl: "https://z.ai/manage-apikey/apikey-list", keyIcon: "/site-icons/z.ai.svg" },
+  zaiApi: { id: "zaiApi", kind: "key", providerId: "zai-api", logo: "zai", keyUrl: "https://z.ai/manage-apikey/apikey-list", keyIcon: "/site-icons/z.ai.svg" },
   opencodeGo: { id: "opencodeGo", kind: "key", providerId: "opencode-go", logo: "opencode" },
   other: { id: "other", kind: "custom", providerId: "local", icon: "server" },
 };

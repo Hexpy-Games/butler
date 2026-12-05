@@ -30,5 +30,5 @@ export function openDocument(doc: Pick<EditableDocument, "id" | "title" | "chat_
     useFileViewerState.getState().open(doc.chat_id, { kind: "document", id: doc.id, title: doc.title });
     return;
   }
-  store.setView({ kind: "library", section: "document", doc: doc.id });
+  store.setView({ kind: "library", section: "artifact", doc: doc.id });
 }

@@ -131,7 +131,7 @@ pub struct PersonalizationProfileUpdate {
 pub enum ProfilingMode {
     /// No profiling.
     Off,
-    /// Communication, epistemic style and boundaries only.
+    /// Communication, epistemic style, boundaries, and the user's roles, interests and active projects; nothing sensitive.
     Basic,
     /// Every profile category.
     Deep,
@@ -153,6 +153,35 @@ impl ProfilingMode {
             Self::Basic => "basic",
             Self::Deep => "deep",
         }
+    }
+
+    /// Whether an entry of `category`/`facet` may be kept in this mode: every
+    /// entry in deep; in basic, communication, epistemic style and boundaries,
+    /// plus the "About the user" facets.
+    pub(crate) fn allows(self, category: &str, facet: Option<&str>) -> bool {
+        match self {
+            Self::Off => false,
+            Self::Deep => true,
+            Self::Basic => {
+                matches!(category, "communication" | "epistemic_style" | "boundaries")
+                    || about_user_label(category, facet).is_some()
+            }
+        }
+    }
+}
+
+/// The "About the user" label of an entry (the user's roles, self-descriptions,
+/// interests and active projects); `None` for every other entry.
+pub(crate) fn about_user_label(category: &str, facet: Option<&str>) -> Option<&'static str> {
+    if !matches!(category, "identity" | "cares" | "agency") {
+        return None;
+    }
+    match facet? {
+        "roles" => Some("Role"),
+        "self_descriptions" => Some("Self-description"),
+        "current_interests" | "enduring_interests" => Some("Interest"),
+        "active_projects" => Some("Ongoing"),
+        _ => None,
     }
 }
 
@@ -276,6 +305,8 @@ pub struct RuntimeProfileProjection {
     pub response_hints: Vec<String>,
     /// What the user is currently focused on.
     pub current_attention: Vec<String>,
+    /// Who the user is and what they care about, each with the day last mentioned.
+    pub about_user: Vec<String>,
     /// Boundaries to respect.
     pub active_boundaries: Vec<String>,
     /// Ways Butler is likely to get it wrong.

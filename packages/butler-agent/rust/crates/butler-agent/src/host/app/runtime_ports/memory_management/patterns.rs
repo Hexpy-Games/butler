@@ -28,6 +28,17 @@ impl AppMemoryManagement {
                 sink(json!({"kind":"patterns","phase":"complete"})).await?;
                 Ok(json!({"revision":expected_revision + 1}))
             }
+            AppMemoryCommand::UnmuteTopic {
+                topic,
+                expected_revision,
+            } => {
+                repository
+                    .unmute(topic, expected_revision, &cancellation)
+                    .await
+                    .map_err(pattern_error)?;
+                sink(json!({"kind":"patterns","phase":"complete"})).await?;
+                Ok(json!({"revision":expected_revision + 1}))
+            }
             AppMemoryCommand::DecidePattern {
                 bundle_id,
                 pattern_id,

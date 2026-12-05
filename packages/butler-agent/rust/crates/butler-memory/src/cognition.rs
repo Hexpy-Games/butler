@@ -8,14 +8,18 @@ mod briefing;
 mod completion;
 mod configured_cycle;
 mod consolidation;
+mod sealed;
+pub use sealed::{
+    SealedText, read_sealed_text, reseal_plain, vault_active, vault_locked, write_sealed_text,
+};
 mod standing;
 pub(crate) use standing::legacy_capsule_path;
 pub use standing::{
     Batch as StandingBatch, MAX_BYTES as STANDING_MAX_BYTES, Page as StandingPage,
     Pass as StandingPass, Sheet as StandingSheet, Start as StandingStart, batch as standing_batch,
-    discard as discard_standing, projects as standing_projects, prompt as standing_prompt,
-    prune as prune_standing, shorten_prompt as standing_shorten_prompt, start as standing_start,
-    write as write_standing,
+    discard as discard_standing, fit as standing_fit, projects as standing_projects,
+    prompt as standing_prompt, prune as prune_standing, shorten_prompt as standing_shorten_prompt,
+    start as standing_start, write as write_standing,
 };
 mod continuity;
 pub use continuity::{
@@ -29,11 +33,11 @@ mod embedding_port;
 mod error;
 mod exact_query;
 mod extraction;
+mod feedback;
 pub(crate) mod generation;
 mod generation_vectors;
 pub use generation_vectors::{requeue_vectors, vectors_pending_since};
 mod graph;
-mod knowhow_store;
 mod lance_maintenance;
 mod lance_store;
 mod lexical;
@@ -73,7 +77,7 @@ pub use completion::{
 };
 pub use configured_cycle::{
     ConfiguredCycleOptions, ConfiguredCycleResult, ConfiguredCycleService, ConfiguredPhase,
-    ConfiguredPhaseExecutor, ConfiguredPhaseFuture, append_cycle_event,
+    ConfiguredPhaseExecutor, ConfiguredPhaseFuture, append_cycle_event, prune_cycle_logs,
 };
 pub use consolidation::{
     CycleEventSink, CycleService, CycleStatus, Phase, PhaseError, PhaseExecutor, RateBudget,
@@ -90,6 +94,12 @@ pub use embedding_port::{
 pub use error::{CognitionCode, CognitionError, CognitionResult};
 pub use exact_query::ExactMemoryQuery;
 pub use extraction::{CandidateSearchInput, CognitionVectorSearch, VectorSearchFuture};
+pub use feedback::{
+    Applied, CountsFile, Evidence, Experiment, FeedbackStore, FixEntry, FixList, Lesson,
+    LessonDigest, LessonEvent, LessonFile, LineRef, NightCount, Sealing, WorkCounts, WorkFailure,
+    WorkRecord, apply_edit_list, delivered_text, owner_delete, owner_export, owner_view, scope_key,
+    wipe_feedback,
+};
 pub use generation::{
     AcceptanceBinding, ActiveDescriptor, CanonicalSnapshot, EmbeddingSlot, FreshMemoryGeneration,
     GenerationEmbedding, GenerationFormat, GenerationManifest, GenerationReadiness,
@@ -101,8 +111,6 @@ pub use generation::{
 };
 pub use generation_vectors::GenerationVectorAdapter;
 pub use graph::{GRAPH_BUSY_TIMEOUT, GraphProgress, JobOutcome, StageState, StageStatus};
-pub use knowhow_store::FeedbackTarget;
-pub use knowhow_store::{FeedbackResolvePort, KnowHowService};
 pub use mcp_graph::read_mcp_graph;
 pub use memory_health::{MemoryHealthReport, MemoryHealthService};
 pub use memory_recall::{

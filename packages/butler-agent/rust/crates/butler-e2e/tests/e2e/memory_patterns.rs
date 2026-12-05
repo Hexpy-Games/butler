@@ -30,7 +30,7 @@ fn update(id: &Value, ids: &[Value]) -> Value {
         "window":{"days":["mon","tue","wed","thu","fri"],"start":"07:30","end":"08:30"},"evidence_ids":ids})
 }
 fn candidate(id: &Value) -> Value {
-    json!({"pattern_id":id,"kind":"schedule","lens":"productivity","message":"I noticed you look for a morning report. Want me to prepare it?","title":"Prepare your morning report", "action":{"title":"Morning report",
+    json!({"pattern_id":id,"kind":"schedule","lens":"productivity","topic":"Morning report","message":"I noticed you look for a morning report. Want me to prepare it?","title":"Prepare your morning report", "action":{"title":"Morning report",
         "prompt":"Research and summarize the latest information.","schedule":{"type":"weekdays","time":"07:25"}}})
 }
 pub(super) fn review(request: &Value) -> Option<ResponseRecord> {
@@ -216,7 +216,7 @@ async fn learning_off_does_not_create_notes_or_call_pattern_models() -> Result<(
     );
     assert_eq!(
         s.gw.get("/memory/patterns").await?.data(),
-        &json!({"revision":0,"patterns":[]})
+        &json!({"revision":0,"patterns":[],"muted_topics":[]})
     );
     run(&s).await?;
     assert!(read_store(&s).is_null());

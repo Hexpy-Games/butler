@@ -140,7 +140,7 @@ async fn refuses(route: Route) -> Result<(), HarnessError> {
     assert_eq!(r.body["error"]["code"], "output_transfer_pending", "{r:?}");
     assert_eq!(
         r.body["error"]["message"],
-        "결과물을 옮기는 중입니다. 잠시 후 다시 시도해 주세요."
+        "아티팩트를 옮기는 중입니다. 잠시 후 다시 시도해 주세요."
     );
     assert_pending(&s, &archive)?;
     let after: String = app(&s)?.query_row("SELECT json_array(id,title,archived,updated_at,runtime_session_hint,project_id) FROM chats WHERE id=?1", [&archive], |r| r.get(0))?;
@@ -181,15 +181,17 @@ async fn refuses(route: Route) -> Result<(), HarnessError> {
     let r = request(&s, &archive, route).await?;
     assert_eq!(r.status, 200, "{route:?}: {r:?}");
     assert_finished(&s)?;
-    if matches!(route, Route::ProjectPlain | Route::ProjectArchive) {
+    if matches!(route, Route::Permanent | Route::Project) {
+        collected(&s, &archive, &[&id], &[b"Retained output"])?;
+    } else {
         owned(&s, &id, &archive)?;
         content(&s, &id, "Retained output").await?;
+    }
+    if matches!(route, Route::ProjectPlain | Route::ProjectArchive) {
         let archived: bool = app(&s)?.query_row(
             "SELECT c.archived=1 AND p.archived=1 FROM chats c JOIN projects p ON p.id=c.project_id WHERE c.id=?1",
             [&archive], |r| r.get(0))?;
         assert!(archived);
-    } else {
-        collected(&s, &archive, &[&id], &[b"Retained output"])?;
     }
     let closed: bool = authority(&s)?.query_row(
         "SELECT close_reason IS NOT NULL FROM btcc_authority_requests WHERE request_id='retained'",

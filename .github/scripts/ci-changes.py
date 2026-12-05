@@ -104,7 +104,7 @@ CI_CONSUMERS = (
                   '.github/scripts/runtime-crates.json')),
     (NATIVE_CI, (
         '.github/workflows/rust-archive.yml', '.github/workflows/rust-tests.yml',
-        '.github/actions/e2e-stub/*', '.github/actions/butler-cloud/*', '.github/workflows/native-agent.yml',
+        '.github/actions/e2e-stub/*', '.github/actions/butler-cloud/*', '.github/workflows/native-agent.yml', '.github/scripts/report-e2e-skips.py',
         '.github/actions/publish-cargo-target/*', '.github/workflows/install-smoke.yml',
         '.github/workflows/merge-agent-manifests.yml',
         '.github/scripts/test-ci-invariants.py', '.github/scripts/test-native-archive-safety.py',
@@ -403,13 +403,13 @@ def select(event, workflow):
             json.dumps([current['package'], current['rust']]).encode()).hexdigest()
     repository = os.environ['GITHUB_REPOSITORY']
     branch = os.environ.get('GITHUB_REF', '').removeprefix('refs/heads/') if candidate else pr.get('head', {}).get('ref')
-    smoke_pr = bool(pr and pr.get('head', {}).get('repo', {}).get('full_name') == repository
+    smoke_pr = bool(pr and ((pr.get('head') or {}).get('repo') or {}).get('full_name') == repository
                     and pr.get('base', {}).get('repo', {}).get('full_name') == repository
                     and branch and pr.get('base', {}).get('ref'))
     job_inputs = (integration_inputs(workflow, current, candidate) if candidate else
                   ci_receipts.smoke_inputs(workflow, current, job_groups(workflow), command) if smoke_pr else {})
-    receipts = None
-    if candidate or smoke_pr:
+    receipts = [] if ci_receipts.fresh(event) else None
+    if receipts is None and (candidate or smoke_pr):
         try:
             receipts = list(previous(repository, pr.get('number'), workflow, branch,
                                      pr.get('base', {}).get('ref'), pr.get('head', {}).get('sha')))
@@ -447,13 +447,13 @@ def select(event, workflow):
         jobs = dict.fromkeys(jobs, False)
     outputs.update({'parts': json.dumps(parts), 'docs-only': str(not required).lower(), 'electron': outputs['package'],
                     'tool-e2e': ci_tool_path.runs(os.environ['GITHUB_EVENT_NAME'], paths),
-                    'canon-online-e2e': ci_canon_online_path.runs(os.environ['GITHUB_EVENT_NAME'], paths), 'tier': level,
+                    'canon-online-e2e': ci_canon_online_path.output(os.environ['GITHUB_EVENT_NAME'], paths, pr, repository), 'tier': level,
                     'candidate': candidate, 'jobs': json.dumps(jobs), 'artifacts': json.dumps(artifacts)})
     state = dict(schema=1, repository=repository, workflow=workflow, pr=pr.get('number'),
                  run=int(os.environ['GITHUB_RUN_ID']), base=base, checkout=command('git', 'rev-parse', 'HEAD'), hashes=current,
                  outputs=outputs, reuse=reuse, paths=paths, previous_paths=None,
                  head=pr.get('head', {}).get('sha'), tier=level, branch=branch,
-                 base_ref=pr.get('base', {}).get('ref'), head_repository=pr.get('head', {}).get('repo', {}).get('full_name'),
+                 base_ref=pr.get('base', {}).get('ref'), head_repository=((pr.get('head') or {}).get('repo') or {}).get('full_name'),
                  job_inputs=job_inputs, job_reuse=job_reuse, part_reuse=part_reuse)
     with open(os.environ['GITHUB_OUTPUT'], 'a') as output:
         for key, value in outputs.items():

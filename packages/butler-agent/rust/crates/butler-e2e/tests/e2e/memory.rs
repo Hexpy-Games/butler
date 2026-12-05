@@ -427,6 +427,8 @@ mod hook_context;
 mod linked_copies;
 #[path = "memory/reset_vectors.rs"]
 mod reset_vectors;
+#[path = "memory/standing_cap.rs"]
+mod standing_cap;
 
 #[path = "memory/recall_judge.rs"]
 mod recall_judge;

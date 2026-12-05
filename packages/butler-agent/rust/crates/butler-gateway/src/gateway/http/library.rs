@@ -15,7 +15,7 @@ pub(super) async fn route(
     let parts = components(&path)?;
     let parts = parts.iter().map(String::as_str).collect::<Vec<_>>();
     if let [id, "publish"] = parts.as_slice() {
-        return publishing::item(&state, &method, id).await;
+        return publishing::item(&state, request, id).await;
     }
     let command = command_from_request(&method, &parts, &args, request).await?;
     let value = state.application.library(command).await?;
@@ -82,10 +82,7 @@ async fn command_from_request(
         (&Method::DELETE, ["tags", name]) => C::DeleteTag {
             name: (*name).to_owned(),
         },
-        (&Method::GET, ["facets"]) => C::Facets {
-            kind: input::kinds(args)?,
-            group: args.get("group").cloned(),
-        },
+        (&Method::GET, ["facets"]) => C::Facets(input::facets(args)?),
         (&Method::GET, [id, "snapshot"]) => C::Snapshot {
             id: (*id).to_owned(),
         },

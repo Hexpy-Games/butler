@@ -112,7 +112,9 @@ function ringBand(element: HTMLElement, axis: ScrollEdgeAxis, target: Element) {
   const outline = targetStyle.outlineStyle === "none" ? 0
     : cssLength(targetStyle, "outline-width") + cssLength(targetStyle, "outline-offset");
   const ring = Math.max(cssLength(scrollerStyle, "--focus-ring-room"), outline);
-  const fade = cssLength(scrollerStyle, "--scroll-fade-size");
+  // An axis without overflow has no edge fades (scroll-fade.css).
+  const fade = readScrollEdges(element, axis).overflowing
+    ? cssLength(scrollerStyle, "--scroll-fade-size") : 0;
   const box = element.getBoundingClientRect();
   const rect = target.getBoundingClientRect();
   const [start, size, low, high] = axis === "x"

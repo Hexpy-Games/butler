@@ -21,6 +21,8 @@ import Copy01Icon from "@hugeicons/core-free-icons/Copy01Icon";
 import InformationCircleIcon from "@hugeicons/core-free-icons/InformationCircleIcon";
 import Image01Icon from "@hugeicons/core-free-icons/Image01Icon";
 import File01Icon from "@hugeicons/core-free-icons/File01Icon";
+import BrowserIcon from "@hugeicons/core-free-icons/BrowserIcon";
+import Video01Icon from "@hugeicons/core-free-icons/Video01Icon";
 import ArrowDown01Icon from "@hugeicons/core-free-icons/ArrowDown01Icon";
 import ArrowUp01Icon from "@hugeicons/core-free-icons/ArrowUp01Icon";
 import Notebook01Icon from "@hugeicons/core-free-icons/Notebook01Icon";
@@ -66,6 +68,8 @@ import Album02Icon from "@hugeicons/core-free-icons/Album02Icon";
 import Bookmark02Icon from "@hugeicons/core-free-icons/Bookmark02Icon";
 import Share08Icon from "@hugeicons/core-free-icons/Share08Icon";
 import PauseIcon from "@hugeicons/core-free-icons/PauseIcon";
+import GoBackward10SecIcon from "@hugeicons/core-free-icons/GoBackward10SecIcon";
+import GoForward10SecIcon from "@hugeicons/core-free-icons/GoForward10SecIcon";
 import UnfoldMoreIcon from "@hugeicons/core-free-icons/UnfoldMoreIcon";
 
 export const icons = {
@@ -73,6 +77,8 @@ export const icons = {
   Bookmark: Bookmark02Icon,
   Share: Share08Icon,
   Pause: PauseIcon,
+  SkipBack: GoBackward10SecIcon,
+  SkipForward: GoForward10SecIcon,
   SlidersHorizontal: SlidersHorizontalIcon,
   Palette: PaintBoardIcon,
   UserRound: UserIcon,
@@ -112,6 +118,8 @@ export const icons = {
   Info: InformationCircleIcon,
   Image: Image01Icon,
   File: File01Icon,
+  Browser: BrowserIcon,
+  Video: Video01Icon,
   ChevronDown: ArrowDown01Icon,
   ChevronUp: ArrowUp01Icon,
   Notebook: Notebook01Icon,

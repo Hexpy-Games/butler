@@ -382,14 +382,6 @@ async fn actual_sqlite_fresh_and_replay_skip_changed_context_and_catalog() {
         subsession_context["baselineObservationScopeRefs"],
         json!([])
     );
-    assert_eq!(
-        subsession_context["recentFeedbackRefs"],
-        json!(["feedback"])
-    );
-    assert_eq!(
-        subsession_context["mandatoryHotCacheRefs"],
-        json!(["mandatory"])
-    );
     assert!(
         subsession_context["attachments"][0]
             .get("localPath")

@@ -44,6 +44,10 @@ impl ClientBuilder {
         self.inner = self.inner.connect_timeout(value);
         self
     }
+    pub fn default_headers(mut self, value: reqwest::header::HeaderMap) -> Self {
+        self.inner = self.inner.default_headers(value);
+        self
+    }
     pub fn redirect(mut self, value: super::redirect::Policy) -> Self {
         self.redirect = value;
         self

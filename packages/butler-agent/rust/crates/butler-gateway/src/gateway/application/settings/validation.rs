@@ -12,6 +12,8 @@ const UPDATE_KEYS: &[&str] = &[
     "consolidation_model",
     "consolidation_time",
     "proactive_level",
+    "proactive_research_enabled",
+    "proactive_research_browser",
     "quiet_hours_start",
     "quiet_hours_end",
     "chats_intro_seen",

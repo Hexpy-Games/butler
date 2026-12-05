@@ -36,8 +36,15 @@ pub fn set_render_port(port: Arc<dyn RenderPort>) {
     *PORT.lock().unwrap_or_else(PoisonError::into_inner) = Some(port);
 }
 
+tokio::task_local! {
+    pub static HEADLESS_READER: ();
+}
+
 /// Renders `url` for the reader; `None` when no browser serves renders.
 pub async fn render(url: &str, wait: Duration) -> Option<Result<Rendered, &'static str>> {
+    if HEADLESS_READER.try_with(|()| ()).is_ok() {
+        return Some(headless_reader()?.render(url, wait).await);
+    }
     let port = PORT.lock().unwrap_or_else(PoisonError::into_inner).clone();
     match port {
         Some(port) => port.render(url.to_owned(), wait).await,

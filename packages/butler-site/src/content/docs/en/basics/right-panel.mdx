@@ -1,12 +1,12 @@
 ---
 title: "Session info and file viewer"
-description: "See a conversation's progress, results and schedules beside it, and open files beside the conversation."
+description: "See a conversation's progress, artifacts and schedules beside it, and open files beside the conversation."
 section: basics
 order: 4
 status: published
 ---
 
-On the right of a conversation's title bar are the **Session info** and **View files** buttons. **Session info** collects the conversation's requests, subtasks, results and schedules beside the conversation. **View files** opens results and attached files beside the conversation.
+On the right of a conversation's title bar are the **Session info** and **View files** buttons. **Session info** collects the conversation's requests, subtasks, artifacts and schedules beside the conversation. **View files** opens artifacts and attached files beside the conversation.
 
 ## Open and close session info
 
@@ -51,7 +51,7 @@ Shows the details of the Epic this conversation works on. You can edit them righ
 
 Shows how much of the context sent to the model is in use. Click it to expand a bar chart, the usage of each group (**Conversation**, **Memory & files**, **Rules & settings**, **Basics**, **Reserved**) and the point where automatic compaction happens. Click **Details** to see the items in each group, and **Less** to collapse them again.
 
-### Results
+### Artifacts
 
 Shows the files Butler delivered in this conversation, with a count. Click a file to open it in the [file viewer](#view-files). To save it as a file, click **Save**.
 
@@ -65,9 +65,9 @@ Lists the [schedules](/en/help/scheduled-tasks/) that target this conversation. 
 
 ## View files
 
-Results, attached files and changed files open in the file viewer on the right of the conversation.
+Artifacts, attached files and changed files open in the file viewer on the right of the conversation.
 
-- A file opens when you click a result in a reply, a file under **Results** or **Attachments** in **Session info**, or **Open** in a changed file's menu.
+- A file opens when you click an artifact in a reply, a file under **Artifacts** or **Attachments** in **Session info**, or **Open** in a changed file's menu.
 - A document Butler makes in the Library is editable: click the text and type. It saves as you go; **Versions** shows earlier versions and restores one.
 - A file Butler saves to a folder is view-only. To edit it, click **Open in default app**.
 - Each file gets a tab. With two or more files, tabs appear at the top. Close a tab with its **Close file** button.
@@ -81,7 +81,7 @@ Results, attached files and changed files open in the file viewer on the right o
 These buttons appear above the file.
 
 - **Version** — Chooses which version to view, for a file with several versions.
-- **Open in Library** — Appears only for files Butler delivered. Finds this file under **Documents** in the [Library](/en/help/basics/library/).
+- **Open in Library** — Appears only for files Butler delivered. Finds this file under **Artifacts** in the [Library](/en/help/basics/library/).
 - **Save** — Saves the file to your computer. In the desktop app, a save dialog opens.
 - **Open in default app** — Appears only in the desktop app. Opens the file in your computer's default app for its type.
 - **Show in folder** — Appears instead of **Open in default app** for types that cannot open in the default app. Opens the folder that holds the file.
@@ -116,7 +116,7 @@ Other formats show **This artifact cannot be previewed in the app**. In the desk
 </Notice>
 
 <Notice tone="info">
-  HTML pages Butler made run on the output host. If no host is set, **Set an output host in Settings → Phone & devices on your computer.** appears.
+  HTML pages Butler made run on the artifact host. If no host is set, **Set an artifact host in Settings → Phone & devices on your computer.** appears.
 </Notice>
 
 ## Related pages

@@ -32,10 +32,8 @@ pub(super) async fn snapshot(
     } else {
         principal_ref(binding)
     };
-    let project_ref = subsession
-        .and_then(|value| value.project_context.as_ref().map(|v| v.project_id.clone()))
-        .or_else(|| binding.project_id.clone());
-    let mut refs = persist_sections(
+    let project_ref = binding.project_id.clone();
+    let refs = persist_sections(
         repositories,
         assembly,
         binding,
@@ -44,10 +42,7 @@ pub(super) async fn snapshot(
     )
     .await?;
     let observations = match subsession {
-        Some(subsession) => {
-            refs.inherit(subsession);
-            Vec::new()
-        }
+        Some(_) => Vec::new(),
         None => {
             let mut observations = vec![
                 format!("workspace:{}", binding.workspace_path),
@@ -107,32 +102,6 @@ struct ContextRefs {
     feedback: Vec<String>,
     mandatory: Vec<String>,
     optional: Vec<String>,
-}
-
-impl ContextRefs {
-    /// A subsession also sees its parent's feedback and project hot caches.
-    fn inherit(&mut self, subsession: &SubsessionMetadata) {
-        let feedback = std::mem::take(&mut self.feedback);
-        self.feedback = unique(
-            feedback
-                .into_iter()
-                .chain(subsession.recent_feedback_refs.clone()),
-        );
-        if let Some(project) = &subsession.project_context {
-            let mandatory = std::mem::take(&mut self.mandatory);
-            self.mandatory = unique(
-                mandatory
-                    .into_iter()
-                    .chain(project.mandatory_hot_cache_refs.clone()),
-            );
-            let optional = std::mem::take(&mut self.optional);
-            self.optional = unique(
-                optional
-                    .into_iter()
-                    .chain(project.optional_hot_cache_refs.clone()),
-            );
-        }
-    }
 }
 
 /// Persists each assembled section as a context document in its user,
@@ -325,26 +294,6 @@ fn subsession_json(value: &SubsessionMetadata) -> Value {
         "allowedToolsAndEffects".into(),
         strings(value.allowed_tools_and_effects.clone()),
     );
-    out.insert(
-        "recentFeedbackRefs".into(),
-        strings(value.recent_feedback_refs.clone()),
-    );
-    if let Some(project) = &value.project_context {
-        out.insert(
-            "projectContext".into(),
-            Value::Object(Map::from_iter([
-                ("projectId".into(), project.project_id.clone().into()),
-                (
-                    "mandatoryHotCacheRefs".into(),
-                    strings(project.mandatory_hot_cache_refs.clone()),
-                ),
-                (
-                    "optionalHotCacheRefs".into(),
-                    strings(project.optional_hot_cache_refs.clone()),
-                ),
-            ])),
-        );
-    }
     Value::Object(out)
 }
 

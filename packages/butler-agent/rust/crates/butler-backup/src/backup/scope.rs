@@ -23,6 +23,7 @@ const INCLUDE: &[&str] = &[
     "artifacts/generated/",
     "cognition/profile/",
     "cognition/know-how/",
+    "cognition/feedback/",
     "cognition/memory/rules/",
     "cognition/memory/active-generation.json",
     "cognition/memory/hot/",

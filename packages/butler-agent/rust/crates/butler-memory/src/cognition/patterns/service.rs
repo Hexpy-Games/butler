@@ -11,6 +11,9 @@ use serde_json::{Map, Value};
 use std::{path::PathBuf, sync::Arc};
 use tokio_util::sync::CancellationToken;
 
+/// Extraction calls per run. The cursor is committed per page, so the rest waits for the next run.
+const MAX_PAGES_PER_RUN: usize = 5;
+
 /// Consolidation-owned extraction with incremental, revision-checked publication.
 pub struct PatternExtractionService {
     root: PathBuf,
@@ -62,7 +65,7 @@ impl PatternExtractionService {
     pub fn repository(&self) -> &PatternRepository {
         &self.repository
     }
-    /// Extract each unread page, then ask once for eligible proposals.
+    /// Extract up to `MAX_PAGES_PER_RUN` unread pages, then ask once for eligible proposals.
     pub async fn extract(
         &self,
         run_id: &str,
@@ -79,7 +82,7 @@ impl PatternExtractionService {
         let since = store.cursor.unwrap_or(now - Duration::days(28));
         let initial_offset = store.cursor_offset;
         let mut metrics = Metrics::default();
-        loop {
+        while metrics.pages < MAX_PAGES_PER_RUN {
             ensure_active(token)?;
             let page = self
                 .source
@@ -161,18 +164,26 @@ impl PatternExtractionService {
                 metrics,
             )
             .await?;
-        let candidates = merge::candidates(store, merge::reply(&reply, "candidates")?);
+        let places = super::route::Places::from_context(&context);
+        let candidates = merge::candidates(
+            store,
+            merge::reply(&reply, "candidates")?,
+            &input.level,
+            input.research_enabled,
+            &places,
+        );
         if candidates.is_empty() {
             return Ok(());
         }
         let items: Vec<_> = candidates.iter().map(|(_, item)| item.clone()).collect();
         call.scope = format!("cognition:{run_id}:pattern_proposal_review");
-        let review = crate::cognition::suggestions::review_prompt(
+        let review = crate::cognition::suggestions::review_prompt_with(
             "pattern_proposal_review",
             &input.locale,
             now,
             &context,
             &items,
+            prompt::PROPOSAL_REVIEW_RULES,
         );
         let reply = self.ask(&call, review, token, metrics).await?;
         let kept = crate::cognition::suggestions::kept(&reply).ok_or(PatternError::InvalidReply)?;

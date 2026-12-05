@@ -1,14 +1,17 @@
 //! Filtered, sorted keyset pages over indexed Library columns.
 use super::AppStorageError;
+use super::artifact::{TYPE_SQL, is_kind};
 use super::item::{self, sql};
 use butler_core::search_text::analyze_search_query;
 use rusqlite::Connection;
 use rusqlite::types::Value as Sql;
 use serde_json::{Value, json};
 use std::collections::HashMap;
+use std::sync::LazyLock;
 
 /// Page size of every Library listing.
 const PAGE: usize = 60;
+static TYPE_IS: LazyLock<String> = LazyLock::new(|| format!("{TYPE_SQL}=?"));
 
 /// One Library listing: every filter narrows the result (AND).
 #[derive(Clone, Debug, Default)]
@@ -23,6 +26,10 @@ pub struct AppLibraryQuery {
     /// Items must carry every tag.
     pub tags: Vec<String>,
     pub site: Option<String>,
+    /// One of `artifact::TYPES`.
+    pub artifact_type: Option<String>,
+    /// The chat id in the item's `session`.
+    pub session: Option<String>,
     /// RFC 3339 bounds of the captured time, both inclusive.
     pub since: Option<String>,
     pub until: Option<String>,
@@ -61,6 +68,7 @@ pub(super) fn rows(
                     r.get::<_, String>(3)?,
                     r.get::<_, String>(4)?,
                 ],
+                r.get::<_, Option<String>>(5)?,
             ))
         })
         .map_err(sql)?
@@ -69,12 +77,21 @@ pub(super) fn rows(
     let more = rows.len() > limit;
     rows.truncate(limit);
     let next = more
-        .then(|| rows.last().map(|(_, keys)| cursor(&query.sort, keys)))
+        .then(|| rows.last().map(|(_, keys, _)| cursor(&query.sort, keys)))
         .flatten();
     let items = rows
         .iter()
-        .map(|(payload, _)| item::parse(payload))
-        .collect::<Result<Vec<_>, _>>()?;
+        .map(|(payload, _, artifact_type)| {
+            let mut item = item::parse(payload)?;
+            if let Some(artifact_type) = artifact_type {
+                item["type"] = json!(artifact_type);
+            }
+            if let Some(key) = super::records::artifact_preview_key(&item) {
+                item["previewKey"] = json!(key);
+            }
+            Ok(item)
+        })
+        .collect::<Result<Vec<_>, AppStorageError>>()?;
     Ok((items, next))
 }
 
@@ -90,11 +107,23 @@ fn cursor(sort: &str, [time, id, title, site]: &[String; 4]) -> String {
 
 /// The SQL of one page and its arguments.
 fn statement(query: &AppLibraryQuery, terms: &str, limit: usize) -> (String, Vec<Sql>) {
-    let mut sql_text = String::from(if terms.is_empty() {
-        "SELECT CASE WHEN d.id IS NULL THEN l.payload ELSE json_set(l.payload,'$.author',r.author,'$.updatedAt',d.updated_at) END,l.created_at,l.id,l.title_key,l.site FROM browser_library l"
+    let from = if terms.is_empty() {
+        "browser_library l"
     } else {
-        "SELECT CASE WHEN d.id IS NULL THEN l.payload ELSE json_set(l.payload,'$.author',r.author,'$.updatedAt',d.updated_at) END,l.created_at,l.id,l.title_key,l.site FROM browser_library_fts JOIN browser_library l ON l.rowid=browser_library_fts.rowid"
-    });
+        "browser_library_fts JOIN browser_library l ON l.rowid=browser_library_fts.rowid"
+    };
+    let type_column = if query
+        .kind
+        .as_deref()
+        .is_some_and(|kinds| kinds.split(',').any(is_kind))
+    {
+        TYPE_SQL
+    } else {
+        "NULL"
+    };
+    let mut sql_text = format!(
+        "SELECT CASE WHEN d.id IS NULL THEN l.payload ELSE json_set(l.payload,'$.author',r.author,'$.updatedAt',d.updated_at) END,l.created_at,l.id,l.title_key,l.site,{type_column} FROM {from}"
+    );
     sql_text.push_str(" LEFT JOIN documents d ON d.id=l.id LEFT JOIN document_revisions r ON r.document_id=d.id AND r.rev=d.head_rev");
     let (mut clauses, mut args) = filters(query, terms);
     let after = serde_json::from_str::<Vec<String>>(&query.cursor).unwrap_or_default();
@@ -153,7 +182,7 @@ fn statement(query: &AppLibraryQuery, terms: &str, limit: usize) -> (String, Vec
 }
 
 /// Filter clauses and arguments shared by every Library page.
-fn filters(query: &AppLibraryQuery, terms: &str) -> (Vec<&'static str>, Vec<Sql>) {
+pub(super) fn filters(query: &AppLibraryQuery, terms: &str) -> (Vec<&'static str>, Vec<Sql>) {
     let mut clauses = Vec::new();
     let mut args = Vec::new();
     if !terms.is_empty() {
@@ -210,6 +239,22 @@ fn filters(query: &AppLibraryQuery, terms: &str) -> (Vec<&'static str>, Vec<Sql>
             &mut args,
             "l.created_at<=?",
             vec![until.clone()],
+        );
+    }
+    if let Some(artifact_type) = &query.artifact_type {
+        push_clause(
+            &mut clauses,
+            &mut args,
+            TYPE_IS.as_str(),
+            vec![artifact_type.clone()],
+        );
+    }
+    if let Some(session) = &query.session {
+        push_clause(
+            &mut clauses,
+            &mut args,
+            "json_extract(l.payload,'$.session')=?",
+            vec![session.clone()],
         );
     }
     (clauses, args)

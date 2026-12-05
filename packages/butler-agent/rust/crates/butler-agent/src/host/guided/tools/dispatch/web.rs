@@ -182,10 +182,21 @@ async fn fetch(
         // A turn that may open tabs is sent to one for a page the reader
         // could not show in full.
         let browsing = owner.browser_available();
-        owner
-            .web_session
-            .web_read_from(arguments, live, browsing, invocation.cancellation)
-            .await
+        let read =
+            owner
+                .web_session
+                .web_read_from(arguments, live, browsing, invocation.cancellation);
+        if owner
+            .schedule_run()
+            .and_then(|run| run.browser)
+            .is_some_and(|browser| browser.headless)
+        {
+            butler_runtime::browser::HEADLESS_READER
+                .scope((), read)
+                .await
+        } else {
+            read.await
+        }
     }
     .unwrap_or_else(
         |error| json!({"ok":false,"error":{"code":error.code(),"message":error.message()}}),

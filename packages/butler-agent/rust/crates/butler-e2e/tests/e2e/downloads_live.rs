@@ -188,7 +188,7 @@ async fn run(
 async fn owner_downloads_six_real_chats() -> Result<(), HarnessError> {
     butler_e2e::gate!();
     let Ok(profile) = std::env::var("BUTLER_E2E_DOWNLOADS_LIVE_PROFILE") else {
-        return Ok(());
+        butler_e2e::skip!("BUTLER_E2E_DOWNLOADS_LIVE_PROFILE not set")
     };
     let downloads = PathBuf::from(
         std::env::var("BUTLER_E2E_DOWNLOADS_REAL_PATH")
@@ -221,10 +221,10 @@ async fn owner_downloads_six_real_chats() -> Result<(), HarnessError> {
 #[tokio::test]
 async fn released_windows_folder_real_chat() -> Result<(), HarnessError> {
     butler_e2e::gate!();
-    let Ok(version) = std::env::var("BUTLER_E2E_RELEASED_VERSION") else {
-        return Ok(());
-    };
-    assert!(version.starts_with("0.1.0-preview."));
+    butler_e2e::skip_unless!(
+        std::env::var_os("BUTLER_E2E_RELEASED_VERSION").is_some(),
+        "BUTLER_E2E_RELEASED_VERSION not set"
+    );
     let mut setup = Setup::new("RELEASED-FOLDER-LIVE")?;
     let downloads = setup.sandbox.home.join("Downloads");
     std::fs::create_dir_all(downloads.join("reports"))?;

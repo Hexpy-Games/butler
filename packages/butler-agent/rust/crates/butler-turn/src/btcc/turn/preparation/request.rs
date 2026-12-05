@@ -341,6 +341,25 @@ fn apply_request_context(request: &TurnRequest, context: &mut Value) -> Result<(
     {
         fields.insert("emptyResponsePolicy".into(), policy.clone().into());
     }
+    if let Some(options) = crate::btcc::turn_options(request) {
+        if !options.memory
+            && let Some(scopes) = fields
+                .get_mut("baselineObservationScopeRefs")
+                .and_then(Value::as_array_mut)
+        {
+            scopes.retain(|scope| {
+                !scope
+                    .as_str()
+                    .is_some_and(|scope| scope.starts_with("memory:"))
+            });
+        }
+        if let Some(policy) = fields
+            .get_mut("executionPolicy")
+            .and_then(Value::as_object_mut)
+        {
+            policy.insert("turnOptions".into(), serde_json::json!(options));
+        }
+    }
     Ok(())
 }
 

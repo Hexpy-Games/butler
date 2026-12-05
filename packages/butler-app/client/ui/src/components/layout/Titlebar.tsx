@@ -20,6 +20,7 @@ import { BrowserToggle } from "../browser/BrowserToggle";
 import { FileViewerToggle } from "../file-viewer/FileViewerToggle";
 import { useViewerTakesWorkspace } from "../file-viewer/useRightSlot";
 import { HubConversationButton } from "../browser/HubConversationButton";
+import { useActiveTabTitle } from "../browser/useActiveTabTitle";
 import { libraryTitle, useLibraryNames } from "../library/libraryNav";
 import { useTitlebarBack } from "@/app/navigationBack";
 
@@ -36,6 +37,7 @@ export function Titlebar({ sidebarOpen, splitChatWidth }: { sidebarOpen?: boolea
   const hasInfoContent = useSessionInfoHasContent();
   const graphEnabled = useButlerStore(state => state.taskGraphEnabled);
   const back = useTitlebarBack();
+  const browserTitle = useActiveTabTitle();
   useLibraryNames();
   const { title, subtitle } = useMemo(
     () =>
@@ -64,7 +66,7 @@ export function Titlebar({ sidebarOpen, splitChatWidth }: { sidebarOpen?: boolea
   const canOpenSessionFolder = Boolean(hasWorkspaceIdentity && branchInfo?.workspace_status === "available");
   return (
     <TitlebarShell
-      title={<span data-test-class="titlebar-title">{storeView.kind === "library" ? libraryTitle(storeView) : title}</span>}
+      title={<span data-test-class="titlebar-title">{storeView.kind === "library" ? libraryTitle(storeView) : storeView.kind === "browser" ? browserTitle : title}</span>}
       back={back}
       subtitle={
         subtitle || hasWorkspaceIdentity || computerName ? (

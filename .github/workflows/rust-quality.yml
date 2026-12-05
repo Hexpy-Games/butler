@@ -10,6 +10,11 @@ on:
   pull_request:
     types: [opened, synchronize, reopened, labeled, unlabeled, edited]
   workflow_dispatch:
+    inputs:
+      fresh:
+        description: Run every selected job; reuse no earlier receipts
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -147,7 +152,7 @@ jobs:
 
   linux-canon-online:
     needs: [changes, linux-archive]
-    if: always() && !cancelled() && needs.changes.result == 'success' && needs.changes.outputs.tier == 'integration' && fromJSON(needs.changes.outputs.jobs)['linux-canon-online']
+    if: always() && !cancelled() && needs.changes.result == 'success' && needs.changes.outputs.tier == 'integration' && fromJSON(needs.changes.outputs.jobs)['linux-canon-online'] && needs.linux-archive.result != 'failure'
     name: Canon online E2E (real butler-cloud Worker)
     runs-on: ubuntu-24.04
     timeout-minutes: 20

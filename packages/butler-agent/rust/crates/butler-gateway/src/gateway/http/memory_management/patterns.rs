@@ -12,6 +12,12 @@ struct Decision {
     decision: String,
     expected_revision: u64,
 }
+#[derive(serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Unmute {
+    topic: String,
+    expected_revision: u64,
+}
 pub(super) async fn command(
     request: axum::http::Request<Body>,
     path: &str,
@@ -19,6 +25,17 @@ pub(super) async fn command(
     match (request.method(), path) {
         (&Method::GET, "/memory/patterns") => Ok(AppMemoryCommand::Patterns),
         (&Method::GET, "/memory/pattern-proposals") => Ok(AppMemoryCommand::PatternProposals),
+        (&Method::POST, "/memory/pattern-topics/unmute") => {
+            let bytes = read_body_with_limit(request.into_body(), 4096).await?;
+            let input: Unmute = serde_json::from_slice(&bytes).map_err(|_| invalid())?;
+            if !(1..=120).contains(&input.topic.chars().count()) {
+                return Err(invalid());
+            }
+            Ok(AppMemoryCommand::UnmuteTopic {
+                topic: input.topic,
+                expected_revision: input.expected_revision,
+            })
+        }
         (&Method::DELETE, path) if path.starts_with("/memory/patterns/") => {
             let id = id(path, "/memory/patterns/")?;
             let bytes = read_body_with_limit(request.into_body(), 4096).await?;
@@ -32,7 +49,7 @@ pub(super) async fn command(
             let bundle_id = id(path, "/memory/pattern-proposals/")?;
             let bytes = read_body_with_limit(request.into_body(), 4096).await?;
             let input: Decision = serde_json::from_slice(&bytes).map_err(|_| invalid())?;
-            if !matches!(input.decision.as_str(), "accepted" | "declined")
+            if !matches!(input.decision.as_str(), "accepted" | "declined" | "muted")
                 || input.pattern_id.is_empty()
             {
                 return Err(invalid());

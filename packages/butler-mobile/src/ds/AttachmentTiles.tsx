@@ -7,6 +7,7 @@ import { Icon } from "./Icon";
 import { icons } from "./icons";
 import { GlassFill } from "./internal/GlassFill";
 import { run, useReducedMotion } from "./internal/motion";
+import { AnimatedPressable, usePress } from "./internal/press";
 import { Spinner } from "./Spinner";
 import { Text } from "./Text";
 
@@ -26,6 +27,7 @@ export interface AttachmentTile {
 export interface AttachmentTilesProps {
   items: AttachmentTile[];
   layout: "row" | "wrap";
+  onOpen?: (key: string) => void;
   onRemove?: (key: string) => void;
   removeLabel?: (name: string) => string;
   uploadingLabel: string;
@@ -41,8 +43,10 @@ export const TILE_RADIUS = 16;
 // Visible remove button; hitSlop grows it to --control-hit-target.
 const REMOVE_SIZE = 28;
 
-function Tile({ item, layout, onRemove, removeLabel, uploadingLabel, failedLabel }: Omit<AttachmentTilesProps, "items"> & { item: AttachmentTile }) {
+function Tile({ item, layout, onOpen, onRemove, removeLabel, uploadingLabel, failedLabel }: Omit<AttachmentTilesProps, "items"> & { item: AttachmentTile }) {
   const t = useTokens();
+  const openable = !!onOpen && !item.upload;
+  const press = usePress({ scale: true, disabled: !openable });
   const reduced = useReducedMotion();
   const enter = useRef(new Animated.Value(reduced ? 1 : 0)).current;
   useEffect(() => {
@@ -57,9 +61,7 @@ function Tile({ item, layout, onRemove, removeLabel, uploadingLabel, failedLabel
   const pill = t.length(PILL);
   const radii = { topLeft: pill, topRight: pill, bottomRight: pill, bottomLeft: pill };
   const label = [item.name, item.upload ? (uploading ? uploadingLabel : failedLabel) : undefined].filter(Boolean).join(", ");
-  return <Animated.View style={{ width: size, height: size, opacity: enter,
-    transform: [{ scale: enter.interpolate({ inputRange: [0, 1], outputRange: [0.9, 1] }) }] }}>
-    <View accessible accessibilityLabel={label} accessibilityState={{ busy: uploading }}
+  const body = <View accessible={!openable} accessibilityLabel={label} accessibilityState={{ busy: uploading }}
       style={{ width: "100%", height: "100%", borderRadius: TILE_RADIUS, overflow: "hidden",
         borderWidth: t.length("--border-hairline"), borderColor: t.color(failed ? "--danger" : "--color-border-strong"),
         backgroundColor: t.color("--color-surface-raised-opaque") }}>
@@ -81,7 +83,12 @@ function Tile({ item, layout, onRemove, removeLabel, uploadingLabel, failedLabel
           <Text variant="caption" tone="tertiary" numeric="tabular">{item.meta}</Text>
         </View> : null}
       </View>}
-    </View>
+  </View>;
+  return <Animated.View style={{ width: size, height: size, opacity: enter,
+    transform: [{ scale: enter.interpolate({ inputRange: [0, 1], outputRange: [0.9, 1] }) }] }}>
+    {openable ? <AnimatedPressable accessibilityRole="button" accessibilityLabel={label} {...press.handlers}
+      onPress={() => onOpen!(item.key)} style={[press.scaleStyle, { width: "100%", height: "100%", opacity: press.opacity,
+        borderRadius: TILE_RADIUS, boxShadow: press.focused ? t.shadow("--focus-ring") : undefined }]}>{body}</AnimatedPressable> : body}
     {layout === "row" && onRemove ? <Pressable onPress={() => onRemove(item.key)}
       hitSlop={(t.length("--control-hit-target") - REMOVE_SIZE) / 2} accessibilityRole="button" accessibilityLabel={removeLabel?.(item.name)}
       style={{ position: "absolute", top: t.length("--space-2"), end: t.length("--space-2"),

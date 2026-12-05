@@ -16,16 +16,27 @@ const SORTS: LibrarySort[] = ["new", "old", "name", "site"];
 export function LibraryFilterMenus({ kind, group }: { kind?: LibraryKind; group?: string }) {
   const copy = appCopy.library;
   const filters = useLibraryFilters();
-  const facets = useLibraryFacets(kind ?? "scrap", group);
-  const documents = useLibraryFacets("document", undefined, !kind);
+  const isArtifact = kind === "artifact";
+  const facets = useLibraryFacets(kind ?? "scrap", group, true, isArtifact ? { type: filters.type, session: filters.session?.id } : undefined);
+  const artifacts = useLibraryFacets("artifact", undefined, !kind);
   const bookmarks = useLibraryFacets("bookmark", undefined, !kind);
-  const outputs = useLibraryFacets("output", undefined, !kind);
-  const sites = kind ? facets.sites : [...new Set([facets, documents, bookmarks, outputs].flatMap((f) => f.sites.map((s) => s.site)))].sort().map((site) => ({ site, count: [facets, documents, bookmarks, outputs].flatMap((f) => f.sites).filter((s) => s.site === site).reduce((n, s) => n + s.count, 0) }));
+  const sites = kind ? facets.sites : [...new Set([facets, artifacts, bookmarks].flatMap((f) => f.sites.map((s) => s.site)))].sort().map((site) => ({ site, count: [facets, artifacts, bookmarks].flatMap((f) => f.sites).filter((s) => s.site === site).reduce((n, s) => n + s.count, 0) }));
   const all = useLibraryTags();
   const tags = kind ? facets.tags : all.tags;
   const toggle = (name: string, on: boolean) => setFilters({ tags: on ? [...filters.tags, name] : filters.tags.filter((t) => t !== name) });
   return (
     <ButtonContainer size="sm" data-test-class="library-filters">
+      {isArtifact ? <>
+        <ArtifactFilterMenu filter="type" value={filters.type}
+          options={facets.types?.map(({ type, count }) => ({ id: type, name: copy.types[type], count })) ?? []}
+          onChange={(id) => setFilters({ type: facets.types?.find(({ type }) => type === id)?.type })} />
+        <ArtifactFilterMenu filter="session" value={filters.session?.id}
+          options={facets.sessions?.map(({ id, title, count }) => ({ id, name: title, count })) ?? []}
+          onChange={(id) => {
+            const session = facets.sessions?.find((session) => session.id === id);
+            setFilters({ session: session ? { id: session.id, title: session.title } : undefined });
+          }} />
+      </> : null}
       <DropdownMenu>
         <Box shrink={false} basis="content"><DropdownMenuTrigger asChild><SelectButton size="sm" count={filters.tags.length} data-filter="tags">{copy.tags}</SelectButton></DropdownMenuTrigger></Box>
         <DropdownMenuContent align="end">
@@ -69,4 +80,22 @@ export function LibraryFilterMenus({ kind, group }: { kind?: LibraryKind; group?
       </DropdownMenu>
     </ButtonContainer>
   );
+}
+
+function ArtifactFilterMenu({ filter, value, options, onChange }: {
+  filter: "type" | "session";
+  value?: string;
+  options: { id: string; name: string; count: number }[];
+  onChange: (id: string) => void;
+}) {
+  const copy = appCopy.library;
+  return <DropdownMenu>
+    <Box shrink={false} basis="content"><DropdownMenuTrigger asChild><SelectButton size="sm" count={value ? 1 : 0} data-filter={filter}>{copy[filter]}</SelectButton></DropdownMenuTrigger></Box>
+    <DropdownMenuContent align="end">
+      <DropdownMenuRadioGroup value={value ?? ""} onValueChange={onChange}>
+        <DropdownMenuRadioItem value="">{copy.kinds.all}</DropdownMenuRadioItem>
+        {options.map(({ id, name, count }) => <DropdownMenuRadioItem key={id} value={id}>{`${name} · ${count}`}</DropdownMenuRadioItem>)}
+      </DropdownMenuRadioGroup>
+    </DropdownMenuContent>
+  </DropdownMenu>;
 }

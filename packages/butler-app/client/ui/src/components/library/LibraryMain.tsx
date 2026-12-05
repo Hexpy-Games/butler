@@ -10,7 +10,7 @@ import { filtersActive, useLibraryFilters } from "./libraryFilters";
 import { openLibrary } from "./libraryNav";
 import { useCardColumns } from "./useCardColumns";
 
-const KINDS: LibraryKind[] = ["scrap", "document", "bookmark", "output"];
+const KINDS: LibraryKind[] = ["scrap", "artifact", "bookmark"];
 export const CARD_COLUMNS = { compact: "2", base: "3", wide: "4" } as const;
 
 /** The 서랍 main screen: per kind, group tiles and ungrouped items (scraps, bookmarks) or the latest row, each with “View all”. */

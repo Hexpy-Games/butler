@@ -262,6 +262,9 @@ impl DefaultTurnPreparation {
         }
         let assembly = self.context.build_butler(request, binding).await?;
         subsession::validate_assembly(&assembly, BtccCode::ButlerEolContextAssemblyInvalid)?;
+        if crate::btcc::turn_options(request).is_some_and(|options| !options.memory) {
+            return Ok(assembly);
+        }
         self.context
             .include_recent(request, binding, assembly)
             .await

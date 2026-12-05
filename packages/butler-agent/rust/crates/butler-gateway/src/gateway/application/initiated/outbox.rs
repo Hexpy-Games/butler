@@ -19,6 +19,9 @@ pub(super) struct Entry {
 
 impl Entry {
     fn hold(&self, gate: &super::gate::Gate, db: &Connection) -> Result<Hold, AppStorageError> {
+        if waits(db, &self.id)? {
+            return Ok(Hold::Busy);
+        }
         if self.kind == "canon_step" {
             return Ok(Hold::Free);
         }
@@ -28,6 +31,13 @@ impl Entry {
             gate.hold(db, &self.chat, self.bypass_quiet_hours)
         }
     }
+}
+
+/// A row whose payload names `after` waits while that row is still held.
+fn waits(db: &Connection, id: &str) -> Result<bool, AppStorageError> {
+    db.query_row("SELECT EXISTS(SELECT 1 FROM app_initiated_messages r JOIN app_initiated_messages a
+        ON a.source_key=CASE WHEN json_valid(r.payload_json) THEN json_extract(r.payload_json,'$.after') END
+        WHERE r.id=?1 AND a.state='held')", [id], |r| r.get(0)).map_err(AppStorageError::sqlite)
 }
 
 pub(in crate::gateway::application) fn enqueue(
@@ -103,6 +113,9 @@ impl AppApplication {
         if entry.kind == "work_result" {
             self.deliver_work_result(entry.id.clone()).await?;
             return Ok(());
+        }
+        if entry.kind == "pattern_run" {
+            return self.deliver_run(entry.id.clone()).await;
         }
         let gate = self.initiated_gate().await?;
         let subscribers = self.subscribers.clone();

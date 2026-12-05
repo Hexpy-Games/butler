@@ -36,6 +36,11 @@ impl CognitionPathEnvironment {
         self.cognition_root(data_root)
             .join("consolidation/locks/consolidation.lock")
     }
+
+    /// The feedback-loop store: work records, lessons, events and counts.
+    pub fn feedback_root(&self, data_root: &Path) -> PathBuf {
+        self.cognition_root(data_root).join("feedback")
+    }
 }
 
 fn trimmed(value: Option<&String>) -> Option<&str> {

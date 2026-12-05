@@ -70,7 +70,7 @@ impl CanonOnline {
 
     /// The server says the space is gone or this account was removed: the project's Canon becomes
     /// empty here (owner ruling 2026-11-26). Called by the worker and by `call` (§4.5).
-    pub(super) async fn detach(&self, space: &str) {
+    pub(super) async fn detach(&self, space: &str) -> bool {
         let space = space.to_owned();
         let ctx = store::runtime_context(chrono::Utc::now().timestamp_millis());
         let result = self
@@ -78,9 +78,18 @@ impl CanonOnline {
             .canon_write(move |tx| store::online_detach(tx, &ctx, &space))
             .await;
         if let Err(error) = result {
-            tracing::warn!(%error, "Canon online link could not be detached");
+            if !self
+                .detach_failing
+                .swap(true, std::sync::atomic::Ordering::Relaxed)
+            {
+                tracing::warn!(%error, "Canon online link could not be detached");
+            }
+            return false;
         }
+        self.detach_failing
+            .store(false, std::sync::atomic::Ordering::Relaxed);
         self.poke();
+        true
     }
 }
 

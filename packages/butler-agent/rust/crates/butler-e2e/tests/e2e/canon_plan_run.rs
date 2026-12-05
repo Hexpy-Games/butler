@@ -24,6 +24,7 @@ mod ordering;
 mod panel_history;
 mod queries;
 mod replay_errors;
+mod requires_e2e_fixtures;
 mod run_note;
 pub(crate) mod stop_paths;
 mod take_recovery;

@@ -219,7 +219,8 @@ pub struct AppFileOrigin {
 
 pub struct AppFileDownload {
     pub file: MessageFileRef,
-    pub bytes: Bytes,
+    pub content: std::fs::File,
+    pub size: u64,
 }
 
 #[derive(Clone, Debug)]
@@ -351,7 +352,8 @@ mod smart_group_prompt;
 pub use smart_group_prompt::SMART_GROUP_INSTRUCTIONS;
 mod subsessions;
 pub use subsessions::{
-    AppSessionViewPage, AppSubsessionPort, AppTaskGraphQuery, AppWorkerActivitySourcePage,
+    AppBackgroundRun, AppBackgroundRunResult, AppSessionViewPage, AppSubsessionPort,
+    AppTaskGraphQuery, AppWorkerActivitySourcePage,
 };
 
 #[derive(Clone, Debug)]

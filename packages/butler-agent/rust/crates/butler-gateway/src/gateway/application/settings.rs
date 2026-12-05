@@ -159,6 +159,7 @@ pub(super) fn resolve_for_message_send(
             model_fallback: Some(fallback),
             subsession_result: request.subsession_result.clone(),
             schedule_run: request.schedule_run.clone(),
+            turn_options: None,
         },
         persisted,
     })
@@ -237,6 +238,7 @@ pub(super) fn resolution_from_persisted(value: &str) -> Result<ControlResolution
         model_fallback,
         subsession_result,
         schedule_run,
+        turn_options: None,
     })
 }
 
