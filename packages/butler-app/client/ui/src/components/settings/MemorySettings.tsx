@@ -1,6 +1,7 @@
 import { appCopy, useAppLocale } from "@/app/copy.ts";
 import { SettingsActionField, SettingsSection, SurfacePanel, Typo } from "@/butler-ds";
 import { PatternsSection } from "./PatternsSection";
+import { LessonsSection } from "./LessonsSection";
 import { SettingsPage } from "./SettingsPage";
 import { useMemorySummary } from "./hooks/useMemorySummary";
 import { useInstructions } from "./hooks/useInstructions";
@@ -40,6 +41,7 @@ export function MemorySettings() {
       <InstructionsContent instructions={instructions} card={card("pinned")} locked={reset.kind === "project_memory"} />
     </SettingsSection>
     <PatternsSection consentOn={profile?.health.consent_on} />
+    <LessonsSection />
     <SettingsSection id="chat-memory" kind="form" title={copy.pageSections.chatMemory} description={copy.pageSectionDescriptions.chatMemory}
       state={cardState(summary.state, chat)} emptyMessage={copy.memory.unavailable} onRetry={() => { void summary.reload(true); }}>
       <RecallSettings />
