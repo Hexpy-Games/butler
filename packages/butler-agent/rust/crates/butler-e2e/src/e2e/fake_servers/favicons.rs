@@ -10,6 +10,8 @@ pub(super) fn response(path: &str, headers: &HeaderMap) -> Response<Body> {
     }
     let (mime, bytes) = if path == "/favicon.ico" {
         ("image/png", crate::e2e::media::digits_png("42", 12))
+    } else if path == "/preview.png" {
+        ("image/png", crate::e2e::media::digits_png("42", 41))
     } else {
         (
             "text/html",

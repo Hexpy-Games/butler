@@ -17,7 +17,7 @@ async fn preview_image_fetched_once_and_guarded() -> Result<(), HarnessError> {
     let private = site.base_url.replacen("http:", "https:", 1);
     let mut visits = Vec::new();
     for (page, preview) in [
-        ("image", format!("{}/favicon.ico", site.base_url)),
+        ("image", format!("{}/preview.png", site.base_url)),
         ("private", format!("{private}/favicon.ico")),
         ("http", "http://example.com/image.png".into()),
     ] {
@@ -60,7 +60,7 @@ async fn preview_image_fetched_once_and_guarded() -> Result<(), HarnessError> {
     assert_eq!(reply.headers()["content-type"], "image/jpeg");
     let jpeg = reply.bytes().await?;
     let image = image::load_from_memory_with_format(&jpeg, image::ImageFormat::Jpeg).unwrap();
-    assert!(image.width() <= 640);
+    assert_eq!(image.width(), 640);
     assert_eq!(site.seen().len(), 1);
     assert_eq!(s.gw.get(path("image")).await?.status, 200);
     for blocked in ["private", "http"] {
