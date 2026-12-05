@@ -54,7 +54,7 @@ export function StartPageCard({ title, host, age, dateTime, iconSrc, previewSrc,
       <div className={styles.face}>
         <button type="button" className={styles.hit} aria-label={label ?? `${name}, ${host}`} onClick={onOpen} />
         <span className={styles.media}>
-          {preview ? <img className={styles.picture} src={preview} alt="" draggable={false} data-loaded={loaded === preview ? "true" : undefined}
+          {preview ? <img className={styles.picture} src={preview} alt="" loading="lazy" draggable={false} data-loaded={loaded === preview ? "true" : undefined}
             ref={(image) => { if (image?.complete && image.naturalWidth && loaded !== preview) setLoaded(preview); }}
             onLoad={() => setLoaded(preview)} onError={() => setFailed(preview)} /> : (
             <span className={styles.art}>
