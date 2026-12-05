@@ -87,6 +87,8 @@ pub enum AppMemoryCommand {
     Status { operation_id: String },
     /// Cancel reclamation; already reclaimed bytes remain reclaimed.
     Cancel { operation_id: String },
+    /// The latest weekly lessons announcement, if any.
+    LessonsDigest,
 }
 
 /// Persists one operation update through the existing App change-event transport.

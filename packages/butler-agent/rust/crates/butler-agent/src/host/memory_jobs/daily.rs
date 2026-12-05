@@ -74,43 +74,44 @@ impl DailyCognitionJobs {
         gate: Arc<super::consolidation::ConsolidationRunGate>,
     ) -> Self {
         let standing = super::standing::StandingFacts::new(&owners);
-        let feedback = super::feedback::FeedbackLoop::new(&owners);
+        let briefing = Arc::new(BriefingGeneration::from_runtime(
+            owners.data_root.clone(),
+            owners.coordinator.clone(),
+            owners.provider.clone(),
+            owners.configuration.clone(),
+            owners.profile.clone(),
+            owners.ledger.clone(),
+            owners.date_parser.clone(),
+            owners.paths.clone(),
+            PatternRepository::new(owners.data_root.clone(), owners.coordinator.clone()),
+        ));
+        let patterns = Arc::new(super::patterns::compose(
+            owners.data_root.clone(),
+            briefing.suggestions(),
+            owners.provider.clone(),
+            owners.configuration.clone(),
+            owners.profile.clone(),
+            gate.clone(),
+        ));
+        let feedback = super::feedback::FeedbackLoop::new(
+            &owners,
+            Some(patterns.repository().proposals_changed()),
+        );
         let DailyCognitionOwners {
             data_root,
             paths,
             coordinator,
             metrics,
             consumer,
-            provider,
-            configuration,
             profile,
-            ledger,
-            date_parser,
+            ..
         } = owners;
         let cycle_metrics = Arc::new(CycleMetrics::new(metrics));
-        let briefing = Arc::new(BriefingGeneration::from_runtime(
-            data_root.clone(),
-            coordinator.clone(),
-            provider.clone(),
-            configuration.clone(),
-            profile.clone(),
-            ledger,
-            date_parser,
-            paths.clone(),
-            PatternRepository::new(data_root.clone(), coordinator.clone()),
-        ));
         let phases = CyclePhases {
             briefing_at: SystemTime::now().into(),
             metrics: cycle_metrics,
-            briefing: briefing.clone(),
-            patterns: Arc::new(super::patterns::compose(
-                data_root.clone(),
-                briefing.suggestions(),
-                provider,
-                configuration,
-                profile.clone(),
-                gate.clone(),
-            )),
+            briefing,
+            patterns,
             profile: Arc::new(ProfileConsolidation {
                 rules: feedback_rules(&data_root, &paths, coordinator.clone()),
                 profile,
@@ -131,6 +132,10 @@ impl DailyCognitionJobs {
 
     pub(in crate::host) fn patterns(&self) -> &butler_memory::cognition::PatternRepository {
         self.phases.patterns.repository()
+    }
+
+    pub(in crate::host) fn feedback(&self) -> &super::feedback::FeedbackLoop {
+        &self.feedback
     }
 
     pub(in crate::host) fn context_maintenance(
