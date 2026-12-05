@@ -10,6 +10,9 @@ use crate::access_tiers::stub::{self, Script, call};
 const BRIEF: &str = "Find current public grant deadlines.";
 const URL: &str = "https://example.com/butler-web-search";
 const FINDINGS: &str = "Found 1.\n- Fixture grant — [Butler Web Search Fixture](https://example.com/butler-web-search)";
+const QUESTION: &str = "Want me to help draft the Fixture grant application before its deadline?";
+const NEXT: &str =
+    "Help the user draft the Fixture grant application from https://example.com/butler-web-search.";
 const CHECK_IN: &str = "How is your grant application going?";
 
 #[tokio::test]
@@ -38,8 +41,12 @@ async fn hidden_research_posts_linked_findings() -> Result<(), HarnessError> {
     );
     s.restart().await?;
     let row = proposal(&s).await?;
-    assert!(row["text"].as_str().unwrap().contains(FINDINGS));
-    assert!(row["text"].as_str().unwrap().contains(URL));
+    let text = row["text"].as_str().unwrap();
+    assert!(text.contains(FINDINGS));
+    assert!(text.contains(URL));
+    assert!(text.contains(QUESTION));
+    assert!(!text.contains("NEXT:"));
+    assert!(!text.contains(NEXT));
     assert_eq!(s.gw.messages("general").await?, vec![row.clone()]);
     assert_eq!(before, session_ids(&s).await?);
     assert_eq!(
@@ -168,6 +175,58 @@ async fn disabled_research_posts_only_check_in() -> Result<(), HarnessError> {
     Ok(())
 }
 
+#[tokio::test]
+async fn accepted_research_runs_the_offered_step_as_butler_input() -> Result<(), HarnessError> {
+    butler_e2e::gate!();
+    let (url, script, server) = stub::start().await?;
+    let mut s = setup("PROPOSAL-RESEARCH-ACCEPT", &url).await?;
+    s.patch_settings(
+        json!({"proactive_research_browser":false}),
+        "research browser",
+    )
+    .await?;
+    seed(&s, false)?;
+    set_rounds(&script, vec![findings()]);
+    s.restart().await?;
+    proposal(&s).await?;
+    let accepted =
+        s.gw.post(
+            "/memory/pattern-proposals/bundle-grants",
+            json!({"pattern_id":"research-grants","decision":"accepted","expected_revision":1}),
+        )
+        .await?;
+    assert_eq!(accepted.status, 200, "{}", accepted.text);
+    assert!(accepted.data()["turn_id"].is_null());
+
+    let rows = tokio::time::timeout(Duration::from_secs(90), async {
+        loop {
+            let rows = s.gw.messages("general").await?;
+            if rows.iter().any(|m| {
+                m["role"] == "assistant" && m["initiated"].is_null() && m["text"] == "Checked."
+            }) {
+                return Ok::<_, HarnessError>(rows);
+            }
+            tokio::time::sleep(Duration::from_millis(25)).await;
+        }
+    })
+    .await
+    .expect("reply to accepted research step")?;
+    assert!(!rows.iter().any(|m| m["role"] == "user"));
+    assert_eq!(
+        script
+            .requests
+            .lock()
+            .unwrap()
+            .iter()
+            .filter(|request| request.to_string().contains(NEXT))
+            .count(),
+        1
+    );
+    s.finish().await?;
+    server.abort();
+    Ok(())
+}
+
 async fn setup(id: &str, url: &str) -> Result<Scenario, HarnessError> {
     let s = Setup::new(id)?
         .stub_cassette(Cassette::load("TOOL-01")?)
@@ -208,7 +267,7 @@ fn seed(s: &Scenario, check_in: bool) -> Result<(), HarnessError> {
 
 fn findings() -> Value {
     json!({"type":"message","id":"msg_findings","role":"assistant","status":"completed",
-        "content":[{"type":"output_text","text":FINDINGS,"annotations":[]}]})
+        "content":[{"type":"output_text","text":format!("{FINDINGS}\n\n{QUESTION}\nNEXT: {NEXT}"),"annotations":[]}]})
 }
 
 fn set_rounds(script: &Script, rounds: Vec<Value>) {

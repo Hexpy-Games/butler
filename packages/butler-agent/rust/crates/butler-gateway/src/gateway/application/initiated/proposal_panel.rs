@@ -74,6 +74,7 @@ pub(super) fn drop_empty_research(panel: &mut Value) {
     }
 }
 
+/// Gateway-only fields; applied where a panel leaves the gateway (origin, public_proposals).
 pub(super) fn redact(panel: &mut Value) {
     if let Some(candidates) = panel["candidates"].as_array_mut() {
         for candidate in candidates {

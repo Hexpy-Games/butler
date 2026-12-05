@@ -3,8 +3,10 @@ use super::super::{
     GatewayApplicationError, app_error,
 };
 use super::{outbox, proposal_panel};
-use crate::gateway::AppWorkspaceMode;
-use rusqlite::OptionalExtension;
+use crate::gateway::{
+    AppWorkspaceMode, GatewayApplication, MessageSendRequest, SendMessageCommand,
+};
+use rusqlite::{OptionalExtension, params};
 use serde_json::{Value, json};
 
 impl AppApplication {
@@ -13,13 +15,33 @@ impl AppApplication {
         bundle: &str,
         pattern: &str,
         candidate: &Value,
+        run: bool,
     ) -> Result<Option<Value>, GatewayApplicationError> {
+        let panel = self.panel_candidate(bundle, pattern).await?;
+        let step = panel["action"]["prompt"]
+            .as_str()
+            .filter(|_| run)
+            .unwrap_or_default()
+            .trim()
+            .to_owned();
         if proposal_panel::fields(candidate).route["to"] == "here" {
+            self.enqueue_start("general".into(), bundle, pattern, None, step)
+                .await?;
             return Ok(None);
         }
+        self.start_conversation(bundle, pattern, candidate, &panel, step)
+            .await
+            .map(Some)
+    }
+
+    async fn panel_candidate(
+        &self,
+        bundle: &str,
+        pattern: &str,
+    ) -> Result<Value, GatewayApplicationError> {
         let source = format!("pattern-bundle:{bundle}");
         let pattern_id = pattern.to_owned();
-        let panel = self.storage
+        self.storage
             .read(move |db| {
                 let candidate: Option<String> = db.query_row(
                     "SELECT candidate.value FROM app_initiated_messages, json_each(payload_json, '$.panel.candidates') AS candidate
@@ -32,10 +54,7 @@ impl AppApplication {
                 })
             })
             .await
-            .map_err(app_error)?;
-        self.start_conversation(bundle, pattern, candidate, &panel)
-            .await
-            .map(Some)
+            .map_err(app_error)
     }
 
     pub(super) async fn start_conversation(
@@ -44,6 +63,7 @@ impl AppApplication {
         pattern: &str,
         candidate: &Value,
         panel_candidate: &Value,
+        step: String,
     ) -> Result<Value, GatewayApplicationError> {
         let fields = proposal_panel::fields(candidate);
         let route = fields.route["to"].as_str().unwrap_or("here");
@@ -84,32 +104,87 @@ impl AppApplication {
                 .session;
             (session.id, session.title)
         };
-        let source = format!("pattern-start:{bundle}:{pattern}");
         let body = panel_candidate["body"]
             .as_str()
             .unwrap_or(fields.prompt)
             .to_owned();
+        self.enqueue_start(session_id.clone(), bundle, pattern, Some(body), step)
+            .await?;
+        Ok(json!({"session_id":session_id,"title":title}))
+    }
+
+    /// Butler's first message in the place, then the accepted step as Butler's own turn input, after it.
+    async fn enqueue_start(
+        &self,
+        chat: String,
+        bundle: &str,
+        pattern: &str,
+        body: Option<String>,
+        step: String,
+    ) -> Result<(), GatewayApplicationError> {
+        if body.is_none() && step.is_empty() {
+            return Ok(());
+        }
+        let start = format!("pattern-start:{bundle}:{pattern}");
+        let run = format!("pattern-run:{bundle}:{pattern}");
         let clock = &self.dependencies.identity_clock;
-        let id = clock.new_uuid();
-        let now = clock.now_iso();
-        let target = session_id.clone();
-        self.storage
-            .execute(move |db| {
-                let tx = db.savepoint().map_err(AppStorageError::sqlite)?;
-                outbox::enqueue(
-                    &tx,
-                    (&id, &target),
-                    &source,
-                    "pattern_start",
-                    &body,
-                    &json!({}),
-                    &now,
-                )?;
-                tx.commit().map_err(AppStorageError::sqlite)
+        let (start_id, run_id, now) = (clock.new_uuid(), clock.new_uuid(), clock.now_iso());
+        self.storage.execute(move |db| {
+            let tx = db.savepoint().map_err(AppStorageError::sqlite)?;
+            if let Some(body) = &body {
+                outbox::enqueue(&tx, (&start_id, &chat), &start, "pattern_start", body, &json!({}), &now)?;
+            }
+            if !step.is_empty() {
+                let after = body.as_ref().map(|_| start.as_str());
+                outbox::enqueue(&tx, (&run_id, &chat), &run, "pattern_run", &step, &json!({"after": after}), &now)?;
+                tx.execute("UPDATE app_initiated_messages SET message_id=?1,bypass_quiet_hours=1 WHERE id=?2 AND message_id IS NULL",
+                    params![super::super::canonical_client_id(&run_id), run_id]).map_err(AppStorageError::sqlite)?;
+            }
+            tx.commit().map_err(AppStorageError::sqlite)
+        }).await.map_err(app_error)?;
+        self.automation_wake.notify_one();
+        Ok(())
+    }
+
+    /// Runs an accepted step as Butler's own input: its user row is hidden (message_visibility), never shown as typed.
+    pub(super) async fn deliver_run(&self, id: String) -> Result<(), GatewayApplicationError> {
+        let key = id.clone();
+        let row = self
+            .storage
+            .read(move |db| {
+                db.query_row(
+                    "SELECT chat_id,text FROM app_initiated_messages WHERE id=?1 AND state='held'",
+                    [key],
+                    |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)),
+                )
+                .optional()
+                .map_err(AppStorageError::sqlite)
             })
             .await
             .map_err(app_error)?;
-        self.automation_wake.notify_one();
-        Ok(json!({"session_id":session_id,"title":title}))
+        let Some((chat, text)) = row else {
+            return Ok(());
+        };
+        let Some(_posting) = super::posting::Reservation::claim(self, id.clone())
+            .await
+            .map_err(app_error)?
+        else {
+            return Ok(());
+        };
+        self.send_message(SendMessageCommand {
+            chat_id: chat,
+            request: MessageSendRequest {
+                text: Some(json!(text)),
+                client_message_id: Some(json!(id)),
+                ..Default::default()
+            },
+        })
+        .await?;
+        let now = self.dependencies.identity_clock.now_iso();
+        self.storage.execute(move |db| {
+            db.execute("UPDATE app_initiated_messages SET state='posted',posting=0,posted_at=?2 WHERE id=?1", params![id, now])
+                .map_err(AppStorageError::sqlite)?;
+            Ok(())
+        }).await.map_err(app_error)
     }
 }

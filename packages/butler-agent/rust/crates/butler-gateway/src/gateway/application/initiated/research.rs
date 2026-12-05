@@ -114,10 +114,11 @@ impl AppApplication {
                 return Ok(());
             }
             match result {
-                Ok((body, sources)) => {
+                Ok((body, step, sources)) => {
                     candidate["research"] = json!({"state":"done"});
                     candidate["body"] = json!(body);
                     candidate["sources"] = json!(sources);
+                    candidate["action"]["prompt"] = json!(step);
                 }
                 Err(reason) => {
                     let pattern_id = candidate["pattern_id"].as_str().unwrap_or_default();
@@ -152,7 +153,6 @@ impl AppApplication {
     ) -> Result<(), GatewayApplicationError> {
         let panel = &mut payload["panel"];
         proposal_panel::drop_empty_research(panel);
-        proposal_panel::redact(panel);
         let text = proposal_panel::compose_text(panel, language);
         let state = if text.is_empty() { "dropped" } else { "held" };
         self.storage.execute(move |db| {
@@ -172,7 +172,7 @@ impl AppApplication {
         returns: &str,
         browser: bool,
         language: &str,
-    ) -> Result<(String, Vec<Value>), GatewayApplicationError> {
+    ) -> Result<(String, String, Vec<Value>), GatewayApplicationError> {
         let clock = &self.dependencies.identity_clock;
         let id = clock.new_uuid();
         let session_id = format!("research-{id}");
@@ -237,12 +237,8 @@ impl AppApplication {
                 hard_deadline: Duration::from_mins(17),
             })
             .await?;
-        let text = result.text.trim();
-        let sources = sources(text);
-        if text.is_empty() || text == "NO_FINDINGS" || sources.is_empty() {
-            return Err(public(422, "research_no_findings", "No research findings."));
-        }
-        Ok((text.to_owned(), sources))
+        reply(&result.text)
+            .ok_or_else(|| public(422, "research_no_findings", "No research findings."))
     }
 }
 
@@ -262,8 +258,17 @@ fn allowlist(browser: bool) -> Vec<String> {
 
 fn prompt(brief: &str, returns: &str, language: &str) -> String {
     format!(
-        "{brief}\n\nRequested findings: {returns}\n\nWrite in {language}. Give one summary line, then a Markdown list with one fact per line, the date or deadline when stated, and a Markdown link to its source. Never ask questions. Skip anything needing sign-in, payment, forms or messages. Reply exactly NO_FINDINGS if you find nothing reliable."
+        "{brief}\n\nRequested findings: {returns}\n\nSearch with general terms and public names only: authors, titles, games, brands, public programs and public figures are fine; never put a private person's name, a private company or shop name, contact details, or an address more precise than a province or city into a search. Do not stop to ask anything. Skip anything needing sign-in, payment, forms or messages. Write in {language}. Give one summary line, then a Markdown list with one fact per line, the date or deadline when stated, and a Markdown link to its source. End with one short question offering the single most useful next step Butler can do for the user with these findings, named concretely (for example helping prepare an application before its deadline, or comparing where to buy and at what price). Then write a last line starting with `NEXT: ` followed by that step as a self-contained instruction for Butler, naming the items, dates and links it needs; Butler runs it only if the user agrees, so do not start it now. Reply exactly NO_FINDINGS if you find nothing reliable."
     )
+}
+
+/// Findings ending in the offer question, and the step Butler runs on accept (the last `NEXT:` line).
+fn reply(text: &str) -> Option<(String, String, Vec<Value>)> {
+    let (body, next) = text.trim().rsplit_once("\nNEXT:")?;
+    let (body, next) = (body.trim(), next.trim());
+    let sources = sources(body);
+    (!body.is_empty() && !next.is_empty() && !sources.is_empty())
+        .then(|| (body.to_owned(), next.to_owned(), sources))
 }
 
 #[expect(
