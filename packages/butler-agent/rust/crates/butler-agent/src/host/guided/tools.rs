@@ -30,6 +30,7 @@ mod task_writes;
 pub(crate) use memory_write::MemoryWriteServices;
 mod browse;
 mod browser;
+pub(in crate::host) use browser::client::close_owner;
 mod message;
 mod monitoring;
 mod occurrence;
@@ -244,7 +245,11 @@ impl GuidedTools {
                     .as_ref()
                     .is_none_or(|names| names.iter().any(|allowed| allowed == name))
         };
-        butler_runtime::browser::host_attached()
+        (self
+            .schedule_run()
+            .and_then(|run| run.browser)
+            .is_some_and(|browser| browser.headless)
+            || butler_runtime::browser::host_attached())
             && self.visible("browser_read")
             && admitted("browser_read")
             && (admitted("browse") || (admitted("browser_open") && admitted("browser_observe")))

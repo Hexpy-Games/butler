@@ -559,6 +559,8 @@ export interface SettingsView {
   reasoning_effort: ReasoningEffort;
   recall_mode: "faster" | "accurate";
   recall_judge_model: string;
+  proactive_research_enabled: boolean;
+  proactive_research_browser: boolean;
   proactive_level: "off" | "sometimes" | "often";
   quiet_hours_start: string;
   quiet_hours_end: string;

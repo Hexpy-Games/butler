@@ -36,6 +36,11 @@ pub enum AppMemoryCommand {
         decision: String,
         expected_revision: u64,
     },
+    /// Allow proposals about a previously muted topic.
+    UnmuteTopic {
+        topic: String,
+        expected_revision: u64,
+    },
     /// A lasting all-chats instruction added outside a chat (an import).
     RememberInstruction { text: String, operation_id: String },
     /// User-selected deletion, independent of a chat turn.

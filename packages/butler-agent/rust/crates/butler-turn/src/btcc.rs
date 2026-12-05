@@ -58,11 +58,11 @@ pub use access::{
 };
 pub use contracts::{
     AcceptedWorkResult, AcceptedWorkStatus, AccessMode, AdmissionKind, AlreadyDeliveredOutcome,
-    ArtifactKind, AttachmentKind, AttachmentRef, ChangedFileLine, ChangedFileSummary,
-    ChangedLineKind, DeliveredOutcome, ExecutionOutcome, FinalArtifact, ModelIdentity, Peer,
-    PeerKind, ProgressDestination, ReasoningEffort, RuntimeFailure, Sender, SessionRole,
-    StopRequest, TurnMessage, TurnOutcome, TurnOutcomeKind, TurnRequest, TurnRoute, TurnTrigger,
-    WorkStatus,
+    ArtifactKind, AttachmentKind, AttachmentRef, BACKGROUND_TRANSPORT, ChangedFileLine,
+    ChangedFileSummary, ChangedLineKind, DeliveredOutcome, ExecutionOutcome, FinalArtifact,
+    ModelIdentity, Peer, PeerKind, ProgressDestination, ReasoningEffort, RuntimeFailure, Sender,
+    SessionRole, StopRequest, TurnMessage, TurnOutcome, TurnOutcomeKind, TurnRequest, TurnRoute,
+    TurnTrigger, WorkStatus,
 };
 pub use error::{BtccCode, BtccError, BtccSource};
 
@@ -144,7 +144,8 @@ pub use effects::workspace_file::{WorkspaceFileEffectAdapter, normalized_workspa
 pub use effects::{EffectService, accepted_plan_effect_id};
 pub use execution_controls::{
     ControlResolution, ControlSource, ExecutionControls, ModelFallback, ScheduleBrowserOptions,
-    ScheduleRunContext, SubsessionResultContext, VerifiedExecutionControls,
+    ScheduleRunContext, SubsessionResultContext, TurnOptions, TurnRunLimits,
+    VerifiedExecutionControls, turn_options,
 };
 pub use guided_budget::{GuidedContinuationBudgetFactory, TurnContinuationBudgetPort};
 pub use guided_turn::{

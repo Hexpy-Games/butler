@@ -2297,9 +2297,9 @@ rowMenu: (title) => `${title} 메뉴`, organized: (title) => `${title} 그룹으
       profilingOff:
         "사용자를 알아가지 않습니다. 기능상 필요한 현재 설정만 사용합니다.",
       profilingBasic:
-        "말투, 설명 방식, 작업 방식 선호를 맞춤 응답에 사용합니다.",
+        "말투, 설명 방식, 작업 방식 선호와 하는 일, 관심사, 진행 중인 일을 맞춤 응답에 사용합니다.",
       profilingDeep:
-        "최근 관심사, 의미 있는 맥락, 가치 판단까지 맞춤 응답에 사용합니다.",
+        "의미 있는 맥락, 가치 판단, 관계까지 맞춤 응답에 사용합니다.",
       profilingExtractorModel:
         "개인화에 필요한 정보를 읽어낼 때 사용할 모델입니다.",
       profilingExtractorDefault:

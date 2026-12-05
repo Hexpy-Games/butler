@@ -151,6 +151,7 @@ pub(super) const ROUTES: &[(&str, Handler)] = &[
     ("/memory/lessons/{id}", Handler::Personalization),
     ("/memory/pattern-proposals", Handler::Personalization),
     ("/memory/pattern-proposals/{id}", Handler::Personalization),
+    ("/memory/pattern-topics/unmute", Handler::Personalization),
     ("/memory/instructions", Handler::Personalization),
     ("/memory/instructions/pending", Handler::Personalization),
     (

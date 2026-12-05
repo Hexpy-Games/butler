@@ -34,11 +34,11 @@ use crate::host::app::runtime_ports::{AppSetup, AppSetupParts, ButlerAccount, Co
 use crate::host::canon_online::CanonOnline;
 use crate::host::service::configuration::AppServiceConfiguration;
 use crate::host::{
-    AgentRuntime, AppAdmission, AppApprovalClaimsAdapter, AppAssets, AppBranchConversations,
-    AppBranchSummarizerAdapter, AppContextRead, AppIngress, AppModelCatalog, AppMonitoring,
-    AppQueueOwnerLivenessAdapter, AppReadiness, AppSessionProgress, AppSessionWorkspaces,
-    AppSettingsFactsAdapter, AppSettingsMutation, AuthorityHandoff, ResolvedInstallation,
-    SystemIdentity,
+    ActiveAppEndpoint, AgentRuntime, AppAdmission, AppApprovalClaimsAdapter, AppAssets,
+    AppBranchConversations, AppBranchSummarizerAdapter, AppContextRead, AppIngress,
+    AppModelCatalog, AppMonitoring, AppQueueOwnerLivenessAdapter, AppReadiness, AppSessionProgress,
+    AppSessionWorkspaces, AppSettingsFactsAdapter, AppSettingsMutation, AuthorityHandoff,
+    ResolvedInstallation, SystemIdentity,
 };
 use security_store::AppSecurityStore;
 #[cfg(feature = "e2e-fixtures")]
@@ -56,6 +56,7 @@ pub(crate) struct AppServer {
 
 /// What the process owns and hands every App server it starts.
 pub(crate) struct AppServerOwners {
+    pub(crate) endpoint: Arc<ActiveAppEndpoint>,
     pub(crate) queue: Arc<InboundQueue>,
     pub(crate) writer: Arc<butler_gateway::gateway::TranscriptWriter>,
     pub(crate) receipt: Arc<ServiceReadiness>,

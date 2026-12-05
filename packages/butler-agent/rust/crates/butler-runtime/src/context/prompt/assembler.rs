@@ -35,7 +35,20 @@ impl PromptAssembler {
         request: &TurnRequest,
         binding: &StoredSessionBinding,
     ) -> ContextResult<ContextAssembly> {
-        self.runtime_assembly(binding, request).await
+        let mut assembly = self.runtime_assembly(binding, request).await?;
+        if butler_turn::btcc::turn_options(request).is_some_and(|options| !options.memory) {
+            for region in [
+                &mut assembly.static_context,
+                &mut assembly.live_configuration,
+                &mut assembly.runtime_state,
+                &mut assembly.working_context,
+                &mut assembly.retrieved_context,
+                &mut assembly.current_input,
+            ] {
+                region.retain(|section| !super::sections::is_memory_section(section));
+            }
+        }
+        Ok(assembly)
     }
 
     pub(crate) async fn build_steward_context_assembly(

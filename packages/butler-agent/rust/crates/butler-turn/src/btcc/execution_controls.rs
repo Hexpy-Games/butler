@@ -7,6 +7,9 @@ use super::identity::{digest, json_stringify_without};
 use super::{AccessMode, BtccError, ReasoningEffort};
 use crate::btcc::BtccCode;
 
+mod options;
+pub use options::{TurnOptions, TurnRunLimits, turn_options};
+
 const SCHEMA: &str = "butler.turn-execution-controls.v1";
 const MAX_SAFE_INTEGER: u64 = 9_007_199_254_740_991;
 
@@ -64,6 +67,8 @@ pub struct ScheduleRunContext {
 pub struct ScheduleBrowserOptions {
     pub signin: bool,
     pub payment: bool,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub headless: bool,
 }
 
 /// Execution controls after schema and hash verification.
@@ -83,6 +88,7 @@ pub struct VerifiedExecutionControls {
     pub(crate) model_fallback: Option<ModelFallback>,
     pub subsession_result: Option<SubsessionResultContext>,
     pub schedule_run: Option<ScheduleRunContext>,
+    pub turn_options: Option<TurnOptions>,
 }
 
 /// Inputs covered by the integrity hash. App-only authority and Plan bindings
@@ -98,6 +104,7 @@ pub struct ControlResolution {
     pub model_fallback: Option<ModelFallback>,
     pub subsession_result: Option<SubsessionResultContext>,
     pub schedule_run: Option<ScheduleRunContext>,
+    pub turn_options: Option<TurnOptions>,
 }
 
 impl ExecutionControls {
@@ -139,6 +146,9 @@ impl ExecutionControls {
         }
         if let Some(run) = resolution.schedule_run {
             fields.insert("schedule_run".into(), json(&run)?);
+        }
+        if let Some(options) = resolution.turn_options {
+            fields.insert("turn_options".into(), json(&options)?);
         }
         let unsigned = Value::Object(fields);
         let hash = digest(&json_stringify_without(&unsigned, "integrity_hash")?);
@@ -187,6 +197,13 @@ impl ExecutionControls {
         {
             return Err(invalid());
         }
+        let turn_options: Option<TurnOptions> = optional(fields, "turn_options")?;
+        if turn_options
+            .as_ref()
+            .is_some_and(|options| !options.valid())
+        {
+            return Err(invalid());
+        }
         let verified = VerifiedExecutionControls {
             turn_id: text(fields, "turn_id")?,
             session_id: text(fields, "session_id")?,
@@ -202,6 +219,7 @@ impl ExecutionControls {
             model_fallback,
             subsession_result,
             schedule_run: optional(fields, "schedule_run")?,
+            turn_options,
         };
         let expected = digest(&json_stringify_without(&self.0, "integrity_hash")?);
         if expected != verified.integrity_hash {

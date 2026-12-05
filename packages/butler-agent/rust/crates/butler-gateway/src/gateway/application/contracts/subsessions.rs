@@ -7,7 +7,23 @@ pub struct AppWorkerActivitySourcePage {
     pub after: Option<(String, String, String)>,
 }
 
+pub struct AppBackgroundRun {
+    pub session_id: String,
+    pub turn_id: String,
+    pub prompt: String,
+    pub controls: butler_turn::btcc::ExecutionControls,
+    pub hard_deadline: std::time::Duration,
+}
+
+pub struct AppBackgroundRunResult {
+    pub text: String,
+}
+
 pub trait AppSubsessionPort: Send + Sync {
+    fn run_background(&self, _run: AppBackgroundRun) -> ApplicationFuture<AppBackgroundRunResult> {
+        Box::pin(async { Err(GatewayApplicationError::internal()) })
+    }
+
     /// Revisit waiting Worker dispatches after a settings mutation.
     fn worker_settings_changed(&self) -> ApplicationFuture<()> {
         Box::pin(async { Ok(()) })

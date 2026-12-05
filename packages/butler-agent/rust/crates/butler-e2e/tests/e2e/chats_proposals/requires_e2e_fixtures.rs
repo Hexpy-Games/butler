@@ -160,7 +160,7 @@ const WORK: &str = "Gather the recipes from our chats into one drawer group.";
 fn once_responder(request: &Value) -> Option<ResponseRecord> {
     if patterns::task(request)["task"] == "pattern_proposal" {
         return Some(title_response(
-            &json!({"candidates":[{"lens":"productivity","kind":"once","message":ONCE,
+            &json!({"candidates":[{"lens":"productivity","kind":"once","topic":"Recipes","message":ONCE,
             "title":"Gather recipes","action":{"title":"Recipe group","prompt":WORK}}]})
             .to_string(),
         ));
@@ -193,16 +193,27 @@ async fn once_suggestion_runs_in_chat_and_later_turns_read_it() -> Result<(), Ha
     let accepted = s.gw.post(&path, json!({"pattern_id":candidate["pattern_id"],"decision":"accepted","expected_revision":store["revision"]})).await?;
     assert_eq!(accepted.status, 200, "{}", accepted.text);
     assert!(accepted.data()["automation_id"].is_null());
-    let turn = accepted.data()["turn_id"].as_str().unwrap().to_owned();
-    let work =
-        s.gw.wait_terminal("general", &turn, Duration::from_secs(90))
-            .await?;
-    assert_eq!(work["state"], "delivered", "{work}");
+    assert!(accepted.data()["turn_id"].is_null());
+    let rows = tokio::time::timeout(Duration::from_secs(90), async {
+        loop {
+            let rows = s.gw.messages("general").await?;
+            if rows
+                .iter()
+                .any(|m| m["role"] == "assistant" && m["initiated"].is_null())
+            {
+                return Ok::<_, HarnessError>(rows);
+            }
+            tokio::time::sleep(Duration::from_millis(25)).await;
+        }
+    })
+    .await
+    .expect("reply to accepted suggestion")?;
+    assert!(!rows.iter().any(|m| m["role"] == "user"));
     assert!(
-        s.gw.messages("general")
-            .await?
+        s.provider()?
+            .requests()
             .iter()
-            .any(|m| m["role"] == "user" && m["text"] == WORK)
+            .any(|r| r.to_string().contains(WORK))
     );
     let (_, later) = s.turn("general", "Thanks.").await?;
     assert_eq!(later["state"], "delivered", "{later}");
@@ -217,5 +228,56 @@ async fn once_suggestion_runs_in_chat_and_later_turns_read_it() -> Result<(), Ha
         last.contains(ONCE) && last.contains("The user's answer: accepted"),
         "{last}"
     );
+    s.finish().await
+}
+
+#[tokio::test]
+async fn check_in_routes_keep_known_chats_and_fall_back_to_general() -> Result<(), HarnessError> {
+    butler_e2e::gate!();
+    let s = patterns::setup("SS3-CHECK-IN-ROUTES").await?;
+    assert_eq!(
+        s.gw.patch("/settings", json!({"timezone":"Asia/Seoul"}))
+            .await?
+            .status,
+        200
+    );
+    let response =
+        s.gw.post("/sessions", json!({"title":"Garden log","kind":"chat"}))
+            .await?;
+    assert_eq!(response.status, 201, "{}", response.text);
+    let chat = response.data()["session"]["id"].clone();
+    patterns::seed(&s, 0, 8)?;
+    patterns::enable(&s).await?;
+    s.provider()?.set_chat_responder(|request| {
+        let task = patterns::task(request);
+        if task["task"] != "pattern_proposal" {
+            return patterns::responder(request);
+        }
+        let garden = task["context"]["conversations"].as_array()?.iter()
+            .find(|chat| chat["title"] == "Garden log")?;
+        Some(title_response(&json!({"candidates":[
+            {"kind":"check_in","topic":"Garden","route":{"to":"chat","id":garden["id"]},
+             "message":"How is the garden coming along?","title":"Garden check-in","action":{"title":"Garden check-in","prompt":"Update the Garden log with the latest news."}},
+            {"kind":"check_in","topic":"Reading","route":{"to":"chat","id":"chat-not-in-context"},
+             "message":"How is your reading going?","title":"Reading check-in","action":{"title":"Reading check-in","prompt":"Note what the user is reading now."}}
+        ]}).to_string()))
+    });
+    let store = patterns::run(&s).await?;
+    let candidates = &store["bundles"][0]["candidates"];
+    assert_eq!(candidates[0]["route"], json!({"to":"chat","id":chat}));
+    assert_eq!(candidates[1]["route"], json!({"to":"here"}));
+    let row = proposal(&s).await?;
+    assert_eq!(
+        row["text"],
+        "How is the garden coming along?
+
+How is your reading going?"
+    );
+    let panel_candidates = row["initiated"]["panel"]["candidates"].as_array().unwrap();
+    assert_eq!(panel_candidates.len(), 2);
+    assert_eq!(panel_candidates[0]["state"], "pending");
+    assert_eq!(panel_candidates[0]["route"], candidates[0]["route"]);
+    assert_eq!(panel_candidates[1]["state"], "pending");
+    assert_eq!(panel_candidates[1]["route"], candidates[1]["route"]);
     s.finish().await
 }

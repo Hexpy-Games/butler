@@ -129,3 +129,39 @@ async fn page_failure_resumes_only_uncommitted_equal_timestamp_events() -> Resul
     assert_eq!(usage["total_tokens"].as_f64(), Some(360.0));
     s.finish().await
 }
+
+#[tokio::test]
+async fn extraction_reads_at_most_five_pages_per_run() -> Result<(), HarnessError> {
+    butler_e2e::gate!();
+    let s = setup("PATTERNS-PAGE-CAP").await?;
+    seed(&s, 0, 0)?;
+    {
+        let db = butler_platform::sqlite::open(
+            s.sandbox.data.join("runtime/conversation-store.sqlite"),
+        )?;
+        for n in 0..1200 {
+            let id = format!("pattern-cap-{n:04}");
+            let at = format!("2026-10-01T{:02}:{:02}:00.000Z", n / 60, n % 60);
+            db.execute("INSERT INTO conversation_messages(id,session_id,seq,role,status,visibility,provenance,created_at,origin_kind) VALUES(?1,'pattern-source',?2,'user','complete','user','imported',?3,'user_input')", rusqlite::params![id,n,at])?;
+            db.execute("INSERT INTO conversation_parts(id,message_id,part_index,kind,content_json,status) VALUES(?1,?2,0,'text',?3,'complete')", rusqlite::params![format!("{id}-text"),id,json!({"text":"Research today's information."}).to_string()])?;
+        }
+    }
+    enable(&s).await?;
+    let first = run(&s).await?;
+    let calls = requests(&s, "pattern_extraction");
+    assert_eq!(calls.len(), 5);
+    for call in &calls {
+        assert_eq!(call["events"].as_array().unwrap().len(), 200);
+    }
+    assert_eq!(calls[4]["events"][199]["id"], "pattern-cap-0999");
+    assert_eq!(first["cursor"], "2026-10-01T16:39:00Z");
+    assert_eq!(first["cursor_offset"], 1);
+
+    let second = run(&s).await?;
+    let calls = requests(&s, "pattern_extraction");
+    assert_eq!(calls.len(), 6);
+    assert_eq!(calls[5]["events"].as_array().unwrap().len(), 200);
+    assert_eq!(calls[5]["events"][0]["id"], "pattern-cap-1000");
+    assert_eq!(second["cursor"], "2026-10-01T19:59:00Z");
+    s.finish().await
+}
