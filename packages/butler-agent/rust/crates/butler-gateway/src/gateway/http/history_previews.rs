@@ -112,11 +112,15 @@ fn cached(root: &Path, key: &str) -> Option<Option<Vec<u8>>> {
 }
 
 fn jpeg(bytes: Vec<u8>) -> Option<Vec<u8>> {
-    let mut image = ImageReader::new(Cursor::new(bytes))
+    let mut reader = ImageReader::new(Cursor::new(bytes))
         .with_guessed_format()
-        .ok()?
-        .decode()
         .ok()?;
+    let mut limits = image::Limits::default();
+    limits.max_image_width = Some(8192);
+    limits.max_image_height = Some(8192);
+    limits.max_alloc = Some(128 * 1024 * 1024);
+    reader.limits(limits);
+    let mut image = reader.decode().ok()?;
     if image.width() > 640 {
         image = image.resize(640, image.height(), FilterType::Triangle);
     }
