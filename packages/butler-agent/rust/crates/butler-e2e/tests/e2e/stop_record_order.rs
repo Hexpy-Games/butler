@@ -158,9 +158,10 @@ mod requires_e2e_fixtures {
         butler_e2e::gate!();
         // `butler stop` reaches a starting service by signal only; the shutdown
         // flag is read once it serves.
-        if !butler_platform::process_control::SIGNALS {
-            return Ok(());
-        }
+        butler_e2e::skip_unless!(
+            butler_platform::process_control::SIGNALS,
+            "no process signals on this platform"
+        );
         let setup = Setup::new("STOP-STARTUP-DEADLINE")?;
         let release = setup.sandbox.root.join("record-hold-release");
         let mut s = setup.start().await?;

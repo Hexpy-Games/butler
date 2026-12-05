@@ -5,6 +5,31 @@ use super::item::{self, sql};
 use rusqlite::{Connection, OptionalExtension, params};
 use serde_json::{Value, json};
 
+fn preview_key(id: &str, version: &str) -> String {
+    use sha2::{Digest, Sha256};
+    format!(
+        "{:x}",
+        Sha256::digest(format!("{id}\n{version}").as_bytes())
+    )
+}
+
+pub(super) fn artifact_preview_key(item: &Value) -> Option<String> {
+    if !super::artifact::is_kind(item["kind"].as_str()?) {
+        return None;
+    }
+    let id = item["id"].as_str()?;
+    let revision;
+    let version = if let Some(hash) = item["file"]["sha256"].as_str() {
+        hash
+    } else if let Some(rev) = item["rev"].as_i64() {
+        revision = format!("rev:{rev}");
+        &revision
+    } else {
+        item["capturedAt"].as_str()?
+    };
+    Some(preview_key(id, version))
+}
+
 /// Import identity uses the Library's existing normalized folder identity.
 pub(in crate::gateway::application) fn bookmark_in_folder(
     db: &Connection,

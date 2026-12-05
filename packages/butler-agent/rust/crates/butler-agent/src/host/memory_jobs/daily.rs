@@ -7,9 +7,9 @@ use tokio_util::sync::CancellationToken;
 use butler_ledger::project_ledger::ProjectLedger;
 use butler_memory::cognition::{
     CognitionPathEnvironment, ConfiguredCycleOptions, ConfiguredCycleResult,
-    ConfiguredCycleService, CycleService, CycleStatus, KnowHowService, MemoryHealthService,
-    MemorySyncConsumer, PatternRepository, RunCycle, VectorOptimizeService,
-    active_memory_descriptor_exists, resolve_active_generation,
+    ConfiguredCycleService, CycleService, CycleStatus, MemoryHealthService, MemorySyncConsumer,
+    PatternRepository, RunCycle, VectorOptimizeService, active_memory_descriptor_exists,
+    resolve_active_generation,
 };
 use butler_memory::coordination::CognitionWriteCoordinator;
 use butler_memory::profile::ProfileService;
@@ -24,11 +24,12 @@ use crate::host::{DateParser, SystemIdentity};
 
 pub(in crate::host) struct DailyCognitionJobs {
     data_root: PathBuf,
-    paths: CognitionPathEnvironment,
+    pub(in crate::host) paths: CognitionPathEnvironment,
     coordinator: Arc<CognitionWriteCoordinator>,
     pub(in crate::host) consumer: Arc<MemorySyncConsumer>,
     phases: CyclePhases,
     standing: super::standing::StandingFacts,
+    pub(super) feedback: super::feedback::FeedbackLoop,
     pub(in crate::host) gate: Arc<super::consolidation::ConsolidationRunGate>,
 }
 
@@ -73,52 +74,48 @@ impl DailyCognitionJobs {
         gate: Arc<super::consolidation::ConsolidationRunGate>,
     ) -> Self {
         let standing = super::standing::StandingFacts::new(&owners);
+        let briefing = Arc::new(BriefingGeneration::from_runtime(
+            owners.data_root.clone(),
+            owners.coordinator.clone(),
+            owners.provider.clone(),
+            owners.configuration.clone(),
+            owners.profile.clone(),
+            owners.ledger.clone(),
+            owners.date_parser.clone(),
+            owners.paths.clone(),
+            PatternRepository::new(owners.data_root.clone(), owners.coordinator.clone()),
+        ));
+        let patterns = Arc::new(super::patterns::compose(
+            owners.data_root.clone(),
+            briefing.suggestions(),
+            owners.provider.clone(),
+            owners.configuration.clone(),
+            owners.profile.clone(),
+            gate.clone(),
+        ));
+        let feedback = super::feedback::FeedbackLoop::new(
+            &owners,
+            Some(patterns.repository().proposals_changed()),
+        );
         let DailyCognitionOwners {
             data_root,
             paths,
             coordinator,
             metrics,
             consumer,
-            provider,
-            configuration,
             profile,
-            ledger,
-            date_parser,
+            ..
         } = owners;
-        let knowhow = Arc::new(KnowHowService::new(
-            data_root.clone(),
-            paths.clone(),
-            coordinator.clone(),
-        ));
         let cycle_metrics = Arc::new(CycleMetrics::new(metrics));
-        let briefing = Arc::new(BriefingGeneration::from_runtime(
-            data_root.clone(),
-            coordinator.clone(),
-            provider.clone(),
-            configuration.clone(),
-            profile.clone(),
-            ledger,
-            date_parser,
-            paths.clone(),
-            PatternRepository::new(data_root.clone(), coordinator.clone()),
-        ));
         let phases = CyclePhases {
             briefing_at: SystemTime::now().into(),
             metrics: cycle_metrics,
-            briefing: briefing.clone(),
-            patterns: Arc::new(super::patterns::compose(
-                data_root.clone(),
-                briefing.suggestions(),
-                provider,
-                configuration,
-                profile.clone(),
-                gate.clone(),
-            )),
+            briefing,
+            patterns,
             profile: Arc::new(ProfileConsolidation {
                 rules: feedback_rules(&data_root, &paths, coordinator.clone()),
                 profile,
             }),
-            knowhow,
             health: feedback_health(&data_root, &paths, coordinator.clone()),
         };
         Self {
@@ -128,12 +125,17 @@ impl DailyCognitionJobs {
             consumer,
             phases,
             standing,
+            feedback,
             gate,
         }
     }
 
     pub(in crate::host) fn patterns(&self) -> &butler_memory::cognition::PatternRepository {
         self.phases.patterns.repository()
+    }
+
+    pub(in crate::host) fn feedback(&self) -> &super::feedback::FeedbackLoop {
+        &self.feedback
     }
 
     pub(in crate::host) fn context_maintenance(
@@ -153,7 +155,7 @@ impl DailyCognitionJobs {
         )
     }
 
-    pub(super) fn data_root(&self) -> &std::path::Path {
+    pub(in crate::host) fn data_root(&self) -> &std::path::Path {
         &self.data_root
     }
 

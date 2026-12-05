@@ -88,7 +88,7 @@ fn read_record(row: &rusqlite::Row<'_>) -> rusqlite::Result<CandidateRow> {
 /// Reads a stored candidate, normalizing every field the way consolidation
 /// expects; `None` for a disallowed category or an empty summary.
 pub(super) fn hydrate(row: CandidateRow) -> Option<ProfileCandidateRecord> {
-    if !category_allowed(&row.category, ProfilingMode::Deep) {
+    if !category_allowed(&row.category, None, ProfilingMode::Deep) {
         return None;
     }
     let stored = StoredUnderstanding::parse(&row.payload).unwrap_or_default();

@@ -1,5 +1,6 @@
 mod browser;
 mod names;
+mod options;
 use names::*;
 use std::collections::HashSet;
 
@@ -85,6 +86,17 @@ pub(super) fn legacy_authorized<'a>(
         names.insert("switch_folder".into());
     }
     let tracked = policy.tracking_mode != "none";
+    authorize_durable(&mut names, catalog, tracked);
+    apply_role(&mut names, policy);
+    options::apply(&mut names, &policy.turn_options);
+    catalog
+        .tools
+        .iter()
+        .filter(|tool| names.contains(&tool.name) && (!tool.durable || tracked))
+        .collect()
+}
+
+fn authorize_durable(names: &mut HashSet<String>, catalog: &GuidedCatalogSnapshot, tracked: bool) {
     if tracked {
         names.extend(
             catalog
@@ -94,12 +106,6 @@ pub(super) fn legacy_authorized<'a>(
                 .map(|tool| tool.name.clone()),
         );
     }
-    apply_role(&mut names, policy);
-    catalog
-        .tools
-        .iter()
-        .filter(|tool| names.contains(&tool.name) && (!tool.durable || tracked))
-        .collect()
 }
 
 fn authorize_canon(names: &mut HashSet<String>, policy: &GuidedExecutionPolicy) {
@@ -315,6 +321,9 @@ pub(super) fn legacy_visible<'a>(
     policy: &GuidedExecutionPolicy,
 ) -> Vec<&'a GuidedCatalogTool> {
     let project = policy.tracking_mode == "ledger" && policy.has_project_id();
+    if policy.turn_options.tools.is_some() {
+        return authorized.to_vec();
+    }
     let mut names: HashSet<&str> = LEGACY_BASE.into_iter().collect();
     names.extend(
         authorized

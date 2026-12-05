@@ -93,3 +93,8 @@ def smoke_inputs(workflow, current, groups, command):
         inputs['lint'] = hashlib.sha256(json.dumps(['smoke-v1', plumbing,
                          command('git', 'rev-parse', 'HEAD^{tree}')]).encode()).hexdigest()
     return inputs
+
+
+def fresh(event):
+    """A dispatch with fresh=true reuses no earlier receipt: every selected job runs."""
+    return (event.get('inputs') or {}).get('fresh') in (True, 'true')

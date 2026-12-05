@@ -31,9 +31,10 @@ fn helper(launch: &Launch, artifact: &Path, bundle: &Path, checkpoint: &str) -> 
 #[test]
 fn hostile_zips_cannot_change_the_installed_bundle_or_escape_staging() -> Result<(), HarnessError> {
     butler_e2e::gate!();
-    if !butler_platform::app_update::package_formats().contains(&"zip") {
-        return Ok(());
-    }
+    butler_e2e::skip_unless!(
+        butler_platform::app_update::package_formats().contains(&"zip"),
+        "no zip app updates on this platform"
+    );
     let (sandbox, launch) = install_support::sandbox("mac-hostile-zip")?;
     let bundle = sandbox.root.join("Butler.app");
     butler_platform::app_update::test_support::signed_bundle(&bundle, "1")?;
@@ -74,9 +75,10 @@ fn hostile_zips_cannot_change_the_installed_bundle_or_escape_staging() -> Result
 async fn killed_update_helpers_leave_a_runnable_bundle_and_startup_recovers()
 -> Result<(), HarnessError> {
     butler_e2e::gate!();
-    if !butler_platform::app_update::package_formats().contains(&"zip") {
-        return Ok(());
-    }
+    butler_e2e::skip_unless!(
+        butler_platform::app_update::package_formats().contains(&"zip"),
+        "no zip app updates on this platform"
+    );
     for checkpoint in ["journal", "exchange", "synced", "launched", "cleanup"] {
         let (sandbox, launch) = install_support::sandbox(&format!("mac-swap-{checkpoint}"))?;
         let bundle = sandbox.root.join("installed/Butler.app");
@@ -212,9 +214,10 @@ fn startup_recovery(sandbox: &Sandbox, bundle: &Path, expected: &[u8]) -> Result
 #[test]
 fn signed_but_unrunnable_candidate_is_rejected_before_exchange() -> Result<(), HarnessError> {
     butler_e2e::gate!();
-    if !butler_platform::app_update::package_formats().contains(&"zip") {
-        return Ok(());
-    }
+    butler_e2e::skip_unless!(
+        butler_platform::app_update::package_formats().contains(&"zip"),
+        "no zip app updates on this platform"
+    );
     let (sandbox, launch) = install_support::sandbox("mac-non-executable")?;
     let bundle = sandbox.root.join("installed/Butler.app");
     let candidate = sandbox.root.join("source/Butler.app");
@@ -240,9 +243,10 @@ fn signed_but_unrunnable_candidate_is_rejected_before_exchange() -> Result<(), H
 async fn zip_era_bundle_updates_from_a_signed_disk_image_with_distinct_role_names()
 -> Result<(), HarnessError> {
     butler_e2e::gate!();
-    if !butler_platform::app_update::package_formats().contains(&"dmg") {
-        return Ok(());
-    }
+    butler_e2e::skip_unless!(
+        butler_platform::app_update::package_formats().contains(&"dmg"),
+        "no dmg app updates on this platform"
+    );
     use butler_platform::app_update::test_support as fixture;
     let (sandbox, launch) = install_support::sandbox("mac-dmg-update")?;
     let bundle = sandbox.root.join("installed/Butler.app");

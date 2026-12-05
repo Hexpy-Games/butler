@@ -64,8 +64,7 @@ impl PhaseExecutor for TestPhases {
                 self.entered.notify_one();
                 self.release.notified().await;
             }
-            if phase == Phase::Preflight
-                || phase == Phase::MetricsSummary
+            if phase == Phase::MetricsSummary
                 || (phase == Phase::FeedbackTriage && self.resolve_feedback.load(Ordering::SeqCst))
             {
                 Ok(Map::new())

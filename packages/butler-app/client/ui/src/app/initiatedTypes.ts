@@ -25,13 +25,24 @@ export interface InitiatedSchedule {
   time?: string;
   weekdays?: number[];
 }
+export type PatternCandidateKind = "once" | "schedule" | "research" | "check_in" | "resume_project";
+export type PatternRoute = { to: "here" | "chat" | "new_chat" | "project"; id?: string };
+export interface PatternSource { title: string; url: string }
+
 export interface PatternCandidate {
   pattern_id: string;
-  state: "pending" | "accepted" | "declined";
+  state: "pending" | "accepted" | "declined" | "muted";
+  kind?: PatternCandidateKind;
+  topic?: string;
+  route?: PatternRoute;
+  body?: string;
+  sources?: PatternSource[];
+  conversation?: { session_id: string; title: string };
   title: string;
   action:
     | { kind: "schedule"; title: string; schedule: InitiatedSchedule; deliver_to: "chats" }
-    | { kind: "once"; title: string; deliver_to: "chats" };
+    | { kind: "once"; title: string; deliver_to: "chats" }
+    | { kind: "research" | "check_in" | "resume_project"; title: string; deliver_to: "chats" };
   evidence?: { count: number; first_at: string; last_at: string };
   automation_id?: string;
 }

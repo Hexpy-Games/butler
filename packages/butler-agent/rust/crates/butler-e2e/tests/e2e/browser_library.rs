@@ -6,6 +6,7 @@
     reason = "test assertions"
 )]
 mod agent;
+mod artifacts;
 mod assets;
 pub(super) mod blocks;
 mod migration;

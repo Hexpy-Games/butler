@@ -33,6 +33,8 @@ export interface SettingsView {
   recall_mode: "faster" | "accurate";
   recall_judge_model: string;
   proactive_level: "off" | "sometimes" | "often";
+  proactive_research_enabled?: boolean;
+  proactive_research_browser?: boolean;
   quiet_hours_start: string;
   quiet_hours_end: string;
   consolidation_time: string;

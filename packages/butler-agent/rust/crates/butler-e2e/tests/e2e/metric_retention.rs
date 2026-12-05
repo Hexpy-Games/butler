@@ -24,7 +24,7 @@ impl Drop for Producer {
 fn metric_producer() -> Result {
     butler_e2e::gate!();
     let Some(root) = std::env::var_os("METRIC_PRODUCER_ROOT") else {
-        return Ok(());
+        butler_e2e::skip!("child process entry; runs only when re-executed")
     };
     let root = Path::new(&root);
     let writer = std::env::var("METRIC_PRODUCER_ID")?;

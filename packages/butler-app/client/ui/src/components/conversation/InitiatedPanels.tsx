@@ -6,7 +6,7 @@ import { appCopy, useAppLocale } from "@/app/copy";
 import { initiatedAction } from "@/app/initiatedAction";
 import type { InitiatedOrigin, PatternCandidate, PatternProposalPanel, SchedulePausePanel } from "@/app/initiatedTypes";
 import { useButlerStore } from "@/app/store";
-import { Button, ButtonContainer, Clock3, ComposerDecisionPanel, Clickable, Stack, Typo } from "@/butler-ds";
+import { Button, ButtonContainer, Card, Clock3, ComposerDecisionPanel, Clickable, Inline, MessageSquare, Stack, Typo } from "@/butler-ds";
 import { patternMeta } from "../settings/hooks/usePatterns";
 
 export function InitiatedPanels({ origin }: { origin?: InitiatedOrigin }) {
@@ -25,31 +25,45 @@ function openSchedule(id?: string) {
   else store.openSettings("memory");
 }
 
-function DecisionActions({ busy, onDecide }: { busy: boolean; onDecide: (accept: boolean) => void }) {
+function DecisionActions({ busy, onDecide, onMute }: { busy: boolean; onDecide: (accept: boolean) => void; onMute?: () => void }) {
   const copy = appCopy.conversation.initiated;
   return <ButtonContainer size="sm" justify="end">
+    {onMute && <Button size="sm" variant="ghost" disabled={busy} onClick={onMute}>{copy.dontSuggest}</Button>}
     <Button size="sm" variant="secondary" disabled={busy} onClick={() => onDecide(false)}>{copy.noThanks}</Button>
     <Button size="sm" disabled={busy} onClick={() => onDecide(true)}>{copy.soundsGood}</Button>
   </ButtonContainer>;
 }
 
-async function decideProposal(panel: PatternProposalPanel, candidate: PatternCandidate, accept: boolean) {
+type ProposalDecision = "accepted" | "declined" | "muted";
+
+async function decideProposal(panel: PatternProposalPanel, candidate: PatternCandidate, decision: ProposalDecision) {
   const view = await api<{ revision: number }>("/memory/pattern-proposals");
   await api(`/memory/pattern-proposals/${encodeURIComponent(panel.bundle_id)}`, { method: "POST", body: JSON.stringify({
-    pattern_id: candidate.pattern_id, decision: accept ? "accepted" : "declined", expected_revision: view.revision,
+    pattern_id: candidate.pattern_id, decision, expected_revision: view.revision,
   }) });
 }
 
+function ProposalActions({ panel, candidate }: { panel: PatternProposalPanel; candidate: PatternCandidate }) {
+  const decision = useDecision();
+  const decide = (value: ProposalDecision) => { void decision.run(() => decideProposal(panel, candidate, value),
+    () => useButlerStore.getState().refreshSessionView("general")); };
+  return <DecisionActions busy={decision.busy} onDecide={accept => decide(accept ? "accepted" : "declined")}
+    onMute={candidate.topic?.trim() ? () => decide("muted") : undefined} />;
+}
+
 function Proposal({ panel, candidate }: { panel: PatternProposalPanel; candidate: PatternCandidate }) {
-  return candidate.action.kind === "once" ? <OnceProposal panel={panel} candidate={candidate} />
-    : <ScheduleProposal panel={panel} candidate={{ ...candidate, action: candidate.action }} />;
+  useAppLocale();
+  const copy = appCopy.conversation.initiated;
+  if (candidate.conversation) return <StartedConversation conversation={candidate.conversation} />;
+  if (candidate.state === "muted") return <SettledSuggestion text={copy.mutedTopic(candidate.topic || candidate.action.title)} />;
+  return candidate.action.kind === "schedule" ? <ScheduleProposal panel={panel} candidate={{ ...candidate, action: candidate.action }} />
+    : <OnceProposal panel={panel} candidate={candidate} />;
 }
 
 function ScheduleProposal({ panel, candidate }: { panel: PatternProposalPanel; candidate: PatternCandidate & { action: { kind: "schedule" } } }) {
   useAppLocale();
   const timezone = useButlerStore(state => state.settings.timezone);
   const [next, setNext] = useState<string>();
-  const decision = useDecision();
   const copy = appCopy.conversation.initiated;
   useEffect(() => {
     let alive = true;
@@ -60,8 +74,6 @@ function ScheduleProposal({ panel, candidate }: { panel: PatternProposalPanel; c
     }
     return () => { alive = false; };
   }, [candidate.state, candidate.automation_id]);
-  const decide = (accept: boolean) => { void decision.run(() => decideProposal(panel, candidate, accept),
-    () => useButlerStore.getState().refreshSessionView("general")); };
   const action = initiatedAction(candidate.action.title, candidate.action.schedule, timezone, candidate.state !== "accepted" || Boolean(next), next);
   if (candidate.state !== "pending") return <SettledSuggestion
     text={candidate.state === "accepted" ? copy.created(action) : copy.skipped(action)}
@@ -69,18 +81,23 @@ function ScheduleProposal({ panel, candidate }: { panel: PatternProposalPanel; c
   return <ComposerDecisionPanel placement="conversation" icon={<Clock3 size="lg" />} data-test-class="initiated-proposal"
     title={action} details={[candidate.title, ...(candidate.evidence ? [patternMeta({ ...candidate, evidence: candidate.evidence, id: candidate.pattern_id })] : [])]}
     onOpen={() => openSchedule()}
-    actions={<DecisionActions busy={decision.busy} onDecide={decide} />} />;
+    actions={<ProposalActions panel={panel} candidate={candidate} />} />;
 }
 
 function OnceProposal({ panel, candidate }: { panel: PatternProposalPanel; candidate: PatternCandidate }) {
   useAppLocale();
-  const decision = useDecision();
   const copy = appCopy.conversation.initiated;
-  const decide = (accept: boolean) => { void decision.run(() => decideProposal(panel, candidate, accept),
-    () => useButlerStore.getState().refreshSessionView("general")); };
   if (candidate.state !== "pending") return <SettledSuggestion
     text={candidate.state === "accepted" ? copy.onceAccepted(candidate.action.title) : copy.onceSkipped(candidate.action.title)} />;
-  return <DecisionActions busy={decision.busy} onDecide={decide} />;
+  return <ProposalActions panel={panel} candidate={candidate} />;
+}
+
+function StartedConversation({ conversation }: { conversation: { session_id: string; title: string } }) {
+  const copy = appCopy.conversation.initiated;
+  return <Card interactive padding="sm" data-test-class="initiated-conversation" aria-label={copy.openConversation(conversation.title)}
+    onClick={() => useButlerStore.getState().openSession(conversation.session_id, conversation.title)}>
+    <Inline gap="sm" wrap={false}><MessageSquare size="md" /><Typo.Body as="span" truncate>{conversation.title}</Typo.Body></Inline>
+  </Card>;
 }
 
 function Pause({ panel }: { panel: SchedulePausePanel }) {

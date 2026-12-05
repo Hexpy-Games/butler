@@ -30,6 +30,9 @@ pub(in crate::gateway::application) fn origin(
     ).optional().map_err(AppStorageError::sqlite)?;
     if let Some((kind, payload, quiet)) = stored {
         let mut value: Value = serde_json::from_str(&payload).map_err(super::outbox::json_error)?;
+        if let Some(panel) = value.get_mut("panel") {
+            super::proposal_panel::redact(panel);
+        }
         value["kind"] = json!(kind);
         value["quiet"] = json!(quiet);
         return Ok(Some(value));

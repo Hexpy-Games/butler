@@ -1,6 +1,6 @@
 import { useCallback, useState } from "react";
 import { router, useFocusEffect } from "expo-router";
-import type { LibraryFacets, LibraryKind } from "../../../butler-protocol/src/index.ts";
+import type { LibraryFacets } from "../../../butler-protocol/src/index.ts";
 import { getAppCopy } from "../../../butler-i18n/src/index.ts";
 import { useConversation } from "@/conversation/live";
 import { icons, ListGroup, ListRow } from "@/ds";
@@ -8,8 +8,8 @@ import { useAppLocale } from "@/i18n";
 import { libraryKindParams } from "@/library/libraryItems";
 import { SettingsScreen } from "@/settings/layout";
 
-const kinds: LibraryKind[] = ["scrap", "document", "bookmark", "output"];
-const kindIcons = { scrap: icons.Scrap, document: icons.FileText, bookmark: icons.Bookmark, output: icons.Globe2 };
+const kinds = ["scrap", "artifact", "bookmark"] as const;
+const kindIcons = { scrap: icons.Scrap, artifact: icons.FileText, bookmark: icons.Bookmark };
 
 export default function Library() {
   const app = getAppCopy(useAppLocale());
@@ -22,6 +22,6 @@ export default function Library() {
   }, [client]));
   return <SettingsScreen title={app.library.title}>
     <ListGroup>{kinds.map((k, index) => <ListRow key={k} icon={kindIcons[k]} title={app.library.kinds[k]}
-      meta={counts ? String(counts[index]) : undefined} navigates onPress={() => router.push({ pathname: "/library/[kind]", params: { kind: k } })} />)}</ListGroup>
+      meta={counts ? String(counts[index]) : undefined} navigates onPress={() => router.push(k === "artifact" ? "/library/artifact" : { pathname: "/library/[kind]", params: { kind: k } })} />)}</ListGroup>
   </SettingsScreen>;
 }

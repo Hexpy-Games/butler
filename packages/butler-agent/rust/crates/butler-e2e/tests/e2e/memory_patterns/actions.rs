@@ -162,3 +162,40 @@ async fn delete_records_a_tombstone_and_stale_revision_conflicts() -> Result<(),
     );
     s.finish().await
 }
+
+#[tokio::test]
+async fn muted_topic_reaches_the_next_proposal() -> Result<(), HarnessError> {
+    butler_e2e::gate!();
+    let s = setup("PATTERNS-MUTE").await?;
+    seed(&s, 0, 8)?;
+    enable(&s).await?;
+    let store = run(&s).await?;
+    let bundle = &store["bundles"][0];
+    let path = format!(
+        "/memory/pattern-proposals/{}",
+        bundle["id"].as_str().unwrap()
+    );
+    let response =
+        s.gw.post(
+            &path,
+            json!({
+                "pattern_id":bundle["candidates"][0]["pattern_id"],
+                "decision":"muted",
+                "expected_revision":store["revision"],
+            }),
+        )
+        .await?;
+    assert_eq!(response.status, 200, "{}", response.text);
+
+    seed(&s, 8, 4)?;
+    let after = run(&s).await?;
+    assert_eq!(after["muted_topics"][0]["topic"], "Morning report");
+    assert_eq!(after["bundles"][0]["candidates"][0]["state"], "declined");
+    assert_eq!(after["removed"][0]["reason"], "muted");
+    let calls = requests(&s, "pattern_proposal");
+    assert_eq!(
+        calls.last().unwrap()["context"]["muted_topics"],
+        json!(["Morning report"])
+    );
+    s.finish().await
+}

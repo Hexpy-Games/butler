@@ -66,7 +66,7 @@ echo "arch=$(uname -m)"
 echo "glibc=$(getconf GNU_LIBC_VERSION 2>/dev/null)"
 echo "ptrace=$(cat /proc/sys/kernel/yama/ptrace_scope 2>/dev/null)"
 echo "kill=$(busctl get-property org.freedesktop.login1 /org/freedesktop/login1 org.freedesktop.login1.Manager KillUserProcesses 2>/dev/null)"
-if cd -- {folder} 2>/dev/null; then echo folder=ok; else echo folder=missing; fi
+if mkdir -p -- {folder} 2>/dev/null && cd -- {folder} 2>/dev/null; then echo folder=ok; else echo folder=missing; fi
 "#
             );
             Remote {

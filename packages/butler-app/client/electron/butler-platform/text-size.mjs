@@ -1,5 +1,5 @@
 /** Button centers follow the titlebar height; native button diameter stays constant. */
-export function scaledWindowButtonPosition(factor, base = { x: 20, y: 18 }) {
+export function scaledWindowButtonPosition(factor, base = { x: 20, y: 17 }) {
   return { x: Math.round(base.x * factor), y: Math.round((base.y + 7) * factor - 7) };
 }
 export function positionWindowButtons(window, factor, base) {

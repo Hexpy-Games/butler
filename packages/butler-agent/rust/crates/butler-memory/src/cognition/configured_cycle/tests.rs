@@ -97,3 +97,27 @@ async fn cancellation_after_phase_blocks_next_admission() {
     assert_eq!(result.phases_run, 1);
     std::fs::remove_dir_all(root).unwrap();
 }
+
+// test-category: pure-logic
+#[test]
+fn prunes_cycle_logs_older_than_fourteen_days() {
+    let root = std::env::temp_dir().join(format!("butler-cycle-logs-{}", uuid::Uuid::new_v4()));
+    let paths = CognitionPathEnvironment::default();
+    let logs = paths.cognition_root(&root).join("consolidation/logs");
+    std::fs::create_dir_all(&logs).unwrap();
+    let expired = logs.join("consolidation-cycle-2026-10-01.jsonl");
+    let retained = logs.join("consolidation-cycle-2026-10-02.jsonl");
+    std::fs::write(&expired, b"").unwrap();
+    std::fs::write(&retained, b"").unwrap();
+
+    prune_cycle_logs(
+        &root,
+        &paths,
+        chrono::NaiveDate::from_ymd_opt(2026, 10, 16).unwrap(),
+    )
+    .unwrap();
+
+    assert!(!expired.exists());
+    assert!(retained.exists());
+    std::fs::remove_dir_all(root).unwrap();
+}

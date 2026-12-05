@@ -251,11 +251,8 @@ pub(super) fn ready(candidate: &ProfileCandidateRecord) -> bool {
             && !candidate.sensitive_domain)
 }
 
-pub(super) fn category_allowed(category: &str, mode: ProfilingMode) -> bool {
-    allowed_category(category)
-        && (mode == ProfilingMode::Deep
-            || mode == ProfilingMode::Basic
-                && matches!(category, "communication" | "epistemic_style" | "boundaries"))
+pub(super) fn category_allowed(category: &str, facet: Option<&str>, mode: ProfilingMode) -> bool {
+    allowed_category(category) && mode.allows(category, facet)
 }
 
 pub(super) fn normalize_facet(value: Option<&str>) -> Option<&str> {

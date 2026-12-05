@@ -59,6 +59,26 @@ pub(in crate::host::guided::tools) async fn hand_back_directed(
     }
 }
 
+pub(in crate::host) async fn close_owner(
+    endpoint: &std::sync::Arc<crate::host::ActiveAppEndpoint>,
+    data_root: &std::path::Path,
+    session: &str,
+) {
+    let Some(admin) = AdminClient::for_endpoint(endpoint, data_root).await else {
+        return;
+    };
+    let body = json!({"op":"owner.closed","session":session,"args":{},"schedule_browser":{"headless":true}});
+    let deadline = Instant::now() + Duration::from_secs(2);
+    let _ = admin
+        .request(
+            Method::POST,
+            "/internal/browser/calls",
+            Some(&body),
+            Some(deadline),
+        )
+        .await;
+}
+
 #[derive(Clone)]
 pub(in crate::host::guided::tools) struct Client {
     admin: AdminClient,
@@ -143,7 +163,10 @@ impl Client {
         };
         let mut result = tokio::select! {
             ()=signal.cancelled()=>{
-                let body = json!({"op":"tab.cancel","session":self.session,"tab":tab,"args":{"call_id":call_id}});
+                let mut body = json!({"op":"tab.cancel","session":self.session,"tab":tab,"args":{"call_id":call_id}});
+                if let Some(options) = self.schedule_browser.as_ref().filter(|options| options.headless) {
+                    body["schedule_browser"] = json!(options);
+                }
                 let deadline = Instant::now() + Duration::from_secs(2);
                 let _ = self.admin.request(Method::POST, "/internal/browser/calls", Some(&body), Some(deadline)).await;
                 json!({"status":"unknown","reason":"cancelled"})

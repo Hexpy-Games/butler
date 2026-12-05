@@ -117,12 +117,12 @@ pub(super) fn extractor_prompt(
 
 pub(super) fn instructions(mode: ProfilingMode) -> String {
     let allowed = if mode == ProfilingMode::Basic {
-        "communication, epistemic_style, boundaries"
+        "communication, epistemic_style, boundaries; identity, cares and agency only with the basic facets below"
     } else {
         "identity, cares, values, narrative, agency, epistemic_style, communication, affective_landscape, relationships, aesthetics, boundaries"
     };
     let facets = if mode == ProfilingMode::Basic {
-        "tone_preference, explanation_preference, evidence_preference, correction_style, privacy_rules, consent_required"
+        "tone_preference, explanation_preference, evidence_preference, correction_style, privacy_rules, consent_required, identity.roles, identity.self_descriptions, cares.current_interests, cares.enduring_interests, agency.active_projects"
     } else {
         "identity.self_descriptions, identity.roles, identity.commitments, cares.current_interests, cares.enduring_interests, cares.meaningful_objects, values.explicit_values, values.inferred_values, values.disliked_values, narrative.meaningful_events, narrative.turning_points, narrative.unresolved_threads, agency.goals, agency.active_projects, agency.tensions, agency.avoidance_patterns, epistemic_style.how_the_user_thinks, epistemic_style.evidence_preference, epistemic_style.uncertainty_tolerance, epistemic_style.correction_style, communication.tone_preference, communication.explanation_preference, communication.emotional_mode, affective_landscape.energizers, affective_landscape.frustrations, affective_landscape.comfort_patterns, relationships.important_people_or_groups, relationships.collaboration_preferences, relationships.social_boundaries, aesthetics.taste, aesthetics.anti_taste, aesthetics.quality_sense, boundaries.privacy_rules, boundaries.consent_required, boundaries.sensitive_domains"
     };
@@ -134,11 +134,12 @@ pub(super) fn instructions(mode: ProfilingMode) -> String {
         format!("Allowed categories: {allowed}."),
         format!("Relevant profile facets to consider: {facets}."),
         "For deep mode, explicitly look for current_interests, meaningful_events, values, narrative threads, active projects, and agency signals before general style signals.".into(),
+        "In both modes, capture what the user does and looks after as non-sensitive facets: a job, business or role as roles; topics and hobbies as current_interests or enduring_interests, including animals, pets or plants the user keeps; ongoing records, logs or collections the user keeps as active_projects.".into(),
         "Use facet without the category prefix, for example current_interests, meaningful_events, correction_style, quality_sense, privacy_rules.".into(),
         "Use source_type explicit only when the user directly states a preference, value, boundary, name, goal, or self-description.".into(),
         "Use source_type repeated_observation for repeated behavior across observations.".into(),
         "Use source_type inference only for cautious, low-confidence interpretation.".into(),
-        "For basic mode, do not output sensitive personal content; generalize it into non-sensitive communication, epistemic, or boundary preferences when possible.".into(),
+        "For basic mode, do not output sensitive personal content; generalize it into non-sensitive communication, epistemic, or boundary preferences when possible. In basic mode, output roles, self-descriptions, interests and active projects only when they hold no sensitive material, with sensitive_domain false and sensitivity normal.".into(),
         "Mark sensitive_domain true only when the candidate contains personal sensitive material such as health, private family or romantic relationships, personal finance, religion, political belief, legal identity, exact location, credentials, secrets, or similarly sensitive content.".into(),
         "Do not mark ordinary language, public or broad career roles, collaboration preferences, communication style, technical interests, design taste, project context, or safety/privacy rules as sensitive merely because the category is identity, relationships, boundaries, or values.".into(),
         "Also classify each candidate by layer: stable_disposition, contextual_adaptation, current_attention, or narrative_meaning.".into(),

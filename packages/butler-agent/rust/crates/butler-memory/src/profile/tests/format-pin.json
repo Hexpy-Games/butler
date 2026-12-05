@@ -145,7 +145,7 @@
         "id": "active",
         "version": 1700000000029,
         "mode": "deep",
-        "payload_json": "{\"version\":1700000000029.0,\"mode\":\"deep\",\"updated_at\":\"2023-11-14T22:13:20.000Z\",\"how_to_answer\":[\"Keep answers short\",\"Prefers concise answers\"],\"how_to_collaborate\":[],\"response_hints\":[\"Keep answers short\",\"Prefers concise answers\"],\"current_attention\":[\"Rust migration of Butler\"],\"active_boundaries\":[],\"likely_failure_modes\":[],\"ask_before\":[],\"caution_hints\":[],\"writer_kind\":\"generated\",\"source_entry_ids\":[\"sp_30961fa77d714e31\",\"sp_7c7d79357b92c10d\"]}",
+        "payload_json": "{\"version\":1700000000029.0,\"mode\":\"deep\",\"updated_at\":\"2023-11-14T22:13:20.000Z\",\"how_to_answer\":[\"Keep answers short\",\"Prefers concise answers\"],\"how_to_collaborate\":[],\"response_hints\":[\"Keep answers short\",\"Prefers concise answers\"],\"current_attention\":[],\"about_user\":[\"Interest: Rust migration of Butler (last mentioned 2023-11-14)\"],\"active_boundaries\":[],\"likely_failure_modes\":[],\"ask_before\":[],\"caution_hints\":[],\"writer_kind\":\"generated\",\"source_entry_ids\":[\"sp_30961fa77d714e31\",\"sp_7c7d79357b92c10d\"]}",
         "updated_at": "2023-11-14T22:13:20.000Z"
       }
     ]
@@ -266,7 +266,7 @@
         "id": "active",
         "version": 1700000000062,
         "mode": "deep",
-        "payload_json": "{\"version\":1700000000062.0,\"mode\":\"deep\",\"updated_at\":\"2023-11-14T22:13:20.000Z\",\"how_to_answer\":[\"Detailed answers when explanations are requested\"],\"how_to_collaborate\":[],\"response_hints\":[\"Detailed answers when explanations are requested\"],\"current_attention\":[\"Rust migration of Butler\"],\"active_boundaries\":[\"Do not share private notes\",\"share notes\",\"expose private internals without explicit request\"],\"likely_failure_modes\":[],\"ask_before\":[],\"caution_hints\":[\"Do not share private notes\",\"share notes\",\"expose private internals without explicit request\"],\"writer_kind\":\"generated\",\"source_entry_ids\":[\"sp_7c7d79357b92c10d\",\"sp_96f156e89318da3e\",\"sp_ade3c548ddee3bda\"]}",
+        "payload_json": "{\"version\":1700000000062.0,\"mode\":\"deep\",\"updated_at\":\"2023-11-14T22:13:20.000Z\",\"how_to_answer\":[\"Detailed answers when explanations are requested\"],\"how_to_collaborate\":[],\"response_hints\":[\"Detailed answers when explanations are requested\"],\"current_attention\":[],\"about_user\":[\"Interest: Rust migration of Butler (last mentioned 2023-11-14)\"],\"active_boundaries\":[\"Do not share private notes\",\"share notes\",\"expose private internals without explicit request\"],\"likely_failure_modes\":[],\"ask_before\":[],\"caution_hints\":[\"Do not share private notes\",\"share notes\",\"expose private internals without explicit request\"],\"writer_kind\":\"generated\",\"source_entry_ids\":[\"sp_7c7d79357b92c10d\",\"sp_96f156e89318da3e\",\"sp_ade3c548ddee3bda\"]}",
         "updated_at": "2023-11-14T22:13:20.000Z"
       }
     ]
@@ -473,7 +473,7 @@
         "id": "active",
         "version": 1700000000068,
         "mode": "deep",
-        "payload_json": "{\"version\":1700000000068.0,\"mode\":\"deep\",\"updated_at\":\"2023-11-14T22:13:20.000Z\",\"how_to_answer\":[\"Detailed answers when explanations are requested\"],\"how_to_collaborate\":[],\"response_hints\":[\"Detailed answers when explanations are requested\"],\"current_attention\":[\"Rust migration of Butler\"],\"active_boundaries\":[\"Do not share private notes\",\"share notes\",\"expose private internals without explicit request\"],\"likely_failure_modes\":[],\"ask_before\":[],\"caution_hints\":[\"Do not share private notes\",\"share notes\",\"expose private internals without explicit request\"],\"writer_kind\":\"generated\",\"source_entry_ids\":[\"sp_7c7d79357b92c10d\",\"sp_96f156e89318da3e\",\"sp_ade3c548ddee3bda\"]}",
+        "payload_json": "{\"version\":1700000000068.0,\"mode\":\"deep\",\"updated_at\":\"2023-11-14T22:13:20.000Z\",\"how_to_answer\":[\"Detailed answers when explanations are requested\"],\"how_to_collaborate\":[],\"response_hints\":[\"Detailed answers when explanations are requested\"],\"current_attention\":[],\"about_user\":[\"Interest: Rust migration of Butler (last mentioned 2023-11-14)\"],\"active_boundaries\":[\"Do not share private notes\",\"share notes\",\"expose private internals without explicit request\"],\"likely_failure_modes\":[],\"ask_before\":[],\"caution_hints\":[\"Do not share private notes\",\"share notes\",\"expose private internals without explicit request\"],\"writer_kind\":\"generated\",\"source_entry_ids\":[\"sp_7c7d79357b92c10d\",\"sp_96f156e89318da3e\",\"sp_ade3c548ddee3bda\"]}",
         "updated_at": "2023-11-14T22:13:20.000Z"
       }
     ]
@@ -714,7 +714,7 @@
         "id": "active",
         "version": 1700000000074,
         "mode": "deep",
-        "payload_json": "{\"version\":1700000000074.0,\"mode\":\"deep\",\"updated_at\":\"2023-11-14T22:13:20.000Z\",\"how_to_answer\":[\"Detailed answers when explanations are requested\"],\"how_to_collaborate\":[\"Values polished UI\"],\"response_hints\":[\"Detailed answers when explanations are requested\"],\"current_attention\":[\"Rust migration of Butler\"],\"active_boundaries\":[\"Do not share private notes\",\"share notes\",\"expose private internals without explicit request\"],\"likely_failure_modes\":[],\"ask_before\":[],\"caution_hints\":[\"Do not share private notes\",\"share notes\",\"expose private internals without explicit request\"],\"writer_kind\":\"generated\",\"source_entry_ids\":[\"sp_7c7d79357b92c10d\",\"sp_96f156e89318da3e\",\"sp_ade3c548ddee3bda\",\"sp_f5ce1d65e23d601d\"]}",
+        "payload_json": "{\"version\":1700000000074.0,\"mode\":\"deep\",\"updated_at\":\"2023-11-14T22:13:20.000Z\",\"how_to_answer\":[\"Detailed answers when explanations are requested\"],\"how_to_collaborate\":[\"Values polished UI\"],\"response_hints\":[\"Detailed answers when explanations are requested\"],\"current_attention\":[],\"about_user\":[\"Interest: Rust migration of Butler (last mentioned 2023-11-14)\"],\"active_boundaries\":[\"Do not share private notes\",\"share notes\",\"expose private internals without explicit request\"],\"likely_failure_modes\":[],\"ask_before\":[],\"caution_hints\":[\"Do not share private notes\",\"share notes\",\"expose private internals without explicit request\"],\"writer_kind\":\"generated\",\"source_entry_ids\":[\"sp_7c7d79357b92c10d\",\"sp_96f156e89318da3e\",\"sp_ade3c548ddee3bda\",\"sp_f5ce1d65e23d601d\"]}",
         "updated_at": "2023-11-14T22:13:20.000Z"
       }
     ]
@@ -758,8 +758,9 @@
     "response_hints": [
       "Detailed answers when explanations are requested"
     ],
-    "current_attention": [
-      "Rust migration of Butler"
+    "current_attention": [],
+    "about_user": [
+      "Interest: Rust migration of Butler (last mentioned 2023-11-14)"
     ],
     "active_boundaries": [
       "Do not share private notes",

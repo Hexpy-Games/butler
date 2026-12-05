@@ -21,6 +21,7 @@ pub(super) fn prompt(
         "how_to_collaborate": head(&profile.how_to_collaborate, 8),
         "response_hints": head(&profile.response_hints, 8),
         "current_attention": if project.is_some() { &[][..] } else { head(&profile.current_attention, 10) },
+        "about_user": if project.is_some() { &[][..] } else { head(&profile.about_user, 6) },
         "active_boundaries": head(&profile.active_boundaries, 8),
         "likely_failure_modes": head(&profile.likely_failure_modes, 6),
     }));

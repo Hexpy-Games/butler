@@ -10,7 +10,7 @@ import {
 import { openLibraryItem } from "../browser/LibraryItemCard";
 import { libraryImageSource, librarySnapshot, type LibraryItem } from "../browser/libraryStore";
 import { useLibraryGroups, useLibraryTags } from "./libraryApi";
-import { deleteItem, fileItems, hasWebSource, itemMeta, renameItem, safeHost, tagItems } from "./libraryActions";
+import { deleteItem, fileItems, hasWebSource, renameItem, safeHost, tagItems } from "./libraryActions";
 import { useLibraryDialogs } from "./libraryDialogs";
 import { libraryParent, openLibrary, useLibraryNames } from "./libraryNav";
 
@@ -80,7 +80,7 @@ export function LibraryDetail({ view, onAttach }: { view: LibraryView; onAttach:
               removeLabel={copy.removeTag} createLabel={copy.createTag} /></Field>
           <MetaList items={[
             ...(hasWebSource(item) ? [{ label: copy.source, value: item.site ?? safeHost(item.url) }] : []),
-            { label: copy.saved, value: itemMeta(item).split(" · ").pop() ?? "" },
+            { label: copy.saved, value: new Date(item.capturedAt).toLocaleDateString(document.documentElement.lang) },
             ...(item.snapshot ? [{ label: copy.size, value: `${Math.round(item.snapshot.width)} × ${Math.round(item.snapshot.height)}` }] : []),
           ]} />
           <ButtonContainer size="sm">

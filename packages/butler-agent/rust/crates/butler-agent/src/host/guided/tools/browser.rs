@@ -4,7 +4,7 @@ mod compact;
 pub(super) use compact::TabView;
 mod authority;
 pub(super) use assets::lookup_assets;
-pub(super) mod client;
+pub(in crate::host) mod client;
 mod devtools;
 mod dialog;
 mod effect;

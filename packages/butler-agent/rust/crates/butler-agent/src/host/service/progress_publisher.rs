@@ -103,6 +103,12 @@ impl ProgressPublisher {
     }
 
     async fn publish_session(&self, events: &[CommittedProgressEvent]) -> (usize, usize) {
+        if events[0].destination.transport == butler_turn::btcc::BACKGROUND_TRANSPORT {
+            let ids = events.iter().map(|event| event.event_id.clone()).collect();
+            let count = events.len();
+            let published = self.repository.mark_published_batch(ids).await.is_ok();
+            return (count, if published { count } else { 0 });
+        }
         let mut deliveries = Vec::new();
         let mut attempted = 0;
         for event in events {

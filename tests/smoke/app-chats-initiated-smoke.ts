@@ -8,7 +8,7 @@ import { getAppCopy } from "../../packages/butler-i18n/src";
 import { initiatedMessage, installInitiatedGateway, session } from "../support/initiated-fixtures";
 import { HARNESS_SS03_SUMMARY } from "../../packages/butler-app/client/ui/src/app/fixtures";
 import { launchSmokeBrowser } from "../support/smoke-browser";
-import { proposalDecisions, pauseDecisions } from "../support/initiated-decisions";
+import { proposalDecisions, pauseDecisions, routedDecisions } from "../support/initiated-decisions";
 import { probeFocusRingFrames } from "../support/focus-ring-clipping";
 
 const output = process.env.BUTLER_INITIATED_CAPTURES;
@@ -34,19 +34,28 @@ try {
     const firstAction = language === "ko" ? "예약 작업 · 매일 오전 7:50 · 환율·미국 증시 정리 · 10월 27일부터 · 대화로 받아요"
       : "Schedule · Daily at 7:50 AM · 환율·미국 증시 정리 · From Oct 27 · In Chats";
     await panels.first().getByText(firstAction, { exact: true }).waitFor();
+    await panels.first().getByRole("button", { name: labels.dontSuggest, exact: true }).waitFor();
+    assert.deepEqual(await panels.nth(0).locator("button").allTextContents(), [labels.dontSuggest, labels.noThanks, labels.soundsGood]);
+    assert.deepEqual(await panels.nth(1).locator("button").allTextContents(), [labels.noThanks, labels.soundsGood]);
     for (const panel of await panels.all()) {
-      assert.deepEqual(await panel.locator("button").allTextContents(), [labels.noThanks, labels.soundsGood]);
       const geometry = await panel.evaluate(node => {
         const action = node.querySelector('[data-slot="composer-decision-actions"]')!;
         const buttons = action.querySelectorAll("button");
         const subject = node.closest('[data-test-class="message-body"]')!;
         const card = node.closest('[data-slot="card"]')!;
         const bubble = subject.querySelector('[data-test-class="assistant-bubble"]')!;
-        return { buttonRight: buttons[1].getBoundingClientRect().right, actionRight: action.getBoundingClientRect().right - parseFloat(getComputedStyle(action).paddingRight),
+        const actionBox = action.getBoundingClientRect();
+        const actionRight = actionBox.right - parseFloat(getComputedStyle(action).paddingRight);
+        return { buttonRight: buttons[buttons.length - 1].getBoundingClientRect().right, actionRight,
+          buttonsInside: [...buttons].every(button => {
+            const rect = button.getBoundingClientRect();
+            return rect.left >= actionBox.left - 1 && rect.right <= actionRight + 1;
+          }),
           left: card.getBoundingClientRect().left, bubbleLeft: bubble.getBoundingClientRect().left,
           width: card.getBoundingClientRect().width, max: Math.min(440, node.closest("article")!.getBoundingClientRect().width * .9) };
       });
       assert(Math.abs(geometry.buttonRight - geometry.actionRight) < 1, "actions align right");
+      assert(geometry.buttonsInside, "buttons stay inside the actions box");
       assert(Math.abs(geometry.left - geometry.bubbleLeft) < 1, "panel aligns to bubble");
       assert(geometry.width <= geometry.max + .5, "panel respects bubble cap");
       for (const button of await panel.getByRole("button").all()) assert.deepEqual(await probeFocusRingFrames(page, () => button.focus()), []);
@@ -54,6 +63,8 @@ try {
     await capture(page, panels, "proposal-pending", "먼저 제안한 예약 작업 두 개 · 처리 전", language, theme, width);
     const captureDecision = (region: Locator, name: string, caption: string) => capture(page, region, name, caption, language, theme, width);
     await proposalDecisions(page, gateway, language, captureDecision);
+    await routedDecisions(page, gateway, captureDecision, language);
+    await gateway.showView(session([]));
     if (language === "en") {
       await gateway.approval();
       await page.getByText("Weekdays at 7:50 AM", { exact: true }).waitFor();

@@ -77,6 +77,8 @@ impl AppSettingsMutation {
         let writes_config = patch.contains_key("update_previews")
             || [
                 "proactive_level",
+                "proactive_research_enabled",
+                "proactive_research_browser",
                 "quiet_hours_start",
                 "quiet_hours_end",
                 "chats_intro_seen",
@@ -133,6 +135,8 @@ impl AppSettingsMutation {
         self.apply_profile_and_channel(patch, root).await?;
         if [
             "proactive_level",
+            "proactive_research_enabled",
+            "proactive_research_browser",
             "quiet_hours_start",
             "quiet_hours_end",
             "chats_intro_seen",

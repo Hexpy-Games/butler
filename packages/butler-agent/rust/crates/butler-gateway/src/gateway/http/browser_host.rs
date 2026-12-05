@@ -23,7 +23,7 @@ mod usage;
 use super::{Client, HttpError, HttpState};
 use axum::{
     body::Body,
-    http::{Method, Request, StatusCode},
+    http::{HeaderValue, Method, Request, StatusCode},
     response::{
         Response,
         sse::{Event, KeepAlive, Sse},
@@ -250,9 +250,10 @@ async fn attach(
     rotated: tokio_util::sync::CancellationToken,
     headers: &axum::http::HeaderMap,
 ) -> Result<Response, HttpError> {
-    if super::content::port(&state).is_none() {
+    let Some(origin) = signed_in::content_origin(&state) else {
         return Err(error(403, "browser_host_forbidden"));
-    }
+    };
+    let origin = HeaderValue::from_str(&origin).map_err(|_| HttpError::Internal)?;
     let launch = hidden::launch_of(headers);
     let launch = launch.as_deref();
     let (sender, receiver) = mpsc::channel(channel_frames());
@@ -315,9 +316,13 @@ async fn attach(
         },
     );
     use axum::response::IntoResponse;
-    Ok(Sse::new(stream)
+    let mut response = Sse::new(stream)
         .keep_alive(KeepAlive::new().interval(Duration::from_secs(60)))
-        .into_response())
+        .into_response();
+    response
+        .headers_mut()
+        .insert("x-butler-content-origin", origin);
+    Ok(response)
 }
 async fn call(state: Arc<HttpState>, request: Request<Body>) -> Result<Response, HttpError> {
     let mut args = read_json(request).await?;

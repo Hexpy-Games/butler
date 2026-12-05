@@ -266,6 +266,7 @@ interface ConversationCopy {
     viewWork: string; needsApproval: string;
     workFailed: (state: "retrying" | "failed" | undefined, reasonCode: string | undefined) => string;
     noThanks: string; soundsGood: string;
+    dontSuggest: string; mutedTopic: (topic: string) => string; openConversation: (title: string) => string;
     created: (action: string) => string; skipped: (action: string) => string;
     onceAccepted: (title: string) => string; onceSkipped: (title: string) => string;
     continuing: (action: string) => string; paused: (action: string) => string;
@@ -406,7 +407,8 @@ export interface LibraryGroupWords {
 
 /** Library (`library.*`): the 서랍 main screen, kind views, groups, tags, filters, the scrap detail and drops. */
 export interface LibraryCopy {
-  title: string; search: string; kinds: { all: string; scrap: string; document: string; bookmark: string; output: string };
+  title: string; search: string; kinds: { all: string; scrap: string; artifact: string; document: string; bookmark: string; output: string };
+  type: string; session: string; types: { document: string; image: string; video: string; page: string; other: string };
   kindLabel: string; viewAll: string; groups: { scrap: LibraryGroupWords; bookmark: LibraryGroupWords }; empty: string; noItems: string;
   noMatches: string; clearFilters: string; clearAll: string; loadMore: string; failed: string; open: string; rename: string; editTags: string;
   name: string; tags: string; addTag: string; createTag: (name: string) => string; removeTag: (name: string) => string; manageTags: string;
@@ -593,7 +595,8 @@ export interface AppCopy {
   library: LibraryCopy;
   documents: { title: string; saved: string; editing: string; edited: string; restore: string;
     versions: string; current: string; me: string; butler: string; export: string; markdown: string; pdf: string; moreActions: string; exportMarkdown: string; exportPdf: string;
-    bold: string; heading: string; list: string; addBlock: string; format: string; originalChat: string };
+    bold: string; heading: string; list: string; addBlock: string; format: string; originalChat: string;
+    deleted: string; deletedNotice: string; saveAsNew: string };
   projectSignpost: {
     evidenceCount: (count: number) => string;
     importantMaterials: string; projectDocuments: string; selectedDay: string; calculation: string;
@@ -1672,8 +1675,8 @@ export interface AppCopy {
       downloadMeta: string; downloadedBytes: string; cancelled: string;
     };
     updateErrors: Record<"download" | "damaged" | "incompatible" | "storage" | "apply" | "generic", string>;
-    pageSections: Record<"commandIsolation" | "allowedFolders" | "mail" | "connectorRules" | "noticedPatterns" | "instructions" | "chatMemory" | "profileMemory" | "projectMemory" | "fullReset" | "languageRegion" | "conversationInput" | "notifications" | "notificationPermission" | "appBehavior" | "searchProvider" | "searchBehavior" | "theme" | "sidebar" | "homeScreen" | "conversation" | "messageBox" | "accessibility" | "profile" | "responseStyle" | "learning" | "import" | "butlerModel" | "backupModels" | "imageModels" | "savedKeys" | "connectedAccounts" | "memoryCleanup" | "permissions" | "defaultPermission" | "workerProfiles" | "connection" | "projects" | "diagnostics" | "appInfo" | "developer" | "remoteAccess" | "allowedHosts" | "grants" | "signIns" | "browserImport" | "agentImport" | "paymentMethods" | "profiles" | "purchaseSites" | "hooks" | "mcpServers" | "updateVersions" | "updateChannel" | "browsing" | "systemEvents" | "archived" | "modelProvider" | "coreSkills" | "userSkills" | "projectSkills", string>;
-    pageSectionDescriptions: Record<"allowedFolders" | "noticedPatterns" | "instructions" | "chatMemory" | "memoryCleanup" | "profileMemory" | "projectMemory" | "notificationPermission" | "searchProvider" | "searchBehavior" | "sidebar" | "homeScreen" | "conversation" | "messageBox" | "learning" | "grants", string>;
+    pageSections: Record<"commandIsolation" | "allowedFolders" | "mail" | "connectorRules" | "noticedPatterns" | "lessons" | "instructions" | "chatMemory" | "profileMemory" | "projectMemory" | "fullReset" | "languageRegion" | "conversationInput" | "notifications" | "notificationPermission" | "appBehavior" | "searchProvider" | "searchBehavior" | "theme" | "sidebar" | "homeScreen" | "conversation" | "messageBox" | "accessibility" | "profile" | "responseStyle" | "learning" | "import" | "butlerModel" | "backupModels" | "imageModels" | "savedKeys" | "connectedAccounts" | "memoryCleanup" | "permissions" | "defaultPermission" | "workerProfiles" | "connection" | "projects" | "diagnostics" | "appInfo" | "developer" | "remoteAccess" | "allowedHosts" | "grants" | "signIns" | "browserImport" | "agentImport" | "paymentMethods" | "profiles" | "purchaseSites" | "hooks" | "mcpServers" | "updateVersions" | "updateChannel" | "browsing" | "systemEvents" | "archived" | "modelProvider" | "coreSkills" | "userSkills" | "projectSkills", string>;
+    pageSectionDescriptions: Record<"allowedFolders" | "noticedPatterns" | "lessons" | "instructions" | "chatMemory" | "memoryCleanup" | "profileMemory" | "projectMemory" | "notificationPermission" | "searchProvider" | "searchBehavior" | "sidebar" | "homeScreen" | "conversation" | "messageBox" | "learning" | "grants", string>;
     /** The Models page's Advanced section: its header and the disclosure row that reveals its settings. */
     allowedFolders: Record<"add" | "remove" | "empty" | "refused", string>;
     grants: {
@@ -1705,11 +1708,15 @@ export interface AppCopy {
       linkLabel: string; linkDescription: string; linkOpen: string; linkOpenLabel: string;
       freeSpace: string; project: string; none: string; profileBuildingOff: string;
       notMeasured: string; unavailable: string; noProjects: string; allChats: string;
+      lessonsEmpty: string; lessonsInUse: string; deleteLessonTitle: string; deleteLessonBody: string;
       patternsEmpty: string; deletePatternTitle: string; deletePatternBody: string; patternDeleted: string;
       patternDays: (n: number) => string; patternWeeks: (n: number) => string; patternMonths: (n: number) => string;
       patternCount: (n: number) => string;
       proactiveLevel: string; proactiveDescription: string; proactiveOff: string; proactiveSometimes: string; proactiveOften: string;
       quietHours: string; quietHoursDescription: string; quietHoursStart: string; quietHoursEnd: string;
+      researchAhead: string; researchAheadDescription: string; researchBrowser: string; researchBrowserDescription: string;
+      researchNeedsProactive: string; browserNeedsResearch: string; mutedTopics: string; unmute: string;
+      unmuteTopic: (topic: string) => string; unmuteFailed: string;
       deleting: string; instructionsEmpty: string; deleteInstructionTitle: string;
       chatsKept: string; instructionDeleted: string; deleteFailed: string;
       freeWaiting: string; nothingToFree: string; inUse: string;

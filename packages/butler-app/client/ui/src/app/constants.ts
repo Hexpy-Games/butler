@@ -33,6 +33,8 @@ export const EMPTY_SETTINGS: SettingsView = {
   reasoning_effort: "medium",
   recall_mode: "accurate",
   recall_judge_model: "default",
+  proactive_research_enabled: true,
+  proactive_research_browser: true,
   proactive_level: "sometimes",
   quiet_hours_start: "22:00",
   quiet_hours_end: "07:00",

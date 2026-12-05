@@ -1,4 +1,5 @@
 //! Library commands and indexed reads on the existing App SQLite owner lane.
+mod artifact;
 mod blocks;
 mod groups;
 mod item;
@@ -77,10 +78,7 @@ pub enum AppLibraryCommand {
     DeleteTag {
         name: String,
     },
-    Facets {
-        kind: String,
-        group: Option<String>,
-    },
+    Facets(AppLibraryQuery),
 }
 impl AppApplication {
     pub(super) fn library_owned(&self, command: AppLibraryCommand) -> ApplicationFuture<Value> {
@@ -117,9 +115,7 @@ impl AppApplication {
             C::Tags => self.library_read(tags::list),
             C::RenameTag { from, to } => self.library_write(move |db| tags::rename(db, &from, &to)),
             C::DeleteTag { name } => self.library_write(move |db| tags::delete(db, &name)),
-            C::Facets { kind, group } => {
-                self.library_read(move |db| tags::facets(db, &kind, group.as_deref()))
-            }
+            C::Facets(query) => self.library_read(move |db| tags::facets(db, &query)),
         }
     }
     fn library_read<F>(&self, operation: F) -> ApplicationFuture<Value>

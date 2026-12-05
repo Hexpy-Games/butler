@@ -1,3 +1,4 @@
+use butler_gateway::gateway::AppMemoryCommand::{DeleteLesson, Lessons, LessonsExport};
 use butler_gateway::gateway::{
     AppIdentityClock, AppMemoryCommand, AppMemoryPort, ApplicationFuture, GatewayApplicationError,
     MemoryEventSink,
@@ -9,6 +10,7 @@ use butler_memory::{
 mod actions;
 mod consolidation;
 mod instructions;
+mod lessons;
 mod patterns;
 mod resets;
 use serde_json::{Value, json};
@@ -90,10 +92,13 @@ impl AppMemoryManagement {
                 Ok(json!({"ok":true}))
             }
             AppMemoryCommand::Instructions => self.list_instructions().await,
+            AppMemoryCommand::LessonsDigest => self.lessons_digest().await,
+            cmd @ (Lessons | LessonsExport | DeleteLesson { .. }) => self.lesson_command(cmd).await,
             command @ (AppMemoryCommand::Patterns
             | AppMemoryCommand::PatternProposals
             | AppMemoryCommand::DeletePattern { .. }
-            | AppMemoryCommand::DecidePattern { .. }) => {
+            | AppMemoryCommand::DecidePattern { .. }
+            | AppMemoryCommand::UnmuteTopic { .. }) => {
                 self.pattern_command(command, sink, cancellation).await
             }
             command @ (AppMemoryCommand::RememberInstruction { .. }

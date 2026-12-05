@@ -1,4 +1,3 @@
-import { faviconSrc } from "@/app/favicons.ts";
 import { useEffect } from "react";
 import {
   Button,
@@ -20,6 +19,8 @@ import type { FirstRunFlow } from "./useFirstRunFlow";
 
 /** Opens the Butler user manual's first-run page in the system browser. */
 export const FIRST_RUN_GUIDE_URL = "https://butler.hexpy.games/help/getting-started/first-run/";
+/** The guide site's icon, shipped in the app so first run needs no network fetch for it. */
+export const FIRST_RUN_GUIDE_ICON = "/site-icons/butler.hexpy.games.svg";
 
 /** Welcome: introduction, interface language and the start action. */
 export function FirstRunWelcome({ flow }: { flow: FirstRunFlow }) {
@@ -68,7 +69,7 @@ export function FirstRunWelcome({ flow }: { flow: FirstRunFlow }) {
             <Inline gap="sm" justify="center" cross="center">
               <PreparationLine flow={flow} />
               <Typo.Caption tone="tertiary" aria-hidden="true">·</Typo.Caption>
-              <Typo.Caption as="span"><InlineReference kind="external" href={FIRST_RUN_GUIDE_URL} iconSrc={faviconSrc(FIRST_RUN_GUIDE_URL)}>{copy.learnMore}</InlineReference></Typo.Caption>
+              <Typo.Caption as="span"><InlineReference kind="external" href={FIRST_RUN_GUIDE_URL} iconSrc={FIRST_RUN_GUIDE_ICON}>{copy.learnMore}</InlineReference></Typo.Caption>
             </Inline>
           </>}
         </Stack>

@@ -60,13 +60,13 @@ pub(super) struct Invocation<'a> {
 }
 
 /// Whether the loop runs another iteration or has its result.
-enum Step {
+pub(super) enum Step {
     Continue,
     Finished(Box<AgentLoopResult>),
 }
 
 impl Step {
-    fn finished(result: AgentLoopResult) -> Self {
+    pub(super) fn finished(result: AgentLoopResult) -> Self {
         Self::Finished(Box::new(result))
     }
 }
@@ -126,6 +126,11 @@ pub(super) async fn run(mut input: Invocation<'_>) -> Result<AgentLoopResult, Ag
     };
     timing.mark("context_begun");
     loop {
+        if let Some(Step::Finished(result)) =
+            super::run_limits::before_request(&input, &mut state, &prepared).await?
+        {
+            return Ok(*result);
+        }
         let step = match run_iteration(&input, &mut state, &prepared, context.as_ref()).await {
             Err(AgentLoopError::Propagate(error))
                 if error.code() == "turn_continuation_budget_exhausted" =>

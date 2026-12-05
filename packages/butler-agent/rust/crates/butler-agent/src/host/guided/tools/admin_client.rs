@@ -16,11 +16,15 @@ pub(super) struct AdminClient {
 
 impl AdminClient {
     pub(super) async fn new(owner: &GuidedTools) -> Option<Self> {
-        let endpoint = owner.app_endpoint.snapshot()?;
-        let path = owner
-            .binding
-            .butler_data
-            .join(butler_platform::data_paths::LOCAL_ADMIN);
+        Self::for_endpoint(&owner.app_endpoint, &owner.binding.butler_data).await
+    }
+
+    pub(super) async fn for_endpoint(
+        active: &std::sync::Arc<ActiveAppEndpoint>,
+        data_root: &std::path::Path,
+    ) -> Option<Self> {
+        let endpoint = active.snapshot()?;
+        let path = data_root.join(butler_platform::data_paths::LOCAL_ADMIN);
         let admin = tokio::task::spawn_blocking(move || {
             let file = butler_platform::secure_fs::open_read_no_follow(&path)?;
             serde_json::from_reader::<_, Value>(file).map_err(std::io::Error::other)
@@ -30,7 +34,7 @@ impl AdminClient {
         .ok()?;
         endpoint.local_auth.token()?;
         Some(Self {
-            endpoint: owner.app_endpoint.clone(),
+            endpoint: active.clone(),
             admin: admin["secret"].as_str()?.into(),
         })
     }

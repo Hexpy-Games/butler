@@ -205,6 +205,7 @@ impl AppGatewayLifecycle {
             &self.installation,
             app_config,
             AppServerOwners {
+                endpoint: self.endpoint.clone(),
                 queue: self.queue.clone(),
                 writer: self.writer.clone(),
                 receipt: self.readiness.clone(),

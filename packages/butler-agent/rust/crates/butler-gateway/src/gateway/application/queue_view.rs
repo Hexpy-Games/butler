@@ -10,7 +10,7 @@ use crate::gateway::{
     MessageFileRef, QueueState, QueuedMessageRecord, SessionControlState, SessionQueueView,
 };
 
-pub(super) const VISIBLE: &str = "NOT EXISTS (SELECT 1 FROM app_initiated_messages ci WHERE ci.message_id=session_queued_messages.client_message_id AND ci.kind='canon_step')";
+pub(super) const VISIBLE: &str = "NOT EXISTS (SELECT 1 FROM app_initiated_messages ci WHERE ci.message_id=session_queued_messages.client_message_id AND ci.kind IN ('canon_step','pattern_run'))";
 
 pub(super) fn list(
     connection: &Connection,
