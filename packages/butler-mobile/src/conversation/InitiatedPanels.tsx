@@ -24,15 +24,15 @@ export function InitiatedPanels({ initiated, onReload }: { initiated?: Conversat
 
 function DecisionActions({ busy, onDecide, onMute }: { busy: boolean; onDecide: (accept: boolean) => void; onMute?: () => void }) {
   const copy = getAppCopy(useAppLocale()).conversation.initiated;
+  const pair = <ButtonGroup layout="pair">
+    <Button variant="secondary" label={copy.noThanks} disabled={busy} onPress={() => onDecide(false)} />
+    <Button label={copy.soundsGood} disabled={busy} onPress={() => onDecide(true)} />
+  </ButtonGroup>;
   if (onMute) return <ButtonGroup>
-    <Button label={copy.soundsGood} disabled={busy} onPress={() => onDecide(true)} />
-    <Button variant="secondary" label={copy.noThanks} disabled={busy} onPress={() => onDecide(false)} />
     <Button variant="ghost" label={copy.dontSuggest} disabled={busy} onPress={onMute} />
+    {pair}
   </ButtonGroup>;
-  return <ButtonGroup layout="pair">
-    <Button variant="secondary" label={copy.noThanks} disabled={busy} onPress={() => onDecide(false)} />
-    <Button label={copy.soundsGood} disabled={busy} onPress={() => onDecide(true)} />
-  </ButtonGroup>;
+  return pair;
 }
 
 function useDecision(onReload?: () => void) {
