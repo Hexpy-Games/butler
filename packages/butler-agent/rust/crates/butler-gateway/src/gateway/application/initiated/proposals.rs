@@ -155,10 +155,12 @@ impl AppApplication {
         };
         self.update_proposal_panel(bundle_id.clone(), pattern_id.clone(), change)
             .await?;
-        if here {
-            let turn = self
-                .run_suggestion(&bundle_id, &pattern_id, candidate)
-                .await?;
+        if here
+            && let Some(prompt) = candidate["action"]["prompt"]
+                .as_str()
+                .filter(|p| !p.trim().is_empty())
+        {
+            let turn = self.run_suggestion(&bundle_id, &pattern_id, prompt).await?;
             response["turn_id"] = json!(turn);
         }
         Ok(response)
@@ -169,13 +171,8 @@ impl AppApplication {
         &self,
         bundle: &str,
         key: &str,
-        candidate: &Value,
+        prompt: &str,
     ) -> Result<Option<String>, GatewayApplicationError> {
-        let prompt = candidate["action"]["prompt"]
-            .as_str()
-            .filter(|p| !p.trim().is_empty())
-            .or_else(|| candidate["message"].as_str())
-            .unwrap_or_default();
         let sent = self
             .send_message(crate::gateway::SendMessageCommand {
                 chat_id: "general".into(),
@@ -283,11 +280,11 @@ async fn candidate<'a>(
         .find(|c| c["pattern_id"] == pattern)
         .ok_or_else(|| public(404, "pattern_not_found", "Pattern not found."))?;
     let source = format!("pattern-bundle:{bundle}");
-    let posted: bool = app
+    let researching: bool = app
         .storage
-        .execute(move |db| {
+        .read(move |db| {
             db.query_row(
-                "SELECT EXISTS(SELECT 1 FROM app_initiated_messages WHERE source_key=?1 AND state='posted')",
+                "SELECT EXISTS(SELECT 1 FROM app_initiated_messages WHERE source_key=?1 AND state='researching')",
                 [&source],
                 |row| row.get(0),
             )
@@ -295,7 +292,8 @@ async fn candidate<'a>(
         })
         .await
         .map_err(app_error)?;
-    if !posted || view["revision"].as_u64() != Some(revision) || candidate["state"] != "pending" {
+    if researching || view["revision"].as_u64() != Some(revision) || candidate["state"] != "pending"
+    {
         return Err(public(
             409,
             "pattern_conflict",
