@@ -18,6 +18,7 @@ butler-core = { path = "../butler-core" }
 butler-platform = { path = "../butler-platform" }
 butler-turn = { path = "../butler-turn" }
 butler-models = { path = "../butler-models" }
+butler-vault = { path = "../butler-vault" }
 arrow-array.workspace = true
 arrow-schema.workspace = true
 base64.workspace = true

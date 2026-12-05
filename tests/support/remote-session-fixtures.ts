@@ -86,7 +86,7 @@ export async function installRemoteSessionGateway(page: Page, language: "ko" | "
     const ok = (data: unknown, status = 200) => route.fulfill({ status, json: { protocol_version: "butler.app.v1", data } });
     if (path === "/") return route.fulfill({ contentType: "text/html", body: readFileSync(join(root, "index.html"), "utf8") });
     if (path === "/computers") return ok({ computers: fake.computers ? [
-      remoteComputer, unreachableComputer, { ...unconfiguredComputer, ai_connected: false },
+      remoteComputer, unreachableComputer, { ...unconfiguredComputer, ai_connected: false, model_source: "none" },
     ] : [], main_model: "key" });
     if (path.startsWith("/computers/") && path.endsWith("/connection")) return ok(computersFocusResponse(path));
     if (path === `/computers/${remoteComputer.id}/reconnect` && method === "POST") {

@@ -52,8 +52,8 @@ pub(super) async fn probe(
     })?;
     if !platform.folder_ok {
         return Err(remote_error(
-            "computer_folder_missing",
-            "The work folder does not exist.",
+            "computer_folder_unavailable",
+            "The work folder could not be created.",
         ));
     }
     Ok(platform)

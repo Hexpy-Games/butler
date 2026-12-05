@@ -312,7 +312,11 @@ impl PromptAssembler {
             };
             live.push(section(
                 &id,
-                "Active Feedback Buffer",
+                if feedback.scope_kind == "user" {
+                    "What I learned from past work"
+                } else {
+                    "What I learned in this project"
+                },
                 feedback.content,
                 "live_configuration",
                 "recent_feedback",

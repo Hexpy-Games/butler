@@ -55,7 +55,7 @@ export function addFailure(code: string | undefined, line?: number): ComputerFie
     ["computer_name_invalid", { field: "name", message: copy.nameInvalid }],
     ["computer_port_invalid", { field: "port", message: copy.portInvalid }],
     ["computer_key_file_invalid", { field: "keyFile", message: copy.keyFileInvalid }],
-    ["computer_folder_missing", { field: "folder", message: copy.folderMissing }],
+    ["computer_folder_unavailable", { field: "folder", message: copy.folderInvalid }],
     ["computer_folder_required", { field: "folder", message: copy.folderInvalid }],
     ["project_folder_unsafe", { field: "folder", message: copy.homeFolder }],
     ["computer_env_name_invalid", { field: "environment", message: copy.environment.nameInvalid }],

@@ -96,7 +96,11 @@ impl StandingFacts {
     ) -> Result<(), HostError> {
         let data_root = self.data_root.clone();
         let paths = self.paths.clone();
-        let Some((generation, mut pages)) = tokio::task::spawn_blocking(move || {
+        let Some((generation, pages)) = tokio::task::spawn_blocking(move || {
+            if cognition::vault_locked(&data_root) {
+                butler_core::diagnostic!("[standing] skipped:locked");
+                return Ok(None);
+            }
             if !cognition::active_memory_descriptor_exists(&data_root, &paths)? {
                 return Ok(None);
             }
@@ -124,8 +128,9 @@ impl StandingFacts {
             });
         let mut calls_left = FOLD_CALLS_PER_RUN;
         let mut first_error = None;
+        let mut pending: Vec<_> = pages.iter().collect();
         for reread in [false, true] {
-            for page in std::mem::take(&mut pages) {
+            for page in std::mem::take(&mut pending) {
                 if cancellation.is_cancelled() {
                     break;
                 }
@@ -134,7 +139,7 @@ impl StandingFacts {
                 let result = self
                     .fold(
                         &generation,
-                        &page,
+                        page,
                         &mut calls_left,
                         cancellation,
                         &mut effect,
@@ -143,21 +148,39 @@ impl StandingFacts {
                     )
                     .await;
                 if effect.calls > 0 {
-                    let event = effect.event(&page, result.as_ref().err(), started.elapsed());
+                    let event = effect.event(page, result.as_ref().err(), started.elapsed());
                     if let Err(error) =
                         cognition::append_cycle_event(&self.data_root, &self.paths, event).await
                     {
                         butler_core::diagnostic!("[standing-facts] event {}", error.code());
                     }
                 } else if !reread {
-                    pages.push(page);
+                    pending.push(page);
                 }
                 if let Err(error) = result {
                     first_error.get_or_insert(error);
                 }
             }
         }
+        self.reseal(generation.root, pages).await;
         first_error.map_or(Ok(()), Err)
+    }
+
+    async fn reseal(&self, root: PathBuf, pages: Vec<StandingPage>) {
+        let data_root = self.data_root.clone();
+        match tokio::task::spawn_blocking(move || {
+            if !cognition::vault_active(&data_root) {
+                return Ok(0);
+            }
+            let paths: Vec<_> = pages.iter().map(|page| page.path(&root)).collect();
+            cognition::reseal_plain(&data_root, &paths)
+        })
+        .await
+        {
+            Ok(Ok(n)) if n > 0 => butler_core::diagnostic!("[standing] resealed:{n}"),
+            Ok(Ok(_)) => {}
+            _ => butler_core::diagnostic!("[standing] reseal_failed"),
+        }
     }
 
     #[expect(
@@ -174,15 +197,7 @@ impl StandingFacts {
         today: &str,
         may_reread: bool,
     ) -> Result<(), HostError> {
-        let graph_path = generation.graph_path.clone();
-        let root = generation.root.clone();
-        let start_page = page.clone();
-        let start = tokio::task::spawn_blocking(move || {
-            cognition::standing_start(&graph_path, &root, &start_page)
-        })
-        .await
-        .map_err(failure)?
-        .map_err(failure)?;
+        let start = self.start(generation, page).await?;
         let mut building = start.building;
         let mut budget = FoldBudget {
             calls_left,
@@ -245,6 +260,23 @@ impl StandingFacts {
         Ok(())
     }
 
+    async fn start(
+        &self,
+        generation: &MemoryGenerationHandle,
+        page: &StandingPage,
+    ) -> Result<cognition::StandingStart, HostError> {
+        let data_root = self.data_root.clone();
+        let graph_path = generation.graph_path.clone();
+        let root = generation.root.clone();
+        let page = page.clone();
+        tokio::task::spawn_blocking(move || {
+            cognition::standing_start(&data_root, &graph_path, &root, &page)
+        })
+        .await
+        .map_err(failure)?
+        .map_err(failure)
+    }
+
     async fn fold_text(
         &self,
         page: &StandingPage,
@@ -302,7 +334,8 @@ impl StandingFacts {
             if active.generation_id != generation_id {
                 return Ok(None);
             }
-            cognition::write_standing(&root, &page, &sheet, &model, building).map_err(failure)?;
+            cognition::write_standing(&data_root, &root, &page, &sheet, &model, building)
+                .map_err(failure)?;
             Ok(Some(sheet))
         })
         .await
