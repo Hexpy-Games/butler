@@ -1,6 +1,6 @@
 use super::{
     AppMemoryCommand, Arc, Body, HttpError, HttpState, Method, Response, StatusCode, execute,
-    read_body_with_limit,
+    invalid, read_body_with_limit,
 };
 
 #[derive(serde::Deserialize)]
@@ -34,8 +34,7 @@ async fn command(
         .filter(|id| !id.is_empty() && !id.contains('/') && request.method() == Method::DELETE)
         .ok_or_else(|| HttpError::public(404, "not_found", "Route not found."))?;
     let bytes = read_body_with_limit(request.into_body(), 16_384).await?;
-    let input: Delete = serde_json::from_slice(&bytes)
-        .map_err(|_| HttpError::public(400, "invalid_request", "Invalid memory request."))?;
+    let input: Delete = serde_json::from_slice(&bytes).map_err(|_| invalid())?;
     Ok(AppMemoryCommand::DeleteLesson {
         scope: input.scope,
         id: id.into(),

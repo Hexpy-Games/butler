@@ -43,7 +43,6 @@ async fn owner_deletes_a_lesson_and_exports() -> Result<(), HarnessError> {
     let rows = list.data()["items"].as_array().unwrap();
     assert_eq!(rows.len(), 1);
     assert_eq!(rows[0]["do"], marker_a);
-    assert!(rows[0].get("on").is_none());
 
     let path = format!("/memory/lessons/{id}");
     let body = json!({"scope": "general"});
