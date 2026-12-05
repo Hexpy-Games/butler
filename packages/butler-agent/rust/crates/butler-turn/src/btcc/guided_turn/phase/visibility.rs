@@ -86,6 +86,17 @@ pub(super) fn legacy_authorized<'a>(
         names.insert("switch_folder".into());
     }
     let tracked = policy.tracking_mode != "none";
+    authorize_durable(&mut names, catalog, tracked);
+    apply_role(&mut names, policy);
+    options::apply(&mut names, &policy.turn_options);
+    catalog
+        .tools
+        .iter()
+        .filter(|tool| names.contains(&tool.name) && (!tool.durable || tracked))
+        .collect()
+}
+
+fn authorize_durable(names: &mut HashSet<String>, catalog: &GuidedCatalogSnapshot, tracked: bool) {
     if tracked {
         names.extend(
             catalog
@@ -95,13 +106,6 @@ pub(super) fn legacy_authorized<'a>(
                 .map(|tool| tool.name.clone()),
         );
     }
-    apply_role(&mut names, policy);
-    options::apply(&mut names, &policy.turn_options);
-    catalog
-        .tools
-        .iter()
-        .filter(|tool| names.contains(&tool.name) && (!tool.durable || tracked))
-        .collect()
 }
 
 fn authorize_canon(names: &mut HashSet<String>, policy: &GuidedExecutionPolicy) {
