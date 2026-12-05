@@ -285,7 +285,8 @@ const isQuitMenuBarHelperSignalProcess = isQuitMenuBarHelperSignalMode({
   argv: process.argv,
 });
 const usesTransparentWindow = isMac || isLinux;
-const macTrafficLightPosition = { x: 20, y: 18 };
+// Light centers (y + 7) on the titlebar row's center line: 48px row / 2 - 7.
+const macTrafficLightPosition = { x: 20, y: 17 };
 const macTransparentBackground = "#00000000";
 const macVibrancy = "sidebar";
 const windowsBackgroundMaterial = "acrylic";
