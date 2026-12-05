@@ -68,6 +68,7 @@ fn read_project_page(
     let generation = resolve_active_generation(data_root, environment)?;
     let graph = GraphRepository::open_read_snapshot(&generation.graph_path)?;
     let page = standing::current(
+        data_root,
         &graph,
         &generation.root,
         &standing::Page::Project(project.to_owned()),
@@ -130,9 +131,10 @@ fn read_generation_hot_cache(
     // Both parts use one fresh graph snapshot while background writes advance.
     let graph = GraphRepository::open_read_snapshot(&generation.graph_path)?;
     let mut content = Vec::new();
-    if let Some(sheet) = standing::current(&graph, &generation.root, &standing::Page::User)
-        .ok()
-        .flatten()
+    if let Some(sheet) =
+        standing::current(data_root, &graph, &generation.root, &standing::Page::User)
+            .ok()
+            .flatten()
     {
         content.push(sheet);
     }

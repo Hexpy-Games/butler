@@ -8,6 +8,10 @@ mod briefing;
 mod completion;
 mod configured_cycle;
 mod consolidation;
+mod sealed;
+pub use sealed::{
+    SealedText, read_sealed_text, reseal_plain, vault_active, vault_locked, write_sealed_text,
+};
 mod standing;
 pub(crate) use standing::legacy_capsule_path;
 pub use standing::{
