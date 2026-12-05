@@ -36,4 +36,3 @@ export async function openLibraryItem(item: LibraryItem, source = false) {
     await openLink(url);
   } catch { notifyStatus(appCopy.browser.failed, { tone: "error" }); }
 }
-export { LibraryItemCard } from "../library/LibraryItemCard";
