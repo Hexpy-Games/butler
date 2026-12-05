@@ -35,7 +35,8 @@ CREATE TABLE IF NOT EXISTS session_start_hook_context (
 CREATE TABLE IF NOT EXISTS session_queue_pauses (
   chat_id TEXT PRIMARY KEY REFERENCES chats(id) ON DELETE CASCADE,
   turn_id TEXT NOT NULL,
-  created_at TEXT NOT NULL
+  created_at TEXT NOT NULL,
+  stop_id TEXT NOT NULL DEFAULT ''
 ) WITHOUT ROWID;
 CREATE TABLE IF NOT EXISTS app_terminal_turn_projections (
   turn_id TEXT PRIMARY KEY REFERENCES turns(id) ON DELETE CASCADE,

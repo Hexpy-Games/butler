@@ -224,6 +224,9 @@ pub(super) async fn stopped_work(
     }
     script.release();
     assert_eq!(canon.query_row::<String,_,_>("SELECT w.status FROM canon_epic_work_links l JOIN btcc_guided_works w ON w.work_id=l.btcc_work_id WHERE l.epic_id=?1", [epic], |r| r.get(0))?, "open");
+    let reply = s.gw.say_turn(chat, "What does this mean?").await?;
+    s.gw.wait_terminal(chat, &reply, Duration::from_secs(30))
+        .await?;
     Ok(())
 }
 

@@ -2,15 +2,15 @@ use rusqlite::{OptionalExtension, params};
 use serde_json::{Value, json};
 
 use super::{
-    AutomationRunListView, AutomationRunResult, AutomationRunSummary,
+    AutomationRunListView, AutomationRunResult, AutomationRunSummary, RunAutomationRequest,
     records::{self, AutomationRow, QueuedRunRow},
     store::publish,
 };
 use crate::gateway::application::queue_dispatcher::session_has_active_turn;
 use crate::gateway::application::storage::AppStorageCode;
-use crate::gateway::application::{initiated::Hold, settings};
+use crate::gateway::application::{initiated::Hold, queue, settings};
 use crate::gateway::{
-    MessageSendRequest,
+    InputOrigin, MessageSendRequest,
     application::{
         AppApplication, AppStorageError, GatewayApplicationError, SendMessageCommand, app_error,
     },
@@ -33,10 +33,21 @@ impl AppApplication {
 
     pub(crate) async fn run_automation_owned(
         &self,
-        id: String,
+        run: RunAutomationRequest,
         trigger: &'static str,
     ) -> Result<AutomationRunResult, GatewayApplicationError> {
-        let result = self.automation_runs.execute(id, trigger).await;
+        let stop = if run.origin == InputOrigin::User {
+            let target = self
+                .get_automation_owned(run.id.clone())
+                .await?
+                .automation
+                .summary
+                .target_session_id;
+            self.current_stop(&target).await?
+        } else {
+            None
+        };
+        let result = self.automation_runs.execute(run.id, trigger, stop).await;
         if result.is_ok() {
             self.automation_wake.notify_one();
         }
@@ -55,17 +66,19 @@ impl AppApplication {
         &self,
         id: String,
         trigger: &'static str,
+        stop: Option<String>,
     ) -> Result<AutomationRunResult, GatewayApplicationError> {
+        let target = self
+            .get_automation_owned(id.clone())
+            .await?
+            .automation
+            .summary
+            .target_session_id;
+        if let Some(stop) = stop {
+            self.release_stop(&target, stop).await?;
+        }
         let hold = self
-            .automation_hold(
-                self.get_automation_owned(id.clone())
-                    .await?
-                    .automation
-                    .summary
-                    .target_session_id,
-                trigger,
-                self.dependencies.identity_clock.now_iso(),
-            )
+            .automation_hold(target, trigger, self.dependencies.identity_clock.now_iso())
             .await?;
         let held = !matches!(hold, Hold::Free);
         let paused = if held {
@@ -81,6 +94,8 @@ impl AppApplication {
                 self.automation_queued
                     .store(true, std::sync::atomic::Ordering::Release);
                 self.automation_wake.notify_one();
+                // Rows this run waits behind may have no wake of their own (a queue add to an idle chat).
+                let _ = self.queue_wake.chat(row.target_id.clone()).await;
             }
             return self
                 .complete_fresh_run(
@@ -141,7 +156,7 @@ impl AppApplication {
                     return Ok((row, true, run));
                 }
             }
-            let busy = held || session_has_active_turn(db, &row.target_id)?;
+            let busy = held || session_has_active_turn(db, &row.target_id)? || queue::stop_id(db, &row.target_id)?.is_some();
             db.execute(
                 "INSERT INTO app_automation_runs(id,automation_id,target_session_id,state,trigger,started_at,scheduled_at,late) VALUES(?1,?2,?3,'running',?4,?5,?6,?7)",
                 params![run,row.id,row.target_id,trigger,started,scheduled_at,late],
@@ -170,7 +185,11 @@ impl AppApplication {
             .await
             .map_err(app_error)?;
         for row in due {
-            runs.push(self.execute_automation(row.id, "scheduled").await?.run);
+            runs.push(
+                self.execute_automation(row.id, "scheduled", None)
+                    .await?
+                    .run,
+            );
         }
         let queued = self
             .storage
@@ -286,6 +305,7 @@ impl AppApplication {
         };
         let result = match self
             .send(SendMessageCommand {
+                origin: InputOrigin::System,
                 request,
                 chat_id: row.target_id.clone(),
             })

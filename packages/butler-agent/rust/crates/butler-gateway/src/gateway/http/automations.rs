@@ -9,7 +9,7 @@ use serde::de::DeserializeOwned;
 
 use super::{HttpError, HttpState, MAX_REQUEST_BODY_SIZE, read_body_with_limit};
 use crate::gateway::{
-    CreateAutomationRequest, RunsQuery, UpdateAutomationRequest,
+    CreateAutomationRequest, InputOrigin, RunAutomationRequest, RunsQuery, UpdateAutomationRequest,
     protocol::{APP_PROTOCOL_VERSION, ApiEnvelope},
 };
 
@@ -81,6 +81,11 @@ pub(super) async fn route(
                 .await?,
         );
     }
+    if method == Method::POST
+        && let Some(id) = suffix.strip_suffix("/run")
+    {
+        return run(state, request, id).await;
+    }
     if let Some(response) = route_action(&state, &method, suffix, uri).await? {
         return Ok(response);
     }
@@ -140,14 +145,6 @@ async fn route_action(
         return Ok(Some(json(StatusCode::OK, page)?));
     }
     if method == Method::POST
-        && let Some(id) = suffix.strip_suffix("/run")
-    {
-        return Ok(Some(json(
-            StatusCode::ACCEPTED,
-            state.application.run_automation(decode(id)?).await?,
-        )?));
-    }
-    if method == Method::POST
         && let Some(id) = suffix.strip_suffix("/pause")
     {
         return Ok(Some(json(
@@ -182,6 +179,28 @@ async fn route_action(
         )?));
     }
     Ok(None)
+}
+
+async fn run(
+    state: Arc<HttpState>,
+    request: Request<Body>,
+    id: &str,
+) -> Result<Response, HttpError> {
+    let bytes = read_body_with_limit(request.into_body(), MAX_REQUEST_BODY_SIZE).await?;
+    let user = serde_json::from_slice::<serde_json::Value>(&bytes)
+        .is_ok_and(|body| body["origin"] == "user");
+    let run = RunAutomationRequest {
+        id: decode(id)?,
+        origin: if user {
+            InputOrigin::User
+        } else {
+            InputOrigin::System
+        },
+    };
+    json(
+        StatusCode::ACCEPTED,
+        state.application.run_automation(run).await?,
+    )
 }
 
 async fn route_item(

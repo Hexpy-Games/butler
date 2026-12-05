@@ -10,6 +10,8 @@ use crate::gateway::{
     MessageFileRef, QueueState, QueuedMessageRecord, SessionControlState, SessionQueueView,
 };
 
+pub(super) const VISIBLE: &str = "NOT EXISTS (SELECT 1 FROM app_initiated_messages ci WHERE ci.message_id=session_queued_messages.client_message_id AND ci.kind='canon_step')";
+
 pub(super) fn list(
     connection: &Connection,
     chat_id: &str,
@@ -26,7 +28,7 @@ pub(super) fn list(
     }
 
     let mut statement = connection
-        .prepare(
+        .prepare(&format!(
             "SELECT rowid,id,chat_id,text,client_message_id,control_resolution_json,controls_json,\
          attachments_json,content_parts_json,state,safe_error_code,dispatched_message_id,turn_id,\
          terminal_result_message_id,created_at,updated_at FROM session_queued_messages \
@@ -34,9 +36,9 @@ pub(super) fn list(
          COALESCE(safe_error_code, '') <> 'turn_cancelled')) \
          AND (state='failed' OR CASE WHEN json_valid(control_resolution_json) \
          THEN json_extract(control_resolution_json,'$.subsession_result') END IS NULL) \
-         AND NOT EXISTS (SELECT 1 FROM app_initiated_messages ci WHERE ci.message_id=session_queued_messages.client_message_id AND ci.kind='canon_step') \
-         ORDER BY rowid ASC",
-        )
+         AND {VISIBLE} \
+         ORDER BY rowid ASC"
+        ))
         .map_err(AppStorageError::sqlite)?;
     let rows = statement
         .query_map([chat_id], |row| {

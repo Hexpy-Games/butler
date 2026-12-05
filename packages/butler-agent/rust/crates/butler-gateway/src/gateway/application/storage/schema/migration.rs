@@ -31,6 +31,11 @@ const COLUMNS: &[(&str, &str, &str)] = &[
     ("messages", "content_parts_json", "TEXT"),
     ("session_queued_messages", "content_parts_json", "TEXT"),
     (
+        "session_queue_pauses",
+        "stop_id",
+        "TEXT NOT NULL DEFAULT ''",
+    ),
+    (
         "session_queued_messages",
         "project_source_refs_json",
         "TEXT",

@@ -14,7 +14,11 @@ async fn epic_delete_review_archive_waits_for_linked_step_turn_to_end() -> Resul
         Some(("BUTLER_E2E_HOLD_DELIVERY", "before".into())),
     )
     .await?;
+    let release = s.sandbox.data.join("e2e-delivery-release");
+    std::fs::write(&release, "")?;
     held_steps::stopped_work(&s, &script, &first, &chat).await?;
+    std::fs::remove_file(release)?;
+    std::fs::remove_file(s.sandbox.data.join("e2e-delivery-held"))?;
     script.quick.store(true, Ordering::SeqCst);
     data(
         s.gw.post(

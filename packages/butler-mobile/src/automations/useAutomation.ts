@@ -30,7 +30,7 @@ export function useAutomation(id: string) {
   const act = async (kind: "run" | "pause" | "resume") => {
     setBusy(true);
     try {
-      await client!.request(`${path}/${kind}`, { method: "POST", body: {} });
+      await client!.request(`${path}/${kind}`, { method: "POST", body: kind === "run" ? { origin: "user" } : {} });
       showToast({ message: copy.actionDone[kind], tone: "success" });
     } catch { showToast({ message: copy.actionFailed[kind], tone: "error" }); }
     await load();

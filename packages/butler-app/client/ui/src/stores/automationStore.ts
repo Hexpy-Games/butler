@@ -255,7 +255,7 @@ export const useAutomationStore = create<AutomationStore>((set, get) => ({
     try {
       await api(`/automations/${encodeURIComponent(automationId)}/${action}`, {
         method: "POST",
-        body: JSON.stringify({}),
+        body: JSON.stringify(action === "run" ? { origin: "user" } : {}),
       });
       await onSaved();
       notifyStatus(appCopy.automations.actionDone[action], { tone: "ok", id: `automation-${action}-${automationId}` });

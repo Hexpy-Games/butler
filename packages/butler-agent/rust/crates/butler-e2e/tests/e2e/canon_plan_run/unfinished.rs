@@ -120,6 +120,9 @@ async fn step_turn_ending_on_an_open_work_holds_until_the_reply_finishes_it()
     script.release();
     s.gw.wait_terminal(&chat, &stopped, Duration::from_secs(30))
         .await?;
+    let reply = s.gw.say_turn(&chat, "What does this mean?").await?;
+    s.gw.wait_terminal(&chat, &reply, Duration::from_secs(30))
+        .await?;
     script.quick.store(true, Ordering::SeqCst);
     script.hold_report.store(true, Ordering::SeqCst);
     run_plan(&s, &chat, &plan).await?;

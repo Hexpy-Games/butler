@@ -176,7 +176,7 @@ pub trait GatewayApplication:
         request: UpdateAutomationRequest,
     ) -> ApplicationFuture<AutomationMutationResult>;
     fn delete_automation(&self, id: String) -> ApplicationFuture<AutomationMutationResult>;
-    fn run_automation(&self, id: String) -> ApplicationFuture<AutomationRunResult>;
+    fn run_automation(&self, run: RunAutomationRequest) -> ApplicationFuture<AutomationRunResult>;
     fn dispatch_due_automations(&self) -> ApplicationFuture<AutomationRunListView>;
     fn list_automation_runs(&self, q: RunsQuery) -> ApplicationFuture<AutomationRunListView>;
     fn image_usage(

@@ -1,5 +1,6 @@
 //! Durable completion turns use the same queue and idempotency key as immediate results.
 use super::{super::*, gate::Hold, outbox};
+use crate::gateway::InputOrigin;
 use crate::gateway::{GatewayApplication, MessageSendRequest, SendMessageCommand};
 use rusqlite::params;
 use serde_json::{Value, json};
@@ -139,6 +140,7 @@ impl AppApplication {
             return Ok(json!({"held":true}));
         }
         let mut command = SendMessageCommand {
+            origin: InputOrigin::System,
             chat_id: chat.clone(),
             request: request.into(),
         };
