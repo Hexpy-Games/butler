@@ -93,6 +93,12 @@ async fn chat_reset_preserves_profile_instructions_and_chats_then_remembers_futu
         .await?;
     let id = uuid::Uuid::new_v4().to_string();
     let input = json!({"operation_id":id,"inventory_revision":inventory.data()["revision"]});
+    let feedback = scenario.sandbox.data.join("cognition/feedback");
+    std::fs::create_dir_all(feedback.join("lessons"))?;
+    std::fs::write(
+        feedback.join("lessons/general.json"),
+        r#"{"v":1,"scope":"general","items":[]}"#,
+    )?;
     let unauthenticated = scenario
         .gw
         .http()
@@ -118,6 +124,13 @@ async fn chat_reset_preserves_profile_instructions_and_chats_then_remembers_futu
     })
     .await
     .expect("reset completion")?;
+    tokio::time::timeout(Duration::from_secs(30), async {
+        while feedback.exists() {
+            tokio::task::yield_now().await;
+        }
+    })
+    .await
+    .expect("feedback wiped after reset");
     assert_ne!(graph(&scenario.sandbox.data), old_graph);
     scenario.restart().await?;
     let measured = scenario

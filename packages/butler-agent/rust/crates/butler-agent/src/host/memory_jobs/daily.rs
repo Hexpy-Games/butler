@@ -24,7 +24,7 @@ use crate::host::{DateParser, SystemIdentity};
 
 pub(in crate::host) struct DailyCognitionJobs {
     data_root: PathBuf,
-    pub(super) paths: CognitionPathEnvironment,
+    pub(in crate::host) paths: CognitionPathEnvironment,
     coordinator: Arc<CognitionWriteCoordinator>,
     pub(in crate::host) consumer: Arc<MemorySyncConsumer>,
     phases: CyclePhases,
@@ -150,7 +150,7 @@ impl DailyCognitionJobs {
         )
     }
 
-    pub(super) fn data_root(&self) -> &std::path::Path {
+    pub(in crate::host) fn data_root(&self) -> &std::path::Path {
         &self.data_root
     }
 
