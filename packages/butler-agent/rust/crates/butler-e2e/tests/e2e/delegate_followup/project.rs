@@ -168,7 +168,7 @@ async fn project_work_rejections_name_the_next_step() -> Result<(), HarnessError
     Ok(())
 }
 
-async fn project_session(s: &Scenario) -> Result<(String, String), HarnessError> {
+pub(crate) async fn project_session(s: &Scenario) -> Result<(String, String), HarnessError> {
     let project =
         s.gw.post(
             "/projects",
@@ -188,7 +188,7 @@ async fn project_session(s: &Scenario) -> Result<(String, String), HarnessError>
     Ok((project_id.to_owned(), session_id.to_owned()))
 }
 
-async fn wait_project_result(
+pub(crate) async fn wait_project_result(
     s: &Scenario,
     parent: &str,
     previous: Option<&Value>,
