@@ -25,7 +25,17 @@ pub(super) fn stop(
     let transaction = connection
         .transaction_with_behavior(TransactionBehavior::Immediate)
         .map_err(StorageError::sqlite)?;
-    let turn = transaction
+    let outcome = stop_within(&transaction, turn_id)?;
+    transaction.commit().map_err(StorageError::sqlite)?;
+    Ok(outcome)
+}
+
+/// One Stop inside the caller's IMMEDIATE write transaction: the same CAS and stop record as `stop`.
+pub fn stop_within(
+    connection: &Connection,
+    turn_id: &str,
+) -> StorageResult<StopPersistenceOutcome> {
+    let turn = connection
         .query_row(
             "SELECT session_id, semantic_state, revision, execution_fence, \
              canonical_assistant_message_id, final_payload_json FROM btcc_turns WHERE turn_id=?1",
@@ -47,7 +57,7 @@ pub(super) fn stop(
     let outcome =
         match turn {
             None => {
-                transaction.execute(
+                connection.execute(
                 "INSERT OR IGNORE INTO btcc_stop_requests (stop_request_id, turn_id, status, \
                  observed_turn_revision, created_at, updated_at) VALUES \
                  (?1, ?2, 'cancelled_before_admission', -1, datetime('now'), datetime('now'))",
@@ -55,9 +65,8 @@ pub(super) fn stop(
             ).map_err(StorageError::sqlite)?;
                 StopPersistenceOutcome::Cancelled
             }
-            Some(turn) => persist_existing(&transaction, turn_id, &request_id, turn)?,
+            Some(turn) => persist_existing(connection, turn_id, &request_id, turn)?,
         };
-    transaction.commit().map_err(StorageError::sqlite)?;
     Ok(outcome)
 }
 
