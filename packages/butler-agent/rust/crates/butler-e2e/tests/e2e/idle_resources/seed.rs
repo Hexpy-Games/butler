@@ -56,7 +56,7 @@ fn seed_graph(path: &Path) -> rusqlite::Result<()> {
     let mut db = sqlite::open(path)?;
     let tx = db.transaction()?;
     {
-        let mut job = tx.prepare("INSERT INTO memory_projection_jobs(job_id,episode_id,revision,extraction_version,generation,extraction_model,reasoning_effort,observed_completion_job_ids,source_state,semantic_graph_state,episode_vectors_state,node_vectors_state,hot_cache_state,created_at) VALUES(?1,?1,'1','v3','synthetic','stub','low','[]','complete','complete','complete','complete','complete','2026-01-01T00:00:00Z')")?;
+        let mut job = tx.prepare(r#"INSERT INTO memory_projection_jobs(job_id,episode_id,revision,extraction_version,generation,extraction_model,reasoning_effort,observed_completion_job_ids,source_state,semantic_graph_state,episode_vectors_state,node_vectors_state,hot_cache_state,created_at) VALUES(?1,?1,'1','v3','synthetic','stub','low','[]','{"state":"complete"}','{"state":"complete"}','{"state":"complete"}','{"state":"complete"}','{"state":"complete"}','2026-01-01T00:00:00Z')"#)?;
         let mut window = tx.prepare("INSERT INTO memory_projection_windows(window_ref,job_id,ordinal,source_refs_json,state) VALUES(?1,?2,0,'[]','complete')")?;
         for index in 0..40 {
             let id = format!("idle-{index:05}");
