@@ -266,6 +266,7 @@ interface ConversationCopy {
     viewWork: string; needsApproval: string;
     workFailed: (state: "retrying" | "failed" | undefined, reasonCode: string | undefined) => string;
     noThanks: string; soundsGood: string;
+    dontSuggest: string; mutedTopic: (topic: string) => string; openConversation: (title: string) => string;
     created: (action: string) => string; skipped: (action: string) => string;
     onceAccepted: (title: string) => string; onceSkipped: (title: string) => string;
     continuing: (action: string) => string; paused: (action: string) => string;
@@ -1712,6 +1713,9 @@ export interface AppCopy {
       patternCount: (n: number) => string;
       proactiveLevel: string; proactiveDescription: string; proactiveOff: string; proactiveSometimes: string; proactiveOften: string;
       quietHours: string; quietHoursDescription: string; quietHoursStart: string; quietHoursEnd: string;
+      researchAhead: string; researchAheadDescription: string; researchBrowser: string; researchBrowserDescription: string;
+      researchNeedsProactive: string; browserNeedsResearch: string; mutedTopics: string; unmute: string;
+      unmuteTopic: (topic: string) => string; unmuteFailed: string;
       deleting: string; instructionsEmpty: string; deleteInstructionTitle: string;
       chatsKept: string; instructionDeleted: string; deleteFailed: string;
       freeWaiting: string; nothingToFree: string; inUse: string;

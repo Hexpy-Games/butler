@@ -60,6 +60,7 @@ try {
   assert(pickerRects[0].right < pickerRects[1].left, "time fields have room for the dash");
   await installMemoryDesktopBridge(page, server);
   await checkControls(page, server);
+  await checkUnmute(page, server);
   await checkDelete(page, server);
   if (language === "ko" && theme === "light" && size === "1280") {
     await checkConflict(page, server);
@@ -82,17 +83,10 @@ async function captureBaseline(root: string) {
     await page.route("**/*", route => new URL(route.request().url()).pathname === "/"
       ? route.fulfill({ contentType: "text/html", body: readFileSync(join(root, "index.html"), "utf8") }) : route.fallback());
     await page.goto(`${server.url}?settings=memory`);
-    const instructions = page.locator('[data-settings-section-id="instructions"]');
-    await instructions.waitFor();
-    await instructions.scrollIntoViewIfNeeded();
+    const section = page.locator('[data-settings-section-id="noticed-patterns"]');
+    await section.locator('[data-test-class="pattern-row"]').nth(2).waitFor();
+    await section.scrollIntoViewIfNeeded();
     await capture(page, "before-settings");
-    if (language === "ko") {
-      await page.goto(server.url);
-      await openChats(page);
-      await page.locator('[data-test-class~="composer-card"]').waitFor();
-      assert.equal(await page.locator('[data-test-class="chats-intro"]').count(), 0);
-      await capture(page, "before-intro");
-    }
   } finally { await page.close(); }
 }
 
@@ -115,7 +109,8 @@ function seedPatterns(directory: string) {
     evidence: { count: 11, first_at: new Date(Date.now() - (days - 0.1) * 86_400_000).toISOString(), last_at: now },
     created_at: now, updated_at: now, proposed_at: null,
   }));
-  writeFileSync(join(folder, "patterns.json"), JSON.stringify({ schema: "butler.cognition.patterns.v1", revision: 3, patterns, removed: [], bundles: [] }));
+  writeFileSync(join(folder, "patterns.json"), JSON.stringify({ schema: "butler.cognition.patterns.v1", revision: 3, patterns, removed: [], bundles: [],
+    muted_topics: [{ topic: "아침 소식", muted_at: now }] }));
 }
 
 async function capture(page: Page, name: string) {
@@ -126,12 +121,30 @@ async function capture(page: Page, name: string) {
 }
 
 async function checkControls(page: Page, host: NativeAppServerHandle) {
+  const research = page.getByRole("switch", { name: copy.settings.memory.researchAhead, exact: true });
+  const researchOff = page.waitForResponse(response => response.url().endsWith("/settings") && response.request().method() === "PATCH");
+  await research.click();
+  assert.equal((await researchOff).status(), 200);
+  assert.equal((await host.api<SettingsView>("/settings")).proactive_research_enabled, false);
+  const browserDisabled = page.locator('[data-setting-id="proactive-browser"] [aria-disabled="true"]');
+  await browserDisabled.hover();
+  const tooltip = page.getByRole("tooltip", { name: copy.settings.memory.browserNeedsResearch, exact: true });
+  await tooltip.waitFor();
+  assert.equal(await tooltip.textContent(), copy.settings.memory.browserNeedsResearch);
+  if (cell === "ko-light-1280") await capture(page, "settings-research-off");
+  const researchOn = page.waitForResponse(response => response.url().endsWith("/settings") && response.request().method() === "PATCH");
+  await research.click();
+  assert.equal((await researchOn).status(), 200);
   for (const [value, label] of [["off", copy.settings.memory.proactiveOff], ["often", copy.settings.memory.proactiveOften]] as const) {
     const saved = page.waitForResponse(response => response.url().endsWith("/settings") && response.request().method() === "PATCH");
     await page.getByRole("radio", { name: label, exact: true }).click();
     assert.equal((await saved).status(), 200);
     assert.equal((await host.api<SettingsView>("/settings")).proactive_level, value);
     await page.waitForFunction(() => !document.querySelector('[role="radio"]:disabled'));
+    if (value === "off") {
+      await research.and(page.locator('[aria-disabled="true"]')).waitFor();
+      await capture(page, "settings-proactive-off");
+    }
     // Quiet hours remain enabled even when consolidation proposals are off.
     assert.equal(await page.locator('[data-setting-id="quiet-hours"] [aria-disabled="true"]').count(), 0);
   }
@@ -143,6 +156,20 @@ async function checkControls(page: Page, host: NativeAppServerHandle) {
     assert.equal((await host.api<SettingsView>("/settings"))[key], expected);
     await page.waitForFunction(() => !document.querySelector('[role="radio"]:disabled'));
   }
+}
+
+async function checkUnmute(page: Page, host: NativeAppServerHandle) {
+  const row = page.locator('[data-test-class="muted-topic-row"]');
+  await row.getByText("아침 소식", { exact: true }).waitFor();
+  await row.scrollIntoViewIfNeeded();
+  await capture(page, "settings-muted");
+  const unmuted = page.waitForResponse(response => response.url().endsWith("/memory/pattern-topics/unmute") && response.request().method() === "POST");
+  await row.getByRole("button", { name: copy.settings.memory.unmuteTopic("아침 소식"), exact: true }).click();
+  assert.equal((await unmuted).status(), 200);
+  assert.deepEqual((await host.api<{ muted_topics: string[] }>("/memory/patterns")).muted_topics, []);
+  await row.waitFor({ state: "detached" });
+  await page.waitForFunction(() => document.activeElement !== document.body);
+  await capture(page, "settings-unmuted");
 }
 
 async function deleteFirst(page: Page) {
