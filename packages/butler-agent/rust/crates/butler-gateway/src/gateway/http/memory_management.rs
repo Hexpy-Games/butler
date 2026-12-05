@@ -21,6 +21,7 @@ pub(super) async fn route(
     }
     if uri.path().starts_with("/memory/patterns")
         || uri.path().starts_with("/memory/pattern-proposals")
+        || uri.path().starts_with("/memory/pattern-topics")
     {
         let command = patterns::command(request, uri.path()).await?;
         return execute(state, command, StatusCode::OK).await;

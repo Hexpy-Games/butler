@@ -118,7 +118,9 @@ fn select_policy(
     let catalog = input.catalog;
     let image_tool_admitted = turn_admits_zai_image_tool(policy);
     let mut authorized = base_authorized(input, policy);
-    let browse = input.browsing_agent
+    let listed = policy.turn_options.tools.is_some();
+    let browse = !listed
+        && input.browsing_agent
         && matches!(
             policy.role,
             PolicyRole::Butler | PolicyRole::Steward | PolicyRole::Worker
@@ -134,7 +136,7 @@ fn select_policy(
     } else {
         ReplayMode::Disabled
     };
-    if !enabled(input.phase_surface_flag) {
+    if listed || !enabled(input.phase_surface_flag) {
         return select_legacy(input, policy, &authorized, phase, replay_mode, browse);
     }
     let required_profiles = required_profiles(catalog, policy, phase)?;
@@ -207,7 +209,10 @@ fn select_legacy(
             push_missing(&mut provider, catalog, &["browser_act"]);
         }
     }
-    push_missing(&mut provider, catalog, &EXACT_READ_TOOLS);
+    let listed = policy.turn_options.tools.is_some();
+    if !listed {
+        push_missing(&mut provider, catalog, &EXACT_READ_TOOLS);
+    }
     Ok(GuidedPhaseSelection {
         #[cfg(any(test, feature = "test-support"))]
         mode: SurfaceMode::Legacy,
@@ -248,7 +253,10 @@ fn base_authorized<'a>(
     let image_tool_admitted = turn_admits_zai_image_tool(policy);
     authorized.retain(|tool| tool.name != ToolName::AnalyzeAttachedImage || image_tool_admitted);
     // Current source exact-read capability is always available, independently of replay replacement.
-    push_missing(&mut authorized, input.catalog, &EXACT_READ_TOOLS);
+    let listed = policy.turn_options.tools.is_some();
+    if !listed {
+        push_missing(&mut authorized, input.catalog, &EXACT_READ_TOOLS);
+    }
     authorized
 }
 

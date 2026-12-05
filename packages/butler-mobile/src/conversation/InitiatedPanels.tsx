@@ -67,8 +67,8 @@ function Proposal({ panel, candidate, onReload }: { panel: PatternProposalPanel;
       },
     });
   };
-  return candidate.action.kind === "once" ? <OnceProposal candidate={candidate} decide={decide} onReload={onReload} />
-    : <ScheduleProposal candidate={{ ...candidate, action: candidate.action }} decide={decide} onReload={onReload} />;
+  return candidate.action.kind === "schedule" ? <ScheduleProposal candidate={{ ...candidate, action: candidate.action }} decide={decide} onReload={onReload} />
+    : <OnceProposal candidate={candidate} decide={decide} onReload={onReload} />;
 }
 
 function ScheduleProposal({ candidate, decide, onReload }: ProposalProps & { candidate: PatternCandidate & { action: { kind: "schedule" } } }) {

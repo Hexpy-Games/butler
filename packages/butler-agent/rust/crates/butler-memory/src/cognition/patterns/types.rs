@@ -39,6 +39,33 @@ pub(super) struct Schedule {
     pub(super) r#type: String,
     pub(super) time: String,
 }
+/// Where a suggestion is posted: here | chat | new_chat | project.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub(super) struct Route {
+    pub(super) to: String,
+    /// Chat id for `chat`, project id for `project`, optional group id for `new_chat`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(super) id: Option<String>,
+}
+impl Default for Route {
+    fn default() -> Self {
+        Self {
+            to: "here".into(),
+            id: None,
+        }
+    }
+}
+/// A self-contained research request in general terms, and what to bring back.
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub(super) struct ResearchBrief {
+    pub(super) brief: String,
+    pub(super) returns: String,
+}
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub(super) struct MutedTopic {
+    pub(super) topic: String,
+    pub(super) muted_at: DateTime<Utc>,
+}
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub(super) struct Action {
     pub(super) kind: String,
@@ -47,15 +74,21 @@ pub(super) struct Action {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(super) schedule: Option<Schedule>,
     pub(super) deliver_to: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(super) research_brief: Option<ResearchBrief>,
 }
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub(super) struct Candidate {
-    /// Candidate key in its bundle: the source pattern for a schedule candidate, `once_<uuid>` for one-time work.
+    /// Candidate key in its bundle: the source pattern for a schedule candidate, `<kind>_<uuid>` for every other kind.
     pub(super) pattern_id: String,
     pub(super) state: String,
     pub(super) title: String,
     #[serde(default)]
     pub(super) message: String,
+    #[serde(default)]
+    pub(super) topic: String,
+    #[serde(default)]
+    pub(super) route: Route,
     pub(super) action: Action,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(super) evidence: Option<Evidence>,
@@ -79,6 +112,8 @@ pub(super) struct PatternStore {
     pub(super) patterns: Vec<Pattern>,
     pub(super) removed: Vec<Removed>,
     pub(super) bundles: Vec<Bundle>,
+    #[serde(default)]
+    pub(super) muted_topics: Vec<MutedTopic>,
 }
 impl Default for PatternStore {
     fn default() -> Self {
@@ -90,6 +125,7 @@ impl Default for PatternStore {
             patterns: vec![],
             removed: vec![],
             bundles: vec![],
+            muted_topics: vec![],
         }
     }
 }

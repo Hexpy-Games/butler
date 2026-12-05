@@ -17,6 +17,7 @@ mod model_round;
 pub mod operation_result_replay;
 mod ports;
 mod progress;
+mod run_limits;
 pub(crate) use progress::{authority_batch, authority_cancellation_events};
 mod answer_join;
 mod state;

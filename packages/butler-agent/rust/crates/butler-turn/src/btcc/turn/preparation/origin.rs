@@ -33,7 +33,8 @@ pub(super) fn resolve(
         || native_steward
         || subsession_result
         || authority.is_some()
-        || wake;
+        || wake
+        || request.transport == crate::btcc::BACKGROUND_TRANSPORT;
     let reference = format!("btcc:{}:{}", request.turn_id, request.message.id);
     let mut evidence = Vec::new();
     if !internal {

@@ -120,6 +120,11 @@ impl PatternInputSource for Source {
                     .and_then(Value::as_str)
                     .unwrap_or("sometimes")
                     .into(),
+                research_enabled: read
+                    .config
+                    .pointer("/proactive/research/enabled")
+                    .and_then(Value::as_bool)
+                    .unwrap_or(true),
                 persona: butler_memory::profile::active_briefing_persona(&self.root).1,
             })
         })

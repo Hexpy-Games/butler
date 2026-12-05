@@ -41,8 +41,8 @@ async function decideProposal(panel: PatternProposalPanel, candidate: PatternCan
 }
 
 function Proposal({ panel, candidate }: { panel: PatternProposalPanel; candidate: PatternCandidate }) {
-  return candidate.action.kind === "once" ? <OnceProposal panel={panel} candidate={candidate} />
-    : <ScheduleProposal panel={panel} candidate={{ ...candidate, action: candidate.action }} />;
+  return candidate.action.kind === "schedule" ? <ScheduleProposal panel={panel} candidate={{ ...candidate, action: candidate.action }} />
+    : <OnceProposal panel={panel} candidate={candidate} />;
 }
 
 function ScheduleProposal({ panel, candidate }: { panel: PatternProposalPanel; candidate: PatternCandidate & { action: { kind: "schedule" } } }) {

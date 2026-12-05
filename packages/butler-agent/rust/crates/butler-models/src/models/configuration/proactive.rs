@@ -58,6 +58,15 @@ impl ModelConfiguration {
             if let Some(level) = patch.get("proactive_level") {
                 proactive.insert("level".into(), level.clone());
             }
+            for (key, field) in [
+                ("proactive_research_enabled", "enabled"),
+                ("proactive_research_browser", "browser"),
+            ] {
+                if let Some(value) = patch.get(key) {
+                    butler_core::json::object_field_mut(proactive, "research")
+                        .insert(field.into(), value.clone());
+                }
+            }
             let quiet = butler_core::json::object_field_mut(proactive, "quietHours");
             for (key, field) in [("quiet_hours_start", "start"), ("quiet_hours_end", "end")] {
                 if let Some(value) = patch.get(key) {
@@ -87,6 +96,9 @@ fn validate(patch: &Value, config: &Value) -> Result<(), SettingsError> {
         .and_then(Value::as_str)
         .unwrap_or("07:00");
     if QuietHours::new(start, end).is_none()
+        || ["proactive_research_enabled", "proactive_research_browser"]
+            .iter()
+            .any(|key| patch.get(key).is_some_and(|value| !value.is_boolean()))
         || patch
             .get("proactive_level")
             .is_some_and(|v| !matches!(v.as_str(), Some("off" | "sometimes" | "often")))

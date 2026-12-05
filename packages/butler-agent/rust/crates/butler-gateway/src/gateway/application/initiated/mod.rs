@@ -14,7 +14,10 @@ pub(in crate::gateway::application) use outbox::{
 mod pause;
 pub(super) mod posting;
 mod projection;
+mod proposal_panel;
+mod proposal_routes;
 mod proposals;
+mod research;
 mod retry;
 mod work;
 pub(super) use failures::save_reply_quiet;

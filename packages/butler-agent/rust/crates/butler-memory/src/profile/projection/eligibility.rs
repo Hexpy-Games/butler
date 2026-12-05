@@ -168,7 +168,7 @@ fn eligible_policy(
     let source_eligible = entries
         .into_iter()
         .filter(|entry| {
-            if !category_allowed(&entry.category, mode) {
+            if !mode.allows(&entry.category, entry.understanding.facet_text()) {
                 return false;
             }
             let understanding = &entry.understanding;
@@ -241,11 +241,6 @@ fn normalized_conditions(understanding: &StoredUnderstanding) -> Vec<String> {
 
 fn evidence_refs(entry: &StoredEntry) -> Vec<String> {
     entry.understanding.evidence_refs.clone()
-}
-fn category_allowed(category: &str, mode: ProfilingMode) -> bool {
-    mode == ProfilingMode::Deep
-        || mode == ProfilingMode::Basic
-            && matches!(category, "communication" | "epistemic_style" | "boundaries")
 }
 fn parse_time(value: &str) -> Option<i64> {
     chrono::DateTime::parse_from_rfc3339(value)

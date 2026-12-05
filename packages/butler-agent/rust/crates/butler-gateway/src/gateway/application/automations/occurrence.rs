@@ -78,6 +78,7 @@ impl AppApplication {
                 Ok((
                     scheduled_at,
                     butler_turn::btcc::ScheduleBrowserOptions {
+                        headless: false,
                         signin: schedule.browser_signin,
                         payment: schedule.browser_payment,
                     },

@@ -22,7 +22,7 @@ pub(super) fn upsert(
     now: &str,
 ) -> ProfileResult<Option<ProfileCandidateRecord>> {
     let consent = storage::read_consent(data_root);
-    if !category_allowed(&input.category, consent.mode) {
+    if !category_allowed(&input.category, input.draft.facet.as_deref(), consent.mode) {
         return Ok(None);
     }
     let db = storage::open(data_root, storage::Access::Write)?;
@@ -262,8 +262,11 @@ fn promote_ready(
             }
             write_candidate(db, &candidate)?;
         }
-        if !category_allowed(&candidate.category, mode)
-            || (mode == ProfilingMode::Basic && sensitive)
+        if !category_allowed(
+            &candidate.category,
+            candidate.understanding.facet.as_deref(),
+            mode,
+        ) || (mode == ProfilingMode::Basic && sensitive)
             || !ready(&candidate)
         {
             promotion.skipped += 1;
@@ -293,6 +296,7 @@ fn refresh_projection(
     let written = generated.as_ref().filter(|value| {
         !value.response_hints.is_empty()
             || !value.current_attention.is_empty()
+            || !value.about_user.is_empty()
             || !value.caution_hints.is_empty()
     });
     if let Some(generated) = written {

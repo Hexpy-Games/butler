@@ -8,7 +8,7 @@ use std::collections::{HashMap, HashSet};
 use serde::Deserialize;
 use serde_json::{Map, Value};
 
-use super::super::contracts::{ProfileError, ProfileResult, ProfilingMode};
+use super::super::contracts::{ProfileError, ProfileResult, ProfilingMode, about_user_label};
 use super::super::understanding::{
     CandidateDraft, Confidence, DecayPolicy, Expiry, Layer, Sensitivity, SourceType, TemporalScope,
 };
@@ -57,6 +57,13 @@ struct RawCandidate {
 }
 
 impl RawCandidate {
+    fn declares_sensitive(&self) -> bool {
+        self.sensitive_domain == Some(true)
+            || self
+                .sensitivity
+                .is_some_and(|value| value != Sensitivity::Normal)
+    }
+
     /// The string items of `contradiction_refs`.
     fn contradiction_texts(&self) -> impl Iterator<Item = &str> {
         valid_items(&self.contradiction_refs)
@@ -183,9 +190,11 @@ fn normalize(
     mode: ProfilingMode,
 ) -> Option<ExtractedCandidate> {
     let category = valid_category(raw.category.as_deref()?)?;
-    if mode == ProfilingMode::Off
-        || mode == ProfilingMode::Basic
-            && !matches!(category, "communication" | "epistemic_style" | "boundaries")
+    let facet = valid_facet(raw.facet.as_deref());
+    if !mode.allows(category, facet)
+        || (mode == ProfilingMode::Basic
+            && about_user_label(category, facet).is_some()
+            && raw.declares_sensitive())
     {
         return None;
     }
@@ -193,7 +202,6 @@ fn normalize(
     if summary.is_empty() {
         return None;
     }
-    let facet = valid_facet(raw.facet.as_deref());
     let sensitive = normalize_sensitive(category, facet, raw.sensitive_domain == Some(true));
     let evidence_refs = unique(
         valid_items(&raw.evidence_refs)
