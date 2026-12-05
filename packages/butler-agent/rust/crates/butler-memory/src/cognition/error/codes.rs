@@ -168,6 +168,8 @@ wire_codes! {
         MemoryExtractStageChanged = "memory_extract_stage_changed",
         MemoryExtractTimeout = "memory_extract_timeout",
         MemoryExtractUnsupported = "memory_extract_unsupported",
+        MemoryFeedbackFailed = "memory_feedback_failed",
+        MemoryFeedbackLocked = "memory_feedback_locked",
         MemoryGenerationChanged = "memory_generation_changed",
         MemoryGenerationNotReady = "memory_generation_not_ready",
         MemoryGenerationPathInvalid = "memory_generation_path_invalid",

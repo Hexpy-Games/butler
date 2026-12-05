@@ -31,7 +31,7 @@ pub(super) const PROBE: &str = r"'os=Windows'
 'arch='+$env:PROCESSOR_ARCHITECTURE
 ";
 
-pub(super) const FOLDER_OK: &str = r"if(Test-Path -LiteralPath $F -PathType Container){'folder=ok'}else{'folder=missing'}
+pub(super) const FOLDER_OK: &str = r"try{$null=[IO.Directory]::CreateDirectory($F);'folder=ok'}catch{'folder=missing'}
 ";
 
 /// Runs the current agent with $L as its argument line; 127 = not installed.
@@ -60,7 +60,7 @@ pub(super) const REMOVE: &str = r"if($X){if((Run $X ('stop --data '+(Q $D)+' --j
 if(Test-Path -LiteralPath $R){Remove-Item -LiteralPath $R -Recurse -Force}
 ";
 
-pub(super) const DEPLOY: &str = r#"if(-not(Test-Path -LiteralPath $F -PathType Container)){exit 1}
+pub(super) const DEPLOY: &str = r#"$null=[IO.Directory]::CreateDirectory($F)
 if([IO.Path]::GetFullPath($F).TrimEnd('\') -eq $H.TrimEnd('\')){'state=home_folder';exit 0}
 $VS=Join-Path $R 'versions'
 New-Item -ItemType Directory -Force -Path $VS|Out-Null

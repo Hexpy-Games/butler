@@ -8,6 +8,10 @@ mod briefing;
 mod completion;
 mod configured_cycle;
 mod consolidation;
+mod sealed;
+pub use sealed::{
+    SealedText, read_sealed_text, reseal_plain, vault_active, vault_locked, write_sealed_text,
+};
 mod standing;
 pub(crate) use standing::legacy_capsule_path;
 pub use standing::{
@@ -29,6 +33,7 @@ mod embedding_port;
 mod error;
 mod exact_query;
 mod extraction;
+mod feedback;
 pub(crate) mod generation;
 mod generation_vectors;
 pub use generation_vectors::{requeue_vectors, vectors_pending_since};
@@ -89,6 +94,11 @@ pub use embedding_port::{
 pub use error::{CognitionCode, CognitionError, CognitionResult};
 pub use exact_query::ExactMemoryQuery;
 pub use extraction::{CandidateSearchInput, CognitionVectorSearch, VectorSearchFuture};
+pub use feedback::{
+    Applied, CountsFile, Evidence, Experiment, FeedbackStore, FixEntry, FixList, Lesson,
+    LessonDigest, LessonEvent, LessonFile, LineRef, NightCount, Sealing, WorkCounts, WorkFailure,
+    WorkRecord, apply_edit_list, delivered_text, scope_key, wipe_feedback,
+};
 pub use generation::{
     AcceptanceBinding, ActiveDescriptor, CanonicalSnapshot, EmbeddingSlot, FreshMemoryGeneration,
     GenerationEmbedding, GenerationFormat, GenerationManifest, GenerationReadiness,

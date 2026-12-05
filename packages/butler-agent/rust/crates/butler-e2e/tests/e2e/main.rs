@@ -141,6 +141,9 @@ mod mail;
 mod mcp;
 mod memory;
 mod memory_existing;
+mod memory_feedback;
+mod memory_feedback_delivery;
+mod memory_feedback_digest;
 #[path = "support/memory_fixture.rs"]
 mod memory_fixture;
 mod memory_hot_cache;

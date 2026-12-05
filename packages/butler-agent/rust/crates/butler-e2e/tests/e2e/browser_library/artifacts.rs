@@ -1,8 +1,9 @@
 //! Artifact kinds share a listing, with server-side type and session filters across pages.
+use super::super::gateway_pairing::support::helpers::{admin, browser, issue};
 use super::{page, pages::all};
-use butler_e2e::e2e::{HarnessError, scenario::Setup};
-use serde_json::json;
-use std::path::Path;
+use butler_e2e::e2e::{HarnessError, agent::ADMIN_HEADER, scenario::Setup};
+use serde_json::{Value, json};
+use std::{io::Cursor, path::Path};
 
 #[tokio::test]
 async fn artifacts_filter_by_type_and_session_on_the_server() -> Result<(), HarnessError> {
@@ -38,6 +39,9 @@ async fn artifacts_filter_by_type_and_session_on_the_server() -> Result<(), Harn
         assert_eq!(item["id"], *id);
         assert_eq!(item["kind"], *kind);
         assert_eq!(item["type"], *artifact_type);
+        let key = item["previewKey"].as_str().unwrap();
+        assert_eq!(key.len(), 64);
+        assert!(key.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f')));
     }
 
     let (images, pages) = all(&s, &format!("{listing}&type=image&session=chat-a")).await?;
@@ -92,6 +96,107 @@ async fn artifacts_filter_by_type_and_session_on_the_server() -> Result<(), Harn
     ] {
         assert_eq!(s.gw.get(&path).await?.status, 400, "{path}");
     }
+    let created = s.gw.post("/documents", json!({
+        "title": "Recaptured report", "body": "First draft", "author": "butler", "chat_id": "general"
+    })).await?;
+    assert_eq!(created.status, 200);
+    let id = created.data()["id"].as_str().unwrap();
+    let path = format!("{listing}&q=Recaptured");
+    let before = page(&s, &path).await?;
+    assert_eq!(before["items"][0]["id"], id);
+    let edited =
+        s.gw.send(
+            reqwest::Method::PUT,
+            &format!("/documents/{id}"),
+            Some(json!({"expected_rev":1,"body":"Second draft","author":"user"}).to_string()),
+        )
+        .await?;
+    assert_eq!(edited.status, 200);
+    let after = page(&s, &path).await?;
+    assert_eq!(after["items"][0]["id"], id);
+    assert_ne!(
+        before["items"][0]["previewKey"].as_str().unwrap(),
+        after["items"][0]["previewKey"].as_str().unwrap()
+    );
+    s.finish().await
+}
+
+#[tokio::test]
+async fn artifact_previews_round_trip_to_paired_device() -> Result<(), HarnessError> {
+    butler_e2e::gate!();
+    let s = Setup::new("BROWSER-LIBRARY-PREVIEWS")?
+        .data_folder_token()
+        .start()
+        .await?;
+    let created = s.gw.post("/documents", json!({
+        "title": "Preview report", "body": "Preview content", "author": "butler", "chat_id": "general"
+    })).await?;
+    assert_eq!(created.status, 200);
+    let listing = page(&s, "/library?kinds=doc,document,output").await?;
+    let item = &listing["items"][0];
+    assert_eq!(item["id"], created.data()["id"]);
+    let key = item["previewKey"].as_str().unwrap();
+
+    let mut png = Cursor::new(Vec::new());
+    image::DynamicImage::new_rgba8(1, 1)
+        .write_to(&mut png, image::ImageFormat::Png)
+        .unwrap();
+    let png = png.into_inner();
+    let app = admin(&s);
+    let client = browser();
+    let upload = format!("{}/internal/library-previews/{key}", s.gw.base);
+    assert_eq!(
+        client
+            .put(&upload)
+            .bearer_auth(&app.gw.token)
+            .header(ADMIN_HEADER, app.admin.as_str())
+            .header("content-type", "image/png")
+            .body(png.clone())
+            .send()
+            .await?
+            .status(),
+        204
+    );
+
+    let pin = issue(&app).await?;
+    let pair = client.post(format!("{}/devices/pair", s.gw.base))
+        .json(&json!({"code": pin["code"], "device_name": "Test phone", "platform": "ios", "public_key": "later", "match_code": "47"}))
+        .send();
+    let (paired, answer) = tokio::join!(pair, app.answer_pairing(Some("47")));
+    answer?;
+    let paired = paired?;
+    assert_eq!(paired.status(), 201);
+    let paired: Value = paired.json().await?;
+    let token = paired["data"]["device_token"].as_str().unwrap();
+    let path = format!("{}/library/previews", s.gw.base);
+    let response = client
+        .get(format!("{path}/{key}"))
+        .bearer_auth(token)
+        .send()
+        .await?;
+    assert_eq!(response.status(), 200);
+    assert_eq!(response.headers()["content-type"], "image/png");
+    assert_eq!(response.bytes().await?.as_ref(), png.as_slice());
+    assert_eq!(
+        client
+            .put(&upload)
+            .bearer_auth(token)
+            .header("content-type", "image/png")
+            .body(png)
+            .send()
+            .await?
+            .status(),
+        403
+    );
+    assert_eq!(
+        client
+            .get(format!("{path}/{}", "0".repeat(64)))
+            .bearer_auth(token)
+            .send()
+            .await?
+            .status(),
+        404
+    );
     s.finish().await
 }
 

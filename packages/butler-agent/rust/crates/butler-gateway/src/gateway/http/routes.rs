@@ -98,6 +98,8 @@ pub(super) const ROUTES: &[(&str, Handler)] = &[
     ("/documents/{id}/blocks/{index}", Handler::Documents),
     ("/library", Handler::Library),
     ("/library/facets", Handler::Library),
+    ("/library/previews/{key}", Handler::LibraryPreviews),
+    ("/internal/library-previews/{key}", Handler::LibraryPreviews),
     ("/library/groups", Handler::Library),
     ("/library/groups/{id}", Handler::Library),
     ("/library/{id}", Handler::Library),

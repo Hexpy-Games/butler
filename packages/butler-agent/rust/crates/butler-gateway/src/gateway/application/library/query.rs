@@ -86,6 +86,9 @@ pub(super) fn rows(
             if let Some(artifact_type) = artifact_type {
                 item["type"] = json!(artifact_type);
             }
+            if let Some(key) = super::records::artifact_preview_key(&item) {
+                item["previewKey"] = json!(key);
+            }
             Ok(item)
         })
         .collect::<Result<Vec<_>, AppStorageError>>()?;

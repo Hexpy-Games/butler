@@ -65,7 +65,7 @@ impl AutomationScheduler {
                 _ = app.dependencies.executor_readiness.wait_ready() => {},
             }
             let proposals = app.dependencies.memory_management.proposals_changed();
-            let _ = app.collect_proposals().await;
+            let _ = app.collect_initiated().await;
             // Recovery also dispatches runs queued before a restart.
             let _ = dispatch(&app, &mut dispatch_failing).await;
             loop {
@@ -92,7 +92,7 @@ impl AutomationScheduler {
                         tokio::select! {
                             () = cancel.cancelled() => return,
                             () = proposal_signal(proposals.as_ref()) => {
-                                let _ = app.collect_proposals().await;
+                                let _ = app.collect_initiated().await;
                                 let _ = dispatch(&app, &mut dispatch_failing).await;
                                 break;
                             },
@@ -119,7 +119,7 @@ impl AutomationScheduler {
                     // An empty store stays notify-only; failed lookups retry.
                     None => tokio::select! {
                         () = cancel.cancelled() => break,
-                        () = proposal_signal(proposals.as_ref()) => { let _ = app.collect_proposals().await; let _ = dispatch(&app, &mut dispatch_failing).await; },
+                        () = proposal_signal(proposals.as_ref()) => { let _ = app.collect_initiated().await; let _ = dispatch(&app, &mut dispatch_failing).await; },
                         () = &mut notified => { let _ = dispatch(&app, &mut dispatch_failing).await; },
                         () = tokio::time::sleep(butler_core::wall_clock::MAX_WAIT_SLICE), if read_failed => {},
                     },

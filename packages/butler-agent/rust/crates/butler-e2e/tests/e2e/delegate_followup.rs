@@ -8,7 +8,7 @@
 #[path = "delegate_followup/failure.rs"]
 mod failure;
 #[path = "delegate_followup/project.rs"]
-mod project;
+pub(crate) mod project;
 #[path = "delegate_followup/ordering.rs"]
 mod requires_e2e_fixtures;
 #[path = "delegate_followup/stub.rs"]

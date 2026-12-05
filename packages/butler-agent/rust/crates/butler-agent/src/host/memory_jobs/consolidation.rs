@@ -196,6 +196,9 @@ impl ConsolidationRunGate {
             .ok_or("consolidation_receipt_invalid")?
             .to_owned();
         let result = daily.consolidation_cycle(id, started, cancellation).await;
+        if !cancellation.is_cancelled() {
+            daily.feedback.night(started, cancellation).await;
+        }
         let _admission = self.admission.lock().await;
         // Shutdown preserves the scheduled intent, including its original run id and start.
         // A writer wait ended by shutdown reports busy, so only a full run is recorded then.

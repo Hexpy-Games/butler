@@ -1,12 +1,18 @@
 import type { ElementFileRef } from "./browser-element.ts";
 export type LibraryKind = "scrap" | "document" | "bookmark" | "output";
+export type LibraryArtifactType = "document" | "image" | "video" | "page" | "other";
 export interface LibraryItem {
   id: string; kind: LibraryKind | "doc"; title: string; url: string; capturedAt: string; updatedAt?: string;
   site?: string; session?: string; file?: ElementFileRef; output?: string; image_url?: string; crop?: string;
-  published?: { page_id: string; url: string };
+  type?: LibraryArtifactType; rev?: number; revisions?: { file: ElementFileRef; capturedAt: string }[]; previewKey?: string;
+  published?: { page_id: string; url: string; access?: "owner" | "link" };
 }
 export interface LibraryPage { items: LibraryItem[]; next_cursor?: string | null }
-export interface LibraryFacets { total: number }
+export interface LibraryFacets {
+  total: number;
+  types?: { type: LibraryArtifactType; count: number }[];
+  sessions?: { id: string; title: string; count: number }[];
+}
 export interface CalendarSchedule { kind: string; time: string; weekdays: number[]; tz: string }
 export interface AutomationSummary {
   id: string; title: string; state: string; target_session_id: string; target_label: string | null;

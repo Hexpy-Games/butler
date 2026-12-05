@@ -52,8 +52,10 @@ export async function checkComputerSignInEvent(page: Page, { fake, serve }: {
   const cancel = dialog.getByRole("button", { name: appCopy.common.cancel, exact: true });
   await cancel.click();
   await continueButton.waitFor();
+  const closed = page.waitForResponse(response => new URL(response.url()).pathname === "/computers");
   await cancel.click();
   await dialog.waitFor({ state: "hidden" });
+  await closed;
 
   const lists = calls("/computers", "GET");
   const refreshed = page.waitForResponse(response => new URL(response.url()).pathname === "/computers");

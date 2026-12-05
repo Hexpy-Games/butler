@@ -2,7 +2,10 @@
 
 use std::sync::Arc;
 
-use butler_memory::cognition::{CapsulePresence, CognitionError, CognitionPromptReader};
+use butler_memory::cognition::{
+    CapsulePresence, CognitionCode, CognitionError, CognitionPromptReader, delivered_text,
+    scope_key,
+};
 use butler_runtime::context::{
     CognitionPromptPort, ContextError, ContextFuture, ProjectCapsuleStatus, PromptProjectionInput,
     RememberedRuleProjection, ScopedFeedbackProjection,
@@ -59,9 +62,60 @@ impl CognitionPromptPort for CognitionPrompt {
 
     fn scoped_feedback<'a>(
         &'a self,
-        _input: &'a PromptProjectionInput<'a>,
+        input: &'a PromptProjectionInput<'a>,
     ) -> ContextFuture<'a, Vec<ScopedFeedbackProjection>> {
-        Box::pin(async { Ok(Vec::new()) })
+        let project_id = input.project_id.map(str::to_owned);
+        let reader = self.reader.clone();
+        Box::pin(async move {
+            let projections = tokio::task::spawn_blocking(move || {
+                if !crate::host::memory_jobs::feedback::enabled(reader.data_root()).0 {
+                    return Vec::new();
+                }
+                let store = match reader.feedback_store() {
+                    Ok(Some(store)) => store,
+                    Ok(None) => {
+                        butler_core::diagnostic!("{}", CognitionCode::MemoryFeedbackLocked);
+                        return Vec::new();
+                    }
+                    Err(error) => {
+                        butler_core::diagnostic!("{}", error.code());
+                        return Vec::new();
+                    }
+                };
+                let project = project_id
+                    .as_deref()
+                    .and_then(|id| match scope_key(Some(id)) {
+                        Some(scope) => Some(("project", scope)),
+                        None => {
+                            butler_core::diagnostic!(
+                                "{}",
+                                CognitionCode::CognitionFeedbackReadFailed
+                            );
+                            None
+                        }
+                    });
+                let mut projections = Vec::new();
+                for (scope_kind, scope) in
+                    std::iter::once(("user", "general".to_owned())).chain(project)
+                {
+                    match delivered_text(&store, &scope) {
+                        Ok(Some(content)) => projections.push(ScopedFeedbackProjection {
+                            scope_kind: scope_kind.into(),
+                            content,
+                        }),
+                        Ok(None) => {}
+                        Err(error) => butler_core::diagnostic!("{}", error.code()),
+                    }
+                }
+                projections
+            })
+            .await
+            .unwrap_or_else(|_| {
+                butler_core::diagnostic!("{}", CognitionCode::CognitionFeedbackReadFailed);
+                Vec::new()
+            });
+            Ok(projections)
+        })
     }
 
     fn generation_hot_cache<'a>(

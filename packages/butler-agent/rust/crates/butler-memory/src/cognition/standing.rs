@@ -3,13 +3,15 @@
 use std::{
     collections::HashSet,
     fs, io,
-    io::Write,
     path::{Path, PathBuf},
 };
 
 use serde::{Deserialize, Serialize};
 
 use super::{CognitionCode, CognitionError, CognitionResult, graph::GraphRepository};
+
+mod codec;
+use codec::{read, write_file};
 
 /// Hard cap on page text in UTF-8 bytes; longer replies go through the shorten prompt.
 pub const MAX_BYTES: usize = 3_000;
@@ -182,55 +184,10 @@ pub struct Batch {
     pub pass: Option<Pass>,
 }
 
-#[derive(Serialize, Deserialize)]
-struct Marker {
-    v: u8,
-    through_at: String,
-    through_id: String,
-    sources: u64,
-    #[serde(default)]
-    pass: Option<Pass>,
-    model: String,
-    updated_at: String,
-}
-
-/// The page in `path` and its marker version; an absent or older-than-served
-/// file reads as an empty page of version 0.
-fn read(path: &Path) -> io::Result<(Sheet, u8)> {
-    let content = match fs::read_to_string(path) {
-        Ok(text) => text,
-        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok((Sheet::default(), 0)),
-        Err(error) => return Err(error),
-    };
-    if !content.starts_with(PREFIX) {
-        return Ok((Sheet::default(), 0));
-    }
-    let (line, text) = content
-        .split_once('\n')
-        .ok_or_else(|| io::Error::other("Invalid standing marker"))?;
-    let marker = line
-        .strip_prefix(PREFIX)
-        .and_then(|s| s.strip_suffix(" -->"))
-        .ok_or_else(|| io::Error::other("Invalid standing marker"))?;
-    let marker: Marker = serde_json::from_str(marker).map_err(io::Error::other)?;
-    if marker.v < SERVED_FROM {
-        return Ok((Sheet::default(), 0));
-    }
-    Ok((
-        Sheet {
-            through_at: marker.through_at,
-            through_id: marker.through_id,
-            sources: marker.sources,
-            pass: marker.pass,
-            text: text.to_owned(),
-        },
-        marker.v,
-    ))
-}
-
 /// Publishes one fold step. A build goes to the build file until its first
 /// pass closes; then it replaces the shown file and the build file is removed.
 pub fn write(
+    data_root: &Path,
     root: &Path,
     page: &Page,
     sheet: &Sheet,
@@ -238,33 +195,13 @@ pub fn write(
     building: bool,
 ) -> io::Result<()> {
     if building && sheet.pass.is_some() {
-        return write_file(&page.build_path(root), sheet, model);
+        return write_file(data_root, &page.build_path(root), sheet, model);
     }
-    write_file(&page.path(root), sheet, model)?;
+    write_file(data_root, &page.path(root), sheet, model)?;
     if building {
         remove(&page.build_path(root))?;
     }
     Ok(())
-}
-
-/// Atomically replaces `path` with a private file in the same directory.
-fn write_file(path: &Path, sheet: &Sheet, model: &str) -> io::Result<()> {
-    let parent = path
-        .parent()
-        .ok_or_else(|| io::Error::other("Invalid page path"))?;
-    butler_platform::secure_fs::create_private_dir_all(parent)?;
-    let marker = serde_json::to_string(&Marker {
-        v: VERSION,
-        through_at: sheet.through_at.clone(),
-        through_id: sheet.through_id.clone(),
-        sources: sheet.sources,
-        pass: sheet.pass.clone(),
-        model: model.into(),
-        updated_at: chrono::Utc::now().to_rfc3339(),
-    })
-    .map_err(io::Error::other)?;
-    let body = format!("{PREFIX}{marker} -->\n{}", sheet.text);
-    butler_platform::secure_fs::replace_private(path, |file| file.write_all(body.as_bytes()), |e| e)
 }
 
 /// Deletes the page's shown file and build file; missing files are fine.
@@ -401,11 +338,12 @@ fn intact(graph: &GraphRepository, page: &Page, sheet: &Sheet) -> CognitionResul
 }
 
 pub(super) fn current(
+    data_root: &Path,
     graph: &GraphRepository,
     root: &Path,
     page: &Page,
 ) -> CognitionResult<Option<String>> {
-    let (sheet, _) = read(&page.path(root)).map_err(failure)?;
+    let (sheet, _) = read(data_root, &page.path(root)).map_err(failure)?;
     let text = sheet.text.trim();
     if text.is_empty() || !intact(graph, page, &sheet)? {
         return Ok(None);
@@ -414,15 +352,25 @@ pub(super) fn current(
 }
 
 /// Where the next fold of the page starts.
-pub fn start(graph_path: &Path, root: &Path, page: &Page) -> CognitionResult<Start> {
+pub fn start(
+    data_root: &Path,
+    graph_path: &Path,
+    root: &Path,
+    page: &Page,
+) -> CognitionResult<Start> {
     let graph = GraphRepository::open_read_snapshot(graph_path)?;
-    let result = resume(&graph, root, page);
+    let result = resume(data_root, &graph, root, page);
     graph.close()?;
     result
 }
 
-fn resume(graph: &GraphRepository, root: &Path, page: &Page) -> CognitionResult<Start> {
-    let (shown, version) = read(&page.path(root)).map_err(failure)?;
+fn resume(
+    data_root: &Path,
+    graph: &GraphRepository,
+    root: &Path,
+    page: &Page,
+) -> CognitionResult<Start> {
+    let (shown, version) = read(data_root, &page.path(root)).map_err(failure)?;
     let mut lost = false;
     if version != 0 {
         if !intact(graph, page, &shown)? {
@@ -440,7 +388,7 @@ fn resume(graph: &GraphRepository, root: &Path, page: &Page) -> CognitionResult<
         }
     }
     // Nothing complete in this format is shown yet: continue or begin a build.
-    let (build, build_version) = read(&page.build_path(root)).map_err(failure)?;
+    let (build, build_version) = read(data_root, &page.build_path(root)).map_err(failure)?;
     let sheet = if build_version == VERSION && intact(graph, page, &build)? {
         build
     } else {

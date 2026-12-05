@@ -9,6 +9,7 @@ use butler_memory::{
 mod actions;
 mod consolidation;
 mod instructions;
+mod lessons;
 mod patterns;
 mod resets;
 use serde_json::{Value, json};
@@ -90,6 +91,7 @@ impl AppMemoryManagement {
                 Ok(json!({"ok":true}))
             }
             AppMemoryCommand::Instructions => self.list_instructions().await,
+            AppMemoryCommand::LessonsDigest => self.lessons_digest().await,
             command @ (AppMemoryCommand::Patterns
             | AppMemoryCommand::PatternProposals
             | AppMemoryCommand::DeletePattern { .. }

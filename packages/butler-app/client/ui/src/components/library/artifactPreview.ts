@@ -59,30 +59,26 @@ export function useArtifactPreview(item: LibraryItem): string | undefined {
   const request = window.butlerBrowser?.libraryPreview;
   const mime = item.file?.mime_type?.split(";")[0].trim().toLowerCase() ?? "";
   const kind = item.type === "page" ? "page" : item.kind === "doc" || (mime.startsWith("text/") && mime !== "text/html") || mime === "application/json" ? "text" : "file";
-  const version = item.file?.sha256 ?? (item.rev !== undefined ? `rev:${item.rev}` : item.capturedAt);
   const ready = item.type && request && (kind === "page" || item.kind === "doc" || signedUrl(item.file));
-  const identity = ready ? `${item.id}\n${version}\n${kind}` : undefined;
-  const [preview, setPreview] = useState<{ identity: string; src: string }>();
+  const key = ready ? item.previewKey : undefined;
+  const [preview, setPreview] = useState<{ key: string; src: string }>();
   useEffect(() => {
-    if (!identity || !request) return;
+    if (!key || !request || failed.has(key)) return;
     let active = true;
-    void crypto.subtle.digest("SHA-256", new TextEncoder().encode(identity)).then(async digest => {
-      const key = Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, "0")).join("");
-      if (!active || failed.has(key)) return;
-      if (!previews.has(key) && !pending.has(key)) {
-        const result = previewSource(item, kind, mime).then(source => request({ key, source })).catch(() => undefined);
-        pending.set(key, result.then(result => {
-          pending.delete(key);
-          if (result?.src) previews.set(key, result.src);
-          else if (result?.unrenderable === true) failed.add(key);
-          if (previews.size > 300) previews.delete(previews.keys().next().value!);
-          return result?.src ?? undefined;
-        }));
-      }
-      const src = previews.get(key) ?? await pending.get(key);
-      if (active && src) setPreview({ identity, src });
-    }).catch(() => {});
+    if (!previews.has(key) && !pending.has(key)) {
+      const result = previewSource(item, kind, mime).then(source => request({ key, source })).catch(() => undefined);
+      pending.set(key, result.then(result => {
+        pending.delete(key);
+        if (result?.src) previews.set(key, result.src);
+        else if (result?.unrenderable === true) failed.add(key);
+        if (previews.size > 300) previews.delete(previews.keys().next().value!);
+        return result?.src ?? undefined;
+      }));
+    }
+    void Promise.resolve(previews.get(key) ?? pending.get(key)).then(src => {
+      if (active && src) setPreview({ key, src });
+    });
     return () => { active = false; };
-  }, [identity, item, kind, mime, request]);
-  return preview?.identity === identity ? preview?.src : undefined;
+  }, [key, item, kind, mime, request]);
+  return preview?.key === key ? preview?.src : undefined;
 }

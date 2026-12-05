@@ -272,6 +272,13 @@ jobs:
           python3 packages/butler-agent/rust/scripts/release-standalone-agent.py merge \
             --output dist/agent/merged "${inputs[@]}"
 
+      # Remote computers install the Agent from this manifest at the app's own version.
+      - name: Check the update manifest covers every remote computer platform
+        run: |
+          set -euo pipefail
+          platforms="$(jq -r --arg v "${GITHUB_REF_NAME#v}" '[.artifacts[] | select(.version == $v) | .platform] | sort | join(" ")' dist/agent/merged/agent-update-manifest.json)"
+          test "$platforms" = "darwin-arm64 linux-arm64 linux-x64 windows-x64" || { printf 'agent-update-manifest platforms: %s\n' "$platforms" >&2; exit 1; }
+
       - name: Publish to the GitHub Release
         env:
           GH_TOKEN: ${{ github.token }}
