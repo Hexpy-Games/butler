@@ -14,7 +14,7 @@ use std::net::{IpAddr, SocketAddr};
 
 use axum::http::{HeaderMap, HeaderValue, Method, header};
 
-use super::super::HttpError;
+use super::super::{HttpError, library_previews};
 
 /// The renderer origin of the packaged desktop App.
 const APP_ORIGIN: &str = "app://butler";
@@ -218,8 +218,8 @@ fn origin_not_allowed() -> HttpError {
     )
 }
 
-/// A request that sends a body must send JSON, except to the multipart
-/// upload routes. Body-less `POST`/`DELETE` (cancel, remove) need no type.
+/// A request that sends a body must send JSON, except on file upload routes.
+/// Body-less `POST`/`DELETE` (cancel, remove) need no type.
 pub(in crate::gateway::http) fn require_json_body(
     method: &Method,
     path: &str,
@@ -234,7 +234,14 @@ pub(in crate::gateway::http) fn require_json_body(
             .strip_prefix("/projects/")
             .and_then(|tail| tail.strip_suffix("/canon/files"))
             .is_some_and(|id| !id.is_empty() && !id.contains('/'));
-    if !sends_body || MULTIPART_ROUTES.contains(&path) || canon_upload || is_json(headers) {
+    let preview_upload =
+        *method == Method::PUT && path.starts_with(library_previews::UPLOAD_PREFIX);
+    if !sends_body
+        || MULTIPART_ROUTES.contains(&path)
+        || canon_upload
+        || preview_upload
+        || is_json(headers)
+    {
         return Ok(());
     }
     Err(HttpError::public(

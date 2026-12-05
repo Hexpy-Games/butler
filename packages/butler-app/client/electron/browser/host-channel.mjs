@@ -5,6 +5,7 @@ import { closeReaderRenders, renderReader } from "./reader-render.mjs";
 
 let knownContentOrigin = null;
 export const contentOrigin = () => knownContentOrigin;
+export let uploadLibraryPreview;
 
 // Dedicated main-only SSE. Credentials and page diagnostics never reach a renderer.
 // `onClosed` (the hidden host): a lost channel ends the host instead of reconnecting.
@@ -27,6 +28,10 @@ export function createBrowserHost({ fetch, adminCredential, executeBrowser, rese
   };
   const request = (path, init = {}) => fetch(path, { ...init, signal: controller.signal,
     headers: { "x-butler-admin": adminCredential(), ...init.headers } });
+  uploadLibraryPreview = (key, mime, bytes) => fetch(`/internal/library-previews/${key}`, {
+    method: "PUT", signal: AbortSignal.timeout(5000),
+    headers: { "x-butler-admin": adminCredential(), "content-type": mime }, body: bytes,
+  });
   const stills = createStillOutbox({ directory: stillDirectory, replayDirectories, onChanged: () => changed(), send: value => uploadStill(fetch, adminCredential, value, onStillDelivered) });
   const execute = createExecutor({ flushState, stills, executeBrowser, request });
   async function connect() {
