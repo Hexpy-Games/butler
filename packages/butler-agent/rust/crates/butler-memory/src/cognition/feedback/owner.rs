@@ -5,7 +5,11 @@ use crate::cognition::CognitionResult;
 use super::{FeedbackStore, LessonEvent, LessonFile, apply::event};
 
 /// Retires the lesson `id` for the owner. The error is a fixed code.
-pub fn owner_delete(file: &mut LessonFile, id: &str, now: &str) -> Result<LessonEvent, &'static str> {
+pub fn owner_delete(
+    file: &mut LessonFile,
+    id: &str,
+    now: &str,
+) -> Result<LessonEvent, &'static str> {
     let lesson = file
         .items
         .iter_mut()

@@ -47,10 +47,9 @@ async fn owner_deletes_a_lesson_and_exports() -> Result<(), HarnessError> {
 
     let path = format!("/memory/lessons/{id}");
     let body = json!({"scope": "general"});
-    let deleted = s
-        .gw
-        .send(reqwest::Method::DELETE, &path, Some(body.to_string()))
-        .await?;
+    let deleted =
+        s.gw.send(reqwest::Method::DELETE, &path, Some(body.to_string()))
+            .await?;
     assert_eq!(deleted.status, 200, "{}", deleted.text);
     let message = "Summarize the notes.";
     let (_, turn) = s.turn("general", message).await?;
