@@ -1,16 +1,14 @@
+import { useEffect, useRef, useState } from "react";
 import { appCopy, useAppLocale } from "@/app/copy";
 import { faviconSrc, pageIconSrc } from "@/app/favicons";
-import { notifyStatus } from "@/app/notifications";
 import { useButlerStore } from "@/app/store";
 import { Button, ButlerThinkingMark, EmptyLine, StartGrid, StartPage, StartPageCard, StartSection, StartSiteTile } from "@/butler-ds";
 import { relativeTimeSince } from "@/lib/relativeTime";
 import { openLibrary } from "../library/libraryNav";
 import { browserCall } from "./browserBridge";
 import { openHistory } from "./historyApi";
-import { openLibraryItem } from "./LibraryItemCard";
 import { useLibraryPage } from "./libraryStore";
 import { shortcuts, useFoundPages, useFrequentSites, useRecentPages, visitHost } from "./newTabData";
-import { ScrapViewer } from "./ScrapViewer";
 
 export function NewTabPage({ tabId, sessionId }: { tabId?: string; sessionId?: string }) {
   useAppLocale();
@@ -19,12 +17,19 @@ export function NewTabPage({ tabId, sessionId }: { tabId?: string; sessionId?: s
   const frequent = useFrequentSites();
   const recent = useRecentPages();
   const found = useFoundPages(sessionId);
-  const ready = frequent && recent && found && !bookmarks.loading;
+  const bookmarksStarted = useRef(false);
+  const [bookmarksReady, setBookmarksReady] = useState(false);
+  useEffect(() => {
+    if (bookmarks.loading) bookmarksStarted.current = true;
+    else if (bookmarksStarted.current) setBookmarksReady(true);
+  }, [bookmarks.loading]);
+  const ready = frequent && recent && found && bookmarksReady;
   const tiles = frequent ? shortcuts(bookmarks.items, frequent) : [];
-  const go = (url: string) => void browserCall("navigate", { id: tabId, value: url }).catch(() => notifyStatus(copy.failed, { tone: "error" }));
+  const go = (url: string) => void browserCall("navigate", { id: tabId, value: url });
+  if (!ready) return null;
   // PageCard provides the scroller for the start page.
-  return <>
-    {ready && <StartPage sparse={!recent.length && !found.length}>
+  return (
+    <StartPage sparse={!recent.length && !found.length}>
       {tiles.length > 0 && <StartSection>
         <StartGrid kind="tiles">{tiles.map(tile => "url" in tile
           ? <StartSiteTile key={tile.key} title={tile.title} iconSrc={tile.icon} onOpen={() => go(tile.url)} />
@@ -44,7 +49,6 @@ export function NewTabPage({ tabId, sessionId }: { tabId?: string; sessionId?: s
           onOpen={() => go(page.url)} />)}</StartGrid>
       </StartSection>}
       {!tiles.length && !recent.length && !found.length && <EmptyLine message={bookmarks.failed ? copy.failed : copy.emptyLibrary} />}
-    </StartPage>}
-    <ScrapViewer onSource={item => void openLibraryItem(item, true)} />
-  </>;
+    </StartPage>
+  );
 }
