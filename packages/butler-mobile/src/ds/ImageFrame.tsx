@@ -41,7 +41,8 @@ export function ImageFrame({ source, aspect, fit, onError, placeholderIcon = ico
       : { width: "100%", aspectRatio: ratio };
   }
   return <View accessibilityElementsHidden style={{ aspectRatio: w / h, borderRadius: TILE_RADIUS,
-    overflow: "hidden", backgroundColor: t.color("--muted") }}>
+    overflow: "hidden", backgroundColor: t.color("--muted"),
+    ...(cover ? { borderWidth: t.length("--border-hairline"), borderColor: t.color("--line") } : {}) }}>
     {placeholder ? <Animated.View style={[StyleSheet.absoluteFill, { opacity, alignItems: "center", justifyContent: "center" }]}>
       <Svg style={StyleSheet.absoluteFill} width="100%" height="100%">
         <Defs><RadialGradient id={gradient} cx="50%" cy="45%" r="100%">
