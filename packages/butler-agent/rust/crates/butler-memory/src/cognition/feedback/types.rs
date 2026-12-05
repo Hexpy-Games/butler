@@ -241,6 +241,21 @@ pub struct Lesson {
     /// The reason for retirement.
     #[serde(default)]
     pub retired_reason: Option<String>,
+    /// The UTC timestamp of the announcement.
+    #[serde(default)]
+    pub announced: Option<String>,
+}
+
+/// The latest weekly announcement of newly active lessons.
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+pub struct LessonDigest {
+    /// The file format version.
+    #[serde(default = "version")]
+    pub v: u32,
+    /// ISO week of the announcement, e.g. `2026-W49`.
+    pub week: String,
+    /// The `do` line of each announced lesson.
+    pub items: Vec<String>,
 }
 
 /// A reference to a failure supporting a lesson.

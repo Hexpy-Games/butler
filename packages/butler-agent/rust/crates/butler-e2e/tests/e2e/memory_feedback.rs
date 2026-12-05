@@ -28,7 +28,7 @@ pub(crate) fn json(path: &Path) -> Value {
     serde_json::from_slice(&bytes).unwrap_or_else(|error| panic!("{}: {error}", path.display()))
 }
 
-fn lines(path: &Path) -> Vec<Value> {
+pub(super) fn lines(path: &Path) -> Vec<Value> {
     let text =
         fs::read_to_string(path).unwrap_or_else(|error| panic!("{}: {error}", path.display()));
     text.lines()
@@ -83,7 +83,7 @@ fn seed_chat(s: &Scenario) -> Result<(), HarnessError> {
     Ok(())
 }
 
-fn stage1_reply(request: &Value) -> Option<ResponseRecord> {
+pub(super) fn stage1_reply(request: &Value) -> Option<ResponseRecord> {
     let input = task(request);
     if input["task"] != "feedback_work_records" {
         return responder(request);
@@ -119,7 +119,7 @@ fn garbage_reply(request: &Value) -> Option<ResponseRecord> {
     }
 }
 
-fn stage2_reply(request: &Value) -> Option<ResponseRecord> {
+pub(super) fn stage2_reply(request: &Value) -> Option<ResponseRecord> {
     let input = task(request);
     if input["task"] != "feedback_lessons" {
         return responder(request);
@@ -140,7 +140,7 @@ fn stage2_reply(request: &Value) -> Option<ResponseRecord> {
     Some(title_response(&reply.to_string()))
 }
 
-fn seed_work(s: &Scenario) -> Result<(), HarnessError> {
+pub(super) fn seed_work(s: &Scenario) -> Result<(), HarnessError> {
     let dir = feedback(s).join("work/general");
     fs::create_dir_all(&dir)?;
     let failure = json!({

@@ -4,6 +4,7 @@ pub(super) use attention::enqueue_attention;
 mod decisions;
 mod failures;
 mod gate;
+mod lessons;
 mod notes;
 pub(super) use notes::{read as suggestion_notes, since as notes_since};
 mod outbox;

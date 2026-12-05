@@ -1,8 +1,8 @@
 use std::collections::HashMap;
 
 use butler_memory::cognition::{
-    Experiment, FeedbackStore, LessonEvent, LessonFile, LineRef, WorkRecord, apply_edit_list,
-    scope_key,
+    CognitionResult, Experiment, FeedbackStore, LessonEvent, LessonFile, LineRef, WorkRecord,
+    apply_edit_list, scope_key,
 };
 use serde_json::{Value, json};
 use tokio::task::spawn_blocking;
@@ -106,16 +106,25 @@ async fn write_lessons(
     added: Vec<LessonEvent>,
 ) -> Result<(), HostError> {
     let store = store.clone();
-    let events_rel = format!("events/{}.jsonl", &now[..7]);
+    let month = now[..7].to_owned();
     spawn_blocking(move || {
         store.write_json(&lesson_rel, &file)?;
-        let mut events: Vec<LessonEvent> = store.read_lines(&events_rel)?;
-        events.extend(added);
-        store.write_lines(&events_rel, &events)
+        append_events(&store, &month, added)
     })
     .await
     .map_err(failure)?
     .map_err(failure)
+}
+
+pub(super) fn append_events(
+    store: &FeedbackStore,
+    month: &str,
+    added: Vec<LessonEvent>,
+) -> CognitionResult<()> {
+    let events_rel = format!("events/{month}.jsonl");
+    let mut events: Vec<LessonEvent> = store.read_lines(&events_rel)?;
+    events.extend(added);
+    store.write_lines(&events_rel, &events)
 }
 
 fn scope_lines(
