@@ -19,7 +19,9 @@ const routed: PatternProposalPanel = { kind: "pattern_proposal", bundle_id: "bun
 ] };
 export function initiatedMessage(kind: "proposal" | "report" | "pause" | "routed", en = false): MessageRecord {
   const base: MessageRecord = { id: kind, chat_id: "general", role: "assistant", status: "delivered", cursor: 1, created_at: "2026-10-26T23:00:00Z", text: "" };
-  if (kind === "proposal") return { ...base, text: en ? "Want me to get these ready before you ask?" : "자주 찾으시는 걸 미리 준비해 둘까요?",
+  if (kind === "proposal") return { ...base, text: en
+    ? "I found 3 government programs a game startup could apply for.\n\n- Early-stage startup support — founded within 3 years, closes Dec 19 · [source](https://example.com/a)\n- Content and game production support — closes Dec 31 · [source](https://example.com/b)\n- Export support voucher — rolling · [source](https://example.com/c)\n\nWant me to help draft the application for the startup support program, which closes first?"
+    : "게임 스타트업이 지원할 만한 정부 지원사업 3건을 찾았습니다.\n\n- 초기 창업 지원사업 — 창업 3년 이내 대상, 12월 19일 마감 · [출처](https://example.com/a)\n- 콘텐츠·게임 제작 지원 — 12월 31일 마감 · [출처](https://example.com/b)\n- 수출 지원 바우처 — 상시 접수 · [출처](https://example.com/c)\n\n마감이 가장 빠른 초기 창업 지원사업 지원서 작성을 도와드릴까요?",
     initiated: { kind: "pattern_proposal", quiet: false, panel: structuredClone(proposal) } };
   if (kind === "routed") return { ...base, text: "사슴벌레 소식을 3주째 듣지 못했습니다. 개체별 근황을 알려주시면 정리하겠습니다.",
     initiated: { kind: "pattern_proposal", quiet: false, panel: structuredClone(routed) } };
