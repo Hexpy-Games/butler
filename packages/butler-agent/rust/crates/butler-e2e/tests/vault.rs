@@ -15,6 +15,8 @@ mod blob;
 mod file;
 #[path = "vault/merge.rs"]
 mod merge;
+#[path = "vault/page_seal.rs"]
+mod page_seal;
 #[path = "vault/transfer.rs"]
 mod transfer;
 #[path = "vault/unlock.rs"]
