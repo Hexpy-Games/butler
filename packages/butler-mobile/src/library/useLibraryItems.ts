@@ -3,7 +3,7 @@ import type { LibraryItem, LibraryKind, LibraryPage } from "../../../butler-prot
 import { useConversation } from "@/conversation/live";
 import { libraryQuery } from "./libraryItems";
 
-export function useLibraryItems(kind: LibraryKind, q: string) {
+export function useLibraryItems(kind: LibraryKind | "artifact", q: string, type?: string, session?: string) {
   const { client, reconcile } = useConversation();
   const [items, setItems] = useState<LibraryItem[]>([]);
   const [loading, setLoading] = useState(true), [failed, setFailed] = useState(false);
@@ -13,15 +13,15 @@ export function useLibraryItems(kind: LibraryKind, q: string) {
     pending.current = true;
     setLoading(true); setFailed(false);
     try {
-      const page = await client!.request<LibraryPage>(`/library?${libraryQuery(kind, q, cursor)}`);
+      const page = await client!.request<LibraryPage>(`/library?${libraryQuery(kind, q, cursor, type, session)}`);
       if (request !== latest.current) return;
       setItems(old => cursor ? [...old, ...page.items] : page.items);
       next.current = page.next_cursor ?? null;
     } catch { if (request === latest.current) setFailed(true); }
     finally { if (request === latest.current) { pending.current = false; setLoading(false); } }
-  }, [client, kind, q]);
+  }, [client, kind, q, type, session]);
   const reload = useCallback(() => load(""), [load]);
-  useEffect(() => { setItems([]); next.current = null; }, [kind, q]);
+  useEffect(() => { setItems([]); next.current = null; }, [kind, q, type, session]);
   useEffect(() => {
     void reload();
     return () => { latest.current++; };

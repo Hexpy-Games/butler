@@ -5,6 +5,11 @@ pub(super) fn handler(request: &Request<Body>) -> Option<Handler> {
     let path = request.uri().path();
     let family = [
         (family(path, "/logs"), Handler::Logs),
+        (
+            path.starts_with("/library/previews/")
+                || path.starts_with(library_previews::UPLOAD_PREFIX),
+            Handler::LibraryPreviews,
+        ),
         (family(path, "/library"), Handler::Library),
         (family(path, "/publishing"), Handler::Publishing),
         (family(path, "/documents"), Handler::Documents),

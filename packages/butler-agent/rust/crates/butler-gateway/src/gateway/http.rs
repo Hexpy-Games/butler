@@ -18,6 +18,7 @@ mod image_fixtures;
 mod image_models;
 mod in_process;
 mod library;
+mod library_previews;
 mod pending_asks;
 mod publishing;
 mod start;

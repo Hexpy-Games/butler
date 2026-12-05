@@ -5,11 +5,12 @@ import type { ImageFrameAspect } from "../conversation/imageOutputs";
 import { useTokens } from "../design/useTokens";
 import { TILE_RADIUS } from "./AttachmentTiles";
 import { Icon } from "./Icon";
-import { icons } from "./icons";
+import { icons, type IconGlyph } from "./icons";
 import { run, useReducedMotion } from "./internal/motion";
 
-export function ImageFrame({ source, aspect, fit }: {
-  source?: { uri: string; headers: Record<string, string> }; aspect: ImageFrameAspect; fit: "fill" | "matte";
+export function ImageFrame({ source, aspect, fit, onError, placeholderIcon = icons.Image }: {
+  source?: { uri: string; headers: Record<string, string> }; aspect: ImageFrameAspect | "4:3"; fit: "fill" | "matte";
+  onError?: () => void; placeholderIcon?: IconGlyph;
 }) {
   const t = useTokens();
   const reduced = useReducedMotion();
@@ -41,13 +42,13 @@ export function ImageFrame({ source, aspect, fit }: {
         </RadialGradient></Defs>
         <Rect width="100%" height="100%" fill={`url(#${gradient})`} />
       </Svg>
-      <Icon glyph={icons.Image} size="xl" tone="tertiary" />
+      <Icon glyph={placeholderIcon} size="xl" tone="tertiary" />
     </Animated.View> : <Animated.View style={{ position: "absolute", top: inset, right: inset, bottom: inset, left: inset,
       opacity: reduced ? 1 : opacity, borderRadius: fit === "matte" ? TILE_RADIUS / 2 : 0,
       borderWidth: fit === "matte" ? t.length("--border-hairline") : 0, borderColor: t.color("--line"),
       boxShadow: fit === "matte" ? t.shadow("--browser-card-shadow") : undefined }}>
       <Image source={source} resizeMode="contain" style={[StyleSheet.absoluteFill, { borderRadius: fit === "matte" ? TILE_RADIUS / 2 : 0 }]}
-        onLoad={loaded} onError={() => { opacity.setValue(0); setFailed(true); }} />
+        onLoad={loaded} onError={() => { opacity.setValue(0); setFailed(true); onError?.(); }} />
     </Animated.View>}
   </View>;
 }

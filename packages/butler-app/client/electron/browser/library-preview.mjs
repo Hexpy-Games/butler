@@ -2,7 +2,7 @@ import { mkdir, readdir, readFile, rename, rm, stat, writeFile } from "node:fs/p
 import { tmpdir } from "node:os";
 import { extname, join } from "node:path";
 import { app, BrowserWindow, nativeImage, session } from "electron";
-import { contentOrigin } from "./host-channel.mjs";
+import { contentOrigin, uploadLibraryPreview } from "./host-channel.mjs";
 import { configureWebSession } from "./identity.mjs";
 import { allowed, guardContents, guardPartition, outputWindowOptions } from "./output-check.mjs";
 import { loadOutsideNavigation } from "./settled-load.mjs";
@@ -195,9 +195,12 @@ async function preview(key, source, origin) {
     const bytes = transparent ? thumbnail.toPNG() : thumbnail.toJPEG(80);
     if (!bytes.length) return { src: null, unrenderable: true };
     const path = join(folder, `${key}.${transparent ? "png" : "jpg"}`);
-    cacheWrites = cacheWrites.then(() => storePreview(folder, path, bytes)).catch(() => {});
+    const mime = transparent ? "image/png" : "image/jpeg";
+    const stored = cacheWrites.then(() => storePreview(folder, path, bytes));
+    cacheWrites = stored.catch(() => {});
+    void stored.then(() => uploadLibraryPreview?.(key, mime, bytes)).catch(() => {});
     await cacheWrites;
-    return { src: `data:image/${transparent ? "png" : "jpeg"};base64,${bytes.toString("base64")}` };
+    return { src: `data:${mime};base64,${bytes.toString("base64")}` };
   } catch {
     return { src: null };
   } finally {
