@@ -78,11 +78,7 @@ pub(super) async fn dependencies(
         project_dashboard_briefing: Arc::new(AppDashboardBriefing::new(&runtime.models, data_root)),
         plan_decision_ledger: Arc::new(AppPlanDecisionLedger::new(runtime.project_ledger.clone())),
         work_streams: runtime.work_streams.clone(),
-        subsessions: Arc::new(AppSubsessions::new(
-            runtime,
-            settings,
-            data_root.to_path_buf(),
-        )),
+        subsessions: Arc::new(AppSubsessions::new(runtime, settings, data_root, owners)),
         canon: runtime.canon.clone(),
         branch_conversations: Arc::new(AppBranchConversations::new(runtime.conversations.clone())),
         session_title_generator: Arc::new(AppSessionTitleGeneratorAdapter::new(&runtime.models)),

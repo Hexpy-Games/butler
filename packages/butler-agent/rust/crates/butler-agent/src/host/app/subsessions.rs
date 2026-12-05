@@ -7,7 +7,10 @@ mod progress;
 mod task_graphs;
 mod turn;
 use progress::with_progress;
-use std::{path::PathBuf, sync::Arc};
+use std::{
+    path::{Path, PathBuf},
+    sync::Arc,
+};
 use turn::project_turn;
 
 use butler_gateway::gateway::{
@@ -38,12 +41,13 @@ impl AppSubsessions {
     pub(crate) fn new(
         runtime: &crate::host::AgentRuntime,
         settings: Arc<super::runtime_ports::AppSettingsFactsAdapter>,
-        default_workspace: PathBuf,
+        data_root: &Path,
+        owners: &crate::host::AppServerOwners,
     ) -> Self {
         Self {
             bindings: runtime.bindings.clone(),
-            default_workspace,
-            app_endpoint: runtime.app_endpoint.clone(),
+            default_workspace: data_root.to_path_buf(),
+            app_endpoint: owners.endpoint.clone(),
             service: runtime.subsessions.clone(),
             conversations: runtime.conversations.clone(),
             progress: runtime.progress.clone(),

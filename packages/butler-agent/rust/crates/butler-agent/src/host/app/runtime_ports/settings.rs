@@ -154,14 +154,7 @@ async fn load(
             "planning_default_depth": planning.get("defaultDepth"),
         },
         "web_search_credentials": web_search_credentials(&private_environment),
-        "proactive_settings": {
-            "proactive_level": read.config.pointer("/proactive/level"),
-            "proactive_research_enabled": read.config.pointer("/proactive/research/enabled"),
-            "proactive_research_browser": read.config.pointer("/proactive/research/browser"),
-            "quiet_hours_start": read.config.pointer("/proactive/quietHours/start"),
-            "quiet_hours_end": read.config.pointer("/proactive/quietHours/end"),
-            "chats_intro_seen": read.config.pointer("/chats/introSeen"),
-        },
+        "proactive_settings": proactive_settings(&read.config),
         "consolidation": {
             "time_of_day": read.config.pointer("/cognition/consolidationCycle/timeOfDay").and_then(Value::as_str).unwrap_or("04:00"),
             "model": extractor.configured_model,
@@ -179,6 +172,17 @@ async fn load(
         native_settings,
         routine_presets: routine_presets(&read.catalog),
     }))
+}
+
+fn proactive_settings(config: &Value) -> Value {
+    serde_json::json!({
+        "proactive_level": config.pointer("/proactive/level"),
+        "proactive_research_enabled": config.pointer("/proactive/research/enabled"),
+        "proactive_research_browser": config.pointer("/proactive/research/browser"),
+        "quiet_hours_start": config.pointer("/proactive/quietHours/start"),
+        "quiet_hours_end": config.pointer("/proactive/quietHours/end"),
+        "chats_intro_seen": config.pointer("/chats/introSeen"),
+    })
 }
 
 fn display_names<'a>(

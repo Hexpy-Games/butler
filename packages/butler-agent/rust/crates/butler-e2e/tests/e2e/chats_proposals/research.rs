@@ -68,7 +68,7 @@ async fn hidden_research_posts_linked_findings() -> Result<(), HarnessError> {
             assert!(!encoded.contains(title), "{title}");
         }
     }
-    assert!(!requests.is_empty());
+    assert_ne!(requests.len(), 0);
     for event in s.gw.events_since(0).await? {
         assert!(!has_research_session(&event), "{event}");
     }
@@ -162,7 +162,7 @@ async fn disabled_research_posts_only_check_in() -> Result<(), HarnessError> {
     seed(&s, true)?;
     s.restart().await?;
     assert_eq!(proposal(&s).await?["text"], CHECK_IN);
-    assert!(requests(&script).is_empty());
+    assert_eq!(requests(&script).len(), 0);
     s.finish().await?;
     server.abort();
     Ok(())

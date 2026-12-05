@@ -381,7 +381,6 @@ impl AgentRuntime {
             canon,
             host: assembly.host,
             bindings,
-            app_endpoint,
             models,
             context_budget,
             continuity,
