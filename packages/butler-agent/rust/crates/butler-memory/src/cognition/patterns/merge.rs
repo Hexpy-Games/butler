@@ -200,7 +200,9 @@ fn shape(store: &PatternStore, used: &mut HashSet<String>, p: &Proposal) -> Opti
             shape.evidence = Some(pattern.evidence.clone());
             return Some(shape);
         }
-        "once" if !p.action.prompt.trim().is_empty() => shape.prompt = p.action.prompt.clone(),
+        "once" | "check_in" | "resume_project" if !p.action.prompt.trim().is_empty() => {
+            shape.prompt = p.action.prompt.clone();
+        }
         "research" => {
             let brief = p.research_brief.as_ref()?;
             if brief.brief.trim().is_empty() || brief.returns.trim().is_empty() {
@@ -208,7 +210,6 @@ fn shape(store: &PatternStore, used: &mut HashSet<String>, p: &Proposal) -> Opti
             }
             shape.research_brief = Some(brief.clone());
         }
-        "check_in" | "resume_project" => {}
         _ => return None,
     }
     shape.key = format!("{}_{}", p.kind, uuid::Uuid::new_v4());

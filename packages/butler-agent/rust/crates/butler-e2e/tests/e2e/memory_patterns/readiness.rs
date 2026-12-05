@@ -1,7 +1,8 @@
 //! A prior park can precede discovery of newly committed standalone sources.
 use super::*;
 use butler_platform::sqlite;
-use rusqlite::OpenFlags;
+use rusqlite::{OpenFlags, OptionalExtension};
+use tokio::time::Instant;
 
 pub(super) async fn settle(s: &Scenario) -> Result<(), HarnessError> {
     let data = &s.sandbox.data;
@@ -24,23 +25,32 @@ pub(super) async fn settle(s: &Scenario) -> Result<(), HarnessError> {
         .join("graph.sqlite");
     // The consumer commits this watermark only after registering every source
     // in the change page. Turn-only settlement cannot cover imported messages.
-    tokio::time::timeout(Duration::from_secs(30), async {
-        loop {
-            let db = sqlite::open_with_flags(&graph, OpenFlags::SQLITE_OPEN_READ_ONLY)?;
-            let caught_up: bool = db.query_row(
-                "SELECT EXISTS(SELECT 1 FROM memory_state
-                 WHERE key='canonical_catchup_change_seq' AND CAST(value AS INTEGER)>=?1)",
-                [head],
+    let mut deadline = Instant::now() + Duration::from_secs(30);
+    let mut last_seen = None;
+    loop {
+        let db = sqlite::open_with_flags(&graph, OpenFlags::SQLITE_OPEN_READ_ONLY)?;
+        let watermark: Option<u64> = db
+            .query_row(
+                "SELECT CAST(value AS INTEGER) FROM memory_state WHERE key='canonical_catchup_change_seq'",
+                [],
                 |row| row.get(0),
-            )?;
-            drop(db);
-            if caught_up && super::super::memory_idle::catchup_checkpoint_current(data, &graph) {
-                return Ok::<_, HarnessError>(());
-            }
-            tokio::task::yield_now().await;
+            )
+            .optional()?;
+        drop(db);
+        if watermark.is_some_and(|seq| seq >= head)
+            && super::super::memory_idle::catchup_checkpoint_current(data, &graph)
+        {
+            break;
         }
-    })
-    .await
-    .expect("canonical source changes reconciled before consolidation")?;
+        if watermark > last_seen {
+            last_seen = watermark;
+            deadline = Instant::now() + Duration::from_secs(30);
+        }
+        assert!(
+            Instant::now() < deadline,
+            "canonical source changes reconciled before consolidation"
+        );
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
     super::super::memory_fixture::settle(data).await
 }

@@ -3,7 +3,6 @@ use super::super::{
     AppApplication, AppMemoryCommand, GatewayApplicationError, app_error, events, public,
 };
 use super::{outbox, proposal_panel, research};
-use crate::gateway::GatewayApplication;
 use rusqlite::OptionalExtension;
 use serde_json::{Value, json};
 use tokio_util::sync::CancellationToken;
@@ -66,7 +65,6 @@ impl AppApplication {
                     proposal_panel::drop_empty_research(&mut panel);
                     let text = proposal_panel::compose_text(&panel, language.as_str());
                     if !text.is_empty() {
-                        proposal_panel::redact(&mut panel);
                         outbox::enqueue(
                             db,
                             identity,
@@ -135,7 +133,7 @@ impl AppApplication {
             }
         };
         let conversation = if accepted {
-            self.route_proposal(&bundle_id, &pattern_id, candidate)
+            self.route_proposal(&bundle_id, &pattern_id, candidate, !schedule)
                 .await?
         } else {
             None
@@ -143,7 +141,6 @@ impl AppApplication {
         if let Some(conversation) = &conversation {
             response["conversation"] = conversation.clone();
         }
-        let here = accepted && !schedule && conversation.is_none();
         if let Some(id) = &automation {
             response["automation_id"] = json!(id);
         }
@@ -155,35 +152,7 @@ impl AppApplication {
         };
         self.update_proposal_panel(bundle_id.clone(), pattern_id.clone(), change)
             .await?;
-        if here
-            && let Some(prompt) = candidate["action"]["prompt"]
-                .as_str()
-                .filter(|p| !p.trim().is_empty())
-        {
-            let turn = self.run_suggestion(&bundle_id, &pattern_id, prompt).await?;
-            response["turn_id"] = json!(turn);
-        }
         Ok(response)
-    }
-
-    /// Agreed one-time work runs at once in 대화, sent as the user's request like a home card.
-    async fn run_suggestion(
-        &self,
-        bundle: &str,
-        key: &str,
-        prompt: &str,
-    ) -> Result<Option<String>, GatewayApplicationError> {
-        let sent = self
-            .send_message(crate::gateway::SendMessageCommand {
-                chat_id: "general".into(),
-                request: crate::gateway::MessageSendRequest {
-                    text: Some(json!(prompt)),
-                    client_message_id: Some(json!(format!("suggestion-{bundle}-{key}"))),
-                    ..Default::default()
-                },
-            })
-            .await?;
-        Ok(sent.turn.map(|turn| turn.id))
     }
 
     async fn create_proposal_schedule(
