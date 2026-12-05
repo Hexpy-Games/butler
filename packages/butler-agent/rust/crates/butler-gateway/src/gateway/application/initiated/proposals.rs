@@ -104,14 +104,7 @@ impl AppApplication {
                 cancellation.clone(),
             )
             .await?;
-        let candidate = candidate(&view, &bundle_id, &pattern_id)?;
-        if view["revision"].as_u64() != Some(revision) || candidate["state"] != "pending" {
-            return Err(public(
-                409,
-                "pattern_conflict",
-                "This suggestion was already handled.",
-            ));
-        }
+        let candidate = candidate(self, &view, &bundle_id, &pattern_id, revision).await?;
         let language = self.initiated_gate().await?.language;
         let accepted = decision == "accepted";
         let schedule = candidate["action"]["kind"] == "schedule";
@@ -272,12 +265,14 @@ impl AppApplication {
     }
 }
 
-fn candidate<'a>(
+async fn candidate<'a>(
+    app: &AppApplication,
     view: &'a Value,
     bundle: &str,
     pattern: &str,
+    revision: u64,
 ) -> Result<&'a Value, GatewayApplicationError> {
-    view["bundles"]
+    let candidate = view["bundles"]
         .as_array()
         .into_iter()
         .flatten()
@@ -286,7 +281,28 @@ fn candidate<'a>(
         .into_iter()
         .flatten()
         .find(|c| c["pattern_id"] == pattern)
-        .ok_or_else(|| public(404, "pattern_not_found", "Pattern not found."))
+        .ok_or_else(|| public(404, "pattern_not_found", "Pattern not found."))?;
+    let source = format!("pattern-bundle:{bundle}");
+    let posted: bool = app
+        .storage
+        .execute(move |db| {
+            db.query_row(
+                "SELECT EXISTS(SELECT 1 FROM app_initiated_messages WHERE source_key=?1 AND state='posted')",
+                [&source],
+                |row| row.get(0),
+            )
+            .map_err(super::super::AppStorageError::sqlite)
+        })
+        .await
+        .map_err(app_error)?;
+    if !posted || view["revision"].as_u64() != Some(revision) || candidate["state"] != "pending" {
+        return Err(public(
+            409,
+            "pattern_conflict",
+            "This suggestion was already handled.",
+        ));
+    }
+    Ok(candidate)
 }
 pub(in crate::gateway::application) fn public_proposals(view: &mut Value) {
     if let Some(bundles) = view["bundles"].as_array_mut() {

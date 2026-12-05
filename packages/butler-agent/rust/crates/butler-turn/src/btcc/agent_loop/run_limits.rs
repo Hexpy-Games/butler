@@ -1,6 +1,7 @@
 use butler_core::tool_protocol::ToolName;
+use serde::Deserialize;
 
-use crate::btcc::{AgentLoopError, LoopPhase, TurnRunLimits};
+use crate::btcc::{AgentLoopError, BtccCode, LoopPhase, TurnOptions};
 
 use super::completion::{Ending, finish};
 use super::contracts::PreparedPolicy;
@@ -12,12 +13,21 @@ pub(super) async fn before_request(
     state: &mut State,
     prepared: &PreparedPolicy,
 ) -> Result<Option<Step>, AgentLoopError> {
-    let Some(limits) = input
-        .turn
+    let Some(options) = input
+        .semantic
         .context
-        .pointer("/executionPolicy/turnOptions/limits")
-        .and_then(|value| serde_json::from_value::<TurnRunLimits>(value.clone()).ok())
+        .execution_policy
+        .as_ref()
+        .and_then(|policy| policy.extensions.get("turnOptions"))
     else {
+        return Ok(None);
+    };
+    let options = TurnOptions::deserialize(options).map_err(|source| {
+        AgentLoopError::Propagate(
+            super::invalid_contract(BtccCode::InvalidButlerContext).with_source(source),
+        )
+    })?;
+    let Some(limits) = options.limits else {
         return Ok(None);
     };
     if state.phase == LoopPhase::FinalReport && state.model_round_index >= limits.max_model_requests

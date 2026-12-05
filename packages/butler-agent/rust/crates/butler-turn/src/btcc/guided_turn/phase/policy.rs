@@ -203,11 +203,7 @@ impl GuidedExecutionPolicy {
             && policy.get("sessionKind").and_then(Value::as_str) == Some("chat")
             && !context.get("scheduleRun").is_some_and(truthy);
         Ok(Self {
-            turn_options: policy
-                .get("turnOptions")
-                .cloned()
-                .and_then(|value| serde_json::from_value(value).ok())
-                .unwrap_or_default(),
+            turn_options: turn_options(policy)?,
             role,
             access_mode,
             tracking_mode: string(policy, "trackingMode")?,
@@ -219,6 +215,15 @@ impl GuidedExecutionPolicy {
             subsession,
         })
     }
+}
+
+fn turn_options(policy: &Map<String, Value>) -> Result<TurnOptions, GuidedPreparationError> {
+    policy
+        .get("turnOptions")
+        .map_or(Ok(TurnOptions::default()), |value| {
+            serde_json::from_value(value.clone())
+                .map_err(|_| GuidedPreparationError::Contract("invalid_execution_policy"))
+        })
 }
 
 /// The butler policy of a turn without one: ledger tracking with a project,
