@@ -88,14 +88,34 @@ export async function browserAgentApp(evidence: string, stubToolCall: (request: 
     };
     const click = async (name: string) => {
       await main(`${win}.webContents.focus()`);
-      await waitBrowser(()=>page!.expression(`(() => {
-        const node=[...document.querySelectorAll('button,[role="button"]')].find(e=>(e.getAttribute('aria-label')||e.textContent)?.trim()===${JSON.stringify(name)});
-        if(!node || node.disabled || node.getAttribute('aria-disabled')==='true') return false;
-        // Scroll-driven animations follow the scroll position and never finish; only timed motion moves the target.
-        for(let parent=node;parent;parent=parent.parentElement) if(parent.getAnimations().some(a=>a.playState==='running' && a.timeline instanceof DocumentTimeline && a.effect?.getComputedTiming().iterations!==Infinity)) return false;
-        return node.getBoundingClientRect().width>0;
-      })()`), `button ${name}`);
+      const target = `[...document.querySelectorAll('button,[role="button"]')].find(e=>(e.getAttribute('aria-label')||e.textContent)?.trim()===${JSON.stringify(name)})`;
+      // A narrow window folds the sidebar while a pane is open; a user shows it with the sidebar toggle first.
+      const folded = `(()=>{const r=${target}?.closest('[data-test-class="app-sidebar"]')?.getBoundingClientRect();return Boolean(r && (r.right<=0 || r.left>=innerWidth))})()`;
+      const revealed = await page!.expression<boolean>(folded);
+      if (revealed) await page!.clickSelector('[data-test-class="chrome-floating-toggle-layer"] button');
+      await waitBrowser(()=>page!.expression(`new Promise(done => {
+        const box=()=>{
+          const node=${target};
+          if(!node || node.disabled || node.getAttribute('aria-disabled')==='true') return null;
+          // Scroll-driven animations follow the scroll position and never finish; only timed motion moves the target.
+          for(let parent=node;parent;parent=parent.parentElement) if(parent.getAnimations().some(a=>a.playState==='running' && a.timeline instanceof DocumentTimeline && a.effect?.getComputedTiming().iterations!==Infinity)) return null;
+          const r=node.getBoundingClientRect();
+          return r.width>0 && r.left>=0 && r.right<=innerWidth ? [r.x,r.y,r.width,r.height].join() : null;
+        };
+        // Inside the viewport and unmoved across two frames (timers stand in for frames while the page is hidden).
+        const frame=next=>document.hidden ? setTimeout(next,16) : requestAnimationFrame(next);
+        const first=box();
+        frame(()=>frame(()=>done(first!==null && box()===first)));
+      })`), `button ${name}`);
       await page!.clickText(name, 'button,[role="button"]');
+      if (revealed) await waitBrowser(()=>page!.expression(`new Promise(done => {
+        // The shown sidebar docks or hides after the click; wait until the shell has settled, as a user would.
+        const still=()=>document.getAnimations().every(a=>a.playState!=='running' || !(a.timeline instanceof DocumentTimeline) || a.effect?.getComputedTiming().iterations===Infinity);
+        const box=()=>JSON.stringify(document.querySelector('[data-test-class="app-sidebar"]')?.getBoundingClientRect());
+        const frame=next=>document.hidden ? setTimeout(next,16) : requestAnimationFrame(next);
+        const first=box();
+        frame(()=>frame(()=>done(still() && box()===first)));
+      })`), "sidebar settled");
     };
     return { gateway, visionRequests: visionStub?.requests, page, main, detachMain, win, call, shot, click, stop, debug, lastMain: () => lastExpression };
   } catch (error) {

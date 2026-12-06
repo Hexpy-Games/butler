@@ -107,6 +107,7 @@ contextBridge.executeInMainWorld({ func: (isAgent) => {
 }, args: [agent] });
 // No passkey UI on this OS: end WebAuthn requests the way a user cancel does, so the site offers its other sign-in methods.
 if (process.argv.includes("--butler-no-passkey-ui")) contextBridge.executeInMainWorld({ func: () => {
+  if (typeof CredentialsContainer !== "function") return;
   const { create, get } = CredentialsContainer.prototype;
   const refuse = method => function (options) {
     if (options?.publicKey) return Promise.reject(new DOMException("Passkeys are not available here.", "NotAllowedError"));
