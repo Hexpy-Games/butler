@@ -86,16 +86,38 @@ export async function browserAgentApp(evidence: string, stubToolCall: (request: 
       writeFileSync(join(evidence, `${name}-compositor.json`), JSON.stringify(compositor));
       if ((facts as { nativePixels?:{ blue:number } }).nativePixels?.blue) assert.ok(compositor.blue>0, "native page is present in the complete App window screenshot");
     };
+    // Two-frame sample (timers stand in for frames while the page is hidden). Scroll-driven animations follow the
+    // scroll position and never finish; only timed motion counts as moving.
+    const sample = (body: string) => page!.expression<string>(`new Promise(done => {
+      const moving=node=>{for(let parent=node;parent;parent=parent.parentElement) if(parent.getAnimations().some(a=>a.playState==='running' && a.timeline instanceof DocumentTimeline && a.effect?.getComputedTiming().iterations!==Infinity)) return true;return false;};
+      const box=node=>node && !moving(node) ? JSON.stringify(node.getBoundingClientRect()) : null;
+      const frame=next=>document.hidden ? setTimeout(next,16) : requestAnimationFrame(next);
+      const read=()=>{${body}};
+      const first=read();
+      frame(()=>frame(()=>done(read()===first ? first : "moving")));
+    })`);
     const click = async (name: string) => {
       await main(`${win}.webContents.focus()`);
-      await waitBrowser(()=>page!.expression(`(() => {
-        const node=[...document.querySelectorAll('button,[role="button"]')].find(e=>(e.getAttribute('aria-label')||e.textContent)?.trim()===${JSON.stringify(name)});
-        if(!node || node.disabled || node.getAttribute('aria-disabled')==='true') return false;
-        // Scroll-driven animations follow the scroll position and never finish; only timed motion moves the target.
-        for(let parent=node;parent;parent=parent.parentElement) if(parent.getAnimations().some(a=>a.playState==='running' && a.timeline instanceof DocumentTimeline && a.effect?.getComputedTiming().iterations!==Infinity)) return false;
-        return node.getBoundingClientRect().width>0;
-      })()`), `button ${name}`);
+      const target = `[...document.querySelectorAll('button,[role="button"]')].find(e=>(e.getAttribute('aria-label')||e.textContent)?.trim()===${JSON.stringify(name)})`;
+      // A narrow window folds the sidebar while a pane is open; a user shows it with the sidebar toggle.
+      // The shell says whether the sidebar is shown (docked or peeking); geometry only says whether the target is reachable.
+      let revealed = false;
+      await waitBrowser(async () => {
+        const state = await sample(`const node=${target};
+          if(!node || node.disabled || node.getAttribute('aria-disabled')==='true') return "missing";
+          const shell=node.closest('[data-test-class="app-sidebar"]') && node.closest('[data-left-open]');
+          if(shell && shell.getAttribute('data-left-open')!=='true' && shell.getAttribute('data-left-peek')!=='true') return "closed";
+          const r=JSON.parse(box(node) ?? "null");
+          return r && r.width>0 && r.left>=0 && r.right<=innerWidth ? "ready:"+[r.x,r.y,r.width,r.height].join() : "moving";`);
+        if (state === "closed") {
+          revealed = true;
+          await page!.clickSelector('[data-test-class="chrome-floating-toggle-layer"] button');
+        }
+        return state.startsWith("ready:");
+      }, `button ${name}`);
       await page!.clickText(name, 'button,[role="button"]');
+      // The shown sidebar docks or hides after the click; the shell settles before the next step, as a user would wait.
+      if (revealed) await waitBrowser(async () => !["moving", "busy"].includes(await sample(`return document.getAnimations().some(a=>a.playState==='running' && a.timeline instanceof DocumentTimeline && a.effect?.getComputedTiming().iterations!==Infinity) ? "busy" : JSON.stringify(document.querySelector('[data-test-class="app-sidebar"]')?.getBoundingClientRect());`)), "shell settled");
     };
     return { gateway, visionRequests: visionStub?.requests, page, main, detachMain, win, call, shot, click, stop, debug, lastMain: () => lastExpression };
   } catch (error) {
