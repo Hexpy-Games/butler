@@ -8,7 +8,7 @@
     "test": "bun test src",
     "build:testflight": "bunx eas-cli@27.11.0 build --platform ios --profile production --auto-submit",
     "build:apk": "bunx eas-cli@27.11.0 build --platform android --profile preview",
-    "build:aab": "eas build --platform android --profile production"
+    "build:aab": "bunx eas-cli@27.11.0 build --platform android --profile production"
   },
   "dependencies": {
     "@bsky.app/expo-scroll-edge-effect": "0.1.11",
