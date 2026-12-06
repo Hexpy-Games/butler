@@ -7248,7 +7248,7 @@
       "definition": {
         "type": "function",
         "name": "preview_start",
-        "description": "Open a local web server in a browser tab of this conversation. With command and cwd, start that dev server first. With port alone, open a server already running on this computer. Open Butler's own links with browser_open, outside the preview workflow. At most two per agent.",
+        "description": "Open a local web server in a browser tab of this conversation. With command and cwd, start that dev server first. With port alone, open a server already running on this computer. Butler's own links are not previews; open them with browser_open. At most two per agent.",
         "parameters": {
           "type": "object",
           "additionalProperties": false,
@@ -14019,7 +14019,7 @@
     "preview_start": {
       "type": "function",
       "name": "preview_start",
-      "description": "Open a local web server in a browser tab of this conversation. With command and cwd, start that dev server first. With port alone, open a server already running on this computer. Open Butler's own links with browser_open, outside the preview workflow. At most two per agent.",
+      "description": "Open a local web server in a browser tab of this conversation. With command and cwd, start that dev server first. With port alone, open a server already running on this computer. Butler's own links are not previews; open them with browser_open. At most two per agent.",
       "parameters": {
         "type": "object",
         "additionalProperties": false,

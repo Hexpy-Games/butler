@@ -87,8 +87,12 @@ pub(super) async fn execute(
         }
         _ => json!({"status":"not_dispatched","reason":"effect_refused"}),
     };
-    let status = result["status"].as_str().unwrap_or("unknown");
-    super::settle(owner, approval, status).await?;
+    super::settle(
+        owner,
+        approval,
+        result["status"].as_str().unwrap_or("unknown"),
+    )
+    .await?;
     encoded(&result)
 }
 async fn prepare_input(
