@@ -12,13 +12,17 @@ mod recall_budget;
 // Option A headroom chosen by the owner, not a measurement: observed fallback
 // assembly is about 10 ms. Keep the derived (3,000 + 200) ms line and 5 s total.
 const FALLBACK_ASSEMBLY_ALLOWANCE: Duration = Duration::from_millis(200);
+const PROVIDER_DELAY_MS: u64 = 2_500;
+// Timing noise between turn admission and the tool's readiness request.
+const PREFETCH_OVERLAP_SLACK_MS: u64 = 250;
 
 const ASK: &str = "What is my bike lock code? Call recall_memory with cue bike lock code.";
 
 #[tokio::test]
 async fn first_recall_after_start_uses_vector_lane() -> Result<(), HarnessError> {
     butler_e2e::gate!();
-    let (setup, remember, code) = batch::setup_with_provider_delay("MEM-COLD-RECALL", 2_500)?;
+    let (setup, remember, code) =
+        batch::setup_with_provider_delay("MEM-COLD-RECALL", PROVIDER_DELAY_MS)?;
     let mut s = setup.env("BUTLER_MEMORY_SYNC_TRACE", "1").start().await?;
     assert_eq!(s.turn("general", &remember).await?.1["state"], "delivered");
     memory_stubs::text_complete(&s.sandbox.data, 1).await?;
@@ -36,7 +40,7 @@ async fn first_recall_after_start_uses_vector_lane() -> Result<(), HarnessError>
     // Preserve an explicit provider first-token delay instead of replay's 20 ms cap.
     s.provider()?.set_pacing(butler_e2e::e2e::provider::Pacing {
         scale: 1.0,
-        cap_ms: 2_500,
+        cap_ms: PROVIDER_DELAY_MS,
         min_ms: 0,
     });
     if let Some(workers) = usage::embedding_children(s.agent.pid().unwrap())? {
@@ -54,10 +58,22 @@ async fn first_recall_after_start_uses_vector_lane() -> Result<(), HarnessError>
         first_tool_ms < 5_000,
         "first recall exceeded 5 s: {first_tool_ms} ms"
     );
+    let logs = s.agent.logs();
+    let load_ms = last_log_ms(&logs, "[embedding-worker] initialized load_ms=");
+    let readiness_wait_ms = last_log_ms(&logs, "[memory-recall] readiness_wait_ms=");
+    assert!(
+        readiness_wait_ms <= load_ms.saturating_sub(PROVIDER_DELAY_MS) + PREFETCH_OVERLAP_SLACK_MS,
+        "turn prefetch must overlap the model load with provider latency: \
+         readiness_wait_ms={readiness_wait_ms} load_ms={load_ms}"
+    );
     butler_e2e::assert_wall_clock_budget!(
-        Duration::from_millis(first_tool_ms.try_into().unwrap()),
+        Duration::from_millis(
+            u64::try_from(first_tool_ms)
+                .unwrap()
+                .saturating_sub(readiness_wait_ms)
+        ),
         Duration::from_millis(750),
-        "turn prefetch hides readiness behind provider latency",
+        "recall work after turn-prefetched readiness",
     );
     assert_eq!(
         first["output"]["coverage"]["vectors"]["state"], "ok",
@@ -135,6 +151,20 @@ fn recall_tool_ms(data: &std::path::Path) -> i64 {
     (chrono::DateTime::parse_from_rfc3339(&end).unwrap()
         - chrono::DateTime::parse_from_rfc3339(&start).unwrap())
     .num_milliseconds()
+}
+
+fn last_log_ms(logs: &str, key: &str) -> u64 {
+    logs.lines()
+        .rev()
+        .find_map(|line| {
+            line.split_once(key)?
+                .1
+                .split_whitespace()
+                .next()?
+                .parse()
+                .ok()
+        })
+        .unwrap_or_else(|| panic!("missing {key} log line"))
 }
 
 fn assert_saved_instruction(result: &serde_json::Value, code: &str, conversations: usize) {
