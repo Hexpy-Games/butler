@@ -20,6 +20,7 @@ pub(in crate::store) fn delete(
     if runtime::epic_delete_running(tx, id)? {
         return Err(Error::Running);
     }
+    super::super::queue::engine::epic_finished(tx, ctx, id)?;
     // Draft events must precede the delete event, which is the last word on this id.
     stale_spec_drafts(tx, ctx, id)?;
     // Snapshot the identity for the durable outbox before removing the row.

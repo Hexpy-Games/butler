@@ -236,3 +236,61 @@ fn fail(tx: &Transaction<'_>, ctx: &Context, item: &Value, reason: &str) -> Resu
     changed(tx, ctx, session)?;
     Ok(())
 }
+
+/// The item never started: it is not posted, or its posted step was not admitted.
+pub(crate) fn unadmitted(item: &Value) -> bool {
+    matches!(item["state"].as_str(), Some("waiting" | "held")) || posted(item)
+}
+/// Posted, but no Turn was admitted for it yet.
+pub(super) fn posted(item: &Value) -> bool {
+    item["state"] == "running"
+        && item["hold_reason"].is_null()
+        && item["admission"] == item["step_op_id"]
+        && item["turn_ended_at"].is_null()
+}
+/// Marks a posted step's identity as withdrawn: the App removes its message and
+/// the receipt clears the mark, which also gates a new start of the same epic.
+pub(super) fn withdraw(tx: &Transaction<'_>, item: &Value) -> Result<()> {
+    if !posted(item) {
+        return Ok(());
+    }
+    let op = text(item, "step_op_id")?;
+    tx.execute(
+        "INSERT INTO canon_step_cancellations(op_id,epic_id,source_session_id) VALUES(?1,?2,?3)",
+        params![op, text(item, "epic_id")?, text(item, "session_id")?],
+    )?;
+    tx.execute("UPDATE canon_intents SET state='applied',revision=revision+1 WHERE op_id=?1 AND state='pending'", [op])?;
+    Ok(())
+}
+/// The epic just became done or cancelled, or is being deleted: steps that never
+/// started leave their runs in the same transaction. Started steps are untouched.
+pub(crate) fn epic_finished(tx: &Transaction<'_>, ctx: &Context, epic: &str) -> Result<()> {
+    for item in rows(tx, sql::OWNER, [epic])? {
+        if !unadmitted(&item) {
+            continue;
+        }
+        let session = text(&item, "session_id")?;
+        withdraw(tx, &item)?;
+        operations::remove(tx, session, epic, false)?;
+        changed(tx, ctx, session)?;
+        ready(tx, ctx, session)?;
+    }
+    Ok(())
+}
+/// The App is about to create this step's Turn. False: Canon no longer holds this step.
+pub fn admit(tx: &Transaction<'_>, ctx: &Context, op: &str, turn: &str) -> Result<Value> {
+    let admitted = rows(
+        tx,
+        "UPDATE canon_session_queue SET admission=?2 WHERE step_op_id=?1 AND state='running' AND hold_reason IS NULL AND turn_ended_at IS NULL RETURNING epic_id",
+        params![op, turn],
+    )?;
+    for row in &admitted {
+        runtime::progress_event(tx, ctx, text(row, "epic_id")?)?;
+    }
+    Ok(json!(!admitted.is_empty()))
+}
+/// The admission of `turn` was lost before the Turn was created. Compare-and-clear: a newer admission stays.
+pub fn unadmit(tx: &Transaction<'_>, op: &str, turn: Option<&str>) -> Result<Value> {
+    tx.execute("UPDATE canon_session_queue SET admission=step_op_id WHERE step_op_id=?1 AND admission IS ?2 AND turn_ended_at IS NULL", params![op, turn])?;
+    Ok(json!({"ok":true}))
+}

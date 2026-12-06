@@ -134,6 +134,9 @@ impl QueueDispatcher {
         &self,
         app: AppApplication,
     ) -> Result<(), GatewayApplicationError> {
+        if let Err(error) = super::canon_queue::steps::recover_admissions(&app).await {
+            tracing::error!(%error, "Canon step admissions were not recovered");
+        }
         self.inner
             .sender
             .send(Command::Initialize(Box::new(app)))
