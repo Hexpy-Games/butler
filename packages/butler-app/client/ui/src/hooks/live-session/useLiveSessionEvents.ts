@@ -79,6 +79,9 @@ export function useLiveSessionEvents(): void {
       useButlerStore,
       () => activeChatIdRef.current,
     );
+    const unsubscribeSessionView = useButlerStore.subscribe((state, previous) => {
+      if (state.sessionView !== previous.sessionView) reconciliation.sessionViewChanged();
+    });
     const navigationReconciliation = createLiveNavigationReconciliation(
       useButlerStore,
     );
@@ -251,6 +254,7 @@ export function useLiveSessionEvents(): void {
       cancelled = true;
       disconnect();
       abandonModelThinking();
+      unsubscribeSessionView();
       reconciliation.dispose();
 
       navigationReconciliation.dispose();
