@@ -1,8 +1,10 @@
 //! Visits and their search summaries on the existing App SQLite owner lane.
+pub(in crate::gateway::application) mod found;
 mod indexing;
 mod query;
 mod records;
 pub(super) mod schema;
+mod start;
 use super::super::{AppApplication, AppStorageError, app_error};
 use crate::gateway::ApplicationFuture;
 use serde_json::Value;
@@ -21,6 +23,13 @@ pub enum AppHistoryCommand {
     UndoImport(String),
     Page(AppHistoryQuery),
     Suggestions(String),
+    Frequent(usize),
+    RecentPages(usize),
+    Found {
+        limit: usize,
+        exclude: Option<String>,
+    },
+    Preview(i64),
     Delete(Vec<i64>),
     DeleteUrl(String),
     Clear {
@@ -45,6 +54,22 @@ impl AppApplication {
                         .read(move |db| query::suggestions(db, &q))
                         .await
                 }
+                AppHistoryCommand::Frequent(limit) => {
+                    this.storage
+                        .read(move |db| start::frequent(db, limit))
+                        .await
+                }
+                AppHistoryCommand::RecentPages(limit) => {
+                    this.storage.read(move |db| start::recent(db, limit)).await
+                }
+                AppHistoryCommand::Found { limit, exclude } => {
+                    this.storage
+                        .read(move |db| found::list(db, limit, exclude.as_deref()))
+                        .await
+                }
+                AppHistoryCommand::Preview(id) => {
+                    this.storage.read(move |db| start::preview(db, id)).await
+                }
                 mutation => {
                     this.storage
                         .execute(move |db| {
@@ -61,6 +86,12 @@ impl AppApplication {
                                     until,
                                     butler_only,
                                 } => records::clear(&tx, since, until, butler_only),
+                                AppHistoryCommand::Frequent(limit) => start::frequent(&tx, limit),
+                                AppHistoryCommand::RecentPages(limit) => start::recent(&tx, limit),
+                                AppHistoryCommand::Found { limit, exclude } => {
+                                    found::list(&tx, limit, exclude.as_deref())
+                                }
+                                AppHistoryCommand::Preview(id) => start::preview(&tx, id),
                                 AppHistoryCommand::Page(q) => query::page(&tx, &q),
                                 AppHistoryCommand::Suggestions(q) => query::suggestions(&tx, &q),
                             }?;

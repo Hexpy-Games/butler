@@ -13,7 +13,7 @@ use std::{
 const MISS: &str = "miss";
 const EXTENSIONS: [&str; 6] = ["png", "ico", "gif", "jpg", "webp", MISS];
 
-fn key(host: &str) -> String {
+pub(in crate::gateway::http) fn key(host: &str) -> String {
     format!("{:x}", Sha256::digest(host.as_bytes()))
 }
 
@@ -52,21 +52,34 @@ pub(super) fn store(root: &Path, host: &str, icon: Option<&Icon>) -> std::io::Re
         return Ok(());
     }
     let (bytes, ext) = icon.map_or((&[][..], MISS), |icon| (&icon.bytes[..], icon.ext));
+    write(root, &key(host), bytes, ext, &EXTENSIONS, 5 * 1024 * 1024)
+}
+
+pub(in crate::gateway::http) fn write(
+    root: &Path,
+    key: &str,
+    bytes: &[u8],
+    ext: &str,
+    extensions: &[&str],
+    max_size: u64,
+) -> std::io::Result<()> {
+    if bytes.len() as u64 > max_size {
+        return Ok(());
+    }
     fs::create_dir_all(root)?;
-    let key = key(host);
     // Remove stale formats and answers for this host; a fetch is the only writer.
-    for stale in EXTENSIONS {
+    for stale in extensions {
         let path = root.join(format!("{key}.{stale}"));
         if path.exists() {
             fs::remove_file(path)?;
         }
     }
-    let mut entries = entries(root)?;
+    let mut entries = entries(root, extensions)?;
     entries.sort_by_key(|(_, _, modified)| *modified);
     let mut size: u64 = entries.iter().map(|(_, size, _)| size).sum();
     let mut count = entries.len();
     for (path, len, _) in entries {
-        if count < 500 && size + bytes.len() as u64 <= 5 * 1024 * 1024 {
+        if count < 500 && size + bytes.len() as u64 <= max_size {
             break;
         }
         fs::remove_file(path)?;
@@ -82,7 +95,7 @@ pub(super) fn store(root: &Path, host: &str, icon: Option<&Icon>) -> std::io::Re
     result
 }
 
-fn entries(root: &Path) -> std::io::Result<Vec<(PathBuf, u64, SystemTime)>> {
+fn entries(root: &Path, extensions: &[&str]) -> std::io::Result<Vec<(PathBuf, u64, SystemTime)>> {
     Ok(fs::read_dir(root)?
         .filter_map(Result::ok)
         .filter_map(|entry| {
@@ -97,7 +110,7 @@ fn entries(root: &Path) -> std::io::Result<Vec<(PathBuf, u64, SystemTime)>> {
                         && path
                             .extension()
                             .and_then(|ext| ext.to_str())
-                            .is_some_and(|ext| EXTENSIONS.contains(&ext))
+                            .is_some_and(|ext| extensions.contains(&ext))
                 });
             // A crash can leave an atomic-write temporary; it also counts toward the bounds.
             let orphan = filename
