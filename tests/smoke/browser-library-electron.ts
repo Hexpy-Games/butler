@@ -74,11 +74,10 @@ try {
   await app.click(getAppCopy("en-US").space.general); await app.call("activate", { id:tab }); await align(); await app.click("Bookmarked");
   await waitBrowser(async () => !(await app.gateway.api<{ items:unknown[] }>("/library?kind=bookmark")).items.length, "star removes bookmark");
   await app.click("Add bookmark");
-  const emptyTab = await app.call<string>("create", { owner: "conversation:general", profile: "signed_out" });
-  await waitBrowser(() => app.page.expression("Boolean(document.querySelector('[data-library-card]'))"), "folder editor on new tab");
-  await app.page.clickSelector('[data-library-card] button[aria-label="More"]'); await app.page.clickText("Move to folder…", "[role=menuitem]"); await app.page.clickSelector('[role=dialog] [role=combobox]'); await app.page.clickText("New folder", "[role=option]"); await fill('[aria-label="Folder name"]', "Work"); await app.page.clickText("Move", "[role=dialog] button");
+  await library();
+  await waitBrowser(() => app.page.expression("Boolean(document.querySelector('[data-library-kind=bookmark] [data-library-card]'))"), "bookmark shown in Library");
+  await itemMenu("bookmark", "Move to folder…"); await app.page.clickSelector('[role=dialog] [role=combobox]'); await app.page.clickText("New folder", "[role=option]"); await fill('[aria-label="Folder name"]', "Work"); await app.page.clickText("Move", "[role=dialog] button");
   await waitBrowser(async () => (await app.gateway.api<{ items: Array<{ folder: string }> }>("/library?kind=bookmark")).items[0]?.folder === "Work", "folder saved");
-  await app.call("close", { id: emptyTab });
   const notes=[];
   for (const language of ["ko", "en"]) for (const theme of ["light", "dark"]) for (const width of [1440, 1100]) {
     await app.settings(language, theme, width);
@@ -97,8 +96,11 @@ try {
     await waitBrowser(() => app.page.expression("[...document.querySelectorAll('[role=menuitem]')].some(n=>n.textContent==='Work')"), "bookmark folder menu loaded");
     await app.page.clickText("Work", "[role=menuitem]"); await waitBrowser(() => app.page.expression("[...document.querySelectorAll('[role=menuitem]')].some(n=>n.textContent==='Browser fixture')"), "folder submenu visible"); await app.shot(`${language}-${theme}-${width}-folder-menu`, true); await app.page.press("Escape"); await app.page.press("Escape");
     const fresh = await app.call<string>("create", { owner:"conversation:general", profile:"signed_out" });
-    await waitBrowser(() => app.page.expression("document.querySelector('[data-library-card]')!==null"), "new tab bookmark grid"); await app.shot(`${language}-${theme}-${width}-new-tab`);
-    assert.equal(await app.page.expression("document.querySelectorAll('[data-test-class=bookmark-folder]').length > 0 && [...document.querySelectorAll('[data-test-class=bookmark-folder]')].some(n=>n.textContent==='Work')"), true, "folder is grouped above its grid");
+    const folderTile = '[data-slot=start-site-tile][aria-label="Work"]';
+    await waitBrowser(() => app.page.expression(`Boolean(document.querySelector(${JSON.stringify(folderTile)}))`), "new tab bookmark folder tile");
+    await app.shot(`${language}-${theme}-${width}-new-tab`);
+    await app.page.clickSelector(folderTile);
+    await waitBrowser(() => app.page.expression("document.querySelector('[data-test-class=library-page] [data-library-card]')?.textContent.includes('Browser fixture') === true"), "folder tile opens the saved bookmark folder");
     await app.page.clickSelector(`[data-library-card] button[aria-label="${ko?"더 보기":"More"}"]`); await app.page.clickText(ko?"폴더로 이동…":"Move to folder…", "[role=menuitem]"); await app.shot(`${language}-${theme}-${width}-folder`); await app.page.press("Escape"); await app.call("close", { id: fresh });
     notes.push({ language, theme, width });
   }

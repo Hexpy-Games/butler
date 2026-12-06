@@ -8,7 +8,6 @@ import type { LibraryItem } from "./libraryStore";
 import { openLink } from "./browserBridge";
 import { hasWebSource } from "../library/libraryActions";
 import { openDetail } from "../library/libraryNav";
-import { openScrap } from "./ScrapViewer";
 import { openLibraryArtifact, openLibraryFile } from "../library/libraryFiles";
 /** A stored file, page or document from a chat: its source is that chat. */
 export const goesToChat = (item: LibraryItem): item is LibraryItem & { session: string } => Boolean(item.session && (item.file || item.output || documentKind(item)));
@@ -26,7 +25,6 @@ export async function openLibraryItem(item: LibraryItem, source = false) {
     }
     const document = documentKind(item);
     if (document) { if (source) await document.source(item); else await document.open(item); return; }
-    if (!source && item.kind === "scrap" && item.snapshot) { openScrap(item); return; }
     if (item.file) { openLibraryFile(item); return; }
     if (!source && item.output) {
       openLibraryArtifact({ id: item.output, session_id: item.session, kind: "web", title: item.title, created_at: item.capturedAt }); return;
@@ -36,4 +34,3 @@ export async function openLibraryItem(item: LibraryItem, source = false) {
     await openLink(url);
   } catch { notifyStatus(appCopy.browser.failed, { tone: "error" }); }
 }
-export { LibraryItemCard } from "../library/LibraryItemCard";

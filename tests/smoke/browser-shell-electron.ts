@@ -13,14 +13,17 @@ const evidence = process.env.BUTLER_BROWSER_EVIDENCE;
 assert.ok(evidence);
 mkdirSync(evidence, { recursive: true });
 const started = Date.now();
-const fixture = Bun.serve({ port: 0, hostname: "127.0.0.1", fetch: () => new Response(
-  '<!doctype html><title>Browser shell fixture</title><style>body{margin:0;background:#fff;color:#172033;font:18px system-ui;padding:36px}button{background:#365bf5;color:white;padding:12px 24px;border:0;border-radius:8px}</style><h1>Browser shell fixture</h1><p>A complete native page inside the conversation frame.</p><button onclick="this.textContent=\'Confirmed\'">Confirm</button>',
+const fixture = Bun.serve({ port: 0, hostname: "127.0.0.1", fetch: (request) => new Response(
+  `<!doctype html><title>${new URL(request.url).pathname === "/second" ? "Second browser shell fixture" : "Browser shell fixture"}</title><style>body{margin:0;background:#fff;color:#172033;font:18px system-ui;padding:36px}button{background:#365bf5;color:white;padding:12px 24px;border:0;border-radius:8px}</style><h1>Browser shell fixture</h1><p>A complete native page inside the conversation frame.</p><button onclick="this.textContent=\'Confirmed\'">Confirm</button>`,
   { headers: { "content-type": "text/html" } },
 ) });
 const app = await browserAgentApp(evidence, () => null);
 const facts: unknown[] = [];
 try {
-  await newTabHub(app);
+  await newTabHub(app, [
+    { url: fixture.url.href, title: "Browser shell fixture" },
+    { url: new URL("/second", fixture.url).href, title: "Second browser shell fixture" },
+  ]);
   await app.gateway.api("/settings", { method: "PATCH", body: JSON.stringify({ language: "en", appearance_theme: "light" }) });
   const created = await app.gateway.api<{ session: { id: string } }>("/sessions", { method: "POST", body: JSON.stringify({ kind: "chat", title: "Second conversation" }) });
   await app.page.reload(); await shellReady(app, "en");
