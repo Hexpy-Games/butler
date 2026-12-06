@@ -4,7 +4,7 @@ This guide covers the repository layout, running Butler from source, the checks 
 
 ## License and CLA
 
-Butler is licensed to everyone under the [MIT License](LICENSE), and so are your contributions. Contributions are also covered by the [Contributor License Agreement](CLA-v1.md): you keep your copyright and grant the project owner, HexpyGames (헥스피게임즈), the right to offer them under other licenses too. On your first pull request the CLA check posts a comment; sign by replying with the exact phrase it asks for. If you contribute for a company or other organization, open an issue first. The Butler name and logo follow the [trademark policy](TRADEMARKS.md).
+Butler is licensed to everyone under the [MIT License](LICENSE), and so are your contributions. Contributions are also covered by the [Contributor License Agreement](CLA-v1.md): you keep your copyright and grant the project owner, HexpyGames (헥스피게임즈), the right to offer them under other licenses too. On your first pull request the CLA check posts a comment; sign by replying with the exact phrase it asks for. If you contribute for a company or other organization, open an issue first.
 
 ## Repository layout
 
@@ -143,7 +143,7 @@ App UI is built only from the Butler design system (`@/butler-ds`). Keep UI copy
 
 ## Manual
 
-The manual and the rest of [butler.hexpy.games](https://butler.hexpy.games) live in [Hexpy-Games/butler-site](https://github.com/Hexpy-Games/butler-site), with Korean pages in `src/content/docs/ko` and the available English pages in `src/content/docs/en`. When a change alters what users see or do, update the matching page there.
+The manual and the rest of [butler.hexpy.games](https://butler.hexpy.games) are kept in a separate, private site repository. When a change alters what users see or do, say so in the pull request so the matching manual page gets updated.
 
 ## Project records
 
