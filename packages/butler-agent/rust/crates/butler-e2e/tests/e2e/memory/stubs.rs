@@ -111,7 +111,7 @@ pub(super) fn unit_states(data: &std::path::Path) -> Result<(u64, u64), HarnessE
 }
 
 pub(super) async fn text_complete(data: &std::path::Path, turns: u64) -> Result<(), HarnessError> {
-    tokio::time::timeout(std::time::Duration::from_secs(90), async {
+    tokio::time::timeout(std::time::Duration::from_secs(butler_e2e::e2e::scenario::turn_timeout().max(90)), async {
         loop {
             if let Ok(graph) = graph_path(data) {
                 let db = rusqlite::Connection::open_with_flags(graph, rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY).unwrap();
