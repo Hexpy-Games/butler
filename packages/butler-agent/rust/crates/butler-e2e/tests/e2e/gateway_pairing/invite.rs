@@ -125,7 +125,7 @@ async fn revoked_and_expired_invites_are_refused() -> Result<(), HarnessError> {
         .await?;
     assert_eq!(invalid.status, 400);
     assert_eq!(invalid.error_code(), Some("invalid_request"));
-    assert!(devices(&app).await?.as_array().unwrap().is_empty());
+    assert_eq!(devices(&app).await?, json!([]));
     s.finish().await
 }
 

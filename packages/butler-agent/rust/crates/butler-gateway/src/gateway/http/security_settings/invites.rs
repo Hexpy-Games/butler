@@ -1,3 +1,4 @@
+use super::super::tunnel::Tunnel;
 use super::{HttpError, HttpState, links, ok, read_body_with_limit};
 use axum::{
     body::Body,
@@ -59,10 +60,7 @@ async fn create(state: &HttpState, request: Request<Body>) -> Result<Response, H
         .create(uses, days, state.devices.now())
         .await?;
     let addresses = links::pair_addresses(state);
-    let relay = state
-        .tunnel
-        .as_ref()
-        .and_then(super::super::tunnel::Tunnel::pair_params);
+    let relay = state.tunnel.as_ref().and_then(Tunnel::pair_params);
     let link = links::pair_link(&addresses, &code, relay);
     ok(json!({
         "id": invite.id,
