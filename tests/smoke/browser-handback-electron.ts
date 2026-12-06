@@ -59,7 +59,11 @@ try {
   await app.click("Open to check");
   await waitBrowser(() => app.main<boolean>(`${subject()}.attached===${app.win} && !${subject()}.covered`), "the handed-over tab is shown again");
   assert.equal(await app.main("globalThis.browserAgentSubject.activeId"), tab);
-  assert.ok(!Number.isInteger(await app.main<number>(`${subject()}.bounds.radius`)), "large text gives the pane a fractional radius");
+  const radius = await app.main<number>(`${subject()}.bounds.radius`);
+  // The page (native-view-frame) is letterboxed when it is smaller than its card area (page-card-content).
+  const letterboxed = await app.page.expression<boolean>("(()=>{const a=document.querySelector('[data-slot=page-card-content]').getBoundingClientRect(),p=document.querySelector('[data-slot=native-view-frame]').getBoundingClientRect();return a.width-p.width>1||a.height-p.height>1})()");
+  if (letterboxed) assert.equal(radius, 0, "a letterboxed page is square");
+  else assert.ok(!Number.isInteger(radius), "large text gives the pane a fractional radius");
   await app.click("Give back to Butler");
   await waitBrowser(async () => Boolean(observedAfterHandBack) &&
     (await app.call<{ tabs: Array<{ id: string; waiting: boolean }> }>("state")).tabs.some(item => item.id === tab && item.waiting) &&

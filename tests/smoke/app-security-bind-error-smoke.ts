@@ -32,7 +32,7 @@ async function capture(page: Page) {
     await page.evaluate(async (appearance_theme) => {
       await fetch("/settings", { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify({ appearance_theme }) });
     }, theme);
-    await page.goto(new URL("?settings=security", page.url()).href);
+    await page.goto(new URL("?settings=devices", page.url()).href);
     await page.locator('[data-setting-id="lan-urls"]').waitFor();
     for (const width of [1280, 375]) {
       await page.setViewportSize({ width, height: 900 });
