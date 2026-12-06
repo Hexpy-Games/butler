@@ -274,6 +274,7 @@ async function preparationStates(page: Page) {
   await reset(page, "ko", "light");
   stub.state.readiness = "failed";
   await page.reload();
+  await page.locator("#first-run-language").selectOption("ko");
   await page.locator('[data-test-class="first-run-prep-failed"]').waitFor();
   assert(await page.locator("#first-run-start").isDisabled(), "failed preparation blocks Start");
   assert.equal(await page.locator("#first-run-start").getAttribute("title"), copy.agreeBlocked);

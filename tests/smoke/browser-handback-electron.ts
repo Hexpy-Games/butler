@@ -59,7 +59,14 @@ try {
   await app.click("Open to check");
   await waitBrowser(() => app.main<boolean>(`${subject()}.attached===${app.win} && !${subject()}.covered`), "the handed-over tab is shown again");
   assert.equal(await app.main("globalThis.browserAgentSubject.activeId"), tab);
-  assert.ok(!Number.isInteger(await app.main<number>(`${subject()}.bounds.radius`)), "large text gives the pane a fractional radius");
+  const radius = await app.main<number>(`${subject()}.bounds.radius`);
+  // The product rule (PageCard pageRadius): the card radius when both page sides and its top or bottom meet the card surface, else 0.
+  const expected = await app.page.expression<number>(`(()=>{const inner=document.querySelector('[data-slot=page-card] > div'),s=getComputedStyle(inner),border=parseFloat(s.borderBottomWidth)||0,r=Math.max(0,parseFloat(s.borderBottomLeftRadius)-border);
+    const box=inner.getBoundingClientRect(),area=inner.querySelector('[data-slot=page-card-content]').getBoundingClientRect(),page=inner.querySelector('[data-slot=native-view-frame]').getBoundingClientRect();
+    const tol=r*(inner.offsetWidth?box.width/inner.offsetWidth:1),row=inner.querySelector('[data-slot=page-card-band]'),top=row&&row.childElementCount===0?row.getBoundingClientRect().bottom:box.top+border;
+    return page.left-area.left<=tol&&area.right-page.right<=tol&&(page.top-top<=tol||area.bottom-page.bottom<=tol)?r:0})()`);
+  assert.ok(Math.abs(radius - expected) < 0.01, `pane radius ${radius} follows the page-card rule (${expected})`);
+  if (expected) assert.ok(!Number.isInteger(radius), "large text gives the pane a fractional radius");
   await app.click("Give back to Butler");
   await waitBrowser(async () => Boolean(observedAfterHandBack) &&
     (await app.call<{ tabs: Array<{ id: string; waiting: boolean }> }>("state")).tabs.some(item => item.id === tab && item.waiting) &&

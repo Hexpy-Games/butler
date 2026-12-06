@@ -29,13 +29,14 @@ async fn staging_recovers_after_normal_stop_and_kill() -> Result<(), HarnessErro
             ),
         ])?);
         let data = setup.sandbox.data.clone();
+        let folder = setup.sandbox.chat_folder("general")?;
         let preserved = data.join("preserved");
         std::fs::create_dir(&preserved)?;
         std::fs::write(preserved.join("keep.txt"), "complete-public")?;
         for n in 0..10 {
-            std::fs::File::create(data.join(format!("part-{n}.txt")))?.set_len(BYTES / 10)?;
+            std::fs::File::create(folder.join(format!("part-{n}.txt")))?.set_len(BYTES / 10)?;
         }
-        std::fs::File::create(data.join("large.txt"))?.set_len(BYTES)?;
+        std::fs::File::create(folder.join("large.txt"))?.set_len(BYTES)?;
         let mut s = setup.start().await?;
         // Let tool discovery return, then hold the model reply after delivery.
         // The turn is still executing, with every staged byte owned by it.

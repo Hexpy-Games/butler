@@ -142,7 +142,7 @@ async fn extraction_reads_at_most_five_pages_per_run() -> Result<(), HarnessErro
         for n in 0..1200 {
             let id = format!("pattern-cap-{n:04}");
             let at = format!("2026-10-01T{:02}:{:02}:00.000Z", n / 60, n % 60);
-            db.execute("INSERT INTO conversation_messages(id,session_id,seq,role,status,visibility,provenance,created_at,origin_kind) VALUES(?1,'pattern-source',?2,'user','complete','user','imported',?3,'user_input')", rusqlite::params![id,n,at])?;
+            db.execute("INSERT INTO conversation_messages(id,session_id,seq,role,status,visibility,provenance,created_at,origin_kind) VALUES(?1,'pattern-source',?2,'user','complete','user','trusted',?3,'user_input')", rusqlite::params![id,n,at])?;
             db.execute("INSERT INTO conversation_parts(id,message_id,part_index,kind,content_json,status) VALUES(?1,?2,0,'text',?3,'complete')", rusqlite::params![format!("{id}-text"),id,json!({"text":"Research today's information."}).to_string()])?;
         }
     }

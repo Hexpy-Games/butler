@@ -124,7 +124,7 @@ try {
   assert.equal(await english.locator("xpath=preceding-sibling::button[1]").getAttribute("aria-label"), "New chat");
   assert.deepEqual((await page.getByRole("navigation", { name: "Start and search conversations", exact: true })
     .locator('[data-slot="nav-row-label"]').allTextContents()).slice(0, 1), ["New chat"]);
-  assert(await sidebar(page).getByText("Chats", { exact: true }).first().isVisible(), "default channel reads Chats");
+  await sidebar(page).getByText("Chats", { exact: true }).first().waitFor({ state: "visible" });
 
   await open(page, 1280, "light");
   await newChatButton(page).click();
