@@ -245,7 +245,8 @@ fn assert_snapshots_unchanged(
         .filter_map(|path| {
             let before = before.get(path);
             let after = after.get(path);
-            (before != after).then(|| format!("{path:?}: before={before:?}, after={after:?}"))
+            (before != after)
+                .then(|| format!("{}: before={before:?}, after={after:?}", path.display()))
         })
         .collect::<Vec<_>>()
         .join("\n");
