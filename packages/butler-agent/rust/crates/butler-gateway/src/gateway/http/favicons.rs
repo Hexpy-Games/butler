@@ -1,12 +1,11 @@
 //! Authenticated same-origin favicon assets. Work happens only on a cache miss.
-mod disk;
+pub(super) mod disk;
 mod fetch;
-mod policy;
+pub(super) mod policy;
 
 use super::{HttpError, HttpState, query};
 use axum::{
-    body::Body,
-    http::{HeaderMap, HeaderValue, StatusCode, Uri, header},
+    http::{HeaderMap, HeaderValue, Uri, header},
     response::Response,
 };
 use indexmap::IndexMap;
@@ -176,28 +175,7 @@ pub(super) async fn get(
     let host = params.get("host").map_or("", String::as_str);
     let user_agent = headers.get(header::USER_AGENT).cloned();
     let icon = state.favicons.icon(host, user_agent).await;
-    let mut response = Response::new(
-        icon.as_ref()
-            .map_or_else(Body::empty, |icon| Body::from(icon.bytes.clone())),
-    );
-    if let Some(icon) = icon {
-        response
-            .headers_mut()
-            .insert(header::CONTENT_TYPE, HeaderValue::from_static(icon.mime));
-    } else {
-        *response.status_mut() = StatusCode::NOT_FOUND;
-    }
-    for (name, value) in [
-        (header::X_CONTENT_TYPE_OPTIONS, "nosniff"),
-        (
-            header::CONTENT_SECURITY_POLICY,
-            "default-src 'none'; sandbox",
-        ),
-        (header::CACHE_CONTROL, "private, no-store"),
-    ] {
-        response
-            .headers_mut()
-            .insert(name, HeaderValue::from_static(value));
-    }
-    Ok(response)
+    Ok(super::image_fetch::response(
+        icon.map(|icon| (icon.bytes, icon.mime)),
+    ))
 }

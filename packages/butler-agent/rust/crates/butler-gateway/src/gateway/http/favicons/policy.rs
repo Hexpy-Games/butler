@@ -1,7 +1,7 @@
 //! Host, resolved address and raster admission. Every network hop uses these guards.
 use std::net::IpAddr;
 
-pub(super) fn valid_host(host: &str) -> bool {
+pub(in crate::gateway::http) fn valid_host(host: &str) -> bool {
     host.len() <= 253
         && host.contains('.')
         && host.parse::<IpAddr>().is_err()
@@ -20,7 +20,7 @@ pub(super) fn valid_host(host: &str) -> bool {
         })
 }
 
-pub(super) fn public_ip(ip: IpAddr) -> bool {
+pub(in crate::gateway::http) fn public_ip(ip: IpAddr) -> bool {
     match ip.to_canonical() {
         IpAddr::V4(ip) => {
             let [a, b, ..] = ip.octets();
@@ -51,7 +51,7 @@ pub(super) fn public_ip(ip: IpAddr) -> bool {
     }
 }
 
-pub(super) fn raster(bytes: &[u8]) -> Option<(&'static str, &'static str)> {
+pub(in crate::gateway::http) fn raster(bytes: &[u8]) -> Option<(&'static str, &'static str)> {
     if bytes.starts_with(b"\x89PNG\r\n\x1a\n") {
         Some(("image/png", "png"))
     } else if bytes.starts_with(b"\0\0\x01\0") {

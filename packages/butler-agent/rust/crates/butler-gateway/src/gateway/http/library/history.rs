@@ -1,6 +1,7 @@
 //! Authenticated history reads and explicit user deletion. Recording is main-only.
 use super::*;
 use crate::gateway::{AppHistoryCommand as C, AppHistoryQuery};
+use axum::http::HeaderMap;
 use chrono::{Local, Utc};
 use serde_json::{Value, json};
 fn invalid() -> HttpError {
@@ -57,6 +58,22 @@ pub(in crate::gateway::http) async fn route(
         (&Method::GET, "/browser-history/suggestions") => {
             C::Suggestions(args.get("q").cloned().unwrap_or_default())
         }
+        (&Method::GET, "/browser-history/frequent") => C::Frequent(limit(args.get("limit"), 10)?),
+        (&Method::GET, "/browser-history/recent-pages") => {
+            C::RecentPages(limit(args.get("limit"), 8)?)
+        }
+        (&Method::GET, "/browser-history/found") => C::Found {
+            limit: limit(args.get("limit"), 6)?,
+            exclude: args.get("exclude_session").cloned(),
+        },
+        (&Method::GET, _) if path.starts_with("/browser-history/previews/") => {
+            return preview(
+                state,
+                request.headers(),
+                &path["/browser-history/previews/".len()..],
+            )
+            .await;
+        }
         (&Method::POST, "/browser-history/delete") => {
             let v = body(request).await?;
             C::Delete(
@@ -73,32 +90,7 @@ pub(in crate::gateway::http) async fn route(
             let v = body(request).await?;
             C::DeleteUrl(v["url"].as_str().ok_or_else(invalid)?.to_owned())
         }
-        (&Method::POST, "/browser-history/clear") => {
-            let v = body(request).await?;
-            let mut until = Utc::now().timestamp_millis();
-            let since = match v["range"].as_str() {
-                Some("hour") => Some(until - 3_600_000),
-                Some("today") => Some(
-                    Local::now()
-                        .date_naive()
-                        .and_hms_opt(0, 0, 0)
-                        .and_then(|t| t.and_local_timezone(Local).earliest())
-                        .ok_or_else(invalid)?
-                        .timestamp_millis(),
-                ),
-                Some("week") => Some(until - 7 * 86_400_000),
-                Some("all") => {
-                    until = i64::MAX;
-                    None
-                }
-                _ => return Err(invalid()),
-            };
-            C::Clear {
-                since,
-                until,
-                butler_only: v["butlerOnly"].as_bool().unwrap_or(false),
-            }
-        }
+        (&Method::POST, "/browser-history/clear") => clear(&body(request).await?)?,
         _ => {
             return Err(HttpError::public(
                 405,
@@ -109,6 +101,66 @@ pub(in crate::gateway::http) async fn route(
     };
     reply(state, command).await
 }
+fn clear(v: &Value) -> Result<C, HttpError> {
+    let mut until = Utc::now().timestamp_millis();
+    let since = match v["range"].as_str() {
+        Some("hour") => Some(until - 3_600_000),
+        Some("today") => Some(
+            Local::now()
+                .date_naive()
+                .and_hms_opt(0, 0, 0)
+                .and_then(|t| t.and_local_timezone(Local).earliest())
+                .ok_or_else(invalid)?
+                .timestamp_millis(),
+        ),
+        Some("week") => Some(until - 7 * 86_400_000),
+        Some("all") => {
+            until = i64::MAX;
+            None
+        }
+        _ => return Err(invalid()),
+    };
+    Ok(C::Clear {
+        since,
+        until,
+        butler_only: v["butlerOnly"].as_bool().unwrap_or(false),
+    })
+}
+
+fn limit(value: Option<&String>, default: i64) -> Result<usize, HttpError> {
+    let value = value
+        .map(|s| s.parse::<i64>())
+        .transpose()
+        .map_err(|_| invalid())?;
+    usize::try_from(value.unwrap_or(default).clamp(1, 24)).map_err(|_| invalid())
+}
+
+async fn preview(
+    state: Arc<HttpState>,
+    headers: &HeaderMap,
+    id: &str,
+) -> Result<Response, HttpError> {
+    let Ok(id) = id.parse::<i64>() else {
+        return Ok(image_fetch::response(None));
+    };
+    let stored = state
+        .application
+        .library(crate::gateway::AppLibraryCommand::History(C::Preview(id)))
+        .await?;
+    let image = match stored.as_str() {
+        Some(url) => {
+            state
+                .history_previews
+                .load(url, headers.get(axum::http::header::USER_AGENT))
+                .await
+        }
+        None => None,
+    };
+    Ok(image_fetch::response(
+        image.map(|bytes| (bytes, "image/jpeg")),
+    ))
+}
+
 async fn reply(state: Arc<HttpState>, command: C) -> Result<Response, HttpError> {
     let value = state
         .application
