@@ -32,7 +32,10 @@ async fn upload_checks_content_refusals_and_consumes_stages() -> Result<(), Harn
     let folder = setup.sandbox.chat_folder("general")?;
     std::fs::create_dir_all(data.join("auth"))?;
     std::fs::create_dir_all(folder.join("sub"))?;
-    std::fs::write(folder.parent().unwrap().join("outside.txt"), "outside bytes")?;
+    std::fs::write(
+        folder.parent().unwrap().join("outside.txt"),
+        "outside bytes",
+    )?;
     std::fs::create_dir_all(folder.join("node_modules/pkg"))?;
     std::fs::write(data.join("auth/login"), "private-fixture")?;
     std::fs::hard_link(data.join("auth/login"), folder.join("alias"))?;
