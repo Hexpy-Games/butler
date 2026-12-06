@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://butler.hexpy.games/schemas/native-agent-install.v1.json",
+  "$id": "https://butler-agent.com/schemas/native-agent-install.v1.json",
   "$comment": "Install platforms use Node process.platform/process.arch names: darwin/arm64, linux/x64 and linux/arm64. The Agent accepts only its own host's platform; Windows (win32) installations are not supported yet.",
   "title": "Butler standalone native Agent installation",
   "type": "object",

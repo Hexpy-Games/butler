@@ -1,6 +1,6 @@
 # Contributing to Butler
 
-This guide covers the repository layout, running Butler from source, the checks a change has to pass, and how releases are cut. To learn how to use Butler, read the [manual](https://butler.hexpy.games/help/).
+This guide covers the repository layout, running Butler from source, the checks a change has to pass, and how releases are cut. To learn how to use Butler, read the [manual](https://butler-agent.com/help/).
 
 ## License and CLA
 
@@ -136,14 +136,14 @@ Keep source files at most 500 lines and production functions at most 80 lines. O
 App UI is built only from the Butler design system (`@/butler-ds`). Keep UI copy terse. Before you change UI:
 
 - Read the [design-system skill](packages/butler-app/client/ui/src/libs/design-system/skills/butler-design-system/SKILL.md).
-- Browse the DS Viewer at [butler.hexpy.games/ds](https://butler.hexpy.games/ds/), or locally: start the UI dev server (`npm --prefix packages/butler-app/client/ui run dev`) and open `http://127.0.0.1:5173/?visual=design-system`.
+- Browse the DS Viewer at [butler-agent.com/ds](https://butler-agent.com/ds/), or locally: start the UI dev server (`npm --prefix packages/butler-app/client/ui run dev`) and open `http://127.0.0.1:5173/?visual=design-system`.
 - Render DS Viewer pages to `.tmp/ds-viewer` with `bun run render <Component> [--theme=dark] [--mobile]`.
 
 `lint:ds` and `lint:motion` are ratchets with per-file baselines that only shrink. After you remove violations, record the lower counts with `bun run lint:ds:baseline` or `bun run lint:motion:baseline`. Never raise a baseline.
 
 ## Manual
 
-The manual and the rest of [butler.hexpy.games](https://butler.hexpy.games) are kept in a separate, private site repository. When a change alters what users see or do, say so in the pull request so the matching manual page gets updated.
+The manual and the rest of [butler-agent.com](https://butler-agent.com) are kept in a separate, private site repository. When a change alters what users see or do, say so in the pull request so the matching manual page gets updated.
 
 ## Project records
 
@@ -228,7 +228,7 @@ Open an issue in [GitHub Issues](https://github.com/Hexpy-Games/butler/issues) a
 
 - the Butler version, your OS and your chip
 - what you did, what you expected and what happened
-- for a failed first-run setup, the output of **Copy diagnostics**, which hides tokens, secrets and user paths (see [Troubleshooting](https://butler.hexpy.games/help/troubleshooting/))
+- for a failed first-run setup, the output of **Copy diagnostics**, which hides tokens, secrets and user paths (see [Troubleshooting](https://butler-agent.com/help/troubleshooting/))
 - for the standalone agent, the output of `butler doctor`
 
 Leave API keys, personal data and private conversation content out of issues.

@@ -21,7 +21,7 @@
 <p align="center">
   <a href="https://github.com/Hexpy-Games/butler/releases/tag/v0.1.0-preview.14"><strong>Download</strong></a>
   &nbsp;·&nbsp;
-  <a href="https://butler.hexpy.games/en/help/"><strong>Manual</strong></a>
+  <a href="https://butler-agent.com/en/help/"><strong>Manual</strong></a>
   &nbsp;·&nbsp;
   <a href="https://github.com/Hexpy-Games/butler/releases">Releases</a>
 </p>
@@ -46,21 +46,21 @@ Use Butler through the App, on desktop or in a browser.
 
 ## Features
 
-- **Permissions.** Choose *Read only*, *Ask every time*, *Ask first*, *Auto* or *Full access*. Set defaults for new chats and new schedules in **Settings → General → Default permission**, change it for one conversation, and give each schedule its own. [Conversations](https://butler.hexpy.games/en/help/basics/conversation/)
-- **Schedules.** Butler sends a prompt to a conversation at a fixed interval, or daily, on weekdays or weekly at a set time. [Schedules](https://butler.hexpy.games/en/help/scheduled-tasks/)
-- **Subtasks.** Butler hands longer work to background subtasks. They show under their chat in the sidebar and in the Session info pane beside the chat, and their usage counts toward the chat. [Conversations](https://butler.hexpy.games/en/help/basics/conversation/)
-- **Project board.** Each project has a Board: add Epics, group them into Plans and move them through Planned, In progress, In review, Blocked and Done. Epics and Plans also show under the project in the sidebar. [Projects](https://butler.hexpy.games/en/help/projects/)
-- **Images.** Butler makes and edits images with the image model you choose in **Settings → Models → Image model** (OpenAI or Google API key). In the Image editor, paint the area to change. [Images](https://butler.hexpy.games/en/help/basics/images/)
-- **Browser.** A built-in browser Butler can work in, including background tabs. You can watch, take over and hand back; when a site needs a sign-in, Butler asks first. [Browser](https://butler.hexpy.games/en/help/basics/browser/)
-- **Library.** Files and pages Butler delivers land in the Library and open in a viewer beside the chat. [Library](https://butler.hexpy.games/en/help/basics/library/)
-- **MCP servers.** Connect MCP servers for extra tools. [MCP servers](https://butler.hexpy.games/en/help/extensions/mcp-servers/)
+- **Permissions.** Choose *Read only*, *Ask every time*, *Ask first*, *Auto* or *Full access*. Set defaults for new chats and new schedules in **Settings → General → Default permission**, change it for one conversation, and give each schedule its own. [Conversations](https://butler-agent.com/en/help/basics/conversation/)
+- **Schedules.** Butler sends a prompt to a conversation at a fixed interval, or daily, on weekdays or weekly at a set time. [Schedules](https://butler-agent.com/en/help/scheduled-tasks/)
+- **Subtasks.** Butler hands longer work to background subtasks. They show under their chat in the sidebar and in the Session info pane beside the chat, and their usage counts toward the chat. [Conversations](https://butler-agent.com/en/help/basics/conversation/)
+- **Project board.** Each project has a Board: add Epics, group them into Plans and move them through Planned, In progress, In review, Blocked and Done. Epics and Plans also show under the project in the sidebar. [Projects](https://butler-agent.com/en/help/projects/)
+- **Images.** Butler makes and edits images with the image model you choose in **Settings → Models → Image model** (OpenAI or Google API key). In the Image editor, paint the area to change. [Images](https://butler-agent.com/en/help/basics/images/)
+- **Browser.** A built-in browser Butler can work in, including background tabs. You can watch, take over and hand back; when a site needs a sign-in, Butler asks first. [Browser](https://butler-agent.com/en/help/basics/browser/)
+- **Library.** Files and pages Butler delivers land in the Library and open in a viewer beside the chat. [Library](https://butler-agent.com/en/help/basics/library/)
+- **MCP servers.** Connect MCP servers for extra tools. [MCP servers](https://butler-agent.com/en/help/extensions/mcp-servers/)
 - **Skills.** A skill is a `SKILL.md` file that tells Butler how to handle one kind of request.
-- **Model providers.** Use OpenAI, Anthropic, Google and other hosted providers, or an OpenAI-compatible server such as Ollama, LM Studio or llama.cpp. Backup models take over on eligible provider failures when you enable them. [Cloud models](https://butler.hexpy.games/en/help/models/cloud/), [Custom models](https://butler.hexpy.games/en/help/models/custom/), [Backup models](https://butler.hexpy.games/en/help/models/backup/)
-- **Projects.** A project gives its conversations a shared folder and a dashboard. [Projects](https://butler.hexpy.games/en/help/projects/)
-- **Remote access.** Open the App from another computer on a trusted network with an 8-digit one-time pairing code. It is off by default. [Remote access](https://butler.hexpy.games/en/help/advanced/remote-access/)
-- **API key management.** Manage saved API keys in **Settings → Models**. [Settings](https://butler.hexpy.games/en/help/settings/)
-- **Usage.** Ask Butler for conversation and background memory costs separately. Runtime estimates group them by work; unavailable prices remain unavailable. [Usage](https://butler.hexpy.games/en/help/settings/#usage)
-- **CLI.** Run the Agent as a background service without the desktop App. `butler --help` lists the commands; `butler config set user.responseLanguage en` sets the reply language. [Agent CLI](https://butler.hexpy.games/en/help/advanced/agent-cli/)
+- **Model providers.** Use OpenAI, Anthropic, Google and other hosted providers, or an OpenAI-compatible server such as Ollama, LM Studio or llama.cpp. Backup models take over on eligible provider failures when you enable them. [Cloud models](https://butler-agent.com/en/help/models/cloud/), [Custom models](https://butler-agent.com/en/help/models/custom/), [Backup models](https://butler-agent.com/en/help/models/backup/)
+- **Projects.** A project gives its conversations a shared folder and a dashboard. [Projects](https://butler-agent.com/en/help/projects/)
+- **Remote access.** Open the App from another computer on a trusted network with an 8-digit one-time pairing code. It is off by default. [Remote access](https://butler-agent.com/en/help/advanced/remote-access/)
+- **API key management.** Manage saved API keys in **Settings → Models**. [Settings](https://butler-agent.com/en/help/settings/)
+- **Usage.** Ask Butler for conversation and background memory costs separately. Runtime estimates group them by work; unavailable prices remain unavailable. [Usage](https://butler-agent.com/en/help/settings/#usage)
+- **CLI.** Run the Agent as a background service without the desktop App. `butler --help` lists the commands; `butler config set user.responseLanguage en` sets the reply language. [Agent CLI](https://butler-agent.com/en/help/advanced/agent-cli/)
 
 ## Install
 
@@ -84,7 +84,7 @@ Before updating to `0.1.0-preview.14`, quit Butler and copy `~/.butler`; its fir
 The CLI shares this preference: `butler config set update.previews true` (or `false`); `butler status` shows it.
 Release builds identify with their full tag, such as `0.1.0-preview.14`; development builds use `0.1.0-dev`.
 
-On first launch, choose the interface language on the welcome screen, accept the safety notice, choose whether to use the memory model and connect an AI. Choose Butler's reply language at the end of the AI connection step; you can change it later in **Settings → Personalization**. See [Install](https://butler.hexpy.games/en/help/getting-started/install/) and [First run](https://butler.hexpy.games/en/help/getting-started/first-run/).
+On first launch, choose the interface language on the welcome screen, accept the safety notice, choose whether to use the memory model and connect an AI. Choose Butler's reply language at the end of the AI connection step; you can change it later in **Settings → Personalization**. See [Install](https://butler-agent.com/en/help/getting-started/install/) and [First run](https://butler-agent.com/en/help/getting-started/first-run/).
 
 ### Windows
 
@@ -120,7 +120,7 @@ On Linux x64 / arm64 with glibc:
 curl -fsSL https://github.com/Hexpy-Games/butler/releases/download/v0.1.0-preview.14/install.sh | sh -s -- --version 0.1.0-preview.14
 ```
 
-Use `butler open` to open the App in your browser. For another computer on a trusted network, enable access and generate a pairing code in **Settings → Security**, or use `butler remote enable` and `butler remote pair` on the host. Open the displayed address on the other computer and enter the 8-digit one-time pairing code. Remote access is off by default. [Remote access](https://butler.hexpy.games/en/help/advanced/remote-access/)
+Use `butler open` to open the App in your browser. For another computer on a trusted network, enable access and generate a pairing code in **Settings → Security**, or use `butler remote enable` and `butler remote pair` on the host. Open the displayed address on the other computer and enter the 8-digit one-time pairing code. Remote access is off by default. [Remote access](https://butler-agent.com/en/help/advanced/remote-access/)
 
 ## Where your data lives
 
@@ -128,7 +128,7 @@ The data folder is `~/.butler` by default. On macOS, saved API keys go to the Ke
 
 ## Documentation
 
-The Butler manual covers setup, conversations, projects, images, the browser, schedules, models, MCP, settings and troubleshooting. Read it in [English](https://butler.hexpy.games/en/help/) or [Korean](https://butler.hexpy.games/help/).
+The Butler manual covers setup, conversations, projects, images, the browser, schedules, models, MCP, settings and troubleshooting. Read it in [English](https://butler-agent.com/en/help/) or [Korean](https://butler-agent.com/help/).
 
 ## Status
 

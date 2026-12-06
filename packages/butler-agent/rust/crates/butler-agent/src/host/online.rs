@@ -10,7 +10,7 @@ use crate::host::build_info::dev_build;
 /// Flip to true in the release that launches online services.
 const ONLINE_SERVICES: bool = false;
 
-pub(crate) const DEFAULT_API_URL: &str = "https://api.butler.hexpy.games";
+pub(crate) const DEFAULT_API_URL: &str = "https://api.butler-agent.com";
 pub(crate) const DEV_API_URL: &str = "https://butler-cloud-api-dev.hexpy-dev.workers.dev";
 
 /// The owner's access token pair for the locked dev server; its presence also turns
