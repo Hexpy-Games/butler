@@ -1,9 +1,11 @@
-//! A reply cut short by an app quit is history, not pending work: General clears
-//! and the archived failure stays final.
+//! Finished work is history, not pending work: General clears after a reply cut
+//! short by an app quit, and after a delegated child delivered its answer.
+use butler_e2e::e2e::cassette::Cassette;
 use butler_e2e::e2e::fake_servers::{ChatBehavior, FakeServer, LOCAL_MODEL};
+use butler_e2e::e2e::gateway::{TERMINAL, turn_state};
 use butler_e2e::e2e::scenario::{Fixture, Setup};
 use butler_e2e::e2e::{HarnessError, fixtures};
-use serde_json::json;
+use serde_json::{Value, json};
 use std::time::{Duration, Instant};
 
 #[tokio::test]
@@ -87,4 +89,49 @@ async fn general_clears_after_app_quit_interrupted_a_reply() -> Result<(), Harne
     assert_eq!(retried.status, 409, "{}", retried.text);
     assert_eq!(s.gw.messages("general").await?.len(), 2);
     s.finish().await
+}
+
+#[tokio::test]
+async fn general_clear_succeeds_after_delegated_child_delivers() -> Result<(), HarnessError> {
+    butler_e2e::gate!();
+    let (url, _script, server) = crate::delegate_followup::stub::start(false).await?;
+    let s = Setup::new("GENERAL-CLEAR-DELEGATED")?
+        .stub_cassette(Cassette::load("TOOL-01")?)
+        .env("BUTLER_CHATGPT_API_BASE_URL", format!("{url}/v1"))
+        .start()
+        .await?;
+    s.turn("general", crate::delegate_followup::stub::OWNER)
+        .await?;
+    // The child's result reached the parent and every turn finished: the idle chat the owner clears.
+    crate::delegate_followup::wait_first(&s).await?;
+    let deadline = Instant::now() + Duration::from_secs(30);
+    loop {
+        let turns = s.gw.turns("general").await?;
+        if turns.len() > 1 && turns.iter().all(|t| TERMINAL.contains(&turn_state(t))) {
+            break;
+        }
+        assert!(
+            Instant::now() < deadline,
+            "general chat never settled: {turns:?}"
+        );
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    let cleared =
+        s.gw.post("/sessions/general/clear", json!({"title":"Delegated"}))
+            .await?;
+    assert_eq!(cleared.status, 200, "{}", cleared.text);
+    let archive = cleared.data()["archived_session"]["id"]
+        .as_str()
+        .expect("archived session id")
+        .to_owned();
+    assert_eq!(s.gw.messages("general").await?, [] as [Value; 0]);
+    assert!(
+        s.gw.messages(&archive)
+            .await?
+            .iter()
+            .any(|m| m["text"] == "원문 확인 결과를 정리했습니다.")
+    );
+    s.finish().await?;
+    server.abort();
+    Ok(())
 }

@@ -9,17 +9,19 @@ export type { FilterMenuProps } from "./FilterMenu";
 
 export function FilterMenu({ value, onChange, label, display, options, maxWidth }: FilterMenuProps) {
   const t = useTokens();
+  const chosen = value !== "";
   const [open, setOpen] = useState(false);
   const radius = 18;
   return <View style={{ maxWidth }}>
     <Pressable accessibilityRole="button" accessibilityLabel={label} accessibilityValue={{ text: display }}
+      accessibilityState={{ selected: chosen }}
       onPress={() => setOpen(true)}
       style={{ flexDirection: "row", alignItems: "center", gap: t.length("--space-1"), height: 36,
         paddingHorizontal: t.length("--space-sm"), borderRadius: radius,
         borderWidth: t.length("--border-hairline"), borderColor: t.color("--tinted-glass-border"), boxShadow: glassShadow(t) }}>
       {({ pressed }) => <>
         <GlassFill radii={{ topLeft: radius, topRight: radius, bottomRight: radius, bottomLeft: radius }} />
-        {pressed ? <View pointerEvents="none"
+        {pressed || chosen ? <View pointerEvents="none"
           style={[StyleSheet.absoluteFill, { borderRadius: radius, backgroundColor: t.color("--selection-strong") }]} /> : null}
         <View style={{ flexShrink: 1 }}><Text variant="caption" weight="medium" lines={1}>{display}</Text></View>
         <Icon glyph={icons.ChevronDown} size="sm" />

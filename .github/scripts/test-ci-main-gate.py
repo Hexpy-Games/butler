@@ -127,7 +127,7 @@ class MainGate(unittest.TestCase):
     # test-category: security
     def test_issue_must_match_each_failing_workflow(self):
         fix = dict(PR, head=dict(PR['head'], ref='fix/main-red'), body='Fixes #1037')
-        with patch.object(gate, 'main_workflows', return_value=['site.yml', 'rust-quality.yml']), \
+        with patch.object(gate, 'main_workflows', return_value=['native-deps.yml', 'rust-quality.yml']), \
              patch.object(gate, 'latest_main_run', side_effect=[RUN, dict(RUN, workflow_id=5)]), \
              patch.object(gate, 'api', return_value=[ISSUE]):
             self.assertEqual(gate.main_gate(dict(pull_request=fix), REPO, 'pull_request'), 1)
@@ -160,11 +160,11 @@ class MainGate(unittest.TestCase):
     # test-category: format-pin
     def test_main_workflows_include_all_current_push_coverage(self):
         self.assertEqual(set(gate.main_workflows()), {'rust-quality.yml', 'windows-preview-smoke.yml',
-                         'native-deps.yml', 'site.yml', 'ds-site.yml'})
+                         'native-deps.yml', 'ds-site.yml'})
 
     # test-category: pure-logic
     def test_every_workflow_is_checked_independently(self):
-        with patch.object(gate, 'main_workflows', return_value=['site.yml', 'rust-quality.yml']), \
+        with patch.object(gate, 'main_workflows', return_value=['native-deps.yml', 'rust-quality.yml']), \
              patch.object(gate, 'latest_main_run', side_effect=[dict(RUN, conclusion='success'), RUN]) as baseline, \
              patch.object(gate, 'api', return_value=[]):
             self.assertEqual(gate.main_gate(dict(pull_request=PR), REPO, 'pull_request'), 1)

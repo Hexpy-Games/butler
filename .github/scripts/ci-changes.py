@@ -23,7 +23,7 @@ import ci_shell
 from ci_main_baseline import latest_main_run
 from urllib.parse import urlencode
 
-GROUPS = ('shell', 'rust', 'ui', 'site', 'ds', 'package', 'install', 'linux-package', 'workflows', 'licenses', 'signing', 'mobile')
+GROUPS = ('shell', 'rust', 'ui', 'ds', 'package', 'install', 'linux-package', 'workflows', 'licenses', 'signing', 'mobile')
 SHARED = ('VERSION', 'LICENSE', 'package.json', 'bun.lock*', 'bunfig.toml', 'tsconfig*.json',
           '*eslint*', '*stylelint*', '*prettier*')
 MOBILE_TOKENS_SOURCE = 'packages/butler-app/client/ui/src/libs/design-system/tokens.css'  # input of packages/butler-mobile/scripts/tokens.sh
@@ -48,8 +48,6 @@ MACOS = ('packages/butler-agent/rust/crates/butler-platform/**',
 # These harness inputs are never shipped in a production Agent payload.
 RUST_TEST_ONLY = ('packages/butler-agent/rust/crates/butler-e2e/tests/*',
                   'packages/butler-agent/rust/crates/butler-e2e/fixtures/*')
-SITE_CHECK_INPUTS = ('tests/smoke/ds-site-*', 'tests/smoke/font-assets-check.ts',
-                     'tests/support/smoke-browser.ts', 'tests/support/ds-viewer-mobile-checks.ts')
 SIGNING = ('deploy/macos*', 'packages/butler-app/scripts/release/*',
            'packages/butler-app/client/electron/*',
            'packages/butler-agent/rust/scripts/package-standalone-agent.py',
@@ -121,8 +119,8 @@ CI_CONSUMERS = (
     (NATIVE_CI, ('.github/workflows/macos-*.yml',)),
     (('signing',), ('.github/workflows/macos-selftest.yml',)),
     (('ui',), ('.github/workflows/bun-*.yml',)),
-    (NATIVE_CI + ('site', 'ds', 'mobile', 'workflows'), ('.github/actions/bun-setup/*',)),
-    (('site', 'ds', 'workflows'), ('.github/workflows/*site*.yml',)),
+    (NATIVE_CI + ('ds', 'mobile', 'workflows'), ('.github/actions/bun-setup/*',)),
+    (('ds', 'workflows'), ('.github/workflows/*site*.yml',)),
     (('rust', 'ui', 'package'), ('.github/workflows/*windows*.yml',
                                '.github/actions/*windows*/**', '.github/scripts/*windows*')),
     (('workflows',), ('.github/actions/build-windows-agent/*',
@@ -173,7 +171,7 @@ def categories(path, event=None):
     runtime_markdown = (path.startswith('packages/butler-agent/resources/') or
                         (path.startswith('packages/butler-agent/rust/') and '/crates/' in path and '/docs/' not in path)) and not path.endswith('/README.md')
     # Repository and CI lint is unconditional in rust-quality.yml, including docs-only PRs.
-    if path.endswith('.md') and not path.startswith('packages/butler-site/') and not runtime_markdown and not license_input and not external_rust:
+    if path.endswith('.md') and not runtime_markdown and not license_input and not external_rust:
         return set()
     result = set()
     rust = external_rust or path.startswith(('packages/butler-agent/rust/', 'packages/butler-agent/resources/', '.cargo/', '.config/')) or matches(path, ('Cargo.*', '**/Cargo.toml', '**/Cargo.lock', 'rust-toolchain*'))
@@ -187,10 +185,8 @@ def categories(path, event=None):
         result.update(('package', 'install', 'linux-package'))
     bun_source = path.startswith('packages/') and not path.startswith('packages/butler-agent/rust/') and path.endswith(('.ts', '.tsx', '.js', '.jsx', '.mjs'))
     manifest = path.startswith('packages/') and path.endswith('/package.json')
-    if ui or shared or bun_source or manifest or path.startswith(('tests/', 'tools/')) or (path.startswith('packages/') and not rust and not package and not path.startswith('packages/butler-site/')):
+    if ui or shared or bun_source or manifest or path.startswith(('tests/', 'tools/')) or (path.startswith('packages/') and not rust and not package):
         result.add('ui')
-    if path.startswith(('packages/butler-site/', 'packages/butler-app/client/ui/', 'packages/butler-i18n/')) or shared or matches(path, SITE_CHECK_INPUTS):
-        result.add('site')
     # DS showcase/config/smoke imports can reach any UI-check input. Retain the
     # conservative UI implication until its complete input graph is selected.
     if 'ui' in result:
