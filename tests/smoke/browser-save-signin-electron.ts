@@ -181,6 +181,7 @@ try {
   }
   // Typed from the input card: a new password for the saved sign-in is offered for saving.
   const handoff = await app.call<string>("create", { owner: "conversation:general", url: fixtures.url("login.fixture-shop.test", "/login") });
+  await app.click("브라우저");
   await app.page.clickSelector('[data-slot="titlebar-leading"] button');
   await waitBrowser(() => app.main(`Boolean(${tabOf(handoff)}.attached && !${tabOf(handoff)}.covered)`), "hand-off page attached");
   await waitBrowser(() => page(handoff, "Boolean(document.querySelector('input[type=password]'))"), "hand-off login page");
