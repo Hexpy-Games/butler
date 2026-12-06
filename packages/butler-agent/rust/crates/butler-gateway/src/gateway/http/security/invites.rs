@@ -20,6 +20,7 @@ impl InviteRegistry {
     ) -> Result<(PairingInvite, String), HttpError> {
         for _ in 0..3 {
             let code = new_digits(12);
+            butler_log::register_ephemeral_secret(&code);
             let invite = PairingInvite {
                 id: uuid::Uuid::new_v4().to_string(),
                 code_hash: Sha256::digest(code.as_bytes()).into(),
