@@ -4,7 +4,6 @@ use butler_platform::sqlite;
 use rusqlite::{Connection, OpenFlags};
 use serde_json::Value;
 use std::{fs, path::Path, time::Duration};
-use tokio::time::Instant;
 
 pub(crate) async fn settle(data: &Path) -> Result<(), HarnessError> {
     let canonical = sqlite::open_with_flags(
@@ -17,24 +16,23 @@ pub(crate) async fn settle(data: &Path) -> Result<(), HarnessError> {
         .query_map([], |row| row.get::<_, String>(0))?
         .collect::<Result<Vec<_>, _>>()?;
     drop(canonical);
-    let mut deadline = Instant::now() + Duration::from_secs(90);
     let mut last = None;
-    loop {
-        let (done, mark) = settled(data, &turns)?;
-        if done {
-            break;
-        }
-        if mark != last {
+    tokio::time::timeout(Duration::from_secs(90), async {
+        loop {
+            let (done, mark) = settled(data, &turns)?;
+            if done {
+                return Ok::<_, HarnessError>(());
+            }
             last = mark;
-            deadline = Instant::now() + Duration::from_secs(90);
+            tokio::time::sleep(Duration::from_millis(100)).await;
         }
-        if Instant::now() >= deadline {
-            return Err(HarnessError(
-                "memory work did not settle before reset measurement".into(),
-            ));
-        }
-        tokio::time::sleep(Duration::from_millis(100)).await;
-    }
+    })
+    .await
+    .map_err(|_| {
+        HarnessError(format!(
+            "memory work did not settle before reset measurement (last mark {last:?})"
+        ))
+    })??;
     eprintln!(
         "MEMORY-RESET canonical_turns={} committed_projections=true fts_drained=true writer_released=true",
         turns.len()
