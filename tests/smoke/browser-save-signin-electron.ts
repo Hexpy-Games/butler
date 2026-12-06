@@ -69,7 +69,7 @@ try {
   await app.call("navigate", { id: mine, value: fixtures.url("login.fixture-shop.test", "/login") });
   await waitBrowser(() => page(mine, "Boolean(document.querySelector('[name=username]'))"), "login page again");
   const point = await page<{ x: number; y: number }>(mine, "(()=>{const r=document.querySelector('[name=username]').getBoundingClientRect();return {x:Math.round(r.x+r.width/2),y:Math.round(r.y+r.height/2)}})()");
-  await app.main(`(()=>{const contents=${tabOf(mine)}.view.webContents;for(const type of ['mouseDown','mouseUp'])contents.sendInputEvent({type,button:'left',clickCount:1,x:${point.x},y:${point.y}});})()`);
+  await app.main(`(()=>{const contents=${tabOf(mine)}.view.webContents;contents.focus();for(const type of ['mouseDown','mouseUp'])contents.sendInputEvent({type,button:'left',clickCount:1,x:${point.x},y:${point.y}});})()`);
   const suggest = "globalThis.browserAgentSubject.signinSuggest.view";
   await waitBrowser(() => app.main(`Boolean(${suggest} && ${suggest}.webContents.getURL().endsWith('#signin'))`), "sign-in suggestions shown");
   await waitBrowser(async () => await app.main(`${suggest}.webContents.executeJavaScript("document.querySelectorAll('[role=option]').length")`) === 2, "two sign-in suggestions");
