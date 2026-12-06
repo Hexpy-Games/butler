@@ -21,6 +21,7 @@ pub(crate) struct ActiveAppEndpointSnapshot {
     pub(crate) local_auth: LocalAuthConfig,
     pub(crate) configured_host: String,
     pub(crate) configured_port: u16,
+    pub(crate) content_port: Option<u16>,
     pub(crate) database_path: PathBuf,
 }
 
@@ -53,6 +54,7 @@ impl ActiveAppEndpoint {
     pub(crate) fn publish(
         &self,
         address: Option<SocketAddr>,
+        content_port: Option<u16>,
         configuration: &AppServiceConfiguration,
         local_auth: LocalAuthConfig,
         in_process: Option<InProcessGateway>,
@@ -63,6 +65,7 @@ impl ActiveAppEndpoint {
             in_process,
             configured_host: configuration.host.clone(),
             configured_port: address.map_or(0, |address| address.port()),
+            content_port,
             database_path: configuration.db_path.clone(),
         };
         *self.current.write() = Some(snapshot);
