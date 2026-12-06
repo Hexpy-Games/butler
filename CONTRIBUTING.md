@@ -143,7 +143,7 @@ App UI is built only from the Butler design system (`@/butler-ds`). Keep UI copy
 
 ## Manual
 
-The manual and the rest of [butler.hexpy.games](https://butler.hexpy.games) live in [Hexpy-Games/butler-site](https://github.com/Hexpy-Games/butler-site), with Korean pages in `src/content/docs/ko` and the available English pages in `src/content/docs/en`. When a change alters what users see or do, update the matching page there.
+The manual and the rest of [butler.hexpy.games](https://butler.hexpy.games) are kept in a separate, private site repository. When a change alters what users see or do, say so in the pull request so the matching manual page gets updated.
 
 ## Project records
 
