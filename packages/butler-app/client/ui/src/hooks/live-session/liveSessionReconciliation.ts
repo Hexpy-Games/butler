@@ -39,6 +39,7 @@ interface ReconciliationStore {
 
 export interface LiveSessionReconciliation {
   requestRefresh(immediate?: boolean, snapshot?: boolean): void;
+  sessionViewChanged(): void;
   dispose(): void;
 }
 
@@ -54,6 +55,7 @@ export function createLiveSessionReconciliation(
   let refreshRequestToken = 0;
   let urgent = false;
   let snapshotPending = false;
+  let pendingSessionId: string | undefined;
 
   const isCurrentSession = () => {
     const state = store.getState();
@@ -119,7 +121,12 @@ export function createLiveSessionReconciliation(
   };
 
   const requestRefresh = (immediate = false, snapshot = false) => {
-    if (!isCurrentSession()) return;
+    if (!isCurrentSession()) {
+      if (!disposed && store.getState().activeChatId === sessionId()) {
+        pendingSessionId = sessionId();
+      }
+      return;
+    }
     refreshDirty = true;
     urgent ||= immediate;
     snapshotPending ||= snapshot;
@@ -133,8 +140,20 @@ export function createLiveSessionReconciliation(
 
   return {
     requestRefresh,
+    sessionViewChanged() {
+      if (pendingSessionId === undefined) return;
+      if (pendingSessionId !== sessionId()) {
+        pendingSessionId = undefined;
+        return;
+      }
+      if (isCurrentSession()) {
+        pendingSessionId = undefined;
+        requestRefresh(true);
+      }
+    },
     dispose() {
       disposed = true;
+      pendingSessionId = undefined;
       refreshRequestToken += 1;
       refreshDirty = false;
       if (refreshTimer) clearTimeout(refreshTimer);
