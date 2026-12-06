@@ -11,10 +11,11 @@
 mod browser_session;
 mod device_pair;
 mod devices;
+mod invites;
 pub(super) use connect::connect_request;
 pub(super) use device_pair::{
-    DEVICE_PAIR_PATH, DEVICE_PUSH_PATH, DEVICE_SELF_PATH, pair_device_request, push_status_request,
-    revoke_self_request, set_push_request,
+    DEVICE_PAIR_PATH, DEVICE_PUSH_PATH, DEVICE_SELF_PATH, device_self_request, pair_device_request,
+    push_status_request, revoke_self_request, set_push_request,
 };
 pub(super) use devices::{DeviceAuth, DeviceRegistry};
 mod client_place;

@@ -1,5 +1,6 @@
 //! User-facing remote access commands; all mutations go through the service.
 mod client;
+mod invite;
 mod pair;
 use crate::host::{
     ResolvedInstallation,
@@ -17,6 +18,9 @@ struct Options {
     json: bool,
     revoke: Option<String>,
     revoke_all: bool,
+    uses: Option<u32>,
+    days: Option<u32>,
+    list: bool,
 }
 
 pub(crate) fn recognizes(args: &[OsString]) -> bool {
@@ -40,6 +44,9 @@ pub(crate) async fn run(installation: &ResolvedInstallation, args: &[OsString]) 
         let client = Client::local(&root)?;
         if matches!(options.words[1].as_str(), "pair" | "code") {
             return pair::run(&client).await;
+        }
+        if options.words[1] == "invite" {
+            return invite::run(&client, &options).await;
         }
         let data = execute(&client, &options).await?;
         if options.json {
@@ -98,15 +105,24 @@ fn parse(args: &[OsString]) -> Result<Options, CliError> {
                 );
             }
             "--json" => options.json = true,
+            "--list" => options.list = true,
+            "--uses" => {
+                index += 1;
+                options.uses = Some(number(args.get(index), "--uses")?);
+            }
+            "--days" => {
+                index += 1;
+                options.days = Some(number(args.get(index), "--days")?);
+            }
             "--revoke-all" => options.revoke_all = true,
             "--revoke" => {
                 index += 1;
                 let id = args
                     .get(index)
-                    .ok_or_else(|| CliError::invalid("--revoke requires a device ID"))?
+                    .ok_or_else(|| CliError::invalid("--revoke requires an ID"))?
                     .to_string_lossy();
                 if uuid::Uuid::parse_str(&id).is_err() {
-                    return Err(CliError::invalid("Invalid device ID."));
+                    return Err(CliError::invalid("Invalid ID."));
                 }
                 options.revoke = Some(id.into_owned());
             }
@@ -123,18 +139,30 @@ fn parse(args: &[OsString]) -> Result<Options, CliError> {
         words.as_slice(),
         [
             "remote",
-            "status" | "enable" | "disable" | "pair" | "code" | "devices"
+            "status" | "enable" | "disable" | "pair" | "code" | "devices" | "invite"
         ] | ["remote", "hosts", "add" | "remove", _]
     );
     let devices = words.get(1) == Some(&"devices");
+    let invite = words.get(1) == Some(&"invite");
+    let creating = invite && !options.list && options.revoke.is_none();
     if !valid
-        || ((options.revoke.is_some() || options.revoke_all) && !devices)
-        || (options.revoke.is_some() && options.revoke_all)
+        || (options.revoke.is_some() && !(devices || invite))
+        || (options.revoke_all && !devices)
+        || (options.list && !invite)
+        || (options.revoke.is_some() && (options.revoke_all || options.list))
+        || ((options.uses.is_some() || options.days.is_some()) && !creating)
         || (options.json && !matches!(words.get(1), Some(&"status" | &"devices")))
     {
         return Err(CliError::invalid("Use butler help remote."));
     }
     Ok(options)
+}
+
+fn number(value: Option<&OsString>, option: &str) -> Result<u32, CliError> {
+    value
+        .and_then(|value| value.to_str())
+        .and_then(|value| value.parse().ok())
+        .ok_or_else(|| CliError::invalid(format!("{option} requires a number.")))
 }
 
 async fn execute(client: &Client, options: &Options) -> Result<Value, CliError> {

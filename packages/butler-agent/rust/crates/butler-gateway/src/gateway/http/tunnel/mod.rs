@@ -210,6 +210,18 @@ impl Tunnel {
         }
     }
 
+    pub(super) fn pair_params(&self) -> Option<(String, String, Option<String>)> {
+        let current = self.current.lock();
+        if current.state == TunnelState::Off {
+            return None;
+        }
+        Some((
+            current.public_key.clone()?,
+            current.tunnel_id.clone()?,
+            current.cloud.clone(),
+        ))
+    }
+
     pub(super) async fn plan(&self) -> Result<Option<String>, HttpError> {
         Ok(self.port.plan().await?)
     }

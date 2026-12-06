@@ -72,12 +72,12 @@ impl BrowserSessions {
 
     pub(in crate::gateway::http) fn issue_pairing(&self) -> PairingCode {
         let mut slot = self.pairing.lock();
-        let mut code = new_digits();
+        let mut code = new_digits(8);
         while slot
             .as_ref()
             .is_some_and(|pin| constant_time_eq(&pin.digest, &code_digest(&code)))
         {
-            code = new_digits();
+            code = new_digits(8);
         }
         butler_log::register_ephemeral_secret(&code);
         let expires = self.now() + Duration::from_secs(60);
@@ -370,13 +370,13 @@ fn pairing_choices(real: &str) -> Vec<String> {
 }
 
 /// Rejection sampling avoids modulo bias in decimal digits.
-fn new_digits() -> String {
-    let mut code = String::with_capacity(8);
-    while code.len() < 8 {
+pub(super) fn new_digits(len: usize) -> String {
+    let mut code = String::with_capacity(len);
+    while code.len() < len {
         for byte in random_bytes() {
             if byte < 250 {
                 code.push(char::from(b'0' + byte % 10));
-                if code.len() == 8 {
+                if code.len() == len {
                     break;
                 }
             }

@@ -18,7 +18,7 @@ export function usePairForm(copy: MobileCopy, params: PairLinkParams) {
   const attempt = useRef<AbortController | null>(null);
   const submit = useCallback(async (typedAddress: string, typedCode: string) => {
     const origin = butlerOrigin(typedAddress);
-    const valid = /^\d{8}$/.test(typedCode);
+    const valid = /^(\d{8}|\d{12})$/.test(typedCode);
     setAddressError(origin ? undefined : copy.pair.addressInvalid);
     setCodeError(valid ? undefined : copy.pair.codeInvalid);
     if (!origin || !valid) return;

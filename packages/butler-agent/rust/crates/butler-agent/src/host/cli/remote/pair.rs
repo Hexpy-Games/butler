@@ -142,7 +142,7 @@ fn pair_link(origins: &[&str], code: &str, relay: Option<(&str, &str, Option<&st
 }
 
 /// Half-block QR drawn black on white with ANSI colours, so it scans on light and dark terminals.
-fn qr_text(link: &str) -> Result<String, CliError> {
+pub(super) fn qr_text(link: &str) -> Result<String, CliError> {
     let code = QrCode::with_error_correction_level(link, EcLevel::M)
         .map_err(|_| CliError::failed("pairing_unavailable", "Pairing unavailable."))?;
     let image = code.render::<unicode::Dense1x2>().quiet_zone(true).build();

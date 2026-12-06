@@ -539,7 +539,7 @@ export const koKrCopy: AppCopy = {
       code: "코드",
       connect: "연결",
       addressInvalid: "컴퓨터에 표시된 주소를 입력하십시오.",
-      codeInvalid: "8자리 코드를 입력하십시오.",
+      codeInvalid: "8자리 또는 12자리 코드를 입력하십시오.",
       updateApp: "이 링크를 쓰려면 앱을 업데이트하십시오.",
       linkInvalid: "링크가 불완전합니다. 직접 입력하십시오.",
       matchLabel: "확인 번호",

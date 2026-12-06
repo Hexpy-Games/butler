@@ -540,7 +540,7 @@ export const enUsCopy: AppCopy = {
       code: "Code",
       connect: "Connect",
       addressInvalid: "Enter the address shown on your computer.",
-      codeInvalid: "Enter the 8-digit code.",
+      codeInvalid: "Enter the 8- or 12-digit code.",
       updateApp: "Update the app to use this link.",
       linkInvalid: "This link is incomplete. Enter the details.",
       matchLabel: "Confirmation number",

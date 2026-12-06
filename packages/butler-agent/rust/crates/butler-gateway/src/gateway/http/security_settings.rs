@@ -14,7 +14,8 @@
 //!   signed URLs, browser sessions and live streams stop working at once.
 //! - the `security` object of `GET`/`PATCH /settings`.
 
-mod links;
+mod invites;
+pub(super) mod links;
 pub(super) mod vault;
 
 use std::sync::Arc;
@@ -92,6 +93,9 @@ pub(super) async fn route(
     let path = request.uri().path();
     if path == "/security/signins" || path.starts_with("/security/signins/") {
         return super::signins::route(state, request).await;
+    }
+    if path == "/security/invites" || path.starts_with("/security/invites/") {
+        return invites::route(state, request).await;
     }
     if path == "/security/vault" || path.starts_with("/security/vault/") {
         return vault::route(state, request).await;
@@ -290,6 +294,11 @@ async fn rotate(state: &Arc<HttpState>, client: Client) -> Result<Response, Http
     }
     let _change = state.remote.changes.lock().await;
     state.devices.revoke(None).await?;
+    state
+        .devices
+        .invites()
+        .revoke(None, state.devices.now())
+        .await?;
     let rotated = store.rotate_connection_code().await?;
     let old_streams = state
         .security

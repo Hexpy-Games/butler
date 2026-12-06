@@ -8,7 +8,8 @@ import type { ProbeResult } from "@/connection/probe";
 import { problemFrom, type Problem } from "@/connection/problems";
 import { useRelayProxy } from "@/connection/proxy/useRelayProxy";
 import { loadRelayPeer } from "@/connection/relayPeer";
-import { chooseRoute, relayAddress, type Route } from "@/connection/route";
+import { chooseRoute, refreshedAddresses, relayAddress, type Route } from "@/connection/route";
+import { pairingStore } from "@/connection/store";
 import { createRelayFetch } from "@/connection/tunnel/relayFetch";
 import type { RelayPeer } from "@/connection/tunnel/transport";
 
@@ -53,6 +54,16 @@ export function useLiveRoute({
     setPairing(next); setRoute(nextRoute);
     const gateway = createGatewayClient({ origin: nextRoute.origin, fetch: nextRoute.fetch, token: () => next.deviceToken });
     setClient(gateway);
+    void gateway.request<{ addresses: string[] }>("/devices/self").then(async ({ addresses }) => {
+      if (pairing.current !== next) return;
+      const refreshed = refreshedAddresses(next, nextRoute.origin, addresses);
+      if (refreshed.length === next.addresses.length && refreshed.every((address, i) => address === next.addresses[i])) return;
+      await pairingStore.setAddresses(next.butlerId, refreshed);
+      if (pairing.current !== next) return;
+      const updated = { ...next, addresses: refreshed };
+      pairing.current = updated;
+      setPairing(updated);
+    }).catch(() => {});
     live.current = connectLive({
       client: gateway, cursor,
       onEvent: event => listeners.current.forEach(listener => listener(event)),

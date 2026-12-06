@@ -105,7 +105,7 @@ impl AdminClient {
 }
 
 /// Every security route, each with a request that would change something.
-pub fn security_calls() -> [(Method, &'static str, Option<Value>); 9] {
+pub fn security_calls() -> [(Method, &'static str, Option<Value>); 12] {
     [
         (Method::GET, "/security", None),
         (Method::POST, "/security/pairing", None),
@@ -114,6 +114,13 @@ pub fn security_calls() -> [(Method, &'static str, Option<Value>); 9] {
             Method::POST,
             "/security/pairing/decision",
             Some(json!({"id": "x", "pick": null})),
+        ),
+        (Method::GET, "/security/invites", None),
+        (Method::POST, "/security/invites", Some(json!({}))),
+        (
+            Method::DELETE,
+            "/security/invites/00000000-0000-0000-0000-000000000000",
+            None,
         ),
         (Method::GET, "/security/devices", None),
         (Method::DELETE, "/security/devices", None),
