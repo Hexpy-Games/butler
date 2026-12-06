@@ -106,13 +106,15 @@ async function clickNamed(page: ElectronPage, name: string) {
 }
 
 async function checkPublishedFeed(page: ElectronPage) {
-  const beforeCheck = await page.expression<{ progress: { revision: number } }>("window.butlerApp.getUpdates()");
+  const beforeCheck = await page.expression<{ progress: { revision: number } }>(`window.butlerApp.getUpdates().then((result) => { if (result?.ok !== true) throw new Error("getUpdates failed: " + result?.error?.code); return result.data; })`);
   console.log(`BEFORE SETTINGS CHECK: ${JSON.stringify(beforeCheck)}`);
   await page.waitForFunction(() => Array.from(document.querySelectorAll("button")).some(button => button.textContent?.trim() === "Check" && !button.hasAttribute("disabled")));
   await clickNamed(page, "Check");
   // The row was already enabled before Check; wait for this check's own result.
   await page.waitForFunction(async (after: number) => {
-    const { progress } = await (window.butlerApp as { getUpdates(): Promise<{ progress: { revision: number; stage: string } }> }).getUpdates();
+    const result = await (window.butlerApp as { getUpdates(): Promise<{ ok: boolean; data: { progress: { revision: number; stage: string } } }> }).getUpdates();
+    if (!result.ok) return false;
+    const { progress } = result.data;
     return progress.revision > after && progress.stage !== "checking";
   }, beforeCheck.progress.revision);
   console.log("REFRESH: Settings Check, default published feed");
@@ -133,7 +135,12 @@ async function proof(page: ElectronPage, version: string, sessionId?: string) {
   console.log(`STRUCTURE ${version}: ${JSON.stringify(verifyMacFrameworkLinks(installed))}, Agent links read-only, signature valid`);
   const facts = await page.evaluate(async () => {
     const bridge = window.butlerApp as Record<string, (...args: unknown[]) => Promise<unknown>>;
-    return { info: await bridge.getAppInfo(), health: await bridge.health(), sessions: await bridge.listSessions(), settings: await bridge.getSettings(), updates: await bridge.getUpdates() };
+    const read = async (method: string) => {
+      const value = await bridge[method]() as any;
+      if (value?.ok === false && value.error?.schema === "butler.app.bridge-error.v1") throw new Error(method + " failed: " + value.error.code);
+      return value?.ok === true && Object.prototype.hasOwnProperty.call(value, "data") ? value.data : value;
+    };
+    return { info: await read("getAppInfo"), health: await read("health"), sessions: await read("listSessions"), settings: await read("getSettings"), updates: await read("getUpdates") };
   }) as { info: { version: string }; updates: { components: Array<{ current_version: string; bundled_agent_version: string }> }; health: unknown; sessions: { sessions: Array<{ id: string; title: string }> }; settings: { update_previews: boolean } };
   assert.equal(facts.info.version, version);
   assert.equal((facts.health as { ok: boolean }).ok, true);
@@ -255,7 +262,11 @@ async function smoke() {
   } })})`);
   await page.reload();
   await proof(page, from);
-  const created = await page.evaluate(async () => (window.butlerApp!.createSession as (v: unknown) => Promise<{ session: { id: string } }>)({ kind: "chat", title: "Update keeps this chat" }));
+  const created = await page.evaluate(async () => {
+    const result = await (window.butlerApp!.createSession as (v: unknown) => Promise<{ ok: boolean; data: { session: { id: string } }; error?: { code?: string } }>)({ kind: "chat", title: "Update keeps this chat" });
+    if (!result.ok) throw new Error("createSession failed: " + result.error?.code);
+    return result.data;
+  });
   const session = created.session;
   assert.ok(session?.id, "Created chat ID is missing.");
   if (mode === "background-quit") {

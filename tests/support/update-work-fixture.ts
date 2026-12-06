@@ -18,7 +18,7 @@ async function dispatchedUpdateTurn(page: ElectronPage, chat: string, accepted: 
       // Pending queue views omit dispatched entries. The receipt retains the
       // canonical user-message identity, which the public turn view preserves.
       const { turns } = await page.expression<{ turns: Array<{ id: string; user_message_id?: string }> }>(
-        `window.butlerApp.listTurns(${JSON.stringify({ chatId: chat })})`);
+        `window.butlerApp.listTurns(${JSON.stringify({ chatId: chat })}).then((result) => { if (result?.ok !== true) throw new Error("listTurns failed: " + result?.error?.code); return result.data; })`);
       const matches = turns.filter(candidate => candidate.user_message_id === messageId);
       assert.ok(matches.length <= 1, "The accepted message must dispatch exactly once.");
       turn = matches[0]?.id;
@@ -124,7 +124,7 @@ export function updateWorkFixture(mode: string) {
       release();
       const terminal = ["delivered", "failed", "cancelled", "runtime_fault"];
       const read = () => page.expression<{ turns: Array<Record<string, unknown>> }>(
-        `window.butlerApp.listTurns(${JSON.stringify({ chatId: sessionId })})`);
+        `window.butlerApp.listTurns(${JSON.stringify({ chatId: sessionId })}).then((result) => { if (result?.ok !== true) throw new Error("listTurns failed: " + result?.error?.code); return result.data; })`);
       const deadline = Date.now() + 30_000;
       let turns: Array<Record<string, unknown>> = [];
       while (Date.now() < deadline) {

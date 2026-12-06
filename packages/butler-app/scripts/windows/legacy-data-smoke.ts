@@ -68,9 +68,9 @@ try {
   ]) {
     phase = `blocked Agent ${action}`;
     const error = await page.expression<string | null>(
-      `${request}.then(() => null, error => error.message)`,
+      `${request}.then(result => result?.ok === false && result.error?.schema === "butler.app.bridge-error.v1" ? "refused:" + result.error.code : null, error => error.message)`,
     );
-    assert.match(error ?? "", /legacy_data_blocked/u, `Blocked ${action} must reject`);
+    assert.match(error ?? "", action === "health" ? /^refused:/u : /legacy_data_blocked/u, `Blocked ${action} must be refused`);
     assert.deepEqual(snapshot(data), original, `Blocked ${action} request wrote into legacy data`);
     assert.ok(!existsSync(join(data, "app/runtime/foreground/instance.json")), "Agent started against legacy data");
   }
