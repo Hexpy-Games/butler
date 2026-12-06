@@ -15,7 +15,6 @@ Butler is licensed to everyone under the [MIT License](LICENSE), and so are your
 | `packages/butler-i18n` | English and Korean UI copy. |
 | `packages/butler-progress-projection` | The event-to-progress projection behind live progress rows. |
 | `packages/project-ledger` | The Project Ledger CLI (`pl`), record templates and skill. |
-| `packages/butler-site` | The public site, [butler.hexpy.games](https://butler.hexpy.games): the manual (Astro) at `/help/` and the DS Viewer at `/ds/`, deployed to GitHub Pages. |
 | `deploy/app` | The app release gate, packager and smoke check. |
 | `tests` | TypeScript checks (`unit`), App smoke scripts (`smoke`), and shared fixtures and helpers. |
 | `tools` | Repository-wide tools: the validation runner and the git hook setup. |
@@ -99,8 +98,6 @@ bun run check
 | `bun run test:unit` | Every test in `tests/unit` |
 | `bun run check:full` | `check` plus the packaging tests |
 | `bun run format` | Fixes what ESLint and Prettier can fix |
-| `bun run site:check` | The manual's style and prose lints, tests, token sync check and `astro check` |
-| `bun run site:build` | The whole site in `packages/butler-site/dist`: the manual, the DS Viewer at `/ds/`, and a check of the output |
 
 The pre-commit hook runs `lint` and `typecheck`. When you change dependencies, regenerate the third-party notices with `node deploy/licenses/generate.mjs`; CI checks them with `--check`. Scripts in `tests/smoke` drive the built UI, for example `bun run app:layout:smoke` and `bun run app:design-system:smoke`.
 
@@ -146,7 +143,7 @@ App UI is built only from the Butler design system (`@/butler-ds`). Keep UI copy
 
 ## Manual
 
-The manual lives in `packages/butler-site`, with Korean pages in `src/content/docs/ko` and the available English pages in `src/content/docs/en`. `bun run site:dev` serves it locally. `.github/workflows/site.yml` deploys `main` to [butler.hexpy.games/help](https://butler.hexpy.games/help/). When a change alters what users see or do, update the matching page.
+The manual and the rest of [butler.hexpy.games](https://butler.hexpy.games) live in [Hexpy-Games/butler-site](https://github.com/Hexpy-Games/butler-site), with Korean pages in `src/content/docs/ko` and the available English pages in `src/content/docs/en`. When a change alters what users see or do, update the matching page there.
 
 ## Project records
 

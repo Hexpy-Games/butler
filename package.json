@@ -9,8 +9,7 @@
     "packages/butler-i18n",
     "packages/butler-progress-projection",
     "packages/butler-protocol",
-    "packages/project-ledger",
-    "packages/butler-site"
+    "packages/project-ledger"
   ],
   "scripts": {
     "lint": "eslint . && bun run --silent lint:design && bun run --silent lint:css && bun run --silent lint:repo",
@@ -105,11 +104,6 @@
     "render": "npm --prefix packages/butler-app/client/ui run build && bun run tests/smoke/ds-viewer-render.ts",
     "ds:glossary": "bun run packages/butler-app/client/ui/src/libs/design-system/scripts/generate-glossary.ts",
     "ds:skill-catalog": "bun run packages/butler-app/client/ui/src/libs/design-system/scripts/generate-skill-catalog.ts",
-    "site:dev": "bun run --cwd packages/butler-site dev",
-    "site:build": "bun run --cwd packages/butler-site build",
-    "site:build:help": "bun run --cwd packages/butler-site build:help",
-    "site:build:ds": "bun run --cwd packages/butler-site build:ds",
-    "site:check": "bun run --cwd packages/butler-site check",
     "release:agent:gate": "python3 packages/butler-agent/rust/scripts/release-standalone-agent.py gate --payload \"${BUTLER_NATIVE_AGENT_PAYLOAD:-packages/butler-app/client/electron/.native-agent-payload/bundled-agent}\"",
     "release:agent:package": "python3 packages/butler-agent/rust/scripts/package-standalone-agent.py --payload \"${BUTLER_NATIVE_AGENT_PAYLOAD:-packages/butler-app/client/electron/.native-agent-payload/bundled-agent}\" --output \"${BUTLER_AGENT_ARCHIVE:-dist/release/agent/butler-agent-darwin-arm64.tar.gz}\"",
     "release:agent:smoke": "python3 packages/butler-agent/rust/scripts/release-standalone-agent.py smoke --archive \"${BUTLER_AGENT_ARCHIVE:-dist/release/agent/butler-agent-darwin-arm64.tar.gz}\"",
