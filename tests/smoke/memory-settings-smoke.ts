@@ -77,6 +77,7 @@ async function fixture(page: Page, state: string) {
       return send(settings);
     }
     if (path === "/personalization") return send({ profiling: { mode: "off" } });
+    if (path === "/settings/image-model") return send({ selected: null, models: [], registered: [] });
     return send({});
   });
   return { settings: () => settings, counts: () => ({ reads, posts }), finish: async (failed: boolean) => {

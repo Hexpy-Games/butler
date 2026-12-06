@@ -82,6 +82,7 @@ async function setup(page: Page) {
     if (url.pathname === "/library/facets") return answer({ total: 2, ungrouped: 2, tags: [], sites: [] });
     if (url.pathname.endsWith("/snapshot")) return answer({ html: "<!doctype html><html><body><h3>전시 안내</h3><p>청자 panorama 전시를 둘러보세요.</p></body></html>" });
     if (url.pathname === "/favicons") return route.fulfill({ status: 404 });
+    if (url.pathname === "/canon/mcp-grants") return answer({ grants: [] });
     if (url.pathname.endsWith("/controls")) return answer({ session_id: "butler-client", revision: 0, catalog_generation: "harness-model-catalog-v1", controls: { model: "openai/gpt-5.6-sol", reasoning_effort: "none", access_mode: "full_access", plan_mode: false } });
     if (url.pathname === "/session-queue") return answer({ queued_messages: [] });
     if (/^\/projects\/[^/]+\/canon(\/sidebar)?$/u.test(url.pathname)) return answer(url.pathname.endsWith("/sidebar") ? { groups: [{ key: "backlog", kind: "backlog", title: "", rows: [] }] } : { backlog: [], plans: [], backlog_revision: 0 });
@@ -189,8 +190,7 @@ async function interactions(page: Page, reduced: boolean) {
   assert.deepEqual((await page.getByRole("menuitem").allTextContents()).map(text => text.trim()), ["문서로 만들기", "복사"]);
   await page.getByRole("menuitem", { name: "문서로 만들기", exact: true }).click();
   await page.getByRole("textbox", { name: "문서", exact: true }).waitFor();
-  assert.equal(new URL(page.url()).searchParams.get("doc"), "doc_created");
-  await page.locator('[data-document-id="doc_created"]').waitFor();
+  await page.locator('[data-test-class="library-region"] [data-test-class="file-viewer"] [data-document-id="doc_created"]').waitFor();
   assert.equal(await page.locator('[data-session-section="artifacts"] [data-document-id]').count(), 0);
   assert.equal(calls.at(-1)?.path, "/documents");
   const body = calls.at(-1)!.body;
