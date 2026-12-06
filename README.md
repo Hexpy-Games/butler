@@ -22,8 +22,8 @@ Butler is an open-source AI assistant that runs on your computer. It works with 
 
 <p align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="assets/readme/hero-demo-dark.svg">
-    <img src="assets/readme/hero-demo-light.svg" alt="Butler handing a task to the background, answering another question meanwhile, then delivering the summary" width="100%">
+    <source media="(prefers-color-scheme: dark)" srcset="assets/readme/app-dark.webp">
+    <img src="assets/readme/app-light.webp" alt="Butler comparing three kitchen renovation quotes in a table, with the sidebar of chats and a project on the left" width="100%">
   </picture>
 </p>
 
@@ -43,6 +43,8 @@ Sign in with a ChatGPT account to use your own plan, or connect Anthropic, Googl
 
 Butler has its own browser. It opens tabs for a conversation and works in them beside the chat, and you can take a tab over and hand it back. Pick part of a page to attach it to the chat. Saved passwords are typed in by the browser, so the model never receives them. [More](https://butler.hexpy.games/en/features/browser/)
 
+<img src="assets/readme/browser.webp" alt="Butler's browser open beside a chat, showing a tile store page Butler found" width="100%">
+
 ## Memory
 
 Butler follows the instructions you set whenever they apply. It keeps what is worth remembering from your conversations on your computer and uses it in later ones. With profile building on, it also suggests things it can do for you. [More](https://butler.hexpy.games/en/features/memory/)
@@ -50,6 +52,8 @@ Butler follows the instructions you set whenever they apply. It keeps what is wo
 ## Projects
 
 A project gives its conversations a shared folder and a board. Add epics to a plan, and Butler works through them in order and updates their status on the board. Over Canon MCP, Codex, Claude Code and other agent tools read and edit the same epics. [More](https://butler.hexpy.games/en/features/projects/)
+
+<img src="assets/readme/board.webp" alt="A project board with epics in Planned, In progress, In review, Blocked and Done" width="100%">
 
 ## Environments
 
