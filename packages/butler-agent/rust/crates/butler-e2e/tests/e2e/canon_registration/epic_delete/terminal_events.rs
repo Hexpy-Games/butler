@@ -72,6 +72,10 @@ async fn epic_delete_cancellation_receipt_refreshes_board_once() -> Result<(), H
         setup("EPIC-DELETE-CANCELLATION-EVENT", Access::AskAlways).await?;
     let epic = create(&s, &project).await?;
     let id = epic["id"].as_str().unwrap();
+    let app =
+        butler_platform::sqlite::open(s.sandbox.data.join("app-server/butler-client.sqlite"))?;
+    let cursor: u64 = app.query_row("SELECT COALESCE(MAX(id),0) FROM events", [], |r| r.get(0))?;
+    let live = LiveEvents::subscribe(&s.gw, cursor).await?;
     let canon = db(&s)?;
     canon.execute(
         "INSERT INTO canon_step_cancellations VALUES('source-step',?1,'missing-owner')",
@@ -79,10 +83,6 @@ async fn epic_delete_cancellation_receipt_refreshes_board_once() -> Result<(), H
     )?;
     let board = data(s.gw.get(&format!("/projects/{project}/canon")).await?, 200);
     assert_eq!(board["backlog"][0]["delete_blocked"], true);
-    let app =
-        butler_platform::sqlite::open(s.sandbox.data.join("app-server/butler-client.sqlite"))?;
-    let cursor: u64 = app.query_row("SELECT COALESCE(MAX(id),0) FROM events", [], |r| r.get(0))?;
-    let live = LiveEvents::subscribe(&s.gw, cursor).await?;
     let other = create(&s, &project).await?;
     data(
         s.gw.post(
