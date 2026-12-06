@@ -186,7 +186,7 @@ impl AppApplication {
                         .ok_or_else(invalid_resolution_storage)?,
                 )?;
                 let resumed = queue::stop_id(&transaction, &reservation.chat_id)?.is_some();
-                let inserted = queue::reserve(&transaction, &reservation)?;
+                let inserted = queue::reserve(&transaction, &subscribers, &reservation)?;
                 transaction.commit().map_err(AppStorageError::sqlite)?;
                 Ok((inserted, resumed, resolved.resolution))
             })

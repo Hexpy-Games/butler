@@ -83,7 +83,7 @@ impl AppApplication {
                     )?;
 
                     let reservation = reservation(&snapshot, &queue_id, &now);
-                    queue::reserve(&transaction, &reservation)?;
+                    queue::reserve(&transaction, &subscribers, &reservation)?;
                     let requested_claim = queue::QueueClaim {
                         queued_message_id: queue_id,
                         chat_id: snapshot.chat_id.clone(),
@@ -315,4 +315,49 @@ fn map_retry_error(error: AppStorageError) -> GatewayApplicationError {
         | "turn_retry_dispatch_busy" => public(409, error.code(), &error.detail()),
         _ => app_error(error),
     }
+}
+
+/// The user's own new input closes the retry window of turns already
+/// interrupted when it is submitted; input queued while a turn was still
+/// running leaves that turn's Retry open once it is interrupted.
+pub(super) fn close_interrupted(
+    db: &Connection,
+    subscribers: &events::EventSubscribers,
+    chat_id: &str,
+    now: &str,
+) -> Result<(), AppStorageError> {
+    let sources: Vec<String> = db.prepare(
+        "SELECT id FROM turns WHERE chat_id=?1 AND state='failed' AND safe_error_code=?2 AND retryable=1",
+    ).map_err(AppStorageError::sqlite)?
+        .query_map(
+            params![chat_id, INTERRUPTED_TURN_CODE],
+            |row| row.get(0),
+        )
+        .map_err(AppStorageError::sqlite)?
+        .collect::<Result<Vec<_>, _>>()
+        .map_err(AppStorageError::sqlite)?;
+    for source in sources {
+        db.execute("UPDATE turns SET retryable=0 WHERE id=?1", [&source])
+            .map_err(AppStorageError::sqlite)?;
+        db.execute("UPDATE messages SET retryable=0,retry_mode=NULL,retry_with_current_controls=0 WHERE turn_id=?1 AND chat_id=?2 AND role='assistant' AND status='failed'", params![source, chat_id])
+            .map_err(AppStorageError::sqlite)?;
+        let turn = read_model::exact_turn(db, &source)?;
+        let target = Some(source.as_str());
+        let payload = service::map(&json!({"turn":turn}))?;
+        let kind = "turn.state_changed";
+        events::append(db, subscribers, kind, target, payload, now)?;
+        let mut statement = db.prepare("SELECT id FROM messages WHERE turn_id=?1 AND chat_id=?2 AND role='assistant' AND status='failed'").map_err(AppStorageError::sqlite)?;
+        let ids: Vec<String> = statement
+            .query_map(params![source, chat_id], |row| row.get(0))
+            .map_err(AppStorageError::sqlite)?
+            .collect::<Result<Vec<_>, _>>()
+            .map_err(AppStorageError::sqlite)?;
+        for id in ids {
+            let message = read_model::exact_message(db, chat_id, &id)?;
+            let payload = service::map(&json!({"message":message}))?;
+            let kind = "message.updated";
+            events::append(db, subscribers, kind, target, payload, now)?;
+        }
+    }
+    Ok(())
 }
