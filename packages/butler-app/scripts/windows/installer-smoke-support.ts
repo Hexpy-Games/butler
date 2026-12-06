@@ -151,7 +151,12 @@ export function alive(pid: number): boolean {
 }
 
 export async function bridge(page: ElectronPage, method: string, input?: unknown): Promise<any> {
-  return await page.expression(`window.butlerApp[${JSON.stringify(method)}](${input === undefined ? "" : JSON.stringify(input)})`);
+  const value = await page.expression<any>(`window.butlerApp[${JSON.stringify(method)}](${input === undefined ? "" : JSON.stringify(input)})`);
+  if (value?.ok === true && Object.prototype.hasOwnProperty.call(value, "data")) return value.data;
+  if (value?.ok === false && value.error?.schema === "butler.app.bridge-error.v1") {
+    throw Object.assign(new Error(`${method} failed: ${value.error.code}`), { code: value.error.code, status: value.error.status });
+  }
+  return value;
 }
 
 export async function click(page: ElectronPage, name: string) {

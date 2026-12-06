@@ -329,12 +329,24 @@ const accepted: PreloadResponse = { ok: true, json: async () => ({ protocol_vers
 
 function actualPreload(respond: (path: string) => PreloadResponse = () => accepted) {
   let bridge: Record<string, unknown> = {};
+  const crossBridge = (fn: (...args: unknown[]) => unknown) => (...args: unknown[]) => {
+    const plain = (error: unknown) => {
+      const message = (error as { message?: unknown } | null)?.message;
+      return new Error(typeof message === "string" ? message : String(error));
+    };
+    try {
+      const value = fn(...args);
+      return typeof (value as Promise<unknown> | null)?.then === "function" ? Promise.resolve(value).catch(error => { throw plain(error); }) : value;
+    } catch (error) { throw plain(error); }
+  };
   const calls: { method: string; path: string; body?: Record<string, unknown> }[] = [];
   runInNewContext(readFileSync(resolve(import.meta.dir, "../../packages/butler-app/client/electron/preload.cjs"), "utf8"), {
     process: { env: { BUTLER_APP_SERVER_URL: "http://127.0.0.1:12345" }, argv: [], platform: "darwin" },
     URL, URLSearchParams, TextEncoder, TextDecoder, setTimeout, clearTimeout,
     require: () => ({
-      contextBridge: { exposeInMainWorld: (name: string, value: Record<string, unknown>) => { if (name === "butlerApp") bridge = value; } },
+      contextBridge: { exposeInMainWorld: (name: string, value: Record<string, unknown>) => {
+        if (name === "butlerApp") bridge = Object.fromEntries(Object.entries(value).map(([key, item]) => [key, typeof item === "function" ? crossBridge(item as (...args: unknown[]) => unknown) : item]));
+      } },
       ipcRenderer: { invoke: async () => null, on() {}, send() {}, removeListener() {} },
     }),
     fetch: async (url: string, options: RequestInit = {}) => {
@@ -419,6 +431,14 @@ test("canon conflicts preserve the same numeric revision through browser and rea
   } finally { globalThis.fetch = previousFetch; }
 });
 
+test("a request method keeps its server error code across the real contextBridge", async () => {
+  const { bridge } = actualPreload(() => ({ ok: false, status: 409, json: async () => ({ error: { code: "session_busy", message: "busy" } }) }));
+  await withBridge(bridge, async () => {
+    const error = await api("/sessions/general/clear", { method: "POST", body: JSON.stringify({ title: "일반" }) }).catch(caught => caught);
+    expect(apiErrorCode(error)).toBe("session_busy");
+    expect((error as { status?: number }).status).toBe(409);
+  });
+});
 test("duplicate tags preserve the existing tag through browser and real preload", async () => {
   const existing = { id: "tag1", project_id: "p1", name: "bug", name_key: "bug", color: "blue", revision: 0, created_at: 1, updated_at: 1, created_by: "{}" };
   const failure = { error: { code: "tag_exists", message: "Tag already exists.", existing } };

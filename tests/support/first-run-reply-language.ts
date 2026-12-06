@@ -5,7 +5,7 @@ const enabledReply = "document.querySelector('#first-run-reply-language')?.disab
 const workspace = "!document.querySelector('[data-test-class=first-run-setup]') && Boolean(document.querySelector('[data-test-class=workspace]'))";
 
 export async function chooseReplyLanguage(client: CdpClient): Promise<string> {
-  const initial = JSON.parse(await evaluateString(client, "window.butlerApp.getPersonalization().then(JSON.stringify)"));
+  const initial = JSON.parse(await evaluateString(client, `window.butlerApp.getPersonalization().then((result) => { if (result?.ok !== true) throw new Error("getPersonalization failed: " + result?.error?.code); return JSON.stringify(result.data); })`));
   assert.equal(await evaluateString(client, "document.querySelector('#first-run-reply-language')?.value"), initial.response_language, "backend default preselected");
   assert.equal(initial.response_language_explicit, false, "derived default is not explicit");
   await reloadInto(client, enabledReply, "reply choice resumes without reconnecting");
@@ -31,7 +31,7 @@ export async function chooseReplyLanguage(client: CdpClient): Promise<string> {
 
 export async function verifyReplyLanguageSaved(client: CdpClient, chosen: string): Promise<void> {
   await waitForExpression(client, "Boolean(document.querySelector('[contenteditable=true]'))", "first chat editor");
-  const read = () => evaluateString(client, "window.butlerApp.getPersonalization().then(JSON.stringify)").then(JSON.parse);
+  const read = () => evaluateString(client, `window.butlerApp.getPersonalization().then((result) => { if (result?.ok !== true) throw new Error("getPersonalization failed: " + result?.error?.code); return JSON.stringify(result.data); })`).then(JSON.parse);
   const saved = await read();
   assert.equal(saved.response_language, chosen, "reply choice persisted through the gateway personalization API");
   assert.equal(saved.response_language_explicit, true, "reply choice persisted explicitly");

@@ -110,13 +110,20 @@ async function requestSecurity(route, body) {
   }
 }
 
-async function requestBridgeResult(path, options = {}) {
+async function bridgeResult(run) {
   try {
-    return { ok: true, data: await requestJson(path, options) };
+    return { ok: true, data: await run() };
   } catch (error) {
     return { ok: false, error: bridgeErrorEnvelope(error) };
   }
 }
+
+function requestBridgeResult(path, options = {}) {
+  return bridgeResult(() => requestJsonRaw(path, options));
+}
+
+/** Every exposed request returns the envelope: contextBridge drops custom Error fields. */
+const requestJson = requestBridgeResult;
 
 const TRACEPARENT = /^00-(?!0{32})[0-9a-f]{32}-(?!0{16})[0-9a-f]{16}-[0-9a-f]{2}$/u;
 
@@ -276,7 +283,7 @@ function recordWorkAction(path, options) {
     ...(turn_id ? { turn_id: decodeURIComponent(turn_id) } : {}), attrs: {} });
 }
 
-async function requestJson(path, options = {}) {
+async function requestJsonRaw(path, options = {}) {
   const isFormData = typeof FormData !== "undefined" && options.body instanceof FormData;
   await ensureLocalServer();
   const serverUrl = await currentServerUrl();
@@ -310,7 +317,12 @@ async function requestJson(path, options = {}) {
 }
 
 async function ensureLocalServer() {
-  await ipcRenderer.invoke("butler:ensure-server");
+  const result = await ipcRenderer.invoke("butler:ensure-server");
+  if (result?.ok === false && result.error?.schema === bridgeErrorSchema) {
+    const error = new Error(result.error.code);
+    error.code = result.error.code;
+    throw error;
+  }
 }
 
 async function currentServerUrl() {
@@ -921,8 +933,8 @@ const butlerApp = Object.freeze({
     method: "POST",
     body: JSON.stringify(request ?? {}),
   }),
-  applyUpdate: async (request = {}) => {
-    const result = await requestJson("/updates/apply", {
+  applyUpdate: (request = {}) => bridgeResult(async () => {
+    const result = await requestJsonRaw("/updates/apply", {
       method: "POST",
       body: JSON.stringify(request ?? {}),
     });
@@ -938,7 +950,7 @@ const butlerApp = Object.freeze({
       return { ...result, app_restart_status: activation.update.status };
     }
     return result;
-  },
+  }),
   memoryRequest: ({ path, method = "GET", body } = {}) => {
     const existing = /^\/memory\/(inventory(?:\/check)?|instructions(?:\/[A-Za-z0-9]+)?|projects\/[A-Za-z0-9_-]+|cleanup(?:\/[a-f0-9-]+)?)$/.test(path);
     const reset = (method === "POST" && /^\/memory\/reset\/(chat-memory|profile|reextract|projects\/[A-Za-z0-9_-]+|computers\/[A-Za-z0-9_-]{1,64})$/.test(path)) ||
@@ -1572,14 +1584,14 @@ const butlerApp = Object.freeze({
     if (!trace && !["/logs", "/logs/config", "/logs/storage"].includes(url.pathname)) {
       throw new Error("Unsupported log route.");
     }
-    return requestJson(url.pathname + url.search, {
+    return bridgeResult(() => requestJsonRaw(url.pathname + url.search, {
       method: String(method).toUpperCase(),
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),
     }).then(async result => {
       if (String(method).toUpperCase() === "PUT") await ipcRenderer.invoke("butler:app-log-change");
       if (String(method).toUpperCase() === "DELETE") await ipcRenderer.invoke("butler:app-log-change", "clear");
       return result;
-    });
+    }));
   },
   readLogBody: ({ reference } = {}) => readLogBody(reference),
   subscribeLogs: (handlers = {}) => subscribeLogs(handlers),

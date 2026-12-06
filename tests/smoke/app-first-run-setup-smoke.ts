@@ -457,7 +457,7 @@ async function verifyConnection(cdp: CdpClient): Promise<void> {
   const failed = "document.body.innerText.includes('연결을 마치지 못했습니다')";
   await waitForExpression(cdp, `document.querySelector('#first-run-reply-language')?.disabled === false || ${failed}`, "reply language choice");
   assert(!(await evaluateBoolean(cdp, failed)), "OpenAI-compatible server connection failed");
-  assert(await evaluateBoolean(cdp, `window.butlerApp.getModelCatalog().then((catalog) => [...(catalog.models ?? []), ...catalog.providers.flatMap((provider) => provider.models)].some((model) => model.model_id === ${JSON.stringify(stubModelId)} && model.context_window_tokens > 0))`),
+  assert(await evaluateBoolean(cdp, `window.butlerApp.getModelCatalog().then((result) => { if (result?.ok !== true) throw new Error("getModelCatalog failed: " + result?.error?.code); const catalog = result.data; return [...(catalog.models ?? []), ...catalog.providers.flatMap((provider) => provider.models)].some((model) => model.model_id === ${JSON.stringify(stubModelId)} && model.context_window_tokens > 0); })`),
     "registered OpenAI-compatible model has a positive context window");
   const replyLanguage = await chooseReplyLanguage(cdp);
   await clickButton(cdp, "다음");
