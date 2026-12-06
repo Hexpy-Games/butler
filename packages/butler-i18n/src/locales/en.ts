@@ -2530,7 +2530,7 @@ rowMenu: (title) => `${title} menu`, organized: (title) => `Organized into ${tit
       contentHosts: "Artifact host",
       contentHostPlaceholder: "content.example.com",
       contentHostsDescription: "Hostname for opening artifacts remotely. Must differ from host names.",
-      hostsDescription: "Names a tunnel or proxy uses. Tailscale needs `tailscale serve` (https).",
+      hostsDescription: "Names a tunnel or proxy uses. Tailscale needs tailscale serve (https).",
       hostCount: (n) => n === 0 ? "None" : n === 1 ? "1 host" : `${n} hosts`,
       hostPlaceholder: "butler.example.com",
       addHost: "Add",

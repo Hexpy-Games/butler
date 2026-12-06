@@ -2535,7 +2535,7 @@ rowMenu: (title) => `${title} 메뉴`, organized: (title) => `${title} 그룹으
       contentHosts: "아티팩트 호스트",
       contentHostPlaceholder: "content.example.com",
       contentHostsDescription: "아티팩트를 원격에서 열 때 쓰는 주소입니다. 호스트 이름과 달라야 합니다.",
-      hostsDescription: "터널이나 프록시가 쓰는 이름입니다. Tailscale은 `tailscale serve`(https)로 씁니다.",
+      hostsDescription: "터널이나 프록시가 쓰는 이름입니다. Tailscale은 tailscale serve(https)로 씁니다.",
       hostCount: (n) => n === 0 ? "없음" : `${n}개`,
       hostPlaceholder: "butler.example.com",
       addHost: "추가",

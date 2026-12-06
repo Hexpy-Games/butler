@@ -68,21 +68,7 @@ export function SecurityInviteDialog({ open, onOpenChange, invites }: {
               <Button type="submit" disabled={busy} iconStart={busy ? <Spinner size={14} /> : undefined}>{appCopy.common.create}</Button>
             </>}
           </ButtonContainer>}>
-          {created ? (
-            <Stack align="row" gap="lg" cross="center" wrap>
-              {created.link && <QrCode value={created.link} label={copy.pairingQr} data-test-class="invite-qr" data-pairing-link={created.link} />}
-              <Stack gap="xs" minWidth="0">
-                <Stack align="row" gap="xs" cross="center" wrap>
-                  <Typo.MetricValue numeric="tabular" wrap="nowrap" data-test-class="invite-code">
-                    {created.code.slice(0, 4)} {created.code.slice(4, 8)} {created.code.slice(8)}
-                  </Typo.MetricValue>
-                  <CopyButton text={created.code} label={copy.copyInvite} copiedLabel={copy.copied} />
-                </Stack>
-                <Typo.Caption tone="secondary">{copy.inviteUsesLeft(created.uses_left)} · {copy.inviteExpires(inviteDate(created.expires_at))}</Typo.Caption>
-                <Typo.Caption tone="secondary">{copy.scanWithPhone}</Typo.Caption>
-              </Stack>
-            </Stack>
-          ) : <>
+          {created ? <InviteCreated invite={created} /> : <>
             <SettingsField label={copy.inviteUses}
               control={<SegmentedControl ariaLabel={copy.inviteUses} value={uses}
                 options={[1, 5, 20].map(n => ({ value: String(n), label: copy.inviteUsesOption(n) }))}
@@ -95,5 +81,24 @@ export function SecurityInviteDialog({ open, onOpenChange, invites }: {
         </DialogForm>
       </DialogContent>
     </Dialog>
+  );
+}
+
+function InviteCreated({ invite }: { invite: CreatedInvite }) {
+  const copy = appCopy.settings.security;
+  return (
+    <Stack align="row" gap="lg" cross="center" wrap>
+      {invite.link && <QrCode value={invite.link} label={copy.pairingQr} data-test-class="invite-qr" data-pairing-link={invite.link} />}
+      <Stack gap="xs" minWidth="0">
+        <Stack align="row" gap="xs" cross="center" wrap>
+          <Typo.MetricValue numeric="tabular" wrap="nowrap" data-test-class="invite-code">
+            {invite.code.slice(0, 4)} {invite.code.slice(4, 8)} {invite.code.slice(8)}
+          </Typo.MetricValue>
+          <CopyButton text={invite.code} label={copy.copyInvite} copiedLabel={copy.copied} />
+        </Stack>
+        <Typo.Caption tone="secondary">{copy.inviteUsesLeft(invite.uses_left)} · {copy.inviteExpires(inviteDate(invite.expires_at))}</Typo.Caption>
+        <Typo.Caption tone="secondary">{copy.scanWithPhone}</Typo.Caption>
+      </Stack>
+    </Stack>
   );
 }

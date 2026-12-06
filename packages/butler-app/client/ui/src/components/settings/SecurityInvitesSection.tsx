@@ -3,7 +3,7 @@ import { Button, ListRow, SettingsSection, Smartphone, Stack, Tooltip } from "@/
 import type { usePairingInvites } from "./usePairingInvites";
 
 export function inviteDate(expiresAt: number): string {
-  return new Intl.DateTimeFormat(getAppLocale(), { dateStyle: "medium" }).format(expiresAt * 1000);
+  return new Intl.DateTimeFormat(getAppLocale(), { month: "long", day: "numeric" }).format(expiresAt * 1000);
 }
 
 export function securityInvitesSection({ disabled, invites }: {
