@@ -317,7 +317,12 @@ async function requestJsonRaw(path, options = {}) {
 }
 
 async function ensureLocalServer() {
-  await ipcRenderer.invoke("butler:ensure-server");
+  const result = await ipcRenderer.invoke("butler:ensure-server");
+  if (result?.ok === false && result.error?.schema === bridgeErrorSchema) {
+    const error = new Error(result.error.code);
+    error.code = result.error.code;
+    throw error;
+  }
 }
 
 async function currentServerUrl() {

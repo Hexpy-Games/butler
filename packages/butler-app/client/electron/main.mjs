@@ -2300,7 +2300,13 @@ ipcMain.handle("butler:first-run-setup-start", async (_event, input = {}) =>
 );
 
 ipcMain.handle("butler:ensure-server", async () => {
-  await ensureServer();
+  try {
+    await ensureServer();
+  } catch (error) {
+    // ipcRenderer.invoke keeps only the message; a coded failure crosses as the bridge error envelope.
+    if (typeof error?.code !== "string") throw error;
+    return { ok: false, error: { schema: "butler.app.bridge-error.v1", code: safeErrorCode(error) } };
+  }
   return { ready: true };
 });
 
