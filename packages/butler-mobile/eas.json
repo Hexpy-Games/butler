@@ -8,7 +8,12 @@
       "android": { "buildType": "apk" },
       "ios": { "simulator": true }
     },
-    "production": { "extends": "base", "autoIncrement": true }
+    "production": { "extends": "base", "autoIncrement": true, "android": { "buildType": "app-bundle" } }
   },
-  "submit": { "production": { "ios": { "ascAppId": "6837217542" } } }
+  "submit": {
+    "production": {
+      "ios": { "ascAppId": "6837217542" },
+      "android": { "track": "internal", "releaseStatus": "draft" }
+    }
+  }
 }
