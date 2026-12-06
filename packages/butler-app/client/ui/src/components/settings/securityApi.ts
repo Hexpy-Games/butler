@@ -78,3 +78,9 @@ export const listOauthCredentials = () => api<{ credentials: OauthCredential[] }
 export const removeOauthCredential = (id: string) => api<{ removed: boolean; revoked: boolean | null }>(
   `/security/oauth/${encodeURIComponent(id)}`, { method: "DELETE" },
 );
+
+export interface PairingInvite { id: string; uses_left: number; expires_at: number; created_at: number }
+export interface CreatedInvite extends PairingInvite { code: string; addresses: string[]; link: string | null }
+export const createInvite = (uses: number, days: number) => api<CreatedInvite>("/security/invites", { method: "POST", body: JSON.stringify({ uses, days }) });
+export const listInvites = () => api<PairingInvite[]>("/security/invites");
+export const revokeInvite = (id: string) => api<{ revoked: true }>(`/security/invites/${encodeURIComponent(id)}`, { method: "DELETE" });

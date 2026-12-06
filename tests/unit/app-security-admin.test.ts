@@ -131,6 +131,9 @@ test("the security routes carry the admin header next to the bearer token", asyn
     [{ route: "listPairedDevices" }, "GET", "/security/devices"],
     [{ route: "revokeAllPairedDevices" }, "DELETE", "/security/devices"],
     [{ route: "revokePairedDevice", body: { deviceId: "00000000-0000-0000-0000-000000000000" } }, "DELETE", "/security/devices/00000000-0000-0000-0000-000000000000"],
+    [{ route: "createPairingInvite", body: { payload: {} } }, "POST", "/security/invites"],
+    [{ route: "listPairingInvites" }, "GET", "/security/invites"],
+    [{ route: "revokePairingInvite", body: { id: "00000000-0000-0000-0000-000000000000" } }, "DELETE", "/security/invites/00000000-0000-0000-0000-000000000000"],
   ];
   for (const [input, method, path] of routes) {
     const { result, sent } = await send(input);
