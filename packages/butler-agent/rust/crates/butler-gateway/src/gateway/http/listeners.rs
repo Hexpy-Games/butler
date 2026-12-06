@@ -6,7 +6,11 @@
 use std::net::{IpAddr, SocketAddr};
 use std::sync::Arc;
 
+use axum::body::Body;
 use axum::extract::DefaultBodyLimit;
+use axum::http::Request;
+use axum::middleware::{self, Next};
+use axum::response::Response;
 use axum::serve::ListenerExt;
 use axum::{Extension, Router};
 use parking_lot::Mutex;
@@ -15,8 +19,9 @@ use tokio::net::TcpListener;
 use tokio::task::JoinHandle;
 use tokio_util::sync::CancellationToken;
 
+use super::error::error_response;
 use super::security::lan;
-use super::{HttpState, MAX_REQUEST_BODY_SIZE};
+use super::{HttpState, MAX_REQUEST_BODY_SIZE, read_body_with_limit};
 use crate::gateway::remote_socket::CountedListener;
 use crate::gateway::{GatewayExposure, RemoteSocket};
 use butler_platform::local_socket::LocalListener;
@@ -70,6 +75,20 @@ pub(super) struct TunnelPeer {
 #[derive(Clone)]
 pub(super) struct InProcessPeer;
 
+/// Reads the whole request before routing it. A handler that ignores its
+/// body would otherwise answer and close with the body unread, and Linux
+/// then resets the connection under the response the client is reading.
+async fn read_request_first(request: Request<Body>, next: Next) -> Response {
+    let (parts, body) = request.into_parts();
+    match read_body_with_limit(body, MAX_REQUEST_BODY_SIZE).await {
+        Ok(bytes) => {
+            next.run(Request::from_parts(parts, Body::from(bytes)))
+                .await
+        }
+        Err(error) => error_response(&error),
+    }
+}
+
 pub(super) fn spawn_local(
     listener: LocalListener,
     socket: RemoteSocket,
@@ -77,6 +96,7 @@ pub(super) fn spawn_local(
     closed: CancellationToken,
 ) -> JoinHandle<std::io::Result<()>> {
     let service = api_router(state, closed.clone())
+        .layer(middleware::from_fn(read_request_first))
         .layer(Extension(LocalSocketPeer))
         .into_make_service();
     let listener = CountedListener::new(listener, socket.activity);
