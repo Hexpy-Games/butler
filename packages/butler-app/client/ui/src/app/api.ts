@@ -725,11 +725,10 @@ async function bridgeRequest<T>(bridge: ButlerAppBridge, path: string, options: 
     });
   }
   if (url.pathname.startsWith("/memory/")) {
-    const result = await callBridge<BridgeResult<T> | T>(bridge, "memoryRequest", {
+    return await callBridge<T>(bridge, "memoryRequest", {
       path: url.pathname, method,
       ...(options.body == null ? {} : { body: parseBody(options.body) }),
     });
-    return /^\/memory\/(?:pattern-proposals(?:\/[^/]+)?|pattern-topics\/unmute|consolidation|instructions\/pending\/[^/]+)$/u.test(url.pathname) ? unwrapBridgeResult<T>(result) : result as T;
   }
   const projectMatch = url.pathname.match(/^\/projects\/([^/]+)$/);
   if (projectMatch && method === "PATCH") {
@@ -1211,16 +1210,21 @@ type BridgeResult<T> =
   | { ok: true; data: T }
   | { ok: false; error: SessionViewBridgeError };
 
+function isBridgeResult<T>(value: unknown): value is BridgeResult<T> {
+  if (!value || typeof value !== "object") return false;
+  const result = value as { ok?: unknown; data?: unknown; error?: { schema?: unknown } };
+  if (result.ok === true) return Object.prototype.hasOwnProperty.call(value, "data");
+  return result.ok === false && result.error?.schema === "butler.app.bridge-error.v1";
+}
+
 /**
  * Unwrap a preload result envelope (see bridgeErrorEnvelope in preload.cjs).
  * contextBridge drops custom Error fields, so failures arrive as a bounded
  * code; the renderer turns that code into localized copy, never raw text.
- * Direct values pass through for browser/test bridge doubles.
+ * Non-envelope values (raw IPC results, browser/test bridge doubles) pass through unchanged.
  */
 function unwrapBridgeResult<T>(value: BridgeResult<T> | T): T {
-  if (!value || typeof value !== "object" || !Object.prototype.hasOwnProperty.call(value, "ok")) {
-    return value as T;
-  }
+  if (!isBridgeResult<T>(value)) return value as T;
   const result = value as BridgeResult<T>;
   if (result.ok) return result.data;
   const code = typeof result.error?.code === "string" ? result.error.code : "request_failed";
@@ -1235,12 +1239,6 @@ function unwrapBridgeResult<T>(value: BridgeResult<T> | T): T {
   });
   throw error;
 }
-
-const CODED_SETTINGS_METHODS = new Set([
-  "uploadCanonFile",
-  "listMcpServers", "createMcpServer", "probeMcpServer", "updateMcpServer", "deleteMcpServer",
-  "importSkill", "discoverLocalModels", "registerLocalModel", "updateLocalModel",
-]);
 
 /** Settings → Connections: main adds the admin credential. */
 function connectorBridgeCall(method: string, path: string, body: ApiOptions["body"]): { action: string; input?: unknown } | null {
@@ -1312,7 +1310,7 @@ export async function callBridge<T>(bridge: ButlerAppBridge, method: string, inp
   const fn = bridge[method];
   if (typeof fn !== "function") throw new Error(`Butler desktop bridge is missing ${method}.`);
   const value = await fn(input);
-  return CODED_SETTINGS_METHODS.has(method) ? unwrapBridgeResult<T>(value as BridgeResult<T> | T) : value as T;
+  return unwrapBridgeResult<T>(value as BridgeResult<T> | T);
 }
 
 /**
