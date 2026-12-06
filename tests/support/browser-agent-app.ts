@@ -99,17 +99,18 @@ export async function browserAgentApp(evidence: string, stubToolCall: (request: 
     const click = async (name: string) => {
       await main(`${win}.webContents.focus()`);
       const target = `[...document.querySelectorAll('button,[role="button"]')].find(e=>(e.getAttribute('aria-label')||e.textContent)?.trim()===${JSON.stringify(name)})`;
-      // A narrow window folds the sidebar while a pane is open; a user shows it with the sidebar toggle, again if it folds back.
-      let revealed = false, toggledAt = 0;
+      // A narrow window folds the sidebar while a pane is open; a user shows it with the sidebar toggle.
+      // The shell says whether the sidebar is shown (docked or peeking); geometry only says whether the target is reachable.
+      let revealed = false;
       await waitBrowser(async () => {
         const state = await sample(`const node=${target};
           if(!node || node.disabled || node.getAttribute('aria-disabled')==='true') return "missing";
-          const sidebar=node.closest('[data-test-class="app-sidebar"]'), s=sidebar && JSON.parse(box(sidebar) ?? "null");
-          if(s && (s.right<=0 || s.left>=innerWidth)) return "folded";
+          const shell=node.closest('[data-test-class="app-sidebar"]') && node.closest('[data-left-open]');
+          if(shell && shell.getAttribute('data-left-open')!=='true' && shell.getAttribute('data-left-peek')!=='true') return "closed";
           const r=JSON.parse(box(node) ?? "null");
           return r && r.width>0 && r.left>=0 && r.right<=innerWidth ? "ready:"+[r.x,r.y,r.width,r.height].join() : "moving";`);
-        if (state === "folded" && Date.now() - toggledAt > 1000) {
-          revealed = true; toggledAt = Date.now();
+        if (state === "closed") {
+          revealed = true;
           await page!.clickSelector('[data-test-class="chrome-floating-toggle-layer"] button');
         }
         return state.startsWith("ready:");
