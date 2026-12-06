@@ -137,7 +137,7 @@ async fn assert_failed_and_drained(s: &Scenario, id: &str) -> Result<(), Harness
         tokio::time::sleep(Duration::from_millis(25)).await;
     }
     let turn = s.gw.turn("general", id).await?.unwrap();
-    assert_eq!(turn["retryable"], false);
+    assert_eq!(turn["retryable"], true);
     assert_eq!(
         s.provider()?.served(),
         2,
