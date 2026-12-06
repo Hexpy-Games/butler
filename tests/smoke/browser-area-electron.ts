@@ -313,7 +313,10 @@ try {
     assert.equal(await main<number>(nativeCount), 0, "new tab has no attached native document");
     await shot(page, `${locale}-${theme}-empty`);
   }
-  await populatedNewTab(page, gateway, () => shot(page, "en-light-newtab-populated"));
+  await populatedNewTab(page, gateway, [
+    { url: new URL("/first", fixture.url).href, title: "Fixture" },
+    { url: new URL("/second", fixture.url).href, title: "Second" },
+  ], () => shot(page, "en-light-newtab-populated"));
   await navigate(page, `http://127.0.0.1:${fixture.port}/first`);
   await waitTitle(page, "Fixture");
   await waitTitlebar(page, "Fixture");

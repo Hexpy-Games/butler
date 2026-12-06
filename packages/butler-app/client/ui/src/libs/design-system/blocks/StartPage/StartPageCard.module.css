@@ -1,0 +1,367 @@
+.card {
+  position: relative;
+  display: grid;
+  min-width: 0;
+  color: var(--text-primary);
+  isolation: isolate;
+  text-align: start;
+  transition: translate var(--motion-slow) var(--motion-ease-standard);
+}
+
+.card:hover {
+  translate: 0 calc(-1 * var(--motion-distance-sm));
+}
+
+.card:has(.hit:active) {
+  translate: 0 0;
+  transition-duration: var(--motion-instant);
+}
+
+/* The preview again, blurred, a little lower than the card: its colours
+   bleed onto the paper and into the next card's. Static; the pointer
+   brightens it. */
+.glow {
+  position: absolute;
+  z-index: -1;
+  display: block;
+  inset: 14% 4% -5%;
+  filter: blur(26px) saturate(1.5);
+  opacity: var(--start-glow);
+  pointer-events: none;
+  transition:
+    opacity var(--motion-slow) var(--motion-ease-standard),
+    scale var(--motion-flight) var(--motion-ease-out-cubic);
+}
+
+.glowImage {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border-radius: var(--radius-popover);
+  object-fit: cover;
+}
+
+.card:hover .glow,
+.card:focus-within .glow {
+  opacity: var(--start-glow-lit);
+  scale: var(--start-lift);
+}
+
+/* The face is paper with a little of the glow showing through it. */
+.face {
+  position: relative;
+  display: grid;
+  box-sizing: border-box;
+  min-width: 0;
+  overflow: hidden;
+  border: var(--border-hairline) solid var(--line);
+  border-radius: var(--radius-popover);
+  background: color-mix(in srgb, var(--surface-raised) 90%, transparent);
+  grid-template-rows: auto minmax(0, 1fr);
+  transition: border-color var(--motion-slow) var(--motion-ease-standard);
+}
+
+.card:hover .face {
+  border-color: var(--line-strong);
+}
+
+/* The card clips its picture, so the ring is the card's own. */
+.face:has(.hit:focus-visible) {
+  box-shadow: var(--focus-ring);
+}
+
+/* The whole face opens the page; the source link sits above it. */
+.hit {
+  position: absolute;
+  z-index: 0;
+  padding: 0;
+  border: 0;
+  border-radius: inherit;
+  background: none;
+  cursor: pointer;
+  inset: 0;
+  outline: none;
+}
+
+.media {
+  position: relative;
+  display: block;
+  overflow: hidden;
+  /* The shape sites draw their preview images for. */
+  aspect-ratio: 1.91;
+  border-bottom: var(--border-hairline) solid var(--line);
+  background: var(--muted);
+  pointer-events: none;
+}
+
+/* The preview is never tinted in dark mode: it is the page's own picture. */
+.picture {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  opacity: 0;
+  transition:
+    opacity var(--motion-slow) var(--motion-ease-decelerate),
+    scale var(--motion-flight) var(--motion-ease-out-cubic);
+}
+
+.picture[data-loaded] {
+  opacity: 1;
+}
+
+.card:hover .picture {
+  scale: var(--start-lift);
+}
+
+/* No preview: the site's icon, enlarged and blurred into a wash of its own
+   colours, with the icon itself on a plate. */
+.art {
+  position: absolute;
+  display: grid;
+  overflow: hidden;
+  inset: 0;
+  place-items: center;
+}
+
+.artWash {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 150%;
+  height: 240%;
+  filter: blur(26px) saturate(1.7);
+  object-fit: cover;
+  opacity: 0.5;
+  translate: -50% -50%;
+}
+
+.artPlate {
+  position: relative;
+  display: grid;
+  width: 48px;
+  height: 48px;
+  border-radius: var(--radius-popover);
+  background: var(--favicon-plate);
+  box-shadow:
+    0 0 0 var(--border-hairline) var(--favicon-plate-line),
+    var(--browser-card-shadow);
+  place-items: center;
+  transition: scale var(--motion-slow) var(--motion-ease-spring);
+}
+
+.card:hover .artPlate {
+  scale: var(--start-lift);
+}
+
+.artIcon {
+  display: grid;
+  width: 28px;
+  height: 28px;
+  border-radius: calc(var(--radius-control) / 2);
+  color: var(--start-plate-ink);
+  font-size: var(--font-size-3);
+  line-height: var(--typo-body-line-height);
+  font-weight: var(--font-weight-strong);
+  object-fit: contain;
+  place-items: center;
+}
+
+/* Hover and focus on a found page: "this opens the page". */
+.cue {
+  position: absolute;
+  top: var(--space-sm);
+  right: var(--space-sm);
+  display: none;
+  width: var(--control-height-sm);
+  height: var(--control-height-sm);
+  border-radius: var(--radius-pill);
+  background: var(--favicon-plate);
+  box-shadow: var(--shadow-control);
+  color: var(--start-plate-ink);
+  opacity: 0;
+  place-items: center;
+  translate: calc(-1 * var(--motion-distance-sm)) var(--motion-distance-sm);
+  transition:
+    opacity var(--motion-base) var(--motion-ease-standard),
+    translate var(--motion-slow) var(--motion-ease-spring);
+}
+
+.card[data-size="lg"] .cue {
+  display: grid;
+}
+
+.card:hover .cue,
+.face:has(.hit:focus-visible) .cue {
+  opacity: 1;
+  translate: 0 0;
+}
+
+.body {
+  position: relative;
+  display: grid;
+  min-width: 0;
+  align-content: start;
+  gap: var(--space-xs);
+  padding: var(--space-sm) var(--space-md) var(--space-md);
+  pointer-events: none;
+}
+
+.title {
+  overflow: hidden;
+  font-size: var(--font-size-2);
+  line-height: var(--typo-label-line-height);
+  font-weight: var(--font-weight-medium);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.foot {
+  display: flex;
+  min-width: 0;
+  min-height: var(--icon-size-lg);
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-sm);
+}
+
+.site {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: var(--space-xs);
+  color: var(--text-tertiary);
+  font-size: var(--font-size-1);
+  line-height: var(--typo-caption-line-height);
+}
+
+/* Favicons are drawn for light pages: a light plate keeps them readable in dark mode. */
+.sitePlate {
+  display: grid;
+  flex: none;
+  width: var(--icon-size-md);
+  height: var(--icon-size-md);
+  margin-inline-end: 2px;
+  border-radius: calc(var(--radius-control) / 2);
+  background: var(--favicon-plate);
+  box-shadow: 0 0 0 var(--border-hairline) var(--favicon-plate-line);
+  place-items: center;
+}
+
+.siteIcon {
+  display: grid;
+  width: var(--icon-size-xs);
+  height: var(--icon-size-xs);
+  border-radius: calc(var(--radius-control) / 4);
+  color: var(--start-plate-ink);
+  font-size: calc(var(--font-size-1) * 0.75);
+  line-height: 1;
+  font-weight: var(--font-weight-strong);
+  object-fit: contain;
+  place-items: center;
+}
+
+.siteHost {
+  overflow: hidden;
+  min-width: 0;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.siteAge {
+  flex: none;
+  font-variant-numeric: tabular-nums;
+}
+
+.siteAge::before {
+  content: "· ";
+}
+
+/* Found page (lg): a larger title, Butler's note, the source link. */
+.card[data-size="lg"] .body {
+  gap: var(--space-sm);
+  padding: var(--space-md) var(--space-lg) var(--space-md);
+}
+
+.card[data-size="lg"] .title {
+  font-size: var(--typo-app-title-size);
+  line-height: var(--typo-app-title-line-height);
+  font-weight: var(--font-weight-semibold);
+}
+
+/* Two lines are always reserved, so cards in a row end together. The rule
+   at its start marks it as quoted from Butler's answer. */
+.note {
+  position: relative;
+  display: -webkit-box;
+  overflow: hidden;
+  min-height: calc(var(--typo-label-line-height) * 2);
+  padding-inline-start: var(--space-md);
+  color: var(--text-secondary);
+  font-size: var(--font-size-2);
+  line-height: var(--typo-label-line-height);
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.note::before {
+  position: absolute;
+  width: var(--border-width-strong);
+  border-radius: var(--radius-pill);
+  background: color-mix(in srgb, var(--accent) 55%, transparent);
+  content: "";
+  inset-block: 2px;
+  inset-inline-start: 0;
+}
+
+.card[data-size="lg"] .foot {
+  min-height: var(--control-height-xs);
+}
+
+.source {
+  position: relative;
+  z-index: 1;
+  display: inline-flex;
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 58%;
+  height: var(--control-height-xs);
+  align-items: center;
+  gap: var(--space-xs);
+  margin-inline-end: calc(-1 * var(--space-sm));
+  padding: 0 var(--space-sm);
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: transparent;
+  color: var(--text-tertiary);
+  cursor: pointer;
+  font: inherit;
+  font-size: var(--font-size-1);
+  line-height: var(--typo-caption-line-height);
+  outline: none;
+  pointer-events: auto;
+  transition:
+    color var(--motion-base) var(--motion-ease-standard),
+    background-color var(--motion-base) var(--motion-ease-standard);
+}
+
+.card:hover .source {
+  color: var(--text-secondary);
+}
+
+.source:hover {
+  background: var(--muted);
+  color: var(--text-primary);
+}
+
+.source:focus-visible {
+  box-shadow: var(--focus-ring);
+  color: var(--text-primary);
+}
+
+.sourceLabel {
+  overflow: hidden;
+  min-width: 0;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

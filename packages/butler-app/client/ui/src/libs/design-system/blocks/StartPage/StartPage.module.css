@@ -1,0 +1,348 @@
+/* The browser's start page. One centered column on the page's paper; every
+   tile and card casts a glow of its own picture, so the colour on the page
+   is the user's pages. The page is the size container: grids follow its
+   width (the standalone browser, the pane beside a conversation). */
+.page {
+  --start-column: 960px;
+  --start-gutter: var(--space-3xl);
+  --start-lift: calc(1 + (var(--motion-scale-lift) - 1) * 3);
+  --start-bloom: calc(1 + (var(--motion-scale-lift) - 1) * 12);
+  /* Letters on the favicon plate, which is light in both themes. */
+  --start-plate-ink: var(--riso-paper-night);
+  --start-glow: 0.5;
+  --start-glow-lit: 0.9;
+
+  position: relative;
+  min-height: var(--start-view, 100%);
+  container: start-page / inline-size;
+  isolation: isolate;
+}
+
+.column {
+  position: relative;
+  display: grid;
+  box-sizing: border-box;
+  width: min(100%, calc(var(--start-column) + 2 * var(--start-gutter)));
+  margin-inline: auto;
+  padding: var(--space-2xl) var(--start-gutter) calc(var(--space-3xl) * 2);
+  align-content: start;
+  gap: calc(var(--space-2xl) + var(--space-xs));
+}
+
+.page[data-sparse] .column {
+  min-height: var(--start-view, 100%);
+  padding-top: calc(var(--start-view) * 0.26);
+}
+
+/* Sections rise in once, in order. Reduced motion zeroes the travel token,
+   which leaves the fade. The fill is backwards only: a finished animation
+   lets go of translate, so a card's hover transition runs. */
+.section {
+  display: grid;
+  min-width: 0;
+  gap: var(--space-md);
+  animation: start-rise var(--motion-deliberate) var(--motion-ease-decelerate)
+    backwards;
+}
+
+.section:nth-child(2) {
+  animation-delay: var(--motion-stagger-intro);
+}
+
+.section:nth-child(n + 3) {
+  animation-delay: calc(var(--motion-stagger-intro) * 2);
+}
+
+@keyframes start-rise {
+  from {
+    opacity: 0;
+    translate: 0 var(--motion-distance-md);
+  }
+}
+
+/* The glow comes on after its tile or card has landed. */
+.glowIn {
+  animation: start-glow var(--motion-flight) var(--motion-ease-decelerate)
+    backwards;
+  animation-delay: calc(
+    var(--motion-deliberate) + var(--motion-stagger-row) * 1.5 *
+      var(--start-order)
+  );
+}
+
+@keyframes start-glow {
+  from {
+    opacity: 0;
+    scale: var(--motion-scale-check);
+  }
+}
+
+.sectionHead {
+  display: flex;
+  min-width: 0;
+  min-height: var(--control-height-xs);
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-md);
+  padding-inline: var(--space-xs);
+}
+
+.sectionTitle {
+  display: flex;
+  overflow: hidden;
+  min-width: 0;
+  align-items: center;
+  gap: var(--space-sm);
+  margin: 0;
+  color: var(--text-primary);
+  font-size: var(--typo-app-title-size);
+  line-height: var(--typo-app-title-line-height);
+  font-weight: var(--font-weight-semibold);
+  white-space: nowrap;
+}
+
+.sectionMark {
+  display: grid;
+  flex: none;
+  place-items: center;
+}
+
+/* Grids ------------------------------------------------------------------ */
+
+.grid {
+  display: grid;
+  min-width: 0;
+}
+
+.grid[data-kind="tiles"] {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--space-sm);
+}
+
+.grid[data-kind="pages"] {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--space-lg);
+}
+
+.grid[data-kind="finds"] {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-xl);
+}
+
+/* Cards and tiles land one after another; their glows follow. */
+.grid > * {
+  --start-order: 0;
+
+  animation: start-rise var(--motion-deliberate) var(--motion-ease-decelerate)
+    backwards;
+  animation-delay: calc(var(--motion-stagger-row) * 1.5 * var(--start-order));
+}
+
+.grid > :nth-child(2) {
+  --start-order: 1;
+}
+
+.grid > :nth-child(3) {
+  --start-order: 2;
+}
+
+.grid > :nth-child(4) {
+  --start-order: 3;
+}
+
+.grid > :nth-child(5) {
+  --start-order: 4;
+}
+
+.grid > :nth-child(6) {
+  --start-order: 5;
+}
+
+.grid > :nth-child(n + 7) {
+  --start-order: 6;
+}
+
+/* Site tile -------------------------------------------------------------- */
+
+.tile {
+  display: grid;
+  box-sizing: border-box;
+  width: 88px;
+  padding: var(--space-sm) var(--space-xs);
+  border-radius: var(--radius-popover);
+  color: var(--text-primary);
+  cursor: pointer;
+  gap: var(--space-sm);
+  justify-items: center;
+  outline: none;
+}
+
+.tile:focus-visible {
+  box-shadow: var(--focus-ring);
+}
+
+.tileStage {
+  position: relative;
+  display: grid;
+  isolation: isolate;
+  place-items: center;
+}
+
+/* The icon again, enlarged and blurred: a pool of its colours under the plate. */
+.tileGlow {
+  position: absolute;
+  z-index: -1;
+  top: 22%;
+  left: 50%;
+  width: 78%;
+  height: 78%;
+  filter: blur(14px) saturate(1.6);
+  object-fit: cover;
+  opacity: var(--start-glow);
+  pointer-events: none;
+  translate: -50% 0;
+  transition:
+    opacity var(--motion-slow) var(--motion-ease-standard),
+    scale var(--motion-slow) var(--motion-ease-spring);
+}
+
+.tile:hover .tileGlow {
+  opacity: var(--start-glow-lit);
+  scale: var(--start-bloom);
+}
+
+.tilePlate {
+  display: grid;
+  box-sizing: border-box;
+  width: 56px;
+  height: 56px;
+  border: var(--border-hairline) solid var(--line);
+  border-radius: var(--radius-popover);
+  background: var(--surface-raised);
+  color: var(--text-secondary);
+  place-items: center;
+  transition: scale var(--motion-slow) var(--motion-ease-spring);
+}
+
+.tile:hover .tilePlate {
+  scale: var(--start-lift);
+}
+
+.tile:active .tilePlate {
+  scale: var(--motion-scale-press);
+  transition-duration: var(--motion-instant);
+}
+
+.tileIcon {
+  display: grid;
+  width: var(--icon-size-2xl);
+  height: var(--icon-size-2xl);
+  border-radius: var(--radius-control);
+  font-size: var(--typo-h3-size);
+  font-weight: var(--font-weight-semibold);
+  object-fit: contain;
+  place-items: center;
+}
+
+.tileFolder {
+  display: grid;
+  gap: var(--space-xs);
+  grid-template-columns: repeat(2, 18px);
+  grid-auto-rows: 18px;
+}
+
+.tileFolderIcon {
+  display: grid;
+  width: 18px;
+  height: 18px;
+  border-radius: calc(var(--radius-control) / 2);
+  font-size: var(--font-size-1);
+  line-height: var(--typo-caption-line-height);
+  font-weight: var(--font-weight-strong);
+  object-fit: contain;
+  place-items: center;
+}
+
+.tileLabel {
+  overflow: hidden;
+  max-width: 100%;
+  color: var(--text-secondary);
+  font-size: var(--font-size-1);
+  line-height: var(--typo-caption-line-height);
+  text-align: center;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* A new user's page is the tiles alone: they are larger there. */
+.page[data-sparse] .tile {
+  width: 104px;
+}
+
+.page[data-sparse] .tilePlate {
+  width: 68px;
+  height: 68px;
+  border-radius: calc(var(--radius-popover) * 1.25);
+}
+
+.page[data-sparse] .tileIcon {
+  width: 40px;
+  height: 40px;
+}
+
+/* The tiles' glows are the page's only colour there: wider and brighter. */
+.page[data-sparse] {
+  --start-glow: 0.8;
+  --start-glow-lit: 1;
+}
+
+.page[data-sparse] .tileGlow {
+  top: 14%;
+  width: 104%;
+  height: 104%;
+  filter: blur(24px) saturate(1.7);
+}
+
+.page[data-sparse] .tileLabel {
+  font-size: var(--font-size-2);
+  line-height: var(--typo-label-line-height);
+}
+
+/* Narrow panes (the browser beside a conversation) ------------------------- */
+
+@container start-page (max-width: 860px) {
+  .column {
+    --start-gutter: var(--space-2xl);
+
+    gap: var(--space-3xl);
+    padding-top: var(--space-3xl);
+  }
+
+  .grid[data-kind="pages"],
+  .grid[data-kind="finds"] {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--space-lg);
+  }
+
+  /* One row of pages: the two newest. */
+  .grid[data-kind="pages"] > :nth-child(n + 3) {
+    display: none;
+  }
+
+  .grid[data-kind="tiles"] {
+    gap: var(--space-sm) var(--space-xs);
+  }
+
+  .tile {
+    width: 72px;
+  }
+}
+
+@container start-page (max-width: 420px) {
+  .grid[data-kind="pages"],
+  .grid[data-kind="finds"] {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

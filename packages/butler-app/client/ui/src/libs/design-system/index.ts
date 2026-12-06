@@ -208,6 +208,7 @@ export * from "./blocks/TaskGraphDetail";
 export { desktopViewportScope } from "./lib/desktopViewport";
 
 export { WallpaperStage } from "./blocks/WallpaperStage";
+export * from "./blocks/StartPage";
 export { DEFAULT_OVERLAY_PRESENTATION, type OverlayPresentation } from "./lib/presentation";
 
 export * from "./blocks/LiveTabList";

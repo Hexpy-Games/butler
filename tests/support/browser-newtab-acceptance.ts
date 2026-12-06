@@ -6,7 +6,9 @@ import { browserAgentApp, waitBrowser } from "./browser-agent-app";
 import type { ElectronPage } from "./electron-page-cdp";
 import { shellReady } from "./browser-shell-acceptance";
 
-export async function newTabHub(app: Awaited<ReturnType<typeof browserAgentApp>>) {
+type FixtureVisit = { url: string; title: string };
+
+export async function newTabHub(app: Awaited<ReturnType<typeof browserAgentApp>>, visits: readonly FixtureVisit[]) {
   for (const locale of ["ko", "en"]) for (const theme of ["light", "dark"]) {
     await app.gateway.api("/settings", { method: "PATCH", body: JSON.stringify({ language: locale, appearance_theme: theme }) });
     await app.page.reload(); await shellReady(app, locale);
@@ -28,7 +30,7 @@ export async function newTabHub(app: Awaited<ReturnType<typeof browserAgentApp>>
     await assertNewTabContent(app.page, locale);
     await newTabShot(app, `${locale}-${theme}-1440-last-tab-closed`);
   }
-  await populatedNewTab(app.page, app.gateway, () => newTabShot(app, "en-dark-newtab-populated"));
+  await populatedNewTab(app.page, app.gateway, visits, () => newTabShot(app, "en-dark-newtab-populated"));
 }
 
 /**
@@ -71,28 +73,37 @@ async function newTabShot(app: Awaited<ReturnType<typeof browserAgentApp>>, name
 }
 
 /** Inspect the page content, excluding toolbar bookmark buttons and overlays. */
-export async function assertNewTabContent(page: ElectronPage, locale: string, populated = false) {
-  const ko = locale === "ko";
-  const expected = [
-    { title: ko ? "북마크" : "Bookmarks", cards: populated ? ["Loose bookmark", "Work bookmark"] : [],
-      folders: populated ? ["Work"] : [], empty: populated ? 0 : 1, viewAll: [], grids: populated ? [1, 1] : [] },
-    { title: ko ? "최근 스크랩" : "Recent scraps", cards: populated ? ["Scrap 4", "Scrap 3", "Scrap 2"] : [],
-      folders: [], empty: populated ? 0 : 1, viewAll: [ko ? "모두 보기" : "View all"], grids: [populated ? 3 : 0] },
-  ];
-  const read = () => page.expression<typeof expected>(`(() => {
-    const content = document.querySelector('[data-slot=page-card-content]');
-    return [...(content?.querySelectorAll('section') ?? [])].map(section => ({
-      title: section.querySelector('h3')?.textContent,
-      cards: [...section.querySelectorAll('[data-library-card] [data-slot=clickable][aria-label]')]
-        .map(node => node.getAttribute('aria-label')),
-      folders: [...section.querySelectorAll('[data-test-class=bookmark-folder]')].map(node => node.textContent),
-      empty: [...section.querySelectorAll('p')].filter(node => node.textContent === ${JSON.stringify(ko ? "항목 없음" : "No items")}).length,
-      viewAll: [...section.querySelectorAll('button')].filter(node => node.textContent === ${JSON.stringify(ko ? "모두 보기" : "View all")}).map(node => node.textContent),
-      grids: [...section.querySelectorAll('[data-columns]')].map(node => node.querySelectorAll('[data-library-card]').length),
-    }));
+export async function assertNewTabContent(page: ElectronPage, locale: string, populated = false, continueTitles?: string[]) {
+  const emptyCopy = JSON.stringify(locale === "ko" ? "항목 없음" : "No items");
+  const continueCopy = JSON.stringify(locale === "ko" ? "이어서 보기" : "Continue");
+  const read = () => page.expression<{ tiles: string[]; recent: string[]; sections: number; empty: boolean }>(`(() => {
+    const start = document.querySelector('[data-slot=start-page]');
+    const sections = [...(start?.querySelectorAll('[data-slot=start-section]') ?? [])];
+    const recent = sections.find(section => section.querySelector('h2')?.textContent === ${continueCopy});
+    return {
+      tiles: [...(start?.querySelectorAll('[data-slot=start-site-tile]') ?? [])].map(tile => tile.getAttribute('aria-label')),
+      recent: [...(recent?.querySelectorAll('[data-slot=start-page-card]') ?? [])].map(card => {
+        const name = card.querySelector('button[aria-label]').getAttribute('aria-label');
+        return name.slice(0, name.lastIndexOf(', '));
+      }),
+      sections: sections.length,
+      empty: [...(start?.querySelectorAll('p') ?? [])].some(line => line.textContent === ${emptyCopy}),
+    };
   })()`);
-  await waitBrowser(async () => JSON.stringify(await read()) === JSON.stringify(expected), "new-tab library sections loaded completely");
-  assert.deepEqual(await read(), expected, "new tab has bookmark/folder grids, recent scraps and per-section empty states");
+  const tiles = populated ? ["Loose bookmark", "Work"] : [];
+  await waitBrowser(async () => {
+    const content = await read();
+    if (!populated) return content.empty && content.sections === 0;
+    return JSON.stringify(content.tiles) === JSON.stringify(tiles)
+      && (!continueTitles || JSON.stringify(content.recent) === JSON.stringify(continueTitles));
+  }, "new-tab content loaded");
+  const content = await read();
+  assert.deepEqual(content.tiles, tiles, "new-tab shortcut tiles in bookmark order");
+  if (continueTitles) assert.deepEqual(content.recent, continueTitles, "continue cards newest first");
+  if (!populated) {
+    assert.equal(content.empty, true, "new tab shows its empty line");
+    assert.equal(content.sections, 0, "empty new tab hides all sections");
+  }
   assert.equal(await page.expression("!document.querySelector('[data-slot=native-view-slot]:not([data-hidden=true])')"), true, "new tab stays in the DOM rather than displaying a native document");
   const sideways = await page.expression<Array<{ scroll: number; client: number }>>(`(() => {
     const content = document.querySelector('[data-slot=page-card-content]');
@@ -102,14 +113,17 @@ export async function assertNewTabContent(page: ElectronPage, locale: string, po
   assert.deepEqual(sideways, [], "new-tab page fits its card: no scroller inside it overflows sideways");
 }
 
-/** Seed through the real Library API, then restore the empty isolated library. */
-export async function populatedNewTab(page: ElectronPage, gateway: Awaited<ReturnType<typeof browserAgentApp>>["gateway"], shot: () => Promise<void>) {
-  const crop = await page.expression<string>("(() => {const canvas=document.createElement('canvas');canvas.width=16;canvas.height=16;canvas.getContext('2d').fillRect(0,0,16,16);return canvas.toDataURL('image/jpeg')})()");
+/** Seed bookmarks and visit fixture pages through the browser, then restore the empty profile. */
+export async function populatedNewTab(
+  page: ElectronPage,
+  gateway: Awaited<ReturnType<typeof browserAgentApp>>["gateway"],
+  visits: readonly FixtureVisit[],
+  shot: () => Promise<void>,
+) {
   const savedIds: string[] = [];
   const items = [
     { id: "smoke-work", kind: "bookmark", title: "Work bookmark", folder: "Work", capturedAt: "2026-01-01T00:00:00Z" },
     { id: "smoke-loose", kind: "bookmark", title: "Loose bookmark", capturedAt: "2026-01-02T00:00:00Z" },
-    ...[1, 2, 3, 4].map(index => ({ id: `smoke-scrap-${index}`, kind: "scrap", title: `Scrap ${index}`, text: `Saved scrap ${index}`, crop, capturedAt: `2026-01-0${index}T00:00:00Z` })),
   ];
   try {
     for (const item of items) {
@@ -117,10 +131,20 @@ export async function populatedNewTab(page: ElectronPage, gateway: Awaited<Retur
       savedIds.push(saved.id);
     }
     await reloadNewTab(page);
-    await assertNewTabContent(page, "en", true);
+    const tab = await page.expression<string>('window.butlerBrowser.call("state").then(state => state.activeId)');
+    for (const visit of visits) {
+      await page.expression(`window.butlerBrowser.call("navigate", ${JSON.stringify({ id: tab, value: visit.url })})`);
+      await waitBrowser(async () => {
+        const history = await gateway.api<{ items: FixtureVisit[] }>("/browser-history/recent-pages");
+        return history.items.some(item => item.url === visit.url && item.title === visit.title);
+      }, `visit recorded for ${visit.title}`);
+    }
+    await page.expression(`window.butlerBrowser.call("close", ${JSON.stringify({ id: tab })})`);
+    await assertNewTabContent(page, "en", true, visits.map(visit => visit.title).reverse());
     await shot();
   } finally {
     for (const id of savedIds) await gateway.api(`/library/${id}`, { method: "DELETE" });
+    for (const { url } of visits) await gateway.api("/browser-history/delete-url", { method: "POST", body: JSON.stringify({ url }) });
   }
   await reloadNewTab(page);
   await assertNewTabContent(page, "en");

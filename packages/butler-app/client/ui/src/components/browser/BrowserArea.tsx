@@ -6,7 +6,7 @@ import { activeChatFromNavigation } from "@/app/utils";
 import { BrowserDialog } from "./BrowserDialog";
 import { AgentControl, browserHolder } from "./AgentControl";
 import { AddressRow } from "./AddressRow";
-import { NewTabPage } from "./Bookmarks";
+import { NewTabPage } from "./NewTabPage";
 import { BringTabButton } from "./BringTabButton";
 import { useBrowserTabDragHandler } from "./useBrowserTabDrag";
 import { useBrowserTabDrag } from "./browserTabDrag";
@@ -89,7 +89,7 @@ export function BrowserArea({ sessionId }: { sessionId?: string }) {
       onMove={(move) => { if (!useBrowserTabDrag.getState().outside) void browserCall("move", move); }} />}
     toolbar={<AddressRow tab={tab} enabled={state.enabled} />}>
     <PageCard key={tab?.id ?? "empty"} panelId="browser-page" holder={browserHolder(tab)} hidden={empty || crashed || disabled}
-      internal={empty && !disabled ? <NewTabPage /> : undefined}
+      internal={empty && !disabled ? <NewTabPage tabId={tab?.id} sessionId={sessionId} /> : undefined}
       occluderSelector='[data-slot="nav-drop-label"]'
       viewport={tab?.phoneViewport ?? (tab?.agent ? { width: 1280, height: 800 } : undefined)}
       stillSrc={stillSrc} covered={state.nativeCovered || Boolean(tab?.dialog)} contentRef={setDialogContainer}
