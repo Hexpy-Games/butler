@@ -28,7 +28,7 @@ const SETTINGS = {
   pairing: L("기기 연결", "Pair device"), code: L("코드", "Code"), makeCode: L("코드 만들기", "Create code"),
   devices: L("연결된 기기", "Paired devices"), revokeAll: L("모두 끊기", "Disconnect all"), revoke: L("연결 끊기", "Disconnect"),
 };
-const DEVICE = { name: "iPhone", ip: "192.168.0.12", seen: L("3분 전", "3 minutes ago") };
+const DEVICE = { name: "iPhone", ip: "192.0.2.12", seen: L("3분 전", "3 minutes ago") };
 
 function PlanBadge() {
   return <span className="m-badge">{SETTINGS.plus}</span>;
