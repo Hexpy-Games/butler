@@ -73,10 +73,6 @@ impl ModelConfiguration {
                     quiet.insert(field.into(), value.clone());
                 }
             }
-            if patch.get("chats_intro_seen") == Some(&Value::Bool(true)) {
-                butler_core::json::object_field_mut(object, "chats")
-                    .insert("introSeen".into(), Value::Bool(true));
-            }
             configuration::write_json_atomic(&path, &config)?;
             Ok(())
         })
@@ -102,9 +98,6 @@ fn validate(patch: &Value, config: &Value) -> Result<(), SettingsError> {
         || patch
             .get("proactive_level")
             .is_some_and(|v| !matches!(v.as_str(), Some("off" | "sometimes" | "often")))
-        || patch
-            .get("chats_intro_seen")
-            .is_some_and(|v| v != &Value::Bool(true))
     {
         return Err(SettingsError::Rejected("Invalid proactive settings."));
     }

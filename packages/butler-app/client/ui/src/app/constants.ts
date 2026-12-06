@@ -38,7 +38,6 @@ export const EMPTY_SETTINGS: SettingsView = {
   proactive_level: "sometimes",
   quiet_hours_start: "22:00",
   quiet_hours_end: "07:00",
-  chats_intro_seen: false,
   consolidation_time: "04:00",
   consolidation_model: "default",
   consolidation_reasoning_effort: "xhigh",

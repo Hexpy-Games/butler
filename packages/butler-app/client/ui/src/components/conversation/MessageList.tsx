@@ -1,7 +1,6 @@
 import { useConversationRequest } from "./ConversationRequestContext.tsx";
 import { memo, useMemo, type MouseEvent } from "react";
 import { useAnswerDrafts, draftTurns, withDraftMessages } from "@/app/answerDrafts";
-import { useChatsIntroVisible } from "./ChatsIntro";
 import { TranscriptRows } from "./TranscriptRows";
 import { SessionBranchSeed } from "./SessionBranchSeed";
 import type { MessageRecord, TurnProgressSnapshot } from "@/app/types.ts";
@@ -38,9 +37,7 @@ function MessageListComponent({ messages, turnProgress, bottomReserve, isSending
   // A request asked before Butler wrote anything belongs in its own row, not inside the user's bubble.
   const anchored = request?.active && visibleMessages.some(message => message.id === request.sourceMessageId && message.role !== "user");
   const requestIndex = messageItemCount + queue.items.length;
-  const intro = useChatsIntroVisible();
-  const introIndex = requestIndex + (request?.active && !anchored ? 1 : 0);
-  const itemCount = introIndex + (intro ? 1 : 0);
+  const itemCount = requestIndex + (request?.active && !anchored ? 1 : 0);
   const layout = useMessageListLayout({
     visibleMessages, showTurnActivity, itemCount, bottomReserve, activeChatId, isSending,
     queuedKeys: queue.keys, branchSeed: summary?.branch_seed,
@@ -65,7 +62,7 @@ function MessageListComponent({ messages, turnProgress, bottomReserve, isSending
             {summary?.branch_seed && <div ref={seedRef}><SessionBranchSeed /></div>}
             <TranscriptRows list={list} layout={layout} queue={queue} request={request} anchored={anchored}
               enteringIds={enteringIds} liveActivity={liveActivity} activeChatId={activeChatId}
-              intro={intro} introIndex={introIndex} requestIndex={requestIndex} />
+              requestIndex={requestIndex} />
           </MessageListSurface>
         </Box>
       </ConversationScroll>

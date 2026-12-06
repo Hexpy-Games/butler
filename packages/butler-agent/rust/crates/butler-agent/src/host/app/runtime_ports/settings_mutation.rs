@@ -81,7 +81,6 @@ impl AppSettingsMutation {
                 "proactive_research_browser",
                 "quiet_hours_start",
                 "quiet_hours_end",
-                "chats_intro_seen",
             ]
             .iter()
             .any(|k| patch.contains_key(*k))
@@ -139,7 +138,6 @@ impl AppSettingsMutation {
             "proactive_research_browser",
             "quiet_hours_start",
             "quiet_hours_end",
-            "chats_intro_seen",
         ]
         .iter()
         .any(|k| patch.contains_key(*k))

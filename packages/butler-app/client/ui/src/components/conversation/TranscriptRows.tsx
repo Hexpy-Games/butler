@@ -1,6 +1,5 @@
 import { MessageRow } from "@/butler-ds";
 import { isGeneralChat } from "@/app/isGeneralChat";
-import { ChatsIntro } from "./ChatsIntro";
 import { MessageItem } from "./MessageItem";
 import { TurnActivityMessage } from "./TurnActivityMessage";
 import { QueuedMessageItem } from "./QueuedMessageItem";
@@ -19,21 +18,15 @@ interface TranscriptRowsProps {
   enteringIds: Set<string>;
   liveActivity: LiveTurnActivity;
   activeChatId: string;
-  intro: boolean;
-  introIndex: number;
   requestIndex: number;
 }
 
 /** Presentation rows share the transcript's virtual layout, without entering message history. */
-export function TranscriptRows({ list, layout, queue, request, anchored, enteringIds, liveActivity, activeChatId, intro, introIndex, requestIndex }: TranscriptRowsProps) {
+export function TranscriptRows({ list, layout, queue, request, anchored, enteringIds, liveActivity, activeChatId, requestIndex }: TranscriptRowsProps) {
   const { visibleMessages, progressRows, turnState, turnStartedAt, turnId, liveMessageId, showTurnActivity, delegatedProgress,
     itemCount: messageItemCount, copiedMessageId, copyAssistantMessage, copyContextMenuText, assistantFooterMetaById, anchoredStewardProgress } = list;
   const { rowVirtualizer, topOffset } = layout;
   return rowVirtualizer.getVirtualItems().map((virtualRow) => {
-    if (intro && virtualRow.index === introIndex) return <MessageRow key="chats-intro" role="assistant" bubble
-      index={virtualRow.index} rowRef={rowVirtualizer.measureElement} offsetY={virtualRow.start + topOffset}>
-      <ChatsIntro />
-    </MessageRow>;
     if (request?.active && !anchored && virtualRow.index === requestIndex) return <MessageRow key="pending-request" role="assistant"
       index={virtualRow.index} rowRef={rowVirtualizer.measureElement} offsetY={virtualRow.start + topOffset}>
       <ConversationRequestSlot setTarget={request.setTarget} />

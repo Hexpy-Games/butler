@@ -299,7 +299,7 @@ async function assertViewportResize() {
     console.log(JSON.stringify({ viewportResize: result, theme }));
     assert(result.before.headroom > 160, "conversation stays short enough for bottom alignment");
     assert.equal(result.after.height, result.before.height - 160);
-    assert.deepEqual(result.before.keys, ["0", "1", "2"], "both messages and the chat intro are rendered");
+    assert.deepEqual(result.before.keys, ["0", "1"], "both messages are rendered");
     assert.deepEqual(result.after.keys, result.before.keys, "resize keeps the virtual range");
     assert(Math.abs(result.after.gap - result.before.gap) < 1, "bottom alignment updates by the next frame after resize delivery");
   } finally { await page.close(); }
