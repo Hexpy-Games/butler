@@ -3,7 +3,7 @@ use butler_e2e::e2e::HarnessError;
 use notify::{RecommendedWatcher, RecursiveMode, Watcher};
 use rusqlite::{Connection, OpenFlags};
 use std::{
-    collections::BTreeMap,
+    collections::{BTreeMap, BTreeSet},
     fs,
     path::{Path, PathBuf},
     sync::{Arc, Mutex},
@@ -149,12 +149,12 @@ impl Watch {
             }
 
             self.drain_barrier(deadline).await?;
-            let before = snapshot(&self.data)?;
             let versions: Vec<_> = self
                 .databases
                 .iter_mut()
                 .map(|(db, _)| data_version(db))
                 .collect();
+            let before = snapshot(&self.data)?;
             let changes = self.changes.lock().unwrap();
             if !changes.is_empty() {
                 continue;
@@ -203,7 +203,7 @@ impl Watch {
             .map(|(p, v)| (p.clone(), *v))
             .collect::<BTreeMap<_, _>>();
         let after = snapshot(&root)?;
-        assert_eq!(before, after, "idle subtree metadata changed");
+        assert_snapshots_unchanged(&before, &after);
         Ok(())
     }
 
@@ -217,10 +217,7 @@ impl Watch {
             changes.is_empty(),
             "filesystem mutations during idle: {changes:?}"
         );
-        assert!(
-            snapshot(&self.data).unwrap() == self.before,
-            "idle file metadata changed"
-        );
+        assert_snapshots_unchanged(&self.before, &snapshot(&self.data).unwrap());
         for (db, before) in &mut self.databases {
             let after = data_version(db);
             eprintln!(
@@ -232,6 +229,27 @@ impl Watch {
             *before = after;
         }
     }
+}
+
+fn assert_snapshots_unchanged(
+    before: &BTreeMap<PathBuf, (u64, SystemTime)>,
+    after: &BTreeMap<PathBuf, (u64, SystemTime)>,
+) {
+    if before == after {
+        return;
+    }
+
+    let paths: BTreeSet<_> = before.keys().chain(after.keys()).collect();
+    let differences = paths
+        .into_iter()
+        .filter_map(|path| {
+            let before = before.get(path);
+            let after = after.get(path);
+            (before != after).then(|| format!("{path:?}: before={before:?}, after={after:?}"))
+        })
+        .collect::<Vec<_>>()
+        .join("\n");
+    panic!("idle file metadata changed\n{differences}");
 }
 
 fn snapshot(root: &Path) -> std::io::Result<BTreeMap<PathBuf, (u64, SystemTime)>> {
