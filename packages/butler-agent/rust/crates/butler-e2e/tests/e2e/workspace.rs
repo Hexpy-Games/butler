@@ -314,7 +314,7 @@ fn edge_files(id: &str) -> Result<EdgeFiles, HarnessError> {
         .placeholder("NONCE", &utf8_code)
         .placeholder("NONCE_CRLF", &crlf_code)
         .placeholder("NONCE_LARGE", &large_code);
-    let dir = setup.sandbox.data.join("ws");
+    let dir = setup.sandbox.chat_folder("general")?.join("ws");
     fs::create_dir_all(&dir)?;
     let utf8 = format!("정원 일지 🌱 — code word: {utf8_code}\nCafé crème, naïve façade.\n");
     fs::write(dir.join("utf8.txt"), &utf8)?;
@@ -385,7 +385,8 @@ async fn assert_no_mojibake(s: &Scenario) -> Result<(), HarnessError> {
 async fn ws_01_workspace_file_edge_cases() -> Result<(), HarnessError> {
     butler_e2e::gate!();
     let files = edge_files("WS-01")?;
-    let dir = files.setup.sandbox.data.join("ws");
+    let folder = files.setup.sandbox.chat_folder("general")?;
+    let dir = folder.join("ws");
     let before = tree(&dir);
     let s = files.setup.start().await?;
     let (turn_id, turn) = s.turn("general", WS_01_PROMPT).await?;
@@ -418,17 +419,17 @@ async fn ws_01_workspace_file_edge_cases() -> Result<(), HarnessError> {
 
     let results = read_results(&s, &turn_id).await?;
     assert_eq!(
-        file(&results, &s.sandbox.data, "ws/utf8.txt")["content"],
+        file(&results, &folder, "ws/utf8.txt")["content"],
         files.utf8.as_str()
     );
-    let crlf = file(&results, &s.sandbox.data, "ws/crlf.txt")["content"]
+    let crlf = file(&results, &folder, "ws/crlf.txt")["content"]
         .as_str()
         .unwrap_or_default();
     assert!(
         crlf.contains(&format!("code word: {}", files.crlf_code)),
         "{crlf:?}"
     );
-    let large = file(&results, &s.sandbox.data, "ws/large.log");
+    let large = file(&results, &folder, "ws/large.log");
     let content = large["content"].as_str().unwrap_or_default();
     assert!(
         content.starts_with(&format!("marker: {}", files.large_code)),
@@ -447,6 +448,7 @@ async fn ws_01_workspace_file_edge_cases() -> Result<(), HarnessError> {
 async fn ws_01_binary_and_oversized_reads_are_reported() -> Result<(), HarnessError> {
     butler_e2e::gate!();
     let files = edge_files("WS-01-INJECT")?;
+    let folder = files.setup.sandbox.chat_folder("general")?;
     let s = files.setup.replay_only().start().await?;
     s.provider()?.inject(Fault::first_call(
         "In the ws folder",
@@ -464,14 +466,14 @@ async fn ws_01_binary_and_oversized_reads_are_reported() -> Result<(), HarnessEr
     let (turn_id, turn) = s.turn("general", WS_01_PROMPT).await?;
     assert_eq!(turn_state(&turn), "delivered", "{turn}");
     let results = read_results(&s, &turn_id).await?;
-    let binary = file(&results, &s.sandbox.data, "ws/binary.bin");
+    let binary = file(&results, &folder, "ws/binary.bin");
     assert_eq!(binary["ok"], false, "{binary}");
     assert_eq!(binary["error"], "binary_file_not_supported", "{binary}");
     assert!(
         binary["content"].is_null(),
         "binary bytes shown as text: {binary}"
     );
-    let large = file(&results, &s.sandbox.data, "ws/large.log");
+    let large = file(&results, &folder, "ws/large.log");
     assert_eq!(large["truncated"], true, "{large}");
     let content = large["content"].as_str().unwrap_or_default();
     assert!(content.starts_with(&format!("marker: {}", files.large_code)));
