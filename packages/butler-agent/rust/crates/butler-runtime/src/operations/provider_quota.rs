@@ -269,14 +269,8 @@ impl ProviderQuotaStore {
     }
 
     fn drop_reading(&self, provider_id: &str) {
-        let snapshot = {
-            let mut readings = self.readings.lock();
-            readings
-                .remove(provider_id)
-                .is_some()
-                .then(|| readings.clone())
-        };
-        if let Some(readings) = snapshot {
+        let mut readings = self.readings.lock();
+        if readings.remove(provider_id).is_some() {
             self.persist(&readings);
         }
     }
@@ -303,7 +297,7 @@ impl ProviderQuotaStore {
     /// persists and announces it when the view changed from `before`.
     fn store(&self, mut reading: ProviderQuotaReading, before: &ProviderQuotaView) {
         let provider_id = reading.provider_id.clone();
-        let snapshot = {
+        let changed = {
             let mut readings = self.readings.lock();
             let previous = readings.get(&provider_id);
             if reading.plan_name.is_none() {
@@ -311,13 +305,13 @@ impl ProviderQuotaStore {
             }
             let changed = previous.is_none_or(|previous| !same_values(previous, &reading));
             readings.insert(provider_id.clone(), reading);
-            changed.then(|| readings.clone())
+            if changed {
+                self.persist(&readings);
+            }
+            changed
         };
-        if let Some(readings) = &snapshot {
-            self.persist(readings);
-        }
         let after = self.view(&provider_id);
-        if snapshot.is_some() || before.stale != after.stale || before.reason != after.reason {
+        if changed || before.stale != after.stale || before.reason != after.reason {
             self.announce(&provider_id, after);
         }
     }

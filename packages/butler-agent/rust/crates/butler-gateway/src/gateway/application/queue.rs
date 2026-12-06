@@ -89,6 +89,7 @@ pub(super) fn existing_control_resolution(
 
 pub(super) fn reserve(
     connection: &Connection,
+    subscribers: &EventSubscribers,
     input: &QueueReservation,
 ) -> Result<bool, AppStorageError> {
     let existing = connection
@@ -135,9 +136,16 @@ pub(super) fn reserve(
             ],
         )
         .map_err(AppStorageError::sqlite)?;
-    // The user's own new input resumes a queue paused by Stop; anything the App posts waits for it.
+    // The user's own new input resumes a queue paused by Stop and closes the
+    // retry window of turns interrupted before it; anything the App posts waits for it.
     if input.origin == InputOrigin::User {
         resume(connection, &input.chat_id)?;
+        super::retry::close_interrupted(
+            connection,
+            subscribers,
+            &input.chat_id,
+            &input.created_at,
+        )?;
     }
     Ok(true)
 }

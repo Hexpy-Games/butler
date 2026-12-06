@@ -92,6 +92,15 @@ async fn run_shop(
     let table = round_table(&s)?;
     let parent_rounds = table.iter().filter(|r| r["turn"] == id.as_str()).count();
     let reply = last_reply(&s, &id).await?;
+    let approval_tool =
+        s.gw.approval_requests("general")
+            .await
+            .ok()
+            .and_then(|cards| {
+                cards
+                    .first()
+                    .map(|card| card["approval"]["operation"]["tool"].clone())
+            });
     let record = json!({"setting":setting,"run":run,"success":success,
         "rounds":table.len(),"parent_rounds":parent_rounds,"round_table":table,
         "delegated":outcome.delegated,"card_seconds":outcome.card_seconds,
@@ -100,7 +109,7 @@ async fn run_shop(
         "error_code":turn["safe_error_code"],"timeout_error":timeout,
         "reply":reply["text"].as_str().map(clip),"reply_status":reply["status"],
         "reply_error_code":reply["safe_error_code"],
-        "tools":tools(&s, &id)?,"wall_seconds":wall_seconds,
+        "tools":tools(&s, &id)?,"approval_tool":approval_tool,"wall_seconds":wall_seconds,
         "executor_requests":usage["by_role"]["browse"]["request_count"].as_u64().unwrap_or(0),
         "usage_by_role":usage["by_role"],
         "input_tokens":usage["input_tokens"],"output_tokens":usage["output_tokens"],
@@ -270,12 +279,17 @@ async fn last_reply(s: &Scenario, id: &str) -> Result<Value, HarnessError> {
         .unwrap_or(Value::Null))
 }
 
-/// The turn's tool calls in call order, as `name:status[:error_code]`.
+/// The parent and child Steward tool calls in call order, as `name:status[:error_code]`.
 fn tools(s: &Scenario, turn: &str) -> Result<Vec<String>, HarnessError> {
     let db = rusqlite::Connection::open(s.sandbox.data.join("agent-runtime/btcc.sqlite"))?;
     let mut query = db.prepare(
         "SELECT tool_name, status, error_code FROM btcc_guided_tool_calls \
-         WHERE turn_id=?1 ORDER BY started_at, turn_sequence, rowid",
+         WHERE turn_id=?1 OR turn_id IN (\
+             SELECT t.turn_id FROM btcc_turns t \
+             JOIN btcc_session_relations r ON r.child_session_id=t.session_id \
+             JOIN btcc_subsession_delegations d USING(relation_id) \
+             WHERE r.parent_turn_id=?1 AND json_extract(d.packet_json,'$.child_role')='steward'\
+         ) ORDER BY started_at, turn_sequence, rowid",
     )?;
     let rows = query.query_map([turn], |r| {
         let (name, status, code): (String, String, Option<String>) =
