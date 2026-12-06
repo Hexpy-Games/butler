@@ -62,7 +62,7 @@ async fn create(state: &HttpState, request: Request<Body>) -> Result<Response, H
     let relay = state
         .tunnel
         .as_ref()
-        .and_then(|tunnel| tunnel.pair_params());
+        .and_then(super::super::tunnel::Tunnel::pair_params);
     let link = links::pair_link(&addresses, &code, relay);
     ok(json!({
         "id": invite.id,
