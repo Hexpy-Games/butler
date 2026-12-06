@@ -74,7 +74,7 @@ export async function checkInstructionScroll(page: Page) {
 
 export async function checkTimePicker(page: Page, locale: string) {
   const copy = getAppCopy(locale === "ko" ? "ko-KR" : "en-US").settings.memory;
-  const picker = page.locator('[data-slot="time-picker"]');
+  const picker = page.locator('[data-setting-id="consolidation-time"] [data-slot="time-picker"]');
   await picker.getByRole("button", { name: copy.pickTime }).click();
   const hour = page.locator('[data-time-column="hour"] [aria-selected="true"]');
   await hour.waitFor();

@@ -143,7 +143,8 @@ async function captureCell(server: NativeAppServerHandle, secret: string, langua
     if (!baseline && width === 1440 && theme === "light" && !wallpaper) {
       await page.getByRole("combobox", { name:appCopy.artifacts.revision }).selectOption("1");
       await page.frameLocator('[data-test-class="artifact-viewer"] iframe').getByRole("heading", { name:"Ready", exact:true }).waitFor();
-      await page.getByRole("button", { name:appCopy.artifacts.reload, exact:true }).click();
+      await page.locator('[data-test-class="file-viewer-header"]').getByRole("button", { name:appCopy.browser.more, exact:true }).click();
+      await page.getByRole("menuitem", { name:appCopy.artifacts.reload, exact:true }).click();
       await page.frameLocator('[data-test-class="artifact-viewer"] iframe').getByRole("heading", { name:"Ready", exact:true }).waitFor();
       await page.getByRole("combobox", { name:appCopy.artifacts.revision }).selectOption("2");
     }

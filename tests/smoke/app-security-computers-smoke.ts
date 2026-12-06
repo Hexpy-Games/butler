@@ -452,7 +452,7 @@ try {
             const capturePage = await context.newPage();
             await captureServer.signIn(capturePage);
             await configurePage(capturePage, captureServer, headers);
-            await capturePage.goto(`${captureServer.url}?settings=security`, { waitUntil: "domcontentloaded" });
+            await capturePage.goto(`${captureServer.url}?settings=computers`, { waitUntil: "domcontentloaded" });
             captures += await captureStates(capturePage, output, `${locale}-${theme}-${size}`);
           } finally {
             await context.close();
