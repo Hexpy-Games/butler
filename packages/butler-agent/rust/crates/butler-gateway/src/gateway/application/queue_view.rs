@@ -37,7 +37,7 @@ pub(super) fn list(
          AND (state='failed' OR CASE WHEN json_valid(control_resolution_json) \
          THEN json_extract(control_resolution_json,'$.subsession_result') END IS NULL) \
          AND {VISIBLE} \
-         ORDER BY rowid ASC"
+         ORDER BY ahead DESC,rowid ASC"
         ))
         .map_err(AppStorageError::sqlite)?;
     let rows = statement

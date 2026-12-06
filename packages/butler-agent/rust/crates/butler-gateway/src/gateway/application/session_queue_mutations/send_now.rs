@@ -81,7 +81,7 @@ fn prepare_send_now(
                 "SELECT id FROM session_queued_messages WHERE chat_id=?1 AND state='queued' \
          AND NOT (CASE WHEN json_valid(control_resolution_json) THEN \
            json_type(control_resolution_json,'$.subsession_result') IS 'object' ELSE 0 END) \
-         AND {} ORDER BY rowid LIMIT 1",
+         AND {} ORDER BY ahead DESC,rowid LIMIT 1",
                 queue_view::VISIBLE
             ),
             [&row.chat_id],
@@ -97,6 +97,7 @@ fn prepare_send_now(
     }
     let active = queue_dispatcher::active_turn(&tx, &row.chat_id)?;
     queue::resume(&tx, &row.chat_id)?;
+    queue::send_first(&tx, id)?;
     let cancel = active
         .map(
             |turn| match prepare_cancel(&mut tx, &turn, now, QueueAfterCancel::Unchanged) {

@@ -96,6 +96,16 @@ const COLUMNS: &[(&str, &str, &str)] = &[
     ("session_queued_messages", "lease_expires_at", "TEXT"),
     (
         "session_queued_messages",
+        "app_posted",
+        "INTEGER NOT NULL DEFAULT 0",
+    ),
+    (
+        "session_queued_messages",
+        "ahead",
+        "INTEGER NOT NULL DEFAULT 0",
+    ),
+    (
+        "session_queued_messages",
         "terminal_result_message_id",
         "TEXT",
     ),

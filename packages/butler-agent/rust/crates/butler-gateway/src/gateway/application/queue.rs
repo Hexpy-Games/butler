@@ -2,7 +2,7 @@
 
 mod pause;
 use crate::gateway::InputOrigin;
-pub(super) use pause::{pause, resume, stop_id};
+pub(super) use pause::{pause, resume, send_first, stop_id};
 use rusqlite::{Connection, OptionalExtension, params};
 
 use super::{
@@ -116,8 +116,8 @@ pub(super) fn reserve(
                control_resolution_json, controls_json, attachments_json, content_parts_json, \
                project_source_refs_json, state, safe_error_code, dispatched_message_id, turn_id, \
                claim_id, claim_owner, claimed_at, lease_expires_at, terminal_result_message_id, \
-               created_at, updated_at, hook_context_json\
-             ) VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,'queued',NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,?11,?11,?12)",
+               created_at, updated_at, hook_context_json, app_posted\
+             ) VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,'queued',NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,?11,?11,?12,?13)",
             params![
                 input.id,
                 input.chat_id,
@@ -131,6 +131,7 @@ pub(super) fn reserve(
                 input.project_source_refs_json,
                 input.created_at,
                 input.hook_context_json,
+                input.origin == InputOrigin::System,
             ],
         )
         .map_err(AppStorageError::sqlite)?;
@@ -144,8 +145,8 @@ pub(super) fn reserve(
 /// Whether a claim waits for the messages queued before it.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) enum ClaimOrder {
-    /// Results first, FIFO within each kind. New user input resumes a paused
-    /// queue after its earlier user messages.
+    /// After a Stop the user's rows first (`ahead`), then results, FIFO
+    /// within each kind.
     Fifo,
     /// A retry runs its earlier turn again now.
     Immediate,
@@ -162,7 +163,7 @@ pub(super) const CLAIM_SQL: &str =
                  WHERE active.chat_id=?6 AND active.state='dispatching')
                AND (?7=0 OR id=(SELECT next.id FROM session_queued_messages next
                  WHERE next.chat_id=?6 AND next.state='queued'
-                 ORDER BY CASE WHEN json_valid(next.control_resolution_json)
+                 ORDER BY next.ahead DESC,CASE WHEN json_valid(next.control_resolution_json)
                    THEN json_type(next.control_resolution_json,'$.subsession_result') IS 'object'
                    ELSE 0 END DESC,next.rowid LIMIT 1))";
 

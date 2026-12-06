@@ -48,21 +48,54 @@ pub(in crate::gateway::application) fn resume(
     connection: &Connection,
     chat_id: &str,
 ) -> Result<(), AppStorageError> {
-    connection
+    let released = connection
         .execute_cached(
             "DELETE FROM session_queue_pauses WHERE chat_id=?1",
+            [chat_id],
+        )
+        .map_err(AppStorageError::sqlite)?;
+    put_user_rows_ahead(connection, chat_id, released)
+}
+
+/// Resumes the queue only if it still waits behind this Stop.
+fn resume_if(connection: &Connection, chat_id: &str, stop: &str) -> Result<(), AppStorageError> {
+    let released = connection
+        .execute_cached(
+            "DELETE FROM session_queue_pauses WHERE chat_id=?1 AND stop_id=?2",
+            params![chat_id, stop],
+        )
+        .map_err(AppStorageError::sqlite)?;
+    put_user_rows_ahead(connection, chat_id, released)
+}
+
+/// When a Stop ends, the user's queued rows run before the rows the App posted.
+fn put_user_rows_ahead(
+    connection: &Connection,
+    chat_id: &str,
+    released: usize,
+) -> Result<(), AppStorageError> {
+    if released == 0 {
+        return Ok(());
+    }
+    connection
+        .execute_cached(
+            "UPDATE session_queued_messages SET ahead=1 \
+             WHERE chat_id=?1 AND state='queued' AND app_posted=0",
             [chat_id],
         )
         .map_err(AppStorageError::sqlite)?;
     Ok(())
 }
 
-/// Resumes the queue only if it still waits behind this Stop.
-fn resume_if(connection: &Connection, chat_id: &str, stop: &str) -> Result<(), AppStorageError> {
+/// 지금 보내기: the sent row runs before every row the App posted.
+pub(in crate::gateway::application) fn send_first(
+    connection: &Connection,
+    queued_id: &str,
+) -> Result<(), AppStorageError> {
     connection
         .execute_cached(
-            "DELETE FROM session_queue_pauses WHERE chat_id=?1 AND stop_id=?2",
-            params![chat_id, stop],
+            "UPDATE session_queued_messages SET ahead=1 WHERE id=?1",
+            [queued_id],
         )
         .map_err(AppStorageError::sqlite)?;
     Ok(())
@@ -89,7 +122,11 @@ impl AppApplication {
     ) -> Result<(), GatewayApplicationError> {
         let target = chat.to_owned();
         self.storage
-            .execute(move |db| resume_if(db, &target, &stop))
+            .execute(move |db| {
+                let tx = db.savepoint().map_err(AppStorageError::sqlite)?;
+                resume_if(&tx, &target, &stop)?;
+                tx.commit().map_err(AppStorageError::sqlite)
+            })
             .await
             .map_err(app_error)?;
         self.queue_wake.chat(chat.to_owned()).await

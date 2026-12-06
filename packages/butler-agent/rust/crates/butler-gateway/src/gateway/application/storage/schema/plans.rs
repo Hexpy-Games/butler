@@ -153,13 +153,13 @@ fn assert_schedule_matches(db: &Connection) {
 fn result_order_uses_index(db: &Connection) {
     let claimed = plan(db, CLAIM_SQL);
     assert!(
-        claimed.contains("session_queued_messages_result_order_idx"),
+        claimed.contains("session_queued_messages_order_idx"),
         "{claimed}"
     );
     assert!(!claimed.contains("TEMP B-TREE"), "{claimed}");
     let ordered = plan(db, QUEUED_ROWS_SQL);
     assert!(
-        ordered.contains("session_queued_messages_result_order_idx"),
+        ordered.contains("session_queued_messages_order_idx"),
         "{ordered}"
     );
     assert!(!ordered.contains("TEMP B-TREE"), "{ordered}");

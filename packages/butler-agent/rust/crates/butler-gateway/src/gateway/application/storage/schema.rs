@@ -130,11 +130,13 @@ fn ensure_message_file_columns(connection: &Connection) -> Result<(), AppStorage
     Ok(())
 }
 
-/// Added after legacy queue columns have been backfilled.
+/// Added after legacy queue columns have been backfilled. Claim order: rows
+/// marked `ahead` (the user's, after a Stop), then results, then rowid.
 fn create_queue_order_index(connection: &Connection) -> Result<(), AppStorageError> {
     connection.execute_batch(
-        "CREATE INDEX IF NOT EXISTS session_queued_messages_result_order_idx
-         ON session_queued_messages(chat_id,state,
+        "DROP INDEX IF EXISTS session_queued_messages_result_order_idx;
+         CREATE INDEX IF NOT EXISTS session_queued_messages_order_idx
+         ON session_queued_messages(chat_id,state,ahead DESC,
            (CASE WHEN json_valid(control_resolution_json)
                  THEN json_type(control_resolution_json,'$.subsession_result') IS 'object' ELSE 0 END) DESC)"
     ).map_err(AppStorageError::sqlite)

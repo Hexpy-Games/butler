@@ -370,7 +370,7 @@ pub(super) const QUEUED_ROWS_SQL: &str = "SELECT id,text,control_resolution_json
          THEN json_type(control_resolution_json,'$.subsession_result') IS 'object' ELSE 0 END AS is_result
     FROM session_queued_messages WHERE chat_id=?1 AND state='queued'
     AND NOT EXISTS (SELECT 1 FROM session_queue_pauses p WHERE p.chat_id=?1)
-    ORDER BY is_result DESC,rowid LIMIT ?2";
+    ORDER BY ahead DESC,is_result DESC,rowid LIMIT ?2";
 
 fn queued_rows(db: &Connection, chat: &str) -> Result<Vec<QueuedRow>, AppStorageError> {
     let mut statement = db

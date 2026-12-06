@@ -103,6 +103,9 @@ async fn step_after_stop_waits_for_the_user() -> Result<(), HarnessError> {
     let reply = s.gw.say_turn(&chat, QUESTION).await?;
     s.gw.wait_terminal(&chat, &reply, Duration::from_secs(30))
         .await?;
+    let (_, step) = wait_row(&db, &chat, &format!("id='{row}' AND turn_id IS NOT NULL")).await?;
+    s.gw.wait_terminal(&chat, &step.unwrap(), Duration::from_secs(30))
+        .await?;
     let turns = s.gw.turns(&chat).await?;
     assert_eq!(turns.len(), 3);
     for turn in turns.iter().filter(|t| t["id"] != turn) {
@@ -155,11 +158,8 @@ async fn result_after_stop_waits_for_the_user() -> Result<(), HarnessError> {
     assert_eq!(state, "queued");
     assert!(pause(&db, &chat)?.is_some());
     s.gw.say_turn(&chat, QUESTION).await?;
-    let result: String = db.query_row(
-        "SELECT turn_id FROM session_queued_messages WHERE id=?1",
-        [&row],
-        |r| r.get(0),
-    )?;
+    let (_, result) = wait_row(&db, &chat, &format!("id='{row}' AND turn_id IS NOT NULL")).await?;
+    let result = result.unwrap();
     assert!(
         s.gw.turns(&chat)
             .await?

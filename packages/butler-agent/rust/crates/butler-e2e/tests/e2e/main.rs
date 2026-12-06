@@ -184,6 +184,7 @@ mod queue_admission_shutdown;
 #[cfg(debug_assertions)]
 mod queue_claim_crash;
 mod queue_notifications;
+mod queue_order_after_stop;
 mod queue_pause;
 mod queue_send_now;
 mod queue_shutdown;
