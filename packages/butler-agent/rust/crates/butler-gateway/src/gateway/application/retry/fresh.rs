@@ -9,7 +9,7 @@ pub(in crate::gateway::application) fn consume_fresh_retry(
     reservation: &queue::QueueReservation,
 ) -> Result<bool, AppStorageError> {
     current_controls_retry_source(db, source)?;
-    let inserted = queue::reserve(db, reservation)?;
+    let inserted = queue::reserve(db, subscribers, reservation)?;
     if !inserted {
         return Ok(false);
     }
