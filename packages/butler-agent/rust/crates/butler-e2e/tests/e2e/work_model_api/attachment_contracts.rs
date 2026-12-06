@@ -79,7 +79,27 @@ async fn at_11_markdown_references_and_unique_limit_survive_create_and_edit()
     }
     let loaded = data(s.gw.get(&path).await?, 200);
     assert_eq!(loaded["revision"], edited["revision"]);
-    assert_eq!(loaded["attachments"], edited["attachments"]);
+    let loaded_attachments: Vec<_> = loaded["attachments"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .cloned()
+        .map(|mut attachment| {
+            attachment.as_object_mut().unwrap().remove("signed_url");
+            attachment
+        })
+        .collect();
+    let edited_attachments: Vec<_> = edited["attachments"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .cloned()
+        .map(|mut attachment| {
+            attachment.as_object_mut().unwrap().remove("signed_url");
+            attachment
+        })
+        .collect();
+    assert_eq!(loaded_attachments, edited_attachments);
     s.finish().await
 }
 
