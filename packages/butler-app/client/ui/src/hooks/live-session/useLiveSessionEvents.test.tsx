@@ -206,6 +206,7 @@ function selectStore<T>(selector: (state: typeof storeState) => T): T {
 const useButlerStore = Object.assign(selectStore, {
   getState: () => storeState,
   setState: (patch: Partial<typeof storeState>) => Object.assign(storeState, patch),
+  subscribe: () => () => undefined,
 });
 
 mock.module("@/app/store.ts", () => ({ useButlerStore }));
