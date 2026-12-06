@@ -21,11 +21,11 @@ async fn defaults_roundtrip_restart_and_validation() -> Result<(), HarnessError>
         ("proactive_level", json!("sometimes")),
         ("quiet_hours_start", json!("22:00")),
         ("quiet_hours_end", json!("07:00")),
-        ("chats_intro_seen", json!(false)),
     ] {
         assert_eq!(initial[key], expected);
     }
-    let patch = json!({"proactive_level":"often","quiet_hours_start":"23:30","quiet_hours_end":"06:15","chats_intro_seen":true});
+    let patch =
+        json!({"proactive_level":"often","quiet_hours_start":"23:30","quiet_hours_end":"06:15"});
     let r = s.gw.patch("/settings", patch.clone()).await?;
     assert_eq!(r.status, 200, "{}", r.text);
     for (key, value) in patch.as_object().unwrap() {
@@ -43,15 +43,12 @@ async fn defaults_roundtrip_restart_and_validation() -> Result<(), HarnessError>
         config["proactive"]["quietHours"],
         json!({"start":"23:30","end":"06:15"})
     );
-    assert_eq!(config["chats"]["introSeen"], true);
     for invalid in [
         json!({"proactive_level":"always"}),
         json!({"quiet_hours_start":"24:00"}),
         json!({"quiet_hours_end":"6:15"}),
         json!({"quiet_hours_start":"06:15"}),
         json!({"quiet_hours_start":"09:00","quiet_hours_end":"09:00"}),
-        json!({"chats_intro_seen":false}),
-        json!({"chats_intro_seen":1}),
     ] {
         let r = s.gw.patch("/settings", invalid).await?;
         assert_eq!(r.status, 400, "{}", r.text);

@@ -39,7 +39,7 @@ async function shot(page: Page, name: string) {
   await page.screenshot({ path: join(shots, `${baseline ? "before" : "after"}-${theme}-${device}-${name}.png`), animations: "disabled", caret: "hide" });
 }
 try {
-  await host.api("/settings", { method: "PATCH", body: JSON.stringify({ language: lang, appearance_theme: theme, reduce_motion: false, chats_intro_seen: true,
+  await host.api("/settings", { method: "PATCH", body: JSON.stringify({ language: lang, appearance_theme: theme, reduce_motion: false,
     wallpaper: { source: { kind: "none" } } }) });
   await singleStep();
   if (!baseline) await completedPrefixDrop(host, open, info, keyboardEdit, shot);

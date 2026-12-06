@@ -15,7 +15,6 @@ import { useConversationWallpaper } from "./hooks/useConversationWallpaper";
 import { EmptyState } from "./EmptyState";
 import { BranchProjectContext } from "./AssistantBranchActions";
 import { useConversationMessages } from "./useConversationMessages.ts";
-import { useChatsIntroVisible } from "./ChatsIntro";
 import { MessageList } from "./MessageList";
 import { Composer } from "./Composer";
 import { DEFAULT_COMPOSER_RESERVE, COMPOSER_FLOAT_BOTTOM, COMPOSER_CONTENT_GAP, resolveButlerMarkTheme } from "./conversationUtils";
@@ -88,7 +87,7 @@ export function Conversation() {
     );
   }, []);
 
-  const hasTranscript = useChatsIntroVisible() || messages.length > 0;
+  const hasTranscript = messages.length > 0;
   const stewardParentSubscriptionId = summary?.steward_children?.some(
     (child) => child.active_turn,
   ) ? activeChatId : null;

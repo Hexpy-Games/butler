@@ -1,4 +1,4 @@
-//! Proactive settings projection, validation and monotone introduction flag.
+//! Proactive settings projection and validation.
 use super::update::invalid_settings;
 use crate::gateway::GatewayApplicationError;
 use serde_json::{Map, Value, json};
@@ -8,7 +8,6 @@ pub(super) const KEYS: &[&str] = &[
     "proactive_research_browser",
     "quiet_hours_start",
     "quiet_hours_end",
-    "chats_intro_seen",
 ];
 
 pub(super) fn valid(input: &Value) -> bool {
@@ -23,9 +22,6 @@ pub(super) fn valid(input: &Value) -> bool {
                 .get(key)
                 .is_none_or(|v| v.as_str().is_some_and(super::validation::valid_time_of_day))
         })
-        && input
-            .get("chats_intro_seen")
-            .is_none_or(|v| v == &Value::Bool(true))
 }
 pub(super) fn validate_window(
     input: &Value,
@@ -65,7 +61,6 @@ pub(super) fn view(native: &Map<String, Value>, output: &mut Map<String, Value>)
         ("proactive_research_browser", json!(true)),
         ("quiet_hours_start", json!("22:00")),
         ("quiet_hours_end", json!("07:00")),
-        ("chats_intro_seen", json!(false)),
     ] {
         output.insert(
             key.into(),

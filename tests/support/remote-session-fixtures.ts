@@ -27,7 +27,7 @@ export async function installRemoteSessionGateway(page: Page, language: "ko" | "
   let storedSession: SessionSummary | undefined;
   let messages: MessageRecord[] = [];
   let settings = { ...EMPTY_SETTINGS, ...onboardingCompletedPatch(undefined, at, at),
-    language, appearance_theme: theme, collapse_message_box: false, chats_intro_seen: true, model: HARNESS_MODEL_CATALOG.default_model_ref };
+    language, appearance_theme: theme, collapse_message_box: false, model: HARNESS_MODEL_CATALOG.default_model_ref };
   let eventId = 0;
   const fake = {
     computers: false,
