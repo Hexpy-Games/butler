@@ -56,7 +56,7 @@ export async function installInitiatedGateway(page: Page, language: "ko" | "en",
   navigation.space = { revision: 1, groups: [], nodes: [...navigation.chats.map((chat, index) => ({ key: `s:${chat.id}`, kind: "session" as const, entityId: chat.id, parentKey: null, position: index, revision: 1, manualPlacement: false, scopeProjectId: null })), ...projectSessions] };
   let view = initial ?? session([initiatedMessage("proposal", language === "en")]);
   let settings = { ...EMPTY_SETTINGS, ...onboardingCompletedPatch(undefined, "2026-10-01T00:00:00Z", "2026-10-01T00:00:00Z"),
-    language, appearance_theme: theme, timezone: "Asia/Seoul", chats_intro_seen: true, model: HARNESS_MODEL_CATALOG.default_model_ref,
+    language, appearance_theme: theme, timezone: "Asia/Seoul", model: HARNESS_MODEL_CATALOG.default_model_ref,
     conversation_background: { source: { kind: "none" as const }, overlay: 0 } };
   const requests: { path: string; body: unknown; at: number }[] = [];
   await page.addInitScript(code => {

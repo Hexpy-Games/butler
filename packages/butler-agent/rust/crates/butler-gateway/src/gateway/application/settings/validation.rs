@@ -16,7 +16,6 @@ const UPDATE_KEYS: &[&str] = &[
     "proactive_research_browser",
     "quiet_hours_start",
     "quiet_hours_end",
-    "chats_intro_seen",
     "consolidation_reasoning_effort",
     "context_window_tokens",
     "worker_profiles",

@@ -115,7 +115,6 @@ pub(super) fn event_payload(projection: &Value) -> Map<String, Value> {
         "proactive_research_browser",
         "quiet_hours_start",
         "quiet_hours_end",
-        "chats_intro_seen",
         "consolidation_reasoning_effort",
         "effective_consolidation_model",
         "context_window_tokens",
