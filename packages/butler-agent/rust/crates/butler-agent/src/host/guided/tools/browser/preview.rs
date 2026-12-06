@@ -27,6 +27,16 @@ pub(super) async fn execute(
         Err(reason) => return encoded(&json!({"status":"not_dispatched","reason":reason})),
     };
     let target = if call.name == "preview_start" {
+        if owner.app_endpoint.snapshot().is_some_and(|endpoint| {
+            let port = input["port"].as_u64();
+            port == Some(u64::from(endpoint.configured_port))
+                || port == endpoint.content_port.map(u64::from)
+        }) {
+            return encoded(&json!({
+                "status":"not_dispatched","reason":"preview_own_gateway",
+                "recovery":"Open Butler's own URL with browser_open."
+            }));
+        }
         input["cwd"]
             .as_str()
             .map_or_else(|| format!("localhost:{}", input["port"]), str::to_owned)
@@ -77,12 +87,8 @@ pub(super) async fn execute(
         }
         _ => json!({"status":"not_dispatched","reason":"effect_refused"}),
     };
-    super::settle(
-        owner,
-        approval,
-        result["status"].as_str().unwrap_or("unknown"),
-    )
-    .await?;
+    let status = result["status"].as_str().unwrap_or("unknown");
+    super::settle(owner, approval, status).await?;
     encoded(&result)
 }
 async fn prepare_input(

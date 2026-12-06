@@ -7,7 +7,7 @@
     clippy::panic,
     reason = "test assertions"
 )]
-use super::support::{admin, call, open, publish, selected, setup};
+use super::support::{admin, call, open, publish, selected, setup, tool_output};
 use butler_e2e::e2e::{HarnessError, security::AdminClient};
 use serde_json::{Value, json};
 use std::{net::TcpStream, process::Command, time::Duration};
@@ -197,6 +197,53 @@ async fn headless_opens_running_local_server() -> Result<(), HarnessError> {
     .await?;
     assert_eq!(refused["reason"], "invalid_port", "{refused}");
     child.kill().await?;
+    s.finish().await
+}
+
+#[tokio::test]
+async fn headless_opens_butler_output_without_preview_approval() -> Result<(), HarnessError> {
+    butler_e2e::gate!();
+    butler_e2e::skip_unless!(selected(), "BUTLER_E2E_BROWSER_BACKEND=headless not set");
+    let s = setup("BROWSER-HEADLESS-OWN-OUTPUT")?.start().await?;
+    s.patch_settings(
+        json!({"browser":{"browsing_agent":"off"}}),
+        "direct browser tools",
+    )
+    .await?;
+    let url = publish(&s).await?;
+    let admin = admin(&s);
+    let warm = open(&admin, "warmup", &url).await?;
+    call(&admin, "warmup", "tab.close", &warm["tab"], json!({})).await?;
+
+    let provider = s.provider()?;
+    let port = reqwest::Url::parse(&url).unwrap().port().unwrap();
+    provider.add_placeholder("CONTENT_PORT", port.to_string());
+    provider.add_placeholder("OUTPUT_URL", &url);
+    let start = provider.request_count();
+    s.turn("general", "Open published output").await?;
+    let requests = provider.requests_since(start);
+    let refused = tool_output(&requests[2]);
+    assert_eq!(refused["status"], "not_dispatched", "{refused}");
+    assert_eq!(refused["reason"], "preview_own_gateway", "{refused}");
+    assert!(
+        refused["recovery"]
+            .as_str()
+            .unwrap()
+            .contains("browser_open")
+    );
+    let cards = s.gw.approval_requests("general").await?;
+    assert_eq!(cards, Vec::<Value>::new());
+    let opened = tool_output(&requests[3]);
+    assert_eq!(opened["status"], "ok", "{opened}");
+    let browser_open = butler_e2e::e2e::chatgpt_wire::tools(&requests[0])
+        .find(|tool| tool["name"] == "browser_open")
+        .unwrap();
+    assert!(
+        !browser_open["description"]
+            .as_str()
+            .unwrap()
+            .contains("open only through preview_start")
+    );
     s.finish().await
 }
 
