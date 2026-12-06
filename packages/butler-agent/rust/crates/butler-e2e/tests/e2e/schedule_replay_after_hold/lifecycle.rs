@@ -52,8 +52,6 @@ async fn rule_hold_keeps_latest_across_restart_and_schedules_stay_independent()
     clock(&address, "2026-10-29T04:30:00.000Z").await?;
     dispatch(&s).await?;
     clock(&address, "2026-10-29T07:00:00.000Z").await?;
-    // The test clock moves without waking the scheduler, so dispatch as at the other times.
-    dispatch(&s).await?;
     for id in ["first", "second"] {
         let records = delivered(&s, id).await?;
         assert_eq!(records.len(), 1, "{records:?}");

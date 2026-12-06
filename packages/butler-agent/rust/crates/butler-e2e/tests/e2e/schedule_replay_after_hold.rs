@@ -63,7 +63,9 @@ async fn schedule(s: &Scenario, id: &str) -> Result<Value, HarnessError> {
     assert_eq!(r.status, 200, "{}", r.text);
     Ok(r.data()["automation"].clone())
 }
+/// The test clock never wakes the scheduler, so first dispatch what a clock move made due or released.
 async fn delivered(s: &Scenario, id: &str) -> Result<Vec<Value>, HarnessError> {
+    dispatch(s).await?;
     let records = tokio::time::timeout(Duration::from_secs(90), async {
         loop {
             let records = runs(s, id).await?;
