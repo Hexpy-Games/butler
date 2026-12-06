@@ -226,9 +226,9 @@ impl GatewayApplication for AppApplication {
         let this = self.clone_handle();
         Box::pin(async move { this.delete_automation_owned(id).await })
     }
-    fn run_automation(&self, id: String) -> ApplicationFuture<AutomationRunResult> {
+    fn run_automation(&self, run: RunAutomationRequest) -> ApplicationFuture<AutomationRunResult> {
         let this = self.clone_handle();
-        Box::pin(async move { this.run_automation_owned(id, "run_now").await })
+        Box::pin(async move { this.run_automation_owned(run, "run_now").await })
     }
     fn dispatch_due_automations(&self) -> ApplicationFuture<AutomationRunListView> {
         let this = self.clone_handle();

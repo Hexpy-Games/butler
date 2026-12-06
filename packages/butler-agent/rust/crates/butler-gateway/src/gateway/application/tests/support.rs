@@ -1,4 +1,5 @@
 mod message_files;
+use crate::gateway::InputOrigin;
 use std::{
     path::PathBuf,
     sync::{
@@ -459,6 +460,7 @@ pub(super) fn test_skills() -> Arc<butler_runtime::skills::Skills> {
 
 pub(super) fn command(client: &str, text: &str) -> SendMessageCommand {
     SendMessageCommand {
+        origin: InputOrigin::User,
         chat_id: "general".into(),
         request: MessageSendRequest {
             image_edit: None,

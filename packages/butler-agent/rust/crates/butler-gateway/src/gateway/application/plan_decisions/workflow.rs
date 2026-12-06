@@ -1,7 +1,7 @@
 use serde_json::json;
 
 use super::super::{
-    AppApplication, GatewayApplicationError, app_error, events, settings,
+    AppApplication, GatewayApplicationError, app_error, events, queue, settings,
     settings::PlanContinuation,
 };
 use super::contracts::{
@@ -204,10 +204,12 @@ impl AppApplication {
         };
         let subscribers = self.subscribers.clone();
         let chat_id = session_id.to_owned();
+        let target = chat_id.clone();
         self.storage
             .execute(move |db| {
                 let transaction = db.savepoint().map_err(AppStorageError::sqlite)?;
                 settings::create_plan_continuation(&transaction, &subscribers, input, &now)?;
+                queue::resume(&transaction, &target)?;
                 transaction.commit().map_err(AppStorageError::sqlite)
             })
             .await
@@ -238,10 +240,12 @@ impl AppApplication {
         };
         let subscribers = self.subscribers.clone();
         let chat_id = session_id.to_owned();
+        let target = chat_id.clone();
         self.storage
             .execute(move |db| {
                 let transaction = db.savepoint().map_err(AppStorageError::sqlite)?;
                 settings::create_plan_instruction(&transaction, &subscribers, input, &now)?;
+                queue::resume(&transaction, &target)?;
                 transaction.commit().map_err(AppStorageError::sqlite)
             })
             .await

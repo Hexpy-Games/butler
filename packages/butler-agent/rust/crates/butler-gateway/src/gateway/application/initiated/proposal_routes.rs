@@ -4,7 +4,7 @@ use super::super::{
 };
 use super::{outbox, proposal_panel};
 use crate::gateway::{
-    AppWorkspaceMode, GatewayApplication, MessageSendRequest, SendMessageCommand,
+    AppWorkspaceMode, GatewayApplication, InputOrigin, MessageSendRequest, SendMessageCommand,
 };
 use rusqlite::{OptionalExtension, params};
 use serde_json::{Value, json};
@@ -135,6 +135,8 @@ impl AppApplication {
                 outbox::enqueue(&tx, (&start_id, &chat), &start, "pattern_start", body, &json!({}), &now)?;
             }
             if !step.is_empty() {
+                // Accepting is the user's input: it ends the Stop this chat waits behind.
+                super::super::queue::resume(&tx, &chat)?;
                 let after = body.as_ref().map(|_| start.as_str());
                 outbox::enqueue(&tx, (&run_id, &chat), &run, "pattern_run", &step, &json!({"after": after}), &now)?;
                 tx.execute("UPDATE app_initiated_messages SET message_id=?1,bypass_quiet_hours=1 WHERE id=?2 AND message_id IS NULL",
@@ -172,6 +174,7 @@ impl AppApplication {
             return Ok(());
         };
         self.send_message(SendMessageCommand {
+            origin: InputOrigin::System,
             chat_id: chat,
             request: MessageSendRequest {
                 text: Some(json!(text)),

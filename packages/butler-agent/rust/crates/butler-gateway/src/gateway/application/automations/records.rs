@@ -140,7 +140,7 @@ pub(in crate::gateway::application) fn has_queued_general(
     db: &Connection,
 ) -> Result<bool, AppStorageError> {
     db.query_row(
-        &format!("SELECT EXISTS(SELECT 1 FROM app_automation_runs r JOIN app_automations a ON a.id=r.automation_id WHERE {QUEUED_PREDICATE} AND r.trigger='scheduled' AND r.target_session_id='general')"),
+        &format!("SELECT EXISTS(SELECT 1 FROM app_automation_runs r JOIN app_automations a ON a.id=r.automation_id WHERE {QUEUED_PREDICATE} AND r.trigger='scheduled' AND r.target_session_id='general' AND NOT EXISTS(SELECT 1 FROM session_queue_pauses p WHERE p.chat_id='general'))"),
         [],
         |r| r.get(0),
     ).map_err(AppStorageError::sqlite)

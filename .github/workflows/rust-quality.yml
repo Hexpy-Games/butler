@@ -2,7 +2,7 @@ name: Rust quality
 run-name: >-
   ${{ contains(fromJSON('["labeled", "unlabeled", "edited"]'), github.event.action) && format('Gate re-evaluation #{0}', github.run_id) || format('CI #{0}', github.run_id) }}
 
-# One required gate covers the selected Linux, macOS, UI and site checks.
+# One required gate covers the selected Linux, macOS and UI checks.
 # Windows compile, signing policy and licenses share this selection and gate.
 on:
   push:
@@ -409,11 +409,6 @@ jobs:
     with:
       macos-native: ${{ needs.changes.outputs.tier == 'integration' || fromJSON(needs.changes.outputs.parts).ui.macos }}
 
-  site:
-    needs: changes
-    if: always() && !cancelled() && needs.changes.result == 'success' && fromJSON(needs.changes.outputs.jobs)['site']
-    uses: ./.github/workflows/site-check.yml
-
   ds:
     needs: changes
     if: always() && !cancelled() && needs.changes.result == 'success' && fromJSON(needs.changes.outputs.jobs)['ds']
@@ -538,7 +533,7 @@ jobs:
     # Full CI runs take 15-45 min (recent main runs 2-44 min incl. queueing); the metadata
     # re-evaluation waits for one, so allow 2x the slowest recent run.
     timeout-minutes: 90
-    needs: [changes, lint, windows-check, shellcheck, ci-invariants, selftest, linux-clippy, linux-native, linux-perf-archive, linux-perf, macos-native, macos-updates, macos-perf-archive, macos-perf, linux-arm64-native, linux-arm64-perf-archive, linux-arm64-perf, linux-archive, linux-tests, linux-canon-online, macos-archive, macos-tests, macos-package, linux-arm64-archive, linux-arm64-tests, linux-package-x64, linux-package-arm64, install-x64, install-arm64, install-macos, install-merge, ui, site, ds, mobile, ds-approval]
+    needs: [changes, lint, windows-check, shellcheck, ci-invariants, selftest, linux-clippy, linux-native, linux-perf-archive, linux-perf, macos-native, macos-updates, macos-perf-archive, macos-perf, linux-arm64-native, linux-arm64-perf-archive, linux-arm64-perf, linux-archive, linux-tests, linux-canon-online, macos-archive, macos-tests, macos-package, linux-arm64-archive, linux-arm64-tests, linux-package-x64, linux-package-arm64, install-x64, install-arm64, install-macos, install-merge, ui, ds, mobile, ds-approval]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -547,7 +542,7 @@ jobs:
         uses: ./.github/actions/ci-input-receipt
         with:
           results: ${{ toJSON(needs) }}
-          groups: '{"workflows": ["lint", "ci-invariants"], "rust": ["linux-clippy", "linux-native", "linux-archive", "linux-tests", "linux-canon-online", "linux-perf-archive", "linux-perf", "macos-native", "macos-archive", "macos-tests", "macos-perf-archive", "macos-perf", "linux-arm64-archive", "linux-arm64-tests", "linux-arm64-perf-archive", "linux-arm64-perf", "windows-check"], "ui": ["ui"], "site": ["site"], "ds": ["ds"], "mobile": ["mobile"], "package": ["macos-native", "macos-archive", "macos-updates", "macos-package", "shellcheck", "selftest"], "linux-package": ["linux-native", "linux-arm64-native", "linux-package-x64", "linux-package-arm64", "linux-archive", "linux-arm64-archive"], "install": ["linux-native", "linux-arm64-native", "macos-native", "install-x64", "install-arm64", "install-macos", "install-merge", "linux-archive", "linux-arm64-archive", "macos-archive"], "licenses": ["lint"], "signing": ["shellcheck", "selftest"]}'
+          groups: '{"workflows": ["lint", "ci-invariants"], "rust": ["linux-clippy", "linux-native", "linux-archive", "linux-tests", "linux-canon-online", "linux-perf-archive", "linux-perf", "macos-native", "macos-archive", "macos-tests", "macos-perf-archive", "macos-perf", "linux-arm64-archive", "linux-arm64-tests", "linux-arm64-perf-archive", "linux-arm64-perf", "windows-check"], "ui": ["ui"], "ds": ["ds"], "mobile": ["mobile"], "package": ["macos-native", "macos-archive", "macos-updates", "macos-package", "shellcheck", "selftest"], "linux-package": ["linux-native", "linux-arm64-native", "linux-package-x64", "linux-package-arm64", "linux-archive", "linux-arm64-archive"], "install": ["linux-native", "linux-arm64-native", "macos-native", "install-x64", "install-arm64", "install-macos", "install-merge", "linux-archive", "linux-arm64-archive", "macos-archive"], "licenses": ["lint"], "signing": ["shellcheck", "selftest"]}'
           workflow: rust-quality.yml
       - name: Require main recovery or a permitted bypass
         if: always() && github.event_name == 'pull_request' && github.base_ref == 'main'

@@ -1,5 +1,6 @@
 //! Recover every durable authority decision independently at startup.
 use super::{AppApplication, question_followup};
+use crate::gateway::InputOrigin;
 
 pub(super) async fn retry(app: &AppApplication) {
     // Failed authority retries remain durable for the next startup.
@@ -8,7 +9,14 @@ pub(super) async fn retry(app: &AppApplication) {
             for (owner, request_ref, input) in followups {
                 let result = async {
                     let session = app.owner_chat(owner).await?;
-                    question_followup::send(app, &session, &request_ref, &input).await
+                    question_followup::send(
+                        app,
+                        &session,
+                        &request_ref,
+                        &input,
+                        InputOrigin::System,
+                    )
+                    .await
                 }
                 .await;
                 if let Err(error) = result {

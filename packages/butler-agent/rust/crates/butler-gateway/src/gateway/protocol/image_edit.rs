@@ -32,6 +32,21 @@ impl MessageSendRequest {
     }
 }
 
+/// Whose input a message carries. Only the user's own input resumes a chat the
+/// user stopped. Not a security boundary.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum InputOrigin {
+    User,
+    System,
+}
+
+/// A message send addressed to one chat.
+pub struct SendMessageCommand {
+    pub request: MessageSendRequest,
+    pub chat_id: String,
+    pub origin: InputOrigin,
+}
+
 #[derive(Clone, Debug, Default)]
 pub struct MessageSendRequest {
     pub image_edit: Option<ImageEditRequest>,

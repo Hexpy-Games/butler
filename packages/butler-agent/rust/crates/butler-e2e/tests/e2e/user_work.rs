@@ -30,6 +30,12 @@ async fn user_work_ignores_failed_queues_and_history() -> Result<(), HarnessErro
                     state,safe_error_code,created_at,updated_at)
          VALUES('failed-history','history-1','Retained input','{}','[]','failed',
                 'app_turn_queue_failed','2026-10-01','2026-10-01');
+         INSERT INTO session_queue_pauses(chat_id,turn_id,created_at)
+         VALUES('history-2','ended-2','2026-10-01');
+         INSERT INTO session_queued_messages(id,chat_id,text,controls_json,attachments_json,
+                    state,created_at,updated_at)
+         VALUES('queued-history','history-2','Retained input','{}','[]','queued',
+                '2026-10-01','2026-10-01');
          COMMIT;",
     )
     .map_err(|e| HarnessError(e.to_string()))?;
@@ -40,7 +46,7 @@ async fn user_work_ignores_failed_queues_and_history() -> Result<(), HarnessErro
     let elapsed = started.elapsed();
     assert_eq!(view["classification"], "no_active_work", "{view}");
     assert_eq!(view["active_turn_count"], 0);
-    assert_eq!(view["queued_message_count"], 0);
+    assert_eq!(view["queued_message_count"], 1);
     assert_eq!(view["delegated_work_present"], false);
     assert_eq!(view["raw_text_included"], false);
     butler_e2e::assert_wall_clock_budget!(

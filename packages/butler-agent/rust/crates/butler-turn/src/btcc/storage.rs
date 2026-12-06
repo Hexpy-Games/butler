@@ -34,6 +34,7 @@ mod repository;
 mod runtime_owner;
 mod schema;
 mod stop;
+pub use stop::stop_within;
 mod subsession_result;
 mod subsessions;
 pub(crate) use subsessions::direction_turn_id;

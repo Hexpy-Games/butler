@@ -17,8 +17,13 @@ pub(super) async fn execute(
     action: &str,
     input: Value,
 ) -> Result<Value, GatewayApplicationError> {
-    delete::replay_deletes(app).await?;
     let chat = field(&input, "session_id")?;
+    let stopped = if user_click(action, &input) {
+        app.current_stop(&chat).await?
+    } else {
+        None
+    };
+    delete::replay_deletes(app).await?;
     let session = app.runtime_hint(&chat).await?;
     let action = match action {
         "queue_get" => "get",
@@ -52,6 +57,10 @@ pub(super) async fn execute(
             })
             .await?
     };
+    // The operation committed. A Stop pressed after this click arrived has another id and stands.
+    if let Some(stop) = stopped {
+        app.release_stop(&chat, stop).await?;
+    }
     let mut result = result;
     app.storage
         .read(move |db| {
@@ -61,6 +70,12 @@ pub(super) async fn execute(
         .await
         .map_err(app_error)
 }
+/// Routes only the App's own buttons reach; the model's tool uses the base route.
+fn user_click(action: &str, input: &Value) -> bool {
+    matches!(action, "queue_hold" | "queue_take")
+        || action == "queue_edit" && input.get("arguments").unwrap_or(input)["op"] == "start_now"
+}
+
 async fn validate(
     app: &AppApplication,
     chat: &str,

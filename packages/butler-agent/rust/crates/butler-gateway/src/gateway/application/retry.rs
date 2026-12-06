@@ -7,6 +7,7 @@ pub(super) use fresh::consume_fresh_retry;
 #[cfg(test)]
 pub(in crate::gateway::application) use source::RUNTIME_FAULT_SQL;
 
+use crate::gateway::InputOrigin;
 use rusqlite::{Connection, params};
 use serde_json::{Value, json};
 
@@ -189,6 +190,7 @@ impl AppApplication {
         };
         self.send_with_reused_attachments(
             SendMessageCommand {
+                origin: InputOrigin::User,
                 chat_id: source.chat_id,
                 request,
             },

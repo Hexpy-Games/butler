@@ -34,6 +34,7 @@ enum Command {
     Run {
         id: String,
         trigger: &'static str,
+        stop: Option<String>,
         reply: oneshot::Sender<Result<AutomationRunResult, GatewayApplicationError>>,
     },
     Due {
@@ -81,11 +82,13 @@ impl AutomationRunOwner {
         &self,
         id: String,
         trigger: &'static str,
+        stop: Option<String>,
     ) -> Result<AutomationRunResult, GatewayApplicationError> {
         let (reply_tx, reply_rx) = oneshot::channel();
         self.admit(Command::Run {
             id,
             trigger,
+            stop,
             reply: reply_tx,
         })
         .await?;
@@ -146,9 +149,14 @@ async fn run(mut receiver: mpsc::Receiver<Command>) {
                     };
                     let _ = reply.send(result);
                 }
-                Command::Run { id, trigger, reply } => {
+                Command::Run {
+                    id,
+                    trigger,
+                    stop,
+                    reply,
+                } => {
                     let result = match app.as_ref() {
-                        Some(app) => app.execute_automation(id, trigger).await,
+                        Some(app) => app.execute_automation(id, trigger, stop).await,
                         None => Err(GatewayApplicationError::internal()),
                     };
                     let _ = reply.send(result);
