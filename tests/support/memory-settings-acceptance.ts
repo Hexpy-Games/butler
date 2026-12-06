@@ -153,7 +153,7 @@ export async function checkConsolidationControls(page: Page, locale: string, sta
   await fixture.finish(state === "consolidation-failed");
   await page.waitForFunction(() => !(document.querySelector('[data-setting-id="consolidation-run"] button') as HTMLButtonElement)?.disabled);
   assert(fixture.counts().reads > reads, "event refreshes consolidation status");
-  assert(!(await field.textContent())?.includes(copy.neverRun));
+  await field.getByText(copy.neverRun, { exact: true }).waitFor({ state: "detached" });
   if (state === "consolidation-scheduled") {
     assert.equal(await page.getByText(copy.consolidationDone, { exact: true }).count(), 0, "scheduled result is silent");
     assert.equal(fixture.counts().posts, 0);
