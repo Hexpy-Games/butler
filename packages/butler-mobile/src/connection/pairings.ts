@@ -2,7 +2,7 @@ export const PUSH_KINDS = ["needs_input", "done", "failed", "schedule_blocked"] 
 export type PushKind = (typeof PUSH_KINDS)[number];
 
 export type Pairing = {
-  addresses: string[]; // LAN first; when tunnelId is set, the last entry is the relay address "<base>/v1/tunnel/<id>"
+  addresses: string[]; // Direct addresses first; when tunnelId is set, the last entry is the relay address "<base>/v1/tunnel/<id>"
   butlerId: string; deviceId: string; deviceToken: string; computerName?: string;
   pushEnabled?: boolean; pushKinds?: PushKind[];
   tunnelId?: string; desktopStatic?: string; noiseStatic?: string; // all three or none; noiseStatic = SecureStore key of the phone private key
@@ -86,6 +86,11 @@ export function createPairingStore(kv: KeyValueStore) {
       const key = pairingKey(butlerId);
       const pairing = readPairing(await kv.get(key));
       if (pairing) await kv.set(key, JSON.stringify({ ...pairing, ...patch }));
+    },
+    async setAddresses(butlerId: string, addresses: string[]): Promise<void> {
+      const key = pairingKey(butlerId);
+      const pairing = readPairing(await kv.get(key));
+      if (pairing) await kv.set(key, JSON.stringify({ ...pairing, addresses }));
     },
     async clear(butlerId: string): Promise<void> {
       await kv.remove(noiseKeyName(butlerId));

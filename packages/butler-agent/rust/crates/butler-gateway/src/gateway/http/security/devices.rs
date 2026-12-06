@@ -1,5 +1,6 @@
 //! Loaded once, write-through credentials; one-shot expiry after authentication.
 use super::super::HttpError;
+use super::invites::InviteRegistry;
 use crate::gateway::{
     DeviceKind, GatewayApplication, PairedDevice,
     crypto::{constant_time_eq, random_bytes},
@@ -45,6 +46,7 @@ struct Entry {
 
 pub(in crate::gateway::http) struct DeviceRegistry {
     application: Arc<dyn GatewayApplication>,
+    invites: InviteRegistry,
     entries: RwLock<Arc<HashMap<String, Arc<Entry>>>>,
     changes: tokio::sync::Mutex<()>,
     shutdown: CancellationToken,
@@ -85,6 +87,7 @@ impl DeviceRegistry {
             .collect();
         let suffix = port.map_or_else(String::new, |port| format!("_{port}"));
         Ok(Self {
+            invites: InviteRegistry::new(application.clone()),
             application,
             entries: RwLock::new(Arc::new(entries)),
             changes: tokio::sync::Mutex::new(()),
@@ -101,7 +104,11 @@ impl DeviceRegistry {
         &self.butler_id
     }
 
-    fn now(&self) -> u64 {
+    pub(in crate::gateway::http) fn invites(&self) -> &InviteRegistry {
+        &self.invites
+    }
+
+    pub(in crate::gateway::http) fn now(&self) -> u64 {
         let now = super::unix_seconds(std::time::SystemTime::now());
         #[cfg(feature = "e2e-fixtures")]
         let now = now.saturating_add(self.clock_offset.load(Ordering::Relaxed));

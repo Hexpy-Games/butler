@@ -119,6 +119,20 @@ fn complete(
         };
         db.execute(revoke, [chrono::Utc::now().timestamp_millis()])
             .map_err(io::Error::other)?;
+        let has_invites: bool = db
+            .query_row(
+                "SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'pairing_invites')",
+                [],
+                |row| row.get(0),
+            )
+            .map_err(io::Error::other)?;
+        if has_invites {
+            db.execute(
+                "UPDATE pairing_invites SET revoked_at = ?1 WHERE revoked_at IS NULL",
+                [chrono::Utc::now().timestamp()],
+            )
+            .map_err(io::Error::other)?;
+        }
     }
     if let Some(path) = graph_path(root)?
         && path.try_exists()?

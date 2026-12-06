@@ -66,6 +66,13 @@ pub(super) const ROUTES: &[Entry] = &[
         false
     ),
     route!(
+        "remote.invite",
+        "butler remote invite [--uses N] [--days D] | --list | --revoke ID",
+        "초대 코드를 만듭니다. / Create an invite code.",
+        "core",
+        false
+    ),
+    route!(
         "remote.devices",
         "butler remote devices [--json] [--revoke ID|--revoke-all]",
         "연결된 기기를 관리합니다. / Manage paired devices.",
