@@ -215,9 +215,9 @@ async fn auto_01_cli_runs_an_app_automation() -> Result<(), HarnessError> {
     s.finish().await
 }
 
-/// AUTO-03 — A schedule whose target chat was deleted reports no target title.
+/// AUTO-03 — Permanently deleting a chat deletes its schedules.
 #[tokio::test]
-async fn auto_03_deleted_target_has_no_label() -> Result<(), HarnessError> {
+async fn auto_03_permanently_deleting_a_chat_deletes_its_schedules() -> Result<(), HarnessError> {
     butler_e2e::gate!();
     let s = Setup::new("AUTO-03")?.start().await?;
     let session = s.gw.post("/sessions", json!({"kind": "chat"})).await?;
@@ -243,7 +243,9 @@ async fn auto_03_deleted_target_has_no_label() -> Result<(), HarnessError> {
         s.gw.delete(&format!("/sessions/{chat}?permanent=true"))
             .await?;
     assert_eq!(deleted.status, 200, "{}", deleted.text);
-    let summary = listed(&s, id).await?.expect("automation still listed");
-    assert_eq!(summary.get("target_label"), Some(&Value::Null), "{summary}");
+    assert!(
+        listed(&s, id).await?.is_none(),
+        "schedule outlived its permanently deleted chat"
+    );
     s.finish().await
 }
