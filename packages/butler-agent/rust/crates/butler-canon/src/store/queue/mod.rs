@@ -141,6 +141,14 @@ pub fn running(db: &Connection) -> Result<Value> {
     Ok(json!(rows(db, sql::RUNNING, [])?))
 }
 
+/// The queue row a step intent started, if it is still there.
+pub fn step(db: &Connection, op: &str) -> Result<Value> {
+    Ok(rows(db, sql::STEP, [op])?
+        .into_iter()
+        .next()
+        .unwrap_or(Value::Null))
+}
+
 /// Queue intents preserve transaction insertion order, including bundle order.
 pub fn pending(db: &Connection, after: i64) -> Result<Vec<Value>> {
     rows(db, sql::PENDING, [after])

@@ -158,3 +158,103 @@ pub(in crate::gateway::application) async fn delivery_failed(
     }
     Ok(())
 }
+
+async fn step_call(
+    app: &AppApplication,
+    action: &str,
+    input: Value,
+) -> Result<Value, GatewayApplicationError> {
+    app.dependencies
+        .canon
+        .canon_operation(AppCanonOperation::Queue {
+            session_id: String::new(),
+            action: action.into(),
+            input,
+        })
+        .await
+}
+
+/// The step intent behind a queue row, if it is a step's message.
+async fn step_of(
+    app: &AppApplication,
+    queued: String,
+) -> Result<Option<String>, GatewayApplicationError> {
+    app.storage
+        .read(move |db| {
+            db.query_row(
+                "SELECT i.source_key FROM session_queued_messages q JOIN app_initiated_messages i ON i.chat_id=q.chat_id AND i.message_id=q.client_message_id WHERE q.id=?1 AND i.kind='canon_step'",
+                [queued],
+                |r| r.get::<_, String>(0),
+            )
+            .optional()
+            .map_err(AppStorageError::sqlite)
+        })
+        .await
+        .map_err(app_error)
+}
+
+/// False when Canon withdrew the step: it must not start. Other messages are always admitted.
+pub(in crate::gateway::application) async fn admit(
+    app: &AppApplication,
+    queued: &str,
+    turn: &str,
+) -> Result<bool, GatewayApplicationError> {
+    let Some(op) = step_of(app, queued.to_owned()).await? else {
+        return Ok(true);
+    };
+    let admitted = step_call(app, "admit", json!({"op_id":op,"turn_id":turn})).await?;
+    Ok(admitted == true)
+}
+
+/// Clears exactly this admission; a newer one stays.
+async fn unadmit(
+    app: &AppApplication,
+    op: &str,
+    turn: Option<&str>,
+) -> Result<(), GatewayApplicationError> {
+    step_call(app, "unadmit", json!({"op_id":op,"turn_id":turn})).await?;
+    Ok(())
+}
+
+/// A step is waiting only where no Turn exists; what cannot be checked stays started.
+pub(in crate::gateway::application) async fn recover_admissions(
+    app: &AppApplication,
+) -> Result<(), GatewayApplicationError> {
+    if app.dependencies.canon.changes().is_none() {
+        return Ok(());
+    }
+    let running = step_call(app, "running", json!({})).await?;
+    for item in running.as_array().into_iter().flatten() {
+        if let Err(error) = recover_admission(app, item).await {
+            tracing::error!(op_id = %item["step_op_id"], %error, "Canon step admission was not recovered");
+        }
+    }
+    Ok(())
+}
+
+async fn recover_admission(
+    app: &AppApplication,
+    item: &Value,
+) -> Result<(), GatewayApplicationError> {
+    let op = field(item, "step_op_id")?;
+    let step = step_call(app, "step", json!({"op_id":&op})).await?;
+    let admission = step["admission"].as_str();
+    let key = op.clone();
+    let turn = app
+        .storage
+        .read(move |db| {
+            db.query_row(
+                "SELECT t.id FROM app_initiated_messages i JOIN turns t ON t.user_message_id=i.message_id WHERE i.source_key=?1 AND i.kind='canon_step'",
+                [key],
+                |r| r.get::<_, String>(0),
+            )
+            .optional()
+            .map_err(AppStorageError::sqlite)
+        })
+        .await
+        .map_err(app_error)?;
+    if turn.is_none() && admission != Some(op.as_str()) {
+        unadmit(app, &op, admission).await?;
+    }
+    Ok(())
+}

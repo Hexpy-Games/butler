@@ -211,6 +211,9 @@ pub fn set_label(
     event(tx, ctx, "work", id, expected_revision + 1, "label")?;
     if old["canon_status"] != label.as_str() {
         activity::status(tx, ctx, id, text(&old, "canon_status")?, label.as_str())?;
+        if matches!(label, CanonStatus::Done | CanonStatus::Cancelled) {
+            queue::engine::epic_finished(tx, ctx, id)?;
+        }
     }
     read_work(tx, id)
 }

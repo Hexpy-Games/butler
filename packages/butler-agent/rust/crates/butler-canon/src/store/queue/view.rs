@@ -28,6 +28,9 @@ pub fn view(db: &Connection, session: &str, views: &runtime::ProjectViews) -> Re
                         entry[key] = item[key].clone();
                     }
                 }
+                if engine::posted(item) {
+                    entry["waiting_to_start"] = json!(true);
+                }
                 output_items.push(entry);
             }
             steps.push(json!({"index":step.index,"items":output_items}));

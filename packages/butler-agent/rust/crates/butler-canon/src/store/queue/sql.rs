@@ -14,7 +14,7 @@ pub const REMOVE: &str =
     "UPDATE canon_session_queue SET state='removed' WHERE session_id=?1 AND epic_id=?2";
 pub const DETACH: &str = "UPDATE canon_session_queue SET chain_id=?3,step_index=0,stack_position=0,origin='detach',state='waiting',hold_reason=NULL,held_by_epic_id=NULL,decision=NULL,decided_at=NULL,question_message_id=NULL,step_op_id=NULL,started_at=NULL,btcc_work_id=NULL,result_reported_at=NULL,turn_ended_at=NULL,step_turn_id=NULL WHERE session_id=?1 AND epic_id=?2";
 pub const HOLD_SUCCESSORS: &str = "UPDATE canon_session_queue SET state='held',hold_reason='predecessor_failed',held_by_epic_id=?3 WHERE session_id=?1 AND chain_id=?2 AND step_index>?4 AND state='waiting'";
-pub const START: &str = "UPDATE canon_session_queue SET state='running',started_at=?3,step_op_id=?4,turn_ended_at=NULL,step_turn_id=NULL WHERE session_id=?1 AND epic_id=?2 AND state='waiting'";
+pub const START: &str = "UPDATE canon_session_queue SET state='running',started_at=?3,step_op_id=?4,turn_ended_at=NULL,step_turn_id=NULL,admission=?4 WHERE session_id=?1 AND epic_id=?2 AND state='waiting'";
 pub const OWNER: &str =
     "SELECT * FROM canon_session_queue WHERE epic_id=?1 AND state IN ('waiting','running','held')";
 pub const DONE: &str = "UPDATE canon_session_queue SET state='done',btcc_work_id=?3,result_reported_at=?4 WHERE session_id=?1 AND epic_id=?2";

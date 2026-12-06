@@ -9,7 +9,7 @@ import { join, resolve } from "node:path";
 import type { Page } from "playwright";
 import { createNativeAppServer } from "../support/native-app-server.ts";
 import { launchSmokeBrowser, runSmokeCases } from "../support/smoke-browser.ts";
-import { apiOrderEdit, installOrderPage, orderChat, orderItems, orderShape, readOrder, requestOrder, seedOrderPlan, stopOrderTurn, waitOrder } from "../support/session-order-fixtures.ts";
+import { apiOrderEdit, installOrderPage, orderChat, orderItems, orderShape, postOrder, readOrder, requestOrder, seedOrderPlan, stopOrderTurn, waitOrder } from "../support/session-order-fixtures.ts";
 import { getAppCopy } from "../../packages/butler-i18n/src/index.ts";
 import type { CanonQueueEdit, CanonQueueView } from "../../packages/butler-protocol/src/canon-queue-contracts.ts";
 import { formatClips, probeFocusRing } from "../support/focus-ring-clipping.ts";
@@ -43,6 +43,7 @@ try {
     wallpaper: { source: { kind: "none" } } }) });
   await singleStep();
   if (!baseline) await completedPrefixDrop(host, open, info, keyboardEdit, shot);
+  if (!baseline) await waitingStep();
   if (!baseline && device === "desktop") await liveStepSurfaces(host, id => open(id, 2), info, shot, crop, copy.space.attention, UNGATED_REPLY);
   if (!baseline && device === "desktop") await unfinishedStepCard(host, id => open(id, 2), shot, UNGATED_REPLY);
   const plain = await orderChat(host, "진행 순서 확인");
@@ -95,6 +96,29 @@ async function singleStep() {
   await info(page);
   if (!baseline) { await section(page).waitFor(); assert.equal(await section(page).locator("[data-step-items]").count(), 1); }
   await shot(page, "single-start-now");
+  await assertNoCanonInstructions(page);
+  await page.unrouteAll({ behavior: "wait" });
+  await page.close();
+}
+async function waitingStep() {
+  const id = await orderChat(host, "기다리는 과제");
+  await host.api("/messages", postOrder({ chat_id: id, text: "자료를 확인해 주세요.", client_message_id: crypto.randomUUID() }));
+  await stopOrderTurn(host, id);
+  const { epics } = await seedOrderPlan(host, 1);
+  const epic = epics[0]!;
+  await requestOrder(host, id, { op: "start_now", epic_id: epic.id });
+  await waitOrder(host, id, view => orderItems(view).some(item => item.waiting_to_start));
+  const page = await open(id);
+  await info(page);
+  const row = section(page).locator(`[data-step-item="${epic.id}"]`);
+  await row.getByText("1", { exact: true }).waitFor();
+  assert.equal(await row.getByText(c.status.running, { exact: true }).count(), 0, "a waiting step is not running");
+  assert.equal(await grip(page, epic.id).count(), 0, "a waiting step stays pinned");
+  await section(page).getByRole("button", { name: c.menu(epic.title), exact: true }).click();
+  await page.getByRole("menuitem", { name: c.remove, exact: true }).waitFor();
+  assert.equal(await page.getByRole("menuitem").count(), 1, "only remove is offered");
+  await shot(page, "waiting-step");
+  await page.keyboard.press("Escape");
   await assertNoCanonInstructions(page);
   await page.unrouteAll({ behavior: "wait" });
   await page.close();

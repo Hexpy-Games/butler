@@ -728,7 +728,9 @@ const butlerApp = Object.freeze({
     return requestJson(route.pathname + route.search, { method, ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
   },
   history: ({ path, method = "GET", body }) => {
-    if (!/^\/browser-history(?:\/(?:search|suggestions|delete|delete-url|clear))?(?:\?|$)/u.test(path)) throw new Error("invalid_history_route");
+    const existing = /^\/browser-history(?:\/(?:search|suggestions|delete|delete-url|clear))?(?:\?|$)/u;
+    const startPage = /^\/browser-history\/(?:frequent|recent-pages|found)(?:\?.*)?$/u;
+    if (!existing.test(path) && !(method === "GET" && startPage.test(path))) throw new Error("invalid_history_route");
     return requestJson(path, { method, ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
   },
   listLibrary: (input = {}) => requestJson(`/library?${new URLSearchParams(input)}`),

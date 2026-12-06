@@ -15,7 +15,7 @@ export function StepOrderSection({ order }: { order: ReturnType<typeof useSessio
   });
   const renderItem = (item: OrderItem, place: StepSortableRowContext) => {
     const epic = item.epic;
-    const status = epic.hold_reason && epic.state === "running" ? "failed" : epic.state;
+    const status = epic.waiting_to_start ? "waiting" : epic.hold_reason && epic.state === "running" ? "failed" : epic.state;
     const previous = chains.find(chain => chain.id === place.chainId)?.steps[place.stepIndex - 1];
     const after = previous && (previous.length > 1 ? copy.afterStack(previous[0]!.label, previous.length - 1) : copy.after(previous[0]!.label));
     const progress = epic.progress;
@@ -28,9 +28,9 @@ export function StepOrderSection({ order }: { order: ReturnType<typeof useSessio
       title: item.label, meta: status === "waiting" || status === "held" ? undefined : epic.hold_reason === "step_unfinished" && status === "failed" ? copy.status.unfinished : copy.status[status],
       more: place.count > 1 && !place.expanded ? copy.more(place.count - 1) : undefined,
       caption: place.lifted && place.outcome ? (place.outcome === "join" ? copy.join : copy.newStep) : caption,
-      trailing: item.pinned || order.busy ? undefined : <OverflowActionMenu label={copy.menu(item.label)} items={[
-        { icon: <Play size="sm" />, label: copy.startNow, onSelect: () => { void order.edit({ action: "startNow", epicId: item.id }); } },
-        ...(place.count > 1 ? [{ icon: <Blocks size="sm" />, label: copy.unstack, onSelect: () => { void order.edit({ action: "unstack", epicId: item.id }); } }] : []),
+      trailing: order.busy || (item.pinned && !epic.waiting_to_start) ? undefined : <OverflowActionMenu label={copy.menu(item.label)} items={[
+        ...(!epic.waiting_to_start ? [{ icon: <Play size="sm" />, label: copy.startNow, onSelect: () => { void order.edit({ action: "startNow", epicId: item.id }); } }] : []),
+        ...(!epic.waiting_to_start && place.count > 1 ? [{ icon: <Blocks size="sm" />, label: copy.unstack, onSelect: () => { void order.edit({ action: "unstack", epicId: item.id }); } }] : []),
         { icon: <Trash2 size="sm" />, label: copy.remove, variant: "destructive", onSelect: () => { void order.edit({ action: "remove", epicId: item.id }); } },
       ]} />,
     };

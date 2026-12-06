@@ -31,6 +31,7 @@ mod take_recovery;
 mod taking;
 pub(crate) mod unfinished;
 mod visibility;
+mod waiting_step;
 use butler_e2e::e2e::HarnessError;
 use fixture::*;
 use serde_json::json;
