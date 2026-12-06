@@ -29,9 +29,6 @@ outputs:
   ui:
     description: Selected ui inputs
     value: ${{ steps.paths.outputs.ui }}
-  site:
-    description: Selected site inputs
-    value: ${{ steps.paths.outputs.site }}
   ds:
     description: Selected ds inputs
     value: ${{ steps.paths.outputs.ds }}

@@ -31,9 +31,6 @@ on:
       ui:
         description: Selected ui inputs
         value: ${{ jobs.paths.outputs.ui }}
-      site:
-        description: Selected site inputs
-        value: ${{ jobs.paths.outputs.site }}
       ds:
         description: Selected ds inputs
         value: ${{ jobs.paths.outputs.ds }}
@@ -82,7 +79,6 @@ jobs:
       shell: ${{ steps.paths.outputs.shell }}
       rust: ${{ steps.paths.outputs.rust }}
       ui: ${{ steps.paths.outputs.ui }}
-      site: ${{ steps.paths.outputs.site }}
       ds: ${{ steps.paths.outputs.ds }}
       package: ${{ steps.paths.outputs.package }}
       install: ${{ steps.paths.outputs.install }}

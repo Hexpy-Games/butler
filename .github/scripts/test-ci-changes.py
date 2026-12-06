@@ -22,16 +22,16 @@ class Paths(unittest.TestCase):
     # test-category: pure-logic
     def test_responsible_jobs_and_workflow_fail_closed(self):
         cases = {
-            'packages/butler-app/client/ui/src/app.tsx': {'ui', 'site', 'ds'},
-            'packages/butler-i18n/src/locale.ts': {'ui', 'site', 'ds', 'mobile'},
+            'packages/butler-app/client/ui/src/app.tsx': {'ui', 'ds'},
+            'packages/butler-i18n/src/locale.ts': {'ui', 'ds', 'mobile'},
             'packages/butler-protocol/src/index.ts': {'ui', 'ds', 'mobile'},
             'packages/project-ledger/src/index.ts': {'ui', 'ds'},
             'packages/butler-mobile/src/connection/probe.ts': {'mobile'},
             'packages/butler-mobile/bun.lock': {'mobile'},
-            'packages/butler-app/client/ui/src/libs/design-system/tokens.css': {'ui', 'site', 'ds', 'mobile'},
+            'packages/butler-app/client/ui/src/libs/design-system/tokens.css': {'ui', 'ds', 'mobile'},
             'packages/butler-shell/tools/ds-tokens/src/mobile.rs': {'shell', 'mobile'},
-            'bun.lock': {'ui', 'site', 'ds', 'licenses', 'signing'},
-            'bun.lockb': {'ui', 'site', 'ds', 'licenses', 'signing'},
+            'bun.lock': {'ui', 'ds', 'licenses', 'signing'},
+            'bun.lockb': {'ui', 'ds', 'licenses', 'signing'},
             'packages/butler-agent/rust/crates/butler-core/src/lib.rs': {'rust', 'package', 'install', 'linux-package'},
             'packages/butler-agent/rust/Cargo.lock': {'rust', 'package', 'install', 'linux-package', 'licenses'},
             'Cargo.toml': {'rust', 'package', 'install', 'linux-package', 'licenses'},
@@ -39,7 +39,6 @@ class Paths(unittest.TestCase):
             'new-crate/Cargo.lock': {'rust', 'package', 'install', 'linux-package', 'licenses'},
             'packages/butler-app/client/electron/src/main.ts': {'rust', 'ui', 'ds', 'package', 'install', 'linux-package', 'signing'},
             'deploy/install.sh': {'package', 'install', 'linux-package'},
-            'packages/butler-site/src/pages/index.astro': {'site'},
             'README.md': set(),
             'packages/butler-agent/rust/docs/install-layout.md': set(),
             'packages/butler-agent/resources/skills/status/SKILL.md': {'rust', 'package', 'install', 'linux-package'},
@@ -318,7 +317,7 @@ class Trust(unittest.TestCase):
         groups = json.loads(re.search(r"groups: '([^']+)'", workflow).group(1))
         # Evaluate the actual gate's selection policy, without its result loop.
         policy = (ROOT / 'check-gate.py').read_text().split("for name, enabled in selected.items():")[0]
-        flags = ['rust', 'package', 'install', 'linux-package', 'ui', 'site', 'ds', 'mobile', 'licenses', 'signing']
+        flags = ['rust', 'package', 'install', 'linux-package', 'ui', 'ds', 'mobile', 'licenses', 'signing']
         for values in itertools.product(['false', 'true'], repeat=len(flags)):
             outputs = dict(zip(flags, values), tier='smoke', workflows='true')
             outputs['jobs'] = json.dumps(changes.rust_jobs(outputs, 'pull_request') | {'lint': True})
