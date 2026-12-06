@@ -1496,6 +1496,9 @@ const butlerApp = Object.freeze({
   listPairedDevices: () => requestSecurity("listPairedDevices"),
   revokePairedDevice: ({ deviceId } = {}) => requestSecurity("revokePairedDevice", { deviceId }),
   revokeAllPairedDevices: () => requestSecurity("revokeAllPairedDevices"),
+  createPairingInvite: (request) => requestSecurity("createPairingInvite", { payload: request ?? {} }),
+  listPairingInvites: () => requestSecurity("listPairingInvites"),
+  revokePairingInvite: ({ id } = {}) => requestSecurity("revokePairingInvite", { id }),
   // Sign-ins and browser import (host only). A password typed here goes to main,
   // then to the Agent's keychain store; no route ever answers one.
   listPlugins: () => requestSecurity("listPlugins"),

@@ -4,11 +4,12 @@ import { Button, ButtonContainer, QrCode, SettingsField, SettingsSection, Stack,
 import { pairingLink } from "./pairingLink";
 import type { usePairingSession } from "./usePairingSession";
 
-export function securityPairingSection({ disabled, addresses, pairing, tunnel }: {
+export function securityPairingSection({ disabled, addresses, pairing, tunnel, onInvite }: {
   disabled: boolean;
   addresses: readonly string[];
   pairing: ReturnType<typeof usePairingSession>;
   tunnel: SecurityView["tunnel"];
+  onInvite: () => void;
 }) {
   const copy = appCopy.settings.security;
   const unavailable = disabled || pairing.busy || Boolean(pairing.code);
@@ -54,13 +55,18 @@ export function securityPairingSection({ disabled, addresses, pairing, tunnel }:
           {pairing.invalidated && <Typo.Caption tone="secondary">{copy.invalidated}</Typo.Caption>}
           {pairing.rejected && <Typo.Caption tone="secondary">{copy.rejected}</Typo.Caption>}
           {pairing.paired && <Typo.Caption tone="success" role="status">{copy.paired}</Typo.Caption>}
-          {!digits && !pairing.request && (
-            <Tooltip label={unavailable ? copy.working : copy.createCode}>
-              <Button size="sm" variant="outline" disabled={unavailable} onClick={() => void pairing.issue()}>
-                {copy.createCode}
-              </Button>
+          <ButtonContainer size="sm">
+            {!digits && !pairing.request && (
+              <Tooltip label={unavailable ? copy.working : copy.createCode}>
+                <Button size="sm" variant="outline" disabled={unavailable} onClick={() => void pairing.issue()}>
+                  {copy.createCode}
+                </Button>
+              </Tooltip>
+            )}
+            <Tooltip label={disabled ? copy.working : copy.createInvite}>
+              <Button size="sm" variant="outline" disabled={disabled} onClick={onInvite}>{copy.createInvite}</Button>
             </Tooltip>
-          )}
+          </ButtonContainer>
         </Stack>
       )} />
     </SettingsSection>

@@ -2129,6 +2129,18 @@ export interface AppCopy {
       revokeAllTitle: string;
       revokeAllConfirm: string;
       revokeFailed: string;
+      createInvite: string;
+      invites: string;
+      inviteUses: string;
+      inviteDays: string;
+      inviteUsesOption: (n: number) => string;
+      inviteDaysOption: (n: number) => string;
+      inviteUsesLeft: (n: number) => string;
+      inviteExpires: (date: string) => string;
+      copyInvite: string;
+      revokeInvite: (date: string) => string;
+      inviteFailed: string;
+      inviteRevokeFailed: string;
       hostOnly: string;
       /** 403 admin_credential_required: this computer, but the app's admin credential is missing. */
       adminRequired: string;

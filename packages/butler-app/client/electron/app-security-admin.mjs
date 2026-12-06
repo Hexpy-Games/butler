@@ -38,6 +38,9 @@ const SECURITY_ROUTES = Object.freeze({
   listPairedDevices: { method: "GET", path: "/security/devices" },
   revokePairedDevice: { method: "DELETE", path: "/security/devices", device: true },
   revokeAllPairedDevices: { method: "DELETE", path: "/security/devices" },
+  createPairingInvite: { method: "POST", path: "/security/invites", payload: true },
+  listPairingInvites: { method: "GET", path: "/security/invites" },
+  revokePairingInvite: { method: "DELETE", path: "/security/invites", entry: true },
   rotateConnectionCode: { method: "POST", path: "/security/connection-code/rotate" },
   // PATCH /settings only when it carries `security`; other settings go
   // through the preload as before.

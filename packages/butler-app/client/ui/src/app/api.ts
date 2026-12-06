@@ -627,6 +627,10 @@ async function bridgeRequest<T>(bridge: ButlerAppBridge, path: string, options: 
     const action = method === "GET" ? "listPairedDevices" : "revokeAllPairedDevices";
     return unwrapBridgeResult<T>(await callBridge<BridgeResult<T> | T>(bridge, action));
   }
+  if (url.pathname === "/security/invites" && (method === "GET" || method === "POST")) {
+    const action = method === "GET" ? "listPairingInvites" : "createPairingInvite";
+    return unwrapBridgeResult<T>(await callBridge<BridgeResult<T> | T>(bridge, action, method === "POST" ? parseBody(options.body) : undefined));
+  }
   const connectors = connectorBridgeCall(method, `${url.pathname}${url.search}`, options.body);
   if (connectors) return unwrapBridgeResult<T>(await callBridge<BridgeResult<T> | T>(bridge, connectors.action, connectors.input));
   const signIns = signInBridgeCall(method, url.pathname, options.body);
@@ -637,6 +641,12 @@ async function bridgeRequest<T>(bridge: ButlerAppBridge, path: string, options: 
   if (method === "DELETE" && deviceMatch) {
     return unwrapBridgeResult<T>(await callBridge<BridgeResult<T> | T>(bridge, "revokePairedDevice", {
       deviceId: decodeURIComponent(deviceMatch[1]!),
+    }));
+  }
+  const inviteMatch = url.pathname.match(/^\/security\/invites\/([^/]+)$/u);
+  if (method === "DELETE" && inviteMatch) {
+    return unwrapBridgeResult<T>(await callBridge<BridgeResult<T> | T>(bridge, "revokePairingInvite", {
+      id: decodeURIComponent(inviteMatch[1]!),
     }));
   }
   if (method === "GET" && url.pathname === "/command-palette") {

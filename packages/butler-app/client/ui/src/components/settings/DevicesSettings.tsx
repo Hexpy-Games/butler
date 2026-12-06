@@ -3,11 +3,14 @@ import { appCopy, useAppLocale } from "@/app/copy.ts";
 import { DisclosureRow, SettingsField, SettingsFieldGroup, Stack } from "@/butler-ds";
 import { SettingsPage, SettingsSection } from "./SettingsFormComponents";
 import { SecurityAllowedHostsField } from "./SecurityAllowedHostsField";
+import { SecurityInviteDialog } from "./SecurityInviteDialog";
+import { securityInvitesSection } from "./SecurityInvitesSection";
 import { securityPairingSection } from "./SecurityPairingSection";
 import { securityDevicesSection } from "./SecurityDevicesSection";
 import { SecurityRemoteAccessFields } from "./SecurityRemoteAccessFields";
 import { useMinuteClock } from "@/app/space/minute-clock.ts";
 import { usePairedDevices } from "./usePairedDevices";
+import { usePairingInvites } from "./usePairingInvites";
 import { usePairingSession } from "./usePairingSession";
 import { useSecuritySettings } from "./useSecuritySettings";
 
@@ -20,9 +23,11 @@ export const DevicesSettings = memo(function DevicesSettings() {
   const { view, load, busy } = security;
   const refused = load === "host-only" || load === "admin-required" || load === "error";
   const remoteEnabled = !refused && Boolean(view?.remote_access_enabled);
-  const pairingEnabled = remoteEnabled || Boolean(view?.tunnel?.enabled);
+  const pairingEnabled = remoteEnabled || Boolean(view?.tunnel?.enabled) || (!refused && (view?.allowed_hosts.length ?? 0) > 0);
   const pairing = usePairingSession(pairingEnabled);
   const devices = usePairedDevices(pairingEnabled);
+  const invites = usePairingInvites(pairingEnabled);
+  const [inviteOpen, setInviteOpen] = useState(false);
   const now = useMinuteClock(pairingEnabled && devices.devices.length > 0);
   const panelId = useId();
   const hintId = useId();
@@ -61,8 +66,10 @@ export const DevicesSettings = memo(function DevicesSettings() {
       </SettingsSection>
       {view && pairingEnabled && (
         <>
-          {securityPairingSection({ disabled: busy !== null, addresses: view.lan_urls, pairing, tunnel: view.tunnel })}
+          {securityPairingSection({ disabled: busy !== null, addresses: view.lan_urls, pairing, tunnel: view.tunnel, onInvite: () => setInviteOpen(true) })}
+          {securityInvitesSection({ disabled: busy !== null, invites })}
           {securityDevicesSection({ disabled: busy !== null, devices, now })}
+          <SecurityInviteDialog open={inviteOpen} onOpenChange={setInviteOpen} invites={invites} />
         </>
       )}
       {view && securityAdvancedSection({
