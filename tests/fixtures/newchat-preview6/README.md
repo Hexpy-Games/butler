@@ -14,7 +14,7 @@ owner-approved text contrast of #1239 (`e60ee7b93`, DS-Approved 2026-10-18):
 light `--neutral-light-text-secondary` #696d73 → #52565a changes the moment
 pill, ordinal and description colors in the four light cases. Dark cases and
 all geometry are unchanged (0px delta).
-The four 375 cases were re-captured at `fd332cd25` for the owner-approved
+The four 375 cases were re-captured on Windows at `fd332cd25` for the owner-approved
 mobile body type of PR 2427 (`b4f5346fd`, DS-approved): 375px body text is
 17px / 26px (was 16 / 24), so the cards are 160px tall (was 156). The 1280
 cases are unchanged.
