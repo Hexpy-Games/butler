@@ -16,7 +16,7 @@ test("parsePairLink", () => {
   const origin = "http://192.0.2.5:18765";
   const second = "http://192.0.2.6:18765";
   const code = "12345678";
-  const prod = "https://api.butler.hexpy.games/v1/tunnel/" + t;
+  const prod = "https://api.butler-agent.com/v1/tunnel/" + t;
   const dev = "https://butler-cloud-api-dev.hexpy-dev.workers.dev";
   const cases: [PairLinkParams, PairLink | null][] = [
     [{}, null],
@@ -194,7 +194,7 @@ test("Pairing records migrate from origin and keep the phone noise key with the 
   values.set("butler.pairing.b-1", JSON.stringify({ origin: lan, butlerId: "b-1", deviceId: "d1", deviceToken: "bdt_x.y", pushEnabled: true, pushKinds: ["done", "bogus"] }));
   const migrated: Pairing = { addresses: [lan], butlerId: "b-1", deviceId: "d1", deviceToken: "bdt_x.y", pushEnabled: true, pushKinds: ["done"] };
   expect(await store.loadActive()).toEqual(migrated);
-  const relayed = { ...migrated, addresses: [lan, `https://api.butler.hexpy.games/v1/tunnel/${t}`], tunnelId: t, desktopStatic: k, noiseStatic: noiseKeyName("b-1") };
+  const relayed = { ...migrated, addresses: [lan, `https://api.butler-agent.com/v1/tunnel/${t}`], tunnelId: t, desktopStatic: k, noiseStatic: noiseKeyName("b-1") };
   await store.save(relayed, "cHJpdmF0ZQ");
   expect(await store.loadActive()).toEqual(relayed);
   expect(await store.loadNoiseKey(relayed)).toBe("cHJpdmF0ZQ");
