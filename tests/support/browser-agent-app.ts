@@ -86,31 +86,37 @@ export async function browserAgentApp(evidence: string, stubToolCall: (request: 
       writeFileSync(join(evidence, `${name}-compositor.json`), JSON.stringify(compositor));
       if ((facts as { nativePixels?:{ blue:number } }).nativePixels?.blue) assert.ok(compositor.blue>0, "native page is present in the complete App window screenshot");
     };
-    // Resolves once box() gives the same non-null value across two frames (timers stand in for frames while the page is hidden).
-    const steady = (box: string, label: string) => waitBrowser(()=>page!.expression(`new Promise(done => {
+    // Two-frame sample (timers stand in for frames while the page is hidden). Scroll-driven animations follow the
+    // scroll position and never finish; only timed motion counts as moving.
+    const sample = (body: string) => page!.expression<string>(`new Promise(done => {
       const moving=node=>{for(let parent=node;parent;parent=parent.parentElement) if(parent.getAnimations().some(a=>a.playState==='running' && a.timeline instanceof DocumentTimeline && a.effect?.getComputedTiming().iterations!==Infinity)) return true;return false;};
-      const box=()=>{${box}};
+      const box=node=>node && !moving(node) ? JSON.stringify(node.getBoundingClientRect()) : null;
       const frame=next=>document.hidden ? setTimeout(next,16) : requestAnimationFrame(next);
-      const first=box();
-      frame(()=>frame(()=>done(first!==null && box()===first)));
-    })`), label);
+      const read=()=>{${body}};
+      const first=read();
+      frame(()=>frame(()=>done(read()===first ? first : "moving")));
+    })`);
     const click = async (name: string) => {
       await main(`${win}.webContents.focus()`);
       const target = `[...document.querySelectorAll('button,[role="button"]')].find(e=>(e.getAttribute('aria-label')||e.textContent)?.trim()===${JSON.stringify(name)})`;
-      const sidebar = `${target}?.closest('[data-test-class="app-sidebar"]')`;
-      const sidebarBox = `const s=${sidebar};return !s ? "none" : moving(s) ? null : JSON.stringify(s.getBoundingClientRect());`;
-      await steady(sidebarBox, "sidebar settled");
-      // A narrow window folds the sidebar while a pane is open; a user shows it with the sidebar toggle first.
-      const revealed = await page!.expression<boolean>(`(()=>{const r=${sidebar}?.getBoundingClientRect();return Boolean(r && (r.right<=0 || r.left>=innerWidth))})()`);
-      if (revealed) await page!.clickSelector('[data-test-class="chrome-floating-toggle-layer"] button');
-      // Scroll-driven animations follow the scroll position and never finish; only timed motion moves the target.
-      await steady(`const node=${target};
-        if(!node || node.disabled || node.getAttribute('aria-disabled')==='true' || moving(node)) return null;
-        const r=node.getBoundingClientRect();
-        return r.width>0 && r.left>=0 && r.right<=innerWidth ? [r.x,r.y,r.width,r.height].join() : null;`, `button ${name}`);
+      // A narrow window folds the sidebar while a pane is open; a user shows it with the sidebar toggle, again if it folds back.
+      let revealed = false, toggledAt = 0;
+      await waitBrowser(async () => {
+        const state = await sample(`const node=${target};
+          if(!node || node.disabled || node.getAttribute('aria-disabled')==='true') return "missing";
+          const sidebar=node.closest('[data-test-class="app-sidebar"]'), s=sidebar && JSON.parse(box(sidebar) ?? "null");
+          if(s && (s.right<=0 || s.left>=innerWidth)) return "folded";
+          const r=JSON.parse(box(node) ?? "null");
+          return r && r.width>0 && r.left>=0 && r.right<=innerWidth ? "ready:"+[r.x,r.y,r.width,r.height].join() : "moving";`);
+        if (state === "folded" && Date.now() - toggledAt > 1000) {
+          revealed = true; toggledAt = Date.now();
+          await page!.clickSelector('[data-test-class="chrome-floating-toggle-layer"] button');
+        }
+        return state.startsWith("ready:");
+      }, `button ${name}`);
       await page!.clickText(name, 'button,[role="button"]');
       // The shown sidebar docks or hides after the click; the shell settles before the next step, as a user would wait.
-      if (revealed) await steady(`return document.getAnimations().some(a=>a.playState==='running' && a.timeline instanceof DocumentTimeline && a.effect?.getComputedTiming().iterations!==Infinity) ? null : JSON.stringify(document.querySelector('[data-test-class="app-sidebar"]')?.getBoundingClientRect());`, "shell settled");
+      if (revealed) await waitBrowser(async () => !["moving", "busy"].includes(await sample(`return document.getAnimations().some(a=>a.playState==='running' && a.timeline instanceof DocumentTimeline && a.effect?.getComputedTiming().iterations!==Infinity) ? "busy" : JSON.stringify(document.querySelector('[data-test-class="app-sidebar"]')?.getBoundingClientRect());`)), "shell settled");
     };
     return { gateway, visionRequests: visionStub?.requests, page, main, detachMain, win, call, shot, click, stop, debug, lastMain: () => lastExpression };
   } catch (error) {
