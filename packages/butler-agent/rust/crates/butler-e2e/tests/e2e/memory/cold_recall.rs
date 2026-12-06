@@ -58,7 +58,7 @@ async fn first_recall_after_start_uses_vector_lane() -> Result<(), HarnessError>
         first_tool_ms < 5_000,
         "first recall exceeded 5 s: {first_tool_ms} ms"
     );
-    let logs = s.agent.logs();
+    let logs = s.agent.current_logs().await?;
     let load_ms = last_log_ms(&logs, "[embedding-worker] initialized load_ms=");
     let readiness_wait_ms = last_log_ms(&logs, "[memory-recall] readiness_wait_ms=");
     assert!(
