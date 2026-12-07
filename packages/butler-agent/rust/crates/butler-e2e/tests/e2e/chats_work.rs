@@ -104,6 +104,26 @@ pub(crate) async fn held(s: &Scenario, kind: &str, count: i64) -> Result<(), Har
     }
 }
 
+pub(crate) async fn result_delivered(s: &Scenario) -> Result<(), HarnessError> {
+    let deadline = Instant::now() + Duration::from_secs(30);
+    loop {
+        let delivered: bool = runtime(s)?.query_row(
+            "SELECT EXISTS(SELECT 1 FROM btcc_subsession_outbox WHERE status='delivered')",
+            [],
+            |r| r.get(0),
+        )?;
+        if delivered {
+            return Ok(());
+        }
+        assert!(
+            Instant::now() < deadline,
+            "result not delivered\n{}",
+            s.agent.logs()
+        );
+        tokio::time::sleep(Duration::from_millis(25)).await;
+    }
+}
+
 async fn completion(hold: &str, restart: bool) -> Result<(), HarnessError> {
     let (url, script, server) = stub::start(false, true).await?;
     let (mut s, address) = setup("SS6-WORK", &url).await?;
