@@ -1,3 +1,4 @@
+import { smokeCapture } from "./smoke-capture.ts";
 import { strict as assert } from "node:assert";
 import { join } from "node:path";
 import type { Locator, Page } from "playwright";
@@ -64,7 +65,7 @@ export async function captureRegistrationVariants(page: Page, server: NativeAppS
       await auditCanonCardFocus(page, changes);
       await auditCanonCardFocus(page, record);
     }
-    await page.screenshot({ path: join(shots, `${baseline ? "before" : "after"}-1440-${theme}-record-changes.png`) });
+    if (smokeCapture) await page.screenshot({ path: join(shots, `${baseline ? "before" : "after"}-1440-${theme}-record-changes.png`) });
   }
   if (!baseline) await assertLatestCanonState(page, server, changed.ask_id.slice("canon:".length));
 }

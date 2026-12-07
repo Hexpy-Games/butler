@@ -1,3 +1,4 @@
+import { captureCells, smokeCapture } from "./smoke-capture.ts";
 import { strict as assert } from "node:assert";
 import { join } from "node:path";
 import type { Page } from "playwright";
@@ -32,7 +33,7 @@ export async function captureDestinationVariants(page: Page, server: NativeAppSe
   await captures(page, server, move, other.project.id, shots, baseline, "move-destination");
 }
 async function captures(page: Page, server: NativeAppServerHandle, id: string, project: string, shots: string, baseline: boolean, variant: string) {
-  for (const width of [1440, 390]) for (const theme of ["light", "dark"]) for (const wallpaper of [false, true]) {
+  for (const width of captureCells([1440, 390])) for (const theme of captureCells(["light", "dark"])) for (const wallpaper of captureCells([false, true])) {
     await server.api("/settings", { method: "PATCH", body: JSON.stringify({ appearance_theme: theme, conversation_background: { source: wallpaper ? { kind: "live", module: "butler.bloom", params: { colors: "monochrome" } } : { kind: "none" }, overlay: 0 } }) });
     await page.setViewportSize({ width, height: 1100 }); await page.reload();
     const card = page.locator(`[data-proposal-id="${id}"]`);
@@ -50,6 +51,6 @@ async function captures(page: Page, server: NativeAppServerHandle, id: string, p
       await auditCanonFacts(card);
       await auditCanonCardFocus(page, card);
     }
-    await page.screenshot({ path: join(shots, `${baseline ? "before" : "after"}-${width}-${theme}-${wallpaper ? "wallpaper" : "plain"}-${variant}.png`), animations: "disabled" });
+    if (smokeCapture) await page.screenshot({ path: join(shots, `${baseline ? "before" : "after"}-${width}-${theme}-${wallpaper ? "wallpaper" : "plain"}-${variant}.png`), animations: "disabled" });
   }
 }

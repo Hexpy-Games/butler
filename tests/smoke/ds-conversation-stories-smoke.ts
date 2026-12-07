@@ -1,4 +1,5 @@
 // test-category: race
+import { captureCells, smokeCapture } from "../support/smoke-capture.ts";
 import { launchSmokeBrowser } from "../support/smoke-browser.ts";
 /**
  * Conversation DS story smoke: work progress rows, the current-status line,
@@ -117,7 +118,7 @@ async function checkWorkActivity(page: Page, baseUrl: string): Promise<void> {
   await details.waitFor({ state: "visible" });
   const detailColor = await details.evaluate((element) => getComputedStyle(element).color);
   assert(detailColor === muted, `tool details should use the muted work tone: ${detailColor} vs ${muted}`);
-  await story.screenshot({ path: join(screenshotDir, "work-activity.png"), animations: "disabled" });
+  if (smokeCapture) await story.screenshot({ path: join(screenshotDir, "work-activity.png"), animations: "disabled" });
 }
 
 async function checkInlineDisclosure(page: Page, baseUrl: string): Promise<void> {
@@ -157,7 +158,7 @@ async function checkCurrentStatusLine(page: Page, baseUrl: string): Promise<void
 }
 
 async function checkInlineImage(page: Page, baseUrl: string): Promise<void> {
-  for (const width of ["375", "app"]) {
+  for (const width of captureCells(["375", "app"])) {
     const story = await openStory(page, baseUrl, "blocks/MarkdownContent", "Inline image", width);
     const image = story.locator("[data-ds-theme] img").first();
     await image.waitFor({ state: "visible" });
@@ -171,7 +172,7 @@ async function checkInlineImage(page: Page, baseUrl: string): Promise<void> {
     const expected = Math.min(state.naturalWidth, state.documentWidth);
     assert(state.complete && state.naturalWidth > 0 && Math.abs(state.width - expected) <= 1,
       `markdown inline image should load at min(natural, column) width (${width}): ${JSON.stringify(state)}`);
-    if (width === "375") await story.screenshot({ path: join(screenshotDir, "inline-image-375.png"), animations: "disabled" });
+    if (smokeCapture && width === "375") await story.screenshot({ path: join(screenshotDir, "inline-image-375.png"), animations: "disabled" });
   }
 }
 
@@ -197,7 +198,7 @@ async function checkAttachments(page: Page, baseUrl: string): Promise<void> {
   assert(chipState.removeButtons >= 4, `composer chips should each offer remove: ${JSON.stringify(chipState)}`);
   assert(chipState.overflow <= 1, `composer chips should wrap inside 375px: ${JSON.stringify(chipState)}`);
   assert(chipState.truncated, `long attachment names should truncate: ${JSON.stringify(chipState)}`);
-  await chips.screenshot({ path: join(screenshotDir, "attachment-chips-375.png"), animations: "disabled" });
+  if (smokeCapture) await chips.screenshot({ path: join(screenshotDir, "attachment-chips-375.png"), animations: "disabled" });
 }
 
 /** The aside's content keeps one inset on its start and end: docked (to the aside's edges) and floating (inside the glass). */
@@ -222,7 +223,7 @@ async function checkConversationAside(page: Page, baseUrl: string): Promise<void
     const state = await asideInsets(story);
     assert(state.shell === layout && state.layout === layout && state.clear, `${name}: ${layout}, clear of the column: ${JSON.stringify(state)}`);
     assert(state.start > 0 && Math.abs(state.start - state.end) <= 1, `${name}: start and end insets match: ${JSON.stringify(state)}`);
-    await story.screenshot({ path: join(screenshotDir, `aside-${layout}.png`), animations: "disabled" });
+    if (smokeCapture) await story.screenshot({ path: join(screenshotDir, `aside-${layout}.png`), animations: "disabled" });
   }
 }
 
@@ -253,7 +254,7 @@ async function checkExternalReferences(page: Page, baseUrl: string): Promise<voi
     ["components/InlineReference", "Favicon fallback"],
     ["blocks/MarkdownContent", "Links in a reply"],
   ] as const;
-  for (const locale of ["en", "ko"]) for (const theme of ["light", "dark"]) for (const width of ["375", "app"]) {
+  for (const locale of captureCells(["en", "ko"])) for (const theme of captureCells(["light", "dark"])) for (const width of captureCells(["375", "app"])) {
     for (const [entry, name] of stories) {
       const params = new URLSearchParams({ visual: "design-system", page: entry, theme, locale, width });
       await page.goto(`${baseUrl}?${params}`);
@@ -265,7 +266,7 @@ async function checkExternalReferences(page: Page, baseUrl: string): Promise<voi
       assert(await frame.evaluate(node => node.scrollWidth <= node.clientWidth + 1), `${name}: overflow`);
       assert(await frame.locator('a[data-kind="external"]').evaluateAll(links => links.every(link =>
         link.getAttribute("target") === "_blank" && link.getAttribute("rel")?.includes("noopener"))), `${name}: unsafe target`);
-      await story.screenshot({ path: join(screenshotDir, `external-${name.replaceAll(" ", "-")}-${locale}-${theme}-${width}.png`) });
+      if (smokeCapture) await story.screenshot({ path: join(screenshotDir, `external-${name.replaceAll(" ", "-")}-${locale}-${theme}-${width}.png`) });
     }
   }
 }

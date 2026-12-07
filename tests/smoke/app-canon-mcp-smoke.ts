@@ -1,4 +1,5 @@
 // test-category: security
+import { captureCells, smokeCapture } from "../support/smoke-capture.ts";
 import { strict as assert } from "node:assert";
 import { assertActivityTimes, assertNeutralAgentMark, assertTrustLayout } from "../support/canon-mcp-layout.ts";
 import { delayCanonGrantRevoke } from "../support/canon-mcp-grant-race.ts";
@@ -14,7 +15,7 @@ import { assertAssigneeLayout, mcpFocusAudit, runMcpMatrix } from "../support/ca
 import { getAppCopy } from "../../packages/butler-i18n/src/index.ts";
 import type { CanonGrant } from "../../packages/butler-app/client/ui/src/app/canonTrust.ts";
 import type { EpicDetail, PlanDetail } from "../../packages/butler-protocol/src/canon-contracts.ts";
-const cases = [1440, 390].flatMap(w => ["light", "dark"].flatMap(t => ["plain", "wallpaper"].flatMap(s => (process.env.BUTLER_SMOKE_CROPS === "1" ? ["completed"] : ["pending", "completed"]).map(o => `${w}-${t}-${s}-${o}`))));
+const cases = captureCells([1440, 390]).flatMap(w => captureCells(["light", "dark"]).flatMap(t => captureCells(["plain", "wallpaper"]).flatMap(s => (process.env.BUTLER_SMOKE_CROPS === "1" ? ["completed"] : ["pending", "completed"]).map(o => `${w}-${t}-${s}-${o}`))));
 if (await runMcpMatrix(cases, "BUTLER_CANON_MCP_CASE", import.meta.path)) process.exit(0);
 const [widthText, theme, surface, onboarding] = process.env.BUTLER_CANON_MCP_CASE!.split("-");
 const crops = process.env.BUTLER_SMOKE_CROPS === "1";
@@ -62,8 +63,10 @@ try {
         if (!regions) return;
         await captureRegion(page, shots, `${before ? "before" : "after"}-${name}-${widthText}-${theme}-${surface}`, regions, options);
       } else {
-        await page.evaluate(() => document.fonts.ready);
-        await page.screenshot({ path: join(shots, `${before ? "before" : "after"}-${process.env.BUTLER_CANON_MCP_CASE}-${name}.png`), animations: "disabled" });
+        if (smokeCapture) {
+          await page.evaluate(() => document.fonts.ready);
+          await page.screenshot({ path: join(shots, `${before ? "before" : "after"}-${process.env.BUTLER_CANON_MCP_CASE}-${name}.png`), animations: "disabled" });
+        }
       }
     };
     const openSettings = async () => {
@@ -257,7 +260,7 @@ try {
     assert.equal(errors.length,0,errors.join("\n"));
     console.log(JSON.stringify({ result: "PASS", cell: process.env.BUTLER_CANON_MCP_CASE, before, trustEvent: !before, startupPending: !before, allow: !before, activityPaging: !before, proposalApplyDeny: !before, agent: !before, revokeDelete: !before, clipped: 0 }));
   } catch (error) {
-    await failedPage?.screenshot({ path: join(shots, `failure-${process.env.BUTLER_CANON_MCP_CASE}.png`) });
+    if (smokeCapture) await failedPage?.screenshot({ path: join(shots, `failure-${process.env.BUTLER_CANON_MCP_CASE}.png`) });
     throw error;
   } finally { delayedRevoke?.release(); await context.close(); }
 } finally { await browser?.close(); await server.stop(); }

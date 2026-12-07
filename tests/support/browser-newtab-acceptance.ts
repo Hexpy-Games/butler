@@ -1,4 +1,5 @@
 /** The real standalone hub starts and replaces its last tab with a library DOM page. */
+import { smokeCapture } from "./smoke-capture.ts";
 import { strict as assert } from "node:assert";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -57,6 +58,7 @@ async function closeHoveredTab(app: Awaited<ReturnType<typeof browserAgentApp>>,
 }
 
 async function newTabShot(app: Awaited<ReturnType<typeof browserAgentApp>>, name: string) {
+  if (!smokeCapture) return;
   // A DOM new-tab page has no loaded native document whose animation frame we can await.
   const evidence = process.env.BUTLER_BROWSER_EVIDENCE; assert.ok(evidence);
   const capture = process.env.BUTLER_WINDOW_CAPTURE_EXECUTABLE; assert.ok(capture);

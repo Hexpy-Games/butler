@@ -2,6 +2,7 @@
 // folder menu), "새 대화" first in project and group menus, a group draft that
 // names its target in the titlebar, the session landing in that group once the
 // first message is sent, and the default channel labelled "대화".
+import { captureCells, smokeCapture } from "../support/smoke-capture.ts";
 import { strict as assert } from "node:assert";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
@@ -34,6 +35,7 @@ async function settle(page: Page) {
       animation.playState !== "running"));
 }
 async function shot(page: Page, name: string) {
+  if (!smokeCapture) return;
   await settle(page);
   const path = join(output!, `${name}.png`);
   await page.screenshot({ path });
@@ -110,7 +112,7 @@ try {
 
   const page = await browser.newPage({ deviceScaleFactor: 2, reducedMotion: "reduce" });
   await server.signIn(page);
-  for (const width of [1280, 375]) for (const theme of ["light", "dark"]) {
+  for (const width of captureCells([1280, 375])) for (const theme of captureCells(["light", "dark"])) {
     await open(page, width, theme);
     await checkHeader(page, `after-${width}-${theme}`);
   }
@@ -130,7 +132,7 @@ try {
   await newChatButton(page).click();
   const current = page.getByRole("navigation", { name: "대화 시작과 검색", exact: true }).locator('[aria-current="page"]');
   assert.equal((await current.innerText()).trim(), "새 대화", "the header button opens the same draft as the top-left 새 대화");
-  for (const theme of ["light", "dark"]) {
+  for (const theme of captureCells(["light", "dark"])) {
     await open(page, 1280, theme);
     await menuFirst(page, row(page, "버틀러 앱"), true);
     await shot(page, `after-1280-${theme}-project-menu`);

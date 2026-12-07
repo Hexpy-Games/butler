@@ -1,4 +1,5 @@
 // test-category: security
+import { captureCells, smokeCapture } from "../support/smoke-capture.ts";
 import { strict as assert } from "node:assert";
 import { assertActivityTimes, assertNeutralAgentMark } from "../support/canon-mcp-layout.ts";
 import { captureRegion } from "../support/canon-mcp-crops.ts";
@@ -10,7 +11,7 @@ import { createNativeAppServer } from "../support/native-app-server.ts";
 import { launchSmokeBrowser } from "../support/smoke-browser.ts";
 import { assertAssigneeLayout, mcpFocusAudit, runMcpMatrix } from "../support/canon-mcp-matrix.ts";
 import type { EpicDetail, PlanDetail } from "../../packages/butler-protocol/src/canon-contracts.ts";
-const cases = [1440, 390].flatMap(w => ["light", "dark"].flatMap(t => ["plain", "wallpaper"].map(bg => `${w}-${t}-${bg}`)));
+const cases = captureCells([1440, 390]).flatMap(w => captureCells(["light", "dark"]).flatMap(t => captureCells(["plain", "wallpaper"]).map(bg => `${w}-${t}-${bg}`)));
 if (await runMcpMatrix(cases, "BUTLER_CANON_MCP_INSPECTOR_CASE", import.meta.path)) process.exit(0);
 const [widthText, theme, background] = process.env.BUTLER_CANON_MCP_INSPECTOR_CASE!.split("-");
 const width = Number(widthText), wallpaper = background === "wallpaper";
@@ -67,9 +68,9 @@ try {
       if (crops) {
         const header = [detail.locator(":scope > :nth-child(1)"), detail.locator(":scope > :nth-child(2)")];
         await captureRegion(page, shots, `${before ? "before" : "after"}-conversation-inspector-header-${width}-${theme}-${wallpaper ? "wallpaper" : "plain"}`, header);
-      } else await page.screenshot({ path: join(shots,`${name}-header.png`),animations: "disabled" });
+      } else if (smokeCapture) await page.screenshot({ path: join(shots,`${name}-header.png`),animations: "disabled" });
       if (!before) { await focus.audit(detail); await detail.locator('[data-test-class="canon-activity"]').scrollIntoViewIfNeeded(); }
-      if (!crops) await page.screenshot({ path: join(shots,`${name}-activity.png`),animations: "disabled" });
+      if (smokeCapture && !crops) await page.screenshot({ path: join(shots,`${name}-activity.png`),animations: "disabled" });
       if (!before) {
         const activity = detail.locator('[data-test-class="canon-activity"]');
         await activity.getByRole("button", { name: "더 보기", exact: true }).click();

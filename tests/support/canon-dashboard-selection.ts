@@ -1,4 +1,5 @@
 // test-category: race
+import { smokeCapture } from "./smoke-capture.ts";
 import { strict as assert } from "node:assert";
 import type { Locator, Page, Request } from "playwright";
 import { join } from "node:path";
@@ -53,7 +54,7 @@ async function sampleAsideMotion(page: Page, trigger: Locator, direction: "open"
   });
   assert(sample.animations > 0 && sample.opacity > 0 && sample.opacity < 1,
     "DS aside fades during " + direction + ": " + JSON.stringify(sample));
-  if (screenshot) await page.screenshot({ path: screenshot });
+  if (smokeCapture && screenshot) await page.screenshot({ path: screenshot });
   await aside.evaluate(async element => {
     const animations = element.getAnimations();
     for (const animation of animations) animation.play();

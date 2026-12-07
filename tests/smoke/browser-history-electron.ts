@@ -1,5 +1,6 @@
 // test-category: race
 /** Functional history acceptance in the real App with disposable data and no live model. */
+import { smokeCapture } from "../support/smoke-capture.ts";
 import { strict as assert } from "node:assert";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
@@ -26,7 +27,7 @@ async function auditSuggestionTyping(a: Awaited<ReturnType<typeof browserAgentAp
   for (const char of "Histor") {
     await a.page.insertText(char);
     await Bun.sleep(120);
-    writeFileSync(join(evidence, `typing-${char}-${Date.now()}-renderer.png`), await a.page.screenshot());
+    if (smokeCapture) writeFileSync(join(evidence, `typing-${char}-${Date.now()}-renderer.png`), await a.page.screenshot());
   }
   const expected = await a.gateway.api<{ items: Array<{ title: string; url: string }> }>("/browser-history/suggestions?q=Histor");
   assert.ok(expected.items.length > 0);

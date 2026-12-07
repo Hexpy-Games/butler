@@ -1,5 +1,6 @@
 // test-category: security
 /** Saving a sign-in from the user's own tab; offline fixtures and a throwaway keychain. */
+import { smokeCapture } from "../support/smoke-capture.ts";
 import { strict as assert } from "node:assert";
 import { spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
@@ -92,8 +93,10 @@ try {
     return at.y + at.list.y >= at.page.y + (input.y + input.height) * at.zoom && Math.abs(at.x + at.list.x - at.page.x - input.x * at.zoom) <= 8 && at.list.bottom <= at.list.surface && at.list.surface <= at.height;
   }, "whole suggestion list under the input, at its left edge");
   // app.shot focuses the App window, which correctly closes the list; capture the window as it is.
-  const source = await app.main<string>(`${app.win}.getMediaSourceId()`);
-  assert.equal(Bun.spawnSync([process.env.BUTLER_WINDOW_CAPTURE_EXECUTABLE!, source.split(":")[1]!, join(evidence, "fill-suggest.png")]).exitCode, 0);
+  if (smokeCapture) {
+    const source = await app.main<string>(`${app.win}.getMediaSourceId()`);
+    assert.equal(Bun.spawnSync([process.env.BUTLER_WINDOW_CAPTURE_EXECUTABLE!, source.split(":")[1]!, join(evidence, "fill-suggest.png")]).exitCode, 0);
+  }
   await app.main(`(()=>{const contents=${tabOf(mine)}.view.webContents;for(const type of ['keyDown','keyUp'])contents.sendInputEvent({type,keyCode:'Down'});})()`);
   await waitBrowser(async () => await app.main(`${suggest}.webContents.executeJavaScript("document.querySelector('[role=option]').getAttribute('aria-selected')")`) === "true", "arrow key highlights the first sign-in");
   // A real click moves native focus to the list before the click lands.

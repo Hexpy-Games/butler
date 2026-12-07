@@ -1,5 +1,6 @@
 // test-category: race
 // Real Electron + isolated stub gateway. Native ready-to-show is observed before bootstrap runs.
+import { smokeCapture } from "../support/smoke-capture.ts";
 import assert from "node:assert/strict";
 import { cpSync, mkdirSync, mkdtempSync, rmSync, readFileSync, writeFileSync, appendFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -299,7 +300,7 @@ try {
   }
   await change(page, copy.settings.options.textSizeLarge, 1.15);
   await assertSize(page, main, "large", copy.settings.options.textSizeLarge);
-  writeFileSync(join(evidence, "sidebar-before-shortcut.png"), await page.screenshot());
+  if (smokeCapture) writeFileSync(join(evidence, "sidebar-before-shortcut.png"), await page.screenshot());
   console.log("zoom accelerator baseline", await main.evaluate(`({zoom:${win}.webContents.getZoomFactor(),menu:${electron}.Menu.getApplicationMenu()?.items.map(x=>x.role)??null,vibrancy:${win}.getVibrancy?.(),background:${win}.getBackgroundColor()})`));
   await shortcut(main, "zoomin");
   console.log("zoom accelerator first result", await main.evaluate(`${win}.webContents.getZoomFactor()`));
@@ -332,7 +333,7 @@ try {
   await assertSize(page, main, "larger", copy.settings.options.textSizeLarger);
   await gestures(main, `${win}.webContents`);
   await assertSize(page, main, "larger", copy.settings.options.textSizeLarger);
-  writeFileSync(join(evidence, "sidebar-branch.png"), await page.screenshot());
+  if (smokeCapture) writeFileSync(join(evidence, "sidebar-branch.png"), await page.screenshot());
   await main.evaluate(`(()=>{const {WebContentsView}=${electron};
     globalThis.zoomProbe=new WebContentsView({webPreferences:{sandbox:true,contextIsolation:true,nodeIntegration:false}});
     void globalThis.zoomProbe.webContents.loadURL('app://butler/browser-overlay.html');})()`);

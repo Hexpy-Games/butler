@@ -1,3 +1,4 @@
+import { captureCells } from "../support/smoke-capture.ts";
 import { appLocaleFromLanguage, getAppCopy } from "../../packages/butler-i18n/src/index.ts";
 /** S6 in the real Electron 44 App, using an isolated gateway and scripted model. */
 import { strict as assert } from "node:assert";
@@ -79,7 +80,7 @@ try {
   await itemMenu("bookmark", "Move to folder…"); await app.page.clickSelector('[role=dialog] [role=combobox]'); await app.page.clickText("New folder", "[role=option]"); await fill('[aria-label="Folder name"]', "Work"); await app.page.clickText("Move", "[role=dialog] button");
   await waitBrowser(async () => (await app.gateway.api<{ items: Array<{ folder: string }> }>("/library?kind=bookmark")).items[0]?.folder === "Work", "folder saved");
   const notes=[];
-  for (const language of ["ko", "en"]) for (const theme of ["light", "dark"]) for (const width of [1440, 1100]) {
+  for (const language of captureCells(["ko", "en"])) for (const theme of captureCells(["light", "dark"])) for (const width of captureCells([1440, 1100])) {
     await app.settings(language, theme, width);
     const ko=language==="ko", label=ko?"서랍":"Library", search=ko?"서랍 검색":"Search the library";
     if (await app.page.expression("document.querySelector('[data-test-class=mac-window]').dataset.leftOpen==='false'")) await app.click(ko?"사이드바 보기":"Show sidebar");

@@ -1,4 +1,5 @@
 // Real stub Turn → output store → isolated listener → the shared App UI.
+import { captureCells, smokeCapture } from "../support/smoke-capture.ts";
 import { verifyElectronHtml, verifyBrowserHtmlRefresh } from "../support/html-artifact-client-smoke";
 import { htmlArtifactSmoke, htmlArtifactFixture } from "../support/html-artifact-smoke.ts";
 import { strict as assert } from "node:assert";
@@ -123,7 +124,7 @@ async function remoteClients(server: NativeAppServerHandle, language: string, ad
 }
 async function capture(page: Page, name: string) {
   await page.evaluate(() => document.fonts.ready);
-  if (screenshots) await page.screenshot({ path: resolve(screenshots, `${baseline ? "before" : "after"}-${name}.png`) });
+  if (smokeCapture && screenshots) await page.screenshot({ path: resolve(screenshots, `${baseline ? "before" : "after"}-${name}.png`) });
 }
 
 async function captureCell(server: NativeAppServerHandle, secret: string, language: string, width: number, theme: string, wallpaper: boolean) {
@@ -198,14 +199,14 @@ async function electronClient(server: NativeAppServerHandle, language: string) {
       await new Promise(done=>setTimeout(done, 100));
     }
     assert.deepEqual(facts, { title:"Ready", storage:"ready", api:"blocked", preload:"undefined" });
-    if (screenshots) writeFileSync(join(screenshots, `after-electron-viewer-${language}-desktop.png`), await page.screenshot());
+    if (smokeCapture && screenshots) writeFileSync(join(screenshots, `after-electron-viewer-${language}-desktop.png`), await page.screenshot());
     child?.close(); child = null;
     await verifyElectronHtml(page, port, server, sessionId, language);
     console.log(`Electron app://butler viewer ${language}: passed`);
   } catch (error) {
     if (page) {
       console.log(await page.expression("document.body.innerText"));
-      if (screenshots) writeFileSync(join(screenshots, `failed-electron-${language}.png`), await page.screenshot());
+      if (smokeCapture && screenshots) writeFileSync(join(screenshots, `failed-electron-${language}.png`), await page.screenshot());
     }
     throw error;
   } finally {
@@ -216,7 +217,7 @@ async function electronClient(server: NativeAppServerHandle, language: string) {
 }
 
 try {
-  for (const language of ["en", "ko"]) {
+  for (const language of captureCells(["en", "ko"])) {
     setAppCopyLanguage(language);
     let round = 0;
     let apiOrigin = "";
@@ -257,7 +258,7 @@ try {
       if (!baseline && !electronOnly && !remoteOnly && language === "en") await htmlArtifactSmoke(server, browser, false, sessionId, sessionTitle);
       const { secret } = JSON.parse(readFileSync(join(server.butlerData, "app/runtime/auth/local-admin.json"), "utf8"));
       if (!electronOnly && !remoteOnly) {
-        for (const width of [1440, 390]) for (const theme of ["light", "dark"]) for (const wallpaper of [false, true]) {
+        for (const width of [1440, 390]) for (const theme of captureCells(["light", "dark"])) for (const wallpaper of captureCells([false, true])) {
           await captureCell(server, secret, language, width, theme, wallpaper);
         }
       }

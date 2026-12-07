@@ -1,3 +1,4 @@
+import { smokeCapture } from "./smoke-capture.ts";
 import { selectBoardPlan } from "./canon-board-selector.ts";
 import { strict as assert } from "node:assert";
 import type { Locator, Page } from "playwright";
@@ -31,7 +32,7 @@ export async function captureCanonDrag(page: Page, path: string): Promise<void> 
   const source = item(page, "ChatGPT 공식 로그인"), target = item(page, "문서");
   try {
     await liftTo(page, source, target);
-    await page.screenshot({ path, animations: "disabled" });
+    if (smokeCapture) await page.screenshot({ path, animations: "disabled" });
   } finally {
     await page.keyboard.press("Escape");
     await page.mouse.up();

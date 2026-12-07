@@ -2,6 +2,7 @@
 // unfinished subtasks in 세션 정보 and nested in the sidebar tree, resume, the
 // observer, the attention dot, finished subtasks leaving, and the inset hover fill.
 // BUTLER_SMOKE_BASELINE=1 (a main build) captures only the screens both builds share.
+import { captureCells, smokeCapture } from "../support/smoke-capture.ts";
 import { strict as assert } from "node:assert";
 import { mkdirSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -13,7 +14,7 @@ import { COPY, hoverInset, installSubtaskPage, replaySubtasks, subtaskFixtures, 
 import { SESSION_INFO_COPY } from "../../packages/butler-i18n/src/locales/session-info.ts";
 import type { EpicDetail } from "../../packages/butler-protocol/src/canon-contracts.ts";
 
-const cells = ["light-ko", "dark-ko", "light-en", "dark-en"];
+const cells = captureCells(["light-ko", "dark-ko", "light-en", "dark-en"]);
 if (await runSmokeCases(cells, "BUTLER_SUBTASKS_CELL", import.meta.path, { isolate: true })) process.exit(0);
 const [theme, lang] = (process.env.BUTLER_SUBTASKS_CELL ?? "light-ko").split("-") as ["light" | "dark", "ko" | "en"];
 const baseline = process.env.BUTLER_SMOKE_BASELINE === "1";
@@ -27,6 +28,7 @@ const name = (shot: string) => join(shots, `${baseline ? "main-" : ""}${shot}-${
 const aside = (page: Page) => page.getByRole("complementary", { name: copy.title, exact: true });
 const sidebar = (page: Page) => page.locator('[data-test-class="app-sidebar"]');
 async function shot(locator: Locator | Page, file: string) {
+  if (!smokeCapture) return;
   await locator.screenshot({ path: name(file), animations: "disabled", caret: "hide" });
 }
 
@@ -45,8 +47,10 @@ try {
   assert.deepEqual(errors, [], "no page errors");
   console.log(JSON.stringify({ ok: true, ...results }));
 } catch (error) {
-  const pages = browser.contexts().flatMap(context => context.pages());
-  for (const [index, page] of pages.entries()) await page.screenshot({ path: name(`failure-${index}`) }).catch(() => undefined);
+  if (smokeCapture) {
+    const pages = browser.contexts().flatMap(context => context.pages());
+    for (const [index, page] of pages.entries()) await page.screenshot({ path: name(`failure-${index}`) }).catch(() => undefined);
+  }
   throw error;
 } finally {
   await browser.close();

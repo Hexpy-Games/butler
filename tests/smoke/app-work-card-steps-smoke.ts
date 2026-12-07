@@ -1,4 +1,5 @@
 // Real native gateway, stub model, accepted/revised plan, durable activity history.
+import { smokeCapture } from "../support/smoke-capture.ts";
 import { strict as assert } from "node:assert";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -63,7 +64,7 @@ async function scrollDetails(page: Page, card: Locator, edge: "top" | "bottom") 
 
 async function capture(card: Locator, name: string) {
   const output = process.env.BUTLER_SMOKE_SCREENSHOTS;
-  if (!output) return;
+  if (!smokeCapture || !output) return;
   mkdirSync(output, { recursive: true });
   await card.screenshot({ path: join(output, `${name}.jpg`), type: "jpeg", quality: 80 });
 }
@@ -124,14 +125,16 @@ try {
   await assertSteps(page, card);
   await scrollDetails(page, card, "bottom");
   await capture(card, "steps-held-expanded-bottom");
-  await server.api("/settings", { method: "PATCH", body: JSON.stringify({ appearance_theme: "dark" }) });
-  await page.reload();
-  await openSteps(card);
-  await scrollDetails(page, card, "top");
-  await card.locator('[data-step-key="check availability"]').scrollIntoViewIfNeeded();
-  await capture(card, "steps-held-expanded-dark");
-  await server.api("/settings", { method: "PATCH", body: JSON.stringify({ appearance_theme: "light" }) });
-  await page.reload();
+  if (smokeCapture) {
+    await server.api("/settings", { method: "PATCH", body: JSON.stringify({ appearance_theme: "dark" }) });
+    await page.reload();
+    await openSteps(card);
+    await scrollDetails(page, card, "top");
+    await card.locator('[data-step-key="check availability"]').scrollIntoViewIfNeeded();
+    await capture(card, "steps-held-expanded-dark");
+    await server.api("/settings", { method: "PATCH", body: JSON.stringify({ appearance_theme: "light" }) });
+    await page.reload();
+  }
   await openSteps(card);
   await card.locator('[data-test-class="work-activity-disclosure-toggle"][aria-expanded]').first().click();
   await page.setViewportSize({ width: 390, height: 844 });
@@ -167,19 +170,23 @@ try {
   };
   await reopen();
   await capture(workerCard, "workers-held-1440-light");
-  await server.api("/settings", { method: "PATCH", body: JSON.stringify({ appearance_theme: "dark" }) });
-  await page.reload();
-  await reopen();
-  await capture(workerCard, "workers-held-1440-dark");
+  if (smokeCapture) {
+    await server.api("/settings", { method: "PATCH", body: JSON.stringify({ appearance_theme: "dark" }) });
+    await page.reload();
+    await reopen();
+    await capture(workerCard, "workers-held-1440-dark");
+  }
   await workerCard.locator('[data-test-class="work-activity-disclosure-toggle"][aria-expanded]').first().click();
   await page.setViewportSize({ width: 390, height: 844 });
   await workerCard.getByText("지금: research domestic 외 1", { exact: true }).waitFor();
   await reopen();
   await capture(workerCard, "workers-held-390-dark");
-  await server.api("/settings", { method: "PATCH", body: JSON.stringify({ appearance_theme: "light" }) });
-  await page.reload();
-  await reopen();
-  await capture(workerCard, "workers-held-390-light");
+  if (smokeCapture) {
+    await server.api("/settings", { method: "PATCH", body: JSON.stringify({ appearance_theme: "light" }) });
+    await page.reload();
+    await reopen();
+    await capture(workerCard, "workers-held-390-light");
+  }
   for (const title of workerStepTitles) {
     const capsule = workerCard.locator(`[data-step-key="${title}"] [data-test-class="step-worker-capsule"]`);
     assert.equal(await capsule.count(), 1);

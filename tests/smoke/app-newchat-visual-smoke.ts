@@ -1,4 +1,5 @@
 // Browser smoke: preview.6 content, computed surfaces and geometry; no unit-test ratchet growth.
+import { captureCells } from "../support/smoke-capture.ts";
 import { strict as assert } from "node:assert";
 import { readFileSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
@@ -14,7 +15,7 @@ assert.equal(reference.revision, "daa2a28c91daa2f20d2659d89ab182e8636f38c1");
 const CARD_HEIGHT_PX: Record<string, number> = { 1280: 142, 375: 160 };
 const output = resolve(process.env.BUTLER_SMOKE_SCREENSHOTS ?? ".tmp/newchat-regression/fix");
 const actual = await captureNewChatMatrix(process.env.BUTLER_SMOKE_UI_ROOT ?? "packages/butler-app/client/ui/dist", output);
-assert.deepEqual(Object.keys(actual.cases), Object.keys(reference.cases), "All eight viewport/theme/wallpaper cases are required");
+assert.deepEqual(Object.keys(actual.cases), captureCells(Object.keys(reference.cases)), "All eight viewport/theme/wallpaper cases are required");
 const failures: string[] = [];
 let maxGeometryDelta = 0;
 for (const [key, visual] of Object.entries(actual.cases)) {

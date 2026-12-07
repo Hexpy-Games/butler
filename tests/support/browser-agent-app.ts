@@ -1,3 +1,4 @@
+import { smokeCapture } from "./smoke-capture.ts";
 import { spawnElectron, stopElectronChild } from "./electron-child";
 /** Isolated real App driver; main inspector is the existing smoke seam. */
 import { strict as assert } from "node:assert";
@@ -69,6 +70,7 @@ export async function browserAgentApp(evidence: string, stubToolCall: (request: 
     })()`);
     const call = async <T>(op: string, input: unknown = {}) => page!.expression<T>(`window.butlerBrowser.call(${JSON.stringify(op)},${JSON.stringify(input)})`);
     const shot = async (name: string, preservePointer = false) => {
+      if (!smokeCapture) return;
       // An occluded Electron renderer can pause rAF; focus before awaiting paint.
       await main(`${module}('electron').app.focus({steal:true});${win}.show();${win}.focus();${win}.moveTop();${win}.webContents.focus()`);
       if (!preservePointer) await page!.movePointer(900, 24);

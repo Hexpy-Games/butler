@@ -1,5 +1,6 @@
 // test-category: pure-logic
 // No model calls. Provider injection is the P2a seam; A0 deliberately has no visibility filtering.
+import { smokeCapture } from "../support/smoke-capture.ts";
 import { scrollVirtualizedFixture } from "../support/browser-virtualized-fixture";
 import { loadavg } from "node:os";
 import { HitTestedProvider } from "../browser-eval/hit-tested-provider";
@@ -37,7 +38,7 @@ export async function runPerception(provider: SnapshotProvider, output: string) 
       const snapshot = await provider.snapshot(page);
       rows.push({ ...scoreSnapshot(truth, provider.arm, snapshot), loadAverage1m } as L1Metrics);
       await writeFile(resolve(output, `${id}.snapshot.json`), JSON.stringify(snapshot, null, 2));
-      await page.screenshot({ path: resolve(output, `${id}.png`) });
+      if (smokeCapture) await page.screenshot({ path: resolve(output, `${id}.png`) });
       await page.close();
     }
     assert.equal(rows.length, 20);

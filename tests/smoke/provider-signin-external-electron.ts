@@ -4,6 +4,7 @@
  * own browser, never an in-app tab. Links come from the rendered screens and the provider list itself,
  * so a new provider or help link is covered without editing this file. External opens and the OAuth helper are offline stubs.
  */
+import { smokeCapture } from "../support/smoke-capture.ts";
 import { strict as assert } from "node:assert";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { resolve, join } from "node:path";
@@ -113,7 +114,7 @@ try {
     await main(`${module}('electron').nativeTheme.themeSource=${JSON.stringify(theme)}`);
     await page.emulateMedia({ colorScheme: theme });
     await settleFirstRun(page);
-    await page.screenshot({ path: join(evidence, `first-run-gemini-key-${theme}.png`) });
+    if (smokeCapture) await page.screenshot({ path: join(evidence, `first-run-gemini-key-${theme}.png`) });
   }
   await keyLink.focus();
   await page.keyboard.press("Enter");
@@ -136,7 +137,7 @@ try {
   assert.equal(await waitingActions.evaluate(node => getComputedStyle(node).justifyContent), "flex-end");
   assert.equal(await waitingActions.getByRole("button").last().innerText(), copy.chatgptSignIn.open);
   await assertExternal("first-run explicit sign-in", [keyUrl, firstRunUrl]);
-  await page.screenshot({ path: join(evidence, "first-run-external.png") });
+  if (smokeCapture) await page.screenshot({ path: join(evidence, "first-run-external.png") });
   await page.getByRole("button", { name: copy.chatgptSignIn.open, exact: true }).click();
   await assertExternal("first-run reopen", [keyUrl, firstRunUrl, firstRunUrl]);
   await page.getByRole("button", { name: copy.firstRun.cancel, exact: true }).click();
@@ -179,7 +180,7 @@ try {
   await page.getByRole("button", { name: copy.chatgptSignIn.open, exact: true }).waitFor();
   await assertExternal("Settings explicit sign-in", [keyUrl, firstRunUrl, firstRunUrl, firstRunUrl]);
   assert.equal(stub.state.started, 2, "one explicit Settings start");
-  await page.screenshot({ path: join(evidence, "settings-external.png") });
+  if (smokeCapture) await page.screenshot({ path: join(evidence, "settings-external.png") });
   await page.getByRole("button", { name: copy.chatgptSignIn.open, exact: true }).click();
   await assertExternal("Settings reopen", [keyUrl, firstRunUrl, firstRunUrl, firstRunUrl, firstRunUrl]);
   stub.state.oauthStatus = "completed";
@@ -190,7 +191,7 @@ try {
   console.log(JSON.stringify({ ok: true, facts, modelCalls: 0 }));
 } catch (error) {
   if (app) {
-    await app.page.screenshot({ path: join(evidence, "failure.png") }).catch(() => {});
+    if (smokeCapture) await app.page.screenshot({ path: join(evidence, "failure.png") }).catch(() => {});
     writeFileSync(join(evidence, "failure.json"), JSON.stringify({ error: String(error), facts, screen: await app.page.locator("body").innerText().catch(() => "closed") }, null, 2));
   }
   throw error;

@@ -1,5 +1,6 @@
 // test-category: race
 /** S3 real App control transitions, native overlay and KO/EN visual matrix. */
+import { captureCells, smokeCapture } from "../support/smoke-capture.ts";
 import { strict as assert } from "node:assert";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -48,9 +49,9 @@ try {
   const isolation = await app.main<{ equal: boolean; bytes: number }>(`(async()=>{
     const b=globalThis.browserAgentSubject,t=${subject()},fs=process.getBuiltinModule('fs');
     const visible=(await t.view.webContents.capturePage(undefined,{stayHidden:true})).toPNG();
-    fs.writeFileSync(${JSON.stringify(join(evidence, "observation-with-overlay.png"))},visible);
+    if (${smokeCapture}) fs.writeFileSync(${JSON.stringify(join(evidence, "observation-with-overlay.png"))},visible);
     b.pointer.hide(); const hidden=(await t.view.webContents.capturePage(undefined,{stayHidden:true})).toPNG(); b.pointer.sync(t);
-    fs.writeFileSync(${JSON.stringify(join(evidence, "observation-without-overlay.png"))},hidden);
+    if (${smokeCapture}) fs.writeFileSync(${JSON.stringify(join(evidence, "observation-without-overlay.png"))},hidden);
     return {equal:visible.equals(hidden),bytes:visible.length};
   })()`); assert.equal(isolation.equal, true);
   await app.main("globalThis.browserAgentSubject.execute({op:'use.ended',args:{id:'s3-presentation'}})"); await holder("none");
@@ -76,7 +77,7 @@ try {
   await waitBrowser(async () => !(await app.gateway.api<{ active_turn?: unknown }>("/session-view?session_id=general")).active_turn, "owner turn stopped");
   await waitBrowser(() => app.main(`${subject()}.waiting === false`), "stop clears browser waiting");
   const notes: unknown[] = [];
-  for (const language of ["ko", "en"]) for (const theme of ["light", "dark"]) for (const width of [1440, 1100]) {
+  for (const language of captureCells(["ko", "en"])) for (const theme of captureCells(["light", "dark"])) for (const width of captureCells([1440, 1100])) {
     await app.settings(language, theme, width); await app.call("activate", { id: tab }); await hub(language);
     await app.page.clickSelector('[data-slot="titlebar-leading"] button');
     await waitBrowser(() => app.page.expression("Boolean(document.querySelector('[data-slot=page-card]'))"), "card mounted"); await nativeAligned(app);

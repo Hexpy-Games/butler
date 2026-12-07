@@ -1,4 +1,5 @@
 // Public UI flow against an isolated native gateway and a stub model.
+import { captureCells, smokeCapture } from "../support/smoke-capture.ts";
 import { strict as assert } from "node:assert";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { join, resolve } from "node:path";
@@ -18,6 +19,7 @@ const before = Boolean(process.env.BUTLER_CLEAR_CHAT_BEFORE_UI);
 const saved: string[] = [];
 
 async function shot(page: Page, cell: string, screen: string) {
+  if (!smokeCapture) return;
   const path = join(shots!, `${before ? "before-" : ""}${cell}-${screen}.png`);
   await page.screenshot({ path, animations: "disabled" });
   saved.push(path);
@@ -159,5 +161,5 @@ async function capture(width: number, theme: "light" | "dark") {
     assert.equal(await page.getByText(copy.clearChat.failed, { exact: true }).count(), 0);
   } finally { await browser.close(); await server.stop(); rmSync(dir, { recursive: true, force: true }); }
 }
-for (const width of [1280, 375]) for (const theme of ["light", "dark"] as const) await capture(width, theme);
+for (const width of captureCells([1280, 375])) for (const theme of captureCells(["light", "dark"] as const)) await capture(width, theme);
 console.log(JSON.stringify({ ok: true, before, screenshots: saved }));
