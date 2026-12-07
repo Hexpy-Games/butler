@@ -71,6 +71,7 @@ jobs:
           artifact-cache-platform: ${{ inputs.platform }}
           artifact-cache-kind: dev
       - uses: taiki-e/install-action@v2
+        id: tools
         with:
           tool: cargo-nextest
       # Linux x64 retains strict production and workspace/all-targets Clippy.
@@ -82,6 +83,7 @@ jobs:
           python3 "$GITHUB_WORKSPACE/.github/scripts/isolated.py" cargo clippy -p butler-platform --all-targets --locked --keep-going -- -D warnings
       - name: Build the complete workspace once
         id: workspace
+        if: ${{ !cancelled() && steps.tools.outcome == 'success' }}
         env:
           ORT_MODE: ${{ inputs.ort-mode }}
           SMOKE_IN_PLACE: ${{ inputs.smoke-in-place && github.event_name == 'pull_request' }}
