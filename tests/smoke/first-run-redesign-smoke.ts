@@ -292,7 +292,8 @@ async function preparationStates(page: Page) {
   assert.equal(await page.locator('[data-first-run-screen="import"]').count(), 0, "import waits for saved reply language");
   await capture(page, "after-finishing");
   stub.state.readiness = "ready";
-  await nextFromAuth(page, "ko");
+  // The queued connection opens ③ by itself once setup is ready; no second Next click.
+  await page.locator("#first-run-reply-language:not(:disabled)").waitFor();
   await confirmReady(page, "ko", "ChatGPT");
   assert.equal(await page.getByText("Smoke profile", { exact: true }).count(), 0, "non-email profile labels are not accounts");
   await capture(page, "after-ready-no-account");
