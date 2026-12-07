@@ -279,7 +279,7 @@ async function smoke() {
       schedule_type: "once", run_at: "2099-10-03T00:00:00Z", access_mode: "ask_first",
     })})`);
     assert.equal(scheduled.ok, true, "future schedule was accepted");
-    await page.expression("window.butlerApp.quitApp()");
+    await page.expression("setTimeout(() => window.butlerApp.quitApp(), 0); true");
     await waitForOldExit();
     console.log("PASS background-only quit: no warning, native service stopped");
     return;
@@ -318,7 +318,10 @@ async function smoke() {
   // The role hard links arrive intact only in the DMG; proof() checks them.
   if (!discovery && !process.env.BUTLER_UPDATE_SMOKE_MANIFEST) assert.deepEqual(downloads, ["dmg"], "the App downloads the preferred DMG");
   if (mode === "now" || mode === "defer") await work.verify(connected.page);
-  await connected.page.evaluate(() => (window.butlerApp!.quitApp as (v: unknown) => Promise<unknown>)({ confirmed: true }));
+  await connected.page.evaluate(() => {
+    setTimeout(() => (window.butlerApp!.quitApp as (v: unknown) => Promise<unknown>)({ confirmed: true }), 0);
+    return true;
+  });
   console.log(`PASS packaged App ${from} -> ${to}: UI update, checksum/signature, relaunch, healthy Agent, same DATA/chat`);
 }
 
