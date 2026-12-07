@@ -74,7 +74,7 @@ export async function checkInstructionScroll(page: Page) {
 
 export async function checkTimePicker(page: Page, locale: string) {
   const copy = getAppCopy(locale === "ko" ? "ko-KR" : "en-US").settings.memory;
-  const picker = page.locator('[data-slot="time-picker"]');
+  const picker = page.locator('[data-setting-id="consolidation-time"] [data-slot="time-picker"]');
   await picker.getByRole("button", { name: copy.pickTime }).click();
   const hour = page.locator('[data-time-column="hour"] [aria-selected="true"]');
   await hour.waitFor();
@@ -153,7 +153,7 @@ export async function checkConsolidationControls(page: Page, locale: string, sta
   await fixture.finish(state === "consolidation-failed");
   await page.waitForFunction(() => !(document.querySelector('[data-setting-id="consolidation-run"] button') as HTMLButtonElement)?.disabled);
   assert(fixture.counts().reads > reads, "event refreshes consolidation status");
-  assert(!(await field.textContent())?.includes(copy.neverRun));
+  await field.getByText(copy.neverRun, { exact: true }).waitFor({ state: "detached" });
   if (state === "consolidation-scheduled") {
     assert.equal(await page.getByText(copy.consolidationDone, { exact: true }).count(), 0, "scheduled result is silent");
     assert.equal(fixture.counts().posts, 0);

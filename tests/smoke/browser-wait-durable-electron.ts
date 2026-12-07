@@ -1,3 +1,4 @@
+import { smokeCapture } from "../support/smoke-capture.ts";
 import { getAppCopy } from "../../packages/butler-i18n/src/index.ts";
 // test-category: race
 /** browser_wait_for_user in the real App: whether or not the user already took the tab, the wait
@@ -17,7 +18,10 @@ const turn = async () => (await app.gateway.api<{ latest_turn?: { state: string 
 const card = "document.querySelector('[data-test-class=composer-browser-handoff]')";
 const waitFor = () => bridgeBrowser("browser_wait_for_user", { tab, reason: "other" });
 let tab = "";
-const shot = async (name: string) => writeFileSync(join(evidence!, `${name}.png`), await app.page.screenshot());
+const shot = async (name: string) => {
+  if (!smokeCapture) return;
+  return writeFileSync(join(evidence!, `${name}.png`), await app.page.screenshot());
+};
 async function handOff(label: string) {
   await waitBrowser(() => app.page.expression(`Boolean(${card})`), `${label}: hand-off card`);
   await waitBrowser(async () => { const shown = await tabOf(tab); return shown.holder === "user" && shown.waiting; },

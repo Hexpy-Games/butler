@@ -20,17 +20,14 @@ mod lifecycle;
 mod manual;
 
 async fn setup(name: &str, now: &str) -> Result<(Scenario, String), HarnessError> {
-    let listener = std::net::TcpListener::bind("127.0.0.1:0")?;
-    let address = listener.local_addr()?.to_string();
-    drop(listener);
     let mut cassette = Cassette::load("TURN-01")?;
     cassette.exchanges.clear();
     // Observe normal idle writes without file-read diagnostic tracing.
-    let setup = Setup::new(name)?
+    let mut setup = Setup::new(name)?
         .stub_cassette(cassette)
         .env("TZ", "UTC")
-        .env("BUTLER_E2E_APP_NOW", now)
-        .env("BUTLER_E2E_APP_CLOCK_ADDRESS", &address);
+        .env("BUTLER_E2E_APP_NOW", now);
+    let address = setup.clock_control()?;
     crate::memory_fixture::initialize_empty(&setup.sandbox.data)?;
     let s = setup.start().await?;
     s.provider()?.set_chat_responder(|_| {
@@ -63,7 +60,9 @@ async fn schedule(s: &Scenario, id: &str) -> Result<Value, HarnessError> {
     assert_eq!(r.status, 200, "{}", r.text);
     Ok(r.data()["automation"].clone())
 }
+/// The test clock never wakes the scheduler, so first dispatch what a clock move made due or released.
 async fn delivered(s: &Scenario, id: &str) -> Result<Vec<Value>, HarnessError> {
+    dispatch(s).await?;
     let records = tokio::time::timeout(Duration::from_secs(90), async {
         loop {
             let records = runs(s, id).await?;

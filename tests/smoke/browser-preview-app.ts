@@ -1,4 +1,5 @@
 /** Stub tool → exact approval → Vite → content proxy → native Browser and mobile Artifacts. */
+import { captureCells, smokeCapture } from "../support/smoke-capture.ts";
 import { strict as assert } from "node:assert";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
@@ -118,22 +119,25 @@ try {
   const child = page.frames().find(item => item.url() === `http://127.0.0.1:${app.gateway.port + 1}/`)!;
   assert.ok(child);
   const mobileDocument = await child.evaluate(() => (window as unknown as { previewDocument: string }).previewDocument);
-  await page.screenshot({ path: join(evidence, "artifacts-mobile-initial.png") });
+  if (smokeCapture) await page.screenshot({ path: join(evidence, "artifacts-mobile-initial.png") });
+  await waitBrowser(async () => (await page.consoleMessages()).some(message => message.text() === "[vite] connected."), "mobile preview HMR connected");
   const source = readFileSync(join(cwd, "main.js"), "utf8").replace("Initial", "Updated");
   writeFileSync(join(cwd, "main.js"), source);
   await waitBrowser(() => app.main(`${contents}.executeJavaScript("document.querySelector('#status')?.textContent==='Updated'")`), "native HMR update");
   await frame.locator("#status").filter({ hasText: "Updated" }).waitFor();
   assert.equal(await app.main(`${contents}.executeJavaScript("window.previewDocument")`), nativeDocument, "native HMR preserves document");
   assert.equal(await child.evaluate(() => (window as unknown as { previewDocument: string }).previewDocument), mobileDocument, "mobile HMR preserves document");
-  for (const width of [320, 375, 390, 430]) {
+  for (const width of captureCells([320, 375, 390, 430])) {
     await page.setViewportSize({ width, height: 844 });
     assert.ok(await page.locator('[data-test-class="artifact-viewer"] iframe').evaluate(node => node.getBoundingClientRect().right <= innerWidth), "preview fits mobile width");
-    await page.screenshot({ path: join(evidence, `artifacts-mobile-${width}-hmr.png`) });
+    if (smokeCapture) await page.screenshot({ path: join(evidence, `artifacts-mobile-${width}-hmr.png`) });
   }
   await app.shot("browser-light-hmr");
-  await app.gateway.api("/settings", { method: "PATCH", body: JSON.stringify({ appearance_theme: "dark" }) });
-  await app.shot("browser-dark-hmr");
-  await page.screenshot({ path: join(evidence, "artifacts-mobile-dark-hmr.png") });
+  if (smokeCapture) {
+    await app.gateway.api("/settings", { method: "PATCH", body: JSON.stringify({ appearance_theme: "dark" }) });
+    await app.shot("browser-dark-hmr");
+    await page.screenshot({ path: join(evidence, "artifacts-mobile-dark-hmr.png") });
+  }
   await reviewed("preview_stop", { preview_id: result.preview_id }, result.preview_id);
   await waitBrowser(() => app.main(`!globalThis.browserAgentSubject.tabs.has(${JSON.stringify(tab)})`), "stop closes preview tab");
   assert.equal(await fetch(`http://127.0.0.1:${port}/`).then(() => true, () => false), false, "stop terminates Vite");

@@ -1,5 +1,6 @@
 // test-category: security
 // Pending approvals show complete reviewed inputs on the real conversation surface.
+import { captureCells, smokeCapture } from "../support/smoke-capture.ts";
 import assert from "node:assert/strict";
 import { existsSync, mkdirSync, readFileSync, statSync } from "node:fs";
 import { extname, join, normalize, resolve, sep } from "node:path";
@@ -23,8 +24,8 @@ const cases = [
   { tool: "call_mcp_tool", kind: "use_connector", input: { recipient: "review@example.test", subject: "검토 결과" }, text: "review@example.test" },
 ];
 const cellKey = (width: number, theme: string, background: string, completed: boolean, tool: string) => `${width}-${theme}-${background}-${completed ? "completed" : "pending"}-${tool}`;
-const caseKeys = [1280, 390].flatMap(width => ["light", "dark"].flatMap(theme =>
-  ["plain", "wallpaper"].flatMap(background => [false, true].flatMap(completed =>
+const caseKeys = captureCells([1280, 390]).flatMap(width => captureCells(["light", "dark"]).flatMap(theme =>
+  captureCells(["plain", "wallpaper"]).flatMap(background => [false, true].flatMap(completed =>
     cases.map(item => cellKey(width, theme, background, completed, item.tool))))));
 if (await runSmokeCases(caseKeys, "BUTLER_APPROVAL_EXACT_CASE", import.meta.path, { isolate: true })) {
   console.log(JSON.stringify({ ok: true, cases: caseKeys.length }));
@@ -75,8 +76,8 @@ try {
     const data = /^\/sessions\/[^/]+\/controls$/u.test(url.pathname) ? { session_id: "butler-client", revision: 0, catalog_generation: "harness-model-catalog-v1", controls: { model: "openai/gpt-5.6-sol", access_mode: "full_access", reasoning_effort: "none", plan_mode: false } } : {};
     return route.fulfill({ json: { ok: true, data } });
   });
-  for (const width of [1280, 390]) for (const theme of ["light", "dark"]) {
-    for (const background of ["plain", "wallpaper"]) for (const completed of [false, true]) {
+  for (const width of captureCells([1280, 390])) for (const theme of captureCells(["light", "dark"])) {
+    for (const background of captureCells(["plain", "wallpaper"])) for (const completed of [false, true]) {
       for (const item of cases) {
         if (process.env.BUTLER_APPROVAL_EXACT_CASE !== cellKey(width, theme, background, completed, item.tool)) continue;
         const view = sessionView(item);
@@ -102,9 +103,11 @@ try {
         assert.equal(await panel.locator('[aria-haspopup="menu"]').count(), 1, "allow keeps its scope menu; conversation option shows disabled");
         const text = await panel.innerText();
         assert.equal(text.includes(item.text), !before, `${item.tool}: exact input visibility`);
-        await page.evaluate(() => document.fonts.ready);
-        await page.screenshot({ path: join(output, `${before ? "before" : "after"}-${width}-${theme}-${background}-${completed ? "completed" : "pending"}-${item.tool}.png`) });
-        screenshots++;
+        if (smokeCapture) {
+          await page.evaluate(() => document.fonts.ready);
+          await page.screenshot({ path: join(output, `${before ? "before" : "after"}-${width}-${theme}-${background}-${completed ? "completed" : "pending"}-${item.tool}.png`) });
+          screenshots++;
+        }
       }
     }
   }

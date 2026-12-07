@@ -30,17 +30,14 @@ async fn setup_with_failures(
     url: &str,
     failures: &str,
 ) -> Result<(Scenario, String), HarnessError> {
-    let listener = std::net::TcpListener::bind("127.0.0.1:0")?;
-    let address = listener.local_addr()?.to_string();
-    drop(listener);
-    let setup = Setup::new(name)?
+    let mut setup = Setup::new(name)?
         .cassette("TOOL-01")
         .access(Access::FullAccess)
         .env("TZ", "UTC")
         .env("BUTLER_E2E_WORK_SEND_FAILURES", failures)
         .env("BUTLER_E2E_APP_NOW", "2026-10-27T12:00:00.000Z")
-        .env("BUTLER_E2E_APP_CLOCK_ADDRESS", &address)
         .env("BUTLER_CHATGPT_API_BASE_URL", url);
+    let address = setup.clock_control()?;
     crate::memory_fixture::initialize_empty(&setup.sandbox.data)?;
     std::fs::write(
         setup.sandbox.chat_folder("general")?.join("report.md"),
@@ -101,6 +98,26 @@ pub(crate) async fn held(s: &Scenario, kind: &str, count: i64) -> Result<(), Har
         assert!(
             Instant::now() < deadline,
             "held {kind}: {n}\n{}",
+            s.agent.logs()
+        );
+        tokio::time::sleep(Duration::from_millis(25)).await;
+    }
+}
+
+pub(crate) async fn result_delivered(s: &Scenario) -> Result<(), HarnessError> {
+    let deadline = Instant::now() + Duration::from_secs(30);
+    loop {
+        let delivered: bool = runtime(s)?.query_row(
+            "SELECT EXISTS(SELECT 1 FROM btcc_subsession_outbox WHERE status='delivered')",
+            [],
+            |r| r.get(0),
+        )?;
+        if delivered {
+            return Ok(());
+        }
+        assert!(
+            Instant::now() < deadline,
+            "result not delivered\n{}",
             s.agent.logs()
         );
         tokio::time::sleep(Duration::from_millis(25)).await;

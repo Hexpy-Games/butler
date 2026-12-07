@@ -58,53 +58,66 @@ jobs:
         run: |
           BUTLER_SMOKE_ELECTRON_EXECUTABLE="$(node -p "require('./packages/butler-app/client/electron/node_modules/electron')")"
           export BUTLER_SMOKE_ELECTRON_EXECUTABLE
-          python3 .github/scripts/isolated.py bun tests/smoke/app-legacy-data-smoke.ts
-          python3 .github/scripts/isolated.py bun tests/smoke/app-single-window-smoke.ts
+          failed=()
+          fixture() {
+            local name="$1" status=0
+            python3 .github/scripts/isolated.py bun "tests/smoke/$name.ts" || status=$?
+            if [ "$status" -ne 0 ]; then
+              failed+=("$name (exit $status)")
+            fi
+          }
+          fixture app-legacy-data-smoke
+          fixture app-single-window-smoke
           export BUTLER_BROWSER_EVIDENCE="$RUNNER_TEMP/browser-fixtures/canvas"
-          python3 .github/scripts/isolated.py bun tests/smoke/browser-canvas-electron.ts
+          fixture browser-canvas-electron
           export BUTLER_BROWSER_EVIDENCE="$RUNNER_TEMP/browser-fixtures/route"
-          python3 .github/scripts/isolated.py bun tests/smoke/browser-route-electron.ts
+          fixture browser-route-electron
           export BUTLER_BROWSER_EVIDENCE="$RUNNER_TEMP/browser-fixtures/batch"
-          python3 .github/scripts/isolated.py bun tests/smoke/browser-batch-electron.ts
+          fixture browser-batch-electron
           export BUTLER_BROWSER_EVIDENCE="$RUNNER_TEMP/browser-fixtures/round2"
-          python3 .github/scripts/isolated.py bun tests/smoke/browser-round2-electron.ts
+          fixture browser-round2-electron
           export BUTLER_BROWSER_EVIDENCE="$RUNNER_TEMP/browser-fixtures/still-lifecycle"
-          python3 .github/scripts/isolated.py bun tests/smoke/browser-still-lifecycle-electron.ts
+          fixture browser-still-lifecycle-electron
           export BUTLER_BROWSER_EVIDENCE="$RUNNER_TEMP/browser-fixtures/still-delivery"
-          python3 .github/scripts/isolated.py bun tests/smoke/browser-still-delivery-electron.ts
+          fixture browser-still-delivery-electron
           export BUTLER_BROWSER_EVIDENCE="$RUNNER_TEMP/browser-fixtures/still-timeline"
-          python3 .github/scripts/isolated.py bun tests/smoke/browser-still-timeline-electron.ts
+          fixture browser-still-timeline-electron
           export BUTLER_BROWSER_EVIDENCE="$RUNNER_TEMP/browser-fixtures/gaps"
-          python3 .github/scripts/isolated.py bun tests/smoke/browser-gaps-electron.ts
+          fixture browser-gaps-electron
           export BUTLER_BROWSER_EVIDENCE="$RUNNER_TEMP/browser-fixtures/busy"
-          python3 .github/scripts/isolated.py bun tests/smoke/browser-busy-electron.ts
+          fixture browser-busy-electron
           export BUTLER_BROWSER_EVIDENCE="$RUNNER_TEMP/browser-fixtures/handoff-visible"
-          python3 .github/scripts/isolated.py bun tests/smoke/browser-handoff-visible-electron.ts
+          fixture browser-handoff-visible-electron
           export BUTLER_BROWSER_EVIDENCE="$RUNNER_TEMP/browser-fixtures/handback"
-          python3 .github/scripts/isolated.py bun tests/smoke/browser-handback-electron.ts
+          fixture browser-handback-electron
           export BUTLER_BROWSER_EVIDENCE="$RUNNER_TEMP/browser-fixtures/site-data"
-          python3 .github/scripts/isolated.py bun tests/smoke/browser-site-data-electron.ts
+          fixture browser-site-data-electron
           export BUTLER_BROWSER_EVIDENCE="$RUNNER_TEMP/browser-fixtures/save-signin"
-          python3 .github/scripts/isolated.py bun tests/smoke/browser-save-signin-electron.ts
+          fixture browser-save-signin-electron
           export BUTLER_BROWSER_EVIDENCE="$RUNNER_TEMP/browser-fixtures/agent-mute"
-          python3 .github/scripts/isolated.py bun tests/smoke/browser-agent-mute-electron.ts
+          fixture browser-agent-mute-electron
           export BUTLER_BROWSER_EVIDENCE="$RUNNER_TEMP/browser-fixtures/read-tab-reuse"
-          python3 .github/scripts/isolated.py bun tests/smoke/browser-read-tab-reuse-electron.ts
+          fixture browser-read-tab-reuse-electron
           export BUTLER_BROWSER_EVIDENCE="$RUNNER_TEMP/browser-fixtures/paint"
-          python3 .github/scripts/isolated.py bun tests/smoke/browser-paint-electron.ts
+          fixture browser-paint-electron
           export BUTLER_BROWSER_EVIDENCE="$RUNNER_TEMP/browser-fixtures/efficiency"
-          python3 .github/scripts/isolated.py bun tests/smoke/browser-efficiency-electron.ts
+          fixture browser-efficiency-electron
           export BUTLER_BROWSER_EVIDENCE="$RUNNER_TEMP/browser-fixtures/icons"
-          python3 .github/scripts/isolated.py bun tests/smoke/browser-icons-electron.ts
+          fixture browser-icons-electron
           export BUTLER_BROWSER_EVIDENCE="$RUNNER_TEMP/browser-fixtures/split-motion"
-          python3 .github/scripts/isolated.py bun tests/smoke/browser-split-motion-electron.ts
-          python3 .github/scripts/isolated.py bun tests/smoke/browser-superseded-load-electron.ts
+          fixture browser-split-motion-electron
+          fixture browser-superseded-load-electron
+          if [ "${#failed[@]}" -ne 0 ]; then
+            printf 'Failed browser fixtures (%d):\n' "${#failed[@]}"
+            printf '  %s\n' "${failed[@]}"
+            exit 1
+          fi
       - if: always()
         uses: actions/upload-artifact@v4
         with:
           name: browser-fixtures-${{ inputs.platform }}
           path: ${{ runner.temp }}/browser-fixtures
-          if-no-files-found: error
+          if-no-files-found: ignore
           retention-days: 7
       - if: always()
         uses: ./.github/actions/assert-home-untouched
@@ -118,7 +131,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: [ui-core, ui-settings, ui-work, browser-tabs, browser-shell, browser-input]
+        part: [ui-core, ui-settings-1, ui-settings-2, ui-work, browser-tabs, browser-shell, browser-input]
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/bun-setup
@@ -149,6 +162,7 @@ jobs:
           export PLAYWRIGHT_BROWSERS_PATH="$RUNNER_TEMP/butler-smoke-browsers"
           BUTLER_SMOKE_ELECTRON_EXECUTABLE="$(node -p "require('./packages/butler-app/client/electron/node_modules/electron')")"
           export BUTLER_SMOKE_ELECTRON_EXECUTABLE
+          failed=()
           smoke() {
             local name="$1" variable
             local evidence="$RUNNER_TEMP/app-flows/$name"
@@ -161,7 +175,11 @@ jobs:
               BUTLER_COMPOSER_MODEL_SHOTS BUTLER_LOGS_SHOTS BUTLER_OVERVIEW_SCREENSHOTS; do
               export "$variable=$evidence"
             done
-            python3 .github/scripts/isolated.py bun "tests/smoke/$name.ts"
+            local status=0
+            python3 .github/scripts/isolated.py bun "tests/smoke/$name.ts" || status=$?
+            if [ "$status" -ne 0 ]; then
+              failed+=("$name (exit $status)")
+            fi
           }
           case "$PART" in
             ui-core)
@@ -179,7 +197,7 @@ jobs:
               smoke app-output-viewer-smoke
               smoke app-canon-progress-smoke
               ;;
-            ui-settings)
+            ui-settings-1)
               smoke app-security-pairing-smoke
               smoke app-butler-account-smoke
               smoke app-full-reset-smoke
@@ -190,6 +208,8 @@ jobs:
               smoke sidebar-drag-scroll
               smoke sidebar-add-menu-smoke
               smoke settings-bugs-smoke
+              ;;
+            ui-settings-2)
               smoke settings-image-key-smoke
               smoke app-usage-subtask-share-smoke
               smoke app-delegated-work-smoke
@@ -250,12 +270,17 @@ jobs:
               smoke browser-preview-app
               ;;
           esac
+          if [ "${#failed[@]}" -ne 0 ]; then
+            printf 'Failed App user flows (%d):\n' "${#failed[@]}"
+            printf '  %s\n' "${failed[@]}"
+            exit 1
+          fi
       - if: always()
         uses: actions/upload-artifact@v4
         with:
           name: app-flows-${{ inputs.platform }}-${{ matrix.part }}
           path: ${{ runner.temp }}/app-flows
-          if-no-files-found: error
+          if-no-files-found: ignore
           retention-days: 7
       - if: always()
         uses: ./.github/actions/assert-home-untouched
@@ -333,6 +358,17 @@ jobs:
           run-systemd: ${{ matrix.shard == 'ins-14' }}
           run-idle-disk: ${{ matrix.shard == 1 }}
           test-threads: ${{ env.E2E_THREADS }}
+      # The harness keeps the last failed sandboxes, including full Agent logs.
+      - name: Upload E2E failures
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-failures-${{ inputs.platform }}-${{ matrix.shard }}
+          path: |
+            ${{ runner.temp }}/butler-e2e/failures
+            !${{ runner.temp }}/butler-e2e/failures/**/cache/models
+          if-no-files-found: ignore
+          retention-days: 7
       - if: always()
         uses: ./.github/actions/assert-home-untouched
   perf:
@@ -380,6 +416,17 @@ jobs:
           run-systemd: "false"
           test-threads: "1"
           success-output: final
+      # The harness keeps the last failed sandboxes, including full Agent logs.
+      - name: Upload performance E2E failures
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: perf-failures-${{ inputs.platform }}-${{ matrix.shard }}
+          path: |
+            ${{ runner.temp }}/butler-e2e/failures
+            !${{ runner.temp }}/butler-e2e/failures/**/cache/models
+          if-no-files-found: ignore
+          retention-days: 7
       - if: always()
         uses: ./.github/actions/assert-home-untouched
 

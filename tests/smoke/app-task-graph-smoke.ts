@@ -1,4 +1,5 @@
 // Stub-backed E2E: real App, native graph/document reads and seeded worker sessions.
+import { smokeCapture } from "../support/smoke-capture.ts";
 import { strict as assert } from "node:assert";
 import { mkdirSync } from "node:fs";
 import { resolve } from "node:path";
@@ -44,27 +45,20 @@ try {
         try {
           await server.api("/settings", { method: "PATCH", body: JSON.stringify({ language, appearance_theme: theme }) });
           await installWorkReplay(page);
-          await page.addInitScript(id => localStorage.setItem("butler:app-ui-state:v1", JSON.stringify({ schema: "butler.app-ui-state.v1", cached_at: new Date().toISOString(), active_session_id: id, left_open: false, right_open: true })), session.id);
+          await page.addInitScript(id => localStorage.setItem("butler:app-ui-state:v1", JSON.stringify({ schema: "butler.app-ui-state.v1", cached_at: new Date().toISOString(), active_session_id: id, left_open: false, task_graph_enabled: true })), session.id);
           await installTaskSessionReplay(page, parent, snapshots);
           await installGraphActivityCounters(page);
           await server.signIn(page);
           await page.goto(server.url);
-          const show = page.getByRole("button", { name: language === "ko" ? "오른쪽 패널 보기" : "Show right panel", exact: true });
-          const inspector = page.locator('[data-test-class~="right-inspector"]');
-          await inspector.waitFor({ state: "attached" });
-          if (!await inspector.isVisible()) await show.click();
-          await inspector.waitFor();
-          const tab = page.getByRole("button", { name: language === "ko" ? "작업" : "Tasks", exact: true });
+          const graphName = language === "ko" ? "작업 그래프" : "Task graph";
+          await page.getByRole("button", { name: graphName, exact: true }).click();
+          const graphDialog = page.getByRole("dialog", { name: graphName, exact: true });
+          await graphDialog.waitFor();
+          await graphDialog.evaluate(el => Promise.all(el.getAnimations().map(animation => animation.finished)));
           if (baseline) {
-            if (output) await page.screenshot({ path: `${output}/before-${states.length}-${width}-${theme}-${language}.png`, animations: "disabled" });
+            if (smokeCapture && output) await page.screenshot({ path: `${output}/before-${states.length}-${width}-${theme}-${language}.png`, animations: "disabled" });
             continue;
           }
-          const labels = await inspector.locator("button[aria-current], button").allTextContents();
-          assert.equal(labels[0], language === "ko" ? "요약" : "Summary");
-          assert.equal(labels[1], language === "ko" ? "작업" : "Tasks");
-          assert.equal(await inspector.locator('[data-test-class="task-graph-card"]').count(), 0);
-          if (output) await page.screenshot({ path: `${output}/summary-after-${states.length}-${width}-${theme}-${language}.png`, animations: "disabled" });
-          await tab.click();
           if (!states.length) {
             await page.getByText("No tasks yet", { exact: true }).waitFor();
             assert.equal(await page.locator('[data-test-class="task-graph-card"]').count(), 0);
@@ -96,19 +90,19 @@ try {
           }
           // The shared Spinner is exempt from reduced motion and keeps turning; the
           // activity ring rests, and no other graph animation may rotate or move geometry.
-          assert(await page.locator('[data-test-class="task-graph-section"]').evaluate(el =>
+          assert(await graphDialog.evaluate(el =>
             [...el.querySelectorAll('[data-activity="running"]')].every(card => getComputedStyle(card, "::after").animationIterationCount === "0") &&
             el.getAnimations({ subtree: true }).filter(a => a.playState === "running" &&
               !((a.effect as KeyframeEffect).target as Element | null)?.closest('[data-slot="spinner"]')).every(a =>
               (a.effect as KeyframeEffect).getKeyframes().every(frame => !("transform" in frame)))), "reduced motion kept a graph ring or geometry moving");
-          if (width === 1280 && tasks > 1) await verifyGraphFades(page);
+          if (width === 1280 && tasks === 16) await verifyGraphFades(page);
           const selected = page.locator('[data-test-class="task-graph-card"][aria-pressed="true"]');
           const orderedGraphs = ordered.map(graph => snapshots.find(snapshot => snapshot.graph_id === graph.graph_id)!);
           let candidates = expectedDefaultCandidates(orderedGraphs);
           let defaultSelectedId = await selected.getAttribute("data-task-id");
           assert(candidates.some(node => node.task_id === defaultSelectedId),
             `default selection follows running, failed, blocked, then last finished for ${states.length} graphs`);
-          if (output && matrix) await page.screenshot({ path: `${output}/after-${states.length}-${width}-${theme}-${language}.png`, animations: "disabled" });
+          if (smokeCapture && output && matrix) await page.screenshot({ path: `${output}/after-${states.length}-${width}-${theme}-${language}.png`, animations: "disabled" });
           if (!matrix && states.length === 1 && states[0] === "running" && tasks === 1) {
             await verifyStoppedGraphs(page, server, snapshots, session.session_hint);
             const refreshed = await Promise.all(list.graphs.map(graph => server.api<TaskGraphSnapshot>(`/plans/${graph.graph_id}/task-graph`)));
@@ -140,20 +134,21 @@ try {
             await observerRequest;
             await dialog.waitFor();
             assert(!/\bWork\b|Steward|스튜어드|위임|delegate_to_/u.test(await dialog.innerText()));
-            if (output) await page.screenshot({ path: `${output}/observer-${states.length}-${width}-${theme}-${language}.png` });
+            if (smokeCapture && output) await page.screenshot({ path: `${output}/observer-${states.length}-${width}-${theme}-${language}.png` });
             await page.keyboard.press("Escape");
             await page.locator(`[data-task-id="${selectedId}"]`).click();
             await dialog.waitFor();
             await page.keyboard.press("Escape");
           } else assert.equal(await dialog.count(), 0);
           const tile = page.locator('[data-test-class="task-graph-detail"]').getByRole("button", { name: language === "ko" ? "작업 문서" : "Task document", exact: true });
-          const documentRequest = page.waitForRequest(request => new URL(request.url()).pathname === `/tasks/${encodeURIComponent(selectedId!)}/document`);
+          const documentResponse = page.waitForResponse(response => new URL(response.url()).pathname === `/tasks/${encodeURIComponent(selectedId!)}/document`);
           await tile.click();
-          await documentRequest;
-          await page.getByRole("dialog").waitFor();
-          assert(!/\bWork\b|Steward|스튜어드|위임|delegate_to_/u.test(await page.getByRole("dialog").innerText()));
-          await page.getByRole("dialog").getByRole("heading", { name: language === "ko" ? "목표" : "Goal", exact: true }).waitFor();
-          if (output) await page.screenshot({ path: `${output}/document-${states.length}-${width}-${theme}-${language}.png` });
+          const { title: documentTitle } = await (await documentResponse).json() as { title: string };
+          const documentDialog = page.getByRole("dialog", { name: documentTitle, exact: true });
+          await documentDialog.waitFor();
+          assert(!/\bWork\b|Steward|스튜어드|위임|delegate_to_/u.test(await documentDialog.innerText()));
+          await documentDialog.getByRole("heading", { name: language === "ko" ? "목표" : "Goal", exact: true }).waitFor();
+          if (smokeCapture && output) await page.screenshot({ path: `${output}/document-${states.length}-${width}-${theme}-${language}.png` });
           await page.keyboard.press("Escape");
           const explicitSelection = await verifyPendingSelection(page, open[0]!);
           if (states.length > 1) {
@@ -164,8 +159,8 @@ try {
             await group.locator('[aria-expanded="false"]').click();
             assert.equal(await group.getAttribute("data-open"), "true");
           }
-          assert(!/\bWork\b|Steward|스튜어드|위임|delegate_to_/u.test(await page.locator('[data-test-class="task-graph-section"]').innerText()));
-          if (matrix && width === 1280 && theme === "light" && language === "en") await assertTaskGraphClocks(page, snapshots.filter(g => g.counts.running > 0).length);
+          assert(!/\bWork\b|Steward|스튜어드|위임|delegate_to_/u.test(await graphDialog.innerText()));
+          if (matrix && width === 1280 && theme === "light" && language === "en") await assertTaskGraphClocks(page, snapshots.filter(g => g.counts.running > 0).length, graphName);
           if (width === 390 && theme === "dark" && language === "en") {
             await verifyAttemptHistory(page, open[0]!);
             if (explicitSelection) await page.locator(`[data-task-id="${explicitSelection}"]`).click();

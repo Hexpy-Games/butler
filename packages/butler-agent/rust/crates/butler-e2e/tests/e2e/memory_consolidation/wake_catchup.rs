@@ -40,16 +40,13 @@ async fn ss12_consolidation_wake_catches_up_once() -> Result<(), HarnessError> {
 
 async fn fresh_start_after_due_waits_for_next_occurrence() -> Result<(), HarnessError> {
     use butler_e2e::e2e::{fixtures, scenario::Fixture};
-    let listener = std::net::TcpListener::bind("127.0.0.1:0")?;
-    let address = listener.local_addr()?.to_string();
-    drop(listener);
     let mut cassette = Cassette::load("TOOL-01")?;
     cassette.exchanges.clear();
-    let setup = Setup::new("CONSOLIDATION-FRESH-AFTER-DUE")?
+    let mut setup = Setup::new("CONSOLIDATION-FRESH-AFTER-DUE")?
         .fixture(Fixture::Empty)
         .stub_cassette(cassette)
-        .env("BUTLER_E2E_APP_NOW", "2026-10-02T07:00:00.000Z")
-        .env("BUTLER_E2E_APP_CLOCK_ADDRESS", &address);
+        .env("BUTLER_E2E_APP_NOW", "2026-10-02T07:00:00.000Z");
+    let address = setup.clock_control()?;
     fixtures::ready(
         &setup.sandbox.data,
         "openai/gpt-6-sol",

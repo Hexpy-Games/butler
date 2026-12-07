@@ -37,7 +37,13 @@ async fn reply(
 ) -> impl axum::response::IntoResponse {
     let key = matching::key("/v1/responses", &body, &Placeholders::default());
     let instructions = body["instructions"].as_str().unwrap_or("");
-    let role = if instructions.starts_with(SUMMARY) {
+    // Memory extraction after a delivered turn: background work, not the chat's.
+    let role = if body["text"]["format"]["name"]
+        .as_str()
+        .is_some_and(|name| name.starts_with("memory_"))
+    {
+        "background"
+    } else if instructions.starts_with(SUMMARY) {
         "summary"
     } else if instructions.contains("You run one delegated Work for Butler")
         || key.user_request.starts_with("role: steward")

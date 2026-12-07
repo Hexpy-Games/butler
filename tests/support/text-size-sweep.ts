@@ -1,3 +1,4 @@
+import { captureCells, smokeCapture } from "./smoke-capture.ts";
 import assert from "node:assert/strict";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -26,7 +27,7 @@ export async function textSizeSweep({ page, main, win, evidence, click, server }
   const zoomOnly: unknown[] = [];
   const preExisting: unknown[] = [];
   const findingKey = (clip: ReturnType<typeof visibleClipping>[number]) => JSON.stringify([clip.selector, clip.ancestor, clip.side]);
-  for (const [width, height] of [[1280, 800], [1440, 900]]) {
+  for (const [width, height] of captureCells([[1280, 800], [1440, 900]])) {
     for (const [size, scale] of [["default", 1], ["large", 1.15], ["larger", 1.3]] as const) {
       await page.expression(`window.butlerApp.setTextSize(${JSON.stringify(size)})`);
       await main.evaluate(`${win}.setContentSize(${width},${height})`);
@@ -49,7 +50,7 @@ export async function textSizeSweep({ page, main, win, evidence, click, server }
         const row = { screen, scale, window, findings: classified };
         console.log(JSON.stringify(row)); findings.push(row);
         writeFileSync(join(evidence, "visible-clipping.json"), JSON.stringify(findings, null, 2));
-        writeFileSync(join(evidence, `${screen}-${width}-${scale}.png`), await page.screenshot());
+        if (smokeCapture) writeFileSync(join(evidence, `${screen}-${width}-${scale}.png`), await page.screenshot());
       };
       const before = new Set((await server.api<{ sessions:Array<{ id:string }> }>("/sessions")).sessions.map(row=>row.id));
       await click(page, copy.sidebar.newChat);

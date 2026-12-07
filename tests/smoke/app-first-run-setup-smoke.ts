@@ -1,3 +1,4 @@
+import { captureCells, smokeCapture } from "../support/smoke-capture.ts";
 import { chooseReplyLanguage, verifyReplyLanguageSaved } from "../support/first-run-reply-language";
 import { connectToElectronPage, waitForExpression, evaluateBoolean, evaluateString, clickButton, fillInput, waitForHeading, waitForText, type CdpClient } from "../support/first-run-cdp";
 import { spawnElectron, stopElectronChild } from "../support/electron-child";
@@ -372,12 +373,14 @@ const captureDir = process.env.BUTLER_SMOKE_SCREENSHOTS ?? join(tempDir, "screen
 /** One capture per theme; the first run and the workspace follow the system theme. */
 async function captureThemes(client: CdpClient, name: string): Promise<void> {
   mkdirSync(captureDir, { recursive: true });
-  for (const theme of ["light", "dark"] as const) {
+  for (const theme of captureCells(["light", "dark"] as const)) {
     await client.send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-color-scheme", value: theme }] });
     await waitForExpression(client, `document.body.classList.contains('theme-dark') === ${theme === "dark"}`, `${name} ${theme} theme`);
     await waitForVisualSettle(client);
-    const shot = await client.send<{ data: string }>("Page.captureScreenshot", { format: "png" });
-    writeFileSync(join(captureDir, `${name}-ko-${theme}.png`), Buffer.from(shot.data, "base64"));
+    if (smokeCapture) {
+      const shot = await client.send<{ data: string }>("Page.captureScreenshot", { format: "png" });
+      writeFileSync(join(captureDir, `${name}-ko-${theme}.png`), Buffer.from(shot.data, "base64"));
+    }
   }
   await client.send("Emulation.setEmulatedMedia", { features: [] });
 }

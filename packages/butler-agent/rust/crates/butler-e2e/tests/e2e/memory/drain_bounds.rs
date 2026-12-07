@@ -312,43 +312,31 @@ async fn recall_arriving_after_the_drain_deadline_finds_the_worker_reaped()
 async fn pending_projection_during_query_drain_keeps_the_just_loaded_worker()
 -> Result<(), HarnessError> {
     butler_e2e::gate!();
-    let (mut s, code, release) = prepare("MEM-DRAIN-PROJECTION", false).await?;
-    // Create genuinely unembedded conversation work. Reopening completed
-    // units would recover their persisted receipts without queueing inference.
-    let off =
-        s.gw.post("/setup/memory-model", serde_json::json!({"enabled":false}))
-            .await?;
-    assert_eq!(off.status, 200, "{}", off.text);
-    batch::recall(&s, "general", ASK).await?;
-    memory_stubs::text_complete(&s.sandbox.data, 4).await?;
-    let (pending, _) = memory_stubs::unit_states(&s.sandbox.data)?;
-    assert!(pending > 0);
-    assert!(butler_e2e::e2e::fixtures::embedding_assets(
-        &s.sandbox.data
-    )?);
-    let on =
-        s.gw.post("/setup/memory-model", serde_json::json!({"enabled":true}))
-            .await?;
-    assert_eq!(on.status, 200, "{}", on.text);
-    s.agent.terminate().await?;
-    std::fs::remove_file(&release)?;
-    std::fs::remove_file(release.with_extension("held"))?;
-    s.gw = s.agent.start_again().await?;
-    assert_eq!(memory_stubs::unit_states(&s.sandbox.data)?.0, pending);
+    let barrier = DrainBarrier::start().await?;
+    let (s, code, release) =
+        prepare_with_barrier("MEM-DRAIN-PROJECTION", true, Some(&barrier)).await?;
+    // Completed units reopen from receipts: nothing competes with the query for the worker.
+    assert_eq!(memory_stubs::unit_states(&s.sandbox.data)?.0, 0);
     assert_eq!(
         usage::embedding_children(s.agent.pid().unwrap())?.unwrap(),
         Vec::<u32>::new()
     );
     let mut trace = Trace::open(&s, 2).await?;
     let answer = s.provider()?.hold_after_tool(ASK);
-    let release_after_queue = async {
-        // Observe actual WarmBackground admission while the cold recall owns
-        // the held query frame, rather than inferring queueing from unit state.
-        trace.until("queued class=WarmBackground").await?;
+    let loaded = batch::reply_after_load(&s, ASK)?;
+    let project_during_drain = async {
+        loaded.await?;
         let grace = trace.drain().await?;
+        let held_drain = barrier.reached().await?;
         let pid = worker(&s)?;
         assert!(release.with_extension("held").exists());
+        // The recall turn's own conversation becomes unembedded work while the drain is parked.
+        answer.release();
+        memory_stubs::text_complete(&s.sandbox.data, 4).await?;
+        trace.until("queued class=WarmBackground").await?;
+        // Let the held query finish before the grace starts, so the drain ends by its response, not by host speed.
         std::fs::write(&release, b"")?;
+        DrainBarrier::release(held_drain).await?;
         memory_stubs::vectors_complete(&s.sandbox.data, 4).await?;
         assert_eq!(
             worker(&s)?,
@@ -358,20 +346,18 @@ async fn pending_projection_during_query_drain_keeps_the_just_loaded_worker()
         assert_eq!(memory_stubs::unit_states(&s.sandbox.data)?.0, 0);
         assert_one_load(&s).await?;
         eprintln!(
-            "DRAIN-PROJECTION grace_ms={grace} pending_before={pending} pending_after=0 same_pid=true spawns=1 loads=1"
+            "DRAIN-PROJECTION grace_ms={grace} pending_during_drain=1 same_pid=true spawns=1 loads=1"
         );
-        answer.release();
         Ok::<_, HarnessError>(pid)
     };
-    let (first, pid) = tokio::try_join!(batch::recall(&s, "general", ASK), release_after_queue)?;
-    assert_saved_instruction(&first, &code, 4);
+    let (first, pid) = tokio::try_join!(batch::recall(&s, "general", ASK), project_during_drain)?;
+    assert_saved_instruction(&first, &code, 3);
     assert_eq!(
         first["output"]["coverage"]["vectors"]["state"],
         "unavailable"
     );
-    memory_stubs::vectors_complete(&s.sandbox.data, 5).await?;
     let complete = batch::recall(&s, "general", ASK).await?;
-    super::restart::assert_complete(&complete, &code, 5);
+    super::restart::assert_complete(&complete, &code, 4);
     assert_eq!(worker(&s)?, pid);
     assert_one_load(&s).await?;
     s.finish().await
@@ -430,18 +416,14 @@ async fn background_overrun_still_kills_at_its_projection_deadline() -> Result<(
 }
 
 async fn wait_output(s: &Scenario, first_request: usize) -> Result<(), HarnessError> {
-    tokio::time::timeout(Duration::from_secs(1), async {
-        while !s.provider().unwrap().requests()[first_request..]
-            .iter()
-            .filter_map(|request| request["input"].as_array())
-            .flatten()
-            .any(|item| item["type"] == "function_call_output")
-        {
-            tokio::time::sleep(Duration::from_millis(2)).await;
-        }
-    })
-    .await
-    .expect("recall must publish its complete tool result");
+    while !s.provider()?.requests()[first_request..]
+        .iter()
+        .filter_map(|request| request["input"].as_array())
+        .flatten()
+        .any(|item| item["type"] == "function_call_output")
+    {
+        tokio::time::sleep(Duration::from_millis(2)).await;
+    }
     Ok(())
 }
 

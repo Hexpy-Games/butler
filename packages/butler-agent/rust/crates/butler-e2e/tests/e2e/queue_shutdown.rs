@@ -101,7 +101,7 @@ async fn q_02_shutdown_interrupts_active_turn_and_resumes_queue() -> Result<(), 
             .filter(|turn| turn_state(turn) == "delivered")
             .count();
         let items = view.data()["queued_messages"].as_array().unwrap();
-        // The interrupted input's retry window closes once the queued follow-up is accepted.
+        // Interrupted input remains failed and retryable in the queue view.
         // Drained means no waiting input, rather than no visible records.
         if completed == 1 && items.iter().all(|item| item["state"] != "queued") {
             assert_eq!(items.len(), 1, "{items:?}");
@@ -125,7 +125,7 @@ async fn q_02_shutdown_interrupts_active_turn_and_resumes_queue() -> Result<(), 
         interrupted["safe_error_code"], "turn_interrupted",
         "{interrupted}"
     );
-    assert_eq!(interrupted["retryable"], false, "{interrupted}");
+    assert_eq!(interrupted["retryable"], true, "{interrupted}");
     let messages = s.gw.messages("general").await?;
     assert_eq!(messages.iter().filter(|m| m["role"] == "user").count(), 2);
     assert_eq!(
@@ -230,7 +230,7 @@ async fn app_quit_waits_past_budget_and_preserves_the_full_queue() -> Result<(),
     }
     let active = s.gw.turn("general", &running).await?.unwrap();
     assert_eq!(active["safe_error_code"], "turn_interrupted");
-    assert_eq!(active["retryable"], false);
+    assert_eq!(active["retryable"], true);
     let turns = s.gw.turns("general").await?;
     assert_eq!(turns.len(), 2, "{turns:?}");
     let queue = s.gw.get("/session-queue?chat_id=general").await?;

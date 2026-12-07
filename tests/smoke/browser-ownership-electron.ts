@@ -1,4 +1,5 @@
 /** S2 public UI and dual ownership fence, real isolated Electron 44 App. */
+import { captureCells } from "../support/smoke-capture.ts";
 import { strict as assert } from "node:assert";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -19,7 +20,7 @@ try {
   const first = await app.call<string>("create", { owner: "conversation:general", profile: "signed_out", url: app.url });
   const second = await app.call<string>("create", { owner: "conversation:general", profile: "signed_out", url: app.url });
   const mine = await app.call<string>("create", { url: app.url, profile: "signed_in" });
-  for (const language of ["ko", "en"]) for (const theme of ["light", "dark"]) for (const width of [1440, 1100]) {
+  for (const language of captureCells(["ko", "en"])) for (const theme of captureCells(["light", "dark"])) for (const width of captureCells([1440, 1100])) {
     await app.settings(language, theme, width);
     await app.call("activate", { id: first });
     await app.click(language === "ko" ? "브라우저" : "Browser");

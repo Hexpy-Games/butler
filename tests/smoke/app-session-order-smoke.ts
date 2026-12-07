@@ -1,6 +1,7 @@
 // test-category: race
 // Stub-only native gateway smoke; four light/dark × desktop/phone cells.
 // BUTLER_SMOKE_BASELINE=1 captures the same screens before the UI change.
+import { captureCells, smokeCapture } from "../support/smoke-capture.ts";
 import assert from "node:assert/strict";
 import { assertNoCanonInstructions, assertStepActivity, completedPrefixDrop, liveStepSurfaces, unfinishedStepCard } from "../support/session-order-regressions.ts";
 import { mkdirSync } from "node:fs";
@@ -14,7 +15,7 @@ import { getAppCopy } from "../../packages/butler-i18n/src/index.ts";
 import type { CanonQueueEdit, CanonQueueView } from "../../packages/butler-protocol/src/canon-queue-contracts.ts";
 import { formatClips, probeFocusRing } from "../support/focus-ring-clipping.ts";
 
-const cells = ["light-desktop", "dark-desktop", "light-phone", "dark-phone"];
+const cells = captureCells(["light-desktop", "dark-desktop", "light-phone", "dark-phone"]);
 if (await runSmokeCases(cells, "BUTLER_ORDER_CELL", import.meta.path, { isolate: true })) process.exit(0);
 const [theme, device] = (process.env.BUTLER_ORDER_CELL ?? cells[0]).split("-") as ["light" | "dark", "desktop" | "phone"];
 const lang = theme === "light" ? "ko" : "en";
@@ -36,6 +37,7 @@ let edits = 0;
 const section = (page: Page) => page.locator('[data-session-section="order"]');
 const grip = (page: Page, id: string, stack = false) => section(page).locator(`[data-step-grip="${stack ? "step" : "item"}:${id}"]`);
 async function shot(page: Page, name: string) {
+  if (!smokeCapture) return;
   await page.screenshot({ path: join(shots, `${baseline ? "before" : "after"}-${theme}-${device}-${name}.png`), animations: "disabled", caret: "hide" });
 }
 try {
@@ -61,6 +63,7 @@ try {
 
 /** One sidebar state, sharp enough to read on a phone. */
 async function crop(page: Page, name: string) {
+  if (!smokeCapture) return;
   await page.locator('[data-test-class="app-sidebar"]').screenshot({ path: join(shots, `${process.env.BUTLER_SMOKE_CROP_PREFIX ?? "after"}-${theme}-${device}-${name}.png`), animations: "disabled", caret: "hide" });
 }
 async function open(id: string, deviceScaleFactor = 1) {

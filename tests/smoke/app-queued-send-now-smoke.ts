@@ -1,5 +1,6 @@
 // test-category: race
 // Renderer replay on an isolated native gateway; headless Chromium, no live model calls.
+import { captureCells, smokeCapture } from "../support/smoke-capture.ts";
 import { strict as assert } from "node:assert";
 import { mkdirSync } from "node:fs";
 import { join, resolve } from "node:path";
@@ -146,7 +147,7 @@ try {
   const { session } = await server.api<{ session: { id: string } }>("/sessions", { method: "POST", body: JSON.stringify({ kind: "chat", title: "후속 메시지" }) });
   const view = await server.api<SessionView>(`/session-view?session_id=${session.id}`);
   browser = await launchSmokeBrowser();
-  for (const theme of ["light", "dark"]) for (const wallpaper of [false, true]) for (const width of [1440, 390]) {
+  for (const theme of captureCells(["light", "dark"])) for (const wallpaper of captureCells([false, true])) for (const width of captureCells([1440, 390])) {
     await server.api("/settings", { method: "PATCH", body: JSON.stringify({ language: "ko", appearance_theme: theme, reduce_motion: true,
       wallpaper: { source: wallpaper ? { kind: "live", module: "butler.riso-print" } : { kind: "none" }, motion: "paused", pauseOnBattery: false } }) });
     const page = await browser.newPage({ viewport: { width, height: 1050 }, reducedMotion: "reduce" });
@@ -154,7 +155,7 @@ try {
     page.on("pageerror", error => errors.push(error.message));
     try {
       const replay = await prepare(page, view);
-      const capture = (name: string) => page.screenshot({ path: join(shots, `${theme}-${wallpaper ? "wallpaper" : "plain"}-${width}-${name}.png`), animations: "disabled" });
+      const capture = (name: string) => !smokeCapture ? Promise.resolve() : page.screenshot({ path: join(shots, `${theme}-${wallpaper ? "wallpaper" : "plain"}-${width}-${name}.png`), animations: "disabled" });
       await verifyDelivery(page, replay, capture);
       assert.deepEqual(errors, []);
       console.log(JSON.stringify({ theme, wallpaper, width, posts: replay.posts, result: "RENDERER_REPLAY_PASS" }));

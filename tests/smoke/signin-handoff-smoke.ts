@@ -3,6 +3,7 @@
  * throwaway keychain (optionally BUTLER_E2E_KEYCHAINS, never the user's). MFA → hand-off card → Open to check →
  * Give back to Butler → the call resumes; Stop task cancels. Desktop pages get a recording
  * browser bridge; the phone page has none. */
+import { captureCells, smokeCapture } from "../support/smoke-capture.ts";
 import { spawnSync } from "node:child_process";
 import { strict as assert } from "node:assert";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
@@ -148,7 +149,7 @@ async function settle(page: Page) {
     // Scroll-driven animations follow scroll position, not time, and never finish.
     animation.timeline !== document.timeline || animation.effect?.getTiming().iterations === Infinity || animation.playState !== "running"));
 }
-async function shoot(page: Page, name: string) { await settle(page); const path = join(evidence!, `${name}.png`); await page.screenshot({ path }); shots.push(path); }
+async function shoot(page: Page, name: string) { if (!smokeCapture) return; await settle(page); const path = join(evidence!, `${name}.png`); await page.screenshot({ path }); shots.push(path); }
 const copy = {
   ko: { title: "로그인 확인 필요", detail: "fixture-shop.test · 2단계 인증", inTab: "탭에서 마친 뒤 버틀러에게 돌려주세요", onDesktop: "PC의 버틀러에서 확인해 주세요", open: "열어서 확인", stop: "작업 중지", giveBack: "버틀러에게 돌려주기" },
   en: { title: "Sign-in needs you", detail: "fixture-shop.test · Two-step verification", inTab: "Finish in the tab, then give it back to Butler", onDesktop: "Finish this on your computer", open: "Open to check", stop: "Stop task", giveBack: "Give back to Butler" },
@@ -189,9 +190,9 @@ try {
 
   // 2. Screenshots: desktop 1440/1100 with the browser, phone 375 without; light/dark; KO/EN.
   const phone = await newPage(375, false);
-  for (const lang of ["ko", "en"] as const) for (const theme of ["light", "dark"] as const) {
+  for (const lang of captureCells(["ko", "en"] as const)) for (const theme of captureCells(["light", "dark"] as const)) {
     await settings(lang, theme);
-    for (const width of [1440, 1100]) {
+    for (const width of captureCells([1440, 1100])) {
       await desk.setViewportSize({ width, height: 900 }); await desk.reload(); await checkCard(desk, lang, true);
       await shoot(desk, `card-${lang}-${theme}-${width}`);
     }

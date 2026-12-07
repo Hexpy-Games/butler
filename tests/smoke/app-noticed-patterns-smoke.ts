@@ -1,5 +1,6 @@
 // test-category: race
 // Product renderer -> isolated native gateway; patterns use the durable storage format.
+import { captureCells, smokeCapture } from "../support/smoke-capture.ts";
 import { strict as assert } from "node:assert";
 import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -15,7 +16,7 @@ import { launchSmokeBrowser, runSmokeCases } from "../support/smoke-browser";
 const output = process.env.BUTLER_SMOKE_EVIDENCE ?? mkdtempSync(join(tmpdir(), "butler-noticed-patterns-"));
 process.env.BUTLER_SMOKE_EVIDENCE = output;
 mkdirSync(output, { recursive: true });
-const matrix = ["ko-light-1280", "ko-dark-1280", "ko-light-375", "ko-dark-375", "en-light-1280", "en-dark-1280", "en-light-375", "en-dark-375"];
+const matrix = captureCells(["ko-light-1280", "ko-dark-1280", "ko-light-375", "ko-dark-375", "en-light-1280", "en-dark-1280", "en-light-375", "en-dark-375"]);
 if (await runSmokeCases(matrix, "BUTLER_PATTERNS_CELL", import.meta.path, { isolate: true })) process.exit(0);
 const cell = process.env.BUTLER_PATTERNS_CELL!;
 const [language, theme, size] = cell.split("-") as ["ko" | "en", "light" | "dark", string];
@@ -107,7 +108,7 @@ async function capture(page: Page, name: string) {
   await page.evaluate(() => document.fonts.ready);
   await page.waitForFunction(() => document.getAnimations().every(animation => animation.timeline !== document.timeline || animation.effect?.getTiming().iterations === Infinity || animation.playState !== "running"));
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false, "no page overflow");
-  await page.screenshot({ path: join(output, `${name}-${cell}.png`), animations: "disabled" });
+  if (smokeCapture) await page.screenshot({ path: join(output, `${name}-${cell}.png`), animations: "disabled" });
 }
 
 async function checkControls(page: Page, host: NativeAppServerHandle) {

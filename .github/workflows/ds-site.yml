@@ -44,42 +44,54 @@ jobs:
           cache-dependency-path: packages/butler-app/client/ui/package-lock.json
 
       - name: Install dependencies
+        id: deps
         run: python3 "$GITHUB_WORKSPACE/.github/scripts/isolated.py" bun install --frozen-lockfile --ignore-scripts
 
       - name: Build the DS site
+        id: site
         run: python3 "$GITHUB_WORKSPACE/.github/scripts/isolated.py" npm --prefix packages/butler-app/client/ui run build:ds-site
 
       - name: Leak check
         run: python3 "$GITHUB_WORKSPACE/.github/scripts/isolated.py" bun run tests/smoke/ds-site-leak-check.ts
 
       - name: Font assets (slices, url() targets, OFL notices)
+        if: ${{ !cancelled() && steps.site.outcome == 'success' }}
         run: python3 "$GITHUB_WORKSPACE/.github/scripts/isolated.py" bun run tests/smoke/font-assets-check.ts packages/butler-app/client/ui/dist-ds-site
 
       - name: Share browser assets with isolated checks
+        if: ${{ !cancelled() && steps.deps.outcome == 'success' }}
         run: echo "PLAYWRIGHT_BROWSERS_PATH=$RUNNER_TEMP/playwright" >> "$GITHUB_ENV"
 
       # Browser only: the hosted image already has Chromium's system libraries
       # (it ships Chrome and Chromium) and the smoke uses only bundled fonts.
       - name: Install Playwright Chromium
+        id: chromium
+        if: ${{ !cancelled() && steps.deps.outcome == 'success' }}
         run: bunx playwright install chromium
 
       - name: Smoke (overview + deep links, no foreign requests)
+        if: ${{ !cancelled() && steps.site.outcome == 'success' && steps.chromium.outcome == 'success' }}
         timeout-minutes: 5
         run: python3 "$GITHUB_WORKSPACE/.github/scripts/isolated.py" bun run tests/smoke/ds-site-smoke.ts
 
       # Sub-path build (/ds/), the one Hexpy-Games/butler-site deploys at butler.hexpy.games/ds/.
       - name: Build the DS site under /ds/
+        id: site-ds
+        if: ${{ !cancelled() && steps.deps.outcome == 'success' }}
         run: npm --prefix packages/butler-app/client/ui run build:ds-site:ds
 
       - name: Leak check (/ds/)
+        if: ${{ !cancelled() && steps.site-ds.outcome == 'success' }}
         run: python3 "$GITHUB_WORKSPACE/.github/scripts/isolated.py" bun run tests/smoke/ds-site-leak-check.ts packages/butler-app/client/ui/dist-ds-site-ds
 
       - name: Font assets (/ds/)
+        if: ${{ !cancelled() && steps.site-ds.outcome == 'success' }}
         env:
           DS_SITE_BASE: /ds/
         run: python3 "$GITHUB_WORKSPACE/.github/scripts/isolated.py" bun run tests/smoke/font-assets-check.ts packages/butler-app/client/ui/dist-ds-site-ds
 
       - name: Smoke (/ds/)
+        if: ${{ !cancelled() && steps.site-ds.outcome == 'success' && steps.chromium.outcome == 'success' }}
         timeout-minutes: 5
         env:
           DS_SITE_BASE: /ds/

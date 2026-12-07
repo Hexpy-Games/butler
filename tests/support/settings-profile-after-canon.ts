@@ -1,4 +1,5 @@
 // Settings > Personalization opened after a Canon view has loaded the profile.
+import { smokeCapture } from "./smoke-capture.ts";
 import { strict as assert } from "node:assert";
 import { resolve } from "node:path";
 import type { Browser } from "playwright";
@@ -39,7 +40,7 @@ export async function profileAfterCanon(server: NativeAppServerHandle, browser: 
     assert.equal(await page.getByRole("button", { name: copy.settings.actions.applyPersonalization, exact: true }).isDisabled(), true,
       "nothing to apply");
     const name = "1280-ko-light-profile-after-canon.png";
-    await page.screenshot({ path: resolve(screenshots, name), animations: "disabled" });
+    if (smokeCapture) await page.screenshot({ path: resolve(screenshots, name), animations: "disabled" });
     return name;
   } finally { await context.close(); }
 }

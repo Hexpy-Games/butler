@@ -110,7 +110,6 @@ impl AppApplication {
             let now_db = now.clone();
             let text = prepared.text.clone();
             let controls_json = stringify(&controls_value)?;
-            let subscribers = self.subscribers.clone();
             if !canon_queue::steps::admit(self, &claim.queued_message_id, &turn_id).await? {
                 return Ok(None);
             }
@@ -118,7 +117,6 @@ impl AppApplication {
                 .execute(move |connection| {
                     accept_turn(
                         connection,
-                        &subscribers,
                         &claim_db,
                         &turn_db,
                         &message_db,

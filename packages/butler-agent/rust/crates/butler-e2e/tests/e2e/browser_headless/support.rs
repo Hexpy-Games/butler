@@ -384,6 +384,14 @@ fn turn_calls(prompt: &str) -> Vec<(&'static str, Value)> {
             describe,
             tool("browser_open", json!({"url":"{{OUTPUT_URL}}"})),
         ],
+        "Open published output" => vec![
+            (
+                "tool_describe",
+                json!({"ids":["native:preview_start","native:browser_open"]}),
+            ),
+            tool("preview_start", json!({"port":"{{CONTENT_PORT}}"})),
+            tool("browser_open", json!({"url":"{{OUTPUT_URL}}"})),
+        ],
         "Observe fixture" => vec![describe, tool("browser_observe", json!({"tab":"{{TAB}}"}))],
         _ => vec![
             describe,
@@ -414,6 +422,7 @@ fn cassette() -> Result<Cassette, HarnessError> {
             "Publish dead frames",
             "Publish vite",
             "Open fixture",
+            "Open published output",
             "Observe fixture",
             "Act fixture",
         ] {
@@ -422,8 +431,11 @@ fn cassette() -> Result<Cassette, HarnessError> {
                 let mut exchange = template.exchanges[0].clone();
                 exchange.request.key.user_request = prompt.into();
                 exchange.request.key.round = round.clone();
+                let arguments = args
+                    .to_string()
+                    .replace(r#""{{CONTENT_PORT}}""#, "{{CONTENT_PORT}}");
                 exchange.response = crate::browser_usage::stub::response(
-                    &json!({"type":"function_call","id":format!("fc_headless_{index}"),"call_id":format!("call_headless_{index}"),"name":name,"arguments":args.to_string(),"status":"completed"}),
+                    &json!({"type":"function_call","id":format!("fc_headless_{index}"),"call_id":format!("call_headless_{index}"),"name":name,"arguments":arguments,"status":"completed"}),
                 );
                 cassette.exchanges.push(exchange);
                 round.extend(["function_call".into(), "function_call_output".into()]);

@@ -1,3 +1,4 @@
+import { smokeCapture } from "./smoke-capture.ts";
 import { strict as assert } from "node:assert";
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
@@ -18,7 +19,7 @@ export async function verifyBoardSelector(page: Page, server: NativeAppServerHan
   assert.equal(await board.locator('[data-canon-backlog]').count(), 0, "Default is the nearest due open plan");
   const canon = await server.api<CanonOverview>(`/projects/${projectId}/canon`);
   assert(canon.plans.every(plan => typeof plan.updated_at === "number"), "API supplies real update timestamps");
-  await page.screenshot({ path: join(shots, `${name}-closed.png`), animations: "disabled" });
+  if (smokeCapture) await page.screenshot({ path: join(shots, `${name}-closed.png`), animations: "disabled" });
   await board.getByRole("button", { name: "계획", exact: true }).click();
   const chooser = planChooser(page);
   await chooser.waitFor();
@@ -43,7 +44,7 @@ export async function verifyBoardSelector(page: Page, server: NativeAppServerHan
   assert.equal(await chooser.locator('[data-slot="filtered-select-filters"], [data-slot="filtered-select-group-title"]').count(), 0,
     "Flat plan choices have no empty filter or group-title rows");
   assert.equal(await chooser.locator('[data-slot="filtered-select-item"]').last().innerText(), "백로그");
-  await page.screenshot({ path: join(shots, `${name}-open.png`), animations: "disabled" });
+  if (smokeCapture) await page.screenshot({ path: join(shots, `${name}-open.png`), animations: "disabled" });
   await chooser.getByPlaceholder("계획 검색", { exact: true }).fill("단일");
   assert.deepEqual(await chooser.locator('[data-slot="filtered-select-item"]').allTextContents(), ["단일 과제 계획"]);
   const result = await chooser.locator('[data-slot="filtered-select-item"]').boundingBox();
@@ -52,7 +53,7 @@ export async function verifyBoardSelector(page: Page, server: NativeAppServerHan
     "Filtered result is fully visible without scrolling");
   const popover = await chooser.boundingBox(), composer = await page.locator('[data-test-class~="composer-wrap"]').boundingBox();
   assert(popover && (!composer || popover.y + popover.height <= composer.y), "Selector stays above composer");
-  await page.screenshot({ path: join(shots, `${name}-search.png`), animations: "disabled" });
+  if (smokeCapture) await page.screenshot({ path: join(shots, `${name}-search.png`), animations: "disabled" });
   await chooser.getByPlaceholder("계획 검색", { exact: true }).fill("일치하지 않는 검색");
   assert.equal(await chooser.locator('[data-slot="filtered-select-item"]').count(), 0);
   await chooser.getByText("검색 결과 없음", { exact: true }).waitFor();
@@ -64,7 +65,7 @@ export async function verifyBoardSelector(page: Page, server: NativeAppServerHan
     const selected = option.id ? board.locator(`[data-plan-id="${option.id}"]`) : board.locator('[data-canon-backlog]');
     await selected.waitFor();
     assert.equal(await board.locator('[data-plan-id]').count(), option.id ? 1 : 0);
-    await page.screenshot({ path: join(shots, `${name}-${option.id ?? "backlog"}.png`), animations: "disabled" });
+    if (smokeCapture) await page.screenshot({ path: join(shots, `${name}-${option.id ?? "backlog"}.png`), animations: "disabled" });
   }
   await page.reload(); await reopen();
   await board.locator('[data-canon-backlog]').waitFor();

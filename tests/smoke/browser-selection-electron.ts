@@ -1,3 +1,4 @@
+import { captureCells } from "../support/smoke-capture.ts";
 import { getAppCopy } from "../../packages/butler-i18n/src/index.ts";
 /** S5: real overlay input → trusted App renderer drops, with isolated stub runtime. */
 import { strict as assert } from "node:assert";
@@ -142,7 +143,7 @@ try {
   assert.equal(await app.main("globalThis.browserAgentSubject.pointer.view.webContents.executeJavaScript('document.querySelectorAll(\"polyline\").length')"), 0);
   await app.shot("typing-no-trail");
   const notes: unknown[] = [];
-  for (const language of ["ko", "en"]) for (const theme of ["light", "dark"]) for (const width of [1440, 1100]) {
+  for (const language of captureCells(["ko", "en"])) for (const theme of captureCells(["light", "dark"])) for (const width of captureCells([1440, 1100])) {
     await app.settings(language, theme, width); await app.call("activate", { id: tab }); await nativeAligned(app);
     const prefix = `${language}-${theme}-${width}`;
     await app.call("selection-command", { id: tab, op: "clear" });

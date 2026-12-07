@@ -1,5 +1,6 @@
 // test-category: race
 // Real renderer with stub gateway transport. No model or native app is started.
+import { captureCells, smokeCapture } from "../support/smoke-capture.ts";
 import { strict as assert } from "node:assert";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -17,9 +18,9 @@ if (output) mkdirSync(output, { recursive: true });
 const browser = await launchSmokeBrowser();
 let cells = 0;
 try {
-  for (const [language, theme, width] of [
+  for (const [language, theme, width] of captureCells([
     ["ko", "light", 1440], ["ko", "dark", 1440], ["ko", "light", 390], ["ko", "dark", 390], ["en", "light", 1440], ["en", "dark", 1440],
-  ] as const) {
+  ] as const)) {
     const page = await browser.newPage({ viewport: { width, height: 960 }, deviceScaleFactor: 2, colorScheme: theme, reducedMotion: "reduce" });
     const errors: string[] = [];
     page.on("pageerror", error => errors.push(error.message));
@@ -191,6 +192,7 @@ async function captureRegion(page: Page, region: Locator, name: string, caption:
   await page.waitForFunction(() => document.getAnimations().every(animation => animation.timeline !== document.timeline || animation.effect?.getTiming().iterations === Infinity || animation.playState !== "running"));
   assert.equal(await region.locator(':is(button, [role="button"]):is(:hover, :focus-within)').count(), 0, "review captures show resting controls");
   const box = await region.boundingBox(); assert(box);
+  if (!smokeCapture) return;
   const x = Math.max(0, box.x - 12), y = Math.max(0, box.y - 12);
   const filename = `${name}-${language}-${theme}-${width}.jpg`;
   await page.screenshot({ path: join(output!, filename), type: "jpeg", quality: 80, animations: "disabled",

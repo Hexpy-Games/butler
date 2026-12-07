@@ -1,5 +1,6 @@
 // Stubbed native child -> committed BTCC progress -> SSE -> all mounted App surfaces.
 // Run Electron with Node --experimental-strip-types for its inspector transport.
+import { smokeCapture } from "../support/smoke-capture.ts";
 import { strict as assert } from "node:assert";
 import { mkdirSync } from "node:fs";
 import { createNativeAppServer } from "../support/native-app-server.ts";
@@ -68,7 +69,7 @@ try {
       console.error(JSON.stringify({ progress, card: await card.textContent(), pill: await pill.textContent(), modal: await dialog.textContent() }));
       throw error;
     }
-    if (output) await page.screenshot({ path: `${output}/live-${progress.replace("/", "-")}.png` });
+    if (smokeCapture && output) await page.screenshot({ path: `${output}/live-${progress.replace("/", "-")}.png` });
   }
   assert.equal(navigations, 0, "no reload or navigation");
   assert.equal(page.url(), url);

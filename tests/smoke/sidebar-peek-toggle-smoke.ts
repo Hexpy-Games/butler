@@ -1,5 +1,6 @@
 // test-category: race
 // The collapsed sidebar's peek stays open while the pointer goes from the left edge onto the sidebar toggle, and the toggle docks it.
+import { captureCells, smokeCapture } from "../support/smoke-capture.ts";
 import { strict as assert } from "node:assert";
 import { mkdirSync } from "node:fs";
 import { join, resolve } from "node:path";
@@ -24,6 +25,7 @@ const shell = page.locator('[data-slot="adaptive-shell-sidebar"]').locator("xpat
 const peeking = async () => (await shell.getAttribute("data-left-peek")) === "true";
 
 async function shot(name: string) {
+  if (!smokeCapture) return;
   await page.screenshot({ path: join(output!, `${name}.png`), clip: { x: 0, y: 0, width: 640, height: 480 } });
 }
 
@@ -73,7 +75,7 @@ async function exercise(theme: string) {
 }
 
 try {
-  for (const theme of ["light", "dark"]) await exercise(theme);
+  for (const theme of captureCells(["light", "dark"])) await exercise(theme);
   assert.deepEqual(errors, []);
   console.log("PASS");
 } catch (error) {

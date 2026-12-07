@@ -28,7 +28,14 @@ export async function auditMemoryDesign(page: Page) {
       const content = node.firstElementChild;
       return { outer: getComputedStyle(node).alignItems, content: content ? getComputedStyle(content).alignItems : "none" };
     });
-    const color = (value: string) => (value.match(/[\d.]+/g) ?? []).map(Number);
+    const context = document.createElement("canvas").getContext("2d", { willReadFrequently: true })!;
+    const color = (value: string) => {
+      context.clearRect(0, 0, 1, 1);
+      context.fillStyle = value;
+      context.fillRect(0, 0, 1, 1);
+      const [r, g, b, a] = context.getImageData(0, 0, 1, 1).data;
+      return [r!, g!, b!, a! / 255];
+    };
     const blend = (front: number[], back: number[]) => {
       const alpha = front[3] ?? 1;
       return [0, 1, 2].map(i => front[i]! * alpha + back[i]! * (1 - alpha));

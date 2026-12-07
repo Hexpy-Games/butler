@@ -71,15 +71,9 @@ jobs:
           artifact-cache-platform: ${{ inputs.platform }}
           artifact-cache-kind: dev
       - uses: taiki-e/install-action@v2
+        id: tools
         with:
           tool: cargo-nextest
-      # Linux x64 retains strict production and workspace/all-targets Clippy.
-      # source-check enforces OS-specific production code in butler-platform;
-      # lint its native implementations and contracts on macOS and arm64.
-      - name: Clippy native platform library and contracts
-        if: inputs.clippy
-        run: |
-          python3 "$GITHUB_WORKSPACE/.github/scripts/isolated.py" cargo clippy -p butler-platform --all-targets --locked --keep-going -- -D warnings
       - name: Build the complete workspace once
         env:
           ORT_MODE: ${{ inputs.ort-mode }}
@@ -249,6 +243,13 @@ jobs:
           if-no-files-found: error
           retention-days: ${{ startsWith(github.ref, 'refs/heads/release/') && 30 || 1 }}
           compression-level: 1
+      # Linux x64 retains strict production and workspace/all-targets Clippy.
+      # source-check enforces OS-specific production code in butler-platform;
+      # lint its native implementations and contracts on macOS and arm64.
+      - name: Clippy native platform library and contracts
+        if: ${{ !cancelled() && steps.tools.outcome == 'success' && inputs.clippy }}
+        run: |
+          python3 "$GITHUB_WORKSPACE/.github/scripts/isolated.py" cargo clippy -p butler-platform --all-targets --locked --keep-going -- -D warnings
       - name: Free the uploaded test bundle before the snapshot
         if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/heads/release/'))
         run: rm -rf "$RUNNER_TEMP/rust-archive"

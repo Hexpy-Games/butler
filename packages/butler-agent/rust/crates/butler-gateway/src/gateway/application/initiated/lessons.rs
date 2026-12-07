@@ -45,7 +45,8 @@ impl AppApplication {
             }
             let source = format!("lessons:{week}");
             let clock = self.dependencies.identity_clock.clone();
-            self.storage
+            let inserted = self
+                .storage
                 .execute(move |db| {
                     outbox::enqueue(
                         db,
@@ -59,7 +60,9 @@ impl AppApplication {
                 })
                 .await
                 .map_err(app_error)?;
-            self.automation_wake.notify_one();
+            if inserted {
+                self.automation_wake.notify_one();
+            }
             Ok(())
         }
         .await;

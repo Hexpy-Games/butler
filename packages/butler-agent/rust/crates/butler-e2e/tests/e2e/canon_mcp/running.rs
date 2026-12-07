@@ -66,6 +66,7 @@ async fn cn_11_mcp_running_guard_applies_to_every_caller() -> Result<(), Harness
         Duration::from_secs(60),
     )
     .await?;
+    wait_label(&s, &id, "in_review").await?;
     let epic = data(s.gw.get(&format!("/canon/epics/{id}")).await?, 200);
     let canon = butler_platform::sqlite::open(s.sandbox.data.join("agent-runtime/btcc.sqlite"))?;
     let works: i64 = canon.query_row("SELECT count(*) FROM btcc_guided_works", [], |r| r.get(0))?;

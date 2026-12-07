@@ -1,3 +1,4 @@
+import { captureCells, smokeCapture } from "./smoke-capture.ts";
 import { strict as assert } from "node:assert";
 import { mkdirSync } from "node:fs";
 import { join, resolve } from "node:path";
@@ -128,7 +129,7 @@ export async function captureNewChatMatrix(uiRoot: string, output: string) {
       await route.fulfill({ response, json: body });
     });
     await server.signIn(page);
-    for (const width of [1280, 375]) for (const theme of ["light", "dark"]) for (const scene of ["coastal", "none"]) {
+    for (const width of captureCells([1280, 375])) for (const theme of captureCells(["light", "dark"])) for (const scene of captureCells(["coastal", "none"])) {
       const key = `${width}-${theme}-${scene}`;
       console.log(`New-chat visual case: ${key}`);
       await page.setViewportSize({ width, height: 900 });
@@ -139,11 +140,13 @@ export async function captureNewChatMatrix(uiRoot: string, output: string) {
       await settleNewChat(page, scene === "coastal");
       const roots = '[data-test-class="new-chat-empty-state"] header, [data-test-class="new-chat-suggestion"]';
       const nodes = await readVisualNodes(page, roots);
-      const path = join(output, `${key}.png`);
-      await page.screenshot({ path }); screenshots.push(path);
-      await judgeScreenshotPair({ actual: path, expected: process.env.BUTLER_VISUAL_EXPECTED_DIR
-        ? join(process.env.BUTLER_VISUAL_EXPECTED_DIR, `${key}.png`) : undefined,
-        expectation: `New chat ${key}: readable hero, separate Butler mark, four translucent suggestions, no clipping; ${scene === "coastal" ? "visible coastal wallpaper" : "plain background"}.` });
+      if (smokeCapture) {
+        const path = join(output, `${key}.png`);
+        await page.screenshot({ path }); screenshots.push(path);
+        await judgeScreenshotPair({ actual: path, expected: process.env.BUTLER_VISUAL_EXPECTED_DIR
+          ? join(process.env.BUTLER_VISUAL_EXPECTED_DIR, `${key}.png`) : undefined,
+          expectation: `New chat ${key}: readable hero, separate Butler mark, four translucent suggestions, no clipping; ${scene === "coastal" ? "visible coastal wallpaper" : "plain background"}.` });
+      }
       const firstCard = '[data-test-class="new-chat-suggestion"] >> nth=0';
       await page.locator(firstCard).hover();
       const hover = await readVisualNodes(page, firstCard);

@@ -84,6 +84,10 @@ impl AppServer {
         self.address
     }
 
+    pub(crate) fn content_addr(&self) -> Option<SocketAddr> {
+        self.listener.as_ref().and_then(GatewayServer::content_addr)
+    }
+
     pub(crate) fn in_process(&self) -> Option<InProcessGateway> {
         self.listener.as_ref().map(GatewayServer::in_process)
     }

@@ -1,3 +1,4 @@
+import { captureCells } from "../support/smoke-capture.ts";
 import { getAppCopy } from "../../packages/butler-i18n/src/index.ts";
 /** Offline real-App download and SelectionBar acceptance. No live model calls. */
 import { strict as assert } from "node:assert";
@@ -40,7 +41,7 @@ try {
   await waitBrowser(() => app.main(`${subject(tab)}.selections?.length === 1`), "heading pick");
   await pick("p"); await waitBrowser(() => app.main(`${subject(tab)}.selections?.length === 2`), "two picks");
   const baseline = process.env.BUTLER_BROWSER_BASELINE === "1";
-  for (const language of process.env.BUTLER_BROWSER_ACTIONS_ONLY === "1" ? [] : ["en", "ko"]) for (const theme of ["light", "dark"]) for (const width of [1440, 1100]) {
+  for (const language of process.env.BUTLER_BROWSER_ACTIONS_ONLY === "1" ? [] : captureCells(["en", "ko"])) for (const theme of captureCells(["light", "dark"])) for (const width of captureCells([1440, 1100])) {
     await app.settings(language, theme, width); await app.call("activate", { id: tab }); await nativeAligned(app);
     await app.call("pick", { id: tab, value: true });
     await app.shot(`${baseline ? "before" : "after"}-${language}-${theme}-${width}`, true);

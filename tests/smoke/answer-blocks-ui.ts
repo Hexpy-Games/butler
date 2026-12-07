@@ -1,4 +1,5 @@
 // UI behavior E2E: product conversation, offline HTTP/desktop bridge stubs, no model calls.
+import { captureCells, smokeCapture } from "../support/smoke-capture.ts";
 import { checkImageSizing, sizingAsset } from "./answer-image-sizing";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
@@ -131,14 +132,16 @@ async function checkMock(page: Page, width: number, theme: string, background: s
     geometry.push({ width, theme, background, ...state });
   } else assert.equal(await cards.count(), 0, "baseline has no block renderer");
   assert.equal(await page.locator('[data-sonner-toast][data-type="error"]').count(), 0, "offline conversation fixtures are complete");
-  await page.locator('[data-test-class~="conversation-scroll"]').evaluate(node => { node.scrollTop = 0; });
-  await page.screenshot({ path: join(evidence, `${locale}-${stage}-${width}-${theme}-${background}.png`) });
-  if (locale === "en" && width === 1440 && theme === "light" && background === "plain") {
-    await page.screenshot({ path: join(evidence, "en-1440-light.png") });
-  }
-  if (stage === "after") {
-    await page.locator('[data-test-class~="conversation-scroll"]').evaluate(node => { node.scrollTop = node.scrollHeight; });
-    await page.screenshot({ path: join(evidence, `${locale}-${stage}-${width}-${theme}-${background}-table-actions.png`) });
+  if (smokeCapture) {
+    await page.locator('[data-test-class~="conversation-scroll"]').evaluate(node => { node.scrollTop = 0; });
+    await page.screenshot({ path: join(evidence, `${locale}-${stage}-${width}-${theme}-${background}.png`) });
+    if (locale === "en" && width === 1440 && theme === "light" && background === "plain") {
+      await page.screenshot({ path: join(evidence, "en-1440-light.png") });
+    }
+    if (stage === "after") {
+      await page.locator('[data-test-class~="conversation-scroll"]').evaluate(node => { node.scrollTop = node.scrollHeight; });
+      await page.screenshot({ path: join(evidence, `${locale}-${stage}-${width}-${theme}-${background}-table-actions.png`) });
+    }
   }
 }
 
@@ -223,12 +226,12 @@ async function checkCardTargetsAndViewer(page: Page, width: number, theme: strin
     card: node.outerHTML,
     surface: getComputedStyle(node.firstElementChild!).getPropertyValue("--surface-raised"),
   }), fact!);
-  await first.screenshot({ path: join(evidence, `card-hover-body-${locale}-${width}-${theme}.png`) });
+  if (smokeCapture) await first.screenshot({ path: join(evidence, `card-hover-body-${locale}-${width}-${theme}.png`) });
   await first.getByRole("button", { name: labels.save, exact: true }).hover();
   const actionHover = await background();
   await first.locator('[data-item-card-media="viewer"]').hover();
   const pictureHover = await background();
-  await first.screenshot({ path: join(evidence, `card-hover-picture-${locale}-${width}-${theme}.png`) });
+  if (smokeCapture) await first.screenshot({ path: join(evidence, `card-hover-picture-${locale}-${width}-${theme}.png`) });
   geometry.push({ cardHover: { width, theme, resting, bodyHover, actionHover, pictureHover } });
   writeFileSync(join(evidence, `card-hover-${locale}-${width}-${theme}.json`), JSON.stringify({ resting, bodyHover, actionHover, pictureHover, fact, hoverTarget }, null, 2));
   assert.notEqual(bodyHover, resting, "the card body shows the open affordance");
@@ -253,7 +256,7 @@ async function checkCardTargetsAndViewer(page: Page, width: number, theme: strin
   await page.waitForFunction(() => ((document.querySelector('[data-slot="image-viewer"] img') as HTMLImageElement | null)?.naturalWidth ?? 0) > 0);
   await page.waitForFunction(() => document.getAnimations().filter(animation => ((animation.effect as KeyframeEffect | null)?.target as Element | null)
     ?.closest('[data-slot^="image-viewer"]')).every(animation => animation.playState === "finished"));
-  await page.screenshot({ path: join(evidence, `viewer-${locale}-${width}-${theme}.png`) });
+  if (smokeCapture) await page.screenshot({ path: join(evidence, `viewer-${locale}-${width}-${theme}.png`) });
   await page.keyboard.press("ArrowRight");
   await page.waitForFunction(() => document.querySelector('[data-slot="image-viewer"]')?.textContent?.includes("3 / 4"));
   await page.keyboard.press("ArrowLeft"); await page.keyboard.press("ArrowLeft");
@@ -375,14 +378,18 @@ async function checkV2(page: Page, width: number, theme: string, background: str
     await page.locator('[data-test-class="assistant-footer"]').getByRole("button", { name: new RegExp(labels.copy) }).click();
     assert.equal(await page.evaluate(() => (window as Window & { copiedText?: string }).copiedText), `${message(spec).text}\n\n${expected}`);
   }
-  await page.locator('[data-test-class~="conversation-scroll"]').evaluate(node => { node.scrollTop = 0; });
-  await page.screenshot({ path: join(evidence, `${locale}-${stage}-v2-${width}-${theme}-${background}.png`) });
+  if (smokeCapture) {
+    await page.locator('[data-test-class~="conversation-scroll"]').evaluate(node => { node.scrollTop = 0; });
+    await page.screenshot({ path: join(evidence, `${locale}-${stage}-v2-${width}-${theme}-${background}.png`) });
+  }
   if (stage === "after") {
     await page.getByRole("tab", { name: "Picture", exact: true }).click();
-    await page.locator('[data-answer-block="image"]').scrollIntoViewIfNeeded();
-    await page.screenshot({ path: join(evidence, `${locale}-${stage}-v2-image-${width}-${theme}-${background}.png`) });
-    await page.locator('[data-answer-block="group"]').scrollIntoViewIfNeeded();
-    await page.screenshot({ path: join(evidence, `${locale}-${stage}-v2-notes-${width}-${theme}-${background}.png`) });
+    if (smokeCapture) {
+      await page.locator('[data-answer-block="image"]').scrollIntoViewIfNeeded();
+      await page.screenshot({ path: join(evidence, `${locale}-${stage}-v2-image-${width}-${theme}-${background}.png`) });
+      await page.locator('[data-answer-block="group"]').scrollIntoViewIfNeeded();
+      await page.screenshot({ path: join(evidence, `${locale}-${stage}-v2-notes-${width}-${theme}-${background}.png`) });
+    }
   }
   servePhotos = false;
 }
@@ -423,15 +430,15 @@ try {
     if (["/session-view", "/summary", "/navigation", "/events/live", "/health"].includes(url.pathname)) return route.fulfill({ json: { ok: true, data: {} } });
     return route.continue();
   });
-  if (!only || only === "existing") for (const width of [1440, 390]) for (const theme of ["light", "dark"]) for (const background of ["plain", "wallpaper"]) await checkMock(page, width, theme, background);
-  if (!only || only === "existing") for (const width of [1440, 390]) for (const theme of ["light", "dark"]) for (const background of ["plain", "wallpaper"]) await checkV2(page, width, theme, background);
-  if (!only || sizingOnly) for (const width of [1440, 390]) for (const theme of ["light", "dark"]) {
+  if (!only || only === "existing") for (const width of [1440, 390]) for (const theme of captureCells(["light", "dark"])) for (const background of captureCells(["plain", "wallpaper"])) await checkMock(page, width, theme, background);
+  if (!only || only === "existing") for (const width of [1440, 390]) for (const theme of captureCells(["light", "dark"])) for (const background of captureCells(["plain", "wallpaper"])) await checkV2(page, width, theme, background);
+  if (!only || sizingOnly) for (const width of captureCells([1440, 390])) for (const theme of captureCells(["light", "dark"])) {
     geometry.push(await checkImageSizing(page, open, width, theme, stage, locale, evidence, viewerLabels));
   }
   if (stage === "after" && !sizingOnly) {
     await checkInteractions(page);
     await checkCardTargetsAndViewer(page, 1440, "light");
-    await checkCardTargetsAndViewer(page, 390, "dark");
+    if (smokeCapture) await checkCardTargetsAndViewer(page, 390, "dark");
     await checkLeniencyAndExpand(page);
 
     const url = "http://example.com/source";

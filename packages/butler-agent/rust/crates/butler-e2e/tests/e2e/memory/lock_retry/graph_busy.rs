@@ -1,5 +1,6 @@
 //! A real SQLite commit contention must defer a window without charging it.
 use super::*;
+use notify::Watcher;
 
 #[tokio::test]
 async fn mem_projection_graph_busy_recovers() -> Result<(), HarnessError> {
@@ -21,13 +22,41 @@ async fn mem_projection_graph_busy_recovers() -> Result<(), HarnessError> {
         [],
         |r| r.get(0),
     )?;
+    let locks = s.sandbox.data.join("cognition/consolidation/locks");
+    let (send, mut receive) = tokio::sync::mpsc::unbounded_channel();
+    let mut watcher = notify::recommended_watcher(move |event| {
+        let _ = send.send(event);
+    })
+    .map_err(|e| HarnessError(e.to_string()))?;
+    watcher
+        .watch(&locks, notify::RecursiveMode::NonRecursive)
+        .map_err(|e| HarnessError(e.to_string()))?;
     let started = Instant::now();
     gate.release();
-    // Hold past the result write's busy failure and release inside
-    // settlement's own busy wait, so only settlement can write.
-    tokio::time::sleep(butler_memory::cognition::GRAPH_BUSY_TIMEOUT * 3 / 2).await;
+    // The first writer lease after the reply ends only when its graph write has
+    // failed busy; settlement then takes a new lease and waits for this holder,
+    // so only settlement can write.
+    tokio::time::timeout(Duration::from_secs(90), async {
+        while let Some(event) = receive.recv().await {
+            let event = event.map_err(|e| HarnessError(e.to_string()))?;
+            if event.kind.is_remove()
+                && event.paths.iter().any(|p| {
+                    p.file_name()
+                        == Some(std::ffi::OsStr::new(
+                            "consolidation.lock.coord.sqlite-journal",
+                        ))
+                })
+            {
+                return Ok::<_, HarnessError>(());
+            }
+        }
+        Err(HarnessError("lock watcher closed".into()))
+    })
+    .await
+    .map_err(|e| HarnessError(e.to_string()))??;
     holder.execute_batch("ROLLBACK")?;
     drop(holder);
+    drop(watcher);
     until(|| window_count(&graph, &window, "state IN ('pending','failed')") == 1).await;
     let outcome: (String, Option<String>, Option<String>) = sqlite::open(&graph)?.query_row(
         "SELECT state,error_code,next_attempt_at FROM memory_projection_windows WHERE window_ref=?1",

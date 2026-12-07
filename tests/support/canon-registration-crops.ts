@@ -1,3 +1,4 @@
+import { captureCells, smokeCapture } from "./smoke-capture.ts";
 import { strict as assert } from "node:assert";
 import { appendFileSync } from "node:fs";
 import { join } from "node:path";
@@ -48,18 +49,20 @@ export async function cropRegion(page: Page, region: Locator, name: string) {
   const clip = { x: Math.floor(box.x), y: Math.floor(box.y), width: Math.ceil(box.x + box.width) - Math.floor(box.x), height: Math.ceil(box.y + box.height) - Math.floor(box.y) };
   assert(clip.x >= 0 && clip.y >= 0 && clip.x + clip.width <= page.viewportSize()!.width, "complete region inside viewport");
   assert.equal(await page.evaluate(() => devicePixelRatio), 2);
-  const png = await page.screenshot({ path: join(cropDirectory, `${name}.png`), clip, scale: "device", animations: "disabled" });
-  const width = png.readUInt32BE(16), height = png.readUInt32BE(20);
-  assert.equal(width, 2 * clip.width, `${name}: PNG width equals twice its CSS crop box`);
-  assert.equal(height, 2 * clip.height, `${name}: PNG height equals twice its CSS crop box`);
-  appendFileSync(join(cropDirectory, "sizes.txt"), `${name}.png ${width}x${height}\n`);
-  appendFileSync(join(cropDirectory, "boxes.jsonl"), `${JSON.stringify({ name, box, clip, pixels: { width, height }, dpr: 2 })}\n`);
-  console.log(`${name}.png ${width}x${height}`);
+  if (smokeCapture) {
+    const png = await page.screenshot({ path: join(cropDirectory, `${name}.png`), clip, scale: "device", animations: "disabled" });
+    const width = png.readUInt32BE(16), height = png.readUInt32BE(20);
+    assert.equal(width, 2 * clip.width, `${name}: PNG width equals twice its CSS crop box`);
+    assert.equal(height, 2 * clip.height, `${name}: PNG height equals twice its CSS crop box`);
+    appendFileSync(join(cropDirectory, "sizes.txt"), `${name}.png ${width}x${height}\n`);
+    appendFileSync(join(cropDirectory, "boxes.jsonl"), `${JSON.stringify({ name, box, clip, pixels: { width, height }, dpr: 2 })}\n`);
+    console.log(`${name}.png ${width}x${height}`);
+  }
 }
 
 export async function cardMatrix(page: Page, server: NativeAppServerHandle, id: string, state: string, language = "ko") {
   if (!shouldCaptureState(state)) return;
-  for (const width of [390, 1440]) for (const theme of ["light", "dark"]) for (const background of ["plain", "wallpaper"]) {
+  for (const width of captureCells([390, 1440])) for (const theme of captureCells(["light", "dark"])) for (const background of captureCells(["plain", "wallpaper"])) {
     const source = background === "wallpaper" ? { kind: "live", module: "butler.bloom", params: { colors: "monochrome" } } : { kind: "none" };
     await server.api("/settings", { method: "PATCH", body: JSON.stringify({ language, appearance_theme: theme, conversation_background: { source, overlay: 0 }, wallpaper: { source, motion: "paused" } }) });
     await page.setViewportSize({ width, height: 1100 });

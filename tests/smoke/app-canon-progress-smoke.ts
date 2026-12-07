@@ -1,5 +1,6 @@
 // test-category: race
 // UI harness: derived progress snapshots exercise the existing inspector controls.
+import { captureCells, smokeCapture } from "../support/smoke-capture.ts";
 import assert from "node:assert/strict";
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
@@ -21,7 +22,7 @@ try {
     counts: { completed: 2, total: 5 },
     actions: Array.from({ length: 5 }, (_, i) => ({ work_id: "work", actionKey: `action-${i}`, description: `확인 ${i + 1}`, dependencyKeys: [], status: i < 2 ? "done" : i === 2 ? "active" : "pending" })),
   };
-  for (const theme of ["light", "dark"]) {
+  for (const theme of captureCells(["light", "dark"])) {
     const current = await server.api<{ revision: number }>(`/canon/epics/${epic.id}`);
     await server.api(`/canon/epics/${epic.id}`, { method: "PATCH", body: JSON.stringify({ expected_revision: current.revision, status: "in_progress" }) });
     await server.api("/settings", { method: "PATCH", body: JSON.stringify({ language: "ko", appearance_theme: theme }) });
@@ -51,7 +52,7 @@ try {
         await status.hover();
         await page.getByRole("tooltip").filter({ hasText: message }).waitFor();
       }
-      await page.screenshot({ path: join(shots, `${theme}-running.png`), animations: "disabled" });
+      if (smokeCapture) await page.screenshot({ path: join(shots, `${theme}-running.png`), animations: "disabled" });
       progress.running = false;
       await page.reload({ waitUntil: "load" });
       await openCanonBoard(page);
@@ -61,7 +62,7 @@ try {
       assert(await status.locator('option[value="cancelled"]').isEnabled());
       await status.selectOption("done");
       await page.locator('[data-sonner-toast]').filter({ hasText: "상태를 바꿨습니다" }).first().waitFor();
-      await page.screenshot({ path: join(shots, `${theme}-idle.png`), animations: "disabled" });
+      if (smokeCapture) await page.screenshot({ path: join(shots, `${theme}-idle.png`), animations: "disabled" });
       progress.running = true;
     } finally { await context.close(); }
   }

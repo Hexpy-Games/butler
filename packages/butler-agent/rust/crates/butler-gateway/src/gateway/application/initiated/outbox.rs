@@ -48,11 +48,10 @@ pub(in crate::gateway::application) fn enqueue(
     text: &str,
     payload: &Value,
     now: &str,
-) -> Result<(), AppStorageError> {
+) -> Result<bool, AppStorageError> {
     let (id, chat) = identity;
     db.execute("INSERT OR IGNORE INTO app_initiated_messages(id,chat_id,kind,source_key,text,payload_json,state,created_at) VALUES(?1,?7,?2,?3,?4,?5,'held',?6)",
-        params![id,kind,source,text,payload.to_string(),now,chat]).map_err(AppStorageError::sqlite)?;
-    Ok(())
+        params![id,kind,source,text,payload.to_string(),now,chat]).map(|count| count != 0).map_err(AppStorageError::sqlite)
 }
 
 fn held(db: &Connection) -> Result<Vec<Entry>, AppStorageError> {
