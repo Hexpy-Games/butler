@@ -60,14 +60,14 @@ async fn start(
     master: &str,
     verified: bool,
 ) -> Result<(Scenario, Arc<Stub>, tokio::task::JoinHandle<()>), HarnessError> {
-    start_with(ttl, master, verified, &[]).await
+    start_with(ttl, master, verified, None).await
 }
 
 async fn start_with(
     ttl: &str,
     master: &str,
     verified: bool,
-    env: &[(&str, &str)],
+    clock: Option<&mut String>,
 ) -> Result<(Scenario, Arc<Stub>, tokio::task::JoinHandle<()>), HarnessError> {
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await?;
     let base = format!("http://{}/v1", listener.local_addr()?);
@@ -94,8 +94,8 @@ async fn start_with(
             },
         )
         .env("BUTLER_E2E_HOLD_MEMORY_BOOTSTRAP", "1");
-    for (key, value) in env {
-        setup = setup.env(key, *value);
+    if let Some(clock) = clock {
+        *clock = setup.clock_control()?;
     }
     std::fs::write(
         setup

@@ -20,13 +20,10 @@ const NOW: &str = "2026-10-02T04:01:00.000Z";
 async fn setup(app: bool) -> Result<Scenario, HarnessError> {
     let mut cassette = Cassette::load("TOOL-01")?;
     cassette.exchanges.clear();
-    let listener = std::net::TcpListener::bind("127.0.0.1:0")?;
-    let address = listener.local_addr()?.to_string();
-    drop(listener);
     let mut setup = Setup::new("BRIEFING-SHUTDOWN")?
         .stub_cassette(cassette)
-        .env("BUTLER_E2E_APP_NOW", "2026-10-02T03:59:00.000Z")
-        .env("BUTLER_E2E_APP_CLOCK_ADDRESS", address);
+        .env("BUTLER_E2E_APP_NOW", "2026-10-02T03:59:00.000Z");
+    setup.clock_control()?;
     if app {
         setup = setup.app_supervisor();
     }

@@ -78,9 +78,18 @@ async fn chat_routes_work_to_steward_while_projects_and_schedules_keep_direct_wo
         s.gw.post(&format!("/automations/{id}/run"), json!({}))
             .await?;
     assert_eq!(run.status, 202, "{}", run.text);
-    let turn_id = run.data()["run"]["turn_id"].as_str().unwrap();
+    // Posted while `general` still delivers the Steward result, the run is queued.
+    let deadline = std::time::Instant::now() + Duration::from_secs(turn_timeout());
+    let turn_id = loop {
+        let runs = s.gw.get(&format!("/automations/{id}/runs")).await?;
+        if let Some(turn) = runs.data()["runs"][0]["turn_id"].as_str() {
+            break turn.to_owned();
+        }
+        assert!(std::time::Instant::now() < deadline, "{}", runs.text);
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    };
     let done =
-        s.gw.wait_terminal("general", turn_id, Duration::from_secs(turn_timeout()))
+        s.gw.wait_terminal("general", &turn_id, Duration::from_secs(turn_timeout()))
             .await?;
     assert_eq!(done["state"], "delivered", "{done}");
     for text in [stub::KNOWLEDGE, stub::LOOKUP] {

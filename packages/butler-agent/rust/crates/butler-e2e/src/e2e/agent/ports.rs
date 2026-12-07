@@ -39,7 +39,7 @@ pub fn free_port() -> Result<u16, HarnessError> {
 
 /// The file lock coordinates separate nextest processes and stays held while
 /// an Agent restarts. Socket probes alone leave both gaps unprotected.
-pub(super) fn reserve() -> Result<(u16, InstanceLock), HarnessError> {
+pub(crate) fn reserve() -> Result<(u16, InstanceLock), HarnessError> {
     for _ in 0..SPAN {
         let port = candidate()?;
         let file =

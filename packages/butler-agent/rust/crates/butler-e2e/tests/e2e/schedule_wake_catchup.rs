@@ -32,17 +32,14 @@ async fn runs(s: &Scenario) -> Result<Vec<Value>, HarnessError> {
 #[tokio::test]
 async fn ss12_automation_wake_catches_up_once() -> Result<(), HarnessError> {
     butler_e2e::gate!();
-    let listener = std::net::TcpListener::bind("127.0.0.1:0")?;
-    let address = listener.local_addr()?.to_string();
-    drop(listener);
     let mut cassette = Cassette::load("TURN-01")?;
     cassette.exchanges.clear();
-    let setup = Setup::new("SS12-AUTOMATION")?
+    let mut setup = Setup::new("SS12-AUTOMATION")?
         .stub_cassette(cassette)
         .env("TZ", "UTC")
         .env("BUTLER_E2E_APP_NOW", "2026-10-13T21:55:00.000Z")
-        .env("BUTLER_E2E_APP_CLOCK_ADDRESS", &address)
         .env("BUTLER_E2E_SCHEDULER_INSTRUMENTATION", "1");
+    let address = setup.clock_control()?;
     super::memory_fixture::initialize_empty(&setup.sandbox.data)?;
     let mut s = setup.start().await?;
     // Wake catch-up at 22:04 is outside this scenario's quiet-hours window.

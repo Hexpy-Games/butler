@@ -124,15 +124,12 @@ async fn run(binary: &Path, dir: &Path, dark: bool) -> anyhow::Result<()> {
     for decision in ["allow", "deny", "cancel"] {
         let out = dir.join(decision);
         tokio::fs::create_dir_all(&out).await?;
-        let listener = std::net::TcpListener::bind("127.0.0.1:0")?;
-        let clock = listener.local_addr()?.to_string();
-        drop(listener);
-        let setup = Setup::new("GPUI-LIVE")?
+        let mut setup = Setup::new("GPUI-LIVE")?
             .data_folder_token()
             .access(Access::AskAlways)
             .env("BUTLER_APP_SERVER_PORT", "0")
-            .env("BUTLER_E2E_APP_CLOCK_ADDRESS", &clock)
             .stub_cassette(stub::cassette()?);
+        let clock = setup.clock_control()?;
         let mut s = setup
             .start()
             .await
