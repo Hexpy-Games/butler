@@ -23,7 +23,7 @@ try {
     await app.page.waitForFunction(() => Boolean(document.querySelector('[data-test-class="browser-page-dialog"] input[type=file]')));
     // aefd7027a: CDP serves only Butler's own automation; your tab's identity and picker need none.
     assert.equal(await app.main(`${contents}.debugger.isAttached()`), false, "your tab runs without CDP");
-    assert.equal(await app.main(`globalThis.browserAgentSubject.tabs.get(${JSON.stringify(id)}).attached===null`), true);
+    await waitBrowser(() => app.main(`globalThis.browserAgentSubject.tabs.get(${JSON.stringify(id)}).attached===null`), "page view leaves the window under the dialog");
     const name = `${locale}-${theme}-${width}`;
     await app.shot(`${name}-file`);
     await app.page.expression(`(()=>{const input=document.querySelector('[data-test-class="browser-page-dialog"] input[type=file]'),transfer=new DataTransfer();transfer.items.add(new File(['fixture bytes'],'fixture.txt',{type:'text/plain'}));input.files=transfer.files;input.dispatchEvent(new Event('change',{bubbles:true}))})()`);
