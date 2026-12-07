@@ -103,7 +103,7 @@ try {
       if (await show.isVisible()) await show.click();
       try { await page.getByRole("button", { name: /프로젝트 대시보드$/u }).first().click(); }
       catch (error) {
-        if (smokeCapture) await page.screenshot({ path: join(shots, `${baseline ? "before" : "after"}-sidebar-failure.png`) });
+        await page.screenshot({ path: join(shots, `${baseline ? "before" : "after"}-sidebar-failure.png`) });
         console.error(await page.getByRole("button").evaluateAll(buttons => buttons.map(button => button.getAttribute("aria-label") ?? button.textContent)));
         throw error;
       }

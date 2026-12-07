@@ -114,7 +114,7 @@ try {
       if (smokeCapture) await page.screenshot({ path: resolve(output, `${requested}-${state}.png`), fullPage: true });
       console.log(`${requested}: ${state} passed`);
     } catch (error) {
-      if (smokeCapture) await page.screenshot({ path: resolve(output, `${requested}-${state}-failed.png`), fullPage: true });
+      await page.screenshot({ path: resolve(output, `${requested}-${state}-failed.png`), fullPage: true });
       console.error(await page.locator("body").innerText());
       throw error;
     } finally { await page.close(); }

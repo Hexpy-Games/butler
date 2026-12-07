@@ -120,6 +120,7 @@ try {
   assert.ok(child);
   const mobileDocument = await child.evaluate(() => (window as unknown as { previewDocument: string }).previewDocument);
   if (smokeCapture) await page.screenshot({ path: join(evidence, "artifacts-mobile-initial.png") });
+  await waitBrowser(async () => (await page.consoleMessages()).some(message => message.text() === "[vite] connected."), "mobile preview HMR connected");
   const source = readFileSync(join(cwd, "main.js"), "utf8").replace("Initial", "Updated");
   writeFileSync(join(cwd, "main.js"), source);
   await waitBrowser(() => app.main(`${contents}.executeJavaScript("document.querySelector('#status')?.textContent==='Updated'")`), "native HMR update");
@@ -151,7 +152,7 @@ try {
   writeFileSync(join(evidence, "acceptance.json"), JSON.stringify({ nativeHmr: true, mobileHmr: true, mobileWidths: [320, 375, 390, 430], stop: true, archive: true, command: approval.approval.operation.command, cwd, previewId: result.preview_id }, null, 2));
 } catch (error) {
   await app.shot("failure").catch(() => {});
-  if (smokeCapture) await mobilePage?.screenshot({ path: join(evidence, "failure-mobile.png") }).catch(() => {});
+  await mobilePage?.screenshot({ path: join(evidence, "failure-mobile.png") }).catch(() => {});
   writeFileSync(join(evidence, "failure.json"), JSON.stringify({ error: String(error), dom: await app.page.expression("document.body.innerText").catch(() => null), mobile: await mobilePage?.locator("body").innerText().catch(() => null) }));
   throw error;
 } finally { await browser.close(); await app.stop(); }

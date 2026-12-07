@@ -114,7 +114,7 @@ try {
   assert.deepEqual(errors, []);
   console.log(JSON.stringify({ ok: true, before, screenshots, rendererErrors: errors.length }));
 } catch (error) {
-  if (smokeCapture) await page.screenshot({ path: join(output, `${before ? "before" : "after"}-failure.png`) });
+  await page.screenshot({ path: join(output, `${before ? "before" : "after"}-failure.png`) });
   console.error((await page.locator("body").innerText()).slice(0, 2000));
   console.error([...requests]);
   console.error(await page.evaluate(() => localStorage.getItem("butler.ui-crashes.v1")));

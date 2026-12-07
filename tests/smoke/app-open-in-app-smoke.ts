@@ -198,7 +198,7 @@ try {
   }
   console.log(baseline ? "Open-in-app baseline captured" : "Open-in-app smoke passed");
 } catch (error) {
-  if (smokeCapture) writeFileSync(join(evidence, "failure.png"), await app.page.screenshot());
+  writeFileSync(join(evidence, "failure.png"), await app.page.screenshot());
   writeFileSync(join(evidence, "model-requests.json"), JSON.stringify(app.visionRequests?.map((call) => ({ tools: (call.body.tools as Array<{ name?: string }> | undefined)?.map((tool) => tool.name), messages: call.messages.slice(-3) })), null, 1));
   throw error;
 } finally { await app.stop(); }

@@ -317,7 +317,7 @@ async function runLocale(locale: "ko" | "en") {
       }
       assert.equal(server.stubModelCalls.length, modelCallsBeforeSettings);
       console.log(JSON.stringify({ locale, modelCallsBeforeSettings, modelCallsAfterSettings: server.stubModelCalls.length, settingsModelCalls: server.stubModelCalls.length - modelCallsBeforeSettings }));
-    } catch (error) { console.error(error); if (smokeCapture) await page.screenshot({ path: join(output, `${locale}-failure.png`), animations: "allow", timeout: 10_000 }); console.error(error); throw error; }
+    } catch (error) { console.error(error); await page.screenshot({ path: join(output, `${locale}-failure.png`), animations: "allow", timeout: 10_000 }); console.error(error); throw error; }
     finally { releaseLoading(); try { await page.unrouteAll({ behavior: "ignoreErrors" }); await page.goto("about:blank", { waitUntil: "commit" }); await page.close(); } finally { await server.stop(); } }
 }
 try {

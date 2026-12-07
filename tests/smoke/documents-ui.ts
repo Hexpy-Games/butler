@@ -517,6 +517,6 @@ try {
 } catch (error) {
   writeFileSync(join(evidence, `${stage}-layout.json`), JSON.stringify(layouts, null, 2));
   const page = browser.contexts()[0]?.pages()[0];
-  if (page) { if (smokeCapture) await page.screenshot({ path: join(evidence, `${stage}-failure.png`) }); writeFileSync(join(evidence, `${stage}-failure.txt`), JSON.stringify({ error: String(error), errors, body: await page.locator("body").innerText(), head, puts, restores })); }
+  if (page) { await page.screenshot({ path: join(evidence, `${stage}-failure.png`) }); writeFileSync(join(evidence, `${stage}-failure.txt`), JSON.stringify({ error: String(error), errors, body: await page.locator("body").innerText(), head, puts, restores })); }
   throw error;
 } finally { await browser.close(); await vite.close(); }

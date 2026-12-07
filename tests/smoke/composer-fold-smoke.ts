@@ -251,7 +251,7 @@ try {
 } catch (error) {
   console.error(error);
   console.log("failure state", await card.count() ? await card.evaluate((node) => ({ expanded: node.dataset.expanded, active: document.activeElement?.tagName, children: [...node.children].map((child) => ({ slot: child.getAttribute("data-slot"), state: child.getAttribute("data-state"), height: child.getBoundingClientRect().height })) })).catch(() => null) : null);
-  if (smokeCapture) await page.screenshot({ path: join(out, "failure.png"), fullPage: true }).catch(() => undefined);
+  await page.screenshot({ path: join(out, "failure.png"), fullPage: true }).catch(() => undefined);
   throw error;
 } finally {
   try {

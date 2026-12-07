@@ -434,7 +434,7 @@ try {
   console.log(JSON.stringify({ ok: true, transport: "Electron 44.5.1 / CDP / native gateway", captures: measurements.length, oauthStarts: stub.state.started, oauthCancels: stub.state.cancelled, modelCalls: 0 }));
 } catch (error) {
   if (app) {
-    if (smokeCapture) await app.page.screenshot({ path: join(output, "failure.png") }).catch(() => {});
+    await app.page.screenshot({ path: join(output, "failure.png") }).catch(() => {});
     console.log(JSON.stringify({ stub: stub.state, screen: await app.page.locator("body").innerText().catch(() => "closed") }));
   }
   throw error;

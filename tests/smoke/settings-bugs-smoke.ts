@@ -330,7 +330,7 @@ async function runCase(width: number, theme: "light" | "dark", language: "ko" | 
   } catch (error) {
     const visibility = !page.isClosed() ? await page.evaluate(() => ({ hidden: document.hidden, focused: document.hasFocus() })).catch(() => null) : null;
     console.error(JSON.stringify({ case: prefix, url: page.url(), closed: page.isClosed(), visibility, rendererErrors: errors }));
-    if (smokeCapture && !page.isClosed()) await page.screenshot({ path: resolve(screenshots, `${prefix}-failure.png`), animations: "allow", timeout: 10_000 }).catch(() => undefined);
+    if (!page.isClosed()) await page.screenshot({ path: resolve(screenshots, `${prefix}-failure.png`), animations: "allow", timeout: 10_000 }).catch(() => undefined);
     throw error;
   } finally { await context.close(); }
 }

@@ -195,6 +195,6 @@ try {
   await assertRefusals();
   console.log(JSON.stringify({ result: "BEHAVIOR_PASS", shellActions: shellLines().length, screenshots: shots }));
 } catch (error) {
-  if (smokeCapture) writeFileSync(join(evidence, "failure.png"), await app.page.screenshot());
+  writeFileSync(join(evidence, "failure.png"), await app.page.screenshot());
   throw error;
 } finally { await app.stop(); }

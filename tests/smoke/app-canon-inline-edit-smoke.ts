@@ -1,5 +1,5 @@
 // test-category: race
-import { captureCells, smokeCapture } from "../support/smoke-capture.ts";
+import { captureCells } from "../support/smoke-capture.ts";
 import { strict as assert } from "node:assert";
 import { mkdirSync } from "node:fs";
 import { join, resolve } from "node:path";
@@ -87,7 +87,7 @@ try {
   const page = browser?.contexts()[0]?.pages()[0];
   if (page) {
     console.error(await page.locator("body").innerText());
-    if (smokeCapture) await page.screenshot({ path: join(shots, "failure.png") });
+    await page.screenshot({ path: join(shots, "failure.png") });
   }
   failure = error;
 } finally {

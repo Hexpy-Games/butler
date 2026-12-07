@@ -149,7 +149,7 @@ try {
     const point = await a.main<{ x: number; y: number }>(`${contents}.executeJavaScript(${JSON.stringify(`(()=>{const r=document.querySelector(${JSON.stringify(selector)}).getBoundingClientRect();return {x:Math.round(r.x+r.width/2),y:Math.round(r.y+r.height/2)}})()`)})`);
     await a.main(`${contents}.sendInputEvent(${JSON.stringify({ type: "mouseDown", ...point, button, clickCount: 1, modifiers })});${contents}.sendInputEvent(${JSON.stringify({ type: "mouseUp", ...point, button, clickCount: 1, modifiers })})`);
   }
-  for (const theme of captureCells(["light", "dark"] as const)) for (const context of captureCells(["app", "page"] as const)) await menu(context, theme);
+  for (const theme of captureCells(["light", "dark"] as const)) for (const context of ["app", "page"] as const) await menu(context, theme);
   for (const context of ["app", "page"] as const) {
     await menu(context, "light", 1.25);
     await menu(context, "dark", 1.25, true);

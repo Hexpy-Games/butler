@@ -99,7 +99,7 @@ try {
   assert.equal(await page.locator('[data-test-class="turn-current-status-slot"]').count(), 0);
   console.log(JSON.stringify({ ok: true, before, theme, imageCalls, completedStatusCleared: true }));
 } catch (error) {
-  if (smokeCapture) await page.screenshot({ path: join(shots, `failure-${before ? "before" : "after"}-${theme}.png`) });
+  await page.screenshot({ path: join(shots, `failure-${before ? "before" : "after"}-${theme}.png`) });
   console.error({ sessionId, imageCalls, round, modelWaiting, page: await page.locator("body").innerText() });
   throw error;
 } finally {

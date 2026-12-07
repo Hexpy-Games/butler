@@ -79,7 +79,7 @@ try {
   assert.deepEqual(errors, []);
   console.log("PASS");
 } catch (error) {
-  if (smokeCapture) await page.screenshot({ path: join(output, "failure.png") });
+  await page.screenshot({ path: join(output, "failure.png") });
   throw error;
 } finally {
   await browser.close();
