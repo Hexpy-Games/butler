@@ -28,12 +28,14 @@ jobs:
           bun-version: 1.3.11
 
       - name: Install dependencies
+        id: install
         run: python3 "$GITHUB_WORKSPACE/.github/scripts/isolated.py" bun install --frozen-lockfile
 
       - name: Run fast unit suite
         run: python3 "$GITHUB_WORKSPACE/.github/scripts/isolated.py" bun run test:unit:fast
 
       - name: Run UI, i18n and protocol tests
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         run: python3 "$GITHUB_WORKSPACE/.github/scripts/isolated.py" bun run test:ui
 
       - name: Assert tests left the runner home untouched

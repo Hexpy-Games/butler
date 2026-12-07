@@ -41,13 +41,13 @@ try {
   const chatLink = `a[href="${fixture.url.href}"]`;
   await waitBrowser(() => a.page.expression(`Boolean(document.querySelector(${JSON.stringify(chatLink)}))`), "markdown link");
   await a.page.clickSelector(chatLink);
-  await waitBrowser(async () => (await state()).tabs.some(t => t.owner === "mine" && t.url === fixture.url.href), "chat link opens my tab");
+  await waitBrowser(async () => (await state()).tabs.some(t => t.owner === "conversation:general" && t.url === fixture.url.href), "chat link opens the conversation tab");
   await waitBrowser(() => a.page.expression("Boolean(document.querySelector('[data-test-class=browser-area]'))"), "Browser area shown");
   const tab = (await state()).activeId;
   const contents = `globalThis.browserAgentSubject.tabs.get(${JSON.stringify(tab)}).view.webContents`;
   await waitBrowser(() => a.main(`${contents}.getTitle()==='Links fixture' && !${contents}.isLoading()`), "page loaded");
   assert.deepEqual(await a.main("globalThis.externalLinks"), []);
-  facts.push({ chatClick: "passed", tab, owner: "mine" });
+  facts.push({ chatClick: "passed", tab, owner: "conversation:general" });
 
   async function linkPoint(context: "app" | "page", selector: string) {
     const read = <T>(code: string) => context === "app"

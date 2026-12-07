@@ -25,6 +25,8 @@ pub(super) async fn run(
     if !admissible(envelope, subsessions).await? {
         return Ok(None);
     }
+    #[cfg(feature = "e2e-fixtures")]
+    butler_turn::btcc::pause_for_test("session_bind", bind::routed_turn_id(envelope)).await;
     let request = bind::bind_and_request(envelope, bindings, data_root, default_workspace).await?;
     let session_id = request.session_id.clone();
     let outcome = super::super::shutdown::run(btcc, request, shutdown)
