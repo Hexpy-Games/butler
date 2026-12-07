@@ -3,11 +3,14 @@ import { constants, copyFileSync, mkdirSync, mkdtempSync, rmSync, symlinkSync } 
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
+// APFS needs a fixed minimum on top of the content, so small bundles also fit.
+const BLANK_IMAGE_HEADROOM_KIB = 65536;
+
 export function createMacDmg(input: { appBundle: string; artifactPath: string }): void {
   const workDir = mkdtempSync(join(tmpdir(), "butler-app-dmg-"));
   try {
     rmSync(input.artifactPath, { force: true });
-    const sizeKiB = 2 * Number.parseInt(run("blank image", "du", ["-sk", input.appBundle]), 10);
+    const sizeKiB = 2 * Number.parseInt(run("blank image", "du", ["-sk", input.appBundle]), 10) + BLANK_IMAGE_HEADROOM_KIB;
     const image = join(workDir, "blank.sparseimage");
     run("blank image", "hdiutil", [
       "create", "-size", `${sizeKiB}k`, "-fs", "APFS", "-volname", "Butler", "-type", "SPARSE", image,
@@ -24,6 +27,7 @@ export function createMacDmg(input: { appBundle: string; artifactPath: string })
     } finally {
       const detach = spawnSync("hdiutil", ["detach", mount], { encoding: "utf8" });
       if (detach.status !== 0) {
+        console.error(`mac app DMG detach failed, forcing: ${detach.stderr.trim()}`);
         run("detach", "hdiutil", ["detach", "-force", mount]);
       }
     }
