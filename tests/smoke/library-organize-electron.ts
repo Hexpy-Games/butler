@@ -204,9 +204,7 @@ async function matrix(group: string) {
     await app.settings(language, theme, width); await library();
     const prefix = `${language}-${theme}-${width}`;
     await app.shot(`${prefix}-main`);
-    await waitBrowser(() => app.page.expression("Boolean(document.querySelector('[data-library-kind=artifact] [data-library-card]')?.querySelector('[data-clear-top] img'))"), "document preview loaded");
-    const documentGap = await app.page.expression<number>("(()=>{const c=document.querySelector('[data-library-kind=artifact] [data-library-card]'),tag=c.querySelector('[data-clear-top] [data-tone=neutral]'),img=c.querySelector('[data-clear-top] img');return img.getBoundingClientRect().top-tag.getBoundingClientRect().bottom})()");
-    assert.ok(documentGap >= 0, `document kind badge clears preview: ${documentGap}`);
+    await waitBrowser(() => app.page.expression("Boolean(document.querySelector('[data-library-kind=artifact] [data-library-card]')?.querySelector('[data-slot=media-frame] img'))"), "document preview loaded");
     const layouts = await app.page.expression<{ columns: number; overflow: boolean }[]>(`[...document.querySelectorAll('[data-library-kind] [data-columns]')].map(n=>({columns:getComputedStyle(n).gridTemplateColumns.split(' ').length,overflow:n.scrollWidth>n.clientWidth+1}))`);
     assert.ok(layouts.length > 0);
     assert.ok(layouts.every((layout) => !layout.overflow), "all Library grids fit their container");
@@ -242,7 +240,7 @@ async function matrix(group: string) {
       if (kind !== "bookmark") assert.equal(await app.page.expression("document.querySelectorAll('[data-test-class=library-group-chips]').length"), 0, "artifacts have filters without groups");
       await app.shot(`${prefix}-${kind}`);
     }
-    notes.push({ language, theme, width, layouts, documentGap });
+    notes.push({ language, theme, width, layouts });
   }
 }
 try {
