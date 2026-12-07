@@ -81,6 +81,7 @@ jobs:
         run: |
           python3 "$GITHUB_WORKSPACE/.github/scripts/isolated.py" cargo clippy -p butler-platform --all-targets --locked --keep-going -- -D warnings
       - name: Build the complete workspace once
+        id: workspace
         env:
           ORT_MODE: ${{ inputs.ort-mode }}
           SMOKE_IN_PLACE: ${{ inputs.smoke-in-place && github.event_name == 'pull_request' }}
@@ -133,6 +134,7 @@ jobs:
           python3 "$GITHUB_WORKSPACE/.github/scripts/balance-e2e.py" "$RUNNER_TEMP/rust-archive/list.json" "$RUNNER_TEMP/rust-archive" "$RUNNER_TEMP/rust-archive/perf-list.json"
           python3 "$isolate" python3 "$GITHUB_WORKSPACE/.github/scripts/test-ci-invariants.py" "$RUNNER_TEMP/rust-archive"
       - name: Build E2E fixture Agent
+        id: fixture
         # PR smoke builds it only for the tool-call path and Canon online E2E sets;
         # publishers keep release snapshots warm.
         if: inputs.fixtures || inputs.tool-e2e || inputs.canon-online-e2e
@@ -187,13 +189,13 @@ jobs:
       - if: always() && inputs.tool-e2e
         uses: ./.github/actions/assert-home-untouched
       - name: Check out the pinned butler-cloud API
-        if: inputs.canon-online-e2e
+        if: ${{ !cancelled() && steps.fixture.outcome == 'success' && inputs.canon-online-e2e }}
         uses: ./.github/actions/butler-cloud
         with:
           deploy-key: ${{ secrets.BUTLER_CLOUD_DEPLOY_KEY }}
       # The in-place workspace build already holds the E2E binaries.
       - name: Run the Canon online E2E on the real butler-cloud Worker
-        if: inputs.canon-online-e2e
+        if: ${{ !cancelled() && steps.fixture.outcome == 'success' && inputs.canon-online-e2e }}
         uses: ./.github/actions/e2e-stub
         with:
           agent-binary: ${{ runner.temp }}/rust-archive/butler-agent
@@ -215,6 +217,7 @@ jobs:
       - if: always() && inputs.canon-online-e2e
         uses: ./.github/actions/assert-home-untouched
       - name: Run doctests when present
+        if: ${{ !cancelled() && steps.workspace.outcome == 'success' }}
         env:
           ORT_MODE: ${{ inputs.ort-mode }}
           BUILD_VERSION_REF: ${{ github.event_name == 'pull_request' && 'v0.1.0-preview.99' || github.ref_name }}
