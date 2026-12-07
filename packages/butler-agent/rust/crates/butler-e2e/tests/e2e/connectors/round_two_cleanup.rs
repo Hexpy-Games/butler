@@ -46,7 +46,7 @@ async fn unavailable_removal(uninstall: bool) -> Result<(), HarnessError> {
     } else {
         assert_eq!(registry["accounts"][&id]["enabled"], false);
     }
-    let records = cleanup_records(&s)?;
+    let records = cleanup_records(&s).await?;
     assert_eq!(records.len(), 1);
     assert_eq!(
         records[0]["attrs"]["keys"],
@@ -57,18 +57,18 @@ async fn unavailable_removal(uninstall: bool) -> Result<(), HarnessError> {
     s.finish().await
 }
 
-fn cleanup_records(s: &Scenario) -> Result<Vec<Value>, HarnessError> {
-    let mut records = Vec::new();
-    for entry in fs::read_dir(s.sandbox.data.join("logs/agent/main"))? {
-        let path = entry?.path();
-        if path.extension().is_some_and(|ext| ext == "jsonl") {
-            for line in fs::read_to_string(path)?.lines() {
-                let row: Value = serde_json::from_str(line)?;
-                if row["event"] == "connector_secret_cleanup_pending" {
-                    records.push(row);
-                }
-            }
-        }
-    }
-    Ok(records)
+async fn cleanup_records(s: &Scenario) -> Result<Vec<Value>, HarnessError> {
+    s.gw.patch("/settings", json!({"diagnostics_enabled":true}))
+        .await?;
+    let logs =
+        s.gw.get("/logs?q=connector_secret_cleanup_pending&limit=1000")
+            .await?;
+    assert_eq!(logs.status, 200, "{logs:?}");
+    Ok(logs.data()["rows"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|row| row["event"] == "connector_secret_cleanup_pending")
+        .cloned()
+        .collect())
 }
