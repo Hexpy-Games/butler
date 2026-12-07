@@ -44,20 +44,19 @@ async fn restart_in_the_middle_of_card_closeout_finishes_the_same_ending()
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await?;
     let address = listener.local_addr()?;
     let held = Arc::new(tokio::sync::Notify::new());
-    let release = Arc::new(tokio::sync::Notify::new());
-    let first = Arc::new(AtomicBool::new(true));
+    let released = Arc::new(AtomicBool::new(false));
     let barrier = {
-        let (held, release, first) = (held.clone(), release.clone(), first.clone());
+        let (held, released) = (held.clone(), released.clone());
         tokio::spawn(async move {
             while let Ok((mut socket, _)) = listener.accept().await {
-                let (held, release, first) = (held.clone(), release.clone(), first.clone());
+                let (held, released) = (held.clone(), released.clone());
                 tokio::spawn(async move {
                     let mut stage = [0; 6];
                     socket.read_exact(&mut stage).await.unwrap();
                     assert_eq!(&stage, b"fenced");
-                    if first.swap(false, Ordering::SeqCst) {
+                    if !released.load(Ordering::SeqCst) {
                         held.notify_one();
-                        release.notified().await;
+                        std::future::pending::<()>().await;
                     }
                     let _ = socket.write_u8(1).await;
                 });
@@ -92,7 +91,7 @@ async fn restart_in_the_middle_of_card_closeout_finishes_the_same_ending()
         "an ending card cannot claim completion yet"
     );
     s.agent.kill9()?;
-    release.notify_one();
+    released.store(true, Ordering::SeqCst);
     script.release.notify_one();
     s.gw = s.agent.start_again().await?;
     let ended = wait_result(&s, relation, "cancelled").await?;
