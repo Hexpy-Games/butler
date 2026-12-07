@@ -19,6 +19,7 @@ mod environment;
 mod ports;
 mod process;
 pub use ports::free_port;
+pub(crate) use ports::reserve;
 pub use process::read_all;
 
 /// Environment and layout needed to (re)start the agent.

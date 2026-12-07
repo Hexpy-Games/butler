@@ -85,7 +85,7 @@ async fn settle(path: &Path, stub: &Arc<super::Stub>) -> Result<String, HarnessE
 #[tokio::test]
 async fn rolling_summary_restart_switch_idle_archive_and_delete() -> Result<(), HarnessError> {
     butler_e2e::gate!();
-    let (mut s, stub, server) = start_with("1h", "on", true, &[]).await?;
+    let (mut s, stub, server) = start_with("1h", "on", true, None).await?;
     stub.text_only
         .store(true, std::sync::atomic::Ordering::Relaxed);
     register_small_model(&s).await?;

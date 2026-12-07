@@ -25,11 +25,8 @@ async fn set_app_clock(address: String, now: String) -> Result<Value, HarnessErr
 async fn six_minute_idle_preserves_stable_and_completed_history_bytes() -> Result<(), HarnessError>
 {
     butler_e2e::gate!();
-    let listener = std::net::TcpListener::bind("127.0.0.1:0")?;
-    let clock = listener.local_addr()?.to_string();
-    drop(listener);
-    let env = [("BUTLER_E2E_APP_CLOCK_ADDRESS", clock.as_str())];
-    let (s, stub, server) = start_with("1h", "on", true, &env).await?;
+    let mut clock = String::new();
+    let (s, stub, server) = start_with("1h", "on", true, Some(&mut clock)).await?;
     s.turn("general", "warm cache before idle").await?;
     s.turn("general", "capture completed history before idle")
         .await?;
