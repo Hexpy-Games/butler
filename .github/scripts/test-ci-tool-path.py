@@ -187,10 +187,10 @@ class Wiring(unittest.TestCase):
             self.assertIn('outputs.tool-e2e }}', path.read_text())
         archive = (WORKFLOWS / 'rust-archive.yml').read_text()
         steps = {step.splitlines()[0]: step for step in archive.split('      - name: ')[1:]}
-        self.assertIn('if: inputs.fixtures || inputs.tool-e2e', steps['Build E2E fixture Agent'])
+        self.assertIn('(inputs.fixtures || inputs.tool-e2e', steps['Build E2E fixture Agent'])
         self.assertIn('ci_tool_path.py filterset', steps['Select the tool-call path E2E set'])
         run = steps['Run the tool-call path stub E2E set']
-        for text in ('uses: ./.github/actions/e2e-stub', 'if: inputs.tool-e2e',
+        for text in ('uses: ./.github/actions/e2e-stub', '&& inputs.tool-e2e }}',
                      'agent-binary: ${{ runner.temp }}/rust-archive/butler-agent',
                      'filterset: ${{ steps.tool-e2e.outputs.filterset }}', 'workspace: "true"'):
             self.assertIn(text, run)
