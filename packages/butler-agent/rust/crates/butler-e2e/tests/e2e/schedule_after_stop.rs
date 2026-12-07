@@ -14,18 +14,15 @@ use std::time::{Duration, Instant};
 async fn schedule_waits_and_run_now_resumes() -> Result<(), HarnessError> {
     butler_e2e::gate!();
     for another in [false, true] {
-        let listener = std::net::TcpListener::bind("127.0.0.1:0")?;
-        let address = listener.local_addr()?.to_string();
-        drop(listener);
         let mut cassette = Cassette::load("TURN-01")?;
         cassette.exchanges.clear();
-        let setup = Setup::new("SCHEDULE-AFTER-STOP")?
+        let mut setup = Setup::new("SCHEDULE-AFTER-STOP")?
             .stub_cassette(cassette)
             .env("TZ", "UTC")
             .env("BUTLER_MEMORY_SYNC_TRACE", "1")
             .env("BUTLER_E2E_APP_NOW", "2026-10-27T10:00:00.000Z")
-            .env("BUTLER_E2E_APP_CLOCK_ADDRESS", &address)
             .env("BUTLER_E2E_SCHEDULER_INSTRUMENTATION", "1");
+        let address = setup.clock_control()?;
         crate::memory_fixture::initialize_empty(&setup.sandbox.data)?;
         let s = setup.start().await?;
         s.provider()?.set_chat_responder(|_| {

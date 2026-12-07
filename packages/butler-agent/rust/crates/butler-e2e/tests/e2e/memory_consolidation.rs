@@ -20,17 +20,14 @@ mod timezone;
 mod wake_catchup;
 
 async fn setup(id: &str) -> Result<(Scenario, String), HarnessError> {
-    let listener = std::net::TcpListener::bind("127.0.0.1:0")?;
-    let address = listener.local_addr()?.to_string();
-    drop(listener);
     let mut cassette = Cassette::load("TOOL-01")?;
     cassette.exchanges.clear();
-    let setup = Setup::new(id)?
+    let mut setup = Setup::new(id)?
         .env("BUTLER_MEMORY_SYNC_TRACE", "1")
         .stub_cassette(cassette)
         .env("TZ", "UTC")
-        .env("BUTLER_E2E_APP_NOW", "2026-10-02T03:59:00.000Z")
-        .env("BUTLER_E2E_APP_CLOCK_ADDRESS", &address);
+        .env("BUTLER_E2E_APP_NOW", "2026-10-02T03:59:00.000Z");
+    let address = setup.clock_control()?;
     super::memory_fixture::initialize_empty(&setup.sandbox.data)?;
     let s = setup.start().await?;
     s.provider()?.set_chat_responder(briefing);

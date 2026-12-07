@@ -24,7 +24,7 @@ async fn token_windows_preserve_complete_newest_turns_and_hysteresis() -> Result
         ("anthropic/claude-sonnet-5", 64_000usize),
         ("anthropic/claude-haiku-4-5", 24_000),
     ] {
-        let (mut s, stub, server) = start_with("1h", "on", true, &[]).await?;
+        let (mut s, stub, server) = start_with("1h", "on", true, None).await?;
         stub.text_only
             .store(true, std::sync::atomic::Ordering::Relaxed);
         if budget == 24_000 {
