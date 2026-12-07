@@ -536,6 +536,7 @@ jobs:
           $env:BUTLER_E2E_SKIP_BUILD = '1'
           $env:BUTLER_E2E_WITHOUT_FIXTURES = '1'
           $env:BUTLER_E2E_WORKSPACE_ROOT = "$env:GITHUB_WORKSPACE/packages/butler-agent/rust"
+          $failed = @()
           foreach ($test in @('updates','update_channels','process_names')) {
             $env:HOME = Join-Path $root ([guid]::NewGuid())
             $env:BUTLER_DATA = Join-Path $root ([guid]::NewGuid())
@@ -549,7 +550,12 @@ jobs:
             $ErrorActionPreference = 'Continue'
             & "$root/artifacts/e2e.exe" --exact @selected --nocapture --test-threads=8
             $ErrorActionPreference = 'Stop'
-            if ($LASTEXITCODE) { throw "Update E2E failed: $test" }
+            if ($LASTEXITCODE) { $failed += "$test (exit $LASTEXITCODE)" }
+          }
+          if ($failed.Count) {
+            Write-Output "Failed update E2Es ($($failed.Count)):"
+            $failed | ForEach-Object { "  $_" }
+            exit 1
           }
       - name: Prove Squirrel ordering and real install/update/uninstall
         if: ${{ !cancelled() && steps.node.outcome == 'success' }}
