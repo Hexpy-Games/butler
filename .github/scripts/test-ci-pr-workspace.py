@@ -117,7 +117,7 @@ class PrWorkspace(unittest.TestCase):
         self.assertEqual(quality.count('      smoke-in-place:'), 1)
         archive = (WORKFLOWS / 'rust-archive.yml').read_text()
         self.assertIn("SMOKE_IN_PLACE: ${{ inputs.smoke-in-place && github.event_name == 'pull_request' }}", archive)
-        self.assertEqual(archive.count("&& !(inputs.smoke-in-place && github.event_name == 'pull_request') }}"), 2)
+        self.assertEqual(archive.count("if: ${{ !(inputs.smoke-in-place && github.event_name == 'pull_request') }}"), 2)
         self.assertIn("format('rust-quality-dispatch-{0}', github.run_id)", quality)
         self.assertIn("name: ${{ github.event_name == 'workflow_dispatch' && 'dispatch gate' || 'gate' }}", quality)
         spec = importlib.util.spec_from_file_location('changes', ROOT / '.github/scripts/ci-changes.py')
