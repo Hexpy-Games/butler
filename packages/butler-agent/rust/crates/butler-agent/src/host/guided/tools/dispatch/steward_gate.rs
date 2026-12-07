@@ -33,8 +33,8 @@ pub(in crate::host::guided::tools) async fn check(
 fn mutating(name: &str, args: &Map<String, Value>, catalog_effect: bool) -> bool {
     if name == "run_command" {
         return !matches!(
-            args.get("state_effect").and_then(Value::as_str),
-            None | Some("read_only" | "validation" | "remote_observation")
+            CapabilityKind::of_call(name, args, false),
+            CapabilityKind::CommandObservation { .. } | CapabilityKind::Network
         );
     }
     if name == "browser_act" {
@@ -113,7 +113,7 @@ pub(in crate::host::guided::tools) mod tests {
                 "run_command",
                 json!({"state_effect":"validation"}),
                 true,
-                false,
+                !butler_platform::command_sandbox::approval_free_reads(),
             ),
             ("document_create", json!({}), true, true),
             ("deliver_files", json!({}), true, true),

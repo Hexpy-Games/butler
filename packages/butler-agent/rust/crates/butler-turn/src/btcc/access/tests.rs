@@ -362,8 +362,12 @@ fn access_boundary_matches_the_owner_table() {
     for (args, kind) in [
         (
             serde_json::json!({}),
-            CommandObservation {
-                sandboxed: butler_platform::command_sandbox::approval_free_reads(),
+            if butler_platform::command_sandbox::approval_free_reads() {
+                CommandObservation { sandboxed: true }
+            } else {
+                CommandMutation {
+                    sandbox: CommandSandbox::None,
+                }
             },
         ),
         (
