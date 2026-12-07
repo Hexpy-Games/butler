@@ -52,14 +52,11 @@ async fn approvals(s: &butler_e2e::e2e::scenario::Scenario) -> Result<bool, Harn
 }
 
 fn mutation_card(card: &Value) -> bool {
-    let capability = card["approval"]["action_kind"].as_str().unwrap_or("");
-    let effect = card["approval"]["command_access"].as_str();
-    let observation = (capability == "other"
+    let observation = card["approval"]["action_kind"].as_str() == Some("other")
         && matches!(
             card["executable"].as_str(),
             Some("read_file" | "list_files" | "grep_files")
-        ))
-        || (capability == "run_command" && effect == Some("read_only_unisolated"));
+        );
     card["questions"].is_null() && !observation
 }
 
