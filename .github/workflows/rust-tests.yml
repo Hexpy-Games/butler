@@ -356,6 +356,17 @@ jobs:
           run-systemd: ${{ matrix.shard == 'ins-14' }}
           run-idle-disk: ${{ matrix.shard == 1 }}
           test-threads: ${{ env.E2E_THREADS }}
+      # The harness keeps the last failed sandboxes, including full Agent logs.
+      - name: Upload E2E failures
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-failures-${{ inputs.platform }}-${{ matrix.shard }}
+          path: |
+            ${{ runner.temp }}/butler-e2e/failures
+            !${{ runner.temp }}/butler-e2e/failures/**/cache/models
+          if-no-files-found: ignore
+          retention-days: 7
       - if: always()
         uses: ./.github/actions/assert-home-untouched
   perf:
@@ -403,6 +414,17 @@ jobs:
           run-systemd: "false"
           test-threads: "1"
           success-output: final
+      # The harness keeps the last failed sandboxes, including full Agent logs.
+      - name: Upload performance E2E failures
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: perf-failures-${{ inputs.platform }}-${{ matrix.shard }}
+          path: |
+            ${{ runner.temp }}/butler-e2e/failures
+            !${{ runner.temp }}/butler-e2e/failures/**/cache/models
+          if-no-files-found: ignore
+          retention-days: 7
       - if: always()
         uses: ./.github/actions/assert-home-untouched
 
