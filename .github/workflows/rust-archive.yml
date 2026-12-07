@@ -71,6 +71,7 @@ jobs:
           artifact-cache-platform: ${{ inputs.platform }}
           artifact-cache-kind: dev
       - uses: taiki-e/install-action@v2
+        id: tools
         with:
           tool: cargo-nextest
       - name: Build the complete workspace once
@@ -246,7 +247,7 @@ jobs:
       # source-check enforces OS-specific production code in butler-platform;
       # lint its native implementations and contracts on macOS and arm64.
       - name: Clippy native platform library and contracts
-        if: inputs.clippy
+        if: ${{ !cancelled() && steps.tools.outcome == 'success' && inputs.clippy }}
         run: |
           python3 "$GITHUB_WORKSPACE/.github/scripts/isolated.py" cargo clippy -p butler-platform --all-targets --locked --keep-going -- -D warnings
       - name: Free the uploaded test bundle before the snapshot
