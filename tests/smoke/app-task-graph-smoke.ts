@@ -44,27 +44,18 @@ try {
         try {
           await server.api("/settings", { method: "PATCH", body: JSON.stringify({ language, appearance_theme: theme }) });
           await installWorkReplay(page);
-          await page.addInitScript(id => localStorage.setItem("butler:app-ui-state:v1", JSON.stringify({ schema: "butler.app-ui-state.v1", cached_at: new Date().toISOString(), active_session_id: id, left_open: false, right_open: true })), session.id);
+          await page.addInitScript(id => localStorage.setItem("butler:app-ui-state:v1", JSON.stringify({ schema: "butler.app-ui-state.v1", cached_at: new Date().toISOString(), active_session_id: id, left_open: false, task_graph_enabled: true })), session.id);
           await installTaskSessionReplay(page, parent, snapshots);
           await installGraphActivityCounters(page);
           await server.signIn(page);
           await page.goto(server.url);
-          const show = page.getByRole("button", { name: language === "ko" ? "오른쪽 패널 보기" : "Show right panel", exact: true });
-          const inspector = page.locator('[data-test-class~="right-inspector"]');
-          await inspector.waitFor({ state: "attached" });
-          if (!await inspector.isVisible()) await show.click();
-          await inspector.waitFor();
-          const tab = page.getByRole("button", { name: language === "ko" ? "작업" : "Tasks", exact: true });
+          const graphName = language === "ko" ? "작업 그래프" : "Task graph";
+          await page.getByRole("button", { name: graphName, exact: true }).click();
+          await page.getByRole("dialog", { name: graphName, exact: true }).waitFor();
           if (baseline) {
             if (output) await page.screenshot({ path: `${output}/before-${states.length}-${width}-${theme}-${language}.png`, animations: "disabled" });
             continue;
           }
-          const labels = await inspector.locator("button[aria-current], button").allTextContents();
-          assert.equal(labels[0], language === "ko" ? "요약" : "Summary");
-          assert.equal(labels[1], language === "ko" ? "작업" : "Tasks");
-          assert.equal(await inspector.locator('[data-test-class="task-graph-card"]').count(), 0);
-          if (output) await page.screenshot({ path: `${output}/summary-after-${states.length}-${width}-${theme}-${language}.png`, animations: "disabled" });
-          await tab.click();
           if (!states.length) {
             await page.getByText("No tasks yet", { exact: true }).waitFor();
             assert.equal(await page.locator('[data-test-class="task-graph-card"]').count(), 0);
