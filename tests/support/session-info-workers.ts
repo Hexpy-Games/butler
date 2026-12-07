@@ -1,3 +1,4 @@
+import { smokeCapture } from "./smoke-capture.ts";
 import { strict as assert } from "node:assert";
 import { join } from "node:path";
 import type { Browser } from "playwright";
@@ -39,7 +40,7 @@ export async function verifySessionInfoWorkers(browser: Browser, server: NativeA
     await observer.getByText("API 변경 검토를 진행합니다.", { exact: true }).waitFor();
     await page.keyboard.press("Escape");
     await observer.waitFor({ state: "hidden" });
-    await page.screenshot({ path: join(shots, `si-workers-${theme}.png`), animations: "disabled" });
+    if (smokeCapture) await page.screenshot({ path: join(shots, `si-workers-${theme}.png`), animations: "disabled" });
     view = { ...view, subtasks: view.subtasks.map(task => ({ ...task, workers: undefined })) };
     await page.reload();
     await section.locator('[data-test-class="subtask-row"]').first().waitFor();

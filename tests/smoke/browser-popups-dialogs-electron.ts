@@ -1,3 +1,4 @@
+import { captureCells, smokeCapture } from "../support/smoke-capture.ts";
 import { appLocaleFromLanguage, getAppCopy } from "../../packages/butler-i18n/src/index.ts";
 // test-category: security
 /** S4 through the real Electron App and durable public approval lane; stub only. */
@@ -14,7 +15,7 @@ assert.ok(evidence); mkdirSync(evidence, { recursive: true });
 const awaitableFixture = await Bun.file(resolve("tests/fixtures/browser/S4/index.html")).text();
 const popupFixture = await Bun.file(resolve("tests/fixtures/browser/S4/popup.html")).text();
 
-const cases = ["ko-light-1440", "ko-light-1100", "ko-dark-1440", "ko-dark-1100", "en-light-1440", "en-light-1100", "en-dark-1440", "en-dark-1100", "agent"];
+const cases = [...captureCells(["ko-light-1440", "ko-light-1100", "ko-dark-1440", "ko-dark-1100", "en-light-1440", "en-light-1100", "en-dark-1440", "en-dark-1100"]), "agent"];
 if (await runSmokeCases(cases, "BUTLER_BROWSER_S4_CASE", import.meta.path)) process.exit(0);
 const selected = process.env.BUTLER_BROWSER_S4_CASE;
 const started = Date.now();
@@ -71,9 +72,11 @@ async function popupShot(name: string, parent: string) {
     await app.main(`${contents(child)}.executeJavaScript("document.title='Updated popup title'")`);
     await waitBrowser(() => app.main(`globalThis.browserAgentSubject.tabs.get(${JSON.stringify(child)}).popupChrome.webContents.executeJavaScript("document.querySelector('header').textContent.endsWith(' · Updated popup title')")`), "live popup title updates");
   }
-  const capture = process.env.BUTLER_WINDOW_CAPTURE_EXECUTABLE; assert.ok(capture);
-  const source = await app.main<string>(`globalThis.browserAgentSubject.tabs.get(${JSON.stringify(child)}).popupWindow.getMediaSourceId()`);
-  assert.equal(Bun.spawnSync([capture, source.split(":")[1]!, join(evidence!, `${name}.png`)]).exitCode, 0);
+  if (smokeCapture) {
+    const capture = process.env.BUTLER_WINDOW_CAPTURE_EXECUTABLE; assert.ok(capture);
+    const source = await app.main<string>(`globalThis.browserAgentSubject.tabs.get(${JSON.stringify(child)}).popupWindow.getMediaSourceId()`);
+    assert.equal(Bun.spawnSync([capture, source.split(":")[1]!, join(evidence!, `${name}.png`)]).exitCode, 0);
+  }
   assert.equal(await app.main(`${contents(child)}.executeJavaScript("Boolean(opener)")`), true);
   await nativeClick(child, "#complete");
   await waitBrowser(() => app.main(`!globalThis.browserAgentSubject.tabs.has(${JSON.stringify(child)})`), "popup closes");
@@ -101,7 +104,7 @@ try {
   const mine = await app.call<string>("create", { url: server.url.href });
   await app.main(`(()=>{globalThis.s4CloseTrace=[];const b=globalThis.browserAgentSubject,w=${contents(mine)},close=b.close;b.close=function(id){s4CloseTrace.push({op:'close',id,stack:new Error().stack});return close.call(this,id)};w.on('will-prevent-unload',e=>s4CloseTrace.push({op:'prevent',prevented:e.defaultPrevented}));w.on('destroyed',()=>s4CloseTrace.push({op:'destroyed'}))})()`);
   await waitBrowser(() => app.main(`${contents(mine)}.executeJavaScript("Boolean(document.querySelector('#confirm'))")`), "fixture loaded");
-  for (const locale of ["ko", "en"]) for (const theme of ["light", "dark"]) for (const width of [1440, 1100]) {
+  for (const locale of captureCells(["ko", "en"])) for (const theme of captureCells(["light", "dark"])) for (const width of captureCells([1440, 1100])) {
     if (selected && selected !== `${locale}-${theme}-${width}`) continue;
     await app.gateway.api("/settings", { method: "PATCH", body: JSON.stringify({ language: locale, appearance_theme: theme }) });
     await app.main(`${app.win}.setContentSize(${width},900)`); await app.page.reload();
@@ -216,7 +219,7 @@ try {
   assert.equal((await state()).tabs.find(t => t.id === agent.id)?.holder, "agent");
   assert.equal(request.approval.operation.allow_conversation, false);
   assert.ok(request.approval.operation.targets.some((target: string) => target.includes("Continue?")));
-  for (const locale of ["ko", "en"]) for (const theme of ["light", "dark"]) for (const width of [1440, 1100]) {
+  for (const locale of captureCells(["ko", "en"])) for (const theme of captureCells(["light", "dark"])) for (const width of captureCells([1440, 1100])) {
     await app.gateway.api("/settings", { method: "PATCH", body: JSON.stringify({ language: locale, appearance_theme: theme }) });
     await app.main(`${app.win}.setContentSize(${width},900)`); await app.page.reload();
     await app.click(getAppCopy(appLocaleFromLanguage(locale)).space.general);
@@ -229,7 +232,7 @@ try {
   try {
     const context = await browser.newContext({ viewport: { width: 390, height: 844 } }); await app.gateway.signIn(context);
     const phone = await context.newPage();
-    for (const locale of ["ko", "en"]) for (const theme of ["light", "dark"]) {
+    for (const locale of captureCells(["ko", "en"])) for (const theme of captureCells(["light", "dark"])) {
       await app.gateway.api("/settings", { method: "PATCH", body: JSON.stringify({ language: locale, appearance_theme: theme }) });
       await phone.goto(app.gateway.url);
       await phone.getByRole("button", { name: locale === "ko" ? "사이드바 보기" : "Show sidebar", exact: true }).click();
@@ -238,7 +241,7 @@ try {
       assert.ok((await phone.locator('[data-test-class="composer-authority-decision"]').innerText()).includes("Continue?"));
       assertApprovalLayout(await phone.evaluate(approvalLayout));
       assert.equal(await phone.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
-      await phone.screenshot({ path: join(evidence, `${locale}-${theme}-390-agent-confirm-approval.png`) });
+      if (smokeCapture) await phone.screenshot({ path: join(evidence, `${locale}-${theme}-390-agent-confirm-approval.png`) });
     }
     await phone.getByRole("button", { name: "Allow once", exact: true }).click(); await delivered();
     assert.equal(await app.main(`${contents(agent.id)}.executeJavaScript("window.clicks")`), 1, "approval resumes without replay");
@@ -247,7 +250,7 @@ try {
   for (const [type, label] of [["alert", "확인"], ["confirm", "취소"]] as const) {
     await app.main(`(()=>{void ${contents(agent.id)}.executeJavaScript(${JSON.stringify(`document.querySelector('#${type}').click()`)})})()`);
     await waitBrowser(async () => (await state()).tabs.find(t => t.id === agent.id)?.dialog?.type === type, `page ${type} on Butler's tab`);
-    for (const theme of ["light", "dark"]) {
+    for (const theme of captureCells(["light", "dark"])) {
       await app.gateway.api("/settings", { method: "PATCH", body: JSON.stringify({ language: "ko", appearance_theme: theme }) });
       await app.main(`${app.win}.setContentSize(1440,900)`); await app.page.reload();
       await app.click("브라우저"); await app.call("activate", { id: agent.id });

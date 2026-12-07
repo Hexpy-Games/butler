@@ -4,6 +4,7 @@
 // (Enter right after a commit, a click mid-composition), and the references reaching the
 // sent request and the model prompt.
 // BUTLER_MENTION_SHOTS=<dir> also captures light/dark, ko/en, 1440/390 crops at 2x.
+import { captureCells, smokeCapture } from "../support/smoke-capture.ts";
 import { strict as assert } from "node:assert";
 import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -239,7 +240,7 @@ async function send(page: Page, server: NativeAppServerHandle, seed: MentionSeed
 }
 
 async function crop(page: Page, name: string) {
-  if (!shots) return;
+  if (!smokeCapture || !shots) return;
   await page.evaluate(() => document.fonts.ready);
   await page.waitForTimeout(150);
   const boxes = [await page.locator('[data-test-class~="composer-card"]').boundingBox(), await page.locator(MENU).boundingBox().catch(() => null)]
@@ -251,8 +252,8 @@ async function crop(page: Page, name: string) {
 }
 
 async function screenshots(browser: Browser, locale: MentionLocale, server: NativeAppServerHandle, seed: MentionSeed) {
-  for (const theme of ["light", "dark"] as const) {
-    for (const [device, viewport] of [["desktop", { width: 1440, height: 900 }], ["phone", { width: 390, height: 844 }]] as const) {
+  for (const theme of captureCells(["light", "dark"] as const)) {
+    for (const [device, viewport] of captureCells([["desktop", { width: 1440, height: 900 }], ["phone", { width: 390, height: 844 }]] as const)) {
       const page = await openApp(browser, server, seed, viewport, theme);
       const tag = `${locale}-${theme}-${device}`;
       await clear(page);
@@ -274,7 +275,7 @@ async function screenshots(browser: Browser, locale: MentionLocale, server: Nati
       await story.waitFor();
       await story.scrollIntoViewIfNeeded();
       await page.evaluate(() => document.fonts.ready);
-      await story.screenshot({ path: join(shots!, `ds-view-${tag}.png`) });
+      if (smokeCapture) await story.screenshot({ path: join(shots!, `ds-view-${tag}.png`) });
       await page.close();
     }
   }

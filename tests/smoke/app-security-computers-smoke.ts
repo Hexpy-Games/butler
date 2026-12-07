@@ -1,3 +1,4 @@
+import { captureCells, smokeCapture } from "../support/smoke-capture.ts";
 import { strict as assert } from "node:assert";
 import { mkdirSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
@@ -58,10 +59,12 @@ async function captureStates(page: Page, output: string, variant: string) {
       await new Promise<void>((done) => requestAnimationFrame(() => requestAnimationFrame(() => done())));
     });
     await page.getByRole("tooltip").waitFor({ state: "hidden" });
-    const path = join(output, `${state}-${variant}.png`);
-    await target.screenshot({ path, animations: "disabled", timeout: 10_000 });
-    console.log(path);
-    captures++;
+    if (smokeCapture) {
+      const path = join(output, `${state}-${variant}.png`);
+      await target.screenshot({ path, animations: "disabled", timeout: 10_000 });
+      console.log(path);
+      captures++;
+    }
   }
 
   await assertVisible(section(page), copy.empty);
@@ -432,10 +435,10 @@ try {
     mkdirSync(output, { recursive: true });
     await page.close();
     let captures = 0;
-    for (const [locale, variants] of [
-      ["ko", [["light", "desktop", 1280, 1200], ["dark", "desktop", 1280, 1200], ["light", "mobile", 375, 1280], ["dark", "mobile", 375, 1280]]],
-      ["en", [["light", "desktop", 1280, 1200], ["light", "mobile", 375, 1280]]],
-    ] as const) {
+    for (const [locale, variants] of captureCells([
+      ["ko", captureCells([["light", "desktop", 1280, 1200], ["dark", "desktop", 1280, 1200], ["light", "mobile", 375, 1280], ["dark", "mobile", 375, 1280]] as const)],
+      ["en", captureCells([["light", "desktop", 1280, 1200], ["light", "mobile", 375, 1280]] as const)],
+    ] as const)) {
       setAppCopyLanguage(locale);
       const captureServer = await createNativeAppServer({
         uiRoot: resolve("packages/butler-app/client/ui/dist"), config: { user: { name: "Smoke", language: locale } },

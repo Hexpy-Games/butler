@@ -1,5 +1,6 @@
 // test-category: race
 // Real App UI with replayed gateway responses/events; no native screen or model required.
+import { smokeCapture } from "../support/smoke-capture.ts";
 import { strict as assert } from "node:assert";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -181,6 +182,7 @@ async function capture(page: Page, region: Locator, name: string, caption: strin
     });
     boxes.push(bubble);
   }
+  if (!smokeCapture) return;
   const x = Math.max(0, Math.min(...boxes.map(box => box.x)) - 12), y = Math.max(0, Math.min(...boxes.map(box => box.y)) - 12);
   const right = Math.min(width, Math.max(...boxes.map(box => box.right)) + 12), bottom = Math.min(960, Math.max(...boxes.map(box => box.bottom)) + 12);
   const filename = `${name}-${language}-${theme}-${width}.jpg`;

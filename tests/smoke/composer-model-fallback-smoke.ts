@@ -1,6 +1,7 @@
 // Real App on a stub agent: the composer's model picker never locks (#1193).
 // A deleted selected model falls back to the Settings default and still sends;
 // a failed controls read leaves the picker usable.
+import { captureCells, smokeCapture } from "../support/smoke-capture.ts";
 import { strict as assert } from "node:assert";
 import { mkdirSync } from "node:fs";
 import { join, resolve } from "node:path";
@@ -10,14 +11,14 @@ import { launchSmokeBrowser, runSmokeCases } from "../support/smoke-browser.ts";
 import { registerSecondModel } from "../support/second-stub-model.ts";
 import { getAppCopy } from "../../packages/butler-i18n/src/index.ts";
 
-const CELLS = ["deleted-light", "deleted-dark", "error-light", "error-dark"];
+const CELLS = ["deleted", "error"].flatMap(state => captureCells(["light", "dark"]).map(theme => `${state}-${theme}`));
 const out = process.env.BUTLER_COMPOSER_MODEL_SHOTS;
 const phase = process.env.BUTLER_COMPOSER_MODEL_PHASE ?? "after";
 if (out) mkdirSync(out, { recursive: true });
 const copy = getAppCopy("en-US");
 
 async function capture(page: Page, name: string): Promise<void> {
-  if (!out) return;
+  if (!smokeCapture || !out) return;
   await page.evaluate(() => document.fonts.ready);
   await page.screenshot({ path: join(out, `${phase}-${name}.png`) });
 }

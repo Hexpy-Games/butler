@@ -1,4 +1,5 @@
 // User-uploaded photos and an inline reply image through the native App, stub only.
+import { captureCells, smokeCapture } from "../support/smoke-capture.ts";
 import { createRequire } from "node:module";
 import { strict as assert } from "node:assert";
 import { mkdirSync, readFileSync } from "node:fs";
@@ -10,7 +11,7 @@ import { launchSmokeBrowser, runSmokeCases } from "../support/smoke-browser";
 const requireUi = createRequire(new URL("../../packages/butler-app/client/ui/package.json", import.meta.url));
 const { ViewIcon, ExpandIcon } = requireUi("@hugeicons/core-free-icons");
 
-if (await runSmokeCases(["light", "dark"], "BUTLER_PHOTO_CASE", import.meta.path, { isolate: true })) process.exit(0);
+if (await runSmokeCases(captureCells(["light", "dark"]), "BUTLER_PHOTO_CASE", import.meta.path, { isolate: true })) process.exit(0);
 const theme = process.env.BUTLER_PHOTO_CASE ?? "light";
 assert(theme === "light" || theme === "dark");
 const before = process.env.BUTLER_SMOKE_BASELINE === "1";
@@ -49,7 +50,7 @@ try {
   await inline.waitFor();
   await page.waitForFunction(() => [...document.querySelectorAll('[data-test-class="message-image"] img, [data-slot="attachment-tile"] img')]
     .every(node => (node as HTMLImageElement).complete && (node as HTMLImageElement).naturalWidth > 0));
-  if (shots) {
+  if (smokeCapture && shots) {
     mkdirSync(shots, { recursive: true });
     await inline.screenshot({ path: join(shots, `${before ? "before" : "after"}-${theme}-closeup.png`) });
   }

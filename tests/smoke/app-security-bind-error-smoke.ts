@@ -1,5 +1,6 @@
 // test-category: security
 // Real Settings UI -> isolated stub gateway with an occupied LAN socket.
+import { captureCells, smokeCapture } from "../support/smoke-capture.ts";
 import { strict as assert } from "node:assert";
 import { mkdirSync, readFileSync } from "node:fs";
 import { createServer } from "node:net";
@@ -25,7 +26,7 @@ function lanIpv4(): string | undefined {
 async function capture(page: Page) {
   if (!shots) return;
   mkdirSync(shots, { recursive: true });
-  for (const theme of ["light", "dark"] as const) {
+  for (const theme of captureCells(["light", "dark"] as const)) {
     await page.setViewportSize({ width: 1280, height: 900 });
     await page.emulateMedia({ colorScheme: theme });
     // The appearance is persisted through the same public settings endpoint.
@@ -34,14 +35,16 @@ async function capture(page: Page) {
     }, theme);
     await page.goto(new URL("?settings=devices", page.url()).href);
     await page.locator('[data-setting-id="lan-urls"]').waitFor();
-    for (const width of [1280, 375]) {
+    for (const width of captureCells([1280, 375])) {
       await page.setViewportSize({ width, height: 900 });
       const field = page.locator('[data-setting-id="lan-urls"]');
       await field.scrollIntoViewIfNeeded();
       assert.equal(await field.evaluate(node => node.scrollWidth > node.clientWidth + 1), false);
-      const path = join(shots, `${beforeUi ? "before" : "after"}-${theme}-${width}.png`);
-      await page.screenshot({ path, animations: "disabled" });
-      saved.push(path);
+      if (smokeCapture) {
+        const path = join(shots, `${beforeUi ? "before" : "after"}-${theme}-${width}.png`);
+        await page.screenshot({ path, animations: "disabled" });
+        saved.push(path);
+      }
     }
   }
 }
@@ -99,6 +102,6 @@ async function verify(language: "ko" | "en", ip: string) {
 const ip = lanIpv4();
 if (!ip) console.log(JSON.stringify({ skipped: "No LAN IPv4 address" }));
 else {
-  for (const language of ["ko", "en"] as const) if (!await verify(language, ip)) break;
+  for (const language of captureCells(["ko", "en"] as const)) if (!await verify(language, ip)) break;
   if (!process.exitCode) console.log(JSON.stringify({ ok: true, languages: ["ko", "en"], checks: ["occupied-address", "enabled-switch", "retry-recovery"], screenshots: saved }));
 }

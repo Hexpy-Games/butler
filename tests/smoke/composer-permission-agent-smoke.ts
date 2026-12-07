@@ -1,4 +1,5 @@
 // UI smoke: the packaged App's permission menu, its agent controls and next-tool authority.
+import { smokeCapture } from "../support/smoke-capture.ts";
 import { strict as assert } from "node:assert";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
@@ -77,7 +78,7 @@ try {
   await page.locator('[data-slot="composer-compact-preview"]').waitFor();
   const sidebar = page.getByRole("button", { name: "사이드바 보기", exact: true });
   if (await sidebar.isVisible()) await sidebar.click();
-  await page.screenshot({ path: join(process.env.BUTLER_PERMISSION_SCREENSHOTS!, "navigation.png"), fullPage: true });
+  if (smokeCapture) await page.screenshot({ path: join(process.env.BUTLER_PERMISSION_SCREENSHOTS!, "navigation.png"), fullPage: true });
   await page.getByText("Permission smoke", { exact: true }).first().click();
   assert(session?.id, "created session");
   const editor = page.locator('[contenteditable="true"]');
@@ -89,12 +90,12 @@ try {
     await page!.locator('[data-test-class="access-button"]').click();
     const menu = page!.locator('[data-test-class="composer-menu"]');
     assert.equal(await menu.locator('[data-slot="option-menu-item"]').count(), 5);
-    await page!.screenshot({ path: join(output, `${mode}-menu.png`), fullPage: true });
+    if (smokeCapture) await page!.screenshot({ path: join(output, `${mode}-menu.png`), fullPage: true });
     await menu.getByRole("button").filter({ has: page!.getByText(label, { exact: true }) }).click();
     await page!.waitForFunction(label => document.querySelector('[data-test-class="access-button"]')?.getAttribute("aria-label")?.includes(label), label);
     await page!.locator('[data-test-class="composer-menu"]').waitFor({ state: "hidden" });
     await waitFor(async () => (await bridge("getSessionControls", { sessionId: session.id })).controls.access_mode === mode, "agent session mode");
-    await page!.screenshot({ path: join(output, `${mode}.png`), fullPage: true });
+    if (smokeCapture) await page!.screenshot({ path: join(output, `${mode}.png`), fullPage: true });
   };
   let grantsStoredAndHidden = 0;
   for (const [mode, label] of [["full_access", "전체 권한"], ["read_only", "읽기 전용"], ["ask_first", "모두 확인"], ["ask_except_reads", "먼저 확인"]]) {
@@ -125,7 +126,7 @@ try {
       assert.equal(await menu.locator('[data-slot="option-menu-item"]').count(), 5, "grant does not add menu items");
       assert.equal(await page.locator('[data-test-class="access-button"]').getAttribute("aria-label"), `권한: ${label}`, "grant does not add pill count");
       assert(!(await menu.innerText()).includes("허용한"), "no grant section");
-      await page.screenshot({ path: join(output, `${mode}-grant-hidden.png`), fullPage: true });
+      if (smokeCapture) await page.screenshot({ path: join(output, `${mode}-grant-hidden.png`), fullPage: true });
       await page.keyboard.press("Escape");
     }
   }

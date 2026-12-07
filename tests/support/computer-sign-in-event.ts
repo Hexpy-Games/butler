@@ -1,3 +1,4 @@
+import { captureCells, smokeCapture } from "./smoke-capture.ts";
 import { strict as assert } from "node:assert";
 import { join } from "node:path";
 import type { Page } from "playwright";
@@ -86,10 +87,10 @@ export async function checkComputerSignInEvent(page: Page, { fake, serve }: {
 
 async function captureSignIn(page: Page) {
   const output = process.env.BUTLER_SMOKE_SCREENSHOTS;
-  if (!output) return;
+  if (!smokeCapture || !output) return;
   const language = process.env.COMPUTERS_SMOKE_LANGUAGE ?? "ko";
   for (const [theme, width] of language === "ko"
-    ? [["light", 1280], ["dark", 1280], ["light", 375], ["dark", 375]] as const
+    ? captureCells([["light", 1280], ["dark", 1280], ["light", 375], ["dark", 375]] as const)
     : [["light", 1280]] as const) {
     await page.emulateMedia({ colorScheme: theme });
     await page.setViewportSize({ width, height: 1000 });

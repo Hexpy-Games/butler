@@ -1,3 +1,4 @@
+import { captureCells } from "../support/smoke-capture.ts";
 import { getAppCopy } from "../../packages/butler-i18n/src/index.ts";
 /** S1 acceptance through the real App shell, isolated gateway and native browser. */
 import { strict as assert } from "node:assert";
@@ -141,7 +142,7 @@ try {
   await app.click("Second conversation");
   await assertSidebarRouteActive(app, "session", "Second conversation");
   // #1188: the window shrinks to its minimum, and the Browser's tab strip and toolbar still fit there.
-  for (const locale of ["ko", "en"]) for (const theme of ["light", "dark"]) {
+  for (const locale of captureCells(["ko", "en"])) for (const theme of captureCells(["light", "dark"])) {
     await app.gateway.api("/settings", { method: "PATCH", body: JSON.stringify({ language: locale, appearance_theme: theme }) });
     await app.main(`${app.win}.setContentSize(1440,900)`);
     await app.page.reload(); await shellReady(app, locale);

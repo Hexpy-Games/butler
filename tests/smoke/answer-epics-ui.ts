@@ -1,4 +1,5 @@
 // UI behavior E2E: product conversation and board cards, offline gateway, no model.
+import { captureCells, smokeCapture } from "../support/smoke-capture.ts";
 import assert from "node:assert/strict";
 import { mkdirSync, mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -83,17 +84,22 @@ async function captureCards(page: Page, theme: string) {
     assert.equal(await cards.nth(i).evaluate(text), await board.evaluate(text));
     assert.equal(await cards.nth(i).evaluate(structure), await board.evaluate(structure));
   }
-  const first = cards.first(), board = page.locator('#board-reference [data-kanban-item="docs"]');
-  const width = (await first.boundingBox())!.width;
-  await board.evaluate((node, w) => { (node as HTMLElement).style.width = `${w}px`; }, width);
-  await first.screenshot({ path: join(evidence, `chat-card-${theme}.png`) });
-  await board.screenshot({ path: join(evidence, `board-card-${theme}.png`) });
+  const first = cards.first();
+  if (smokeCapture) {
+    const board = page.locator('#board-reference [data-kanban-item="docs"]');
+    const width = (await first.boundingBox())!.width;
+    await board.evaluate((node, w) => { (node as HTMLElement).style.width = `${w}px`; }, width);
+    await first.screenshot({ path: join(evidence, `chat-card-${theme}.png`) });
+    await board.screenshot({ path: join(evidence, `board-card-${theme}.png`) });
+  }
   await page.locator('#board-reference').evaluate(node => node.remove());
-  await page.getByText("삭제된 과제", { exact: true }).locator("..").screenshot({ path: join(evidence, `chat-deleted-${theme}.png`) });
-  await page.keyboard.press("Tab"); await first.getByRole("button").focus();
-  const box = (await first.boundingBox())!;
-  const room = await first.evaluate(node => Number.parseFloat(getComputedStyle(node).getPropertyValue("--focus-ring-room")) || 4);
-  await page.screenshot({ path: join(evidence, `chat-focus-${theme}.png`), clip: { x: box.x - room, y: box.y - room, width: box.width + room * 2, height: box.height + room * 2 } });
+  if (smokeCapture) {
+    await page.getByText("삭제된 과제", { exact: true }).locator("..").screenshot({ path: join(evidence, `chat-deleted-${theme}.png`) });
+    await page.keyboard.press("Tab"); await first.getByRole("button").focus();
+    const box = (await first.boundingBox())!;
+    const room = await first.evaluate(node => Number.parseFloat(getComputedStyle(node).getPropertyValue("--focus-ring-room")) || 4);
+    await page.screenshot({ path: join(evidence, `chat-focus-${theme}.png`), clip: { x: box.x - room, y: box.y - room, width: box.width + room * 2, height: box.height + room * 2 } });
+  }
 }
 async function navigation(page: Page, open: () => Promise<void>, epicId: string) {
   await open();
@@ -139,7 +145,7 @@ try {
     if (["/session-view", "/summary", "/navigation", "/events/live", "/health"].includes(url.pathname)) return ok({});
     return route.continue();
   });
-  for (const width of [1440, 390]) for (const theme of ["light", "dark"]) for (const wall of ["plain", "wallpaper"]) {
+  for (const width of [1440, 390]) for (const theme of captureCells(["light", "dark"])) for (const wall of captureCells(["plain", "wallpaper"])) {
     await open(page, base, width, theme, wall);
     const grid = page.locator('[data-test-class="chat-epic-cards"]');
     await grid.locator('[data-kanban-item]').first().waitFor();
@@ -148,7 +154,7 @@ try {
     assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
     const boxes = await grid.locator('[data-kanban-item]').evaluateAll(nodes => nodes.map(node => ({ x: node.getBoundingClientRect().x, y: node.getBoundingClientRect().y, width: node.getBoundingClientRect().width })));
     if (width === 390) assert(boxes.every(box => Math.abs(box.x - boxes[0].x) < 1) && boxes[1].y > boxes[0].y, "phone cards fill one column");
-    await grid.screenshot({ path: join(evidence, `chat-${width}-${theme}-${wall}.png`) });
+    if (smokeCapture) await grid.screenshot({ path: join(evidence, `chat-${width}-${theme}-${wall}.png`) });
     if (width === 1440 && wall === "plain") await captureCards(page, theme);
   }
   const docsCard = () => page.locator('[data-test-class="chat-epic-cards"] [data-kanban-item="docs"]').getByRole("button");
@@ -156,13 +162,13 @@ try {
   await open(page, base, 1440, "light", "plain");
   await navigation(page, async () => { const card = docsCard(); await card.focus(); await card.press("Enter"); }, "docs");
   fixture = "proposal";
-  for (const theme of ["light", "dark"]) {
+  for (const theme of captureCells(["light", "dark"])) {
     await open(page, base, 1440, theme, "plain");
     await page.locator('[data-test-class="chat-epic-cards"] [data-kanban-item="release"]').waitFor();
-    await page.locator('[data-test-class="canon-proposal-card"]').locator("..").screenshot({ path: join(evidence, `proposal-applied-${theme}.png`) });
+    if (smokeCapture) await page.locator('[data-test-class="canon-proposal-card"]').locator("..").screenshot({ path: join(evidence, `proposal-applied-${theme}.png`) });
   }
   fixture = "receipt";
-  for (const name of Object.keys(receipts) as (keyof typeof receipts)[]) for (const width of [1440, 390]) for (const theme of ["light", "dark"]) {
+  for (const name of Object.keys(receipts) as (keyof typeof receipts)[]) for (const width of captureCells([1440, 390])) for (const theme of captureCells(["light", "dark"])) {
     receipt = name;
     const { proposals, reply, title } = receipts[name];
     const owned = [...new Set(Object.values(proposals).flat().map(change => change.id))];
@@ -175,7 +181,7 @@ try {
     for (const id of owned) assert.equal(await page.locator(`[data-kanban-item="${id}"]`).count(), 1, `${id} renders once`);
     assert.equal(await page.locator('[data-answer-block="epics"]').count(), reply.some(id => !owned.includes(id)) ? 1 : 0, "the reply keeps only 과제 the receipt does not show");
     assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
-    await card.locator('xpath=ancestor::*[contains(normalize-space(.), "요청한 과제를 확인했습니다.")][1]').screenshot({ path: join(evidence, `receipt-${name}-${width}-${theme}.png`) });
+    if (smokeCapture) await card.locator('xpath=ancestor::*[contains(normalize-space(.), "요청한 과제를 확인했습니다.")][1]').screenshot({ path: join(evidence, `receipt-${name}-${width}-${theme}.png`) });
   }
   fixture = "proposal";
   await open(page, base, 1440, "light", "plain");

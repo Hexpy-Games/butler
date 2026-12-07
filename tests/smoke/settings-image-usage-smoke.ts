@@ -1,4 +1,5 @@
 // Public settings UI against the isolated native gateway; no provider calls.
+import { captureCells, smokeCapture } from "../support/smoke-capture.ts";
 import assert from "node:assert/strict";
 import { mkdirSync } from "node:fs";
 import { resolve } from "node:path";
@@ -32,11 +33,11 @@ async function openUsage(page: Page) {
 
 async function capture(page: Page, state: string) {
   if (!output) return;
-  for (const width of [1280, 375]) {
+  for (const width of captureCells([1280, 375])) {
     await page.setViewportSize({ width, height: 1000 });
     const target = state === "before" ? page.locator('[data-settings-section-id="usage-history"]') : imageSection(page);
     await target.scrollIntoViewIfNeeded();
-    await page.screenshot({ path: resolve(output, `${state}-${width}.png`) });
+    if (smokeCapture) await page.screenshot({ path: resolve(output, `${state}-${width}.png`) });
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
   }
   await page.setViewportSize({ width: 1280, height: 1000 });

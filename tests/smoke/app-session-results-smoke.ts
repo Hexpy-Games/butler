@@ -1,4 +1,5 @@
 // Pane harness with working evidence, repeated deliveries, and a user upload.
+import { captureCells, smokeCapture } from "../support/smoke-capture.ts";
 import { strict as assert } from "node:assert";
 import { mkdirSync } from "node:fs";
 import { join, resolve } from "node:path";
@@ -7,7 +8,7 @@ import { createNativeAppServer } from "../support/native-app-server.ts";
 import { launchSmokeBrowser, runSmokeCases } from "../support/smoke-browser.ts";
 import { replaySession } from "../support/session-info-fixtures.ts";
 
-if (await runSmokeCases(["light", "dark"], "BUTLER_RESULTS_THEME", import.meta.path, { isolate: true })) process.exit(0);
+if (await runSmokeCases(captureCells(["light", "dark"]), "BUTLER_RESULTS_THEME", import.meta.path, { isolate: true })) process.exit(0);
 const theme = process.env.BUTLER_RESULTS_THEME ?? "light";
 const before = process.env.BUTLER_RESULTS_BASELINE === "1";
 const shots = resolve(process.env.BUTLER_SMOKE_SCREENSHOTS ?? "/tmp/butler-session-results-shots");
@@ -55,7 +56,7 @@ try {
   assert.equal(await results.getByRole("button", { name: /page-\d.html/u }).count(), before ? 8 : 0);
   assert.equal(await attachments.count(), before ? 1 : 0);
   if (!before) assert.equal(await results.getByRole("button", { name: /이전/u }).count(), 0);
-  await page.screenshot({ path: join(shots, `${before ? "before" : "after"}-session-results-${theme}-2x.png`), animations: "disabled" });
+  if (smokeCapture) await page.screenshot({ path: join(shots, `${before ? "before" : "after"}-session-results-${theme}-2x.png`), animations: "disabled" });
   if (!before) {
     const upload = file("user-upload", "notes.txt", false);
     view = { ...view, messages: [...view.messages, { id: "user-upload-message", chat_id: session.id, role: "user", text: "첨부한 자료입니다.", created_at: latestAt, attachments: [upload] }] };

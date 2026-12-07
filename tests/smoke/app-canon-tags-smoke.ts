@@ -1,4 +1,5 @@
 // test-category: race
+import { captureCells, smokeCapture } from "../support/smoke-capture.ts";
 import { strict as assert } from "node:assert";
 import { mkdirSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
@@ -9,7 +10,7 @@ import { captureTagViews, seedTagPalette } from "../support/canon-tags-visuals.t
 import { verifyTagFlows } from "../support/canon-tags-flows.ts";
 const shots = resolve(process.env.BUTLER_SMOKE_SCREENSHOTS ?? ".tmp/canon-tags-smoke");
 mkdirSync(shots, { recursive: true });
-const cases = [1440, 1024, 390].flatMap(width => ["light", "dark"].flatMap(theme => ["plain", "riso", "photo"].map(surface => `${width}-${theme}-${surface}`)));
+const cases = captureCells([1440, 1024, 390]).flatMap(width => captureCells(["light", "dark"]).flatMap(theme => captureCells(["plain", "riso", "photo"]).map(surface => `${width}-${theme}-${surface}`)));
 if (await runSmokeCases(cases, "BUTLER_CANON_TAGS_CASE", import.meta.path, { isolate: true })) process.exit(0);
 const cell = process.env.BUTLER_CANON_TAGS_CASE!;
 const [widthText, theme, surface] = cell.split("-");
@@ -53,7 +54,7 @@ try {
     console.log(JSON.stringify({ result: "ASSERTIONS_PASS", case: cell, coverage: before ? "baseline" : "TG-07", flows: !before && cell === "1440-light-plain" ? "TG-01,TG-02,TG-03,TG-04,TG-05,CAS,deleted-tag,picker-row-manage,filter-manage" : "visual", screenshots: before ? 16 : 17, directory: shots }));
   } catch (error) {
     console.log("CASE_FAILURE", await page.locator("body").innerText());
-    await page.screenshot({ path: join(shots, `${before ? "before" : "after"}-${cell}-failure.png`) });
+    if (smokeCapture) await page.screenshot({ path: join(shots, `${before ? "before" : "after"}-${cell}-failure.png`) });
     throw error;
   } finally {
     try { await page.close(); } catch (error) { cleanupErrors.push(error); }

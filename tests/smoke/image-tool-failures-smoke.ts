@@ -1,12 +1,13 @@
 // test-category: race
 // Real gateway events drive the chat status through two failed image calls and completion.
+import { captureCells, smokeCapture } from "../support/smoke-capture.ts";
 import assert from "node:assert/strict";
 import { mkdirSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { createNativeAppServer, type StubModelRequest } from "../support/native-app-server";
 import { launchSmokeBrowser, runSmokeCases } from "../support/smoke-browser";
 
-if (await runSmokeCases(["light", "dark"], "BUTLER_IMAGE_FAILURE_CASE", import.meta.path, { isolate: true })) process.exit(0);
+if (await runSmokeCases(captureCells(["light", "dark"]), "BUTLER_IMAGE_FAILURE_CASE", import.meta.path, { isolate: true })) process.exit(0);
 const theme = process.env.BUTLER_IMAGE_FAILURE_CASE ?? "light";
 const before = Bun.argv.includes("--before");
 const shots = process.env.BUTLER_IMAGE_FAILURE_SHOTS;
@@ -51,8 +52,9 @@ async function waitFor(check: () => boolean | Promise<boolean>, label: string) {
   while (!await check()) { assert(Date.now() < deadline, label); await new Promise(done => setTimeout(done, 20)); }
 }
 async function capture(stage: string) {
+  if (!smokeCapture) return;
   await page.evaluate(() => document.fonts.ready);
-  for (const width of [1280, 390]) {
+  for (const width of captureCells([1280, 390])) {
     await page.setViewportSize({ width, height: 900 });
     await page.screenshot({ path: join(shots!, `${before ? "before" : "after"}-${theme}-${width}-${stage}.png`) });
   }
@@ -97,7 +99,7 @@ try {
   assert.equal(await page.locator('[data-test-class="turn-current-status-slot"]').count(), 0);
   console.log(JSON.stringify({ ok: true, before, theme, imageCalls, completedStatusCleared: true }));
 } catch (error) {
-  await page.screenshot({ path: join(shots, `failure-${before ? "before" : "after"}-${theme}.png`) });
+  if (smokeCapture) await page.screenshot({ path: join(shots, `failure-${before ? "before" : "after"}-${theme}.png`) });
   console.error({ sessionId, imageCalls, round, modelWaiting, page: await page.locator("body").innerText() });
   throw error;
 } finally {

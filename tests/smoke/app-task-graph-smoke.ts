@@ -1,4 +1,5 @@
 // Stub-backed E2E: real App, native graph/document reads and seeded worker sessions.
+import { smokeCapture } from "../support/smoke-capture.ts";
 import { strict as assert } from "node:assert";
 import { mkdirSync } from "node:fs";
 import { resolve } from "node:path";
@@ -55,7 +56,7 @@ try {
           await graphDialog.waitFor();
           await graphDialog.evaluate(el => Promise.all(el.getAnimations().map(animation => animation.finished)));
           if (baseline) {
-            if (output) await page.screenshot({ path: `${output}/before-${states.length}-${width}-${theme}-${language}.png`, animations: "disabled" });
+            if (smokeCapture && output) await page.screenshot({ path: `${output}/before-${states.length}-${width}-${theme}-${language}.png`, animations: "disabled" });
             continue;
           }
           if (!states.length) {
@@ -101,7 +102,7 @@ try {
           let defaultSelectedId = await selected.getAttribute("data-task-id");
           assert(candidates.some(node => node.task_id === defaultSelectedId),
             `default selection follows running, failed, blocked, then last finished for ${states.length} graphs`);
-          if (output && matrix) await page.screenshot({ path: `${output}/after-${states.length}-${width}-${theme}-${language}.png`, animations: "disabled" });
+          if (smokeCapture && output && matrix) await page.screenshot({ path: `${output}/after-${states.length}-${width}-${theme}-${language}.png`, animations: "disabled" });
           if (!matrix && states.length === 1 && states[0] === "running" && tasks === 1) {
             await verifyStoppedGraphs(page, server, snapshots, session.session_hint);
             const refreshed = await Promise.all(list.graphs.map(graph => server.api<TaskGraphSnapshot>(`/plans/${graph.graph_id}/task-graph`)));
@@ -133,7 +134,7 @@ try {
             await observerRequest;
             await dialog.waitFor();
             assert(!/\bWork\b|Steward|스튜어드|위임|delegate_to_/u.test(await dialog.innerText()));
-            if (output) await page.screenshot({ path: `${output}/observer-${states.length}-${width}-${theme}-${language}.png` });
+            if (smokeCapture && output) await page.screenshot({ path: `${output}/observer-${states.length}-${width}-${theme}-${language}.png` });
             await page.keyboard.press("Escape");
             await page.locator(`[data-task-id="${selectedId}"]`).click();
             await dialog.waitFor();
@@ -147,7 +148,7 @@ try {
           await documentDialog.waitFor();
           assert(!/\bWork\b|Steward|스튜어드|위임|delegate_to_/u.test(await documentDialog.innerText()));
           await documentDialog.getByRole("heading", { name: language === "ko" ? "목표" : "Goal", exact: true }).waitFor();
-          if (output) await page.screenshot({ path: `${output}/document-${states.length}-${width}-${theme}-${language}.png` });
+          if (smokeCapture && output) await page.screenshot({ path: `${output}/document-${states.length}-${width}-${theme}-${language}.png` });
           await page.keyboard.press("Escape");
           const explicitSelection = await verifyPendingSelection(page, open[0]!);
           if (states.length > 1) {

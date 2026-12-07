@@ -1,5 +1,6 @@
 // test-category: race
 /** Real renderer loss, background cover transitions and long-loading history. */
+import { smokeCapture } from "../support/smoke-capture.ts";
 import { strict as assert } from "node:assert";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -34,8 +35,8 @@ try {
   await waitBrowser(() => app.main(`${tab}.status==='idle' && ${tab}.view.webContents.getTitle()==='Recovery fixture'`), "fixture loaded");
   await nativeAligned(app);
   if (process.env.BUTLER_WINDOW_CAPTURE_EXECUTABLE) await app.shot("browser");
-  writeFileSync(join(evidence, "browser-renderer.png"), await app.page.screenshot());
-  await app.main(`(async()=>{const image=await ${tab}.view.webContents.capturePage();process.getBuiltinModule('fs').writeFileSync(${JSON.stringify(join(evidence, "browser-native.png"))},image.toPNG())})()`);
+  if (smokeCapture) writeFileSync(join(evidence, "browser-renderer.png"), await app.page.screenshot());
+  if (smokeCapture) await app.main(`(async()=>{const image=await ${tab}.view.webContents.capturePage();process.getBuiltinModule('fs').writeFileSync(${JSON.stringify(join(evidence, "browser-native.png"))},image.toPNG())})()`);
   const facts: Record<string, unknown> = {};
   // A pending subresource plus same-document navigation must not queue one Electron
   // load-completion listener per history metadata read.
@@ -134,8 +135,8 @@ try {
     assert.equal(await app.page.expression("Boolean(document.querySelector('[data-slot=native-view-slot] img'))"), false, "no still stands in for the live page");
     writeFileSync(join(evidence, "recovery.json"), JSON.stringify(facts, null, 2));
     if (sequence === "pane") {
-      writeFileSync(join(evidence, "pane-renderer.png"), await app.page.screenshot());
-      await app.main(`(async()=>{const image=await ${tab}.view.webContents.capturePage();process.getBuiltinModule('fs').writeFileSync(${JSON.stringify(join(evidence, "pane-native.png"))},image.toPNG())})()`);
+      if (smokeCapture) writeFileSync(join(evidence, "pane-renderer.png"), await app.page.screenshot());
+      if (smokeCapture) await app.main(`(async()=>{const image=await ${tab}.view.webContents.capturePage();process.getBuiltinModule('fs').writeFileSync(${JSON.stringify(join(evidence, "pane-native.png"))},image.toPNG())})()`);
       await app.click("Browser");
       await app.call("activate", { id });
       await nativeAligned(app);

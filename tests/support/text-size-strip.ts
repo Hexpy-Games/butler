@@ -1,4 +1,5 @@
 // test-category: race
+import { captureCells, smokeCapture } from "./smoke-capture.ts";
 import assert from "node:assert/strict";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -40,8 +41,8 @@ export async function checkSuggestionStrips(page: ElectronPage, main: Main, win:
       assert(state.end > 0 && state.mask !== 'none', `right fade: ${JSON.stringify(state)}`);
     } else assert.equal(state.end, 0, 'right fade off at end');
   };
-  for (const [width, height] of [[1280, 800], [1440, 900]]) {
-    for (const [size, scale] of [['large', 1.15], ['larger', 1.3]] as const) {
+  for (const [width, height] of captureCells([[1280, 800], [1440, 900]])) {
+    for (const [size, scale] of captureCells([['large', 1.15], ['larger', 1.3]] as const)) {
       await page.expression(`window.butlerApp.setTextSize(${JSON.stringify(size)})`);
       await main.evaluate(`${win}.setContentSize(${width},${height})`);
       await page.expression(`new Promise(done=>{const check=()=>Math.abs(innerWidth*${scale}-${width})<=1?done(true):setTimeout(check,20);check()})`);
@@ -66,7 +67,7 @@ export async function checkSuggestionStrips(page: ElectronPage, main: Main, win:
       const ring = await page.evaluate(focusRingProbeInPage);
       assert(ring && !ring.noIndicator, 'last card paints a focus ring');
       assert.deepEqual(ring.clips, [], 'last card focus ring is not cut');
-      writeFileSync(join(evidence, `strip-keyboard-${width}-${scale}.png`), await page.screenshot());
+      if (smokeCapture) writeFileSync(join(evidence, `strip-keyboard-${width}-${scale}.png`), await page.screenshot());
       await page.expression('(document.activeElement).blur()');
       await position(false);
       const wheelPositions: number[] = [];

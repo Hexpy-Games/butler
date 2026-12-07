@@ -11,6 +11,7 @@
 // C.right - S.left from fits to overflows. JSON retains absolute C coordinates.
 // A platform probe and explicit fit/overflow checks distinguish actual unused
 // lanes from unavailable coverage or harness failures.
+import { smokeCapture } from "../support/smoke-capture.ts";
 import assert from "node:assert/strict";
 import { createRequire } from "node:module";
 import { mkdtempSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -198,7 +199,7 @@ async function measure(page: Page, surface: Surface): Promise<Metric> {
 }
 
 async function capture(page: Page, surface: Surface, state: State, mode: Mode, theme: string, metric: Metric) {
-  if (!shots) return;
+  if (!smokeCapture || !shots) return;
   const { rect } = metric;
   const viewport = await page.evaluate(() => ({ width: innerWidth, height: innerHeight }));
   const x = Math.max(0, rect.x), y = Math.max(0, rect.y);
@@ -224,7 +225,7 @@ async function cell(page: Page, url: string, row: Row, state: State, mode: Mode)
     row.cells[id] = { metric };
     await capture(page, row.surface, state, mode, "light", metric);
     await row.surface.leave?.(page);
-    if (shots) {
+    if (smokeCapture && shots) {
       await open(page, url, row.surface, state, "dark");
       await capture(page, row.surface, state, mode, "dark", await measure(page, row.surface));
       await row.surface.leave?.(page);

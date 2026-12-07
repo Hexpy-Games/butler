@@ -1,4 +1,5 @@
 // test-category: format-pin
+import { smokeCapture } from "./smoke-capture.ts";
 import { strict as assert } from "node:assert";
 import { appendFileSync } from "node:fs";
 import { join } from "node:path";
@@ -42,10 +43,12 @@ export async function captureRegion(page: Page, directory: string, name: string,
   const viewport = page.viewportSize(); assert(viewport);
   assert(x >= 0 && y >= 0 && right <= viewport.width && bottom <= viewport.height,
     `${name}: region must fit the visible viewport: ${JSON.stringify(clip)}`);
-  const png = await page.screenshot({ path: join(directory, `${name}.png`), clip, animations: "disabled", scale: "device" });
-  const width = png.readUInt32BE(16), height = png.readUInt32BE(20);
   assert.equal(await page.evaluate(() => devicePixelRatio), 2);
-  assert.equal(width, clip.width * 2, "PNG width is twice its CSS crop width");
-  assert.equal(height, clip.height * 2, "PNG height is twice its CSS crop height");
-  appendFileSync(join(directory, "sizes.txt"), `${name}.png ${width}x${height}\n`);
+  if (smokeCapture) {
+    const png = await page.screenshot({ path: join(directory, `${name}.png`), clip, animations: "disabled", scale: "device" });
+    const width = png.readUInt32BE(16), height = png.readUInt32BE(20);
+    assert.equal(width, clip.width * 2, "PNG width is twice its CSS crop width");
+    assert.equal(height, clip.height * 2, "PNG height is twice its CSS crop height");
+    appendFileSync(join(directory, "sizes.txt"), `${name}.png ${width}x${height}\n`);
+  }
 }

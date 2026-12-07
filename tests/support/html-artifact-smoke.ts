@@ -1,4 +1,5 @@
 /** Stub-created HTML through real delivery, artifact cards and Library. */
+import { smokeCapture } from "./smoke-capture.ts";
 import { strict as assert } from "node:assert";
 import { join } from "node:path";
 import { mkdirSync, writeFileSync } from "node:fs";
@@ -63,12 +64,12 @@ export async function htmlArtifactSmoke(server: NativeAppServerHandle, browser: 
         await tab.goto(frame.url());
         await tab.locator("#html-output").waitFor();
         await tab.locator("body[data-ready=yes][data-api=blocked]").waitFor();
-        if (evidence) await tab.screenshot({ path: join(evidence, "after-browser-page.png") });
+        if (smokeCapture && evidence) await tab.screenshot({ path: join(evidence, "after-browser-page.png") });
       } finally { await tab.close(); }
       assert.equal(await fetch(frame.url().replace(/\/__o\/[^/]+\//, "/__o/invalid/")).then(r => r.status), 403);
     }
   } catch (error) {
-    if (evidence) await page.screenshot({ path: join(evidence, `${baseline ? "before" : "after"}-failure.png`) }).catch(() => {});
+    if (smokeCapture && evidence) await page.screenshot({ path: join(evidence, `${baseline ? "before" : "after"}-failure.png`) }).catch(() => {});
     if (evidence) writeFileSync(join(evidence, "html-failure.txt"), await page.locator("body").innerText().catch(() => "unavailable"));
     throw error;
   } finally { await page.close(); }
@@ -87,7 +88,7 @@ export async function htmlArtifactSmoke(server: NativeAppServerHandle, browser: 
       assert.equal(await child.evaluate(() => localStorage.getItem("html-preview")), "ready");
       assert.deepEqual(await child.evaluate(() => ({ node: typeof (globalThis as unknown as { require?: unknown }).require, ipc: typeof (window as unknown as { butlerApp?: unknown }).butlerApp, parent: (() => { try { return Boolean(parent.document); } catch { return false; } })() })), { node: "undefined", ipc: "undefined", parent: false });
     }
-    if (evidence) await page.screenshot({ path: join(evidence, `${baseline ? "before" : "after"}-${entry}.png`) });
+    if (smokeCapture && evidence) await page.screenshot({ path: join(evidence, `${baseline ? "before" : "after"}-${entry}.png`) });
   }
 }
 

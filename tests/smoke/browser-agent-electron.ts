@@ -1,4 +1,5 @@
 /** P2a-2 public guided tools, ownership, authority and native hand-back in the real App. */
+import { captureCells, smokeCapture } from "../support/smoke-capture.ts";
 import { Database } from "bun:sqlite";
 import { expectBrowserStills } from "../support/browser-still-delivery";
 import { strict as assert } from "node:assert";
@@ -119,7 +120,7 @@ try {
   assert.equal((await internal("tab.observe", mine)).reason, "not_your_tab");
   assert.equal((await internal("tab.observe", agentTab.id, {}, "other")).reason, "not_your_tab");
   await app.call("activate", { id: agentTab.id });
-  for (const language of ["ko", "en"]) for (const theme of ["light", "dark"]) {
+  for (const language of captureCells(["ko", "en"])) for (const theme of captureCells(["light", "dark"])) {
     await settings(language, theme);
     await browserGroupSnapshotChecks(app,agentTab.id,language,theme,evidence);
     await app.call("control", { id: agentTab.id, holder: "agent" });
@@ -190,7 +191,7 @@ try {
       });
       assert.equal(await phone.locator('[data-test-class="browser-step-still"]').count(),0);
       assert.equal(await phone.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
-      await phone.screenshot({path:join(evidence,`${language}-${theme}-phone-approval-390.png`)});
+      if (smokeCapture) await phone.screenshot({path:join(evidence,`${language}-${theme}-phone-approval-390.png`)});
     }
     await phone.getByRole("button", { name: "Allow once", exact:true }).click();
     await delivered(); await context.close();

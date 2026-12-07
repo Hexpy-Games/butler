@@ -1,3 +1,4 @@
+import { captureCells, smokeCapture } from "../support/smoke-capture.ts";
 import { getAppCopy } from "../../packages/butler-i18n/src/index.ts";
 // test-category: race
 /** browser_wait_for_user hand-off through the real gateway and UI; stub model and a scripted
@@ -135,7 +136,7 @@ async function settle(page: Page) {
     // Scroll-driven animations follow scroll position, not time, and never finish.
     animation.timeline !== document.timeline || animation.effect?.getTiming().iterations === Infinity || animation.playState !== "running"));
 }
-async function shoot(page: Page, name: string) { await settle(page); const path = join(evidence!, `${name}.png`); await page.screenshot({ path }); shots.push(path); }
+async function shoot(page: Page, name: string) { if (!smokeCapture) return; await settle(page); const path = join(evidence!, `${name}.png`); await page.screenshot({ path }); shots.push(path); }
 const copy = {
   ko: { title: "직접 입력 필요", detail: "fixture-shop.test", inTab: "탭에서 마친 뒤 버틀러에게 돌려주세요", onDesktop: "PC의 버틀러에서 확인해 주세요", open: "열어서 확인", stop: "작업 중지", giveBack: "버틀러에게 돌려주기", status: "탭에서 마치기를 기다리고 있습니다.", band: "버틀러가 기다리는 중" },
   en: { title: "Your input needed", detail: "fixture-shop.test", inTab: "Finish in the tab, then give it back to Butler", onDesktop: "Finish this on your computer", open: "Open to check", stop: "Stop task", giveBack: "Give back to Butler", status: "Waiting for you to finish in the tab.", band: "Butler is waiting" },
@@ -173,9 +174,9 @@ try {
 
   // 2. Screenshots: desktop 1440/1100/390 with the browser, phone 375 without; light/dark; KO/EN.
   const phone = await newPage(375, false);
-  for (const lang of ["ko", "en"] as const) for (const theme of ["light", "dark"] as const) {
+  for (const lang of captureCells(["ko", "en"] as const)) for (const theme of captureCells(["light", "dark"] as const)) {
     await settings(lang, theme);
-    for (const width of [1440, 1100, 390]) {
+    for (const width of captureCells([1440, 1100, 390])) {
       await desk.setViewportSize({ width, height: 900 }); await desk.reload(); await checkCard(desk, lang, true);
       await shoot(desk, `wait-card-${lang}-${theme}-${width}`);
     }
@@ -228,7 +229,7 @@ try {
   await shoot(desk, "search-general-ko-light-1440");
   console.log(JSON.stringify({ ok: true, screenshots: shots.length, bridge: bridgeCalls.map(c => c.op), hostOps: [...new Set(hostOps)], modelCalls: server.stubModelCalls.length }));
 } catch (error) {
-  for (const [index, page] of [...pages, ...browser.contexts().flatMap(context => context.pages())].entries()) await page.screenshot({ path: join(evidence, `failure-${index}.png`) }).catch(() => {});
+  if (smokeCapture) for (const [index, page] of [...pages, ...browser.contexts().flatMap(context => context.pages())].entries()) await page.screenshot({ path: join(evidence, `failure-${index}.png`) }).catch(() => {});
   throw error;
 } finally {
   writeFileSync(join(evidence, "agent.log"), server.diagnostics());
