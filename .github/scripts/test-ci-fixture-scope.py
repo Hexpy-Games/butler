@@ -165,7 +165,7 @@ class FixtureScope(unittest.TestCase):
         self.assertNotIn('MANUAL_WITHOUT_UPDATE_FIXTURES', source)
         self.assertNotIn('::warning::Skipped', source)
         packaged = source.split('      - name: Packaged preview App update through Settings')[1].split('      - name:')[0]
-        self.assertIn('if: ${{ !inputs.published-candidate }}', packaged)
+        self.assertIn("if: ${{ !cancelled() && !inputs.published-candidate && steps.package.outcome == 'success' }}", packaged)
         self.assertIn('for scenario in idle now defer background-quit', packaged)
 
     # test-category: pure-logic
