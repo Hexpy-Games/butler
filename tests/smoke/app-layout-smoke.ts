@@ -1101,6 +1101,8 @@ try {
   await sessionAside.waitFor();
   await sessionInfoToggle.click();
   await sessionAside.waitFor({ state: "hidden" });
+  // The tooltip opens when the pointer enters; leave the toggle after the clicks first.
+  await page.mouse.move(260, 120);
   await sessionInfoToggle.hover();
   const infoTooltip = page.getByRole("tooltip", { name: appCopy.sessionInfo.title, exact: true });
   await infoTooltip.waitFor();
