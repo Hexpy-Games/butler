@@ -29,6 +29,13 @@ const app = await browserAgentApp(evidence, () => null, undefined, { env: { HOME
 const module = `process.getBuiltinModule('module').createRequire(${JSON.stringify(join(process.cwd(), "packages/butler-app/client/electron/package.json"))})`;
 const tabOf = (id: string) => `globalThis.browserAgentSubject.tabs.get(${JSON.stringify(id)})`;
 const page = <T>(id: string, code: string) => app.main<T>(`${tabOf(id)}.view.webContents.executeJavaScript(${JSON.stringify(code)})`);
+// A user's click activates the App window and gives the page view native focus; synthetic input does neither.
+// Activation lands asynchronously and refocuses the window's own contents, so the click waits for it.
+async function clickView(contents: string, x: number, y: number) {
+  await app.main(`${module}('electron').app.focus({steal:true});${app.win}.focus()`);
+  await waitBrowser(() => app.main(`${app.win}.isFocused()`), "app window active");
+  await app.main(`(()=>{const contents=${contents};contents.focus();for(const type of ['mouseDown','mouseUp'])contents.sendInputEvent({type,button:'left',clickCount:1,x:${x},y:${y}})})()`);
+}
 const admin = () => JSON.parse(readFileSync(join(app.gateway.butlerData, "app/runtime/auth/local-admin.json"), "utf8")).secret as string;
 async function agent(method: string, path: string, body?: unknown) {
   const response = await fetch(`${app.gateway.url}${path.slice(1)}`, { method, headers: { ...app.gateway.authHeaders, "x-butler-admin": admin(), "content-type": "application/json" }, body: body ? JSON.stringify(body) : undefined });
@@ -69,7 +76,7 @@ try {
   await app.call("navigate", { id: mine, value: fixtures.url("login.fixture-shop.test", "/login") });
   await waitBrowser(() => page(mine, "Boolean(document.querySelector('[name=username]'))"), "login page again");
   const point = await page<{ x: number; y: number }>(mine, "(()=>{const r=document.querySelector('[name=username]').getBoundingClientRect();return {x:Math.round(r.x+r.width/2),y:Math.round(r.y+r.height/2)}})()");
-  await app.main(`(()=>{const contents=${tabOf(mine)}.view.webContents;contents.focus();for(const type of ['mouseDown','mouseUp'])contents.sendInputEvent({type,button:'left',clickCount:1,x:${point.x},y:${point.y}});})()`);
+  await clickView(`${tabOf(mine)}.view.webContents`, point.x, point.y);
   const suggest = "globalThis.browserAgentSubject.signinSuggest.view";
   await waitBrowser(() => app.main(`Boolean(${suggest} && ${suggest}.webContents.getURL().endsWith('#signin'))`), "sign-in suggestions shown");
   await waitBrowser(async () => await app.main(`${suggest}.webContents.executeJavaScript("document.querySelectorAll('[role=option]').length")`) === 2, "two sign-in suggestions");
@@ -151,7 +158,7 @@ try {
         rect.x += offset.x; rect.y += offset.y;
       }
       const x = Math.round(rect.x + rect.width / 2), y = Math.round(rect.y + rect.height / 2);
-      await app.main(`(()=>{const contents=${contents};contents.focus();for(const type of ['mouseDown','mouseUp'])contents.sendInputEvent({type,button:'left',clickCount:1,x:${x},y:${y}})})()`);
+      await clickView(contents, x, y);
       await waitBrowser(() => app.main(`${suggest}?.webContents.executeJavaScript("Boolean(document.querySelector('[role=option]'))")`), `${site} suggestions shown`);
       if (framed) {
         await waitBrowser(async () => {
