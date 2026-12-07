@@ -214,5 +214,5 @@ async fn cn_15_stateless_clients_list_tools_and_call_canon() -> Result<(), Harne
         serde_json::from_str(reply["result"]["content"][0]["text"].as_str().unwrap())?;
     assert_eq!(value["error"]["code"], "trust_pending", "{reply}");
     assert_eq!(pending(&s).await?["client_title"], "Claude Code");
-    Ok(())
+    s.finish().await
 }

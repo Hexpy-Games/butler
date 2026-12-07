@@ -130,7 +130,7 @@ async fn office_file_opens_only_as_marked_allowlisted_copy() -> Result<(), Harne
     s.restart().await?;
     assert!(!opened_dir(&s).exists(), "copies are removed on restart");
     server.abort();
-    Ok(())
+    s.finish().await
 }
 
 async fn check_upload(
@@ -223,5 +223,5 @@ async fn images_and_text_open_but_active_or_mismatched_files_never_do() -> Resul
     for (name, bytes) in &revealed {
         check_upload(&s, name, bytes, name, false).await?;
     }
-    Ok(())
+    s.finish().await
 }
