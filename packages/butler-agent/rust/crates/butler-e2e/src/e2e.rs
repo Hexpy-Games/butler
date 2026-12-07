@@ -84,7 +84,15 @@ impl From<rusqlite::Error> for HarnessError {
 
 impl From<reqwest::Error> for HarnessError {
     fn from(error: reqwest::Error) -> Self {
-        Self(format!("http: {error}"))
+        use std::fmt::Write;
+        // The cause tells a refused connection from a closed one or a timeout.
+        let mut message = format!("http: {error}");
+        let mut source = std::error::Error::source(&error);
+        while let Some(cause) = source {
+            let _ = write!(message, ": {cause}");
+            source = cause.source();
+        }
+        Self(message)
     }
 }
 

@@ -5,6 +5,8 @@
 use butler_platform::secure_fs::Canonical as _;
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use super::binary::{agent_binary, resource_source};
 mod retention;
@@ -53,7 +55,7 @@ impl Sandbox {
         let root = create_root(&base, scenario)?;
         let directory = retention::Directory {
             path: root.clone(),
-            success: false,
+            success: Default::default(),
         };
         let (install, resources, binary) = if let Some(installation) = installation {
             (
@@ -93,7 +95,12 @@ impl Sandbox {
 
     /// Call only after every assertion and fallible teardown has succeeded.
     pub fn mark_success(&mut self) {
-        self.directory.success = true;
+        self.directory.success.store(true, Ordering::Relaxed);
+    }
+
+    /// Set once [`Sandbox::mark_success`] has run; agents read it on drop.
+    pub(crate) fn success_flag(&self) -> Arc<AtomicBool> {
+        self.directory.success.clone()
     }
 
     /// A chat's own working folder (created), where its relative paths resolve.
