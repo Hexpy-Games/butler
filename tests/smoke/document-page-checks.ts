@@ -1,4 +1,5 @@
 // UI behavior smoke: reading geometry and the host's trailing header action.
+import { smokeCapture } from "../support/smoke-capture.ts";
 import assert from "node:assert/strict";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -177,14 +178,16 @@ export async function checkTitleLine(page: Page, options: {
   assert(geometry.buttons.length > 0, "the document title line has actions");
   const result = { check: "document-title-line", stage, surface, width, theme, beforeTitleWidth, ...geometry };
   console.log(JSON.stringify(result));
-  const clip = await document.evaluate(node => {
-    const row = window.document.querySelector('[data-test-class="document-title-row"]')!.getBoundingClientRect();
-    const body = node.querySelector('[data-slot="document-editor-page"]')!.getBoundingClientRect();
-    const x = Math.max(0, row.left - 16), y = Math.max(0, row.top - 16);
-    return { x, y, width: Math.min(window.innerWidth, row.right + 16) - x,
-      height: Math.min(window.innerHeight, body.y + 48) - y };
-  });
-  await page.screenshot({ path: join(evidence, `${surface}-${width}-${theme}-${stage}.jpg`), type: "jpeg", quality: 80, clip, animations: "disabled" });
+  if (smokeCapture) {
+    const clip = await document.evaluate(node => {
+      const row = window.document.querySelector('[data-test-class="document-title-row"]')!.getBoundingClientRect();
+      const body = node.querySelector('[data-slot="document-editor-page"]')!.getBoundingClientRect();
+      const x = Math.max(0, row.left - 16), y = Math.max(0, row.top - 16);
+      return { x, y, width: Math.min(window.innerWidth, row.right + 16) - x,
+        height: Math.min(window.innerHeight, body.y + 48) - y };
+    });
+    await page.screenshot({ path: join(evidence, `${surface}-${width}-${theme}-${stage}.jpg`), type: "jpeg", quality: 80, clip, animations: "disabled" });
+  }
   return result;
 }
 
@@ -207,6 +210,7 @@ export async function measureHeader(page: Page, width: number, fullPage: boolean
 }
 
 async function menuCrop(page: Page, evidence: string, name: string) {
+  if (!smokeCapture) return;
   await page.waitForFunction(() => {
     const overlay = document.querySelector('[role="menu"], [data-slot="popover-content"]');
     return document.getAnimations().every(animation => {

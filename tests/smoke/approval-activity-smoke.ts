@@ -1,11 +1,12 @@
 // Real gateway transport and timeline, with deterministic stub authority/form resumes.
+import { captureCells, smokeCapture } from "../support/smoke-capture.ts";
 import { strict as assert } from "node:assert";
 import { mkdirSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { createNativeAppServer, type StubModelRequest } from "../support/native-app-server";
 import { launchSmokeBrowser, runSmokeCases } from "../support/smoke-browser";
 
-if (await runSmokeCases(["light", "dark"], "BUTLER_APPROVAL_ACTIVITY_CASE", import.meta.path)) process.exit(0);
+if (await runSmokeCases(captureCells(["light", "dark"]), "BUTLER_APPROVAL_ACTIVITY_CASE", import.meta.path)) process.exit(0);
 const theme = process.env.BUTLER_APPROVAL_ACTIVITY_CASE ?? "light";
 const before = Bun.argv.includes("--before");
 const output = process.env.BUTLER_APPROVAL_ACTIVITY_SHOTS;
@@ -66,6 +67,7 @@ async function assistantRecords(waitPending = false) {
   }
 }
 async function capture(stage: string) {
+  if (!smokeCapture) return;
   await page.evaluate(() => document.fonts.ready);
   await page.screenshot({ path: join(output!, `${before ? "before" : "after"}-1280-${theme}-${mode}-${stage}.png`) });
 }

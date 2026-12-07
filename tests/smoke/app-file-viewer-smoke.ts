@@ -6,6 +6,7 @@
 // every file filling the pane's width with 48px gutters, reduced motion, and a phone
 // (the viewer takes the workspace). Light and dark cells; screenshots at 1440 and 1024
 // (deviceScaleFactor 2, full window plus the pane crop) into BUTLER_SMOKE_SCREENSHOTS.
+import { captureCells, smokeCapture } from "../support/smoke-capture.ts";
 import { strict as assert } from "node:assert";
 import { mkdirSync } from "node:fs";
 import { join, resolve } from "node:path";
@@ -18,7 +19,7 @@ import { auditSessionInfoFocus, installSessionBrowser } from "../support/session
 import { watchLeavingPane } from "../support/split-motion-frames.ts";
 import { launchSmokeBrowser, runSmokeCases } from "../support/smoke-browser.ts";
 
-const cases = ["light", "dark"];
+const cases = captureCells(["light", "dark"]);
 if (await runSmokeCases(cases, "BUTLER_FILE_VIEWER_CASE", import.meta.path, { isolate: true })) process.exit(0);
 const theme = process.env.BUTLER_FILE_VIEWER_CASE ?? "light";
 const shots = resolve(process.env.BUTLER_SMOKE_SCREENSHOTS ?? "/tmp/butler-file-viewer-shots");
@@ -49,6 +50,7 @@ try {
   await loaded;
   await page.locator('[data-test-class~="conversation"]').waitFor();
   const capture = async (name: string) => {
+    if (!smokeCapture) return;
     const file = `${name}-${theme}-${page.viewportSize()!.width}`;
     await page.screenshot({ path: join(shots, `${file}.png`), animations: "disabled" });
     const pane = page.locator('[data-slot="adaptive-shell-split-pane"]');

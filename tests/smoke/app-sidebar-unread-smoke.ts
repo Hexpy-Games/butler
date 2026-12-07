@@ -3,6 +3,7 @@
 // reading on a second client clears it on the first (live `session.read`),
 // and the read survives a gateway restart. Captures the sidebar with unread,
 // running, pinned and folded-group states in both themes, desktop and mobile.
+import { captureCells, smokeCapture } from "../support/smoke-capture.ts";
 import { strict as assert } from "node:assert";
 import { Database } from "bun:sqlite";
 import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
@@ -134,11 +135,11 @@ async function capture(page: Page, name: string): Promise<void> {
     animation.timeline !== document.timeline || animation.effect?.getTiming().iterations === Infinity ||
       animation.playState !== "running"));
   // Stopped animations show the Spinner's static arc instead of a random frame.
-  if (output) await page.screenshot({ path: join(output, `${name}.png`), animations: "disabled" });
+  if (smokeCapture && output) await page.screenshot({ path: join(output, `${name}.png`), animations: "disabled" });
 }
 
 async function captureMatrix(browser: Browser, server: NativeAppServerHandle): Promise<void> {
-  for (const theme of ["light", "dark"] as const) {
+  for (const theme of captureCells(["light", "dark"] as const)) {
     await server.api("/settings", { method: "PATCH", body: JSON.stringify({ language: "ko", appearance_theme: theme }) });
     for (const width of [1280, 390]) {
       const page = await open(browser, server, width, "Planning notes");

@@ -2,6 +2,7 @@
 // The gateway's own records feed the list; a few fixture rows are added to the
 // first page (static, HTTP with and without a stored body, error) so every row
 // shape renders. No model calls.
+import { captureCells, smokeCapture } from "../support/smoke-capture.ts";
 import { strict as assert } from "node:assert";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
@@ -12,7 +13,7 @@ import { auditTabOrder, formatClips } from "../support/focus-ring-clipping";
 import { createNativeAppServer, type NativeAppServerHandle } from "../support/native-app-server";
 import { launchSmokeBrowser, runSmokeCases } from "../support/smoke-browser";
 
-const cases = ["1280-light", "1280-dark", "390-light", "390-dark"];
+const cases = captureCells(["1280-light", "1280-dark", "390-light", "390-dark"]);
 if (await runSmokeCases(cases, "BUTLER_LOGS_CASE", import.meta.path)) process.exit(0);
 const selected = process.env.BUTLER_LOGS_CASE;
 const shots = resolve(process.env.BUTLER_LOGS_SHOTS ?? ".tmp/settings-logs");
@@ -82,7 +83,7 @@ async function capture(page: Page, name: string) {
   await page.waitForFunction(() => document.getAnimations().every((animation) =>
     animation.effect?.getTiming().iterations === Infinity || animation.playState !== "running"));
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false, `${name}: no page overflow`);
-  await page.screenshot({ path: resolve(shots, `${name}.png`), animations: "allow", timeout: 10_000 });
+  if (smokeCapture) await page.screenshot({ path: resolve(shots, `${name}.png`), animations: "allow", timeout: 10_000 });
   await page.mouse.move(0, 0);
 }
 

@@ -18,6 +18,7 @@
 // Light and dark, wallpaper and plain, desktop and phone width.
 //
 // BUTLER_FOCUS_RING_SHOTS=<dir> saves a capture of each clipped stop.
+import { smokeCapture } from "../support/smoke-capture.ts";
 import { historyFixture } from "../support/usage-insights-fixtures";
 import { auditSessionOrderFocus } from "../support/session-order-focus.ts";
 import { sessionOrderFocusResponse } from "../support/session-order-fixtures.ts";
@@ -81,7 +82,7 @@ type Cell = { width: number; height: number; theme: "light" | "dark"; background
 let fixture: { messages: MessageRecord[]; background: string } = { messages: [answer], background: "plain" };
 
 async function capture(page: Page, name: string) {
-  if (shots) await page.screenshot({ path: join(shots, `${name}.png`) });
+  if (smokeCapture && shots) await page.screenshot({ path: join(shots, `${name}.png`) });
 }
 
 function record(cell: Cell, screen: string, result: { stops: number; clipped: FocusRingClip[]; visited?: string[]; unmarked?: string[] }) {

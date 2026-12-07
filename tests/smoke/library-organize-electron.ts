@@ -1,3 +1,4 @@
+import { captureCells, smokeCapture } from "../support/smoke-capture.ts";
 import { getAppCopy } from "../../packages/butler-i18n/src/index.ts";
 /** Public Library paths in an isolated real App; CDP input, stub models, stills only. */
 import { strict as assert } from "node:assert";
@@ -82,10 +83,12 @@ async function nativeDrops(group: string) {
   await input("drag", point, await box('[data-test-class="library-entry"]'));
   await waitBrowser(() => app.page.expression("document.querySelector('[data-test-class=library-saved-chooser]')!==null"), "pick drop offers chooser");
   assert.equal((await rows()).length, before + 1);
-  const source = await app.main<string>(`${app.win}.getMediaSourceId()`);
-  const capture = Bun.spawnSync([process.env.BUTLER_WINDOW_CAPTURE_EXECUTABLE!, source.split(":")[1]!, join(evidence, "native-pick-chooser.png")]);
-  assert.equal(capture.exitCode, 0, capture.stderr.toString());
-  writeFileSync(join(evidence, "native-pick-chooser-renderer.png"), await app.page.screenshot());
+  if (smokeCapture) {
+    const source = await app.main<string>(`${app.win}.getMediaSourceId()`);
+    const capture = Bun.spawnSync([process.env.BUTLER_WINDOW_CAPTURE_EXECUTABLE!, source.split(":")[1]!, join(evidence, "native-pick-chooser.png")]);
+    assert.equal(capture.exitCode, 0, capture.stderr.toString());
+    writeFileSync(join(evidence, "native-pick-chooser-renderer.png"), await app.page.screenshot());
+  }
   notes.push({ chooserFocus: await app.page.expression("({tag:document.activeElement.tagName,text:document.activeElement.textContent})") });
   await input("key", { x: 0, y: 0 }, "Enter");
   await waitBrowser(() => app.page.expression("document.querySelector('[data-test-class=library-saved-chooser]')===null"), "Enter keeps ungrouped save");
@@ -199,7 +202,7 @@ async function documentDelete() {
 }
 // Kept separate from the native gestures so the locale/size matrix has no transient input state.
 async function matrix(group: string) {
-  for (const language of ["ko", "en"]) for (const theme of ["light", "dark"]) for (const width of [1440, 1100, 390]) {
+  for (const language of captureCells(["ko", "en"])) for (const theme of captureCells(["light", "dark"])) for (const width of [1440, 1100, 390]) {
     await app.main(`${app.win}.setMinimumSize(0,0)`);
     await app.settings(language, theme, width); await library();
     const prefix = `${language}-${theme}-${width}`;

@@ -1,3 +1,4 @@
+import { smokeCapture } from "./smoke-capture.ts";
 import { appLocaleFromLanguage, getAppCopy } from "../../packages/butler-i18n/src/index.ts";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -118,8 +119,6 @@ export async function nativePeekDismiss(app: ShellApp, name: string, evidence: s
   await app.page.movePointer(100, 400);
   await app.shot(`${name}-peek-open`, true);
   assert.equal(await app.page.expression(open), true);
-  const source = await app.main<string>(`${app.win}.getMediaSourceId()`);
-  const capture = process.env.BUTLER_WINDOW_CAPTURE_EXECUTABLE; assert.ok(capture);
   const start = Date.now();
   // Native webContents input bypasses the renderer DOM and exercises main -> preload -> hook.
   await app.main(`(() => {
@@ -128,9 +127,13 @@ export async function nativePeekDismiss(app: ShellApp, name: string, evidence: s
     t.view.webContents.sendInputEvent({type:'mouseMove',x:100,y:200});
   })()`);
   assert.equal(await app.page.expression(open), true, "peek retains its dismiss delay");
-  const closing = Bun.spawnSync([capture, source.split(":")[1]!, join(evidence, `${name}-peek-closing.png`)]);
-  assert.equal(closing.exitCode, 0, closing.stderr.toString());
-  writeFileSync(join(evidence, `${name}-peek-closing-renderer.png`), await app.page.screenshot());
+  if (smokeCapture) {
+    const source = await app.main<string>(`${app.win}.getMediaSourceId()`);
+    const capture = process.env.BUTLER_WINDOW_CAPTURE_EXECUTABLE; assert.ok(capture);
+    const closing = Bun.spawnSync([capture, source.split(":")[1]!, join(evidence, `${name}-peek-closing.png`)]);
+    assert.equal(closing.exitCode, 0, closing.stderr.toString());
+    writeFileSync(join(evidence, `${name}-peek-closing-renderer.png`), await app.page.screenshot());
+  }
   await waitBrowser(async () => !await app.page.expression<boolean>(open), "native pointer dismisses peek");
   const elapsedMs = Date.now() - start;
   await app.shot(`${name}-peek-closed`, true);

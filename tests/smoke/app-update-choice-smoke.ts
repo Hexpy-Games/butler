@@ -1,4 +1,5 @@
 /** DS update decisions in the built App, including locale and narrow screens. */
+import { captureCells, smokeCapture } from "../support/smoke-capture.ts";
 import { strict as assert } from "node:assert";
 import { join, resolve } from "node:path";
 import { mkdirSync } from "node:fs";
@@ -14,9 +15,9 @@ const server = Bun.serve({ hostname: "127.0.0.1", port: 0, async fetch(request) 
 } });
 const browser = await launchSmokeBrowser();
 try {
-  for (const language of ["en", "ko"]) {
-    for (const theme of ["light", "dark"]) {
-    for (const width of [320, 375, 390, 430, 1440]) {
+  for (const language of captureCells(["en", "ko"])) {
+    for (const theme of captureCells(["light", "dark"])) {
+    for (const width of captureCells([320, 375, 390, 430, 1440])) {
       const page = await browser.newPage({ viewport: { width, height: 900 } });
       await page.addInitScript(() => {
         let state = { status: "idle", request_id: null as string | null };
@@ -38,7 +39,7 @@ try {
       await page.goto(`http://127.0.0.1:${server.port}/?visual=components&locale=${language}&theme=${theme}`);
       const dialog = page.locator('[data-test-id="app-update-choice"]');
       assert.equal(await dialog.count(), 0, "idle update has no decision");
-      await page.screenshot({ path: join(screenshots, `${language}-${theme}-${width}-idle.png`) });
+      if (smokeCapture) await page.screenshot({ path: join(screenshots, `${language}-${theme}-${width}-idle.png`) });
       for (const action of ["now", "defer"]) {
         await page.evaluate((action) => {
           (window as unknown as { updateSmoke: { emit: (v: unknown) => void } }).updateSmoke.emit({
@@ -48,7 +49,7 @@ try {
         await dialog.waitFor();
         const box = await dialog.boundingBox();
         assert.ok(box && box.x >= 0 && box.x + box.width <= width, `dialog overflow at ${width}`);
-        await page.screenshot({ path: join(screenshots, `${language}-${theme}-${width}-${action}.png`) });
+        if (smokeCapture) await page.screenshot({ path: join(screenshots, `${language}-${theme}-${width}-${action}.png`) });
         const label = language === "ko"
           ? action === "now" ? "지금 업데이트" : "작업이 끝나면 업데이트"
           : action === "now" ? "Update now" : "Update after work finishes";

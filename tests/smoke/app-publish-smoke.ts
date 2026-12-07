@@ -1,3 +1,4 @@
+import { captureCells, smokeCapture } from "../support/smoke-capture.ts";
 import { Database } from "bun:sqlite";
 import { strict as assert } from "node:assert";
 import { createHash } from "node:crypto";
@@ -174,10 +175,10 @@ async function installGatewayRoutes(page: Page, server: NativeAppServerHandle, s
 }
 
 async function capture(page: Page, state: string, section?: Locator) {
-  if (!shots) return;
-  for (const colorScheme of ["light", "dark"] as const) {
+  if (!smokeCapture || !shots) return;
+  for (const colorScheme of captureCells(["light", "dark"] as const)) {
     await page.emulateMedia({ colorScheme });
-    for (const width of [390, 1280]) {
+    for (const width of captureCells([390, 1280])) {
       await page.setViewportSize(viewport(width));
       await section?.scrollIntoViewIfNeeded();
       await page.evaluate(() => document.fonts.ready);

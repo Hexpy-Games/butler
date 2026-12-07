@@ -1,3 +1,4 @@
+import { captureCells, smokeCapture } from "../support/smoke-capture.ts";
 import { getAppCopy } from "../../packages/butler-i18n/src/index.ts";
 import { smokeBrowserArgs } from "../support/smoke-browser.ts";
 // Four live App surfaces at both required widths/themes, with a deterministic tool provider.
@@ -16,7 +17,7 @@ const screenshots: string[] = [];
 try {
   // Reuse the context for sandboxed single-process Chromium.
   const page = await browser.newPage({ reducedMotion: "reduce" });
-  for (const width of [390, 1440]) for (const theme of ["light", "dark"]) {
+  for (const width of captureCells([390, 1440])) for (const theme of captureCells(["light", "dark"])) {
     let asked = false;
     const server = await createNativeAppServer({ uiRoot: resolve(process.env.BUTLER_SMOKE_UI_ROOT ?? "packages/butler-app/client/ui/dist"), onboardingComplete: false,
       stubToolCall: request => {
@@ -36,6 +37,7 @@ try {
       await page.getByText("버틀러와 알아가기", { exact: true }).waitFor();
       await page.evaluate(() => document.fonts.ready);
       const capture = async (surface: string) => {
+        if (!smokeCapture) return;
         await page.evaluate(() => new Promise<void>(done => requestAnimationFrame(() => requestAnimationFrame(() => done()))));
         await page.waitForFunction(timeBasedFiniteAnimationsSettled);
         const path = `${output}/${surface}-${width}-${theme}-ko.png`;
@@ -86,8 +88,10 @@ try {
         console.log(JSON.stringify({ surface: "question-status", width, theme, waitingStatusCount,
           activeState: view.active_turn?.state, latestState: view.latest_turn?.state,
           pendingQuestions: view.pending_questions?.length, matches }));
-        const path = `${output}/question-status-mismatch-${width}-${theme}-ko.png`;
-        await page.screenshot({ path }); screenshots.push(path);
+        if (smokeCapture) {
+          const path = `${output}/question-status-mismatch-${width}-${theme}-ko.png`;
+          await page.screenshot({ path }); screenshots.push(path);
+        }
       }
       assert.equal(waitingStatusCount, 1);
       await capture("question");

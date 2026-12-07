@@ -1,3 +1,4 @@
+import { captureCells, smokeCapture } from "../support/smoke-capture.ts";
 import { getAppCopy } from "../../packages/butler-i18n/src/index.ts";
 // test-category: race
 /** Real App link ingress and both native menus; external opens are stubbed. */
@@ -129,7 +130,7 @@ try {
     assert.ok(local.x >= 0 && local.y >= 0 && local.x+local.width <= bounds.width && local.y+local.height <= bounds.height, JSON.stringify({ local, bounds }));
     writeFileSync(join(evidence, `ko-${theme}-${context}${suffix}-geometry.json`), JSON.stringify({ click, menu:local, distance, window:bounds, zoom, edge }));
     const path = join(evidence, `ko-${theme}-${context}${suffix}-menu.png`);
-    if (!captureErrors.length) try { captureLinkMenu(bounds, path); }
+    if (smokeCapture && !captureErrors.length) try { captureLinkMenu(bounds, path); }
     catch (error) { captureErrors.push(String(error)); }
     await a.main(`(()=>{const m=globalThis.linkMenus.at(-1);m.items.find(i=>i.label===${JSON.stringify(label)}).click();m.closePopup(${a.win})})()`);
     await waitBrowser(async () => {
@@ -148,7 +149,7 @@ try {
     const point = await a.main<{ x: number; y: number }>(`${contents}.executeJavaScript(${JSON.stringify(`(()=>{const r=document.querySelector(${JSON.stringify(selector)}).getBoundingClientRect();return {x:Math.round(r.x+r.width/2),y:Math.round(r.y+r.height/2)}})()`)})`);
     await a.main(`${contents}.sendInputEvent(${JSON.stringify({ type: "mouseDown", ...point, button, clickCount: 1, modifiers })});${contents}.sendInputEvent(${JSON.stringify({ type: "mouseUp", ...point, button, clickCount: 1, modifiers })})`);
   }
-  for (const theme of ["light", "dark"] as const) for (const context of ["app", "page"] as const) await menu(context, theme);
+  for (const theme of captureCells(["light", "dark"] as const)) for (const context of captureCells(["app", "page"] as const)) await menu(context, theme);
   for (const context of ["app", "page"] as const) {
     await menu(context, "light", 1.25);
     await menu(context, "dark", 1.25, true);

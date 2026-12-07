@@ -1,3 +1,4 @@
+import { captureCells, smokeCapture } from "../support/smoke-capture.ts";
 import { strict as assert } from "node:assert";
 import { mkdirSync } from "node:fs";
 import { join, resolve } from "node:path";
@@ -113,6 +114,7 @@ async function capture(page: Page, name: string, regions: Locator[], aboveCompos
   })));
   const boxes = await Promise.all(regions.map(region => region.boundingBox()));
   assert(boxes.every(box => box !== null), name);
+  if (!smokeCapture) return;
   const parentBox = parentBoxes.find(box => box !== null);
   const framing = parentBox ? [parentBox] : boxes;
   const x = Math.max(0, Math.floor(Math.min(...framing.map(box => box!.x))) - pad);
@@ -351,7 +353,7 @@ try {
   const epicId = canon.plans.find(plan => plan.id === planId)!.works.find(epic => epic.canon_status === "planned")!.id;
   browser = await launchSmokeBrowser();
   for (const width of [1440, 390]) {
-    for (const theme of ["light", "dark"] as const) {
+    for (const theme of captureCells(["light", "dark"] as const)) {
       await server.api("/settings", { method: "PATCH", body: JSON.stringify({ language: "ko", appearance_theme: theme }) });
       const context = await browser.newContext({ viewport: { width, height: width === 390 ? 844 : 900 }, deviceScaleFactor: 2, colorScheme: theme });
       try {

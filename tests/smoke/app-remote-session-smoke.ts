@@ -1,4 +1,5 @@
 // test-category: race
+import { captureCells, smokeCapture } from "../support/smoke-capture.ts";
 import { strict as assert } from "node:assert";
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
@@ -32,7 +33,7 @@ async function verify(page: Page, [language, theme, width]: typeof variants[numb
   const tab = (name: string) => sidebar.getByRole("radio", { name, exact: true });
 
   async function shot(state: string) {
-    if (!output) return;
+    if (!smokeCapture || !output) return;
     await page.evaluate(async () => {
       await document.fonts.ready;
       await new Promise<void>((done) => requestAnimationFrame(() => requestAnimationFrame(() => done())));
@@ -189,7 +190,7 @@ async function verify(page: Page, [language, theme, width]: typeof variants[numb
 
 const browser = await launchSmokeBrowser();
 try {
-  for (const variant of output ? variants : [variants[0]]) {
+  for (const variant of captureCells(variants)) {
     const page = await browser.newPage({ viewport: { width: variant[2], height: variant[3] }, reducedMotion: "reduce" });
     try {
       await verify(page, variant);

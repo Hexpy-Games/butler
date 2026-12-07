@@ -1,3 +1,4 @@
+import { smokeCapture } from "../support/smoke-capture.ts";
 import { verifyContextCompactLayout } from "../support/context-compact-layout.ts";
 import { assertWallpaperPaint } from "../support/wallpaper-paint.ts";
 import { assertSidebarFirstRowBaseline } from "../support/sidebar-baseline.ts";
@@ -95,12 +96,13 @@ async function waitForMotionToSettle(page: Page): Promise<void> {
         animation.playState !== "running"));
 }
 
-async function screenshot(page: Page, name: string): Promise<string> {
+async function screenshot(page: Page, name: string): Promise<void> {
+  if (!smokeCapture) return;
   const path = join(screenshotDir, name);
   await page.screenshot({ path, fullPage: false });
   const stats = statSync(path);
   assert(stats.size > 8_000, `screenshot is unexpectedly small: ${name}`);
-  return path;
+  screenshots.push(path);
 }
 
 async function expectLocatorCount(
@@ -463,7 +465,7 @@ try {
     .locator(`${testClass("assistant-status-mark-complete")} canvas`)
     .first()
     .waitFor({ state: "visible" });
-  screenshots.push(await screenshot(page, "desktop-components.png"));
+  await screenshot(page, "desktop-components.png");
 
   const composerBox = await page
     .locator(testClass("composer-wrap"))
@@ -792,10 +794,10 @@ try {
   const floatingContext = sessionAside.locator(testClass("session-context")).getByRole("button").first();
   if (await floatingContext.getAttribute("aria-expanded") === "false") await floatingContext.click();
   await verifyContextCompactLayout(sessionAside.locator(testClass("context-compact")));
-  screenshots.push(await screenshot(page, "context-details-legend-scroll.png"));
+  await screenshot(page, "context-details-legend-scroll.png");
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.waitForTimeout(320);
-  screenshots.push(await screenshot(page, "context-details-chart.png"));
+  await screenshot(page, "context-details-chart.png");
   await sessionInfoToggle.click();
   await sessionAside.waitFor({ state: "hidden" });
   await page.mouse.move(260, 120);
@@ -1024,7 +1026,7 @@ try {
     )
     .first()
     .waitFor({ state: "visible" });
-  screenshots.push(await screenshot(page, "space-create-group-dialog.png"));
+  await screenshot(page, "space-create-group-dialog.png");
   await page.keyboard.press("Escape");
   await page.locator("[role='dialog']").waitFor({ state: "hidden" });
   await page
@@ -1040,7 +1042,7 @@ try {
     narrowDashboardOverflow <= 1,
     `narrow project dashboard should not overflow horizontally: ${narrowDashboardOverflow}`,
   );
-  screenshots.push(await screenshot(page, "narrow-project-dashboard.png"));
+  await screenshot(page, "narrow-project-dashboard.png");
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.waitForTimeout(240);
   await page.locator(smokeSessionRowSelector).first().click();
@@ -1122,7 +1124,7 @@ try {
     `narrow session info stays within the viewport: ${JSON.stringify(narrowAside)}`);
   assert(narrowWorkspace && narrowWorkspace.width >= 389,
     `floating session info does not shrink the workspace: ${JSON.stringify(narrowWorkspace)}`);
-  screenshots.push(await screenshot(page, "narrow-session-info-visible.png"));
+  await screenshot(page, "narrow-session-info-visible.png");
   await sessionInfoToggle.click();
   await sessionAside.waitFor({ state: "hidden" });
   const narrowTitlebarChromeState = await page
@@ -1241,7 +1243,7 @@ try {
       narrowConversationState.sendHeight >= 44,
     `narrow composer send target should be at least 44px: ${JSON.stringify(narrowConversationState)}`,
   );
-  screenshots.push(await screenshot(page, "narrow-conversation.png"));
+  await screenshot(page, "narrow-conversation.png");
   await page.getByRole("button", { name: "Show sidebar" }).click();
   await waitForMotionToSettle(page);
   const narrowSidebarBox = await page
@@ -1372,7 +1374,7 @@ try {
     !(await compactLongPressMenu.isVisible()),
     "compact project-session long press should cancel after pointer movement",
   );
-  screenshots.push(await screenshot(page, "narrow-sidebar.png"));
+  await screenshot(page, "narrow-sidebar.png");
   await page.mouse.click(385, 420);
   await page.waitForTimeout(240);
   const narrowScrim = page.locator('[data-slot="adaptive-shell-scrim"]');
@@ -1510,7 +1512,7 @@ try {
   );
   await page.getByRole("button", { name: "Show sidebar" }).click();
   await page.waitForTimeout(320);
-  screenshots.push(await screenshot(page, "sidebar-expanded-again.png"));
+  await screenshot(page, "sidebar-expanded-again.png");
 
   await expectLocatorCount(
     page,
@@ -2014,7 +2016,7 @@ try {
       "context button",
     );
   }
-  screenshots.push(await screenshot(page, "composer-controls.png"));
+  await screenshot(page, "composer-controls.png");
 
   if (await sessionInfoToggle.getAttribute("aria-pressed") !== "true") await sessionInfoToggle.click();
   await sessionAside.waitFor();
@@ -2026,13 +2028,13 @@ try {
     await page
       .locator(testClass("artifact-viewer"))
       .waitFor({ state: "visible" });
-    screenshots.push(await screenshot(page, "artifact-detail.png"));
+    await screenshot(page, "artifact-detail.png");
     // The file opens in the viewer beside the chat; close it so the later layouts start from the chat alone.
     await page.locator(testClass("file-viewer-close")).click();
     await page.locator(testClass("file-viewer")).waitFor({ state: "detached" });
   } else {
     assert(await sessionAside.locator('[data-session-section="artifacts"]').count() === 0, "Empty results section is hidden");
-    screenshots.push(await screenshot(page, "artifact-detail.png"));
+    await screenshot(page, "artifact-detail.png");
   }
 
   await page.getByRole("button", { name: appCopy.sidebar.settings }).click();
@@ -2086,7 +2088,7 @@ try {
     compactSettingsMaster && compactSettingsMaster.width >= 389,
     `compact settings should begin with the master list: ${JSON.stringify(compactSettingsMaster)}`,
   );
-  screenshots.push(await screenshot(page, "narrow-settings-master.png"));
+  await screenshot(page, "narrow-settings-master.png");
   await page
     .getByRole("button", { name: appCopy.settings.sections.models, exact: true })
     .click();
@@ -2102,7 +2104,7 @@ try {
   );
   // The detail slides in from the end; capture it at rest, not in its first frames.
   await waitForMotionToSettle(page);
-  screenshots.push(await screenshot(page, "narrow-settings-detail.png"));
+  await screenshot(page, "narrow-settings-detail.png");
   await page.getByRole("button", { name: appCopy.settings.back, exact: true }).click();
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.waitForTimeout(240);
@@ -2172,7 +2174,7 @@ try {
     settingsTitleColor.includes("34, 35, 38"),
     `light settings title should inherit light text token: ${settingsTitleColor}`,
   );
-  screenshots.push(await screenshot(page, "settings-no-right-toggle.png"));
+  await screenshot(page, "settings-no-right-toggle.png");
   await page
     .getByRole("button", { name: appCopy.settings.sections.appearance })
     .click();
@@ -2417,7 +2419,7 @@ try {
       .locator(testClass("settings-model-management-button"))
       .scrollIntoViewIfNeeded();
   }
-  screenshots.push(await screenshot(page, "settings-local-models-detail.png"));
+  await screenshot(page, "settings-local-models-detail.png");
   await page
     .getByRole("heading", { name: appCopy.settings.pageSections.butlerModel })
     .scrollIntoViewIfNeeded();
@@ -2436,7 +2438,7 @@ try {
     ),
     `unsupported provider preset leaked into settings: ${settingsModelsText}`,
   );
-  screenshots.push(await screenshot(page, "settings-models.png"));
+  await screenshot(page, "settings-models.png");
   await page.getByRole("button", { name: appCopy.settings.back, exact: true }).click();
   await page.locator(testClass("conversation")).waitFor({ state: "visible" });
   await page.getByRole("button", { name: appCopy.sidebar.settings }).click();
@@ -2695,7 +2697,7 @@ try {
   );
   await page.keyboard.press("Escape");
   await page.mouse.move(40, 40);
-  screenshots.push(await screenshot(page, "dark-theme-components.png"));
+  await screenshot(page, "dark-theme-components.png");
 
   await page.evaluate((selector) => {
     const root = document.querySelector(selector);
@@ -3198,7 +3200,7 @@ try {
       narrowNewChatState.composerBottom <= narrowNewChatState.viewportHeight,
     `narrow new chat should respect safe title and composer insets: ${JSON.stringify(narrowNewChatState)}`,
   );
-  screenshots.push(await screenshot(page, "narrow-new-chat.png"));
+  await screenshot(page, "narrow-new-chat.png");
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.waitForTimeout(240);
   await expectLocatorCount(
@@ -3417,7 +3419,7 @@ try {
   // Tool rows, their keyboard disclosure and muted detail tone are checked on the
   // WorkActivityBlock story (tests/smoke/ds-conversation-stories-smoke.ts); the
   // native turn has no injected tool progress to render here.
-  screenshots.push(await screenshot(page, "turn-activity-timeline.png"));
+  await screenshot(page, "turn-activity-timeline.png");
   releaseSmokeResponderReply?.();
   await page
     .locator(`${testClass("markdown-document")} h2`, {
@@ -3460,7 +3462,7 @@ try {
   // work disclosure has nothing to show here. Its DS parts are checked on stories
   // (WorkActivityBlock rows and tones, Button "Inline" disclosure) by
   // tests/smoke/ds-conversation-stories-smoke.ts.
-  screenshots.push(await screenshot(page, "cmd-enter-markdown-send.png"));
+  await screenshot(page, "cmd-enter-markdown-send.png");
   const showSidebarForProjectMenu = page.getByRole("button", {
     name: "Show sidebar",
   });
@@ -3525,7 +3527,7 @@ try {
     .getByRole("menuitem", { name: appCopy.sessionActions.rename })
     .click();
   await page.locator(testClass("modal-card")).waitFor({ state: "visible" });
-  screenshots.push(await screenshot(page, "project-rename-modal.png"));
+  await screenshot(page, "project-rename-modal.png");
   await page
     .getByRole("textbox", { name: appCopy.sidebar.projectName })
     .fill("butler smoke");
@@ -3535,7 +3537,7 @@ try {
   await page
     .locator('[data-slot="dialog-overlay"]')
     .waitFor({ state: "hidden" });
-  screenshots.push(await screenshot(page, "project-rename-real-app.png"));
+  await screenshot(page, "project-rename-real-app.png");
 
   await page
     .locator(testClass("custom-titlebar"))
@@ -3580,7 +3582,7 @@ try {
     waitUntil: "networkidle",
   });
   await page.locator(testClass("composer-card")).waitFor({ state: "visible" });
-  screenshots.push(await screenshot(page, "compact-components.png"));
+  await screenshot(page, "compact-components.png");
 
   await page.goto(`${server.url}?visual=thinking-mark`, {
     waitUntil: "networkidle",
@@ -3608,7 +3610,7 @@ try {
     Math.abs(thinkingCanvasBox.width - 300) <= 1,
     `thinking mark should resize to 300px, got ${thinkingCanvasBox.width}`,
   );
-  screenshots.push(await screenshot(page, "thinking-mark-components.png"));
+  await screenshot(page, "thinking-mark-components.png");
 
   console.log(
     JSON.stringify({

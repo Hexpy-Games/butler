@@ -4,6 +4,7 @@
 // carries the downloaded mark (macOS quarantine); a type off the allowlist shows the action disabled with a tooltip.
 // Cells (KO, light/dark, 1280/390) capture the drawer, the drawer item and the attachment into BUTLER_SMOKE_SCREENSHOTS.
 // BUTLER_SMOKE_BASELINE=1 with BUTLER_SMOKE_UI_ROOT (the old renderer) captures the same screens and asserts nothing.
+import { captureCells, smokeCapture } from "../support/smoke-capture.ts";
 import { strict as assert } from "node:assert";
 import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
@@ -67,7 +68,7 @@ const app = await browserAgentApp(evidence, (request) => {
 }, process.env.BUTLER_SMOKE_UI_ROOT);
 
 async function capture(name: string, keepPointer = false) {
-  if (!shots) return;
+  if (!smokeCapture || !shots) return;
   if (!keepPointer) await app.page.movePointer(5, 890);
   // Panels slide in; capture what the user sees once they settle.
   // Scroll-driven and endless animations never finish; wait only for timed ones.
@@ -184,7 +185,7 @@ async function seed() {
 try {
   await seed();
   await app.page.waitForFunction(() => Boolean(document.querySelector('[data-test-class="app-sidebar"]')));
-  for (const theme of ["light", "dark"] as const) for (const width of [1280, 390]) {
+  for (const theme of captureCells(["light", "dark"] as const)) for (const width of captureCells([1280, 390])) {
     await setCell(theme, width);
     await openDrawerItem(`${theme}-${width}`);
     await openAttachment(`${theme}-${width}`, "계획.docx");
@@ -197,7 +198,7 @@ try {
   }
   console.log(baseline ? "Open-in-app baseline captured" : "Open-in-app smoke passed");
 } catch (error) {
-  writeFileSync(join(evidence, "failure.png"), await app.page.screenshot());
+  if (smokeCapture) writeFileSync(join(evidence, "failure.png"), await app.page.screenshot());
   writeFileSync(join(evidence, "model-requests.json"), JSON.stringify(app.visionRequests?.map((call) => ({ tools: (call.body.tools as Array<{ name?: string }> | undefined)?.map((tool) => tool.name), messages: call.messages.slice(-3) })), null, 1));
   throw error;
 } finally { await app.stop(); }

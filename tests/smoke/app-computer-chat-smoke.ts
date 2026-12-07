@@ -1,3 +1,4 @@
+import { captureCells, smokeCapture } from "../support/smoke-capture.ts";
 import { strict as assert } from "node:assert";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -28,7 +29,7 @@ const laterInput = "Help me set up another computer.";
 const continuation = "The setup card is ready.";
 const screenshots = process.env.BUTLER_SMOKE_SCREENSHOTS;
 const variants = ko
-  ? [["light", 1280], ["dark", 1280], ["light", 375], ["dark", 375]] as const
+  ? captureCells([["light", 1280], ["dark", 1280], ["light", 375], ["dark", 375]] as const)
   : [["light", 1280]] as const;
 
 const isConversation = (request: StubModelRequest) => request.stream && Array.isArray(request.body.tools)
@@ -53,7 +54,7 @@ async function send(page: Page, text: string) {
 }
 
 async function capture(page: Page, number: string) {
-  if (!screenshots) return;
+  if (!smokeCapture || !screenshots) return;
   for (const [theme, width] of variants) {
     await page.emulateMedia({ colorScheme: theme });
     await page.setViewportSize({ width, height: 1000 });

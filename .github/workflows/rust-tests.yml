@@ -117,7 +117,7 @@ jobs:
         with:
           name: browser-fixtures-${{ inputs.platform }}
           path: ${{ runner.temp }}/browser-fixtures
-          if-no-files-found: error
+          if-no-files-found: ignore
           retention-days: 7
       - if: always()
         uses: ./.github/actions/assert-home-untouched
@@ -131,7 +131,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: [ui-core, ui-settings, ui-work, browser-tabs, browser-shell, browser-input]
+        part: [ui-core, ui-settings-1, ui-settings-2, ui-work, browser-tabs, browser-shell, browser-input]
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/bun-setup
@@ -197,7 +197,7 @@ jobs:
               smoke app-output-viewer-smoke
               smoke app-canon-progress-smoke
               ;;
-            ui-settings)
+            ui-settings-1)
               smoke app-security-pairing-smoke
               smoke app-butler-account-smoke
               smoke app-full-reset-smoke
@@ -208,6 +208,8 @@ jobs:
               smoke sidebar-drag-scroll
               smoke sidebar-add-menu-smoke
               smoke settings-bugs-smoke
+              ;;
+            ui-settings-2)
               smoke settings-image-key-smoke
               smoke app-usage-subtask-share-smoke
               smoke app-delegated-work-smoke
@@ -278,7 +280,7 @@ jobs:
         with:
           name: app-flows-${{ inputs.platform }}-${{ matrix.part }}
           path: ${{ runner.temp }}/app-flows
-          if-no-files-found: error
+          if-no-files-found: ignore
           retention-days: 7
       - if: always()
         uses: ./.github/actions/assert-home-untouched

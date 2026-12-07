@@ -1,4 +1,5 @@
 // test-category: race
+import { smokeCapture } from "../support/smoke-capture.ts";
 import { strict as assert } from "node:assert";
 import { mkdirSync } from "node:fs";
 import { resolve } from "node:path";
@@ -79,7 +80,7 @@ async function usageHistory(page: Page, server: NativeAppServerHandle, output: s
   await section.getByText(copy.lifetimeTokens, { exact: true }).waitFor();
   await section.scrollIntoViewIfNeeded();
   await page.evaluate(() => document.fonts.ready);
-  await section.screenshot({ path: resolve(output, "usage-history-ko-light-1280.png") });
+  if (smokeCapture) await section.screenshot({ path: resolve(output, "usage-history-ko-light-1280.png") });
   await assertNoErrors(page, "Loaded usage history");
   console.log(`Usage history passed (${Math.round(performance.now() - started)} ms): loaded, real preload call, native GET /usage-history, no error toast`);
 }
@@ -128,7 +129,7 @@ async function editDocument(page: Page, server: NativeAppServerHandle, output: s
   }
   await assertNoErrors(page, "Saved document");
   assert.equal(await editor.innerText(), edited);
-  await page.screenshot({ path: resolve(output, "saved-document-ko-light-1280.png") });
+  if (smokeCapture) await page.screenshot({ path: resolve(output, "saved-document-ko-light-1280.png") });
   console.log(`Document passed (${Math.round(performance.now() - started)} ms): library open/edit/blur-save, native revision ${doc.rev} → ${head.rev}, full text verified, no error toast`);
 }
 
@@ -161,7 +162,7 @@ async function saveAnswerCard(page: Page, server: NativeAppServerHandle, output:
   await card.waitFor();
   await page.waitForFunction(() => [...document.querySelectorAll('[data-slot="item-card"] img')]
     .some(image => image instanceof HTMLImageElement && image.complete && image.naturalWidth > 0));
-  await card.screenshot({ path: resolve(output, "answer-card-before-save-ko-light-1280.png") });
+  if (smokeCapture) await card.screenshot({ path: resolve(output, "answer-card-before-save-ko-light-1280.png") });
   const savedResponse = page.waitForResponse(res => new URL(res.url()).pathname === "/library" && res.request().method() === "POST");
   void savedResponse.catch(() => {});
   await card.getByRole("button", { name: "서랍에 저장", exact: true }).click();
@@ -172,7 +173,7 @@ async function saveAnswerCard(page: Page, server: NativeAppServerHandle, output:
   assert(payload.crop?.startsWith("data:image/jpeg;base64,"), "Card sends its photo as a JPEG crop");
   await page.waitForFunction(() => (window as unknown as SmokeWindow).desktopBridgeSmoke.errors.length > 0
     || [...document.querySelectorAll("[data-sonner-toast]")].some(toast => toast.textContent?.includes("서랍에 저장했어요")));
-  await page.screenshot({ path: resolve(output, "answer-card-save-result-ko-light-1280.png") });
+  if (smokeCapture) await page.screenshot({ path: resolve(output, "answer-card-save-result-ko-light-1280.png") });
   await assertNoErrors(page, `Answer card save (native HTTP ${response.status()})`);
   assert(response.ok(), `Native card save returned ${response.status()}`);
   await page.locator("[data-sonner-toast]").getByText("서랍에 저장했어요", { exact: true }).waitFor();
@@ -185,7 +186,7 @@ async function saveAnswerCard(page: Page, server: NativeAppServerHandle, output:
   await page.locator('[data-test-class="library-entry"]').click();
   await page.locator('[data-library-kind="scrap"]').getByText(answerTitle, { exact: true }).waitFor();
   await assertNoErrors(page, "Answer card in library");
-  await page.screenshot({ path: resolve(output, "saved-answer-card-ko-light-1280.png") });
+  if (smokeCapture) await page.screenshot({ path: resolve(output, "saved-answer-card-ko-light-1280.png") });
   await scrapSources(page, server, output, item.crop);
   console.log(`Answer card passed (${Math.round(performance.now() - started)} ms): real assistant card, preload saveLibrary, native HTTP ${response.status()}, empty source and JPEG retained, visible in scraps`);
 }
@@ -227,7 +228,7 @@ async function scrapSources(page: Page, server: NativeAppServerHandle, output: s
     await detail.getByText(copy.artifacts.loading, { exact: true }).waitFor({ state: "hidden" });
     await detail.locator("img").evaluateAll(images => Promise.all(images.map(image => (image as HTMLImageElement).decode())));
     await page.evaluate(() => document.fonts.ready);
-    await page.screenshot({ path: resolve(output, `${filename}-ko-light-1280.png`) });
+    if (smokeCapture) await page.screenshot({ path: resolve(output, `${filename}-ko-light-1280.png`) });
     const button = detail.getByRole("button", { name: copy.browser.openSourcePage, exact: true });
     const sourceRow = detail.getByText(copy.library.source, { exact: true });
     if (await button.count() !== Number(hasSource)) failures.push(`${title}: detail source button`);

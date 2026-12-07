@@ -1,5 +1,6 @@
 // test-category: race
 // Real product editor and durable cards over an isolated native gateway and stub model.
+import { captureCells, smokeCapture } from "../support/smoke-capture.ts";
 import { strict as assert } from "node:assert";
 import { mkdirSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
@@ -54,13 +55,15 @@ async function captureUnion(page: Page, filename: string, regions: Locator[]) {
   const clip = { x, y,
     width: Math.ceil(Math.max(...visible.map(box => box.x + box.width))) - x,
     height: Math.ceil(Math.max(...visible.map(box => box.y + box.height))) - y };
-  const path = join(output, filename);
-  const png = await page.screenshot({ path, clip, scale: "device" });
-  const pixels = { width: png.readUInt32BE(16), height: png.readUInt32BE(20) };
-  assert.equal(pixels.width, clip.width * 2, `${filename}: 2x CSS width`);
-  assert.equal(pixels.height, clip.height * 2, `${filename}: 2x CSS height`);
-  console.log(JSON.stringify({ crop: filename, css: clip, pixels }));
-  paths.push(path);
+  if (smokeCapture) {
+    const path = join(output, filename);
+    const png = await page.screenshot({ path, clip, scale: "device" });
+    const pixels = { width: png.readUInt32BE(16), height: png.readUInt32BE(20) };
+    assert.equal(pixels.width, clip.width * 2, `${filename}: 2x CSS width`);
+    assert.equal(pixels.height, clip.height * 2, `${filename}: 2x CSS height`);
+    console.log(JSON.stringify({ crop: filename, css: clip, pixels }));
+    paths.push(path);
+  }
 }
 
 async function capture(page: Page, name: string, selector: string, overlay?: Locator) {
@@ -118,9 +121,9 @@ try {
   await server.api("/settings", { method: "PATCH", body: JSON.stringify({ language: "ko", access_mode: "ask_first", wallpaper: { source: { kind: "none" } } }) });
   const created = await server.api<{ automation: { id: string } }>("/automations", { method: "POST", body: JSON.stringify({ id: "editor-schedule", title: "아침 계정 확인", prompt_body: "계정의 새 소식을 확인해 주세요.", target_session_id: "general", interval_seconds: 3600 }) });
   assert.equal(created.automation.id, "editor-schedule");
-  for (const theme of ["light", "dark"]) {
+  for (const theme of captureCells(["light", "dark"])) {
     await server.api("/settings", { method: "PATCH", body: JSON.stringify({ appearance_theme: theme }) });
-    for (const width of [390, 1280]) {
+    for (const width of captureCells([390, 1280])) {
       const context = await browser.newContext({ viewport: { width, height: 1000 }, deviceScaleFactor: 2, reducedMotion: "reduce" });
       await server.signIn(context);
       const page = await context.newPage();
@@ -182,9 +185,9 @@ try {
     }
   }
   await attachHost(server);
-  for (const theme of ["light", "dark"]) {
+  for (const theme of captureCells(["light", "dark"])) {
     await server.api("/settings", { method: "PATCH", body: JSON.stringify({ appearance_theme: theme }) });
-    for (const width of [390, 1280]) {
+    for (const width of captureCells([390, 1280])) {
       const context = await browser.newContext({ viewport: { width, height: 1000 }, deviceScaleFactor: 2, reducedMotion: "reduce" });
       await server.signIn(context);
       const page = await context.newPage();

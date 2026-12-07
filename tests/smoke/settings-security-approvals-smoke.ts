@@ -1,4 +1,5 @@
 // Public UI -> isolated Rust gateway, existing authority storage, stub models only.
+import { captureCells, smokeCapture } from "../support/smoke-capture.ts";
 import { strict as assert } from "node:assert";
 import { existsSync, mkdirSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
@@ -19,6 +20,7 @@ const rows = (page: Page) => section(page, "grants").locator('[data-test-class="
 const screenshots: string[] = [];
 
 async function screenshot(page: Page, key: string, id: string) {
+  if (!smokeCapture) return;
   console.log(`screenshot ${key} ${id} scroll`);
   const dialog = page.getByRole("alertdialog");
   await (await dialog.count() ? dialog : section(page, id)).scrollIntoViewIfNeeded({ timeout: 10_000 });
@@ -120,7 +122,7 @@ async function runLocale(locale: "ko" | "en") {
       assert(existsSync(startupCycle), "startup consolidation must finish before Settings interactions");
       // The scheduled startup briefing is intentional (#1242); Settings must add no model calls.
       const modelCallsBeforeSettings = server.stubModelCalls.length;
-      for (const theme of ["light", "dark"]) for (const width of [1280, 375]) {
+      for (const theme of captureCells(["light", "dark"])) for (const width of captureCells([1280, 375])) {
         await freshPage(width);
         await server.api("/settings", { method: "PATCH", headers: adminHeaders, body: JSON.stringify({ appearance_theme: theme }) });
         const key = `${locale}-${theme}-${width}`;
@@ -315,10 +317,10 @@ async function runLocale(locale: "ko" | "en") {
       }
       assert.equal(server.stubModelCalls.length, modelCallsBeforeSettings);
       console.log(JSON.stringify({ locale, modelCallsBeforeSettings, modelCallsAfterSettings: server.stubModelCalls.length, settingsModelCalls: server.stubModelCalls.length - modelCallsBeforeSettings }));
-    } catch (error) { console.error(error); await page.screenshot({ path: join(output, `${locale}-failure.png`), animations: "allow", timeout: 10_000 }); console.error(error); throw error; }
+    } catch (error) { console.error(error); if (smokeCapture) await page.screenshot({ path: join(output, `${locale}-failure.png`), animations: "allow", timeout: 10_000 }); console.error(error); throw error; }
     finally { releaseLoading(); try { await page.unrouteAll({ behavior: "ignoreErrors" }); await page.goto("about:blank", { waitUntil: "commit" }); await page.close(); } finally { await server.stop(); } }
 }
 try {
-  for (const locale of ["ko", "en"] as const) await runLocale(locale);
+  for (const locale of captureCells(["ko", "en"] as const)) await runLocale(locale);
   console.log(JSON.stringify({ ok: true, before, locales: ["ko", "en"], widths: [375, 1280], screenshots: screenshots.length, settingsModelCalls: 0 }));
 } finally { await browser.close(); }

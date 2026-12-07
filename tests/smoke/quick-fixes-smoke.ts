@@ -1,4 +1,5 @@
 // Browser harness: product Lexical editor, observer and Models settings; stub data only.
+import { captureCells, smokeCapture } from "../support/smoke-capture.ts";
 import { strict as assert } from "node:assert";
 import { mkdirSync } from "node:fs";
 import { join, resolve } from "node:path";
@@ -89,10 +90,12 @@ async function activity(page: Page, width: number, theme: string) {
     assert.deepEqual(await dialog.locator('[data-test-class="turn-work-tool-detail-row"]').allTextContents(), tools, "same projected DS tool rows, including completed work");
     assert.equal(await dialog.locator('[data-work-block-id="research"]').count(), 1);
     await dialog.locator('[data-test-class="turn-work-tool-detail-row"]').last().waitFor({ state: "visible" });
-    await page.evaluate(() => document.fonts.ready);
-    await page.waitForFunction(() => document.getAnimations().every(animation =>
-      animation.effect?.getTiming().iterations === Infinity || animation.playState !== "running"));
-    await page.screenshot({ path: join(output, `work-${state}-${width}-${theme}-ko.png`) });
+    if (smokeCapture) {
+      await page.evaluate(() => document.fonts.ready);
+      await page.waitForFunction(() => document.getAnimations().every(animation =>
+        animation.effect?.getTiming().iterations === Infinity || animation.playState !== "running"));
+      await page.screenshot({ path: join(output, `work-${state}-${width}-${theme}-ko.png`) });
+    }
   }
 }
 async function settings(page: Page, width: number, theme: string, locale = "ko") {
@@ -113,7 +116,7 @@ async function settings(page: Page, width: number, theme: string, locale = "ko")
   assert.notEqual(geometry.background, "rgba(0, 0, 0, 0)", "hover is highlighted");
   assert.equal(await trigger.innerText(), locale === "ko" ? "작업자 설정" : "Worker settings");
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
-  await page.screenshot({ path: join(output, `settings-${width}-${theme}-${locale}.png`) });
+  if (smokeCapture) await page.screenshot({ path: join(output, `settings-${width}-${theme}-${locale}.png`) });
   await trigger.click();
   assert.equal(await trigger.getAttribute("aria-expanded"), "true");
   assert.equal(await page.locator('[data-settings-section-id="worker-profiles"]').count(), 1);
@@ -124,7 +127,7 @@ try {
   await page.route("**/credentials", route => route.fulfill({ json: { data: { credentials: [] } } }));
   const only = process.env.BUTLER_QUICK_FIX_CASE;
   if (!only || only === "composer") await composer(page);
-  for (const width of [1280, 375]) for (const theme of ["light", "dark"]) {
+  for (const width of captureCells([1280, 375])) for (const theme of captureCells(["light", "dark"])) {
     await page.setViewportSize({ width, height: 1000 });
     if (!only || only === "activity") await activity(page, width, theme);
     if (!only || only === "settings") await settings(page, width, theme);

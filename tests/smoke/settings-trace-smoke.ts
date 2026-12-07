@@ -4,6 +4,7 @@
 // log row's 메시지 전체 보기, and the D5 fixture trace for the full row shapes.
 // The renderer's traceparent must name the trace the agent recorded. No
 // model provider calls leave the machine.
+import { captureCells, smokeCapture } from "../support/smoke-capture.ts";
 import { strict as assert } from "node:assert";
 import { createServer, type Server } from "node:http";
 import { mkdirSync, writeFileSync } from "node:fs";
@@ -17,7 +18,7 @@ import { launchSmokeBrowser, runSmokeCases } from "../support/smoke-browser";
 import { spanPieces } from "../../packages/butler-app/client/ui/src/libs/design-system/blocks/SpanBar/spanGeometry";
 import { FIXTURE_TRACE_ID, fixtureTrace, fixtureTraceRow } from "./settings-trace-fixture";
 
-const cases = ["1280-light", "1280-dark", "390-light", "390-dark"];
+const cases = captureCells(["1280-light", "1280-dark", "390-light", "390-dark"]);
 if (await runSmokeCases(cases, "BUTLER_TRACE_CASE", import.meta.path)) process.exit(0);
 const selected = process.env.BUTLER_TRACE_CASE;
 const shots = resolve(process.env.BUTLER_TRACE_SHOTS ?? ".tmp/settings-trace");
@@ -94,13 +95,15 @@ async function routeFixture(page: Page) {
 }
 
 async function capture(page: Page, name: string) {
-  await page.evaluate(() => document.fonts.ready);
-  await page.waitForFunction(() => document.getAnimations().every((animation) =>
-    // Scroll-driven animations follow scroll position, not time, and never finish.
-    animation.timeline !== document.timeline || animation.effect?.getTiming().iterations === Infinity ||
-      animation.playState !== "running"));
+  if (smokeCapture) {
+    await page.evaluate(() => document.fonts.ready);
+    await page.waitForFunction(() => document.getAnimations().every((animation) =>
+      // Scroll-driven animations follow scroll position, not time, and never finish.
+      animation.timeline !== document.timeline || animation.effect?.getTiming().iterations === Infinity ||
+        animation.playState !== "running"));
+  }
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false, `${name}: no page overflow`);
-  await page.screenshot({ path: resolve(shots, `${name}.png`), animations: "allow", timeout: 10_000 });
+  if (smokeCapture) await page.screenshot({ path: resolve(shots, `${name}.png`), animations: "allow", timeout: 10_000 });
   await page.mouse.move(0, 0);
 }
 

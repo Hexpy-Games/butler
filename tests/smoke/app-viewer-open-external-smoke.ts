@@ -1,4 +1,5 @@
 // Real Electron, isolated gateway and stub model: the file viewer's open-external action reaches the shell once per click, or shows a toast when there is no original to reveal.
+import { captureCells, smokeCapture } from "../support/smoke-capture.ts";
 import { strict as assert } from "node:assert";
 import { spawnSync } from "node:child_process";
 import { lstatSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
@@ -130,7 +131,7 @@ async function assertShellAction(fixture: Fixture) {
 }
 
 async function capture(name: string, tooltip = false) {
-  if (!shots) return;
+  if (!smokeCapture || !shots) return;
   if (!tooltip) await app.page.movePointer(5, 890);
   await settle();
   const rect = await app.page.expression<{ x: number; y: number; width: number; height: number }>(`(() => {
@@ -173,7 +174,7 @@ async function seed() {
 
 try {
   await seed();
-  for (const theme of ["light", "dark"] as const) {
+  for (const theme of captureCells(["light", "dark"] as const)) {
     await app.gateway.api("/settings", { method: "PATCH", body: JSON.stringify({ appearance_theme: theme }) });
     await app.main(`${app.win}.setContentSize(1280, 900)`);
     await app.page.reload();
@@ -184,7 +185,7 @@ try {
       await openFixture(fixture);
       await assertHeader(fixture); await assertShellAction(fixture);
       if (fixture.kind !== "script") await capture(`header-${fixture.kind}-${theme}`);
-      if (fixture.kind === "markdown" && shots) {
+      if (smokeCapture && fixture.kind === "markdown" && shots) {
         await hoverAction(copy.fileViewer.openInDefaultApp);
         await capture(`tooltip-${theme}`, true);
         await app.page.movePointer(5, 890);
@@ -194,6 +195,6 @@ try {
   await assertRefusals();
   console.log(JSON.stringify({ result: "BEHAVIOR_PASS", shellActions: shellLines().length, screenshots: shots }));
 } catch (error) {
-  writeFileSync(join(evidence, "failure.png"), await app.page.screenshot());
+  if (smokeCapture) writeFileSync(join(evidence, "failure.png"), await app.page.screenshot());
   throw error;
 } finally { await app.stop(); }

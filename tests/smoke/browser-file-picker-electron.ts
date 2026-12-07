@@ -1,5 +1,6 @@
 // test-category: security
 /** Localized DS picker and the real FileReader → page FileList path. */
+import { captureCells } from "../support/smoke-capture.ts";
 import { strict as assert } from "node:assert";
 import { join, resolve } from "node:path";
 import { browserAgentApp, waitBrowser } from "../support/browser-agent-app";
@@ -15,7 +16,7 @@ try {
   const id = await app.call<string>("create", { url: server.url.href });
   const contents = `globalThis.browserAgentSubject.tabs.get(${JSON.stringify(id)}).view.webContents`;
   await waitBrowser(() => app.main(`${contents}.executeJavaScript("Boolean(document.querySelector('#upload'))")`), "file fixture loaded");
-  for (const locale of ["ko", "en"]) for (const theme of ["light", "dark"]) for (const width of [1440, 1100]) {
+  for (const locale of captureCells(["ko", "en"])) for (const theme of captureCells(["light", "dark"])) for (const width of captureCells([1440, 1100])) {
     await app.gateway.api("/settings", { method: "PATCH", body: JSON.stringify({ language: locale, appearance_theme: theme }) });
     await app.main(`${app.win}.setContentSize(${width},900)`); await app.page.reload();
     await app.click(locale === "ko" ? "브라우저" : "Browser"); await app.call("activate", { id });

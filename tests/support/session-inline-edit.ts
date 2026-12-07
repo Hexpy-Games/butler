@@ -1,4 +1,5 @@
 // test-category: race
+import { smokeCapture } from "./smoke-capture.ts";
 import { strict as assert } from "node:assert";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -44,9 +45,11 @@ async function noDialogs(page: Page) {
 
 async function capture(page: Page, theme: string, name: string) {
   mkdirSync(review, { recursive: true });
-  const box = (await detail(page).boundingBox())!;
-  await page.screenshot({ path: join(review, `${name}-${theme}.jpg`), type: "jpeg", quality: 80,
-    clip: { x: Math.max(0, box.x - 8), y: Math.max(0, box.y - 8), width: Math.min(800, box.width + 16), height: Math.min(700, box.height + 16, page.viewportSize()!.height - box.y) } });
+  if (smokeCapture) {
+    const box = (await detail(page).boundingBox())!;
+    await page.screenshot({ path: join(review, `${name}-${theme}.jpg`), type: "jpeg", quality: 80,
+      clip: { x: Math.max(0, box.x - 8), y: Math.max(0, box.y - 8), width: Math.min(800, box.width + 16), height: Math.min(700, box.height + 16, page.viewportSize()!.height - box.y) } });
+  }
 }
 
 export async function verifyDelayedInlineSave(page: Page, server: NativeAppServerHandle, id: string, field: Field, theme?: string) {
