@@ -103,7 +103,7 @@ jobs:
             python3 "$GITHUB_WORKSPACE/.github/scripts/isolated.py" cargo nextest archive --workspace --all-targets --locked "${args[@]}" --archive-file "$RUNNER_TEMP/rust-archive/tests.tar.zst"
           fi
       - name: Run PR workspace smoke in the build VM
-        if: inputs.smoke-in-place && github.event_name == 'pull_request'
+        if: ${{ !cancelled() && steps.workspace.outcome == 'success' && (inputs.smoke-in-place && github.event_name == 'pull_request') }}
         env:
           ORT_MODE: ${{ inputs.ort-mode }}
           BUILD_VERSION_REF: v0.1.0-preview.99
@@ -125,7 +125,8 @@ jobs:
           if-no-files-found: error
           retention-days: 14
       - name: Archive tests and record every selection
-        if: ${{ !(inputs.smoke-in-place && github.event_name == 'pull_request') }}
+        id: archive
+        if: ${{ !cancelled() && steps.workspace.outcome == 'success' && !(inputs.smoke-in-place && github.event_name == 'pull_request') }}
         # Transport inventory is validated on main/release and other archive consumers.
         run: |
           isolate="$GITHUB_WORKSPACE/.github/scripts/isolated.py"
@@ -139,7 +140,7 @@ jobs:
         id: fixture
         # PR smoke builds it only for the tool-call path and Canon online E2E sets;
         # publishers keep release snapshots warm.
-        if: inputs.fixtures || inputs.tool-e2e || inputs.canon-online-e2e
+        if: ${{ !cancelled() && steps.workspace.outcome == 'success' && (inputs.fixtures || inputs.tool-e2e || inputs.canon-online-e2e) }}
         env:
           ORT_MODE: ${{ inputs.ort-mode }}
           BUILD_VERSION_REF: ${{ github.event_name == 'pull_request' && 'v0.1.0-preview.99' || github.ref_name }}
@@ -164,12 +165,12 @@ jobs:
           fi
       - name: Select the tool-call path E2E set
         id: tool-e2e
-        if: inputs.tool-e2e
+        if: ${{ !cancelled() && steps.workspace.outcome == 'success' && inputs.tool-e2e }}
         working-directory: ${{ github.workspace }}
         run: echo "filterset=$(python3 .github/scripts/ci_tool_path.py filterset)" >> "$GITHUB_OUTPUT"
       # The in-place workspace build already holds the E2E binaries.
       - name: Run the tool-call path stub E2E set
-        if: inputs.tool-e2e
+        if: ${{ !cancelled() && steps.fixture.outcome == 'success' && inputs.tool-e2e }}
         uses: ./.github/actions/e2e-stub
         with:
           agent-binary: ${{ runner.temp }}/rust-archive/butler-agent
@@ -247,7 +248,7 @@ jobs:
           python3 "$GITHUB_WORKSPACE/.github/scripts/agent-provenance.py" record "$RUNNER_TEMP/rust-archive" "$PLATFORM" "$ORT_MODE" dev "$version"
       # Test jobs need this bundle even when the later snapshot publish fails.
       - uses: actions/upload-artifact@v4
-        if: ${{ !(inputs.smoke-in-place && github.event_name == 'pull_request') }}
+        if: ${{ !cancelled() && steps.archive.outcome == 'success' && !(inputs.smoke-in-place && github.event_name == 'pull_request') }}
         with:
           name: rust-${{ inputs.platform }}
           path: ${{ runner.temp }}/rust-archive/*
