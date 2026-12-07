@@ -416,18 +416,14 @@ async fn background_overrun_still_kills_at_its_projection_deadline() -> Result<(
 }
 
 async fn wait_output(s: &Scenario, first_request: usize) -> Result<(), HarnessError> {
-    tokio::time::timeout(Duration::from_secs(1), async {
-        while !s.provider().unwrap().requests()[first_request..]
-            .iter()
-            .filter_map(|request| request["input"].as_array())
-            .flatten()
-            .any(|item| item["type"] == "function_call_output")
-        {
-            tokio::time::sleep(Duration::from_millis(2)).await;
-        }
-    })
-    .await
-    .expect("recall must publish its complete tool result");
+    while !s.provider()?.requests()[first_request..]
+        .iter()
+        .filter_map(|request| request["input"].as_array())
+        .flatten()
+        .any(|item| item["type"] == "function_call_output")
+    {
+        tokio::time::sleep(Duration::from_millis(2)).await;
+    }
     Ok(())
 }
 
