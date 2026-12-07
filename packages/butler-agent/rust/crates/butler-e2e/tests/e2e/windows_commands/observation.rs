@@ -177,7 +177,7 @@ pub(super) async fn approve_exact(
         .find(|r| r["source_turn_id"] == id && r["approval"]["action_kind"] == "run_command")
         .expect("approval card");
     assert_eq!(card["approval"]["examples"], json!([command]));
-    assert_eq!(card["approval"]["command_access"], "read_only_unisolated");
+    assert!(card["approval"]["command_access"].is_null(), "{card}");
     let messages = s.gw.messages("general").await?;
     for row in butler_e2e::e2e::gateway::tool_rows(&messages, id) {
         let text = s.gw.operation_output(id, &row).await.unwrap_or_default();
