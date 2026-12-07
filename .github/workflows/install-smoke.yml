@@ -47,6 +47,7 @@ jobs:
         run: python3 "$GITHUB_WORKSPACE/.github/scripts/isolated.py" shellcheck -s sh deploy/install.sh deploy/install-smoke.sh
 
       - name: Test and lint release admission
+        if: ${{ !cancelled() }}
         run: |
           HOME="$(mktemp -d)"
           BUTLER_DATA="$(mktemp -d)"

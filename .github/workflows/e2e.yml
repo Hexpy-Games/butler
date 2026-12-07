@@ -99,6 +99,7 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - name: Build the agent binary under test
+        id: build
         run: |
           $env:RUSTFLAGS = '-C target-feature=+crt-static'
           $ErrorActionPreference = 'Continue'
@@ -129,6 +130,7 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - name: Verify ChatGPT token refresh with a stub
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         env:
           BUTLER_E2E_TIER: stub
           BUTLER_E2E_SKIP_BUILD: "1"
@@ -141,6 +143,7 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - name: Run the live tier
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         env:
           BUTLER_E2E_RECORD: "0"
           BUTLER_E2E_TIER: live
