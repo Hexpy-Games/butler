@@ -294,7 +294,7 @@ async function smoke() {
       title: "Future schedule", prompt_body: "Scheduled stub", target_session_id: session.id,
       schedule_type: "once", run_at: "2099-10-03T00:00:00Z", access_mode: "ask_first",
     })})`);
-    bridgeData("createAutomation", scheduled);
+    assert.ok(bridgeData("createAutomation", scheduled), "future schedule was accepted");
     await page.expression("setTimeout(() => window.butlerApp.quitApp(), 0); true");
     await waitForOldExit();
     console.log("PASS background-only quit: no warning, native service stopped");
