@@ -106,15 +106,17 @@ async function clickNamed(page: ElectronPage, name: string) {
 }
 
 async function checkPublishedFeed(page: ElectronPage) {
-  const beforeCheck = await page.expression<{ progress: { revision: number } }>(`window.butlerApp.getUpdates().then((result) => { if (result?.ok !== true) throw new Error("getUpdates failed: " + result?.error?.code); return result.data; })`);
+  const beforeCheck = bridgeData<{ progress: { revision: number } }>(
+    "getUpdates", await page.expression<unknown>("window.butlerApp.getUpdates()"),
+  );
   console.log(`BEFORE SETTINGS CHECK: ${JSON.stringify(beforeCheck)}`);
   await page.waitForFunction(() => Array.from(document.querySelectorAll("button")).some(button => button.textContent?.trim() === "Check" && !button.hasAttribute("disabled")));
   await clickNamed(page, "Check");
   // The row was already enabled before Check; wait for this check's own result.
   await page.waitForFunction(async (after: number) => {
-    const result = await (window.butlerApp as { getUpdates(): Promise<{ ok: boolean; data: { progress: { revision: number; stage: string } } }> }).getUpdates();
-    if (!result.ok) return false;
-    const { progress } = result.data;
+    const result = await (window.butlerApp as { getUpdates(): Promise<unknown> }).getUpdates() as any;
+    if (result?.ok === false) return false;
+    const { progress } = result?.ok === true ? result.data : result;
     return progress.revision > after && progress.stage !== "checking";
   }, beforeCheck.progress.revision);
   console.log("REFRESH: Settings Check, default published feed");
@@ -128,20 +130,35 @@ async function waitForUpdateButton(page: ElectronPage) {
   });
 }
 
+/** Reads a preload result from either bridge shape: the 0.1.0 envelope or an older raw value. */
+function bridgeData<T>(method: string, value: unknown): T {
+  const result = value as { ok?: unknown; data?: unknown; error?: { code?: string } } | null;
+  if (result?.ok === false) throw new Error(`${method} failed: ${result.error?.code}`);
+  return (result?.ok === true && Object.prototype.hasOwnProperty.call(result, "data") ? result.data : value) as T;
+}
+
 async function proof(page: ElectronPage, version: string, sessionId?: string) {
   const installed = join(dir, "installed/Butler.app");
   verifyMacPackageMetadata(installed, version, true);
   await run("codesign", ["--verify", "--deep", "--strict", installed]);
   console.log(`STRUCTURE ${version}: ${JSON.stringify(verifyMacFrameworkLinks(installed))}, Agent links read-only, signature valid`);
-  const facts = await page.evaluate(async () => {
+  const raw = await page.evaluate(async () => {
     const bridge = window.butlerApp as Record<string, (...args: unknown[]) => Promise<unknown>>;
-    const read = async (method: string) => {
-      const value = await bridge[method]() as any;
-      if (value?.ok === false && value.error?.schema === "butler.app.bridge-error.v1") throw new Error(method + " failed: " + value.error.code);
-      return value?.ok === true && Object.prototype.hasOwnProperty.call(value, "data") ? value.data : value;
+    return {
+      info: await bridge.getAppInfo(),
+      health: await bridge.health(),
+      sessions: await bridge.listSessions(),
+      settings: await bridge.getSettings(),
+      updates: await bridge.getUpdates(),
     };
-    return { info: await read("getAppInfo"), health: await read("health"), sessions: await read("listSessions"), settings: await read("getSettings"), updates: await read("getUpdates") };
-  }) as { info: { version: string }; updates: { components: Array<{ current_version: string; bundled_agent_version: string }> }; health: unknown; sessions: { sessions: Array<{ id: string; title: string }> }; settings: { update_previews: boolean } };
+  });
+  const facts: { info: { version: string }; updates: { components: Array<{ current_version: string; bundled_agent_version: string }> }; health: unknown; sessions: { sessions: Array<{ id: string; title: string }> }; settings: { update_previews: boolean } } = {
+    info: bridgeData("getAppInfo", raw.info),
+    health: bridgeData("health", raw.health),
+    sessions: bridgeData("listSessions", raw.sessions),
+    settings: bridgeData("getSettings", raw.settings),
+    updates: bridgeData("getUpdates", raw.updates),
+  };
   assert.equal(facts.info.version, version);
   assert.equal((facts.health as { ok: boolean }).ok, true);
   assert.equal(facts.updates.components[0].current_version, version);
@@ -262,11 +279,10 @@ async function smoke() {
   } })})`);
   await page.reload();
   await proof(page, from);
-  const created = await page.evaluate(async () => {
-    const result = await (window.butlerApp!.createSession as (v: unknown) => Promise<{ ok: boolean; data: { session: { id: string } }; error?: { code?: string } }>)({ kind: "chat", title: "Update keeps this chat" });
-    if (!result.ok) throw new Error("createSession failed: " + result.error?.code);
-    return result.data;
+  const raw = await page.evaluate(() => {
+    return (window.butlerApp!.createSession as (v: unknown) => Promise<unknown>)({ kind: "chat", title: "Update keeps this chat" });
   });
+  const created = bridgeData<{ session: { id: string } }>("createSession", raw);
   const session = created.session;
   assert.ok(session?.id, "Created chat ID is missing.");
   if (mode === "background-quit") {
@@ -274,11 +290,11 @@ async function smoke() {
     assert.ok(await Bun.file(join(data, "cognition/memory/fresh-initialization.json")).exists());
     assert.equal(await Bun.file(join(data, "cognition/memory/active-generation.json")).exists(), false);
     // An enabled future schedule is configuration, not running user work.
-    const scheduled = await page.expression<{ ok: boolean }>(`window.butlerApp.createAutomation(${JSON.stringify({
+    const scheduled = await page.expression<unknown>(`window.butlerApp.createAutomation(${JSON.stringify({
       title: "Future schedule", prompt_body: "Scheduled stub", target_session_id: session.id,
       schedule_type: "once", run_at: "2099-10-03T00:00:00Z", access_mode: "ask_first",
     })})`);
-    assert.equal(scheduled.ok, true, "future schedule was accepted");
+    bridgeData("createAutomation", scheduled);
     await page.expression("setTimeout(() => window.butlerApp.quitApp(), 0); true");
     await waitForOldExit();
     console.log("PASS background-only quit: no warning, native service stopped");
