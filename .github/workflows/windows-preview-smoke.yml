@@ -328,6 +328,7 @@ jobs:
           "PREVIEW_ROOT=$root" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
           "CARGO_TARGET_DIR=$env:GITHUB_WORKSPACE/packages/butler-agent/rust/target" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
       - name: Compile existing Windows E2E harness on a hosted runner
+        id: harness
         run: |
           $env:HOME = Join-Path $env:PREVIEW_ROOT ([guid]::NewGuid())
           $env:BUTLER_DATA = Join-Path $env:PREVIEW_ROOT ([guid]::NewGuid())
@@ -363,7 +364,7 @@ jobs:
           $ErrorActionPreference = 'Stop'
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Butler Vault switch-over and Credential Manager on Windows
-        if: ${{ !cancelled() && steps.agent.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.agent.outcome == 'success' && steps.harness.outcome == 'success' }}
         # Hosted, disposable VM only: the contract test writes and deletes one
         # throwaway Credential Manager item. Never the self-hosted owner PC.
         env:
