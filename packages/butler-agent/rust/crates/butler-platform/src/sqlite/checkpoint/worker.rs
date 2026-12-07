@@ -38,8 +38,9 @@ fn background_pass(connection: &sqlite::Connection, maintenance: &Maintenance) {
         if !progress.due(maintenance.pages) {
             return;
         }
+        let attempted = progress.attempted;
         progress.attempted = progress.frames;
-        (progress.generation, progress.frames)
+        (progress.generation, progress.frames, attempted)
     };
     if let Some(observer) = maintenance.observer {
         observer(CheckpointEvent::Started);
@@ -65,6 +66,14 @@ fn background_pass(connection: &sqlite::Connection, maintenance: &Maintenance) {
         progress.completed(snapshot.0, *log, *backfilled);
         if progress.generation == snapshot.0 && *backfilled >= snapshot.1 {
             progress.finish_pending = true;
+        }
+    } else {
+        let mut progress = maintenance
+            .progress
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        if progress.generation == snapshot.0 {
+            progress.attempted = snapshot.2;
         }
     }
     drop(guard);

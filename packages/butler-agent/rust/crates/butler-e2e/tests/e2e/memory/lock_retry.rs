@@ -10,7 +10,7 @@ use butler_platform::sqlite;
 use serde_json::json;
 use std::{
     io::{BufRead, BufReader, Write},
-    net::{TcpListener, TcpStream},
+    net::TcpStream,
     path::Path,
     time::{Duration, Instant},
 };
@@ -136,11 +136,8 @@ async fn start() -> Result<(Scenario, String, String, tokio::net::TcpListener), 
     let mut answer = cassette.exchanges[1].clone();
     answer.request.key.user_request = fts::ASK.into();
     cassette.exchanges.extend([call, answer]);
-    let listener = TcpListener::bind("127.0.0.1:0")?;
-    let address = listener.local_addr()?.to_string();
-    drop(listener);
     let observer = tokio::net::TcpListener::bind("127.0.0.1:0").await?;
-    let setup = Setup::new("MEM-PROJECTION-RETRY")?
+    let mut setup = Setup::new("MEM-PROJECTION-RETRY")?
         .fixture(Fixture::Empty)
         .stub_cassette(cassette)
         .placeholder("NONCE", "amber")
@@ -150,11 +147,11 @@ async fn start() -> Result<(Scenario, String, String, tokio::net::TcpListener), 
         )
         .env("BUTLER_E2E_APP_NOW", "2026-10-02T04:01:00.000Z")
         .env("BUTLER_E2E_MEMORY_WRITE_WAIT_MS", "100")
-        .env("BUTLER_E2E_APP_CLOCK_ADDRESS", &address)
         .env(
             "BUTLER_E2E_EMBED_MANIFEST",
             "http://127.0.0.1:1/unavailable",
         );
+    let address = setup.clock_control()?;
     fixtures::onboarding_complete(&setup.sandbox.data)?;
     fixtures::scheduler_ran_today(&setup.sandbox.data, "2026-10-02T04:01:00.000Z")?;
     Ok((setup.start().await?, remember, address, observer))

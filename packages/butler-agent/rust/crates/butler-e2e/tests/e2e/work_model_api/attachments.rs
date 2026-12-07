@@ -181,14 +181,9 @@ pub(super) mod requires_e2e_fixtures {
     #[tokio::test]
     async fn at_06_cancelled_upload_expires_on_next_upload() -> Result<(), HarnessError> {
         butler_e2e::gate!();
-        let listener = std::net::TcpListener::bind("127.0.0.1:0")?;
-        let address = listener.local_addr()?.to_string();
-        drop(listener);
-        let s = Setup::new("AT-06")?
-            .env("BUTLER_E2E_APP_NOW", "2026-10-24T10:00:00.000Z")
-            .env("BUTLER_E2E_APP_CLOCK_ADDRESS", &address)
-            .start()
-            .await?;
+        let mut setup = Setup::new("AT-06")?.env("BUTLER_E2E_APP_NOW", "2026-10-24T10:00:00.000Z");
+        let address = setup.clock_control()?;
+        let s = setup.start().await?;
         let project = project(&s).await?;
         let cancelled = upload(&s, &project).await?;
         let kept = upload(&s, &project).await?;

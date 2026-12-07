@@ -4,7 +4,7 @@ use super::*;
 #[tokio::test]
 async fn omitted_candidates_fold_below_eight_thousand_tokens() -> Result<(), HarnessError> {
     butler_e2e::gate!();
-    let (mut s, stub, server) = start_with("1h", "on", true, &[]).await?;
+    let (mut s, stub, server) = start_with("1h", "on", true, None).await?;
     stub.text_only
         .store(true, std::sync::atomic::Ordering::Relaxed);
     register_small_model(&s).await?;
