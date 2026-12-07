@@ -9,16 +9,13 @@ const FREE: &str = "2026-10-27T07:00:00.000Z";
 const LIVE: &str = "2026-10-27T07:00:30.000Z";
 
 async fn setup(name: &str, now: &str) -> Result<(Scenario, String), HarnessError> {
-    let listener = std::net::TcpListener::bind("127.0.0.1:0")?;
-    let address = listener.local_addr()?.to_string();
-    drop(listener);
     let mut cassette = butler_e2e::e2e::cassette::Cassette::load("TURN-01")?;
     cassette.exchanges.clear();
-    let setup = Setup::new(name)?
+    let mut setup = Setup::new(name)?
         .stub_cassette(cassette)
         .env("TZ", "UTC")
-        .env("BUTLER_E2E_APP_NOW", now)
-        .env("BUTLER_E2E_APP_CLOCK_ADDRESS", &address);
+        .env("BUTLER_E2E_APP_NOW", now);
+    let address = setup.clock_control()?;
     crate::memory_fixture::initialize_empty(&setup.sandbox.data)?;
     let s = setup.start().await?;
     s.provider()?.set_chat_responder(|_| {

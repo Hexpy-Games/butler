@@ -33,8 +33,13 @@ fn start_control(clock: Arc<FixedClock>, address: &str) {
     if !address.ip().is_loopback() {
         return;
     }
-    let Ok(listener) = std::net::TcpListener::bind(address) else {
-        return;
+    let listener = match std::net::TcpListener::bind(address) {
+        Ok(listener) => listener,
+        // Running on would leave the scenario talking to whoever holds the port.
+        Err(error) => {
+            eprintln!("test clock control cannot bind {address}: {error}");
+            std::process::exit(1);
+        }
     };
     let _ = std::thread::Builder::new()
         .name("test-wall-clock".into())

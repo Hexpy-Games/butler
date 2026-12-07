@@ -12,7 +12,7 @@ use butler_e2e::e2e::{
 use serde_json::{Value, json};
 use std::{
     io::{BufRead, BufReader, Write},
-    net::{TcpListener, TcpStream},
+    net::TcpStream,
     time::{Duration, Instant},
 };
 
@@ -22,15 +22,12 @@ use diagnostics::*;
 const NUMBERS: &str = "Write the numbers from one to twelve as English words, separated by single spaces, and nothing else.";
 
 async fn setup(id: &str) -> Result<(Scenario, String), HarnessError> {
-    let listener = TcpListener::bind("127.0.0.1:0")?;
-    let address = listener.local_addr()?.to_string();
-    drop(listener);
     let mut setup = Setup::new(id)?
         .cassette("TURN-01")
         .replay_only()
         .env("BUTLER_E2E_APP_NOW", "2026-10-13T21:55:00.000Z")
-        .env("BUTLER_E2E_APP_CLOCK_ADDRESS", &address)
         .env("BUTLER_E2E_SCHEDULER_INSTRUMENTATION", "1");
+    let address = setup.clock_control()?;
     super::memory_fixture::initialize_empty(&setup.sandbox.data)?;
     if id == "SCHED-07" {
         let cassette = butler_e2e::e2e::cassette::Cassette::load("TURN-01")?;

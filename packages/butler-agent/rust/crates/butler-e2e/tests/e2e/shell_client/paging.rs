@@ -4,21 +4,17 @@ use super::*;
 #[tokio::test]
 async fn live_pages_return_each_unmoved_chat_once() -> Result<(), TestError> {
     butler_e2e::gate!();
-    let listener = std::net::TcpListener::bind("127.0.0.1:0")?;
-    let clock = listener.local_addr()?.to_string();
-    drop(listener);
-    let s = Setup::new("SHELL-PAGES")?
+    let mut setup = Setup::new("SHELL-PAGES")?
         .data_folder_token()
         .access(Access::FullAccess)
         .env("BUTLER_APP_SERVER_PORT", "0")
-        .env("BUTLER_E2E_APP_CLOCK_ADDRESS", &clock)
         .synthetic(Script {
             rounds: 0,
             path_for: Box::new(|_| "unused".into()),
             final_text: "answer".into(),
-        })
-        .start()
-        .await?;
+        });
+    let clock = setup.clock_control()?;
+    let s = setup.start().await?;
     for title in ["one", "two", "three", "four", "five"] {
         assert_eq!(
             s.gw.post("/sessions", json!({"kind":"chat","title":title}))
