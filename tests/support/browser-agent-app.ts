@@ -70,7 +70,6 @@ export async function browserAgentApp(evidence: string, stubToolCall: (request: 
     })()`);
     const call = async <T>(op: string, input: unknown = {}) => page!.expression<T>(`window.butlerBrowser.call(${JSON.stringify(op)},${JSON.stringify(input)})`);
     const shot = async (name: string, preservePointer = false) => {
-      if (!smokeCapture) return;
       // An occluded Electron renderer can pause rAF; focus before awaiting paint.
       await main(`${module}('electron').app.focus({steal:true});${win}.show();${win}.focus();${win}.moveTop();${win}.webContents.focus()`);
       if (!preservePointer) await page!.movePointer(900, 24);
@@ -78,16 +77,22 @@ export async function browserAgentApp(evidence: string, stubToolCall: (request: 
       await page!.evaluate(() => new Promise<void>(done=>requestAnimationFrame(()=>requestAnimationFrame(()=>done()))));
       await main(`(async()=>{const browser=globalThis.browserAgentSubject;const tab=browser?.tabs.get(browser.activeId);if(tab?.url && tab.view && !tab.covered && !tab.dialog && !tab.view.webContents.isDestroyed() && tab.attached===${win})await tab.view.webContents.executeJavaScript("new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(()=>done(true))))")})()`);
       await page!.expression("Promise.all([...document.querySelectorAll('[data-test-class=browser-step-still] img')].map(img=>img.decode()))");
-      const facts=await main(`(async()=>{${preservePointer ? "" : `${module}('electron').app.focus({steal:true});${win}.show();${win}.focus();${win}.moveTop();`}const browser=globalThis.browserAgentSubject;const tab=browser?.tabs.get(browser.activeId);let nativePixels;if(tab?.url && tab.view && tab.attached===${win} && !tab.covered && !tab.dialog) {const image=await tab.view.webContents.capturePage(undefined,{stayHidden:true});const pixels=image.getBitmap();let blue=0;for(let n=0;n<pixels.length;n+=4)if(pixels[n]>180 && pixels[n+1]<150 && pixels[n+2]<120)blue++;nativePixels={size:image.getSize(),blue};process.getBuiltinModule('fs').writeFileSync(${JSON.stringify(join(evidence, `${name}-native.png`))},image.toPNG());}await ${win}.webContents.capturePage();return {nativePixels,focused:${win}.isFocused(),native:tab?.url && tab.view && tab.attached===${win} && !tab.covered && !tab.dialog?await tab.view.webContents.executeJavaScript("({text:document.body.innerText,scroll:[scrollX,scrollY],width:innerWidth,height:innerHeight})"):null,attached:tab?.attached===${win},covered:tab?.covered,nativeCovers:browser?.nativeCovers,bounds:tab?.bounds}})()`);
-      writeFileSync(join(evidence, `${name}-capture.json`), JSON.stringify(facts));
+      const facts=await main(`(async()=>{${preservePointer ? "" : `${module}('electron').app.focus({steal:true});${win}.show();${win}.focus();${win}.moveTop();`}const browser=globalThis.browserAgentSubject;const tab=browser?.tabs.get(browser.activeId);let nativePixels;if(tab?.url && tab.view && tab.attached===${win} && !tab.covered && !tab.dialog) {const image=await tab.view.webContents.capturePage(undefined,{stayHidden:true});const pixels=image.getBitmap();let blue=0;for(let n=0;n<pixels.length;n+=4)if(pixels[n]>180 && pixels[n+1]<150 && pixels[n+2]<120)blue++;nativePixels={size:image.getSize(),blue};${smokeCapture ? `process.getBuiltinModule('fs').writeFileSync(${JSON.stringify(join(evidence, `${name}-native.png`))},image.toPNG());` : ""}}await ${win}.webContents.capturePage();return {nativePixels,focused:${win}.isFocused(),native:tab?.url && tab.view && tab.attached===${win} && !tab.covered && !tab.dialog?await tab.view.webContents.executeJavaScript("({text:document.body.innerText,scroll:[scrollX,scrollY],width:innerWidth,height:innerHeight})"):null,attached:tab?.attached===${win},covered:tab?.covered,nativeCovers:browser?.nativeCovers,bounds:tab?.bounds}})()`);
+      if (smokeCapture) writeFileSync(join(evidence, `${name}-capture.json`), JSON.stringify(facts));
       const capture = process.env.BUTLER_WINDOW_CAPTURE_EXECUTABLE; assert.ok(capture);
       const source = await main<string>(`${win}.getMediaSourceId()`);
-      writeFileSync(join(evidence, `${name}-renderer.png`), await page!.screenshot());
-      const result = Bun.spawnSync([capture, source.split(":")[1]!, join(evidence, `${name}.png`)]);
-      assert.equal(result.exitCode, 0, result.stderr.toString());
-      const compositor=await main<{ blue:number }>(`(()=>{const t=globalThis.browserAgentSubject?.tabs.get(globalThis.browserAgentSubject.activeId);const png=${module}('electron').nativeImage.createFromPath(${JSON.stringify(join(evidence, `${name}.png`))});const size=png.getSize(),b=png.getBitmap(),bounds=t?.bounds,scale=size.width/${win}.getContentBounds().width;let blue=0;if(bounds)for(let y=Math.ceil(bounds.y*scale);y<(bounds.y+bounds.height)*scale;y++)for(let x=Math.ceil(bounds.x*scale);x<(bounds.x+bounds.width)*scale;x++){const n=(y*size.width+x)*4;if(b[n]>180 && b[n+1]<150 && b[n+2]<120)blue++}return {size,blue,attached:t?.attached===${win},covered:t?.covered,holder:t?.holder,bounds}})()`);
-      writeFileSync(join(evidence, `${name}-compositor.json`), JSON.stringify(compositor));
-      if ((facts as { nativePixels?:{ blue:number } }).nativePixels?.blue) assert.ok(compositor.blue>0, "native page is present in the complete App window screenshot");
+      if (smokeCapture) writeFileSync(join(evidence, `${name}-renderer.png`), await page!.screenshot());
+      const directory = smokeCapture ? evidence : mkdtempSync(join(tmpdir(), "butler-window-capture-"));
+      const windowPng = join(directory, `${name}.png`);
+      try {
+        const result = Bun.spawnSync([capture, source.split(":")[1]!, windowPng]);
+        assert.equal(result.exitCode, 0, result.stderr.toString());
+        const compositor=await main<{ blue:number }>(`(()=>{const t=globalThis.browserAgentSubject?.tabs.get(globalThis.browserAgentSubject.activeId);const png=${module}('electron').nativeImage.createFromPath(${JSON.stringify(windowPng)});const size=png.getSize(),b=png.getBitmap(),bounds=t?.bounds,scale=size.width/${win}.getContentBounds().width;let blue=0;if(bounds)for(let y=Math.ceil(bounds.y*scale);y<(bounds.y+bounds.height)*scale;y++)for(let x=Math.ceil(bounds.x*scale);x<(bounds.x+bounds.width)*scale;x++){const n=(y*size.width+x)*4;if(b[n]>180 && b[n+1]<150 && b[n+2]<120)blue++}return {size,blue,attached:t?.attached===${win},covered:t?.covered,holder:t?.holder,bounds}})()`);
+        if (smokeCapture) writeFileSync(join(evidence, `${name}-compositor.json`), JSON.stringify(compositor));
+        if ((facts as { nativePixels?:{ blue:number } }).nativePixels?.blue) assert.ok(compositor.blue>0, "native page is present in the complete App window screenshot");
+      } finally {
+        if (!smokeCapture) rmSync(directory, { recursive: true, force: true });
+      }
     };
     // Two-frame sample (timers stand in for frames while the page is hidden). Scroll-driven animations follow the
     // scroll position and never finish; only timed motion counts as moving.

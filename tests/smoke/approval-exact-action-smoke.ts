@@ -77,7 +77,7 @@ try {
     return route.fulfill({ json: { ok: true, data } });
   });
   for (const width of captureCells([1280, 390])) for (const theme of captureCells(["light", "dark"])) {
-    for (const background of captureCells(["plain", "wallpaper"])) for (const completed of captureCells([false, true])) {
+    for (const background of captureCells(["plain", "wallpaper"])) for (const completed of [false, true]) {
       for (const item of cases) {
         if (process.env.BUTLER_APPROVAL_EXACT_CASE !== cellKey(width, theme, background, completed, item.tool)) continue;
         const view = sessionView(item);

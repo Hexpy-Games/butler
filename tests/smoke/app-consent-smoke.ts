@@ -8,7 +8,7 @@ import { assertFirstRunContrast, assertFirstRunLayout } from "../support/first-r
 import { firstRunCopy } from "../../packages/butler-app/client/ui/src/app/firstRunSetup.ts";
 
 const matrix = [...captureCells([320, 375, 768, 1280, 1440]).flatMap(width =>
-  ["ko", "en"].flatMap(language => ["light", "dark"].flatMap(theme =>
+  captureCells(["ko", "en"]).flatMap(language => captureCells(["light", "dark"]).flatMap(theme =>
     ["fresh", "renewal"].map(mode => `${width}-${language}-${theme}-${mode}`)))), "vault-update"];
 if (await runSmokeCases(matrix, "BUTLER_CONSENT_CASE", import.meta.path)) process.exit(0);
 
