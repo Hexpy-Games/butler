@@ -44,7 +44,7 @@ export async function assertTaskGraphIdle(page: Page, data: string) {
   } finally { for (const db of pins) { db.run("ROLLBACK"); db.close(); } }
 }
 
-export async function assertTaskGraphClocks(page: Page, running: number) {
+export async function assertTaskGraphClocks(page: Page, running: number, graphName: string) {
   const count = () => page.evaluate(() => (window as unknown as { __graphActivity: { ticks: number } }).__graphActivity.ticks);
   const card = page.locator('[data-test-class="task-graph-card"][data-task-status="running"]').first();
   const before = await card.getAttribute("aria-label");
@@ -53,12 +53,13 @@ export async function assertTaskGraphClocks(page: Page, running: number) {
   const ticks = await count() - start;
   assert(ticks >= running * 2 && ticks <= running * 3, "one 1Hz clock per running graph");
   assert.notEqual(await card.getAttribute("aria-label"), before, "running elapsed time advances");
-  await page.getByRole("button", { name: "Summary", exact: true }).click();
+  await page.keyboard.press("Escape");
+  await page.getByRole("dialog", { name: graphName, exact: true }).waitFor({ state: "hidden" });
   const hidden = await count();
   await page.waitForTimeout(2200);
-  assert.equal(await count(), hidden, "a hidden task tab kept its graph clocks");
-  assert.equal(await page.locator('[data-test-class="task-graph-card"]').count(), 0, "Summary still has no graph");
-  await page.getByRole("button", { name: "Tasks", exact: true }).click();
+  assert.equal(await count(), hidden, "a closed task graph kept its clocks");
+  assert.equal(await page.locator('[data-test-class="task-graph-card"]').count(), 0, "a closed task graph left its cards");
+  await page.getByRole("button", { name: graphName, exact: true }).click();
   await page.locator('[data-test-class="task-graph-card"]').first().waitFor();
   console.log(JSON.stringify({ clockMs: 2200, runningGraphs: running, ticks, hiddenTicks: 0 }));
 }

@@ -51,7 +51,9 @@ try {
           await page.goto(server.url);
           const graphName = language === "ko" ? "작업 그래프" : "Task graph";
           await page.getByRole("button", { name: graphName, exact: true }).click();
-          await page.getByRole("dialog", { name: graphName, exact: true }).waitFor();
+          const graphDialog = page.getByRole("dialog", { name: graphName, exact: true });
+          await graphDialog.waitFor();
+          await graphDialog.evaluate(el => Promise.all(el.getAnimations().map(animation => animation.finished)));
           if (baseline) {
             if (output) await page.screenshot({ path: `${output}/before-${states.length}-${width}-${theme}-${language}.png`, animations: "disabled" });
             continue;
@@ -87,12 +89,12 @@ try {
           }
           // The shared Spinner is exempt from reduced motion and keeps turning; the
           // activity ring rests, and no other graph animation may rotate or move geometry.
-          assert(await page.locator('[data-test-class="task-graph-section"]').evaluate(el =>
+          assert(await groups.evaluateAll(elements => elements.every(el =>
             [...el.querySelectorAll('[data-activity="running"]')].every(card => getComputedStyle(card, "::after").animationIterationCount === "0") &&
             el.getAnimations({ subtree: true }).filter(a => a.playState === "running" &&
               !((a.effect as KeyframeEffect).target as Element | null)?.closest('[data-slot="spinner"]')).every(a =>
-              (a.effect as KeyframeEffect).getKeyframes().every(frame => !("transform" in frame)))), "reduced motion kept a graph ring or geometry moving");
-          if (width === 1280 && tasks > 1) await verifyGraphFades(page);
+              (a.effect as KeyframeEffect).getKeyframes().every(frame => !("transform" in frame))))), "reduced motion kept a graph ring or geometry moving");
+          if (width === 1280 && tasks === 16) await verifyGraphFades(page);
           const selected = page.locator('[data-test-class="task-graph-card"][aria-pressed="true"]');
           const orderedGraphs = ordered.map(graph => snapshots.find(snapshot => snapshot.graph_id === graph.graph_id)!);
           let candidates = expectedDefaultCandidates(orderedGraphs);
@@ -138,12 +140,13 @@ try {
             await page.keyboard.press("Escape");
           } else assert.equal(await dialog.count(), 0);
           const tile = page.locator('[data-test-class="task-graph-detail"]').getByRole("button", { name: language === "ko" ? "작업 문서" : "Task document", exact: true });
-          const documentRequest = page.waitForRequest(request => new URL(request.url()).pathname === `/tasks/${encodeURIComponent(selectedId!)}/document`);
+          const documentResponse = page.waitForResponse(response => new URL(response.url()).pathname === `/tasks/${encodeURIComponent(selectedId!)}/document`);
           await tile.click();
-          await documentRequest;
-          await page.getByRole("dialog").waitFor();
-          assert(!/\bWork\b|Steward|스튜어드|위임|delegate_to_/u.test(await page.getByRole("dialog").innerText()));
-          await page.getByRole("dialog").getByRole("heading", { name: language === "ko" ? "목표" : "Goal", exact: true }).waitFor();
+          const { title: documentTitle } = await (await documentResponse).json() as { title: string };
+          const documentDialog = page.getByRole("dialog", { name: documentTitle, exact: true });
+          await documentDialog.waitFor();
+          assert(!/\bWork\b|Steward|스튜어드|위임|delegate_to_/u.test(await documentDialog.innerText()));
+          await documentDialog.getByRole("heading", { name: language === "ko" ? "목표" : "Goal", exact: true }).waitFor();
           if (output) await page.screenshot({ path: `${output}/document-${states.length}-${width}-${theme}-${language}.png` });
           await page.keyboard.press("Escape");
           const explicitSelection = await verifyPendingSelection(page, open[0]!);
@@ -155,8 +158,8 @@ try {
             await group.locator('[aria-expanded="false"]').click();
             assert.equal(await group.getAttribute("data-open"), "true");
           }
-          assert(!/\bWork\b|Steward|스튜어드|위임|delegate_to_/u.test(await page.locator('[data-test-class="task-graph-section"]').innerText()));
-          if (matrix && width === 1280 && theme === "light" && language === "en") await assertTaskGraphClocks(page, snapshots.filter(g => g.counts.running > 0).length);
+          assert(!/\bWork\b|Steward|스튜어드|위임|delegate_to_/u.test(await graphDialog.innerText()));
+          if (matrix && width === 1280 && theme === "light" && language === "en") await assertTaskGraphClocks(page, snapshots.filter(g => g.counts.running > 0).length, graphName);
           if (width === 390 && theme === "dark" && language === "en") {
             await verifyAttemptHistory(page, open[0]!);
             if (explicitSelection) await page.locator(`[data-task-id="${explicitSelection}"]`).click();
