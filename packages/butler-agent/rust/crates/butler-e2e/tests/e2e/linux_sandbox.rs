@@ -275,9 +275,10 @@ async fn admission(abi_cap: Option<u32>) -> Result<(), HarnessError> {
             assert_eq!(turn_state(&turn), "waiting_for_form", "{turn}");
             let cards = s.gw.approval_requests(&chat).await?;
             assert_eq!(cards.len(), 1);
-            assert_eq!(
-                cards[0]["approval"]["command_access"],
-                "read_only_unisolated"
+            assert!(
+                cards[0]["approval"]["command_access"].is_null(),
+                "{}",
+                cards[0]
             );
             let reference = cards[0]["request_ref"].as_str().unwrap();
             s.gw.post(
