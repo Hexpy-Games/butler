@@ -50,7 +50,14 @@ async fn deleg_use_06_conversation_and_subtasks_add_up() -> Result<(), HarnessEr
     loop {
         let view = s.gw.get("/session-view?session_id=general").await?;
         let data = view.data();
-        if data["active_turn"].is_null()
+        // A finished subtask wakes the chat for a follow-up answer; count that call too.
+        let answered = s.gw.messages("general").await?.iter().any(|message| {
+            message["role"] == "assistant"
+                && message["status"] == "delivered"
+                && message["text"] == "Verified evidence."
+        });
+        if answered
+            && data["active_turn"].is_null()
             && data["latest_turn"]["state"] == "delivered"
             && data["steward_children"]
                 .as_array()
