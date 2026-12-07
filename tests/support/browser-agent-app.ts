@@ -57,6 +57,7 @@ export async function browserAgentApp(evidence: string, stubToolCall: (request: 
     page = await electronPage(debug);
     await main(`${win}.setContentSize(1440,900)`);
     await main(`(() => { ${win}.show();${win}.focus();${win}.webContents.focus(); })()`);
+    await main(`${win}.setContentSize(1440,900)`);
     const versions = await main<Record<string, string>>("process.versions");
     assert.equal(versions.electron, "44.5.1");
     writeFileSync(join(evidence, "electron-versions.json"), JSON.stringify(versions, null, 2));

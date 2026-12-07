@@ -112,6 +112,7 @@ function assertNoBlank(run: MotionRun, label: string, painted: "page" | "green" 
 const facts: Record<string, unknown> = {};
 try {
   await app.gateway.api("/settings", { method: "PATCH", body: JSON.stringify({ language: "en", appearance_theme: "light", reduce_motion: false }) });
+  await app.page.emulateMedia([{ name: "prefers-reduced-motion", value: "no-preference" }]);
   await app.page.reload(); await shellReady(app, "en");
   await app.click(getAppCopy("en-US").space.general);
   for (let turn = 0; turn < 8; turn++) {
