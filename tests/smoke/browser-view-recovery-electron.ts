@@ -34,7 +34,7 @@ try {
   const tab = `globalThis.browserAgentSubject.tabs.get(${JSON.stringify(id)})`;
   await waitBrowser(() => app.main(`${tab}.status==='idle' && ${tab}.view.webContents.getTitle()==='Recovery fixture'`), "fixture loaded");
   await nativeAligned(app);
-  if (smokeCapture && process.env.BUTLER_WINDOW_CAPTURE_EXECUTABLE) await app.shot("browser");
+  if (process.env.BUTLER_WINDOW_CAPTURE_EXECUTABLE) await app.shot("browser");
   if (smokeCapture) writeFileSync(join(evidence, "browser-renderer.png"), await app.page.screenshot());
   if (smokeCapture) await app.main(`(async()=>{const image=await ${tab}.view.webContents.capturePage();process.getBuiltinModule('fs').writeFileSync(${JSON.stringify(join(evidence, "browser-native.png"))},image.toPNG())})()`);
   const facts: Record<string, unknown> = {};
@@ -93,7 +93,7 @@ try {
   await nativeAligned(app);
   for (const sequence of ["background-cover", "minimize", "hide", "move", "detached", "pane"]) {
     if (sequence === "pane") {
-      if (smokeCapture && process.env.BUTLER_WINDOW_CAPTURE_EXECUTABLE) await app.shot("pane");
+      if (process.env.BUTLER_WINDOW_CAPTURE_EXECUTABLE) await app.shot("pane");
       await app.call("move", { tabId: id, toGroupId: "conversation:general", index: 0 });
       await app.page.clickText(getAppCopy("en-US").space.general, '[data-test-class="app-sidebar"] button, [data-test-class="app-sidebar"] [role="button"]');
       await togglePane(app, true); await app.call("activate", { id });
