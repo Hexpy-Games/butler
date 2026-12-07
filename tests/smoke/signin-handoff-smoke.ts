@@ -243,7 +243,7 @@ try {
   assert.ok(!leaked, "canary leaked");
   console.log(JSON.stringify({ ok: true, screenshots: shots.length, bridge: bridgeCalls.map(c => c.op), hostOps: [...new Set(hostOps)], modelCalls: server.stubModelCalls.length }));
 } catch (error) {
-  if (smokeCapture) for (const [index, page] of [...pages, ...browser.contexts().flatMap(context => context.pages())].entries()) await page.screenshot({ path: join(evidence, `failure-${index}.png`) }).catch(() => {});
+  for (const [index, page] of [...pages, ...browser.contexts().flatMap(context => context.pages())].entries()) await page.screenshot({ path: join(evidence, `failure-${index}.png`) }).catch(() => {});
   throw error;
 } finally {
   writeFileSync(join(evidence, "agent.log"), server.diagnostics());

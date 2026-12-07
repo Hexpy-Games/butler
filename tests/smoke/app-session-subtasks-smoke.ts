@@ -47,10 +47,8 @@ try {
   assert.deepEqual(errors, [], "no page errors");
   console.log(JSON.stringify({ ok: true, ...results }));
 } catch (error) {
-  if (smokeCapture) {
-    const pages = browser.contexts().flatMap(context => context.pages());
-    for (const [index, page] of pages.entries()) await page.screenshot({ path: name(`failure-${index}`) }).catch(() => undefined);
-  }
+  const pages = browser.contexts().flatMap(context => context.pages());
+  for (const [index, page] of pages.entries()) await page.screenshot({ path: name(`failure-${index}`) }).catch(() => undefined);
   throw error;
 } finally {
   await browser.close();
@@ -241,6 +239,7 @@ async function verifyStopPaused(page: Page, replay: SubtaskReplay) {
   const dialog = page.locator('[data-test-class="steward-observer-dialog"]');
   await dialog.waitFor();
   const footer = dialog.locator('[data-slot="dialog-footer"]');
+  await footer.getByRole("button", { name: text.resume, exact: true }).waitFor();
   assert.deepEqual(await footer.locator("button").evaluateAll(buttons => buttons.map(button => button.textContent?.trim())), [text.stop, text.resume]);
   await shot(dialog, "observer-paused");
   const resumed = replay.resumed.length;

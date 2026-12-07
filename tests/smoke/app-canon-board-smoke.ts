@@ -134,7 +134,7 @@ try {
         flows: width === 390 && theme === "dark" && wallpaper ? "create,move,status,live-update,conflict,plan-create,plan-edit,pointer-reorder,pointer-status,detail-plan,keyboard" : "visual",
         stubModelCalls: server.stubModelCalls.length }));
     } catch (error) {
-      if (page) { console.log("CASE_FAILURE", await page.locator("body").innerText()); if (smokeCapture) await page.screenshot({ path: join(shots, `${cell}-failure.png`) }); }
+      if (page) { console.log("CASE_FAILURE", await page.locator("body").innerText()); await page.screenshot({ path: join(shots, `${cell}-failure.png`) }); }
       contextFailure = error;
     }
     finally { await closeCase(page, context, contextFailure); }

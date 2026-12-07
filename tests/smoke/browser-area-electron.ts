@@ -315,6 +315,7 @@ try {
     assert.equal(await main<number>(nativeCount), 0, "new tab has no attached native document");
     await shot(page, `${locale}-${theme}-empty`);
   }
+  await gateway.api("/settings", { method: "PATCH", body: JSON.stringify({ language: "en", appearance_theme: "light" }) });
   await populatedNewTab(page, gateway, [
     { url: new URL("/first", fixture.url).href, title: "Fixture" },
     { url: new URL("/second", fixture.url).href, title: "Second" },

@@ -333,7 +333,7 @@ async function language(language: Language, fixtures: FixtureFile[]) {
     await skippedAndMissing(app, language, copy.conversation.attachmentUnavailable, modelSawSkip, capture);
     await revokedLinks(app, cdp, language);
   } catch (error) {
-    if (smokeCapture) writeFileSync(join(evidence, `${language}-failure.png`), await app.page.screenshot());
+    writeFileSync(join(evidence, `${language}-failure.png`), await app.page.screenshot());
     throw error;
   } finally { cdp.close(); await app.stop(); }
 }

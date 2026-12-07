@@ -391,7 +391,7 @@ async function electronChecks(fixtures: FixtureFile[]) {
     }
     await assertSandboxedTab(app, src, `http://127.0.0.1:${plain.port}/`);
   } catch (error) {
-    if (smokeCapture) writeFileSync(join(evidence, "failure.png"), await app.page.screenshot());
+    writeFileSync(join(evidence, "failure.png"), await app.page.screenshot());
     throw error;
   } finally { await app.stop(); void plain.stop(true); }
 }

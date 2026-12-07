@@ -309,7 +309,7 @@ try {
   console.log(JSON.stringify({ ok: true, stage, screenshots: captures.length, modelCalls: 0 }));
 } catch (error) {
   if (app) {
-    if (smokeCapture) await app.page.screenshot({ path: join(output, stage, `${cell}-failure.png`) }).catch(() => {});
+    await app.page.screenshot({ path: join(output, stage, `${cell}-failure.png`) }).catch(() => {});
     const screen = await app.page.evaluate(() => ({ url: location.href, language: document.documentElement.lang,
       wizard: document.querySelector("[data-first-run-screen]")?.getAttribute("data-first-run-screen"),
       buttons: [...document.querySelectorAll("button")].map(button => button.getAttribute("aria-label") ?? button.textContent) }));

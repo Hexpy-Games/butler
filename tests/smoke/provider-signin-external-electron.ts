@@ -191,7 +191,7 @@ try {
   console.log(JSON.stringify({ ok: true, facts, modelCalls: 0 }));
 } catch (error) {
   if (app) {
-    if (smokeCapture) await app.page.screenshot({ path: join(evidence, "failure.png") }).catch(() => {});
+    await app.page.screenshot({ path: join(evidence, "failure.png") }).catch(() => {});
     writeFileSync(join(evidence, "failure.json"), JSON.stringify({ error: String(error), facts, screen: await app.page.locator("body").innerText().catch(() => "closed") }, null, 2));
   }
   throw error;

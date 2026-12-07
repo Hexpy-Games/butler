@@ -1,5 +1,5 @@
 // test-category: race
-import { captureCells, smokeCapture } from "../support/smoke-capture.ts";
+import { captureCells } from "../support/smoke-capture.ts";
 import { strict as assert } from "node:assert";
 import { mkdirSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
@@ -54,7 +54,7 @@ try {
     console.log(JSON.stringify({ result: "ASSERTIONS_PASS", case: cell, coverage: before ? "baseline" : "TG-07", flows: !before && cell === "1440-light-plain" ? "TG-01,TG-02,TG-03,TG-04,TG-05,CAS,deleted-tag,picker-row-manage,filter-manage" : "visual", screenshots: before ? 16 : 17, directory: shots }));
   } catch (error) {
     console.log("CASE_FAILURE", await page.locator("body").innerText());
-    if (smokeCapture) await page.screenshot({ path: join(shots, `${before ? "before" : "after"}-${cell}-failure.png`) });
+    await page.screenshot({ path: join(shots, `${before ? "before" : "after"}-${cell}-failure.png`) });
     throw error;
   } finally {
     try { await page.close(); } catch (error) { cleanupErrors.push(error); }

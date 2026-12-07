@@ -97,7 +97,7 @@ async function open(page: Page, width: number, theme: string) {
   try { await page.locator('[data-answer-block="quote"]').first().waitFor(); }
   catch (error) {
     writeFileSync(join(evidence, `${stage}-failure.txt`), JSON.stringify({ errors, body: await page.locator("body").innerText() }));
-    if (smokeCapture) await page.screenshot({ animations: "disabled", path: join(evidence, `${stage}-failure.png`) });
+    await page.screenshot({ animations: "disabled", path: join(evidence, `${stage}-failure.png`) });
     throw error;
   }
   await page.evaluate(() => document.fonts.ready);
@@ -122,7 +122,7 @@ async function menu(page: Page) {
       frame: document.querySelector('[data-answer-path="/blocks/0/blocks/0"]')?.outerHTML,
       body: document.body.innerText,
     })), null, 2));
-    if (smokeCapture) await page.screenshot({ animations: "disabled", path: join(evidence, "menu-failure.png") });
+    await page.screenshot({ animations: "disabled", path: join(evidence, "menu-failure.png") });
     throw error;
   }
 }
@@ -253,7 +253,7 @@ async function touch() {
         menus: [...document.querySelectorAll('[role="menu"]')].map(node => node.outerHTML),
         frames: [...document.querySelectorAll('[data-answer-path]')].map(node => ({ path: node.getAttribute("data-answer-path"), state: node.getAttribute("data-state") })),
       })), null, 2));
-      if (smokeCapture) await page.screenshot({ path: join(evidence, "touch-failure.png") });
+      await page.screenshot({ path: join(evidence, "touch-failure.png") });
       throw error;
     }
     await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });

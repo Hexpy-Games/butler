@@ -232,18 +232,20 @@ try {
   try {
     const context = await browser.newContext({ viewport: { width: 390, height: 844 } }); await app.gateway.signIn(context);
     const phone = await context.newPage();
+    let allowOnce = "";
     for (const locale of captureCells(["ko", "en"])) for (const theme of captureCells(["light", "dark"])) {
       await app.gateway.api("/settings", { method: "PATCH", body: JSON.stringify({ language: locale, appearance_theme: theme }) });
       await phone.goto(app.gateway.url);
       await phone.getByRole("button", { name: locale === "ko" ? "사이드바 보기" : "Show sidebar", exact: true }).click();
       await phone.getByRole("button", { name: getAppCopy(appLocaleFromLanguage(locale)).space.general, exact: true }).click();
-      await phone.getByRole("button", { name: locale === "ko" ? "이번만 허용" : "Allow once", exact: true }).waitFor();
+      allowOnce = locale === "ko" ? "이번만 허용" : "Allow once";
+      await phone.getByRole("button", { name: allowOnce, exact: true }).waitFor();
       assert.ok((await phone.locator('[data-test-class="composer-authority-decision"]').innerText()).includes("Continue?"));
       assertApprovalLayout(await phone.evaluate(approvalLayout));
       assert.equal(await phone.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
       if (smokeCapture) await phone.screenshot({ path: join(evidence, `${locale}-${theme}-390-agent-confirm-approval.png`) });
     }
-    await phone.getByRole("button", { name: "Allow once", exact: true }).click(); await delivered();
+    await phone.getByRole("button", { name: allowOnce, exact: true }).click(); await delivered();
     assert.equal(await app.main(`${contents(agent.id)}.executeJavaScript("window.clicks")`), 1, "approval resumes without replay");
   } finally { await browser.close(); }
   // A page dialog on Butler's tab can always be answered in the pane; the answer reaches the next tool result.

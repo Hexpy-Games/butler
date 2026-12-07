@@ -369,6 +369,6 @@ try {
   }
   if (missingOutput) console.log({ missingOutputNowReadable: await server.api(missingOutput).then(() => true, () => false) });
   const failed = browser?.contexts()[0]?.pages()[0];
-  if (smokeCapture && failed) await failed.screenshot({ path: join(output!, `failure-${before ? "before" : "after"}-${theme}.png`) }).catch(() => {});
+  if (failed) await failed.screenshot({ path: join(output!, `failure-${before ? "before" : "after"}-${theme}.png`) }).catch(() => {});
   throw error;
 } finally { provider.release(); await browser?.close(); await vite?.close(); await server.stop(); provider.server.stop(true); }

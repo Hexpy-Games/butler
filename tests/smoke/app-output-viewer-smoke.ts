@@ -206,7 +206,7 @@ async function electronClient(server: NativeAppServerHandle, language: string) {
   } catch (error) {
     if (page) {
       console.log(await page.expression("document.body.innerText"));
-      if (smokeCapture && screenshots) writeFileSync(join(screenshots, `failed-electron-${language}.png`), await page.screenshot());
+      if (screenshots) writeFileSync(join(screenshots, `failed-electron-${language}.png`), await page.screenshot());
     }
     throw error;
   } finally {

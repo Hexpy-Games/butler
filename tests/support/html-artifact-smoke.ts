@@ -69,7 +69,7 @@ export async function htmlArtifactSmoke(server: NativeAppServerHandle, browser: 
       assert.equal(await fetch(frame.url().replace(/\/__o\/[^/]+\//, "/__o/invalid/")).then(r => r.status), 403);
     }
   } catch (error) {
-    if (smokeCapture && evidence) await page.screenshot({ path: join(evidence, `${baseline ? "before" : "after"}-failure.png`) }).catch(() => {});
+    if (evidence) await page.screenshot({ path: join(evidence, `${baseline ? "before" : "after"}-failure.png`) }).catch(() => {});
     if (evidence) writeFileSync(join(evidence, "html-failure.txt"), await page.locator("body").innerText().catch(() => "unavailable"));
     throw error;
   } finally { await page.close(); }

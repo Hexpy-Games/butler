@@ -260,7 +260,7 @@ try {
     assert.equal(errors.length,0,errors.join("\n"));
     console.log(JSON.stringify({ result: "PASS", cell: process.env.BUTLER_CANON_MCP_CASE, before, trustEvent: !before, startupPending: !before, allow: !before, activityPaging: !before, proposalApplyDeny: !before, agent: !before, revokeDelete: !before, clipped: 0 }));
   } catch (error) {
-    if (smokeCapture) await failedPage?.screenshot({ path: join(shots, `failure-${process.env.BUTLER_CANON_MCP_CASE}.png`) });
+    await failedPage?.screenshot({ path: join(shots, `failure-${process.env.BUTLER_CANON_MCP_CASE}.png`) });
     throw error;
   } finally { delayedRevoke?.release(); await context.close(); }
 } finally { await browser?.close(); await server.stop(); }
