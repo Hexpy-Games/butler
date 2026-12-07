@@ -89,11 +89,11 @@ try {
           }
           // The shared Spinner is exempt from reduced motion and keeps turning; the
           // activity ring rests, and no other graph animation may rotate or move geometry.
-          assert(await groups.evaluateAll(elements => elements.every(el =>
+          assert(await graphDialog.evaluate(el =>
             [...el.querySelectorAll('[data-activity="running"]')].every(card => getComputedStyle(card, "::after").animationIterationCount === "0") &&
             el.getAnimations({ subtree: true }).filter(a => a.playState === "running" &&
               !((a.effect as KeyframeEffect).target as Element | null)?.closest('[data-slot="spinner"]')).every(a =>
-              (a.effect as KeyframeEffect).getKeyframes().every(frame => !("transform" in frame))))), "reduced motion kept a graph ring or geometry moving");
+              (a.effect as KeyframeEffect).getKeyframes().every(frame => !("transform" in frame)))), "reduced motion kept a graph ring or geometry moving");
           if (width === 1280 && tasks === 16) await verifyGraphFades(page);
           const selected = page.locator('[data-test-class="task-graph-card"][aria-pressed="true"]');
           const orderedGraphs = ordered.map(graph => snapshots.find(snapshot => snapshot.graph_id === graph.graph_id)!);
