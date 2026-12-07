@@ -1,3 +1,4 @@
+import { captureCells, smokeCapture } from "../support/smoke-capture.ts";
 import { launchSmokeBrowser, runSmokeCases } from "../support/smoke-browser.ts";
 import { mkdirSync } from "node:fs";
 import { resolve } from "node:path";
@@ -6,8 +7,8 @@ import { createNativeAppServer } from "../support/native-app-server.ts";
 import { assertFirstRunContrast, assertFirstRunLayout } from "../support/first-run-visual.ts";
 import { firstRunCopy } from "../../packages/butler-app/client/ui/src/app/firstRunSetup.ts";
 
-const matrix = [...[320, 375, 768, 1280, 1440].flatMap(width =>
-  ["ko", "en"].flatMap(language => ["light", "dark"].flatMap(theme =>
+const matrix = [...captureCells([320, 375, 768, 1280, 1440]).flatMap(width =>
+  captureCells(["ko", "en"]).flatMap(language => captureCells(["light", "dark"]).flatMap(theme =>
     ["fresh", "renewal"].map(mode => `${width}-${language}-${theme}-${mode}`)))), "vault-update"];
 if (await runSmokeCases(matrix, "BUTLER_CONSENT_CASE", import.meta.path)) process.exit(0);
 
@@ -44,7 +45,7 @@ async function verifyConsent(page: Page, language: "ko" | "en", label: string) {
     const style = getComputedStyle(node);
     return style.outlineStyle === "none" && style.boxShadow === "none";
   }), "programmatic heading focus has no ring");
-  await page.screenshot({ path: resolve(screenshots, `${label}-consent.png`) });
+  if (smokeCapture) await page.screenshot({ path: resolve(screenshots, `${label}-consent.png`) });
   await page.keyboard.press("Tab");
   assert(await page.getByRole("link", { name: copy.consentProviderLink }).evaluate((node) => node === document.activeElement), "provider link follows heading");
   assert(await page.getByRole("link", { name: copy.consentProviderLink }).evaluate((node) => node.scrollWidth <= node.clientWidth), "provider link text is not clipped");
@@ -57,7 +58,7 @@ async function verifyConsent(page: Page, language: "ko" | "en", label: string) {
   assert(await page.getByRole("button", { name: copy.decline, exact: true }).evaluate((node) => node === document.activeElement), "Decline follows link");
   await page.keyboard.press("Tab");
   assert(await page.getByRole("button", { name: copy.agree, exact: true }).evaluate((node) => node === document.activeElement), "Agree follows Decline");
-  await page.screenshot({ path: resolve(screenshots, `${label}-actions.png`) });
+  if (smokeCapture) await page.screenshot({ path: resolve(screenshots, `${label}-actions.png`) });
   for (const item of copy.consentItems) assert(await page.getByText(item.body, { exact: true }).count() === 1, "complete consent copy");
 }
 
@@ -129,7 +130,7 @@ async function runCase(width: number, language: "ko" | "en", theme: "light" | "d
     assert(await page.locator("[data-setup-rows]").count() === 1, "intro action rows");
     assert(await page.locator("#first-run-start").evaluate((node) =>
       node !== document.activeElement && !node.matches(":focus-visible")), "fresh Start is not focused");
-    await page.screenshot({ path: resolve(screenshots, `${label}-welcome.png`) });
+    if (smokeCapture) await page.screenshot({ path: resolve(screenshots, `${label}-welcome.png`) });
     await verifyWelcome(page, copy);
     await page.locator("#first-run-start").focus();
     await page.keyboard.press("Enter");
@@ -176,9 +177,9 @@ async function runVaultUpdate() {
 
 try {
   let cases = 0;
-  for (const width of [320, 375, 768, 1280, 1440]) {
-    for (const language of ["ko", "en"] as const) {
-      for (const theme of ["light", "dark"] as const) {
+  for (const width of captureCells([320, 375, 768, 1280, 1440])) {
+    for (const language of captureCells(["ko", "en"] as const)) {
+      for (const theme of captureCells(["light", "dark"] as const)) {
         for (const renewal of [false, true]) {
           if (process.env.BUTLER_CONSENT_CASE && process.env.BUTLER_CONSENT_CASE !== `${width}-${language}-${theme}-${renewal ? "renewal" : "fresh"}`) continue;
           await runCase(width, language, theme, renewal);

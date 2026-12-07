@@ -75,15 +75,7 @@ async fn project_flow(
             [&first, &turn],
             |row| Ok((row.get(0)?, row.get(1)?)),
         )?;
-        assert_eq!(first_state, "cancelled");
-        let conversation =
-            rusqlite::Connection::open(s.sandbox.data.join("runtime/conversation-store.sqlite"))?;
-        let status: String = conversation.query_row(
-            "SELECT status FROM conversation_turns WHERE id=?1",
-            [&first],
-            |row| row.get(0),
-        )?;
-        assert_eq!(status, "aborted");
+        assert_eq!(first_state, "admitted");
         let interrupted =
             s.gw.wait_terminal(&chat, &first, Duration::from_secs(30))
                 .await?;

@@ -1,5 +1,6 @@
 // test-category: race
 // Real library click/menu handlers and shared viewer, offline gateway; no native agent or model calls.
+import { captureCells, smokeCapture } from "../support/smoke-capture.ts";
 import { getAppCopy } from "../../packages/butler-i18n/src/index";
 import { auditTabOrder } from "../support/focus-ring-clipping";
 import assert from "node:assert/strict";
@@ -10,7 +11,7 @@ import { installSessionBrowser } from "../support/session-info-fixtures";
 import { DRAWER_SESSION, drawerDoc, drawerFiles, drawerOutput, installDrawerGateway } from "../support/drawer-viewer-fixtures";
 import { launchSmokeBrowser, runSmokeCases } from "../support/smoke-browser";
 
-const cases = ["light", "dark"];
+const cases = captureCells(["light", "dark"]);
 if (await runSmokeCases(cases, "BUTLER_DRAWER_CASE", import.meta.path, { isolate: true })) process.exit(0);
 const theme = process.env.BUTLER_DRAWER_CASE!;
 const shots = process.env.BUTLER_SMOKE_SCREENSHOTS;
@@ -54,7 +55,7 @@ try {
     }
     await closeViewer(page);
   }
-  for (const width of [1800, 390]) {
+  for (const width of captureCells([1800, 390])) {
     await page.setViewportSize({ width, height: 960 });
     await page.locator(`[data-library-item="${drawerFiles[0]!.id}"]`).getByText(drawerFiles[0]!.title, { exact: true }).click();
     await viewer.locator("h1").waitFor();
@@ -138,7 +139,7 @@ async function assertDrawer(page: Page) {
   assert.equal(await page.locator('[data-test-class~="conversation"]').count(), 0, "does not switch to a session");
 }
 async function capture(page: Page, name: string) {
-  if (shots) await page.screenshot({ path: join(shots, `${theme}-${name}.png`), animations: "disabled" });
+  if (smokeCapture && shots) await page.screenshot({ path: join(shots, `${theme}-${name}.png`), animations: "disabled" });
 }
 
 async function closeViewer(page: Page) {

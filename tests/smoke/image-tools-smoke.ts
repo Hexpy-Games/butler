@@ -1,4 +1,5 @@
 // Real gateway, scripted chat and fake image provider: no live model calls.
+import { captureCells, smokeCapture } from "../support/smoke-capture.ts";
 import { watchLeavingPane } from "../support/split-motion-frames.ts";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
@@ -11,7 +12,7 @@ import { auditTabOrder } from "../support/focus-ring-clipping";
 import { verifyImageToolsElectron } from "../support/image-tools-electron";
 import { startImageProvider } from "../support/image-provider";
 
-if (await runSmokeCases(["light", "dark"], "BUTLER_IMAGE_TOOLS_CASE", import.meta.path, { isolate: true })) {
+if (await runSmokeCases(captureCells(["light", "dark"]), "BUTLER_IMAGE_TOOLS_CASE", import.meta.path, { isolate: true })) {
   console.log(`Screenshots: ${process.env.BUTLER_IMAGE_TOOLS_SHOTS}`); process.exit(0);
 }
 const theme = process.env.BUTLER_IMAGE_TOOLS_CASE ?? "light";
@@ -48,9 +49,10 @@ async function capture(page: Page, name: string) {
   });
   await page.waitForFunction(() => !document.getAnimations().some(animation => animation.playState === "running" && animation.timeline instanceof DocumentTimeline
     && animation.effect?.getComputedTiming().iterations !== Infinity));
-  await page.screenshot({ path: join(output!, `${before ? "before" : "after"}-${theme}-${name}.png`) });
+  if (smokeCapture) await page.screenshot({ path: join(output!, `${before ? "before" : "after"}-${theme}-${name}.png`) });
 }
 async function captureResponsive(page: Page, name: string) {
+  if (!smokeCapture) return;
   await capture(page, `${name}-1280`);
   await page.setViewportSize({ width: 390, height: 844 });
   await capture(page, `${name}-390`);
@@ -367,6 +369,6 @@ try {
   }
   if (missingOutput) console.log({ missingOutputNowReadable: await server.api(missingOutput).then(() => true, () => false) });
   const failed = browser?.contexts()[0]?.pages()[0];
-  if (failed) await failed.screenshot({ path: join(output!, `failure-${before ? "before" : "after"}-${theme}.png`) }).catch(() => {});
+  if (smokeCapture && failed) await failed.screenshot({ path: join(output!, `failure-${before ? "before" : "after"}-${theme}.png`) }).catch(() => {});
   throw error;
 } finally { provider.release(); await browser?.close(); await vite?.close(); await server.stop(); provider.server.stop(true); }

@@ -1,5 +1,6 @@
 // test-category: race
 // Real built App and preload, with gateway transport stubbed like app-chats-initiated-smoke.
+import { captureCells, smokeCapture } from "../support/smoke-capture.ts";
 import { strict as assert } from "node:assert";
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
@@ -16,7 +17,7 @@ const failures: string[] = [];
 if (output) mkdirSync(output, { recursive: true });
 
 async function capture(page: Page, name: string) {
-  if (!output) return;
+  if (!smokeCapture || !output) return;
   await page.evaluate(() => document.fonts.ready);
   // Keep the heading, archive rows and the top-positioned toast together at 2x.
   await page.screenshot({ path: join(output, `${phase}-${name}.png`), animations: "disabled",
@@ -25,7 +26,7 @@ async function capture(page: Page, name: string) {
 
 const browser = await launchSmokeBrowser();
 try {
-  for (const [language, theme] of [["ko", "light"], ["ko", "dark"], ["en", "light"]] as const) {
+  for (const [language, theme] of captureCells([["ko", "light"], ["ko", "dark"], ["en", "light"]] as const)) {
     const page = await browser.newPage({ viewport: { width: 430, height: 700 }, deviceScaleFactor: 2, colorScheme: theme, reducedMotion: "reduce" });
     const errors: string[] = [];
     page.on("pageerror", error => errors.push(error.message));

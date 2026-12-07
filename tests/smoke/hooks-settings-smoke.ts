@@ -1,4 +1,5 @@
 // UI behavior through the actual Settings screen; command handlers are mocked here.
+import { captureCells, smokeCapture } from "../support/smoke-capture.ts";
 import { strict as assert } from "node:assert";
 import { mkdirSync } from "node:fs";
 import { join, resolve } from "node:path";
@@ -8,7 +9,7 @@ const output = process.env.HOOK_SCREENSHOTS ?? "/tmp/butler-hooks-screenshots";
 mkdirSync(output, { recursive: true });
 const root = process.env.HOOK_UI_ROOT ?? resolve("packages/butler-app/client/ui/dist");
 const baseline = process.env.HOOK_BASELINE === "1";
-const matrix = [1280, 375].flatMap(width => ["light", "dark"].flatMap(theme => ["en", "ko"].map(locale => `${width}-${theme}-${locale}`)));
+const matrix = captureCells([1280, 375]).flatMap(width => captureCells(["light", "dark"]).flatMap(theme => captureCells(["en", "ko"]).map(locale => `${width}-${theme}-${locale}`)));
 if (await runSmokeCases(matrix, "HOOK_SMOKE_CASE", import.meta.path)) {
   console.log(`Hooks Settings: ${matrix.length} isolated viewport/theme/language cases passed; ${output}`);
   process.exit(0);
@@ -19,7 +20,7 @@ const server = Bun.serve({ hostname: "127.0.0.1", port: 0, async fetch(request) 
 } });
 const browser = await launchSmokeBrowser();
 try {
-  for (const width of [1280, 375]) for (const theme of ["light", "dark"]) for (const locale of ["en", "ko"]) {
+  for (const width of captureCells([1280, 375])) for (const theme of captureCells(["light", "dark"])) for (const locale of captureCells(["en", "ko"])) {
     if (process.env.HOOK_SMOKE_CASE && process.env.HOOK_SMOKE_CASE !== `${width}-${theme}-${locale}`) continue;
     const copy = getAppCopy(locale === "ko" ? "ko-KR" : "en-US");
     const page = await browser.newPage({ viewport: { width, height: 1000 }, reducedMotion: "reduce" });
@@ -27,11 +28,13 @@ try {
     const runs: unknown[] = [];
     let outcome = "continue";
     const capture = async (state: string, shot = page) => {
-      await shot.evaluate(() => document.fonts.ready);
-      await shot.waitForFunction(() => document.getAnimations().every(animation =>
-        animation.effect?.getTiming().iterations === Infinity || animation.playState !== "running"));
+      if (smokeCapture) {
+        await shot.evaluate(() => document.fonts.ready);
+        await shot.waitForFunction(() => document.getAnimations().every(animation =>
+          animation.effect?.getTiming().iterations === Infinity || animation.playState !== "running"));
+      }
       assert.equal(await shot.evaluate(() => document.documentElement.scrollWidth > innerWidth), false, state);
-      await shot.screenshot({ path: join(output, `${state}-${width}-${theme}-${locale}.png`), fullPage: true });
+      if (smokeCapture) await shot.screenshot({ path: join(output, `${state}-${width}-${theme}-${locale}.png`), fullPage: true });
     };
     await page.route("**/personalization", route => route.fulfill({ json: { data: {
       persona: "", eol: "", persona_presets: [], profile: { principal_name: "" }, profiling: { mode: "off" },
@@ -51,8 +54,10 @@ try {
     if (await showSidebar.isVisible()) await showSidebar.click();
 
     await page.getByRole("button", { name: copy.sidebar.settings, exact: true }).click();
-    await page.evaluate(() => document.fonts.ready);
-    await page.screenshot({ path: join(output, `settings-${width}-${theme}-${locale}.png`) });
+    if (smokeCapture) {
+      await page.evaluate(() => document.fonts.ready);
+      await page.screenshot({ path: join(output, `settings-${width}-${theme}-${locale}.png`) });
+    }
     if (!baseline) {
       await page.getByRole("button", { name: copy.settings.sections.hooks, exact: true }).click();
       await page.getByText(copy.settings.hooks.emptyRuns, { exact: true }).waitFor();

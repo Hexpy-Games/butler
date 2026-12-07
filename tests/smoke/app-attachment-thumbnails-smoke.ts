@@ -10,6 +10,7 @@
 // KO/EN × light/dark × 1440/390 crops at 2× go to BUTLER_SMOKE_SCREENSHOTS.
 // Every check is reported; the run fails at the end on any failed check. BUTLER_SMOKE_BASELINE=1 captures the old
 // build (BUTLER_SMOKE_UI_ROOT, BUTLER_NATIVE_AGENT_EXECUTABLE) and reports its checks without failing.
+import { captureCells, smokeCapture } from "../support/smoke-capture.ts";
 import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { join, resolve } from "node:path";
@@ -133,7 +134,7 @@ async function viewport(app: App, cdp: Cdp, width: number, theme: "light" | "dar
 
 /** One state, one image: the element's box (plus a margin) at 2×. */
 async function crop(app: App, cdp: Cdp, selector: string, name: string) {
-  if (!shots) return;
+  if (!smokeCapture || !shots) return;
   const box = await app.page.expression<{ x: number; y: number; width: number; height: number } | null>(`(() => {
     const node = ${selector}; if (!node) return null; node.scrollIntoView({ block: "center" });
     const r = node.getBoundingClientRect(); const m = 12;
@@ -231,16 +232,19 @@ async function assertLongName(app: App, scope: string, name: string) {
   await app.page.movePointer(2, 2);
 }
 
-/** Scrolls the conversation to an end: the top, until a message's tiles show, or the bottom. */
-async function scroll(app: App, to: "top" | "bottom") {
-  const move = `(() => { let node = document.querySelector('[data-test-class="conversation"] article');
-    for (; node; node = node.parentElement) if (node.scrollHeight > node.clientHeight + 100 && /auto|scroll/u.test(getComputedStyle(node).overflowY)) {
-      node.scrollTop = ${to === "top" ? "0" : "node.scrollHeight"}; break; } return true; })()`;
-  if (to === "bottom") { await app.page.expression(move); await sleep(500); return; }
-  await waitBrowser(async () => { await app.page.expression(move); return app.page.expression(`Boolean(document.querySelector('${SENT}'))`); }, "message attachments in view");
+/** Scrolls the conversation to the top with real wheel input, as a user does, until a message's tiles show. */
+async function scrollToTop(app: App, cdp: Cdp) {
+  const point = await app.page.expression<{ x: number; y: number }>(`(() => {
+    const r = document.querySelector('[data-test-class~="conversation-scroll"]').getBoundingClientRect();
+    return { x: Math.round(r.x + r.width / 2), y: Math.round(r.y + r.height / 2) }; })()`);
+  await waitBrowser(async () => {
+    await cdp.send("Input.dispatchMouseEvent", { type: "mouseWheel", x: point.x, y: point.y, deltaX: 0, deltaY: -2000 });
+    return app.page.expression(`Boolean(document.querySelector('${SENT}'))`);
+  }, "message attachments in view");
+  // Off the list, so no tile shows its hover state in a crop.
+  await app.page.movePointer(2, 2);
   await sleep(300);
 }
-const scrollToTop = (app: App) => scroll(app, "top");
 
 const lastAnswer = `[...document.querySelectorAll('[data-test-class="conversation"] article')].at(-1)`;
 
@@ -265,12 +269,12 @@ async function seed(app: App, language: Language, fixtures: FixtureFile[], relea
  * A signature revoked before it expires (the connection code rotated): the tile's refused load re-signs the file once
  * and the new URL loads. Rotation ends the harness's own token, so this runs last.
  */
-async function revokedLinks(app: App, language: Language) {
+async function revokedLinks(app: App, cdp: Cdp, language: Language) {
   // Opened at the bottom: the list carries fresh links, and the attachments' row is not mounted yet.
   await openSession(app, words[language].title);
   const fetched = Date.now();
   await app.page.expression("window.butlerApp.rotateConnectionCode().then(() => true)");
-  await scrollToTop(app);
+  await scrollToTop(app, cdp);
   if (Date.now() - fetched >= (TTL_SECONDS - 2) * 1000) throw new Error("setup too slow: the links expired before the row mounted");
   await check(`${language} revoked links: the refused tiles re-sign and load`, () => assertLoaded(app, SENT, 3));
 }
@@ -286,7 +290,7 @@ async function language(language: Language, fixtures: FixtureFile[]) {
     config: { user: { name: "Smoke", language } }, stubReply: stubs.stubReply, env: { BUTLER_APP_SIGNED_URL_TTL_SECONDS: String(TTL_SECONDS), BUTLER_E2E_HOLD_POINT: "message_attachment", BUTLER_E2E_HOLD_RELEASE: release },
   });
   const cdp = await pageCdp(app);
-  const cells = [[1440, "light"], [1440, "dark"], [390, "light"], [390, "dark"]] as const;
+  const cells = captureCells([[1440, "light"], [1440, "dark"], [390, "light"], [390, "dark"]] as const);
   const device = (width: number) => width === 390 ? "phone" : "desktop";
   const capture = async (selector: string, state: string, prepare?: () => Promise<unknown>) => {
     for (const [width, theme] of cells) {
@@ -305,21 +309,21 @@ async function language(language: Language, fixtures: FixtureFile[]) {
     const composer = `document.querySelector('${COMPOSER}')`;
     const longTile = (scope: string) => `${tileButton(scope, long.name)}?.closest('${TILE}')`;
     // The phone layout mounts its own composer, so each width fills a fresh one: 1, 3 and 6 files.
-    for (const width of [1440, 390]) {
+    for (const width of captureCells([1440, 390])) {
       const steps = [["composer-1", [photo!], 1], ["composer-3", [video!, pdf!], 2], ["composer-6", [sunset!, docx!, long], 3]] as const;
       await viewport(app, cdp, width, "light");
       for (const [state, files, media] of steps) {
         await attach(app, [...files]);
         if (width === 1440) await check(`${language} composer (${media} pictures/videos of ${state.slice(9)} files) loads`, () => assertLoaded(app, COMPOSER, media));
-        for (const theme of ["light", "dark"] as const) { await viewport(app, cdp, width, theme); await openComposer(app); await crop(app, cdp, composer, `${state}-${theme}-${language}-${device(width)}`); }
+        for (const theme of captureCells(["light", "dark"] as const)) { await viewport(app, cdp, width, theme); await openComposer(app); await crop(app, cdp, composer, `${state}-${theme}-${language}-${device(width)}`); }
       }
       if (width === 1440) await check(`${language} composer: long name truncates with the full name in the tooltip`, () => assertLongName(app, COMPOSER, long.name));
-      for (const theme of ["light", "dark"] as const) { await viewport(app, cdp, width, theme); await openComposer(app); await crop(app, cdp, longTile(COMPOSER), `long-name-composer-${theme}-${language}-${device(width)}`); }
+      for (const theme of captureCells(["light", "dark"] as const)) { await viewport(app, cdp, width, theme); await openComposer(app); await crop(app, cdp, longTile(COMPOSER), `long-name-composer-${theme}-${language}-${device(width)}`); }
     }
     await viewport(app, cdp, 1440, "light");
     // The sent message mounts only once scrolled to, after its signed URLs expired.
     await sleep(Math.max(0, opened + (TTL_SECONDS + 3) * 1000 - Date.now()));
-    const toTop = () => scrollToTop(app);
+    const toTop = () => scrollToTop(app, cdp);
     await toTop();
     await check(`${language} sent message after the signed URLs expired: pictures and video load`, () => assertLoaded(app, SENT, 3));
     await capture(`document.querySelector('${SENT}')?.closest('article')`, "sent", toTop);
@@ -327,9 +331,9 @@ async function language(language: Language, fixtures: FixtureFile[]) {
     await check(`${language} sent message: long name truncates with the full name in the tooltip`, () => assertLongName(app, SENT, long.name));
     await capture(longTile(SENT), "long-name-sent", toTop);
     await skippedAndMissing(app, language, copy.conversation.attachmentUnavailable, modelSawSkip, capture);
-    await revokedLinks(app, language);
+    await revokedLinks(app, cdp, language);
   } catch (error) {
-    writeFileSync(join(evidence, `${language}-failure.png`), await app.page.screenshot());
+    if (smokeCapture) writeFileSync(join(evidence, `${language}-failure.png`), await app.page.screenshot());
     throw error;
   } finally { cdp.close(); await app.stop(); }
 }
@@ -358,7 +362,7 @@ try {
   const sets = { ko: await mixedFixtures(maker, "ko"), en: await mixedFixtures(maker, "en") };
   const wide = await drawPhoto(maker, "wide.jpg", 1600, 900, 140);
   await maker.close(); await browser.close(); browser = undefined;
-  for (const code of ["ko", "en"] as const) {
+  for (const code of captureCells(["ko", "en"] as const)) {
     // Two photos, the video, the PDF and the Word file; the long name reuses the PDF.
     const [photo, , video, pdf, docx] = sets[code];
     await language(code, [photo!, { ...wide, name: code === "ko" ? "노을.jpg" : "sunset.jpg" }, video!, pdf!, docx!]);

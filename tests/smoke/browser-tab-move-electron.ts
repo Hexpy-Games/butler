@@ -1,4 +1,5 @@
 /** S2 actual cross-conversation pointer drop and new-conversation handover. */
+import { captureCells, smokeCapture } from "../support/smoke-capture.ts";
 import { strict as assert } from "node:assert";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -16,9 +17,9 @@ try {
     const p=document.querySelector('[data-slot=drag-preview-floating] [data-slot=drag-preview][data-kind=tab]');
     return p?{title:p.textContent,invalid:Boolean(p.querySelector('[data-invalid=true]')),width:p.getBoundingClientRect().width}:null})()`);
   const settle = () => app.page.evaluate(() => new Promise<void>(done => requestAnimationFrame(() => requestAnimationFrame(() => done()))));
-  const shot = async (name: string) => { await settle(); writeFileSync(join(evidence, `${name}.png`), await app.page.screenshot()); return preview(); };
+  const shot = async (name: string) => { await settle(); if (smokeCapture) writeFileSync(join(evidence, `${name}.png`), await app.page.screenshot()); return preview(); };
   const rowCenter = `(()=>{const r=document.querySelector('[data-tree-item="s:${destination.session.id}"] [data-test-class~="tree-row"]').getBoundingClientRect();return {x:r.x+r.width/2,y:r.y+r.height/2}})()`;
-  for (const theme of ["light", "dark"]) {
+  for (const theme of captureCells(["light", "dark"])) {
     await app.call("move", { tabId: tab, toGroupId: "conversation:general", index: 0 });
     await app.settings("en", theme, 1440); await app.click("Browser");
     await app.page.clickSelector('[data-slot="titlebar-leading"] button');

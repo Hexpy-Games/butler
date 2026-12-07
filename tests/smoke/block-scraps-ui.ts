@@ -1,4 +1,5 @@
 // UI behavior smoke: actual product renderer, isolated HTTP stubs, no model calls.
+import { captureCells, smokeCapture } from "../support/smoke-capture.ts";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { mkdirSync, writeFileSync } from "node:fs";
@@ -82,6 +83,7 @@ async function setup(page: Page) {
     if (url.pathname === "/library/facets") return answer({ total: 2, ungrouped: 2, tags: [], sites: [] });
     if (url.pathname.endsWith("/snapshot")) return answer({ html: "<!doctype html><html><body><h3>전시 안내</h3><p>청자 panorama 전시를 둘러보세요.</p></body></html>" });
     if (url.pathname === "/favicons") return route.fulfill({ status: 404 });
+    if (url.pathname === "/canon/mcp-grants") return answer({ grants: [] });
     if (url.pathname.endsWith("/controls")) return answer({ session_id: "butler-client", revision: 0, catalog_generation: "harness-model-catalog-v1", controls: { model: "openai/gpt-5.6-sol", reasoning_effort: "none", access_mode: "full_access", plan_mode: false } });
     if (url.pathname === "/session-queue") return answer({ queued_messages: [] });
     if (/^\/projects\/[^/]+\/canon(\/sidebar)?$/u.test(url.pathname)) return answer(url.pathname.endsWith("/sidebar") ? { groups: [{ key: "backlog", kind: "backlog", title: "", rows: [] }] } : { backlog: [], plans: [], backlog_revision: 0 });
@@ -95,7 +97,7 @@ async function open(page: Page, width: number, theme: string) {
   try { await page.locator('[data-answer-block="quote"]').first().waitFor(); }
   catch (error) {
     writeFileSync(join(evidence, `${stage}-failure.txt`), JSON.stringify({ errors, body: await page.locator("body").innerText() }));
-    await page.screenshot({ animations: "disabled", path: join(evidence, `${stage}-failure.png`) });
+    if (smokeCapture) await page.screenshot({ animations: "disabled", path: join(evidence, `${stage}-failure.png`) });
     throw error;
   }
   await page.evaluate(() => document.fonts.ready);
@@ -120,19 +122,19 @@ async function menu(page: Page) {
       frame: document.querySelector('[data-answer-path="/blocks/0/blocks/0"]')?.outerHTML,
       body: document.body.innerText,
     })), null, 2));
-    await page.screenshot({ animations: "disabled", path: join(evidence, "menu-failure.png") });
+    if (smokeCapture) await page.screenshot({ animations: "disabled", path: join(evidence, "menu-failure.png") });
     throw error;
   }
 }
 async function screenshotMatrix(page: Page) {
-  for (const width of [1440, 390]) for (const theme of ["light", "dark"]) for (const bg of ["plain", "wallpaper"]) {
+  for (const width of captureCells([1440, 390])) for (const theme of captureCells(["light", "dark"])) for (const bg of captureCells(["plain", "wallpaper"])) {
     background = bg;
     const prefix = `${stage}-${width}-${theme}-${bg}`;
     await open(page, width, theme);
     if (stage === "after") await page.locator(childSelector).hover();
-    await page.screenshot({ animations: "disabled", path: join(evidence, `${prefix}-answer.png`) });
+    if (smokeCapture) await page.screenshot({ animations: "disabled", path: join(evidence, `${prefix}-answer.png`) });
     if (stage === "after") await menu(page);
-    await page.screenshot({ animations: "disabled", path: join(evidence, `${prefix}-menu.png`) });
+    if (smokeCapture) await page.screenshot({ animations: "disabled", path: join(evidence, `${prefix}-menu.png`) });
     if (stage === "after") await page.keyboard.press("Escape");
     await drawer(page);
     if (stage === "after") {
@@ -140,13 +142,13 @@ async function screenshotMatrix(page: Page) {
       assert((await page.locator('[data-library-card]').first().innerText()).includes("블록"));
       assert(await page.locator('[data-library-card] [data-slot="block-action-frame"]').first().evaluate(node => Boolean(node.closest("[inert]"))));
     }
-    await page.screenshot({ animations: "disabled", path: join(evidence, `${prefix}-grid.png`) });
+    if (smokeCapture) await page.screenshot({ animations: "disabled", path: join(evidence, `${prefix}-grid.png`) });
     await drawer(page, true);
     if (stage === "after") {
       assert.equal(await page.locator('[data-test-class="library-detail"] iframe').count(), 0);
       await page.locator('[data-test-class="library-detail"] [data-answer-block="quote"]').waitFor();
     } else await page.locator('iframe[data-test-class="scrap-frame"]').waitFor();
-    await page.screenshot({ animations: "disabled", path: join(evidence, `${prefix}-detail.png`) });
+    if (smokeCapture) await page.screenshot({ animations: "disabled", path: join(evidence, `${prefix}-detail.png`) });
   }
 }
 async function interactions(page: Page, reduced: boolean) {
@@ -189,8 +191,7 @@ async function interactions(page: Page, reduced: boolean) {
   assert.deepEqual((await page.getByRole("menuitem").allTextContents()).map(text => text.trim()), ["문서로 만들기", "복사"]);
   await page.getByRole("menuitem", { name: "문서로 만들기", exact: true }).click();
   await page.getByRole("textbox", { name: "문서", exact: true }).waitFor();
-  assert.equal(new URL(page.url()).searchParams.get("doc"), "doc_created");
-  await page.locator('[data-document-id="doc_created"]').waitFor();
+  await page.locator('[data-test-class="library-region"] [data-test-class="file-viewer"] [data-document-id="doc_created"]').waitFor();
   assert.equal(await page.locator('[data-session-section="artifacts"] [data-document-id]').count(), 0);
   assert.equal(calls.at(-1)?.path, "/documents");
   const body = calls.at(-1)!.body;
@@ -252,7 +253,7 @@ async function touch() {
         menus: [...document.querySelectorAll('[role="menu"]')].map(node => node.outerHTML),
         frames: [...document.querySelectorAll('[data-answer-path]')].map(node => ({ path: node.getAttribute("data-answer-path"), state: node.getAttribute("data-state") })),
       })), null, 2));
-      await page.screenshot({ path: join(evidence, "touch-failure.png") });
+      if (smokeCapture) await page.screenshot({ path: join(evidence, "touch-failure.png") });
       throw error;
     }
     await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });

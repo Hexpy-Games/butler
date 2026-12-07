@@ -79,7 +79,27 @@ async fn at_11_markdown_references_and_unique_limit_survive_create_and_edit()
     }
     let loaded = data(s.gw.get(&path).await?, 200);
     assert_eq!(loaded["revision"], edited["revision"]);
-    assert_eq!(loaded["attachments"], edited["attachments"]);
+    let loaded_attachments: Vec<_> = loaded["attachments"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .cloned()
+        .map(|mut attachment| {
+            attachment.as_object_mut().unwrap().remove("signed_url");
+            attachment
+        })
+        .collect();
+    let edited_attachments: Vec<_> = edited["attachments"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .cloned()
+        .map(|mut attachment| {
+            attachment.as_object_mut().unwrap().remove("signed_url");
+            attachment
+        })
+        .collect();
+    assert_eq!(loaded_attachments, edited_attachments);
     s.finish().await
 }
 
@@ -100,16 +120,12 @@ mod requires_e2e_fixtures {
         let setup = Setup::new("AT-12")?;
         let release = setup.sandbox.data.join("canon-write-release");
         std::fs::write(&release, b"release")?;
-        let listener = std::net::TcpListener::bind("127.0.0.1:0")?;
-        let address = listener.local_addr()?.to_string();
-        drop(listener);
-        let s = setup
+        let mut setup = setup
             .env("BUTLER_E2E_APP_NOW", "2026-10-24T10:00:00.000Z")
-            .env("BUTLER_E2E_APP_CLOCK_ADDRESS", &address)
             .env("BUTLER_E2E_HOLD_POINT", "canon_write")
-            .env("BUTLER_E2E_HOLD_RELEASE", release.to_string_lossy())
-            .start()
-            .await?;
+            .env("BUTLER_E2E_HOLD_RELEASE", release.to_string_lossy());
+        let address = setup.clock_control()?;
+        let s = setup.start().await?;
         let project = project(&s).await?;
         let file = attachments::upload(&s, &project).await?;
         let initial = LiveEvents::subscribe(&s.gw, 0).await?;

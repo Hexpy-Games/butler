@@ -1,4 +1,5 @@
 // test-category: race
+import { smokeCapture } from "./smoke-capture.ts";
 import { strict as assert } from "node:assert";
 import { join } from "node:path";
 import type { Browser, Page } from "playwright";
@@ -34,6 +35,7 @@ function waitSubscriptions(page: Page, ids: string[]) {
 }
 
 async function capture(page: Page, shots: string, name: string, theme: string, raised = false) {
+  if (!smokeCapture) return;
   const aside = (await page.locator(ASIDE).boundingBox())!;
   const pane = raised ? (await page.locator('[data-test-class="browser-area"]').boundingBox())! : aside;
   const viewport = page.viewportSize()!;

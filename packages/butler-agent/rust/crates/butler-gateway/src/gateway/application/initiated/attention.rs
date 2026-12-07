@@ -52,6 +52,7 @@ pub(in crate::gateway::application) fn enqueue_attention(
         &payload,
         now,
     )
+    .map(|_| ())
 }
 
 fn capability_label(kind: butler_turn::btcc::ApprovalActionKind, language: &str) -> &'static str {

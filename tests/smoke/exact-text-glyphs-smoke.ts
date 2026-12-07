@@ -4,6 +4,7 @@
 // The body font (Pretendard) draws `2876x6` with the `×` glyph and `a->b` with an arrow unless ligatures are off,
 // so each check compares the width the element draws against the same characters drawn one glyph each.
 // The card is asked before Butler wrote anything, so it also checks that such a card gets a row of its own.
+import { captureCells, smokeCapture } from "../support/smoke-capture.ts";
 import assert from "node:assert/strict";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -98,7 +99,7 @@ try {
     const data = /^\/sessions\/[^/]+\/controls$/u.test(url.pathname) ? { session_id: "butler-client", revision: 0, catalog_generation: "harness-model-catalog-v1", controls: { model: "openai/gpt-5.6-sol", access_mode: "full_access", reasoning_effort: "none", plan_mode: false } } : {};
     return route.fulfill({ json: { ok: true, data } });
   });
-  for (const [width, height] of [[1280, 900], [390, 844]] as const) for (const theme of ["light", "dark"]) {
+  for (const [width, height] of captureCells([[1280, 900], [390, 844]] as const)) for (const theme of captureCells(["light", "dark"])) {
     const key = `${width}-${theme}`;
     const view = sessionView();
     fixture = { messages: view.messages, sessionView: view, background: "plain",
@@ -131,26 +132,35 @@ try {
     const proseGlyphs = await drawsSubstitutes(message, `${key} prose`);
     assert(proseGlyphs.substituted, `${key}: prose keeps the body font's alternates: ${JSON.stringify(proseGlyphs.width)}`);
     await message.scrollIntoViewIfNeeded();
-    await message.screenshot({ path: join(output, `${before ? "before" : "after"}-prose-${key}.png`) }); screenshots++;
+    if (smokeCapture) {
+      await message.screenshot({ path: join(output, `${before ? "before" : "after"}-prose-${key}.png`) });
+      screenshots++;
+    }
 
     const line = panel.locator('[data-slot="composer-decision-details"] p').filter({ hasText: "2876x6" }).first();
     const card = await drawsSubstitutes(line, `${key} approval detail`);
     assert.equal(card.substituted, before, `${key}: approval detail ${before ? "draws" : "never draws"} substitutes: ${JSON.stringify(card.width)}`);
     if (!before) assert.equal(card.width.ligatures, "none", `${key}: approval detail turns ligatures off`);
-    await panel.screenshot({ path: join(output, `${before ? "before" : "after"}-approval-path-${key}.png`) }); screenshots++;
+    if (smokeCapture) {
+      await panel.screenshot({ path: join(output, `${before ? "before" : "after"}-approval-path-${key}.png`) });
+      screenshots++;
+    }
 
     const dialog = await openRevokeDialog(page);
     await page.evaluate(async () => { await document.fonts.ready; await new Promise(requestAnimationFrame); });
     const detail = dialog.getByText(path, { exact: true }).first();
     const confirm = await drawsSubstitutes(detail, `${key} confirmation detail`);
     assert.equal(confirm.substituted, before, `${key}: confirmation detail ${before ? "draws" : "never draws"} substitutes: ${JSON.stringify(confirm.width)}`);
-    await dialog.screenshot({ path: join(output, `${before ? "before" : "after"}-confirm-path-${key}.png`) }); screenshots++;
+    if (smokeCapture) {
+      await dialog.screenshot({ path: join(output, `${before ? "before" : "after"}-confirm-path-${key}.png`) });
+      screenshots++;
+    }
     measured[key] = { prose: proseGlyphs.width, approval: card.width, confirmation: confirm.width };
   }
   assert.deepEqual(errors, []);
   console.log(JSON.stringify({ ok: true, before, screenshots, measured }));
 } catch (error) {
-  await page.screenshot({ path: join(output, `${before ? "before" : "after"}-failure.png`) });
+  if (smokeCapture) await page.screenshot({ path: join(output, `${before ? "before" : "after"}-failure.png`) });
   console.error(await page.evaluate(() => localStorage.getItem("butler.ui-crashes.v1")));
   throw error;
 } finally {

@@ -1,3 +1,4 @@
+import { captureCells, smokeCapture } from "../support/smoke-capture.ts";
 import { strict as assert } from "node:assert";
 import { mkdirSync } from "node:fs";
 import { join, resolve } from "node:path";
@@ -9,7 +10,7 @@ import { closeCanonAside } from "../support/canon-board-aside.ts";
 import { probeFocusRing } from "../support/focus-ring-clipping.ts";
 import type { EpicDetail } from "../../packages/butler-protocol/src/canon-contracts.ts";
 
-const cells = [1440, 390].flatMap(width => ["light", "dark"].map(theme => `${width}-${theme}`));
+const cells = captureCells([1440, 390]).flatMap(width => captureCells(["light", "dark"]).map(theme => `${width}-${theme}`));
 if (await runSmokeCases(cells, "BUTLER_ATTACHMENTS_CASE", import.meta.path, { isolate: true })) process.exit(0);
 const cell = process.env.BUTLER_ATTACHMENTS_CASE!;
 const [widthText, theme] = cell.split("-");
@@ -36,7 +37,10 @@ try {
     await board.locator(`[data-kanban-item="${epic.id}"]`).getByRole("button").first().click();
     const detail = page.locator('[data-test-class="canon-epic-detail"]');
     await detail.getByText("첨부 파일 과제", { exact: true }).waitFor();
-    const capture = (view: string) => page.screenshot({ path: join(shots, `${before ? "before" : "after"}-${cell}-${view}.png`), animations: "disabled" });
+    const capture = (view: string) => {
+      if (!smokeCapture) return;
+      return page.screenshot({ path: join(shots, `${before ? "before" : "after"}-${cell}-${view}.png`), animations: "disabled" });
+    };
     await capture("detail");
     await detail.getByRole("button", { name: "설명 편집", exact: true }).click();
     await detail.locator("textarea").waitFor();

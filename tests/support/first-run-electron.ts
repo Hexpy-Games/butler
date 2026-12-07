@@ -1,3 +1,4 @@
+import { smokeCapture } from "./smoke-capture.ts";
 import { spawnElectron, stopElectronChild } from "./electron-child";
 import { strict as assert } from "node:assert";
 import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
@@ -85,6 +86,6 @@ async function captureFailure(browser: Awaited<ReturnType<typeof chromium.connec
       setup: await Promise.race([(window.butlerApp as (typeof window.butlerApp & { setupWindowReady?: () => Promise<void> }))?.setupWindowReady?.().then(() => "resolved", () => "rejected"), new Promise(resolve => setTimeout(() => resolve("pending"), 100))]),
     })).catch(() => null);
     writeFileSync(join(directory, "first-run-launch-failure.json"), JSON.stringify(state));
-    await page.screenshot({ path: join(directory, "first-run-launch-failure.png") }).catch(() => {});
+    if (smokeCapture) await page.screenshot({ path: join(directory, "first-run-launch-failure.png") }).catch(() => {});
   }
 }

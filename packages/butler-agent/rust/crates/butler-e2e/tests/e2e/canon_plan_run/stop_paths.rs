@@ -102,6 +102,30 @@ fn completed_works(s: &Scenario) -> Result<i64, HarnessError> {
     )?)
 }
 
+/// The Steward's last round runs beside the held Worker and ends waiting on it;
+/// calls are counted after that, or its in-flight call looks like a later one.
+async fn wait_steward_waiting(s: &Scenario) -> Result<(), HarnessError> {
+    let db = rusqlite::Connection::open(s.sandbox.data.join("agent-runtime/btcc.sqlite"))?;
+    let deadline = Instant::now() + Duration::from_secs(30);
+    loop {
+        let waiting: bool = db.query_row(
+            "SELECT COALESCE((SELECT suspension_reason='waiting_for_worker' FROM btcc_turns
+                WHERE session_id=(SELECT child_session_id FROM btcc_session_relations WHERE activity_role='steward')
+                ORDER BY rowid DESC LIMIT 1),0)",
+            [],
+            |r| r.get(0),
+        )?;
+        if waiting {
+            return Ok(());
+        }
+        assert!(
+            Instant::now() < deadline,
+            "the Steward never waited on its Worker"
+        );
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+}
+
 /// `remove` runs while the first step's model call is open; nothing may call again.
 async fn stops_running_step<F>(name: &str, remove: F) -> Result<(), HarnessError>
 where
@@ -187,6 +211,7 @@ async fn deleting_chat_stops_its_whole_delegated_subtree() -> Result<(), Harness
     script.delegate.store(true, Ordering::SeqCst);
     run_plan(&s, &chat, &plan).await?;
     script.wait_held().await;
+    wait_steward_waiting(&s).await?;
     let calls = turn_calls(&script).len();
     delete_chat(&s, &chat).await?;
     wait_nothing_runs(&s).await?;
@@ -208,6 +233,7 @@ async fn archiving_chat_holds_its_delegated_step() -> Result<(), HarnessError> {
     script.delegate.store(true, Ordering::SeqCst);
     run_plan(&s, &chat, &plan).await?;
     script.wait_held().await;
+    wait_steward_waiting(&s).await?;
     let calls = turn_calls(&script).len();
     archive_chat(&s, &chat).await?;
     wait_nothing_runs(&s).await?;

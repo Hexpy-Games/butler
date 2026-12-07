@@ -32,9 +32,11 @@ impl AppApplication {
         let facts = self.dependencies.settings_facts.snapshot()?;
         let enabled =
             facts.native_settings["proactive_settings"]["proactive_research_enabled"] != false;
-        self.storage
+        let inserted = self
+            .storage
             .execute(move |db| {
                 let language = super::super::settings::ui_language(db, &facts)?;
+                let mut inserted = false;
                 for bundle in bundles {
                     let (Some(id), Some(candidates)) =
                         (bundle["id"].as_str(), bundle["candidates"].as_array())
@@ -59,13 +61,14 @@ impl AppApplication {
                                 && fields.brief.is_some()
                         })
                     {
-                        research::stage(db, identity, &source, &json!({"panel":panel}), &now)?;
+                        inserted |=
+                            research::stage(db, identity, &source, &json!({"panel":panel}), &now)?;
                         continue;
                     }
                     proposal_panel::drop_empty_research(&mut panel);
                     let text = proposal_panel::compose_text(&panel, language.as_str());
                     if !text.is_empty() {
-                        outbox::enqueue(
+                        inserted |= outbox::enqueue(
                             db,
                             identity,
                             &source,
@@ -76,12 +79,14 @@ impl AppApplication {
                         )?;
                     }
                 }
-                Ok(())
+                Ok(inserted)
             })
             .await
             .map_err(app_error)?;
         self.resume_research().await?;
-        self.automation_wake.notify_one();
+        if inserted {
+            self.automation_wake.notify_one();
+        }
         Ok(())
     }
 

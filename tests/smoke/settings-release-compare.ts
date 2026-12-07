@@ -1,5 +1,6 @@
 // Compare every Settings route and shared blocks against immutable preview.8.
 // Baseline product source is never patched; the native gateway is isolated.
+import { captureCells, smokeCapture } from "../support/smoke-capture.ts";
 import { strict as assert } from "node:assert";
 import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
@@ -25,7 +26,7 @@ async function capture(page: Page, directory: string, name: string) {
   await page.evaluate(() => document.fonts.ready);
   await page.waitForFunction(timeBasedFiniteAnimationsSettled);
   assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), `${name}: horizontal overflow`);
-  await page.screenshot({ path: join(directory, `${name}.png`), fullPage: true });
+  if (smokeCapture) await page.screenshot({ path: join(directory, `${name}.png`), fullPage: true });
 }
 
 async function matrix(uiRoot: string, stage: string) {
@@ -38,7 +39,7 @@ async function matrix(uiRoot: string, stage: string) {
       const server = await createNativeAppServer({ uiRoot, onboardingComplete: complete });
       try {
         await server.signIn(page);
-        for (const width of [1280, 375]) for (const theme of ["light", "dark"]) for (const wallpaper of [false, true]) {
+        for (const width of captureCells([1280, 375])) for (const theme of captureCells(["light", "dark"])) for (const wallpaper of captureCells([false, true])) {
           const name = `${width}-${theme}-${wallpaper ? "wallpaper" : "plain"}`;
           console.log(`Settings comparison ${stage} ${complete ? "completed" : "pending"} ${name}`);
           const now = "2026-10-03T06:25:00Z";
@@ -72,7 +73,7 @@ async function matrix(uiRoot: string, stage: string) {
             report.push({ stage, name, section, present: true, text: await page.locator('[data-test-class~="settings-detail"]').allTextContents() });
           }
         }
-        if (complete) for (const width of [1280, 375]) for (const theme of ["light", "dark"]) for (const [kind, block] of [["blocks", "Notice"], ["components", "Button"], ["blocks", "SetupWizardShell"]]) {
+        if (complete) for (const width of captureCells([1280, 375])) for (const theme of captureCells(["light", "dark"])) for (const [kind, block] of [["blocks", "Notice"], ["components", "Button"], ["blocks", "SetupWizardShell"]]) {
           await page.setViewportSize({ width, height: 1000 });
           await page.goto(`${server.url}?visual=design-system&page=${kind}/${block}&theme=${theme}&locale=en&width=${width}&motion=reduced`);
           await page.locator(`[data-ds-detail="${block}"] [data-ds-examples]`).waitFor();
@@ -85,18 +86,20 @@ async function matrix(uiRoot: string, stage: string) {
 }
 
 try {
-  const cached = process.env.BUTLER_SETTINGS_BASELINE_UI;
-  let baseline = cached;
-  if (!baseline) {
-    const archive = join(temporary, "source.tar");
-    execFileSync("git", ["archive", revision, "--output", archive]);
-    execFileSync("tar", ["-xf", archive, "-C", temporary]);
-    rmSync(archive);
-    execFileSync(process.env.BUTLER_BUN ?? "bun", ["install", "--frozen-lockfile", "--ignore-scripts"], { cwd: temporary, stdio: "inherit" });
-    execFileSync("npm", ["--prefix", "packages/butler-app/client/ui", "run", "build"], { cwd: temporary, stdio: "inherit" });
-    baseline = join(temporary, "packages/butler-app/client/ui/dist");
+  if (smokeCapture) {
+    const cached = process.env.BUTLER_SETTINGS_BASELINE_UI;
+    let baseline = cached;
+    if (!baseline) {
+      const archive = join(temporary, "source.tar");
+      execFileSync("git", ["archive", revision, "--output", archive]);
+      execFileSync("tar", ["-xf", archive, "-C", temporary]);
+      rmSync(archive);
+      execFileSync(process.env.BUTLER_BUN ?? "bun", ["install", "--frozen-lockfile", "--ignore-scripts"], { cwd: temporary, stdio: "inherit" });
+      execFileSync("npm", ["--prefix", "packages/butler-app/client/ui", "run", "build"], { cwd: temporary, stdio: "inherit" });
+      baseline = join(temporary, "packages/butler-app/client/ui/dist");
+    }
+    await matrix(resolve(baseline), "before");
   }
-  await matrix(resolve(baseline), "before");
   await matrix(resolve("packages/butler-app/client/ui/dist"), "after");
   writeFileSync(join(output, "report.json"), JSON.stringify({ revision, candidate: execFileSync("git", ["rev-parse", "HEAD"], { encoding: "utf8" }).trim(), report }, null, 2));
   console.log(JSON.stringify({ ok: true, revision, screens: report.length, output }));

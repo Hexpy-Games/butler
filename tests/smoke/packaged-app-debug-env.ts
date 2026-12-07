@@ -65,7 +65,11 @@ async function check(executable: string, explicit: boolean) {
     while (!ready && Date.now() < deadline) {
       assert.ok(running(), "Packaged App exited during startup");
       ready = await inspector.evaluate<boolean>(`(async () => {
-        const {app, BrowserWindow} = process.getBuiltinModule('node:module').createRequire(process.execPath)('electron');
+        // Electron registers its module while the App starts; until then the App is not ready.
+        let electron;
+        try { electron = process.getBuiltinModule('node:module').createRequire(process.execPath)('electron'); }
+        catch (error) { if (error.code === 'MODULE_NOT_FOUND') return false; throw error; }
+        const {app, BrowserWindow} = electron;
         if (!app.isPackaged || !app.isReady()) return false;
         const windows = BrowserWindow.getAllWindows();
         return windows.length > 0 && (await Promise.all(windows.map(w =>

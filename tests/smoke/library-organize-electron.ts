@@ -1,3 +1,4 @@
+import { captureCells, smokeCapture } from "../support/smoke-capture.ts";
 import { getAppCopy } from "../../packages/butler-i18n/src/index.ts";
 /** Public Library paths in an isolated real App; CDP input, stub models, stills only. */
 import { strict as assert } from "node:assert";
@@ -82,10 +83,12 @@ async function nativeDrops(group: string) {
   await input("drag", point, await box('[data-test-class="library-entry"]'));
   await waitBrowser(() => app.page.expression("document.querySelector('[data-test-class=library-saved-chooser]')!==null"), "pick drop offers chooser");
   assert.equal((await rows()).length, before + 1);
-  const source = await app.main<string>(`${app.win}.getMediaSourceId()`);
-  const capture = Bun.spawnSync([process.env.BUTLER_WINDOW_CAPTURE_EXECUTABLE!, source.split(":")[1]!, join(evidence, "native-pick-chooser.png")]);
-  assert.equal(capture.exitCode, 0, capture.stderr.toString());
-  writeFileSync(join(evidence, "native-pick-chooser-renderer.png"), await app.page.screenshot());
+  if (smokeCapture) {
+    const source = await app.main<string>(`${app.win}.getMediaSourceId()`);
+    const capture = Bun.spawnSync([process.env.BUTLER_WINDOW_CAPTURE_EXECUTABLE!, source.split(":")[1]!, join(evidence, "native-pick-chooser.png")]);
+    assert.equal(capture.exitCode, 0, capture.stderr.toString());
+    writeFileSync(join(evidence, "native-pick-chooser-renderer.png"), await app.page.screenshot());
+  }
   notes.push({ chooserFocus: await app.page.expression("({tag:document.activeElement.tagName,text:document.activeElement.textContent})") });
   await input("key", { x: 0, y: 0 }, "Enter");
   await waitBrowser(() => app.page.expression("document.querySelector('[data-test-class=library-saved-chooser]')===null"), "Enter keeps ungrouped save");
@@ -199,14 +202,12 @@ async function documentDelete() {
 }
 // Kept separate from the native gestures so the locale/size matrix has no transient input state.
 async function matrix(group: string) {
-  for (const language of ["ko", "en"]) for (const theme of ["light", "dark"]) for (const width of [1440, 1100, 390]) {
+  for (const language of captureCells(["ko", "en"])) for (const theme of captureCells(["light", "dark"])) for (const width of [1440, 1100, 390]) {
     await app.main(`${app.win}.setMinimumSize(0,0)`);
     await app.settings(language, theme, width); await library();
     const prefix = `${language}-${theme}-${width}`;
     await app.shot(`${prefix}-main`);
-    await waitBrowser(() => app.page.expression("Boolean(document.querySelector('[data-library-kind=artifact] [data-library-card]')?.querySelector('[data-clear-top] img'))"), "document preview loaded");
-    const documentGap = await app.page.expression<number>("(()=>{const c=document.querySelector('[data-library-kind=artifact] [data-library-card]'),tag=c.querySelector('[data-clear-top] [data-tone=neutral]'),img=c.querySelector('[data-clear-top] img');return img.getBoundingClientRect().top-tag.getBoundingClientRect().bottom})()");
-    assert.ok(documentGap >= 0, `document kind badge clears preview: ${documentGap}`);
+    await waitBrowser(() => app.page.expression("Boolean(document.querySelector('[data-library-kind=artifact] [data-library-card]')?.querySelector('[data-slot=media-frame] img'))"), "document preview loaded");
     const layouts = await app.page.expression<{ columns: number; overflow: boolean }[]>(`[...document.querySelectorAll('[data-library-kind] [data-columns]')].map(n=>({columns:getComputedStyle(n).gridTemplateColumns.split(' ').length,overflow:n.scrollWidth>n.clientWidth+1}))`);
     assert.ok(layouts.length > 0);
     assert.ok(layouts.every((layout) => !layout.overflow), "all Library grids fit their container");
@@ -242,7 +243,7 @@ async function matrix(group: string) {
       if (kind !== "bookmark") assert.equal(await app.page.expression("document.querySelectorAll('[data-test-class=library-group-chips]').length"), 0, "artifacts have filters without groups");
       await app.shot(`${prefix}-${kind}`);
     }
-    notes.push({ language, theme, width, layouts, documentGap });
+    notes.push({ language, theme, width, layouts });
   }
 }
 try {

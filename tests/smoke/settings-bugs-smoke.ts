@@ -1,5 +1,6 @@
 // Public UI -> isolated native gateway, with injected transport failures only.
 // UI smoke coverage for #218–#221; all model providers are stubbed.
+import { captureCells, smokeCapture } from "../support/smoke-capture.ts";
 import { commandSandboxSettings } from "../support/command-sandbox-settings";
 import { conversationBackgroundFlow } from "../support/conversation-background-flow";
 import { profileAfterCanon } from "../support/settings-profile-after-canon";
@@ -17,7 +18,7 @@ import { LEGACY_FIRST_RUN_STORAGE_KEY, legacyFirstRunCompleteRecord } from "../.
 let copy = getAppCopy("ko-KR");
 const screenshots = resolve(process.env.BUTLER_SETTINGS_BUGS_OUT ?? ".tmp/settings-bugs");
 mkdirSync(screenshots, { recursive: true });
-const matrix = [[375, "light", "ko"], [375, "dark", "ko"], [1280, "light", "ko"], [1280, "dark", "ko"], [1280, "light", "en"]] as const;
+const matrix = captureCells([[375, "light", "ko"], [375, "dark", "ko"], [1280, "light", "ko"], [1280, "dark", "ko"], [1280, "light", "en"]] as const);
 // As in the crash smoke, each matrix group owns its gateway and driver process.
 // Restricted Chromium must not accumulate closed CDP surfaces in one Bun loop.
 if (!process.argv.includes("--case")) {
@@ -58,18 +59,22 @@ const toast = (page: Page) => page.locator('[data-sonner-toast][data-type="error
 async function capture(page: Page, prefix: string, state: string) {
   await page.bringToFront();
   assert.equal(await page.evaluate(() => document.hidden), false, `${state}: capture page is visible`);
-  await page.evaluate(() => document.fonts.ready);
-  await page.waitForFunction(() => document.getAnimations().every((animation) =>
-    // Scroll-driven animations follow scroll position, not time, and never finish.
-    animation.timeline !== document.timeline || animation.effect?.getTiming().iterations === Infinity ||
-      animation.playState !== "running"));
+  if (smokeCapture) {
+    await page.evaluate(() => document.fonts.ready);
+    await page.waitForFunction(() => document.getAnimations().every((animation) =>
+      // Scroll-driven animations follow scroll position, not time, and never finish.
+      animation.timeline !== document.timeline || animation.effect?.getTiming().iterations === Infinity ||
+        animation.playState !== "running"));
+  }
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false, `${state}: no page overflow`);
   const name = `${prefix}-${state}.png`;
-  console.log(`capture ${name}`);
-  await page.screenshot({ path: resolve(screenshots, name), animations: "allow", timeout: 10_000 });
+  if (smokeCapture) {
+    console.log(`capture ${name}`);
+    await page.screenshot({ path: resolve(screenshots, name), animations: "allow", timeout: 10_000 });
+  }
   // Sonner deliberately pauses expiry on hover; leave the toast region after capture.
   await page.mouse.move(0, 0);
-  evidence.push(name);
+  if (smokeCapture) evidence.push(name);
 }
 
 async function search(page: Page, query: string) {
@@ -325,7 +330,7 @@ async function runCase(width: number, theme: "light" | "dark", language: "ko" | 
   } catch (error) {
     const visibility = !page.isClosed() ? await page.evaluate(() => ({ hidden: document.hidden, focused: document.hasFocus() })).catch(() => null) : null;
     console.error(JSON.stringify({ case: prefix, url: page.url(), closed: page.isClosed(), visibility, rendererErrors: errors }));
-    if (!page.isClosed()) await page.screenshot({ path: resolve(screenshots, `${prefix}-failure.png`), animations: "allow", timeout: 10_000 }).catch(() => undefined);
+    if (smokeCapture && !page.isClosed()) await page.screenshot({ path: resolve(screenshots, `${prefix}-failure.png`), animations: "allow", timeout: 10_000 }).catch(() => undefined);
     throw error;
   } finally { await context.close(); }
 }

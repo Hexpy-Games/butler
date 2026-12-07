@@ -41,7 +41,7 @@ async fn measure(
     snapshot: &butler_models::models::ModelCatalogSnapshot,
     model: &str,
 ) -> Result<(), HarnessError> {
-    let (mut s, stub, server) = start_with("off", "0", false, &[]).await?;
+    let (mut s, stub, server) = start_with("off", "0", false, None).await?;
     stub.text_only
         .store(true, std::sync::atomic::Ordering::Relaxed);
     if model != "anthropic/claude-sonnet-5" {

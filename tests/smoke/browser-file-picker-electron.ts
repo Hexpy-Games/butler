@@ -1,5 +1,6 @@
 // test-category: security
 /** Localized DS picker and the real FileReader → page FileList path. */
+import { captureCells } from "../support/smoke-capture.ts";
 import { strict as assert } from "node:assert";
 import { join, resolve } from "node:path";
 import { browserAgentApp, waitBrowser } from "../support/browser-agent-app";
@@ -15,7 +16,7 @@ try {
   const id = await app.call<string>("create", { url: server.url.href });
   const contents = `globalThis.browserAgentSubject.tabs.get(${JSON.stringify(id)}).view.webContents`;
   await waitBrowser(() => app.main(`${contents}.executeJavaScript("Boolean(document.querySelector('#upload'))")`), "file fixture loaded");
-  for (const locale of ["ko", "en"]) for (const theme of ["light", "dark"]) for (const width of [1440, 1100]) {
+  for (const locale of captureCells(["ko", "en"])) for (const theme of captureCells(["light", "dark"])) for (const width of captureCells([1440, 1100])) {
     await app.gateway.api("/settings", { method: "PATCH", body: JSON.stringify({ language: locale, appearance_theme: theme }) });
     await app.main(`${app.win}.setContentSize(${width},900)`); await app.page.reload();
     await app.click(locale === "ko" ? "브라우저" : "Browser"); await app.call("activate", { id });
@@ -23,7 +24,7 @@ try {
     await app.page.waitForFunction(() => Boolean(document.querySelector('[data-test-class="browser-page-dialog"] input[type=file]')));
     // aefd7027a: CDP serves only Butler's own automation; your tab's identity and picker need none.
     assert.equal(await app.main(`${contents}.debugger.isAttached()`), false, "your tab runs without CDP");
-    assert.equal(await app.main(`globalThis.browserAgentSubject.tabs.get(${JSON.stringify(id)}).attached===null`), true);
+    await waitBrowser(() => app.main(`globalThis.browserAgentSubject.tabs.get(${JSON.stringify(id)}).attached===null`), "page view leaves the window under the dialog");
     const name = `${locale}-${theme}-${width}`;
     await app.shot(`${name}-file`);
     await app.page.expression(`(()=>{const input=document.querySelector('[data-test-class="browser-page-dialog"] input[type=file]'),transfer=new DataTransfer();transfer.items.add(new File(['fixture bytes'],'fixture.txt',{type:'text/plain'}));input.files=transfer.files;input.dispatchEvent(new Event('change',{bubbles:true}))})()`);

@@ -1,3 +1,4 @@
+import { smokeCapture } from "./smoke-capture.ts";
 import { strict as assert } from "node:assert";
 import { join } from "node:path";
 import { writeFileSync } from "node:fs";
@@ -32,7 +33,7 @@ export async function verifyBrowserHtmlRefresh(page: Page, server: NativeAppServ
     body.dataset.loadId = String(Math.random());
     return body.dataset.loadId;
   });
-  if (process.env.BUTLER_SMOKE_SCREENSHOTS) await page.screenshot({ path: join(process.env.BUTLER_SMOKE_SCREENSHOTS, `before-url-refresh-${new URL(page.url()).protocol.replace(":", "")}.png`) });
+  if (smokeCapture && process.env.BUTLER_SMOKE_SCREENSHOTS) await page.screenshot({ path: join(process.env.BUTLER_SMOKE_SCREENSHOTS, `before-url-refresh-${new URL(page.url()).protocol.replace(":", "")}.png`) });
   const response = page.waitForResponse(response => new URL(response.url()).pathname === "/session-view");
   // Every session view the client reads from here on, so a phone (no chat on screen) can still prove it applied the refresh.
   const views: Promise<string>[] = [];
@@ -84,7 +85,7 @@ export async function verifyElectronHtml(page: ElectronPage, port: number, serve
     }
     assert.equal(await page.expression(`document.querySelector('${frameSelector}').src`), src);
     assert.deepEqual(await evaluate("({loadId:document.body.dataset.loadId,button:document.querySelector('button').textContent})"), { loadId, button: "Clicked" });
-    if (process.env.BUTLER_SMOKE_SCREENSHOTS) writeFileSync(join(process.env.BUTLER_SMOKE_SCREENSHOTS, `after-electron-html-${language}.png`), await page.screenshot());
+    if (smokeCapture && process.env.BUTLER_SMOKE_SCREENSHOTS) writeFileSync(join(process.env.BUTLER_SMOKE_SCREENSHOTS, `after-electron-html-${language}.png`), await page.screenshot());
     console.log(`Electron HTML artifact ${language}: render, refreshed URLs, retained state, preload/Node/parent isolation passed`);
   } finally { child.current?.close(); }
 }

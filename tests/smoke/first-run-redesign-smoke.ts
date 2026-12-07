@@ -1,4 +1,5 @@
 // test-category: race
+import { captureCells, smokeCapture } from "../support/smoke-capture.ts";
 import { strict as assert } from "node:assert";
 import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -64,14 +65,16 @@ async function capture(page: Page, name: string) {
   });
   measurements.push({ name, ...geometry });
   writeFileSync(join(output, "measurements.json"), JSON.stringify(measurements, null, 2));
-  await page.screenshot({ path: join(output, `${name}.png`) });
+  if (smokeCapture) await page.screenshot({ path: join(output, `${name}.png`) });
   // A relaunched window has no emulated viewport yet; restore its natural size then.
   const viewport = page.viewportSize() ?? await page.evaluate(() => ({ width: innerWidth, height: innerHeight }));
-  for (const width of [1440, 375]) {
+  for (const width of captureCells([1440, 375])) {
     await page.setViewportSize({ width, height: 900 });
     await settleFirstRun(page);
-    const theme = await server.api<{ appearance_theme: string }>("/settings");
-    await page.screenshot({ path: join(output, `${name}-${theme.appearance_theme}-${width}.png`) });
+    if (smokeCapture) {
+      const theme = await server.api<{ appearance_theme: string }>("/settings");
+      await page.screenshot({ path: join(output, `${name}-${theme.appearance_theme}-${width}.png`) });
+    }
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false, `${name}: ${width} overflow`);
   }
   await page.setViewportSize(viewport);
@@ -219,7 +222,7 @@ async function matrixCase(page: Page, language: "ko" | "en", theme: "light" | "d
   await signInStates(page, language, prefix);
   await capture(page, `${prefix}-ready`);
   await finish(page, language);
-  await page.screenshot({ path: join(output, `${prefix}-chat.png`) });
+  if (smokeCapture) await page.screenshot({ path: join(output, `${prefix}-chat.png`) });
 }
 
 async function otherConnection(page: Page, language: "ko" | "en", theme: "light" | "dark", kind: "key" | "local" | "custom") {
@@ -274,6 +277,7 @@ async function preparationStates(page: Page) {
   await reset(page, "ko", "light");
   stub.state.readiness = "failed";
   await page.reload();
+  await page.locator("#first-run-language").selectOption("ko");
   await page.locator('[data-test-class="first-run-prep-failed"]').waitFor();
   assert(await page.locator("#first-run-start").isDisabled(), "failed preparation blocks Start");
   assert.equal(await page.locator("#first-run-start").getAttribute("title"), copy.agreeBlocked);
@@ -291,7 +295,8 @@ async function preparationStates(page: Page) {
   assert.equal(await page.locator('[data-first-run-screen="import"]').count(), 0, "import waits for saved reply language");
   await capture(page, "after-finishing");
   stub.state.readiness = "ready";
-  await nextFromAuth(page, "ko");
+  // The queued connection opens ③ by itself once setup is ready; no second Next click.
+  await page.locator("#first-run-reply-language:not(:disabled)").waitFor();
   await confirmReady(page, "ko", "ChatGPT");
   assert.equal(await page.getByText("Smoke profile", { exact: true }).count(), 0, "non-email profile labels are not accounts");
   await capture(page, "after-ready-no-account");
@@ -370,7 +375,7 @@ async function memorySettings(page: Page) {
     await toggle.waitFor();
     assert.equal(await toggle.getAttribute("aria-checked"), "false", "off after the first-run choice");
     await section.scrollIntoViewIfNeeded();
-    await page.screenshot({ path: join(output, `after-settings-memory-model-ko-${theme}.png`) });
+    if (smokeCapture) await page.screenshot({ path: join(output, `after-settings-memory-model-ko-${theme}.png`) });
   }
 }
 
@@ -405,13 +410,13 @@ try {
   await app.main(`(()=>{globalThis.signInOpens=[];${module}('electron').shell.openExternal=async url=>{globalThis.signInOpens.push(url)}})()`);
   await page.clock.install();
   await page.setViewportSize({ width: 960, height: 710 });
-  for (const language of ["ko", "en"] as const) for (const theme of ["light", "dark"] as const) await matrixCase(page, language, theme);
+  for (const language of captureCells(["ko", "en"] as const)) for (const theme of captureCells(["light", "dark"] as const)) await matrixCase(page, language, theme);
   for (const language of ["ko", "en"] as const) for (const theme of ["light", "dark"] as const)
     for (const kind of ["key", "local", "custom"] as const) await otherConnection(page, language, theme, kind);
   await preparationStates(page);
   page = await resumeImport(page);
   await renewalAndRerun(page);
-  for (const width of [320, 375, 390, 430]) {
+  for (const width of captureCells([320, 375, 390, 430])) {
     await page.setViewportSize({ width, height: 710 });
     await reset(page, "en", "dark");
     await capture(page, `after-mobile-${width}-welcome`);
@@ -429,7 +434,7 @@ try {
   console.log(JSON.stringify({ ok: true, transport: "Electron 44.5.1 / CDP / native gateway", captures: measurements.length, oauthStarts: stub.state.started, oauthCancels: stub.state.cancelled, modelCalls: 0 }));
 } catch (error) {
   if (app) {
-    await app.page.screenshot({ path: join(output, "failure.png") }).catch(() => {});
+    if (smokeCapture) await app.page.screenshot({ path: join(output, "failure.png") }).catch(() => {});
     console.log(JSON.stringify({ stub: stub.state, screen: await app.page.locator("body").innerText().catch(() => "closed") }));
   }
   throw error;

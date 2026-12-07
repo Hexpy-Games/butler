@@ -6,6 +6,7 @@
 // tiles and the open viewer into BUTLER_SMOKE_SCREENSHOTS. BUTLER_SMOKE_BASELINE=1 captures the old UI
 // (BUTLER_SMOKE_UI_ROOT) and reports how its attachment link and tab close behave; BUTLER_SMOKE_ELECTRON_ONLY=1
 // skips the renderer cells.
+import { captureCells, smokeCapture } from "../support/smoke-capture.ts";
 import { strict as assert } from "node:assert";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
@@ -57,7 +58,7 @@ async function settleMedia(page: Page) {
 }
 
 async function capture(page: Page, name: string) {
-  if (shots) await page.screenshot({ path: join(shots, `${phase}-${name}.png`) });
+  if (smokeCapture && shots) await page.screenshot({ path: join(shots, `${phase}-${name}.png`) });
 }
 
 /** Bytes the renderer fetched for the sent video's tile (first frame from metadata). */
@@ -102,7 +103,7 @@ async function rendererCells(fixtures: FixtureFile[], browser: Browser, large: F
   try {
     const { sessionId, files } = await seed(server, fixtures);
     const video = files.find((file) => file.mime_type.startsWith("video/"));
-    for (const theme of ["light", "dark"] as const) for (const width of [1280, 375]) {
+    for (const theme of captureCells(["light", "dark"] as const)) for (const width of captureCells([1280, 375])) {
       await rendererCell(browser, server, fixtures, theme, width, theme === "light" && width === 1280 ? video : undefined);
     }
     console.log(`Renderer cells (${phase}): KO light/dark, 1280/375 captured`);
@@ -390,7 +391,7 @@ async function electronChecks(fixtures: FixtureFile[]) {
     }
     await assertSandboxedTab(app, src, `http://127.0.0.1:${plain.port}/`);
   } catch (error) {
-    writeFileSync(join(evidence, "failure.png"), await app.page.screenshot());
+    if (smokeCapture) writeFileSync(join(evidence, "failure.png"), await app.page.screenshot());
     throw error;
   } finally { await app.stop(); void plain.stop(true); }
 }

@@ -1,4 +1,5 @@
 // test-category: race
+import { captureCells } from "../support/smoke-capture.ts";
 import { appLocaleFromLanguage, getAppCopy } from "../../packages/butler-i18n/src/index";
 import { strict as assert } from "node:assert";
 import { join } from "node:path";
@@ -8,7 +9,7 @@ import { browserStub, describeBrowser, bridgeBrowser, latestBrowser } from "../s
 import { shellReady } from "../support/browser-shell-acceptance";
 import { runSmokeCases } from "../support/smoke-browser";
 const root = process.env.BUTLER_BROWSER_EVIDENCE; assert.ok(root);
-const cells = ["ko-light", "ko-dark", "en-light", "en-dark"];
+const cells = captureCells(["ko-light", "ko-dark", "en-light", "en-dark"]);
 if (await runSmokeCases(cells, "BUTLER_STILL_TIMELINE_CASE", import.meta.filename, { isolate: true })) process.exit(0);
 const cell = process.env.BUTLER_STILL_TIMELINE_CASE!;
 const [caseLanguage, caseTheme] = cell.split("-") as [string, string];

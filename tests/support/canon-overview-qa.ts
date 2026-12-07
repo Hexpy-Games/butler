@@ -1,3 +1,4 @@
+import { smokeCapture } from "./smoke-capture.ts";
 import { strict as assert } from "node:assert";
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
@@ -12,25 +13,27 @@ export async function captureOverviewQA(page: Page, width: number, cell: string,
     await assertCount(rows, count);
     await verifyOverviewLayout(page, width);
     assert.equal(await page.getByRole("button", { name: "새 과제", exact: true }).count(), 1);
-    await page.screenshot({ path: join(shots, `${cell}-${count}-rows.png`), animations: "disabled" });
+    if (smokeCapture) await page.screenshot({ path: join(shots, `${cell}-${count}-rows.png`), animations: "disabled" });
   }
   const rows = page.locator('[data-test-class="canon-plan-epics"] [data-sortable-id]');
   assert((await rows.last().innerText()).includes("아주 긴 과제 제목"));
-  await rows.last().scrollIntoViewIfNeeded();
-  await rows.last().evaluate(element => {
-    const scroller = element.closest<HTMLElement>('[data-scroll-fade="y"]');
-    if (scroller) scroller.scrollTop += element.getBoundingClientRect().bottom - 650;
-  });
-  await rows.last().getByRole("button", { name: /^Reorder /u }).focus();
-  await page.keyboard.press("Tab"); await page.keyboard.press("Shift+Tab");
-  await page.screenshot({ path: join(shots, `${cell}-long-title.png`), animations: "disabled" });
+  if (smokeCapture) {
+    await rows.last().scrollIntoViewIfNeeded();
+    await rows.last().evaluate(element => {
+      const scroller = element.closest<HTMLElement>('[data-scroll-fade="y"]');
+      if (scroller) scroller.scrollTop += element.getBoundingClientRect().bottom - 650;
+    });
+    await rows.last().getByRole("button", { name: /^Reorder /u }).focus();
+    await page.keyboard.press("Tab"); await page.keyboard.press("Shift+Tab");
+    await page.screenshot({ path: join(shots, `${cell}-long-title.png`), animations: "disabled" });
+  }
   await rows.first().getByRole("combobox").click();
   await page.getByRole("listbox").waitFor();
-  await page.screenshot({ path: join(shots, `${cell}-status-open.png`), animations: "disabled" });
+  if (smokeCapture) await page.screenshot({ path: join(shots, `${cell}-status-open.png`), animations: "disabled" });
   await page.keyboard.press("Escape");
   await rows.first().getByRole("button", { name: /메뉴$/u }).click();
   await page.getByRole("menu").waitFor();
-  await page.screenshot({ path: join(shots, `${cell}-menu-open.png`), animations: "disabled" });
+  if (smokeCapture) await page.screenshot({ path: join(shots, `${cell}-menu-open.png`), animations: "disabled" });
   await page.keyboard.press("Escape");
   await captureOverviewDrag(page, join(shots, `${cell}-drag.png`));
 }
@@ -49,6 +52,6 @@ export async function captureOverviewDrag(page: Page, path: string) {
     await page.mouse.down();
     await page.mouse.move(next.x + next.width / 2, next.y + next.height / 2, { steps: 12 });
     await page.getByText(/^Dragging .+ Use arrow keys to move it\.$/u).waitFor();
-    await page.screenshot({ path, animations: "disabled" });
+    if (smokeCapture) await page.screenshot({ path, animations: "disabled" });
   } finally { await page.keyboard.press("Escape"); await page.mouse.up(); }
 }

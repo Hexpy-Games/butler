@@ -1,3 +1,4 @@
+import { smokeCapture } from "../support/smoke-capture.ts";
 import { strict as assert } from "node:assert";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
@@ -82,7 +83,7 @@ async function verifyLayouts(page: Page) {
 
 async function screenshot(page: Page, state: string, fullPage = true) {
   const directory = process.env.BUTLER_SMOKE_SHOTS;
-  if (!directory) return;
+  if (!smokeCapture || !directory) return;
   mkdirSync(directory, { recursive: true });
   for (const colorScheme of ["light", "dark"] as const) {
     await page.emulateMedia({ colorScheme });

@@ -1,8 +1,14 @@
 // Capture the same product screens using immutable shipped and candidate code.
+import { smokeCapture } from "../support/smoke-capture.ts";
 import { execFileSync } from "node:child_process";
 import { copyFileSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+
+if (!smokeCapture) {
+  console.log("quick-fixes-compare: captures only; set BUTLER_SMOKE_CAPTURE=1");
+  process.exit(0);
+}
 
 const baseline = "v0.1.0-preview.8";
 const temporary = mkdtempSync(join(tmpdir(), "quick-fixes-before-"));

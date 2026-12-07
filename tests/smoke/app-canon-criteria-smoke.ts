@@ -1,4 +1,5 @@
 // test-category: security
+import { smokeCapture } from "../support/smoke-capture.ts";
 import { strict as assert } from "node:assert";
 import { mkdirSync } from "node:fs";
 import { resolve } from "node:path";
@@ -49,7 +50,7 @@ try {
         await captureRegion(page, directory, `${before ? "before" : "after"}-${state}-${width}-${theme}${surface ? `-${background}` : ""}`, Array.isArray(region) ? region : [region], { focus });
       } catch (error) {
         console.error({ state, asideVisible: await aside.isVisible(), detailCount: await detail.count(), body: (await page.locator("body").innerText()).slice(-3000) });
-        await page.screenshot({ path: `/tmp/canon-criteria-${state}-failure.png` });
+        if (smokeCapture) await page.screenshot({ path: `/tmp/canon-criteria-${state}-failure.png` });
         throw error;
       }
     };

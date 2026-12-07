@@ -1,3 +1,4 @@
+import { captureCells } from "../support/smoke-capture.ts";
 import { getAppCopy } from "../../packages/butler-i18n/src/index.ts";
 // test-category: security
 /** Pick → Scrap → 서랍 → open, through the real App with CDP input: the scrap opens as exactly its clipped part. */
@@ -116,7 +117,7 @@ try {
   await nativeAligned(app); await app.shot("3-before-legacy-opens-page", true);
 
   const results: unknown[] = [];
-  for (const [language, theme] of [["en", "light"], ["en", "dark"], ["ko", "light"], ["ko", "dark"]] as const) {
+  for (const [language, theme] of captureCells([["en", "light"], ["en", "dark"], ["ko", "light"], ["ko", "dark"]] as const)) {
     await app.settings(language, theme, 1440);
     await openLibrary(language === "ko");
     await clickApp(card("Webfont card"), "scrap card");

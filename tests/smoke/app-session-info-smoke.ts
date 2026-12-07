@@ -1,3 +1,4 @@
+import { captureCells, smokeCapture } from "../support/smoke-capture.ts";
 import { verifySessionInfoWorkers } from "../support/session-info-workers.ts";
 import { verifySessionInlineEdit } from "../support/session-inline-edit.ts";
 import { verifyNewChatSessionInfo } from "../support/session-info-new-chat.ts";
@@ -19,7 +20,7 @@ import { auditSessionInfoFocus, failPendingAsksRead, installSessionBrowser, inst
 import type { SessionView } from "../../packages/butler-app/client/ui/src/app/types.ts";
 import type { EpicDetail } from "../../packages/butler-protocol/src/canon-contracts.ts";
 
-const cases = ["light", "dark"];
+const cases = captureCells(["light", "dark"]);
 if (await runSmokeCases(cases, "BUTLER_SESSION_INFO_CASE", import.meta.path, { isolate: true })) process.exit(0);
 const theme = process.env.BUTLER_SESSION_INFO_CASE ?? "light";
 const before = process.env.BUTLER_SMOKE_BASELINE === "1";
@@ -41,7 +42,7 @@ try {
   let asksOpen = true;
   browser = await launchSmokeBrowser();
   if (!before) await verifyNewChatSessionInfo(browser, server, session.id, "릴리스 노트 정리", (page, name) =>
-    page.screenshot({ path: join(shots, `${name}-${theme}-1440.png`), animations: "disabled" }), theme);
+    smokeCapture ? page.screenshot({ path: join(shots, `${name}-${theme}-1440.png`), animations: "disabled" }) : Promise.resolve(), theme);
   if (!before) await verifyNativePendingAsks(browser, server, theme);
   if (!before) await verifySessionPaneMotion(browser, server, view);
   if (!before) await verifyRailBesidePane(browser, server, view);
@@ -67,7 +68,7 @@ try {
   await page.goto(server.url);
   await loaded;
   await page.locator('[data-test-class~="conversation"]').waitFor();
-  const capture = (name: string) => process.env.BUTLER_SESSION_INFO_CAPTURE_ONLY && name !== process.env.BUTLER_SESSION_INFO_CAPTURE_ONLY ? Promise.resolve() : page.screenshot({ path: join(shots, `${before ? "before-" : ""}${name}-${theme}-${page.viewportSize()!.width}.png`), animations: "disabled" });
+  const capture = (name: string) => !smokeCapture || process.env.BUTLER_SESSION_INFO_CAPTURE_ONLY && name !== process.env.BUTLER_SESSION_INFO_CAPTURE_ONLY ? Promise.resolve() : page.screenshot({ path: join(shots, `${before ? "before-" : ""}${name}-${theme}-${page.viewportSize()!.width}.png`), animations: "disabled" });
   if (before) {
     await capture("conversation");
     await page.getByRole("button", { name: "오른쪽 패널 보기", exact: true }).click();

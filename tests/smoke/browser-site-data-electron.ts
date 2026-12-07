@@ -3,6 +3,7 @@
  * The user signs in on a local site, a conversation tab keeps its own cookie, and a saved sign-in sits in a
  * throwaway keychain (never the user's). Clearing after the confirm (which names what goes and what stays)
  * removes every cookie and site storage of both profiles; the saved sign-in and the history remain. */
+import { smokeCapture } from "../support/smoke-capture.ts";
 import { strict as assert } from "node:assert";
 import { spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
@@ -74,14 +75,14 @@ try {
   await app.main(`${app.win}.webContents.loadURL('app://butler/?settings=browser')`);
   const button = "[data-settings-section-id=browser-site-data] button";
   await waitBrowser(() => app.page.expression(`Boolean(document.querySelector(${JSON.stringify(button)}))`), "site data entry");
-  writeFileSync(join(evidence, "settings-browser.png"), await app.page.screenshot());
+  if (smokeCapture) writeFileSync(join(evidence, "settings-browser.png"), await app.page.screenshot());
   await app.page.clickText(copy.clear, button);
   const dialog = "document.querySelector('[role=alertdialog]')";
   await waitBrowser(() => app.page.expression(`Boolean(${dialog})`), "confirm");
   const text = await app.page.expression<string>(`${dialog}.innerText`);
   for (const line of [copy.confirmTitle, copy.confirmMessage, ...copy.itemList.split("\n"), copy.kept]) assert.ok(text.includes(line), `confirm shows: ${line}`);
   await waitBrowser(() => app.page.expression("document.getAnimations().every(item => item.playState !== 'running')"), "confirm settled");
-  writeFileSync(join(evidence, "confirm.png"), await app.page.screenshot());
+  if (smokeCapture) writeFileSync(join(evidence, "confirm.png"), await app.page.screenshot());
   await app.page.press("Escape");
   await waitBrowser(() => app.page.expression(`!${dialog}`), "confirm closed");
   assert.deepEqual(await stored(mine), before.mine, "cancel clears nothing");

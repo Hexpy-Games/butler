@@ -1,4 +1,5 @@
 // UI behavior smoke: offline gateway fixtures, real Lexical editor and product screens.
+import { captureCells, smokeCapture } from "../support/smoke-capture.ts";
 import { assertDocumentOverflow, assertDocumentLayout, measureDocumentLayout, checkDocumentImage, checkTrailing, checkTitleLine, checkMenuTooltip, clickDocumentAction, checkDocumentMenu, measureHeader, documentHarnessPlugin } from "./document-page-checks";
 import assert from "node:assert/strict";
 import { getAppCopy } from "../../packages/butler-i18n/src/index";
@@ -133,6 +134,7 @@ async function selectText(page: Page) {
   await page.getByRole("toolbar", { name: "서식" }).waitFor();
 }
 async function shot(page: Page, name: string, width: number, theme: string) {
+  if (!smokeCapture) return;
   await page.screenshot({ path: join(evidence, `${stage}-${name}-${width}-${theme}-${background}.png`), animations: "disabled" });
 }
 async function live(page: Page) {
@@ -435,7 +437,7 @@ async function titleLines() {
   const page = await browser.newPage({ deviceScaleFactor: 2 }), results = [];
   try {
     await setup(page);
-    for (const width of [1440, 390]) for (const theme of ["light", "dark"]) for (const fullPage of [false, true]) {
+    for (const width of [1440, 390]) for (const theme of captureCells(["light", "dark"])) for (const fullPage of [false, true]) {
       await open(page, width, theme, fullPage);
       results.push(await checkTitleLine(page, { width, theme, stage, evidence, fullPage })); if (width === 1440 && theme === "light" && !fullPage) await checkMenuTooltip(page);
       if (width === 390 && stage !== "before") await checkDocumentMenu(page, { theme, evidence, fullPage, exports });
@@ -447,7 +449,7 @@ async function titleLines() {
   } finally { await page.close(); }
 }
 async function matrix(page: Page) {
-  for (const width of [1440, 390]) for (const theme of ["light", "dark"]) for (background of ["plain", "wallpaper"]) {
+  for (const width of captureCells([1440, 390])) for (const theme of captureCells(["light", "dark"])) for (background of captureCells(["plain", "wallpaper"])) {
     head = { ...head, title: "Report — document layout, revisions and export", body: initial + wideContent }; history = [structuredClone(head), { ...head, rev: head.rev - 1, author: "user" }];
     await open(page, width, theme); await editor(page).locator("table").waitFor();
     const paneLayout = await measureDocumentLayout(page);
@@ -501,7 +503,7 @@ try {
     await unknownImage(page);
     await deletedElsewhere(page);
     await matrix(page);
-    for (const width of [1440, 390]) for (const theme of ["light", "dark"]) for (background of ["plain", "wallpaper"]) {
+    for (const width of captureCells([1440, 390])) for (const theme of captureCells(["light", "dark"])) for (background of captureCells(["plain", "wallpaper"])) {
       head = { ...head, body: initial };
       await open(page, width, theme); await shot(page, "drawer-document", width, theme);
     }
@@ -515,6 +517,6 @@ try {
 } catch (error) {
   writeFileSync(join(evidence, `${stage}-layout.json`), JSON.stringify(layouts, null, 2));
   const page = browser.contexts()[0]?.pages()[0];
-  if (page) { await page.screenshot({ path: join(evidence, `${stage}-failure.png`) }); writeFileSync(join(evidence, `${stage}-failure.txt`), JSON.stringify({ error: String(error), errors, body: await page.locator("body").innerText(), head, puts, restores })); }
+  if (page) { if (smokeCapture) await page.screenshot({ path: join(evidence, `${stage}-failure.png`) }); writeFileSync(join(evidence, `${stage}-failure.txt`), JSON.stringify({ error: String(error), errors, body: await page.locator("body").innerText(), head, puts, restores })); }
   throw error;
 } finally { await browser.close(); await vite.close(); }

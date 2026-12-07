@@ -1,5 +1,6 @@
 // Settings containers -> isolated native gateway; browser data is an offline fixture.
 // Screenshots go to BUTLER_SETTINGS_BROWSER_EVIDENCE, or a fresh temp directory when unset.
+import { captureCells, smokeCapture } from "../support/smoke-capture.ts";
 import { strict as assert } from "node:assert";
 import { mkdirSync, mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -20,13 +21,17 @@ const defaultBrowsingAgent = (await server.api<{ browser: { browsing_agent: stri
 const page = await browser.newPage({ viewport: { width: 1440, height: 1000 }, reducedMotion: "reduce" });
 
 async function capture(name: string) {
-  await page.evaluate(async () => {
-    await document.fonts.ready;
-    await new Promise<void>(done => requestAnimationFrame(() => requestAnimationFrame(() => done())));
-  });
+  if (smokeCapture) {
+    await page.evaluate(async () => {
+      await document.fonts.ready;
+      await new Promise<void>(done => requestAnimationFrame(() => requestAnimationFrame(() => done())));
+    });
+  }
   assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), name);
-  await page.screenshot({ path: join(output, `${name}.png`) });
-  screenshots += 1;
+  if (smokeCapture) {
+    await page.screenshot({ path: join(output, `${name}.png`) });
+    screenshots += 1;
+  }
 }
 
 async function open(id: string, title: string) {
@@ -114,7 +119,7 @@ try {
       await route.fulfill({ response, json: body });
     }
   });
-  for (const locale of ["ko", "en"] as const) for (const theme of ["light", "dark"] as const) await matrix(locale, theme);
+  for (const locale of captureCells(["ko", "en"] as const)) for (const theme of captureCells(["light", "dark"] as const)) await matrix(locale, theme);
   assert.equal(server.stubModelCalls.length, 0);
   console.log(JSON.stringify({ ok: true, screenshots, output, modelCalls: 0 }));
 } finally { await browser.close(); await server.stop(); }

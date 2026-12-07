@@ -6,7 +6,7 @@
 use std::fs::{self, File};
 use std::io::{Read, Seek, SeekFrom};
 use std::path::{Path, PathBuf};
-use std::process::{Command, ExitStatus, Stdio};
+use std::process::{Child, Command, ExitStatus, Stdio};
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::time::{Duration, Instant};
 
@@ -164,7 +164,7 @@ pub(super) fn log_tail(path: &Path) -> String {
     read().unwrap_or_else(|error| format!("agent log unavailable: {error}"))
 }
 
-/// Every regular file under `dir`, concatenated (lossy UTF-8).
+/// The last 16 KiB of every agent start's log, on stderr.
 pub(super) fn print_failure_logs(dir: &Path, starts: u32) {
     use std::io::Write;
     let mut stderr = std::io::stderr().lock();
@@ -178,6 +178,28 @@ pub(super) fn print_failure_logs(dir: &Path, starts: u32) {
             log_tail(&path)
         );
     }
+}
+
+/// Whether the agent outlived the failed scenario, or how it ended.
+pub(super) fn print_liveness(child: Option<&mut Child>, exits: &[(u32, ExitStatus)]) {
+    use std::io::Write;
+    let state = match child {
+        Some(child) => match child.try_wait() {
+            Ok(None) => format!("agent pid {} still running at teardown", child.id()),
+            Ok(Some(status)) => {
+                format!("agent pid {} exited before teardown: {status}", child.id())
+            }
+            Err(error) => format!("agent pid {} state unknown: {error}", child.id()),
+        },
+        None => match exits.last() {
+            Some((pid, status)) => {
+                format!("no agent running at teardown; last exit pid {pid}: {status}")
+            }
+            None => "no agent running at teardown".to_owned(),
+        },
+    };
+    // Diagnostics must never cause a second panic during unwinding.
+    let _ = writeln!(std::io::stderr().lock(), "\n--- {state} ---");
 }
 
 /// Every regular file under `dir`, concatenated (lossy UTF-8).

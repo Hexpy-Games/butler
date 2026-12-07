@@ -36,4 +36,4 @@ src/host/runtime.rs	AgentRuntime::open	350
 src/host/service/ingress/bind.rs	bind_and_request	136
 src/host/service/ingress/bind.rs	control_request	81
 src/host/service/ingress/bind/policy.rs	upsert_app_binding	207
-src/host/service/ingress/dispatch.rs	execute	120
+src/host/service/ingress/dispatch.rs	execute	106

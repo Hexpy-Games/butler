@@ -1,3 +1,4 @@
+import { smokeCapture } from "./smoke-capture.ts";
 import { spawnElectron, stopElectronChild } from "./electron-child";
 /** Isolated real App driver; main inspector is the existing smoke seam. */
 import { strict as assert } from "node:assert";
@@ -57,6 +58,7 @@ export async function browserAgentApp(evidence: string, stubToolCall: (request: 
     page = await electronPage(debug);
     await main(`${win}.setContentSize(1440,900)`);
     await main(`(() => { ${win}.show();${win}.focus();${win}.webContents.focus(); })()`);
+    await main(`${win}.setContentSize(1440,900)`);
     const versions = await main<Record<string, string>>("process.versions");
     assert.equal(versions.electron, "44.5.1");
     writeFileSync(join(evidence, "electron-versions.json"), JSON.stringify(versions, null, 2));
@@ -75,27 +77,55 @@ export async function browserAgentApp(evidence: string, stubToolCall: (request: 
       await page!.evaluate(() => new Promise<void>(done=>requestAnimationFrame(()=>requestAnimationFrame(()=>done()))));
       await main(`(async()=>{const browser=globalThis.browserAgentSubject;const tab=browser?.tabs.get(browser.activeId);if(tab?.url && tab.view && !tab.covered && !tab.dialog && !tab.view.webContents.isDestroyed() && tab.attached===${win})await tab.view.webContents.executeJavaScript("new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(()=>done(true))))")})()`);
       await page!.expression("Promise.all([...document.querySelectorAll('[data-test-class=browser-step-still] img')].map(img=>img.decode()))");
-      const facts=await main(`(async()=>{${preservePointer ? "" : `${module}('electron').app.focus({steal:true});${win}.show();${win}.focus();${win}.moveTop();`}const browser=globalThis.browserAgentSubject;const tab=browser?.tabs.get(browser.activeId);let nativePixels;if(tab?.url && tab.view && tab.attached===${win} && !tab.covered && !tab.dialog) {const image=await tab.view.webContents.capturePage(undefined,{stayHidden:true});const pixels=image.getBitmap();let blue=0;for(let n=0;n<pixels.length;n+=4)if(pixels[n]>180 && pixels[n+1]<150 && pixels[n+2]<120)blue++;nativePixels={size:image.getSize(),blue};process.getBuiltinModule('fs').writeFileSync(${JSON.stringify(join(evidence, `${name}-native.png`))},image.toPNG());}await ${win}.webContents.capturePage();return {nativePixels,focused:${win}.isFocused(),native:tab?.url && tab.view && tab.attached===${win} && !tab.covered && !tab.dialog?await tab.view.webContents.executeJavaScript("({text:document.body.innerText,scroll:[scrollX,scrollY],width:innerWidth,height:innerHeight})"):null,attached:tab?.attached===${win},covered:tab?.covered,nativeCovers:browser?.nativeCovers,bounds:tab?.bounds}})()`);
-      writeFileSync(join(evidence, `${name}-capture.json`), JSON.stringify(facts));
+      const facts=await main(`(async()=>{${preservePointer ? "" : `${module}('electron').app.focus({steal:true});${win}.show();${win}.focus();${win}.moveTop();`}const browser=globalThis.browserAgentSubject;const tab=browser?.tabs.get(browser.activeId);let nativePixels;if(tab?.url && tab.view && tab.attached===${win} && !tab.covered && !tab.dialog) {const image=await tab.view.webContents.capturePage(undefined,{stayHidden:true});const pixels=image.getBitmap();let blue=0;for(let n=0;n<pixels.length;n+=4)if(pixels[n]>180 && pixels[n+1]<150 && pixels[n+2]<120)blue++;nativePixels={size:image.getSize(),blue};${smokeCapture ? `process.getBuiltinModule('fs').writeFileSync(${JSON.stringify(join(evidence, `${name}-native.png`))},image.toPNG());` : ""}}await ${win}.webContents.capturePage();return {nativePixels,focused:${win}.isFocused(),native:tab?.url && tab.view && tab.attached===${win} && !tab.covered && !tab.dialog?await tab.view.webContents.executeJavaScript("({text:document.body.innerText,scroll:[scrollX,scrollY],width:innerWidth,height:innerHeight})"):null,attached:tab?.attached===${win},covered:tab?.covered,nativeCovers:browser?.nativeCovers,bounds:tab?.bounds}})()`);
+      if (smokeCapture) writeFileSync(join(evidence, `${name}-capture.json`), JSON.stringify(facts));
       const capture = process.env.BUTLER_WINDOW_CAPTURE_EXECUTABLE; assert.ok(capture);
       const source = await main<string>(`${win}.getMediaSourceId()`);
-      writeFileSync(join(evidence, `${name}-renderer.png`), await page!.screenshot());
-      const result = Bun.spawnSync([capture, source.split(":")[1]!, join(evidence, `${name}.png`)]);
-      assert.equal(result.exitCode, 0, result.stderr.toString());
-      const compositor=await main<{ blue:number }>(`(()=>{const t=globalThis.browserAgentSubject?.tabs.get(globalThis.browserAgentSubject.activeId);const png=${module}('electron').nativeImage.createFromPath(${JSON.stringify(join(evidence, `${name}.png`))});const size=png.getSize(),b=png.getBitmap(),bounds=t?.bounds,scale=size.width/${win}.getContentBounds().width;let blue=0;if(bounds)for(let y=Math.ceil(bounds.y*scale);y<(bounds.y+bounds.height)*scale;y++)for(let x=Math.ceil(bounds.x*scale);x<(bounds.x+bounds.width)*scale;x++){const n=(y*size.width+x)*4;if(b[n]>180 && b[n+1]<150 && b[n+2]<120)blue++}return {size,blue,attached:t?.attached===${win},covered:t?.covered,holder:t?.holder,bounds}})()`);
-      writeFileSync(join(evidence, `${name}-compositor.json`), JSON.stringify(compositor));
-      if ((facts as { nativePixels?:{ blue:number } }).nativePixels?.blue) assert.ok(compositor.blue>0, "native page is present in the complete App window screenshot");
+      if (smokeCapture) writeFileSync(join(evidence, `${name}-renderer.png`), await page!.screenshot());
+      const directory = smokeCapture ? evidence : mkdtempSync(join(tmpdir(), "butler-window-capture-"));
+      const windowPng = join(directory, `${name}.png`);
+      try {
+        const result = Bun.spawnSync([capture, source.split(":")[1]!, windowPng]);
+        assert.equal(result.exitCode, 0, result.stderr.toString());
+        const compositor=await main<{ blue:number }>(`(()=>{const t=globalThis.browserAgentSubject?.tabs.get(globalThis.browserAgentSubject.activeId);const png=${module}('electron').nativeImage.createFromPath(${JSON.stringify(windowPng)});const size=png.getSize(),b=png.getBitmap(),bounds=t?.bounds,scale=size.width/${win}.getContentBounds().width;let blue=0;if(bounds)for(let y=Math.ceil(bounds.y*scale);y<(bounds.y+bounds.height)*scale;y++)for(let x=Math.ceil(bounds.x*scale);x<(bounds.x+bounds.width)*scale;x++){const n=(y*size.width+x)*4;if(b[n]>180 && b[n+1]<150 && b[n+2]<120)blue++}return {size,blue,attached:t?.attached===${win},covered:t?.covered,holder:t?.holder,bounds}})()`);
+        if (smokeCapture) writeFileSync(join(evidence, `${name}-compositor.json`), JSON.stringify(compositor));
+        if ((facts as { nativePixels?:{ blue:number } }).nativePixels?.blue) assert.ok(compositor.blue>0, "native page is present in the complete App window screenshot");
+      } finally {
+        if (!smokeCapture) rmSync(directory, { recursive: true, force: true });
+      }
     };
+    // Two-frame sample (timers stand in for frames while the page is hidden). Scroll-driven animations follow the
+    // scroll position and never finish; only timed motion counts as moving.
+    const sample = (body: string) => page!.expression<string>(`new Promise(done => {
+      const moving=node=>{for(let parent=node;parent;parent=parent.parentElement) if(parent.getAnimations().some(a=>a.playState==='running' && a.timeline instanceof DocumentTimeline && a.effect?.getComputedTiming().iterations!==Infinity)) return true;return false;};
+      const box=node=>node && !moving(node) ? JSON.stringify(node.getBoundingClientRect()) : null;
+      const frame=next=>document.hidden ? setTimeout(next,16) : requestAnimationFrame(next);
+      const read=()=>{${body}};
+      const first=read();
+      frame(()=>frame(()=>done(read()===first ? first : "moving")));
+    })`);
     const click = async (name: string) => {
       await main(`${win}.webContents.focus()`);
-      await waitBrowser(()=>page!.expression(`(() => {
-        const node=[...document.querySelectorAll('button,[role="button"]')].find(e=>(e.getAttribute('aria-label')||e.textContent)?.trim()===${JSON.stringify(name)});
-        if(!node || node.disabled || node.getAttribute('aria-disabled')==='true') return false;
-        // Scroll-driven animations follow the scroll position and never finish; only timed motion moves the target.
-        for(let parent=node;parent;parent=parent.parentElement) if(parent.getAnimations().some(a=>a.playState==='running' && a.timeline instanceof DocumentTimeline && a.effect?.getComputedTiming().iterations!==Infinity)) return false;
-        return node.getBoundingClientRect().width>0;
-      })()`), `button ${name}`);
+      const target = `[...document.querySelectorAll('button,[role="button"]')].find(e=>(e.getAttribute('aria-label')||e.textContent)?.trim()===${JSON.stringify(name)})`;
+      // A narrow window folds the sidebar while a pane is open; a user shows it with the sidebar toggle.
+      // The shell says whether the sidebar is shown (docked or peeking); geometry only says whether the target is reachable.
+      let revealed = false;
+      await waitBrowser(async () => {
+        const state = await sample(`const node=${target};
+          if(!node || node.disabled || node.getAttribute('aria-disabled')==='true') return "missing";
+          const shell=node.closest('[data-test-class="app-sidebar"]') && node.closest('[data-left-open]');
+          if(shell && shell.getAttribute('data-left-open')!=='true' && shell.getAttribute('data-left-peek')!=='true') return "closed";
+          const r=JSON.parse(box(node) ?? "null");
+          return r && r.width>0 && r.left>=0 && r.right<=innerWidth ? "ready:"+[r.x,r.y,r.width,r.height].join() : "moving";`);
+        if (state === "closed") {
+          revealed = true;
+          await page!.clickSelector('[data-test-class="chrome-floating-toggle-layer"] button');
+        }
+        return state.startsWith("ready:");
+      }, `button ${name}`);
       await page!.clickText(name, 'button,[role="button"]');
+      // The shown sidebar docks or hides after the click; the shell settles before the next step, as a user would wait.
+      if (revealed) await waitBrowser(async () => !["moving", "busy"].includes(await sample(`return document.getAnimations().some(a=>a.playState==='running' && a.timeline instanceof DocumentTimeline && a.effect?.getComputedTiming().iterations!==Infinity) ? "busy" : JSON.stringify(document.querySelector('[data-test-class="app-sidebar"]')?.getBoundingClientRect());`)), "shell settled");
     };
     return { gateway, visionRequests: visionStub?.requests, page, main, detachMain, win, call, shot, click, stop, debug, lastMain: () => lastExpression };
   } catch (error) {

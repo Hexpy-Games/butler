@@ -2,9 +2,10 @@
 import { normalizeMacBundle, signMacBundle, signMacDmg, runMacSigning, verifyMacBundleIcon } from "./native-mac-signing.ts";
 import { isPreviewRelease } from "./preview-policy.ts";
 import { stageElectronPackageSource } from "./electron-package-source.ts";
+import { createMacDmg } from "./mac-dmg.ts";
 import { createHash } from "node:crypto";
 import {
-  chmodSync, constants, copyFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync,
+  chmodSync, copyFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
@@ -22,6 +23,8 @@ import {
   type NativeMacReleaseManifest,
   type NativeMacDependencyClosure,
 } from "./native-mac-manifest.ts";
+
+export { createMacDmg } from "./mac-dmg.ts";
 
 export interface AppReleasePackageOptions {
   root: string;
@@ -336,41 +339,6 @@ export function prepareBundledAgentResource(
   const artifactPath = join(resourceDir, "bin", "butler-agent");
   if (!existsSync(artifactPath)) throw new Error("native bundled Agent executable was not created");
   return { resourceDir };
-}
-
-export function createMacDmg(input: { appBundle: string; artifactPath: string }): void {
-  const workDir = mkdtempSync(join(tmpdir(), "butler-app-dmg-"));
-  try {
-    const staging = join(workDir, "Butler");
-    mkdirSync(staging, { recursive: true });
-    // ditto preserves role hard links and relative framework symlinks.
-    const copy = spawnSync("ditto", [input.appBundle, join(staging, "Butler.app")], { encoding: "utf8" });
-    if (copy.status !== 0) throw new Error(`mac App staging failed: ${copy.stderr.trim()}`);
-    symlinkSync("/Applications", join(staging, "Applications"));
-    rmSync(input.artifactPath, { force: true });
-    const created = join(workDir, "Butler.dmg");
-    const result = spawnSync("hdiutil", [
-      "create",
-      "-volname",
-      "Butler",
-      "-srcfolder",
-      staging,
-      "-ov",
-      "-format",
-      // LZMA: about a third smaller than UDZO; this DMG is also the update download.
-      "ULMO",
-      created,
-    ], { encoding: "utf8" });
-    if (result.status !== 0) {
-      throw new Error(`mac app DMG creation failed: ${result.stderr.trim() || result.stdout.trim()}`);
-    }
-    // hdiutil's helper can hold the created image lock indefinitely after returning.
-    // Publish a fresh file so consumers never open the image the helper holds.
-    copyFileSync(created, input.artifactPath, constants.COPYFILE_FICLONE);
-  } finally {
-    makeTreeRemovable(workDir);
-    rmSync(workDir, { recursive: true, force: true });
-  }
 }
 
 export function createMacZip(appBundle: string, artifactPath: string): void {

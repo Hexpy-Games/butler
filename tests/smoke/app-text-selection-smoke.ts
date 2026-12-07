@@ -1,6 +1,7 @@
 // Text selection through the real native App with a stub model only: a drag across App chrome (sidebar,
 // titlebar, 세션 정보, composer toolbar) selects nothing; a drag inside a user message, an answer, a viewer document,
 // viewer code and the composer selects. Light and dark; crops at deviceScaleFactor 2 into BUTLER_SMOKE_SCREENSHOTS.
+import { captureCells, smokeCapture } from "../support/smoke-capture.ts";
 import { strict as assert } from "node:assert";
 import { mkdirSync } from "node:fs";
 import { join, resolve } from "node:path";
@@ -11,7 +12,7 @@ import { createNativeAppServer } from "../support/native-app-server.ts";
 import { installSessionBrowser } from "../support/session-info-fixtures.ts";
 import { launchSmokeBrowser, runSmokeCases } from "../support/smoke-browser.ts";
 
-const cases = ["light", "dark"];
+const cases = captureCells(["light", "dark"]);
 if (await runSmokeCases(cases, "BUTLER_TEXT_SELECTION_CASE", import.meta.path, { isolate: true })) process.exit(0);
 const theme = process.env.BUTLER_TEXT_SELECTION_CASE ?? "light";
 const shots = resolve(process.env.BUTLER_SMOKE_SCREENSHOTS ?? "/tmp/butler-text-selection-shots");
@@ -101,10 +102,12 @@ async function drag(page: Page, target: Locator, name: string, line: "middle" | 
   await page.mouse.down();
   await page.mouse.move(end.x, end.y, { steps: 10 });
   await page.mouse.up();
-  const viewport = page.viewportSize()!;
-  const x = Math.max(0, box.x - 24), y = Math.max(0, box.y - 24);
-  await page.screenshot({ path: join(shots, `${name}-${theme}.png`), animations: "disabled",
-    clip: { x, y, width: Math.min(viewport.width - x, box.width + 48), height: Math.min(viewport.height - y, box.height + 48) } });
+  if (smokeCapture) {
+    const viewport = page.viewportSize()!;
+    const x = Math.max(0, box.x - 24), y = Math.max(0, box.y - 24);
+    await page.screenshot({ path: join(shots, `${name}-${theme}.png`), animations: "disabled",
+      clip: { x, y, width: Math.min(viewport.width - x, box.width + 48), height: Math.min(viewport.height - y, box.height + 48) } });
+  }
   return target.evaluate((node) => {
     const selection = getSelection();
     const range = selection && selection.rangeCount > 0 ? selection.getRangeAt(0) : null;

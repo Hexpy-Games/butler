@@ -89,6 +89,8 @@ try {
     await dragPick(source, '[data-test-class="composer-card"]');
     await waitBrowser(() => app.page.expression(`document.querySelectorAll('[data-slot=element-chip]').length===${chipCount}`), `${source} to composer`);
     const scraps = await app.gateway.api<{ items: unknown[] }>("/library?kind=scrap");
+    await showPickSidebar(app);
+    await nativeAligned(app);
     await dragPick(source, '[data-test-class="library-entry"]');
     await waitBrowser(async () => (await app.gateway.api<{ items: unknown[] }>("/library?kind=scrap")).items.length === scraps.items.length + 1, `${source} to Library`);
     await dragPick(source, row);

@@ -149,7 +149,6 @@ impl ContextMaintenance {
                         butler_core::diagnostic!("[context-maintenance] {}", error.code());
                     }
                 }
-                let now_ms = current_epoch_millis();
                 let deadline = now_ms.saturating_add(
                     i64::try_from(
                         super::consolidation_schedule::next_delay(

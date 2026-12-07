@@ -1,5 +1,6 @@
 // test-category: race
 // Native UI harness: deletion owns a separate confirmation and keeps conversations.
+import { captureCells, smokeCapture } from "../support/smoke-capture.ts";
 import assert from "node:assert/strict";
 import { mkdirSync } from "node:fs";
 import { join, resolve } from "node:path";
@@ -14,7 +15,7 @@ import type { CanonOverview, EpicDetail } from "../../packages/butler-protocol/s
 const baseline = process.env.BUTLER_SMOKE_BASELINE === "1";
 const shots = process.env.BUTLER_SMOKE_SCREENSHOTS ?? "/tmp/canon-epic-delete-screenshots";
 mkdirSync(shots, { recursive: true });
-const cases = [1440, 390].flatMap(width => ["light", "dark"].flatMap(theme => ["plain", "wallpaper"].map(surface => `${width}-${theme}-${surface}`)));
+const cases = captureCells([1440, 390]).flatMap(width => captureCells(["light", "dark"]).flatMap(theme => captureCells(["plain", "wallpaper"]).map(surface => `${width}-${theme}-${surface}`)));
 if (await runSmokeCases(cases, "BUTLER_EPIC_DELETE_CASE", import.meta.path, { isolate: true })) process.exit(0);
 let tool: DeleteTool | null = null;
 let holdStep = false;
@@ -52,16 +53,16 @@ try {
       await page.goto(server.url, { waitUntil: "load" });
       await showCanonSidebar(page);
       await openCanonBoard(page);
-      await page.screenshot({ path: join(shots, `${name}-before.png`), animations: "disabled" });
+      if (smokeCapture) await page.screenshot({ path: join(shots, `${name}-before.png`), animations: "disabled" });
       const epicCard = page.locator(`[data-kanban-item="${epic.id}"]`);
       assert.equal(await epicCard.locator('[data-slot="spinner"]').count(), process.env.BUTLER_EPIC_DELETE_BASELINE === "1" ? 1 : 0);
-      await epicCard.screenshot({ path: join(shots, `${name}-unlinked-step.png`), animations: "disabled" });
+      if (smokeCapture) await epicCard.screenshot({ path: join(shots, `${name}-unlinked-step.png`), animations: "disabled" });
       const card = page.locator(`[data-kanban-item="${epic.id}"]`).getByRole("button").first();
       await card.click();
       const detail = page.locator('[data-test-class="canon-epic-detail"]');
       const menu = detail.getByRole("button", { name: `${epic.title} 메뉴`, exact: true });
       const openMenu = () => menu.click();
-      await detail.screenshot({ path: join(shots, `${name}-detail.png`), animations: "disabled" });
+      if (smokeCapture) await detail.screenshot({ path: join(shots, `${name}-detail.png`), animations: "disabled" });
       const titleBox = await detail.getByRole("heading", { name: epic.title, exact: true }).boundingBox();
       const menuBox = await menu.boundingBox();
       assert(titleBox && menuBox);
@@ -72,8 +73,8 @@ try {
       assert.equal(await action.getAttribute("aria-disabled"), "true");
       await action.hover();
       await page.getByRole("tooltip").filter({ hasText: "진행 중에는 삭제할 수 없습니다" }).waitFor();
-      await captureDeleteMenu(page, shots, `${name}-disabled-tooltip`);
-      await page.screenshot({ path: join(shots, `${name}-disabled-tooltip.png`), animations: "disabled" });
+      if (smokeCapture) await captureDeleteMenu(page, shots, `${name}-disabled-tooltip`);
+      if (smokeCapture) await page.screenshot({ path: join(shots, `${name}-disabled-tooltip.png`), animations: "disabled" });
       await page.keyboard.press("Escape");
       await closeCanonAside(page);
       await openPlan(page, planId);
@@ -82,8 +83,8 @@ try {
       assert.equal(await action.getAttribute("aria-disabled"), "true");
       await action.hover();
       await page.getByRole("tooltip").filter({ hasText: "진행 중에는 삭제할 수 없습니다" }).waitFor();
-      await captureDeleteMenu(page, shots, `${name}-plan-disabled-tooltip`);
-      await page.screenshot({ path: join(shots, `${name}-plan-disabled-tooltip.png`), animations: "disabled" });
+      if (smokeCapture) await captureDeleteMenu(page, shots, `${name}-plan-disabled-tooltip`);
+      if (smokeCapture) await page.screenshot({ path: join(shots, `${name}-plan-disabled-tooltip.png`), animations: "disabled" });
       await page.keyboard.press("Escape");
       const refreshed = page.waitForResponse(async response => {
         if (!response.ok() || new URL(response.url()).pathname !== `/projects/${projectId}/canon`) return false;
@@ -95,19 +96,19 @@ try {
       await refreshed;
       await overview.getByRole("button", { name: `${epic.title} 메뉴`, exact: true }).click();
       assert.notEqual(await action.getAttribute("aria-disabled"), "true");
-      await page.screenshot({ path: join(shots, `${name}-plan-menu.png`), animations: "disabled" });
+      if (smokeCapture) await page.screenshot({ path: join(shots, `${name}-plan-menu.png`), animations: "disabled" });
       await action.click();
       await page.getByRole("dialog").getByRole("button", { name: "취소", exact: true }).click();
       await showCanonSidebar(page);
       await openCanonBoard(page);
       await card.click();
       await openMenu();
-      await page.screenshot({ path: join(shots, `${name}-menu.png`), animations: "disabled" });
+      if (smokeCapture) await page.screenshot({ path: join(shots, `${name}-menu.png`), animations: "disabled" });
       await action.click();
       const dialog = page.getByRole("dialog");
       await dialog.getByText("이 기기에서 삭제합니다. 연결된 대화는 남습니다.", { exact: true }).waitFor();
       assert.equal(await dialog.locator("form").getByRole("button").last().innerText(), "과제 삭제");
-      await page.screenshot({ path: join(shots, `${name}-dialog.png`), animations: "disabled" });
+      if (smokeCapture) await page.screenshot({ path: join(shots, `${name}-dialog.png`), animations: "disabled" });
       await dialog.getByRole("button", { name: "과제 삭제", exact: true }).click();
       await dialog.waitFor({ state: "hidden" });
       await card.waitFor({ state: "hidden" });
@@ -116,7 +117,7 @@ try {
       await page.locator(`[data-tree-item="s:${chat}"]`).waitFor();
       const session = await server.api<{ session: { id: string } }>(`/session-view?session_id=${chat}`);
       assert(session, "linked conversation stays");
-      await page.screenshot({ path: join(shots, `${name}-after.png`), animations: "disabled" });
+      if (smokeCapture) await page.screenshot({ path: join(shots, `${name}-after.png`), animations: "disabled" });
       await captureDeleteCards(page, server, projectId, name, shots, next => { tool = next; });
       await page.unrouteAll({ behavior: "wait" });
     } finally { await context.close(); }

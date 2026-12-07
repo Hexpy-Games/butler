@@ -56,6 +56,10 @@ Inventory of the previous sampling gates (all replaced):
   No image-diff pass/fail thresholds were found. The thinking-mark morph test's
   “pixel-identical” name refers to pure numeric geometry, not image sampling.
 
+Smokes take no screenshots and run only the first locale, theme, and size cell
+of capture matrices unless `BUTLER_SMOKE_CAPTURE=1` is set for DS review.
+Behavior assertions run either way.
+
 For human-visible correctness, `support/visual-judge.ts` saves expected/actual
 PNGs, the multimodal request and verdict alongside the actual screenshot.
 `BUTLER_VISUAL_JUDGE=1` enables it; default CI makes zero judge calls. New-chat

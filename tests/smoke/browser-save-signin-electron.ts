@@ -1,5 +1,6 @@
 // test-category: security
 /** Saving a sign-in from the user's own tab; offline fixtures and a throwaway keychain. */
+import { smokeCapture } from "../support/smoke-capture.ts";
 import { strict as assert } from "node:assert";
 import { spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
@@ -29,6 +30,17 @@ const app = await browserAgentApp(evidence, () => null, undefined, { env: { HOME
 const module = `process.getBuiltinModule('module').createRequire(${JSON.stringify(join(process.cwd(), "packages/butler-app/client/electron/package.json"))})`;
 const tabOf = (id: string) => `globalThis.browserAgentSubject.tabs.get(${JSON.stringify(id)})`;
 const page = <T>(id: string, code: string) => app.main<T>(`${tabOf(id)}.view.webContents.executeJavaScript(${JSON.stringify(code)})`);
+// Chromium drops input to a page that has not presented its first frame yet (loaded while hidden, or just navigated);
+// a user only acts on a page they can see.
+const painted = (contents: string) => waitBrowser(() => app.main(`${contents}.executeJavaScript("performance.getEntriesByType('paint').length>0")`), "page painted");
+// A user's click activates the App window and gives the page view native focus; synthetic input does neither.
+// Activation lands asynchronously and refocuses the window's own contents, so the click waits for it.
+async function clickView(contents: string, x: number, y: number) {
+  await app.main(`${module}('electron').app.focus({steal:true});${app.win}.focus()`);
+  await waitBrowser(() => app.main(`${app.win}.isFocused()`), "app window active");
+  await painted(contents);
+  await app.main(`(()=>{const contents=${contents};contents.focus();for(const type of ['mouseDown','mouseUp'])contents.sendInputEvent({type,button:'left',clickCount:1,x:${x},y:${y}})})()`);
+}
 const admin = () => JSON.parse(readFileSync(join(app.gateway.butlerData, "app/runtime/auth/local-admin.json"), "utf8")).secret as string;
 async function agent(method: string, path: string, body?: unknown) {
   const response = await fetch(`${app.gateway.url}${path.slice(1)}`, { method, headers: { ...app.gateway.authHeaders, "x-butler-admin": admin(), "content-type": "application/json" }, body: body ? JSON.stringify(body) : undefined });
@@ -41,6 +53,7 @@ try {
   const mine = await app.call<string>("create", { url: fixtures.url("login.fixture-shop.test", "/login") });
   await app.click("브라우저");
   await waitBrowser(() => page(mine, "Boolean(document.querySelector('input[type=password]'))"), "login page");
+  await painted(`${tabOf(mine)}.view.webContents`);
   // A user's click gives the page native focus; without it, synthetic keys can be dropped.
   await app.main(`${tabOf(mine)}.view.webContents.focus()`);
   await page(mine, "document.querySelector('[name=username]').focus()");
@@ -69,7 +82,7 @@ try {
   await app.call("navigate", { id: mine, value: fixtures.url("login.fixture-shop.test", "/login") });
   await waitBrowser(() => page(mine, "Boolean(document.querySelector('[name=username]'))"), "login page again");
   const point = await page<{ x: number; y: number }>(mine, "(()=>{const r=document.querySelector('[name=username]').getBoundingClientRect();return {x:Math.round(r.x+r.width/2),y:Math.round(r.y+r.height/2)}})()");
-  await app.main(`(()=>{const contents=${tabOf(mine)}.view.webContents;for(const type of ['mouseDown','mouseUp'])contents.sendInputEvent({type,button:'left',clickCount:1,x:${point.x},y:${point.y}});})()`);
+  await clickView(`${tabOf(mine)}.view.webContents`, point.x, point.y);
   const suggest = "globalThis.browserAgentSubject.signinSuggest.view";
   await waitBrowser(() => app.main(`Boolean(${suggest} && ${suggest}.webContents.getURL().endsWith('#signin'))`), "sign-in suggestions shown");
   await waitBrowser(async () => await app.main(`${suggest}.webContents.executeJavaScript("document.querySelectorAll('[role=option]').length")`) === 2, "two sign-in suggestions");
@@ -80,8 +93,10 @@ try {
     return at.y + at.list.y >= at.page.y + (input.y + input.height) * at.zoom && Math.abs(at.x + at.list.x - at.page.x - input.x * at.zoom) <= 8 && at.list.bottom <= at.list.surface && at.list.surface <= at.height;
   }, "whole suggestion list under the input, at its left edge");
   // app.shot focuses the App window, which correctly closes the list; capture the window as it is.
-  const source = await app.main<string>(`${app.win}.getMediaSourceId()`);
-  assert.equal(Bun.spawnSync([process.env.BUTLER_WINDOW_CAPTURE_EXECUTABLE!, source.split(":")[1]!, join(evidence, "fill-suggest.png")]).exitCode, 0);
+  if (smokeCapture) {
+    const source = await app.main<string>(`${app.win}.getMediaSourceId()`);
+    assert.equal(Bun.spawnSync([process.env.BUTLER_WINDOW_CAPTURE_EXECUTABLE!, source.split(":")[1]!, join(evidence, "fill-suggest.png")]).exitCode, 0);
+  }
   await app.main(`(()=>{const contents=${tabOf(mine)}.view.webContents;for(const type of ['keyDown','keyUp'])contents.sendInputEvent({type,keyCode:'Down'});})()`);
   await waitBrowser(async () => await app.main(`${suggest}.webContents.executeJavaScript("document.querySelector('[role=option]').getAttribute('aria-selected')")`) === "true", "arrow key highlights the first sign-in");
   // A real click moves native focus to the list before the click lands.
@@ -95,6 +110,7 @@ try {
   const enter = "for(const type of ['keyDown','char','keyUp'])contents.sendInputEvent({type,keyCode:'Enter'})";
   async function signIn(tab: string, fieldSteps: [string, string][], framed = false) {
     const contents = `${tabOf(tab)}.view.webContents`;
+    await painted(contents);
     await app.main(`${contents}.focus()`);
     for (const [field, value] of fieldSteps) {
       await app.main(`${contents}${framed ? ".mainFrame.frames[0]" : ""}.executeJavaScript(${JSON.stringify(`document.querySelector('[name=${field}]').focus()`)})`);
@@ -151,7 +167,7 @@ try {
         rect.x += offset.x; rect.y += offset.y;
       }
       const x = Math.round(rect.x + rect.width / 2), y = Math.round(rect.y + rect.height / 2);
-      await app.main(`(()=>{const contents=${contents};contents.focus();for(const type of ['mouseDown','mouseUp'])contents.sendInputEvent({type,button:'left',clickCount:1,x:${x},y:${y}})})()`);
+      await clickView(contents, x, y);
       await waitBrowser(() => app.main(`${suggest}?.webContents.executeJavaScript("Boolean(document.querySelector('[role=option]'))")`), `${site} suggestions shown`);
       if (framed) {
         await waitBrowser(async () => {
@@ -181,6 +197,7 @@ try {
   }
   // Typed from the input card: a new password for the saved sign-in is offered for saving.
   const handoff = await app.call<string>("create", { owner: "conversation:general", url: fixtures.url("login.fixture-shop.test", "/login") });
+  await app.click("브라우저");
   await app.page.clickSelector('[data-slot="titlebar-leading"] button');
   await waitBrowser(() => app.main(`Boolean(${tabOf(handoff)}.attached && !${tabOf(handoff)}.covered)`), "hand-off page attached");
   await waitBrowser(() => page(handoff, "Boolean(document.querySelector('input[type=password]'))"), "hand-off login page");

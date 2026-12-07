@@ -41,6 +41,7 @@ async function openSettings(page: Page) {
 }
 
 async function tooltipShows(page: Page, target: ReturnType<Page["locator"]>, text: string) {
+  await page.mouse.move(0, 0);
   await target.hover();
   await page.getByRole("tooltip").filter({ hasText: text }).waitFor();
   await page.mouse.move(0, 0);
