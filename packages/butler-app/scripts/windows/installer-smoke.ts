@@ -373,7 +373,7 @@ async function shellFeatures(sessionId: string) {
   phase = "candidate native notification";
   const notification = await bridge(page!, "testDesktopNotification");
   assert.equal(notification.shown, true); assert.equal(notification.status.last_error, null);
-  assert.ok(notification.status.last_shown_at, "Native notification show event missing");
+  await waitFor(async () => Boolean((await bridge(page!, "getNativeNotificationStatus")).last_shown_at), "Native notification show event");
   phase = "candidate deep link";
   await page!.expression("window.__navigation = null; window.butlerApp.onNativeNavigation(value => window.__navigation = value); true");
   await page!.expression("document.querySelector('[data-test-class=\"app-window-minimize\"]').click(); true");
