@@ -1,62 +1,444 @@
-name: Windows Store package check
-# Run the check by dispatching without a version or adding the ci:windows-store label to a PR.
-# Dispatch with a version to build an uploadable pre-tag Store package.
-# Only previews of this checkout's Agent version are accepted: they sort below its stable package.
-on:
-  workflow_dispatch:
-    inputs:
-      version:
-        description: Preview version of an uploadable Store package (release profile); empty runs the check only
-        required: false
-        type: string
-  pull_request:
-    types: [labeled]
-permissions:
-  contents: read
+name: MSIX MXC probe (scratch)
+on: workflow_dispatch
+permissions: { contents: read, actions: read }
 jobs:
-  store-package:
-    name: Pack, install and verify the Store package
-    if: github.event_name == 'workflow_dispatch' || github.event.label.name == 'ci:windows-store'
+  probe:
     runs-on: windows-latest
-    timeout-minutes: 180
+    timeout-minutes: 45
     env:
-      CARGO_TARGET_DIR: ${{ github.workspace }}/target/windows-release
+      GH_TOKEN: ${{ github.token }}
     steps:
-      - uses: actions/checkout@v4
-      - name: Accept only a preview version
-        if: inputs.version
+      - name: Compare packaged and unpackaged MXC
         shell: powershell -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "{0}"
-        env:
-          VERSION: ${{ inputs.version }}
         run: |
           $ErrorActionPreference = 'Stop'
-          $cargo = 'packages/butler-agent/rust/crates/butler-agent-cli/Cargo.toml'
-          $base = (Select-String -LiteralPath $cargo -Pattern '^version *= *"([^"]+)"' | Select-Object -First 1).Matches[0].Groups[1].Value
-          if ($env:VERSION -cnotmatch "\A$([regex]::Escape($base))-preview\.(0|[1-9][0-9]{0,2})\z" -or [int]$Matches[1] -gt 998) { throw "Expected $base-preview.N (N <= 998)" }
-      - uses: ./.github/actions/build-windows-agent
-        with:
-          profile: ${{ inputs.version && 'release' || 'ci-fast' }}
-          cache-key: windows-store-package
-          version: ${{ inputs.version || '0.1.0-preview.0' }}
-          artifact-base-url: http://127.0.0.1/unused
-      - uses: ./.github/actions/package-windows-app
-        with:
-          version: ${{ inputs.version || '0.1.0-preview.0' }}
-      - uses: ./.github/actions/windows-store-msix
-        with:
-          version: ${{ inputs.version || '0.1.0-preview.0' }}
-          output: ${{ runner.temp }}/store-package
-          check-output: ${{ runner.temp }}/store-check
+          Set-StrictMode -Version Latest
+          if ($env:RUNNER_ENVIRONMENT -ne 'github-hosted') { throw 'GitHub-hosted runner required' }
+          $Out = "$env:RUNNER_TEMP\msix-mxc"
+          $Work = "$Out\work"
+          $Target = "$Work\target"
+          New-Item -ItemType Directory -Force $Work, $Target | Out-Null
+          $utf8 = New-Object Text.UTF8Encoding $false
+          $marker = 'mxc-marker-7f3a.txt'
+          [IO.File]::WriteAllText("$Target\$marker", 'marker', $utf8)
+
+          function Emit($result) {
+              $line = $result | ConvertTo-Json -Compress -Depth 20
+              [IO.File]::AppendAllText("$Out\results.jsonl", $line + [Environment]::NewLine, $utf8)
+              Write-Host ('MXCPROBE ' + $line)
+          }
+          function Read-Json($path) { Get-Content -LiteralPath $path -Raw | ConvertFrom-Json }
+          function Wait-Until([scriptblock]$condition, [int]$seconds) {
+              $deadline = [DateTime]::UtcNow.AddSeconds($seconds)
+              do {
+                  if (& $condition) { return $true }
+                  Start-Sleep -Seconds 1
+              } while ([DateTime]::UtcNow -lt $deadline)
+              return $false
+          }
+          function Invoke-Ctx($ctx, $name, $commandLine, [hashtable]$envVars = @{}) {
+              $batch = "$Work\$ctx-$name.cmd"
+              $log = "$Out\$ctx-$name.out"
+              $exitFile = "$Out\$ctx-$name.exit"
+              $lines = @('@echo off', 'setlocal DisableDelayedExpansion')
+              foreach ($key in $envVars.Keys) { $lines += ('set "{0}={1}"' -f $key, $envVars[$key]) }
+              $lines += ('{0} > "{1}" 2>&1' -f $commandLine, $log)
+              $lines += ('> "{0}" echo %ERRORLEVEL%' -f $exitFile)
+              Set-Content -LiteralPath $batch -Value $lines -Encoding ASCII
+              $cmd = "$env:SystemRoot\System32\cmd.exe"
+              $arguments = '/d /c "{0}"' -f $batch
+              if ($ctx -eq 'package') {
+                  # Without -PreventBreakaway only cmd.exe gets the package context, not the Agent or helper it starts.
+                  Invoke-CommandInDesktopPackage -PackageFamilyName $pkg.PackageFamilyName -AppId Butler -Command $cmd -Args $arguments -PreventBreakaway | Out-Null
+              } else {
+                  # The Agent service can outlive the batch process.
+                  $process = Start-Process $cmd -ArgumentList $arguments -NoNewWindow -PassThru
+              }
+              if (-not (Wait-Until { (Test-Path -LiteralPath $exitFile) -and (Get-Item -LiteralPath $exitFile).Length -gt 0 } 180)) {
+                  if ($ctx -eq 'outside' -and -not $process.HasExited) { Stop-Process -InputObject $process -Force }
+                  return @{ exit = -1; out = '' }
+              }
+              return @{ exit = [int](Get-Content -LiteralPath $exitFile -Raw); out = [string](Get-Content -LiteralPath $log -Raw) }
+          }
+          Add-Type -TypeDefinition @'
+          using System; using System.Runtime.InteropServices; using System.Text;
+          public static class PkgId {
+              [DllImport("kernel32.dll", SetLastError=true)] static extern IntPtr OpenProcess(uint access, bool inherit, int pid);
+              [DllImport("kernel32.dll")] static extern bool CloseHandle(IntPtr h);
+              [DllImport("kernel32.dll", CharSet=CharSet.Unicode)] static extern int GetPackageFullName(IntPtr h, ref uint len, StringBuilder name);
+              public static string OfPid(int pid) {
+                  IntPtr h = OpenProcess(0x1000, false, pid);
+                  if (h == IntPtr.Zero) throw new System.ComponentModel.Win32Exception();
+                  try {
+                      uint len = 512; var sb = new StringBuilder(512);
+                      int result = GetPackageFullName(h, ref len, sb);
+                      if (result == 15700) return "none";
+                      if (result != 0) throw new System.ComponentModel.Win32Exception(result);
+                      return sb.ToString();
+                  } finally { CloseHandle(h); }
+              }
+          }
+          '@
+
+          function Seed-Data($data) {
+              $now = [DateTime]::UtcNow.ToString('o')
+              $files = @{
+                  'butler.config.json' = @{ user = @{ name = 'E2E'; language = 'en' }; system = @{ defaultModel = 'openai/gpt-6-luna' }; metrics = @{ enabled = $false } }
+                  'personalization/onboarding.json' = @{ schema = 'butler.first_chat_onboarding.v1'; status = 'complete'; gateway = 'any'; fields = @{}; skipped_fields = @(); created_at = $now; updated_at = $now; completed_at = $now }
+              }
+              foreach ($job in 'session-sync', 'consolidation-cycle') {
+                  $files["state/scheduler/$job.json"] = @{ lastRunDate = $now.Substring(0, 10); lastRunAt = $now; status = 'ok' }
+              }
+              foreach ($relative in $files.Keys) {
+                  $path = Join-Path $data $relative
+                  New-Item -ItemType Directory -Force (Split-Path -Parent $path) | Out-Null
+                  [IO.File]::WriteAllText($path, ($files[$relative] | ConvertTo-Json -Compress -Depth 10), $utf8)
+              }
+          }
+          function Gateway($path, $method = 'Get', $body = $null) {
+              $params = @{ Uri = "$endpoint$path"; Method = $method; Headers = @{ Authorization = "Bearer $token" }; TimeoutSec = 15; UseBasicParsing = $true }
+              if ($null -ne $body) {
+                  $params.ContentType = 'application/json'
+                  $params.Body = $body | ConvertTo-Json -Compress
+              }
+              try {
+                  if ($path -eq '/messages') {
+                      $response = Invoke-WebRequest @params
+                      if ($response.StatusCode -ne 202) { throw "Expected HTTP 202, got $($response.StatusCode)" }
+                  } else { Invoke-RestMethod @params }
+              } catch {
+                  $status = $null
+                  if ($_.Exception -is [Net.WebException] -and $_.Exception.Response) { $status = [int]$_.Exception.Response.StatusCode }
+                  $detail = if ($_.ErrorDetails) { $_.ErrorDetails.Message } else { $_.Exception.Message }
+                  throw "$method $path failed (HTTP $status). $($detail.Replace($token, '[redacted]'))"
+              }
+          }
+          function Find-Settings($value) {
+              if ($value -is [pscustomobject]) {
+                  if ($value.PSObject.Properties['command_sandbox_reads']) { return $value }
+                  foreach ($property in $value.PSObject.Properties) {
+                      $hit = Find-Settings $property.Value
+                      if ($null -ne $hit) { return $hit }
+                  }
+              } elseif ($value -is [array]) {
+                  foreach ($child in $value) {
+                      $hit = Find-Settings $child
+                      if ($null -ne $hit) { return $hit }
+                  }
+              }
+          }
+          function Select-Card($card) {
+              $fields = @{}
+              foreach ($property in $card.PSObject.Properties) {
+                  $v = $property.Value
+                  if ($v -is [string] -and $v.Length -gt 500) { $v = $v.Substring(0, 500) }
+                  if ($null -eq $v -or $v -is [ValueType] -or $v -is [string] -or $property.Name -match 'action|command|kind|summary|risk|approval') {
+                      $fields[$property.Name] = $v
+                  }
+              }
+              return $fields
+          }
+          function Find-Isolation($value, $path, $fields) {
+              if ($value -is [array]) {
+                  for ($i = 0; $i -lt $value.Count; $i++) { Find-Isolation $value[$i] "$path[$i]" $fields }
+              } elseif ($value -is [pscustomobject]) {
+                  foreach ($property in $value.PSObject.Properties) {
+                      $v = $property.Value
+                      $key = "$path.$($property.Name)"
+                      if ($v -is [pscustomobject] -or $v -is [array]) { Find-Isolation $v $key $fields }
+                      elseif ($property.Name -match 'sandbox|contain|isolat') { $fields[$key] = $v }
+                  }
+              }
+          }
+          function Measure-Read($ctx) {
+              $session = (Gateway '/sessions' Post @{ kind = 'chat'; title = "mxc-$ctx" }).data.session.id
+              $sent = [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds() / 1000.0
+              Gateway '/messages' Post @{ chat_id = $session; text = 'MXCPROBE list the target folder'; client_message_id = [guid]::NewGuid().ToString() }
+              $result = @{ context = $ctx; step = 'read'; outcome = 'timeout'; turn_state = $null; toolCallSent = $false }
+              $deadline = [DateTime]::UtcNow.AddSeconds(150)
+              do {
+                  $requests = @((Gateway "/authority-requests?session_id=$session").data.requests)
+                  $turns = @((Gateway "/turns?chat_id=$session").data.turns)
+                  if ($turns.Count) { $result.turn_state = $turns[-1].state }
+                  $events = @(Get-Content -LiteralPath "$Work\stub-events.jsonl" | ForEach-Object { $_ | ConvertFrom-Json } | Where-Object { $_.t -ge $sent })
+                  $result.toolCallSent = @($events | Where-Object event -eq 'tool_call_sent').Count -gt 0
+                  if ($requests.Count) {
+                      $result.outcome = 'approval_card'
+                      $result.card = Select-Card $requests[0]
+                      break
+                  }
+                  $event = $events | Where-Object event -eq 'tool_output' | Select-Object -First 1
+                  if ($event) {
+                      $result.outcome = 'ran'
+                      $payload = $event.output
+                      $o = $payload
+                      if ($payload -is [pscustomobject] -and $payload.PSObject.Properties['output'] -and $payload.output -is [pscustomobject]) { $o = $payload.output }
+                      foreach ($key in 'sandbox', 'exit_code') {
+                          $result[$key] = if ($null -ne $o -and $o.PSObject.Properties[$key]) { $o.$key }
+                      }
+                      $result.marker_seen = $null -ne $o -and $null -ne $o.PSObject.Properties['stdout'] -and ([string]$o.stdout).Contains($marker)
+                      $result.isolation = @{}
+                      Find-Isolation $payload 'output' $result.isolation
+                      if ($result.turn_state -eq 'delivered' -or ([DateTimeOffset]::UtcNow.ToUnixTimeSeconds() - $event.t) -ge 10) { break }
+                  }
+                  Start-Sleep -Seconds 2
+              } while ([DateTime]::UtcNow -lt $deadline)
+              Emit $result
+              return $result
+          }
+          function Measure-Agent($ctx, $prefix, $expected, $summary) {
+              $data = "$Work\$ctx-data"
+              Seed-Data $data
+              $vars = @{
+                  BUTLER_DATA = $data; OPENAI_BASE_URL = "http://127.0.0.1:$stubPort/v1"; OPENAI_API_KEY = 'e2e-not-real'
+                  BUTLER_SECRET_STORE = 'file'; BUTLER_PROVIDER_QUOTA_POLLING = '0'; BUTLER_APP_SERVER_HOST = '127.0.0.1'
+                  BUTLER_APP_SERVER_PORT = '0'; BUTLER_APP_DISABLE_SHELL_REGISTRATION = '1'; BUTLER_SERVICE_MANAGER = 'off'
+              }
+              $recordPath = "$data\state\butler-agent-native-service.json"
+              $authPath = "$data\app\runtime\auth\local-agent-auth.json"
+              $service = $null
+              try {
+                  $start = Invoke-Ctx $ctx 'start' ('{0} start --data "{1}" --json' -f $prefix, $data) $vars
+                  Emit @{ context = $ctx; step = 'agent_start'; exit = $start.exit }
+                  if ($start.exit -eq -1) { throw 'Agent start command timed out' }
+                  if ($start.exit -ne 0) {
+                      Emit @{ context = $ctx; step = 'agent_start_output'; out = $start.out }
+                      return
+                  }
+                  if (-not (Wait-Until { (Test-Path $recordPath) -and (Read-Json $recordPath).app_endpoint -and (Test-Path $authPath) } 60)) {
+                      throw 'Agent did not publish its endpoint and auth file'
+                  }
+                  $record = Read-Json $recordPath
+                  $service = Get-Process -Id $record.pid
+                  $serviceIdentity = [PkgId]::OfPid($service.Id)
+                  Emit @{ context = $ctx; step = 'agent_identity'; pid = $service.Id; servicePackageFullName = $serviceIdentity }
+                  if ($serviceIdentity -ne $expected) { throw "Unexpected Agent identity: $serviceIdentity" }
+                  $endpoint = [uri]$record.app_endpoint
+                  if ($endpoint.Scheme -ne 'http' -or $endpoint.Host -ne '127.0.0.1') { throw 'Expected a loopback HTTP gateway' }
+                  $endpoint = $endpoint.GetLeftPart([System.UriPartial]::Authority)
+                  $token = (Read-Json $authPath).token
+                  if ([string]::IsNullOrWhiteSpace($token)) { throw 'Gateway token missing' }
+                  if (-not (Wait-Until { try { $null = Gateway '/health'; $true } catch { $false } } 120)) { $null = Gateway '/health' }
+                  $response = (Gateway '/settings').data
+                  $settings = Find-Settings $response
+                  $row = @{ context = $ctx; step = 'settings'; access_mode = $null; command_sandbox_enabled = $null; command_sandbox_available = $null; command_sandbox_reads = $null }
+                  if ($settings) {
+                      foreach ($key in 'access_mode', 'command_sandbox_enabled', 'command_sandbox_available', 'command_sandbox_reads') {
+                          if ($settings.PSObject.Properties[$key]) { $row[$key] = $settings.$key }
+                      }
+                  } else { $row.dataKeys = @($response.PSObject.Properties.Name) }
+                  $row.approval_free_reads = $row.command_sandbox_reads
+                  Emit $row
+                  $summary.settingsReads = $row.command_sandbox_reads
+                  $summary.settingsAvailable = $row.command_sandbox_available
+                  $read = Measure-Read $ctx
+                  $summary.readOutcome = $read.outcome
+                  $summary.readSandbox = $read.sandbox
+                  $summary.markerSeen = $read.marker_seen
+                  $summary.readExitCode = $read.exit_code
+              } finally {
+                  try {
+                      if (-not $service -and (Test-Path $recordPath)) {
+                          $service = Get-Process -Id (Read-Json $recordPath).pid -ErrorAction SilentlyContinue
+                      }
+                      $stop = Invoke-Ctx $ctx 'stop' ('{0} stop --data "{1}" --json' -f $prefix, $data) $vars
+                      Emit @{ context = $ctx; step = 'agent_stop'; exit = $stop.exit }
+                  } finally {
+                      if ($service -and -not $service.HasExited) {
+                          Stop-Process -InputObject $service -Force
+                          Emit @{ context = $ctx; step = 'agent_force_stop'; pid = $service.Id }
+                      }
+                  }
+              }
+          }
+
+          $stubSource = @'
+          import argparse
+          import itertools
+          import json
+          from http.server import BaseHTTPRequestHandler, HTTPServer
+          from pathlib import Path
+          import time
+
+          parser = argparse.ArgumentParser()
+          parser.add_argument("--root", type=Path, required=True)
+          parser.add_argument("--target", required=True)
+          args = parser.parse_args()
+          events_path = args.root / "stub-events.jsonl"
+          events_path.touch()
+          counter = itertools.count(1)
+          command = "Get-ChildItem -LiteralPath '" + args.target.replace("'", "''") + "' | Select-Object -ExpandProperty Name"
+
+          def log(event, **fields):
+              with events_path.open("a", encoding="utf-8") as stream:
+                  stream.write(json.dumps(dict(event=event, t=time.time(), **fields)) + "\n")
+
+          class Provider(BaseHTTPRequestHandler):
+              def log_message(self, *_):
+                  pass
+
+              def do_POST(self):
+                  if self.path != "/v1/responses":
+                      self.send_error(404)
+                      return
+                  body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+                  n = next(counter)
+                  inputs = body.get("input")
+                  result = next((i for i in inputs if isinstance(i, dict) and i.get("type") == "function_call_output"
+                                 and i.get("call_id") == "call_mxc"), None) if isinstance(inputs, list) else None
+                  answer, tool = "ok", False
+                  if ((body.get("text") or {}).get("format") or {}).get("name") == "memory_meaning_v4":
+                      answer = json.dumps(dict(status="processed", entities=[], items=[], attributes=[]))
+                  elif result:
+                      output = result["output"]
+                      try:
+                          output = json.loads(output)
+                      except (TypeError, ValueError):
+                          pass
+                      log("tool_output", output=output)
+                      answer = "probe done"
+                  elif "MXCPROBE list the target folder" in json.dumps(body):
+                      log("tool_call_sent")
+                      tool = True
+                  if tool:
+                      arguments = json.dumps(dict(command=command, summary="List folder", state_effect="read_only",
+                                                  output_mode="full", timeout_ms=30000))
+                      item = dict(type="function_call", id="fc_mxc", call_id="call_mxc", name="run_command",
+                                  status="completed", arguments=arguments)
+                  else:
+                      item = dict(type="message", id=f"msg_mxc_{n}", role="assistant", status="completed",
+                                  content=[dict(type="output_text", text=answer, annotations=[])])
+                  response = dict(id=f"resp_mxc_{n}", object="response", status="completed", model="gpt-6-luna",
+                                  output=[item], usage=dict(input_tokens=100, output_tokens=20, total_tokens=120,
+                                                            input_tokens_details=dict(cached_tokens=0)))
+                  content_type, payload = "application/json", json.dumps(response)
+                  if body.get("stream"):
+                      events = [
+                          dict(type="response.created", response=dict(response, status="in_progress", output=[])),
+                          dict(type="response.output_item.added", output_index=0, item=item),
+                      ]
+                      location = dict(item_id=item["id"], output_index=0)
+                      if tool:
+                          events += [dict(type="response.function_call_arguments.delta", delta=arguments, **location),
+                                     dict(type="response.function_call_arguments.done", arguments=arguments, **location)]
+                      else:
+                          events.append(dict(type="response.output_text.delta", delta=answer, content_index=0, **location))
+                      events += [dict(type="response.output_item.done", output_index=0, item=item),
+                                 dict(type="response.completed", response=response)]
+                      content_type = "text/event-stream"
+                      payload = "".join(f"event: {e['type']}\ndata: {json.dumps(dict(e, sequence_number=i))}\n\n"
+                                        for i, e in enumerate(events))
+                  content = payload.encode("utf-8")
+                  self.send_response(200)
+                  self.send_header("Content-Type", content_type)
+                  self.send_header("Content-Length", str(len(content)))
+                  self.end_headers()
+                  self.wfile.write(content)
+
+          with HTTPServer(("127.0.0.1", 0), Provider) as server:
+              (args.root / "stub-port.txt").write_text(str(server.server_port), encoding="ascii")
+              server.serve_forever()
+          '@
+
+          $pkg = $null
+          $stub = $null
+          try {
+              & gh run download 48009510599 -R $env:GITHUB_REPOSITORY -n windows-store-msix-x64 -D "$Work\pkg" *> "$Out\download.log"
+              if ($LASTEXITCODE -ne 0) { throw "Artifact download exited $LASTEXITCODE" }
+              Remove-Item Env:GH_TOKEN
+              $files = @(Get-ChildItem -LiteralPath "$Work\pkg" -Filter 'Butler-*-x64.msix' -File)
+              if ($files.Count -ne 1 -or $files[0].Name -ne 'Butler-0.1.3-x64.msix') { throw 'Expected Butler-0.1.3-x64.msix' }
+              $file = $files[0]
+              $expectedHash = ((Get-Content -LiteralPath ($file.FullName + '.sha256') -Raw).Trim() -split '\s+')[0]
+              $hash = (Get-FileHash -LiteralPath $file.FullName -Algorithm SHA256).Hash
+              if ($hash -ne $expectedHash) { throw 'MSIX SHA256 mismatch' }
+              Emit @{ step = 'artifact'; run = 48009510599; file = $file.Name; sha256 = $hash }
+              Copy-Item -LiteralPath $file.FullName -Destination "$Work\Butler.msix"
+              Copy-Item -LiteralPath $file.FullName -Destination "$Work\Butler.zip"
+              Expand-Archive -LiteralPath "$Work\Butler.zip" -DestinationPath "$Work\unpacked"
+              [xml]$manifest = Get-Content -LiteralPath "$Work\unpacked\AppxManifest.xml" -Raw
+              $identity = $manifest.Package.Identity
+              $certParams = @{
+                  Type = 'Custom'; Subject = $identity.Publisher; KeyUsage = 'DigitalSignature'
+                  FriendlyName = 'Butler mxc probe'; CertStoreLocation = 'Cert:\CurrentUser\My'
+                  TextExtension = @('2.5.29.37={text}1.3.6.1.5.5.7.3.3', '2.5.29.19={text}')
+              }
+              $cert = New-SelfSignedCertificate @certParams
+              Export-Certificate -Cert $cert -FilePath "$Work\probe.cer" | Out-Null
+              Import-Certificate -FilePath "$Work\probe.cer" -CertStoreLocation 'Cert:\LocalMachine\TrustedPeople' | Out-Null
+              $programFiles = [Environment]::GetEnvironmentVariable('ProgramFiles(x86)')
+              $sign = Get-ChildItem "$programFiles\Windows Kits\10\bin\10.*\x64\signtool.exe" |
+                  Sort-Object { [version]$_.Directory.Parent.Name } -Descending | Select-Object -First 1
+              if (-not $sign) { throw 'signtool.exe missing from Windows SDK' }
+              & $sign.FullName sign /fd SHA256 /sha1 $cert.Thumbprint /s My "$Work\Butler.msix" *> "$Out\sign.log"
+              if ($LASTEXITCODE -ne 0) { throw "MSIX signing exited $LASTEXITCODE" }
+              Add-AppxPackage -Path "$Work\Butler.msix"
+              $pkg = Get-AppxPackage -Name $identity.Name
+              $os = Get-ItemProperty -LiteralPath 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion'
+              Emit @{ step = 'install'; packageFullName = $pkg.PackageFullName; installUnderWindowsApps = $pkg.InstallLocation -like '*\WindowsApps\*'; os = "$($os.CurrentBuild).$($os.UBR) $($os.DisplayVersion) $($os.ProductName)" }
+
+              [IO.File]::WriteAllText("$Work\stub.py", $stubSource, $utf8)
+              $stubParams = @{
+                  ArgumentList = ('"{0}\stub.py" --root "{0}" --target "{1}"' -f $Work, $Target)
+                  RedirectStandardOutput = "$Out\stub.log"; RedirectStandardError = "$Out\stub-err.log"
+                  PassThru = $true; NoNewWindow = $true
+              }
+              $stub = Start-Process python @stubParams
+              if (-not (Wait-Until { if ($stub.HasExited) { throw 'Stub provider exited' }; Test-Path "$Work\stub-port.txt" } 60)) { throw 'Stub provider did not publish a port' }
+              $stubPort = [int](Get-Content -LiteralPath "$Work\stub-port.txt" -Raw)
+              $summary = @{ step = 'summary' }
+              $errors = @()
+              foreach ($ctx in 'outside', 'package') {
+                  $entry = @{ identity = $null; probeReason = $null; settingsReads = $null; settingsAvailable = $null; readOutcome = $null; readSandbox = $null; markerSeen = $null; readExitCode = $null }
+                  $summary[$ctx] = $entry
+                  try {
+                      $root, $expected = if ($ctx -eq 'package') { $pkg.InstallLocation, $pkg.PackageFullName } else { "$Work\unpacked", 'none' }
+                      $bin = "$root\resources\bundled-agent\bin"
+                      $agent = "$bin\butler-agent.exe"
+                      $helper = "$bin\butler-sandbox.exe"
+                      if (-not ((Test-Path -LiteralPath $agent) -and (Test-Path -LiteralPath $helper))) { throw 'Bundled Agent or helper missing' }
+                      $prefix = '"{0}" --installation-root "{1}" --resource-root "{1}\resources\bundled-agent\resources"' -f $agent, $root
+                      $witness = Invoke-Ctx $ctx 'identity' @"
+          powershell -NoProfile -NonInteractive -Command "try { [Windows.ApplicationModel.Package,Windows.ApplicationModel,ContentType=WindowsRuntime]::Current.Id.FullName } catch { 'none' }"
+          "@
+                      $entry.identity = $witness.out.Trim()
+                      Emit @{ context = $ctx; step = 'identity'; exit = $witness.exit; packageFullName = $entry.identity }
+                      if ($witness.exit -ne 0 -or $entry.identity -ne $expected) { throw 'Command package identity did not match the selected context' }
+
+                      $diagPath = "$Out\$ctx-probe.json"
+                      $probe = Invoke-Ctx $ctx 'probe' ('"{0}" --probe --diagnostic "{1}"' -f $helper, $diagPath)
+                      if ($probe.exit -eq -1) { throw 'Helper command timed out' }
+                      $entry.probeReason = ($probe.out.Trim() -split '\r?\n')[-1].Trim()
+                      $diagnostic = if (Test-Path -LiteralPath $diagPath) { Read-Json $diagPath }
+                      Emit @{ context = $ctx; step = 'helper_probe'; exit = $probe.exit; reason = $entry.probeReason; diagnostic = $diagnostic }
+                      Measure-Agent $ctx $prefix $expected $entry
+                  } catch {
+                      $errors += $ctx
+                      Emit @{ context = $ctx; step = 'error'; message = $_.Exception.Message }
+                  }
+              }
+              # In v0.1.3, partial confirms the project-write probe; Windows contained reads are disabled.
+              $summary.helperVerdict = if ($summary.package.probeReason -eq 'partial') { 'works_in_package' }
+                  elseif ($summary.outside.probeReason -ne 'partial') { 'inconclusive_host' }
+                  elseif ($summary.package.probeReason) { 'unavailable_in_package' }
+                  else { 'unknown' }
+              $summary.verdict = if ($errors.Count) { 'unknown' }
+                  elseif ($summary.package.readOutcome -eq 'approval_card') { 'falls_back_in_package' }
+                  elseif ($summary.package.readOutcome -eq 'ran' -and $summary.package.readSandbox -eq 'unisolated' -and $summary.package.markerSeen -and $summary.package.readExitCode -eq 0) { 'ran_unisolated_in_package' }
+                  else { 'unknown' }
+              Emit $summary
+              if ($errors.Count) { throw "Probe harness failed in $($errors -join ', ')" }
+          } finally {
+              if ($stub -and -not $stub.HasExited) { Stop-Process -InputObject $stub -Force -ErrorAction SilentlyContinue }
+              if ($pkg) { Remove-AppxPackage -Package $pkg.PackageFullName -ErrorAction SilentlyContinue }
+              if (Test-Path "$Work\stub-events.jsonl") { Copy-Item -LiteralPath "$Work\stub-events.jsonl" -Destination $Out -ErrorAction SilentlyContinue }
+          }
       - uses: actions/upload-artifact@v4
-        if: inputs.version
+        if: failure()
         with:
-          name: windows-store-msix-x64
-          path: ${{ runner.temp }}/store-package
-          if-no-files-found: error
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: windows-store-package-check
-          path: ${{ runner.temp }}/store-check
+          name: msix-mxc-probe-logs
+          path: |
+            ${{ runner.temp }}/msix-mxc
+            !${{ runner.temp }}/msix-mxc/work/**
+          retention-days: 7
           if-no-files-found: warn
-          retention-days: 14
