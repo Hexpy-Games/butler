@@ -1,5 +1,5 @@
 import { relaunchInstalledAppForDebugging } from "./installed-app-debug.ts";
-/** Install the actual published preview, launch, use a stub chat, and uninstall. */
+/** Install the published release, launch, use a stub chat, and uninstall. */
 import { strict as assert } from "node:assert";
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
@@ -19,7 +19,7 @@ if (process.platform !== "win32" || process.env.GITHUB_ACTIONS !== "true" || pro
 }
 const release = resolve(process.argv[2]);
 const version = process.argv[3]?.replace(/^v/u, "");
-assert.ok(version && /^0\.1\.0-preview\.\d+$/u.test(version), "A preview release version is required");
+assert.ok(version && /^\d+\.\d+\.\d+(-preview\.\d+)?$/u.test(version), "A release version is required");
 const installer = join(release, `ButlerSetup-${version}-x64.exe`);
 const expected = readFileSync(installer + ".sha256", "utf8").trim().split(/\s+/u)[0];
 assert.equal(createHash("sha256").update(readFileSync(installer)).digest("hex"), expected);
