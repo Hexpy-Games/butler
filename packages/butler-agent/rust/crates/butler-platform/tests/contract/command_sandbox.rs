@@ -80,6 +80,7 @@ fn read_only_commands_run_sandboxed_or_are_refused() {
         let mut environment: HashMap<String, String> = std::env::vars().collect();
         let data = scratch("read-only-data");
         environment.insert("BUTLER_DATA".into(), data.display().to_string());
+        environment.insert("BUTLER_COMMAND_TIMEOUT_MS".into(), "120000".into());
         let script = format!("Get-Content -LiteralPath '{}'", readable.display());
         let contained = login_shell_contained(&script, &environment, &[], &[&directory]).unwrap();
         let mut process = Command::new(&contained.program);
