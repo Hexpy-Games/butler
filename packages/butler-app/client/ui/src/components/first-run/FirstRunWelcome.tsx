@@ -18,9 +18,9 @@ import { FirstRunPrepStatus, PreparationLine } from "./FirstRunPrepStatus";
 import type { FirstRunFlow } from "./useFirstRunFlow";
 
 /** Opens the Butler user manual's first-run page in the system browser. */
-export const FIRST_RUN_GUIDE_URL = "https://butler.hexpy.games/help/getting-started/first-run/";
+export const FIRST_RUN_GUIDE_URL = "https://butler-agent.com/help/getting-started/first-run/";
 /** The guide site's icon, shipped in the app so first run needs no network fetch for it. */
-export const FIRST_RUN_GUIDE_ICON = "/site-icons/butler.hexpy.games.svg";
+export const FIRST_RUN_GUIDE_ICON = "/site-icons/butler-agent.com.svg";
 
 /** Welcome: introduction, interface language and the start action. */
 export function FirstRunWelcome({ flow }: { flow: FirstRunFlow }) {

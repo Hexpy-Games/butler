@@ -1,7 +1,7 @@
 import { b64urlDecode } from "./tunnel/b64url";
 import { butlerOrigin } from "./probe";
 
-export const CLOUD_API_BASE = "https://api.butler.hexpy.games";
+export const CLOUD_API_BASE = "https://api.butler-agent.com";
 const TUNNEL_ID = /^tun_[0-9A-HJKMNP-TV-Z]{26}$/;
 
 export type PairLinkParams = Record<string, string | string[] | undefined>;
