@@ -62,17 +62,72 @@ pub(in crate::command_sandbox) fn invocation(
         writable,
         denied,
         toolchain_roots,
+        false,
     )
-    .map_err(|e| {
-        if e.downcast_ref::<std::io::Error>()
-            .is_some_and(|e| e.kind() == std::io::ErrorKind::WouldBlock)
-        {
-            SandboxError::ProjectWritePending
-        } else {
-            SandboxError::Filesystem(std::io::Error::other(e.to_string()))
-        }
-    })
+    .map_err(|e| sandbox_error(&e))
 }
+
+fn sandbox_error(e: &Error) -> SandboxError {
+    if e.downcast_ref::<std::io::Error>()
+        .is_some_and(|e| e.kind() == std::io::ErrorKind::WouldBlock)
+    {
+        SandboxError::ProjectWritePending
+    } else {
+        SandboxError::Filesystem(std::io::Error::other(e.to_string()))
+    }
+}
+
+/// A read-only observation contained to `roots`; `roots[0]` contains the command cwd.
+/// Nested roots collapse into the outer one; the outer root holding the cwd is mapped.
+pub(in crate::command_sandbox) fn read_invocation(
+    invocation: Invocation,
+    host: &HashMap<String, String>,
+    roots: &[&Path],
+) -> Result<Invocation, SandboxError> {
+    let outer: Vec<&Path> = roots
+        .iter()
+        .copied()
+        .filter(|root| {
+            !roots
+                .iter()
+                .any(|other| other != root && crate::secure_fs::path_is_within(root, other))
+        })
+        .collect();
+    let first = roots.first().ok_or(SandboxError::ReadOnlyUnavailable)?;
+    let primary = *outer
+        .iter()
+        .find(|root| crate::secure_fs::path_is_within(first, root))
+        .ok_or(SandboxError::ReadOnlyUnavailable)?;
+    let extra: Vec<&Path> = outer
+        .iter()
+        .copied()
+        .filter(|root| *root != primary)
+        .collect();
+    let data = host
+        .iter()
+        .find(|(key, _)| key.eq_ignore_ascii_case("BUTLER_DATA"))
+        .map(|(_, value)| PathBuf::from(value))
+        .ok_or(SandboxError::ReadOnlyUnavailable)?;
+    let writable: Vec<PathBuf> = crate::command_sandbox::mxc_policy::policy::SCRATCH
+        .iter()
+        .map(|name| data.join(name))
+        .collect();
+    let mut secrets = Vec::new();
+    for root in &outer {
+        secrets.extend(super::ledger::secrets(root)?);
+    }
+    let writable: Vec<&Path> = writable.iter().map(PathBuf::as_path).collect();
+    let secrets: Vec<&Path> = secrets.iter().map(PathBuf::as_path).collect();
+    prepare(
+        invocation, host, primary, &extra, &writable, &secrets, None, true,
+    )
+    .map_err(|e| sandbox_error(&e))
+}
+
+#[expect(
+    clippy::too_many_arguments,
+    reason = "writes and observations share one policy preparation"
+)]
 fn prepare(
     mut invocation: Invocation,
     host: &HashMap<String, String>,
@@ -81,6 +136,7 @@ fn prepare(
     writable: &[&Path],
     denied: &[&Path],
     toolchain_roots: Option<&crate::command_sandbox::ToolchainRoots>,
+    read_only: bool,
 ) -> Result<Invocation, Error> {
     let _phase = super::timing::Phase::start("prepare");
     super::super::cmd::inside_utf8_bootstrap(&mut invocation);
@@ -125,15 +181,9 @@ fn prepare(
         tools,
         secrets,
         credentials,
+        read_only,
     };
-    if writable
-        .iter()
-        .map(|p| physical_for(p, "writable scratch"))
-        .collect::<Result<Vec<_>, _>>()?
-        != plan.scratch()?
-    {
-        return Err("unexpected_scratch_roots".into());
-    }
+    check_scratch(writable, &plan)?;
     let helper = helper()?;
     super::drive::reconcile(&data)?;
     let (path, lease) = save_policy(&data, root, &env, &plan, &invocation)?;
@@ -153,6 +203,20 @@ fn prepare(
         .collect(),
     })
 }
+
+/// The caller's writable roots must be exactly the plan's scratch roots.
+fn check_scratch(writable: &[&Path], plan: &Plan) -> Result<(), Error> {
+    if writable
+        .iter()
+        .map(|p| physical_for(p, "writable scratch"))
+        .collect::<Result<Vec<_>, _>>()?
+        != plan.scratch()?
+    {
+        return Err("unexpected_scratch_roots".into());
+    }
+    Ok(())
+}
+
 fn normalize_host_roots(
     host: &HashMap<String, String>,
     writable: &[&Path],
@@ -237,21 +301,7 @@ fn save_policy(
     fs::create_dir(&scratch)?;
     let mut scratch_guard = ScratchGuard(Some(scratch.clone()));
     let mut request = plan.build(invocation, 'Z', timeout, &physical(&scratch)?)?;
-    let link_roots: Vec<_> = plan
-        .scratch()?
-        .iter()
-        .skip(1)
-        .map(|p| PathBuf::from(p.as_str()))
-        .collect();
-    super::ledger::admit(root, &link_roots, &plan.credentials, &plan.secrets)?;
-    for extra in &plan.extra {
-        super::ledger::admit(
-            Path::new(extra.as_str()),
-            &link_roots,
-            &plan.credentials,
-            &plan.secrets,
-        )?;
-    }
+    admit_roots(root, plan)?;
     // Admission synchronizes both inventories immediately before policy publication.
     canonical_grants(&mut request)?;
     let (pid, started) = super::drive::identity()?;
@@ -282,6 +332,29 @@ fn save_policy(
     }
     scratch_guard.0 = None;
     Ok((path, lease))
+}
+
+/// Admits the writable roots; an observation writes nothing, so it needs no admission or sweep.
+fn admit_roots(root: &Path, plan: &Plan) -> Result<(), Error> {
+    if plan.read_only {
+        return Ok(());
+    }
+    let link_roots: Vec<_> = plan
+        .scratch()?
+        .iter()
+        .skip(1)
+        .map(|p| PathBuf::from(p.as_str()))
+        .collect();
+    super::ledger::admit(root, &link_roots, &plan.credentials, &plan.secrets)?;
+    for extra in &plan.extra {
+        super::ledger::admit(
+            Path::new(extra.as_str()),
+            &link_roots,
+            &plan.credentials,
+            &plan.secrets,
+        )?;
+    }
+    Ok(())
 }
 
 struct ScratchGuard(Option<PathBuf>);

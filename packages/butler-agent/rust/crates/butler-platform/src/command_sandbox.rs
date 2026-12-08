@@ -1,7 +1,7 @@
 //! The shells commands run in and the sandboxes that bound what they can do.
 //!
 //! macOS uses Seatbelt; Linux uses a single-threaded Landlock/seccomp
-//! trampoline. Unsupported hosts keep exact-action approval behavior.
+//! trampoline; Windows uses an MXC process container. Unsupported hosts keep exact-action approval behavior.
 
 mod changes;
 pub use changes::{Changes, CommandChanges};
@@ -87,6 +87,13 @@ pub fn approval_free_reads() -> bool {
         return false;
     }
     capabilities().approval_free_reads()
+}
+
+/// Whether contained observations read only the roots the caller admits
+/// (plus system and tool paths) rather than the whole host minus private
+/// roots. An approved observation beyond them runs with the user's access.
+pub fn contained_reads_scoped() -> bool {
+    cfg!(windows) && approval_free_reads()
 }
 
 /// Whether [`project_write_shell`] can contain a mutating command to its

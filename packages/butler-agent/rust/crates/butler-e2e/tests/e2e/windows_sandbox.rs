@@ -12,6 +12,7 @@ macro_rules! setup_complete {
 mod allowed_folders;
 mod boundaries;
 mod bundle;
+mod contained_reads;
 mod language;
 mod latency;
 mod ledger;
@@ -144,24 +145,27 @@ impl Fixture {
             !output.status.success(),
             "escape succeeded: {script}: {output:?}"
         );
-        let stderr = String::from_utf8_lossy(&output.stderr);
-        assert!(
-            ![
-                "command_observation_isolation_unavailable",
-                "PowerShell language policy blocks this operation",
-                "ConstrainedLanguage",
-                command_sandbox::EXECUTION_FAILURE_MARKER,
-                command_sandbox::EXECUTION_TIMEOUT_MARKER,
-            ]
-            .iter()
-            .any(|marker| stderr.contains(marker)),
-            "helper failure or timeout does not prove a boundary: {output:?}"
-        );
+        assert_boundary(script, &output);
         output
     }
     fn finish(mut self) {
         self.setup.sandbox.mark_success();
     }
+}
+fn assert_boundary(_script: &str, output: &Output) {
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(
+        ![
+            "command_observation_isolation_unavailable",
+            "PowerShell language policy blocks this operation",
+            "ConstrainedLanguage",
+            command_sandbox::EXECUTION_FAILURE_MARKER,
+            command_sandbox::EXECUTION_TIMEOUT_MARKER,
+        ]
+        .iter()
+        .any(|marker| stderr.contains(marker)),
+        "helper failure or timeout does not prove a boundary: {output:?}"
+    );
 }
 fn quote(path: &Path) -> String {
     format!("'{}'", path.display().to_string().replace('\'', "''"))

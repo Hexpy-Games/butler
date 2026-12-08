@@ -32,7 +32,7 @@ export function smartGroupInput(body: any): Record<string, unknown> | undefined 
 
 /** Same strict synthetic-conversation fixture as butler-e2e/provider/memory.rs. */
 export function smokeProviderReply(body: any, prompt: string, answer: string,
-  calls: SmokeProviderCalls, observeMeaning?: (input: any) => void): Response {
+  calls: SmokeProviderCalls, observeMeaning?: (input: any) => void, compareContract = true): Response {
   const briefing = smokeBriefing(body);
   const format = body.text?.format;
   let text = answer;
@@ -46,9 +46,12 @@ export function smokeProviderReply(body: any, prompt: string, answer: string,
     if (format?.name === "memory_meaning_v4") {
       const input = JSON.parse(typeof body.input === "string" ? body.input : body.input[0].content[0].text);
       assert.ok(Array.isArray(input.parts) && input.parts.length > 0, "Missing meaning passages");
-      assert.deepEqual(format, { name: "memory_meaning_v4", type: "json_schema", strict: true,
-        schema: boundedSchema(contract.meaning_schema, input.parts.length) });
-      assert.equal(body.instructions, contract.meaning_instructions);
+      // A published baseline sends its own version's contract.
+      if (compareContract) {
+        assert.deepEqual(format, { name: "memory_meaning_v4", type: "json_schema", strict: true,
+          schema: boundedSchema(contract.meaning_schema, input.parts.length) });
+        assert.equal(body.instructions, contract.meaning_instructions);
+      }
       assert.ok(input.speaker === "user" || input.speaker === "assistant", "Unexpected meaning source");
       assert.ok(!input.correction, "Unexpected meaning repair");
       observeMeaning?.(input);

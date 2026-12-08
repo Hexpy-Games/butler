@@ -167,6 +167,12 @@ fn unsandboxed(
     }
     let uncontained = match kind {
         CapabilityKind::CommandObservation { sandboxed: false } => mode.reviews_effects(),
+        // A read that asks runs with the user's access where contained reads are scoped.
+        CapabilityKind::CommandObservation { sandboxed: true } => {
+            butler_platform::command_sandbox::contained_reads_scoped()
+                && mode.reviews_effects()
+                && decision != AccessDecision::Allow
+        }
         CapabilityKind::CommandMutation { sandbox } => {
             !(decision == AccessDecision::Allow
                 && *mode == AccessMode::Auto
@@ -204,6 +210,10 @@ async fn target_scope(
     let args = args.clone();
     let name = call.name.clone();
     let ask_always = owner.access_mode() == AccessMode::AskAlways;
+    // The container confines every read to the admitted roots, so only the cwd places it.
+    let container = !ask_always
+        && kind == CapabilityKind::CommandObservation { sandboxed: true }
+        && butler_platform::command_sandbox::contained_reads_scoped();
     tokio::task::spawn_blocking(move || {
         let folder_roots = FolderRoots {
             butler_data: &data,
@@ -224,7 +234,7 @@ async fn target_scope(
             protected_ledger_roots: &protected,
             installation_root: installation.as_deref(),
         };
-        let mut scope = classify_call(&roots, &root, &name, &args, kind);
+        let mut scope = classify_call(&roots, &root, &name, &args, kind, container);
         // Ask always: an allowed folder covers a call only when every target lies in one.
         if ask_always
             && scope == TargetScope::AllowedFolder
@@ -237,6 +247,7 @@ async fn target_scope(
                 &name,
                 &args,
                 kind,
+                container,
             ) != TargetScope::AllowedFolder
         {
             scope = TargetScope::ProjectFolder;
@@ -253,10 +264,11 @@ fn classify_call(
     name: &str,
     args: &Value,
     kind: CapabilityKind,
+    container: bool,
 ) -> TargetScope {
     if name == "run_command" {
         let command = args["command"].as_str().unwrap_or("");
-        if command_scope_unresolved(command) {
+        if !container && command_scope_unresolved(command) {
             return TargetScope::Outside;
         }
         let Ok(cwd) = butler_platform::tool_paths::parse(root, args["cwd"].as_str().unwrap_or("."))
@@ -264,6 +276,9 @@ fn classify_call(
             return TargetScope::Outside;
         };
         let cwd = root.join(cwd);
+        if container {
+            return classify_targets(roots, &cwd, &[cwd.to_string_lossy().as_ref()]);
+        }
         let targets = command_targets(command, &cwd);
         command_target_scope(
             roots,

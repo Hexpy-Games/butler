@@ -51,11 +51,17 @@ pub(super) async fn execute(
     timing.mark("authority_done");
     let mut approved_scope = scope.clone();
     approved_scope.allowed_folders = access.allowed_folders;
-    if needs_approval && !butler_platform::command_sandbox::approval_free_reads() {
+    let reads = butler_platform::command_sandbox::approval_free_reads();
+    // A read sandbox limited to admitted roots cannot hold an approved read beyond them.
+    let scoped = butler_platform::command_sandbox::contained_reads_scoped();
+    if needs_approval && (!reads || scoped) {
         approved_scope.execution = crate::host::guided::command::CommandExecution::Registered;
     }
-    if !needs_approval && owner.access_mode().reviews_effects() {
-        if butler_platform::command_sandbox::approval_free_reads() {
+    let mode = owner.access_mode();
+    if !needs_approval
+        && (mode.reviews_effects() || scoped && mode == butler_turn::btcc::AccessMode::ReadOnly)
+    {
+        if reads {
             approved_scope.contained_reads = true;
         } else {
             approved_scope.execution = crate::host::guided::command::CommandExecution::Registered;

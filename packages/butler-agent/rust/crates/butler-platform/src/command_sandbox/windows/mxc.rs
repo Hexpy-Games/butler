@@ -1,4 +1,4 @@
-//! Probed Windows project writes; observations keep exact-action approval.
+//! Probed Windows project writes and contained observations.
 mod drive;
 pub(crate) mod launch;
 pub(in crate::command_sandbox) mod ledger;
@@ -41,12 +41,15 @@ pub(super) fn helper() -> std::io::Result<PathBuf> {
     Ok(parent.join("butler-sandbox.exe"))
 }
 pub(in crate::command_sandbox) fn read_only_contained(
-    _invocation: Invocation,
-    _environment: &HashMap<String, String>,
+    invocation: Invocation,
+    environment: &HashMap<String, String>,
     _denied: &[&Path],
-    _allowed: &[&Path],
+    allowed: &[&Path],
 ) -> Result<Invocation, SandboxError> {
-    Err(SandboxError::ReadOnlyUnavailable)
+    if !super::super::approval_free_reads() || allowed.is_empty() {
+        return Err(SandboxError::ReadOnlyUnavailable);
+    }
+    prepare::read_invocation(invocation, environment, allowed)
 }
 pub(in crate::command_sandbox) fn protect_writes(
     invocation: Invocation,

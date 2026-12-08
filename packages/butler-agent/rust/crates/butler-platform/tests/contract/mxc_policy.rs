@@ -80,6 +80,7 @@ fn plan() -> Plan {
             path(r"C:\work\project\sub\.git"),
         ],
         credentials: environment::credential_roots(&host()).unwrap(),
+        read_only: false,
     }
 }
 fn command_scratch() -> WinPath {
