@@ -4,6 +4,13 @@ use crate::command_sandbox::Invocation;
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
 
+/// Writable scratch roots below the Butler data root.
+pub const SCRATCH: [&str; 3] = [
+    "tmp\\project-write",
+    "cache\\project-write",
+    "artifacts\\generated",
+];
+
 /// Inputs collected off async workers before running a contained command.
 pub struct Plan {
     /// Physical admitted project root.
@@ -20,18 +27,29 @@ pub struct Plan {
     pub secrets: Vec<WinPath>,
     /// Existing credential roots, resolved by host discovery before redirection.
     pub credentials: Vec<WinPath>,
+    /// Observation: project and extra roots become read grants; only the command temp is writable.
+    pub read_only: bool,
 }
 impl Plan {
     /// The only writable exceptions below the Butler data root.
     pub fn scratch(&self) -> Result<Vec<WinPath>, &'static str> {
-        [
-            "tmp\\project-write",
-            "cache\\project-write",
-            "artifacts\\generated",
-        ]
-        .iter()
-        .map(|name| self.data.join(name))
-        .collect()
+        SCRATCH.iter().map(|name| self.data.join(name)).collect()
+    }
+    /// (writable, read-only) roots for this plan's mode; `scratch[0]` is the command temp.
+    /// An observation writes only that temp, removed after the run.
+    fn grant_roots(&self, scratch: &[WinPath]) -> (Vec<WinPath>, Vec<WinPath>) {
+        let roots: Vec<_> = std::iter::once(&self.project)
+            .chain(&self.extra)
+            .cloned()
+            .collect();
+        if self.read_only {
+            (scratch.iter().take(1).cloned().collect(), roots)
+        } else {
+            (
+                roots.into_iter().chain(scratch.iter().cloned()).collect(),
+                Vec::new(),
+            )
+        }
     }
     /// Builds a request; command cwd is the helper-owned subst root.
     pub fn build(
@@ -71,10 +89,8 @@ impl Plan {
         let system = WinPath::new(
             environment::get(&self.host_environment, "SYSTEMROOT").ok_or("SYSTEMROOT required")?,
         )?;
-        let mut write = vec![self.project.clone()];
-        write.extend(self.extra.iter().cloned());
-        write.extend(scratch.clone());
-        let mut read = self.tools.readonly.clone();
+        let (write, mut read) = self.grant_roots(&scratch);
+        read.extend(self.tools.readonly.clone());
         read.push(system);
         read.push(self.project.join(".git")?);
         for root in &self.extra {

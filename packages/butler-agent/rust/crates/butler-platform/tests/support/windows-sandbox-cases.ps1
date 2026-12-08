@@ -12,6 +12,8 @@ function Get-MatrixCases {
         @(12,'project_write::row12_timeout_and_agent_kill'), @(14,'latency::row14_latency'),
         @(15,'access_tiers::auto::auto_works_in_the_project_and_asks_for_risky_steps'),
         @(17,'setting::row17_command_sandbox_setting'),
-        @(18,'allowed_folders::allowed_folder_writes_and_carveouts')
+        @(18,'allowed_folders::allowed_folder_writes_and_carveouts'),
+        @(19,'contained_reads::row19_contained_reads'),
+        @(20,'contained_reads::row20_contained_reads_skip_cards')
     )
 }
