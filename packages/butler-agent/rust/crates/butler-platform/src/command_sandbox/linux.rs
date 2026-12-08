@@ -223,7 +223,7 @@ pub(super) fn read_only_contained(
     }
     let policy = Policy {
         denied: denied.iter().map(|path| path.to_path_buf()).collect(),
-        credentials: super::credentials::roots(environment),
+        credentials: super::credentials::secret_roots(environment),
         allowed: allowed.iter().map(|path| path.to_path_buf()).collect(),
         tcp: tcp_available(),
         project: None,

@@ -105,7 +105,7 @@ pub fn git_config(
     ));
     Ok(text)
 }
-/// Windows credential paths, collected before redirecting the profile.
+/// Windows credential and autostart paths, collected before redirecting the profile.
 pub fn credential_roots(env: &BTreeMap<String, String>) -> Result<Vec<WinPath>, String> {
     let mut roots = Vec::new();
     if let Some(home) = get(env, "USERPROFILE").or_else(|| get(env, "HOME")) {
@@ -127,6 +127,8 @@ pub fn credential_roots(env: &BTreeMap<String, String>) -> Result<Vec<WinPath>, 
             ".codex\\auth.json",
             ".config\\gh",
             ".config\\gcloud",
+            "Documents\\PowerShell",
+            "Documents\\WindowsPowerShell",
         ] {
             roots.push(home.join(name)?);
         }
@@ -139,6 +141,7 @@ pub fn credential_roots(env: &BTreeMap<String, String>) -> Result<Vec<WinPath>, 
             "gh",
             "GitHub CLI",
             "gcloud",
+            "Microsoft\\Windows\\Start Menu\\Programs\\Startup",
         ] {
             roots.push(app.join(name)?);
         }
