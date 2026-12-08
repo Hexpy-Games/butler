@@ -24,7 +24,7 @@ pub(in crate::host::guided::tools) async fn check(
     {
         return Err(ToolExecutionError::Integrity(BtccError::relayed(
             "steward_plan_review_required",
-            "Record your Plan with replace_work_plan and accept it with record_work_review (subject plan) before this change. Read-only inspection may continue. Nothing was changed.",
+            "Record your Plan with replace_work_plan and accept it with record_work_review (subject plan) before this change. Until then, inspect with read_file, list_files, grep_files or a plain read-only command (a listing or file read without variables, subexpressions or redirection); any other command counts as a change. Nothing was changed.",
         )));
     }
     Ok(())
