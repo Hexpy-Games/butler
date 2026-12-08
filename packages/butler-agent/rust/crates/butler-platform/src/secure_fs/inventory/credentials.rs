@@ -51,13 +51,37 @@ pub fn secret_name(name: &str) -> bool {
 
 pub(crate) fn roots(environment: &HashMap<String, String>) -> Vec<PathBuf> {
     let mut roots = Vec::new();
-    if let Some(home) = environment.get("HOME") {
+    if let Some(home) = environment
+        .get("HOME")
+        .or_else(|| environment.get("USERPROFILE"))
+    {
         let home = PathBuf::from(home);
         roots.extend(COMMON_ROOTS.iter().map(|name| home.join(name)));
         #[cfg(target_os = "linux")]
         roots.extend([".local/share/keyrings", ".password-store"].map(|name| home.join(name)));
         #[cfg(target_os = "macos")]
         roots.push(home.join("Library/Keychains"));
+        #[cfg(windows)]
+        roots.push(home.join("_netrc"));
+    }
+    #[cfg(windows)]
+    {
+        if let Some(app) = environment.get("APPDATA") {
+            let app = PathBuf::from(app);
+            roots.extend(
+                [
+                    "Microsoft\\Credentials",
+                    "Microsoft\\Protect",
+                    "gh",
+                    "GitHub CLI",
+                    "gcloud",
+                ]
+                .map(|name| app.join(name)),
+            );
+        }
+        if let Some(local) = environment.get("LOCALAPPDATA") {
+            roots.push(PathBuf::from(local).join("Microsoft\\Credentials"));
+        }
     }
     let data = environment
         .get("BUTLER_DATA")

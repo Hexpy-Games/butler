@@ -6,10 +6,11 @@ mod guard;
 use std::path::{Path, PathBuf};
 use std::time::Instant;
 
+use butler_platform::secure_fs::path_is_within;
 use serde_json::Value;
 
 use self::glob::{WorkspaceGlob, prune_prefix};
-use super::path_guard::{GuardInput, resolve_workspace_path_guard};
+use super::path_guard::{GuardInput, realpath_or_nearest, resolve_workspace_path_guard};
 
 const EXCLUDED_DIRS: &[&str] = &[
     ".cache",
@@ -28,12 +29,37 @@ const EXCLUDED_DIRS: &[&str] = &[
     "vendor",
 ];
 
+/// What a listing never enters: these roots, every credential store, and
+/// Butler's data unless the listing is inside it (a chat's own folder).
+pub struct WalkProtection {
+    pub roots: Vec<PathBuf>,
+    pub butler_data: PathBuf,
+}
+
+impl WalkProtection {
+    /// The roots a listing rooted at `root` skips. Call on a blocking worker.
+    fn roots_for(&self, root: &Path) -> Vec<PathBuf> {
+        let data = &self.butler_data;
+        let mut roots = self.roots.clone();
+        roots.extend(
+            butler_platform::secure_fs::SecretInventory::cached(data)
+                .paths()
+                .iter()
+                .cloned(),
+        );
+        if !path_is_within(&realpath_or_nearest(root), &realpath_or_nearest(data)) {
+            roots.push(data.clone());
+        }
+        roots
+    }
+}
+
 /// A bounded listing of workspace files.
 pub struct WorkspaceListInput {
     pub root: PathBuf,
     pub requested_root: String,
     pub path_form: super::PathForm,
-    pub protected_roots: Vec<PathBuf>,
+    pub protected: WalkProtection,
     pub include_globs: Vec<String>,
     pub exclude_globs: Vec<String>,
     pub after_path: Option<String>,
@@ -112,13 +138,14 @@ pub enum WorkspaceListOutcome {
 
 pub(super) fn list_blocking(input: &WorkspaceListInput) -> std::io::Result<WorkspaceListOutcome> {
     let timing = super::file_timing::Timing::new("list_files");
+    let protected = input.protected.roots_for(&input.root);
     let mut guard = resolve_workspace_path_guard(GuardInput {
         butler_data: None,
         root: &input.root,
         requested: &input.requested_root,
         path_form: input.path_form,
         allow_directories: true,
-        protected_roots: &input.protected_roots,
+        protected_roots: &protected,
     })?;
     timing.mark("root_guarded");
     if !guard_is_directory(&guard)? {
@@ -149,7 +176,7 @@ pub(super) fn list_blocking(input: &WorkspaceListInput) -> std::io::Result<Works
         .collect();
     let mut walk = Walk {
         input,
-        guard: guard::WalkGuard::new(&guard.root, &input.protected_roots),
+        guard: guard::WalkGuard::new(&guard.root, &protected),
         root: &guard.root,
         include,
         exclude,

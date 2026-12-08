@@ -91,7 +91,7 @@ pub(super) async fn execute(
             root: admitted_root.to_path_buf(),
             requested_root,
             path_form: super::arguments::path_form(&input),
-            protected_roots: super::arguments::read_protected_roots(&input),
+            protected: super::arguments::walk_protection(&input),
             include_globs: options.include.clone(),
             exclude_globs: options.exclude.clone(),
             after_path: position.as_ref().map(|cursor| cursor.scan_path.clone()),

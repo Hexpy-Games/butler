@@ -1,6 +1,6 @@
 use super::{AccessMode, ApprovalExemptAction};
 use crate::btcc::ApprovalRisk;
-use crate::workspace::{ScopeRoots, classify_targets};
+use crate::workspace::{ScopeRoots, classify_command_targets, classify_targets};
 use butler_core::tool_protocol::ToolName;
 use butler_platform::secure_fs::path_is_within;
 use serde_json::{Map, Value};
@@ -180,7 +180,7 @@ pub fn command_target_scope(
     targets: &[&str],
     kind: CapabilityKind,
 ) -> TargetScope {
-    let scope = classify_targets(roots, cwd, targets);
+    let scope = classify_command_targets(roots, cwd, targets);
     if scope == TargetScope::AllowedFolder
         && matches!(
             kind,

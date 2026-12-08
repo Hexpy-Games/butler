@@ -36,7 +36,6 @@ pub fn classify_targets(roots: &ScopeRoots<'_>, base: &Path, targets: &[&str]) -
         .allowed_folders
         .iter()
         .filter_map(|folder| canonicalize(folder).ok())
-        .filter(|folder| !path_is_within(&data, folder))
         .collect();
     targets
         .iter()
@@ -50,6 +49,47 @@ pub fn classify_targets(roots: &ScopeRoots<'_>, base: &Path, targets: &[&str]) -
         })
         .unwrap_or(TargetScope::NoTarget)
 }
+
+/// [`classify_targets`] for a command. A command may read below a folder it
+/// names or runs in without naming what it reads, so a target that contains
+/// Butler's data or an existing credential store is protected even inside a
+/// consented folder.
+pub fn classify_command_targets(
+    roots: &ScopeRoots<'_>,
+    base: &Path,
+    targets: &[&str],
+) -> TargetScope {
+    let scope = classify_targets(roots, base, targets);
+    if !matches!(
+        scope,
+        TargetScope::ProjectFolder | TargetScope::AllowedFolder
+    ) {
+        return scope;
+    }
+    let inventory = butler_platform::secure_fs::SecretInventory::cached(roots.butler_data);
+    let carved: Vec<_> = inventory
+        .paths()
+        .iter()
+        .filter(|root| std::fs::symlink_metadata(root).is_ok())
+        .map(|root| realpath_or_nearest(root))
+        .chain(std::iter::once(realpath_or_nearest(roots.butler_data)))
+        .collect();
+    let reaches = targets.iter().any(|target| {
+        butler_platform::tool_paths::parse(base, target)
+            .ok()
+            .and_then(|target| lexical_absolute(&base.join(target)).ok())
+            .is_some_and(|absolute| {
+                let real = realpath_or_nearest(&absolute);
+                carved.iter().any(|root| path_is_within(root, &real))
+            })
+    });
+    if reaches {
+        TargetScope::Protected
+    } else {
+        scope
+    }
+}
+
 /// How a file tool should spell `requested` so the access check, the
 /// approval card and the operation name the place the OS reaches, resolved
 /// as [`classify`] resolves it: relative to `root` when it really lies inside

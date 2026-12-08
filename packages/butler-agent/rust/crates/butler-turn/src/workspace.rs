@@ -14,7 +14,10 @@ mod mutations;
 mod path_guard;
 mod path_messages;
 mod target_scope;
-pub use target_scope::{ScopeRoots, TargetScope, classify_targets, contained_target, real_target};
+pub use target_scope::{
+    ScopeRoots, TargetScope, classify_command_targets, classify_targets, contained_target,
+    real_target,
+};
 mod reference;
 mod session_folder;
 mod session_recovery;
@@ -27,8 +30,8 @@ pub use commands::{
     StructuredCommandOutput,
 };
 pub use discovery::{
-    ListStop, WorkspaceListEntry, WorkspaceListInput, WorkspaceListLimits, WorkspaceListOutcome,
-    WorkspaceListRejection, WorkspaceListResult,
+    ListStop, WalkProtection, WorkspaceListEntry, WorkspaceListInput, WorkspaceListLimits,
+    WorkspaceListOutcome, WorkspaceListRejection, WorkspaceListResult,
 };
 pub use effect_file::{
     EffectFileError, EffectFileObservation, EffectFileScope, guard_effect_file,
