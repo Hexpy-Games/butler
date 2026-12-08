@@ -100,10 +100,13 @@ pub(in crate::btcc::authority) fn exact_operation(facts: ApprovalFacts<'_>) -> A
     let read_only = matches!(
         facts.capability,
         "read_file" | "list_files" | "grep_files" | "browser_read" | "web_read" | "web_search"
-    ) || matches!(
-        input["state_effect"].as_str(),
-        Some("read_only" | "validation")
-    );
+    ) || facts.capability == "run_command"
+        && input.as_object().is_some_and(|arguments| {
+            matches!(
+                crate::btcc::access::CapabilityKind::of_call("run_command", arguments, false),
+                crate::btcc::access::CapabilityKind::CommandObservation { .. }
+            )
+        });
     ApprovalOperation {
         tool: facts.capability.into(),
         access: if read_only { "read_only" } else { "change" }.into(),

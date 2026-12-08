@@ -103,7 +103,7 @@ pub(super) async fn observe_operation(
                 || matches!(
                     case.args["state_effect"].as_str(),
                     Some("read_only" | "validation")
-                )
+                ) && butler_platform::command_sandbox::approval_free_reads()
             {
                 "read_only"
             } else {
