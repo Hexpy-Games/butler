@@ -301,6 +301,8 @@ pub fn hook_shell(command: &str, environment: &HashMap<String, String>) -> Invoc
 /// use `%ComSpec% /d /s /c` (read from `environment`).
 /// Read-only commands run inside the host sandbox, and hosts without one
 /// refuse them.
+/// Where [`contained_reads_scoped`] is true, read-only containment needs admitted roots:
+/// use [`login_shell_contained`]; this function refuses [`ShellAccess::ReadOnly`] there.
 pub fn login_shell(
     command: &str,
     access: ShellAccess,
