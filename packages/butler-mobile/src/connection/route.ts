@@ -1,6 +1,6 @@
 import type { FetchLike } from "../../../butler-protocol/src/client/index.ts";
 import type { Pairing } from "./pairings";
-import { butlerOrigin, probe } from "./probe";
+import { probe } from "./probe";
 import type { Problem } from "./problems";
 
 export type Route = { kind: "lan" | "relay"; origin: string; fetch: FetchLike };
@@ -16,14 +16,6 @@ export function relayAddress(pairing: Pairing): string | null {
 
 export function lanAddresses(pairing: Pairing): string[] {
   return pairing.tunnelId ? pairing.addresses.slice(0, -1) : pairing.addresses;
-}
-
-export function refreshedAddresses(pairing: Pairing, inUse: string, fresh: string[]): string[] {
-  const relay = relayAddress(pairing);
-  const addresses = [...new Set(fresh.map(butlerOrigin).filter((origin): origin is string => origin !== null))];
-  if (inUse !== relay && !addresses.includes(inUse)) addresses.unshift(inUse);
-  if (relay) addresses.push(relay);
-  return addresses;
 }
 
 /** LAN addresses at once (first ready wins), then the relay. A needsPairing answer from any LAN address ends the search. */

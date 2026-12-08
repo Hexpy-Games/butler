@@ -30,8 +30,8 @@ type PairTarget = { origin: string; fetch: FetchLike };
 type PairRecord = Pick<PairInput, "addresses" | "noiseStatic" | "tunnel"> & { noisePrivate?: string };
 
 async function pairAt(target: PairTarget, code: string, record: PairRecord, onMatch: (matchCode: string) => void, signal?: AbortSignal): Promise<Problem | null> {
-  const matchCode = code.length === 8 ? newMatchCode() : "";
-  if (matchCode) onMatch(matchCode);
+  const matchCode = newMatchCode();
+  onMatch(matchCode);
   const result = await pairDevice({ ...record, origin: target.origin, fetch: target.fetch, code, matchCode, device: thisDevice(), signal });
   if (!result.ok) return signal?.aborted ? "cancelled" : result.problem;
   try {

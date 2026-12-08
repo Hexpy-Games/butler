@@ -6,7 +6,6 @@ import { pairParamsFromUrl, parsePairLink, type PairLink, type PairLinkParams } 
 import { createPairingStore, noiseKeyName, type Pairing } from "./pairings";
 import { problemFrom, type Problem } from "./problems";
 import { resolveOrigin } from "./resolve";
-import { refreshedAddresses } from "./route";
 import { b64urlEncode } from "./tunnel/b64url";
 
 const k = b64urlEncode(new Uint8Array(32).fill(7));
@@ -201,15 +200,4 @@ test("Pairing records migrate from origin and keep the phone noise key with the 
   expect(await store.loadNoiseKey(relayed)).toBe("cHJpdmF0ZQ");
   await store.clear("b-1");
   expect(values.size).toBe(0);
-});
-
-// test-category: pure-logic
-test("refreshedAddresses keeps the current address and puts the relay last", () => {
-  const inUse = "https://butler.example.com";
-  const lan = "http://192.0.2.5:18765";
-  const relay = `https://api.butler.hexpy.games/v1/tunnel/${t}`;
-  const pairing: Pairing = {
-    addresses: [inUse, relay], butlerId: "b-1", deviceId: "d1", deviceToken: "bdt_x.y", tunnelId: t,
-  };
-  expect(refreshedAddresses(pairing, inUse, [lan, lan + "/", "ftp://example.com"])).toEqual([inUse, lan, relay]);
 });
