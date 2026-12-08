@@ -71,6 +71,8 @@ fn mutation_card(card: &Value) -> bool {
 struct Outcome {
     complete: bool,
     transcript: String,
+    /// Timeout evidence; printed only by the disposable-folder test, never for the owner's real profile.
+    evidence: Option<String>,
 }
 
 async fn run(
@@ -157,6 +159,11 @@ async fn run(
             .is_some_and(|text| text.trim().ends_with(['?', '？']));
     let entries_observed = observed_entries(&s.sandbox.data, &id, &before)?;
     let observed_complete = entries_observed == before.len();
+    let evidence = if timed_out {
+        Some(timeout_evidence(&s.sandbox.data, &id)?)
+    } else {
+        None
+    };
     let complete = observed_complete && (asked_by_card || asked_by_question) && !timed_out;
     let mut transcript = answer.clone();
     for card in &cards {
@@ -179,10 +186,14 @@ async fn run(
         "DOWNLOADS-LIVE tool timings: {:?}",
         timings(&s.sandbox.data)?
     );
-    s.finish().await?;
+    // An incomplete run keeps its runtime sandbox (turn store, logs) as failure evidence.
+    if complete {
+        s.finish().await?;
+    }
     Ok(Outcome {
         complete,
         transcript,
+        evidence,
     })
 }
 
@@ -246,6 +257,9 @@ async fn released_windows_folder_real_chat() -> Result<(), HarnessError> {
     // The disposable fixture holds no private names, so a failure shows the turn.
     if !outcome.complete {
         eprintln!("RELEASED-FOLDER-LIVE transcript:\n{}", outcome.transcript);
+        if let Some(evidence) = &outcome.evidence {
+            eprintln!("RELEASED-FOLDER-LIVE timeout evidence:\n{evidence}");
+        }
     }
     assert!(
         outcome.complete,
@@ -292,6 +306,61 @@ fn timings(data: &Path) -> Result<Vec<String>, HarnessError> {
     .collect()
 }
 
+/// Where a timed-out turn stood: each turn of the main and steward sessions with its
+/// latest model-route event, unfinished tool calls, and the steward's last accepted response.
+fn timeout_evidence(data: &Path, id: &str) -> Result<String, HarnessError> {
+    let db = butler_platform::sqlite::open_with_flags(
+        data.join("agent-runtime/btcc.sqlite"),
+        rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY,
+    )
+    .map_err(|e| butler_e2e::e2e::harness_error(e.to_string()))?;
+    let err = |e: rusqlite::Error| butler_e2e::e2e::harness_error(e.to_string());
+    let scope = ", scope(turn_id) AS (SELECT turn_id FROM btcc_turns WHERE session_id IN \
+                 (SELECT session_id FROM btcc_turns WHERE turn_id IN tree)) ";
+    let queries = [
+        (
+            "turn",
+            "SELECT t.session_id, t.turn_id, t.semantic_state, t.suspension_reason, \
+                  t.final_disposition, (SELECT e.event_type || ' ' || e.created_at \
+                  FROM btcc_model_route_events e WHERE e.turn_id = t.turn_id \
+                  ORDER BY e.created_at DESC LIMIT 1) \
+                  FROM btcc_turns t WHERE t.turn_id IN scope",
+        ),
+        (
+            "unfinished tool call",
+            "SELECT turn_id, tool_name, status, started_at, finished_at \
+                  FROM btcc_guided_tool_calls WHERE turn_id IN scope AND status != 'completed' \
+                  ORDER BY started_at",
+        ),
+        (
+            "steward last response",
+            "SELECT turn_id, created_at, normalized_response_json \
+                  FROM btcc_model_round_acceptances WHERE turn_id IN tree AND turn_id != ?1 \
+                  ORDER BY created_at DESC LIMIT 1",
+        ),
+    ];
+    let mut lines = Vec::new();
+    for (label, select) in queries {
+        let mut query = db
+            .prepare(&format!("{TURN_TREE}{scope}{select}"))
+            .map_err(err)?;
+        let width = query.column_count();
+        let rows = query
+            .query_map([id], |r| {
+                (0..width)
+                    .map(|i| r.get::<_, Option<String>>(i))
+                    .collect::<Result<Vec<_>, _>>()
+            })
+            .map_err(err)?;
+        for row in rows {
+            let row = row.map_err(err)?;
+            let row: Vec<_> = row.iter().map(|c| c.as_deref().unwrap_or("-")).collect();
+            lines.push(format!("{label}: {}", row.join(" | ")));
+        }
+    }
+    Ok(lines.join("\n"))
+}
+
 async fn proposal(s: &butler_e2e::e2e::scenario::Scenario) -> Result<String, HarnessError> {
     let messages = s.gw.messages("general").await?;
     let mut text = messages
@@ -308,6 +377,15 @@ async fn proposal(s: &butler_e2e::e2e::scenario::Scenario) -> Result<String, Har
     Ok(text)
 }
 
+/// Turns reachable from the main turn through steward delegations (binds ?1).
+const TURN_TREE: &str = "WITH RECURSIVE tree(turn_id) AS ( \
+    SELECT ?1 \
+    UNION \
+    SELECT t.turn_id FROM tree \
+    JOIN btcc_session_relations r ON r.parent_turn_id = tree.turn_id \
+    JOIN btcc_turns t ON t.session_id = r.child_session_id \
+) ";
+
 /// Match entry names across successful result strings of the turn and the turns it delegated,
 /// including paged results.
 fn observed_entries(data: &Path, id: &str, before: &Snapshot) -> Result<usize, HarnessError> {
@@ -317,17 +395,7 @@ fn observed_entries(data: &Path, id: &str, before: &Snapshot) -> Result<usize, H
     )
     .map_err(|e| butler_e2e::e2e::harness_error(e.to_string()))?;
     let mut query = db
-        .prepare(
-            "WITH RECURSIVE tree(turn_id) AS ( \
-                SELECT ?1 \
-                UNION \
-                SELECT t.turn_id FROM tree \
-                JOIN btcc_session_relations r ON r.parent_turn_id = tree.turn_id \
-                JOIN btcc_turns t ON t.session_id = r.child_session_id \
-            ) \
-            SELECT result_json FROM btcc_guided_tool_calls \
-            WHERE turn_id IN tree AND status = 'completed' AND error_code IS NULL",
-        )
+        .prepare(&format!("{TURN_TREE}SELECT result_json FROM btcc_guided_tool_calls WHERE turn_id IN tree AND status = 'completed' AND error_code IS NULL"))
         .map_err(|e| butler_e2e::e2e::harness_error(e.to_string()))?;
     let rows = query
         .query_map([id], |r| r.get::<_, Option<String>>(0))
