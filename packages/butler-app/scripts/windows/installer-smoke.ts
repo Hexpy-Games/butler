@@ -146,6 +146,9 @@ try {
   await shellFeatures(session.id);
   phase = "candidate Downloads command";
   await proveReleasedDownloads(page, env.HOME, downloads);
+  phase = "candidate Settings window controls";
+  await click(page, "Settings");
+  await settingsWindowControls();
   ownedProcesses(data, owned);
   await page.expression("setTimeout(() => window.butlerApp.quitApp({confirmed:true}), 50); true");
   page.close(); page = null;
@@ -410,12 +413,6 @@ async function windowCloseAndRelaunch(sessionId: string) {
 
 async function settingsUpdate() {
   await click(page!, "Settings");
-  await waitFor(async () => await page!.expression(`(() => {
-    const button = document.querySelector('[data-test-class="app-window-close"]');
-    if (!button?.checkVisibility({ opacityProperty: true, visibilityProperty: true })) return false;
-    const { x, y, width, height } = button.getBoundingClientRect();
-    return button.contains(document.elementFromPoint(x + width / 2, y + height / 2));
-  })()`), "Settings window close button is visible and clickable");
   await click(page!, "Updates");
   const row = "document.querySelector('[data-test-id=\"update-component-app\"] button')";
   const component = "document.querySelector('[data-test-id=\"update-component-app\"]')";
@@ -429,4 +426,13 @@ async function settingsUpdate() {
   await waitFor(offered, "Update enabled");
   assert.match(await text(), candidate);
   await page!.expression(`(${row}).click(); true`);
+}
+
+async function settingsWindowControls() {
+  await waitFor(async () => await page!.expression(`(() => {
+    const button = document.querySelector('[data-test-class="app-window-close"]');
+    if (!button?.checkVisibility({ opacityProperty: true, visibilityProperty: true })) return false;
+    const { x, y, width, height } = button.getBoundingClientRect();
+    return button.contains(document.elementFromPoint(x + width / 2, y + height / 2));
+  })()`), "Settings window close button is visible and clickable");
 }
