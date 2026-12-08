@@ -64,14 +64,14 @@ const server = Bun.serve({ hostname: "127.0.0.1", port: 0, fetch: async request 
     const body = await request.json();
     const listing = releasedDownloadsReply(body, downloads, downloadsCalls);
     if (listing) return listing;
-    // The baseline may be a published release with its own contract.
+    // Cross-version smoke: the meaning contract is checked on matching source by packaged-app-smoke and the E2E.
     return smokeProviderReply(body, "Reply with Windows update ready.", "Windows update ready.", calls, input => {
       assert.ok(["user", "assistant"].includes(input.speaker), "Unexpected memory speaker");
       assert.ok(!calls.memorySpeakers.has(input.speaker), "Repeated extraction of the same chat speaker");
       const expected = input.speaker === "user" ? "Reply with Windows update ready." : "Windows update ready.";
       assert.equal(input.parts.map((part: any) => part.text).join(""), expected);
       console.log(JSON.stringify({ meaningSpeaker: input.speaker, phase, parts: input.parts.length }));
-    }, phase.startsWith("candidate"));
+    }, false);
   }
   if (path === `/${packageName}`) return new Response(Bun.file(join(second, packageName)));
   if (path === "/manifest.json") return Response.json({ ...manifest, artifacts: manifest.artifacts.map((item: any) => ({

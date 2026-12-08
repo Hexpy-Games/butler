@@ -34,7 +34,8 @@ let uninstalled = false;
 const server = Bun.serve({ hostname: "127.0.0.1", port: 0, fetch: async request => {
   assert.equal(new URL(request.url).pathname, "/v1/responses");
   const body = await request.json();
-  return smokeProviderReply(body, "Reply with Windows release ready.", "Windows release ready.", calls);
+  // Cross-version smoke: the meaning contract is checked on matching source by packaged-app-smoke and the E2E.
+  return smokeProviderReply(body, "Reply with Windows release ready.", "Windows release ready.", calls, undefined, false);
 } });
 const env = { ...windowsPowerShellEnvironment(), HOME: join(root, "home"), USERPROFILE: join(root, "home"), BUTLER_DATA: data,
   LOCALAPPDATA: join(root, "local"), APPDATA: join(root, "roaming"), BUTLER_SECRET_STORE: "file",
