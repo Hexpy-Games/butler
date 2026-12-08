@@ -257,7 +257,7 @@ impl AppApplication {
                 let inserted = if let Some(source) = retry_source_turn {
                     retry::consume_fresh_retry(&transaction, &subscribers, &source, &reservation)?
                 } else {
-                    queue::reserve(&transaction, &reservation)?
+                    queue::reserve(&transaction, &subscribers, &reservation)?
                 };
                 if inserted {
                     transaction

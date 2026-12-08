@@ -1,17 +1,19 @@
 //! Bounded postmortems, serialized across nextest processes.
 use std::fs::{self, OpenOptions};
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 pub const FAILURE_LIMIT: usize = 5;
 
 pub(super) struct Directory {
     pub path: PathBuf,
-    pub success: bool,
+    pub success: Arc<AtomicBool>,
 }
 
 impl Drop for Directory {
     fn drop(&mut self) {
-        if self.success && !std::thread::panicking() {
+        if self.success.load(Ordering::Relaxed) && !std::thread::panicking() {
             match remove_sandbox(&self.path) {
                 Ok(()) => return,
                 Err(error) => eprintln!(

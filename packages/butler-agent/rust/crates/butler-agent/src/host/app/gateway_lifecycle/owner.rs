@@ -221,8 +221,13 @@ impl AppGatewayLifecycle {
         {
             self.allocated_port.store(address.port(), Ordering::Relaxed);
         }
-        self.endpoint
-            .publish(address, app_config, local_auth, server.in_process());
+        self.endpoint.publish(
+            address,
+            server.content_addr().map(|address| address.port()),
+            app_config,
+            local_auth,
+            server.in_process(),
+        );
         if let Err(error) = self
             .persist(
                 true,

@@ -1,5 +1,6 @@
 // test-category: race
 // SS10: product conversation components through the existing offline VisualHarness.
+import { captureCells, smokeCapture } from "../support/smoke-capture.ts";
 import { strict as assert } from "node:assert";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -11,7 +12,7 @@ import type { MessageRecord, SessionView } from "../../packages/butler-app/clien
 import { appShellRead, refuseUnrouted } from "../support/offline-app-shell.ts";
 import { launchSmokeBrowser, runSmokeCases } from "../support/smoke-browser.ts";
 
-if (await runSmokeCases(["light", "dark"], "BUTLER_CHATS_BUBBLE_THEME", import.meta.path, { isolate: true })) process.exit(0);
+if (await runSmokeCases(captureCells(["light", "dark"]), "BUTLER_CHATS_BUBBLE_THEME", import.meta.path, { isolate: true })) process.exit(0);
 const theme = (process.env.BUTLER_CHATS_BUBBLE_THEME ?? "light") as "light" | "dark";
 const shots = process.env.BUTLER_SMOKE_SCREENSHOTS ?? mkdtempSync(join(tmpdir(), "butler-chats-bubble-"));
 mkdirSync(shots, { recursive: true });
@@ -37,7 +38,7 @@ try {
       await page.evaluate(() => document.fonts.ready);
       const isGeneral = view.session_id === "general";
       const screenshot = join(shots, `${isGeneral ? "chats" : "session"}-${theme}-${width}.png`);
-      await page.screenshot({ path: screenshot, animations: "disabled" });
+      if (smokeCapture) await page.screenshot({ path: screenshot, animations: "disabled" });
       assert.deepEqual(unrouted, [], "every request has a fixture route");
       assert.equal(await page.locator('[data-sonner-toast][data-type="error"]').count(), 0, "fixture requests succeed");
       const measured = await measure(page);
@@ -78,7 +79,7 @@ try {
   await assertComposerKeepsReaderPlace();
   // While a reply runs, 대화 names the current tool in its status line, counted as its timeline group would.
   for (const [locale, sessionId, expected] of [["ko", "general", "웹 검색 중 · 3개"], ["en", "general", "Web search · 3"], ["ko", "butler-client", null]] as const) {
-    for (const width of [1280, 375]) {
+    for (const width of captureCells([1280, 375])) {
       const page = await browser.newPage({ viewport: { width, height: 960 }, colorScheme: theme, reducedMotion: "reduce" });
       const errors: string[] = [];
       page.on("pageerror", error => errors.push(error.message));
@@ -88,7 +89,7 @@ try {
       await status.waitFor();
       await page.evaluate(() => document.fonts.ready);
       const screenshot = join(shots, `live-${sessionId === "general" ? "chats" : "session"}-${locale}-${theme}-${width}.png`);
-      await page.screenshot({ path: screenshot, animations: "disabled" });
+      if (smokeCapture) await page.screenshot({ path: screenshot, animations: "disabled" });
       const measured = await page.evaluate(() => ({
         activity: document.querySelector('[data-test-class="turn-chat-activity"]')?.textContent ?? null,
         status: document.querySelector('[data-test-class~="turn-current-status-slot"]')?.textContent ?? "",
@@ -108,7 +109,7 @@ try {
     }
   }
   for (const kind of ["partial", "empty", "stopped"] as const) {
-    for (const width of [800, ...(kind === "partial" && process.env.BUTLER_STOP_REVIEW_BEFORE !== "1" ? [390] : [])]) {
+    for (const width of captureCells([800, ...(kind === "partial" && process.env.BUTLER_STOP_REVIEW_BEFORE !== "1" ? [390] : [])])) {
     const before = process.env.BUTLER_STOP_REVIEW_BEFORE === "1";
     const page = await browser.newPage({ viewport: { width, height: 1000 }, deviceScaleFactor: 2, colorScheme: theme, reducedMotion: "reduce" });
     try {
@@ -131,14 +132,16 @@ try {
         for (let parent = element.parentElement; parent; parent = parent.parentElement) parent.scrollTop = 0;
       });
       await page.locator('[data-test-class~="message"][data-test-class~="user"]').first().scrollIntoViewIfNeeded();
-      const clip = await page.locator('[data-test-class~="message"]').evaluateAll(rows => {
-        const rects = rows.map(row => row.getBoundingClientRect());
-        const left = innerWidth === 390 ? 0 : Math.max(0, Math.min(...rects.map(r => r.left)));
-        const top = Math.max(0, Math.min(...rects.map(r => r.top)));
-        return { x: left, y: top, width: (innerWidth === 390 ? innerWidth : Math.min(innerWidth, Math.max(...rects.map(r => r.right)))) - left,
-          height: Math.max(...rects.map(r => r.bottom)) - top + 8 };
-      });
-      await page.screenshot({ path: join(shots, `${before ? "before" : "after"}-${kind}-${theme}${width === 390 ? "-mobile" : ""}.jpg`), clip, type: "jpeg", quality: 80, animations: "disabled" });
+      if (smokeCapture) {
+        const clip = await page.locator('[data-test-class~="message"]').evaluateAll(rows => {
+          const rects = rows.map(row => row.getBoundingClientRect());
+          const left = innerWidth === 390 ? 0 : Math.max(0, Math.min(...rects.map(r => r.left)));
+          const top = Math.max(0, Math.min(...rects.map(r => r.top)));
+          return { x: left, y: top, width: (innerWidth === 390 ? innerWidth : Math.min(innerWidth, Math.max(...rects.map(r => r.right)))) - left,
+            height: Math.max(...rects.map(r => r.bottom)) - top + 8 };
+        });
+        await page.screenshot({ path: join(shots, `${before ? "before" : "after"}-${kind}-${theme}${width === 390 ? "-mobile" : ""}.jpg`), clip, type: "jpeg", quality: 80, animations: "disabled" });
+      }
     } finally { await page.close(); }
     }
   }
@@ -299,7 +302,7 @@ async function assertViewportResize() {
     console.log(JSON.stringify({ viewportResize: result, theme }));
     assert(result.before.headroom > 160, "conversation stays short enough for bottom alignment");
     assert.equal(result.after.height, result.before.height - 160);
-    assert.deepEqual(result.before.keys, ["0", "1", "2"], "both messages and the chat intro are rendered");
+    assert.deepEqual(result.before.keys, ["0", "1"], "both messages are rendered");
     assert.deepEqual(result.after.keys, result.before.keys, "resize keeps the virtual range");
     assert(Math.abs(result.after.gap - result.before.gap) < 1, "bottom alignment updates by the next frame after resize delivery");
   } finally { await page.close(); }

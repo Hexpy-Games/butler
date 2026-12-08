@@ -1,4 +1,5 @@
 // test-category: race
+import { captureCells } from "../support/smoke-capture.ts";
 import { strict as assert } from "node:assert";
 import { mkdirSync } from "node:fs";
 import { join, resolve } from "node:path";
@@ -12,7 +13,7 @@ import { installPendingAskEvents } from "../support/session-info-fixtures.ts";
 import { showCanonSidebar } from "../support/canon-sidebar-scenarios.ts";
 import type { CanonOverview } from "../../packages/butler-protocol/src/canon-contracts.ts";
 
-const cases = ["dark", "light"];
+const cases = captureCells(["dark", "light"]);
 if (await runSmokeCases(cases, "BUTLER_INLINE_EDIT_CASE", import.meta.path, { isolate: true })) process.exit(0);
 const theme = process.env.BUTLER_INLINE_EDIT_CASE ?? "dark";
 const shots = join(resolve(process.env.BUTLER_SMOKE_SCREENSHOTS ?? "/tmp/canon-inline-edit-smoke"), theme);
@@ -53,7 +54,7 @@ try {
   await verifyEmptyDescription(page, epic.id);
   await verifyInlineAttachment(page, epic.id);
   await verifyPaneExits(page, server, epic.id, shots, other.id);
-  for (const width of [1440, 1024]) {
+  for (const width of captureCells([1440, 1024])) {
     await page.setViewportSize({ width, height: 900 });
     await openCanonBoard(page);
     await page.locator('[data-kanban-item="' + epic.id + '"]').getByRole("button").first().click();

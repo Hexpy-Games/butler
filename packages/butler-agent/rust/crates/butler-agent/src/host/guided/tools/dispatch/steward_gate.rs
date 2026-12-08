@@ -24,7 +24,7 @@ pub(in crate::host::guided::tools) async fn check(
     {
         return Err(ToolExecutionError::Integrity(BtccError::relayed(
             "steward_plan_review_required",
-            "Record your Plan with replace_work_plan and accept it with record_work_review (subject plan) before this change. Read-only inspection may continue. Nothing was changed.",
+            "Record your Plan with replace_work_plan and accept it with record_work_review (subject plan) before this change. Until then, inspect with read_file, list_files, grep_files or a plain read-only command (a listing or file read without variables, subexpressions or redirection); any other command counts as a change. Nothing was changed.",
         )));
     }
     Ok(())
@@ -33,8 +33,8 @@ pub(in crate::host::guided::tools) async fn check(
 fn mutating(name: &str, args: &Map<String, Value>, catalog_effect: bool) -> bool {
     if name == "run_command" {
         return !matches!(
-            args.get("state_effect").and_then(Value::as_str),
-            None | Some("read_only" | "validation" | "remote_observation")
+            CapabilityKind::of_call(name, args, false),
+            CapabilityKind::CommandObservation { .. } | CapabilityKind::Network
         );
     }
     if name == "browser_act" {
@@ -113,7 +113,7 @@ pub(in crate::host::guided::tools) mod tests {
                 "run_command",
                 json!({"state_effect":"validation"}),
                 true,
-                false,
+                !butler_platform::command_sandbox::approval_free_reads(),
             ),
             ("document_create", json!({}), true, true),
             ("deliver_files", json!({}), true, true),

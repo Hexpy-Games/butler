@@ -1,4 +1,5 @@
 // Native stub-backed public-path smoke. No direct DB writes and no live model calls.
+import { captureCells, smokeCapture } from "../support/smoke-capture.ts";
 import { captureOverviewQA } from "../support/canon-overview-qa.ts";
 import { strict as assert } from "node:assert";
 import { mkdirSync } from "node:fs";
@@ -10,7 +11,7 @@ import { seedCanonSidebar, showCanonSidebar, openPlan, createFromSidebar, showEp
 
 const shots = resolve(process.env.BUTLER_SMOKE_SCREENSHOTS ?? ".tmp/canon-sidebar-smoke");
 mkdirSync(shots, { recursive: true });
-const cases = [1440, 1024, 390].flatMap(width => ["light", "dark"].flatMap(theme => ["plain", "wallpaper"].map(surface => `${width}-${theme}-${surface}`)));
+const cases = [1440, 1024, 390].flatMap(width => captureCells(["light", "dark"]).flatMap(theme => captureCells(["plain", "wallpaper"]).map(surface => `${width}-${theme}-${surface}`)));
 if (await runSmokeCases(cases, "BUTLER_CANON_SIDEBAR_CASE", import.meta.path, { isolate: true })) process.exit(0);
 const selected = process.env.BUTLER_CANON_SIDEBAR_CASE!;
 const [widthText, theme, surface] = selected.split("-");
@@ -101,5 +102,6 @@ finally {
 }
 if (failure || cleanupErrors.length) throw new AggregateError([...(failure ? [failure] : []), ...cleanupErrors], "Canon sidebar smoke failed");
 async function capture(page: Page, name: string) {
+  if (!smokeCapture) return;
   await page.screenshot({ path: join(shots, `${name}.png`), animations: "disabled" });
 }

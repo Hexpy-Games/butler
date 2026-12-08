@@ -49,7 +49,7 @@ class WindowsSafety(command_coverage.WindowsCommandCoverage):
             with self.subTest(step=name):
                 self.assert_raw_log_command(step, 'exit $testCode')
         matrix = next(step for step in steps if step.startswith('Native Windows command regression matrix\n'))
-        self.assertNotIn('if:', matrix)  # Every selected stub keeps its native proof.
+        self.assertIn("if: ${{ !cancelled() && steps.build.outcome == 'success' && steps.harness.outcome == 'success' }}\n", matrix)  # Every selected stub keeps its native proof.
         self.assertIn('run: ../../../deploy/windows-command-matrix.ps1', matrix)
         source = (repository / 'deploy/windows-command-matrix.ps1').read_text()
         self.assertIn("$env:BUTLER_E2E_PERF = '1'", source)  # Self-hosted Windows runner matrix enforces the budgets.

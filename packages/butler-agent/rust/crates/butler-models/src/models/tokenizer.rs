@@ -48,6 +48,10 @@ impl TokenizerOwner {
     }
 
     fn token_blocks(&self, text: &str) -> Result<chains::Chain, ModelCatalogError> {
+        off_worker(|| self.encode_blocks(text))
+    }
+
+    fn encode_blocks(&self, text: &str) -> Result<chains::Chain, ModelCatalogError> {
         let encoding = self.encoding()?;
         let mut chunks = chunks(text).peekable();
         let previous = chunks
@@ -98,6 +102,20 @@ impl TokenizerOwner {
             .iter()
             .map(|(_, tokens)| tokens.len())
             .sum())
+    }
+}
+
+/// The lazy o200k table build (~110 ms once) and cold BPE encoding
+/// (~55 ms per MiB) are CPU work. A multi-thread worker first hands its
+/// other tasks and the I/O driver to another thread; current-thread
+/// runtimes, which do not support block_in_place, run it inline.
+fn off_worker<T>(work: impl FnOnce() -> T) -> T {
+    if tokio::runtime::Handle::try_current()
+        .is_ok_and(|runtime| runtime.runtime_flavor() == tokio::runtime::RuntimeFlavor::MultiThread)
+    {
+        tokio::task::block_in_place(work)
+    } else {
+        work()
     }
 }
 

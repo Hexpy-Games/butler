@@ -1,3 +1,4 @@
+import { captureCells, smokeCapture } from "../support/smoke-capture.ts";
 import { getAppCopy } from "../../packages/butler-i18n/src/index.ts";
 import { smokeBrowserArgs } from "../support/smoke-browser.ts";
 // Four live App surfaces at both required widths/themes, with a deterministic tool provider.
@@ -16,7 +17,7 @@ const screenshots: string[] = [];
 try {
   // Reuse the context for sandboxed single-process Chromium.
   const page = await browser.newPage({ reducedMotion: "reduce" });
-  for (const width of [390, 1440]) for (const theme of ["light", "dark"]) {
+  for (const width of captureCells([390, 1440])) for (const theme of captureCells(["light", "dark"])) {
     let asked = false;
     const server = await createNativeAppServer({ uiRoot: resolve(process.env.BUTLER_SMOKE_UI_ROOT ?? "packages/butler-app/client/ui/dist"), onboardingComplete: false,
       stubToolCall: request => {
@@ -36,6 +37,7 @@ try {
       await page.getByText("버틀러와 알아가기", { exact: true }).waitFor();
       await page.evaluate(() => document.fonts.ready);
       const capture = async (surface: string) => {
+        if (!smokeCapture) return;
         await page.evaluate(() => new Promise<void>(done => requestAnimationFrame(() => requestAnimationFrame(() => done()))));
         await page.waitForFunction(timeBasedFiniteAnimationsSettled);
         const path = `${output}/${surface}-${width}-${theme}-ko.png`;
@@ -72,12 +74,24 @@ try {
       await panel.getByRole("radio", { name: /직접 입력/u }).click();
       await panel.getByRole("textbox").fill("민수님");
       assert(!/ask_user|온보딩|스튜어드/u.test(await page.locator("body").innerText()), "Internal names stay out of visible copy");
-      const waitingStatusCount = await page.getByText("답변을 기다리고 있습니다.", { exact: true }).count();
+      const waitingStatus = page.getByText("답변을 기다리고 있습니다.", { exact: true });
+      const waitingStatusCount = await waitingStatus.count();
       if (waitingStatusCount !== 1) {
         const view = await server.api<{ active_turn?: { state?: string }; latest_turn?: { state?: string }; pending_questions?: unknown[] }>("/session-view?session_id=general");
+        // Each match: its data-test-class ancestor chain (nearest first), text and box.
+        const matches = await waitingStatus.evaluateAll(nodes => nodes.map(node => {
+          const chain: string[] = [];
+          for (let at: Element | null = node; at; at = at.parentElement) { const name = at.getAttribute("data-test-class"); if (name) chain.push(name); }
+          const box = node.getBoundingClientRect();
+          return { chain: chain.join(" < "), text: node.textContent, box: [box.x, box.y, box.width, box.height].map(Math.round) };
+        }));
         console.log(JSON.stringify({ surface: "question-status", width, theme, waitingStatusCount,
           activeState: view.active_turn?.state, latestState: view.latest_turn?.state,
-          pendingQuestions: view.pending_questions?.length }));
+          pendingQuestions: view.pending_questions?.length, matches }));
+        if (smokeCapture) {
+          const path = `${output}/question-status-mismatch-${width}-${theme}-ko.png`;
+          await page.screenshot({ path }); screenshots.push(path);
+        }
       }
       assert.equal(waitingStatusCount, 1);
       await capture("question");

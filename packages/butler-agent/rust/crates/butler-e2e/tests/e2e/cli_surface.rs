@@ -42,6 +42,7 @@ fn cli_surface_exposes_only_user_commands() -> Result<(), HarnessError> {
         "remote.enable",
         "remote.disable",
         "remote.pair",
+        "remote.invite",
         "remote.devices",
         "remote.hosts.add",
         "remote.hosts.remove",

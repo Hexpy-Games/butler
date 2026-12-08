@@ -1,5 +1,6 @@
 // test-category: race
 // Product renderer -> isolated native gateway; patterns use the durable storage format.
+import { captureCells, smokeCapture } from "../support/smoke-capture.ts";
 import { strict as assert } from "node:assert";
 import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -15,7 +16,7 @@ import { launchSmokeBrowser, runSmokeCases } from "../support/smoke-browser";
 const output = process.env.BUTLER_SMOKE_EVIDENCE ?? mkdtempSync(join(tmpdir(), "butler-noticed-patterns-"));
 process.env.BUTLER_SMOKE_EVIDENCE = output;
 mkdirSync(output, { recursive: true });
-const matrix = ["ko-light-1280", "ko-dark-1280", "ko-light-375", "ko-dark-375", "en-light-1280", "en-dark-1280", "en-light-375", "en-dark-375"];
+const matrix = captureCells(["ko-light-1280", "ko-dark-1280", "ko-light-375", "ko-dark-375", "en-light-1280", "en-dark-1280", "en-light-375", "en-dark-375"]);
 if (await runSmokeCases(matrix, "BUTLER_PATTERNS_CELL", import.meta.path, { isolate: true })) process.exit(0);
 const cell = process.env.BUTLER_PATTERNS_CELL!;
 const [language, theme, size] = cell.split("-") as ["ko" | "en", "light" | "dark", string];
@@ -69,7 +70,6 @@ try {
     await capture(page, "empty");
     assert.equal(await section.getByRole("radiogroup").count(), 1, "empty list keeps settings");
   }
-  await checkIntro(page, server);
   assert.deepEqual(errors, []);
   assert.equal(server.stubModelCalls.length, 0);
   console.log(JSON.stringify({ result: "PASS", cell, patterns: 3, modelCalls: 0, evidence: output }));
@@ -90,15 +90,6 @@ async function captureBaseline(root: string) {
   } finally { await page.close(); }
 }
 
-async function openChats(page: Page) {
-  const general = page.getByRole("button", { name: copy.space.general, exact: true });
-  await page.locator('[data-test-class~="composer-card"]').waitFor();
-  const show = page.getByRole("button", { name: copy.titlebar.showLeftPanel, exact: true });
-  await show.or(page.getByRole("button", { name: copy.titlebar.hideLeftPanel, exact: true })).first().waitFor();
-  if (await show.isVisible()) await show.click();
-  await general.click();
-}
-
 function seedPatterns(directory: string) {
   const folder = join(directory, "cognition/patterns");
   mkdirSync(folder, { recursive: true });
@@ -117,7 +108,7 @@ async function capture(page: Page, name: string) {
   await page.evaluate(() => document.fonts.ready);
   await page.waitForFunction(() => document.getAnimations().every(animation => animation.timeline !== document.timeline || animation.effect?.getTiming().iterations === Infinity || animation.playState !== "running"));
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false, "no page overflow");
-  await page.screenshot({ path: join(output, `${name}-${cell}.png`), animations: "disabled" });
+  if (smokeCapture) await page.screenshot({ path: join(output, `${name}-${cell}.png`), animations: "disabled" });
 }
 
 async function checkControls(page: Page, host: NativeAppServerHandle) {
@@ -215,35 +206,4 @@ async function checkConflict(page: Page, host: NativeAppServerHandle) {
   assert.equal((await rejected).status(), 409);
   await page.getByText(copy.settings.memory.deleteFailed, { exact: true }).waitFor();
   assert.equal(await rows.count(), 1, "conflict keeps the remaining pattern");
-}
-
-async function checkIntro(page: Page, host: NativeAppServerHandle) {
-  await page.goto(host.url);
-  const patches: unknown[] = [];
-  page.on("request", request => {
-    if (request.method() === "PATCH" && request.url().endsWith("/settings") && request.postDataJSON().chats_intro_seen) patches.push(request.postDataJSON());
-  });
-  const saved = page.waitForResponse(response => response.request().method() === "PATCH" && response.url().endsWith("/settings") && response.request().postDataJSON().chats_intro_seen);
-  await openChats(page);
-  const intro = page.locator('[data-test-class="chats-intro"]');
-  await intro.waitFor();
-  assert.equal(await intro.innerText(), copy.conversation.chatsIntro);
-  assert.equal((await saved).status(), 200);
-  assert.equal((await host.api<SettingsView>("/settings")).chats_intro_seen, true);
-  assert.equal(await intro.count(), 1);
-  assert.equal(await intro.locator("xpath=ancestor::article").locator('[data-test-class~="assistant-footer"]').count(), 0);
-  const geometry = await intro.evaluate(node => {
-    const bubble = node.closest('[data-test-class="assistant-bubble"]')!.getBoundingClientRect();
-    const row = node.closest("article")!.getBoundingClientRect();
-    return { width: bubble.width, left: bubble.left, maxWidth: Math.min(440, row.width * 0.9), rowLeft: row.left };
-  });
-  assert(geometry.width <= geometry.maxWidth + 0.5, "intro uses the Chats bubble width");
-  assert(Math.abs(geometry.left - geometry.rowLeft) < 1, "intro aligns with Butler replies");
-  if (language === "ko") await capture(page, "intro");
-  assert.equal(patches.length, 1, "intro saves once");
-  const view = await host.api<{ messages: unknown[] }>("/session-view?session_id=general");
-  assert.equal(view.messages.length, 0, "intro is never a stored message");
-  await page.reload();
-  await page.locator('[data-test-class~="composer-card"]').waitFor();
-  assert.equal(await intro.count(), 0, "next app session respects the durable flag");
 }

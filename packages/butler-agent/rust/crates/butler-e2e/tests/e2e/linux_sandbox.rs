@@ -244,12 +244,12 @@ async fn admission(abi_cap: Option<u32>) -> Result<(), HarnessError> {
     )?;
     let network = "python3 connect.py".to_owned();
     for (prompt, command) in [
-        ("List the project.", "ls -1"),
+        ("List the project.", "grep -rl fixture-listing visible.txt"),
         ("Read a file with restrictive permissions.", dac_read),
         ("Observe a write attempt.", "echo x > denied.txt"),
         ("Observe a connection attempt.", network.as_str()),
     ] {
-        if capped && command != "ls -1" {
+        if capped && command != "grep -rl fixture-listing visible.txt" {
             continue;
         }
         script.rounds.lock().unwrap().insert(
@@ -275,9 +275,10 @@ async fn admission(abi_cap: Option<u32>) -> Result<(), HarnessError> {
             assert_eq!(turn_state(&turn), "waiting_for_form", "{turn}");
             let cards = s.gw.approval_requests(&chat).await?;
             assert_eq!(cards.len(), 1);
-            assert_eq!(
-                cards[0]["approval"]["command_access"],
-                "read_only_unisolated"
+            assert!(
+                cards[0]["approval"]["command_access"].is_null(),
+                "{}",
+                cards[0]
             );
             let reference = cards[0]["request_ref"].as_str().unwrap();
             s.gw.post(
@@ -314,7 +315,7 @@ async fn admission(abi_cap: Option<u32>) -> Result<(), HarnessError> {
             },
             "{body}"
         );
-        if command == "ls -1" {
+        if command == "grep -rl fixture-listing visible.txt" {
             assert_eq!(body["ok"], true, "{body}");
             assert!(body["stdout"].as_str().unwrap().contains("visible.txt"));
         } else if command == dac_read {

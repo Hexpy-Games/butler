@@ -1,3 +1,4 @@
+import { captureCells, smokeCapture } from "../support/smoke-capture.ts";
 import { launchSmokeBrowser } from "../support/smoke-browser.ts";
 import { probeFocusRing } from "../support/focus-ring-clipping.ts";
 // Stub App harness: approval priority, question delivery, transcript and reload at mobile/desktop widths.
@@ -18,7 +19,7 @@ const context = await browser.newContext();
 const questions = { questions: [{ id: "format", eyebrow: "Output", title: "Which format?", kind: "single", allow_custom: true,
   options: [{ id: "brief", label: "Brief", recommended: true }, { id: "full", label: "Full" }] }] };
 try {
-  for (const width of [320, 375, 390, 430, 768, 1280]) {
+  for (const width of captureCells([320, 375, 390, 430, 768, 1280])) {
     const page = await context.newPage();
     await page.setViewportSize({ width, height: 800 });
     await server.signIn(page);
@@ -85,7 +86,7 @@ try {
     await panel.getByText("Full", { exact: true }).click();
     await card.waitFor();
     assert.deepEqual(response, { status: "answered", answers: [{ id: "format", selected: ["full"], custom: null, skipped: false }] });
-    if (process.env.BUTLER_SMOKE_EVIDENCE) {
+    if (smokeCapture && process.env.BUTLER_SMOKE_EVIDENCE) {
       mkdirSync(process.env.BUTLER_SMOKE_EVIDENCE, { recursive: true });
       await page.screenshot({ path: join(process.env.BUTLER_SMOKE_EVIDENCE, `ask-user-${width}.png`) });
     }
@@ -124,7 +125,7 @@ try {
     if (name === "free-text") {
       assert.equal(await panel.locator("[data-question-option]").count(), 0, "free text has no option rows");
       assert.equal(await panel.locator("input").count(), 1, "free text is one input");
-      for (const width of [390, 1280]) {
+      for (const width of captureCells([390, 1280])) {
         await page.setViewportSize({ width, height: 800 });
         // Keyboard focus on the free-text input keeps its own rounded ring when
         // the question scroller does not overflow; a clipping-only audit also
@@ -139,7 +140,7 @@ try {
         const ring = await probeFocusRing(page);
         assert(ring && !ring.noIndicator, "question input has a focus indicator");
         assert.deepEqual(ring.clips, [], "question input ring is not clipped");
-        if (process.env.BUTLER_SMOKE_EVIDENCE) {
+        if (smokeCapture && process.env.BUTLER_SMOKE_EVIDENCE) {
           mkdirSync(process.env.BUTLER_SMOKE_EVIDENCE, { recursive: true });
           await page.screenshot({ path: join(process.env.BUTLER_SMOKE_EVIDENCE, `ask-user-focused-${width}.png`) });
         }

@@ -324,9 +324,7 @@ impl CapabilityKind {
             BindSessionGitWorktree => Self::FullOnly(FullOnlyAction::GitWorktree),
             ReadFile | ListFiles | GrepFiles => Self::FileRead,
             RunCommand => match arguments.get("state_effect").and_then(Value::as_str) {
-                None | Some("read_only" | "validation") => Self::CommandObservation {
-                    sandboxed: butler_platform::command_sandbox::approval_free_reads(),
-                },
+                None | Some("read_only" | "validation") => super::labelled_read(arguments),
                 Some("remote_observation") => Self::Network,
                 Some("mutation") => Self::CommandMutation {
                     sandbox: mutation_sandbox(arguments),

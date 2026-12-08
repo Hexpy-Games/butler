@@ -45,6 +45,16 @@ pub struct PairedDevice {
     pub noise_static: Option<[u8; 32]>,
 }
 
+#[derive(Clone, Serialize)]
+pub struct PairingInvite {
+    pub id: String,
+    #[serde(skip_serializing)]
+    pub code_hash: [u8; 32],
+    pub uses_left: u32,
+    pub expires_at: u64,
+    pub created_at: u64,
+}
+
 /// Push event kinds a phone can choose, in canonical order.
 pub(crate) const PUSH_KINDS: [&str; 4] = ["needs_input", "done", "failed", "schedule_blocked"];
 
@@ -54,6 +64,22 @@ pub trait GatewayDevices: Send + Sync {
     }
 
     fn save_tunnel(&self, _value: serde_json::Value) -> ApplicationFuture<()> {
+        Box::pin(async { Ok(()) })
+    }
+
+    fn save_invite(&self, _invite: PairingInvite) -> ApplicationFuture<bool> {
+        Box::pin(async { Ok(false) })
+    }
+
+    fn redeem_invite(&self, _code_hash: [u8; 32], _now: u64) -> ApplicationFuture<bool> {
+        Box::pin(async { Ok(false) })
+    }
+
+    fn list_invites(&self, _now: u64) -> ApplicationFuture<Vec<PairingInvite>> {
+        Box::pin(async { Ok(Vec::new()) })
+    }
+
+    fn revoke_invites(&self, _id: Option<String>, _now: u64) -> ApplicationFuture<()> {
         Box::pin(async { Ok(()) })
     }
 

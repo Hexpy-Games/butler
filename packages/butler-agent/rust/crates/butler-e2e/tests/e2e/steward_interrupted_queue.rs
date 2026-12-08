@@ -220,7 +220,7 @@ async fn assert_drained(
             assert_eq!(script.hold_seen.load(Ordering::SeqCst), 1);
             let turn = s.gw.turn("general", held).await?.unwrap();
             assert_eq!(turn["state"], "failed", "{turn}");
-            assert_eq!(turn["retryable"], false, "{turn}");
+            assert_eq!(turn["retryable"], true, "{turn}");
             let view = s.gw.get("/session-view?session_id=general").await?;
             assert!(view.data().to_string().contains(held), "{view:?}");
             for path in records(&root, "failed") {

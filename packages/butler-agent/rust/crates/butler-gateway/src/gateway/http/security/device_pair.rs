@@ -81,8 +81,22 @@ pub(in crate::gateway::http) async fn pair_device_request(
             "device_name (1-64 characters) and platform (ios or android) are required.",
         ));
     };
-    validate_match_code(&pair.match_code)?;
     let code = pair.code.trim();
+    if code.len() == 12 && code.bytes().all(|byte| byte.is_ascii_digit()) {
+        let _change = state.remote.changes.lock().await;
+        state.pairing.check(&key)?;
+        check_device_limit(state, noise_static.is_some()).await?;
+        if !state
+            .devices
+            .invites()
+            .redeem(code, state.devices.now())
+            .await?
+        {
+            return Err(super::connect::rejected(state, &key));
+        }
+        return paired_response(state, None, name, &ip, kind, noise_static).await;
+    }
+    validate_match_code(&pair.match_code)?;
     if code.len() != 8 || !code.bytes().all(|byte| byte.is_ascii_digit()) {
         return Err(super::connect::invalid_code());
     }
@@ -99,8 +113,15 @@ pub(in crate::gateway::http) async fn pair_device_request(
     let mut pending = wait_for_pairing(keyed, &pairing_id).await?;
     let _change = state.remote.changes.lock().await;
     let sessions = pending.keyed.sessions.as_ref().ok_or(HttpError::Internal)?;
-    let response =
-        paired_response(state, sessions, &pairing_id, name, &ip, kind, noise_static).await?;
+    let response = paired_response(
+        state,
+        Some((sessions, &pairing_id)),
+        name,
+        &ip,
+        kind,
+        noise_static,
+    )
+    .await?;
     pending.disarm();
     Ok(response)
 }
@@ -122,6 +143,14 @@ async fn redeem_device(
         .sessions
         .as_ref()
         .ok_or_else(|| super::connect::rejected(state, key))?;
+    check_device_limit(state, has_noise_static).await?;
+    let Some(Some(pairing_id)) = sessions.redeem(code, true, ip, Some(pairing)) else {
+        return Err(super::connect::rejected(state, key));
+    };
+    Ok((keyed, pairing_id))
+}
+
+async fn check_device_limit(state: &HttpState, has_noise_static: bool) -> Result<(), HttpError> {
     if has_noise_static
         && let Some(tunnel) = &state.tunnel
         && state.devices.noise_device_count() >= 5
@@ -133,10 +162,7 @@ async fn redeem_device(
             "Remove a paired phone first.",
         ));
     }
-    let Some(Some(pairing_id)) = sessions.redeem(code, true, ip, Some(pairing)) else {
-        return Err(super::connect::rejected(state, key));
-    };
-    Ok((keyed, pairing_id))
+    Ok(())
 }
 
 pub(super) fn validate_match_code(code: &str) -> Result<(), HttpError> {
@@ -224,8 +250,7 @@ fn validate_noise_static(
 
 async fn paired_response(
     state: &HttpState,
-    sessions: &super::browser_session::BrowserSessions,
-    pairing_id: &str,
+    pairing: Option<(&super::browser_session::BrowserSessions, &str)>,
     name: &str,
     ip: &str,
     kind: DeviceKind,
@@ -242,7 +267,9 @@ async fn paired_response(
         .application
         .publish_gateway_event("security.device_paired", payload)
         .await?;
-    sessions.paired(pairing_id, &id);
+    if let Some((sessions, pairing_id)) = pairing {
+        sessions.paired(pairing_id, &id);
+    }
     let mut response = json(
         StatusCode::CREATED,
         ApiEnvelope {
@@ -259,6 +286,31 @@ async fn paired_response(
         .headers_mut()
         .insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
     Ok(response)
+}
+
+pub(in crate::gateway::http) fn device_self_request(
+    state: &HttpState,
+    access: super::Access,
+    headers: &HeaderMap,
+) -> Result<Response, HttpError> {
+    if access != super::Access::DeviceToken {
+        return Err(HttpError::public(
+            403,
+            "device_token_required",
+            "Only a paired device can view its connection addresses.",
+        ));
+    }
+    let id = state.devices.token_device_id(headers).ok_or_else(|| {
+        HttpError::public(
+            401,
+            "local_auth_required",
+            "Butler App local auth is required.",
+        )
+    })?;
+    super::super::security_settings::ok(serde_json::json!({
+        "device_id": id,
+        "addresses": super::super::security_settings::links::pair_addresses(state),
+    }))
 }
 
 /// `DELETE /devices/self`: a phone revokes its own device token through the

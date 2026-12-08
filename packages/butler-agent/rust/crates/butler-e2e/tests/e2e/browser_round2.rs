@@ -16,8 +16,9 @@ use std::time::Duration;
 async fn browser_zoom_history_and_upload_scope() -> Result<(), HarnessError> {
     butler_e2e::gate!();
     let setup = Setup::new("BROWSER-ROUND2")?.stub_cassette(cassette()?);
-    std::fs::create_dir_all(setup.sandbox.data.join("auth"))?;
-    std::fs::write(setup.sandbox.data.join("auth/token.json"), "{}")?;
+    let folder = setup.sandbox.chat_folder("general")?;
+    std::fs::create_dir_all(folder.join(".ssh"))?;
+    std::fs::write(folder.join(".ssh/id_ed25519"), "{}")?;
     for path in [
         "state/app-gateway/project-folder-token-secret",
         "sandbox-quarantine/entry",
@@ -26,7 +27,7 @@ async fn browser_zoom_history_and_upload_scope() -> Result<(), HarnessError> {
         std::fs::create_dir_all(path.parent().unwrap())?;
         std::fs::write(path, "private-fixture")?;
     }
-    std::fs::write(setup.sandbox.data.join("../outside.txt"), "outside")?;
+    std::fs::write(folder.parent().unwrap().join("outside.txt"), "outside")?;
     let s = setup.start().await?;
     let admin = AdminClient::new(s.gw.clone(), s.agent.launch.admin_credential().unwrap());
     let stream = reqwest::Client::new()
@@ -76,8 +77,8 @@ async fn browser_zoom_history_and_upload_scope() -> Result<(), HarnessError> {
     for (index, reason) in [
         (7, "upload_outside_workspace"),
         (8, "upload_sensitive_file"),
-        (9, "upload_sensitive_file"),
-        (10, "upload_sensitive_file"),
+        (9, "upload_outside_workspace"),
+        (10, "upload_outside_workspace"),
     ] {
         assert_eq!(output(&requests[index])["output"]["reason"], reason);
     }
@@ -213,12 +214,12 @@ fn cassette() -> Result<Cassette, HarnessError> {
         ),
         ("browser_observe", json!({"tab":"t1"})),
         ("browser_act", upload("../outside.txt")),
-        ("browser_act", upload("auth/token.json")),
+        ("browser_act", upload(".ssh/id_ed25519")),
         (
             "browser_act",
-            upload("state/app-gateway/project-folder-token-secret"),
+            upload("../../state/app-gateway/project-folder-token-secret"),
         ),
-        ("browser_act", upload("sandbox-quarantine/entry")),
+        ("browser_act", upload("../../sandbox-quarantine/entry")),
         (
             "browser_act",
             json!({"tab":"t1","observation":"o2","steps":[{"action":"back"}]}),

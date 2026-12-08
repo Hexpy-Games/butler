@@ -99,6 +99,7 @@ async fn cb_07_plan_run_three_epics_in_canon_order() -> Result<(), HarnessError>
         .unwrap()
         .keys()
         .map(String::as_str)
+        .filter(|key| *key != "waiting_to_start")
         .collect::<std::collections::BTreeSet<_>>();
     assert_eq!(
         keys,

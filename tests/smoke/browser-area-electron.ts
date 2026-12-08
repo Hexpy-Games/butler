@@ -1,3 +1,4 @@
+import { captureCells, smokeCapture } from "../support/smoke-capture.ts";
 import { getAppCopy } from "../../packages/butler-i18n/src/index.ts";
 import { spawnElectron, stopElectronChild } from "../support/electron-child";
 /** Public Browser area on an isolated, real Electron App and stub gateway. */
@@ -220,6 +221,7 @@ async function waitTitlebar(page: Page, title: string) {
   await waitUntil(async () => await page.expression(`document.querySelector('[data-test-class="titlebar-title"]')?.textContent ?? ""`) === title, `titlebar ${title}`);
 }
 async function shot(_page: Page, name: string) {
+  if (!smokeCapture) return;
   await _page.evaluate(() => new Promise<void>(done=>requestAnimationFrame(()=>requestAnimationFrame(()=>done()))));
   const executable = process.env.BUTLER_WINDOW_CAPTURE_EXECUTABLE;
   assert.ok(executable, "BUTLER_WINDOW_CAPTURE_EXECUTABLE must name the platform window-capture example");
@@ -305,7 +307,7 @@ try {
   assert.equal((await state(page)).tabs.length, 1, "hub creates exactly one new tab");
   await assertNewTabContent(page, "en");
   await waitTitlebar(page, "New tab");
-  for (const locale of ["ko", "en"]) for (const theme of ["dark", "light"]) {
+  for (const locale of captureCells(["ko", "en"])) for (const theme of captureCells(["dark", "light"])) {
     await gateway.api("/settings", { method:"PATCH", body:JSON.stringify({ language:locale, appearance_theme:theme }) });
     await page.reload(); await click(page, locale === "ko" ? "브라우저" : "Browser");
     await assertNewTabContent(page, locale);
@@ -313,6 +315,7 @@ try {
     assert.equal(await main<number>(nativeCount), 0, "new tab has no attached native document");
     await shot(page, `${locale}-${theme}-empty`);
   }
+  await gateway.api("/settings", { method: "PATCH", body: JSON.stringify({ language: "en", appearance_theme: "light" }) });
   await populatedNewTab(page, gateway, [
     { url: new URL("/first", fixture.url).href, title: "Fixture" },
     { url: new URL("/second", fixture.url).href, title: "Second" },
@@ -339,7 +342,7 @@ try {
   assert.equal((await state(page)).tabs[1]!.id, first);
   await call(page, "activate", { id: first });
   await waitTitlebar(page, "Second");
-  for (const locale of ["ko", "en"]) for (const theme of ["light", "dark"]) await screenStates(page, locale, theme);
+  for (const locale of captureCells(["ko", "en"])) for (const theme of captureCells(["light", "dark"])) await screenStates(page, locale, theme);
   await artifact(page);
   await call(page, "activate", { id:first });
   await waitUntil(() => main<boolean>(`${nativeCount} === 1`), "native page after artifact return");

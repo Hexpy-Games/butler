@@ -19,6 +19,8 @@ use butler_e2e::e2e::scenario::{Scenario, Setup, turn_timeout};
 use butler_platform::sqlite;
 use serde_json::{Value, json};
 
+mod first_turn;
+
 const HELD: &str = "client-00000000-0000-4000-8000-0000000000a1";
 const FOLLOW_UP: &str = "client-00000000-0000-4000-8000-0000000000a2";
 const STOPPED: &str = "Reply with exactly the word: stopped";

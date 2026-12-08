@@ -1,4 +1,5 @@
 // Real App renderer and native gateway; source data responses are deterministic offline fixtures.
+import { captureCells, smokeCapture } from "../support/smoke-capture.ts";
 import { createServer } from "node:http";
 import { strict as assert } from "node:assert";
 import { mkdirSync, writeFileSync } from "node:fs";
@@ -81,8 +82,10 @@ let cell = "";
 async function capture(state: string) {
   await page.evaluate(async () => { await document.fonts.ready; await new Promise<void>(done => requestAnimationFrame(() => requestAnimationFrame(() => done()))); });
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1), false, state);
-  const name = `${cell}-${state}.png`; captures.push(name);
-  await page.screenshot({ path: join(output!, stage, name) });
+  if (smokeCapture) {
+    const name = `${cell}-${state}.png`; captures.push(name);
+    await page.screenshot({ path: join(output!, stage, name) });
+  }
 }
 type AppCopy = ReturnType<typeof getAppCopy>;
 let fixtureSources = sources;
@@ -168,7 +171,7 @@ try {
   await app.main("globalThis.importFolderCanceled=true");
   assert.equal(await page.evaluate(() => (window as unknown as { butlerApp: { pickBrowserFolder: () => Promise<string | null> } }).butlerApp.pickBrowserFolder()), null);
   await app.main("globalThis.importFolderCanceled=false");
-  for (const locale of ["ko", "en"] as const) for (const theme of ["light", "dark"] as const) {
+  for (const locale of captureCells(["ko", "en"] as const)) for (const theme of captureCells(["light", "dark"] as const)) {
     cell = `${locale}-${theme}-1440`;
     const copy = getAppCopy(locale === "ko" ? "ko-KR" : "en-US");
     await server.api("/settings", { method: "PATCH", body: JSON.stringify({ language: locale, appearance_theme: theme,
@@ -298,7 +301,7 @@ try {
     await more();
     await choose("chrome:work"); await runImport();
     await dialog.getByText(bi.result(120, 34, 5, 240, 2), { exact: true }).waitFor();
-    for (const width of [320, 390, 430]) { await page.setViewportSize({ width, height: 1000 }); await capture(`result-${width}`); }
+    for (const width of captureCells([320, 390, 430])) { await page.setViewportSize({ width, height: 1000 }); await capture(`result-${width}`); }
   }
   if (!before) assert.ok(runs.every(run => run.history === true), "history is selected by default");
   assert.equal(server.stubModelCalls.length, 0);

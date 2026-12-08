@@ -61,5 +61,5 @@ export function pairDeviceName(candidates: readonly (string | null | undefined)[
 }
 
 export function codeDigits(text: string): string {
-  return text.replace(/\D/g, "").slice(0, 8);
+  return text.replace(/\D/g, "").slice(0, 12);
 }

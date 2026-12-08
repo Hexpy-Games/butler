@@ -1,4 +1,5 @@
 // Product component browser harness, with an offline gateway and no native agent or model calls.
+import { captureCells, smokeCapture } from "../support/smoke-capture.ts";
 import assert from "node:assert/strict";
 import { mkdirSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
@@ -77,6 +78,7 @@ async function fixture(page: Page, state: string) {
       return send(settings);
     }
     if (path === "/personalization") return send({ profiling: { mode: "off" } });
+    if (path === "/settings/image-model") return send({ selected: null, models: [], registered: [] });
     return send({});
   });
   return { settings: () => settings, counts: () => ({ reads, posts }), finish: async (failed: boolean) => {
@@ -109,7 +111,7 @@ try {
         assert.equal(data.settings().consolidation_time, "04:05", "keyboard change saved via PATCH /settings");
       }
       else if (state !== "settings-search") await checkConsolidationControls(page, "ko", state, data);
-      await page.screenshot({ path: resolve(output, `${requested}-${state}.png`), fullPage: true });
+      if (smokeCapture) await page.screenshot({ path: resolve(output, `${requested}-${state}.png`), fullPage: true });
       console.log(`${requested}: ${state} passed`);
     } catch (error) {
       await page.screenshot({ path: resolve(output, `${requested}-${state}-failed.png`), fullPage: true });
@@ -117,7 +119,7 @@ try {
       throw error;
     } finally { await page.close(); }
   }
-  for (const section of process.env.BUTLER_MEMORY_STATES ? [] : ["memory", "models"]) for (const theme of ["light", "dark"]) for (const width of [1280, 375]) {
+  for (const section of process.env.BUTLER_MEMORY_STATES ? [] : captureCells(["memory", "models"])) for (const theme of captureCells(["light", "dark"])) for (const width of captureCells([1280, 375])) {
     if (process.env.BUTLER_MEMORY_SCREENSHOT_CELLS && !process.env.BUTLER_MEMORY_SCREENSHOT_CELLS.split(",").includes(`${section}-${theme}-${width}`)) continue;
     const page = await browser.newPage({ viewport: { width, height: 1000 }, reducedMotion: "reduce" });
     try {
@@ -131,9 +133,9 @@ try {
       } else {
         const ids = await page.locator('[data-settings-section-id]').evaluateAll(nodes => nodes.map(node => node.getAttribute("data-settings-section-id")));
         assert.deepEqual(ids, ["instructions", "noticed-patterns", "lessons", "chat-memory", "memory-cleanup", "memory-model", "profile-memory", "project-memory"]);
-        for (const id of ids) await page.locator(`[data-settings-section-id="${id}"]`).screenshot({ path: resolve(output, `${requested}-${section}-${theme}-${width}-${id}.png`) });
+        if (smokeCapture) for (const id of ids) await page.locator(`[data-settings-section-id="${id}"]`).screenshot({ path: resolve(output, `${requested}-${section}-${theme}-${width}-${id}.png`) });
       }
-      await page.screenshot({ path: resolve(output, `${requested}-${section}-${theme}-${width}.png`), fullPage: true });
+      if (smokeCapture) await page.screenshot({ path: resolve(output, `${requested}-${section}-${theme}-${width}.png`), fullPage: true });
       console.log(`${requested}: ${section}/${theme}/${width} screenshot`);
     } finally { await page.close(); }
   }
@@ -145,6 +147,6 @@ try {
     await section.locator('[data-test-class="lessons-disclosure"]').getByRole("button").click();
     await section.locator('[data-test-class="lesson-row"]').first().waitFor();
     await page.evaluate(() => document.fonts.ready);
-    await section.screenshot({ path: resolve(output, `${requested}-lessons-open.png`) });
+    if (smokeCapture) await section.screenshot({ path: resolve(output, `${requested}-lessons-open.png`) });
   } finally { await page.close(); }
 } finally { await browser.close(); await server.close(); }

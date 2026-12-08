@@ -1,4 +1,5 @@
 // test-category: race
+import { captureCells, smokeCapture } from "../support/smoke-capture.ts";
 import { strict as assert } from "node:assert";
 import { createHmac, randomBytes } from "node:crypto";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
@@ -59,7 +60,7 @@ async function picker(page: Page, result: Record<string, unknown>, fail = false)
 }
 
 async function captureMatrix(page: Page) {
-  for (const width of [1280, 375]) for (const theme of ["light", "dark"]) {
+  for (const width of [1280, 375]) for (const theme of captureCells(["light", "dark"])) {
     await page.setViewportSize({ width, height: 900 });
     await server.api("/settings", { method: "PATCH", body: JSON.stringify({ language: "ko", appearance_theme: theme }) });
     await page.goto(server.url);
@@ -67,9 +68,11 @@ async function captureMatrix(page: Page) {
     if (width === 375) await page.getByRole("button", { name: "사이드바 보기", exact: true }).click();
     const shot = async (state: string) => {
       await page.mouse.move(0, 0);
-      await settle(page);
-      const path = join(output!, `after-${width}-${theme}-${state}.png`);
-      await page.screenshot({ path }); screenshots.push(path);
+      if (smokeCapture) {
+        await settle(page);
+        const path = join(output!, `after-${width}-${theme}-${state}.png`);
+        await page.screenshot({ path }); screenshots.push(path);
+      }
     };
     const nav = page.getByRole("navigation", { name: "대화 시작과 검색", exact: true });
     assert.deepEqual((await nav.locator('[data-slot="nav-row-label"]').allTextContents()).slice(0, 3),

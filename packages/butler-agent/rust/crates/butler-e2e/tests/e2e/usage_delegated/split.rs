@@ -50,7 +50,14 @@ async fn deleg_use_06_conversation_and_subtasks_add_up() -> Result<(), HarnessEr
     loop {
         let view = s.gw.get("/session-view?session_id=general").await?;
         let data = view.data();
-        if data["active_turn"].is_null()
+        // A finished subtask wakes the chat for a follow-up answer; count that call too.
+        let answered = s.gw.messages("general").await?.iter().any(|message| {
+            message["role"] == "assistant"
+                && message["status"] == "delivered"
+                && message["text"] == "Verified evidence."
+        });
+        if answered
+            && data["active_turn"].is_null()
             && data["latest_turn"]["state"] == "delivered"
             && data["steward_children"]
                 .as_array()
@@ -86,7 +93,14 @@ async fn deleg_use_06_conversation_and_subtasks_add_up() -> Result<(), HarnessEr
         )
         .await?;
     assert_eq!(branch.status, 200, "{}", branch.text);
-    let calls = script.calls.lock().unwrap().clone();
+    let calls: Vec<_> = script
+        .calls
+        .lock()
+        .unwrap()
+        .iter()
+        .filter(|call| call.0 != "background")
+        .cloned()
+        .collect();
     for label in ["main", "summary", "steward", "worker-a", "worker-b"] {
         assert!(
             calls.iter().any(|v| v.0 == label),
@@ -99,15 +113,21 @@ async fn deleg_use_06_conversation_and_subtasks_add_up() -> Result<(), HarnessEr
         .lines()
         .map(|line| serde_json::from_str(line).unwrap())
         .collect();
-    assert_eq!(rows.len(), calls.len());
-    for row in rows {
-        assert_eq!(
-            row["rootSessionId"], ROOT,
-            "not attributed to the chat: {row}"
-        );
+    // A background memory extract has no chat and may land at any time.
+    let (chat, background): (Vec<Value>, Vec<Value>) = rows
+        .into_iter()
+        .partition(|row| row["rootSessionId"] == ROOT);
+    assert_eq!(chat.len(), calls.len(), "chat rows: {chat:?}");
+    for row in &chat {
         assert!(
             ["main", "steward", "worker"].contains(&row["role"].as_str().unwrap()),
             "{row}"
+        );
+    }
+    for row in &background {
+        assert!(
+            row["rootSessionId"].is_null() && row["role"].is_null() && row["phase"].is_string(),
+            "not attributed to the chat: {row}"
         );
     }
     let (n, input, output) = totals(&calls, |_| true);

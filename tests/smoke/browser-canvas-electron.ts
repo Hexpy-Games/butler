@@ -1,5 +1,6 @@
 // test-category: security
 /** Canvas targets have no refs: real pixels, verified points and native input are required. */
+import { smokeCapture } from "../support/smoke-capture.ts";
 import { strict as assert } from "node:assert";
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -45,7 +46,7 @@ try {
   assert.equal(result.steps[0].status, "completed", JSON.stringify(result));
   observation=await observe();assert.ok(observation.image?.data, "every observation has fresh pixels");
   if(verifyPaint)assert.notEqual(observation.image.data,previous,"next screenshot confirms the canvas action changed its painted state");
-  writeFileSync(join(evidence, `canvas-step-${++stepNumber}.jpg`),Buffer.from(observation.image.data,"base64"));
+  if (smokeCapture) writeFileSync(join(evidence, `canvas-step-${++stepNumber}.jpg`),Buffer.from(observation.image.data,"base64"));
  };
  const sx=observation.image.width/1280, sy=observation.image.height/800;
  await execute({ action:"click", ref:observation.nodes[0].ref });
@@ -60,10 +61,10 @@ try {
  const mismatch=await invoke("tab.prepare", tab, { observation:observation.obs, steps:[{ action:"click", point:[0, 0], expect:"button pay" }] });
  assert.equal(mismatch.reason, "point_mismatch");
  writeFileSync(join(evidence, "canvas-result.json"), JSON.stringify({ state, imageWidth:observation.image.width, mismatch }));
- writeFileSync(join(evidence, "canvas-final.jpg"), Buffer.from(observation.image.data, "base64"));
+ if (smokeCapture) writeFileSync(join(evidence, "canvas-final.jpg"), Buffer.from(observation.image.data, "base64"));
  const crop=await invoke("tab.screenshot", tab, { observation:observation.obs, region:[160*sx, 100*sy, 180*sx, 150*sy] });
  assert.equal(crop.status, "ok");assert.ok(crop.image.width<observation.image.width);
- writeFileSync(join(evidence, "canvas-crop.jpg"), Buffer.from(crop.image.data, "base64"));
+ if (smokeCapture) writeFileSync(join(evidence, "canvas-crop.jpg"), Buffer.from(crop.image.data, "base64"));
  const green=await app.main<boolean>(`(()=>{const image=process.getBuiltinModule('module').createRequire(${JSON.stringify(join(process.cwd(), "packages/butler-app/client/electron/package.json"))})('electron').nativeImage.createFromDataURL('data:image/jpeg;base64,'+${JSON.stringify(crop.image.data)}),size=image.getSize(),p=image.getBitmap(),i=(Math.floor(size.height/2)*size.width+Math.floor(size.width/2))*4;return p[i+1]>120&&p[i+1]>p[i]*1.5&&p[i+1]>p[i+2]*1.5})()`);
  assert.equal(green, true, "crop covers the changed marker in screenshot coordinates at the scaled viewport");
 } finally {await app.stop();}

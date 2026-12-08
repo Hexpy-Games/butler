@@ -211,7 +211,7 @@ impl CheckpointOwner {
         });
     }
 
-    /// Report an empty, inactive lane and coalesce a pending finish wake.
+    /// Report an empty, inactive lane and wake the worker for due maintenance.
     /// No SQLite or filesystem work runs here, and sending never waits.
     pub fn lane_idle(&self) {
         HOOK.with(|hook| {
@@ -222,7 +222,7 @@ impl CheckpointOwner {
                     .lock()
                     .unwrap_or_else(PoisonError::into_inner);
                 progress.lane_idle = true;
-                if progress.finish_pending {
+                if progress.finish_pending || progress.due(hook.maintenance.pages) {
                     let _ = hook.wake.try_send(());
                 }
             }

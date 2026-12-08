@@ -539,7 +539,7 @@ export const koKrCopy: AppCopy = {
       code: "코드",
       connect: "연결",
       addressInvalid: "컴퓨터에 표시된 주소를 입력하십시오.",
-      codeInvalid: "8자리 코드를 입력하십시오.",
+      codeInvalid: "8자리 또는 12자리 코드를 입력하십시오.",
       updateApp: "이 링크를 쓰려면 앱을 업데이트하십시오.",
       linkInvalid: "링크가 불완전합니다. 직접 입력하십시오.",
       matchLabel: "확인 번호",
@@ -1239,7 +1239,6 @@ rowMenu: (title) => `${title} 메뉴`, organized: (title) => `${title} 그룹으
       dailyAt: time => `매일 ${time}`, weekdaysAt: time => `평일 ${time}`, unopened: n => `${n}번 연속 안 열어보셨어요`,
       action: (frequency, title, date) => ["예약 작업", frequency, title, ...(date ? [`${date}부터`] : []), "대화로 받아요"].join(" · "),
     },
-    chatsIntro: "이제 여기선 편하게 얘기해요. 길어지는 건 문서로 드릴게요.",
     messageActions: {
       showMore: "더보기",
       showLess: "접기",

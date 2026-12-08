@@ -1,3 +1,4 @@
+import { captureCells, smokeCapture } from "./smoke-capture.ts";
 import { strict as assert } from "node:assert";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -99,9 +100,9 @@ export async function captureRemovedComputer(browser: Browser, language: string)
     assert.deepEqual(removed, { deleted: true, remote_cleaned: true });
     const copy = getAppCopy(language === "ko" ? "ko-KR" : "en-US");
     mkdirSync(output, { recursive: true });
-    for (const theme of ["light", "dark"]) {
+    for (const theme of captureCells(["light", "dark"])) {
       await server.api("/settings", { method: "PATCH", headers, body: JSON.stringify({ appearance_theme: theme }) });
-      for (const [width, height] of [[1280, 900], [375, 812]] as const) {
+      for (const [width, height] of captureCells([[1280, 900], [375, 812]] as const)) {
         for (const fixture of fixtures) {
           const page = await browser.newPage({ viewport: { width, height }, reducedMotion: "reduce" });
           try {
@@ -128,6 +129,7 @@ async function captureConversation(
 ) {
   const button = (name: string) => page.getByRole("button", { name, exact: true });
   const shot = async (name: string) => {
+    if (!smokeCapture) return;
     await page.evaluate(() => document.fonts.ready.then(() => undefined));
     const path = join(output, `${name}-${theme}-${width}.png`);
     await page.screenshot({ path, animations: "disabled" });

@@ -1,5 +1,5 @@
 import type { DsBaseProps } from "../../lib/dsProps";
-import React, { useId } from "react";
+import React, { useId, useLayoutEffect, useState } from "react";
 import { Button } from "../Button";
 import { Tooltip } from "../Tooltip";
 import iconButtonStyles from "./IconButton.module.css";
@@ -62,6 +62,14 @@ export const IconButton = React.forwardRef<HTMLButtonElement, IconButtonProps>(f
   const paintId = `icon-button-riso-${useId().replace(/[^\w-]/gu, "")}`;
   const riso = tone === "riso";
   const count = badge && badge > 0 ? (badge > 99 ? "99+" : String(badge)) : null;
+  const expanded = props["aria-expanded"] === true || props["aria-expanded"] === "true";
+  // A menu that closes hands focus back to this trigger; its tooltip waits until the pointer enters or leaves, or focus moves on.
+  const [afterMenu, setAfterMenu] = useState(false);
+  // Set when the menu closes, as a queued update: a render-phase update would be dropped behind a pending pointer update.
+  useLayoutEffect(() => {
+    if (!expanded) return undefined;
+    return () => setAfterMenu(true);
+  }, [expanded]);
   const button = (
     <Button
       ref={ref}
@@ -85,6 +93,9 @@ export const IconButton = React.forwardRef<HTMLButtonElement, IconButtonProps>(f
       title={undefined}
       style={riso ? dsStyle({ ...style, "--icon-button-riso-paint": `url(#${paintId})` }) : style}
       {...props}
+      onBlur={(event) => { props.onBlur?.(event); setAfterMenu(false); }}
+      onPointerEnter={(event) => { props.onPointerEnter?.(event); setAfterMenu(false); }}
+      onPointerLeave={(event) => { props.onPointerLeave?.(event); setAfterMenu(false); }}
     >
       {riso ? <RisoPaint id={paintId} /> : null}
       {children}
@@ -93,6 +104,5 @@ export const IconButton = React.forwardRef<HTMLButtonElement, IconButtonProps>(f
     </Button>
   );
 
-  const expanded = props["aria-expanded"] === true || props["aria-expanded"] === "true";
-  return <Tooltip label={label} open={expanded ? false : undefined}>{button}</Tooltip>;
+  return <Tooltip label={label} open={expanded || afterMenu ? false : undefined}>{button}</Tooltip>;
 });

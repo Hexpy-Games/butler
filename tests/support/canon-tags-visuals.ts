@@ -1,4 +1,5 @@
 // test-category: race
+import { smokeCapture } from "./smoke-capture.ts";
 import { strict as assert } from "node:assert";
 import { join } from "node:path";
 import type { Page } from "playwright";
@@ -21,7 +22,10 @@ export async function seedTagPalette(server: NativeAppServerHandle, projectId: s
   return { tags, palette };
 }
 export async function captureTagViews(page: Page, shots: string, name: string, tags: CanonTag[], palette: EpicDetail, before: boolean) {
-  const capture = (view: string) => page.screenshot({ path: join(shots, `${name}-${view}.png`), animations: "disabled" });
+  const capture = async (view: string) => {
+    if (!smokeCapture) return;
+    return page.screenshot({ path: join(shots, `${name}-${view}.png`), animations: "disabled" });
+  };
   const board = page.locator('[data-test-class="canon-board"]');
   const card = board.locator(`[data-kanban-item="${palette.id}"]`);
   await selectBoardPlan(page, "프리뷰 14");
@@ -35,9 +39,11 @@ export async function captureTagViews(page: Page, shots: string, name: string, t
     for (const tone of tones) assert(await board.locator(`[data-test-class="canon-tags"] [data-tone="${tone}"]`).count() > 0);
   }
   await capture("cards");
-  for (const tag of tags) {
-    await board.locator('[data-kanban-item]').filter({ hasText: `${tag.name} 과제` }).scrollIntoViewIfNeeded();
-    await capture(`card-${tag.color}`);
+  if (smokeCapture) {
+    for (const tag of tags) {
+      await board.locator('[data-kanban-item]').filter({ hasText: `${tag.name} 과제` }).scrollIntoViewIfNeeded();
+      await capture(`card-${tag.color}`);
+    }
   }
   await card.getByRole("button").first().click();
   const detail = page.locator('[data-test-class="canon-epic-detail"]');

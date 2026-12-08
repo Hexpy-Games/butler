@@ -1,3 +1,4 @@
+import { smokeCapture } from "./smoke-capture.ts";
 import assert from "node:assert/strict";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -102,7 +103,7 @@ export async function sampleTransition(page: Page, surface: Surface, trigger: ()
     const dom = await page.evaluate(() => (window as any).__gapFrames.stop() as {
       raf: Frame[]; clock: { frame: number; time: number }[]; rafReads: boolean; resizeObserver: Frame[]; layoutShifts: unknown[];
     });
-    if (process.env.BUTLER_SCROLLBAR_GAP_SHOTS) images.forEach((image, index) => {
+    if (smokeCapture && process.env.BUTLER_SCROLLBAR_GAP_SHOTS) images.forEach((image, index) => {
       writeFileSync(join(process.env.BUTLER_SCROLLBAR_GAP_SHOTS!, `${label}-frame-${index}.png`), Buffer.from(image.data, "base64"));
     });
     const { painted, unmarked } = await decodeFrames(page, images, dom.clock);

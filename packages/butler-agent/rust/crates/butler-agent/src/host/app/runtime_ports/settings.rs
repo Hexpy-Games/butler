@@ -181,7 +181,6 @@ fn proactive_settings(config: &Value) -> Value {
         "proactive_research_browser": config.pointer("/proactive/research/browser"),
         "quiet_hours_start": config.pointer("/proactive/quietHours/start"),
         "quiet_hours_end": config.pointer("/proactive/quietHours/end"),
-        "chats_intro_seen": config.pointer("/chats/introSeen"),
     })
 }
 

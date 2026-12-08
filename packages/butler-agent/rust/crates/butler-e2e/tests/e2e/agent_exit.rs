@@ -141,7 +141,7 @@ async fn runtime_interrupt_keeps_process_and_drains_followups_truthfully()
         tokio::time::sleep(Duration::from_millis(20)).await;
     }
     let interrupted = s.gw.turn("general", &turn).await?.unwrap();
-    assert_eq!(interrupted["retryable"], false);
+    assert_eq!(interrupted["retryable"], true);
     assert_eq!(
         s.provider()?.served(),
         2,

@@ -1,4 +1,5 @@
 // Replay the public navigation/session-view/event contracts through the real App.
+import { captureCells, smokeCapture } from "../support/smoke-capture.ts";
 import { strict as assert } from "node:assert";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
@@ -13,7 +14,7 @@ import type { NavigationView, ProgressRow, SessionView, SessionViewTurn } from "
 import type { Page } from "playwright";
 import { formatClips, probeFocusRing } from "../support/focus-ring-clipping.ts";
 
-const cells = [1280, 375].flatMap(width => ["light", "dark"].flatMap(theme =>
+const cells = captureCells([1280, 375]).flatMap(width => captureCells(["light", "dark"]).flatMap(theme =>
   [false, true].map(wallpaper => `${width}-${theme}-${wallpaper}`)));
 if (await runSmokeCases(cells, "BUTLER_DELEGATED_WORK_CELL", import.meta.path)) process.exit(0);
 const output = process.env.BUTLER_SMOKE_SCREENSHOTS;
@@ -189,7 +190,7 @@ function views(): { parent: SessionView; observer: SessionView } {
 }
 
 try {
-  for (const width of [1280, 375]) for (const theme of ["light", "dark"]) for (const wallpaper of [false, true]) {
+  for (const width of captureCells([1280, 375])) for (const theme of captureCells(["light", "dark"])) for (const wallpaper of [false, true]) {
     if (process.env.BUTLER_DELEGATED_WORK_CELL && process.env.BUTLER_DELEGATED_WORK_CELL !== `${width}-${theme}-${wallpaper}`) continue;
     const page = await context.newPage();
     const pageErrors: string[] = [];
@@ -238,10 +239,10 @@ try {
         // Scroll-driven animations follow scroll position, not time, and never finish.
         animation.timeline !== document.timeline || animation.effect?.getTiming().iterations === Infinity ||
           animation.playState !== "running"));
-      if (output) await page.waitForFunction(() => [...document.querySelectorAll<HTMLCanvasElement>("canvas[data-wallpaper-state]")]
+      if (smokeCapture && output) await page.waitForFunction(() => [...document.querySelectorAll<HTMLCanvasElement>("canvas[data-wallpaper-state]")]
         .every(canvas => canvas.dataset.wallpaperState !== "pending"));
       await page.waitForLoadState("networkidle");
-      if (output) await page.screenshot({ animations: "disabled", caret: "hide", path: `${output}/${width}-${theme}-${wallpaper ? "wallpaper" : "plain"}-${state}.png` });
+      if (smokeCapture && output) await page.screenshot({ animations: "disabled", caret: "hide", path: `${output}/${width}-${theme}-${wallpaper ? "wallpaper" : "plain"}-${state}.png` });
     };
     if (output) await page.clock.setFixedTime(clockNow);
     await page.goto(server.url);

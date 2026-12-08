@@ -58,6 +58,12 @@ impl AppApplication {
             .ok_or_else(GatewayApplicationError::internal)?;
         let source = format!("work-result:{}:{}", context.relation_id, context.result_id);
         let title = context.safe_title.clone();
+        let client = command
+            .request
+            .client_message_id
+            .as_ref()
+            .and_then(Value::as_str)
+            .map(super::super::admission_identity::canonical_client_id);
         let payload = serde_json::to_value(HeldResult::from(command.request))
             .map_err(GatewayApplicationError::internal_from)?;
         let now = self.dependencies.identity_clock.now_iso();
@@ -67,6 +73,7 @@ impl AppApplication {
         );
         let key = id.clone();
         let chat = command.chat_id;
+        let queued = json!({"chat_id": chat.clone(), "client_message_id": client});
         let retry_chat = chat.clone();
         self.storage
             .execute(move |db| {
@@ -86,7 +93,7 @@ impl AppApplication {
             self.initiated_failure(id, error).await?;
             if matches!(error, GatewayApplicationError::Public { code, .. } if code == "session_model_unavailable")
             {
-                return Ok(json!({"held":true}));
+                return Ok(json!({"held":true,"queued":queued}));
             }
             if error.failure_class() == crate::gateway::error::FailureClass::Permanent {
                 self.deliver_initiated().await?;
@@ -94,7 +101,13 @@ impl AppApplication {
             }
         }
         self.automation_wake.notify_one();
-        result
+        // A result another delivery posts is found by its client identity.
+        result.map(|mut reply| {
+            if reply["held"] == true || reply["state"] == "posted" {
+                reply["queued"] = queued;
+            }
+            reply
+        })
     }
 
     async fn result_access(

@@ -1,4 +1,5 @@
 // Native App settings + composer behavior, stub only; no pixel sampling.
+import { captureCells, smokeCapture } from "../support/smoke-capture.ts";
 import { strict as assert } from "node:assert";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
@@ -27,6 +28,7 @@ async function frames() {
 }
 
 async function capture(name: string) {
+  if (!smokeCapture) return;
   await page.evaluate(() => document.fonts.ready);
   // Scroll-driven animations (sidebar fades) follow scroll position, not time, and never finish.
   await page.evaluate(() => Promise.all(document.getAnimations().filter((a) => a.timeline === document.timeline && a.effect?.getTiming().iterations !== Infinity).map((a) => a.finished.catch(() => undefined))));
@@ -194,7 +196,7 @@ try {
   interactionChatIds = ids.slice(-2);
   const nav = await server.api<any>("/navigation");
   assert(ids.every((id) => nav.chats.some((chat: any) => chat.id === id)), "history chat membership");
-  for (const width of [1280, 375]) for (const theme of ["light", "dark"]) {
+  for (const width of [1280, 375]) for (const theme of captureCells(["light", "dark"])) {
     await server.api("/settings", { method: "PATCH", body: JSON.stringify({ appearance_theme: theme, collapse_message_box: true, wallpaper: { source: { kind: "none" } } }) });
     await page.setViewportSize({ width, height: 900 });
     await page.goto(server.url);

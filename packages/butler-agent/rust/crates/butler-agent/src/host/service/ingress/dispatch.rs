@@ -16,7 +16,7 @@ use crate::host::service::restart_handoff::RestartHandoff;
 use butler_gateway::gateway::{ClaimedInboundEvent, InboundQueue, QueuedInboundEvent};
 #[cfg(feature = "e2e-fixtures")]
 use butler_turn::btcc::pause_for_test;
-use butler_turn::btcc::{Btcc, StopRequest, TurnOutcomeKind};
+use butler_turn::btcc::{Btcc, TurnOutcomeKind};
 use butler_turn::workspace::SessionBindingStore;
 
 /// The result summary of a child turn its parent cancelled.
@@ -296,29 +296,15 @@ async fn execute(
                 });
             }
         },
-        Some("cancel_turn") => {
-            let binding = bind::existing_control_binding(&envelope, bindings).await?;
-            let turn_id = bind::routed_turn_id(&envelope);
-            if envelope
-                .control
-                .as_ref()
-                .and_then(|value| value.get("turnId"))
-                .and_then(serde_json::Value::as_str)
-                != Some(turn_id)
-            {
-                return Err(super::IngressError::new(
-                    "inbound_control_invalid",
-                    "Cancellation identity mismatch",
-                ));
+        Some("cancel_turn") => match cancel_turn::run(&envelope, btcc, bindings).await? {
+            Some(stopped) => stopped,
+            None => {
+                return Ok(Executed {
+                    delivered: 0,
+                    eligible_turn_id: None,
+                });
             }
-            let outcome = btcc
-                .stop_turn(StopRequest {
-                    turn_id: turn_id.into(),
-                })
-                .await
-                .map_err(|error| errors::stop_persistence_error(&error))?;
-            (binding, outcome)
-        }
+        },
         Some("resume_turn") => {
             let binding = bind::existing_control_binding(&envelope, bindings).await?;
             let request = bind::control_request(&envelope, &binding)?;
@@ -449,6 +435,7 @@ async fn complete_subsession_child(
 
 mod committed;
 pub(in crate::host::service::ingress) use committed::recover_interrupted;
+mod cancel_turn;
 mod errors;
 mod interrupted;
 mod plain_turn;

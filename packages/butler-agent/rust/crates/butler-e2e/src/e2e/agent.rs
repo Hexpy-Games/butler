@@ -19,6 +19,7 @@ mod environment;
 mod ports;
 mod process;
 pub use ports::free_port;
+pub(crate) use ports::reserve;
 pub use process::read_all;
 
 /// Environment and layout needed to (re)start the agent.
@@ -34,6 +35,7 @@ pub struct Launch {
     pub logs: PathBuf,
     pub port: u16,
     _port_reservation: std::sync::Arc<butler_platform::instance::InstanceLock>,
+    sandbox_success: std::sync::Arc<std::sync::atomic::AtomicBool>,
     /// The gateway token; empty until read from the data folder when the
     /// agent owns it (see [`Launch::use_data_folder_token`]).
     pub token: String,
@@ -86,6 +88,7 @@ impl Launch {
             logs: sandbox.logs.clone(),
             port,
             _port_reservation: std::sync::Arc::new(reservation),
+            sandbox_success: sandbox.success_flag(),
             token,
             env: vec![
                 // Child commands clear inherited environment; forward the tier to remaining fixture hooks.
@@ -447,12 +450,19 @@ impl Agent {
 
 impl Drop for Agent {
     fn drop(&mut self) {
-        if std::thread::panicking() {
+        // Every failed scenario (panic or Err) leaves its evidence in the job log.
+        if std::thread::panicking()
+            || !self
+                .launch
+                .sandbox_success
+                .load(std::sync::atomic::Ordering::Relaxed)
+        {
             process::print_failure_logs(&self.launch.logs, self.starts);
+            process::print_liveness(self.child.as_mut(), &self.exits);
         }
         if let Some(mut child) = self.child.take() {
             // Hosts without stop signals (Windows) end owned trees with the agent's job.
-            if request_stop(child.id()).is_ok() {
+            if matches!(child.try_wait(), Ok(None)) && request_stop(child.id()).is_ok() {
                 let deadline = Instant::now() + DROP_STOP_GRACE;
                 while matches!(child.try_wait(), Ok(None)) && Instant::now() < deadline {
                     std::thread::sleep(Duration::from_millis(20));

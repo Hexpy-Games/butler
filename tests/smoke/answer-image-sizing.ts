@@ -1,4 +1,5 @@
 // UI behavior E2E: hold asset requests to prove geometry before decode.
+import { smokeCapture } from "../support/smoke-capture.ts";
 import { probeFocusRing } from "../support/focus-ring-clipping";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -62,9 +63,11 @@ export async function checkImageSizing(page: Page,
     }
     await page.locator('[data-slot="image-viewer-overlay"]').waitFor({ state: "detached" });
     await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
-    await page.locator('[data-test-class~="conversation-scroll"]').evaluate(node => { node.scrollTop = 0; });
-    await page.setViewportSize({ width, height: stage === "before" ? 3000 : 1600 });
-    await page.screenshot({ path: join(evidence, `${locale}-${stage}-image-blocks-${width}-${theme}-plain.jpg`), type: "jpeg", quality: 80 });
+    if (smokeCapture) {
+      await page.locator('[data-test-class~="conversation-scroll"]').evaluate(node => { node.scrollTop = 0; });
+      await page.setViewportSize({ width, height: stage === "before" ? 3000 : 1600 });
+      await page.screenshot({ path: join(evidence, `${locale}-${stage}-image-blocks-${width}-${theme}-plain.jpg`), type: "jpeg", quality: 80 });
+    }
     console.log(JSON.stringify({ imageSizing: { width, theme, boxes } }));
     return { imageSizing: { width, theme, boxes } };
   } finally { release?.(); held = undefined; }

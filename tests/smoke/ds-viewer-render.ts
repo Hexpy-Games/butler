@@ -1,3 +1,4 @@
+import { smokeCapture } from "../support/smoke-capture.ts";
 import { launchSmokeBrowser } from "../support/smoke-browser.ts";
 import { existsSync, mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -189,8 +190,10 @@ async function captureComponent(page: Page, url: string, componentName: string, 
     await document.fonts.ready;
     await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
   });
-  await component.scrollIntoViewIfNeeded({ timeout: STEP_TIMEOUT_MS });
-  await component.screenshot({ path: outputPath, animations: "disabled", timeout: STEP_TIMEOUT_MS });
+  if (smokeCapture) {
+    await component.scrollIntoViewIfNeeded({ timeout: STEP_TIMEOUT_MS });
+    await component.screenshot({ path: outputPath, animations: "disabled", timeout: STEP_TIMEOUT_MS });
+  }
 }
 
 async function renderViewport(
@@ -246,13 +249,15 @@ async function renderViewport(
         const outputPath = join(outputDir, `page-${safeFileName(pageId)}${suffix}.png`);
         // The viewer scrolls inside <main>; a full-page capture grows the viewport to its content.
         const viewport = viewportPresets[viewportName];
-        if (fullPage) {
-          const height = await page.evaluate(() => document.querySelector("main")?.scrollHeight ?? 0);
-          await page.setViewportSize({ width: viewport.width, height: Math.min(Math.max(height, viewport.height), 32000) });
+        if (smokeCapture) {
+          if (fullPage) {
+            const height = await page.evaluate(() => document.querySelector("main")?.scrollHeight ?? 0);
+            await page.setViewportSize({ width: viewport.width, height: Math.min(Math.max(height, viewport.height), 32000) });
+          }
+          await page.screenshot({ path: outputPath, animations: "disabled" });
+          if (fullPage) await page.setViewportSize(viewport);
+          writtenPaths.push(outputPath);
         }
-        await page.screenshot({ path: outputPath, animations: "disabled" });
-        if (fullPage) await page.setViewportSize(viewport);
-        writtenPaths.push(outputPath);
       }
     }
     for (const requestedName of selectedNames) {
@@ -279,7 +284,7 @@ async function renderViewport(
             page = await newPage();
           }
         }
-        writtenPaths.push(outputPath);
+        if (smokeCapture) writtenPaths.push(outputPath);
       }
     }
 

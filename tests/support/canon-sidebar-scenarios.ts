@@ -27,6 +27,7 @@ export async function openPlan(page: Page, planId: string | null) {
   await showCanonSidebar(page);
   await page.locator(`[data-canon-group="${planId ?? "backlog"}"] [data-test-class="canon-sidebar-group"]`).click({ button: "right" });
   await page.getByRole("menuitem", { name: "계획 개요", exact: true }).click();
+  await page.getByRole("menu").waitFor({ state: "hidden" });
   await page.locator('[data-test-class="canon-plan-overview"]').waitFor();
   // The row lives inside a drawer at phone widths; navigation closes it normally.
 }

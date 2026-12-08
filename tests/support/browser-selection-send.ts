@@ -1,4 +1,5 @@
 /** Real selection chips → composer send → persisted image tiles and model refusal. */
+import { captureCells } from "./smoke-capture.ts";
 import { strict as assert } from "node:assert";
 import { getAppCopy } from "../../packages/butler-i18n/src/index.ts";
 import { waitBrowser } from "./browser-agent-app";
@@ -11,7 +12,7 @@ const SENT = 'article [data-test-class="message-attachment-list"]';
 export async function sendBrowserCaptures(app: App, tab: string) {
   await app.click(getAppCopy("en-US").space.general);
   await waitBrowser(() => app.page.expression(`document.querySelectorAll('${CHIPS}').length===2&&Array.from(document.querySelectorAll('${CHIPS} img')).every(i=>i.complete&&i.naturalWidth>0)`), "capture chips ready");
-  for (const theme of ["light", "dark"]) {
+  for (const theme of captureCells(["light", "dark"])) {
     await app.settings("en", theme, 1440);
     await waitBrowser(() => app.page.expression(`document.querySelectorAll('${CHIPS}').length===2&&Array.from(document.querySelectorAll('${CHIPS} img')).every(i=>i.complete&&i.naturalWidth>0)`), "capture chips ready");
     await app.shot(`selection-composer-${theme}`);
@@ -30,7 +31,7 @@ export async function sendBrowserCaptures(app: App, tab: string) {
   assert.deepEqual(Object.keys(user.content_parts.attachment_metadata).sort(), user.attachments.map((file: any) => file.file_id).sort());
   await waitBrowser(() => app.page.expression(`(()=>{const list=[...document.querySelectorAll('${SENT}')].at(-1);const tiles=[...(list?.querySelectorAll('[data-slot="attachment-tile"]')??[])];return tiles.length===2&&tiles.every(tile=>tile.querySelector('img')?.naturalWidth>0)})()`), "sent capture tiles");
   assert.ok(await app.page.expression<boolean>(`(()=>{const list=[...document.querySelectorAll('${SENT}')].at(-1);return [...list.querySelectorAll('[data-slot="attachment-tile"] img')].every(img=>getComputedStyle(img).objectFit==='contain')})()`));
-  for (const theme of ["light", "dark"]) {
+  for (const theme of captureCells(["light", "dark"])) {
     await app.settings("en", theme, 1440);
     await app.shot(`selection-sent-${theme}`);
   }
@@ -45,7 +46,7 @@ export async function sendBrowserCaptures(app: App, tab: string) {
   await waitBrowser(() => app.page.expression("document.querySelectorAll('[data-test-class=composer-card] [data-blocked=true]').length===2"), "text-only model marks both images blocked");
   assert.ok(await app.page.expression<boolean>("[...document.querySelectorAll('[data-test-class=composer-card] [data-blocked=true]')].every(item=>item.querySelector('img')?.getAttribute('data-fit')==='contain')"));
   await waitBrowser(() => app.page.expression("document.querySelector('[data-test-class=composer-send-button]')?.getAttribute('aria-disabled')==='true'"), "send blocked for the text-only model");
-  for (const theme of ["light", "dark"]) {
+  for (const theme of captureCells(["light", "dark"])) {
     await app.settings("en", theme, 1440);
     await app.shot(`selection-refused-${theme}`);
   }

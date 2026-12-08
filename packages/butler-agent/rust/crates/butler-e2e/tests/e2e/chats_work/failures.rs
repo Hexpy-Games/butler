@@ -173,22 +173,18 @@ async fn runtime_handles_permanent_result_failure_and_reclaims_handoff() -> Resu
     script.release.add_permits(1);
     let messages = wait_count(&s, "work_failed", 1).await?;
     assert_eq!(messages[0]["initiated"]["reason_code"], "hook_blocked");
+    result_delivered(&s).await?;
     let deadline = Instant::now() + Duration::from_secs(30);
     loop {
-        let delivered: bool = runtime(&s)?.query_row(
-            "SELECT EXISTS(SELECT 1 FROM btcc_subsession_outbox WHERE status='delivered')",
-            [],
-            |r| r.get(0),
-        )?;
         let raw: String = runtime(&s)?.query_row("SELECT final_payload_json FROM btcc_turns WHERE session_id IN (SELECT child_session_id FROM btcc_session_relations)", [], |r| r.get(0))?;
         let payload: Value = serde_json::from_str(&raw)?;
         let staged = payload["artifacts"][0]["stagedPath"].as_str().unwrap();
-        if delivered && !std::path::Path::new(staged).exists() {
+        if !std::path::Path::new(staged).exists() {
             break;
         }
         assert!(
             Instant::now() < deadline,
-            "terminal result still owns its handoff; delivered={delivered}"
+            "terminal result still owns its handoff"
         );
         s.gw.events_since(0).await?;
         tokio::time::sleep(Duration::from_millis(25)).await;
@@ -263,12 +259,9 @@ async fn unavailable_model_is_held_until_controls_change() -> Result<(), Harness
     s.gw.post("/sessions/general/composing", json!({})).await?;
     script.release.add_permits(1);
     held(&s, "work_result", 1).await?;
+    result_delivered(&s).await?;
     // Replay the durable state after model removal, without timer backoff waits.
-    app(&s)?.execute("UPDATE app_initiated_messages SET reason='session_model_unavailable',next_attempt_at=NULL WHERE kind='work_result'", [])?;
-    app(&s)?.execute(
-        "UPDATE app_initiated_messages SET attempts=10 WHERE kind='work_result'",
-        [],
-    )?;
+    app(&s)?.execute("UPDATE app_initiated_messages SET reason='session_model_unavailable',next_attempt_at=NULL,attempts=10 WHERE kind='work_result'", [])?;
     s.gw.post("/sessions/general/read", json!({})).await?;
     clock(&address, "2026-10-27T12:00:11.000Z").await?;
     let notice = wait_count(&s, "work_failed", 1).await?;

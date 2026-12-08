@@ -27,6 +27,12 @@ pub(super) async fn execute(
         Err(reason) => return encoded(&json!({"status":"not_dispatched","reason":reason})),
     };
     let target = if call.name == "preview_start" {
+        if own_gateway(owner, &input) {
+            return encoded(&json!({
+                "status":"not_dispatched","reason":"preview_own_gateway",
+                "recovery":"Open Butler's own URL with browser_open."
+            }));
+        }
         input["cwd"]
             .as_str()
             .map_or_else(|| format!("localhost:{}", input["port"]), str::to_owned)
@@ -84,6 +90,14 @@ pub(super) async fn execute(
     )
     .await?;
     encoded(&result)
+}
+/// Butler's own gateway (its listener or its `/__o/` content port) is never a preview.
+fn own_gateway(owner: &GuidedTools, input: &Value) -> bool {
+    owner.app_endpoint.snapshot().is_some_and(|endpoint| {
+        let port = input["port"].as_u64();
+        port == Some(u64::from(endpoint.configured_port))
+            || port == endpoint.content_port.map(u64::from)
+    })
 }
 async fn prepare_input(
     owner: &GuidedTools,

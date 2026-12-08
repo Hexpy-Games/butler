@@ -1,3 +1,4 @@
+import { captureCells } from "../support/smoke-capture.ts";
 import { appLocaleFromLanguage, getAppCopy } from "../../packages/butler-i18n/src/index.ts";
 // test-category: race
 /** One public conversation turn drives trusted native input and delivers a crop. */
@@ -81,7 +82,7 @@ try {
   await app.call("activate", { id: tab.id });
   // The fixture's local output URL contains an access capability. Keep it out of captures.
   await app.main(`(()=>{const b=globalThis.browserAgentSubject;b.tabs.get(${JSON.stringify(tab.id)}).url='https://fixture.test/browser-journey';b.publish()})()`);
-  for (const language of ["ko", "en"]) for (const theme of ["light", "dark"]) for (const width of [1440, 1100]) {
+  for (const language of captureCells(["ko", "en"])) for (const theme of captureCells(["light", "dark"])) for (const width of captureCells([1440, 1100])) {
     await app.gateway.api("/settings", { method: "PATCH", body: JSON.stringify({ language, appearance_theme: theme }) });
     await app.page.reload(); await app.page.waitForFunction(() => Boolean(document.querySelector('[data-test-class="app-sidebar"]')));
     await app.main(`${app.win}.setContentSize(${width},900)`);

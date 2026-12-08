@@ -347,12 +347,7 @@ fn command(facts: ApprovalFacts<'_>, kind: ApprovalActionKind) -> AuthorityAppro
     AuthorityApproval {
         operation: None,
         schedule: None,
-        command_access: (!butler_platform::command_sandbox::approval_free_reads()
-            && matches!(
-                facts.input.get("state_effect").and_then(Value::as_str),
-                Some("read_only" | "validation")
-            ))
-        .then(|| "read_only_unisolated".into()),
+        command_access: None,
         action_kind: kind,
         targets: vec![target],
         count: 1,

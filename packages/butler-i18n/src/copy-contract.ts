@@ -261,7 +261,6 @@ interface ConversationWorkCopy {
 }
 
 interface ConversationCopy {
-  chatsIntro: string;
   initiated: {
     viewWork: string; needsApproval: string;
     workFailed: (state: "retrying" | "failed" | undefined, reasonCode: string | undefined) => string;

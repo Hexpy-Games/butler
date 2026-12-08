@@ -22,7 +22,7 @@ export function parsePairLink(params: PairLinkParams): PairLink | null {
   if (typeof v === "string" && v !== "1") return { kind: "update_app" };
   const raw = a === undefined ? [] : typeof a === "string" ? [a] : a;
   const valid = raw.map(butlerOrigin).filter((origin): origin is string => origin !== null);
-  const code = typeof c === "string" && /^\d{8}$/.test(c) ? c : null;
+  const code = typeof c === "string" && /^(\d{8}|\d{12})$/.test(c) ? c : null;
   // k without t (or t without k): ignore k, t and u; the QR is LAN-only.
   const tunnel = k !== undefined && t !== undefined ? pairTunnel(k, t, u) : undefined;
   if (v === "1" && code && tunnel !== null && raw.length >= (tunnel ? 0 : 1) && raw.length <= 4 && valid.length === raw.length) {

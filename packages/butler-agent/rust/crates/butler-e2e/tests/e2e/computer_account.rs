@@ -413,7 +413,7 @@ async fn computer_chatgpt_sign_in_runs_on_the_computer() -> Result<(), HarnessEr
             &[],
         )
         .await?;
-    assert_eq!(cancel.data()["status"], "cancelled");
+    assert_eq!(cancel.data()["status"], "cancelled", "{}", cancel.text);
     let deadline = Instant::now() + Duration::from_secs(5);
     while TcpStream::connect(("127.0.0.1", main_port)).is_ok()
         || local_socket::connect(&socket).await.is_ok()

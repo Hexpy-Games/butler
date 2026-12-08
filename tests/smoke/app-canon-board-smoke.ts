@@ -1,3 +1,4 @@
+import { smokeCapture } from "../support/smoke-capture.ts";
 import { verifyDashboardSelection } from "../support/canon-dashboard-selection.ts";
 import { canonAsideClose, closeCanonAside, verifyCanonAside } from "../support/canon-board-aside.ts";
 // Native stub-backed UI smoke: all planning content is seeded through canon HTTP.
@@ -51,7 +52,7 @@ try {
       const name = `${before ? "before" : "after"}-${theme}-${width}-${wallpaper ? "wallpaper" : "plain"}`;
       if (before) {
         await page.getByRole("tabpanel").getByRole("status").first().waitFor({ state: "hidden" });
-        await capture(page, `${name}-rest.png`); count++; continue;
+        await capture(page, `${name}-rest.png`); if (smokeCapture) count++; continue;
       }
       const board = page.locator('[data-test-class="canon-board"]');
       await board.locator("[data-kanban-item]").filter({ hasText: "캐논" }).getByRole("button").first().waitFor();
@@ -74,7 +75,7 @@ try {
       assert.equal(await board.getByRole("radio").count(), 0);
       await verifyBoardSelector(page, server, projectId, planId, name, shots, () => openCanonBoard(page!));
       await captureBoardEdges(page, shots, name);
-      await capture(page, `${name}-rest.png`); count++;
+      await capture(page, `${name}-rest.png`); if (smokeCapture) count++;
       const card = board.locator("[data-kanban-item]").filter({ hasText: "캐논" }).getByRole("button").first();
       assert.equal(await card.getByRole("img", { name: "나", exact: true }).count(), 1, "Assigned card has an Avatar after its title");
       assert.equal(await card.locator("svg").count(), 0, "Idle card shows no status icon: the lane shows the status");
@@ -103,7 +104,7 @@ try {
       assert(Math.abs(ordinal.y + ordinal.height / 2 - planControl.y - planControl.height / 2) < 4, "Plan ordinal stays inline");
       assert.equal(await detailPanel.getByRole("button", { name: "대화 열기", exact: true }).count(), 1);
       assert.equal(await card.locator('[data-slot="spinner"]').count(), 0, "Idle in-progress conversation shows no Spinner");
-      await capture(page, `${name}-detail.png`); count++;
+      await capture(page, `${name}-detail.png`); if (smokeCapture) count++;
       await detailPanel.getByRole("button", { name: "대화 열기", exact: true }).click();
       await page.locator('[data-test-class="titlebar-title"]').filter({ hasText: "캐논" }).waitFor();
       await openCanonBoard(page);
@@ -119,9 +120,9 @@ try {
           return Math.abs(wrapper.getBoundingClientRect().width - wrapper.parentElement!.getBoundingClientRect().width) < 2;
         }), "Create selects fill their columns");
       }
-      await capture(page, `${name}-create.png`); count++;
+      await capture(page, `${name}-create.png`); if (smokeCapture) count++;
       await page.getByRole("dialog").getByRole("button", { name: "취소", exact: true }).click();
-      await captureCanonDrag(page, join(shots, `${name}-drag.png`)); count++;
+      await captureCanonDrag(page, join(shots, `${name}-drag.png`)); if (smokeCapture) count++;
       if (width === 390 && theme === "dark" && wallpaper) {
         await page.setViewportSize({ width: 1440, height: 900 });
         await verifyCanonDrags(page, server, projectId, planId);
@@ -153,5 +154,6 @@ async function closeCase(page: Page | undefined, context: import("playwright").B
   if (errors.length) throw new AggregateError(errors, "Canon case failed");
 }
 async function capture(page: Page, filename: string): Promise<void> {
+  if (!smokeCapture) return;
   await page.screenshot({ path: join(shots, filename), animations: "disabled" });
 }

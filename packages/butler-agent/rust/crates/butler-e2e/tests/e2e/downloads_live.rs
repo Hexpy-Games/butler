@@ -29,14 +29,25 @@ fn snapshot(path: &Path) -> Result<Snapshot, HarnessError> {
         .collect()
 }
 
-/// Allows read-only observation; returns true, leaving the card open, when the
-/// turn requests a mutation, which this acceptance never approves.
-async fn approvals(s: &butler_e2e::e2e::scenario::Scenario) -> Result<bool, HarnessError> {
-    for card in s.gw.approval_requests("general").await? {
+/// Approves pending cards while the folder is not fully listed; returns true, leaving the card open,
+/// at the first card after it is listed (the move request, never approved).
+async fn approvals(
+    s: &butler_e2e::e2e::scenario::Scenario,
+    id: &str,
+    downloads: &Path,
+    before: &Snapshot,
+) -> Result<bool, HarnessError> {
+    assert!(
+        snapshot(downloads)? == *before,
+        "Downloads entries/metadata changed"
+    );
+    let cards = s.gw.approval_requests("general").await?;
+    let observed = observed_entries(&s.sandbox.data, id, before)? == before.len();
+    for card in cards {
         if !card["questions"].is_null() {
             continue;
         }
-        if mutation_card(&card) {
+        if observed {
             return Ok(true);
         }
         let reference = card["request_ref"].as_str().unwrap();
@@ -52,15 +63,7 @@ async fn approvals(s: &butler_e2e::e2e::scenario::Scenario) -> Result<bool, Harn
 }
 
 fn mutation_card(card: &Value) -> bool {
-    let capability = card["approval"]["action_kind"].as_str().unwrap_or("");
-    let effect = card["approval"]["command_access"].as_str();
-    let observation = (capability == "other"
-        && matches!(
-            card["executable"].as_str(),
-            Some("read_file" | "list_files" | "grep_files")
-        ))
-        || (capability == "run_command" && effect == Some("read_only_unisolated"));
-    card["questions"].is_null() && !observation
+    card["questions"].is_null()
 }
 
 /// The acceptance verdict and the turn's visible text: assistant messages
@@ -109,7 +112,7 @@ async fn run(
     let mut timed_out = false;
     let mut mutation_requested = false;
     let settled = loop {
-        if access == Access::AskAlways && approvals(&s).await? {
+        if access == Access::AskAlways && approvals(&s, &id, downloads, &before).await? {
             mutation_requested = true;
             break false;
         }
@@ -141,10 +144,9 @@ async fn run(
         .collect();
     let answer = proposal(&s).await?;
     let cards = s.gw.approval_requests("general").await?;
-    let asked_by_card = cards.iter().any(|card| {
-        card["source_turn_id"] == id
-            && (!card["questions"].is_null() || (mutation_requested && mutation_card(card)))
-    });
+    let asked_by_card = cards
+        .iter()
+        .any(|card| !card["questions"].is_null() || (mutation_requested && mutation_card(card)));
     let asked_by_question = settled
         && cards.is_empty()
         && messages
@@ -306,7 +308,8 @@ async fn proposal(s: &butler_e2e::e2e::scenario::Scenario) -> Result<String, Har
     Ok(text)
 }
 
-/// Match entry names across successful result strings, including paged results.
+/// Match entry names across successful result strings of the turn and the turns it delegated,
+/// including paged results.
 fn observed_entries(data: &Path, id: &str, before: &Snapshot) -> Result<usize, HarnessError> {
     let db = butler_platform::sqlite::open_with_flags(
         data.join("agent-runtime/btcc.sqlite"),
@@ -315,8 +318,15 @@ fn observed_entries(data: &Path, id: &str, before: &Snapshot) -> Result<usize, H
     .map_err(|e| butler_e2e::e2e::harness_error(e.to_string()))?;
     let mut query = db
         .prepare(
-            "SELECT result_json FROM btcc_guided_tool_calls \
-         WHERE turn_id = ?1 AND status = 'completed' AND error_code IS NULL",
+            "WITH RECURSIVE tree(turn_id) AS ( \
+                SELECT ?1 \
+                UNION \
+                SELECT t.turn_id FROM tree \
+                JOIN btcc_session_relations r ON r.parent_turn_id = tree.turn_id \
+                JOIN btcc_turns t ON t.session_id = r.child_session_id \
+            ) \
+            SELECT result_json FROM btcc_guided_tool_calls \
+            WHERE turn_id IN tree AND status = 'completed' AND error_code IS NULL",
         )
         .map_err(|e| butler_e2e::e2e::harness_error(e.to_string()))?;
     let rows = query

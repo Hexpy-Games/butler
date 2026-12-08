@@ -1,3 +1,4 @@
+import { smokeCapture } from "./smoke-capture.ts";
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { judgeScreenshotPair } from "./visual-judge.ts";
@@ -18,7 +19,7 @@ export async function assertWallpaperPaint(page: Page, selector: string, module:
 
 /** Semantic art checks are opt-in; ordinary smoke runs make no judge calls. */
 export async function judgeWallpaperScreenshot(page: Page, selector: string, module: string): Promise<void> {
-  if (process.env.BUTLER_VISUAL_JUDGE !== "1") return;
+  if (!smokeCapture || process.env.BUTLER_VISUAL_JUDGE !== "1") return;
   const tone = await page.locator(selector).getAttribute("data-painted-tone");
   const output = process.env.BUTLER_SMOKE_SCREENSHOTS ?? ".tmp/wallpaper-judge";
   mkdirSync(output, { recursive: true });

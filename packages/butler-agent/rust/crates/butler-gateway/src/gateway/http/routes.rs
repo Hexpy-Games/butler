@@ -267,6 +267,8 @@ pub(super) const ROUTES: &[(&str, Handler)] = &[
     ("/security/oauth/{id}", Handler::Security),
     ("/security/devices", Handler::Security),
     ("/security/devices/{id}", Handler::Security),
+    ("/security/invites", Handler::Security),
+    ("/security/invites/{id}", Handler::Security),
     ("/security/pairing", Handler::Security),
     ("/security/pairing/decision", Handler::Security),
     ("/security/pairing/clock", Handler::Security),

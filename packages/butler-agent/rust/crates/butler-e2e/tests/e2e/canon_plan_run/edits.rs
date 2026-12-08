@@ -1,5 +1,6 @@
 use super::*;
 use std::sync::atomic::Ordering;
+use std::time::{Duration, Instant};
 #[tokio::test]
 async fn queue_edits_cas_and_running_pin() -> Result<(), HarnessError> {
     butler_e2e::gate!();
@@ -35,6 +36,33 @@ async fn queue_edits_cas_and_running_pin() -> Result<(), HarnessError> {
             .len(),
         2
     );
+    // The first epic is pinned once its step Turn has started; before that it may still be deleted.
+    let deadline = Instant::now() + Duration::from_secs(30);
+    let view = loop {
+        let view = data(
+            s.gw.get(&format!("/sessions/{chat}/canon/queue")).await?,
+            200,
+        );
+        let started = view["chains"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .flat_map(|chain| chain["steps"].as_array().unwrap())
+            .flat_map(|step| step["items"].as_array().unwrap())
+            .any(|item| {
+                item["epic_id"] == first.as_str()
+                    && item["state"] == "running"
+                    && item["waiting_to_start"].is_null()
+            });
+        if started {
+            break view;
+        }
+        assert!(
+            Instant::now() < deadline,
+            "first epic did not start: {view}"
+        );
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    };
     let pinned =
         s.gw.post(
             &path,

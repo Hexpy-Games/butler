@@ -540,7 +540,7 @@ export const enUsCopy: AppCopy = {
       code: "Code",
       connect: "Connect",
       addressInvalid: "Enter the address shown on your computer.",
-      codeInvalid: "Enter the 8-digit code.",
+      codeInvalid: "Enter the 8- or 12-digit code.",
       updateApp: "Update the app to use this link.",
       linkInvalid: "This link is incomplete. Enter the details.",
       matchLabel: "Confirmation number",
@@ -1241,7 +1241,6 @@ rowMenu: (title) => `${title} menu`, organized: (title) => `Organized into ${tit
       dailyAt: time => `Daily at ${time}`, weekdaysAt: time => `Weekdays at ${time}`, unopened: n => `Unopened ${n} times in a row`,
       action: (frequency, title, date) => ["Schedule", frequency, title, ...(date ? [`From ${date}`] : []), "In Chats"].join(" · "),
     },
-    chatsIntro: "You can talk to me casually here. Anything long, I'll send as a document.",
     messageActions: {
       showMore: "Show more",
       showLess: "Show less",

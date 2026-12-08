@@ -3,7 +3,7 @@ mod push;
 
 use super::settings::persistence;
 use super::{AppApplication, AppStorageError, app_error};
-use crate::gateway::{ApplicationFuture, DeviceKind, GatewayDevices, PairedDevice};
+use crate::gateway::{ApplicationFuture, DeviceKind, GatewayDevices, PairedDevice, PairingInvite};
 
 impl GatewayDevices for AppApplication {
     fn load_tunnel(&self) -> ApplicationFuture<serde_json::Value> {
@@ -24,6 +24,69 @@ impl GatewayDevices for AppApplication {
                 .execute(move |db| persistence::write_json(db, "gateway.tunnel", &value, &now))
                 .await
                 .map_err(app_error)
+        })
+    }
+
+    fn save_invite(&self, invite: PairingInvite) -> ApplicationFuture<bool> {
+        let storage = self.storage.clone();
+        Box::pin(async move {
+            storage.execute(move |db| {
+                db.execute(
+                    "INSERT INTO pairing_invites(id,code_hash,uses_left,expires_at,created_at) VALUES(?1,?2,?3,?4,?5) ON CONFLICT(code_hash) DO NOTHING",
+                    rusqlite::params![invite.id, invite.code_hash.as_slice(), invite.uses_left, invite.expires_at, invite.created_at],
+                ).map(|changed| changed == 1).map_err(AppStorageError::sqlite)
+            }).await.map_err(app_error)
+        })
+    }
+
+    fn redeem_invite(&self, code_hash: [u8; 32], now: u64) -> ApplicationFuture<bool> {
+        let storage = self.storage.clone();
+        Box::pin(async move {
+            storage.execute(move |db| {
+                db.execute(
+                    "UPDATE pairing_invites SET uses_left = uses_left - 1 WHERE code_hash = ?1 AND revoked_at IS NULL AND uses_left > 0 AND expires_at > ?2",
+                    rusqlite::params![code_hash.as_slice(), now],
+                ).map(|changed| changed == 1).map_err(AppStorageError::sqlite)
+            }).await.map_err(app_error)
+        })
+    }
+
+    fn list_invites(&self, now: u64) -> ApplicationFuture<Vec<PairingInvite>> {
+        let storage = self.storage.clone();
+        Box::pin(async move {
+            storage.execute(move |db| {
+                let mut query = db.prepare(
+                    "SELECT id, code_hash, uses_left, expires_at, created_at FROM pairing_invites WHERE revoked_at IS NULL AND uses_left > 0 AND expires_at > ?1 ORDER BY created_at, id",
+                ).map_err(AppStorageError::sqlite)?;
+                let invites = query.query_map([now], |row| Ok(PairingInvite {
+                    id: row.get(0)?,
+                    code_hash: row.get(1)?,
+                    uses_left: row.get(2)?,
+                    expires_at: row.get(3)?,
+                    created_at: row.get(4)?,
+                })).map_err(AppStorageError::sqlite)?;
+                invites.collect::<Result<Vec<_>, _>>().map_err(AppStorageError::sqlite)
+            }).await.map_err(app_error)
+        })
+    }
+
+    fn revoke_invites(&self, id: Option<String>, now: u64) -> ApplicationFuture<()> {
+        let storage = self.storage.clone();
+        Box::pin(async move {
+            storage.execute(move |db| {
+                if let Some(id) = id {
+                    db.execute(
+                        "UPDATE pairing_invites SET revoked_at = ?1 WHERE id = ?2 AND revoked_at IS NULL",
+                        rusqlite::params![now, id],
+                    )
+                } else {
+                    db.execute(
+                        "UPDATE pairing_invites SET revoked_at = ?1 WHERE revoked_at IS NULL AND uses_left > 0 AND expires_at > ?1",
+                        [now],
+                    )
+                }.map_err(AppStorageError::sqlite)?;
+                Ok(())
+            }).await.map_err(app_error)
         })
     }
 

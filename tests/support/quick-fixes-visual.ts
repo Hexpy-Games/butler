@@ -1,3 +1,4 @@
+import { captureCells, smokeCapture } from "./smoke-capture.ts";
 import { chromium } from "playwright";
 import { smokeBrowserArgs } from "./smoke-browser";
 import { mkdirSync, writeFileSync } from "node:fs";
@@ -15,13 +16,14 @@ export async function captureQuickFixes(root: string, output: string, revision: 
     const page = await browser.newPage({ reducedMotion: "reduce" });
     page.setDefaultTimeout(30_000);
     await page.route("**/credentials", route => route.fulfill({ json: { data: { credentials: [] } } }));
-    for (const width of [1280, 375]) for (const theme of ["light", "dark"]) {
+    for (const width of captureCells([1280, 375])) for (const theme of captureCells(["light", "dark"])) {
       await page.setViewportSize({ width, height: 1000 });
       for (const mode of ["composer", "settings", "activity"]) for (const state of mode === "activity" ? ["running", "completed"] : ["default"]) {
         await page.goto(`http://127.0.0.1:${server.port}/?visual=components&surface=quick-fixes&mode=${mode}&theme=${theme}&state=${state}`);
         await page.locator('[data-harness-ready="true"]').waitFor();
         const name = `${mode}-${state}-${width}-${theme}`;
         const capture = async (suffix: string) => {
+          if (!smokeCapture) return;
           console.log(`Capturing ${revision} ${name}-${suffix}`);
           await page.evaluate(() => document.fonts.ready);
           await page.waitForFunction(() => document.getAnimations().every(animation =>

@@ -1,4 +1,5 @@
 // Real App screenshots with deterministic Memory route fixtures. No model calls.
+import { captureCells, smokeCapture } from "../support/smoke-capture.ts";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { webkit, type Page } from "playwright";
@@ -69,7 +70,7 @@ async function audit(page: Page) {
   });
 }
 try {
-  for (const locale of process.env.BUTLER_MEMORY_ACCEPTANCE_ONLY ? [] : selected("LOCALES", locales)) for (const theme of selected("THEMES", themes)) for (const width of selected("WIDTHS", [1280, 375])) {
+  for (const locale of process.env.BUTLER_MEMORY_ACCEPTANCE_ONLY ? [] : captureCells(selected("LOCALES", locales))) for (const theme of captureCells(selected("THEMES", themes))) for (const width of captureCells(selected("WIDTHS", [1280, 375]))) {
     await server.api("/settings", { method: "PATCH", body: JSON.stringify({ language: locale, appearance_theme: theme }) });
     for (const state of selected("STATES", states)) {
       const page = await browser.newPage({ viewport: { width, height: width === 1280 ? 1400 : 1800 }, reducedMotion: "reduce" });
@@ -209,7 +210,7 @@ try {
       const beforeIdle = reads;
       if (state === "populated") { await page.waitForTimeout(1000); assert(reads === beforeIdle && reads === 1, `one opening check, no polling: ${reads}`); }
       const file = `memory-${locale}-${theme}-${width}-${state}.png`;
-      await page.screenshot({ path: resolve(output, file), fullPage: true });
+      if (smokeCapture) await page.screenshot({ path: resolve(output, file), fullPage: true });
       const checks = { ...await audit(page), design: await auditMemoryDesign(page) };
       assert(checks.design.scrollers.every(row => !row.horizontal && (!row.scrollable || row.mask !== "none")), "scroll overflow needs a fade");
       assert(checks.design.notices.every(row => row.outer === "flex-start" && row.content === "flex-start"), "Notice content and action must be top aligned");

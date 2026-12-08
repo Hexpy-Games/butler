@@ -1,4 +1,5 @@
 // Real gateway/stub mid-turn forms: durable assistant segments and chronological answer rows.
+import { smokeCapture } from "../support/smoke-capture.ts";
 import { strict as assert } from "node:assert";
 import { mkdirSync } from "node:fs";
 import { resolve } from "node:path";
@@ -64,7 +65,7 @@ async function captureLayouts(page: import("playwright").Page, name: string, exp
     await page.reload();
     await page.getByText(ready, { exact: true }).first().waitFor();
     await transcript(page, expected);
-    await page.screenshot({ path: resolve(screenshots, `${name}-${width}-${theme}-${wallpaper ? "wallpaper" : "plain"}.png`) });
+    if (smokeCapture) await page.screenshot({ path: resolve(screenshots, `${name}-${width}-${theme}-${wallpaper ? "wallpaper" : "plain"}.png`) });
   }
 }
 
@@ -81,7 +82,7 @@ try {
     await panel.getByText(`Question ${question}?`, { exact: true }).waitFor();
     expected.push(`Question ${question}?`);
     await transcript(page, expected);
-    if (screenshots) await page.screenshot({ path: resolve(screenshots, `question-${question}-pending.png`) });
+    if (smokeCapture && screenshots) await page.screenshot({ path: resolve(screenshots, `question-${question}-pending.png`) });
     await captureLayouts(page, `question-${question}-pending`, expected, `Question ${question}?`);
     await page.reload();
     await panel.getByText(`Question ${question}?`, { exact: true }).waitFor();
