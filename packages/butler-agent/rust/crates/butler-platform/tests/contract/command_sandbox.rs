@@ -8,8 +8,8 @@ use std::path::Path;
 use std::process::{Command, ExitStatus};
 
 use butler_platform::command_sandbox::{
-    Invocation, Protection, SandboxError, ShellAccess, capabilities, legacy_shell, login_shell,
-    protect_writes,
+    Invocation, Protection, SandboxError, ShellAccess, add_arguments, capabilities,
+    contained_reads_scoped, legacy_shell, login_shell, login_shell_contained, protect_writes,
 };
 
 use super::scratch;
@@ -72,6 +72,27 @@ fn read_only_commands_run_sandboxed_or_are_refused() {
     let command = write_command(&[&target]);
     let environment = HashMap::new();
     let sandboxed = login_shell(&command, ShellAccess::ReadOnly, &environment);
+    if read_only && contained_reads_scoped() {
+        // Scoped hosts contain reads only to admitted roots.
+        assert!(matches!(sandboxed, Err(SandboxError::ReadOnlyUnavailable)));
+        let readable = directory.join("readable.txt");
+        std::fs::write(&readable, "contained-read").unwrap();
+        let mut environment: HashMap<String, String> = std::env::vars().collect();
+        let data = scratch("read-only-data");
+        environment.insert("BUTLER_DATA".into(), data.display().to_string());
+        let script = format!("Get-Content -LiteralPath '{}'", readable.display());
+        let contained = login_shell_contained(&script, &environment, &[], &[&directory]).unwrap();
+        let mut process = Command::new(&contained.program);
+        add_arguments(&mut process, &contained);
+        let output = process
+            .current_dir(&directory)
+            .envs(&environment)
+            .output()
+            .unwrap();
+        assert!(output.status.success(), "{output:?}");
+        assert!(String::from_utf8_lossy(&output.stdout).contains("contained-read"));
+        return;
+    }
     if !read_only {
         assert!(matches!(sandboxed, Err(SandboxError::ReadOnlyUnavailable)));
         return;
