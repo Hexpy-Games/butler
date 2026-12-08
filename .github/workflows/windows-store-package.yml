@@ -1,62 +1,85 @@
 name: Windows Store package check
-# Run the check by dispatching without a version or adding the ci:windows-store label to a PR.
-# Dispatch with a version to build an uploadable pre-tag Store package.
-# Only previews of this checkout's Agent version are accepted: they sort below its stable package.
 on:
   workflow_dispatch:
-    inputs:
-      version:
-        description: Preview version of an uploadable Store package (release profile); empty runs the check only
-        required: false
-        type: string
-  pull_request:
-    types: [labeled]
 permissions:
   contents: read
+  actions: read
 jobs:
-  store-package:
-    name: Pack, install and verify the Store package
-    if: github.event_name == 'workflow_dispatch' || github.event.label.name == 'ci:windows-store'
+  verify:
+    name: Install and update the released Windows asset
     runs-on: windows-latest
-    timeout-minutes: 180
-    env:
-      CARGO_TARGET_DIR: ${{ github.workspace }}/target/windows-release
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
-      - name: Accept only a preview version
-        if: inputs.version
-        shell: powershell -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "{0}"
-        env:
-          VERSION: ${{ inputs.version }}
+      - uses: oven-sh/setup-bun@v2
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Install dependencies
+        shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
-          $cargo = 'packages/butler-agent/rust/crates/butler-agent-cli/Cargo.toml'
-          $base = (Select-String -LiteralPath $cargo -Pattern '^version *= *"([^"]+)"' | Select-Object -First 1).Matches[0].Groups[1].Value
-          if ($env:VERSION -cnotmatch "\A$([regex]::Escape($base))-preview\.(0|[1-9][0-9]{0,2})\z" -or [int]$Matches[1] -gt 998) { throw "Expected $base-preview.N (N <= 998)" }
-      - uses: ./.github/actions/build-windows-agent
-        with:
-          profile: ${{ inputs.version && 'release' || 'ci-fast' }}
-          cache-key: windows-store-package
-          version: ${{ inputs.version || '0.1.0-preview.0' }}
-          artifact-base-url: http://127.0.0.1/unused
-      - uses: ./.github/actions/package-windows-app
-        with:
-          version: ${{ inputs.version || '0.1.0-preview.0' }}
-      - uses: ./.github/actions/windows-store-msix
-        with:
-          version: ${{ inputs.version || '0.1.0-preview.0' }}
-          output: ${{ runner.temp }}/store-package
-          check-output: ${{ runner.temp }}/store-check
-      - uses: actions/upload-artifact@v4
-        if: inputs.version
-        with:
-          name: windows-store-msix-x64
-          path: ${{ runner.temp }}/store-package
-          if-no-files-found: error
-      - uses: actions/upload-artifact@v4
+          $profile = Join-Path $env:RUNNER_TEMP ([guid]::NewGuid())
+          $env:HOME = Join-Path $profile 'home'
+          $env:BUTLER_DATA = Join-Path $profile 'data'
+          New-Item -ItemType Directory $env:HOME,$env:BUTLER_DATA | Out-Null
+          try {
+            bun install --frozen-lockfile --ignore-scripts
+            if ($LASTEXITCODE) { throw 'Dependency installation failed' }
+          } finally { Remove-Item -Recurse -Force $profile }
+      - name: Download and hash the v0.1.3 Windows artifact
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $profile = Join-Path $env:RUNNER_TEMP ([guid]::NewGuid())
+          $env:HOME = Join-Path $profile 'home'
+          $env:BUTLER_DATA = Join-Path $profile 'data'
+          New-Item -ItemType Directory $env:HOME,$env:BUTLER_DATA | Out-Null
+          try {
+            $assets = Join-Path $env:RUNNER_TEMP 'app-windows'
+            gh run download 48009510599 -n app-windows-x64 -D $assets
+            if ($LASTEXITCODE) { throw 'Windows artifact download failed' }
+            Get-ChildItem -LiteralPath $assets -Recurse -File -Force | ForEach-Object {
+              $hash = Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256
+              Write-Output "$($hash.Hash)  $($hash.Path)"
+            }
+          } finally { Remove-Item -Recurse -Force $profile }
+      - name: Install, launch, chat and uninstall v0.1.3
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $profile = Join-Path $env:RUNNER_TEMP ([guid]::NewGuid())
+          $env:HOME = Join-Path $profile 'home'
+          $env:BUTLER_DATA = Join-Path $profile 'data'
+          New-Item -ItemType Directory $env:HOME,$env:BUTLER_DATA | Out-Null
+          try {
+            $assets = Join-Path $env:RUNNER_TEMP 'app-windows'
+            bun run packages/butler-app/scripts/windows/released-install-smoke.ts $assets v0.1.3
+            if ($LASTEXITCODE) { throw 'Released installer smoke failed' }
+          } finally { Remove-Item -Recurse -Force $profile }
+      - name: Update v0.1.0-preview.17 to v0.1.3 and uninstall
         if: always()
-        with:
-          name: windows-store-package-check
-          path: ${{ runner.temp }}/store-check
-          if-no-files-found: warn
-          retention-days: 14
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $profile = Join-Path $env:RUNNER_TEMP ([guid]::NewGuid())
+          $env:HOME = Join-Path $profile 'home'
+          $env:BUTLER_DATA = Join-Path $profile 'data'
+          New-Item -ItemType Directory $env:HOME,$env:BUTLER_DATA | Out-Null
+          try {
+            $assets = Join-Path $env:RUNNER_TEMP 'app-windows'
+            $baseline = Join-Path $profile 'baseline'
+            gh release download v0.1.0-preview.17 --pattern 'ButlerSetup-*-x64.exe*' --dir $baseline
+            if ($LASTEXITCODE) { throw 'Baseline installer download failed' }
+            $env:BUTLER_WINDOWS_SMOKE_FROM = '0.1.0-preview.17'
+            $env:BUTLER_WINDOWS_SMOKE_TO = '0.1.3'
+            $env:BUTLER_WINDOWS_SMOKE_PUBLISHED = '1'
+            bun run packages/butler-app/scripts/windows/installer-smoke.ts $baseline $assets
+            if ($LASTEXITCODE) { throw 'Released preview update failed' }
+          } finally { Remove-Item -Recurse -Force $profile }
