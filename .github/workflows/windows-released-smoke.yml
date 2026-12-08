@@ -26,8 +26,6 @@ permissions:
 jobs:
   verify:
     name: Install and use the released Windows asset
-    # Only previews publish a Windows App; `store-only` covers stable tags.
-    if: ${{ contains(inputs.tag, '-preview.') }}
     runs-on: windows-latest
     timeout-minutes: 20
     steps:
@@ -43,7 +41,7 @@ jobs:
           RELEASE_TAG: ${{ inputs.tag }}
         run: |
           $ErrorActionPreference = 'Stop'
-          if ($env:RELEASE_TAG -notmatch '^v0\.1\.0-preview\.\d+$') { throw 'Expected a preview tag' }
+          if ($env:RELEASE_TAG -notmatch '^v\d+\.\d+\.\d+(-preview\.\d+)?$') { throw 'Expected a release tag' }
           $profile = Join-Path $env:RUNNER_TEMP ([guid]::NewGuid())
           New-Item -ItemType Directory $profile | Out-Null
           $env:HOME = Join-Path $profile 'home'
@@ -75,7 +73,7 @@ jobs:
         run: |
           $ErrorActionPreference = 'Stop'
           foreach ($tag in @($env:RELEASE_TAG,$env:BASELINE_TAG)) {
-            if ($tag -notmatch '^v0\.1\.0-preview\.\d+$') { throw 'Expected preview tags' }
+            if ($tag -notmatch '^v\d+\.\d+\.\d+(-preview\.\d+)?$') { throw 'Expected release tags' }
           }
           $profile = Join-Path $env:RUNNER_TEMP ([guid]::NewGuid())
           $env:HOME = Join-Path $profile 'home'
@@ -93,25 +91,25 @@ jobs:
             $env:BUTLER_WINDOWS_SMOKE_FROM = $env:BASELINE_TAG.Substring(1)
             $env:BUTLER_WINDOWS_SMOKE_TO = $env:RELEASE_TAG.Substring(1)
             $env:BUTLER_WINDOWS_SMOKE_MANIFEST = "https://github.com/$env:GITHUB_REPOSITORY/releases/download/$env:RELEASE_TAG/app-update-manifest.json"
+            $env:BUTLER_WINDOWS_SMOKE_PUBLISHED = '1'
             bun run packages/butler-app/scripts/windows/installer-smoke.ts $baseline $candidate
-            if ($LASTEXITCODE) { throw 'Published preview update failed' }
+            if ($LASTEXITCODE) { throw 'Published update failed' }
           } finally { Remove-Item -Recurse -Force $profile }
 
-  store-only:
-    name: Check the Store-only Windows release
-    if: ${{ !contains(inputs.tag, '-preview.') }}
+  assets:
+    name: Check the Windows release assets and the Store package
     runs-on: ubuntu-latest
     permissions:
       contents: read
       actions: read
     steps:
       - uses: actions/checkout@v4
-      - name: Check the Windows assets and the Store package
+      - name: Check the Windows release assets, update entry and Store package
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           RELEASE_TAG: ${{ inputs.tag }}
-        run: bash deploy/verify-store-only-windows.sh "$RELEASE_TAG"
+        run: bash deploy/verify-windows-release.sh "$RELEASE_TAG"
 
   # The uncached debug harness build takes about 20 minutes on a hosted
   # runner. It needs no credentials, so it runs beside the install check and

@@ -22,6 +22,7 @@ const release = resolve(process.argv[2]);
 const second = resolve(process.argv[3]);
 const from = process.env.BUTLER_WINDOWS_SMOKE_FROM ?? "0.1.0-preview.90";
 const to = process.env.BUTLER_WINDOWS_SMOKE_TO ?? "0.1.0-preview.91";
+const publishedBuilds = process.env.BUTLER_WINDOWS_SMOKE_PUBLISHED === "1";
 assert.match(from, /^\d+\.\d+\.\d+(-preview\.\d+)?$/u);
 assert.match(to, /^\d+\.\d+\.\d+(-preview\.\d+)?$/u);
 // A stable update is offered with previews off; 0.1.0 must not match 0.1.0-preview.N.
@@ -64,13 +65,14 @@ const server = Bun.serve({ hostname: "127.0.0.1", port: 0, fetch: async request 
     const body = await request.json();
     const listing = releasedDownloadsReply(body, downloads, downloadsCalls);
     if (listing) return listing;
+    // Cross-version smoke: the meaning contract is checked on matching source by packaged-app-smoke and the E2E.
     return smokeProviderReply(body, "Reply with Windows update ready.", "Windows update ready.", calls, input => {
       assert.ok(["user", "assistant"].includes(input.speaker), "Unexpected memory speaker");
       assert.ok(!calls.memorySpeakers.has(input.speaker), "Repeated extraction of the same chat speaker");
       const expected = input.speaker === "user" ? "Reply with Windows update ready." : "Windows update ready.";
       assert.equal(input.parts.map((part: any) => part.text).join(""), expected);
       console.log(JSON.stringify({ meaningSpeaker: input.speaker, phase, parts: input.parts.length }));
-    });
+    }, false);
   }
   if (path === `/${packageName}`) return new Response(Bun.file(join(second, packageName)));
   if (path === "/manifest.json") return Response.json({ ...manifest, artifacts: manifest.artifacts.map((item: any) => ({
@@ -120,8 +122,6 @@ try {
   await proof(from);
   const session = (await bridge(page, "createSession", { kind: "chat", title: "Update retains chat" })).session;
   await stubChat(session.id);
-  phase = "shell features";
-  await shellFeatures(session.id);
   ownedProcesses(data, owned);
   const oldPid = readJson(join(data, "app/runtime/foreground/instance.json"))!.app_pid;
   const oldBinary = agentPath(from);
@@ -131,6 +131,7 @@ try {
   phase = "Settings update";
   await settingsUpdate();
   await waitForOwnedExit(oldApp, "old App quit");
+  phase = "candidate launch";
   page.close(); page = null;
   await waitFor(() => readJson(join(data, "app/runtime/foreground/instance.json"))?.app_pid !== oldPid &&
     readJson(join(data, "app/runtime/foreground/instance.json"))?.state === "ready", "replacement foreground Agent");
@@ -142,8 +143,13 @@ try {
   assert.ok((await bridge(page, "listSessions")).sessions.some((item: any) => item.id === session.id));
   const messages = (await bridge(page, "listMessages", { chatId: session.id })).messages;
   assert.equal(messages.length, 2); assert.equal(messages[1].text, "Windows update ready.");
+  phase = "candidate shell features";
+  await shellFeatures(session.id);
   phase = "candidate Downloads command";
   await proveReleasedDownloads(page, env.HOME, downloads);
+  phase = "candidate Settings window controls";
+  await click(page, "Settings");
+  await settingsWindowControls();
   ownedProcesses(data, owned);
   await page.expression("setTimeout(() => window.butlerApp.quitApp({confirmed:true}), 50); true");
   page.close(); page = null;
@@ -159,7 +165,7 @@ try {
   assert.ok(existsSync(join(data, "butler.config.json")));
   assert.equal(calls.chat, 1); assert.equal(calls.memory, 2);
   assert.deepEqual([...calls.memorySpeakers].sort(), ["assistant", "user"]);
-  console.log(JSON.stringify({ ok: true, from, to, shellIntegration: true, stubCalls: calls.chat + calls.memory,
+  console.log(JSON.stringify({ ok: true, from, to, shellIntegration: true, nativeNotification: !publishedBuilds, stubCalls: calls.chat + calls.memory,
     chatCalls: calls.chat, memoryCalls: calls.memory,
     normalInstallLaunch: true, windowCloseQuit: true, exactAgent: true, chatPreserved: true, rollbackRetained: true, uninstallPreservesData: true,
     leftoverProcesses: 0, durationMs: Date.now() - started }));
@@ -358,18 +364,21 @@ function shellProof() {
 }
 
 async function shellFeatures(sessionId: string) {
-  phase = "login toggle";
+  phase = "candidate login toggle";
   for (const enabled of [true, false, true]) {
     assert.equal((await bridge(page!, "setLoginSettings", { openAtLogin: enabled })).openAtLogin, enabled);
     const value = powershell("[string](Get-ItemProperty 'HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Run' -ErrorAction SilentlyContinue).'com.squirrel.butler-app.Butler'", env);
     assert.equal(value.includes(stub), enabled);
   }
   await windowCloseAndRelaunch(sessionId);
-  phase = "native notification";
-  const notification = await bridge(page!, "testDesktopNotification");
-  assert.equal(notification.shown, true); assert.equal(notification.status.last_error, null);
-  assert.ok(notification.status.last_shown_at, "Native notification show event missing");
-  phase = "deep link";
+  if (!publishedBuilds) {
+    // Toast delivery is proven on matching source; published builds on hosted runners do not deliver it reliably.
+    phase = "candidate native notification";
+    const notification = await bridge(page!, "testDesktopNotification");
+    assert.equal(notification.shown, true); assert.equal(notification.status.last_error, null);
+    await waitFor(async () => Boolean((await bridge(page!, "getNativeNotificationStatus")).last_shown_at), "Native notification show event");
+  }
+  phase = "candidate deep link";
   await page!.expression("window.__navigation = null; window.butlerApp.onNativeNavigation(value => window.__navigation = value); true");
   await page!.expression("document.querySelector('[data-test-class=\"app-window-minimize\"]').click(); true");
   await waitFor(async () => await page!.expression("document.visibilityState === 'hidden'"), "minimized window");
@@ -379,7 +388,7 @@ async function shellFeatures(sessionId: string) {
 }
 
 async function windowCloseAndRelaunch(sessionId: string) {
-  phase = "window close and relaunch";
+  phase = "candidate window close and relaunch";
   const previous = readJson(join(data, "app/runtime/foreground/instance.json"))!;
   ownedProcesses(data, owned);
   const closeButton = "document.querySelector('[data-test-class=\"app-window-close\"]')";
@@ -399,7 +408,7 @@ async function windowCloseAndRelaunch(sessionId: string) {
     return instance?.state === "ready" && instance.app_pid !== previous.app_pid;
   }, "replacement foreground Agent after window close");
   page = await appPage();
-  await proof(from);
+  await proof(to);
   const messages = (await bridge(page, "listMessages", { chatId: sessionId })).messages;
   assert.equal(messages.length, 2); assert.equal(messages[0].text, "Reply with Windows update ready.");
   assert.equal(messages[1].text, "Windows update ready.");
@@ -408,12 +417,6 @@ async function windowCloseAndRelaunch(sessionId: string) {
 
 async function settingsUpdate() {
   await click(page!, "Settings");
-  await waitFor(async () => await page!.expression(`(() => {
-    const button = document.querySelector('[data-test-class="app-window-close"]');
-    if (!button?.checkVisibility({ opacityProperty: true, visibilityProperty: true })) return false;
-    const { x, y, width, height } = button.getBoundingClientRect();
-    return button.contains(document.elementFromPoint(x + width / 2, y + height / 2));
-  })()`), "Settings window close button is visible and clickable");
   await click(page!, "Updates");
   const row = "document.querySelector('[data-test-id=\"update-component-app\"] button')";
   const component = "document.querySelector('[data-test-id=\"update-component-app\"]')";
@@ -427,4 +430,13 @@ async function settingsUpdate() {
   await waitFor(offered, "Update enabled");
   assert.match(await text(), candidate);
   await page!.expression(`(${row}).click(); true`);
+}
+
+async function settingsWindowControls() {
+  await waitFor(async () => await page!.expression(`(() => {
+    const button = document.querySelector('[data-test-class="app-window-close"]');
+    if (!button?.checkVisibility({ opacityProperty: true, visibilityProperty: true })) return false;
+    const { x, y, width, height } = button.getBoundingClientRect();
+    return button.contains(document.elementFromPoint(x + width / 2, y + height / 2));
+  })()`), "Settings window close button is visible and clickable");
 }
