@@ -92,7 +92,7 @@ jobs:
             $env:BUTLER_WINDOWS_SMOKE_TO = $env:RELEASE_TAG.Substring(1)
             $env:BUTLER_WINDOWS_SMOKE_MANIFEST = "https://github.com/$env:GITHUB_REPOSITORY/releases/download/$env:RELEASE_TAG/app-update-manifest.json"
             bun run packages/butler-app/scripts/windows/installer-smoke.ts $baseline $candidate
-            if ($LASTEXITCODE) { throw 'Published preview update failed' }
+            if ($LASTEXITCODE) { throw 'Published update failed' }
           } finally { Remove-Item -Recurse -Force $profile }
 
   assets:

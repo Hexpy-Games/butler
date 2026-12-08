@@ -90,7 +90,8 @@ def checksum_dry_run(assets):
 
 class RecoveryTests(unittest.TestCase):
     # test-category: pure-logic
-    def test_stable_tags_require_the_windows_agent_but_not_the_squirrel_app(self):
+    def test_stable_and_preview_tags_require_the_windows_agent_and_app(self):
+        self.assertIn('agent-windows-x64', recovery.required('v0.1.0'))
         self.assertIn('app-windows-x64', recovery.required('v0.1.0'))
         self.assertIn('app-windows-x64', recovery.required(TAG))
 
