@@ -165,6 +165,7 @@ jobs:
           BUTLER_E2E_MODEL: ${{ vars.BUTLER_E2E_LIVE_MODEL }}
         run: |
           $ErrorActionPreference = 'Stop'
+          "BUTLER_E2E_FAILURES=$(Join-Path ([IO.Path]::GetTempPath()) 'butler-e2e/failures')" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
           if ($env:RELEASE_TAG -notmatch '^v\d+\.\d+\.\d+(-preview\.\d+)?$') { throw 'Expected a release tag' }
           if (!$env:BUTLER_E2E_PROVIDER) { throw 'Set the live-e2e variable BUTLER_E2E_LIVE_PROVIDER' }
           if (!$env:BUTLER_E2E_MODEL) { throw 'Set the live-e2e variable BUTLER_E2E_LIVE_MODEL' }
@@ -216,3 +217,16 @@ jobs:
               if (!($chat -match '^test result: ok\. 1 passed')) { throw 'Released real folder chat did not run' }
             } finally { Pop-Location }
           } finally { Remove-Item -Recurse -Force $root }
+      # The harness keeps a failed sandbox; upload the turn store and logs only
+      # (the sandbox's file secret store holds the live key).
+      - name: Upload the failed real folder chat sandbox
+        if: failure() && env.BUTLER_E2E_FAILURES != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: released-windows-real-chat-failures-${{ github.run_attempt }}
+          path: |
+            ${{ env.BUTLER_E2E_FAILURES }}/*/data/agent-runtime/btcc.sqlite*
+            ${{ env.BUTLER_E2E_FAILURES }}/*/data/logs
+            ${{ env.BUTLER_E2E_FAILURES }}/*/logs
+          if-no-files-found: ignore
+          retention-days: 7

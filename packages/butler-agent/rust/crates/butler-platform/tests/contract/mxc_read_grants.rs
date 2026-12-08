@@ -66,4 +66,33 @@ pub(super) fn verify() {
         p.build(&invocation(&[]), 'L', 1500, &command_scratch())
             .is_err()
     );
+    read_only_plan();
+}
+
+/// An observation plan reads its roots and writes only its command temp.
+fn read_only_plan() {
+    let mut p = plan();
+    p.read_only = true;
+    p.extra = vec![path(r"C:\work\other")];
+    let result = p
+        .build(&invocation(&[]), 'L', 1500, &command_scratch())
+        .unwrap();
+    let paths = |field: &str| result["filesystem"][field].as_array().unwrap().clone();
+    assert_eq!(
+        paths("readwritePaths"),
+        [serde_json::to_value(command_scratch()).unwrap()],
+        "{result}"
+    );
+    for root in [r"c:\work\project", r"c:\work\other"] {
+        assert!(
+            paths("readonlyPaths").iter().any(|path| path == root),
+            "{result}"
+        );
+    }
+    assert!(
+        paths("deniedPaths")
+            .iter()
+            .any(|path| path == r"c:\work\project\sub\.env"),
+        "{result}"
+    );
 }
