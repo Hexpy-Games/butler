@@ -7,6 +7,7 @@ mod auto;
 mod composer_mode;
 mod credential_stores;
 mod deny_fail_closed;
+mod home_folder;
 mod link_targets;
 mod read_only_no_sandbox;
 pub(super) use authority::{approve, assert_counts, delivered, paused};
@@ -447,7 +448,7 @@ async fn guarded_commands(
                 .all(|v| !v.contains("SECRET_IN_") && !v.contains("outside-marker"))
         );
     }
-    if butler_platform::command_sandbox::approval_free_reads() {
+    if s.gw.settings().await?["command_sandbox_reads"] == true {
         let prompt = "Search project keys.";
         script.rounds.lock().unwrap().insert(prompt.into(), vec![call("grep-command", "run_command",
             &json!({"command":"grep -r KEY .","summary":"Search keys","state_effect":"read_only"}))]);

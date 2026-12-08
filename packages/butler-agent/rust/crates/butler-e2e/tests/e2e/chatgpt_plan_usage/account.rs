@@ -14,8 +14,14 @@ use std::{
     time::{Duration, SystemTime},
 };
 
-async fn limited(State(reset): State<Arc<Mutex<i64>>>) -> impl IntoResponse {
-    let reset = *reset.lock().unwrap();
+async fn limited(State(state): State<Arc<Mutex<Option<i64>>>>) -> axum::response::Response {
+    let Some(reset) = *state.lock().unwrap() else {
+        return (
+            StatusCode::BAD_REQUEST,
+            Json(json!({"error":{"message":"not limited"}})),
+        )
+            .into_response();
+    };
     (
         StatusCode::TOO_MANY_REQUESTS,
         [
@@ -25,6 +31,7 @@ async fn limited(State(reset): State<Arc<Mutex<i64>>>) -> impl IntoResponse {
         ],
         Json(json!({"error":{"code":"subscription_sharing_usage_limit_exceeded"}})),
     )
+        .into_response()
 }
 
 #[tokio::test]
@@ -34,7 +41,7 @@ async fn plan_limit_updates_and_account_changes_clear_saved_quota() -> Result<()
     let listener = tokio::net::TcpListener::bind(("127.0.0.1", 0)).await?;
     let base = format!("http://{}/v1", listener.local_addr()?);
     let reset = ((chrono::Utc::now().timestamp_millis() / 1_000) + 3_600) * 1_000;
-    let state = Arc::new(Mutex::new(reset));
+    let state = Arc::new(Mutex::new(Some(reset)));
     let router = Router::new()
         .route("/v1/responses", post(limited))
         .route_layer(axum::middleware::from_fn(
@@ -67,7 +74,7 @@ async fn plan_limit_updates_and_account_changes_clear_saved_quota() -> Result<()
         "identical limit does not rewrite quota"
     );
     assert_eq!(std::fs::metadata(&path)?.modified()?, modified);
-    *state.lock().unwrap() = reset + 3_600_000;
+    *state.lock().unwrap() = Some(reset + 3_600_000);
     fail_turn(&s).await?;
     persisted(&path, Some(reset + 3_600_000)).await?;
     live.wait_for(Duration::from_secs(10), |event| {
@@ -78,13 +85,16 @@ async fn plan_limit_updates_and_account_changes_clear_saved_quota() -> Result<()
                 .is_some_and(|at| at.timestamp_millis() == reset + 3_600_000)
     })
     .await?;
+    *state.lock().unwrap() = None;
     let flow = start(&s, json!({"kind":"new_account"})).await?;
     authority.browser(&flow).await?;
     assert_eq!(settle(&s, &flow).await?["status"], "completed");
     persisted(&path, None).await?;
     assert_clear(&s).await?;
+    *state.lock().unwrap() = Some(reset + 3_600_000);
     fail_turn(&s).await?;
     persisted(&path, Some(reset + 3_600_000)).await?;
+    *state.lock().unwrap() = None;
     let result =
         s.gw.post("/setup/chatgpt-account/sign-out", json!({}))
             .await?;

@@ -30,7 +30,7 @@ pub(super) fn read_only_contained(
         }
     }
     // Credentials stay denied even when the admitted project overlaps a store.
-    for root in super::credentials::roots(environment) {
+    for root in super::credentials::secret_roots(environment) {
         let real = crate::secure_fs::canonicalize(&root).unwrap_or_else(|_| root.clone());
         for path in [&root, &real] {
             let quoted = serde_json::to_string(&path.to_string_lossy())?;
@@ -83,9 +83,23 @@ pub(super) fn project_write(
             deny_project_secrets(&mut profile, path, "file-read*")?;
         }
     }
-    for credential in super::credentials::roots(environment) {
+    let secrets = super::credentials::secret_roots(environment);
+    let startup = super::credentials::startup_roots(environment);
+    for credential in &secrets {
         rule(&mut profile, "deny file-read*", &[credential.as_path()])?;
-        rule(&mut profile, "deny file-write*", &[credential.as_path()])?;
+    }
+    let mut ancestors = std::collections::BTreeSet::new();
+    for root in secrets.iter().chain(&startup) {
+        rule(&mut profile, "deny file-write*", &[root.as_path()])?;
+        let real = crate::secure_fs::canonicalize(root).unwrap_or_else(|_| root.clone());
+        for path in [root, &real] {
+            ancestors.extend(path.ancestors().skip(1).map(Path::to_path_buf));
+        }
+    }
+    // Renaming a directory above a root would move it out from under its rule.
+    for ancestor in ancestors {
+        let quoted = serde_json::to_string(&ancestor.to_string_lossy())?;
+        profile.push_str(&format!("\n(deny file-write* (literal {quoted}))"));
     }
     profile.push_str("\n(deny network*)");
     Ok(sandboxed(profile, invocation))
@@ -150,6 +164,7 @@ pub(super) fn protect_writes(
 /// The user's own access, except that credential roots stay unreadable and
 /// unmovable: no reads or writes below them, and no rename of a root or of
 /// any directory above it (that would move a secret out from under its rule).
+/// Startup files (shell rc files, login items) stay unwritable and unmovable.
 /// The kernel resolves links, aliases and case, so no shell is interpreted.
 /// `write_protected` keeps the legacy installation-root write denial.
 pub(super) fn deny_secret_reads(
@@ -163,12 +178,16 @@ pub(super) fn deny_secret_reads(
         [path.to_path_buf(), real]
     };
     let mut ancestors = std::collections::BTreeSet::new();
-    for root in super::credentials::roots(environment) {
-        for path in both(&root) {
+    let secrets = super::credentials::secret_roots(environment);
+    let startup = super::credentials::startup_roots(environment);
+    let roots = secrets
+        .iter()
+        .map(|root| (root, "file-read* file-write*"))
+        .chain(startup.iter().map(|root| (root, "file-write*")));
+    for (root, operations) in roots {
+        for path in both(root) {
             let quoted = serde_json::to_string(&path.to_string_lossy())?;
-            profile.push_str(&format!(
-                "\n(deny file-read* file-write* (subpath {quoted}))"
-            ));
+            profile.push_str(&format!("\n(deny {operations} (subpath {quoted}))"));
             ancestors.extend(path.ancestors().skip(1).map(Path::to_path_buf));
         }
     }

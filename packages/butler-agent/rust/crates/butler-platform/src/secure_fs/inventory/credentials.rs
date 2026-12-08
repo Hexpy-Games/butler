@@ -19,6 +19,22 @@ const COMMON_ROOTS: &[&str] = &[
     ".config/gh",
     ".codex/auth.json",
 ];
+// Files a shell runs on its own, at login, start or exit (fish and pwsh
+// autoload whole folders).
+const STARTUP_ROOTS: &[&str] = &[
+    ".profile",
+    ".bashrc",
+    ".bash_profile",
+    ".bash_login",
+    ".bash_logout",
+    ".zshenv",
+    ".zprofile",
+    ".zshrc",
+    ".zlogin",
+    ".zlogout",
+    ".config/fish",
+    ".config/powershell",
+];
 const EXACT: &[&str] = &[
     ".git",
     ".ssh",
@@ -49,15 +65,39 @@ pub fn secret_name(name: &str) -> bool {
         })
 }
 
-pub(crate) fn roots(environment: &HashMap<String, String>) -> Vec<PathBuf> {
+pub(crate) fn secret_roots(environment: &HashMap<String, String>) -> Vec<PathBuf> {
     let mut roots = Vec::new();
-    if let Some(home) = environment.get("HOME") {
+    if let Some(home) = environment
+        .get("HOME")
+        .or_else(|| environment.get("USERPROFILE"))
+    {
         let home = PathBuf::from(home);
         roots.extend(COMMON_ROOTS.iter().map(|name| home.join(name)));
         #[cfg(target_os = "linux")]
         roots.extend([".local/share/keyrings", ".password-store"].map(|name| home.join(name)));
         #[cfg(target_os = "macos")]
         roots.push(home.join("Library/Keychains"));
+        #[cfg(windows)]
+        roots.push(home.join("_netrc"));
+    }
+    #[cfg(windows)]
+    {
+        if let Some(app) = environment.get("APPDATA") {
+            let app = PathBuf::from(app);
+            roots.extend(
+                [
+                    "Microsoft\\Credentials",
+                    "Microsoft\\Protect",
+                    "gh",
+                    "GitHub CLI",
+                    "gcloud",
+                ]
+                .map(|name| app.join(name)),
+            );
+        }
+        if let Some(local) = environment.get("LOCALAPPDATA") {
+            roots.push(PathBuf::from(local).join("Microsoft\\Credentials"));
+        }
     }
     let data = environment
         .get("BUTLER_DATA")
@@ -93,6 +133,54 @@ pub(crate) fn roots(environment: &HashMap<String, String>) -> Vec<PathBuf> {
         roots.push(PathBuf::from(home).join("auth.json"));
     }
     roots
+}
+
+/// Credential stores and Butler's secrets, then the startup files: the
+/// lexical carve-out list ([`SecretInventory`](super::SecretInventory)).
+pub(crate) fn roots(environment: &HashMap<String, String>) -> Vec<PathBuf> {
+    let mut roots = secret_roots(environment);
+    roots.extend(startup_roots(environment));
+    roots
+}
+
+/// Files and folders that run code at shell start or login. Kernel
+/// sandboxes deny writes to them, not reads: every login shell reads them.
+pub(crate) fn startup_roots(environment: &HashMap<String, String>) -> Vec<PathBuf> {
+    let mut roots = Vec::new();
+    if let Some(home) = environment
+        .get("HOME")
+        .or_else(|| environment.get("USERPROFILE"))
+    {
+        let home = PathBuf::from(home);
+        roots.extend(STARTUP_ROOTS.iter().map(|name| home.join(name)));
+        #[cfg(target_os = "macos")]
+        roots.push(home.join("Library/LaunchAgents"));
+        #[cfg(target_os = "linux")]
+        roots.extend([".config/autostart", ".config/systemd/user"].map(|name| home.join(name)));
+        #[cfg(windows)]
+        for documents in std::iter::once(home.join("Documents")).chain(known_documents()) {
+            roots.extend(["PowerShell", "WindowsPowerShell"].map(|name| documents.join(name)));
+        }
+    }
+    #[cfg(windows)]
+    if let Some(app) = environment.get("APPDATA") {
+        roots.push(PathBuf::from(app).join("Microsoft\\Windows\\Start Menu\\Programs\\Startup"));
+    }
+    roots
+}
+
+/// The Documents known folder (OneDrive may redirect it), read once.
+#[cfg(windows)]
+fn known_documents() -> Option<PathBuf> {
+    use winsafe::{SHGetKnownFolderPath, co};
+    static DOCUMENTS: std::sync::OnceLock<Option<PathBuf>> = std::sync::OnceLock::new();
+    DOCUMENTS
+        .get_or_init(|| {
+            SHGetKnownFolderPath(&co::KNOWNFOLDERID::Documents, co::KF::DEFAULT, None)
+                .ok()
+                .map(PathBuf::from)
+        })
+        .clone()
 }
 
 /// OpenSSH's host-verification and connection settings, which are not keys.

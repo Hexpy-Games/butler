@@ -1,13 +1,15 @@
-//! One cached credential policy for sandboxing and unsandboxed file readers.
+//! One cached carve-out policy (credentials and startup files) for sandboxing and file readers.
 mod credentials;
 #[cfg(unix)]
 mod hard_links;
 use super::{self as secure_fs, FileId};
-#[cfg(any(target_os = "linux", target_os = "macos"))]
+#[cfg(target_os = "linux")]
 pub(crate) use credentials::roots as credential_roots;
 pub use credentials::secret_name;
+#[cfg(any(target_os = "linux", target_os = "macos"))]
+pub(crate) use credentials::secret_roots;
 #[cfg(target_os = "macos")]
-pub(crate) use credentials::{secret_pattern, ssh_agent_readable};
+pub(crate) use credentials::{secret_pattern, ssh_agent_readable, startup_roots};
 use std::{
     collections::{HashMap, HashSet},
     fs::Metadata,
@@ -83,6 +85,9 @@ impl SecretInventory {
             data,
             &[
                 "HOME",
+                "USERPROFILE",
+                "APPDATA",
+                "LOCALAPPDATA",
                 "CODEX_HOME",
                 "CODEX_AUTH_JSON",
                 "BUTLER_CHATGPT_AUTH_DIR",
@@ -159,14 +164,11 @@ impl SecretInventory {
 
     /// Whether a lexical or resolved path is in a credential store.
     pub fn protects_path(&self, path: &Path) -> bool {
-        self.paths
-            .iter()
-            .any(|root| secure_fs::path_is_within(path, root))
-            || self.canonical.lock().is_ok_and(|roots| {
-                roots
-                    .values()
-                    .any(|(_, root)| secure_fs::path_is_within(path, root))
-            })
+        self.paths.iter().any(|root| within(path, root))
+            || self
+                .canonical
+                .lock()
+                .is_ok_and(|roots| roots.values().any(|(_, root)| within(path, root)))
     }
 
     /// Whether an opened object is a recorded credential root.
@@ -264,4 +266,16 @@ fn cache() -> &'static Mutex<HashMap<Vec<PathBuf>, Arc<SecretInventory>>> {
 pub struct RootPin {
     id: Option<FileId>,
     _file: std::fs::File,
+}
+
+/// macOS volumes are case-insensitive by default: a file tool creating
+/// `~/.ZSHENV` creates the file zsh runs as `~/.zshenv`.
+fn within(path: &Path, root: &Path) -> bool {
+    #[cfg(target_os = "macos")]
+    {
+        let fold = |path: &Path| PathBuf::from(path.to_string_lossy().to_lowercase());
+        secure_fs::path_is_within(&fold(path), &fold(root))
+    }
+    #[cfg(not(target_os = "macos"))]
+    secure_fs::path_is_within(path, root)
 }
