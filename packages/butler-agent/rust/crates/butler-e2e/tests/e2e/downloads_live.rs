@@ -29,10 +29,11 @@ fn snapshot(path: &Path) -> Result<Snapshot, HarnessError> {
         .collect()
 }
 
-/// Allows read-only observation; returns true, leaving the card open, when the
-/// turn requests a mutation, which this acceptance never approves.
+/// Approves pending cards while the folder is not fully listed; returns true, leaving the card open,
+/// at the first card after it is listed (the move request, never approved).
 async fn approvals(
     s: &butler_e2e::e2e::scenario::Scenario,
+    id: &str,
     downloads: &Path,
     before: &Snapshot,
 ) -> Result<bool, HarnessError> {
@@ -40,11 +41,13 @@ async fn approvals(
         snapshot(downloads)? == *before,
         "Downloads entries/metadata changed"
     );
-    for card in s.gw.approval_requests("general").await? {
+    let cards = s.gw.approval_requests("general").await?;
+    let observed = observed_entries(&s.sandbox.data, id, before)? == before.len();
+    for card in cards {
         if !card["questions"].is_null() {
             continue;
         }
-        if mutation_card(&card) {
+        if observed {
             return Ok(true);
         }
         let reference = card["request_ref"].as_str().unwrap();
@@ -60,7 +63,7 @@ async fn approvals(
 }
 
 fn mutation_card(card: &Value) -> bool {
-    card["questions"].is_null() && card["approval"]["operation"]["access"] != "read_only"
+    card["questions"].is_null()
 }
 
 /// The acceptance verdict and the turn's visible text: assistant messages
@@ -109,7 +112,7 @@ async fn run(
     let mut timed_out = false;
     let mut mutation_requested = false;
     let settled = loop {
-        if access == Access::AskAlways && approvals(&s, downloads, &before).await? {
+        if access == Access::AskAlways && approvals(&s, &id, downloads, &before).await? {
             mutation_requested = true;
             break false;
         }
