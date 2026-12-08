@@ -26,7 +26,7 @@ const IDLE_LIMIT: Duration = Duration::from_secs(120);
 /// The product's per-round total limit (policy.rs `DEFAULT_TOTAL_MS`, private), used as this test's
 /// whole-request budget: the product lets a turn run longer (continuation budget, 2h), so a request
 /// slower than one maximal round fails here as too slow for the user, not as a product hang.
-const TOTAL_LIMIT: Duration = Duration::from_secs(600);
+pub(crate) const TOTAL_LIMIT: Duration = Duration::from_secs(600);
 
 fn snapshot(path: &Path) -> Result<Snapshot, HarnessError> {
     std::fs::read_dir(path)?
@@ -318,7 +318,7 @@ fn timings(data: &Path) -> Result<Vec<String>, HarnessError> {
 /// True when nothing in the turn tree is in flight (no open model round, no unfinished tool call) and
 /// its newest progress event is older than the product's idle limit. An open round is bounded by the
 /// product's own idle timer, and a long round persists no event until its first visible delta.
-fn stalled(data: &Path, id: &str) -> Result<bool, HarnessError> {
+pub(crate) fn stalled(data: &Path, id: &str) -> Result<bool, HarnessError> {
     let db = butler_platform::sqlite::open_with_flags(
         data.join("agent-runtime/btcc.sqlite"),
         rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY,
