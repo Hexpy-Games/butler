@@ -2,13 +2,23 @@ name: E2E
 
 # Real-binary end-to-end scenarios (packages/butler-agent/rust/crates/butler-e2e).
 # - Linux/macOS stub tiers consume the shared archives inside rust-quality.yml.
-# - e2e-live: once per release push, or on demand on a release branch.
+# - e2e-live: once per release push, on demand on a release branch, or on any ref with tier=live (optional test filter).
 #   Missing credentials fail closed and block the tag.
 
 on:
   push:
     branches: ['release/**']
   workflow_dispatch:
+    inputs:
+      tier:
+        description: release = live tier only on release/* refs; live = run the live tier on this ref
+        type: choice
+        options: [release, live]
+        default: release
+      filter:
+        description: "cargo test name filter for the live tier (e.g. live::browse_shop); empty = all of live::"
+        type: string
+        default: ''
 
 permissions:
   contents: read
@@ -29,7 +39,7 @@ jobs:
 
   e2e-live:
     needs: changes
-    if: needs.changes.outputs.tier == 'integration'
+    if: needs.changes.outputs.tier == 'integration' || inputs.tier == 'live'
     name: E2E live tier
     runs-on: [self-hosted, Windows, X64, butler-win, butler-win-release]
     timeout-minutes: 150
@@ -150,6 +160,7 @@ jobs:
           BUTLER_E2E_SKIP_BUILD: "1"
           BUTLER_E2E_REPORT: ${{ env.RUNNER_JOB_ROOT }}/e2e-live-report.txt
           RUSTFLAGS: -C target-feature=+crt-static
+          E2E_LIVE_FILTER: ${{ needs.changes.outputs.tier != 'integration' && inputs.filter || '' }}
         run: |
           # Diagnose access to the sibling gate without locking or modifying
           # the persistent profile, exposing paths, ACL identities or tokens.
@@ -173,7 +184,8 @@ jobs:
             }
           }
           $ErrorActionPreference = 'Continue'
-          python "$env:GITHUB_WORKSPACE/.github/scripts/isolated.py" cargo test --locked --target x86_64-pc-windows-msvc -p butler-e2e --test e2e live:: -- --ignored --test-threads=1
+          $filter = if ($env:E2E_LIVE_FILTER) { $env:E2E_LIVE_FILTER } else { 'live::' }
+          python "$env:GITHUB_WORKSPACE/.github/scripts/isolated.py" cargo test --locked --target x86_64-pc-windows-msvc -p butler-e2e --test e2e $filter -- --ignored --test-threads=1
           $ErrorActionPreference = 'Stop'
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
