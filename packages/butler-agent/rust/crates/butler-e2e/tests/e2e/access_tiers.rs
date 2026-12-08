@@ -447,7 +447,7 @@ async fn guarded_commands(
                 .all(|v| !v.contains("SECRET_IN_") && !v.contains("outside-marker"))
         );
     }
-    if butler_platform::command_sandbox::approval_free_reads() {
+    if s.gw.settings().await?["command_sandbox_reads"] == true {
         let prompt = "Search project keys.";
         script.rounds.lock().unwrap().insert(prompt.into(), vec![call("grep-command", "run_command",
             &json!({"command":"grep -r KEY .","summary":"Search keys","state_effect":"read_only"}))]);

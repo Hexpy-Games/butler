@@ -96,6 +96,7 @@ pub(super) async fn observe_operation(
         assert_eq!(cards.len(), 1, "exactly one approval, no fallback");
         assert_eq!(card["approval"]["examples"], examples);
         let operation = &card["approval"]["operation"];
+        let reads = s.gw.settings().await?["command_sandbox_reads"] == true;
         assert_eq!(operation["tool"], case.tool);
         assert_eq!(
             operation["access"],
@@ -103,7 +104,7 @@ pub(super) async fn observe_operation(
                 || matches!(
                     case.args["state_effect"].as_str(),
                     Some("read_only" | "validation")
-                ) && (butler_platform::command_sandbox::approval_free_reads()
+                ) && (reads
                     || butler_turn::btcc::command_access_risk(
                         case.args["command"].as_str().unwrap_or(""),
                     ) == butler_turn::btcc::ApprovalRisk::Low)
