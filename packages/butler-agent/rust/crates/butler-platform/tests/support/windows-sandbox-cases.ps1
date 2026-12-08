@@ -14,6 +14,6 @@ function Get-MatrixCases {
         @(17,'setting::row17_command_sandbox_setting'),
         @(18,'allowed_folders::allowed_folder_writes_and_carveouts'),
         @(19,'contained_reads::row19_contained_reads'),
-        @(20,'contained_reads::row20_contained_reads_skip_cards')
+        @(20,'contained_reads::row20_contained_reads_run_without_cards')
     )
 }

@@ -85,7 +85,7 @@ fn row19_contained_reads() -> Result<(), HarnessError> {
 }
 
 #[tokio::test]
-async fn row20_contained_reads_skip_cards() -> Result<(), HarnessError> {
+async fn row20_contained_reads_run_without_cards() -> Result<(), HarnessError> {
     butler_e2e::gate!();
     butler_e2e::skip_unless!(desktop(), "interactive Windows desktop required");
     let (url, script, server) = stub::start().await?;
