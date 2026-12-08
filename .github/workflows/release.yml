@@ -427,6 +427,6 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
-          GITHUB_REF_NAME: ${{ steps.source.outputs.tag }}
+          RECOVERY_TAG: ${{ steps.source.outputs.tag }}
         working-directory: release-source
         run: python3 ../.github/scripts/isolated.py python3 ../.github/scripts/recover-release.py publish dist/recovery

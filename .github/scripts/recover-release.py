@@ -112,7 +112,7 @@ def validate_agent(directory, platform, tag):
 
 
 def publish(root):
-    tag = os.environ['GITHUB_REF_NAME']
+    tag = os.environ['RECOVERY_TAG']
     validate_files(root, tag)
     merged = root / 'merged'
     run('python3', 'packages/butler-agent/rust/scripts/release-standalone-agent.py',
@@ -146,8 +146,10 @@ def publish(root):
             '--notes', f'Butler release {tag}')
     run('gh', 'release', 'upload', tag, *(str(file) for file in files), '--clobber')
     run('python3', '.github/scripts/publish-release-checksums.py', tag)
-    run('gh', 'release', 'edit', tag, '--draft=false',
-        f'--prerelease={str("-" in tag).lower()}')
+    # Recovery publishes its draft; an already published release keeps its state (and Latest).
+    if run('gh', 'release', 'view', tag, '--json', 'isDraft', '--jq', '.isDraft').strip() == 'true':
+        run('gh', 'release', 'edit', tag, '--draft=false',
+            f'--prerelease={str("-" in tag).lower()}')
 
 
 if __name__ == '__main__':

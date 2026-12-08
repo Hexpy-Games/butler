@@ -157,7 +157,7 @@ class RecoveryTests(unittest.TestCase):
                 return ''
             return original(*args)
         with tempfile.TemporaryDirectory() as temp, patch.dict(os.environ, {
-                'GH_REPO': REPO, 'GITHUB_REF_NAME': TAG}), patch.object(recovery, 'run', dry_run):
+                'GH_REPO': REPO, 'RECOVERY_TAG': TAG}), patch.object(recovery, 'run', dry_run):
             root = Path(temp)
             fixtures(root)
             for _ in range(2):
