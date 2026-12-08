@@ -7,7 +7,7 @@ $before = Get-Content "$root/before.json" -Raw
 $saved = @{}
 $keys = @('HOME','BUTLER_DATA','LOCALAPPDATA','APPDATA','TEMP','TMP',
     'BUTLER_E2E_TIER','BUTLER_E2E_PERF','BUTLER_E2E_BIN','BUTLER_E2E_WITHOUT_FIXTURES','BUTLER_SECRET_STORE',
-    'BUTLER_PLATFORM_SYSTEM_SECRETS','BUTLER_APP_DISABLE_SHELL_REGISTRATION')
+    'BUTLER_PLATFORM_SYSTEM_SECRETS','BUTLER_APP_DISABLE_SHELL_REGISTRATION','NEXTEST_BIN_EXE_butler-sandbox')
 foreach ($key in $keys) { $saved[$key] = [Environment]::GetEnvironmentVariable($key) }
 try {
     foreach ($name in @('home','data','local','roaming','tmp')) {
@@ -22,6 +22,8 @@ try {
     $env:BUTLER_E2E_TIER = 'stub'
     $env:BUTLER_E2E_PERF = '1'
     $env:BUTLER_E2E_BIN = (Resolve-Path $Agent).Path
+    # The test process must probe the same sandbox helper the Agent under test uses.
+    [Environment]::SetEnvironmentVariable('NEXTEST_BIN_EXE_butler-sandbox', (Join-Path (Split-Path $env:BUTLER_E2E_BIN) 'butler-sandbox.exe'))
     $env:BUTLER_E2E_WITHOUT_FIXTURES = if ($WithoutE2eFixtures) { '1' } else { $null }
     $env:BUTLER_SECRET_STORE = 'file'
     $env:BUTLER_PLATFORM_SYSTEM_SECRETS = '0'
