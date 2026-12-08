@@ -30,10 +30,15 @@ impl Persistence {
             if revision <= *latest {
                 return;
             }
-            if let Ok(value) = serde_json::to_value(snapshot)
-                && butler_core::configuration::write_json_atomic(&path, &value).is_ok()
-            {
-                *latest = revision;
+            if let Ok(value) = serde_json::to_value(snapshot) {
+                match butler_core::configuration::write_json_atomic(&path, &value) {
+                    Ok(()) => *latest = revision,
+                    Err(error) => tracing::warn!(
+                        path = %path.display(),
+                        %error,
+                        "provider quota write failed"
+                    ),
+                }
             }
         };
         if tokio::runtime::Handle::try_current().is_ok() {
