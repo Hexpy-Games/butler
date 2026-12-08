@@ -12,11 +12,13 @@
 mod hidden;
 pub use hidden::is_hidden;
 mod inventory;
-#[cfg(any(target_os = "linux", target_os = "macos"))]
+#[cfg(target_os = "linux")]
 pub(crate) use inventory::credential_roots;
+#[cfg(any(target_os = "linux", target_os = "macos"))]
+pub(crate) use inventory::secret_roots;
 pub use inventory::{RootPin, SecretInventory, environment_data, secret_name};
 #[cfg(target_os = "macos")]
-pub(crate) use inventory::{secret_pattern, ssh_agent_readable};
+pub(crate) use inventory::{secret_pattern, ssh_agent_readable, startup_roots};
 mod stage;
 pub use stage::{
     MAX_RESULT_FILE_BYTES, MAX_RESULT_TOTAL_BYTES, ReaderStaging, StageRefusal, StageScope,

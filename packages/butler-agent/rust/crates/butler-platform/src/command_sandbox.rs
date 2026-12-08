@@ -131,12 +131,13 @@ pub fn secret_reads_deniable() -> bool {
 }
 
 /// What [`deny_secret_reads`] withholds, for a command that failed under it.
-pub const SECRET_READ_LIMITS: &str = "This command ran with the user's access, except that credential stores (such as ~/.ssh and ~/.aws) and Butler's own secret files were unreadable and could not be moved or changed. SSH authenticates only through a running SSH agent. If it needs those files, run it again with sandbox \"none\"; the user will be asked each time.";
+pub const SECRET_READ_LIMITS: &str = "This command ran with the user's access, except that credential stores (such as ~/.ssh and ~/.aws) and Butler's own secret files were unreadable and could not be moved or changed, and shell startup and login files (such as ~/.zshrc and ~/Library/LaunchAgents) could not be changed. SSH authenticates only through a running SSH agent. If it needs to change those files or read the stores, run it again with sandbox \"none\"; the user will be asked each time.";
 
 /// `invocation` with every credential root (the one policy behind
 /// `SecretInventory`) unreadable, unwritable and unmovable, by path and by
-/// real path, and with writes below `write_protected` denied. Writes
-/// elsewhere and network stay the user's. Hosts without
+/// real path, and with writes below `write_protected` denied.
+/// Startup files are unwritable and unmovable but readable.
+/// Writes elsewhere and network stay the user's. Hosts without
 /// [`secret_reads_deniable`] refuse it.
 pub fn deny_secret_reads(
     invocation: Invocation,

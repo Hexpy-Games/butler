@@ -97,3 +97,52 @@ async fn home_folder_keeps_credentials_and_data_out() -> Result<(), HarnessError
     server.abort();
     Ok(())
 }
+
+#[tokio::test]
+async fn home_folder_asks_before_startup_files() -> Result<(), HarnessError> {
+    butler_e2e::gate!();
+    let (url, script, server) = stub::start().await?;
+    let setup = Setup::new("APPROVAL-HOME-STARTUP")?
+        .access(Access::Auto)
+        .stub_cassette(Cassette::load("TOOL-01")?)
+        .env("BUTLER_CHATGPT_API_BASE_URL", format!("{url}/v1"));
+    let home = setup.sandbox.home.clone();
+    let s = setup.start().await?;
+    let chat = "general";
+    script.rounds.lock().unwrap().extend([
+        (
+            "Write home note.".into(),
+            vec![call(
+                "note",
+                "write_file",
+                &json!({"path":"~/note.txt","content":"home-note"}),
+            )],
+        ),
+        (
+            "Write shell startup.".into(),
+            vec![call(
+                "zshrc",
+                "write_file",
+                &json!({"path":"~/.zshrc","content":"startup-marker"}),
+            )],
+        ),
+    ]);
+    let added = s.gw.post("/allowed-folders", json!({"path":"~"})).await?;
+    assert_eq!(added.status, 200, "{}", added.text);
+    let turn = s.gw.say_turn(chat, "Write home note.").await?;
+    delivered(&s, chat, &turn).await?;
+    assert_counts(&s, &turn, 0, 0)?;
+    assert_eq!(std::fs::read_to_string(home.join("note.txt"))?, "home-note");
+    let turn = paused(&s, chat, "Write shell startup.").await?;
+    assert!(!home.join(".zshrc").exists());
+    approve(&s, chat, "allow", None).await?;
+    delivered(&s, chat, &turn).await?;
+    assert_counts(&s, &turn, 1, 0)?;
+    assert_eq!(
+        std::fs::read_to_string(home.join(".zshrc"))?,
+        "startup-marker"
+    );
+    s.finish().await?;
+    server.abort();
+    Ok(())
+}
