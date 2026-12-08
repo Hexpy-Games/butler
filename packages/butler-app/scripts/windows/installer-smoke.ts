@@ -121,8 +121,6 @@ try {
   await proof(from);
   const session = (await bridge(page, "createSession", { kind: "chat", title: "Update retains chat" })).session;
   await stubChat(session.id);
-  phase = "shell features";
-  await shellFeatures(session.id);
   ownedProcesses(data, owned);
   const oldPid = readJson(join(data, "app/runtime/foreground/instance.json"))!.app_pid;
   const oldBinary = agentPath(from);
@@ -144,6 +142,8 @@ try {
   assert.ok((await bridge(page, "listSessions")).sessions.some((item: any) => item.id === session.id));
   const messages = (await bridge(page, "listMessages", { chatId: session.id })).messages;
   assert.equal(messages.length, 2); assert.equal(messages[1].text, "Windows update ready.");
+  phase = "candidate shell features";
+  await shellFeatures(session.id);
   phase = "candidate Downloads command";
   await proveReleasedDownloads(page, env.HOME, downloads);
   ownedProcesses(data, owned);
@@ -360,18 +360,18 @@ function shellProof() {
 }
 
 async function shellFeatures(sessionId: string) {
-  phase = "login toggle";
+  phase = "candidate login toggle";
   for (const enabled of [true, false, true]) {
     assert.equal((await bridge(page!, "setLoginSettings", { openAtLogin: enabled })).openAtLogin, enabled);
     const value = powershell("[string](Get-ItemProperty 'HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Run' -ErrorAction SilentlyContinue).'com.squirrel.butler-app.Butler'", env);
     assert.equal(value.includes(stub), enabled);
   }
   await windowCloseAndRelaunch(sessionId);
-  phase = "native notification";
+  phase = "candidate native notification";
   const notification = await bridge(page!, "testDesktopNotification");
   assert.equal(notification.shown, true); assert.equal(notification.status.last_error, null);
   assert.ok(notification.status.last_shown_at, "Native notification show event missing");
-  phase = "deep link";
+  phase = "candidate deep link";
   await page!.expression("window.__navigation = null; window.butlerApp.onNativeNavigation(value => window.__navigation = value); true");
   await page!.expression("document.querySelector('[data-test-class=\"app-window-minimize\"]').click(); true");
   await waitFor(async () => await page!.expression("document.visibilityState === 'hidden'"), "minimized window");
@@ -381,7 +381,7 @@ async function shellFeatures(sessionId: string) {
 }
 
 async function windowCloseAndRelaunch(sessionId: string) {
-  phase = "window close and relaunch";
+  phase = "candidate window close and relaunch";
   const previous = readJson(join(data, "app/runtime/foreground/instance.json"))!;
   ownedProcesses(data, owned);
   const closeButton = "document.querySelector('[data-test-class=\"app-window-close\"]')";
@@ -401,7 +401,7 @@ async function windowCloseAndRelaunch(sessionId: string) {
     return instance?.state === "ready" && instance.app_pid !== previous.app_pid;
   }, "replacement foreground Agent after window close");
   page = await appPage();
-  await proof(from);
+  await proof(to);
   const messages = (await bridge(page, "listMessages", { chatId: sessionId })).messages;
   assert.equal(messages.length, 2); assert.equal(messages[0].text, "Reply with Windows update ready.");
   assert.equal(messages[1].text, "Windows update ready.");
