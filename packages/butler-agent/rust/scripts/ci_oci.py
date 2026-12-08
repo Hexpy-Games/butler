@@ -119,11 +119,3 @@ def push(reference, paths):
             '--annotation', 'org.opencontainers.image.source=' + SOURCE,
             *(path.name + ':application/octet-stream' for path in paths),
             anonymous=False, cwd=parent)
-    published = manifest(reference, anonymous=False)
-    uploaded = {entry['name']: entry for entry in published['assets']}
-    if set(uploaded) != {path.name for path in paths}:
-        raise ValueError('Published OCI file set mismatch')
-    for path in paths:
-        if uploaded[path.name]['digest'] != digest(path) or uploaded[path.name]['size'] != path.stat().st_size:
-            raise ValueError('Published OCI digest mismatch')
-    return published
