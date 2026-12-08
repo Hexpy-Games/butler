@@ -26,7 +26,7 @@
     },
     "packages/butler-app/client/electron": {
       "name": "butler-electron-client",
-      "version": "0.1.2",
+      "version": "0.1.3",
       "dependencies": {
         "subset-font": "^2.9.0",
       },
@@ -100,7 +100,7 @@
     },
     "packages/butler-progress-projection": {
       "name": "@butler/progress-projection",
-      "version": "0.1.2",
+      "version": "0.1.3",
     },
     "packages/butler-protocol": {
       "name": "@butler/protocol",

@@ -113,7 +113,12 @@ fn word(rest: &str) -> Option<(Word, &str)> {
             end = offset;
             break;
         }
-        if (ch.is_control() || ch.is_whitespace()) && !matches!(ch, ' ' | '\t') {
+        // PowerShell reads U+2013-U+2015 as dashes and U+2018-U+201E as quotes.
+        if (ch.is_control()
+            || ch.is_whitespace()
+            || matches!(ch, '\u{2013}'..='\u{2015}' | '\u{2018}'..='\u{201E}'))
+            && !matches!(ch, ' ' | '\t')
+        {
             return None;
         }
         match quote {
@@ -201,6 +206,16 @@ pub(in crate::btcc) fn read_only(words: &[Word], first_segment: bool) -> bool {
         || args
             .iter()
             .any(|word| option(&word.text) && word.text[1..].contains(['/', '\\', ':']))
+        || butler_platform::command_sandbox::WINDOWS_SHELL
+            && words.iter().any(|word| {
+                // PowerShell provider paths (env:, HKCU:, FileSystem::) leave the folder scope.
+                let bytes = word.text.as_bytes();
+                word.text.match_indices(':').any(|(index, _)| {
+                    index != 1
+                        || !bytes.first().is_some_and(u8::is_ascii_alphabetic)
+                        || !matches!(bytes.get(2), Some(b'/' | b'\\'))
+                })
+            })
     {
         return false;
     }

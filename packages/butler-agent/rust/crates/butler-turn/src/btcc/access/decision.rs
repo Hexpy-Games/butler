@@ -324,7 +324,7 @@ impl CapabilityKind {
             BindSessionGitWorktree => Self::FullOnly(FullOnlyAction::GitWorktree),
             ReadFile | ListFiles | GrepFiles => Self::FileRead,
             RunCommand => match arguments.get("state_effect").and_then(Value::as_str) {
-                None | Some("read_only" | "validation") => super::labelled_read(),
+                None | Some("read_only" | "validation") => super::labelled_read(arguments),
                 Some("remote_observation") => Self::Network,
                 Some("mutation") => Self::CommandMutation {
                     sandbox: mutation_sandbox(arguments),
