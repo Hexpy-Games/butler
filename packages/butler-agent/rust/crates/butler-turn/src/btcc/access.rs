@@ -93,10 +93,17 @@ pub use decision::*;
 mod tests;
 
 /// The kind of a command its model labels read-only. The label is only a
-/// claim: a host read sandbox enforces it; elsewhere it is a change request.
-fn labelled_read() -> CapabilityKind {
+/// claim: a host read sandbox enforces it; elsewhere only a command the
+/// classifier proves read-only observes, and anything else is a change request.
+fn labelled_read(arguments: &serde_json::Map<String, serde_json::Value>) -> CapabilityKind {
+    let command = arguments
+        .get("command")
+        .and_then(serde_json::Value::as_str)
+        .unwrap_or("");
     if butler_platform::command_sandbox::approval_free_reads() {
         CapabilityKind::CommandObservation { sandboxed: true }
+    } else if command_access_risk(command) == super::ApprovalRisk::Low {
+        CapabilityKind::CommandObservation { sandboxed: false }
     } else {
         CapabilityKind::CommandMutation {
             sandbox: CommandSandbox::None,
