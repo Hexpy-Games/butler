@@ -112,7 +112,7 @@ def validate_agent(directory, platform, tag):
 
 
 def publish(root):
-    tag = os.environ['GITHUB_REF_NAME']
+    tag = os.environ['RECOVERY_TAG']
     validate_files(root, tag)
     merged = root / 'merged'
     run('python3', 'packages/butler-agent/rust/scripts/release-standalone-agent.py',
