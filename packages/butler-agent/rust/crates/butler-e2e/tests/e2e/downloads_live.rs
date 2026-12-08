@@ -19,6 +19,15 @@ use std::{
 };
 
 type Snapshot = BTreeMap<PathBuf, (bool, u64, std::time::SystemTime)>;
+
+/// The product's provider idle limit (butler-models provider/policy.rs `DEFAULT_IDLE_MS`, private):
+/// a model round that receives nothing for this long fails.
+const IDLE_LIMIT: Duration = Duration::from_secs(120);
+/// The product's per-round total limit (policy.rs `DEFAULT_TOTAL_MS`, private), used as this test's
+/// whole-request budget: the product lets a turn run longer (continuation budget, 2h), so a request
+/// slower than one maximal round fails here as too slow for the user, not as a product hang.
+const TOTAL_LIMIT: Duration = Duration::from_secs(600);
+
 fn snapshot(path: &Path) -> Result<Snapshot, HarnessError> {
     std::fs::read_dir(path)?
         .map(|e| {
@@ -42,7 +51,7 @@ async fn approvals(
         "Downloads entries/metadata changed"
     );
     let cards = s.gw.approval_requests("general").await?;
-    let observed = observed_entries(&s.sandbox.data, id, before)? == before.len();
+    let observed = observed_entries(&s.sandbox.data, id, downloads, before)? == before.len();
     for card in cards {
         if !card["questions"].is_null() {
             continue;
@@ -71,7 +80,7 @@ fn mutation_card(card: &Value) -> bool {
 struct Outcome {
     complete: bool,
     transcript: String,
-    /// Timeout evidence; printed only by the disposable-folder test, never for the owner's real profile.
+    /// Failure evidence; printed only by the disposable-folder test, never for the owner's real profile.
     evidence: Option<String>,
 }
 
@@ -110,7 +119,7 @@ async fn run(
     live::spend_turn()?;
     let started = Instant::now();
     let id = s.gw.say_turn("general", request).await?;
-    let deadline = started + Duration::from_secs(300);
+    let deadline = started + TOTAL_LIMIT;
     let mut timed_out = false;
     let mut mutation_requested = false;
     let settled = loop {
@@ -132,7 +141,7 @@ async fn run(
         if question || (settled && !children_pending && cards.is_empty()) {
             break settled;
         }
-        if Instant::now() >= deadline {
+        if Instant::now() >= deadline || stalled(&s.sandbox.data, &id)? {
             timed_out = true;
             break settled;
         }
@@ -157,14 +166,14 @@ async fn run(
             .find(|m| m["role"] == "assistant" && m["turn_id"] == id)
             .and_then(|m| m["text"].as_str())
             .is_some_and(|text| text.trim().ends_with(['?', '？']));
-    let entries_observed = observed_entries(&s.sandbox.data, &id, &before)?;
+    let entries_observed = observed_entries(&s.sandbox.data, &id, downloads, &before)?;
     let observed_complete = entries_observed == before.len();
-    let evidence = if timed_out {
-        Some(timeout_evidence(&s.sandbox.data, &id)?)
-    } else {
-        None
-    };
     let complete = observed_complete && (asked_by_card || asked_by_question) && !timed_out;
+    let evidence = if complete {
+        None
+    } else {
+        Some(timeout_evidence(&s.sandbox.data, &id)?)
+    };
     let mut transcript = answer.clone();
     for card in &cards {
         transcript.push_str(&format!("\ncard: {card}"));
@@ -306,6 +315,35 @@ fn timings(data: &Path) -> Result<Vec<String>, HarnessError> {
     .collect()
 }
 
+/// True when nothing in the turn tree is in flight (no open model round, no unfinished tool call) and
+/// its newest progress event is older than the product's idle limit. An open round is bounded by the
+/// product's own idle timer, and a long round persists no event until its first visible delta.
+fn stalled(data: &Path, id: &str) -> Result<bool, HarnessError> {
+    let db = butler_platform::sqlite::open_with_flags(
+        data.join("agent-runtime/btcc.sqlite"),
+        rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY,
+    )
+    .map_err(|e| butler_e2e::e2e::harness_error(e.to_string()))?;
+    let (open, latest) = db
+        .query_row(
+            &format!(
+                "{TURN_TREE}SELECT \
+                 EXISTS(SELECT 1 FROM btcc_guided_tool_calls WHERE turn_id IN tree AND finished_at IS NULL) \
+                 OR EXISTS(SELECT 1 FROM tree WHERE (SELECT e.event_type FROM btcc_model_route_events e \
+                 WHERE e.turn_id = tree.turn_id ORDER BY e.created_at DESC, e.rowid DESC LIMIT 1) \
+                 = 'model.attempt.started'), \
+                 (SELECT MAX(created_at) FROM btcc_progress_events WHERE turn_id IN tree)"
+            ),
+            [id],
+            |r| Ok((r.get::<_, bool>(0)?, r.get::<_, Option<String>>(1)?)),
+        )
+        .map_err(|e| butler_e2e::e2e::harness_error(e.to_string()))?;
+    let idle = latest
+        .and_then(|at| chrono::DateTime::parse_from_rfc3339(&at).ok())
+        .and_then(|at| (chrono::Utc::now() - at.to_utc()).to_std().ok());
+    Ok(!open && idle.is_some_and(|idle| idle > IDLE_LIMIT))
+}
+
 /// Where a timed-out turn stood: each turn of the main and steward sessions with its
 /// latest model-route event, unfinished tool calls, and the steward's last accepted response.
 fn timeout_evidence(data: &Path, id: &str) -> Result<String, HarnessError> {
@@ -388,7 +426,13 @@ const TURN_TREE: &str = "WITH RECURSIVE tree(turn_id) AS ( \
 
 /// Match entry names across successful result strings of the turn and the turns it delegated,
 /// including paged results.
-fn observed_entries(data: &Path, id: &str, before: &Snapshot) -> Result<usize, HarnessError> {
+/// A folder also counts when an untruncated walk of the folder visited every subfolder.
+fn observed_entries(
+    data: &Path,
+    id: &str,
+    downloads: &Path,
+    before: &Snapshot,
+) -> Result<usize, HarnessError> {
     let db = butler_platform::sqlite::open_with_flags(
         data.join("agent-runtime/btcc.sqlite"),
         rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY,
@@ -406,15 +450,31 @@ fn observed_entries(data: &Path, id: &str, before: &Snapshot) -> Result<usize, H
             results.push(serde_json::from_str::<Value>(&result)?);
         }
     }
+    // list_files names regular files only; an untruncated walk of the folder that visited every
+    // subfolder (dirs_visited counts the root) has seen inside the folders it did not name.
+    let folders = before.values().filter(|v| v.0).count();
+    let folder = downloads.to_string_lossy().replace('\\', "/");
+    let walked = results.iter().any(|result| {
+        result["root"]
+            .as_str()
+            .is_some_and(|root| root.replace('\\', "/") == folder)
+            && result["truncated"] == false
+            && result["dirs_visited"]
+                .as_u64()
+                .and_then(|dirs| usize::try_from(dirs).ok())
+                .is_some_and(|dirs| dirs > folders)
+    });
     let mut observed = 0;
-    for path in before.keys() {
+    for (path, (is_dir, _, _)) in before {
         let name = path
             .file_name()
             .and_then(|name| name.to_str())
             .ok_or_else(|| {
                 butler_e2e::e2e::harness_error("Downloads entry name is not valid UTF-8")
             })?;
-        observed += usize::from(results.iter().any(|result| contains_name(result, name)));
+        observed += usize::from(
+            (*is_dir && walked) || results.iter().any(|result| contains_name(result, name)),
+        );
     }
     Ok(observed)
 }
