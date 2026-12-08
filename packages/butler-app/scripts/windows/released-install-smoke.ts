@@ -3,7 +3,7 @@ import { relaunchInstalledAppForDebugging } from "./installed-app-debug.ts";
 import { strict as assert } from "node:assert";
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { electronPage, type ElectronPage } from "../../../../tests/support/electron-page-cdp.ts";
@@ -57,6 +57,11 @@ try {
   assert.equal(powershell("Test-Path 'HKCU:\\Software\\Classes\\butler'", env), "False");
   for (const folder of [env.HOME, data, env.LOCALAPPDATA, env.APPDATA, dirname(shortcuts[1]!)]) mkdirSync(folder, { recursive: true });
   writeFileSync(join(data, "sentinel.txt"), "released data retained\n");
+  // Pre-arm the schedule because a fresh data root does not catch up (274b408ef4).
+  const scheduler = join(data, "state/scheduler");
+  const cycle = join(scheduler, "consolidation-cycle.json");
+  mkdirSync(scheduler, { recursive: true });
+  writeFileSync(cycle, JSON.stringify({ armedAtMs: started - 86_400_000 }));
   // Setup's auto-launched App runs the day's scheduled cycle before the smoke connects; a briefing
   // needs both a model and a reasoning effort then (the later updateSettings uses the same values).
   writeFileSync(join(data, "butler.config.json"), JSON.stringify({ user: { name: "E2E", language: "en" },
@@ -67,10 +72,26 @@ try {
     status: "complete", gateway: "any", fields: {}, skipped_fields: [], created_at: now, updated_at: now, completed_at: now }));
   run(installer, []);
   await waitFor(() => existsSync(updater), "released one-click install");
+  // This wait relies on pre-arming because a fresh data root does not catch up (274b408ef4).
   // The auto-launched App runs the day's scheduled cycle (the briefing under test) at startup;
   // let it record that run before the debug relaunch quits it.
-  await waitFor(() => Date.parse(readJson(join(data, "state/scheduler/consolidation-cycle.json"))?.lastRunAt) >= started,
-    "auto-launched scheduled cycle recorded");
+  try {
+    await waitFor(() => Date.parse(readJson(cycle)?.lastRunAt) >= started, "auto-launched scheduled cycle recorded");
+  } catch (error) {
+    try {
+      for (const entry of readdirSync(scheduler, { withFileTypes: true })) {
+        if (!entry.isFile() || !entry.name.endsWith(".json")) continue;
+        try {
+          console.error(`${entry.name}: ${readFileSync(join(scheduler, entry.name), "utf8")}`);
+        } catch (readError) {
+          console.error(`Could not read ${entry.name}:`, readError);
+        }
+      }
+    } catch (listError) {
+      console.error(`Could not list ${scheduler}:`, listError);
+    }
+    throw error;
+  }
   await relaunchInstalledAppForDebugging(join(installed, "Butler.exe"), debugPort, env, owned);
   page = await electronPage(debugPort);
   assert.equal((await bridge(page, "getAppInfo")).version, version);
