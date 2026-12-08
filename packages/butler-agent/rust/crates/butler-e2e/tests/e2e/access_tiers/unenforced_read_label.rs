@@ -56,6 +56,7 @@ async fn steward_read_labelled_move_asks_as_change_without_read_sandbox() -> Res
         "{card}"
     );
     assert!(card["approval"]["command_access"].is_null(), "{card}");
+    assert_eq!(card["approval"]["operation"]["access"], "change", "{card}");
     let db = rusqlite::Connection::open(s.sandbox.data.join("agent-runtime/btcc.sqlite"))?;
     let folder: String = db.query_row(
         "SELECT workspace_path FROM btcc_authority_requests WHERE request_ref=?1",
