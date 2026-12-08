@@ -185,7 +185,7 @@ def publish(script, target):
         reference = f'{ci_oci.REGISTRY}/native-deps:{target}-{fingerprint}'
         ci_oci.push(reference, [archive])
         # Verify the registry's stored blob, not just the local upload descriptor.
-        entry = release(fingerprint, target, anonymous=False)
+        entry = dict(reference=reference.rsplit(':', 1)[0], digest=ci_oci.digest(archive), size=archive.stat().st_size)
         ci_oci.fetch(entry, Path(temporary) / 'verified.zip', anonymous=False)
         print(f'Published verified {reference}')
 
