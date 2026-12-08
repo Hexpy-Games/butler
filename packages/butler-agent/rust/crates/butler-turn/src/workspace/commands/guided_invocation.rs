@@ -105,9 +105,16 @@ pub(super) fn invocation(
     let shell = if input.access == GuidedAccess::ProjectWrite {
         project_write_shell(input, cwd, &environment, secrets)
     } else if input.access == GuidedAccess::ContainedObservation {
-        let roots: Vec<_> = std::iter::once(input.workspace_root.as_path())
+        let mut roots: Vec<_> = std::iter::once(input.workspace_root.as_path())
             .chain(input.allowed_folders.iter().map(PathBuf::as_path))
             .collect();
+        if let Some(index) = roots
+            .iter()
+            .position(|root| butler_platform::secure_fs::path_is_within(cwd, root))
+        {
+            let root = roots.remove(index);
+            roots.insert(0, root);
+        }
         command_sandbox::login_shell_contained(&input.command, &environment, &[], &roots)
     } else if input.access == GuidedAccess::SecretReadsDenied {
         command_sandbox::login_shell(&input.command, access, &environment)

@@ -1,7 +1,7 @@
-//! Model-facing feedback for Linux kernel denials, never a user notice.
+//! Model-facing feedback for contained-read failures, never a user notice.
 
-/// Adds cautious feedback to Linux permission failures. Stderr alone cannot
-/// distinguish a sandbox denial from DAC, another LSM, or application output.
+/// Adds cautious feedback to failed contained reads.
+/// Stderr alone cannot distinguish a sandbox denial from DAC, another LSM, or application output.
 /// Call only for failed commands actually run with read-only access.
 pub fn sandbox_denial(stderr: &str) -> Option<(&'static str, &'static str)> {
     #[cfg(target_os = "linux")]
@@ -23,7 +23,16 @@ pub fn sandbox_denial(stderr: &str) -> Option<(&'static str, &'static str)> {
             "This command may have been denied by the sandbox. Check the requested operation, paths and ordinary filesystem permissions. Only if it needs writes or network access, request approval with state_effect \"mutation\" or \"remote_observation\", respectively.",
         ))
     }
-    #[cfg(not(target_os = "linux"))]
+    #[cfg(windows)]
+    {
+        // Localized Windows errors carry no stable signature; every failed contained read gets the hint.
+        let _ = stderr;
+        Some((
+            "possible",
+            "This command ran contained to the project and allowed folders: no writes, no network, and other folders are unreadable. If it must read elsewhere, run it again with state_effect \"mutation\" and sandbox \"none\"; the user will be asked.",
+        ))
+    }
+    #[cfg(not(any(target_os = "linux", windows)))]
     {
         let _ = stderr;
         None

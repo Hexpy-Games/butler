@@ -27,10 +27,14 @@ pub(in crate::command_sandbox) fn probe() -> SandboxCapabilities {
         .and_then(|out| String::from_utf8(out.stdout).ok());
     match reason.as_deref().map(str::trim) {
         Some("partial") => SandboxCapabilities {
+            read_only: Level::Enforced,
+            private_reads: Level::Partial(
+                "credential roots and project secrets are denied; the registry and Windows system paths stay readable",
+            ),
             project_write: Level::Partial("new secret names are swept after the run"),
             network_deny: Level::Enforced,
             process_scoping: Level::Unavailable("Windows non-file channels are not qualified"),
-            ..unavailable("Windows observations are not contained")
+            ..unavailable("Windows write protection is not available")
         },
         Some("mxc_disabled") => unavailable("mxc_disabled"),
         Some("mxc_api_missing") => unavailable("mxc_api_missing"),
