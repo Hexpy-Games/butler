@@ -179,10 +179,7 @@ async fn allowed_folder_is_in_scope() -> Result<(), HarnessError> {
     std::fs::write(work.join("a.txt"), "allowed-folder-marker")?;
     std::fs::write(work.join(".env"), "private-marker")?;
     let s = setup.start().await?;
-    for path in [
-        "~".to_owned(),
-        s.sandbox.data.to_string_lossy().into_owned(),
-    ] {
+    for path in std::iter::once(s.sandbox.data.to_string_lossy().into_owned()) {
         let refused = s.gw.post("/allowed-folders", json!({"path":path})).await?;
         assert_eq!(refused.status, 400, "{}", refused.text);
         assert!(

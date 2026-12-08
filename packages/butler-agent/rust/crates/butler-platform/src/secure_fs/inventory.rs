@@ -83,6 +83,9 @@ impl SecretInventory {
             data,
             &[
                 "HOME",
+                "USERPROFILE",
+                "APPDATA",
+                "LOCALAPPDATA",
                 "CODEX_HOME",
                 "CODEX_AUTH_JSON",
                 "BUTLER_CHATGPT_AUTH_DIR",

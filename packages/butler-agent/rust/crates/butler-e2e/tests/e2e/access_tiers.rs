@@ -7,6 +7,7 @@ mod auto;
 mod composer_mode;
 mod credential_stores;
 mod deny_fail_closed;
+mod home_folder;
 mod link_targets;
 mod read_only_no_sandbox;
 pub(super) use authority::{approve, assert_counts, delivered, paused};

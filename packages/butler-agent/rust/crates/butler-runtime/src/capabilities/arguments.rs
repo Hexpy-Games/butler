@@ -4,7 +4,7 @@ use std::path::{Path, PathBuf};
 use serde_json::{Map, Value};
 
 use super::{CapabilityError, CapabilityInvocation};
-use butler_turn::workspace::MutationContext;
+use butler_turn::workspace::{MutationContext, WalkProtection};
 
 pub(super) fn parse(call: &Value) -> Result<Cow<'_, Map<String, Value>>, (&'static str, String)> {
     let raw = ["arguments", "input", "args"]
@@ -184,6 +184,15 @@ pub(super) fn read_protected_roots(input: &CapabilityInvocation<'_>) -> Vec<Path
         roots.push(root.to_path_buf());
     }
     roots
+}
+
+/// What a listing walk skips: [`read_protected_roots`], credential stores and
+/// Butler's data (resolved on the blocking worker).
+pub(super) fn walk_protection(input: &CapabilityInvocation<'_>) -> WalkProtection {
+    WalkProtection {
+        roots: read_protected_roots(input),
+        butler_data: input.butler_data.to_path_buf(),
+    }
 }
 
 pub(super) fn read_context(input: &CapabilityInvocation<'_>, root: PathBuf) -> MutationContext {
