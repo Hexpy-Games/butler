@@ -7,6 +7,7 @@ import { tmpdir } from "node:os";
 import type { Page } from "playwright";
 import { createNativeAppServer, type NativeAppServerHandle } from "../support/native-app-server";
 import { launchSmokeBrowser } from "../support/smoke-browser";
+import { seedOrderPlan, requestOrder, waitOrder, stopOrderTurn, readOrder, orderItems } from "../support/session-order-fixtures.ts";
 import { getAppCopy } from "../../packages/butler-app/client/ui/src/app/copy";
 import type { ArchiveListView, SessionView } from "../../packages/butler-app/client/ui/src/app/types";
 import { LEGACY_FIRST_RUN_STORAGE_KEY, legacyFirstRunCompleteRecord } from "../../packages/butler-app/client/ui/src/app/onboarding";
@@ -161,5 +162,49 @@ async function capture(width: number, theme: "light" | "dark") {
     assert.equal(await page.getByText(copy.clearChat.failed, { exact: true }).count(), 0);
   } finally { await browser.close(); await server.stop(); rmSync(dir, { recursive: true, force: true }); }
 }
+async function clearDropsSessionInfo() {
+  if (before) return;
+  const dir = mkdtempSync(join(tmpdir(), "butler-general-clear-info-"));
+  let release!: () => void;
+  const gate = new Promise<void>(done => { release = done; });
+  const server = await createNativeAppServer({ butlerData: join(dir, "data"),
+    uiRoot: resolve(process.env.BUTLER_CLEAR_CHAT_BEFORE_UI ?? "packages/butler-app/client/ui/dist"),
+    config: { user: { name: "Smoke", language: "ko" } },
+    stubTextStream: async function* () { yield "확인하고 있습니다."; await gate; },
+  });
+  const browser = await launchSmokeBrowser();
+  try {
+    await server.api("/settings", { method: "PATCH", body: JSON.stringify({ language: "ko", appearance_theme: "light" }) });
+    const { plan } = await seedOrderPlan(server);
+    await requestOrder(server, "general", { op: "plan_run", plan_id: plan.id });
+    await waitOrder(server, "general", v => v.counts.running === 1);
+    await stopOrderTurn(server, "general");
+    await waitOrder(server, "general", v => v.counts.failed === 1 && v.counts.held > 0);
+
+    const page = await browser.newPage({ viewport: { width: 1280, height: 900 }, colorScheme: "light" });
+    await server.signIn(page);
+    await desktopBridge(page, server);
+    await page.addInitScript(({ key, value }) => localStorage.setItem(key, JSON.stringify(value)), {
+      key: LEGACY_FIRST_RUN_STORAGE_KEY, value: legacyFirstRunCompleteRecord(),
+    });
+    await page.goto(server.url);
+    const row = await sidebar(page);
+    await row.locator('[data-test-class~="tree-row"]').first().click();
+
+    await page.locator('[data-test-class="session-info-toggle"]').click();
+    await page.getByRole("complementary", { name: copy.sessionInfo.title, exact: true }).waitFor();
+    await page.locator('[data-session-section="order"]').waitFor({ state: "visible" });
+
+    await rowMenu(page);
+    await page.getByRole("menuitem", { name: copy.clearChat.title, exact: true }).click();
+    const dialog = page.getByRole("dialog");
+    await page.evaluate("window.installClearSmokePreload()");
+    await dialog.getByRole("button", { name: copy.clearChat.clear, exact: true }).click();
+    await dialog.waitFor({ state: "hidden" });
+    await page.locator('[data-session-section="order"]').waitFor({ state: "detached" });
+    assert.equal(orderItems(await readOrder(server, "general")).length, 0);
+  } finally { release(); await browser.close(); await server.stop(); rmSync(dir, { recursive: true, force: true }); }
+}
 for (const width of captureCells([1280, 375])) for (const theme of captureCells(["light", "dark"] as const)) await capture(width, theme);
+await clearDropsSessionInfo();
 console.log(JSON.stringify({ ok: true, before, screenshots: saved }));
