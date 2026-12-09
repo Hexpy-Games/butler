@@ -58,7 +58,7 @@ export function McpProposal({ proposal, kind, reload }: {
       setBusy(false);
     }
   };
-  const actions = <ButtonContainer size="default" justify="end">
+  const actions = <ButtonContainer size="default" justify="end" grow>
     <Button variant="ghost" disabled={busy} onClick={() => void resolve("declined")}>{copy.deny}</Button>
     <Button disabled={busy} onClick={() => void resolve("accepted")}>{copy.apply}</Button>
   </ButtonContainer>;
