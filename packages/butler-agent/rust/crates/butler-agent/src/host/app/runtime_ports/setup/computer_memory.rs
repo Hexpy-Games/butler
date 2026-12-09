@@ -61,11 +61,21 @@ impl ComputerMemory {
             .collect();
         let data = self.data.clone();
         let settings = tokio::task::spawn_blocking(move || {
-            let config = butler_core::configuration::read_json_object(&data.join("butler.config.json"))
-                .unwrap_or_default();
-            let language = |field| config.pointer(field).and_then(Value::as_str).map(str::to_owned);
-            let text = |path| std::fs::read(data.join(path)).ok()
-                .map(|bytes| String::from_utf8_lossy(&bytes).into_owned());
+            let config =
+                butler_core::configuration::read_json_object(&data.join("butler.config.json"))
+                    .unwrap_or_default();
+            let language = |field| {
+                config
+                    .pointer(field)
+                    .and_then(Value::as_str)
+                    .map(str::to_owned)
+            };
+            let text = |path| {
+                let bytes = std::fs::read(data.join(path)).ok()?;
+                let text = String::from_utf8_lossy(&bytes);
+                let text = butler_core::public_text::trim_js_whitespace(&text);
+                (!text.is_empty()).then(|| text.to_owned())
+            };
             MainSettings {
                 response_language: language("/user/responseLanguage"),
                 interface_language: language("/user/language"),

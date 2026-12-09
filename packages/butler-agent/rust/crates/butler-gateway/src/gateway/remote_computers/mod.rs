@@ -485,5 +485,12 @@ async fn record_completed_sign_in(
         })
         .await?;
     }
-    model_sync::sync(setup, root, &computer, cancel).await
+    if let Err(error) = model_sync::sync(setup, root, &computer, cancel).await {
+        let error = match &error {
+            HttpError::Public { code, .. } => code.as_str(),
+            _ => "internal_error",
+        };
+        butler_core::diagnostic!("[remote-model] sync failed: {error}");
+    }
+    Ok(())
 }

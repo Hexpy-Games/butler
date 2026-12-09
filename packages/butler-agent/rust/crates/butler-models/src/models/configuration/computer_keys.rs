@@ -1,4 +1,4 @@
-//! Computer identities use the model key store selected when the computer first connects.
+//! Computer identity storage and model keys available for sync.
 use super::credential_admin::{ComputerModel, CredentialError, users};
 use super::mutations::normalized_registered;
 use super::secret_store::CredentialStoreError;

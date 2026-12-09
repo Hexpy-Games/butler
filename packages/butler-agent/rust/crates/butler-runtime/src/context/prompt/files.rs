@@ -44,9 +44,6 @@ pub(super) fn prompt_config(data_root: &Path, main: Option<&MainSettings>) -> Co
             ("language", &main.interface_language),
         ] {
             if let Some(value) = value {
-                if !config.is_object() {
-                    config = Value::Object(Map::new());
-                }
                 if !config["user"].is_object() {
                     config["user"] = Value::Object(Map::new());
                 }
@@ -61,9 +58,8 @@ pub(super) fn prompt_persona(
     data_root: &Path,
     main: Option<&MainSettings>,
 ) -> ContextResult<Option<String>> {
-    if let Some(text) = main.and_then(|main| main.persona.as_deref()) {
-        let text = butler_core::public_text::trim_js_whitespace(text);
-        return Ok((!text.is_empty()).then(|| text.to_owned()));
+    if let Some(text) = main.and_then(|main| main.persona.clone()) {
+        return Ok(Some(text));
     }
     active_persona(data_root)
 }
@@ -72,11 +68,8 @@ pub(super) fn prompt_eol(
     paths: &PromptPaths,
     main: Option<&MainSettings>,
 ) -> ContextResult<Option<String>> {
-    if let Some(text) = main.and_then(|main| main.eol.as_deref()) {
-        let text = butler_core::public_text::trim_js_whitespace(text);
-        if !text.is_empty() {
-            return Ok(Some(text.to_owned()));
-        }
+    if let Some(text) = main.and_then(|main| main.eol.clone()) {
+        return Ok(Some(text));
     }
     match read_text_if_exists(&paths.data_root.join("eol.md"))? {
         Some(content) => Ok(Some(content)),

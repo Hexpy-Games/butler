@@ -101,24 +101,23 @@ async fn plan(
             keys: Vec::new(),
         },
     };
-    if let (
-        ModelSource::Key(_),
-        ComputerModel::Key {
-            credential_id,
-            model,
-        },
-    ) = (source, &mut plan.model)
-    {
+    if let (ModelSource::Key(_), ComputerModel::Key { credential_id, .. }) = (source, &plan.model) {
         plan.keys.retain(|key| key.credential_id == *credential_id);
-        // A synthesized routine model is not part of the key's registered models.
-        let mut registered = plan.keys.iter().flat_map(|key| &key.models);
-        if model.as_ref().is_none_or(|model| {
-            !registered
-                .clone()
-                .any(|entry| entry.model_ref == model.model_ref)
-        }) {
-            *model = registered.next().cloned().map(Box::new);
-        }
+    }
+    if let ComputerModel::Key {
+        credential_id,
+        model: Some(model),
+    } = &plan.model
+        && let Some(key) = plan
+            .keys
+            .iter_mut()
+            .find(|key| key.credential_id == *credential_id)
+        && !key
+            .models
+            .iter()
+            .any(|entry| entry.model_ref == model.model_ref)
+    {
+        key.models.push(model.as_ref().clone());
     }
     Ok(plan)
 }
@@ -250,9 +249,9 @@ pub(super) async fn sync(
     if let Ok((models, signed_in, remote_default)) = available {
         let mut applied = false;
         if let Some(desired) = &desired
-            && models.iter().any(|entry| entry.model_ref == *desired)
+            && let Some(option) = models.iter().find(|entry| entry.model_ref == *desired)
         {
-            applied = model_state::apply(computer, desired, cancel).await.is_ok();
+            applied = model_state::apply(computer, option, cancel).await.is_ok();
             failed |= !applied;
         }
         model.model_state = model_state::state(

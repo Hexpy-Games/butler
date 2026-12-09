@@ -15,8 +15,11 @@ pub(super) enum ModelState {
 #[derive(Clone, Deserialize, Serialize)]
 pub(super) struct ModelOption {
     pub model_ref: String,
+    #[serde(default)]
     display_name: String,
     auth_type: ProviderAuthMethod,
+    #[serde(skip)]
+    needs_registration: bool,
 }
 
 #[derive(Clone, Default, Deserialize, Serialize)]
@@ -72,34 +75,38 @@ pub(super) async fn available(
         && !models
             .iter()
             .any(|entry| entry.auth_type == ProviderAuthMethod::ChatGptOauth)
-        && let Some(provider) =
-            catalog["providers"]
-                .as_array()
-                .into_iter()
-                .flatten()
-                .find(|entry| {
-                    entry["auth_methods"].as_array().is_some_and(|methods| {
-                        methods.iter().any(|method| method == "chatgpt_oauth")
-                    })
-                })
+        && let Some(provider) = catalog["providers"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .find(|entry| entry["provider_id"] == "openai" || entry["id"] == "openai")
     {
-        for entry in provider["models"].as_array().ok_or(HttpError::Internal)? {
+        for slug in provider["chatgpt_plan_models"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(serde_json::Value::as_str)
+        {
+            let model_ref = format!("openai/{slug}");
             if registered
                 .iter()
-                .any(|model| model["model_ref"] == entry["model_ref"])
+                .any(|model| model["model_ref"] == model_ref.as_str())
             {
                 continue;
             }
+            let display_name = provider["models"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .find(|model| model["model_ref"] == model_ref.as_str())
+                .and_then(|model| model["display_name"].as_str())
+                .unwrap_or(slug)
+                .to_owned();
             models.push(ModelOption {
-                model_ref: entry["model_ref"]
-                    .as_str()
-                    .ok_or(HttpError::Internal)?
-                    .to_owned(),
-                display_name: entry["display_name"]
-                    .as_str()
-                    .ok_or(HttpError::Internal)?
-                    .to_owned(),
+                model_ref,
+                display_name,
                 auth_type: ProviderAuthMethod::ChatGptOauth,
+                needs_registration: true,
             });
         }
     }
@@ -111,10 +118,31 @@ pub(super) async fn available(
 
 pub(super) async fn apply(
     computer: &Computer,
-    desired: &str,
+    desired: &ModelOption,
     cancel: CancellationToken,
 ) -> Result<(), HttpError> {
-    let body = serde_json::json!({"model": desired});
+    if desired.needs_registration {
+        let slug = desired
+            .model_ref
+            .strip_prefix("openai/")
+            .ok_or(HttpError::Internal)?;
+        let body = serde_json::json!({
+            "provider_id": "openai",
+            "model_id": slug,
+            "auth_type": "chatgpt_oauth",
+        });
+        relay::data(
+            relay::request(
+                computer,
+                "POST",
+                "/model-catalog/registered-models",
+                body.to_string().into_bytes(),
+                cancel.clone(),
+            )
+            .await?,
+        )?;
+    }
+    let body = serde_json::json!({"model": desired.model_ref});
     relay::request(
         computer,
         "PATCH",
