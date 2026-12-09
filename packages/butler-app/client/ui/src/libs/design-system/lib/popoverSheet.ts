@@ -73,12 +73,13 @@ function subscribeInsets(onChange: () => void) {
 export function useSheetCollisionPadding(sheet: boolean) {
   const current = useSyncExternalStore(subscribeInsets, () => insets, () => NO_INSETS);
   return useMemo(() => {
-    if (!sheet) return floatingContentCollisionPadding;
+    const padding = floatingContentCollisionPadding();
+    if (!sheet) return padding;
     return {
-      top: floatingContentCollisionPadding.top,
-      left: floatingContentCollisionPadding.left + current.left,
-      right: floatingContentCollisionPadding.right + current.right,
-      bottom: floatingContentCollisionPadding.bottom + current.bottom,
+      top: padding.top,
+      left: padding.left + current.left,
+      right: padding.right + current.right,
+      bottom: padding.bottom + current.bottom,
     };
   }, [sheet, current]);
 }

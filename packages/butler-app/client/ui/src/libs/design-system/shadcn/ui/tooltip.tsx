@@ -14,7 +14,7 @@ import {
   useState,
 } from "react";
 import { createPortal } from "react-dom";
-import { TITLEBAR_SAFE_AREA_TOP_PX } from "../../lib/floatingConstraints";
+import { overlaySafeTopPx } from "../../lib/floatingConstraints";
 import { tintedGlassSurfaceClassName } from "../../components/TintedGlass";
 import { usePresence } from "../../components/Presence";
 import styles from "./tooltip.module.css";
@@ -105,7 +105,7 @@ export function Tooltip({
         width: window.innerWidth,
         height: window.innerHeight,
         padding: TOOLTIP_VIEWPORT_PADDING_PX,
-        safeTop: TITLEBAR_SAFE_AREA_TOP_PX,
+        safeTop: overlaySafeTopPx(),
         offset: TOOLTIP_OFFSET,
       },
     );
