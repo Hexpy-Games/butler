@@ -3,6 +3,7 @@
 
 mod acp;
 mod claude;
+mod claude_launch;
 mod claude_tools;
 mod dialect;
 mod handler;
@@ -185,6 +186,7 @@ impl ExternalAgentLoop {
                 butler_session_id: &input.turn.session_id,
                 stored_session_id,
             },
+            pending_suspension: None,
         };
         let Some(outcome) = run.dialect.run(launch, &mut context).await? else {
             return finish_runtime_failure(

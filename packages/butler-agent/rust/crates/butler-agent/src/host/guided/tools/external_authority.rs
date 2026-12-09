@@ -39,60 +39,64 @@ pub(super) async fn admit(
     call: &ModelRoundToolCall,
 ) -> Result<Option<String>, BtccError> {
     owner.same_turn(invocation)?;
-    permission_mode::in_access(owner, invocation, async {
-        let kind = access::gated_kind(owner, call)
-            .await
-            .map_err(|ToolExecutionError::Integrity(error)| error)?;
-        let args = Value::Object(call.arguments.clone());
-        let classified = access::decision_for_kind(owner, call, &args, kind).await?;
-        let honor_standing = classified.decision != AccessDecision::Ask(GrantUse::Ignore);
-        let input = match attention_facts(owner, call, Some(&classified)).await {
-            Ok(facts) => build_admission_input(
-                owner,
-                AdmissionFields {
-                    call,
-                    occurrence: &call.id,
-                    work_id: &facts.work_id,
-                    plan_revision_id: "",
-                    action_key: format!("operation:{}", call.id),
-                    capability: facts.capability,
-                    target: facts.target,
-                    normalized_input: facts.input,
-                    honor_standing_permission: honor_standing,
-                    unsandboxed: classified.unsandboxed,
-                },
-            ),
-            Err(PrepareError::Failed(error)) => return Err(error),
-            Err(PrepareError::NoAdapter)
-                if matches!(
-                    kind,
-                    CapabilityKind::FileRead | CapabilityKind::WebRequest { .. }
-                ) =>
-            {
-                let normalized = if kind == CapabilityKind::FileRead {
-                    file_observation::normalized(owner, call)
-                        .map_err(|ToolExecutionError::Integrity(error)| error)?
-                } else {
-                    args
-                };
-                file_observation::admission_input(
-                    owner,
-                    call,
-                    &call.id,
-                    &normalized,
-                    classified.unsandboxed,
-                )
-            }
-            Err(PrepareError::NoAdapter) => {
-                direct_approval::admission_input(owner, call, &call.id, args)
-            }
-        };
-        admit_outcome(
-            attention::admit(owner, input)
+    permission_mode::in_access(
+        owner,
+        invocation,
+        Box::pin(async {
+            let kind = access::gated_kind(owner, call)
                 .await
-                .map_err(BtccError::from)?,
-        )
-    })
+                .map_err(|ToolExecutionError::Integrity(error)| error)?;
+            let args = Value::Object(call.arguments.clone());
+            let classified = access::decision_for_kind(owner, call, &args, kind).await?;
+            let honor_standing = classified.decision != AccessDecision::Ask(GrantUse::Ignore);
+            let input = match attention_facts(owner, call, Some(&classified)).await {
+                Ok(facts) => build_admission_input(
+                    owner,
+                    AdmissionFields {
+                        call,
+                        occurrence: &call.id,
+                        work_id: &facts.work_id,
+                        plan_revision_id: "",
+                        action_key: format!("operation:{}", call.id),
+                        capability: facts.capability,
+                        target: facts.target,
+                        normalized_input: facts.input,
+                        honor_standing_permission: honor_standing,
+                        unsandboxed: classified.unsandboxed,
+                    },
+                ),
+                Err(PrepareError::Failed(error)) => return Err(error),
+                Err(PrepareError::NoAdapter)
+                    if matches!(
+                        kind,
+                        CapabilityKind::FileRead | CapabilityKind::WebRequest { .. }
+                    ) =>
+                {
+                    let normalized = if kind == CapabilityKind::FileRead {
+                        file_observation::normalized(owner, call)
+                            .map_err(|ToolExecutionError::Integrity(error)| error)?
+                    } else {
+                        args
+                    };
+                    file_observation::admission_input(
+                        owner,
+                        call,
+                        &call.id,
+                        &normalized,
+                        classified.unsandboxed,
+                    )
+                }
+                Err(PrepareError::NoAdapter) => {
+                    direct_approval::admission_input(owner, call, &call.id, args)
+                }
+            };
+            admit_outcome(
+                attention::admit(owner, input)
+                    .await
+                    .map_err(BtccError::from)?,
+            )
+        }),
+    )
     .await?
 }
 

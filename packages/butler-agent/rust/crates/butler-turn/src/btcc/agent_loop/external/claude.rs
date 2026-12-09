@@ -1,7 +1,6 @@
 //! Claude CLI (`claude -p --input-format stream-json --output-format stream-json`) external runner.
 
 use std::collections::HashMap;
-use std::path::{Path, PathBuf};
 use std::process::Stdio;
 use std::time::Duration;
 
@@ -12,19 +11,15 @@ use tokio_util::sync::CancellationToken;
 
 use crate::btcc::{AgentLoopError, AgentLoopProgress, BtccCode, BtccError};
 
+use super::super::continuation::AuthorityLoopContinuation;
 use super::super::ports::propagated;
+use super::claude_launch::{ClaudeSessionFiles, build_args, write_instructions};
 use super::shared::{
     ExternalContext, ExternalLaunchConfig, ExternalToolHandler, LoopStep, PromptOutcome,
     SessionRefStore, StreamAccumulator, emit_event, io_err, next_child_event,
-    sanitize_session_segment,
 };
 
 const RESULT_EXIT_GRACE: Duration = Duration::from_secs(5);
-
-struct ClaudeSessionFiles {
-    session_dir: PathBuf,
-    instructions_path: PathBuf,
-}
 
 enum ClaudeTerminal {
     Answer(String),
@@ -136,13 +131,12 @@ impl ClaudeClient {
                     )));
                 }
                 LoopStep::Suspended(continuation) => {
-                    self.kill().await;
-                    stream.discard(context.progress).await;
-                    self.fail_pending_builtins(context.progress, "Stopped: waiting for approval")
-                        .await;
-                    return Ok(PromptOutcome::Suspend(continuation));
+                    return Ok(self.suspend(continuation, &stream, context.progress).await);
                 }
                 LoopStep::Line(None) => {
+                    if let Some(continuation) = context.take_pending_suspension() {
+                        return Ok(self.suspend(continuation, &stream, context.progress).await);
+                    }
                     stream.discard(context.progress).await;
                     self.fail_pending_builtins(
                         context.progress,
@@ -167,6 +161,9 @@ impl ClaudeClient {
                         )
                         .await?
                     {
+                        if let Some(continuation) = context.take_pending_suspension() {
+                            return Ok(self.suspend(continuation, &stream, context.progress).await);
+                        }
                         return self
                             .finish_terminal(
                                 terminal,
@@ -179,6 +176,19 @@ impl ClaudeClient {
                 }
             }
         }
+    }
+
+    async fn suspend(
+        &mut self,
+        continuation: Box<AuthorityLoopContinuation>,
+        stream: &StreamAccumulator,
+        progress: &dyn AgentLoopProgress,
+    ) -> PromptOutcome {
+        self.kill().await;
+        stream.discard(progress).await;
+        self.fail_pending_builtins(progress, "Stopped: waiting for approval")
+            .await;
+        PromptOutcome::Suspend(continuation)
     }
 
     async fn finish_terminal(
@@ -368,96 +378,6 @@ impl ClaudeClient {
         let _ = self.child.start_kill();
         let _ = self.child.wait().await;
     }
-}
-
-fn build_args(launch: &ExternalLaunchConfig, instructions_path: &Path) -> Vec<String> {
-    let base = launch.gateway_base_url.trim_end_matches('/');
-    let mcp_config = json!({
-        "mcpServers": {
-            "butler": {
-                "type": "http",
-                "url": format!("{base}/mcp/turn/{}", launch.turn_id),
-                "headers": {
-                    "Authorization": "Bearer ${BUTLER_TURN_TOKEN}"
-                }
-            }
-        }
-    })
-    .to_string();
-    let settings = json!({
-        "hooks": {
-            "PreToolUse": [{
-                "matcher": "*",
-                "hooks": [{
-                    "type": "http",
-                    "url": format!("{base}/mcp/turn-hook/{}", launch.turn_id),
-                    "timeout": 600,
-                    "headers": {
-                        "Authorization": "Bearer $BUTLER_TURN_TOKEN"
-                    },
-                    "allowedEnvVars": ["BUTLER_TURN_TOKEN"]
-                }]
-            }]
-        }
-    })
-    .to_string();
-    let model_id = launch
-        .model
-        .strip_prefix("claude-subscription/")
-        .unwrap_or(&launch.model)
-        .to_owned();
-    let mut args = vec![
-        "-p".into(),
-        "--input-format".into(),
-        "stream-json".into(),
-        "--output-format".into(),
-        "stream-json".into(),
-        "--verbose".into(),
-        "--append-system-prompt-file".into(),
-        instructions_path.to_string_lossy().into_owned(),
-        "--mcp-config".into(),
-        mcp_config,
-        "--strict-mcp-config".into(),
-        "--permission-mode".into(),
-        "default".into(),
-        "--permission-prompt-tool".into(),
-        "mcp__butler__permission".into(),
-        "--settings".into(),
-        settings,
-        "--model".into(),
-        model_id,
-    ];
-    if let Some(resume_id) = &launch.stored_session_id {
-        args.push("--resume".into());
-        args.push(resume_id.clone());
-    }
-    args
-}
-
-async fn write_instructions(
-    data_root: &Path,
-    session_id: &str,
-    instructions: Option<&str>,
-) -> Result<ClaudeSessionFiles, BtccError> {
-    let folder = sanitize_session_segment(session_id);
-    let session_dir = data_root.join("external").join("claude").join(folder);
-    tokio::fs::create_dir_all(&session_dir)
-        .await
-        .map_err(|error| BtccError::relay("external_agent_dir_failed", error.to_string(), error))?;
-    let instructions_path = session_dir.join("instructions.md");
-    tokio::fs::write(&instructions_path, instructions.unwrap_or_default())
-        .await
-        .map_err(|error| {
-            BtccError::relay(
-                "external_agent_prompt_write_failed",
-                error.to_string(),
-                error,
-            )
-        })?;
-    Ok(ClaudeSessionFiles {
-        session_dir,
-        instructions_path,
-    })
 }
 
 fn content_blocks(message: &Value) -> Option<&[Value]> {

@@ -17,16 +17,12 @@ use super::super::continuation::AuthorityLoopContinuation;
 use super::super::ports::propagated;
 use super::registry::ToolRequest;
 
-pub(super) enum ToolDispatchOutcome {
-    Continue,
-    Suspend(Box<AuthorityLoopContinuation>),
-}
-
 pub(super) trait ExternalToolHandler: Send {
     fn handle<'a>(
         &'a mut self,
         request: ToolRequest,
-    ) -> Pin<Box<dyn Future<Output = Result<ToolDispatchOutcome, AgentLoopError>> + Send + 'a>>;
+        pending_suspension: &'a mut Option<Box<AuthorityLoopContinuation>>,
+    ) -> Pin<Box<dyn Future<Output = Result<(), AgentLoopError>> + Send + 'a>>;
 }
 
 pub(super) enum PromptOutcome {
@@ -63,6 +59,13 @@ pub(super) struct ExternalContext<'a, H> {
     pub progress: &'a dyn AgentLoopProgress,
     pub cancellation: &'a CancellationToken,
     pub session_refs: SessionRefStore<'a>,
+    pub pending_suspension: Option<Box<AuthorityLoopContinuation>>,
+}
+
+impl<H> ExternalContext<'_, H> {
+    pub(super) fn take_pending_suspension(&mut self) -> Option<Box<AuthorityLoopContinuation>> {
+        self.pending_suspension.take()
+    }
 }
 
 pub(super) struct ExternalLaunchConfig {
@@ -92,23 +95,35 @@ pub(super) async fn next_child_event<H: ExternalToolHandler>(
     context: &mut ExternalContext<'_, H>,
 ) -> Result<LoopStep, AgentLoopError> {
     loop {
+        if let Some(continuation) = context.take_pending_suspension() {
+            return Ok(LoopStep::Suspended(continuation));
+        }
         tokio::select! {
             biased;
             () = context.cancellation.cancelled() => {
+                if let Some(continuation) = context.take_pending_suspension() {
+                    return Ok(LoopStep::Suspended(continuation));
+                }
                 return Ok(LoopStep::Cancelled);
             }
             line = lines.next_line() => {
+                if let Some(continuation) = context.take_pending_suspension() {
+                    return Ok(LoopStep::Suspended(continuation));
+                }
                 let line = line.map_err(|error| {
                     propagated(io_err("external_agent_read_failed", error))
                 })?;
                 return Ok(LoopStep::Line(line));
             }
             request = context.tool_rx.recv() => {
-                if let Some(request) = request
-                    && let ToolDispatchOutcome::Suspend(continuation) =
-                        context.handler.handle(request).await?
-                {
-                    return Ok(LoopStep::Suspended(continuation));
+                if let Some(request) = request {
+                    context
+                        .handler
+                        .handle(request, &mut context.pending_suspension)
+                        .await?;
+                    if let Some(continuation) = context.take_pending_suspension() {
+                        return Ok(LoopStep::Suspended(continuation));
+                    }
                 }
             }
         }

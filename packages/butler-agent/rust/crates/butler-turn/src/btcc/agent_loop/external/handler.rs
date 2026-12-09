@@ -22,7 +22,7 @@ use super::claude_tools::{
 use super::dialect::Dialect;
 use super::registry::{ExternalClassifyOutcome, ExternalToolDescriptor, ToolRequest};
 use super::resume::{self, OneShotApproval};
-use super::shared::{ExternalToolHandler, ToolDispatchOutcome};
+use super::shared::ExternalToolHandler;
 
 const APPROVAL_WAIT_TEXT: &str =
     "Waiting for the user's approval. Stop now; this conversation resumes after the decision.";
@@ -119,7 +119,8 @@ impl TurnToolHandler<'_, '_> {
         &mut self,
         arguments: &Map<String, Value>,
         reply: oneshot::Sender<Result<Value, String>>,
-    ) -> Result<ToolDispatchOutcome, AgentLoopError> {
+        pending_suspension: &mut Option<Box<AuthorityLoopContinuation>>,
+    ) -> Result<(), AgentLoopError> {
         let tool_name = arguments
             .get("tool_name")
             .and_then(Value::as_str)
@@ -134,19 +135,18 @@ impl TurnToolHandler<'_, '_> {
             ExternalJudgment::Allow => {
                 let body = json!({ "behavior": "allow", "updatedInput": input_value }).to_string();
                 let _ = reply.send(Ok(Value::String(body)));
-                Ok(ToolDispatchOutcome::Continue)
             }
             ExternalJudgment::Deny(reason) => {
                 let body = json!({ "behavior": "deny", "message": reason }).to_string();
                 let _ = reply.send(Ok(Value::String(body)));
-                Ok(ToolDispatchOutcome::Continue)
             }
             ExternalJudgment::Suspend(continuation) => {
+                pending_suspension.get_or_insert(continuation);
                 let body = json!({ "behavior": "deny", "message": APPROVAL_WAIT_TEXT }).to_string();
                 let _ = reply.send(Ok(Value::String(body)));
-                Ok(ToolDispatchOutcome::Suspend(continuation))
             }
         }
+        Ok(())
     }
 
     async fn handle_butler_call(
@@ -154,7 +154,8 @@ impl TurnToolHandler<'_, '_> {
         name: String,
         arguments: Map<String, Value>,
         reply: oneshot::Sender<Result<Value, String>>,
-    ) -> Result<ToolDispatchOutcome, AgentLoopError> {
+        pending_suspension: &mut Option<Box<AuthorityLoopContinuation>>,
+    ) -> Result<(), AgentLoopError> {
         let raw_arguments = serde_json::to_string(&Value::Object(arguments.clone()))
             .unwrap_or_else(|_| "{}".into());
         let call = ModelRoundToolCall {
@@ -167,15 +168,16 @@ impl TurnToolHandler<'_, '_> {
         let executed =
             resume::execute_single_call(self.input, self.state, self.tools, &call).await?;
         if let Some(request_ref) = executed.pending_authority {
-            let _ = reply.send(Ok(Value::String(APPROVAL_WAIT_TEXT.into())));
             let continuation =
                 resume::build_continuation(self.input, self.tools, &call, request_ref).await?;
-            return Ok(ToolDispatchOutcome::Suspend(continuation));
+            pending_suspension.get_or_insert(continuation);
+            let _ = reply.send(Ok(Value::String(APPROVAL_WAIT_TEXT.into())));
+            return Ok(());
         }
         let value = resume::tool_result_value(&executed.result);
         self.state.tool_results.push(executed.result);
         let _ = reply.send(Ok(value));
-        Ok(ToolDispatchOutcome::Continue)
+        Ok(())
     }
 }
 
@@ -183,8 +185,8 @@ impl ExternalToolHandler for TurnToolHandler<'_, '_> {
     fn handle<'a>(
         &'a mut self,
         request: ToolRequest,
-    ) -> Pin<Box<dyn Future<Output = Result<ToolDispatchOutcome, AgentLoopError>> + Send + 'a>>
-    {
+        pending_suspension: &'a mut Option<Box<AuthorityLoopContinuation>>,
+    ) -> Pin<Box<dyn Future<Output = Result<(), AgentLoopError>> + Send + 'a>> {
         Box::pin(async move {
             match request {
                 ToolRequest::List { reply } => {
@@ -194,7 +196,7 @@ impl ExternalToolHandler for TurnToolHandler<'_, '_> {
                         descriptors.push(permission_tool_descriptor());
                     }
                     let _ = reply.send(descriptors);
-                    Ok(ToolDispatchOutcome::Continue)
+                    Ok(())
                 }
                 ToolRequest::Call {
                     name,
@@ -202,30 +204,33 @@ impl ExternalToolHandler for TurnToolHandler<'_, '_> {
                     reply,
                 } => {
                     if self.dialect == Dialect::Claude && name == "permission" {
-                        self.handle_permission_tool(&arguments, reply).await
+                        self.handle_permission_tool(&arguments, reply, pending_suspension)
+                            .await
                     } else {
-                        self.handle_butler_call(name, arguments, reply).await
+                        self.handle_butler_call(name, arguments, reply, pending_suspension)
+                            .await
                     }
                 }
                 ToolRequest::Classify {
                     name,
                     arguments,
                     reply,
-                } => match self.judge_external_call(name, arguments).await? {
-                    ExternalJudgment::Allow => {
-                        let _ = reply.send(ExternalClassifyOutcome::Allow);
-                        Ok(ToolDispatchOutcome::Continue)
+                } => {
+                    match self.judge_external_call(name, arguments).await? {
+                        ExternalJudgment::Allow => {
+                            let _ = reply.send(ExternalClassifyOutcome::Allow);
+                        }
+                        ExternalJudgment::Deny(reason) => {
+                            let _ = reply.send(ExternalClassifyOutcome::Deny(reason));
+                        }
+                        ExternalJudgment::Suspend(continuation) => {
+                            pending_suspension.get_or_insert(continuation);
+                            let _ = reply
+                                .send(ExternalClassifyOutcome::Deny(APPROVAL_WAIT_TEXT.to_owned()));
+                        }
                     }
-                    ExternalJudgment::Deny(reason) => {
-                        let _ = reply.send(ExternalClassifyOutcome::Deny(reason));
-                        Ok(ToolDispatchOutcome::Continue)
-                    }
-                    ExternalJudgment::Suspend(continuation) => {
-                        let _ = reply
-                            .send(ExternalClassifyOutcome::Deny(APPROVAL_WAIT_TEXT.to_owned()));
-                        Ok(ToolDispatchOutcome::Suspend(continuation))
-                    }
-                },
+                    Ok(())
+                }
             }
         })
     }

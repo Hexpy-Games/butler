@@ -312,6 +312,10 @@ impl AcpClient {
                     return Ok(RpcOutcome::Suspended(continuation));
                 }
                 LoopStep::Line(None) => {
+                    if let Some(continuation) = context.take_pending_suspension() {
+                        self.cancel_and_kill().await;
+                        return Ok(RpcOutcome::Suspended(continuation));
+                    }
                     return Err(propagated(BtccError::relayed(
                         "external_agent_eof",
                         format!("Antigravity closed stdout while waiting for {method}."),
@@ -325,6 +329,10 @@ impl AcpClient {
                         .handle_message(parsed, id, stream.as_deref_mut(), context.progress)
                         .await?
                     {
+                        if let Some(continuation) = context.take_pending_suspension() {
+                            self.cancel_and_kill().await;
+                            return Ok(RpcOutcome::Suspended(continuation));
+                        }
                         return Ok(RpcOutcome::Response(response));
                     }
                 }
