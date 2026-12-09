@@ -125,6 +125,7 @@ class IntegrationProof(unittest.TestCase):
         self.assertFalse(accepted({'job': 'build'}))
         self.assertFalse(accepted({'issue': '123'}))
         self.assertFalse(accepted({'candidate': '0.1.0'}))
+        self.assertTrue(accepted({'candidate': '0.1.0', 'owner_approval': 'Approved'}))
         self.assertTrue(accepted({'candidate': '0.1.0'}, login='owner'))
         self.assertFalse(accepted({'candidate': '0.1.0'}, login='owner', owner=''))
 
@@ -142,7 +143,7 @@ class IntegrationProof(unittest.TestCase):
              patch.object(proof.changes, 'hashes', return_value={}), \
              patch.object(proof.changes, 'integration_inputs', return_value={'tests': 'hash'}), \
              patch.object(proof.changes, 'previous', return_value=[receipt]), \
-             patch.object(proof, 'waived', return_value=True) as approval:
+             patch.object(proof, 'waived', side_effect=lambda *args, missing: not missing) as approval:
             proof.check('owner/repo', '0.1.0-preview.11', 'sha')
             self.assertEqual(approval.call_count, 2)
             receipt['job_results']['tests'] = 'cancelled'
@@ -151,6 +152,14 @@ class IntegrationProof(unittest.TestCase):
             receipt['job_inputs'] = {}
             with self.assertRaisesRegex(ValueError, 'ci.yml/tests'):
                 proof.check('owner/repo', '0.1.0-preview.11', 'sha')
+            comment = dict(body=json.dumps(dict(kind='integration-waiver', candidate='0.1.0-preview.11',
+                                                sha='sha', workflow='ci.yml', job='tests', issue=123,
+                                                reason='Missing evidence', owner_approval='Approved')),
+                           user={'login': 'coordinator'})
+            approval.side_effect = lambda repository, candidate, sha, workflow, job, missing: not missing or proof.waiver(
+                comment, candidate, sha, workflow, job, repository, lambda number: True,
+                lambda login: 'write', 'owner', ['coordinator'], missing=missing)
+            proof.check('owner/repo', '0.1.0-preview.11', 'sha')
 
     # test-category: security
     def test_only_failed_matrix_jobs_rerun_and_can_be_waived(self):
