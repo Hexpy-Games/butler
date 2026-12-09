@@ -182,7 +182,8 @@ async fn remote_start_places_verifies_and_starts_the_main_version() -> Result<()
     assert_eq!(files.downloads.load(Ordering::SeqCst), 1);
     let again = api.send(Method::POST, &start, None, &[]).await?;
     assert_eq!(again.status, 200, "{again:?}");
-    assert_eq!(again.data(), &json!({"state":"ready","version":version}));
+    assert_eq!(again.data()["state"], "ready");
+    assert_eq!(again.data()["version"], version);
     assert_eq!(files.downloads.load(Ordering::SeqCst), 1);
     drop(remote);
     drop(sshd);

@@ -415,17 +415,6 @@ async fn computer_chatgpt_sign_in_runs_on_the_computer() -> Result<(), HarnessEr
         )
         .await?;
     assert_eq!(cancel.data()["status"], "cancelled", "{}", cancel.text);
-    let list = api.send(Method::GET, "/computers", None, &[]).await?;
-    assert_eq!(list.status, 200);
-    let computer = &list.data()["computers"][0];
-    assert_eq!(computer["chatgpt_signed_in"], true);
-    assert!(
-        computer["models"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .any(|entry| entry["auth_type"] == "chatgpt_oauth")
-    );
     let deadline = Instant::now() + Duration::from_secs(5);
     while TcpStream::connect(("127.0.0.1", main_port)).is_ok()
         || local_socket::connect(&socket).await.is_ok()
@@ -469,6 +458,17 @@ async fn computer_chatgpt_sign_in_runs_on_the_computer() -> Result<(), HarnessEr
         );
         tokio::time::sleep(Duration::from_millis(50)).await;
     }
+    let list = api.send(Method::GET, "/computers", None, &[]).await?;
+    assert_eq!(list.status, 200);
+    let computer = &list.data()["computers"][0];
+    assert_eq!(computer["chatgpt_signed_in"], true);
+    assert!(
+        computer["models"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|entry| entry["auth_type"] == "chatgpt_oauth")
+    );
     assert_eq!(
         super::chatgpt_sign_in::account(&s).await?["status"],
         "signed_out"

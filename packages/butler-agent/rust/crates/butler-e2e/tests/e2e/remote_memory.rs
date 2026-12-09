@@ -106,7 +106,10 @@ async fn remote_session_prompt_carries_the_main_instructions() -> Result<(), Har
     }
     let config: Value =
         serde_json::from_slice(&fs::read(d.remote.0.data.join("butler.config.json"))?)?;
-    assert!(config.pointer("/user/responseLanguage").is_none());
+    assert_eq!(
+        config.pointer("/user/responseLanguageDefaultSource"),
+        Some(&json!("fallback"))
+    );
     let Deployed {
         s,
         remote,

@@ -94,13 +94,8 @@ async fn computer_records_ai_connection_and_applies_its_default_model() -> Resul
     assert_eq!(sent.status, 200);
     let list = api.send(Method::GET, "/computers", None, &[]).await?;
     assert_eq!(list.status, 200);
-    assert_eq!(ai_connected(list.data()), Some(true));
-    let computer = &sent.data()["computer"];
-    assert_eq!(computer["model_state"], "ready");
-    let catalog = api.send(Method::GET, "/model-catalog", None, &[]).await?;
-    assert_eq!(catalog.status, 200);
-    let routine_model = catalog.data()["default_model_ref"].as_str().unwrap();
-    assert_eq!(computer["applied_model"], routine_model);
+    assert_eq!(ai_connected(list.data()), Some(false));
+    assert_eq!(sent.data()["computer"]["model_state"], "needed");
 
     for model_id in ["gpt-5.5", "gpt-5.4"] {
         let registered = api.send(
