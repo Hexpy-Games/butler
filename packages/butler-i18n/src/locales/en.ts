@@ -677,7 +677,7 @@ export const enUsCopy: AppCopy = {
   },
   documents: { title: "Document", saved: "Saved", editing: "Butler is editing", edited: "Butler edited this", restore: "Restore", versions: "Versions", current: "Current", me: "Me", butler: "Butler", export: "Export", markdown: "Markdown", pdf: "PDF", moreActions: "More actions", exportMarkdown: "Export as Markdown", exportPdf: "Export as PDF", bold: "Bold", heading: "Heading", list: "List", addBlock: "Add block", format: "Format", originalChat: "Original chat", deleted: "Deleted", deletedNotice: "This document was deleted", saveAsNew: "Save as new document" },
   library: {
-    title: "Library", search: "Search the library", kinds: { all: "All", scrap: "Scraps", artifact: "Artifacts", document: "Documents", bookmark: "Bookmarks", output: "Outputs" },
+    title: "Library", search: "Search the library", searchKinds: { scrap: "Search scraps", document: "Search documents", bookmark: "Search bookmarks", output: "Search outputs" }, kinds: { all: "All", scrap: "Scraps", artifact: "Artifacts", document: "Documents", bookmark: "Bookmarks", output: "Outputs" },
     type: "Type", session: "Session", types: { document: "Document", image: "Image", video: "Video", page: "Web page", other: "Other" },
     kindLabel: "Kind", viewAll: "View all", groups: { scrap: libraryGroupEn("group", "scrap"), bookmark: libraryGroupEn("folder", "bookmark") },
     empty: "Empty", noItems: "No items", noMatches: "No matches", clearFilters: "Clear filters", clearAll: "Clear all",

@@ -26,7 +26,7 @@ export default function LibraryItems() {
   const { items, loading, failed, more, reload, hasMore } = useLibraryItems(kind, q);
   return <Surface variant="base" grow edges={["left", "right"]}>
     <Stack.Screen options={{ ...useHeaderOptions(), title: app.library.kinds[kind], headerSearchBarOptions: {
-      placeholder: app.library.search, hideWhenScrolling: false, onChangeText: e => setQuery(e.nativeEvent.text),
+      placeholder: app.library.searchKinds[kind], hideWhenScrolling: false, onChangeText: e => setQuery(e.nativeEvent.text),
     } }} />
     <ScrollView contentInsetAdjustmentBehavior="automatic" contentContainerStyle={{ paddingHorizontal: gutter, paddingTop: gutter, paddingBottom: gutter + (Platform.OS === "android" ? insets.bottom : 0), gap: t.length("--space-6") }}>
       <ListGroup>

@@ -676,7 +676,7 @@ export const koKrCopy: AppCopy = {
   },
   documents: { title: "문서", saved: "저장됨", editing: "버틀러가 수정 중", edited: "버틀러가 수정했어요", restore: "되돌리기", versions: "버전 기록", current: "현재", me: "나", butler: "버틀러", export: "내보내기", markdown: "Markdown", pdf: "PDF", moreActions: "더보기", exportMarkdown: "Markdown으로 내보내기", exportPdf: "PDF로 내보내기", bold: "굵게", heading: "제목", list: "목록", addBlock: "블록 추가", format: "서식", originalChat: "원래 대화", deleted: "삭제됨", deletedNotice: "삭제된 문서입니다", saveAsNew: "새 문서로 저장" },
   library: {
-    title: "서랍", search: "서랍 검색", kinds: { all: "전체", scrap: "스크랩", artifact: "아티팩트", document: "문서", bookmark: "북마크", output: "결과물" },
+    title: "서랍", search: "서랍 검색", searchKinds: { scrap: "스크랩 검색", document: "문서 검색", bookmark: "북마크 검색", output: "결과물 검색" }, kinds: { all: "전체", scrap: "스크랩", artifact: "아티팩트", document: "문서", bookmark: "북마크", output: "결과물" },
     type: "종류", session: "세션", types: { document: "문서", image: "이미지", video: "영상", page: "웹페이지", other: "기타" },
     kindLabel: "종류", viewAll: "모두 보기", groups: { scrap: libraryGroupKo("그룹", "스크랩"), bookmark: libraryGroupKo("폴더", "북마크") },
     empty: "비어 있음", noItems: "항목 없음", noMatches: "일치하는 항목 없음", clearFilters: "필터 지우기", clearAll: "모두 지우기",

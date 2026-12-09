@@ -406,7 +406,7 @@ export interface LibraryGroupWords {
 
 /** Library (`library.*`): the 서랍 main screen, kind views, groups, tags, filters, the scrap detail and drops. */
 export interface LibraryCopy {
-  title: string; search: string; kinds: { all: string; scrap: string; artifact: string; document: string; bookmark: string; output: string };
+  title: string; search: string; searchKinds: { scrap: string; document: string; bookmark: string; output: string }; kinds: { all: string; scrap: string; artifact: string; document: string; bookmark: string; output: string };
   type: string; session: string; types: { document: string; image: string; video: string; page: string; other: string };
   kindLabel: string; viewAll: string; groups: { scrap: LibraryGroupWords; bookmark: LibraryGroupWords }; empty: string; noItems: string;
   noMatches: string; clearFilters: string; clearAll: string; loadMore: string; failed: string; open: string; rename: string; editTags: string;
