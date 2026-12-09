@@ -37,6 +37,8 @@ import { noteSettingsSnapshotRequest } from "./live-session/liveSettingsSync.ts"
 import { markComputerUnreachable } from "@/app/computerEvents";
 import { useLiveSessionEvents } from "./live-session/useLiveSessionEvents.ts";
 
+const RESTORED_CHAT_BOUND_MS = 10_000;
+
 export function useAppBootstrap() {
   useLiveSessionEvents();
   const activeChatId = useButlerStore((state) => state.activeChatId);
@@ -62,6 +64,7 @@ export function useAppBootstrap() {
     ReturnType<typeof setTimeout> | undefined
   >(undefined);
   const uiStateHydratedRef = useRef(false);
+  const restoredChatRef = useRef<string | null>(null);
   const uiStateTimerRef = useRef<ReturnType<typeof setTimeout> | undefined>(
     undefined,
   );
@@ -89,7 +92,9 @@ export function useAppBootstrap() {
           connectBrowser();
           const section = new URLSearchParams(window.location.search).get("settings");
           if (section) useButlerStore.getState().openSettings(section);
-          if (isDraftChatId(useButlerStore.getState().activeChatId)) startupResourceReady("messages");
+          const restored = useButlerStore.getState().activeChatId;
+          if (isDraftChatId(restored)) startupResourceReady("messages");
+          else restoredChatRef.current = restored;
         }
       }
     }
@@ -152,8 +157,10 @@ export function useAppBootstrap() {
         useButlerStore.getState().setNavigation(navigation, { requestGeneration });
         startupResourceReady("navigation");
       },
-      onUnavailable: () =>
-        useButlerStore.getState().setNavigation(EMPTY_NAVIGATION, { requestGeneration }),
+      onUnavailable: () => {
+        useButlerStore.getState().setNavigation(EMPTY_NAVIGATION, { requestGeneration });
+        startupResourceReady("navigation");
+      },
       isCancelled: () => abortController.signal.aborted,
       signal: abortController.signal,
     });
@@ -167,7 +174,10 @@ export function useAppBootstrap() {
     void recoverBootstrapResource({
       load: () => api<ModelCatalogView>("/model-catalog"),
       onReady: (catalog) => { setModelCatalog(catalog); startupResourceReady("catalog"); },
-      onUnavailable: () => setModelCatalogState("error"),
+      onUnavailable: () => {
+        setModelCatalogState("error");
+        startupResourceReady("catalog");
+      },
       isCancelled: () => abortController.signal.aborted,
       signal: abortController.signal,
     });
@@ -185,7 +195,10 @@ export function useAppBootstrap() {
         return api<SettingsView>("/settings");
       },
       onReady: (settings) => { setSettings(settings); startupResourceReady("settings"); },
-      onUnavailable: () => setSettings(readCachedSettings()),
+      onUnavailable: () => {
+        setSettings(readCachedSettings());
+        startupResourceReady("settings");
+      },
       isCancelled: () => abortController.signal.aborted,
       signal: abortController.signal,
     });
@@ -203,6 +216,11 @@ export function useAppBootstrap() {
 
   useEffect(() => {
     let cancelled = false;
+    const abandonRestoredChat = () => {
+      if (cancelled || restoredChatRef.current !== activeChatId) return;
+      restoredChatRef.current = null;
+      void useButlerStore.getState().openNewChat();
+    };
     async function loadMessages() {
       if (!activeSessionView) return;
       if (isDraftChatId(activeChatId)) {
@@ -213,8 +231,14 @@ export function useAppBootstrap() {
         if (uiStateHydratedRef.current) startupResourceReady("messages");
         return;
       }
-      if (!isServerBackedSessionId(activeChatId)) return;
+      if (!isServerBackedSessionId(activeChatId)) {
+        abandonRestoredChat();
+        return;
+      }
       startSessionViewLoad();
+      const bound = restoredChatRef.current === activeChatId
+        ? setTimeout(abandonRestoredChat, RESTORED_CHAT_BOUND_MS)
+        : undefined;
       let cached: MessageListView | null = null;
       try {
         try {
@@ -249,6 +273,7 @@ export function useAppBootstrap() {
           };
           setSessionView(data);
           settleSessionViewLoad(activeChatId);
+          if (restoredChatRef.current === activeChatId) restoredChatRef.current = null;
           startupResourceReady("messages");
           setStatus({ label: "ready", tone: "ok" });
           void writeCachedMessageList(activeChatId, next);
@@ -257,6 +282,7 @@ export function useAppBootstrap() {
         if (!cancelled) {
           markComputerUnreachable(sessionFromNavigation(useButlerStore.getState().navigation, activeChatId)?.computer_id, error);
           settleSessionViewLoad(activeChatId);
+          abandonRestoredChat();
           if (!cached) {
             notifyError(error, "Message load failed", {
               id: `message-load-${activeChatId}`,
@@ -264,6 +290,8 @@ export function useAppBootstrap() {
           }
           setStatus({ label: "ready", tone: "ok" });
         }
+      } finally {
+        clearTimeout(bound);
       }
     }
     loadMessages();
