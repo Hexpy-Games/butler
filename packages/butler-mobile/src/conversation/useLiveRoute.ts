@@ -41,6 +41,7 @@ export function useLiveRoute({
   setPairing, setRoute, setPeer, setProblem, setClient, setLost, setReconcile, setRevoked, teardown,
 }: LiveRouteOptions) {
   const reroute = useRef<() => Promise<void>>(async () => {});
+  const opening = useRef<{ token: string; promise: Promise<ProbeResult> } | null>(null);
   const proxy = useRelayProxy(activeRoute?.kind === "relay" ? peer : null, activePairing?.deviceToken ?? null);
   const access = useMemo<Access | null>(() => !activePairing || !activeRoute ? null
     : activeRoute.kind === "lan" ? { kind: "lan", origin: activeRoute.origin, token: activePairing.deviceToken }
@@ -98,21 +99,28 @@ export function useLiveRoute({
       await teardown(current);
     } else if (result.kind === "problem" && result.problem === "desktopOffline") setProblem(result.problem);
   };
-  const open = useCallback(async (next: Pairing): Promise<ProbeResult> => {
-    setRevoked(null);
-    const nextPeer = await loadRelayPeer(next).catch(() => null);
-    const relayFetch = nextPeer ? createRelayFetch(nextPeer) : null;
-    const result = await chooseRoute(next, nativeFetch, relayFetch);
-    if (result.kind === "problem") {
-      if (result.problem === "needsPairing") await teardown(next);
-      return { kind: "problem", problem: result.problem };
-    }
-    if (pairing.current?.deviceToken !== next.deviceToken || route.current?.origin !== result.route.origin) {
-      relay.current = nextPeer && relayFetch ? { peer: nextPeer, fetch: relayFetch } : null;
-      setPeer(nextPeer);
-      connect(next, result.route);
-    }
-    return { kind: "ready" };
+  const open = useCallback((next: Pairing): Promise<ProbeResult> => {
+    if (opening.current?.token === next.deviceToken) return opening.current.promise;
+    const promise = (async (): Promise<ProbeResult> => {
+      setRevoked(null);
+      const nextPeer = await loadRelayPeer(next).catch(() => null);
+      const relayFetch = nextPeer ? createRelayFetch(nextPeer) : null;
+      const result = await chooseRoute(next, nativeFetch, relayFetch);
+      if (result.kind === "problem") {
+        if (result.problem === "needsPairing") await teardown(next);
+        return { kind: "problem", problem: result.problem };
+      }
+      if (pairing.current?.deviceToken !== next.deviceToken || route.current?.origin !== result.route.origin) {
+        relay.current = nextPeer && relayFetch ? { peer: nextPeer, fetch: relayFetch } : null;
+        setPeer(nextPeer);
+        connect(next, result.route);
+      }
+      return { kind: "ready" };
+    })().finally(() => {
+      if (opening.current?.promise === promise) opening.current = null;
+    });
+    opening.current = { token: next.deviceToken, promise };
+    return promise;
   }, [connect, pairing, relay, route, setPeer, setRevoked, teardown]);
   useEffect(() => {
     const subscription = AppState.addEventListener("change", state => {

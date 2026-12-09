@@ -1,0 +1,15 @@
+# Cold start from a deep link loads the linked screen. Precondition: the app is installed and paired with a running Butler.
+appId: games.hexpy.butler
+---
+- stopApp
+- openLink: butler://automations
+- extendedWaitUntil:
+    notVisible: "Loading"
+    timeout: 20000
+- assertNotVisible: "Could not load this section."
+- stopApp
+- openLink: butler://library/bookmark
+- extendedWaitUntil:
+    notVisible: "Loading"
+    timeout: 20000
+- assertNotVisible: "Could not load the library"

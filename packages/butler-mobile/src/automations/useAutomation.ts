@@ -16,11 +16,12 @@ export function useAutomation(id: string) {
   const [deleting, setDeleting] = useState(false);
   const path = `/automations/${encodeURIComponent(id)}`;
   const load = useCallback(async () => {
+    if (!client) return;
     setError(false);
     try {
       const [detail, history] = await Promise.all([
-        client!.request<{ automation: AutomationDetail }>(path),
-        client!.request<AutomationRunPage>(`${path}/runs?limit=6`),
+        client.request<{ automation: AutomationDetail }>(path),
+        client.request<AutomationRunPage>(`${path}/runs?limit=6`),
       ]);
       setAutomation(detail.automation); setRuns(history.runs);
       setMoreRuns(!!history.next_cursor);

@@ -9,11 +9,12 @@ export function useLibraryItems(kind: LibraryKind | "artifact", q: string, type?
   const [loading, setLoading] = useState(true), [failed, setFailed] = useState(false);
   const next = useRef<string | null>(null), latest = useRef(0), pending = useRef(false);
   const load = useCallback(async (cursor: string) => {
+    if (!client) return;
     const request = ++latest.current;
     pending.current = true;
     setLoading(true); setFailed(false);
     try {
-      const page = await client!.request<LibraryPage>(`/library?${libraryQuery(kind, q, cursor, type, session)}`);
+      const page = await client.request<LibraryPage>(`/library?${libraryQuery(kind, q, cursor, type, session)}`);
       if (request !== latest.current) return;
       setItems(old => cursor ? [...old, ...page.items] : page.items);
       next.current = page.next_cursor ?? null;
