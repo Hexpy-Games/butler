@@ -181,8 +181,8 @@ pub trait ToolPort: Send + Sync {
         })
     }
 
-    /// Admits an authority approval request for an external call without journaling a tool row.
-    /// Returns `Ok(None)` when a standing grant already covers the action.
+    /// Starts a guided tool call row and admits an authority approval request for an external call.
+    /// Returns `Ok(None)` (after closing the row) when a standing grant already covers the action.
     fn admit_external<'a>(
         &'a self,
         _invocation: GuidedInvocation<'a>,
@@ -194,6 +194,15 @@ pub trait ToolPort: Send + Sync {
                 "External authority admission is unavailable.",
             ))
         })
+    }
+
+    /// Closes an approved external call's guided tool call row as completed before relaunching.
+    fn complete_external<'a>(
+        &'a self,
+        _invocation: GuidedInvocation<'a>,
+        _call_id: &'a str,
+    ) -> PortFuture<'a, ()> {
+        Box::pin(async { Ok(()) })
     }
 
     /// Executes a tool call and returns its encoded output.

@@ -350,6 +350,17 @@ impl GuidedTools {
             })
             .await
     }
+
+    fn same_turn(&self, invocation: GuidedInvocation<'_>) -> Result<(), BtccError> {
+        if invocation.turn.turn_id == self.binding.turn_id {
+            Ok(())
+        } else {
+            Err(BtccError::relayed(
+                "guided_tool_turn_mismatch",
+                "Tool owner belongs to a different Turn",
+            ))
+        }
+    }
 }
 
 impl ToolPort for GuidedTools {
@@ -416,7 +427,6 @@ impl ToolPort for GuidedTools {
     fn workspace_path(&self) -> Option<PathBuf> {
         Some(self.active_workspace_path())
     }
-
     fn classify<'a>(
         &'a self,
         invocation: GuidedInvocation<'a>,
@@ -424,7 +434,6 @@ impl ToolPort for GuidedTools {
     ) -> PortFuture<'a, butler_turn::btcc::AccessDecision> {
         Box::pin(external_authority::classify(self, invocation, call))
     }
-
     fn admit_external<'a>(
         &'a self,
         invocation: GuidedInvocation<'a>,
@@ -432,7 +441,13 @@ impl ToolPort for GuidedTools {
     ) -> PortFuture<'a, Option<String>> {
         Box::pin(external_authority::admit(self, invocation, call))
     }
-
+    fn complete_external<'a>(
+        &'a self,
+        invocation: GuidedInvocation<'a>,
+        call_id: &'a str,
+    ) -> PortFuture<'a, ()> {
+        Box::pin(external_authority::complete(self, invocation, call_id))
+    }
     fn execute<'a>(
         &'a self,
         invocation: GuidedInvocation<'a>,
@@ -479,18 +494,5 @@ impl ToolPort for GuidedTools {
         references: &'a butler_turn::btcc::OperationResultMessageReferences,
     ) -> PortFuture<'a, ModelRoundMessage> {
         Box::pin(async move { message::result_message(self, turn, result, references) })
-    }
-}
-
-impl GuidedTools {
-    fn same_turn(&self, invocation: GuidedInvocation<'_>) -> Result<(), BtccError> {
-        if invocation.turn.turn_id == self.binding.turn_id {
-            Ok(())
-        } else {
-            Err(BtccError::relayed(
-                "guided_tool_turn_mismatch",
-                "Tool owner belongs to a different Turn",
-            ))
-        }
     }
 }

@@ -77,12 +77,12 @@ async fn cla_01_read_only_surface_and_hook_deny() -> Result<(), HarnessError> {
     s.finish().await
 }
 
-/// CLA-02: ask-first suspends on Bash hook, approves, resumes with `--resume`, allows one-shot call.
+/// CLA-02: Auto mode suspends on unsandboxed Bash hook, approves, resumes with `--resume`, allows one-shot call.
 #[tokio::test]
 async fn cla_02_ask_first_suspend_approve_resume() -> Result<(), HarnessError> {
     butler_e2e::gate!();
     let setup = Setup::new("CLA-02")?
-        .access(Access::AskAlways)
+        .access(Access::Auto)
         .without_credential()
         .model(claude_model());
     let script_path = setup.sandbox.home.join("fake-claude-script.json");
@@ -91,11 +91,11 @@ async fn cla_02_ask_first_suspend_approve_resume() -> Result<(), HarnessError> {
         &script_path,
         json!([
             [
-                { "hook": { "tool_name": "Bash", "tool_input": { "command": "echo hi" } } },
+                { "hook": { "tool_name": "Bash", "tool_input": { "command": "touch cla02-marker" } } },
                 { "say": "should-not-deliver" }
             ],
             [
-                { "hook": { "tool_name": "Bash", "tool_input": { "command": "echo hi" } } },
+                { "hook": { "tool_name": "Bash", "tool_input": { "command": "touch cla02-marker" } } },
                 { "say": "ok" }
             ]
         ])

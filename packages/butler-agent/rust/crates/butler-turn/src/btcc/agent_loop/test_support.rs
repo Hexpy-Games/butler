@@ -5,8 +5,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
 use crate::btcc::{
-    AgentLoopProgress, BtccError, FinalArtifact, ModelIdentity, PortFuture, RuntimeTurnEventInput,
-    TurnRecord,
+    BtccError, FinalArtifact, ModelIdentity, PortFuture, RuntimeTurnEventInput, TurnRecord,
 };
 use serde_json::{Value, json};
 
@@ -271,6 +270,14 @@ impl GuidedPolicyPort for Fixture {
         <Self as super::guided_ports::ToolPort>::admit_external(self, invocation, call)
     }
 
+    fn complete_external<'a>(
+        &'a self,
+        invocation: GuidedInvocation<'a>,
+        call_id: &'a str,
+    ) -> PortFuture<'a, ()> {
+        <Self as super::guided_ports::ToolPort>::complete_external(self, invocation, call_id)
+    }
+
     fn prepare_context<'a>(
         &'a self,
         context: &'a dyn TurnContextProjection,
@@ -474,22 +481,6 @@ impl GuidedPolicyPort for Fixture {
                 }),
                 has_final_work: *self.has_work.lock().unwrap(),
             })
-        })
-    }
-}
-
-impl AgentLoopObserver for Fixture {
-    fn event(&self, event: &AgentLoopEvent) {
-        self.note(format!("event:{event:?}"));
-    }
-}
-
-impl AgentLoopProgress for Fixture {
-    fn emit(&self, event: RuntimeTurnEventInput) -> PortFuture<'_, ()> {
-        Box::pin(async move {
-            self.note(format!("progress:{}", event.kind));
-            self.progress_events.lock().unwrap().push(event);
-            Ok(())
         })
     }
 }

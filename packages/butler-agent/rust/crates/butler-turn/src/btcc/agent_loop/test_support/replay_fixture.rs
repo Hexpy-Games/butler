@@ -2,14 +2,19 @@ use std::sync::Arc;
 
 use serde_json::Value;
 
-use crate::btcc::{BtccError, PortFuture, StateExecutionClaim, TurnRecord};
+use crate::btcc::{
+    AgentLoopProgress, BtccError, PortFuture, RuntimeTurnEventInput, StateExecutionClaim,
+    TurnRecord,
+};
 
-use super::super::contracts::{ModelRoundMessage, ModelRoundResult, ReplayPreparation};
+use super::super::contracts::{
+    AgentLoopEvent, ModelRoundMessage, ModelRoundResult, ReplayPreparation,
+};
 use super::super::operation_result_replay::{
     OperationResultFuture, OperationResultMessageReferences, OperationResultRuntime,
     OperationResultRuntimeFactory, OperationResultScope, TurnWorkScopePort,
 };
-use super::super::ports::ModelRoundPort;
+use super::super::ports::{AgentLoopObserver, ModelRoundPort};
 use super::Fixture;
 
 impl OperationResultRuntime for Fixture {
@@ -114,6 +119,22 @@ impl super::super::guided_ports::TurnContextProjection for FixturePolicyContext<
                     super::super::contracts::ContextRebase::NotRequired
                 },
             })
+        })
+    }
+}
+
+impl AgentLoopObserver for Fixture {
+    fn event(&self, event: &AgentLoopEvent) {
+        self.note(format!("event:{event:?}"));
+    }
+}
+
+impl AgentLoopProgress for Fixture {
+    fn emit(&self, event: RuntimeTurnEventInput) -> PortFuture<'_, ()> {
+        Box::pin(async move {
+            self.note(format!("progress:{}", event.kind));
+            self.progress_events.lock().unwrap().push(event);
+            Ok(())
         })
     }
 }

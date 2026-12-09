@@ -11,7 +11,6 @@ use tokio_util::sync::CancellationToken;
 
 use crate::btcc::{AgentLoopError, AgentLoopProgress, BtccCode, BtccError};
 
-use super::super::continuation::AuthorityLoopContinuation;
 use super::super::ports::propagated;
 use super::claude_launch::{ClaudeSessionFiles, build_args, write_instructions};
 use super::shared::{
@@ -131,12 +130,13 @@ impl ClaudeClient {
                     )));
                 }
                 LoopStep::Suspended(continuation) => {
-                    return Ok(self.suspend(continuation, &stream, context.progress).await);
+                    self.kill().await;
+                    stream.discard(context.progress).await;
+                    self.fail_pending_builtins(context.progress, "Stopped: waiting for approval")
+                        .await;
+                    return Ok(PromptOutcome::Suspend(continuation));
                 }
                 LoopStep::Line(None) => {
-                    if let Some(continuation) = context.take_pending_suspension() {
-                        return Ok(self.suspend(continuation, &stream, context.progress).await);
-                    }
                     stream.discard(context.progress).await;
                     self.fail_pending_builtins(
                         context.progress,
@@ -161,9 +161,6 @@ impl ClaudeClient {
                         )
                         .await?
                     {
-                        if let Some(continuation) = context.take_pending_suspension() {
-                            return Ok(self.suspend(continuation, &stream, context.progress).await);
-                        }
                         return self
                             .finish_terminal(
                                 terminal,
@@ -176,19 +173,6 @@ impl ClaudeClient {
                 }
             }
         }
-    }
-
-    async fn suspend(
-        &mut self,
-        continuation: Box<AuthorityLoopContinuation>,
-        stream: &StreamAccumulator,
-        progress: &dyn AgentLoopProgress,
-    ) -> PromptOutcome {
-        self.kill().await;
-        stream.discard(progress).await;
-        self.fail_pending_builtins(progress, "Stopped: waiting for approval")
-            .await;
-        PromptOutcome::Suspend(continuation)
     }
 
     async fn finish_terminal(

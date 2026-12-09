@@ -67,7 +67,7 @@ pub(super) async fn resolve_prompt(
         return Err(propagated(error));
     };
     if call.origin == Some(ToolCallOrigin::External) {
-        return resolve_external_origin_decision(input, decision, &call)
+        return resolve_external_origin_decision(input, decision, &call, &continuation.call_id)
             .await
             .map(Ok);
     }
@@ -100,11 +100,17 @@ async fn resolve_external_origin_decision(
     input: &Invocation<'_>,
     decision: &AuthorityDecision,
     call: &ModelRoundToolCall,
+    continuation_call_id: &str,
 ) -> Result<ResolvedPrompt, AgentLoopError> {
     let name = &call.name;
     let mapped = mapped_call_for_external(call);
     match decision {
         AuthorityDecision::Allow => {
+            input
+                .policy
+                .complete_external(GuidedInvocation::from(input), continuation_call_id)
+                .await
+                .map_err(propagated)?;
             let prompt_input = canonical_input_json(&call.arguments);
             let prompt = format!(
                 "The user approved `{name}` with input {prompt_input}. Run exactly that call now and continue."
@@ -239,15 +245,11 @@ pub(super) async fn build_continuation(
     request_ref: String,
 ) -> Result<Box<AuthorityLoopContinuation>, AgentLoopError> {
     let code = BtccCode::AuthoritySourceCallMissing;
-    let call_id = if call.origin == Some(ToolCallOrigin::External) {
-        (!call.id.is_empty()).then(|| call.id.clone())
-    } else {
-        input
-            .policy
-            .operation_result_call_id(&call.id)
-            .filter(|id| !id.is_empty())
-    }
-    .ok_or_else(|| propagated(super::super::invalid_contract(code)))?;
+    let call_id = input
+        .policy
+        .operation_result_call_id(&call.id)
+        .filter(|id| !id.is_empty())
+        .ok_or_else(|| propagated(super::super::invalid_contract(code)))?;
     let guided_invocation = GuidedInvocation::from(input);
     let presentation = input
         .policy

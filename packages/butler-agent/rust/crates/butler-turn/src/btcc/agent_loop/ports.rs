@@ -244,6 +244,12 @@ pub(crate) trait GuidedPolicyPort: Send + Sync {
         call: &'a ModelRoundToolCall,
     ) -> PortFuture<'a, Option<String>>;
 
+    fn complete_external<'a>(
+        &'a self,
+        invocation: GuidedInvocation<'a>,
+        call_id: &'a str,
+    ) -> PortFuture<'a, ()>;
+
     fn begin_context<'a>(
         &'a self,
         invocation: GuidedInvocation<'a>,

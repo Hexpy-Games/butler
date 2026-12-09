@@ -387,7 +387,7 @@ fn next_index(owner: &GuidedTools) -> u64 {
     state.next_call_index += 1;
     current
 }
-fn remember_provider(owner: &GuidedTools, occurrence: &Occurrence, call_id: &str) {
+pub(super) fn remember_provider(owner: &GuidedTools, occurrence: &Occurrence, call_id: &str) {
     if let Some(provider) = &occurrence.provider_call_id {
         owner
             .state
