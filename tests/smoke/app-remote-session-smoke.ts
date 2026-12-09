@@ -63,7 +63,7 @@ async function verify(page: Page, [language, theme, width]: typeof variants[numb
   await picker.click();
   const option = (name: string) => page.getByRole("option", { name, exact: true });
   assert(await option(`${unreachableComputer.name} · ${c.status.disconnected}`).isDisabled());
-  assert(await option(`${unconfiguredComputer.name} · ${c.status.aiNeeded}`).isDisabled());
+  assert(await option(unconfiguredComputer.name).isEnabled());
   await shot("B2");
   await option(remoteComputer.name).click();
   await picker.getByText(remoteComputer.name, { exact: true }).waitFor();

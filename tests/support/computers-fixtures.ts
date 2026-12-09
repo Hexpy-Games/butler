@@ -1,5 +1,5 @@
 import type { CredentialListView } from "../../packages/butler-app/client/ui/src/app/types.ts";
-import type { Computer, ComputerConnection, ComputerModelSource, MainModelKind } from "../../packages/butler-app/client/ui/src/components/settings/computerTypes.ts";
+import type { Computer, ComputerConnection, ComputerModelOption, ComputerModelSource, MainModelKind } from "../../packages/butler-app/client/ui/src/components/settings/computerTypes.ts";
 
 const addedAt = "2026-11-23T00:00:00Z";
 const defaults = {
@@ -12,7 +12,6 @@ export const computerFixtures = [
   { ...defaults, id: "10000000-0000-4000-8000-000000000002", name: "Living room PC", address: "living-room" },
   { ...defaults, id: "10000000-0000-4000-8000-000000000003", name: "Shared machine", address: "shared", stops_on_logout: true },
 ] satisfies Computer[];
-const addedId = "10000000-0000-4000-8000-000000000004";
 const states: Record<string, ComputerConnection> = {
   [computerFixtures[0]!.id]: "connected",
   [computerFixtures[1]!.id]: "unreachable",
@@ -45,7 +44,12 @@ export function createComputersFake() {
     calls,
     computers: [] as Computer[],
     mainModel: "key" as MainModelKind,
-    startHold: undefined as Promise<void> | undefined,
+    holds: {} as Partial<Record<ComputerStep, Promise<void>>>,
+    nextModelState: "ready" as NonNullable<Computer["model_state"]>,
+    models: [
+      { model_ref: "openai/gpt-5.5", display_name: "GPT-5.5", auth_type: "api_key" },
+      { model_ref: "anthropic/claude-sonnet-5-5", display_name: "Claude Sonnet 5.5", auth_type: "api_key" },
+    ] as ComputerModelOption[],
     oauthStatus: "pending",
     oauthCancelStatus: "cancelled",
     failNext(step: ComputerStep, code: string, line?: number) { failures.set(step, { code, line }); },
@@ -63,6 +67,7 @@ export function createComputersFake() {
       : method === "DELETE" && id && !action ? "delete"
       : method !== "POST" ? undefined : path === "/computers/host-key" ? "host-key"
       : path === "/computers" ? "add" : /^\/computers\/[^/]+\/start$/u.test(path) ? "start" : undefined;
+    if (step) await fake.holds[step];
     const failure = step && failures.get(step);
     if (step && failure) {
       failures.delete(step);
@@ -74,7 +79,7 @@ export function createComputersFake() {
     if (step === "host-key") return ok({ trusted: true });
     if (step === "add") {
       const { name, address, port, key_file, folder, model_source, environment_text } = body as Pick<Computer, "name" | "address" | "port" | "key_file" | "folder" | "model_source" | "environment_text">;
-      const computer = { ...defaults, id: addedId, environment_text: environment_text ?? "", environment: ["API_TOKEN"], name, address, folder, port: port ?? null, key_file: key_file ?? null, ai_connected: false, model_source };
+      const computer = { ...defaults, id: crypto.randomUUID(), environment_text: environment_text ?? "", environment: ["API_TOKEN"], name, address, folder, port: port ?? null, key_file: key_file ?? null, ai_connected: false, model_source };
       fake.computers.push(computer);
       return ok({ computer }, 201);
     }
@@ -83,8 +88,10 @@ export function createComputersFake() {
     if (step === "edit") {
       const environment = (body as { environment?: { name: string }[] }).environment?.map(({ name }) => name).sort();
       const { name, address, port, key_file, folder, model_source, environment_text } = body as Pick<Computer, "name" | "address" | "port" | "key_file" | "folder" | "model_source" | "environment_text">;
+      const { default_model } = body as Pick<Computer, "default_model">;
       const edited = {
         ...computer, environment: environment ?? computer.environment, environment_text: environment_text ?? computer.environment_text, name, address, folder, port: port ?? null, key_file: key_file ?? null, model_source,
+        ...(default_model ? { default_model, applied_model: default_model, model_state: "ready" as const } : {}),
         ai_connected: model_source !== "none" && model_source !== "chatgpt",
       };
       fake.computers = fake.computers.map((entry) => entry.id === id ? edited : entry);
@@ -95,14 +102,23 @@ export function createComputersFake() {
       return ok({ deleted: true, remote_cleaned: new URLSearchParams(search).get("force") !== "true" });
     }
     if (step === "start") {
-      await fake.startHold;
       computer.ai_connected = computer.model_source !== "none" && computer.model_source !== "chatgpt";
-      return ok({ state: "ready", version: "1.0.0" });
+      computer.model_state = fake.nextModelState;
+      computer.models = fake.models;
+      computer.applied_model = fake.models[0]?.model_ref ?? null;
+      return ok({ state: "ready", version: "1.0.0", computer });
     }
     if (action === "connection" && method === "GET") return ok({ state: states[computer.id] ?? "idle", error: null });
     if (method === "PATCH" && !action) {
-      computer.model_source = (body as Pick<Computer, "model_source">).model_source;
-      computer.ai_connected = computer.model_source !== "none" && computer.model_source !== "chatgpt";
+      const { default_model, model_source } = body as Pick<Computer, "default_model" | "model_source">;
+      if (default_model) {
+        computer.default_model = default_model;
+        computer.applied_model = default_model;
+        computer.model_state = "ready";
+      } else {
+        computer.model_source = model_source;
+        computer.ai_connected = model_source !== "none" && model_source !== "chatgpt";
+      }
       return ok({ computer });
     }
     if (action === "oauth/start" && method === "POST") {
@@ -113,6 +129,11 @@ export function createComputersFake() {
       if (status === "completed") {
         computer.ai_connected = true;
         computer.model_source = "chatgpt";
+        computer.chatgpt_signed_in = true;
+        computer.model_state = "ready";
+        computer.models = [...(computer.models ?? []),
+          { model_ref: "openai/gpt-5.5-chatgpt", display_name: "GPT-5.5 (ChatGPT)", auth_type: "chatgpt_oauth" },
+        ];
       }
       return ok({ status });
     }

@@ -7,20 +7,18 @@ import type { ComputerEnvironmentRow } from "../ComputerEnvironmentFields";
 import type { ComputerModelSource } from "../computerTypes";
 import { addComputer, checkHostKey, editComputer, startComputer, type Computer } from "../computersApi";
 
-type AddStep = "form" | "checking" | "adding" | "starting";
-
 export function useComputerAdd(onAdded: (computer: Computer, failure?: string) => void, clearPassword: () => void) {
-  const [step, setStep] = useState<AddStep>("form");
+  const [progress, setProgress] = useState<string>();
   const [error, setError] = useState<ComputerFieldError | null>(null);
   const running = useRef(false);
-  const busy = step === "checking" || step === "adding" || step === "starting";
+  const busy = progress !== undefined;
 
   function reset() {
-    setStep("form");
+    setProgress(undefined);
     setError(null);
   }
 
-  async function submit(form: ComputerForm, modelSource: ComputerModelSource, rows: ComputerEnvironmentRow[], editing?: Computer) {
+  async function submit(form: ComputerForm, modelSource: ComputerModelSource, rows: ComputerEnvironmentRow[], editing?: Computer, defaultModel?: string) {
     if (running.current) return;
     const validation = validateComputerForm(form);
     setError(validation);
@@ -38,14 +36,16 @@ export function useComputerAdd(onAdded: (computer: Computer, failure?: string) =
       let computer: Computer;
       try {
         if (!editing) {
-          setStep("checking");
+          setProgress(copy.form.progress.checking);
           await checkHostKey(target);
         }
+        const installingKey = form.auth === "password" && Boolean(form.password);
         const input = {
           ...target, name: form.name.trim(), folder: form.folder.trim(), model_source: modelSource, environment, environment_text: form.environmentText,
-          ...(form.auth === "password" && form.password ? { password: form.password, managed_key: true } : {}),
+          ...(installingKey ? { password: form.password, managed_key: true } : {}),
+          ...(editing && defaultModel && defaultModel !== editing.default_model ? { default_model: defaultModel } : {}),
         };
-        setStep("adding");
+        setProgress(editing ? appCopy.settings.security.working : installingKey ? copy.form.installingKey : copy.form.progress.registering);
         computer = await (editing ? editComputer(editing.id, input) : addComputer(input));
       } finally {
         clearPassword();
@@ -54,10 +54,11 @@ export function useComputerAdd(onAdded: (computer: Computer, failure?: string) =
         onAdded(computer);
         return;
       }
-      setStep("starting");
+      setProgress(copy.form.progress.starting);
       let failure: string | undefined;
       try {
-        await startComputer(computer.id);
+        const started = await startComputer(computer.id);
+        computer = started.computer ?? computer;
       } catch (error) {
         failure = addFailure(apiErrorCode(error))?.message ?? copy.errors.startFailed;
       }
@@ -77,9 +78,9 @@ export function useComputerAdd(onAdded: (computer: Computer, failure?: string) =
       if (!fieldError) notifyError(error, copy.errors.addFailed, { id: "computers" });
     } finally {
       running.current = false;
-      setStep("form");
+      setProgress(undefined);
     }
   }
 
-  return { step, busy, error, submit, reset };
+  return { progress, busy, error, submit, reset };
 }

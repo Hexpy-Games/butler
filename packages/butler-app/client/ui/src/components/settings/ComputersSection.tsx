@@ -5,6 +5,7 @@ import { ComputerAddDialog } from "./ComputerAddDialog";
 import { ComputerAiDialog } from "./ComputerAiDialog";
 import { ComputerDeleteDialog } from "./ComputerDeleteDialog";
 import { ComputerRow } from "./ComputerRow";
+import { ComputerSetupDialog } from "./ComputerSetupDialog";
 import { SettingsSection } from "./SettingsFormComponents";
 import type { ComputersSectionState } from "./hooks/useComputersSection";
 
@@ -13,7 +14,7 @@ export function computersSection({ section, savedKeys }: {
   savedKeys: SavedCredentialView[];
 }) {
   const copy = appCopy.computers;
-  const { computers } = section;
+  const { computers, setupFor } = section;
   return (
     <SettingsSection
       id="computers" kind="list" title={copy.listTitle} description={copy.description}
@@ -30,6 +31,8 @@ export function computersSection({ section, savedKeys }: {
           }} onAdded={section.added}
           mainModel={computers.mainModel} savedKeys={savedKeys} />
         <ComputerAiDialog key={section.aiFor?.id ?? "none"} computer={section.aiFor} savedKeys={savedKeys} onClose={section.aiClosed} />
+        <ComputerSetupDialog key={setupFor?.computer.id ?? "none"} computer={setupFor?.computer ?? null}
+          phase={setupFor?.phase ?? "model"} onClose={section.setupClosed} />
         <ComputerDeleteDialog computer={section.removing?.computer ?? null}
           unreachable={section.removing?.unreachable ?? false} forget={section.removing?.forget ?? false}
           onForgetChange={(forget) => section.setRemoving((current) => current && { ...current, forget })}
@@ -38,7 +41,7 @@ export function computersSection({ section, savedKeys }: {
     >
       {computers.computers.map((computer) => (
         <ComputerRow key={computer.id} computer={computer} status={computers.statusOf(computer)} busy={computers.busy}
-          onEdit={() => section.setEditing(computer)} onRemove={() => section.setRemoving({ computer, forget: false, unreachable: false })} />
+          onSetup={() => section.openSetup(computer)} onEdit={() => section.setEditing(computer)} onRemove={() => section.setRemoving({ computer, forget: false, unreachable: false })} />
       ))}
     </SettingsSection>
   );

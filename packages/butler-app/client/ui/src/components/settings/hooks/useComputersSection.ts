@@ -12,6 +12,7 @@ export function useComputersSection() {
   const [adding, setAdding] = useState(false);
   const [editing, setEditing] = useState<Computer | null>(null);
   const [aiFor, setAiFor] = useState<Computer | null>(null);
+  const [setupFor, setSetupFor] = useState<{ computer: Computer; phase: "chatgpt" | "model" } | null>(null);
   const [removing, setRemoving] = useState<{ computer: Computer; forget: boolean; unreachable: boolean } | null>(null);
 
   function added(computer: Computer, failure?: string) {
@@ -19,9 +20,19 @@ export function useComputersSection() {
     setEditing(null);
     void computers.refresh();
     if (failure) notifyStatus(failure, { id: "computers", tone: "error" });
-    else if (computer.model_source === "chatgpt" && (editing?.model_source !== "chatgpt" || !computer.ai_connected)) {
+    else if (!editing) openSetup(computer);
+    else if (computer.model_source === "chatgpt" && (editing.model_source !== "chatgpt" || !computer.ai_connected)) {
       setAiFor(computer);
     }
+  }
+
+  function openSetup(computer: Computer) {
+    setSetupFor({ computer, phase: computer.model_state === "chatgpt_sign_in" ? "chatgpt" : "model" });
+  }
+
+  function setupClosed() {
+    void computers.refresh();
+    setSetupFor(null);
   }
 
   function aiClosed() {
@@ -39,5 +50,5 @@ export function useComputersSection() {
     }
   }
 
-  return { computers, adding, setAdding, editing, setEditing, aiFor: aiFor ?? requested, removing, setRemoving, added, aiClosed, confirmRemove };
+  return { computers, adding, setAdding, editing, setEditing, aiFor: aiFor ?? requested, removing, setRemoving, added, aiClosed, setupFor, openSetup, setupClosed, confirmRemove };
 }

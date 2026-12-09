@@ -3,13 +3,14 @@ import { appCopy } from "@/app/copy.ts";
 import type { SavedCredentialView } from "@/app/types";
 import {
   Button, ButtonContainer, Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle,
-  Input, ProgressMeter, ScrollArea, SegmentedControl, SettingsField, SettingsFieldGroup, SettingsFieldScopeProvider, Textarea, Tooltip, Typo,
+  Input, ProgressMeter, ScrollArea, SegmentedControl, SettingsField, SettingsFieldGroup, SettingsFieldScopeProvider, Stack, Textarea, Tooltip, Typo,
 } from "@/butler-ds";
 import { COMPUTER_FIELD_IDS, type ComputerField, type ComputerForm } from "./computerAddErrors";
 import { ComputerEnvironmentFields, type ComputerEnvironmentRow } from "./ComputerEnvironmentFields";
 import { ComputerModelFields } from "./ComputerModelFields";
-import type { MainModelKind } from "./computerTypes";
-import type { Computer } from "./computersApi";
+import { ProviderMark } from "./ProviderMark";
+import { SettingsSelect } from "./SettingsSelect";
+import type { Computer, MainModelKind } from "./computerTypes";
 import { useComputerAdd } from "./hooks/useComputerAdd";
 import { defaultSource, useComputerModelChoice } from "./hooks/useComputerModelChoice";
 
@@ -24,7 +25,6 @@ interface ConnectionField {
   autoComplete?: "off";
   inputMode?: "numeric";
 }
-
 interface ComputerAddDialogProps {
   open: boolean;
   mainModel: MainModelKind;
@@ -41,10 +41,12 @@ export function ComputerAddDialog({ open, onOpenChange, onAdded, mainModel, save
   const [form, setForm] = useState(EMPTY_FORM);
   const add = useComputerAdd(onAdded, () => setForm((current) => ({ ...current, password: "" })));
   const [environment, setEnvironment] = useState<ComputerEnvironmentRow[]>([]);
+  const [defaultModel, setDefaultModel] = useState("");
   const [lastEditing, setLastEditing] = useState<Computer | null>(null);
   useEffect(() => {
     if (open) {
       setLastEditing(editing ?? null);
+      setDefaultModel(editing?.default_model ?? editing?.applied_model ?? "");
       setForm(editing ? { ...EMPTY_FORM,
         name: editing.name,
         address: editing.address,
@@ -66,8 +68,6 @@ export function ComputerAddDialog({ open, onOpenChange, onAdded, mainModel, save
   const passwordRequired = form.auth === "password" && !(open ? editing : lastEditing)?.managed_key;
   const required = !form.name.trim() || !form.address.trim() || !form.folder.trim() ||
     (passwordRequired && !form.password);
-  const busyLabel = add.step === "adding" && form.auth === "password" && form.password ? copy.installingKey
-    : isEditing ? appCopy.settings.security.working : copy.preparing;
   return (
     <Dialog open={open} onOpenChange={(next) => { if (!add.busy) onOpenChange(next); }}>
       <DialogContent layout="scroll-body" closeLabel={appCopy.common.close} showCloseButton={!add.busy} data-test-class="computer-add-dialog">
@@ -78,11 +78,11 @@ export function ComputerAddDialog({ open, onOpenChange, onAdded, mainModel, save
           <form id={formId} onSubmit={(event) => {
             event.preventDefault();
             if (add.busy || required || !model.ready) return;
-            void add.submit(form, model.source, environment, editing ?? undefined);
+            void add.submit(form, model.source, environment, editing ?? undefined, defaultModel);
           }}>
             <SettingsFieldScopeProvider>
               <SettingsFieldGroup>
-                <ComputerConnectionFields form={form} setForm={setForm} add={add} busyLabel={busyLabel} />
+                <ComputerConnectionFields form={form} setForm={setForm} add={add} />
                 <SettingsField id={COMPUTER_FIELD_IDS.environmentText} label={copy.environmentText} controlWidth="full"
                   error={add.error?.field === "environmentText" ? add.error.message : undefined}
                   control={<Textarea id={COMPUTER_FIELD_IDS.environmentText} placeholder="KEY=VALUE" rows={3}
@@ -91,32 +91,37 @@ export function ComputerAddDialog({ open, onOpenChange, onAdded, mainModel, save
                 />
                 <ComputerEnvironmentFields rows={environment} onChange={setEnvironment} disabled={add.busy}
                   error={add.error?.field === "environment" ? add.error.message : undefined} />
-                <ComputerModelFields model={model} savedKeys={savedKeys} busyReason={add.busy ? busyLabel : undefined} />
-                {add.busy && <ProgressMeter indeterminate label={busyLabel} />}
+                <ComputerModelFields model={model} savedKeys={savedKeys} busyReason={add.progress} />
+                {!!editing?.models?.length && <SettingsSelect label={appCopy.computers.setup.modelField} controlWidth="full"
+                  options={editing.models.map(({ model_ref, display_name }) => ({
+                    value: model_ref, label: display_name, icon: <ProviderMark providerId={model_ref.split("/")[0]} besideProviderName />,
+                  }))} value={defaultModel} onChange={setDefaultModel} placeholder={appCopy.computers.setup.none} disabledReason={add.progress} />}
               </SettingsFieldGroup>
             </SettingsFieldScopeProvider>
           </form>
         </ScrollArea>
         <DialogFooter>
-          <ButtonContainer size="default" justify="end">
-            <Tooltip label={add.busy ? busyLabel : undefined}>
-              <Button type="button" variant="outline" disabled={add.busy} onClick={() => onOpenChange(false)}>{appCopy.common.cancel}</Button>
-            </Tooltip>
-            <Tooltip label={add.busy ? busyLabel : required ? copy.required : !model.ready ? appCopy.computers.model.chooseKeyFirst : undefined}>
-              <Button type="submit" form={formId} aria-busy={add.busy} disabled={add.busy || required || !model.ready}>{isEditing ? copy.save : copy.submit}</Button>
-            </Tooltip>
-          </ButtonContainer>
+          <Stack align="row" cross="center" gap="md" grow justify="end">
+            {add.busy && <Stack grow minWidth="0"><ProgressMeter indeterminate label={add.progress} /></Stack>}
+            <ButtonContainer size="default" justify="end">
+              <Tooltip label={add.progress}>
+                <Button type="button" variant="outline" disabled={add.busy} onClick={() => onOpenChange(false)}>{appCopy.common.cancel}</Button>
+              </Tooltip>
+              <Tooltip label={add.progress ?? (required ? copy.required : !model.ready ? appCopy.computers.model.chooseKeyFirst : undefined)}>
+                <Button type="submit" form={formId} aria-busy={add.busy} disabled={add.busy || required || !model.ready}>{isEditing ? copy.save : copy.submit}</Button>
+              </Tooltip>
+            </ButtonContainer>
+          </Stack>
         </DialogFooter>
       </DialogContent>
     </Dialog>
   );
 }
 
-function ComputerConnectionFields({ form, setForm, add, busyLabel }: {
+function ComputerConnectionFields({ form, setForm, add }: {
   form: ComputerForm;
   setForm: Dispatch<SetStateAction<ComputerForm>>;
   add: ReturnType<typeof useComputerAdd>;
-  busyLabel: string;
 }) {
   const copy = appCopy.computers.form;
   const fields: ConnectionField[] = [
@@ -141,7 +146,7 @@ function ComputerConnectionFields({ form, setForm, add, busyLabel }: {
   const options = [
     { value: "password", label: copy.authPassword },
     { value: "keyFile", label: copy.authKeyFile },
-  ].map((option) => ({ ...option, disabled: add.busy, disabledReason: add.busy ? busyLabel : undefined }));
+  ].map((option) => ({ ...option, disabled: add.busy, disabledReason: add.progress }));
   return (
     <>
       {fields.slice(0, 3).map(renderField)}
