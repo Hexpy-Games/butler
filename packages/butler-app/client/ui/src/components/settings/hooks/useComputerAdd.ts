@@ -23,8 +23,8 @@ export function useComputerAdd(onAdded: (computer: Computer, failure?: string) =
     const validation = validateComputerForm(form);
     setError(validation);
     if (validation) {
-      clearPassword();
-      return;
+      if (editing) clearPassword();
+      return validation;
     }
 
     running.current = true;
@@ -33,24 +33,20 @@ export function useComputerAdd(onAdded: (computer: Computer, failure?: string) =
     const environment = rows.map(({ id, name, value, saved }) =>
       saved && id === name && value === "" ? { name } : { name, value });
     try {
-      let computer: Computer;
-      try {
-        if (!editing) {
-          setProgress(copy.form.progress.checking);
-          await checkHostKey(target);
-        }
-        const installingKey = form.auth === "password" && Boolean(form.password);
-        const input = {
-          ...target, name: form.name.trim(), folder: form.folder.trim(), model_source: modelSource, environment, environment_text: form.environmentText,
-          ...(installingKey ? { password: form.password, managed_key: true } : {}),
-        };
-        setProgress(editing ? appCopy.settings.security.working : installingKey ? copy.form.installingKey : copy.form.progress.registering);
-        computer = await (editing
-          ? editComputer(editing.id, { ...input, ...(defaultModel !== undefined ? { default_model: defaultModel } : {}) })
-          : addComputer(input));
-      } finally {
-        clearPassword();
+      if (!editing) {
+        setProgress(copy.form.progress.checking);
+        await checkHostKey(target);
       }
+      const installingKey = form.auth === "password" && Boolean(form.password);
+      const input = {
+        ...target, name: form.name.trim(), folder: form.folder.trim(), model_source: modelSource, environment, environment_text: form.environmentText,
+        ...(installingKey ? { password: form.password, managed_key: true } : {}),
+      };
+      setProgress(editing ? appCopy.settings.security.working : installingKey ? copy.form.installingKey : copy.form.progress.registering);
+      let computer = await (editing
+        ? editComputer(editing.id, { ...input, ...(defaultModel !== undefined ? { default_model: defaultModel } : {}) })
+        : addComputer(input));
+      clearPassword();
       if (editing) {
         onAdded(computer);
         return;
@@ -65,6 +61,7 @@ export function useComputerAdd(onAdded: (computer: Computer, failure?: string) =
       }
       onAdded(computer, failure);
     } catch (error) {
+      if (editing) clearPassword();
       const code = apiErrorCode(error);
       if (editing && code === "remote_model_sync_failed") {
         onAdded(editing, copy.model.syncFailed);
@@ -74,9 +71,13 @@ export function useComputerAdd(onAdded: (computer: Computer, failure?: string) =
         onAdded(editing, copy.form.environment.syncFailed);
         return;
       }
-      const fieldError = addFailure(code, apiErrorLine(error));
+      const mappedError = addFailure(code, apiErrorLine(error));
+      const fieldError = !editing && mappedError && ["port", "environment", "environmentText"].includes(mappedError.field)
+        ? null : mappedError;
+      if (!editing && fieldError?.field !== "folder") clearPassword();
       setError(fieldError);
       if (!fieldError) notifyError(error, copy.errors.addFailed, { id: "computers" });
+      return fieldError;
     } finally {
       running.current = false;
       setProgress(undefined);

@@ -14,6 +14,8 @@ export interface ComputerForm {
   environmentText: string;
 }
 
+export const EMPTY_COMPUTER_FORM: ComputerForm = { name: "", address: "", auth: "password", password: "", port: "", keyFile: "", folder: "", environmentText: "" };
+
 export const COMPUTER_FIELD_IDS: Record<ComputerField, string> = {
   name: "computer-name",
   address: "computer-address",

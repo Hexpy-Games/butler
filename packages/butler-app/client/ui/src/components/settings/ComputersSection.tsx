@@ -5,7 +5,7 @@ import { ComputerAddDialog } from "./ComputerAddDialog";
 import { ComputerAiDialog } from "./ComputerAiDialog";
 import { ComputerDeleteDialog } from "./ComputerDeleteDialog";
 import { ComputerRow } from "./ComputerRow";
-import { ComputerSetupDialog } from "./ComputerSetupDialog";
+import { ComputerAddFlow } from "./ComputerAddFlow";
 import { SettingsSection } from "./SettingsFormComponents";
 import type { ComputersSectionState } from "./hooks/useComputersSection";
 
@@ -22,17 +22,12 @@ export function computersSection({ section, savedKeys }: {
       emptyMessage={copy.empty} onRetry={() => void computers.refresh()}
       actions={<>
         <Button size="sm" variant="outline" onClick={() => section.setAdding(true)}>{copy.add}</Button>
-        <ComputerAddDialog open={section.adding || section.editing !== null} editing={section.editing}
-          onOpenChange={(open) => {
-            if (!open) {
-              section.setAdding(false);
-              section.setEditing(null);
-            }
-          }} onAdded={section.added}
+        {(section.adding || setupFor) && <ComputerAddFlow key={setupFor?.id ?? "add"} computer={setupFor}
+          mainModel={computers.mainModel} onClose={section.setupClosed} />}
+        <ComputerAddDialog open={section.editing !== null} editing={section.editing}
+          onOpenChange={(open) => { if (!open) section.setEditing(null); }} onAdded={section.added}
           mainModel={computers.mainModel} savedKeys={savedKeys} />
         <ComputerAiDialog key={section.aiFor?.id ?? "none"} computer={section.aiFor} savedKeys={savedKeys} onClose={section.aiClosed} />
-        <ComputerSetupDialog key={setupFor?.computer.id ?? "none"} computer={setupFor?.computer ?? null}
-          phase={setupFor?.phase ?? "model"} onClose={section.setupClosed} />
         <ComputerDeleteDialog computer={section.removing?.computer ?? null}
           unreachable={section.removing?.unreachable ?? false} forget={section.removing?.forget ?? false}
           onForgetChange={(forget) => section.setRemoving((current) => current && { ...current, forget })}

@@ -5,7 +5,7 @@ import { EMPTY_SETTINGS } from "../../packages/butler-app/client/ui/src/app/cons
 import { HARNESS_MODEL_CATALOG, HARNESS_NAVIGATION } from "../../packages/butler-app/client/ui/src/app/fixtures";
 import { onboardingCompletedPatch } from "../../packages/butler-app/client/ui/src/app/onboarding";
 import type { MessageRecord, SessionSummary } from "../../packages/butler-app/client/ui/src/app/types";
-import { computerFixtures, computersFocusResponse } from "./computers-fixtures";
+import { computerFixtures, computersFocusResponse, createComputersFake } from "./computers-fixtures";
 import { session } from "./initiated-fixtures";
 import { appShellRead } from "./offline-app-shell";
 import { installSmokeUiAssets } from "./smoke-ui-assets";
@@ -29,6 +29,10 @@ export async function installRemoteSessionGateway(page: Page, language: "ko" | "
   let settings = { ...EMPTY_SETTINGS, ...onboardingCompletedPatch(undefined, at, at),
     language, appearance_theme: theme, collapse_message_box: false, model: HARNESS_MODEL_CATALOG.default_model_ref };
   let eventId = 0;
+  const computerSetup = createComputersFake();
+  computerSetup.computers = [remoteComputer, unreachableComputer, {
+    ...unconfiguredComputer, ai_connected: false, model_state: "needed", models: computerSetup.models,
+  }];
   const fake = {
     computers: false,
     unreachable: false,
@@ -85,9 +89,10 @@ export async function installRemoteSessionGateway(page: Page, language: "ko" | "
     const method = request.method();
     const ok = (data: unknown, status = 200) => route.fulfill({ status, json: { protocol_version: "butler.app.v1", data } });
     if (path === "/") return route.fulfill({ contentType: "text/html", body: readFileSync(join(root, "index.html"), "utf8") });
-    if (path === "/computers") return ok({ computers: fake.computers ? [
-      remoteComputer, unreachableComputer, { ...unconfiguredComputer, ai_connected: false, model_source: "none" },
-    ] : [], main_model: "key" });
+    if (path === "/computers") return ok({ computers: fake.computers ? computerSetup.computers : [], main_model: "key" });
+    if (path === `/computers/${unconfiguredComputer.id}` && method === "PATCH") {
+      return route.fulfill(await computerSetup.respond({ method, path, body: request.postDataJSON() }));
+    }
     if (path.startsWith("/computers/") && path.endsWith("/connection")) return ok(computersFocusResponse(path));
     if (path === `/computers/${remoteComputer.id}/reconnect` && method === "POST") {
       fake.reconnects++;
@@ -104,9 +109,10 @@ export async function installRemoteSessionGateway(page: Page, language: "ko" | "
     if (path === "/work-status") return ok({ items: [] });
     if (path === "/sessions" && method === "POST") {
       fake.createBody = request.postDataJSON();
+      const computer = computerSetup.computers.find(({ id }) => id === fake.createBody?.computer_id);
       storedSession = { id: chatId, title: String(fake.createBody?.title), kind: "chat", created_at: at, updated_at: at,
         last_activity_at: at, pinned: false, archived: false, attention_required: true, attention_source: "self",
-        active_turn_state: "waiting_for_form", computer_id: remoteComputer.id, computer_name: remoteComputer.name };
+        active_turn_state: "waiting_for_form", computer_id: computer?.id, computer_name: computer?.name };
       navigation.chats = [storedSession];
       return ok({ session: storedSession }, 201);
     }
