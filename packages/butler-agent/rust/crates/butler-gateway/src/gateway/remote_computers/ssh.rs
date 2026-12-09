@@ -150,6 +150,16 @@ pub(super) struct HostCheck {
     pub proxied: bool,
 }
 
+/// ssh stderr lines that mean the computer could not be reached at all.
+const UNREACHABLE: [&str; 6] = [
+    "Could not resolve",
+    "Connection refused",
+    "Connection timed out",
+    "No route to host",
+    "Network is unreachable",
+    "Operation timed out",
+];
+
 pub(super) async fn host_key(
     target: &HostInput,
     records: &[Computer],
@@ -187,16 +197,9 @@ pub(super) async fn host_key(
     let new_lines: Vec<String> = after.difference(&before).cloned().collect();
     if new_lines.is_empty()
         && output.exit_code == Some(255)
-        && [
-            "Could not resolve",
-            "Connection refused",
-            "Connection timed out",
-            "No route to host",
-            "Network is unreachable",
-            "Operation timed out",
-        ]
-        .iter()
-        .any(|message| output.stderr.contains(message))
+        && UNREACHABLE
+            .iter()
+            .any(|message| output.stderr.contains(message))
     {
         return Err(ssh_failure(
             "ssh_unreachable",
