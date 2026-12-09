@@ -1,4 +1,5 @@
 import { api } from "./api.ts";
+import { subscribeGeneralChatCleared } from "./generalChatEvents.ts";
 import type { TimelineEvent } from "./types.ts";
 import type { SessionPendingAsks } from "../../../../../butler-protocol/src/pending-asks-contracts.ts";
 export type { PendingAsk, SessionPendingAsks } from "../../../../../butler-protocol/src/pending-asks-contracts.ts";
@@ -51,6 +52,16 @@ function refresh(sessionId: string, reader: Reader) {
     });
   });
 }
+/** Clearing hands the old asks to the archive; the next read is the fresh conversation's. */
+subscribeGeneralChatCleared(() => {
+  const reader = readers.get("general");
+  if (!reader) return;
+  reader.controller?.abort(); reader.controller = undefined; reader.revision++;
+  reader.page = null; reader.seen.clear();
+  for (const listener of reader.listeners) listener();
+  refresh("general", reader);
+});
+
 export function publishPendingAsksEvent(event: TimelineEvent) {
   if (event.type === "stream.reconcile_required") {
     for (const [sessionId, reader] of readers) refresh(sessionId, reader);

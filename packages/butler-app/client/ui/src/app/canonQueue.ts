@@ -1,4 +1,5 @@
 import { api } from "./api.ts";
+import { subscribeGeneralChatCleared } from "./generalChatEvents.ts";
 import type { TimelineEvent } from "./types.ts";
 import type { CanonHoldDecision, CanonQueueEdit, CanonQueueView } from "../../../../../butler-protocol/src/canon-queue-contracts.ts";
 export type { CanonQueueItem, CanonQueueEdit, CanonQueueView } from "../../../../../butler-protocol/src/canon-queue-contracts.ts";
@@ -66,6 +67,15 @@ function refresh(id: string, reader: Reader) {
     });
   });
 }
+/** Clearing hands the old queue to the archive; the next read is the fresh conversation's. */
+subscribeGeneralChatCleared(() => {
+  const reader = readers.get("general");
+  if (!reader) return;
+  reader.controller?.abort(); reader.controller = undefined; reader.revision++;
+  publish(reader, EMPTY);
+  refresh("general", reader);
+});
+
 export function publishCanonQueueEvent(event: TimelineEvent) {
   const payload = event.payload as Record<string, unknown> | undefined;
   for (const [id, reader] of readers) {

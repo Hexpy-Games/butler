@@ -1,5 +1,6 @@
 import { create } from "zustand";
 import type { CanonSidebar, CanonOverview, EpicCard } from "./canonApi.ts";
+import { subscribeGeneralChatCleared } from "./generalChatEvents.ts";
 
 type SessionEpic = { projectId: string; group: string; epic: EpicCard };
 interface CanonSidebarState {
@@ -62,4 +63,11 @@ export const useCanonSidebarState = create<CanonSidebarState>(set => ({
   rememberCanon: canon => set(state => ({ sessions: sessionIndex(canon.project_id, [
     { title: "", rows: canon.backlog }, ...canon.plans.map(plan => ({ title: plan.title, rows: plan.works })),
   ], state.sessions) })),
+}));
+
+/** A cleared general chat's 과제 now belongs to its archive. */
+subscribeGeneralChatCleared(() => useCanonSidebarState.setState(state => {
+  if (!state.sessions.general) return state;
+  const { general: _gone, ...sessions } = state.sessions;
+  return { sessions };
 }));
