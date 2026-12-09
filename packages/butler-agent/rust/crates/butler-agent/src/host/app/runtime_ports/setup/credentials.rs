@@ -107,8 +107,12 @@ pub(super) fn computer_model(
     root: &Path,
 ) -> Result<ComputerModels, GatewayApplicationError> {
     Ok(ComputerModels {
-        model: configuration.computer_model(root, credential_id).map_err(credential_error)?,
-        keys: configuration.computer_keys(root).map_err(credential_error)?,
+        model: configuration
+            .computer_model(root, credential_id)
+            .map_err(credential_error)?,
+        keys: configuration
+            .computer_keys(root)
+            .map_err(credential_error)?,
     })
 }
 
