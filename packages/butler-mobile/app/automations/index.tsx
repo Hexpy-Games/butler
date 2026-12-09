@@ -15,8 +15,9 @@ export default function Automations() {
   const [automations, setAutomations] = useState<AutomationSummary[]>([]);
   const [loading, setLoading] = useState(true), [error, setError] = useState(false);
   const load = useCallback(async () => {
+    if (!client) return;
     setLoading(true); setError(false);
-    try { setAutomations((await client!.request<{ automations: AutomationSummary[] }>("/automations")).automations); }
+    try { setAutomations((await client.request<{ automations: AutomationSummary[] }>("/automations")).automations); }
     catch { setError(true); }
     finally { setLoading(false); }
   }, [client]);

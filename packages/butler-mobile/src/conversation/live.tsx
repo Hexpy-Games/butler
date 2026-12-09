@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useRef, useState } from "react";
+import { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
 import { router } from "expo-router";
 import { createGatewayClient, type FetchLike, type GatewayClient, type LiveConnection, type LiveEvent } from "../../../butler-protocol/src/client/index.ts";
 import type { Access } from "@/connection/access";
@@ -96,6 +96,9 @@ export function ConversationProvider({ children }: { children: React.ReactNode }
     pairing, route, relay, rerouting, live, timer, listeners, activePairing, activeRoute, client, peer,
     setPairing, setRoute, setPeer, setProblem, setClient, setLost, setReconcile, setRevoked, teardown,
   });
+  useEffect(() => {
+    void pairingStore.loadActive().then(saved => saved ? open(saved) : undefined).catch(() => {});
+  }, [open]);
   return <Context.Provider value={{ open, disconnect, client, secureClient, pairing: activePairing, revoked, route: activeRoute, access, lost, problem, reconcile, subscribe }}>{children}</Context.Provider>;
 }
 

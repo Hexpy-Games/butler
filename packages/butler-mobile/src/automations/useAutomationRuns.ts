@@ -8,6 +8,7 @@ export function useAutomationRuns(id: string) {
   const [failed, setFailed] = useState(false);
   const next = useRef<string | undefined>(undefined), latest = useRef(0), pending = useRef(false);
   const load = useCallback(async (cursor?: string) => {
+    if (!client) return;
     const request = ++latest.current;
     pending.current = true;
     setFailed(false);
@@ -17,7 +18,7 @@ export function useAutomationRuns(id: string) {
     }
     try {
       const path = `/automations/${encodeURIComponent(id)}/runs?limit=30`;
-      const page = await client!.request<AutomationRunPage>(cursor ? `${path}&cursor=${encodeURIComponent(cursor)}` : path);
+      const page = await client.request<AutomationRunPage>(cursor ? `${path}&cursor=${encodeURIComponent(cursor)}` : path);
       if (request !== latest.current) return;
       next.current = page.next_cursor;
       setRuns(old => cursor ? [...(old ?? []), ...page.runs] : page.runs);
