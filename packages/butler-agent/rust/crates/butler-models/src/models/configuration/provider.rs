@@ -45,6 +45,7 @@ impl ProviderRequestConfigPort for ModelConfiguration {
             "zai-api",
             "opencode-go",
             "local",
+            "agy",
         ]
         .contains(&provider.as_str())
         {
