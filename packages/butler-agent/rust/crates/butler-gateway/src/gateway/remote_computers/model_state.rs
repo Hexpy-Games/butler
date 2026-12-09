@@ -65,16 +65,13 @@ pub(super) async fn available(
             Some("api_key") => entry["credential_id"]
                 .as_str()
                 .is_some_and(|id| sent.iter().any(|key| key == id)),
-            Some("chatgpt_oauth") => signed_in,
+            Some("chatgpt_oauth") => signed_in && entry["availability"] == "ready",
             _ => false,
         })
         .map(|entry| serde_json::from_value(entry.clone()).map_err(|_| HttpError::Internal))
         .collect::<Result<Vec<ModelOption>, _>>()?;
-    // Sign-in can leave the account with no explicit ChatGPT registrations.
+    // Plan models the account has not registered yet; `apply` registers the chosen one.
     if signed_in
-        && !models
-            .iter()
-            .any(|entry| entry.auth_type == ProviderAuthMethod::ChatGptOauth)
         && let Some(provider) = catalog["providers"]
             .as_array()
             .into_iter()
@@ -165,10 +162,12 @@ pub(super) fn state(
 ) -> ModelState {
     match desired {
         Some(_) if applied => ModelState::Ready,
-        Some(_) if !signed_in => ModelState::ChatgptSignIn,
+        Some(model) if !signed_in && !available.iter().any(|entry| entry.model_ref == model) => {
+            ModelState::ChatgptSignIn
+        }
         None if available
             .iter()
-            .any(|entry| entry.model_ref == remote_default) =>
+            .any(|entry| entry.model_ref == remote_default && !entry.needs_registration) =>
         {
             ModelState::Ready
         }
