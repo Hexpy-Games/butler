@@ -180,6 +180,7 @@ def prepare(base, ref, identity, known_refs=()):
     target = current / identity
     contained(base, target)
     cap = budget('BUTLER_PERSISTENT_TARGET_MAX_GB', 120)
+    floor = budget('BUTLER_RUNNER_MIN_FREE_GB', 100) if 'BUTLER_RUNNER_MIN_FREE_GB' in os.environ else 0
     names = {ref_key(name): name for name in (*known_refs, 'refs/heads/main', ref)}
     entries = []
     for directory in children(base):
@@ -209,13 +210,14 @@ def prepare(base, ref, identity, known_refs=()):
         retained.append((directory, used, size))
     total = sum(size for _, _, size in retained)
     for directory, _, size in sorted(retained, key=lambda entry: entry[1]):
-        if total <= cap:
+        if total <= cap and shutil.disk_usage(extended(base)).free >= floor:
             break
         if directory in (current, base / ref_key('refs/heads/main')):
             continue
-        evict(base, directory, 'namespace size cap')
+        evict(base, directory, 'namespace size cap or drive free-space floor')
         total -= size
     log(f'Runner Cargo cache estimated bytes={total}; cap bytes={cap}')
+    log(f'Runner drive free bytes={shutil.disk_usage(extended(base)).free}; floor bytes={floor}')
     if total > cap:
         log('::warning::Protected main/current Cargo targets exceed the namespace cap')
     if not lexists(target):

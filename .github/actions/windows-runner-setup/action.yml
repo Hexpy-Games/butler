@@ -9,6 +9,10 @@ inputs:
     required: false
     default: '120'
     description: Maximum estimated GiB per Cargo namespace (main/current are protected)
+  min-free-gb:
+    required: false
+    default: '100'
+    description: Evict least recently used Cargo refs (main/current are protected) while the runner drive has less free space
   dependency-cache-max-gb:
     required: false
     default: '10'
@@ -54,6 +58,7 @@ runs:
         @("RUNNER_JOB_ROOT=$root", "RUNNER_CACHE_ROOT=$cache", "CARGO_TARGET_DIR=$cache/${{ inputs.workflow }}",
           "BUTLER_PERSISTENT_TARGET=$cache/${{ inputs.workflow }}",
           "BUTLER_PERSISTENT_TARGET_MAX_GB=${{ inputs.cargo-cache-max-gb }}",
+          "BUTLER_RUNNER_MIN_FREE_GB=${{ inputs.min-free-gb }}",
           "BUTLER_DEPENDENCY_CACHE_MAX_GB=${{ inputs.dependency-cache-max-gb }}",
           "CARGO_HOME=$env:USERPROFILE\.cargo", "RUSTUP_HOME=$env:USERPROFILE\.rustup",
           "PYTHONDONTWRITEBYTECODE=1", "CARGO_BUILD_JOBS=8", "RUSTC_WRAPPER=",
