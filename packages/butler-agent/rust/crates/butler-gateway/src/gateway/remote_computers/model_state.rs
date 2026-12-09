@@ -166,7 +166,6 @@ pub(super) fn state(
     match desired {
         Some(_) if applied => ModelState::Ready,
         Some(_) if !signed_in => ModelState::ChatgptSignIn,
-        Some(_) => ModelState::Needed,
         None if available
             .iter()
             .any(|entry| entry.model_ref == remote_default) =>
@@ -174,6 +173,6 @@ pub(super) fn state(
             ModelState::Ready
         }
         None if wants_chatgpt && !signed_in => ModelState::ChatgptSignIn,
-        None => ModelState::Needed,
+        _ => ModelState::Needed,
     }
 }
