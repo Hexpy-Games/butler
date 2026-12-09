@@ -39,6 +39,7 @@ export const PROVIDER_CARDS: Record<FirstRunProviderCardId, ProviderCardSpec> = 
 const PROVIDER_LOGOS: Record<string, ProviderCardLogo> = {
   openai: "openai", anthropic: "claude", google: "gemini", xai: "grok", qwen: "qwen",
   kimi: "kimi", zai: "zai", "zai-api": "zai", deepseek: "deepseek", upstage: "upstage", "opencode-go": "opencode",
+  "claude-subscription": "claude", agy: "gemini",
 };
 
 /** Beside the provider's own name ("Anthropic"), not one of its models ("Claude ..."). */

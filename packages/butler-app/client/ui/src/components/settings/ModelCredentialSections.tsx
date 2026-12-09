@@ -1,13 +1,16 @@
 import { appCopy } from "@/app/copy.ts";
 import { ConnectedAccountRows } from "./ConnectedAccountRows";
+import { ExternalCliRows } from "./ExternalCliRows";
 import type { useConnectedAccounts } from "./hooks/useConnectedAccounts";
+import type { useExternalClis } from "./hooks/useExternalClis";
 import type { useSavedKeys } from "./hooks/useSavedKeys";
 import { SavedKeysRows } from "./SavedKeysRows";
 import { SettingsSection } from "./SettingsFormComponents";
 
-export function modelCredentialSections({ savedKeys, accounts }: {
+export function modelCredentialSections({ savedKeys, accounts, externalClis }: {
   savedKeys: ReturnType<typeof useSavedKeys>;
   accounts: ReturnType<typeof useConnectedAccounts>;
+  externalClis: ReturnType<typeof useExternalClis>;
 }) {
   const settingsCopy = appCopy.settings;
   const sections = settingsCopy.pageSections;
@@ -24,6 +27,12 @@ export function modelCredentialSections({ savedKeys, accounts }: {
         state={savedKeys.state === "ready" && savedKeys.credentials.length === 0 ? "empty" : savedKeys.state}
         emptyMessage={settingsCopy.savedKeys.empty} onRetry={() => void savedKeys.reload()}>
         <SavedKeysRows keys={savedKeys} />
+      </SettingsSection>
+    )}
+    {externalClis.state !== "unsupported" && (
+      <SettingsSection id="my-subscriptions" kind="list" title={sections.mySubscriptions}
+        state={externalClis.state} onRetry={() => void externalClis.reload()}>
+        <ExternalCliRows externalClis={externalClis} />
       </SettingsSection>
     )}
   </>;

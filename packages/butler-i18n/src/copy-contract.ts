@@ -1296,6 +1296,8 @@ export interface AppCopy {
     modelSearch: string;
     modelSearchClear: string;
     allProviders: string;
+    mySubscriptions: string;
+    subscriptionLimited: string;
     noModels: string;
     modelLoading: string;
     modelNone: string;
@@ -1674,7 +1676,7 @@ export interface AppCopy {
       downloadMeta: string; downloadedBytes: string; cancelled: string;
     };
     updateErrors: Record<"download" | "damaged" | "incompatible" | "storage" | "apply" | "generic", string>;
-    pageSections: Record<"commandIsolation" | "allowedFolders" | "mail" | "connectorRules" | "noticedPatterns" | "lessons" | "instructions" | "chatMemory" | "profileMemory" | "projectMemory" | "fullReset" | "languageRegion" | "conversationInput" | "notifications" | "notificationPermission" | "appBehavior" | "searchProvider" | "searchBehavior" | "theme" | "sidebar" | "homeScreen" | "conversation" | "messageBox" | "accessibility" | "profile" | "responseStyle" | "learning" | "import" | "butlerModel" | "backupModels" | "imageModels" | "savedKeys" | "connectedAccounts" | "memoryCleanup" | "permissions" | "defaultPermission" | "workerProfiles" | "connection" | "projects" | "diagnostics" | "appInfo" | "developer" | "remoteAccess" | "allowedHosts" | "grants" | "signIns" | "browserImport" | "agentImport" | "paymentMethods" | "profiles" | "purchaseSites" | "hooks" | "mcpServers" | "updateVersions" | "updateChannel" | "browsing" | "systemEvents" | "archived" | "modelProvider" | "coreSkills" | "userSkills" | "projectSkills", string>;
+    pageSections: Record<"commandIsolation" | "allowedFolders" | "mail" | "connectorRules" | "noticedPatterns" | "lessons" | "instructions" | "chatMemory" | "profileMemory" | "projectMemory" | "fullReset" | "languageRegion" | "conversationInput" | "notifications" | "notificationPermission" | "appBehavior" | "searchProvider" | "searchBehavior" | "theme" | "sidebar" | "homeScreen" | "conversation" | "messageBox" | "accessibility" | "profile" | "responseStyle" | "learning" | "import" | "butlerModel" | "backupModels" | "imageModels" | "savedKeys" | "connectedAccounts" | "mySubscriptions" | "memoryCleanup" | "permissions" | "defaultPermission" | "workerProfiles" | "connection" | "projects" | "diagnostics" | "appInfo" | "developer" | "remoteAccess" | "allowedHosts" | "grants" | "signIns" | "browserImport" | "agentImport" | "paymentMethods" | "profiles" | "purchaseSites" | "hooks" | "mcpServers" | "updateVersions" | "updateChannel" | "browsing" | "systemEvents" | "archived" | "modelProvider" | "coreSkills" | "userSkills" | "projectSkills", string>;
     pageSectionDescriptions: Record<"allowedFolders" | "noticedPatterns" | "lessons" | "instructions" | "chatMemory" | "memoryCleanup" | "profileMemory" | "projectMemory" | "notificationPermission" | "searchProvider" | "searchBehavior" | "sidebar" | "homeScreen" | "conversation" | "messageBox" | "learning" | "grants", string>;
     /** The Models page's Advanced section: its header and the disclosure row that reveals its settings. */
     allowedFolders: Record<"add" | "remove" | "empty" | "refused", string>;
@@ -2369,6 +2371,17 @@ export interface AppCopy {
       deleteConfirmModels: (name: string, count: number) => string;
       deletedStatus: (name: string) => string;
       errors: { delete: string };
+    };
+    mySubscriptions: {
+      status: Record<"ready" | "signed_out" | "update_required" | "not_installed" | "unknown", string>;
+      pending: string;
+      failed: string;
+      claudePolicy: string;
+      agySignIn: string;
+      signIn: string;
+      cancel: string;
+      retry: string;
+      version: (version: string) => string;
     };
     connections: {
       add: string;

@@ -80,10 +80,9 @@ impl AcpClient {
     }
 
     async fn spawn(session_dir: &Path) -> Result<Option<Self>, BtccError> {
-        let binary = std::env::var("BUTLER_AGY_BIN")
-            .ok()
-            .filter(|value| !value.trim().is_empty())
-            .unwrap_or_else(|| "agy".into());
+        let Some(binary) = super::dialect::cli_binary("agy") else {
+            return Ok(None);
+        };
         let stderr = tokio::fs::OpenOptions::new()
             .create(true)
             .append(true)

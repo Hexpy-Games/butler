@@ -63,10 +63,9 @@ impl ClaudeClient {
         launch: &ExternalLaunchConfig,
         files: &ClaudeSessionFiles,
     ) -> Result<Option<Self>, BtccError> {
-        let binary = std::env::var("BUTLER_CLAUDE_BIN")
-            .ok()
-            .filter(|value| !value.trim().is_empty())
-            .unwrap_or_else(|| "claude".into());
+        let Some(binary) = super::dialect::cli_binary("claude-subscription") else {
+            return Ok(None);
+        };
         let stderr = tokio::fs::OpenOptions::new()
             .create(true)
             .append(true)

@@ -6,10 +6,15 @@
 pub(crate) mod butler_account;
 pub(crate) mod butler_backup;
 pub(crate) mod canon_online;
+pub(crate) mod external_clis;
 pub(crate) mod publishing;
 use butler_account::{ButlerAccountRequest, butler_account_disabled};
 use butler_backup::ButlerBackupRequest;
 use canon_online::CanonOnlineRequest;
+pub use external_clis::{
+    ExternalCliLoginStatus, ExternalCliLoginView, ExternalCliStatus, ExternalCliView,
+    ExternalClisView,
+};
 use publishing::PublishingRequest;
 
 use butler_platform::secrets::SecretText;
@@ -361,6 +366,15 @@ pub trait AppSetupPort: Send + Sync + 'static {
     fn oauth_flow(&self, flow_id: String) -> ApplicationFuture<OauthFlowView>;
     /// Closes the flow's callback listener and drops its PKCE state.
     fn cancel_oauth(&self, flow_id: String) -> ApplicationFuture<OauthFlowView>;
+    fn external_clis(&self) -> ApplicationFuture<ExternalClisView> {
+        Box::pin(async { Err(crate::gateway::GatewayApplicationError::internal()) })
+    }
+    fn start_claude_login(&self) -> ApplicationFuture<ExternalClisView> {
+        Box::pin(async { Err(crate::gateway::GatewayApplicationError::internal()) })
+    }
+    fn cancel_claude_login(&self) -> ApplicationFuture<ExternalClisView> {
+        Box::pin(async { Err(crate::gateway::GatewayApplicationError::internal()) })
+    }
 
     /// The Butler account; off unless `butlerAccountEnabled`.
     fn butler_backup(&self, _request: ButlerBackupRequest) -> ApplicationFuture<Value> {

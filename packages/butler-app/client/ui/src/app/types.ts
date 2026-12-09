@@ -104,7 +104,8 @@ export interface AppModelSummary {
   token_estimator: string;
   source_url?: string;
   runtime_supported: boolean;
-  availability?: "ready" | "sign_in_required" | "plan_off" | "not_in_plan";
+  external_cli?: boolean;
+  availability?: "ready" | "sign_in_required" | "plan_off" | "not_in_plan" | "not_installed";
   hosted_api_shape?:
     | "openai_chat_completions"
     | "openai_responses"

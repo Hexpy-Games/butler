@@ -13,6 +13,9 @@ mod computer_memory;
 mod publishing;
 pub(crate) use computer_memory::ComputerMemory;
 mod credentials;
+mod external_clis;
+mod model_paths;
+use model_paths::unsafe_model_path;
 mod oauth;
 mod readiness;
 
@@ -26,10 +29,10 @@ use tokio::sync::watch;
 
 use butler_gateway::gateway::{
     AppCredentialReplaceInput, AppOauthStartInput, AppProviderKeyInput, AppSetupPort,
-    ApplicationFuture, ButlerAccountRequest, CanonOnlineRequest, GatewayApplicationError,
-    LocalModelServersView, OauthFlowView, ProviderKeyVerificationView, PublishingRequest,
-    ReplacedCredentialView, SavedCredentialView, SavedProviderKey, SetupReadinessView,
-    butler_account_disabled,
+    ApplicationFuture, ButlerAccountRequest, CanonOnlineRequest, ExternalClisView,
+    GatewayApplicationError, LocalModelServersView, OauthFlowView, ProviderKeyVerificationView,
+    PublishingRequest, ReplacedCredentialView, SavedCredentialView, SavedProviderKey,
+    SetupReadinessView, butler_account_disabled,
 };
 use butler_models::models::{
     ComputerModel, CredentialList, DeletedCredential, DeviceSshKey, LocalServerKind,
@@ -75,6 +78,7 @@ struct SetupInner {
     data_root: PathBuf,
     preparation: Preparation,
     oauth: OauthFlows,
+    external_clis: external_clis::ExternalClis,
     local_servers: Vec<LocalServerProbe>,
 }
 
@@ -97,6 +101,7 @@ impl AppSetup {
             butler_backup: parts.butler_backup,
             computer_memory: parts.computer_memory,
             oauth: OauthFlows::new(parts.configuration.clone()),
+            external_clis: external_clis::ExternalClis::default(),
             configuration: parts.configuration,
             plugins: parts.plugins,
             settings: parts.settings,
@@ -111,6 +116,7 @@ impl AppSetup {
     pub(crate) async fn close(&self) {
         self.0.preparation.close().await;
         self.0.oauth.cancel_open().await;
+        self.0.external_clis.close().await;
     }
 }
 
@@ -461,40 +467,16 @@ impl AppSetupPort for AppSetup {
         let this = self.0.clone();
         Box::pin(async move { this.oauth.cancel(&flow_id).await })
     }
-}
 
-impl SetupInner {
-    /// The data root, checked to be the selected DATA directory, with the
-    /// files a key change writes inside it.
-    fn validated_root(&self) -> Result<PathBuf, GatewayApplicationError> {
-        let root = self
-            .installation
-            .validate_data_root(&self.data_root)
-            .map_err(|source| unsafe_model_path().with_source(source))?;
-        for relative in [
-            "butler.config.json",
-            "auth",
-            "auth/model-provider-credentials.json",
-            "auth/credential-store.json",
-            "auth/computer-key-homes.json",
-        ] {
-            let target = self
-                .installation
-                .validate_data_root(&self.data_root.join(relative))
-                .map_err(|source| unsafe_model_path().with_source(source))?;
-            if !target.starts_with(&root) {
-                return Err(unsafe_model_path());
-            }
-        }
-        Ok(root)
+    fn external_clis(&self) -> ApplicationFuture<ExternalClisView> {
+        self.0.external_clis.view()
     }
-}
 
-fn unsafe_model_path() -> GatewayApplicationError {
-    GatewayApplicationError::Public {
-        status: 409,
-        code: "unsafe_configuration_path".into(),
-        message: "Model configuration is outside the selected DATA directory.".into(),
-        source: None,
+    fn start_claude_login(&self) -> ApplicationFuture<ExternalClisView> {
+        self.0.external_clis.start_claude_login()
+    }
+
+    fn cancel_claude_login(&self) -> ApplicationFuture<ExternalClisView> {
+        self.0.external_clis.cancel_claude_login()
     }
 }

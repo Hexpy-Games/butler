@@ -311,6 +311,15 @@ pub(super) const ROUTES: &[(&str, Handler)] = &[
     ("/setup/chatgpt-account", Handler::Setup),
     ("/setup/chatgpt-account/notice", Handler::Setup),
     ("/setup/chatgpt-account/sign-out", Handler::Setup),
+    ("/setup/external-clis", Handler::Setup),
+    (
+        "/setup/external-clis/claude-subscription/login",
+        Handler::Setup,
+    ),
+    (
+        "/setup/external-clis/claude-subscription/login/cancel",
+        Handler::Setup,
+    ),
     ("/setup/butler-account", Handler::Setup),
     ("/setup/butler-account/devices", Handler::Setup),
     ("/setup/butler-account/devices/{id}", Handler::Setup),
