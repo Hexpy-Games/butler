@@ -99,7 +99,7 @@ function ComputerAddFlowDialog({ step, steps, computer, busy, onClose, children 
   const descriptionId = useId();
   return (
     <Dialog open onOpenChange={(open) => { if (!open && !busy) onClose(); }}>
-      <DialogContent size="md" closeLabel={appCopy.common.close} showCloseButton={!busy}
+      <DialogContent size="md" showCloseButton={false}
         aria-describedby={description ? descriptionId : undefined} data-test-class="computer-add-flow">
         <DialogHeader>
           <Stack align="row" cross="start" justify="end" gap="md">

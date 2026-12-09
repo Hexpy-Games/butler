@@ -5,7 +5,7 @@ import { computerStatus, modelNotice } from "@/components/settings/hooks/useComp
 import { useComposerStore } from "./composerStore";
 import type { useComposerComputers } from "./hooks/useComposerComputers";
 
-export function ComposerLocationSelect({ computers, selected, notice }: ReturnType<typeof useComposerComputers>) {
+export function ComposerLocationSelect({ computers, selected }: ReturnType<typeof useComposerComputers>) {
   useAppLocale();
   const computerId = useComposerStore((store) => store.computerId);
   const setComputerId = useComposerStore((store) => store.setComputerId);
@@ -14,7 +14,7 @@ export function ComposerLocationSelect({ computers, selected, notice }: ReturnTy
 
   if (!computers.length) return null;
   const copy = appCopy.computers;
-  const label = selected ? notice ? `${selected.name} · ${notice}` : selected.name : copy.thisComputer;
+  const label = selected?.name ?? copy.thisComputer;
   return (
     <Select value={computerId || "local"} disabled={isSending}
       onValueChange={(value) => setComputerId(value === "local" ? "" : value)}>

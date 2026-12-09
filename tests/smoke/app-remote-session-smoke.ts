@@ -194,8 +194,8 @@ async function verify(page: Page, [language, theme, width]: typeof variants[numb
   const needed = `${unconfiguredComputer.name} · ${c.modelState.needed}`;
   assert(await option(needed).isEnabled());
   await option(needed).click();
-  await picker.getByText(needed, { exact: true }).waitFor();
-  const setup = button(c.model.title);
+  await picker.getByText(unconfiguredComputer.name, { exact: true }).waitFor();
+  const setup = button(c.modelState.needed);
   await setup.waitFor();
   const send = button(copy.composer.send);
   assert(await send.isDisabled());

@@ -41,7 +41,6 @@ export const ComposerToolbar = memo(function ComposerToolbar({ computerRemoved, 
   const computerUnreachable = useComputerConnections((store) => computerId && store.states[computerId] === "unreachable");
 
   const { selected, notice, sendDisabledReason } = location;
-  const copy = appCopy.computers;
 
   async function openComputerSetup() {
     if (!selected) return;
@@ -58,7 +57,7 @@ export const ComposerToolbar = memo(function ComposerToolbar({ computerRemoved, 
       <Stack align="row" cross="center" gap="xs" basis="sm" grow maxWidth="full">
         <Stack minWidth="0"><ComposerLocationSelect {...location} /></Stack>
         <Button size="sm" variant="inline" onClick={() => void openComputerSetup()}>
-          {selected?.model_state === "chatgpt_sign_in" ? copy.setup.signIn : copy.model.title}
+          {notice}
         </Button>
       </Stack>
     ) : <ComposerLocationSelect {...location} />}
