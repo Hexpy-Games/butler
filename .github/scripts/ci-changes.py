@@ -71,7 +71,7 @@ CI_LINT_ONLY = (
     '.github/workflows/post-release-verify.yml', '.github/workflows/macos-release-recovery.yml',
     '.github/workflows/e2e.yml', '.github/workflows/branch-name.yml', '.github/workflows/ds-approval.yml', '.github/workflows/ci-store-maintenance.yml',
     '.github/scripts/integration-proof.py', '.github/scripts/recover-release.py', '.github/scripts/release-notes.py', '.github/scripts/publish-release-checksums.py', '.github/scripts/test-*.py',
-    '.github/scripts/ci-changes.py', '.github/scripts/ci_parts.py', '.github/scripts/ci_consumer_test_support.py',
+    '.github/scripts/ci-changes.py', '.github/scripts/version.py', '.github/scripts/ci_parts.py', '.github/scripts/ci_consumer_test_support.py',
     '.github/scripts/ci_rust_inputs.py', '.github/scripts/ci_input_tests.py', '.github/scripts/ci_tier_tests.py', '.github/scripts/ci_receipts.py',
     '.github/scripts/ci_runtime_crates.py', '.github/scripts/runtime-crates.json', '.github/scripts/ci_runtime_tests.py',
     '.github/scripts/ci_ds_approval_tests.py', '.github/scripts/ci_main_failure.py', '.github/scripts/ci_main_baseline.py',
@@ -84,7 +84,7 @@ CI_CONSUMERS = (
     # Lint publishes both workflow and license receipts. Its tested scripts and
     # their transitive imports must invalidate the license receipt as well.
     (('licenses',), (
-        '.github/scripts/test-*.py', '.github/scripts/ds-approval.py', '.github/scripts/cargo-artifact-cache.py', '.github/scripts/agent-provenance.py',
+        '.github/scripts/test-*.py', '.github/scripts/ds-approval.py', '.github/scripts/cargo-artifact-cache.py', '.github/scripts/agent-provenance.py', '.github/scripts/version.py',
         '.github/scripts/integration-proof.py', '.github/scripts/recover-release.py', '.github/scripts/release-notes.py', '.github/scripts/check-gate.py', '.github/scripts/ci_tool_path.py', '.github/scripts/ci_canon_online_path.py',
         '.github/scripts/ci-check-selected.py', '.github/scripts/cargo-target-release.py',
         '.github/scripts/runner_cache.py', '.github/scripts/ci-changes.py',

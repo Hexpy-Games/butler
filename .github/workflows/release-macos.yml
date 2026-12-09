@@ -56,12 +56,7 @@ jobs:
           CARGO_PROFILE_RELEASE_LTO: thin
           CARGO_PROFILE_RELEASE_CODEGEN_UNITS: '1'
         run: |
-          version="${GITHUB_REF_NAME#v}"
-          # Same rule as the Agent build (butler-agent-cli/build.rs): a non-version ref builds <package version>-dev.
-          if ! [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?(\+[0-9A-Za-z.-]+)?$ ]]; then
-            version="$(python3 -c 'import tomllib; print(tomllib.load(open("packages/butler-agent/rust/crates/butler-agent-cli/Cargo.toml", "rb"))["package"]["version"])')-dev"
-          fi
-          python3 .github/scripts/agent-provenance.py reuse "$RUNNER_TEMP/reused-agent" darwin-arm64 static-ort release "$version"
+          python3 .github/scripts/agent-provenance.py reuse "$RUNNER_TEMP/reused-agent" darwin-arm64 static-ort release "$GITHUB_REF_NAME"
 
       - name: Read the pinned Rust toolchain
         id: toolchain

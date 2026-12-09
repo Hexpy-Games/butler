@@ -72,6 +72,9 @@ This routine requires Ledger access and publication authorization. Codex workers
 
 Newest first. The coordinator adds an entry whenever a mistake repeats. Each entry gives the rule, then what happened.
 
+- **2026-12-09: Never hardcode a product version in CI or scripts; bump only with `.github/scripts/version.py set`.** CI and scripts derive the version from `VERSION` or a file the version lint keeps equal to it. A literal version is allowed only as a fixture no bump changes (e.g. the synthetic `0.1.0-preview.99` PR ref). Never edit a version-bearing file by hand.
+  - What happened: #2735 moved main from 0.1.0 to 0.1.6. Main's rust-quality then failed ("Agent embedded version does not match provenance", runs 48298728396 and 48304478512) because `rust-archive.yml` and `native-agent.yml` hardcoded `0.1.0-dev`, while `release-macos.yml` already read the version from Cargo.toml. The hand-edit file list in CONTRIBUTING.md was also missing `crates/butler-agent/Cargo.toml`.
+
 - **2026-12-01: A guard never sits below the rule's floor, and a version string doesn't prove a shared-target binary.** Stop your own build at the floor, not under it. Evidence runs use a binary built from a clean checkout in your own target, with its hash recorded.
   - What happened: a prototype build ran on the mini down to 12 GiB because its guard stopped at 13 instead of 15, and screens were taken with a binary copied from the shared target because it printed the right commit.
 

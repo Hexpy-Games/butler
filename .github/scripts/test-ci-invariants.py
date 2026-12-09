@@ -73,6 +73,13 @@ class ArchivedLibtest(unittest.TestCase):
 
 
 class ArtifactTrust(unittest.TestCase):
+    # test-category: pure-logic
+    def test_expected_version_mirrors_the_agent_build_rule(self):
+        dev = (ROOT.parents[1] / 'VERSION').read_text().strip() + '-dev'
+        for ref, version in [('v0.1.6', '0.1.6'), ('release/0.1.6', '0.1.6'), ('v0.1.0-preview.99', '0.1.0-preview.99'),
+                             ('0.1.0-preview.99', '0.1.0-preview.99'), ('main', dev), ('2735/merge', dev), ('v01.2.3', dev)]:
+            self.assertEqual(provenance.expected_version(ref), version, ref)
+
     # test-category: security
     def test_reuse_checks_actual_checkout_manifest_before_downloading_payload(self):
         expected = dict(sha='a' * 40, platform='linux-x64', version='0.1.0-preview.99')

@@ -49,7 +49,7 @@ runs:
         RUSTFLAGS: ${{ runner.os == 'Linux' && '-C link-arg=-fuse-ld=mold' || '' }}
       run: |
         platform="$(node -p 'process.platform + "-" + process.arch')"
-        python3 "$GITHUB_WORKSPACE/.github/scripts/agent-provenance.py" reuse "$RUNNER_TEMP/reused-agent" "$platform" "$ORT_MODE" release "${GITHUB_REF_NAME#v}"
+        python3 "$GITHUB_WORKSPACE/.github/scripts/agent-provenance.py" reuse "$RUNNER_TEMP/reused-agent" "$platform" "$ORT_MODE" release "$GITHUB_REF_NAME"
     - name: Set up Rust and ONNX Runtime
       if: inputs.agent-artifact == '' && steps.reuse.outputs.reused != 'true'
       uses: ./.github/actions/rust-agent-setup
