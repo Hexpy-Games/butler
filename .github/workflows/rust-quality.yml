@@ -527,7 +527,9 @@ jobs:
       - name: Validate release publication recovery
         if: ${{ !cancelled() }}
         working-directory: ${{ github.workspace }}
-        run: python3 .github/scripts/isolated.py python3 .github/scripts/test-recover-release.py
+        run: |
+          python3 .github/scripts/isolated.py python3 .github/scripts/test-recover-release.py
+          python3 .github/scripts/isolated.py python3 .github/scripts/test-release-notes.py
       - name: Validate integration proof and branch policy
         if: ${{ !cancelled() }}
         working-directory: ${{ github.workspace }}

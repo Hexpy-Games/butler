@@ -27,6 +27,10 @@ jobs:
           GH_REPO: ${{ github.repository }}
         run: |
           set -euo pipefail
+          case "$GITHUB_REF" in
+            refs/heads/main|refs/heads/release/*) ;;
+            *) echo "::error::Dispatch this workflow from main or release/<v>; the live-e2e environment rejects $GITHUB_REF"; exit 1 ;;
+          esac
           pattern='^v[0-9]+\.[0-9]+\.[0-9]+(-preview\.[0-9]+)?$'
           [[ "$TAG" =~ $pattern ]]
           [[ "$BASELINE" =~ $pattern ]]

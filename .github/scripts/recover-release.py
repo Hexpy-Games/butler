@@ -148,6 +148,7 @@ def publish(root):
     run('python3', '.github/scripts/publish-release-checksums.py', tag)
     # Recovery publishes its draft; an already published release keeps its state (and Latest).
     if run('gh', 'release', 'view', tag, '--json', 'isDraft', '--jq', '.isDraft').strip() == 'true':
+        run('python3', str(Path(__file__).with_name('release-notes.py')), tag)
         run('gh', 'release', 'edit', tag, '--draft=false',
             f'--prerelease={str("-" in tag).lower()}')
 

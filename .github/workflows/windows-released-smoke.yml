@@ -97,19 +97,34 @@ jobs:
           } finally { Remove-Item -Recurse -Force $profile }
 
   assets:
-    name: Check the Windows release assets and the Store package
+    name: Check the Windows release assets
     runs-on: ubuntu-latest
     permissions:
       contents: read
       actions: read
     steps:
       - uses: actions/checkout@v4
-      - name: Check the Windows release assets, update entry and Store package
+      - name: Check the Windows release assets and update entry
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           RELEASE_TAG: ${{ inputs.tag }}
         run: bash deploy/verify-windows-release.sh "$RELEASE_TAG"
+
+  store-package:
+    name: Check the Store package from the release run
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@v4
+      - name: Find the verified Store package artifact
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RELEASE_TAG: ${{ inputs.tag }}
+        run: bash deploy/verify-store-package.sh "$RELEASE_TAG"
 
   # The uncached debug harness build takes about 20 minutes on a hosted
   # runner. It needs no credentials, so it runs beside the install check and

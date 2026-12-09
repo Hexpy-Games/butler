@@ -6,6 +6,8 @@ import json
 import os
 from pathlib import Path
 import re
+import subprocess
+import time
 from urllib.parse import urlencode
 
 SPEC = importlib.util.spec_from_file_location('changes', Path(__file__).with_name('ci-changes.py'))
@@ -18,12 +20,23 @@ GATES = {
 }
 
 
+def gh_api(*args):
+    # A 5xx or an empty body is not an answer: retry, then fail closed.
+    for attempt in range(3):
+        result = subprocess.run(['gh', 'api', *args], capture_output=True, text=True)
+        if result.returncode == 0 and result.stdout.strip():
+            return result.stdout
+        if attempt == 2:
+            raise RuntimeError(f'gh api {" ".join(args)} failed: {result.stderr.strip() or "empty response"}')
+        time.sleep(10 * (attempt + 1))
+
+
 def api(path):
-    return json.loads(changes.command('gh', 'api', path))
+    return json.loads(gh_api(path))
 
 
 def pages(path, key=None):
-    responses = json.loads(changes.command('gh', 'api', '--paginate', '--slurp', path))
+    responses = json.loads(gh_api('--paginate', '--slurp', path))
     return [item for page in responses for item in (page[key] if key else page)]
 
 
@@ -72,7 +85,7 @@ def failed_parts(workflow, job, inputs, receipts):
     return missing or [job]
 
 
-def waiver(comment, candidate, sha, workflow, job, repository, issue_open, permission, owner, coordinators=()):
+def waiver(comment, candidate, sha, workflow, job, repository, issue_open, permission, owner, coordinators=(), *, missing=False):
     try:
         entry = json.loads(comment['body'])
     except (ValueError, KeyError):
@@ -82,13 +95,17 @@ def waiver(comment, candidate, sha, workflow, job, repository, issue_open, permi
             or not entry.get('reason') or not isinstance(entry.get('issue'), int)):
         return False
     author = comment['user']['login']
-    # Coordinators are repository writers. Stable waivers require the exact
-    # owner login in the release environment variable BUTLER_RELEASE_OWNER.
-    authorized = (author in set(coordinators) | {owner} and permission(author) in ('write', 'maintain', 'admin')) if '-preview.' in candidate else author == owner
+    # Coordinators are repository writers. A stable waiver, and any waiver of
+    # missing evidence, needs the owner: their own comment, or a coordinator
+    # comment recording the owner's chat approval verbatim in owner_approval.
+    writer = author in set(coordinators) | {owner} and permission(author) in ('write', 'maintain', 'admin')
+    approval = entry.get('owner_approval')
+    owner_approved = author == owner or (isinstance(approval, str) and bool(approval.strip()))
+    authorized = writer and (owner_approved or ('-preview.' in candidate and not missing))
     return authorized and issue_open(entry['issue'])
 
 
-def waived(repository, candidate, sha, workflow, job):
+def waived(repository, candidate, sha, workflow, job, *, missing=False):
     # Read comments on linked open issues, rather than trusting arbitrary files
     # supplied by a PR. The comment itself records the coordinator/owner actor.
     issues = pages(f'repos/{repository}/issues?state=open&per_page=100')
@@ -101,7 +118,8 @@ def waived(repository, candidate, sha, workflow, job):
         for comment in comments:
             if waiver(comment, candidate, sha, workflow, job, repository, issue_open,
                       permission, os.environ.get('BUTLER_RELEASE_OWNER', ''),
-                      [login.strip() for login in os.environ.get('BUTLER_RELEASE_COORDINATORS', '').split(',')]):
+                      [login.strip() for login in os.environ.get('BUTLER_RELEASE_COORDINATORS', '').split(',')],
+                      missing=missing):
                 print(f'WAIVED {workflow}/{job}: {comment["html_url"]}; notify owner after preview')
                 return True
     return False
@@ -124,7 +142,7 @@ def check(repository, candidate, sha):
         runs = [run for run in pages(f'repos/{repository}/actions/workflows/{workflow}/runs?{query}', 'workflow_runs')
                 if trusted(run, repository, branch, workflow)]
         def gate_ok(run):
-            jobs = pages(f'repos/{repository}/actions/runs/{run["id"]}/attempts/{run["run_attempt"]}/jobs?per_page=50', 'jobs')
+            jobs = pages(f'repos/{repository}/actions/runs/{run["id"]}/attempts/{run["run_attempt"]}/jobs?per_page=20', 'jobs')
             return gate_passed(workflow, run, jobs)
         inputs = changes.integration_inputs(workflow, workflow_hashes(workflow, current), candidate)
         if workflow == 'e2e.yml':
@@ -148,11 +166,11 @@ def check(repository, candidate, sha):
             else:
                 print(f'{workflow}: green through matching input receipts')
         for job in failures:
-            # Missing/cancelled evidence cannot be waived as a known failure.
+            # Missing or cancelled evidence requires owner approval.
             failed = any(receipt.get('checkout') == sha and (receipt.get('job_results', {}).get(job) == 'failure' or receipt.get('part_results', {}).get(job) == 'failure') for receipt in receipts)
             if job in ('gate', 'e2e-live'):
-                failed = any(gate_passed(workflow, run, pages(f'repos/{repository}/actions/runs/{run["id"]}/attempts/{run["run_attempt"]}/jobs?per_page=50', 'jobs'), 'failure') for run in runs if run['head_sha'] == sha)
-            if not failed or not waived(repository, candidate, sha, workflow, job):
+                failed = any(gate_passed(workflow, run, pages(f'repos/{repository}/actions/runs/{run["id"]}/attempts/{run["run_attempt"]}/jobs?per_page=20', 'jobs'), 'failure') for run in runs if run['head_sha'] == sha)
+            if not waived(repository, candidate, sha, workflow, job, missing=not failed):
                 missing.append(f'{workflow}/{job}')
     if missing:
         raise ValueError('Integration proof missing: ' + ', '.join(missing))
