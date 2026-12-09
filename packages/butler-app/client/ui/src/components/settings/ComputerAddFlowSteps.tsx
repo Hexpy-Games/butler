@@ -56,14 +56,21 @@ export function ComputerConnectionFields({ form, setForm, add, step }: {
   );
 }
 
-export function ComputerAddProgress({ progress, auth }: { progress?: string; auth: ComputerForm["auth"] }) {
+export function ComputerAddProgress({ progressStep, auth }: {
+  progressStep: ReturnType<typeof useComputerAdd>["progressStep"];
+  auth: ComputerForm["auth"];
+}) {
   const copy = appCopy.computers.form;
-  const labels = [copy.progress.checking, auth === "password" ? copy.installingKey : copy.progress.registering, copy.progress.starting];
-  const current = Math.max(0, labels.findIndex((label) => label === progress));
+  const rows = [
+    { id: "checking", label: copy.progress.checking },
+    { id: "adding", label: auth === "password" ? copy.installingKey : copy.progress.registering },
+    { id: "starting", label: copy.progress.starting },
+  ];
+  const current = Math.max(0, rows.findIndex(({ id }) => id === progressStep));
   return (
     <Stack gap="sm" role="list">
-      {labels.map((label, index) => (
-        <Stack key={label} align="row" cross="start" gap="md" role="listitem" aria-current={index === current ? "step" : undefined}>
+      {rows.map(({ id, label }, index) => (
+        <Stack key={id} align="row" cross="start" gap="md" role="listitem" aria-current={index === current ? "step" : undefined}>
           <IconSlot size="md" minHeight="line" tone={index > current ? "tertiary" : undefined} aria-hidden="true">
             {index < current ? <CheckCircle2 size="md" /> : index === current ? <Spinner size={16} /> : <Circle size="sm" />}
           </IconSlot>

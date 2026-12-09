@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { setComputerConnection, useComputerChanges } from "@/app/computerEvents";
 import { appCopy } from "@/app/copy";
 import { computerConnection, listComputers, type Computer } from "@/components/settings/computersApi";
@@ -35,5 +35,8 @@ export function useComposerComputers() {
   const selected = show ? computers?.find((computer) => computer.id === computerId) : undefined;
   const notice = selected && modelNotice(selected);
   const sendDisabledReason = notice ?? (show && computerId && !computers ? appCopy.interfaceDetails.loading : undefined);
-  return { computers: show ? computers ?? [] : [], selected, notice, sendDisabledReason };
+  return useMemo(
+    () => ({ computers: show ? computers ?? [] : [], selected, notice, sendDisabledReason }),
+    [show, computers, selected, notice, sendDisabledReason],
+  );
 }

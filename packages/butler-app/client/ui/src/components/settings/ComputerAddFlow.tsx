@@ -65,7 +65,7 @@ export function ComputerAddFlow({ computer, mainModel, onClose }: {
 
   return (
     <ComputerAddFlowDialog step={active} steps={steps} computer={current} busy={add.busy || saving} onClose={close}>
-      {active === "progress" ? <ComputerAddProgress progress={add.progress} auth={form.auth} /> :
+      {active === "progress" ? <ComputerAddProgress progressStep={add.progressStep} auth={form.auth} /> :
         active === "connect" || active === "folder" ? (
           <ConnectionStep step={active} form={form} setForm={setForm} add={add} close={close}
             onStep={setStep} onAdd={async () => {

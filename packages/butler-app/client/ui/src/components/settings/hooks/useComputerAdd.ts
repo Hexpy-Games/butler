@@ -8,10 +8,10 @@ import type { ComputerModelSource } from "../computerTypes";
 import { addComputer, checkHostKey, editComputer, startComputer, type Computer } from "../computersApi";
 
 export function useComputerAdd(onAdded: (computer: Computer, failure?: string) => void, clearPassword: () => void) {
-  const [progress, setProgress] = useState<string>();
+  const [currentProgress, setProgress] = useState<{ step: "checking" | "adding" | "starting"; text: string }>();
   const [error, setError] = useState<ComputerFieldError | null>(null);
   const running = useRef(false);
-  const busy = progress !== undefined;
+  const busy = currentProgress !== undefined;
 
   function reset() {
     setProgress(undefined);
@@ -34,7 +34,7 @@ export function useComputerAdd(onAdded: (computer: Computer, failure?: string) =
       saved && id === name && value === "" ? { name } : { name, value });
     try {
       if (!editing) {
-        setProgress(copy.form.progress.checking);
+        setProgress({ step: "checking", text: copy.form.progress.checking });
         await checkHostKey(target);
       }
       const installingKey = form.auth === "password" && Boolean(form.password);
@@ -42,7 +42,10 @@ export function useComputerAdd(onAdded: (computer: Computer, failure?: string) =
         ...target, name: form.name.trim(), folder: form.folder.trim(), model_source: modelSource, environment, environment_text: form.environmentText,
         ...(installingKey ? { password: form.password, managed_key: true } : {}),
       };
-      setProgress(editing ? appCopy.settings.security.working : installingKey ? copy.form.installingKey : copy.form.progress.registering);
+      setProgress({
+        step: "adding",
+        text: editing ? appCopy.settings.security.working : installingKey ? copy.form.installingKey : copy.form.progress.registering,
+      });
       let computer = await (editing
         ? editComputer(editing.id, { ...input, ...(defaultModel !== undefined ? { default_model: defaultModel } : {}) })
         : addComputer(input));
@@ -51,7 +54,7 @@ export function useComputerAdd(onAdded: (computer: Computer, failure?: string) =
         onAdded(computer);
         return;
       }
-      setProgress(copy.form.progress.starting);
+      setProgress({ step: "starting", text: copy.form.progress.starting });
       let failure: string | undefined;
       try {
         const started = await startComputer(computer.id);
@@ -84,5 +87,5 @@ export function useComputerAdd(onAdded: (computer: Computer, failure?: string) =
     }
   }
 
-  return { progress, busy, error, submit, reset };
+  return { progress: currentProgress?.text, progressStep: currentProgress?.step, busy, error, submit, reset };
 }

@@ -26,7 +26,7 @@ export function ComposerLocationSelect({ computers, selected }: ReturnType<typeo
         {computers.map((computer) => {
           const status = computerStatus(states[computer.id] ?? "idle");
           const disabled = status === "disconnected";
-          const detail = modelNotice(computer) ?? (disabled ? copy.status[status] : undefined);
+          const detail = disabled ? copy.status[status] : modelNotice(computer);
           return <SelectItem key={computer.id} value={computer.id} disabled={disabled}>
             {detail ? `${computer.name} · ${detail}` : computer.name}
           </SelectItem>;
