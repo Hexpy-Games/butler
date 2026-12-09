@@ -79,6 +79,7 @@ pub enum DenyReason {
     ReadOnly,
     FullAccessRequired,
     UserRule,
+    Unsupported,
 }
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum AccessDecision {

@@ -1,0 +1,230 @@
+//! Fake Claude CLI (`claude -p --input-format stream-json --output-format stream-json`) for E2E tests.
+#![allow(
+    clippy::disallowed_methods,
+    clippy::disallowed_types,
+    reason = "test crate HTTP drivers"
+)]
+
+use std::fs::OpenOptions;
+use std::io::Write;
+use std::path::{Path, PathBuf};
+
+use serde::Deserialize;
+use serde_json::{Value, json};
+use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
+
+type FakeClaudeError = Box<dyn std::error::Error>;
+
+#[derive(Clone, Deserialize)]
+struct HookStep {
+    tool_name: String,
+    tool_input: Value,
+}
+
+#[derive(Clone, Deserialize)]
+#[serde(untagged)]
+enum Step {
+    Hook { hook: HookStep },
+    Say { say: String },
+    List { list: bool },
+}
+
+#[derive(Default)]
+struct CliArgs {
+    mcp_url: Option<String>,
+    mcp_auth: Option<String>,
+    hook_url: Option<String>,
+    hook_auth: Option<String>,
+    resume: Option<String>,
+}
+
+struct FakeClaude {
+    args: CliArgs,
+    log_path: PathBuf,
+    client: reqwest::Client,
+    stdout: tokio::io::Stdout,
+}
+
+#[tokio::main]
+async fn main() -> Result<(), FakeClaudeError> {
+    let token = std::env::var("BUTLER_TURN_TOKEN").unwrap_or_default();
+    let args = parse_args(&token)?;
+    let script_path = PathBuf::from(std::env::var("FAKE_CLAUDE_SCRIPT")?);
+    let log_path = PathBuf::from(std::env::var("FAKE_CLAUDE_LOG")?);
+    let script: Vec<Vec<Step>> = serde_json::from_str(&std::fs::read_to_string(&script_path)?)?;
+    let launch_index = count_launches(&log_path);
+    let mut runner = FakeClaude {
+        args,
+        log_path,
+        client: reqwest::Client::new(),
+        stdout: tokio::io::stdout(),
+    };
+    runner.append_line("launch")?;
+    let resume_tag = runner.args.resume.as_deref().unwrap_or("none");
+    runner.append_line(&format!("argv_resume={resume_tag}"))?;
+    let mut lines = BufReader::new(tokio::io::stdin()).lines();
+    let _ = lines.next_line().await?;
+    let session_id = runner
+        .args
+        .resume
+        .clone()
+        .unwrap_or_else(|| "fake-session-1".to_owned());
+    runner
+        .write_json(&json!({"type":"system","subtype":"init","session_id":session_id}))
+        .await?;
+    let said = runner
+        .run_steps(script.get(launch_index).cloned().unwrap_or_default())
+        .await?;
+    runner
+        .write_json(
+            &json!({"type":"result","subtype":"success","result":said,"session_id":session_id}),
+        )
+        .await
+}
+
+impl FakeClaude {
+    async fn run_steps(&mut self, steps: Vec<Step>) -> Result<String, FakeClaudeError> {
+        let mut said = String::new();
+        for step in steps {
+            match step {
+                Step::Hook { hook } => {
+                    let decision = self.call_hook(&hook).await?;
+                    self.append_line(&format!("decision={decision}"))?;
+                }
+                Step::List { list: true } => {
+                    let names = self.list_mcp_tools().await?;
+                    self.append_line(&format!("tools={}", names.join(",")))?;
+                }
+                Step::List { list: false } => {}
+                Step::Say { say } => {
+                    said.push_str(&say);
+                    self.write_json(&json!({
+                        "type": "assistant",
+                        "message": {"role": "assistant", "content": [{"type": "text", "text": say}]}
+                    }))
+                    .await?;
+                }
+            }
+        }
+        Ok(said)
+    }
+
+    async fn call_hook(&self, hook: &HookStep) -> Result<String, FakeClaudeError> {
+        let url = self.args.hook_url.as_deref().ok_or("missing hook url")?;
+        let auth = self.args.hook_auth.as_deref().unwrap_or_default();
+        let body = json!({
+            "hook_event_name": "PreToolUse",
+            "tool_name": hook.tool_name,
+            "tool_input": hook.tool_input
+        });
+        let response = self
+            .client
+            .post(url)
+            .header("content-type", "application/json")
+            .header("authorization", auth)
+            .body(body.to_string())
+            .send()
+            .await?;
+        let parsed: Value = response.json().await?;
+        Ok(parsed
+            .pointer("/hookSpecificOutput/permissionDecision")
+            .and_then(Value::as_str)
+            .unwrap_or("deny")
+            .to_owned())
+    }
+
+    async fn list_mcp_tools(&self) -> Result<Vec<String>, FakeClaudeError> {
+        let url = self.args.mcp_url.as_deref().ok_or("missing mcp url")?;
+        let auth = self.args.mcp_auth.as_deref().unwrap_or_default();
+        let init = json!({
+            "jsonrpc": "2.0", "id": 1, "method": "initialize",
+            "params": {"protocolVersion": "2025-03-26", "capabilities": {}, "clientInfo": {"name": "fake-claude", "version": "1.0"}}
+        });
+        let _ = self.mcp_post(url, auth, &init).await?;
+        let list = json!({"jsonrpc": "2.0", "id": 2, "method": "tools/list", "params": {}});
+        let parsed = self.mcp_post(url, auth, &list).await?;
+        Ok(parsed
+            .pointer("/result/tools")
+            .and_then(Value::as_array)
+            .map(|tools| {
+                tools
+                    .iter()
+                    .filter_map(|tool| tool["name"].as_str().map(str::to_owned))
+                    .collect()
+            })
+            .unwrap_or_default())
+    }
+
+    async fn mcp_post(
+        &self,
+        url: &str,
+        auth: &str,
+        body: &Value,
+    ) -> Result<Value, FakeClaudeError> {
+        let response = self
+            .client
+            .post(url)
+            .header("content-type", "application/json")
+            .header("accept", "application/json, text/event-stream")
+            .header("authorization", auth)
+            .body(body.to_string())
+            .send()
+            .await?;
+        let text = response.text().await?;
+        Ok(serde_json::from_str(&text).unwrap_or(Value::String(text)))
+    }
+
+    fn append_line(&self, line: &str) -> Result<(), FakeClaudeError> {
+        let mut file = OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(&self.log_path)?;
+        writeln!(file, "{line}")?;
+        Ok(())
+    }
+
+    async fn write_json(&mut self, value: &Value) -> Result<(), FakeClaudeError> {
+        let line = format!("{}\n", serde_json::to_string(value)?);
+        self.stdout.write_all(line.as_bytes()).await?;
+        self.stdout.flush().await?;
+        Ok(())
+    }
+}
+
+fn parse_args(token: &str) -> Result<CliArgs, FakeClaudeError> {
+    let mut parsed = CliArgs::default();
+    let mut iter = std::env::args().skip(1);
+    while let Some(flag) = iter.next() {
+        match flag.as_str() {
+            "--mcp-config" => {
+                if let Some(raw) = iter.next() {
+                    let config: Value = serde_json::from_str(&raw)?;
+                    let butler = &config["mcpServers"]["butler"];
+                    parsed.mcp_url = butler["url"].as_str().map(str::to_owned);
+                    parsed.mcp_auth = butler["headers"]["Authorization"]
+                        .as_str()
+                        .map(|value| value.replace("${BUTLER_TURN_TOKEN}", token));
+                }
+            }
+            "--settings" => {
+                if let Some(raw) = iter.next() {
+                    let settings: Value = serde_json::from_str(&raw)?;
+                    let hook = settings.pointer("/hooks/PreToolUse/0/hooks/0");
+                    parsed.hook_url = hook.and_then(|e| e["url"].as_str()).map(str::to_owned);
+                    parsed.hook_auth = hook
+                        .and_then(|e| e["headers"]["Authorization"].as_str())
+                        .map(|value| value.replace("$BUTLER_TURN_TOKEN", token));
+                }
+            }
+            "--resume" => parsed.resume = iter.next(),
+            _ => {}
+        }
+    }
+    Ok(parsed)
+}
+
+fn count_launches(log_path: &Path) -> usize {
+    std::fs::read_to_string(log_path).map_or(0, |text| {
+        text.lines().filter(|line| line.trim() == "launch").count()
+    })
+}

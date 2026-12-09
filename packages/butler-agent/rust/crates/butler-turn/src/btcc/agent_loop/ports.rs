@@ -230,6 +230,26 @@ pub(crate) trait GuidedPolicyPort: Send + Sync {
         phase: LoopPhase,
     ) -> PortFuture<'a, ToolSurface>;
 
+    fn workspace_path(&self) -> Option<std::path::PathBuf>;
+
+    fn classify<'a>(
+        &'a self,
+        invocation: GuidedInvocation<'a>,
+        call: &'a ModelRoundToolCall,
+    ) -> PortFuture<'a, crate::btcc::AccessDecision>;
+
+    fn admit_external<'a>(
+        &'a self,
+        invocation: GuidedInvocation<'a>,
+        call: &'a ModelRoundToolCall,
+    ) -> PortFuture<'a, Option<String>>;
+
+    fn complete_external<'a>(
+        &'a self,
+        invocation: GuidedInvocation<'a>,
+        call_id: &'a str,
+    ) -> PortFuture<'a, ()>;
+
     fn begin_context<'a>(
         &'a self,
         invocation: GuidedInvocation<'a>,

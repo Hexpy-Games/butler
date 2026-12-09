@@ -1,19 +1,22 @@
-//! External agent loop driving Antigravity (`agy acp`) over stdio with Butler's per-turn MCP endpoint.
+//! External agent loop driving Antigravity (`agy acp`) and Claude CLI (`claude`) over stdio
+//! with Butler's per-turn MCP and PreToolUse hook endpoints.
 
 mod acp;
+mod claude;
+mod claude_launch;
+mod claude_tools;
+mod dialect;
+mod handler;
 mod registry;
 mod resume;
+mod shared;
 
-pub use registry::{ExternalToolDescriptor, ExternalTurnError, ExternalTurnRegistry};
-
-use std::{
-    future::Future,
-    path::{Path, PathBuf},
-    pin::Pin,
-    sync::Arc,
+pub use registry::{
+    ExternalClassifyOutcome, ExternalToolDescriptor, ExternalTurnError, ExternalTurnRegistry,
 };
 
-use serde_json::Value;
+use std::{future::Future, path::PathBuf, pin::Pin, sync::Arc};
+
 use tokio::sync::mpsc;
 use tokio_util::sync::CancellationToken;
 
@@ -25,7 +28,7 @@ use crate::workspace::SessionBindingStore;
 
 use super::{
     completion::{Ending, finish},
-    contracts::{LoopPhase, ModelRoundTool, ModelRoundToolCall, ToolCallOrigin},
+    contracts::{LoopPhase, ModelRoundTool},
     driver::Invocation,
     guided_policy::GuidedPolicy,
     guided_ports::GuidedInvocation,
@@ -33,26 +36,24 @@ use super::{
     state::{State, cancelled},
     turn_binding::{GuidedTurnFactory, GuidedTurnStart},
 };
-use acp::{
-    AcpClient, AcpContext, AcpSessionConfig, ExternalToolHandler, PromptOutcome,
-    ToolDispatchOutcome,
-};
+use claude_tools::CLAUDE_DROPPED_TOOLS;
+use dialect::Dialect;
+use handler::TurnToolHandler;
 use registry::{RegistrationGuard, ToolRequest};
-
-const APPROVAL_WAIT_TEXT: &str =
-    "Waiting for the user's approval. Stop now; this conversation resumes after the decision.";
-const AGY_NOT_FOUND_MESSAGE: &str = "Antigravity (agy) was not found.";
+use resume::ResolvedPrompt;
+use shared::{ExternalContext, ExternalLaunchConfig, PromptOutcome, SessionRefStore};
 
 /// Resolves the host's loopback gateway base URL for per-turn MCP callbacks.
 pub type GatewayBaseUrlProvider = Arc<dyn Fn() -> Option<String> + Send + Sync>;
 
-struct TurnLaunch<'a> {
-    prompt: &'a str,
+struct RunContext {
+    dialect: Dialect,
+    resolved: ResolvedPrompt,
+    instructions: Option<String>,
     token: String,
-    session_dir: PathBuf,
 }
 
-/// Runs turns whose model provider is external (`agy`) through `agy acp` and Butler's tool path.
+/// Runs turns whose model provider is external (`agy` or `claude-subscription`).
 pub struct ExternalAgentLoop {
     model: Arc<dyn ModelRoundPort>,
     execution_factory: Arc<dyn crate::btcc::model_route::ModelExecutionFactory>,
@@ -88,49 +89,50 @@ impl ExternalAgentLoop {
         &self,
         mut input: Invocation<'_>,
     ) -> Result<AgentLoopResult, AgentLoopError> {
+        let dialect =
+            Dialect::from_provider(&input.turn.model_selection.provider).map_err(propagated)?;
         let guided_invocation = GuidedInvocation::from(&input);
         let mut prepared = input
             .policy
             .prepare(guided_invocation)
             .await
             .map_err(propagated)?;
-        let tools = input
+        let mut tools = input
             .policy
             .resolve_tools(guided_invocation, &prepared.tools, LoopPhase::Working)
             .await
             .map_err(propagated)?
             .tools;
+        if dialect == Dialect::Claude {
+            tools.retain(|tool| !CLAUDE_DROPPED_TOOLS.contains(&tool.name.as_str()));
+        }
         let mut state = State::fresh(&mut prepared);
-        let prompt = match resume::resolve_prompt(&mut input, &mut state, &prepared, &tools).await?
-        {
-            Ok(prompt) => prompt,
-            Err(continuation) => {
-                return finish(&input, &state, Ending::AwaitAuthority(continuation)).await;
-            }
-        };
+        let resolved =
+            match resume::resolve_prompt(&mut input, &mut state, &prepared, &tools).await? {
+                Ok(resolved) => resolved,
+                Err(continuation) => {
+                    return finish(&input, &state, Ending::AwaitAuthority(continuation)).await;
+                }
+            };
         let turn_id = &input.turn.turn_id;
         let (token, mut tool_rx) = self.registry.register(turn_id).map_err(propagated)?;
         let _guard = RegistrationGuard::new(self.registry.clone(), turn_id.clone());
-        let instructions = prepared.instructions.as_deref();
-        let session_dir =
-            write_agent_definition(&self.data_root, &input.turn.session_id, instructions)
-                .await
-                .map_err(propagated)?;
-        let launch = TurnLaunch {
-            prompt: prompt.as_str(),
+        let run = RunContext {
+            dialect,
+            resolved,
+            instructions: prepared.instructions.clone(),
             token,
-            session_dir,
         };
-        self.spawn_and_run(&input, &mut state, &tools, launch, &mut tool_rx)
+        self.dispatch_dialect(&input, &mut state, &tools, run, &mut tool_rx)
             .await
     }
 
-    async fn spawn_and_run(
+    async fn dispatch_dialect(
         &self,
         input: &Invocation<'_>,
         state: &mut State,
         tools: &[ModelRoundTool],
-        launch: TurnLaunch<'_>,
+        run: RunContext,
         tool_rx: &mut mpsc::UnboundedReceiver<ToolRequest>,
     ) -> Result<AgentLoopResult, AgentLoopError> {
         let gateway_base_url = (self.gateway_base_url)().ok_or_else(|| {
@@ -139,84 +141,86 @@ impl ExternalAgentLoop {
                 "Loopback gateway URL is unavailable for external turn MCP.",
             ))
         })?;
+        let Some(workspace_dir) = input.policy.workspace_path() else {
+            return finish_runtime_failure(
+                input,
+                state,
+                "external_agent_workspace_unavailable",
+                "Workspace path is unavailable for external agent turn.",
+            )
+            .await;
+        };
         let stored_session_id = self
             .bindings
             .get_by_session_id(&input.turn.session_id)
             .await
             .map_err(|error| propagated(BtccError::from(error)))?
-            .and_then(|binding| binding.provider_thread_ref)
+            .and_then(|record| record.provider_thread_ref)
             .filter(|id| !id.trim().is_empty());
-        let Some(mut client) = AcpClient::spawn(&launch.session_dir)
-            .await
-            .map_err(propagated)?
-        else {
-            state.runtime_failure = Some(RuntimeFailure {
-                code: "external_agent_not_found".into(),
-                retryable: false,
-                status_code: None,
-                cause: Some(AGY_NOT_FOUND_MESSAGE.into()),
-            });
-            return finish(input, state, Ending::Answer(AGY_NOT_FOUND_MESSAGE)).await;
-        };
-        let model = &input.turn.model_selection.model;
-        let config = AcpSessionConfig {
-            cwd: launch.session_dir.to_string_lossy().into_owned(),
+        let launch = ExternalLaunchConfig {
+            workspace_dir,
+            data_root: self.data_root.clone(),
+            session_id: input.turn.session_id.clone(),
             turn_id: input.turn.turn_id.clone(),
-            token: launch.token,
+            token: run.token,
             gateway_base_url,
-            model_id: model.strip_prefix("agy/").unwrap_or(model).to_owned(),
-            stored_session_id,
+            model: input.turn.model_selection.model.clone(),
+            instructions: run.instructions,
+            stored_session_id: stored_session_id.clone(),
+            prompt: run.resolved.prompt,
         };
         let mut handler = TurnToolHandler {
             input,
             state,
             tools,
+            dialect: run.dialect,
+            one_shot_approval: run.resolved.one_shot_approval,
         };
-        let mut context = AcpContext {
+        let mut context = ExternalContext {
             tool_rx,
             handler: &mut handler,
             progress: input.progress,
             cancellation: &input.cancellation,
+            session_refs: SessionRefStore {
+                bindings: &self.bindings,
+                butler_session_id: &input.turn.session_id,
+                stored_session_id,
+            },
         };
-        let outcome = self
-            .drive_acp(
-                &mut client,
-                &input.turn.session_id,
-                &config,
-                launch.prompt,
-                &mut context,
+        let Some(outcome) = run.dialect.run(launch, &mut context).await? else {
+            return finish_runtime_failure(
+                input,
+                state,
+                "external_agent_not_found",
+                run.dialect.not_found_message(),
             )
             .await;
-        client.kill().await;
-        match outcome? {
+        };
+        match outcome {
             PromptOutcome::Answer(text) => finish(input, state, Ending::Answer(text.trim())).await,
             PromptOutcome::Suspend(continuation) => {
                 finish(input, state, Ending::AwaitAuthority(continuation)).await
             }
+            PromptOutcome::RuntimeFailure(message) => {
+                finish_runtime_failure(input, state, "external_agent_failed", message.trim()).await
+            }
         }
     }
+}
 
-    async fn drive_acp<H: ExternalToolHandler>(
-        &self,
-        client: &mut AcpClient,
-        butler_session_id: &str,
-        config: &AcpSessionConfig,
-        prompt: &str,
-        context: &mut AcpContext<'_, H>,
-    ) -> Result<PromptOutcome, AgentLoopError> {
-        client.initialize(context).await?;
-        let agy_session_id = client.open_session(config, context).await?;
-        if config.stored_session_id.as_deref() != Some(agy_session_id.as_str()) {
-            self.bindings
-                .update_provider_thread_ref(butler_session_id, Some(agy_session_id.as_str()))
-                .await
-                .map_err(|error| propagated(BtccError::from(error)))?;
-        }
-        client
-            .set_model(&agy_session_id, &config.model_id, context)
-            .await?;
-        client.prompt(&agy_session_id, prompt, context).await
-    }
+async fn finish_runtime_failure(
+    input: &Invocation<'_>,
+    state: &mut State,
+    code: &str,
+    message: &str,
+) -> Result<AgentLoopResult, AgentLoopError> {
+    state.runtime_failure = Some(RuntimeFailure {
+        code: code.to_owned(),
+        retryable: false,
+        status_code: None,
+        cause: Some(message.to_owned()),
+    });
+    finish(input, state, Ending::Answer(message)).await
 }
 
 impl AgentLoop for ExternalAgentLoop {
@@ -278,91 +282,4 @@ impl AgentLoop for ExternalAgentLoop {
             self.run_bound(input).await
         })
     }
-}
-
-struct TurnToolHandler<'a, 'input> {
-    input: &'a Invocation<'input>,
-    state: &'a mut State,
-    tools: &'a [ModelRoundTool],
-}
-
-impl ExternalToolHandler for TurnToolHandler<'_, '_> {
-    fn handle<'a>(
-        &'a mut self,
-        request: ToolRequest,
-    ) -> Pin<Box<dyn Future<Output = Result<ToolDispatchOutcome, AgentLoopError>> + Send + 'a>>
-    {
-        Box::pin(async move {
-            match request {
-                ToolRequest::List { reply } => {
-                    let _ = reply.send(self.tools.iter().map(Into::into).collect());
-                    Ok(ToolDispatchOutcome::Continue)
-                }
-                ToolRequest::Call {
-                    name,
-                    arguments,
-                    reply,
-                } => {
-                    let raw_arguments = serde_json::to_string(&Value::Object(arguments.clone()))
-                        .unwrap_or_else(|_| "{}".into());
-                    let call = ModelRoundToolCall {
-                        id: format!("ext-call-{}", uuid::Uuid::new_v4()),
-                        name,
-                        arguments,
-                        raw_arguments,
-                        origin: Some(ToolCallOrigin::Native),
-                    };
-                    let executed =
-                        resume::execute_single_call(self.input, self.state, self.tools, &call)
-                            .await?;
-                    if let Some(request_ref) = executed.pending_authority {
-                        let _ = reply.send(Ok(Value::String(APPROVAL_WAIT_TEXT.into())));
-                        let continuation =
-                            resume::build_continuation(self.input, self.tools, &call, request_ref)
-                                .await?;
-                        return Ok(ToolDispatchOutcome::Suspend(continuation));
-                    }
-                    let value = resume::tool_result_value(&executed.result);
-                    self.state.tool_results.push(executed.result);
-                    let _ = reply.send(Ok(value));
-                    Ok(ToolDispatchOutcome::Continue)
-                }
-            }
-        })
-    }
-}
-
-async fn write_agent_definition(
-    data_root: &Path,
-    session_id: &str,
-    instructions: Option<&str>,
-) -> Result<PathBuf, BtccError> {
-    let allowed =
-        |character: char| character.is_ascii_alphanumeric() || character == '-' || character == '_';
-    let segment: String = session_id
-        .chars()
-        .map(|character| if allowed(character) { character } else { '_' })
-        .collect();
-    let folder = if segment.is_empty() {
-        "session"
-    } else {
-        &segment
-    };
-    let session_dir = data_root.join("external").join("agy").join(folder);
-    let agents_dir = session_dir.join(".agents").join("agents");
-    tokio::fs::create_dir_all(&agents_dir)
-        .await
-        .map_err(|error| BtccError::relay("external_agent_dir_failed", error.to_string(), error))?;
-    let body = instructions.unwrap_or_default();
-    let markdown = format!("---\nname: butler\ndescription: Butler\ntools: []\n---\n\n{body}\n");
-    tokio::fs::write(agents_dir.join("butler.md"), markdown)
-        .await
-        .map_err(|error| {
-            BtccError::relay(
-                "external_agent_prompt_write_failed",
-                error.to_string(),
-                error,
-            )
-        })?;
-    Ok(session_dir)
 }

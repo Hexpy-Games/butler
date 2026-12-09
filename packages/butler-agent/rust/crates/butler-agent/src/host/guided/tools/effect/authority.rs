@@ -87,6 +87,105 @@ struct ReviewedOperation<'a> {
     unsandboxed: bool,
 }
 
+pub(in crate::host::guided::tools) struct PreparedAttentionFacts {
+    pub work_id: String,
+    pub capability: String,
+    pub target: String,
+    pub input: Value,
+}
+
+/// Prepares and normalizes an effect's capability, target, and input for an approval card.
+pub(in crate::host::guided::tools) async fn attention_facts(
+    owner: &GuidedTools,
+    call: &ModelRoundToolCall,
+    classified: Option<&super::super::access::ClassifiedAccess>,
+) -> Result<PreparedAttentionFacts, super::PrepareError> {
+    let work = owner
+        .work
+        .bound_work()
+        .await
+        .map_err(super::PrepareError::Failed)?
+        .unwrap_or_else(|| super::runtime_work::untracked(owner));
+    let occurrence =
+        butler_turn::btcc::digest_identity(&Value::Object(call.arguments.clone()).to_string());
+    let mut scope = super::command_scope(owner, tokio_util::sync::CancellationToken::new());
+    if let Some(access) = classified {
+        scope.target_scope = access.scope;
+        scope.allowed_folders.clone_from(&access.allowed_folders);
+    }
+    let (target, input, adapter) = super::prepare(
+        owner,
+        call,
+        &occurrence,
+        (scope, super::Contained::default()),
+        &work,
+    )
+    .await?;
+    let target = adapter.normalize_target(&target).map_err(|error| {
+        super::PrepareError::Failed(butler_turn::btcc::BtccError::relayed(
+            error.code().to_owned(),
+            error.message().to_owned(),
+        ))
+    })?;
+    let input = adapter.normalize_input(&input).map_err(|error| {
+        super::PrepareError::Failed(butler_turn::btcc::BtccError::relayed(
+            error.code().to_owned(),
+            error.message().to_owned(),
+        ))
+    })?;
+    Ok(PreparedAttentionFacts {
+        work_id: work.work_id,
+        capability: adapter.capability().to_owned(),
+        target,
+        input,
+    })
+}
+
+pub(in crate::host::guided::tools) struct AdmissionFields<'a> {
+    pub call: &'a ModelRoundToolCall,
+    pub occurrence: &'a str,
+    pub work_id: &'a str,
+    pub plan_revision_id: &'a str,
+    pub action_key: String,
+    pub capability: String,
+    pub target: String,
+    pub normalized_input: Value,
+    pub honor_standing_permission: bool,
+    pub unsandboxed: bool,
+}
+
+pub(in crate::host::guided::tools) fn build_admission_input(
+    owner: &GuidedTools,
+    fields: AdmissionFields<'_>,
+) -> AuthorityAdmissionInput {
+    AuthorityAdmissionInput {
+        public_action_title: if fields.unsandboxed {
+            Some(super::super::access::UNSANDBOXED_REASON.into())
+        } else if fields.honor_standing_permission {
+            public_action_title(fields.call)
+        } else {
+            Some("authority.taintReason".into())
+        },
+        owner_session_id: owner.binding.owner_session_id.clone(),
+        source_session_id: owner.binding.source_session_id.clone(),
+        source_turn_id: owner.binding.turn_id.clone(),
+        operation_occurrence_id: Some(fields.occurrence.to_owned()),
+        source_work_id: fields.work_id.to_owned(),
+        workspace_path: owner.active_workspace_path().to_string_lossy().into_owned(),
+        plan_revision_id: fields.plan_revision_id.to_owned(),
+        action_key: fields.action_key,
+        authority_generation: 1,
+        capability: fields.capability,
+        target: fields.target,
+        model_ref: owner.binding.model_ref.clone(),
+        reasoning_effort: owner.binding.reasoning_effort.clone(),
+        category: (fields.call.name != ToolName::RunCommand).then(|| "reviewed_effect".to_owned()),
+        normalized_input: fields.normalized_input,
+        honor_standing_permission: fields.honor_standing_permission,
+        unattended: owner.unattended(),
+    }
+}
+
 async fn admit(
     owner: &GuidedTools,
     call: &ModelRoundToolCall,
@@ -104,32 +203,21 @@ async fn admit(
         unsandboxed,
     } = operation;
     let subject = grant_subject(call, &normalized_target);
-    let input = AuthorityAdmissionInput {
-        public_action_title: if unsandboxed {
-            Some(super::super::access::UNSANDBOXED_REASON.into())
-        } else if honor_standing_permission {
-            public_action_title(call)
-        } else {
-            Some("authority.taintReason".into())
+    let input = build_admission_input(
+        owner,
+        AdmissionFields {
+            call,
+            occurrence,
+            work_id: &work.work_id,
+            plan_revision_id,
+            action_key,
+            capability: adapter.capability().to_owned(),
+            target: normalized_target,
+            normalized_input,
+            honor_standing_permission,
+            unsandboxed,
         },
-        owner_session_id: owner.binding.owner_session_id.clone(),
-        source_session_id: owner.binding.source_session_id.clone(),
-        source_turn_id: owner.binding.turn_id.clone(),
-        operation_occurrence_id: Some(occurrence.to_owned()),
-        source_work_id: work.work_id.clone(),
-        workspace_path: owner.active_workspace_path().to_string_lossy().into_owned(),
-        plan_revision_id: plan_revision_id.to_owned(),
-        action_key,
-        authority_generation: 1,
-        capability: adapter.capability().to_owned(),
-        target: normalized_target,
-        model_ref: owner.binding.model_ref.clone(),
-        reasoning_effort: owner.binding.reasoning_effort.clone(),
-        category: (call.name != ToolName::RunCommand).then(|| "reviewed_effect".to_owned()),
-        normalized_input,
-        honor_standing_permission,
-        unattended: owner.unattended(),
-    };
+    );
     let admitted = match super::super::attention::admit(owner, input).await {
         Ok(value) => value,
         Err(failure) => {

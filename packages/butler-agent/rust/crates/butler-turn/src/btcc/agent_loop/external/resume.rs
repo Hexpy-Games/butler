@@ -7,15 +7,32 @@ use serde_json::{Value, json};
 use crate::btcc::{AgentLoopError, BtccCode};
 
 use super::super::CAPABILITY_HANDOFF_HINT;
-use super::super::continuation::{AuthorityBatch, AuthorityLoopContinuation, Refusal, RefusedCall};
+use super::super::continuation::{
+    AuthorityBatch, AuthorityLoopContinuation, Refusal, RefusedCall, unexecuted_call,
+};
 use super::super::contracts::{
-    AuthorityDecision, ModelRoundTool, ModelRoundToolCall, PreparedPolicy, ToolResult,
+    AuthorityDecision, ModelRoundTool, ModelRoundToolCall, PreparedPolicy, ToolCallOrigin,
+    ToolResult,
 };
 use super::super::driver::{Invocation, batch::refuse_call};
 use super::super::guided_ports::GuidedInvocation;
 use super::super::ports::propagated;
 use super::super::state::{State, validate_decision};
 use super::super::tool_batch;
+use super::claude_tools::{MappedClaudeTool, canonical_input_json, map_claude_tool};
+
+/// One-shot approval granted by the user for a single mapped external built-in tool call.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(super) struct OneShotApproval {
+    pub tool_name: String,
+    pub canonical_input: String,
+}
+
+/// Prompt and optional one-shot approval produced before launching the external runner.
+pub(super) struct ResolvedPrompt {
+    pub prompt: String,
+    pub one_shot_approval: Option<OneShotApproval>,
+}
 
 /// Resolves the prompt for this turn: either the rendered user prompt on a fresh turn,
 /// or the post-decision resume prompt after handling a parked approval call.
@@ -24,13 +41,16 @@ pub(super) async fn resolve_prompt(
     state: &mut State,
     prepared: &PreparedPolicy,
     tools: &[ModelRoundTool],
-) -> Result<Result<String, Box<AuthorityLoopContinuation>>, AgentLoopError> {
+) -> Result<Result<ResolvedPrompt, Box<AuthorityLoopContinuation>>, AgentLoopError> {
     let Some(continuation) = input.semantic.authority.take() else {
         let first = state
             .messages
             .first()
             .map(|message| message.content.to_string());
-        return Ok(Ok(first.unwrap_or_default()));
+        return Ok(Ok(ResolvedPrompt {
+            prompt: first.unwrap_or_default(),
+            one_shot_approval: None,
+        }));
     };
     let Some(decision) = &prepared.authority_decision else {
         let error = super::super::invalid_contract(BtccCode::AuthorityDecisionMissing);
@@ -46,18 +66,111 @@ pub(super) async fn resolve_prompt(
         let error = super::super::invalid_contract(BtccCode::AuthorityContinuationCursorInvalid);
         return Err(propagated(error));
     };
+    if call.origin == Some(ToolCallOrigin::External) {
+        return resolve_external_origin_decision(input, decision, &call, &continuation.call_id)
+            .await
+            .map(Ok);
+    }
     let batch_tools = if continuation.batch.tools.is_empty() {
         tools
     } else {
         &continuation.batch.tools
     };
+    resolve_butler_origin_decision(input, state, decision, batch_tools, &call).await
+}
+
+fn mapped_call_for_external(call: &ModelRoundToolCall) -> Option<ModelRoundToolCall> {
+    match map_claude_tool(&call.name, &call.arguments) {
+        MappedClaudeTool::Call { name, arguments } => {
+            let raw_arguments = serde_json::to_string(&Value::Object(arguments.clone()))
+                .unwrap_or_else(|_| "{}".into());
+            Some(ModelRoundToolCall {
+                id: call.id.clone(),
+                name,
+                arguments,
+                raw_arguments,
+                origin: call.origin,
+            })
+        }
+        MappedClaudeTool::Allow | MappedClaudeTool::Deny(_) => None,
+    }
+}
+
+async fn resolve_external_origin_decision(
+    input: &Invocation<'_>,
+    decision: &AuthorityDecision,
+    call: &ModelRoundToolCall,
+    continuation_call_id: &str,
+) -> Result<ResolvedPrompt, AgentLoopError> {
+    let name = &call.name;
+    let mapped = mapped_call_for_external(call);
+    match decision {
+        AuthorityDecision::Allow => {
+            input
+                .policy
+                .complete_external(GuidedInvocation::from(input), continuation_call_id)
+                .await
+                .map_err(propagated)?;
+            let prompt_input = canonical_input_json(&call.arguments);
+            let prompt = format!(
+                "The user approved `{name}` with input {prompt_input}. Run exactly that call now and continue."
+            );
+            let one_shot_approval = mapped.map(|mapped_call| OneShotApproval {
+                tool_name: mapped_call.name,
+                canonical_input: canonical_input_json(&mapped_call.arguments),
+            });
+            Ok(ResolvedPrompt {
+                prompt,
+                one_shot_approval,
+            })
+        }
+        AuthorityDecision::Deny => {
+            let target_call = mapped.as_ref().unwrap_or(call);
+            let result = unexecuted_call(target_call, Refusal::Denied, RefusedCall::Pending);
+            input
+                .policy
+                .record_unexecuted(GuidedInvocation::from(input), target_call, &result)
+                .await
+                .map_err(propagated)?;
+            Ok(ResolvedPrompt {
+                prompt: format!(
+                    "The user denied `{name}`. Do not retry it; continue without it or explain."
+                ),
+                one_shot_approval: None,
+            })
+        }
+        AuthorityDecision::Modify { input: text } => {
+            let target_call = mapped.as_ref().unwrap_or(call);
+            let result = unexecuted_call(target_call, Refusal::Modified, RefusedCall::Pending);
+            input
+                .policy
+                .record_unexecuted(GuidedInvocation::from(input), target_call, &result)
+                .await
+                .map_err(propagated)?;
+            Ok(ResolvedPrompt {
+                prompt: format!(
+                    "The user did not approve `{name}` and said: {text}. Continue accordingly."
+                ),
+                one_shot_approval: None,
+            })
+        }
+    }
+}
+
+async fn resolve_butler_origin_decision(
+    input: &Invocation<'_>,
+    state: &mut State,
+    decision: &AuthorityDecision,
+    batch_tools: &[ModelRoundTool],
+    call: &ModelRoundToolCall,
+) -> Result<Result<ResolvedPrompt, Box<AuthorityLoopContinuation>>, AgentLoopError> {
     let name = &call.name;
     match decision {
         AuthorityDecision::Allow => {
-            let executed = execute_single_call(input, state, batch_tools, &call).await?;
+            let executed = execute_single_call(input, state, batch_tools, call).await?;
             if let Some(request_ref) = executed.pending_authority {
                 let next_continuation =
-                    build_continuation(input, batch_tools, &call, request_ref).await?;
+                    build_continuation(input, batch_tools, call, request_ref).await?;
                 return Ok(Err(next_continuation));
             }
             let result_json = executed
@@ -67,21 +180,30 @@ pub(super) async fn resolve_prompt(
                 .map(|output| output.as_str().to_owned())
                 .unwrap_or_else(|| tool_result_value(&executed.result).to_string());
             state.tool_results.push(executed.result);
-            Ok(Ok(format!(
-                "The user approved `{name}`. Result: {result_json}. Continue the task."
-            )))
+            Ok(Ok(ResolvedPrompt {
+                prompt: format!(
+                    "The user approved `{name}`. Result: {result_json}. Continue the task."
+                ),
+                one_shot_approval: None,
+            }))
         }
         AuthorityDecision::Deny => {
-            let _ = refuse_call(input, &call, Refusal::Denied, RefusedCall::Pending).await?;
-            Ok(Ok(format!(
-                "The user denied `{name}`. Do not retry it; continue without it or explain."
-            )))
+            let _ = refuse_call(input, call, Refusal::Denied, RefusedCall::Pending).await?;
+            Ok(Ok(ResolvedPrompt {
+                prompt: format!(
+                    "The user denied `{name}`. Do not retry it; continue without it or explain."
+                ),
+                one_shot_approval: None,
+            }))
         }
         AuthorityDecision::Modify { input: text } => {
-            let _ = refuse_call(input, &call, Refusal::Modified, RefusedCall::Pending).await?;
-            Ok(Ok(format!(
-                "The user did not approve `{name}` and said: {text}. Continue accordingly."
-            )))
+            let _ = refuse_call(input, call, Refusal::Modified, RefusedCall::Pending).await?;
+            Ok(Ok(ResolvedPrompt {
+                prompt: format!(
+                    "The user did not approve `{name}` and said: {text}. Continue accordingly."
+                ),
+                one_shot_approval: None,
+            }))
         }
     }
 }

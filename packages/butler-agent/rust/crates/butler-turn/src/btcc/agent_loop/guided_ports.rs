@@ -163,6 +163,48 @@ pub trait ToolPort: Send + Sync {
         phase: LoopPhase,
     ) -> PortFuture<'a, ToolSurface>;
 
+    /// The turn's current workspace folder, if bound.
+    fn workspace_path(&self) -> Option<std::path::PathBuf> {
+        None
+    }
+
+    /// Classifies a tool call against the turn's current access mode without executing or journaling it.
+    fn classify<'a>(
+        &'a self,
+        _invocation: GuidedInvocation<'a>,
+        _call: &'a ModelRoundToolCall,
+    ) -> PortFuture<'a, crate::btcc::AccessDecision> {
+        Box::pin(async {
+            Ok(crate::btcc::AccessDecision::Deny(
+                crate::btcc::DenyReason::Unsupported,
+            ))
+        })
+    }
+
+    /// Starts a guided tool call row and admits an authority approval request for an external call.
+    /// Returns `Ok(None)` (after closing the row) when a standing grant already covers the action.
+    fn admit_external<'a>(
+        &'a self,
+        _invocation: GuidedInvocation<'a>,
+        _call: &'a ModelRoundToolCall,
+    ) -> PortFuture<'a, Option<String>> {
+        Box::pin(async {
+            Err(crate::btcc::BtccError::relayed(
+                "external_authority_unavailable",
+                "External authority admission is unavailable.",
+            ))
+        })
+    }
+
+    /// Closes an approved external call's guided tool call row as completed before relaunching.
+    fn complete_external<'a>(
+        &'a self,
+        _invocation: GuidedInvocation<'a>,
+        _call_id: &'a str,
+    ) -> PortFuture<'a, ()> {
+        Box::pin(async { Ok(()) })
+    }
+
     /// Executes a tool call and returns its encoded output.
     fn execute<'a>(
         &'a self,

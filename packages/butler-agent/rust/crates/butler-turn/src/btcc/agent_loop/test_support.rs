@@ -5,8 +5,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
 use crate::btcc::{
-    AgentLoopProgress, BtccError, FinalArtifact, ModelIdentity, PortFuture, RuntimeTurnEventInput,
-    TurnRecord,
+    BtccError, FinalArtifact, ModelIdentity, PortFuture, RuntimeTurnEventInput, TurnRecord,
 };
 use serde_json::{Value, json};
 
@@ -165,6 +164,7 @@ impl ModelRoundPort for Fixture {
 
 mod replay_fixture;
 pub(super) use replay_fixture::FixtureOperationFactory;
+use replay_fixture::FixturePolicyContext;
 
 impl GuidedPolicyPort for Fixture {
     fn begin_context<'a>(
@@ -248,6 +248,34 @@ impl GuidedPolicyPort for Fixture {
                 digest: Some("a".repeat(64)),
             })
         })
+    }
+
+    fn workspace_path(&self) -> Option<std::path::PathBuf> {
+        <Self as super::guided_ports::ToolPort>::workspace_path(self)
+    }
+
+    fn classify<'a>(
+        &'a self,
+        invocation: GuidedInvocation<'a>,
+        call: &'a ModelRoundToolCall,
+    ) -> PortFuture<'a, crate::btcc::AccessDecision> {
+        <Self as super::guided_ports::ToolPort>::classify(self, invocation, call)
+    }
+
+    fn admit_external<'a>(
+        &'a self,
+        invocation: GuidedInvocation<'a>,
+        call: &'a ModelRoundToolCall,
+    ) -> PortFuture<'a, Option<String>> {
+        <Self as super::guided_ports::ToolPort>::admit_external(self, invocation, call)
+    }
+
+    fn complete_external<'a>(
+        &'a self,
+        invocation: GuidedInvocation<'a>,
+        call_id: &'a str,
+    ) -> PortFuture<'a, ()> {
+        <Self as super::guided_ports::ToolPort>::complete_external(self, invocation, call_id)
     }
 
     fn prepare_context<'a>(
@@ -452,46 +480,6 @@ impl GuidedPolicyPort for Fixture {
                     provider_reported_model_ref: None,
                 }),
                 has_final_work: *self.has_work.lock().unwrap(),
-            })
-        })
-    }
-}
-
-impl AgentLoopObserver for Fixture {
-    fn event(&self, event: &AgentLoopEvent) {
-        self.note(format!("event:{event:?}"));
-    }
-}
-
-impl AgentLoopProgress for Fixture {
-    fn emit(&self, event: RuntimeTurnEventInput) -> PortFuture<'_, ()> {
-        Box::pin(async move {
-            self.note(format!("progress:{}", event.kind));
-            self.progress_events.lock().unwrap().push(event);
-            Ok(())
-        })
-    }
-}
-
-struct FixturePolicyContext<'a>(&'a Fixture);
-
-impl TurnContextProjection for FixturePolicyContext<'_> {
-    fn project<'a>(
-        &'a self,
-        _: GuidedInvocation<'a>,
-        _: ContextProjectionInput<'a>,
-    ) -> ContextProjectionFuture<'a> {
-        Box::pin(async move {
-            Ok(ContextProjection {
-                compacted_through: None,
-                messages: ContextMessages::Transport,
-                bounded_continuation: None,
-                provider_body_admission: None,
-                rebase: if std::mem::take(&mut *self.0.rebase_once.lock().unwrap()) {
-                    ContextRebase::RequiredWithSteeringRecheck
-                } else {
-                    ContextRebase::NotRequired
-                },
             })
         })
     }

@@ -1,53 +1,28 @@
 //! ACP (Agent Client Protocol) stdio client for Antigravity (`agy acp`).
 
-use std::future::Future;
-use std::path::Path;
-use std::pin::Pin;
+use std::path::{Path, PathBuf};
 use std::process::Stdio;
 
-use serde_json::{Map, Value, json};
+use serde_json::{Value, json};
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader, Lines};
 use tokio::process::{Child, ChildStdin, ChildStdout, Command};
-use tokio::sync::mpsc;
-use tokio_util::sync::CancellationToken;
 
-use crate::btcc::{AgentLoopError, AgentLoopProgress, BtccCode, BtccError, RuntimeTurnEventInput};
+use crate::btcc::{AgentLoopError, AgentLoopProgress, BtccCode, BtccError};
 
 use super::super::continuation::AuthorityLoopContinuation;
 use super::super::ports::propagated;
-use super::registry::ToolRequest;
+use super::shared::{
+    ExternalContext, ExternalLaunchConfig, ExternalToolHandler, LoopStep, PromptOutcome,
+    StreamAccumulator, io_err, next_child_event, sanitize_session_segment,
+};
 
-pub(super) enum ToolDispatchOutcome {
-    Continue,
-    Suspend(Box<AuthorityLoopContinuation>),
-}
-
-pub(super) trait ExternalToolHandler: Send {
-    fn handle<'a>(
-        &'a mut self,
-        request: ToolRequest,
-    ) -> Pin<Box<dyn Future<Output = Result<ToolDispatchOutcome, AgentLoopError>> + Send + 'a>>;
-}
-
-pub(super) enum PromptOutcome {
-    Answer(String),
-    Suspend(Box<AuthorityLoopContinuation>),
-}
-
-pub(super) struct AcpSessionConfig {
-    pub cwd: String,
-    pub turn_id: String,
-    pub token: String,
-    pub gateway_base_url: String,
-    pub model_id: String,
-    pub stored_session_id: Option<String>,
-}
-
-pub(super) struct AcpContext<'a, H> {
-    pub tool_rx: &'a mut mpsc::UnboundedReceiver<ToolRequest>,
-    pub handler: &'a mut H,
-    pub progress: &'a dyn AgentLoopProgress,
-    pub cancellation: &'a CancellationToken,
+struct AcpSessionConfig {
+    cwd: String,
+    turn_id: String,
+    token: String,
+    gateway_base_url: String,
+    model_id: String,
+    stored_session_id: Option<String>,
 }
 
 pub(super) struct AcpClient {
@@ -59,7 +34,52 @@ pub(super) struct AcpClient {
 }
 
 impl AcpClient {
-    pub(super) async fn spawn(session_dir: &Path) -> Result<Option<Self>, BtccError> {
+    pub(super) async fn run<H: ExternalToolHandler>(
+        launch: ExternalLaunchConfig,
+        context: &mut ExternalContext<'_, H>,
+    ) -> Result<Option<PromptOutcome>, AgentLoopError> {
+        let session_dir = write_agent_definition(
+            &launch.data_root,
+            &launch.session_id,
+            launch.instructions.as_deref(),
+        )
+        .await
+        .map_err(propagated)?;
+        let Some(mut client) = Self::spawn(&session_dir).await.map_err(propagated)? else {
+            return Ok(None);
+        };
+        let config = AcpSessionConfig {
+            cwd: session_dir.to_string_lossy().into_owned(),
+            turn_id: launch.turn_id,
+            token: launch.token,
+            gateway_base_url: launch.gateway_base_url,
+            model_id: launch
+                .model
+                .strip_prefix("agy/")
+                .unwrap_or(&launch.model)
+                .to_owned(),
+            stored_session_id: launch.stored_session_id,
+        };
+        let result = client.drive(&config, &launch.prompt, context).await;
+        client.kill().await;
+        result.map(Some)
+    }
+
+    async fn drive<H: ExternalToolHandler>(
+        &mut self,
+        config: &AcpSessionConfig,
+        prompt: &str,
+        context: &mut ExternalContext<'_, H>,
+    ) -> Result<PromptOutcome, AgentLoopError> {
+        self.initialize(context).await?;
+        let agy_session_id = self.open_session(config, context).await?;
+        context.session_refs.persist(&agy_session_id).await?;
+        self.set_model(&agy_session_id, &config.model_id, context)
+            .await?;
+        self.prompt(&agy_session_id, prompt, context).await
+    }
+
+    async fn spawn(session_dir: &Path) -> Result<Option<Self>, BtccError> {
         let binary = std::env::var("BUTLER_AGY_BIN")
             .ok()
             .filter(|value| !value.trim().is_empty())
@@ -100,12 +120,12 @@ impl AcpClient {
         }))
     }
 
-    pub(super) async fn kill(&mut self) {
+    async fn kill(&mut self) {
         let _ = self.child.start_kill();
         let _ = self.child.wait().await;
     }
 
-    pub(super) async fn cancel_and_kill(&mut self) {
+    async fn cancel_and_kill(&mut self) {
         if let Some(session_id) = self.session_id.clone() {
             let note = json!({
                 "jsonrpc": "2.0",
@@ -117,9 +137,9 @@ impl AcpClient {
         self.kill().await;
     }
 
-    pub(super) async fn initialize<H: ExternalToolHandler>(
+    async fn initialize<H: ExternalToolHandler>(
         &mut self,
-        context: &mut AcpContext<'_, H>,
+        context: &mut ExternalContext<'_, H>,
     ) -> Result<(), AgentLoopError> {
         let params = json!({
             "protocolVersion": 1,
@@ -133,10 +153,10 @@ impl AcpClient {
         Ok(())
     }
 
-    pub(super) async fn open_session<H: ExternalToolHandler>(
+    async fn open_session<H: ExternalToolHandler>(
         &mut self,
         config: &AcpSessionConfig,
-        context: &mut AcpContext<'_, H>,
+        context: &mut ExternalContext<'_, H>,
     ) -> Result<String, AgentLoopError> {
         let mcp_servers = mcp_servers_value(config);
         let meta = json!({ "antigravity": { "eagerMcpServers": ["butler"] } });
@@ -181,11 +201,11 @@ impl AcpClient {
         Ok(session_id)
     }
 
-    pub(super) async fn set_model<H: ExternalToolHandler>(
+    async fn set_model<H: ExternalToolHandler>(
         &mut self,
         session_id: &str,
         model_id: &str,
-        context: &mut AcpContext<'_, H>,
+        context: &mut ExternalContext<'_, H>,
     ) -> Result<(), AgentLoopError> {
         let params = json!({
             "sessionId": session_id,
@@ -199,11 +219,11 @@ impl AcpClient {
         Ok(())
     }
 
-    pub(super) async fn prompt<H: ExternalToolHandler>(
+    async fn prompt<H: ExternalToolHandler>(
         &mut self,
         session_id: &str,
         prompt_text: &str,
-        context: &mut AcpContext<'_, H>,
+        context: &mut ExternalContext<'_, H>,
     ) -> Result<PromptOutcome, AgentLoopError> {
         let mut stream = StreamAccumulator::new();
         let params = json!({
@@ -239,7 +259,7 @@ impl AcpClient {
         &mut self,
         method: &str,
         params: Value,
-        context: &mut AcpContext<'_, H>,
+        context: &mut ExternalContext<'_, H>,
     ) -> Result<Value, AgentLoopError> {
         match self.request(method, params, None, context).await? {
             RpcOutcome::Response(response) => Ok(response),
@@ -273,38 +293,31 @@ impl AcpClient {
         method: &str,
         params: Value,
         mut stream: Option<&mut StreamAccumulator>,
-        context: &mut AcpContext<'_, H>,
+        context: &mut ExternalContext<'_, H>,
     ) -> Result<RpcOutcome, AgentLoopError> {
         let id = self.next_id;
         self.next_id = self.next_id.saturating_add(1);
         let message = json!({ "jsonrpc": "2.0", "id": id, "method": method, "params": params });
         self.send_json(&message).await?;
         loop {
-            tokio::select! {
-                biased;
-                () = context.cancellation.cancelled() => {
+            match next_child_event(&mut self.lines, context).await? {
+                LoopStep::Cancelled => {
                     self.cancel_and_kill().await;
-                    return Err(propagated(super::super::invalid_contract(BtccCode::TurnCancelled)));
+                    return Err(propagated(super::super::invalid_contract(
+                        BtccCode::TurnCancelled,
+                    )));
                 }
-                request = context.tool_rx.recv() => {
-                    if let Some(request) = request
-                        && let ToolDispatchOutcome::Suspend(continuation) =
-                            context.handler.handle(request).await?
-                    {
-                        self.cancel_and_kill().await;
-                        return Ok(RpcOutcome::Suspended(continuation));
-                    }
+                LoopStep::Suspended(continuation) => {
+                    self.cancel_and_kill().await;
+                    return Ok(RpcOutcome::Suspended(continuation));
                 }
-                line = self.lines.next_line() => {
-                    let line = line.map_err(|error| {
-                        propagated(io_err("external_agent_read_failed", error))
-                    })?;
-                    let Some(line) = line else {
-                        return Err(propagated(BtccError::relayed(
-                            "external_agent_eof",
-                            format!("Antigravity closed stdout while waiting for {method}."),
-                        )));
-                    };
+                LoopStep::Line(None) => {
+                    return Err(propagated(BtccError::relayed(
+                        "external_agent_eof",
+                        format!("Antigravity closed stdout while waiting for {method}."),
+                    )));
+                }
+                LoopStep::Line(Some(line)) => {
                     let Ok(parsed) = serde_json::from_str::<Value>(line.trim()) else {
                         continue;
                     };
@@ -334,7 +347,7 @@ impl AcpClient {
                 && let Some(stream) = stream
                 && let Some(params) = message.get("params")
             {
-                stream.observe_update(params, progress).await;
+                observe_acp_update(stream, params, progress).await;
             }
             return Ok(None);
         }
@@ -364,74 +377,45 @@ enum RpcOutcome {
     Suspended(Box<AuthorityLoopContinuation>),
 }
 
-struct StreamAccumulator {
-    stream_id: String,
-    sequence: u64,
-    text: String,
-}
-
-impl StreamAccumulator {
-    fn new() -> Self {
-        Self {
-            stream_id: format!("ext-stream-{}", uuid::Uuid::new_v4()),
-            sequence: 0,
-            text: String::new(),
-        }
+async fn observe_acp_update(
+    stream: &mut StreamAccumulator,
+    params: &Value,
+    progress: &dyn AgentLoopProgress,
+) {
+    let Some(update) = params.get("update") else {
+        return;
+    };
+    if update["sessionUpdate"].as_str() != Some("agent_message_chunk") {
+        return;
     }
-
-    async fn observe_update(&mut self, params: &Value, progress: &dyn AgentLoopProgress) {
-        let Some(update) = params.get("update") else {
-            return;
-        };
-        if update["sessionUpdate"].as_str() != Some("agent_message_chunk") {
-            return;
-        }
-        let Some(delta) = update
-            .pointer("/content/text")
-            .and_then(Value::as_str)
-            .filter(|text| !text.is_empty())
-        else {
-            return;
-        };
-        self.text.push_str(delta);
-        self.sequence = self.sequence.saturating_add(1);
-        let payload = Map::from_iter([
-            ("streamId".into(), self.stream_id.clone().into()),
-            ("sequence".into(), self.sequence.into()),
-            ("textDelta".into(), delta.into()),
-            ("target".into(), "final_candidate".into()),
-        ]);
-        emit_event(progress, "model.stream.text_delta", payload).await;
-    }
-
-    async fn complete(&self, progress: &dyn AgentLoopProgress) {
-        let payload = Map::from_iter([
-            ("streamId".into(), self.stream_id.clone().into()),
-            ("status".into(), "completed".into()),
-        ]);
-        emit_event(progress, "model.stream.completed", payload).await;
-    }
-
-    async fn discard(&self, progress: &dyn AgentLoopProgress) {
-        if self.sequence == 0 {
-            return;
-        }
-        let payload = Map::from_iter([
-            ("streamId".into(), self.stream_id.clone().into()),
-            ("status".into(), "discarded".into()),
-        ]);
-        emit_event(progress, "model.stream.completed", payload).await;
+    if let Some(delta) = update.pointer("/content/text").and_then(Value::as_str) {
+        stream.push_delta(delta, progress).await;
     }
 }
 
-async fn emit_event(progress: &dyn AgentLoopProgress, kind: &str, payload: Map<String, Value>) {
-    let mut event = RuntimeTurnEventInput::new(kind);
-    event.payload = Some(payload);
-    let _ = progress.emit(event).await;
-}
-
-fn io_err(code: &'static str, error: std::io::Error) -> BtccError {
-    BtccError::relay(code, error.to_string(), error)
+async fn write_agent_definition(
+    data_root: &Path,
+    session_id: &str,
+    instructions: Option<&str>,
+) -> Result<PathBuf, BtccError> {
+    let folder = sanitize_session_segment(session_id);
+    let session_dir = data_root.join("external").join("agy").join(folder);
+    let agents_dir = session_dir.join(".agents").join("agents");
+    tokio::fs::create_dir_all(&agents_dir)
+        .await
+        .map_err(|error| BtccError::relay("external_agent_dir_failed", error.to_string(), error))?;
+    let body = instructions.unwrap_or_default();
+    let markdown = format!("---\nname: butler\ndescription: Butler\ntools: []\n---\n\n{body}\n");
+    tokio::fs::write(agents_dir.join("butler.md"), markdown)
+        .await
+        .map_err(|error| {
+            BtccError::relay(
+                "external_agent_prompt_write_failed",
+                error.to_string(),
+                error,
+            )
+        })?;
+    Ok(session_dir)
 }
 
 fn rpc_err(message: String) -> AgentLoopError {

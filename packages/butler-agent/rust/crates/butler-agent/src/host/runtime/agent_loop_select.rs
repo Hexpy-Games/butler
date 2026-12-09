@@ -1,4 +1,5 @@
-//! Selects the external agent loop for external providers (`agy`) and the native loop otherwise.
+//! Selects the external agent loop for external providers (`agy`, `claude-subscription`)
+//! and the native loop otherwise.
 
 use std::future::Future;
 use std::pin::Pin;
@@ -25,7 +26,10 @@ impl AgentLoop for SelectingAgentLoop {
         model_round_observer: &'a dyn ModelRoundObserver,
         cancellation: CancellationToken,
     ) -> Pin<Box<dyn Future<Output = Result<AgentLoopResult, AgentLoopError>> + Send + 'a>> {
-        let target = if turn.model_selection.provider == "agy" {
+        let target = if matches!(
+            turn.model_selection.provider.as_str(),
+            "agy" | "claude-subscription"
+        ) {
             &self.external
         } else {
             &self.native

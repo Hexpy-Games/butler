@@ -1,6 +1,6 @@
 //! Work-bound persistent command dispatch. Effects owns admission and durable replay.
 
-mod authority;
+pub(super) mod authority;
 mod automation;
 mod ledger;
 mod ledger_input;
@@ -102,7 +102,14 @@ async fn execute_effect(
     let prepared = prepare(owner, call, occurrence, (scope, contained), &work).await;
     let (target, input, adapter) = match prepared {
         Ok(prepared) => prepared,
-        Err(error) => return ordinary(error.code(), error.message(), None),
+        Err(PrepareError::NoAdapter) => {
+            return ordinary(
+                "guided_file_effect_unbound",
+                "Unsupported workspace file effect",
+                None,
+            );
+        }
+        Err(PrepareError::Failed(error)) => return ordinary(error.code(), error.message(), None),
     };
     Box::pin(execute_prepared(
         owner,
@@ -217,6 +224,11 @@ async fn execute_prepared(
     outcome_result(outcome, adapter.capability(), &target)
 }
 
+pub(in crate::host::guided::tools) enum PrepareError {
+    NoAdapter,
+    Failed(BtccError),
+}
+
 /// The target, input and adapter of the persistent effect `call` asks for.
 async fn prepare(
     owner: &GuidedTools,
@@ -224,29 +236,38 @@ async fn prepare(
     occurrence: &str,
     (scope, contained): (CommandScope<'_>, Contained),
     work: &WorkView,
-) -> Result<(String, Value, Arc<dyn EffectAdapter>), BtccError> {
+) -> Result<(String, Value, Arc<dyn EffectAdapter>), PrepareError> {
     if session_worktree::supports(&call.name) {
-        session_worktree::prepare(owner, &call.arguments)
+        session_worktree::prepare(owner, &call.arguments).map_err(PrepareError::Failed)
     } else if call.name == ToolName::SwitchFolder {
-        session_folder::prepare(owner, &call.arguments).await
+        session_folder::prepare(owner, &call.arguments)
+            .await
+            .map_err(PrepareError::Failed)
     } else if mcp::supports(&call.name) {
-        mcp::prepare(owner, &call.arguments).map(|prepared| (prepared.0, prepared.1, prepared.2))
+        mcp::prepare(owner, &call.arguments)
+            .map(|prepared| (prepared.0, prepared.1, prepared.2))
+            .map_err(PrepareError::Failed)
     } else if automation::supports(&call.name) {
-        automation::prepare(owner, call, occurrence).await
+        automation::prepare(owner, call, occurrence)
+            .await
+            .map_err(PrepareError::Failed)
     } else if topic_conversation::supports(&call.name) {
-        topic_conversation::prepare(owner, call, occurrence)
+        topic_conversation::prepare(owner, call, occurrence).map_err(PrepareError::Failed)
     } else if call.name == ToolName::RequestServiceRestart {
-        restart::prepare(owner, &call.arguments)
+        restart::prepare(owner, &call.arguments).map_err(PrepareError::Failed)
     } else if wallpaper::supports(&call.name) {
-        wallpaper::prepare(owner, call)
+        wallpaper::prepare(owner, call).map_err(PrepareError::Failed)
     } else if call.name == ToolName::RunCommand {
         owner
             .command
             .prepare_effect(&call.arguments, scope, contained.project_write)
             .await
             .map(|prepared| (prepared.target, prepared.input, prepared.adapter))
+            .map_err(PrepareError::Failed)
     } else if ledger_input::managed(&call.name) {
-        ledger::prepare(owner, &call.name, &call.arguments).await
+        ledger::prepare(owner, &call.name, &call.arguments)
+            .await
+            .map_err(PrepareError::Failed)
     } else {
         let contained_effects;
         let effects = if contained.files {
@@ -255,7 +276,7 @@ async fn prepare(
         } else {
             &owner.file_effects
         };
-        effects
+        match effects
             .prepare(
                 &call.name,
                 &Value::Object(call.arguments.clone()),
@@ -264,7 +285,11 @@ async fn prepare(
                 owner.effect_journal.as_ref(),
             )
             .await
-            .map(|prepared| (prepared.target, prepared.input, prepared.adapter))
+        {
+            Ok(Some(prepared)) => Ok((prepared.target, prepared.input, prepared.adapter)),
+            Ok(None) => Err(PrepareError::NoAdapter),
+            Err(error) => Err(PrepareError::Failed(error)),
+        }
     }
 }
 
@@ -459,34 +484,4 @@ fn command_scope(
         installation_root: owner.binding.installation_root.as_deref(),
         deny_secret_reads: owner.access_mode() != AccessMode::FullAccess,
     }
-}
-
-/// Denied effects still describe the exact operation prepared for a card.
-pub(super) async fn attention_facts(
-    owner: &GuidedTools,
-    call: &ModelRoundToolCall,
-) -> Result<(String, Value), BtccError> {
-    let work = owner
-        .work
-        .bound_work()
-        .await?
-        .unwrap_or_else(|| runtime_work::untracked(owner));
-    let occurrence =
-        butler_turn::btcc::digest_identity(&Value::Object(call.arguments.clone()).to_string());
-    let scope = command_scope(owner, tokio_util::sync::CancellationToken::new());
-    let (target, input, adapter) = prepare(
-        owner,
-        call,
-        &occurrence,
-        (scope, Contained::default()),
-        &work,
-    )
-    .await?;
-    let target = adapter
-        .normalize_target(&target)
-        .map_err(|e| BtccError::relayed(e.code().to_owned(), e.message().to_owned()))?;
-    let input = adapter
-        .normalize_input(&input)
-        .map_err(|e| BtccError::relayed(e.code().to_owned(), e.message().to_owned()))?;
-    Ok((target, input))
 }

@@ -46,6 +46,7 @@ impl ProviderRequestConfigPort for ModelConfiguration {
             "opencode-go",
             "local",
             "agy",
+            "claude-subscription",
         ]
         .contains(&provider.as_str())
         {

@@ -167,8 +167,8 @@ pub struct ModelRoundToolCall {
     pub origin: Option<ToolCallOrigin>,
 }
 
-/// Whether a tool call came from the provider's native tool channel or was parsed from text,
-/// or was cut off when the provider stopped at its output token limit.
+/// Whether a tool call came from the provider's native tool channel, was parsed from text,
+/// was cut off when the provider stopped at its output token limit, or belongs to an external runner.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum ToolCallOrigin {
@@ -176,6 +176,8 @@ pub enum ToolCallOrigin {
     Text,
     /// Its arguments are incomplete; it is never run.
     Truncated,
+    /// Owned and executed by an external runner (for example a Claude CLI built-in).
+    External,
 }
 
 /// One transcript message of the loop, persisted inside authority continuations.

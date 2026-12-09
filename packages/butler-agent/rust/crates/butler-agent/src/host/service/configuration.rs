@@ -72,6 +72,7 @@ impl ServiceConfiguration {
                 | "opencode-go"
                 | "local"
                 | "agy"
+                | "claude-subscription"
         ) {
             return Err(BtccError::relayed(
                 "provider_adapter_not_registered",

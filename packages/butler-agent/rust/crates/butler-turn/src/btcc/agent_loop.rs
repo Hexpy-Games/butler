@@ -39,8 +39,8 @@ pub use contracts::{
     TrackingMode,
 };
 pub use external::{
-    ExternalAgentLoop, ExternalToolDescriptor, ExternalTurnError, ExternalTurnRegistry,
-    GatewayBaseUrlProvider,
+    ExternalAgentLoop, ExternalClassifyOutcome, ExternalToolDescriptor, ExternalTurnError,
+    ExternalTurnRegistry, GatewayBaseUrlProvider,
 };
 pub use stream_relay::{AnswerBlocksStreamPort, StreamRelay};
 pub use turn_binding::{BoundGuidedTurn, GuidedTurnFactory, GuidedTurnInputs, GuidedTurnStart};

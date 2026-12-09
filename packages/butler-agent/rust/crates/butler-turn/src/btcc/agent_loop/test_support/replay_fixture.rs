@@ -2,14 +2,19 @@ use std::sync::Arc;
 
 use serde_json::Value;
 
-use crate::btcc::{BtccError, PortFuture, StateExecutionClaim, TurnRecord};
+use crate::btcc::{
+    AgentLoopProgress, BtccError, PortFuture, RuntimeTurnEventInput, StateExecutionClaim,
+    TurnRecord,
+};
 
-use super::super::contracts::{ModelRoundMessage, ModelRoundResult, ReplayPreparation};
+use super::super::contracts::{
+    AgentLoopEvent, ModelRoundMessage, ModelRoundResult, ReplayPreparation,
+};
 use super::super::operation_result_replay::{
     OperationResultFuture, OperationResultMessageReferences, OperationResultRuntime,
     OperationResultRuntimeFactory, OperationResultScope, TurnWorkScopePort,
 };
-use super::super::ports::ModelRoundPort;
+use super::super::ports::{AgentLoopObserver, ModelRoundPort};
 use super::Fixture;
 
 impl OperationResultRuntime for Fixture {
@@ -91,5 +96,45 @@ impl TurnWorkScopePort for Fixture {
         _: &'a StateExecutionClaim,
     ) -> PortFuture<'a, Option<String>> {
         Box::pin(async { Ok(None) })
+    }
+}
+
+pub(super) struct FixturePolicyContext<'a>(pub(super) &'a Fixture);
+
+impl super::super::guided_ports::TurnContextProjection for FixturePolicyContext<'_> {
+    fn project<'a>(
+        &'a self,
+        _: super::super::guided_ports::GuidedInvocation<'a>,
+        _: super::super::contracts::ContextProjectionInput<'a>,
+    ) -> super::super::ports::ContextProjectionFuture<'a> {
+        Box::pin(async move {
+            Ok(super::super::contracts::ContextProjection {
+                compacted_through: None,
+                messages: super::super::contracts::ContextMessages::Transport,
+                bounded_continuation: None,
+                provider_body_admission: None,
+                rebase: if std::mem::take(&mut *self.0.rebase_once.lock().unwrap()) {
+                    super::super::contracts::ContextRebase::RequiredWithSteeringRecheck
+                } else {
+                    super::super::contracts::ContextRebase::NotRequired
+                },
+            })
+        })
+    }
+}
+
+impl AgentLoopObserver for Fixture {
+    fn event(&self, event: &AgentLoopEvent) {
+        self.note(format!("event:{event:?}"));
+    }
+}
+
+impl AgentLoopProgress for Fixture {
+    fn emit(&self, event: RuntimeTurnEventInput) -> PortFuture<'_, ()> {
+        Box::pin(async move {
+            self.note(format!("progress:{}", event.kind));
+            self.progress_events.lock().unwrap().push(event);
+            Ok(())
+        })
     }
 }

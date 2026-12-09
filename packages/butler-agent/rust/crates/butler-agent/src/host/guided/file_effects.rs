@@ -78,14 +78,13 @@ impl GuidedFileEffects {
         work: &WorkView,
         occurrence: &str,
         journal: &dyn EffectJournal,
-    ) -> Result<PreparedGuidedFileEffect, BtccError> {
+    ) -> Result<Option<PreparedGuidedFileEffect>, BtccError> {
         match name {
-            "write_file" => self.prepare_write(args).await,
-            "edit_file" => edit::prepare(self, args, work, occurrence, journal).await,
-            _ => Err(BtccError::relayed(
-                "guided_file_effect_unbound",
-                "Unsupported workspace file effect",
-            )),
+            "write_file" => self.prepare_write(args).await.map(Some),
+            "edit_file" => edit::prepare(self, args, work, occurrence, journal)
+                .await
+                .map(Some),
+            _ => Ok(None),
         }
     }
 
