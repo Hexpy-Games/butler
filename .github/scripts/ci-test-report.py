@@ -72,11 +72,15 @@ def main():
     repo = os.environ['GITHUB_REPOSITORY']
     run = os.environ['GITHUB_RUN_ID']
     attempt = os.environ['GITHUB_RUN_ATTEMPT']
-    failed_jobs = subprocess.run(
+    jobs = subprocess.run(
         ['gh', 'api', '--paginate', f'repos/{repo}/actions/runs/{run}/attempts/{attempt}/jobs',
          '--jq', '.jobs[] | select(.conclusion == "failure" or .conclusion == "timed_out" or .conclusion == "cancelled") | .name'],
-        check=True, capture_output=True, text=True,
-    ).stdout.splitlines()
+        capture_output=True, text=True,
+    )
+    # The report never decides the gate; an API error only drops the job rows.
+    if jobs.returncode != 0:
+        print(f'::warning::Could not list failed jobs: {jobs.stderr.strip()}')
+    failed_jobs = jobs.stdout.splitlines() if jobs.returncode == 0 else []
     report = render(failed_jobs, rows)
     with open(os.environ['GITHUB_STEP_SUMMARY'], 'a', encoding='utf-8') as output:
         output.write(report)
