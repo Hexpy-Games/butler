@@ -4,13 +4,15 @@ use std::net::SocketAddr;
 use std::sync::Arc;
 
 use axum::{
-    Router,
-    body::Body,
+    Extension, Json, Router,
+    body::{Body, Bytes},
     extract::{ConnectInfo, State},
     http::{Request, StatusCode, header},
     middleware::{self, Next},
     response::{IntoResponse, Response},
+    routing::post,
 };
+use butler_turn::btcc::ExternalClassifyOutcome;
 use rmcp::{
     ErrorData as McpError, RoleServer, ServerHandler,
     model::{
@@ -22,10 +24,12 @@ use rmcp::{
         StreamableHttpServerConfig, StreamableHttpService, session::never::NeverSessionManager,
     },
 };
-use serde_json::Value;
+use serde_json::{Map, Value, json};
 
 use super::{HttpState, listeners};
 use crate::gateway::{AppExternalTurnPort, auth};
+
+const TURN_PATH_PREFIXES: &[&str] = &["/mcp/turn/", "/mcp/turn-hook/"];
 
 #[derive(Clone)]
 struct TurnId(String);
@@ -44,6 +48,8 @@ pub(super) fn router(state: Arc<HttpState>) -> Router {
     );
     Router::new()
         .route_service("/mcp/turn/{turn_id}", service)
+        .route("/mcp/turn-hook/{turn_id}", post(handle_turn_hook))
+        .with_state(state.clone())
         .layer(middleware::from_fn_with_state(state, require_turn_auth))
 }
 
@@ -93,9 +99,54 @@ fn unauthorized() -> Response {
 }
 
 fn parse_turn_id(path: &str) -> Option<String> {
-    path.strip_prefix("/mcp/turn/")
+    TURN_PATH_PREFIXES
+        .iter()
+        .find_map(|prefix| path.strip_prefix(prefix))
         .filter(|id| !id.is_empty() && !id.contains('/'))
         .map(str::to_owned)
+}
+
+async fn handle_turn_hook(
+    State(state): State<Arc<HttpState>>,
+    Extension(TurnId(turn_id)): Extension<TurnId>,
+    body: Bytes,
+) -> Json<Value> {
+    let Ok(payload) = serde_json::from_slice::<Value>(&body) else {
+        return hook_reply("deny", "Invalid PreToolUse hook payload.");
+    };
+    let Some(tool_name) = payload
+        .get("tool_name")
+        .and_then(Value::as_str)
+        .filter(|name| !name.is_empty())
+        .map(str::to_owned)
+    else {
+        return hook_reply("deny", "Missing tool_name in PreToolUse hook payload.");
+    };
+    let tool_input = payload
+        .get("tool_input")
+        .and_then(Value::as_object)
+        .cloned()
+        .unwrap_or_else(Map::new);
+    let Some(port) = state.application.external_turns() else {
+        return hook_reply("deny", "External turn port unavailable.");
+    };
+    match port.classify(turn_id, tool_name, tool_input).await {
+        Ok(ExternalClassifyOutcome::Allow) => {
+            hook_reply("allow", "Allowed by Butler access policy.")
+        }
+        Ok(ExternalClassifyOutcome::Deny(reason)) => hook_reply("deny", &reason),
+        Err(_) => hook_reply("deny", "Hook classification failed."),
+    }
+}
+
+fn hook_reply(decision: &str, reason: &str) -> Json<Value> {
+    Json(json!({
+        "hookSpecificOutput": {
+            "hookEventName": "PreToolUse",
+            "permissionDecision": decision,
+            "permissionDecisionReason": reason
+        }
+    }))
 }
 
 #[derive(Clone)]

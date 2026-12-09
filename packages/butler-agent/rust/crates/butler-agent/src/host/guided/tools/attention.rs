@@ -23,7 +23,9 @@ pub(super) async fn skipped_call(owner: &GuidedTools, call: &ModelRoundToolCall)
     let prepared = if super::direct_approval::supports(call) {
         Ok((call.name.clone(), Value::Object(call.arguments.clone())))
     } else {
-        super::effect::attention_facts(owner, call).await
+        super::effect::authority::attention_facts(owner, call, None)
+            .await
+            .map(|facts| (facts.target, facts.input))
     };
     if let Ok((target, input)) = prepared {
         skipped_input(owner, call, input, &target, "schedule_permission_required").await;

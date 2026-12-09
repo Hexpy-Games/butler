@@ -103,6 +103,26 @@ impl GuidedPolicyPort for GuidedPolicy {
         self.dependencies.tools.surface(invocation, fallback, phase)
     }
 
+    fn workspace_path(&self) -> Option<std::path::PathBuf> {
+        self.dependencies.tools.workspace_path()
+    }
+
+    fn classify<'a>(
+        &'a self,
+        invocation: GuidedInvocation<'a>,
+        call: &'a ModelRoundToolCall,
+    ) -> PortFuture<'a, crate::btcc::AccessDecision> {
+        self.dependencies.tools.classify(invocation, call)
+    }
+
+    fn admit_external<'a>(
+        &'a self,
+        invocation: GuidedInvocation<'a>,
+        call: &'a ModelRoundToolCall,
+    ) -> PortFuture<'a, Option<String>> {
+        self.dependencies.tools.admit_external(invocation, call)
+    }
+
     fn begin_context<'a>(
         &'a self,
         invocation: GuidedInvocation<'a>,

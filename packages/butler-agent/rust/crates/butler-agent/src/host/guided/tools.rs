@@ -19,6 +19,7 @@ pub(super) use dispatch::steward_gate::tests::assert_steward_mutation_predicate;
 mod documents;
 mod effect;
 mod execute;
+mod external_authority;
 mod feedback;
 mod folder;
 mod hooks;
@@ -410,6 +411,26 @@ impl ToolPort for GuidedTools {
                 digest: Some(butler_turn::btcc::digest_identity(&encoded)),
             })
         })
+    }
+
+    fn workspace_path(&self) -> Option<PathBuf> {
+        Some(self.active_workspace_path())
+    }
+
+    fn classify<'a>(
+        &'a self,
+        invocation: GuidedInvocation<'a>,
+        call: &'a ModelRoundToolCall,
+    ) -> PortFuture<'a, butler_turn::btcc::AccessDecision> {
+        Box::pin(external_authority::classify(self, invocation, call))
+    }
+
+    fn admit_external<'a>(
+        &'a self,
+        invocation: GuidedInvocation<'a>,
+        call: &'a ModelRoundToolCall,
+    ) -> PortFuture<'a, Option<String>> {
+        Box::pin(external_authority::admit(self, invocation, call))
     }
 
     fn execute<'a>(

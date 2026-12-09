@@ -115,8 +115,8 @@ pub use agent_loop::{
     AdmittedModelSelection, ButlerContext, EmptyResponsePolicy, ExecutionPolicy, TrackingMode,
 };
 pub use agent_loop::{
-    ExternalAgentLoop, ExternalToolDescriptor, ExternalTurnError, ExternalTurnRegistry,
-    GatewayBaseUrlProvider, nested_post_tool, nested_pre_tool,
+    ExternalAgentLoop, ExternalClassifyOutcome, ExternalToolDescriptor, ExternalTurnError,
+    ExternalTurnRegistry, GatewayBaseUrlProvider, nested_post_tool, nested_pre_tool,
 };
 pub use authority::approval::command_words::segments as command_segments;
 pub use authority::approval::{

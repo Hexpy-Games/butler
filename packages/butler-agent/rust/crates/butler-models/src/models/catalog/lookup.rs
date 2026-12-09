@@ -302,7 +302,7 @@ fn provider_views(
 pub(crate) fn provider_auth_methods(provider_id: &str) -> Vec<ProviderAuthMethod> {
     match provider_id {
         "openai" => vec![ProviderAuthMethod::ApiKey, ProviderAuthMethod::ChatGptOauth],
-        "local" | "agy" => Vec::new(),
+        "local" | "agy" | "claude-subscription" => Vec::new(),
         _ => vec![ProviderAuthMethod::ApiKey],
     }
 }

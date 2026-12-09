@@ -374,4 +374,5 @@ mod shell_client;
 
 mod evidence_bundle;
 mod external_agy;
+mod external_claude;
 mod task_scope;

@@ -115,27 +115,7 @@ pub(in crate::host::guided::tools) async fn gate(
     }
     let admitted = super::super::attention::admit(
         owner,
-        AuthorityAdmissionInput {
-            owner_session_id: owner.binding.owner_session_id.clone(),
-            source_session_id: owner.binding.source_session_id.clone(),
-            source_turn_id: owner.binding.turn_id.clone(),
-            operation_occurrence_id: Some(occurrence.into()),
-            source_work_id: String::new(),
-            workspace_path: owner.active_workspace_path().to_string_lossy().into_owned(),
-            plan_revision_id: String::new(),
-            action_key: occurrence.into(),
-            authority_generation: 1,
-            capability: call.name.clone(),
-            target: request_target(call, args),
-            normalized_input: args.clone(),
-            model_ref: owner.binding.model_ref.clone(),
-            reasoning_effort: owner.binding.reasoning_effort.clone(),
-            category: Some(category(call).into()),
-            public_action_title: Some(approval_reason(call, unsandboxed)),
-            honor_standing_permission: !unsandboxed
-                && !matches!(call.name.as_str(), "web_read" | "web_search"),
-            unattended: owner.unattended(),
-        },
+        admission_input(owner, call, occurrence, args, unsandboxed),
     )
     .await
     .map_err(|e| ToolExecutionError::Integrity(e.into()))?;
@@ -154,6 +134,36 @@ pub(in crate::host::guided::tools) async fn gate(
             super::super::turn_guard::unattended_feedback(owner, &call.name, &observed(call, args)),
         ),
     })
+}
+
+pub(in crate::host::guided::tools) fn admission_input(
+    owner: &GuidedTools,
+    call: &ModelRoundToolCall,
+    occurrence: &str,
+    args: &Value,
+    unsandboxed: bool,
+) -> AuthorityAdmissionInput {
+    AuthorityAdmissionInput {
+        owner_session_id: owner.binding.owner_session_id.clone(),
+        source_session_id: owner.binding.source_session_id.clone(),
+        source_turn_id: owner.binding.turn_id.clone(),
+        operation_occurrence_id: Some(occurrence.into()),
+        source_work_id: String::new(),
+        workspace_path: owner.active_workspace_path().to_string_lossy().into_owned(),
+        plan_revision_id: String::new(),
+        action_key: occurrence.into(),
+        authority_generation: 1,
+        capability: call.name.clone(),
+        target: request_target(call, args),
+        normalized_input: args.clone(),
+        model_ref: owner.binding.model_ref.clone(),
+        reasoning_effort: owner.binding.reasoning_effort.clone(),
+        category: Some(category(call).into()),
+        public_action_title: Some(approval_reason(call, unsandboxed)),
+        honor_standing_permission: !unsandboxed
+            && !matches!(call.name.as_str(), "web_read" | "web_search"),
+        unattended: owner.unattended(),
+    }
 }
 
 fn category(call: &ModelRoundToolCall) -> &'static str {
@@ -196,7 +206,10 @@ fn observed(call: &ModelRoundToolCall, args: &Value) -> String {
     paths.join(", ")
 }
 
-fn normalized(owner: &GuidedTools, call: &ModelRoundToolCall) -> Result<Value, ToolExecutionError> {
+pub(in crate::host::guided::tools) fn normalized(
+    owner: &GuidedTools,
+    call: &ModelRoundToolCall,
+) -> Result<Value, ToolExecutionError> {
     let workspace = owner
         .binding
         .workspace_reference

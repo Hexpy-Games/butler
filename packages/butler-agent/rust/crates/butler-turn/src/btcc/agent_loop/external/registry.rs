@@ -41,7 +41,14 @@ pub enum ExternalTurnError {
     CallFailed(String),
 }
 
-/// A tool-list or tool-call request routed from the gateway MCP handler to the active turn.
+/// Outcome of classifying an external runner's built-in tool call.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum ExternalClassifyOutcome {
+    Allow,
+    Deny(String),
+}
+
+/// A tool-list, tool-call, or tool-classification request routed from the gateway to the active turn.
 pub(super) enum ToolRequest {
     List {
         reply: oneshot::Sender<Vec<ExternalToolDescriptor>>,
@@ -50,6 +57,11 @@ pub(super) enum ToolRequest {
         name: String,
         arguments: Map<String, Value>,
         reply: oneshot::Sender<Result<Value, String>>,
+    },
+    Classify {
+        name: String,
+        arguments: Map<String, Value>,
+        reply: oneshot::Sender<ExternalClassifyOutcome>,
     },
 }
 
@@ -147,6 +159,30 @@ impl ExternalTurnRegistry {
             .map_err(|_| ExternalTurnError::TurnClosed)?;
         let outcome = receiver.await.map_err(|_| ExternalTurnError::TurnClosed)?;
         outcome.map_err(ExternalTurnError::CallFailed)
+    }
+
+    /// Classifies an external runner's built-in tool call against Butler's access policy.
+    pub async fn classify(
+        &self,
+        turn_id: &str,
+        name: String,
+        arguments: Map<String, Value>,
+    ) -> Result<ExternalClassifyOutcome, ExternalTurnError> {
+        let sender = self
+            .turns
+            .lock()
+            .get(turn_id)
+            .map(|entry| entry.sender.clone())
+            .ok_or(ExternalTurnError::UnknownTurn)?;
+        let (reply, receiver) = oneshot::channel();
+        sender
+            .send(ToolRequest::Classify {
+                name,
+                arguments,
+                reply,
+            })
+            .map_err(|_| ExternalTurnError::TurnClosed)?;
+        receiver.await.map_err(|_| ExternalTurnError::TurnClosed)
     }
 }
 

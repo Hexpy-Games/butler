@@ -93,3 +93,27 @@ impl TurnWorkScopePort for Fixture {
         Box::pin(async { Ok(None) })
     }
 }
+
+pub(super) struct FixturePolicyContext<'a>(pub(super) &'a Fixture);
+
+impl super::super::guided_ports::TurnContextProjection for FixturePolicyContext<'_> {
+    fn project<'a>(
+        &'a self,
+        _: super::super::guided_ports::GuidedInvocation<'a>,
+        _: super::super::contracts::ContextProjectionInput<'a>,
+    ) -> super::super::ports::ContextProjectionFuture<'a> {
+        Box::pin(async move {
+            Ok(super::super::contracts::ContextProjection {
+                compacted_through: None,
+                messages: super::super::contracts::ContextMessages::Transport,
+                bounded_continuation: None,
+                provider_body_admission: None,
+                rebase: if std::mem::take(&mut *self.0.rebase_once.lock().unwrap()) {
+                    super::super::contracts::ContextRebase::RequiredWithSteeringRecheck
+                } else {
+                    super::super::contracts::ContextRebase::NotRequired
+                },
+            })
+        })
+    }
+}

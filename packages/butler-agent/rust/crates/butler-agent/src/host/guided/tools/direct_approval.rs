@@ -76,6 +76,34 @@ enum Gate {
     Pending(Value),
     Allowed(Option<String>),
 }
+pub(super) fn admission_input(
+    owner: &GuidedTools,
+    call: &ModelRoundToolCall,
+    occurrence: &str,
+    input: Value,
+) -> AuthorityAdmissionInput {
+    AuthorityAdmissionInput {
+        owner_session_id: owner.binding.owner_session_id.clone(),
+        source_session_id: owner.binding.source_session_id.clone(),
+        source_turn_id: owner.binding.turn_id.clone(),
+        operation_occurrence_id: Some(occurrence.into()),
+        source_work_id: String::new(),
+        workspace_path: owner.active_workspace_path().to_string_lossy().into_owned(),
+        plan_revision_id: String::new(),
+        action_key: occurrence.into(),
+        authority_generation: 1,
+        capability: call.name.clone(),
+        target: call.name.clone(),
+        normalized_input: input,
+        model_ref: owner.binding.model_ref.clone(),
+        reasoning_effort: owner.binding.reasoning_effort.clone(),
+        category: Some("reviewed_effect".into()),
+        public_action_title: Some("authority.taintReason".into()),
+        honor_standing_permission: false,
+        unattended: owner.unattended(),
+    }
+}
+
 async fn gate(
     owner: &GuidedTools,
     call: &ModelRoundToolCall,
@@ -85,31 +113,10 @@ async fn gate(
     if super::access::resumes(owner, occurrence) {
         return resume(owner, call, occurrence, &input).await;
     }
-    let admitted = super::attention::admit(
-        owner,
-        AuthorityAdmissionInput {
-            owner_session_id: owner.binding.owner_session_id.clone(),
-            source_session_id: owner.binding.source_session_id.clone(),
-            source_turn_id: owner.binding.turn_id.clone(),
-            operation_occurrence_id: Some(occurrence.into()),
-            source_work_id: String::new(),
-            workspace_path: owner.active_workspace_path().to_string_lossy().into_owned(),
-            plan_revision_id: String::new(),
-            action_key: occurrence.into(),
-            authority_generation: 1,
-            capability: call.name.clone(),
-            target: call.name.clone(),
-            normalized_input: input,
-            model_ref: owner.binding.model_ref.clone(),
-            reasoning_effort: owner.binding.reasoning_effort.clone(),
-            category: Some("reviewed_effect".into()),
-            public_action_title: Some("authority.taintReason".into()),
-            honor_standing_permission: false,
-            unattended: owner.unattended(),
-        },
-    )
-    .await
-    .map_err(|e| ToolExecutionError::Integrity(e.into()))?;
+    let admitted =
+        super::attention::admit(owner, admission_input(owner, call, occurrence, input))
+            .await
+            .map_err(|e| ToolExecutionError::Integrity(e.into()))?;
     Ok(match admitted {
         AuthorityAdmissionResult::Granted => Gate::Allowed(None),
         AuthorityAdmissionResult::Pending { request_ref, .. }

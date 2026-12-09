@@ -1,6 +1,6 @@
 //! Per-turn external agent MCP port exposed to the App gateway.
 
-use butler_turn::btcc::ExternalToolDescriptor;
+use butler_turn::btcc::{ExternalClassifyOutcome, ExternalToolDescriptor};
 use serde_json::{Map, Value};
 
 use super::{ApplicationFuture, GatewayApplicationError};
@@ -16,6 +16,13 @@ pub trait AppExternalTurnPort: Send + Sync {
         name: String,
         arguments: Map<String, Value>,
     ) -> ApplicationFuture<Value>;
+
+    fn classify(
+        &self,
+        turn_id: String,
+        name: String,
+        arguments: Map<String, Value>,
+    ) -> ApplicationFuture<ExternalClassifyOutcome>;
 }
 
 /// Fallback port when no external turn registry is composed.
@@ -36,6 +43,15 @@ impl AppExternalTurnPort for UnavailableExternalTurns {
         _name: String,
         _arguments: Map<String, Value>,
     ) -> ApplicationFuture<Value> {
+        Box::pin(async { Err(GatewayApplicationError::internal()) })
+    }
+
+    fn classify(
+        &self,
+        _turn_id: String,
+        _name: String,
+        _arguments: Map<String, Value>,
+    ) -> ApplicationFuture<ExternalClassifyOutcome> {
         Box::pin(async { Err(GatewayApplicationError::internal()) })
     }
 }
