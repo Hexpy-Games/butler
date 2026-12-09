@@ -165,8 +165,11 @@ fn map_multi_edit_args(input: &Map<String, Value>) -> Map<String, Value> {
 }
 
 pub(super) fn canonical_input_json(input: &Map<String, Value>) -> String {
-    canonical_json(&Value::Object(input.clone()), CanonicalKeyOrder::Utf16Lexical)
-        .unwrap_or_else(|_| Value::Object(input.clone()).to_string())
+    canonical_json(
+        &Value::Object(input.clone()),
+        CanonicalKeyOrder::Utf16Lexical,
+    )
+    .unwrap_or_else(|_| Value::Object(input.clone()).to_string())
 }
 
 pub(super) fn permission_tool_descriptor() -> ExternalToolDescriptor {
@@ -218,7 +221,10 @@ mod tests {
     use serde_json::{Map, Value, json};
 
     fn obj(value: Value) -> Map<String, Value> {
-        value.as_object().cloned().unwrap_or_default()
+        match value {
+            Value::Object(map) => map,
+            _ => Map::new(),
+        }
     }
 
     // test-category: pure-logic

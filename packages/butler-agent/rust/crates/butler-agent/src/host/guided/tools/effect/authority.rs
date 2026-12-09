@@ -179,8 +179,7 @@ pub(in crate::host::guided::tools) fn build_admission_input(
         target: fields.target,
         model_ref: owner.binding.model_ref.clone(),
         reasoning_effort: owner.binding.reasoning_effort.clone(),
-        category: (fields.call.name != ToolName::RunCommand)
-            .then(|| "reviewed_effect".to_owned()),
+        category: (fields.call.name != ToolName::RunCommand).then(|| "reviewed_effect".to_owned()),
         normalized_input: fields.normalized_input,
         honor_standing_permission: fields.honor_standing_permission,
         unattended: owner.unattended(),

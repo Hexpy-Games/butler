@@ -190,7 +190,8 @@ impl butler_gateway::gateway::AppExternalTurnPort for AppExternalTurns {
         turn_id: String,
         name: String,
         arguments: serde_json::Map<String, serde_json::Value>,
-    ) -> butler_gateway::gateway::ApplicationFuture<butler_turn::btcc::ExternalClassifyOutcome> {
+    ) -> butler_gateway::gateway::ApplicationFuture<butler_turn::btcc::ExternalClassifyOutcome>
+    {
         let registry = self.0.clone();
         Box::pin(async move {
             registry

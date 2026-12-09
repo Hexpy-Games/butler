@@ -168,7 +168,12 @@ impl ClaudeClient {
                         .await?
                     {
                         return self
-                            .finish_terminal(terminal, &stream, context.progress, context.cancellation)
+                            .finish_terminal(
+                                terminal,
+                                &stream,
+                                context.progress,
+                                context.cancellation,
+                            )
                             .await;
                     }
                 }

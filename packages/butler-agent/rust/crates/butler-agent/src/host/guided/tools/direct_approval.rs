@@ -113,10 +113,9 @@ async fn gate(
     if super::access::resumes(owner, occurrence) {
         return resume(owner, call, occurrence, &input).await;
     }
-    let admitted =
-        super::attention::admit(owner, admission_input(owner, call, occurrence, input))
-            .await
-            .map_err(|e| ToolExecutionError::Integrity(e.into()))?;
+    let admitted = super::attention::admit(owner, admission_input(owner, call, occurrence, input))
+        .await
+        .map_err(|e| ToolExecutionError::Integrity(e.into()))?;
     Ok(match admitted {
         AuthorityAdmissionResult::Granted => Gate::Allowed(None),
         AuthorityAdmissionResult::Pending { request_ref, .. }

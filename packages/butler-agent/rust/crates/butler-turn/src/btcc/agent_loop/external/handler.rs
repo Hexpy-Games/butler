@@ -94,12 +94,7 @@ impl TurnToolHandler<'_, '_> {
         name: String,
         arguments: Map<String, Value>,
     ) -> Result<ExternalJudgment, AgentLoopError> {
-        match self
-            .input
-            .policy
-            .admit_external(guided, mapped_call)
-            .await
-        {
+        match self.input.policy.admit_external(guided, mapped_call).await {
             Ok(None) => Ok(ExternalJudgment::Allow),
             Ok(Some(request_ref)) => {
                 let original_raw = serde_json::to_string(&Value::Object(arguments.clone()))
@@ -160,8 +155,8 @@ impl TurnToolHandler<'_, '_> {
         arguments: Map<String, Value>,
         reply: oneshot::Sender<Result<Value, String>>,
     ) -> Result<ToolDispatchOutcome, AgentLoopError> {
-        let raw_arguments =
-            serde_json::to_string(&Value::Object(arguments.clone())).unwrap_or_else(|_| "{}".into());
+        let raw_arguments = serde_json::to_string(&Value::Object(arguments.clone()))
+            .unwrap_or_else(|_| "{}".into());
         let call = ModelRoundToolCall {
             id: format!("ext-call-{}", uuid::Uuid::new_v4()),
             name,
@@ -169,7 +164,8 @@ impl TurnToolHandler<'_, '_> {
             raw_arguments,
             origin: Some(ToolCallOrigin::Native),
         };
-        let executed = resume::execute_single_call(self.input, self.state, self.tools, &call).await?;
+        let executed =
+            resume::execute_single_call(self.input, self.state, self.tools, &call).await?;
         if let Some(request_ref) = executed.pending_authority {
             let _ = reply.send(Ok(Value::String(APPROVAL_WAIT_TEXT.into())));
             let continuation =

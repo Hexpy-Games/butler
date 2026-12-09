@@ -76,7 +76,9 @@ async fn main() -> Result<(), FakeClaudeError> {
         .run_steps(script.get(launch_index).cloned().unwrap_or_default())
         .await?;
     runner
-        .write_json(&json!({"type":"result","subtype":"success","result":said,"session_id":session_id}))
+        .write_json(
+            &json!({"type":"result","subtype":"success","result":said,"session_id":session_id}),
+        )
         .await
 }
 
@@ -153,7 +155,12 @@ impl FakeClaude {
             .unwrap_or_default())
     }
 
-    async fn mcp_post(&self, url: &str, auth: &str, body: &Value) -> Result<Value, FakeClaudeError> {
+    async fn mcp_post(
+        &self,
+        url: &str,
+        auth: &str,
+        body: &Value,
+    ) -> Result<Value, FakeClaudeError> {
         let response = self
             .client
             .post(url)

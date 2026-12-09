@@ -106,13 +106,13 @@ impl ExternalAgentLoop {
             tools.retain(|tool| !CLAUDE_DROPPED_TOOLS.contains(&tool.name.as_str()));
         }
         let mut state = State::fresh(&mut prepared);
-        let resolved = match resume::resolve_prompt(&mut input, &mut state, &prepared, &tools).await?
-        {
-            Ok(resolved) => resolved,
-            Err(continuation) => {
-                return finish(&input, &state, Ending::AwaitAuthority(continuation)).await;
-            }
-        };
+        let resolved =
+            match resume::resolve_prompt(&mut input, &mut state, &prepared, &tools).await? {
+                Ok(resolved) => resolved,
+                Err(continuation) => {
+                    return finish(&input, &state, Ending::AwaitAuthority(continuation)).await;
+                }
+            };
         let turn_id = &input.turn.turn_id;
         let (token, mut tool_rx) = self.registry.register(turn_id).map_err(propagated)?;
         let _guard = RegistrationGuard::new(self.registry.clone(), turn_id.clone());
