@@ -173,10 +173,9 @@ async fn finish_approved(owner: &GuidedTools, call_id: &str) -> Result<(), BtccE
 
 fn admit_error(admitted: &AuthorityAdmissionResult) -> Result<Option<String>, BtccError> {
     match admitted {
-        AuthorityAdmissionResult::Denied { denial_text, .. } => Err(BtccError::relayed(
-            "authority_request_denied",
-            denial_text.clone(),
-        )),
+        AuthorityAdmissionResult::Denied { denial_text, .. } => {
+            Err(BtccError::relayed("authority_request_denied", *denial_text))
+        }
         AuthorityAdmissionResult::Modified { .. } => Err(BtccError::relayed(
             "authority_request_modified",
             "The reviewed operation was modified.",
