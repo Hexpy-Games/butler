@@ -10,7 +10,6 @@
     "userInterfaceStyle": "automatic",
     "ios": {
       "icon": "./assets/butler.icon",
-      "config": { "usesNonExemptEncryption": true },
       "bundleIdentifier": "games.hexpy.butler",
       "supportsTablet": false,
       "privacyManifests": {
