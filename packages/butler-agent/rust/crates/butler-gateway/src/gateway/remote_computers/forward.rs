@@ -1,6 +1,7 @@
 //! Forward browser callbacks over the computer's pinned SSH connection.
 use super::{
-    AppSetupPort, Computer, HttpError, connect, deploy::RemoteState, locked, relay, remote_error,
+    AppSetupPort, Computer, HttpError, ModelSource, connect, deploy::RemoteState, list, locked,
+    model_sync, relay, remote_error, store,
 };
 use parking_lot::Mutex;
 use serde::Deserialize;
@@ -164,6 +165,76 @@ pub(in crate::gateway) async fn oauth_start(
 
 fn use_callback_socket(state: &RemoteState, version: &str) -> bool {
     state.version == version
+}
+
+pub(in crate::gateway) async fn oauth_flow(
+    setup: &Arc<dyn AppSetupPort>,
+    root: &Path,
+    id: &str,
+    flow_id: &str,
+    cancel: CancellationToken,
+) -> Result<Value, HttpError> {
+    let computer = list(root)
+        .await?
+        .into_iter()
+        .find(|computer| computer.id == id)
+        .ok_or_else(|| HttpError::public(404, "computer_not_found", "Computer not found."))?;
+    let path = format!("/setup/oauth/{flow_id}");
+    let view =
+        relay::data(relay::request(&computer, "GET", &path, Vec::new(), cancel.clone()).await?)?;
+    if view["status"] != "pending" {
+        stop(id, flow_id);
+    }
+    record_completed_sign_in(setup, root, id, &view, cancel).await?;
+    Ok(view)
+}
+
+pub(in crate::gateway) async fn oauth_cancel(
+    setup: &Arc<dyn AppSetupPort>,
+    root: &Path,
+    id: &str,
+    flow_id: &str,
+    cancel: CancellationToken,
+) -> Result<Value, HttpError> {
+    let computer = list(root)
+        .await?
+        .into_iter()
+        .find(|computer| computer.id == id)
+        .ok_or_else(|| HttpError::public(404, "computer_not_found", "Computer not found."))?;
+    let path = format!("/setup/oauth/{flow_id}/cancel");
+    let view = relay::data(
+        relay::request(&computer, "POST", &path, b"{}".to_vec(), cancel.clone()).await?,
+    )?;
+    stop(id, flow_id);
+    record_completed_sign_in(setup, root, id, &view, cancel).await?;
+    Ok(view)
+}
+
+async fn record_completed_sign_in(
+    setup: &Arc<dyn AppSetupPort>,
+    root: &Path,
+    id: &str,
+    view: &Value,
+    cancel: CancellationToken,
+) -> Result<(), HttpError> {
+    if view["status"] != "completed" {
+        return Ok(());
+    }
+    let (_lock, mut computer) = locked(root, id).await?;
+    if computer.model_source == ModelSource::None {
+        computer = store::update(root.join("config/computers.json"), id.to_owned(), |c| {
+            c.model_source = ModelSource::Chatgpt;
+        })
+        .await?;
+    }
+    if let Err(error) = model_sync::sync(setup, root, &computer, cancel).await {
+        let error = match &error {
+            HttpError::Public { code, .. } => code.as_str(),
+            _ => "internal_error",
+        };
+        butler_core::diagnostic!("[remote-model] sync failed: {error}");
+    }
+    Ok(())
 }
 
 #[cfg(test)]

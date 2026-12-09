@@ -4,7 +4,7 @@ mod edit;
 pub(super) use edit::edit;
 pub(super) mod environment;
 mod forward;
-pub(super) use forward::{OauthStart, oauth_start};
+pub(super) use forward::{OauthStart, oauth_cancel, oauth_flow, oauth_start};
 mod live;
 mod live_pump;
 mod live_records;
@@ -42,7 +42,6 @@ pub(super) use streams::RemoteStream;
 use super::{AppSetupPort, http::HttpError};
 use butler_platform::secrets::ChangeLock;
 use serde::{Deserialize, Serialize};
-use serde_json::Value;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use tokio_util::sync::CancellationToken;
@@ -432,74 +431,4 @@ async fn connect(
         computer.id.clone(),
     );
     Ok((state, sync))
-}
-
-pub(super) async fn oauth_flow(
-    setup: &Arc<dyn AppSetupPort>,
-    root: &Path,
-    id: &str,
-    flow_id: &str,
-    cancel: CancellationToken,
-) -> Result<Value, HttpError> {
-    let computer = list(root)
-        .await?
-        .into_iter()
-        .find(|computer| computer.id == id)
-        .ok_or_else(|| HttpError::public(404, "computer_not_found", "Computer not found."))?;
-    let path = format!("/setup/oauth/{flow_id}");
-    let view =
-        relay::data(relay::request(&computer, "GET", &path, Vec::new(), cancel.clone()).await?)?;
-    if view["status"] != "pending" {
-        forward::stop(id, flow_id);
-    }
-    record_completed_sign_in(setup, root, id, &view, cancel).await?;
-    Ok(view)
-}
-
-pub(super) async fn oauth_cancel(
-    setup: &Arc<dyn AppSetupPort>,
-    root: &Path,
-    id: &str,
-    flow_id: &str,
-    cancel: CancellationToken,
-) -> Result<Value, HttpError> {
-    let computer = list(root)
-        .await?
-        .into_iter()
-        .find(|computer| computer.id == id)
-        .ok_or_else(|| HttpError::public(404, "computer_not_found", "Computer not found."))?;
-    let path = format!("/setup/oauth/{flow_id}/cancel");
-    let view = relay::data(
-        relay::request(&computer, "POST", &path, b"{}".to_vec(), cancel.clone()).await?,
-    )?;
-    forward::stop(id, flow_id);
-    record_completed_sign_in(setup, root, id, &view, cancel).await?;
-    Ok(view)
-}
-
-async fn record_completed_sign_in(
-    setup: &Arc<dyn AppSetupPort>,
-    root: &Path,
-    id: &str,
-    view: &Value,
-    cancel: CancellationToken,
-) -> Result<(), HttpError> {
-    if view["status"] != "completed" {
-        return Ok(());
-    }
-    let (_lock, mut computer) = locked(root, id).await?;
-    if computer.model_source == ModelSource::None {
-        computer = store::update(root.join("config/computers.json"), id.to_owned(), |c| {
-            c.model_source = ModelSource::Chatgpt;
-        })
-        .await?;
-    }
-    if let Err(error) = model_sync::sync(setup, root, &computer, cancel).await {
-        let error = match &error {
-            HttpError::Public { code, .. } => code.as_str(),
-            _ => "internal_error",
-        };
-        butler_core::diagnostic!("[remote-model] sync failed: {error}");
-    }
-    Ok(())
 }
