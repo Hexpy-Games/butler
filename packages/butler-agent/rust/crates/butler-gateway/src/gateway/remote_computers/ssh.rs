@@ -1,5 +1,5 @@
 use super::{
-    Computer, HostInput, HttpError, remote_error,
+    Computer, HostInput, HttpError, remote_error, ssh_failure,
     store::{KnownHosts, host_lines},
 };
 use butler_platform::{
@@ -124,11 +124,12 @@ pub(super) async fn run_with_env(
 }
 
 fn spawn_error(error: HookProcessError) -> HttpError {
+    let reason = error.to_string();
     match error {
         HookProcessError::Process(message) if message.contains("(os error 2)") => {
-            remote_error("ssh_client_missing", "OpenSSH is not installed.")
+            ssh_failure("ssh_client_missing", "OpenSSH is not installed.", &reason)
         }
-        _ => remote_error("ssh_unreachable", "Could not reach this computer."),
+        _ => ssh_failure("ssh_unreachable", "Could not reach this computer.", &reason),
     }
 }
 
@@ -148,6 +149,16 @@ pub(super) struct HostCheck {
     pub methods: Vec<String>,
     pub proxied: bool,
 }
+
+/// ssh stderr lines that mean the computer could not be reached at all.
+const UNREACHABLE: [&str; 6] = [
+    "Could not resolve",
+    "Connection refused",
+    "Connection timed out",
+    "No route to host",
+    "Network is unreachable",
+    "Operation timed out",
+];
 
 pub(super) async fn host_key(
     target: &HostInput,
@@ -186,20 +197,14 @@ pub(super) async fn host_key(
     let new_lines: Vec<String> = after.difference(&before).cloned().collect();
     if new_lines.is_empty()
         && output.exit_code == Some(255)
-        && [
-            "Could not resolve",
-            "Connection refused",
-            "Connection timed out",
-            "No route to host",
-            "Network is unreachable",
-            "Operation timed out",
-        ]
-        .iter()
-        .any(|message| output.stderr.contains(message))
+        && UNREACHABLE
+            .iter()
+            .any(|message| output.stderr.contains(message))
     {
-        return Err(remote_error(
+        return Err(ssh_failure(
             "ssh_unreachable",
             "Could not reach this computer.",
+            &output.stderr,
         ));
     }
     let settings = settings(target, home.as_deref(), cancel.clone()).await?;
