@@ -95,6 +95,7 @@ export interface CanonCopy {
     working: (person: string, via: string) => string; butler: string;
     createdActivity: string; editedActivity: string; appliedActivity: string; declinedActivity: string;
     activity: string; noActivity: string; more: string; proposal: string; apply: string;
+    review: string; newSpec: string; proposer: string; summary: string;
   };
   inlineEdit: { title: string; description: string; unsaved: string; keep: string; discard: string; saved: string; current: string };
   attachFile: string; fileTooLarge: string; tooManyAttachments: string; saving: string; uploadingFile: string;
