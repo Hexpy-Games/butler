@@ -1,7 +1,6 @@
 import { Platform } from "react-native";
 import { router } from "expo-router";
-import { createGatewayClient, type FetchLike } from "../../../butler-protocol/src/client/index.ts";
-import { enablePush } from "@/notifications/push";
+import type { FetchLike } from "../../../butler-protocol/src/client/index.ts";
 import { thisDevice } from "./device";
 import { isLocalNetworkHost } from "./localNetwork";
 import { nativeFetch } from "./nativeFetch";
@@ -39,7 +38,6 @@ async function pairAt(target: PairTarget, code: string, record: PairRecord, onMa
   } catch {
     return "failed";
   }
-  void enablePush(createGatewayClient({ origin: target.origin, fetch: target.fetch, token: () => result.pairing.deviceToken }), result.pairing.butlerId);
   if (router.canDismiss()) router.dismissAll();
   router.replace("/home");
   return null;

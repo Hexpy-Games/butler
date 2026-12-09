@@ -11,6 +11,7 @@ import shutil
 import subprocess
 import tarfile
 import tempfile
+from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 
@@ -150,6 +151,18 @@ class RunnerEviction(unittest.TestCase):
             with patch.dict(os.environ, BUTLER_PERSISTENT_TARGET_MAX_GB=str(310 / 1024**3)):
                 snapshots.runner_cache.prepare(root, refs[1], 'compatible-old')
             self.assertEqual([directory.exists() for directory in directories], [True, True, False, False, True])
+
+    # test-category: pure-logic
+    def test_low_drive_free_space_evicts_lru_under_the_size_cap(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            refs = ['refs/heads/main', 'refs/heads/current', 'refs/heads/release/old', 'refs/heads/newer']
+            directories = [self.seed(root, ref, i + 1, 100) for i, ref in enumerate(refs)]
+            with patch.dict(os.environ, BUTLER_PERSISTENT_TARGET_MAX_GB='1', BUTLER_RUNNER_MIN_FREE_GB='1'), \
+                    patch.object(snapshots.runner_cache.shutil, 'disk_usage', side_effect=lambda _: SimpleNamespace(
+                        free=0 if directories[2].exists() else 2 * 1024**3)):
+                snapshots.runner_cache.prepare(root, refs[1], 'compatible-old')
+            self.assertEqual([directory.exists() for directory in directories], [True, True, False, True])
 
     # test-category: pure-logic
     def test_protected_refs_over_cap_warn_without_deleting_active_target(self):
