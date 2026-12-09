@@ -432,6 +432,7 @@ pub(super) fn dependencies(native: Arc<Native>, clock: u64) -> AppApplicationDep
         session_work_progress: Arc::new(UnprovidedSessions),
         work_streams: Arc::new(UnprovidedSessions),
         subsessions: Arc::new(UnprovidedSessions),
+        external_turns: Arc::new(UnavailableExternalTurns),
         branch_conversations: Arc::new(UnprovidedBranchConversations),
         session_title_generator: Arc::new(TestBranchSummarizer),
         session_topic_classifier: Arc::new(super::super::smart_groups::NoTopicClassifier),

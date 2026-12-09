@@ -69,6 +69,35 @@ impl SessionBindingStore {
         .await
     }
 
+    /// Sets a session's provider thread reference; fails if no binding row exists.
+    pub async fn update_provider_thread_ref(
+        &self,
+        session_id: &str,
+        provider_thread_ref: Option<&str>,
+    ) -> WorkspaceResult<()> {
+        let session_id = session_id.to_owned();
+        let provider_thread_ref = provider_thread_ref.map(str::to_owned);
+        let updated_at = now_iso(self.clock().as_ref())?;
+        self.execute(move |connection| {
+            let changes = connection
+                .execute(
+                    "UPDATE session_bindings
+                     SET provider_thread_ref = ?, updated_at = ?
+                     WHERE session_id = ?",
+                    params![provider_thread_ref, updated_at, session_id],
+                )
+                .map_err(WorkspaceError::sqlite)?;
+            if changes == 0 {
+                return Err(WorkspaceError::new(
+                    WorkspaceCode::SessionWorkspaceUnavailable,
+                    format!("Session binding not found for session_id={session_id}"),
+                ));
+            }
+            Ok(())
+        })
+        .await
+    }
+
     #[cfg(any(test, feature = "test-support"))]
     pub(crate) async fn touch_session(
         &self,

@@ -114,6 +114,7 @@ pub(super) fn test_dependencies() -> AppApplicationDependencies {
         session_work_progress: Arc::new(TestSessions),
         work_streams: Arc::new(TestSessions),
         subsessions: Arc::new(TestSessions),
+        external_turns: Arc::new(crate::gateway::UnavailableExternalTurns),
         branch_conversations: Arc::new(TestBranchConversations),
         session_title_generator: Arc::new(TestBranchSummarizer),
         session_topic_classifier: Arc::new(TestBranchSummarizer),

@@ -217,6 +217,9 @@ pub trait GatewayApplication:
     fn hooks(&self) -> Option<std::sync::Arc<dyn butler_core::hooks::HookPort>> {
         None
     }
+    fn external_turns(&self) -> Option<Arc<dyn AppExternalTurnPort>> {
+        None
+    }
     fn list_mcp_servers(&self) -> ApplicationFuture<serde_json::Value> {
         Box::pin(async { Err(GatewayApplicationError::internal()) })
     }

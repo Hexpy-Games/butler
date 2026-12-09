@@ -283,6 +283,7 @@ pub struct AppApplicationDependencies {
     pub session_work_progress: Arc<dyn AppSessionWorkProgress>,
     pub work_streams: Arc<dyn AppWorkStreamReader>,
     pub subsessions: Arc<dyn AppSubsessionPort>,
+    pub external_turns: Arc<dyn AppExternalTurnPort>,
     pub canon: Arc<dyn AppCanonPort>,
     pub branch_conversations: Arc<dyn AppBranchConversationReader>,
     pub session_title_generator: Arc<dyn AppSessionTitleGenerator>,
@@ -350,6 +351,8 @@ mod session_topics;
 pub use session_topics::{AppSessionTopicClassifier, AppSessionTopicInput};
 mod smart_group_prompt;
 pub use smart_group_prompt::SMART_GROUP_INSTRUCTIONS;
+mod external_turns;
+pub use external_turns::{AppExternalTurnPort, UnavailableExternalTurns};
 mod subsessions;
 pub use subsessions::{
     AppBackgroundRun, AppBackgroundRunResult, AppSessionViewPage, AppSubsessionPort,

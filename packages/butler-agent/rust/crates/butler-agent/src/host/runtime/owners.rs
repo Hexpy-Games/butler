@@ -166,20 +166,50 @@ impl RuntimeOwners {
     }
 }
 
+/// Dependencies passed into the external (`agy`) agent loop alongside the native loop.
+pub(super) struct ExternalLoopDeps {
+    pub(super) external_turns: Arc<btcc::ExternalTurnRegistry>,
+    pub(super) bindings: butler_turn::workspace::SessionBindingStore,
+    pub(super) data_root: PathBuf,
+    pub(super) app_endpoint: Arc<crate::host::ActiveAppEndpoint>,
+}
+
 /// Compose the process loop and its durable model-route retry owner together.
 pub(super) fn agent_loop(
     models: &super::super::ProcessModels,
     repositories: &Arc<BtccRepositories>,
     factory: GuidedTurnFactoryAdapter,
     retry_base_ms: f64,
-) -> Arc<ProductionAgentLoop> {
-    Arc::new(ProductionAgentLoop::native(
-        models.provider.clone(),
+    external_deps: ExternalLoopDeps,
+) -> Arc<dyn btcc::AgentLoop> {
+    let ExternalLoopDeps {
+        external_turns,
+        bindings,
+        data_root,
+        app_endpoint,
+    } = external_deps;
+    let execution_factory: Arc<dyn btcc::model_route::ModelExecutionFactory> =
         Arc::new(TurnModelExecutionFactory::new(
             repositories.clone(),
             ModelRouteRetryConfig::new(retry_base_ms),
-        )),
-        Arc::new(factory),
+        ));
+    let factory: Arc<dyn btcc::GuidedTurnFactory> = Arc::new(factory);
+    let native: Arc<dyn btcc::AgentLoop> = Arc::new(ProductionAgentLoop::native(
+        models.provider.clone(),
+        execution_factory.clone(),
+        factory.clone(),
         None,
-    ))
+    ));
+    let gateway_base_url: btcc::GatewayBaseUrlProvider =
+        Arc::new(move || app_endpoint.snapshot().and_then(|active| active.base_url));
+    let external: Arc<dyn btcc::AgentLoop> = Arc::new(btcc::ExternalAgentLoop::new(
+        models.provider.clone(),
+        execution_factory,
+        factory,
+        external_turns,
+        bindings,
+        data_root,
+        gateway_base_url,
+    ));
+    Arc::new(super::agent_loop_select::SelectingAgentLoop { native, external })
 }

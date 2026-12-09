@@ -373,4 +373,5 @@ mod canon_mcp;
 mod shell_client;
 
 mod evidence_bundle;
+mod external_agy;
 mod task_scope;

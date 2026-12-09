@@ -1,6 +1,7 @@
 use super::*;
 use crate::gateway::{AppBrowserStillCommand, TurnListView};
 use butler_runtime::operations::ProviderQuotaView as QuotaView;
+use tokio_util::sync::CancellationToken;
 impl GatewayApplication for AppApplication {
     fn browser_still(&self, command: AppBrowserStillCommand) -> ApplicationFuture<Value> {
         let this = self.clone_handle();
@@ -20,6 +21,9 @@ impl GatewayApplication for AppApplication {
     }
     fn hooks(&self) -> Option<std::sync::Arc<dyn butler_core::hooks::HookPort>> {
         self.dependencies.hooks.clone()
+    }
+    fn external_turns(&self) -> Option<Arc<dyn AppExternalTurnPort>> {
+        Some(self.dependencies.external_turns.clone())
     }
     fn get_usage_history(&self) -> ApplicationFuture<Value> {
         super::monitoring::history::read(self.clone_handle())
@@ -112,7 +116,7 @@ impl GatewayApplication for AppApplication {
     fn create_session(
         &self,
         request: AppCreateSessionRequest,
-        server_shutdown: tokio_util::sync::CancellationToken,
+        server_shutdown: CancellationToken,
     ) -> ApplicationFuture<AppCreateSessionResult> {
         let this = self.clone_handle();
         Box::pin(async move { this.create_session_owned(request, server_shutdown).await })
@@ -120,7 +124,7 @@ impl GatewayApplication for AppApplication {
     fn start_topic_conversation(
         &self,
         request: AppStartTopicConversationRequest,
-        server_shutdown: tokio_util::sync::CancellationToken,
+        server_shutdown: CancellationToken,
     ) -> ApplicationFuture<AppSessionBranchResult> {
         let this = self.clone_handle();
         Box::pin(async move {
@@ -281,13 +285,9 @@ impl GatewayApplication for AppApplication {
     fn list_mcp_servers(&self) -> ApplicationFuture<Value> {
         self.list_mcp_servers_owned()
     }
-    fn list_mcp_capabilities(
-        &self,
-        shutdown: tokio_util::sync::CancellationToken,
-    ) -> ApplicationFuture<Value> {
+    fn list_mcp_capabilities(&self, shutdown: CancellationToken) -> ApplicationFuture<Value> {
         self.list_mcp_capabilities_owned(shutdown)
     }
-
     fn create_mcp_server(&self, input: serde_json::Value) -> ApplicationFuture<serde_json::Value> {
         self.create_mcp_server_owned(input)
     }

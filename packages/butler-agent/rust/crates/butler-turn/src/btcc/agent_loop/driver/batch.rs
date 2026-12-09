@@ -314,7 +314,7 @@ pub(super) fn emit_tool_call(
 }
 
 /// Records a call the user's decision kept from running and reports it cancelled.
-pub(super) async fn refuse_call(
+pub(in crate::btcc::agent_loop) async fn refuse_call(
     input: &Invocation<'_>,
     call: &ModelRoundToolCall,
     refusal: Refusal,
