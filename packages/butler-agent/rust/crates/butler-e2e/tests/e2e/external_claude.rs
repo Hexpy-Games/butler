@@ -14,7 +14,7 @@ use serde_json::json;
 
 fn claude_model() -> ModelChoice {
     ModelChoice {
-        model: "claude-subscription/sonnet".into(),
+        model: "claude-subscription/claude-sonnet-5-5".into(),
         effort: Some("none".into()),
     }
 }
@@ -79,7 +79,7 @@ async fn cla_01_read_only_surface_and_hook_deny() -> Result<(), HarnessError> {
 
 /// CLA-02: Auto mode suspends on unsandboxed Bash hook, approves, resumes with `--resume`, allows one-shot call.
 #[tokio::test]
-async fn cla_02_ask_first_suspend_approve_resume() -> Result<(), HarnessError> {
+async fn cla_02_auto_suspend_approve_resume() -> Result<(), HarnessError> {
     butler_e2e::gate!();
     let setup = Setup::new("CLA-02")?
         .access(Access::Auto)
@@ -107,7 +107,7 @@ async fn cla_02_ask_first_suspend_approve_resume() -> Result<(), HarnessError> {
         .env("FAKE_CLAUDE_LOG", log_path.to_string_lossy())
         .start()
         .await?;
-    let turn_id = super::access_tiers::paused(&s, "general", "Run echo hi").await?;
+    let turn_id = super::access_tiers::paused(&s, "general", "Run touch cla02-marker").await?;
     let cards = s.gw.approval_requests("general").await?;
     assert_eq!(cards.len(), 1, "{cards:?}");
     super::access_tiers::approve(&s, "general", "allow", None).await?;

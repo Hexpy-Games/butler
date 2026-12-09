@@ -77,7 +77,7 @@ pub(super) async fn admit(
                     let _ =
                         execute::finish(owner, &call_id, ToolJournalFinishStatus::Cancelled, None)
                             .await;
-                    admit_error(other)
+                    admit_error(&other)
                 }
                 Err(error) => {
                     let _ =
@@ -171,11 +171,12 @@ async fn finish_approved(owner: &GuidedTools, call_id: &str) -> Result<(), BtccE
     .map_err(|ToolExecutionError::Integrity(error)| error)
 }
 
-fn admit_error(admitted: AuthorityAdmissionResult) -> Result<Option<String>, BtccError> {
+fn admit_error(admitted: &AuthorityAdmissionResult) -> Result<Option<String>, BtccError> {
     match admitted {
-        AuthorityAdmissionResult::Denied { denial_text, .. } => {
-            Err(BtccError::relayed("authority_request_denied", denial_text))
-        }
+        AuthorityAdmissionResult::Denied { denial_text, .. } => Err(BtccError::relayed(
+            "authority_request_denied",
+            denial_text.clone(),
+        )),
         AuthorityAdmissionResult::Modified { .. } => Err(BtccError::relayed(
             "authority_request_modified",
             "The reviewed operation was modified.",
