@@ -164,7 +164,7 @@ function SelectContent({
         className={cn(tintedGlassSurfaceClassName, styles.content, className)}
         position={position}
         align={align}
-        collisionPadding={floatingContentCollisionPadding}
+        collisionPadding={floatingContentCollisionPadding()}
         onKeyDown={onKeyDown}
         {...props}
       >

@@ -115,7 +115,7 @@
     max-height: min(
       var(--radix-popover-content-available-height, 100vh),
       calc(
-        var(--adaptive-viewport-block-size) - var(--titlebar-safe-area-top) -
+        var(--adaptive-viewport-block-size) - var(--overlay-safe-top) -
           var(--safe-area-bottom) - 2 * var(--popover-sheet-gutter)
       )
     );

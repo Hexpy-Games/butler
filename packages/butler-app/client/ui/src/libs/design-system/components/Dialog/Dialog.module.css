@@ -48,11 +48,7 @@
   /* The height cap; `height="full"` makes it the definite height too. */
   --dialog-max-height: calc(
     var(--adaptive-viewport-block-size) - 2 *
-      max(
-        var(--space-4),
-        var(--titlebar-safe-area-top),
-        var(--safe-area-bottom)
-      )
+      max(var(--space-4), var(--overlay-safe-top), var(--safe-area-bottom))
   );
 
   max-height: var(--dialog-max-height);

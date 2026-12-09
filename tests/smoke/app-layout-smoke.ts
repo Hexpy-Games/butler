@@ -2063,24 +2063,49 @@ try {
     settingsBox && settingsBox.x <= 1 && settingsBox.width >= 1438,
     "settings should cover the full app width",
   );
-  const settingsTitlebarDrag = await page
-    .locator(testClass("settings-titlebar"))
-    .evaluate((node) =>
-      getComputedStyle(node).getPropertyValue("-webkit-app-region"),
+  await page.getByRole("button", { name: appCopy.settings.sections.about, exact: true }).click();
+  const licensesCopy = appCopy.settings.openSourceLicenses;
+  await page.getByRole("button", { name: licensesCopy.title, exact: true }).click();
+  const settingsDialog = page.locator('[role="dialog"]');
+  const settingsDialogClose = settingsDialog.getByRole("button", { name: licensesCopy.close, exact: true });
+  await settingsDialogClose.waitFor({ state: "visible" });
+  await waitForMotionToSettle(page);
+  const { dragRegions, titlebarSafeTop, dialogTop, overlaySafeTop, closeCenter } =
+    await settingsDialogClose.evaluate((close) => {
+      const rootStyle = getComputedStyle(document.documentElement);
+      const rect = close.getBoundingClientRect();
+      return {
+        dragRegions: Array.from(document.querySelectorAll("*"))
+          .filter((node) => getComputedStyle(node).getPropertyValue("-webkit-app-region") === "drag")
+          .map((node) => {
+            const { top, right, bottom, left, height } = node.getBoundingClientRect();
+            return { className: node.getAttribute("class"), top, right, bottom, left, height };
+          }),
+        titlebarSafeTop: CSSNumericValue.parse(rootStyle.getPropertyValue("--titlebar-safe-area-top")).to("px").value,
+        dialogTop: close.closest('[role="dialog"]')!.getBoundingClientRect().top,
+        overlaySafeTop: parseFloat(rootStyle.getPropertyValue("--overlay-safe-top")),
+        closeCenter: { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 },
+      };
+    });
+  for (const region of dragRegions) {
+    assert(region.bottom <= titlebarSafeTop + 1, `drag region ${region.className} extends below the title bar`);
+    assert(
+      !(closeCenter.x >= region.left && closeCenter.x <= region.right &&
+        closeCenter.y >= region.top && closeCenter.y <= region.bottom),
+      `dialog close button overlaps drag region ${region.className}`,
     );
+  }
   assert(
-    settingsTitlebarDrag === "drag",
-    `settings titlebar should remain draggable, got ${settingsTitlebarDrag}`,
+    dragRegions.some((region) => region.top <= 1 && region.height >= titlebarSafeTop - 1),
+    "settings titlebar strip should remain draggable",
   );
-  const settingsDetailDrag = await page
-    .locator(".settings-detail")
-    .evaluate((node) =>
-      getComputedStyle(node).getPropertyValue("-webkit-app-region"),
-    );
-  assert(
-    settingsDetailDrag === "drag",
-    `settings detail top area should remain draggable, got ${settingsDetailDrag}`,
-  );
+  assert(dialogTop >= overlaySafeTop, `settings dialog top ${dialogTop} is above ${overlaySafeTop}px`);
+  await settingsDialogClose.click();
+  await settingsDialog.waitFor({ state: "detached" });
+  await page.locator(testClass("settings-titlebar"))
+    .getByRole("button", { name: appCopy.settings.back, exact: true }).click();
+  await page.getByRole("button", { name: appCopy.sidebar.settings }).click();
+  await page.locator(testClass("settings-view")).waitFor({ state: "visible" });
   await page.setViewportSize({ width: 390, height: 844 });
   await page.waitForTimeout(240);
   const compactSettingsMaster = await page
