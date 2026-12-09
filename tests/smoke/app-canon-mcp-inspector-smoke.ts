@@ -120,7 +120,7 @@ try {
         const created = tree.locator('[data-test-class="canon-mcp-proposal"]').filter({ hasText: "접근 기준" });
         await created.waitFor();
         assert.equal(await specDetail.getByText("아직 명세가 없습니다", { exact: true }).isVisible(), false);
-        await created.getByText("제안 대기", { exact: true }).waitFor();
+        await created.getByText("제안 검토 필요", { exact: true }).waitFor();
         assert.equal(await created.getByText("연결 권한을 먼저 확인합니다.", { exact: true }).isVisible(), false);
         await created.getByRole("button", { name: "검토", exact: true }).click();
         const reader = specPage.locator('[data-test-class="canon-mcp-proposal-reader"]');

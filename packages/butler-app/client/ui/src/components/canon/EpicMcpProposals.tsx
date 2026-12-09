@@ -6,7 +6,7 @@ import type { CanonMcpProposal } from "@/app/canonApi.ts";
 import { notifyError, notifyStatus } from "@/app/notifications.ts";
 import {
   Button, ButtonContainer, ChangedLineDiff, CircleAlert, Dialog, DialogContent,
-  DialogDescription, DialogHeader, DialogTitle, DocumentReader, Stack, Tag, Typo,
+  DialogDescription, DialogHeader, DialogTitle, DocumentReader, Stack, Typo,
   type ChangedLineDiffLine,
 } from "@/butler-ds";
 import { canonActorLabel } from "./canonActorLabel.ts";
@@ -25,8 +25,13 @@ function proposalLines(current: string, proposed: string): ChangedLineDiffLine[]
   return result;
 }
 
-export function PendingProposalTag() {
-  return <Tag tone="warning" icon={<CircleAlert size="sm" />}>{appCopy.canon.pendingProposal}</Tag>;
+export function PendingProposalMark() {
+  return <Typo.Caption tone="warning" weight="medium" data-test-class="canon-pending-proposal">
+    <Stack as="span" align="row" cross="center" gap="xs" inline>
+      <CircleAlert size="sm" aria-hidden />
+      {appCopy.canon.pendingProposal}
+    </Stack>
+  </Typo.Caption>;
 }
 
 export function McpProposal({ proposal, kind, reload }: {
@@ -82,10 +87,8 @@ export function McpProposal({ proposal, kind, reload }: {
     </DialogContent>
   </Dialog>;
   return <Stack gap="xs" data-test-class="canon-mcp-proposal">
-    <Stack align="row" cross="center" gap="sm">
-      <Typo.Body truncate shrink minWidth="0">{kind === "new" ? title : copy.proposal}</Typo.Body>
-      <Stack shrink={false}><PendingProposalTag /></Stack>
-    </Stack>
+    <Typo.Body truncate>{kind === "new" ? title : copy.proposal}</Typo.Body>
+    <PendingProposalMark />
     <Typo.Caption tone="secondary">{actor} · {proposal.summary}</Typo.Caption>
     <ButtonContainer size="sm" justify="end">
       <Button size="sm" variant="outline" onClick={() => setReading(true)}>{copy.review}</Button>
