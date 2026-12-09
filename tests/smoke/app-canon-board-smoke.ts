@@ -119,7 +119,7 @@ try {
       });
       const pending = board.locator(`[data-kanban-item="${epicId}"]`).getByText("제안 대기", { exact: true });
       await pending.waitFor();
-      await server.api(`/canon/proposals/${proposal.id}`, { method: "POST", body: JSON.stringify({ outcome: "accepted" }) });
+      await server.api(`/canon/proposals/${proposal.id}`, { method: "POST", body: JSON.stringify({ outcome: "declined" }) });
       await pending.waitFor({ state: "detached" });
       await board.getByRole("button", { name: "새 과제", exact: true }).first().click();
       assert.equal(await page.locator("#canon-create-plan").inputValue(), planId, "New Epic defaults to selected plan");
