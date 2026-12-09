@@ -198,8 +198,11 @@ pub(super) async fn host_key(
         .iter()
         .any(|message| output.stderr.contains(message))
     {
-        let stderr = &output.stderr;
-        return Err(ssh_failure("ssh_unreachable", "Could not reach this computer.", stderr));
+        return Err(ssh_failure(
+            "ssh_unreachable",
+            "Could not reach this computer.",
+            &output.stderr,
+        ));
     }
     let settings = settings(target, home.as_deref(), cancel.clone()).await?;
     if !new_lines.is_empty()
