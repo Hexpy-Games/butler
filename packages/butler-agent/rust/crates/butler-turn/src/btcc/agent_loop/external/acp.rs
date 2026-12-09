@@ -11,9 +11,7 @@ use tokio::process::{Child, ChildStdin, ChildStdout, Command};
 use tokio::sync::mpsc;
 use tokio_util::sync::CancellationToken;
 
-use crate::btcc::{
-    AgentLoopError, AgentLoopProgress, BtccCode, BtccError, RuntimeTurnEventInput,
-};
+use crate::btcc::{AgentLoopError, AgentLoopProgress, BtccCode, BtccError, RuntimeTurnEventInput};
 
 use super::super::continuation::AuthorityLoopContinuation;
 use super::super::ports::propagated;
@@ -388,8 +386,9 @@ impl StreamAccumulator {
         if update["sessionUpdate"].as_str() != Some("agent_message_chunk") {
             return;
         }
-        let Some(delta) = update["content"]["text"]
-            .as_str()
+        let Some(delta) = update
+            .pointer("/content/text")
+            .and_then(Value::as_str)
             .filter(|text| !text.is_empty())
         else {
             return;

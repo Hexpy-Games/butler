@@ -333,19 +333,11 @@ impl AgentRuntime {
             web_access,
             app_endpoint: app_endpoint.clone(),
         };
-        let external_turns = Arc::new(btcc::ExternalTurnRegistry::new());
-        let agent = owners::agent_loop(
-            &models,
-            &repositories,
-            factory,
-            environment.model_route_retry_base_ms,
-            owners::ExternalLoopDeps {
-                external_turns: external_turns.clone(),
-                bindings: stores.bindings.clone(),
-                data_root: paths.data_root.clone(),
-                app_endpoint,
-            },
-        );
+        let external =
+            owners::ExternalLoopDeps::new(&stores.bindings, &paths.data_root, app_endpoint);
+        let external_turns = external.external_turns.clone();
+        let retry_ms = environment.model_route_retry_base_ms;
+        let agent = owners::agent_loop(&models, &repositories, factory, retry_ms, external);
         let conversations = Arc::new(stores.conversations.clone());
         let progress = StorageProgressPublication::new(stores.btcc.clone());
         let (bindings, memory_consumer) = (stores.bindings.clone(), memory_sync.consumer());

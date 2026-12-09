@@ -7,9 +7,7 @@ use serde_json::{Value, json};
 use crate::btcc::{AgentLoopError, BtccCode};
 
 use super::super::CAPABILITY_HANDOFF_HINT;
-use super::super::continuation::{
-    AuthorityBatch, AuthorityLoopContinuation, Refusal, RefusedCall,
-};
+use super::super::continuation::{AuthorityBatch, AuthorityLoopContinuation, Refusal, RefusedCall};
 use super::super::contracts::{
     AuthorityDecision, ModelRoundTool, ModelRoundToolCall, PreparedPolicy, ToolResult,
 };
@@ -39,7 +37,15 @@ pub(super) async fn resolve_prompt(
         return Err(propagated(error));
     };
     validate_decision(&continuation, decision)?;
-    let call = continuation.batch.calls[continuation.batch.next_call_index].clone();
+    let Some(call) = continuation
+        .batch
+        .calls
+        .get(continuation.batch.next_call_index)
+        .cloned()
+    else {
+        let error = super::super::invalid_contract(BtccCode::AuthorityContinuationCursorInvalid);
+        return Err(propagated(error));
+    };
     let batch_tools = if continuation.batch.tools.is_empty() {
         tools
     } else {

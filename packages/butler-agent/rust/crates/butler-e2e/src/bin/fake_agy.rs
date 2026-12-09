@@ -11,13 +11,17 @@ use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 #[derive(Clone, Deserialize)]
 #[serde(untagged)]
 enum Step {
-    Call { call: Value },
+    Call {
+        call: Value,
+    },
     CallWithToken {
         call_with_token: String,
         name: String,
         arguments: Value,
     },
-    Say { say: String },
+    Say {
+        say: String,
+    },
 }
 
 struct FakeAgy {
@@ -122,7 +126,9 @@ impl FakeAgy {
                 Step::Call { call } => {
                     let name = call["name"].as_str().unwrap_or_default();
                     let (_, response) = self.call_mcp(None, name, &call["arguments"]).await?;
-                    let text = response.pointer("/result/content/0/text").and_then(Value::as_str);
+                    let text = response
+                        .pointer("/result/content/0/text")
+                        .and_then(Value::as_str);
                     last_result = text.map_or_else(|| response.to_string(), str::to_owned);
                 }
                 Step::CallWithToken {
@@ -137,9 +143,11 @@ impl FakeAgy {
                 Step::Say { say } => {
                     let text = say.replace("$LAST_RESULT", &last_result);
                     let content = json!({ "type": "text", "text": text });
-                    let update = json!({ "sessionUpdate": "agent_message_chunk", "content": content });
+                    let update =
+                        json!({ "sessionUpdate": "agent_message_chunk", "content": content });
                     let params = json!({ "sessionId": session_id, "update": update });
-                    let note = json!({ "jsonrpc": "2.0", "method": "session/update", "params": params });
+                    let note =
+                        json!({ "jsonrpc": "2.0", "method": "session/update", "params": params });
                     self.write_json(&note).await?;
                 }
             }
@@ -160,8 +168,10 @@ impl FakeAgy {
         );
         if token_override.is_none() {
             let info = json!({ "name": "fake-agy", "version": "1.0" });
-            let params = json!({ "protocolVersion": "2025-03-26", "capabilities": {}, "clientInfo": info });
-            let init = json!({ "jsonrpc": "2.0", "id": 1, "method": "initialize", "params": params });
+            let params =
+                json!({ "protocolVersion": "2025-03-26", "capabilities": {}, "clientInfo": info });
+            let init =
+                json!({ "jsonrpc": "2.0", "id": 1, "method": "initialize", "params": params });
             let _ = self.mcp_post(url, &auth, &init).await?;
         }
         let params = json!({ "name": name, "arguments": arguments });
@@ -211,7 +221,10 @@ impl FakeAgy {
     }
 
     fn append_line(&self, line: &str) -> Result<(), AnyErr> {
-        let mut file = OpenOptions::new().create(true).append(true).open(&self.log_path)?;
+        let mut file = OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(&self.log_path)?;
         writeln!(file, "{line}")?;
         Ok(())
     }

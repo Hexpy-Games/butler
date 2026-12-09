@@ -337,9 +337,8 @@ async fn write_agent_definition(
     session_id: &str,
     instructions: Option<&str>,
 ) -> Result<PathBuf, BtccError> {
-    let allowed = |character: char| {
-        character.is_ascii_alphanumeric() || character == '-' || character == '_'
-    };
+    let allowed =
+        |character: char| character.is_ascii_alphanumeric() || character == '-' || character == '_';
     let segment: String = session_id
         .chars()
         .map(|character| if allowed(character) { character } else { '_' })

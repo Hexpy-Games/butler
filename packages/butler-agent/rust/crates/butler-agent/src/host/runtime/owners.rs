@@ -174,6 +174,22 @@ pub(super) struct ExternalLoopDeps {
     pub(super) app_endpoint: Arc<crate::host::ActiveAppEndpoint>,
 }
 
+impl ExternalLoopDeps {
+    /// Create the process-wide external turn registry with the loop's other dependencies.
+    pub(super) fn new(
+        bindings: &butler_turn::workspace::SessionBindingStore,
+        data_root: &std::path::Path,
+        app_endpoint: Arc<crate::host::ActiveAppEndpoint>,
+    ) -> Self {
+        Self {
+            external_turns: Arc::new(btcc::ExternalTurnRegistry::new()),
+            bindings: bindings.clone(),
+            data_root: data_root.to_path_buf(),
+            app_endpoint,
+        }
+    }
+}
+
 /// Compose the process loop and its durable model-route retry owner together.
 pub(super) fn agent_loop(
     models: &super::super::ProcessModels,
