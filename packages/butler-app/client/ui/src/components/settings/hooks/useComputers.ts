@@ -6,13 +6,17 @@ import { notifyError, notifyStatus } from "@/app/notifications.ts";
 import type { ComputerConnection, MainModelKind } from "../computerTypes";
 import { computerConnection, deleteComputer, forgetComputerMemory, listComputers, type Computer } from "../computersApi";
 
-export type ComputerStatus = "connected" | "disconnected" | "aiNeeded" | "stopsOnLogout";
+export type ComputerStatus = "connected" | "disconnected";
 
-export function computerStatus(computer: Computer, connection: ComputerConnection): ComputerStatus {
+export function computerStatus(connection: ComputerConnection): ComputerStatus {
   if (connection === "unreachable" || connection === "reconnecting") return "disconnected";
-  if (!computer.ai_connected) return computer.model_source === "none" || computer.model_source === "chatgpt" ? "aiNeeded" : "disconnected";
-  if (computer.stops_on_logout) return "stopsOnLogout";
   return "connected";
+}
+
+export function modelNotice(computer: Computer): string | undefined {
+  const copy = appCopy.computers.modelState;
+  if (computer.model_state === "chatgpt_sign_in") return copy.chatgptSignIn;
+  if (computer.model_state === "needed") return copy.needed;
 }
 
 export function useComputers() {
@@ -51,7 +55,7 @@ export function useComputers() {
   }, [refresh, changes]);
 
   function statusOf(computer: Computer): ComputerStatus {
-    return computerStatus(computer, states[computer.id] ?? "idle");
+    return computerStatus(states[computer.id] ?? "idle");
   }
 
   async function remove(computer: Computer, forget: boolean, force: boolean) {

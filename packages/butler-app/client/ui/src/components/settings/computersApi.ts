@@ -19,6 +19,7 @@ interface ComputerInput extends HostTarget {
   name: string;
   folder: string;
   model_source: ComputerModelSource;
+  default_model?: string;
   managed_key?: boolean;
   password?: string;
   environment?: Array<{ name: string; value?: string }>;
@@ -44,7 +45,7 @@ export async function editComputer(id: string, input: ComputerInput): Promise<Co
 }
 
 export function startComputer(id: string) {
-  return api<{ state: "ready" | "busy"; version: string }>(`/computers/${encodeURIComponent(id)}/start`, { method: "POST" });
+  return api<{ state: "ready" | "busy"; version: string; computer?: Computer }>(`/computers/${encodeURIComponent(id)}/start`, { method: "POST" });
 }
 
 export function deleteComputer(id: string, force = false): Promise<{ deleted: boolean; remote_cleaned: boolean; key_removed?: boolean }> {
@@ -62,6 +63,12 @@ export function computerConnection(id: string): Promise<{ state: ComputerConnect
 export async function updateComputerModel(id: string, model_source: ComputerModelSource): Promise<Computer> {
   return (await api<{ computer: Computer }>(`/computers/${encodeURIComponent(id)}`, {
     method: "PATCH", body: JSON.stringify({ model_source }),
+  })).computer;
+}
+
+export async function setComputerDefaultModel(id: string, default_model: string): Promise<Computer> {
+  return (await api<{ computer: Computer }>(`/computers/${encodeURIComponent(id)}`, {
+    method: "PATCH", body: JSON.stringify({ default_model }),
   })).computer;
 }
 
