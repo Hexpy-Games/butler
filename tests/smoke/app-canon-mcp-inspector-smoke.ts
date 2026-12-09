@@ -61,7 +61,8 @@ try {
         await detail.getByRole("img",{ name: "하늘 · Claude Code 작업 중",exact: true }).first().waitFor();
         await assertNeutralAgentMark(detail);
         await detail.getByText("검토 기준과 예외 상황을 정리했습니다.",{ exact: true }).first().waitFor();
-        assert.equal(await detail.locator('[data-test-class="canon-mcp-proposal"]').count(),1);
+        const tree = detail.locator('[data-test-class="canon-spec-tree"]');
+        assert.equal(await tree.locator('[data-test-class="canon-mcp-proposal"]').count(),1);
       }
       if (!before) await assertAssigneeLayout(detail);
       const name = `${before ? "before" : "after"}-${width}-${theme}-${wallpaper ? "wallpaper" : "plain"}`;
@@ -116,10 +117,11 @@ try {
         await server.api(`/canon/epics/${other.id}/specs`, { ...post({ body: "# 접근 기준\n\n연결 권한을 먼저 확인합니다.", summary: "접근 기준 등록" }), headers });
         const tree = specDetail.locator('[data-test-class="canon-spec-tree"]');
         const proposals = specDetail.locator('[data-test-class="canon-mcp-proposal"]');
-        const created = tree.locator('[data-test-class="canon-mcp-proposal"]').filter({ hasText: "명세 등록" });
+        const created = tree.locator('[data-test-class="canon-mcp-proposal"]').filter({ hasText: "접근 기준" });
         await created.waitFor();
         assert.equal(await specDetail.getByText("아직 명세가 없습니다", { exact: true }).isVisible(), false);
-        assert.equal(await created.getByText("명세 변경 제안").count(), 0);
+        await created.getByText("제안 대기", { exact: true }).waitFor();
+        await created.getByText("연결 권한을 먼저 확인합니다.", { exact: true }).waitFor();
         await created.getByRole("button", { name: "반영", exact: true }).click();
         await created.waitFor({ state: "detached" });
         const specBody = specDetail.locator('[data-test-class="canon-spec-body"]');
