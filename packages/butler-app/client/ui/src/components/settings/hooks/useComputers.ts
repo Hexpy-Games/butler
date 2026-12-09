@@ -6,11 +6,10 @@ import { notifyError, notifyStatus } from "@/app/notifications.ts";
 import type { ComputerConnection, MainModelKind } from "../computerTypes";
 import { computerConnection, deleteComputer, forgetComputerMemory, listComputers, type Computer } from "../computersApi";
 
-export type ComputerStatus = "connected" | "disconnected" | "stopsOnLogout";
+export type ComputerStatus = "connected" | "disconnected";
 
-export function computerStatus(computer: Computer, connection: ComputerConnection): ComputerStatus {
+export function computerStatus(connection: ComputerConnection): ComputerStatus {
   if (connection === "unreachable" || connection === "reconnecting") return "disconnected";
-  if (computer.stops_on_logout) return "stopsOnLogout";
   return "connected";
 }
 
@@ -56,7 +55,7 @@ export function useComputers() {
   }, [refresh, changes]);
 
   function statusOf(computer: Computer): ComputerStatus {
-    return computerStatus(computer, states[computer.id] ?? "idle");
+    return computerStatus(states[computer.id] ?? "idle");
   }
 
   async function remove(computer: Computer, forget: boolean, force: boolean) {

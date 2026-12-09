@@ -31,7 +31,7 @@ export function ComposerLocationSelect() {
       <SelectContent position="popper" side="top">
         <SelectItem value="local">{copy.thisComputer}</SelectItem>
         {computers.map((computer) => {
-          const status = computerStatus(computer, states[computer.id] ?? "idle");
+          const status = computerStatus(states[computer.id] ?? "idle");
           const disabled = status === "disconnected";
           return <SelectItem key={computer.id} value={computer.id} disabled={disabled}>
             {disabled ? `${computer.name} · ${copy.status[status]}` : computer.name}
