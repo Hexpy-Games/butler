@@ -1,4 +1,9 @@
 //! Fake Antigravity ACP binary (`agy acp`) for stub-tier E2E tests.
+#![allow(
+    clippy::disallowed_methods,
+    clippy::disallowed_types,
+    reason = "test crate HTTP drivers"
+)]
 
 use std::fs::OpenOptions;
 use std::io::Write;
