@@ -1,8 +1,9 @@
 //! Computer identities use the model key store selected when the computer first connects.
-use super::credential_admin::CredentialError;
+use super::credential_admin::{ComputerModel, CredentialError, users};
+use super::mutations::normalized_registered;
 use super::secret_store::CredentialStoreError;
-use super::{ModelConfiguration, sealed, secret_store};
-use crate::models::ModelCatalogError;
+use super::{ModelConfiguration, read_object_sync, sealed, secret_store};
+use crate::models::{ModelCatalogError, RegisteredHostedModelConfig, catalog::hosted_provider};
 use butler_platform::{
     secrets::{SecretBackend, SecretText},
     secure_fs,
@@ -152,5 +153,31 @@ impl ModelConfiguration {
             source: source.into(),
         })?;
         Ok(())
+    }
+}
+
+pub struct ComputerKey {
+    pub credential_id: String,
+    pub models: Vec<RegisteredHostedModelConfig>,
+}
+
+pub struct ComputerModels {
+    pub model: ComputerModel,
+    pub keys: Vec<ComputerKey>,
+}
+
+impl ModelConfiguration {
+    pub fn computer_keys(&self, root: &Path) -> Result<Vec<ComputerKey>, CredentialError> {
+        let config = read_object_sync(&root.join("butler.config.json"));
+        let registered = normalized_registered(&config, self, &self.clock.now_iso());
+        Ok(self
+            .saved_credentials(root)
+            .into_iter()
+            .filter(|record| hosted_provider(&record.provider_id).is_some())
+            .map(|record| ComputerKey {
+                models: users(&registered, &record).cloned().collect(),
+                credential_id: record.id,
+            })
+            .collect())
     }
 }

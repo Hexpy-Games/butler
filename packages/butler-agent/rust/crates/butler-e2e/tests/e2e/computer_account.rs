@@ -185,7 +185,8 @@ async fn computer_start_hands_its_key_to_the_remote_every_time() -> Result<(), H
         }
         let started = api.send(Method::POST, &start, None, &[]).await?;
         assert_eq!(started.status, 200);
-        assert_eq!(started.data(), &json!({"state":"ready","version":version}));
+        assert_eq!(started.data()["state"], "ready");
+        assert_eq!(started.data()["version"], version);
         let homes: Value = serde_json::from_slice(&fs::read(&homes_path)?)?;
         assert_eq!(homes, json!({&id:"fallback_file"}));
         let store: Value = serde_json::from_slice(&fs::read(&store_path)?)?;
@@ -414,6 +415,17 @@ async fn computer_chatgpt_sign_in_runs_on_the_computer() -> Result<(), HarnessEr
         )
         .await?;
     assert_eq!(cancel.data()["status"], "cancelled", "{}", cancel.text);
+    let list = api.send(Method::GET, "/computers", None, &[]).await?;
+    assert_eq!(list.status, 200);
+    let computer = &list.data()["computers"][0];
+    assert_eq!(computer["chatgpt_signed_in"], true);
+    assert!(
+        computer["models"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|entry| entry["auth_type"] == "chatgpt_oauth")
+    );
     let deadline = Instant::now() + Duration::from_secs(5);
     while TcpStream::connect(("127.0.0.1", main_port)).is_ok()
         || local_socket::connect(&socket).await.is_ok()

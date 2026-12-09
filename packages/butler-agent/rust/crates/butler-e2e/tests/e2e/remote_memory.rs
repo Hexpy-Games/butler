@@ -53,6 +53,30 @@ async fn remote_session_prompt_carries_the_main_instructions() -> Result<(), Har
         "{}",
         listed.text
     );
+    let personalization = d
+        .api
+        .send(
+            Method::PATCH,
+            "/personalization",
+            Some(json!({"response_language":"ko"})),
+            &[],
+        )
+        .await?;
+    assert_eq!(personalization.status, 200, "{personalization:?}");
+    let settings = d
+        .api
+        .send(
+            Method::PATCH,
+            "/settings",
+            Some(json!({"language":"ko"})),
+            &[],
+        )
+        .await?;
+    assert_eq!(settings.status, 200, "{settings:?}");
+    let data = &d.s.sandbox.data;
+    fs::create_dir_all(data.join("personas"))?;
+    fs::write(data.join("personas/active.md"), "plum-voice-7731")?;
+    fs::write(data.join("eol.md"), "eol-fig-2290")?;
     let start = d
         .api
         .send(
@@ -70,12 +94,19 @@ async fn remote_session_prompt_carries_the_main_instructions() -> Result<(), Har
             .await?;
     assert_eq!(turn_state(&terminal), "delivered", "{terminal}");
     let requests = script.requests_for(ASK);
-    assert!(
-        requests
-            .first()
-            .is_some_and(|request| request.to_string().contains(RULE)),
-        "the remote prompt lacks the main's instruction"
-    );
+    let prompt = requests.first().unwrap().to_string();
+    for text in [
+        RULE,
+        "Assistant Response Language: ko",
+        "Interface Language (app labels only): ko",
+        "plum-voice-7731",
+        "eol-fig-2290",
+    ] {
+        assert!(prompt.contains(text), "the remote prompt lacks {text}");
+    }
+    let config: Value =
+        serde_json::from_slice(&fs::read(d.remote.0.data.join("butler.config.json"))?)?;
+    assert!(config.pointer("/user/responseLanguage").is_none());
     let Deployed {
         s,
         remote,

@@ -1,6 +1,6 @@
 //! What the main hands a registered computer: a read-only copy of its
 //! all-chats instructions and its profile.
-use std::sync::Arc;
+use std::{path::PathBuf, sync::Arc};
 
 use crate::host::runtime::MemoryReads;
 use butler_gateway::gateway::{
@@ -13,11 +13,12 @@ use butler_turn::conversation::{
     AgentConversationStore, CanonicalMemoryReadBinding, CompletionObservation,
     ConversationAdmissionObserver, TransferToolStep, TransferTurn,
 };
-use butler_turn::remote_memory::{CopiedRule, MemoryCopy};
+use butler_turn::remote_memory::{CopiedRule, MainSettings, MemoryCopy};
 use serde::Deserialize;
 use serde_json::{Value, json};
 
 pub(crate) struct ComputerMemory {
+    pub(crate) data: PathBuf,
     pub(crate) conversations: Arc<AgentConversationStore>,
     pub(crate) observer: Arc<crate::host::ConversationObserver>,
     pub(crate) rules: Arc<RememberedRuleOwner>,
@@ -58,11 +59,28 @@ impl ComputerMemory {
                 expires_at: rule.expires_at,
             })
             .collect();
+        let data = self.data.clone();
+        let settings = tokio::task::spawn_blocking(move || {
+            let config = butler_core::configuration::read_json_object(&data.join("butler.config.json"))
+                .unwrap_or_default();
+            let language = |field| config.pointer(field).and_then(Value::as_str).map(str::to_owned);
+            let text = |path| std::fs::read(data.join(path)).ok()
+                .map(|bytes| String::from_utf8_lossy(&bytes).into_owned());
+            MainSettings {
+                response_language: language("/user/responseLanguage"),
+                interface_language: language("/user/language"),
+                persona: text("personas/active.md"),
+                eol: text("eol.md"),
+            }
+        })
+        .await
+        .map_err(GatewayApplicationError::internal_from)?;
         serde_json::to_value(MemoryCopy {
             pending_ids: Vec::new(),
             rules,
             naming_profile,
             runtime_profile,
+            settings,
         })
         .map_err(GatewayApplicationError::internal_from)
     }

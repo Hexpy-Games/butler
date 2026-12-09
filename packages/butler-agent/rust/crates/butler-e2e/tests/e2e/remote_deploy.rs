@@ -165,7 +165,8 @@ async fn remote_start_places_verifies_and_starts_the_main_version() -> Result<()
     );
     let started = api.send(Method::POST, &start, None, &[]).await?;
     assert_eq!(started.status, 200, "{started:?}");
-    assert_eq!(started.data(), &json!({"state":"ready","version":version}));
+    assert_eq!(started.data()["state"], "ready");
+    assert_eq!(started.data()["version"], version);
     let root = remote.0.home.join(".butler-remote");
     assert_eq!(
         fs::read_link(root.join("current"))?,
@@ -369,7 +370,8 @@ async fn remote_delete_stops_and_removes_the_remote() -> Result<(), HarnessError
         .send(Method::POST, &format!("{computer}/start"), None, &[])
         .await?;
     assert_eq!(started.status, 200, "{started:?}");
-    assert_eq!(started.data(), &json!({"state":"ready","version":version}));
+    assert_eq!(started.data()["state"], "ready");
+    assert_eq!(started.data()["version"], version);
     let record = instance_record(&remote.0.data).unwrap();
     let pid = u32::try_from(record["pid"].as_u64().unwrap()).unwrap();
     let deleted = api.send(Method::DELETE, &computer, None, &[]).await?;
