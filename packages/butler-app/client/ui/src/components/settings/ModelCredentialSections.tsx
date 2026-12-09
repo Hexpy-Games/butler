@@ -31,6 +31,7 @@ export function modelCredentialSections({ savedKeys, accounts, externalClis }: {
     )}
     {externalClis.state !== "unsupported" && (
       <SettingsSection id="my-subscriptions" kind="list" title={sections.mySubscriptions}
+        description={settingsCopy.mySubscriptions.description}
         state={externalClis.state} onRetry={() => void externalClis.reload()}>
         <ExternalCliRows externalClis={externalClis} />
       </SettingsSection>

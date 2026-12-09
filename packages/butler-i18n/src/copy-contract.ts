@@ -1298,6 +1298,7 @@ export interface AppCopy {
     allProviders: string;
     mySubscriptions: string;
     subscriptionLimited: string;
+    externalModel: (name: string) => string;
     noModels: string;
     modelLoading: string;
     modelNone: string;
@@ -2373,6 +2374,7 @@ export interface AppCopy {
       errors: { delete: string };
     };
     mySubscriptions: {
+      description: string;
       status: Record<"ready" | "signed_out" | "update_required" | "not_installed" | "unknown", string>;
       pending: string;
       failed: string;

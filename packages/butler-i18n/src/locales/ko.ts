@@ -1477,8 +1477,9 @@ rowMenu: (title) => `${title} 메뉴`, organized: (title) => `${title} 그룹으
     modelSearch: "모델 검색...",
     modelSearchClear: "검색 지우기",
     allProviders: "전체",
-    mySubscriptions: "내 구독",
+    mySubscriptions: "외부 에이전트",
     subscriptionLimited: "일부 기능이 제한됩니다",
+    externalModel: (name) => `${name} (외부)`,
     noModels: "모델을 찾을 수 없습니다",
     modelLoading: "모델 확인 중",
     modelNone: "모델 없음",
@@ -1879,7 +1880,7 @@ rowMenu: (title) => `${title} 메뉴`, organized: (title) => `${title} 그룹으
       backupModels: "예비 모델",
       connectedAccounts: "연결된 계정",
       savedKeys: "API 키",
-      mySubscriptions: "내 구독",
+      mySubscriptions: "외부 에이전트",
       memoryCleanup: "기억 정리",
       grants: "허용한 작업",
       defaultPermission: "기본 권한",
@@ -2803,6 +2804,7 @@ rowMenu: (title) => `${title} 메뉴`, organized: (title) => `${title} 그룹으
       errors: { delete: "키 삭제 실패" },
     },
     mySubscriptions: {
+      description: "설치된 CLI로 내 구독 요금제를 씁니다",
       status: {
         ready: "사용 가능",
         signed_out: "로그인 필요",

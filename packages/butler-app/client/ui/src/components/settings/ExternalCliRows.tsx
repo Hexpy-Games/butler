@@ -11,14 +11,14 @@ import {
 import type { ExternalCli } from "./externalClisApi";
 import type { useExternalClis } from "./hooks/useExternalClis";
 
-function rowDescription(cli: ExternalCli): string {
+function rowStatus(cli: ExternalCli): string {
   const copy = appCopy.settings.mySubscriptions;
   if (cli.login?.status === "pending") return copy.pending;
   const statusText = cli.login?.status === "failed" ? copy.failed : copy.status[cli.status];
   return cli.version ? `${statusText} · ${copy.version(cli.version)}` : statusText;
 }
 
-function rowMeta(cli: ExternalCli): string | undefined {
+function rowNote(cli: ExternalCli): string | undefined {
   const copy = appCopy.settings.mySubscriptions;
   if (cli.id === "claude-subscription") return copy.claudePolicy;
   if (cli.id === "agy" && cli.status === "signed_out") return copy.agySignIn;
@@ -84,8 +84,8 @@ export function ExternalCliRows({
           <ListRow
             icon={logo ? <ProviderLogo name={logo} /> : undefined}
             title={cli.label}
-            description={rowDescription(cli)}
-            meta={rowMeta(cli)}
+            description={rowNote(cli)}
+            meta={rowStatus(cli)}
           />
         </Stack>
         <ExternalCliActions cli={cli} externalClis={externalClis} />

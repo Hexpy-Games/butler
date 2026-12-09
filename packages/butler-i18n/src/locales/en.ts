@@ -1471,8 +1471,9 @@ rowMenu: (title) => `${title} menu`, organized: (title) => `Organized into ${tit
     modelSearch: "Search models...",
     modelSearchClear: "Clear search",
     allProviders: "All",
-    mySubscriptions: "My subscriptions",
+    mySubscriptions: "External agents",
     subscriptionLimited: "Some features are limited",
+    externalModel: (name) => `${name} (external)`,
     noModels: "No models found",
     modelLoading: "Checking model",
     modelNone: "No model",
@@ -1873,7 +1874,7 @@ rowMenu: (title) => `${title} menu`, organized: (title) => `Organized into ${tit
       backupModels: "Backup models",
       connectedAccounts: "Connected accounts",
       savedKeys: "API keys",
-      mySubscriptions: "My subscriptions",
+      mySubscriptions: "External agents",
       memoryCleanup: "Memory consolidation",
       grants: "Approved actions",
       permissions: "Permissions",
@@ -2798,6 +2799,7 @@ rowMenu: (title) => `${title} menu`, organized: (title) => `Organized into ${tit
       errors: { delete: "Failed to delete key" },
     },
     mySubscriptions: {
+      description: "Uses your own plan through the installed CLI",
       status: {
         ready: "Ready",
         signed_out: "Sign-in needed",

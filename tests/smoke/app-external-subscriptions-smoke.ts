@@ -113,10 +113,10 @@ async function verifyPicker(page: Page, url: string, cell: string): Promise<void
   await modelButton.click();
   await page.getByText(copy.composer.mySubscriptions, { exact: true }).first().waitFor();
   const claudeItem = page.locator('[data-slot="filtered-select-item"]', {
-    hasText: "Claude Sonnet 5.5 (subscription)",
+    hasText: copy.composer.externalModel("Claude Sonnet 5.5"),
   });
   const agyItem = page.locator('[data-slot="filtered-select-item"]', {
-    hasText: "Gemini 4 Neon High (Antigravity)",
+    hasText: copy.composer.externalModel("Gemini 4 Neon High"),
   });
   await claudeItem.waitFor();
   await agyItem.waitFor();
