@@ -109,8 +109,18 @@ try {
       await page.locator('[data-test-class="titlebar-title"]').filter({ hasText: "캐논" }).waitFor();
       await openCanonBoard(page);
       await card.click();
-      await page.locator('[data-test-class="canon-epic-detail"]').waitFor();
+      const detail = detailPanel.locator('[data-test-class="canon-epic-detail"]');
+      await detail.waitFor();
+      const epicId = await detail.getAttribute("data-epic-id");
+      assert(epicId);
       await closeCanonAside(page);
+      const proposal = await server.api<{ id: string }>(`/canon/epics/${epicId}/specs`, {
+        method: "POST", body: JSON.stringify({ body: "# 접근 기준\n\n연결 권한을 먼저 확인합니다.", summary: "접근 기준 등록" }),
+      });
+      const pending = board.locator(`[data-kanban-item="${epicId}"]`).getByText("제안 대기", { exact: true });
+      await pending.waitFor();
+      await server.api(`/canon/proposals/${proposal.id}`, { method: "POST", body: JSON.stringify({ outcome: "accepted" }) });
+      await pending.waitFor({ state: "detached" });
       await board.getByRole("button", { name: "새 과제", exact: true }).first().click();
       assert.equal(await page.locator("#canon-create-plan").inputValue(), planId, "New Epic defaults to selected plan");
       await page.getByRole("dialog").waitFor();

@@ -16,6 +16,7 @@ export function EpicCard({ epic, ordinal, selected, onSelect, showStatus }: {
   useAppLocale();
   const copy = appCopy.canon;
   const counts = canonTaskCounts(epic);
+  const hasProposal = (epic.pending_spec_proposals ?? 0) > 0;
   const caption = [ordinal ? copy.ordinal(ordinal) : "", counts.total ? copy.tasks(counts.completed ?? 0, counts.total) : ""].filter(Boolean).join(" · ");
   return <KanbanCard itemId={epic.id} label={epic.title} selected={selected} onOpen={() => onSelect(epic.id)}>
     <Stack gap="sm">
@@ -27,8 +28,11 @@ export function EpicCard({ epic, ordinal, selected, onSelect, showStatus }: {
       <CriteriaProgress criteria={epic.criteria} />
       <CanonTagList tags={epic.tags} limit={3} />
       {caption && <Typo.Caption numeric="tabular" tone="secondary">{caption}</Typo.Caption>}
-      {showStatus ? <Tag icon={<CanonStatusGlyph status={epic.canon_status} />} tone={STATUS_TONES[epic.canon_status]} data-test-class="canon-epic-status">{copy.statuses[epic.canon_status]}</Tag>
-        : epic.canon_status === "cancelled" && <Tag data-test-class="canon-epic-status">{copy.statuses.cancelled}</Tag>}
+      {(hasProposal || showStatus || epic.canon_status === "cancelled") && <Stack align="row" cross="center" gap="xs" wrap>
+        {hasProposal && <Tag tone={STATUS_TONES.in_review}>{copy.pendingProposal}</Tag>}
+        {showStatus ? <Tag icon={<CanonStatusGlyph status={epic.canon_status} />} tone={STATUS_TONES[epic.canon_status]} data-test-class="canon-epic-status">{copy.statuses[epic.canon_status]}</Tag>
+          : epic.canon_status === "cancelled" && <Tag data-test-class="canon-epic-status">{copy.statuses.cancelled}</Tag>}
+      </Stack>}
     </Stack>
   </KanbanCard>;
 }

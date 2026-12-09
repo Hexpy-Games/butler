@@ -45,6 +45,7 @@ export interface CanonWork {
 }
 export interface EpicCard extends CanonWork {
   task_counts: TaskCounts;
+  pending_spec_proposals?: number;
   running?: boolean;
   delete_blocked?: boolean;
   /** Its place in its home conversation's queue; `hold` marks a step waiting on a decision. */

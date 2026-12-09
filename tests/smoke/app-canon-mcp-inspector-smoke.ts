@@ -104,19 +104,32 @@ try {
         assert.doesNotMatch(await activity.innerText(), /in_progress|planned/u);
       }
       if (!before) {
-        await server.api(`/canon/epics/${epic.id}/specs`, { ...post({ body: "# 접근 기준\n\n연결 권한을 먼저 확인합니다.", summary: "접근 기준 등록" }), headers });
-        const created = detail.locator('[data-test-class="canon-mcp-proposal"]').filter({ hasText: "명세 등록" });
+        const { session_id: otherSession } = await server.api<{ session_id: string }>(`/canon/epics/${other.id}/conversation`, post({}));
+        const specPage = await context.newPage();
+        await specPage.addInitScript(id => localStorage.setItem("butler:app-ui-state:v1", JSON.stringify({ schema: "butler.app-ui-state.v1", cached_at: new Date().toISOString(), active_session_id: id, left_open: true, right_open: true })), otherSession);
+        await specPage.goto(server.url);
+        await specPage.locator('[data-test-class~="mac-window"]').waitFor();
+        const specAside = specPage.getByRole("complementary", { name: "세션 정보", exact: true });
+        if (!await specAside.isVisible()) await specPage.locator('[data-test-class="session-info-toggle"]').click();
+        const specDetail = specAside.locator(`[data-test-class="canon-epic-detail"][data-epic-id="${other.id}"]`);
+        await specDetail.waitFor();
+        await server.api(`/canon/epics/${other.id}/specs`, { ...post({ body: "# 접근 기준\n\n연결 권한을 먼저 확인합니다.", summary: "접근 기준 등록" }), headers });
+        const tree = specDetail.locator('[data-test-class="canon-spec-tree"]');
+        const proposals = specDetail.locator('[data-test-class="canon-mcp-proposal"]');
+        const created = tree.locator('[data-test-class="canon-mcp-proposal"]').filter({ hasText: "명세 등록" });
         await created.waitFor();
+        assert.equal(await specDetail.getByText("아직 명세가 없습니다", { exact: true }).isVisible(), false);
         assert.equal(await created.getByText("명세 변경 제안").count(), 0);
         await created.getByRole("button", { name: "반영", exact: true }).click();
         await created.waitFor({ state: "detached" });
-        const specBody = detail.locator('[data-test-class="canon-spec-body"]');
+        const specBody = specDetail.locator('[data-test-class="canon-spec-body"]');
         await specBody.getByText("1판", { exact: true }).waitFor();
+        assert.equal(await proposals.count(), 0);
         await specBody.getByRole("button").first().click();
         assert.equal(await specBody.getByRole("button").first().getAttribute("aria-expanded"), "true");
         await specBody.getByText("연결 권한을 먼저 확인합니다.", { exact: true }).waitFor();
-        if (crops) await captureRegion(page, shots, `after-spec-body-${width}-${theme}-${wallpaper ? "wallpaper" : "plain"}`,
-          [detail.locator('[data-test-class="canon-spec-tree"]')]);
+        if (crops) await captureRegion(specPage, shots, `after-spec-body-${width}-${theme}-${wallpaper ? "wallpaper" : "plain"}`, [tree]);
+        await specPage.close();
       }
       focus.finish();
       console.log(JSON.stringify({ result: "PASS",before,width,theme,wallpaper,embedded: true,clipped: 0 }));

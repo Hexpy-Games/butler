@@ -60,8 +60,9 @@ export function EpicDetail({ epic, plans, tasks, busy, onWrite, onRefresh, title
     <EpicSessionSummary epic={epic} tasks={tasks} />
     {showConversation && epic.home_session_id && <ButtonContainer size="sm"><Button size="sm" variant="outline"
       onClick={() => { if (epic.home_session_id) void useButlerStore.getState().openSession(epic.home_session_id); }}>{copy.openConversation}</Button></ButtonContainer>}
-    <SpecTree nodes={epic.specs} criteria={epic.criteria} onRefresh={onRefresh} compact={compact} />
-    <EpicMcpProposals epic={epic} onRefresh={onRefresh} />
+    <SpecTree nodes={epic.specs} criteria={epic.criteria} onRefresh={onRefresh} compact={compact} hasProposals={(epic.proposals ?? []).length > 0}>
+      <EpicMcpProposals epic={epic} onRefresh={onRefresh} />
+    </SpecTree>
     <EpicActivity epic={epic} plans={plans} />
   </Stack>;
 }

@@ -8,10 +8,15 @@ import { EpicMarkdown } from "./EpicMarkdown.tsx";
 import { CriteriaProgress } from "./CriteriaProgress.tsx";
 import { CriterionRow } from "./CriterionRow.tsx";
 import type { CriteriaCount } from "@/app/canonApi.ts";
-export function SpecTree({ nodes, criteria, onRefresh, compact = false }: { nodes: SpecNode[]; criteria?: CriteriaCount | null; onRefresh: () => Promise<void>; compact?: boolean }) {
+export function SpecTree({ nodes, criteria, onRefresh, compact = false, hasProposals, children }: {
+  nodes: SpecNode[]; criteria?: CriteriaCount | null; onRefresh: () => Promise<void>; compact?: boolean;
+  hasProposals: boolean; children?: ReactNode;
+}) {
   return <Section data-test-class="canon-spec-tree" title={criteria ? undefined : compact ? <Typo.Caption tone="secondary" weight="medium">{appCopy.canon.specs}</Typo.Caption> : appCopy.canon.specs} gap="sm">
     <CriteriaProgress criteria={criteria} label={appCopy.canon.specs} />
-    {nodes.length ? nodes.map(node => <SpecNodeRow key={node.node_id} node={node} onRefresh={onRefresh} />) : <Typo.Caption tone="secondary">{appCopy.canon.noSpecs}</Typo.Caption>}
+    {nodes.map(node => <SpecNodeRow key={node.node_id} node={node} onRefresh={onRefresh} />)}
+    {nodes.length === 0 && !hasProposals && <Typo.Caption tone="secondary">{appCopy.canon.noSpecs}</Typo.Caption>}
+    {children}
   </Section>;
 }
 function SpecNodeRow({ node, onRefresh }: { node: SpecNode; onRefresh: () => Promise<void> }) {
