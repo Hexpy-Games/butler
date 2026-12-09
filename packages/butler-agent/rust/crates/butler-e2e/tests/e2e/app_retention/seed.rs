@@ -1,6 +1,10 @@
 //! Small retained App history for retention assertions.
+#![allow(dead_code, reason = "shared by several E2E test binaries")]
 
+use butler_e2e::e2e::scenario::Scenario;
+use butler_platform::sqlite;
 use rusqlite::Connection;
+use std::time::{Duration, Instant};
 
 const CHATS: u32 = 8;
 const TURNS: u32 = 40;
@@ -79,4 +83,39 @@ fn seed_events(db: &Connection, chats: u32, turns: u32, blob_bytes: usize) {
 /// SQL over `turns t`: the seeded turns whose projections already exist.
 fn compacted_turns() -> String {
     format!("t.id LIKE 'perf-t%' AND CAST(substr(t.id,7) AS INTEGER)>={UNCOMPACTED}")
+}
+
+pub(crate) fn database(s: &Scenario) -> butler_platform::sqlite::Connection {
+    sqlite::open(s.sandbox.data.join("app-server/butler-client.sqlite")).unwrap()
+}
+
+pub(crate) fn count(db: &Connection, sql: &str) -> i64 {
+    db.query_row(sql, [], |row| row.get(0)).unwrap()
+}
+
+/// Waits (bounded) until no seeded turn holds retention work.
+pub(crate) async fn wait_retention_settled(s: &Scenario) -> Duration {
+    let started = Instant::now();
+    tokio::time::timeout(Duration::from_secs(120), async {
+        loop {
+            let db = database(s);
+            let pending = count(
+                &db,
+                "SELECT (SELECT COUNT(*) FROM events WHERE type='progress.summary')
+                      + (SELECT COUNT(*) FROM turns t WHERE t.id LIKE 'perf-t%' AND NOT EXISTS
+                           (SELECT 1 FROM app_terminal_turn_projections p WHERE p.turn_id=t.id))",
+            );
+            if pending == 0 {
+                butler_e2e::assert_wall_clock_budget!(
+                    started.elapsed(),
+                    Duration::from_secs(120),
+                    "retention left"
+                );
+                return started.elapsed();
+            }
+            tokio::time::sleep(Duration::from_millis(100)).await;
+        }
+    })
+    .await
+    .expect("retention did not settle")
 }

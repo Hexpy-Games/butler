@@ -86,10 +86,12 @@ async fn run(mode: &str, steps: Vec<(&'static str, Value)>) -> Result<(), Harnes
     let host = tokio::spawn(async move {
         let mut buffer = String::new();
         loop {
-            let frame = match super::next_frame(&mut stream, &mut buffer).await {
-                Ok(frame) => frame,
-                Err(error) => return Err::<(), HarnessError>(error),
-            };
+            let frame =
+                match crate::browser_delegation_support::next_frame(&mut stream, &mut buffer).await
+                {
+                    Ok(frame) => frame,
+                    Err(error) => return Err::<(), HarnessError>(error),
+                };
             recorded.lock().unwrap().push(frame.clone());
             let op = frame["op"].as_str().unwrap();
             if op.starts_with("use.") {

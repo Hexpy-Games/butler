@@ -17,7 +17,7 @@ BUDGET = re.compile(r"assert_wall_clock_budget!\s*\(|(?<!fn )\bassert_no_recurri
 root = pathlib.Path(__file__).resolve().parents[2]
 tests = root / "packages/butler-agent/rust/crates/butler-e2e/tests/e2e"
 binaries = set()
-all_binaries = {source.stem for source in tests.glob("*.rs") if source.stem != "main"}
+all_binaries = {source.stem for source in tests.glob("*.rs") if not source.stem.startswith("root_")}
 for source in sorted(tests.rglob("*.rs")):
     text = source.read_text()
     if not BUDGET.search(text):

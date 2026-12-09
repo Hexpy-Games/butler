@@ -256,7 +256,7 @@ runs:
         if [ -n "$ARCHIVE_FILE" ]; then
           python3 "$isolate" cargo-nextest nextest run --archive-file "$ARCHIVE_FILE" --workspace-remap "$PWD" --no-fail-fast --retries 0 --nocapture -E 'test(idle_disk_writes_and_cpu_stay_bounded)'
         else
-          python3 "$isolate" cargo test --locked -p butler-e2e --test e2e idle_disk:: -- --nocapture
+          python3 "$isolate" cargo test --locked -p butler-e2e --no-fail-fast --test 'e2e_*' idle_disk:: -- --nocapture
         fi
 
     - name: Summarize

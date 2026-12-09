@@ -203,7 +203,7 @@ jobs:
         uses: ./.github/actions/e2e-stub
         with:
           agent-binary: ${{ runner.temp }}/rust-archive/butler-agent
-          filterset: binary(=e2e) and test(/^canon_online::/)
+          filterset: package(=butler-e2e) and binary(/^e2e_/) and test(/^canon_online::/)
           workspace: "true"
           build-version-ref: v0.1.0-preview.99
           restore-embedding-model: "false"

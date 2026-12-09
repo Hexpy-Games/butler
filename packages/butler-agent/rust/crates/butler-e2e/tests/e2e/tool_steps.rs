@@ -1,84 +1,16 @@
 //! BTCC operations stay outside the canonical conversation transcript.
 #![allow(clippy::unwrap_used, reason = "E2E assertions")]
 
+use crate::tool_steps_support::{displayed_steps, stored_steps};
 use butler_e2e::e2e::{
     HarnessError,
     cassette::Cassette,
-    gateway::{Gateway, turn_state},
+    gateway::turn_state,
     scenario::{Access, Setup},
 };
 use rusqlite::{Connection, OpenFlags};
-use serde_json::{Value, json};
-use std::{collections::HashSet, path::Path, time::Duration};
-
-#[derive(Debug, PartialEq, Eq)]
-pub(super) struct Step {
-    pub call_id: String,
-    pub ord: u32,
-    pub name: Option<String>,
-    pub label: Option<String>,
-    pub input: Option<String>,
-    pub status: Option<String>,
-    pub started: String,
-    pub completed: Option<String>,
-}
-
-pub(super) fn stored_steps(data: &Path, turn: &str) -> Result<Vec<Step>, HarnessError> {
-    let db = Connection::open_with_flags(
-        data.join("runtime/conversation-store.sqlite"),
-        OpenFlags::SQLITE_OPEN_READ_ONLY,
-    )?;
-    Ok(db.prepare(
-        "SELECT tool_call_id, ord, safe_tool_name, safe_label, safe_input_label, status,
-                started_at, completed_at FROM conversation_tool_steps WHERE turn_id=?1 ORDER BY ord",
-    )?.query_map([turn], |row| Ok(Step {
-        call_id: row.get(0)?,
-        ord: row.get(1)?,
-        name: row.get(2)?,
-        label: row.get(3)?,
-        input: row.get(4)?,
-        status: row.get(5)?,
-        started: row.get(6)?,
-        completed: row.get(7)?,
-    }))?.collect::<rusqlite::Result<_>>()?)
-}
-
-pub(super) fn live_call_ids(data: &Path, turn: &str) -> Result<HashSet<String>, HarnessError> {
-    let db = Connection::open_with_flags(
-        data.join("agent-runtime/btcc.sqlite"),
-        OpenFlags::SQLITE_OPEN_READ_ONLY,
-    )?;
-    Ok(db
-        .prepare(
-            "SELECT DISTINCT event_json ->> '$.payload.toolCallId' FROM btcc_progress_events
-         WHERE turn_id=?1 AND event_json ->> '$.payload.bridgePhase'='btcc_operation'",
-        )?
-        .query_map([turn], |row| row.get(0))?
-        .collect::<rusqlite::Result<_>>()?)
-}
-
-pub(super) async fn displayed_steps(
-    gateway: &Gateway,
-    chat: &str,
-    turn: &str,
-) -> Result<Vec<Value>, HarnessError> {
-    let reply = gateway.get(&format!("/messages?chat_id={chat}")).await?;
-    assert_eq!(reply.status, 200, "{reply:?}");
-    Ok(reply.data()["turn_progress"][turn]["safe_progress_rows"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .filter(|row| row["bridge_phase"] == "btcc_operation")
-        .map(|row| {
-            json!([
-                row["safe_tool_name"],
-                row["safe_input_label"],
-                row["state"],
-                row["tool_call_id"]
-            ])
-        })
-        .collect())
-}
+use serde_json::json;
+use std::{path::Path, time::Duration};
 
 #[tokio::test]
 async fn btcc_tool_steps_keep_live_order_and_leave_message_sequences_alone()

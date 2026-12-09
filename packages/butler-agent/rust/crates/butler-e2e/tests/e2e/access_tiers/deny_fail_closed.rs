@@ -18,7 +18,7 @@ async fn deny_rule_blocks_unparsed_commands_in_full_access() -> Result<(), Harne
     let parent = setup.sandbox.home.join("project");
     std::fs::create_dir(&parent)?;
     let mut s = setup.start().await?;
-    let chat = crate::project_workspace::bind_project(&mut s, &parent).await?;
+    let chat = crate::project_workspace::stub::bind_project(&mut s, &parent).await?;
     let project = parent.join("작업 Project");
     std::fs::write(project.join("a.txt"), "a")?;
     std::fs::write(project.join("b.txt"), "b")?;

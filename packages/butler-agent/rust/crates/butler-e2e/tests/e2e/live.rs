@@ -1,7 +1,7 @@
 //! LIVE tier (SCENARIOS.md LIVE-01..10, LIVE-SIWC): real provider, coarse invariants.
 //!
 //! Every test is `#[ignore]` so the stub tier lists them as ignored. Run:
-//! `BUTLER_E2E_TIER=live cargo test -p butler-e2e --test e2e -- --ignored --test-threads=1`.
+//! `BUTLER_E2E_TIER=live cargo test -p butler-e2e --test 'e2e_*' -- --ignored --test-threads=1`.
 //! Without credentials: tier `all` reports `SKIPPED (no credentials: ..)`,
 //! tier `live` fails.
 #![allow(
@@ -318,7 +318,7 @@ async fn live_06_image_reaches_provider() -> Result<(), HarnessError> {
     }
     use super::image_only::proof;
 
-    super::outbound_http::logging(&s, "full").await?;
+    crate::outbound_http_support::logging(&s, "full").await?;
     let prompt = "Please acknowledge receipt briefly.";
     let png = proof::upload_png();
     let upload =

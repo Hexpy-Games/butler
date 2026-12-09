@@ -1,9 +1,6 @@
 //! Run conversations and answer approvals on a registered computer through the main gateway.
 use super::{
-    access_tiers::{
-        self,
-        stub::{self, Script, call},
-    },
+    access_tiers::stub::{self, Script, call},
     computer_account::{Deployed, deployed_with},
 };
 use butler_e2e::e2e::{
@@ -261,7 +258,7 @@ async fn remote_approval_reaches_the_main_after_the_computer_restarts() -> Resul
         ),])],
     );
     let live = LiveEvents::subscribe(&d.s.gw, 0).await?;
-    let turn = access_tiers::paused(&d.s, &chat, PROMPT).await?;
+    let turn = crate::access_tiers::authority::paused(&d.s, &chat, PROMPT).await?;
     live.wait_for(Duration::from_secs(30), |event| {
         event.get("id").is_none()
             && event["type"] == "turn.state_changed"
@@ -292,8 +289,8 @@ async fn remote_approval_reaches_the_main_after_the_computer_restarts() -> Resul
     let cards = d.s.gw.approval_requests(&chat).await?;
     assert_eq!(cards.len(), 1, "{cards:?}");
     assert!(cards[0].to_string().contains("approved-marker.txt"));
-    access_tiers::approve(&d.s, &chat, "allow", None).await?;
-    access_tiers::delivered(&d.s, &chat, &turn).await?;
+    crate::access_tiers::authority::approve(&d.s, &chat, "allow", None).await?;
+    crate::access_tiers::authority::delivered(&d.s, &chat, &turn).await?;
     assert!(d.remote.0.home.join("work/approved-marker.txt").is_file());
     let Deployed {
         s,

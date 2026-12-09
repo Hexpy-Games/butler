@@ -2,12 +2,12 @@
 #![allow(clippy::unwrap_used, reason = "test assertions")]
 
 use super::{
-    ask_user::{pending, reply},
     computer_chat::{ALIAS, add_questions, bridge, listed, result, ssh_fixture, start},
     computer_chat_retry::next_card,
     remote_deploy::{Files, RemoteHome},
-    tools_direct_args::call,
 };
+use crate::ask_user_support::{pending, reply};
+use crate::tools_direct_args_support::call;
 use base64::{Engine, engine::general_purpose::STANDARD};
 use butler_e2e::e2e::{
     HarnessError,

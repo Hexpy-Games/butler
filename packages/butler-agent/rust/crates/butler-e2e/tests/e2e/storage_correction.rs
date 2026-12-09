@@ -5,7 +5,7 @@ mod matrix;
 mod presence;
 mod startup;
 mod stub;
-use super::data_perf::wal;
+use crate::wal;
 use butler_e2e::e2e::{
     HarnessError,
     cassette::Cassette,

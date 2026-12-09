@@ -48,7 +48,7 @@ async fn schedules_consolidation_and_chat_inherit_main_model() -> Result<(), Har
     let s = setup.start().await?;
     register(&s).await?;
     s.provider()?.set_chat_responder(|request| {
-        super::briefing_effort::briefing(request).or_else(|| Some(title_response("Done.")))
+        crate::memory_scripts::briefing(request).or_else(|| Some(title_response("Done.")))
     });
     assert_eq!(
         s.gw.settings().await?["effective_consolidation_model"],
@@ -161,7 +161,7 @@ async fn consolidation(s: &Scenario, expected: &str) -> Result<(), HarnessError>
     let requests = s.provider()?.requests();
     let briefings: Vec<_> = requests[before..]
         .iter()
-        .filter(|r| super::briefing_effort::briefing_task(r))
+        .filter(|r| crate::memory_scripts::briefing_task(r))
         .collect();
     assert!(
         !briefings.is_empty(),

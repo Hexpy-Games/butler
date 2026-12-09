@@ -19,6 +19,16 @@ if ($Mode -eq 'Export') {
     if ($env:BUTLER_E2E_TIER -ne 'stub') { throw 'Compiled Windows verification requires BUTLER_E2E_TIER=stub' }
     # Requirement modules describe the target binary, independently of the harness build profile.
     $selection = if ($WithoutE2eFixtures) { @('--skip', '::requires_e2e_fixtures::') } else { @() }
+    # Each scenario module lives in exactly one exported e2e_<domain>.exe.
+    function Find-Harness([string]$Module) {
+        foreach ($exe in Get-ChildItem "$artifacts/e2e_*.exe") {
+            $ErrorActionPreference = 'Continue'
+            $listed = & $exe.FullName "$Module`::" @selection --list
+            $ErrorActionPreference = 'Stop'
+            if ($LASTEXITCODE -eq 0 -and @($listed | Where-Object { $_ -match ': test$' -and $_.StartsWith("$Module`::") }).Count) { return $exe.FullName }
+        }
+        return $null
+    }
     if ($WithoutE2eFixtures) { $env:BUTLER_E2E_WITHOUT_FIXTURES = '1' }
     # Hosted %TEMP% is on the C: OS disk, whose sync stalls (20 s seen) exceed hang waits.
     # Keep sandboxes on the RUNNER_TEMP disk with HOME and BUTLER_DATA.
@@ -36,10 +46,8 @@ if ($Mode -eq 'Export') {
         $env:HOME = Join-Path $env:PREVIEW_ROOT ([guid]::NewGuid())
         $env:BUTLER_DATA = Join-Path $env:PREVIEW_ROOT ([guid]::NewGuid())
         New-Item -ItemType Directory $env:HOME,$env:BUTLER_DATA | Out-Null
-        $ErrorActionPreference = 'Continue'
-        $listed = & "$artifacts/e2e.exe" "$test`::" @selection --list
-        $ErrorActionPreference = 'Stop'
-        if ($LASTEXITCODE -ne 0 -or !($listed -match ': test$')) {
+        $harness = Find-Harness $test
+        if (!$harness) {
             Write-Host "Empty E2E selection: $test"
             Add-Content -Encoding UTF8 $rows "failed`t${test}::"
             $failedModules += $test
@@ -51,7 +59,7 @@ if ($Mode -eq 'Export') {
         $threads = if ($test -eq 'windows_commands') { 1 } else { 8 }
         $log = "$env:PREVIEW_ROOT/logs/$test.log"
         $ErrorActionPreference = 'Continue'
-        cmd /d /c "`"$artifacts/e2e.exe`" `"$test`::`" $selection --test-threads=$threads --nocapture > `"$log`" 2>&1"
+        cmd /d /c "`"$harness`" `"$test`::`" $selection --test-threads=$threads --nocapture > `"$log`" 2>&1"
         $testCode = $LASTEXITCODE
         $ErrorActionPreference = 'Stop'
         $moduleFailed = $false
@@ -69,7 +77,7 @@ if ($Mode -eq 'Export') {
                 for ($attempt = 1; $attempt -le 2 -and $failing.Count -gt 0; $attempt++) {
                     $names = $failing
                     $ErrorActionPreference = 'Continue'
-                    cmd /d /c "`"$artifacts/e2e.exe`" $($names -join ' ') --exact $selection --test-threads=$threads --nocapture > `"$log.retry$attempt`" 2>&1"
+                    cmd /d /c "`"$harness`" $($names -join ' ') --exact $selection --test-threads=$threads --nocapture > `"$log.retry$attempt`" 2>&1"
                     $retryCode = $LASTEXITCODE
                     $ErrorActionPreference = 'Stop'
                     $retryFailures = @(Select-String -Path "$log.retry$attempt" -Pattern '^test (\S+) \.\.\. FAILED' | ForEach-Object { $_.Matches[0].Groups[1].Value })

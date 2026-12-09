@@ -136,7 +136,7 @@ async fn no_host_offers_web_read_and_web_search() -> Result<(), HarnessError> {
         ..Default::default()
     })
     .await?;
-    let s = crate::setup_local_models::with_local_server_env(
+    let s = crate::setup_local_models_support::with_local_server_env(
         "WEB-READ-FALLBACK",
         &server,
         &[
@@ -148,7 +148,7 @@ async fn no_host_offers_web_read_and_web_search() -> Result<(), HarnessError> {
         ],
     )
     .await?;
-    crate::setup_local_models::use_local_model(&s, &server.base_url).await?;
+    crate::setup_local_models_support::use_local_model(&s, &server.base_url).await?;
     let path = s.sandbox.data.join("butler.config.json");
     let mut config: Value = serde_json::from_slice(&std::fs::read(&path)?)?;
     config["webSearch"] = json!({"provider":"brave","planning":{"enabled":false},"readerBackend":"lightweight","readerBackendRevision":2,

@@ -1,4 +1,5 @@
 //! Shared deterministic stub setup for memory reset E2Es.
+#![allow(dead_code, reason = "shared by several E2E test binaries")]
 #![allow(clippy::unwrap_used, clippy::expect_used, reason = "E2E fixture setup")]
 use super::memory_fixture;
 use butler_e2e::e2e::fake_servers::LOCAL_MODEL;

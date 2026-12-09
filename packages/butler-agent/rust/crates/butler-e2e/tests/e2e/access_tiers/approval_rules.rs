@@ -22,7 +22,7 @@ async fn prefix_rule_from_card_covers_later_commands() -> Result<(), HarnessErro
     let parent = setup.sandbox.home.join("project");
     std::fs::create_dir_all(&parent)?;
     let mut scenario = setup.start().await?;
-    let chat = crate::project_workspace::bind_project(&mut scenario, &parent).await?;
+    let chat = crate::project_workspace::stub::bind_project(&mut scenario, &parent).await?;
     let project = parent.join("작업 Project");
     let navigation = scenario.gw.get("/navigation").await?;
     let project_id = navigation.data()["projects"]
@@ -122,7 +122,8 @@ async fn prefix_rules_apply_through_cmd_wrapper() -> Result<(), HarnessError> {
         .env("BUTLER_CHATGPT_API_BASE_URL", format!("{url}/v1"));
     let mut s = setup.start().await?;
     let project = s.sandbox.workspace.join("작업 Project");
-    let chat = crate::project_workspace::bind_project(&mut s, project.parent().unwrap()).await?;
+    let chat =
+        crate::project_workspace::stub::bind_project(&mut s, project.parent().unwrap()).await?;
     let mut git = std::process::Command::new("git");
     git.args(["init", "-q"]).current_dir(&project);
     assert!(git.status()?.success());
@@ -278,7 +279,7 @@ async fn deny_rule_blocks_in_every_mode() -> Result<(), HarnessError> {
     let parent = setup.sandbox.home.join("project");
     std::fs::create_dir(&parent)?;
     let mut s = setup.start().await?;
-    let chat = crate::project_workspace::bind_project(&mut s, &parent).await?;
+    let chat = crate::project_workspace::stub::bind_project(&mut s, &parent).await?;
     let project = parent.join("작업 Project");
     for name in ["a", "b"] {
         std::fs::write(project.join(format!("{name}.txt")), name)?;
@@ -328,7 +329,7 @@ async fn proposed_rule_needs_one_click() -> Result<(), HarnessError> {
     let parent = setup.sandbox.home.join("project");
     std::fs::create_dir(&parent)?;
     let mut s = setup.start().await?;
-    let chat = crate::project_workspace::bind_project(&mut s, &parent).await?;
+    let chat = crate::project_workspace::stub::bind_project(&mut s, &parent).await?;
     let prefix = NEW_FILE_COMMAND.to_ascii_lowercase();
     for (prompt, action) in [
         ("Propose the rule.", "deny"),
@@ -386,7 +387,7 @@ async fn global_rule_runs_in_schedule() -> Result<(), HarnessError> {
     let parent = setup.sandbox.home.join("project");
     std::fs::create_dir(&parent)?;
     let mut s = setup.start().await?;
-    let chat = crate::project_workspace::bind_project(&mut s, &parent).await?;
+    let chat = crate::project_workspace::stub::bind_project(&mut s, &parent).await?;
     for (prompt, file) in [
         ("Create an initial file.", "initial.txt"),
         ("Create the scheduled file.", "s.txt"),

@@ -15,7 +15,7 @@ async fn accepted_plan_steps_and_activity_survive_a_fresh_child_snapshot()
 -> Result<(), HarnessError> {
     butler_e2e::gate!();
     let (url, script, server) = stub::start().await?;
-    let setup = super::steward_presentation::setup("STEWARD-PLAN-STEPS", &url)?;
+    let setup = crate::steward_presentation_support::setup("STEWARD-PLAN-STEPS", &url)?;
     std::fs::write(setup.sandbox.data.join("sources.txt"), "Source material")?;
     *script.workspace.lock().unwrap() = setup.sandbox.data.display().to_string();
     let s = setup.start().await?;

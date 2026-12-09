@@ -177,7 +177,7 @@ jobs:
         with:
           archive-file: ${{ runner.temp }}/rust-archive/tests.tar.zst
           agent-binary: ${{ runner.temp }}/rust-archive/butler-agent
-          filterset: binary(=e2e) and test(/^canon_online::/)
+          filterset: package(=butler-e2e) and binary(/^e2e_/) and test(/^canon_online::/)
           restore-embedding-model: "false"
           run-systemd: "false"
       - if: always()

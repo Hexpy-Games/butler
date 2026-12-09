@@ -169,7 +169,8 @@ async fn serve_host(mut stream: reqwest::Response, admin: AdminClient) -> Result
     let mut last_act = None;
     for recorded in &calls {
         let frame = loop {
-            let frame = super::browser_delegation::next_frame(&mut stream, &mut buffer).await?;
+            let frame =
+                crate::browser_delegation_support::next_frame(&mut stream, &mut buffer).await?;
             if frame["op"] == "use.started" {
                 active.insert(frame["id"].as_str().unwrap().to_owned());
                 continue;
@@ -232,7 +233,7 @@ async fn serve_host(mut stream: reqwest::Response, admin: AdminClient) -> Result
         assert_eq!(response.status, 200);
     }
     loop {
-        let frame = super::browser_delegation::next_frame(&mut stream, &mut buffer).await?;
+        let frame = crate::browser_delegation_support::next_frame(&mut stream, &mut buffer).await?;
         if frame["op"] == "use.ended" {
             assert!(active.remove(frame["args"]["id"].as_str().unwrap()));
         } else {

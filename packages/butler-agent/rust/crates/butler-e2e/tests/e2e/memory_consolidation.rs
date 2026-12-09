@@ -5,7 +5,7 @@
     clippy::panic,
     reason = "E2E assertions"
 )]
-use super::briefing_effort::{briefing, briefing_task};
+use crate::memory_scripts::{briefing, briefing_task, successful_profile, terminal};
 use butler_e2e::e2e::{
     HarnessError,
     cassette::{Cassette, ResponseRecord},
@@ -80,41 +80,6 @@ fn calls(s: &Scenario) -> usize {
         .iter()
         .filter(|r| briefing_task(r))
         .count()
-}
-
-pub(crate) async fn terminal(
-    s: &Scenario,
-    trigger: &str,
-    phase: &str,
-) -> Result<Value, HarnessError> {
-    tokio::time::timeout(Duration::from_secs(90), async {
-        loop {
-            let events = s.gw.events_since(0).await?;
-            let matching: Vec<_> = events
-                .iter()
-                .filter(|e| {
-                    e["type"] == "memory.operation"
-                        && e["payload"]["kind"] == "consolidation"
-                        && e["payload"]["trigger"] == trigger
-                })
-                .collect();
-            if let Some(done) = matching.iter().find(|e| e["payload"]["phase"] == phase) {
-                let id = &done["payload"]["operation_id"];
-                let running = matching
-                    .iter()
-                    .find(|e| {
-                        e["payload"]["operation_id"] == *id && e["payload"]["phase"] == "running"
-                    })
-                    .expect("running event precedes completion");
-                assert_eq!(running["payload"]["sequence"], 1);
-                assert_eq!(done["payload"]["sequence"], 2);
-                return Ok(done["payload"].clone());
-            }
-            tokio::time::sleep(Duration::from_millis(25)).await;
-        }
-    })
-    .await
-    .expect("consolidation terminal event")
 }
 
 async fn completed_calls(s: &Scenario, count: usize) {
@@ -286,19 +251,6 @@ async fn run_now_returns_the_active_scheduled_receipt() -> Result<(), HarnessErr
 
 fn failed_profile(request: &Value) -> Option<ResponseRecord> {
     briefing(request).or_else(|| Some(butler_e2e::e2e::provider::title_response("Understood.")))
-}
-
-pub(crate) fn successful_profile(request: &Value) -> Option<ResponseRecord> {
-    if super::memory_patterns::task(request)["task"] == "pattern_extraction" {
-        return Some(butler_e2e::e2e::provider::title_response(
-            r#"{"updates":[]}"#,
-        ));
-    }
-    briefing(request).or_else(|| {
-        Some(butler_e2e::e2e::provider::title_response(
-            r#"{"candidates":[]}"#,
-        ))
-    })
 }
 
 #[tokio::test]

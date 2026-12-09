@@ -8,37 +8,18 @@
 
 #[path = "project_workspace/stub.rs"]
 pub(super) mod stub;
-use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
 use butler_e2e::e2e::{
     HarnessError,
     gateway::turn_state,
     scenario::{Access, Scenario, Setup},
 };
-use hmac::{Hmac, Mac};
 use serde_json::{Value, json};
-use sha2::Sha256;
 use std::{
     fs,
     path::Path,
     time::{Duration, Instant},
 };
-
-fn selection(s: &Scenario, path: &Path) -> Result<String, HarnessError> {
-    let secret = fs::read_to_string(
-        s.sandbox
-            .data
-            .join("state/app-gateway/project-folder-token-secret"),
-    )?;
-    let payload = URL_SAFE_NO_PAD.encode(serde_json::to_vec(
-        &json!({"path":path,"expires_at":4_102_444_800_000_u64}),
-    )?);
-    let mut mac = Hmac::<Sha256>::new_from_slice(secret.trim().as_bytes()).unwrap();
-    mac.update(payload.as_bytes());
-    Ok(format!(
-        "v1.{payload}.{}",
-        URL_SAFE_NO_PAD.encode(mac.finalize().into_bytes())
-    ))
-}
+use stub::{bind_project, selection};
 
 fn project_path(s: &Scenario, project: &Value) -> String {
     let db = butler_platform::sqlite::open_with_flags(
@@ -68,27 +49,6 @@ fn assert_unset_folder(s: &Scenario) {
         )
         .unwrap();
     assert_eq!(count, 0, "fallback must never become a saved preference");
-}
-
-pub(super) async fn bind_project(s: &mut Scenario, folder: &Path) -> Result<String, HarnessError> {
-    let token = selection(s, folder)?;
-    s.patch_settings(
-        json!({"default_project_folder_selection_token":token}),
-        "project folder",
-    )
-    .await?;
-    s.restart().await?;
-    let created =
-        s.gw.post(
-            "/projects",
-            json!({"source":"scratch","display_name":"작업 Project"}),
-        )
-        .await?;
-    assert_eq!(created.status, 201, "{}", created.text);
-    let project = created.data()["project"]["id"].as_str().unwrap();
-    let reply = s.gw.post("/sessions", json!({"kind":"project","project_id":project,"workspace_mode":"local","title":"Workspace"})).await?;
-    assert_eq!(reply.status, 201, "{}", reply.text);
-    Ok(reply.data()["session"]["id"].as_str().unwrap().to_owned())
 }
 
 async fn result(s: &Scenario, chat: &str, prompt: &str) -> Result<Value, HarnessError> {

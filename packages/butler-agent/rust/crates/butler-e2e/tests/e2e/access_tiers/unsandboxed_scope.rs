@@ -111,7 +111,7 @@ async fn setup(
     let folder = home.join("proj");
     std::fs::create_dir_all(&folder)?;
     let mut s = setup.start().await?;
-    let chat = super::super::project_workspace::bind_project(&mut s, &folder).await?;
+    let chat = crate::project_workspace::stub::bind_project(&mut s, &folder).await?;
     let project = folder.join("작업 Project");
     std::fs::create_dir_all(&project)?;
     butler_platform::secure_fs::symlink(&s.sandbox.home.join("Documents"), &project.join("d"))?;

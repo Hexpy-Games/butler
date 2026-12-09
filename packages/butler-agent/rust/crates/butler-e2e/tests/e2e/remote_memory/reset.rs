@@ -1,9 +1,9 @@
 use super::super::{
     memory_fixture::settle,
     memory_reset_support::{local_model, profile_server},
-    memory_wiring_more::support::graph,
 };
 use super::*;
+use crate::memory_rules_support::graph;
 use butler_platform::sqlite;
 use rusqlite::{OpenFlags, OptionalExtension};
 

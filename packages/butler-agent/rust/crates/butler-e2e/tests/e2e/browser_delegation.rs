@@ -8,6 +8,7 @@
 pub(super) mod answer;
 mod worker_reads;
 use super::steward_presentation::stub;
+use crate::browser_delegation_support::next_frame;
 use base64::{Engine, engine::general_purpose::STANDARD};
 use butler_e2e::e2e::{HarnessError, cassette::Cassette, scenario::Setup, security::AdminClient};
 use reqwest::{Method, Response};
@@ -276,24 +277,6 @@ async fn next_call(
         assert_eq!(started["turn_id"], frame["turn_id"]);
     }
     Ok(frame)
-}
-
-pub(super) async fn next_frame(
-    stream: &mut Response,
-    buffer: &mut String,
-) -> Result<Value, HarnessError> {
-    loop {
-        if let Some(end) = buffer.find("\n\n") {
-            let event = buffer[..end].to_owned();
-            buffer.drain(..end + 2);
-            if let Some(data) = event.lines().find_map(|line| line.strip_prefix("data: ")) {
-                return Ok(serde_json::from_str(data)?);
-            }
-        } else {
-            let chunk = stream.chunk().await?.expect("browser host frame");
-            buffer.push_str(std::str::from_utf8(&chunk).unwrap());
-        }
-    }
 }
 
 /// The `include_image` an observation frame must carry: the model's `look`;

@@ -15,7 +15,7 @@ async fn round_three_consolidation_excludes_connector_sources_and_keeps_user_inp
     let root = package(&setup.sandbox.home, false)?;
     let s = setup.start().await?;
     s.provider()?
-        .set_chat_responder(crate::memory_consolidation::successful_profile);
+        .set_chat_responder(crate::memory_scripts::successful_profile);
     assert_eq!(
         s.gw.patch("/personalization", json!({"profiling":{"mode":"basic"}}))
             .await?
@@ -46,7 +46,7 @@ async fn round_three_consolidation_excludes_connector_sources_and_keeps_user_inp
         )
         .await?;
     assert_eq!(reply.status, 202, "{reply:?}");
-    crate::memory_consolidation::terminal(&s, "manual", "complete").await?;
+    crate::memory_scripts::terminal(&s, "manual", "complete").await?;
     let reader =
         ConversationSourceReader::open(&s.sandbox.data.join("runtime/conversation-store.sqlite"))
             .unwrap();
@@ -75,7 +75,7 @@ async fn round_three_consolidation_excludes_connector_sources_and_keeps_user_inp
     let extraction = requests
         .iter()
         .filter(|r| {
-            let task = crate::memory_patterns::task(r);
+            let task = crate::memory_scripts::task(r);
             matches!(
                 task["task"].as_str(),
                 Some("extract_profile_candidates" | "pattern_extraction")

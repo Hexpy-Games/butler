@@ -16,7 +16,7 @@ async fn row11_new_secrets_are_swept() -> Result<(), HarnessError> {
     let folder = setup.sandbox.home.join("project");
     std::fs::create_dir(&folder)?;
     let mut s = setup.start().await?;
-    let chat = super::super::project_workspace::bind_project(&mut s, &folder).await?;
+    let chat = crate::project_workspace::stub::bind_project(&mut s, &folder).await?;
     let project = folder.join("작업 Project");
     std::fs::write(
         project.join("build.cmd"),
@@ -82,7 +82,7 @@ async fn interrupted(kill: bool) -> Result<(), HarnessError> {
     let folder = setup.sandbox.home.join("project");
     std::fs::create_dir(&folder)?;
     let mut s = setup.start().await?;
-    let chat = super::super::project_workspace::bind_project(&mut s, &folder).await?;
+    let chat = crate::project_workspace::stub::bind_project(&mut s, &folder).await?;
     let project = folder.join("작업 Project");
     std::fs::write(
         project.join("wait.cmd"),

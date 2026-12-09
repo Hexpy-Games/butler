@@ -1,3 +1,4 @@
+#![allow(dead_code, reason = "shared by several E2E test binaries")]
 use butler_e2e::e2e::{HarnessError, gateway::Gateway, scenario::Scenario, security::AdminClient};
 use reqwest::Method;
 use serde_json::Value;

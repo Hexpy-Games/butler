@@ -1,4 +1,11 @@
-use super::*;
+#![allow(dead_code, reason = "shared by several E2E test binaries")]
+use butler_e2e::e2e::{
+    HarnessError,
+    cassette::Cassette,
+    scenario::{Scenario, Setup},
+};
+use serde_json::{Value, json};
+use std::time::Duration;
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 
 pub(crate) async fn setup(name: &str, now: &str) -> Result<(Scenario, String), HarnessError> {

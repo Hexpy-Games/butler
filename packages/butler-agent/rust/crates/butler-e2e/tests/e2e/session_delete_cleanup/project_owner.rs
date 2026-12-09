@@ -65,10 +65,10 @@ async fn failed_cleanup_still_closes_owner() -> Result<(), HarnessError> {
         let mut s = setup.start().await?;
         let fixture = inject(&mut s).await?;
         let admin = AdminClient::new(s.gw.clone(), s.agent.launch.admin_credential().unwrap());
-        let port = super::super::browser_preview::port();
+        let port = crate::browser_preview_support::port();
         let args = json!({"agent":"preview-agent","preview_id":"cleanup-owner","command":format!("bun server.mjs {port}"),"cwd":cwd,"port":port});
         let started =
-            super::super::browser_preview::call(&admin, &fixture.chat, "preview.start", args)
+            crate::browser_preview_support::call(&admin, &fixture.chat, "preview.start", args)
                 .await?;
         assert_eq!(started["status"], "ok", "{started}");
         assert!(

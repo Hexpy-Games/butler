@@ -6,7 +6,7 @@ use serde_json::{Value, json};
 
 // Only scheduled briefings are handled here; artifact turns stay strict replay.
 pub(super) fn briefing_response(request: &Value) -> Option<ResponseRecord> {
-    if let Some(reply) = crate::memory_patterns::review(request) {
+    if let Some(reply) = crate::memory_scripts::review(request) {
         return Some(reply);
     }
     let raw = request["input"]

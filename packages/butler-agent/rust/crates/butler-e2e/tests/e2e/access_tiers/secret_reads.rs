@@ -47,7 +47,7 @@ async fn approved_commands_cannot_read_secrets() -> Result<(), HarnessError> {
     let folder = home.join("proj");
     std::fs::create_dir_all(&folder)?;
     let mut s = setup.start().await?;
-    let chat = super::super::project_workspace::bind_project(&mut s, &folder).await?;
+    let chat = crate::project_workspace::stub::bind_project(&mut s, &folder).await?;
     let project = folder.join("작업 Project");
     std::fs::create_dir_all(&project)?;
     // Each spelling escapes the lexical guard; only the kernel stops it.
@@ -148,7 +148,7 @@ async fn hosts_without_secret_denial_ask_with_the_unsandboxed_card() -> Result<(
     let folder = setup.sandbox.home.join("proj");
     std::fs::create_dir_all(&folder)?;
     let mut s = setup.start().await?;
-    let chat = super::super::project_workspace::bind_project(&mut s, &folder).await?;
+    let chat = crate::project_workspace::stub::bind_project(&mut s, &folder).await?;
     let project = folder.join("작업 Project");
     std::fs::create_dir_all(&project)?;
     // `$x` is empty in both POSIX sh and PowerShell, and unresolvable lexically.

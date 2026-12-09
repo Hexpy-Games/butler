@@ -121,11 +121,12 @@ async fn ext_02_ask_first_approval_suspend_resume() -> Result<(), HarnessError> 
         .env("FAKE_AGY_LOG", log_path.to_string_lossy())
         .start()
         .await?;
-    let turn_id = super::access_tiers::paused(&s, "general", "Write approved.txt").await?;
+    let turn_id =
+        crate::access_tiers::authority::paused(&s, "general", "Write approved.txt").await?;
     let cards = s.gw.approval_requests("general").await?;
     assert_eq!(cards.len(), 1, "{cards:?}");
-    super::access_tiers::approve(&s, "general", "allow", None).await?;
-    super::access_tiers::delivered(&s, "general", &turn_id).await?;
+    crate::access_tiers::authority::approve(&s, "general", "allow", None).await?;
+    crate::access_tiers::authority::delivered(&s, "general", &turn_id).await?;
     let written = std::fs::read_to_string(s.sandbox.chat_folder("general")?.join("approved.txt"))?;
     assert_eq!(written, "written-via-agy");
     let log_text = std::fs::read_to_string(&log_path)?;

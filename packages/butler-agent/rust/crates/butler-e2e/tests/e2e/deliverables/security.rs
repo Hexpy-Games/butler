@@ -206,7 +206,7 @@ async fn materialize_keeps_project_root_when_a_parent_directory_is_swapped()
         .env("BUTLER_E2E_HOLD_POINT", "message_attachment")
         .env("BUTLER_E2E_HOLD_RELEASE", release.to_str().unwrap());
     let mut s = setup.start().await?;
-    let chat = super::super::project_workspace::bind_project(&mut s, &folder).await?;
+    let chat = crate::project_workspace::stub::bind_project(&mut s, &folder).await?;
     let db = butler_platform::sqlite::open_with_flags(
         s.sandbox.data.join("app-server/butler-client.sqlite"),
         rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY,

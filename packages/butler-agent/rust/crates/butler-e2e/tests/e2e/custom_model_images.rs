@@ -5,7 +5,7 @@
     clippy::panic,
     reason = "test assertions"
 )]
-use super::setup_local_models::with_local_server;
+use crate::setup_local_models_support::with_local_server;
 use butler_e2e::e2e::fake_servers::{
     ChatBehavior, FakeServer, LOCAL_MODEL, LocalCapabilities, carries_image,
 };

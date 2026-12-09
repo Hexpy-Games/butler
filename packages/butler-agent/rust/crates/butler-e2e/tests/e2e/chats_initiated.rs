@@ -5,11 +5,7 @@
     clippy::panic,
     reason = "E2E assertions"
 )]
-use butler_e2e::e2e::{
-    HarnessError,
-    cassette::Cassette,
-    scenario::{Scenario, Setup},
-};
+use butler_e2e::e2e::{HarnessError, scenario::Scenario};
 use serde_json::{Value, json};
 use std::time::{Duration, Instant};
 pub(super) mod support;

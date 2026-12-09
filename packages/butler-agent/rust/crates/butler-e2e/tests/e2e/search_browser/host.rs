@@ -1,5 +1,6 @@
 //! This test as the App browser host: tabs that open the fixture's pages and
 //! answer reads and observations with their text. No screenshots exist here.
+#![allow(dead_code, reason = "shared by several E2E test binaries")]
 use butler_e2e::e2e::{HarnessError, security::AdminClient};
 use reqwest::Method;
 use serde_json::{Value, json};

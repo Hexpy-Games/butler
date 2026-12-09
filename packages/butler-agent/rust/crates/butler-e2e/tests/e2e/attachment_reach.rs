@@ -2,7 +2,7 @@
 #![allow(clippy::unwrap_used, reason = "E2E assertions")]
 use super::{
     access_tiers::{
-        approve, assert_counts, delivered, outputs,
+        authority::{approve, assert_counts, delivered, outputs},
         stub::{self, call},
     },
     attachment_types::{PDF, file_path, input_text, send, upload},
@@ -226,7 +226,7 @@ async fn attachment_reads_in_project_respect_access_modes() -> Result<(), Harnes
     std::fs::create_dir_all(&folder)?;
     assert!(!folder.starts_with(&setup.sandbox.data));
     let mut s = setup.start().await?;
-    let chat = super::project_workspace::bind_project(&mut s, &folder).await?;
+    let chat = crate::project_workspace::stub::bind_project(&mut s, &folder).await?;
     for mode in [Access::AskExceptReads, Access::Auto, Access::AskAlways] {
         let file = project_attachment(&s, &chat).await?;
         let path = file_path(&s, &file);

@@ -6,7 +6,7 @@
 use super::super::fill::keychain_opt_in;
 use super::super::tool::waiting_card;
 use super::{CANARY, CARD, CHECKOUT, Cleanup, admin, attach, snapshot, tab, vault_scenario};
-use crate::gateway_pairing::support::helpers::{browser, connect, cookie_pair, issue};
+use crate::gateway_pairing_helpers::{browser, connect, cookie_pair, issue};
 use butler_e2e::e2e::{HarnessError, cassette::Cassette, gateway::turn_state};
 use reqwest::Method;
 use serde_json::{Value, json};

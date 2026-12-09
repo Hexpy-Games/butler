@@ -8,7 +8,7 @@
 )]
 mod plans;
 mod workers;
-use super::steward_presentation::{self, stub};
+use super::steward_presentation::stub;
 use butler_e2e::e2e::{
     HarnessError,
     events::LiveEvents,
@@ -19,7 +19,7 @@ use std::time::{Duration, Instant};
 
 async fn started(id: &str, access: Option<Access>) -> Result<Started, HarnessError> {
     let (url, script, server) = stub::start().await?;
-    let mut setup = steward_presentation::setup(id, &url)?;
+    let mut setup = crate::steward_presentation_support::setup(id, &url)?;
     if let Some(access) = access {
         setup = setup.access(access);
     }

@@ -35,10 +35,10 @@ try {
     Build 'agent' @('build','--locked','-p','butler-agent','--no-default-features',
         '--features','static-ort,e2e-fixtures,butler-platform/test-support','--bin','butler-agent')
     Build 'helper' @('build','--locked','-p','butler-platform','--features','test-support','--bin','butler-sandbox')
-    Build 'e2e' @('test','--locked','-p','butler-e2e','--test','e2e','--no-run','--message-format=json')
+    Build 'e2e' @('test','--locked','-p','butler-e2e','--test','e2e_os','--no-run','--message-format=json')
     $test = @(Get-Content (Join-Path $logs 'e2e.stdout') | ForEach-Object {
         $item = $_ | ConvertFrom-Json
-        if ($item.reason -eq 'compiler-artifact' -and $item.target.name -eq 'e2e' -and $item.executable) { $item.executable }
+        if ($item.reason -eq 'compiler-artifact' -and $item.target.name -eq 'e2e_os' -and $item.executable) { $item.executable }
     })[-1]
     if (!$test) { throw 'e2e_artifact_missing' }
     Set-BundleEnvironment $workspace (Join-Path $profile 'row16')

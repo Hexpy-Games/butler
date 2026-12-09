@@ -181,7 +181,7 @@ async fn serve_host(mut stream: reqwest::Response, admin: AdminClient) -> Result
     let mut last_act = None;
     let mut observations = 0;
     loop {
-        let frame = super::browser_delegation::next_frame(&mut stream, &mut buffer).await?;
+        let frame = crate::browser_delegation_support::next_frame(&mut stream, &mut buffer).await?;
         assert_eq!(frame["session"], "general");
         let op = frame["op"].as_str().unwrap();
         match op {

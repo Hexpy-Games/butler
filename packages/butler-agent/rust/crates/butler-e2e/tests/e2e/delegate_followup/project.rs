@@ -1,4 +1,5 @@
 //! Project Work continuation must feed plan errors back and settle the child turn.
+use super::stub::{project_session, wait_project_result};
 use super::*;
 use std::sync::atomic::Ordering;
 
@@ -166,50 +167,6 @@ async fn project_work_rejections_name_the_next_step() -> Result<(), HarnessError
     s.finish().await?;
     server.abort();
     Ok(())
-}
-
-pub(crate) async fn project_session(s: &Scenario) -> Result<(String, String), HarnessError> {
-    let project =
-        s.gw.post(
-            "/projects",
-            json!({"source":"scratch","display_name":"Source verification"}),
-        )
-        .await?;
-    assert_eq!(project.status, 201, "{project:?}");
-    let project_id = project.data()["project"]["id"].as_str().unwrap();
-    let session =
-        s.gw.post(
-            "/sessions",
-            json!({"kind":"project","title":"Verification","project_id":project_id}),
-        )
-        .await?;
-    assert_eq!(session.status, 201, "{session:?}");
-    let session_id = session.data()["session"]["id"].as_str().unwrap();
-    Ok((project_id.to_owned(), session_id.to_owned()))
-}
-
-pub(crate) async fn wait_project_result(
-    s: &Scenario,
-    parent: &str,
-    previous: Option<&Value>,
-) -> Result<Value, HarnessError> {
-    let deadline = Instant::now() + Duration::from_secs(30);
-    loop {
-        let view =
-            s.gw.get(&format!("/session-view?session_id={parent}"))
-                .await?;
-        let children = view.data()["steward_children"].as_array().unwrap();
-        if let Some(child) = children.first()
-            && child["result"].is_object()
-            && previous.is_none_or(|prior| {
-                prior["result"]["child_turn_id"] != child["result"]["child_turn_id"]
-            })
-        {
-            return Ok(child.clone());
-        }
-        assert!(Instant::now() < deadline, "{view:?}\n{}", s.agent.logs());
-        tokio::time::sleep(Duration::from_millis(20)).await;
-    }
 }
 
 fn record(path: &std::path::Path) -> Result<Value, HarnessError> {

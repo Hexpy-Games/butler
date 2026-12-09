@@ -40,8 +40,8 @@ async fn check_project_owner(fail_cleanup: bool) -> Result<(), HarnessError> {
         outputs(&s)?.execute_batch("DROP TRIGGER fail_delete")?;
     }
     let admin = AdminClient::new(s.gw.clone(), s.agent.launch.admin_credential().unwrap());
-    let port = super::super::browser_preview::port();
-    let started = super::super::browser_preview::call(&admin, &fixture.chat, "preview.start",
+    let port = crate::browser_preview_support::port();
+    let started = crate::browser_preview_support::call(&admin, &fixture.chat, "preview.start",
         json!({"agent":"preview-agent","preview_id":"project-owner","command":format!("bun server.mjs {port}"),"cwd":cwd,"port":port})).await?;
     assert_eq!(started["status"], "ok", "{started}");
     assert!(

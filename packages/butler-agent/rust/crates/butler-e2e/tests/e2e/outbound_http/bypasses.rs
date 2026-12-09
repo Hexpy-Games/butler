@@ -101,8 +101,8 @@ async fn log_http_setup_oauth_local_models_and_mcp_are_logged_once() -> Result<(
     );
     let added = s.gw.post("/mcp-servers",json!({"id":"e2e","display_name":"HTTP fixture","enabled":true,"transport":"http","url":format!("{}/mcp",mcp.base_url),"headers":[{"key":"Authorization","source":"literal","value":"Bearer outbound-mcp-fixture-token"}]})).await?;
     assert!(added.status < 300, "{}", added.text);
-    let probe = super::super::mcp::probe(&s).await?;
-    assert!(super::super::mcp::healthy(&probe), "{probe}");
+    let probe = crate::mcp_support::probe(&s).await?;
+    assert!(crate::mcp_support::healthy(&probe), "{probe}");
     tokio::time::timeout(Duration::from_secs(5), async {
         loop {
             let response =
@@ -140,7 +140,7 @@ async fn log_http_mcp_path_token_is_scrubbed() -> Result<(), HarnessError> {
     assert!(added.status < 300);
     let probe = s.gw.post("/mcp-servers/e2e/probe", json!({})).await?;
     assert!(probe.status < 300, "MCP probe failed");
-    assert!(super::super::mcp::healthy(&probe.body));
+    assert!(crate::mcp_support::healthy(&probe.body));
     let closed_port = free_port()?;
     let refused_endpoint = format!("http://127.0.0.1:{closed_port}/s/{secret}/mcp");
     assert_eq!(
@@ -150,7 +150,7 @@ async fn log_http_mcp_path_token_is_scrubbed() -> Result<(), HarnessError> {
         200
     );
     let failed = s.gw.post("/mcp-servers/e2e/probe", json!({})).await?;
-    assert!(!super::super::mcp::healthy(&failed.body));
+    assert!(!crate::mcp_support::healthy(&failed.body));
     let logs = s.gw.get("/logs?category=http.client&limit=1000").await?;
     assert!(!logs.text.contains(secret));
     let rows = logs.data()["rows"].as_array().unwrap();

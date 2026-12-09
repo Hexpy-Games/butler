@@ -5,9 +5,10 @@
     clippy::panic,
     reason = "test assertions"
 )]
+use crate::memory_scripts::briefing;
 use butler_e2e::e2e::{
     HarnessError,
-    cassette::{Cassette, ResponseRecord},
+    cassette::Cassette,
     provider::title_response,
     scenario::{Scenario, Setup},
 };
@@ -16,34 +17,6 @@ use std::path::Path;
 
 const NOW: &str = "2026-10-02T04:01:00.000Z";
 const NEXT_DAY: &str = "2026-10-03T04:01:00.000Z";
-
-pub(super) fn briefing_task(request: &Value) -> bool {
-    let raw = request["input"]
-        .as_str()
-        .or_else(|| request["input"][0]["content"][0]["text"].as_str())
-        .unwrap_or("");
-    serde_json::from_str::<Value>(raw).is_ok_and(|task| {
-        matches!(
-            task["task"].as_str(),
-            Some("general_new_chat_briefing" | "project_new_chat_briefing")
-        )
-    })
-}
-
-pub(super) fn briefing(request: &Value) -> Option<ResponseRecord> {
-    if let Some(reply) = super::memory_patterns::review(request) {
-        return Some(reply);
-    }
-    if !briefing_task(request) {
-        return None;
-    }
-    let content = json!({"moment":"Today","title":"Welcome","description":"Topics to discuss",
-        "suggestions":(0..4).map(|n|json!({"id":format!("topic-{n}"),"title":format!("Topic {n}"),
-            "description":"Explore","text":"Discuss this topic","source_kind":"current_interest"}))
-            .collect::<Vec<_>>(),
-        "title_variants":{"morning":"Welcome","afternoon":"Welcome","evening":"Welcome","night":"Welcome"}});
-    Some(title_response(&content.to_string()))
-}
 
 /// The first selectable model of the stub's provider whose catalog entry
 /// omits an effort another cataloged model offers: (model, omitted, default).
@@ -150,7 +123,7 @@ async fn pattern_extraction_with_unlisted_effort_uses_the_model_default() -> Res
         .provider()?
         .requests()
         .into_iter()
-        .filter(|r| super::memory_patterns::task(r)["task"] == "pattern_extraction")
+        .filter(|r| crate::memory_scripts::task(r)["task"] == "pattern_extraction")
         .collect();
     assert!(
         !sent.is_empty(),
@@ -214,7 +187,7 @@ async fn review_keeps_fewer_than_four_cards() -> Result<(), HarnessError> {
     butler_e2e::e2e::fixtures::onboarding_complete(&setup.sandbox.data)?;
     let mut s = setup.start().await?;
     s.provider()?.set_chat_responder(|request| {
-        let task = super::memory_patterns::task(request);
+        let task = crate::memory_scripts::task(request);
         let content = match task["task"].as_str() {
             Some("general_new_chat_briefing") => json!({"moment":"Today","title":"Welcome","description":"Topics",
                 "suggestions":(0..3).map(|n| json!({"id":format!("topic-{n}"),"title":format!("Topic {n}"),"description":"Why","text":"Discuss this","lens":"creativity"})).collect::<Vec<_>>(),
@@ -247,7 +220,7 @@ async fn review_keeps_fewer_than_four_cards() -> Result<(), HarnessError> {
         .provider()?
         .requests()
         .iter()
-        .map(super::memory_patterns::task)
+        .map(crate::memory_scripts::task)
         .collect();
     let general = tasks
         .iter()
