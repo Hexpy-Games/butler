@@ -9,6 +9,7 @@ mod live;
 mod live_pump;
 mod live_records;
 mod memory;
+mod model_state;
 mod model_sync;
 pub(super) use model_sync::{ModelInput, ModelSource, update as update_model};
 mod pending;
@@ -69,6 +70,8 @@ pub(super) struct Computer {
     model_source: ModelSource,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     sent_credential: Option<String>,
+    #[serde(flatten)]
+    model: model_state::ModelStatus,
     #[serde(default)]
     environment: Vec<String>,
     #[serde(default, skip_serializing_if = "String::is_empty")]
@@ -102,6 +105,7 @@ impl Computer {
             object.remove("host_keys");
             object.remove("key_added");
             object.remove("sent_credential");
+            object.remove("sent_credentials");
             object.remove("sent_environment");
             object
                 .entry("environment_text")
@@ -173,6 +177,8 @@ pub(super) struct AddInput {
     folder: String,
     #[serde(default)]
     model_source: ModelSource,
+    #[serde(default)]
+    default_model: Option<String>,
     #[serde(default)]
     environment: Option<Vec<environment::EnvInput>>,
     environment_text: Option<String>,
@@ -280,6 +286,10 @@ pub(super) async fn add(
             ai_connected: false,
             model_source: input.model_source,
             sent_credential: None,
+            model: model_state::ModelStatus {
+                default_model: input.default_model,
+                ..Default::default()
+            },
             environment: values.keys().cloned().collect(),
             environment_text,
             sent_environment: false,
@@ -425,6 +435,7 @@ async fn connect(
 }
 
 pub(super) async fn oauth_flow(
+    setup: &Arc<dyn AppSetupPort>,
     root: &Path,
     id: &str,
     flow_id: &str,
@@ -436,15 +447,17 @@ pub(super) async fn oauth_flow(
         .find(|computer| computer.id == id)
         .ok_or_else(|| HttpError::public(404, "computer_not_found", "Computer not found."))?;
     let path = format!("/setup/oauth/{flow_id}");
-    let view = relay::data(relay::request(&computer, "GET", &path, Vec::new(), cancel).await?)?;
+    let view =
+        relay::data(relay::request(&computer, "GET", &path, Vec::new(), cancel.clone()).await?)?;
     if view["status"] != "pending" {
         forward::stop(id, flow_id);
     }
-    record_completed_sign_in(root, &computer, &view).await?;
+    record_completed_sign_in(setup, root, id, &view, cancel).await?;
     Ok(view)
 }
 
 pub(super) async fn oauth_cancel(
+    setup: &Arc<dyn AppSetupPort>,
     root: &Path,
     id: &str,
     flow_id: &str,
@@ -456,28 +469,37 @@ pub(super) async fn oauth_cancel(
         .find(|computer| computer.id == id)
         .ok_or_else(|| HttpError::public(404, "computer_not_found", "Computer not found."))?;
     let path = format!("/setup/oauth/{flow_id}/cancel");
-    let view =
-        relay::data(relay::request(&computer, "POST", &path, b"{}".to_vec(), cancel).await?)?;
+    let view = relay::data(
+        relay::request(&computer, "POST", &path, b"{}".to_vec(), cancel.clone()).await?,
+    )?;
     forward::stop(id, flow_id);
-    record_completed_sign_in(root, &computer, &view).await?;
+    record_completed_sign_in(setup, root, id, &view, cancel).await?;
     Ok(view)
 }
 
 async fn record_completed_sign_in(
+    setup: &Arc<dyn AppSetupPort>,
     root: &Path,
-    computer: &Computer,
+    id: &str,
     view: &Value,
+    cancel: CancellationToken,
 ) -> Result<(), HttpError> {
-    if view["status"] == "completed" {
-        store::update(
-            root.join("config/computers.json"),
-            computer.id.clone(),
-            |c| {
-                c.ai_connected = true;
-                c.model_source = ModelSource::Chatgpt;
-            },
-        )
+    if view["status"] != "completed" {
+        return Ok(());
+    }
+    let (_lock, mut computer) = locked(root, id).await?;
+    if computer.model_source == ModelSource::None {
+        computer = store::update(root.join("config/computers.json"), id.to_owned(), |c| {
+            c.model_source = ModelSource::Chatgpt;
+        })
         .await?;
+    }
+    if let Err(error) = model_sync::sync(setup, root, &computer, cancel).await {
+        let error = match &error {
+            HttpError::Public { code, .. } => code.as_str(),
+            _ => "internal_error",
+        };
+        butler_core::diagnostic!("[remote-model] sync failed: {error}");
     }
     Ok(())
 }

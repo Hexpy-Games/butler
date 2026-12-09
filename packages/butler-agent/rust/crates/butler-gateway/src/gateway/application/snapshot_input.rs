@@ -8,6 +8,7 @@ use serde_json::{Map, Value, json};
 use super::*;
 use crate::gateway::MessageContentPart;
 use crate::gateway::application::storage::AppStorageCode;
+use crate::gateway::ui_language::UiLanguage;
 use butler_turn::btcc::{AccessMode, ExecutionControls};
 
 impl AppApplication {
@@ -60,6 +61,14 @@ impl AppApplication {
             &conversation_access,
             default_project_folder,
         );
+        let language = butler_turn::remote_memory::copy()
+            .and_then(|copy| {
+                copy.settings
+                    .interface_language
+                    .as_deref()
+                    .and_then(UiLanguage::parse)
+            })
+            .map_or(language, |language| language.as_str().to_owned());
         turn.app_turn_context["language"] = language.into();
         turn.app_turn_context["documentEdits"] = json!(document_edits);
         let context = [hook.text, notes]

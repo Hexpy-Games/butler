@@ -449,6 +449,7 @@ impl AppServerOwners {
         });
         Ok(AppSetup::start(AppSetupParts {
             computer_memory: Arc::new(ComputerMemory {
+                data: data_root.to_path_buf(),
                 conversations: runtime.conversations.clone(),
                 observer: runtime.conversation_observer.clone(),
                 rules: runtime.memory_writes.clone(),

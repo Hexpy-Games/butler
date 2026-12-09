@@ -1,4 +1,4 @@
-//! A computer following the main's model receives and rotates its saved key.
+//! A computer following the main's model mirrors its saved keys.
 use super::computer_account::{Deployed, deployed, socket};
 use butler_e2e::e2e::HarnessError;
 use reqwest::Method;
@@ -6,7 +6,7 @@ use serde_json::{Value, json};
 use std::{fs, path::Path};
 
 #[tokio::test]
-async fn computer_follows_the_main_default_model() -> Result<(), HarnessError> {
+async fn computer_follow_mirrors_every_main_key() -> Result<(), HarnessError> {
     butler_e2e::gate!();
     butler_e2e::skip_unless!(
         Path::new("/usr/sbin/sshd").exists(),
@@ -35,6 +35,7 @@ async fn computer_follows_the_main_default_model() -> Result<(), HarnessError> {
         )
         .await?;
     assert_eq!(saved.status, 201, "{saved:?}");
+    let first = saved.data()["credential"]["id"].as_str().unwrap();
     let registered = api
         .send(
             Method::POST,
@@ -115,9 +116,12 @@ async fn computer_follows_the_main_default_model() -> Result<(), HarnessError> {
     let (status, body) = socket(&remote.0, "GET", "/credentials", None).await?;
     assert_eq!(status, 200);
     let credentials = body["data"]["credentials"].as_array().unwrap();
-    assert_eq!(credentials.len(), 1);
-    let r2 = credentials[0]["id"].as_str().unwrap();
-    assert_ne!(r1, r2);
+    assert_eq!(credentials.len(), 2);
+    let r2 = credentials
+        .iter()
+        .filter_map(|entry| entry["id"].as_str())
+        .find(|id| *id != r1)
+        .unwrap();
     let config: Value = serde_json::from_slice(&fs::read(&config_path)?)?;
     assert_eq!(config["system"]["defaultModel"], model);
     let entry = config["models"]["registered"]
@@ -127,6 +131,33 @@ async fn computer_follows_the_main_default_model() -> Result<(), HarnessError> {
         .find(|entry| entry["model_ref"] == model)
         .unwrap();
     assert_eq!(entry["credential_id"], r2);
+
+    let deleted = api
+        .send(Method::DELETE, &format!("/credentials/{first}"), None, &[])
+        .await?;
+    assert_eq!(deleted.status, 200, "{deleted:?}");
+    let started = api.send(Method::POST, &start_path, None, &[]).await?;
+    assert_eq!(started.status, 200, "{started:?}");
+    let computer = &started.data()["computer"];
+    assert!(
+        computer["models"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|entry| entry["model_ref"] == model)
+    );
+    assert_eq!(computer["model_state"], "ready");
+    assert_eq!(computer["applied_model"], model);
+    let (status, body) = socket(&remote.0, "GET", "/credentials", None).await?;
+    assert_eq!(status, 200);
+    let credentials = body["data"]["credentials"].as_array().unwrap();
+    assert_eq!(
+        credentials
+            .iter()
+            .map(|entry| &entry["id"])
+            .collect::<Vec<_>>(),
+        [&json!(r2)]
+    );
 
     let registered = api
         .send(
@@ -158,9 +189,11 @@ async fn computer_follows_the_main_default_model() -> Result<(), HarnessError> {
     assert_eq!(status, 200);
     let started = api.send(Method::POST, &start_path, None, &[]).await?;
     assert_eq!(started.status, 200, "{started:?}");
-    let list = api.send(Method::GET, "/computers", None, &[]).await?;
-    assert_eq!(list.status, 200);
-    assert_eq!(list.data()["computers"][0]["ai_connected"], false);
+    assert_eq!(started.data()["computer"]["model_state"], "chatgpt_sign_in");
+    assert_eq!(started.data()["computer"]["ai_connected"], false);
+    let (status, body) = socket(&remote.0, "GET", "/setup/chatgpt-account", None).await?;
+    assert_eq!(status, 200);
+    assert_ne!(body["data"]["status"], "signed_in");
     drop((remote, sshd, files));
     s.finish().await
 }

@@ -157,7 +157,8 @@ async fn add_with_password(
         .send(Method::POST, &format!("/computers/{id}/start"), None, &[])
         .await?;
     assert_eq!(started.status, 200, "{started:?}");
-    assert_eq!(started.data(), &json!({"state":"ready","version":version}));
+    assert_eq!(started.data()["state"], "ready");
+    assert_eq!(started.data()["version"], version);
     assert_eq!(fs::read_to_string(&count)?, "2\n");
     Ok((s, remote, sshd, api, id, files))
 }

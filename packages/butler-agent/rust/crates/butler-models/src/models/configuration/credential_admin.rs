@@ -445,7 +445,7 @@ fn find<'a>(
 }
 
 /// The registered models that authenticate with `record`.
-fn users<'a>(
+pub(super) fn users<'a>(
     registered: &'a [RegisteredHostedModelConfig],
     record: &'a CredentialRecord,
 ) -> impl Iterator<Item = &'a RegisteredHostedModelConfig> {

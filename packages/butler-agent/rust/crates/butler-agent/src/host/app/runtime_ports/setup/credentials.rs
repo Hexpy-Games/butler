@@ -13,7 +13,7 @@ use butler_gateway::gateway::{
     ProviderKeyVerificationView, ReplacedCredentialView, SavedCredentialView, SavedProviderKey,
 };
 use butler_models::models::{
-    ComputerModel, CredentialError, CredentialList, DeletedCredential, DeviceSshKey,
+    ComputerModels, CredentialError, CredentialList, DeletedCredential, DeviceSshKey,
     ModelCatalogError, ModelConfiguration, ProviderKeyCheckError, ProviderKeySaveError,
 };
 
@@ -105,10 +105,15 @@ pub(super) fn computer_model(
     configuration: &ModelConfiguration,
     credential_id: Option<&str>,
     root: &Path,
-) -> Result<ComputerModel, GatewayApplicationError> {
-    configuration
-        .computer_model(root, credential_id)
-        .map_err(credential_error)
+) -> Result<ComputerModels, GatewayApplicationError> {
+    Ok(ComputerModels {
+        model: configuration
+            .computer_model(root, credential_id)
+            .map_err(credential_error)?,
+        keys: configuration
+            .computer_keys(root)
+            .map_err(credential_error)?,
+    })
 }
 
 pub(super) async fn computer_key(

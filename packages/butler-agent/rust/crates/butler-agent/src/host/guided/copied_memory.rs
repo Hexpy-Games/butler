@@ -40,6 +40,10 @@ pub(in crate::host) fn cognition_port(
 struct CopiedProfile;
 
 impl ProfilePromptPort for CopiedProfile {
+    fn main_settings(&self) -> Option<remote_memory::MainSettings> {
+        remote_memory::copy().map(|copy| copy.settings.clone())
+    }
+
     fn naming_profile<'a>(
         &'a self,
         _: &'a PromptProjectionInput<'a>,

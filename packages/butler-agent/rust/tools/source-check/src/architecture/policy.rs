@@ -37,7 +37,7 @@ pub(super) fn dependencies(domain: &str) -> Option<&'static [&'static str]> {
         "remote_instructions" => &["remote_memory"],
         // Ports that Context assembly requires of Profile and Cognition; their
         // failures relay as BTCC errors.
-        "context_ports" => &["btcc"],
+        "context_ports" => &["btcc", "remote_memory"],
         // butler-models
         "models" => &[],
         "mcp_client" => &["models"],

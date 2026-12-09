@@ -280,7 +280,7 @@ pub trait AppSetupPort: Send + Sync + 'static {
     fn computer_model(
         &self,
         _credential_id: Option<String>,
-    ) -> ApplicationFuture<butler_models::models::ComputerModel> {
+    ) -> ApplicationFuture<butler_models::models::ComputerModels> {
         Box::pin(async { Err(crate::gateway::GatewayApplicationError::internal()) })
     }
     fn computer_key(&self, id: String) -> ApplicationFuture<SecretText>;
