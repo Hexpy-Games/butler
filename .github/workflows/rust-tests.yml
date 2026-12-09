@@ -198,6 +198,7 @@ jobs:
               smoke app-canon-epic-delete-smoke
               smoke composer-model-fallback-smoke
               smoke sidebar-new-chat-smoke
+              smoke app-restored-chat-smoke
               smoke settings-trace-smoke
               smoke browser-wait-handoff-smoke
               smoke app-question-continuation-smoke

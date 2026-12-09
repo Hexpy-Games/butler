@@ -63,6 +63,7 @@
     "app:chats-initiated:smoke": "npm --prefix packages/butler-app/client/ui run build && bun run tests/smoke/app-chats-initiated-smoke.ts",
     "app:chats-bubble:smoke": "npm --prefix packages/butler-app/client/ui run build && bun run tests/smoke/app-chats-bubble-smoke.ts",
     "app:chat-open-cached:smoke": "npm --prefix packages/butler-app/client/ui run build && bun run tests/smoke/app-chat-open-cached-smoke.ts",
+    "app:restored-chat:smoke": "npm --prefix packages/butler-app/client/ui run build && bun run tests/smoke/app-restored-chat-smoke.ts",
     "app:drawer:smoke": "npm --prefix packages/butler-app/client/ui run build && bun run tests/smoke/drawer-file-viewer-smoke.ts",
     "app:file-viewer:smoke": "npm --prefix packages/butler-app/client/ui run build && bun run tests/smoke/app-file-viewer-smoke.ts",
     "app:canon-sidebar:smoke": "npm --prefix packages/butler-app/client/ui run build && bun run tests/smoke/app-canon-sidebar-smoke.ts",
