@@ -64,7 +64,8 @@ export function McpProposal({ proposal, kind, reload }: {
   }
   return <Stack gap="sm" data-test-class="canon-mcp-proposal">
     <Typo.Caption tone="secondary">{copy.proposal} · {actor} · {proposal.summary}</Typo.Caption>
-    <ChangedLineDiff id={`proposal-${proposal.id}`} ariaLabel={copy.proposal} lines={lines} />
+    {proposal.current_body ? <ChangedLineDiff id={`proposal-${proposal.id}`} ariaLabel={copy.proposal} lines={lines} />
+      : <EpicMarkdown epicId="" description={proposal.proposed_body} density="compact" />}
     {actions}
   </Stack>;
 }
