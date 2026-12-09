@@ -1,5 +1,5 @@
 use super::{
-    Computer, HostInput, HttpError, remote_error,
+    Computer, HostInput, HttpError, remote_error, ssh_failure,
     store::{KnownHosts, host_lines},
 };
 use butler_platform::{
@@ -124,11 +124,12 @@ pub(super) async fn run_with_env(
 }
 
 fn spawn_error(error: HookProcessError) -> HttpError {
+    let reason = error.to_string();
     match error {
         HookProcessError::Process(message) if message.contains("(os error 2)") => {
-            remote_error("ssh_client_missing", "OpenSSH is not installed.")
+            ssh_failure("ssh_client_missing", "OpenSSH is not installed.", &reason)
         }
-        _ => remote_error("ssh_unreachable", "Could not reach this computer."),
+        _ => ssh_failure("ssh_unreachable", "Could not reach this computer.", &reason),
     }
 }
 
@@ -197,10 +198,8 @@ pub(super) async fn host_key(
         .iter()
         .any(|message| output.stderr.contains(message))
     {
-        return Err(remote_error(
-            "ssh_unreachable",
-            "Could not reach this computer.",
-        ));
+        let stderr = &output.stderr;
+        return Err(ssh_failure("ssh_unreachable", "Could not reach this computer.", stderr));
     }
     let settings = settings(target, home.as_deref(), cancel.clone()).await?;
     if !new_lines.is_empty()

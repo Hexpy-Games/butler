@@ -316,11 +316,20 @@ fn remote_error(code: &str, message: &str) -> HttpError {
     HttpError::public(422, code, message)
 }
 
+/// An SSH failure answered with `code`; the real reason (ssh stderr or the spawn error) goes to the diagnostic log.
+pub(super) fn ssh_failure(code: &str, message: &str, reason: &str) -> HttpError {
+    let reason = reason.trim();
+    let start = reason.char_indices().rev().nth(511).map_or(0, |(i, _)| i);
+    let reason = &reason[start..];
+    butler_core::diagnostic!("[remote-ssh] {code}: {reason}");
+    remote_error(code, message)
+}
+
 fn connection_error(stderr: &str) -> HttpError {
     if stderr.contains("Host key verification failed") {
         remote_error("host_key_changed", "This computer's host key changed.")
     } else {
-        remote_error("ssh_unreachable", "Could not reach this computer.")
+        ssh_failure("ssh_unreachable", "Could not reach this computer.", stderr)
     }
 }
 

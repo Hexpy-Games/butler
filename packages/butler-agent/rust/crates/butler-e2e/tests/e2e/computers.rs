@@ -254,6 +254,11 @@ async fn computer_add_reports_each_ssh_failure() -> Result<(), HarnessError> {
         .await?;
     assert_eq!(unreachable.status, 422, "{unreachable:?}");
     assert_eq!(unreachable.error_code(), Some("ssh_unreachable"));
+    let logs = s.agent.current_logs().await?;
+    assert!(
+        logs.contains("[remote-ssh] ssh_unreachable") && logs.contains("Connection refused"),
+        "{logs}"
+    );
     let seen = api
         .send(Method::POST, "/computers/host-key", Some(host.clone()), &[])
         .await?;

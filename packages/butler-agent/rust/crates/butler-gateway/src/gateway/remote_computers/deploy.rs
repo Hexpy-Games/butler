@@ -2,7 +2,7 @@
 use super::{
     Computer, HttpError,
     remote_command::{self, Shell},
-    remote_error, ssh,
+    remote_error, ssh, ssh_failure,
     target::SshTarget,
 };
 use butler_platform::{hook_process::HookOutput, launcher::release_platform_for};
@@ -121,7 +121,11 @@ pub(super) fn check_exit(output: &HookOutput) -> Result<(), HttpError> {
         } else if output.stderr.contains("Host key verification failed") {
             remote_error("host_key_changed", "This computer's host key changed.")
         } else {
-            remote_error("ssh_unreachable", "Could not reach this computer.")
+            ssh_failure(
+                "ssh_unreachable",
+                "Could not reach this computer.",
+                &output.stderr,
+            )
         });
     }
     if output.exit_code != Some(0) {
