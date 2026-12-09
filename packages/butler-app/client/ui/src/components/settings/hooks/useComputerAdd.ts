@@ -43,10 +43,11 @@ export function useComputerAdd(onAdded: (computer: Computer, failure?: string) =
         const input = {
           ...target, name: form.name.trim(), folder: form.folder.trim(), model_source: modelSource, environment, environment_text: form.environmentText,
           ...(installingKey ? { password: form.password, managed_key: true } : {}),
-          ...(editing && defaultModel && defaultModel !== editing.default_model ? { default_model: defaultModel } : {}),
         };
         setProgress(editing ? appCopy.settings.security.working : installingKey ? copy.form.installingKey : copy.form.progress.registering);
-        computer = await (editing ? editComputer(editing.id, input) : addComputer(input));
+        computer = await (editing
+          ? editComputer(editing.id, { ...input, ...(defaultModel !== undefined ? { default_model: defaultModel } : {}) })
+          : addComputer(input));
       } finally {
         clearPassword();
       }

@@ -25,6 +25,7 @@ interface ConnectionField {
   autoComplete?: "off";
   inputMode?: "numeric";
 }
+
 interface ComputerAddDialogProps {
   open: boolean;
   mainModel: MainModelKind;
@@ -41,12 +42,11 @@ export function ComputerAddDialog({ open, onOpenChange, onAdded, mainModel, save
   const [form, setForm] = useState(EMPTY_FORM);
   const add = useComputerAdd(onAdded, () => setForm((current) => ({ ...current, password: "" })));
   const [environment, setEnvironment] = useState<ComputerEnvironmentRow[]>([]);
-  const [defaultModel, setDefaultModel] = useState("");
-  const [lastEditing, setLastEditing] = useState<Computer | null>(null);
+  const [{ defaultModel, initialDefault, lastEditing }, setEditState] = useState({ defaultModel: "", initialDefault: "", lastEditing: null as Computer | null });
   useEffect(() => {
     if (open) {
-      setLastEditing(editing ?? null);
-      setDefaultModel(editing?.default_model ?? editing?.applied_model ?? "");
+      const modelAtOpen = editing?.default_model ?? editing?.applied_model ?? "";
+      setEditState({ defaultModel: modelAtOpen, initialDefault: modelAtOpen, lastEditing: editing ?? null });
       setForm(editing ? { ...EMPTY_FORM,
         name: editing.name,
         address: editing.address,
@@ -78,7 +78,7 @@ export function ComputerAddDialog({ open, onOpenChange, onAdded, mainModel, save
           <form id={formId} onSubmit={(event) => {
             event.preventDefault();
             if (add.busy || required || !model.ready) return;
-            void add.submit(form, model.source, environment, editing ?? undefined, defaultModel);
+            void add.submit(form, model.source, environment, editing ?? undefined, defaultModel && defaultModel !== initialDefault ? defaultModel : undefined);
           }}>
             <SettingsFieldScopeProvider>
               <SettingsFieldGroup>
@@ -95,7 +95,7 @@ export function ComputerAddDialog({ open, onOpenChange, onAdded, mainModel, save
                 {!!editing?.models?.length && <SettingsSelect label={appCopy.computers.setup.modelField} controlWidth="full"
                   options={editing.models.map(({ model_ref, display_name }) => ({
                     value: model_ref, label: display_name, icon: <ProviderMark providerId={model_ref.split("/")[0]} besideProviderName />,
-                  }))} value={defaultModel} onChange={setDefaultModel} placeholder={appCopy.computers.setup.none} disabledReason={add.progress} />}
+                  }))} value={defaultModel} onChange={(value) => setEditState({ defaultModel: value, initialDefault, lastEditing })} placeholder={appCopy.computers.setup.none} disabledReason={add.progress} />}
               </SettingsFieldGroup>
             </SettingsFieldScopeProvider>
           </form>

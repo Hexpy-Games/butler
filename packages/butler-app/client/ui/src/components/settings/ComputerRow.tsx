@@ -28,7 +28,11 @@ export function ComputerRow({ computer, status, busy, onSetup, onEdit, onRemove 
         <ListRow icon={<Monitor size="md" />} title={computer.name} description={notice ? `${computer.address} · ${notice}` : computer.address} meta={copy.status[status]} />
       </Stack>
       <ButtonContainer size="sm">
-        {setupLabel && <Button size="sm" variant="outline" onClick={onSetup}>{setupLabel}</Button>}
+        {setupLabel && (
+          <Tooltip label={busy ? working : undefined}>
+            <Button size="sm" variant="outline" disabled={busy} onClick={onSetup}>{setupLabel}</Button>
+          </Tooltip>
+        )}
         <Tooltip label={busy ? working : undefined}>
           <Button size="sm" variant="outline" disabled={busy} onClick={onEdit}>{copy.edit}</Button>
         </Tooltip>
