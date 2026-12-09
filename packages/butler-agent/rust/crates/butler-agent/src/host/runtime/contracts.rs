@@ -55,6 +55,7 @@ pub(crate) struct AgentRuntime {
     pub restart_effect_journal: Arc<butler_turn::btcc::StorageEffectJournal>,
     pub usage_lineage: Arc<butler_runtime::operations::UsageLineage>,
     pub subsessions: Arc<butler_turn::btcc::SubsessionService>,
+    pub external_turns: Arc<butler_turn::btcc::ExternalTurnRegistry>,
     pub work_streams: Arc<WorkStreams>,
     pub skills: Arc<Skills>,
     pub mcp_client: Arc<butler_models::mcp_client::McpClient>,

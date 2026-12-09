@@ -79,6 +79,7 @@ pub(super) async fn dependencies(
         plan_decision_ledger: Arc::new(AppPlanDecisionLedger::new(runtime.project_ledger.clone())),
         work_streams: runtime.work_streams.clone(),
         subsessions: Arc::new(AppSubsessions::new(runtime, settings, data_root, owners)),
+        external_turns: Arc::new(AppExternalTurns(runtime.external_turns.clone())),
         canon: runtime.canon.clone(),
         branch_conversations: Arc::new(AppBranchConversations::new(runtime.conversations.clone())),
         session_title_generator: Arc::new(AppSessionTitleGeneratorAdapter::new(&runtime.models)),
@@ -146,4 +147,41 @@ fn authority_handoff(context: Context<'_>, owners: &AppServerOwners) -> Arc<Auth
         ),
         Arc::new(|| butler_models::models::ModelConfigurationClock::now_iso(&SystemIdentity)),
     ))
+}
+
+struct AppExternalTurns(Arc<butler_turn::btcc::ExternalTurnRegistry>);
+
+impl butler_gateway::gateway::AppExternalTurnPort for AppExternalTurns {
+    fn authorize(&self, turn_id: &str, token: &str) -> bool {
+        self.0.authorize(turn_id, token)
+    }
+
+    fn list(
+        &self,
+        turn_id: String,
+    ) -> butler_gateway::gateway::ApplicationFuture<Vec<butler_turn::btcc::ExternalToolDescriptor>>
+    {
+        let registry = self.0.clone();
+        Box::pin(async move {
+            registry
+                .list(&turn_id)
+                .await
+                .map_err(GatewayApplicationError::internal_from)
+        })
+    }
+
+    fn call(
+        &self,
+        turn_id: String,
+        name: String,
+        arguments: serde_json::Map<String, serde_json::Value>,
+    ) -> butler_gateway::gateway::ApplicationFuture<serde_json::Value> {
+        let registry = self.0.clone();
+        Box::pin(async move {
+            registry
+                .call(&turn_id, name, arguments)
+                .await
+                .map_err(GatewayApplicationError::internal_from)
+        })
+    }
 }

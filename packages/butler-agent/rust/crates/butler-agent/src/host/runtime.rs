@@ -1,5 +1,6 @@
 //! Native process composition. Domain policies stay behind their existing APIs.
 
+mod agent_loop_select;
 mod boundary;
 mod chat_context;
 mod contracts;
@@ -332,12 +333,11 @@ impl AgentRuntime {
             web_access,
             app_endpoint: app_endpoint.clone(),
         };
-        let agent = owners::agent_loop(
-            &models,
-            &repositories,
-            factory,
-            environment.model_route_retry_base_ms,
-        );
+        let external =
+            owners::ExternalLoopDeps::new(&stores.bindings, &paths.data_root, app_endpoint);
+        let external_turns = external.external_turns.clone();
+        let retry_ms = environment.model_route_retry_base_ms;
+        let agent = owners::agent_loop(&models, &repositories, factory, retry_ms, external);
         let conversations = Arc::new(stores.conversations.clone());
         let progress = StorageProgressPublication::new(stores.btcc.clone());
         let (bindings, memory_consumer) = (stores.bindings.clone(), memory_sync.consumer());
@@ -401,6 +401,7 @@ impl AgentRuntime {
             restart_tool_journal,
             restart_effect_journal,
             subsessions,
+            external_turns,
             usage_lineage,
             work_streams,
             skills: skills.clone(),

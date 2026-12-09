@@ -8,6 +8,7 @@ mod continuation;
 /// Model-round, tool and continuation contracts of the loop.
 pub mod contracts;
 mod driver;
+mod external;
 mod guided_policy;
 /// The ports a guided turn is composed of.
 pub mod guided_ports;
@@ -36,6 +37,10 @@ use crate::btcc::BtccCode;
 pub use contracts::{
     AdmittedModelSelection, ButlerContext, EmptyResponsePolicy, ExecutionPolicy, SemanticTurn,
     TrackingMode,
+};
+pub use external::{
+    ExternalAgentLoop, ExternalToolDescriptor, ExternalTurnError, ExternalTurnRegistry,
+    GatewayBaseUrlProvider,
 };
 pub use stream_relay::{AnswerBlocksStreamPort, StreamRelay};
 pub use turn_binding::{BoundGuidedTurn, GuidedTurnFactory, GuidedTurnInputs, GuidedTurnStart};

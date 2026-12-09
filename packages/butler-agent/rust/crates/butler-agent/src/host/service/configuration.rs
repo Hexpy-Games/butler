@@ -71,6 +71,7 @@ impl ServiceConfiguration {
                 | "zai-api"
                 | "opencode-go"
                 | "local"
+                | "agy"
         ) {
             return Err(BtccError::relayed(
                 "provider_adapter_not_registered",

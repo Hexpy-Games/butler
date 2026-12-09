@@ -35,7 +35,8 @@ pub(super) struct ListenerScope {
 
 pub(super) fn api_router(state: Arc<HttpState>, closed: CancellationToken) -> Router {
     super::router::routes()
-        .with_state(state)
+        .with_state(state.clone())
+        .merge(super::turn_mcp::router(state))
         .layer(DefaultBodyLimit::max(MAX_REQUEST_BODY_SIZE))
         .layer(Extension(ListenerScope { closed }))
 }

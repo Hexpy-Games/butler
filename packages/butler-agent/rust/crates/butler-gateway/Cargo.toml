@@ -28,6 +28,7 @@ chrono.workspace = true
 uuid.workspace = true
 regex.workspace = true
 reqwest.workspace = true
+rmcp.workspace = true
 futures-core.workspace = true
 futures-util.workspace = true
 http-body-util.workspace = true
