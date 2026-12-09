@@ -17,7 +17,7 @@ def summarize(lines, output):
             failure_block = True
         if 'panicked' in line:
             panic_context = 21  # Include this line and the next 20 lines under --nocapture.
-        if failure_block or panic_context or re.search(r'test result:|FAILED', line):
+        if failure_block or panic_context or re.search(r'test result:|FAILED|command_file_error', line):
             output.write(line)
         panic_context = max(0, panic_context - 1)
         if 'test result:' in line:

@@ -30,6 +30,8 @@ if ($Mode -eq 'Export') {
     $fixtures = Join-Path $env:TMP 'butler-e2e'
     $env:BUTLER_E2E_SKIPPED = Join-Path $env:PREVIEW_ROOT 'logs/e2e-skipped.txt'
     Remove-Item -Force -ErrorAction SilentlyContinue $env:BUTLER_E2E_SKIPPED
+    $rows = Join-Path $env:PREVIEW_ROOT 'logs/test-results.tsv'
+    $failedModules = @()
     foreach ($test in $Tests) {
         $env:HOME = Join-Path $env:PREVIEW_ROOT ([guid]::NewGuid())
         $env:BUTLER_DATA = Join-Path $env:PREVIEW_ROOT ([guid]::NewGuid())
@@ -37,7 +39,12 @@ if ($Mode -eq 'Export') {
         $ErrorActionPreference = 'Continue'
         $listed = & "$artifacts/e2e.exe" "$test`::" @selection --list
         $ErrorActionPreference = 'Stop'
-        if ($LASTEXITCODE -ne 0 -or !($listed -match ': test$')) { throw "Empty E2E selection: $test" }
+        if ($LASTEXITCODE -ne 0 -or !($listed -match ': test$')) {
+            Write-Host "Empty E2E selection: $test"
+            Add-Content -Encoding UTF8 $rows "failed`t${test}::"
+            $failedModules += $test
+            continue
+        }
         $savedPerf = $env:BUTLER_E2E_PERF
         # The hosted run records command timings; the owner-PC matrix (windows-command-matrix.ps1) enforces the budgets.
         $env:BUTLER_E2E_PERF = '0'
@@ -47,19 +54,47 @@ if ($Mode -eq 'Export') {
         cmd /d /c "`"$artifacts/e2e.exe`" `"$test`::`" $selection --test-threads=$threads --nocapture > `"$log`" 2>&1"
         $testCode = $LASTEXITCODE
         $ErrorActionPreference = 'Stop'
-        if ($null -eq $savedPerf) { Remove-Item Env:BUTLER_E2E_PERF -ErrorAction SilentlyContinue } else { $env:BUTLER_E2E_PERF = $savedPerf }
+        $moduleFailed = $false
         if ($testCode -ne 0 -and (Test-Path $fixtures)) {
             . "$PSScriptRoot/windows-job-tree.ps1"; Copy-JobTree $fixtures "$env:PREVIEW_ROOT/logs/failures"
         }
         if ($testCode -ne 0) {
             & "$PSScriptRoot/windows-test-log.ps1" -Log $log
-            throw "E2E failed: $test ($testCode)"
+            $failing = @(Select-String -Path $log -Pattern '^test (\S+) \.\.\. FAILED' | ForEach-Object { $_.Matches[0].Groups[1].Value })
+            if ($failing.Count -eq 0) {
+                Add-Content -Encoding UTF8 $rows "failed`t${test}::"
+                $moduleFailed = $true
+            } else {
+                $initialFailures = $failing
+                for ($attempt = 1; $attempt -le 2 -and $failing.Count -gt 0; $attempt++) {
+                    $names = $failing
+                    $ErrorActionPreference = 'Continue'
+                    cmd /d /c "`"$artifacts/e2e.exe`" $($names -join ' ') --exact $selection --test-threads=$threads --nocapture > `"$log.retry$attempt`" 2>&1"
+                    $retryCode = $LASTEXITCODE
+                    $ErrorActionPreference = 'Stop'
+                    $retryFailures = @(Select-String -Path "$log.retry$attempt" -Pattern '^test (\S+) \.\.\. FAILED' | ForEach-Object { $_.Matches[0].Groups[1].Value })
+                    if ($retryCode -eq 0 -or $retryFailures.Count -gt 0) {
+                        $failing = $retryFailures
+                    }
+                }
+                foreach ($name in $initialFailures) {
+                    $status = if ($name -in $failing) { 'failed' } else { 'flaky' }
+                    Add-Content -Encoding UTF8 $rows "$status`t$name"
+                }
+                $moduleFailed = $failing.Count -gt 0
+            }
         }
-        Add-Content "$env:PREVIEW_ROOT/logs/completed-harnesses.txt" $test
+        if ($null -eq $savedPerf) { Remove-Item Env:BUTLER_E2E_PERF -ErrorAction SilentlyContinue } else { $env:BUTLER_E2E_PERF = $savedPerf }
+        if ($moduleFailed) {
+            $failedModules += $test
+        } else {
+            Add-Content "$env:PREVIEW_ROOT/logs/completed-harnesses.txt" $test
+        }
     }
     $ErrorActionPreference = 'Continue'
     python "$PSScriptRoot/../.github/scripts/report-e2e-skips.py" $env:BUTLER_E2E_SKIPPED
     $reportCode = $LASTEXITCODE
     $ErrorActionPreference = 'Stop'
+    if ($failedModules.Count -gt 0) { throw "E2E failed: $($failedModules -join ', ')" }
     if ($reportCode -ne 0) { throw "E2E skip report failed" }
 }

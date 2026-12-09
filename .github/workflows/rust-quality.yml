@@ -24,7 +24,7 @@ permissions:
 
 concurrency:
   group: ${{ startsWith(github.ref, 'refs/heads/release/') && format('integration-{0}', github.ref) || github.event_name == 'workflow_dispatch' && format('rust-quality-dispatch-{0}', github.run_id) || contains(fromJSON('["labeled", "unlabeled", "edited"]'), github.event.action) && format('rust-quality-metadata-{0}', github.head_ref || github.ref_name) || format('rust-quality-{0}', github.head_ref || github.ref_name) }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' || startsWith(github.ref, 'refs/heads/release/') }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
   CARGO_TERM_COLOR: always
@@ -180,6 +180,11 @@ jobs:
           filterset: binary(=e2e) and test(/^canon_online::/)
           restore-embedding-model: "false"
           run-systemd: "false"
+      - if: always()
+        uses: ./.github/actions/test-report
+        with:
+          name: linux-canon-online
+          log: ${{ runner.temp }}/e2e-stub.log
       - if: always()
         uses: ./.github/actions/assert-home-untouched
 
@@ -552,6 +557,18 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - name: Download test results
+        if: always() && !contains(fromJSON('["labeled", "unlabeled", "edited"]'), github.event.action)
+        uses: actions/download-artifact@v4
+        with:
+          pattern: test-results-*
+          path: ${{ runner.temp }}/test-results
+      - name: Summarize test failures
+        if: always() && !contains(fromJSON('["labeled", "unlabeled", "edited"]'), github.event.action)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        working-directory: ${{ github.workspace }}
+        run: python3 .github/scripts/isolated.py python3 .github/scripts/ci-test-report.py summary "$RUNNER_TEMP/test-results"
       - name: Publish successful inputs
         if: always() && needs.changes.result == 'success'
         uses: ./.github/actions/ci-input-receipt

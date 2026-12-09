@@ -1,0 +1,27 @@
+name: Test report
+description: Upload this job's failed and flaky tests for the run's failure table.
+inputs:
+  name:
+    description: Unique artifact suffix within the run
+    required: true
+  log:
+    description: nextest output to parse (optional)
+    default: ''
+  rows:
+    description: TSV of status<TAB>test rows written by the job (optional; default derived from name)
+    default: ''
+runs:
+  using: composite
+  steps:
+    - if: inputs.log != ''
+      shell: bash
+      env:
+        LOG: ${{ inputs.log }}
+        ROWS: ${{ inputs.rows || format('{0}/test-results/{1}.tsv', runner.temp, inputs.name) }}
+      run: python3 "$GITHUB_WORKSPACE/.github/scripts/isolated.py" python3 "$GITHUB_WORKSPACE/.github/scripts/ci-test-report.py" nextest "$LOG" "$ROWS"
+    - uses: actions/upload-artifact@v4
+      with:
+        name: test-results-${{ inputs.name }}
+        path: ${{ inputs.rows || format('{0}/test-results/{1}.tsv', runner.temp, inputs.name) }}
+        if-no-files-found: ignore
+        retention-days: 7

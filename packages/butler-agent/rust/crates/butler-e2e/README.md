@@ -65,7 +65,8 @@ in the instance record.
 
 The agent binds port 0 and the harness reads its published instance endpoint;
 subsequent restarts keep that port. Readiness failures include the last 16 KiB
-of agent stdout/stderr. The readiness deadline remains 90 seconds.
+of agent stdout/stderr, plus every `command_file_error` line (up to 100 per log).
+The readiness deadline remains 90 seconds.
 
 | Variable | Meaning |
 |----------|---------|

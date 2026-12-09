@@ -37,7 +37,7 @@ defaults:
     working-directory: packages/butler-agent/rust
 concurrency:
   group: windows-preview-${{ github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' || startsWith(github.ref, 'refs/heads/release/') }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
   changes:
     uses: ./.github/workflows/ci-changes.yml
@@ -678,6 +678,11 @@ jobs:
         run: |
           ../../../deploy/windows-e2e-artifacts.ps1 -Mode Run -Tests $env:SELECTED_HARNESSES.Split(',')
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - if: always()
+        uses: ./.github/actions/test-report
+        with:
+          name: windows-hosted-${{ matrix.shard }}
+          rows: ${{ runner.temp }}/windows-verify/logs/test-results.tsv
       - name: Keep harness completion evidence
         if: always()
         uses: actions/upload-artifact@v4
@@ -716,6 +721,18 @@ jobs:
         working-directory: .
     steps:
       - uses: actions/checkout@v4
+      - name: Download test results
+        if: always()
+        uses: actions/download-artifact@v4
+        with:
+          pattern: test-results-*
+          path: ${{ runner.temp }}/test-results
+      - name: Summarize test failures
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        working-directory: ${{ github.workspace }}
+        run: python3 .github/scripts/isolated.py python3 .github/scripts/ci-test-report.py summary "$RUNNER_TEMP/test-results"
       - name: Require selected preview checks
         env:
           RESULTS: ${{ toJSON(needs) }}
