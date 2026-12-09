@@ -100,6 +100,10 @@ pub struct EpicSummary {
     pub updated_at: i64,
 }
 
+#[expect(
+    clippy::trivially_copy_pass_by_ref,
+    reason = "serde skip_serializing_if borrows its field"
+)]
 fn is_zero(count: &u32) -> bool {
     *count == 0
 }
