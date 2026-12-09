@@ -50,6 +50,7 @@ jobs:
 
       - name: Look for an exact-commit release Agent
         id: reuse
+        if: startsWith(github.ref, 'refs/tags/v')
         env:
           GH_TOKEN: ${{ github.token }}
           # rust-agent-setup's macOS release recipe; part of the provenance identity.

@@ -27,8 +27,11 @@ def check():
     found = {path: find(path).group(1) for path in MANIFESTS}
     found[f'{ELECTRON}/package-lock.json'] = lock['version']
     found[f'{ELECTRON}/package-lock.json packages[""]'] = lock['packages']['']['version']
-    for index, match in enumerate(LOCKED.finditer((ROOT / 'bun.lock').read_text())):
-        found[f'bun.lock workspace {index}'] = match.group(2)
+    locked = LOCKED.findall((ROOT / 'bun.lock').read_text())
+    if len(locked) != 2:
+        raise SystemExit(f'bun.lock: expected 2 workspace versions (electron, progress-projection), found {len(locked)}; update LOCKED in version.py')
+    for index, (_, value) in enumerate(locked):
+        found[f'bun.lock workspace {index}'] = value
     bad = [f'{path}: {value}' for path, value in found.items() if value != want]
     if bad:
         print(f'VERSION is {want}, but: ' + '; '.join(bad))
