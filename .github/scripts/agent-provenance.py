@@ -7,11 +7,29 @@ compiler and flags must also match. A miss builds normally; corruption fails.
 import hashlib
 import json
 import os
+import re
 from pathlib import Path
 import subprocess
 import shutil
 import sys
 import tempfile
+import tomllib
+
+# semver.org's grammar, which semver::Version::parse in butler-agent-cli/build.rs implements.
+SEMVER = re.compile(r'(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)'
+                    r'(-(0|[1-9][0-9]*|[0-9]*[A-Za-z-][0-9A-Za-z-]*)(\.(0|[1-9][0-9]*|[0-9]*[A-Za-z-][0-9A-Za-z-]*))*)?'
+                    r'(\+[0-9A-Za-z-]+(\.[0-9A-Za-z-]+)*)?')
+AGENT_MANIFEST = Path(__file__).resolve().parents[2] / 'packages/butler-agent/rust/crates/butler-agent-cli/Cargo.toml'
+
+
+def expected_version(ref):
+    """The version build.rs embeds for a build ref; workflows build release/<v> as v<v>."""
+    if ref.startswith('release/'):
+        ref = 'v' + ref.removeprefix('release/')
+    version = ref.removeprefix('v')
+    if SEMVER.fullmatch(version):
+        return version
+    return tomllib.loads(AGENT_MANIFEST.read_text())['package']['version'] + '-dev'
 
 
 def output(*args):
@@ -120,8 +138,8 @@ def reuse(directory, expected):
 
 
 if __name__ == '__main__':
-    command, directory, platform, mode, profile, version = sys.argv[1:]
-    expected = identity(platform, mode, profile, version)
+    command, directory, platform, mode, profile, ref = sys.argv[1:]
+    expected = identity(platform, mode, profile, expected_version(ref))
     if command == 'record':
         record(Path(directory), expected)
     elif command == 'reuse':
