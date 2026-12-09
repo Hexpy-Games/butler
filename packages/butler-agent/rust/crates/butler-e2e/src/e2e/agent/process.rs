@@ -164,13 +164,34 @@ pub(super) fn log_tail(path: &Path) -> String {
     read().unwrap_or_else(|error| format!("agent log unavailable: {error}"))
 }
 
-/// The last 16 KiB of every agent start's log, on stderr.
+/// Command file errors and the last 16 KiB of every agent start's log, on stderr.
 pub(super) fn print_failure_logs(dir: &Path, starts: u32) {
     use std::io::Write;
     let mut stderr = std::io::stderr().lock();
     for start in 1..=starts {
         let path = dir.join(format!("agent-{start}.log"));
         // Diagnostics must never cause a second panic during unwinding.
+        if let Ok(bytes) = std::fs::read(&path) {
+            let log = String::from_utf8_lossy(&bytes);
+            let mut errors = log
+                .lines()
+                .filter(|line| line.contains("command_file_error"))
+                .peekable();
+            if errors.peek().is_some() {
+                let _ = writeln!(
+                    stderr,
+                    "\n--- {} (command_file_error lines) ---",
+                    path.display()
+                );
+                for line in errors.by_ref().take(100) {
+                    let _ = writeln!(stderr, "{line}");
+                }
+                let remaining = errors.count();
+                if remaining > 0 {
+                    let _ = writeln!(stderr, "... {remaining} more");
+                }
+            }
+        }
         let _ = writeln!(
             stderr,
             "\n--- {} (last 16 KiB) ---\n{}",

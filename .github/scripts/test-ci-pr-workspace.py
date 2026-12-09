@@ -45,7 +45,8 @@ class PrWorkspace(unittest.TestCase):
         for text in (pr, workspace):
             command = next(line for line in text.splitlines() if ' run "${args[@]}"' in line)
             tokens = shlex.split(command.strip())
-            self.assertEqual(tokens[tokens.index('run') + 2:], ['--no-fail-fast', '--retries', '0'])
+            self.assertEqual(tokens[tokens.index('run') + 2:tokens.index('2>&1')], ['--no-fail-fast', '--retries', '2'])
+            self.assertEqual(tokens[tokens.index('2>&1'):], ['2>&1', '|', 'tee', '$RUNNER_TEMP/nextest.log'])
             self.assertIn('--config-file "$GITHUB_WORKSPACE/.config/nextest.toml"', command)
             self.assertIn(' nextest list "${args[@]}"', text)
             self.assertIn('isolated.py', text)

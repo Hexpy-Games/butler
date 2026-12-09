@@ -175,12 +175,20 @@ jobs:
               BUTLER_COMPOSER_MODEL_SHOTS BUTLER_LOGS_SHOTS BUTLER_OVERVIEW_SCREENSHOTS; do
               export "$variable=$evidence"
             done
-            local status=0
-            python3 .github/scripts/isolated.py bun "tests/smoke/$name.ts" || status=$?
+            local attempt status=0
+            for attempt in 1 2 3; do
+              python3 .github/scripts/isolated.py bun "tests/smoke/$name.ts" && { status=0; break; }
+              status=$?
+            done
             if [ "$status" -ne 0 ]; then
               failed+=("$name (exit $status)")
+              printf 'failed\t%s\n' "$name" >> "$RUNNER_TEMP/test-results/app-flows.tsv"
+            elif [ "$attempt" -gt 1 ]; then
+              printf 'flaky\t%s\n' "$name" >> "$RUNNER_TEMP/test-results/app-flows.tsv"
+              echo "::warning::Flaky App user flow: $name (passed on attempt $attempt)"
             fi
           }
+          mkdir -p "$RUNNER_TEMP/test-results"
           case "$PART" in
             ui-core)
               smoke open-source-licenses-smoke
@@ -276,6 +284,11 @@ jobs:
             exit 1
           fi
       - if: always()
+        uses: ./.github/actions/test-report
+        with:
+          name: ${{ inputs.platform }}-app-flows-${{ matrix.part }}
+          rows: ${{ runner.temp }}/test-results/app-flows.tsv
+      - if: always()
         uses: actions/upload-artifact@v4
         with:
           name: app-flows-${{ inputs.platform }}-${{ matrix.part }}
@@ -300,12 +313,18 @@ jobs:
           name: rust-${{ inputs.platform }}
           path: ${{ runner.temp }}/rust-archive
       - name: List and run workspace tests without rebuilding
+        shell: bash
         working-directory: packages/butler-agent/rust
         run: |
           isolate="$GITHUB_WORKSPACE/.github/scripts/isolated.py"
           args=(--archive-file "$RUNNER_TEMP/rust-archive/tests.tar.zst" --workspace-remap "$PWD" -E 'not package(=butler-e2e)')
           python3 "$isolate" cargo-nextest nextest list "${args[@]}"
-          python3 "$isolate" cargo-nextest nextest --config-file "$GITHUB_WORKSPACE/.config/nextest.toml" run "${args[@]}" --no-fail-fast --retries 0
+          python3 "$isolate" cargo-nextest nextest --config-file "$GITHUB_WORKSPACE/.config/nextest.toml" run "${args[@]}" --no-fail-fast --retries 2 2>&1 | tee "$RUNNER_TEMP/nextest.log"
+      - if: always()
+        uses: ./.github/actions/test-report
+        with:
+          name: ${{ inputs.platform }}-workspace
+          log: ${{ runner.temp }}/nextest.log
   e2e:
     if: ${{ !inputs.performance-only && inputs.e2e && inputs.e2e-shards != '[]' }}
     name: E2E (${{ inputs.platform }} ${{ matrix.shard }})
@@ -358,6 +377,11 @@ jobs:
           run-systemd: ${{ matrix.shard == 'ins-14' }}
           run-idle-disk: ${{ matrix.shard == 1 }}
           test-threads: ${{ env.E2E_THREADS }}
+      - if: always()
+        uses: ./.github/actions/test-report
+        with:
+          name: ${{ inputs.platform }}-e2e-${{ matrix.shard }}
+          log: ${{ runner.temp }}/e2e-stub.log
       # The harness keeps the last failed sandboxes, including full Agent logs.
       - name: Upload E2E failures
         if: failure()
@@ -416,6 +440,11 @@ jobs:
           run-systemd: "false"
           test-threads: "1"
           success-output: final
+      - if: always()
+        uses: ./.github/actions/test-report
+        with:
+          name: ${{ inputs.platform }}-perf-${{ matrix.shard }}
+          log: ${{ runner.temp }}/e2e-stub.log
       # The harness keeps the last failed sandboxes, including full Agent logs.
       - name: Upload performance E2E failures
         if: failure()

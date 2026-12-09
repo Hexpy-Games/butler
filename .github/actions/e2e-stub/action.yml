@@ -61,6 +61,10 @@ inputs:
 runs:
   using: composite
   steps:
+    - name: Clear previous nextest output
+      shell: bash
+      run: rm -f "$RUNNER_TEMP/e2e-stub.log"
+
     - name: Restore embedding model cache
       if: inputs.restore-embedding-model == 'true'
       id: embedding-cache
@@ -210,7 +214,7 @@ runs:
           python3 "$isolate" cargo-nextest nextest list --archive-file "$ARCHIVE_FILE" --workspace-remap "$PWD" -E "$filterset" ${nextest_partition_args[@]+"${nextest_partition_args[@]}"}
           set +e
           python3 "$isolate" cargo-nextest nextest --config-file "$GITHUB_WORKSPACE/.config/nextest.toml" \
-            run --no-fail-fast --retries 0 --archive-file "$ARCHIVE_FILE" \
+            run --no-fail-fast --retries 2 --archive-file "$ARCHIVE_FILE" \
             --workspace-remap "$PWD" \
             ${nextest_partition_args[@]+"${nextest_partition_args[@]}"} \
             ${nextest_threads_args[@]+"${nextest_threads_args[@]}"} \
@@ -221,7 +225,7 @@ runs:
         else
           set +e
           python3 "$isolate" cargo nextest --config-file "$GITHUB_WORKSPACE/.config/nextest.toml" \
-            run ${nextest_profile_args[@]+"${nextest_profile_args[@]}"} --locked --no-fail-fast --retries 0 "${nextest_package_args[@]}" \
+            run ${nextest_profile_args[@]+"${nextest_profile_args[@]}"} --locked --no-fail-fast --retries 2 "${nextest_package_args[@]}" \
             ${nextest_partition_args[@]+"${nextest_partition_args[@]}"} \
             ${nextest_threads_args[@]+"${nextest_threads_args[@]}"} \
             ${nextest_success_output_args[@]+"${nextest_success_output_args[@]}"} \

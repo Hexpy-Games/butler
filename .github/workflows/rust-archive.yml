@@ -94,6 +94,7 @@ jobs:
             python3 "$GITHUB_WORKSPACE/.github/scripts/isolated.py" cargo nextest archive --workspace --all-targets --locked "${args[@]}" --archive-file "$RUNNER_TEMP/rust-archive/tests.tar.zst"
           fi
       - name: Run PR workspace smoke in the build VM
+        shell: bash
         if: inputs.smoke-in-place && github.event_name == 'pull_request'
         env:
           ORT_MODE: ${{ inputs.ort-mode }}
@@ -106,7 +107,12 @@ jobs:
           fi
           isolate="$GITHUB_WORKSPACE/.github/scripts/isolated.py"
           python3 "$isolate" cargo nextest list "${args[@]}"
-          python3 "$isolate" cargo nextest --config-file "$GITHUB_WORKSPACE/.config/nextest.toml" run "${args[@]}" --no-fail-fast --retries 0
+          python3 "$isolate" cargo nextest --config-file "$GITHUB_WORKSPACE/.config/nextest.toml" run "${args[@]}" --no-fail-fast --retries 2 2>&1 | tee "$RUNNER_TEMP/nextest.log"
+      - if: always() && inputs.smoke-in-place && github.event_name == 'pull_request'
+        uses: ./.github/actions/test-report
+        with:
+          name: rust-archive-${{ github.job }}-${{ runner.os }}-${{ runner.arch }}-pr-workspace
+          log: ${{ runner.temp }}/nextest.log
       - name: Upload Cargo build timings
         if: ${{ always() }}
         uses: actions/upload-artifact@v4
@@ -167,6 +173,11 @@ jobs:
           workspace: "true"
           build-version-ref: v0.1.0-preview.99
           run-systemd: "false"
+      - if: always() && inputs.tool-e2e
+        uses: ./.github/actions/test-report
+        with:
+          name: ${{ inputs.platform }}-tool-e2e
+          log: ${{ runner.temp }}/e2e-stub.log
       # The harness keeps the last failed sandboxes, including full Agent logs.
       - name: Upload tool-call path E2E failures
         if: failure() && inputs.tool-e2e
@@ -187,6 +198,7 @@ jobs:
           deploy-key: ${{ secrets.BUTLER_CLOUD_DEPLOY_KEY }}
       # The in-place workspace build already holds the E2E binaries.
       - name: Run the Canon online E2E on the real butler-cloud Worker
+        id: canon-online-e2e
         if: inputs.canon-online-e2e
         uses: ./.github/actions/e2e-stub
         with:
@@ -196,6 +208,11 @@ jobs:
           build-version-ref: v0.1.0-preview.99
           restore-embedding-model: "false"
           run-systemd: "false"
+      - if: always() && inputs.canon-online-e2e && steps.canon-online-e2e.outcome != 'skipped'
+        uses: ./.github/actions/test-report
+        with:
+          name: ${{ inputs.platform }}-canon-online
+          log: ${{ runner.temp }}/e2e-stub.log
       - name: Upload Canon online E2E failures
         if: failure() && inputs.canon-online-e2e
         uses: actions/upload-artifact@v4

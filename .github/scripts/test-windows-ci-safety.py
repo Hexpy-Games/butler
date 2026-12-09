@@ -59,12 +59,13 @@ class WindowsSafety(command_coverage.WindowsCommandCoverage):
         logged_sources.append(source)
         self.assertNotIn('Tee-Object', source)
         self.assert_raw_log_command(source, 'exit $testCode')
-        for filename in ['windows-e2e-artifacts.ps1', 'windows-basic-capabilities.ps1']:
+        for filename, action in [('windows-e2e-artifacts.ps1', '$failing = '),
+                                 ('windows-basic-capabilities.ps1', 'throw ')]:
             source = (repository / 'deploy' / filename).read_text()
             logged_sources.append(source)
             self.assertNotIn('Tee-Object', source)
-            self.assert_raw_log_command(source, 'throw ')
-        self.assertEqual(sum(source.count('cmd /d ') for source in logged_sources), 10)
+            self.assert_raw_log_command(source, action)
+        self.assertEqual(sum(source.count('cmd /d ') for source in logged_sources), 11)
         release = (repository / '.github/workflows/release.yml').read_text()
         self.assertIn('path: ${{ runner.temp }}/windows-basic-capabilities.log', release)
         wrapper = (repository / 'deploy/windows-test-log.ps1').read_text()
