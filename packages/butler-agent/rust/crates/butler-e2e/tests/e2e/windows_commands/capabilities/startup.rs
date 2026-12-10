@@ -21,7 +21,7 @@ async fn history_cold_startup_with_and_without_indexes() -> Result<(), HarnessEr
         .await?;
     // The shared App seed includes pending retention. Settle it before testing
     // cold starts; the exact retained-event assertion remains unchanged.
-    crate::app_retention::wait_retention_settled(&s).await;
+    crate::app_retention::seed::wait_retention_settled(&s).await;
     let mut ordinary = Duration::ZERO;
     for missing_indexes in [false, true] {
         s.agent.terminate().await?;

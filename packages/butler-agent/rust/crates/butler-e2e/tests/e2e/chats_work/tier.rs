@@ -57,7 +57,7 @@ async fn changed_parent(mode: &str) -> Result<(), HarnessError> {
         let cards = s.gw.approval_requests("general").await?;
         if !cards.is_empty() {
             assert_eq!(cards[0]["approval"]["operation"]["command"], stub::MUTATION);
-            crate::access_tiers::approve(&s, "general", "deny", None).await?;
+            crate::access_tiers::authority::approve(&s, "general", "deny", None).await?;
             break;
         }
         assert!(Instant::now() < deadline, "child command did not ask");

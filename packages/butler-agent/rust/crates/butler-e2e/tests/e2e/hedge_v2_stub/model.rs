@@ -89,7 +89,7 @@ async fn reply(
     };
     (
         [("content-type", "text/event-stream")],
-        crate::token_cache::wire(&item),
+        crate::token_cache_support::wire(&item),
     )
         .into_response()
 }

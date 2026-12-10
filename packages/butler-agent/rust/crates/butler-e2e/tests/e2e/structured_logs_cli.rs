@@ -79,7 +79,7 @@ async fn logs_cli_rows_survive_close_and_index_rebuild() -> Result<(), HarnessEr
         .data_folder_token()
         .start()
         .await?;
-    super::super::outbound_http::logging(&s, "detailed").await?;
+    crate::outbound_http_support::logging(&s, "detailed").await?;
     let mut paths = Vec::new();
     let mut expected = Vec::new();
     for command in ["status", "devices", "status"] {
@@ -154,7 +154,7 @@ async fn logs_agent_retains_recent_and_prunes_old_cli_segments() -> Result<(), H
         .data_folder_token()
         .start()
         .await?;
-    super::super::outbound_http::logging(&s, "detailed").await?;
+    crate::outbound_http_support::logging(&s, "detailed").await?;
     let paths = cli(&s, "status")?;
     let source = paths
         .iter()

@@ -5,6 +5,7 @@
     clippy::panic,
     reason = "E2E assertions"
 )]
+use crate::memory_scripts::{candidate, responder, task, update};
 use butler_e2e::e2e::{
     HarnessError,
     cassette::{Cassette, ResponseRecord},
@@ -18,72 +19,6 @@ mod readiness;
 mod settings;
 mod validation;
 
-pub(super) fn task(request: &Value) -> Value {
-    let text = request["input"]
-        .as_str()
-        .or_else(|| request["input"][0]["content"][0]["text"].as_str())
-        .unwrap_or("");
-    serde_json::from_str(text).unwrap_or(Value::Null)
-}
-fn update(id: &Value, ids: &[Value]) -> Value {
-    json!({"pattern_id":id,"title":"Morning research","intent":"Prepare a morning report",
-        "window":{"days":["mon","tue","wed","thu","fri"],"start":"07:30","end":"08:30"},"evidence_ids":ids})
-}
-fn candidate(id: &Value) -> Value {
-    json!({"pattern_id":id,"kind":"schedule","lens":"productivity","topic":"Morning report","message":"I noticed you look for a morning report. Want me to prepare it?","title":"Prepare your morning report", "action":{"title":"Morning report",
-        "prompt":"Research and summarize the latest information.","schedule":{"type":"weekdays","time":"07:25"}}})
-}
-pub(super) fn review(request: &Value) -> Option<ResponseRecord> {
-    let t = task(request);
-    if !t["task"].as_str()?.ends_with("_review") {
-        return None;
-    }
-    let reviews: Vec<_> = t["candidates"]
-        .as_array()?
-        .iter()
-        .map(|c| json!({"id":c["id"],"keep":true,"reason":"Useful."}))
-        .collect();
-    Some(title_response(&json!({"reviews":reviews}).to_string()))
-}
-pub(super) fn responder(request: &Value) -> Option<ResponseRecord> {
-    let task = task(request);
-    if let Some(reply) = review(request) {
-        return Some(reply);
-    }
-    let content = match task["task"].as_str() {
-        Some("pattern_extraction") => {
-            let ids: Vec<_> = task["events"]
-                .as_array()?
-                .iter()
-                .map(|e| e["id"].clone())
-                .collect();
-            let removed = task["removed"][0]["id"].clone();
-            let existing = task["patterns"][0]["id"].clone();
-            let first = if removed.is_null() { existing } else { removed };
-            let (a, b): (Vec<_>, Vec<_>) =
-                ids.into_iter().enumerate().partition(|(i, _)| i % 2 == 0);
-            json!({"updates":[update(&first, &a.into_iter().map(|(_, id)|id).collect::<Vec<_>>()),
-                update(&Value::Null, &b.into_iter().map(|(_, id)|id).collect::<Vec<_>>())]})
-        }
-        Some("pattern_proposal") => {
-            let ids: Vec<_> = if task["removed"][0]["id"].is_string() {
-                vec![task["removed"][0]["id"].clone()]
-            } else {
-                task["patterns"]
-                    .as_array()?
-                    .iter()
-                    .map(|p| p["id"].clone())
-                    .collect()
-            };
-            json!({"candidates":ids.iter().map(candidate).collect::<Vec<_>>()})
-        }
-        _ => {
-            return super::briefing_effort::briefing(request)
-                .or_else(|| Some(title_response(r#"{"candidates":[]}"#)));
-        }
-    };
-    Some(title_response(&format!("```json\n{content}\n```")))
-}
 pub(super) async fn setup(id: &str) -> Result<Scenario, HarnessError> {
     let mut cassette = Cassette::load("TOOL-01")?;
     cassette.exchanges.clear();

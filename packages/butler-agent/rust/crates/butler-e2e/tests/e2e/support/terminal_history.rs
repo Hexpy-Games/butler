@@ -1,4 +1,5 @@
 //! Terminal BTCC history must not be visited by idle admission or delivery polls.
+#![allow(dead_code, reason = "shared by several E2E test binaries")]
 const BTCC_PAYLOAD_BYTES: [usize; 7] = [16, 18, 20, 22, 18, 20, 22];
 use butler_e2e::e2e::HarnessError;
 use rusqlite::{Connection, params};

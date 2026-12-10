@@ -1,5 +1,6 @@
 //! Direct calls leave catalog value constraints to their handlers.
 #![allow(clippy::unwrap_used, clippy::expect_used, reason = "test assertions")]
+use crate::tools_direct_args_support::call;
 use butler_e2e::e2e::{
     HarnessError,
     fake_servers::{ChatBehavior, FakeServer, LocalCapabilities},
@@ -7,11 +8,6 @@ use butler_e2e::e2e::{
     scenario::Scenario,
 };
 use serde_json::{Value, json};
-
-pub(super) fn call(id: &str, name: &str, args: &Value) -> Value {
-    json!({"role":"assistant","content":null,"tool_calls":[{"id":id,"type":"function",
-        "function":{"name":name,"arguments":args.to_string()}}]})
-}
 
 /// A local-model chat whose model replies with `script`, in order.
 async fn local(id: &str, script: Vec<Value>) -> Result<(FakeServer, Scenario), HarnessError> {
@@ -25,8 +21,8 @@ async fn local(id: &str, script: Vec<Value>) -> Result<(FakeServer, Scenario), H
         ..Default::default()
     })
     .await?;
-    let s = super::setup_local_models::with_local_server(id, &server).await?;
-    super::setup_local_models::use_local_model(&s, &server.base_url).await?;
+    let s = crate::setup_local_models_support::with_local_server(id, &server).await?;
+    crate::setup_local_models_support::use_local_model(&s, &server.base_url).await?;
     Ok((server, s))
 }
 

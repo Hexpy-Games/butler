@@ -13,7 +13,8 @@ use butler_e2e::e2e::{
 use serde_json::Value;
 use std::time::{Duration, Instant};
 
-use super::briefing_effort::{briefing, briefing_task, general_briefing};
+use super::briefing_effort::general_briefing;
+use crate::memory_scripts::{briefing, briefing_task};
 
 const NOW: &str = "2026-10-02T04:01:00.000Z";
 
@@ -345,7 +346,7 @@ async fn briefing_shutdown_keeps_published_targets_when_resuming_phase() -> Resu
         s.provider()?
             .requests()
             .iter()
-            .filter(|request| super::memory_patterns::task(request)["task"]
+            .filter(|request| crate::memory_scripts::task(request)["task"]
                 == "general_new_chat_briefing")
             .count(),
         1

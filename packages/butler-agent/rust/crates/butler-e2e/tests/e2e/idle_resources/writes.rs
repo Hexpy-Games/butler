@@ -1,4 +1,5 @@
 //! Keep read connections open so data_version observes commits during idle.
+#![allow(dead_code, reason = "shared by several E2E test binaries")]
 use butler_e2e::e2e::HarnessError;
 use notify::{RecommendedWatcher, RecursiveMode, Watcher};
 use rusqlite::{Connection, OpenFlags};

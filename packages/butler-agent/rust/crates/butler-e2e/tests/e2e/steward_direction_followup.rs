@@ -8,7 +8,7 @@
 )]
 use super::steward_direction_finish::{started, steer};
 use super::steward_interrupted_queue::{count, db, request_text};
-use super::steward_presentation::{self, stub};
+use super::steward_presentation::stub;
 use butler_e2e::e2e::{HarnessError, scenario::Scenario};
 use serde_json::{Value, json};
 use std::{
@@ -261,7 +261,7 @@ async fn read_prior_delegation_mid_turn_keeps_the_packet_context() -> Result<(),
     script.release.notify_one();
     script.read_prior_after_close.store(true, Ordering::SeqCst);
     let s = started("STEWARD-PRIOR-MID-TURN", &url, &script).await?;
-    steward_presentation::wait_result(&s).await?;
+    crate::steward_presentation_support::wait_result(&s).await?;
     let output = script
         .requests
         .lock()

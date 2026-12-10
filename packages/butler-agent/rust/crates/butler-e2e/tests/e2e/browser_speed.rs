@@ -160,7 +160,7 @@ async fn serve_host(
     let state = Arc::new(std::sync::Mutex::new(Pages::default()));
     let mut calls = Vec::new();
     loop {
-        let frame = super::browser_delegation::next_frame(&mut stream, &mut buffer).await?;
+        let frame = crate::browser_delegation_support::next_frame(&mut stream, &mut buffer).await?;
         match frame["op"].as_str().unwrap() {
             "use.started" | "use.ended" => continue,
             "use.finished" => break,

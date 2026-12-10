@@ -5,6 +5,7 @@
     clippy::panic,
     reason = "test assertions"
 )]
+use crate::outbound_http_support::{http_calls, logging};
 use butler_e2e::e2e::{
     HarnessError,
     fake_servers::{ChatBehavior, FakeServer},
@@ -17,8 +18,8 @@ async fn log_http_provider_turn_has_context_and_no_external_traceparent() -> Res
 {
     butler_e2e::gate!();
     let server = FakeServer::local_models(ChatBehavior::default()).await?;
-    let s = super::setup_local_models::with_local_server("LOG-HTTP-01", &server).await?;
-    super::setup_local_models::use_local_model(&s, &server.base_url).await?;
+    let s = crate::setup_local_models_support::with_local_server("LOG-HTTP-01", &server).await?;
+    crate::setup_local_models_support::use_local_model(&s, &server.base_url).await?;
     s.gw.patch("/settings", json!({"diagnostics_enabled":true}))
         .await?;
     let configured =
@@ -73,23 +74,6 @@ async fn log_http_provider_turn_has_context_and_no_external_traceparent() -> Res
     s.finish().await
 }
 
-pub(super) async fn logging(
-    s: &butler_e2e::e2e::scenario::Scenario,
-    level: &str,
-) -> Result<(), HarnessError> {
-    s.gw.patch("/settings", json!({"diagnostics_enabled":true}))
-        .await?;
-    let reply =
-        s.gw.send(
-            reqwest::Method::PUT,
-            "/logs/config",
-            Some(json!({"level":level,"category_levels":{}}).to_string()),
-        )
-        .await?;
-    assert_eq!(reply.status, 200);
-    Ok(())
-}
-
 #[tokio::test]
 async fn log_http_background_title_and_memory_have_purposes() -> Result<(), HarnessError> {
     butler_e2e::gate!();
@@ -123,8 +107,8 @@ async fn log_http_background_title_and_memory_have_purposes() -> Result<(), Harn
 async fn log_http_full_body_is_retrievable_through_gateway() -> Result<(), HarnessError> {
     butler_e2e::gate!();
     let server = FakeServer::local_models(ChatBehavior::default()).await?;
-    let s = super::setup_local_models::with_local_server("LOG-HTTP-04", &server).await?;
-    super::setup_local_models::use_local_model(&s, &server.base_url).await?;
+    let s = crate::setup_local_models_support::with_local_server("LOG-HTTP-04", &server).await?;
+    crate::setup_local_models_support::use_local_model(&s, &server.base_url).await?;
     logging(&s, "full").await?;
     let accepted =
         s.gw.say("general", &"Complete log payload. ".repeat(700))
@@ -172,27 +156,3 @@ async fn log_http_full_body_is_retrievable_through_gateway() -> Result<(), Harne
 
 mod bypasses;
 mod cli;
-
-/// Match recorded completions to an independent fixture's wire-call counter.
-pub(super) async fn http_calls(
-    s: &butler_e2e::e2e::scenario::Scenario,
-    endpoint: &str,
-) -> Result<Vec<serde_json::Value>, HarnessError> {
-    let endpoint = url::Url::parse(endpoint).unwrap();
-    let reply = s.gw.get("/logs?category=http.client&limit=1000").await?;
-    Ok(reply.data()["rows"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .filter(|row| {
-            row["event"] == "http.request"
-                && row["attrs"]["port"].as_u64() == endpoint.port_or_known_default().map(u64::from)
-                && (endpoint.path() == "/"
-                    || row["attrs"]["path"]
-                        .as_str()
-                        .and_then(|p| p.split('?').next())
-                        == Some(endpoint.path()))
-        })
-        .cloned()
-        .collect())
-}

@@ -50,7 +50,8 @@ async fn url_images_avif_svg_external_refs_and_signed_delivery() -> Result<(), H
     let host = Host(tokio::spawn(async move {
         let mut buffer = String::new();
         loop {
-            let Ok(frame) = super::browser_delegation::next_frame(&mut stream, &mut buffer).await
+            let Ok(frame) =
+                crate::browser_delegation_support::next_frame(&mut stream, &mut buffer).await
             else {
                 return;
             };

@@ -1,4 +1,5 @@
 //! Fixed empty generation for service startup and idle scenarios.
+#![allow(dead_code, reason = "shared by several E2E test binaries")]
 #![allow(clippy::unwrap_used, reason = "test fixture setup")]
 use butler_e2e::e2e::HarnessError;
 use butler_platform::sqlite;
@@ -9,7 +10,9 @@ pub(super) mod idle_activity;
 mod parked;
 #[path = "memory_fixture/settlement.rs"]
 mod settlement;
+#[allow(unused_imports, reason = "shared by several E2E test binaries")]
 pub(super) use parked::wait_parked;
+#[allow(unused_imports, reason = "shared by several E2E test binaries")]
 pub(super) use settlement::settle;
 
 pub(super) fn initialize_empty(data: &std::path::Path) -> Result<PathBuf, HarnessError> {

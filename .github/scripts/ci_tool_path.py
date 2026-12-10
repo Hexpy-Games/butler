@@ -44,7 +44,7 @@ def runs(event, paths):
 
 
 def filterset():
-    return 'binary(=e2e) and test(/^(' + '|'.join(E2E) + ')::/)'
+    return 'package(=butler-e2e) and binary(/^e2e_/) and test(/^(' + '|'.join(E2E) + ')::/)'
 
 
 if __name__ == '__main__':

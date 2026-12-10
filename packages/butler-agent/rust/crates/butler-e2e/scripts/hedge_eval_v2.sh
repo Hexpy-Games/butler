@@ -52,7 +52,7 @@ PY
     isolated "$eval_root/main" "$eval_root/target-main" cargo build -j 8 -p butler-agent -p butler-platform --bin butler-agent --bin butler-sandbox --features butler-platform/test-support,butler-agent/e2e-fixtures
     isolated "$branch_root" "$eval_root/target-branch" cargo build -j 8 -p butler-agent -p butler-platform --bin butler-agent --bin butler-sandbox --features butler-platform/test-support,butler-agent/e2e-fixtures
     export BUTLER_E2E_BROWSER_CACHE="$eval_root/chromium"
-    isolated "$branch_root" "$eval_root/target-branch" env BUTLER_E2E_TIER=stub BUTLER_E2E_BIN="$eval_root/target-branch/debug/butler-agent" cargo test -j 8 -p butler-e2e --test e2e prewarm_shared_chromium -- --ignored --test-threads=1
+    isolated "$branch_root" "$eval_root/target-branch" env BUTLER_E2E_TIER=stub BUTLER_E2E_BIN="$eval_root/target-branch/debug/butler-agent" cargo test -j 8 -p butler-e2e --no-fail-fast --test 'e2e_*' prewarm_shared_chromium -- --ignored --test-threads=1
     isolated "$eval_root/main" "$eval_root/target-main" cargo check -j 8 -p butler-e2e --tests
 }
 
@@ -72,7 +72,7 @@ run() {
             for side in main branch; do
                 root="$branch_root"
                 [[ $side == branch ]] || root="$eval_root/main"
-                isolated "$root" "$eval_root/target-$side" env BUTLER_E2E_BIN="$eval_root/target-$side/debug/butler-agent" BUTLER_E2E_HEDGE_SIDE="$side" BUTLER_E2E_HEDGE_CASES="$case" BUTLER_E2E_HEDGE_ROUND="$round" BUTLER_E2E_HEDGE_OUT="$eval_root/$side.jsonl" cargo test -j 8 -p butler-e2e --test e2e live::hedge_v2::live_12_hedge_v2 -- --ignored --exact --test-threads=1
+                isolated "$root" "$eval_root/target-$side" env BUTLER_E2E_BIN="$eval_root/target-$side/debug/butler-agent" BUTLER_E2E_HEDGE_SIDE="$side" BUTLER_E2E_HEDGE_CASES="$case" BUTLER_E2E_HEDGE_ROUND="$round" BUTLER_E2E_HEDGE_OUT="$eval_root/$side.jsonl" cargo test -j 8 -p butler-e2e --no-fail-fast --test 'e2e_*' live::hedge_v2::live_12_hedge_v2 -- --ignored --exact --test-threads=1
             done
         done
     done

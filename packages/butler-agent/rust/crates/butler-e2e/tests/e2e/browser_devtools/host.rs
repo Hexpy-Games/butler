@@ -176,7 +176,7 @@ impl Host {
             let mut buffer = String::new();
             loop {
                 let Ok(frame) =
-                    super::super::browser_delegation::next_frame(&mut stream, &mut buffer).await
+                    crate::browser_delegation_support::next_frame(&mut stream, &mut buffer).await
                 else {
                     return;
                 };

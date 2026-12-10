@@ -127,7 +127,7 @@ async fn result_ids_and_found_pages_survive_approval_resumes() -> Result<(), Har
         assert!(!read.to_string().contains("authority_request"), "{read}");
     }
     assert!(outputs[10].to_string().contains("authority_request_denied"));
-    crate::access_tiers::assert_counts(&s, &turn, 3, 0)?;
+    crate::access_tiers::authority::assert_counts(&s, &turn, 3, 0)?;
     s.finish().await
 }
 

@@ -1,5 +1,6 @@
 //! A scripted public page and a signed-in account page on the real host
 //! stream: each ref resolves to fixed facts, as the App executor reports them.
+#![allow(dead_code, reason = "shared by several E2E test binaries")]
 use butler_e2e::e2e::{
     HarnessError, cassette::Cassette, scenario::Scenario, security::AdminClient,
 };
@@ -52,7 +53,7 @@ impl Host {
             let mut buffer = String::new();
             loop {
                 let Ok(frame) =
-                    super::super::browser_delegation::next_frame(&mut stream, &mut buffer).await
+                    crate::browser_delegation_support::next_frame(&mut stream, &mut buffer).await
                 else {
                     return;
                 };

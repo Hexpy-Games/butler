@@ -162,7 +162,7 @@ async fn approval_fallback_with_helper(
     let folder = setup.sandbox.home.join("project");
     std::fs::create_dir_all(&folder)?;
     let mut s = setup.start().await?;
-    let chat = super::project_workspace::bind_project(&mut s, &folder).await?;
+    let chat = crate::project_workspace::stub::bind_project(&mut s, &folder).await?;
     let project = folder.join("작업 Project");
     let prompt = "Create the project output.";
     script

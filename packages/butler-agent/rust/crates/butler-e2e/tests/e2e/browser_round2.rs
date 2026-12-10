@@ -135,7 +135,7 @@ async fn serve_host(
         "../../fixtures/browser-route/observation.jpg"
     ));
     loop {
-        let frame = super::browser_delegation::next_frame(&mut stream, &mut buffer).await?;
+        let frame = crate::browser_delegation_support::next_frame(&mut stream, &mut buffer).await?;
         let op = frame["op"].as_str().unwrap().to_owned();
         match op.as_str() {
             "use.started" | "use.ended" => continue,

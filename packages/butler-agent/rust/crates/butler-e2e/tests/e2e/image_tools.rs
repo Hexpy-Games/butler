@@ -6,7 +6,10 @@ mod edits;
 mod flows;
 mod providers;
 mod transport;
-use super::access_tiers::{approve, delivered, paused, stub};
+use crate::access_tiers::{
+    authority::{approve, delivered, paused},
+    stub,
+};
 use butler_e2e::e2e::{
     HarnessError,
     cassette::Cassette,

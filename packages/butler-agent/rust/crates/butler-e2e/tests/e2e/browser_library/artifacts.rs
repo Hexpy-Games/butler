@@ -1,6 +1,6 @@
 //! Artifact kinds share a listing, with server-side type and session filters across pages.
-use super::super::gateway_pairing::support::helpers::{admin, browser, issue};
 use super::{page, pages::all};
+use crate::gateway_pairing_helpers::{admin, browser, issue};
 use butler_e2e::e2e::{HarnessError, agent::ADMIN_HEADER, scenario::Setup};
 use serde_json::{Value, json};
 use std::{io::Cursor, path::Path};

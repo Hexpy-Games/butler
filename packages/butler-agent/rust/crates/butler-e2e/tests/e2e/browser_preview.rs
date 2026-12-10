@@ -5,38 +5,14 @@
     clippy::panic,
     reason = "test assertions"
 )]
+use crate::browser_preview_support::{call, port};
 use butler_e2e::e2e::{HarnessError, scenario::Setup, security::AdminClient};
-use reqwest::Method;
 use serde_json::{Value, json};
 use std::time::{Duration, Instant};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
 mod failures;
 
-pub(super) fn port() -> u16 {
-    std::net::TcpListener::bind("127.0.0.1:0")
-        .unwrap()
-        .local_addr()
-        .unwrap()
-        .port()
-}
-pub(super) async fn call(
-    admin: &AdminClient,
-    session: &str,
-    op: &str,
-    args: Value,
-) -> Result<Value, HarnessError> {
-    let response = admin
-        .send(
-            Method::POST,
-            "/internal/browser/calls",
-            Some(json!({"op":op,"session":session,"args":args})),
-            &[],
-        )
-        .await?;
-    assert_eq!(response.status, 200);
-    Ok(response.body)
-}
 async fn websocket(origin: &str, cookie: &str) -> String {
     let url = reqwest::Url::parse(origin).unwrap();
     let authority = format!("127.0.0.1:{}", url.port().unwrap());

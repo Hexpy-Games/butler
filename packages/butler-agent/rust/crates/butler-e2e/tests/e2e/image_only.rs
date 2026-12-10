@@ -30,7 +30,7 @@ async fn image_only_is_delivered_with_persisted_image_and_provider_image()
         .start()
         .await?;
     let live = LiveEvents::subscribe(&s.gw, 0).await?;
-    super::outbound_http::logging(&s, "full").await?;
+    crate::outbound_http_support::logging(&s, "full").await?;
     let png = proof::upload_png();
     let upload =
         s.gw.upload("number.png", "image/png", &png, Some("general"))

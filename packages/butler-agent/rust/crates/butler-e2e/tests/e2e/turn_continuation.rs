@@ -84,7 +84,7 @@ async fn checkpoint_open_disposition_and_progress_continue_until_work_is_done()
     );
     s.finish().await?;
     server.abort();
-    super::steward_presentation::unfinished_disposition_recovers_in_child().await?;
+    crate::steward_presentation_support::unfinished_disposition_recovers_in_child().await?;
     Ok(())
 }
 #[tokio::test]
@@ -256,7 +256,7 @@ async fn approval_resume_preserves_actor_feedback_counts() -> Result<(), Harness
         .await?;
     assert_eq!(turn_state(&paused), "waiting_for_form");
     assert_eq!(script.requests.lock().unwrap().len(), 2);
-    let before = super::tool_steps::stored_steps(&s.sandbox.data, &id)?;
+    let before = crate::tool_steps_support::stored_steps(&s.sandbox.data, &id)?;
     assert_eq!(before.len(), 1);
     assert_eq!(before[0].status, None);
     let cards = s.gw.approval_requests("general").await?;
@@ -272,7 +272,7 @@ async fn approval_resume_preserves_actor_feedback_counts() -> Result<(), Harness
         s.gw.wait_terminal("general", &id, Duration::from_secs(20))
             .await?;
     assert_eq!(turn_state(&done), "delivered");
-    let after = super::tool_steps::stored_steps(&s.sandbox.data, &id)?;
+    let after = crate::tool_steps_support::stored_steps(&s.sandbox.data, &id)?;
     assert_eq!(after.len(), 1);
     assert_eq!(
         (&after[0].call_id, after[0].ord),
