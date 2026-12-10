@@ -153,7 +153,7 @@ async fn setup_09_sign_in_completes_with_the_flows_pkce() -> Result<(), HarnessE
     );
     assert!(token.seen().is_empty(), "reads contacted the authority");
     assert!(!s.sandbox.data.join("auth/chatgpt-host.json").exists());
-    super::outbound_http::logging(&s, "full").await?;
+    crate::outbound_http_support::logging(&s, "full").await?;
 
     let flow = start(&s.gw, json!({})).await?;
     let port = port(&flow);
@@ -224,9 +224,11 @@ async fn setup_09_sign_in_completes_with_the_flows_pkce() -> Result<(), HarnessE
         assert!(!http_logs.text.contains(secret));
     }
 
-    let rows =
-        super::outbound_http::http_calls(&s, &format!("{}/api/accounts/oauth/token", token.issuer))
-            .await?;
+    let rows = crate::outbound_http_support::http_calls(
+        &s,
+        &format!("{}/api/accounts/oauth/token", token.issuer),
+    )
+    .await?;
     assert_eq!(rows.len(), 1);
     for row in &rows {
         assert_eq!(row["attrs"]["purpose"], "oauth");

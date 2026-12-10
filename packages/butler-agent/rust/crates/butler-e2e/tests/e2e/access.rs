@@ -138,7 +138,7 @@ async fn acc_02_memory_save_proceeds_without_approval_in_ask_first() -> Result<(
     }
     // The rule file is written when the capture commits, which may follow delivery.
     let receipt: Value = serde_json::from_str(&output)?;
-    super::memory_wiring_more::support::committed(&s.sandbox.data, &receipt).await;
+    crate::memory_rules_support::committed(&s.sandbox.data, &receipt).await;
     let rules = s.sandbox.data.join("cognition/memory/rules");
     let mut found = false;
     for entry in std::fs::read_dir(rules)? {

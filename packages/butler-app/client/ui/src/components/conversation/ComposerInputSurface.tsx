@@ -7,6 +7,7 @@ import { ComposerCardExpandedBody } from "@/butler-ds";
 import { ComposerAttachments } from "./ComposerAttachments";
 import { ComposerFileInput } from "./ComposerFileInput";
 import { ComposerTextArea } from "./ComposerTextArea";
+import type { useComposerComputers } from "./hooks/useComposerComputers";
 import { ComposerToolbar } from "./ComposerToolbar";
 import type { ComposerPlanDecision } from "./useComposerPlanDecision";
 import { ComposerPlanDecisionSurface } from "./ComposerPlanDecisionSurface";
@@ -17,11 +18,13 @@ import { ComposerDecisionAttachment } from "./ComposerDecisionAttachment";
 import type { ComposerAuthorityDecision } from "./useComposerAuthorityDecision";
 
 export function ComposerInputSurface({
+  location,
   fileInputRef,
   onFiles,
   planDecision,
   authorityDecision,
 }: {
+  location: ReturnType<typeof useComposerComputers>;
   fileInputRef: RefObject<HTMLInputElement | null>;
   onFiles: (files: FileList | null) => void;
   planDecision?: ComposerPlanDecision;
@@ -57,7 +60,7 @@ export function ComposerInputSurface({
         <ComposerTextArea placeholder={placeholder} />
         <ComposerAttachments />
       </ComposerCardExpandedBody>
-      <ComposerToolbar computerRemoved={computerRemoved} />
+      <ComposerToolbar location={location} computerRemoved={computerRemoved} />
       <ComposerFileInput inputRef={fileInputRef} onFiles={onFiles} />
     </>
   );

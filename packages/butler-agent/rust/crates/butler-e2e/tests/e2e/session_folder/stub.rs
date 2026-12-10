@@ -97,7 +97,7 @@ async fn reply(
     let item: Value = serde_json::from_str(&item.to_string().replace("{{WORK}}", &work)).unwrap();
     (
         [("content-type", "text/event-stream")],
-        super::super::token_cache::wire(&item),
+        crate::token_cache_support::wire(&item),
     )
         .into_response()
 }

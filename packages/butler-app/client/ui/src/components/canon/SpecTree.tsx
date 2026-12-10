@@ -1,22 +1,42 @@
 import { useEffect, useRef, useState } from "react";
-import { getCanonSpec, type CanonSpecDetail } from "@/app/canonApi.ts";
+import { getCanonSpec, type CanonMcpProposal, type CanonSpecDetail } from "@/app/canonApi.ts";
 import type { SpecNode } from "@/app/canonApi.ts";
 import { appCopy } from "@/app/copy.ts";
 import type { ReactNode } from "react";
 import { Box, DisclosureRow, Notice, Section, Skeleton, Stack, Typo } from "@/butler-ds";
 import { EpicMarkdown } from "./EpicMarkdown.tsx";
+import { McpProposal } from "./EpicMcpProposals.tsx";
 import { CriteriaProgress } from "./CriteriaProgress.tsx";
 import { CriterionRow } from "./CriterionRow.tsx";
 import type { CriteriaCount } from "@/app/canonApi.ts";
-export function SpecTree({ nodes, criteria, onRefresh, compact = false }: { nodes: SpecNode[]; criteria?: CriteriaCount | null; onRefresh: () => Promise<void>; compact?: boolean }) {
+export function SpecTree({ nodes, criteria, onRefresh, compact = false, proposals }: {
+  nodes: SpecNode[]; criteria?: CriteriaCount | null; onRefresh: () => Promise<void>; compact?: boolean;
+  proposals: CanonMcpProposal[];
+}) {
+  const nodeIds = collectSpecIds(nodes);
   return <Section data-test-class="canon-spec-tree" title={criteria ? undefined : compact ? <Typo.Caption tone="secondary" weight="medium">{appCopy.canon.specs}</Typo.Caption> : appCopy.canon.specs} gap="sm">
     <CriteriaProgress criteria={criteria} label={appCopy.canon.specs} />
-    {nodes.length ? nodes.map(node => <SpecNodeRow key={node.node_id} node={node} onRefresh={onRefresh} />) : <Typo.Caption tone="secondary">{appCopy.canon.noSpecs}</Typo.Caption>}
+    {nodes.map(node => <SpecNodeRow key={node.node_id} node={node} proposals={proposals} onRefresh={onRefresh} />)}
+    {proposals.filter(proposal => proposal.spec_id === null).map(proposal =>
+      <McpProposal key={proposal.id} proposal={proposal} kind="new" reload={onRefresh} />)}
+    {proposals.filter(proposal => proposal.spec_id !== null && !nodeIds.has(proposal.spec_id)).map(proposal =>
+      <McpProposal key={proposal.id} proposal={proposal} kind="change" reload={onRefresh} />)}
+    {nodes.length === 0 && proposals.length === 0 && <Typo.Caption tone="secondary">{appCopy.canon.noSpecs}</Typo.Caption>}
   </Section>;
 }
-function SpecNodeRow({ node, onRefresh }: { node: SpecNode; onRefresh: () => Promise<void> }) {
+function collectSpecIds(nodes: SpecNode[], ids = new Set<string>()): Set<string> {
+  for (const node of nodes) {
+    ids.add(node.node_id);
+    collectSpecIds(node.children, ids);
+  }
+  return ids;
+}
+function SpecNodeRow({ node, proposals, onRefresh }: {
+  node: SpecNode; proposals: CanonMcpProposal[]; onRefresh: () => Promise<void>;
+}) {
   const [open, setOpen] = useState(true);
-  const hasChildren = typeof node.active_revision === "number" || node.children.length > 0 || node.criteria.length > 0;
+  const changes = proposals.filter(proposal => proposal.spec_id === node.node_id);
+  const hasChildren = changes.length > 0 || typeof node.active_revision === "number" || node.children.length > 0 || node.criteria.length > 0;
   const parts = new Map<string, SpecNode["criteria"]>();
   for (const criterion of node.criteria) {
     const group = parts.get(criterion.part_id) ?? [];
@@ -24,9 +44,10 @@ function SpecNodeRow({ node, onRefresh }: { node: SpecNode; onRefresh: () => Pro
   }
   return <DisclosureRow title={node.concern_id} surface="plain" open={open} onToggle={() => setOpen(!open)}>
     {hasChildren ? <TreeChildren>
+      {changes.map(proposal => <McpProposal key={proposal.id} proposal={proposal} kind="change" reload={onRefresh} />)}
       {typeof node.active_revision === "number" ? <SpecBody nodeId={node.node_id} revision={node.active_revision} /> : null}
       {[...parts].map(([part, criteria]) => <SpecPart key={part} part={part} criteria={criteria} node={node} onRefresh={onRefresh} />)}
-      {node.children.map(child => <SpecNodeRow key={child.node_id} node={child} onRefresh={onRefresh} />)}
+      {node.children.map(child => <SpecNodeRow key={child.node_id} node={child} proposals={proposals} onRefresh={onRefresh} />)}
     </TreeChildren> : undefined}
   </DisclosureRow>;
 }

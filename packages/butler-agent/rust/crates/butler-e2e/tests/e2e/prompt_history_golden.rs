@@ -272,7 +272,7 @@ fn loaded_sections(
             !sections.contains_key(&id),
             "turn {turn_id} references multiple revisions for {id}"
         );
-        let loaded = super::super::agent_context::loaded_excerpt(&id, &content, &prompt);
+        let loaded = crate::agent_context_support::loaded_excerpt(&id, &content, &prompt);
         if id == "runtime-system-contract" {
             assert!(
                 loaded.contains(&format!(

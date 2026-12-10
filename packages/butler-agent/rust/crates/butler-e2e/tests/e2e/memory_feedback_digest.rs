@@ -9,7 +9,8 @@ use serde_json::json;
 use crate::memory_feedback::{
     feedback, json as read_json, lines, seed_work, stage1_reply, stage2_reply,
 };
-use crate::memory_patterns::{run, setup, task};
+use crate::memory_patterns::{run, setup};
+use crate::memory_scripts::task;
 
 #[tokio::test]
 async fn night_that_activates_a_lesson_announces_it_once() -> Result<(), HarnessError> {

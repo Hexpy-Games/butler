@@ -158,14 +158,14 @@ const ONCE: &str =
     "I noticed your recipes are spread across chats. Want me to gather them into one drawer group?";
 const WORK: &str = "Gather the recipes from our chats into one drawer group.";
 fn once_responder(request: &Value) -> Option<ResponseRecord> {
-    if patterns::task(request)["task"] == "pattern_proposal" {
+    if crate::memory_scripts::task(request)["task"] == "pattern_proposal" {
         return Some(title_response(
             &json!({"candidates":[{"lens":"productivity","kind":"once","topic":"Recipes","message":ONCE,
             "title":"Gather recipes","action":{"title":"Recipe group","prompt":WORK}}]})
             .to_string(),
         ));
     }
-    patterns::responder(request)
+    crate::memory_scripts::responder(request)
 }
 #[tokio::test]
 async fn once_suggestion_runs_in_chat_and_later_turns_read_it() -> Result<(), HarnessError> {
@@ -249,9 +249,9 @@ async fn check_in_routes_keep_known_chats_and_fall_back_to_general() -> Result<(
     patterns::seed(&s, 0, 8)?;
     patterns::enable(&s).await?;
     s.provider()?.set_chat_responder(|request| {
-        let task = patterns::task(request);
+        let task = crate::memory_scripts::task(request);
         if task["task"] != "pattern_proposal" {
-            return patterns::responder(request);
+            return crate::memory_scripts::responder(request);
         }
         let garden = task["context"]["conversations"].as_array()?.iter()
             .find(|chat| chat["title"] == "Garden log")?;

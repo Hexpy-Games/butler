@@ -1,5 +1,6 @@
 use std::path::{Path, PathBuf};
 
+use butler_turn::remote_memory::MainSettings;
 use butler_turn::workspace::StoredSessionBinding;
 use serde_json::{Map, Value};
 
@@ -33,6 +34,47 @@ pub(super) fn read_config(data_root: &Path) -> ContextResult<Value> {
         return Ok(Value::Object(Map::new()));
     };
     Ok(serde_json::from_str(&text).unwrap_or_else(|_| Value::Object(Map::new())))
+}
+
+pub(super) fn prompt_config(data_root: &Path, main: Option<&MainSettings>) -> ContextResult<Value> {
+    let mut config = read_config(data_root)?;
+    if let Some(main) = main {
+        for (name, value) in [
+            ("responseLanguage", &main.response_language),
+            ("language", &main.interface_language),
+        ] {
+            if let Some(value) = value {
+                if !config["user"].is_object() {
+                    config["user"] = Value::Object(Map::new());
+                }
+                config["user"][name] = Value::String(value.clone());
+            }
+        }
+    }
+    Ok(config)
+}
+
+pub(super) fn prompt_persona(
+    data_root: &Path,
+    main: Option<&MainSettings>,
+) -> ContextResult<Option<String>> {
+    if let Some(text) = main.and_then(|main| main.persona.clone()) {
+        return Ok(Some(text));
+    }
+    active_persona(data_root)
+}
+
+pub(super) fn prompt_eol(
+    paths: &PromptPaths,
+    main: Option<&MainSettings>,
+) -> ContextResult<Option<String>> {
+    if let Some(text) = main.and_then(|main| main.eol.clone()) {
+        return Ok(Some(text));
+    }
+    match read_text_if_exists(&paths.data_root.join("eol.md"))? {
+        Some(content) => Ok(Some(content)),
+        None => read_text_if_exists(&resource_path(paths, &["eol.md"])),
+    }
 }
 
 pub(super) async fn build_rules_section(

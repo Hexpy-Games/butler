@@ -149,7 +149,7 @@ async fn project(
     let parent = setup.sandbox.home.join("proj");
     std::fs::create_dir_all(&parent)?;
     let mut s = setup.start().await?;
-    let chat = super::project_workspace::bind_project(&mut s, &parent).await?;
+    let chat = crate::project_workspace::stub::bind_project(&mut s, &parent).await?;
     let project = parent.join("작업 Project");
     std::fs::create_dir_all(project.join("sub"))?;
     std::fs::write(project.join("a.txt"), "origin-marker\n")?;

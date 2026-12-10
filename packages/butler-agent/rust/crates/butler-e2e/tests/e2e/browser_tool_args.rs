@@ -48,8 +48,8 @@ pub(super) async fn run(messages: Vec<Value>) -> Result<(Vec<Value>, Vec<Value>)
         ..Default::default()
     })
     .await?;
-    let s = super::setup_local_models::with_local_server("BROWSER-ARGS", &server).await?;
-    super::setup_local_models::use_local_model(&s, &server.base_url).await?;
+    let s = crate::setup_local_models_support::with_local_server("BROWSER-ARGS", &server).await?;
+    crate::setup_local_models_support::use_local_model(&s, &server.base_url).await?;
     s.patch_settings(
         json!({"browser":{"browsing_agent":"off"}}),
         "direct browser tools",
@@ -159,7 +159,7 @@ async fn serve_host(
     let mut observations = 0;
     let mut page = "Page text";
     loop {
-        let frame = super::browser_delegation::next_frame(&mut stream, &mut buffer).await?;
+        let frame = crate::browser_delegation_support::next_frame(&mut stream, &mut buffer).await?;
         let op = frame["op"].as_str().unwrap();
         match op {
             "use.started" | "use.ended" => continue,
@@ -474,8 +474,8 @@ async fn valid_free_form_wrappers_reach_mcp_intact() -> Result<(), HarnessError>
     })
     .await?;
     let mcp = FakeServer::mcp_http().await?;
-    let s = super::setup_local_models::with_local_server("FREE-FORM-ARGS", &model).await?;
-    super::setup_local_models::use_local_model(&s, &model.base_url).await?;
+    let s = crate::setup_local_models_support::with_local_server("FREE-FORM-ARGS", &model).await?;
+    crate::setup_local_models_support::use_local_model(&s, &model.base_url).await?;
     let added =
         s.gw.post(
             "/mcp-servers",
@@ -484,7 +484,9 @@ async fn valid_free_form_wrappers_reach_mcp_intact() -> Result<(), HarnessError>
         )
         .await?;
     assert_eq!(added.status, 201, "{}", added.text);
-    assert!(super::mcp::healthy(&super::mcp::probe(&s).await?));
+    assert!(crate::mcp_support::healthy(
+        &crate::mcp_support::probe(&s).await?
+    ));
     s.turn("general", "Echo the supplied objects.").await?;
     let received: Vec<Value> = mcp
         .seen()

@@ -103,12 +103,12 @@ pub use computer_environment::{
 pub use configuration::chatgpt;
 pub use configuration::sealed;
 pub use configuration::{
-    ComputerModel, CredentialError, CredentialFileSummary, CredentialList, CredentialListItem,
-    CredentialMigrationFailure, CredentialMigrationReport, CredentialStoreError,
-    CredentialStorePolicy, CredentialStoreView, DeletedCredential, DeviceSshKey, FileOverride,
-    SecretBackend, SecretStoreFacts, SecretStoreMode, StoreReason, credential_file_summary,
-    credential_store_policy, fallback_file, reset_secret_keys, vault_legacy_items,
-    vault_uses_system_store,
+    ComputerKey, ComputerModel, ComputerModels, CredentialError, CredentialFileSummary,
+    CredentialList, CredentialListItem, CredentialMigrationFailure, CredentialMigrationReport,
+    CredentialStoreError, CredentialStorePolicy, CredentialStoreView, DeletedCredential,
+    DeviceSshKey, FileOverride, SecretBackend, SecretStoreFacts, SecretStoreMode, StoreReason,
+    credential_file_summary, credential_store_policy, fallback_file, reset_secret_keys,
+    vault_legacy_items, vault_uses_system_store,
 };
 pub use configuration::{
     DiscoveredLocalModel, HostedModelMutation, ImageModelError, ImageModelSelection,

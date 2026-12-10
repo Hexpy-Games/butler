@@ -15,7 +15,7 @@
     "packages/butler-agent/rust/crates/butler-canon/Cargo.toml": "37eb547c51c81345639c597ba40595bf2875176d856e6ed14d9db525d4f85a6f",
     "packages/butler-agent/rust/crates/butler-core/Cargo.toml": "8980355c6fd1165999243382e2529b44c8e1f4a734b7dfe3b11d6840a87b0b9e",
     "packages/butler-agent/rust/crates/butler-core/src/js_date/parse/LICENSE.txt": "a0af5aa0d38e4c35e56c8e42a43a4b1e462619a26332e43249bb0772ad06a3e2",
-    "packages/butler-agent/rust/crates/butler-e2e/Cargo.toml": "6bf922df4e2984a9d1f90507615a6fbaf8207da2a2644f0731c6d81f68ec9bcb",
+    "packages/butler-agent/rust/crates/butler-e2e/Cargo.toml": "ff2e09e669a1f6198bedb97a52d1ebeea3a62650b98fb7343f2e48911b10cf26",
     "packages/butler-agent/rust/crates/butler-gateway/Cargo.toml": "19830da1f1e992f0fe2bfd0c5d5657fd426e310d7364d1a87e16fe0e40618423",
     "packages/butler-agent/rust/crates/butler-ledger/Cargo.toml": "ccc46a2a8bb225eebcdf7858d73f5bddd3742ea57477e0208ca3c16464815b54",
     "packages/butler-agent/rust/crates/butler-log/Cargo.toml": "0f3523ba15e21a586f5c9d8bd883dce4100c7d1e7f95c0064da9af990c20f0bc",

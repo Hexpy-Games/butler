@@ -166,18 +166,12 @@ Release branches are `release/X.Y.Z` or `release/X.Y.Z-preview.N`. New features 
 
 A release is a `vX.Y.Z` (or `vX.Y.Z-preview.N`) tag on a proven commit of `release/<v>`.
 
-1. Set the new version in these files:
-   - `VERSION`: the bundled agent version, also shown in the manual
-   - `package.json`
-   - `packages/butler-app/client/electron/package.json`: the app version
-   - `packages/butler-progress-projection/package.json`
-   - `packages/butler-agent/rust/crates/butler-agent-cli/Cargo.toml`
-2. Refresh the lockfiles: `bun install`, `npm --prefix packages/butler-app/client/electron install`, and `cargo update --workspace` in `packages/butler-agent/rust`.
-3. Write the release notes in `.github/releases/vX.Y.Z.md`. Preview tags (`vX.Y.Z-preview.N`) use `.github/releases/vX.Y.Z-preview.md`. Every macOS release, preview or stable, is signed, notarized and stapled.
-4. Merge the notes/version changes into main, then cut `release/<v>` from `origin/main` (hotfixes may start from the last tag). The push starts integration and derives both test-build versions from the release branch.
-5. The owner installs the Mac and Windows test builds while integration runs. Fix failures through `fix/<v>-<slug>` PRs into the candidate. Do not rerun passing jobs with unchanged inputs or retry flaky tests to get green; search existing issues first and link an open issue.
-6. After complete integration proof and real-machine approval, the coordinator tags that exact SHA `v<v>`. Previews have standing approval; stable tags require the owner's explicit confirmation. `release.yml` blocks builds until every integration workflow gate, including live E2E on that SHA, is green directly or through matching integration receipts.
-7. The tag builds all release platforms and publishes only after the assets and checksums exist. Dispatch `post-release-verify.yml` with the previous tag as baseline, then merge the release branch back to main as a merge commit. For a stable tag the run reports the Windows App as not verified, because only the Microsoft Store ships it.
+1. Set the version with `python3 .github/scripts/version.py set X.Y.Z` (the base version; previews share it). This is the only way to bump: it writes `VERSION` and every copy (root, Electron and progress-projection `package.json`, both Agent `Cargo.toml`s), refreshes `bun.lock`, the Electron `package-lock.json` and `Cargo.lock`, and refreshes the license inventory. The "Every version file matches VERSION" lint fails any hand edit.
+2. Write the release notes in `.github/releases/vX.Y.Z.md`. Preview tags (`vX.Y.Z-preview.N`) use `.github/releases/vX.Y.Z-preview.md`. Every macOS release, preview or stable, is signed, notarized and stapled.
+3. Merge the notes/version changes into main, then cut `release/<v>` from `origin/main` (hotfixes may start from the last tag). The push starts integration and derives both test-build versions from the release branch.
+4. The owner installs the Mac and Windows test builds while integration runs. Fix failures through `fix/<v>-<slug>` PRs into the candidate. Do not rerun passing jobs with unchanged inputs or retry flaky tests to get green; search existing issues first and link an open issue.
+5. After complete integration proof and real-machine approval, the coordinator tags that exact SHA `v<v>`. Previews have standing approval; stable tags require the owner's explicit confirmation. `release.yml` blocks builds until every integration workflow gate, including live E2E on that SHA, is green directly or through matching integration receipts.
+6. The tag builds all release platforms and publishes only after the assets and checksums exist. Dispatch `post-release-verify.yml` with the previous tag as baseline, then merge the release branch back to main as a merge commit. For a stable tag the run reports the Windows App as not verified, because only the Microsoft Store ships it.
 
 Windows tag evidence comes from `windows-preview-smoke.yml` ("Complete Windows preview verification", which includes the Squirrel install/update/uninstall job) and `e2e.yml` ("E2E live tier").
 

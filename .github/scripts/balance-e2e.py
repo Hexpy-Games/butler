@@ -21,7 +21,7 @@ for suite in inventory['rust-suites'].values():
     for name, test in suite['testcases'].items():
         if re.search(r'(^|::)(ins_|perf_)', name) or name.endswith('idle_disk_writes_and_cpu_stay_bounded'):
             continue
-        key = name if binary == 'e2e' else f'{binary}::{name}'
+        key = f'{binary}::{name}'
         key = key.replace('gateway_pairing::support::', 'gateway_pairing::gateway_pairing::')
         # Unknown tests remain selected, with the measured median rounded up.
         cases.append((durations.get(key, 10.0), binary, name))
@@ -49,7 +49,7 @@ for suite in perf_inventory['rust-suites'].values():
     for name, test in suite['testcases'].items():
         if test['filter-match']['status'] != 'matches':
             continue
-        perf_cases.append((perf_durations.get(name, 10.0), suite['binary-name'], name))
+        perf_cases.append((perf_durations.get(f"{suite['binary-name']}::{name}", 10.0), suite['binary-name'], name))
 for duration, binary, name in sorted(perf_cases, key=lambda item: (-item[0], item[1:])):
     shard = min(range(3), key=lambda index: (perf_loads[index], index))
     perf_shards[shard].append((binary, name))

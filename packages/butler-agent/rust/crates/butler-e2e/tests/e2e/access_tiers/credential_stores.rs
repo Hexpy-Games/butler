@@ -20,7 +20,7 @@ async fn file_tools_refuse_credential_stores_before_asking() -> Result<(), Harne
     let folder = setup.sandbox.home.join("proj");
     std::fs::create_dir_all(&folder)?;
     let mut s = setup.start().await?;
-    let chat = crate::project_workspace::bind_project(&mut s, &folder).await?;
+    let chat = crate::project_workspace::stub::bind_project(&mut s, &folder).await?;
     for store in [
         butler_platform::data_paths::ENVIRONMENT,
         "auth/answers.json",

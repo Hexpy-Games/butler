@@ -1,6 +1,5 @@
 import { EpicDetailActions } from "./EpicDetailActions.tsx";
 import { EpicActivity } from "./EpicActivity.tsx";
-import { EpicMcpProposals } from "./EpicMcpProposals.tsx";
 import { useCanonPersonName } from "./useCanonPersonName.ts";
 import { LOCAL_PERSON_ID } from "./localPerson.ts";
 import { canonStatusInput } from "./canonProgressSource.ts";
@@ -60,8 +59,7 @@ export function EpicDetail({ epic, plans, tasks, busy, onWrite, onRefresh, title
     <EpicSessionSummary epic={epic} tasks={tasks} />
     {showConversation && epic.home_session_id && <ButtonContainer size="sm"><Button size="sm" variant="outline"
       onClick={() => { if (epic.home_session_id) void useButlerStore.getState().openSession(epic.home_session_id); }}>{copy.openConversation}</Button></ButtonContainer>}
-    <SpecTree nodes={epic.specs} criteria={epic.criteria} onRefresh={onRefresh} compact={compact} />
-    <EpicMcpProposals epic={epic} onRefresh={onRefresh} />
+    <SpecTree nodes={epic.specs} criteria={epic.criteria} onRefresh={onRefresh} compact={compact} proposals={epic.proposals ?? []} />
     <EpicActivity epic={epic} plans={plans} />
   </Stack>;
 }

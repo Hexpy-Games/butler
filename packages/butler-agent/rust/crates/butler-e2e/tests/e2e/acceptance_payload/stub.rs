@@ -88,7 +88,7 @@ async fn reply(State(script): State<Arc<Script>>, raw: Bytes) -> axum::response:
     };
     (
         [("content-type", "text/event-stream")],
-        super::super::token_cache::wire(&item),
+        crate::token_cache_support::wire(&item),
     )
         .into_response()
 }

@@ -256,7 +256,8 @@ impl Host {
         let mut calls = Vec::new();
         while limit.is_none_or(|limit| calls.len() < limit) {
             let frame =
-                super::browser_delegation::next_frame(&mut self.stream, &mut buffer).await?;
+                crate::browser_delegation_support::next_frame(&mut self.stream, &mut buffer)
+                    .await?;
             match frame["op"].as_str().unwrap() {
                 "use.started" | "use.ended" => continue,
                 "use.finished" => break,

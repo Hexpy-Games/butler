@@ -19,6 +19,16 @@ pub struct MemoryCopy {
     pub rules: Vec<CopiedRule>,
     pub naming_profile: Option<String>,
     pub runtime_profile: Option<String>,
+    #[serde(default)]
+    pub settings: MainSettings,
+}
+
+#[derive(Default, Clone, Debug, Serialize, Deserialize)]
+pub struct MainSettings {
+    pub response_language: Option<String>,
+    pub interface_language: Option<String>,
+    pub persona: Option<String>,
+    pub eol: Option<String>,
 }
 
 /// One active all-chats instruction of the main.

@@ -39,7 +39,7 @@ function ContextMenuContent({
         data-slot="context-menu-content"
         data-glass="popover"
         data-radius="popover"
-        collisionPadding={floatingContentCollisionPadding}
+        collisionPadding={floatingContentCollisionPadding()}
         className={cn(tintedGlassSurfaceClassName, styles.content, className)}
         {...props}
       />

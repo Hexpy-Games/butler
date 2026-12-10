@@ -177,7 +177,7 @@ jobs:
         with:
           archive-file: ${{ runner.temp }}/rust-archive/tests.tar.zst
           agent-binary: ${{ runner.temp }}/rust-archive/butler-agent
-          filterset: binary(=e2e) and test(/^canon_online::/)
+          filterset: package(=butler-e2e) and binary(/^e2e_/) and test(/^canon_online::/)
           restore-embedding-model: "false"
           run-systemd: "false"
       - if: always()
@@ -486,6 +486,10 @@ jobs:
         if: ${{ !cancelled() }}
         working-directory: ${{ github.workspace }}
         run: python3 .github/scripts/isolated.py python3 .github/scripts/work-docs-lint.py
+      - name: Every version file matches VERSION
+        if: ${{ !cancelled() }}
+        working-directory: ${{ github.workspace }}
+        run: python3 .github/scripts/isolated.py python3 .github/scripts/version.py check
       - name: Validate workflow selection invariants
         if: ${{ !cancelled() }}
         working-directory: ${{ github.workspace }}

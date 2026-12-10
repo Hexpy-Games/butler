@@ -54,7 +54,7 @@ async fn browser_still_delivery_orders_late_uploads_and_recovers_full_queue()
         200
     );
     loop {
-        let frame = super::browser_delegation::next_frame(&mut stream, &mut buffer).await?;
+        let frame = crate::browser_delegation_support::next_frame(&mut stream, &mut buffer).await?;
         if frame["op"] == "use.finished" {
             break;
         }
@@ -259,7 +259,7 @@ async fn browser_still_shutdown_recovers_active_and_further_pending_stills()
     });
     let mut buffer = String::new();
     let frame = loop {
-        let frame = super::browser_delegation::next_frame(&mut stream, &mut buffer).await?;
+        let frame = crate::browser_delegation_support::next_frame(&mut stream, &mut buffer).await?;
         if frame["op"] == "tab.act" {
             break frame;
         }
@@ -329,7 +329,7 @@ async fn serve_until_act(
     admin: &AdminClient,
 ) -> Result<Value, HarnessError> {
     loop {
-        let frame = super::browser_delegation::next_frame(stream, buffer).await?;
+        let frame = crate::browser_delegation_support::next_frame(stream, buffer).await?;
         let result = match frame["op"].as_str().unwrap() {
             "tab.act" => return Ok(frame),
             "tab.open" => json!({"status":"ok","tab":"page","url":"https://example.com"}),
@@ -417,7 +417,8 @@ async fn browser_still_unknown_steps_settle_and_late_bytes_win_finish() -> Resul
         })), &[]).await
         });
         let frame = loop {
-            let frame = super::browser_delegation::next_frame(&mut stream, &mut buffer).await?;
+            let frame =
+                crate::browser_delegation_support::next_frame(&mut stream, &mut buffer).await?;
             if frame["op"] == "tab.act" {
                 break frame;
             }

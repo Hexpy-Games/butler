@@ -48,7 +48,8 @@ impl Host {
         let mut buffer = String::new();
         loop {
             let frame =
-                super::super::browser_delegation::next_frame(&mut self.stream, &mut buffer).await?;
+                crate::browser_delegation_support::next_frame(&mut self.stream, &mut buffer)
+                    .await?;
             let op = frame["op"].as_str().unwrap();
             let result = match op {
                 "use.started" | "use.ended" => continue,

@@ -1,7 +1,13 @@
 //! Shared assertions for permission-tier and Linux approval scenarios.
-use butler_e2e::e2e::{HarnessError, gateway::turn_state, scenario::Scenario};
-use serde_json::json;
-use std::time::Duration;
+#![allow(dead_code, reason = "shared by several E2E test binaries")]
+use super::stub::Script;
+use butler_e2e::e2e::{
+    HarnessError,
+    gateway::{tool_rows, turn_state},
+    scenario::Scenario,
+};
+use serde_json::{Value, json};
+use std::{sync::Arc, time::Duration};
 
 pub(in super::super) async fn paused(
     s: &Scenario,
@@ -64,4 +70,49 @@ pub(in super::super) fn assert_counts(
     let counts: (u64,u64) = db.query_row("SELECT count(*),coalesce(sum(decision='pending'),0) FROM btcc_authority_requests WHERE source_turn_id=?1", [id], |row| Ok((row.get(0)?,row.get(1)?)))?;
     assert_eq!(counts, (total, pending));
     Ok(())
+}
+
+pub(in super::super) async fn outputs(
+    s: &Scenario,
+    chat: &str,
+    id: &str,
+    script: &Arc<Script>,
+    prompt: &str,
+) -> Result<Vec<String>, HarnessError> {
+    let rows = tool_rows(&s.gw.messages(chat).await?, id);
+    let requests = script.requests_for(prompt);
+    let inputs = requests
+        .last()
+        .and_then(|request| request["input"].as_array())
+        .unwrap();
+    let mut output = Vec::new();
+    for row in rows {
+        let raw = inputs
+            .iter()
+            .rev()
+            .find(|item| {
+                item["type"] == "function_call_output" && item["call_id"] == row["tool_call_id"]
+            })
+            .and_then(|item| item["output"].as_str())
+            .ok_or_else(|| {
+                HarnessError(format!(
+                    "Missing delivered feedback for {}",
+                    row["tool_call_id"]
+                ))
+            })?;
+        assert!(!raw.contains("authority_pending"));
+        let value: Value = serde_json::from_str(raw)?;
+        let body = value
+            .get("output")
+            .filter(|v| v.is_object())
+            .unwrap_or(&value);
+        // Failed operations have model feedback but no output artifact (PROJECT-WORKSPACE).
+        // Successful results must also remain readable through the public inspector.
+        if body["ok"] == true {
+            let evidence = s.gw.operation_output(id, &row).await?;
+            assert!(!evidence.contains("authority_pending"));
+        }
+        output.push(raw.to_owned());
+    }
+    Ok(output)
 }

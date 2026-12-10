@@ -1,7 +1,7 @@
 //! Per-computer environment values through the owner API and both remote command paths.
 use super::{
     access_tiers::{
-        approve, delivered,
+        authority::{approve, delivered},
         stub::{self, call},
     },
     computer_account::{Deployed, deployed_with},

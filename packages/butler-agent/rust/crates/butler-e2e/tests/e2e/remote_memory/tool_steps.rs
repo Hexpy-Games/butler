@@ -95,8 +95,8 @@ async fn removing_a_computer_preserves_its_tool_steps_and_display_order() -> Res
     let local = &d.remote.0.data;
     let mut expected = Vec::new();
     for id in [&turn, &cancelled] {
-        let stored = super::super::tool_steps::stored_steps(local, id)?;
-        let displayed = super::super::tool_steps::displayed_steps(&d.s.gw, &chat, id).await?;
+        let stored = crate::tool_steps_support::stored_steps(local, id)?;
+        let displayed = crate::tool_steps_support::displayed_steps(&d.s.gw, &chat, id).await?;
         if id == &cancelled {
             assert_eq!(stored.len(), 1);
             assert_eq!(stored[0].status, None);
@@ -144,11 +144,11 @@ async fn removing_a_computer_preserves_its_tool_steps_and_display_order() -> Res
     assert_eq!(view.status, 200, "{view:?}");
     for (id, stored, displayed) in expected {
         assert_eq!(
-            super::super::tool_steps::stored_steps(&d.s.sandbox.data, id)?,
+            crate::tool_steps_support::stored_steps(&d.s.sandbox.data, id)?,
             stored
         );
         assert_eq!(
-            super::super::tool_steps::displayed_steps(&d.s.gw, &chat, id).await?,
+            crate::tool_steps_support::displayed_steps(&d.s.gw, &chat, id).await?,
             displayed
         );
     }

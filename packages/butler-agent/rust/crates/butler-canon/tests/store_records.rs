@@ -221,6 +221,7 @@ fn every_store_statement_has_an_indexed_query_plan() {
             "TAGS" => Some("sqlite_autoindex_canon_tags_2"),
             "EPIC_TAGS" => Some("sqlite_autoindex_canon_epic_tags_1"),
             "TAG_EPICS" => Some("canon_epic_tags_tag"),
+            "OPEN_MCP_SPEC_COUNTS" => Some("canon_proposals_mcp_project"),
             _ => None,
         };
         if let Some(index) = index {

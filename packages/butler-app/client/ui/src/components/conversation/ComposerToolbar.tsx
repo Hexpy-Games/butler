@@ -1,10 +1,12 @@
 import { useAppLocale } from "@/app/copy.ts";
 import { memo } from "react";
 import {
+  Button,
   ComposerCardToolbar,
   ComposerCardToolbarSpacer,
   ComposerCardExpandedControls,
   ComposerSendButton,
+  Stack,
 } from "@/butler-ds";
 import { appCopy } from "@/app/copy.ts";
 import { useComposerStore } from "./composerStore";
@@ -16,13 +18,16 @@ import { ComposerContextControl } from "./ComposerContextControl";
 import { ModelMenu } from "./ModelMenu";
 import { ComposerCompactPreview } from "./ComposerCompactPreview";
 import { ComposerPlanModeBadge } from "./ComposerPlanModeBadge";
-import { useComputerConnections } from "@/app/computerEvents";
+import { useComputerChanges, useComputerConnections } from "@/app/computerEvents";
 import { sessionFromNavigation } from "@/app/utils";
+import type { useComposerComputers } from "./hooks/useComposerComputers";
 import { ComposerLocationSelect } from "./ComposerLocationSelect";
 import { ComposerWorkspaceSelect } from "./ComposerWorkspaceSelect";
 import { imageRefusalLabel } from "./composerImagePolicy";
 
-export const ComposerToolbar = memo(function ComposerToolbar({ computerRemoved }: { computerRemoved: boolean }) {
+export const ComposerToolbar = memo(function ComposerToolbar({ computerRemoved, location }: {
+  computerRemoved: boolean; location: ReturnType<typeof useComposerComputers>;
+}) {
   useAppLocale();
   const isSending = useComposerStore((store) => store.isSending);
   const activeTurn = useComposerStore((store) => store.activeTurn);
@@ -35,19 +40,40 @@ export const ComposerToolbar = memo(function ComposerToolbar({ computerRemoved }
   const computerId = useButlerStore((store) => sessionFromNavigation(store.navigation, store.activeChatId)?.computer_id);
   const computerUnreachable = useComputerConnections((store) => computerId && store.states[computerId] === "unreachable");
 
+  const { selected, notice, sendDisabledReason } = location;
+
+  async function openComputerSetup() {
+    if (!selected) return;
+    useComputerChanges.setState({ setup: selected });
+    await useButlerStore.getState().openSettings("computers");
+    const { view } = useButlerStore.getState();
+    if (view.kind !== "settings" || view.section !== "computers") useComputerChanges.setState({ setup: null });
+  }
+
+  const controls = <>
+    <AccessModeMenu />
+    <ComposerWorkspaceSelect />
+    {notice ? (
+      <Stack align="row" cross="center" gap="xs" basis="sm" grow maxWidth="full">
+        <Stack minWidth="0"><ComposerLocationSelect {...location} /></Stack>
+        <Button size="sm" variant="inline" onClick={() => void openComputerSetup()}>
+          {notice}
+        </Button>
+      </Stack>
+    ) : <ComposerLocationSelect {...location} />}
+    <ComposerPlanModeBadge />
+    <ComposerCardToolbarSpacer />
+    <ComposerContextControl />
+    <ModelMenu />
+  </>;
+
   return (
     <ComposerCardToolbar>
       {!computerRemoved && <ComposerAttachmentMenu />}
       <ComposerCompactPreview placeholder={computerRemoved ? appCopy.computers.removedComputerSend : undefined} />
       {!computerRemoved && (
         <ComposerCardExpandedControls>
-          <AccessModeMenu />
-          <ComposerWorkspaceSelect />
-          <ComposerLocationSelect />
-          <ComposerPlanModeBadge />
-          <ComposerCardToolbarSpacer />
-          <ComposerContextControl />
-          <ModelMenu />
+          {notice ? <Stack align="row" cross="center" gap="xs" grow wrap>{controls}</Stack> : controls}
         </ComposerCardExpandedControls>
       )}
       {agentNotice ? (
@@ -63,17 +89,13 @@ export const ComposerToolbar = memo(function ComposerToolbar({ computerRemoved }
         <ComposerSendButton disabled aria-label={appCopy.computers.status.disconnected}
           disabledReason={appCopy.computers.status.disconnected} />
       ) : (isSending || activeTurn) && canStop && !canSend ? (
-        <ComposerSendButton
-          mode="stop"
-          aria-label={appCopy.composer.stop}
-          onClick={onStop}
-        />
+        <ComposerSendButton mode="stop" aria-label={appCopy.composer.stop} onClick={onStop} />
       ) : (
         <ComposerCardExpandedControls>
           <ComposerSendButton
             aria-label={appCopy.composer.send}
-            disabled={!canSend}
-            disabledReason={blockedImage ? imageRefusalLabel(blockedImage) : undefined}
+            disabled={!canSend || Boolean(sendDisabledReason)}
+            disabledReason={sendDisabledReason ?? (blockedImage ? imageRefusalLabel(blockedImage) : undefined)}
           />
         </ComposerCardExpandedControls>
       )}

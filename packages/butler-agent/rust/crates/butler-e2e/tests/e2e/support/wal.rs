@@ -1,5 +1,6 @@
 //! Pin read snapshots so checkpoints cannot recycle frames during measurement.
 //! Count SQLite commit frames, rather than treating data_version as commit count.
+#![allow(dead_code, reason = "shared by several E2E test binaries")]
 use butler_e2e::e2e::HarnessError;
 use rusqlite::{Connection, OpenFlags};
 use std::{

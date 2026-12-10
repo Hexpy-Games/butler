@@ -42,7 +42,7 @@ async fn auto_works_in_the_project_and_asks_for_risky_steps() -> Result<(), Harn
     let outside = setup.sandbox.home.join("outside.txt");
     std::fs::write(&outside, "outside-marker")?;
     let mut s = setup.start().await?;
-    let chat = super::super::project_workspace::bind_project(&mut s, &folder).await?;
+    let chat = crate::project_workspace::stub::bind_project(&mut s, &folder).await?;
     let project = folder.join("작업 Project");
     std::fs::create_dir_all(project.join(".git"))?;
     std::fs::write(project.join(".git/config"), "original-config")?;

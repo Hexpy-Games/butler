@@ -88,7 +88,7 @@ pub(super) async fn serve_app(
 ) -> Result<(), HarnessError> {
     let mut buffer = String::new();
     loop {
-        let frame = crate::browser_delegation::next_frame(&mut stream, &mut buffer).await?;
+        let frame = crate::browser_delegation_support::next_frame(&mut stream, &mut buffer).await?;
         let op = frame["op"].as_str().unwrap_or("").to_owned();
         if op.starts_with("use.") {
             continue;

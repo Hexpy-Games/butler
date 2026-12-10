@@ -17,7 +17,8 @@ use butler_e2e::e2e::{
 use rusqlite::{Connection, params};
 use serde_json::{Value, json};
 
-use crate::memory_patterns::{responder, run, setup, task};
+use crate::memory_patterns::{run, setup};
+use crate::memory_scripts::{responder, task};
 
 pub(crate) fn feedback(s: &Scenario) -> PathBuf {
     s.sandbox.data.join("cognition/feedback")

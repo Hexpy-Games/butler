@@ -3,6 +3,7 @@
 
 use butler_e2e::e2e::{
     HarnessError,
+    binary::fixture_binary,
     config::ModelChoice,
     gateway::{tool_rows, turn_state},
     nonce,
@@ -16,10 +17,6 @@ fn agy_model() -> ModelChoice {
         model: "agy/gemini-4-neon-high".into(),
         effort: Some("none".into()),
     }
-}
-
-fn fake_agy_bin() -> &'static str {
-    env!("CARGO_BIN_EXE_fake_agy")
 }
 
 /// EXT-01: full access external turn calls `read_file` via per-turn MCP and delivers its content.
@@ -57,7 +54,10 @@ async fn ext_01_full_access_read_file() -> Result<(), HarnessError> {
         .to_string(),
     )?;
     let s = setup
-        .env("BUTLER_AGY_BIN", fake_agy_bin())
+        .env(
+            "BUTLER_AGY_BIN",
+            fixture_binary("fake_agy")?.to_string_lossy(),
+        )
         .env("FAKE_AGY_SCRIPT", script_path.to_string_lossy())
         .env("FAKE_AGY_LOG", log_path.to_string_lossy())
         .start()
@@ -116,16 +116,20 @@ async fn ext_02_ask_first_approval_suspend_resume() -> Result<(), HarnessError> 
         .to_string(),
     )?;
     let s = setup
-        .env("BUTLER_AGY_BIN", fake_agy_bin())
+        .env(
+            "BUTLER_AGY_BIN",
+            fixture_binary("fake_agy")?.to_string_lossy(),
+        )
         .env("FAKE_AGY_SCRIPT", script_path.to_string_lossy())
         .env("FAKE_AGY_LOG", log_path.to_string_lossy())
         .start()
         .await?;
-    let turn_id = super::access_tiers::paused(&s, "general", "Write approved.txt").await?;
+    let turn_id =
+        crate::access_tiers::authority::paused(&s, "general", "Write approved.txt").await?;
     let cards = s.gw.approval_requests("general").await?;
     assert_eq!(cards.len(), 1, "{cards:?}");
-    super::access_tiers::approve(&s, "general", "allow", None).await?;
-    super::access_tiers::delivered(&s, "general", &turn_id).await?;
+    crate::access_tiers::authority::approve(&s, "general", "allow", None).await?;
+    crate::access_tiers::authority::delivered(&s, "general", &turn_id).await?;
     let written = std::fs::read_to_string(s.sandbox.chat_folder("general")?.join("approved.txt"))?;
     assert_eq!(written, "written-via-agy");
     let log_text = std::fs::read_to_string(&log_path)?;

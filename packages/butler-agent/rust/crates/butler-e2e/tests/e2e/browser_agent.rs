@@ -206,8 +206,9 @@ async fn browser_move_reports_owner_changed_for_pending_observation() -> Result<
                     .await
             });
             let mut buffer = String::new();
-            let _ = super::browser_delegation::next_frame(&mut stream, &mut buffer).await?;
-            let frame = super::browser_delegation::next_frame(&mut stream, &mut buffer).await?;
+            let _ = crate::browser_delegation_support::next_frame(&mut stream, &mut buffer).await?;
+            let frame =
+                crate::browser_delegation_support::next_frame(&mut stream, &mut buffer).await?;
             assert_eq!(frame["pointer"]["mode"], "observe");
             let moved = json!({"tabs":[{"id":"moved","owner":"conversation:destination",
                 "profile":"signed_out","epoch":3,"holder":"agent","url":"https://example.com/"}]});
@@ -348,9 +349,9 @@ async fn detach_with_pending_call(answer: bool) -> Result<(), HarnessError> {
             .await
     });
     let mut buffer = String::new();
-    let started = super::browser_delegation::next_frame(&mut stream, &mut buffer).await?;
+    let started = crate::browser_delegation_support::next_frame(&mut stream, &mut buffer).await?;
     assert_eq!(started["op"], "use.started");
-    let frame = super::browser_delegation::next_frame(&mut stream, &mut buffer).await?;
+    let frame = crate::browser_delegation_support::next_frame(&mut stream, &mut buffer).await?;
     assert_eq!(frame["op"], "tab.observe");
     let delivered = json!({"status":"ok","tab":"page","text":"complete page contents"});
     if answer {
@@ -409,7 +410,7 @@ async fn user_message_gives_back_held_tabs() -> Result<(), HarnessError> {
     assert_eq!(sent.status, 202, "{}", sent.text);
     let mut buffer = String::new();
     loop {
-        let frame = super::browser_delegation::next_frame(&mut stream, &mut buffer).await?;
+        let frame = crate::browser_delegation_support::next_frame(&mut stream, &mut buffer).await?;
         if frame["op"] == "use.given_back" {
             assert_eq!(frame["session"], "general");
             break;

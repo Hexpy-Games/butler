@@ -1,4 +1,5 @@
 //! Deterministic provider for the real parent/child/follow-up path.
+#![allow(dead_code, reason = "shared by several E2E test binaries")]
 use axum::{Json, Router, extract::State, routing::post};
 use butler_e2e::e2e::{HarnessError, matching, sanitize::Placeholders};
 use serde_json::{Value, json};
@@ -10,6 +11,11 @@ use std::{
     },
 };
 use tokio::sync::Notify;
+
+#[path = "stub_answer.rs"]
+pub(crate) mod answer;
+#[path = "stub_direction.rs"]
+mod direction;
 
 pub(crate) const OWNER: &str = "Delegate reading and comparing a.txt and b.txt.";
 pub(crate) const DIRECTION: &str = "Use approach B and read b.txt next.";
@@ -135,15 +141,11 @@ async fn reply(
         script.release.notified().await;
     }
     let item = if continuation {
-        super::super::steward_direction_finish::continuation_item(&script, &key.user_request, &body)
+        direction::continuation_item(&script, &key.user_request, &body)
     } else if child {
         child_item(step, &body, &script)
     } else if key.user_request == DIRECTION || key.user_request == DIRECTION_2 {
-        super::super::steward_direction_finish::parent_steer(
-            &script,
-            &key.user_request,
-            key.round.len(),
-        )
+        direction::parent_steer(&script, &key.user_request, key.round.len())
     } else if key.user_request.contains("Delegated result")
         && script.open_disposition.load(Ordering::SeqCst)
     {
@@ -151,10 +153,7 @@ async fn reply(
     } else if key.user_request.contains("Delegated result")
         && script.answer_blocks.load(Ordering::SeqCst)
     {
-        super::super::browser_delegation::answer::parent_item(
-            &body,
-            &mut script.answer_step.lock().unwrap(),
-        )
+        answer::parent_item(&body, &mut script.answer_step.lock().unwrap())
     } else if key.user_request.contains("Delegated result") {
         message("Approach B verified.")
     } else {
@@ -348,7 +347,7 @@ fn child_item(step: usize, body: &Value, script: &Script) -> Value {
         };
     }
     if script.deliverables.load(Ordering::SeqCst) && step >= 6 {
-        return super::super::deliverables::delegation::child(step, &work_id(body));
+        return crate::deliverables::stub::child(step, &work_id(body));
     }
     let path = |name: &str| format!("{}/{}", script.workspace.lock().unwrap(), name);
     match step {

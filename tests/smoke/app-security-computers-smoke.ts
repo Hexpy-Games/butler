@@ -1,9 +1,12 @@
-import { captureCells, smokeCapture } from "../support/smoke-capture.ts";
+import { captureCells } from "../support/smoke-capture.ts";
 import { strict as assert } from "node:assert";
 import { mkdirSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
-import type { Locator, Page } from "playwright";
+import type { Page } from "playwright";
 import { appCopy, setAppCopyLanguage } from "../../packages/butler-app/client/ui/src/app/copy.ts";
+import {
+  addDialog, addFlow, address, aiDialog, assertVisible, button, captureStates, environmentText, row, section, selectKeyFile, variables,
+} from "../support/computers-capture.ts";
 import { computerAuthUrl, computerFixtures, createComputersFake } from "../support/computers-fixtures.ts";
 import { createNativeAppServer, type NativeAppServerHandle } from "../support/native-app-server.ts";
 import { launchSmokeBrowser } from "../support/smoke-browser.ts";
@@ -16,14 +19,6 @@ const copy = appCopy.computers;
 const common = appCopy.common;
 const widths = [320, 375, 390, 430, 768, 1440];
 const fake = createComputersFake();
-const environmentText = "APP_MODE=development\nLOG_LEVEL=info";
-const variables = (dialog: Locator) => dialog.locator("#computer-environment-text");
-const section = (page: Page) => page.locator('[data-settings-section-id="computers"]');
-const button = (scope: Page | Locator, name: string) => scope.getByRole("button", { name, exact: true });
-const addDialog = (page: Page) => page.locator('[data-test-class="computer-add-dialog"]');
-const selectKeyFile = (dialog: Locator) => dialog.getByRole("radio", { name: appCopy.computers.form.authKeyFile, exact: true }).click();
-const aiDialog = (page: Page) => page.locator('[data-test-class="computer-ai-dialog"]');
-const row = (page: Page, name: string) => section(page).locator('[data-test-class="computer-row"]').filter({ hasText: name });
 const lastCall = (method: string, path: string) => fake.calls.findLast((call) => call.method === method && call.path === path);
 
 async function openSettings(page: Page) {
@@ -31,155 +26,15 @@ async function openSettings(page: Page) {
   await button(page, appCopy.settings.sections.computers).click();
 }
 
-async function assertVisible(scope: Page | Locator, text: string) {
-  const item = scope.getByText(text, { exact: true });
-  await item.waitFor();
-  assert(await item.isVisible(), text);
-}
-
 async function verifyLayouts(page: Page) {
   await button(section(page), copy.add).click();
   for (const width of widths) {
     await page.setViewportSize({ width, height: 900 });
-    for (const area of [section(page), addDialog(page)]) {
+    for (const area of [section(page), addFlow(page)]) {
       const fits = await area.evaluate((node) => node.scrollWidth <= node.clientWidth + 1);
       assert(fits, `Computers UI fits ${width}px`);
     }
   }
-}
-
-async function captureStates(page: Page, output: string, variant: string) {
-  const { computers: copy, common } = appCopy;
-  let captures = 0;
-  async function screenshot(state: string, target: Locator) {
-    await page.mouse.move(0, 0);
-    await target.scrollIntoViewIfNeeded({ timeout: 10_000 });
-    await page.evaluate(async () => {
-      await document.fonts.ready;
-      await new Promise<void>((done) => requestAnimationFrame(() => requestAnimationFrame(() => done())));
-    });
-    await page.getByRole("tooltip").waitFor({ state: "hidden" });
-    if (smokeCapture) {
-      const path = join(output, `${state}-${variant}.png`);
-      await target.screenshot({ path, animations: "disabled", timeout: 10_000 });
-      console.log(path);
-      captures++;
-    }
-  }
-
-  await assertVisible(section(page), copy.empty);
-  await screenshot("A1-empty", section(page));
-  await button(section(page), copy.add).click();
-  const dialog = addDialog(page);
-  const submit = button(dialog, copy.form.submit).and(dialog.locator('button[type="submit"]'));
-  assert.equal(await variables(dialog).inputValue(), "");
-  await screenshot("A3-form", dialog);
-
-  const name = copy.form.namePlaceholder;
-  await dialog.locator("#computer-name").fill(name);
-  await dialog.locator("#computer-address").fill(copy.form.addressPlaceholder);
-  await dialog.locator("#computer-folder").fill(copy.form.folderPlaceholder);
-  await dialog.locator("#computer-port").fill("22");
-  await selectKeyFile(dialog);
-  await dialog.locator("#computer-key-file").fill(copy.form.keyFilePlaceholder);
-  await variables(dialog).fill(environmentText);
-  let release!: () => void;
-  fake.startHold = new Promise<void>((resolve) => { release = resolve; });
-  try {
-    const startRequest = page.waitForRequest((request) => /^\/computers\/[^/]+\/start$/u.test(new URL(request.url()).pathname));
-    await submit.click();
-    await startRequest;
-    await assertVisible(dialog.getByRole("status"), copy.form.preparing);
-    await screenshot("A5-preparing", dialog);
-  } finally {
-    release();
-    fake.startHold = undefined;
-  }
-
-  await dialog.waitFor({ state: "hidden" });
-  await button(row(page, name), copy.edit).click();
-  await assertVisible(dialog, copy.form.editTitle);
-  const environment = copy.form.environment;
-  assert.equal(await variables(dialog).inputValue(), environmentText);
-  const savedSecret = dialog.getByPlaceholder(environment.saved);
-  assert.equal(await savedSecret.inputValue(), "");
-  await screenshot("E2-edit", dialog);
-  await savedSecret.fill("example-only");
-  await screenshot("E4-environment", dialog);
-
-  const save = button(dialog, copy.form.save);
-  await variables(dialog).fill("APP_MODE=development\nLOG_LEVEL");
-  fake.failNext("edit", "computer_env_line_invalid", 2);
-  await save.click();
-  await assertVisible(dialog, copy.errors.environment.lineInvalid(2));
-  assert.equal(await variables(dialog).evaluate((node) => node === document.activeElement), true);
-  await screenshot("E5-environment-error", dialog);
-  await variables(dialog).fill(environmentText);
-  await savedSecret.fill("");
-  fake.failNext("edit", "computer_host_different");
-  await save.click();
-  await assertVisible(dialog.locator('[data-settings-field]:has(#computer-address)'), copy.errors.otherComputer);
-  await screenshot("E3-other-machine", dialog);
-  await dialog.getByRole("combobox").first().click();
-  await page.getByRole("option", { name: copy.model.options.chatgpt, exact: true }).click();
-  await save.click();
-  await dialog.waitFor({ state: "hidden" });
-  const ai = aiDialog(page);
-  await button(ai, appCopy.chatgptPlan.continue).click();
-  await assertVisible(ai, appCopy.chatgptSignIn.pending);
-  await page.waitForFunction((url) => (window as Window & { __opened?: string[] }).__opened?.includes(url), computerAuthUrl);
-  await screenshot("M2-chatgpt-waiting", ai);
-  await button(ai, common.cancel).click();
-  await assertVisible(ai, copy.model.field);
-  await button(ai, common.cancel).click();
-
-  await button(section(page), copy.add).click();
-  await dialog.locator("#computer-name").fill(name);
-  await dialog.locator("#computer-address").fill(copy.form.addressPlaceholder);
-  await dialog.locator("#computer-folder").fill(copy.form.folderPlaceholder);
-  await selectKeyFile(dialog);
-  for (const [state, step, code, message] of [
-    ["A6-key-login", "add", "ssh_auth_failed", copy.errors.keyLogin],
-    ["A6b-unreachable", "host-key", "ssh_unreachable", copy.errors.unreachable],
-    ["A6c-fingerprint-changed", "host-key", "host_key_changed", copy.errors.fingerprintChanged],
-    ["A7-unsupported", "add", "unsupported_computer", copy.errors.unsupported],
-  ] as const) {
-    fake.failNext(step, code);
-    await submit.click();
-    await assertVisible(dialog.locator('[data-settings-field]:has(#computer-address)'), message);
-    await screenshot(state, dialog);
-  }
-  await button(dialog, common.cancel).click();
-
-  fake.computers = [
-    ...computerFixtures.map((computer) => ({ ...computer })),
-    ...fake.computers.map((computer) => ({ ...computer, model_source: "none" as const, ai_connected: false })),
-    { ...computerFixtures[0]!, id: "10000000-0000-4000-8000-000000000009", name: "Build server", address: "build", ai_connected: false },
-  ];
-  await page.reload();
-  const [connected, unreachable, logout] = computerFixtures;
-  await assertVisible(row(page, connected!.name), copy.status.connected);
-  await assertVisible(row(page, unreachable!.name), copy.status.disconnected);
-  await assertVisible(row(page, logout!.name), copy.status.stopsOnLogout);
-  await assertVisible(row(page, name), copy.status.aiNeeded);
-  await assertVisible(row(page, "Build server"), copy.status.disconnected);
-  await screenshot("A2-list", section(page));
-
-  fake.computers = computerFixtures.map((computer) => ({ ...computer }));
-  await page.reload();
-  const deleteDialog = page.locator('[data-test-class="computer-delete-dialog"]');
-  await button(row(page, connected!.name), copy.removeComputer(connected!.name)).click();
-  await screenshot("A8-delete", deleteDialog);
-  await deleteDialog.getByRole("checkbox", { name: copy.removeDialog.forget }).click();
-  await screenshot("A8-delete-forget", deleteDialog);
-  await button(deleteDialog, common.cancel).click();
-  await button(row(page, unreachable!.name), copy.removeComputer(unreachable!.name)).click();
-  await deleteDialog.getByRole("checkbox", { name: copy.removeDialog.forget }).click();
-  fake.failNext("delete", "computer_unreachable");
-  await button(deleteDialog, copy.removeDialog.confirm).click();
-  await assertVisible(deleteDialog, copy.removeDialog.unreachableTitle);
-  await screenshot("A9-delete-unreachable", deleteDialog);
-  return captures;
 }
 
 const server = await createNativeAppServer({
@@ -233,45 +88,45 @@ try {
   assert(await button(section(page), copy.add).isVisible());
   await button(section(page), copy.add).click();
   const dialog = addDialog(page);
-  const submit = button(dialog, copy.form.submit).and(dialog.locator('button[type="submit"]'));
-  assert(await submit.isDisabled());
-  await submit.hover({ force: true });
+  const flow = addFlow(page);
+  const next = button(flow, copy.flow.next);
+  const submit = button(flow, copy.form.submit);
+  assert(await next.isDisabled());
+  await next.hover({ force: true });
   await assertVisible(page.getByRole("tooltip"), copy.form.required);
-  await assertVisible(dialog.getByRole("combobox").first(), copy.model.options.follow);
+  assert.equal(await flow.getByRole("combobox").count(), 0);
 
   const name = copy.form.namePlaceholder;
-  const address = copy.form.addressPlaceholder;
   const folder = copy.form.folderPlaceholder;
   const keyFile = copy.form.keyFilePlaceholder;
-  await dialog.locator("#computer-name").fill(name);
-  await dialog.locator("#computer-address").fill(address);
-  await dialog.locator("#computer-folder").fill("~");
-  await selectKeyFile(dialog);
+  await flow.locator("#computer-name").fill(name);
+  await flow.locator("#computer-address").fill(address);
+  await selectKeyFile(flow);
+  await flow.locator("#computer-key-file").fill(keyFile);
+  await next.click();
+  await flow.locator("#computer-folder").fill("~");
   await submit.click();
-  await assertVisible(dialog, copy.errors.homeFolder);
+  await assertVisible(flow, copy.errors.homeFolder);
   assert.equal(await page.evaluate(() => document.activeElement?.id), "computer-folder");
   assert.equal(lastCall("POST", "/computers/host-key"), undefined);
 
-  // A5
-  await dialog.locator("#computer-folder").fill(folder);
-  await dialog.locator("#computer-port").fill("22");
-  await dialog.locator("#computer-key-file").fill(keyFile);
-  await variables(dialog).fill(environmentText);
-  fake.startHold = new Promise<void>((resolve) => { releaseStart = resolve; });
+  await flow.locator("#computer-folder").fill(folder);
+  fake.holds.start = new Promise<void>((resolve) => { releaseStart = resolve; });
   const startRequest = page.waitForRequest((request) => /^\/computers\/[^/]+\/start$/u.test(new URL(request.url()).pathname));
   await submit.click();
   await startRequest;
   assert.equal(await page.getByRole("alertdialog").count(), 0);
-  assert.deepEqual(lastCall("POST", "/computers/host-key")?.body, { address, port: 22, key_file: keyFile });
+  assert.deepEqual(lastCall("POST", "/computers/host-key")?.body, { address, key_file: keyFile });
   assert.deepEqual(lastCall("POST", "/computers")?.body, {
-    name, address, port: 22, key_file: keyFile, folder, model_source: "follow", environment: [], environment_text: environmentText,
+    name, address, key_file: keyFile, folder, model_source: "follow", environment: [], environment_text: "",
   });
-  await assertVisible(dialog.getByRole("status"), copy.form.preparing);
-  assert.equal(await dialog.locator("input:disabled").count(), 5);
-  assert.equal(await button(dialog, common.close).count(), 0);
-  assert(await button(dialog, common.cancel).isDisabled());
+  await assertVisible(flow.getByRole("listitem").and(flow.locator('[aria-current="step"]')), copy.form.progress.starting);
+  assert.equal(await flow.locator("input").count(), 0);
+  assert.equal(await button(flow, common.close).count(), 0);
+  assert.equal(await button(flow, common.cancel).count(), 0);
   releaseStart?.();
-  await dialog.waitFor({ state: "hidden" });
+  await button(flow, copy.setup.none).click();
+  await flow.waitFor({ state: "hidden" });
   assert.equal(await aiDialog(page).count(), 0);
   await row(page, name).waitFor();
   await assertVisible(row(page, name), copy.status.connected);
@@ -281,13 +136,15 @@ try {
   await button(row(page, name), copy.edit).click();
   await assertVisible(dialog, copy.form.editTitle);
   for (const [field, value] of [
-    ["name", name], ["address", address], ["port", "22"], ["key-file", keyFile], ["folder", folder],
+    ["name", name], ["address", address], ["port", ""], ["key-file", keyFile], ["folder", folder],
   ]) {
     assert.equal(await dialog.locator(`#computer-${field}`).inputValue(), value);
   }
   await assertVisible(dialog.getByRole("combobox").first(), copy.model.options.follow);
+  await variables(dialog).fill(environmentText);
   assert.equal(await variables(dialog).inputValue(), environmentText);
   assert.equal(await dialog.getByPlaceholder(copy.form.environment.saved).inputValue(), "");
+  await dialog.locator("#computer-port").fill("22");
   const editedName = `${name} 2`;
   await dialog.locator("#computer-name").fill(editedName);
   const save = button(dialog, copy.form.save);
@@ -332,10 +189,9 @@ try {
 
   // A6, A6b, A6c and A7.
   await button(section(page), copy.add).click();
-  await dialog.locator("#computer-name").fill(name);
-  await dialog.locator("#computer-address").fill(address);
-  await dialog.locator("#computer-folder").fill(folder);
-  await selectKeyFile(dialog);
+  await flow.locator("#computer-name").fill(name);
+  await flow.locator("#computer-address").fill(address);
+  await selectKeyFile(flow);
   for (const [step, code, message] of [
     ["add", "ssh_auth_failed", copy.errors.keyLogin],
     ["host-key", "ssh_unreachable", copy.errors.unreachable],
@@ -343,12 +199,14 @@ try {
     ["add", "unsupported_computer", copy.errors.unsupported],
   ] as const) {
     fake.failNext(step, code);
+    await next.click();
+    await flow.locator("#computer-folder").fill(folder);
     await submit.click();
-    await assertVisible(dialog.locator('[data-settings-field]:has(#computer-address)'), message);
-    assert.equal(await dialog.locator("input:enabled").count(), 5);
+    await assertVisible(flow.locator('[data-settings-field]:has(#computer-address)'), message);
+    assert.equal(await flow.locator("input:enabled").count(), 3);
     assert.equal(await page.evaluate(() => document.activeElement?.id), "computer-address");
   }
-  await button(dialog, common.cancel).click();
+  await button(flow, common.cancel).click();
 
   // A2 and A10.
   fake.computers = computerFixtures.map((computer) => ({ ...computer }));
@@ -358,11 +216,12 @@ try {
   const [connected, unreachable, logout] = computerFixtures;
   await assertVisible(row(page, connected!.name), copy.status.connected);
   await button(section(page), copy.add).click();
-  await assertVisible(dialog.getByRole("combobox").first(), copy.model.options.chatgpt);
-  await button(dialog, common.cancel).click();
+  assert.equal(await flow.getByRole("combobox").count(), 0);
+  await button(flow, common.cancel).click();
   fake.mainModel = "key";
   await assertVisible(row(page, unreachable!.name), copy.status.disconnected);
-  await assertVisible(row(page, logout!.name), copy.status.stopsOnLogout);
+  await assertVisible(row(page, logout!.name), copy.status.connected);
+  await assertVisible(row(page, logout!.name), `${logout!.address} · ${copy.stopsOnLogout}`);
   await row(page, logout!.name).hover();
   await assertVisible(page.getByRole("tooltip"), copy.stopsOnLogoutHint);
 
@@ -403,7 +262,7 @@ try {
   await verifyLayouts(page);
   assert.equal(server.stubModelCalls.length, 0);
   console.log(JSON.stringify({
-    ok: true, checks: ["empty", "required", "home-folder", "preparing", "model-default", "chatgpt", "edit", "failures", "statuses", "delete", "delete-unreachable", "forget-memories", "layouts"], widths,
+    ok: true, checks: ["empty", "required", "home-folder", "starting", "model-default", "chatgpt", "edit", "failures", "statuses", "delete", "delete-unreachable", "forget-memories", "layouts"], widths,
   }));
 
   const eventPage = await browser.newPage({ viewport: { width: 1280, height: 1000 } });
@@ -456,7 +315,7 @@ try {
             await captureServer.signIn(capturePage);
             await configurePage(capturePage, captureServer, headers);
             await capturePage.goto(`${captureServer.url}?settings=computers`, { waitUntil: "domcontentloaded" });
-            captures += await captureStates(capturePage, output, `${locale}-${theme}-${size}`);
+            captures += await captureStates(capturePage, fake, output, `${locale}-${theme}-${size}`);
           } finally {
             await context.close();
           }

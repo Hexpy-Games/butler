@@ -120,6 +120,23 @@ async fn cn_16_mcp_proposes_specs_the_owner_applies_and_finds_them() -> Result<(
     assert_eq!(proposals.len(), 2, "{second}");
     assert!(proposals.iter().all(|p| p["current_body"].is_null()));
     assert_eq!(detail.data()["specs"], json!([]));
+    let board_path = format!("/projects/{project}/canon");
+    let board = s.gw.get(&board_path).await?;
+    let card = board.data()["backlog"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|e| e["id"] == id)
+        .unwrap();
+    assert_eq!(card["pending_spec_proposals"], 2);
+    let page = call(&s, "canon_list", json!({"project":project})).await?;
+    let listed = page["epics"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|e| e["id"] == id)
+        .unwrap();
+    assert_eq!(listed["pending_spec_proposals"], 2);
     assert_eq!(
         call(&s, "canon_get_epic", json!({"epic_id":id})).await?["specs"],
         json!([])
@@ -136,6 +153,14 @@ async fn cn_16_mcp_proposes_specs_the_owner_applies_and_finds_them() -> Result<(
     let epic = call(&s, "canon_get_epic", json!({"epic_id":id})).await?;
     let specs = epic["specs"].as_array().unwrap();
     assert_eq!(specs.len(), 2);
+    let board = s.gw.get(&board_path).await?;
+    let card = board.data()["backlog"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|e| e["id"] == id)
+        .unwrap();
+    assert!(card.get("pending_spec_proposals").is_none());
     let page = call(&s, "canon_list", json!({"project":project})).await?;
     let listed = page["epics"]
         .as_array()
@@ -144,6 +169,7 @@ async fn cn_16_mcp_proposes_specs_the_owner_applies_and_finds_them() -> Result<(
         .find(|e| e["id"] == id)
         .unwrap();
     assert_eq!(listed["specs"].as_array().unwrap().len(), 2);
+    assert!(listed.get("pending_spec_proposals").is_none());
     let bodies = call(&s, "canon_get_spec", json!({"epic_id":id})).await?;
     assert_eq!(bodies["specs"].as_array().unwrap().len(), 2);
     for (title, body) in [("Export design", body), ("Other design", other_body)] {

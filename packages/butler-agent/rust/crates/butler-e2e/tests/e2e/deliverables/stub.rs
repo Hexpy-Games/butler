@@ -1,4 +1,5 @@
 //! Script selection lives entirely in the deterministic provider.
+#![allow(dead_code, reason = "shared by several E2E test binaries")]
 use axum::{Json, Router, extract::State, routing::post};
 use butler_e2e::e2e::HarnessError;
 use serde_json::{Value, json};
@@ -120,4 +121,32 @@ fn assert_delivery_schema(body: &Value) {
         validate_native_arguments(&json!({"files":vec![json!({"path":"file"});13]}), schema)
             .is_err()
     );
+}
+
+pub(crate) fn child(step: usize, work: &str) -> Value {
+    match step {
+        6 => write("scratch.txt", "Working notes"),
+        7 => write("result.md", "Finished result"),
+        8 => deliver("result.md", "Result"),
+        9 => write("page.html", "<h1>Published</h1>"),
+        10 => call("output_publish", json!({"path":"page.html","title":"Page"})),
+        11 => call(
+            "record_work_disposition",
+            json!({"work_id":work,"disposition":"completed","summary":"Done","action_updates":[{"action_key":"compare","status":"done"}],"remaining_actions":[],"followups":[]}),
+        ),
+        _ => done(),
+    }
+}
+
+pub(super) fn write(path: &str, text: &str) -> Value {
+    call(
+        "write_file",
+        json!({"path":path,"content":text,"create_parents":true}),
+    )
+}
+pub(super) fn deliver(path: &str, title: &str) -> Value {
+    call(
+        "deliver_files",
+        json!({"files":[{"path":path,"title":title}]}),
+    )
 }

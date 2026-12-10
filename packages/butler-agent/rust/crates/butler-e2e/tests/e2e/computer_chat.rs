@@ -1,11 +1,9 @@
 //! Chat-driven remote computer registration through the question card.
 #![allow(clippy::unwrap_used, reason = "test assertions")]
 
-use super::{
-    ask_user::{pending, reply},
-    setup_local_models::use_local_model,
-    tools_direct_args::call,
-};
+use crate::ask_user_support::{pending, reply};
+use crate::setup_local_models_support::use_local_model;
+use crate::tools_direct_args_support::call;
 use butler_e2e::e2e::{
     HarnessError,
     fake_servers::{ChatBehavior, FakeServer, LocalCapabilities},

@@ -33,7 +33,7 @@ async fn acceptance_payload_perf_1() -> Result<(), HarnessError> {
         .await?;
     let setup_ms = begin.elapsed().as_secs_f64() * 1000.0;
     // Keep every WAL frame, including rounds that would otherwise be checkpointed.
-    let pinned = super::data_perf::wal::Wal::pin(&sandbox.data, "round-store.sqlite")?;
+    let pinned = crate::wal::Wal::pin(&sandbox.data, "round-store.sqlite")?;
     let before = pinned.sample()?;
     let begin = Instant::now();
     let mut child =

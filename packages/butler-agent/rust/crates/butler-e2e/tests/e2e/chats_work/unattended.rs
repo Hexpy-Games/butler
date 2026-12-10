@@ -10,7 +10,7 @@ async fn unattended(child: bool, quiet: bool, files: bool) -> Result<(), Harness
         s.patch_settings(json!({"language":"en"}), "locale").await?;
         let folder = s.sandbox.root.join("projects");
         std::fs::create_dir_all(&folder)?;
-        let target = crate::project_workspace::bind_project(&mut s, &folder).await?;
+        let target = crate::project_workspace::stub::bind_project(&mut s, &folder).await?;
         (target, Some(folder.join("작업 Project/notice.txt")))
     } else {
         let chat =

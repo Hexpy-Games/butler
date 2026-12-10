@@ -203,7 +203,7 @@ jobs:
         uses: ./.github/actions/e2e-stub
         with:
           agent-binary: ${{ runner.temp }}/rust-archive/butler-agent
-          filterset: binary(=e2e) and test(/^canon_online::/)
+          filterset: package(=butler-e2e) and binary(/^e2e_/) and test(/^canon_online::/)
           workspace: "true"
           build-version-ref: v0.1.0-preview.99
           restore-embedding-model: "false"
@@ -244,13 +244,8 @@ jobs:
         env:
           PLATFORM: ${{ inputs.platform }}
           ORT_MODE: ${{ inputs.ort-mode }}
-          RELEASE_VERSION: ${{ github.event_name == 'pull_request' && '0.1.0-preview.99' || github.ref_name }}
-        run: |
-          version="$RELEASE_VERSION"
-          if [[ "$version" == release/* ]]; then version="v${version#release/}"; fi
-          if [[ "$version" != v[0-9]* && "$version" != 0.1.0-preview.99 ]]; then version=0.1.0-dev; fi
-          version="${version#v}"
-          python3 "$GITHUB_WORKSPACE/.github/scripts/agent-provenance.py" record "$RUNNER_TEMP/rust-archive" "$PLATFORM" "$ORT_MODE" dev "$version"
+          BUILD_VERSION_REF: ${{ github.event_name == 'pull_request' && 'v0.1.0-preview.99' || github.ref_name }}
+        run: python3 "$GITHUB_WORKSPACE/.github/scripts/agent-provenance.py" record "$RUNNER_TEMP/rust-archive" "$PLATFORM" "$ORT_MODE" dev "$BUILD_VERSION_REF"
       # Test jobs need this bundle even when the later snapshot publish fails.
       - uses: actions/upload-artifact@v4
         if: ${{ !(inputs.smoke-in-place && github.event_name == 'pull_request') }}

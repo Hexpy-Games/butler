@@ -19,14 +19,14 @@ mod requires_e2e_fixtures;
 mod security;
 mod session_results;
 mod shared_files;
-mod stub;
+pub(crate) mod stub;
 use butler_e2e::e2e::{
     HarnessError,
     cassette::Cassette,
     scenario::{Scenario, Setup},
 };
 use serde_json::{Value, json};
-use stub::{call, done};
+use stub::{call, deliver, done, write};
 
 async fn run_turn(
     s: &Scenario,
@@ -49,18 +49,6 @@ async fn last(s: &Scenario) -> Result<Value, HarnessError> {
         .rev()
         .find(|m| m["role"] == "assistant" && m["status"] == "delivered")
         .unwrap())
-}
-fn write(path: &str, text: &str) -> Value {
-    call(
-        "write_file",
-        json!({"path":path,"content":text,"create_parents":true}),
-    )
-}
-fn deliver(path: &str, title: &str) -> Value {
-    call(
-        "deliver_files",
-        json!({"files":[{"path":path,"title":title}]}),
-    )
 }
 
 #[tokio::test]

@@ -32,7 +32,7 @@ try {
     # Release binaries lack e2e-fixtures; skip fixture-only tests by requirement (#1409).
     $selection = if ($WithoutE2eFixtures) { '--skip ::requires_e2e_fixtures::' } else { '' }
     $ErrorActionPreference = 'Continue'
-    cmd /d /c "cargo test --locked --target x86_64-pc-windows-msvc -p butler-e2e --test e2e windows_commands:: -- $selection --test-threads=1 --nocapture > `"$log`" 2>&1"
+    cmd /d /c "cargo test --locked --target x86_64-pc-windows-msvc -p butler-e2e --test e2e_os windows_commands:: -- $selection --test-threads=1 --nocapture > `"$log`" 2>&1"
     $testCode = $LASTEXITCODE
     $ErrorActionPreference = 'Stop'
     if ($testCode -ne 0) {

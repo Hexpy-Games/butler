@@ -5,7 +5,8 @@ use butler_e2e::e2e::scenario::Access;
 async fn pa_03_steward_approval_is_listed_under_the_owner_chat() -> Result<(), HarnessError> {
     butler_e2e::gate!();
     let (url, script, server) = crate::steward_presentation::stub::start().await?;
-    let setup = crate::steward_presentation::setup("PA-03", &url)?.access(Access::AskAlways);
+    let setup =
+        crate::steward_presentation_support::setup("PA-03", &url)?.access(Access::AskAlways);
     std::fs::write(setup.sandbox.data.join("a.txt"), "Approach A")?;
     std::fs::write(setup.sandbox.data.join("b.txt"), "Approach B")?;
     *script.workspace.lock().unwrap() = setup.sandbox.data.to_string_lossy().into_owned();

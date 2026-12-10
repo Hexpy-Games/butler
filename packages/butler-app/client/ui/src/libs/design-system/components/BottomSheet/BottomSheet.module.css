@@ -9,7 +9,7 @@
   min-width: 0;
   max-width: none;
   max-height: calc(
-    var(--adaptive-viewport-block-size) - var(--titlebar-safe-area-top) -
+    var(--adaptive-viewport-block-size) - var(--overlay-safe-top) -
       var(--sheet-keyboard-inset, 0px) - var(--space-6)
   );
   flex-direction: column;
@@ -48,7 +48,7 @@
   max-height: min(
     50vh,
     calc(
-      var(--adaptive-viewport-block-size) - var(--titlebar-safe-area-top) -
+      var(--adaptive-viewport-block-size) - var(--overlay-safe-top) -
         var(--sheet-keyboard-inset, 0px) - var(--space-6)
     )
   );
@@ -56,11 +56,11 @@
 
 .surface[data-expandable][data-expanded] {
   height: calc(
-    var(--adaptive-viewport-block-size) - var(--titlebar-safe-area-top) -
+    var(--adaptive-viewport-block-size) - var(--overlay-safe-top) -
       var(--sheet-keyboard-inset, 0px) - var(--space-6)
   );
   max-height: calc(
-    var(--adaptive-viewport-block-size) - var(--titlebar-safe-area-top) -
+    var(--adaptive-viewport-block-size) - var(--overlay-safe-top) -
       var(--sheet-keyboard-inset, 0px) - var(--space-6)
   );
 }

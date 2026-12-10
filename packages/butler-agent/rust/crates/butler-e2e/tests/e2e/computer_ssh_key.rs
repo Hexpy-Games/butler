@@ -2,12 +2,12 @@
 #![allow(clippy::unwrap_used, reason = "test assertions")]
 
 use super::{
-    ask_user::{pending, reply},
     computer_chat::{ALIAS, add_questions, bridge, listed, result, ssh_fixture, start},
     computer_chat_retry::next_card,
     remote_deploy::{Files, RemoteHome},
-    tools_direct_args::call,
 };
+use crate::ask_user_support::{pending, reply};
+use crate::tools_direct_args_support::call;
 use base64::{Engine, engine::general_purpose::STANDARD};
 use butler_e2e::e2e::{
     HarnessError,
@@ -157,7 +157,8 @@ async fn add_with_password(
         .send(Method::POST, &format!("/computers/{id}/start"), None, &[])
         .await?;
     assert_eq!(started.status, 200, "{started:?}");
-    assert_eq!(started.data(), &json!({"state":"ready","version":version}));
+    assert_eq!(started.data()["state"], "ready");
+    assert_eq!(started.data()["version"], version);
     assert_eq!(fs::read_to_string(&count)?, "2\n");
     Ok((s, remote, sshd, api, id, files))
 }

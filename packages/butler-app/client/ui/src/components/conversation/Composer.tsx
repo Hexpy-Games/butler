@@ -151,7 +151,7 @@ export function Composer({ large, onReserveChange, scope, onWallpaperRect }: Com
       onSubmit={requestSlot && !decision.plan?.editingInstruction ? handlers.submit : decision.onSubmit}
     >
       <ComposerInputSurface
-        fileInputRef={fileInputRef}
+        location={handlers.location} fileInputRef={fileInputRef}
         onFiles={(nextFiles) => void files.addFiles(nextFiles)}
         {...surface}
       />

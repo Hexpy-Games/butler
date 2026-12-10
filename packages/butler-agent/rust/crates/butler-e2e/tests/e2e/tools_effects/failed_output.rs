@@ -26,8 +26,8 @@ async fn command_output(
         ..Default::default()
     })
     .await?;
-    let s = crate::setup_local_models::with_local_server(case, &server).await?;
-    crate::setup_local_models::use_local_model(&s, &server.base_url).await?;
+    let s = crate::setup_local_models_support::with_local_server(case, &server).await?;
+    crate::setup_local_models_support::use_local_model(&s, &server.base_url).await?;
     let turn_id = send(&s, "Run the command and report its failure.", "full_access").await?;
     let turn =
         s.gw.wait_terminal(

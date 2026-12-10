@@ -27,8 +27,6 @@
 
 .sidebarActive {
   padding-top: calc(var(--titlebar-height) + var(--space-2));
-  -webkit-app-region: drag;
-  app-region: drag;
 }
 
 .detail {
@@ -44,8 +42,6 @@
 
 .detailActive {
   padding-top: calc(var(--titlebar-height) + 18px);
-  -webkit-app-region: drag;
-  app-region: drag;
 }
 
 .titlebarDragOverlay {
@@ -102,15 +98,11 @@
   display: grid;
   gap: var(--settings-section-gap);
   padding-bottom: 60px;
-  -webkit-app-region: no-drag;
-  app-region: no-drag;
 }
 
 .detailHeader {
   position: relative;
   z-index: 10;
-  -webkit-app-region: drag;
-  app-region: drag;
 }
 
 .detailNavigation {
@@ -122,18 +114,6 @@
   z-index: 1;
   min-height: 0;
   height: 100%;
-  -webkit-app-region: no-drag;
-  app-region: no-drag;
-}
-
-.sidebarActive button,
-.sidebarActive [role="button"],
-.sidebarActive a,
-.sidebarActive input,
-.sidebarActive select,
-.sidebarActive textarea {
-  -webkit-app-region: no-drag;
-  app-region: no-drag;
 }
 
 @media (width <= 760px) {

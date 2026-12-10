@@ -20,7 +20,7 @@ pub(super) async fn route(
                 .map(Computer::wire)
                 .collect::<Result<Vec<_>, _>>()?;
             let setup = state.application.setup()?;
-            let main_model = setup.computer_model(None).await?.kind();
+            let main_model = setup.computer_model(None).await?.model.kind();
             (
                 StatusCode::OK,
                 serde_json::json!({"computers": computers, "main_model": main_model}),
@@ -188,7 +188,7 @@ async fn start(
     } else {
         serde_json::from_slice(&bytes).map_err(|_| HttpError::invalid_json())?
     };
-    let data = remote_computers::change(
+    let mut data = remote_computers::change(
         &state.application.setup()?,
         root,
         path,
@@ -205,9 +205,10 @@ async fn start(
     let computer = remote_computers::list(root)
         .await?
         .into_iter()
-        .find(|c| c.id() == id);
-    let sign_in = input.open_sign_in
-        && computer.is_some_and(|computer| *computer.model_source() == ModelSource::Chatgpt);
+        .find(|c| c.id() == id)
+        .ok_or_else(|| HttpError::public(404, "computer_not_found", "Computer not found."))?;
+    data["computer"] = computer.wire()?;
+    let sign_in = input.open_sign_in && *computer.model_source() == ModelSource::Chatgpt;
     publish_changed(state, id, sign_in).await?;
     Ok((StatusCode::OK, data))
 }
@@ -390,10 +391,24 @@ async fn oauth(
             }
             match (method, suffix) {
                 (&Method::GET, None) => {
-                    remote_computers::oauth_flow(root, id, flow, cancel).await?
+                    remote_computers::oauth_flow(
+                        &state.application.setup()?,
+                        root,
+                        id,
+                        flow,
+                        cancel,
+                    )
+                    .await?
                 }
                 (&Method::POST, Some("cancel")) => {
-                    remote_computers::oauth_cancel(root, id, flow, cancel).await?
+                    remote_computers::oauth_cancel(
+                        &state.application.setup()?,
+                        root,
+                        id,
+                        flow,
+                        cancel,
+                    )
+                    .await?
                 }
                 _ => return Err(not_found()),
             }

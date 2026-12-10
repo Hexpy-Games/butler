@@ -103,7 +103,7 @@ async fn row20_contained_reads_run_without_cards() -> Result<(), HarnessError> {
     std::fs::write(work.join("a.txt"), "allowed-marker")?;
     std::fs::write(outside.join("o.txt"), "outside-marker")?;
     let mut s = setup.start().await?;
-    let chat = super::super::project_workspace::bind_project(&mut s, &folder).await?;
+    let chat = crate::project_workspace::stub::bind_project(&mut s, &folder).await?;
     std::fs::write(folder.join("작업 Project").join("p.txt"), "project-marker")?;
     let added =
         s.gw.post("/allowed-folders", json!({"path":work.to_string_lossy()}))

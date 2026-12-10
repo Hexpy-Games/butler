@@ -16,15 +16,15 @@ use std::time::Duration;
 async fn turn_trace_complete_and_traceparent_joins_trace() -> Result<(), HarnessError> {
     butler_e2e::gate!();
     let server = FakeServer::local_models(ChatBehavior::default()).await?;
-    let s = super::setup_local_models::with_local_server("TRACE-01", &server).await?;
-    let model = super::setup_local_models::use_local_model(&s, &server.base_url).await?;
+    let s = crate::setup_local_models_support::with_local_server("TRACE-01", &server).await?;
+    let model = crate::setup_local_models_support::use_local_model(&s, &server.base_url).await?;
     assert_eq!(
         s.gw.get("/logs/trace/0123456789abcdef0123456789abcdef")
             .await?
             .status,
         403
     );
-    super::outbound_http::logging(&s, "detailed").await?;
+    crate::outbound_http_support::logging(&s, "detailed").await?;
     let trace_id = "0123456789abcdef0123456789abcdef";
     let message_id = uuid::Uuid::new_v4().to_string();
     let response =
@@ -164,7 +164,7 @@ async fn retry_fallback_spans() -> Result<(), HarnessError> {
         .env("BUTLER_MODEL_API_RETRY_ATTEMPTS", "3")
         .start()
         .await?;
-    super::outbound_http::logging(&s, "detailed").await?;
+    crate::outbound_http_support::logging(&s, "detailed").await?;
     let (turn_id, turn) = s.turn("general", &prompt).await?;
     assert_eq!(turn["state"], "delivered");
     let reply = s.gw.get(&format!("/logs/trace?turn_id={turn_id}")).await?;
@@ -203,7 +203,7 @@ async fn schedule_run_logged() -> Result<(), HarnessError> {
         .stub_cassette(cassette)
         .start()
         .await?;
-    super::outbound_http::logging(&s, "detailed").await?;
+    crate::outbound_http_support::logging(&s, "detailed").await?;
     let created = s.gw.post("/automations", json!({"title":"Trace", "prompt_body":prompt,"target_session_id":"general","interval_seconds":3600})).await?;
     assert_eq!(created.status, 201, "{}", created.text);
     let id = created.data()["automation"]["id"].as_str().unwrap();
@@ -234,11 +234,13 @@ async fn mcp_tool_spans() -> Result<(), HarnessError> {
         .placeholder("NONCE", "trace-response")
         .start()
         .await?;
-    super::outbound_http::logging(&s, "detailed").await?;
+    crate::outbound_http_support::logging(&s, "detailed").await?;
     let added = s.gw.post("/mcp-servers", json!({"id":"e2e","display_name":"Trace MCP", "enabled":true,"transport":"http","url":format!("{}/mcp", server.base_url)})).await?;
     assert_eq!(added.status, 201, "{}", added.text);
-    assert!(super::mcp::healthy(&super::mcp::probe(&s).await?));
-    let (turn_id, turn) = s.turn("general", super::mcp::PROMPT).await?;
+    assert!(crate::mcp_support::healthy(
+        &crate::mcp_support::probe(&s).await?
+    ));
+    let (turn_id, turn) = s.turn("general", crate::mcp_support::PROMPT).await?;
     assert_eq!(turn["state"], "delivered");
     let trace = s.gw.get(&format!("/logs/trace?turn_id={turn_id}")).await?;
     assert_eq!(trace.status, 200, "{}", trace.text);
@@ -266,8 +268,8 @@ async fn mcp_tool_spans() -> Result<(), HarnessError> {
 async fn traceparent_joins_trace_at_standard() -> Result<(), HarnessError> {
     butler_e2e::gate!();
     let server = FakeServer::local_models(ChatBehavior::default()).await?;
-    let s = super::setup_local_models::with_local_server("TRACE-05", &server).await?;
-    super::setup_local_models::use_local_model(&s, &server.base_url).await?;
+    let s = crate::setup_local_models_support::with_local_server("TRACE-05", &server).await?;
+    crate::setup_local_models_support::use_local_model(&s, &server.base_url).await?;
     s.gw.patch("/settings", json!({"diagnostics_enabled":true}))
         .await?;
     let id = "fedcba9876543210fedcba9876543210";

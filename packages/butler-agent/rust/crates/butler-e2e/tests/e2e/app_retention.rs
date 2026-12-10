@@ -6,7 +6,6 @@
     reason = "test assertions"
 )]
 
-use butler_platform::sqlite;
 use std::time::{Duration, Instant};
 
 use butler_e2e::e2e::gateway::turn_state;
@@ -18,42 +17,7 @@ const NUMBERS: &str = "Write the numbers from one to twelve as English words, se
 
 #[path = "app_retention/seed.rs"]
 pub(super) mod seed;
-use seed::{SEEDED_AT, UNCOMPACTED, seed_history};
-
-fn database(s: &Scenario) -> butler_platform::sqlite::Connection {
-    sqlite::open(s.sandbox.data.join("app-server/butler-client.sqlite")).unwrap()
-}
-
-fn count(db: &Connection, sql: &str) -> i64 {
-    db.query_row(sql, [], |row| row.get(0)).unwrap()
-}
-
-/// Waits (bounded) until no seeded turn holds retention work.
-pub(super) async fn wait_retention_settled(s: &Scenario) -> Duration {
-    let started = Instant::now();
-    tokio::time::timeout(Duration::from_secs(120), async {
-        loop {
-            let db = database(s);
-            let pending = count(
-                &db,
-                "SELECT (SELECT COUNT(*) FROM events WHERE type='progress.summary')
-                      + (SELECT COUNT(*) FROM turns t WHERE t.id LIKE 'perf-t%' AND NOT EXISTS
-                           (SELECT 1 FROM app_terminal_turn_projections p WHERE p.turn_id=t.id))",
-            );
-            if pending == 0 {
-                butler_e2e::assert_wall_clock_budget!(
-                    started.elapsed(),
-                    Duration::from_secs(120),
-                    "retention left"
-                );
-                return started.elapsed();
-            }
-            tokio::time::sleep(Duration::from_millis(100)).await;
-        }
-    })
-    .await
-    .expect("retention did not settle")
-}
+use seed::{SEEDED_AT, UNCOMPACTED, count, database, seed_history, wait_retention_settled};
 
 /// Sends the numbers request and returns the time to a delivered turn.
 async fn delivered_in(s: &Scenario) -> Result<(Duration, String), HarnessError> {

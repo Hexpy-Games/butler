@@ -12,6 +12,7 @@ import type {
 } from "@/app/types.ts";
 import type { ComposerAttachment } from "./useFileAttachments";
 import type { ComposerControlPatch } from "./useComposerControls";
+import { useComposerComputers } from "./useComposerComputers";
 import { useComposerControlHandlers } from "./useComposerControlHandlers";
 import { useComposerFocus } from "./useComposerFocus";
 import { useComposerKeyboard } from "./useComposerKeyboard";
@@ -90,7 +91,9 @@ export function useComposerHandlers(props: UseComposerHandlersProps) {
     persistControls,
     composerSelectionTouchedRef,
   );
+  const location = useComposerComputers();
   const submit = useComposerSubmit({
+    computerSendDisabled: Boolean(location.sendDisabledReason),
     text,
     readText: readComposerText,
     setText,
@@ -113,7 +116,7 @@ export function useComposerHandlers(props: UseComposerHandlersProps) {
     return Boolean(session?.computer_id && !session.computer_name);
   });
   const handleKeyDown = useComposerKeyboard({
-    sendDisabled: computerRemoved,
+    sendDisabled: computerRemoved || Boolean(location.sendDisabledReason),
     isComposing,
     multilineSendBehavior,
     setModelMenuOpen,
@@ -123,6 +126,7 @@ export function useComposerHandlers(props: UseComposerHandlersProps) {
   const focusDraftFromComposerChrome = useComposerFocus({ textAreaRef });
 
   return {
+    location,
     submit,
     handleKeyDown,
     focusDraftFromComposerChrome,

@@ -32,7 +32,7 @@ async fn setting_roundtrip(kill_switch: bool) -> Result<(), HarnessError> {
     let mut s = setup.start().await?;
     assert_eq!(s.gw.settings().await?["command_sandbox_enabled"], true);
     set_enabled(&s, false).await?;
-    let chat = super::super::project_workspace::bind_project(&mut s, &folder).await?;
+    let chat = crate::project_workspace::stub::bind_project(&mut s, &folder).await?;
     let project = folder.join("작업 Project");
     for prompt in ["Run with sandbox off.", "Run with sandbox on."] {
         script.rounds.lock().unwrap().insert(

@@ -135,8 +135,7 @@ async fn storage_correction_crashes_queue_and_idle() -> Result<(), HarnessError>
         Ok(())
     })
     .await?;
-    let pinned =
-        super::super::data_perf::wal::Wal::pin(&s.sandbox.data, "agent-runtime/btcc.sqlite")?;
+    let pinned = crate::wal::Wal::pin(&s.sandbox.data, "agent-runtime/btcc.sqlite")?;
     let before = pinned.sample()?;
     let files = offline(path.parent().unwrap(), fingerprint).await?;
     phase("idle observation", async {

@@ -95,6 +95,7 @@ setPlistString("CFBundleName", "Butler");
 setPlistString("CFBundleIdentifier", "com.hexpy.butler");
 setPlistString("CFBundleIconFile", "butler.icns");
 setPlistString("CFBundleIconName", "butler");
+setPlistString("NSLocalNetworkUsageDescription", "Butler connects to your computers on the local network over SSH.");
 run("node", [helperBuildScript, appPath]);
 run("touch", [appPath]);
 
