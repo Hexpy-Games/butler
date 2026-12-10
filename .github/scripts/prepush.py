@@ -172,7 +172,7 @@ def lint_runner_matches_host():
 
 
 def python_tests(paths):
-    inputs = {'scripts/prepush', '.githooks/pre-push', 'deploy/windows-preview-quality.ps1'}
+    inputs = {'scripts/prepush', 'scripts/premerge', '.githooks/pre-push', 'deploy/windows-preview-quality.ps1'}
     if inputs.intersection(paths) or any(p.startswith(('.github/scripts/', '.github/workflows/'))
                                          for p in paths):
         return ci_script_commands()
@@ -217,13 +217,14 @@ def tool_available(tool):
     return False
 
 
-def run(label, command, cwd=ROOT):
+def run(label, command, cwd=ROOT, env=None):
     if not tool_available(str(command[0])):
         return True
     print(f'prepush: {label}: {shlex.join(map(str, command))}', flush=True)
     # Each check gets its own HOME/BUTLER_DATA, preserving the caller's caches.
     started = time.monotonic()
-    code = subprocess.call([sys.executable, str(ISOLATE), *map(str, command)], cwd=cwd)
+    code = subprocess.call([sys.executable, str(ISOLATE), *map(str, command)], cwd=cwd,
+                           env=None if env is None else {**os.environ, **env})
     passed = code == 0
     if not passed:
         print(f'prepush: {label}: exit {code}; diagnostics above', file=sys.stderr)
@@ -304,7 +305,9 @@ def check_range(base=None, tip=None, branch=None):
     print(f'prepush: {len(paths)} changed paths vs {base}', flush=True)
     if branch is None:
         branch = output('git', 'symbolic-ref', '--quiet', '--short', 'HEAD')
-    success = run('branch-name', ['python3', '.github/scripts/branch-name.py', branch])
+    success = True
+    if branch != 'main':
+        success = run('branch-name', ['python3', '.github/scripts/branch-name.py', branch])
     if base:
         success = run('whitespace', ['git', '--work-tree=' + str(ROOT), 'diff', '--check',
                                  base, *([tip] if tip else [])]) and success

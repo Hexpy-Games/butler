@@ -17,6 +17,9 @@ ROOT = Path(__file__).resolve().parents[2]
 SPEC = importlib.util.spec_from_file_location('prepush', ROOT / '.github/scripts/prepush.py')
 prepush = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(prepush)
+PREMERGE_SPEC = importlib.util.spec_from_file_location('premerge', ROOT / '.github/scripts/premerge.py')
+premerge = importlib.util.module_from_spec(PREMERGE_SPEC)
+PREMERGE_SPEC.loader.exec_module(premerge)
 
 
 def ci_commands(path):
@@ -244,9 +247,10 @@ class PrepushChecks(unittest.TestCase):
     def test_hook_is_executable_and_cannot_silently_skip_checks(self):
         hook = ROOT / '.githooks/pre-push'
         self.assertTrue(os.access(hook, os.X_OK))
-        self.assertEqual(hook.read_text().splitlines()[-1], 'exec "$root/scripts/prepush" --hook "$@"')
+        self.assertTrue(os.access(ROOT / 'scripts/premerge', os.X_OK))
+        self.assertEqual(hook.read_text().splitlines()[-1], 'exec "$root/scripts/premerge" --hook "$@"')
         self.assertNotRegex(hook.read_text(), r'\|\| true|SKIP|NO_VERIFY')
-        tests = prepush.python_tests(['scripts/prepush', '.github/scripts/prepush.py'])
+        tests = prepush.python_tests(['scripts/premerge', '.github/scripts/prepush.py'])
         self.assertTrue(any(c[1] == '.github/scripts/test-integration-proof.py' for c in tests))
 
     # test-category: pure-logic
@@ -321,3 +325,71 @@ class PrepushChecks(unittest.TestCase):
                 self.assertTrue(callable(getattr(namespace[case], method)))
             with patch.object(prepush.shutil, 'which', return_value='/tools/oras'):
                 self.assertEqual(prepush.local_ci_command(command), command)
+
+
+class PremergeChecks(unittest.TestCase):
+    def setUp(self):
+        isolate_git(self)
+
+    # test-category: pure-logic
+    def test_selected_jobs_follow_pr_ci_classification(self):
+        cases = [
+            (['packages/butler-agent/rust/crates/butler-core/src/lib.rs'], ['linux-archive']),
+            (['packages/butler-app/client/ui/src/app.tsx'], ['ui', 'ds']),
+            (['packages/butler-mobile/src/App.tsx'], ['mobile']),
+            (['CONTRIBUTING.md'], []),
+            ([], []),
+        ]
+        for paths, expected in cases:
+            with self.subTest(paths=paths):
+                self.assertEqual(premerge.selected_jobs(paths), expected)
+
+    # test-category: pure-logic
+    def test_tool_call_path_adds_stub_e2e(self):
+        self.assertTrue(premerge.tool_path(
+            ['packages/butler-agent/rust/crates/butler-core/src/tool_protocol.rs']))
+        self.assertFalse(premerge.tool_path(
+            ['packages/butler-agent/rust/crates/butler-core/src/lib.rs']))
+        command = premerge.e2e_command()
+        self.assertIn('-E', command)
+        self.assertIn('binary(/^e2e_/)', command[-1])
+        self.assertIn('not test(idle_disk_writes_and_cpu_stay_bounded)', command[-1])
+        self.assertIn('not test(/(^|::)perf_/)', command[-1])
+
+    # test-category: format-pin
+    def test_commands_match_ci_sources(self):
+        anchors = {
+            '.github/workflows/rust-archive.yml': [
+                "-E 'not package(=butler-e2e)'",
+                '--no-fail-fast --retries 2',
+                'BUILD_VERSION_REF: v0.1.0-preview.99',
+            ],
+            '.github/workflows/bun-unit.yml': [
+                'bun run test:unit:fast',
+                'bun run test:ui',
+            ],
+            '.github/workflows/ds-site.yml': [
+                'run build:ds-site',
+                'run build:ds-site:ds',
+                'tests/smoke/ds-site-leak-check.ts',
+                'tests/smoke/font-assets-check.ts',
+                'tests/smoke/ds-site-smoke.ts',
+                'DS_SITE_BASE: /ds/',
+            ],
+            '.github/workflows/rust-quality.yml': [
+                'test-ci-invariants.py --policy',
+                'shellcheck deploy/macos/*.sh',
+                'deploy/macos/policy-selftest.sh',
+                'bun test src',
+                'tokens.sh --check',
+            ],
+            '.github/actions/e2e-stub/action.yml': [
+                'not test(idle_disk_writes_and_cpu_stay_bounded)',
+                'not test(/(^|::)perf_/)',
+                'BUTLER_PROMPT_MAIN_RECORD: "0"',
+            ],
+        }
+        for file, items in anchors.items():
+            text = (ROOT / file).read_text()
+            for anchor in items:
+                self.assertIn(anchor, text)

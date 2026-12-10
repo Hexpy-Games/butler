@@ -69,14 +69,13 @@ WINDOWS = ('deploy/windows**', '.github/workflows/**windows**', '.github/actions
 CI_LINT_ONLY = (
     '.github/workflows/ci-windows-main-failure.yml', '.github/workflows/release*.yml',
     '.github/workflows/post-release-verify.yml', '.github/workflows/macos-release-recovery.yml',
-    '.github/workflows/e2e.yml', '.github/workflows/branch-name.yml', '.github/workflows/ds-approval.yml', '.github/workflows/ci-store-maintenance.yml',
+    '.github/workflows/e2e.yml', '.github/workflows/ds-approval.yml', '.github/workflows/ci-store-maintenance.yml',
     '.github/scripts/integration-proof.py', '.github/scripts/recover-release.py', '.github/scripts/release-notes.py', '.github/scripts/publish-release-checksums.py', '.github/scripts/test-*.py',
     '.github/scripts/ci-changes.py', '.github/scripts/version.py', '.github/scripts/ci_parts.py', '.github/scripts/ci_consumer_test_support.py',
     '.github/scripts/ci_rust_inputs.py', '.github/scripts/ci_input_tests.py', '.github/scripts/ci_tier_tests.py', '.github/scripts/ci_receipts.py',
     '.github/scripts/ci_runtime_crates.py', '.github/scripts/runtime-crates.json', '.github/scripts/ci_runtime_tests.py',
     '.github/scripts/ci_ds_approval_tests.py', '.github/scripts/ci_main_failure.py', '.github/scripts/ci_main_baseline.py',
     '.github/scripts/ci-main-gate.py', '.github/scripts/ci_windows_cascade_tests.py', '.github/scripts/ci-check-selected.py', '.github/scripts/ds-approval.py',
-    '.github/workflows/issue-links.yml', '.github/scripts/issue_links.py',
 )
 # Integration packaging keys include Rust/UI and transitive producer inputs.
 NATIVE_CI = ('rust', 'ui', 'package', 'install', 'linux-package')
@@ -95,7 +94,7 @@ CI_CONSUMERS = (
         '.github/scripts/runtime-crates.json', '.github/scripts/ci_runtime_tests.py',
         '.github/scripts/ci_receipts.py', '.github/scripts/ci_main_failure.py',
         '.github/scripts/ci_main_baseline.py', '.github/scripts/ci-main-gate.py',
-        '.github/scripts/issue_links.py', '.github/scripts/ci_windows_cascade_tests.py',
+        '.github/scripts/ci_windows_cascade_tests.py',
         '.github/scripts/prepare-windows-zstd.py',
         '.github/scripts/*windows*safety.py')),
     (('rust',), ('.github/workflows/rust-*.yml', '.github/scripts/ci_runtime_crates.py',

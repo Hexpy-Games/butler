@@ -1,5 +1,6 @@
 """Exercise the installed hook in disposable main and linked Git worktrees."""
 import contextlib
+import importlib.util
 import io
 import os
 from pathlib import Path
@@ -12,6 +13,10 @@ from unittest.mock import patch
 import prepush_tests
 from prepush_tests import ROOT, isolate_git, prepush
 
+PREMERGE_SPEC = importlib.util.spec_from_file_location('premerge', ROOT / '.github/scripts/premerge.py')
+premerge = importlib.util.module_from_spec(PREMERGE_SPEC)
+PREMERGE_SPEC.loader.exec_module(premerge)
+
 
 class PrepushGitChecks(unittest.TestCase):
     def setUp(self):
@@ -22,8 +27,9 @@ class PrepushGitChecks(unittest.TestCase):
         self.root.mkdir()
         self.remote = Path(self.temp.name) / 'remote.git'
         self.git(self.root, 'init', '-q', '-b', 'ci/main-check')
-        files = ['.githooks/pre-push', 'scripts/prepush',
+        files = ['.githooks/pre-push', 'scripts/prepush', 'scripts/premerge',
                  '.github/scripts/isolated.py', '.github/scripts/prepush.py',
+                 '.github/scripts/premerge.py',
                  '.github/scripts/branch-name.py', '.github/scripts/ci_rust_inputs.py',
                  '.github/scripts/prepush_cross.py']
         for name in files:
@@ -199,3 +205,45 @@ class PrepushGitChecks(unittest.TestCase):
         result = self.push(self.linked, 'HEAD:refs/heads/ci/dirty')
         self.assertIn('uncommitted changes may touch checked paths', result)
         self.assertIn('prepush: PASS', result)
+
+    # test-category: security
+    def test_main_push_must_contain_the_remote_tip(self):
+        (self.linked / 'other').write_text('other\n')
+        self.commit(self.linked, 'other')
+        other = self.git(self.linked, 'rev-parse', 'HEAD').strip()
+        tip = self.git(self.root, 'rev-parse', 'HEAD').strip()
+        lines = f'HEAD {tip} refs/heads/main {other}\n'
+        with patch.object(premerge.prepush, 'ROOT', self.root), \
+                patch('sys.stdin', io.StringIO(lines)), \
+                patch.object(premerge.prepush, 'check_range') as check, \
+                contextlib.redirect_stderr(io.StringIO()) as errors:
+            self.assertEqual(premerge.main(['--hook']), 1)
+        check.assert_not_called()
+        self.assertIn('recreate the merge on origin/main', errors.getvalue())
+
+    # test-category: pure-logic
+    def test_main_push_with_pass_stamp_runs_no_checks(self):
+        base_tree = self.git(self.root, 'rev-parse', self.base + '^{tree}').strip()
+        head_tree = self.git(self.root, 'rev-parse', 'HEAD^{tree}').strip()
+        stamp = self.root / '.git/premerge' / f'{base_tree}-{head_tree}'
+        stamp.parent.mkdir(parents=True, exist_ok=True)
+        stamp.write_text('ok\n')
+        result = self.push(self.root, 'HEAD:refs/heads/main')
+        self.assertIn('premerge: PASS (already passed for this content', result)
+        self.assertNotIn('prepush: whitespace', result)
+
+    # test-category: security
+    def test_main_push_fails_closed_on_missing_tool(self):
+        tip = self.git(self.root, 'rev-parse', 'HEAD').strip()
+        lines = f'HEAD {tip} refs/heads/main {self.base}\n'
+        self.addCleanup(premerge.prepush.MISSING_TOOLS.clear)
+        with patch.object(premerge.prepush, 'ROOT', self.root), \
+                patch('sys.stdin', io.StringIO(lines)), \
+                patch.object(premerge.prepush, 'check_range',
+                             side_effect=lambda *a: premerge.prepush.MISSING_TOOLS.add('cargo-nextest') or 0), \
+                patch.object(premerge.prepush, 'run', return_value=True), \
+                patch.object(premerge, 'selected_jobs', return_value=[]), \
+                contextlib.redirect_stderr(io.StringIO()) as errors:
+            self.assertEqual(premerge.main(['--hook']), 1)
+        self.assertIn('missing cargo-nextest', errors.getvalue())
+        self.assertFalse((self.root / '.git/premerge').exists())

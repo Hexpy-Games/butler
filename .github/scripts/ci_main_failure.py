@@ -52,18 +52,9 @@ def failure_range(repository, run):
     raise ValueError('No proven green main ancestor for this workflow; refusing to guess a revert range')
 
 
-def range_prs(repository, commits):
-    merges, prs = [], {}
-    for sha in commits:
-        parents = git('rev-list', '--parents', '-n', '1', sha).split()[1:]
-        associated = pages(f'repos/{repository}/commits/{sha}/pulls')
-        for pr in associated:
-            if (pr.get('merged_at') and pr.get('base', {}).get('ref') == 'main'
-                    and pr.get('base', {}).get('repo', {}).get('full_name') == repository):
-                prs[pr['number']] = pr
-                if len(parents) == 2 and pr.get('merge_commit_sha') == sha:
-                    merges.append((sha, pr['number']))
-    return merges, prs
+def range_merges(commits):
+    """First-parent merge commits in the range; each is one change that reached main."""
+    return [sha for sha in commits if len(git('rev-list', '--parents', '-n', '1', sha).split()) == 3]
 
 
 def unacquired(job):
@@ -123,11 +114,10 @@ def only_missing_runners(run, jobs):
     return all(consequence(job) for job in failed)
 
 
-def issue_body(run, base, commits, merges, prs, jobs, marker):
+def issue_body(run, base, commits, merges, jobs, marker):
     lines = [marker, f'[{run["name"]} failed]({run["html_url"]})',
              f'Workflow green baseline: `{base}` → `{run["head_sha"]}`', '', 'First-parent commits:']
     lines += [f'- `{sha}`' for sha in commits]
-    lines += ['', 'PRs:'] + [f'- #{n}: {pr["html_url"]}' for n, pr in sorted(prs.items())]
     lines += ['', 'Failing jobs:'] + [f'- [{j["name"]}]({j["html_url"]})' for j in jobs if j['conclusion'] == 'failure']
     missing = [job for job in jobs if unacquired(job)]
     if missing:
@@ -137,7 +127,7 @@ def issue_body(run, base, commits, merges, prs, jobs, marker):
     if base == 'unavailable':
         lines += ['', 'No proven green baseline is available; no revert is proposed.']
     lines += ['', 'Confirm the cause before reverting; no automatic merge.', '```sh']
-    lines += [f'git revert -m 1 {sha}' for sha, _ in reversed(merges)]
+    lines += [f'git revert -m 1 {sha}' for sha in reversed(merges)]
     return '\n'.join(lines + ['```'])
 
 
@@ -169,14 +159,14 @@ def report(repository, run):
         base, commits = failure_range(repository, run)
     except ValueError:
         base, commits = 'unavailable', []
-    merges, prs = range_prs(repository, commits)
+    merges = range_merges(commits)
     # One issue per green baseline (per workflow when there is none): later
     # failing pushes and other workflows failing since that baseline update
     # it, each with separate evidence.
     marker = f'<!-- main-ci-range:{base}:{run["head_sha"]} -->'
     family = f'<!-- main-ci-range:{base}:'
     start, end = f'<!-- workflow:{run["workflow_id"]} -->', f'<!-- /workflow:{run["workflow_id"]} -->'
-    section = issue_body(run, base, commits, merges, prs, jobs, start) + '\n' + end
+    section = issue_body(run, base, commits, merges, jobs, start) + '\n' + end
     pattern = re.escape(start) + '.*?' + re.escape(end)
 
     def put_section(body):
