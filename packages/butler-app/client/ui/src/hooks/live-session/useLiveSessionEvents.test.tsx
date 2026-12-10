@@ -84,6 +84,7 @@ const initialNavigation = (): NavigationView => ({
   automations_summary: { total_count: 0, enabled_count: 0 },
   settings_summary: { profile_label: "Test" },
 });
+const forgottenSessions: string[] = [];
 let applyFailuresRemaining = 0;
 let holdRefresh = false;
 const refreshResolvers: Array<() => void> = [];
@@ -126,6 +127,9 @@ const storeState = {
   },
   noteNavigationEvent() {
     // The production store fences bootstrap/navigation responses here.
+  },
+  forgetDeletedSession(chatId: string) {
+    forgottenSessions.push(chatId);
   },
   async refreshNavigation(options?: { isCurrent?: () => boolean }) {
     navigationRefreshCalls += 1;
@@ -673,6 +677,7 @@ test("navigation event reconciliation ignores unrelated, stale, archived, and de
   expect(storeState.navigation.projects[0]?.sessions?.some(
     (session) => session.id === "session-live-events",
   )).toBe(false);
+  expect(forgottenSessions).toEqual(["session-live-events"]);
 });
 
 test("settings.updated merges into the app settings without a reload", async () => {

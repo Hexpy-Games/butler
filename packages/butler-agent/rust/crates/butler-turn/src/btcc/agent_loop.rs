@@ -40,7 +40,7 @@ pub use contracts::{
 };
 pub use external::{
     ExternalAgentLoop, ExternalClassifyOutcome, ExternalToolDescriptor, ExternalTurnError,
-    ExternalTurnRegistry, GatewayBaseUrlProvider,
+    ExternalTurnRegistry, GatewayBaseUrlProvider, cli_binary,
 };
 pub use stream_relay::{AnswerBlocksStreamPort, StreamRelay};
 pub use turn_binding::{BoundGuidedTurn, GuidedTurnFactory, GuidedTurnInputs, GuidedTurnStart};

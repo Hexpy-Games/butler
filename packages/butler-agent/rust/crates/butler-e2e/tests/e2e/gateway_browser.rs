@@ -176,7 +176,8 @@ async fn sec_05_one_time_link_sets_a_cookie_and_cannot_be_reused() -> Result<(),
         .send(Method::GET, "/security/devices", None, &[])
         .await?;
     assert_eq!(devices.data().as_array().unwrap().len(), 1);
-    assert_eq!(devices.data()[0]["name"], "This computer · browser");
+    assert_eq!(devices.data()[0]["name"], "");
+    assert_eq!(devices.data()[0]["origin"], "local");
     let cookie = set_cookie.split(';').next().unwrap().to_owned();
     let reused = browser.get(&link).send().await?;
     assert_eq!(reused.status().as_u16(), 401, "link reused");

@@ -1966,6 +1966,9 @@ export function contextTooltip(context?: ContextDetailsView | null): string {
 }
 
 export function modelDisplayName(model?: AppModelSummary | null): string {
+  if (model?.external_cli && model.display_name) {
+    return appCopy.composer.externalModel(model.display_name);
+  }
   return model?.display_name ?? model?.model_id ?? appCopy.interfaceFeedback.model;
 }
 

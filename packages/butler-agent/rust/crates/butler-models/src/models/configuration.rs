@@ -83,8 +83,8 @@ use serde_json::Value;
 use super::{
     LocalModelConfig, LocalModelPlatform, ModelCatalog, ModelCatalogError, ModelCatalogSnapshot,
     ModelCatalogSnapshotInput, ModelProviderMetadata, RegisteredHostedModelConfig,
-    normalize_hosted_api_base_url, normalize_local_model_config, normalize_registered_hosted_model,
-    registered_hosted_model_metadata,
+    external_cli_model_metadata, normalize_hosted_api_base_url, normalize_local_model_config,
+    normalize_registered_hosted_model, registered_hosted_model_metadata,
 };
 use butler_core::configuration::ConfigurationWrites;
 use butler_core::locale::LocaleCollation;
@@ -292,6 +292,7 @@ impl ModelConfiguration {
             &probes,
             codex_url.as_deref(),
         );
+        registered_metadata.extend(external_cli_model_metadata(&self.registration_catalog));
         registered_metadata.extend(local_metadata.iter().cloned());
         let catalog = self.catalog_cache.snapshot(
             &self.catalog,
@@ -345,6 +346,7 @@ impl ModelConfiguration {
             &probes,
             codex_url.as_deref(),
         );
+        registered_metadata.extend(external_cli_model_metadata(&self.registration_catalog));
         registered_metadata.extend(local_metadata.iter().cloned());
         self.catalog_cache.snapshot(
             &self.catalog,

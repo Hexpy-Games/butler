@@ -53,7 +53,9 @@ async fn sec_13_pair_cookie_list_restart_and_revoke_stream() -> Result<(), Harne
             event["type"] == "security.device_paired"
         })
         .await?;
-    assert_eq!(notice["payload"]["name"], "Remote device · browser");
+    assert_eq!(notice["payload"]["name"], "");
+    assert_eq!(notice["payload"]["kind"], "browser");
+    assert_eq!(notice["payload"]["origin"], "remote");
     let listed = devices(&app).await?;
     assert_eq!(listed.as_array().unwrap().len(), 1);
     let id = listed[0]["id"].as_str().unwrap().to_owned();
@@ -63,7 +65,8 @@ async fn sec_13_pair_cookie_list_restart_and_revoke_stream() -> Result<(), Harne
         .await?;
     assert_eq!(device.status, 200);
     assert_eq!(device.data(), &listed[0]);
-    assert_eq!(listed[0]["name"], "Remote device · browser");
+    assert_eq!(listed[0]["name"], "");
+    assert_eq!(listed[0]["origin"], "remote");
     assert_eq!(listed[0]["ip"], "127.0.0.1");
     assert!(listed[0].get("secret_hash").is_none());
     assert!(!notice.to_string().contains(pin["code"].as_str().unwrap()));
@@ -277,7 +280,7 @@ async fn lan_pairing_code_connect_and_list_device() -> Result<(), HarnessError> 
     assert_eq!(read(&remote, &browser, &cookie).await?, 200);
     let listed = devices(&app).await?;
     assert_eq!(listed.as_array().unwrap().len(), 1);
-    assert_eq!(listed[0]["name"], "Remote device · browser");
+    assert_eq!(listed[0]["name"], "");
     assert_eq!(
         listed[0]["ip"],
         address

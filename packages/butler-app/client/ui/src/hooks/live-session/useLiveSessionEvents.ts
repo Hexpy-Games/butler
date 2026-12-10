@@ -20,6 +20,8 @@ import { useSessionAttentionNotifications } from "./useSessionAttentionNotificat
 import { useSessionReadMarker } from "./useSessionReadMarker.ts";
 import { applySessionRead } from "@/app/sessionReads.ts";
 import { pairedDevicesChanged } from "@/app/securityDeviceEvents.ts";
+import { deviceLabel } from "@/components/settings/deviceLabel";
+import type { PairedDevice } from "@/components/settings/securityApi";
 import { appCopy } from "@/app/copy.ts";
 import { invalidateProjectDashboard } from "./projectDashboardInvalidation.ts";
 import { useProjectDashboardState } from "@/app/projectDashboardState.ts";
@@ -41,6 +43,7 @@ import {
   createLiveNavigationReconciliation,
   isProjectNavigationEvent,
 } from "./liveNavigationReconciliation.ts";
+import { sessionIdFromEvent } from "./liveNavigationSessionPolicy.ts";
 import { settingsFromLiveEvent } from "./liveSettingsSync.ts";
 import { agentWallpaperChange, notifyAgentWallpaperChange, undoWallpaperChange } from "./liveWallpaperChange.ts";
 import { userWallpaperModules } from "@/app/userWallpaperModules.ts";
@@ -100,8 +103,8 @@ export function useLiveSessionEvents(): void {
         notifyStatus(appCopy.interfaceDetails.paymentSkipped(String(event.payload?.site ?? ""), String(event.payload?.amount ?? "")), { id: `payment-skipped-${event.id}`, tone: "ok" });
       }
       if (event.type === "security.device_paired" && isRecentEvent(event)) {
-        const payload = event.payload as Record<string, unknown> | undefined;
-        notifyStatus(appCopy.interfaceDetails.devicePaired(String(payload?.name ?? "")), { id: `device-paired-${event.id}` });
+        const device = event.payload as Pick<PairedDevice, "name" | "kind" | "origin">;
+        notifyStatus(appCopy.interfaceDetails.devicePaired(deviceLabel(device)), { id: `device-paired-${event.id}` });
       }
       if (["hook.blocked", "hook.failed"].includes(event.type) && isRecentEvent(event)) notifyHookBlocked(event);
       receiveUpdateProgress(event);
@@ -152,6 +155,10 @@ export function useLiveSessionEvents(): void {
       // Module files changed: reload the named ones (none named: all); a shown one hot-reloads.
       const changedModules = wallpaperModulesChanged(event);
       if (changedModules) void userWallpaperModules.refresh(changedModules.length ? changedModules : undefined);
+      if (event.type === "session.permanently_deleted") {
+        const deletedId = sessionIdFromEvent(event);
+        if (deletedId) state.forgetDeletedSession(deletedId);
+      }
       if (isProjectNavigationEvent(event)) {
         navigationReconciliation.noteLiveNavigationEvent();
         const nextNavigation = applyLiveNavigationEvent(state.navigation, event);

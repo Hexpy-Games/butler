@@ -36,6 +36,13 @@ pub(super) fn is_executable(_path: &Path, metadata: &Metadata) -> bool {
     metadata.is_file() && metadata.permissions().mode() & EXECUTE_BITS != 0
 }
 
+pub(super) fn find_in_dir(dir: &Path, program: &str) -> Option<PathBuf> {
+    let candidate = dir.join(program);
+    fs::metadata(&candidate)
+        .is_ok_and(|metadata| is_executable(&candidate, &metadata))
+        .then_some(candidate)
+}
+
 pub(super) fn is_runnable_by_all(metadata: &Metadata) -> bool {
     metadata.permissions().mode() & EXECUTE_BITS == EXECUTE_BITS
 }

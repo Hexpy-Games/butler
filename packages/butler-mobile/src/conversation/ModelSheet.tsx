@@ -4,6 +4,7 @@ import type { ModelSummary } from "../../../butler-protocol/src/index.ts";
 import { ListGroup, ListRow, Sheet, useTokens } from "@/ds";
 import { useAppLocale, useMobileCopy } from "@/i18n";
 import { usePicked } from "@/settings/rows";
+import { modelDisplayName } from "@/settings/useModelCatalog";
 import { ModelMark } from "./ModelMark";
 import type { useControls } from "./useControls";
 
@@ -29,9 +30,10 @@ export function ModelSheet({ open, onClose, controls, models, current, apply }: 
         {list.map(model => {
           const disabled = !!model.availability && model.availability !== "ready";
           const on = model.model_ref === controls?.model;
-          return <ListRow key={model.model_ref} icon={<ModelMark model={model} />} title={model.display_name}
+          const title = modelDisplayName(model, locale);
+          return <ListRow key={model.model_ref} icon={<ModelMark model={model} />} title={title}
             meta={disabled ? copy.chat.modelUnavailable : undefined} disabled={disabled}
-            {...picked(on, [model.display_name, disabled ? copy.chat.modelUnavailable : undefined])}
+            {...picked(on, [title, disabled ? copy.chat.modelUnavailable : undefined])}
             onPress={() => { void apply({ model: model.model_ref }); onClose(); }} />;
         })}
       </ListGroup>)}

@@ -82,6 +82,7 @@ export interface AppModelSummary {
   reasoning_efforts: ReasoningEffort[];
   reasoning_budget_tokens?: Partial<Record<ReasoningEffort, number>>;
   runtime_supported: boolean;
+  external_cli?: boolean;
   availability?: "ready" | "sign_in_required" | "plan_off" | "not_in_plan";
   local_reasoning_budget_ratio?: number;
   registered?: boolean;

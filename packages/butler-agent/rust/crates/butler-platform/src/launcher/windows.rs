@@ -34,6 +34,32 @@ pub(super) fn is_executable(path: &Path, metadata: &Metadata) -> bool {
         })
 }
 
+pub(super) fn find_in_dir(dir: &Path, program: &str) -> Option<PathBuf> {
+    let candidate = dir.join(program);
+    if candidate.is_file() {
+        return Some(candidate);
+    }
+    let pathext = std::env::var("PATHEXT")
+        .ok()
+        .filter(|value| !value.trim().is_empty())
+        .unwrap_or_else(|| ".COM;.EXE;.BAT;.CMD".to_owned());
+    for ext in pathext
+        .split(';')
+        .map(str::trim)
+        .filter(|ext| !ext.is_empty())
+    {
+        let with_ext = if ext.starts_with('.') {
+            dir.join(format!("{program}{ext}"))
+        } else {
+            dir.join(format!("{program}.{ext}"))
+        };
+        if with_ext.is_file() {
+            return Some(with_ext);
+        }
+    }
+    None
+}
+
 pub(super) fn is_runnable_by_all(_metadata: &Metadata) -> bool {
     true
 }

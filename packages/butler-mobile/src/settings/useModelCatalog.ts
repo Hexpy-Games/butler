@@ -31,7 +31,13 @@ export function runtimeModels(c: ModelCatalogView): AppModelSummary[] {
   return models.filter(model => model.runtime_supported === true && model.availability === "ready");
 }
 
-export function modelDisplayName(m: AppModelSummary | null | undefined, locale: AppLocale): string {
+export function modelDisplayName(
+  m: Pick<AppModelSummary, "display_name" | "model_id" | "external_cli"> | null | undefined,
+  locale: AppLocale,
+): string {
+  if (m?.external_cli && m.display_name) {
+    return getAppCopy(locale).composer.externalModel(m.display_name);
+  }
   return m?.display_name ?? m?.model_id ?? getAppCopy(locale).interfaceFeedback.model;
 }
 

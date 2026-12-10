@@ -79,10 +79,10 @@ pub use catalog::{
     NextPrices, ParsedModelRef, ParsedModelRefSource, PromptPriceTier, ProviderAuthMethod,
     ProviderPresets, ReasoningEffort, RegisteredHostedModelConfig, RequestTokens, TokenEstimate,
     TokenEstimateInput, TokenEstimatorKind, TokenPrices, configured_default_model,
-    default_hosted_provider_api_base_url, default_model_at, local_response_timeout_ms,
-    model_family, normalize_hosted_api_base_url, normalize_local_model_config,
-    normalize_registered_hosted_model, parse_model_ref, registered_hosted_model_metadata,
-    resolve_browsing_model, upgrade_routine_preset,
+    default_hosted_provider_api_base_url, default_model_at, external_cli_model_metadata,
+    local_response_timeout_ms, model_family, normalize_hosted_api_base_url,
+    normalize_local_model_config, normalize_registered_hosted_model, parse_model_ref,
+    registered_hosted_model_metadata, resolve_browsing_model, upgrade_routine_preset,
 };
 pub use catalog::{ChatReasoningHistory, ChatStructuredOutput, ChatWirePolicy};
 

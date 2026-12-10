@@ -143,7 +143,7 @@ App UI is built only from the Butler design system (`@/butler-ds`). Keep UI copy
 
 ## Manual
 
-The manual and the rest of [butler-agent.com](https://butler-agent.com) are kept in a separate, private site repository. When a change alters what users see or do, say so in the pull request so the matching manual page gets updated.
+The manual and the rest of [butler-agent.com](https://butler-agent.com) are kept in a separate, private site repository. When a change alters what users see or do, say so in the merge commit or pull request so the matching manual page gets updated.
 
 ## Project records
 
@@ -151,12 +151,23 @@ Specs, plans, decisions, implementation reports and experiment evidence belong i
 
 ## Branches and CI
 
-Work branches use `<type>/<slug>` with type `feat`, `fix`, `perf`, `refactor`, `ci`, `build`, `docs`, `test`, `chore` or `research`. Tool-named prefixes (`codex/`, `claude/`) and `batch/` are forbidden. PRs target `main`; candidate fixes use `fix/<v>-<slug>` from `release/<v>` and target that release branch. Merge commits everywhere; the coordinator admin-merges after smoke gates pass. There is no merge queue. Fetch and merge the base before pushing; never rebase a pushed branch.
+Work branches use `<type>/<slug>` with type `feat`, `fix`, `perf`, `refactor`, `ci`, `build`, `docs`, `test`, `chore` or `research`. Tool-named prefixes (`codex/`, `claude/`) and `batch/` are forbidden. Candidate fixes use `fix/<v>-<slug>` from `release/<v>`. Merge commits everywhere. There is no merge queue. Fetch and merge the base before pushing; never rebase a pushed branch.
+
+Maintainers merge their own branches straight into `main` (or `release/<v>`), without a pull request:
+
+```sh
+git fetch origin
+git switch --detach origin/main
+git merge --no-ff <type>/<slug> -m "Merge <type>/<slug>: <summary>" -m "Fixes #N"   # DS changes: add -m "DS-Approved: <who, when, where>"
+scripts/premerge            # optional; the pre-push hook runs it and skips content that already passed
+git push origin HEAD:main
+```
+
+`scripts/premerge` runs `scripts/prepush`, `ds-approval` over the merged range, and the tests and stub E2E sets that PR CI would select for the changed paths. If the push is rejected because `main` moved, recreate the merge on the new tip and push again: `git fetch origin && git switch --detach origin/main && git merge --no-ff -m "$(git log -1 --format=%B <rejected merge>)" <type>/<slug> && git push origin HEAD:main`. Release fixes and merge-backs are pushed the same way. Force-pushes and deletion of `main` and `release/**` are blocked for everyone, admins included. Main-push CI is the alarm: a red run opens or updates a `Main CI failure` issue listing the merges since the last green run with `git revert -m 1 <merge>` commands.
+
+External contributors open a pull request from a fork against `main`. It needs the `gate` check and a signed CLA (`cla`). A maintainer reads the whole diff, including every `.github/` change, before approving its workflow run, then admin-merges it with a merge commit.
 
 PRs require only hosted fast checks: repository/CI lint, Linux x64 and hosted Windows Clippy, Linux x64 workspace smoke tests (with their archive producer), Ubuntu Bun fast units, and applicable Ubuntu DS/site/UI checks. No platform, manifest or packaging path enables heavy PR jobs. The three legacy gate contexts follow the consolidated gate.
-
-While main CI is red, only fixes for it can merge into main: the `ci:main-fix` label, a `fix/revert-pr-*` branch from this repository, or a `fix/` branch or `Revert` PR that closes the open reporter issue for the current failing main run (`Fixes #N`). `Related #N` or any other mention does not pass.
-The gate fails open with a warning if the main-run Actions API lookup is unavailable. A PR whose gate passed before main turned red keeps that result; main failures do not retroactively rerun PR gates.
 
 Heavy archives/tests, native Windows stub/shards, signing and packaging/install smoke coverage runs on main pushes at smoke tier and release integration. Run `gh workflow run rust-quality.yml --ref <branch>` for the moved Rust/macOS/packaging/install/signing checks, and `gh workflow run windows-preview-smoke.yml --ref <branch>` for native Windows stub/shards. Dispatch selects the full smoke set regardless of changed paths. Same-repository PR re-pushes reuse only successful completed receipts from the same PR, head branch and base ref with identical merged-tree job inputs; uncertainty runs the job. Release integration additionally runs E2E, perf, live E2E (the provider and model in the `live-e2e` environment variables) and test packages; unchanged successful integration jobs/shards reuse input receipts and restore producer artifacts. To run every job on the current release head regardless of receipts, dispatch `gh workflow run rust-quality.yml --ref release/<v> -f fresh=true` and the same for `windows-preview-smoke.yml`.
 
@@ -169,7 +180,7 @@ A release is a `vX.Y.Z` (or `vX.Y.Z-preview.N`) tag on a proven commit of `relea
 1. Set the version with `python3 .github/scripts/version.py set X.Y.Z` (the base version; previews share it). This is the only way to bump: it writes `VERSION` and every copy (root, Electron and progress-projection `package.json`, both Agent `Cargo.toml`s), refreshes `bun.lock`, the Electron `package-lock.json` and `Cargo.lock`, and refreshes the license inventory. The "Every version file matches VERSION" lint fails any hand edit.
 2. Write the release notes in `.github/releases/vX.Y.Z.md`. Preview tags (`vX.Y.Z-preview.N`) use `.github/releases/vX.Y.Z-preview.md`. Every macOS release, preview or stable, is signed, notarized and stapled.
 3. Merge the notes/version changes into main, then cut `release/<v>` from `origin/main` (hotfixes may start from the last tag). The push starts integration and derives both test-build versions from the release branch.
-4. The owner installs the Mac and Windows test builds while integration runs. Fix failures through `fix/<v>-<slug>` PRs into the candidate. Do not rerun passing jobs with unchanged inputs or retry flaky tests to get green; search existing issues first and link an open issue.
+4. The owner installs the Mac and Windows test builds while integration runs. Fix failures through `fix/<v>-<slug>` merges into the candidate. Do not rerun passing jobs with unchanged inputs or retry flaky tests to get green; search existing issues first and link an open issue.
 5. After complete integration proof and real-machine approval, the coordinator tags that exact SHA `v<v>`. Previews have standing approval; stable tags require the owner's explicit confirmation. `release.yml` blocks builds until every integration workflow gate, including live E2E on that SHA, is green directly or through matching integration receipts.
 6. The tag builds all release platforms and publishes only after the assets and checksums exist. Dispatch `post-release-verify.yml` with the previous tag as baseline, then merge the release branch back to main as a merge commit. For a stable tag the run reports the Windows App as not verified, because only the Microsoft Store ships it.
 

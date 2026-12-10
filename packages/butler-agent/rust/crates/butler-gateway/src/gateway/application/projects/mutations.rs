@@ -282,7 +282,9 @@ fn delete_project_chats(
     clock: &dyn crate::gateway::application::AppIdentityClock,
 ) -> Result<(AppProjectActionResult, Vec<String>), AppStorageError> {
     let sessions = project_session_ids(&tx, &project.id)?;
+    let mut summaries = Vec::with_capacity(sessions.len());
     for session in &sessions {
+        summaries.push(super::super::sessions::read::session(&tx, session)?);
         let hint = identity::runtime_hint(&tx, session)?;
         cleanup::record_delete(&tx, session, &hint)?;
         tx.execute(
@@ -300,8 +302,21 @@ fn delete_project_chats(
         .map_err(AppStorageError::sqlite)?;
     tx.execute("DELETE FROM projects WHERE id=?", [&project.id])
         .map_err(AppStorageError::sqlite)?;
+    let mut session_events = Vec::with_capacity(summaries.len());
+    for summary in summaries {
+        session_events.push(events::append_unpublished(
+            &tx,
+            "session.permanently_deleted",
+            None,
+            butler_core::json::json_object!({"session": summary}),
+            &clock.now_iso(),
+        )?);
+    }
     let event = append_project_event(&tx, "project.permanently_deleted", &project, clock)?;
     tx.commit().map_err(AppStorageError::sqlite)?;
+    for session_event in &session_events {
+        events::publish(subscribers, session_event);
+    }
     events::publish(subscribers, &event);
     Ok((
         AppProjectActionResult {

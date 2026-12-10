@@ -1,0 +1,6 @@
+#!/usr/bin/env bash
+# Checks a merge into main or release/**; the pre-push hook runs it for those pushes.
+set -euo pipefail
+root="$(git rev-parse --show-toplevel 2>/dev/null || git --work-tree="$PWD" rev-parse --show-toplevel)"
+cd "$root"
+exec python3 .github/scripts/isolated.py python3 .github/scripts/premerge.py "$@"

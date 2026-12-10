@@ -9,7 +9,7 @@ approval explicit and visible in history. Missing approval fails the check.
 
 Approve with either:
   - a commit trailer on any commit in the PR: `DS-Approved: <who, when, where>`
-    (survives batch PRs, which re-stack the original commits), or
+    (checked on every commit in the merge range, BASE..HEAD of the merge commit), or
   - the `ds-approved` PR label.
 
 Showcases, guidance, READMEs and tests are review material, not DS code; they

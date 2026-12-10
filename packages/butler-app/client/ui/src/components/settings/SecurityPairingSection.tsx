@@ -1,6 +1,7 @@
 import type { SecurityView } from "@/app/types.ts";
 import { appCopy } from "@/app/copy.ts";
 import { Button, ButtonContainer, QrCode, SettingsField, SettingsSection, Stack, Tooltip, Typo } from "@/butler-ds";
+import { deviceLabel } from "./deviceLabel";
 import { pairingLink } from "./pairingLink";
 import type { usePairingSession } from "./usePairingSession";
 
@@ -22,7 +23,7 @@ export function securityPairingSection({ disabled, addresses, pairing, tunnel }:
         <Stack gap="sm" cross="start">
           {pairing.request && (
             <Stack gap="sm" alignSelf="stretch">
-              <Typo.Body wrap="anywhere">{pairing.request.device_name}</Typo.Body>
+              <Typo.Body wrap="anywhere">{deviceLabel({ name: pairing.request.device_name, kind: pairing.request.platform, origin: "remote" })}</Typo.Body>
               <Typo.Caption tone="secondary">{copy.pickHint}</Typo.Caption>
               <Stack align="row" gap="sm">
                 {pairing.request.choices.map(choice => (

@@ -3,7 +3,9 @@ mod push;
 
 use super::settings::persistence;
 use super::{AppApplication, AppStorageError, app_error};
-use crate::gateway::{ApplicationFuture, DeviceKind, GatewayDevices, PairedDevice, PairingInvite};
+use crate::gateway::{
+    ApplicationFuture, DeviceKind, DeviceOrigin, GatewayDevices, PairedDevice, PairingInvite,
+};
 
 impl GatewayDevices for AppApplication {
     fn load_tunnel(&self) -> ApplicationFuture<serde_json::Value> {
@@ -94,17 +96,21 @@ impl GatewayDevices for AppApplication {
         let storage = self.storage.clone();
         Box::pin(async move {
             storage.execute(|db| {
-                let mut query = db.prepare("SELECT id,secret_hash,name,ip,created_at,last_seen_at,revoked_at,kind,noise_static FROM paired_devices WHERE revoked_at IS NULL")
+                let mut query = db.prepare("SELECT id,secret_hash,name,ip,created_at,last_seen_at,revoked_at,kind,noise_static,origin FROM paired_devices WHERE revoked_at IS NULL")
                     .map_err(AppStorageError::sqlite)?;
                 let devices = query.query_map([], |row| Ok((PairedDevice {
                     id: row.get(0)?, secret_hash: row.get(1)?, name: row.get(2)?,
                     ip: row.get(3)?, created_at: row.get(4)?, last_seen_at: row.get(5)?,
-                    revoked_at: row.get(6)?, kind: DeviceKind::Browser,
+                    revoked_at: row.get(6)?, kind: DeviceKind::Browser, origin: DeviceOrigin::Remote,
                     noise_static: row.get_ref(8)?.as_blob().ok().and_then(|blob| blob.try_into().ok()),
-                }, row.get::<_, String>(7)?))).map_err(AppStorageError::sqlite)?
+                }, row.get::<_, String>(7)?, row.get::<_, String>(9)?))).map_err(AppStorageError::sqlite)?
                     .collect::<Result<Vec<_>, _>>().map_err(AppStorageError::sqlite)?;
-                Ok(devices.into_iter().filter_map(|(device, kind)| {
-                    DeviceKind::parse(&kind).map(|kind| PairedDevice { kind, ..device })
+                Ok(devices.into_iter().filter_map(|(device, kind, origin)| {
+                    Some(PairedDevice {
+                        kind: DeviceKind::parse(&kind)?,
+                        origin: DeviceOrigin::parse(&origin)?,
+                        ..device
+                    })
                 }).collect())
             }).await.map_err(app_error)
         })
@@ -113,8 +119,8 @@ impl GatewayDevices for AppApplication {
         let storage = self.storage.clone();
         Box::pin(async move {
             storage.execute(move |db| {
-                db.execute("INSERT INTO paired_devices(id,secret_hash,name,ip,created_at,last_seen_at,kind,noise_static) VALUES(?1,?2,?3,?4,?5,?6,?7,?8)",
-                    rusqlite::params![device.id,device.secret_hash,device.name,device.ip,device.created_at,device.last_seen_at,device.kind.as_str(),device.noise_static.as_ref().map(<[u8; 32]>::as_slice)])
+                db.execute("INSERT INTO paired_devices(id,secret_hash,name,ip,created_at,last_seen_at,kind,noise_static,origin) VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9)",
+                    rusqlite::params![device.id,device.secret_hash,device.name,device.ip,device.created_at,device.last_seen_at,device.kind.as_str(),device.noise_static.as_ref().map(<[u8; 32]>::as_slice),device.origin.as_str()])
                     .map_err(AppStorageError::sqlite)?;
                 Ok(())
             }).await.map_err(app_error)

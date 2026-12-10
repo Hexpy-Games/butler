@@ -263,6 +263,7 @@ export interface ModelSummary {
   reasoning_efforts: ReasoningEffort[];
   reasoning_budget_tokens?: Partial<Record<ReasoningEffort, number>>;
   availability?: "ready" | "sign_in_required" | "plan_off" | "not_in_plan";
+  external_cli?: boolean;
   /** Catalog image capability; absent means unknown. */
   image_input_support?: "supported" | "unsupported" | "unknown";
 }

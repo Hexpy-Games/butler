@@ -297,6 +297,7 @@ interface ButlerStore {
     action: ProjectAction,
   ) => Promise<void>;
   resetGeneralConversation: (eventId: number) => void;
+  forgetDeletedSession: (chatId: string) => void;
   runSessionAction: (
     session: SessionSummary,
     action: SessionAction,
@@ -950,6 +951,17 @@ function beginSessionViewRequest(
 }
 
 let lastGeneralClearEvent = 0;
+
+function forgottenSessionPatch(state: ButlerStore, chatId: string): Partial<ButlerStore> {
+  const sessionViews = { ...state.sessionViews };
+  delete sessionViews[chatId];
+  const sessionMessageViews = { ...state.sessionMessageViews };
+  delete sessionMessageViews[chatId];
+  return { sessionViews, sessionMessageViews, ...(state.activeChatId === chatId ? {
+    messages: [], summary: null, turnProgress: {}, sessionView: null,
+    sessionQueue: [], authorityApprovals: null, messageLoadPending: false,
+  } : {}) };
+}
 
 const initialSettings = readCachedSettings();
 setAppCopyLanguage(initialSettings.language);
@@ -2295,16 +2307,18 @@ export const useButlerStore = create<ButlerStore>()((set, get) => ({
     generalChatCleared();
     latestSessionViewRequestByChat.delete("general");
     void clearCachedMessageList("general");
-    set((state) => {
-      const sessionViews = { ...state.sessionViews };
-      delete sessionViews.general;
-      const sessionMessageViews = { ...state.sessionMessageViews };
-      delete sessionMessageViews.general;
-      return { sessionViews, sessionMessageViews, ...(state.activeChatId === "general" ? {
-        messages: [], summary: null, turnProgress: {}, sessionView: null,
-        sessionQueue: [], authorityApprovals: null, messageLoadPending: false,
-      } : {}) };
-    });
+    set((state) => forgottenSessionPatch(state, "general"));
+  },
+  forgetDeletedSession: (chatId) => {
+    latestSessionViewRequestByChat.delete(chatId);
+    void clearCachedMessageList(chatId);
+    set((state) => ({
+      ...forgottenSessionPatch(state, chatId),
+      ...(state.activeChatId === chatId ? {
+        activeChatId: "draft:chat", activeChatTitle: undefined, sessionInfoHeldChat: null,
+        observerSessionId: null, observerTargetTurnId: null, observerHistory: [],
+      } : {}),
+    }));
   },
   runSessionAction: async (session, action) => {
     try {

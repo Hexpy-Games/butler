@@ -197,6 +197,7 @@ jobs:
               smoke app-canon-board-smoke
               smoke app-canon-epic-delete-smoke
               smoke composer-model-fallback-smoke
+              smoke app-external-subscriptions-smoke
               smoke sidebar-new-chat-smoke
               smoke app-restored-chat-smoke
               smoke settings-trace-smoke

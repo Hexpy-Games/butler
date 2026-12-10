@@ -11,6 +11,7 @@ mod registry;
 mod resume;
 mod shared;
 
+pub use dialect::cli_binary;
 pub use registry::{
     ExternalClassifyOutcome, ExternalToolDescriptor, ExternalTurnError, ExternalTurnRegistry,
 };
