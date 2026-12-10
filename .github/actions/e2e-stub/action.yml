@@ -26,6 +26,9 @@ inputs:
     description: Without an archive, select test binaries from the workspace build.
     required: false
     default: "false"
+  features:
+    description: Cargo features of the workspace build, so a workspace run reuses it.
+    default: ''
   build-version-ref:
     description: GITHUB_REF_NAME the workspace build used, so its build scripts stay fresh.
     required: false
@@ -136,6 +139,7 @@ runs:
         TEST_THREADS: ${{ inputs.test-threads }}
         RELEASE_PROFILE: ${{ inputs.release-profile }}
         WORKSPACE: ${{ inputs.workspace }}
+        FEATURES: ${{ inputs.features }}
         BUILD_VERSION_REF: ${{ inputs.build-version-ref }}
         EXCLUDE_PERF: ${{ inputs.exclude-perf }}
         ENFORCE_BUDGETS: ${{ inputs.enforce-budgets }}
@@ -193,6 +197,7 @@ runs:
         nextest_package_args=(-p butler-e2e)
         if [ "$WORKSPACE" = 'true' ]; then
           nextest_package_args=(--workspace --all-targets)
+          if [ -n "$FEATURES" ]; then nextest_package_args+=(--features "$FEATURES"); fi
         elif [ "$WORKSPACE" != 'false' ]; then
           echo "::error::workspace must be true or false"
           exit 2

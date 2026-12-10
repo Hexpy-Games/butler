@@ -249,9 +249,16 @@ class Gate(unittest.TestCase):
                 self.assertEqual(eval(condition), not (in_place and event == 'pull_request'))
         for command in ['cargo nextest list', 'balance-e2e.py', 'test-ci-invariants.py']:
             self.assertIn(command, selections)
-        fixture = steps['Build E2E fixture Agent']
+        self.assertIn('      WORKSPACE_FEATURES: butler-agent/e2e-fixtures,butler-platform/test-support', archive)
+        for name in ['Build the complete workspace once', 'Run PR workspace smoke in the build VM',
+                     'Run doctests when present']:
+            self.assertIn('--features "$WORKSPACE_FEATURES"', steps[name])
+        for name in ['Run the tool-call path stub E2E set',
+                     'Run the Canon online E2E on the real butler-cloud Worker']:
+            self.assertIn('features: ${{ env.WORKSPACE_FEATURES }}', steps[name])
+        fixture = steps['Collect the E2E fixture Agent']
         self.assertIn('        if: inputs.fixtures', fixture)
-        self.assertIn('butler-agent/e2e-fixtures', fixture)
+        self.assertNotIn('cargo ', fixture)
         self.assertIn('cp target/debug/butler-agent', fixture)
         self.assertIn('cp target/debug/butler-sandbox', fixture)
         self.assertIn('        if: inputs.fixtures', steps['Record native Agent provenance'])
