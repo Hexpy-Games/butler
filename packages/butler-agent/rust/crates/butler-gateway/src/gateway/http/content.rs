@@ -50,7 +50,11 @@ fn now() -> u64 {
         .map_or(0, |d| d.as_secs())
 }
 fn refused() -> HttpError {
-    HttpError::public(403, "output_capability_refused", "Output link expired.")
+    HttpError::public(
+        403,
+        "output_capability_refused",
+        "Output link is invalid or expired.",
+    )
 }
 fn store(state: &HttpState) -> Result<OutputStore, HttpError> {
     state
