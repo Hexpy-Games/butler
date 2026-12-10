@@ -2,14 +2,16 @@ import { useMemo, useState } from "react";
 import { diffArrays } from "diff";
 import { appCopy, useAppLocale } from "@/app/copy.ts";
 import { api } from "@/app/api.ts";
-import { type CanonMcpProposal, type EpicDetail } from "@/app/canonApi.ts";
+import type { CanonMcpProposal } from "@/app/canonApi.ts";
 import { notifyError, notifyStatus } from "@/app/notifications.ts";
-import { Button, ButtonContainer, ChangedLineDiff, Stack, Typo, type ChangedLineDiffLine } from "@/butler-ds";
+import {
+  Button, ButtonContainer, ChangedLineDiff, CircleAlert, Dialog, DialogContent,
+  DialogDescription, DialogHeader, DialogTitle, DocumentReader, Stack, Typo,
+  type ChangedLineDiffLine,
+} from "@/butler-ds";
 import { canonActorLabel } from "./canonActorLabel.ts";
+import { EpicMarkdown } from "./EpicMarkdown.tsx";
 import { useCanonPersonName } from "./useCanonPersonName.ts";
-export function EpicMcpProposals({ epic, onRefresh }: { epic: EpicDetail; onRefresh: () => Promise<void> }) {
-  return <Stack gap="lg">{(epic.proposals ?? []).map(proposal => <McpProposal key={proposal.id} proposal={proposal} reload={onRefresh} />)}</Stack>;
-}
 function proposalLines(current: string, proposed: string): ChangedLineDiffLine[] {
   let oldLine = 1, newLine = 1;
   const result: ChangedLineDiffLine[] = [];
@@ -22,13 +24,29 @@ function proposalLines(current: string, proposed: string): ChangedLineDiffLine[]
   }
   return result;
 }
-function McpProposal({ proposal, reload }: { proposal: CanonMcpProposal; reload: () => Promise<void> }) {
+
+export function PendingProposalMark() {
+  return <Typo.Caption tone="warning" weight="medium" data-test-class="canon-pending-proposal">
+    <Stack as="span" align="row" cross="center" gap="xs" inline>
+      <CircleAlert size="sm" aria-hidden />
+      {appCopy.canon.pendingProposal}
+    </Stack>
+  </Typo.Caption>;
+}
+
+export function McpProposal({ proposal, kind, reload }: {
+  proposal: CanonMcpProposal; kind: "new" | "change"; reload: () => Promise<void>;
+}) {
   useAppLocale();
   const person = useCanonPersonName();
   const [busy, setBusy] = useState(false);
+  const [reading, setReading] = useState(false);
   const copy = appCopy.canon.mcp;
-  const label = proposal.spec_id ? copy.proposal : appCopy.canon.proposalCard.ops.specCreate;
-  const lines = useMemo(() => proposalLines(proposal.current_body ?? "", proposal.proposed_body), [proposal.current_body, proposal.proposed_body]);
+  const actor = canonActorLabel(proposal.actor, person);
+  const firstLine = proposal.proposed_body.split(/\r?\n/u, 1)[0] ?? "";
+  const title = firstLine.startsWith("# ") ? firstLine.slice(2) : proposal.summary;
+  const lines = useMemo(() => kind === "change" ? proposalLines(proposal.current_body ?? "", proposal.proposed_body) : [],
+    [kind, proposal.current_body, proposal.proposed_body]);
   const resolve = async (outcome: "accepted" | "declined") => {
     if (busy) return;
     setBusy(true);
@@ -41,16 +59,40 @@ function McpProposal({ proposal, reload }: { proposal: CanonMcpProposal; reload:
       else notifyError(error, appCopy.interfaceFeedback.requestFailed);
     } finally {
       try { await reload(); } catch (error) { notifyError(error, appCopy.interfaceFeedback.requestFailed); }
+      setReading(false);
       setBusy(false);
     }
   };
-  return <Stack gap="sm" data-test-class="canon-mcp-proposal">
-    <Typo.PanelSectionTitle wrap="anywhere">{label} · {canonActorLabel(proposal.actor, person)}</Typo.PanelSectionTitle>
-    <Typo.Body wrap="pre">{proposal.summary}</Typo.Body>
-    <ChangedLineDiff id={`proposal-${proposal.id}`} ariaLabel={label} lines={lines} />
+  const actions = <ButtonContainer size="default" justify="end" grow>
+    <Button variant="ghost" disabled={busy} onClick={() => void resolve("declined")}>{copy.deny}</Button>
+    <Button disabled={busy} onClick={() => void resolve("accepted")}>{copy.apply}</Button>
+  </ButtonContainer>;
+  const reader = <Dialog open={reading} onOpenChange={setReading}>
+    <DialogContent closeLabel={appCopy.common.close} size="xl" layout="scroll-body" data-test-class="canon-mcp-proposal-reader">
+      <DocumentReader
+        header={<DialogHeader>
+          <DialogDescription>{kind === "new" ? copy.newSpec : copy.proposal}</DialogDescription>
+          <DialogTitle asChild><Typo.H2>{title}</Typo.H2></DialogTitle>
+        </DialogHeader>}
+        facts={[
+          { id: "proposer", label: copy.proposer, value: actor },
+          { id: "summary", label: copy.summary, value: proposal.summary },
+        ]}
+        action={actions}
+      >
+        {kind === "change" && proposal.current_body
+          ? <ChangedLineDiff id={`proposal-${proposal.id}`} ariaLabel={copy.proposal} lines={lines} />
+          : <EpicMarkdown epicId="" description={proposal.proposed_body} />}
+      </DocumentReader>
+    </DialogContent>
+  </Dialog>;
+  return <Stack gap="xs" data-test-class="canon-mcp-proposal">
+    <Typo.Body truncate>{kind === "new" ? title : copy.proposal}</Typo.Body>
+    <PendingProposalMark />
+    <Typo.Caption tone="secondary">{actor} · {proposal.summary}</Typo.Caption>
     <ButtonContainer size="sm" justify="end">
-      <Button size="sm" variant="ghost" disabled={busy} onClick={() => void resolve("declined")}>{copy.deny}</Button>
-      <Button size="sm" disabled={busy} onClick={() => void resolve("accepted")}>{copy.apply}</Button>
+      <Button size="sm" variant="outline" onClick={() => setReading(true)}>{copy.review}</Button>
     </ButtonContainer>
+    {reader}
   </Stack>;
 }

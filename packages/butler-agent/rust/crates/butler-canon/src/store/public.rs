@@ -87,6 +87,8 @@ pub struct SpecBody {
 #[derive(Debug, Serialize, Deserialize)]
 pub struct EpicSummary {
     pub specs: Vec<SpecRef>,
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub pending_spec_proposals: u32,
     pub id: String,
     pub title: String,
     pub status: String,
@@ -97,6 +99,15 @@ pub struct EpicSummary {
     pub order: Option<String>,
     pub updated_at: i64,
 }
+
+#[expect(
+    clippy::trivially_copy_pass_by_ref,
+    reason = "serde skip_serializing_if borrows its field"
+)]
+fn is_zero(count: &u32) -> bool {
+    *count == 0
+}
+
 #[derive(Debug, Serialize, Deserialize)]
 pub struct Page {
     pub plans: Vec<Plan>,

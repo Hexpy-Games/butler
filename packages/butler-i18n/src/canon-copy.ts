@@ -95,6 +95,7 @@ export interface CanonCopy {
     working: (person: string, via: string) => string; butler: string;
     createdActivity: string; editedActivity: string; appliedActivity: string; declinedActivity: string;
     activity: string; noActivity: string; more: string; proposal: string; apply: string;
+    review: string; newSpec: string; proposer: string; summary: string;
   };
   inlineEdit: { title: string; description: string; unsaved: string; keep: string; discard: string; saved: string; current: string };
   attachFile: string; fileTooLarge: string; tooManyAttachments: string; saving: string; uploadingFile: string;
@@ -110,6 +111,7 @@ export interface CanonCopy {
   titlePlaceholder: string; descriptionPlaceholder: string; titleRequired: string;
   created: string; conflict: string; statusChanged: string; reordered: string; running: string; runningCancel: string;
   openConversation: string; noConversation: string; status: string; specs: string; noSpecs: string; specBody: string; specRevision: (revision: number) => string; progress: string; noTasks: string;
+  pendingProposal: string;
   statuses: Record<"planned" | "in_progress" | "in_review" | "blocked" | "done" | "cancelled", string>;
   blockedLane: string; previousLanes: string; nextLanes: string;
   taskStatuses: Record<"draft" | "waiting" | "pending" |
