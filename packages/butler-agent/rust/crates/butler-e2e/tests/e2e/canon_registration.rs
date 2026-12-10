@@ -14,6 +14,7 @@ mod planning;
 mod queries;
 mod recovery;
 mod review;
+mod spec_approval;
 pub(super) mod stub;
 mod variants;
 use butler_e2e::e2e::{

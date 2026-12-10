@@ -1,5 +1,6 @@
 //! Independent canon drafts; no Work lifecycle or execution state is stored here.
 pub(super) mod apply;
+pub(super) mod approval;
 mod operations;
 pub mod queries;
 mod spec_markdown;
@@ -68,8 +69,12 @@ pub fn create(tx: &Transaction<'_>, ctx: &Context, row: &Value) -> Result<Value>
     )?;
     activity::proposal(tx, ctx, &get(tx, id)?, "proposal_opened")?;
     notify(tx, ctx, &get(tx, id)?)?;
-    Ok(json!({"ok":true,"state":"draft",
-        "ask_id":format!("canon:{id}"),"message":DRAFT_MESSAGE}))
+    let mut result = json!({"ok":true,"state":"draft",
+        "ask_id":format!("canon:{id}"),"message":DRAFT_MESSAGE});
+    if let Some(approval) = approval::check(tx, changes)? {
+        result["approval"] = json!(approval);
+    }
+    Ok(result)
 }
 
 fn conflict_result(current: &Value) -> Value {
@@ -118,9 +123,14 @@ fn notify(tx: &Transaction<'_>, ctx: &Context, row: &Value) -> Result<()> {
         for change in row["document"]["changes"].as_array().into_iter().flatten() {
             let id = text(change, "id")?;
             let (kind, target) = if change["op"] == "spec.create" {
-                ("work", read_work(tx, id)?)
+                ("work", read_work(tx, id))
             } else {
-                ("spec_node", one(tx, super::sql::NODE, [id])?)
+                ("spec_node", one(tx, super::sql::NODE, [id]))
+            };
+            let target = match target {
+                Ok(target) => target,
+                Err(Error::NotFound) => continue,
+                Err(error) => return Err(error),
             };
             api::outbox(
                 tx,

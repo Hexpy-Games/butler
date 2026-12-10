@@ -138,14 +138,10 @@ async fn epic_delete_http_preserves_conversation_specs_and_history_after_restart
     assert_eq!(count(&canon, "canon_epic_work_links", id), 1);
     assert_eq!(count(&canon, "canon_epic_tags", id), 1);
     canon.execute("INSERT INTO canon_spec_nodes(node_id,scope_kind,scope_ref,epic_id,concern_id,visibility,lifecycle,source,created_at,updated_at,created_by) VALUES('delete-spec','project',?1,?2,'User design','canon','draft','local',0,0,'{}')", rusqlite::params![project,id])?;
-    let spec_draft = data(
-        s.gw.post(
-            "/canon/specs/delete-spec/proposals",
-            json!({"base_revision":0,"body":"Draft content","summary":"Spec draft"}),
-        )
-        .await?,
-        200,
-    );
+    canon.execute(
+        "INSERT INTO canon_proposals(id,project_id,summary,changes_json,state,created_at,source,actor_json) VALUES('delete-spec-draft',?1,'Spec draft',?2,'open','2026-01-01','mcp','{}')",
+        rusqlite::params![project, json!([{"op":"spec.edit","id":"delete-spec","expected_revision":0,"body":"Draft content"}]).to_string()],
+    )?;
     canon.execute("INSERT INTO canon_intents(op_id,kind,payload_json,state,created_at) VALUES('delete-pending-step','canon_step',?1,'pending',0)", [json!({"session_id":owner,"epic_id":id}).to_string()])?;
     assert_eq!(
         canon.query_row::<i64, _, _>(
@@ -203,7 +199,7 @@ async fn epic_delete_http_preserves_conversation_specs_and_history_after_restart
     assert_eq!(
         canon.query_row::<String, _, _>(
             "SELECT state FROM canon_proposals WHERE id=?1",
-            [spec_draft["id"].as_str().unwrap()],
+            ["delete-spec-draft"],
             |r| r.get(0)
         )?,
         "stale"

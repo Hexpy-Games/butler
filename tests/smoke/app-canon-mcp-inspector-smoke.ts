@@ -41,7 +41,6 @@ try {
   await server.api(`/canon/epics/${epic.id}`,{ method: "PATCH",headers,body: JSON.stringify({ expected_revision: returned.revision,status: "in_progress" }) });
   await server.api(`/canon/epics/${epic.id}/comments`,{ ...post({ body: "초안의 연결 흐름을 확인했습니다.\n권한 변경 시 안내도 함께 살펴보겠습니다." }),headers });
   for (let n = 0; n < 105; n++) await server.api(`/canon/epics/${epic.id}/comments`, { ...post({ body: "검토 기준과 예외 상황을 정리했습니다." }), headers });
-  await server.api("/canon/specs/shared-spec/proposals",{ ...post({ base_revision: 0,body: "# 검토 기준\n- 연결 권한을 확인합니다.\n- 변경 이력을 남깁니다.\n- 충돌 시 다시 검토합니다.",summary: "검토 기준 보강" }),headers });
   const { session_id } = await server.api<{ session_id: string }>(`/canon/epics/${epic.id}/conversation`,post({}));
   browser = await launchSmokeBrowser();
   {
@@ -61,8 +60,6 @@ try {
         await detail.getByRole("img",{ name: "하늘 · Claude Code 작업 중",exact: true }).first().waitFor();
         await assertNeutralAgentMark(detail);
         await detail.getByText("검토 기준과 예외 상황을 정리했습니다.",{ exact: true }).first().waitFor();
-        const tree = detail.locator('[data-test-class="canon-spec-tree"]');
-        assert.equal(await tree.locator('[data-test-class="canon-mcp-proposal"]').count(),1);
       }
       if (!before) await assertAssigneeLayout(detail);
       const name = `${before ? "before" : "after"}-${width}-${theme}-${wallpaper ? "wallpaper" : "plain"}`;
@@ -103,40 +100,6 @@ try {
         const activity = detail.locator('[data-test-class="canon-activity"]');
         await activity.getByText("예정 → 진행 중", { exact: true }).waitFor();
         assert.doesNotMatch(await activity.innerText(), /in_progress|planned/u);
-      }
-      if (!before) {
-        const { session_id: otherSession } = await server.api<{ session_id: string }>(`/canon/epics/${other.id}/conversation`, post({}));
-        const specPage = await context.newPage();
-        await specPage.addInitScript(id => localStorage.setItem("butler:app-ui-state:v1", JSON.stringify({ schema: "butler.app-ui-state.v1", cached_at: new Date().toISOString(), active_session_id: id, left_open: true, right_open: true })), otherSession);
-        await specPage.goto(server.url);
-        await specPage.locator('[data-test-class~="mac-window"]').waitFor();
-        const specAside = specPage.getByRole("complementary", { name: "세션 정보", exact: true });
-        if (!await specAside.isVisible()) await specPage.locator('[data-test-class="session-info-toggle"]').click();
-        const specDetail = specAside.locator(`[data-test-class="canon-epic-detail"][data-epic-id="${other.id}"]`);
-        await specDetail.waitFor();
-        await server.api(`/canon/epics/${other.id}/specs`, { ...post({ body: "# 접근 기준\n\n연결 권한을 먼저 확인합니다.", summary: "접근 기준 등록" }), headers });
-        const tree = specDetail.locator('[data-test-class="canon-spec-tree"]');
-        const proposals = specDetail.locator('[data-test-class="canon-mcp-proposal"]');
-        const created = tree.locator('[data-test-class="canon-mcp-proposal"]').filter({ hasText: "접근 기준" });
-        await created.waitFor();
-        assert.equal(await specDetail.getByText("아직 명세가 없습니다", { exact: true }).isVisible(), false);
-        await created.getByText("제안 검토 필요", { exact: true }).waitFor();
-        assert.equal(await created.getByText("연결 권한을 먼저 확인합니다.", { exact: true }).isVisible(), false);
-        await created.getByRole("button", { name: "검토", exact: true }).click();
-        const reader = specPage.locator('[data-test-class="canon-mcp-proposal-reader"]');
-        await reader.waitFor();
-        await reader.getByText("연결 권한을 먼저 확인합니다.", { exact: true }).waitFor();
-        await reader.getByRole("button", { name: "반영", exact: true }).click();
-        await reader.waitFor({ state: "detached" });
-        await created.waitFor({ state: "detached" });
-        const specBody = specDetail.locator('[data-test-class="canon-spec-body"]');
-        await specBody.getByText("1판", { exact: true }).waitFor();
-        assert.equal(await proposals.count(), 0);
-        await specBody.getByRole("button").first().click();
-        assert.equal(await specBody.getByRole("button").first().getAttribute("aria-expanded"), "true");
-        await specBody.getByText("연결 권한을 먼저 확인합니다.", { exact: true }).waitFor();
-        if (crops) await captureRegion(specPage, shots, `after-spec-body-${width}-${theme}-${wallpaper ? "wallpaper" : "plain"}`, [tree]);
-        await specPage.close();
       }
       focus.finish();
       console.log(JSON.stringify({ result: "PASS",before,width,theme,wallpaper,embedded: true,clipped: 0 }));

@@ -301,6 +301,10 @@ async fn replay(app: &AppApplication) -> Result<(), GatewayApplicationError> {
 }
 async fn startup(app: &AppApplication) -> Result<(), GatewayApplicationError> {
     super::canon_proposals::recover(app).await?;
+    app.dependencies
+        .canon
+        .proposal("settle_mcp".into(), json!({}))
+        .await?;
     conversations(app).await?;
     super::canon_queue::reconcile(app).await
 }

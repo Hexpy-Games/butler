@@ -1,4 +1,5 @@
 //! Canon MCP tools; strict inputs and explicit response models.
+mod approval;
 mod args;
 mod client;
 use super::server::McpServer;
@@ -10,7 +11,7 @@ use rmcp::{
     RoleServer,
     handler::server::wrapper::Parameters,
     model::{CallToolResult, ContentBlock},
-    service::RequestContext,
+    service::{ElicitationMode, RequestContext},
     tool, tool_router,
 };
 use serde_json::{Value, json};
@@ -351,55 +352,45 @@ impl McpServer {
     }
     #[tool(
         name = "canon_propose_spec_change",
-        description = "Open a spec change proposal for approval in Butler. The body replaces the whole spec and uses the same Markdown format as canon_propose_spec."
+        description = "Change a spec; the body replaces the whole spec (same Markdown as canon_propose_spec). Applied at once unless it removes or rewords a criterion or the epic is done/cancelled; then the user is asked in this session."
     )]
     async fn canon_propose_spec_change(
         &self,
         context: RequestContext<RoleServer>,
         Parameters(args): Parameters<args::Propose>,
     ) -> CallToolResult {
-        #[derive(serde::Serialize, serde::Deserialize)]
-        struct Proposal {
-            id: String,
-            spec_id: String,
-            summary: String,
-            base_revision: i64,
-            state: String,
-        }
         result(async {
-            let client=Client::local(self,&context).await?;
-            decode::<Proposal>(client.request(reqwest::Method::POST,&format!("/canon/specs/{}/proposals",component(&args.spec_id)),
-                Some(json!({"base_revision":args.base_revision,"body":args.body,"summary":args.summary}))).await?)
+            let client = Client::local(self, &context).await?;
+            let can_ask = context.peer.supported_elicitation_modes().contains(&ElicitationMode::Form);
+            let created = client.request(reqwest::Method::POST, &format!("/canon/specs/{}/proposals", component(&args.spec_id)),
+                Some(json!({"base_revision":args.base_revision,"body":args.body,"summary":args.summary,"can_ask":can_ask}))).await?;
+            approval::settle(&client, &context, created).await
         }.await)
     }
     #[tool(
         name = "canon_propose_spec",
-        description = "Propose a new spec for an epic, for approval in Butler. The body is Markdown: first line '# ' and the title; '## ' lines name parts; an acceptance criterion is a list item that starts with an ID such as 'VB-03', then its text."
+        description = "Add a spec to an epic. Applied at once unless the epic is done/cancelled; then the user is asked in this session. The body is Markdown: first line '# ' and the title; '## ' lines name parts; an acceptance criterion is a list item that starts with an ID such as 'VB-03', then its text."
     )]
     async fn canon_propose_spec(
         &self,
         context: RequestContext<RoleServer>,
         Parameters(args): Parameters<args::ProposeNew>,
     ) -> CallToolResult {
-        #[derive(serde::Serialize, serde::Deserialize)]
-        struct Proposal {
-            id: String,
-            epic_id: String,
-            summary: String,
-            state: String,
-        }
         result(
             async {
                 let client = Client::local(self, &context).await?;
-                decode::<Proposal>(
-                    client
-                        .request(
-                            reqwest::Method::POST,
-                            &format!("/canon/epics/{}/specs", component(&args.epic_id)),
-                            Some(json!({"body":args.body,"summary":args.summary})),
-                        )
-                        .await?,
-                )
+                let can_ask = context
+                    .peer
+                    .supported_elicitation_modes()
+                    .contains(&ElicitationMode::Form);
+                let created = client
+                    .request(
+                        reqwest::Method::POST,
+                        &format!("/canon/epics/{}/specs", component(&args.epic_id)),
+                        Some(json!({"body":args.body,"summary":args.summary,"can_ask":can_ask})),
+                    )
+                    .await?;
+                approval::settle(&client, &context, created).await
             }
             .await,
         )

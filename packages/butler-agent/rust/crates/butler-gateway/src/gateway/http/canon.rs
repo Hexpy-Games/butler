@@ -17,14 +17,18 @@ pub(super) async fn route(
         parts.as_slice(),
         ["canon", "proposals", _] | ["sessions", _, "canon", _, ..]
     ) {
-        if delegate(request.headers())?.is_some() {
+        let delegate = delegate(request.headers())?;
+        if delegate.is_some()
+            && !(request.method() == Method::POST
+                && matches!(parts.as_slice(), ["canon", "proposals", _]))
+        {
             return Err(HttpError::public(
                 403,
                 "permission",
                 "허용되지 않은 작업입니다.",
             ));
         }
-        return super::canon_proposals::route(state, request, &parts).await;
+        return super::canon_proposals::route(state, request, &parts, delegate).await;
     }
     if request.method() == Method::POST
         && let ["projects", id, "canon", "files"] = parts.as_slice()

@@ -1,6 +1,7 @@
 //! CN-10/11: external clients use only the loopback canon API through stdio MCP.
 #![allow(clippy::unwrap_used, clippy::expect_used, reason = "test assertions")]
 mod agent;
+mod approval;
 mod pagination;
 mod permissions;
 mod privacy;
@@ -65,6 +66,26 @@ pub(super) async fn call(s: &Scenario, name: &str, args: Value) -> Result<Value,
         serde_json::from_str(reply["result"]["content"][0]["text"].as_str().unwrap())?;
     canon_only(&value);
     Ok(value)
+}
+async fn call_answering(
+    s: &Scenario,
+    name: &str,
+    args: Value,
+    answer: &str,
+) -> Result<(Value, Vec<Value>), HarnessError> {
+    let (reply, requests) = butler_e2e::e2e::mcp::tool_answering(
+        &s.agent.launch,
+        &s.sandbox.logs.join(format!("{name}.log")),
+        json!({"name":"claude-code","title":"Claude Code","version":"0"}),
+        name,
+        args,
+        answer,
+    )
+    .await?;
+    assert!(reply["error"].is_null(), "protocol error: {reply}");
+    let value = serde_json::from_str(reply["result"]["content"][0]["text"].as_str().unwrap())?;
+    canon_only(&value);
+    Ok((value, requests))
 }
 async fn project(s: &Scenario) -> Result<String, HarnessError> {
     let reply =

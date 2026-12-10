@@ -21,7 +21,6 @@ export interface CanonAgent { person: string; via: string }
 export interface CanonActor { person?: string | null; via?: string | null; origin?: string; client?: string; account?: string; device?: string }
 export interface CanonActivity { seq: number; entity_id: string; kind: string; from?: CanonStatus; to?: CanonStatus; summary: string; body: string | null; actor: CanonActor; at: number }
 export interface CanonActivityPage { activity: CanonActivity[]; activity_before: number | null }
-export interface CanonMcpProposal { id: string; spec_id: string | null; summary: string; current_body: string | null; proposed_body: string; actor: CanonActor; base_revision: number | null; created_at: string }
 export interface CriteriaCount { confirmed: number; total: number }
 export interface CanonWork {
   criteria?: CriteriaCount | null;
@@ -45,7 +44,6 @@ export interface CanonWork {
 }
 export interface EpicCard extends CanonWork {
   task_counts: TaskCounts;
-  pending_spec_proposals?: number;
   running?: boolean;
   delete_blocked?: boolean;
   /** Its place in its home conversation's queue; `hold` marks a step waiting on a decision. */
@@ -111,7 +109,7 @@ export interface CanonAttachment {
   size_bytes: number; sha256: string; url: string; signed_url?: string; created_at: string;
   width?: number | null; height?: number | null;
 }
-export interface EpicDetail extends EpicCard { activity?: CanonActivity[]; activity_before?: number | null; proposals?: CanonMcpProposal[]; attachments?: CanonAttachment[]; specs: SpecNode[]; tasks: WorkTask[] }
+export interface EpicDetail extends EpicCard { activity?: CanonActivity[]; activity_before?: number | null; attachments?: CanonAttachment[]; specs: SpecNode[]; tasks: WorkTask[] }
 export interface EpicProgressSnapshot {
   epic_id: string;
   running: boolean;

@@ -3,6 +3,7 @@ mod projects;
 pub(super) use projects::recover;
 mod read;
 use super::*;
+use crate::gateway::AppCanonDelegate;
 pub(super) use read::language;
 use serde_json::json;
 
@@ -56,7 +57,11 @@ async fn propose(app: &AppApplication, input: Value) -> Result<Value, GatewayApp
         "summary":summary,"document":args,"created_at":app.dependencies.identity_clock.now_iso()}),
         )
         .await?;
-    if input["apply"] == true && !requires_confirmation && result["ok"] == true {
+    if input["apply"] == true
+        && !requires_confirmation
+        && result["ok"] == true
+        && result["approval"].is_null()
+    {
         drop(files);
         return resolve(app, json!({"id":id,"outcome":"accepted","by":null})).await;
     }
@@ -76,6 +81,7 @@ pub(super) async fn resolve(
         .canon
         .proposal("raw".into(), json!({"id":id}))
         .await?;
+    owned_by_delegate(app, &input, &row).await?;
     if input["by"] == "chat"
         && input["outcome"] == "accepted"
         && row["document"]["changes"]
@@ -126,6 +132,37 @@ pub(super) async fn resolve(
     }
     projects::finish(app, &id, applied).await?;
     result
+}
+async fn owned_by_delegate(
+    app: &AppApplication,
+    input: &Value,
+    row: &Value,
+) -> Result<(), GatewayApplicationError> {
+    if input["delegate"].is_null() {
+        return Ok(());
+    }
+    let permission = || public(403, "permission", "허용되지 않은 작업입니다.");
+    let delegate = AppCanonDelegate {
+        name: input["delegate"]["name"]
+            .as_str()
+            .ok_or_else(permission)?
+            .into(),
+        title: input["delegate"]["title"]
+            .as_str()
+            .ok_or_else(permission)?
+            .into(),
+    };
+    let admitted = app
+        .dependencies
+        .canon
+        .admit(delegate.clone(), "canon.spec.propose".into())
+        .await?;
+    let actor: Value = serde_json::from_str(row["actor_json"].as_str().unwrap_or_default())
+        .map_err(|_| permission())?;
+    if admitted["allowed"] != true || row["source"] != "mcp" || actor["client"] != delegate.name {
+        return Err(permission());
+    }
+    Ok(())
 }
 fn field(input: &Value, key: &str) -> Result<String, GatewayApplicationError> {
     input[key]

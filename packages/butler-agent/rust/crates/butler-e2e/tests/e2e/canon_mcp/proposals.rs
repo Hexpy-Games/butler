@@ -30,31 +30,16 @@ async fn cn_11_mcp_proposals_preserve_chat_drafts_and_private_specs() -> Result<
     tx.commit()?;
     drop(db);
     s.restart().await?;
-    let a = proposal(&s, &json!(0), "First design").await?;
-    let b = proposal(&s, &json!(0), "Second design").await?;
-    let detail = s.gw.get(&format!("/canon/epics/{id}")).await?;
-    assert_eq!(detail.data()["proposals"].as_array().unwrap().len(), 2);
+    let first = proposal(&s, &json!(0), "First design").await?;
+    assert_eq!(first["outcome"], "applied", "{first}");
+    assert_eq!(first["revision"], 2);
+    let second = proposal(&s, &json!(0), "Second design").await?;
+    assert_eq!(second["error"]["code"], "conflict");
+    assert_eq!(second["error"]["current"]["revision"], 2);
     let client = call(&s, "canon_get_epic", json!({"epic_id":id})).await?;
     assert!(!client.to_string().contains("private-spec"));
     let private = s.gw.get("/canon/specs/private-spec").await?;
     assert_eq!(private.status, 404);
-    let accepted =
-        s.gw.post(
-            &format!("/canon/proposals/{}", a["id"].as_str().unwrap()),
-            json!({"outcome":"accepted"}),
-        )
-        .await?;
-    assert_eq!(accepted.status, 200, "{}", accepted.text);
-    let stale =
-        s.gw.post(
-            &format!("/canon/proposals/{}", b["id"].as_str().unwrap()),
-            json!({"outcome":"accepted"}),
-        )
-        .await?;
-    assert_eq!(stale.data()["error"]["code"], "canon_conflict");
-    let conflict = proposal(&s, &json!(0), "Old revision").await?;
-    assert_eq!(conflict["error"]["code"], "conflict");
-    assert_eq!(conflict["error"]["current"]["revision"], 2);
     s.agent.terminate().await?;
     let db = rusqlite::Connection::open(s.sandbox.data.join("agent-runtime/btcc.sqlite"))?;
     let state: String = db.query_row(
@@ -63,18 +48,12 @@ async fn cn_11_mcp_proposals_preserve_chat_drafts_and_private_specs() -> Result<
         |r| r.get(0),
     )?;
     assert_eq!(state, "open");
-    let (state, by): (String, String) = db.query_row(
-        "SELECT state,resolved_by FROM canon_proposals WHERE id=?1",
-        [b["id"].as_str().unwrap()],
-        |r| Ok((r.get(0)?, r.get(1)?)),
-    )?;
-    assert_eq!((state.as_str(), by.as_str()), ("stale", "inspector"));
     drop(db);
     s.finish().await
 }
 
 #[tokio::test]
-async fn cn_16_mcp_proposes_specs_the_owner_applies_and_finds_them() -> Result<(), HarnessError> {
+async fn cn_16_mcp_proposes_specs_apply_and_finds_them() -> Result<(), HarnessError> {
     butler_e2e::gate!();
     let s = Setup::new("CN-16")?.data_folder_token().start().await?;
     let project = project(&s).await?;
@@ -98,8 +77,6 @@ async fn cn_16_mcp_proposes_specs_the_owner_applies_and_finds_them() -> Result<(
             .is_some_and(|m| m.contains("must start with")),
         "{invalid}"
     );
-    let detail = s.gw.get(&format!("/canon/epics/{id}")).await?;
-    assert_eq!(detail.data()["proposals"], json!([]));
     let body = "# Export design\n\n## Format\n- EX-01 CSV opens in a spreadsheet.\n- plain note\n\n```\n- EX-99 not a criterion\n```\n\n## Speed\n* EX-02 Ten thousand rows export without a pause.";
     let first = call(
         &s,
@@ -114,53 +91,11 @@ async fn cn_16_mcp_proposes_specs_the_owner_applies_and_finds_them() -> Result<(
         json!({"epic_id":id,"body":other_body,"summary":"Other design"}),
     )
     .await?;
-    assert_eq!(first["state"], "open", "{first}");
-    let detail = s.gw.get(&format!("/canon/epics/{id}")).await?;
-    let proposals = detail.data()["proposals"].as_array().unwrap();
-    assert_eq!(proposals.len(), 2, "{second}");
-    assert!(proposals.iter().all(|p| p["current_body"].is_null()));
-    assert_eq!(detail.data()["specs"], json!([]));
-    let board_path = format!("/projects/{project}/canon");
-    let board = s.gw.get(&board_path).await?;
-    let card = board.data()["backlog"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .find(|e| e["id"] == id)
-        .unwrap();
-    assert_eq!(card["pending_spec_proposals"], 2);
-    let page = call(&s, "canon_list", json!({"project":project})).await?;
-    let listed = page["epics"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .find(|e| e["id"] == id)
-        .unwrap();
-    assert_eq!(listed["pending_spec_proposals"], 2);
-    assert_eq!(
-        call(&s, "canon_get_epic", json!({"epic_id":id})).await?["specs"],
-        json!([])
-    );
-    for proposal in [&first, &second] {
-        let accepted =
-            s.gw.post(
-                &format!("/canon/proposals/{}", proposal["id"].as_str().unwrap()),
-                json!({"outcome":"accepted"}),
-            )
-            .await?;
-        assert_eq!(accepted.data()["ok"], true, "{}", accepted.text);
-    }
+    assert_eq!(first["outcome"], "applied", "{first}");
+    assert_eq!(second["outcome"], "applied", "{second}");
     let epic = call(&s, "canon_get_epic", json!({"epic_id":id})).await?;
     let specs = epic["specs"].as_array().unwrap();
     assert_eq!(specs.len(), 2);
-    let board = s.gw.get(&board_path).await?;
-    let card = board.data()["backlog"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .find(|e| e["id"] == id)
-        .unwrap();
-    assert!(card.get("pending_spec_proposals").is_none());
     let page = call(&s, "canon_list", json!({"project":project})).await?;
     let listed = page["epics"]
         .as_array()
@@ -169,7 +104,6 @@ async fn cn_16_mcp_proposes_specs_the_owner_applies_and_finds_them() -> Result<(
         .find(|e| e["id"] == id)
         .unwrap();
     assert_eq!(listed["specs"].as_array().unwrap().len(), 2);
-    assert!(listed.get("pending_spec_proposals").is_none());
     let bodies = call(&s, "canon_get_spec", json!({"epic_id":id})).await?;
     assert_eq!(bodies["specs"].as_array().unwrap().len(), 2);
     for (title, body) in [("Export design", body), ("Other design", other_body)] {
@@ -210,24 +144,16 @@ async fn cn_16_mcp_proposes_specs_the_owner_applies_and_finds_them() -> Result<(
             .is_some_and(|m| m.contains("duplicate criterion id")),
         "{invalid}"
     );
-    let detail = s.gw.get(&format!("/canon/epics/{id}")).await?;
-    assert_eq!(detail.data()["proposals"], json!([]));
-    let revised = "# Export format\n\n## Format\n- EX-01 CSV opens in a spreadsheet.";
+    let revised = "# Export format\n\n## Format\n- EX-01 CSV opens in a spreadsheet.\n\n## Speed\n- EX-02 Ten thousand rows export without a pause.";
     let edit = call(&s, "canon_propose_spec_change", json!({"spec_id":spec["id"],"base_revision":spec["revision"],"body":revised,"summary":"Revise export"})).await?;
-    assert_eq!(edit["state"], "open", "{edit}");
-    let accepted =
-        s.gw.post(
-            &format!("/canon/proposals/{}", edit["id"].as_str().unwrap()),
-            json!({"outcome":"accepted"}),
-        )
-        .await?;
-    assert_eq!(accepted.data()["ok"], true, "{}", accepted.text);
+    assert_eq!(edit["outcome"], "applied", "{edit}");
     let updated = call(&s, "canon_get_spec", json!({"spec_id":spec["id"]})).await?;
     assert_eq!(updated["specs"][0]["body"], revised);
     assert_eq!(
         updated["specs"][0]["criteria"],
         json!([
-            {"criterion_id":"EX-01","part_id":"Format","text":"CSV opens in a spreadsheet."}
+            {"criterion_id":"EX-01","part_id":"Format","text":"CSV opens in a spreadsheet."},
+            {"criterion_id":"EX-02","part_id":"Speed","text":"Ten thousand rows export without a pause."}
         ])
     );
     let page = call(&s, "canon_list", json!({"project":project})).await?;
