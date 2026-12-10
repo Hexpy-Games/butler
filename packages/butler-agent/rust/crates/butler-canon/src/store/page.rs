@@ -2,7 +2,6 @@
 use super::*;
 use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
 use rusqlite::params;
-use std::collections::{HashMap, hash_map::Entry};
 #[derive(Default, serde::Serialize, serde::Deserialize)]
 struct Cursor {
     project: String,
@@ -228,19 +227,10 @@ fn summaries(db: &Connection, found: &[Value]) -> Result<Vec<public::EpicSummary
             .or_default()
             .push(serde_json::from_value(row)?);
     }
-    let mut pending = HashMap::new();
     found
         .iter()
         .cloned()
         .map(|mut row| {
-            let project = text(&row, "project_id")?;
-            let counts = match pending.entry(project.to_owned()) {
-                Entry::Occupied(entry) => entry.into_mut(),
-                Entry::Vacant(entry) => entry.insert(mcp_proposals::open_counts(db, project)?),
-            };
-            if let Some(count) = counts.get(text(&row, "id")?) {
-                row["pending_spec_proposals"] = json!(count);
-            }
             row["plan"] = if row["plan_id"].is_null() {
                 Value::Null
             } else {

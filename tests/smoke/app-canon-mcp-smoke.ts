@@ -109,8 +109,6 @@ try {
     for (let n = 0; n < 52; n++) await delegated(`/canon/epics/${epic.id}/comments`, post({ body: n === 51 ? "명세 초안을 확인했습니다. 기준 2개를 더 추가할게요." : "연결 권한과 검토 기준을 확인했습니다." }));
     const propose = (body: string, summary: string, base_revision = 0) => delegated(`/canon/specs/shared-spec/proposals`, post({ base_revision, body, summary }));
     await propose("# 검토 기준\n- 연결 권한을 확인합니다.\n- 변경 이력을 남깁니다.\n- 충돌 시 다시 검토합니다.", "검토 기준 보강");
-    await propose("# 검토 절차\n- 담당자를 확인합니다.\n- 검토 의견을 기록합니다.", "담당자 확인 절차");
-    await propose("# 검토 기준\n- 연결 권한을 확인합니다.\n- 완료 기준을 확인합니다.", "완료 기준 추가");
     await page.goto(server.url);
     await page.locator('[data-test-class~="mac-window"]').waitFor();
     await page.waitForFunction(() => document.documentElement.lang.startsWith("ko"));
@@ -174,30 +172,6 @@ try {
       await detail.getByText("명세 초안을 확인했습니다. 기준 2개를 더 추가할게요.", { exact: true }).waitFor();
       await detail.getByRole("button", { name: "더 보기", exact: true }).click();
       await detail.getByText("과제를 만들었습니다", { exact: true }).waitFor();
-      const proposals = detail.locator('[data-test-class="canon-mcp-proposal"]');
-      assert.equal(await proposals.count(), 3);
-      await focus.audit(proposals.first());
-      await proposals.first().scrollIntoViewIfNeeded();
-      await capture("proposal", [proposals.first()]);
-      await proposals.filter({ hasText: "담당자 확인 절차" }).getByRole("button", { name: "거절", exact: true }).click();
-      await proposals.filter({ hasText: "담당자 확인 절차" }).waitFor({ state: "hidden" });
-      await proposals.filter({ hasText: "검토 기준 보강" }).getByRole("button", { name: "반영", exact: true }).click();
-      await proposals.filter({ hasText: "검토 기준 보강" }).waitFor({ state: "hidden" });
-      const releaseRefresh = Promise.withResolvers<void>();
-      const refreshPath = `**/canon/epics/${epic.id}`;
-      if (crops) await page.route(refreshPath, async route => {
-        if (route.request().method() === "GET") await releaseRefresh.promise;
-        await route.continue();
-      });
-      try {
-        const stale = proposals.filter({ hasText: "완료 기준 추가" });
-        await stale.getByRole("button", { name: "반영", exact: true }).click();
-        const conflict = page.locator('[data-sonner-toast]').filter({ hasText: "다른 사람이 먼저 고쳤습니다" });
-        await conflict.waitFor();
-        await capture("proposal-conflict", [stale, conflict], { toast: true });
-      } finally { releaseRefresh.resolve(); }
-      await proposals.waitFor({ state: "hidden" });
-      if (crops) await page.unroute(refreshPath);
       assert.equal((await delegated<{ body: string }>("/canon/specs/shared-spec")).body, "# 검토 기준\n- 연결 권한을 확인합니다.\n- 변경 이력을 남깁니다.\n- 충돌 시 다시 검토합니다.");
       await assertActivityTimes(detail.locator('[data-test-class="canon-activity"]'));
       // Canon events refresh activity and agent state while the inspector stays mounted.

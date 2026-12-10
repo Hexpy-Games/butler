@@ -1,9 +1,11 @@
 //! Local authenticated draft detail and card/tool admission routes.
 use super::*;
+use crate::gateway::AppCanonDelegate;
 pub(super) async fn route(
     state: Arc<HttpState>,
     request: Request<Body>,
     parts: &[&str],
+    delegate: Option<AppCanonDelegate>,
 ) -> Result<Response, HttpError> {
     if let ["canon", "proposals", id] = parts {
         let id = subsessions::decode_component(id)?;
@@ -26,8 +28,13 @@ pub(super) async fn route(
             serde_json::from_slice::<serde_json::Value>(&bytes)
                 .map_err(|_| HttpError::invalid_json())?
         };
-        input["id"] = serde_json::json!(id);
-        input["by"] = serde_json::json!("card");
+        if let Some(delegate) = delegate {
+            input = serde_json::json!({"id":id,"outcome":input["outcome"],"by":"chat",
+                "delegate":{"name":delegate.name,"title":delegate.title}});
+        } else {
+            input["id"] = serde_json::json!(id);
+            input["by"] = serde_json::json!("card");
+        }
         let data = state
             .application
             .canon_proposal(action.into(), input)

@@ -7,7 +7,6 @@ import { CanonTagList } from "./CanonTagList.tsx";
 import { CanonAvatar } from "./CanonAvatar.tsx";
 import { CanonEpicActivity } from "./CanonEpicStatus.tsx";
 import { CanonStatusGlyph } from "./CanonStatusGlyph.tsx";
-import { PendingProposalMark } from "./EpicMcpProposals.tsx";
 const STATUS_TONES: Record<CanonStatus, TagTone> = { planned: "neutral", in_progress: "accent", in_review: "warning", blocked: "danger", done: "success", cancelled: "neutral" };
 export function EpicCard({ epic, ordinal, selected, onSelect, showStatus }: {
   /** Outside the board there is no lane, so the card shows its status itself. */
@@ -17,7 +16,6 @@ export function EpicCard({ epic, ordinal, selected, onSelect, showStatus }: {
   useAppLocale();
   const copy = appCopy.canon;
   const counts = canonTaskCounts(epic);
-  const hasProposal = (epic.pending_spec_proposals ?? 0) > 0;
   const caption = [ordinal ? copy.ordinal(ordinal) : "", counts.total ? copy.tasks(counts.completed ?? 0, counts.total) : ""].filter(Boolean).join(" · ");
   return <KanbanCard itemId={epic.id} label={epic.title} selected={selected} onOpen={() => onSelect(epic.id)}>
     <Stack gap="sm">
@@ -26,14 +24,11 @@ export function EpicCard({ epic, ordinal, selected, onSelect, showStatus }: {
         <Typo.Body data-test-class="canon-epic-title" truncate shrink minWidth="0">{epic.title}</Typo.Body>
         <Stack shrink={false}><CanonAvatar agent={epic.agent} person={epic.assignee} /></Stack>
       </Stack>
-      {hasProposal && <PendingProposalMark />}
       <CriteriaProgress criteria={epic.criteria} />
       <CanonTagList tags={epic.tags} limit={3} />
       {caption && <Typo.Caption numeric="tabular" tone="secondary">{caption}</Typo.Caption>}
-      {(showStatus || epic.canon_status === "cancelled") && <Stack align="row" cross="center" gap="xs" wrap>
-        {showStatus ? <Tag icon={<CanonStatusGlyph status={epic.canon_status} />} tone={STATUS_TONES[epic.canon_status]} data-test-class="canon-epic-status">{copy.statuses[epic.canon_status]}</Tag>
-          : epic.canon_status === "cancelled" && <Tag data-test-class="canon-epic-status">{copy.statuses.cancelled}</Tag>}
-      </Stack>}
+      {showStatus ? <Tag icon={<CanonStatusGlyph status={epic.canon_status} />} tone={STATUS_TONES[epic.canon_status]} data-test-class="canon-epic-status">{copy.statuses[epic.canon_status]}</Tag>
+        : epic.canon_status === "cancelled" && <Tag data-test-class="canon-epic-status">{copy.statuses.cancelled}</Tag>}
     </Stack>
   </KanbanCard>;
 }

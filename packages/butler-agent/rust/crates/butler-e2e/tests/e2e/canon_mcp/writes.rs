@@ -81,28 +81,11 @@ async fn cn_11_mcp_updates_comments_creates_and_proposes() -> Result<(), Harness
     let specs = call(&s, "canon_get_spec", json!({"epic_id":id})).await?;
     let spec = &specs["specs"][0];
     let proposal=call(&s,"canon_propose_spec_change",json!({"spec_id":spec["id"],"base_revision":spec["revision"],"body":"# Changed design","summary":"Review design"})).await?;
-    let detail = s.gw.get(&format!("/canon/epics/{id}")).await?;
-    assert_eq!(detail.data()["proposals"][0]["id"], proposal["id"]);
-    let accepted =
-        s.gw.post(
-            &format!("/canon/proposals/{}", proposal["id"].as_str().unwrap()),
-            json!({"outcome":"accepted"}),
-        )
-        .await?;
-    assert_eq!(accepted.status, 200, "{}", accepted.text);
-    assert_eq!(accepted.data()["ok"], true);
+    assert_eq!(proposal["outcome"], "applied", "{proposal}");
     let specs = call(&s, "canon_get_spec", json!({"spec_id":spec["id"]})).await?;
     let spec = &specs["specs"][0];
     assert_eq!(spec["body"], "# Changed design");
     assert!(spec["revision"].as_i64().unwrap() > 0);
-    let proposal=call(&s,"canon_propose_spec_change",json!({"spec_id":spec["id"],"base_revision":spec["revision"],"body":"Declined","summary":"Alternative"})).await?;
-    let reply =
-        s.gw.post(
-            &format!("/canon/proposals/{}", proposal["id"].as_str().unwrap()),
-            json!({"outcome":"declined"}),
-        )
-        .await?;
-    assert_eq!(reply.status, 200, "{}", reply.text);
     let epic = call(&s, "canon_get_epic", json!({"epic_id":id})).await?;
     for kind in [
         "created",
@@ -110,7 +93,6 @@ async fn cn_11_mcp_updates_comments_creates_and_proposes() -> Result<(), Harness
         "comment",
         "proposal_opened",
         "proposal_applied",
-        "proposal_declined",
     ] {
         assert!(
             epic["activity"]

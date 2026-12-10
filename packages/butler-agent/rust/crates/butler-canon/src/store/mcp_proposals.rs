@@ -1,7 +1,6 @@
-//! MCP spec drafts share the existing spec.edit resolver, without chat bindings.
+//! MCP spec proposals use the shared resolver without chat bindings.
 use super::*;
 use rusqlite::params;
-use std::collections::HashMap;
 
 pub fn spec(db: &Connection, id: &str) -> Result<Value> {
     let node = read_canon_spec(db, id)?;
@@ -16,6 +15,8 @@ pub fn create(tx: &Transaction<'_>, ctx: &Context, id: &str, input: Value) -> Re
         base_revision: i64,
         body: String,
         summary: String,
+        #[serde(default)]
+        can_ask: bool,
     }
     let input: Input =
         serde_json::from_value(input).map_err(|_| Error::Invalid("invalid request fields"))?;
@@ -39,8 +40,14 @@ pub fn create(tx: &Transaction<'_>, ctx: &Context, id: &str, input: Value) -> Re
         node["revision"].as_i64().unwrap_or_default(),
         &json!({"proposal_id":proposal}),
     )?;
-    Ok(
-        json!({"id":proposal,"spec_id":id,"summary":input.summary,"base_revision":input.base_revision,"state":"open"}),
+    finish(
+        tx,
+        ctx,
+        project,
+        &proposal,
+        &changes,
+        input.can_ask,
+        json!({"id":proposal,"spec_id":id,"summary":input.summary}),
     )
 }
 pub fn create_spec(tx: &Transaction<'_>, ctx: &Context, epic: &str, input: Value) -> Result<Value> {
@@ -49,6 +56,8 @@ pub fn create_spec(tx: &Transaction<'_>, ctx: &Context, epic: &str, input: Value
     struct Input {
         body: String,
         summary: String,
+        #[serde(default)]
+        can_ask: bool,
     }
     let input: Input =
         serde_json::from_value(input).map_err(|_| Error::Invalid("invalid request fields"))?;
@@ -71,7 +80,41 @@ pub fn create_spec(tx: &Transaction<'_>, ctx: &Context, epic: &str, input: Value
             .ok_or(Error::Invalid("revision"))?,
         &json!({"proposal_id":proposal}),
     )?;
-    Ok(json!({"id":proposal,"epic_id":epic,"summary":input.summary,"state":"open"}))
+    finish(
+        tx,
+        ctx,
+        project,
+        &proposal,
+        &changes,
+        input.can_ask,
+        json!({"id":proposal,"epic_id":epic,"summary":input.summary}),
+    )
+}
+
+fn finish(
+    tx: &Transaction<'_>,
+    ctx: &Context,
+    project: &str,
+    proposal: &str,
+    changes: &[Value],
+    can_ask: bool,
+    mut base: Value,
+) -> Result<Value> {
+    if let Some(approval) = proposals::approval::check(tx, changes)? {
+        base["approval"] = json!(approval);
+        base["state"] = if can_ask {
+            json!("open")
+        } else {
+            proposals::transition(tx, ctx, proposal, "cancelled", None)?;
+            json!("cancelled")
+        };
+    } else {
+        let applied = proposals::apply(tx, ctx, proposal, project, None)?;
+        base["state"] = json!("applied");
+        base["spec_id"] = applied["applied"][0]["id"].clone();
+        base["revision"] = applied["applied"][0]["revision"].clone();
+    }
+    Ok(base)
 }
 
 fn insert(
@@ -88,50 +131,31 @@ fn insert(
     Ok(proposal)
 }
 
-pub fn open_counts(db: &Connection, project_id: &str) -> Result<HashMap<String, u32>> {
-    let mut stmt = db.prepare(api::sql::OPEN_MCP_SPEC_COUNTS)?;
-    Ok(stmt
-        .query_map([project_id], |row| Ok((row.get(0)?, row.get(1)?)))?
-        .collect::<rusqlite::Result<_>>()?)
-}
-
-pub fn open(db: &Connection, epic: &str) -> Result<Value> {
-    read_work(db, epic)?;
-    let nodes = rows(
-        db,
-        "SELECT node_id FROM canon_spec_nodes WHERE epic_id=?1 AND scope_kind='project' AND visibility='canon'",
-        [epic],
+pub fn settle(tx: &Transaction<'_>, ctx: &Context) -> Result<Value> {
+    // Startup-only pass over a partial index.
+    let pending = rows(
+        tx,
+        "SELECT id,project_id,changes_json FROM canon_proposals INDEXED BY canon_proposals_mcp_project WHERE source='mcp' AND state='open' ORDER BY project_id,created_at",
+        [],
     )?;
-    let mut result = Vec::new();
-    for node in nodes {
-        let id = text(&node, "node_id")?;
-        let proposals = rows(db, api::sql::OPEN_MCP_SPEC, [id])?;
-        if proposals.is_empty() {
-            continue;
-        }
-        let node = read_canon_spec(db, id)?;
-        for row in proposals {
-            let changes: Vec<Value> = serde_json::from_str(text(&row, "changes_json")?)?;
-            let change = changes
-                .first()
-                .ok_or(Error::Invalid("proposal changes required"))?;
-            result.push(json!({"id":row["id"],"spec_id":id,"summary":row["summary"],"base_revision":change["expected_revision"],
-                "current_body":node["body"],"proposed_body":change["body"],"actor":serde_json::from_str::<Value>(text(&row,"actor_json")?)?,"created_at":row["created_at"]}));
-        }
-    }
-    for row in rows(db, api::sql::OPEN_MCP_SPEC, [epic])? {
+    let (mut applied, mut cancelled, mut stale) = (0, 0, 0);
+    for row in pending {
+        let id = text(&row, "id")?;
+        let project = text(&row, "project_id")?;
         let changes: Vec<Value> = serde_json::from_str(text(&row, "changes_json")?)?;
-        let change = changes
-            .first()
-            .ok_or(Error::Invalid("proposal changes required"))?;
-        result.push(json!({"id":row["id"],"spec_id":null,"summary":row["summary"],"base_revision":null,
-            "current_body":null,"proposed_body":change["body"],"actor":serde_json::from_str::<Value>(text(&row,"actor_json")?)?,"created_at":row["created_at"]}));
+        if proposals::approval::check(tx, &changes)?.is_some() {
+            proposals::transition(tx, ctx, id, "cancelled", None)?;
+            cancelled += 1;
+        } else {
+            match proposals::apply(tx, ctx, id, project, None) {
+                Ok(result) if result["state"] == "applied" => applied += 1,
+                Ok(_) => stale += 1,
+                Err(_) => {
+                    proposals::transition(tx, ctx, id, "stale", None)?;
+                    stale += 1;
+                }
+            }
+        }
     }
-    result.sort_by(|a, b| {
-        b["created_at"]
-            .as_str()
-            .cmp(&a["created_at"].as_str())
-            .then_with(|| b["id"].as_str().cmp(&a["id"].as_str()))
-    });
-    Ok(json!(result))
+    Ok(json!({"applied":applied,"cancelled":cancelled,"stale":stale}))
 }

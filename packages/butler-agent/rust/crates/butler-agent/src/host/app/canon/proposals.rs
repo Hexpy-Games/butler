@@ -86,7 +86,7 @@ fn write(
     } else {
         None
     };
-    let by = if row.as_ref().is_some_and(|r| r["source"] == "mcp") {
+    let by = if input["by"] == "card" && row.as_ref().is_some_and(|r| r["source"] == "mcp") {
         Some("inspector")
     } else {
         input["by"].as_str()
@@ -99,6 +99,7 @@ fn write(
             input["new_name"].as_str(),
         ),
         "create" => store::create_canon_proposal(tx, ctx, input),
+        "settle_mcp" => store::mcp_proposals::settle(tx, ctx),
         "apply" => store::apply_canon_proposal(
             tx,
             ctx,
