@@ -1,6 +1,7 @@
 //! Project cleanup uses the same durable debt; committed failures close owners.
 use super::*;
 use butler_e2e::e2e::security::AdminClient;
+use std::collections::BTreeSet;
 
 #[tokio::test]
 async fn project_delete_cleanup_recovers_on_restart() -> Result<(), HarnessError> {
@@ -49,6 +50,47 @@ async fn project_delete_cleanup_recovers_on_restart() -> Result<(), HarnessError
     for fixture in &fixtures {
         recovered(&s, fixture)?;
     }
+    s.finish().await
+}
+
+#[tokio::test]
+async fn project_permanent_delete_announces_each_chat() -> Result<(), HarnessError> {
+    butler_e2e::gate!();
+    let s = setup("PROJECT-DELETE-EVENTS")?.start().await?;
+    let created =
+        s.gw.post(
+            "/projects",
+            json!({"source":"scratch","display_name":"Events"}),
+        )
+        .await?;
+    assert_eq!(created.status, 201, "{created:?}");
+    let project = created.data()["project"]["id"].as_str().unwrap().to_owned();
+    let mut chat_ids = BTreeSet::new();
+    for _ in 0..2 {
+        let created =
+            s.gw.post("/sessions", json!({"kind":"project","project_id":project}))
+                .await?;
+        assert_eq!(created.status, 201, "{created:?}");
+        chat_ids.insert(created.data()["session"]["id"].as_str().unwrap().to_owned());
+    }
+    let reply =
+        s.gw.delete(&format!("/projects/{project}?permanent=true"))
+            .await?;
+    assert_eq!(reply.status, 200, "{reply:?}");
+
+    let announced_ids: BTreeSet<_> =
+        s.gw.events_since(0)
+            .await?
+            .iter()
+            .filter(|event| event["type"] == "session.permanently_deleted")
+            .map(|event| {
+                event["payload"]["session"]["id"]
+                    .as_str()
+                    .unwrap()
+                    .to_owned()
+            })
+            .collect();
+    assert_eq!(announced_ids, chat_ids);
     s.finish().await
 }
 
