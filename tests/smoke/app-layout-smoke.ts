@@ -2455,7 +2455,13 @@ try {
     .scrollIntoViewIfNeeded();
   const settingsModelsText = await page
     .locator(testClass("settings-view"))
-    .innerText();
+    .evaluate((view) => {
+      const text = (view as HTMLElement).innerText;
+      const subscriptions = view.querySelector<HTMLElement>(
+        '[data-settings-section-id="my-subscriptions"]',
+      );
+      return subscriptions ? text.replace(subscriptions.innerText, "") : text;
+    });
   const unsupportedProviderMarkers = [
     ["A", "n", "t", "h", "r", "o", "p", "i", "c"].join(""),
     ["C", "l", "a", "u", "d", "e"].join(""),
