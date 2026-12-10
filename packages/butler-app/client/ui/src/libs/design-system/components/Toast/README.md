@@ -9,8 +9,9 @@ center, close button, 8px gap) and restyles every toast with DS tokens in
 both themes: `--popover` surface with the composer glass filter, `--line`
 border, `--shadow-card`, `--radius-panel`, `--text-primary` /
 `--text-secondary`, and success, warning and error tones from the
-`--color-*` tokens. The app mounts it once (`AppToaster`, offset by the
-titlebar safe area).
+`--color-*` tokens. The app mounts it once (`AppToaster`). The region starts
+below the titlebar safe area by the close badge's overhang
+(`--toast-close-overhang`), so the badge never touches the title bar.
 
 ## Motion
 Toasts drop in by `--motion-distance-lg` and fade on `--motion-base`
