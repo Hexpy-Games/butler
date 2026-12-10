@@ -31,7 +31,7 @@ try {
     const errors: string[] = [];
     page.on("pageerror", error => errors.push(error.message));
     try {
-      await installInitiatedGateway(page, language, theme, session([]));
+      const gateway = await installInitiatedGateway(page, language, theme, session([]));
       await page.route("**/canon/mcp-grants*", route => route.fulfill({ json: {
         protocol_version: "butler.app.v1", data: { grants: [] },
       } }));
@@ -94,6 +94,32 @@ try {
           await list.getByText(title, { exact: true }).waitFor();
         }
       }
+      await list.getByText(chat.title, { exact: true }).click();
+      await page.locator('[data-test-class~="composer-card"]').waitFor();
+      await page.route("**/sessions/archived-chat?permanent=true", async route => {
+        assert.equal(route.request().method(), "DELETE");
+        await route.fulfill({ status: 200, json: { protocol_version: "butler.app.v1", data: {} } });
+      });
+      await page.route("**/sessions/archived-chat/controls", route => route.fulfill({
+        status: 404, json: { error: { code: "not_found", message: "session not found" } },
+      }));
+      await openArchives();
+      const row = list.getByText(chat.title, { exact: true }).locator("xpath=../../..");
+      await row.getByRole("button", { name: copy.interfaceDetails.delete, exact: true }).click();
+      await page.getByRole("alertdialog").getByRole("button", { name: copy.common.delete, exact: true }).click();
+      await gateway.emit("session.permanently_deleted", { session: { id: chat.id } });
+
+      const requestUrls: string[] = [];
+      page.on("request", request => requestUrls.push(request.url()));
+      const back = page.getByRole("button", { name: copy.settings.back, exact: true }).locator("visible=true");
+      await back.click();
+      await list.waitFor({ state: "hidden" });
+      await back.click();
+      await page.locator('[data-test-class~="composer-card"]').waitFor();
+      const deletedChatRequests = requestUrls.filter(url => url.includes("archived-chat"));
+      if (deletedChatRequests.length !== 0) failures.push(`${language}/${theme}: loaded deleted chat ${JSON.stringify(deletedChatRequests)}`);
+      const errorToastCount = await page.locator('[data-sonner-toast][data-type="error"]').count();
+      if (errorToastCount !== 0) failures.push(`${language}/${theme}: expected zero error toasts after leaving Settings; got ${errorToastCount}`);
     } catch (error) {
       console.error(JSON.stringify({ errors, body: await page.locator("body").innerText() }));
       throw error;
@@ -101,4 +127,4 @@ try {
   }
 } finally { await browser.close(); }
 assert.deepEqual(failures, [], failures.join("\n"));
-console.log("PASS archives permanent delete: 12 failures surfaced, rows retained, busy controls released; zero model calls");
+console.log("PASS archives permanent delete: 12 failures surfaced, rows retained, busy controls released; deleted open chat: back lands on a new chat, no load of the deleted chat; zero model calls");

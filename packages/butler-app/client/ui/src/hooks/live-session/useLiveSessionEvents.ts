@@ -41,6 +41,7 @@ import {
   createLiveNavigationReconciliation,
   isProjectNavigationEvent,
 } from "./liveNavigationReconciliation.ts";
+import { sessionIdFromEvent } from "./liveNavigationSessionPolicy.ts";
 import { settingsFromLiveEvent } from "./liveSettingsSync.ts";
 import { agentWallpaperChange, notifyAgentWallpaperChange, undoWallpaperChange } from "./liveWallpaperChange.ts";
 import { userWallpaperModules } from "@/app/userWallpaperModules.ts";
@@ -152,6 +153,10 @@ export function useLiveSessionEvents(): void {
       // Module files changed: reload the named ones (none named: all); a shown one hot-reloads.
       const changedModules = wallpaperModulesChanged(event);
       if (changedModules) void userWallpaperModules.refresh(changedModules.length ? changedModules : undefined);
+      if (event.type === "session.permanently_deleted") {
+        const deletedId = sessionIdFromEvent(event);
+        if (deletedId) state.forgetDeletedSession(deletedId);
+      }
       if (isProjectNavigationEvent(event)) {
         navigationReconciliation.noteLiveNavigationEvent();
         const nextNavigation = applyLiveNavigationEvent(state.navigation, event);
