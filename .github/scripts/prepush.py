@@ -297,6 +297,16 @@ def warn_working_tree(tip):
               'checks run on the working tree', file=sys.stderr)
 
 
+def required_tools(selected):
+    """Tools check_range calls for this selection, so premerge can check them before running any."""
+    tools = {'git', 'python3'}
+    tools.update(['actionlint'] if selected['workflows'] else [])
+    tools.update(['pwsh'] if selected['powershell'] else [])
+    tools.update(['node'] if selected['licenses'] else [])
+    tools.update(['cargo', 'rustc', 'rustup'] if selected['rust'] else [])
+    return tools
+
+
 def check_range(base=None, tip=None, branch=None):
     started = time.monotonic()
     base, paths = changed_paths(base, tip)

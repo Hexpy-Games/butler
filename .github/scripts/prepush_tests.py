@@ -342,7 +342,23 @@ class PremergeChecks(unittest.TestCase):
         ]
         for paths, expected in cases:
             with self.subTest(paths=paths):
-                self.assertEqual(premerge.selected_jobs(paths), expected)
+                self.assertEqual(premerge.selected_jobs(paths, windows=False), expected)
+
+    # test-category: pure-logic
+    def test_windows_host_runs_only_jobs_ci_runs_on_windows(self):
+        paths = ['packages/butler-agent/rust/crates/butler-core/src/lib.rs', '.github/workflows/rust-quality.yml']
+        with contextlib.redirect_stdout(io.StringIO()) as out:
+            self.assertEqual(premerge.selected_jobs(paths, windows=True), ['windows-smoke'])
+        self.assertIn('premerge: skip linux-archive (CI runs it on linux only)', out.getvalue())
+        self.assertIn('premerge: skip ci-invariants (CI runs it on linux only)', out.getvalue())
+
+    # test-category: pure-logic
+    def test_missing_tools_are_listed_before_any_check(self):
+        paths = ['.github/workflows/rust-quality.yml']
+        which = lambda tool: None if tool in ('cargo-nextest', 'actionlint', 'shellcheck') else '/tools/' + tool
+        with patch.object(premerge.shutil, 'which', which):
+            self.assertEqual(premerge.missing_tools(paths, ['shellcheck', 'linux-archive']),
+                             ['actionlint', 'cargo-nextest', 'shellcheck'])
 
     # test-category: pure-logic
     def test_tool_call_path_adds_stub_e2e(self):
@@ -363,6 +379,9 @@ class PremergeChecks(unittest.TestCase):
                 "-E 'not package(=butler-e2e)'",
                 '--no-fail-fast --retries 2',
                 'BUILD_VERSION_REF: v0.1.0-preview.99',
+            ],
+            '.github/workflows/windows-preview-smoke.yml': [
+                'cargo test --locked --target x86_64-pc-windows-msvc -p butler-platform -p butler-core -p butler-models',
             ],
             '.github/workflows/bun-unit.yml': [
                 'bun run test:unit:fast',

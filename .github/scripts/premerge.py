@@ -8,6 +8,7 @@ A pass is recorded per (target tree, merged tree) in the Git common directory.
 import argparse
 import importlib.util
 from pathlib import Path
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -36,6 +37,9 @@ JOB_COMMANDS = {
     'linux-archive': [  # rust-archive.yml "Run PR workspace smoke in the build VM"
         ('workspace tests', RUST, NEXTEST + ['--workspace', '--all-targets', '--locked',
                                              '-E', 'not package(=butler-e2e)', '--no-fail-fast', '--retries', '2'], PR_BUILD)],
+    'windows-smoke': [  # windows-preview-smoke.yml "Platform and portable crate tests"
+        ('Windows crate tests', RUST, ['cargo', 'test', '--locked', '--target', prepush.WINDOWS,
+                                      '-p', 'butler-platform', '-p', 'butler-core', '-p', 'butler-models'], None)],
     'ui': [  # bun-unit.yml fast-unit
         ('bun install', ROOT, ['bun', 'install', '--frozen-lockfile'], None),
         ('bun fast units', ROOT, ['bun', 'run', 'test:unit:fast'], None),
@@ -57,6 +61,10 @@ JOB_COMMANDS = {
         ('mobile tests', MOBILE, ['bun', 'test', 'src'], None),
         ('mobile tokens', ROOT, ['packages/butler-mobile/scripts/tokens.sh', '--check'], None)],
 }
+# OS each job runs on in CI. macOS hosts run the linux jobs as before (macos-tests runs the same
+# workspace tests on main); a Windows host runs only the windows ones.
+JOB_OS = {'ci-invariants': 'linux', 'shellcheck': 'linux', 'linux-archive': 'linux',
+          'windows-smoke': 'windows', 'ui': 'linux', 'ds': 'linux', 'mobile': 'linux'}
 
 
 def protected(branch):
@@ -70,14 +78,24 @@ def ci_changes():
     return module
 
 
-def selected_jobs(paths):
-    """PR fast jobs CI would run for these paths, in JOB_COMMANDS order."""
+def selected_jobs(paths, windows=prepush.HOST_IS_WINDOWS):
+    """PR fast jobs CI would run for these paths on this host's OS, in JOB_COMMANDS order."""
     changes = ci_changes()
     required = set().union(*(changes.categories(path, 'pull_request') for path in paths))
     outputs = {group: str(group in required).lower() for group in changes.GROUPS}
     outputs.update(tier='smoke', macos='false')
     jobs = changes.rust_jobs(outputs, 'pull_request')
-    return [name for name in JOB_COMMANDS if jobs.get(name)]
+    # windows-preview-smoke runs these crate tests on Windows wherever Rust CI runs.
+    jobs['windows-smoke'] = jobs['linux-archive']
+    selected = []
+    for name in JOB_COMMANDS:
+        if not jobs.get(name):
+            continue
+        if (JOB_OS[name] == 'windows') != windows:
+            print(f'premerge: skip {name} (CI runs it on {JOB_OS[name]} only)', flush=True)
+            continue
+        selected.append(name)
+    return selected
 
 
 def tool_path(paths):
@@ -92,6 +110,19 @@ def e2e_command():
                   'not test(idle_disk_writes_and_cpu_stay_bounded)) and not test(/(^|::)perf_/)')
     return NEXTEST + ['--locked', '--no-fail-fast', '--retries', '2', '--workspace', '--all-targets',
                       '-E', expression]
+
+
+def missing_tools(paths, jobs):
+    """Every tool the selected checks call, cargo-nextest included, that this host lacks."""
+    commands = [command for job in jobs for _, _, command, _ in JOB_COMMANDS[job]]
+    if 'linux-archive' in jobs and tool_path(paths):
+        commands.append(e2e_command())
+    # Repository scripts (a path, not a command name) come with the checkout.
+    tools = prepush.required_tools(prepush.selection(paths)).union(
+        str(command[0]) for command in commands if '/' not in str(command[0]))
+    if any(command[:2] == ['cargo', 'nextest'] for command in commands):
+        tools.add('cargo-nextest')
+    return sorted(tool for tool in tools if not shutil.which(tool))
 
 
 def tree(rev):
@@ -118,13 +149,18 @@ def check_target(base, tip, branch):
         print(f'premerge: PASS (already passed for this content: {stamp.name})', flush=True)
         return 0
     started = time.monotonic()
+    _, paths = prepush.changed_paths(base, tip)
+    jobs = selected_jobs(paths)
+    print(f'premerge: selected {", ".join(jobs) or "no test jobs"}', flush=True)
+    missing = missing_tools(paths, jobs)
+    if missing:
+        print(f'premerge: FAIL: missing {", ".join(missing)}; a merge into {branch} runs every '
+              'selected check: install them or merge on a host that has them', file=sys.stderr)
+        return 1
     prepush.MISSING_TOOLS.clear()
     success = prepush.check_range(base, tip, branch) == 0
     success = prepush.run('ds-approval', ['python3', '.github/scripts/ds-approval.py',
                                           '--range', f'{base}..{tip}']) and success
-    _, paths = prepush.changed_paths(base, tip)
-    jobs = selected_jobs(paths)
-    print(f'premerge: selected {", ".join(jobs) or "no test jobs"}', flush=True)
     for job in jobs:
         for label, cwd, command, env in JOB_COMMANDS[job]:
             success = prepush.run(label, command, cwd, env) and success
