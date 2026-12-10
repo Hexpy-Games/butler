@@ -19,6 +19,7 @@ import { WorkerProfileEditor } from "./WorkerProfileEditor";
 import { modelCredentialSections } from "./ModelCredentialSections";
 import { useSavedKeys } from "./hooks/useSavedKeys";
 import { useConnectedAccounts } from "./hooks/useConnectedAccounts";
+import { useExternalClis } from "./hooks/useExternalClis";
 import { useWorkerProfiles } from "./hooks/useWorkerProfiles";
 
 /**
@@ -58,6 +59,7 @@ function ModelsRootPage({ advancedOpen, onToggleAdvanced }: { advancedOpen: bool
   const workers = useWorkerProfiles();
   const savedKeys = useSavedKeys();
   const accounts = useConnectedAccounts();
+  const externalClis = useExternalClis();
   const settingsCopy = appCopy.settings;
   const sections = settingsCopy.pageSections;
   return (
@@ -71,7 +73,7 @@ function ModelsRootPage({ advancedOpen, onToggleAdvanced }: { advancedOpen: bool
       <SettingsSection id="image-models" kind="form" title={sections.imageModels}>
         <ImageModelsSettings />
       </SettingsSection>
-      {modelCredentialSections({ savedKeys, accounts })}
+      {modelCredentialSections({ savedKeys, accounts, externalClis })}
       <SettingsSection id="advanced-models" kind="form" title={settingsCopy.modelsAdvanced.title}>
         <DisclosureRow
           data-test-class="settings-models-advanced"

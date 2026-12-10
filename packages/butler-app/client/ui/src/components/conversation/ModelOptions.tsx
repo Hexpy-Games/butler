@@ -1,9 +1,49 @@
 import type { ReactNode } from "react";
 import { useMemo, useState } from "react";
-import { FilteredSelectPopover, type FilteredSelectFooterOption } from "@/butler-ds";
+import {
+  ADAPTIVE_MEDIA,
+  FilteredSelectPopover,
+  type FilteredSelectFooterOption,
+  useMediaMatch,
+} from "@/butler-ds";
 import { appCopy, useAppLocale } from "@/app/copy.ts";
 import type { AppModelSummary } from "@/app/types.ts";
 import { modelDisplayName, tokenWindowLabel } from "@/app/utils.ts";
+
+interface ModelSourceGroup {
+  id: string;
+  label: string;
+  models: AppModelSummary[];
+}
+
+function buildModelSources(
+  models: readonly AppModelSummary[],
+  mySubscriptionsLabel: string,
+): ModelSourceGroup[] {
+  const regular: AppModelSummary[] = [];
+  const external: AppModelSummary[] = [];
+  for (const item of models) {
+    (item.external_cli ? external : regular).push(item);
+  }
+  const byProvider = new Map<string, ModelSourceGroup>();
+  for (const item of regular) {
+    const existing = byProvider.get(item.provider_id);
+    if (existing) {
+      existing.models.push(item);
+    } else {
+      byProvider.set(item.provider_id, {
+        id: item.provider_id,
+        label: item.provider_label,
+        models: [item],
+      });
+    }
+  }
+  const list = [...byProvider.values()];
+  if (external.length > 0) {
+    list.push({ id: "my-subscriptions", label: mySubscriptionsLabel, models: external });
+  }
+  return list;
+}
 
 /**
  * The composer's model choices with search and provider filters. `footer`
@@ -26,27 +66,19 @@ export function ModelOptions({
   useAppLocale();
   const local = useModelOptionsFilter();
   const { searchValue, setSearchValue, providerFilter, setProviderFilter } = filter ?? local;
+  const mySubscriptionsLabel = appCopy.composer.mySubscriptions;
+  const subscriptionLimitedLabel = appCopy.composer.subscriptionLimited;
+  const compact = useMediaMatch(ADAPTIVE_MEDIA.compact);
 
-  const providers = useMemo(() => {
-    const seen = new Set<string>();
-    return models
-      .filter((item) => {
-        if (seen.has(item.provider_id)) return false;
-        seen.add(item.provider_id);
-        return true;
-      })
-      .map((item) => ({
-        id: item.provider_id,
-        label: item.provider_label,
-      }));
-  }, [models]);
+  const sources = useMemo(
+    () => buildModelSources(models, mySubscriptionsLabel),
+    [models, mySubscriptionsLabel],
+  );
 
   const modelGroups = useMemo(() => {
     const query = searchValue.trim().toLowerCase();
-    return providers.map((provider) => {
-      const items = models
-        .filter((item) => providerFilter === "all" || item.provider_id === providerFilter)
-        .filter((item) => item.provider_id === provider.id)
+    return sources.map((source) => {
+      const items = (providerFilter === "all" || source.id === providerFilter ? source.models : [])
         .filter((item) => {
           if (!query) return true;
           return [
@@ -59,16 +91,17 @@ export function ModelOptions({
           id: item.model_ref,
           label: modelDisplayName(item),
           description: tokenWindowLabel(item.context_window_tokens),
+          tooltipLabel: item.external_cli && !compact ? subscriptionLimitedLabel : undefined,
           selected: item.model_ref === value,
           onSelect: () => onSelect(item),
         }));
       return {
-        id: provider.id,
-        title: provider.label,
+        id: source.id,
+        title: source.label,
         items,
       };
     });
-  }, [onSelect, value, models, providerFilter, providers, searchValue]);
+  }, [compact, onSelect, providerFilter, searchValue, sources, subscriptionLimitedLabel, value]);
 
   return (
     <FilteredSelectPopover
@@ -79,7 +112,7 @@ export function ModelOptions({
       searchValue={searchValue}
       filters={[
         { id: "all", label: appCopy.composer.allProviders },
-        ...providers,
+        ...sources.map(({ id, label }) => ({ id, label })),
       ]}
       activeFilterId={providerFilter}
       onFilterChange={setProviderFilter}

@@ -4,6 +4,7 @@ import type { CreateSessionRequest, CreateSessionResult, MessageFileRef, Message
 import { getAppCopy, reasoningEffortLabel } from "../../../butler-i18n/src/index.ts";
 import { AttachmentTiles, IconButton, Composer, ComposerDock, ContextRing, icons, ListGroup, ListRow, Sheet, showToast } from "@/ds";
 import { useAppLocale, useMobileCopy } from "@/i18n";
+import { modelDisplayName } from "@/settings/useModelCatalog";
 import { useConversation } from "./live";
 import { ContextUsage } from "./usage/ContextUsage";
 import { ModelMark } from "./ModelMark";
@@ -65,7 +66,7 @@ export function ChatComposer({ ref, id, project, group, view, hasDecision, compu
         {view?.context ? <ContextRing ratio={view.context.ratio} label={copy.chat.contextUsed(Math.round(view.context.ratio * 100))}
           onPress={() => setSheet("context")} /> : <ContextRing ratio={0} label={copy.chat.contextUsed(0)} onPress={() => {}} />}
         {model.controls ? <IconButton size="control" variant="ghost" icon={<ModelMark model={model.current} />}
-          label={`${model.current?.display_name ?? model.controls.model} · ${reasoningEffortLabel(model.controls.reasoning_effort, locale)}`}
+          label={`${model.current ? modelDisplayName(model.current, locale) : model.controls.model} · ${reasoningEffortLabel(model.controls.reasoning_effort, locale)}`}
           onPress={() => setSheet("model")} /> : null}
       </>} />
     <ModelSheet {...model} open={sheet === "model"} onClose={() => setSheet(null)} />

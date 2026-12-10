@@ -32,6 +32,27 @@ pub fn is_executable(path: &Path, metadata: &Metadata) -> bool {
     sys::is_executable(path, metadata)
 }
 
+/// Resolves `program` to an existing file path without spawning a process.
+///
+/// If `program` contains a path separator, returns it when it is a file.
+/// Otherwise searches `PATH` (trying `PATHEXT` extensions on Windows).
+pub fn find_executable(program: &str) -> Option<PathBuf> {
+    if program.is_empty() {
+        return None;
+    }
+    if program.contains(std::path::is_separator) {
+        let path = PathBuf::from(program);
+        return path.is_file().then_some(path);
+    }
+    let path_var = std::env::var_os("PATH")?;
+    for dir in std::env::split_paths(&path_var) {
+        if let Some(found) = sys::find_in_dir(&dir, program) {
+            return Some(found);
+        }
+    }
+    None
+}
+
 /// Where this host installs system-wide programs, most specific first
 /// (package managers before the system): `/opt/homebrew/bin`,
 /// `/usr/local/bin` and `/usr/bin` on Unix; none on Windows, where programs

@@ -37,8 +37,9 @@ pub use lookup::{default_hosted_provider_api_base_url, parse_model_ref};
 pub use presets::{ApiKeyBilling, ModelPreset, ProviderPresets, upgrade_routine_preset};
 pub use pricing::{ModelPricing, NextPrices, PromptPriceTier, RequestTokens, TokenPrices};
 pub use registered::{
-    ImageProbeEvidence, RegisteredHostedModelConfig, normalize_hosted_api_base_url,
-    normalize_registered_hosted_model, registered_hosted_model_metadata,
+    ImageProbeEvidence, RegisteredHostedModelConfig, external_cli_model_metadata,
+    normalize_hosted_api_base_url, normalize_registered_hosted_model,
+    registered_hosted_model_metadata,
 };
 pub(super) use registered::{hosted_provider, safe_label as normalize_display_label};
 pub(super) use static_data::StaticCatalog;
