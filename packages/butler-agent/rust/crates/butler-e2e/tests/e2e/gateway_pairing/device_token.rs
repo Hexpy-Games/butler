@@ -94,6 +94,7 @@ async fn sec_16_phone_pairs_with_device_token_until_revoked() -> Result<(), Harn
     let listed = devices(&app).await?;
     assert_eq!(listed.as_array().unwrap().len(), 1);
     assert_eq!(listed[0]["name"], "Test phone");
+    assert_eq!(listed[0]["origin"], "remote");
     assert!(listed[0].get("secret_hash").is_none());
     drop(events);
     s.restart().await?;

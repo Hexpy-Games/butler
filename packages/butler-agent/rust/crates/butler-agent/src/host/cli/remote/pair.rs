@@ -90,7 +90,10 @@ async fn answer(
     request: &Value,
     input: &mut Lines<BufReader<Stdin>>,
 ) -> Result<(), CliError> {
-    let name = request["device_name"].as_str().unwrap_or_default();
+    let name = request["device_name"]
+        .as_str()
+        .filter(|name| !name.is_empty())
+        .unwrap_or("Remote device");
     let platform = request["platform"].as_str().unwrap_or_default();
     let choices = &request["choices"];
     let c0 = choices[0].as_str().unwrap_or_default();

@@ -3,6 +3,7 @@ use super::super::{HttpError, HttpState, read_body_with_limit};
 use super::browser_session::PairingRequest;
 use super::connect_page::ConnectPage;
 use super::device_pair::{validate_match_code, wait_for_pairing};
+use crate::gateway::{DeviceKind, DeviceOrigin};
 use axum::{
     body::Body,
     extract::ConnectInfo,
@@ -14,7 +15,6 @@ use std::sync::Arc;
 
 pub(in crate::gateway::http) const CONNECT_PATH: &str = "/connect";
 pub(in crate::gateway::http) const MAX_FORM_BYTES: usize = 4096;
-const REMOTE_BROWSER: &str = "Remote device · browser";
 
 pub(in crate::gateway::http) async fn connect_request(
     state: &Arc<HttpState>,
@@ -72,12 +72,12 @@ pub(in crate::gateway::http) async fn connect_request(
     } else {
         None
     };
-    let name = if paired.is_some() {
-        REMOTE_BROWSER
+    let origin = if paired.is_some() {
+        DeviceOrigin::Remote
     } else {
-        "This computer · browser"
+        DeviceOrigin::Local
     };
-    let (response, id) = connect_response(state, replaced, name, &ip, secure).await?;
+    let (response, id) = connect_response(state, replaced, origin, &ip, secure).await?;
     if let (Some(pairing_id), Some(pending)) = (&paired, &mut pending) {
         sessions.paired(pairing_id, &id);
         pending.disarm();
@@ -101,7 +101,7 @@ fn pairing_request(
         .unwrap_or_default();
     validate_match_code(&match_code)?;
     Ok(Some(PairingRequest {
-        device_name: REMOTE_BROWSER.into(),
+        device_name: String::new(),
         platform: "browser".into(),
         match_code,
         choices: Vec::new(),
@@ -111,17 +111,22 @@ fn pairing_request(
 async fn connect_response(
     state: &HttpState,
     replaced: Option<String>,
-    name: &str,
+    origin: DeviceOrigin,
     ip: &str,
     secure: bool,
 ) -> Result<(Response, String), HttpError> {
     if let Some(old) = replaced {
         state.devices.revoke(Some(old)).await?;
     }
-    let (cookie, id) = state.devices.pair(name, ip, secure).await?;
+    let (cookie, id) = state.devices.pair(origin, ip, secure).await?;
     let mut payload = Map::new();
     payload.insert("device_id".into(), Value::String(id.clone()));
-    payload.insert("name".into(), Value::String(name.into()));
+    payload.insert("name".into(), Value::String(String::new()));
+    payload.insert(
+        "kind".into(),
+        Value::String(DeviceKind::Browser.as_str().into()),
+    );
+    payload.insert("origin".into(), Value::String(origin.as_str().into()));
     state
         .application
         .publish_gateway_event("security.device_paired", payload)

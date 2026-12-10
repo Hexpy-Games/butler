@@ -2504,6 +2504,8 @@ rowMenu: (title) => `${title} menu`, organized: (title) => `Organized into ${tit
       working: "Working…",
       devices: "Paired devices",
       noDevices: "No paired devices",
+      deviceOrigins: { local: "This computer", remote: "Remote device" },
+      deviceKinds: { browser: "Browser", ios: "iOS", android: "Android" },
       revoke: "Disconnect",
       revokeDevice: (name) => `Disconnect ${name}`,
       revokeAll: "Disconnect all",

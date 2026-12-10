@@ -40,7 +40,7 @@ mod remote_socket;
 pub use remote_socket::{RemoteSocket, SocketActivity};
 mod security_settings;
 pub(crate) use devices::PUSH_KINDS;
-pub use devices::{DeviceKind, GatewayDevices, PairedDevice, PairingInvite};
+pub use devices::{DeviceKind, DeviceOrigin, GatewayDevices, PairedDevice, PairingInvite};
 mod server;
 mod session_references;
 mod shutdown_trace;

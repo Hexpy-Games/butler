@@ -2509,6 +2509,8 @@ rowMenu: (title) => `${title} 메뉴`, organized: (title) => `${title} 그룹으
       working: "처리 중이에요",
       devices: "연결된 기기",
       noDevices: "연결된 기기 없음",
+      deviceOrigins: { local: "이 컴퓨터", remote: "원격 기기" },
+      deviceKinds: { browser: "브라우저", ios: "iOS", android: "Android" },
       revoke: "연결 끊기",
       revokeDevice: (name) => `${name} 연결 끊기`,
       revokeAll: "모두 끊기",

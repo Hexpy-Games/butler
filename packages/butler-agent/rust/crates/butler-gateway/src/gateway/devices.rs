@@ -30,6 +30,32 @@ impl DeviceKind {
     }
 }
 
+/// Where a device paired from: a one-time link opened on this computer,
+/// or another device (pairing code or phone).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum DeviceOrigin {
+    Local,
+    Remote,
+}
+
+impl DeviceOrigin {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Local => "local",
+            Self::Remote => "remote",
+        }
+    }
+
+    pub fn parse(value: &str) -> Option<Self> {
+        match value {
+            "local" => Some(Self::Local),
+            "remote" => Some(Self::Remote),
+            _ => None,
+        }
+    }
+}
+
 #[derive(Clone, Serialize)]
 pub struct PairedDevice {
     pub id: String,
@@ -41,6 +67,7 @@ pub struct PairedDevice {
     pub last_seen_at: u64,
     pub revoked_at: Option<u64>,
     pub kind: DeviceKind,
+    pub origin: DeviceOrigin,
     #[serde(skip_serializing)]
     pub noise_static: Option<[u8; 32]>,
 }
