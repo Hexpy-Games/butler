@@ -130,7 +130,7 @@ export async function installInitiatedGateway(page: Page, language: "ko" | "en",
       id: ++eventId, type, created_at: "2026-10-26T21:00:00Z", payload,
     });
   };
-  return { requests, async showView(next: SessionView) {
+  return { requests, emit, async showView(next: SessionView) {
     view = next;
     await page.evaluate(id => {
       const key = "butler:app-ui-state:v1";
