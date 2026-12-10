@@ -149,7 +149,7 @@ fn deployed_schema_adds_columns_without_removing_unknown_data() {
                VALUES('q1','general',' hello ','{\"model\":\"provider/model\"}','[]','now','now');\
              CREATE TABLE paired_devices(id TEXT PRIMARY KEY,secret_hash BLOB NOT NULL,name TEXT NOT NULL,ip TEXT NOT NULL,created_at INTEGER NOT NULL,last_seen_at INTEGER NOT NULL,revoked_at INTEGER,kind TEXT NOT NULL DEFAULT 'browser');\
              INSERT INTO paired_devices(id,secret_hash,name,ip,created_at,last_seen_at,kind) VALUES ('here',x'00','This computer · browser','127.0.0.1',1,1,'browser'),\
-               ('lan',x'00','Remote device · browser','10.0.0.2',1,1,'browser'),('phone',x'00','My phone','10.0.0.3',1,1,'ios');",
+               ('lan',x'00','Remote device · browser','192.0.2.2',1,1,'browser'),('phone',x'00','My phone','192.0.2.3',1,1,'ios');",
         )
         .unwrap();
     migrate(&mut connection, None).unwrap();
