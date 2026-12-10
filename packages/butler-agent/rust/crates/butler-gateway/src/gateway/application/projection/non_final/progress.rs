@@ -263,7 +263,7 @@ pub(in crate::gateway::application) fn append_progress(
         .get("safe_label")
         .and_then(Value::as_str)
         .unwrap_or("Working");
-    input.db.execute("UPDATE turns SET safe_status_label=?1,updated_at=?2 WHERE id=?3 AND state NOT IN ('delivered','failed','cancelled','runtime_fault')",params![label,input.now,input.turn]).map_err(AppStorageError::sqlite)?;
+    input.db.execute("UPDATE turns SET safe_status_label=?1,updated_at=?2 WHERE id=?3 AND state NOT IN ('cancelling','delivered','failed','cancelled','runtime_fault')",params![label,input.now,input.turn]).map_err(AppStorageError::sqlite)?;
     let mut payload =
         service::map(&json!({"session_id":input.chat,"turn_id":input.turn,"row":input.row}))?;
     if let Some(id) = input.source_event {
