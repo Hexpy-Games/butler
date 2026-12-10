@@ -271,8 +271,9 @@ async function assertComposerHoverPill(
 ): Promise<void> {
   const locator = page.locator(selector).first();
   await locator.hover();
-  await page.waitForTimeout(80);
-  const shape = await locator.evaluate((element) => {
+  const shape = await locator.evaluate(async (element) => {
+    void getComputedStyle(element).backgroundColor;
+    await Promise.all(element.getAnimations().map((animation) => animation.finished.catch(() => {})));
     const style = getComputedStyle(element);
     const box = element.getBoundingClientRect();
     return {
