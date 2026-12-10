@@ -1121,6 +1121,7 @@ try {
   const hideNavigation = page.getByRole("button", { name: "Hide sidebar", exact: true });
   if (await hideNavigation.isVisible()) await hideNavigation.click();
   await page.waitForFunction(() => (document.querySelector('[data-test-class~="workspace"]')?.clientWidth ?? 0) >= 389);
+  await waitForMotionToSettle(page);
   const narrowAside = await sessionAside.boundingBox();
   const narrowWorkspace = await page.locator(testClass("workspace")).boundingBox();
   assert(narrowAside && narrowAside.x >= 0 && narrowAside.x + narrowAside.width <= 390,
@@ -1202,6 +1203,7 @@ try {
       ) <= 1,
     `narrow titlebar should omit new chat and expose a comfortable shell toggle: ${JSON.stringify(narrowTitlebarChromeState)}`,
   );
+  await waitForMotionToSettle(page);
   const narrowConversationState = await page
     .locator(testClass("mac-window"))
     .evaluate((root) => {
