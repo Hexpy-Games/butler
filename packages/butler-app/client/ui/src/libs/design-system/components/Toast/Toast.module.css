@@ -2,6 +2,16 @@
    tones, transform and opacity motion. sonner's own rules use two attribute
    selectors; these add a class to win, and set sonner's variables on the
    toast itself so they beat the theme values inherited from the region. */
+
+/* The toast region. sonner pulls the close badge up and out by
+   translate(∓35%, -35%) in both text directions; --toast-close-overhang
+   mirrors that 35% so the Toaster starts the region below the title bar
+   by exactly the badge's overhang. */
+.toaster {
+  --toast-close-size: var(--icon-size-lg);
+  --toast-close-overhang: calc(var(--toast-close-size) * 0.35);
+}
+
 .toast[data-sonner-toast][data-styled="true"] {
   --normal-bg: var(--popover);
   --normal-border: var(--line);
@@ -26,6 +36,8 @@
 }
 
 .toast[data-sonner-toast][data-styled="true"] [data-close-button] {
+  width: var(--toast-close-size);
+  height: var(--toast-close-size);
   background: var(--popover);
   border-color: var(--line);
   color: var(--text-secondary);

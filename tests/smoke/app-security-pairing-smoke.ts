@@ -17,6 +17,7 @@ const admin = <T>(path: string, init: RequestInit = {}) => server.api<T>(path, {
 });
 const browser = await launchSmokeBrowser();
 const copy = appCopy.settings.security;
+const remoteBrowser = `${copy.deviceOrigins.remote} · ${copy.deviceKinds.browser}`;
 const section = (page: Page, id: string) => page.locator(`[data-settings-section-id="${id}"]`);
 
 async function codeFromUi(page: Page): Promise<string> {
@@ -39,7 +40,7 @@ async function connect(code: string) {
   return fetch(new URL("connect", server.url), {
     method: "POST", redirect: "manual",
     headers: { origin: new URL(server.url).origin, "sec-fetch-site": "same-origin" },
-    body: new URLSearchParams({ code, name: "Remote device · browser", match_code: "47" }),
+    body: new URLSearchParams({ code, match_code: "47" }),
   });
 }
 
@@ -94,24 +95,24 @@ try {
   const pairing = section(page, "device-pairing");
   const browserRequest = connect(code);
   await pairing.locator('[data-test-class="pairing-choice"]').getByText("47", { exact: true }).waitFor();
-  await pairing.getByText("Remote device · browser", { exact: true }).waitFor();
+  await pairing.getByText(remoteBrowser, { exact: true }).waitFor();
   await verifyLayouts(page);
   await pairing.locator('[data-test-class="pairing-choice"]').getByText("47", { exact: true }).click();
   const response = await browserRequest;
   assert.equal(response.status, 303, "UI code pairs a browser");
   const cookie = response.headers.get("set-cookie")!.split(";")[0]!;
   await page.getByText(copy.paired, { exact: true }).waitFor();
-  await page.getByText("Remote device · browser", { exact: true }).waitFor();
+  await page.getByText(remoteBrowser, { exact: true }).waitFor();
   assert.equal(await page.locator('[data-test-class="pairing-code"]').count(), 0, "paired code is removed");
   await page.getByText("127.0.0.1", { exact: true }).waitFor();
   await verifyLayouts(page);
-  await page.getByRole("button", { name: copy.revokeDevice("Remote device · browser"), exact: true }).click();
+  await page.getByRole("button", { name: copy.revokeDevice(remoteBrowser), exact: true }).click();
   await page.getByText(copy.noDevices, { exact: true }).waitFor();
   assert.equal((await fetch(new URL("settings", server.url), { headers: { cookie } })).status, 401);
   const external = await admin<{ code: string }>("/security/pairing", { method: "POST" });
   const [externalResponse] = await Promise.all([connect(external.code), answerPairing("47")]);
   assert.equal(externalResponse.status, 303);
-  await page.getByText("Remote device · browser", { exact: true }).waitFor();
+  await page.getByText(remoteBrowser, { exact: true }).waitFor();
   await page.getByRole("button", { name: copy.revokeAll, exact: true }).click();
   await page.getByRole("alertdialog").getByRole("button", { name: appCopy.common.cancel, exact: true }).click();
   assert.equal((await admin<unknown[]>("/security/devices")).length, 1, "cancel preserves devices");

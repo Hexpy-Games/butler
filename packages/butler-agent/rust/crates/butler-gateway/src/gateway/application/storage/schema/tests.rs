@@ -9,7 +9,8 @@ use butler_turn::btcc::AccessMode;
 /// Format pin: the App database schema. A fresh database has full support and
 /// a working message FTS, deployed events gain their actual turn index
 /// without rewriting payloads, deployed schemas gain columns without losing
-/// unknown data, and an unsaved access mode resolves by install age.
+/// unknown data, product-written browser names become an origin, and an unsaved
+/// access mode resolves by install age.
 // test-category: format-pin
 #[test]
 fn app_schema_migrations_keep_existing_data() {
@@ -145,10 +146,24 @@ fn deployed_schema_adds_columns_without_removing_unknown_data() {
                safe_error_code TEXT,dispatched_message_id TEXT,turn_id TEXT,created_at TEXT NOT NULL,updated_at TEXT NOT NULL);\
              INSERT INTO chats VALUES('general','Onboarding','general',NULL,'now','now','keep-me');\
              INSERT INTO session_queued_messages(id,chat_id,text,controls_json,attachments_json,created_at,updated_at)\
-               VALUES('q1','general',' hello ','{\"model\":\"provider/model\"}','[]','now','now');",
+               VALUES('q1','general',' hello ','{\"model\":\"provider/model\"}','[]','now','now');\
+             CREATE TABLE paired_devices(id TEXT PRIMARY KEY,secret_hash BLOB NOT NULL,name TEXT NOT NULL,ip TEXT NOT NULL,created_at INTEGER NOT NULL,last_seen_at INTEGER NOT NULL,revoked_at INTEGER,kind TEXT NOT NULL DEFAULT 'browser');\
+             INSERT INTO paired_devices(id,secret_hash,name,ip,created_at,last_seen_at,kind) VALUES ('here',x'00','This computer · browser','127.0.0.1',1,1,'browser'),\
+               ('lan',x'00','Remote device · browser','192.0.2.2',1,1,'browser'),('phone',x'00','My phone','192.0.2.3',1,1,'ios');",
         )
         .unwrap();
     migrate(&mut connection, None).unwrap();
+    let devices: Vec<String> = connection
+        .prepare("SELECT id||'|'||name||'|'||origin FROM paired_devices ORDER BY id")
+        .unwrap()
+        .query_map([], |row| row.get(0))
+        .unwrap()
+        .collect::<Result<_, _>>()
+        .unwrap();
+    assert_eq!(
+        devices,
+        ["here||local", "lan||remote", "phone|My phone|remote"]
+    );
     assert_eq!(
         connection
             .query_row(

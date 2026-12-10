@@ -33,12 +33,13 @@ export interface PairingCode {
 }
 export interface PairingStatus extends Omit<PairingCode, "code"> {
   status: "active" | "pending" | "approved" | "paired" | "rejected" | "expired" | "invalidated";
-  request: { device_name: string; platform: string; choices: string[] } | null;
+  request: { device_name: string; platform: PairedDevice["kind"]; choices: string[] } | null;
   invalidated_by: string | null;
   device_id: string | null;
 }
 export interface PairedDevice {
   kind: "browser" | "ios" | "android";
+  origin: "local" | "remote";
   id: string;
   name: string;
   ip: string;

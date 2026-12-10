@@ -2,7 +2,7 @@
 use super::super::HttpError;
 use super::invites::InviteRegistry;
 use crate::gateway::{
-    DeviceKind, GatewayApplication, PairedDevice,
+    DeviceKind, DeviceOrigin, GatewayApplication, PairedDevice,
     crypto::{constant_time_eq, random_bytes},
 };
 use axum::http::{HeaderMap, HeaderValue, header};
@@ -125,6 +125,7 @@ impl DeviceRegistry {
         name: &str,
         ip: &str,
         kind: DeviceKind,
+        origin: DeviceOrigin,
         noise_static: Option<[u8; 32]>,
     ) -> Result<(String, String), HttpError> {
         let _change = self.changes.lock().await;
@@ -140,6 +141,7 @@ impl DeviceRegistry {
             last_seen_at: now,
             revoked_at: None,
             kind,
+            origin,
             noise_static,
         };
         self.application.save_device(device.clone()).await?;
@@ -157,11 +159,13 @@ impl DeviceRegistry {
 
     pub(in crate::gateway::http) async fn pair(
         &self,
-        name: &str,
+        origin: DeviceOrigin,
         ip: &str,
         secure: bool,
     ) -> Result<(HeaderValue, String), HttpError> {
-        let (id, secret) = self.insert(name, ip, DeviceKind::Browser, None).await?;
+        let (id, secret) = self
+            .insert("", ip, DeviceKind::Browser, origin, None)
+            .await?;
         let name = if secure {
             &self.host_cookie_name
         } else {
@@ -182,7 +186,9 @@ impl DeviceRegistry {
         kind: DeviceKind,
         noise_static: Option<[u8; 32]>,
     ) -> Result<(String, String), HttpError> {
-        let (id, secret) = self.insert(name, ip, kind, noise_static).await?;
+        let (id, secret) = self
+            .insert(name, ip, kind, DeviceOrigin::Remote, noise_static)
+            .await?;
         let token = format!("{DEVICE_TOKEN_PREFIX}{id}.{secret}");
         Ok((id, token))
     }

@@ -2126,6 +2126,9 @@ export interface AppCopy {
       working: string;
       devices: string;
       noDevices: string;
+      /** Label parts for a device with no name of its own: where and how it connected. */
+      deviceOrigins: { local: string; remote: string };
+      deviceKinds: { browser: string; ios: string; android: string };
       revoke: string;
       revokeDevice: (name: string) => string;
       revokeAll: string;

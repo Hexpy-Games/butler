@@ -4,7 +4,7 @@ use super::super::{HttpError, HttpState, error::json, read_body_with_limit};
 use super::browser_session::{Decision, PairingRequest};
 use super::keys::Keyed;
 use crate::gateway::{
-    ButlerAccountRequest, DeviceKind, GatewayApplicationError, PUSH_KINDS,
+    ButlerAccountRequest, DeviceKind, DeviceOrigin, GatewayApplicationError, PUSH_KINDS,
     protocol::{APP_PROTOCOL_VERSION, ApiEnvelope},
 };
 use axum::{
@@ -263,6 +263,11 @@ async fn paired_response(
     let mut payload = Map::new();
     payload.insert("device_id".into(), Value::String(id.clone()));
     payload.insert("name".into(), Value::String(name.into()));
+    payload.insert("kind".into(), Value::String(kind.as_str().into()));
+    payload.insert(
+        "origin".into(),
+        Value::String(DeviceOrigin::Remote.as_str().into()),
+    );
     state
         .application
         .publish_gateway_event("security.device_paired", payload)

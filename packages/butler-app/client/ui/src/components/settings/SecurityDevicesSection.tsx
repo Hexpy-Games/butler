@@ -1,6 +1,7 @@
 import { appCopy } from "@/app/copy.ts";
 import { Button, ListRow, Monitor, SettingsSection, Smartphone, Stack, Tooltip } from "@/butler-ds";
 import { relativeTimeSince } from "@/lib/relativeTime";
+import { deviceLabel } from "./deviceLabel";
 import type { usePairedDevices } from "./usePairedDevices";
 
 export function securityDevicesSection({ disabled, devices, now }: {
@@ -20,20 +21,23 @@ export function securityDevicesSection({ disabled, devices, now }: {
             onClick={() => void devices.revoke()}>{copy.revokeAll}</Button>
         </Tooltip>
       )}>
-      {devices.devices.map((device) => (
-        <Stack key={device.id} align="row" cross="center" gap="sm" wrap>
-          <Stack grow minWidth="0">
-            <ListRow icon={device.kind === "browser" ? <Monitor size="md" /> : <Smartphone size="md" />} title={device.name}
-              description={device.ip} meta={relativeTimeSince(Math.max(0, now * 60 - device.last_seen_at))} />
+      {devices.devices.map((device) => {
+        const label = deviceLabel(device);
+        return (
+          <Stack key={device.id} align="row" cross="center" gap="sm" wrap>
+            <Stack grow minWidth="0">
+              <ListRow icon={device.kind === "browser" ? <Monitor size="md" /> : <Smartphone size="md" />} title={label}
+                description={device.ip} meta={relativeTimeSince(Math.max(0, now * 60 - device.last_seen_at))} />
+            </Stack>
+            <Tooltip label={unavailable ? copy.working : copy.revokeDevice(label)}>
+              <Button size="sm" variant="outline" disabled={unavailable}
+                aria-label={copy.revokeDevice(label)} onClick={() => void devices.revoke(device.id)}>
+                {copy.revoke}
+              </Button>
+            </Tooltip>
           </Stack>
-          <Tooltip label={unavailable ? copy.working : copy.revokeDevice(device.name)}>
-            <Button size="sm" variant="outline" disabled={unavailable}
-              aria-label={copy.revokeDevice(device.name)} onClick={() => void devices.revoke(device.id)}>
-              {copy.revoke}
-            </Button>
-          </Tooltip>
-        </Stack>
-      ))}
+        );
+      })}
     </SettingsSection>
   );
 }
