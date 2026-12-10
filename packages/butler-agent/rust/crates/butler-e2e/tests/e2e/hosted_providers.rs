@@ -99,8 +99,12 @@ async fn assert_provider_picker_order(s: &Scenario) -> Result<(), HarnessError> 
         .as_array()
         .unwrap()
         .iter()
+        .filter(|provider| {
+            provider["auth_methods"]
+                .as_array()
+                .is_some_and(|methods| !methods.is_empty())
+        })
         .filter_map(|provider| provider["provider_id"].as_str())
-        .filter(|id| *id != "local")
         .collect::<Vec<_>>();
     let expected = [
         "openai",
