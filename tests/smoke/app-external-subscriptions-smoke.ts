@@ -122,7 +122,13 @@ async function verifyPicker(page: Page, url: string, cell: string): Promise<void
   await agyItem.waitFor();
   await page.getByRole("button", { name: copy.composer.mySubscriptions, exact: true }).first().click();
   await claudeItem.hover();
-  await page.getByRole("tooltip").filter({ hasText: copy.composer.subscriptionLimited }).first().waitFor();
+  const tooltip = page.getByRole("tooltip").filter({ hasText: copy.composer.subscriptionLimited });
+  if (cell.endsWith("-mobile")) {
+    await page.waitForTimeout(500);
+    assert.equal(await tooltip.count(), 0);
+  } else {
+    await tooltip.first().waitFor();
+  }
   await capture(page, cell, "picker");
 }
 

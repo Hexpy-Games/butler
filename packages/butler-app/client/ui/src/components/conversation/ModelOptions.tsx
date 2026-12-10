@@ -1,6 +1,11 @@
 import type { ReactNode } from "react";
 import { useMemo, useState } from "react";
-import { FilteredSelectPopover, type FilteredSelectFooterOption } from "@/butler-ds";
+import {
+  ADAPTIVE_MEDIA,
+  FilteredSelectPopover,
+  type FilteredSelectFooterOption,
+  useMediaMatch,
+} from "@/butler-ds";
 import { appCopy, useAppLocale } from "@/app/copy.ts";
 import type { AppModelSummary } from "@/app/types.ts";
 import { modelDisplayName, tokenWindowLabel } from "@/app/utils.ts";
@@ -63,6 +68,7 @@ export function ModelOptions({
   const { searchValue, setSearchValue, providerFilter, setProviderFilter } = filter ?? local;
   const mySubscriptionsLabel = appCopy.composer.mySubscriptions;
   const subscriptionLimitedLabel = appCopy.composer.subscriptionLimited;
+  const compact = useMediaMatch(ADAPTIVE_MEDIA.compact);
 
   const sources = useMemo(
     () => buildModelSources(models, mySubscriptionsLabel),
@@ -85,7 +91,7 @@ export function ModelOptions({
           id: item.model_ref,
           label: modelDisplayName(item),
           description: tokenWindowLabel(item.context_window_tokens),
-          tooltipLabel: item.external_cli ? subscriptionLimitedLabel : undefined,
+          tooltipLabel: item.external_cli && !compact ? subscriptionLimitedLabel : undefined,
           selected: item.model_ref === value,
           onSelect: () => onSelect(item),
         }));
@@ -95,7 +101,7 @@ export function ModelOptions({
         items,
       };
     });
-  }, [onSelect, providerFilter, searchValue, sources, subscriptionLimitedLabel, value]);
+  }, [compact, onSelect, providerFilter, searchValue, sources, subscriptionLimitedLabel, value]);
 
   return (
     <FilteredSelectPopover
