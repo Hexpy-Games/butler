@@ -15,8 +15,6 @@ RUN = dict(id=10, workflow_id=4, run_attempt=1, name='Rust quality', head_sha='b
            html_url='https://example.invalid/run/10', event='push', head_branch='main',
            path='.github/workflows/ci.yml',
            conclusion='failure', repository={'full_name': REPO}, head_repository={'full_name': REPO})
-PR = dict(number=7, html_url='https://example.invalid/pull/7', merged_at='today',
-          merge_commit_sha='merge', base={'ref': 'main', 'repo': {'full_name': REPO}})
 BOT = {'login': 'github-actions[bot]'}
 FAILED_JOB = dict(name='linux-tests', html_url='job-url', conclusion='failure')
 WORKFLOW = '''on: push
@@ -116,22 +114,23 @@ class Followup(unittest.TestCase):
                 self.assertEqual(failure.failure_range(REPO, dict(RUN, head_sha=head)), (green, [head]))
 
     # test-category: pure-logic
-    def test_merge_pr_mapping_and_ready_revert_commands(self):
-        with patch.object(failure, 'git', return_value='merge parent1 parent2'), \
-             patch.object(failure, 'pages', return_value=[PR]):
-            merges, prs = failure.range_prs(REPO, ['merge'])
-        body = failure.issue_body(RUN, 'green', ['merge'], merges, prs,
+    def test_merge_commits_and_ready_revert_commands(self):
+        with patch.object(failure, 'git', side_effect=lambda *a: f'{a[-1]} p1 p2' if a[-1] == 'merge' else f'{a[-1]} p1'), \
+             patch.object(failure, 'pages') as pages:
+            self.assertEqual(failure.range_merges(['merge', 'fix']), ['merge'])
+        pages.assert_not_called()
+        body = failure.issue_body(RUN, 'green', ['merge', 'fix'], ['merge'],
                                   [dict(name='workspace', html_url='job-url', conclusion='failure')], 'marker')
-        self.assertEqual(merges, [('merge', 7)])
-        for expected in ['git revert -m 1 merge', '#7', 'job-url', 'green', 'bad']:
+        for expected in ['git revert -m 1 merge', 'job-url', 'green', 'bad']:
             self.assertIn(expected, body)
+        self.assertNotIn('git revert -m 1 fix', body)
 
     # test-category: security
     def test_issue_range_deduplicates(self):
         marker = '<!-- main-ci-range:green:bad -->'
         github = FakeGitHub([dict(number=2, body=marker)])
         with patch.object(failure, 'failure_range', return_value=('green', ['merge'])), \
-             patch.object(failure, 'range_prs', return_value=([('merge', 7)], {7: PR})), \
+             patch.object(failure, 'range_merges', return_value=['merge']), \
              github.patches():
             failure.report(REPO, RUN)
         self.assertEqual([w[:2] for w in github.writes], [('repos/owner/repo/issues/2', 'PATCH')])
@@ -150,7 +149,7 @@ class Followup(unittest.TestCase):
         previous = marker + '\n<!-- workflow:3 -->earlier failure<!-- /workflow:3 -->'
         github = FakeGitHub([dict(number=2, body=previous)])
         with patch.object(failure, 'failure_range', return_value=('green', ['merge'])), \
-             patch.object(failure, 'range_prs', return_value=([('merge', 7)], {7: PR})), \
+             patch.object(failure, 'range_merges', return_value=['merge']), \
              github.patches():
             failure.report(REPO, RUN)
         self.assertEqual([w[:2] for w in github.writes], [('repos/owner/repo/issues/2', 'PATCH')])
@@ -360,7 +359,7 @@ class Followup(unittest.TestCase):
             github = FakeGitHub(jobs=jobs)
             with github.patches(), patch.object(failure, 'git', **workflow) as git, \
                     patch.object(failure, 'failure_range', return_value=('green', ['merge'])), \
-                    patch.object(failure, 'range_prs', return_value=([('merge', 7)], {7: PR})):
+                    patch.object(failure, 'range_merges', return_value=['merge']):
                 failure.report(REPO, dict(RUN, run_attempt=2))
             for call in git.call_args_list:
                 self.assertEqual(call.args, ('show', 'bad:.github/workflows/ci.yml'))
