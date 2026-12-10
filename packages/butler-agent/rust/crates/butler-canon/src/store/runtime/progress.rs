@@ -322,6 +322,30 @@ pub(crate) fn step_unfinished(
     if work.is_some_and(|work| work["status"] != "open") {
         return Ok(false);
     }
+    Ok(!delegation_open_for_step(db, session, turn, work)?)
+}
+
+pub(crate) fn step_delegation_open(
+    db: &Connection,
+    epic: &str,
+    session: &str,
+    started: i64,
+    turn: Option<&str>,
+) -> Result<bool> {
+    let works = rows(
+        db,
+        crate::store::queue::sql::LINKED_WORK,
+        params![epic, session, started],
+    )?;
+    delegation_open_for_step(db, session, turn, works.first())
+}
+
+fn delegation_open_for_step(
+    db: &Connection,
+    session: &str,
+    turn: Option<&str>,
+    work: Option<&Value>,
+) -> Result<bool> {
     let by_turn = match turn {
         Some(turn) => db
             .query_row(Query::TurnDelegationOpen.sql(), [session, turn], |_| Ok(()))
@@ -333,7 +357,7 @@ pub(crate) fn step_unfinished(
         Some(work) => delegation_open(db, text(work, "work_id")?)?,
         None => false,
     };
-    Ok(!by_turn && !by_work)
+    Ok(by_turn || by_work)
 }
 
 /// Open children and pending directions can finish this Work before a child
