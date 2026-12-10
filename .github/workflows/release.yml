@@ -397,6 +397,18 @@ jobs:
           prerelease=false
           case "$GITHUB_REF_NAME" in *-*) prerelease=true ;; esac
           gh release edit "$GITHUB_REF_NAME" --draft=false --prerelease="$prerelease"
+      - name: Rebuild butler-agent.com for a stable release
+        env:
+          GH_TOKEN: ${{ secrets.BUTLER_SITE_DISPATCH_TOKEN }}
+          RELEASE_TAG: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          case "$RELEASE_TAG" in *-*) echo "Preview $RELEASE_TAG: the site lists only stable releases"; exit 0 ;; esac
+          if [ -z "$GH_TOKEN" ]; then
+            echo "::error::BUTLER_SITE_DISPATCH_TOKEN is empty; $RELEASE_TAG is published but butler-site was not rebuilt. Add the secret, then run butler-site's site.yml manually."
+            exit 1
+          fi
+          gh workflow run site.yml -R Hexpy-Games/butler-site --ref main
 
   recover-release:
     name: Recover publication from immutable build artifacts
@@ -436,3 +448,15 @@ jobs:
           RECOVERY_TAG: ${{ steps.source.outputs.tag }}
         working-directory: release-source
         run: python3 ../.github/scripts/isolated.py python3 ../.github/scripts/recover-release.py publish dist/recovery
+      - name: Rebuild butler-agent.com for a stable release
+        env:
+          GH_TOKEN: ${{ secrets.BUTLER_SITE_DISPATCH_TOKEN }}
+          RELEASE_TAG: ${{ steps.source.outputs.tag }}
+        run: |
+          set -euo pipefail
+          case "$RELEASE_TAG" in *-*) echo "Preview $RELEASE_TAG: the site lists only stable releases"; exit 0 ;; esac
+          if [ -z "$GH_TOKEN" ]; then
+            echo "::error::BUTLER_SITE_DISPATCH_TOKEN is empty; $RELEASE_TAG is published but butler-site was not rebuilt. Add the secret, then run butler-site's site.yml manually."
+            exit 1
+          fi
+          gh workflow run site.yml -R Hexpy-Games/butler-site --ref main
