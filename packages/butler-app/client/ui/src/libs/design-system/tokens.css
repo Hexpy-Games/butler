@@ -3,6 +3,12 @@
 @import url("./overlay-exit.css");
 @import url("./sheet-presentation.css");
 
+@property --overlay-safe-top {
+  syntax: "<length>";
+  inherits: true;
+  initial-value: 0;
+}
+
 :root {
   color-scheme: light;
   /* Text size (큰 글자): the App zooms its whole UI by this factor (1, 1.15
@@ -16,6 +22,8 @@
   --keyboard-inset-bottom: 0px;
   --titlebar-height: 48px;
   --titlebar-safe-area-top: calc(var(--titlebar-height) + var(--safe-area-top));
+  /* Overlays keep this distance from the window top (title bar plus a margin). */
+  --overlay-safe-top: calc(var(--titlebar-safe-area-top) + var(--space-2));
   --control-hit-target: 30px;
   /* Fixed touch target (the touch sidebar density, phone rows). */
   --touch-target: 44px;
@@ -1878,6 +1886,7 @@ input[type="radio"]:not(:disabled),
 [data-viewport="desktop"] {
   --titlebar-height: 48px;
   --titlebar-safe-area-top: calc(var(--titlebar-height) + var(--safe-area-top));
+  --overlay-safe-top: calc(var(--titlebar-safe-area-top) + var(--space-2));
   --control-hit-target: 0px;
   --menu-group-label-size: var(--typo-section-title-size);
   --adaptive-page-gutter: var(--space-xl);

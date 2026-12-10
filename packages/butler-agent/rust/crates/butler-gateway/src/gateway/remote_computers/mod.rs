@@ -4,11 +4,12 @@ mod edit;
 pub(super) use edit::edit;
 pub(super) mod environment;
 mod forward;
-pub(super) use forward::{OauthStart, oauth_start};
+pub(super) use forward::{OauthStart, oauth_cancel, oauth_flow, oauth_start};
 mod live;
 mod live_pump;
 mod live_records;
 mod memory;
+mod model_state;
 mod model_sync;
 pub(super) use model_sync::{ModelInput, ModelSource, update as update_model};
 mod pending;
@@ -41,7 +42,6 @@ pub(super) use streams::RemoteStream;
 use super::{AppSetupPort, http::HttpError};
 use butler_platform::secrets::ChangeLock;
 use serde::{Deserialize, Serialize};
-use serde_json::Value;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use tokio_util::sync::CancellationToken;
@@ -69,6 +69,8 @@ pub(super) struct Computer {
     model_source: ModelSource,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     sent_credential: Option<String>,
+    #[serde(flatten)]
+    model: model_state::ModelStatus,
     #[serde(default)]
     environment: Vec<String>,
     #[serde(default, skip_serializing_if = "String::is_empty")]
@@ -102,6 +104,7 @@ impl Computer {
             object.remove("host_keys");
             object.remove("key_added");
             object.remove("sent_credential");
+            object.remove("sent_credentials");
             object.remove("sent_environment");
             object
                 .entry("environment_text")
@@ -173,6 +176,8 @@ pub(super) struct AddInput {
     folder: String,
     #[serde(default)]
     model_source: ModelSource,
+    #[serde(default)]
+    default_model: Option<String>,
     #[serde(default)]
     environment: Option<Vec<environment::EnvInput>>,
     environment_text: Option<String>,
@@ -280,6 +285,10 @@ pub(super) async fn add(
             ai_connected: false,
             model_source: input.model_source,
             sent_credential: None,
+            model: model_state::ModelStatus {
+                default_model: input.default_model,
+                ..Default::default()
+            },
             environment: values.keys().cloned().collect(),
             environment_text,
             sent_environment: false,
@@ -316,11 +325,20 @@ fn remote_error(code: &str, message: &str) -> HttpError {
     HttpError::public(422, code, message)
 }
 
+/// An SSH failure answered with `code`; the real reason (ssh stderr or the spawn error) goes to the diagnostic log.
+pub(super) fn ssh_failure(code: &str, message: &str, reason: &str) -> HttpError {
+    let reason = reason.trim();
+    let start = reason.char_indices().rev().nth(511).map_or(0, |(i, _)| i);
+    let reason = &reason[start..];
+    butler_core::diagnostic!("[remote-ssh] {code}: {reason}");
+    remote_error(code, message)
+}
+
 fn connection_error(stderr: &str) -> HttpError {
     if stderr.contains("Host key verification failed") {
         remote_error("host_key_changed", "This computer's host key changed.")
     } else {
-        remote_error("ssh_unreachable", "Could not reach this computer.")
+        ssh_failure("ssh_unreachable", "Could not reach this computer.", stderr)
     }
 }
 
@@ -413,62 +431,4 @@ async fn connect(
         computer.id.clone(),
     );
     Ok((state, sync))
-}
-
-pub(super) async fn oauth_flow(
-    root: &Path,
-    id: &str,
-    flow_id: &str,
-    cancel: CancellationToken,
-) -> Result<Value, HttpError> {
-    let computer = list(root)
-        .await?
-        .into_iter()
-        .find(|computer| computer.id == id)
-        .ok_or_else(|| HttpError::public(404, "computer_not_found", "Computer not found."))?;
-    let path = format!("/setup/oauth/{flow_id}");
-    let view = relay::data(relay::request(&computer, "GET", &path, Vec::new(), cancel).await?)?;
-    if view["status"] != "pending" {
-        forward::stop(id, flow_id);
-    }
-    record_completed_sign_in(root, &computer, &view).await?;
-    Ok(view)
-}
-
-pub(super) async fn oauth_cancel(
-    root: &Path,
-    id: &str,
-    flow_id: &str,
-    cancel: CancellationToken,
-) -> Result<Value, HttpError> {
-    let computer = list(root)
-        .await?
-        .into_iter()
-        .find(|computer| computer.id == id)
-        .ok_or_else(|| HttpError::public(404, "computer_not_found", "Computer not found."))?;
-    let path = format!("/setup/oauth/{flow_id}/cancel");
-    let view =
-        relay::data(relay::request(&computer, "POST", &path, b"{}".to_vec(), cancel).await?)?;
-    forward::stop(id, flow_id);
-    record_completed_sign_in(root, &computer, &view).await?;
-    Ok(view)
-}
-
-async fn record_completed_sign_in(
-    root: &Path,
-    computer: &Computer,
-    view: &Value,
-) -> Result<(), HttpError> {
-    if view["status"] == "completed" {
-        store::update(
-            root.join("config/computers.json"),
-            computer.id.clone(),
-            |c| {
-                c.ai_connected = true;
-                c.model_source = ModelSource::Chatgpt;
-            },
-        )
-        .await?;
-    }
-    Ok(())
 }

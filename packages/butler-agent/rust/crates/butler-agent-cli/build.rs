@@ -105,7 +105,7 @@ fn main() {
 fn emit_build_metadata() {
     let profile = env::var("PROFILE").unwrap_or_else(|_| "unknown".into());
     println!("cargo:rustc-env=BUTLER_BUILD_PROFILE={profile}");
-    let package_version = env::var("CARGO_PKG_VERSION").unwrap_or_else(|_| "0.1.0".into());
+    let package_version = env!("CARGO_PKG_VERSION");
     let release_version = env::var("GITHUB_REF_NAME")
         .ok()
         .and_then(|tag| version_from_tag(&tag))

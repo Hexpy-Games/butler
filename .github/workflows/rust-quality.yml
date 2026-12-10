@@ -486,6 +486,10 @@ jobs:
         if: ${{ !cancelled() }}
         working-directory: ${{ github.workspace }}
         run: python3 .github/scripts/isolated.py python3 .github/scripts/work-docs-lint.py
+      - name: Every version file matches VERSION
+        if: ${{ !cancelled() }}
+        working-directory: ${{ github.workspace }}
+        run: python3 .github/scripts/isolated.py python3 .github/scripts/version.py check
       - name: Validate workflow selection invariants
         if: ${{ !cancelled() }}
         working-directory: ${{ github.workspace }}

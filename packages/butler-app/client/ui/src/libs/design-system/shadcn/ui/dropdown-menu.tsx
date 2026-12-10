@@ -92,7 +92,7 @@ function DropdownMenuContent({
         data-radius="popover"
         sideOffset={sideOffset}
         align={align}
-        collisionPadding={floatingContentCollisionPadding}
+        collisionPadding={floatingContentCollisionPadding()}
         className={cn(tintedGlassSurfaceClassName, styles.content, theme && adaptiveShellThemeClasses(theme), className)}
         onKeyDown={onKeyDown}
         {...props}
@@ -281,7 +281,7 @@ function DropdownMenuSubContent({
         data-slot="dropdown-menu-sub-content"
         data-glass="popover"
         data-radius="popover"
-        collisionPadding={floatingContentCollisionPadding}
+        collisionPadding={floatingContentCollisionPadding()}
         className={cn(tintedGlassSurfaceClassName, styles.content, className)}
         {...props}
       />

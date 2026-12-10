@@ -64,12 +64,10 @@ export function SettingsSidebar({
         as="header"
         align="row"
         cross="center"
-        windowDrag="drag"
         data-test-class="settings-header settings-titlebar"
       >
         <NavRow
           ariaLabel={backLabel}
-          windowDrag="no-drag"
           icon={<ArrowLeft size="lg" />}
           label={backLabel}
           onClick={onClose}

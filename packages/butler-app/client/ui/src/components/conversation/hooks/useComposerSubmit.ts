@@ -20,6 +20,7 @@ import { recordSendOrigin } from "@/butler-ds";
 import { readLocalComposerDraft, writeCachedComposerDraft } from "@/app/composerDraftCache";
 
 interface UseComposerSubmitProps {
+  computerSendDisabled?: boolean;
   text: string;
   readText?: () => string;
   setText: (text: string) => void;
@@ -39,6 +40,7 @@ interface UseComposerSubmitProps {
 }
 
 export function useComposerSubmit({
+  computerSendDisabled,
   text,
   readText,
   setText,
@@ -63,7 +65,7 @@ export function useComposerSubmit({
     (event: FormEvent<HTMLFormElement> | KeyboardEventLike) => {
       event.preventDefault();
       if (useButlerStore.getState().liveConnectionLost) return;
-      if (activeComputerUnreachable()) return;
+      if (computerSendDisabled || activeComputerUnreachable()) return;
       const draftText = readText?.() ?? text;
       const value = draftText.trim();
       const elementDraft = useElementDraft.getState();
@@ -134,6 +136,7 @@ export function useComposerSubmit({
       } })).finally(release);
     },
     [
+      computerSendDisabled,
       readText,
       rightSlot,
       slotSessionId,

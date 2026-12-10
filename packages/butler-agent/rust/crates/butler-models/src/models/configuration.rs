@@ -49,6 +49,7 @@ mod store_policy;
 pub(crate) use auth::AuthError as ModelAuthError;
 pub use auth::{generate_pkce_verifier, pkce_challenge};
 pub use butler_platform::secrets::{SecretBackend, SecretStoreMode};
+pub use computer_keys::{ComputerKey, ComputerModels};
 pub use credential_admin::{
     ComputerModel, CredentialError, CredentialList, CredentialListItem, CredentialStoreView,
     DeletedCredential,

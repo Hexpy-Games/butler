@@ -32,7 +32,7 @@ use butler_gateway::gateway::{
     butler_account_disabled,
 };
 use butler_models::models::{
-    ComputerModel, CredentialList, DeletedCredential, DeviceSshKey, LocalServerKind,
+    ComputerModels, CredentialList, DeletedCredential, DeviceSshKey, LocalServerKind,
     LocalServerProbe, ModelConfiguration, detect_local_servers,
 };
 use butler_runtime::operations::ServiceReadiness;
@@ -244,7 +244,7 @@ impl AppSetupPort for AppSetup {
         })
     }
 
-    fn computer_model(&self, credential_id: Option<String>) -> ApplicationFuture<ComputerModel> {
+    fn computer_model(&self, credential_id: Option<String>) -> ApplicationFuture<ComputerModels> {
         let this = self.0.clone();
         let configuration = this.configuration.clone();
         Box::pin(async move {

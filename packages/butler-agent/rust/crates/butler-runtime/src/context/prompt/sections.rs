@@ -4,8 +4,8 @@ use butler_turn::workspace::{SessionRole, StoredSessionBinding};
 
 use super::cache::live_configuration_hash;
 use super::files::{
-    active_persona, bounded_persona, build_rules_section, read_config, read_text_if_exists,
-    resolve_language, resource_path,
+    bounded_persona, build_rules_section, prompt_config, prompt_eol, prompt_persona,
+    read_text_if_exists, resolve_language, resource_path,
 };
 use super::runtime::{
     RuntimeStateInput, attachment_references, current_attachments, current_input, runtime_state,
@@ -94,6 +94,7 @@ impl PromptAssembler {
             session_id: &binding.session_id,
             project_id: binding.project_id.as_deref(),
         };
+        let main = self.dependencies.profile.main_settings();
         let mut role_configuration = Vec::new();
         if !matches!(binding.role, SessionRole::Butler) {
             push(
@@ -111,7 +112,7 @@ impl PromptAssembler {
             );
         }
         if matches!(binding.role, SessionRole::Butler)
-            && let Some(persona) = active_persona(&self.paths.data_root)?
+            && let Some(persona) = prompt_persona(&self.paths.data_root, main.as_ref())?
         {
             role_configuration.push(active_persona_reminder(&persona));
         }
@@ -130,13 +131,12 @@ impl PromptAssembler {
         );
         let onboarding = if matches!(binding.role, SessionRole::Butler) {
             check_cancelled(request)?;
-            let config = read_config(&self.paths.data_root)?;
-            let persona = active_persona(&self.paths.data_root)?;
+            let config = prompt_config(&self.paths.data_root, main.as_ref())?;
             let language = resolve_language(
                 self.environment.response_language_override.as_deref(),
                 self.environment.response_language.as_deref(),
                 &config,
-                persona.as_deref(),
+                prompt_persona(&self.paths.data_root, main.as_ref())?.as_deref(),
             );
             self.dependencies
                 .profile
@@ -228,15 +228,16 @@ impl PromptAssembler {
         let mut live = self.shared_live_configuration(&input).await?;
         live.extend(input.role_configuration);
         let hash = live_configuration_hash(&live)?;
-        let config = read_config(&self.paths.data_root)?;
+        let main = self.dependencies.profile.main_settings();
+        let config = prompt_config(&self.paths.data_root, main.as_ref())?;
         check_cancelled(input.request)?;
         let status = self
             .dependencies
             .cognition
             .project_capsule_status(input.binding, &input.request.preparation_cancellation)
             .await?;
-        let response_config = read_config(&self.paths.data_root)?;
-        let response_persona = active_persona(&self.paths.data_root)?;
+        let response_config = prompt_config(&self.paths.data_root, main.as_ref())?;
+        let response_persona = prompt_persona(&self.paths.data_root, main.as_ref())?;
         let language = resolve_language(
             self.environment.response_language_override.as_deref(),
             self.environment.response_language.as_deref(),
@@ -269,10 +270,8 @@ impl PromptAssembler {
         input: &SharedAssemblyInput<'_>,
     ) -> ContextResult<Vec<ContextSection>> {
         let mut live = Vec::new();
-        let eol = match read_text_if_exists(&self.paths.data_root.join("eol.md"))? {
-            Some(content) => Some(content),
-            None => read_text_if_exists(&resource_path(&self.paths, &["eol.md"]))?,
-        };
+        let main = self.dependencies.profile.main_settings();
+        let eol = prompt_eol(&self.paths, main.as_ref())?;
         push(
             &mut live,
             "eol",

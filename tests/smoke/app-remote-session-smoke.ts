@@ -3,7 +3,7 @@ import { captureCells, smokeCapture } from "../support/smoke-capture.ts";
 import { strict as assert } from "node:assert";
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
-import { errors, type Page } from "playwright";
+import { errors, type Locator, type Page } from "playwright";
 import { getAppCopy } from "../../packages/butler-i18n/src/index.ts";
 import {
   installRemoteSessionGateway, remoteComputer, remoteSessionOrigin, unreachableComputer, unconfiguredComputer,
@@ -32,13 +32,13 @@ async function verify(page: Page, [language, theme, width]: typeof variants[numb
   const row = sidebar.getByRole("button", { name: title, exact: true });
   const tab = (name: string) => sidebar.getByRole("radio", { name, exact: true });
 
-  async function shot(state: string) {
+  async function shot(state: string, target: Locator | Page = page) {
     if (!smokeCapture || !output) return;
     await page.evaluate(async () => {
       await document.fonts.ready;
       await new Promise<void>((done) => requestAnimationFrame(() => requestAnimationFrame(() => done())));
     });
-    await page.screenshot({ path: join(output, `${state}-${language}-${theme}-${width}.png`), animations: "disabled" });
+    await target.screenshot({ path: join(output, `${state}-${language}-${theme}-${width}.png`), animations: "disabled" });
     captures++;
   }
 
@@ -63,7 +63,7 @@ async function verify(page: Page, [language, theme, width]: typeof variants[numb
   await picker.click();
   const option = (name: string) => page.getByRole("option", { name, exact: true });
   assert(await option(`${unreachableComputer.name} · ${c.status.disconnected}`).isDisabled());
-  assert(await option(`${unconfiguredComputer.name} · ${c.status.aiNeeded}`).isDisabled());
+  assert(await option(`${unconfiguredComputer.name} · ${c.modelState.needed}`).isEnabled());
   await shot("B2");
   await option(remoteComputer.name).click();
   await picker.getByText(remoteComputer.name, { exact: true }).waitFor();
@@ -186,6 +186,41 @@ async function verify(page: Page, [language, theme, width]: typeof variants[numb
     { timeout: 500 }), errors.TimeoutError),
     apply.dispatchEvent("click"),
   ]);
+
+  await openSidebar();
+  await newChat.click();
+  await composer.fill(title);
+  await picker.click();
+  const needed = `${unconfiguredComputer.name} · ${c.modelState.needed}`;
+  assert(await option(needed).isEnabled());
+  await option(needed).click();
+  await picker.getByText(unconfiguredComputer.name, { exact: true }).waitFor();
+  const setup = button(c.modelState.needed);
+  await setup.waitFor();
+  const send = button(copy.composer.send);
+  assert(await send.isDisabled());
+  await send.hover({ force: true });
+  await page.getByRole("tooltip").getByText(c.modelState.needed, { exact: true }).waitFor();
+  await page.mouse.move(0, 0);
+  await page.getByRole("tooltip").waitFor({ state: "hidden" });
+  await shot("C1-composer-model-needed", page.locator('[data-test-class="composer-toolbar"]'));
+  await setup.click();
+  const flow = page.locator('[data-test-class="computer-add-flow"]');
+  await flow.getByRole("heading", { name: c.setup.modelTitle }).waitFor();
+  assert.equal(await flow.getByRole("list", { name: c.flow.steps }).getByRole("listitem").count(), 1);
+  const saved = page.waitForResponse((response) => new URL(response.url()).pathname === `/computers/${unconfiguredComputer.id}`
+    && response.request().method() === "PATCH");
+  await flow.getByRole("button", { name: c.setup.save, exact: true }).click();
+  assert.equal((await saved).status(), 200);
+  await flow.waitFor({ state: "hidden" });
+  await page.keyboard.press("Escape");
+  await picker.getByText(unconfiguredComputer.name, { exact: true }).waitFor();
+  assert.equal(await setup.count(), 0);
+  assert(await send.isEnabled());
+  const accepted = page.waitForResponse((response) => new URL(response.url()).pathname === "/messages" && response.request().method() === "POST");
+  await send.click();
+  assert.equal((await accepted).status(), 202);
+  assert.equal(fake.createBody?.computer_id, unconfiguredComputer.id);
 }
 
 const browser = await launchSmokeBrowser();

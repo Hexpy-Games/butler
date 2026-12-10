@@ -13,6 +13,10 @@ pub struct PromptProjectionInput<'a> {
 }
 
 pub trait ProfilePromptPort: Send + Sync {
+    fn main_settings(&self) -> Option<crate::remote_memory::MainSettings> {
+        None
+    }
+
     fn naming_profile<'a>(
         &'a self,
         input: &'a PromptProjectionInput<'a>,

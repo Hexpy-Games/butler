@@ -59,8 +59,14 @@ pub(in crate::gateway) async fn edit(
         || computer.environment_text != this.environment_text;
     drop(lock);
 
-    let model = (model_source != this.model_source).then_some(ModelInput {
-        model_source,
+    let model = (model_source != this.model_source
+        || input
+            .default_model
+            .as_ref()
+            .is_some_and(|d| this.model.default_model.as_ref() != Some(d)))
+    .then_some(ModelInput {
+        model_source: Some(model_source),
+        default_model: input.default_model,
         open_sign_in: input.open_sign_in,
     });
     let computer = finish(

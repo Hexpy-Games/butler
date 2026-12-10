@@ -8,7 +8,7 @@ export type { ComputerConnection } from "../components/settings/computerTypes";
 /** Relay state seeded by the connection route and updated by live events. */
 export const useComputerConnections = create<{ states: Record<string, ComputerConnection> }>(() => ({ states: {} }));
 
-export const useComputerChanges = create<{ revision: number; signIn: Computer | null }>(() => ({ revision: 0, signIn: null }));
+export const useComputerChanges = create<{ revision: number; signIn: Computer | null; setup: Computer | null }>(() => ({ revision: 0, signIn: null, setup: null }));
 
 export function setComputerConnection(id: string, state: ComputerConnection) {
   useComputerConnections.setState(({ states }) => ({ states: { ...states, [id]: state } }));

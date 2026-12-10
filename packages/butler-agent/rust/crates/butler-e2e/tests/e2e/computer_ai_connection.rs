@@ -6,7 +6,8 @@ use serde_json::{Value, json};
 use std::{fs, path::Path};
 
 #[tokio::test]
-async fn computer_records_ai_connection_and_refuses_home_folder() -> Result<(), HarnessError> {
+async fn computer_records_ai_connection_and_applies_its_default_model() -> Result<(), HarnessError>
+{
     butler_e2e::gate!();
     butler_e2e::skip_unless!(
         Path::new("/usr/sbin/sshd").exists(),
@@ -93,7 +94,56 @@ async fn computer_records_ai_connection_and_refuses_home_folder() -> Result<(), 
     assert_eq!(sent.status, 200);
     let list = api.send(Method::GET, "/computers", None, &[]).await?;
     assert_eq!(list.status, 200);
-    assert_eq!(ai_connected(list.data()), Some(true));
+    assert_eq!(ai_connected(list.data()), Some(false));
+    assert_eq!(sent.data()["computer"]["model_state"], "needed");
+
+    for model_id in ["gpt-5.5", "gpt-5.4"] {
+        let registered = api.send(
+            Method::POST,
+            "/model-catalog/registered-models",
+            Some(json!({"provider_id":"openai","model_id":model_id,"auth_type":"api_key","credential_id":cid})),
+            &[],
+        ).await?;
+        assert_eq!(registered.status, 201, "{registered:?}");
+    }
+    let path = format!("/computers/{id}");
+    let sent = api
+        .send(
+            Method::PATCH,
+            &path,
+            Some(json!({"model_source":{"key":cid}})),
+            &[],
+        )
+        .await?;
+    assert_eq!(sent.status, 200, "{sent:?}");
+    assert_eq!(sent.data()["computer"]["model_state"], "ready");
+
+    let second = "openai/gpt-5.4";
+    let applied = api
+        .send(
+            Method::PATCH,
+            &path,
+            Some(json!({"default_model":second})),
+            &[],
+        )
+        .await?;
+    assert_eq!(applied.status, 200, "{applied:?}");
+    let config: Value =
+        serde_json::from_slice(&fs::read(remote.0.data.join("butler.config.json"))?)?;
+    assert_eq!(config["system"]["defaultModel"], second);
+    assert_eq!(applied.data()["computer"]["default_model"], second);
+    assert_eq!(applied.data()["computer"]["applied_model"], second);
+
+    let unavailable = api
+        .send(
+            Method::PATCH,
+            &path,
+            Some(json!({"default_model":"openai/absent"})),
+            &[],
+        )
+        .await?;
+    assert_eq!(unavailable.status, 400, "{unavailable:?}");
+    assert_eq!(unavailable.error_code(), Some("computer_model_unavailable"));
     drop((remote, sshd, files));
     s.finish().await
 }

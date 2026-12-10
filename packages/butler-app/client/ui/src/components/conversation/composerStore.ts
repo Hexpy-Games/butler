@@ -24,8 +24,10 @@ export const useComposerStore = create<ComposerStore>((set, get) => ({
   draftRevision: 0,
   draftSessionId: "draft:chat",
   activateDraftSession: (draftSessionId, text, contentParts) => {
-    const draftRevision = get().draftRevision + 1;
-    set({ draftRevision, draftSessionId, text, contentParts, workspaceMode: "local", computerId: "" });
+    const current = get();
+    const draftRevision = current.draftRevision + 1;
+    const computerId = draftSessionId === current.draftSessionId ? current.computerId : "";
+    set({ draftRevision, draftSessionId, text, contentParts, workspaceMode: "local", computerId });
     return draftRevision;
   },
   restoreDraftSession: ({ revision, sessionId, text, contentParts }) => {
