@@ -1,10 +1,8 @@
 //! Follow-up connection cards for chat-driven computer registration.
 #![allow(clippy::unwrap_used, reason = "test assertions")]
 
-use super::{
-    ask_user::{pending, reply},
-    computer_chat::{ALIAS, add_questions, bridge, listed, result, ssh_fixture, start},
-};
+use super::computer_chat::{ALIAS, add_questions, bridge, listed, result, ssh_fixture, start};
+use crate::ask_user_support::{pending, reply};
 use butler_e2e::e2e::{
     HarnessError,
     gateway::turn_state,

@@ -64,7 +64,7 @@ mod provider {
         };
         (
             [("content-type", "text/event-stream")],
-            super::super::token_cache::wire(&item),
+            crate::token_cache_support::wire(&item),
         )
             .into_response()
     }
@@ -161,9 +161,9 @@ async fn run(heavy: bool, verify: bool) -> Result<(), HarnessError> {
                     );
                 }
             }
-            let steps = super::tool_steps::stored_steps(&s.sandbox.data, &turn_id)?;
+            let steps = crate::tool_steps_support::stored_steps(&s.sandbox.data, &turn_id)?;
             if heavy {
-                let live = super::tool_steps::live_call_ids(&s.sandbox.data, &turn_id)?;
+                let live = crate::tool_steps_support::live_call_ids(&s.sandbox.data, &turn_id)?;
                 assert!(!live.is_empty(), "missing live calls at turn {index}");
                 assert_eq!(steps.len(), live.len(), "turn {index}");
             }

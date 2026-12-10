@@ -152,7 +152,7 @@ async fn corrupt_assets_fail_verification_without_publication() -> Result<(), Ha
         .env("BUTLER_E2E_EMBED_MANIFEST", server.manifest())
         .start()
         .await?;
-    super::outbound_http::logging(&s, "detailed").await?;
+    crate::outbound_http_support::logging(&s, "detailed").await?;
     choose(&s.gw, true).await?;
     let failed = model_until(&s.gw, "failed").await?;
     assert_eq!(failed["reason"], "embed_asset_hash_mismatch");
@@ -164,7 +164,7 @@ async fn corrupt_assets_fail_verification_without_publication() -> Result<(), Ha
             .join(".native-embedding-acquire/tokenizer.json.part")
             .exists()
     );
-    let rows = super::outbound_http::http_calls(&s, &server.address).await?;
+    let rows = crate::outbound_http_support::http_calls(&s, &server.address).await?;
     assert_eq!(rows.len(), server.requests());
     let mut retries: Vec<_> = rows
         .iter()

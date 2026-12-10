@@ -279,7 +279,7 @@ async fn auto_project_read_then_web_search_needs_no_approval() -> Result<(), Har
     let folder = setup.sandbox.home.join("projects");
     std::fs::create_dir_all(&folder)?;
     let mut s = setup.start().await?;
-    let chat = crate::project_workspace::bind_project(&mut s, &folder).await?;
+    let chat = crate::project_workspace::stub::bind_project(&mut s, &folder).await?;
     let readme = folder.join("작업 Project/README.md");
     let content = "프로젝트 안내: ".repeat(65);
     std::fs::write(&readme, &content)?;

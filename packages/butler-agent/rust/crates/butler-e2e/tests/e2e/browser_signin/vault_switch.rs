@@ -185,7 +185,7 @@ async fn custom_model_keys_move_into_the_vault_when_turned_on() -> Result<(), Ha
         .unwrap_or_else(|| json!({}));
     config["secrets"] = json!({"store": "system"});
     std::fs::write(&config_path, serde_json::to_vec_pretty(&config)?)?;
-    crate::setup_local_models::use_local_model(&s, &chat.base_url).await?;
+    crate::setup_local_models_support::use_local_model(&s, &chat.base_url).await?;
     let enabled = s.gw.post("/setup/butler-vault/enable", json!({})).await?;
     assert_eq!(enabled.status, 200, "{}", enabled.text);
     assert_eq!(enabled.data()["state"], "protected");

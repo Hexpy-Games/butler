@@ -70,7 +70,10 @@ pub use application::setup::butler_account::{ButlerAccountRequest, butler_accoun
 pub use application::setup::butler_backup::ButlerBackupRequest;
 pub use application::setup::canon_online::CanonOnlineRequest;
 pub use application::setup::publishing::{PublishSource, PublishingRequest};
-pub use application::setup::{ButlerVaultCounts, ButlerVaultView};
+pub use application::setup::{
+    ButlerVaultCounts, ButlerVaultView, ExternalCliLoginStatus, ExternalCliLoginView,
+    ExternalCliStatus, ExternalCliView, ExternalClisView,
+};
 pub use application::{
     APP_PERSON_ID, AppAssetCommand, AppCanonOperation, AppCardInput, AppImageUsageCommand,
     AppProfileInput, AppSessionTopicClassifier, AppSessionTopicInput, AppSignInCommand,

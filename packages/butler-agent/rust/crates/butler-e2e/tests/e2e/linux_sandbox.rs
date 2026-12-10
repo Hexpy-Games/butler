@@ -205,7 +205,7 @@ async fn admission(abi_cap: Option<u32>) -> Result<(), HarnessError> {
     let folder = setup.sandbox.home.join("project");
     std::fs::create_dir_all(&folder)?;
     let mut s = setup.start().await?;
-    let chat = super::project_workspace::bind_project(&mut s, &folder).await?;
+    let chat = crate::project_workspace::stub::bind_project(&mut s, &folder).await?;
     let project = folder.join("작업 Project");
     std::fs::write(project.join("visible.txt"), "fixture-listing")?;
     let tcp = std::net::TcpListener::bind("127.0.0.1:0")?;

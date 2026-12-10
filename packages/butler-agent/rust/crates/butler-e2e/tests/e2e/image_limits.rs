@@ -167,8 +167,9 @@ async fn chat_tool_images_follow_parallel_tool_results() -> Result<(), HarnessEr
         ..Default::default()
     })
     .await?;
-    let s = super::setup_local_models::with_local_server("CHAT-TOOL-IMAGE-ORDER", &server).await?;
-    super::setup_local_models::use_local_model(&s, &server.base_url).await?;
+    let s = crate::setup_local_models_support::with_local_server("CHAT-TOOL-IMAGE-ORDER", &server)
+        .await?;
+    crate::setup_local_models_support::use_local_model(&s, &server.base_url).await?;
     s.patch_settings(
         json!({"browser":{"browsing_agent":"off"}}),
         "direct browser tools",
@@ -203,7 +204,8 @@ async fn chat_tool_images_follow_parallel_tool_results() -> Result<(), HarnessEr
     let host = async move {
         let mut buffer = String::new();
         loop {
-            let frame = super::browser_delegation::next_frame(&mut stream, &mut buffer).await?;
+            let frame =
+                crate::browser_delegation_support::next_frame(&mut stream, &mut buffer).await?;
             if frame["op"] != "tab.observe" {
                 continue;
             }

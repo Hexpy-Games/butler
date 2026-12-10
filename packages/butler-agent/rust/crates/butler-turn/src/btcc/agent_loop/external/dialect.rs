@@ -9,6 +9,21 @@ use super::shared::{ExternalContext, ExternalLaunchConfig, ExternalToolHandler, 
 const AGY_NOT_FOUND_MESSAGE: &str = "Antigravity (agy) was not found.";
 const CLAUDE_NOT_FOUND_MESSAGE: &str = "Claude CLI (claude) was not found.";
 
+/// Returns the CLI binary name or override path for an external provider.
+pub fn cli_binary(provider_id: &str) -> Option<String> {
+    let (env_var, default) = match provider_id {
+        "claude-subscription" => ("BUTLER_CLAUDE_BIN", "claude"),
+        "agy" => ("BUTLER_AGY_BIN", "agy"),
+        _ => return None,
+    };
+    Some(
+        std::env::var(env_var)
+            .ok()
+            .filter(|value| !value.trim().is_empty())
+            .unwrap_or_else(|| default.to_owned()),
+    )
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum Dialect {
     Agy,

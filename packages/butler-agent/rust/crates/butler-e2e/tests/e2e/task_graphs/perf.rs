@@ -1,6 +1,6 @@
 //! PERF-TASK-GRAPH: full HTTP responses with retained history, p99 <50ms.
-use super::super::data_perf::wal;
 use super::*;
+use crate::wal;
 use std::time::{Duration, Instant};
 
 #[tokio::test]

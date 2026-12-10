@@ -1,3 +1,4 @@
+#![allow(dead_code, reason = "shared by several E2E test binaries")]
 use butler_e2e::e2e::cassette::{Chunk, ResponseRecord};
 use serde_json::{Value, json};
 pub(crate) fn run(body: &Value) -> Option<ResponseRecord> {

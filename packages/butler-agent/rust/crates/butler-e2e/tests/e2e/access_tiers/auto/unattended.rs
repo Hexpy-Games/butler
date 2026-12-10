@@ -157,7 +157,7 @@ async fn serve_preview_host(
 ) -> Result<(), HarnessError> {
     let mut buffer = String::new();
     loop {
-        let frame = crate::browser_delegation::next_frame(&mut stream, &mut buffer).await?;
+        let frame = crate::browser_delegation_support::next_frame(&mut stream, &mut buffer).await?;
         let op = frame["op"].as_str().unwrap_or("");
         if op.starts_with("use.") || frame["id"].is_null() {
             continue;
@@ -300,7 +300,7 @@ fn authority_requests(s: &Scenario) -> Result<u64, HarnessError> {
 }
 
 fn approval_notices(s: &Scenario) -> Result<i64, HarnessError> {
-    Ok(crate::chats_work::app(s)?.query_row(
+    Ok(crate::chats_work_support::app(s)?.query_row(
         "SELECT count(*) FROM app_initiated_messages WHERE kind='approval_needed'",
         [],
         |row| row.get(0),

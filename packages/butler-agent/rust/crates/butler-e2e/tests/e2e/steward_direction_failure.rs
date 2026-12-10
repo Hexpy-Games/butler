@@ -8,7 +8,7 @@
     reason = "test assertions"
 )]
 use super::steward_interrupted_queue::{count, db, read_record, records, request_text};
-use super::steward_presentation::{self, stub};
+use super::steward_presentation::stub;
 use butler_e2e::e2e::{HarnessError, scenario::Scenario};
 use serde_json::{Value, json};
 use std::{
@@ -101,7 +101,7 @@ async fn failed_direction_continuation_closes_and_refuses_later_steering()
     butler_e2e::gate!();
     let (url, script, server) = stub::start().await?;
     script.plan_continuation.store(true, Ordering::SeqCst);
-    let setup = steward_presentation::setup("STEWARD-DIRECTION-FAILED", &url)?;
+    let setup = crate::steward_presentation_support::setup("STEWARD-DIRECTION-FAILED", &url)?;
     for name in ["a.txt", "b.txt"] {
         std::fs::write(setup.sandbox.data.join(name), name)?;
     }
@@ -173,7 +173,7 @@ async fn interrupted_direction_with_unreadable_work_is_not_retried() -> Result<(
     butler_e2e::gate!();
     let (url, script, server) = stub::start().await?;
     script.plan_continuation.store(true, Ordering::SeqCst);
-    let setup = steward_presentation::setup("STEWARD-DIRECTION-UNREADABLE", &url)?;
+    let setup = crate::steward_presentation_support::setup("STEWARD-DIRECTION-UNREADABLE", &url)?;
     for name in ["a.txt", "b.txt"] {
         std::fs::write(setup.sandbox.data.join(name), name)?;
     }

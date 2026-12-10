@@ -24,8 +24,8 @@ pub(super) async fn run(id: &str, script: Vec<Value>, prompt: &str) -> Result<Ru
         ..Default::default()
     })
     .await?;
-    let s = crate::setup_local_models::with_local_server(id, &server).await?;
-    crate::setup_local_models::use_local_model(&s, &server.base_url).await?;
+    let s = crate::setup_local_models_support::with_local_server(id, &server).await?;
+    crate::setup_local_models_support::use_local_model(&s, &server.base_url).await?;
     let (turn_id, turn) = s.turn("general", prompt).await?;
     let reply =
         s.gw.messages("general")

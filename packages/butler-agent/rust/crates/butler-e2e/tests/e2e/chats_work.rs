@@ -5,6 +5,7 @@
     clippy::panic,
     reason = "E2E assertions"
 )]
+use crate::chats_work_support::app;
 use butler_e2e::e2e::{
     HarnessError,
     scenario::{Access, Scenario, Setup},
@@ -52,11 +53,6 @@ async fn setup_with_failures(
 pub(crate) fn runtime(s: &Scenario) -> Result<rusqlite::Connection, HarnessError> {
     Ok(rusqlite::Connection::open(
         s.sandbox.data.join("agent-runtime/btcc.sqlite"),
-    )?)
-}
-pub(crate) fn app(s: &Scenario) -> Result<rusqlite::Connection, HarnessError> {
-    Ok(rusqlite::Connection::open(
-        s.sandbox.data.join("app-server/butler-client.sqlite"),
     )?)
 }
 pub(crate) async fn wait_count(

@@ -122,7 +122,7 @@ jobs:
           $env:BUTLER_DATA = Join-Path $env:PREVIEW_ROOT ([guid]::NewGuid())
           New-Item -ItemType Directory $env:HOME,$env:BUTLER_DATA | Out-Null
           $ErrorActionPreference = 'Continue'
-          cmd /d /c "cargo test --locked --target x86_64-pc-windows-msvc -p butler-e2e --test e2e --no-run --message-format=json > `"$env:PREVIEW_ROOT/logs/harness-compile.log`" 2>&1"
+          cmd /d /c "cargo test --locked --target x86_64-pc-windows-msvc -p butler-e2e --no-fail-fast --test e2e_* --no-run --message-format=json > `"$env:PREVIEW_ROOT/logs/harness-compile.log`" 2>&1"
           $testCode = $LASTEXITCODE
           $ErrorActionPreference = 'Stop'
           if ($testCode -ne 0) {
@@ -149,7 +149,7 @@ jobs:
           New-Item -ItemType Directory $env:HOME,$env:BUTLER_DATA | Out-Null
           $env:BUTLER_E2E_BIN = "$env:CARGO_TARGET_DIR/x86_64-pc-windows-msvc/debug/butler-agent.exe"
           $ErrorActionPreference = 'Continue'
-          cmd /d /c "cargo test --locked --target x86_64-pc-windows-msvc -p butler-e2e --test e2e turn::turn_01_reply_is_delivered_persisted_and_survives_restart -- --exact --test-threads=8 --nocapture > `"$env:PREVIEW_ROOT/logs/stub-chat.log`" 2>&1"
+          cmd /d /c "cargo test --locked --target x86_64-pc-windows-msvc -p butler-e2e --no-fail-fast --test e2e_* turn::turn_01_reply_is_delivered_persisted_and_survives_restart -- --exact --test-threads=8 --nocapture > `"$env:PREVIEW_ROOT/logs/stub-chat.log`" 2>&1"
           $testCode = $LASTEXITCODE
           $ErrorActionPreference = 'Stop'
           if ($testCode -ne 0) {
@@ -161,11 +161,11 @@ jobs:
         run: |
           $env:BUTLER_E2E_BIN = "$env:CARGO_TARGET_DIR/x86_64-pc-windows-msvc/debug/butler-agent.exe"
           $ErrorActionPreference = 'Continue'
-          python "$env:GITHUB_WORKSPACE/.github/scripts/isolated.py" cargo test --locked --target x86_64-pc-windows-msvc -p butler-e2e --test e2e setup_oauth:: -- --test-threads=1
+          python "$env:GITHUB_WORKSPACE/.github/scripts/isolated.py" cargo test --locked --target x86_64-pc-windows-msvc -p butler-e2e --no-fail-fast --test 'e2e_*' setup_oauth:: -- --test-threads=1
           $ErrorActionPreference = 'Stop'
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           $ErrorActionPreference = 'Continue'
-          python "$env:GITHUB_WORKSPACE/.github/scripts/isolated.py" cargo test --locked --target x86_64-pc-windows-msvc -p butler-e2e --test e2e quota:: -- --test-threads=1
+          python "$env:GITHUB_WORKSPACE/.github/scripts/isolated.py" cargo test --locked --target x86_64-pc-windows-msvc -p butler-e2e --no-fail-fast --test 'e2e_*' quota:: -- --test-threads=1
           $ErrorActionPreference = 'Stop'
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Terminal settlement without filesystem notifications
@@ -176,7 +176,7 @@ jobs:
           New-Item -ItemType Directory $env:HOME,$env:BUTLER_DATA | Out-Null
           $env:BUTLER_E2E_BIN = "$env:CARGO_TARGET_DIR/x86_64-pc-windows-msvc/debug/butler-agent.exe"
           $ErrorActionPreference = 'Continue'
-          cargo test --locked --target x86_64-pc-windows-msvc -p butler-e2e --test e2e projection_settlement:: `
+          cargo test --locked --target x86_64-pc-windows-msvc -p butler-e2e --no-fail-fast --test 'e2e_*' projection_settlement:: `
             -- --test-threads=1 --nocapture
           $ErrorActionPreference = 'Stop'
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
@@ -188,7 +188,7 @@ jobs:
           New-Item -ItemType Directory $env:HOME,$env:BUTLER_DATA | Out-Null
           $env:BUTLER_E2E_BIN = "$env:CARGO_TARGET_DIR/x86_64-pc-windows-msvc/debug/butler-agent.exe"
           $ErrorActionPreference = 'Continue'
-          cmd /d /c "cargo test --locked --target x86_64-pc-windows-msvc -p butler-e2e --test e2e long_paths:: -- --test-threads=8 --nocapture > `"$env:PREVIEW_ROOT/logs/long-paths.log`" 2>&1"
+          cmd /d /c "cargo test --locked --target x86_64-pc-windows-msvc -p butler-e2e --no-fail-fast --test e2e_* long_paths:: -- --test-threads=8 --nocapture > `"$env:PREVIEW_ROOT/logs/long-paths.log`" 2>&1"
           $testCode = $LASTEXITCODE
           $ErrorActionPreference = 'Stop'
           if ($testCode -ne 0) {
@@ -206,7 +206,7 @@ jobs:
           New-Item -ItemType Directory $env:HOME,$env:BUTLER_DATA | Out-Null
           $env:BUTLER_E2E_BIN = "$env:CARGO_TARGET_DIR/x86_64-pc-windows-msvc/debug/butler-agent.exe"
           $ErrorActionPreference = 'Continue'
-          cargo test --locked --target x86_64-pc-windows-msvc -p butler-e2e --test e2e project_workspace:: -- --test-threads=8 --nocapture
+          cargo test --locked --target x86_64-pc-windows-msvc -p butler-e2e --no-fail-fast --test 'e2e_*' project_workspace:: -- --test-threads=8 --nocapture
           $ErrorActionPreference = 'Stop'
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Read-only real-profile Downloads command
@@ -222,7 +222,7 @@ jobs:
           $env:BUTLER_E2E_PERF = '1'
           try {
             $ErrorActionPreference = 'Continue'
-            cmd /d /c "cargo test --locked --target x86_64-pc-windows-msvc -p butler-e2e --test e2e windows_commands::profile_observation::profile_downloads_with_external_data_in_both_access_modes -- --exact --test-threads=1 --nocapture > `"$env:PREVIEW_ROOT/logs/real-profile.log`" 2>&1"
+            cmd /d /c "cargo test --locked --target x86_64-pc-windows-msvc -p butler-e2e --no-fail-fast --test e2e_* windows_commands::profile_observation::profile_downloads_with_external_data_in_both_access_modes -- --exact --test-threads=1 --nocapture > `"$env:PREVIEW_ROOT/logs/real-profile.log`" 2>&1"
             $testCode = $LASTEXITCODE
             $ErrorActionPreference = 'Stop'
             if ($testCode -ne 0) {
@@ -258,7 +258,7 @@ jobs:
               default { "$test`::" }
             }
             $ErrorActionPreference = 'Continue'
-            cmd /d /c "cargo test --locked --target x86_64-pc-windows-msvc -p butler-e2e --test e2e `"$filter`" -- --test-threads=8 --nocapture > `"$env:PREVIEW_ROOT/logs/$test.log`" 2>&1"
+            cmd /d /c "cargo test --locked --target x86_64-pc-windows-msvc -p butler-e2e --no-fail-fast --test e2e_* `"$filter`" -- --test-threads=8 --nocapture > `"$env:PREVIEW_ROOT/logs/$test.log`" 2>&1"
             $testCode = $LASTEXITCODE
             $ErrorActionPreference = 'Stop'
             if ($testCode -ne 0) {
@@ -334,7 +334,7 @@ jobs:
           $env:BUTLER_DATA = Join-Path $env:PREVIEW_ROOT ([guid]::NewGuid())
           New-Item -ItemType Directory $env:HOME,$env:BUTLER_DATA | Out-Null
           $ErrorActionPreference = 'Continue'
-          cmd /d /c "cargo test --locked --target x86_64-pc-windows-msvc -p butler-e2e --test e2e --no-run --message-format=json > `"$env:PREVIEW_ROOT/logs/harness-compile.log`" 2>&1"
+          cmd /d /c "cargo test --locked --target x86_64-pc-windows-msvc -p butler-e2e --no-fail-fast --test e2e_* --no-run --message-format=json > `"$env:PREVIEW_ROOT/logs/harness-compile.log`" 2>&1"
           $testCode = $LASTEXITCODE
           $ErrorActionPreference = 'Stop'
           if ($testCode -ne 0) {
@@ -378,7 +378,7 @@ jobs:
           $ErrorActionPreference = 'Continue'
           cargo test --locked --target x86_64-pc-windows-msvc -p butler-platform --test contract secrets
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          cargo test --locked --target x86_64-pc-windows-msvc -p butler-e2e --test e2e browser_signin::vault_switch:: -- --test-threads=1
+          cargo test --locked --target x86_64-pc-windows-msvc -p butler-e2e --no-fail-fast --test 'e2e_*' browser_signin::vault_switch:: -- --test-threads=1
           $ErrorActionPreference = 'Stop'
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Export compiled verification harnesses
@@ -542,14 +542,19 @@ jobs:
             $env:HOME = Join-Path $root ([guid]::NewGuid())
             $env:BUTLER_DATA = Join-Path $root ([guid]::NewGuid())
             New-Item -ItemType Directory $env:HOME,$env:BUTLER_DATA | Out-Null
+            $harness = $null; $selected = @()
+            foreach ($exe in Get-ChildItem "$root/artifacts/e2e_*.exe") {
+              $ErrorActionPreference = 'Continue'
+              $listed = & $exe.FullName "$test`::" --list
+              $ErrorActionPreference = 'Stop'
+              if ($LASTEXITCODE -ne 0) { throw "E2E listing failed: $($exe.Name)" }
+              # libtest filters are substrings (updates:: also matches plugins::updates::), so select the top-level module explicitly.
+              $found = @($listed | Where-Object { $_ -match ': test$' } | ForEach-Object { $_ -replace ': test$', '' } | Where-Object { $_.StartsWith("$test`::") })
+              if ($found.Count) { $harness = $exe.FullName; $selected = $found }
+            }
+            if (!$harness) { throw "Empty update E2E selection: $test" }
             $ErrorActionPreference = 'Continue'
-            $listed = & "$root/artifacts/e2e.exe" "$test`::" --list
-            $ErrorActionPreference = 'Stop'
-            # libtest filters are substrings (updates:: also matches plugins::updates::), so select the top-level module explicitly.
-            $selected = @($listed | Where-Object { $_ -match ': test$' } | ForEach-Object { $_ -replace ': test$', '' } | Where-Object { $_.StartsWith("$test`::") })
-            if ($LASTEXITCODE -ne 0 -or $selected.Count -eq 0) { throw "Empty update E2E selection: $test" }
-            $ErrorActionPreference = 'Continue'
-            & "$root/artifacts/e2e.exe" --exact @selected --nocapture --test-threads=8
+            & $harness --exact @selected --nocapture --test-threads=8
             $ErrorActionPreference = 'Stop'
             if ($LASTEXITCODE) { $failed += "$test (exit $LASTEXITCODE)" }
           }

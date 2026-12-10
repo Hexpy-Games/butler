@@ -1,4 +1,5 @@
 //! Synthetic semantic replies for the source windows of MEM-01/MEM-02.
+#![allow(dead_code, reason = "shared by several E2E test binaries")]
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -159,10 +160,10 @@ pub(super) fn daily_persona(data: &std::path::Path) -> Result<(), HarnessError> 
 
 /// Answers the daily briefing and its review by task; every other request stays strict replay.
 pub(super) fn daily_briefing(request: &serde_json::Value) -> Option<ResponseRecord> {
-    if let Some(reply) = crate::memory_patterns::review(request) {
+    if let Some(reply) = crate::memory_scripts::review(request) {
         return Some(reply);
     }
-    (crate::memory_patterns::task(request)["task"] == "general_new_chat_briefing")
+    (crate::memory_scripts::task(request)["task"] == "general_new_chat_briefing")
         .then(|| briefing_reply().ok().map(|reply| response(&reply)))
         .flatten()
 }

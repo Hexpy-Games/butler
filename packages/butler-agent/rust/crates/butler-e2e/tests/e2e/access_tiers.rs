@@ -10,7 +10,7 @@ mod deny_fail_closed;
 mod home_folder;
 mod link_targets;
 mod read_only_no_sandbox;
-pub(super) use authority::{approve, assert_counts, delivered, paused};
+pub(super) use authority::{approve, assert_counts, delivered, outputs, paused};
 mod sandbox_data_reads;
 mod secret_reads;
 pub(super) mod stub;
@@ -21,7 +21,6 @@ mod web_guard;
 use butler_e2e::e2e::{
     HarnessError,
     cassette::Cassette,
-    gateway::tool_rows,
     scenario::{Access, Scenario, Setup},
 };
 use serde_json::{Value, json};
@@ -47,7 +46,7 @@ async fn ask_first_reads_the_project_and_asks_for_the_rest() -> Result<(), Harne
     std::fs::write(&outside, "outside-marker")?;
     std::fs::write(setup.sandbox.data.join("x.txt"), "data-marker")?;
     let mut s = setup.start().await?;
-    let chat = super::project_workspace::bind_project(&mut s, &folder).await?;
+    let chat = crate::project_workspace::stub::bind_project(&mut s, &folder).await?;
     // bind_project creates this child under the selected parent, as in PROJECT-WORKSPACE.
     let project = folder.join("작업 Project");
     std::fs::create_dir_all(project.join(".git"))?;
@@ -279,50 +278,6 @@ fn read(id: &str, path: &str) -> Value {
         "read_file",
         &json!({"requests":[{"path":path,"max_bytes":2048}]}),
     )
-}
-pub(super) async fn outputs(
-    s: &Scenario,
-    chat: &str,
-    id: &str,
-    script: &Arc<Script>,
-    prompt: &str,
-) -> Result<Vec<String>, HarnessError> {
-    let rows = tool_rows(&s.gw.messages(chat).await?, id);
-    let requests = script.requests_for(prompt);
-    let inputs = requests
-        .last()
-        .and_then(|request| request["input"].as_array())
-        .unwrap();
-    let mut output = Vec::new();
-    for row in rows {
-        let raw = inputs
-            .iter()
-            .rev()
-            .find(|item| {
-                item["type"] == "function_call_output" && item["call_id"] == row["tool_call_id"]
-            })
-            .and_then(|item| item["output"].as_str())
-            .ok_or_else(|| {
-                HarnessError(format!(
-                    "Missing delivered feedback for {}",
-                    row["tool_call_id"]
-                ))
-            })?;
-        assert!(!raw.contains("authority_pending"));
-        let value: Value = serde_json::from_str(raw)?;
-        let body = value
-            .get("output")
-            .filter(|v| v.is_object())
-            .unwrap_or(&value);
-        // Failed operations have model feedback but no output artifact (PROJECT-WORKSPACE).
-        // Successful results must also remain readable through the public inspector.
-        if body["ok"] == true {
-            let evidence = s.gw.operation_output(id, &row).await?;
-            assert!(!evidence.contains("authority_pending"));
-        }
-        output.push(raw.to_owned());
-    }
-    Ok(output)
 }
 async fn guarded_reads(
     s: &Scenario,

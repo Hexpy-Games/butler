@@ -5,7 +5,7 @@
     clippy::panic,
     reason = "test assertions"
 )]
-use super::steward_presentation::{self, stub};
+use super::steward_presentation::stub;
 use butler_e2e::e2e::{HarnessError, scenario::Scenario};
 use rusqlite::Connection;
 use serde_json::{Value, json};
@@ -30,7 +30,7 @@ async fn crash_interrupted_child_returns_one_failure_and_runs_the_queue() -> Res
 }
 
 async fn started(id: &str, url: &str, script: &stub::Script) -> Result<Scenario, HarnessError> {
-    let setup = steward_presentation::setup(id, url)?;
+    let setup = crate::steward_presentation_support::setup(id, url)?;
     for name in ["a.txt", "b.txt"] {
         std::fs::write(setup.sandbox.data.join(name), name)?;
     }
@@ -282,7 +282,7 @@ async fn restart_close_keeps_a_saved_success_result() -> Result<(), HarnessError
     let (url, script, server) = stub::start().await?;
     let mut s = started("STEWARD-QUEUE-SAVED", &url, &script).await?;
     script.release.notify_one();
-    let child = steward_presentation::wait_result(&s).await?;
+    let child = crate::steward_presentation_support::wait_result(&s).await?;
     assert_eq!(child["result"]["status"], "success");
     let relation = child["relation"]["relation_id"].as_str().unwrap();
     let child_session = child["session_id"].as_str().unwrap();

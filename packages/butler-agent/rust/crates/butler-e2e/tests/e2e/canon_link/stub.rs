@@ -137,7 +137,7 @@ async fn reply(State(script): State<Arc<Script>>, Json(body): Json<Value>) -> im
         let item = json!({"type":"message","id":"summary","role":"assistant","status":"completed","content":[{"type":"output_text","text":"Evidence read; continue the current Work.","annotations":[]}]});
         return (
             [("content-type", "text/event-stream")],
-            crate::token_cache::wire(&item),
+            crate::token_cache_support::wire(&item),
         );
     }
     let outputs: Vec<Value> = body["input"]
@@ -251,7 +251,7 @@ async fn reply(State(script): State<Arc<Script>>, Json(body): Json<Value>) -> im
     };
     (
         [("content-type", "text/event-stream")],
-        crate::token_cache::wire(&item),
+        crate::token_cache_support::wire(&item),
     )
 }
 /// What a model did live: it asks by blocking its Work, then finishes on the reply.

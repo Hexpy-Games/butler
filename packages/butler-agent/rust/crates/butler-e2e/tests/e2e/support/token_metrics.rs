@@ -1,4 +1,5 @@
 //! Content-free measurements of captured stub traffic and persisted diagnostics.
+#![allow(dead_code, reason = "shared by several E2E test binaries")]
 #![allow(clippy::unwrap_used, reason = "test assertions")]
 use butler_e2e::e2e::{HarnessError, scenario::Scenario};
 use serde_json::{Value, json};

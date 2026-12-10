@@ -1,3 +1,4 @@
+#![allow(dead_code, reason = "shared by several E2E test binaries")]
 #![allow(clippy::expect_used, reason = "E2E fixture state")]
 use axum::{Json, Router, extract::State, response::IntoResponse, routing::post};
 use butler_e2e::e2e::{HarnessError, matching, sanitize::Placeholders};
@@ -91,7 +92,7 @@ async fn reply(
         serde_json::from_str(&item.to_string().replace("{{WORK}}", &work)).expect("stub item");
     (
         [("content-type", "text/event-stream")],
-        super::super::token_cache::wire(&item),
+        crate::token_cache_support::wire(&item),
     )
         .into_response()
 }

@@ -151,7 +151,7 @@ async fn title_01_first_exchange_replaces_provisional_title() -> Result<(), Harn
 async fn title_02_user_rename_wins() -> Result<(), HarnessError> {
     butler_e2e::gate!();
     let (s, prompt) = start("TITLE-02").await?;
-    super::outbound_http::logging(&s, "detailed").await?;
+    crate::outbound_http_support::logging(&s, "detailed").await?;
     let chat = chat(&s, &provisional(&prompt), &prompt).await?;
     let held = s.provider()?.hold_next_reply("User message:");
     let (turn_id, turn) = s.turn(&chat, &prompt).await?;

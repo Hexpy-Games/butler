@@ -24,7 +24,7 @@ async fn q_02_shutdown_finishes_an_in_flight_queue_admission() -> Result<(), Har
         .env("BUTLER_E2E_HOLD_QUEUE_MESSAGE", HELD_MESSAGE)
         .start()
         .await?;
-    super::outbound_http::logging(&s, "detailed").await?;
+    crate::outbound_http_support::logging(&s, "detailed").await?;
     s.provider()?.set_pacing(Pacing {
         scale: 1.0,
         cap_ms: 300,

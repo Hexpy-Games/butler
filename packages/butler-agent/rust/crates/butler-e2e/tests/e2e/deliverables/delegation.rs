@@ -1,21 +1,7 @@
 //! A Steward's own declarations reach the chat's delegated-result message.
-use super::super::steward_presentation::{self, stub as steward};
+use super::super::steward_presentation::stub as steward;
 use super::*;
 
-pub(crate) fn child(step: usize, work: &str) -> Value {
-    match step {
-        6 => write("scratch.txt", "Working notes"),
-        7 => write("result.md", "Finished result"),
-        8 => deliver("result.md", "Result"),
-        9 => write("page.html", "<h1>Published</h1>"),
-        10 => call("output_publish", json!({"path":"page.html","title":"Page"})),
-        11 => call(
-            "record_work_disposition",
-            json!({"work_id":work,"disposition":"completed","summary":"Done","action_updates":[{"action_key":"compare","status":"done"}],"remaining_actions":[],"followups":[]}),
-        ),
-        _ => done(),
-    }
-}
 #[tokio::test]
 async fn steward_deliverables_and_published_outputs_reach_the_chat() -> Result<(), HarnessError> {
     use std::sync::atomic::Ordering;
@@ -23,14 +9,14 @@ async fn steward_deliverables_and_published_outputs_reach_the_chat() -> Result<(
     let (url, script, server) = steward::start().await?;
     script.deliverables.store(true, Ordering::SeqCst);
     script.release.notify_one();
-    let setup = steward_presentation::setup("DELIVERABLE-DELEGATION", &url)?;
+    let setup = crate::steward_presentation_support::setup("DELIVERABLE-DELEGATION", &url)?;
     for name in ["a.txt", "b.txt"] {
         std::fs::write(setup.sandbox.data.join(name), name)?;
     }
     *script.workspace.lock().unwrap() = setup.sandbox.data.display().to_string();
     let s = setup.start().await?;
     s.turn("general", steward::OWNER).await?;
-    steward_presentation::wait_result(&s).await?;
+    crate::steward_presentation_support::wait_result(&s).await?;
     let docs = documents(&s).await?;
     assert_eq!(docs.len(), 1, "{docs:?}");
     assert_eq!(docs[0]["session"], "general");

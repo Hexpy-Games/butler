@@ -99,6 +99,9 @@ pub(super) async fn route(
         (&Method::POST, "/setup/chatgpt-account/sign-out") => {
             envelope(StatusCode::OK, setup.chatgpt_sign_out().await?)
         }
+        (_, path) if path.starts_with("/setup/external-clis") => {
+            external_clis_route(&setup, &method, path).await
+        }
         (_, path @ "/setup/canon-online") => {
             canon_online::route(&state, &setup, request, path).await
         }
@@ -165,6 +168,24 @@ async fn vault_route(
                 .await?
         }
         (&Method::POST, "/setup/butler-vault/decline") => setup.decline_butler_vault().await?,
+        _ => return Err(not_found()),
+    };
+    envelope(StatusCode::OK, view)
+}
+
+async fn external_clis_route(
+    setup: &Arc<dyn crate::gateway::AppSetupPort>,
+    method: &Method,
+    path: &str,
+) -> Result<Response, HttpError> {
+    let view = match (method, path) {
+        (&Method::GET, "/setup/external-clis") => setup.external_clis().await?,
+        (&Method::POST, "/setup/external-clis/claude-subscription/login") => {
+            setup.start_claude_login().await?
+        }
+        (&Method::POST, "/setup/external-clis/claude-subscription/login/cancel") => {
+            setup.cancel_claude_login().await?
+        }
         _ => return Err(not_found()),
     };
     envelope(StatusCode::OK, view)

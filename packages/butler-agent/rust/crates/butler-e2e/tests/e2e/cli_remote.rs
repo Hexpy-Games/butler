@@ -122,7 +122,7 @@ async fn remote_cli_data_equals_and_unavailable_logger() -> Result<(), HarnessEr
         .data_folder_token()
         .start()
         .await?;
-    super::outbound_http::logging(&s, "detailed").await?;
+    crate::outbound_http_support::logging(&s, "detailed").await?;
     let data = format!("--data={}", s.sandbox.data.display());
     let unused = s.sandbox.home.join("unused-data");
     let output = s

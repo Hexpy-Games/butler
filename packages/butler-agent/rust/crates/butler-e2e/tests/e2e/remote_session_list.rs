@@ -1,7 +1,4 @@
-use super::{
-    access_tiers, access_tiers::stub::call, computer_account::Deployed,
-    remote_sessions::remote_chat,
-};
+use super::{access_tiers::stub::call, computer_account::Deployed, remote_sessions::remote_chat};
 use butler_e2e::e2e::{HarnessError, gateway::turn_state};
 use reqwest::Method;
 use serde_json::json;
@@ -78,7 +75,7 @@ async fn waiting_approval_shows_attention() -> Result<(), HarnessError> {
             &json!({"path":"approved-marker.txt","content":"remote","create_parents":true})
         )])],
     );
-    let turn = access_tiers::paused(&d.s, &chat, PROMPT).await?;
+    let turn = crate::access_tiers::authority::paused(&d.s, &chat, PROMPT).await?;
     let reconnect = d
         .api
         .send(
@@ -117,8 +114,8 @@ async fn waiting_approval_shows_attention() -> Result<(), HarnessError> {
         }
     };
     wait_for_attention(true).await?;
-    access_tiers::approve(&d.s, &chat, "allow", None).await?;
-    access_tiers::delivered(&d.s, &chat, &turn).await?;
+    crate::access_tiers::authority::approve(&d.s, &chat, "allow", None).await?;
+    crate::access_tiers::authority::delivered(&d.s, &chat, &turn).await?;
     wait_for_attention(false).await?;
 
     let Deployed {

@@ -30,7 +30,7 @@ async fn research_reads_results_without_tabs() -> Result<(), HarnessError> {
         )
         .env("BUTLER_BRAVE_SEARCH_API_KEY", "offline-fixture-key");
     let s = setup.start().await?;
-    super::outbound_http::logging(&s, "detailed").await?;
+    crate::outbound_http_support::logging(&s, "detailed").await?;
     s.patch_settings(
         json!({"browser":{"browsing_agent":"off"}}),
         "direct browser tools",

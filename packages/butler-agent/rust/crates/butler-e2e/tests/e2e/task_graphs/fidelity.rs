@@ -289,7 +289,7 @@ async fn task_graphs_btcc_phase_validation_reporting() -> Result<(), Error> {
 
 #[tokio::test]
 async fn task_graphs_btcc_reads_and_idle_are_write_free() -> Result<(), Error> {
-    use super::super::data_perf::wal::Wal;
+    use crate::wal::Wal;
     use std::time::Duration;
     butler_e2e::gate!();
     let s = Setup::new("TASK-GRAPH-HOUSEKEEPING")?.start().await?;

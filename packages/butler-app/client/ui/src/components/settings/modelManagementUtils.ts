@@ -14,7 +14,7 @@ export function modelOptionLabel(model: AppModelSummary): string {
 }
 
 export function registeredModels(modelCatalog: ModelCatalogView): AppModelSummary[] {
-  return modelCatalog.registered_models ?? [];
+  return (modelCatalog.registered_models ?? []).filter((model) => !model.external_cli);
 }
 
 export function providerAuthMethods(

@@ -1,6 +1,6 @@
 //! ATT-TYPES-01: arbitrary uploads are routed by their content.
 #![allow(clippy::unwrap_used, clippy::expect_used, reason = "E2E assertions")]
-use super::access_tiers::{delivered, stub};
+use crate::access_tiers::{authority::delivered, stub};
 use butler_e2e::e2e::{
     HarnessError,
     cassette::Cassette,

@@ -418,6 +418,15 @@ async function bridgeRequest<T>(bridge: ButlerAppBridge, path: string, options: 
   if (method === "POST" && url.pathname === "/setup/chatgpt-account/sign-out") {
     return unwrapBridgeResult<T>(await callBridge<BridgeResult<T> | T>(bridge, "signOutChatGpt"));
   }
+  if (method === "GET" && url.pathname === "/setup/external-clis") {
+    return unwrapBridgeResult<T>(await callBridge<BridgeResult<T> | T>(bridge, "getExternalClis"));
+  }
+  if (method === "POST" && url.pathname === "/setup/external-clis/claude-subscription/login") {
+    return unwrapBridgeResult<T>(await callBridge<BridgeResult<T> | T>(bridge, "startClaudeLogin"));
+  }
+  if (method === "POST" && url.pathname === "/setup/external-clis/claude-subscription/login/cancel") {
+    return unwrapBridgeResult<T>(await callBridge<BridgeResult<T> | T>(bridge, "cancelClaudeLogin"));
+  }
   if (method === "GET" && url.pathname === "/setup/butler-backup") {
     return unwrapBridgeResult<T>(await callBridge<BridgeResult<T> | T>(bridge, "getButlerBackup"));
   }

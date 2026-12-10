@@ -18,7 +18,7 @@ use butler_e2e::e2e::gateway::turn_state;
 use butler_e2e::e2e::scenario::Scenario;
 use serde_json::{Value, json};
 
-use super::setup_local_models::{use_local_model, with_local_server};
+use crate::setup_local_models_support::{use_local_model, with_local_server};
 
 const TOOLS_UNSUPPORTED: &str = "provider_tools_unsupported";
 const API_ERROR: &str = "provider_api_error";

@@ -21,7 +21,7 @@ async fn read_only_pipeline_without_read_sandbox() -> Result<(), HarnessError> {
     let parent = setup.sandbox.home.join("project");
     std::fs::create_dir(&parent)?;
     let mut s = setup.start().await?;
-    let chat = crate::project_workspace::bind_project(&mut s, &parent).await?;
+    let chat = crate::project_workspace::stub::bind_project(&mut s, &parent).await?;
     let project = parent.join("작업 Project");
     std::fs::create_dir(project.join("src"))?;
     std::fs::write(project.join("src/a.txt"), "marker")?;

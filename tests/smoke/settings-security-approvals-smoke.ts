@@ -141,7 +141,7 @@ async function runLocale(locale: "ko" | "en") {
         await screenshot(page, key, "conversation-input");
         if (!before) await screenshot(page, key, "default-permission");
         await open(page, server.url, appCopy.settings.sections.models, width);
-        if (!before) assert.deepEqual(await sectionIds(page), ["butler-model", "backup-models", "image-models", "connected-accounts", "saved-keys", "advanced-models"]);
+        if (!before) assert.deepEqual(await sectionIds(page), ["butler-model", "backup-models", "image-models", "connected-accounts", "saved-keys", "my-subscriptions", "advanced-models"]);
         await screenshot(page, key, "butler-model");
         await screenshot(page, key, "saved-keys");
         if (before) await screenshot(page, key, "permissions");

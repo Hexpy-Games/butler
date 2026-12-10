@@ -1,4 +1,5 @@
 //! The progress path at the retained App history, never owner data.
+#![allow(dead_code, reason = "shared by several E2E test binaries")]
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,

@@ -38,7 +38,7 @@ export function FilteredSelectItemButton({
   );
 
   const control = item.tooltipLabel ? (
-    <Tooltip label={item.tooltipLabel}>{button}</Tooltip>
+    <Tooltip label={item.tooltipLabel} side="right">{button}</Tooltip>
   ) : (
     button
   );

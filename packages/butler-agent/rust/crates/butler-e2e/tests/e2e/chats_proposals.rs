@@ -16,9 +16,9 @@ pub(super) const MESSAGE: &str =
     "I noticed you ask for the report most mornings. Want me to prepare it?";
 
 fn responder(request: &Value) -> Option<ResponseRecord> {
-    let task = patterns::task(request);
+    let task = crate::memory_scripts::task(request);
     if task["task"] != "pattern_proposal" {
-        return patterns::responder(request);
+        return crate::memory_scripts::responder(request);
     }
     let ids: Vec<_> = if task["removed"][0]["id"].is_string() {
         vec![task["removed"][0]["id"].clone()]

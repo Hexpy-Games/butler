@@ -101,6 +101,25 @@ pub fn registered_hosted_model_metadata(
         .collect()
 }
 
+pub fn external_cli_model_metadata(catalog: &ModelCatalogSnapshot) -> Vec<ModelProviderMetadata> {
+    catalog
+        .static_catalog
+        .models
+        .iter()
+        .filter(|model| model.extensions.get("external_cli") == Some(&Value::Bool(true)))
+        .cloned()
+        .map(|mut model| {
+            model.registered = Some(true);
+            model.runtime_supported = true;
+            model.auth_type = None;
+            model.credential_id = None;
+            model.credential_label = None;
+            model.credential_masked_value = None;
+            model
+        })
+        .collect()
+}
+
 fn probe_matches(
     probe: &ImageProbeEvidence,
     config: &RegisteredHostedModelConfig,

@@ -144,17 +144,17 @@ jobs:
         working-directory: packages/butler-agent/rust
         run: |
           $ErrorActionPreference = 'Stop'
-          $messages = python ../../../.github/scripts/isolated.py cargo test --locked -p butler-e2e --test e2e --no-run --message-format=json
+          $messages = python ../../../.github/scripts/isolated.py cargo test --locked -p butler-e2e --test e2e_browser --no-run --message-format=json
           if ($LASTEXITCODE) { throw 'E2E harness build failed' }
-          $executables = @($messages | ForEach-Object { $_ | ConvertFrom-Json } | Where-Object { $_.reason -eq 'compiler-artifact' -and $_.target.name -eq 'e2e' -and $_.profile.test } | ForEach-Object executable)
+          $executables = @($messages | ForEach-Object { $_ | ConvertFrom-Json } | Where-Object { $_.reason -eq 'compiler-artifact' -and $_.target.name -eq 'e2e_browser' -and $_.profile.test } | ForEach-Object executable)
           if ($executables.Count -ne 1) { throw 'Expected one E2E harness executable' }
           $out = Join-Path $env:RUNNER_TEMP 'released-live-harness'
           New-Item -ItemType Directory $out | Out-Null
-          Copy-Item $executables[0] (Join-Path $out 'e2e.exe')
+          Copy-Item $executables[0] (Join-Path $out 'e2e_browser.exe')
       - uses: actions/upload-artifact@v4
         with:
           name: released-windows-live-harness
-          path: ${{ runner.temp }}/released-live-harness/e2e.exe
+          path: ${{ runner.temp }}/released-live-harness/e2e_browser.exe
           retention-days: 1
           if-no-files-found: error
 
@@ -223,7 +223,7 @@ jobs:
             New-Item -ItemType Directory $env:LOCALAPPDATA,$env:APPDATA | Out-Null
             $version = python .github/scripts/isolated.py $env:BUTLER_E2E_BIN --version
             if ($LASTEXITCODE -or $version -notmatch ([regex]::Escape($env:BUTLER_E2E_RELEASED_VERSION) + '(?![\w.-])')) { throw 'Released binary version mismatch' }
-            $harness = Join-Path $env:RUNNER_TEMP 'released-live-harness/e2e.exe'
+            $harness = Join-Path $env:RUNNER_TEMP 'released-live-harness/e2e_browser.exe'
             Push-Location packages/butler-agent/rust
             try {
               $env:BUTLER_E2E_WORKSPACE_ROOT = (Get-Location).Path

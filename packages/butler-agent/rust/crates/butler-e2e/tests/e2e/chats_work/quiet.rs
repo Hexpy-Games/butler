@@ -11,7 +11,7 @@ async fn project_result_posts_during_quiet_hours_with_stable_live_and_read_flag(
     let (mut s, address) = setup("SS6-PROJECT-QUIET", &url).await?;
     let folder = s.sandbox.root.join("projects");
     std::fs::create_dir_all(&folder)?;
-    let chat = crate::project_workspace::bind_project(&mut s, &folder).await?;
+    let chat = crate::project_workspace::stub::bind_project(&mut s, &folder).await?;
     clock(&address, "2026-10-28T06:59:59.000Z").await?;
     let response = s.gw.post("/internal/subsession-result", json!({"relation_id":"project-result","result_id":"project-result",
         "safe_title":"Evidence","child_session_id":"child-project","parent_chat_id":chat,"text":"Evidence is ready.",

@@ -379,10 +379,10 @@ async fn general_clear_preserves_outputs_and_routes_deferred_answers() -> Result
     .await?;
     let view = s.gw.get("/session-view?session_id=general").await?;
     let q = view.data()["pending_questions"][0].clone();
-    super::ask_user::reply(&s, &q, json!({"status":"deferred"})).await?;
+    crate::ask_user_support::reply(&s, &q, json!({"status":"deferred"})).await?;
     s.gw.wait_terminal("general", &turn, Duration::from_secs(20))
         .await?;
-    super::ask_user::reply(&s, &q, super::ask_user::answer()).await?;
+    crate::ask_user_support::reply(&s, &q, super::ask_user::answer()).await?;
     let db = sqlite::open_with_flags(
         s.sandbox.data.join("app-server/butler-client.sqlite"),
         OpenFlags::SQLITE_OPEN_READ_ONLY,

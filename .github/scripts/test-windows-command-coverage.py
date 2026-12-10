@@ -12,7 +12,7 @@ class WindowsCommandCoverage(unittest.TestCase):
         script = (ROOT / 'deploy/windows-e2e-artifacts.ps1').read_text()
         self.assertIn('[switch]$WithoutE2eFixtures', script)
         self.assertIn("if ($WithoutE2eFixtures) { @('--skip', '::requires_e2e_fixtures::') } else { @() }", script)
-        self.assertIn('"$test`::" @selection --list', script)
+        self.assertIn('"$Module`::" @selection --list', script)
         self.assertIn('$selection --test-threads=$threads', script)
         basic = (ROOT / 'deploy/windows-basic-capabilities.ps1').read_text()
         self.assertIn('[switch]$WithoutE2eFixtures', basic)

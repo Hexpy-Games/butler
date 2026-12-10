@@ -1,6 +1,7 @@
 //! MCP spec drafts share the existing spec.edit resolver, without chat bindings.
 use super::*;
 use rusqlite::params;
+use std::collections::HashMap;
 
 pub fn spec(db: &Connection, id: &str) -> Result<Value> {
     let node = read_canon_spec(db, id)?;
@@ -85,6 +86,13 @@ fn insert(
     tx.execute("INSERT INTO canon_proposals(id,project_id,summary,changes_json,state,created_at,source,actor_json) VALUES(?1,?2,?3,?4,'open',?5,'mcp',?6)",
         params![proposal,project,summary,changes.to_string(),proposals::iso(tx,ctx.now)?,ctx.actor.to_string()])?;
     Ok(proposal)
+}
+
+pub fn open_counts(db: &Connection, project_id: &str) -> Result<HashMap<String, u32>> {
+    let mut stmt = db.prepare(api::sql::OPEN_MCP_SPEC_COUNTS)?;
+    Ok(stmt
+        .query_map([project_id], |row| Ok((row.get(0)?, row.get(1)?)))?
+        .collect::<rusqlite::Result<_>>()?)
 }
 
 pub fn open(db: &Connection, epic: &str) -> Result<Value> {

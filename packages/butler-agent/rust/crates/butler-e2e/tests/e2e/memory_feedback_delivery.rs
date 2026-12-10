@@ -7,8 +7,8 @@ use butler_e2e::e2e::{HarnessError, cassette::Cassette, matching, scenario::Setu
 use serde_json::{Value, json};
 
 use crate::delegate_followup::{
-    project::{project_session, wait_project_result},
     stub,
+    stub::{project_session, wait_project_result},
 };
 use crate::memory_feedback::{feedback, json as read_json};
 use crate::memory_patterns::setup;

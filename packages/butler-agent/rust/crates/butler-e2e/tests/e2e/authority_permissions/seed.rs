@@ -1,4 +1,5 @@
 //! Existing grant identities and large unrelated settled history, isolated from live data.
+#![allow(dead_code, reason = "shared by several E2E test binaries")]
 use butler_e2e::e2e::HarnessError;
 use butler_platform::sqlite;
 use rusqlite::{Connection, params, params_from_iter};

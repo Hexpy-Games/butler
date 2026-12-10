@@ -2,7 +2,7 @@ use super::{
     chat,
     stub::{ASK, start},
 };
-use crate::gateway_pairing::support::helpers::{admin, assert_no_secrets, browser, issue};
+use crate::gateway_pairing_helpers::{admin, assert_no_secrets, browser, issue};
 use butler_e2e::e2e::{
     HarnessError,
     cassette::Cassette,

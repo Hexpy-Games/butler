@@ -7,6 +7,15 @@ macro_rules! statements {
 }
 statements! {
 OPEN_MCP_SPEC = "SELECT * FROM canon_proposals INDEXED BY canon_proposals_mcp_spec WHERE json_extract(changes_json,'$[0].id')=?1 AND source='mcp' AND state='open' ORDER BY created_at DESC,id DESC";
+OPEN_MCP_SPEC_COUNTS = "SELECT CASE json_extract(p.changes_json,'$[0].op')
+    WHEN 'spec.create' THEN json_extract(p.changes_json,'$[0].id')
+    WHEN 'spec.edit' THEN n.epic_id
+    END AS target_epic_id, COUNT(*)
+    FROM canon_proposals p INDEXED BY canon_proposals_mcp_project
+    LEFT JOIN canon_spec_nodes n ON n.node_id=json_extract(p.changes_json,'$[0].id')
+        AND json_extract(p.changes_json,'$[0].op')='spec.edit'
+    WHERE p.project_id=?1 AND p.source='mcp' AND p.state='open'
+    GROUP BY target_epic_id HAVING target_epic_id IS NOT NULL";
 PLAN_SCOPE = "SELECT project_id FROM canon_plans WHERE id=?1";
 EPIC_SCOPE = "SELECT project_id FROM canon_epics WHERE id=?1";
 PLANS = "SELECT * FROM canon_plans WHERE project_id=?1 ORDER BY status DESC,due_on IS NULL,due_on,created_at,id";

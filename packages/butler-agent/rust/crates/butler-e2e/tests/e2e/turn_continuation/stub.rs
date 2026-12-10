@@ -248,5 +248,5 @@ fn message(text: &str) -> Value {
     json!({"type":"message","id":"msg_1","role":"assistant","status":"completed","content":[{"type":"output_text","text":text,"annotations":[]}]})
 }
 fn wire(item: &Value) -> String {
-    super::super::token_cache::wire(item)
+    crate::token_cache_support::wire(item)
 }

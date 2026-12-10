@@ -103,7 +103,7 @@ not release CI gates.
 ```sh
 BUTLER_E2E_TIER=live BUTLER_E2E_HEDGE_EVAL=1 \
   crates/butler-e2e/scripts/isolated-run.sh \
-  cargo test -p butler-e2e --test e2e live::hedge -- --ignored --test-threads=1
+  cargo test -p butler-e2e --test e2e_browser live::hedge -- --ignored --test-threads=1
 ```
 
 `scripts/hedge_eval_v2.sh prepare <main_sha>` and `run --rounds N` set

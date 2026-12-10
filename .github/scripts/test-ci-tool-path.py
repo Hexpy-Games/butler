@@ -111,10 +111,11 @@ class Boundary(unittest.TestCase):
 
     # test-category: pure-logic
     def test_e2e_modules_exist(self):
-        main = (CRATES / 'butler-e2e/tests/e2e/main.rs').read_text(encoding='utf-8')
+        roots = '\n'.join(path.read_text(encoding='utf-8')
+                          for path in sorted((CRATES / 'butler-e2e/tests/e2e').glob('root_*.rs')))
         for module in tool_path.E2E:
-            self.assertRegex(main, rf'(?m)^mod {module};$')
-        self.assertEqual(tool_path.filterset(), 'binary(=e2e) and test(/^(' + '|'.join(tool_path.E2E) + ')::/)')
+            self.assertRegex(roots, rf'(?m)^mod {module};$')
+        self.assertEqual(tool_path.filterset(), 'package(=butler-e2e) and binary(/^e2e_/) and test(/^(' + '|'.join(tool_path.E2E) + ')::/)')
 
 
 class Selection(unittest.TestCase):

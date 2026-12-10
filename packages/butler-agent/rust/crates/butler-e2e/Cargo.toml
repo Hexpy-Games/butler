@@ -64,5 +64,47 @@ butler-shell-client = { path = "../butler-shell-client" }
 butler-memory = { path = "../butler-memory" }
 tz-rs.workspace = true
 
+# One E2E test binary per domain: a scenario edit rebuilds one binary and
+# the binaries compile in parallel. Shared helpers live in test-free files.
+[[test]]
+name = "e2e_app"
+path = "tests/e2e/root_app.rs"
+
+[[test]]
+name = "e2e_browser"
+path = "tests/e2e/root_browser.rs"
+
+[[test]]
+name = "e2e_canon"
+path = "tests/e2e/root_canon.rs"
+
+[[test]]
+name = "e2e_delegation"
+path = "tests/e2e/root_delegation.rs"
+
+[[test]]
+name = "e2e_install"
+path = "tests/e2e/root_install.rs"
+
+[[test]]
+name = "e2e_memory"
+path = "tests/e2e/root_memory.rs"
+
+[[test]]
+name = "e2e_models"
+path = "tests/e2e/root_models.rs"
+
+[[test]]
+name = "e2e_os"
+path = "tests/e2e/root_os.rs"
+
+[[test]]
+name = "e2e_remote"
+path = "tests/e2e/root_remote.rs"
+
+[[test]]
+name = "e2e_runtime"
+path = "tests/e2e/root_runtime.rs"
+
 [lints]
 workspace = true
