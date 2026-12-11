@@ -69,8 +69,10 @@ async fn run(
     if let Some(refused) = schedule_payment_refusal(owner, call, &prepared, &input).await {
         return finish_batch(&args, refused);
     }
-    if client.approval_handoff && needs_approval(owner, &input) {
-        return encoded(&handoff(&args, "approval_required"));
+    if client.approval_handoff
+        && let Some(reason) = handoff_reason(owner, &input)
+    {
+        return encoded(&handoff(&args, reason));
     }
     let (approval, allow_scope) =
         match authority::act_gate(owner, call, occurrence, &input, &scope).await? {
@@ -104,14 +106,22 @@ async fn run(
     .await
 }
 
-fn needs_approval(owner: &GuidedTools, input: &Value) -> bool {
-    input["commit"] == true
+fn handoff_reason(owner: &GuidedTools, input: &Value) -> Option<&'static str> {
+    let mut resolved = input["resolved_steps"].as_array().into_iter().flatten();
+    if resolved.any(|step| step["form_post"] == true) {
+        Some("submit")
+    } else if input["commit"] == true
         || !matches!(
             authority::typing_decision(owner, input),
             AccessDecision::Allow
         )
         || input["always_confirm"] == true
         || authority::reviews(&owner.access_mode(), input)
+    {
+        Some("approval_required")
+    } else {
+        None
+    }
 }
 
 struct PreparedAction {
