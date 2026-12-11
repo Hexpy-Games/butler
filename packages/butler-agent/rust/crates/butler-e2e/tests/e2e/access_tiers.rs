@@ -9,6 +9,7 @@ mod credential_stores;
 mod deny_fail_closed;
 mod home_folder;
 mod link_targets;
+mod read_folder_grants;
 mod read_only_no_sandbox;
 pub(super) use authority::{approve, assert_counts, delivered, outputs, paused};
 mod sandbox_data_reads;

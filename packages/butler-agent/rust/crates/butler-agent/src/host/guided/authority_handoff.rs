@@ -278,10 +278,15 @@ impl AppAuthorityHandoff for AuthorityHandoff {
                     .await
                     .map_err(permission_error)?
                     .into_iter()
-                    .filter(|row| row.kind == "command_prefix")
+                    .filter(|row| row.kind != "folder")
                     .map(|row| AppGrantView {
                         grant_ref: row.rule_id,
-                        capability: "run_command".into(),
+                        capability: if row.kind == "read_folder" {
+                            "read_file"
+                        } else {
+                            "run_command"
+                        }
+                        .into(),
                         target: row.pattern,
                         cwd: None,
                         scope: if row.owner_session_id.is_some() {

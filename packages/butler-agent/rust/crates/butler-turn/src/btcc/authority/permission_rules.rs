@@ -12,6 +12,8 @@ impl PrincipalAuthority {
             for row in repo.permission_rules(Some(owner.as_deref()))? {
                 if row.kind == "folder" {
                     rules.folders.push(PathBuf::from(row.pattern));
+                } else if row.kind == "read_folder" {
+                    rules.read_folders.push(PathBuf::from(row.pattern));
                 } else {
                     rules.commands.push(CommandRule {
                         effect: if row.effect == "allow" {

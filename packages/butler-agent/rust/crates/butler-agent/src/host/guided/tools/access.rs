@@ -8,7 +8,7 @@ use butler_turn::btcc::{
     command_target_scope, decide, needs_scope, rule_verdict,
 };
 use butler_turn::workspace::{
-    FolderRelation, FolderRoots, ScopeRoots, allowed_folder, classify_targets,
+    FolderRelation, FolderRoots, ScopeRoots, allowed_folder, classify_targets, read_grant_folders,
 };
 use serde_json::Value;
 use std::path::{Path, PathBuf};
@@ -69,6 +69,20 @@ pub(super) struct ClassifiedAccess {
     /// stay open; its fresh approval says so ([`unsandboxed`]).
     pub unsandboxed: bool,
     pub allowed_folders: Vec<PathBuf>,
+    read_folders: Vec<PathBuf>,
+}
+
+impl ClassifiedAccess {
+    pub(super) fn gate_input(&self, args: &Value) -> Value {
+        let mut input = args.clone();
+        if let Some(arguments) = input.as_object_mut() {
+            arguments.remove("read_folders");
+            if !self.read_folders.is_empty() {
+                arguments.insert("read_folders".into(), serde_json::json!(self.read_folders));
+            }
+        }
+        input
+    }
 }
 
 pub(super) async fn decision(
@@ -102,14 +116,22 @@ pub(super) async fn decision_for_kind(
             scope: TargetScope::NoTarget,
             unsandboxed: false,
             allowed_folders: Vec::new(),
+            read_folders: Vec::new(),
         });
     }
-    let (scope, allowed_folders) = if classify || command.is_some() && verdict == RuleVerdict::Allow
-    {
-        target_scope(owner, call, args, kind, rules.folders).await?
-    } else {
-        (TargetScope::NoTarget, Vec::new())
-    };
+    let (scope, allowed_folders, read_folders) =
+        if classify || command.is_some() && verdict == RuleVerdict::Allow {
+            let mut folders = rules.folders;
+            if matches!(
+                kind,
+                CapabilityKind::FileRead | CapabilityKind::CommandObservation { .. }
+            ) {
+                folders.extend(rules.read_folders);
+            }
+            target_scope(owner, call, args, kind, folders).await?
+        } else {
+            (TargetScope::NoTarget, Vec::new(), Vec::new())
+        };
     let mut decision = decide(
         mode,
         AccessRequest {
@@ -144,6 +166,7 @@ pub(super) async fn decision_for_kind(
         scope,
         unsandboxed,
         allowed_folders,
+        read_folders,
     })
 }
 
@@ -196,9 +219,9 @@ async fn target_scope(
     args: &Value,
     kind: CapabilityKind,
     allowed_folders: Vec<PathBuf>,
-) -> Result<(TargetScope, Vec<PathBuf>), BtccError> {
+) -> Result<(TargetScope, Vec<PathBuf>, Vec<PathBuf>), BtccError> {
     if call.name == ToolName::SwitchFolder {
-        return Ok((folder_scope(owner, args).await, Vec::new()));
+        return Ok((folder_scope(owner, args).await, Vec::new(), Vec::new()));
     }
     let consented = owner.folder_consented();
     let root = owner.current_workspace()?;
@@ -210,7 +233,7 @@ async fn target_scope(
     let args = args.clone();
     let name = call.name.clone();
     let ask_always = owner.access_mode() == AccessMode::AskAlways;
-    // The container confines every read to the admitted roots, so only the cwd places it.
+    // The container confines reads to admitted roots even when some targets are unresolved.
     let container = !ask_always
         && kind == CapabilityKind::CommandObservation { sandboxed: true }
         && butler_platform::command_sandbox::contained_reads_scoped();
@@ -235,6 +258,15 @@ async fn target_scope(
             installation_root: installation.as_deref(),
         };
         let mut scope = classify_call(&roots, &root, &name, &args, kind, container);
+        let read_folders = if scope != TargetScope::ProjectFolder
+            && matches!(
+                kind,
+                CapabilityKind::FileRead | CapabilityKind::CommandObservation { .. }
+            ) {
+            call_read_grant_folders(&roots, &folder_roots, &root, &name, &args, container)
+        } else {
+            Vec::new()
+        };
         // Ask always: an allowed folder covers a call only when every target lies in one.
         if ask_always
             && scope == TargetScope::AllowedFolder
@@ -252,7 +284,7 @@ async fn target_scope(
         {
             scope = TargetScope::ProjectFolder;
         }
-        (scope, allowed_folders)
+        (scope, allowed_folders, read_folders)
     })
     .await
     .map_err(|e| BtccError::relayed("scope_classification_failed", e.to_string()))
@@ -276,9 +308,6 @@ fn classify_call(
             return TargetScope::Outside;
         };
         let cwd = root.join(cwd);
-        if container {
-            return classify_targets(roots, &cwd, &[cwd.to_string_lossy().as_ref()]);
-        }
         let targets = command_targets(command, &cwd);
         command_target_scope(
             roots,
@@ -289,6 +318,38 @@ fn classify_call(
     } else {
         file_targets(name, args).map_or(TargetScope::Outside, |targets| {
             classify_targets(roots, root, &targets)
+        })
+    }
+}
+
+fn call_read_grant_folders(
+    roots: &ScopeRoots<'_>,
+    folders: &FolderRoots<'_>,
+    root: &Path,
+    name: &str,
+    args: &Value,
+    container: bool,
+) -> Vec<PathBuf> {
+    if name == "run_command" {
+        let command = args["command"].as_str().unwrap_or("");
+        if !container && command_scope_unresolved(command) {
+            return Vec::new();
+        }
+        let Ok(cwd) = butler_platform::tool_paths::parse(root, args["cwd"].as_str().unwrap_or("."))
+        else {
+            return Vec::new();
+        };
+        let cwd = root.join(cwd);
+        let targets = command_targets(command, &cwd);
+        read_grant_folders(
+            roots,
+            folders,
+            &cwd,
+            &targets.iter().map(String::as_str).collect::<Vec<_>>(),
+        )
+    } else {
+        file_targets(name, args).map_or_else(Vec::new, |targets| {
+            read_grant_folders(roots, folders, root, &targets)
         })
     }
 }

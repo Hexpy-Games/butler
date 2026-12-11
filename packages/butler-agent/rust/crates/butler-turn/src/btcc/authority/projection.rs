@@ -110,11 +110,12 @@ pub(in crate::btcc::authority) fn exact_approval(
     };
     let mut approval = approval::summarize(facts);
     let mut operation = approval::exact_operation(facts);
-    if !record.reusable
-        || matches!(
-            record.reason.as_str(),
-            "authority.taintReason" | "authority.unsandboxedReason"
-        )
+    if operation.read_folders.is_none()
+        && (!record.reusable
+            || matches!(
+                record.reason.as_str(),
+                "authority.taintReason" | "authority.unsandboxedReason"
+            ))
     {
         operation.allow_conversation = Some(false);
     }

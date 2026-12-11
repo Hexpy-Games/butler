@@ -102,6 +102,7 @@ async fn row20_contained_reads_run_without_cards() -> Result<(), HarnessError> {
     }
     std::fs::write(work.join("a.txt"), "allowed-marker")?;
     std::fs::write(outside.join("o.txt"), "outside-marker")?;
+    std::fs::write(outside.join("second.txt"), "second-marker")?;
     let mut s = setup.start().await?;
     let chat = crate::project_workspace::stub::bind_project(&mut s, &folder).await?;
     std::fs::write(folder.join("작업 Project").join("p.txt"), "project-marker")?;
@@ -134,14 +135,6 @@ async fn row20_contained_reads_run_without_cards() -> Result<(), HarnessError> {
                 work_text.clone(),
             ),
             "a.txt",
-        ),
-        (
-            "Read outside from the project.",
-            read(
-                format!("Get-Content -LiteralPath '{outside_text}\\o.txt'"),
-                ".".into(),
-            ),
-            "sandbox_denial",
         ),
     ];
     if super::setup_only() {
@@ -180,6 +173,38 @@ async fn row20_contained_reads_run_without_cards() -> Result<(), HarnessError> {
         .await?
         .join("\n");
     assert!(output.contains("outside-marker"), "{output}");
+    let prompt = "Read outside from the project.";
+    script.rounds.lock().unwrap().insert(
+        prompt.into(),
+        vec![read(
+            format!("Get-Content -LiteralPath '{outside_text}\\o.txt'"),
+            ".".into(),
+        )],
+    );
+    let id = access_tiers::paused(&s, &chat, prompt).await?;
+    access_tiers::approve(&s, &chat, "allow", Some("always")).await?;
+    access_tiers::delivered(&s, &chat, &id).await?;
+    access_tiers::assert_counts(&s, &id, 1, 0)?;
+    let output = access_tiers::outputs(&s, &chat, &id, &script, prompt)
+        .await?
+        .join("\n");
+    assert!(output.contains("outside-marker"), "{output}");
+
+    let prompt = "Read the second outside file from the project.";
+    script.rounds.lock().unwrap().insert(
+        prompt.into(),
+        vec![read(
+            format!("Get-Content -LiteralPath '{outside_text}\\second.txt'"),
+            ".".into(),
+        )],
+    );
+    let id = s.gw.say_turn(&chat, prompt).await?;
+    access_tiers::delivered(&s, &chat, &id).await?;
+    access_tiers::assert_counts(&s, &id, 0, 0)?;
+    let output = access_tiers::outputs(&s, &chat, &id, &script, prompt)
+        .await?
+        .join("\n");
+    assert!(output.contains("second-marker"), "{output}");
     s.finish().await?;
     server.abort();
     Ok(())
