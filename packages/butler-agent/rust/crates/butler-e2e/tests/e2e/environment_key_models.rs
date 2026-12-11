@@ -23,7 +23,7 @@ async fn environment_key_only_user_picks_its_provider_models() -> Result<(), Har
     let reply = s.gw.get("/model-catalog").await?;
     assert_eq!(reply.status, 200);
     let catalog = reply.data();
-    assert!(catalog["registered_models"].as_array().unwrap().is_empty());
+    assert_eq!(catalog["registered_models"], serde_json::json!([]));
 
     let models = catalog["models"].as_array().unwrap();
     let mut openai = models.iter().filter(|model| {
