@@ -89,7 +89,8 @@ async fn serve(
                     _ => "Latest product: Birch desk lamp",
                 };
                 let raw = crate::browser_observation_v2::fixture("product");
-                let button = if tabs[tab]["url"].as_str().unwrap().ends_with("checkout") {
+                let url = tabs[tab]["url"].as_str().unwrap();
+                let button = if url.ends_with("checkout") || url.ends_with("/order") {
                     "Order"
                 } else {
                     "Continue"
@@ -100,9 +101,16 @@ async fn serve(
                     "text":format!("tab {tab} epoch 1 obs {tab}-o{index}\nbutton \"{button}\" [f0-e90]\n{page}\nPrice {price}\n{body}")})
             }
             "tab.prepare" => {
-                let checkout = tabs[tab]["url"].as_str().unwrap().ends_with("checkout");
+                let url = tabs[tab]["url"].as_str().unwrap();
+                let checkout = url.ends_with("checkout");
+                let order = url.ends_with("/order");
+                let mut step = json!({"action":frame["args"]["steps"][0]["action"],
+                    "hit":{"role":"button","name":"Order","frame":""},"payment":checkout,"submit":checkout || order});
+                if order {
+                    step["form_post"] = json!(true);
+                }
                 json!({"status":"ok","tab":tab,"url":tabs[tab]["url"],"profile":"signed_out",
-                "purchase_allowed":true,"steps":[{"action":frame["args"]["steps"][0]["action"],"hit":{"role":"button","name":"Order","frame":""},"payment":checkout,"submit":checkout,"form_post":checkout}]})
+                "purchase_allowed":true,"steps":[step]})
             }
             "tab.act" if tabs[tab]["url"].as_str().unwrap().ends_with("/notice") => {
                 json!({"status":"dialog_pending","tab":tab,"url":tabs[tab]["url"],"epoch":1,"dialog":{"id":"d-act","epoch":1,"type":"confirm","message":"Delete this?","origin":tabs[tab]["url"],"untrusted":true}})

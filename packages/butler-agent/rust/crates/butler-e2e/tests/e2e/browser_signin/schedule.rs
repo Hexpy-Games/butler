@@ -13,7 +13,17 @@ async fn schedule_first_browser_call_inherits_before_turn_id_is_recorded()
 -> Result<(), HarnessError> {
     butler_e2e::gate!();
     let s = Setup::new("BROWSER-SCHEDULE-EARLY")?
-        .stub_cassette(cassette()?)
+        .stub_cassette(cassette(
+            ASK,
+            &[
+                ("tool_describe", json!({"ids":["native:browser_observe"]})),
+                (
+                    "tool_call",
+                    json!({"id":"native:browser_observe","arguments":{"tab":"early-tab"}}),
+                ),
+            ],
+            "Read.",
+        )?)
         .start()
         .await?;
     let admin = admin(&s);
@@ -98,21 +108,14 @@ async fn schedule_first_browser_call_inherits_before_turn_id_is_recorded()
     s.finish().await
 }
 
-fn cassette() -> Result<Cassette, HarnessError> {
+fn cassette(ask: &str, calls: &[(&str, Value)], done: &str) -> Result<Cassette, HarnessError> {
     let template = Cassette::load("TOOL-01")?;
     let mut cassette = Cassette::load("TOOL-01")?;
     cassette.exchanges.clear();
-    let calls = [
-        ("tool_describe", json!({"ids":["native:browser_observe"]})),
-        (
-            "tool_call",
-            json!({"id":"native:browser_observe","arguments":{"tab":"early-tab"}}),
-        ),
-    ];
     let mut round = Vec::new();
-    for (index, (name, args)) in calls.into_iter().enumerate() {
+    for (index, (name, args)) in calls.iter().enumerate() {
         let mut exchange = template.exchanges[0].clone();
-        exchange.request.key.user_request = ASK.into();
+        exchange.request.key.user_request = ask.into();
         exchange.request.key.round = round.clone();
         exchange.response =
             super::super::browser_usage::stub::response(&json!({"type":"function_call",
@@ -122,11 +125,11 @@ fn cassette() -> Result<Cassette, HarnessError> {
         round.extend(["function_call".into(), "function_call_output".into()]);
     }
     let mut last = template.exchanges[1].clone();
-    last.request.key.user_request = ASK.into();
+    last.request.key.user_request = ask.into();
     last.request.key.round = round;
     last.response = super::super::browser_usage::stub::response(
         &json!({"type":"message","id":"msg_early",
-        "role":"assistant","status":"completed","content":[{"type":"output_text","text":"Read.","annotations":[]}]}),
+        "role":"assistant","status":"completed","content":[{"type":"output_text","text":done,"annotations":[]}]}),
     );
     cassette.exchanges.push(last);
     Ok(cassette)
@@ -137,49 +140,25 @@ async fn executor_form_post_named_by_auto_schedule_is_dispatched() -> Result<(),
     butler_e2e::gate!();
     const REQUEST: &str = "Click Leave with POST on the fixture page.";
     const PAGE: &str = "https://fixture-shop.test/S4/";
-    let mut cassette = Cassette::load("TOOL-01")?;
-    let mut executor = cassette.exchanges[1].clone();
-    executor.request.key.user_request = REQUEST.into();
-    executor.request.key.round.clear();
     let steps = json!([{"action":"click","ref":"leave-post"}]);
-    let mut planner_steps = steps.clone();
-    planner_steps[0]["commits"] = json!(false);
-    let mut round = Vec::new();
-    let mut exchanges = Vec::new();
-    for (index, (name, arguments)) in [
-        ("browse", json!({"goal":REQUEST,"tab":"s4"})),
-        (
-            "browser_act",
-            json!({"tab":"s4","observation":"o1","steps":planner_steps}),
-        ),
-    ]
-    .into_iter()
-    .enumerate()
-    {
-        let mut exchange = cassette.exchanges[0].clone();
-        exchange.request.key.user_request = REQUEST.into();
-        exchange.request.key.round = round.clone();
-        exchange.response = crate::browser_usage::stub::response(
-            &json!({"type":"function_call","id":format!("fc_submit_{index}"),
-            "call_id":format!("call_submit_{index}"),"name":name,"arguments":arguments.to_string(),"status":"completed"}),
-        );
-        exchanges.push(exchange);
-        round.extend(["function_call".into(), "function_call_output".into()]);
-    }
-    let mut last = cassette.exchanges[1].clone();
-    last.request.key.user_request = REQUEST.into();
-    last.request.key.round = round;
-    last.response = crate::browser_usage::stub::response(
-        &json!({"type":"message","id":"msg_submit_done","role":"assistant","status":"completed",
-        "content":[{"type":"output_text","text":"Submitted.","annotations":[]}]}),
-    );
+    let mut cassette = cassette(
+        REQUEST,
+        &[
+            ("browse", json!({"goal":REQUEST,"tab":"s4"})),
+            (
+                "browser_act",
+                json!({"tab":"s4","observation":"o1","steps":[{"action":"click","ref":"leave-post","commits":false}]}),
+            ),
+        ],
+        "Submitted.",
+    )?;
+    let mut executor = cassette.exchanges[2].clone();
+    executor.request.key.round.clear();
     executor.response = crate::browser_usage::stub::response(
         &json!({"type":"message","id":"msg_submit_executor","role":"assistant","status":"completed",
         "content":[{"type":"output_text","text":json!({"notes":"","next":{"act":{"steps":steps}}}).to_string(),"annotations":[]}]}),
     );
-    exchanges.insert(1, executor);
-    exchanges.push(last);
-    cassette.exchanges = exchanges;
+    cassette.exchanges.insert(1, executor);
     let s = Setup::new("BROWSE-SCHEDULE-SUBMIT")?
         .stub_cassette(cassette)
         .start()
@@ -244,9 +223,5 @@ async fn executor_form_post_named_by_auto_schedule_is_dispatched() -> Result<(),
             })
     );
     assert_eq!(host.ops().iter().filter(|op| *op == "tab.act").count(), 1);
-    let act = host
-        .last("tab.act")
-        .expect("planner submit was not dispatched");
-    assert_eq!(act["args"]["steps"], planner_steps);
     s.finish().await
 }

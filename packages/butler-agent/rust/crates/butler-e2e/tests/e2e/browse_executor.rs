@@ -357,12 +357,17 @@ async fn executor_hands_off_payment_even_with_a_standing_merchant_permission()
 }
 
 #[tokio::test]
-async fn executor_form_post_checkout_waits_for_approval() -> Result<(), HarnessError> {
+async fn executor_form_post_order_waits_for_approval() -> Result<(), HarnessError> {
     butler_e2e::gate!();
     let mut cassette = stub::payment_cassette()?;
+    cassette.exchanges[0].response = stub::response(&[stub::call(
+        "browse",
+        &json!({"goal":"Review order","url":"https://store.example/order"}),
+        "payment",
+    )]);
     cassette.exchanges[2].response = stub::response(&[stub::call(
         "browser_act",
-        &json!({"tab":"checkout","observation":"checkout-o1","steps":stub::commit()}),
+        &json!({"tab":"order","observation":"order-o1","steps":stub::commit()}),
         "submit",
     )]);
     let s = Setup::new("BROWSE-CHECKOUT-SUBMIT")?
