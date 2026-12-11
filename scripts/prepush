@@ -3,4 +3,6 @@
 set -euo pipefail
 root="$(git rev-parse --show-toplevel 2>/dev/null || git --work-tree="$PWD" rev-parse --show-toplevel)"
 cd "$root"
+python3 -c 'import sys; sys.exit(sys.version_info < (3, 11))' ||
+  { echo "python3 >= 3.11 required (got $(python3 -V 2>&1)); on the mini use a login shell: zsh -lc" >&2; exit 1; }
 exec python3 .github/scripts/isolated.py python3 .github/scripts/prepush.py "$@"

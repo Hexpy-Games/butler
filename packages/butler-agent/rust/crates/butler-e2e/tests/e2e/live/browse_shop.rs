@@ -44,7 +44,13 @@ async fn live_browse_shop_off_auto_five_each() -> Result<(), HarnessError> {
             .to_string(),
         );
     }
-    assert_eq!(successes, [5, 5]);
+    // A live model mis-steps now and then (v0.1.6: 2 of 20 runs, both a
+    // mis-copied link). Pass at 7 of 10 with at least 3 per setting: a 90%
+    // model passes 98% of the time; a broken setting (0/5) or a 50% model fails.
+    assert!(
+        successes.iter().all(|&n| n >= 3) && successes.iter().sum::<usize>() >= 7,
+        "successes {successes:?}: need at least 3 per setting and 7 of 10"
+    );
     Ok(())
 }
 

@@ -169,6 +169,57 @@ async fn unanswered_failure_drops_empty_draft_and_uses_app_locale() {
     std::fs::remove_file(path).unwrap();
 }
 
+async fn late_progress_keeps_stopping_label() {
+    let path = std::env::temp_dir().join(format!("progress-{}.sqlite", uuid::Uuid::new_v4()));
+    let storage = AppStorage::open(path.clone(), None, "now".into())
+        .await
+        .unwrap();
+    storage
+        .execute(|db| {
+            db.execute(
+                "INSERT INTO turns(id,chat_id,state,safe_status_label,created_at,updated_at) VALUES
+                 ('stopping','general','cancelling','Stopping','now','now'),
+                 ('running','general','streaming','Streaming','now','now')",
+                [],
+            )
+            .map_err(AppStorageError::sqlite)?;
+            let row = json!({"id":"r1","kind":"model","state":"running","safe_label":"Generating"});
+            for (turn, expected_label) in [("stopping", "Stopping"), ("running", "Generating")] {
+                append_progress(&ProgressAppend {
+                    db,
+                    subscribers: &EventSubscribers::default(),
+                    chat: "general",
+                    turn,
+                    row: row.as_object().unwrap().clone(),
+                    event_type: "progress.summary",
+                    source_event: None,
+                    now: "now",
+                })?;
+                let label: String = db
+                    .query_row(
+                        "SELECT safe_status_label FROM turns WHERE id=?1",
+                        [turn],
+                        |r| r.get(0),
+                    )
+                    .map_err(AppStorageError::sqlite)?;
+                assert_eq!(label, expected_label, "{turn}");
+                let count: i64 = db
+                    .query_row(
+                        "SELECT COUNT(*) FROM events WHERE type='progress.summary' AND turn_id=?1",
+                        [turn],
+                        |r| r.get(0),
+                    )
+                    .map_err(AppStorageError::sqlite)?;
+                assert_eq!(count, 1, "{turn}");
+            }
+            Ok(())
+        })
+        .await
+        .unwrap();
+    storage.close().await.unwrap();
+    std::fs::remove_file(path).unwrap();
+}
+
 /// Persisted terminal rows and their projected public messages stay consistent.
 pub(in crate::gateway::application) async fn assert_terminal_projection_contracts() {
     kept_partial_uses_main_status_and_exposes_incomplete().await;
@@ -176,4 +227,5 @@ pub(in crate::gateway::application) async fn assert_terminal_projection_contract
     null_retry_mode_from_old_build_is_derived_after_upgrade().await;
     tool_batch_without_progress_prevents_fresh_retry().await;
     unanswered_failure_drops_empty_draft_and_uses_app_locale().await;
+    late_progress_keeps_stopping_label().await;
 }

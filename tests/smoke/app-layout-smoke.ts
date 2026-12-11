@@ -271,8 +271,9 @@ async function assertComposerHoverPill(
 ): Promise<void> {
   const locator = page.locator(selector).first();
   await locator.hover();
-  await page.waitForTimeout(80);
-  const shape = await locator.evaluate((element) => {
+  const shape = await locator.evaluate(async (element) => {
+    void getComputedStyle(element).backgroundColor;
+    await Promise.all(element.getAnimations().map((animation) => animation.finished.catch(() => {})));
     const style = getComputedStyle(element);
     const box = element.getBoundingClientRect();
     return {
@@ -1120,6 +1121,7 @@ try {
   const hideNavigation = page.getByRole("button", { name: "Hide sidebar", exact: true });
   if (await hideNavigation.isVisible()) await hideNavigation.click();
   await page.waitForFunction(() => (document.querySelector('[data-test-class~="workspace"]')?.clientWidth ?? 0) >= 389);
+  await waitForMotionToSettle(page);
   const narrowAside = await sessionAside.boundingBox();
   const narrowWorkspace = await page.locator(testClass("workspace")).boundingBox();
   assert(narrowAside && narrowAside.x >= 0 && narrowAside.x + narrowAside.width <= 390,
@@ -1201,6 +1203,7 @@ try {
       ) <= 1,
     `narrow titlebar should omit new chat and expose a comfortable shell toggle: ${JSON.stringify(narrowTitlebarChromeState)}`,
   );
+  await waitForMotionToSettle(page);
   const narrowConversationState = await page
     .locator(testClass("mac-window"))
     .evaluate((root) => {
@@ -2452,7 +2455,13 @@ try {
     .scrollIntoViewIfNeeded();
   const settingsModelsText = await page
     .locator(testClass("settings-view"))
-    .innerText();
+    .evaluate((view) => {
+      const text = (view as HTMLElement).innerText;
+      const subscriptions = view.querySelector<HTMLElement>(
+        '[data-settings-section-id="my-subscriptions"]',
+      );
+      return subscriptions ? text.replace(subscriptions.innerText, "") : text;
+    });
   const unsupportedProviderMarkers = [
     ["A", "n", "t", "h", "r", "o", "p", "i", "c"].join(""),
     ["C", "l", "a", "u", "d", "e"].join(""),

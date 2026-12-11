@@ -75,7 +75,7 @@ impl Script {
         self.release.add_permits(1);
     }
     /// The next Worker to start holds at its first model call again.
-    pub(super) fn hold_workers_again(&self) {
+    pub(crate) fn hold_workers_again(&self) {
         self.released.store(false, Ordering::SeqCst);
     }
 }

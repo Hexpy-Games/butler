@@ -224,6 +224,18 @@ pub fn take_here(
             current: json!({"graph_revision":revision(tx,session)?}),
         });
     }
+    if other["state"] == "running"
+        && let Some(started) = other["started_at"].as_i64()
+    {
+        let turn = other["step_turn_id"].as_str().or_else(|| {
+            other["admission"]
+                .as_str()
+                .filter(|admission| Some(*admission) != other["step_op_id"].as_str())
+        });
+        if runtime::step_delegation_open(tx, epic, owner, started, turn)? {
+            return Err(Error::Running);
+        }
+    }
     if let Some(op) = expected_op {
         tx.execute("INSERT INTO canon_step_cancellations(op_id,epic_id,source_session_id) VALUES(?1,?2,?3)", params![op, epic, owner])?;
         tx.execute("UPDATE canon_intents SET state='applied',revision=revision+1 WHERE op_id=?1 AND state='pending'",[op])?;

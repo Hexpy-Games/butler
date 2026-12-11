@@ -27,6 +27,7 @@ mod replay_errors;
 mod requires_e2e_fixtures;
 mod run_note;
 pub(crate) mod stop_paths;
+mod take_delegated;
 mod take_recovery;
 mod taking;
 pub(crate) mod unfinished;
