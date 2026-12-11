@@ -33,7 +33,7 @@ def isolate_git(test):
     """Keep fixture Git calls in their temp repos, whatever Git state the caller exports."""
     # Hooks and `rebase --exec` in a linked worktree export GIT_DIR; fixture `git init`
     # and `git config` would then write the caller's .git/config, shared by all worktrees.
-    env = {key: value for key, value in os.environ.items() if not key.startswith('GIT_')}
+    env = {key: value for key, value in os.environ.items() if not key.startswith(('GIT_', 'BUTLER_PREMERGE_'))}
     identity = {'GIT_AUTHOR_NAME': 'Test', 'GIT_AUTHOR_EMAIL': 'test@example.invalid',
                 'GIT_COMMITTER_NAME': 'Test', 'GIT_COMMITTER_EMAIL': 'test@example.invalid'}
     env.update(identity, GIT_CONFIG_NOSYSTEM='1', GIT_CONFIG_GLOBAL=os.devnull)
@@ -217,6 +217,7 @@ class PrepushChecks(unittest.TestCase):
                 patch.object(prepush, 'output', return_value='ci/checks'), \
                 patch.object(prepush, 'run', return_value=True), \
                 patch.object(prepush.shutil, 'which', return_value=None), \
+                contextlib.redirect_stdout(io.StringIO()), \
                 contextlib.redirect_stderr(io.StringIO()) as errors:
             self.assertEqual(prepush.main([]), 0)
             self.assertIn('tool missing: actionlint', errors.getvalue())
@@ -224,7 +225,9 @@ class PrepushChecks(unittest.TestCase):
             self.assertIn('tool missing: pwsh', errors.getvalue())
         with patch.object(prepush, 'changed_paths', return_value=('HEAD', [])), \
                 patch.object(prepush, 'output', return_value='ci/checks'), \
-                patch.object(prepush, 'run', return_value=False):
+                patch.object(prepush, 'run', return_value=False), \
+                contextlib.redirect_stdout(io.StringIO()), \
+                contextlib.redirect_stderr(io.StringIO()):
             self.assertEqual(prepush.main([]), 1)
 
     # test-category: pure-logic
@@ -412,3 +415,44 @@ class PremergeChecks(unittest.TestCase):
             text = (ROOT / file).read_text()
             for anchor in items:
                 self.assertIn(anchor, text)
+
+    # test-category: pure-logic
+    def test_package_tests_cover_changed_packages_and_their_inputs(self):
+        rust = 'packages/butler-agent/rust/crates/'
+        dirs = {rust + 'butler-agent': 'butler-host', rust + 'butler-runtime': 'butler-runtime',
+                rust + 'butler-e2e': 'butler-e2e'}
+        paths = [rust + 'butler-agent/src/main.rs', rust + 'butler-e2e/tests/e2e_x.rs',
+                 'packages/butler-app/client/electron/browser/page/text.mjs',
+                 'packages/butler-app/client/ui/src/app.tsx']
+        with patch.object(premerge, 'package_dirs', return_value=dirs):
+            self.assertEqual(premerge.job_commands('linux-archive', paths), [(
+                'package tests', premerge.RUST,
+                premerge.NEXTEST + ['-p', 'butler-host', '-p', 'butler-runtime'] + premerge.PACKAGE_TEST_ARGS,
+                premerge.PR_BUILD)])
+
+    # test-category: pure-logic
+    def test_workspace_root_cargo_change_runs_clippy_and_no_package_tests(self):
+        paths = ['packages/butler-agent/rust/Cargo.toml', 'packages/butler-agent/rust/Cargo.lock']
+        self.assertTrue(prepush.selection(paths)['rust'])
+        self.assertIn('linux-archive', premerge.selected_jobs(paths, windows=False))
+        dirs = {'packages/butler-agent/rust/crates/butler-core': 'butler-core'}
+        with patch.object(premerge, 'package_dirs', return_value=dirs), \
+                contextlib.redirect_stdout(io.StringIO()) as out:
+            self.assertEqual(premerge.job_commands('linux-archive', paths), [])
+        self.assertIn('premerge: no package tests', out.getvalue())
+
+    # test-category: pure-logic
+    def test_pass_is_reused_when_incoming_main_touches_no_selected_category(self):
+        paths = ['packages/butler-agent/rust/crates/butler-core/src/lib.rs']
+        record = {'branch': 'main', 'base': 'old', 'categories': ['rust']}
+        incoming = ['packages/butler-app/client/ui/src/app.tsx', 'CONTRIBUTING.md']
+        self.assertTrue(premerge.reusable(record, 'main', paths, incoming))
+
+    # test-category: pure-logic
+    def test_pass_is_not_reused_when_incoming_main_is_related(self):
+        paths = ['packages/butler-agent/rust/crates/butler-core/src/lib.rs']
+        record = {'branch': 'main', 'base': 'old', 'categories': ['rust']}
+        for incoming in (['packages/butler-agent/rust/crates/butler-runtime/src/lib.rs'],
+                         ['.github/scripts/premerge.py']):
+            with self.subTest(incoming=incoming):
+                self.assertFalse(premerge.reusable(record, 'main', paths, incoming))
