@@ -6,10 +6,6 @@ name: Release smokes
 on:
   schedule:
     - cron: '17 18 * * *'
-  push:
-    branches: [main]
-    paths:
-      - .github/workflows/release-smokes.yml
   workflow_dispatch:
 permissions:
   contents: read
@@ -18,7 +14,41 @@ concurrency:
   group: ${{ github.event_name == 'workflow_dispatch' && format('release-smokes-dispatch-{0}', github.run_id) || format('release-smokes-{0}-{1}', github.event_name, github.ref) }}
   cancel-in-progress: false
 jobs:
+  release-idle:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: read
+    outputs:
+      idle: ${{ steps.check.outputs.idle }}
+    steps:
+      - id: check
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          busy_branch=''
+          for status in in_progress queued waiting pending requested; do
+            branches=$(gh api "repos/$GH_REPO/actions/runs?status=$status&per_page=100" --jq '.workflow_runs[].head_branch')
+            while IFS= read -r branch; do
+              if [[ $branch == release/* ]]; then
+                busy_branch=$branch
+                break
+              fi
+            done <<< "$branches"
+          done
+          if [[ -n $busy_branch ]]; then
+            printf 'Release branch %s is busy.\n' "$busy_branch"
+            echo 'idle=false' >> "$GITHUB_OUTPUT"
+          else
+            echo 'No release branch is busy.'
+            echo 'idle=true' >> "$GITHUB_OUTPUT"
+          fi
+
   macos-archive:
+    needs: release-idle
+    if: ${{ !cancelled() && (github.event_name == 'workflow_dispatch' || needs.release-idle.outputs.idle == 'true') }}
     permissions:
       contents: read
       actions: read
@@ -95,6 +125,8 @@ jobs:
   # Full stub-tier E2E from the Linux x64 nextest archive, sharded as at release
   # integration: no workspace tests, perf, live model calls or Canon online Worker.
   linux-archive:
+    needs: release-idle
+    if: ${{ !cancelled() && (github.event_name == 'workflow_dispatch' || needs.release-idle.outputs.idle == 'true') }}
     permissions:
       contents: read
       actions: read
