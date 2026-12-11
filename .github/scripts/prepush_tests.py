@@ -357,11 +357,24 @@ class PremergeChecks(unittest.TestCase):
 
     # test-category: pure-logic
     def test_missing_tools_are_listed_before_any_check(self):
-        paths = ['.github/workflows/rust-quality.yml']
-        which = lambda tool: None if tool in ('cargo-nextest', 'actionlint', 'shellcheck') else '/tools/' + tool
-        with patch.object(premerge.shutil, 'which', which):
-            self.assertEqual(premerge.missing_tools(paths, ['shellcheck', 'linux-archive']),
-                             ['actionlint', 'cargo-nextest', 'shellcheck'])
+        with patch.dict(premerge.os.environ, {'BUTLER_E2E_EMBEDDING_ASSETS': ''}):
+            paths = ['.github/workflows/rust-quality.yml']
+            which = lambda tool: None if tool in ('cargo-nextest', 'actionlint', 'shellcheck') else '/tools/' + tool
+            with patch.object(premerge.shutil, 'which', which):
+                self.assertEqual(premerge.missing_tools(paths, ['shellcheck', 'linux-archive']),
+                                 ['actionlint', 'cargo-nextest', 'shellcheck'])
+
+    # test-category: pure-logic
+    def test_stub_e2e_needs_embedding_assets(self):
+        paths = ['packages/butler-agent/rust/crates/butler-core/src/tool_protocol.rs']
+        with tempfile.TemporaryDirectory() as assets, \
+                patch.object(premerge.shutil, 'which', lambda tool: '/tools/' + tool):
+            with patch.dict(premerge.os.environ, {'BUTLER_E2E_EMBEDDING_ASSETS': assets}):
+                self.assertEqual(premerge.missing_tools(paths, ['linux-archive']), ['BUTLER_E2E_EMBEDDING_ASSETS'])
+                for name in premerge.EMBEDDING_ASSETS:
+                    (Path(assets) / name).parent.mkdir(parents=True, exist_ok=True)
+                    (Path(assets) / name).write_text('x')
+                self.assertEqual(premerge.missing_tools(paths, ['linux-archive']), [])
 
     # test-category: pure-logic
     def test_tool_call_path_adds_stub_e2e(self):

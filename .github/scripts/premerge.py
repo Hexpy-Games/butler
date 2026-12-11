@@ -25,6 +25,7 @@ NEXTEST = ['cargo', 'nextest', '--config-file', str(ROOT / '.config/nextest.toml
 # rust-archive.yml builds PRs with this synthetic ref; it is a fixture, not a product version.
 PR_BUILD = {'GITHUB_REF_NAME': 'v0.1.0-preview.99'}
 E2E_ENV = dict(PR_BUILD, BUTLER_E2E_TIER='stub', BUTLER_E2E_PERF='0', BUTLER_PROMPT_MAIN_RECORD='0')
+EMBEDDING_ASSETS = ('tokenizer.json', 'tokenizer_config.json', 'config.json', 'onnx/model_quantized.onnx')  # butler-e2e fixtures::EMBEDDING_ASSETS
 # Isolated checks get a fresh HOME; keep the browser download in one temp location (ds-site.yml does the same).
 BROWSERS = {'PLAYWRIGHT_BROWSERS_PATH': str(Path(tempfile.gettempdir()) / 'butler-premerge-playwright')}
 SUBPATH = dict(BROWSERS, DS_SITE_BASE='/ds/')
@@ -159,14 +160,17 @@ def job_commands(job, paths):
 def missing_tools(paths, jobs):
     """Every tool the selected checks call, cargo-nextest included, that this host lacks."""
     commands = [command for job in jobs for _, _, command, _ in JOB_COMMANDS[job]]
+    no_assets = False
     if 'linux-archive' in jobs and tool_path(paths):
         commands.append(e2e_command())
+        assets = os.environ.get('BUTLER_E2E_EMBEDDING_ASSETS', '')
+        no_assets = not assets or not all((Path(assets) / name).is_file() for name in EMBEDDING_ASSETS)
     # Repository scripts (a path, not a command name) come with the checkout.
     tools = prepush.required_tools(prepush.selection(paths)).union(
         str(command[0]) for command in commands if '/' not in str(command[0]))
     if any(command[:2] == ['cargo', 'nextest'] for command in commands):
         tools.add('cargo-nextest')
-    return sorted(tool for tool in tools if not shutil.which(tool))
+    return sorted(tool for tool in tools if not shutil.which(tool)) + (['BUTLER_E2E_EMBEDDING_ASSETS'] if no_assets else [])
 
 
 def use_build_config():
