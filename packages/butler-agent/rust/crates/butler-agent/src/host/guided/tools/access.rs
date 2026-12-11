@@ -119,7 +119,7 @@ pub(super) async fn decision_for_kind(
             read_folders: Vec::new(),
         });
     }
-    let (scope, allowed_folders, read_folders) =
+    let (scope, allowed_folders, mut read_folders) =
         if classify || command.is_some() && verdict == RuleVerdict::Allow {
             let mut folders = rules.folders;
             if matches!(
@@ -157,6 +157,9 @@ pub(super) async fn decision_for_kind(
         decision = AccessDecision::Ask(GrantUse::Ignore);
     }
     let unsandboxed = call.name == ToolName::RunCommand && unsandboxed(mode, kind, decision, args);
+    if unsandboxed {
+        read_folders.clear();
+    }
     Ok(ClassifiedAccess {
         decision: if unsandboxed {
             AccessDecision::Ask(GrantUse::Ignore)
@@ -166,11 +169,7 @@ pub(super) async fn decision_for_kind(
         scope,
         unsandboxed,
         allowed_folders,
-        read_folders: if unsandboxed {
-            Vec::new()
-        } else {
-            read_folders
-        },
+        read_folders,
     })
 }
 
