@@ -16,6 +16,7 @@ mod custom_model_errors;
 mod custom_model_images;
 mod default_model;
 mod deliverables;
+mod environment_key_models;
 mod gemini_requests;
 mod hosted_providers;
 mod live_config;
