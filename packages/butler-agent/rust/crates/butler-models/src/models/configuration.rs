@@ -285,15 +285,15 @@ impl ModelConfiguration {
             .chatgpt_api_base_url
             .as_ref()
             .and_then(|value| normalize_hosted_api_base_url(Some(&Value::String(value.clone()))));
-        let mut registered_metadata = registered_hosted_model_metadata(
+        let hosted_metadata = registered_hosted_model_metadata(
             &registered,
             &self.registration_catalog,
             &credential_views,
             &probes,
             codex_url.as_deref(),
         );
-        registered_metadata.extend(external_cli_model_metadata(&self.registration_catalog));
-        registered_metadata.extend(local_metadata.iter().cloned());
+        let registered_metadata =
+            connected_models(hosted_metadata, &local_metadata, &self.registration_catalog);
         let catalog = self.catalog_cache.snapshot(
             &self.catalog,
             ModelCatalogSnapshotInput {
@@ -339,15 +339,15 @@ impl ModelConfiguration {
             .chatgpt_api_base_url
             .as_ref()
             .and_then(|value| normalize_hosted_api_base_url(Some(&Value::String(value.clone()))));
-        let mut registered_metadata = registered_hosted_model_metadata(
+        let hosted_metadata = registered_hosted_model_metadata(
             &registered,
             &self.registration_catalog,
             &[],
             &probes,
             codex_url.as_deref(),
         );
-        registered_metadata.extend(external_cli_model_metadata(&self.registration_catalog));
-        registered_metadata.extend(local_metadata.iter().cloned());
+        let registered_metadata =
+            connected_models(hosted_metadata, &local_metadata, &self.registration_catalog);
         self.catalog_cache.snapshot(
             &self.catalog,
             ModelCatalogSnapshotInput {
@@ -433,6 +433,18 @@ impl ModelConfiguration {
             })?;
         discovery::discover(&client, server_url, platform, api_key.as_deref()).await
     }
+}
+
+fn connected_models(
+    mut hosted: Vec<ModelProviderMetadata>,
+    local: &[ModelProviderMetadata],
+    catalog: &ModelCatalogSnapshot,
+) -> Vec<ModelProviderMetadata> {
+    if !hosted.is_empty() || !local.is_empty() {
+        hosted.extend(external_cli_model_metadata(catalog));
+        hosted.extend_from_slice(local);
+    }
+    hosted
 }
 
 #[cfg(test)]
