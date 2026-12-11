@@ -295,7 +295,9 @@ impl AppModelCatalog {
                 }
             }
         }
-        self.configuration.apply_environment_availability(&mut value).await;
+        self.configuration
+            .apply_environment_availability(&mut value)
+            .await;
         external_cli::apply_external_cli_availability(&mut value).await;
         Ok(value)
     }
