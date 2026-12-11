@@ -59,6 +59,22 @@ class ApprovedTiers(unittest.TestCase):
             self.assertEqual(json.loads(output['artifacts']), [])
 
     # test-category: pure-logic
+    def test_release_push_runs_hosted_vault_coverage(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            env = dict(GITHUB_EVENT_NAME='push', GITHUB_REF='refs/heads/release/0.1.0', GITHUB_REPOSITORY='owner/repo',
+                       GITHUB_RUN_ID='2', GITHUB_OUTPUT=str(Path(temporary) / 'output'),
+                       GITHUB_STEP_SUMMARY=str(Path(temporary) / 'summary'))
+            with patch.dict(os.environ, env), patch.object(changes, 'command', return_value='checkout'), \
+                 patch.object(changes, 'previous', return_value=iter([])), \
+                 patch.object(changes, 'hashes', return_value=dict.fromkeys(changes.GROUPS, 'hash')):
+                changes.select({}, 'windows-preview-smoke.yml')
+            output = dict(line.split('=', 1) for line in (Path(temporary) / 'output').read_text().splitlines())
+            jobs = json.loads(output['jobs'])
+            self.assertEqual(output['tier'], 'integration')
+            self.assertTrue(jobs['hosted-build'])
+            self.assertTrue(jobs['stub'])
+
+    # test-category: pure-logic
     def test_every_pr_shape_selects_only_hosted_fast_lane(self):
         from ci_policy import PR_FAST_JOBS
         shapes = [

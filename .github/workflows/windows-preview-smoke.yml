@@ -308,7 +308,7 @@ jobs:
       actions: read
     needs: changes
     name: Build Windows E2E harness (hosted)
-    if: always() && !cancelled() && needs.changes.result == 'success' && needs.changes.outputs.tier != 'integration' && fromJSON(needs.changes.outputs.jobs)['hosted-build'] && !inputs.native-loop && !inputs.diagnose-powershell
+    if: always() && !cancelled() && needs.changes.result == 'success' && fromJSON(needs.changes.outputs.jobs)['hosted-build'] && !inputs.native-loop && !inputs.diagnose-powershell
     runs-on: windows-latest
     timeout-minutes: 90
     # Downloaded prebuilt ORT objects import the dynamic CRT (/MD); the static
@@ -376,14 +376,20 @@ jobs:
           New-Item -ItemType Directory $env:HOME,$env:BUTLER_DATA | Out-Null
           $env:BUTLER_E2E_BIN = "$env:CARGO_TARGET_DIR/x86_64-pc-windows-msvc/debug/butler-agent.exe"
           $ErrorActionPreference = 'Continue'
-          cargo test --locked --target x86_64-pc-windows-msvc -p butler-platform --test contract secrets
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          # Select butler-e2e too: -p butler-platform alone resolves shared dependencies
+          # (syn, serde, chrono, futures-util, ...) with fewer features and rebuilds the tree.
+          cargo test --locked --target x86_64-pc-windows-msvc -p butler-e2e -p butler-platform --test contract secrets
+          $contractCode = $LASTEXITCODE
           cargo test --locked --target x86_64-pc-windows-msvc -p butler-e2e --no-fail-fast --test 'e2e_*' browser_signin::vault_switch:: -- --test-threads=1
+          $switchCode = $LASTEXITCODE
           $ErrorActionPreference = 'Stop'
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          if ($contractCode -ne 0) { exit $contractCode }
+          if ($switchCode -ne 0) { exit $switchCode }
       - name: Export compiled verification harnesses
+        if: needs.changes.outputs.tier != 'integration'
         run: ../../../deploy/windows-e2e-artifacts.ps1 -Mode Export
       - uses: actions/upload-artifact@v4
+        if: needs.changes.outputs.tier != 'integration'
         with:
           name: windows-e2e
           path: ${{ env.PREVIEW_ROOT }}/artifacts
@@ -752,7 +758,7 @@ jobs:
         uses: ./.github/actions/ci-input-receipt
         with:
           results: ${{ toJSON(needs) }}
-          groups: '{"package": ["build", "stub", "release", "installer", "hosted"]}'
+          groups: '{"package": ["build", "stub", "release", "installer", "hosted", "hosted-build"]}'
           workflow: windows-preview-smoke.yml
   diagnostics:
     if: inputs.diagnose-powershell
