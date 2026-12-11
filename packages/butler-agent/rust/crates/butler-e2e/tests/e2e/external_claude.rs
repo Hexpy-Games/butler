@@ -1,7 +1,7 @@
 //! CLA-01, CLA-02, CLA-03: external Claude CLI runner on Butler's external loop.
 #![allow(clippy::unwrap_used, clippy::expect_used, reason = "E2E assertions")]
 
-use std::time::Duration;
+use std::{path::PathBuf, time::Duration};
 
 use butler_e2e::e2e::{
     HarnessError,
@@ -19,8 +19,8 @@ fn claude_model() -> ModelChoice {
     }
 }
 
-fn fake_claude_bin() -> &'static str {
-    env!("CARGO_BIN_EXE_fake_claude")
+fn fake_claude_bin() -> Result<PathBuf, HarnessError> {
+    butler_e2e::e2e::binary::fixture_binary("fake_claude")
 }
 
 /// CLA-01: read-only tier hides Butler file/command tools, exposes `permission`, denies Bash via hook.
@@ -42,7 +42,7 @@ async fn cla_01_read_only_surface_and_hook_deny() -> Result<(), HarnessError> {
         .to_string(),
     )?;
     let s = setup
-        .env("BUTLER_CLAUDE_BIN", fake_claude_bin())
+        .env("BUTLER_CLAUDE_BIN", fake_claude_bin()?.to_string_lossy())
         .env("FAKE_CLAUDE_SCRIPT", script_path.to_string_lossy())
         .env("FAKE_CLAUDE_LOG", log_path.to_string_lossy())
         .start()
@@ -102,7 +102,7 @@ async fn cla_02_auto_suspend_approve_resume() -> Result<(), HarnessError> {
         .to_string(),
     )?;
     let s = setup
-        .env("BUTLER_CLAUDE_BIN", fake_claude_bin())
+        .env("BUTLER_CLAUDE_BIN", fake_claude_bin()?.to_string_lossy())
         .env("FAKE_CLAUDE_SCRIPT", script_path.to_string_lossy())
         .env("FAKE_CLAUDE_LOG", log_path.to_string_lossy())
         .start()
@@ -149,7 +149,7 @@ async fn cla_03_full_access_read_hook_allow() -> Result<(), HarnessError> {
         .to_string(),
     )?;
     let s = setup
-        .env("BUTLER_CLAUDE_BIN", fake_claude_bin())
+        .env("BUTLER_CLAUDE_BIN", fake_claude_bin()?.to_string_lossy())
         .env("FAKE_CLAUDE_SCRIPT", script_path.to_string_lossy())
         .env("FAKE_CLAUDE_LOG", log_path.to_string_lossy())
         .start()
