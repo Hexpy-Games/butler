@@ -85,8 +85,9 @@ async function openViewer(page: Page, server: NativeAppServerHandle) {
 async function remoteClients(server: NativeAppServerHandle, language: string, adminHeaders: Record<string, string>) {
   await server.api("/settings", { method:"PATCH", headers:adminHeaders, body:JSON.stringify({ security:{ remote_access_enabled:true, allowed_hosts:["butler.example.info"], content_hosts:["outputs.example.info"] } }) });
   const exposure = await server.api<{ lan_urls:string[] }>("/security", { headers:adminHeaders });
-  assert(exposure.lan_urls.length > 0, "LAN fixture binds a real address");
-  const lan = `${exposure.lan_urls[0]}/`;
+  const lanUrl = exposure.lan_urls.find(u => u.startsWith("http://"));
+  assert(lanUrl, "LAN fixture exposes an http:// LAN URL");
+  const lan = `${lanUrl}/`;
   const page = await browser.newPage({ viewport:{ width:390, height:1000 }, reducedMotion:"reduce" });
   try {
     await page.route(`${lan}**`, route=>route.continue({ headers:{ ...route.request().headers(), ...server.authHeaders } }));

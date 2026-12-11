@@ -37,7 +37,7 @@ canvas.addEventListener('pointerdown',event=>{
   if(event.button!==0)return;canvas.setPointerCapture(event.pointerId);
   stroke={tool:paint.tool,color:paint.color,points:[position(event)],released:false};paint.strokes.push(stroke);
 });
-canvas.addEventListener('pointermove',event=>{if(stroke)stroke.points.push(position(event));});
+canvas.addEventListener('pointermove',event=>{if(!stroke)return;const events=event.getCoalescedEvents?.();for(const e of events?.length?events:[event])stroke.points.push(position(e));});
 canvas.addEventListener('pointerup',event=>{
   if(!stroke)return;stroke.points.push(position(event));stroke.released=true;
   const start=stroke.points[0],end=stroke.points.at(-1);ctx.strokeStyle=stroke.color;ctx.lineWidth=3;ctx.beginPath();

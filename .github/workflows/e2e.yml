@@ -44,8 +44,9 @@ jobs:
     runs-on: [self-hosted, Windows, X64, butler-win, butler-win-release]
     timeout-minutes: 150
     environment: live-e2e
+    # One lock for every release-lane job on the shared physical PC (also serializes the live profile).
     concurrency:
-      group: butler-live-e2e-oauth-profile
+      group: butler-owner-pc
       cancel-in-progress: false
     defaults:
       run:

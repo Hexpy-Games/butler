@@ -263,5 +263,30 @@ mod tests {
             raw_budget_assertions(diagnostic_only).unwrap(),
             [] as [(usize, std::string::String); 0]
         );
+        for (source, lines) in [
+            (
+                "fn a() -> &'static str { env!(\"CARGO_BIN_EXE_fake\") }",
+                vec![1],
+            ),
+            (
+                "fn a() { let _ = option_env!(\"CARGO_BIN_EXE_fake\"); }",
+                vec![1],
+            ),
+            (
+                "fn a() { run(format!(\"{}\", std::env!(\"CARGO_BIN_EXE_fake\"))); }",
+                vec![1],
+            ),
+            ("fn a() { env!(\"CARGO_PKG_NAME\"); }", vec![]),
+            (
+                "/// Not `env!(\"CARGO_BIN_EXE_fake\")`.\nfn a() { fixture_binary(\"CARGO_BIN_EXE_fake\"); }",
+                vec![],
+            ),
+        ] {
+            assert_eq!(
+                crate::bin_exe::compile_time_binary_paths(source).unwrap(),
+                lines,
+                "{source}"
+            );
+        }
     }
 }

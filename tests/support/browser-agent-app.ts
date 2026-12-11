@@ -124,8 +124,13 @@ export async function browserAgentApp(evidence: string, stubToolCall: (request: 
         return state.startsWith("ready:");
       }, `button ${name}`);
       await page!.clickText(name, 'button,[role="button"]');
-      // The shown sidebar docks or hides after the click; the shell settles before the next step, as a user would wait.
+      // Wait for the shell to settle before dismissing any peek that remains open.
       if (revealed) await waitBrowser(async () => !["moving", "busy"].includes(await sample(`return document.getAnimations().some(a=>a.playState==='running' && a.timeline instanceof DocumentTimeline && a.effect?.getComputedTiming().iterations!==Infinity) ? "busy" : JSON.stringify(document.querySelector('[data-test-class="app-sidebar"]')?.getBoundingClientRect());`)), "shell settled");
+      if (revealed && await page!.expression(`Boolean(document.querySelector('[data-left-peek="true"]'))`)) {
+        const away = await page!.expression<{ x: number; y: number }>(`(() => { const b = document.querySelector('[data-test-class="app-sidebar"]').getBoundingClientRect(); return { x: b.right + 40, y: b.top + b.height / 2 }; })()`);
+        await page!.movePointer(away.x, away.y);
+        await waitBrowser(() => page!.expression(`!document.querySelector('[data-left-peek="true"]')`), "sidebar peek closed");
+      }
     };
     return { gateway, visionRequests: visionStub?.requests, page, main, detachMain, win, call, shot, click, stop, debug, lastMain: () => lastExpression };
   } catch (error) {
