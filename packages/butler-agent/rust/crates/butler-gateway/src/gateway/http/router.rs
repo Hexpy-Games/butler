@@ -115,14 +115,18 @@ pub(super) fn routes() -> Router<Arc<HttpState>> {
 }
 #[cfg(feature = "test-support")]
 pub(crate) fn templates() -> Vec<&'static str> {
-    table().map(|(path, _)| path).collect()
+    production().map(|(path, _)| path).collect()
+}
+
+fn production() -> impl Iterator<Item = (&'static str, Handler)> {
+    super::routes::ROUTES
+        .iter()
+        .copied()
+        .chain(super::canon_sidebar::ROUTES.iter().copied())
 }
 
 fn table() -> impl Iterator<Item = (&'static str, Handler)> {
-    let routes = super::routes::ROUTES
-        .iter()
-        .copied()
-        .chain(super::canon_sidebar::ROUTES.iter().copied());
+    let routes = production();
     #[cfg(feature = "e2e-fixtures")]
     let routes = routes.chain(FIXTURE_ROUTES.iter().copied());
     routes
