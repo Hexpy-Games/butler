@@ -243,6 +243,7 @@ class PrepushGitChecks(unittest.TestCase):
                              side_effect=lambda *a: premerge.prepush.MISSING_TOOLS.add('cargo-nextest') or 0), \
                 patch.object(premerge.prepush, 'run', return_value=True), \
                 patch.object(premerge, 'selected_jobs', return_value=[]), \
+                contextlib.redirect_stdout(io.StringIO()), \
                 contextlib.redirect_stderr(io.StringIO()) as errors:
             self.assertEqual(premerge.main(['--hook']), 1)
         self.assertIn('missing cargo-nextest', errors.getvalue())

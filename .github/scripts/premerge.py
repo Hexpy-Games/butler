@@ -3,11 +3,15 @@
 
 Runs prepush, DS approval over the merged range, and the tests and stub E2E that
 PR CI selects for the changed paths (ci-changes.py categories + ci_policy.rust_jobs).
-A pass is recorded per (target tree, merged tree) in the Git common directory.
+A pass is recorded per (target tree, merged tree) and per change, in the Git common directory.
 """
 import argparse
+import hashlib
 import importlib.util
+import json
+import os
 from pathlib import Path
+import shlex
 import shutil
 import subprocess
 import sys
@@ -26,6 +30,13 @@ BROWSERS = {'PLAYWRIGHT_BROWSERS_PATH': str(Path(tempfile.gettempdir()) / 'butle
 SUBPATH = dict(BROWSERS, DS_SITE_BASE='/ds/')
 UI = 'packages/butler-app/client/ui'
 MOBILE = ROOT / 'packages/butler-mobile'
+# Check definitions and repo scripts: a change to them, in this merge or on incoming main, never reuses a pass.
+CHECK_INPUTS = ('.github/', '.githooks/', '.config/', 'scripts/')
+E2E_PACKAGE = 'butler-e2e'
+# rust-archive.yml "Run PR workspace smoke in the build VM" flags, for the changed packages only
+# (job_commands adds `-p`). A selected package may have no tests, so none is not a failure.
+PACKAGE_TEST_ARGS = ['--all-targets', '--locked', '-E', f'not package(={E2E_PACKAGE})',
+                     '--no-fail-fast', '--retries', '2', '--no-tests=warn']
 # Local form of each PR fast job that prepush does not cover; the CI file is named per job.
 JOB_COMMANDS = {
     'ci-invariants': [  # rust-quality.yml ci-invariants
@@ -35,8 +46,7 @@ JOB_COMMANDS = {
                                                     for p in (ROOT / 'deploy/macos').glob('*.sh'))], None),
         ('macOS policy selftest', ROOT, ['deploy/macos/policy-selftest.sh'], None)],
     'linux-archive': [  # rust-archive.yml "Run PR workspace smoke in the build VM"
-        ('workspace tests', RUST, NEXTEST + ['--workspace', '--all-targets', '--locked',
-                                             '-E', 'not package(=butler-e2e)', '--no-fail-fast', '--retries', '2'], PR_BUILD)],
+        ('package tests', RUST, NEXTEST + PACKAGE_TEST_ARGS, PR_BUILD)],
     'windows-smoke': [  # windows-preview-smoke.yml "Platform and portable crate tests"
         ('Windows crate tests', RUST, ['cargo', 'test', '--locked', '--target', prepush.WINDOWS,
                                       '-p', 'butler-platform', '-p', 'butler-core', '-p', 'butler-models'], None)],
@@ -112,6 +122,40 @@ def e2e_command():
                       '-E', expression]
 
 
+def package_dirs():
+    """Workspace package directory (repository-relative) -> package name, from cargo metadata."""
+    metadata = json.loads(subprocess.check_output(
+        ['cargo', 'metadata', '--format-version', '1', '--no-deps', '--locked'], cwd=RUST))
+    root = ROOT.resolve()
+    return {Path(package['manifest_path']).resolve().parent.relative_to(root).as_posix(): package['name']
+            for package in metadata['packages']}
+
+
+def test_packages(paths):
+    """Packages whose directory holds a changed path or whose sources read it (include!, build.rs).
+
+    CI's PR filter leaves butler-e2e out; its tool-call path set runs as the stub E2E.
+    """
+    import ci_rust_inputs
+    dirs = package_dirs()
+    packages = {name for path in paths for crate, name in dirs.items()
+                if path.startswith(crate + '/') or ci_rust_inputs.consumes(path, ROOT, (crate,))}
+    return sorted(packages - {E2E_PACKAGE})
+
+
+def job_commands(job, paths):
+    """JOB_COMMANDS[job]; linux-archive tests only the changed packages."""
+    if job != 'linux-archive':
+        return JOB_COMMANDS[job]
+    packages = test_packages(paths)
+    if not packages:
+        print('premerge: no package tests (no workspace package changed); main CI runs the workspace '
+              'tests', flush=True)
+        return []
+    selected = [arg for name in packages for arg in ('-p', name)]
+    return [('package tests', RUST, NEXTEST + selected + PACKAGE_TEST_ARGS, PR_BUILD)]
+
+
 def missing_tools(paths, jobs):
     """Every tool the selected checks call, cargo-nextest included, that this host lacks."""
     commands = [command for job in jobs for _, _, command, _ in JOB_COMMANDS[job]]
@@ -125,6 +169,23 @@ def missing_tools(paths, jobs):
     return sorted(tool for tool in tools if not shutil.which(tool))
 
 
+def use_build_config():
+    """CI's -j 8; BUTLER_PREMERGE_TARGET as CARGO_TARGET_DIR; inputs newer than a shared target's units."""
+    os.environ['CARGO_BUILD_JOBS'] = '8'  # rust-archive.yml: cargo build -j 8
+    if os.environ.get('BUTLER_PREMERGE_TARGET'):
+        os.environ['CARGO_TARGET_DIR'] = os.environ['BUTLER_PREMERGE_TARGET']
+    if not os.environ.get('CARGO_TARGET_DIR'):
+        return
+    # Another worktree may have built newer units there since these files were checked out.
+    import ci_rust_inputs
+    root = prepush.ROOT
+    names = prepush.output('git', 'ls-files', '-z', '--', 'packages/butler-agent/rust',
+                           *sorted(ci_rust_inputs.external_inputs(str(root)))).split('\0')
+    now = time.time()
+    for name in filter(None, names):
+        os.utime(root / name, (now, now))
+
+
 def tree(rev):
     return prepush.output('git', 'rev-parse', rev + '^{tree}')
 
@@ -132,6 +193,47 @@ def tree(rev):
 def stamp_path(base, tip):
     common = Path(prepush.output('git', 'rev-parse', '--path-format=absolute', '--git-common-dir'))
     return common / 'premerge' / f'{tree(base)}-{tree(tip)}'
+
+
+def change_id(base, tip):
+    """What the merge changes: each changed path with its old and new blob and mode."""
+    raw = prepush.output('git', 'diff', '--raw', '--no-renames', '--no-abbrev', '-z', base, tip)
+    return hashlib.sha256(raw.encode()).hexdigest()
+
+
+def record_path(base, tip):
+    return stamp_path(base, tip).parent / f'change-{change_id(base, tip)}.json'
+
+
+def categories(paths):
+    """ci-changes.py PR categories of these paths, sorted."""
+    changes = ci_changes()
+    return sorted(set().union(*(changes.categories(path, 'pull_request') for path in paths)))
+
+
+def reusable(record, branch, paths, incoming):
+    """A pass of this same change on an older base still holds for branch."""
+    selected = categories(paths)
+    return (record.get('branch') == branch and record.get('categories') == selected
+            and not any(path.startswith(CHECK_INPUTS) for path in [*paths, *incoming])
+            and not set(selected) & set(categories(incoming)))
+
+
+def reused(base, tip, branch, paths):
+    """Whether a recorded pass of this change on an ancestor of base can stand."""
+    try:
+        record = json.loads(record_path(base, tip).read_text())
+        old = record['base']
+        if prepush.git_optional('merge-base', '--is-ancestor', old, base) is None:
+            return False
+        _, incoming = prepush.changed_paths(old, base)
+        if not reusable(record, branch, paths, incoming):
+            return False
+    except (OSError, ValueError, KeyError, TypeError, AttributeError, subprocess.CalledProcessError):
+        return False
+    print(f'premerge: PASS (same change passed on {old[:12]}; {len(incoming)} incoming paths touch '
+          f'none of: {", ".join(record["categories"]) or "no CI categories"})', flush=True)
+    return True
 
 
 def check_target(base, tip, branch):
@@ -148,8 +250,12 @@ def check_target(base, tip, branch):
     if stamp.exists():
         print(f'premerge: PASS (already passed for this content: {stamp.name})', flush=True)
         return 0
-    started = time.monotonic()
     _, paths = prepush.changed_paths(base, tip)
+    if reused(base, tip, branch, paths):
+        # Commit messages change on a re-merge; the DS approval trailer is checked again.
+        return 0 if prepush.run('ds-approval', ['python3', '.github/scripts/ds-approval.py',
+                                                '--range', f'{base}..{tip}']) else 1
+    started = time.monotonic()
     jobs = selected_jobs(paths)
     print(f'premerge: selected {", ".join(jobs) or "no test jobs"}', flush=True)
     missing = missing_tools(paths, jobs)
@@ -157,12 +263,19 @@ def check_target(base, tip, branch):
         print(f'premerge: FAIL: missing {", ".join(missing)}; a merge into {branch} runs every '
               'selected check: install them or merge on a host that has them', file=sys.stderr)
         return 1
+    lock = shlex.split(os.environ.get('BUTLER_PREMERGE_LOCK', ''))
+    if lock:
+        # One lock around every check, so no other premerge builds in the target meanwhile.
+        print(f'premerge: waiting for {shlex.join(lock)}', flush=True)
+        return subprocess.call([*lock, sys.executable, str(Path(__file__).resolve()),
+                                '--check', base, tip, branch], env={**os.environ, 'BUTLER_PREMERGE_LOCK': ''})
+    use_build_config()
     prepush.MISSING_TOOLS.clear()
     success = prepush.check_range(base, tip, branch) == 0
     success = prepush.run('ds-approval', ['python3', '.github/scripts/ds-approval.py',
                                           '--range', f'{base}..{tip}']) and success
     for job in jobs:
-        for label, cwd, command, env in JOB_COMMANDS[job]:
+        for label, cwd, command, env in job_commands(job, paths):
             success = prepush.run(label, command, cwd, env) and success
     if 'linux-archive' in jobs and tool_path(paths):
         success = prepush.run('tool-call path stub E2E', e2e_command(), RUST, E2E_ENV) and success
@@ -173,6 +286,8 @@ def check_target(base, tip, branch):
     if success:
         stamp.parent.mkdir(exist_ok=True)
         stamp.write_text(tip + '\n')
+        record_path(base, tip).write_text(json.dumps(
+            {'branch': branch, 'base': base, 'categories': categories(paths)}) + '\n')
     print(f'premerge: {"PASS" if success else "FAIL"} in {time.monotonic() - started:.2f}s', flush=True)
     return 0 if success else 1
 
@@ -181,9 +296,12 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--hook', action='store_true', help='read pre-push ref updates from stdin')
     parser.add_argument('--target', default='main', help='main or release/<v> (without --hook)')
+    parser.add_argument('--check', nargs=3, metavar=('BASE', 'TIP', 'BRANCH'), help=argparse.SUPPRESS)
     parser.add_argument('remote', nargs='?', default='origin')
     parser.add_argument('remote_url', nargs='?')
     args = parser.parse_args(sys.argv[1:] if argv is None else argv)
+    if args.check:
+        return check_target(*args.check)
     if args.hook:
         ranges = prepush.push_ranges(sys.stdin, args.remote)
         if not ranges:
