@@ -72,7 +72,11 @@ async fn run(
     let mut resolved = input["resolved_steps"].as_array().into_iter().flatten();
     let form_post = client.approval_handoff && resolved.any(|step| step["form_post"] == true);
     if client.approval_handoff && needs_approval(owner, &input, form_post) {
-        let reason = form_post.then_some("submit").unwrap_or("approval_required");
+        let reason = if form_post {
+            "submit"
+        } else {
+            "approval_required"
+        };
         return encoded(&handoff(&args, reason));
     }
     let (approval, allow_scope) =
