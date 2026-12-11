@@ -205,8 +205,14 @@ def report(repository, run):
     if existing is None:
         existing = next((i for i in bot_issues(repository, state) if same_failure(i)), None)
     if existing:
+        if base == SCHEDULED:
+            body = existing.get('body') or ''
+            current = re.search(pattern, body, re.S)
+            if (not re.search(rf'<!-- main-ci-range:(?:{SCHEDULED}|unavailable):', body)
+                    and not (current and PASSED in current[0])):
+                return
         apply(f'repos/{repository}/issues/{existing["number"]}', put_section,
-              lambda _: {} if base == SCHEDULED else dict(title=title, state='open'))
+              lambda _: dict(state='open') if base == SCHEDULED else dict(title=title, state='open'))
     else:
         api(f'repos/{repository}/issues', 'POST', dict(title=title, body=put_section(marker)))
 
