@@ -13,13 +13,13 @@ Cargo targets, ORT, Bun, npm and NuGet caches live under
 Targets are separated by workflow, ref and compiler/build identity; checkout
 cleanup cannot remove them. Matching targets restore validated source mtimes
 without downloading or replacing compiled outputs. Only job profiles are temporary.
-Both `release-runner` and `shared-runner` can build concurrently. Cargo's shared download cache
+Both lanes are one physical PC. Release-lane jobs (release `stub`, `build`, `e2e-live`) share the job concurrency group `butler-owner-pc` and never overlap; PR/main `stub` jobs keep a per-ref group. Cargo's shared download cache
 uses its own locks; installed Rust toolchains are read without updating them.
 The pinned ORT recipe verifies archive and output hashes before reuse.
 The compiler wrapper is cleared to avoid a shared sccache daemon/port.
 Cleanup removes only the job's GUID profile under `RUNNER_TEMP` and checks the
 user's protocol key unchanged; it never deletes another job's target cache.
-Workflow concurrency groups coalesce runs by ref, not by machine ownership.
+Workflow concurrency groups coalesce runs by ref; only `butler-owner-pc` spans refs.
 Installer and Task Scheduler smokes remain on disposable hosted runners;
 Squirrel resolves Windows known folders, so changing LOCALAPPDATA alone would
 not protect the user's real install on a self-hosted runner.

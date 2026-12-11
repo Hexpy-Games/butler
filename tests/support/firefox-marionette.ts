@@ -88,10 +88,17 @@ export class Marionette {
     await this.send("WebDriver:ReleaseActions", {});
   }
 
+  /** PNG of the content viewport, base64. */
+  async screenshot(): Promise<string> {
+    await this.use("content");
+    return (await this.send<{ value: string }>("WebDriver:TakeScreenshot", { full: false, hash: false })).value;
+  }
+
   close(): void { this.socket?.destroy(); }
 }
 
-export type MarionetteFirefox = { marionette: Marionette; version: string; close(): Promise<void> };
+/** `log`: the started Firefox's stdout/stderr file (null when attached); read it before close(), which removes the profile. */
+export type MarionetteFirefox = { marionette: Marionette; version: string; log: string | null; close(): Promise<void> };
 
 /**
  * Starts Firefox with Marionette: `BUTLER_SMOKE_FIREFOX` (a Firefox executable) or
@@ -137,6 +144,7 @@ export async function launchMarionetteFirefox(): Promise<MarionetteFirefox> {
     return {
       marionette,
       version: session.capabilities.browserVersion,
+      log: owned?.log ?? null,
       async close() {
         if (owned) await marionette.send("Marionette:Quit", { flags: ["eForceQuit"] }).catch(() => undefined);
         else await marionette.send("WebDriver:DeleteSession").catch(() => undefined);

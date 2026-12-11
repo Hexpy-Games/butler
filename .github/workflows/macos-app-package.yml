@@ -271,6 +271,14 @@ jobs:
             printf '  %s\n' "${failed[@]}"
             exit 1
           fi
+      - name: Upload App layout smoke failure evidence
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: app-layout-smoke-failures
+          path: .tmp/app-composer-ime-smoke/
+          if-no-files-found: ignore
+          retention-days: 14
       - name: Update the published baseline through Settings to the published candidate
         if: ${{ !cancelled() && steps.ui.outcome == 'success' && inputs.baseline-tag != '' }}
         env:

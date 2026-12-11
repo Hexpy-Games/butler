@@ -48,10 +48,14 @@ jobs:
       contents: read
       actions: read
       packages: write
-    needs: changes
+    needs: [changes, stub]
     name: Build unsigned Windows preview
     if: always() && !cancelled() && needs.changes.result == 'success' && ((needs.changes.outputs.tier == 'integration' && fromJSON(needs.changes.outputs.jobs)['build']) || (needs.changes.outputs.tier != 'integration' && fromJSON(needs.changes.outputs.jobs)['build'] && !inputs.native-loop && !inputs.diagnose-powershell && github.event_name != 'pull_request'))
     runs-on: [self-hosted, butler-win, butler-win-release]
+    # Both Windows runners are one physical PC: release-lane jobs never overlap.
+    concurrency:
+      group: butler-owner-pc
+      cancel-in-progress: false
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
@@ -69,6 +73,11 @@ jobs:
     name: Platform contracts and debug stub chat
     if: always() && !cancelled() && needs.changes.result == 'success' && ((needs.changes.outputs.tier == 'integration' && fromJSON(needs.changes.outputs.jobs)['stub']) || (needs.changes.outputs.tier != 'integration' && (fromJSON(needs.changes.outputs.jobs)['stub'] && !inputs.diagnose-powershell && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository))))
     runs-on: [self-hosted, butler-win, "${{ (startsWith(github.ref, 'refs/heads/release/') || startsWith(github.ref, 'refs/tags/')) && 'butler-win-release' || 'butler-win-shared' }}"]
+    # Release refs share the one-PC lock; PR/main runs keep a per-ref group so a
+    # burst of them can never replace (cancel) a pending release job.
+    concurrency:
+      group: ${{ (startsWith(github.ref, 'refs/heads/release/') || startsWith(github.ref, 'refs/tags/')) && 'butler-owner-pc' || format('windows-stub-{0}', github.ref) }}
+      cancel-in-progress: false
     timeout-minutes: 90
     env:
       BUTLER_E2E_TIER: stub

@@ -3,10 +3,13 @@
 // (an outside text change commits the composition), so any composer write during
 // composition splits syllables exactly as users see it. Chromium uses CDP IME input.
 import { strict as assert } from "node:assert";
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { webkit, type CDPSession, type Page } from "playwright";
+import { CRASH_LOG_KEY } from "../../packages/butler-app/client/electron/ui-crash-log.mjs";
 import { createNativeAppServer, type NativeAppServerHandle } from "../support/native-app-server.ts";
 import { launchSmokeBrowser } from "../support/smoke-browser.ts";
-import { launchMarionetteFirefox, type Marionette } from "../support/firefox-marionette.ts";
+import { launchMarionetteFirefox, type Marionette, type MarionetteFirefox } from "../support/firefox-marionette.ts";
 import { composeLikeWebKit, hangulAutomaton, hangulKeys, installFirefoxIme } from "../support/hangul-ime.ts";
 
 type Driver = {
@@ -325,6 +328,36 @@ async function runChromium(server: NativeAppServerHandle): Promise<void> {
   } finally { await browser.close(); }
 }
 
+// Firefox failure evidence: the composer intermittently never mounts (cause not yet shown).
+const FIREFOX_EVIDENCE = join(process.cwd(), ".tmp", "app-composer-ime-smoke");
+const PAGE_EVIDENCE = `
+const root = document.getElementById("root"); const card = document.querySelector('[data-test-class="composer-card"]');
+return { href: location.href, title: document.title, readyState: document.readyState,
+  rootChildren: root ? [...root.children].map(child => child.getAttribute("data-test-class")) : null,
+  appBoot: !!document.querySelector('[data-test-class="app-boot"]'),
+  composerCard: !!card,
+  composerCrashFallback: !!card && !card.querySelector('[contenteditable], [data-slot="composer-compact-preview"]'),
+  body: document.body ? document.body.innerText.slice(0, 600) : null,
+  crashLog: localStorage.getItem(arguments[0]) };`;
+
+/** Bounded, so a hung page still leaves the evidence that could be read. */
+const bounded = <T>(work: Promise<T>): Promise<{ value: T } | { error: string }> => Promise.race([
+  work.then((value) => ({ value }), (error) => ({ error: String(error) })),
+  sleep(10_000).then(() => ({ error: "no answer within 10 s" })),
+]);
+
+async function keepFirefoxEvidence(firefox: MarionetteFirefox, server: NativeAppServerHandle): Promise<void> {
+  rmSync(FIREFOX_EVIDENCE, { recursive: true, force: true });
+  mkdirSync(FIREFOX_EVIDENCE, { recursive: true });
+  const page = await bounded(firefox.marionette.run("content", PAGE_EVIDENCE, [CRASH_LOG_KEY]));
+  const screenshot = await bounded(firefox.marionette.screenshot());
+  if ("value" in screenshot) writeFileSync(join(FIREFOX_EVIDENCE, "firefox.png"), Buffer.from(screenshot.value, "base64"));
+  const log = firefox.log && existsSync(firefox.log) ? readFileSync(firefox.log, "utf8").slice(-3000) : null;
+  writeFileSync(join(FIREFOX_EVIDENCE, "firefox-failure.json"), JSON.stringify({
+    firefox: firefox.version, page, screenshot: "value" in screenshot ? "firefox.png" : screenshot.error,
+    agent: server.diagnostics().slice(-2000), firefoxLog: log }, null, 2));
+}
+
 async function runFirefox(server: NativeAppServerHandle): Promise<void> {
   const firefox = await launchMarionetteFirefox();
   try {
@@ -338,6 +371,9 @@ async function runFirefox(server: NativeAppServerHandle): Promise<void> {
       click: (x, y) => marionette.click(x, y),
       press: ime.press, commit: ime.commit, type: ime.type, clear: ime.clear, enter: ime.enter, undo: ime.undo, external: ime.external,
     }, server);
+  } catch (error) {
+    await keepFirefoxEvidence(firefox, server);
+    throw error;
   } finally { await firefox.close(); }
 }
 

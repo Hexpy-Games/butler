@@ -28,8 +28,9 @@ try {
   const module = `process.getBuiltinModule('module').createRequire(${JSON.stringify(resolve("packages/butler-app/client/electron/package.json"))})`;
   const electron = `${module}('electron')`;
   await shellReady(a, "ko");
-  const display = await a.main<{ bounds:{ x:number;y:number;width:number;height:number };scaleFactor:number }>(`${electron}.screen.getPrimaryDisplay()`);
-  await a.main(`${a.win}.setPosition(${display.bounds.x+Math.round((display.bounds.width-1440)/2)},${display.bounds.y+Math.round((display.bounds.height-900)/2)})`);
+  const display = await a.main<{ workArea:{ x:number;y:number;width:number;height:number };scaleFactor:number }>(`${electron}.screen.getPrimaryDisplay()`);
+  const area = display.workArea, width = Math.min(1440, area.width), height = Math.min(900, area.height);
+  await a.main(`${a.win}.setBounds(${JSON.stringify({ x:area.x+Math.round((area.width-width)/2), y:area.y+Math.round((area.height-height)/2), width, height })})`);
   await a.main(`(()=>{const e=${electron};globalThis.externalLinks=[];e.shell.openExternal=async url=>{globalThis.externalLinks.push(url)};globalThis.linkMenus=[];
     const build=e.Menu.buildFromTemplate;e.Menu.buildFromTemplate=function(items){const menu=build.call(this,items);globalThis.linkMenus.push(menu);return menu};})()`);
   const name = await a.main<string>(`${module}(${JSON.stringify(resolve("packages/butler-app/client/electron/butler-platform/default-browser.mjs"))}).defaultBrowserName('ko')`);
@@ -75,6 +76,12 @@ try {
     assert.ok(measured, "link remains hit-testable before input");
     return measured.point;
   }
+  async function assertOnScreen(click: { x:number;y:number }) {
+    const window = await a.main<{ x:number;y:number }>(`${a.win}.getBounds()`);
+    const point = { x:window.x+click.x, y:window.y+click.y };
+    assert.ok(point.x >= area.x && point.y >= area.y && point.x < area.x+area.width && point.y < area.y+area.height,
+      `click off-screen: ${JSON.stringify({ point, workArea:area })}`);
+  }
   async function menu(context: "app" | "page", theme: "light" | "dark", zoom = 1, edge = false) {
     const suffix = zoom === 1 && !edge ? "" : `-${edge ? "edge" : "zoom"}`;
     await a.main(`${electron}.app.focus({steal:true});${a.win}.show();${a.win}.focus();${a.win}.moveTop();${electron}.nativeTheme.themeSource=${JSON.stringify(theme)};globalThis.linkMenus=[]`);
@@ -88,6 +95,7 @@ try {
       if (edge) await a.page.expression(`Object.assign(document.querySelector(${JSON.stringify(chatLink)}).style,{position:'fixed',right:'16px',bottom:'16px',zIndex:'9999'})`);
       const point = await linkPoint(context, chatLink);
       click = { x:point.x*zoom, y:point.y*zoom };
+      await assertOnScreen(click);
       // CDP input uses page CSS pixels; native menu geometry uses window DIPs.
       await a.page.rightClick(point.x, point.y);
     } else {
@@ -99,6 +107,7 @@ try {
       const point = await linkPoint(context, "#plain");
       const offset = await a.main<{ x:number;y:number }>(`globalThis.browserAgentSubject.tabs.get(${JSON.stringify(tab)}).view.getBounds()`);
       click = { x:offset.x+point.x*zoom, y:offset.y+point.y*zoom };
+      await assertOnScreen(click);
       // Reuse the App's attached CDP debugger instead of competing for a second session.
       await a.main(`(()=>{const c=${contents};if(!c.debugger.isAttached())c.debugger.attach('1.3');
         globalThis.linkInputError=null;

@@ -246,6 +246,14 @@ class ApprovedTiers(unittest.TestCase):
         from prepush_tests import prepush
         quality = (ROOT.parent / 'workflows/rust-quality.yml').read_text()
         self.assertIn('"$lint_dir/actionlint" ' + ' '.join(prepush.ACTIONLINT_ARGS) + '\n', quality)
+        # yw-pc and yw-pc-2 are one physical PC: release-lane jobs share one lock.
+        lanes = "(startsWith(github.ref, 'refs/heads/release/') || startsWith(github.ref, 'refs/tags/'))"
+        owner = 'group: butler-owner-pc'
+        locks = {('e2e.yml', 'e2e-live'): owner, ('windows-preview-smoke.yml', 'build'): owner,
+                 ('windows-preview-smoke.yml', 'stub'): "group: ${{ " + lanes + " && 'butler-owner-pc' || format('windows-stub-{0}', github.ref) }}"}
+        for (name, job), group in locks.items():
+            block = jobs((ROOT.parent / 'workflows' / name).read_text())[job]
+            self.assertIn(f'    concurrency:\n      {group}\n      cancel-in-progress: false\n', block, (name, job))
 
     # test-category: pure-logic
     def test_pr_packaging_covers_invoked_packagers(self):
