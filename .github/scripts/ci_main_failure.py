@@ -9,6 +9,9 @@ import time
 BOT = 'github-actions[bot]'
 PASSED = '<!-- passed -->'
 SECTION = r'(<!-- workflow:(\d+) -->)(.*?)(<!-- /workflow:\2 -->)'
+EVENTS = ('push', 'schedule')
+# A scheduled run tests main's head, not a merge range: no baseline, no revert.
+SCHEDULED = 'scheduled'
 
 
 def git(*args):
@@ -35,7 +38,7 @@ def pages(path):
 
 def trusted(run, repository):
     return (run.get('name') != 'Main CI failure follow-up'
-            and run.get('event') == 'push' and run.get('head_branch') == 'main'
+            and run.get('event') in EVENTS and run.get('head_branch') == 'main'
             and run.get('repository', {}).get('full_name', repository) == repository
             and run.get('head_repository', {}).get('full_name') == repository)
 
@@ -115,15 +118,21 @@ def only_missing_runners(run, jobs):
 
 
 def issue_body(run, base, commits, merges, jobs, marker):
-    lines = [marker, f'[{run["name"]} failed]({run["html_url"]})',
-             f'Workflow green baseline: `{base}` → `{run["head_sha"]}`', '', 'First-parent commits:']
-    lines += [f'- `{sha}`' for sha in commits]
+    lines = [marker, f'[{run["name"]} failed]({run["html_url"]})']
+    if base == SCHEDULED:
+        lines.append(f'Scheduled run on main at `{run["head_sha"]}`')
+    else:
+        lines += [f'Workflow green baseline: `{base}` → `{run["head_sha"]}`', '', 'First-parent commits:']
+        lines += [f'- `{sha}`' for sha in commits]
     lines += ['', 'Failing jobs:'] + [f'- [{j["name"]}]({j["html_url"]})' for j in jobs if j['conclusion'] == 'failure']
     missing = [job for job in jobs if unacquired(job)]
     if missing:
         lines += ['', 'Jobs no runner was assigned to:'] + [f'- [{j["name"]}]({j["html_url"]})' for j in missing]
     if only_missing_runners(run, jobs):
         return '\n'.join(lines + ['', 'No runner was assigned, and every failed job depends on those jobs; no revert is proposed.'])
+    if base == SCHEDULED:
+        return '\n'.join(lines + ['', 'A scheduled run tests the main head, not one merge; no revert is proposed. '
+                                      'Find the cause in the failing jobs.'])
     if base == 'unavailable':
         lines += ['', 'No proven green baseline is available; no revert is proposed.']
     lines += ['', 'Confirm the cause before reverting; no automatic merge.', '```sh']
@@ -155,10 +164,13 @@ def report(repository, run):
     retried = rerun_unacquired(repository, run, jobs)
     if retried:
         return report(repository, retried)
-    try:
-        base, commits = failure_range(repository, run)
-    except ValueError:
-        base, commits = 'unavailable', []
+    if run['event'] == 'schedule':
+        base, commits = SCHEDULED, []
+    else:
+        try:
+            base, commits = failure_range(repository, run)
+        except ValueError:
+            base, commits = 'unavailable', []
     merges = range_merges(commits)
     # One issue per green baseline (per workflow when there is none): later
     # failing pushes and other workflows failing since that baseline update
@@ -180,10 +192,15 @@ def report(repository, run):
         # An issue closed as not planned stays closed; a new failure gets a new issue.
         if family not in body or issue.get('state_reason') == 'not_planned':
             return False
+        # A scheduled failure reuses only its workflow's open issue; once a passing
+        # run closed it, a later failure is new evidence and gets a new issue.
+        if base == SCHEDULED:
+            return start in body and issue.get('state') == 'open'
         # Without a green baseline there is no shared range: one issue per workflow.
         return base != 'unavailable' or start in body
 
-    title = f'Main CI failure: {base[:8]}..{run["head_sha"][:8]}'
+    title = (f'Main CI failure: scheduled {run["name"]} at {run["head_sha"][:8]}' if base == SCHEDULED
+             else f'Main CI failure: {base[:8]}..{run["head_sha"][:8]}')
     # Query the baseline at the mutation boundary, after range discovery.
     existing = next((i for i in bot_issues(repository, 'all') if same_failure(i)), None)
     if existing is None:
