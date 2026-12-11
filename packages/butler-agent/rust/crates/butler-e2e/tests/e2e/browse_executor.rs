@@ -355,3 +355,51 @@ async fn executor_hands_off_payment_even_with_a_standing_merchant_permission()
     let _ = host.await;
     s.finish().await
 }
+
+#[tokio::test]
+async fn executor_form_post_order_waits_for_approval() -> Result<(), HarnessError> {
+    butler_e2e::gate!();
+    let mut cassette = stub::payment_cassette()?;
+    cassette.exchanges[0].response = stub::response(&[stub::call(
+        "browse",
+        &json!({"goal":"Review order","url":"https://store.example/order"}),
+        "payment",
+    )]);
+    cassette.exchanges[2].response = stub::response(&[stub::call(
+        "browser_act",
+        &json!({"tab":"order","observation":"order-o1","steps":stub::commit()}),
+        "submit",
+    )]);
+    let s = Setup::new("BROWSE-CHECKOUT-SUBMIT")?
+        .stub_cassette(cassette)
+        .access(Access::AskExceptReads)
+        .start()
+        .await?;
+    s.patch_settings(json!({"browser":{"browsing_agent":"auto"}}), "browse model")
+        .await?;
+    let (host, actions) = host::start(&s).await?;
+    let id = s.gw.say_turn("general", "Inspect checkout").await?;
+    let turn =
+        s.gw.wait_turn(
+            "general",
+            &id,
+            &["waiting_for_form", "delivered", "failed"],
+            Duration::from_secs(30),
+        )
+        .await?;
+    assert_eq!(turn["state"], "waiting_for_form", "{turn}");
+    let requests = s.provider()?.requests();
+    let results = outputs(requests.last().unwrap());
+    let result = &results.last().unwrap().0["output"];
+    assert_eq!(result["status"], "needs_approval", "{result}");
+    assert_eq!(result["reason"], "submit");
+    let cards = s.gw.approval_requests("general").await?;
+    assert_eq!(cards.len(), 1, "{cards:?}");
+    let operation = &cards[0]["approval"]["operation"];
+    assert_eq!(operation["tool"], "browser_act");
+    assert_eq!(operation["browser_steps"][0]["name"], "Order");
+    assert_eq!(actions.load(std::sync::atomic::Ordering::SeqCst), 0);
+    host.abort();
+    let _ = host.await;
+    s.finish().await
+}
