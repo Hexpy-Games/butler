@@ -166,7 +166,11 @@ pub(super) async fn decision_for_kind(
         scope,
         unsandboxed,
         allowed_folders,
-        read_folders,
+        read_folders: if unsandboxed {
+            Vec::new()
+        } else {
+            read_folders
+        },
     })
 }
 
@@ -308,7 +312,7 @@ fn classify_call(
             return TargetScope::Outside;
         };
         let cwd = root.join(cwd);
-        let targets = command_targets(command, &cwd);
+        let targets = command_targets(command, &cwd, container);
         command_target_scope(
             roots,
             &cwd,
@@ -340,7 +344,7 @@ fn call_read_grant_folders(
             return Vec::new();
         };
         let cwd = root.join(cwd);
-        let targets = command_targets(command, &cwd);
+        let targets = command_targets(command, &cwd, container);
         read_grant_folders(
             roots,
             folders,
@@ -354,23 +358,28 @@ fn call_read_grant_folders(
     }
 }
 
-fn command_targets(command: &str, cwd: &Path) -> Vec<String> {
+fn command_targets(command: &str, cwd: &Path, container: bool) -> Vec<String> {
     use butler_platform::command_sandbox::{normalize_path_token, path_script, path_tokens};
 
+    let words = butler_turn::btcc::command_segments(path_script(command))
+        .into_iter()
+        .flatten()
+        .flatten()
+        .filter(|word| !word.text.starts_with('-'))
+        .map(|word| normalize_path_token(&word.text));
     let mut targets = vec![cwd.to_string_lossy().into_owned()];
     targets.extend(
         path_tokens(command)
             .into_iter()
             .filter(|token| !token.starts_with('-'))
-            .map(normalize_path_token),
-    );
-    targets.extend(
-        butler_turn::btcc::command_segments(path_script(command))
-            .into_iter()
-            .flatten()
-            .flatten()
-            .filter(|word| !word.text.starts_with('-'))
-            .map(|word| normalize_path_token(&word.text)),
+            .map(normalize_path_token)
+            .chain(words)
+            .filter(|word| {
+                !container
+                    || (!command_scope_unresolved(word)
+                        && butler_platform::tool_paths::resolve(cwd, word)
+                            .is_ok_and(|path| !butler_platform::secure_fs::ambiguous_path(&path)))
+            }),
     );
     targets
 }

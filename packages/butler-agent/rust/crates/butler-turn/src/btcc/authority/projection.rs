@@ -110,6 +110,9 @@ pub(in crate::btcc::authority) fn exact_approval(
     };
     let mut approval = approval::summarize(facts);
     let mut operation = approval::exact_operation(facts);
+    if record.reason == "authority.taintReason" {
+        operation.read_folders = None;
+    }
     if operation.read_folders.is_none()
         && (!record.reusable
             || matches!(

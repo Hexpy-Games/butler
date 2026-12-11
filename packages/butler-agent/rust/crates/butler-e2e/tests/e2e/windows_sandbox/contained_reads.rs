@@ -136,6 +136,11 @@ async fn row20_contained_reads_run_without_cards() -> Result<(), HarnessError> {
             ),
             "a.txt",
         ),
+        (
+            "Print the user name.",
+            read("Write-Output $env:USERNAME".into(), ".".into()),
+            r#""exit_code":0"#,
+        ),
     ];
     if super::setup_only() {
         super::finish_setup(s).await?;
