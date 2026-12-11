@@ -1,6 +1,7 @@
 name: Release smokes
 # macOS App user flows, offline browser fixtures and App layout smokes run at release
-# integration. They also run daily on main and on dispatch:
+# integration. They also run daily on main and on dispatch, together with the full
+# Linux x64 stub-tier E2E shards from the nextest archive (no perf, no live model calls):
 # gh workflow run release-smokes.yml --ref <branch>
 on:
   schedule:
@@ -14,7 +15,7 @@ permissions:
   contents: read
   actions: read
 concurrency:
-  group: ${{ github.event_name == 'workflow_dispatch' && format('release-smokes-dispatch-{0}', github.run_id) || format('release-smokes-{0}', github.ref) }}
+  group: ${{ github.event_name == 'workflow_dispatch' && format('release-smokes-dispatch-{0}', github.run_id) || format('release-smokes-{0}-{1}', github.event_name, github.ref) }}
   cancel-in-progress: false
 jobs:
   macos-archive:
@@ -90,3 +91,27 @@ jobs:
           retention-days: 7
       - if: always()
         uses: ./.github/actions/assert-home-untouched
+
+  # Full stub-tier E2E from the Linux x64 nextest archive, sharded as at release
+  # integration: no workspace tests, perf, live model calls or Canon online Worker.
+  linux-archive:
+    permissions:
+      contents: read
+      actions: read
+      packages: write
+    uses: ./.github/workflows/rust-archive.yml
+    with:
+      runner: ubuntu-24.04
+      platform: linux-x64
+      ort-mode: prebuilt-ort
+      fixtures: true
+      publish-snapshot: false
+
+  # e2e-shards keeps its default: six measured shards plus ins-02, ins-14 and install.
+  linux-e2e:
+    needs: linux-archive
+    uses: ./.github/workflows/rust-tests.yml
+    with:
+      workspace: false
+      runner: ubuntu-24.04
+      platform: linux-x64
