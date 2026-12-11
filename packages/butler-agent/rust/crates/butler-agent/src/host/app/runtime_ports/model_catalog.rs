@@ -1,3 +1,4 @@
+mod external_cli;
 mod image_models;
 
 use std::path::PathBuf;
@@ -294,7 +295,8 @@ impl AppModelCatalog {
                 }
             }
         }
-        apply_external_cli_availability(&mut value).await;
+        self.configuration.apply_environment_availability(&mut value).await;
+        external_cli::apply_external_cli_availability(&mut value).await;
         Ok(value)
     }
 
@@ -457,42 +459,5 @@ fn unsafe_model_path() -> GatewayApplicationError {
         code: "unsafe_configuration_path".into(),
         message: "Model configuration is outside the selected DATA directory.".into(),
         source: None,
-    }
-}
-
-async fn apply_external_cli_availability(value: &mut Value) {
-    let Some(models) = value["registered_models"].as_array_mut() else {
-        return;
-    };
-    let mut providers: Vec<String> = models
-        .iter()
-        .filter(|model| model["external_cli"].as_bool() == Some(true))
-        .filter_map(|model| model["provider_id"].as_str())
-        .map(str::to_owned)
-        .collect();
-    providers.sort_unstable();
-    providers.dedup();
-    if providers.is_empty() {
-        return;
-    }
-    let ready = tokio::task::spawn_blocking(move || {
-        providers
-            .into_iter()
-            .filter(|id| {
-                butler_turn::btcc::cli_binary(id)
-                    .and_then(|bin| butler_platform::launcher::find_executable(&bin))
-                    .is_some()
-            })
-            .collect::<Vec<_>>()
-    })
-    .await
-    .unwrap_or_default();
-    for model in models {
-        if model["external_cli"].as_bool() == Some(true) {
-            let ok = model["provider_id"]
-                .as_str()
-                .is_some_and(|id| ready.iter().any(|found| found == id));
-            model["availability"] = if ok { "ready" } else { "not_installed" }.into();
-        }
     }
 }
