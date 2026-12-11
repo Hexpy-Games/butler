@@ -227,6 +227,9 @@ class ApprovedTiers(unittest.TestCase):
         config = (ROOT.parent / 'actionlint.yaml').read_text()
         for lane in ('butler-win-release', 'butler-win-shared'):
             self.assertIn(lane, config)
+        from prepush_tests import prepush
+        quality = (ROOT.parent / 'workflows/rust-quality.yml').read_text()
+        self.assertIn('"$lint_dir/actionlint" ' + ' '.join(prepush.ACTIONLINT_ARGS) + '\n', quality)
 
     # test-category: pure-logic
     def test_pr_packaging_covers_invoked_packagers(self):

@@ -22,6 +22,7 @@ ARM = 'aarch64-unknown-linux-gnu'
 WINDOWS = 'x86_64-pc-windows-msvc'
 MISSING_TOOLS = set()
 HOST_IS_WINDOWS = os.name == 'nt'
+ACTIONLINT_ARGS = ('-shellcheck=', '-pyflakes=')  # same flags as rust-quality.yml lint
 
 
 def output(*args):
@@ -325,7 +326,7 @@ def check_range(base=None, tip=None, branch=None):
         success = run('work-docs', ['python3', '.github/scripts/work-docs-lint.py']) and success
     if selected['workflows']:
         if tool_available('actionlint'):
-            success = run('actionlint', ['actionlint', *selected['workflows']]) and success
+            success = run('actionlint', ['actionlint', *ACTIONLINT_ARGS, *selected['workflows']]) and success
     success = powershell_check(selected['powershell']) and success
     commands = python_tests(paths)
     if commands and not lint_runner_matches_host():
