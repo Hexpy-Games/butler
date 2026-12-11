@@ -50,8 +50,17 @@ async fn siwc_15_discovery_visibility_registration_and_offline_cache() -> Result
         json!(["gpt-6-luna", "gpt-6-astra"])
     );
     let registered = catalog.data()["registered_models"].as_array().unwrap();
-    assert_eq!(registered.len(), 3);
-    for model in registered {
+    let (openai, external): (Vec<_>, Vec<_>) = registered
+        .iter()
+        .partition(|row| row["provider_id"] == "openai");
+    assert!(
+        !external.is_empty()
+            && external
+                .iter()
+                .all(|row| row["auth_type"].is_null() && row["registered"] == true)
+    );
+    assert_eq!(openai.len(), 3);
+    for model in openai {
         assert_eq!(model["auth_type"], "chatgpt_oauth");
         assert_eq!(
             model["availability"],
