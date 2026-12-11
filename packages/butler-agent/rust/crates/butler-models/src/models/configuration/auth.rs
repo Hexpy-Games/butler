@@ -53,9 +53,7 @@ impl AuthOwner<'_> {
         &self,
         rejected: Option<&str>,
     ) -> Result<ProviderAuth, AuthError> {
-        if !super::sealed::is_enabled()
-            && let Some(key) = trimmed(self.environment.openai_api_key.as_deref())
-        {
+        if let Some(key) = super::environment::openai_api_key(self.environment) {
             return Ok(ProviderAuth::ApiKey(zeroize::Zeroizing::new(
                 key.to_owned(),
             )));
@@ -138,11 +136,6 @@ pub fn pkce_challenge(verifier: &str) -> String {
     base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(Sha256::digest(verifier.as_bytes()))
 }
 
-fn trimmed(value: Option<&str>) -> Option<&str> {
-    value
-        .map(butler_core::public_text::trim_js_whitespace)
-        .filter(|value| !value.is_empty())
-}
 fn error(code: &'static str, message: &'static str) -> AuthError {
     AuthError {
         code,
