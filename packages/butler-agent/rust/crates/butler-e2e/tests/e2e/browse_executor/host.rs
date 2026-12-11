@@ -100,8 +100,9 @@ async fn serve(
                     "text":format!("tab {tab} epoch 1 obs {tab}-o{index}\nbutton \"{button}\" [f0-e90]\n{page}\nPrice {price}\n{body}")})
             }
             "tab.prepare" => {
+                let checkout = tabs[tab]["url"].as_str().unwrap().ends_with("checkout");
                 json!({"status":"ok","tab":tab,"url":tabs[tab]["url"],"profile":"signed_out",
-                "purchase_allowed":true,"steps":[{"action":frame["args"]["steps"][0]["action"],"hit":{"role":"button","name":"Order","frame":""},"payment":tabs[tab]["url"].as_str().unwrap().ends_with("checkout"),"submit":tabs[tab]["url"].as_str().unwrap().ends_with("checkout")}]})
+                "purchase_allowed":true,"steps":[{"action":frame["args"]["steps"][0]["action"],"hit":{"role":"button","name":"Order","frame":""},"payment":checkout,"submit":checkout,"form_post":checkout}]})
             }
             "tab.act" if tabs[tab]["url"].as_str().unwrap().ends_with("/notice") => {
                 json!({"status":"dialog_pending","tab":tab,"url":tabs[tab]["url"],"epoch":1,"dialog":{"id":"d-act","epoch":1,"type":"confirm","message":"Delete this?","origin":tabs[tab]["url"],"untrusted":true}})
