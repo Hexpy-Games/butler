@@ -217,6 +217,30 @@ class Followup(unittest.TestCase):
         self.assertEqual(github.issues[2]['title'], 'Main CI failure: unavaila..bad')
         self.assertNotIn('>old<', github.issues[2]['body'])
 
+    # test-category: pure-logic
+    def test_scheduled_failures_reuse_open_workflow_issue(self):
+        scheduled = dict(RUN, event='schedule', head_sha='abcdef0123')
+        later = dict(scheduled, id=11, head_sha='1234567890', html_url='https://example.invalid/run/11')
+        github = FakeGitHub()
+        with github.patches():
+            failure.report(REPO, scheduled)
+            self.assertEqual(github.writes[0][:2], (f'repos/{REPO}/issues', 'POST'))
+            self.assertEqual(github.issues[1]['title'], 'Main CI failure: scheduled Rust quality at abcdef01')
+            self.assertNotIn('git revert', github.issues[1]['body'])
+            failure.report(REPO, later)
+        self.assertEqual([w[:2] for w in github.writes[1:]], [(f'repos/{REPO}/issues/1', 'PATCH')])
+        self.assertIn(later['html_url'], github.issues[1]['body'])
+
+        marker = '<!-- main-ci-range:unavailable:bad -->'
+        title = 'Main CI failure: unavaila..bad'
+        github = FakeGitHub([dict(number=2, title=title, body=marker + '\n' + section(4))])
+        with github.patches():
+            failure.report(REPO, later)
+        self.assertEqual([w[:2] for w in github.writes], [(f'repos/{REPO}/issues/2', 'PATCH')])
+        self.assertEqual(github.issues[2]['title'], title)
+        self.assertTrue(github.issues[2]['body'].startswith(marker))
+        self.assertIn(later['html_url'], github.issues[2]['body'])
+
     # test-category: security
     def test_no_baseline_failures_get_one_issue_per_workflow(self):
         other = '<!-- main-ci-range:unavailable:older -->\n' + section(3)

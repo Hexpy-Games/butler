@@ -45,7 +45,7 @@ jobs:
     needs: macos-archive
     name: App layout smokes (darwin-arm64)
     runs-on: macos-15
-    timeout-minutes: 150
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/bun-setup

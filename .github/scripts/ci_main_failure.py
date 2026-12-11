@@ -189,25 +189,24 @@ def report(repository, run):
 
     def same_failure(issue):
         body = issue.get('body') or ''
+        if base == SCHEDULED:
+            return start in body
         # An issue closed as not planned stays closed; a new failure gets a new issue.
         if family not in body or issue.get('state_reason') == 'not_planned':
             return False
-        # A scheduled failure reuses only its workflow's open issue; once a passing
-        # run closed it, a later failure is new evidence and gets a new issue.
-        if base == SCHEDULED:
-            return start in body and issue.get('state') == 'open'
         # Without a green baseline there is no shared range: one issue per workflow.
         return base != 'unavailable' or start in body
 
     title = (f'Main CI failure: scheduled {run["name"]} at {run["head_sha"][:8]}' if base == SCHEDULED
              else f'Main CI failure: {base[:8]}..{run["head_sha"][:8]}')
+    state = 'open' if base == SCHEDULED else 'all'
     # Query the baseline at the mutation boundary, after range discovery.
-    existing = next((i for i in bot_issues(repository, 'all') if same_failure(i)), None)
+    existing = next((i for i in bot_issues(repository, state) if same_failure(i)), None)
     if existing is None:
-        existing = next((i for i in bot_issues(repository, 'all') if same_failure(i)), None)
+        existing = next((i for i in bot_issues(repository, state) if same_failure(i)), None)
     if existing:
         apply(f'repos/{repository}/issues/{existing["number"]}', put_section,
-              lambda _: dict(title=title, state='open'))
+              lambda _: {} if base == SCHEDULED else dict(title=title, state='open'))
     else:
         api(f'repos/{repository}/issues', 'POST', dict(title=title, body=put_section(marker)))
 
