@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { FlatList, Platform, View } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Stack } from "expo-router";
 import { useScrollEdgeEffectRef } from "@bsky.app/expo-scroll-edge-effect";
 import type { SessionView, StewardChild } from "../../../butler-protocol/src/index.ts";
@@ -28,14 +29,16 @@ import { useElapsed } from "./useElapsed";
 import { ActivityTimeline, LiveTurnWork } from "./ActivityHistory";
 import { projectActivities } from "./activityProjection";
 
-export function ConversationScreen({ id, title, project, group, initialText = "", computerRemoved }: {
+export function ConversationScreen({ id, title, project, group, initialText = "", computerRemoved, embedded, onCreated }: {
   id?: string; title: string; project?: string; group?: string; initialText?: string; computerRemoved?: boolean;
+  embedded?: boolean; onCreated?(chat: { id: string; title: string; text?: string }): void;
 }) {
   const copy = useMobileCopy();
   const appCopy = getAppCopy(useAppLocale());
   const t = useTokens();
   const stops = t.gradient("--conversation-bg").stops;
   const options = useHeaderOptions(opaque(stops[0][0]));
+  const headerInset = useHeaderInset();
   const composer = useRef<ChatComposerHandle>(null);
   const [infoOpen, setInfoOpen] = useState(false);
   const session = useSessionView(id);
@@ -56,18 +59,19 @@ export function ConversationScreen({ id, title, project, group, initialText = ""
   const hasDecision = !!decision && (decision.kind !== "question" || decision.request.question_state === "pending");
   const items = queuedConversationItems(queue.view?.queued_messages ?? [], view?.messages ?? []);
   return <Surface variant="conversation" grow edges={["left", "right"]}>
-    <Stack.Screen options={{ ...options, title, headerLargeTitle: false,
+    {embedded ? <PaneHeader title={title} onInfo={id ? () => setInfoOpen(true) : undefined} />
+      : <Stack.Screen options={{ ...options, title, headerLargeTitle: false,
       ...(id ? Platform.OS === "ios" ? {
         unstable_headerRightItems: () => [{ type: "button", label: copy.chat.info,
           icon: { type: "sfSymbol", name: "info.circle" }, onPress: () => setInfoOpen(true) }],
-      } : { headerRight: () => <IconButton icon={icons.Info} variant="ghost" label={copy.chat.info} onPress={() => setInfoOpen(true)} /> } : {}) }} />
+      } : { headerRight: () => <IconButton icon={icons.Info} variant="ghost" label={copy.chat.info} onPress={() => setInfoOpen(true)} /> } : {}) }} />}
     {id ? <SessionInfoSheet open={infoOpen} onClose={() => setInfoOpen(false)} id={id} title={title} view={view} /> : null}
     {error ? <View style={{ flex: 1, justifyContent: "center", padding: t.length("--space-4"), gap: t.length("--space-4") }}>
       <Text tone="danger">{copy.chat.loadFailed}</Text>
       <ButtonGroup><Button label={copy.chat.retry} onPress={reload} /></ButtonGroup>
     </View> : !id && pending === null ? <NewChatIntro project={project} title={title} dockHeight={dockHeight}
       setText={setText} onSend={value => { void composer.current?.send(value); }} />
-      : <ConversationMessages {...session} dockHeight={dockHeight} keyboard={keyboard} sends={sends} jumps={jumps} onAtEndChange={setAtEnd} onLatestChange={setLatest}>{anchors => <>
+      : <ConversationMessages {...session} headerInset={embedded ? 0 : headerInset} dockHeight={dockHeight} keyboard={keyboard} sends={sends} jumps={jumps} onAtEndChange={setAtEnd} onLatestChange={setLatest}>{anchors => <>
       {pending !== null ? <UserMessage message={{ text: pending }}>
         <Text variant="caption" tone="tertiary">{appCopy.sidebar.newSessionStarting}</Text>
       </UserMessage> : null}
@@ -76,7 +80,7 @@ export function ConversationScreen({ id, title, project, group, initialText = ""
       {view && decision ? <PendingRequest decision={decision} view={view} reload={reload} /> : null}
     </>}</ConversationMessages>}
     <ChatComposer ref={composer} id={id} project={project} group={group} view={view} hasDecision={hasDecision} computerRemoved={computerRemoved}
-      text={text} setText={setText} onPending={setPending} refreshQueue={queue.refresh}
+      text={text} setText={setText} onPending={setPending} onCreated={onCreated} refreshQueue={queue.refresh}
       onHeightChange={(height, covered) => { setDockHeight(height); setKeyboard(covered); }}
       onSend={() => setSends(value => value + 1)} backdrop={{ color: opaque(stops[stops.length - 1][0]), visible: !atEnd }}
       accessory={<ScrollToBottomButton visible={!atEnd && latest !== ""} unread={unread}
@@ -84,14 +88,32 @@ export function ConversationScreen({ id, title, project, group, initialText = ""
   </Surface>;
 }
 
-function ConversationMessages({ view, reload, loadingEarlier, loadEarlier, dockHeight, keyboard, sends, jumps, onAtEndChange, onLatestChange, children }: {
+function PaneHeader({ title, onInfo }: { title: string; onInfo?(): void }) {
+  const t = useTokens();
+  const insets = useSafeAreaInsets();
+  const copy = useMobileCopy();
+  return <View style={{
+    paddingTop: insets.top,
+    paddingHorizontal: t.length("--space-4"),
+    minHeight: insets.top + t.length("--control-hit-target"),
+    flexDirection: "row",
+    alignItems: "center",
+    gap: t.length("--space-2"),
+  }}>
+    <View style={{ flex: 1 }}><Text variant="panelTitle" lines={1}>{title}</Text></View>
+    {onInfo ? <IconButton icon={icons.Info} variant="ghost" label={copy.chat.info} onPress={onInfo} /> : null}
+  </View>;
+}
+
+type ConversationMessagesProps = {
   view: SessionView | null; reload(): void; loadingEarlier: boolean; loadEarlier(): void;
-  dockHeight: number; keyboard: number; sends: number; jumps: number; children: (anchors: ReturnType<typeof anchoredStewardChildren>) => React.ReactNode;
+  headerInset: number; dockHeight: number; keyboard: number; sends: number; jumps: number; children: (anchors: ReturnType<typeof anchoredStewardChildren>) => React.ReactNode;
   onAtEndChange(atEnd: boolean): void; onLatestChange(latest: string): void;
-}) {
+};
+
+function ConversationMessages({ view, reload, loadingEarlier, loadEarlier, headerInset, dockHeight, keyboard, sends, jumps, onAtEndChange, onLatestChange, children }: ConversationMessagesProps) {
   const copy = useMobileCopy();
   const t = useTokens();
-  const headerInset = useHeaderInset();
   const [selection] = useState(() => Platform.OS === "ios" ? createSelectableRows() : null);
   const stops = t.gradient("--conversation-bg").stops;
   const list = useRef<FlatList<ConversationRow> | null>(null);
