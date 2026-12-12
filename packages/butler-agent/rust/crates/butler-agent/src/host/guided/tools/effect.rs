@@ -87,7 +87,7 @@ async fn execute_effect(
         super::access::decision_for_kind(owner, call, &Value::Object(call.arguments.clone()), kind)
             .await
             .map_err(ToolExecutionError::Integrity)?;
-    let decision = access.decision;
+    let (decision, fresh) = (access.decision, access.fresh_reason());
     if let Some(refusal) = admission_refusal(owner, call, decision).await? {
         return Ok(refusal);
     }
@@ -118,7 +118,7 @@ async fn execute_effect(
         owner,
         invocation,
         call,
-        (occurrence, decision, access.unsandboxed, folder_offer),
+        (occurrence, decision, fresh, folder_offer),
         work,
         (target, input, adapter),
     ))
@@ -130,10 +130,10 @@ async fn execute_prepared(
     owner: &GuidedTools,
     invocation: GuidedInvocation<'_>,
     call: &ModelRoundToolCall,
-    (occurrence, decision, unsandboxed, folder_offer): (
+    (occurrence, decision, fresh, folder_offer): (
         &str,
         AccessDecision,
-        bool,
+        Option<&'static str>,
         Option<FolderOffer>,
     ),
     work: WorkView,
@@ -146,7 +146,7 @@ async fn execute_prepared(
             match authority::gate(
                 owner,
                 call,
-                (occurrence, decision, unsandboxed, folder_offer),
+                (occurrence, decision, fresh, folder_offer),
                 &work,
                 &target,
                 &input,

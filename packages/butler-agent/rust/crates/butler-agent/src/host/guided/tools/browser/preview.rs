@@ -39,17 +39,9 @@ pub(super) async fn execute(
     } else {
         input["preview_id"].as_str().unwrap_or("").to_owned()
     };
-    let decision = super::super::access::for_kind(
-        owner,
-        CapabilityKind::of_call(&call.name, &call.arguments, false),
-    );
-    let approval = if matches!(decision, AccessDecision::Allow) {
-        None
-    } else {
-        match authority::gate(owner, call, occurrence, &input, &target).await? {
-            authority::Gate::Pending(value) => return encoded(&value),
-            authority::Gate::Allowed(reference, _) => reference,
-        }
+    let approval = match approval(owner, call, occurrence, (&input, &target)).await? {
+        Ok(reference) => reference,
+        Err(pending) => return encoded(&pending),
     };
     let work = owner
         .work
@@ -91,6 +83,35 @@ pub(super) async fn execute(
     .await?;
     encoded(&result)
 }
+
+/// The approval a dev-server effect needs: none when the mode allows it and no
+/// saved command ask governs its folder; otherwise the card's reference, or
+/// `Err` with the pending or refused tool result.
+async fn approval(
+    owner: &GuidedTools,
+    call: &ModelRoundToolCall,
+    occurrence: &str,
+    (input, target): (&Value, &str),
+) -> Result<Result<Option<String>, Value>, ToolExecutionError> {
+    let decision = super::super::access::for_kind(
+        owner,
+        CapabilityKind::of_call(&call.name, &call.arguments, false),
+    );
+    let asked = super::super::access::preview_asked(owner, input)
+        .await
+        .map_err(ToolExecutionError::Integrity)?;
+    if matches!(decision, AccessDecision::Allow) && !asked {
+        return Ok(Ok(None));
+    }
+    let fresh = asked.then_some(super::super::access::FOLDER_ASK_REASON);
+    Ok(
+        match authority::gate_fresh(owner, call, occurrence, input, target, fresh).await? {
+            authority::Gate::Pending(value) => Err(value),
+            authority::Gate::Allowed(reference, _) => Ok(reference),
+        },
+    )
+}
+
 /// Butler's own gateway (its listener or its `/__o/` content port) is never a preview.
 fn own_gateway(owner: &GuidedTools, input: &Value) -> bool {
     owner.app_endpoint.snapshot().is_some_and(|endpoint| {

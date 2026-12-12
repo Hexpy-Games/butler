@@ -39,7 +39,16 @@ pub(super) async fn execute(
     let widened = needs_approval && access.folder_ask != super::super::access::FolderAsk::OverAllow;
     let approval = if needs_approval {
         let offer = access.folder_offer();
-        match gate(owner, call, occurrence, &input, access.unsandboxed, offer).await? {
+        match gate(
+            owner,
+            call,
+            occurrence,
+            &input,
+            access.fresh_reason(),
+            offer,
+        )
+        .await?
+        {
             Gate::Pending(value) => {
                 return JsonDocument::from_value(&value)
                     .map(Some)

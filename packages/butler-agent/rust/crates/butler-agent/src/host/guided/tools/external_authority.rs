@@ -124,7 +124,7 @@ async fn build_input(
                 normalized_input: facts.input,
                 folder_offer: None,
                 honor_standing_permission: honor_standing,
-                unsandboxed: classified.unsandboxed,
+                fresh: classified.fresh_reason(),
             },
         )),
         Err(PrepareError::Failed(error)) => Err(error),
@@ -145,7 +145,7 @@ async fn build_input(
                 call,
                 call_id,
                 &normalized,
-                classified.unsandboxed,
+                classified.fresh_reason(),
                 None,
             ))
         }

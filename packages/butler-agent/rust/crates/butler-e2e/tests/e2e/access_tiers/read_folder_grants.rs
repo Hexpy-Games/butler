@@ -43,15 +43,16 @@ async fn reusable_read_folder_grants() -> Result<(), HarnessError> {
     assert_eq!(added.status, 200, "{}", added.text);
     s.agent.terminate().await?;
     let db = Connection::open(s.sandbox.data.join("agent-runtime/btcc.sqlite"))?;
-    let definition: String = db.query_row(
-        "SELECT sql FROM sqlite_master WHERE name='btcc_permission_rules'",
-        [],
-        |row| row.get(0),
-    )?;
-    let old = definition.replace(",'read_folder'", "").replace(
-        "CHECK (kind = 'command_prefix' OR effect = 'allow'),\n  CHECK (kind <> 'folder' OR owner_session_id IS NULL)",
-        "CHECK (kind = 'command_prefix' OR (effect = 'allow' AND owner_session_id IS NULL))",
-    );
+    // The released v0.1.7 table, before per-kind folder rules existed.
+    let old = "CREATE TABLE btcc_permission_rules (
+  rule_id TEXT PRIMARY KEY,
+  effect TEXT NOT NULL CHECK (effect IN ('allow','deny')),
+  kind TEXT NOT NULL CHECK (kind IN ('command_prefix','folder')),
+  pattern TEXT NOT NULL,
+  owner_session_id TEXT,
+  created_at TEXT NOT NULL, revoked_at TEXT,
+  CHECK (kind = 'command_prefix' OR (effect = 'allow' AND owner_session_id IS NULL))
+);";
     assert!(!old.contains("read_folder"));
     db.execute_batch("BEGIN; ALTER TABLE btcc_permission_rules RENAME TO old_permission_rules;")?;
     db.execute_batch(&old)?;

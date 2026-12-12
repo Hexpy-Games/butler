@@ -1,6 +1,7 @@
 //! App decisions use the existing principal store and inbound control queue.
 
 mod allowed_folders;
+mod hidden_allows;
 
 use std::{path::PathBuf, sync::Arc};
 
@@ -252,6 +253,10 @@ impl AppAuthorityHandoff for AuthorityHandoff {
     ) -> ApplicationFuture<Vec<butler_gateway::gateway::AppGrantView>> {
         let authority = self.authority.clone();
         Box::pin(async move {
+            let rules = authority
+                .list_permission_rules()
+                .await
+                .map_err(permission_error)?;
             let mut grants: Vec<_> = authority
                 .list_all_permissions()
                 .await
@@ -273,11 +278,9 @@ impl AppAuthorityHandoff for AuthorityHandoff {
                 })
                 .collect();
             grants.extend(
-                authority
-                    .list_permission_rules()
-                    .await
-                    .map_err(permission_error)?
-                    .into_iter()
+                rules
+                    .iter()
+                    .cloned()
                     .filter(|row| row.kind != "folder")
                     .map(|row| AppGrantView {
                         grant_ref: row.rule_id,
@@ -303,7 +306,7 @@ impl AppAuthorityHandoff for AuthorityHandoff {
                         project_name: None,
                     }),
             );
-            Ok(grants)
+            hidden_allows::without_asked(grants, rules).await
         })
     }
     fn revoke_permissions(

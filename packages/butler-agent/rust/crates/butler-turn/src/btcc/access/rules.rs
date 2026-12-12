@@ -236,14 +236,17 @@ pub fn winning_ask<'a>(
 }
 
 /// Whether Settings hides an allow for `owner` at `target` (resolved against
-/// `workspace`): a winning ask of its kind governs that path, or an ask's folder lies inside it (as admission's `governs`), so the
-/// allow is not used while the ask stands.
+/// `workspace`): a winning ask of its kind governs that path, so the allow is
+/// not used while the ask stands. For a per-call permission (`reaches`), an
+/// ask's folder inside its path also hides it, because admission asks for a
+/// call that reaches into an asked folder.
 /// Call from a blocking worker: it resolves links.
 pub fn hidden_by_ask(
     rules: &[PermissionRuleRow],
     owner: &str,
     capability: &str,
     (workspace, target): (&str, &str),
+    reaches: bool,
 ) -> bool {
     let kind = match capability {
         "read_file" | "list_files" | "grep_files" => "read_folder",
@@ -269,9 +272,10 @@ pub fn hidden_by_ask(
     let path = butler_platform::secure_fs::canonicalize(&path).unwrap_or(path);
     winning_ask(&entries, |folder| {
         butler_platform::secure_fs::is_within(&path, folder)
-    }) || entries
-        .iter()
-        .any(|entry| entry.ask && butler_platform::secure_fs::is_within(&entry.folder, &path))
+    }) || reaches
+        && entries
+            .iter()
+            .any(|entry| entry.ask && butler_platform::secure_fs::is_within(&entry.folder, &path))
 }
 
 #[cfg(test)]

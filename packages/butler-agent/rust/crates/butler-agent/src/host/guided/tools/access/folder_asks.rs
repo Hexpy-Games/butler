@@ -1,6 +1,6 @@
 //! Saved "always ask" folder rules: which calls they govern, and the fresh card they add.
 use super::folder_grants::{CallFacts, call_targets};
-use super::{ClassifiedAccess, GuidedTools};
+use super::{ClassifiedAccess, GuidedTools, UNSANDBOXED_REASON};
 use butler_platform::secure_fs::{canonicalize, is_within};
 use butler_turn::btcc::{
     AccessDecision, AccessMode, BtccError, CapabilityKind, DenyReason, FolderEntry, GrantUse,
@@ -22,6 +22,9 @@ pub(in crate::host::guided::tools) enum FolderAsk {
     OverAllow,
 }
 
+/// The card reason of a call that a saved "always ask" folder rule governs.
+pub(in crate::host::guided::tools) const FOLDER_ASK_REASON: &str = "authority.folderAskReason";
+
 impl ClassifiedAccess {
     /// A command a deny rule refuses: nothing to classify or offer.
     pub(super) fn denied_by_rule() -> Self {
@@ -34,6 +37,17 @@ impl ClassifiedAccess {
             grant: None,
             offer: Vec::new(),
             granted_roots: Vec::new(),
+        }
+    }
+
+    /// The card reason of a call no standing permission may cover, if it is one.
+    pub(in crate::host::guided::tools) fn fresh_reason(&self) -> Option<&'static str> {
+        if self.unsandboxed {
+            Some(UNSANDBOXED_REASON)
+        } else if self.folder_ask != FolderAsk::None {
+            Some(FOLDER_ASK_REASON)
+        } else {
+            None
         }
     }
 }
@@ -127,6 +141,25 @@ pub(super) async fn asked(
             .any(|target| governs(&roots, &base, target, &entries))
     })
     .await
+}
+
+/// Whether a saved command ask governs a `preview_start` (its canonical `cwd`).
+pub(in crate::host::guided::tools) async fn preview_asked(
+    owner: &GuidedTools,
+    input: &Value,
+) -> Result<bool, BtccError> {
+    let Some(cwd) = input["cwd"]
+        .as_str()
+        .filter(|_| input.get("command").is_some())
+    else {
+        return Ok(false);
+    };
+    let entries = entries(&mut owner.permission_rules().await?, Some("command_folder"));
+    if entries.is_empty() {
+        return Ok(false);
+    }
+    let (cwd, roots) = (cwd.to_owned(), owned_roots(owner));
+    blocking(move || governs(&roots.view(), Path::new(&cwd), &cwd, &entries)).await
 }
 
 /// A target is hit when the winning entry over it asks, or when an ask's
