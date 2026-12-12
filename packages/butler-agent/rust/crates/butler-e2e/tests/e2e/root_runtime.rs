@@ -55,6 +55,7 @@ mod shutdown_order;
 mod shutdown_wal;
 mod startup_port;
 mod startup_readiness;
+mod stop_after_answer;
 mod stop_record_order;
 mod storage_concurrency;
 mod storage_concurrency_support;

@@ -80,8 +80,8 @@ fn cancellation_settlement(
     ).map_err(AppStorageError::sqlite)
 }
 
-/// BTCC's cancellation of a turn the owner stopped and is still waiting on:
-/// BTCC cancelled it or stopped it before admission, so it never runs again.
+/// Whether BTCC answered an owner's pending Stop for good, so no cancellable
+/// work remains.
 fn confirmed_owner_stop(
     db: &Connection,
     turn_id: &str,
@@ -91,7 +91,7 @@ fn confirmed_owner_stop(
     if text(metadata.get("kind")).as_deref() != Some("turn_cancelled")
         || !matches!(
             text(metadata.get("outcome")).as_deref(),
-            Some("cancelled" | "already_cancelled")
+            Some("cancelled" | "already_cancelled" | "already_delivered" | "already_finalizing")
         )
     {
         return Ok(false);

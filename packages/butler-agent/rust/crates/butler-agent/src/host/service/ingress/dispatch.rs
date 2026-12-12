@@ -348,6 +348,8 @@ async fn execute(
     };
     let mut delivered = 0;
     let mut final_delivered = false;
+    #[cfg(feature = "e2e-fixtures")]
+    pause_for_test("app_delivery", bind::routed_turn_id(&envelope)).await;
     for action in actions {
         let final_action = action
             .pointer("/metadata/kind")
