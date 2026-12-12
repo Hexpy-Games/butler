@@ -2,7 +2,7 @@
 import { smokeCapture } from "../support/smoke-capture.ts";
 import { strict as assert } from "node:assert";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { dirname, join, resolve } from "node:path";
+import { basename, dirname, join, resolve } from "node:path";
 import { chromium, type Page } from "playwright";
 import { launchInstalledApp } from "../../packages/butler-app/scripts/windows/installed-app-debug.ts";
 import { ownedProcesses, ownedSurvivors, waitForOwnedExit, type OwnedProcesses } from "../../packages/butler-app/scripts/windows/installer-smoke-support.ts";
@@ -97,10 +97,12 @@ try {
     await waitFor(async () => (await bridge("getSessionControls", { sessionId: session.id })).controls.access_mode === mode, "agent session mode");
     if (smokeCapture) await page!.screenshot({ path: join(output, `${mode}.png`), fullPage: true });
   };
-  let grantsStoredAndHidden = 0;
+  const grantedFolders: string[] = [];
   for (const [mode, label] of [["full_access", "전체 권한"], ["read_only", "읽기 전용"], ["ask_first", "모두 확인"], ["ask_except_reads", "먼저 확인"]]) {
     await choose(mode!, label!);
-    toolPath = join(process.env.HOME!, `${mode}.txt`);
+    // Each mode writes in its own folder: an approved write grant covers its whole folder.
+    toolPath = join(process.env.HOME!, mode!, "permission.txt");
+    mkdirSync(dirname(toolPath), { recursive: true });
     step = 0;
     const accepted = await bridge("sendMessage", { chatId: session.id, text: "권한 검증 파일 작성", clientMessageId: crypto.randomUUID() });
     const turnId = accepted.turn_id ?? accepted.turn?.turn_id ?? accepted.turn?.id;
@@ -119,8 +121,11 @@ try {
       await bridge("allowAuthorityRequest", { sessionId: session.id, requestRef: ref, scope: "conversation" });
       await waitFor(() => existsSync(toolPath), "approved write");
       assert.equal(readFileSync(toolPath, "utf8"), "permission-smoke");
-      grantsStoredAndHidden += 1;
-      await waitFor(async () => (await bridge("getAuthorityRequests", { sessionId: session.id })).permissions.length === grantsStoredAndHidden, "grant");
+      // "이 대화에서 계속 허용" on a write saves a per-chat grant on the write's folder; Settings lists it.
+      grantedFolders.push(mode!);
+      await waitFor(async () => JSON.stringify((await bridge("getAuthorityPermissions")).permissions
+        .filter((grant: any) => grant.effect === "allow" && grant.scope === "conversation" && grant.capability === "write_file")
+        .map((grant: any) => basename(grant.target)).sort()) === JSON.stringify([...grantedFolders].sort()), "grant");
       await page.locator('[data-test-class="access-button"]').click();
       const menu = page.locator('[data-test-class="composer-menu"]');
       assert.equal(await menu.locator('[data-slot="option-menu-item"]').count(), 5, "grant does not add menu items");
@@ -130,7 +135,7 @@ try {
       await page.keyboard.press("Escape");
     }
   }
-  console.log(JSON.stringify({ ok: true, modes: 4, nextToolChecks: 4, grantsStoredAndHidden, appPid: app.pid }));
+  console.log(JSON.stringify({ ok: true, modes: 4, nextToolChecks: 4, grantsStoredAndHidden: grantedFolders.length, appPid: app.pid }));
 } finally {
   await page?.evaluate(() => { setTimeout(() => (window as any).butlerApp.quitApp({ confirmed: true }), 50); }).catch(() => {});
   await browser?.close().catch(() => {});
