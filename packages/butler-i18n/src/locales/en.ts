@@ -1918,7 +1918,7 @@ rowMenu: (title) => `${title} menu`, organized: (title) => `Organized into ${tit
       allowedFolders: "Butler data and secret folders are always excluded.",
       noticedPatterns: "Habits Butler noticed in your chats. Delete one and Butler won't suggest it again.",
       lessons: "What Butler learned on its own from past work. Delete one and Butler stops using it.",
-      grants: "Actions you chose to run or block without asking.",
+      grants: "Actions set to run without asking, be refused, or always ask.",
       instructions: "Add or change these in chat.",
       chatMemory: "What Butler has picked up from your chats, including project chats.",
       memoryCleanup: "Merges and tidies what Butler remembers from chats, so it recalls better next time.",
