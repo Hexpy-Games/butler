@@ -82,12 +82,14 @@ ON btcc_conversation_permissions(owner_session_id, revoked_at);
 
 CREATE TABLE IF NOT EXISTS btcc_permission_rules (
   rule_id TEXT PRIMARY KEY,
-  effect TEXT NOT NULL CHECK (effect IN ('allow','deny')),
-  kind TEXT NOT NULL CHECK (kind IN ('command_prefix','folder','read_folder','write_folder','command_folder')),
+  effect TEXT NOT NULL CHECK (effect IN ('allow','deny','ask')),
+  kind TEXT NOT NULL CHECK (kind IN ('command_prefix','folder','read_folder','write_folder','command_folder','read_folder_ask','write_folder_ask','command_folder_ask')),
   pattern TEXT NOT NULL,
   owner_session_id TEXT,
   created_at TEXT NOT NULL, revoked_at TEXT,
-  CHECK (kind = 'command_prefix' OR effect = 'allow'),
+  CHECK (kind = 'command_prefix' OR effect IN ('allow','ask')),
+  CHECK ((effect = 'ask') = (kind IN ('read_folder_ask','write_folder_ask','command_folder_ask'))),
+  CHECK (effect <> 'ask' OR owner_session_id IS NULL),
   CHECK (kind <> 'folder' OR owner_session_id IS NULL)
 );
 CREATE UNIQUE INDEX IF NOT EXISTS idx_btcc_permission_rules_active

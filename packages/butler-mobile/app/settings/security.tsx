@@ -27,7 +27,7 @@ function useGrants() {
       try { await client.request("/authority-permissions/revoke", { method: "POST", body: { grants: row.refs } }); }
       catch (error) { if (!(error instanceof GatewayError && error.code === "authority_permission_not_found")) throw error; }
       setRows(old => old?.filter(item => item.key !== row.key) ?? null);
-      showToast({ message: copy.revoked, tone: "success" }); await reload();
+      showToast({ message: row.effect === "ask" ? copy.revokedAsk : copy.revoked, tone: "success" }); await reload();
     } catch { showToast({ message: copy.revokeFailed, tone: "error" }); }
     finally { setBusy(undefined); }
   };
@@ -58,14 +58,15 @@ export default function SecuritySettings() {
         {hasFilters ? <><ListGroupItem><TextField label={copy.search} value={query} onChangeText={setQuery} /></ListGroupItem>
           <SelectRow<GrantKind | "all"> title={copy.filter} value={kind} options={[{ value: "all", label: copy.filterAll }, ...kinds.map(value => ({ value, label: copy.kind[value] }))]} onSelect={setKind} /></> : null}
         {visible.map(row => <ListRow key={row.key} title={copy.kind[row.kind]}
-          description={`${(row.target || copy.targetUnknown).split("\n")[0]}\n${[copy.scope[row.scope], where(row, copy), row.cwd ? copy.cwd(row.cwd) : ""].filter(Boolean).join(" · ")}`}
-          meta={date.format(new Date(row.createdAt))} trailing={<IconButton icon={icons.Delete} label={copy.revoke} disabled={Boolean(grants.busy)}
+          description={`${(row.target || copy.targetUnknown).split("\n")[0]}\n${[row.effect === "ask" ? copy.ask : copy.scope[row.scope], where(row, copy), row.cwd ? copy.cwd(row.cwd) : ""].filter(Boolean).join(" · ")}`}
+          meta={date.format(new Date(row.createdAt))} trailing={<IconButton icon={icons.Delete} label={row.effect === "ask" ? copy.revokeAsk : copy.revoke} disabled={Boolean(grants.busy)}
             loading={grants.busy === row.key} onPress={() => row.scope === "always" ? select(row) : void grants.revoke(row)} />} />)}
         {!visible.length ? <ListGroupItem><Text variant="caption">{rows.length ? copy.noMatch : copy.empty}</Text></ListGroupItem> : null}
       </>}
     </ListGroup>
-    <Sheet open={Boolean(selected)} onClose={() => select(undefined)} title={copy.revokeAlwaysTitle} description={copy.revokeAlwaysMessage} cancelLabel={M.settings.cancel}
-      action={<Button variant="destructive" label={copy.revoke} disabled={Boolean(grants.busy)} onPress={() => { if (selected) { void grants.revoke(selected); select(undefined); } }} />}>
+    <Sheet open={Boolean(selected)} onClose={() => select(undefined)} title={selected?.effect === "ask" ? copy.revokeAskTitle : copy.revokeAlwaysTitle}
+      description={selected?.effect === "ask" ? copy.revokeAskMessage : copy.revokeAlwaysMessage} cancelLabel={M.settings.cancel}
+      action={<Button variant="destructive" label={selected?.effect === "ask" ? copy.revokeAsk : copy.revoke} disabled={Boolean(grants.busy)} onPress={() => { if (selected) { void grants.revoke(selected); select(undefined); } }} />}>
       {selected ? <ListRow title={copy.kind[selected.kind]} description={selected.target || copy.targetUnknown} /> : null}
     </Sheet>
   </SettingsScreen>;

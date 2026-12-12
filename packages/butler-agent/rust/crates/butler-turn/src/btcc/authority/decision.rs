@@ -232,6 +232,9 @@ fn decision_rules(
         )
     };
     if action == AuthorityAction::Allow && current.capability == "propose_permission_rule" {
+        if normalized["kind"] == "folder_access" {
+            return folder_access_rules(normalized, &current.owner_session_id, now);
+        }
         let effect = match normalized["effect"].as_str() {
             Some("allow") => "allow",
             Some("deny") => "deny",
@@ -271,6 +274,45 @@ fn decision_rules(
         );
     }
     Ok(rules)
+}
+
+/// Rows of an approved folder_access proposal: an allow keeps the proposal's
+/// scope; an ask is saved for every chat.
+fn folder_access_rules(
+    normalized: &serde_json::Value,
+    owner: &str,
+    now: &str,
+) -> AuthorityResult<Vec<crate::btcc::PermissionRuleRow>> {
+    let corrupt = || AuthorityError::policy("authority_request_corrupt");
+    let pattern = normalized["pattern"].as_str().ok_or_else(corrupt)?;
+    let scope = normalized["scope"]
+        .as_str()
+        .filter(|value| matches!(*value, "always" | "conversation"))
+        .ok_or_else(corrupt)?;
+    let access = normalized["access"]
+        .as_object()
+        .filter(|access| !access.is_empty())
+        .ok_or_else(corrupt)?;
+    access
+        .iter()
+        .map(|(key, value)| {
+            let ask = match value.as_str() {
+                Some("allow") => false,
+                Some("ask") => true,
+                _ => return Err(corrupt()),
+            };
+            let kind = crate::btcc::folder_rule_kind(key, ask).ok_or_else(corrupt)?;
+            let owner = (!ask && scope == "conversation").then(|| owner.to_owned());
+            let effect = if ask { "ask" } else { "allow" };
+            Ok(crate::btcc::PermissionRuleRow::new(
+                effect,
+                kind,
+                pattern.to_owned(),
+                owner,
+                now.to_owned(),
+            ))
+        })
+        .collect()
 }
 
 fn check_allow_scope(

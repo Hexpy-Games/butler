@@ -43,10 +43,10 @@ fn public_action_title(call: &ModelRoundToolCall) -> Option<String> {
 pub(super) async fn gate(
     owner: &GuidedTools,
     call: &ModelRoundToolCall,
-    (occurrence, decision, unsandboxed, folder_offer): (
+    (occurrence, decision, fresh, folder_offer): (
         &str,
         AccessDecision,
-        bool,
+        Option<&'static str>,
         Option<FolderOffer>,
     ),
     work: &WorkView,
@@ -71,7 +71,7 @@ pub(super) async fn gate(
         adapter,
         honor_standing_permission: decision
             != butler_turn::btcc::AccessDecision::Ask(butler_turn::btcc::GrantUse::Ignore),
-        unsandboxed,
+        fresh,
     };
     let resume_ref = owner.binding.authority_request_ref.as_deref().filter(|_| {
         owner.binding.authority_source_call_id.as_deref() == Some(occurrence)
@@ -91,7 +91,7 @@ struct ReviewedOperation<'a> {
     folder_offer: Option<FolderOffer>,
     adapter: &'a dyn EffectAdapter,
     honor_standing_permission: bool,
-    unsandboxed: bool,
+    fresh: Option<&'static str>,
 }
 
 pub(in crate::host::guided::tools) struct PreparedAttentionFacts {
@@ -159,7 +159,7 @@ pub(in crate::host::guided::tools) struct AdmissionFields<'a> {
     pub normalized_input: Value,
     pub folder_offer: Option<FolderOffer>,
     pub honor_standing_permission: bool,
-    pub unsandboxed: bool,
+    pub fresh: Option<&'static str>,
 }
 
 pub(in crate::host::guided::tools) fn build_admission_input(
@@ -167,8 +167,8 @@ pub(in crate::host::guided::tools) fn build_admission_input(
     fields: AdmissionFields<'_>,
 ) -> AuthorityAdmissionInput {
     AuthorityAdmissionInput {
-        public_action_title: if fields.unsandboxed {
-            Some(super::super::access::UNSANDBOXED_REASON.into())
+        public_action_title: if let Some(reason) = fields.fresh {
+            Some(reason.into())
         } else if fields.honor_standing_permission {
             public_action_title(fields.call)
         } else {
@@ -210,7 +210,7 @@ async fn admit(
         folder_offer,
         adapter,
         honor_standing_permission,
-        unsandboxed,
+        fresh,
     } = operation;
     let subject = grant_subject(call, &normalized_target);
     let input = build_admission_input(
@@ -226,7 +226,7 @@ async fn admit(
             normalized_input,
             folder_offer,
             honor_standing_permission,
-            unsandboxed,
+            fresh,
         },
     );
     let admitted = match super::super::attention::admit(owner, input).await {
@@ -392,7 +392,7 @@ async fn resume(
         folder_offer: _,
         adapter,
         honor_standing_permission: _,
-        unsandboxed: _,
+        fresh: _,
     } = operation;
     let execution = match owner
         .authority

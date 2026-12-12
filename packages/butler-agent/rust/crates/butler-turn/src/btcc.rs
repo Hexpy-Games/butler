@@ -47,8 +47,9 @@ mod work;
 use std::sync::Arc;
 
 pub use access::rules::{
-    CommandRule, PermissionRuleRow, PermissionRules, RuleEffect, RuleVerdict, apply_allow,
-    proposal_shape, rule_verdict,
+    CommandRule, FolderEntry, PermissionRuleRow, PermissionRules, RuleEffect, RuleVerdict,
+    allow_kind, apply_allow, file_ask_governs, folder_rule_kind, hidden_by_ask, proposal_shape,
+    rule_verdict, winning_ask,
 };
 pub use access::{
     AccessDecision, AccessRequest, ApprovalExemptAction, CapabilityKind, CommandSandbox,

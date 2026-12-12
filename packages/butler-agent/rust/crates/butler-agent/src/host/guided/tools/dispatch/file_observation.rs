@@ -29,13 +29,14 @@ pub(super) async fn execute(
     };
     let gated = matches!(access.decision, butler_turn::btcc::AccessDecision::Ask(_))
         || super::super::access::resumes(owner, occurrence);
+    let widened = gated && access.folder_ask != super::super::access::FolderAsk::OverAllow;
     let approval = if gated {
         match gate(
             owner,
             call,
             occurrence,
             &args,
-            access.unsandboxed,
+            access.fresh_reason(),
             access.folder_offer(),
         )
         .await?
@@ -50,36 +51,47 @@ pub(super) async fn execute(
         owner,
         call,
         &args,
-        !gated
+        !widened
             && owner.access_mode().reviews_effects()
             && access.scope != butler_turn::btcc::TargetScope::Attachment,
-        if gated { &[] } else { &access.allowed_folders },
+        if widened {
+            &[]
+        } else {
+            &access.allowed_folders
+        },
     )
     .await;
-    if gated {
+    if widened {
         // An approved read reached beyond the project: external content (D5).
         owner.mark_external();
     }
-    if let Some(request_ref) = approval {
-        owner
-            .authority
-            .record_outcome(AuthorityOutcomeInput {
-                request_ref,
-                owner_session_id: owner.binding.owner_session_id.clone(),
-                source_work_id: String::new(),
-                status: if result.as_ref().is_ok_and(|v| v["ok"] == true) {
-                    "applied"
-                } else {
-                    "failed"
-                }
-                .into(),
-                receipt: None,
-            })
-            .await
-            .map_err(|e| ToolExecutionError::Integrity(e.into()))?;
-        *owner.authority_consumed.lock() = true;
-    }
+    let applied = result.as_ref().is_ok_and(|v| v["ok"] == true);
+    record_read_outcome(owner, approval, applied).await?;
     encoded(&result.map_err(ToolExecutionError::Integrity)?)
+}
+
+/// Records how an approved read ended and consumes the approval.
+async fn record_read_outcome(
+    owner: &GuidedTools,
+    approval: Option<String>,
+    applied: bool,
+) -> Result<(), ToolExecutionError> {
+    let Some(request_ref) = approval else {
+        return Ok(());
+    };
+    owner
+        .authority
+        .record_outcome(AuthorityOutcomeInput {
+            request_ref,
+            owner_session_id: owner.binding.owner_session_id.clone(),
+            source_work_id: String::new(),
+            status: if applied { "applied" } else { "failed" }.into(),
+            receipt: None,
+        })
+        .await
+        .map_err(|e| ToolExecutionError::Integrity(e.into()))?;
+    *owner.authority_consumed.lock() = true;
+    Ok(())
 }
 
 pub(in crate::host::guided::tools) enum Gate {
@@ -92,7 +104,7 @@ pub(in crate::host::guided::tools) async fn gate(
     call: &ModelRoundToolCall,
     occurrence: &str,
     args: &Value,
-    unsandboxed: bool,
+    fresh: Option<&'static str>,
     folder_offer: Option<FolderOffer>,
 ) -> Result<Gate, ToolExecutionError> {
     let resume = owner.binding.authority_request_ref.as_ref().filter(|_| {
@@ -126,7 +138,7 @@ pub(in crate::host::guided::tools) async fn gate(
     }
     let admitted = super::super::attention::admit(
         owner,
-        admission_input(owner, call, occurrence, args, unsandboxed, folder_offer),
+        admission_input(owner, call, occurrence, args, fresh, folder_offer),
     )
     .await
     .map_err(|e| ToolExecutionError::Integrity(e.into()))?;
@@ -152,7 +164,7 @@ pub(in crate::host::guided::tools) fn admission_input(
     call: &ModelRoundToolCall,
     occurrence: &str,
     args: &Value,
-    unsandboxed: bool,
+    fresh: Option<&'static str>,
     folder_offer: Option<FolderOffer>,
 ) -> AuthorityAdmissionInput {
     AuthorityAdmissionInput {
@@ -172,8 +184,8 @@ pub(in crate::host::guided::tools) fn admission_input(
         model_ref: owner.binding.model_ref.clone(),
         reasoning_effort: owner.binding.reasoning_effort.clone(),
         category: Some(category(call).into()),
-        public_action_title: Some(approval_reason(call, unsandboxed)),
-        honor_standing_permission: !unsandboxed
+        public_action_title: Some(approval_reason(call, fresh)),
+        honor_standing_permission: fresh.is_none()
             && !matches!(call.name.as_str(), "web_read" | "web_search"),
         unattended: owner.unattended(),
     }
@@ -260,9 +272,9 @@ fn request_target(call: &ModelRoundToolCall, args: &Value) -> String {
         format!("observation:{}", call.name)
     }
 }
-fn approval_reason(call: &ModelRoundToolCall, unsandboxed: bool) -> String {
-    if unsandboxed {
-        super::super::access::UNSANDBOXED_REASON.into()
+fn approval_reason(call: &ModelRoundToolCall, fresh: Option<&'static str>) -> String {
+    if let Some(reason) = fresh {
+        reason.into()
     } else if matches!(call.name.as_str(), "web_read" | "web_search") {
         "authority.taintReason".into()
     } else {

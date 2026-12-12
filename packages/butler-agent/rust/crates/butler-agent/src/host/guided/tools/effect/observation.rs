@@ -1,5 +1,6 @@
 //! Observation admission: preserve isolation where available, otherwise
 //! ask-first approves the exact observation without requiring a Plan effect.
+use super::super::access::ClassifiedAccess;
 use super::super::dispatch::file_observation::{Gate, gate};
 use super::{GuidedTools, ordinary};
 use crate::host::guided::command::CommandScope;
@@ -36,15 +37,11 @@ pub(super) async fn execute(
     }
     let needs_approval = matches!(access.decision, AccessDecision::Ask(_))
         || super::super::access::resumes(owner, occurrence);
+    let widened = needs_approval && access.folder_ask != super::super::access::FolderAsk::OverAllow;
     let approval = if needs_approval {
-        let offer = access.folder_offer();
-        match gate(owner, call, occurrence, &input, access.unsandboxed, offer).await? {
-            Gate::Pending(value) => {
-                return JsonDocument::from_value(&value)
-                    .map(Some)
-                    .map_err(super::wire_error);
-            }
-            Gate::Allowed(reference) => reference,
+        match approve(owner, call, occurrence, (&input, &access)).await? {
+            Ok(reference) => reference,
+            Err(pending) => return Ok(Some(pending)),
         }
     } else {
         None
@@ -55,11 +52,11 @@ pub(super) async fn execute(
     let reads = butler_platform::command_sandbox::approval_free_reads();
     // A read sandbox limited to admitted roots cannot hold an approved read beyond them.
     let scoped = butler_platform::command_sandbox::contained_reads_scoped();
-    if needs_approval && (!reads || scoped) {
+    if widened && (!reads || scoped) {
         approved_scope.execution = crate::host::guided::command::CommandExecution::Registered;
     }
     let mode = owner.access_mode();
-    if !needs_approval
+    if !widened
         && (mode.reviews_effects() || scoped && mode == butler_turn::btcc::AccessMode::ReadOnly)
     {
         if reads {
@@ -74,7 +71,7 @@ pub(super) async fn execute(
         .execute_observation(&call.arguments, approved_scope)
         .await
         .map(Some);
-    if needs_approval {
+    if widened {
         // An approved observation may have read beyond the project (D5).
         owner.mark_external();
     }
@@ -82,6 +79,23 @@ pub(super) async fn execute(
     match result {
         Ok(result) => Ok(result),
         Err(error) => ordinary(error.code(), error.message(), None).map(Some),
+    }
+}
+
+/// Opens or resumes the card of an observation that needs approval: the
+/// approved reference, or `Err` with the pending or refused tool result.
+async fn approve(
+    owner: &GuidedTools,
+    call: &ModelRoundToolCall,
+    occurrence: &str,
+    (input, access): (&Value, &ClassifiedAccess),
+) -> Result<Result<Option<String>, JsonDocument>, ToolExecutionError> {
+    let offer = access.folder_offer();
+    match gate(owner, call, occurrence, input, access.fresh_reason(), offer).await? {
+        Gate::Pending(value) => JsonDocument::from_value(&value)
+            .map(Err)
+            .map_err(super::wire_error),
+        Gate::Allowed(reference) => Ok(Ok(reference)),
     }
 }
 

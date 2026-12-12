@@ -40,6 +40,7 @@ export function GrantRow({ row, dateFormatter, busy, onRevoke }: {
           <Stack as="span" align="row" cross="center" gap="xs" wrap>
             {row.effect === "deny"
               ? <Tag size="sm" tone="danger">{copy.denied}</Tag>
+              : row.effect === "ask" ? <Tag size="sm" tone="neutral">{copy.ask}</Tag>
               : <Tag size="sm" tone={row.scope === "always" ? "warning" : "neutral"}>{copy.scope[row.scope]}</Tag>}
             <Typo.Caption tone="secondary" truncate>
               {[where(row), row.cwd ? copy.cwd(row.cwd) : ""].filter(Boolean).join(" · ")}
@@ -47,7 +48,7 @@ export function GrantRow({ row, dateFormatter, busy, onRevoke }: {
           </Stack>
         </Stack>
       )}
-      actions={<IconButton label={copy.revoke} disabled={busy} onClick={onRevoke}><Trash2 size="sm" /></IconButton>}
+      actions={<IconButton label={row.effect === "ask" ? copy.revokeAsk : copy.revoke} disabled={busy} onClick={onRevoke}><Trash2 size="sm" /></IconButton>}
     />
   );
 }

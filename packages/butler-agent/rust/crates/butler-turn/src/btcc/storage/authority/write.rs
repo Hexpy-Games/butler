@@ -143,6 +143,10 @@ pub(super) fn decide(
                 grant.title,grant.description,grant.created_at]).map_err(query::sql)?;
     }
     for rule in &write.rules {
+        if command_allow_blocked(&transaction, rule)? {
+            continue;
+        }
+        supersede_folder_rules(&transaction, rule, &write.now)?;
         add_permission_rule(&transaction, rule)?;
     }
     let stored = query::find(&transaction, "request_ref", &write.request_ref)?;
@@ -215,7 +219,7 @@ pub(super) fn revoke_permissions(
         .map_err(query::sql)?;
     for (owner, reference) in grants {
         let sql = if reference.starts_with("rule-") {
-            "SELECT EXISTS(SELECT 1 FROM btcc_permission_rules WHERE rule_id=?1 AND IFNULL(owner_session_id,'')=?2 AND kind IN ('command_prefix','read_folder','write_folder','command_folder'))"
+            "SELECT EXISTS(SELECT 1 FROM btcc_permission_rules WHERE rule_id=?1 AND IFNULL(owner_session_id,'')=?2 AND kind IN ('command_prefix','read_folder','write_folder','command_folder','read_folder_ask','write_folder_ask','command_folder_ask'))"
         } else {
             "SELECT EXISTS(SELECT 1 FROM btcc_conversation_permissions WHERE grant_ref=?1 AND owner_session_id=?2)"
         };
@@ -254,6 +258,91 @@ pub(super) fn add_permission_rule(
     )
     .map_err(query::sql)?;
     Ok(())
+}
+
+/// A new allow for every chat ends the ask of its kind at its folder. A new
+/// ask ends every allow of its kind at or inside its folder, in every chat,
+/// read now inside the decision transaction.
+fn supersede_folder_rules(
+    db: &Connection,
+    rule: &crate::btcc::PermissionRuleRow,
+    now: &str,
+) -> AuthorityResult<()> {
+    let Some(allow) = crate::btcc::allow_kind(rule.kind) else {
+        return Ok(());
+    };
+    if rule.effect != "ask" {
+        db.execute(
+            "UPDATE btcc_permission_rules SET revoked_at=?1 WHERE revoked_at IS NULL \
+             AND kind=?2 AND pattern=?3 AND owner_session_id IS ?4",
+            params![
+                now,
+                format!("{allow}_ask"),
+                rule.pattern,
+                rule.owner_session_id
+            ],
+        )
+        .map_err(query::sql)?;
+        return Ok(());
+    }
+    let mut statement = db
+        .prepare_cached(
+            "SELECT rule_id, pattern FROM btcc_permission_rules \
+             WHERE effect='allow' AND kind=?1 AND revoked_at IS NULL",
+        )
+        .map_err(query::sql)?;
+    let rows = statement
+        .query_map([allow], |row| {
+            Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?))
+        })
+        .map_err(query::sql)?
+        .collect::<Result<Vec<_>, _>>()
+        .map_err(query::sql)?;
+    let folder = std::path::Path::new(&rule.pattern);
+    for (id, pattern) in rows {
+        if butler_platform::secure_fs::is_within(std::path::Path::new(&pattern), folder) {
+            revoke_permission_rule(db, &id, now)?;
+        }
+    }
+    Ok(())
+}
+
+/// A command allow is not saved where a read or write ask governs its folder,
+/// read now inside the decision transaction: commands can change files there.
+fn command_allow_blocked(
+    db: &Connection,
+    rule: &crate::btcc::PermissionRuleRow,
+) -> AuthorityResult<bool> {
+    if rule.kind != "command_folder" || rule.effect != "allow" {
+        return Ok(false);
+    }
+    let mut statement = db
+        .prepare_cached(
+            "SELECT kind, pattern, effect FROM btcc_permission_rules WHERE revoked_at IS NULL \
+             AND kind IN ('read_folder','write_folder','read_folder_ask','write_folder_ask') \
+             AND (owner_session_id IS NULL OR owner_session_id IS ?1)",
+        )
+        .map_err(query::sql)?;
+    let entries = statement
+        .query_map([&rule.owner_session_id], |row| {
+            let (kind, pattern, effect): (String, String, String) =
+                (row.get(0)?, row.get(1)?, row.get(2)?);
+            Ok(
+                crate::btcc::allow_kind(&kind).map(|kind| crate::btcc::FolderEntry {
+                    kind,
+                    folder: pattern.into(),
+                    ask: effect == "ask",
+                }),
+            )
+        })
+        .map_err(query::sql)?
+        .filter_map(Result::transpose)
+        .collect::<Result<Vec<_>, _>>()
+        .map_err(query::sql)?;
+    Ok(crate::btcc::file_ask_governs(
+        &entries,
+        std::path::Path::new(&rule.pattern),
+    ))
 }
 
 pub(super) fn revoke_permission_rule(db: &Connection, id: &str, now: &str) -> AuthorityResult<()> {

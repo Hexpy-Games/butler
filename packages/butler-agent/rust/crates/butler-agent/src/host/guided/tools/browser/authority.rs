@@ -17,6 +17,17 @@ pub(super) async fn gate(
     input: &Value,
     target: &str,
 ) -> Result<Gate, ToolExecutionError> {
+    gate_fresh(owner, call, occurrence, input, target, None).await
+}
+
+pub(super) async fn gate_fresh(
+    owner: &GuidedTools,
+    call: &ModelRoundToolCall,
+    occurrence: &str,
+    input: &Value,
+    target: &str,
+    fresh: Option<&'static str>,
+) -> Result<Gate, ToolExecutionError> {
     if owner.schedule_run().is_some() && input["grant"].is_object() {
         super::super::attention::skipped_input(
             owner,
@@ -52,12 +63,15 @@ pub(super) async fn gate(
             model_ref: owner.binding.model_ref.clone(),
             reasoning_effort: owner.binding.reasoning_effort.clone(),
             category: Some("reviewed_effect".into()),
-            public_action_title: Some(if owner.taint() == TurnTaint::ConnectorEvent {
-                "authority.taintReason".into()
-            } else {
-                call.name.clone()
+            public_action_title: Some(match fresh {
+                Some(reason) => reason.into(),
+                None if owner.taint() == TurnTaint::ConnectorEvent => {
+                    "authority.taintReason".into()
+                }
+                None => call.name.clone(),
             }),
-            honor_standing_permission: owner.taint() != TurnTaint::ConnectorEvent,
+            honor_standing_permission: fresh.is_none()
+                && owner.taint() != TurnTaint::ConnectorEvent,
             unattended: owner.unattended(),
         },
     )

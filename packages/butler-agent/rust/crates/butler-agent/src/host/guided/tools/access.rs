@@ -1,16 +1,18 @@
 //! Admission decisions and blocking target classification for guided tools.
+mod folder_asks;
 mod folder_grants;
 use super::GuidedTools;
 use butler_core::tool_protocol::ToolName;
 use butler_turn::btcc::{
     AccessDecision, AccessMode, AccessRequest, ApprovalRisk, BtccError, CapabilityKind,
-    CommandSandbox, DenyReason, GrantUse, ModelRoundToolCall, RuleVerdict, TargetScope,
-    ToolExecutionError, apply_allow, command_access_risk, command_scope_unresolved,
-    command_target_scope, decide, needs_scope, rule_verdict,
+    CommandSandbox, GrantUse, ModelRoundToolCall, RuleVerdict, TargetScope, ToolExecutionError,
+    apply_allow, command_access_risk, command_scope_unresolved, command_target_scope, decide,
+    needs_scope, rule_verdict,
 };
 use butler_turn::workspace::{
     FolderRelation, FolderRoots, ScopeRoots, allowed_folder, classify_targets,
 };
+pub(super) use folder_asks::{FOLDER_ASK_REASON, FolderAsk, command_grants_apply, preview_asked};
 use serde_json::Value;
 use std::path::{Path, PathBuf};
 
@@ -69,6 +71,8 @@ pub(super) struct ClassifiedAccess {
     /// The command would run with the user's access while its secret reads
     /// stay open; its fresh approval says so ([`unsandboxed`]).
     pub unsandboxed: bool,
+    /// What a saved "always ask" folder rule did to the call.
+    pub folder_ask: FolderAsk,
     pub allowed_folders: Vec<PathBuf>,
     grant: Option<folder_grants::GrantKind>,
     offer: Vec<PathBuf>,
@@ -108,24 +112,18 @@ pub(super) async fn decision_for_kind(
         (call.name == ToolName::RunCommand).then(|| args["command"].as_str().unwrap_or(""));
     let grant = folder_grants::GrantKind::of(owner, call, kind).await;
     let classify = needs_scope(mode, kind) || grant.is_some() && mode.reviews_effects();
-    let mut rules = if command.is_some() || classify {
+    let ask_kind = folder_asks::ask_kind(&call.name, kind);
+    let mut rules = if command.is_some() || classify || ask_kind.is_some() {
         owner.permission_rules().await?
     } else {
         Default::default()
     };
+    let entries = folder_asks::entries(&mut rules, ask_kind);
     let verdict = command.map_or(RuleVerdict::NoRule, |line| {
         rule_verdict(line, &rules.commands)
     });
     if verdict == RuleVerdict::Deny {
-        return Ok(ClassifiedAccess {
-            decision: AccessDecision::Deny(DenyReason::UserRule),
-            scope: TargetScope::NoTarget,
-            unsandboxed: false,
-            allowed_folders: Vec::new(),
-            grant: None,
-            offer: Vec::new(),
-            granted_roots: Vec::new(),
-        });
+        return Ok(ClassifiedAccess::denied_by_rule());
     }
     let (mut scope, mut allowed_folders, offer, covering) =
         if classify || command.is_some() && verdict == RuleVerdict::Allow {
@@ -138,6 +136,8 @@ pub(super) async fn decision_for_kind(
         } else {
             (TargetScope::NoTarget, Vec::new(), Vec::new(), Vec::new())
         };
+    let writable = folder_asks::writable(owner, kind, &allowed_folders, &covering)?;
+    let asked = folder_asks::asked(owner, call, args, kind, (entries, writable)).await?;
     let decision = decide(
         mode,
         AccessRequest {
@@ -161,7 +161,7 @@ pub(super) async fn decision_for_kind(
         scope = TargetScope::AllowedFolder;
         allowed_folders.extend(covering.iter().cloned());
     }
-    Ok(ClassifiedAccess {
+    let mut access = ClassifiedAccess {
         decision: if unsandboxed {
             decision
         } else {
@@ -169,11 +169,14 @@ pub(super) async fn decision_for_kind(
         },
         scope,
         unsandboxed,
+        folder_ask: FolderAsk::None,
         allowed_folders,
         grant,
         offer,
         granted_roots: covering,
-    })
+    };
+    folder_asks::overlay(&mut access, asked);
+    Ok(access)
 }
 
 fn signin_taint(

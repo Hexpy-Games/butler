@@ -42,10 +42,13 @@ pub struct ApprovalOperation {
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct PermissionRuleOperation {
+    #[serde(default, skip_serializing_if = "String::is_empty")]
     pub effect: String,
     pub kind: String,
     pub scope: String,
     pub reason: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub access: Option<std::collections::BTreeMap<String, String>>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
