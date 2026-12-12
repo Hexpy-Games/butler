@@ -2090,7 +2090,7 @@ rowMenu: (title) => `${title} 메뉴`, organized: (title) => `${title} 그룹으
     allowedFolders: { add: "폴더 추가", remove: "제거", empty: "추가한 폴더가 없습니다", refused: "이 폴더는 추가할 수 없습니다" },
     grants: {
       denied: "항상 거절",
-      kind: { command: "명령 실행", fileWrite: "파일 쓰기", network: "네트워크", tool: "외부 도구", other: "기타 작업" },
+      kind: { command: "명령 실행", fileRead: "파일 읽기", fileWrite: "파일 쓰기", network: "네트워크", tool: "외부 도구", other: "기타 작업" },
       scope: { conversation: "대화", project: "프로젝트", always: "항상" },
       conversations: count => `대화 ${count}개`, cwd: path => `위치 ${path}`,
       revoke: "허용 해제", revokeAlwaysTitle: "항상 허용을 해제할까요?", revokeAlwaysMessage: "다음부터는 실행 전에 묻습니다.", revoked: "허용을 해제했습니다.",

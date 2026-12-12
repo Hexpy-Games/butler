@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import { dateToTime, timeToDate } from "./format";
 import { mergeSettings } from "./merge";
 import { draftFromPersonalization, personalizationUpdatePayload, resolvePersonaPreset, selectPersonaPreset } from "./personalization";
-import { groupGrants, type GrantRecord } from "./grantRows";
+import { grantKind, groupGrants, type GrantRecord } from "./grantRows";
 import type { PersonalizationView } from "./types";
 
 // test-category: pure-logic
@@ -38,6 +38,7 @@ test("groupGrants retains references and conversations for a shared approval", (
   const rows = groupGrants(records);
   expect(rows).toHaveLength(1);
   expect(rows[0]!.kind).toBe("fileWrite");
+  expect(grantKind("read_file")).toBe("fileRead");
   expect(rows[0]!.refs).toEqual(records.map(({ grant_ref, session_id }) => ({ grant_ref, session_id })));
   expect([...rows[0]!.places.keys()]).toEqual(["first", "second"]);
   expect(rows[0]!.createdAt).toBe(records[1]!.created_at);

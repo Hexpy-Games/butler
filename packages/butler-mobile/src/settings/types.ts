@@ -260,7 +260,7 @@ export interface AppInfoView { name: string; version: string; repository_url: st
 
 // Desktop: components/settings/grantRows.ts.
 export type GrantScope = "conversation" | "project" | "always";
-export type GrantKind = "command" | "fileWrite" | "network" | "tool" | "other";
+export type GrantKind = "command" | "fileRead" | "fileWrite" | "network" | "tool" | "other";
 export interface GrantRef { grant_ref: string; session_id: string }
 export interface GrantRecord extends GrantRef {
   effect?: "allow" | "deny" | "ask";

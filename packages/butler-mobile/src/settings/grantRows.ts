@@ -8,6 +8,7 @@ export interface GrantedRow {
 
 export function grantKind(capability: string): GrantKind {
   if (capability === "run_command" || capability === "run_command_remote_observation") return "command";
+  if (capability === "read_file" || capability === "list_files" || capability === "grep_files") return "fileRead";
   if (capability === "write_file" || capability === "edit_file") return "fileWrite";
   if (/^(web_|fetch_|http_)/u.test(capability)) return "network";
   if (capability === "call_mcp_tool") return "tool";
