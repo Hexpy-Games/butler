@@ -36,6 +36,9 @@ impl TurnStore for Store {
     fn find_turn(&self, _: &str) -> PortFuture<'_, Option<TurnRecord>> {
         panic!("not used by this test")
     }
+    fn close_undeliverable(&self, _: &str) -> PortFuture<'_, bool> {
+        Box::pin(async { Ok(false) })
+    }
     fn resume_authority(&self, _: &str) -> PortFuture<'_, Option<TurnRecord>> {
         panic!("not used by this test")
     }

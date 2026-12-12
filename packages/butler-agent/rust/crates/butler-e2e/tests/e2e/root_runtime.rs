@@ -26,6 +26,7 @@ mod output_blob_index;
 mod output_owner_crash;
 mod output_transfer_pending;
 mod perf_turn;
+mod permanent_turn_error;
 mod projection_backlog;
 mod projection_settlement;
 mod queue_admission_shutdown;

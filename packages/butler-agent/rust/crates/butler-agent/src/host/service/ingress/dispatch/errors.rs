@@ -10,7 +10,7 @@ const STOP_NOT_PERSISTED: &str = "inbound_stop_not_persisted";
 /// A BTCC error as a queue error: a rejection no replacement process can
 /// change fails the item; any other error interrupts the turn.
 pub(super) fn turn_error(error: &BtccError) -> IngressError {
-    let code = if rejected::is_rejection(error) {
+    let code = if rejected::is_rejection(error) || error.is_permanent() {
         rejected::REJECTED
     } else {
         "inbound_turn_interrupted"
