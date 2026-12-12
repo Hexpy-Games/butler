@@ -163,8 +163,7 @@ pub(super) fn project_cancellation_ack(
     metadata: &Map<String, Value>,
     timestamp: &str,
 ) -> Result<(), AppStorageError> {
-    let delivered = metadata.get("outcome").and_then(Value::as_str) == Some("already_delivered");
-    db.execute("UPDATE app_turn_cancel_outbox SET state=?1,queue_id=?2,dispatch_claim_id=?3,accepted_at=?4,completed_at=?5,safe_error_code=NULL WHERE turn_id=?6 AND state='pending'",params![if delivered{"completed"}else{"accepted"},token(metadata.get("queueId")),token(metadata.get("dispatchClaimId")),timestamp,delivered.then_some(timestamp),turn]).map_err(AppStorageError::sqlite)?;
+    db.execute("UPDATE app_turn_cancel_outbox SET state='accepted',queue_id=?1,dispatch_claim_id=?2,accepted_at=?3,safe_error_code=NULL WHERE turn_id=?4 AND state='pending'",params![token(metadata.get("queueId")),token(metadata.get("dispatchClaimId")),timestamp,turn]).map_err(AppStorageError::sqlite)?;
     Ok(())
 }
 

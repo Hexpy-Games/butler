@@ -60,6 +60,8 @@ pub const OAUTH_ACCOUNT_ID: &str = "e2e-account-0001";
 #[derive(Clone, Debug)]
 pub struct ChatBehavior {
     pub answer: String,
+    /// The `model` name the server reports in its responses, instead of echoing the request's model.
+    pub reported_model: Option<String>,
     pub finish_reason: String,
     pub script: Vec<Value>,
     /// Refuse `stream: true` with HTTP 400, as servers without streaming do.
@@ -88,6 +90,7 @@ impl Default for ChatBehavior {
     fn default() -> Self {
         Self {
             answer: "Local models stream their answers word by word.".into(),
+            reported_model: None,
             script: Vec::new(),
             finish_reason: "stop".into(),
             refuse_stream: false,
@@ -320,7 +323,7 @@ fn chat_completion(chat: &ChatBehavior, body: &str, first_stream: bool) -> Respo
     {
         return json_response(400, error);
     }
-    let model = request["model"].as_str().unwrap_or(LOCAL_MODEL).to_owned();
+    let model = request["model"].as_str().unwrap_or(LOCAL_MODEL);
     if let Some(error) = &chat.refuse_tools
         && (request.get("tools").is_some() || request.get("tool_choice").is_some())
     {
@@ -331,7 +334,7 @@ fn chat_completion(chat: &ChatBehavior, body: &str, first_stream: bool) -> Respo
             200,
             &json!({
                 "id": "chatcmpl-e2e", "object": "chat.completion", "created": 1_759_000_000,
-                "model": model,
+                "model": chat.reported_model.as_deref().unwrap_or(model),
                 "choices": [{"index": 0, "message": {"role": "assistant", "content": chat.answer},
                              "finish_reason": chat.finish_reason}],
                 "usage": {"prompt_tokens": 12, "completion_tokens": 9, "total_tokens": 21}
@@ -354,7 +357,7 @@ fn chat_completion(chat: &ChatBehavior, body: &str, first_stream: bool) -> Respo
         StreamEnd::Done
     };
     stream_response(
-        &model,
+        chat.reported_model.as_deref().unwrap_or(model),
         &chat.answer,
         &chat.finish_reason,
         chat.chunk_delay,

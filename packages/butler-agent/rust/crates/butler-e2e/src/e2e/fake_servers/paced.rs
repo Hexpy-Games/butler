@@ -39,7 +39,12 @@ pub(super) async fn response(
         return None;
     }
     let request: Value = serde_json::from_str(&seen.body).unwrap_or(Value::Null);
-    let model = request["model"].as_str().unwrap_or(LOCAL_MODEL).to_owned();
+    let model = chat
+        .reported_model
+        .as_deref()
+        .or(request["model"].as_str())
+        .unwrap_or(LOCAL_MODEL)
+        .to_owned();
     match chat.pace {
         Pace::Steady => None,
         Pace::StallFirstAfterOneChunk if !first_stream => None,
