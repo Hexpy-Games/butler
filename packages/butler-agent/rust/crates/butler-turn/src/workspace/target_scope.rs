@@ -2,6 +2,7 @@
 use super::path_guard::{
     inside_relative, lexical_absolute, looks_sensitive, protected_path, realpath_or_nearest,
 };
+use super::session_folder::{FolderRoots, allowed_folder};
 use butler_platform::secure_fs::{ambiguous_path, canonicalize, path_is_within};
 use std::path::{Path, PathBuf};
 
@@ -48,6 +49,48 @@ pub fn classify_targets(roots: &ScopeRoots<'_>, base: &Path, targets: &[&str]) -
             _ => scope.max(next),
         })
         .unwrap_or(TargetScope::NoTarget)
+}
+
+/// The outside folders eligible for a read grant, independent of stored rules.
+pub fn read_grant_folders(
+    roots: &ScopeRoots<'_>,
+    folders: &FolderRoots<'_>,
+    base: &Path,
+    targets: &[&str],
+) -> Vec<PathBuf> {
+    let roots = ScopeRoots {
+        allowed_folders: &[],
+        ..*roots
+    };
+    let mut grants = Vec::new();
+    for target in targets {
+        match classify_targets(&roots, base, &[target]) {
+            TargetScope::ProjectFolder => continue,
+            TargetScope::Outside => {}
+            _ => return Vec::new(),
+        }
+        let Ok(path) = butler_platform::tool_paths::parse(base, target) else {
+            return Vec::new();
+        };
+        let Ok(absolute) = lexical_absolute(&base.join(path)) else {
+            return Vec::new();
+        };
+        let real = realpath_or_nearest(&absolute);
+        let folder = if real.is_dir() {
+            real.as_path()
+        } else if let Some(parent) = real.parent() {
+            parent
+        } else {
+            return Vec::new();
+        };
+        let Ok(folder) = allowed_folder(&folder.to_string_lossy(), folders) else {
+            return Vec::new();
+        };
+        if !grants.contains(&folder) {
+            grants.push(folder);
+        }
+    }
+    grants
 }
 
 /// [`classify_targets`] for a command. A command may read below a folder it

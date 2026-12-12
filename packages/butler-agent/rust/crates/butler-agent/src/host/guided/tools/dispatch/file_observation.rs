@@ -29,7 +29,15 @@ pub(super) async fn execute(
     let gated = matches!(access.decision, butler_turn::btcc::AccessDecision::Ask(_))
         || super::super::access::resumes(owner, occurrence);
     let approval = if gated {
-        match gate(owner, call, occurrence, &args, access.unsandboxed).await? {
+        match gate(
+            owner,
+            call,
+            occurrence,
+            &access.gate_input(&args),
+            access.unsandboxed,
+        )
+        .await?
+        {
             Gate::Pending(result) => return encoded(&result),
             Gate::Allowed(reference) => reference,
         }

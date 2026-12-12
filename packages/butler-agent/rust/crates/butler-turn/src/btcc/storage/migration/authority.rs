@@ -50,6 +50,28 @@ pub(super) fn migrate(db: &Connection) -> rusqlite::Result<()> {
     ))
 }
 
+pub(super) fn permission_rule_kinds(db: &Connection) -> rusqlite::Result<()> {
+    let Some(definition) = table_definition(db, "btcc_permission_rules")? else {
+        return Ok(());
+    };
+    if definition.contains("'read_folder'") {
+        return Ok(());
+    }
+    db.execute_batch(
+        "ALTER TABLE btcc_permission_rules RENAME TO btcc_permission_rules_legacy;
+         DROP INDEX IF EXISTS idx_btcc_permission_rules_active;
+         DROP INDEX IF EXISTS idx_btcc_permission_rules_owner;",
+    )?;
+    db.execute_batch(AUTHORITY_SCHEMA)?;
+    db.execute_batch(
+        "INSERT INTO btcc_permission_rules
+         (rule_id,effect,kind,pattern,owner_session_id,created_at,revoked_at)
+         SELECT rule_id,effect,kind,pattern,owner_session_id,created_at,revoked_at
+         FROM btcc_permission_rules_legacy;
+         DROP TABLE btcc_permission_rules_legacy;",
+    )
+}
+
 fn permission_columns(db: &Connection) -> rusqlite::Result<()> {
     for (name, declaration) in [
         ("reusable", "INTEGER NOT NULL DEFAULT 1"),

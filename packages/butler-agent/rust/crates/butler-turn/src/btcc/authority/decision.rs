@@ -77,9 +77,9 @@ fn commit_decision(
 ) -> AuthorityResult<AuthorityDecisionResult> {
     let normalized: serde_json::Value = serde_json::from_str(&current.normalized_input_json)
         .map_err(|_| AuthorityError::policy("authority_request_corrupt"))?;
-    let prefixes = check_allow_scope(&current, input, &normalized)?;
+    let scopes = check_allow_scope(&current, input, &normalized)?;
     let now = clock();
-    let rules = decision_rules(&current, input, action, prefixes, &normalized, &now)?;
+    let rules = decision_rules(&current, input, action, scopes, &normalized, &now)?;
     let permission = if rules.is_empty()
         && action == AuthorityAction::Allow
         && input.allow_scope.as_deref() == Some("conversation")
@@ -203,11 +203,13 @@ fn alternative_input(
     }
 }
 
+type RuleScopes = (Option<Vec<String>>, Option<Vec<String>>);
+
 fn decision_rules(
     current: &AuthorityRecord,
     input: &AuthorityDecisionInput,
     action: AuthorityAction,
-    prefixes: Option<Vec<String>>,
+    (prefixes, read_folders): RuleScopes,
     normalized: &serde_json::Value,
     now: &str,
 ) -> AuthorityResult<Vec<crate::btcc::PermissionRuleRow>> {
@@ -246,21 +248,36 @@ fn decision_rules(
         (AuthorityAction::Deny, Some("always")) => ("deny", "always"),
         _ => return Ok(Vec::new()),
     };
-    Ok(prefixes
+    let mut rules: Vec<_> = prefixes
         .into_iter()
         .flatten()
         .map(|pattern| row(effect, "command_prefix", pattern, scope))
-        .collect())
+        .collect();
+    if action == AuthorityAction::Allow {
+        rules.extend(
+            read_folders
+                .into_iter()
+                .flatten()
+                .map(|folder| row("allow", "read_folder", folder, scope)),
+        );
+    }
+    Ok(rules)
 }
 
 fn check_allow_scope(
     current: &AuthorityRecord,
     input: &AuthorityDecisionInput,
     normalized: &serde_json::Value,
-) -> AuthorityResult<Option<Vec<String>>> {
+) -> AuthorityResult<RuleScopes> {
     let operation = super::projection::exact_approval(current, normalized).operation;
-    let prefixes = operation.as_ref().and_then(|op| op.rule_prefixes.clone());
-    if input.allow_scope.as_deref() == Some("always") && prefixes.is_none() {
+    let allow_conversation = operation.as_ref().and_then(|op| op.allow_conversation);
+    let (prefixes, read_folders) = operation
+        .map(|op| (op.rule_prefixes, op.read_folders))
+        .unwrap_or_default();
+    if input.allow_scope.as_deref() == Some("always")
+        && prefixes.is_none()
+        && (read_folders.is_none() || input.action != "allow")
+    {
         return Err(AuthorityError::policy("rule_scope_invalid"));
     }
     if input.allow_scope.as_deref() == Some("site")
@@ -273,10 +290,8 @@ fn check_allow_scope(
     {
         return Err(AuthorityError::policy("site_scope_invalid"));
     }
-    if input.allow_scope.as_deref() == Some("conversation")
-        && operation.is_some_and(|operation| operation.allow_conversation == Some(false))
-    {
+    if input.allow_scope.as_deref() == Some("conversation") && allow_conversation == Some(false) {
         return Err(AuthorityError::policy("browser_confirm_once_required"));
     }
-    Ok(prefixes)
+    Ok((prefixes, read_folders))
 }

@@ -998,6 +998,7 @@ export const koKrCopy: AppCopy = {
     denyAlwaysDescription: "묻지 않고 막습니다.",
     denyScope: "거절 범위 선택",
     rulePrefixes: (list) => `다음으로 시작하는 명령: ${list}`,
+    ruleFolders: (list) => `다음 폴더의 파일 읽기: ${list}`,
     allowConversation: "이 대화에서 계속 허용",
     allowDescription: "현재 요청을 실행하고, 이 대화의 하위 작업에도 적용합니다.",
     branchFailed: "새 대화를 만들지 못했습니다. 다시 시도해 주세요.",
