@@ -14,7 +14,6 @@ fn sidecar(path: &Path, suffix: &str) -> PathBuf {
 
 pub(super) fn corruption(error: &StorageError) -> bool {
     match error {
-        StorageError::Permanent(error) => corruption(error),
         StorageError::Sqlite { source } => matches!(
             source.sqlite_error_code(),
             Some(rusqlite::ErrorCode::DatabaseCorrupt | rusqlite::ErrorCode::NotADatabase)
