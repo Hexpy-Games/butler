@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Platform, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { ScrollEdgeEffect } from "@bsky.app/expo-scroll-edge-effect";
 import { Stack } from "expo-router";
 import type { NavigationView } from "../../../butler-protocol/src/index.ts";
 import { getAppCopy } from "../../../butler-i18n/src/index.ts";
@@ -36,11 +37,14 @@ export function NewConversationSheet({ view }: { view: NavigationView | null }) 
     {Platform.OS === "ios" && !split ? <Stack.Toolbar placement="bottom">
       <Stack.Toolbar.Spacer />
       <Stack.Toolbar.Button icon="square.and.pencil" accessibilityLabel={appCopy.space.newChat} disabled={!view} onPress={newChat} />
-    </Stack.Toolbar> : <View style={{ position: "absolute", right: t.length("--space-4"), bottom: t.length("--space-4") + insets.bottom }}>
+    </Stack.Toolbar> : <ScrollEdgeEffect edge="bottom" effect="soft" pointerEvents="box-none" style={{
+      position: "absolute", left: 0, right: 0, bottom: 0, alignItems: "flex-end",
+      paddingRight: t.length("--space-4") + insets.right, paddingBottom: t.length("--space-4") + insets.bottom,
+    }}>
       {Platform.OS === "ios"
         ? <GlassCircleButton systemName="square.and.pencil" icon={icons.Edit} label={appCopy.space.newChat} disabled={!view} onPress={newChat} />
         : <IconButton icon={icons.Edit} variant="default" label={appCopy.space.newChat} disabled={!view} onPress={newChat} />}
-    </View>}
+    </ScrollEdgeEffect>}
     <Sheet open={open} onClose={() => setOpen(false)} title={appCopy.space.newChat} cancelLabel={copy.chat.close}>
       <View style={{ gap: t.length("--space-4") }}>
         <ListGroup>

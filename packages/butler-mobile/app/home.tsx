@@ -140,7 +140,7 @@ function Conversations() {
       keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag"
       ref={(node: FlatList<SpaceRow> | null) => { if (typeof edgeRef === "function") edgeRef(node); }}
       style={{ backgroundColor: t.color("--color-surface-base") }}
-      contentContainerStyle={{ flexGrow: 1, paddingHorizontal, paddingTop: insets.top + HOME_HEADER_ROW, paddingBottom: insets.bottom + t.length("--control-hit-target") + 2 * t.length("--space-4") }}
+      contentContainerStyle={{ flexGrow: 1, paddingLeft: paddingHorizontal + insets.left, paddingRight: paddingHorizontal + insets.right, paddingTop: insets.top + HOME_HEADER_ROW, paddingBottom: insets.bottom + t.length("--control-hit-target") + 2 * t.length("--space-4") }}
       onScroll={Animated.event([{ nativeEvent: { contentOffset: { y: scrollY } } }], { useNativeDriver: true })} scrollEventThrottle={16}
       refreshControl={<RefreshControl refreshing={refreshing} progressViewOffset={insets.top + HOME_HEADER_ROW} tintColor={t.color("--text-secondary")} onRefresh={() => {
         setRefreshing(true);

@@ -39,7 +39,7 @@ export function HomeHeader({ scrollY, title, settingsLabel, onSettings }: {
           </Mask>
         : <LinearGradient style={StyleSheet.absoluteFill} colors={[surface, surface, alpha(surface, 0)]} locations={[0, height / reach, 1]} />}
     </Animated.View>
-    <Animated.View pointerEvents="box-none" style={{ position: "absolute", top: insets.top, left: 0, right: 0, height: HOME_HEADER_ROW,
+    <Animated.View pointerEvents="box-none" style={{ position: "absolute", top: insets.top, left: insets.left, right: insets.right, height: HOME_HEADER_ROW,
       flexDirection: "row", alignItems: "center", paddingHorizontal: edge, transform: [{ translateY: follow }] }}>
       <View style={{ flex: 1 }}><Text variant="h1" lines={1}>{title}</Text></View>
       <GlassCircleButton systemName="gearshape" icon={icons.Settings} label={settingsLabel} onPress={onSettings} />
