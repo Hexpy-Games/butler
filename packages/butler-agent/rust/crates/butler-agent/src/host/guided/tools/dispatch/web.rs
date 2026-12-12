@@ -249,7 +249,7 @@ async fn authorize(
                 super::super::browser::handoff(arguments, "approval_required"),
             ));
         }
-        super::file_observation::gate(owner, call, call_id, arguments, false).await
+        super::file_observation::gate(owner, call, call_id, arguments, false, None).await
     } else {
         Ok(super::file_observation::Gate::Allowed(None))
     }

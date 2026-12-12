@@ -292,6 +292,7 @@ fn assert_tainted_call_input_is_exact() {
         capability: text("write_file"),
         normalized_target: text("a.txt"),
         normalized_input_json: input.to_string(),
+        folder_offer: None,
         model_ref: text("model"),
         reasoning_effort: text("none"),
         category: text("reviewed_effect"),

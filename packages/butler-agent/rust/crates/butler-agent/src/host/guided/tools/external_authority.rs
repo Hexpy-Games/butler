@@ -122,6 +122,7 @@ async fn build_input(
                 capability: facts.capability,
                 target: facts.target,
                 normalized_input: facts.input,
+                folder_offer: None,
                 honor_standing_permission: honor_standing,
                 unsandboxed: classified.unsandboxed,
             },
@@ -145,6 +146,7 @@ async fn build_input(
                 call_id,
                 &normalized,
                 classified.unsandboxed,
+                None,
             ))
         }
         Err(PrepareError::NoAdapter) => {

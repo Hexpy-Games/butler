@@ -144,6 +144,7 @@ fn admission(
         capability: call.name.clone(),
         target: facts["model_ref"].as_str().unwrap_or("").into(),
         normalized_input: facts.clone(),
+        folder_offer: None,
         model_ref: owner.binding.model_ref.clone(),
         reasoning_effort: owner.binding.reasoning_effort.clone(),
         category: Some("reviewed_effect".into()),

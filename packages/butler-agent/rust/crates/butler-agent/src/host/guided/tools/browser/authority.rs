@@ -48,6 +48,7 @@ pub(super) async fn gate(
             capability: call.name.clone(),
             target: target.into(),
             normalized_input: input.clone(),
+            folder_offer: None,
             model_ref: owner.binding.model_ref.clone(),
             reasoning_effort: owner.binding.reasoning_effort.clone(),
             category: Some("reviewed_effect".into()),

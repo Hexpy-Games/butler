@@ -1,3 +1,4 @@
+pub(in crate::btcc) mod folder_offer;
 mod permission_projection;
 pub(crate) use permission_projection::{PermissionSource, PermissionTarget};
 use std::borrow::Cow;
@@ -124,6 +125,7 @@ pub struct AuthorityAdmissionInput {
     pub category: Option<String>,
     // Passthrough: tool arguments/results/schemas, shaped by each tool.
     pub normalized_input: Value,
+    pub folder_offer: Option<folder_offer::FolderOffer>,
     /// False after external content (D5): a standing permission no longer admits it.
     pub honor_standing_permission: bool,
     /// Nobody can answer (D8): report `Unattended` instead of storing a wait.
@@ -287,6 +289,7 @@ pub(crate) struct AuthorityRecord {
     pub(crate) capability: String,
     pub(crate) normalized_target: String,
     pub(crate) normalized_input_json: String,
+    pub(crate) folder_offer: Option<folder_offer::FolderOffer>,
     pub(crate) model_ref: String,
     pub(crate) reasoning_effort: String,
     pub(crate) category: String,

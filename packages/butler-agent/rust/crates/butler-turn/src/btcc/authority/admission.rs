@@ -161,6 +161,7 @@ fn pending_record(
         capability: required(&input.capability, "capability")?,
         normalized_target: required(&input.target, "target")?,
         normalized_input_json: identity::canonical(&input.normalized_input, collation)?,
+        folder_offer: input.folder_offer,
         model_ref: required(&input.model_ref, "model")?,
         reasoning_effort: required(&input.reasoning_effort, "reasoning effort")?,
         category: category.as_str().into(),

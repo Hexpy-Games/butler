@@ -114,6 +114,17 @@ pub fn allowed_folder(requested: &str, roots: &FolderRoots<'_>) -> Result<PathBu
     Ok(path)
 }
 
+/// [`allowed_folder`] for a folder that may be changed or run in: it may also
+/// not contain Butler's data folder or installation folder.
+pub fn change_folder(requested: &str, roots: &FolderRoots<'_>) -> Result<PathBuf, FolderRefusal> {
+    let path = allowed_folder(requested, roots)?;
+    let contains = |inner: &Path| path_is_within(&realpath_or_nearest(inner), &path);
+    if contains(roots.butler_data) || roots.installation_root.is_some_and(contains) {
+        return Err(FolderRefusal::Protected);
+    }
+    Ok(path)
+}
+
 /// The stored marker of a moved working folder.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct SessionFolderMarker {

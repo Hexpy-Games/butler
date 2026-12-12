@@ -85,6 +85,7 @@ async fn real_k2_structured_and_guided_outputs_feed_persisted_context_artifacts(
             computer_environment: Default::default(),
             allowed_folders: Vec::new(),
             extra_write_roots: Vec::new(),
+            extra_roots_only: false,
             protected_roots: Vec::new(),
             installation_root: None,
             command: "printf guided".into(),

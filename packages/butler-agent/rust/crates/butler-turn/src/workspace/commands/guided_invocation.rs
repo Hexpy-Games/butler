@@ -40,7 +40,8 @@ fn project_write_shell(
         .collect();
     let mut primary = workspace;
     if !extra.is_empty() {
-        let include_workspace = !butler_platform::secure_fs::path_is_within(workspace, data);
+        let include_workspace =
+            !input.extra_roots_only && !butler_platform::secure_fs::path_is_within(workspace, data);
         extra.extend(include_workspace.then_some(workspace));
         if let Some(index) = extra
             .iter()

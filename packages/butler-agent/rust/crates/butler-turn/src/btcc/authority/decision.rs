@@ -203,13 +203,21 @@ fn alternative_input(
     }
 }
 
-type RuleScopes = (Option<Vec<String>>, Option<Vec<String>>);
+type RuleScopes = (Option<Vec<String>>, Option<(&'static str, Vec<String>)>);
+
+/// The one folder grant a card offers: its rule kind and folders.
+fn folder_grant(op: super::approval::ApprovalOperation) -> Option<(&'static str, Vec<String>)> {
+    op.read_folders
+        .map(|f| ("read_folder", f))
+        .or(op.write_folders.map(|f| ("write_folder", f)))
+        .or(op.command_folders.map(|f| ("command_folder", f)))
+}
 
 fn decision_rules(
     current: &AuthorityRecord,
     input: &AuthorityDecisionInput,
     action: AuthorityAction,
-    (prefixes, read_folders): RuleScopes,
+    (prefixes, folders): RuleScopes,
     normalized: &serde_json::Value,
     now: &str,
 ) -> AuthorityResult<Vec<crate::btcc::PermissionRuleRow>> {
@@ -253,12 +261,13 @@ fn decision_rules(
         .flatten()
         .map(|pattern| row(effect, "command_prefix", pattern, scope))
         .collect();
-    if action == AuthorityAction::Allow {
+    if action == AuthorityAction::Allow
+        && let Some((kind, folders)) = folders
+    {
         rules.extend(
-            read_folders
+            folders
                 .into_iter()
-                .flatten()
-                .map(|folder| row("allow", "read_folder", folder, scope)),
+                .map(|folder| row("allow", kind, folder, scope)),
         );
     }
     Ok(rules)
@@ -271,12 +280,12 @@ fn check_allow_scope(
 ) -> AuthorityResult<RuleScopes> {
     let operation = super::projection::exact_approval(current, normalized).operation;
     let allow_conversation = operation.as_ref().and_then(|op| op.allow_conversation);
-    let (prefixes, read_folders) = operation
-        .map(|op| (op.rule_prefixes, op.read_folders))
+    let (prefixes, folders) = operation
+        .map(|mut op| (op.rule_prefixes.take(), folder_grant(op)))
         .unwrap_or_default();
     if input.allow_scope.as_deref() == Some("always")
         && prefixes.is_none()
-        && (read_folders.is_none() || input.action != "allow")
+        && (folders.is_none() || input.action != "allow")
     {
         return Err(AuthorityError::policy("rule_scope_invalid"));
     }
@@ -293,5 +302,5 @@ fn check_allow_scope(
     if input.allow_scope.as_deref() == Some("conversation") && allow_conversation == Some(false) {
         return Err(AuthorityError::policy("browser_confirm_once_required"));
     }
-    Ok((prefixes, read_folders))
+    Ok((prefixes, folders))
 }

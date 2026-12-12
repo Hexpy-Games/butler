@@ -122,6 +122,7 @@ pub use authority::approval::command_words::segments as command_segments;
 pub use authority::approval::{
     ApprovalActionKind, ApprovalRisk, ApprovalTarget, ApprovalTargetKind, AuthorityApproval,
 };
+pub use authority::contracts::folder_offer::FolderOffer;
 pub use authority::contracts::{
     AuthorityAdmissionInput, AuthorityAdmissionResult, AuthorityDecisionInput, AuthorityError,
     AuthorityExecutionInput, AuthorityOutcomeInput, AuthorityRequestProjection,

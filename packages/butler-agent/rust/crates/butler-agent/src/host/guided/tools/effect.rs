@@ -2,6 +2,7 @@
 
 pub(super) mod authority;
 mod automation;
+mod contained;
 mod ledger;
 mod ledger_input;
 mod mcp;
@@ -30,11 +31,12 @@ use serde_json::{Value, json};
 use crate::host::guided::command::CommandScope;
 use butler_core::json::{JsonDocument, visit_raw_object};
 use butler_turn::btcc::{
-    AccessMode, BtccError, EffectAccess, EffectAdapter, EffectOutcome, ExecuteEffect,
-    GuidedInvocation, ModelRoundToolCall, ToolExecutionError, WorkView,
+    AccessDecision, AccessMode, BtccError, EffectAccess, EffectAdapter, EffectOutcome,
+    ExecuteEffect, FolderOffer, GuidedInvocation, ModelRoundToolCall, ToolExecutionError, WorkView,
 };
 
 use super::GuidedTools;
+use contained::{Contained, contained_run};
 
 pub(super) async fn execute(
     owner: &GuidedTools,
@@ -97,6 +99,7 @@ async fn execute_effect(
         .unwrap_or_else(|| runtime_work::untracked(owner));
     let contained = contained_run(owner, occurrence, &access, kind);
     scope.target_scope = access.scope;
+    let folder_offer = access.folder_offer();
     scope.allowed_folders = access.allowed_folders;
     scope.extra_write_roots = contained.extra_write_roots.clone();
     let prepared = prepare(owner, call, occurrence, (scope, contained), &work).await;
@@ -115,56 +118,11 @@ async fn execute_effect(
         owner,
         invocation,
         call,
-        (occurrence, decision, access.unsandboxed),
+        (occurrence, decision, access.unsandboxed, folder_offer),
         work,
         (target, input, adapter),
     ))
     .await
-}
-
-/// How an approval-free call outside full access runs: file effects re-check
-/// project containment at use, and an Auto mutation runs in the
-/// project-write sandbox when the decision allowed it because of that sandbox.
-#[derive(Default)]
-struct Contained {
-    files: bool,
-    project_write: bool,
-    extra_write_roots: Vec<std::path::PathBuf>,
-}
-
-fn contained_run(
-    owner: &GuidedTools,
-    occurrence: &str,
-    access: &super::access::ClassifiedAccess,
-    kind: butler_turn::btcc::CapabilityKind,
-) -> Contained {
-    let mode = &owner.access_mode();
-    if access.decision != butler_turn::btcc::AccessDecision::Allow
-        || *mode == AccessMode::FullAccess
-        || super::access::resumes(owner, occurrence)
-    {
-        return Contained::default();
-    }
-    use butler_turn::btcc::{CapabilityKind::CommandMutation, CommandSandbox, TargetScope};
-    let project_write = *mode == AccessMode::Auto
-        && match kind {
-            CommandMutation {
-                sandbox: CommandSandbox::ProjectWrite | CommandSandbox::ProjectAndFolders,
-            } if access.scope == TargetScope::ProjectFolder => true,
-            CommandMutation {
-                sandbox: CommandSandbox::ProjectAndFolders,
-            } if access.scope == TargetScope::AllowedFolder => true,
-            _ => false,
-        };
-    Contained {
-        files: true,
-        project_write,
-        extra_write_roots: if project_write && access.scope == TargetScope::AllowedFolder {
-            access.allowed_folders.clone()
-        } else {
-            Vec::new()
-        },
-    }
 }
 
 /// Approval and journal dispatch share the prepared exact operation.
@@ -172,7 +130,12 @@ async fn execute_prepared(
     owner: &GuidedTools,
     invocation: GuidedInvocation<'_>,
     call: &ModelRoundToolCall,
-    (occurrence, decision, unsandboxed): (&str, butler_turn::btcc::AccessDecision, bool),
+    (occurrence, decision, unsandboxed, folder_offer): (
+        &str,
+        AccessDecision,
+        bool,
+        Option<FolderOffer>,
+    ),
     work: WorkView,
     prepared: (String, Value, Arc<dyn EffectAdapter>),
 ) -> Result<JsonDocument, ToolExecutionError> {
@@ -183,7 +146,7 @@ async fn execute_prepared(
             match authority::gate(
                 owner,
                 call,
-                (occurrence, decision, unsandboxed),
+                (occurrence, decision, unsandboxed, folder_offer),
                 &work,
                 &target,
                 &input,
@@ -260,7 +223,12 @@ async fn prepare(
     } else if call.name == ToolName::RunCommand {
         owner
             .command
-            .prepare_effect(&call.arguments, scope, contained.project_write)
+            .prepare_effect(
+                &call.arguments,
+                scope,
+                contained.project_write,
+                contained.roots_only,
+            )
             .await
             .map(|prepared| (prepared.target, prepared.input, prepared.adapter))
             .map_err(PrepareError::Failed)

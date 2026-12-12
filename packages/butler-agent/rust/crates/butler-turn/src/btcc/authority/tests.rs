@@ -60,6 +60,7 @@ fn input(work: &str, plan: &str) -> AuthorityAdmissionInput {
         reasoning_effort: "medium".into(),
         category: None,
         normalized_input: json!({"command":"echo hi","cwd":"/tmp","state_effect":"mutation"}),
+        folder_offer: None,
         honor_standing_permission: true,
         unattended: false,
     }

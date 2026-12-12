@@ -7,6 +7,7 @@ mod auto;
 mod composer_mode;
 mod credential_stores;
 mod deny_fail_closed;
+mod folder_grants;
 mod home_folder;
 mod link_targets;
 mod read_folder_grants;

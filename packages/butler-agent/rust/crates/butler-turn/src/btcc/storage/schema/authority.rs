@@ -7,6 +7,7 @@ CREATE TABLE IF NOT EXISTS btcc_authority_requests (
   composer_access_mode TEXT,
   composer_root_turn_id TEXT,
   composer_revision INTEGER,
+  folder_offer_json TEXT,
   request_ref TEXT NOT NULL UNIQUE,
   identity_sha256 TEXT NOT NULL UNIQUE,
   owner_session_id TEXT NOT NULL,
@@ -82,7 +83,7 @@ ON btcc_conversation_permissions(owner_session_id, revoked_at);
 CREATE TABLE IF NOT EXISTS btcc_permission_rules (
   rule_id TEXT PRIMARY KEY,
   effect TEXT NOT NULL CHECK (effect IN ('allow','deny')),
-  kind TEXT NOT NULL CHECK (kind IN ('command_prefix','folder','read_folder')),
+  kind TEXT NOT NULL CHECK (kind IN ('command_prefix','folder','read_folder','write_folder','command_folder')),
   pattern TEXT NOT NULL,
   owner_session_id TEXT,
   created_at TEXT NOT NULL, revoked_at TEXT,

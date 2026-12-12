@@ -38,7 +38,7 @@ pub(super) fn migrate(db: &Connection) -> rusqlite::Result<()> {
          command_count, decision, schedule_client_message_id, schedule_input_text, \
          private_alternative_input, outcome, outcome_receipt_json, close_reason, close_scope, \
          closed_at, created_at, updated_at, source_call_id, allow_scope, reusable, execution_access_mode, \
-         composer_access_mode, composer_root_turn_id, composer_revision) \
+         composer_access_mode, composer_root_turn_id, composer_revision, folder_offer_json) \
          SELECT request_id, request_ref, identity_sha256, owner_session_id, source_session_id, \
          source_turn_id, source_work_id, workspace_path, plan_revision_id, action_key, \
          authority_generation, capability, normalized_target, normalized_input_json, model_ref, \
@@ -46,7 +46,7 @@ pub(super) fn migrate(db: &Connection) -> rusqlite::Result<()> {
          schedule_client_message_id, schedule_input_text, {private_alternative}, outcome, \
          outcome_receipt_json, {close_reason}, {close_scope}, {closed_at}, created_at, updated_at, \
          {source_call_id}, {allow_scope}, reusable, execution_access_mode, \
-         composer_access_mode, composer_root_turn_id, composer_revision FROM {table} ORDER BY rowid; DROP TABLE {table};"
+         composer_access_mode, composer_root_turn_id, composer_revision, folder_offer_json FROM {table} ORDER BY rowid; DROP TABLE {table};"
     ))
 }
 
@@ -54,7 +54,10 @@ pub(super) fn permission_rule_kinds(db: &Connection) -> rusqlite::Result<()> {
     let Some(definition) = table_definition(db, "btcc_permission_rules")? else {
         return Ok(());
     };
-    if definition.contains("'read_folder'") {
+    if ["'read_folder'", "'write_folder'", "'command_folder'"]
+        .iter()
+        .all(|kind| definition.contains(kind))
+    {
         return Ok(());
     }
     db.execute_batch(
@@ -79,6 +82,7 @@ fn permission_columns(db: &Connection) -> rusqlite::Result<()> {
         ("composer_access_mode", "TEXT"),
         ("composer_root_turn_id", "TEXT"),
         ("composer_revision", "INTEGER"),
+        ("folder_offer_json", "TEXT"),
     ] {
         ensure_column(db, "btcc_authority_requests", name, declaration)?;
     }
