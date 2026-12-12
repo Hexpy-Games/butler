@@ -14,8 +14,8 @@ use std::time::Duration;
 
 fn agy_model() -> ModelChoice {
     ModelChoice {
-        model: "agy/gemini-4-neon-high".into(),
-        effort: Some("none".into()),
+        model: "agy/gemini-4-neon".into(),
+        effort: Some("high".into()),
     }
 }
 

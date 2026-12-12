@@ -44,14 +44,14 @@ export function useExternalClis() {
   const setModelCatalog = useButlerStore((store) => store.setModelCatalog);
 
   const apply = useCallback((result: ExternalClisView) => {
-    const turnedReady = result.clis.some((cli) => {
+    const statusChanged = result.clis.some((cli) => {
       const previous = prevStatus.current.get(cli.id);
-      return previous !== undefined && previous !== "ready" && cli.status === "ready";
+      return previous !== undefined && previous !== cli.status;
     });
     prevStatus.current = new Map(result.clis.map((cli) => [cli.id, cli.status]));
     setClis(result.clis);
     setState("ready");
-    if (turnedReady) {
+    if (statusChanged) {
       void fetchModelCatalog()
         .then((catalog) => {
           if (mounted.current) setModelCatalog(catalog);
@@ -105,6 +105,7 @@ export function useExternalClis() {
     clis,
     busy,
     reload: () => load(),
+    refresh: () => runAction(getExternalClis),
     startLogin: () => runAction(startClaudeLogin),
     cancelLogin: () => runAction(cancelClaudeLogin),
   };

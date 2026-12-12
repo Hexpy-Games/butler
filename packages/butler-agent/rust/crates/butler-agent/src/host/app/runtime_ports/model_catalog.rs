@@ -60,8 +60,7 @@ impl AppModelCatalog {
             }
             AppModelCatalogCommand::Read => {
                 self.validate_model_files()?;
-                let read = self.read_catalog().await?;
-                self.project_catalog(&read.catalog.view()).await
+                self.project_catalog().await
             }
             AppModelCatalogCommand::UpsertCredential(value) => self.upsert_credential(value).await,
             AppModelCatalogCommand::RegisterHosted(value) => self.register_hosted(value).await,
@@ -257,11 +256,10 @@ impl AppModelCatalog {
             .map_err(GatewayApplicationError::internal_from)
     }
 
-    async fn project_catalog<T: serde::Serialize>(
-        &self,
-        catalog: &T,
-    ) -> Result<Value, GatewayApplicationError> {
-        let mut value = catalog_value(catalog)?;
+    async fn project_catalog(&self) -> Result<Value, GatewayApplicationError> {
+        let statuses = external_cli::statuses().await;
+        let read = self.read_catalog().await?;
+        let mut value = catalog_value(read.catalog.view())?;
         // A Custom model's response limit: its range, and the runtime value
         // an empty one falls back to.
         let default = self.configuration.default_round_timeout().as_millis();
@@ -298,14 +296,13 @@ impl AppModelCatalog {
         self.configuration
             .apply_environment_availability(&mut value)
             .await;
-        external_cli::apply_external_cli_availability(&mut value).await;
+        external_cli::apply_external_cli_availability(&mut value, &statuses);
         Ok(value)
     }
 
     async fn refresh_catalog(&self) -> Result<Value, GatewayApplicationError> {
         self.settings.refresh().await?;
-        let read = self.read_catalog().await?;
-        self.project_catalog(&read.catalog.view()).await
+        self.project_catalog().await
     }
 }
 

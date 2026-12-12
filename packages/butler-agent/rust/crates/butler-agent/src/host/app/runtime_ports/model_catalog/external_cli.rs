@@ -1,42 +1,44 @@
+use butler_turn::btcc::{
+    ExternalCliProbeStatus, agy_models, probe_external_cli, refresh_agy_models,
+};
 use serde_json::Value;
 
-pub(super) async fn apply_external_cli_availability(value: &mut Value) {
-    let lists = ["registered_models", "models"];
-    let mut providers: Vec<String> = lists
-        .iter()
-        .filter_map(|list| value.get(*list).and_then(Value::as_array))
-        .flatten()
-        .filter(|model| model["external_cli"].as_bool() == Some(true))
-        .filter_map(|model| model["provider_id"].as_str())
-        .map(str::to_owned)
-        .collect();
-    providers.sort_unstable();
-    providers.dedup();
-    if providers.is_empty() {
-        return;
+pub(super) async fn statuses() -> [(&'static str, ExternalCliProbeStatus); 2] {
+    let (claude, agy) = tokio::join!(
+        probe_external_cli("claude-subscription"),
+        probe_external_cli("agy"),
+    );
+    if agy.status == ExternalCliProbeStatus::Ready && agy_models().is_none() {
+        refresh_agy_models().await;
     }
-    let ready = tokio::task::spawn_blocking(move || {
-        providers
-            .into_iter()
-            .filter(|id| {
-                butler_turn::btcc::cli_binary(id)
-                    .and_then(|bin| butler_platform::launcher::find_executable(&bin))
-                    .is_some()
-            })
-            .collect::<Vec<_>>()
-    })
-    .await
-    .unwrap_or_default();
-    for list in lists {
+    [("claude-subscription", claude.status), ("agy", agy.status)]
+}
+
+pub(super) fn apply_external_cli_availability(
+    value: &mut Value,
+    statuses: &[(&str, ExternalCliProbeStatus)],
+) {
+    for list in ["registered_models", "models"] {
         if let Some(models) = value.get_mut(list).and_then(Value::as_array_mut) {
             for model in models {
                 if model["external_cli"].as_bool() == Some(true) {
-                    let ok = model["provider_id"]
-                        .as_str()
-                        .is_some_and(|id| ready.iter().any(|found| found == id));
-                    model["availability"] = if ok { "ready" } else { "not_installed" }.into();
+                    let status = model["provider_id"].as_str().and_then(|id| {
+                        statuses
+                            .iter()
+                            .find(|(provider, _)| *provider == id)
+                            .map(|(_, status)| *status)
+                    });
+                    model["availability"] = availability_label(status).into();
                 }
             }
         }
+    }
+}
+
+fn availability_label(status: Option<ExternalCliProbeStatus>) -> &'static str {
+    match status {
+        Some(ExternalCliProbeStatus::Ready) => "ready",
+        Some(ExternalCliProbeStatus::SignedOut) => "sign_in_required",
+        _ => "not_installed",
     }
 }

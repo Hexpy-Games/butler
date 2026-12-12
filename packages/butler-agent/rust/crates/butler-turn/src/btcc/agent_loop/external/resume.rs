@@ -31,6 +31,7 @@ pub(super) struct OneShotApproval {
 /// Prompt and optional one-shot approval produced before launching the external runner.
 pub(super) struct ResolvedPrompt {
     pub prompt: String,
+    pub prompt_without_history: Option<String>,
     pub one_shot_approval: Option<OneShotApproval>,
 }
 
@@ -49,6 +50,7 @@ pub(super) async fn resolve_prompt(
             .map(|message| message.content.to_string());
         return Ok(Ok(ResolvedPrompt {
             prompt: first.unwrap_or_default(),
+            prompt_without_history: prepared.prompt_without_history.clone(),
             one_shot_approval: None,
         }));
     };
@@ -121,6 +123,7 @@ async fn resolve_external_origin_decision(
             });
             Ok(ResolvedPrompt {
                 prompt,
+                prompt_without_history: None,
                 one_shot_approval,
             })
         }
@@ -136,6 +139,7 @@ async fn resolve_external_origin_decision(
                 prompt: format!(
                     "The user denied `{name}`. Do not retry it; continue without it or explain."
                 ),
+                prompt_without_history: None,
                 one_shot_approval: None,
             })
         }
@@ -151,6 +155,7 @@ async fn resolve_external_origin_decision(
                 prompt: format!(
                     "The user did not approve `{name}` and said: {text}. Continue accordingly."
                 ),
+                prompt_without_history: None,
                 one_shot_approval: None,
             })
         }
@@ -184,6 +189,7 @@ async fn resolve_butler_origin_decision(
                 prompt: format!(
                     "The user approved `{name}`. Result: {result_json}. Continue the task."
                 ),
+                prompt_without_history: None,
                 one_shot_approval: None,
             }))
         }
@@ -193,6 +199,7 @@ async fn resolve_butler_origin_decision(
                 prompt: format!(
                     "The user denied `{name}`. Do not retry it; continue without it or explain."
                 ),
+                prompt_without_history: None,
                 one_shot_approval: None,
             }))
         }
@@ -202,6 +209,7 @@ async fn resolve_butler_origin_decision(
                 prompt: format!(
                     "The user did not approve `{name}` and said: {text}. Continue accordingly."
                 ),
+                prompt_without_history: None,
                 one_shot_approval: None,
             }))
         }

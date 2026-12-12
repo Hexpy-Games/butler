@@ -1464,6 +1464,7 @@ function messageRecordEqual(
     left.id === right.id &&
     left.chat_id === right.chat_id &&
     left.turn_id === right.turn_id &&
+    left.model_ref === right.model_ref &&
     left.role === right.role &&
     left.text === right.text &&
     JSON.stringify(left.initiated) === JSON.stringify(right.initiated) &&
@@ -1972,11 +1973,21 @@ export function modelDisplayName(model?: AppModelSummary | null): string {
   return model?.display_name ?? model?.model_id ?? appCopy.interfaceFeedback.model;
 }
 
+function formatTokenWindowCount(tokens: number): string {
+  if (tokens >= 1_000_000) {
+    return `${Number((tokens / 1_000_000).toFixed(2))}M`;
+  }
+  return `${Math.round(tokens / 1000)}k`;
+}
+
 export function tokenWindowLabel(tokens?: number): string {
   if (typeof tokens !== "number" || !Number.isFinite(tokens)) return appCopy.interfaceFeedback.contextUnknown;
-  if (tokens >= 1_000_000)
-    return `${Number((tokens / 1_000_000).toFixed(2))}M API context`;
-  return `${Math.round(tokens / 1000)}k API context`;
+  return `${formatTokenWindowCount(tokens)} API context`;
+}
+
+export function externalTokenWindowLabel(tokens?: number): string {
+  if (typeof tokens !== "number" || !Number.isFinite(tokens)) return appCopy.interfaceFeedback.contextUnknown;
+  return appCopy.composer.externalContext(formatTokenWindowCount(tokens));
 }
 
 export function reasoningLabel(value: ReasoningEffort | string): string {

@@ -19,6 +19,12 @@ pub(super) fn decorate(
     progress: &BTreeMap<String, TurnProgressSnapshotView>,
 ) -> Result<(), AppStorageError> {
     for message in messages {
+        if matches!(&message.role, MessageRole::User) {
+            if let Some(turn_id) = message.turn_id.as_deref() {
+                message.model_ref = turn_model_ref(db, turn_id)?;
+            }
+            continue;
+        }
         if !matches!(&message.role, MessageRole::Assistant) {
             continue;
         }
@@ -72,6 +78,22 @@ pub(super) fn decorate(
         message.turn_activity_rows = Some(activity);
     }
     Ok(())
+}
+
+fn turn_model_ref(db: &Connection, turn_id: &str) -> Result<Option<String>, AppStorageError> {
+    db.query_row_cached(
+        "SELECT COALESCE(\
+            CASE WHEN json_valid(execution_controls_json) \
+                 THEN json_extract(execution_controls_json, '$.model_ref') END,\
+            CASE WHEN json_valid(execution_model_json) \
+                 THEN json_extract(execution_model_json, '$.requested_model_ref') END\
+         ) FROM turns WHERE id=?1",
+        [turn_id],
+        |row| row.get::<_, Option<String>>(0),
+    )
+    .optional()
+    .map_err(AppStorageError::sqlite)
+    .map(|value| value.flatten().filter(|model| !model.trim().is_empty()))
 }
 
 fn terminal(state: Option<&ProgressState>) -> bool {

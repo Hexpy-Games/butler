@@ -33,6 +33,7 @@ impl PromptPort for Fixture {
             observe_scope(invocation, "prompt").await;
             Ok(RenderedGuidedPrompt {
                 prompt: invocation.turn.original_message.clone(),
+                prompt_without_history: None,
                 instructions: Some("guided".into()),
                 tools: vec![super::test_data::tool("read_file", false)],
                 tool_choice: Some(ToolChoice::Auto),

@@ -30,6 +30,7 @@ impl Cache {
             "configured_local":input.configured_local,
             "extra_models":input.extra_models,
             "registered_models":input.registered_models,
+            "agy_models":butler_turn::btcc::agy_models(),
             "credential_views":input.credential_views,
             "default_model_ref":input.default_model_ref,
         }))

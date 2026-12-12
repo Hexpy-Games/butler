@@ -1,10 +1,10 @@
-//! Status probing and sign-in flow for external subscription CLIs.
+//! Status view and sign-in flow for external subscription CLIs.
 
 use std::process::Stdio;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
-use serde_json::Value;
 use tokio::io::{AsyncBufReadExt, BufReader};
 use tokio::process::{Child, ChildStdout, Command};
 use tokio::sync::Mutex;
@@ -14,16 +14,16 @@ use butler_gateway::gateway::{
     ApplicationFuture, ExternalCliLoginStatus, ExternalCliLoginView, ExternalCliStatus,
     ExternalCliView, ExternalClisView,
 };
+use butler_turn::btcc::{
+    ExternalCliProbe, ExternalCliProbeStatus, cli_binary, external_cli_label,
+    external_cli_min_version, probe_external_cli, refresh_agy_models,
+};
 
 const CLAUDE_ID: &str = "claude-subscription";
-const CLAUDE_LABEL: &str = "Claude";
-const CLAUDE_MIN_VERSION: &str = "2.1.296";
-
 const AGY_ID: &str = "agy";
-const AGY_LABEL: &str = "Gemini (Antigravity)";
-const AGY_MIN_VERSION: &str = "1.5.26";
 
-const PROBE_TIMEOUT: Duration = Duration::from_secs(15);
+static AGY_REFRESHING: AtomicBool = AtomicBool::new(false);
+
 const LOGIN_TIMEOUT: Duration = Duration::from_mins(5);
 
 #[derive(Clone, Default)]
@@ -81,7 +81,7 @@ impl ExternalClis {
 
     async fn view_inner(&self) -> ExternalClisView {
         let login = self.inspect_login().await;
-        let (claude, agy) = tokio::join!(probe_claude(), probe_agy());
+        let (claude, agy) = tokio::join!(probe_external_cli(CLAUDE_ID), probe_external_cli(AGY_ID));
         assemble_view(claude, agy, login)
     }
 
@@ -105,7 +105,7 @@ impl ExternalClis {
         if let Some(flow) = stale {
             flow.kill().await;
         }
-        let (claude, agy) = tokio::join!(probe_claude(), probe_agy());
+        let (claude, agy) = tokio::join!(probe_external_cli(CLAUDE_ID), probe_external_cli(AGY_ID));
         let login = if failed {
             Some(ExternalCliLoginView {
                 status: ExternalCliLoginStatus::Failed,
@@ -119,7 +119,7 @@ impl ExternalClis {
 
     async fn cancel_claude_login_inner(&self) -> ExternalClisView {
         self.close().await;
-        let (claude, agy) = tokio::join!(probe_claude(), probe_agy());
+        let (claude, agy) = tokio::join!(probe_external_cli(CLAUDE_ID), probe_external_cli(AGY_ID));
         assemble_view(claude, agy, None)
     }
 
@@ -163,7 +163,7 @@ impl ExternalClis {
 }
 
 fn spawn_claude_login() -> Option<LoginFlow> {
-    let program = butler_turn::btcc::cli_binary(CLAUDE_ID)?;
+    let program = cli_binary(CLAUDE_ID)?;
     let mut command = Command::new(program);
     command
         .args(["auth", "login"])
@@ -216,156 +216,48 @@ fn extract_auth_url(line: &str) -> Option<String> {
     (url.len() > "https://".len()).then(|| url.to_owned())
 }
 
-struct ProbeResult {
-    status: ExternalCliStatus,
-    version: Option<String>,
+fn gateway_status(status: ExternalCliProbeStatus) -> ExternalCliStatus {
+    match status {
+        ExternalCliProbeStatus::Ready => ExternalCliStatus::Ready,
+        ExternalCliProbeStatus::SignedOut => ExternalCliStatus::SignedOut,
+        ExternalCliProbeStatus::UpdateRequired => ExternalCliStatus::UpdateRequired,
+        ExternalCliProbeStatus::NotInstalled => ExternalCliStatus::NotInstalled,
+        ExternalCliProbeStatus::Unknown => ExternalCliStatus::Unknown,
+    }
 }
 
 fn assemble_view(
-    claude: ProbeResult,
-    agy: ProbeResult,
+    claude: ExternalCliProbe,
+    agy: ExternalCliProbe,
     login: Option<ExternalCliLoginView>,
 ) -> ExternalClisView {
+    if agy.status == ExternalCliProbeStatus::Ready && !AGY_REFRESHING.swap(true, Ordering::Relaxed)
+    {
+        tokio::spawn(async {
+            refresh_agy_models().await;
+            AGY_REFRESHING.store(false, Ordering::Relaxed);
+        });
+    }
     ExternalClisView {
         clis: vec![
             ExternalCliView {
                 id: CLAUDE_ID,
-                label: CLAUDE_LABEL,
-                status: claude.status,
+                label: external_cli_label(CLAUDE_ID).unwrap_or(CLAUDE_ID),
+                status: gateway_status(claude.status),
                 version: claude.version,
-                min_version: CLAUDE_MIN_VERSION,
+                min_version: external_cli_min_version(CLAUDE_ID).unwrap_or(""),
                 can_sign_in: true,
                 login,
             },
             ExternalCliView {
                 id: AGY_ID,
-                label: AGY_LABEL,
-                status: agy.status,
+                label: external_cli_label(AGY_ID).unwrap_or(AGY_ID),
+                status: gateway_status(agy.status),
                 version: agy.version,
-                min_version: AGY_MIN_VERSION,
+                min_version: external_cli_min_version(AGY_ID).unwrap_or(""),
                 can_sign_in: false,
                 login: None,
             },
         ],
     }
-}
-
-enum CommandRun {
-    SpawnFailed,
-    TimedOut,
-    Exited { success: bool, stdout: Vec<u8> },
-}
-
-async fn run_probe_command(program: &str, args: &[&str]) -> CommandRun {
-    let mut command = Command::new(program);
-    command
-        .args(args)
-        .stdin(Stdio::null())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::null())
-        .kill_on_drop(true);
-    let Ok(child) = command.spawn() else {
-        return CommandRun::SpawnFailed;
-    };
-    match tokio::time::timeout(PROBE_TIMEOUT, child.wait_with_output()).await {
-        Ok(Ok(output)) => CommandRun::Exited {
-            success: output.status.success(),
-            stdout: output.stdout,
-        },
-        Ok(Err(_)) => CommandRun::SpawnFailed,
-        Err(_) => CommandRun::TimedOut,
-    }
-}
-
-async fn probe_version(program: &str, min_version: &str) -> Result<String, ProbeResult> {
-    match run_probe_command(program, &["--version"]).await {
-        CommandRun::SpawnFailed | CommandRun::Exited { success: false, .. } => Err(ProbeResult {
-            status: ExternalCliStatus::NotInstalled,
-            version: None,
-        }),
-        CommandRun::TimedOut => Err(ProbeResult {
-            status: ExternalCliStatus::Unknown,
-            version: None,
-        }),
-        CommandRun::Exited {
-            success: true,
-            stdout,
-        } => {
-            let text = String::from_utf8_lossy(&stdout);
-            let Some(version) = text.split_whitespace().next().map(str::to_owned) else {
-                return Err(ProbeResult {
-                    status: ExternalCliStatus::Unknown,
-                    version: None,
-                });
-            };
-            let below = matches!(
-                (version_parts(&version), version_parts(min_version)),
-                (Some(a), Some(b)) if a < b
-            );
-            if below {
-                return Err(ProbeResult {
-                    status: ExternalCliStatus::UpdateRequired,
-                    version: Some(version),
-                });
-            }
-            Ok(version)
-        }
-    }
-}
-
-async fn probe_claude() -> ProbeResult {
-    let Some(program) = butler_turn::btcc::cli_binary(CLAUDE_ID) else {
-        return ProbeResult {
-            status: ExternalCliStatus::NotInstalled,
-            version: None,
-        };
-    };
-    let version = match probe_version(&program, CLAUDE_MIN_VERSION).await {
-        Ok(version) => version,
-        Err(result) => return result,
-    };
-    let status = match run_probe_command(&program, &["auth", "status", "--json"]).await {
-        CommandRun::TimedOut | CommandRun::SpawnFailed => ExternalCliStatus::Unknown,
-        CommandRun::Exited { stdout, .. } => {
-            let logged_in = serde_json::from_slice::<Value>(&stdout)
-                .ok()
-                .and_then(|value| value.get("loggedIn").and_then(Value::as_bool))
-                .unwrap_or(false);
-            if logged_in {
-                ExternalCliStatus::Ready
-            } else {
-                ExternalCliStatus::SignedOut
-            }
-        }
-    };
-    ProbeResult {
-        status,
-        version: Some(version),
-    }
-}
-
-async fn probe_agy() -> ProbeResult {
-    let Some(program) = butler_turn::btcc::cli_binary(AGY_ID) else {
-        return ProbeResult {
-            status: ExternalCliStatus::NotInstalled,
-            version: None,
-        };
-    };
-    let version = match probe_version(&program, AGY_MIN_VERSION).await {
-        Ok(version) => version,
-        Err(result) => return result,
-    };
-    let status = match run_probe_command(&program, &["models"]).await {
-        CommandRun::TimedOut | CommandRun::SpawnFailed => ExternalCliStatus::Unknown,
-        CommandRun::Exited { success: true, .. } => ExternalCliStatus::Ready,
-        CommandRun::Exited { success: false, .. } => ExternalCliStatus::SignedOut,
-    };
-    ProbeResult {
-        status,
-        version: Some(version),
-    }
-}
-
-fn version_parts(v: &str) -> Option<Vec<u64>> {
-    v.split('.').map(|p| p.parse().ok()).collect()
 }

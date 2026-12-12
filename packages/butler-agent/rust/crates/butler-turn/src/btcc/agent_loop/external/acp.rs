@@ -1,29 +1,23 @@
 //! ACP (Agent Client Protocol) stdio client for Antigravity (`agy acp`).
 
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::process::Stdio;
 
 use serde_json::{Value, json};
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader, Lines};
 use tokio::process::{Child, ChildStdin, ChildStdout, Command};
 
-use crate::btcc::{AgentLoopError, AgentLoopProgress, BtccCode, BtccError};
+use crate::btcc::{AgentLoopError, AgentLoopProgress, BtccCode, BtccError, ReasoningEffort};
 
 use super::super::continuation::AuthorityLoopContinuation;
 use super::super::ports::propagated;
+use super::acp_launch::{
+    AcpSessionConfig, mcp_servers_value, select_permission_option, write_agent_definition,
+};
 use super::shared::{
     ExternalContext, ExternalLaunchConfig, ExternalToolHandler, LoopStep, PromptOutcome,
-    StreamAccumulator, io_err, next_child_event, sanitize_session_segment,
+    StreamAccumulator, io_err, next_child_event,
 };
-
-struct AcpSessionConfig {
-    cwd: String,
-    turn_id: String,
-    token: String,
-    gateway_base_url: String,
-    model_id: String,
-    stored_session_id: Option<String>,
-}
 
 pub(super) struct AcpClient {
     child: Child,
@@ -48,19 +42,31 @@ impl AcpClient {
         let Some(mut client) = Self::spawn(&session_dir).await.map_err(propagated)? else {
             return Ok(None);
         };
+        let mut model_id = launch
+            .model
+            .strip_prefix("agy/")
+            .unwrap_or(&launch.model)
+            .to_owned();
+        if launch.reasoning_effort != ReasoningEffort::None {
+            model_id.push('-');
+            model_id.push_str(launch.reasoning_effort.as_str());
+        }
         let config = AcpSessionConfig {
             cwd: session_dir.to_string_lossy().into_owned(),
             turn_id: launch.turn_id,
             token: launch.token,
             gateway_base_url: launch.gateway_base_url,
-            model_id: launch
-                .model
-                .strip_prefix("agy/")
-                .unwrap_or(&launch.model)
-                .to_owned(),
+            model_id,
             stored_session_id: launch.stored_session_id,
         };
-        let result = client.drive(&config, &launch.prompt, context).await;
+        let result = client
+            .drive(
+                &config,
+                &launch.prompt,
+                launch.resume_prompt.as_deref(),
+                context,
+            )
+            .await;
         client.kill().await;
         result.map(Some)
     }
@@ -69,13 +75,28 @@ impl AcpClient {
         &mut self,
         config: &AcpSessionConfig,
         prompt: &str,
+        resume_prompt: Option<&str>,
         context: &mut ExternalContext<'_, H>,
     ) -> Result<PromptOutcome, AgentLoopError> {
-        self.initialize(context).await?;
-        let agy_session_id = self.open_session(config, context).await?;
+        if let ControlOutcome::Eof(message) = self.initialize(context).await? {
+            return Ok(PromptOutcome::RuntimeFailure(message));
+        }
+        let (agy_session_id, loaded) = match self.open_session(config, context).await? {
+            ControlOutcome::Value(session) => session,
+            ControlOutcome::Eof(message) => return Ok(PromptOutcome::RuntimeFailure(message)),
+        };
         context.session_refs.persist(&agy_session_id).await?;
-        self.set_model(&agy_session_id, &config.model_id, context)
-            .await?;
+        if let ControlOutcome::Eof(message) = self
+            .set_model(&agy_session_id, &config.model_id, context)
+            .await?
+        {
+            return Ok(PromptOutcome::RuntimeFailure(message));
+        }
+        let prompt = if loaded {
+            resume_prompt.unwrap_or(prompt)
+        } else {
+            prompt
+        };
         self.prompt(&agy_session_id, prompt, context).await
     }
 
@@ -139,7 +160,7 @@ impl AcpClient {
     async fn initialize<H: ExternalToolHandler>(
         &mut self,
         context: &mut ExternalContext<'_, H>,
-    ) -> Result<(), AgentLoopError> {
+    ) -> Result<ControlOutcome<()>, AgentLoopError> {
         let params = json!({
             "protocolVersion": 1,
             "clientCapabilities": {
@@ -147,16 +168,19 @@ impl AcpClient {
                 "terminal": false
             }
         });
-        let response = self.request_control("initialize", params, context).await?;
+        let response = match self.request_control("initialize", params, context).await? {
+            ControlOutcome::Value(response) => response,
+            ControlOutcome::Eof(message) => return Ok(ControlOutcome::Eof(message)),
+        };
         require_ok(&response, "initialize")?;
-        Ok(())
+        Ok(ControlOutcome::Value(()))
     }
 
     async fn open_session<H: ExternalToolHandler>(
         &mut self,
         config: &AcpSessionConfig,
         context: &mut ExternalContext<'_, H>,
-    ) -> Result<String, AgentLoopError> {
+    ) -> Result<ControlOutcome<(String, bool)>, AgentLoopError> {
         let mcp_servers = mcp_servers_value(config);
         let meta = json!({ "antigravity": { "eagerMcpServers": ["butler"] } });
         if let Some(stored) = &config.stored_session_id {
@@ -166,9 +190,13 @@ impl AcpClient {
                 "mcpServers": mcp_servers,
                 "_meta": meta
             });
-            let response = self
+            let response = match self
                 .request_control("session/load", params, context)
-                .await?;
+                .await?
+            {
+                ControlOutcome::Value(response) => response,
+                ControlOutcome::Eof(message) => return Ok(ControlOutcome::Eof(message)),
+            };
             if response.get("error").is_none() {
                 let session_id = response
                     .get("result")
@@ -176,7 +204,7 @@ impl AcpClient {
                     .unwrap_or(stored)
                     .to_owned();
                 self.session_id = Some(session_id.clone());
-                return Ok(session_id);
+                return Ok(ControlOutcome::Value((session_id, true)));
             }
         }
         let params = json!({
@@ -184,7 +212,10 @@ impl AcpClient {
             "mcpServers": mcp_servers,
             "_meta": meta
         });
-        let response = self.request_control("session/new", params, context).await?;
+        let response = match self.request_control("session/new", params, context).await? {
+            ControlOutcome::Value(response) => response,
+            ControlOutcome::Eof(message) => return Ok(ControlOutcome::Eof(message)),
+        };
         let result = require_ok(&response, "session/new")?;
         let session_id = result["sessionId"]
             .as_str()
@@ -197,7 +228,7 @@ impl AcpClient {
             })?
             .to_owned();
         self.session_id = Some(session_id.clone());
-        Ok(session_id)
+        Ok(ControlOutcome::Value((session_id, false)))
     }
 
     async fn set_model<H: ExternalToolHandler>(
@@ -205,17 +236,21 @@ impl AcpClient {
         session_id: &str,
         model_id: &str,
         context: &mut ExternalContext<'_, H>,
-    ) -> Result<(), AgentLoopError> {
+    ) -> Result<ControlOutcome<()>, AgentLoopError> {
         let params = json!({
             "sessionId": session_id,
             "configId": "model",
             "value": model_id
         });
-        let response = self
+        let response = match self
             .request_control("session/set_config_option", params, context)
-            .await?;
+            .await?
+        {
+            ControlOutcome::Value(response) => response,
+            ControlOutcome::Eof(message) => return Ok(ControlOutcome::Eof(message)),
+        };
         require_ok(&response, "session/set_config_option")?;
-        Ok(())
+        Ok(ControlOutcome::Value(()))
     }
 
     async fn prompt<H: ExternalToolHandler>(
@@ -247,6 +282,10 @@ impl AcpClient {
                 stream.discard(context.progress).await;
                 Ok(PromptOutcome::Suspend(continuation))
             }
+            Ok(RpcOutcome::Eof(message)) => {
+                stream.discard(context.progress).await;
+                Ok(PromptOutcome::RuntimeFailure(message))
+            }
             Err(error) => {
                 stream.discard(context.progress).await;
                 Err(error)
@@ -259,9 +298,10 @@ impl AcpClient {
         method: &str,
         params: Value,
         context: &mut ExternalContext<'_, H>,
-    ) -> Result<Value, AgentLoopError> {
+    ) -> Result<ControlOutcome<Value>, AgentLoopError> {
         match self.request(method, params, None, context).await? {
-            RpcOutcome::Response(response) => Ok(response),
+            RpcOutcome::Response(response) => Ok(ControlOutcome::Value(response)),
+            RpcOutcome::Eof(message) => Ok(ControlOutcome::Eof(message)),
             RpcOutcome::Suspended(_) => Err(rpc_err(format!(
                 "Unexpected approval suspension during {method}."
             ))),
@@ -311,9 +351,8 @@ impl AcpClient {
                     return Ok(RpcOutcome::Suspended(continuation));
                 }
                 LoopStep::Line(None) => {
-                    return Err(propagated(BtccError::relayed(
-                        "external_agent_eof",
-                        format!("Antigravity closed stdout while waiting for {method}."),
+                    return Ok(RpcOutcome::Eof(format!(
+                        "Antigravity closed stdout while waiting for {method}."
                     )));
                 }
                 LoopStep::Line(Some(line)) => {
@@ -371,9 +410,15 @@ impl AcpClient {
     }
 }
 
+enum ControlOutcome<T> {
+    Value(T),
+    Eof(String),
+}
+
 enum RpcOutcome {
     Response(Value),
     Suspended(Box<AuthorityLoopContinuation>),
+    Eof(String),
 }
 
 async fn observe_acp_update(
@@ -392,43 +437,8 @@ async fn observe_acp_update(
     }
 }
 
-async fn write_agent_definition(
-    data_root: &Path,
-    session_id: &str,
-    instructions: Option<&str>,
-) -> Result<PathBuf, BtccError> {
-    let folder = sanitize_session_segment(session_id);
-    let session_dir = data_root.join("external").join("agy").join(folder);
-    let agents_dir = session_dir.join(".agents").join("agents");
-    tokio::fs::create_dir_all(&agents_dir)
-        .await
-        .map_err(|error| BtccError::relay("external_agent_dir_failed", error.to_string(), error))?;
-    let body = instructions.unwrap_or_default();
-    let markdown = format!("---\nname: butler\ndescription: Butler\ntools: []\n---\n\n{body}\n");
-    tokio::fs::write(agents_dir.join("butler.md"), markdown)
-        .await
-        .map_err(|error| {
-            BtccError::relay(
-                "external_agent_prompt_write_failed",
-                error.to_string(),
-                error,
-            )
-        })?;
-    Ok(session_dir)
-}
-
 fn rpc_err(message: String) -> AgentLoopError {
     propagated(BtccError::relayed("external_agent_rpc_failed", message))
-}
-
-fn mcp_servers_value(config: &AcpSessionConfig) -> Value {
-    let base = config.gateway_base_url.trim_end_matches('/');
-    json!([{
-        "type": "http",
-        "name": "butler",
-        "url": format!("{base}/mcp/turn/{}", config.turn_id),
-        "headers": [{ "name": "Authorization", "value": format!("Bearer {}", config.token) }]
-    }])
 }
 
 fn require_ok<'a>(response: &'a Value, method: &str) -> Result<&'a Value, AgentLoopError> {
@@ -439,30 +449,4 @@ fn require_ok<'a>(response: &'a Value, method: &str) -> Result<&'a Value, AgentL
     response
         .get("result")
         .ok_or_else(|| rpc_err(format!("Antigravity {method} returned no result.")))
-}
-
-fn select_permission_option(params: Option<&Value>) -> String {
-    let allow = params.is_some_and(is_butler_mcp_tool);
-    let wanted_id = if allow { "allow" } else { "deny" };
-    let wanted_kind = if allow { "allow_once" } else { "reject_once" };
-    params
-        .and_then(|value| value["options"].as_array())
-        .and_then(|options| {
-            options
-                .iter()
-                .find(|option| {
-                    option["optionId"].as_str() == Some(wanted_id)
-                        || option["kind"].as_str() == Some(wanted_kind)
-                })
-                .and_then(|option| option["optionId"].as_str())
-        })
-        .unwrap_or(wanted_id)
-        .to_owned()
-}
-
-fn is_butler_mcp_tool(params: &Value) -> bool {
-    params
-        .get("toolCall")
-        .and_then(|call| call["name"].as_str())
-        .is_some_and(|name| name.starts_with("mcp_butler_"))
 }

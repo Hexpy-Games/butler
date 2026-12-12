@@ -14,8 +14,8 @@ use serde_json::json;
 
 fn claude_model() -> ModelChoice {
     ModelChoice {
-        model: "claude-subscription/claude-sonnet-5-5".into(),
-        effort: Some("none".into()),
+        model: "claude-subscription/sonnet".into(),
+        effort: Some("medium".into()),
     }
 }
 

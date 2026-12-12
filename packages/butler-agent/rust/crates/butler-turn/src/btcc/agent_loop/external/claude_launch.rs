@@ -4,7 +4,7 @@ use std::path::{Path, PathBuf};
 
 use serde_json::json;
 
-use crate::btcc::BtccError;
+use crate::btcc::{BtccError, ReasoningEffort};
 
 use super::shared::{ExternalLaunchConfig, sanitize_session_segment};
 
@@ -70,6 +70,9 @@ pub(super) fn build_args(launch: &ExternalLaunchConfig, instructions_path: &Path
         "--model".into(),
         model_id,
     ];
+    if launch.reasoning_effort != ReasoningEffort::None {
+        args.extend(["--effort".into(), launch.reasoning_effort.as_str().into()]);
+    }
     if let Some(resume_id) = &launch.stored_session_id {
         args.push("--resume".into());
         args.push(resume_id.clone());

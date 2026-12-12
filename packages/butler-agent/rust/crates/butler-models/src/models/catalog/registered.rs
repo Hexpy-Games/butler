@@ -4,7 +4,7 @@ use url::Url;
 
 use super::{
     CredentialView, ModelCatalogSnapshot, ModelProviderMetadata, ProviderAuthMethod,
-    default_hosted_provider_api_base_url,
+    ReasoningEffort, default_hosted_provider_api_base_url,
 };
 
 #[derive(Clone, Debug, Deserialize, Serialize)]
@@ -102,12 +102,8 @@ pub fn registered_hosted_model_metadata(
 }
 
 pub fn external_cli_model_metadata(catalog: &ModelCatalogSnapshot) -> Vec<ModelProviderMetadata> {
-    catalog
-        .static_catalog
-        .models
-        .iter()
-        .filter(|model| model.extensions.get("external_cli") == Some(&Value::Bool(true)))
-        .cloned()
+    external_cli_models(&catalog.static_catalog)
+        .into_iter()
         .map(|mut model| {
             model.registered = Some(true);
             model.runtime_supported = true;
@@ -118,6 +114,47 @@ pub fn external_cli_model_metadata(catalog: &ModelCatalogSnapshot) -> Vec<ModelP
             model
         })
         .collect()
+}
+
+pub(super) fn external_cli_models(catalog: &super::StaticCatalog) -> Vec<ModelProviderMetadata> {
+    let mut models = catalog
+        .models
+        .iter()
+        .filter(|model| model.extensions.get("external_cli") == Some(&Value::Bool(true)))
+        .cloned()
+        .collect::<Vec<_>>();
+    if let Some(agy_models) = butler_turn::btcc::agy_models()
+        && let Some(template) = models
+            .iter()
+            .find(|model| model.provider_id == "agy")
+            .cloned()
+    {
+        models.retain(|model| model.provider_id != "agy");
+        models.extend(agy_models.into_iter().map(|model| {
+            let reasoning_efforts = model
+                .efforts
+                .into_iter()
+                .filter_map(|effort| serde_json::from_value(Value::String(effort)).ok())
+                .collect::<Vec<ReasoningEffort>>();
+            let default_reasoning_effort = if reasoning_efforts.contains(&ReasoningEffort::High) {
+                ReasoningEffort::High
+            } else {
+                reasoning_efforts
+                    .first()
+                    .copied()
+                    .unwrap_or(ReasoningEffort::None)
+            };
+            ModelProviderMetadata {
+                model_ref: format!("agy/{}", model.id),
+                model_id: model.id,
+                display_name: model.label,
+                reasoning_efforts,
+                default_reasoning_effort,
+                ..template.clone()
+            }
+        }));
+    }
+    models
 }
 
 fn probe_matches(

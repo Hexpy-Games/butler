@@ -39,8 +39,10 @@ pub use contracts::{
     TrackingMode,
 };
 pub use external::{
-    ExternalAgentLoop, ExternalClassifyOutcome, ExternalToolDescriptor, ExternalTurnError,
-    ExternalTurnRegistry, GatewayBaseUrlProvider, cli_binary,
+    AgyModel, ExternalAgentLoop, ExternalClassifyOutcome, ExternalCliProbe, ExternalCliProbeStatus,
+    ExternalToolDescriptor, ExternalTurnError, ExternalTurnRegistry, GatewayBaseUrlProvider,
+    agy_models, cli_binary, external_cli_label, external_cli_min_version, probe_external_cli,
+    refresh_agy_models,
 };
 pub use stream_relay::{AnswerBlocksStreamPort, StreamRelay};
 pub use turn_binding::{BoundGuidedTurn, GuidedTurnFactory, GuidedTurnInputs, GuidedTurnStart};

@@ -47,7 +47,12 @@ impl ClaudeClient {
         let Some(mut client) = Self::spawn(&launch, &files).await.map_err(propagated)? else {
             return Ok(None);
         };
-        match client.drive(&launch.prompt, context).await {
+        let prompt = if launch.stored_session_id.is_some() {
+            launch.resume_prompt.as_deref().unwrap_or(&launch.prompt)
+        } else {
+            &launch.prompt
+        };
+        match client.drive(prompt, context).await {
             Ok(outcome) => Ok(Some(outcome)),
             Err(error) => {
                 client
@@ -136,16 +141,16 @@ impl ClaudeClient {
                     return Ok(PromptOutcome::Suspend(continuation));
                 }
                 LoopStep::Line(None) => {
-                    stream.discard(context.progress).await;
-                    self.fail_pending_builtins(
-                        context.progress,
-                        "Claude CLI closed stdout before returning a result.",
-                    )
-                    .await;
-                    return Err(propagated(BtccError::relayed(
-                        "external_agent_eof",
-                        "Claude CLI closed stdout before returning a result.",
-                    )));
+                    return self
+                        .finish_terminal(
+                            ClaudeTerminal::RuntimeFailure(
+                                "Claude CLI closed stdout before returning a result.".to_owned(),
+                            ),
+                            &stream,
+                            context.progress,
+                            context.cancellation,
+                        )
+                        .await;
                 }
                 LoopStep::Line(Some(raw)) => {
                     let Ok(parsed) = serde_json::from_str::<Value>(raw.trim()) else {

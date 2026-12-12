@@ -37,6 +37,7 @@ export const guidance: ShowcaseGuidance = {
     "Titles are names; meta is a short fact (size, time, schedule).",
     "Use the tag slot for a short Tag after the title.",
     "A meta that does not fit beside the full title and any tag moves to its own line under the title and wraps; never shorten it to keep one line.",
+    "Put trailing buttons in the actions slot, not in a Stack beside the row, so they center on the title line.",
   ],
   accessibility: ["Pure presentation; the wrapping Clickable or button provides the role and name."],
   tokens: ["--space-sm", "--text-secondary", "--icon-size-md"],

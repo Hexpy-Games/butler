@@ -358,6 +358,7 @@ fn assert_resumed_summary_floor() {
     };
     let mut prepared = PreparedPolicy {
         prompt: String::new(),
+        prompt_without_history: None,
         instructions: None,
         tools: vec![],
         tool_choice: None,

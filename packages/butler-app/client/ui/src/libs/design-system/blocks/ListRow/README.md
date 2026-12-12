@@ -33,6 +33,21 @@ import { ListRow } from "@/butler-ds";
 />
 ```
 
+```tsx
+import { Button, ButtonContainer, ListRow } from "@/butler-ds";
+
+<ListRow
+  title="README.md"
+  description="Project documentation"
+  meta="Updated 2h ago"
+  actions={
+    <ButtonContainer size="sm">
+      <Button size="sm" variant="outline">Check again</Button>
+    </ButtonContainer>
+  }
+/>
+```
+
 ## Accessibility
 
 - Semantic text hierarchy
@@ -47,6 +62,7 @@ import { ListRow } from "@/butler-ds";
 - Otherwise meta moves to its own left-aligned line below the title and any tag, where it can wrap
 - The rule follows the row's own width (flex wrap), not the viewport, so it holds in panels, inspectors and phone layouts alike
 - Description wraps
+- Actions center on the title line after the meta; when the row and its actions do not fit side by side, the actions move to their own line under the row
 
 ## Wrong use cases
 

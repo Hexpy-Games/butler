@@ -25,6 +25,15 @@ fn message(
     accepted_work: Option<&crate::btcc::AcceptedWorkResult>,
     locale: Option<&str>,
 ) -> String {
+    if failure.code == "external_agent_sign_in_required"
+        && let Some(label) = failure
+            .cause
+            .as_deref()
+            .map(str::trim)
+            .filter(|label| !label.is_empty())
+    {
+        return label.to_owned();
+    }
     let work_completed =
         accepted_work.is_some_and(|value| value.status == crate::btcc::AcceptedWorkStatus::Success);
     let korean = locale == Some("ko");

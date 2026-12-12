@@ -6,7 +6,7 @@ use sha2::{Digest, Sha256};
 
 #[derive(Default)]
 pub(super) struct Sections {
-    text: Vec<String>,
+    text: Vec<(String, String)>,
     digests: Vec<Value>,
     current_result: Option<String>,
     results: butler_turn::btcc::ResultProjection,
@@ -32,7 +32,7 @@ impl Sections {
             text = text.replace(body, &projected);
         }
         self.digests.push(digest(id, &text));
-        self.text.push(text);
+        self.text.push((id.to_owned(), text));
     }
 
     fn snapshot(&mut self, text: String) -> String {
@@ -61,7 +61,7 @@ impl Sections {
             == Some(id);
         let carried = self.results.contains(id)
             || current
-            || self.text.iter().any(|section| {
+            || self.text.iter().any(|(_, section)| {
                 section.contains(&format!("result_id: {id}\n")) && section.contains(&core)
             });
         if carried {
@@ -121,8 +121,17 @@ impl Sections {
         );
     }
 
+    pub(super) fn text_without(&self, ids: &[&str]) -> String {
+        self.text
+            .iter()
+            .filter(|(id, _)| !ids.contains(&id.as_str()))
+            .map(|(_, text)| text.as_str())
+            .collect::<Vec<_>>()
+            .join("\n\n")
+    }
+
     pub(super) fn finish(self) -> (String, Value) {
-        (self.text.join("\n\n"), Value::Array(self.digests))
+        (self.text_without(&[]), Value::Array(self.digests))
     }
 }
 

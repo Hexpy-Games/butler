@@ -10,6 +10,7 @@ use super::contracts::{ModelRoundTool, ModelRoundToolCall, ToolChoice, UsageAttr
 pub struct RenderedGuidedPrompt {
     /// The user-facing prompt sent as the first user message.
     pub prompt: String,
+    pub prompt_without_history: Option<String>,
     /// System instructions; `None` sends none.
     pub instructions: Option<String>,
     /// The fallback tool surface when the tool port does not resolve its own.
