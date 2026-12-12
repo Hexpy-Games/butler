@@ -2,7 +2,7 @@
 use super::path_guard::{
     inside_relative, lexical_absolute, looks_sensitive, protected_path, realpath_or_nearest,
 };
-use super::session_folder::{FolderRoots, allowed_folder};
+use super::session_folder::{FolderRoots, allowed_folder, change_folder};
 use butler_platform::secure_fs::{ambiguous_path, canonicalize, path_is_within};
 use std::path::{Path, PathBuf};
 
@@ -91,6 +91,24 @@ pub fn read_grant_folders(
         }
     }
     grants
+}
+
+/// [`read_grant_folders`] for a write or command grant: empty unless every folder passes [`change_folder`].
+pub fn change_grant_folders(
+    roots: &ScopeRoots<'_>,
+    folders: &FolderRoots<'_>,
+    base: &Path,
+    targets: &[&str],
+) -> Vec<PathBuf> {
+    let grants = read_grant_folders(roots, folders, base, targets);
+    if grants
+        .iter()
+        .all(|folder| change_folder(&folder.to_string_lossy(), folders).as_ref() == Ok(folder))
+    {
+        grants
+    } else {
+        Vec::new()
+    }
 }
 
 /// [`classify_targets`] for a command. A command may read below a folder it

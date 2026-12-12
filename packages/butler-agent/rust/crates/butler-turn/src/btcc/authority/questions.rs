@@ -302,6 +302,7 @@ fn question_record(
         capability: "ask_user".into(),
         normalized_target: "user".into(),
         normalized_input_json: identity::canonical(&input, collation)?,
+        folder_offer: None,
         model_ref: b.model_ref,
         reasoning_effort: b.reasoning_effort,
         // Preserve the deployed table CHECK; the capability identifies the question subtype.

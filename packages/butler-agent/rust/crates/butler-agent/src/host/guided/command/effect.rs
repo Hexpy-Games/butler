@@ -21,6 +21,7 @@ pub(super) async fn prepare(
     args: &Map<String, Value>,
     scope: CommandScope<'_>,
     project_write: bool,
+    roots_only: bool,
 ) -> Result<PreparedCommandEffect, BtccError> {
     let workspace = active_root(&scope)?;
     let guarded_root = workspace.clone();
@@ -41,18 +42,11 @@ pub(super) async fn prepare(
         })
         .await?
         .map_err(BtccError::from)?;
-    let directory = match butler_platform::secure_fs::relative_path(&cwd_identity, &root_identity) {
-        Some(directory) => directory,
-        None if scope.contained_reads && !allowed_cwd => return Err(error("command_cwd_rejected")),
-        None => cwd_identity.clone(),
-    };
-    let directory = if directory.as_os_str().is_empty() {
-        ".".to_owned()
-    } else {
-        directory
-            .to_string_lossy()
-            .replace(std::path::MAIN_SEPARATOR, "/")
-    };
+    let directory = cwd_label(
+        scope.contained_reads && !allowed_cwd,
+        &cwd_identity,
+        &root_identity,
+    )?;
     let mut proposed = args.clone();
     proposed
         .entry("state_effect")
@@ -87,6 +81,7 @@ pub(super) async fn prepare(
         target: target.clone(),
         effect: effect.to_owned(),
         project_write: project_write && effect == "mutation",
+        extra_roots_only: roots_only,
         deny_secret_reads: scope.deny_secret_reads
             && args.get("sandbox").and_then(Value::as_str) != Some("none"),
     };
@@ -97,6 +92,27 @@ pub(super) async fn prepare(
     })
 }
 
+/// The cwd relative to the project root ("." for the root, "/" separators),
+/// or its absolute path when it lies outside and that is not rejected.
+fn cwd_label(rejects_outside: bool, cwd: &Path, root: &Path) -> Result<String, BtccError> {
+    let directory = match butler_platform::secure_fs::relative_path(cwd, root) {
+        Some(directory) => directory,
+        None if rejects_outside => return Err(error("command_cwd_rejected")),
+        None => cwd.to_path_buf(),
+    };
+    Ok(if directory.as_os_str().is_empty() {
+        ".".to_owned()
+    } else {
+        directory
+            .to_string_lossy()
+            .replace(std::path::MAIN_SEPARATOR, "/")
+    })
+}
+
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "independent run facts, each read separately"
+)]
 struct CommandEffectAdapter {
     allowed_folders: Vec<PathBuf>,
     extra_write_roots: Vec<PathBuf>,
@@ -119,6 +135,7 @@ struct CommandEffectAdapter {
     effect: String,
     /// Runs in the project-write sandbox instead of with full access.
     project_write: bool,
+    extra_roots_only: bool,
     /// Outside Full Access and without `sandbox: "none"`: secrets stay
     /// unreadable to the command on hosts that can deny them.
     deny_secret_reads: bool,

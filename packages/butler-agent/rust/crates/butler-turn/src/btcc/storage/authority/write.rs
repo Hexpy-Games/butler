@@ -21,6 +21,7 @@ pub(super) fn revoke_permission(
     Ok(())
 }
 pub(super) fn insert(db: &mut Connection, record: &AuthorityRecord) -> AuthorityResult<()> {
+    let folder_offer = offer_json(record)?;
     let transaction = db
         .transaction_with_behavior(TransactionBehavior::Immediate)
         .map_err(query::sql)?;
@@ -34,11 +35,11 @@ pub(super) fn insert(db: &mut Connection, record: &AuthorityRecord) -> Authority
         category, reason, executable, command_count, decision,
         schedule_client_message_id, schedule_input_text, private_alternative_input, outcome,
         outcome_receipt_json, close_reason, close_scope, closed_at,
-        created_at, updated_at, source_call_id, reusable
+        created_at, updated_at, source_call_id, reusable, folder_offer_json
       ) VALUES (
         ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12,
         ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20, ?21, ?22,
-        ?23, ?24, ?25, ?26, ?27, ?28, ?29, ?30, ?31, ?32, ?33
+        ?23, ?24, ?25, ?26, ?27, ?28, ?29, ?30, ?31, ?32, ?33, ?34
       ) ON CONFLICT DO NOTHING",
             params![
                 record.request_id,
@@ -74,6 +75,7 @@ pub(super) fn insert(db: &mut Connection, record: &AuthorityRecord) -> Authority
                 record.updated_at,
                 record.source_call_id,
                 record.reusable,
+                folder_offer,
             ],
         )
         .map_err(query::sql)?;
@@ -95,6 +97,14 @@ pub(super) fn insert(db: &mut Connection, record: &AuthorityRecord) -> Authority
     }
     super::access_revision::remember_request(&transaction, record)?;
     transaction.commit().map_err(query::sql)
+}
+fn offer_json(record: &AuthorityRecord) -> AuthorityResult<Option<String>> {
+    record
+        .folder_offer
+        .as_ref()
+        .map(serde_json::to_string)
+        .transpose()
+        .map_err(|error| AuthorityError::policy("authority_request_corrupt").with_source(error))
 }
 pub(super) fn decide(
     db: &mut Connection,
@@ -205,7 +215,7 @@ pub(super) fn revoke_permissions(
         .map_err(query::sql)?;
     for (owner, reference) in grants {
         let sql = if reference.starts_with("rule-") {
-            "SELECT EXISTS(SELECT 1 FROM btcc_permission_rules WHERE rule_id=?1 AND IFNULL(owner_session_id,'')=?2 AND kind IN ('command_prefix','read_folder'))"
+            "SELECT EXISTS(SELECT 1 FROM btcc_permission_rules WHERE rule_id=?1 AND IFNULL(owner_session_id,'')=?2 AND kind IN ('command_prefix','read_folder','write_folder','command_folder'))"
         } else {
             "SELECT EXISTS(SELECT 1 FROM btcc_conversation_permissions WHERE grant_ref=?1 AND owner_session_id=?2)"
         };

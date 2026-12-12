@@ -146,6 +146,7 @@ impl Fixture {
             computer_environment: Default::default(),
             allowed_folders: Vec::new(),
             extra_write_roots: Vec::new(),
+            extra_roots_only: false,
             protected_roots: Vec::new(),
             installation_root: None,
             command: command.into(),

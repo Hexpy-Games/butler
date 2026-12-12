@@ -202,6 +202,7 @@ async fn project_write_cancellation_still_quarantines() -> Result<(), HarnessErr
             computer_environment: Default::default(),
             allowed_folders: Vec::new(),
             extra_write_roots: Vec::new(),
+            extra_roots_only: false,
             protected_roots: Vec::new(),
             installation_root: None,
             command: "mkdir sub/.git; echo complete > sub/.git/config; sleep 30".into(),

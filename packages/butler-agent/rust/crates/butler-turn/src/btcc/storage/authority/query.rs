@@ -12,7 +12,7 @@ pub(super) const ROW: &str = "SELECT request_id, request_ref, identity_sha256, o
     normalized_input_json, model_ref, reasoning_effort, category, reason, executable, \
     command_count, decision, allow_scope, schedule_client_message_id, schedule_input_text, \
     private_alternative_input, outcome, outcome_receipt_json, close_reason, close_scope, \
-    closed_at, created_at, updated_at, reusable FROM btcc_authority_requests";
+    closed_at, created_at, updated_at, reusable, folder_offer_json FROM btcc_authority_requests";
 
 pub(super) fn sql(error: rusqlite::Error) -> AuthorityError {
     AuthorityError::storage("sqlite_error", error.to_string()).with_source(error)
@@ -60,6 +60,18 @@ fn hydrate(row: &Row<'_>) -> rusqlite::Result<AuthorityRecord> {
         capability: row.get(12)?,
         normalized_target: row.get(13)?,
         normalized_input_json: row.get(14)?,
+        folder_offer: row
+            .get::<_, Option<String>>(34)?
+            .map(|json| {
+                serde_json::from_str(&json).map_err(|error| {
+                    rusqlite::Error::FromSqlConversionFailure(
+                        34,
+                        rusqlite::types::Type::Text,
+                        Box::new(error),
+                    )
+                })
+            })
+            .transpose()?,
         model_ref: row.get(15)?,
         reasoning_effort: row.get(16)?,
         category: row.get(17)?,
@@ -414,6 +426,8 @@ pub(super) fn permission_rules(
                 kind: match kind.as_str() {
                     "folder" => "folder",
                     "read_folder" => "read_folder",
+                    "write_folder" => "write_folder",
+                    "command_folder" => "command_folder",
                     _ => "command_prefix",
                 },
                 pattern: row.get(3)?,

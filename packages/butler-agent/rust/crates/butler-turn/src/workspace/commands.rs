@@ -42,6 +42,9 @@ pub enum GuidedAccess {
 pub struct GuidedCommandInput {
     pub allowed_folders: Vec<PathBuf>,
     pub extra_write_roots: Vec<PathBuf>,
+    /// ProjectWrite only: the workspace is not added as its own writable root;
+    /// only extra_write_roots (and everything under them) are writable (a folder-grant run).
+    pub extra_roots_only: bool,
     pub protected_roots: Vec<PathBuf>,
     pub installation_root: Option<PathBuf>,
     pub command: String,

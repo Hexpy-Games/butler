@@ -3,7 +3,8 @@ use super::{GuidedTools, encoded, file_capability};
 use butler_core::json::JsonDocument;
 use butler_turn::btcc::{
     AuthorityAdmissionInput, AuthorityAdmissionResult, AuthorityExecutionInput,
-    AuthorityOutcomeInput, BtccError, ModelRoundToolCall, RequestDecision, ToolExecutionError,
+    AuthorityOutcomeInput, BtccError, FolderOffer, ModelRoundToolCall, RequestDecision,
+    ToolExecutionError,
 };
 use serde_json::{Value, json};
 
@@ -33,8 +34,9 @@ pub(super) async fn execute(
             owner,
             call,
             occurrence,
-            &access.gate_input(&args),
+            &args,
             access.unsandboxed,
+            access.folder_offer(),
         )
         .await?
         {
@@ -91,6 +93,7 @@ pub(in crate::host::guided::tools) async fn gate(
     occurrence: &str,
     args: &Value,
     unsandboxed: bool,
+    folder_offer: Option<FolderOffer>,
 ) -> Result<Gate, ToolExecutionError> {
     let resume = owner.binding.authority_request_ref.as_ref().filter(|_| {
         owner.binding.authority_source_call_id.as_deref() == Some(occurrence)
@@ -123,7 +126,7 @@ pub(in crate::host::guided::tools) async fn gate(
     }
     let admitted = super::super::attention::admit(
         owner,
-        admission_input(owner, call, occurrence, args, unsandboxed),
+        admission_input(owner, call, occurrence, args, unsandboxed, folder_offer),
     )
     .await
     .map_err(|e| ToolExecutionError::Integrity(e.into()))?;
@@ -150,6 +153,7 @@ pub(in crate::host::guided::tools) fn admission_input(
     occurrence: &str,
     args: &Value,
     unsandboxed: bool,
+    folder_offer: Option<FolderOffer>,
 ) -> AuthorityAdmissionInput {
     AuthorityAdmissionInput {
         owner_session_id: owner.binding.owner_session_id.clone(),
@@ -164,6 +168,7 @@ pub(in crate::host::guided::tools) fn admission_input(
         capability: call.name.clone(),
         target: request_target(call, args),
         normalized_input: args.clone(),
+        folder_offer,
         model_ref: owner.binding.model_ref.clone(),
         reasoning_effort: owner.binding.reasoning_effort.clone(),
         category: Some(category(call).into()),

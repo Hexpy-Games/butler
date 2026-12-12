@@ -281,10 +281,10 @@ impl AppAuthorityHandoff for AuthorityHandoff {
                     .filter(|row| row.kind != "folder")
                     .map(|row| AppGrantView {
                         grant_ref: row.rule_id,
-                        capability: if row.kind == "read_folder" {
-                            "read_file"
-                        } else {
-                            "run_command"
+                        capability: match row.kind {
+                            "read_folder" => "read_file",
+                            "write_folder" => "write_file",
+                            _ => "run_command",
                         }
                         .into(),
                         target: row.pattern,

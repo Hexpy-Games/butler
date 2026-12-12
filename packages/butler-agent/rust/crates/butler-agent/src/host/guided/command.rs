@@ -245,8 +245,9 @@ impl GuidedCommand {
         args: &Map<String, Value>,
         scope: CommandScope<'_>,
         project_write: bool,
+        roots_only: bool,
     ) -> Result<PreparedCommandEffect, BtccError> {
-        effect::prepare(self, args, scope, project_write).await
+        effect::prepare(self, args, scope, project_write, roots_only).await
     }
 }
 
@@ -261,6 +262,7 @@ fn observation_input(
     GuidedCommandInput {
         allowed_folders: scope.allowed_folders.clone(),
         extra_write_roots: Vec::new(),
+        extra_roots_only: false,
         protected_roots: scope.protected_roots.to_vec(),
         installation_root: scope.installation_root.map(Path::to_path_buf),
         command: command.to_owned(),

@@ -78,7 +78,7 @@ export function ComposerAuthorityDecisionSurface({ decision, placement }: { plac
         }] : [{
           key: "conversation", label: appCopy.interfaceDetails.allowConversation, disabled: !decision.scope,
           description: [decision.conversationScope, appCopy.interfaceDetails.allowDescription], onSelect: () => complete(decision.onAllowConversation),
-        }, ...(decision.rulePrefixes?.length || decision.readFolders?.length ? [{
+        }, ...(decision.rulePrefixes?.length || decision.readFolders?.length || decision.writeFolders?.length || decision.commandFolders?.length ? [{
           key: "always", label: appCopy.interfaceDetails.allowAlways,
           description: [decision.ruleText ?? "", appCopy.interfaceDetails.allowAlwaysDescription],
           onSelect: () => complete(decision.onAllowAlways ?? decision.onAllow),

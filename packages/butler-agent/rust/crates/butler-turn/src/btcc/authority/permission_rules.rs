@@ -14,6 +14,10 @@ impl PrincipalAuthority {
                     rules.folders.push(PathBuf::from(row.pattern));
                 } else if row.kind == "read_folder" {
                     rules.read_folders.push(PathBuf::from(row.pattern));
+                } else if row.kind == "write_folder" {
+                    rules.write_folders.push(PathBuf::from(row.pattern));
+                } else if row.kind == "command_folder" {
+                    rules.command_folders.push(PathBuf::from(row.pattern));
                 } else {
                     rules.commands.push(CommandRule {
                         effect: if row.effect == "allow" {

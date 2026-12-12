@@ -260,6 +260,7 @@ async fn guided_sweep_uses_command_auth_profile_inventory() -> Result<(), Harnes
             computer_environment: Default::default(),
             allowed_folders: Vec::new(),
             extra_write_roots: Vec::new(),
+            extra_roots_only: false,
             protected_roots: Vec::new(),
             installation_root: None,
             command: format!("ln -s '{}' src/alias", profile.join("entry").display()),

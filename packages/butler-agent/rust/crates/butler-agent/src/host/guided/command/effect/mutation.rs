@@ -83,6 +83,7 @@ impl CommandEffectAdapter {
         GuidedCommandInput {
             allowed_folders: self.allowed_folders.clone(),
             extra_write_roots: self.extra_write_roots.clone(),
+            extra_roots_only: self.extra_roots_only,
             protected_roots: self.protected_roots.clone(),
             installation_root: self.installation_root.clone(),
             command: command.into(),

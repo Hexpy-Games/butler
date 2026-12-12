@@ -28,6 +28,8 @@ export interface ComposerAuthorityDecision {
   composingMessage: boolean; pendingCount: number;
   rulePrefixes?: string[];
   readFolders?: string[];
+  writeFolders?: string[];
+  commandFolders?: string[];
   ruleText?: string;
   proposal?: boolean;
   onAllowAlways?: () => void;
@@ -98,6 +100,8 @@ export function useComposerAuthorityDecision(): ComposerAuthorityDecision | unde
     composingMessage: collapsed === key, pendingCount: requests.length,
     rulePrefixes: request.approval?.operation?.rule_prefixes,
     readFolders: request.approval?.operation?.read_folders,
+    writeFolders: request.approval?.operation?.write_folders,
+    commandFolders: request.approval?.operation?.command_folders,
     ruleText: view.ruleText,
     proposal: request.approval?.operation?.tool === "propose_permission_rule",
     onAllowAlways: () => void decide("allow", "always"),

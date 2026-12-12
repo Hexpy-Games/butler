@@ -9,7 +9,7 @@ pub(in crate::btcc) mod command_words;
 mod operation;
 mod schedule;
 mod tool;
-pub(super) use operation::exact_operation;
+pub(super) use operation::{ApprovalOperation, exact_operation};
 pub(super) use schedule::{schedule, schedule_update};
 
 use std::collections::HashSet;

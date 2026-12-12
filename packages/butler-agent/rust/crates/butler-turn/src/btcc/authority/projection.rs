@@ -110,10 +110,10 @@ pub(in crate::btcc::authority) fn exact_approval(
     };
     let mut approval = approval::summarize(facts);
     let mut operation = approval::exact_operation(facts);
-    if record.reason == "authority.taintReason" {
-        operation.read_folders = None;
-    }
+    apply_offer(record, &mut operation);
     if operation.read_folders.is_none()
+        && operation.write_folders.is_none()
+        && operation.command_folders.is_none()
         && (!record.reusable
             || matches!(
                 record.reason.as_str(),
@@ -142,6 +142,24 @@ pub(in crate::btcc::authority) fn exact_approval(
             .and_then(|value| serde_json::from_value(value.clone()).ok());
     }
     approval
+}
+
+/// The record's host-derived folder offer, never the input's.
+/// A command card that offers its folder saves only the folder, not command prefixes.
+fn apply_offer(record: &AuthorityRecord, operation: &mut approval::ApprovalOperation) {
+    let Some(offer) = &record.folder_offer else {
+        return;
+    };
+    let folders = Some(offer.folders.clone());
+    match offer.kind.as_str() {
+        "read_folder" => operation.read_folders = folders,
+        "write_folder" => operation.write_folders = folders,
+        "command_folder" => {
+            operation.command_folders = folders;
+            operation.rule_prefixes = None;
+        }
+        _ => {}
+    }
 }
 
 pub(super) fn decision(record: &AuthorityRecord) -> AuthorityResult<AuthorityDecisionResult> {

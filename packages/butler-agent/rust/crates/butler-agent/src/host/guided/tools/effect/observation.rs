@@ -37,8 +37,8 @@ pub(super) async fn execute(
     let needs_approval = matches!(access.decision, AccessDecision::Ask(_))
         || super::super::access::resumes(owner, occurrence);
     let approval = if needs_approval {
-        let gate_input = access.gate_input(&input);
-        match gate(owner, call, occurrence, &gate_input, access.unsandboxed).await? {
+        let offer = access.folder_offer();
+        match gate(owner, call, occurrence, &input, access.unsandboxed, offer).await? {
             Gate::Pending(value) => {
                 return JsonDocument::from_value(&value)
                     .map(Some)

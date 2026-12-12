@@ -15,6 +15,10 @@ pub struct ApprovalOperation {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub read_folders: Option<Vec<String>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub write_folders: Option<Vec<String>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub command_folders: Option<Vec<String>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub permission_rule: Option<PermissionRuleOperation>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub allow_conversation: Option<bool>,
@@ -117,7 +121,9 @@ pub(in crate::btcc::authority) fn exact_operation(facts: ApprovalFacts<'_>) -> A
             .as_deref()
             .filter(|_| facts.capability == "run_command")
             .and_then(super::command_words::rule_prefixes),
-        read_folders: read_only.then(|| read_folders(input)).flatten(),
+        read_folders: None,
+        write_folders: None,
+        command_folders: None,
         permission_rule: (facts.capability == "propose_permission_rule")
             .then(|| serde_json::from_value(input.clone()).ok())
             .flatten(),
@@ -136,16 +142,6 @@ pub(in crate::btcc::authority) fn exact_operation(facts: ApprovalFacts<'_>) -> A
         wait_reason: None,
         image: image_operation(&facts),
     }
-}
-
-fn read_folders(input: &Value) -> Option<Vec<String>> {
-    let folders = input["read_folders"]
-        .as_array()
-        .filter(|folders| !folders.is_empty())?;
-    folders
-        .iter()
-        .map(|folder| folder.as_str().map(str::to_owned))
-        .collect()
 }
 
 fn display_targets(facts: &ApprovalFacts<'_>, paths: Vec<&str>) -> Vec<String> {
@@ -232,6 +228,8 @@ fn browser_operation(facts: ApprovalFacts<'_>) -> ApprovalOperation {
         command: None,
         rule_prefixes: None,
         read_folders: None,
+        write_folders: None,
+        command_folders: None,
         permission_rule: None,
         allow_conversation: Some(facts.input["always_confirm"] != true),
         allow_site: facts.input["allow_site"].as_str().map(str::to_owned),
@@ -308,6 +306,8 @@ fn signed_in_operation(facts: &ApprovalFacts<'_>) -> Option<ApprovalOperation> {
         command: None,
         rule_prefixes: None,
         read_folders: None,
+        write_folders: None,
+        command_folders: None,
         permission_rule: None,
         allow_conversation: Some(false),
         allow_site: facts.input["allow_site"].as_str().map(str::to_owned),
@@ -372,6 +372,8 @@ fn pay_operation(facts: &ApprovalFacts<'_>) -> Option<ApprovalOperation> {
         command: None,
         rule_prefixes: None,
         read_folders: None,
+        write_folders: None,
+        command_folders: None,
         permission_rule: None,
         allow_conversation: Some(false),
         allow_site: facts.input["allow_site"].as_str().map(str::to_owned),
@@ -400,6 +402,8 @@ fn wait_operation(facts: &ApprovalFacts<'_>) -> ApprovalOperation {
         command: None,
         rule_prefixes: None,
         read_folders: None,
+        write_folders: None,
+        command_folders: None,
         permission_rule: None,
         allow_conversation: Some(false),
         allow_site: facts.input["allow_site"].as_str().map(str::to_owned),

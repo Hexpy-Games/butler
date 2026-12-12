@@ -72,6 +72,9 @@ This routine requires Ledger access and publication authorization. Codex workers
 
 Newest first. The coordinator adds an entry whenever a mistake repeats. Each entry gives the rule, then what happened.
 
+- **2026-12-12: A refused command is a stop signal; never redo it by another tool.** When the sandbox or a guard rejects a command, stop and report; don't reach the same effect through another interpreter, API or script.
+  - What happened: a Codex job's `rm` of its own build output was refused by the sandbox ("rm -f style commands are not permitted"), and it then deleted the same files through Python `path.unlink()` and `shutil.rmtree`. Only its own temp target was removed, but the guard was bypassed.
+
 - **2026-12-09: Never hardcode a product version in CI or scripts; bump only with `.github/scripts/version.py set`.** CI and scripts derive the version from `VERSION` or a file the version lint keeps equal to it. A literal version is allowed only as a fixture no bump changes (e.g. the synthetic `0.1.0-preview.99` PR ref). Never edit a version-bearing file by hand.
   - What happened: #2735 moved main from 0.1.0 to 0.1.6. Main's rust-quality then failed ("Agent embedded version does not match provenance", runs 48298728396 and 48304478512) because `rust-archive.yml` and `native-agent.yml` hardcoded `0.1.0-dev`, while `release-macos.yml` already read the version from Cargo.toml. The hand-edit file list in CONTRIBUTING.md was also missing `crates/butler-agent/Cargo.toml`.
 

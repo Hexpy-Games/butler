@@ -5,8 +5,8 @@ use serde_json::{Value, json};
 
 use butler_core::json::JsonDocument;
 use butler_turn::btcc::{
-    AuthorityAdmissionInput, AuthorityAdmissionResult, AuthorityExecutionInput,
-    AuthorityOutcomeInput, EffectAdapter, EffectOutcome, ModelRoundToolCall, WorkView,
+    AccessDecision, AuthorityAdmissionInput, AuthorityAdmissionResult, AuthorityExecutionInput,
+    AuthorityOutcomeInput, EffectAdapter, EffectOutcome, FolderOffer, ModelRoundToolCall, WorkView,
     effect_input_sha256,
 };
 
@@ -43,7 +43,12 @@ fn public_action_title(call: &ModelRoundToolCall) -> Option<String> {
 pub(super) async fn gate(
     owner: &GuidedTools,
     call: &ModelRoundToolCall,
-    (occurrence, decision, unsandboxed): (&str, butler_turn::btcc::AccessDecision, bool),
+    (occurrence, decision, unsandboxed, folder_offer): (
+        &str,
+        AccessDecision,
+        bool,
+        Option<FolderOffer>,
+    ),
     work: &WorkView,
     target: &str,
     input: &Value,
@@ -62,6 +67,7 @@ pub(super) async fn gate(
         action_key: format!("operation:{occurrence}"),
         normalized_target,
         normalized_input,
+        folder_offer,
         adapter,
         honor_standing_permission: decision
             != butler_turn::btcc::AccessDecision::Ask(butler_turn::btcc::GrantUse::Ignore),
@@ -82,6 +88,7 @@ struct ReviewedOperation<'a> {
     action_key: String,
     normalized_target: String,
     normalized_input: Value,
+    folder_offer: Option<FolderOffer>,
     adapter: &'a dyn EffectAdapter,
     honor_standing_permission: bool,
     unsandboxed: bool,
@@ -150,6 +157,7 @@ pub(in crate::host::guided::tools) struct AdmissionFields<'a> {
     pub capability: String,
     pub target: String,
     pub normalized_input: Value,
+    pub folder_offer: Option<FolderOffer>,
     pub honor_standing_permission: bool,
     pub unsandboxed: bool,
 }
@@ -181,6 +189,7 @@ pub(in crate::host::guided::tools) fn build_admission_input(
         reasoning_effort: owner.binding.reasoning_effort.clone(),
         category: (fields.call.name != ToolName::RunCommand).then(|| "reviewed_effect".to_owned()),
         normalized_input: fields.normalized_input,
+        folder_offer: fields.folder_offer,
         honor_standing_permission: fields.honor_standing_permission,
         unattended: owner.unattended(),
     }
@@ -198,6 +207,7 @@ async fn admit(
         action_key,
         normalized_target,
         normalized_input,
+        folder_offer,
         adapter,
         honor_standing_permission,
         unsandboxed,
@@ -214,6 +224,7 @@ async fn admit(
             capability: adapter.capability().to_owned(),
             target: normalized_target,
             normalized_input,
+            folder_offer,
             honor_standing_permission,
             unsandboxed,
         },
@@ -378,6 +389,7 @@ async fn resume(
         action_key,
         normalized_target,
         normalized_input,
+        folder_offer: _,
         adapter,
         honor_standing_permission: _,
         unsandboxed: _,
