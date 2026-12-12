@@ -55,7 +55,7 @@ async fn reusable_read_folder_grants() -> Result<(), HarnessError> {
 );";
     assert!(!old.contains("read_folder"));
     db.execute_batch("BEGIN; ALTER TABLE btcc_permission_rules RENAME TO old_permission_rules;")?;
-    db.execute_batch(&old)?;
+    db.execute_batch(old)?;
     db.execute_batch(
         "INSERT INTO btcc_permission_rules SELECT * FROM old_permission_rules;
          DROP TABLE old_permission_rules;

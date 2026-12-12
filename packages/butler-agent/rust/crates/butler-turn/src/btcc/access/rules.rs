@@ -248,6 +248,14 @@ pub fn hidden_by_ask(
     (workspace, target): (&str, &str),
     reaches: bool,
 ) -> bool {
+    // A per-call run_command permission may be a read-only command's, which
+    // read entries govern; hide it only when both kinds would ask.
+    if reaches
+        && capability == "run_command"
+        && !hidden_by_ask(rules, owner, "read_file", (workspace, target), true)
+    {
+        return false;
+    }
     let kind = match capability {
         "read_file" | "list_files" | "grep_files" => "read_folder",
         "write_file" | "edit_file" => "write_folder",

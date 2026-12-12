@@ -126,9 +126,10 @@ pub(super) async fn asked(
             kind,
             container: false,
         };
-        let Some((base, mut targets)) = call_targets(&facts).or_else(|| command_cwd(&root, &args))
-        else {
-            return false;
+        let Some((base, mut targets)) = call_targets(&facts) else {
+            // Butler can't tell where an unresolved command reaches, so a saved
+            // ask of its kind governs it.
+            return true;
         };
         targets.extend(
             writable
@@ -177,15 +178,6 @@ fn governs(roots: &ScopeRoots<'_>, base: &Path, target: &str, entries: &[FolderE
         .map(|path| canonicalize(&path).unwrap_or(path));
     winning_ask(entries, holds)
         || reached.is_some_and(|path| entries.iter().any(|e| e.ask && is_within(&e.folder, &path)))
-}
-
-/// A command's working folder as its only target, for a command whose paths can't be resolved.
-fn command_cwd(root: &Path, args: &Value) -> Option<(PathBuf, Vec<String>)> {
-    args.get("command")?;
-    let cwd = root
-        .join(butler_platform::tool_paths::parse(root, args["cwd"].as_str().unwrap_or(".")).ok()?);
-    let target = cwd.to_string_lossy().into_owned();
-    Some((cwd, vec![target]))
 }
 
 /// Ends a classification with the saved ask: a fresh card that offers nothing,

@@ -116,6 +116,7 @@ async fn folder_rules_from_chat_apply_per_kind() -> Result<(), HarnessError> {
         ("Write w2.".into(), vec![write("w2", &docs.join("w2.txt"))]),
         ("Write w3.".into(), vec![write("w3", &docs.join("w3.txt"))]),
         ("Touch c.".into(), vec![call("t", "run_command", &json!({"command":"touch c.txt","cwd":docs,"state_effect":"mutation","summary":"Touch"}))]),
+        ("Touch d.".into(), vec![call("d", "run_command", &json!({"command":"touch \"$HOME/Docs/d.txt\"","cwd":parent.join("작업 Project"),"state_effect":"mutation","summary":"Touch"}))]),
     ]);
 
     let turn = paused(&s, &chat, "Write w0.").await?;
@@ -217,6 +218,10 @@ async fn folder_rules_from_chat_apply_per_kind() -> Result<(), HarnessError> {
     assert!(!docs.join("w3.txt").exists());
     denied(&s, &chat, "Touch c.").await?;
     assert!(!docs.join("c.txt").exists());
+    if !WINDOWS_SHELL {
+        denied(&s, &chat, "Touch d.").await?;
+        assert!(!docs.join("d.txt").exists());
+    }
     s.finish().await?;
     server.abort();
     Ok(())
