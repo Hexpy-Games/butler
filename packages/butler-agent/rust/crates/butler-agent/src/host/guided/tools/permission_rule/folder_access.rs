@@ -1,12 +1,13 @@
 //! folder_access proposals: a rule per kind (read, write, command) for one folder.
 use super::super::GuidedTools;
 use super::{Prepared, invalid};
-use butler_turn::btcc::{ToolExecutionError, folder_rule_kind};
+use butler_turn::btcc::{ToolExecutionError, file_ask_governs, folder_rule_kind};
 use serde_json::{Map, Value, json};
 use std::collections::BTreeMap;
 use std::path::Path;
 
 const CONFLICT: &str = "Commands can read and change files, so asking for reads or writes also asks for commands. Leave command out or set it to ask.";
+const COMMAND_CONFLICT: &str = "Commands can change files, and an always-ask rule for reading or writing covers this folder, so a command allow rule can't be saved for it. Change that rule first: propose read or write allow with scope always for the folder it is on, or the user can remove it in Settings. Then propose the command allow again.";
 
 /// The non-empty access map, keys read/write/command, values allow/ask.
 fn parse_access(value: Option<&Value>) -> Option<BTreeMap<String, String>> {
@@ -57,6 +58,15 @@ pub(super) async fn prepare(
             "An always-ask rule covers this kind in {pattern}. Propose scope always to replace it, or the user can remove it in Settings."
         );
         return Ok(refused("rule_ask_exists", &message));
+    }
+    if is(&access, "command", "allow") {
+        let rules = owner
+            .permission_rules()
+            .await
+            .map_err(ToolExecutionError::Integrity)?;
+        if file_ask_governs(&rules.folder_entries, Path::new(&folder)) {
+            return Ok(refused("rule_command_conflict", COMMAND_CONFLICT));
+        }
     }
     if is(&access, "command", "allow") && !super::super::access::command_grants_apply(owner).await {
         let message = format!(

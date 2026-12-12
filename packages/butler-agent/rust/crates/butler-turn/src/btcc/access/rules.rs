@@ -235,6 +235,18 @@ pub fn winning_ask<'a>(
         .is_some_and(|entry| entry.ask)
 }
 
+/// Whether a saved read or write ask governs `folder` as admission decides:
+/// the nearest entry of that kind over it asks, or such an ask lies inside it.
+/// Commands can change files, so no command allow is saved there.
+pub fn file_ask_governs(entries: &[FolderEntry], folder: &Path) -> bool {
+    use butler_platform::secure_fs::is_within;
+    ["read_folder", "write_folder"].iter().any(|kind| {
+        let of_kind = || entries.iter().filter(move |entry| entry.kind == *kind);
+        winning_ask(of_kind(), |held| is_within(folder, held))
+            || of_kind().any(|entry| entry.ask && is_within(&entry.folder, folder))
+    })
+}
+
 /// Whether Settings hides an allow for `owner` at `target` (resolved against
 /// `workspace`): a winning ask of its kind governs that path, so the allow is
 /// not used while the ask stands. For a per-call permission (`reaches`), an

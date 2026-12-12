@@ -48,8 +48,8 @@ use std::sync::Arc;
 
 pub use access::rules::{
     CommandRule, FolderEntry, PermissionRuleRow, PermissionRules, RuleEffect, RuleVerdict,
-    allow_kind, apply_allow, folder_rule_kind, hidden_by_ask, proposal_shape, rule_verdict,
-    winning_ask,
+    allow_kind, apply_allow, file_ask_governs, folder_rule_kind, hidden_by_ask, proposal_shape,
+    rule_verdict, winning_ask,
 };
 pub use access::{
     AccessDecision, AccessRequest, ApprovalExemptAction, CapabilityKind, CommandSandbox,

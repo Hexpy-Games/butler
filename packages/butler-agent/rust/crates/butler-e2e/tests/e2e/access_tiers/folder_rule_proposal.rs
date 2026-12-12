@@ -112,6 +112,7 @@ async fn folder_rules_from_chat_apply_per_kind() -> Result<(), HarnessError> {
         ),
         (p2.into(), vec![propose("rule2", &docs, "always", json!({"read":"allow","write":"ask"}))]),
         (p3.into(), vec![propose("chat", &docs, "conversation", json!({"write":"allow"}))]),
+        ("Allow commands here.".into(), vec![propose("cmd", &docs, "always", json!({"command":"allow"}))]),
         ("Read a.".into(), vec![read("ra", &docs.join("a.txt").to_string_lossy())]),
         ("Write w2.".into(), vec![write("w2", &docs.join("w2.txt"))]),
         ("Write w3.".into(), vec![write("w3", &docs.join("w3.txt"))]),
@@ -190,6 +191,14 @@ async fn folder_rules_from_chat_apply_per_kind() -> Result<(), HarnessError> {
     let turn = ran(&s, &chat, p3).await?;
     let output = outputs(&s, &chat, &turn, &script, p3).await?.join("\n");
     assert!(output.contains("rule_ask_exists"), "{output}");
+
+    let saved = rules(&s).await?;
+    let turn = ran(&s, &chat, "Allow commands here.").await?;
+    let output = outputs(&s, &chat, &turn, &script, "Allow commands here.")
+        .await?
+        .join("\n");
+    assert!(output.contains("rule_command_conflict"), "{output}");
+    assert_eq!(rules(&s).await?, saved);
 
     let turn = ran(&s, &chat, "Read a.").await?;
     let output = outputs(&s, &chat, &turn, &script, "Read a.")

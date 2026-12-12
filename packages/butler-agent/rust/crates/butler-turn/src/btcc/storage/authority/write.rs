@@ -143,6 +143,9 @@ pub(super) fn decide(
                 grant.title,grant.description,grant.created_at]).map_err(query::sql)?;
     }
     for rule in &write.rules {
+        if command_allow_blocked(&transaction, rule)? {
+            continue;
+        }
         supersede_folder_rules(&transaction, rule, &write.now)?;
         add_permission_rule(&transaction, rule)?;
     }
@@ -302,6 +305,44 @@ fn supersede_folder_rules(
         }
     }
     Ok(())
+}
+
+/// A command allow is not saved where a read or write ask governs its folder,
+/// read now inside the decision transaction: commands can change files there.
+fn command_allow_blocked(
+    db: &Connection,
+    rule: &crate::btcc::PermissionRuleRow,
+) -> AuthorityResult<bool> {
+    if rule.kind != "command_folder" || rule.effect != "allow" {
+        return Ok(false);
+    }
+    let mut statement = db
+        .prepare_cached(
+            "SELECT kind, pattern, effect FROM btcc_permission_rules WHERE revoked_at IS NULL \
+             AND kind IN ('read_folder','write_folder','read_folder_ask','write_folder_ask') \
+             AND (owner_session_id IS NULL OR owner_session_id IS ?1)",
+        )
+        .map_err(query::sql)?;
+    let entries = statement
+        .query_map([&rule.owner_session_id], |row| {
+            let (kind, pattern, effect): (String, String, String) =
+                (row.get(0)?, row.get(1)?, row.get(2)?);
+            Ok(
+                crate::btcc::allow_kind(&kind).map(|kind| crate::btcc::FolderEntry {
+                    kind,
+                    folder: pattern.into(),
+                    ask: effect == "ask",
+                }),
+            )
+        })
+        .map_err(query::sql)?
+        .filter_map(Result::transpose)
+        .collect::<Result<Vec<_>, _>>()
+        .map_err(query::sql)?;
+    Ok(crate::btcc::file_ask_governs(
+        &entries,
+        std::path::Path::new(&rule.pattern),
+    ))
 }
 
 pub(super) fn revoke_permission_rule(db: &Connection, id: &str, now: &str) -> AuthorityResult<()> {
