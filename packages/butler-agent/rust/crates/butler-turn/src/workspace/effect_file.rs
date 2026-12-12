@@ -111,6 +111,8 @@ impl EffectFileError {
 #[derive(Clone, Debug)]
 pub struct GuardedEffectFile {
     scope: Arc<EffectFileScope>,
+    /// The root the guard admitted the target in: the workspace or the granted folder holding it.
+    root: PathBuf,
     absolute: PathBuf,
     identity: PathBuf,
 }
@@ -157,6 +159,7 @@ pub async fn guard_effect_file(
         let identity = guarded.real.clone().or_else(|| guarded.absolute.clone());
         match (guarded.absolute, identity) {
             (Some(absolute), Some(identity)) => Ok(GuardedEffectFile {
+                root: guarded.root,
                 scope: Arc::new(scope),
                 absolute,
                 identity,
@@ -252,7 +255,7 @@ fn open_target(target: &GuardedEffectFile) -> std::io::Result<std::fs::File> {
         )
     });
     super::contained_reader::open_cached(
-        &target.scope.workspace,
+        &target.root,
         &target.absolute.to_string_lossy(),
         if target.scope.contained {
             super::PathForm::Contained
