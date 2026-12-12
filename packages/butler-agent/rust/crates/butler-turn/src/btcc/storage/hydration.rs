@@ -299,12 +299,7 @@ pub(super) fn hydrate_final_payload(value: &str) -> StorageResult<FinalPayload> 
     })?;
     if payload.reference.id.is_empty()
         || payload.model_identity.as_ref().is_some_and(|identity| {
-            !model_ref(&identity.requested_model_ref)
-                || !model_ref(&identity.effective_model_ref)
-                || identity
-                    .provider_reported_model_ref
-                    .as_deref()
-                    .is_some_and(|value| !model_ref(value))
+            !model_ref(&identity.requested_model_ref) || !model_ref(&identity.effective_model_ref)
         })
     {
         return Err(error(
