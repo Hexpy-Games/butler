@@ -11,6 +11,10 @@ use std::{
     time::Duration,
 };
 
+/// In 모두 확인, index 2's "이 대화에서 계속 허용" saves this chat's write grant for Desktop;
+/// these later writes and edits reach Desktop (directly, or through the `link` alias) and run without a card.
+const COVERED: [usize; 4] = [3, 8, 11, 12];
+
 fn cases(home: &Path, installation: &Path) -> Vec<Case> {
     let case = |tool, args| Case {
         tool,
@@ -343,7 +347,7 @@ async fn run(access: Access) -> Result<(), HarnessError> {
         script.select(case.clone());
         let accepted = s.gw.say("general", provider::PROMPT).await?;
         let id = s.gw.accepted_turn(&accepted).await?;
-        if access == Access::AskAlways {
+        if access == Access::AskAlways && !COVERED.contains(&index) {
             approve(&s, &id, case, &script).await?;
         }
         let terminal =

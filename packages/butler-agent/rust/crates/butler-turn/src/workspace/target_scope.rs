@@ -248,8 +248,10 @@ fn classify(
     }
 }
 
-/// Keep relative paths based at the session workspace. Absolute paths in a
-/// consented folder use that folder's containment guard for the actual open.
+/// Keep paths that stay in the session workspace based at it. A target whose
+/// real path (links resolved, as admission classifies it) lies in a consented
+/// folder outside the workspace is opened at that real path under that
+/// folder's containment guard.
 pub fn contained_target<'a>(
     root: &'a Path,
     requested: &str,
@@ -258,11 +260,15 @@ pub fn contained_target<'a>(
     if folders.is_empty() {
         return (root, requested.to_owned());
     }
-    if let Ok(path) = butler_platform::tool_paths::resolve(root, requested)
-        && !path_is_within(&path, root)
-        && let Some(folder) = folders.iter().find(|folder| path_is_within(&path, folder))
-    {
-        return (folder, path.to_string_lossy().into_owned());
+    if let Ok(path) = butler_platform::tool_paths::resolve(root, requested) {
+        let real = realpath_or_nearest(&path);
+        if !path_is_within(&real, &realpath_or_nearest(root))
+            && let Some(folder) = folders.iter().find(|folder| {
+                canonicalize(folder).is_ok_and(|folder| path_is_within(&real, &folder))
+            })
+        {
+            return (folder, real.to_string_lossy().into_owned());
+        }
     }
     (root, requested.to_owned())
 }
