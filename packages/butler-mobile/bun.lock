@@ -27,6 +27,7 @@
         "expo-file-system": "~58.0.13",
         "expo-font": "~58.0.12",
         "expo-glass-effect": "~58.0.5",
+        "expo-hinge": "~58.0.2",
         "expo-image-picker": "58.0.10",
         "expo-linear-gradient": "~58.0.4",
         "expo-linking": "~58.0.17",
@@ -634,6 +635,8 @@
     "expo-font": ["expo-font@58.0.12", "", { "peerDependencies": { "expo": "*", "react": "*", "react-native": "*" } }, "sha512-5m8TJrQ27DT1815P066HBtcHINgD8yuIqH4ca2ZyYwCsPa4QZ8UzOBDtrHnAMWMAlAgol+PGVj9aKeoYov70JA=="],
 
     "expo-glass-effect": ["expo-glass-effect@58.0.5", "", { "peerDependencies": { "expo": "*", "react": "*", "react-native": "*" } }, "sha512-PkL1X/r0cTs6NG47Xp3TxRvtqSeRmPYhPOHp3GDmZB2oOxpjXge6qLi/bSSv0asFWqf+MLOlXZ+hq2Imuh0Z1g=="],
+
+    "expo-hinge": ["expo-hinge@58.0.2", "", { "peerDependencies": { "expo": "*", "react": "*", "react-native": "*", "react-native-reanimated": "*", "react-native-worklets": "*" }, "optionalPeers": ["react-native-reanimated", "react-native-worklets"] }, "sha512-L9HxFcGa1XQR6eRWeSg7fdfGkfyex2EryBJzsgWZl5+S7kOCVMaodGi7uOQAd9Fvag6NU8ikgIXP1gMYD38JkA=="],
 
     "expo-image-loader": ["expo-image-loader@58.0.3", "", { "peerDependencies": { "expo": "*" } }, "sha512-zlHudxC8OObyqCHmvdxJqURI7886KJ0cUJyn7R/a8FOD9fP837xKDN+u4SIt7XsSSVPNXzMd4Y7mN0pmup8NGA=="],
 

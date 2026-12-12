@@ -78,7 +78,7 @@ export function ListRow({
       maxFontSizeMultiplier={maxFontScale.control}
       style={{
         ...fontStyle(t.length("--font-size-4"), titleLine, weightValue(t, selected ? "medium" : "regular")),
-        color: titleColor, flexShrink: 1, ...(disclosure ? {} : { flexGrow: 1, flexBasis: "50%" }),
+        color: titleColor, flexShrink: 1, ...(disclosure ? {} : { flexGrow: 1, flexBasis: 0, minWidth: "50%" }),
       }}
     >
       {title}
@@ -109,7 +109,7 @@ export function ListRow({
           }}
         >
           {disclosure ? (
-            <View style={{ flexGrow: 1, flexShrink: 1, flexBasis: "50%", flexDirection: "row", alignItems: "center", gap: t.length("--space-1") }}>
+            <View style={{ flexGrow: 1, flexShrink: 1, flexBasis: 0, minWidth: "50%", flexDirection: "row", alignItems: "center", gap: t.length("--space-1") }}>
               {titleText}
               <Animated.View style={{ transform: [{ rotate: rotation.interpolate({ inputRange: [0, 1], outputRange: ["0deg", "90deg"] }) }] }}>
                 <HugeiconsIcon icon={icons.ChevronRight} size={iconSize} color={fg("--text-tertiary")} />

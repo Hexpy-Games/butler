@@ -574,6 +574,7 @@ export const enUsCopy: AppCopy = {
       title: "Butler",
       general: "Conversations",
       empty: "No conversations yet.",
+      noneSelected: "No conversation selected.",
       needsAttention: "Needs you",
       working: "Working",
       unread: "Unread",

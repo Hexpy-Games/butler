@@ -573,6 +573,7 @@ export const koKrCopy: AppCopy = {
       title: "버틀러",
       general: "대화",
       empty: "아직 대화가 없습니다.",
+      noneSelected: "선택한 대화가 없습니다.",
       needsAttention: "확인 필요",
       working: "작업 중",
       unread: "읽지 않음",

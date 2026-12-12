@@ -474,6 +474,7 @@ export interface MobileCopy {
     expand: (title: string) => string;
     collapse: (title: string) => string;
     empty: string;
+    noneSelected: string;
     needsAttention: string;
     working: string;
     unread: string;

@@ -1,16 +1,14 @@
 import type { ComponentType, ReactElement } from "react";
-import { Animated, Platform, Pressable, StyleSheet, View, type ViewProps } from "react-native";
+import { Animated, Platform, StyleSheet, View, type ViewProps } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { Button as NativeButton, Host, Image } from "@expo/ui/swift-ui";
-import { accessibilityLabel, buttonBorderShape, buttonStyle, font, foregroundStyle, frame } from "@expo/ui/swift-ui/modifiers";
 import { BlurView } from "expo-blur";
 import { LinearGradient } from "expo-linear-gradient";
 import MaskedView from "@react-native-masked-view/masked-view";
 import { ScrollEdgeEffect } from "@bsky.app/expo-scroll-edge-effect";
-import { HugeiconsIcon } from "@hugeicons/react-native";
 import { icons, Text, useTokens } from "@/ds";
 import { alpha } from "@/design/tokens";
-import { GlassFill, GLASS_BLUR_IOS, liquidGlass, glassShadow } from "@/ds/internal/GlassFill";
+import { GLASS_BLUR_IOS } from "@/ds/internal/GlassFill";
+import { GlassCircleButton } from "./GlassCircleButton";
 
 const Mask = MaskedView as unknown as ComponentType<ViewProps & { maskElement: ReactElement }>; // 0.3.2 class typings predate @types/react 19
 
@@ -25,7 +23,6 @@ export function HomeHeader({ scrollY, title, settingsLabel, onSettings }: {
   const insets = useSafeAreaInsets();
   const edge = t.length("--space-4") + t.length("--space-sm"); // the list rows' content edge (list padding + row padding)
   const button = t.length("--control-hit-target");
-  const pill = button / 2;
   // Pulling down past the top moves the row with the list instead of tearing away from it.
   const follow = scrollY.interpolate({ inputRange: [-1, 0], outputRange: [1, 0], extrapolateLeft: "extend", extrapolateRight: "clamp" });
   // The blur appears as rows start to pass under the header (nothing to blur at rest).
@@ -42,22 +39,10 @@ export function HomeHeader({ scrollY, title, settingsLabel, onSettings }: {
           </Mask>
         : <LinearGradient style={StyleSheet.absoluteFill} colors={[surface, surface, alpha(surface, 0)]} locations={[0, height / reach, 1]} />}
     </Animated.View>
-    <Animated.View pointerEvents="box-none" style={{ position: "absolute", top: insets.top, left: 0, right: 0, height: HOME_HEADER_ROW,
+    <Animated.View pointerEvents="box-none" style={{ position: "absolute", top: insets.top, left: insets.left, right: insets.right, height: HOME_HEADER_ROW,
       flexDirection: "row", alignItems: "center", paddingHorizontal: edge, transform: [{ translateY: follow }] }}>
       <View style={{ flex: 1 }}><Text variant="h1" lines={1}>{title}</Text></View>
-      {liquidGlass
-        ? <Host matchContents colorScheme={t.scheme}>
-            <NativeButton onPress={onSettings} modifiers={[buttonStyle("glass"), buttonBorderShape("circle"), accessibilityLabel(settingsLabel)]}>
-              <Image systemName="gearshape" modifiers={[font({ size: t.length("--titlebar-action-icon-size"), weight: "medium" }), foregroundStyle(t.color("--text-primary")),
-                frame({ width: button - 2 * t.length("--space-sm"), height: button - 2 * t.length("--space-sm") })]} />
-            </NativeButton>
-          </Host>
-        : <Pressable accessibilityRole="button" accessibilityLabel={settingsLabel} onPress={onSettings}
-        style={({ pressed }) => ({ width: button, height: button, borderRadius: pill, alignItems: "center", justifyContent: "center", opacity: pressed ? 0.6 : 1,
-          borderWidth: liquidGlass ? 0 : t.length("--border-hairline"), borderColor: t.color("--tinted-glass-border"), boxShadow: glassShadow(t) })}>
-        <GlassFill radii={{ topLeft: pill, topRight: pill, bottomRight: pill, bottomLeft: pill }} />
-        <HugeiconsIcon icon={icons.Settings} size={t.length("--titlebar-action-icon-size")} color={t.color("--text-primary")} />
-      </Pressable>}
+      <GlassCircleButton systemName="gearshape" icon={icons.Settings} label={settingsLabel} onPress={onSettings} />
     </Animated.View>
   </ScrollEdgeEffect>;
 }

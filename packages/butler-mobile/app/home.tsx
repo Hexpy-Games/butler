@@ -22,6 +22,8 @@ import { useCanonSidebars } from "@/conversation/useCanonSidebars";
 import { recentRows, spaceTree, visibleRows, withCanon, type SpaceRow } from "@/conversation/space";
 import { loadListMode, saveListMode, type ListMode } from "@/conversation/listMode";
 import { sessionMark, sessionSubtitle, timeLabel } from "@/conversation/sessions";
+import { useOpenChat, useSelectedChatId } from "@/split/selection";
+import { SplitHome } from "@/split/SplitHome";
 
 type Status = { kind: "checking"; origin?: string } | { kind: "ready"; origin?: string } | { kind: "problem"; origin?: string; problem: Problem };
 
@@ -54,7 +56,7 @@ export default function Home() {
     return () => { latest.current++; };
   }, [check]));
   const shown: Status = revoked ? { kind: "problem", origin: revoked.computerName, problem: "needsPairing" } : status;
-  if (shown.kind === "ready") return <ScrollEdgeEffectProvider><Conversations /></ScrollEdgeEffectProvider>;
+  if (shown.kind === "ready") return <SplitHome left={<ScrollEdgeEffectProvider><Conversations /></ScrollEdgeEffectProvider>} />;
   const needsPairing = shown.kind === "problem" && shown.problem === "needsPairing";
   return (
     <Surface variant="base" grow edges={["top", "bottom", "left", "right"]} padding="lg">
@@ -138,7 +140,7 @@ function Conversations() {
       keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag"
       ref={(node: FlatList<SpaceRow> | null) => { if (typeof edgeRef === "function") edgeRef(node); }}
       style={{ backgroundColor: t.color("--color-surface-base") }}
-      contentContainerStyle={{ flexGrow: 1, paddingHorizontal, paddingTop: insets.top + HOME_HEADER_ROW, paddingBottom: insets.bottom + t.length("--control-hit-target") + 2 * t.length("--space-4") }}
+      contentContainerStyle={{ flexGrow: 1, paddingLeft: paddingHorizontal + insets.left, paddingRight: paddingHorizontal + insets.right, paddingTop: insets.top + HOME_HEADER_ROW, paddingBottom: insets.bottom + t.length("--control-hit-target") + 2 * t.length("--space-4") }}
       onScroll={Animated.event([{ nativeEvent: { contentOffset: { y: scrollY } } }], { useNativeDriver: true })} scrollEventThrottle={16}
       refreshControl={<RefreshControl refreshing={refreshing} progressViewOffset={insets.top + HOME_HEADER_ROW} tintColor={t.color("--text-secondary")} onRefresh={() => {
         setRefreshing(true);
@@ -178,19 +180,24 @@ function EpicRow({ epic }: { epic: EpicCard }) {
   const copy = useMobileCopy();
   const appCopy = getAppCopy(useAppLocale());
   const { client } = useConversation();
+  const openChat = useOpenChat();
+  const selectedId = useSelectedChatId();
   const running = epic.running || epic.queue?.state === "running";
   const open = async () => {
     try {
       const id = epic.home_session_id ?? (await client!.request<{ session_id: string }>(`/canon/epics/${encodeURIComponent(epic.id)}/conversation`, { body: {} })).session_id;
-      router.push({ pathname: "/chat/[id]", params: { id, title: epic.title } });
+      openChat({ id, title: epic.title });
     } catch { showToast({ message: appCopy.canon.conversationFailed, tone: "warning" }); }
   };
   return <ListRow icon={icons.Ticket} title={epic.title} navigates onPress={() => void open()}
+    selected={!!epic.home_session_id && selectedId === epic.home_session_id}
     trailing={running ? <Spinner label={copy.conversations.working} /> : undefined} />;
 }
 
 function SessionRow({ session, locale, computerName, onLongPress }: { session: NonNullable<SpaceRow["session"]>; locale: string; computerName?: string; onLongPress?: () => void }) {
   const copy = useMobileCopy();
+  const openChat = useOpenChat();
+  const selectedId = useSelectedChatId();
   const removedComputer = getAppCopy(useAppLocale()).computers.removedComputer;
   const title = session.title.trim() ? session.title : copy.conversations.untitled;
   const mark = sessionMark(session);
@@ -200,5 +207,6 @@ function SessionRow({ session, locale, computerName, onLongPress }: { session: N
     trailing={mark === "attention" ? <Badge tone="warning" label={copy.conversations.needsAttention} />
       : mark === "working" ? <Spinner label={copy.conversations.working} />
       : mark === "unread" ? <UnreadDot label={copy.conversations.unread} /> : undefined}
-    navigates onPress={() => router.push({ pathname: "/chat/[id]", params: { id: session.id, title, computer_id: session.computer_id, computer_name: session.computer_name } })} />;
+    selected={selectedId === session.id} navigates
+    onPress={() => openChat({ id: session.id, title, computer_id: session.computer_id, computer_name: session.computer_name })} />;
 }

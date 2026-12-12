@@ -19,10 +19,11 @@ import { documentContent, documentKindLabel } from "./documents";
 export type ChatComposerHandle = { send(text?: string): Promise<void> };
 
 export function ChatComposer({ ref, id, project, group, view, hasDecision, computerRemoved, text, setText, onPending,
-  refreshQueue, onHeightChange, onSend, backdrop, accessory }: {
+  refreshQueue, onHeightChange, onSend, onCreated, backdrop, accessory }: {
   ref?: React.Ref<ChatComposerHandle>; id?: string; project?: string; group?: string; view: SessionView | null; hasDecision: boolean; computerRemoved?: boolean;
   text: string; setText(text: string): void; onPending(text: string | null): void;
   refreshQueue(): Promise<void>; onHeightChange(height: number, keyboard: number): void; onSend(): void;
+  onCreated?(chat: { id: string; title: string; text?: string }): void;
   backdrop?: { color: string; visible: boolean }; accessory?: React.ReactNode;
 }) {
   const copy = useMobileCopy();
@@ -41,7 +42,7 @@ export function ChatComposer({ ref, id, project, group, view, hasDecision, compu
   const uploading = attachments.items.some(item => item.status === "uploading");
   const canSend = (!!text.trim() || ready.length > 0 || hasReferences) && !uploading && !hasDecision && !computerRemoved;
   const { busy, setBusy, send } = useMessageSend({ id, project, group, text, setText, ready, attachments,
-    activeTurn: !!turn, canSend, onPending, onSend, refreshQueue, controls: model.controls });
+    activeTurn: !!turn, canSend, onPending, onSend, onCreated, refreshQueue, controls: model.controls });
   useImperativeHandle(ref, () => ({ send }));
   const stop = async () => {
     if (!client || busy || !turn) return;
@@ -98,10 +99,11 @@ export function ChatComposer({ ref, id, project, group, view, hasDecision, compu
   </ComposerDock>;
 }
 
-function useMessageSend({ id, project, group, text, setText, ready, attachments, activeTurn, canSend, onPending, onSend, refreshQueue, controls }: {
+function useMessageSend({ id, project, group, text, setText, ready, attachments, activeTurn, canSend, onPending, onSend, onCreated, refreshQueue, controls }: {
   id?: string; project?: string; group?: string; text: string; setText(text: string): void;
   ready: MessageFileRef[]; attachments: ReturnType<typeof useAttachments>; activeTurn: boolean; canSend: boolean;
   onPending(text: string | null): void; onSend(): void; refreshQueue(): Promise<void>; controls: DraftControls | undefined;
+  onCreated?(chat: { id: string; title: string; text?: string }): void;
 }) {
   const { client } = useConversation();
   const copy = useMobileCopy();
@@ -137,10 +139,16 @@ function useMessageSend({ id, project, group, text, setText, ready, attachments,
       setText("");
       attachments.removeMany(keys);
       if (result.queued) await refreshQueue();
-      if (!id) router.replace({ pathname: "/chat/[id]", params: { id: sessionId, title } });
+      if (!id) {
+        if (onCreated) onCreated({ id: sessionId, title });
+        else router.replace({ pathname: "/chat/[id]", params: { id: sessionId, title } });
+      }
     } catch {
       showToast({ message: copy.chat.sendFailed, tone: "error" });
-      if (!id && sessionId) router.replace({ pathname: "/chat/[id]", params: { id: sessionId, title, text: value } });
+      if (!id && sessionId) {
+        if (onCreated) onCreated({ id: sessionId, title, text: value });
+        else router.replace({ pathname: "/chat/[id]", params: { id: sessionId, title, text: value } });
+      }
     } finally { inFlight.current = false; setBusy(false); onPending(null); }
   };
   return { busy, setBusy, send };
