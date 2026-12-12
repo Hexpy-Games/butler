@@ -4,14 +4,15 @@ use serde_json::{Value, json};
 use super::*;
 use crate::gateway::application::storage::AppStorageCode;
 
-/// Sent Stops still waiting for their outcome; served by
-/// `app_turn_cancel_outbox_pending_idx`.
+/// Startup query for sent Stops still waiting on a cancelling turn, served by
+/// `app_turn_cancel_outbox_pending_idx`. The `completed` state covers turns an
+/// earlier version left cancelling after an `already_delivered` acknowledgement.
 pub(super) const SENT_CANCELS_SQL: &str = "SELECT turns.chat_id,turns.id FROM app_turn_cancel_outbox outbox \
-    JOIN turns ON turns.id=outbox.turn_id WHERE outbox.state IN ('pending','accepted') \
+    JOIN turns ON turns.id=outbox.turn_id WHERE outbox.state IN ('pending','accepted','completed') \
     AND outbox.queue_id IS NOT NULL AND turns.state='cancelling'";
 const SENT_CANCEL_SQL: &str = "SELECT 1 FROM app_turn_cancel_outbox outbox \
     JOIN turns ON turns.id=outbox.turn_id WHERE outbox.turn_id=?1 AND turns.chat_id=?2 \
-    AND outbox.state IN ('pending','accepted') AND outbox.queue_id IS NOT NULL \
+    AND outbox.state IN ('pending','accepted','completed') AND outbox.queue_id IS NOT NULL \
     AND turns.state='cancelling'";
 
 #[derive(Clone, Copy)]

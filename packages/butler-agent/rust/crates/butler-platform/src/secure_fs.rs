@@ -35,6 +35,8 @@ mod read_retry;
 pub use read_retry::{read_replaced_file, read_retry_allowed};
 mod contained_read;
 pub use contained_read::{ContainedReadCache, open_contained, open_directory_no_follow};
+mod anchored;
+pub use anchored::{AnchoredDir, Missing};
 #[cfg(unix)]
 mod contained;
 mod exact_name;
@@ -175,12 +177,6 @@ pub fn owner_only_dirs(builder: &mut DirBuilder) -> Option<&mut DirBuilder> {
 /// (and `options` unchanged) without [`OWNER_ONLY`].
 pub fn owner_only(options: &mut OpenOptions) -> Option<&mut OpenOptions> {
     sys::owner_only(options)
-}
-
-/// Makes `options` create files with `mode` (usually another file's
-/// [`file_mode`]); `None` without [`PERMISSION_MODES`].
-pub fn creation_mode(options: &mut OpenOptions, mode: FileMode) -> Option<&mut OpenOptions> {
-    sys::creation_mode(options, mode)
 }
 
 /// Whether a regular file has other hard links, so its content may also be

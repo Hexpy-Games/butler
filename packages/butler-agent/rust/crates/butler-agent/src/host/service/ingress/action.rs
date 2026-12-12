@@ -32,28 +32,23 @@ pub(super) fn actions(
     if let Some(ack) = control::ack(item, envelope, target, &outcome.result) {
         projected.push(ack);
     }
-    // Source cancel handler emits only its acknowledgement when the target Turn
-    // was already delivered. The original final result retains its own action.
     let cancelling = envelope
         .control
         .as_ref()
         .and_then(|control| control.get("kind"))
         .and_then(Value::as_str)
         == Some("cancel_turn");
-    if cancelling
-        && matches!(
-            outcome.result,
-            TurnOutcomeKind::AlreadyDelivered(_) | TurnOutcomeKind::AlreadyFinalizing { .. }
-        )
-    {
+    // BTCC is still delivering the committed reply, whose own final ends the turn.
+    if cancelling && matches!(outcome.result, TurnOutcomeKind::AlreadyFinalizing { .. }) {
         return Ok(projected);
     }
-    // BTCC cancelled the turn, or stopped it before admission: the turn never
-    // runs again, so its cancellation is reported whatever the App claim.
+    // A Stop that BTCC answered for good always reports the cancellation.
     let confirmed_stop = cancelling
         && matches!(
             outcome.result,
-            TurnOutcomeKind::Cancelled { .. } | TurnOutcomeKind::AlreadyCancelled { .. }
+            TurnOutcomeKind::Cancelled { .. }
+                | TurnOutcomeKind::AlreadyCancelled { .. }
+                | TurnOutcomeKind::AlreadyDelivered(_)
         );
 
     let terminal = if cancelling {

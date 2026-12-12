@@ -89,6 +89,9 @@ impl TurnStore for Harness {
         let value = self.turns.lock().unwrap().get(turn_id).cloned();
         Box::pin(async move { Ok(value) })
     }
+    fn close_undeliverable(&self, _: &str) -> PortFuture<'_, bool> {
+        Box::pin(async { Ok(false) })
+    }
     fn resume_authority(&self, turn_id: &str) -> PortFuture<'_, Option<TurnRecord>> {
         self.find_turn(turn_id)
     }

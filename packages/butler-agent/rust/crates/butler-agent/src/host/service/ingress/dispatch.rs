@@ -346,6 +346,29 @@ async fn execute(
         }
         _ => None,
     };
+    let (delivered, final_delivered) = deliver_actions(
+        delivery,
+        &binding.session_id,
+        bind::routed_turn_id(&envelope),
+        actions,
+    )
+    .await?;
+    Ok(Executed {
+        delivered,
+        eligible_turn_id: final_delivered.then_some(eligible).flatten(),
+    })
+}
+
+async fn deliver_actions(
+    delivery: &dyn IngressDelivery,
+    session_id: &str,
+    turn_id: &str,
+    actions: Vec<serde_json::Value>,
+) -> Result<(usize, bool), super::IngressError> {
+    #[cfg(feature = "e2e-fixtures")]
+    pause_for_test("app_delivery", turn_id).await;
+    #[cfg(not(feature = "e2e-fixtures"))]
+    let _ = turn_id;
     let mut delivered = 0;
     let mut final_delivered = false;
     for action in actions {
@@ -353,7 +376,7 @@ async fn execute(
             .pointer("/metadata/kind")
             .and_then(serde_json::Value::as_str)
             == Some("final_result");
-        if !trace::deliver(delivery, &binding.session_id, action).await? {
+        if !trace::deliver(delivery, session_id, action).await? {
             return Err(super::IngressError::new(
                 "inbound_delivery_interrupted",
                 "App result delivery unavailable",
@@ -362,10 +385,7 @@ async fn execute(
         delivered += 1;
         final_delivered |= final_action;
     }
-    Ok(Executed {
-        delivered,
-        eligible_turn_id: final_delivered.then_some(eligible).flatten(),
-    })
+    Ok((delivered, final_delivered))
 }
 
 async fn complete_subsession_child(
