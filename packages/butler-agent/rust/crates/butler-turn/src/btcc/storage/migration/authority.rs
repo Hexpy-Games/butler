@@ -54,9 +54,16 @@ pub(super) fn permission_rule_kinds(db: &Connection) -> rusqlite::Result<()> {
     let Some(definition) = table_definition(db, "btcc_permission_rules")? else {
         return Ok(());
     };
-    if ["'read_folder'", "'write_folder'", "'command_folder'"]
-        .iter()
-        .all(|kind| definition.contains(kind))
+    if [
+        "'read_folder'",
+        "'write_folder'",
+        "'command_folder'",
+        "'read_folder_ask'",
+        "'write_folder_ask'",
+        "'command_folder_ask'",
+    ]
+    .iter()
+    .all(|kind| definition.contains(kind))
     {
         return Ok(());
     }

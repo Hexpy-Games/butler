@@ -1,5 +1,7 @@
 use super::contracts::{AuthorityResult, PrincipalAuthority};
-use crate::btcc::{CommandRule, PermissionRuleRow, PermissionRules, RuleEffect};
+use crate::btcc::{
+    CommandRule, FolderEntry, PermissionRuleRow, PermissionRules, RuleEffect, allow_kind,
+};
 use std::path::PathBuf;
 
 impl PrincipalAuthority {
@@ -10,6 +12,17 @@ impl PrincipalAuthority {
         self.in_read(move |repo| {
             let mut rules = PermissionRules::default();
             for row in repo.permission_rules(Some(owner.as_deref()))? {
+                if let Some(kind) = allow_kind(row.kind) {
+                    let ask = row.effect == "ask";
+                    rules.folder_entries.push(FolderEntry {
+                        kind,
+                        folder: PathBuf::from(&row.pattern),
+                        ask,
+                    });
+                    if ask {
+                        continue;
+                    }
+                }
                 if row.kind == "folder" {
                     rules.folders.push(PathBuf::from(row.pattern));
                 } else if row.kind == "read_folder" {

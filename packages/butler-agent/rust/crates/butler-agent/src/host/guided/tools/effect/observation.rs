@@ -36,6 +36,7 @@ pub(super) async fn execute(
     }
     let needs_approval = matches!(access.decision, AccessDecision::Ask(_))
         || super::super::access::resumes(owner, occurrence);
+    let widened = needs_approval && access.folder_ask != super::super::access::FolderAsk::OverAllow;
     let approval = if needs_approval {
         let offer = access.folder_offer();
         match gate(owner, call, occurrence, &input, access.unsandboxed, offer).await? {
@@ -55,11 +56,11 @@ pub(super) async fn execute(
     let reads = butler_platform::command_sandbox::approval_free_reads();
     // A read sandbox limited to admitted roots cannot hold an approved read beyond them.
     let scoped = butler_platform::command_sandbox::contained_reads_scoped();
-    if needs_approval && (!reads || scoped) {
+    if widened && (!reads || scoped) {
         approved_scope.execution = crate::host::guided::command::CommandExecution::Registered;
     }
     let mode = owner.access_mode();
-    if !needs_approval
+    if !widened
         && (mode.reviews_effects() || scoped && mode == butler_turn::btcc::AccessMode::ReadOnly)
     {
         if reads {
@@ -74,7 +75,7 @@ pub(super) async fn execute(
         .execute_observation(&call.arguments, approved_scope)
         .await
         .map(Some);
-    if needs_approval {
+    if widened {
         // An approved observation may have read beyond the project (D5).
         owner.mark_external();
     }

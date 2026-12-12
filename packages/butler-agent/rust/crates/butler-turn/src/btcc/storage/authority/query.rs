@@ -422,12 +422,19 @@ pub(super) fn permission_rules(
             let kind: String = row.get(2)?;
             Ok(crate::btcc::PermissionRuleRow {
                 rule_id: row.get(0)?,
-                effect: if effect == "allow" { "allow" } else { "deny" },
+                effect: match effect.as_str() {
+                    "allow" => "allow",
+                    "ask" => "ask",
+                    _ => "deny",
+                },
                 kind: match kind.as_str() {
                     "folder" => "folder",
                     "read_folder" => "read_folder",
                     "write_folder" => "write_folder",
                     "command_folder" => "command_folder",
+                    "read_folder_ask" => "read_folder_ask",
+                    "write_folder_ask" => "write_folder_ask",
+                    "command_folder_ask" => "command_folder_ask",
                     _ => "command_prefix",
                 },
                 pattern: row.get(3)?,

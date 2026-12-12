@@ -69,7 +69,7 @@ pub(super) struct CallFacts<'a> {
 }
 
 /// The cwd-or-root base and targets of a call, as admission classifies them.
-fn call_targets(call: &CallFacts<'_>) -> Option<(PathBuf, Vec<String>)> {
+pub(super) fn call_targets(call: &CallFacts<'_>) -> Option<(PathBuf, Vec<String>)> {
     if call.name == "run_command" {
         let command = call.args["command"].as_str().unwrap_or("");
         if !call.container && command_scope_unresolved(command) {

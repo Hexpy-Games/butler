@@ -5,7 +5,7 @@ use butler_turn::btcc::{
     TargetScope,
 };
 
-use super::super::access::ClassifiedAccess;
+use super::super::access::{ClassifiedAccess, FolderAsk};
 use super::GuidedTools;
 
 /// How an approval-free call outside full access runs: file effects re-check
@@ -28,7 +28,9 @@ pub(super) fn contained_run(
     kind: CapabilityKind,
 ) -> Contained {
     let mode = &owner.access_mode();
-    if access.decision != AccessDecision::Allow || *mode == AccessMode::FullAccess {
+    let over_allow = access.folder_ask == FolderAsk::OverAllow;
+    if !(access.decision == AccessDecision::Allow || over_allow) || *mode == AccessMode::FullAccess
+    {
         return Contained::default();
     }
     // A folder grant runs its call contained to the grants it reaches, in every
@@ -42,7 +44,7 @@ pub(super) fn contained_run(
             roots_only: true,
         };
     }
-    if super::super::access::resumes(owner, occurrence) {
+    if !over_allow && super::super::access::resumes(owner, occurrence) {
         return Contained::default();
     }
     let project_write = *mode == AccessMode::Auto

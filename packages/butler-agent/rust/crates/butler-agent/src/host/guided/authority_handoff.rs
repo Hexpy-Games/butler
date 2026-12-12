@@ -282,8 +282,8 @@ impl AppAuthorityHandoff for AuthorityHandoff {
                     .map(|row| AppGrantView {
                         grant_ref: row.rule_id,
                         capability: match row.kind {
-                            "read_folder" => "read_file",
-                            "write_folder" => "write_file",
+                            "read_folder" | "read_folder_ask" => "read_file",
+                            "write_folder" | "write_folder_ask" => "write_file",
                             _ => "run_command",
                         }
                         .into(),

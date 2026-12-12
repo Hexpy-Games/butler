@@ -111,6 +111,10 @@ pub(in crate::btcc::authority) fn exact_approval(
     let mut approval = approval::summarize(facts);
     let mut operation = approval::exact_operation(facts);
     apply_offer(record, &mut operation);
+    if record.reason == "authority.folderAskReason" {
+        // A saved ask outranks prefix rules in its folder; offering one would promise nothing.
+        operation.rule_prefixes = None;
+    }
     if operation.read_folders.is_none()
         && operation.write_folders.is_none()
         && operation.command_folders.is_none()

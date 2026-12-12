@@ -29,6 +29,7 @@ pub(super) async fn execute(
     };
     let gated = matches!(access.decision, butler_turn::btcc::AccessDecision::Ask(_))
         || super::super::access::resumes(owner, occurrence);
+    let widened = gated && access.folder_ask != super::super::access::FolderAsk::OverAllow;
     let approval = if gated {
         match gate(
             owner,
@@ -50,13 +51,17 @@ pub(super) async fn execute(
         owner,
         call,
         &args,
-        !gated
+        !widened
             && owner.access_mode().reviews_effects()
             && access.scope != butler_turn::btcc::TargetScope::Attachment,
-        if gated { &[] } else { &access.allowed_folders },
+        if widened {
+            &[]
+        } else {
+            &access.allowed_folders
+        },
     )
     .await;
-    if gated {
+    if widened {
         // An approved read reached beyond the project: external content (D5).
         owner.mark_external();
     }
