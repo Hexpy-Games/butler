@@ -153,7 +153,7 @@ async fn command_grant_runs_contained() -> Result<(), HarnessError> {
     let mut s = setup.start().await?;
     let chat = crate::project_workspace::stub::bind_project(&mut s, &folder).await?;
     let project = folder.join("작업 Project");
-    for n in [1, 2] {
+    for n in [1, 2, 3] {
         let escape = home.join(format!("escape{n}.txt"));
         let project_file = project.join(format!("p{n}.txt"));
         std::fs::write(
@@ -168,6 +168,7 @@ async fn command_grant_runs_contained() -> Result<(), HarnessError> {
     script.rounds.lock().unwrap().extend([
         ("Run script one.".into(), vec![call("one", "run_command", &json!({"command":"sh w1.sh","cwd":downloads,"state_effect":"mutation","summary":"Run"}))]),
         ("Run script two.".into(), vec![call("two", "run_command", &json!({"command":"sh w2.sh","cwd":downloads,"state_effect":"mutation","summary":"Run"}))]),
+        ("Run script three.".into(), vec![call("three", "run_command", &json!({"command":"sh w3.sh","cwd":downloads,"state_effect":"mutation","summary":"Run"}))]),
         ("Write d.".into(), vec![call("d", "write_file", &json!({"path":downloads.join("d.txt"),"content":"d"}))]),
     ]);
     let prompt = "Run script one.";
@@ -194,9 +195,74 @@ async fn command_grant_runs_contained() -> Result<(), HarnessError> {
     assert!(!home.join("escape2.txt").exists());
     assert!(!project.join("p2.txt").exists());
 
+    let reply =
+        s.gw.patch("/settings", json!({"command_sandbox_enabled":false}))
+            .await?;
+    assert_eq!(reply.status, 200);
+    let id = paused(&s, &chat, "Run script three.").await?;
+    let cards = s.gw.approval_requests(&chat).await?;
+    assert!(
+        cards[0]["approval"]["operation"]
+            .get("command_folders")
+            .is_none()
+    );
+    assert!(!downloads.join("made3.txt").exists());
+    approve(&s, &chat, "deny", None).await?;
+    delivered(&s, &chat, &id).await?;
+    assert!(!downloads.join("made3.txt").exists());
+    let reply =
+        s.gw.patch("/settings", json!({"command_sandbox_enabled":true}))
+            .await?;
+    assert_eq!(reply.status, 200);
+
     let id = paused(&s, &chat, "Write d.").await?;
     approve(&s, &chat, "deny", None).await?;
     delivered(&s, &chat, &id).await?;
+    s.finish().await?;
+    server.abort();
+    Ok(())
+}
+
+#[cfg(target_os = "linux")]
+#[tokio::test]
+async fn command_grant_asks_in_tier_l() -> Result<(), HarnessError> {
+    butler_e2e::gate!();
+    let (url, script, server) = stub::start().await?;
+    let setup = Setup::new("FOLDER-GRANTS-COMMAND-TIER-L")?
+        .access(Access::AskExceptReads)
+        .stub_cassette(Cassette::load("TOOL-01")?)
+        .env("BUTLER_CHATGPT_API_BASE_URL", format!("{url}/v1"))
+        .env("BUTLER_TEST_SANDBOX_FORCE_L", "1");
+    let project = setup.sandbox.home.join("project");
+    let downloads = setup.sandbox.home.join("Downloads");
+    std::fs::create_dir_all(&project)?;
+    std::fs::create_dir_all(&downloads)?;
+    let mut s = setup.start().await?;
+    let chat = crate::project_workspace::stub::bind_project(&mut s, &project).await?;
+    let db = rusqlite::Connection::open(s.sandbox.data.join("agent-runtime/btcc.sqlite"))?;
+    db.execute(
+        "INSERT INTO btcc_permission_rules (rule_id, effect, kind, pattern, created_at)
+         VALUES ('tier-l-command-grant', 'allow', 'command_folder', ?1, CURRENT_TIMESTAMP)",
+        [canonicalize(&downloads)?.to_string_lossy().as_ref()],
+    )?;
+    drop(db);
+    let prompt = "Make the marker.";
+    script.rounds.lock().unwrap().insert(
+        prompt.into(),
+        vec![call(
+            "marker",
+            "run_command",
+            &json!({"command":"touch made.txt","cwd":downloads,"state_effect":"mutation","summary":"Make the marker"}),
+        )],
+    );
+    paused(&s, &chat, prompt).await?;
+    let cards = s.gw.approval_requests(&chat).await?;
+    assert!(
+        cards[0]["approval"]["operation"]
+            .get("command_folders")
+            .is_none()
+    );
+    assert!(!downloads.join("made.txt").exists());
     s.finish().await?;
     server.abort();
     Ok(())
