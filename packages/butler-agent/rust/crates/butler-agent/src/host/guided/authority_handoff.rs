@@ -280,8 +280,8 @@ impl AppAuthorityHandoff for AuthorityHandoff {
             grants.extend(
                 rules
                     .iter()
-                    .cloned()
                     .filter(|row| row.kind != "folder")
+                    .cloned()
                     .map(|row| AppGrantView {
                         grant_ref: row.rule_id,
                         capability: match row.kind {
