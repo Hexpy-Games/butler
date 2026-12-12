@@ -93,7 +93,8 @@ async fn batch_retains_first_commit_and_reports_second_external_change() {
 }
 
 /// Race: an external writer between the check and the exclusive create keeps
-/// its bytes, and the temporary file is cleaned up.
+/// its bytes, and the temporary file is cleaned up. A parent swapped once, or
+/// toggled around the last check, never carries the write out of its folder.
 // test-category: race
 #[test]
 fn exclusive_create_race_keeps_external_bytes_and_cleans_temp() {
@@ -146,6 +147,7 @@ fn exclusive_create_race_keeps_external_bytes_and_cleans_temp() {
     assert_eq!(std::fs::read(&absolute).unwrap(), b"new-editor-save");
     assert_parent_swap_is_contained(&root);
     std::fs::remove_dir_all(root).unwrap();
+    assert_toggled_parent_is_contained();
 }
 
 // A parent swapped after the guard admitted the path never carries the write away.
@@ -385,11 +387,9 @@ impl CommitObserver for Toggle {
     }
 }
 
-/// A parent toggled between a link and the real folder around the last check
-/// never carries a contained write out of the admitted folder.
-// test-category: security
-#[test]
-fn toggled_parent_keeps_contained_write_in_admitted_folder() {
+// A parent toggled between a link and the real folder around the last check
+// never carries a contained write out of the admitted folder.
+fn assert_toggled_parent_is_contained() {
     let base = std::env::temp_dir().join(format!("butler-anchored-{}", Uuid::new_v4()));
     let (root, data) = (base.join("root"), base.join("data"));
     std::fs::create_dir_all(root.join("parent")).unwrap();
