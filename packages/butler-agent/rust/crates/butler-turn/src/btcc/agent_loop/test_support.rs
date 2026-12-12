@@ -181,6 +181,7 @@ impl GuidedPolicyPort for Fixture {
         Box::pin(async move {
             Ok(PreparedPolicy {
                 prompt: invocation.turn.original_message.clone(),
+                prompt_without_history: None,
                 instructions: Some("guided".into()),
                 tools: [
                     tool("read_file", false),

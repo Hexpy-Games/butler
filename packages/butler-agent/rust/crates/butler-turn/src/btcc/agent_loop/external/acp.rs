@@ -7,7 +7,7 @@ use serde_json::{Value, json};
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader, Lines};
 use tokio::process::{Child, ChildStdin, ChildStdout, Command};
 
-use crate::btcc::{AgentLoopError, AgentLoopProgress, BtccCode, BtccError};
+use crate::btcc::{AgentLoopError, AgentLoopProgress, BtccCode, BtccError, ReasoningEffort};
 
 use super::super::continuation::AuthorityLoopContinuation;
 use super::super::ports::propagated;
@@ -42,19 +42,31 @@ impl AcpClient {
         let Some(mut client) = Self::spawn(&session_dir).await.map_err(propagated)? else {
             return Ok(None);
         };
+        let mut model_id = launch
+            .model
+            .strip_prefix("agy/")
+            .unwrap_or(&launch.model)
+            .to_owned();
+        if launch.reasoning_effort != ReasoningEffort::None {
+            model_id.push('-');
+            model_id.push_str(launch.reasoning_effort.as_str());
+        }
         let config = AcpSessionConfig {
             cwd: session_dir.to_string_lossy().into_owned(),
             turn_id: launch.turn_id,
             token: launch.token,
             gateway_base_url: launch.gateway_base_url,
-            model_id: launch
-                .model
-                .strip_prefix("agy/")
-                .unwrap_or(&launch.model)
-                .to_owned(),
+            model_id,
             stored_session_id: launch.stored_session_id,
         };
-        let result = client.drive(&config, &launch.prompt, context).await;
+        let result = client
+            .drive(
+                &config,
+                &launch.prompt,
+                launch.resume_prompt.as_deref(),
+                context,
+            )
+            .await;
         client.kill().await;
         result.map(Some)
     }
@@ -63,13 +75,14 @@ impl AcpClient {
         &mut self,
         config: &AcpSessionConfig,
         prompt: &str,
+        resume_prompt: Option<&str>,
         context: &mut ExternalContext<'_, H>,
     ) -> Result<PromptOutcome, AgentLoopError> {
         if let ControlOutcome::Eof(message) = self.initialize(context).await? {
             return Ok(PromptOutcome::RuntimeFailure(message));
         }
-        let agy_session_id = match self.open_session(config, context).await? {
-            ControlOutcome::Value(session_id) => session_id,
+        let (agy_session_id, loaded) = match self.open_session(config, context).await? {
+            ControlOutcome::Value(session) => session,
             ControlOutcome::Eof(message) => return Ok(PromptOutcome::RuntimeFailure(message)),
         };
         context.session_refs.persist(&agy_session_id).await?;
@@ -79,6 +92,11 @@ impl AcpClient {
         {
             return Ok(PromptOutcome::RuntimeFailure(message));
         }
+        let prompt = if loaded {
+            resume_prompt.unwrap_or(prompt)
+        } else {
+            prompt
+        };
         self.prompt(&agy_session_id, prompt, context).await
     }
 
@@ -162,7 +180,7 @@ impl AcpClient {
         &mut self,
         config: &AcpSessionConfig,
         context: &mut ExternalContext<'_, H>,
-    ) -> Result<ControlOutcome<String>, AgentLoopError> {
+    ) -> Result<ControlOutcome<(String, bool)>, AgentLoopError> {
         let mcp_servers = mcp_servers_value(config);
         let meta = json!({ "antigravity": { "eagerMcpServers": ["butler"] } });
         if let Some(stored) = &config.stored_session_id {
@@ -186,7 +204,7 @@ impl AcpClient {
                     .unwrap_or(stored)
                     .to_owned();
                 self.session_id = Some(session_id.clone());
-                return Ok(ControlOutcome::Value(session_id));
+                return Ok(ControlOutcome::Value((session_id, true)));
             }
         }
         let params = json!({
@@ -210,7 +228,7 @@ impl AcpClient {
             })?
             .to_owned();
         self.session_id = Some(session_id.clone());
-        Ok(ControlOutcome::Value(session_id))
+        Ok(ControlOutcome::Value((session_id, false)))
     }
 
     async fn set_model<H: ExternalToolHandler>(

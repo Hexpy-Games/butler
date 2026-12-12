@@ -21,6 +21,9 @@ export function providerAuthMethods(
   modelCatalog: ModelCatalogView,
   providerId: string,
 ): ProviderAuthMethod[] {
+  if (modelCatalog.models.some((model) => model.provider_id === providerId && model.external_cli)) {
+    return [];
+  }
   const provider = modelCatalog.providers.find((item) => item.provider_id === providerId);
   return provider?.auth_methods?.length ? provider.auth_methods : ["api_key"];
 }

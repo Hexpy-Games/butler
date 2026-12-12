@@ -455,6 +455,7 @@ pub enum AgentLoopEvent {
 /// and provider ports bound for this execution.
 pub(crate) struct PreparedPolicy {
     pub prompt: String,
+    pub prompt_without_history: Option<String>,
     pub instructions: Option<String>,
     pub tools: Vec<ModelRoundTool>,
     pub tool_choice: Option<ToolChoice>,

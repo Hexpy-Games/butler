@@ -47,7 +47,12 @@ impl ClaudeClient {
         let Some(mut client) = Self::spawn(&launch, &files).await.map_err(propagated)? else {
             return Ok(None);
         };
-        match client.drive(&launch.prompt, context).await {
+        let prompt = if launch.stored_session_id.is_some() {
+            launch.resume_prompt.as_deref().unwrap_or(&launch.prompt)
+        } else {
+            &launch.prompt
+        };
+        match client.drive(prompt, context).await {
             Ok(outcome) => Ok(Some(outcome)),
             Err(error) => {
                 client

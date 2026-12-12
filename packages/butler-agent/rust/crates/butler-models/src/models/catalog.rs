@@ -312,16 +312,15 @@ impl ModelCatalogSnapshot {
         input: ModelCatalogSnapshotInput,
         collation: &LocaleCollation,
     ) -> Result<Self, ModelCatalogError> {
-        let view = lookup::build_view(&static_catalog, &input, collation)?;
+        let external = registered::external_cli_models(&static_catalog);
+        let view = lookup::build_view(&static_catalog, &external, &input, collation)?;
         let ModelCatalogSnapshotInput {
             configured_local,
             extra_models,
             ..
         } = input;
         let lookup_models = lookup::overwrite_by_ref(
-            static_catalog
-                .models
-                .iter()
+            lookup::catalog_models(&static_catalog, &external)
                 .chain(configured_local.iter())
                 .chain(extra_models.iter())
                 .filter(|model| !model.is_image_output()),

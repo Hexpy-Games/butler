@@ -1,6 +1,6 @@
 use std::collections::HashMap;
 
-use serde_json::Map;
+use serde_json::{Map, Value};
 
 use crate::models::ModelCatalogError;
 use butler_core::locale::LocaleCollation;
@@ -202,22 +202,30 @@ pub(super) fn blank_metadata() -> ModelProviderMetadata {
     }
 }
 
+pub(super) fn catalog_models<'a>(
+    static_data: &'a StaticCatalog,
+    external: &'a [ModelProviderMetadata],
+) -> impl Iterator<Item = &'a ModelProviderMetadata> {
+    static_data
+        .models
+        .iter()
+        .filter(|model| model.extensions.get("external_cli") != Some(&Value::Bool(true)))
+        .chain(external)
+}
+
 pub(super) fn build_view(
     static_data: &StaticCatalog,
+    external: &[ModelProviderMetadata],
     input: &ModelCatalogSnapshotInput,
     collation: &LocaleCollation,
 ) -> Result<ModelCatalogView, ModelCatalogError> {
-    let models = static_data
-        .models
-        .iter()
+    let models = catalog_models(static_data, external)
         .chain(input.extra_models.iter())
         .filter(|model| !model.is_image_output())
         .cloned()
         .collect::<Vec<_>>();
     let lookup = overwrite_by_ref(
-        static_data
-            .models
-            .iter()
+        catalog_models(static_data, external)
             .chain(input.configured_local.iter())
             .chain(input.extra_models.iter())
             .filter(|model| !model.is_image_output()),

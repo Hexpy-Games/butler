@@ -12,7 +12,7 @@ const CLAUDE_ID: &str = "claude-subscription";
 const CLAUDE_LABEL: &str = "Claude";
 const CLAUDE_MIN_VERSION: &str = "2.1.296";
 
-const AGY_ID: &str = "agy";
+pub(super) const AGY_ID: &str = "agy";
 const AGY_LABEL: &str = "Gemini (Antigravity)";
 const AGY_MIN_VERSION: &str = "1.5.28";
 
@@ -65,13 +65,13 @@ pub async fn probe_external_cli(provider_id: &str) -> ExternalCliProbe {
     }
 }
 
-enum CommandRun {
+pub(super) enum CommandRun {
     SpawnFailed,
     TimedOut,
     Exited { success: bool, stdout: Vec<u8> },
 }
 
-async fn run_probe_command(program: &str, args: &[&str]) -> CommandRun {
+pub(super) async fn run_probe_command(program: &str, args: &[&str]) -> CommandRun {
     let mut command = Command::new(program);
     command
         .args(args)

@@ -224,6 +224,7 @@ pub(super) fn agent_loop(
         factory,
         external_turns,
         bindings,
+        repositories.clone(),
         data_root,
         gateway_base_url,
     ));

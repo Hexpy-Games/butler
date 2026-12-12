@@ -71,7 +71,7 @@ fn source_prompt(
     documents: &documents::DocumentProjection,
     material: &material::Material,
     budget_only: bool,
-) -> Result<(String, Value), BtccError> {
+) -> Result<(String, Value, Option<String>), BtccError> {
     let mut entries = diagnostics::Sections::for_turn(turn);
     if budget_only {
         for (id, text) in [
@@ -132,7 +132,10 @@ fn source_prompt(
         entries.push("hook-context", text.to_owned());
     }
     entries.current_request(turn);
-    Ok(entries.finish())
+    let prompt_without_history =
+        (!budget_only).then(|| entries.text_without(&["history-heading", "recent-conversation"]));
+    let (prompt, sections) = entries.finish();
+    Ok((prompt, sections, prompt_without_history))
 }
 
 /// The sources, branch seed, conversations and projects the user explicitly attached to this turn.
@@ -414,7 +417,7 @@ impl PromptPort for GuidedPrompt {
             let material = material::read(state, turn).await?;
             let (prompt, instructions, components) =
                 material::render(state, invocation, &material).await?;
-            let (prompt, sections) = prompt;
+            let (prompt, sections, prompt_without_history) = prompt;
             let tools = state
                 .phase
                 .provider_tools
@@ -429,6 +432,7 @@ impl PromptPort for GuidedPrompt {
             let usage = request_usage(turn, state, invocation, sections, &prompt, components);
             Ok(RenderedGuidedPrompt {
                 prompt,
+                prompt_without_history,
                 instructions: Some(instructions),
                 tools,
                 tool_choice: None,

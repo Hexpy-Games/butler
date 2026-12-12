@@ -3,6 +3,7 @@
 
 mod acp;
 mod acp_launch;
+mod agy_models;
 mod claude;
 mod claude_launch;
 mod claude_tools;
@@ -13,6 +14,7 @@ mod registry;
 mod resume;
 mod shared;
 
+pub use agy_models::{AgyModel, agy_models, refresh_agy_models};
 pub use cli_status::{
     ExternalCliProbe, ExternalCliProbeStatus, external_cli_label, external_cli_min_version,
     probe_external_cli,
@@ -28,8 +30,8 @@ use tokio::sync::mpsc;
 use tokio_util::sync::CancellationToken;
 
 use crate::btcc::{
-    AgentLoop, AgentLoopError, AgentLoopProgress, AgentLoopResult, BtccError, RuntimeFailure,
-    StateExecutionClaim, TurnRecord,
+    AgentLoop, AgentLoopError, AgentLoopProgress, AgentLoopResult, BtccError, BtccRepositories,
+    RuntimeFailure, StateExecutionClaim, TurnRecord,
 };
 use crate::workspace::SessionBindingStore;
 
@@ -67,17 +69,20 @@ pub struct ExternalAgentLoop {
     factory: Arc<dyn GuidedTurnFactory>,
     registry: Arc<ExternalTurnRegistry>,
     bindings: SessionBindingStore,
+    repositories: Arc<BtccRepositories>,
     data_root: PathBuf,
     gateway_base_url: GatewayBaseUrlProvider,
 }
 
 impl ExternalAgentLoop {
+    #[expect(clippy::too_many_arguments, reason = "external loop dependencies")]
     pub fn new(
         model: Arc<dyn ModelRoundPort>,
         execution_factory: Arc<dyn crate::btcc::model_route::ModelExecutionFactory>,
         factory: Arc<dyn GuidedTurnFactory>,
         registry: Arc<ExternalTurnRegistry>,
         bindings: SessionBindingStore,
+        repositories: Arc<BtccRepositories>,
         data_root: PathBuf,
         gateway_base_url: GatewayBaseUrlProvider,
     ) -> Self {
@@ -87,6 +92,7 @@ impl ExternalAgentLoop {
             factory,
             registry,
             bindings,
+            repositories,
             data_root,
             gateway_base_url,
         }
@@ -157,13 +163,13 @@ impl ExternalAgentLoop {
             )
             .await;
         };
-        let stored_session_id = self
-            .bindings
-            .get_by_session_id(&input.turn.session_id)
-            .await
-            .map_err(|error| propagated(BtccError::from(error)))?
-            .and_then(|record| record.provider_thread_ref)
-            .filter(|id| !id.trim().is_empty());
+        let session_refs = SessionRefStore::read(
+            &self.bindings,
+            &input.turn.session_id,
+            &input.turn.model_selection.provider,
+            &input.turn.turn_id,
+        )
+        .await?;
         let launch = ExternalLaunchConfig {
             workspace_dir,
             data_root: self.data_root.clone(),
@@ -172,9 +178,11 @@ impl ExternalAgentLoop {
             token: run.token,
             gateway_base_url,
             model: input.turn.model_selection.model.clone(),
+            reasoning_effort: input.model_execution.selected_reasoning_effort(),
             instructions: run.instructions,
-            stored_session_id: stored_session_id.clone(),
+            stored_session_id: session_refs.current_session_id(&self.repositories).await?,
             prompt: run.resolved.prompt,
+            resume_prompt: run.resolved.prompt_without_history,
         };
         let mut handler = TurnToolHandler {
             input,
@@ -188,11 +196,7 @@ impl ExternalAgentLoop {
             handler: &mut handler,
             progress: input.progress,
             cancellation: &input.cancellation,
-            session_refs: SessionRefStore {
-                bindings: &self.bindings,
-                butler_session_id: &input.turn.session_id,
-                stored_session_id,
-            },
+            session_refs,
         };
         let Some(outcome) = run.dialect.run(launch, &mut context).await? else {
             return finish_external_failure(

@@ -69,6 +69,7 @@ impl GuidedPolicyPort for GuidedPolicy {
             let rendered = self.dependencies.prompt.render(invocation).await?;
             Ok(PreparedPolicy {
                 prompt: rendered.prompt,
+                prompt_without_history: rendered.prompt_without_history,
                 instructions: rendered.instructions,
                 tools: rendered.tools,
                 tool_choice: rendered.tool_choice,

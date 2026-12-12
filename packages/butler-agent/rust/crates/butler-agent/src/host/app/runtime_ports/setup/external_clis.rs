@@ -2,6 +2,7 @@
 
 use std::process::Stdio;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
 use tokio::io::{AsyncBufReadExt, BufReader};
@@ -15,11 +16,13 @@ use butler_gateway::gateway::{
 };
 use butler_turn::btcc::{
     ExternalCliProbe, ExternalCliProbeStatus, cli_binary, external_cli_label,
-    external_cli_min_version, probe_external_cli,
+    external_cli_min_version, probe_external_cli, refresh_agy_models,
 };
 
 const CLAUDE_ID: &str = "claude-subscription";
 const AGY_ID: &str = "agy";
+
+static AGY_REFRESHING: AtomicBool = AtomicBool::new(false);
 
 const LOGIN_TIMEOUT: Duration = Duration::from_mins(5);
 
@@ -228,6 +231,13 @@ fn assemble_view(
     agy: ExternalCliProbe,
     login: Option<ExternalCliLoginView>,
 ) -> ExternalClisView {
+    if agy.status == ExternalCliProbeStatus::Ready && !AGY_REFRESHING.swap(true, Ordering::Relaxed)
+    {
+        tokio::spawn(async {
+            refresh_agy_models().await;
+            AGY_REFRESHING.store(false, Ordering::Relaxed);
+        });
+    }
     ExternalClisView {
         clis: vec![
             ExternalCliView {

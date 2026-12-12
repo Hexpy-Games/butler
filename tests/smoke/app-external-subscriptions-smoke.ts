@@ -1,13 +1,13 @@
 // Real App on a stub agent: external subscription CLIs in the model picker, Settings > Models, and chat.
 import { captureCells, smokeCapture } from "../support/smoke-capture.ts";
 import { strict as assert } from "node:assert";
-import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import type { Page } from "playwright";
 import { createNativeAppServer } from "../support/native-app-server.ts";
 import { launchSmokeBrowser, runSmokeCases } from "../support/smoke-browser.ts";
-import { getAppCopy } from "../../packages/butler-i18n/src/index.ts";
+import { getAppCopy, reasoningEffortLabel } from "../../packages/butler-i18n/src/index.ts";
 
 const CELLS = captureCells(["en", "ko"].flatMap((locale) =>
   ["light-desktop", "dark-desktop", "light-mobile", "dark-mobile"].map((look) => `${locale}-${look}`)));
@@ -63,9 +63,11 @@ case "$1" in
     esac
     ;;
   -p)
+    printf '%s\\n' "$@" >> "$STATE/claude-argv"
     logged=$(cat "$STATE/claude-login" 2>/dev/null || echo false)
     if [ "$logged" = "true" ]; then
-      IFS= read -r _line || true
+      IFS= read -r line || true
+      printf '%s\\n' "$line" | tee -a "$STATE/claude-stdin" >/dev/null
       printf '{"type":"system","subtype":"init","session_id":"s1"}\\n'
       printf '{"type":"result","subtype":"success","result":"ok","session_id":"s1"}\\n'
       exit 0
@@ -95,6 +97,31 @@ case "$1" in
       [ "$logged" = "true" ] && exit 0
       exit 1
     fi
+    ;;
+  models)
+    printf 'gemini-4-neon-low\\tGemini 4 Neon (Low)\\ngemini-4-neon-high\\tGemini 4 Neon (High)\\ngemini-pro-orchestrator\\tOrchestrator\\n'
+    exit 0
+    ;;
+  acp)
+    while IFS= read -r line; do
+      printf '%s\\n' "$line" | tee -a "$STATE/agy-stdin" >/dev/null
+      id=$(printf '%s\\n' "$line" | sed -n 's/.*"id":\\([0-9][0-9]*\\),.*/\\1/p')
+      method=$(printf '%s\\n' "$line" | sed -n 's/.*"method":"\\([^"]*\\)".*/\\1/p')
+      result='{}'
+      case "$method" in
+        session/new)
+          session="agy-$$"
+          printf '%s' "$session" > "$STATE/agy-session"
+          result=$(printf '{"sessionId":"%s"}' "$session")
+          ;;
+        session/prompt)
+          printf '{"jsonrpc":"2.0","method":"session/update","params":{"update":{"sessionUpdate":"agent_message_chunk","content":{"type":"text","text":"ok"}}}}\\n'
+          result='{"stopReason":"end_turn"}'
+          ;;
+      esac
+      [ -n "$id" ] && printf '{"jsonrpc":"2.0","id":%s,"result":%s}\\n' "$id" "$result"
+    done
+    exit 0
     ;;
 esac
 exit 1
@@ -133,7 +160,7 @@ async function verifyPickerBeforeSignIn(page: Page, url: string, cell: string): 
   await modelButton.waitFor();
   await modelButton.click();
   await page.locator('[data-slot="filtered-select-popover"]').waitFor();
-  assert.equal(await page.getByText(copy.composer.externalModel("Claude Sonnet 5.5")).count(), 0);
+  assert.equal(await page.getByText(copy.composer.externalModel("Claude Opus")).count(), 0);
   const connectButton = page.getByRole("button", { name: copy.composer.connectExternal, exact: true });
   await connectButton.waitFor();
   await capture(page, cell, "picker-before-signin");
@@ -192,6 +219,25 @@ async function verifySettingsSetup(
   await capture(page, cell, "ready");
 }
 
+async function verifyAddModelProviders(page: Page): Promise<void> {
+  await page.locator('[data-test-class="settings-model-management-button"]').click();
+  await page.locator('[data-settings-section-id="registered-models"]')
+    .getByRole("button", { name: copy.settings.modelManagement.addButton, exact: true }).click();
+  await page.locator('[data-test-class="model-add-provider-select"]').click();
+  await page.getByRole("option").first().waitFor();
+  assert.equal(await page.getByRole("option", { name: "Claude", exact: true }).count(), 0);
+  assert.equal(await page.getByRole("option", { name: "Gemini (Antigravity)", exact: true }).count(), 0);
+}
+
+type AcpRequest = {
+  method: string;
+  params: { sessionId?: string; value?: string; prompt?: { text: string }[] };
+};
+
+function readAcpRequests(path: string): AcpRequest[] {
+  return readFileSync(path, "utf8").trimEnd().split("\n").map((line) => JSON.parse(line));
+}
+
 async function verifyPickerAndChat(
   page: Page,
   url: string,
@@ -207,10 +253,10 @@ async function verifyPickerAndChat(
   assert.equal(await page.getByRole("button", { name: copy.composer.connectExternal, exact: true }).count(), 0);
 
   const claudeItem = page.locator('[data-slot="filtered-select-item"]', {
-    hasText: copy.composer.externalModel("Claude Sonnet 5.5"),
+    hasText: copy.composer.externalModel("Claude Opus"),
   });
   const agyItem = page.locator('[data-slot="filtered-select-item"]', {
-    hasText: copy.composer.externalModel("Gemini 4 Neon High"),
+    hasText: copy.composer.externalModel("Gemini 4 Neon"),
   });
   await claudeItem.waitFor();
   await agyItem.waitFor();
@@ -225,10 +271,19 @@ async function verifyPickerAndChat(
   }
   await capture(page, cell, "picker");
 
-  // Pick Claude Sonnet 5.5 (external) and send twice -> exactly one externalNotice line.
-  await claudeItem.click();
+  const high = reasoningEffortLabel("high", cell.startsWith("ko-") ? "ko-KR" : "en-US");
+  const highOption = page.locator('[data-slot="filtered-select-popover"]')
+    .getByRole("button", { name: high, exact: true });
+  const answers = page.locator('[data-test-class="message-body"]').getByText("ok", { exact: true });
+  const agyLog = join(stateDir, "agy-stdin");
+
+  await agyItem.click();
+  await highOption.click();
   await sendPrompt(page, "first external turn");
-  await page.locator('[data-test-class="message-body"]').getByText("ok", { exact: true }).first().waitFor({ timeout: 30_000 });
+  await answers.nth(0).waitFor({ timeout: 30_000 });
+  const first = readAcpRequests(agyLog);
+  assert(first.some((request) => request.method === "session/new"));
+  assert.equal(first.find((request) => request.method === "session/set_config_option")?.params.value, "gemini-4-neon-high");
   const notice = page.locator('[data-test-class="external-agent-notice"]');
   await notice.first().waitFor();
   assert.equal(await notice.count(), 1);
@@ -241,11 +296,44 @@ async function verifyPickerAndChat(
   await capture(page, cell, "external-notice");
   await page.keyboard.press("Escape");
 
+  await expandComposer(page);
+  await modelButton.click();
+  await claudeItem.click();
+  await highOption.click();
   await sendPrompt(page, "second external turn");
-  await page.locator('[data-test-class="message-body"]').getByText("ok", { exact: true }).nth(1).waitFor({ timeout: 30_000 });
+  await answers.nth(1).waitFor({ timeout: 30_000 });
+  const argv = readFileSync(join(stateDir, "claude-argv"), "utf8").trimEnd().split("\n");
+  assert.equal(argv[argv.indexOf("--model") + 1], "opus");
+  assert.equal(argv[argv.indexOf("--effort") + 1], "high");
+  assert(!argv.includes("--resume"));
   assert.equal(await notice.count(), 1);
 
+  await expandComposer(page);
+  await modelButton.click();
+  await agyItem.click();
+  await highOption.click();
+  rmSync(agyLog);
+  await sendPrompt(page, "third external turn");
+  await answers.nth(2).waitFor({ timeout: 30_000 });
+  const third = readAcpRequests(agyLog);
+  assert(!third.some((request) => request.method === "session/load"));
+  assert(third.some((request) => request.method === "session/new"));
+  assert(third.find((request) => request.method === "session/prompt")?.params.prompt?.[0]?.text.includes("## Conversation history"));
+  const sessionId = readFileSync(join(stateDir, "agy-session"), "utf8");
+
+  rmSync(agyLog);
+  await sendPrompt(page, "fourth external turn");
+  await answers.nth(3).waitFor({ timeout: 30_000 });
+  const fourth = readAcpRequests(agyLog);
+  assert.equal(fourth.find((request) => request.method === "session/load")?.params.sessionId, sessionId);
+  const resumedPrompt = fourth.find((request) => request.method === "session/prompt")?.params.prompt?.[0]?.text;
+  assert(resumedPrompt !== undefined && !resumedPrompt.includes("## Conversation history"));
+
   // Sign out Claude and send -> failure notice asks to sign in and offers Open Settings.
+  await expandComposer(page);
+  await modelButton.click();
+  await claudeItem.click();
+  await highOption.click();
   writeFileSync(join(stateDir, "claude-login"), "false", "utf8");
   await sendPrompt(page, "signed-out external turn");
   const failure = page.locator(".failure-notice");
@@ -305,6 +393,7 @@ async function runCell(cell: string): Promise<void> {
     try {
       await verifyPickerBeforeSignIn(page, server.url, cell);
       await verifySettingsSetup(page, fakes.stateDir, cell);
+      await verifyAddModelProviders(page);
       await verifyPickerAndChat(page, server.url, fakes.stateDir, cell);
       await verifyNotInstalled(page, fakes.stateDir, cell);
     } catch (error) {

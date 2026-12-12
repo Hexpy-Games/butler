@@ -1,16 +1,21 @@
 //! Dialect-neutral event loop, stream accumulator, session-ref persistence, and launch types.
 
+use std::collections::BTreeMap;
 use std::future::Future;
 use std::path::PathBuf;
 use std::pin::Pin;
 
+use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 use tokio::io::{BufReader, Lines};
 use tokio::process::ChildStdout;
 use tokio::sync::mpsc;
 use tokio_util::sync::CancellationToken;
 
-use crate::btcc::{AgentLoopError, AgentLoopProgress, BtccError, RuntimeTurnEventInput};
+use crate::btcc::{
+    AgentLoopError, AgentLoopProgress, BtccError, BtccRepositories, ReasoningEffort,
+    RuntimeTurnEventInput,
+};
 use crate::workspace::SessionBindingStore;
 
 use super::super::continuation::AuthorityLoopContinuation;
@@ -35,24 +40,99 @@ pub(super) enum PromptOutcome {
     RuntimeFailure(String),
 }
 
-pub(super) struct SessionRefStore<'a> {
-    pub bindings: &'a SessionBindingStore,
-    pub butler_session_id: &'a str,
-    pub stored_session_id: Option<String>,
+#[derive(Deserialize, Serialize)]
+struct SessionRef {
+    session: String,
+    turn: String,
 }
 
-impl SessionRefStore<'_> {
+type SessionRefs = BTreeMap<String, SessionRef>;
+
+fn parse_session_refs(value: Option<&str>) -> SessionRefs {
+    value
+        .and_then(|value| serde_json::from_str(value).ok())
+        .unwrap_or_default()
+}
+
+fn serialize_session_refs(refs: &SessionRefs) -> Result<String, AgentLoopError> {
+    serde_json::to_string(refs).map_err(|error| {
+        propagated(BtccError::relay(
+            "external_session_refs_encode_failed",
+            error.to_string(),
+            error,
+        ))
+    })
+}
+
+pub(super) struct SessionRefStore<'a> {
+    bindings: &'a SessionBindingStore,
+    butler_session_id: &'a str,
+    provider: &'a str,
+    turn_id: &'a str,
+    refs: SessionRefs,
+}
+
+impl<'a> SessionRefStore<'a> {
+    pub(super) async fn read(
+        bindings: &'a SessionBindingStore,
+        butler_session_id: &'a str,
+        provider: &'a str,
+        turn_id: &'a str,
+    ) -> Result<Self, AgentLoopError> {
+        let stored = bindings
+            .get_by_session_id(butler_session_id)
+            .await
+            .map_err(|error| propagated(BtccError::from(error)))?
+            .and_then(|record| record.provider_thread_ref);
+        Ok(Self {
+            bindings,
+            butler_session_id,
+            provider,
+            turn_id,
+            refs: parse_session_refs(stored.as_deref()),
+        })
+    }
+
+    pub(super) async fn current_session_id(
+        &self,
+        repositories: &BtccRepositories,
+    ) -> Result<Option<String>, AgentLoopError> {
+        let Some(entry) = self.refs.get(self.provider) else {
+            return Ok(None);
+        };
+        let current = entry.turn == self.turn_id
+            || repositories
+                .previous_turn_id(self.butler_session_id, self.turn_id)
+                .await
+                .map_err(propagated)?
+                .as_deref()
+                == Some(entry.turn.as_str());
+        Ok(current.then(|| entry.session.clone()))
+    }
+
     /// Persists the external runner's session id as soon as the dialect learns it.
     pub(super) async fn persist(&mut self, session_id: &str) -> Result<(), AgentLoopError> {
         let trimmed = session_id.trim();
-        if trimmed.is_empty() || self.stored_session_id.as_deref() == Some(trimmed) {
+        if trimmed.is_empty()
+            || self
+                .refs
+                .get(self.provider)
+                .is_some_and(|entry| entry.session == trimmed && entry.turn == self.turn_id)
+        {
             return Ok(());
         }
+        self.refs.insert(
+            self.provider.to_owned(),
+            SessionRef {
+                session: trimmed.to_owned(),
+                turn: self.turn_id.to_owned(),
+            },
+        );
+        let encoded = serialize_session_refs(&self.refs)?;
         self.bindings
-            .update_provider_thread_ref(self.butler_session_id, Some(trimmed))
+            .update_provider_thread_ref(self.butler_session_id, Some(&encoded))
             .await
             .map_err(|error| propagated(BtccError::from(error)))?;
-        self.stored_session_id = Some(trimmed.to_owned());
         Ok(())
     }
 }
@@ -73,9 +153,11 @@ pub(super) struct ExternalLaunchConfig {
     pub token: String,
     pub gateway_base_url: String,
     pub model: String,
+    pub reasoning_effort: ReasoningEffort,
     pub instructions: Option<String>,
     pub stored_session_id: Option<String>,
     pub prompt: String,
+    pub resume_prompt: Option<String>,
 }
 
 pub(super) enum LoopStep {

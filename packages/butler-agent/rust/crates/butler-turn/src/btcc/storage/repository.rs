@@ -7,6 +7,7 @@ use crate::btcc::turn::{
     TurnTransition,
 };
 use crate::btcc::{BtccError, ProgressDestination};
+use rusqlite::{OptionalExtension, params};
 use tokio_util::sync::CancellationToken;
 
 use super::operation_input::{CanonicalDelivery, TurnVersion};
@@ -289,6 +290,29 @@ impl BtccRepositories {
             thinking: Default::default(),
             answer_drafts: Default::default(),
         }
+    }
+
+    /// The immediately preceding turn in the same session, in admission order.
+    pub async fn previous_turn_id(
+        &self,
+        session_id: &str,
+        turn_id: &str,
+    ) -> Result<Option<String>, BtccError> {
+        let session_id = session_id.to_owned();
+        let turn_id = turn_id.to_owned();
+        self.storage
+            .execute(move |db| {
+                db.query_row(
+                    "SELECT turn_id FROM btcc_turns WHERE session_id=?1 AND rowid < \
+                     (SELECT rowid FROM btcc_turns WHERE turn_id=?2) ORDER BY rowid DESC LIMIT 1",
+                    params![session_id, turn_id],
+                    |row| row.get(0),
+                )
+                .optional()
+                .map_err(StorageError::sqlite)
+            })
+            .await
+            .map_err(BtccError::from)
     }
 
     /// The context compaction repository.

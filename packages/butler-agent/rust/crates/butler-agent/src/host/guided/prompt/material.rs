@@ -59,7 +59,7 @@ pub(super) async fn read(
 }
 
 // Describe the selected bounded projection, never the discarded candidate.
-type Render = ((String, Value), String, Value);
+type Render = ((String, Value, Option<String>), String, Value);
 
 fn source(
     state: &GuidedTextState,
