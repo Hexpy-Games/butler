@@ -173,5 +173,8 @@ async fn resume(
         .await
         .map_err(|error| ToolExecutionError::Integrity(error.into()))?;
     *owner.authority_consumed.lock() = true;
+    if let Some(result) = folder_access::resumed(owner, &stored.normalized_input).await? {
+        return encoded(&result);
+    }
     encoded(&json!({"ok":true,"status":"added"}))
 }

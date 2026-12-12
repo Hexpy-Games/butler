@@ -8,6 +8,7 @@ use std::path::Path;
 
 const CONFLICT: &str = "Commands can read and change files, so asking for reads or writes also asks for commands. Leave command out or set it to ask.";
 const COMMAND_CONFLICT: &str = "Commands can change files, and an always-ask rule for reading or writing covers this folder, so a command allow rule can't be saved for it. Change that rule first: propose read or write allow with scope always for the folder it is on, or the user can remove it in Settings. Then propose the command allow again.";
+const COMMAND_SKIPPED: &str = "Commands can change files, and an always-ask rule for reading or writing covered this folder when the user approved, so the command allow rule was not saved. Once no read or write always-ask rule covers the folder, propose the command allow again; the user can see the folder's rules in Settings.";
 
 /// The non-empty access map, keys read/write/command, values allow/ask.
 fn parse_access(value: Option<&Value>) -> Option<BTreeMap<String, String>> {
@@ -79,6 +80,43 @@ pub(super) async fn prepare(
         target: folder,
         input,
     })
+}
+
+/// The result of an approved folder_access proposal whose command allow is not
+/// in force: an always-ask rule covered the folder when it was approved.
+/// `None` when every proposed rule was saved.
+pub(super) async fn resumed(
+    owner: &GuidedTools,
+    input: &Value,
+) -> Result<Option<Value>, ToolExecutionError> {
+    if input["kind"] != "folder_access" || input["access"]["command"] != "allow" {
+        return Ok(None);
+    }
+    let folder = Path::new(input["pattern"].as_str().unwrap_or_default());
+    let rules = owner
+        .permission_rules()
+        .await
+        .map_err(ToolExecutionError::Integrity)?;
+    if rules
+        .command_folders
+        .iter()
+        .any(|saved| butler_platform::secure_fs::same_path(saved, folder))
+    {
+        return Ok(None);
+    }
+    let added: Vec<&String> = input["access"]
+        .as_object()
+        .into_iter()
+        .flatten()
+        .map(|(kind, _)| kind)
+        .filter(|kind| *kind != "command")
+        .collect();
+    let error = json!({"code":"rule_command_conflict","message":COMMAND_SKIPPED});
+    Ok(Some(if added.is_empty() {
+        json!({"ok":false,"error":error})
+    } else {
+        json!({"ok":true,"status":"partly_added","added":added,"not_added":["command"],"error":error})
+    }))
 }
 
 /// Whether a kind this proposal allows already has an ask at exactly `folder`.

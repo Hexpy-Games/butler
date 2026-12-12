@@ -110,6 +110,7 @@ async fn folder_rules_from_chat_apply_per_kind() -> Result<(), HarnessError> {
                 propose("rule", &docs, "always", json!({"read":"allow","write":"ask"})),
             ])],
         ),
+        ("Allow reads and commands.".into(), vec![propose("late", &docs, "always", json!({"read":"allow","command":"allow"}))]),
         (p2.into(), vec![propose("rule2", &docs, "always", json!({"read":"allow","write":"ask"}))]),
         (p3.into(), vec![propose("chat", &docs, "conversation", json!({"write":"allow"}))]),
         ("Allow commands here.".into(), vec![propose("cmd", &docs, "always", json!({"command":"allow"}))]),
@@ -164,6 +165,20 @@ async fn folder_rules_from_chat_apply_per_kind() -> Result<(), HarnessError> {
         )],
     );
 
+    let commands =
+        command_sandbox::project_write_available() && command_sandbox::folder_write_available();
+    let late = if commands {
+        let body = json!({"kind":"project","workspace_mode":"local","title":"Second chat",
+            "project_id":s.gw.get("/projects").await?.data()["projects"][0]["id"]});
+        let second = s.gw.post("/sessions", body).await?.data()["session"]["id"]
+            .as_str()
+            .unwrap()
+            .to_owned();
+        let turn = paused(&s, &second, "Allow reads and commands.").await?;
+        Some((second, turn))
+    } else {
+        None
+    };
     approved(&s, &chat, p2).await?;
     assert_eq!(
         rules(&s).await?,
@@ -188,6 +203,17 @@ async fn folder_rules_from_chat_apply_per_kind() -> Result<(), HarnessError> {
             ),
         ],
     );
+    if let Some((second, turn)) = late {
+        let saved = rules(&s).await?;
+        approve(&s, &second, "allow", None).await?;
+        delivered(&s, &second, &turn).await?;
+        let output = outputs(&s, &second, &turn, &script, "Allow reads and commands.")
+            .await?
+            .join("\n");
+        assert!(output.contains("rule_command_conflict"), "{output}");
+        assert!(output.contains("partly_added"), "{output}");
+        assert_eq!(rules(&s).await?, saved);
+    }
     let turn = ran(&s, &chat, p3).await?;
     let output = outputs(&s, &chat, &turn, &script, p3).await?.join("\n");
     assert!(output.contains("rule_ask_exists"), "{output}");
