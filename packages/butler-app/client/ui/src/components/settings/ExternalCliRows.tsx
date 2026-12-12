@@ -1,6 +1,6 @@
 import { appCopy, useAppLocale } from "@/app/copy";
 import { providerLogoName } from "@/app/setupProviders";
-import { ListRow, ProviderLogo, Stack } from "@/butler-ds";
+import { ListRow, ProviderLogo } from "@/butler-ds";
 import { ExternalCliActions } from "./ExternalCliActions";
 import type { ExternalCli } from "./externalClisApi";
 import type { useExternalClis } from "./hooks/useExternalClis";
@@ -34,24 +34,15 @@ export function ExternalCliRows({
   return externalClis.clis.map((cli) => {
     const logo = providerLogoName(cli.id);
     return (
-      <Stack
-        key={cli.id}
-        align="row"
-        cross="center"
-        gap="sm"
-        wrap
-        data-external-cli-id={cli.id}
-      >
-        <Stack grow minWidth="0">
-          <ListRow
-            icon={logo ? <ProviderLogo name={logo} /> : undefined}
-            title={cli.label}
-            description={rowNote(cli)}
-            meta={rowStatus(cli)}
-          />
-        </Stack>
-        <ExternalCliActions cli={cli} externalClis={externalClis} />
-      </Stack>
+      <div key={cli.id} data-external-cli-id={cli.id}>
+        <ListRow
+          icon={logo ? <ProviderLogo name={logo} /> : undefined}
+          title={cli.label}
+          description={rowNote(cli)}
+          meta={rowStatus(cli)}
+          actions={<ExternalCliActions cli={cli} externalClis={externalClis} />}
+        />
+      </div>
     );
   });
 }

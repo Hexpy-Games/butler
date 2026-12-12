@@ -92,6 +92,24 @@ export const stories: ShowcaseStory[] = [
     ),
   },
   {
+    name: "Actions on the title line",
+    widths: ["320", "375", "app"],
+    render: (context) => {
+      const { automation, longTitle, target, every, edit } = text(context);
+      const actions = (
+        <ButtonContainer size="sm" justify="end">
+          <Button size="sm" variant="outline" text={edit} />
+        </ButtonContainer>
+      );
+      return (
+        <Stack gap="sm">
+          <ListRow icon={<Globe2 size="md" />} title={automation} description={target} meta={every} actions={actions} />
+          <ListRow icon={<Globe2 size="md" />} title={longTitle} description={target} meta={every} actions={actions} />
+        </Stack>
+      );
+    },
+  },
+  {
     name: "Inside a Clickable (selectable list)",
     render: (context) => (
       <Clickable aria-current="page" onClick={() => undefined} stretch>

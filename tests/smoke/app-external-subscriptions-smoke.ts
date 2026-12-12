@@ -186,6 +186,14 @@ async function verifySettingsSetup(
   await agyRow.getByText(subCopy.minVersion("1.5.28"), { exact: true }).waitFor();
   await agyRow.getByRole("button", { name: "agy update", exact: true }).waitFor();
   await agyRow.getByRole("button", { name: subCopy.recheck, exact: true }).waitFor();
+  if (cell.endsWith("-desktop")) {
+    for (const row of await section.locator("[data-external-cli-id]").all()) {
+      const title = await row.locator("p:not([data-slot])").first().boundingBox();
+      const button = await row.locator("button").first().boundingBox();
+      assert(title && button && Math.abs((title.y + title.height / 2) - (button.y + button.height / 2)) <= 1,
+        "External CLI action should center within 1px of the title");
+    }
+  }
   await capture(page, cell, "signed-out");
 
   // Bump agy to 1.5.28 (still signed out) and recheck: shows agy login copy button + recheck.

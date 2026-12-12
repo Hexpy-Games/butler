@@ -17,6 +17,8 @@ export interface ListRowProps extends DsPrivateStyleProps {
   tag?: ReactNode;
   /** Optional metadata (date, size, etc.). It moves to its own left-aligned line when it cannot fit beside the full title and any tag. */
   meta?: string;
+  /** Trailing controls (a ButtonContainer of size "sm" buttons). They center on the title line, after the meta; when the row is too narrow for both, they move under it. */
+  actions?: ReactNode;
 }
 
 export function ListRow({
@@ -25,11 +27,12 @@ export function ListRow({
   description,
   tag,
   meta,
+  actions,
   className,
 }: ListRowProps) {
   const titleElement = <Typo.Body className={dsClass(styles.title)}>{title}</Typo.Body>;
-  return (
-    <div className={cn(styles.row, icon && styles.withIcon, className)}>
+  const row = (
+    <div className={cn(styles.row, icon && styles.withIcon, actions == null && className)}>
       {icon && <span className={styles.icon} aria-hidden="true">{icon}</span>}
       <Stack gap="xs" className={dsClass(styles.content)}>
         <div className={styles.heading}>
@@ -45,6 +48,14 @@ export function ListRow({
           <Typo.Caption className={dsClass(styles.description)}>{description}</Typo.Caption>
         )}
       </Stack>
+    </div>
+  );
+  if (actions == null) return row;
+
+  return (
+    <div className={cn(styles.withActions, className)}>
+      {row}
+      <div className={styles.actions}>{actions}</div>
     </div>
   );
 }

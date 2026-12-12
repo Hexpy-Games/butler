@@ -76,3 +76,59 @@
   min-width: 0;
   overflow-wrap: anywhere;
 }
+
+/* Trailing actions center on the title line, like Notice's action: the box is
+   one title line tall at the row's top inset and the control overflows it
+   evenly; the block padding and the wrap gap make room for that overflow.
+   When the row and the actions do not fit side by side, the actions move to
+   their own line under the row. Touch sizes follow Button (hit target at
+   <= 640px and on coarse pointers). */
+.withActions {
+  --list-row-control: var(--control-height-sm);
+  --list-row-overflow: max(
+    0px,
+    (var(--list-row-control) - var(--typo-body-line-height)) / 2
+  );
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: calc(2 * var(--list-row-overflow)) calc(var(--space-2) + var(--space-sm));
+  padding-block: var(--list-row-overflow);
+}
+
+.withActions > .row {
+  flex: 1 1 auto;
+  width: auto;
+  min-width: 0;
+  /* The actions, or the meta when there are none, end at the row's edge. */
+  padding-inline-end: 0;
+}
+
+.actions {
+  flex: none;
+  display: flex;
+  height: var(--typo-body-line-height);
+  margin-block-start: var(--space-2);
+  align-items: center;
+}
+
+/* A caller whose actions render nothing leaves no gap after the meta. */
+.actions:empty {
+  display: none;
+}
+
+.withActions:has(> .actions:empty) {
+  padding-block: 0;
+}
+
+@media (width <= 640px) {
+  .withActions:not([data-viewport="desktop"], [data-viewport="desktop"] *) {
+    --list-row-control: var(--control-hit-target);
+  }
+}
+
+@media (pointer: coarse) {
+  .withActions {
+    --list-row-control: var(--control-hit-target);
+  }
+}
