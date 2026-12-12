@@ -101,11 +101,6 @@ impl AnchoredDir {
         let flags =
             OFlags::WRONLY | OFlags::CREATE | OFlags::EXCL | OFlags::NOFOLLOW | OFlags::CLOEXEC;
         let raw = mode.map_or(0o666, |mode| mode.0);
-        #[allow(
-            clippy::cast_possible_truncation,
-            clippy::unnecessary_cast,
-            reason = "permission bits fit both 16-bit and 32-bit mode_t"
-        )]
         let mode = Mode::from_raw_mode(raw as rustix::fs::RawMode);
         Ok(File::from(openat(&self.fd, single(name)?, flags, mode)?))
     }
@@ -227,8 +222,9 @@ impl AnchoredDir {
     /// when every directory in the chain is non-empty and can no longer be
     /// converted.
     fn check_chain(&self) -> io::Result<()> {
-        self.held[self.root_index..]
+        self.held
             .iter()
+            .skip(self.root_index)
             .try_for_each(plain_directory)
     }
 

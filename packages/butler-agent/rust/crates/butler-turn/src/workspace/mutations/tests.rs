@@ -331,3 +331,91 @@ fn sync_failure_and_link_fallback() {
     assert_eq!(std::fs::read_dir(&root).unwrap().count(), 1);
     std::fs::remove_dir_all(root).unwrap();
 }
+
+/// A parent toggled between a link and the real folder around the last check
+/// never carries a contained write out of the admitted folder.
+// test-category: security
+#[test]
+fn toggled_parent_keeps_contained_write_in_admitted_folder() {
+    struct Toggle {
+        parent: std::path::PathBuf,
+        moved: std::path::PathBuf,
+        elsewhere: std::path::PathBuf,
+    }
+    impl Toggle {
+        fn swap(&self) {
+            let renamed = std::fs::rename(&self.parent, &self.moved);
+            if cfg!(windows) {
+                assert!(renamed.is_err(), "a held parent cannot be renamed");
+                return;
+            }
+            renamed.unwrap();
+            butler_platform::secure_fs::symlink(&self.elsewhere, &self.parent).unwrap();
+        }
+        fn restore(&self) {
+            if cfg!(windows) {
+                return;
+            }
+            std::fs::remove_file(&self.parent).unwrap();
+            std::fs::rename(&self.moved, &self.parent).unwrap();
+        }
+    }
+    impl CommitObserver for Toggle {
+        fn before_replace(&self, _: &Path) {
+            self.swap();
+        }
+        fn sync_temporary(&self, file: &std::fs::File) -> std::io::Result<()> {
+            file.sync_all()?;
+            self.restore();
+            Ok(())
+        }
+        fn link(
+            &self,
+            dir: &butler_platform::secure_fs::AnchoredDir,
+            temporary: &std::ffi::OsStr,
+            name: &std::ffi::OsStr,
+        ) -> std::io::Result<()> {
+            self.swap();
+            dir.hard_link(temporary, name)
+        }
+    }
+    let base = std::env::temp_dir().join(format!("butler-anchored-{}", Uuid::new_v4()));
+    let (root, data) = (base.join("root"), base.join("data"));
+    std::fs::create_dir_all(root.join("parent")).unwrap();
+    std::fs::create_dir_all(root.join("elsewhere")).unwrap();
+    std::fs::create_dir_all(&data).unwrap();
+    let root = butler_platform::secure_fs::canonicalize(&root).unwrap();
+    let toggle = Toggle {
+        parent: root.join("parent"),
+        moved: root.join("moved"),
+        elsewhere: root.join("elsewhere"),
+    };
+    let target = toggle.parent.join("target.txt");
+    let snapshot = io::observe(
+        GuardedPath {
+            read_scope: Some(Arc::new((root.clone(), data))),
+            public: "parent/target.txt".into(),
+            absolute: target.clone(),
+            real: target.clone(),
+        },
+        io::Parent::MustExist,
+    )
+    .unwrap();
+    let prepared =
+        io::prepare(snapshot, b"ours".to_vec(), None, io::Replacement::Unguarded).unwrap();
+    let committed = io::commit(prepared, &toggle).expect("the anchored folder receives the write");
+    assert!(committed.created);
+    let landed = if cfg!(windows) {
+        &toggle.parent
+    } else {
+        &toggle.moved
+    };
+    assert_eq!(std::fs::read(landed.join("target.txt")).unwrap(), b"ours");
+    assert_eq!(
+        std::fs::read_dir(landed).unwrap().count(),
+        1,
+        "temporary removed"
+    );
+    assert_eq!(std::fs::read_dir(&toggle.elsewhere).unwrap().count(), 0);
+    std::fs::remove_dir_all(base).unwrap();
+}
