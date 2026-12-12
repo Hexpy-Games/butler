@@ -56,9 +56,14 @@ pub(crate) trait CommitObserver: Send + Sync {
     fn sync_temporary(&self, file: &std::fs::File) -> std::io::Result<()> {
         file.sync_all()
     }
-    /// Publishes a new file without replacing a peer.
-    fn link(&self, temporary: &std::path::Path, target: &std::path::Path) -> std::io::Result<()> {
-        std::fs::hard_link(temporary, target)
+    /// Publishes a new file without replacing a peer, inside the anchored directory.
+    fn link(
+        &self,
+        dir: &butler_platform::secure_fs::AnchoredDir,
+        temporary: &std::ffi::OsStr,
+        name: &std::ffi::OsStr,
+    ) -> std::io::Result<()> {
+        dir.hard_link(temporary, name)
     }
 }
 

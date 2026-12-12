@@ -16,13 +16,13 @@ use std::{
 };
 
 #[cfg(target_os = "linux")]
-fn directory_flags() -> OFlags {
+pub(super) fn directory_flags() -> OFlags {
     OFlags::PATH
 }
 // macOS retains O_RDONLY traversal: intermediate directories require read
 // permission as well as search permission. The request fd cache is portable.
 #[cfg(not(target_os = "linux"))]
-fn directory_flags() -> OFlags {
+pub(super) fn directory_flags() -> OFlags {
     OFlags::RDONLY
 }
 

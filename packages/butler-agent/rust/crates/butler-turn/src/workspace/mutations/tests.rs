@@ -93,7 +93,8 @@ async fn batch_retains_first_commit_and_reports_second_external_change() {
 }
 
 /// Race: an external writer between the check and the exclusive create keeps
-/// its bytes, and the temporary file is cleaned up.
+/// its bytes, and the temporary file is cleaned up. A parent swapped once, or
+/// toggled around the last check, never carries the write out of its folder.
 // test-category: race
 #[test]
 fn exclusive_create_race_keeps_external_bytes_and_cleans_temp() {
@@ -144,7 +145,13 @@ fn exclusive_create_race_keeps_external_bytes_and_cleans_temp() {
     let failure = io::commit(prepared, &external).expect_err("late editor save must win");
     assert_eq!(failure.error, "external_change_conflict");
     assert_eq!(std::fs::read(&absolute).unwrap(), b"new-editor-save");
-    // A parent swapped after the guard admitted the path never carries the write away.
+    assert_parent_swap_is_contained(&root);
+    std::fs::remove_dir_all(root).unwrap();
+    assert_toggled_parent_is_contained();
+}
+
+// A parent swapped after the guard admitted the path never carries the write away.
+fn assert_parent_swap_is_contained(root: &Path) {
     let parent = root.join("parent");
     let elsewhere = root.join("elsewhere");
     std::fs::create_dir(&parent).unwrap();
@@ -161,14 +168,25 @@ fn exclusive_create_race_keeps_external_bytes_and_cleans_temp() {
     .unwrap();
     let prepared =
         io::prepare(snapshot, b"ours".to_vec(), None, io::Replacement::Unguarded).unwrap();
+    let swapped = std::sync::atomic::AtomicBool::new(false);
     let swap = At((Point::BeforeReplace, |_: &Path| {
-        std::fs::rename(&parent, root.join("moved")).unwrap();
-        butler_platform::secure_fs::symlink(&elsewhere, &parent).unwrap();
+        if std::fs::rename(&parent, root.join("moved")).is_ok() {
+            swapped.store(true, std::sync::atomic::Ordering::SeqCst);
+            butler_platform::secure_fs::symlink(&elsewhere, &parent).unwrap();
+        }
     }));
-    let failure = io::commit(prepared, &swap).expect_err("a swapped parent refuses the write");
-    assert_eq!(failure.error, "external_change_conflict");
+    let result = io::commit(prepared, &swap);
+    if swapped.load(std::sync::atomic::Ordering::SeqCst) {
+        let failure = result.expect_err("a swapped parent refuses the write");
+        assert_eq!(failure.error, "external_change_conflict");
+        assert_eq!(std::fs::read_dir(root.join("moved")).unwrap().count(), 0);
+    } else {
+        // The commit holds the parent: it cannot be swapped, so the write stays in it.
+        assert!(result.expect("a held parent keeps the write").created);
+        assert_eq!(std::fs::read(parent.join("target.txt")).unwrap(), b"ours");
+        assert_eq!(std::fs::read_dir(&parent).unwrap().count(), 1);
+    }
     assert_eq!(std::fs::read_dir(&elsewhere).unwrap().count(), 0);
-    std::fs::remove_dir_all(root).unwrap();
 }
 
 #[tokio::test]
@@ -268,9 +286,14 @@ fn sync_failure_and_link_fallback() {
     }
     struct NoLinks(bool);
     impl CommitObserver for NoLinks {
-        fn link(&self, _: &Path, target: &Path) -> std::io::Result<()> {
+        fn link(
+            &self,
+            dir: &butler_platform::secure_fs::AnchoredDir,
+            _: &std::ffi::OsStr,
+            name: &std::ffi::OsStr,
+        ) -> std::io::Result<()> {
             if self.0 {
-                std::fs::write(target, b"peer").unwrap();
+                std::fs::write(dir.path().join(name), b"peer").unwrap();
             }
             Err(std::io::ErrorKind::Unsupported.into())
         }
@@ -314,4 +337,103 @@ fn sync_failure_and_link_fallback() {
     assert_eq!(std::fs::read(&target).unwrap(), b"peer");
     assert_eq!(std::fs::read_dir(&root).unwrap().count(), 1);
     std::fs::remove_dir_all(root).unwrap();
+}
+
+/// Moves the parent aside and links `elsewhere` in its place before the
+/// temporary exists, restores it before the last check and swaps it again at
+/// publish, recording whether the filesystem allowed each swap.
+struct Toggle {
+    parent: std::path::PathBuf,
+    moved: std::path::PathBuf,
+    elsewhere: std::path::PathBuf,
+    swaps: std::sync::Mutex<Vec<bool>>,
+}
+
+impl Toggle {
+    fn swap(&self) {
+        let renamed = std::fs::rename(&self.parent, &self.moved).is_ok();
+        self.swaps.lock().unwrap().push(renamed);
+        if renamed {
+            butler_platform::secure_fs::symlink(&self.elsewhere, &self.parent).unwrap();
+        }
+    }
+
+    fn restore(&self) {
+        if self.swaps.lock().unwrap().last() != Some(&true) {
+            return;
+        }
+        std::fs::remove_file(&self.parent).unwrap();
+        std::fs::rename(&self.moved, &self.parent).unwrap();
+    }
+}
+
+impl CommitObserver for Toggle {
+    fn before_replace(&self, _: &Path) {
+        self.swap();
+    }
+    fn sync_temporary(&self, file: &std::fs::File) -> std::io::Result<()> {
+        file.sync_all()?;
+        self.restore();
+        Ok(())
+    }
+    fn link(
+        &self,
+        dir: &butler_platform::secure_fs::AnchoredDir,
+        temporary: &std::ffi::OsStr,
+        name: &std::ffi::OsStr,
+    ) -> std::io::Result<()> {
+        self.swap();
+        dir.hard_link(temporary, name)
+    }
+}
+
+// A parent toggled between a link and the real folder around the last check
+// never carries a contained write out of the admitted folder.
+fn assert_toggled_parent_is_contained() {
+    let base = std::env::temp_dir().join(format!("butler-anchored-{}", Uuid::new_v4()));
+    let (root, data) = (base.join("root"), base.join("data"));
+    std::fs::create_dir_all(root.join("parent")).unwrap();
+    std::fs::create_dir_all(root.join("elsewhere")).unwrap();
+    std::fs::create_dir_all(&data).unwrap();
+    let root = butler_platform::secure_fs::canonicalize(&root).unwrap();
+    let toggle = Toggle {
+        parent: root.join("parent"),
+        moved: root.join("moved"),
+        elsewhere: root.join("elsewhere"),
+        swaps: std::sync::Mutex::default(),
+    };
+    let target = toggle.parent.join("target.txt");
+    let snapshot = io::observe(
+        GuardedPath {
+            read_scope: Some(Arc::new((root.clone(), data))),
+            public: "parent/target.txt".into(),
+            absolute: target.clone(),
+            real: target.clone(),
+        },
+        io::Parent::MustExist,
+    )
+    .unwrap();
+    let prepared =
+        io::prepare(snapshot, b"ours".to_vec(), None, io::Replacement::Unguarded).unwrap();
+    let committed = io::commit(prepared, &toggle).expect("the anchored folder receives the write");
+    assert!(committed.created);
+    let swaps = toggle.swaps.lock().unwrap().clone();
+    assert!(
+        matches!(swaps.as_slice(), [true, true] | [false, false]),
+        "both swaps behave alike: {swaps:?}"
+    );
+    // A swapped parent was moved aside with the write; a refused one kept it in place.
+    let landed = if swaps[0] {
+        &toggle.moved
+    } else {
+        &toggle.parent
+    };
+    assert_eq!(std::fs::read(landed.join("target.txt")).unwrap(), b"ours");
+    assert_eq!(
+        std::fs::read_dir(landed).unwrap().count(),
+        1,
+        "temporary removed"
+    );
+    assert_eq!(std::fs::read_dir(&toggle.elsewhere).unwrap().count(), 0);
+    std::fs::remove_dir_all(base).unwrap();
 }
