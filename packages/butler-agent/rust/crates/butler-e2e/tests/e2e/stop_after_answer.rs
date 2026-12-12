@@ -62,7 +62,7 @@ mod requires_e2e_fixtures {
             s.gw.post(&format!("/turns/{turn}/cancel"), json!({}))
                 .await?;
         assert_eq!(cancel.status, 202, "{}", cancel.text);
-        let stopped_at = Instant::now();
+        let stop_deadline = Instant::now() + timeout;
         let db = rusqlite::Connection::open(s.sandbox.data.join("agent-runtime/btcc.sqlite"))?;
         loop {
             let status: Option<String> = db
@@ -76,12 +76,11 @@ mod requires_e2e_fixtures {
                 assert_eq!(status, "already_delivered");
                 break;
             }
-            assert!(stopped_at.elapsed() < timeout, "BTCC did not answer Stop");
+            assert!(Instant::now() < stop_deadline, "BTCC did not answer Stop");
             tokio::time::sleep(Duration::from_millis(20)).await;
         }
         let stopped = s.gw.wait_terminal(chat, &turn, timeout).await?;
         assert_eq!(turn_state(&stopped), "cancelled", "{stopped}");
-        let stop_ms = stopped_at.elapsed().as_millis();
 
         held.write_all(b"1").await?;
         let root = s.sandbox.data.join("runtime/inbound-events");
@@ -103,9 +102,7 @@ mod requires_e2e_fixtures {
             .iter()
             .find(|m| m["turn_id"] == turn && m["role"] == "assistant")
             .map(|m| &m["status"]);
-        eprintln!(
-            "app_delivery: Stop settled in {stop_ms} ms, final state={state}, assistant status={assistant_status:?}"
-        );
+        eprintln!("app_delivery: final state={state}, assistant status={assistant_status:?}");
 
         let next = s.gw.say_turn(chat, Q2).await?;
         let next = s.gw.wait_terminal(chat, &next, timeout).await?;
