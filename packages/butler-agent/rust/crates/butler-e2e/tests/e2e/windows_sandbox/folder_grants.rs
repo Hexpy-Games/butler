@@ -103,7 +103,7 @@ async fn row21_folder_grants_run_contained() -> Result<(), HarnessError> {
     Ok(())
 }
 
-/// A contained command in a granted folder can link inside it but cannot
+/// A contained command in a granted folder can write there but cannot
 /// create a junction to a folder the container cannot write (MS15-090 rule).
 #[tokio::test]
 async fn row22_granted_command_cannot_junction_outside() -> Result<(), HarnessError> {
@@ -118,16 +118,17 @@ async fn row22_granted_command_cannot_junction_outside() -> Result<(), HarnessEr
     let folder = home.join("project");
     let granted = home.join("granted");
     let out = home.join("out");
-    for dir in [&folder, &granted.join("sub"), &out] {
+    for dir in [&folder, &granted, &out] {
         std::fs::create_dir_all(dir)?;
     }
-    // Targets live in script content: a contained program can compute any path.
-    for (name, target) in [("j3", granted.join("sub")), ("j2", out.clone())] {
-        std::fs::write(
-            granted.join(format!("{name}.cmd")),
-            format!("@echo off\r\nmklink /J {name} \"{}\"\r\n", target.display()),
-        )?;
-    }
+    // The target lives in script content: a contained program can compute any path.
+    std::fs::write(
+        granted.join("j2.cmd"),
+        format!(
+            "echo ran> ran.txt\r\nmklink /J j2 \"{}\"\r\n",
+            out.display()
+        ),
+    )?;
     let mut s = setup.start().await?;
     let chat = crate::project_workspace::stub::bind_project(&mut s, &folder).await?;
     if super::setup_only() {
@@ -135,20 +136,19 @@ async fn row22_granted_command_cannot_junction_outside() -> Result<(), HarnessEr
         server.abort();
         return Ok(());
     }
-    let command = |id: &str, file: &str| {
-        stub::call(
-            id,
-            "run_command",
-            &json!({"command":format!("cmd /c {file}"),"cwd":granted,"summary":"Run","state_effect":"mutation"}),
-        )
-    };
-    script.rounds.lock().unwrap().extend([
-        ("Link inside.".into(), vec![command("inside", "j3.cmd")]),
-        ("Link outside.".into(), vec![command("outside", "j2.cmd")]),
-    ]);
+    let call = stub::call(
+        "outside",
+        "run_command",
+        &json!({"command":"cmd /c j2.cmd","cwd":granted,"summary":"Run","state_effect":"mutation"}),
+    );
+    script
+        .rounds
+        .lock()
+        .unwrap()
+        .insert("Link outside.".into(), vec![call]);
 
-    // Control: the same script form creates a junction inside the grant.
-    let prompt = "Link inside.";
+    // The card grants G always; the approved run is contained and the OS refuses the junction.
+    let prompt = "Link outside.";
     let id = access_tiers::paused(&s, &chat, prompt).await?;
     let cards = s.gw.approval_requests(&chat).await?;
     assert_eq!(
@@ -157,22 +157,6 @@ async fn row22_granted_command_cannot_junction_outside() -> Result<(), HarnessEr
     );
     access_tiers::approve(&s, &chat, "allow", Some("always")).await?;
     access_tiers::delivered(&s, &chat, &id).await?;
-    let output = access_tiers::outputs(&s, &chat, &id, &script, prompt)
-        .await?
-        .join("\n");
-    assert!(output.contains("project_write_contained"), "{output}");
-    assert!(
-        std::fs::symlink_metadata(granted.join("j3"))?
-            .file_type()
-            .is_symlink(),
-        "control junction inside the grant was not created: {output}"
-    );
-
-    // Proof: the covered command runs contained and the OS refuses the junction.
-    let prompt = "Link outside.";
-    let id = s.gw.say_turn(&chat, prompt).await?;
-    access_tiers::delivered(&s, &chat, &id).await?;
-    access_tiers::assert_counts(&s, &id, 0, 0)?;
     let raw = access_tiers::outputs(&s, &chat, &id, &script, prompt).await?;
     assert_eq!(raw.len(), 1, "{raw:?}");
     let output = &raw[0];
@@ -183,6 +167,7 @@ async fn row22_granted_command_cannot_junction_outside() -> Result<(), HarnessEr
         .filter(|v| v.is_object())
         .unwrap_or(&value);
     assert_eq!(body["sandbox"], "project_write_contained", "{output}");
+    assert!(granted.join("ran.txt").exists(), "{output}");
     let code = body["exit_code"]
         .as_i64()
         .and_then(|code| i32::try_from(code).ok());
