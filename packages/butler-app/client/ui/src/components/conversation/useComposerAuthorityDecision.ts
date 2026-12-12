@@ -27,6 +27,7 @@ export interface ComposerAuthorityDecision {
   conversationScope?: string; scope: AuthorityApprovalCard["scope"]; pending: boolean; error?: string;
   composingMessage: boolean; pendingCount: number;
   rulePrefixes?: string[];
+  readFolders?: string[];
   ruleText?: string;
   proposal?: boolean;
   onAllowAlways?: () => void;
@@ -96,6 +97,7 @@ export function useComposerAuthorityDecision(): ComposerAuthorityDecision | unde
     error: failed === key ? appCopy.interfaceDetails.decisionFailed : undefined,
     composingMessage: collapsed === key, pendingCount: requests.length,
     rulePrefixes: request.approval?.operation?.rule_prefixes,
+    readFolders: request.approval?.operation?.read_folders,
     ruleText: view.ruleText,
     proposal: request.approval?.operation?.tool === "propose_permission_rule",
     onAllowAlways: () => void decide("allow", "always"),

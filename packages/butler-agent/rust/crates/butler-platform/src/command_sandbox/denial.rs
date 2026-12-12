@@ -29,7 +29,7 @@ pub fn sandbox_denial(stderr: &str) -> Option<(&'static str, &'static str)> {
         let _ = stderr;
         Some((
             "possible",
-            "This command ran contained to the project and allowed folders: no writes, no network, and other folders are unreadable. If it must read elsewhere, run it again with state_effect \"mutation\" and sandbox \"none\"; the user will be asked.",
+            "This command ran contained to the project and allowed folders: no writes, no network, and other folders are unreadable. If it must read another folder, run it again naming that folder or the files by full path, without variables or wildcards; the user will be asked.",
         ))
     }
     #[cfg(not(any(target_os = "linux", windows)))]

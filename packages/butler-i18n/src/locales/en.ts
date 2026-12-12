@@ -1001,6 +1001,7 @@ export const enUsCopy: AppCopy = {
     denyAlwaysDescription: "Blocked without asking.",
     denyScope: "Deny options",
     rulePrefixes: (list) => `Commands starting with: ${list}`,
+    ruleFolders: (list) => `Reading files in: ${list}`,
     allowConversation: "Always allow in this conversation",
     allowDescription: "Run this request and apply the permission to this conversation's child tasks.",
     branchFailed: "Could not create a conversation. Try again.",

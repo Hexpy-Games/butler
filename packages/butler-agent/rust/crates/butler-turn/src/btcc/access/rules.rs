@@ -19,6 +19,7 @@ pub struct CommandRule {
 pub struct PermissionRules {
     pub commands: Vec<CommandRule>,
     pub folders: Vec<PathBuf>,
+    pub read_folders: Vec<PathBuf>,
 }
 
 #[derive(Clone, Debug)]

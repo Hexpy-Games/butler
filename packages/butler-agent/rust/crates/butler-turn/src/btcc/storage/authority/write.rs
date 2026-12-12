@@ -205,7 +205,7 @@ pub(super) fn revoke_permissions(
         .map_err(query::sql)?;
     for (owner, reference) in grants {
         let sql = if reference.starts_with("rule-") {
-            "SELECT EXISTS(SELECT 1 FROM btcc_permission_rules WHERE rule_id=?1 AND IFNULL(owner_session_id,'')=?2 AND kind='command_prefix')"
+            "SELECT EXISTS(SELECT 1 FROM btcc_permission_rules WHERE rule_id=?1 AND IFNULL(owner_session_id,'')=?2 AND kind IN ('command_prefix','read_folder'))"
         } else {
             "SELECT EXISTS(SELECT 1 FROM btcc_conversation_permissions WHERE grant_ref=?1 AND owner_session_id=?2)"
         };

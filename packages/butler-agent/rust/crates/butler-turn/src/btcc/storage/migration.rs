@@ -35,6 +35,7 @@ pub(super) fn apply(connection: &mut Connection) -> rusqlite::Result<()> {
 pub(super) fn apply_transaction(connection: &mut Connection) -> rusqlite::Result<()> {
     let transaction = connection.transaction_with_behavior(TransactionBehavior::Immediate)?;
     authority::migrate(&transaction)?;
+    authority::permission_rule_kinds(&transaction)?;
     subsession::migrate(&transaction)?;
     ensure_legacy_work_import_provenance(&transaction)?;
     ensure_guided_tool_journal_order(&transaction)?;

@@ -970,6 +970,7 @@ export interface AppCopy {
     denyAlwaysDescription: string;
     denyScope: string;
     rulePrefixes: (list: string) => string;
+    ruleFolders: (list: string) => string;
     allowDescription: string;
     branchFailed: string;
     questionPanel: {

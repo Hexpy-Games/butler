@@ -412,10 +412,10 @@ pub(super) fn permission_rules(
             Ok(crate::btcc::PermissionRuleRow {
                 rule_id: row.get(0)?,
                 effect: if effect == "allow" { "allow" } else { "deny" },
-                kind: if kind == "folder" {
-                    "folder"
-                } else {
-                    "command_prefix"
+                kind: match kind.as_str() {
+                    "folder" => "folder",
+                    "read_folder" => "read_folder",
+                    _ => "command_prefix",
                 },
                 pattern: row.get(3)?,
                 owner_session_id: row.get(4)?,

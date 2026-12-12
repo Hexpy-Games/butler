@@ -122,6 +122,9 @@ function normalizeOperation(value: unknown): ApprovalSummary["operation"] {
   const rule = value.permission_rule;
   return { tool: value.tool, access: value.access, targets,
     ...(rule_prefixes.length ? { rule_prefixes } : {}),
+    ...(Array.isArray(value.read_folders) && value.read_folders.length
+      && value.read_folders.every((folder): folder is string => typeof folder === "string")
+      ? { read_folders: value.read_folders } : {}),
     ...(isRecord(rule) && (rule.effect === "allow" || rule.effect === "deny")
       && (rule.kind === "command_prefix" || rule.kind === "folder")
       && (rule.scope === "conversation" || rule.scope === "always") && typeof rule.reason === "string"
@@ -173,8 +176,10 @@ export function approvalRequestView(
       ],
     };
   }
-  const ruleText = operation?.rule_prefixes?.length
-    ? appCopy.interfaceDetails.rulePrefixes(operation.rule_prefixes.join(", ")) : undefined;
+  const ruleText = [
+    operation?.rule_prefixes?.length ? appCopy.interfaceDetails.rulePrefixes(operation.rule_prefixes.join(", ")) : undefined,
+    operation?.read_folders?.length ? appCopy.interfaceDetails.ruleFolders(operation.read_folders.join(", ")) : undefined,
+  ].filter(Boolean).join(" · ") || undefined;
   // A tool without a readable label reads as its action kind's sentence, never its internal name.
   const label = operation ? toolLabels[operation.tool] : undefined;
   return {
