@@ -1,9 +1,10 @@
 use butler_platform::secure_fs::Canonical as _;
-use std::fs::{self, OpenOptions};
+use std::ffi::{OsStr, OsString};
+use std::fs;
 use std::io::{Read, Write};
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
-use butler_platform::secure_fs::{self, FileMode, Writability};
+use butler_platform::secure_fs::{self, AnchoredDir, FileMode, Missing, Writability};
 use sha2::{Digest, Sha256};
 use uuid::Uuid;
 
@@ -142,55 +143,34 @@ pub(super) fn prepare_guard(
     Ok(())
 }
 
-pub(super) fn ensure_parent(
-    prepared: &Prepared,
-    root: Option<&Path>,
-) -> Result<(), MutationFailure> {
-    let Some(parent) = prepared
-        .before
-        .path
-        .absolute
-        .parent()
-        .filter(|parent| root.is_none_or(|root| inside_existing_parent(root, parent)))
-    else {
-        let mut failed = failure::new(Some(prepared.before.path.public.clone()), "io_error");
-        failed.message = "The mutation parent escaped the workspace during preflight.".into();
-        failed.recovery_hint = "Retry after restoring a regular parent directory.".into();
-        return Err(failed);
-    };
-    fs::create_dir_all(parent)
+/// Creates the missing parent directories below the admitted root, never through a link.
+pub(super) fn ensure_parent(prepared: &Prepared) -> Result<(), MutationFailure> {
+    anchor(&prepared.before.path, Missing::Create)
         .map_err(|error| parent_failure(&prepared.before.path.public, &error))?;
-    check_parent(&prepared.before.path)?;
-    if root.is_some_and(|root| !inside_existing_parent(root, parent)) {
-        let mut failed = failure::new(Some(prepared.before.path.public.clone()), "io_error");
-        failed.message = "The mutation parent escaped the workspace during creation.".into();
-        failed.recovery_hint = "Retry after restoring a regular parent directory.".into();
-        return Err(failed);
-    }
-    Ok(())
+    check_parent(&prepared.before.path)
 }
 
-fn inside_existing_parent(root: &Path, path: &Path) -> bool {
-    let root = root.canonical().unwrap_or_else(|_| root.to_path_buf());
-    let mut parent = path.to_path_buf();
-    let mut missing = Vec::new();
-    loop {
-        if let Ok(real) = parent.canonical() {
-            let expanded = missing
-                .into_iter()
-                .rev()
-                .fold(real, |base: PathBuf, segment| base.join(segment));
-            return expanded.starts_with(root);
-        }
-        let Some(name) = parent.file_name() else {
-            return false;
-        };
-        missing.push(name.to_os_string());
-        let Some(next) = parent.parent() else {
-            return false;
-        };
-        parent = next.to_path_buf();
-    }
+/// The directory a commit happens in: the parent the guard admitted, reached
+/// from the guard's root without following links. An approved path outside any
+/// contained root starts at its canonical parent's nearest existing directory.
+fn anchor(path: &GuardedPath, missing: Missing) -> std::io::Result<AnchoredDir> {
+    let parent = path
+        .real
+        .parent()
+        .ok_or_else(|| std::io::Error::other("target has no parent"))?;
+    let base = match &path.read_scope {
+        Some(scope) => scope.0.as_path(),
+        None => parent
+            .ancestors()
+            .find(|dir| dir.is_dir())
+            .unwrap_or(parent),
+    };
+    // The guard admitted the path with this comparison (path_compare.rs:6-17).
+    // On Windows it ignores case and the `\\?\` prefix that dunce keeps only on
+    // paths over MAX_PATH; on Unix it is strip_prefix.
+    let relative = secure_fs::relative_path(parent, base)
+        .ok_or_else(|| std::io::Error::other("target left its root"))?;
+    AnchoredDir::open(base, &relative, missing)
 }
 
 fn check_parent(path: &GuardedPath) -> Result<(), MutationFailure> {
@@ -244,24 +224,35 @@ pub(super) fn commit(
     observer: &dyn CommitObserver,
 ) -> Result<CommittedFile, MutationFailure> {
     verify_unchanged(&prepared)?;
+    let dir = anchor(&prepared.before.path, Missing::Refuse).map_err(|error| {
+        failure::record_io("anchor", &error);
+        let public = Some(prepared.before.path.public.clone());
+        if error.kind() == std::io::ErrorKind::PermissionDenied {
+            return failure::new(public, "permission_denied");
+        }
+        let mut conflict = failure::new(public, "external_change_conflict");
+        conflict.before_sha256 = prepared.before.sha256.clone();
+        conflict
+    })?;
     observer.before_replace(&prepared.before.path.absolute);
-    let temporary = prepared.before.path.absolute.with_file_name(format!(
+    let name = prepared
+        .before
+        .path
+        .absolute
+        .file_name()
+        .unwrap_or_default()
+        .to_os_string();
+    let temporary = OsString::from(format!(
         "{}.butler-{}-{}.tmp",
-        prepared
-            .before
-            .path
-            .absolute
-            .file_name()
-            .unwrap_or_default()
-            .to_string_lossy(),
+        name.to_string_lossy(),
         std::process::id(),
         Uuid::new_v4()
     ));
-    let result = atomic_replace(&prepared, &temporary, observer);
+    let result = atomic_replace(&prepared, &dir, (&name, &temporary), observer);
     let cleanup_failed = match result {
         Ok(value) => value,
         Err(error) => {
-            let _ = fs::remove_file(&temporary);
+            let _ = dir.remove_file(&temporary);
             return Err(error);
         }
     };
@@ -282,8 +273,9 @@ pub(super) fn commit(
     })
 }
 
-/// Whether the target's folder still resolves to where the path guard admitted it,
-/// so a parent swapped since cannot carry the write somewhere else.
+/// Whether the target's folder still resolves to where the path guard admitted it.
+/// The commit itself is anchored ([`anchor`]); this reports a moved parent as an
+/// external change instead of writing into a folder the path no longer names.
 fn parent_moved(path: &GuardedPath) -> bool {
     match (path.absolute.parent(), path.real.parent()) {
         (Some(parent), Some(admitted)) => parent.canonical().map_or(true, |current| {
@@ -332,12 +324,14 @@ fn verify_unchanged(prepared: &Prepared) -> Result<(), MutationFailure> {
 
 fn atomic_replace(
     prepared: &Prepared,
-    temporary: &Path,
+    dir: &AnchoredDir,
+    names: (&OsStr, &OsStr),
     observer: &dyn CommitObserver,
 ) -> Result<bool, MutationFailure> {
+    let (_, temporary) = names;
     let timing = Timing::new("file_replace");
-    write_temporary(prepared, temporary, observer)
-        .map_err(|error| mutation_io(prepared, temporary, &error))?;
+    write_temporary(prepared, dir, temporary, observer)
+        .map_err(|error| mutation_io(prepared, &dir.path().join(temporary), &error))?;
     timing.mark("temporary_synced");
     verify_unchanged(prepared)?;
     timing.mark("unchanged_verified");
@@ -348,23 +342,20 @@ fn atomic_replace(
             std::io::Error::other("replacement snapshot changed")
         })
     };
-    publish_temporary(prepared, temporary, observer, &mut before_retry)
-        .map_err(|error| retry_failure.unwrap_or_else(|| mutation_io(prepared, temporary, &error)))
+    publish_temporary(prepared, dir, names, observer, &mut before_retry).map_err(|error| {
+        retry_failure.unwrap_or_else(|| mutation_io(prepared, &dir.path().join(temporary), &error))
+    })
 }
 
 fn write_temporary(
     prepared: &Prepared,
-    temporary: &Path,
+    dir: &AnchoredDir,
+    temporary: &OsStr,
     observer: &dyn CommitObserver,
 ) -> std::io::Result<()> {
-    let mut options = OpenOptions::new();
-    options.write(true).create_new(true);
-    if let Some(mode) = prepared.before.mode {
-        secure_fs::creation_mode(&mut options, mode);
-    }
     let timing = Timing::new("file_temporary");
-    let mut file = options
-        .open(temporary)
+    let mut file = dir
+        .create_new(temporary, prepared.before.mode)
         .map_err(|error| failure::inspect_io("temporary_open", error))?;
     timing.mark("temporary_opened");
     file.write_all(&prepared.data)
@@ -379,31 +370,27 @@ fn write_temporary(
 
 fn publish_temporary(
     prepared: &Prepared,
-    temporary: &Path,
+    dir: &AnchoredDir,
+    (name, temporary): (&OsStr, &OsStr),
     observer: &dyn CommitObserver,
     before_retry: &mut dyn FnMut() -> std::io::Result<()>,
 ) -> std::io::Result<bool> {
     if prepared.before.exists {
-        secure_fs::replace_file(temporary, &prepared.before.path.absolute, before_retry)
+        dir.replace(temporary, name, before_retry)
             .map_err(|error| failure::inspect_io("rename", error))?;
         Ok(false)
     } else {
-        match observer.link(temporary, &prepared.before.path.absolute) {
+        match observer.link(dir, temporary, name) {
             Ok(()) => {}
             Err(error) if secure_fs::hard_link_unsupported(&error) => {
-                let mut options = OpenOptions::new();
-                options.write(true).create_new(true);
-                if let Some(mode) = prepared.before.mode {
-                    secure_fs::creation_mode(&mut options, mode);
-                }
-                let mut destination = options.open(&prepared.before.path.absolute)?;
+                let mut destination = dir.create_new(name, prepared.before.mode)?;
                 destination.write_all(&prepared.data)?;
                 destination.sync_all()?;
             }
             Err(error) => return Err(failure::inspect_io("link", error)),
         }
-        observer.after_link(temporary);
-        Ok(fs::remove_file(temporary).is_err())
+        observer.after_link(&dir.path().join(temporary));
+        Ok(dir.remove_file(temporary).is_err())
     }
 }
 

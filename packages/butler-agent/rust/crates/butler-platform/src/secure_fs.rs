@@ -35,6 +35,8 @@ mod read_retry;
 pub use read_retry::{read_replaced_file, read_retry_allowed};
 mod contained_read;
 pub use contained_read::{ContainedReadCache, open_contained, open_directory_no_follow};
+mod anchored;
+pub use anchored::{AnchoredDir, Missing};
 #[cfg(unix)]
 mod contained;
 mod exact_name;

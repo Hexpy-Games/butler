@@ -32,13 +32,7 @@ pub(super) fn execute(
         io::Replacement::RequiresExpectedDigest,
     )?;
     if input.create_parents {
-        let root = prepared
-            .before
-            .path
-            .read_scope
-            .as_ref()
-            .map(|scope| scope.0.as_path());
-        io::ensure_parent(&prepared, root)?;
+        io::ensure_parent(&prepared)?;
     } else {
         // The observation checked an existing parent; recheck after preparation.
         io::ensure_existing_parent(&prepared.before.path)?;

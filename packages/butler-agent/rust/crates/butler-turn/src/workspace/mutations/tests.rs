@@ -144,7 +144,12 @@ fn exclusive_create_race_keeps_external_bytes_and_cleans_temp() {
     let failure = io::commit(prepared, &external).expect_err("late editor save must win");
     assert_eq!(failure.error, "external_change_conflict");
     assert_eq!(std::fs::read(&absolute).unwrap(), b"new-editor-save");
-    // A parent swapped after the guard admitted the path never carries the write away.
+    assert_parent_swap_is_contained(&root);
+    std::fs::remove_dir_all(root).unwrap();
+}
+
+// A parent swapped after the guard admitted the path never carries the write away.
+fn assert_parent_swap_is_contained(root: &Path) {
     let parent = root.join("parent");
     let elsewhere = root.join("elsewhere");
     std::fs::create_dir(&parent).unwrap();
@@ -162,13 +167,19 @@ fn exclusive_create_race_keeps_external_bytes_and_cleans_temp() {
     let prepared =
         io::prepare(snapshot, b"ours".to_vec(), None, io::Replacement::Unguarded).unwrap();
     let swap = At((Point::BeforeReplace, |_: &Path| {
-        std::fs::rename(&parent, root.join("moved")).unwrap();
-        butler_platform::secure_fs::symlink(&elsewhere, &parent).unwrap();
+        if std::fs::rename(&parent, root.join("moved")).is_ok() {
+            butler_platform::secure_fs::symlink(&elsewhere, &parent).unwrap();
+        }
     }));
-    let failure = io::commit(prepared, &swap).expect_err("a swapped parent refuses the write");
-    assert_eq!(failure.error, "external_change_conflict");
+    let result = io::commit(prepared, &swap);
+    if cfg!(windows) {
+        // The commit holds the parent: it cannot be swapped, so the write stays in it.
+        assert_eq!(std::fs::read(parent.join("target.txt")).unwrap(), b"ours");
+    } else {
+        let failure = result.expect_err("a swapped parent refuses the write");
+        assert_eq!(failure.error, "external_change_conflict");
+    }
     assert_eq!(std::fs::read_dir(&elsewhere).unwrap().count(), 0);
-    std::fs::remove_dir_all(root).unwrap();
 }
 
 #[tokio::test]
@@ -268,9 +279,14 @@ fn sync_failure_and_link_fallback() {
     }
     struct NoLinks(bool);
     impl CommitObserver for NoLinks {
-        fn link(&self, _: &Path, target: &Path) -> std::io::Result<()> {
+        fn link(
+            &self,
+            dir: &butler_platform::secure_fs::AnchoredDir,
+            _: &std::ffi::OsStr,
+            name: &std::ffi::OsStr,
+        ) -> std::io::Result<()> {
             if self.0 {
-                std::fs::write(target, b"peer").unwrap();
+                std::fs::write(dir.path().join(name), b"peer").unwrap();
             }
             Err(std::io::ErrorKind::Unsupported.into())
         }
