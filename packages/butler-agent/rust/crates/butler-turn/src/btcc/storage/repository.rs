@@ -48,6 +48,16 @@ impl TurnStore for BtccRepositories {
                 .map_err(BtccError::from)
         })
     }
+    fn close_undeliverable(&self, turn_id: &str) -> PortFuture<'_, bool> {
+        let storage = self.storage.clone();
+        let id = turn_id.to_owned();
+        Box::pin(async move {
+            storage
+                .execute(move |db| stop::close_undeliverable(db, &id))
+                .await
+                .map_err(BtccError::from)
+        })
+    }
     fn resume_authority(&self, turn_id: &str) -> PortFuture<'_, Option<TurnRecord>> {
         let storage = self.storage.clone();
         let id = turn_id.to_owned();

@@ -264,6 +264,8 @@ pub(crate) type StorageSource = Arc<dyn Error + Send + Sync>;
 /// `Display` renders `code: message`.
 #[derive(Clone, Debug, thiserror::Error)]
 pub enum StorageError {
+    #[error(transparent)]
+    Permanent(Box<StorageError>),
     /// A storage check failed: missing or conflicting row, invalid stored value,
     /// unexpected schema, closed lane. Nothing lower-level failed.
     #[error("{code}: {message}")]
@@ -295,6 +297,17 @@ pub enum StorageError {
 }
 
 impl StorageError {
+    pub(crate) fn permanent(self) -> Self {
+        match self {
+            Self::Permanent(_) => self,
+            other => Self::Permanent(Box::new(other)),
+        }
+    }
+
+    pub fn is_permanent(&self) -> bool {
+        matches!(self, Self::Permanent(_))
+    }
+
     pub(crate) fn new(code: StorageCode, message: impl Into<String>) -> Self {
         Self::Detected {
             code,
@@ -322,6 +335,7 @@ impl StorageError {
     #[must_use]
     pub(crate) fn with_source(self, source: impl Error + Send + Sync + 'static) -> Self {
         match self {
+            Self::Permanent(error) => Self::Permanent(Box::new(error.with_source(source))),
             Self::Detected { code, message } => Self::Failed {
                 code,
                 message,
@@ -334,6 +348,7 @@ impl StorageError {
     /// The wire code.
     pub fn code(&self) -> &'static str {
         match self {
+            Self::Permanent(error) => error.code(),
             Self::Sqlite { .. } => StorageCode::SqliteError.as_str(),
             Self::Detected { code, .. } | Self::Failed { code, .. } => code.as_str(),
             Self::Port { code, .. } => code,
@@ -343,6 +358,7 @@ impl StorageError {
     /// The user-facing message.
     pub fn message(&self) -> String {
         match self {
+            Self::Permanent(error) => error.message(),
             Self::Detected { message, .. }
             | Self::Failed { message, .. }
             | Self::Port { message, .. } => message.clone(),

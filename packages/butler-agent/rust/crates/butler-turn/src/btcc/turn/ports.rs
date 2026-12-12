@@ -53,6 +53,8 @@ pub trait TurnStore: Send + Sync {
     fn load_or_admit(&self, prepared: &PreparedTurn) -> PortFuture<'_, (TurnRecord, bool)>;
     /// The stored turn, if any.
     fn find_turn(&self, turn_id: &str) -> PortFuture<'_, Option<TurnRecord>>;
+    /// Closes a committed turn whose reply cannot be delivered.
+    fn close_undeliverable(&self, turn_id: &str) -> PortFuture<'_, bool>;
     /// Resumes a turn suspended on a decided authority request.
     fn resume_authority(&self, turn_id: &str) -> PortFuture<'_, Option<TurnRecord>>;
     /// Claims execution of the turn's active checkpoint for this runtime.

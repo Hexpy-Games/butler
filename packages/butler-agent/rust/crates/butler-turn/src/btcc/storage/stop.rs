@@ -70,6 +70,46 @@ pub fn stop_within(
     Ok(outcome)
 }
 
+pub(crate) fn close_undeliverable(
+    connection: &mut Connection,
+    turn_id: &str,
+) -> StorageResult<bool> {
+    let transaction = connection
+        .transaction_with_behavior(TransactionBehavior::Immediate)
+        .map_err(StorageError::sqlite)?;
+    let turn = transaction
+        .query_row(
+            "SELECT session_id, semantic_state, revision, execution_fence, \
+             canonical_assistant_message_id, final_payload_json FROM btcc_turns WHERE turn_id=?1",
+            [turn_id],
+            |row| {
+                Ok(ControlRow {
+                    session_id: row.get(0)?,
+                    semantic_state: row.get(1)?,
+                    revision: row.get(2)?,
+                    execution_fence: row.get(3)?,
+                    canonical_message_id: row.get(4)?,
+                    final_payload_json: row.get(5)?,
+                })
+            },
+        )
+        .optional()
+        .map_err(StorageError::sqlite)?;
+    let Some(turn) = turn.filter(|turn| turn.semantic_state == "delivery_committed") else {
+        return Ok(false);
+    };
+    end_cancelled(&transaction, turn_id, &turn, "delivery_committed")?;
+    transaction
+        .execute(
+            "UPDATE btcc_turns SET final_payload_json=NULL WHERE turn_id=?1",
+            [turn_id],
+        )
+        .map_err(StorageError::sqlite)?;
+    close_authority(&transaction, &turn.session_id)?;
+    transaction.commit().map_err(StorageError::sqlite)?;
+    Ok(true)
+}
+
 fn persist_existing(
     connection: &Connection,
     turn_id: &str,
@@ -157,6 +197,18 @@ fn cancel(
     request_id: &str,
     turn: &ControlRow,
 ) -> StorageResult<StopPersistenceOutcome> {
+    let revision = end_cancelled(connection, turn_id, turn, "admitted")?;
+    close_stop(connection, request_id, "cancelled", revision)?;
+    close_authority(connection, &turn.session_id)?;
+    Ok(StopPersistenceOutcome::Cancelled)
+}
+
+fn end_cancelled(
+    connection: &Connection,
+    turn_id: &str,
+    turn: &ControlRow,
+    from_state: &str,
+) -> StorageResult<u64> {
     let revision = turn.revision.checked_add(1).ok_or_else(|| {
         error(
             StorageCode::TurnRevisionOverflow,
@@ -170,8 +222,14 @@ fn cancel(
            THEN authority_continuation_json ELSE NULL END, \
          suspension_reason=NULL, revision=?1, execution_fence=execution_fence+1, \
          final_disposition='cancelled' WHERE turn_id=?2 AND revision=?3 \
-         AND semantic_state='admitted' AND execution_fence=?4",
-            params![revision, turn_id, turn.revision, turn.execution_fence],
+         AND semantic_state=?5 AND execution_fence=?4",
+            params![
+                revision,
+                turn_id,
+                turn.revision,
+                turn.execution_fence,
+                from_state
+            ],
         )
         .map_err(StorageError::sqlite)?;
     if changed != 1 {
@@ -193,9 +251,7 @@ fn cancel(
             [turn_id],
         )
         .map_err(StorageError::sqlite)?;
-    close_stop(connection, request_id, "cancelled", revision)?;
-    close_authority(connection, &turn.session_id)?;
-    Ok(StopPersistenceOutcome::Cancelled)
+    Ok(revision)
 }
 
 fn close_stop(

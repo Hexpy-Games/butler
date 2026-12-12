@@ -246,6 +246,24 @@ impl BtccError {
         }
     }
 
+    pub fn is_permanent(&self) -> bool {
+        let mut cause = self.source();
+        while let Some(error) = cause {
+            if error
+                .downcast_ref::<crate::btcc::StorageError>()
+                .is_some_and(crate::btcc::StorageError::is_permanent)
+            {
+                return true;
+            }
+            // The shared source's Error implementation skips the inner error itself.
+            cause = match error.downcast_ref::<BtccSource>() {
+                Some(shared) => Some(shared.as_ref()),
+                None => error.source(),
+            };
+        }
+        false
+    }
+
     /// The persisted wire code.
     pub fn code(&self) -> &str {
         match self {

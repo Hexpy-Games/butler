@@ -164,8 +164,11 @@ fn restore_delivery_text(payload: Option<&mut FinalPayload>, outbox: Option<&Del
 }
 
 fn typed<T: serde::de::DeserializeOwned>(value: &str, code: StorageCode) -> StorageResult<T> {
-    serde_json::from_str(value)
-        .map_err(|source| StorageError::new(code, source.to_string()).with_source(source))
+    serde_json::from_str(value).map_err(|source| {
+        StorageError::new(code, source.to_string())
+            .with_source(source)
+            .permanent()
+    })
 }
 
 fn load_checkpoint(
@@ -197,12 +200,14 @@ fn load_checkpoint(
                 StorageCode::CheckpointMissing,
                 "BTCC R3 active checkpoint is missing",
             )
+            .permanent()
         })?;
     if checkpoint.2 != "runtime" || parse_state(&checkpoint.3)? != state {
         return Err(error(
             StorageCode::CheckpointMismatch,
             "BTCC R3 checkpoint does not match its Turn",
-        ));
+        )
+        .permanent());
     }
     Ok(Some(TurnCheckpoint {
         checkpoint_id: checkpoint.0,
@@ -241,12 +246,14 @@ fn load_outbox(
                 StorageCode::OutboxMissing,
                 "BTCC R3 delivery Outbox is missing",
             )
+            .permanent()
         })?;
     let status = delivery_status(&row.5).ok_or_else(|| {
         error(
             StorageCode::OutboxInvalid,
             "BTCC R3 delivery Outbox is invalid",
         )
+        .permanent()
     })?;
     Ok(Some(DeliveryOutbox {
         outbox_id: row.0,
@@ -287,6 +294,7 @@ fn hydrate_legacy_progress_projection(value: &str) -> StorageResult<ProgressDest
     let mut destination: ProgressDestination = serde_json::from_str(value).map_err(|error| {
         StorageError::new(StorageCode::InvalidProgressDestination, error.to_string())
             .with_source(error)
+            .permanent()
     })?;
     // Named compatibility projection: exact stored JSON retains this field.
     destination.app_queue_claim_id = None;
@@ -295,7 +303,9 @@ fn hydrate_legacy_progress_projection(value: &str) -> StorageResult<ProgressDest
 
 pub(super) fn hydrate_final_payload(value: &str) -> StorageResult<FinalPayload> {
     let payload: FinalPayload = serde_json::from_str(value).map_err(|error| {
-        StorageError::new(StorageCode::InvalidFinalPayload, error.to_string()).with_source(error)
+        StorageError::new(StorageCode::InvalidFinalPayload, error.to_string())
+            .with_source(error)
+            .permanent()
     })?;
     if payload.reference.id.is_empty()
         || payload.model_identity.as_ref().is_some_and(|identity| {
@@ -305,7 +315,8 @@ pub(super) fn hydrate_final_payload(value: &str) -> StorageResult<FinalPayload> 
         return Err(error(
             StorageCode::InvalidFinalPayload,
             "BTCC R3 final payload is invalid",
-        ));
+        )
+        .permanent());
     }
     Ok(payload)
 }
@@ -325,7 +336,8 @@ fn parse_suspension(value: Option<&str>) -> StorageResult<Option<SuspensionReaso
         Some(_) => Err(error(
             StorageCode::InvalidSuspensionReason,
             "BTCC suspension reason is invalid",
-        )),
+        )
+        .permanent()),
     }
 }
 
@@ -338,7 +350,8 @@ fn parse_route(value: Option<&str>) -> StorageResult<Option<ExecutionRoute>> {
         Some(value) => Err(error(
             StorageCode::InvalidRoute,
             format!("BTCC R3 route is invalid: {value}"),
-        )),
+        )
+        .permanent()),
     }
 }
 
@@ -350,7 +363,8 @@ fn parse_disposition(value: Option<&str>) -> StorageResult<Option<FinalDispositi
         Some(value) => Err(error(
             StorageCode::InvalidFinalDisposition,
             format!("BTCC R3 final disposition is invalid: {value}"),
-        )),
+        )
+        .permanent()),
     }
 }
 
@@ -362,14 +376,16 @@ fn assert_record(turn: &TurnRecord) -> StorageResult<()> {
         return Err(error(
             StorageCode::CheckpointLifecycleMismatch,
             "BTCC R3 Turn checkpoint does not match lifecycle state",
-        ));
+        )
+        .permanent());
     }
     if turn.semantic_state == TurnSemanticState::Admitted {
         if turn.final_payload.is_some() || turn.delivery_outbox.is_some() {
             return Err(error(
                 StorageCode::AdmittedHasDelivery,
                 "Admitted BTCC R3 Turn already has final delivery data",
-            ));
+            )
+            .permanent());
         }
         return Ok(());
     }
@@ -387,7 +403,8 @@ fn assert_record(turn: &TurnRecord) -> StorageResult<()> {
         return Err(error(
             StorageCode::FinalOutboxMismatch,
             "BTCC R3 final payload does not match its Outbox",
-        ));
+        )
+        .permanent());
     }
     if turn.semantic_state == TurnSemanticState::DeliveryCommitted
         && turn
@@ -398,7 +415,8 @@ fn assert_record(turn: &TurnRecord) -> StorageResult<()> {
         return Err(error(
             StorageCode::CommittedAlreadyObserved,
             "BTCC R3 committed delivery is already observed",
-        ));
+        )
+        .permanent());
     }
     if turn.semantic_state == TurnSemanticState::Delivered
         && (!turn
@@ -410,7 +428,8 @@ fn assert_record(turn: &TurnRecord) -> StorageResult<()> {
         return Err(error(
             StorageCode::DeliveredUnobserved,
             "Delivered BTCC R3 Turn lacks canonical observation",
-        ));
+        )
+        .permanent());
     }
     Ok(())
 }

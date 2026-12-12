@@ -161,8 +161,16 @@ impl TurnFacade {
         Ok(())
     }
 
+    /// Closes a committed turn on permanent hydration failure and reports no committed reply.
     pub(super) async fn reply_committed(&self, turn_id: &str) -> Result<bool, BtccError> {
-        Ok(self.store.find_turn(turn_id).await?.is_some_and(|turn| {
+        let turn = match self.store.find_turn(turn_id).await {
+            Err(error) if error.is_permanent() => {
+                self.store.close_undeliverable(turn_id).await?;
+                return Ok(false);
+            }
+            result => result?,
+        };
+        Ok(turn.is_some_and(|turn| {
             matches!(
                 turn.semantic_state,
                 TurnSemanticState::DeliveryCommitted | TurnSemanticState::Delivered
