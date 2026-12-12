@@ -128,11 +128,11 @@ export function ComposerDock({ children, onHeightChange, backdrop, accessory }: 
       }}>
       <KeyboardAvoidingView behavior="padding" pointerEvents="box-none" keyboardVerticalOffset={top}
         style={[StyleSheet.absoluteFill, { justifyContent: "flex-end" }]}>
-        {accessory ? <View pointerEvents="box-none" style={{ zIndex: 1, alignItems: "center", paddingHorizontal: t.length("--adaptive-composer-inset"), paddingBottom: gap }}>{accessory}</View> : null}
+        {accessory ? <View pointerEvents="box-none" style={{ zIndex: 1, alignItems: "center", paddingLeft: t.length("--adaptive-composer-inset") + insets.left, paddingRight: t.length("--adaptive-composer-inset") + insets.right, paddingBottom: gap }}>{accessory}</View> : null}
         <ScrollEdgeEffect edge="bottom" effect="soft">
           <View
             onLayout={(event) => setHeight(event.nativeEvent.layout.height)}
-            style={{ paddingHorizontal: t.length("--adaptive-composer-inset"), paddingBottom: keyboardTop !== null ? gap : insets.bottom + gap }}
+            style={{ paddingLeft: t.length("--adaptive-composer-inset") + insets.left, paddingRight: t.length("--adaptive-composer-inset") + insets.right, paddingBottom: keyboardTop !== null ? gap : insets.bottom + gap }}
           >
             {backdrop?.visible && Platform.OS === "android" && (
               <View pointerEvents="none" style={[StyleSheet.absoluteFill, { top: -fade }]}>
