@@ -179,12 +179,6 @@ pub fn owner_only(options: &mut OpenOptions) -> Option<&mut OpenOptions> {
     sys::owner_only(options)
 }
 
-/// Makes `options` create files with `mode` (usually another file's
-/// [`file_mode`]); `None` without [`PERMISSION_MODES`].
-pub fn creation_mode(options: &mut OpenOptions, mode: FileMode) -> Option<&mut OpenOptions> {
-    sys::creation_mode(options, mode)
-}
-
 /// Whether a regular file has other hard links, so its content may also be
 /// reachable under a name outside the folder that holds this one.
 pub fn has_other_links(path: &Path, metadata: &Metadata) -> bool {

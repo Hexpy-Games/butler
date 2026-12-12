@@ -248,7 +248,7 @@ pub(super) fn commit(
         std::process::id(),
         Uuid::new_v4()
     ));
-    let result = atomic_replace(&prepared, &dir, (&name, &temporary), observer);
+    let result = atomic_replace(&prepared, &dir, &name, &temporary, observer);
     let cleanup_failed = match result {
         Ok(value) => value,
         Err(error) => {
@@ -325,10 +325,10 @@ fn verify_unchanged(prepared: &Prepared) -> Result<(), MutationFailure> {
 fn atomic_replace(
     prepared: &Prepared,
     dir: &AnchoredDir,
-    names: (&OsStr, &OsStr),
+    name: &OsStr,
+    temporary: &OsStr,
     observer: &dyn CommitObserver,
 ) -> Result<bool, MutationFailure> {
-    let (_, temporary) = names;
     let timing = Timing::new("file_replace");
     write_temporary(prepared, dir, temporary, observer)
         .map_err(|error| mutation_io(prepared, &dir.path().join(temporary), &error))?;
@@ -342,9 +342,12 @@ fn atomic_replace(
             std::io::Error::other("replacement snapshot changed")
         })
     };
-    publish_temporary(prepared, dir, names, observer, &mut before_retry).map_err(|error| {
-        retry_failure.unwrap_or_else(|| mutation_io(prepared, &dir.path().join(temporary), &error))
-    })
+    publish_temporary(prepared, dir, name, temporary, observer, &mut before_retry).map_err(
+        |error| {
+            retry_failure
+                .unwrap_or_else(|| mutation_io(prepared, &dir.path().join(temporary), &error))
+        },
+    )
 }
 
 fn write_temporary(
@@ -371,7 +374,8 @@ fn write_temporary(
 fn publish_temporary(
     prepared: &Prepared,
     dir: &AnchoredDir,
-    (name, temporary): (&OsStr, &OsStr),
+    name: &OsStr,
+    temporary: &OsStr,
     observer: &dyn CommitObserver,
     before_retry: &mut dyn FnMut() -> std::io::Result<()>,
 ) -> std::io::Result<bool> {

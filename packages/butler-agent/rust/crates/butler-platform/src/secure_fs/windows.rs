@@ -86,13 +86,6 @@ pub(super) fn owner_only(_options: &mut OpenOptions) -> Option<&mut OpenOptions>
     None
 }
 
-pub(super) fn creation_mode(
-    _options: &mut OpenOptions,
-    _mode: FileMode,
-) -> Option<&mut OpenOptions> {
-    None
-}
-
 // A failed handle query cannot establish that the file has no outside alias.
 pub(super) fn has_other_links(path: &Path, metadata: &Metadata) -> bool {
     if !metadata.is_file() {
