@@ -16,7 +16,8 @@ pub(super) struct Contained {
     pub(super) files: bool,
     pub(super) project_write: bool,
     pub(super) extra_write_roots: Vec<PathBuf>,
-    /// Write only within the extra roots, without adding the project as its own root.
+    /// Writable roots are exactly the granted folders this run touches; everything under them,
+    /// the project included, is writable. The project is not added as its own root.
     pub(super) roots_only: bool,
 }
 
