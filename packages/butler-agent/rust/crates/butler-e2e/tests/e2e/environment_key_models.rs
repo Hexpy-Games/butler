@@ -1,5 +1,5 @@
 //! When the picker falls back to top-level catalog models, a usable
-//! environment key or installed external CLI makes its provider's rows ready.
+//! environment key or installed, signed-in external CLI makes its provider's rows ready.
 #![allow(clippy::unwrap_used, reason = "E2E assertions")]
 
 use butler_e2e::e2e::{
@@ -15,7 +15,10 @@ async fn environment_key_only_user_picks_its_provider_models() -> Result<(), Har
     let s = Setup::new("MODELS-ENV-KEY")?
         .fixture(Fixture::Empty)
         .env("OPENAI_API_KEY", "sk-e2e-environment-only")
-        .env("BUTLER_CLAUDE_BIN", executable.to_string_lossy())
+        .env(
+            "BUTLER_CLAUDE_BIN",
+            butler_e2e::e2e::binary::fixture_binary("fake_claude")?.to_string_lossy(),
+        )
         .env("BUTLER_AGY_BIN", missing_agy.to_string_lossy())
         .start()
         .await?;
