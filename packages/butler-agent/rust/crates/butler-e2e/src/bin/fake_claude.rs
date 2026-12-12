@@ -47,6 +47,16 @@ struct FakeClaude {
 
 #[tokio::main]
 async fn main() -> Result<(), FakeClaudeError> {
+    let probe_args: Vec<_> = std::env::args().skip(1).collect();
+    if probe_args == ["--version"] {
+        println!("2.1.296 (Claude Code)");
+        return Ok(());
+    }
+    if probe_args == ["auth", "status", "--json"] {
+        println!(r#"{{"loggedIn":true}}"#);
+        return Ok(());
+    }
+
     let token = std::env::var("BUTLER_TURN_TOKEN").unwrap_or_default();
     let args = parse_args(&token)?;
     let script_path = PathBuf::from(std::env::var("FAKE_CLAUDE_SCRIPT")?);
