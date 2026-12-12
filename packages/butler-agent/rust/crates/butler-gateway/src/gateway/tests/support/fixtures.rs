@@ -20,6 +20,7 @@ pub(super) fn message_result() -> MessageSendResult {
             id: "message-1".into(),
             chat_id: "general".into(),
             turn_id: Some("turn-1".into()),
+            model_ref: None,
             conversation_session_id: None,
             conversation_turn_id: None,
             conversation_message_id: None,

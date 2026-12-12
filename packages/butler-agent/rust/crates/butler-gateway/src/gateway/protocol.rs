@@ -244,6 +244,8 @@ pub struct MessageRecord {
     pub chat_id: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub turn_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub model_ref: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub conversation_session_id: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]

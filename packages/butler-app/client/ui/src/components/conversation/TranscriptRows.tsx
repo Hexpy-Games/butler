@@ -23,7 +23,7 @@ interface TranscriptRowsProps {
 
 /** Presentation rows share the transcript's virtual layout, without entering message history. */
 export function TranscriptRows({ list, layout, queue, request, anchored, enteringIds, liveActivity, activeChatId, requestIndex }: TranscriptRowsProps) {
-  const { visibleMessages, progressRows, turnState, turnStartedAt, turnId, liveMessageId, showTurnActivity, delegatedProgress,
+  const { visibleMessages, firstExternalUserMessageId, progressRows, turnState, turnStartedAt, turnId, liveMessageId, showTurnActivity, delegatedProgress,
     itemCount: messageItemCount, copiedMessageId, copyAssistantMessage, copyContextMenuText, assistantFooterMetaById, anchoredStewardProgress } = list;
   const { rowVirtualizer, topOffset } = layout;
   return rowVirtualizer.getVirtualItems().map((virtualRow) => {
@@ -67,6 +67,7 @@ export function TranscriptRows({ list, layout, queue, request, anchored, enterin
         stewardProgress={anchoredStewardProgress.get(message.id)}
         liveActivity={message.id === liveMessageId ? liveActivity : undefined}
         turnLiveBelow={showTurnActivity && !delegatedProgress && Boolean(turnId) && message.turn_id === turnId}
+        showExternalNotice={message.id === firstExternalUserMessageId}
       />
     );
   });

@@ -9,10 +9,11 @@ import {
   ContextMenuTrigger,
 } from "@/butler-ds";
 import { isGeneralChat } from "@/app/isGeneralChat";
-import { MessageRow } from "@/butler-ds";
+import { MessageRow, Stack } from "@/butler-ds";
 import { appCopy } from "@/app/copy.ts";
 import type { MessageRecord } from "@/app/types.ts";
 import { isAssistantFailureNoticeMessage } from "@/app/utils.ts";
+import { ExternalAgentNotice } from "./ExternalAgentNotice";
 import { MessageAvatar } from "./MessageAvatar";
 import { UserMessageFooter } from "./UserMessageFooter";
 import { isCompactionMessage, visibleSystemMessageText } from "@/app/system-event-message.ts";
@@ -24,6 +25,7 @@ interface VirtualMessageRowProps {
   rowVirtualizer: Virtualizer<HTMLDivElement, Element>;
   onCopyContextMenuText: (message: MessageRecord) => void;
   entering?: boolean | "delivered";
+  showExternalNotice?: boolean;
   children: ReactNode;
 }
 
@@ -34,6 +36,7 @@ export function VirtualMessageRow({
   rowVirtualizer,
   onCopyContextMenuText,
   entering = false,
+  showExternalNotice = false,
   children,
 }: VirtualMessageRowProps) {
   useAppLocale();
@@ -46,7 +49,18 @@ export function VirtualMessageRow({
           role={message.role}
           bubble={message.role === "assistant" && isGeneralChat(message.chat_id)}
           tone={messageTone(message)}
-          footer={message.role === "user" ? <UserMessageFooter message={message} /> : undefined}
+          footer={
+            message.role === "user" ? (
+              showExternalNotice ? (
+                <Stack gap="xs" cross="end">
+                  <UserMessageFooter message={message} />
+                  <ExternalAgentNotice />
+                </Stack>
+              ) : (
+                <UserMessageFooter message={message} />
+              )
+            ) : undefined
+          }
           compactionEvent={isCompactionEvent}
           entering={entering}
           avatar={

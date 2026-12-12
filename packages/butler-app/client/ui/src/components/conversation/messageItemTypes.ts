@@ -19,4 +19,5 @@ export interface MessageItemProps {
   onCopyContextMenuText: (message: MessageRecord) => void;
   rowVirtualizer: Virtualizer<HTMLDivElement, Element>;
   stewardProgress?: AnchoredStewardProgress;
+  showExternalNotice?: boolean;
 }

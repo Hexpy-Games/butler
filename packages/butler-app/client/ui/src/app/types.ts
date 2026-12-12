@@ -935,6 +935,7 @@ export interface MessageRecord {
   id: string;
   chat_id?: string;
   turn_id?: string;
+  model_ref?: string;
   role:
     | "user"
     | "assistant"

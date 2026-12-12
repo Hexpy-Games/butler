@@ -1,4 +1,5 @@
 import { useChatGptFailureAction } from "../chatgpt/useChatGptFailureAction";
+import { externalFailureAction, failureReason } from "./externalFailure";
 import { useAppLocale } from "@/app/copy.ts";
 import { AlertCircle, Button, ButtonContainer, Notice } from "@/butler-ds";
 import { appCopy } from "@/app/copy.ts";
@@ -23,10 +24,11 @@ export function FailureNotice({
   retryingTurnId: string | null;
 }) {
   useAppLocale();
-  const planAction = useChatGptFailureAction(message.safe_error_code);
+  const planAction =
+    useChatGptFailureAction(message.safe_error_code) ??
+    externalFailureAction(message.safe_error_code);
   const developerMode = useDeveloperMode();
-  const reason =
-    message.text.trim() || appCopy.conversation.failure.fallbackReason;
+  const reason = failureReason(message);
   const retrying = Boolean(
     message.turn_id && retryingTurnId === message.turn_id,
   );

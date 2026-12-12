@@ -1,3 +1,7 @@
+use std::collections::HashMap;
+
+use butler_turn::btcc::{ExternalCliProbeStatus, probe_external_cli};
+use futures_util::future::join_all;
 use serde_json::Value;
 
 pub(super) async fn apply_external_cli_availability(value: &mut Value) {
@@ -15,28 +19,32 @@ pub(super) async fn apply_external_cli_availability(value: &mut Value) {
     if providers.is_empty() {
         return;
     }
-    let ready = tokio::task::spawn_blocking(move || {
+    let statuses: HashMap<String, ExternalCliProbeStatus> = join_all(
         providers
             .into_iter()
-            .filter(|id| {
-                butler_turn::btcc::cli_binary(id)
-                    .and_then(|bin| butler_platform::launcher::find_executable(&bin))
-                    .is_some()
-            })
-            .collect::<Vec<_>>()
-    })
+            .map(|id| async move { (id.clone(), probe_external_cli(&id).await.status) }),
+    )
     .await
-    .unwrap_or_default();
+    .into_iter()
+    .collect();
     for list in lists {
         if let Some(models) = value.get_mut(list).and_then(Value::as_array_mut) {
             for model in models {
                 if model["external_cli"].as_bool() == Some(true) {
-                    let ok = model["provider_id"]
+                    let status = model["provider_id"]
                         .as_str()
-                        .is_some_and(|id| ready.iter().any(|found| found == id));
-                    model["availability"] = if ok { "ready" } else { "not_installed" }.into();
+                        .and_then(|id| statuses.get(id).copied());
+                    model["availability"] = availability_label(status).into();
                 }
             }
         }
+    }
+}
+
+fn availability_label(status: Option<ExternalCliProbeStatus>) -> &'static str {
+    match status {
+        Some(ExternalCliProbeStatus::Ready) => "ready",
+        Some(ExternalCliProbeStatus::SignedOut) => "sign_in_required",
+        _ => "not_installed",
     }
 }

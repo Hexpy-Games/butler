@@ -20,6 +20,7 @@ function MessageItemComponent({
   stewardProgress,
   liveActivity,
   turnLiveBelow,
+  showExternalNotice,
 }: MessageItemProps) {
   useAppLocale();
   const question = message.question_answer;
@@ -34,6 +35,7 @@ function MessageItemComponent({
       topOffset={topOffset}
       rowVirtualizer={rowVirtualizer}
       entering={entering}
+      showExternalNotice={showExternalNotice}
       onCopyContextMenuText={onCopyContextMenuText}
     >
       <MessageContent

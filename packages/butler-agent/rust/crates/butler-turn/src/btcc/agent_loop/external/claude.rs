@@ -136,16 +136,16 @@ impl ClaudeClient {
                     return Ok(PromptOutcome::Suspend(continuation));
                 }
                 LoopStep::Line(None) => {
-                    stream.discard(context.progress).await;
-                    self.fail_pending_builtins(
-                        context.progress,
-                        "Claude CLI closed stdout before returning a result.",
-                    )
-                    .await;
-                    return Err(propagated(BtccError::relayed(
-                        "external_agent_eof",
-                        "Claude CLI closed stdout before returning a result.",
-                    )));
+                    return self
+                        .finish_terminal(
+                            ClaudeTerminal::RuntimeFailure(
+                                "Claude CLI closed stdout before returning a result.".to_owned(),
+                            ),
+                            &stream,
+                            context.progress,
+                            context.cancellation,
+                        )
+                        .await;
                 }
                 LoopStep::Line(Some(raw)) => {
                     let Ok(parsed) = serde_json::from_str::<Value>(raw.trim()) else {

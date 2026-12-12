@@ -1,4 +1,5 @@
 import { useAppLocale } from "@/app/copy.ts";
+import { useButlerStore } from "@/app/store.ts";
 import { useMemo } from "react";
 import { useMessageCopy } from "./useMessageCopy";
 import { useLiveMessageId } from "./useLiveMessageId";
@@ -31,6 +32,24 @@ export function useMessageList(
     () => collapseAssistantAttempts(messages),
     [messages],
   );
+  const modelCatalog = useButlerStore((store) => store.modelCatalog);
+  const firstExternalUserMessageId = useMemo(() => {
+    const externalRefs = new Set<string>();
+    for (const model of modelCatalog.registered_models ?? []) {
+      if (model.external_cli) externalRefs.add(model.model_ref);
+    }
+    for (const model of modelCatalog.models ?? []) {
+      if (model.external_cli) externalRefs.add(model.model_ref);
+    }
+    if (externalRefs.size === 0) return null;
+    return (
+      visibleMessages.find(
+        (message) =>
+          message.role === "user" &&
+          Boolean(message.model_ref && externalRefs.has(message.model_ref)),
+      )?.id ?? null
+    );
+  }, [modelCatalog, visibleMessages]);
 
   const locale = useAppLocale();
   const assistantFooterMetaById = useMemo(
@@ -84,6 +103,7 @@ export function useMessageList(
 
   return {
     visibleMessages,
+    firstExternalUserMessageId,
     assistantFooterMetaById,
     workers,
     activeTurn,

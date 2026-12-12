@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { useMemo, useState } from "react";
+import { useMemo } from "react";
 import {
   ADAPTIVE_MEDIA,
   FilteredSelectPopover,
@@ -7,43 +7,22 @@ import {
   useMediaMatch,
 } from "@/butler-ds";
 import { appCopy, useAppLocale } from "@/app/copy.ts";
+import { useButlerStore } from "@/app/store.ts";
 import type { AppModelSummary } from "@/app/types.ts";
-import { modelDisplayName, tokenWindowLabel } from "@/app/utils.ts";
+import {
+  externalTokenWindowLabel,
+  modelDisplayName,
+  tokenWindowLabel,
+} from "@/app/utils.ts";
+import { useComposerStore } from "./composerStore";
+import {
+  buildModelSources,
+  hasReadyExternalModel,
+  useModelOptionsFilter,
+  type ModelOptionsFilter,
+} from "./modelOptionsHelpers";
 
-interface ModelSourceGroup {
-  id: string;
-  label: string;
-  models: AppModelSummary[];
-}
-
-function buildModelSources(
-  models: readonly AppModelSummary[],
-  mySubscriptionsLabel: string,
-): ModelSourceGroup[] {
-  const regular: AppModelSummary[] = [];
-  const external: AppModelSummary[] = [];
-  for (const item of models) {
-    (item.external_cli ? external : regular).push(item);
-  }
-  const byProvider = new Map<string, ModelSourceGroup>();
-  for (const item of regular) {
-    const existing = byProvider.get(item.provider_id);
-    if (existing) {
-      existing.models.push(item);
-    } else {
-      byProvider.set(item.provider_id, {
-        id: item.provider_id,
-        label: item.provider_label,
-        models: [item],
-      });
-    }
-  }
-  const list = [...byProvider.values()];
-  if (external.length > 0) {
-    list.push({ id: "my-subscriptions", label: mySubscriptionsLabel, models: external });
-  }
-  return list;
-}
+export { useModelOptionsFilter, type ModelOptionsFilter };
 
 /**
  * The composer's model choices with search and provider filters. `footer`
@@ -68,7 +47,16 @@ export function ModelOptions({
   const { searchValue, setSearchValue, providerFilter, setProviderFilter } = filter ?? local;
   const mySubscriptionsLabel = appCopy.composer.mySubscriptions;
   const subscriptionLimitedLabel = appCopy.composer.subscriptionLimited;
+  const connectExternalLabel = appCopy.composer.connectExternal;
   const compact = useMediaMatch(ADAPTIVE_MEDIA.compact);
+  const modelCatalog = useButlerStore((store) => store.modelCatalog);
+  const openSettings = useButlerStore((store) => store.openSettings);
+  const setModelMenuOpen = useComposerStore((store) => store.setModelMenuOpen);
+
+  const hasReadyExternal = useMemo(
+    () => hasReadyExternalModel(modelCatalog, models),
+    [modelCatalog, models],
+  );
 
   const sources = useMemo(
     () => buildModelSources(models, mySubscriptionsLabel),
@@ -90,7 +78,9 @@ export function ModelOptions({
         .map((item) => ({
           id: item.model_ref,
           label: modelDisplayName(item),
-          description: tokenWindowLabel(item.context_window_tokens),
+          description: item.external_cli
+            ? externalTokenWindowLabel(item.context_window_tokens)
+            : tokenWindowLabel(item.context_window_tokens),
           tooltipLabel: item.external_cli && !compact ? subscriptionLimitedLabel : undefined,
           selected: item.model_ref === value,
           onSelect: () => onSelect(item),
@@ -102,6 +92,25 @@ export function ModelOptions({
       };
     });
   }, [compact, onSelect, providerFilter, searchValue, sources, subscriptionLimitedLabel, value]);
+
+  const groups = useMemo(() => {
+    if (hasReadyExternal || searchValue.trim() || providerFilter !== "all") return modelGroups;
+    return [
+      ...modelGroups,
+      {
+        id: "connect-external",
+        title: mySubscriptionsLabel,
+        items: [{
+          id: "connect-external",
+          label: connectExternalLabel,
+          onSelect: () => {
+            setModelMenuOpen(false);
+            void openSettings("models");
+          },
+        }],
+      },
+    ];
+  }, [connectExternalLabel, hasReadyExternal, modelGroups, mySubscriptionsLabel, openSettings, providerFilter, searchValue, setModelMenuOpen]);
 
   return (
     <FilteredSelectPopover
@@ -118,23 +127,9 @@ export function ModelOptions({
       onFilterChange={setProviderFilter}
       onSearchChange={setSearchValue}
       emptyLabel={appCopy.composer.noModels}
-      groups={modelGroups}
+      groups={groups}
       footerTitle={footer?.title}
       footerOptions={footer?.options}
     />
   );
-}
-
-export interface ModelOptionsFilter {
-  searchValue: string;
-  setSearchValue: (value: string) => void;
-  providerFilter: string;
-  setProviderFilter: (id: string) => void;
-}
-
-/** The search text and provider filter of a model list. */
-export function useModelOptionsFilter(): ModelOptionsFilter {
-  const [searchValue, setSearchValue] = useState("");
-  const [providerFilter, setProviderFilter] = useState("all");
-  return { searchValue, setSearchValue, providerFilter, setProviderFilter };
 }

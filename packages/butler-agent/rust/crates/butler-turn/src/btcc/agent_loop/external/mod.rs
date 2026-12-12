@@ -2,15 +2,21 @@
 //! with Butler's per-turn MCP and PreToolUse hook endpoints.
 
 mod acp;
+mod acp_launch;
 mod claude;
 mod claude_launch;
 mod claude_tools;
+mod cli_status;
 mod dialect;
 mod handler;
 mod registry;
 mod resume;
 mod shared;
 
+pub use cli_status::{
+    ExternalCliProbe, ExternalCliProbeStatus, external_cli_label, external_cli_min_version,
+    probe_external_cli,
+};
 pub use dialect::cli_binary;
 pub use registry::{
     ExternalClassifyOutcome, ExternalToolDescriptor, ExternalTurnError, ExternalTurnRegistry,
@@ -189,7 +195,7 @@ impl ExternalAgentLoop {
             },
         };
         let Some(outcome) = run.dialect.run(launch, &mut context).await? else {
-            return finish_runtime_failure(
+            return finish_external_failure(
                 input,
                 state,
                 "external_agent_not_found",
@@ -203,10 +209,25 @@ impl ExternalAgentLoop {
                 finish(input, state, Ending::AwaitAuthority(continuation)).await
             }
             PromptOutcome::RuntimeFailure(message) => {
-                finish_runtime_failure(input, state, "external_agent_failed", message.trim()).await
+                finish_external_failure(input, state, "external_agent_failed", message.trim()).await
             }
         }
     }
+}
+
+async fn finish_external_failure(
+    input: &Invocation<'_>,
+    state: &mut State,
+    code: &str,
+    message: &str,
+) -> Result<AgentLoopResult, AgentLoopError> {
+    let provider = &input.turn.model_selection.provider;
+    if probe_external_cli(provider).await.status == ExternalCliProbeStatus::SignedOut {
+        let label = external_cli_label(provider).unwrap_or(provider);
+        return finish_runtime_failure(input, state, "external_agent_sign_in_required", label)
+            .await;
+    }
+    finish_runtime_failure(input, state, code, message).await
 }
 
 async fn finish_runtime_failure(

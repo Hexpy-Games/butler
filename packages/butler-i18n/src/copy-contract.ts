@@ -361,6 +361,15 @@ interface ConversationCopy {
     retryCurrent: string;
     retrying: string;
     fallbackReason: string;
+    externalSignInRequired: (name: string) => string;
+    openSettings: string;
+    interrupted: string;
+  };
+  externalNotice: {
+    text: string;
+    more: string;
+    heading: string;
+    items: readonly string[];
   };
 }
 
@@ -1301,6 +1310,8 @@ export interface AppCopy {
     mySubscriptions: string;
     subscriptionLimited: string;
     externalModel: (name: string) => string;
+    connectExternal: string;
+    externalContext: (tokens: string) => string;
     noModels: string;
     modelLoading: string;
     modelNone: string;
@@ -2389,6 +2400,11 @@ export interface AppCopy {
       cancel: string;
       retry: string;
       version: (version: string) => string;
+      installGuide: string;
+      recheck: string;
+      minVersion: (version: string) => string;
+      openSignIn: string;
+      copyUrl: string;
     };
     connections: {
       add: string;
