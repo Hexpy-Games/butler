@@ -21,6 +21,8 @@ pub(crate) fn check(root: &Path, sources: &[PathBuf]) -> Result<bool, String> {
         .flatten()
         .flat_map(|model| [model["model_id"].as_str(), model["model_ref"].as_str()])
         .flatten()
+        // A bare word id (a CLI alias such as opus) is caught through its model_ref.
+        .filter(|id| !id.chars().all(|ch| ch.is_ascii_lowercase()))
         .map(str::to_owned)
         .collect::<HashSet<_>>();
     let mut failed = false;
