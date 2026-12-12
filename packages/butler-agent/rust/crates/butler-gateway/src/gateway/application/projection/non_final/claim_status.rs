@@ -91,7 +91,7 @@ fn confirmed_owner_stop(
     if text(metadata.get("kind")).as_deref() != Some("turn_cancelled")
         || !matches!(
             text(metadata.get("outcome")).as_deref(),
-            Some("cancelled" | "already_cancelled" | "already_delivered" | "already_finalizing")
+            Some("cancelled" | "already_cancelled" | "already_delivered")
         )
     {
         return Ok(false);

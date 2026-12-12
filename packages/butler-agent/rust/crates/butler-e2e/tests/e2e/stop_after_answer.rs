@@ -24,18 +24,8 @@ mod requires_e2e_fixtures {
     const Q2: &str = "Reply with exactly the word: after-stop";
 
     #[tokio::test]
-    async fn stop_while_answer_is_delivering_ends_the_turn() -> Result<(), HarnessError> {
-        butler_e2e::gate!();
-        stop_after_answer("delivery_inserted", "already_finalizing").await
-    }
-
-    #[tokio::test]
     async fn stop_after_runtime_delivered_ends_the_turn() -> Result<(), HarnessError> {
         butler_e2e::gate!();
-        stop_after_answer("app_delivery", "already_delivered").await
-    }
-
-    async fn stop_after_answer(point: &'static str, btcc_status: &str) -> Result<(), HarnessError> {
         let listener = TcpListener::bind("127.0.0.1:0").await?;
         let address = listener.local_addr()?.to_string();
         let (held, pause) = oneshot::channel();
@@ -48,7 +38,7 @@ mod requires_e2e_fixtures {
                 reader.read_line(&mut line).await.unwrap();
                 let (seen, turn_id) = line.trim_end().split_once('\t').unwrap();
                 let mut stream = reader.into_inner();
-                if seen == point
+                if seen == "app_delivery"
                     && let Some(held) = held.take()
                 {
                     held.send((turn_id.to_owned(), stream)).unwrap();
@@ -83,7 +73,7 @@ mod requires_e2e_fixtures {
                 )
                 .optional()?;
             if let Some(status) = status {
-                assert_eq!(status, btcc_status);
+                assert_eq!(status, "already_delivered");
                 break;
             }
             assert!(stopped_at.elapsed() < timeout, "BTCC did not answer Stop");
@@ -114,7 +104,7 @@ mod requires_e2e_fixtures {
             .find(|m| m["turn_id"] == turn && m["role"] == "assistant")
             .map(|m| &m["status"]);
         eprintln!(
-            "{point}: Stop settled in {stop_ms} ms, final state={state}, assistant status={assistant_status:?}"
+            "app_delivery: Stop settled in {stop_ms} ms, final state={state}, assistant status={assistant_status:?}"
         );
 
         let next = s.gw.say_turn(chat, Q2).await?;

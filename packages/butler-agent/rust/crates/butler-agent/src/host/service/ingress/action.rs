@@ -38,6 +38,10 @@ pub(super) fn actions(
         .and_then(|control| control.get("kind"))
         .and_then(Value::as_str)
         == Some("cancel_turn");
+    // BTCC is still delivering the committed reply, whose own final ends the turn.
+    if cancelling && matches!(outcome.result, TurnOutcomeKind::AlreadyFinalizing { .. }) {
+        return Ok(projected);
+    }
     // A Stop that BTCC answered for good always reports the cancellation.
     let confirmed_stop = cancelling
         && matches!(
@@ -45,7 +49,6 @@ pub(super) fn actions(
             TurnOutcomeKind::Cancelled { .. }
                 | TurnOutcomeKind::AlreadyCancelled { .. }
                 | TurnOutcomeKind::AlreadyDelivered(_)
-                | TurnOutcomeKind::AlreadyFinalizing { .. }
         );
 
     let terminal = if cancelling {

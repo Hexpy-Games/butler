@@ -30,11 +30,11 @@ pub(super) fn retains_approval_claim(db: &Connection, turn_id: &str) -> Authorit
     .map(|row| row.is_some())
     .map_err(sql)
 }
-/// Whether BTCC answered the Stop for good, so no cancellable work remains.
+/// Whether BTCC cancelled the turn, stopped it before admission, or had already delivered it.
 pub(super) fn stop_confirmed(db: &Connection, turn_id: &str) -> AuthorityResult<bool> {
     db.query_row(
         "SELECT 1 FROM btcc_stop_requests WHERE turn_id=?1 \
-         AND status IN ('cancelled','already_cancelled','cancelled_before_admission','already_delivered','already_finalizing')",
+         AND status IN ('cancelled','already_cancelled','cancelled_before_admission','already_delivered')",
         [turn_id],
         |_| Ok(()),
     )
