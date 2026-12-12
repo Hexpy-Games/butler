@@ -2,13 +2,13 @@ import { sessionDisplayTitle } from "@/app/sessionTitle.ts";
 import { useState, type ReactNode } from "react";
 import { appCopy } from "@/app/copy.ts";
 import {
-  CardListItem, Clickable, Globe2, IconButton, McpServer, PencilLine, ShieldCheck, Stack,
+  CardListItem, Clickable, FileText, Globe2, IconButton, McpServer, PencilLine, ShieldCheck, Stack,
   Tag, Terminal, Tooltip, Trash2, Typo,
 } from "@/butler-ds";
 import type { GrantedRow, GrantKind } from "./grantRows";
 
 const ICONS: Record<GrantKind, ReactNode> = {
-  command: <Terminal />, fileWrite: <PencilLine />, network: <Globe2 />, tool: <McpServer />, other: <ShieldCheck />,
+  command: <Terminal />, fileRead: <FileText />, fileWrite: <PencilLine />, network: <Globe2 />, tool: <McpServer />, other: <ShieldCheck />,
 };
 
 function where(row: GrantedRow): string {

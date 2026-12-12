@@ -17,6 +17,7 @@ export function ApprovalCard({ card, count, sessionId, reload }: {
   const inFlight = useRef(false);
   const view = approvalRequestView(card, copy, copy.guided.tools, locale);
   const site = card.approval?.operation?.allow_site;
+  const proposal = card.approval?.operation?.tool === "propose_permission_rule";
   const scope = site ? "site" : card.scope && card.approval?.operation?.allow_conversation !== false ? "conversation" : undefined;
   const decide = async (action: "allow" | "deny", scope: "once" | "conversation" | "site" | "always" = "once") => {
     if (!client || inFlight.current) return;
@@ -31,7 +32,7 @@ export function ApprovalCard({ card, count, sessionId, reload }: {
       reload();
     } catch { setFailed(true); inFlight.current = false; setPending(undefined); }
   };
-  const allow = <Button label={site ? labels.allowInChat : labels.allowOnce} onPress={() => void decide("allow")}
+  const allow = <Button label={proposal ? labels.addRule : site ? labels.allowInChat : labels.allowOnce} onPress={() => void decide("allow")}
     disabled={!!pending} loading={pending === "once"} />;
   const deny = <Button label={labels.deny} variant="secondary" onPress={() => void decide("deny")}
     disabled={!!pending} loading={pending === "deny"} />;
