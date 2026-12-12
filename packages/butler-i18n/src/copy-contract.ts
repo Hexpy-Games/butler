@@ -171,7 +171,7 @@ type CountFormatter = (count: number) => string;
  * (#235). `workspace` is the workspace label; `null` reads as "this workspace".
  */
 export interface ApprovalRequestCopy {
-  proposeRule: { title: string; effect: Record<"allow" | "deny", Record<"conversation" | "always", string>>; folder: string };
+  proposeRule: { title: string; effect: Record<"allow" | "deny", Record<"conversation" | "always", string>>; folder: string; access: Record<"read" | "write" | "command", string>; ask: string; askEnds: string; line: (kind: string, rule: string) => string };
   browserMode: { signed_out: string; signed_in: string };
   signInStep: (reason: string) => string;
   /** The sign-in hand-off card: a step only the user can do in the tab; nothing to allow. */
@@ -192,6 +192,7 @@ export interface ApprovalRequestCopy {
   webRequestDesc: string;
   taintReason: string;
   unsandboxedReason: string;
+  folderAskReason: string;
   scheduleMode: (mode: string) => string;
   scheduleSignin: (on: boolean) => string;
   schedulePayment: (on: boolean) => string;
@@ -1691,6 +1692,7 @@ export interface AppCopy {
       scope: Record<"conversation" | "project" | "always", string>;
       conversations: (count: number) => string; cwd: (path: string) => string;
       revoke: string; revokeAlwaysTitle: string; revokeAlwaysMessage: string; revoked: string;
+      ask: string; revokeAsk: string; revokeAskTitle: string; revokeAskMessage: string; revokedAsk: string;
       search: string; filter: string; filterAll: string; empty: string; noMatch: string;
       targetUnknown: string; deletedChat: string; loadFailed: string; revokeFailed: string;
     };

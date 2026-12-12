@@ -2,6 +2,7 @@ import type { GrantKind, GrantRecord, GrantRef, GrantScope } from "./types";
 export type { GrantKind, GrantRecord, GrantRef, GrantScope } from "./types";
 export interface GrantedRow {
   key: string; kind: GrantKind; target: string; cwd: string | null; scope: GrantScope;
+  effect: "allow" | "deny" | "ask";
   places: Map<string, string | null>; project: string | null; createdAt: string; refs: GrantRef[];
 }
 
@@ -18,9 +19,10 @@ export function groupGrants(records: readonly GrantRecord[]): GrantedRow[] {
   const rows = new Map<string, GrantedRow>();
   for (const record of records) {
     const kind = grantKind(record.capability);
-    const key = JSON.stringify([kind, record.target, record.cwd, record.scope, record.project_id]);
+    const effect = record.effect ?? "allow";
+    const key = JSON.stringify([kind, effect, record.target, record.cwd, record.scope, record.project_id]);
     const row: GrantedRow = rows.get(key) ?? {
-      key, kind, target: record.target, cwd: record.cwd, scope: record.scope,
+      key, kind, effect, target: record.target, cwd: record.cwd, scope: record.scope,
       places: new Map(), project: record.project_name, createdAt: record.created_at, refs: [],
     };
     row.places.set(record.session_id, record.session_title);

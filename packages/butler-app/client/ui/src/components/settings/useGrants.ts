@@ -42,8 +42,9 @@ export function useGrants() {
   async function revoke(row: GrantedRow) {
     if (revoking.current.has(row.key)) return;
     const copy = appCopy.settings.grants;
-    if (row.scope === "always" && !await confirmAction(copy.revokeAlwaysMessage, {
-      title: copy.revokeAlwaysTitle, confirmLabel: copy.revoke, destructive: true,
+    if (row.scope === "always" && !await confirmAction(row.effect === "ask" ? copy.revokeAskMessage : copy.revokeAlwaysMessage, {
+      title: row.effect === "ask" ? copy.revokeAskTitle : copy.revokeAlwaysTitle,
+      confirmLabel: row.effect === "ask" ? copy.revokeAsk : copy.revoke, destructive: true,
       details: [{ label: copy.kind[row.kind], text: row.target || copy.targetUnknown }],
     })) return;
     revoking.current.add(row.key);
@@ -56,7 +57,7 @@ export function useGrants() {
       }
       revision.current++;
       if (mounted.current) setRows(current => current.filter(item => item.key !== row.key));
-      notifyStatus(copy.revoked, { tone: "ok" });
+      notifyStatus(row.effect === "ask" ? copy.revokedAsk : copy.revoked, { tone: "ok" });
       await reload(true);
     } catch {
       notifyStatus(copy.revokeFailed, { tone: "error" });

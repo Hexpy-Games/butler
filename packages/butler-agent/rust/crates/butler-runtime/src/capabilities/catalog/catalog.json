@@ -820,7 +820,7 @@
       "definition": {
         "type": "function",
         "name": "propose_permission_rule",
-        "description": "Ask the user to add a standing permission rule when they say to stop asking (or always refuse) for some commands or a folder. Opens a card; nothing changes unless the user approves. Use the narrowest rule that matches what they said.",
+        "description": "Ask the user to add a standing permission rule when they say to stop asking, always refuse, or always ask for some commands or a folder. Opens a card; nothing changes unless the user approves. Use the narrowest rule that matches what they said.",
         "parameters": {
           "type": "object",
           "additionalProperties": false,
@@ -830,15 +830,17 @@
               "enum": [
                 "allow",
                 "deny"
-              ]
+              ],
+              "description": "command_prefix and folder only."
             },
             "kind": {
               "type": "string",
               "enum": [
                 "command_prefix",
-                "folder"
+                "folder",
+                "folder_access"
               ],
-              "description": "command_prefix: commands starting with these words. folder: a folder to work in without asking; allow and always only."
+              "description": "command_prefix: commands starting with these words. folder: a folder to work in without asking; allow and always only. folder_access: a rule per kind for one folder, set in access."
             },
             "pattern": {
               "type": "string",
@@ -851,15 +853,25 @@
               "enum": [
                 "conversation",
                 "always"
-              ]
+              ],
+              "description": "In folder_access, applies to allow entries; ask entries apply in every chat."
             },
             "reason": {
               "type": "string",
               "maxLength": 200
+            },
+            "access": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "read": {"type": "string", "enum": ["allow", "ask"]},
+                "write": {"type": "string", "enum": ["allow", "ask"]},
+                "command": {"type": "string", "enum": ["allow", "ask"]}
+              },
+              "description": "folder_access only. read: reading files with file tools and commands. write: creating and editing files. command: running commands. allow: no card for that kind in the folder. ask: always a card for that kind in the folder, in every access mode. The nearest folder's rule wins. Commands can read and change files, so asking for read or write also asks for command. Include only kinds the user named."
             }
           },
           "required": [
-            "effect",
             "kind",
             "pattern",
             "scope",
@@ -10746,7 +10758,7 @@
     "propose_permission_rule": {
       "type": "function",
       "name": "propose_permission_rule",
-      "description": "Ask the user to add a standing permission rule when they say to stop asking (or always refuse) for some commands or a folder. Opens a card; nothing changes unless the user approves. Use the narrowest rule that matches what they said.",
+      "description": "Ask the user to add a standing permission rule when they say to stop asking, always refuse, or always ask for some commands or a folder. Opens a card; nothing changes unless the user approves. Use the narrowest rule that matches what they said.",
       "parameters": {
         "type": "object",
         "additionalProperties": false,
@@ -10756,15 +10768,17 @@
             "enum": [
               "allow",
               "deny"
-            ]
+            ],
+            "description": "command_prefix and folder only."
           },
           "kind": {
             "type": "string",
             "enum": [
               "command_prefix",
-              "folder"
+              "folder",
+              "folder_access"
             ],
-            "description": "command_prefix: commands starting with these words. folder: a folder to work in without asking; allow and always only."
+            "description": "command_prefix: commands starting with these words. folder: a folder to work in without asking; allow and always only. folder_access: a rule per kind for one folder, set in access."
           },
           "pattern": {
             "type": "string",
@@ -10777,15 +10791,25 @@
             "enum": [
               "conversation",
               "always"
-            ]
+            ],
+            "description": "In folder_access, applies to allow entries; ask entries apply in every chat."
           },
           "reason": {
             "type": "string",
             "maxLength": 200
+          },
+          "access": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "read": {"type": "string", "enum": ["allow", "ask"]},
+              "write": {"type": "string", "enum": ["allow", "ask"]},
+              "command": {"type": "string", "enum": ["allow", "ask"]}
+            },
+            "description": "folder_access only. read: reading files with file tools and commands. write: creating and editing files. command: running commands. allow: no card for that kind in the folder. ask: always a card for that kind in the folder, in every access mode. The nearest folder's rule wins. Commands can read and change files, so asking for read or write also asks for command. Include only kinds the user named."
           }
         },
         "required": [
-          "effect",
           "kind",
           "pattern",
           "scope",

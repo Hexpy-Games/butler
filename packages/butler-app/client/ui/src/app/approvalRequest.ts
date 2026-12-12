@@ -3,7 +3,7 @@ import { appCopy } from "./copy.ts";
 import type { AppCopy } from "./copy.ts";
 import { approvalTargetsFromTransport, chatFolderShown, isAbsolutePath } from "./approvalTargets.ts";
 import { scheduleTiming } from "./scheduleLabels.ts";
-import type { AccessMode, ApprovalRisk, ApprovalSummary, AuthorityApprovalCard } from "./types.ts";
+import type { AccessMode, ApprovalRisk, ApprovalSummary, AuthorityApprovalCard, FolderAccess, PermissionRuleOperation } from "./types.ts";
 
 type ApprovalRequestCopy = AppCopy["interfaceTemplates"]["approvalRequest"];
 
@@ -45,6 +45,20 @@ const MAX_EXAMPLES = 3;
 /** Target kinds that say what a request without examples acts on. */
 const DETAIL_TARGET_KINDS: ReadonlySet<string> = new Set(["connector", "schedule", "other", "outside", "file"]);
 const RISKS: readonly string[] = ["low", "medium", "high"];
+
+const RULE_KEYS = ["read", "write", "command"] as const;
+
+function normalizePermissionRule(rule: unknown): PermissionRuleOperation | undefined {
+  if (!isRecord(rule) || (rule.scope !== "conversation" && rule.scope !== "always") || typeof rule.reason !== "string") return undefined;
+  if (rule.kind === "folder_access") {
+    const access = isRecord(rule.access) ? rule.access : {};
+    const entries = Object.entries(access);
+    return entries.length && entries.every(([key, value]) => (RULE_KEYS as readonly string[]).includes(key) && (value === "allow" || value === "ask"))
+      ? { kind: "folder_access", scope: rule.scope, reason: rule.reason, access: access as FolderAccess } : undefined;
+  }
+  return (rule.effect === "allow" || rule.effect === "deny") && (rule.kind === "command_prefix" || rule.kind === "folder")
+    ? { effect: rule.effect, kind: rule.kind, scope: rule.scope, reason: rule.reason } : undefined;
+}
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return Boolean(value) && typeof value === "object" && !Array.isArray(value);
@@ -119,7 +133,7 @@ function normalizeOperation(value: unknown): ApprovalSummary["operation"] {
   const rule_prefixes = Array.isArray(value.rule_prefixes)
     ? value.rule_prefixes.filter((prefix): prefix is string => typeof prefix === "string" && !!prefix)
     : [];
-  const rule = value.permission_rule;
+  const rule = normalizePermissionRule(value.permission_rule);
   return { tool: value.tool, access: value.access, targets,
     ...(rule_prefixes.length ? { rule_prefixes } : {}),
     ...(Array.isArray(value.read_folders) && value.read_folders.length
@@ -131,10 +145,7 @@ function normalizeOperation(value: unknown): ApprovalSummary["operation"] {
     ...(Array.isArray(value.command_folders) && value.command_folders.length
       && value.command_folders.every((folder): folder is string => typeof folder === "string")
       ? { command_folders: value.command_folders } : {}),
-    ...(isRecord(rule) && (rule.effect === "allow" || rule.effect === "deny")
-      && (rule.kind === "command_prefix" || rule.kind === "folder")
-      && (rule.scope === "conversation" || rule.scope === "always") && typeof rule.reason === "string"
-      ? { permission_rule: { effect: rule.effect, kind: rule.kind, scope: rule.scope, reason: rule.reason } } : {}),
+    ...(rule ? { permission_rule: rule } : {}),
     ...(normalizeImageOperation(value.image) ? { image: normalizeImageOperation(value.image) } : {}),
     ...(typeof value.browser_tab === "string" ? { browser_tab: value.browser_tab } : {}),
     ...(browser_steps ? { browser_steps } : {}),
@@ -171,15 +182,16 @@ export function approvalRequestView(
   const workspace = workspaceLabel(approval, copy);
   const operation = approval.operation;
   if (operation?.tool === "propose_permission_rule" && operation.permission_rule) {
-    const { effect, kind, scope, reason } = operation.permission_rule;
+    const rule = operation.permission_rule, p = copy.proposeRule, folder = { code: operation.targets[0] ?? "" };
+    const lines = rule.kind === "folder_access"
+      ? [folder,
+         ...RULE_KEYS.flatMap(key => rule.access[key]
+           ? [p.line(p.access[key], rule.access[key] === "ask" ? p.ask : p.effect.allow[rule.scope])] : []),
+         ...(Object.values(rule.access).includes("ask") ? [p.askEnds] : [])]
+      : [rule.kind === "folder" ? p.folder : p.effect[rule.effect][rule.scope], folder];
     return {
-      title: copy.proposeRule.title, risk: approval.risk ?? "medium", actionKind: "other",
-      details: [
-        ...(card.reason === "authority.taintReason" ? [copy.taintReason] : []),
-        kind === "folder" ? copy.proposeRule.folder : copy.proposeRule.effect[effect][scope],
-        { code: operation.targets[0] ?? "" },
-        reason,
-      ],
+      title: p.title, risk: approval.risk ?? "medium", actionKind: "other",
+      details: [...(card.reason === "authority.taintReason" ? [copy.taintReason] : []), ...lines, rule.reason],
     };
   }
   const ruleText = [
@@ -195,6 +207,7 @@ export function approvalRequestView(
       : sentence(actionKind, approval, workspace, copy),
     details: [...(card.reason === "authority.taintReason" ? [copy.taintReason] : []),
       ...(card.reason === "authority.unsandboxedReason" ? [copy.unsandboxedReason] : []),
+      ...(card.reason === "authority.folderAskReason" ? [copy.folderAskReason] : []),
       ...(actionKind === "web_request" ? [copy.webRequestDesc] : []),
       ...actionDetails(approval, actionKind, card, copy)],
     pathDetails: operation ? operationTargets(operation, copy) : [...(!COMMAND_KINDS.has(actionKind) ? approval.examples.filter(isAbsolutePath) : []),
