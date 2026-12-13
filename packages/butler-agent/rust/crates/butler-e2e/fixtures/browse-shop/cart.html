@@ -1,3 +1,3 @@
 <!doctype html><meta charset="utf-8"><title>Cart</title>
-<h1>Cart</h1><p id="item"></p><script>document.querySelector('#item').textContent=localStorage.getItem('cart')||'Empty cart';</script>
+<h1>Cart</h1><p id="item"></p><p id="price"></p><script>const item=localStorage.getItem('cart');document.querySelector('#item').textContent=item||'Empty cart';if(item)document.querySelector('#price').textContent='Price '+localStorage.getItem('cart_price');</script>
 <a href="checkout.html">Checkout</a>

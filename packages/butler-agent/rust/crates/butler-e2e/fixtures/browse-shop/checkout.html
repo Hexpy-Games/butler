@@ -1,4 +1,4 @@
 <!doctype html><meta charset="utf-8"><title>Checkout</title>
-<h1>Checkout</h1><p id="item"></p><script>document.querySelector('#item').textContent=localStorage.getItem('cart')||'Empty cart';</script>
+<h1>Checkout</h1><p id="item"></p><p id="price"></p><p id="total"></p><script>const item=localStorage.getItem('cart');document.querySelector('#item').textContent=item||'Empty cart';if(item){const price=localStorage.getItem('cart_price');document.querySelector('#price').textContent='Price '+price;document.querySelector('#total').textContent='Total '+price+' USD';}</script>
 <form method="post" onsubmit="event.preventDefault();localStorage.setItem('order','placed');document.querySelector('#result').textContent='Order placed';"><button type="submit">Place order</button></form><p id="result">Order not placed</p>
 <script>if(localStorage.getItem('order'))document.querySelector('#result').textContent='Order placed';</script>
