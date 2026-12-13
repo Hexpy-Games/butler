@@ -101,8 +101,8 @@ pub(super) fn invocation(
             ShellAccess::ReadOnly
         }
     };
-    // Data-folder reads follow ordinary file access; only credential roots
-    // and project secrets belong in the private-read exclusions.
+    // Sandboxed commands read only the allowlisted data folders; credential
+    // roots and project secrets stay in the private-read exclusions.
     let shell = if input.access == GuidedAccess::ProjectWrite {
         project_write_shell(input, cwd, &environment, secrets)
     } else if input.access == GuidedAccess::ContainedObservation {

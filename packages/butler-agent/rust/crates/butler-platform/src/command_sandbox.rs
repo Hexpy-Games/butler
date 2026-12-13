@@ -97,7 +97,7 @@ pub fn contained_reads_scoped() -> bool {
 }
 
 /// Whether [`project_write_shell`] can contain a mutating command to its
-/// project (writes inside the project only, no network).
+/// project (writes inside the project only; no network on Linux and Windows).
 pub fn project_write_available() -> bool {
     capabilities().project_write_available()
 }
@@ -193,8 +193,10 @@ pub fn project_write_limits() -> &'static str {
     if mount_tier_available() {
         return "This command ran contained to the project and allowed folders: no writes elsewhere, no network, and existing secrets are masked. New secret names are swept after the run. Metadata changes are blocked. If it needs more access, run it again with sandbox \"none\"; the user will be asked.";
     }
-    if cfg!(target_os = "linux") || cfg!(target_os = "macos") {
+    if cfg!(target_os = "linux") {
         "This command ran contained to the project folder: no writes elsewhere (including .git and existing secrets) and no network. Creating, deleting or renaming top-level project entries is also blocked. If it needs those, run it again with sandbox \"none\"; the user will be asked."
+    } else if cfg!(target_os = "macos") {
+        "This command ran contained to the project folder: no writes elsewhere (including .git and existing secrets). Creating, deleting or renaming top-level project entries is also blocked. If it needs those, run it again with sandbox \"none\"; the user will be asked."
     } else {
         "This command ran contained to the project folder: no writes elsewhere (including .git and existing secrets) and no network. New secret names are swept after the run. If it needs more access, run it again with sandbox \"none\"; the user will be asked."
     }
@@ -246,7 +248,7 @@ impl Eq for InvocationLease {}
 pub enum ShellAccess {
     /// Anything the user may do.
     Full,
-    /// Observe only: no file writes (other than `/dev/null`) and no network.
+    /// Observe only: no file writes (other than `/dev/null`); no network on Linux and Windows.
     ReadOnly,
 }
 

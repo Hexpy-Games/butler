@@ -33,7 +33,8 @@ pub enum GuidedAccess {
     ReadOnlyObservation,
     ContainedObservation,
     /// A mutation contained to the project folder (Auto access): writes only
-    /// inside the workspace root and command scratch folders, no network.
+    /// inside the workspace root and command scratch folders; no network on
+    /// Linux and Windows.
     ProjectWrite,
 }
 

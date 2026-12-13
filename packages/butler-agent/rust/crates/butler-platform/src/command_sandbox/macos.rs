@@ -19,6 +19,8 @@ pub(super) fn read_only_contained(
         "(allow file-write-data (literal \"/dev/null\"))",
     ]
     .join("\n");
+    // The data deny below follows this loop: `denied` paths inside a readable
+    // data folder are not protected by ordering (callers pass none today).
     for (action, roots) in [("deny", denied), ("allow", allowed)] {
         for root in roots {
             let real = crate::secure_fs::canonicalize(root).unwrap_or_else(|_| root.to_path_buf());

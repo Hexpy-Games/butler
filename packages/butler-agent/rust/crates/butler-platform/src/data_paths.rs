@@ -255,4 +255,4 @@ pub const COMMAND_READABLE: &[&str] = &[
     "project-ledger",
 ];
 /// Folders inside a readable folder that stay denied.
-pub const COMMAND_REDENIED: &[&str] = &[READER_STAGING];
+pub const COMMAND_REDENIED: &[&str] = &[READER_STAGING, "tmp/web-access-spool"];
