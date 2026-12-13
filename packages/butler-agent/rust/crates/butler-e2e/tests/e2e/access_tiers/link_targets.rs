@@ -31,7 +31,10 @@ async fn link_targets_ask_with_the_real_place_and_bind_it() -> Result<(), Harnes
     }
     std::fs::create_dir_all(home.join("secret"))?;
     std::fs::write(home.join("secret/s.txt"), "secret-marker")?;
-    directory_alias(&home.join("secret"), &home.join("notes-link"))?;
+    // Spelled inside a credential store, really ordinary: admission judges the
+    // real place it is respelled to, so the card offers that folder.
+    std::fs::create_dir_all(home.join(".ssh"))?;
+    directory_alias(&home.join("secret"), &home.join(".ssh").join("notes-link"))?;
     let mut s = setup.start().await?;
     let chat = crate::project_workspace::stub::bind_project(&mut s, &folder).await?;
     let project = folder.join("작업 Project");
@@ -71,7 +74,7 @@ async fn link_targets_ask_with_the_real_place_and_bind_it() -> Result<(), Harnes
             call(
                 "outside",
                 "read_file",
-                &json!({"requests":[{"path":home.join("notes-link").join("s.txt")}]}),
+                &json!({"requests":[{"path":home.join(".ssh").join("notes-link").join("s.txt")}]}),
             ),
             json!([canonicalize(home.join("secret"))?.join("s.txt")]),
         ),
@@ -79,6 +82,10 @@ async fn link_targets_ask_with_the_real_place_and_bind_it() -> Result<(), Harnes
     for (prompt, step, examples) in steps {
         let (id, card) = asked(&s, &chat, &script, prompt, step).await?;
         assert_eq!(card["examples"], examples, "{card}");
+        if prompt.starts_with("Read") {
+            let folder = canonicalize(home.join("secret"))?;
+            assert_eq!(card["operation"]["read_folders"], json!([folder]), "{card}");
+        }
         if prompt.starts_with("Make") {
             let target = &card["targets"][0];
             assert_eq!(target["kind"], "outside", "{card}");

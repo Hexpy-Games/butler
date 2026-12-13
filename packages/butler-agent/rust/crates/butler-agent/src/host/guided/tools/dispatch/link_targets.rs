@@ -29,8 +29,9 @@ fn path_arguments(call: &ModelRoundToolCall) -> Vec<String> {
     }
 }
 
-/// File observations retain their lexical spelling until attachment scope is
-/// classified. Other tools resolve links before admission.
+/// Other tools resolve links here, before admission. File observations
+/// respell their own paths before admission (`file_observation`), which keeps
+/// the model's spelling for the attachment rule.
 pub(super) async fn resolve(
     owner: &GuidedTools,
     call: &ModelRoundToolCall,
