@@ -24,10 +24,10 @@ async fn start_with_title(
     title_request: Option<String>,
 ) -> Result<(Scenario, String), HarnessError> {
     let mut cassette = Cassette::load("Q-02")?;
-    cassette.meta.model = "openai/gpt-6.1-sol".into();
+    cassette.meta.model = "openai/gpt-6.2-sol".into();
     cassette.meta.effort = Some("medium".into());
     for exchange in &mut cassette.exchanges {
-        exchange.request.key.model = "gpt-6.1-sol".into();
+        exchange.request.key.model = "gpt-6.2-sol".into();
         exchange.request.key.effort = Some("medium".into());
     }
     let prompt = cassette.exchanges[0].request.key.user_request.clone();
@@ -130,7 +130,7 @@ async fn title_01_first_exchange_replaces_provisional_title() -> Result<(), Harn
     let requests = s.provider()?.requests();
     let titles: Vec<_> = requests.iter().filter(|r| is_title_request(r)).collect();
     assert_eq!(titles.len(), 1);
-    assert_eq!(titles[0]["model"], "gpt-6.1-sol");
+    assert_eq!(titles[0]["model"], "gpt-6.2-sol");
     assert_eq!(titles[0]["reasoning"]["effort"], "low");
     let (_, turn) = s.turn(&chat, &prompt).await?;
     assert_eq!(turn["state"], "delivered");

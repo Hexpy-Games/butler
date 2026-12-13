@@ -16,7 +16,7 @@ use serde_json::{Value, json};
 async fn fresh_connected_provider_without_model_uses_routine_on_wire() -> Result<(), HarnessError> {
     butler_e2e::gate!();
     let mut cassette = Cassette::load("Q-02")?;
-    let model = "openai/gpt-6.1-sol";
+    let model = "openai/gpt-6.2-sol";
     cassette.meta.model = model.into();
     cassette.meta.effort = Some("medium".into());
     for exchange in &mut cassette.exchanges {
@@ -45,7 +45,7 @@ async fn fresh_connected_provider_without_model_uses_routine_on_wire() -> Result
     assert!(
         s.agent
             .logs()
-            .contains("[native-butler] ready model=openai/gpt-6.1-sol provider=openai")
+            .contains("[native-butler] ready model=openai/gpt-6.2-sol provider=openai")
     );
     s.gw.patch("/settings", json!({"access_mode":"full_access"}))
         .await?;
@@ -54,7 +54,7 @@ async fn fresh_connected_provider_without_model_uses_routine_on_wire() -> Result
     let requests = s.provider()?.requests();
     assert_ne!(requests, [] as [serde_json::Value; 0]);
     assert!(
-        requests.iter().all(|r| r["model"] == "gpt-6.1-sol"),
+        requests.iter().all(|r| r["model"] == "gpt-6.2-sol"),
         "{requests:?}"
     );
     let status = s.agent.cli(&["model", "status", "--json"])?.json()?;
@@ -64,7 +64,7 @@ async fn fresh_connected_provider_without_model_uses_routine_on_wire() -> Result
     assert!(
         s.agent
             .logs()
-            .contains("[native-butler] ready model=openai/gpt-6.1-sol provider=openai")
+            .contains("[native-butler] ready model=openai/gpt-6.2-sol provider=openai")
     );
     s.finish().await
 }

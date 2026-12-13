@@ -138,15 +138,15 @@ fn subscription_plans_bill_api_keys_against_quota() {
 fn confirmed_routine_presets_and_openai_sol_metadata_are_pinned() {
     let catalog = catalog();
     for (provider, model, effort) in [
-        ("openai", "openai/gpt-6.1-sol", ReasoningEffort::Medium),
+        ("openai", "openai/gpt-6.2-sol", ReasoningEffort::Medium),
         (
             "anthropic",
-            "anthropic/claude-sonnet-5",
+            "anthropic/claude-sonnet-5-5",
             ReasoningEffort::Medium,
         ),
         ("google", "google/gemini-3.8-flash", ReasoningEffort::Medium),
         ("zai", "zai/glm-5.3", ReasoningEffort::High),
-        ("zai-api", "zai-api/glm-5", ReasoningEffort::High),
+        ("zai-api", "zai-api/glm-5.3", ReasoningEffort::High),
     ] {
         let preset = catalog.routine_preset(provider).unwrap();
         assert_eq!((preset.model.as_str(), preset.effort), (model, effort));
@@ -225,10 +225,10 @@ fn confirmed_routine_presets_and_openai_sol_metadata_are_pinned() {
         .models
         .iter()
         .find(|m| m.provider_id == "google" && m.status == "latest");
-    let argon = latest.unwrap();
-    assert_eq!(argon.model_ref, "google/gemini-4-argon");
-    assert_eq!(argon.context_window_tokens, Some(1_048_576.0));
-    assert_eq!(argon.max_output_tokens, Some(65_536.0));
+    let latest = latest.unwrap();
+    assert_eq!(latest.model_ref, "google/gemini-4-carbon");
+    assert_eq!(latest.context_window_tokens, Some(1_048_576.0));
+    assert_eq!(latest.max_output_tokens, Some(65_536.0));
     assert_eq!(find("google/gemini-3.8-flash").status, "recommended");
     for id in ["google/gemini-3.7-flash", "google/gemini-3.5-flash"] {
         let model = find(id);
@@ -402,9 +402,9 @@ fn pricing_picks_the_prompt_band_day_and_cache_rates() {
         flash.prices_at(1, "2027-01-01").unwrap().input_per_mtok_usd,
         1.5
     );
-    let argon = catalog.pricing("google/gemini-4-argon").unwrap();
+    let carbon = catalog.pricing("google/gemini-4-carbon").unwrap();
     let rates = |day: &str| {
-        let p = argon.prices_at(1_048_576, day).unwrap();
+        let p = carbon.prices_at(1_048_576, day).unwrap();
         (
             p.input_per_mtok_usd,
             p.cached_input_per_mtok_usd,
@@ -414,9 +414,6 @@ fn pricing_picks_the_prompt_band_day_and_cache_rates() {
     };
     assert_eq!(rates("2026-11-30"), (2.0, Some(0.1), None, 10.0));
     assert_eq!(rates("2026-12-01"), (4.0, Some(0.2), None, 20.0));
-    let promo = catalog.pricing("openai/gpt-5.6-sol").unwrap();
-    assert!(promo.prices_at(1, "2026-11-21").is_some());
-    assert!(promo.prices_at(1, "2026-11-22").is_none());
     assert!(
         catalog
             .pricing("zai/glm-5.3")
