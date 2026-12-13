@@ -76,6 +76,7 @@ pub(super) fn store_error(error: butler_platform::store_update::StoreUpdateError
             UpdateError::caused(UpdateCode::UpdateStoreUnavailable, "not silent")
         }
         butler_platform::store_update::StoreUpdateError::Failed(text) => {
+            tracing::warn!(error = %text, "Microsoft Store update call failed");
             UpdateError::caused(UpdateCode::UpdateStoreUnavailable, text)
         }
     }

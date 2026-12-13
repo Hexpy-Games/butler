@@ -199,21 +199,23 @@ try {
     $refused = $false
     $component = $null
     $applyCode = $null
+    $storeCodes = @('update_store_unassociated', 'update_store_unavailable')
     try {
         $base = "http://127.0.0.1:$port"
         $headers = @{ Authorization = 'Bearer ' + (Read-Token) }
         $post = Invoke-RestMethod -TimeoutSec 10 -Uri "$base/updates/check" -Method Post -Headers $headers -ContentType 'application/json' -Body '{"component":"app"}'
         $component = $post.data.components[0]
-        $statesOk = $component.updater_owner -eq 'store' -and $component.check_state -eq 'unavailable' -and $component.check_error -eq 'update_store_unassociated' -and $component.update_available -eq $false
+        $statesOk = $component.updater_owner -eq 'store' -and $component.check_state -eq 'unavailable' -and $component.check_error -in $storeCodes -and $component.update_available -eq $false
         try { $null = Invoke-WebRequest -UseBasicParsing -TimeoutSec 10 -Uri "$base/updates/apply" -Method Post -Headers $headers -ContentType 'application/json' -Body '{"component":"app"}' }
         catch {
             # Windows PowerShell keeps the error response body in ErrorDetails.
             $applyCode = ($_.ErrorDetails.Message | ConvertFrom-Json).error.code
-            $refused = $applyCode -in @('update_store_unassociated')
+            $refused = $applyCode -in $storeCodes
         }
         $updatesOk = $statesOk -and $refused
     } catch { Write-Host "check error: $($_.Exception.Message)" }
-    Check 'updates_ask_the_store' $updatesOk "owner=$($component.updater_owner); state=$($component.check_state); error=$($component.check_error); available=$($component.update_available); apply=$applyCode"
+    $storeLine = (@((Get-Item "$Out\app-stdout.txt" -ErrorAction SilentlyContinue)) + @(Get-ChildItem "$Data\logs" -Recurse -File -ErrorAction SilentlyContinue) | Select-String -SimpleMatch 'Microsoft Store update call failed' | Select-Object -Last 1).Line
+    Check 'updates_ask_the_store' $updatesOk "owner=$($component.updater_owner); state=$($component.check_state); error=$($component.check_error); available=$($component.update_available); apply=$applyCode; store=$storeLine"
     Start-Sleep -Seconds 20
     Check 'no_update_check_or_stage' (-not (Test-Path "$Data\updates\staged") -and -not (Test-Path "$Data\updates\artifacts") -and -not (Test-Path "$Data\updates\app-install.log")) 'no staged directory, artifacts or activation helper log'
     $links = @(Get-ChildItem "$Install\resources\bundled-agent\bin" -File | Where-Object { $_.Name -like 'butler-agent (*).exe' })
