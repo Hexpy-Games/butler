@@ -14,7 +14,7 @@ import { HARNESS_MESSAGES, HARNESS_MODEL_CATALOG, HARNESS_NAVIGATION, HARNESS_SS
 import { EMPTY_SETTINGS } from "../../packages/butler-app/client/ui/src/app/constants.ts";
 import { appCopy, setAppCopyLanguage } from "../../packages/butler-app/client/ui/src/app/copy.ts";
 import type { SessionView } from "../../packages/butler-app/client/ui/src/app/types.ts";
-import type { GrantRecord } from "../../packages/butler-app/client/ui/src/components/settings/grantRows.ts";
+import type { GrantRecord } from "../../packages/butler-protocol/src/permission-grants.ts";
 import { drawsSubstitutes } from "../support/exact-glyphs.ts";
 import { launchSmokeBrowser } from "../support/smoke-browser.ts";
 

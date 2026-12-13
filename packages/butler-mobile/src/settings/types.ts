@@ -258,18 +258,6 @@ export interface SessionSummary {
 export interface ArchiveListView { projects: ProjectSummary[]; sessions: SessionSummary[]; pagination: PaginationView }
 export interface AppInfoView { name: string; version: string; repository_url: string; protocol_version: string }
 
-// Desktop: components/settings/grantRows.ts.
-export type GrantScope = "conversation" | "project" | "always";
-export type GrantKind = "command" | "fileRead" | "fileWrite" | "network" | "tool" | "other";
-export interface GrantRef { grant_ref: string; session_id: string }
-export interface GrantRecord extends GrantRef {
-  effect?: "allow" | "deny" | "ask";
-  capability: string; target: string; cwd: string | null; scope: GrantScope;
-  session_title: string | null; project_id: string | null; project_name: string | null;
-  workspace_path: string; created_at: string;
-}
-export interface AuthorityPermissionsView { permissions: GrantRecord[] }
-
 export interface NewChatBriefingSuggestion {
   id: string;
   title: string;

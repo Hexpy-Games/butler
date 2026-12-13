@@ -1,5 +1,14 @@
-import type { GrantKind, GrantRecord, GrantRef, GrantScope } from "./types";
-export type { GrantKind, GrantRecord, GrantRef, GrantScope } from "./types";
+/** `GET /authority-permissions` rows and their settings grouping, shared by desktop and mobile. */
+export type GrantScope = "conversation" | "project" | "always";
+export type GrantKind = "command" | "fileRead" | "fileWrite" | "browser" | "preview" | "network" | "tool" | "other";
+export interface GrantRef { grant_ref: string; session_id: string }
+export interface GrantRecord extends GrantRef {
+  effect?: "allow" | "deny" | "ask";
+  capability: string; target: string; cwd: string | null; scope: GrantScope;
+  session_title: string | null; project_id: string | null; project_name: string | null;
+  workspace_path: string; created_at: string;
+}
+export interface AuthorityPermissionsView { permissions: GrantRecord[] }
 export interface GrantedRow {
   key: string; kind: GrantKind; target: string; cwd: string | null; scope: GrantScope;
   effect: "allow" | "deny" | "ask";
@@ -10,6 +19,8 @@ export function grantKind(capability: string): GrantKind {
   if (capability === "run_command" || capability === "run_command_remote_observation") return "command";
   if (capability === "read_file" || capability === "list_files" || capability === "grep_files") return "fileRead";
   if (capability === "write_file" || capability === "edit_file") return "fileWrite";
+  if (capability.startsWith("browser_")) return "browser";
+  if (capability.startsWith("preview_")) return "preview";
   if (/^(web_|fetch_|http_)/u.test(capability)) return "network";
   if (capability === "call_mcp_tool") return "tool";
   return "other";

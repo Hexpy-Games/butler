@@ -78,10 +78,8 @@ pub(in crate::btcc::authority) fn exact_operation(facts: ApprovalFacts<'_>) -> A
     if let Some(operation) = signed_in_operation(&facts).or_else(|| pay_operation(&facts)) {
         return operation;
     }
-    if matches!(facts.capability, "browser_act" | "browser_open")
-        || matches!(facts.capability, "browser_close" | "browser_observe")
-            && facts.input.get("dialog").is_some()
-    {
+    let page_dialog = facts.input.get("dialog").is_some() && builds_page_dialog(facts.capability);
+    if matches!(facts.capability, "browser_act" | "browser_open") || page_dialog {
         return browser_operation(facts);
     }
     if facts.capability == "browser_wait_for_user" {
@@ -184,6 +182,20 @@ fn paths<'a>(input: &'a Value, key: &str) -> Vec<&'a str> {
         .collect()
 }
 
+/// The calls whose page-dialog input Butler builds (`browser/dialog.rs`).
+fn builds_page_dialog(capability: &str) -> bool {
+    matches!(
+        capability,
+        "browser_open"
+            | "browser_observe"
+            | "browser_close"
+            | "browser_act"
+            | "browser_selection"
+            | "browser_screenshot"
+            | "image_collect"
+    )
+}
+
 fn browser_operation(facts: ApprovalFacts<'_>) -> ApprovalOperation {
     let site = facts.input["merchant_site"].as_str().unwrap_or_else(|| {
         facts
@@ -219,9 +231,15 @@ fn browser_operation(facts: ApprovalFacts<'_>) -> ApprovalOperation {
             ));
         }
     }
+    let answers_dialog = facts.input.get("dialog").is_some();
     ApprovalOperation {
-        tool: facts.capability.into(),
-        access: if facts.capability == "browser_open" {
+        tool: if answers_dialog {
+            "browser_dialog"
+        } else {
+            facts.capability
+        }
+        .into(),
+        access: if facts.capability == "browser_open" && !answers_dialog {
             "read_only"
         } else {
             "change"

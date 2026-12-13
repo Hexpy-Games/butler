@@ -4,7 +4,7 @@ import { appCopy } from "@/app/copy.ts";
 import { confirmAction } from "@/app/confirmation.ts";
 import { notifyStatus } from "@/app/notifications.ts";
 import { subscribeAuthorityPermissions } from "@/app/authorityPermissionEvents.ts";
-import { groupGrants, type GrantRecord, type GrantedRow } from "./grantRows";
+import { groupGrants, type GrantRecord, type GrantedRow } from "../../../../../../butler-protocol/src/permission-grants.ts";
 
 export function useGrants() {
   const [rows, setRows] = useState<GrantedRow[]>([]);
