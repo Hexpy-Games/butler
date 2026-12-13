@@ -168,11 +168,7 @@ fn prepare(
         .filter(|p| Path::new(p.as_str()).exists())
         .map(|p| physical_for(Path::new(p.as_str()), "credential denial"))
         .collect::<Result<Vec<_>, _>>()?;
-    let secrets = denied
-        .iter()
-        .filter(|p| p.starts_with(root) || extra_roots.iter().any(|root| p.starts_with(root)))
-        .map(|p| physical_for(p, "project secret denial"))
-        .collect::<Result<Vec<_>, _>>()?;
+    let secrets = granted_denials(host, root, extra_roots, denied)?;
     let plan = Plan {
         project,
         extra,
@@ -202,6 +198,30 @@ fn prepare(
         .chain(invocation.arguments)
         .collect(),
     })
+}
+
+/// Project secrets, and Butler data folders denied again where they fall
+/// under a granted root: deniedPaths beats a readwrite ancestor.
+fn granted_denials(
+    host: &HashMap<String, String>,
+    root: &Path,
+    extra_roots: &[&Path],
+    denied: &[&Path],
+) -> Result<Vec<WinPath>, Error> {
+    let granted =
+        |p: &Path| p.starts_with(root) || extra_roots.iter().any(|root| p.starts_with(root));
+    let mut secrets = denied
+        .iter()
+        .filter(|p| granted(p))
+        .map(|p| physical_for(p, "project secret denial"))
+        .collect::<Result<Vec<_>, _>>()?;
+    let data = crate::command_sandbox::credentials::data_read_policy(host);
+    for path in data.redenied.iter().chain(&data.app_profiles) {
+        if path.exists() && granted(path) {
+            secrets.push(physical_for(path, "data denial")?);
+        }
+    }
+    Ok(secrets)
 }
 
 /// The caller's writable roots must be exactly the plan's scratch roots.

@@ -18,11 +18,11 @@
   },
   "network": {
     "ingress": {
-      "default": "deny",
-      "hostLoopback": "deny"
+      "default": "allow",
+      "hostLoopback": "allow"
     },
     "egress": {
-      "default": "deny"
+      "default": "allow"
     }
   },
   "process": {
@@ -31,7 +31,6 @@
     "env": [
       "APPDATA=c:\\users\\person\\.butler\\tmp\\project-write\\command\\home\\appdata\\roaming",
       "BUTLER_COMMAND_CWD=l:\\",
-      "CARGO_NET_OFFLINE=true",
       "GIT_CONFIG_GLOBAL=c:\\users\\person\\.butler\\tmp\\project-write\\command\\gitconfig",
       "GIT_CONFIG_NOSYSTEM=1",
       "GIT_TERMINAL_PROMPT=0",
@@ -40,7 +39,6 @@
       "HOMEPATH=\\users\\person\\.butler\\tmp\\project-write\\command\\home",
       "LOCALAPPDATA=c:\\users\\person\\.butler\\tmp\\project-write\\command\\home\\appdata\\local",
       "NPM_CONFIG_CACHE=c:\\users\\person\\.butler\\tmp\\project-write\\command\\npm-cache",
-      "NPM_CONFIG_OFFLINE=true",
       "NPM_CONFIG_USERCONFIG=c:\\users\\person\\.butler\\tmp\\project-write\\command\\npmrc",
       "PATH=c:\\users\\person\\.butler\\tmp\\project-write\\command\\bin",
       "PYTHONIOENCODING=utf-8",
@@ -61,9 +59,7 @@
       "c:\\users\\person\\.butler\\artifacts\\generated"
     ],
     "readonlyPaths": [
-      "c:\\windows",
-      "c:\\work\\project\\.git",
-      "c:\\work\\project\\sub\\.git"
+      "c:\\windows"
     ],
     "deniedPaths": [
       "c:\\users\\person\\.ssh",
@@ -92,7 +88,8 @@
       "c:\\users\\person\\appdata\\roaming\\microsoft\\windows\\start menu\\programs\\startup",
       "c:\\users\\person\\appdata\\local\\microsoft\\credentials",
       "c:\\work\\project\\.project-ledger",
-      "c:\\work\\project\\sub\\.env"
+      "c:\\work\\project\\sub\\.env",
+      "c:\\work\\project\\sub\\credentials.json"
     ]
   }
 }

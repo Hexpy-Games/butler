@@ -6,10 +6,10 @@ use butler_platform::command_sandbox::{
 
 fn credential_names_preserve_ascii_case_and_unicode_boundaries() {
     use butler_platform::command_sandbox::secret_name;
-    for name in [".GiT", "ID_RSA", ".ENV", ".env.비밀", "é.PEM", "x.kEy"] {
+    for name in [".SsH", "ID_RSA", ".ENV", ".env.비밀", "é.PEM", "x.kEy"] {
         assert!(secret_name(name), "{name}");
     }
-    for name in ["", "a", "env", "git", "x.PEMx", "🔒key", "ıd_rsa"] {
+    for name in ["", "a", "env", ".GiT", "x.PEMx", "🔒key", "ıd_rsa"] {
         assert!(!secret_name(name), "{name}");
     }
 }

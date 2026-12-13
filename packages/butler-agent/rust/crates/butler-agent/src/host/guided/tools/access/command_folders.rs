@@ -8,6 +8,7 @@ use butler_turn::workspace::{
     FolderRefusal, FolderRoots, allowed_folder, change_folder, looks_sensitive,
 };
 use serde_json::Value;
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
 /// The folders a command reaches outside the project. `cwd` is set when its
@@ -56,7 +57,7 @@ pub(super) fn reach(
     cwd: &Path,
     project: Option<&Path>,
     folders: &FolderRoots<'_>,
-    mutation: bool,
+    (mutation, env): (bool, &HashMap<String, String>),
 ) -> Result<Reach, PathBuf> {
     let data = canonical(folders.butler_data);
     let project = project
@@ -95,6 +96,9 @@ pub(super) fn reach(
         };
         if inside(&path) {
             continue;
+        }
+        if !command_sandbox::contained_grantable(&path, env) {
+            return Err(path);
         }
         let list = if write {
             &mut reach.write
@@ -154,7 +158,6 @@ fn declared(
     };
     match granted {
         Err(FolderRefusal::Protected) => Err(path),
-        // Phase 1a (1a.5) adds: refuse `!command_sandbox::contained_grantable(&path, env)`.
         _ => Ok(Some((path, missing))),
     }
 }
@@ -220,6 +223,7 @@ pub(super) async fn command_scope(
     let installation = owner.binding.installation_root.clone();
     let args = args.clone();
     let mutation = matches!(kind, CapabilityKind::CommandMutation { .. });
+    let env = owner.command.host_environment();
     tokio::task::spawn_blocking(move || {
         let folders = FolderRoots {
             butler_data: &data,
@@ -228,7 +232,8 @@ pub(super) async fn command_scope(
         };
         let cwd = butler_platform::tool_paths::resolve(&root, args["cwd"].as_str().unwrap_or("."))
             .unwrap_or_else(|_| root.clone());
-        let (reach, need) = match reach(&args, &cwd, project.as_deref(), &folders, mutation) {
+        let (reach, need) = match reach(&args, &cwd, project.as_deref(), &folders, (mutation, &env))
+        {
             Ok(reach) => {
                 let need = need(&reach, &grants(rules, &folders));
                 (reach, need)

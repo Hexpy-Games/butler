@@ -1,5 +1,6 @@
 //! Safe Landlock trampoline; never restrict the multithreaded agent itself.
 pub(super) mod complement;
+mod data_reads;
 mod generated;
 mod links;
 mod mountns;
@@ -25,6 +26,7 @@ use serde::{Deserialize, Serialize};
 use super::host_capabilities::unavailable;
 use super::project_secrets::discover_project_secrets;
 use super::{Invocation, Level, ProtectError, Protection, SandboxCapabilities, SandboxError};
+use data_reads::helper_invocation;
 
 type Error = Box<dyn std::error::Error>;
 
@@ -225,7 +227,7 @@ pub(super) fn read_only_contained(
         denied: denied.iter().map(|path| path.to_path_buf()).collect(),
         credentials: super::credentials::secret_roots(environment),
         allowed: allowed.iter().map(|path| path.to_path_buf()).collect(),
-        tcp: tcp_available(),
+        tcp: false,
         project: None,
         extra: Vec::new(),
         writable: Vec::new(),
@@ -237,21 +239,12 @@ pub(super) fn read_only_contained(
         views: Vec::new(),
         mounts: HashMap::new(),
     };
-    let mut arguments = vec![
-        "--policy".into(),
-        serde_json::to_string(&policy)?,
-        "--".into(),
-        invocation.program,
-    ];
-    arguments.extend(invocation.arguments);
-    Ok(Invocation {
-        program: helper()
-            .map_err(|_| SandboxError::ReadOnlyUnavailable)?
-            .to_string_lossy()
-            .into_owned(),
-        arguments,
-        ..Default::default()
-    })
+    helper_invocation(
+        policy,
+        environment,
+        invocation,
+        SandboxError::ReadOnlyUnavailable,
+    )
 }
 
 pub(super) fn protect_writes(
@@ -311,7 +304,7 @@ pub(super) fn project_write(
         write_denied: denied.iter().map(|path| path.to_path_buf()).collect(),
         credentials: super::credentials::roots(environment),
         allowed,
-        tcp: tcp_available(),
+        tcp: false,
         project: Some(real),
         extra,
         mountns: mountns::available(),
@@ -325,21 +318,12 @@ pub(super) fn project_write(
             .map(crate::secure_fs::canonicalize)
             .collect::<Result<_, _>>()?,
     };
-    let mut arguments = vec![
-        "--policy".into(),
-        serde_json::to_string(&policy)?,
-        "--".into(),
-        invocation.program,
-    ];
-    arguments.extend(invocation.arguments);
-    Ok(Invocation {
-        program: helper()
-            .map_err(|_| SandboxError::ProjectWriteUnavailable)?
-            .to_string_lossy()
-            .into_owned(),
-        arguments,
-        ..Default::default()
-    })
+    helper_invocation(
+        policy,
+        environment,
+        invocation,
+        SandboxError::ProjectWriteUnavailable,
+    )
 }
 
 pub(super) fn trampoline() -> Result<(), Error> {

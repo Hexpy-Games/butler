@@ -40,13 +40,11 @@ impl SandboxCapabilities {
     /// Whether project mutations can run without exact-action approval.
     pub fn project_write_available(&self) -> bool {
         matches!(self.project_write, Level::Enforced | Level::Partial(_))
-            && self.network_deny.is_enforced()
     }
 
     /// Linux top-level secret protection complements the existing lexical guard.
     pub fn approval_free_reads(&self) -> bool {
         self.read_only.is_enforced()
-            && self.network_deny.is_enforced()
             && matches!(self.private_reads, Level::Enforced | Level::Partial(_))
     }
 }

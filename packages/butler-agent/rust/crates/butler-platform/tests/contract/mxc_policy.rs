@@ -77,7 +77,7 @@ fn plan() -> Plan {
         tools: toolchain::Toolchain::default(),
         secrets: vec![
             path(r"C:\work\project\sub\.env"),
-            path(r"C:\work\project\sub\.git"),
+            path(r"C:\work\project\sub\credentials.json"),
         ],
         credentials: environment::credential_roots(&host()).unwrap(),
         read_only: false,
@@ -108,7 +108,7 @@ fn policy_rejects_broad_and_overriding_grants() {
         r"C:\Users",
         r"C:\Users\person\AppData",
         r"C:\Users\person\.ssh\project",
-        r"C:\Users\person\.butler\other",
+        r"C:\Users\person\.butler",
     ] {
         let mut p = plan();
         p.project = path(root);
@@ -119,6 +119,12 @@ fn policy_rejects_broad_and_overriding_grants() {
             "{root}"
         );
     }
+    // A general chat folder strictly inside the data root is a real project.
+    let mut p = plan();
+    p.project = path(r"C:\Users\person\.butler\chats\chat-x");
+    p.secrets.clear();
+    p.build(&invocation(&[]), 'L', 1500, &command_scratch())
+        .unwrap();
     let mut p = plan();
     p.tools
         .readonly
@@ -446,7 +452,6 @@ fn mutation_predicate_requires_project_boundary_and_network_only() {
                 assert_eq!(
                     caps.project_write_available(),
                     !matches!(project_write, Level::Unavailable(_))
-                        && network_deny == Level::Enforced
                 );
             }
         }
@@ -455,9 +460,8 @@ fn mutation_predicate_requires_project_boundary_and_network_only() {
     // project_write, the same bits needed for an enforced read_only boundary.
     let caps = butler_platform::command_sandbox::capabilities();
     if butler_platform::command_sandbox::project_write_mechanism() == "landlock" {
-        let old = !matches!(caps.project_write, Level::Unavailable(_))
-            && caps.network_deny.is_enforced()
-            && caps.read_only.is_enforced();
+        let old =
+            !matches!(caps.project_write, Level::Unavailable(_)) && caps.read_only.is_enforced();
         assert_eq!(caps.project_write_available(), old);
     }
 }

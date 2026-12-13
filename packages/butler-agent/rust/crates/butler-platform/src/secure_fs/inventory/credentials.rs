@@ -36,7 +36,6 @@ const STARTUP_ROOTS: &[&str] = &[
     ".config/powershell",
 ];
 const EXACT: &[&str] = &[
-    ".git",
     ".ssh",
     ".gnupg",
     ".project-ledger",
@@ -145,7 +144,6 @@ pub(crate) fn secret_roots(environment: &HashMap<String, String>) -> Vec<PathBuf
 /// Sandbox-only read policy for Butler's own data: deny `data`, allow back
 /// `readable`, deny again `redenied` and `app_profiles`. Never feeds the
 /// credential snapshot (it may name large folders).
-#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
 pub(crate) struct DataReadPolicy {
     pub data: Option<PathBuf>,
     pub readable: Vec<PathBuf>,
@@ -153,7 +151,6 @@ pub(crate) struct DataReadPolicy {
     pub app_profiles: Vec<PathBuf>,
 }
 
-#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
 pub(crate) fn data_read_policy(environment: &HashMap<String, String>) -> DataReadPolicy {
     let data = environment
         .get("BUTLER_DATA")

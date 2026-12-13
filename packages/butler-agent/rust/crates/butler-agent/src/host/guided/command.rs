@@ -84,6 +84,11 @@ impl GuidedCommand {
         }
     }
 
+    /// The host environment commands start from.
+    pub(crate) fn host_environment(&self) -> Arc<HashMap<String, String>> {
+        Arc::clone(&self.host_environment)
+    }
+
     pub(crate) async fn close(&self) {
         self.jobs.close().await;
     }

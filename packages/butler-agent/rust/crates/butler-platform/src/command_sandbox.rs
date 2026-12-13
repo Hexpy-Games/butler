@@ -97,6 +97,12 @@ pub fn contained_reads_scoped() -> bool {
     cfg!(windows) && approval_free_reads()
 }
 
+/// Whether a contained command may be given `path` as one more root. Only
+/// hosts whose contained reads are scoped to roots (Windows) restrict it.
+pub fn contained_grantable(path: &Path, environment: &HashMap<String, String>) -> bool {
+    !contained_reads_scoped() || mxc_policy::policy::extra_grantable(path, environment)
+}
+
 /// Whether [`project_write_shell`] can contain a mutating command to its
 /// project (writes inside the project only; no network on Linux and Windows).
 pub fn project_write_available() -> bool {

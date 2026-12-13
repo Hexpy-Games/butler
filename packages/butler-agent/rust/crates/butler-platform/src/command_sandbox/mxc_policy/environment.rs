@@ -51,10 +51,8 @@ pub fn build(
     env.insert("HOMEDRIVE".into(), home.as_str()[..2].into());
     env.insert("HOMEPATH".into(), home.as_str()[2..].into());
     for (key, value) in [
-        ("CARGO_NET_OFFLINE", "true"),
         ("GIT_CONFIG_NOSYSTEM", "1"),
         ("GIT_TERMINAL_PROMPT", "0"),
-        ("NPM_CONFIG_OFFLINE", "true"),
         ("PYTHONIOENCODING", "utf-8"),
         ("PYTHONUTF8", "1"),
     ] {
