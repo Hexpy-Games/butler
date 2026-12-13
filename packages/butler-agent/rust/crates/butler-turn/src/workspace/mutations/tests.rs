@@ -94,7 +94,9 @@ async fn batch_retains_first_commit_and_reports_second_external_change() {
 
 /// Race: an external writer between the check and the exclusive create keeps
 /// its bytes, and the temporary file is cleaned up. A parent swapped once, or
-/// toggled around the last check, never carries the write out of its folder.
+/// toggled around the last check, never carries the write out of its folder,
+/// and a link swapped in after admission never carries it into another
+/// consented folder.
 // test-category: race
 #[test]
 fn exclusive_create_race_keeps_external_bytes_and_cleans_temp() {
@@ -148,6 +150,7 @@ fn exclusive_create_race_keeps_external_bytes_and_cleans_temp() {
     assert_parent_swap_is_contained(&root);
     std::fs::remove_dir_all(root).unwrap();
     assert_toggled_parent_is_contained();
+    assert_swap_into_other_folder_is_refused();
 }
 
 // A parent swapped after the guard admitted the path never carries the write away.
@@ -435,5 +438,51 @@ fn assert_toggled_parent_is_contained() {
         "temporary removed"
     );
     assert_eq!(std::fs::read_dir(&toggle.elsewhere).unwrap().count(), 0);
+    std::fs::remove_dir_all(base).unwrap();
+}
+
+// A directory in the admitted folder swapped for a link into another consented
+// folder (or out of a grant into the folder around it) after admission: the
+// write is rooted at the narrowest folder holding the admitted path and refused.
+fn assert_swap_into_other_folder_is_refused() {
+    let base = std::env::temp_dir().join(format!("butler-swap-{}", Uuid::new_v4()));
+    for dir in ["workspace", "data", "a/inner", "a/other", "b/sub"] {
+        std::fs::create_dir_all(base.join(dir)).unwrap();
+    }
+    let base = butler_platform::secure_fs::canonicalize(&base).unwrap();
+    let (a, b) = (base.join("a"), base.join("b"));
+    let alias = butler_platform::secure_fs::fixture_links::directory_alias;
+    alias(&b.join("sub"), &a.join("sub")).unwrap();
+    alias(&a.join("other"), &a.join("inner").join("sub")).unwrap();
+    for (folders, path) in [
+        (vec![a.clone(), b.clone()], a.join("sub/new.txt")),
+        (
+            vec![a.clone(), a.join("inner")],
+            a.join("inner/sub/new.txt"),
+        ),
+    ] {
+        let command = MutationCommand::Write(super::contracts::WriteMutation {
+            context: MutationContext {
+                allowed_folders: folders,
+                butler_data: base.join("data"),
+                root: base.join("workspace"),
+                path_form: crate::workspace::PathForm::Contained,
+                installation_root: None,
+                protected_roots: Vec::new(),
+            },
+            path: path.to_string_lossy().into_owned(),
+            content: "swapped".into(),
+            overwrite: false,
+            create_parents: false,
+            expected_sha256: None,
+        });
+        let Ok(Err(MutationOutcome::Write(Err(failure)))) = super::guard::prepare(command) else {
+            panic!(
+                "a write through a swapped link is refused: {}",
+                path.display()
+            );
+        };
+        assert_eq!(failure.error, "parent_escape", "{}", path.display());
+    }
     std::fs::remove_dir_all(base).unwrap();
 }
