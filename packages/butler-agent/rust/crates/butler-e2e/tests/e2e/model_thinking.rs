@@ -325,7 +325,7 @@ async fn full_summary_is_opt_in_durable() -> Result<(), HarnessError> {
     summary_case("google", true).await
 }
 #[tokio::test]
-async fn responses_internal_reasoning_never_reaches_app() -> Result<(), HarnessError> {
+async fn responses_raw_reasoning_reaches_app() -> Result<(), HarnessError> {
     butler_e2e::gate!();
     let (s, stub, _server) = setup("openai", true).await?;
     assert_eq!(
@@ -335,18 +335,24 @@ async fn responses_internal_reasoning_never_reaches_app() -> Result<(), HarnessE
         200
     );
     let live = LiveEvents::subscribe(&s.gw, 0).await?;
+    s.gw.say("general", "Reply briefly.").await?;
+    let event = live
+        .wait_for(WAIT, |e| {
+            e["type"] == "turn.thinking" && e["payload"]["line"] == SECOND
+        })
+        .await?;
     stub.gate.notify_one();
     stub.finish_gate.notify_one();
-    let (_, turn) = s.turn("general", "Reply briefly.").await?;
-    assert_eq!(turn["state"], "delivered");
-    assert_no_durable_summary(&s)?;
-    durable::assert_chunks(&s, 0)?;
-    assert!(
-        !live
-            .snapshot()
-            .iter()
-            .any(|e| e["type"] == "turn.thinking" && e["payload"]["line"].is_string())
-    );
+    let turn = event["payload"]["turn_id"].as_str().unwrap();
+    live.wait_turn(&s.gw, "general", turn, &["delivered"], WAIT)
+        .await?;
+    let messages = s.gw.messages("general").await?;
+    let titles: Vec<_> = messages
+        .iter()
+        .flat_map(|m| m["turn_activity_rows"].as_array().into_iter().flatten())
+        .filter_map(|r| r["thinking_title"].as_str())
+        .collect();
+    assert_eq!(titles, [SECOND], "{messages:?}");
     drop(live);
     s.finish().await
 }
