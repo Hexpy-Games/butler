@@ -403,7 +403,7 @@ function ToastSection({ state }: { state?: string }) {
 
 function DecisionCardSection() {
   return <>
-    <Cell name="approval"><DecisionCard eyebrow="Permission" title="Run a command?" tag={{ label: "High risk", tone: "danger" }}
+    <Cell name="approval"><DecisionCard eyebrow="Permission" title="Run a command?"
       actions={<ButtonGroup layout="pair"><Button label="Deny" variant="secondary" onPress={noop} /><Button label="Allow once" onPress={noop} /></ButtonGroup>}>
       <Markdown text={"```\npwd\n```"} />
     </DecisionCard></Cell>

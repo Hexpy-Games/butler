@@ -22,7 +22,7 @@ export interface ComposerAuthorityDecision {
   media?: ComposerDecisionMedia;
   pathDetails?: string[];
   /** Command bodies come as `{ code }`, drawn in the panel's code frame. */
-  title: string; details: ComposerDecisionDetail[]; risk: ApprovalRequestView["risk"]; actionKind: ApprovalRequestView["actionKind"];
+  title: string; details: ComposerDecisionDetail[]; risk?: ApprovalRequestView["risk"]; actionKind: ApprovalRequestView["actionKind"];
   /** What "Always allow in this conversation" covers; the grant needs the legacy `scope`. */
   conversationScope?: string; scope: AuthorityApprovalCard["scope"]; pending: boolean; error?: string;
   composingMessage: boolean; pendingCount: number;

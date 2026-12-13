@@ -25,7 +25,7 @@ const labels = {
     deny: "Deny", once: "Allow once", scope: "Allow scope", conversation: "Always allow in this conversation",
     error: "Could not submit the decision. Try again.",
     rename: "Edit 24 files in 'Desktop'?", more: "+21 more", showMore: "Show more", showLess: "Show less", medium: "Medium risk",
-    command: "Run a command in 'garden'?", high: "High risk",
+    command: "Run a command in 'garden'?", readFolders: "Reading files in: ~/data", commandFolders: "Commands may change files in: ~/Downloads/out",
     memory: "Save or change an instruction?", reread: "Butler just read outside content, so it asks again.",
     quoteLabel: "New instruction", quote: "In weekly reports, list upcoming deadlines first. Include the owner and next action for each item.",
     memoryInput: JSON.stringify({ kind: "instruction", text: "From now on, check the amount and deadline first on quote mails from vendors, and tell me right away when an amount rises more than 10% over the previous quote. Always draft replies politely, and list attachment names and sizes as well. Reflect this in the morning report too.", duration: "always", source: "Connected mail" }),
@@ -37,7 +37,7 @@ const labels = {
     deny: "거절", once: "이번만 허용", scope: "허용 범위", conversation: "이 대화에서 계속 허용",
     error: "결정을 전달하지 못했습니다.",
     rename: "'Desktop'의 파일 24개를 수정할까요?", more: "외 21개", showMore: "더보기", showLess: "접기", medium: "위험 보통",
-    command: "'garden'에서 명령을 실행할까요?", high: "위험 높음",
+    command: "'garden'에서 명령을 실행할까요?", readFolders: "다음 폴더의 파일 읽기: ~/data", commandFolders: "명령이 다음 폴더에 파일 생성·수정: ~/Downloads/out",
     memory: "지침 저장 · 변경 허용할까요?", reread: "방금 외부에서 가져온 내용을 읽어서 다시 확인합니다.",
     quoteLabel: "새 지침", quote: "주간 보고에는 다가오는 마감일을 먼저 정리해 주세요. 각 항목에 담당자와 다음 할 일도 함께 적어 주세요.",
     memoryInput: JSON.stringify({ kind: "instruction", text: "다음부터 거래처에서 오는 견적 메일은 금액과 마감일을 먼저 확인하고, 금액이 지난 견적보다 10% 넘게 오르면 바로 알려 주세요. 회신 초안은 항상 정중한 존댓말로 쓰고, 첨부 파일 이름과 크기도 함께 정리해 주세요. 이 지침은 매일 오전 보고에도 반영해 주세요.", duration: "always", source: "연결된 메일" }),
@@ -60,12 +60,13 @@ function Plan({ context, placement }: { context: ShowcaseRenderContext; placemen
   );
 }
 
-function AuthorityActions({ copy }: { copy: (typeof labels)[keyof typeof labels] }) {
+function AuthorityActions({ copy, folders }: { copy: (typeof labels)[keyof typeof labels]; folders?: boolean }) {
   return (
     <ButtonContainer size="sm" justify="end">
       <Button type="button" size="sm" variant="secondary">{copy.deny}</Button>
       <SplitButton size="sm" text={copy.once} onClick={() => undefined} menuLabel={copy.scope} menuSide="top"
-        items={[{ key: "conversation", label: copy.conversation, onSelect: () => undefined }]} />
+        items={[{ key: "conversation", label: copy.conversation, onSelect: () => undefined,
+          ...(folders ? { description: [copy.readFolders, copy.commandFolders] } : {}) }]} />
     </ButtonContainer>
   );
 }
@@ -80,15 +81,14 @@ function Authority({ context, error }: { context: ShowcaseRenderContext; error?:
   );
 }
 
-/** ComposerAuthorityDecisionSurface with a structured request: a question, examples and a risk Tag, drawn literally (`2876x6` stays `x`). */
-function ApprovalRequest({ context, command, placement }: { context: ShowcaseRenderContext; command?: boolean; placement?: Placement }) {
+/** ComposerAuthorityDecisionSurface with a structured request: a question and examples drawn literally (`2876x6` stays `x`); file cards keep a risk Tag, command cards have none. */
+function ApprovalRequest({ context, command, folders, placement }: { context: ShowcaseRenderContext; command?: boolean; folders?: boolean; placement?: Placement }) {
   const copy = labels[context.locale];
   return command ? (
     <ComposerDecisionPanel icon={<Terminal aria-hidden="true" size="lg" />} eyebrow={context.locale === "ko-KR" ? "권한" : "Permission"} title={copy.command} onOpen={() => undefined}
       details={[`magick shot.png -resize 2876x6 build/a->b.png && npm run build -- --out ${"dist/".repeat(16)}and a long tail of arguments that wraps`]} literal
       detailsShowMoreLabel={copy.showMore} detailsShowLessLabel={copy.showLess}
-      aside={<><Tag tone="danger">{copy.high}</Tag></>}
-      actions={<AuthorityActions copy={copy} />} />
+      actions={<AuthorityActions copy={copy} folders={folders} />} />
   ) : (
     <ComposerDecisionPanel placement={placement} icon={<Folder aria-hidden="true" size="lg" />} eyebrow={context.locale === "ko-KR" ? "권한" : "Permission"} title={copy.rename} onOpen={() => undefined}
       details={[...screenshots, copy.more]} literal detailsShowMoreLabel={copy.showMore} detailsShowLessLabel={copy.showLess}
@@ -114,7 +114,9 @@ export const stories: ShowcaseStory[] = [
   { name: "Plan decision", widths: ["375", "app"], render: (context) => <ComposerCard><Plan context={context} /></ComposerCard> },
   // ComposerAuthorityDecisionSurface: a question, examples with "+N more", a risk Tag, Deny and Allow once.
   { name: "Approval request", widths: ["375", "app"], render: (context) => <ComposerCard><ApprovalRequest context={context} /></ComposerCard> },
-  { name: "High-risk command", widths: ["375", "app"], render: (context) => <ComposerCard><ApprovalRequest context={context} command /></ComposerCard> },
+  { name: "Command outside the project", widths: ["375", "app"], render: (context) => <ComposerCard><ApprovalRequest context={context} command /></ComposerCard> },
+  // A command card that offers a read folder and a write folder (the Windows case): the folder lines sit in the allow scope menu.
+  { name: "Command with folders", widths: ["375", "app"], render: (context) => <ComposerCard><ApprovalRequest context={context} command folders /></ComposerCard> },
   // A command body as { code }: the code frame keeps indentation and line breaks; the long line scrolls sideways under the fade.
   { name: "Command body in a code frame", widths: ["375", "app"], render: (context) => <ComposerCard><CommandScript {...context} /></ComposerCard> },
   { name: "Quoted text", widths: ["375", "app"], render: ({ locale }) => {

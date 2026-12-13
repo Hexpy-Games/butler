@@ -40,7 +40,7 @@ export interface ApprovalRequestView {
   title: string;
   details: ApprovalDetail[];
   pathDetails?: string[];
-  risk: ApprovalRisk;
+  risk?: ApprovalRisk;
   conversationScope?: string;
   ruleText?: string;
   actionKind: ApprovalActionKind;
@@ -132,8 +132,13 @@ function normalizeOperation(value: unknown): ApprovalSummary["operation"] {
     ? value.rule_prefixes.filter((prefix): prefix is string => typeof prefix === "string" && !!prefix)
     : [];
   const rule = normalizePermissionRule(value.permission_rule);
+  const folders = (list: unknown) => Array.isArray(list)
+    ? list.filter((folder): folder is string => typeof folder === "string" && !!folder) : [];
+  const read_folders = folders(value.read_folders), command_folders = folders(value.command_folders);
   return { tool: value.tool, access: value.access, targets,
     ...(rule_prefixes.length ? { rule_prefixes } : {}),
+    ...(read_folders.length ? { read_folders } : {}),
+    ...(command_folders.length ? { command_folders } : {}),
     ...(rule ? { permission_rule: rule } : {}),
     ...(typeof value.browser_tab === "string" ? { browser_tab: value.browser_tab } : {}),
     ...(browser_steps ? { browser_steps } : {}),
@@ -178,21 +183,23 @@ export function approvalRequestView(
       details: [...(card.reason === "authority.taintReason" ? [copy.taintReason] : []), ...lines, rule.reason],
     };
   }
-  const ruleText = operation?.rule_prefixes?.length
-    ? appCopy.interfaceDetails.rulePrefixes(operation.rule_prefixes.join(", ")) : undefined;
+  const ruleText = [
+    operation?.rule_prefixes?.length ? appCopy.interfaceDetails.rulePrefixes(operation.rule_prefixes.join(", ")) : undefined,
+    operation?.read_folders?.length ? appCopy.interfaceDetails.ruleFolders(operation.read_folders.join(", ")) : undefined,
+    operation?.command_folders?.length ? appCopy.interfaceDetails.ruleCommandFolders(operation.command_folders.join(", ")) : undefined,
+  ].filter(Boolean).join(" · ") || undefined;
   // A tool without a readable label reads as its action kind's sentence, never its internal name.
   const label = operation ? toolLabels[operation.tool] : undefined;
   return {
     title: actionKind === "generate_image" || actionKind === "edit_image" ? sentence(actionKind, approval, workspace, copy, appCopy) : operation && label && !SENTENCE_KINDS.has(actionKind) ? copy.operation(label, operation.access === "read_only")
       : sentence(actionKind, approval, workspace, copy, appCopy),
     details: [...(card.reason === "authority.taintReason" ? [copy.taintReason] : []),
-      ...(card.reason === "authority.unsandboxedReason" ? [copy.unsandboxedReason] : []),
       ...(card.reason === "authority.folderAskReason" ? [copy.folderAskReason] : []),
       ...(actionKind === "web_request" ? [copy.webRequestDesc] : []),
       ...actionDetails(approval, actionKind, card, copy, appCopy, locale)],
     pathDetails: operation ? operationTargets(operation, copy) : [...(!COMMAND_KINDS.has(actionKind) ? approval.examples.filter(isAbsolutePath) : []),
       ...approval.targets.filter(target => target.kind === "outside").map(target => target.path)],
-    risk: approval.risk ?? "high",
+    ...(approval.risk ? { risk: approval.risk } : {}),
     ruleText,
     conversationScope: ruleText ?? (approval.targets.some(target => target.kind === "outside") ? copy.covers.other : actionKind === "edit_files" ? copy.covers.editFiles(workspace)
       : COMMAND_KINDS.has(actionKind) ? copy.covers.command(workspace)

@@ -191,7 +191,6 @@ export interface ApprovalRequestCopy {
   webRequest: string;
   webRequestDesc: string;
   taintReason: string;
-  unsandboxedReason: string;
   folderAskReason: string;
   scheduleMode: (mode: string) => string;
   scheduleSignin: (on: boolean) => string;

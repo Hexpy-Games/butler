@@ -32,8 +32,8 @@ export interface ApprovalRequestView {
   details: ApprovalDetail[];
   /** Path lines eligible for visual abbreviation; commands remain verbatim. */
   pathDetails?: string[];
-  /** As the agent sent it; unknown or missing reads as high. */
-  risk: ApprovalRisk;
+  /** As the agent sent it; commands carry none. */
+  risk?: ApprovalRisk;
   /** What "Always allow in this conversation" covers. */
   conversationScope?: string;
   ruleText?: string;
@@ -206,13 +206,12 @@ export function approvalRequestView(
     title: actionKind === "generate_image" || actionKind === "edit_image" ? sentence(actionKind, approval, workspace, copy) : operation && label && !SENTENCE_KINDS.has(actionKind) ? copy.operation(label, operation.access === "read_only")
       : sentence(actionKind, approval, workspace, copy),
     details: [...(card.reason === "authority.taintReason" ? [copy.taintReason] : []),
-      ...(card.reason === "authority.unsandboxedReason" ? [copy.unsandboxedReason] : []),
       ...(card.reason === "authority.folderAskReason" ? [copy.folderAskReason] : []),
       ...(actionKind === "web_request" ? [copy.webRequestDesc] : []),
       ...actionDetails(approval, actionKind, card, copy)],
     pathDetails: operation ? operationTargets(operation, copy) : [...(!COMMAND_KINDS.has(actionKind) ? approval.examples.filter(isAbsolutePath) : []),
       ...approval.targets.filter(target => target.kind === "outside").map(target => target.path)],
-    risk: approval.risk ?? "high",
+    ...(approval.risk ? { risk: approval.risk } : {}),
     ruleText,
     conversationScope: ruleText ?? (approval.targets.some(target => target.kind === "outside") ? copy.covers.other : actionKind === "edit_files" ? copy.covers.editFiles(workspace)
       : COMMAND_KINDS.has(actionKind) ? copy.covers.command(workspace)
