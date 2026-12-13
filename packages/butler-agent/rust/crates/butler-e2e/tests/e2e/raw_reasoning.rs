@@ -107,7 +107,7 @@ async fn custom_endpoint_reasoning_content_shows_as_thinking() -> Result<(), Har
     );
     assert_eq!(shown.answer, "Done here.");
     assert!(
-        shown.streamed.iter().all(|text| !text.contains("Looking")),
+        !shown.streamed.is_empty() && shown.streamed.iter().all(|text| !text.contains("Looking")),
         "{:?}",
         shown.streamed
     );
@@ -138,10 +138,11 @@ async fn think_tag_stream_shows_as_thinking() -> Result<(), HarnessError> {
     );
     assert_eq!(shown.answer, "Pick A.");
     assert!(
-        shown
-            .streamed
-            .iter()
-            .all(|text| !text.contains("<think") && !text.contains("Weighing")),
+        !shown.streamed.is_empty()
+            && shown
+                .streamed
+                .iter()
+                .all(|text| !text.contains("<think") && !text.contains("Weighing")),
         "{:?}",
         shown.streamed
     );

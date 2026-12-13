@@ -1,5 +1,6 @@
 //! Credential-scoped, process-local opt-out of the optional OpenAI summary field.
 use super::{ProviderAuth, ProviderRequestConfig};
+use crate::models::reasoning_text::{chat_reasoning, leading_think};
 use parking_lot::Mutex;
 use sha2::{Digest, Sha256};
 use std::collections::HashSet;
@@ -89,7 +90,7 @@ pub(super) fn extract(
             .filter_map(|v| v["text"].as_str())
             .collect(),
         super::serialize::Carrier::Chat { .. } => {
-            chat = chat_reasoning(value.pointer("/choices/0/message")?)?;
+            chat = message_reasoning(value.pointer("/choices/0/message")?)?;
             vec![chat.as_str()]
         }
     };
@@ -111,8 +112,7 @@ pub(super) fn extract(
 
 /// A chat message's reasoning field, else the `<think>` block that opens its
 /// content.
-fn chat_reasoning(message: &serde_json::Value) -> Option<String> {
-    use crate::models::reasoning_text::{chat_reasoning, leading_think};
+fn message_reasoning(message: &serde_json::Value) -> Option<String> {
     chat_reasoning(message).or_else(|| {
         let (reasoning, _) = leading_think(message["content"].as_str()?)?;
         Some(reasoning.to_owned())
