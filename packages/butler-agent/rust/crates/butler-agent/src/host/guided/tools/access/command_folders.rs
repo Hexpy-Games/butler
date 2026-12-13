@@ -230,15 +230,28 @@ pub(super) async fn command_scope(
         };
         let cwd = butler_platform::tool_paths::resolve(&root, args["cwd"].as_str().unwrap_or("."))
             .unwrap_or_else(|_| root.clone());
+        let grants = grants(rules, &folders);
         let (reach, need) = match reach(&args, &cwd, project.as_deref(), &folders, (mutation, &env))
         {
             Ok(reach) => {
-                let need = need(&reach, &grants(rules, &folders));
+                let need = need(&reach, &grants);
                 (reach, need)
             }
             Err(path) => (Reach::default(), Need::Refused(path)),
         };
-        command_scoped(cwd, &reach, need)
+        // The grant of the call's own kind that holds its outside working folder.
+        let kind_grants = if mutation {
+            &grants.write
+        } else {
+            &grants.read
+        };
+        let cwd_grant = reach.outside.as_ref().and_then(|cwd| {
+            kind_grants
+                .iter()
+                .find(|grant| is_within(cwd, grant))
+                .cloned()
+        });
+        command_scoped(cwd, &reach, need, (cwd_grant, mutation))
     })
     .await
     .map_err(|e| BtccError::relayed("scope_classification_failed", e.to_string()))
@@ -273,7 +286,12 @@ fn grants(rules: PermissionRules, folders: &FolderRoots<'_>) -> Grants {
 /// its working folder itself lies outside the project inside a grant.
 /// Declared outside folders never make a call in the project card-free;
 /// their grants still become its write roots.
-fn command_scoped(cwd: PathBuf, reach: &Reach, need: Need) -> super::Scoped {
+fn command_scoped(
+    cwd: PathBuf,
+    reach: &Reach,
+    need: Need,
+    (cwd_grant, mutation): (Option<PathBuf>, bool),
+) -> super::Scoped {
     let mut scoped = super::Scoped::of(TargetScope::ProjectFolder);
     scoped.reached = Some((cwd, reach.paths().cloned().collect()));
     if reach.cwd.is_some() {
@@ -281,20 +299,25 @@ fn command_scoped(cwd: PathBuf, reach: &Reach, need: Need) -> super::Scoped {
         scoped.ungranted_cwd = true;
         return scoped;
     }
+    // A read runs in its outside working folder: the grant that holds it,
+    // or, where contained reads reach the whole computer, the folder itself
+    // (it passed `allowed_folder`). Declared read folders add no roots there.
+    let read_root = cwd_grant.clone().or_else(|| {
+        reach
+            .outside
+            .clone()
+            .filter(|_| !command_sandbox::contained_reads_scoped())
+    });
+    if let Some(root) = read_root.filter(|_| !mutation) {
+        scoped.allowed_folders.push(root);
+    }
     let covered = match need {
         Need::Refused(path) => {
             scoped.refused = Some(path);
             return scoped;
         }
         Need::Covered(covered) => {
-            let in_grant = reach.outside.as_ref().is_some_and(|cwd| {
-                covered
-                    .write
-                    .iter()
-                    .chain(&covered.read)
-                    .any(|grant| is_within(cwd, grant))
-            });
-            if in_grant {
+            if cwd_grant.is_some() {
                 scoped.scope = TargetScope::AllowedFolder;
             } else {
                 scoped.covered = false;

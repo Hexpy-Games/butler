@@ -142,6 +142,9 @@ pub(super) async fn asked(
                         .collect(),
                 ))
             }
+            // No reach was computed (full access): the structured working
+            // folder and declared folders still meet a saved ask.
+            None if name == "run_command" => Some(declared_targets(&root, &args)),
             None => call_targets(&facts),
         };
         let Some((base, mut targets)) = targets else {
@@ -158,6 +161,23 @@ pub(super) async fn asked(
             .any(|target| governs(&roots, &base, target, &entries))
     })
     .await
+}
+
+/// A command's working folder and its declared `folders`, from its arguments only.
+fn declared_targets(root: &Path, args: &Value) -> (PathBuf, Vec<String>) {
+    let resolve = |base: &Path, path: &str| butler_platform::tool_paths::resolve(base, path).ok();
+    let cwd =
+        resolve(root, args["cwd"].as_str().unwrap_or(".")).unwrap_or_else(|| root.to_path_buf());
+    let mut targets = vec![cwd.to_string_lossy().into_owned()];
+    targets.extend(
+        args["folders"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(|folder| resolve(&cwd, folder["path"].as_str()?))
+            .map(|path| path.to_string_lossy().into_owned()),
+    );
+    (cwd, targets)
 }
 
 /// Whether a saved command ask governs a `preview_start` (its canonical `cwd`).
