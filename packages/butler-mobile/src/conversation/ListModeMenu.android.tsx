@@ -23,7 +23,7 @@ export function ListModeMenu({ value, onChange, labels, label, endInset }: ListM
       <Text variant="caption" tone="secondary" weight="medium" lines={1}>{labels[value]}</Text>
       <HugeiconsIcon icon={icons.UnfoldMore} size={glyph} color={t.color("--text-secondary")} />
     </Pressable>
-    <Host style={StyleSheet.absoluteFill} pointerEvents="none" colorScheme={t.scheme}>
+    {open ? <Host style={StyleSheet.absoluteFill} pointerEvents="none" colorScheme={t.scheme}>
       <Box modifiers={[fillMaxSize()]}>
         <DropdownMenuPopup expanded={open} onDismissRequest={() => setOpen(false)}>
           <DropdownMenuGroup>
@@ -34,6 +34,6 @@ export function ListModeMenu({ value, onChange, labels, label, endInset }: ListM
           </DropdownMenuGroup>
         </DropdownMenuPopup>
       </Box>
-    </Host>
+    </Host> : null}
   </View>;
 }
