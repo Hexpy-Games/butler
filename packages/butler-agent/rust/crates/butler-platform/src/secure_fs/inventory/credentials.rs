@@ -129,10 +129,73 @@ pub(crate) fn secret_roots(environment: &HashMap<String, String>) -> Vec<PathBuf
         let path = PathBuf::from(path);
         roots.push(std::env::current_dir().map_or_else(|_| path.clone(), |cwd| cwd.join(&path)));
     }
+    if let Some(path) = environment
+        .get("BUTLER_APP_LOCAL_AUTH_FILE")
+        .filter(|path| !path.is_empty())
+    {
+        let path = PathBuf::from(path);
+        roots.push(std::env::current_dir().map_or_else(|_| path.clone(), |cwd| cwd.join(&path)));
+    }
     if let Some(home) = environment.get("CODEX_HOME") {
         roots.push(PathBuf::from(home).join("auth.json"));
     }
     roots
+}
+
+/// Sandbox-only read policy for Butler's own data: deny `data`, allow back
+/// `readable`, deny again `redenied` and `app_profiles`. Never feeds the
+/// credential snapshot (it may name large folders).
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+pub(crate) struct DataReadPolicy {
+    pub data: Option<PathBuf>,
+    pub readable: Vec<PathBuf>,
+    pub redenied: Vec<PathBuf>,
+    pub app_profiles: Vec<PathBuf>,
+}
+
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+pub(crate) fn data_read_policy(environment: &HashMap<String, String>) -> DataReadPolicy {
+    let data = environment
+        .get("BUTLER_DATA")
+        .map(PathBuf::from)
+        .or_else(|| {
+            environment
+                .get("HOME")
+                .map(|home| PathBuf::from(home).join(".butler"))
+        });
+    let under = |paths: &[&str]| -> Vec<PathBuf> {
+        data.iter()
+            .flat_map(|data| paths.iter().map(|path| data.join(path)))
+            .collect()
+    };
+    let readable = under(crate::data_paths::COMMAND_READABLE);
+    let redenied = under(crate::data_paths::COMMAND_REDENIED);
+    let mut app_profiles = Vec::new();
+    if let Some(path) = environment
+        .get("BUTLER_APP_ELECTRON_USER_DATA_DIR")
+        .filter(|path| !path.is_empty())
+    {
+        app_profiles.push(PathBuf::from(path));
+    } else {
+        #[cfg(target_os = "macos")]
+        if let Some(home) = environment.get("HOME") {
+            app_profiles.push(PathBuf::from(home).join("Library/Application Support/Butler"));
+        }
+        #[cfg(target_os = "linux")]
+        if let Some(home) = environment.get("HOME") {
+            app_profiles.push(PathBuf::from(home).join(".config/Butler"));
+        }
+        #[cfg(windows)]
+        if let Some(app) = environment.get("APPDATA") {
+            app_profiles.push(PathBuf::from(app).join("Butler"));
+        }
+    }
+    DataReadPolicy {
+        data,
+        readable,
+        redenied,
+        app_profiles,
+    }
 }
 
 /// Credential stores and Butler's secrets, then the startup files: the

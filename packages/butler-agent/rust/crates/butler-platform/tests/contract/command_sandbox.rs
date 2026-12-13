@@ -9,7 +9,8 @@ use std::process::{Command, ExitStatus};
 
 use butler_platform::command_sandbox::{
     Invocation, Protection, SandboxError, ShellAccess, add_arguments, capabilities,
-    contained_reads_scoped, legacy_shell, login_shell, login_shell_contained, protect_writes,
+    contained_reads_scoped, legacy_shell, login_shell, login_shell_contained, project_write_shell,
+    protect_writes,
 };
 
 use super::scratch;
@@ -49,6 +50,10 @@ fn read_only_commands_run_sandboxed_or_are_refused() {
     timeout_markers_require_both_code_and_trailing_marker();
     super::project_secrets::verify();
     super::secret_reads::verify();
+    #[cfg(target_os = "macos")]
+    card_free_commands_have_network();
+    #[cfg(target_os = "macos")]
+    admitted_roots_do_not_reopen_butler_data();
     super::command_changes::busy_root_stays_complete();
     cmd_arguments_remain_verbatim();
     expected_host_sandbox_is_enforced();
@@ -110,6 +115,85 @@ fn read_only_commands_run_sandboxed_or_are_refused() {
     let full = login_shell(&command, ShellAccess::Full, &environment).unwrap();
     assert!(run(&full).success());
     assert!(target.exists());
+}
+
+/// Read-only and project-write commands reach loopback; the read-only shell
+/// can also listen.
+#[cfg(target_os = "macos")]
+fn card_free_commands_have_network() {
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = listener.local_addr().unwrap().port();
+    let connect = format!("/usr/bin/nc -z -G 2 127.0.0.1 {port}");
+    let environment = HashMap::new();
+    let root = scratch("network");
+    let read_only = login_shell(&connect, ShellAccess::ReadOnly, &environment).unwrap();
+    assert!(run(&read_only).success());
+    let project = project_write_shell(&connect, &environment, &root, &[], &[], &[], None).unwrap();
+    assert!(run(&project).success());
+    let free = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = free.local_addr().unwrap().port();
+    drop(free);
+    let listen = format!(
+        "/usr/bin/nc -l 127.0.0.1 {port} & sleep 0.3; /usr/bin/nc -z -G 2 127.0.0.1 {port}"
+    );
+    let read_only = login_shell(&listen, ShellAccess::ReadOnly, &environment).unwrap();
+    assert!(run(&read_only).success());
+    // Socket paths are short (SUN_LEN); the scratch folder may be too deep.
+    let home = std::env::temp_dir().join(format!("bns-{}", std::process::id()));
+    std::fs::create_dir_all(&home).unwrap();
+    let socket = home.join("s.sock");
+    let _ = std::fs::remove_file(&socket);
+    let _daemon = std::os::unix::net::UnixListener::bind(&socket).unwrap();
+    let local = format!("/usr/bin/nc -U -w 1 '{}' < /dev/null", socket.display());
+    let outside = Command::new("/bin/sh")
+        .args(["-c", &local])
+        .status()
+        .unwrap();
+    assert!(
+        outside.success(),
+        "the socket was not reachable outside the sandbox"
+    );
+    let read_only = login_shell(&local, ShellAccess::ReadOnly, &environment).unwrap();
+    assert!(!run(&read_only).success());
+    // Admitting the whole home folder opens no sockets below it.
+    let at_home = HashMap::from([("HOME".to_owned(), home.display().to_string())]);
+    let read_only = login_shell_contained(&local, &at_home, &[], &[&home]).unwrap();
+    assert!(!run(&read_only).success());
+    std::fs::remove_dir_all(home).unwrap();
+}
+
+/// An admitted chat folder stays readable, but admitting the home folder
+/// does not reopen the rest of Butler's data inside it.
+#[cfg(target_os = "macos")]
+fn admitted_roots_do_not_reopen_butler_data() {
+    const KEY: &str = "fixture-private-key";
+    let directory = scratch("data-reads");
+    let home = directory.join("home");
+    let data = home.join(".butler");
+    let chat = data.join("chats/chat-x");
+    let database = data.join("app-server/butler-client.sqlite");
+    std::fs::create_dir_all(&chat).unwrap();
+    std::fs::create_dir_all(database.parent().unwrap()).unwrap();
+    std::fs::write(chat.join("note.txt"), "note-ok").unwrap();
+    std::fs::write(&database, KEY).unwrap();
+    let environment = HashMap::from([
+        ("HOME".to_owned(), home.display().to_string()),
+        ("BUTLER_DATA".to_owned(), data.display().to_string()),
+    ]);
+    let output = |path: &Path| {
+        let command = format!("cat '{}'", path.display());
+        let shell = login_shell_contained(&command, &environment, &[], &[&chat, &home]).unwrap();
+        Command::new(&shell.program)
+            .args(&shell.arguments)
+            .output()
+            .unwrap()
+    };
+    let note = output(&chat.join("note.txt"));
+    assert!(note.status.success(), "{note:?}");
+    assert_eq!(String::from_utf8_lossy(&note.stdout), "note-ok");
+    let denied = output(&database);
+    assert!(!denied.status.success());
+    assert!(!String::from_utf8_lossy(&denied.stdout).contains(KEY));
 }
 
 fn cmd_arguments_remain_verbatim() {

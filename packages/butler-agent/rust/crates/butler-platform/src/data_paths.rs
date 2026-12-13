@@ -102,6 +102,8 @@ pub const TUNNEL_NOISE_KEY: &str = concat!(local_auth_dir!(), "/tunnel-noise-key
 pub const FOLDER_SECRET_DIR: &str = folder_secret_dir!();
 /// Project-folder token signing secret.
 pub const FOLDER_SECRET: &str = concat!(folder_secret_dir!(), "/project-folder-token-secret");
+/// Native service record; holds the control-server token.
+pub const NATIVE_SERVICE_RECORD: &str = "state/butler-agent-native-service.json";
 /// App gateway credential folders that sandboxed commands must never read.
 pub const GATEWAY_CREDENTIAL_DIRS: &[&str] = &[LOCAL_AUTH_DIR, FOLDER_SECRET_DIR];
 /// Electron-owned stores: ui-crash-store.mjs, wallpaper-state-log.mjs and main.mjs.
@@ -230,6 +232,27 @@ pub const CREDENTIAL_ROOTS: &[&str] = &[
     SANDBOX_QUARANTINE,
     LOCAL_AUTH_DIR,
     FOLDER_SECRET_DIR,
+    NATIVE_SERVICE_RECORD,
     PROVIDER_CREDENTIALS,
     ENVIRONMENT,
 ];
+
+/// Data folders sandboxed commands may read; every other part of the data
+/// folder is denied to them. Sandbox-only: never used by the credential snapshot.
+pub const COMMAND_READABLE: &[&str] = &[
+    "chats",
+    WORKTREES,
+    SKILLS,
+    OUTPUTS,
+    DOWNLOADS,
+    MESSAGE_FILES,
+    ARTIFACTS,
+    TEMPORARY,
+    TOOL_CACHE,
+    PROJECT_WRITE_CACHE,
+    "bin",
+    SANDBOX_GENERATED,
+    "project-ledger",
+];
+/// Folders inside a readable folder that stay denied.
+pub const COMMAND_REDENIED: &[&str] = &[READER_STAGING, "tmp/web-access-spool"];

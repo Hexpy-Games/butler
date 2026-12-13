@@ -317,7 +317,7 @@
                 "project",
                 "none"
               ],
-              "description": "Containment of a state_effect mutation. project (default): writes only inside the project folder, no network. none: no containment; asks the user unless access is full."
+              "description": "Containment of a state_effect mutation. project (default): writes only inside the project folder. none: no containment; asks the user unless access is full."
             },
             "output_mode": {
               "type": "string",
@@ -10225,7 +10225,7 @@
               "project",
               "none"
             ],
-            "description": "Containment of a state_effect mutation. project (default): writes only inside the project folder, no network. none: no containment; asks the user unless access is full."
+            "description": "Containment of a state_effect mutation. project (default): writes only inside the project folder. none: no containment; asks the user unless access is full."
           },
           "output_mode": {
             "type": "string",

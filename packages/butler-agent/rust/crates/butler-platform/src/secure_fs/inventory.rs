@@ -9,7 +9,7 @@ pub use credentials::secret_name;
 #[cfg(any(target_os = "linux", target_os = "macos"))]
 pub(crate) use credentials::secret_roots;
 #[cfg(target_os = "macos")]
-pub(crate) use credentials::{secret_pattern, ssh_agent_readable, startup_roots};
+pub(crate) use credentials::{data_read_policy, secret_pattern, ssh_agent_readable, startup_roots};
 use std::{
     collections::{HashMap, HashSet},
     fs::Metadata,
@@ -91,6 +91,7 @@ impl SecretInventory {
                 "CODEX_HOME",
                 "CODEX_AUTH_JSON",
                 "BUTLER_CHATGPT_AUTH_DIR",
+                "BUTLER_APP_LOCAL_AUTH_FILE",
             ]
             .into_iter()
             .filter_map(|key| std::env::var(key).ok().map(|value| (key.to_owned(), value)))

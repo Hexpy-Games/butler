@@ -18,7 +18,7 @@ pub(crate) use inventory::credential_roots;
 pub(crate) use inventory::secret_roots;
 pub use inventory::{RootPin, SecretInventory, environment_data, secret_name};
 #[cfg(target_os = "macos")]
-pub(crate) use inventory::{secret_pattern, ssh_agent_readable, startup_roots};
+pub(crate) use inventory::{data_read_policy, secret_pattern, ssh_agent_readable, startup_roots};
 mod stage;
 pub use stage::{
     MAX_RESULT_FILE_BYTES, MAX_RESULT_TOTAL_BYTES, ReaderStaging, StageRefusal, StageScope,

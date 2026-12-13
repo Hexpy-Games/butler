@@ -17,9 +17,11 @@ pub(super) fn read_only_contained(
         "(allow default)",
         "(deny file-write*)",
         "(allow file-write-data (literal \"/dev/null\"))",
-        "(deny network*)",
     ]
     .join("\n");
+    deny_unix_sockets(&mut profile, environment, allowed)?;
+    // The data deny below follows this loop: `denied` paths inside a readable
+    // data folder are not protected by ordering (callers pass none today).
     for (action, roots) in [("deny", denied), ("allow", allowed)] {
         for root in roots {
             let real = crate::secure_fs::canonicalize(root).unwrap_or_else(|_| root.to_path_buf());
@@ -29,6 +31,7 @@ pub(super) fn read_only_contained(
             }
         }
     }
+    deny_butler_data(&mut profile, environment, allowed, false)?;
     // Credentials stay denied even when the admitted project overlaps a store.
     for root in super::credentials::secret_roots(environment) {
         let real = crate::secure_fs::canonicalize(&root).unwrap_or_else(|_| root.clone());
@@ -47,7 +50,7 @@ pub(super) fn read_only_contained(
 }
 
 /// Writes only inside `root` and the `writable` scratch roots, never below
-/// `denied`, project metadata or secrets; no network. Seatbelt rules are
+/// `denied`, project metadata or secrets. Seatbelt rules are
 /// ordered and the last match wins, so each exclusion follows its allow.
 pub(super) fn project_write(
     invocation: Invocation,
@@ -76,6 +79,7 @@ pub(super) fn project_write(
     rule(&mut profile, "deny file-write*", denied)?;
     rule(&mut profile, "allow file-write*", writable)?;
     profile.push_str("\n(allow file-write-data (literal \"/dev/null\"))");
+    deny_butler_data(&mut profile, environment, &roots, false)?;
     for root in roots {
         let real = crate::secure_fs::canonicalize(root).unwrap_or_else(|_| root.to_path_buf());
         for path in [root, real.as_path()] {
@@ -101,8 +105,127 @@ pub(super) fn project_write(
         let quoted = serde_json::to_string(&ancestor.to_string_lossy())?;
         profile.push_str(&format!("\n(deny file-write* (literal {quoted}))"));
     }
-    profile.push_str("\n(deny network*)");
+    let socket_roots: Vec<_> = std::iter::once(root)
+        .chain(extra_roots.iter().copied())
+        .chain(writable.iter().copied())
+        .collect();
+    deny_unix_sockets(&mut profile, environment, &socket_roots)?;
     Ok(sandboxed(profile, invocation))
+}
+
+/// Network stays open, and so do Unix sockets below `roots` (the admitted
+/// and granted folders, and the command's scratch folders), besides DNS
+/// resolution and the user's SSH agent. Other local sockets, such as system
+/// daemons like Docker, stay blocked unless their folder is granted. A root
+/// equal to or above the home folder opens no sockets: a command that needs
+/// a socket under a home-wide folder runs with sandbox "none", which asks once.
+fn deny_unix_sockets(
+    profile: &mut String,
+    environment: &std::collections::HashMap<String, String>,
+    roots: &[&Path],
+) -> Result<(), SandboxError> {
+    profile.push_str("\n(deny network-outbound (remote unix-socket))");
+    let mut sockets = vec![std::path::PathBuf::from("/private/var/run/mDNSResponder")];
+    if let Some(agent) = environment
+        .get("SSH_AUTH_SOCK")
+        .filter(|socket| !socket.is_empty())
+    {
+        let agent = Path::new(agent);
+        sockets.push(agent.to_path_buf());
+        sockets.push(crate::secure_fs::canonicalize(agent).unwrap_or_else(|_| agent.to_path_buf()));
+    }
+    for socket in sockets {
+        let quoted = serde_json::to_string(&socket.to_string_lossy())?;
+        profile.push_str(&format!(
+            "\n(allow network-outbound (remote unix-socket (path-literal {quoted})))"
+        ));
+    }
+    let home = environment.get("HOME").map(|home| {
+        crate::secure_fs::canonicalize(home).unwrap_or_else(|_| std::path::PathBuf::from(home))
+    });
+    for root in roots {
+        let real = crate::secure_fs::canonicalize(root).unwrap_or_else(|_| root.to_path_buf());
+        if home
+            .as_ref()
+            .is_some_and(|home| crate::secure_fs::path_is_within(home, &real))
+        {
+            continue;
+        }
+        for path in [*root, real.as_path()] {
+            let quoted = serde_json::to_string(&path.to_string_lossy())?;
+            profile.push_str(&format!(
+                "\n(allow network-outbound (remote unix-socket (subpath {quoted})))"
+            ));
+        }
+    }
+    Ok(())
+}
+
+/// Butler's data folder stays unreadable except the folders commands use and
+/// the `admitted` roots strictly inside it; private staging and the App's
+/// profile stay denied. `writes` also denies writes and moves of the same
+/// paths and renames above them. Follows the profile's own admitted-root
+/// allows, so an admitted ancestor never reopens the data folder.
+fn deny_butler_data(
+    profile: &mut String,
+    environment: &std::collections::HashMap<String, String>,
+    admitted: &[&Path],
+    writes: bool,
+) -> Result<(), SandboxError> {
+    let policy = super::credentials::data_read_policy(environment);
+    let Some(data) = policy.data else {
+        return Ok(());
+    };
+    let real =
+        |path: &Path| crate::secure_fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
+    let both = |path: &Path| [path.to_path_buf(), real(path)];
+    let mut push = |rule: &str, filter: &str, path: &Path| -> Result<(), SandboxError> {
+        let quoted = serde_json::to_string(&path.to_string_lossy())?;
+        profile.push_str(&format!("\n({rule} ({filter} {quoted}))"));
+        Ok(())
+    };
+    let operations = if writes {
+        "file-read* file-write*"
+    } else {
+        "file-read*"
+    };
+    for path in both(&data) {
+        push(&format!("deny {operations}"), "subpath", &path)?;
+    }
+    for path in both(&data) {
+        for ancestor in path.ancestors() {
+            push("allow file-read-metadata", "literal", ancestor)?;
+        }
+    }
+    for path in policy.readable.iter().flat_map(|path| both(path)) {
+        push(&format!("allow {operations}"), "subpath", &path)?;
+    }
+    let real_data = real(&data);
+    for root in admitted {
+        let real_root = real(root);
+        if real_root != real_data && crate::secure_fs::path_is_within(&real_root, &real_data) {
+            for path in both(root) {
+                push("allow file-read*", "subpath", &path)?;
+            }
+        }
+    }
+    let redenied = policy.redenied.iter().chain(&policy.app_profiles);
+    for path in redenied.flat_map(|path| both(path)) {
+        push(&format!("deny {operations}"), "subpath", &path)?;
+    }
+    if writes {
+        let mut ancestors = std::collections::BTreeSet::new();
+        for path in std::iter::once(&data)
+            .chain(&policy.app_profiles)
+            .flat_map(|path| both(path))
+        {
+            ancestors.extend(path.ancestors().skip(1).map(Path::to_path_buf));
+        }
+        for ancestor in ancestors {
+            push("deny file-write*", "literal", &ancestor)?;
+        }
+    }
+    Ok(())
 }
 
 // Seatbelt rules are ordered: these exclusions must follow the project allow.
@@ -177,6 +300,7 @@ pub(super) fn deny_secret_reads(
         let real = crate::secure_fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
         [path.to_path_buf(), real]
     };
+    deny_butler_data(&mut profile, environment, &[], true)?;
     let mut ancestors = std::collections::BTreeSet::new();
     let secrets = super::credentials::secret_roots(environment);
     let startup = super::credentials::startup_roots(environment);
