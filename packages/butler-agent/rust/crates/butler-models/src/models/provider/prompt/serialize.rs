@@ -187,6 +187,7 @@ fn responses(
 
 fn effort(value: ReasoningEffort) -> &'static str {
     match value {
+        ReasoningEffort::Default => "default",
         ReasoningEffort::None => "none",
         ReasoningEffort::Low => "low",
         ReasoningEffort::Medium => "medium",
@@ -208,7 +209,7 @@ fn gemini_level(value: ReasoningEffort) -> &'static str {
 fn anthropic_budget(value: ReasoningEffort) -> u64 {
     match value {
         ReasoningEffort::Low | ReasoningEffort::None => 1_024,
-        ReasoningEffort::Medium => 4_096,
+        ReasoningEffort::Default | ReasoningEffort::Medium => 4_096,
         ReasoningEffort::High => 8_192,
         ReasoningEffort::Xhigh => 16_384,
         ReasoningEffort::Max => 32_768,

@@ -283,6 +283,7 @@ async fn invoke<P>(
 
 fn parse_effort(v: &str) -> CognitionResult<ReasoningEffort> {
     match v {
+        "default" => Ok(ReasoningEffort::Default),
         "none" => Ok(ReasoningEffort::None),
         "low" => Ok(ReasoningEffort::Low),
         "medium" => Ok(ReasoningEffort::Medium),

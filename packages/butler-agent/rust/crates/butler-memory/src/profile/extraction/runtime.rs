@@ -184,6 +184,7 @@ pub(super) fn chosen_model(requested: Option<&str>, configured: &str) -> String 
 
 pub(super) fn reasoning(value: &str) -> ReasoningEffort {
     match value {
+        "default" => ReasoningEffort::Default,
         "none" => ReasoningEffort::None,
         "low" => ReasoningEffort::Low,
         "medium" => ReasoningEffort::Medium,

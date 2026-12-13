@@ -219,14 +219,10 @@ fn local_reasoning(
         let Some(reasoning) = reasoning else {
             return Ok(());
         };
-        if !config.metadata.reasoning_efforts.contains(&reasoning) {
-            return Err(super::invocation(
-                "unsupported_local_reasoning_effort",
-                format!(
-                    "Unsupported local reasoning effort: {}",
-                    super::effort(reasoning)
-                ),
-            ));
+        if reasoning == ReasoningEffort::Default
+            || !config.metadata.reasoning_efforts.contains(&reasoning)
+        {
+            return Ok(());
         }
         body.insert("reasoning_effort".into(), super::effort(reasoning).into());
     } else if config.metadata.platform == Some(crate::models::LocalModelPlatform::LlamaCpp)

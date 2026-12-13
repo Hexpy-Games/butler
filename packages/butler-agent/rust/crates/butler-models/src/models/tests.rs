@@ -30,16 +30,29 @@ fn local_metadata_and_provider_family_preserve_source_rules() {
     assert_eq!(
         metadata.reasoning_efforts,
         vec![
+            ReasoningEffort::Default,
             ReasoningEffort::None,
             ReasoningEffort::Low,
             ReasoningEffort::Medium,
             ReasoningEffort::Xhigh
         ]
     );
+    assert_eq!(metadata.default_reasoning_effort, ReasoningEffort::Default);
     assert_eq!(metadata.local_reasoning_budget_ratio, None);
     let unicode = json!({"model_id":"unicode","server_url":"https://bücher.example:443/a b/?x=1#z",
         "context_window_tokens":16384});
     let normalized = normalize_local_model_config(&unicode, "now").unwrap();
+    let metadata = ModelProviderMetadata::from(&normalized);
+    assert_eq!(
+        metadata.reasoning_efforts,
+        vec![
+            ReasoningEffort::Default,
+            ReasoningEffort::Low,
+            ReasoningEffort::Medium,
+            ReasoningEffort::High
+        ]
+    );
+    assert_eq!(metadata.default_reasoning_effort, ReasoningEffort::Default);
     assert_eq!(normalized.server_url, "https://xn--bcher-kva.example/a%20b");
     // An explicit API path is kept verbatim; only a bare host defaults to /v1.
     assert_eq!(

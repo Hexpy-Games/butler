@@ -28,7 +28,12 @@ pub(crate) fn read(data_root: &Path) -> ProfilingExtractorModelSnapshot {
     let reasoning = config
         .pointer("/personalization/profiling/extractorReasoningEffort")
         .and_then(Value::as_str)
-        .filter(|value| matches!(*value, "none" | "low" | "medium" | "high" | "xhigh" | "max"))
+        .filter(|value| {
+            matches!(
+                *value,
+                "default" | "none" | "low" | "medium" | "high" | "xhigh" | "max"
+            )
+        })
         .unwrap_or("xhigh")
         .to_owned();
     ProfilingExtractorModelSnapshot {
@@ -65,7 +70,12 @@ pub(super) fn set_reasoning(
 ) -> ProfileResult<ProfilingExtractorModelSnapshot> {
     mutate(data_root, pid, now_ms, |profile| {
         let value = effort
-            .filter(|value| matches!(*value, "none" | "low" | "medium" | "high" | "xhigh" | "max"))
+            .filter(|value| {
+                matches!(
+                    *value,
+                    "default" | "none" | "low" | "medium" | "high" | "xhigh" | "max"
+                )
+            })
             .unwrap_or("xhigh");
         profile.insert(
             "extractorReasoningEffort".into(),

@@ -101,6 +101,7 @@ impl AppProjectDashboardBriefingPort for AppDashboardBriefing {
 
 fn parse_effort(value: &str) -> Result<ReasoningEffort, GatewayApplicationError> {
     match value {
+        "default" => Ok(ReasoningEffort::Default),
         "none" => Ok(ReasoningEffort::None),
         "low" => Ok(ReasoningEffort::Low),
         "medium" => Ok(ReasoningEffort::Medium),

@@ -162,11 +162,11 @@ test("security host counts use native singular and plural copy", () => {
 
 // test-category: pure-logic
 test("reasoning effort labels localize provider levels and safely title-case future values", () => {
-  const levels = ["none", "minimal", "low", "medium", "high", "xhigh", "max", "", "ultra high", "toString"];
+  const levels = ["default", "none", "minimal", "low", "medium", "high", "xhigh", "max", "", "ultra high", "toString"];
   expect(levels.map((value) => reasoningEffortLabel(value, "ko-KR")))
-    .toEqual(["없음", "최소", "낮음", "보통", "높음", "매우 높음", "최대", "보통", "Ultra High", "ToString"]);
+    .toEqual(["모델 기본값 사용", "없음", "최소", "낮음", "보통", "높음", "매우 높음", "최대", "보통", "Ultra High", "ToString"]);
   expect(levels.map((value) => reasoningEffortLabel(value, "en-US")))
-    .toEqual(["None", "Minimal", "Low", "Medium", "High", "Very high", "Max", "Medium", "Ultra High", "ToString"]);
+    .toEqual(["Model default", "None", "Minimal", "Low", "Medium", "High", "Very high", "Max", "Medium", "Ultra High", "ToString"]);
 });
 
 // test-category: pure-logic

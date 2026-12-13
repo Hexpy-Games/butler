@@ -314,6 +314,7 @@ fn model(source: &ModelProviderMetadata) -> AppModelMetadata {
 
 pub(super) fn reasoning_effort(source: ModelReasoningEffort) -> BtccReasoningEffort {
     match source {
+        ModelReasoningEffort::Default => BtccReasoningEffort::Default,
         ModelReasoningEffort::None => BtccReasoningEffort::None,
         ModelReasoningEffort::Low => BtccReasoningEffort::Low,
         ModelReasoningEffort::Medium => BtccReasoningEffort::Medium,

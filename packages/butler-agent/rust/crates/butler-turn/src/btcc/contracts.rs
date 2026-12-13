@@ -11,6 +11,7 @@ pub const BACKGROUND_TRANSPORT: &str = "background";
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum ReasoningEffort {
+    Default,
     None,
     Low,
     Medium,
@@ -23,6 +24,7 @@ impl ReasoningEffort {
     /// The serde (snake_case) name.
     pub fn as_str(&self) -> &'static str {
         match self {
+            Self::Default => "default",
             Self::None => "none",
             Self::Low => "low",
             Self::Medium => "medium",

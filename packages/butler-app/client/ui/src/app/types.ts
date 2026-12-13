@@ -5,7 +5,7 @@ import type { ReactElement, ReactNode } from "react";
 // Relative (not `@/butler-ds`): the root typecheck reaches this file without the UI path aliases.
 import type { WallpaperSetting, WallpaperSource } from "../libs/design-system/blocks/Wallpaper/types.ts";
 
-export type ReasoningEffort = "none" | "low" | "medium" | "high" | "xhigh" | "max";
+export type ReasoningEffort = "default" | "none" | "low" | "medium" | "high" | "xhigh" | "max";
 /** Wire values. `ask_first` asks before every action (모두 확인); `ask_except_reads` asks before changes and commands (먼저 확인). */
 export type AccessMode = "read_only" | "ask_first" | "ask_except_reads" | "auto" | "full_access";
 export type ChatKind = "chat" | "project";

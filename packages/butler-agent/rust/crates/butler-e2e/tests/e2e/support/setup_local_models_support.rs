@@ -69,10 +69,13 @@ pub(crate) async fn use_local_model(
             "{path}"
         );
     }
-    let model_ref = reply.data()["model"]["model_ref"]
-        .as_str()
-        .unwrap()
-        .to_owned();
+    let model = &reply.data()["model"];
+    assert_eq!(
+        model["reasoning_efforts"],
+        json!(["default", "low", "medium", "high"])
+    );
+    assert_eq!(model["default_reasoning_effort"], "default");
+    let model_ref = model["model_ref"].as_str().unwrap().to_owned();
     let settings =
         s.gw.patch(
             "/settings",

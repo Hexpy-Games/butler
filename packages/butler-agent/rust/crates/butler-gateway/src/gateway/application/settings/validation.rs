@@ -163,7 +163,7 @@ pub(super) fn is_iana_timezone(value: &Value) -> bool {
 fn is_reasoning(value: &Value) -> bool {
     matches!(
         value.as_str(),
-        Some("none" | "low" | "medium" | "high" | "xhigh" | "max")
+        Some("default" | "none" | "low" | "medium" | "high" | "xhigh" | "max")
     )
 }
 

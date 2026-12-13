@@ -90,14 +90,15 @@ impl AppApplication {
 }
 
 fn validate_update(update: &AppSessionControlUpdate) -> Result<(), GatewayApplicationError> {
-    if update
-        .reasoning_effort
+    if update.reasoning_effort.as_deref().is_some_and(|value| {
+        !matches!(
+            value,
+            "default" | "none" | "low" | "medium" | "high" | "xhigh" | "max"
+        )
+    }) || update
+        .access_mode
         .as_deref()
-        .is_some_and(|value| !matches!(value, "none" | "low" | "medium" | "high" | "xhigh" | "max"))
-        || update
-            .access_mode
-            .as_deref()
-            .is_some_and(|value| butler_turn::btcc::AccessMode::parse(value).is_none())
+        .is_some_and(|value| butler_turn::btcc::AccessMode::parse(value).is_none())
     {
         return Err(GatewayApplicationError::Public {
             status: 400,
