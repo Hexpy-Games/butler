@@ -299,16 +299,8 @@ fn command_scoped(
         scoped.ungranted_cwd = true;
         return scoped;
     }
-    // A read runs in its outside working folder: the grant that holds it,
-    // or, where contained reads reach the whole computer, the folder itself
-    // (it passed `allowed_folder`). Declared read folders add no roots there.
-    let read_root = cwd_grant.clone().or_else(|| {
-        reach
-            .outside
-            .clone()
-            .filter(|_| !command_sandbox::contained_reads_scoped())
-    });
-    if let Some(root) = read_root.filter(|_| !mutation) {
+    // A read in its outside working folder reaches the grant that holds it.
+    if let Some(root) = cwd_grant.clone().filter(|_| !mutation) {
         scoped.allowed_folders.push(root);
     }
     let covered = match need {
