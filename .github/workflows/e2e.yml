@@ -2,7 +2,8 @@ name: E2E
 
 # Real-binary end-to-end scenarios (packages/butler-agent/rust/crates/butler-e2e).
 # - Linux/macOS stub tiers consume the shared archives inside rust-quality.yml.
-# - e2e-live: once per release push, on demand on a release branch, or on any ref with tier=live (optional test filter).
+# - e2e-live: on a release push or release dispatch whose changes since the previous release tag select it,
+#   or on any ref with tier=live (optional test filter).
 #   Missing credentials fail closed and block the tag.
 
 on:
@@ -39,7 +40,7 @@ jobs:
 
   e2e-live:
     needs: changes
-    if: needs.changes.outputs.tier == 'integration' || inputs.tier == 'live'
+    if: (needs.changes.outputs.tier == 'integration' && fromJSON(needs.changes.outputs.jobs)['e2e-live']) || inputs.tier == 'live'
     name: E2E live tier
     runs-on: [self-hosted, Windows, X64, butler-win, butler-win-release]
     timeout-minutes: 150

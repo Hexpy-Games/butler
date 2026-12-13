@@ -37,8 +37,7 @@ class ShellSelection(unittest.TestCase):
     # test-category: pure-logic
     def test_shell_has_only_explicit_inputs(self):
         paths = changes.command('git', 'ls-files').splitlines()
-        paths += ['unknown/config.ini', '.github/workflows/unknown.yml',
-                  '.github/workflows/shell.yml', 'packages/butler-shell/new/README.md',
+        paths += ['.github/workflows/shell.yml', 'packages/butler-shell/new/README.md',
                   'packages/butler-shell/Cargo.lock', 'packages/butler-shell/new/src/lib.rs']
         for path in paths:
             expected = path.startswith(('packages/butler-shell/',

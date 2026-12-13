@@ -15,6 +15,10 @@ on:
         description: Run every selected job; reuse no earlier receipts
         type: boolean
         default: false
+      full:
+        description: Run every job (owner request only)
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -413,7 +417,7 @@ jobs:
     if: always() && !cancelled() && needs.changes.result == 'success' && fromJSON(needs.changes.outputs.jobs)['ui']
     uses: ./.github/workflows/bun-unit.yml
     with:
-      macos-native: ${{ needs.changes.outputs.tier == 'integration' || fromJSON(needs.changes.outputs.parts).ui.macos }}
+      macos-native: ${{ fromJSON(needs.changes.outputs.parts).ui.macos }}
 
   ds:
     needs: changes
@@ -465,11 +469,11 @@ jobs:
         with:
           fetch-depth: 0
       - uses: actions/setup-node@v4
-        if: needs.changes.outputs.licenses == 'true' || needs.changes.outputs.tier == 'integration'
+        if: needs.changes.outputs.licenses == 'true'
         with:
           node-version: 24
       - name: Validate locked inventory, notices and disclosure
-        if: needs.changes.outputs.licenses == 'true' || needs.changes.outputs.tier == 'integration'
+        if: needs.changes.outputs.licenses == 'true'
         working-directory: ${{ github.workspace }}
         run: |
           python3 .github/scripts/isolated.py node deploy/licenses/generate.mjs --check

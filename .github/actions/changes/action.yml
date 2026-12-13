@@ -14,6 +14,9 @@ outputs:
   jobs:
     description: CI jobs
     value: ${{ steps.paths.outputs.jobs }}
+  selected:
+    description: Path-selected CI jobs, before receipt reuse
+    value: ${{ steps.paths.outputs.selected }}
   candidate:
     description: CI candidate
     value: ${{ steps.paths.outputs.candidate }}

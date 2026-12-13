@@ -141,7 +141,10 @@ class IntegrationProof(unittest.TestCase):
         receipt = dict(checkout='sha', job_inputs={'tests': 'hash'}, job_hashes={}, job_results={'tests': 'failure'})
         with patch.dict(proof.GATES, workflows, clear=True), patch.object(proof, 'pages', side_effect=pages), \
              patch.object(proof.changes, 'hashes', return_value={}), \
-             patch.object(proof.changes, 'integration_inputs', return_value={'tests': 'hash'}), \
+             patch.object(proof.changes, 'release_base', return_value='v0.1.0-preview.10'), \
+             patch.object(proof.changes, 'changed', return_value=[]), \
+             patch.object(proof.changes, 'plan', return_value=(set(), {'tests': True, 'e2e-live': True})) as plan, \
+             patch.object(proof.changes, 'integration_inputs', return_value={'tests': 'hash'}) as inputs, \
              patch.object(proof.changes, 'previous', return_value=[receipt]), \
              patch.object(proof, 'waived', side_effect=lambda *args, missing: not missing) as approval:
             proof.check('owner/repo', '0.1.0-preview.11', 'sha')
@@ -159,6 +162,12 @@ class IntegrationProof(unittest.TestCase):
             approval.side_effect = lambda repository, candidate, sha, workflow, job, missing: not missing or proof.waiver(
                 comment, candidate, sha, workflow, job, repository, lambda number: True,
                 lambda login: 'write', 'owner', ['coordinator'], missing=missing)
+            proof.check('owner/repo', '0.1.0-preview.11', 'sha')
+            # Only path-selected jobs need evidence; unselected live E2E needs none.
+            plan.return_value = (set(), {'tests': True})
+            inputs.return_value = {'tests': 'hash', 'unselected': 'other'}
+            receipt.update(job_inputs={'tests': 'hash'}, job_hashes={'tests': 'hash'})
+            approval.side_effect = AssertionError('evidence missing')
             proof.check('owner/repo', '0.1.0-preview.11', 'sha')
 
     # test-category: security

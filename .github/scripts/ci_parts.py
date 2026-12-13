@@ -21,7 +21,8 @@ def inventory(workflow):
 
 
 def select(workflow, inputs, receipts):
-    expected = {f'{job}/{part}': inputs[job] for job, parts in inventory(workflow).items() for part in parts}
+    # Only selected jobs have inputs; an unselected job's parts are never reused.
+    expected = {f'{job}/{part}': inputs[job] for job, parts in inventory(workflow).items() if job in inputs for part in parts}
     reuse, seen = {}, set()
     for receipt in receipts:
         for key, digest in expected.items():
@@ -71,10 +72,13 @@ def record(state, jobs):
     return dict(part_results=results, part_hashes=hashes)
 
 
-def couple_perf_native(job_reuse):
+def couple_perf_native(job_reuse, job_inputs):
     # Perf consumes a fixture produced in its own run. Reuse the pair only
-    # when both jobs passed; a partial pair must execute together.
+    # when both jobs passed; a partial pair must execute together. Without a
+    # selected perf job, native reuse stands alone.
     for platform in ('linux', 'linux-arm64', 'macos'):
+        if platform + '-perf' not in job_inputs:
+            continue
         pair = (platform + '-native', platform + '-perf')
         if not all(name in job_reuse for name in pair):
             for name in pair:

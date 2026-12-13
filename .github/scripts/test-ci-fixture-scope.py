@@ -77,7 +77,11 @@ class FixtureScope(unittest.TestCase):
             env = dict(GITHUB_EVENT_NAME='push', GITHUB_REF='refs/heads/release/0.1.0',
                        GITHUB_REPOSITORY='owner/repo', GITHUB_RUN_ID=str(run),
                        GITHUB_OUTPUT=str(output), GITHUB_STEP_SUMMARY=str(Path(directory) / 'summary'))
+            # A Rust product change since the previous tag selects every native/perf pair.
+            rust = 'packages/butler-agent/rust/crates/butler-core/src/lib.rs'
             with patch.dict(os.environ, env), patch.object(changes, 'command', return_value='checkout'), \
+                 patch.object(changes, 'release_base', return_value='v0.0.9'), \
+                 patch.object(changes, 'changed', return_value=[rust]), \
                  patch.object(changes, 'previous', return_value=iter(receipts)), \
                  patch.object(changes, 'hashes', return_value=dict.fromkeys(changes.GROUPS, 'hash')):
                 changes.select({}, 'rust-quality.yml')
