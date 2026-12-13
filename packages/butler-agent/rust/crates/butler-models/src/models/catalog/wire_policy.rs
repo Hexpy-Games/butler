@@ -10,7 +10,6 @@ pub const ANTHROPIC_ADAPTIVE_MODELS: &[&str] = &[
     "claude-sonnet-4-6",
 ];
 pub const ANTHROPIC_BUDGET_MODEL: &str = "claude-haiku-4-5";
-pub const OPENCODE_THINKING_MODEL: &str = "glm-5.3";
 pub const OPENAI_EXPLICIT_CACHE_MODELS: &[&str] = &["gpt-5.6-sol", "gpt-5.6-terra", "gpt-5.6-luna"];
 pub const KIMI_ADAPTIVE_MODELS: &[&str] = &["kimi-k3", "kimi-k3.1-pro"];
 pub const ZAI_THINKING_REFS: &[&str] = &[
@@ -81,6 +80,7 @@ pub enum ChatReasoningHistory {
 
 impl ChatWirePolicy {
     /// Explicit `none` disables thinking; absent effort leaves provider defaults.
+    /// Callers pass only an effort the model offers.
     pub fn apply(self, body: &mut Map<String, Value>, effort: Option<&str>) {
         let thinking = effort != Some("none");
         match self.reasoning_request {

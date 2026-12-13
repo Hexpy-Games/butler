@@ -268,7 +268,15 @@ fn newly_registered_hosted_models_use_their_source_wire_reasoning() {
     )
     .unwrap()
     .body;
-    assert!(older_go.get("reasoning_effort").is_none());
+    assert_eq!(older_go["reasoning_effort"], "high");
+    let no_levels = body(
+        &request,
+        &config("opencode-go/mimo-v2.6-flash"),
+        Carrier::Chat { stream: true },
+    )
+    .unwrap()
+    .body;
+    assert!(no_levels.get("reasoning_effort").is_none());
     let default = self::request(&ReasoningEffort::Default, &usage);
     let hosted = body(&default, &config("openai/gpt-5.5"), Carrier::Responses).unwrap();
     assert!(hosted.body.get("reasoning").is_none());

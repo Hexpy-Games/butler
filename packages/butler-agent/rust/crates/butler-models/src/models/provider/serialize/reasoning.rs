@@ -31,7 +31,16 @@ pub(super) fn gemini_level(value: &butler_turn::btcc::ReasoningEffort) -> &'stat
     }
 }
 
+/// The request's effort when the model offers it, `none` included.
+pub(super) fn offered(
+    metadata: &ModelProviderMetadata,
+    request: &ModelRoundRequest<'_>,
+) -> Option<&'static str> {
+    Some(btcc_effort_name(request.reasoning_effort)).filter(|name| metadata.offers_effort(name))
+}
+
 pub(super) fn anthropic(
+    metadata: &ModelProviderMetadata,
     model: &str,
     request: &ModelRoundRequest<'_>,
 ) -> Option<Map<String, Value>> {
@@ -62,6 +71,13 @@ pub(super) fn anthropic(
                 |effort| serde_json::json!({"type":"enabled","budget_tokens":budget(effort),"display":"summarized"}),
             ),
         );
+    } else if let Some(effort) = offered(metadata, request) {
+        // Other Messages-API models: the API's own off switch and effort field.
+        if effort == "none" {
+            output.insert("thinking".into(), serde_json::json!({"type":"disabled"}));
+        } else {
+            output.insert("output_config".into(), serde_json::json!({"effort":effort}));
+        }
     }
     (!output.is_empty()).then_some(output)
 }
