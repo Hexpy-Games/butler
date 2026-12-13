@@ -105,6 +105,16 @@ async fn write_grant_covers_later_writes_in_the_folder() -> Result<(), HarnessEr
     delivered(&s, &chat, &id).await?;
     assert_counts(&s, &id, 0, 0)?;
     assert!(second_download.exists());
+    let written = outputs(&s, &chat, &id, &script, "Write b.").await?;
+    assert!(
+        !written.is_empty()
+            && written.iter().all(|raw| {
+                serde_json::from_str::<Value>(raw).is_ok_and(|v| {
+                    v.get("output").filter(|o| o.is_object()).unwrap_or(&v)["ok"] == true
+                })
+            }),
+        "A covered write reports success"
+    );
 
     let id = paused(&s, &chat, "Read a.").await?;
     approve(&s, &chat, "deny", None).await?;
