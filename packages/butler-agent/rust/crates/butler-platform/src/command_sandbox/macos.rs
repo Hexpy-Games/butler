@@ -94,6 +94,15 @@ pub(super) fn project_write(
     for credential in &secrets {
         rule(&mut profile, "deny file-read*", &[credential.as_path()])?;
     }
+    // Rules are ordered: SSH host verification stays readable while a live
+    // agent authenticates, as for approved runs; key files never do.
+    for path in super::credentials::ssh_agent_readable(environment) {
+        let real = crate::secure_fs::canonicalize(&path).unwrap_or_else(|_| path.clone());
+        for path in [&path, &real] {
+            let quoted = serde_json::to_string(&path.to_string_lossy())?;
+            profile.push_str(&format!("\n(allow file-read* (literal {quoted}))"));
+        }
+    }
     let mut ancestors = std::collections::BTreeSet::new();
     for root in secrets.iter().chain(&startup) {
         rule(&mut profile, "deny file-write*", &[root.as_path()])?;
