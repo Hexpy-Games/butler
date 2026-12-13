@@ -205,7 +205,7 @@ async fn exercise(
         request.tool_choice = Some(ToolChoice::Required);
         request.stream_observer = Some(&events);
         let result = provider.run_round(request).await?;
-        assert!(result.reasoning_summary.is_none());
+        assert_eq!(result.reasoning_summary.as_deref(), Some("Check the tool."));
         let usage = result.usage.as_ref().unwrap();
         assert_eq!(usage["model"], model);
         assert_eq!(usage["promptTokens"], 240.0);
@@ -442,5 +442,50 @@ async fn qwen_stream_preserves_whitespace_chunks() -> Result<(), Error> {
         .map(|e| e["textDelta"].as_str().unwrap())
         .collect::<String>();
     assert_eq!(streamed.as_bytes(), expected.as_bytes());
+    Ok(())
+}
+
+#[tokio::test]
+async fn hosted_think_block_is_not_answer() -> Result<(), Error> {
+    butler_e2e::gate!();
+    let wire = Wire {
+        bodies: Arc::default(),
+        field: "reasoning_content",
+        cumulative: false,
+        text_chunks: Some(vec!["<th", "ink>Plan it.</th", "ink>\n Answer."]),
+    };
+    let model = "qwen/qwen3.7-plus";
+    let (provider, _, _server) = provider(model, &wire).await?;
+    let mut messages = vec![ModelRoundMessage::user("Answer.".into(), None)];
+    let effort = butler_turn::btcc::ReasoningEffort::Medium;
+    let events = Events::default();
+    let mut request = config::request(model, &messages, &effort, CancellationToken::new(), None);
+    request.stream_observer = Some(&events);
+    let result = provider.run_round(request).await?;
+    let joined = |kind: &str| {
+        events
+            .0
+            .lock()
+            .unwrap()
+            .iter()
+            .filter(|e| e["type"] == kind)
+            .map(|e| e["textDelta"].as_str().unwrap().to_owned())
+            .collect::<String>()
+    };
+    assert_eq!(joined("reasoning_delta"), "Plan it.");
+    assert_eq!(joined("text_delta"), "Answer.");
+    assert_eq!(result.text.as_deref(), Some("Answer."));
+    messages.push(result.assistant_message.unwrap());
+    messages.push(ModelRoundMessage::user("Continue.".into(), None));
+    let request = config::request(model, &messages, &effort, CancellationToken::new(), None);
+    provider.run_round(request).await?;
+    let bodies = wire.bodies.lock().unwrap();
+    let replayed = bodies[1]["messages"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|m| m["role"] == "assistant")
+        .unwrap();
+    assert_eq!(replayed["content"], "<think>Plan it.</think>\n Answer.");
     Ok(())
 }

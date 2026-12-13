@@ -76,7 +76,9 @@ fn hosted_responses(
         body.insert("instructions".into(), instructions.into());
     }
     body.insert("input".into(), prompt.into());
-    if let Some(reasoning) = reasoning.filter(|value| *value != ReasoningEffort::None) {
+    if let Some(reasoning) =
+        reasoning.filter(|value| !matches!(value, ReasoningEffort::None | ReasoningEffort::Default))
+    {
         body.insert("reasoning".into(), json!({"effort":effort(reasoning)}));
     }
     if let Some(schema) = &request.response_format {
@@ -168,7 +170,7 @@ fn responses(
         }
         body.insert("text".into(), json!({"format":format}));
     }
-    if reasoning != ReasoningEffort::None {
+    if !matches!(reasoning, ReasoningEffort::None | ReasoningEffort::Default) {
         body.insert("reasoning".into(), json!({"effort":effort(reasoning)}));
     }
     body.insert("input".into(), input);
@@ -187,7 +189,9 @@ fn responses(
 
 fn effort(value: ReasoningEffort) -> &'static str {
     match value {
+        ReasoningEffort::Default => "default",
         ReasoningEffort::None => "none",
+        ReasoningEffort::Minimal => "minimal",
         ReasoningEffort::Low => "low",
         ReasoningEffort::Medium => "medium",
         ReasoningEffort::High => "high",
@@ -199,7 +203,7 @@ fn effort(value: ReasoningEffort) -> &'static str {
 fn gemini_level(value: ReasoningEffort) -> &'static str {
     match value {
         ReasoningEffort::None => "MINIMAL",
-        ReasoningEffort::Low => "LOW",
+        ReasoningEffort::Minimal | ReasoningEffort::Low => "LOW",
         ReasoningEffort::Medium => "MEDIUM",
         _ => "HIGH",
     }
@@ -207,8 +211,8 @@ fn gemini_level(value: ReasoningEffort) -> &'static str {
 
 fn anthropic_budget(value: ReasoningEffort) -> u64 {
     match value {
-        ReasoningEffort::Low | ReasoningEffort::None => 1_024,
-        ReasoningEffort::Medium => 4_096,
+        ReasoningEffort::Low | ReasoningEffort::Minimal | ReasoningEffort::None => 1_024,
+        ReasoningEffort::Default | ReasoningEffort::Medium => 4_096,
         ReasoningEffort::High => 8_192,
         ReasoningEffort::Xhigh => 16_384,
         ReasoningEffort::Max => 32_768,

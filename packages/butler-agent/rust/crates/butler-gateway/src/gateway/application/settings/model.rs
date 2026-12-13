@@ -218,7 +218,9 @@ fn identity(model: &AppModelMetadata) -> String {
 
 pub(super) fn parse_reasoning(value: &str) -> Option<ReasoningEffort> {
     match value {
+        "default" => Some(ReasoningEffort::Default),
         "none" => Some(ReasoningEffort::None),
+        "minimal" => Some(ReasoningEffort::Minimal),
         "low" => Some(ReasoningEffort::Low),
         "medium" => Some(ReasoningEffort::Medium),
         "high" => Some(ReasoningEffort::High),

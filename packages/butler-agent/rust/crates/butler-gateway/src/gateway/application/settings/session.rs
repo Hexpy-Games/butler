@@ -168,7 +168,9 @@ pub(in crate::gateway::application) fn session_workspace_settings(
 
 fn reasoning_name(value: &ReasoningEffort) -> &'static str {
     match value {
+        ReasoningEffort::Default => "default",
         ReasoningEffort::None => "none",
+        ReasoningEffort::Minimal => "minimal",
         ReasoningEffort::Low => "low",
         ReasoningEffort::Medium => "medium",
         ReasoningEffort::High => "high",

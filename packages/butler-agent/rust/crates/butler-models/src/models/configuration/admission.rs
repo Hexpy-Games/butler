@@ -49,7 +49,9 @@ impl AdmissionModelCatalogPort for ModelConfiguration {
 fn reasoning(value: super::super::ReasoningEffort) -> ReasoningEffort {
     use super::super::ReasoningEffort as ModelReasoning;
     match value {
+        ModelReasoning::Default => ReasoningEffort::Default,
         ModelReasoning::None => ReasoningEffort::None,
+        ModelReasoning::Minimal => ReasoningEffort::Minimal,
         ModelReasoning::Low => ReasoningEffort::Low,
         ModelReasoning::Medium => ReasoningEffort::Medium,
         ModelReasoning::High => ReasoningEffort::High,
