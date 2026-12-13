@@ -58,8 +58,12 @@ impl ThinkingLine {
         self.tail.drain(..self.tail.len() - retained);
         self.tail.push_str(text);
         self.summary_pending = self.body != self.summary_shown;
-        self.pending =
-            derive(tail(&self.tail, 4096)).filter(|line| Some(line) != self.shown.as_ref());
+        // Raw reasoning quotes tool output, and the line shows even when
+        // thinking is not saved: what is published is redacted as a whole, so
+        // a secret split across deltas is still caught.
+        self.pending = derive(tail(&self.tail, 4096))
+            .map(|line| sanitize_public_delta(&line))
+            .filter(|line| Some(line) != self.shown.as_ref());
         if self
             .deadline()
             .is_some_and(|deadline| deadline <= Instant::now())
@@ -82,7 +86,7 @@ impl ThinkingLine {
                     self.round_id.clone(),
                     stream.clone(),
                     self.shown.clone(),
-                    Some(self.body.clone()),
+                    Some(sanitize_public_delta(&self.body)),
                 )
                 .await;
             self.summary_shown.clone_from(&self.body);
@@ -117,3 +121,4 @@ fn tail(text: &str, bytes: usize) -> &str {
     &text[start..]
 }
 use crate::btcc::thinking::derive;
+use butler_core::public_text::sanitize_public_delta;

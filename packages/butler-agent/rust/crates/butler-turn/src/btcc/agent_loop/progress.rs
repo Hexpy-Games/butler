@@ -43,11 +43,18 @@ pub(super) async fn model_waiting(
         payload.insert("model".into(), Value::String(model_ref.into()));
         payload.insert("modelRef".into(), Value::String(model_ref.into()));
     }
-    let stored = summary.filter(|body| progress.thinking_capture() && !body.trim().is_empty());
+    let stored = summary
+        .filter(|body| progress.thinking_capture() && !body.trim().is_empty())
+        .map(butler_core::public_text::sanitize_public_delta);
     let result = stored.map(|body| {
         let id = result_identity(request_id, "thinking", "");
-        let title = crate::btcc::thinking::derive(&format!("{body}\n"))
-            .unwrap_or_else(|| "Thinking".into());
+        // A title naming a path or identifier would be emptied on the way
+        // to the App (dropping the row), so it is made public here.
+        let title = butler_core::public_text::sanitize_public_text(
+            &crate::btcc::thinking::derive(&format!("{body}\n"))
+                .unwrap_or_else(|| "Thinking".into()),
+            "Thinking",
+        );
         payload.insert("thinkingTitle".into(), title.into());
         payload.insert("resultId".into(), id.clone().into());
         payload.insert("resultByteLength".into(), body.len().into());
@@ -60,8 +67,8 @@ pub(super) async fn model_waiting(
             progress,
             request_id,
             &id,
-            &super::super::identity::digest(body),
-            body,
+            &super::super::identity::digest(&body),
+            &body,
         )
         .await?;
     }

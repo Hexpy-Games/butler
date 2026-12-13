@@ -24,14 +24,8 @@ pub(super) fn decode(
         Carrier::Chat { .. } => chat(&response, configured_model),
     };
     let usage = usage.map(|usage| with_usage_details(usage, &response));
-    let mut text_tool_call_names = Vec::new();
-    if provider == "local" {
-        (text, calls, text_tool_call_names) = local::decode(&response, request);
-    } else if calls.is_empty()
-        && let Some(text) = text.as_deref()
-    {
-        text_tool_call_names = local::rejected_text_calls(text, request);
-    }
+    let (text_tool_call_names, replayed) =
+        answer_text(&response, provider, carrier, request, &mut text, &mut calls);
     let continuation_text = text.clone();
     text = text.and_then(nonempty);
     let stop = stop::classify(&response, carrier, text.is_some() || !calls.is_empty());
@@ -48,7 +42,11 @@ pub(super) fn decode(
         });
     let assistant_message = Some(ModelRoundMessage {
         role: ModelRoundRole::Assistant,
-        content: text.clone().unwrap_or_default().into(),
+        content: replayed
+            .and_then(nonempty)
+            .or_else(|| text.clone())
+            .unwrap_or_default()
+            .into(),
         tool_call_id: None,
         name: None,
         tool_calls: Some(calls.clone()),
@@ -82,6 +80,39 @@ pub(super) fn decode(
         raw: Some(response),
         accepted_checkpoint: None,
     }
+}
+
+/// Settles the answer `text` and `calls`; returns the names of tool calls
+/// written as text, and the whole text when only the replayed assistant
+/// message keeps it: a hosted chat answer that opens with a `<think>` block
+/// answers with the text after it.
+fn answer_text(
+    response: &Value,
+    provider: &str,
+    carrier: Carrier,
+    request: &ModelRoundRequest<'_>,
+    text: &mut Option<String>,
+    calls: &mut Vec<ModelRoundToolCall>,
+) -> (Vec<String>, Option<String>) {
+    if provider == "local" {
+        let (local_text, local_calls, names) = local::decode(response, request);
+        (*text, *calls) = (local_text, local_calls);
+        return (names, None);
+    }
+    let mut replayed = None;
+    if matches!(carrier, Carrier::Chat { .. })
+        && let Some((_, answer)) = text
+            .as_deref()
+            .and_then(crate::models::reasoning_text::leading_think)
+    {
+        let answer = answer.to_owned();
+        replayed = text.replace(answer);
+    }
+    let names = match text.as_deref() {
+        Some(text) if calls.is_empty() => local::rejected_text_calls(text, request),
+        _ => Vec::new(),
+    };
+    (names, replayed)
 }
 
 /// Normalize provider message semantics before the general turn loop sees them.

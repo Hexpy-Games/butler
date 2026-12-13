@@ -67,6 +67,9 @@ impl StreamProjection {
         self.project(observer, text, reasoning, true);
     }
 
+    /// Reasoning the provider sent raw (not as a summary). `display:
+    /// "internal"` only records that; raw reasoning is shown the same way as
+    /// a summary.
     pub(super) fn internal(&mut self, observer: Option<&dyn ProviderStreamObserver>, text: &str) {
         self.project(observer, text, true, false);
     }
