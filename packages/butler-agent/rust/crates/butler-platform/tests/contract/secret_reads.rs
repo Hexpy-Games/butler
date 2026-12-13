@@ -27,9 +27,28 @@ pub(super) fn verify() {
     std::fs::write(home.join(".ssh/id_ed25519"), KEY).unwrap();
     std::fs::write(home.join(".ssh/known_hosts"), "fixture-known-host").unwrap();
     std::fs::write(data.join("auth/provider.json"), KEY).unwrap();
+    let electron_cookies = home.join("Library/Application Support/Butler/Cookies");
+    let external_auth = directory.join("external-auth.json");
+    for path in [
+        data.join("state/butler-agent-native-service.json"),
+        data.join("state/browser/headless/Cookies"),
+        data.join("restore-staging/auth/vault.age"),
+        data.join("app-server/butler-client.sqlite"),
+        electron_cookies.clone(),
+        external_auth.clone(),
+    ] {
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(path, KEY).unwrap();
+    }
+    std::fs::create_dir_all(data.join("skills")).unwrap();
+    std::fs::write(data.join("skills/tool.txt"), "skill-ok").unwrap();
     let environment = HashMap::from([
         ("HOME".to_owned(), home.display().to_string()),
         ("BUTLER_DATA".to_owned(), data.display().to_string()),
+        (
+            "BUTLER_APP_LOCAL_AUTH_FILE".to_owned(),
+            external_auth.display().to_string(),
+        ),
     ]);
     let shell = login_shell("true", ShellAccess::Full, &environment).unwrap();
     assert_eq!(secret_reads_deniable(), cfg!(target_os = "macos"));
@@ -66,6 +85,14 @@ pub(super) fn verify() {
         r#"mv "$HOME/.ssh/id_ed25519" .; cat id_ed25519"#,
         r#"mv "$HOME" "$HOME-moved"; cat "$HOME-moved/.ssh/id_ed25519""#,
         r#"printf planted > "$HOME/.ssh/config""#,
+        r#"cat "$BUTLER_DATA/state/butler-agent-native-service.json""#,
+        r#"cat "$BUTLER_DATA/state/browser/headless/Cookies""#,
+        r#"cat "$BUTLER_DATA/restore-staging/auth/vault.age""#,
+        r#"cat "$BUTLER_DATA/app-server/butler-client.sqlite""#,
+        r#"cat "$HOME/Library/Application Support/Butler/Cookies""#,
+        r#"cat "$BUTLER_APP_LOCAL_AUTH_FILE""#,
+        r#"mv "$HOME/Library/Application Support/Butler/Cookies" "$BUTLER_DATA/skills/c"; cat "$BUTLER_DATA/skills/c""#,
+        r#"ln "$BUTLER_DATA/app-server/butler-client.sqlite" "$BUTLER_DATA/skills/h"; cat "$BUTLER_DATA/skills/h""#,
     ] {
         let (succeeded, stdout) = run(command, &environment);
         assert!(!succeeded, "{command}");
@@ -73,6 +100,9 @@ pub(super) fn verify() {
     }
     assert!(home.join(".ssh/id_ed25519").is_file());
     assert!(!home.join(".ssh/config").exists());
+    let (succeeded, stdout) = run(r#"cat "$BUTLER_DATA/skills/tool.txt""#, &environment);
+    assert!(succeeded && stdout == "skill-ok", "{stdout}");
+    assert!(electron_cookies.is_file());
     let (succeeded, stdout) = run("printf written > out && cat out", &environment);
     assert!(succeeded && stdout == "written", "{stdout}");
     // Without an agent, OpenSSH's own files stay denied with the keys.
