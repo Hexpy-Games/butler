@@ -251,10 +251,10 @@ fn classify(
 /// The root a contained file tool opens `requested` under: the session
 /// workspace when the path lies in it, otherwise the narrowest consented
 /// folder that holds it. The path is compared as written, never resolved
-/// again here: write and edit paths are spelled as their real place before
-/// admission ([`real_target`]), so for them this is the folder admission
-/// covered, and a link swapped in since then is refused by the guard under
-/// that folder instead of moving the target into another folder.
+/// again here: file tool paths are spelled as their real place before
+/// admission ([`real_target`]), so this is the folder admission covered,
+/// and a link swapped in since then is refused by the guard under that
+/// folder instead of moving the target into another folder.
 pub fn contained_target<'a>(
     root: &'a Path,
     requested: &str,

@@ -13,20 +13,24 @@ pub(super) async fn execute(
     call: &ModelRoundToolCall,
     occurrence: &str,
 ) -> Result<JsonDocument, ToolExecutionError> {
-    let args = normalized(owner, call)?;
-    let access = super::super::access::decision(owner, call, &args)
+    // Admit the paths execution opens: respelled to the place the OS reaches
+    // before admission, as writes are, and never respelled again after it.
+    let resolved = super::link_targets::resolve_paths(owner, call)
         .await
         .map_err(ToolExecutionError::Integrity)?;
-    let args = if access.scope == butler_turn::btcc::TargetScope::Attachment {
-        // Classification proved these lexical absolute paths equal the stored
-        // attachment paths. Execute those same paths, never a resolved alias.
-        args
-    } else {
-        let resolved = super::link_targets::resolve_paths(owner, call)
+    let args = normalized(owner, resolved.as_ref().unwrap_or(call))?;
+    let mut access = super::super::access::decision(owner, call, &args)
+        .await
+        .map_err(ToolExecutionError::Integrity)?;
+    let written = normalized(owner, call)?;
+    if access.scope == butler_turn::btcc::TargetScope::Attachment && args != written {
+        // Only the stored spelling the model wrote reads an attachment without
+        // a card. A link to one is admitted as written, never as an attachment;
+        // its card still names and binds the respelled path.
+        access = super::super::access::decision(owner, call, &written)
             .await
             .map_err(ToolExecutionError::Integrity)?;
-        normalized(owner, resolved.as_ref().unwrap_or(call))?
-    };
+    }
     let gated = matches!(access.decision, butler_turn::btcc::AccessDecision::Ask(_))
         || super::super::access::resumes(owner, occurrence);
     let widened = gated && access.folder_ask != super::super::access::FolderAsk::OverAllow;
