@@ -119,7 +119,7 @@ async function dispatch(tab, args, step, target) {
     const point = { x: Math.round(target.x * scale), y: Math.round(target.y * scale) };
     tab.expectedInputs = ["mouseMove", "mouseDown", "mouseUp", "mouseWheel"].map(type => ({ type, ...point }));
     if (step.action === "select") return await selectStep(tab, args.observation, step);
-    const send = mouseSender(tab, target);
+    const send = mouseSender(tab);
     const click = async () => {
       const button = step.button ?? "left";
       for (let count = 1; count <= (step.click_count ?? 1); count++) {

@@ -19,22 +19,28 @@ const bits = modifiers => (modifiers ?? []).reduce((sum, name) => sum | (BITS[na
 /** Sends all agent mouse input through CDP, whose promise resolves after the
  * renderer handles the event so a step completes only once the page sees it.
  * CDP routes events by hit test into out-of-process frames. */
-export function mouseSender(tab, ...targets) {
+export function mouseSender(tab) {
   return cdpMouse(tab);
 }
 
 export function cdpMouse(tab) {
   const contents = tab.view.webContents;
   return input => {
+    if (tab.dialog) return Promise.resolve();
     // A move with the button held carries it as a modifier in Electron's form.
     const held = (input.modifiers ?? []).includes("leftButtonDown");
     const button = ["mouseDown", "mouseUp"].includes(input.type) ? input.button ?? "left" : held ? "left" : "none";
-    return contents.debugger.sendCommand("Input.dispatchMouseEvent", {
+    const sent = contents.debugger.sendCommand("Input.dispatchMouseEvent", {
       type: MOUSE[input.type], x: input.x, y: input.y, modifiers: bits(input.modifiers), button,
       buttons: input.type === "mouseUp" ? 0 : BUTTONS[button] ?? 0, clickCount: input.clickCount ?? 0,
       // Electron's wheel delta is positive upward; CDP's is positive downward.
       ...(input.type === "mouseWheel" ? { deltaX: -input.deltaX, deltaY: -input.deltaY } : {}),
     });
+    // A page dialog opened by this input holds the ack until answered, so the batch reports dialog_pending.
+    const waiters = tab.dialogWaiters ??= new Set();
+    let opened;
+    const dialog = new Promise(resolve => waiters.add(opened = resolve));
+    return Promise.race([sent, dialog]).finally(() => waiters.delete(opened));
   };
 }
 

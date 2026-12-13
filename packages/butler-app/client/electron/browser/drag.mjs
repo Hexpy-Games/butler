@@ -18,7 +18,7 @@ export async function dragTarget(tab, observation, step, source, scroll = false)
 /** Native drag input shares the existing expected-input and overlay pointer path.
  * A point drag may pass through ordered path vertices with the button held. */
 export async function dispatchDrag(tab, source, modifiers = []) {
-  const contents = tab.view.webContents, scale = tab.bounds?.scale ?? 1, send = mouseSender(tab, source, source.destination);
+  const contents = tab.view.webContents, scale = tab.bounds?.scale ?? 1, send = mouseSender(tab);
   const point = target => ({ x: Math.round(target.x * scale), y: Math.round(target.y * scale) });
   const start = point(source), vertices = [...(source.path ?? []).map(point), point(source.destination)];
   let current = start;
@@ -46,6 +46,6 @@ export async function dispatchDrag(tab, source, modifiers = []) {
     }
     return { status: "completed", hit: source.hit, destination: source.destination.hit };
   } finally {
-    if (!contents.isDestroyed()) { expected(current); await send({ type: "mouseUp", ...current, button: "left", clickCount: 1, modifiers }); }
+    if (!contents.isDestroyed()) { expected(current); await send({ type: "mouseUp", ...current, button: "left", clickCount: 1, modifiers }).catch(() => {}); }
   }
 }
