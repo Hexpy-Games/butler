@@ -136,21 +136,27 @@ def workflow_hashes(workflow, current):
 def check(repository, candidate, sha):
     branch = f'release/{candidate}'
     current = changes.hashes('tag')
+    # The same path selection as the release branch push: changes since the previous release tag.
+    tag = changes.release_base(candidate)
+    required, paths = changes.mapped(changes.changed(tag), 'push')
     missing = []
     for workflow, gate in GATES.items():
+        _, selected = changes.plan(workflow, 'push', paths, required, False, False, 'integration')
+        inputs = changes.candidate_inputs(workflow, workflow_hashes(workflow, current), candidate, selected,
+                                          changes.ui_macos('push', required, paths, False))
+        if workflow == 'e2e.yml':
+            # Selected live E2E must pass at this SHA.
+            inputs = {'e2e-live': sha} if selected.get('e2e-live') else {}
+        if not inputs:
+            print(f'{workflow}: no job selected by changes since {tag}')
+            continue
         query = urlencode(dict(branch=branch, per_page=100))
         runs = [run for run in pages(f'repos/{repository}/actions/workflows/{workflow}/runs?{query}', 'workflow_runs')
                 if trusted(run, repository, branch, workflow)]
         def gate_ok(run):
             jobs = pages(f'repos/{repository}/actions/runs/{run["id"]}/attempts/{run["run_attempt"]}/jobs?per_page=20', 'jobs')
             return gate_passed(workflow, run, jobs)
-        inputs = changes.integration_inputs(workflow, workflow_hashes(workflow, current), candidate)
-        if workflow == 'e2e.yml':
-            # Live E2E runs once per release push and must pass at this SHA.
-            inputs = {'e2e-live': sha}
-            receipts = []
-        else:
-            receipts = list(changes.previous(repository, None, workflow, branch))
+        receipts = [] if workflow == 'e2e.yml' else list(changes.previous(repository, None, workflow, branch))
         failures = prove(workflow, sha, inputs, runs, receipts, gate_ok)
         if failures != ['direct']:
             failures = [part for job in failures for part in failed_parts(workflow, job, inputs, receipts)]
