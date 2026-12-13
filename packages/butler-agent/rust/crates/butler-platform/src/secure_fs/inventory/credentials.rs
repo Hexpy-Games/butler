@@ -143,9 +143,13 @@ pub(crate) fn secret_roots(environment: &HashMap<String, String>) -> Vec<PathBuf
 
 /// Sandbox-only read policy for Butler's own data: deny `data`, allow back
 /// `readable`, deny again `redenied` and `app_profiles`. Never feeds the
-/// credential snapshot (it may name large folders).
+/// credential snapshot (it may name large folders). Windows reads reach only
+/// granted roots, so data is never readable there to begin with; only the
+/// re-denials under a granted root apply.
 pub(crate) struct DataReadPolicy {
+    #[cfg(not(windows))]
     pub data: Option<PathBuf>,
+    #[cfg(not(windows))]
     pub readable: Vec<PathBuf>,
     pub redenied: Vec<PathBuf>,
     pub app_profiles: Vec<PathBuf>,
@@ -165,6 +169,7 @@ pub(crate) fn data_read_policy(environment: &HashMap<String, String>) -> DataRea
             .flat_map(|data| paths.iter().map(|path| data.join(path)))
             .collect()
     };
+    #[cfg(not(windows))]
     let readable = under(crate::data_paths::COMMAND_READABLE);
     let redenied = under(crate::data_paths::COMMAND_REDENIED);
     let mut app_profiles = Vec::new();
@@ -188,7 +193,9 @@ pub(crate) fn data_read_policy(environment: &HashMap<String, String>) -> DataRea
         }
     }
     DataReadPolicy {
+        #[cfg(not(windows))]
         data,
+        #[cfg(not(windows))]
         readable,
         redenied,
         app_profiles,
