@@ -48,7 +48,9 @@ pub use wire_policy::*;
 #[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum ReasoningEffort {
+    Default,
     None,
+    Minimal,
     Low,
     Medium,
     High,
@@ -60,7 +62,9 @@ impl ReasoningEffort {
     /// The serde (`snake_case`) name.
     pub fn as_str(self) -> &'static str {
         match self {
+            Self::Default => "default",
             Self::None => "none",
+            Self::Minimal => "minimal",
             Self::Low => "low",
             Self::Medium => "medium",
             Self::High => "high",

@@ -39,7 +39,6 @@ use std::time::Duration;
 
 use axum::body::{Body, Bytes};
 use axum::http::{HeaderMap, Method, Request, Response, StatusCode};
-use futures_util::stream;
 use serde_json::{Value, json};
 use tokio::net::TcpListener;
 
@@ -84,6 +83,9 @@ pub struct ChatBehavior {
     pub refuse_images: Option<Value>,
     /// When streamed answers' bytes arrive.
     pub pace: Pace,
+    /// Reasoning sent before the answer: streamed word by word as
+    /// `reasoning_content` deltas, or in the message's `reasoning_content`.
+    pub reasoning: Option<String>,
 }
 
 impl Default for ChatBehavior {
@@ -102,23 +104,18 @@ impl Default for ChatBehavior {
             local_capabilities: LocalCapabilities::default(),
             refuse_images: None,
             pace: Pace::Steady,
+            reasoning: None,
         }
     }
-}
-
-/// How one streamed answer ends.
-#[derive(Clone, Copy)]
-enum StreamEnd {
-    Done,
-    FinishOnly,
-    Cut,
 }
 
 mod local_capabilities;
 mod paced;
 mod scripted;
+mod streamed;
 pub use local_capabilities::{LocalCapabilities, carries_image};
 pub use paced::Pace;
+use streamed::{StreamEnd, stream_response};
 mod favicons;
 mod mcp;
 
@@ -330,13 +327,16 @@ fn chat_completion(chat: &ChatBehavior, body: &str, first_stream: bool) -> Respo
         return json_response(400, error);
     }
     if request["stream"] != true {
+        let mut message = json!({"role": "assistant", "content": chat.answer});
+        if let Some(reasoning) = &chat.reasoning {
+            message["reasoning_content"] = json!(reasoning);
+        }
         return json_response(
             200,
             &json!({
                 "id": "chatcmpl-e2e", "object": "chat.completion", "created": 1_759_000_000,
                 "model": chat.reported_model.as_deref().unwrap_or(model),
-                "choices": [{"index": 0, "message": {"role": "assistant", "content": chat.answer},
-                             "finish_reason": chat.finish_reason}],
+                "choices": [{"index": 0, "message": message, "finish_reason": chat.finish_reason}],
                 "usage": {"prompt_tokens": 12, "completion_tokens": 9, "total_tokens": 21}
             }),
         );
@@ -358,58 +358,12 @@ fn chat_completion(chat: &ChatBehavior, body: &str, first_stream: bool) -> Respo
     };
     stream_response(
         chat.reported_model.as_deref().unwrap_or(model),
+        chat.reasoning.as_deref(),
         &chat.answer,
         &chat.finish_reason,
         chat.chunk_delay,
         end,
     )
-}
-
-/// `text/event-stream` chunks: the role, one word at a time, the finish
-/// reason, then `[DONE]` (as `end` says); each after `delay`.
-fn stream_response(
-    model: &str,
-    answer: &str,
-    finish_reason: &str,
-    delay: Duration,
-    end: StreamEnd,
-) -> Response<Body> {
-    let chunk = |delta: Value, finish: Value| {
-        let event = json!({
-            "id": "chatcmpl-e2e", "object": "chat.completion.chunk", "created": 1_759_000_000,
-            "model": model, "system_fingerprint": "fp_e2e",
-            "choices": [{"index": 0, "delta": delta, "finish_reason": finish}]
-        });
-        format!("data: {event}\n\n")
-    };
-    let mut frames = vec![chunk(
-        json!({"role": "assistant", "content": ""}),
-        Value::Null,
-    )];
-    frames.extend(
-        answer
-            .split_inclusive(' ')
-            .map(|word| chunk(json!({"content": word}), Value::Null)),
-    );
-    match end {
-        StreamEnd::Cut => frames.truncate(3),
-        StreamEnd::FinishOnly => frames.push(chunk(json!({}), json!(finish_reason))),
-        StreamEnd::Done => {
-            frames.push(chunk(json!({}), json!(finish_reason)));
-            frames.push("data: [DONE]\n\n".to_owned());
-        }
-    }
-    let body = stream::unfold(frames.into_iter(), move |mut frames| async move {
-        let frame = frames.next()?;
-        tokio::time::sleep(delay).await;
-        Some((Ok::<_, Infallible>(Bytes::from(frame)), frames))
-    });
-    Response::builder()
-        .status(StatusCode::OK)
-        .header("content-type", "text/event-stream")
-        .header("cache-control", "no-cache")
-        .body(Body::from_stream(body))
-        .unwrap_or_default()
 }
 
 /// The provider's documented answers: the model list for [`GOOD_KEY`],

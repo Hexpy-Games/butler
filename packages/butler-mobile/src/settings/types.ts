@@ -1,6 +1,6 @@
 // Wire shapes mobile settings uses; subset of butler-app/client/ui/src/app/types.ts.
 
-export type ReasoningEffort = "none" | "low" | "medium" | "high" | "xhigh" | "max";
+export type ReasoningEffort = "default" | "none" | "minimal" | "low" | "medium" | "high" | "xhigh" | "max";
 
 export type AccessMode = "read_only" | "ask_first" | "ask_except_reads" | "auto" | "full_access";
 

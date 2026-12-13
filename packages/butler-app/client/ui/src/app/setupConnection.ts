@@ -111,7 +111,7 @@ export interface RoutinePreset {
   effort: ReasoningEffort;
 }
 
-const EVERYDAY_EFFORTS: readonly ReasoningEffort[] = ["medium", "low", "high", "none"];
+const EVERYDAY_EFFORTS: readonly ReasoningEffort[] = ["default", "medium", "low", "high", "none"];
 
 /**
  * The provider's everyday default model. In order: the catalog's
