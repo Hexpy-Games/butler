@@ -78,9 +78,18 @@ pub(in crate::btcc::authority) fn exact_operation(facts: ApprovalFacts<'_>) -> A
     if let Some(operation) = signed_in_operation(&facts).or_else(|| pay_operation(&facts)) {
         return operation;
     }
-    // A page dialog met by any browser-tool call is one dialog card (input built by Butler, `browser/dialog.rs`).
+    // The calls whose page-dialog input Butler builds (`browser/dialog.rs`) get one dialog card.
     let page_dialog = facts.input.get("dialog").is_some()
-        && (facts.capability.starts_with("browser_") || facts.capability == "image_collect");
+        && matches!(
+            facts.capability,
+            "browser_open"
+                | "browser_observe"
+                | "browser_close"
+                | "browser_act"
+                | "browser_selection"
+                | "browser_screenshot"
+                | "image_collect"
+        );
     if matches!(facts.capability, "browser_act" | "browser_open") || page_dialog {
         return browser_operation(facts);
     }
