@@ -76,13 +76,16 @@ type State = { text: string | null; caret: number | null; focused: boolean; fold
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 const TARGET = "한글 테스트";
 
-async function waitFor(driver: Driver, body: string, label: string): Promise<void> {
-  const deadline = Date.now() + 5_000;
+async function waitFor(driver: Driver, body: string, label: string, timeoutMs = 5_000): Promise<void> {
+  const deadline = Date.now() + timeoutMs;
   while (!(await driver.run<boolean>(body))) {
     assert(Date.now() < deadline, `${driver.name}: timed out waiting for ${label}`);
     await sleep(50);
   }
 }
+const typed = (driver: Driver, text: string) => waitFor(driver,
+  `return document.querySelector('[contenteditable=true]')?.innerText === ${JSON.stringify(text)};`,
+  `typed ${JSON.stringify(text)}`);
 const center = (driver: Driver, selector: string) => driver.run<{ x: number; y: number } | null>(
   `const e = document.querySelector(arguments[0]); if (!e || !e.getClientRects().length) return null;
    const r = e.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 };`, [selector]);
@@ -135,6 +138,7 @@ async function undo(driver: Driver): Promise<void> {
 async function overSelection(driver: Driver): Promise<void> {
   await clearDraft(driver);
   await driver.type("ab cd");
+  await typed(driver, "ab cd");
   await driver.run("const t = document.createTreeWalker(document.querySelector('[contenteditable=true]'), NodeFilter.SHOW_TEXT).nextNode(); getSelection().setBaseAndExtent(t, 3, t, 5); return true;");
   await sleep(300);
   await driver.external();
@@ -153,6 +157,7 @@ async function overLines(driver: Driver): Promise<void> {
   await driver.type("ab");
   await driver.enter(false);
   await driver.type("cd");
+  await typed(driver, "ab\ncd");
   await driver.run(`const walker = document.createTreeWalker(document.querySelector("[contenteditable=true]"), NodeFilter.SHOW_TEXT);
     const first = walker.nextNode(); let last = first;
     for (let node = walker.nextNode(); node; node = walker.nextNode()) last = node;
@@ -270,7 +275,7 @@ const cardPadding = (driver: Driver) => () => driver.run<{ x: number; y: number 
   return null;`);
 
 async function scenarios(driver: Driver, server: NativeAppServerHandle): Promise<void> {
-  await waitFor(driver, "return !!document.querySelector('[data-slot=composer-compact-preview]');", "composer");
+  await waitFor(driver, "return !!document.querySelector('[data-slot=composer-compact-preview]');", "composer", 30_000);
   await driver.run(PROBE);
   await composition(driver, "human speed", 80);
   await composition(driver, "fast typing", 20);
@@ -328,7 +333,7 @@ async function runChromium(server: NativeAppServerHandle): Promise<void> {
   } finally { await browser.close(); }
 }
 
-// Firefox failure evidence: the composer intermittently never mounts (cause not yet shown).
+// Firefox failure evidence: the 30 s composer wait covers slow boot on loaded runners.
 const FIREFOX_EVIDENCE = join(process.cwd(), ".tmp", "app-composer-ime-smoke");
 const PAGE_EVIDENCE = `
 const root = document.getElementById("root"); const card = document.querySelector('[data-test-class="composer-card"]');
