@@ -75,19 +75,23 @@ async fn reusable_read_folder_grants() -> Result<(), HarnessError> {
     );
 
     let chat = crate::project_workspace::stub::bind_project(&mut s, &project).await?;
+    // The command declares the folder it reads; only hosts whose contained
+    // reads are scoped to roots (Windows) ask for it.
     let command = |id: &str, path: &Path| {
-        let path = path.to_string_lossy();
+        let file = path.to_string_lossy();
         let command = if WINDOWS_SHELL {
-            format!("Get-Content -LiteralPath '{path}'")
+            format!("Get-Content -LiteralPath '{file}'")
         } else {
-            format!("cat '{path}'")
+            format!("cat '{file}'")
         };
         call(
             id,
             "run_command",
-            &json!({"command":command,"cwd":".","state_effect":"read_only","summary":"Read file"}),
+            &json!({"command":command,"cwd":".","state_effect":"read_only","summary":"Read file",
+                "folders":[{"path":path.parent().unwrap(),"access":"read"}]}),
         )
     };
+    let scoped = butler_platform::command_sandbox::contained_reads_scoped();
     let new_file = downloads.join("new.txt");
     script.rounds.lock().unwrap().extend([
         (
@@ -159,10 +163,26 @@ async fn reusable_read_folder_grants() -> Result<(), HarnessError> {
         "{output:?}"
     );
 
-    let id = paused(&s, &chat, "Read d.").await?;
-    approve(&s, &chat, "allow", Some("conversation")).await?;
-    delivered(&s, &chat, &id).await?;
     let prompt = "Read e.";
+    if scoped {
+        let id = paused(&s, &chat, "Read d.").await?;
+        approve(&s, &chat, "allow", Some("conversation")).await?;
+        delivered(&s, &chat, &id).await?;
+    } else {
+        // A plain read runs without a card, so no grant is offered; the file
+        // read then asks and its card saves the conversation grant.
+        let id = s.gw.say_turn(&chat, "Read d.").await?;
+        delivered(&s, &chat, &id).await?;
+        assert_counts(&s, &id, 0, 0)?;
+        let id = paused(&s, &chat, prompt).await?;
+        approve(&s, &chat, "allow", Some("conversation")).await?;
+        delivered(&s, &chat, &id).await?;
+    }
+    let prompt = if scoped { prompt } else { "Read e again." };
+    script.rounds.lock().unwrap().insert(
+        prompt.into(),
+        vec![read("e", &other.join("e.txt").to_string_lossy())],
+    );
     let id = s.gw.say_turn(&chat, prompt).await?;
     delivered(&s, &chat, &id).await?;
     assert_counts(&s, &id, 0, 0)?;

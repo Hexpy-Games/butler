@@ -321,15 +321,24 @@ async fn contained_commands_reach_the_network_and_install_packages() -> Result<(
     let body = p.no_card(prompt).await?;
     assert_eq!(body["ok"], true, "{body}");
     assert!(tcp.accept().is_ok(), "{body}");
-    // The tarball fixture builds with POSIX sh and npm pack.
-    if !WINDOWS_SHELL {
+    // The tarball fixture builds with POSIX sh and npm pack. The command
+    // finds npm and node where this host has them, whatever PATH the
+    // command's own environment has; a host without npm skips this part.
+    let npm_dir = std::env::var_os("PATH")
+        .and_then(|path| std::env::split_paths(&path).find(|dir| dir.join("npm").is_file()));
+    if let (false, Some(npm_dir)) = (WINDOWS_SHELL, npm_dir) {
         crate::linux_sandbox::npm_tarball::fixture(&p.root, &p.s)?;
         let prompt = "Install the local package.";
-        let install = "npm install ./archive.tgz --offline --ignore-scripts --no-audit --no-fund --no-save --package-lock=false";
-        p.command(prompt, &args(install, "mutation"));
+        let install = format!(
+            "PATH='{}':\"$PATH\" npm install ./archive.tgz --offline --ignore-scripts --no-audit --no-fund --no-save --package-lock=false",
+            npm_dir.display()
+        );
+        p.command(prompt, &args(&install, "mutation"));
         let body = p.no_card(prompt).await?;
         assert_eq!(body["ok"], true, "{body}");
         assert!(p.root.join("node_modules/archive-cli").is_dir());
+    } else if !WINDOWS_SHELL {
+        eprintln!("SANDBOX-FIRST npm install: skipped, npm is not installed on this host");
     }
     p.finish().await
 }

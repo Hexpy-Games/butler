@@ -62,8 +62,8 @@ async fn auto_works_in_the_project_and_asks_for_risky_steps() -> Result<(), Harn
 
     sandbox_setting::verify(&s, &chat, &script, &project).await?;
 
-    // In-folder edit and a project-contained command: no card (macOS); the
-    // command asks where no project-write sandbox exists.
+    // In-folder edit and a project command: no card. The command runs
+    // contained where the host has a project-write sandbox, else uncontained.
     script.rounds.lock().unwrap().insert(
         EDIT.into(),
         vec![
@@ -77,16 +77,8 @@ async fn auto_works_in_the_project_and_asks_for_risky_steps() -> Result<(), Harn
         ],
     );
     let id = s.gw.say_turn(&chat, EDIT).await?;
-    if !contained {
-        let turn =
-            s.gw.wait_turn(&chat, &id, &["waiting_for_form"], Duration::from_secs(20))
-                .await?;
-        assert_eq!(turn["state"], "waiting_for_form", "{turn}");
-        approve(&s, &chat, "allow", None).await?;
-    }
     delivered(&s, &chat, &id).await?;
-    let asked = u64::from(!contained);
-    assert_counts(&s, &id, asked, 0)?;
+    assert_counts(&s, &id, 0, 0)?;
     assert_eq!(
         std::fs::read_to_string(project.join("notes.md"))?,
         "auto-notes"
@@ -101,7 +93,7 @@ async fn auto_works_in_the_project_and_asks_for_risky_steps() -> Result<(), Harn
         );
     }
     eprintln!(
-        "PERM-02 edit: elapsed_ms={} contained={contained} authority_count={asked}",
+        "PERM-02 edit: elapsed_ms={} contained={contained} authority_count=0",
         started.elapsed().as_millis()
     );
 

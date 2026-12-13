@@ -119,7 +119,7 @@ async fn filesystem_preparation_normalizes_search_separators() -> Result<(), Har
 }
 
 #[tokio::test]
-async fn auto_mutation_waits_for_approval_without_running() -> Result<(), HarnessError> {
+async fn auto_mutation_without_a_sandbox_runs_without_a_card() -> Result<(), HarnessError> {
     butler_e2e::gate!();
     butler_e2e::skip_unless!(!command_sandbox::POSIX_SHELL, "Windows approval fallback");
     approval_fallback().await
@@ -135,6 +135,7 @@ async fn missing_helper_preserves_cli_startup_and_approval() -> Result<(), Harne
     Ok(())
 }
 
+/// The run on a host without a project-write sandbox.
 pub(super) async fn approval_fallback() -> Result<(), HarnessError> {
     approval_fallback_with_helper(false, None).await
 }
@@ -178,13 +179,12 @@ async fn approval_fallback_with_helper(
             "summary":"Create output", "state_effect":"mutation"}),
             )],
         );
-    let turn = super::access_tiers::paused(&s, &chat, prompt).await?;
-    super::access_tiers::assert_counts(&s, &turn, 1, 1)?;
-    assert!(!project.join("made.txt").exists());
-    super::access_tiers::approve(&s, &chat, "deny", None).await?;
+    // Without a project-write sandbox an Auto project mutation runs
+    // uncontained without a card (spec row 7).
+    let turn = s.gw.say_turn(&chat, prompt).await?;
     super::access_tiers::delivered(&s, &chat, &turn).await?;
-    super::access_tiers::assert_counts(&s, &turn, 1, 0)?;
-    assert!(!project.join("made.txt").exists());
+    super::access_tiers::assert_counts(&s, &turn, 0, 0)?;
+    assert!(project.join("made.txt").exists());
     s.finish().await?;
     server.abort();
     Ok(())

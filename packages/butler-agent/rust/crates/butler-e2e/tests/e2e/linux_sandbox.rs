@@ -274,31 +274,9 @@ async fn admission(abi_cap: Option<u32>) -> Result<(), HarnessError> {
                 }),
             )],
         );
+        // A capped ABI has no read sandbox: a project read runs uncontained
+        // without a card, like every host without a sandbox (spec row 7).
         let id = s.gw.say_turn(&chat, prompt).await?;
-        if capped {
-            let turn =
-                s.gw.wait_turn(
-                    &chat,
-                    &id,
-                    &["waiting_for_form", "delivered", "failed"],
-                    Duration::from_secs(20),
-                )
-                .await?;
-            assert_eq!(turn_state(&turn), "waiting_for_form", "{turn}");
-            let cards = s.gw.approval_requests(&chat).await?;
-            assert_eq!(cards.len(), 1);
-            assert!(
-                cards[0]["approval"]["command_access"].is_null(),
-                "{}",
-                cards[0]
-            );
-            let reference = cards[0]["request_ref"].as_str().unwrap();
-            s.gw.post(
-                &format!("/authority-requests/{reference}/allow?session_id={chat}"),
-                json!({"scope":"once"}),
-            )
-            .await?;
-        }
         let turn =
             s.gw.wait_terminal(&chat, &id, Duration::from_secs(20))
                 .await?;
@@ -358,7 +336,7 @@ async fn admission(abi_cap: Option<u32>) -> Result<(), HarnessError> {
             [&id],
             |r| r.get(0),
         )?;
-        assert_eq!(count, u64::from(capped));
+        assert_eq!(count, 0);
     }
     if !capped {
         let token = s
@@ -394,7 +372,7 @@ async fn list_and_write_attempt_need_no_approval() -> Result<(), HarnessError> {
 }
 
 #[tokio::test]
-async fn capped_abi_keeps_exact_approval_fallback() -> Result<(), HarnessError> {
+async fn capped_abi_runs_reads_without_a_sandbox_or_card() -> Result<(), HarnessError> {
     butler_e2e::gate!();
     butler_e2e::skip_unless!(command_sandbox::linux_test_host(), "Linux sandbox scenario");
     for cap in [2, 3, 4, 5] {

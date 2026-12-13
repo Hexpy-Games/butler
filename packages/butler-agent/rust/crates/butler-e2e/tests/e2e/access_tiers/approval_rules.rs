@@ -258,7 +258,7 @@ async fn allowed_folder_is_in_scope() -> Result<(), HarnessError> {
     assert_eq!(controls.status, 200, "{}", controls.text);
     let prompt = "Write in the allowed folder.";
     script.rounds.lock().unwrap().insert(prompt.into(), vec![call("touch", "run_command",
-        &json!({"command":"touch new.txt","cwd":"~/work","summary":"Create file","state_effect":"mutation"}))]);
+        &json!({"command":format!("{NEW_FILE_COMMAND} new.txt"),"cwd":"~/work","summary":"Create file","state_effect":"mutation"}))]);
     use butler_platform::command_sandbox;
     if command_sandbox::project_write_mechanism() == "seatbelt"
         || (command_sandbox::WINDOWS_SHELL && command_sandbox::folder_write_available())

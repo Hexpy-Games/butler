@@ -149,6 +149,9 @@ async fn credential_roots_and_data_auth_stay_denied() -> Result<(), HarnessError
         std::fs::create_dir_all(path.parent().unwrap())?;
         std::fs::write(path, "private-fixture")?;
     }
+    // Butler's data folder is denied except the folders commands use.
+    std::fs::create_dir_all(data.join("chats"))?;
+    std::fs::write(data.join("chats/ordinary.txt"), "complete-data-file")?;
     std::fs::write(data.join("ordinary.txt"), "complete-data-file")?;
     let environment = HashMap::from([
         ("HOME".into(), home.display().to_string()),
@@ -173,16 +176,20 @@ async fn credential_roots_and_data_auth_stay_denied() -> Result<(), HarnessError
             assert!(!output.status.success(), "{name}: {output:?}");
             assert!(output.stdout.is_empty(), "credential contents escaped");
         }
-        let invocation = command_sandbox::login_shell_contained(
-            &format!("cat '{}'", data.join("ordinary.txt").display()),
-            &environment,
-            &[],
-            &[project],
-        )
-        .unwrap();
-        let output = run(invocation, project, home);
-        assert!(output.status.success(), "{output:?}");
-        assert_eq!(output.stdout, b"complete-data-file");
+        for (name, readable) in [("chats/ordinary.txt", true), ("ordinary.txt", false)] {
+            let invocation = command_sandbox::login_shell_contained(
+                &format!("cat '{}'", data.join(name).display()),
+                &environment,
+                &[],
+                &[project],
+            )
+            .unwrap();
+            let output = run(invocation, project, home);
+            assert_eq!(output.status.success(), readable, "{name}: {output:?}");
+            if !readable {
+                assert!(output.stdout.is_empty(), "Butler data escaped");
+            }
+        }
     }
     setup.sandbox.mark_success();
     Ok(())

@@ -3,7 +3,7 @@ use super::{HarnessError, Setup, command_sandbox, json, stub, test_support_agent
 use butler_e2e::e2e::{cassette::Cassette, scenario::Access};
 
 #[tokio::test]
-async fn auto_mutation_waits_for_approval_without_running() -> Result<(), HarnessError> {
+async fn auto_mutation_without_a_sandbox_runs_without_a_card() -> Result<(), HarnessError> {
     butler_e2e::gate!();
     butler_e2e::skip_unless!(command_sandbox::linux_test_host(), "Linux sandbox scenario");
     let (url, script, server) = stub::start().await?;
@@ -27,14 +27,18 @@ async fn auto_mutation_waits_for_approval_without_running() -> Result<(), Harnes
                 "state_effect":"mutation"}),
         )],
     );
-    let turn = super::super::access_tiers::paused(&s, &chat, prompt).await?;
-    super::super::access_tiers::assert_counts(&s, &turn, 1, 1)?;
-    assert!(!project.join("made.txt").exists(), "ran before approval");
-    super::super::access_tiers::approve(&s, &chat, "deny", None).await?;
+    // A capped ABI leaves no project-write sandbox: an Auto project
+    // mutation runs uncontained without a card (spec row 7).
+    let turn = s.gw.say_turn(&chat, prompt).await?;
     super::super::access_tiers::delivered(&s, &chat, &turn).await?;
-    super::super::access_tiers::assert_counts(&s, &turn, 1, 0)?;
-    assert!(!project.join("made.txt").exists(), "ran after denial");
-    eprintln!("Linux Auto fallback: authority_count=1 pending=0 writes=0");
+    super::super::access_tiers::assert_counts(&s, &turn, 0, 0)?;
+    assert!(project.join("made.txt").exists());
+    let output = super::super::access_tiers::outputs(&s, &chat, &turn, &script, prompt).await?;
+    assert!(
+        output.iter().any(|v| v.contains("unisolated")),
+        "{output:?}"
+    );
+    eprintln!("Linux Auto without a sandbox: authority_count=0 writes=1 unisolated");
     s.finish().await?;
     server.abort();
     Ok(())

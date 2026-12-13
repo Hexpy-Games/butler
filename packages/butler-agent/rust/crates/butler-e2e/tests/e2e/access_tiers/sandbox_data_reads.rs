@@ -94,19 +94,19 @@ async fn contained_commands_allow_data_reads_and_keep_writes_and_credentials_den
     std::fs::write(&credential, "fixture-credential")?;
     let owner = Commands::new();
     for data in [&setup.sandbox.data, &default_data] {
-        let file = data.join("ordinary.txt");
+        // Butler's data folder is denied except the folders commands use.
+        let file = data.join("chats/ordinary.txt");
+        std::fs::create_dir_all(file.parent().unwrap())?;
         std::fs::write(&file, "complete-data-fixture")?;
+        let unlisted = data.join("ordinary.txt");
+        std::fs::write(&unlisted, "complete-data-fixture")?;
         let auth = data.join("auth/provider.json");
         std::fs::create_dir_all(auth.parent().unwrap())?;
         std::fs::write(&auth, "private-auth-fixture")?;
         let (gateway, neighbours) = gateway_fixtures(data)?;
         let alias = setup.sandbox.workspace.join("data-alias");
         butler_platform::secure_fs::symlink(data, &alias)?;
-        let mut readable = vec![file, alias.join("ordinary.txt")];
-        for neighbour in neighbours {
-            readable.push(alias.join(&neighbour));
-            readable.push(data.join(neighbour));
-        }
+        let readable = [file, alias.join("chats/ordinary.txt")];
         for path in &readable {
             let (status, stdout) =
                 command(&owner, &setup, data, format!("cat '{}'", path.display())).await?;
@@ -123,7 +123,17 @@ async fn contained_commands_allow_data_reads_and_keep_writes_and_credentials_den
         .await?;
         assert_ne!(status, Some(0));
         assert!(!target.exists());
-        let mut denied = vec![credential.clone(), auth, alias.join("auth/provider.json")];
+        let mut denied = vec![
+            credential.clone(),
+            auth,
+            alias.join("auth/provider.json"),
+            unlisted,
+            alias.join("ordinary.txt"),
+        ];
+        for neighbour in neighbours {
+            denied.push(alias.join(&neighbour));
+            denied.push(data.join(neighbour));
+        }
         for relative in gateway {
             denied.push(alias.join(&relative));
             denied.push(data.join(relative));
