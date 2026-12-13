@@ -138,6 +138,14 @@ fn card_free_commands_have_network() {
     );
     let read_only = login_shell(&listen, ShellAccess::ReadOnly, &environment).unwrap();
     assert!(run(&read_only).success());
+    // Socket paths are short (SUN_LEN); the scratch folder may be too deep.
+    let socket = std::env::temp_dir().join(format!("bns-{}.sock", std::process::id()));
+    let _ = std::fs::remove_file(&socket);
+    let _daemon = std::os::unix::net::UnixListener::bind(&socket).unwrap();
+    let local = format!("/usr/bin/nc -U -w 1 '{}' < /dev/null", socket.display());
+    let read_only = login_shell(&local, ShellAccess::ReadOnly, &environment).unwrap();
+    assert!(!run(&read_only).success());
+    std::fs::remove_file(socket).unwrap();
 }
 
 /// An admitted chat folder stays readable, but admitting the home folder

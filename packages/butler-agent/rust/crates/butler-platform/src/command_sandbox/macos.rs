@@ -19,6 +19,7 @@ pub(super) fn read_only_contained(
         "(allow file-write-data (literal \"/dev/null\"))",
     ]
     .join("\n");
+    deny_unix_sockets(&mut profile, environment)?;
     // The data deny below follows this loop: `denied` paths inside a readable
     // data folder are not protected by ordering (callers pass none today).
     for (action, roots) in [("deny", denied), ("allow", allowed)] {
@@ -104,7 +105,33 @@ pub(super) fn project_write(
         let quoted = serde_json::to_string(&ancestor.to_string_lossy())?;
         profile.push_str(&format!("\n(deny file-write* (literal {quoted}))"));
     }
+    deny_unix_sockets(&mut profile, environment)?;
     Ok(sandboxed(profile, invocation))
+}
+
+/// Network stays open, but local Unix sockets (daemons such as Docker) do
+/// not, except DNS resolution and the user's SSH agent.
+fn deny_unix_sockets(
+    profile: &mut String,
+    environment: &std::collections::HashMap<String, String>,
+) -> Result<(), SandboxError> {
+    profile.push_str("\n(deny network-outbound (remote unix-socket))");
+    let mut sockets = vec![std::path::PathBuf::from("/private/var/run/mDNSResponder")];
+    if let Some(agent) = environment
+        .get("SSH_AUTH_SOCK")
+        .filter(|socket| !socket.is_empty())
+    {
+        let agent = Path::new(agent);
+        sockets.push(agent.to_path_buf());
+        sockets.push(crate::secure_fs::canonicalize(agent).unwrap_or_else(|_| agent.to_path_buf()));
+    }
+    for socket in sockets {
+        let quoted = serde_json::to_string(&socket.to_string_lossy())?;
+        profile.push_str(&format!(
+            "\n(allow network-outbound (remote unix-socket (path-literal {quoted})))"
+        ));
+    }
+    Ok(())
 }
 
 /// Butler's data folder stays unreadable except the folders commands use and
