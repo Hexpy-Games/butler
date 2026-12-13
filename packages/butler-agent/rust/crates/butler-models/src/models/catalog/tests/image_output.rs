@@ -3,7 +3,7 @@ use crate::models::ModelCatalog;
 pub(super) fn assert_output_catalog() {
     let catalog = ModelCatalog::new().unwrap();
     let models = catalog.image_output_models();
-    assert_eq!(models.len(), 11);
+    assert_eq!(models.len(), 16);
     for model in models {
         assert_eq!(
             model.output_modalities.as_deref(),
