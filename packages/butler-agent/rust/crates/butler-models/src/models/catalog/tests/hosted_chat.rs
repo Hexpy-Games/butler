@@ -18,7 +18,7 @@ pub(super) fn assert_hosted_chat_catalog_presets_limits_and_wire_policy() {
         ),
         (
             "upstage",
-            "solar-mini-4",
+            "solar-mini-4-5",
             512_000.0,
             128_000.0,
             ReasoningEffort::Medium,

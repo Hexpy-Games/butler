@@ -359,7 +359,7 @@ async fn prompt_resolution_preserves_explicit_precedence_and_static_alias() {
     );
     assert_eq!(
         owner.effective_prompt_model(None).unwrap(),
-        "openai/gpt-6.1-sol"
+        "openai/gpt-6.2-sol"
     );
     let config = owner
         .resolve(ProviderConfigRequest {

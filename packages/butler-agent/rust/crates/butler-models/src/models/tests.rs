@@ -140,12 +140,12 @@ fn refreshed_routine_preset_needs_a_cataloged_newer_model_and_falls_back_to_stat
     let snapshot = baseline(&catalog);
     assert_eq!(
         routine(&snapshot, "openai", Some(&newer_sol)),
-        "openai/gpt-6.1-sol"
+        "openai/gpt-6.2-sol"
     );
     let newer_sonnet = ["claude-sonnet-5-1".to_owned()];
     assert_eq!(
         routine(&snapshot, "anthropic", Some(&newer_sonnet)),
-        "anthropic/claude-sonnet-5"
+        "anthropic/claude-sonnet-5-5"
     );
     // Cataloged (here as an extra model): the refresh upgrades to it.
     let mut sol = snapshot
@@ -162,7 +162,7 @@ fn refreshed_routine_preset_needs_a_cataloged_newer_model_and_falls_back_to_stat
         routine(&snapshot, "openai", Some(&newer_sol)),
         "openai/gpt-6.3-sol"
     );
-    assert_eq!(routine(&snapshot, "openai", None), "openai/gpt-6.1-sol");
+    assert_eq!(routine(&snapshot, "openai", None), "openai/gpt-6.2-sol");
     assert_eq!(
         catalog.routine_preset("google").unwrap().model,
         "google/gemini-3.8-flash"

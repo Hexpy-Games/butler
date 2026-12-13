@@ -22,13 +22,13 @@ mod idle;
 async fn fresh_service_uses_routine_model_and_it_runs_a_turn() -> Result<(), HarnessError> {
     butler_e2e::gate!();
     let mut cassette = Cassette::load("Q-02")?;
-    cassette.meta.model = "openai/gpt-6.1-sol".into();
+    cassette.meta.model = "openai/gpt-6.2-sol".into();
     cassette.meta.effort = Some("medium".into());
     for exchange in &mut cassette.exchanges {
-        exchange.request.key.model = "gpt-6.1-sol".into();
+        exchange.request.key.model = "gpt-6.2-sol".into();
         exchange.request.key.effort = Some("medium".into());
         for chunk in &mut exchange.response.chunks {
-            chunk.text = chunk.text.replace("gpt-6-sol", "gpt-6.1-sol");
+            chunk.text = chunk.text.replace("gpt-6-sol", "gpt-6.2-sol");
         }
     }
 
@@ -48,7 +48,7 @@ async fn fresh_service_uses_routine_model_and_it_runs_a_turn() -> Result<(), Har
     assert!(
         s.agent
             .logs()
-            .contains("[native-butler] ready model=openai/gpt-6.1-sol"),
+            .contains("[native-butler] ready model=openai/gpt-6.2-sol"),
         "{}",
         s.agent.logs()
     );
@@ -59,12 +59,12 @@ async fn fresh_service_uses_routine_model_and_it_runs_a_turn() -> Result<(), Har
             .text
             .contains("\"model_ref\":\"openai/gpt-5.5-codex\"")
     );
-    s.gw.patch("/settings", json!({"model":"openai/gpt-6.1-sol","reasoning_effort":"medium","access_mode":"full_access"})).await?;
+    s.gw.patch("/settings", json!({"model":"openai/gpt-6.2-sol","reasoning_effort":"medium","access_mode":"full_access"})).await?;
     let (_, turn) = s
         .turn("general", "Reply with exactly the word: waiting")
         .await?;
     assert_eq!(turn["state"], "delivered", "{turn}");
-    assert_eq!(s.provider()?.requests()[0]["model"], "gpt-6.1-sol");
+    assert_eq!(s.provider()?.requests()[0]["model"], "gpt-6.2-sol");
     let retired =
         s.gw.patch("/settings", json!({"model":"openai/gpt-5.5-codex"}))
             .await?;

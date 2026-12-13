@@ -5,6 +5,7 @@ pub const ANTHROPIC_ADAPTIVE_MODELS: &[&str] = &[
     "claude-opus-5",
     "claude-sonnet-5",
     "claude-haiku-5",
+    "claude-opus-4-8",
     "claude-opus-4-7",
     "claude-sonnet-4-6",
 ];
@@ -16,6 +17,7 @@ pub const ZAI_THINKING_REFS: &[&str] = &[
     "zai/glm-5.4",
     "zai/glm-5.3",
     "zai/glm-5.3-flash",
+    "zai-api/glm-5.4",
     "zai-api/glm-5.3",
     "zai-api/glm-5.3-flash",
 ];
