@@ -230,8 +230,8 @@ async fn prepare_command(
             let scratch = Scratch::new(&butler_data, input.access == GuidedAccess::ProjectWrite);
             let mut environment =
                 scratch_environment(&host, &butler_data, &input.computer_environment, &scratch)?;
-            // Approved commands run project-write contained: like credential-denied
-            // runs, they authenticate over SSH only through the user's agent.
+            // Project-write runs (approved, or card-free in Auto) and
+            // credential-denied runs authenticate over SSH only through the user's agent.
             if matches!(
                 input.access,
                 GuidedAccess::SecretReadsDenied | GuidedAccess::ProjectWrite
