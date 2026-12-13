@@ -191,6 +191,17 @@ pub fn chat_folder(data_root: &Path, chat_id: &str) -> PathBuf {
     data_root.join("chats").join(name)
 }
 
+/// Whether `path` is the data folder itself, compared by real path. No
+/// session works there: a stored data folder counts as no folder.
+pub async fn is_data_folder(path: &Path, data_root: &Path) -> bool {
+    let (path, data_root) = (path.to_path_buf(), data_root.to_path_buf());
+    tokio::task::spawn_blocking(move || {
+        realpath_or_nearest(&path) == realpath_or_nearest(&data_root)
+    })
+    .await
+    .unwrap_or(false)
+}
+
 /// Whether `path` is a chat's own folder as [`chat_folder`] names it: a
 /// `chat-` folder directly inside a `chats` folder. Read from the path alone,
 /// because the approval card and the title bar have the folder but not the

@@ -53,7 +53,7 @@ pub use session_folder::{
     CHAT_FOLDER_LABEL, FolderInspection, FolderRefusal, FolderRelation, FolderRoots,
     SESSION_FOLDER_KEY, SessionFolderMarker, SessionFolders, SwitchSessionFolder,
     SwitchSessionFolderResult, active_session_folder, allowed_folder, change_folder, chat_folder,
-    is_chat_folder, read_session_folder, session_folder_marker,
+    is_chat_folder, is_data_folder, read_session_folder, session_folder_marker,
 };
 pub use session_recovery::{
     ProjectGitStatus, ProjectWorkspaceInspection, SessionWorkspaceAuthority,

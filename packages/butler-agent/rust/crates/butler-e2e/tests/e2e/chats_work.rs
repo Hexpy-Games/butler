@@ -222,13 +222,13 @@ async fn user_work_result_in_quiet_hours_is_delivered_and_stays_quiet_after_rest
     butler_e2e::gate!();
     completion("quiet", true).await
 }
+
 #[tokio::test]
 async fn stored_data_folder_chat_moves_to_own_folder() -> Result<(), HarnessError> {
     butler_e2e::gate!();
     let (url, script, server) = crate::access_tiers::stub::start().await?;
     let mut s = Setup::new("CHAT-FOLDER")?
         .access(Access::FullAccess)
-        .stub_cassette(butler_e2e::e2e::cassette::Cassette::load("TOOL-01")?)
         .env("BUTLER_CHATGPT_API_BASE_URL", format!("{url}/v1"))
         .start()
         .await?;

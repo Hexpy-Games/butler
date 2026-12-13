@@ -23,7 +23,7 @@ impl SessionBindingStore {
             .await
     }
 
-    pub(crate) async fn rebind_workspace(
+    pub async fn rebind_workspace(
         &self,
         input: RebindWorkspaceInput,
     ) -> WorkspaceResult<RebindWorkspaceResult> {

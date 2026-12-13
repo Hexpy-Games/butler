@@ -119,6 +119,16 @@ async fn schedule_override_never_becomes_the_mode_of_turns_without_controls() {
         .unwrap()
         .consented
     );
+    let mut project = app_envelope(
+        "turn-3",
+        &AccessMode::AskExceptReads,
+        &AccessMode::AskExceptReads,
+    );
+    let folder = root.join("project");
+    project.app_turn_context.as_mut().unwrap()["project"] =
+        json!({"id": "project-1", "workspacePath": folder.to_string_lossy()});
+    let request = bind_and_request(&project, &bindings, &root).await.unwrap();
+    assert_eq!(request.route.workspace_path, folder.to_string_lossy());
     remove(&root);
 }
 

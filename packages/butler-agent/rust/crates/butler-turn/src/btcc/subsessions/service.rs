@@ -385,16 +385,7 @@ impl SubsessionService {
     ) -> Result<(), BtccError> {
         // A child of a session in the data folder works in its own folder.
         let mut workspace_path = parent.workspace_path.clone();
-        let (path, data_root) = (workspace_path.clone().into(), self.data_root.clone());
-        let in_data = tokio::task::spawn_blocking(move || {
-            let canonical = |path: &std::path::PathBuf| {
-                butler_platform::secure_fs::canonicalize(path).unwrap_or_else(|_| path.clone())
-            };
-            canonical(&path) == canonical(&data_root)
-        })
-        .await
-        .unwrap_or(false);
-        if in_data {
+        if crate::workspace::is_data_folder(workspace_path.as_ref(), &self.data_root).await {
             let folder = crate::workspace::chat_folder(&self.data_root, &stored.child_session_id);
             tokio::fs::create_dir_all(&folder).await.map_err(|source| {
                 BtccError::relayed("subsession_child_folder_unavailable", source.to_string())
