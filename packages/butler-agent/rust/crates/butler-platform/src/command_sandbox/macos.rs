@@ -19,7 +19,7 @@ pub(super) fn read_only_contained(
         "(allow file-write-data (literal \"/dev/null\"))",
     ]
     .join("\n");
-    deny_unix_sockets(&mut profile, environment)?;
+    deny_unix_sockets(&mut profile, environment, allowed)?;
     // The data deny below follows this loop: `denied` paths inside a readable
     // data folder are not protected by ordering (callers pass none today).
     for (action, roots) in [("deny", denied), ("allow", allowed)] {
@@ -105,15 +105,24 @@ pub(super) fn project_write(
         let quoted = serde_json::to_string(&ancestor.to_string_lossy())?;
         profile.push_str(&format!("\n(deny file-write* (literal {quoted}))"));
     }
-    deny_unix_sockets(&mut profile, environment)?;
+    let socket_roots: Vec<_> = std::iter::once(root)
+        .chain(extra_roots.iter().copied())
+        .chain(writable.iter().copied())
+        .collect();
+    deny_unix_sockets(&mut profile, environment, &socket_roots)?;
     Ok(sandboxed(profile, invocation))
 }
 
-/// Network stays open, but local Unix sockets (daemons such as Docker) do
-/// not, except DNS resolution and the user's SSH agent.
+/// Network stays open, and so do Unix sockets below `roots` (the admitted
+/// and granted folders, and the command's scratch folders), besides DNS
+/// resolution and the user's SSH agent. Other local sockets, such as system
+/// daemons like Docker, stay blocked unless their folder is granted. A root
+/// equal to or above the home folder opens no sockets: a command that needs
+/// a socket under a home-wide folder runs with sandbox "none", which asks once.
 fn deny_unix_sockets(
     profile: &mut String,
     environment: &std::collections::HashMap<String, String>,
+    roots: &[&Path],
 ) -> Result<(), SandboxError> {
     profile.push_str("\n(deny network-outbound (remote unix-socket))");
     let mut sockets = vec![std::path::PathBuf::from("/private/var/run/mDNSResponder")];
@@ -130,6 +139,24 @@ fn deny_unix_sockets(
         profile.push_str(&format!(
             "\n(allow network-outbound (remote unix-socket (path-literal {quoted})))"
         ));
+    }
+    let home = environment.get("HOME").map(|home| {
+        crate::secure_fs::canonicalize(home).unwrap_or_else(|_| std::path::PathBuf::from(home))
+    });
+    for root in roots {
+        let real = crate::secure_fs::canonicalize(root).unwrap_or_else(|_| root.to_path_buf());
+        if home
+            .as_ref()
+            .is_some_and(|home| crate::secure_fs::path_is_within(home, &real))
+        {
+            continue;
+        }
+        for path in [*root, real.as_path()] {
+            let quoted = serde_json::to_string(&path.to_string_lossy())?;
+            profile.push_str(&format!(
+                "\n(allow network-outbound (remote unix-socket (subpath {quoted})))"
+            ));
+        }
     }
     Ok(())
 }
