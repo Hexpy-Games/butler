@@ -28,6 +28,10 @@ on:
         description: Run every selected job; reuse no earlier receipts
         type: boolean
         default: false
+      full:
+        description: Run every job (owner request only)
+        type: boolean
+        default: false
 permissions:
   actions: read
   contents: read

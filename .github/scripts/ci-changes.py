@@ -21,120 +21,13 @@ import ci_canon_online_path
 import ci_receipts
 import ci_shell
 from ci_main_baseline import latest_main_run
+from ci_path_map import *  # noqa: F403 (GROUPS, CI_CONSUMERS, ...)
 from urllib.parse import urlencode
 
-GROUPS = ('shell', 'rust', 'ui', 'ds', 'package', 'install', 'linux-package', 'workflows', 'licenses', 'signing', 'mobile')
-SHARED = ('VERSION', 'LICENSE', 'package.json', 'bun.lock*', 'bunfig.toml', 'tsconfig*.json',
-          '*eslint*', '*stylelint*', '*prettier*')
-MOBILE_TOKENS_SOURCE = 'packages/butler-app/client/ui/src/libs/design-system/tokens.css'  # input of packages/butler-mobile/scripts/tokens.sh
-WINDOWS_BROWSER_INPUTS = ('tests/smoke/composer-permission-agent-smoke.ts', 'tests/support/electron-page-cdp*', 'tests/support/smoke-capture.ts')
-PACKAGING = ('packages/butler-app/client/electron/*', 'packages/butler-app/electron/*',
-             'packages/butler-app/main/*', 'packages/butler-app/scripts/release/*',
-             'packages/butler-app/scripts/windows/*', 'deploy/*',
-             'tests/smoke/*update*', 'tests/smoke/quick-fixes*', 'tests/smoke/settings-release*',
-             'tests/support/quick-fixes*', 'tests/support/native-app-server*',
-             'tests/support/update-work*', 'tests/support/electron-page-cdp*',
-             'packages/butler-app/client/ui/src/components/layout/SessionObserverTimeline.tsx',
-             'packages/butler-app/client/ui/src/components/settings/Update*') + WINDOWS_BROWSER_INPUTS
-# PR packaging exceptions; main/release still exercise every Rust payload change.
-PR_PACKAGING = PACKAGING + ('VERSION', 'Cargo.toml', 'Cargo.lock', '**/Cargo.toml',
-                            '**/Cargo.lock', 'packages/butler-agent/rust/scripts/*',
-                            'packages/butler-agent/rust/crates/butler-platform/**')
-BUN_MACOS = ('tests/unit/prepare-native-agent-script.test.ts',
-             'tests/unit/run-fast-unit-tests.sh', 'tools/validation/*',
-             '.github/workflows/bun-unit.yml')
-MACOS = ('packages/butler-agent/rust/crates/butler-platform/**',
-         '**/*macos*', '**/*darwin*', 'deploy/macos*')
-# These harness inputs are never shipped in a production Agent payload.
-RUST_TEST_ONLY = ('packages/butler-agent/rust/crates/butler-e2e/tests/*',
-                  'packages/butler-agent/rust/crates/butler-e2e/fixtures/*')
-SIGNING = ('deploy/macos*', 'packages/butler-app/scripts/release/*',
-           'packages/butler-app/client/electron/*',
-           'packages/butler-agent/rust/scripts/package-standalone-agent.py',
-           'packages/butler-agent/rust/scripts/check_host_links.py',
-           'VERSION', 'package.json', 'bun.lock', 'bun.lockb')
-# Native Windows smoke inputs beyond Rust; other CI configuration stays out.
-WINDOWS = ('deploy/windows**', '.github/workflows/**windows**', '.github/actions/**windows**/**',
-           '.github/actions/release-python/**', '.github/actions/rust-agent-setup/**', '.github/scripts/**windows**',
-           'windows**', '**/windows**', '**/windows**/**',
-           'packages/butler-agent/rust/crates/butler-platform/**',
-           'packages/butler-agent/rust/crates/butler-vault/**',
-           'packages/butler-agent/rust/crates/butler-e2e/src/bin/e2e-vault.rs',
-           'packages/butler-agent/rust/crates/butler-e2e/tests/vault.rs',
-           'packages/butler-agent/rust/crates/butler-e2e/tests/vault/**',
-           'packages/butler-agent/rust/crates/butler-e2e/tests/e2e/windows_**') + WINDOWS_BROWSER_INPUTS
 
-# Lint-only inputs have no product consumer. Matching consumer rules below also
-# apply: integration reuse hashes must observe release-only workflow changes.
-CI_LINT_ONLY = (
-    '.github/workflows/ci-windows-main-failure.yml', '.github/workflows/release*.yml',
-    '.github/workflows/post-release-verify.yml', '.github/workflows/macos-release-recovery.yml',
-    '.github/workflows/e2e.yml', '.github/workflows/ds-approval.yml', '.github/workflows/ci-store-maintenance.yml',
-    '.github/scripts/integration-proof.py', '.github/scripts/recover-release.py', '.github/scripts/release-notes.py', '.github/scripts/publish-release-checksums.py', '.github/scripts/test-*.py',
-    '.github/scripts/ci-changes.py', '.github/scripts/version.py', '.github/scripts/ci_parts.py', '.github/scripts/ci_consumer_test_support.py',
-    '.github/scripts/ci_rust_inputs.py', '.github/scripts/ci_input_tests.py', '.github/scripts/ci_tier_tests.py', '.github/scripts/ci_receipts.py',
-    '.github/scripts/ci_runtime_crates.py', '.github/scripts/runtime-crates.json', '.github/scripts/ci_runtime_tests.py',
-    '.github/scripts/ci_ds_approval_tests.py', '.github/scripts/ci_main_failure.py', '.github/scripts/ci_main_baseline.py',
-    '.github/scripts/ci-main-gate.py', '.github/scripts/ci_windows_cascade_tests.py', '.github/scripts/ci-check-selected.py', '.github/scripts/ds-approval.py',
-)
-# Integration packaging keys include Rust/UI and transitive producer inputs.
-NATIVE_CI = ('rust', 'ui', 'package', 'install', 'linux-package')
-CI_CONSUMERS = (
-    # Lint publishes both workflow and license receipts. Its tested scripts and
-    # their transitive imports must invalidate the license receipt as well.
-    (('licenses',), (
-        '.github/scripts/test-*.py', '.github/scripts/ds-approval.py', '.github/scripts/cargo-artifact-cache.py', '.github/scripts/agent-provenance.py', '.github/scripts/version.py',
-        '.github/scripts/integration-proof.py', '.github/scripts/recover-release.py', '.github/scripts/release-notes.py', '.github/scripts/check-gate.py', '.github/scripts/ci_tool_path.py', '.github/scripts/ci_canon_online_path.py',
-        '.github/scripts/ci-check-selected.py', '.github/scripts/cargo-target-release.py',
-        '.github/scripts/runner_cache.py', '.github/scripts/ci-changes.py',
-        '.github/scripts/ci_policy.py', '.github/scripts/ci_parts.py',
-        '.github/scripts/ci_consumer_test_support.py', '.github/scripts/ci_rust_inputs.py',
-        '.github/scripts/ci_input_tests.py', '.github/scripts/ci_tier_tests.py',
-        '.github/scripts/ci_ds_approval_tests.py', '.github/scripts/ci_runtime_crates.py',
-        '.github/scripts/runtime-crates.json', '.github/scripts/ci_runtime_tests.py',
-        '.github/scripts/ci_receipts.py', '.github/scripts/ci_main_failure.py',
-        '.github/scripts/ci_main_baseline.py', '.github/scripts/ci-main-gate.py',
-        '.github/scripts/ci_windows_cascade_tests.py',
-        '.github/scripts/prepare-windows-zstd.py',
-        '.github/scripts/*windows*safety.py')),
-    (('rust',), ('.github/workflows/rust-*.yml', '.github/scripts/ci_runtime_crates.py',
-                  '.github/scripts/runtime-crates.json')),
-    (NATIVE_CI, (
-        '.github/workflows/rust-archive.yml', '.github/workflows/rust-tests.yml',
-        '.github/actions/e2e-stub/*', '.github/actions/butler-cloud/*', '.github/workflows/native-agent.yml', '.github/scripts/report-e2e-skips.py',
-        '.github/actions/test-report/*', '.github/scripts/ci-test-report.py',
-        '.github/actions/publish-cargo-target/*', '.github/workflows/install-smoke.yml',
-        '.github/workflows/merge-agent-manifests.yml',
-        '.github/scripts/test-ci-invariants.py', '.github/scripts/test-native-archive-safety.py',
-        '.github/scripts/test-windows-ci-safety.py',
-        '.github/scripts/test-windows-command-coverage.py')),
-    (NATIVE_CI + ('workflows',), (
-        '.github/scripts/agent-provenance.py', '.github/scripts/cargo-artifact-cache.py',
-        '.github/scripts/cargo-target-release.py', '.github/scripts/runner_cache.py',
-        '.github/scripts/check-gate.py', '.github/scripts/ci_policy.py',
-        '.github/scripts/ci_tool_path.py', '.github/scripts/ci_canon_online_path.py', '.github/actions/release-python/**',
-        '.github/actions/rust-agent-setup/*', '.github/actions/build-agent-archive/*',
-        '.github/workflows/linux-packages.yml', '.github/workflows/macos-app-package.yml',
-        '.github/scripts/*windows*safety.py', '.github/scripts/prepare-windows-zstd.py')),
-    (NATIVE_CI, ('.github/workflows/macos-*.yml',)),
-    (('signing',), ('.github/workflows/macos-selftest.yml',)),
-    (('ui',), ('.github/workflows/bun-*.yml',)),
-    (NATIVE_CI + ('ds', 'mobile', 'workflows'), ('.github/actions/bun-setup/*',)),
-    (('ds', 'workflows'), ('.github/workflows/*site*.yml',)),
-    (('rust', 'ui', 'package'), ('.github/workflows/*windows*.yml',
-                               '.github/actions/*windows*/**', '.github/scripts/*windows*')),
-    (('workflows',), ('.github/actions/build-windows-agent/*',
-                      '.github/actions/package-windows-app/*',
-                      '.github/actions/windows-runner-*/*',
-                      '.github/actions/windows-preview-gate/*',
-                      '.github/workflows/windows-powershell-diagnostics.yml',
-                      '.github/workflows/windows-released-smoke.yml')),
-)
-
-# The locked inventory declares the non-manifest inputs it fingerprints too.
-# Read the checkout, never an owner's runtime data directory.
-LICENSE_INPUTS = set(json.loads((Path(__file__).resolve().parents[2] /
-                                'deploy/licenses/catalog.json').read_text(encoding='utf-8'))['inputs'])
+class UnmappedPath(ValueError):
+    def __init__(self, path):
+        super().__init__(f'{path}: no CI mapping; add it to .github/scripts/ci_path_map.py')
 
 
 def matches(path, patterns):
@@ -152,7 +45,7 @@ def github_categories(path):
     groups = {group for consumers, patterns in CI_CONSUMERS
               if matches(path, patterns) for group in consumers}
     if not groups and not matches(path, CI_LINT_ONLY):
-        return set(GROUPS) - {'shell'}  # Unknown legacy CI inputs fail closed.
+        raise UnmappedPath(path)
     return groups | {'workflows'}  # Lint and ci-invariants read every CI input.
 
 
@@ -165,6 +58,10 @@ def categories(path, event=None):
         return {'mobile'}
     if path.startswith('.github/'):
         return github_categories(path)
+    if path in ('scripts/premerge', 'scripts/prepush', '.gitattributes') or path.startswith('.githooks/'):
+        return {'workflows'}
+    if matches(path, NO_CHECKS):
+        return set()
     notice = re.match(r'^(licen[cs]e|copying|notice|copyright)([._-]|$)', Path(path).name, re.I)
     license_input = path in LICENSE_INPUTS or bool(notice)
     external_rust = ci_rust_inputs.consumes(path, Path(__file__).resolve().parents[2])
@@ -174,7 +71,7 @@ def categories(path, event=None):
     if path.endswith('.md') and not runtime_markdown and not license_input and not external_rust:
         return set()
     result = set()
-    rust = external_rust or path.startswith(('packages/butler-agent/rust/', 'packages/butler-agent/resources/', '.cargo/', '.config/')) or matches(path, ('Cargo.*', '**/Cargo.toml', '**/Cargo.lock', 'rust-toolchain*'))
+    rust = external_rust or path.startswith(('packages/butler-agent/rust/', 'packages/butler-agent/resources/', '.cargo/', '.config/', 'third_party/')) or matches(path, ('Cargo.*', '**/Cargo.toml', '**/Cargo.lock', 'rust-toolchain*'))
     package = matches(path, PACKAGING)
     shared = matches(path, SHARED)
     ui = path.startswith(('packages/butler-app/client/', 'packages/butler-i18n/'))
@@ -197,10 +94,10 @@ def categories(path, event=None):
         result.add('signing')
     if matches(path, CI_TEST_INPUTS):
         result.add('workflows')
-    # Unknown executable/configuration inputs fail closed, rather than silently
+    # Unknown executable/configuration inputs fail, rather than silently
     # leaving a new package or tool untested. Assets/readme are product assets.
     if not result and not path.startswith('assets/readme/'):
-        result = set(GROUPS) - {'workflows', 'shell'}
+        raise UnmappedPath(path)
     if path.startswith('packages/butler-agent/rust/tools/source-check/'):
         result.add('shell')
     if path == MOBILE_TOKENS_SOURCE:
@@ -233,6 +130,21 @@ def changed(base, head='HEAD'):
     # --no-renames includes both removed and added paths; NUL handles any name.
     raw = subprocess.check_output(['git', 'diff', '--no-renames', '--name-only', '-z', base, head])
     return raw.decode().split('\0')[:-1]
+
+
+def version_key(version):
+    # A preview sorts before the stable release of the same number.
+    major, minor, patch, preview = re.fullmatch(r'(\d+)\.(\d+)\.(\d+)(?:-preview\.(\d+))?', version).groups()
+    return int(major), int(minor), int(patch), preview is None, int(preview or 0)
+
+
+def release_base(candidate):
+    """The highest release tag merged into HEAD below the candidate; never a full fallback."""
+    tags = [tag for tag in command('git', 'tag', '--list', 'v*', '--merged', 'HEAD').split()
+            if re.fullmatch(r'v\d+\.\d+\.\d+(-preview\.\d+)?', tag) and version_key(tag[1:]) < version_key(candidate)]
+    if not tags:
+        raise ValueError(f'No release tag below {candidate} is merged into HEAD')
+    return max(tags, key=lambda tag: version_key(tag[1:]))
 
 
 def hashes(base):
@@ -323,6 +235,20 @@ def integration_inputs(workflow, current, candidate):
     return inputs
 
 
+def candidate_inputs(workflow, current, candidate, selected, ui_mac):
+    """Selected jobs' integration inputs; the ui digest also records whether its macOS part runs."""
+    inputs = {name: digest for name, digest in integration_inputs(workflow, current, candidate).items() if selected.get(name)}
+    if workflow == 'rust-quality.yml' and 'ui' in inputs:
+        inputs['ui'] = hashlib.sha256(json.dumps([inputs['ui'], ui_mac]).encode()).hexdigest()
+    return inputs
+
+
+def ui_macos(event_name, required, paths, full):
+    """The ui job's macOS host part follows package, signing and Bun macOS inputs on both tiers."""
+    return event_name != 'pull_request' and (full or 'package' in required or 'signing' in required or
+                                             any(matches(p, BUN_MACOS + SHARED) for p in paths))
+
+
 def producer_artifacts(workflow, name):
     return ARTIFACTS.get(name, [])
 
@@ -377,24 +303,69 @@ def selection_base(event, workflow):
             or event.get('merge_group', {}).get('base_sha') or event.get('before'))
 
 
+def plan(workflow, event_name, paths, required, full, label, level):
+    """Path-selected jobs of both tiers; receipt reuse applies afterwards."""
+    required = set(required)
+    if workflow == 'windows-preview-smoke.yml':
+        native = (full or label or any(windows_native(p) or windows_runtime(p, event_name) for p in paths) or
+                  (event_name != 'pull_request' and 'rust' in required))
+        # Windows stub receipts use the package group, including all Rust harness inputs.
+        if native:
+            required.add('package')
+    outputs = {group: str(group in required).lower() for group in GROUPS}
+    if workflow == 'rust-quality.yml':
+        canon_online = full or any(ci_canon_online_path.selected(p) for p in paths)
+        selected = rust_jobs(dict(outputs, tier=level, macos=str(full or any(matches(p, MACOS) for p in paths)).lower(),
+                                  **{'canon-online': str(canon_online).lower()}), event_name)
+        return required, selected | {'lint': level == 'smoke' or full or bool(paths)}
+    if workflow == 'windows-preview-smoke.yml':
+        return required, windows_preview_jobs(dict(outputs, tier=level, windows=str(native).lower(),
+                                                   label=str(label).lower()), event_name)
+    if workflow == 'e2e.yml':
+        return required, {'e2e-live': full or 'rust' in required}
+    return required, {name: any(group in required for group in groups) for name, groups in job_groups(workflow).items()}
+
+
+def mapped(paths, event_name):
+    """Groups and kept paths; a deleted path that no rule maps has no consumer left."""
+    root = Path(__file__).resolve().parents[2]
+    required, kept, deleted, unmapped = set(), [], [], []
+    for path in paths:
+        try:
+            required |= categories(path, event_name)
+            kept.append(path)
+        except UnmappedPath as error:
+            if os.path.lexists(root / path):
+                unmapped.append(str(error))
+            else:
+                deleted.append(path)
+    lines = (['Deleted unmapped paths (no consumer): ' + ', '.join(deleted)] if deleted else []) + (
+        ['### Unmapped CI paths', '', *unmapped] if unmapped else [])
+    if lines and os.environ.get('GITHUB_STEP_SUMMARY'):
+        with open(os.environ['GITHUB_STEP_SUMMARY'], 'a') as output:
+            output.write('\n'.join(lines) + '\n\n')
+    if unmapped:
+        print('\n'.join(unmapped), file=sys.stderr)
+        sys.exit(1)
+    return required, kept
+
+
 def select(event, workflow):
     level, candidate = tier()
+    event_name = os.environ['GITHUB_EVENT_NAME']
     pr = event.get('pull_request', {})
-    base = selection_base(event, workflow)
-    full = level == 'integration' or not base or set(base) == {'0'}
+    base = release_base(candidate) if candidate else selection_base(event, workflow)
+    # A full run is an owner request; only non-release runs without a base fall back to it.
+    full = (event.get('inputs') or {}).get('full') in (True, 'true') or (not candidate and (not base or set(base) == {'0'}))
     if not full:
         command('git', 'cat-file', '-e', f'{base}^{{commit}}')
     paths = [] if full else changed(base)
-    required = set(GROUPS) if full else set().union(*(categories(p, os.environ['GITHUB_EVENT_NAME']) for p in paths))
+    required, paths = (set(GROUPS), paths) if full else mapped(paths, event_name)
     ci_shell.select(required, full, workflow, base, event, changed, categories, command)
     current = hashes(base or 'full')
     label = any(label['name'] == 'ci:windows-native' for label in pr.get('labels', []))
-    native_required = (full or label or any(windows_native(p) or windows_runtime(p, os.environ['GITHUB_EVENT_NAME']) for p in paths) or
-                       (os.environ['GITHUB_EVENT_NAME'] != 'pull_request' and 'rust' in required))
-    # Windows stub receipts use the package group, including all Rust harness inputs.
+    required, selected = plan(workflow, event_name, paths, required, full, label, level)
     if workflow == 'windows-preview-smoke.yml':
-        if native_required:
-            required.add('package')
         current['package'] = hashlib.sha256(
             json.dumps([current['package'], current['rust']]).encode()).hexdigest()
     repository = os.environ['GITHUB_REPOSITORY']
@@ -402,7 +373,8 @@ def select(event, workflow):
     smoke_pr = bool(pr and ((pr.get('head') or {}).get('repo') or {}).get('full_name') == repository
                     and pr.get('base', {}).get('repo', {}).get('full_name') == repository
                     and branch and pr.get('base', {}).get('ref'))
-    job_inputs = (integration_inputs(workflow, current, candidate) if candidate else
+    ui_mac = ui_macos(event_name, required, paths, full)
+    job_inputs = (candidate_inputs(workflow, current, candidate, selected, ui_mac) if candidate else
                   ci_receipts.smoke_inputs(workflow, current, job_groups(workflow), command) if smoke_pr else {})
     receipts = [] if ci_receipts.fresh(event) else None
     if receipts is None and (candidate or smoke_pr):
@@ -414,35 +386,30 @@ def select(event, workflow):
             receipts = []
     reuse, job_reuse = reuse_inputs(repository, pr.get('number'), workflow, branch, current, job_inputs, receipts) if smoke_pr or candidate else ({}, {})
     if candidate and workflow == 'rust-quality.yml':
-        ci_parts.couple_perf_native(job_reuse)
+        ci_parts.couple_perf_native(job_reuse, job_inputs)
     parts, part_reuse, part_artifacts = ci_parts.select(workflow, job_inputs, receipts or []) if candidate else ({}, {}, [])
     outputs = {group: str(group in required and group not in reuse).lower() for group in GROUPS}
-    jobs = {name: name not in job_reuse for name in job_inputs}
-    if level == 'smoke':
-        jobs = rust_jobs(dict(outputs, tier=level, macos=str(full or any(matches(p, MACOS) for p in paths)).lower()), os.environ['GITHUB_EVENT_NAME']) | {'lint': True} if workflow == 'rust-quality.yml' else {name: any(outputs[group] == 'true' for group in groups) for name, groups in job_groups(workflow).items()}
-    if level == 'smoke':
-        jobs = {name: enabled and name not in job_reuse for name, enabled in jobs.items()}
+    # Smoke Windows jobs never skip on a receipt: smoke restores no producer artifacts.
+    jobs = (selected if level == 'smoke' and workflow == 'windows-preview-smoke.yml' else
+            {name: bool(enabled) and name not in job_reuse for name, enabled in selected.items()})
     artifacts = [dict(name=artifact, run=run) for name, run in job_reuse.items()
                  for artifact in producer_artifacts(workflow, name)
                  if candidate or (name == 'linux-archive' and jobs.get('linux-tests'))]
     # Smoke uses the full workspace inventory; E2E is disabled separately.
     if level == 'smoke' and workflow == 'rust-quality.yml':
         parts = {name: dict(workspace=True, e2e=ci_parts.E2E, perf=ci_parts.PERF) for name in ci_parts.inventory(workflow)}
-        parts['ui'] = dict(macos=os.environ['GITHUB_EVENT_NAME'] != 'pull_request' and
-                           (outputs['package'] == 'true' or outputs['signing'] == 'true' or
-                            any(matches(p, BUN_MACOS + SHARED) for p in paths)))
+    if workflow == 'rust-quality.yml':
+        parts['ui'] = dict(macos=ui_mac)
     restored = {artifact['name'] for artifact in artifacts}
     artifacts += [artifact for artifact in part_artifacts if artifact['name'] not in restored]
     if level == 'smoke' and workflow == 'windows-preview-smoke.yml':
         parts = {'hosted': ci_parts.HOSTED}
-        native = outputs['package'] == 'true' and native_required
-        jobs = windows_preview_jobs(dict(outputs, windows=str(native).lower(), label=str(label).lower()), os.environ['GITHUB_EVENT_NAME'])
     if os.environ['GITHUB_EVENT_NAME'] == 'pull_request' and workflow not in ('rust-quality.yml', 'windows-preview-smoke.yml'):
         jobs = dict.fromkeys(jobs, False)
     outputs.update({'parts': json.dumps(parts), 'docs-only': str(not required).lower(), 'electron': outputs['package'],
                     'tool-e2e': ci_tool_path.runs(os.environ['GITHUB_EVENT_NAME'], paths),
                     'canon-online-e2e': ci_canon_online_path.output(os.environ['GITHUB_EVENT_NAME'], paths, pr, repository), 'tier': level,
-                    'candidate': candidate, 'jobs': json.dumps(jobs), 'artifacts': json.dumps(artifacts)})
+                    'candidate': candidate, 'jobs': json.dumps(jobs), 'selected': json.dumps(selected), 'artifacts': json.dumps(artifacts)})
     state = dict(schema=1, repository=repository, workflow=workflow, pr=pr.get('number'),
                  run=int(os.environ['GITHUB_RUN_ID']), base=base, checkout=command('git', 'rev-parse', 'HEAD'), hashes=current,
                  outputs=outputs, reuse=reuse, paths=paths, previous_paths=None,

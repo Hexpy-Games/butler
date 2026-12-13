@@ -16,6 +16,9 @@ on:
       jobs:
         description: CI jobs
         value: ${{ jobs.paths.outputs.jobs }}
+      selected:
+        description: Path-selected CI jobs, before receipt reuse
+        value: ${{ jobs.paths.outputs.selected }}
       candidate:
         description: CI candidate
         value: ${{ jobs.paths.outputs.candidate }}
@@ -73,6 +76,7 @@ jobs:
     outputs:
       parts: ${{ steps.paths.outputs.parts }}
       jobs: ${{ steps.paths.outputs.jobs }}
+      selected: ${{ steps.paths.outputs.selected }}
       artifacts: ${{ steps.paths.outputs.artifacts }}
       candidate: ${{ steps.paths.outputs.candidate }}
       tier: ${{ steps.paths.outputs.tier }}

@@ -235,7 +235,7 @@ fn cost(run: &Run) -> Value {
         .as_array()
         .unwrap()
         .iter()
-        .find(|model| model["model_ref"] == "google/gemini-4-argon")
+        .find(|model| model["model_ref"] == "google/gemini-4-carbon")
         .unwrap()["pricing"];
     let price = |key: &str| pricing[key].as_f64().unwrap() / 1e6;
     let input = run.steward.iter().map(|r| r.0).sum::<usize>();

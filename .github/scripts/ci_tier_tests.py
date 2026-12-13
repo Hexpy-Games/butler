@@ -51,9 +51,10 @@ class ApprovedTiers(unittest.TestCase):
                        GITHUB_RUN_ID='2', GITHUB_OUTPUT=str(Path(temporary) / 'output'),
                        GITHUB_STEP_SUMMARY=str(Path(temporary) / 'summary'))
             with patch.dict(os.environ, env), patch.object(changes, 'command', return_value='checkout'), \
+                 patch.object(changes, 'release_base', return_value='v0.0.9'), \
                  patch.object(changes, 'previous', side_effect=AssertionError('receipts read')), \
                  patch.object(changes, 'hashes', return_value=dict.fromkeys(changes.GROUPS, 'hash')):
-                changes.select({'inputs': {'fresh': 'true'}}, 'rust-quality.yml')
+                changes.select({'inputs': {'fresh': 'true', 'full': 'true'}}, 'rust-quality.yml')
             output = dict(line.split('=', 1) for line in (Path(temporary) / 'output').read_text().splitlines())
             self.assertTrue(all(json.loads(output['jobs']).values()))
             self.assertEqual(json.loads(output['artifacts']), [])
@@ -64,14 +65,17 @@ class ApprovedTiers(unittest.TestCase):
             env = dict(GITHUB_EVENT_NAME='push', GITHUB_REF='refs/heads/release/0.1.0', GITHUB_REPOSITORY='owner/repo',
                        GITHUB_RUN_ID='2', GITHUB_OUTPUT=str(Path(temporary) / 'output'),
                        GITHUB_STEP_SUMMARY=str(Path(temporary) / 'summary'))
+            vault = 'packages/butler-agent/rust/crates/butler-vault/src/lib.rs'
             with patch.dict(os.environ, env), patch.object(changes, 'command', return_value='checkout'), \
+                 patch.object(changes, 'release_base', return_value='v0.0.9'), \
+                 patch.object(changes, 'changed', return_value=[vault]), \
                  patch.object(changes, 'previous', return_value=iter([])), \
                  patch.object(changes, 'hashes', return_value=dict.fromkeys(changes.GROUPS, 'hash')):
                 changes.select({}, 'windows-preview-smoke.yml')
             output = dict(line.split('=', 1) for line in (Path(temporary) / 'output').read_text().splitlines())
             jobs = json.loads(output['jobs'])
             self.assertEqual(output['tier'], 'integration')
-            self.assertTrue(jobs['hosted-build'])
+            self.assertTrue(jobs['hosted'])
             self.assertTrue(jobs['stub'])
 
     # test-category: pure-logic
@@ -120,7 +124,7 @@ class ApprovedTiers(unittest.TestCase):
                 run = subprocess.run(['python3', str(ROOT / 'check-gate.py')],
                                      env=dict(os.environ, RESULTS=json.dumps(results)), capture_output=True, text=True)
                 self.assertEqual(run.returncode, 0, run.stderr)
-        outputs = dict.fromkeys(changes.GROUPS, 'true') | {'tier': 'integration'}
+        outputs = dict.fromkeys(changes.GROUPS, 'true') | {'tier': 'integration', 'canon-online': 'true'}
         self.assertTrue(all(changes.rust_jobs(outputs, 'push').values()))
 
 

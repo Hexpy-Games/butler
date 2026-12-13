@@ -48,7 +48,6 @@ class Paths(unittest.TestCase):
             '.github/pull_request_template.md': set(),
             '.github/workflows/windows.yml': {'rust', 'ui', 'package', 'workflows'},
             'packages/butler-agent/rust/scripts/check_host_links.py': {'rust', 'package', 'install', 'linux-package', 'signing'},
-            'new-build-config.ini': set(changes.GROUPS) - {'workflows', 'shell'},
         }
         workflow = (ROOT.parent / 'workflows/rust-quality.yml').read_text()
         lint = workflow.split('  lint:\n', 1)[1].split('  gate:\n', 1)[0]
@@ -73,9 +72,9 @@ class Paths(unittest.TestCase):
                     self.assertGreaterEqual(changes.categories(path), groups)
         for path in ['.github/workflows/new-check.yml',
                      '.github/actions/new-setup/action.yml',
-                     '.github/scripts/new-helper.py', '.github/actionlint.yaml']:
-            with self.subTest(path=path):
-                self.assertEqual(changes.categories(path), set(changes.GROUPS) - {'shell'})
+                     '.github/scripts/new-helper.py']:
+            with self.subTest(path=path), self.assertRaises(changes.UnmappedPath):
+                changes.categories(path)
         for path in ['.github/releases/v1.2.3.md', '.github/actions/windows-runner-setup/README.md']:
             self.assertEqual(changes.categories(path), set())
 
@@ -262,6 +261,7 @@ class Trust(unittest.TestCase):
                            GITHUB_RUN_ID='2', GITHUB_OUTPUT=str(Path(temporary) / 'output'),
                            GITHUB_STEP_SUMMARY=str(Path(temporary) / 'summary'))
                 with patch.dict(os.environ, env), patch.object(changes, 'command', return_value='checkout'), \
+                     patch.object(changes, 'release_base', return_value='v0.0.1'), \
                      patch.object(changes, 'changed', return_value=['packages/butler-app/client/ui/src/app.tsx']), \
                      patch.object(changes, 'previous', return_value=iter([])), \
                      patch.object(changes, 'main_base', return_value=None if event.get('before') == '0' * 40 else 'base'), \
@@ -269,7 +269,7 @@ class Trust(unittest.TestCase):
                     changes.select(event, 'rust-quality.yml')
                 output = (Path(temporary) / 'output').read_text()
                 self.assertIn('tier=' + expected, output)
-                full = expected == 'integration' or event.get('before') == '0' * 40
+                full = event.get('before') == '0' * 40  # A release selects by path, like main.
                 self.assertIn('rust=' + str(full).lower(), output)
                 self.assertIn('ui=true', output)
 
@@ -389,7 +389,6 @@ class Trust(unittest.TestCase):
         self.assertEqual(artifacts, [dict(name='agent-linux-x64', run=7)])
 
 
-
 class WorkflowScheduling(unittest.TestCase):
     # test-category: pure-logic
     def test_installer_verify_condition_truth_table(self):
@@ -492,6 +491,7 @@ class TrimContracts(unittest.TestCase):
 from ci_windows_cascade_tests import WindowsCascade
 from ci_input_tests import DerivedInputs
 from ci_tier_tests import Precision, ApprovedTiers
+from ci_release_tests import ReleaseSelection
 from ci_ds_approval_tests import DSApproval, DSApprovalWiring
 from ci_shell_tests import ShellSelection
 from ci_runtime_tests import WindowsRuntimeSelection, SkippedIsNotPass
