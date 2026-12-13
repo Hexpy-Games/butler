@@ -69,7 +69,8 @@ async fn widening_at_allow_or_deny_survives_restart_and_duplicate_answers()
         let turn = paused(&s, "general", PROMPT).await?;
         let cards = s.gw.approval_requests("general").await?;
         assert_eq!(cards.len(), 1);
-        assert_eq!(
+        // Only a taint card withholds the conversation scope.
+        assert_ne!(
             cards[0]["approval"]["operation"]["allow_conversation"],
             false
         );

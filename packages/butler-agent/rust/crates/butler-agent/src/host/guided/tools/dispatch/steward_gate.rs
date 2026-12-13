@@ -1,7 +1,7 @@
 //! Refuse changes before approval or effect preparation until this Plan is accepted.
 use super::GuidedTools;
 use butler_turn::btcc::{
-    AccessDecision, AccessMode, AccessRequest, ApprovalRisk, BtccError, CapabilityKind, DenyReason,
+    AccessDecision, AccessMode, AccessRequest, BtccError, CapabilityKind, DenyReason,
     ModelRoundToolCall, TargetScope, ToolExecutionError, TurnTaint, decide,
 };
 use serde_json::{Map, Value};
@@ -34,7 +34,7 @@ fn mutating(name: &str, args: &Map<String, Value>, catalog_effect: bool) -> bool
     if name == "run_command" {
         return !matches!(
             CapabilityKind::of_call(name, args, false),
-            CapabilityKind::CommandObservation { .. } | CapabilityKind::Network
+            CapabilityKind::CommandObservation { .. }
         );
     }
     if name == "browser_act" {
@@ -57,7 +57,6 @@ fn mutating(name: &str, args: &Map<String, Value>, catalog_effect: bool) -> bool
         &AccessMode::ReadOnly,
         AccessRequest {
             kind: CapabilityKind::of_call(name, args, false),
-            risk: ApprovalRisk::Low,
             scope: TargetScope::NoTarget,
             taint: TurnTaint::Clean,
         },
@@ -107,7 +106,7 @@ pub(in crate::host::guided::tools) mod tests {
                 "run_command",
                 json!({"state_effect":"remote_observation"}),
                 true,
-                false,
+                true,
             ),
             (
                 "run_command",

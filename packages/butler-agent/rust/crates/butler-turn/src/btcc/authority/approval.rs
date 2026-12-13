@@ -4,8 +4,6 @@
 //! summaries use workspace labels; the local decision projection also carries
 //! exact operation paths, without tool contents or credentials.
 
-mod command_risk;
-pub(in crate::btcc) mod command_words;
 mod operation;
 mod schedule;
 mod tool;
@@ -19,7 +17,6 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use butler_core::tool_protocol::ToolName;
-pub(in crate::btcc) use command_risk::command_risk;
 
 /// Most examples one approval lists; all targets remain visible.
 const MAX_EXAMPLES: usize = 3;
@@ -46,7 +43,9 @@ pub struct AuthorityApproval {
     /// One flag per example; old stored approvals default to no flags.
     #[serde(default, skip_serializing_if = "no_truncation")]
     pub examples_truncated: Vec<bool>,
-    pub risk: ApprovalRisk,
+    /// None for commands: their risk is not read from the command text.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub risk: Option<ApprovalRisk>,
     /// Declared observation intent; OS isolation is unavailable.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub command_access: Option<String>,
@@ -269,11 +268,11 @@ fn file_edits(facts: ApprovalFacts<'_>) -> AuthorityApproval {
         count,
         examples,
         examples_truncated,
-        risk: if outside {
+        risk: Some(if outside {
             ApprovalRisk::High
         } else {
             ApprovalRisk::Medium
-        },
+        }),
     }
 }
 
@@ -304,7 +303,7 @@ fn file_reads(facts: ApprovalFacts<'_>) -> AuthorityApproval {
         count: saturating_count(paths.len()),
         examples_truncated: vec![false; paths.len()],
         examples: paths,
-        risk: ApprovalRisk::Low,
+        risk: Some(ApprovalRisk::Low),
         schedule: None,
         command_access: None,
     }
@@ -335,11 +334,6 @@ fn command(facts: ApprovalFacts<'_>, kind: ApprovalActionKind) -> AuthorityAppro
             path: absolute_target(cwd, facts.workspace),
         },
     };
-    let risk = if target.kind == ApprovalTargetKind::Outside {
-        ApprovalRisk::High
-    } else {
-        command_risk(line)
-    };
     let (examples, examples_truncated) = (!line.is_empty())
         .then(|| cap_example(line))
         .into_iter()
@@ -353,7 +347,7 @@ fn command(facts: ApprovalFacts<'_>, kind: ApprovalActionKind) -> AuthorityAppro
         count: 1,
         examples,
         examples_truncated,
-        risk,
+        risk: None,
     }
 }
 
@@ -387,7 +381,7 @@ fn single(
         count: 1,
         examples: Vec::new(),
         examples_truncated: Vec::new(),
-        risk,
+        risk: Some(risk),
     }
 }
 

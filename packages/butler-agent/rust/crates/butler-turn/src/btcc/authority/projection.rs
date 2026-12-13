@@ -118,11 +118,7 @@ pub(in crate::btcc::authority) fn exact_approval(
     if operation.read_folders.is_none()
         && operation.write_folders.is_none()
         && operation.command_folders.is_none()
-        && (!record.reusable
-            || matches!(
-                record.reason.as_str(),
-                "authority.taintReason" | "authority.unsandboxedReason"
-            ))
+        && (!record.reusable || record.reason == "authority.taintReason")
     {
         operation.allow_conversation = Some(false);
     }
@@ -159,7 +155,9 @@ fn apply_offer(record: &AuthorityRecord, operation: &mut approval::ApprovalOpera
         "read_folder" => operation.read_folders = folders,
         "write_folder" => operation.write_folders = folders,
         "command_folder" => {
-            operation.command_folders = folders;
+            let some = |folders: &Vec<String>| (!folders.is_empty()).then(|| folders.clone());
+            operation.command_folders = some(&offer.folders);
+            operation.read_folders = some(&offer.read_folders);
             operation.rule_prefixes = None;
         }
         _ => {}

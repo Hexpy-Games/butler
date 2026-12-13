@@ -1,7 +1,6 @@
 use super::GuidedExecutionPolicy;
 use crate::btcc::{
-    AccessDecision, AccessMode, AccessRequest, ApprovalRisk, CapabilityKind, TargetScope,
-    TurnRecord, TurnTaint,
+    AccessDecision, AccessMode, AccessRequest, CapabilityKind, TargetScope, TurnRecord, TurnTaint,
 };
 use serde_json::{Value, json};
 
@@ -40,7 +39,6 @@ impl GuidedExecutionPolicy {
                 mode,
                 AccessRequest {
                     kind: CapabilityKind::of_call(name, &serde_json::Map::new(), false),
-                    risk: ApprovalRisk::High,
                     scope: TargetScope::NoTarget,
                     taint: TurnTaint::Clean,
                 }

@@ -1,8 +1,8 @@
 //! PERM-03 (D8 beyond Auto): a scheduled run never waits, whatever its asking
 //! mode. An `ask_first` schedule fails fast at its first step that asks and
-//! flags the run; a steward the run delegates to, and the turn that reads the
-//! steward's result, cannot wait either. A full-access schedule is never
-//! blocked.
+//! flags the run; a steward the run delegates to runs its network step
+//! contained, and the turn that reads the steward's result (external
+//! content) cannot wait either. A full-access schedule is never blocked.
 use super::super::stub::{self, Script, call};
 use butler_e2e::e2e::{
     HarnessError,
@@ -117,17 +117,17 @@ async fn scheduled_runs_never_wait_in_any_mode() -> Result<(), HarnessError> {
         );
         tokio::time::sleep(Duration::from_millis(100)).await;
     }
-    assert!(feedback(&script, "steward-net").contains("schedule_permission_required"));
+    assert!(feedback(&script, "steward-net").contains("remote-ok"));
     assert!(feedback(&script, "result-net").contains("schedule_permission_required"));
     settled(&s).await?;
     assert_eq!(authority_requests(&s)?, 0, "{}", s.agent.logs());
-    // The steward's skipped step flags the schedule run that delegated it.
+    // The result turn's skipped step flags the schedule run that delegated it.
     run_where(&s, &schedule, |run| {
         run["id"] == run_id.as_str() && run["safe_error_code"] == "schedule_permission_required"
     })
     .await?;
     eprintln!(
-        "PERM-03 delegated: steward=failed_fast result_turn=failed_fast authority_count=0 elapsed_ms={}",
+        "PERM-03 delegated: steward=contained result_turn=failed_fast authority_count=0 elapsed_ms={}",
         started.elapsed().as_millis()
     );
     s.finish().await?;

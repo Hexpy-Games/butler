@@ -80,7 +80,7 @@ pub(super) async fn prepare(
         cwd_identity,
         target: target.clone(),
         effect: effect.to_owned(),
-        project_write: project_write && effect == "mutation",
+        project_write: project_write && matches!(effect, "mutation" | "remote_observation"),
         extra_roots_only: roots_only,
         deny_secret_reads: scope.deny_secret_reads
             && args.get("sandbox").and_then(Value::as_str) != Some("none"),
@@ -281,30 +281,31 @@ impl CommandEffectAdapter {
                 })?;
             return Ok(AdapterOutcome::Applied(result));
         }
-        if let Some(rejected) = self
-            .observation
-            .check_paths(
-                args,
-                &CommandScope {
-                    target_scope: TargetScope::NoTarget,
-                    allowed_folders: self.allowed_folders.clone(),
-                    extra_write_roots: Vec::new(),
-                    protected_roots: &self.protected_roots,
-                    workspace_reference: None,
-                    workspace_path: &self.workspace,
-                    butler_data: &self.butler_data,
-                    execution: super::CommandExecution::Registered,
-                    contained_reads: self.contained_reads,
-                    abort: signal.clone(),
-                    allowed_tools_and_effects: self.allowed_tools_and_effects.as_deref(),
-                    installation_root: self.installation_root.as_deref(),
-                    deny_secret_reads: self.deny_secret_reads,
-                },
-            )
-            .await
-            .map_err(|error| {
-                butler_turn::btcc::EffectFailure::adapter(error.message()).with_source(error)
-            })?
+        if !self.project_write
+            && let Some(rejected) = self
+                .observation
+                .check_paths(
+                    args,
+                    &CommandScope {
+                        target_scope: TargetScope::NoTarget,
+                        allowed_folders: self.allowed_folders.clone(),
+                        extra_write_roots: Vec::new(),
+                        protected_roots: &self.protected_roots,
+                        workspace_reference: None,
+                        workspace_path: &self.workspace,
+                        butler_data: &self.butler_data,
+                        execution: super::CommandExecution::Registered,
+                        contained_reads: self.contained_reads,
+                        abort: signal.clone(),
+                        allowed_tools_and_effects: self.allowed_tools_and_effects.as_deref(),
+                        installation_root: self.installation_root.as_deref(),
+                        deny_secret_reads: self.deny_secret_reads,
+                    },
+                )
+                .await
+                .map_err(|error| {
+                    butler_turn::btcc::EffectFailure::adapter(error.message()).with_source(error)
+                })?
         {
             return Ok(AdapterOutcome::Applied(rejected));
         }

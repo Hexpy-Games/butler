@@ -176,9 +176,9 @@ async fn command_grant_runs_contained() -> Result<(), HarnessError> {
         )?;
     }
     script.rounds.lock().unwrap().extend([
-        ("Run script one.".into(), vec![call("one", "run_command", &json!({"command":"sh w1.sh","cwd":downloads,"state_effect":"mutation","summary":"Run"}))]),
-        ("Run script two.".into(), vec![call("two", "run_command", &json!({"command":"sh w2.sh","cwd":downloads,"state_effect":"mutation","summary":"Run"}))]),
-        ("Run script three.".into(), vec![call("three", "run_command", &json!({"command":"sh w3.sh","cwd":downloads,"state_effect":"mutation","summary":"Run"}))]),
+        ("Run script one.".into(), vec![call("one", "run_command", &json!({"command":"sh w1.sh","cwd":downloads,"folders":[{"path":downloads,"access":"write"}],"state_effect":"mutation","summary":"Run"}))]),
+        ("Run script two.".into(), vec![call("two", "run_command", &json!({"command":"sh w2.sh","cwd":downloads,"folders":[{"path":downloads,"access":"write"}],"state_effect":"mutation","summary":"Run"}))]),
+        ("Run script three.".into(), vec![call("three", "run_command", &json!({"command":"sh w3.sh","cwd":downloads,"folders":[{"path":downloads,"access":"write"}],"state_effect":"mutation","summary":"Run"}))]),
         ("Write d.".into(), vec![call("d", "write_file", &json!({"path":downloads.join("d.txt"),"content":"d"}))]),
     ]);
     let prompt = "Run script one.";
@@ -194,7 +194,7 @@ async fn command_grant_runs_contained() -> Result<(), HarnessError> {
     delivered(&s, &chat, &id).await?;
     assert!(downloads.join("made1.txt").exists());
     assert!(!home.join("escape1.txt").exists());
-    assert!(!project.join("p1.txt").exists());
+    assert!(project.join("p1.txt").exists());
     let output = outputs(&s, &chat, &id, &script, prompt).await?.join("\n");
     assert!(output.contains("project_write_contained"), "{output}");
 
@@ -203,7 +203,7 @@ async fn command_grant_runs_contained() -> Result<(), HarnessError> {
     assert_counts(&s, &id, 0, 0)?;
     assert!(downloads.join("made2.txt").exists());
     assert!(!home.join("escape2.txt").exists());
-    assert!(!project.join("p2.txt").exists());
+    assert!(project.join("p2.txt").exists());
 
     let reply =
         s.gw.patch("/settings", json!({"command_sandbox_enabled":false}))

@@ -6,4 +6,7 @@ pub struct FolderOffer {
     /// `read_folder`, `write_folder` or `command_folder`.
     pub kind: String,
     pub folders: Vec<String>,
+    /// Folders a command card offers to read in, saved as `read_folder`.
+    #[serde(default)]
+    pub read_folders: Vec<String>,
 }

@@ -203,14 +203,18 @@ fn alternative_input(
     }
 }
 
-type RuleScopes = (Option<Vec<String>>, Option<(&'static str, Vec<String>)>);
+type RuleScopes = (Option<Vec<String>>, Vec<(&'static str, Vec<String>)>);
 
-/// The one folder grant a card offers: its rule kind and folders.
-fn folder_grant(op: super::approval::ApprovalOperation) -> Option<(&'static str, Vec<String>)> {
-    op.read_folders
-        .map(|f| ("read_folder", f))
-        .or(op.write_folders.map(|f| ("write_folder", f)))
-        .or(op.command_folders.map(|f| ("command_folder", f)))
+/// The folder grants a card offers: each rule kind with its folders.
+fn folder_grant(op: super::approval::ApprovalOperation) -> Vec<(&'static str, Vec<String>)> {
+    [
+        ("read_folder", op.read_folders),
+        ("write_folder", op.write_folders),
+        ("command_folder", op.command_folders),
+    ]
+    .into_iter()
+    .filter_map(|(kind, folders)| folders.map(|folders| (kind, folders)))
+    .collect()
 }
 
 fn decision_rules(
@@ -264,14 +268,14 @@ fn decision_rules(
         .flatten()
         .map(|pattern| row(effect, "command_prefix", pattern, scope))
         .collect();
-    if action == AuthorityAction::Allow
-        && let Some((kind, folders)) = folders
-    {
-        rules.extend(
-            folders
-                .into_iter()
-                .map(|folder| row("allow", kind, folder, scope)),
-        );
+    if action == AuthorityAction::Allow {
+        for (kind, folders) in folders {
+            rules.extend(
+                folders
+                    .into_iter()
+                    .map(|folder| row("allow", kind, folder, scope)),
+            );
+        }
     }
     Ok(rules)
 }
@@ -327,7 +331,7 @@ fn check_allow_scope(
         .unwrap_or_default();
     if input.allow_scope.as_deref() == Some("always")
         && prefixes.is_none()
-        && (folders.is_none() || input.action != "allow")
+        && (folders.is_empty() || input.action != "allow")
     {
         return Err(AuthorityError::policy("rule_scope_invalid"));
     }

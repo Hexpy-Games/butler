@@ -146,7 +146,7 @@ async fn git_over_ssh_authenticates_through_the_agent_only() -> Result<(), Harne
         remote.display()
     );
     let output = approved(&s, &chat, &script, "push", &push).await?;
-    assert!(output.contains("credential_reads_denied"), "{output}");
+    assert!(output.contains("project_write_contained"), "{output}");
     let pushed = run(Command::new("git")
         .arg("--git-dir")
         .arg(&remote)

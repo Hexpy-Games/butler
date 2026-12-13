@@ -141,8 +141,8 @@ async fn offline_generated_toolchains() -> Result<(), HarnessError> {
             if (runs && !output.status.success()) || (refused && output.status.success()) {
                 failures.push(format!("{tool} declared={declared}: {}", output.status));
             }
-            // Any contained failure carries the approval retry hint
-            // (project_write_limits); a refusal needs no stderr signature.
+            // Any contained failure carries the fixed rerun hint
+            // (contained_failure); a refusal needs no stderr signature.
             if !output.status.success() {
                 continue;
             }

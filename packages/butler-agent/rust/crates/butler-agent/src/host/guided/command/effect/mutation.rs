@@ -23,6 +23,7 @@ impl CommandEffectAdapter {
             .map_err(|error| {
                 butler_turn::btcc::EffectFailure::adapter(error.message()).with_source(error)
             })?;
+        self.create_missing_roots().await?;
         let started = std::time::SystemTime::now();
         let spooled = self
             .commands
@@ -55,6 +56,7 @@ impl CommandEffectAdapter {
                 workspace: &self.root_identity,
                 data_root: &self.butler_data,
                 started,
+                read_roots: &[],
             },
             Some(before),
             Some(effect),
@@ -64,9 +66,8 @@ impl CommandEffectAdapter {
             butler_turn::btcc::EffectFailure::adapter(error.message()).with_source(error)
         })?;
         match self.mutation_access() {
-            GuidedAccess::ProjectWrite => {
-                project_write_result(&result).map(AdapterOutcome::Applied)
-            }
+            GuidedAccess::ProjectWrite => project_write_result(&result, &self.contained_failure())
+                .map(AdapterOutcome::Applied),
             GuidedAccess::SecretReadsDenied => {
                 secret_reads_result(&result).map(AdapterOutcome::Applied)
             }
@@ -98,6 +99,48 @@ impl CommandEffectAdapter {
         }
     }
 
+    /// Declared write folders that do not exist yet are created once the
+    /// call is admitted, so the contained run can open them.
+    async fn create_missing_roots(&self) -> Result<(), butler_turn::btcc::EffectFailure> {
+        if !self.project_write || self.extra_write_roots.is_empty() {
+            return Ok(());
+        }
+        let roots = self.extra_write_roots.clone();
+        self.jobs
+            .run(move || {
+                roots
+                    .iter()
+                    .filter(|root| !root.exists())
+                    .try_for_each(std::fs::create_dir_all)
+            })
+            .await
+            .map_err(|error| {
+                butler_turn::btcc::EffectFailure::adapter(error.message()).with_source(error)
+            })?
+            .map_err(|error| {
+                butler_turn::btcc::EffectFailure::adapter("command_folder_create_failed")
+                    .with_source(error)
+            })
+    }
+
+    /// The fixed feedback of a failed contained mutation, naming what it could reach.
+    fn contained_failure(&self) -> String {
+        let write: Vec<_> = std::iter::once(self.root_identity.as_path())
+            .chain(
+                self.extra_write_roots
+                    .iter()
+                    .map(std::path::PathBuf::as_path),
+            )
+            .collect();
+        let read: Vec<_> = self
+            .allowed_folders
+            .iter()
+            .filter(|folder| !self.extra_write_roots.contains(folder))
+            .map(std::path::PathBuf::as_path)
+            .collect();
+        butler_platform::command_sandbox::contained_failure(&write, &read)
+    }
+
     fn mutation_access(&self) -> GuidedAccess {
         if self.project_write {
             GuidedAccess::ProjectWrite
@@ -111,10 +154,11 @@ impl CommandEffectAdapter {
     }
 }
 
-/// Labels the project-write sandbox and, when the command failed, tells the
-/// model how to get the access the sandbox withheld (the user is asked).
+/// Labels the project-write sandbox and, when the command failed, says what
+/// it could reach and how to rerun.
 fn project_write_result(
     result: &butler_core::json::JsonDocument,
+    failure: &str,
 ) -> Result<butler_core::json::JsonDocument, butler_turn::btcc::EffectFailure> {
     labelled(result, |value| {
         value["sandbox"] = if value.get("sandbox_violation").is_some() {
@@ -125,7 +169,7 @@ fn project_write_result(
         .into();
         value["containment"] = butler_platform::command_sandbox::project_write_mechanism().into();
         if value["ok"] == false {
-            value["next_action"] = butler_platform::command_sandbox::project_write_limits().into();
+            value["next_action"] = failure.into();
         }
     })
 }

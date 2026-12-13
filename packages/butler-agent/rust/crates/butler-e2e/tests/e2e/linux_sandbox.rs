@@ -311,7 +311,7 @@ async fn admission(abi_cap: Option<u32>) -> Result<(), HarnessError> {
             if capped {
                 "unisolated"
             } else {
-                "read_only_no_network"
+                "read_only_contained"
             },
             "{body}"
         );
@@ -323,8 +323,7 @@ async fn admission(abi_cap: Option<u32>) -> Result<(), HarnessError> {
             assert!(body.get("sandbox_denied").is_none(), "{body}");
             assert_eq!(body["sandbox_denial"], "possible", "{body}");
             let hint = body["next_step"].as_str().unwrap();
-            assert!(hint.contains("may have been denied by the sandbox"));
-            assert!(hint.contains("ordinary filesystem permissions"));
+            assert!(hint.contains("ran contained"), "{body}");
             assert!(!hint.contains("was denied write access"));
         } else if command == "echo x > denied.txt" {
             assert_eq!(body["ok"], false, "{body}");
@@ -333,7 +332,7 @@ async fn admission(abi_cap: Option<u32>) -> Result<(), HarnessError> {
                 body["next_step"]
                     .as_str()
                     .unwrap()
-                    .contains("state_effect \"mutation\"")
+                    .contains("ran contained")
             );
             assert!(!project.join("denied.txt").exists());
         } else {
@@ -343,7 +342,7 @@ async fn admission(abi_cap: Option<u32>) -> Result<(), HarnessError> {
                 body["next_step"]
                     .as_str()
                     .unwrap()
-                    .contains("remote_observation")
+                    .contains("ran contained")
             );
             assert_eq!(
                 tcp.accept().unwrap_err().kind(),

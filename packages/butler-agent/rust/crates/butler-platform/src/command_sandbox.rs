@@ -8,8 +8,9 @@ pub use changes::{Changes, CommandChanges};
 mod denial;
 pub use denial::{
     EXECUTION_FAILURE_EXIT, EXECUTION_FAILURE_MARKER, EXECUTION_TIMEOUT_EXIT,
-    EXECUTION_TIMEOUT_MARKER, execution_failure, execution_failure_exit, execution_timeout,
-    execution_timeout_exit, isolation_failure, isolation_failure_exit, sandbox_denial,
+    EXECUTION_TIMEOUT_MARKER, contained_failure, execution_failure, execution_failure_exit,
+    execution_timeout, execution_timeout_exit, isolation_failure, isolation_failure_exit,
+    sandbox_denial,
 };
 mod credentials;
 pub mod mxc_policy;
@@ -99,6 +100,10 @@ pub fn contained_reads_scoped() -> bool {
 /// Whether [`project_write_shell`] can contain a mutating command to its
 /// project (writes inside the project only; no network on Linux and Windows).
 pub fn project_write_available() -> bool {
+    #[cfg(feature = "test-support")]
+    if std::env::var("BUTLER_TEST_WRITE_SANDBOX").as_deref() == Ok("unavailable") {
+        return false;
+    }
     capabilities().project_write_available()
 }
 
@@ -131,7 +136,7 @@ pub fn secret_reads_deniable() -> bool {
 }
 
 /// What [`deny_secret_reads`] withholds, for a command that failed under it.
-pub const SECRET_READ_LIMITS: &str = "This command ran with the user's access, except that credential stores (such as ~/.ssh and ~/.aws) and Butler's own secret files were unreadable and could not be moved or changed, and shell startup and login files (such as ~/.zshrc and ~/Library/LaunchAgents) could not be changed. SSH authenticates only through a running SSH agent. If it needs to change those files or read the stores, run it again with sandbox \"none\"; the user will be asked each time.";
+pub const SECRET_READ_LIMITS: &str = "This command ran with the user's access, except that credential stores (such as ~/.ssh and ~/.aws) and Butler's own secret files were unreadable and could not be moved or changed, and shell startup and login files (such as ~/.zshrc and ~/Library/LaunchAgents) could not be changed. SSH authenticates only through a running SSH agent. If it needs to change those files or read the stores, run it again with sandbox \"none\".";
 
 /// `invocation` with every credential root (the one policy behind
 /// `SecretInventory`) unreadable, unwritable and unmovable, by path and by
@@ -185,21 +190,9 @@ pub fn metadata_tier_available() -> bool {
     false
 }
 
-/// Host-specific limits reported after a failed contained command.
-pub fn project_write_limits() -> &'static str {
-    if metadata_tier_available() {
-        return "This command ran contained to the project and allowed folders: no writes elsewhere, no network, and existing secrets are masked. New secret names are swept after the run. If it needs more access, run it again with sandbox \"none\"; the user will be asked.";
-    }
-    if mount_tier_available() {
-        return "This command ran contained to the project and allowed folders: no writes elsewhere, no network, and existing secrets are masked. New secret names are swept after the run. Metadata changes are blocked. If it needs more access, run it again with sandbox \"none\"; the user will be asked.";
-    }
-    if cfg!(target_os = "linux") {
-        "This command ran contained to the project folder: no writes elsewhere (including .git and existing secrets) and no network. Creating, deleting or renaming top-level project entries is also blocked. If it needs those, run it again with sandbox \"none\"; the user will be asked."
-    } else if cfg!(target_os = "macos") {
-        "This command ran contained to the project folder: no writes elsewhere (including .git and existing secrets). Creating, deleting or renaming top-level project entries is also blocked. If it needs those, run it again with sandbox \"none\"; the user will be asked."
-    } else {
-        "This command ran contained to the project folder: no writes elsewhere (including .git and existing secrets) and no network. New secret names are swept after the run. If it needs more access, run it again with sandbox \"none\"; the user will be asked."
-    }
+/// Whether a folder grant also opens the Unix sockets inside it (macOS).
+pub fn socket_folders_grantable() -> bool {
+    cfg!(target_os = "macos")
 }
 
 /// Entry point of the single-threaded trampoline, never called by the agent.

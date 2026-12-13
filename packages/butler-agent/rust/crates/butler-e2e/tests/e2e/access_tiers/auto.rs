@@ -1,8 +1,8 @@
 //! PERM-02: Auto (알아서 진행) asks only for risky actions. In a project chat
-//! it edits the project and runs project-contained commands without a card;
-//! writes outside the project, `.git`, network and destructive commands
-//! outside still ask; the project-write sandbox stops a command that escapes
-//! the classifier. A scheduled (unattended) run never waits: the step Auto
+//! it edits the project and runs contained commands without a card; file
+//! writes outside the project, and network commands after external content,
+//! still ask; the project-write sandbox stops a command that writes outside
+//! the project. A scheduled (unattended) run never waits: the step Auto
 //! would ask about fails fast with a reason, and the run is flagged; "run
 //! now" is attended and asks as usual.
 mod sandbox_setting;
@@ -201,12 +201,12 @@ async fn sandbox_holds(
         .iter()
         .find(|raw| raw.contains("project_write"))
         .expect("a project-contained command result");
-    assert!(command.contains("sandbox \\\"none\\\""), "{command}");
+    assert!(command.contains("ran contained"), "{command}");
     eprintln!("PERM-02 sandbox: escape=blocked git_write=blocked authority_count=0");
     Ok(())
 }
 
-/// Outside writes, `.git`, destructive commands outside and network ask.
+/// File writes outside the project, also through a link, ask.
 async fn risky_steps_ask(
     s: &Scenario,
     chat: &str,
@@ -214,18 +214,6 @@ async fn risky_steps_ask(
     outside: &Path,
 ) -> Result<(), HarnessError> {
     let steps = [
-        (
-            "Remove the old export.",
-            mutation("rm", &format!("rm -f '{}'", outside.display())),
-        ),
-        (
-            "Fix the git config.",
-            call(
-                "git-config",
-                "write_file",
-                &json!({"path":".git/config","content":"changed"}),
-            ),
-        ),
         (
             "Write the outside note.",
             call(
@@ -240,14 +228,6 @@ async fn risky_steps_ask(
                 "linked-write",
                 "write_file",
                 &json!({"path":"out-link/note.txt","content":"x"}),
-            ),
-        ),
-        (
-            "Fetch the release notes.",
-            call(
-                "net",
-                "run_command",
-                &json!({"command":"curl -sS https://example.com","summary":"Fetch notes","state_effect":"remote_observation"}),
             ),
         ),
     ];
@@ -266,7 +246,6 @@ async fn risky_steps_ask(
                     .join("note.txt");
             let card = &s.gw.approval_requests(chat).await?[0]["approval"];
             assert_eq!(card["examples"], json!([real]), "{card}");
-            assert_eq!(card["risk"], "high", "{card}");
         }
         approve(s, chat, "deny", None).await?;
         delivered(s, chat, &id).await?;
@@ -280,14 +259,12 @@ async fn risky_steps_ask(
             .join("note.txt")
             .exists()
     );
-    eprintln!(
-        "PERM-02 risky: outside_rm=asked git=asked outside_write=asked linked_write=asked network=asked"
-    );
+    eprintln!("PERM-02 risky: outside_write=asked linked_write=asked");
     Ok(())
 }
 
-/// D5: a standing "allow in this conversation" covers a network command until
-/// the turn reads external content; then the same command asks again.
+/// D5: a network command runs contained without a card until the turn reads
+/// external content; then the same command asks again.
 async fn external_content_reasks(
     s: &mut Scenario,
     chat: &str,
@@ -321,10 +298,9 @@ async fn external_content_reasks(
             .unwrap()
             .insert((*prompt).into(), steps.clone());
     }
-    let id = paused(s, chat, rounds[0].0).await?;
-    decide_all(s, chat, "allow", "conversation").await?;
+    let id = s.gw.say_turn(chat, rounds[0].0).await?;
     delivered(s, chat, &id).await?;
-    assert_counts(s, &id, 1, 0)?;
+    assert_counts(s, &id, 0, 0)?;
 
     let id = s.gw.say_turn(chat, rounds[1].0).await?;
     delivered(s, chat, &id).await?;

@@ -31,6 +31,8 @@ pub(super) struct OutputOrigin<'a> {
     pub data_root: &'a Path,
     pub started: SystemTime,
     pub inventory: Option<Arc<butler_platform::secure_fs::SecretInventory>>,
+    /// The folders a contained read could read besides the project.
+    pub read_roots: &'a [PathBuf],
 }
 
 pub(super) struct RegisteredContext<'a> {
@@ -155,6 +157,7 @@ async fn from_streams(
         data_root: butler_data,
         started,
         inventory,
+        read_roots,
     } = origin;
     let StreamPayload {
         summary,
@@ -186,21 +189,7 @@ async fn from_streams(
             summary.timed_out,
         );
     }
-    let output_mode = if registered {
-        let mode = args
-            .get("output_mode")
-            .and_then(Value::as_str)
-            .filter(|mode| matches!(*mode, "auto" | "silent_on_success" | "full"))
-            .unwrap_or("auto");
-        OutputModeInput::Present(Value::String(mode.into()))
-    } else {
-        OutputModeInput::Present(
-            args.get("output_mode")
-                .filter(|value| !value.is_null())
-                .cloned()
-                .unwrap_or(Value::String("auto".into())),
-        )
-    };
+    let output_mode = output_mode(args, registered);
     let budget = resources
         .output
         .submit_budget(BudgetToolOutputInput {
@@ -313,7 +302,27 @@ async fn from_streams(
         registered,
         effect,
         structured: structured.as_ref(),
+        read_roots,
     })
+}
+
+/// A registered command's mode is one the budget knows; a guided one passes through.
+fn output_mode(args: &Map<String, Value>, registered: bool) -> OutputModeInput {
+    if registered {
+        let mode = args
+            .get("output_mode")
+            .and_then(Value::as_str)
+            .filter(|mode| matches!(*mode, "auto" | "silent_on_success" | "full"))
+            .unwrap_or("auto");
+        OutputModeInput::Present(Value::String(mode.into()))
+    } else {
+        OutputModeInput::Present(
+            args.get("output_mode")
+                .filter(|value| !value.is_null())
+                .cloned()
+                .unwrap_or(Value::String("auto".into())),
+        )
+    }
 }
 
 fn error(code: &'static str) -> BtccError {

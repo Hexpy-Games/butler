@@ -10,6 +10,8 @@ use butler_platform::command_sandbox::WINDOWS_SHELL;
 use serde_json::json;
 
 const NEW_FILE_COMMAND: &str = if WINDOWS_SHELL { "New-Item" } else { "touch" };
+/// An option after the program keeps the saved prefix to the program alone.
+const NEW_FILE_OPTION: &str = if WINDOWS_SHELL { "-Path" } else { "--" };
 
 #[tokio::test]
 async fn prefix_rule_from_card_covers_later_commands() -> Result<(), HarnessError> {
@@ -127,40 +129,50 @@ async fn prefix_rules_apply_through_cmd_wrapper() -> Result<(), HarnessError> {
     let mut git = std::process::Command::new("git");
     git.args(["init", "-q"]).current_dir(&project);
     assert!(git.status()?.success());
-    let quote = "cmd /c git add ' & del b.txt & echo '";
-    let a_commands = ["cmd /c git add a.txt", "rm a.txt"];
-    let b_commands = ["cmd /c git add b.txt", "cmd /c rm b.txt", quote];
-    for (name, commands) in [("a", a_commands.as_slice()), ("b", b_commands.as_slice())] {
-        std::fs::write(project.join(format!("{name}.txt")), name)?;
-        for (action, command) in ["Stage", "Remove", "Quote"].into_iter().zip(commands) {
-            let prompt = format!("{action} {name}.");
-            let args = json!({"command":command,"state_effect":"mutation","summary":prompt});
-            let step = call(&format!("{action}-{name}"), "run_command", &args);
-            script.rounds.lock().unwrap().insert(prompt, vec![step]);
-        }
+    // A rule matches the whole command prefix: `git add` never covers a
+    // cmd-wrapped `git add`, which only a `cmd /c` rule covers.
+    for (prompt, command) in [
+        ("Stage a.", "git add a.txt"),
+        ("Stage b.", "cmd /c git add b.txt"),
+        ("Stage c.", "cmd /c git add c.txt"),
+        ("Remove a.", "rm -Force a.txt"),
+        ("Remove a again.", "cmd /c rm -Force a.txt"),
+    ] {
+        let args = json!({"command":command,"state_effect":"mutation","summary":prompt});
+        let step = call(prompt, "run_command", &args);
+        script
+            .rounds
+            .lock()
+            .unwrap()
+            .insert(prompt.into(), vec![step]);
     }
-    let turn = paused(&s, &chat, "Stage a.").await?;
-    let operation = &s.gw.approval_requests(&chat).await?[0]["approval"]["operation"];
-    assert_eq!(operation["rule_prefixes"], json!(["git add"]));
-    approve(&s, &chat, "allow", Some("always")).await?;
-    delivered(&s, &chat, &turn).await?;
+    for name in ["a", "b", "c"] {
+        std::fs::write(project.join(format!("{name}.txt")), name)?;
+    }
+    for (prompt, prefix) in [("Stage a.", "git add"), ("Stage b.", "cmd /c")] {
+        let turn = paused(&s, &chat, prompt).await?;
+        let operation = &s.gw.approval_requests(&chat).await?[0]["approval"]["operation"];
+        assert_eq!(operation["rule_prefixes"], json!([prefix]));
+        approve(&s, &chat, "allow", Some("always")).await?;
+        delivered(&s, &chat, &turn).await?;
+    }
     let body = json!({"kind":"project","workspace_mode":"local","title":"Second chat",
         "project_id":s.gw.get("/projects").await?.data()["projects"][0]["id"]});
     let reply = s.gw.post("/sessions", body).await?;
     let second_chat = reply.data()["session"]["id"].as_str().unwrap();
-    let turn = s.gw.say_turn(second_chat, "Stage b.").await?;
+    let turn = s.gw.say_turn(second_chat, "Stage c.").await?;
     delivered(&s, second_chat, &turn).await?;
     assert_counts(&s, &turn, 0, 0)?;
-    paused(&s, second_chat, "Quote b.").await?;
+    // A deny rule blocks wherever its words appear, also under an allowed wrapper.
     let turn = paused(&s, &chat, "Remove a.").await?;
     approve(&s, &chat, "deny", Some("always")).await?;
     delivered(&s, &chat, &turn).await?;
-    let turn = s.gw.say_turn(&chat, "Remove b.").await?;
+    let turn = s.gw.say_turn(&chat, "Remove a again.").await?;
     delivered(&s, &chat, &turn).await?;
     assert_counts(&s, &turn, 0, 0)?;
-    let result = outputs(&s, &chat, &turn, &script, "Remove b.").await?;
+    let result = outputs(&s, &chat, &turn, &script, "Remove a again.").await?;
     assert!(result.join("\n").contains("denied_by_rule"));
-    assert!(project.join("b.txt").is_file());
+    assert!(project.join("a.txt").is_file());
     server.abort();
     s.finish().await
 }
@@ -223,9 +235,22 @@ async fn allowed_folder_is_in_scope() -> Result<(), HarnessError> {
     let prompt = "Read protected file.";
     script.rounds.lock().unwrap().insert(prompt.into(), vec![call("protected", "run_command",
         &json!({"command":"cat ~/work/.env","cwd":"~/work","summary":"Read config","state_effect":"read_only"}))]);
-    let turn = paused(&s, chat, prompt).await?;
-    approve(&s, chat, "deny", None).await?;
+    // Without a read sandbox the lexical guard refuses the secret; no card.
+    let turn = s.gw.say_turn(chat, prompt).await?;
     delivered(&s, chat, &turn).await?;
+    assert_counts(&s, &turn, 0, 0)?;
+    let output = outputs(&s, chat, &turn, &script, prompt).await?;
+    assert!(
+        output
+            .iter()
+            .any(|output| output.contains("protected_path")),
+        "{output:?}"
+    );
+    assert!(
+        output
+            .iter()
+            .all(|output| !output.contains("private-marker"))
+    );
 
     let controls =
         s.gw.patch("/sessions/general/controls", json!({"access_mode":"auto"}))
@@ -242,16 +267,12 @@ async fn allowed_folder_is_in_scope() -> Result<(), HarnessError> {
     {
         assert!(command_sandbox::folder_write_available());
     }
-    if command_sandbox::folder_write_available() {
-        let turn = s.gw.say_turn(chat, prompt).await?;
-        delivered(&s, chat, &turn).await?;
-        assert_counts(&s, &turn, 0, 0)?;
-        assert!(work.join("new.txt").is_file());
-    } else {
-        let turn = paused(&s, chat, prompt).await?;
-        approve(&s, chat, "deny", None).await?;
-        delivered(&s, chat, &turn).await?;
-    }
+    // The allowed folder covers the working folder: Auto runs it without a card,
+    // contained where the host can open the folder, else uncontained.
+    let turn = s.gw.say_turn(chat, prompt).await?;
+    delivered(&s, chat, &turn).await?;
+    assert_counts(&s, &turn, 0, 0)?;
+    assert!(work.join("new.txt").is_file());
     let removed =
         s.gw.post("/allowed-folders/remove", json!({"rule_id":id}))
             .await?;
@@ -262,7 +283,14 @@ async fn allowed_folder_is_in_scope() -> Result<(), HarnessError> {
         .lock()
         .unwrap()
         .insert(prompt.into(), vec![allowed_read]);
-    paused(&s, chat, prompt).await?;
+    // An outside read asks only where a read folder needs a grant (macOS sockets).
+    if command_sandbox::socket_folders_grantable() {
+        paused(&s, chat, prompt).await?;
+    } else {
+        let turn = s.gw.say_turn(chat, prompt).await?;
+        delivered(&s, chat, &turn).await?;
+        assert_counts(&s, &turn, 0, 0)?;
+    }
     s.finish().await?;
     server.abort();
     Ok(())
@@ -288,7 +316,7 @@ async fn deny_rule_blocks_in_every_mode() -> Result<(), HarnessError> {
             vec![call(
                 name,
                 "run_command",
-                &json!({"command":format!("rm {name}.txt"),
+                &json!({"command":format!("rm -f {name}.txt"),
             "state_effect":"mutation","summary":"Remove file"}),
             )],
         );
@@ -330,7 +358,7 @@ async fn proposed_rule_needs_one_click() -> Result<(), HarnessError> {
     std::fs::create_dir(&parent)?;
     let mut s = setup.start().await?;
     let chat = crate::project_workspace::stub::bind_project(&mut s, &parent).await?;
-    let prefix = NEW_FILE_COMMAND.to_ascii_lowercase();
+    let prefix = NEW_FILE_COMMAND.to_owned();
     for (prompt, action) in [
         ("Propose the rule.", "deny"),
         ("Propose it again.", "allow"),
@@ -393,7 +421,7 @@ async fn global_rule_runs_in_schedule() -> Result<(), HarnessError> {
         ("Create the scheduled file.", "s.txt"),
     ] {
         script.rounds.lock().unwrap().insert(prompt.into(), vec![call(file, "run_command",
-            &json!({"command":format!("{NEW_FILE_COMMAND} {file}"),"summary":prompt,"state_effect":"mutation"}))]);
+            &json!({"command":format!("{NEW_FILE_COMMAND} {NEW_FILE_OPTION} {file}"),"summary":prompt,"state_effect":"mutation"}))]);
     }
     let turn = paused(&s, &chat, "Create an initial file.").await?;
     approve(&s, &chat, "allow", Some("always")).await?;

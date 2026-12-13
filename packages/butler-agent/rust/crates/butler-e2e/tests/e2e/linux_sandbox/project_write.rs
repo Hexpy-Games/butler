@@ -123,10 +123,7 @@ async fn auto_project_writes_sweep_and_retry_asks() -> Result<(), HarnessError> 
         );
         assert!(!text.contains("the user will be asked"), "{text}");
     } else {
-        assert!(
-            text.contains("top-level project entries") && text.contains("the user will be asked"),
-            "{text}"
-        );
+        assert!(text.contains("ran contained"), "{text}");
         assert!(!project.join("top-output").exists());
     }
     let prompt = "Retry with requested access.";

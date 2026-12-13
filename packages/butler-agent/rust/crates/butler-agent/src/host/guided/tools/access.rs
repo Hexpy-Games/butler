@@ -1,13 +1,13 @@
 //! Admission decisions and blocking target classification for guided tools.
+mod command_folders;
 mod folder_asks;
 mod folder_grants;
 use super::GuidedTools;
 use butler_core::tool_protocol::ToolName;
 use butler_turn::btcc::{
-    AccessDecision, AccessMode, AccessRequest, ApprovalRisk, BtccError, CapabilityKind,
-    CommandSandbox, GrantUse, ModelRoundToolCall, RuleVerdict, TargetScope, ToolExecutionError,
-    apply_allow, command_access_risk, command_scope_unresolved, command_target_scope, decide,
-    needs_scope, rule_verdict,
+    AccessDecision, AccessMode, AccessRequest, BtccError, CapabilityKind, CommandSandbox,
+    FolderOffer, GrantUse, ModelRoundToolCall, RuleVerdict, TargetScope, ToolExecutionError,
+    TurnTaint, apply_allow, decide, needs_scope, rule_verdict,
 };
 use butler_turn::workspace::{
     FolderRelation, FolderRoots, ScopeRoots, allowed_folder, classify_targets,
@@ -15,6 +15,9 @@ use butler_turn::workspace::{
 pub(super) use folder_asks::{FOLDER_ASK_REASON, FolderAsk, command_grants_apply, preview_asked};
 use serde_json::Value;
 use std::path::{Path, PathBuf};
+
+/// The tool error of a declared folder no command may be given.
+pub(super) const FOLDER_NOT_GRANTABLE: &str = "This folder holds secrets or Butler data, or the sandbox cannot open it; commands cannot be given it.";
 
 pub(super) async fn kind(
     owner: &GuidedTools,
@@ -32,16 +35,18 @@ pub(super) async fn kind(
         &call.arguments,
         super::effect::is_managed_project_ledger_effect(&call.name),
     );
-    if owner.access_mode() == AccessMode::Auto
-        && matches!(
-            kind,
-            CapabilityKind::CommandMutation { .. }
-                | CapabilityKind::CommandObservation { sandboxed: false }
-        )
-        && sandbox_enabled(owner).await != Some(true)
-    {
+    // With command isolation off, Auto asks for every command it would have
+    // contained; the other asking modes already ask for mutations, which
+    // then run uncontained as the setting says.
+    let mode = owner.access_mode();
+    let isolated = match kind {
+        CapabilityKind::CommandMutation { .. } => mode.reviews_effects(),
+        CapabilityKind::CommandObservation { sandboxed: false } => mode == AccessMode::Auto,
+        _ => false,
+    };
+    if isolated && sandbox_enabled(owner).await != Some(true) {
         kind = CapabilityKind::CommandMutation {
-            sandbox: butler_turn::btcc::CommandSandbox::Disabled,
+            sandbox: CommandSandbox::Disabled,
         };
     }
     Ok(kind)
@@ -68,29 +73,81 @@ pub(super) async fn gated_kind(
 pub(super) struct ClassifiedAccess {
     pub decision: AccessDecision,
     pub scope: TargetScope,
-    /// The command would run with the user's access while its secret reads
-    /// stay open; its fresh approval says so ([`unsandboxed`]).
-    pub unsandboxed: bool,
+    /// The kind the call runs as: a command whose working folder cannot be
+    /// granted runs like `sandbox: "none"`.
+    pub kind: CapabilityKind,
+    /// A declared folder no command may be given; the call is refused.
+    pub refused: Option<PathBuf>,
     /// What a saved "always ask" folder rule did to the call.
     pub folder_ask: FolderAsk,
     pub allowed_folders: Vec<PathBuf>,
     grant: Option<folder_grants::GrantKind>,
-    offer: Vec<PathBuf>,
-    /// The call's own-kind grants that cover it; non-empty means it runs contained to these.
+    pub offer: Vec<PathBuf>,
+    /// Folders a command card offers to read in.
+    pub read_offer: Vec<PathBuf>,
+    /// Missing write folders a command declared, created before its contained run.
+    pub create: Vec<PathBuf>,
+    /// The call's own-kind grants that cover it; a command may write in them.
     pub granted_roots: Vec<PathBuf>,
 }
 
 impl ClassifiedAccess {
-    pub(super) fn folder_offer(&self) -> Option<butler_turn::btcc::FolderOffer> {
+    pub(super) fn folder_offer(&self) -> Option<FolderOffer> {
         let grant = self.grant?;
-        (!self.offer.is_empty()).then(|| butler_turn::btcc::FolderOffer {
-            kind: grant.rule_kind().into(),
-            folders: self
-                .offer
+        if self.offer.is_empty() && self.read_offer.is_empty() {
+            return None;
+        }
+        let strings = |paths: &[PathBuf]| {
+            paths
                 .iter()
-                .map(|p| p.to_string_lossy().into_owned())
-                .collect(),
+                .map(|path| path.to_string_lossy().into_owned())
+                .collect()
+        };
+        Some(FolderOffer {
+            kind: if self.read_offer.is_empty() {
+                grant.rule_kind()
+            } else {
+                "command_folder"
+            }
+            .into(),
+            folders: strings(&self.offer),
+            read_folders: strings(&self.read_offer),
         })
+    }
+}
+
+/// One call's classification before the mode decides.
+struct Scoped {
+    scope: TargetScope,
+    allowed_folders: Vec<PathBuf>,
+    offer: Vec<PathBuf>,
+    read_offer: Vec<PathBuf>,
+    /// Grants of the call's own kind that cover it.
+    covering: Vec<PathBuf>,
+    /// Whether `covering` answers the whole call, so it may settle the card.
+    covered: bool,
+    create: Vec<PathBuf>,
+    /// A command's working folder and the folders it reaches, for saved asks.
+    reached: Option<(PathBuf, Vec<PathBuf>)>,
+    refused: Option<PathBuf>,
+    /// A command's working folder lies outside and cannot be granted.
+    ungranted_cwd: bool,
+}
+
+impl Scoped {
+    fn of(scope: TargetScope) -> Self {
+        Self {
+            scope,
+            allowed_folders: Vec::new(),
+            offer: Vec::new(),
+            read_offer: Vec::new(),
+            covering: Vec::new(),
+            covered: true,
+            create: Vec::new(),
+            reached: None,
+            refused: None,
+            ungranted_cwd: false,
+        }
     }
 }
 
@@ -105,14 +162,14 @@ pub(super) async fn decision_for_kind(
     owner: &GuidedTools,
     call: &ModelRoundToolCall,
     args: &Value,
-    kind: CapabilityKind,
+    mut kind: CapabilityKind,
 ) -> Result<ClassifiedAccess, BtccError> {
     let mode = &owner.access_mode();
     let command =
         (call.name == ToolName::RunCommand).then(|| args["command"].as_str().unwrap_or(""));
-    let grant = folder_grants::GrantKind::of(owner, call, kind).await;
+    let mut grant = folder_grants::GrantKind::of(owner, call, kind).await;
     let classify = needs_scope(mode, kind) || grant.is_some() && mode.reviews_effects();
-    let ask_kind = folder_asks::ask_kind(&call.name, kind);
+    let ask_kind = folder_asks::ask_kind(kind);
     let mut rules = if command.is_some() || classify || ask_kind.is_some() {
         owner.permission_rules().await?
     } else {
@@ -123,60 +180,97 @@ pub(super) async fn decision_for_kind(
         rule_verdict(line, &rules.commands)
     });
     if verdict == RuleVerdict::Deny {
-        return Ok(ClassifiedAccess::denied_by_rule());
+        return Ok(ClassifiedAccess::denied_by_rule(kind));
     }
-    let (mut scope, mut allowed_folders, offer, covering) =
-        if classify || command.is_some() && verdict == RuleVerdict::Allow {
-            let granted = grant.map_or_else(Vec::new, |grant| grant.granted(&mut rules));
-            let mut folders = rules.folders;
-            if grant == Some(folder_grants::GrantKind::Read) {
-                folders.extend(rules.read_folders);
-            }
-            target_scope(owner, call, args, kind, folders, (grant, granted)).await?
-        } else {
-            (TargetScope::NoTarget, Vec::new(), Vec::new(), Vec::new())
+    let scoped = if !(classify || command.is_some() && verdict == RuleVerdict::Allow) {
+        Scoped::of(TargetScope::NoTarget)
+    } else if command.is_some() {
+        command_folders::command_scope(owner, args, kind, rules).await?
+    } else {
+        let granted = grant.map_or_else(Vec::new, |grant| grant.granted(&mut rules));
+        let mut folders = rules.folders;
+        if grant == Some(folder_grants::GrantKind::Read) {
+            folders.extend(rules.read_folders);
+        }
+        target_scope(owner, call, args, folders, (grant, granted)).await?
+    };
+    if let Some(path) = scoped.refused {
+        return Ok(ClassifiedAccess::refused(kind, path));
+    }
+    if scoped.ungranted_cwd {
+        kind = CapabilityKind::CommandMutation {
+            sandbox: CommandSandbox::Declined,
         };
-    let writable = folder_asks::writable(owner, kind, &allowed_folders, &covering)?;
-    let asked = folder_asks::asked(owner, call, args, kind, (entries, writable)).await?;
+        grant = None;
+    }
+    let writable = folder_asks::writable(owner, kind, &scoped.allowed_folders, &scoped.covering)?;
+    let reached = scoped.reached.clone();
+    let asked = folder_asks::asked(owner, call, args, (entries, writable, reached)).await?;
     let decision = decide(
         mode,
         AccessRequest {
             kind,
-            risk: if call.name == "run_command" {
-                command_access_risk(args["command"].as_str().unwrap_or(""))
-            } else {
-                ApprovalRisk::Medium
-            },
-            scope,
+            scope: scoped.scope,
             taint: owner.taint(),
         },
     );
-    let mut decision = signin_taint(owner, call, args, decision);
-    let unsandboxed = call.name == ToolName::RunCommand && unsandboxed(mode, kind, decision, args);
-    if unsandboxed {
-        decision = AccessDecision::Ask(GrantUse::Ignore);
+    let decision = remote_taint(owner, call, signin_taint(owner, call, args, decision));
+    let mut access = settled(kind, grant, decision, scoped, command.is_some());
+    access.decision = apply_allow(access.decision, verdict, access.scope);
+    folder_asks::overlay(&mut access, asked);
+    Ok(access)
+}
+
+/// The classified call once its grants settle the decision. A command keeps
+/// the grants that cover it as write roots whatever settles its card.
+fn settled(
+    kind: CapabilityKind,
+    grant: Option<folder_grants::GrantKind>,
+    decision: AccessDecision,
+    scoped: Scoped,
+    command: bool,
+) -> ClassifiedAccess {
+    let Scoped {
+        mut scope,
+        mut allowed_folders,
+        offer,
+        read_offer,
+        covering,
+        covered,
+        create,
+        ..
+    } = scoped;
+    let read_offer = if decision == AccessDecision::Ask(GrantUse::Honor) {
+        read_offer
+    } else {
+        Vec::new()
+    };
+    let answer = if covered {
+        covering.clone()
+    } else {
+        Vec::new()
+    };
+    let (decision, offer, settled) = folder_grants::settle(grant, decision, offer, answer);
+    let granted_roots = if command { covering } else { settled };
+    if !granted_roots.is_empty() {
+        if !command {
+            scope = TargetScope::AllowedFolder;
+        }
+        allowed_folders.extend(granted_roots.iter().cloned());
     }
-    let (decision, offer, covering) = folder_grants::settle(grant, decision, offer, covering);
-    if !covering.is_empty() {
-        scope = TargetScope::AllowedFolder;
-        allowed_folders.extend(covering.iter().cloned());
-    }
-    let mut access = ClassifiedAccess {
-        decision: if unsandboxed {
-            decision
-        } else {
-            apply_allow(decision, verdict, scope)
-        },
+    ClassifiedAccess {
+        decision,
         scope,
-        unsandboxed,
+        kind,
+        refused: None,
         folder_ask: FolderAsk::None,
         allowed_folders,
         grant,
         offer,
-        granted_roots: covering,
-    };
-    folder_asks::overlay(&mut access, asked);
-    Ok(access)
+        read_offer,
+        create,
+        granted_roots,
+    }
 }
 
 fn signin_taint(
@@ -188,7 +282,7 @@ fn signin_taint(
     if matches!(
         call.name.as_str(),
         "create_automation" | "update_automation"
-    ) && owner.taint() == butler_turn::btcc::TurnTaint::External
+    ) && owner.taint() == TurnTaint::External
         && ["browser_signin", "browser_payment"]
             .iter()
             .any(|key| args[*key] == true)
@@ -199,59 +293,34 @@ fn signin_taint(
     decision
 }
 
-/// The approval card reason of an [`unsandboxed`] command.
-pub(super) const UNSANDBOXED_REASON: &str = "authority.unsandboxedReason";
-
-/// Whether a command would run with the user's access while the kernel
-/// leaves Butler's secrets and credential stores readable: it opted out with
-/// `sandbox: "none"`, or this host cannot deny those reads and the lexical
-/// guard cannot resolve what the command names. It then always asks, with a
-/// card that says so, and a standing permission never covers it. Full
-/// Access stays best-effort by the owner's choice.
-fn unsandboxed(
-    mode: &AccessMode,
-    kind: CapabilityKind,
+/// A remote command after external content always asks, and standing
+/// permissions do not cover it. Reads the structured `state_effect` only.
+fn remote_taint(
+    owner: &GuidedTools,
+    call: &ModelRoundToolCall,
     decision: AccessDecision,
-    args: &Value,
-) -> bool {
-    if *mode == AccessMode::FullAccess || matches!(decision, AccessDecision::Deny(_)) {
-        return false;
+) -> AccessDecision {
+    if call.name == "run_command"
+        && call.arguments.get("state_effect").and_then(Value::as_str) == Some("remote_observation")
+        && owner.taint() == TurnTaint::External
+        && owner.access_mode() != AccessMode::FullAccess
+        && !matches!(decision, AccessDecision::Deny(_))
+    {
+        AccessDecision::Ask(GrantUse::Ignore)
+    } else {
+        decision
     }
-    let uncontained = match kind {
-        CapabilityKind::CommandObservation { sandboxed: false } => mode.reviews_effects(),
-        // A read that asks runs with the user's access where contained reads are scoped.
-        CapabilityKind::CommandObservation { sandboxed: true } => {
-            butler_platform::command_sandbox::contained_reads_scoped()
-                && mode.reviews_effects()
-                && decision != AccessDecision::Allow
-        }
-        CapabilityKind::CommandMutation { sandbox } => {
-            !(decision == AccessDecision::Allow
-                && *mode == AccessMode::Auto
-                && matches!(
-                    sandbox,
-                    CommandSandbox::ProjectWrite | CommandSandbox::ProjectAndFolders
-                ))
-        }
-        CapabilityKind::Network => true,
-        _ => false,
-    };
-    let opted_out = args["sandbox"].as_str() == Some("none");
-    uncontained
-        && (opted_out
-            || !butler_platform::command_sandbox::secret_reads_deniable()
-                && command_scope_unresolved(args["command"].as_str().unwrap_or("")))
 }
+
 async fn target_scope(
     owner: &GuidedTools,
     call: &ModelRoundToolCall,
     args: &Value,
-    kind: CapabilityKind,
     allowed_folders: Vec<PathBuf>,
     (grant, granted): (Option<folder_grants::GrantKind>, Vec<PathBuf>),
-) -> Result<(TargetScope, Vec<PathBuf>, Vec<PathBuf>, Vec<PathBuf>), BtccError> {
+) -> Result<Scoped, BtccError> {
     if call.name == ToolName::SwitchFolder {
-        return Ok((folder_scope(owner, args).await, vec![], vec![], vec![]));
+        return Ok(Scoped::of(folder_scope(owner, args).await));
     }
     let consented = owner.folder_consented();
     let root = owner.current_workspace()?;
@@ -263,10 +332,6 @@ async fn target_scope(
     let args = args.clone();
     let name = call.name.clone();
     let ask_always = owner.access_mode() == AccessMode::AskAlways;
-    // The container confines reads to admitted roots even when some targets are unresolved.
-    let container = !ask_always
-        && kind == CapabilityKind::CommandObservation { sandboxed: true }
-        && butler_platform::command_sandbox::contained_reads_scoped();
     tokio::task::spawn_blocking(move || {
         let folder_roots = FolderRoots {
             butler_data: &data,
@@ -287,95 +352,40 @@ async fn target_scope(
             protected_ledger_roots: &protected,
             installation_root: installation.as_deref(),
         };
-        let mut scope = classify_call(&roots, &root, &name, &args, kind, container);
+        let mut scope = file_scope(&roots, &root, &name, &args);
         let call = folder_grants::CallFacts {
             root: &root,
             name: &name,
             args: &args,
-            kind,
-            container,
         };
         let (offer, covering) =
             folder_grants::scope(grant, &roots, &folder_roots, &call, granted, scope);
         // Ask always: an allowed folder covers a call only when every target lies in one.
+        let without_project = ScopeRoots {
+            project: None,
+            ..roots
+        };
         if ask_always
             && scope == TargetScope::AllowedFolder
-            && classify_call(
-                &ScopeRoots {
-                    project: None,
-                    ..roots
-                },
-                &root,
-                &name,
-                &args,
-                kind,
-                container,
-            ) != TargetScope::AllowedFolder
+            && file_scope(&without_project, &root, &name, &args) != TargetScope::AllowedFolder
         {
             scope = TargetScope::ProjectFolder;
         }
-        (scope, allowed_folders, offer, covering)
+        Scoped {
+            allowed_folders,
+            offer,
+            covering,
+            ..Scoped::of(scope)
+        }
     })
     .await
     .map_err(|e| BtccError::relayed("scope_classification_failed", e.to_string()))
 }
 
-fn classify_call(
-    roots: &ScopeRoots<'_>,
-    root: &Path,
-    name: &str,
-    args: &Value,
-    kind: CapabilityKind,
-    container: bool,
-) -> TargetScope {
-    if name == "run_command" {
-        let command = args["command"].as_str().unwrap_or("");
-        if !container && command_scope_unresolved(command) {
-            return TargetScope::Outside;
-        }
-        let Ok(cwd) = butler_platform::tool_paths::parse(root, args["cwd"].as_str().unwrap_or("."))
-        else {
-            return TargetScope::Outside;
-        };
-        let cwd = root.join(cwd);
-        let targets = command_targets(command, &cwd, container);
-        command_target_scope(
-            roots,
-            &cwd,
-            &targets.iter().map(String::as_str).collect::<Vec<_>>(),
-            kind,
-        )
-    } else {
-        file_targets(name, args).map_or(TargetScope::Outside, |targets| {
-            classify_targets(roots, root, &targets)
-        })
-    }
-}
-
-fn command_targets(command: &str, cwd: &Path, container: bool) -> Vec<String> {
-    use butler_platform::command_sandbox::{normalize_path_token, path_script, path_tokens};
-
-    let words = butler_turn::btcc::command_segments(path_script(command))
-        .into_iter()
-        .flatten()
-        .flatten()
-        .filter(|word| !word.text.starts_with('-'))
-        .map(|word| normalize_path_token(&word.text));
-    let mut targets = vec![cwd.to_string_lossy().into_owned()];
-    targets.extend(
-        path_tokens(command)
-            .into_iter()
-            .filter(|token| !token.starts_with('-'))
-            .map(normalize_path_token)
-            .chain(words)
-            .filter(|word| {
-                !container
-                    || (!command_scope_unresolved(word)
-                        && butler_platform::tool_paths::resolve(cwd, word)
-                            .is_ok_and(|path| !butler_platform::secure_fs::ambiguous_path(&path)))
-            }),
-    );
-    targets
+fn file_scope(roots: &ScopeRoots<'_>, root: &Path, name: &str, args: &Value) -> TargetScope {
+    file_targets(name, args).map_or(TargetScope::Outside, |targets| {
+        classify_targets(roots, root, &targets)
+    })
 }
 
 fn file_targets<'a>(name: &str, args: &'a Value) -> Option<Vec<&'a str>> {
@@ -422,7 +432,6 @@ pub(super) fn for_kind(owner: &GuidedTools, kind: CapabilityKind) -> AccessDecis
         &owner.access_mode(),
         AccessRequest {
             kind,
-            risk: ApprovalRisk::Medium,
             scope: TargetScope::NoTarget,
             taint: owner.taint(),
         },

@@ -22,6 +22,8 @@ pub(super) struct Assembly<'a> {
     pub registered: bool,
     pub effect: Option<&'a str>,
     pub structured: Option<&'a structured_stdout::Metadata>,
+    /// The folders a contained read could read besides the project.
+    pub read_roots: &'a [std::path::PathBuf],
 }
 
 pub(super) fn assemble(input: Assembly<'_>) -> Result<JsonDocument, BtccError> {
@@ -32,10 +34,10 @@ pub(super) fn assemble(input: Assembly<'_>) -> Result<JsonDocument, BtccError> {
         artifacts,
         requested,
         declared,
-        publication_error,
         registered,
         effect,
         structured,
+        ..
     } = input;
     let success = budget.exit_code == Some(0) && !budget.timed_out;
     let mut encoded = String::from("{\"ok\":");
@@ -60,13 +62,13 @@ pub(super) fn assemble(input: Assembly<'_>) -> Result<JsonDocument, BtccError> {
     if (success || registered) && requested > 0 {
         let unpublished = requested.saturating_sub(declared);
         let mut details = serde_json::json!({
-            "ok": unpublished == 0 && publication_error.is_none(),
+            "ok": unpublished == 0 && input.publication_error.is_none(),
             "requested": requested,
             "published": declared,
             "unpublished": unpublished,
         });
-        if unpublished > 0 || publication_error.is_some() {
-            details["error"] = publication_failure(publication_error);
+        if unpublished > 0 || input.publication_error.is_some() {
+            details["error"] = publication_failure(input.publication_error);
         }
         append_value(&mut encoded, "artifact_publication", &details)?;
     }
@@ -184,6 +186,7 @@ fn append_sandbox(encoded: &mut String, input: Assembly<'_>) -> Result<(), BtccE
         base,
         budget,
         summary,
+        read_roots,
         ..
     } = input;
     if !summary.sandbox_violation.is_empty() {
@@ -194,49 +197,46 @@ fn append_sandbox(encoded: &mut String, input: Assembly<'_>) -> Result<(), BtccE
         )?;
     }
     let failed = budget.exit_code != Some(0) || budget.timed_out;
-    append_denial(encoded, base, failed && !registered && effect.is_none())?;
-    if registered {
-        append_field_string(encoded, "sandbox", "unisolated")?;
-    } else {
-        append_field_string(
-            encoded,
-            "sandbox",
-            if effect.is_some() {
-                "full_access_contained"
-            } else if butler_platform::command_sandbox::capabilities()
-                .network_deny
-                .is_enforced()
-            {
-                "read_only_no_network"
-            } else {
-                "read_only_network_open"
-            },
-        )?;
-    }
-    Ok(())
+    append_denial(
+        encoded,
+        base,
+        failed && !registered && effect.is_none(),
+        read_roots,
+    )?;
+    append_field_string(
+        encoded,
+        "sandbox",
+        if registered || effect.is_some() {
+            "unisolated"
+        } else {
+            "read_only_contained"
+        },
+    )
 }
 
+/// A failed contained read: what it could reach and how to rerun.
 fn append_denial(
     out: &mut String,
     base: &JsonDocument,
     failed_read: bool,
+    read_roots: &[std::path::PathBuf],
 ) -> Result<(), BtccError> {
     if !failed_read {
         return Ok(());
     }
-    let Some(stderr) = base
+    if let Some(stderr) = base
         .field("stderr")
         .map_err(|source| error("command_result_encoding_failed").with_source(source))?
-    else {
-        return Ok(());
-    };
-    let stderr: String = serde_json::from_str(stderr)
-        .map_err(|source| error("command_result_encoding_failed").with_source(source))?;
-    if let Some((kind, hint)) = butler_platform::command_sandbox::sandbox_denial(&stderr) {
-        append_field_string(out, "sandbox_denial", kind)?;
-        append_field_string(out, "next_step", hint)?;
+    {
+        let stderr: String = serde_json::from_str(stderr)
+            .map_err(|source| error("command_result_encoding_failed").with_source(source))?;
+        if let Some((kind, _)) = butler_platform::command_sandbox::sandbox_denial(&stderr) {
+            append_field_string(out, "sandbox_denial", kind)?;
+        }
     }
-    Ok(())
+    let read: Vec<_> = read_roots.iter().map(std::path::PathBuf::as_path).collect();
+    let hint = butler_platform::command_sandbox::contained_failure(&[], &read);
+    append_field_string(out, "next_step", &hint)
 }
 
 fn append_raw(out: &mut String, key: &str, value: &str) -> Result<(), BtccError> {

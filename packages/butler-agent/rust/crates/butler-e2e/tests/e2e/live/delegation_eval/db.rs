@@ -167,7 +167,7 @@ fn success(call: &Value) -> bool {
 }
 fn mutating(call: &Value) -> bool {
     use butler_turn::btcc::{
-        AccessDecision, AccessMode, AccessRequest, ApprovalRisk, CapabilityKind, DenyReason,
+        AccessDecision, AccessMode, AccessRequest, CapabilityKind, DenyReason,
         GuidedCatalogSnapshot, TargetScope, TurnTaint, decide,
     };
     let name = call["tool_name"].as_str().unwrap();
@@ -209,7 +209,6 @@ fn mutating(call: &Value) -> bool {
                 &AccessMode::ReadOnly,
                 AccessRequest {
                     kind: CapabilityKind::of_call(&name, args.as_object().unwrap(), false),
-                    risk: ApprovalRisk::Low,
                     scope: TargetScope::NoTarget,
                     taint: TurnTaint::Clean,
                 }

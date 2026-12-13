@@ -1,6 +1,6 @@
 //! Saved "always ask" folder rules: which calls they govern, and the fresh card they add.
 use super::folder_grants::{CallFacts, call_targets};
-use super::{ClassifiedAccess, GuidedTools, UNSANDBOXED_REASON};
+use super::{ClassifiedAccess, GuidedTools};
 use butler_platform::secure_fs::{canonicalize, is_within};
 use butler_turn::btcc::{
     AccessDecision, AccessMode, BtccError, CapabilityKind, DenyReason, FolderEntry, GrantUse,
@@ -22,45 +22,52 @@ pub(in crate::host::guided::tools) enum FolderAsk {
     OverAllow,
 }
 
+/// A command's working folder and the folders it reaches.
+pub(super) type Reached = Option<(PathBuf, Vec<PathBuf>)>;
+
 /// The card reason of a call that a saved "always ask" folder rule governs.
 pub(in crate::host::guided::tools) const FOLDER_ASK_REASON: &str = "authority.folderAskReason";
 
 impl ClassifiedAccess {
     /// A command a deny rule refuses: nothing to classify or offer.
-    pub(super) fn denied_by_rule() -> Self {
+    pub(super) fn denied_by_rule(kind: CapabilityKind) -> Self {
+        Self::refusal(kind, DenyReason::UserRule, None)
+    }
+
+    /// A command that declares a folder no command may be given.
+    pub(super) fn refused(kind: CapabilityKind, folder: PathBuf) -> Self {
+        Self::refusal(kind, DenyReason::Unsupported, Some(folder))
+    }
+
+    fn refusal(kind: CapabilityKind, reason: DenyReason, refused: Option<PathBuf>) -> Self {
         Self {
-            decision: AccessDecision::Deny(DenyReason::UserRule),
+            decision: AccessDecision::Deny(reason),
             scope: TargetScope::NoTarget,
-            unsandboxed: false,
+            kind,
+            refused,
             folder_ask: FolderAsk::None,
             allowed_folders: Vec::new(),
             grant: None,
             offer: Vec::new(),
+            read_offer: Vec::new(),
+            create: Vec::new(),
             granted_roots: Vec::new(),
         }
     }
 
     /// The card reason of a call no standing permission may cover, if it is one.
     pub(in crate::host::guided::tools) fn fresh_reason(&self) -> Option<&'static str> {
-        if self.unsandboxed {
-            Some(UNSANDBOXED_REASON)
-        } else if self.folder_ask != FolderAsk::None {
-            Some(FOLDER_ASK_REASON)
-        } else {
-            None
-        }
+        (self.folder_ask != FolderAsk::None).then_some(FOLDER_ASK_REASON)
     }
 }
 
 /// The folder rule kind whose entries govern a call of this kind. Unlike
 /// `GrantKind::of` it ignores the call's origin and sandbox: an ask only adds a card.
-pub(super) fn ask_kind(name: &str, kind: CapabilityKind) -> Option<&'static str> {
+pub(super) fn ask_kind(kind: CapabilityKind) -> Option<&'static str> {
     match kind {
         CapabilityKind::FileRead | CapabilityKind::CommandObservation { .. } => Some("read_folder"),
         CapabilityKind::FileEdit => Some("write_folder"),
         CapabilityKind::CommandMutation { .. } => Some("command_folder"),
-        // A remote observation runs through the command path and can change files.
-        CapabilityKind::Network if name == "run_command" => Some("command_folder"),
         _ => None,
     }
 }
@@ -105,12 +112,12 @@ pub(super) fn writable(
 }
 
 /// Whether a saved ask governs the call: some target, working folder or writable root is hit.
+/// A command's targets are its working folder and the folders it reaches.
 pub(super) async fn asked(
     owner: &GuidedTools,
     call: &ModelRoundToolCall,
     args: &Value,
-    kind: CapabilityKind,
-    (entries, writable): (Vec<FolderEntry>, Vec<PathBuf>),
+    (entries, writable, reached): (Vec<FolderEntry>, Vec<PathBuf>, Reached),
 ) -> Result<bool, BtccError> {
     if entries.is_empty() {
         return Ok(false);
@@ -123,12 +130,22 @@ pub(super) async fn asked(
             root: &root,
             name: &name,
             args: &args,
-            kind,
-            container: false,
         };
-        let Some((base, mut targets)) = call_targets(&facts) else {
-            // Butler can't tell where an unresolved command reaches, so a saved
-            // ask of its kind governs it.
+        let targets = match reached {
+            Some((cwd, reached)) => {
+                let mut targets = vec![cwd.clone()];
+                targets.extend(reached);
+                Some((
+                    cwd,
+                    targets
+                        .iter()
+                        .map(|p| p.to_string_lossy().into_owned())
+                        .collect(),
+                ))
+            }
+            None => call_targets(&facts),
+        };
+        let Some((base, mut targets)) = targets else {
             return true;
         };
         targets.extend(
