@@ -67,14 +67,17 @@ for kind, flags in [(kind, flags)
     assert not fcntl.fcntl(a.fileno(), fcntl.F_GETFD) & fcntl.FD_CLOEXEC
     fcntl.ioctl(a.fileno(), termios.FIOCLEX)
     assert fcntl.fcntl(a.fileno(), fcntl.F_GETFD) & fcntl.FD_CLOEXEC
-    a.send(b'complete-local-message')
-    assert b.recv(100) == b'complete-local-message'
+    # The pair cannot be pointed at another peer: Linux resolves the path
+    # first (ENOENT here) and refuses a connected socket (EISCONN). Either way
+    # it stays joined to its own peer.
     try:
         a.connect('/missing-external-peer')
     except OSError as error:
-        assert error.errno == errno.EISCONN, error
+        assert error.errno in (errno.ENOENT, errno.EISCONN), error
     else:
-        raise AssertionError('connected stream reconnected')
+        raise AssertionError('connected pair reconnected')
+    a.send(b'complete-local-message')
+    assert b.recv(100) == b'complete-local-message'
     a.close()
     b.close()
 
