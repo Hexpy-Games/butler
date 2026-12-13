@@ -1,8 +1,9 @@
-import { useCallback, useEffect, useRef, useState } from "react";
-import { FlatList, Platform, View } from "react-native";
+import { useEffect, useRef, useState } from "react";
+import { Platform, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Stack } from "expo-router";
 import { useScrollEdgeEffectRef } from "@bsky.app/expo-scroll-edge-effect";
+import { LegendList, type LegendListRef } from "@legendapp/list/react-native";
 import type { SessionView, StewardChild } from "../../../butler-protocol/src/index.ts";
 import { getAppCopy } from "../../../butler-i18n/src/index.ts";
 import { Button, ButtonGroup, EdgeFade, IconButton, icons, Spinner, StatusLine, Surface, Text, useHeaderInset, useHeaderOptions, useTokens } from "@/ds";
@@ -12,7 +13,7 @@ import { pendingDecision, withQuestionAnswers, type ConversationRow, type Pendin
 import { ApprovalCard, BrowserHandoffCard } from "./ApprovalCard";
 import { QuestionAnswerCard, QuestionCard } from "./QuestionCard";
 import { SessionInfoSheet } from "./SessionInfoSheet";
-import { SESSION_PAGE, useSessionView } from "./useSessionView";
+import { useSessionView } from "./useSessionView";
 import { ChatComposer, type ChatComposerHandle } from "./ChatComposer";
 import { ScrollToBottomButton } from "./ScrollToBottomButton";
 import { NewChatIntro } from "./NewChatIntro";
@@ -71,7 +72,8 @@ export function ConversationScreen({ id, title, project, group, initialText = ""
       <ButtonGroup><Button label={copy.chat.retry} onPress={reload} /></ButtonGroup>
     </View> : !id && pending === null ? <NewChatIntro project={project} title={title} dockHeight={dockHeight}
       setText={setText} onSend={value => { void composer.current?.send(value); }} />
-      : <ConversationMessages {...session} headerInset={embedded ? 0 : headerInset} dockHeight={dockHeight} keyboard={keyboard} sends={sends} jumps={jumps} onAtEndChange={setAtEnd} onLatestChange={setLatest}>{anchors => <>
+      // The transcript's bottom spacing is the dock's height, so it mounts once the dock has reported it.
+      : !dockHeight ? null : <ConversationMessages {...session} headerInset={embedded ? 0 : headerInset} dockHeight={dockHeight} keyboard={keyboard} sends={sends} jumps={jumps} onAtEndChange={setAtEnd} onLatestChange={setLatest}>{anchors => <>
       {pending !== null ? <UserMessage message={{ text: pending }}>
         <Text variant="caption" tone="tertiary">{appCopy.sidebar.newSessionStarting}</Text>
       </UserMessage> : null}
@@ -116,16 +118,8 @@ function ConversationMessages({ view, reload, loadingEarlier, loadEarlier, heade
   const t = useTokens();
   const [selection] = useState(() => Platform.OS === "ios" ? createSelectableRows() : null);
   const stops = t.gradient("--conversation-bg").stops;
-  const list = useRef<FlatList<ConversationRow> | null>(null);
+  const list = useRef<LegendListRef | null>(null);
   const edgeRef = useScrollEdgeEffectRef();
-  const ref = useCallback((node: FlatList<ConversationRow> | null) => {
-    list.current = node;
-    if (typeof edgeRef === "function") edgeRef(node);
-  }, [edgeRef]);
-  const first = useRef(true);
-  const count = useRef(0);
-  const atBottom = useRef(true);
-  const dragging = useRef(false);
   const [scrolled, setScrolled] = useState(false);
   // iOS adds the keyboard inset natively (automaticallyAdjustKeyboardInsets).
   const inset = dockHeight + (Platform.OS === "android" ? keyboard : 0);
@@ -133,55 +127,35 @@ function ConversationMessages({ view, reload, loadingEarlier, loadEarlier, heade
   const rows = withQuestionAnswers(view?.messages ?? [], view?.question_answers ?? [], message => message.role === "user"
     || (message.role === "assistant" && (message.text !== "" || !!message.answer_blocks?.length || anchors.has(message.id)
       || (view?.session_id !== "general" && (!!message.turn_activity_rows?.length || (message.status !== "streaming" && !!message.work_blocks?.length))))));
-  useEffect(() => { atBottom.current = true; onAtEndChange(true); }, [sends, onAtEndChange]);
   useLatestRow(rows, onLatestChange);
-  useEffect(() => { if (!jumps) return; atBottom.current = true; list.current?.getNativeScrollRef()?.scrollToEnd({ animated: true }); }, [jumps]);
-  useEffect(() => {
-    if (atBottom.current && rows.length) {
-      requestAnimationFrame(() => list.current?.getNativeScrollRef()?.scrollToEnd({ animated: true }));
-    }
-  }, [inset]);
+  useEffect(() => { if (sends || jumps) void list.current?.scrollToEnd({ animated: true }); }, [sends, jumps]);
+  // The native keyboard inset does not scroll the list; once the list knows the inset it follows its end.
+  useEffect(() => { if (Platform.OS === "ios") list.current?.reportContentInset({ bottom: keyboard }); }, [keyboard]);
   return <>
     <ImageSessionContext.Provider value={view?.session_id}>
     <SelectableRowsContext.Provider value={selection}>
-      <FlatList ref={ref} data={rows} keyExtractor={message => message.id}
-        renderItem={({ item }) => "questionAnswer" in item ? <QuestionAnswerCard answer={item.questionAnswer} /> : <Message message={item}
+      <LegendList ref={list} refScrollView={edgeRef} data={loadingEarlier ? [EARLIER, ...rows] : rows} keyExtractor={row => row.id} extraData={view}
+        renderItem={({ item }: { item: ConversationRow | typeof EARLIER }) => "earlier" in item ? <Spinner label={copy.chat.earlier} /> : "questionAnswer" in item ? <QuestionAnswerCard answer={item.questionAnswer} /> : <Message message={item}
           onReload={reload}
           liveRows={item.role === "assistant" && !!item.turn_id && item.turn_id === view?.active_turn?.id ? view.active_turn.progress?.safe_progress_rows : undefined}
           retryable={item.turn_id === view?.latest_turn?.id && !!view?.latest_turn?.retryable}
           stewardChild={anchors.get(item.id)} sessionId={view?.session_id} projectId={view?.project_id} />}
-        maintainVisibleContentPosition={{ minIndexForVisible: 0 }}
+        initialScrollAtEnd maintainScrollAtEnd maintainVisibleContentPosition
         contentInsetAdjustmentBehavior="never" scrollIndicatorInsets={{ top: headerInset }} automaticallyAdjustKeyboardInsets={Platform.OS === "ios"}
         keyboardDismissMode="interactive" keyboardShouldPersistTaps="handled" scrollEventThrottle={16}
         contentContainerStyle={{ paddingHorizontal: t.length("--space-4"), paddingTop: headerInset + t.length("--space-4"), gap: t.length("--space-4") }}
-        initialNumToRender={SESSION_PAGE}
         onViewableItemsChanged={selection?.onViewableItemsChanged}
-        onStartReached={() => { if (!first.current) loadEarlier(); }} onStartReachedThreshold={0.5}
+        onStartReached={loadEarlier}
         onScroll={({ nativeEvent }) => {
           onAtEndChange(nearEnd(nativeEvent));
           setScrolled(nativeEvent.contentOffset.y > 0);
         }}
-        onScrollBeginDrag={() => { dragging.current = true; atBottom.current = false; selection?.begin(); }}
+        onScrollBeginDrag={() => selection?.begin()}
         onMomentumScrollBegin={() => selection?.begin()}
-        onScrollToTop={() => { atBottom.current = false; }}
-        onScrollEndDrag={({ nativeEvent }) => { atBottom.current = nearEnd(nativeEvent); if (!nativeEvent.velocity?.y) selection?.settle(); }}
-        onMomentumScrollEnd={({ nativeEvent }) => {
-          if (dragging.current) {
-            atBottom.current = nearEnd(nativeEvent);
-            dragging.current = false;
-          }
-          selection?.settle();
-        }}
-        onContentSizeChange={() => {
-          if (!rows.length) return;
-          if (first.current || atBottom.current) {
-            list.current?.getNativeScrollRef()?.scrollToEnd({ animated: !first.current && rows.length !== count.current });
-          }
-          first.current = false;
-          count.current = rows.length;
-        }}
-        ListHeaderComponent={loadingEarlier ? <Spinner label={copy.chat.earlier} /> : undefined}
-        ListFooterComponent={<View style={{ paddingBottom: inset + t.length("--space-4"), gap: t.length("--space-4") }}>{children(anchors)}</View>}
+        onScrollEndDrag={({ nativeEvent }) => { if (!nativeEvent.velocity?.y) selection?.settle(); }}
+        onMomentumScrollEnd={() => selection?.settle()}
+        // The list leaves no gap after its last row, so the footer keeps the row gap above itself.
+        ListFooterComponent={<View style={{ paddingTop: rows.length ? t.length("--space-4") : 0, paddingBottom: inset + t.length("--space-4"), gap: t.length("--space-4") }}>{children(anchors)}</View>}
       />
     </SelectableRowsContext.Provider>
     </ImageSessionContext.Provider>
@@ -194,6 +168,9 @@ function PendingRequest({ decision, view, reload }: { decision: PendingDecision;
   if (decision.kind === "handoff") return <BrowserHandoffCard key={decision.card.requestRef} card={decision.card} view={view} reload={reload} />;
   return <ApprovalCard key={decision.card.requestRef} card={decision.card} count={decision.count} sessionId={view.session_id} reload={reload} />;
 }
+
+/** The loading row above the oldest message. It is a row so the list holds the reader's place when it comes and goes, as for any row above the screen. */
+const EARLIER = { id: "earlier", earlier: true } as const;
 
 type ScrollMetrics = { contentSize: { height: number }; layoutMeasurement: { height: number }; contentOffset: { y: number } };
 const nearEnd = ({ contentSize, layoutMeasurement, contentOffset }: ScrollMetrics) =>

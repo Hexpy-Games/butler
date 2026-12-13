@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { AppState } from "react-native";
 import { useFocusEffect } from "expo-router";
 import type { ConversationMessage, SessionView } from "../../../butler-protocol/src/index.ts";
-import type { GatewayClient } from "../../../butler-protocol/src/client/index.ts";
+import { GatewayError, type GatewayClient } from "../../../butler-protocol/src/client/index.ts";
 import { useConversation } from "./live";
 import { applyLiveEvent, mergeMessages } from "./sessionView";
 import { cachedSessionView, rememberSessionView, saveSessionView, SESSION_PAGE } from "./sessionViewCache";
@@ -22,7 +22,7 @@ export function useSessionViewData(id: string | undefined) {
     if (!client || !id) return;
     let current: SessionView | null = cached;
     let fresh = false;
-    let closed = false, busy = false, pending = false, last = 0;
+    let closed = false, busy = false, pending = false, stalled = false, last = 0;
     let timer: ReturnType<typeof setTimeout> | undefined;
     const publish = (next: SessionView) => {
       current = next;
@@ -33,7 +33,7 @@ export function useSessionViewData(id: string | undefined) {
       if (older && !fresh) return;
       if (closed) return;
       const token = older && current?.message_window.has_more ? current.message_window.previous_cursor_token : undefined;
-      if (older && (!token || busy)) return;
+      if (older && (!token || busy || stalled)) return;
       if (!older) pending = true;
       if (busy || (!older && timer)) return;
       const delay = last + 1000 - Date.now();
@@ -44,14 +44,19 @@ export function useSessionViewData(id: string | undefined) {
       busy = true;
       if (!older) { pending = false; last = Date.now(); }
       setLoadingEarlier(older);
-      const before = token ? `&before_cursor_token=${encodeURIComponent(token)}` : "";
-      void client.request<SessionView>(`/session-view?session_id=${encodeURIComponent(id)}${before}&limit=${SESSION_PAGE}`).then(next => {
+      const path = (cursor: string) => `/session-view?session_id=${encodeURIComponent(id)}${cursor}&limit=${SESSION_PAGE}`;
+      // The server refuses a cursor after a few minutes. Without one it answers with the newest page, whose cursor restarts the walk back.
+      void client.request<SessionView>(path(token ? `&before_cursor_token=${encodeURIComponent(token)}` : "")).catch(error => {
+        if (!token || !(error instanceof GatewayError) || error.code !== "session_cursor_resync_required") throw error;
+        return client.request<SessionView>(path(""));
+      }).then(next => {
         if (closed) return;
         const kept = fresh ? null : (current?.messages ?? []).filter(m => next.messages.some(n => n.id === m.id));
         publish(kept ? { ...next, messages: mergeMessages(kept, next.messages) } : mergeSessionView(current, next, older));
         fresh = true;
+        if (!older) stalled = false;
         setError(false);
-      }).catch(() => { if (!closed && !current) setError(true); }).finally(() => {
+      }).catch(() => { if (older) stalled = true; if (!closed && !current) setError(true); }).finally(() => {
         busy = false;
         if (!closed) setLoadingEarlier(false);
         if (pending) request();
