@@ -248,10 +248,13 @@ fn classify(
     }
 }
 
-/// Keep paths that stay in the session workspace based at it. A target whose
-/// real path (links resolved, as admission classifies it) lies in a consented
-/// folder outside the workspace is opened at that real path under that
-/// folder's containment guard.
+/// The root a contained file tool opens `requested` under: the session
+/// workspace when the path lies in it, otherwise the narrowest consented
+/// folder that holds it. The path is compared as written, never resolved
+/// again here: write and edit paths are spelled as their real place before
+/// admission ([`real_target`]), so for them this is the folder admission
+/// covered, and a link swapped in since then is refused by the guard under
+/// that folder instead of moving the target into another folder.
 pub fn contained_target<'a>(
     root: &'a Path,
     requested: &str,
@@ -260,15 +263,20 @@ pub fn contained_target<'a>(
     if folders.is_empty() {
         return (root, requested.to_owned());
     }
-    if let Ok(path) = butler_platform::tool_paths::resolve(root, requested) {
-        let real = realpath_or_nearest(&path);
-        if !path_is_within(&real, &realpath_or_nearest(root))
-            && let Some(folder) = folders.iter().find(|folder| {
-                canonicalize(folder).is_ok_and(|folder| path_is_within(&real, &folder))
+    if let Ok(path) = butler_platform::tool_paths::resolve(root, requested)
+        && !path_is_within(&path, root)
+        && !path_is_within(&path, &realpath_or_nearest(root))
+        && let Some((folder, _)) = folders
+            .iter()
+            .filter_map(|folder| {
+                canonicalize(folder)
+                    .ok()
+                    .filter(|real| path_is_within(&path, real))
+                    .map(|real| (folder, real.components().count()))
             })
-        {
-            return (folder, real.to_string_lossy().into_owned());
-        }
+            .max_by_key(|(_, depth)| *depth)
+    {
+        return (folder, path.to_string_lossy().into_owned());
     }
     (root, requested.to_owned())
 }
