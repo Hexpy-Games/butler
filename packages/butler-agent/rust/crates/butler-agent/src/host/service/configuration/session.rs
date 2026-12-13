@@ -82,7 +82,13 @@ impl ServiceConfiguration {
         store: &SessionBindingStore,
         session_id: String,
     ) -> Result<StoredSessionBinding, BtccError> {
-        let workspace = expand_home(&self.data_root, &self.user_home);
+        let data_root = expand_home(&self.data_root, &self.user_home);
+        let folder =
+            butler_turn::workspace::chat_folder(std::path::Path::new(&data_root), &session_id);
+        tokio::fs::create_dir_all(&folder)
+            .await
+            .map_err(|error| io("butler_session_folder_unavailable", &error))?;
+        let workspace = folder.to_string_lossy().into_owned();
         let project_id = self.project_id_for(&workspace);
         let mut metadata = Map::new();
         metadata.insert(

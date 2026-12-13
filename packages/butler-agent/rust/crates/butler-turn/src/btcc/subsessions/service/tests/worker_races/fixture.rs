@@ -86,6 +86,7 @@ impl Fixture {
                 SessionWorkRepository::new(storage.clone(), now.clone()),
             ))),
             now,
+            db.with_file_name("data"),
         );
         let f = Self {
             _fixture: fixture,

@@ -44,7 +44,7 @@ async fn schedule_override_never_becomes_the_mode_of_turns_without_controls() {
         .unwrap();
 
         let scheduled = app_envelope("turn-1", &schedule, &conversation);
-        let request = bind_and_request(&scheduled, &bindings, &root, &root)
+        let request = bind_and_request(&scheduled, &bindings, &root)
             .await
             .unwrap();
         assert_eq!(
@@ -67,9 +67,7 @@ async fn schedule_override_never_becomes_the_mode_of_turns_without_controls() {
         );
 
         let later = automation_envelope("automation:model-schedule:1");
-        let request = bind_and_request(&later, &bindings, &root, &root)
-            .await
-            .unwrap();
+        let request = bind_and_request(&later, &bindings, &root).await.unwrap();
         assert_eq!(
             request.route.workspace_path,
             root.join("chats/chat-1").to_string_lossy()
@@ -99,9 +97,7 @@ async fn schedule_override_never_becomes_the_mode_of_turns_without_controls() {
         &AccessMode::AskExceptReads,
         &AccessMode::AskExceptReads,
     );
-    bind_and_request(&first, &bindings, &root, &root)
-        .await
-        .unwrap();
+    bind_and_request(&first, &bindings, &root).await.unwrap();
     butler_platform::sqlite::open(root.join("sessions.sqlite")).unwrap().execute(
         "UPDATE session_bindings SET workspace_path=?1, metadata_json=json_remove(metadata_json,'$.sessionFolder')",
         [root.to_string_lossy()],
@@ -111,15 +107,17 @@ async fn schedule_override_never_becomes_the_mode_of_turns_without_controls() {
         &AccessMode::AskExceptReads,
         &AccessMode::AskExceptReads,
     );
-    let request = bind_and_request(&later, &bindings, &root, &root)
-        .await
-        .unwrap();
-    assert_eq!(request.route.workspace_path, root.to_string_lossy());
+    let request = bind_and_request(&later, &bindings, &root).await.unwrap();
+    assert_eq!(
+        request.route.workspace_path,
+        root.join("chats/chat-1").to_string_lossy()
+    );
     assert!(
         butler_turn::workspace::active_session_folder(
             &bindings.get_by_session_id(SESSION).await.unwrap().unwrap()
         )
-        .is_none()
+        .unwrap()
+        .consented
     );
     remove(&root);
 }

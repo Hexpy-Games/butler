@@ -12,7 +12,6 @@ use std::path::Path;
 
 pub(super) struct BindingRoots<'a> {
     pub data_root: &'a Path,
-    pub default_workspace: &'a Path,
 }
 
 pub(super) async fn upsert_app_binding(
@@ -24,10 +23,7 @@ pub(super) async fn upsert_app_binding(
     model_ref: &str,
     roots: BindingRoots<'_>,
 ) -> Result<StoredSessionBinding, IngressError> {
-    let BindingRoots {
-        data_root,
-        default_workspace,
-    } = roots;
+    let BindingRoots { data_root } = roots;
     let project = context.get("project");
     let project_id = project
         .and_then(|value| value.get("id"))
@@ -44,12 +40,10 @@ pub(super) async fn upsert_app_binding(
         .pointer("/session/kind")
         .and_then(Value::as_str)
         .unwrap_or("chat");
-    let new_chat = session_kind == "chat" && project_id.is_none();
     let (workspace, folder_marker) = working_folder(
         existing.as_ref(),
         project_workspace,
-        new_chat,
-        (data_root, default_workspace),
+        data_root,
         &envelope.peer.id,
     )
     .await?;
@@ -234,19 +228,35 @@ fn owns_folder(binding: &StoredSessionBinding) -> bool {
 }
 
 /// The binding's working folder. A session's own folder stays; otherwise
-/// the project's folder, else the stored one. A new general chat works in
-/// its own folder under the data folder (decision-general-chat-folders),
-/// which Butler made for this chat alone, so it is consented like an
-/// approved folder; existing chats keep their stored folder. The chat's own
-/// folder is created here, before the turn resolves it.
+/// the project's folder, else the stored one. A stored data folder counts as
+/// none: no session works in the data folder itself. Without a folder the
+/// chat works in its own folder under the data folder
+/// (decision-general-chat-folders), which Butler made for this chat alone, so
+/// it is consented like an approved folder. The chat's own folder is created
+/// here, before the turn resolves it.
 async fn working_folder(
     existing: Option<&StoredSessionBinding>,
     project_workspace: Option<&str>,
-    new_chat: bool,
-    (data_root, default_workspace): (&Path, &Path),
+    data_root: &Path,
     chat_id: &str,
 ) -> Result<(String, Option<Value>), IngressError> {
-    let stored = existing.map(|binding| binding.workspace_path.as_str());
+    let mut stored = existing
+        .map(|binding| binding.workspace_path.as_str())
+        .filter(|value| !value.is_empty());
+    if let Some(path) = stored {
+        let (path, data_root) = (Path::new(path).to_path_buf(), data_root.to_path_buf());
+        let in_data = tokio::task::spawn_blocking(move || {
+            let canonical = |path: &Path| {
+                butler_platform::secure_fs::canonicalize(path).unwrap_or_else(|_| path.into())
+            };
+            canonical(&path) == canonical(&data_root)
+        })
+        .await
+        .unwrap_or(false);
+        if in_data {
+            stored = None;
+        }
+    }
     let chosen = if existing.is_some_and(owns_folder) {
         stored
     } else {
@@ -254,27 +264,27 @@ async fn working_folder(
     }
     .filter(|value| !value.is_empty());
     let own = butler_turn::workspace::chat_folder(data_root, chat_id)
-        .map(|path| path.to_string_lossy().into_owned());
-    let (workspace, marker) = match (chosen, own.as_deref().filter(|_| new_chat)) {
-        (Some(path), _) => (path.to_owned(), None),
-        (None, Some(path)) => {
+        .to_string_lossy()
+        .into_owned();
+    let (workspace, marker) = match chosen {
+        Some(path) => (path.to_owned(), None),
+        None => {
             let now = butler_models::models::ModelConfigurationClock::now_iso(
                 &crate::host::SystemIdentity,
             );
             (
-                path.to_owned(),
+                own.clone(),
                 Some(butler_turn::workspace::session_folder_marker(
-                    path,
-                    path,
+                    &own,
+                    &own,
                     true,
                     butler_turn::workspace::FolderRelation::Current,
                     &now,
                 )),
             )
         }
-        (None, None) => (default_workspace.to_string_lossy().into_owned(), None),
     };
-    if own.as_deref() == Some(workspace.as_str()) {
+    if own == workspace {
         tokio::fs::create_dir_all(&workspace)
             .await
             .map_err(|source| {

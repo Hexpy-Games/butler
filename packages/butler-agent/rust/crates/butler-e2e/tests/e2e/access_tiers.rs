@@ -249,7 +249,7 @@ async fn ask_first_reads_the_project_and_asks_for_the_rest() -> Result<(), Harne
     s.agent.terminate().await?;
     rusqlite::Connection::open(s.sandbox.data.join("runtime/session-store.sqlite"))?.execute(
         "UPDATE session_bindings SET workspace_path=?1, metadata_json=json_remove(metadata_json,'$.sessionFolder') WHERE session_id='butler/app-general'",
-        [s.sandbox.data.to_string_lossy()],
+        [s.sandbox.chat_folder("general")?.to_string_lossy()],
     )?;
     s.gw = s.agent.start_again().await?;
     script.rounds.lock().unwrap().insert(

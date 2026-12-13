@@ -33,27 +33,29 @@ pub(super) fn open(
 
 /// Compose the two owners from the same durable relation repository.
 pub(super) fn session_usage_services(
-    repository: butler_turn::btcc::SqliteSubsessionRepository,
-    bindings: butler_turn::workspace::SessionBindingStore,
+    stores: &super::stores::RuntimeStores,
     queue: Arc<butler_gateway::gateway::InboundQueue>,
     profiles: Arc<dyn butler_turn::btcc::WorkerProfileReader>,
     work: Arc<butler_turn::btcc::DurableWorkService>,
+    data_root: std::path::PathBuf,
 ) -> (
     Arc<butler_turn::btcc::SubsessionService>,
     Arc<butler_runtime::operations::UsageLineage>,
 ) {
+    let repository = butler_turn::btcc::SqliteSubsessionRepository::new(stores.btcc.clone());
     let lineage = Arc::new(butler_runtime::operations::UsageLineage::new(
         repository.clone(),
     ));
     let subsessions = Arc::new(butler_turn::btcc::SubsessionService::new(
         repository,
-        bindings,
+        stores.bindings.clone(),
         Arc::new(super::SubsessionQueue(queue)),
         profiles,
         work,
         Arc::new(|| {
             butler_models::models::ModelConfigurationClock::now_iso(&super::SystemIdentity)
         }),
+        data_root,
     ));
     (subsessions, lineage)
 }

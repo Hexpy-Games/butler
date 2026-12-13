@@ -67,6 +67,7 @@ async fn child_usage_roots_survive_recovery_and_grandchildren() -> Result<(), Ha
         Arc::new(Profiles),
         work,
         Arc::new(|| "now".into()),
+        db_path.with_file_name("data"),
     );
     for (index, (metadata, known_root)) in [
         (json!({}), Some("")),

@@ -87,7 +87,6 @@ pub(super) async fn bind_and_request(
     envelope: &Envelope,
     bindings: &SessionBindingStore,
     data_root: &Path,
-    default_workspace: &Path,
 ) -> Result<TurnRequest, IngressError> {
     if envelope.transport == "automation" {
         let binding = automation_binding(envelope, bindings).await?;
@@ -145,10 +144,7 @@ pub(super) async fn bind_and_request(
         context,
         session_id,
         &verified.model_ref,
-        policy::BindingRoots {
-            data_root,
-            default_workspace,
-        },
+        policy::BindingRoots { data_root },
     )
     .await?;
     let role = match binding.role {

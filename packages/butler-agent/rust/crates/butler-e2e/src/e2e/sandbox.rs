@@ -105,8 +105,7 @@ impl Sandbox {
 
     /// A chat's own working folder (created), where its relative paths resolve.
     pub fn chat_folder(&self, chat: &str) -> std::io::Result<PathBuf> {
-        let folder = butler_turn::workspace::chat_folder(&self.data, chat)
-            .ok_or_else(|| std::io::Error::new(std::io::ErrorKind::InvalidInput, "chat id"))?;
+        let folder = butler_turn::workspace::chat_folder(&self.data, chat);
         fs::create_dir_all(&folder)?;
         Ok(folder)
     }

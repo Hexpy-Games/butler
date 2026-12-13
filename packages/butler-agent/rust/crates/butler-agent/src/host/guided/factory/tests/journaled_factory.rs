@@ -108,6 +108,7 @@ async fn run_factory(reorder: bool) {
         Arc::new(EmptyProfiles),
         work.clone(),
         Arc::new(|| "now".into()),
+        scratch.0.clone(),
     ));
     let preparation = GuidedPreparation {
         catalog,

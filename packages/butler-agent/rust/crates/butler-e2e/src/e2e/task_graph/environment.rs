@@ -103,6 +103,7 @@ impl GraphBuilder {
             Arc::new(Profiles),
             work.clone(),
             now,
+            data.to_path_buf(),
         );
         Ok(Self {
             storage,
