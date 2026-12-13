@@ -47,9 +47,13 @@ fn local_metadata_and_provider_family_preserve_source_rules() {
         metadata.reasoning_efforts,
         vec![
             ReasoningEffort::Default,
+            ReasoningEffort::None,
+            ReasoningEffort::Minimal,
             ReasoningEffort::Low,
             ReasoningEffort::Medium,
-            ReasoningEffort::High
+            ReasoningEffort::High,
+            ReasoningEffort::Xhigh,
+            ReasoningEffort::Max
         ]
     );
     assert_eq!(metadata.default_reasoning_effort, ReasoningEffort::Default);

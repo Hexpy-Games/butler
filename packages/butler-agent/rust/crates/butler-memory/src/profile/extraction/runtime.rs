@@ -186,6 +186,7 @@ pub(super) fn reasoning(value: &str) -> ReasoningEffort {
     match value {
         "default" => ReasoningEffort::Default,
         "none" => ReasoningEffort::None,
+        "minimal" => ReasoningEffort::Minimal,
         "low" => ReasoningEffort::Low,
         "medium" => ReasoningEffort::Medium,
         "high" => ReasoningEffort::High,

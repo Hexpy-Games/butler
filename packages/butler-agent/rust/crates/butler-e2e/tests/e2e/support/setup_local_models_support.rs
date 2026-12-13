@@ -72,7 +72,9 @@ pub(crate) async fn use_local_model(
     let model = &reply.data()["model"];
     assert_eq!(
         model["reasoning_efforts"],
-        json!(["default", "low", "medium", "high"])
+        json!([
+            "default", "none", "minimal", "low", "medium", "high", "xhigh", "max"
+        ])
     );
     assert_eq!(model["default_reasoning_effort"], "default");
     let model_ref = model["model_ref"].as_str().unwrap().to_owned();

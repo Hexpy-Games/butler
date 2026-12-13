@@ -247,6 +247,7 @@ fn reasoning(value: &str) -> Result<ReasoningEffort, BtccError> {
     match value {
         "default" => Ok(ReasoningEffort::Default),
         "none" => Ok(ReasoningEffort::None),
+        "minimal" => Ok(ReasoningEffort::Minimal),
         "low" => Ok(ReasoningEffort::Low),
         "medium" => Ok(ReasoningEffort::Medium),
         "high" => Ok(ReasoningEffort::High),

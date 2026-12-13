@@ -84,7 +84,7 @@ export function ButlerModelFields() {
           />
         }
       />
-      {activeLocalModel && !(activeLocalModel.reasoning_efforts.includes("none") && activeLocalModel.reasoning_efforts.includes("low")) && (
+      {activeLocalModel && (
         <SettingsField
           settingId="local-reasoning-budget"
           id={localBudgetId}

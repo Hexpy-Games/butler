@@ -8,6 +8,7 @@ pub(super) fn effort(request: &ModelRoundRequest<'_>) -> Option<&'static str> {
         butler_turn::btcc::ReasoningEffort::Default | butler_turn::btcc::ReasoningEffort::None => {
             None
         }
+        butler_turn::btcc::ReasoningEffort::Minimal => Some("minimal"),
         butler_turn::btcc::ReasoningEffort::Low => Some("low"),
         butler_turn::btcc::ReasoningEffort::Medium => Some("medium"),
         butler_turn::btcc::ReasoningEffort::High => Some("high"),
@@ -19,7 +20,9 @@ pub(super) fn effort(request: &ModelRoundRequest<'_>) -> Option<&'static str> {
 pub(super) fn gemini_level(value: &butler_turn::btcc::ReasoningEffort) -> &'static str {
     match value {
         butler_turn::btcc::ReasoningEffort::None => "MINIMAL",
-        butler_turn::btcc::ReasoningEffort::Low => "LOW",
+        butler_turn::btcc::ReasoningEffort::Minimal | butler_turn::btcc::ReasoningEffort::Low => {
+            "LOW"
+        }
         butler_turn::btcc::ReasoningEffort::Default
         | butler_turn::btcc::ReasoningEffort::Medium => "MEDIUM",
         butler_turn::btcc::ReasoningEffort::High
@@ -105,7 +108,7 @@ pub(super) fn local(
 
 fn budget(value: &str) -> u64 {
     match value {
-        "low" => 1024,
+        "minimal" | "low" => 1024,
         "medium" => 4096,
         "high" => 8192,
         "xhigh" => 16384,
@@ -118,6 +121,7 @@ fn btcc_effort_name(value: &butler_turn::btcc::ReasoningEffort) -> &'static str 
     match value {
         butler_turn::btcc::ReasoningEffort::Default => "default",
         butler_turn::btcc::ReasoningEffort::None => "none",
+        butler_turn::btcc::ReasoningEffort::Minimal => "minimal",
         butler_turn::btcc::ReasoningEffort::Low => "low",
         butler_turn::btcc::ReasoningEffort::Medium => "medium",
         butler_turn::btcc::ReasoningEffort::High => "high",
@@ -130,6 +134,7 @@ fn catalog_effort_name(value: ReasoningEffort) -> &'static str {
     match value {
         ReasoningEffort::Default => "default",
         ReasoningEffort::None => "none",
+        ReasoningEffort::Minimal => "minimal",
         ReasoningEffort::Low => "low",
         ReasoningEffort::Medium => "medium",
         ReasoningEffort::High => "high",

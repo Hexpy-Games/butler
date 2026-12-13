@@ -169,7 +169,7 @@ pub(super) fn controls_valid(value: &Value) -> ConversationResult<bool> {
         || !model_ref(butler_core::json::at(value, "/model_ref"))
         || !matches!(
             butler_core::json::at(value, "/reasoning_effort").as_str(),
-            Some("default" | "none" | "low" | "medium" | "high" | "xhigh" | "max")
+            Some("default" | "none" | "minimal" | "low" | "medium" | "high" | "xhigh" | "max")
         )
         || !butler_core::json::at(value, "/access_mode")
             .as_str()

@@ -316,6 +316,7 @@ pub(super) fn reasoning_effort(source: ModelReasoningEffort) -> BtccReasoningEff
     match source {
         ModelReasoningEffort::Default => BtccReasoningEffort::Default,
         ModelReasoningEffort::None => BtccReasoningEffort::None,
+        ModelReasoningEffort::Minimal => BtccReasoningEffort::Minimal,
         ModelReasoningEffort::Low => BtccReasoningEffort::Low,
         ModelReasoningEffort::Medium => BtccReasoningEffort::Medium,
         ModelReasoningEffort::High => BtccReasoningEffort::High,

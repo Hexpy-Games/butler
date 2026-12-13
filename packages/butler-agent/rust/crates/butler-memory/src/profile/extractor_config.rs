@@ -31,7 +31,7 @@ pub(crate) fn read(data_root: &Path) -> ProfilingExtractorModelSnapshot {
         .filter(|value| {
             matches!(
                 *value,
-                "default" | "none" | "low" | "medium" | "high" | "xhigh" | "max"
+                "default" | "none" | "minimal" | "low" | "medium" | "high" | "xhigh" | "max"
             )
         })
         .unwrap_or("xhigh")
@@ -73,7 +73,7 @@ pub(super) fn set_reasoning(
             .filter(|value| {
                 matches!(
                     *value,
-                    "default" | "none" | "low" | "medium" | "high" | "xhigh" | "max"
+                    "default" | "none" | "minimal" | "low" | "medium" | "high" | "xhigh" | "max"
                 )
             })
             .unwrap_or("xhigh");

@@ -51,6 +51,7 @@ fn reasoning(value: super::super::ReasoningEffort) -> ReasoningEffort {
     match value {
         ModelReasoning::Default => ReasoningEffort::Default,
         ModelReasoning::None => ReasoningEffort::None,
+        ModelReasoning::Minimal => ReasoningEffort::Minimal,
         ModelReasoning::Low => ReasoningEffort::Low,
         ModelReasoning::Medium => ReasoningEffort::Medium,
         ModelReasoning::High => ReasoningEffort::High,

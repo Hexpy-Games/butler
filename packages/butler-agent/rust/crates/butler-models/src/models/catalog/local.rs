@@ -162,9 +162,13 @@ impl From<&LocalModelConfig> for ModelProviderMetadata {
             let mut efforts = vec![ReasoningEffort::Default];
             efforts.extend(native.unwrap_or_else(|| {
                 vec![
+                    ReasoningEffort::None,
+                    ReasoningEffort::Minimal,
                     ReasoningEffort::Low,
                     ReasoningEffort::Medium,
                     ReasoningEffort::High,
+                    ReasoningEffort::Xhigh,
+                    ReasoningEffort::Max,
                 ]
             }));
             efforts

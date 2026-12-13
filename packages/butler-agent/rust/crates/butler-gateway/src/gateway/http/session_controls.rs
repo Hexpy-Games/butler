@@ -101,7 +101,7 @@ fn controls_update(value: &Value) -> Result<AppSessionControlUpdate, HttpError> 
         || object.get("reasoning_effort").is_some_and(|v| {
             !matches!(
                 v.as_str(),
-                Some("default" | "none" | "low" | "medium" | "high" | "xhigh" | "max")
+                Some("default" | "none" | "minimal" | "low" | "medium" | "high" | "xhigh" | "max")
             )
         })
         || object.get("access_mode").is_some_and(|v| {

@@ -93,7 +93,7 @@ fn validate_update(update: &AppSessionControlUpdate) -> Result<(), GatewayApplic
     if update.reasoning_effort.as_deref().is_some_and(|value| {
         !matches!(
             value,
-            "default" | "none" | "low" | "medium" | "high" | "xhigh" | "max"
+            "default" | "none" | "minimal" | "low" | "medium" | "high" | "xhigh" | "max"
         )
     }) || update
         .access_mode

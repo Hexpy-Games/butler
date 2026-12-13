@@ -155,7 +155,7 @@ fn profiling_update(value: &Value) -> bool {
         && input.get("extractor_reasoning_effort").is_none_or(|value| {
             matches!(
                 value.as_str(),
-                Some("default" | "none" | "low" | "medium" | "high" | "xhigh" | "max")
+                Some("default" | "none" | "minimal" | "low" | "medium" | "high" | "xhigh" | "max")
             )
         })
 }

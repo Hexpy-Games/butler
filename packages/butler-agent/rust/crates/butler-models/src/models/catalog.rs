@@ -50,6 +50,7 @@ pub use wire_policy::*;
 pub enum ReasoningEffort {
     Default,
     None,
+    Minimal,
     Low,
     Medium,
     High,
@@ -63,6 +64,7 @@ impl ReasoningEffort {
         match self {
             Self::Default => "default",
             Self::None => "none",
+            Self::Minimal => "minimal",
             Self::Low => "low",
             Self::Medium => "medium",
             Self::High => "high",

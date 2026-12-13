@@ -601,6 +601,7 @@ function profilingDraftFromPersonalization(
     extractorReasoningEffort:
       extractorReasoningEffort === "default" ||
       extractorReasoningEffort === "none" ||
+      extractorReasoningEffort === "minimal" ||
       extractorReasoningEffort === "low" ||
       extractorReasoningEffort === "medium" ||
       extractorReasoningEffort === "high" ||
