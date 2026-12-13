@@ -76,7 +76,9 @@ fn hosted_responses(
         body.insert("instructions".into(), instructions.into());
     }
     body.insert("input".into(), prompt.into());
-    if let Some(reasoning) = reasoning.filter(|value| *value != ReasoningEffort::None) {
+    if let Some(reasoning) =
+        reasoning.filter(|value| !matches!(value, ReasoningEffort::None | ReasoningEffort::Default))
+    {
         body.insert("reasoning".into(), json!({"effort":effort(reasoning)}));
     }
     if let Some(schema) = &request.response_format {
@@ -168,7 +170,7 @@ fn responses(
         }
         body.insert("text".into(), json!({"format":format}));
     }
-    if reasoning != ReasoningEffort::None {
+    if !matches!(reasoning, ReasoningEffort::None | ReasoningEffort::Default) {
         body.insert("reasoning".into(), json!({"effort":effort(reasoning)}));
     }
     body.insert("input".into(), input);

@@ -269,6 +269,9 @@ fn newly_registered_hosted_models_use_their_source_wire_reasoning() {
     .unwrap()
     .body;
     assert!(older_go.get("reasoning_effort").is_none());
+    let default = self::request(&ReasoningEffort::Default, &usage);
+    let hosted = body(&default, &config("openai/gpt-5.5"), Carrier::Responses).unwrap();
+    assert!(hosted.body.get("reasoning").is_none());
 
     let mut local = config("opencode-go/glm-5.3");
     local.metadata.provider_id = "local".into();

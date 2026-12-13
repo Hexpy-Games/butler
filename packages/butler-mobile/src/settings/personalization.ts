@@ -182,6 +182,7 @@ function profilingDraftFromPersonalization(
         ? extractorModel
         : "default",
     extractorReasoningEffort:
+      extractorReasoningEffort === "default" ||
       extractorReasoningEffort === "none" ||
       extractorReasoningEffort === "low" ||
       extractorReasoningEffort === "medium" ||

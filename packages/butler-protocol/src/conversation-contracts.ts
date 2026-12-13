@@ -247,7 +247,7 @@ export type CreateSessionRequest = {
 export type CreateSessionResult = { session: SessionSummary };
 export type MessageSendResult = { accepted?: boolean; queued?: QueuedMessageRecord };
 
-export type ReasoningEffort = "none" | "low" | "medium" | "high" | "xhigh" | "max";
+export type ReasoningEffort = "default" | "none" | "low" | "medium" | "high" | "xhigh" | "max";
 
 export interface ModelSummary {
   /** Local server kind; only models on a local server have it. */
