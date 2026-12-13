@@ -38,14 +38,14 @@ try {
  assert.equal(observation.nodes.filter((n:{ role:string })=>n.role!=="canvas").length, 0, "no DOM controls for canvas targets");
  const before=observation.image.data;
  let stepNumber=0;
- const execute=async(step:unknown, verifyPaint=false)=>{
+ const execute=async(step:{ action:string } & Record<string, unknown>, verifyPaint=false)=>{
   const previous=observation.image.data;
   const args={ observation:observation.obs, steps:[step] };
   const prepared=await invoke("tab.prepare", tab, args);assert.equal(prepared.status, "ok", JSON.stringify(prepared));
   const result=await invoke("tab.act", tab, { ...args, prepared_steps:prepared.steps });
   assert.equal(result.steps[0].status, "completed", JSON.stringify(result));
   observation=await observe();assert.ok(observation.image?.data, "every observation has fresh pixels");
-  if(verifyPaint)assert.notEqual(observation.image.data,previous,"next screenshot confirms the canvas action changed its painted state");
+  if(verifyPaint)assert.notEqual(observation.image.data,previous,`next screenshot confirms the canvas ${step.action} changed its painted state`);
   if (smokeCapture) writeFileSync(join(evidence, `canvas-step-${++stepNumber}.jpg`),Buffer.from(observation.image.data,"base64"));
  };
  const sx=observation.image.width/1280, sy=observation.image.height/800;

@@ -1,5 +1,5 @@
 import { frameWorlds, evaluateWorld, framePoint } from "./frame-worlds.mjs";
-import { mouseSender, routeTarget } from "./frame-input.mjs";
+import { mouseSender } from "./frame-input.mjs";
 import { vaultKind } from "./page/perception.mjs";
 import { vaultChoose, vaultFocus, vaultMark, vaultScan } from "./page/vault.mjs";
 import { fieldOf, plan, texts } from "./pay-values.mjs";
@@ -82,7 +82,7 @@ async function typeInto(tab, frame, id, text) {
     // Focus inside another renderer may need a real click on the field.
     const center = await framePoint(frame, { x: focused.rect.x + focused.rect.width / 2, y: focused.rect.y + focused.rect.height / 2 });
     const scale = tab.bounds?.scale ?? 1, point = { x: Math.round(center.x * scale), y: Math.round(center.y * scale) };
-    const send = mouseSender(tab, routeTarget({}, frame));
+    const send = mouseSender(tab);
     tab.expectedInputs = ["mouseDown", "mouseUp"].map(type => ({ type, ...point }));
     for (const type of ["mouseDown", "mouseUp"]) await send({ type, ...point, button: "left", clickCount: 1 });
     await evaluateWorld(frame, source(vaultFocus, { id }));
