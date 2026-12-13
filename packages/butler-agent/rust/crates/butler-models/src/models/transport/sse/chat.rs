@@ -9,6 +9,8 @@ use butler_turn::btcc::ProviderRequestError;
 use super::super::super::{diagnostics, request_guard::RequestProgress};
 use super::consume;
 
+mod think;
+
 const HOSTED_FRAME_LIMIT: usize = 8 * 1024 * 1024;
 /// Most tool calls one streamed answer may carry.
 const MAX_TOOL_CALLS: usize = 128;
@@ -40,6 +42,7 @@ pub(in crate::models::transport) async fn hosted_chat(
             "provider_stream_interrupted",
         )));
     }
+    state.finish(observer);
     Ok(state.response())
 }
 
@@ -47,7 +50,11 @@ pub(in crate::models::transport) async fn hosted_chat(
 struct ChatState {
     stream_id: String,
     sequence: u64,
+    /// The content as sent (a leading `<think>` block included).
     text: String,
+    /// The answer part of the content, for the leading-whitespace check.
+    answer: String,
+    think: think::ThinkSplit,
     reasoning: String,
     policy: crate::models::ChatWirePolicy,
     id: String,
@@ -69,6 +76,8 @@ impl ChatState {
             stream_id: format!("chat-stream-{}", uuid::Uuid::new_v4().simple()),
             sequence: 0,
             text: String::new(),
+            answer: String::new(),
+            think: think::ThinkSplit::default(),
             reasoning: String::new(),
             policy,
             id: String::new(),
@@ -151,14 +160,9 @@ impl ChatState {
             if let Some(value) = delta.get("role").and_then(Value::as_str) {
                 value.clone_into(&mut self.role);
             }
-            if let Some(value) = self
-                .policy
-                .reasoning_response_field
-                .and_then(|field| delta.get(field.as_str()))
-                .and_then(Value::as_str)
-            {
-                self.reasoning.push_str(value);
-                self.emit_reasoning(value, observer);
+            if let Some(value) = crate::models::reasoning_text::chat_reasoning(delta) {
+                self.reasoning.push_str(&value);
+                self.emit_reasoning(&value, observer);
             }
             if let Some(value) = delta.get("content").and_then(Value::as_str) {
                 self.absorb_text(value, observer);
@@ -179,18 +183,38 @@ impl ChatState {
         true
     }
 
+    /// Content in: a `<think>` block that opens it streams as reasoning
+    /// (kept in the raw `text` only), the rest as answer.
     fn absorb_text(
         &mut self,
         delta: &str,
         observer: Option<&dyn butler_turn::btcc::ProviderStreamObserver>,
     ) {
-        let leading = self.text.trim().is_empty();
         self.text.push_str(delta);
-        if self.text.trim().is_empty() {
+        let (reasoning, answer) = self.think.push(delta);
+        self.emit_reasoning(&reasoning, observer);
+        self.absorb_answer(&answer, observer);
+    }
+
+    /// The end of the stream: releases what the `<think>` split held back.
+    fn finish(&mut self, observer: Option<&dyn butler_turn::btcc::ProviderStreamObserver>) {
+        let (reasoning, answer) = self.think.finish();
+        self.emit_reasoning(&reasoning, observer);
+        self.absorb_answer(&answer, observer);
+    }
+
+    fn absorb_answer(
+        &mut self,
+        delta: &str,
+        observer: Option<&dyn butler_turn::btcc::ProviderStreamObserver>,
+    ) {
+        let leading = self.answer.trim().is_empty();
+        self.answer.push_str(delta);
+        if self.answer.trim().is_empty() {
             return;
         }
         if leading {
-            self.emit_text(&self.text.clone(), observer);
+            self.emit_text(&self.answer.clone(), observer);
         } else {
             self.emit_text(delta, observer);
         }
@@ -302,8 +326,14 @@ impl ChatState {
                 Value::String(self.text)
             },
         );
-        if let Some(field) = self.policy.reasoning_response_field {
-            assistant.insert(field.as_str().into(), self.reasoning.into());
+        match self.policy.reasoning_response_field {
+            Some(field) => {
+                assistant.insert(field.as_str().into(), self.reasoning.into());
+            }
+            None if !self.reasoning.is_empty() => {
+                assistant.insert("reasoning_content".into(), self.reasoning.into());
+            }
+            None => {}
         }
         if !self.tool_calls.is_empty() {
             assistant.insert("tool_calls".into(), Value::Array(self.tool_calls));
@@ -389,5 +419,39 @@ mod tests {
         ));
         assert!(!merge_tool_calls(&mut calls, &[json!({"index": u64::MAX})]));
         assert_eq!(calls.len(), 2);
+    }
+
+    #[derive(Default)]
+    struct Deltas(std::sync::Mutex<Vec<Value>>);
+    impl butler_turn::btcc::ProviderStreamObserver for Deltas {
+        fn event(&self, event: &Value) {
+            self.0
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner)
+                .push(event.clone());
+        }
+    }
+
+    // test-category: pure-logic
+    #[test]
+    fn think_split_across_chunks() {
+        let observer = Deltas::default();
+        let mut state = ChatState::new(crate::models::ChatWirePolicy::default());
+        for chunk in ["<th", "ink>a b</th", "ink>\n answer"] {
+            state.absorb_text(chunk, Some(&observer));
+        }
+        state.finish(Some(&observer));
+        let joined = |kind: &str| {
+            observer
+                .0
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner)
+                .iter()
+                .filter(|e| e["type"] == kind)
+                .filter_map(|e| e["textDelta"].as_str().map(str::to_owned))
+                .collect::<String>()
+        };
+        assert_eq!(joined("reasoning_delta"), "a b");
+        assert_eq!(joined("text_delta"), "answer");
     }
 }

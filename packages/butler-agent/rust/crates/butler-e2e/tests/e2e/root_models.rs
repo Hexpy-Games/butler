@@ -28,6 +28,7 @@ mod prompt_layout;
 mod provider_first_response;
 mod quota;
 mod quota_gating;
+mod raw_reasoning;
 mod setup_keys;
 mod setup_onboarding;
 mod setup_readiness;

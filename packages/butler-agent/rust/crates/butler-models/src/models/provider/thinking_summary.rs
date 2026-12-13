@@ -50,19 +50,29 @@ pub(super) fn requested(body: &serde_json::Value, provider: &str) -> bool {
     }
 }
 
-/// Extract provider summaries only; never expose raw reasoning.
+/// The reasoning text the provider returned (summary or raw); never
+/// encrypted data or signatures.
 pub(super) fn extract(
     response: Option<&serde_json::Value>,
     carrier: super::serialize::Carrier,
 ) -> Option<String> {
     let value = response?;
+    let chat;
     let parts = match carrier {
         super::serialize::Carrier::Responses => value["output"]
             .as_array()?
             .iter()
             .filter(|v| v["type"] == "reasoning")
-            .flat_map(|v| v["summary"].as_array().into_iter().flatten())
-            .filter(|v| v["type"] == "summary_text")
+            .flat_map(|v| {
+                let parts = |key: &str, kind: &'static str| {
+                    v[key]
+                        .as_array()
+                        .into_iter()
+                        .flatten()
+                        .filter(move |part| part["type"] == kind)
+                };
+                parts("summary", "summary_text").chain(parts("content", "reasoning_text"))
+            })
             .filter_map(|v| v["text"].as_str())
             .collect::<Vec<_>>(),
         super::serialize::Carrier::Anthropic => value["content"]
@@ -78,7 +88,10 @@ pub(super) fn extract(
             .filter(|v| v["thought"].as_bool() == Some(true))
             .filter_map(|v| v["text"].as_str())
             .collect(),
-        super::serialize::Carrier::Chat { .. } => return None,
+        super::serialize::Carrier::Chat { .. } => {
+            chat = chat_reasoning(value.pointer("/choices/0/message")?)?;
+            vec![chat.as_str()]
+        }
     };
     let mut body = String::new();
     for (index, part) in parts.into_iter().enumerate() {
@@ -94,4 +107,14 @@ pub(super) fn extract(
         body.push_str(&part[..end]);
     }
     (!body.trim().is_empty()).then_some(body)
+}
+
+/// A chat message's reasoning field, else the `<think>` block that opens its
+/// content.
+fn chat_reasoning(message: &serde_json::Value) -> Option<String> {
+    use crate::models::reasoning_text::{chat_reasoning, leading_think};
+    chat_reasoning(message).or_else(|| {
+        let (reasoning, _) = leading_think(message["content"].as_str()?)?;
+        Some(reasoning.to_owned())
+    })
 }

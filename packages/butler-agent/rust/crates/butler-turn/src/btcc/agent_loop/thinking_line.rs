@@ -32,6 +32,9 @@ impl ThinkingLine {
         text: &str,
         progress: &dyn AgentLoopProgress,
     ) {
+        // Raw reasoning quotes tool output, and the line shows even when
+        // thinking is not saved: redact secrets as answer deltas are.
+        let text = &butler_core::public_text::sanitize_public_delta(text);
         if self.stream.as_ref() != Some(&stream) {
             self.clear(progress).await;
             *self = Self {

@@ -85,7 +85,7 @@ impl ProviderStreamObserver for RelayObserver {
             self.tool_call(&tool);
             return;
         }
-        if event["type"] == "reasoning_delta" && event["display"] == "summary" {
+        if event["type"] == "reasoning_delta" {
             if let (Some(round), Some(stream), Some(text)) = (
                 event["roundId"].as_str(),
                 event["streamId"].as_str(),

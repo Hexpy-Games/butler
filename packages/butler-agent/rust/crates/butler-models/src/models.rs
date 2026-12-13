@@ -13,6 +13,7 @@ mod local_servers;
 mod prompt;
 mod provider;
 mod quota;
+mod reasoning_text;
 mod request_admission;
 mod request_guard;
 mod status;
