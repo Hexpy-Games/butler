@@ -34,7 +34,7 @@ async fn link_targets_ask_with_the_real_place_and_bind_it() -> Result<(), Harnes
     // Spelled inside a credential store, really ordinary: admission judges the
     // real place it is respelled to, so the card offers that folder.
     std::fs::create_dir_all(home.join(".ssh"))?;
-    directory_alias(&home.join("secret"), &home.join(".ssh/notes-link"))?;
+    directory_alias(&home.join("secret"), &home.join(".ssh").join("notes-link"))?;
     let mut s = setup.start().await?;
     let chat = crate::project_workspace::stub::bind_project(&mut s, &folder).await?;
     let project = folder.join("작업 Project");
@@ -74,7 +74,7 @@ async fn link_targets_ask_with_the_real_place_and_bind_it() -> Result<(), Harnes
             call(
                 "outside",
                 "read_file",
-                &json!({"requests":[{"path":home.join(".ssh/notes-link").join("s.txt")}]}),
+                &json!({"requests":[{"path":home.join(".ssh").join("notes-link").join("s.txt")}]}),
             ),
             json!([canonicalize(home.join("secret"))?.join("s.txt")]),
         ),
