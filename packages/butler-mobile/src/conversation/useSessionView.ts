@@ -7,8 +7,6 @@ import { useConversation } from "./live";
 import { applyLiveEvent, mergeMessages } from "./sessionView";
 import { cachedSessionView, rememberSessionView, saveSessionView, SESSION_PAGE } from "./sessionViewCache";
 
-export { SESSION_PAGE } from "./sessionViewCache";
-
 export function useSessionViewData(id: string | undefined) {
   const { client, pairing, reconcile, subscribe } = useConversation();
   const butlerId = pairing?.butlerId;
@@ -16,6 +14,7 @@ export function useSessionViewData(id: string | undefined) {
   const [error, setError] = useState(false);
   const [loadingEarlier, setLoadingEarlier] = useState(false);
   const requestRef = useRef<(older?: boolean) => void>(() => {});
+  const resumeEarlierRef = useRef<() => void>(() => {});
   useEffect(() => {
     const cached = butlerId && id ? cachedSessionView(butlerId, id) : null;
     setView(cached); setError(false); setLoadingEarlier(false);
@@ -63,6 +62,7 @@ export function useSessionViewData(id: string | undefined) {
       });
     };
     requestRef.current = request;
+    resumeEarlierRef.current = () => { stalled = false; };
     const unsubscribe = subscribe(event => {
       if (!current) { request(); return; }
       const next = applyLiveEvent(current, event);
@@ -74,6 +74,7 @@ export function useSessionViewData(id: string | undefined) {
       if (butlerId && id) saveSessionView(butlerId, id);
       closed = true; clearTimeout(timer); unsubscribe();
       requestRef.current = () => {};
+      resumeEarlierRef.current = () => {};
     };
   }, [butlerId, client, id, subscribe]);
   const seen = useRef(reconcile);
@@ -84,7 +85,8 @@ export function useSessionViewData(id: string | undefined) {
   }, [reconcile]);
   const reload = useCallback(() => requestRef.current(), []);
   const loadEarlier = useCallback(() => requestRef.current(true), []);
-  return { view, error, loadingEarlier, reload, loadEarlier };
+  const resumeEarlier = useCallback(() => resumeEarlierRef.current(), []);
+  return { view, error, loadingEarlier, reload, loadEarlier, resumeEarlier };
 }
 
 export function useSessionView(id: string | undefined) {

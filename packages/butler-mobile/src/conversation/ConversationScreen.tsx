@@ -108,12 +108,12 @@ function PaneHeader({ title, onInfo }: { title: string; onInfo?(): void }) {
 }
 
 type ConversationMessagesProps = {
-  view: SessionView | null; reload(): void; loadingEarlier: boolean; loadEarlier(): void;
+  view: SessionView | null; reload(): void; loadingEarlier: boolean; loadEarlier(): void; resumeEarlier(): void;
   headerInset: number; dockHeight: number; keyboard: number; sends: number; jumps: number; children: (anchors: ReturnType<typeof anchoredStewardChildren>) => React.ReactNode;
   onAtEndChange(atEnd: boolean): void; onLatestChange(latest: string): void;
 };
 
-function ConversationMessages({ view, reload, loadingEarlier, loadEarlier, headerInset, dockHeight, keyboard, sends, jumps, onAtEndChange, onLatestChange, children }: ConversationMessagesProps) {
+function ConversationMessages({ view, reload, loadingEarlier, loadEarlier, resumeEarlier, headerInset, dockHeight, keyboard, sends, jumps, onAtEndChange, onLatestChange, children }: ConversationMessagesProps) {
   const copy = useMobileCopy();
   const t = useTokens();
   const [selection] = useState(() => Platform.OS === "ios" ? createSelectableRows() : null);
@@ -150,7 +150,7 @@ function ConversationMessages({ view, reload, loadingEarlier, loadEarlier, heade
           onAtEndChange(nearEnd(nativeEvent));
           setScrolled(nativeEvent.contentOffset.y > 0);
         }}
-        onScrollBeginDrag={() => selection?.begin()}
+        onScrollBeginDrag={() => { selection?.begin(); resumeEarlier(); }}
         onMomentumScrollBegin={() => selection?.begin()}
         onScrollEndDrag={({ nativeEvent }) => { if (!nativeEvent.velocity?.y) selection?.settle(); }}
         onMomentumScrollEnd={() => selection?.settle()}
