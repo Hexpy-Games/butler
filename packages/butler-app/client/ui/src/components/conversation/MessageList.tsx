@@ -8,7 +8,7 @@ import { useButlerStore } from "@/app/store.ts";
 import { ScrollToBottomButton } from "./ScrollToBottomButton";
 import { useMessageList } from "./hooks/useMessageList";
 import { useMessageListLayout } from "./hooks/useMessageListLayout";
-import { Box, type ConversationColumnRect, ConversationScroll, MessageListSurface } from "@/butler-ds";
+import { Box, type ConversationColumnRect, ConversationScroll, MessageListSurface, MessageRow } from "@/butler-ds";
 import { openConversationLink } from "@/components/browser/browserBridge";
 import { useEnteringMessageIds } from "./hooks/useEnteringMessageIds";
 import { useQueuedConversation } from "./hooks/useQueuedConversation";
@@ -43,7 +43,7 @@ function MessageListComponent({ messages, turnProgress, bottomReserve, isSending
     queuedKeys: queue.keys, branchSeed: summary?.branch_seed,
   });
 
-  const { parentRef, seedRef, virtualListHeight, scrollState } = layout;
+  const { parentRef, seedRef, topOffset, virtualListHeight, scrollState } = layout;
 
   function onTranscriptLinkClick(event: MouseEvent<HTMLElement>) {
     const link = (event.target as Element).closest<HTMLAnchorElement>("a[href]");
@@ -59,7 +59,8 @@ function MessageListComponent({ messages, turnProgress, bottomReserve, isSending
       <ConversationScroll virtualized scrollRef={parentRef}>
         <Box data-butler-link-session={activeChatId} onClick={onTranscriptLinkClick}>
           <MessageListSurface height={virtualListHeight} onColumnRect={onColumnRect}>
-            {summary?.branch_seed && <div ref={seedRef}><SessionBranchSeed /></div>}
+            {/* The seed fills the virtualizer's paddingStart: it takes the same top offset as every row below it. */}
+            {summary?.branch_seed && <MessageRow role="assistant" rowRef={seedRef} offsetY={topOffset}><SessionBranchSeed /></MessageRow>}
             <TranscriptRows list={list} layout={layout} queue={queue} request={request} anchored={anchored}
               enteringIds={enteringIds} liveActivity={liveActivity} activeChatId={activeChatId}
               requestIndex={requestIndex} />
