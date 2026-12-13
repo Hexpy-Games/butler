@@ -26,6 +26,15 @@ export function grantKind(capability: string): GrantKind {
   return "other";
 }
 
+/** Browser site scopes (Rust `site_scope` / `signed_in_scope`). */
+const BROWSER_SITE = /^browser:(signed_out|signed_in):(\S+)$/u;
+
+/** A grant target as shown: a signed-out site scope reads as its site, a signed-in one as its site plus `signedIn`; any other target as stored. */
+export function grantTargetText(target: string, signedIn: string): string {
+  const scope = BROWSER_SITE.exec(target);
+  return !scope ? target : scope[1] === "signed_in" ? `${scope[2]} · ${signedIn}` : scope[2]!;
+}
+
 /** Group by the approved public identity, retaining every storage reference and conversation. */
 export function groupGrants(records: readonly GrantRecord[]): GrantedRow[] {
   const rows = new Map<string, GrantedRow>();

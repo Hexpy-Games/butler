@@ -6,7 +6,7 @@ import { ListGroup, ListGroupItem, Button, IconButton, icons, ListRow, Sheet, Te
 import { useAppLocale, useMobileCopy } from "@/i18n";
 import { LoadState, SettingsScreen } from "@/settings/layout";
 import { SelectRow } from "@/settings/rows";
-import { groupGrants, type AuthorityPermissionsView, type GrantKind, type GrantedRow } from "../../../butler-protocol/src/index.ts";
+import { grantTargetText, groupGrants, type AuthorityPermissionsView, type GrantKind, type GrantedRow } from "../../../butler-protocol/src/index.ts";
 
 function useGrants() {
   const { client, reconcile, subscribe } = useConversation();
@@ -57,7 +57,7 @@ export default function SecuritySettings() {
         {hasFilters ? <><ListGroupItem><TextField label={copy.search} value={query} onChangeText={setQuery} /></ListGroupItem>
           <SelectRow<GrantKind | "all"> title={copy.filter} value={kind} options={[{ value: "all", label: copy.filterAll }, ...kinds.map(value => ({ value, label: copy.kind[value] }))]} onSelect={setKind} /></> : null}
         {visible.map(row => <ListRow key={row.key} title={copy.kind[row.kind]}
-          description={`${(row.target || copy.targetUnknown).split("\n")[0]}\n${[row.effect === "ask" ? copy.ask : copy.scope[row.scope], where(row, copy), row.cwd ? copy.cwd(row.cwd) : ""].filter(Boolean).join(" · ")}`}
+          description={`${(grantTargetText(row.target, app.interfaceTemplates.approvalRequest.browserMode.signed_in) || copy.targetUnknown).split("\n")[0]}\n${[row.effect === "ask" ? copy.ask : copy.scope[row.scope], where(row, copy), row.cwd ? copy.cwd(row.cwd) : ""].filter(Boolean).join(" · ")}`}
           meta={date.format(new Date(row.createdAt))} trailing={<IconButton icon={icons.Delete} label={row.effect === "ask" ? copy.revokeAsk : copy.revoke} disabled={Boolean(grants.busy)}
             loading={grants.busy === row.key} onPress={() => row.scope === "always" ? select(row) : void grants.revoke(row)} />} />)}
         {!visible.length ? <ListGroupItem><Text variant="caption">{rows.length ? copy.noMatch : copy.empty}</Text></ListGroupItem> : null}

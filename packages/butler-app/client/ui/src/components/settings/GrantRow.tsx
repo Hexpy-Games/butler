@@ -5,7 +5,7 @@ import {
   CardListItem, Clickable, FileText, Globe2, IconButton, McpServer, PencilLine, Play, ShieldCheck, Stack,
   Tag, Terminal, Tooltip, Trash2, Typo,
 } from "@/butler-ds";
-import type { GrantedRow, GrantKind } from "../../../../../../butler-protocol/src/permission-grants.ts";
+import { grantTargetText, type GrantedRow, type GrantKind } from "../../../../../../butler-protocol/src/permission-grants.ts";
 
 const ICONS: Record<GrantKind, ReactNode> = {
   command: <Terminal />, fileRead: <FileText />, fileWrite: <PencilLine />, browser: <Globe2 />, preview: <Play />, network: <Globe2 />, tool: <McpServer />, other: <ShieldCheck />,
@@ -25,7 +25,7 @@ export function GrantRow({ row, dateFormatter, busy, onRevoke }: {
 }) {
   const [expanded, setExpanded] = useState(false);
   const copy = appCopy.settings.grants;
-  const target = row.target || copy.targetUnknown;
+  const target = grantTargetText(row.target, appCopy.interfaceTemplates.approvalRequest.browserMode.signed_in) || copy.targetUnknown;
   const preview = target.split("\n")[0];
   const date = dateFormatter.format(new Date(row.createdAt));
   return (
