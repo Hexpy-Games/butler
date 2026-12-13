@@ -57,8 +57,8 @@ pub(super) fn contained_run(
 
 /// An approval widens what a command may reach; it never removes
 /// containment. `sandbox: "none"` and command isolation off run uncontained.
-/// Writable: the project, the covering grants, the approved offer when the
-/// call resumes, and the declared folders it creates.
+/// Writable: the project, the covering grants, and the approved offer when
+/// the call resumes.
 fn command_run(
     owner: &GuidedTools,
     occurrence: &str,
@@ -72,7 +72,6 @@ fn command_run(
     if super::super::access::resumes(owner, occurrence) {
         roots.extend(access.offer.iter().cloned());
     }
-    roots.extend(access.create.iter().cloned());
     let contained = butler_platform::command_sandbox::folder_write_available()
         || butler_platform::command_sandbox::project_write_available() && roots.is_empty();
     if !contained {

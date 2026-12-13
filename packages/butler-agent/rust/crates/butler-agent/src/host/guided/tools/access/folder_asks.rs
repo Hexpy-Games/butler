@@ -50,7 +50,6 @@ impl ClassifiedAccess {
             grant: None,
             offer: Vec::new(),
             read_offer: Vec::new(),
-            create: Vec::new(),
             granted_roots: Vec::new(),
         }
     }

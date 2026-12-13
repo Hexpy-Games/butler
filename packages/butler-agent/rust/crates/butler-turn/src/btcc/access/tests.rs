@@ -71,42 +71,14 @@ const ALLOW: &[(AccessMode, CapabilityKind, Option<TargetScope>)] = &[
     (
         Auto,
         CommandMutation {
-            sandbox: CommandSandbox::None,
+            sandbox: CommandSandbox::Host,
         },
         Some(ProjectFolder),
     ),
     (
         Auto,
         CommandMutation {
-            sandbox: CommandSandbox::None,
-        },
-        Some(AllowedFolder),
-    ),
-    (
-        Auto,
-        CommandMutation {
-            sandbox: CommandSandbox::ProjectWrite,
-        },
-        Some(ProjectFolder),
-    ),
-    (
-        Auto,
-        CommandMutation {
-            sandbox: CommandSandbox::ProjectWrite,
-        },
-        Some(AllowedFolder),
-    ),
-    (
-        Auto,
-        CommandMutation {
-            sandbox: CommandSandbox::ProjectAndFolders,
-        },
-        Some(ProjectFolder),
-    ),
-    (
-        Auto,
-        CommandMutation {
-            sandbox: CommandSandbox::ProjectAndFolders,
+            sandbox: CommandSandbox::Host,
         },
         Some(AllowedFolder),
     ),
@@ -128,13 +100,7 @@ const KINDS: &[CapabilityKind] = &[
     CommandObservation { sandboxed: true },
     CommandObservation { sandboxed: false },
     CommandMutation {
-        sandbox: CommandSandbox::None,
-    },
-    CommandMutation {
-        sandbox: CommandSandbox::ProjectWrite,
-    },
-    CommandMutation {
-        sandbox: CommandSandbox::ProjectAndFolders,
+        sandbox: CommandSandbox::Host,
     },
     CommandMutation {
         sandbox: CommandSandbox::Declined,
@@ -256,13 +222,7 @@ fn access_boundary_matches_the_owner_table() {
     }
     classification::boundaries();
     let contained = CommandMutation {
-        sandbox: if butler_platform::command_sandbox::folder_write_available() {
-            CommandSandbox::ProjectAndFolders
-        } else if butler_platform::command_sandbox::project_write_available() {
-            CommandSandbox::ProjectWrite
-        } else {
-            CommandSandbox::None
-        },
+        sandbox: CommandSandbox::Host,
     };
     for (args, kind) in [
         (
@@ -278,6 +238,12 @@ fn access_boundary_matches_the_owner_table() {
         (serde_json::json!({"state_effect":"mutation"}), contained),
         (
             serde_json::json!({"state_effect":"mutation","sandbox":"none"}),
+            CommandMutation {
+                sandbox: CommandSandbox::Declined,
+            },
+        ),
+        (
+            serde_json::json!({"sandbox":"none"}),
             CommandMutation {
                 sandbox: CommandSandbox::Declined,
             },

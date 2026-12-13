@@ -23,7 +23,6 @@ impl CommandEffectAdapter {
             .map_err(|error| {
                 butler_turn::btcc::EffectFailure::adapter(error.message()).with_source(error)
             })?;
-        self.create_missing_roots().await?;
         let started = std::time::SystemTime::now();
         let spooled = self
             .commands
@@ -97,30 +96,6 @@ impl CommandEffectAdapter {
             computer_environment: current_env(),
             abort: signal.clone(),
         }
-    }
-
-    /// Declared write folders that do not exist yet are created once the
-    /// call is admitted, so the contained run can open them.
-    async fn create_missing_roots(&self) -> Result<(), butler_turn::btcc::EffectFailure> {
-        if !self.project_write || self.extra_write_roots.is_empty() {
-            return Ok(());
-        }
-        let roots = self.extra_write_roots.clone();
-        self.jobs
-            .run(move || {
-                roots
-                    .iter()
-                    .filter(|root| !root.exists())
-                    .try_for_each(std::fs::create_dir_all)
-            })
-            .await
-            .map_err(|error| {
-                butler_turn::btcc::EffectFailure::adapter(error.message()).with_source(error)
-            })?
-            .map_err(|error| {
-                butler_turn::btcc::EffectFailure::adapter("command_folder_create_failed")
-                    .with_source(error)
-            })
     }
 
     /// The fixed feedback of a failed contained mutation, naming what it could reach.

@@ -19,7 +19,9 @@ pub(super) fn read_only_contained(
         "(allow file-write-data (literal \"/dev/null\"))",
     ]
     .join("\n");
-    deny_unix_sockets(&mut profile, environment, allowed)?;
+    // Read roots open no Unix sockets: only the project and write roots of a
+    // project-write run do (a read grant is never a socket grant).
+    deny_unix_sockets(&mut profile, environment, &[])?;
     // The data deny below follows this loop: `denied` paths inside a readable
     // data folder are not protected by ordering (callers pass none today).
     for (action, roots) in [("deny", denied), ("allow", allowed)] {

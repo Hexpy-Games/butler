@@ -42,9 +42,8 @@ pub enum CommandSandbox {
     Disabled,
     /// The call opted out with `sandbox: "none"`.
     Declined,
-    None,
-    ProjectWrite,
-    ProjectAndFolders,
+    /// Runs in the host's sandbox where it has one.
+    Host,
 }
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum FullOnlyAction {
@@ -282,15 +281,9 @@ impl CapabilityKind {
             RequestServiceRestart => Self::FullOnly(FullOnlyAction::ServiceRestart),
             BindSessionGitWorktree => Self::FullOnly(FullOnlyAction::GitWorktree),
             ReadFile | ListFiles | GrepFiles => Self::FileRead,
-            RunCommand => match arguments.get("state_effect").and_then(Value::as_str) {
-                None | Some("read_only" | "validation") => super::labelled_read(),
-                Some("mutation" | "remote_observation") => Self::CommandMutation {
-                    sandbox: mutation_sandbox(arguments),
-                },
-                _ => Self::OtherEffect,
-            },
+            RunCommand => run_command_kind(arguments),
             PreviewStart | PreviewStop => Self::CommandMutation {
-                sandbox: CommandSandbox::None,
+                sandbox: CommandSandbox::Host,
             },
             ToolName::GenerateImage | ToolName::EditImage => Self::ImageModelCall,
             CallMcpTool => Self::Connector,
@@ -325,21 +318,21 @@ impl CapabilityKind {
         }
     }
 }
-/// A mutating command runs in the project-write sandbox when this host
-/// enforces one; `sandbox: "none"` declines it.
-fn mutation_sandbox(arguments: &Map<String, Value>) -> CommandSandbox {
-    let requested = arguments.get("sandbox").and_then(Value::as_str);
-    if requested == Some("none") {
-        CommandSandbox::Declined
-    } else if butler_platform::command_sandbox::project_write_available()
-        && matches!(requested, None | Some("project"))
-    {
-        if butler_platform::command_sandbox::folder_write_available() {
-            CommandSandbox::ProjectAndFolders
-        } else {
-            CommandSandbox::ProjectWrite
+
+/// A command's kind from its structured `state_effect` and `sandbox`:
+/// `sandbox: "none"` opts out of containment for any effect, so it asks.
+fn run_command_kind(arguments: &Map<String, Value>) -> CapabilityKind {
+    let declined = arguments.get("sandbox").and_then(Value::as_str) == Some("none");
+    match arguments.get("state_effect").and_then(Value::as_str) {
+        None | Some("read_only" | "validation" | "mutation" | "remote_observation") if declined => {
+            CapabilityKind::CommandMutation {
+                sandbox: CommandSandbox::Declined,
+            }
         }
-    } else {
-        CommandSandbox::None
+        None | Some("read_only" | "validation") => super::labelled_read(),
+        Some("mutation" | "remote_observation") => CapabilityKind::CommandMutation {
+            sandbox: CommandSandbox::Host,
+        },
+        _ => CapabilityKind::OtherEffect,
     }
 }

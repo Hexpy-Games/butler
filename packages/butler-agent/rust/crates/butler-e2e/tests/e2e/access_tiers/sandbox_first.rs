@@ -173,7 +173,9 @@ pub(crate) async fn outside_write() -> Result<(), HarnessError> {
 /// Row 3: a declared outside folder asks once; the grant then covers it in another mode.
 pub(crate) async fn declared_folder() -> Result<(), HarnessError> {
     let p = Project::start("SANDBOX-FIRST-FOLDER", Access::Auto, &[]).await?;
+    // A declared folder is never created for the command.
     let drop = p.s.sandbox.home.join("drop");
+    std::fs::create_dir(&drop)?;
     let folders = json!([{"path":drop,"access":"write"}]);
     let write = |name: &str| {
         let mut args = args(
@@ -188,7 +190,7 @@ pub(crate) async fn declared_folder() -> Result<(), HarnessError> {
     let turn = paused(&p.s, &p.chat, prompt).await?;
     let cards = p.s.gw.approval_requests(&p.chat).await?;
     assert_eq!(cards.len(), 1, "{cards:?}");
-    let canonical = butler_platform::secure_fs::canonicalize(&p.s.sandbox.home)?.join("drop");
+    let canonical = butler_platform::secure_fs::canonicalize(&drop)?;
     let approval = &cards[0]["approval"];
     assert_eq!(approval["operation"]["command_folders"], json!([canonical]));
     assert!(approval.get("risk").is_none(), "{approval}");
@@ -203,8 +205,11 @@ pub(crate) async fn declared_folder() -> Result<(), HarnessError> {
             )
             .await?;
     assert_eq!(controls.status, 200, "{}", controls.text);
+    // A grant answers the card only for a call that runs in the folder.
     let prompt = "Write another note into the drop folder.";
-    p.command(prompt, &write("b.txt"));
+    let mut inside = args("echo y > b.txt", "mutation");
+    inside["cwd"] = json!(drop);
+    p.command(prompt, &inside);
     let body = p.no_card(prompt).await?;
     assert_eq!(body["ok"], true, "{body}");
     assert!(drop.join("b.txt").is_file());

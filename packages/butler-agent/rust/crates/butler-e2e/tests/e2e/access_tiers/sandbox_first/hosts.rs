@@ -127,11 +127,13 @@ async fn granted_folder_opens_its_unix_sockets() -> Result<(), HarnessError> {
     butler_e2e::gate!();
     butler_e2e::skip_unless!(
         command_sandbox::socket_folders_grantable(),
-        "folder grants open Unix sockets (macOS)"
+        "write folder grants open Unix sockets (macOS)"
     );
     let p = Project::start("SANDBOX-FIRST-SOCKET", Access::Auto, &[]).await?;
-    let folder = p.s.sandbox.home.join("agent");
-    std::fs::create_dir_all(&folder)?;
+    // sockaddr_un holds about 104 bytes: a short folder outside the home folder.
+    let short = uuid::Uuid::new_v4().simple().to_string();
+    let folder = std::path::PathBuf::from(format!("/tmp/bs.{}", &short[..8]));
+    std::fs::create_dir(&folder)?;
     let socket = folder.join("s.sock");
     let listener = command_sandbox::UnixSocketProbe::bind(&socket)?;
     let connect = format!(
@@ -139,18 +141,18 @@ async fn granted_folder_opens_its_unix_sockets() -> Result<(), HarnessError> {
         socket.display()
     );
     let prompt = "Connect to the agent.";
-    p.command(prompt, &args(&connect, "read_only"));
+    p.command(prompt, &args(&connect, "mutation"));
     let body = p.no_card(prompt).await?;
     assert_eq!(body["ok"], false, "{body}");
     assert!(
-        body["next_step"]
+        body["next_action"]
             .as_str()
             .unwrap_or_default()
             .contains("Unix socket"),
         "{body}"
     );
-    let mut granted = args(&connect, "read_only");
-    granted["folders"] = json!([{"path":folder,"access":"read"}]);
+    let mut granted = args(&connect, "mutation");
+    granted["folders"] = json!([{"path":folder,"access":"write"}]);
     let prompt = "Connect to the agent with its folder.";
     p.command(prompt, &granted);
     let turn = paused(&p.s, &p.chat, prompt).await?;
@@ -165,5 +167,7 @@ async fn granted_folder_opens_its_unix_sockets() -> Result<(), HarnessError> {
     p.command(prompt, &granted);
     let body = p.no_card(prompt).await?;
     assert_eq!(body["ok"], true, "{body}");
+    drop(listener);
+    std::fs::remove_dir_all(&folder)?;
     p.finish().await
 }

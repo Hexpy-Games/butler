@@ -283,15 +283,11 @@ async fn allowed_folder_is_in_scope() -> Result<(), HarnessError> {
         .lock()
         .unwrap()
         .insert(prompt.into(), vec![allowed_read]);
-    // Without a read sandbox, macOS asks (a read folder grant opens its
-    // sockets); Linux and Windows run it uncontained without a card.
-    if command_sandbox::socket_folders_grantable() {
-        paused(&s, chat, prompt).await?;
-    } else {
-        let turn = s.gw.say_turn(chat, prompt).await?;
-        delivered(&s, chat, &turn).await?;
-        assert_counts(&s, &turn, 0, 0)?;
-    }
+    // Reads outside the project need no grant on a host without a read
+    // sandbox: they run uncontained without a card.
+    let turn = s.gw.say_turn(chat, prompt).await?;
+    delivered(&s, chat, &turn).await?;
+    assert_counts(&s, &turn, 0, 0)?;
     s.finish().await?;
     server.abort();
     Ok(())

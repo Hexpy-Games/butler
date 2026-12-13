@@ -85,8 +85,6 @@ pub(super) struct ClassifiedAccess {
     pub offer: Vec<PathBuf>,
     /// Folders a command card offers to read in.
     pub read_offer: Vec<PathBuf>,
-    /// Missing write folders a command declared, created before its contained run.
-    pub create: Vec<PathBuf>,
     /// The call's own-kind grants that cover it; a command may write in them.
     pub granted_roots: Vec<PathBuf>,
 }
@@ -126,7 +124,6 @@ struct Scoped {
     covering: Vec<PathBuf>,
     /// Whether `covering` answers the whole call, so it may settle the card.
     covered: bool,
-    create: Vec<PathBuf>,
     /// A command's working folder and the folders it reaches, for saved asks.
     reached: Option<(PathBuf, Vec<PathBuf>)>,
     refused: Option<PathBuf>,
@@ -143,7 +140,6 @@ impl Scoped {
             read_offer: Vec::new(),
             covering: Vec::new(),
             covered: true,
-            create: Vec::new(),
             reached: None,
             refused: None,
             ungranted_cwd: false,
@@ -215,6 +211,7 @@ pub(super) async fn decision_for_kind(
         },
     );
     let decision = remote_taint(owner, call, signin_taint(owner, call, args, decision));
+    let decision = uncontained_taint(owner, kind, decision);
     let mut access = settled(kind, grant, decision, scoped, command.is_some());
     access.decision = apply_allow(access.decision, verdict, access.scope);
     folder_asks::overlay(&mut access, asked);
@@ -237,7 +234,6 @@ fn settled(
         read_offer,
         covering,
         covered,
-        create,
         ..
     } = scoped;
     let read_offer = if decision == AccessDecision::Ask(GrantUse::Honor) {
@@ -268,7 +264,6 @@ fn settled(
         grant,
         offer,
         read_offer,
-        create,
         granted_roots,
     }
 }
@@ -303,6 +298,28 @@ fn remote_taint(
     if call.name == "run_command"
         && call.arguments.get("state_effect").and_then(Value::as_str) == Some("remote_observation")
         && owner.taint() == TurnTaint::External
+        && owner.access_mode() != AccessMode::FullAccess
+        && !matches!(decision, AccessDecision::Deny(_))
+    {
+        AccessDecision::Ask(GrantUse::Ignore)
+    } else {
+        decision
+    }
+}
+
+/// After external content, a command that runs uncontained (`sandbox:
+/// "none"`, or an ungrantable working folder) always asks, and no standing
+/// permission or prefix rule covers it. Reads the request kind only.
+fn uncontained_taint(
+    owner: &GuidedTools,
+    kind: CapabilityKind,
+    decision: AccessDecision,
+) -> AccessDecision {
+    if kind
+        == (CapabilityKind::CommandMutation {
+            sandbox: CommandSandbox::Declined,
+        })
+        && owner.taint() != TurnTaint::Clean
         && owner.access_mode() != AccessMode::FullAccess
         && !matches!(decision, AccessDecision::Deny(_))
     {

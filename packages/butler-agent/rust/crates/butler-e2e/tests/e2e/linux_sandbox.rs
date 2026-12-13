@@ -103,9 +103,7 @@ async fn kernel_boundaries_secrets_network_and_unicode() -> Result<(), HarnessEr
     assert!(!output.status.success());
     assert!(!cwd.join("denied.txt").exists());
     assert_eq!(
-        command_sandbox::sandbox_denial(&String::from_utf8(output.stderr).unwrap())
-            .unwrap()
-            .0,
+        command_sandbox::sandbox_denial(&String::from_utf8(output.stderr).unwrap()).unwrap(),
         "possible"
     );
     for path in [
@@ -174,8 +172,7 @@ async fn kernel_boundaries_secrets_network_and_unicode() -> Result<(), HarnessEr
         if !open {
             assert_eq!(
                 command_sandbox::sandbox_denial(&String::from_utf8(output.stderr).unwrap())
-                    .unwrap()
-                    .0,
+                    .unwrap(),
                 "possible"
             );
         }

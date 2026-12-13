@@ -24,7 +24,7 @@ pub(in crate::host::guided::tools) async fn check(
     {
         return Err(ToolExecutionError::Integrity(BtccError::relayed(
             "steward_plan_review_required",
-            "Record your Plan with replace_work_plan and accept it with record_work_review (subject plan) before this change. Until then, inspect with read_file, list_files, grep_files or a read_only command, which runs contained; mutation and remote_observation commands, including writes to outside folders declared in `folders`, count as changes. Nothing was changed.",
+            "Record your Plan with replace_work_plan and accept it with record_work_review (subject plan) before this change. Until then, inspect with read_file, list_files, grep_files or a read_only command (commands run in the sandbox where the host has one); mutation and remote_observation commands, including writes to outside folders declared in `folders`, count as changes. Nothing was changed.",
         )));
     }
     Ok(())

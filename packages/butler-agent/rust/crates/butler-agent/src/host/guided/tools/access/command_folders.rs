@@ -16,10 +16,10 @@ use std::path::{Path, PathBuf};
 #[derive(Default)]
 pub(super) struct Reach {
     pub cwd: Option<PathBuf>,
+    /// The working folder when it lies outside the project and can be granted.
+    pub outside: Option<PathBuf>,
     pub read: Vec<PathBuf>,
     pub write: Vec<PathBuf>,
-    /// Missing write folders, created after approval before the run.
-    pub create: Vec<PathBuf>,
 }
 
 impl Reach {
@@ -73,9 +73,12 @@ pub(super) fn reach(
             allowed_folder(&cwd.to_string_lossy(), folders)
         };
         match grantable {
-            Ok(path) if mutation => reach.write.push(path),
-            Ok(path) => reach.read.push(path),
+            Ok(path) if mutation => reach.write.push(path.clone()),
+            Ok(path) => reach.read.push(path.clone()),
             Err(_) => reach.cwd = Some(cwd.clone()),
+        }
+        if reach.cwd.is_none() {
+            reach.outside = Some(cwd.clone());
         }
     }
     for item in args["folders"].as_array().into_iter().flatten() {
@@ -91,7 +94,7 @@ pub(super) fn reach(
         if !sandboxed {
             continue;
         }
-        let Some((path, missing)) = declared(requested, &cwd, write, folders)? else {
+        let Some(path) = declared(requested, &cwd, write, folders)? else {
             continue;
         };
         if inside(&path) {
@@ -106,59 +109,54 @@ pub(super) fn reach(
             &mut reach.read
         };
         if !list.contains(&path) {
-            list.push(path.clone());
-        }
-        if missing && !reach.create.contains(&path) {
-            reach.create.push(path);
+            list.push(path);
         }
     }
     Ok(reach)
 }
 
 /// One declared folder: `~` expanded, taken from `cwd`, canonical, a file
-/// replaced by its parent. A missing write folder is checked through its
-/// nearest existing ancestor and reported missing (`true`).
+/// replaced by its parent. A missing write folder is refused unless its
+/// parent exists; it is checked through that parent and never created (the
+/// command creates it).
 fn declared(
     requested: &str,
     cwd: &Path,
     write: bool,
     folders: &FolderRoots<'_>,
-) -> Result<Option<(PathBuf, bool)>, PathBuf> {
+) -> Result<Option<PathBuf>, PathBuf> {
     let Ok(path) = butler_platform::tool_paths::resolve(cwd, requested) else {
         return Ok(None);
     };
-    let (path, missing, checked) = match canonicalize(&path) {
+    let (path, parent) = match canonicalize(&path) {
         Ok(real) if real.is_file() => (
             real.parent()
                 .map_or_else(|| real.clone(), Path::to_path_buf),
-            false,
             None,
         ),
-        Ok(real) => (real, false, None),
+        Ok(real) => (real, None),
         Err(_) if write => {
+            let real_parent = path.parent().and_then(|parent| canonicalize(parent).ok());
+            let (Some(parent), Some(name)) = (real_parent, path.file_name()) else {
+                return Err(path);
+            };
             if looks_sensitive(&path.to_string_lossy()) {
                 return Err(path);
             }
-            let Some((existing, ancestor)) = path
-                .ancestors()
-                .find_map(|a| canonicalize(a).ok().map(|real| (a, real)))
-            else {
-                return Ok(None);
-            };
-            let rest = path.strip_prefix(existing).unwrap_or(Path::new(""));
-            (ancestor.join(rest), true, Some(ancestor))
+            (parent.join(name), Some(parent))
         }
         Err(_) => return Ok(None),
     };
-    let check = checked.as_deref().unwrap_or(&path).to_string_lossy();
-    let granted = if write {
-        change_folder(&check, folders)
-    } else {
-        allowed_folder(&check, folders)
+    // A new folder cannot contain Butler's data: its parent only has to be
+    // allowed (nothing protected lies above it).
+    let granted = match &parent {
+        Some(parent) => allowed_folder(&parent.to_string_lossy(), folders),
+        None if write => change_folder(&path.to_string_lossy(), folders),
+        None => allowed_folder(&path.to_string_lossy(), folders),
     };
     match granted {
         Err(FolderRefusal::Protected) => Err(path),
-        _ => Ok(Some((path, missing))),
+        _ => Ok(Some(path)),
     }
 }
 
@@ -172,9 +170,9 @@ pub(super) fn need(reach: &Reach, grants: &Grants) -> Need {
         &mut covered.write,
         &mut uncovered.write,
     );
-    // Where contained reads reach the whole computer and no read root opens
-    // sockets (Linux), a read folder needs nothing.
-    if command_sandbox::contained_reads_scoped() || command_sandbox::socket_folders_grantable() {
+    // Where contained reads reach the whole computer (macOS, Linux), a read
+    // folder needs nothing; read roots open no sockets.
+    if command_sandbox::contained_reads_scoped() {
         sort(
             &reach.read,
             &grants.read,
@@ -240,7 +238,7 @@ pub(super) async fn command_scope(
             }
             Err(path) => (Reach::default(), Need::Refused(path)),
         };
-        command_scoped(cwd, reach, need)
+        command_scoped(cwd, &reach, need)
     })
     .await
     .map_err(|e| BtccError::relayed("scope_classification_failed", e.to_string()))
@@ -271,29 +269,35 @@ fn grants(rules: PermissionRules, folders: &FolderRoots<'_>) -> Grants {
     }
 }
 
-fn command_scoped(cwd: PathBuf, reach: Reach, need: Need) -> super::Scoped {
-    use butler_platform::command_sandbox::{contained_reads_scoped, socket_folders_grantable};
+/// A call is in an allowed folder, so a grant answers its card, only when
+/// its working folder itself lies outside the project inside a grant.
+/// Declared outside folders never make a call in the project card-free;
+/// their grants still become its write roots.
+fn command_scoped(cwd: PathBuf, reach: &Reach, need: Need) -> super::Scoped {
     let mut scoped = super::Scoped::of(TargetScope::ProjectFolder);
     scoped.reached = Some((cwd, reach.paths().cloned().collect()));
-    // Where contained reads reach the whole computer and no read root opens
-    // sockets (Linux), a read folder is a root without a grant.
-    if !contained_reads_scoped() && !socket_folders_grantable() {
-        scoped.allowed_folders.extend(reach.read.iter().cloned());
-    }
     if reach.cwd.is_some() {
         scoped.scope = TargetScope::Outside;
         scoped.ungranted_cwd = true;
         return scoped;
     }
-    scoped.create = reach.create;
     let covered = match need {
         Need::Refused(path) => {
             scoped.refused = Some(path);
             return scoped;
         }
         Need::Covered(covered) => {
-            if !covered.write.is_empty() || !covered.read.is_empty() {
+            let in_grant = reach.outside.as_ref().is_some_and(|cwd| {
+                covered
+                    .write
+                    .iter()
+                    .chain(&covered.read)
+                    .any(|grant| is_within(cwd, grant))
+            });
+            if in_grant {
                 scoped.scope = TargetScope::AllowedFolder;
+            } else {
+                scoped.covered = false;
             }
             covered
         }

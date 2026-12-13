@@ -230,7 +230,7 @@ fn append_denial(
     {
         let stderr: String = serde_json::from_str(stderr)
             .map_err(|source| error("command_result_encoding_failed").with_source(source))?;
-        if let Some((kind, _)) = butler_platform::command_sandbox::sandbox_denial(&stderr) {
+        if let Some(kind) = butler_platform::command_sandbox::sandbox_denial(&stderr) {
             append_field_string(out, "sandbox_denial", kind)?;
         }
     }
