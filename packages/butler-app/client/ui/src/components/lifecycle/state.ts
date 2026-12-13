@@ -24,6 +24,7 @@ function apply(next: Partial<State>) {
   const failed = state === "error" || state === "failed";
   const slow = state === "slow" || state === "timeout";
   const force = kind === "quit" && forceQuit === true;
+  const startupFailed = failed && kind === "startup";
   const working = !failed;
   document.documentElement.className = `theme-${theme}`;
   document.documentElement.lang = locale.startsWith("ko") ? "ko" : "en";
@@ -35,7 +36,8 @@ function apply(next: Partial<State>) {
     detail: failed ? kind === "startup" ? copy.startup.reason[failedStage === "screen" ? "screen" : ["data", "upgrade"].includes(failedStage ?? "") ? "data" : "service"] : force ? copy.quit.forceHint : "" : "",
     caption: slow && !force ? copy.slow : "",
     secondary: failed || kind === "quit" && slow ? copy.action.openLog : "",
-    primary: failed && kind === "startup" ? copy.action.retry : force && (failed || slow) ? copy.action.forceQuit : "",
+    quit: startupFailed ? copy.action.quit : "",
+    primary: startupFailed ? copy.action.retry : force && (failed || slow) ? copy.action.forceQuit : "",
   };
   for (const [name, value] of Object.entries(values)) {
     const element = slots[name]!;
@@ -65,7 +67,8 @@ function apply(next: Partial<State>) {
 }
 slots.secondary!.onclick = () => bridge?.action("log");
 slots.primary!.onclick = () => bridge?.action(current.kind === "quit" ? "force" : "retry");
-document.addEventListener("keydown", (event) => { if (event.key === "Escape" && current.kind === "startup" && current.state === "error") bridge?.action("quit"); });
+slots.quit!.onclick = () => bridge?.action("quit");
+document.onkeydown = (event) => { if (event.key === "Escape" && !slots.quit!.hidden) slots.quit!.click(); };
 Object.assign(window, { lifecycleState: apply });
 bridge?.onState(apply);
 void (async () => {
