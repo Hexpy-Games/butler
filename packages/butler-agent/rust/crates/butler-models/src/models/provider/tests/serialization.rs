@@ -430,6 +430,18 @@ fn non_openai_carriers_preserve_source_defaults_and_stateless_items() {
             .contains("use only the structured tool-call channel")
     );
 
+    let mut listed = local.metadata.clone();
+    use crate::models::ReasoningEffort as Effort;
+    listed.reasoning_efforts = vec![Effort::Default, Effort::Low, Effort::Medium, Effort::High];
+    let listed = carrier_config(listed, "test");
+    let wire = |effort: &ReasoningEffort| {
+        let input = request("test", &messages, effort, CancellationToken::new(), None);
+        let chat = serialize::Carrier::Chat { stream: false };
+        serialize::body(&input, &listed, chat).unwrap()["reasoning_effort"].clone()
+    };
+    assert!(wire(&ReasoningEffort::Default).is_null());
+    assert_eq!(wire(&ReasoningEffort::Low), "low");
+
     let mut llama_metadata = local.metadata.clone();
     llama_metadata.model_id = "budget-model".into();
     llama_metadata.reasoning_efforts = vec![

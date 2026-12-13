@@ -1,11 +1,14 @@
 use serde_json::{Map, Value};
 
 use crate::models::{LocalModelPlatform, ModelProviderMetadata, ReasoningEffort};
-use butler_turn::btcc::{ModelRoundError, ModelRoundRequest, RuntimeFailure};
+use butler_turn::btcc::{ModelRoundError, ModelRoundRequest};
 
 pub(super) fn effort(request: &ModelRoundRequest<'_>) -> Option<&'static str> {
     match request.reasoning_effort {
-        butler_turn::btcc::ReasoningEffort::None => None,
+        butler_turn::btcc::ReasoningEffort::Default | butler_turn::btcc::ReasoningEffort::None => {
+            None
+        }
+        butler_turn::btcc::ReasoningEffort::Minimal => Some("minimal"),
         butler_turn::btcc::ReasoningEffort::Low => Some("low"),
         butler_turn::btcc::ReasoningEffort::Medium => Some("medium"),
         butler_turn::btcc::ReasoningEffort::High => Some("high"),
@@ -17,8 +20,11 @@ pub(super) fn effort(request: &ModelRoundRequest<'_>) -> Option<&'static str> {
 pub(super) fn gemini_level(value: &butler_turn::btcc::ReasoningEffort) -> &'static str {
     match value {
         butler_turn::btcc::ReasoningEffort::None => "MINIMAL",
-        butler_turn::btcc::ReasoningEffort::Low => "LOW",
-        butler_turn::btcc::ReasoningEffort::Medium => "MEDIUM",
+        butler_turn::btcc::ReasoningEffort::Minimal | butler_turn::btcc::ReasoningEffort::Low => {
+            "LOW"
+        }
+        butler_turn::btcc::ReasoningEffort::Default
+        | butler_turn::btcc::ReasoningEffort::Medium => "MEDIUM",
         butler_turn::btcc::ReasoningEffort::High
         | butler_turn::btcc::ReasoningEffort::Xhigh
         | butler_turn::btcc::ReasoningEffort::Max => "HIGH",
@@ -72,17 +78,14 @@ pub(super) fn local(
             .iter()
             .any(|value| *value != ReasoningEffort::None);
     if native {
-        if !metadata
-            .reasoning_efforts
-            .iter()
-            .any(|value| catalog_effort_name(*value) == effort)
+        if *request.reasoning_effort != butler_turn::btcc::ReasoningEffort::Default
+            && metadata
+                .reasoning_efforts
+                .iter()
+                .any(|value| catalog_effort_name(*value) == effort)
         {
-            return Err(ModelRoundError::Operational(RuntimeFailure::new(
-                "gateway_failed",
-                true,
-            )));
+            output.insert("reasoning_effort".into(), effort.into());
         }
-        output.insert("reasoning_effort".into(), effort.into());
         return Ok(output);
     }
     if metadata.platform == Some(LocalModelPlatform::LlamaCpp)
@@ -105,7 +108,7 @@ pub(super) fn local(
 
 fn budget(value: &str) -> u64 {
     match value {
-        "low" => 1024,
+        "minimal" | "low" => 1024,
         "medium" => 4096,
         "high" => 8192,
         "xhigh" => 16384,
@@ -116,7 +119,9 @@ fn budget(value: &str) -> u64 {
 
 fn btcc_effort_name(value: &butler_turn::btcc::ReasoningEffort) -> &'static str {
     match value {
+        butler_turn::btcc::ReasoningEffort::Default => "default",
         butler_turn::btcc::ReasoningEffort::None => "none",
+        butler_turn::btcc::ReasoningEffort::Minimal => "minimal",
         butler_turn::btcc::ReasoningEffort::Low => "low",
         butler_turn::btcc::ReasoningEffort::Medium => "medium",
         butler_turn::btcc::ReasoningEffort::High => "high",
@@ -127,7 +132,9 @@ fn btcc_effort_name(value: &butler_turn::btcc::ReasoningEffort) -> &'static str 
 
 fn catalog_effort_name(value: ReasoningEffort) -> &'static str {
     match value {
+        ReasoningEffort::Default => "default",
         ReasoningEffort::None => "none",
+        ReasoningEffort::Minimal => "minimal",
         ReasoningEffort::Low => "low",
         ReasoningEffort::Medium => "medium",
         ReasoningEffort::High => "high",

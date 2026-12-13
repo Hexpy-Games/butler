@@ -269,4 +269,31 @@ fn newly_registered_hosted_models_use_their_source_wire_reasoning() {
     .unwrap()
     .body;
     assert!(older_go.get("reasoning_effort").is_none());
+    let default = self::request(&ReasoningEffort::Default, &usage);
+    let hosted = body(&default, &config("openai/gpt-5.5"), Carrier::Responses).unwrap();
+    assert!(hosted.body.get("reasoning").is_none());
+
+    let mut local = config("opencode-go/glm-5.3");
+    local.metadata.provider_id = "local".into();
+    local.metadata.local_reasoning_budget_ratio = None;
+    local.metadata.reasoning_efforts = vec![
+        ReasoningEffort::Default,
+        ReasoningEffort::Low,
+        ReasoningEffort::Medium,
+        ReasoningEffort::High,
+    ];
+    for (effort, expected) in [
+        (ReasoningEffort::Default, None),
+        (ReasoningEffort::Low, Some("low")),
+        (ReasoningEffort::Xhigh, None),
+    ] {
+        let request = self::request(&effort, &usage);
+        let body = body(&request, &local, Carrier::Chat { stream: false })
+            .unwrap()
+            .body;
+        assert_eq!(
+            body.get("reasoning_effort").and_then(Value::as_str),
+            expected
+        );
+    }
 }

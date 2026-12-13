@@ -1,8 +1,8 @@
 import type { AppLocale } from "./copy-contract.ts";
 
 const labels: Record<AppLocale, Record<string, string>> = {
-  "ko-KR": { none: "없음", minimal: "최소", low: "낮음", medium: "보통", high: "높음", xhigh: "매우 높음", max: "최대" },
-  "en-US": { none: "None", minimal: "Minimal", low: "Low", medium: "Medium", high: "High", xhigh: "Very high", max: "Max" },
+  "ko-KR": { default: "모델 기본값 사용", none: "없음", minimal: "최소", low: "낮음", medium: "보통", high: "높음", xhigh: "매우 높음", max: "최대" },
+  "en-US": { default: "Model default", none: "None", minimal: "Minimal", low: "Low", medium: "Medium", high: "High", xhigh: "Very high", max: "Max" },
 };
 
 /** Display only: provider IDs remain unchanged, including future levels. */

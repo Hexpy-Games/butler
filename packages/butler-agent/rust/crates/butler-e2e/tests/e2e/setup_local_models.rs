@@ -146,6 +146,10 @@ async fn setup_04_local_model_answers_stream_to_the_app() -> Result<(), HarnessE
     let server = FakeServer::local_models(behavior).await?;
     let s = with_local_server("SETUP-04", &server).await?;
     use_local_model(&s, &server.base_url).await?;
+    let settings =
+        s.gw.patch("/settings", json!({"reasoning_effort": "default"}))
+            .await?;
+    assert_eq!(settings.status, 200, "{}", settings.text);
     let (delivered, streamed) = streamed_turn(&s).await?;
     assert_eq!(delivered, answer);
     assert!(
@@ -163,6 +167,13 @@ async fn setup_04_local_model_answers_stream_to_the_app() -> Result<(), HarnessE
             .any(|request| request["stream"] == true && request["tools"].is_array()),
         "no turn round asked to stream: {:?}",
         requests.iter().map(|r| &r["stream"]).collect::<Vec<_>>()
+    );
+    assert!(
+        requests
+            .iter()
+            .filter(|request| request["tools"].is_array())
+            .all(|request| request.get("reasoning_effort").is_none()),
+        "a turn round sent reasoning_effort for the model default"
     );
     s.finish().await
 }

@@ -156,13 +156,23 @@ impl From<&LocalModelConfig> for ModelProviderMetadata {
                 })
             })
             .flatten();
-        let efforts = native.unwrap_or_else(|| {
-            if budget.is_some() {
-                vec![ReasoningEffort::None, ReasoningEffort::High]
-            } else {
-                vec![ReasoningEffort::None]
-            }
-        });
+        let efforts = if budget.is_some() {
+            vec![ReasoningEffort::None, ReasoningEffort::High]
+        } else {
+            let mut efforts = vec![ReasoningEffort::Default];
+            efforts.extend(native.unwrap_or_else(|| {
+                vec![
+                    ReasoningEffort::None,
+                    ReasoningEffort::Minimal,
+                    ReasoningEffort::Low,
+                    ReasoningEffort::Medium,
+                    ReasoningEffort::High,
+                    ReasoningEffort::Xhigh,
+                    ReasoningEffort::Max,
+                ]
+            }));
+            efforts
+        };
         let mut budgets = Map::new();
         if let Some(value) = budget {
             budgets.insert("high".into(), Value::from(value));
@@ -176,12 +186,10 @@ impl From<&LocalModelConfig> for ModelProviderMetadata {
             status: "available".into(),
             context_window_tokens: Some(model.context_window_tokens),
             max_output_tokens: model.max_output_tokens,
-            default_reasoning_effort: if local_native_reasoning(&model.model_id).is_some() {
-                ReasoningEffort::Xhigh
-            } else if budget.is_some() {
+            default_reasoning_effort: if budget.is_some() {
                 ReasoningEffort::High
             } else {
-                ReasoningEffort::None
+                ReasoningEffort::Default
             },
             reasoning_efforts: efforts,
             reasoning_budget_tokens: (!budgets.is_empty()).then_some(budgets),
@@ -192,8 +200,8 @@ impl From<&LocalModelConfig> for ModelProviderMetadata {
             platform: Some(model.platform),
             server_url: Some(model.server_url.clone()),
             source: Some(model.source),
-            local_reasoning_budget_ratio: local_native_reasoning(&model.model_id)
-                .is_none()
+            local_reasoning_budget_ratio: budget
+                .is_some()
                 .then_some(model.reasoning_budget_ratio)
                 .flatten(),
             response_timeout_ms: model.response_timeout_ms,
