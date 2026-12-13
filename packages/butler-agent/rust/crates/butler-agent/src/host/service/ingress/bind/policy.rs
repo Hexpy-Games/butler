@@ -4,15 +4,16 @@ use super::{Envelope, IngressError};
 use butler_core::tool_protocol::ToolName;
 use butler_turn::btcc::{AccessMode, ApprovalExemptAction};
 use butler_turn::workspace::{
-    OwnOptional, SessionBindingStore, SessionLifecycleState, SessionRole, SessionTransportBinding,
-    StoredSessionBinding, UpsertSessionBinding,
+    FolderRelation, OwnOptional, RebindWorkspaceInput, RebindWorkspaceResult, SESSION_FOLDER_KEY,
+    SessionBindingStore, SessionLifecycleState, SessionRole, SessionTransportBinding,
+    StoredSessionBinding, UpsertSessionBinding, chat_folder, is_chat_folder, is_data_folder,
+    session_folder_marker,
 };
 use serde_json::{Value, json};
 use std::path::Path;
 
 pub(super) struct BindingRoots<'a> {
     pub data_root: &'a Path,
-    pub default_workspace: &'a Path,
 }
 
 pub(super) async fn upsert_app_binding(
@@ -24,10 +25,7 @@ pub(super) async fn upsert_app_binding(
     model_ref: &str,
     roots: BindingRoots<'_>,
 ) -> Result<StoredSessionBinding, IngressError> {
-    let BindingRoots {
-        data_root,
-        default_workspace,
-    } = roots;
+    let BindingRoots { data_root } = roots;
     let project = context.get("project");
     let project_id = project
         .and_then(|value| value.get("id"))
@@ -44,12 +42,10 @@ pub(super) async fn upsert_app_binding(
         .pointer("/session/kind")
         .and_then(Value::as_str)
         .unwrap_or("chat");
-    let new_chat = session_kind == "chat" && project_id.is_none();
     let (workspace, folder_marker) = working_folder(
         existing.as_ref(),
         project_workspace,
-        new_chat,
-        (data_root, default_workspace),
+        data_root,
         &envelope.peer.id,
     )
     .await?;
@@ -234,55 +230,102 @@ fn owns_folder(binding: &StoredSessionBinding) -> bool {
 }
 
 /// The binding's working folder. A session's own folder stays; otherwise
-/// the project's folder, else the stored one. A new general chat works in
-/// its own folder under the data folder (decision-general-chat-folders),
-/// which Butler made for this chat alone, so it is consented like an
-/// approved folder; existing chats keep their stored folder. The chat's own
-/// folder is created here, before the turn resolves it.
+/// the project's folder, else the stored one. A stored data folder counts as
+/// none: no session works in the data folder itself. Without a folder the
+/// chat works in its own folder under the data folder
+/// (decision-general-chat-folders), which Butler made for this chat alone, so
+/// it is consented like an approved folder. The chat's own folder is created
+/// here, before the turn resolves it.
 async fn working_folder(
     existing: Option<&StoredSessionBinding>,
     project_workspace: Option<&str>,
-    new_chat: bool,
-    (data_root, default_workspace): (&Path, &Path),
+    data_root: &Path,
     chat_id: &str,
 ) -> Result<(String, Option<Value>), IngressError> {
-    let stored = existing.map(|binding| binding.workspace_path.as_str());
-    let chosen = if existing.is_some_and(owns_folder) {
+    let mut stored = existing
+        .map(|binding| binding.workspace_path.as_str())
+        .filter(|value| !value.is_empty());
+    if let Some(path) = stored
+        && is_data_folder(Path::new(path), data_root).await
+    {
+        stored = None;
+    }
+    // A chat's own folder gives way to a project folder.
+    let owns = existing.is_some_and(|binding| {
+        owns_folder(binding)
+            && !(project_workspace.is_some() && is_chat_folder(Path::new(&binding.workspace_path)))
+    });
+    let chosen = if owns {
         stored
     } else {
         project_workspace.or(stored)
     }
     .filter(|value| !value.is_empty());
-    let own = butler_turn::workspace::chat_folder(data_root, chat_id)
-        .map(|path| path.to_string_lossy().into_owned());
-    let (workspace, marker) = match (chosen, own.as_deref().filter(|_| new_chat)) {
-        (Some(path), _) => (path.to_owned(), None),
-        (None, Some(path)) => {
-            let now = butler_models::models::ModelConfigurationClock::now_iso(
-                &crate::host::SystemIdentity,
-            );
-            (
-                path.to_owned(),
-                Some(butler_turn::workspace::session_folder_marker(
-                    path,
-                    path,
-                    true,
-                    butler_turn::workspace::FolderRelation::Current,
-                    &now,
-                )),
-            )
-        }
-        (None, None) => (default_workspace.to_string_lossy().into_owned(), None),
+    let own = chat_folder(data_root, chat_id)
+        .to_string_lossy()
+        .into_owned();
+    let (workspace, marker) = match chosen {
+        Some(path) => (path.to_owned(), None),
+        None => (own.clone(), Some(own_folder_marker(&own))),
     };
-    if own.as_deref() == Some(workspace.as_str()) {
-        tokio::fs::create_dir_all(&workspace)
-            .await
-            .map_err(|source| {
-                IngressError::new("chat_folder_unavailable", "Chat folder unavailable")
-                    .with_source(source)
-            })?;
+    if own == workspace {
+        create_chat_folder(&own).await?;
     }
     Ok((workspace, marker))
+}
+
+/// An automation turn's binding: a stored data folder moves to the chat's
+/// own folder, as on an App turn. The chat is the App chat the session is
+/// bound to, else the envelope's peer.
+pub(super) async fn automation_folder(
+    store: &SessionBindingStore,
+    binding: StoredSessionBinding,
+    data_root: &Path,
+    peer_id: &str,
+) -> Result<StoredSessionBinding, IngressError> {
+    if !is_data_folder(Path::new(&binding.workspace_path), data_root).await {
+        return Ok(binding);
+    }
+    let chat_id = binding
+        .transport_bindings
+        .iter()
+        .find(|transport| transport.transport == "app")
+        .map_or(peer_id, |transport| transport.peer_id.as_str());
+    let own = chat_folder(data_root, chat_id)
+        .to_string_lossy()
+        .into_owned();
+    create_chat_folder(&own).await?;
+    let mut metadata = binding.metadata.clone().unwrap_or_default();
+    metadata.insert(SESSION_FOLDER_KEY.into(), own_folder_marker(&own));
+    let unavailable =
+        || IngressError::new("session_binding_unavailable", "Session binding unavailable");
+    let result = store
+        .rebind_workspace(RebindWorkspaceInput {
+            session_id: binding.session_id.clone(),
+            expected_updated_at: binding.updated_at.clone(),
+            workspace_path: own,
+            metadata,
+            updated_at: None,
+        })
+        .await
+        .map_err(|source| unavailable().with_source(source))?;
+    match result {
+        RebindWorkspaceResult::Applied(binding) => Ok(binding),
+        RebindWorkspaceResult::Changed(_) | RebindWorkspaceResult::Missing => Err(unavailable()),
+    }
+}
+
+/// The marker of a chat's own folder, which Butler made for this chat
+/// alone, so it is consented like an approved folder.
+fn own_folder_marker(path: &str) -> Value {
+    let now = butler_models::models::ModelConfigurationClock::now_iso(&crate::host::SystemIdentity);
+    session_folder_marker(path, path, true, FolderRelation::Current, &now)
+}
+
+async fn create_chat_folder(path: &str) -> Result<(), IngressError> {
+    tokio::fs::create_dir_all(path).await.map_err(|source| {
+        IngressError::new("chat_folder_unavailable", "Chat folder unavailable").with_source(source)
+    })
 }
 
 /// The access modes an App turn binds with.

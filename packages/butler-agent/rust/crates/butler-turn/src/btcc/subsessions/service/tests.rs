@@ -149,6 +149,7 @@ async fn cancelled_child_abandons_bound_work_and_commits_cancelled_result() {
         Arc::new(EmptyProfiles),
         durable_work.clone(),
         Arc::new(|| "now".into()),
+        test_root.clone(),
     );
 
     service

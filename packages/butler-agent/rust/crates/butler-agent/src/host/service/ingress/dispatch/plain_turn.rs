@@ -19,7 +19,6 @@ pub(super) async fn run(
     (btcc, shutdown): (&Btcc, &CancellationToken),
     bindings: &SessionBindingStore,
     data_root: &Path,
-    default_workspace: &Path,
     subsessions: &SubsessionService,
 ) -> Result<Option<(StoredSessionBinding, TurnOutcome)>, IngressError> {
     if !admissible(envelope, subsessions).await? {
@@ -27,7 +26,7 @@ pub(super) async fn run(
     }
     #[cfg(feature = "e2e-fixtures")]
     butler_turn::btcc::pause_for_test("session_bind", bind::routed_turn_id(envelope)).await;
-    let request = bind::bind_and_request(envelope, bindings, data_root, default_workspace).await?;
+    let request = bind::bind_and_request(envelope, bindings, data_root).await?;
     let session_id = request.session_id.clone();
     let outcome = super::super::shutdown::run(btcc, request, shutdown)
         .await

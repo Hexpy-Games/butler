@@ -87,10 +87,9 @@ pub(super) async fn bind_and_request(
     envelope: &Envelope,
     bindings: &SessionBindingStore,
     data_root: &Path,
-    default_workspace: &Path,
 ) -> Result<TurnRequest, IngressError> {
     if envelope.transport == "automation" {
-        let binding = automation_binding(envelope, bindings).await?;
+        let binding = automation_binding(envelope, bindings, data_root).await?;
         return automation_request(envelope, &binding);
     }
     if envelope.transport != "app" {
@@ -145,10 +144,7 @@ pub(super) async fn bind_and_request(
         context,
         session_id,
         &verified.model_ref,
-        policy::BindingRoots {
-            data_root,
-            default_workspace,
-        },
+        policy::BindingRoots { data_root },
     )
     .await?;
     let role = match binding.role {
@@ -223,6 +219,7 @@ pub(super) async fn bind_and_request(
 async fn automation_binding(
     envelope: &Envelope,
     bindings: &SessionBindingStore,
+    data_root: &Path,
 ) -> Result<StoredSessionBinding, IngressError> {
     let session_id = envelope
         .routing_hints
@@ -240,17 +237,21 @@ async fn automation_binding(
         .ok_or_else(|| {
             IngressError::new("session_binding_missing", "Session binding unavailable")
         })?;
-    if binding.lifecycle_state == SessionLifecycleState::Active {
-        return Ok(binding);
-    }
-    bindings
-        .update_lifecycle_state(session_id, SessionLifecycleState::Active, None)
-        .await
-        .map_err(|source| {
-            IngressError::new("session_binding_unavailable", "Session binding unavailable")
-                .with_source(source)
-        })?
-        .ok_or_else(|| IngressError::new("session_binding_missing", "Session binding unavailable"))
+    let binding = if binding.lifecycle_state == SessionLifecycleState::Active {
+        binding
+    } else {
+        bindings
+            .update_lifecycle_state(session_id, SessionLifecycleState::Active, None)
+            .await
+            .map_err(|source| {
+                IngressError::new("session_binding_unavailable", "Session binding unavailable")
+                    .with_source(source)
+            })?
+            .ok_or_else(|| {
+                IngressError::new("session_binding_missing", "Session binding unavailable")
+            })?
+    };
+    policy::automation_folder(bindings, binding, data_root, &envelope.peer.id).await
 }
 
 fn automation_request(

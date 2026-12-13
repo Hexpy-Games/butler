@@ -33,7 +33,6 @@ pub(super) struct DispatchDependencies {
     pub btcc: Btcc,
     pub bindings: SessionBindingStore,
     pub data_root: PathBuf,
-    pub default_workspace: PathBuf,
     pub delivery: Arc<dyn IngressDelivery>,
     pub subsessions: Arc<butler_turn::btcc::SubsessionService>,
     pub restart_handoff: Arc<RestartHandoff>,
@@ -115,7 +114,6 @@ async fn one_traced(item: ClaimedInboundEvent, deps: DispatchDependencies) -> In
         btcc,
         bindings,
         data_root,
-        default_workspace,
         delivery,
         subsessions,
         restart_handoff,
@@ -125,7 +123,6 @@ async fn one_traced(item: ClaimedInboundEvent, deps: DispatchDependencies) -> In
         (&btcc, &shutdown),
         &bindings,
         &data_root,
-        &default_workspace,
         delivery.as_ref(),
         subsessions.as_ref(),
     )
@@ -266,7 +263,6 @@ async fn execute(
     turn: (&Btcc, &tokio_util::sync::CancellationToken),
     bindings: &SessionBindingStore,
     data_root: &Path,
-    default_workspace: &Path,
     delivery: &dyn IngressDelivery,
     subsessions: &butler_turn::btcc::SubsessionService,
 ) -> Result<Executed, super::IngressError> {
@@ -278,16 +274,7 @@ async fn execute(
         .and_then(|control| control.get("kind"))
         .and_then(serde_json::Value::as_str);
     let (binding, outcome) = match kind {
-        None => match plain_turn::run(
-            &envelope,
-            turn,
-            bindings,
-            data_root,
-            default_workspace,
-            subsessions,
-        )
-        .await?
-        {
+        None => match plain_turn::run(&envelope, turn, bindings, data_root, subsessions).await? {
             Some(ran) => ran,
             None => {
                 return Ok(Executed {

@@ -50,8 +50,8 @@ use butler_turn::btcc::{
     BtccError, BtccRepositories, ContextCompactionRepository, DefaultTurnPreparation,
     DurableWorkService, GuidedContinuationBudgetFactory, HostDependencies, ModelRouteRetryConfig,
     OperationResultRepository, PortFuture, ProductionAgentLoop, SessionWorkRepository,
-    SqliteSubsessionRepository, StorageEffectJournal, StorageProgressPublication,
-    ToolJournalRepository, TurnFacadeDependencies, TurnModelExecutionFactory,
+    StorageEffectJournal, StorageProgressPublication, ToolJournalRepository,
+    TurnFacadeDependencies, TurnModelExecutionFactory,
 };
 use butler_turn::workspace::{
     Commands, SessionWorkspaceRecovery, SessionWorktrees, WorkspaceFiles, WorkspaceMutations,
@@ -250,11 +250,11 @@ impl AgentRuntime {
         let work_service = Arc::new(DurableWorkService::new(work_repository));
         let inbound_queue = Arc::new(butler_gateway::gateway::InboundQueue::new(&paths.data_root));
         let (subsessions, usage_lineage) = monitoring::session_usage_services(
-            SqliteSubsessionRepository::new(stores.btcc.clone()),
-            stores.bindings.clone(),
+            &stores,
             inbound_queue.clone(),
             worker_profiles,
             work_service.clone(),
+            paths.data_root.clone(),
         );
         let restart_tool_journal =
             Arc::new(ToolJournalRepository::new(stores.btcc.clone(), now.clone()));

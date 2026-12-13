@@ -222,3 +222,53 @@ async fn user_work_result_in_quiet_hours_is_delivered_and_stays_quiet_after_rest
     butler_e2e::gate!();
     completion("quiet", true).await
 }
+
+#[tokio::test]
+async fn stored_data_folder_chat_moves_to_own_folder() -> Result<(), HarnessError> {
+    butler_e2e::gate!();
+    let (url, script, server) = crate::access_tiers::stub::start().await?;
+    let mut s = Setup::new("CHAT-FOLDER")?
+        .access(Access::FullAccess)
+        .env("BUTLER_CHATGPT_API_BASE_URL", format!("{url}/v1"))
+        .start()
+        .await?;
+    let first = s.gw.say_turn("general", "Say hello.").await?;
+    s.gw.wait_terminal("general", &first, Duration::from_secs(30))
+        .await?;
+    s.agent.terminate().await?;
+    let store = s.sandbox.data.join("runtime/session-store.sqlite");
+    rusqlite::Connection::open(&store)?.execute(
+        "UPDATE session_bindings SET workspace_path=?1, metadata_json=json_remove(metadata_json,'$.sessionFolder') WHERE session_id='butler/app-general'",
+        [s.sandbox.data.to_string_lossy()],
+    )?;
+    s.gw = s.agent.start_again().await?;
+    let prompt = "Write c.txt.";
+    script.rounds.lock().unwrap().insert(
+        prompt.into(),
+        vec![crate::access_tiers::stub::call(
+            "write",
+            "write_file",
+            &json!({"path":"c.txt","content":"own-folder-marker"}),
+        )],
+    );
+    let turn = s.gw.say_turn("general", prompt).await?;
+    s.gw.wait_terminal("general", &turn, Duration::from_secs(30))
+        .await?;
+    let folder = s.sandbox.chat_folder("general")?;
+    assert_eq!(
+        std::fs::read_to_string(folder.join("c.txt"))?,
+        "own-folder-marker"
+    );
+    let workspace: String = rusqlite::Connection::open(&store)?.query_row(
+        "SELECT workspace_path FROM session_bindings WHERE session_id='butler/app-general'",
+        [],
+        |r| r.get(0),
+    )?;
+    assert_eq!(
+        std::fs::canonicalize(workspace)?,
+        std::fs::canonicalize(folder)?
+    );
+    s.finish().await?;
+    server.abort();
+    Ok(())
+}

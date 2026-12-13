@@ -198,6 +198,7 @@ async fn child_creation_binds_work(
         Arc::new(EmptyProfiles),
         work,
         Arc::new(|| "now".into()),
+        test_root.clone(),
     );
     service.ensure_child_binding(&stored).await.unwrap();
     service

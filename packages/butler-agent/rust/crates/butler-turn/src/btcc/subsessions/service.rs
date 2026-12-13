@@ -152,6 +152,7 @@ pub struct SubsessionService {
     worker_cap: Arc<std::sync::atomic::AtomicU64>,
     worker_cap_error_logged: Arc<std::sync::atomic::AtomicBool>,
     changes: tokio::sync::broadcast::Sender<(String, String)>,
+    data_root: std::path::PathBuf,
 }
 
 impl SubsessionService {
@@ -163,6 +164,7 @@ impl SubsessionService {
         profiles: Arc<dyn WorkerProfileReader>,
         work: Arc<DurableWorkService>,
         now: Arc<dyn Fn() -> String + Send + Sync>,
+        data_root: std::path::PathBuf,
     ) -> Self {
         Self {
             repository,
@@ -175,6 +177,7 @@ impl SubsessionService {
             worker_cap: Arc::new(std::sync::atomic::AtomicU64::new(10)),
             worker_cap_error_logged: Arc::new(std::sync::atomic::AtomicBool::new(false)),
             changes: tokio::sync::broadcast::channel(256).0,
+            data_root,
         }
     }
 
@@ -380,6 +383,15 @@ impl SubsessionService {
         // Passthrough: free-form session-binding metadata shared with the App runtime policy.
         metadata: Map<String, Value>,
     ) -> Result<(), BtccError> {
+        // A child of a session in the data folder works in its own folder.
+        let mut workspace_path = parent.workspace_path.clone();
+        if crate::workspace::is_data_folder(workspace_path.as_ref(), &self.data_root).await {
+            let folder = crate::workspace::chat_folder(&self.data_root, &stored.child_session_id);
+            tokio::fs::create_dir_all(&folder).await.map_err(|source| {
+                BtccError::relayed("subsession_child_folder_unavailable", source.to_string())
+            })?;
+            workspace_path = folder.to_string_lossy().into_owned();
+        }
         self.bindings
             .upsert(UpsertSessionBinding {
                 session_id: stored.child_session_id.clone(),
@@ -393,7 +405,7 @@ impl SubsessionService {
                     .ledger_project_id
                     .clone()
                     .map_or(OwnOptional::Null, OwnOptional::Value),
-                workspace_path: parent.workspace_path.clone(),
+                workspace_path,
                 runtime_adapter_id: "btcc-turn-runtime".into(),
                 model_provider_id: stored
                     .packet

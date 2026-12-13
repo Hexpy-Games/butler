@@ -9,6 +9,7 @@ use std::sync::Arc;
 
 use butler_platform::secure_fs::{canonicalize, path_is_within};
 use serde_json::{Map, Value, json};
+use sha2::{Digest, Sha256};
 use tokio_util::sync::CancellationToken;
 
 use super::path_guard::{lexical_absolute, looks_sensitive, realpath_or_nearest};
@@ -169,21 +170,36 @@ pub fn active_session_folder(binding: &StoredSessionBinding) -> Option<SessionFo
 /// and also sits where `is_chat_folder` looks.
 pub const CHAT_FOLDER_LABEL: &str = "@chat-folder";
 
-/// A general chat's own working folder, `<data>/chats/<name>`: the App chat
-/// id when it is made only of ASCII letters, digits, `-` and `_`, prefixed
-/// `chat-` unless it already is. `None` for any other id: such a chat keeps
-/// the data folder.
-pub fn chat_folder(data_root: &Path, chat_id: &str) -> Option<PathBuf> {
+/// A session's own working folder, `<data>/chats/<name>`: the id when it is
+/// made only of ASCII letters, digits, `-` and `_`, prefixed `chat-` unless
+/// it already is. Any other id names `chat-<first 16 hex digits of its
+/// SHA-256>`, so every session has a folder of its own and none works in the
+/// data folder itself.
+pub fn chat_folder(data_root: &Path, chat_id: &str) -> PathBuf {
     let plain = !chat_id.is_empty()
         && chat_id
             .bytes()
             .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_'));
-    let name = if chat_id.starts_with("chat-") {
+    let name = if !plain {
+        let digest = format!("{:x}", Sha256::digest(chat_id.as_bytes()));
+        format!("chat-{}", &digest[..16])
+    } else if chat_id.starts_with("chat-") {
         chat_id.to_owned()
     } else {
         format!("chat-{chat_id}")
     };
-    plain.then(|| data_root.join("chats").join(name))
+    data_root.join("chats").join(name)
+}
+
+/// Whether `path` is the data folder itself, compared by real path. No
+/// session works there: a stored data folder counts as no folder.
+pub async fn is_data_folder(path: &Path, data_root: &Path) -> bool {
+    let (path, data_root) = (path.to_path_buf(), data_root.to_path_buf());
+    tokio::task::spawn_blocking(move || {
+        realpath_or_nearest(&path) == realpath_or_nearest(&data_root)
+    })
+    .await
+    .unwrap_or(false)
 }
 
 /// Whether `path` is a chat's own folder as [`chat_folder`] names it: a

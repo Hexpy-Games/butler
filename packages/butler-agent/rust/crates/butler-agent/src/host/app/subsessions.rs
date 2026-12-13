@@ -27,7 +27,7 @@ use butler_turn::workspace::{SessionBindingStore, SessionRole};
 #[derive(Clone)]
 pub(crate) struct AppSubsessions {
     bindings: SessionBindingStore,
-    default_workspace: PathBuf,
+    data_root: PathBuf,
     app_endpoint: Arc<crate::host::ActiveAppEndpoint>,
     service: Arc<SubsessionService>,
     conversations: Arc<AgentConversationStore>,
@@ -46,7 +46,7 @@ impl AppSubsessions {
     ) -> Self {
         Self {
             bindings: runtime.bindings.clone(),
-            default_workspace: data_root.to_path_buf(),
+            data_root: data_root.to_path_buf(),
             app_endpoint: owners.endpoint.clone(),
             service: runtime.subsessions.clone(),
             conversations: runtime.conversations.clone(),

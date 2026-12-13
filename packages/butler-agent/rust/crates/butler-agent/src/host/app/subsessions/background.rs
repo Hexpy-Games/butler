@@ -19,7 +19,11 @@ pub(super) async fn run(
         .controls
         .verify()
         .map_err(GatewayApplicationError::internal_from)?;
-    let workspace = this.default_workspace.to_string_lossy().into_owned();
+    let folder = butler_turn::workspace::chat_folder(&this.data_root, &run.session_id);
+    tokio::fs::create_dir_all(&folder)
+        .await
+        .map_err(GatewayApplicationError::internal_from)?;
+    let workspace = folder.to_string_lossy().into_owned();
     bind(this, &run.session_id, &controls.model_ref, &workspace).await?;
     let hard_deadline = run.hard_deadline;
     let request = request(run, &controls, workspace);
@@ -57,12 +61,7 @@ pub(super) async fn run(
             "Background run was interrupted.",
         ))
     };
-    crate::host::guided::tools::close_owner(
-        &this.app_endpoint,
-        &this.default_workspace,
-        &session_id,
-    )
-    .await;
+    crate::host::guided::tools::close_owner(&this.app_endpoint, &this.data_root, &session_id).await;
     result
 }
 

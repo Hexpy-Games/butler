@@ -140,7 +140,7 @@ pub struct UpsertSessionBinding {
 }
 
 #[derive(Clone, Debug)]
-pub(crate) struct RebindWorkspaceInput {
+pub struct RebindWorkspaceInput {
     pub session_id: String,
     pub expected_updated_at: String,
     pub workspace_path: String,
