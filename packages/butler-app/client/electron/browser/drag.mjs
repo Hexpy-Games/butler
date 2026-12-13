@@ -39,8 +39,7 @@ export async function dispatchDrag(tab, source, modifiers = []) {
         expected({ x, y });
         current = { x, y };
         await send({ type: "mouseMove", x, y, button: "left", modifiers: ["leftButtonDown", ...modifiers] });
-        // A zero-delay yield lets Chromium coalesce a whole stroke into one move.
-        // Wait for an input frame so canvas apps receive the held-button path.
+        // Each held move is acknowledged before the next; the pause gives canvas apps a frame between moves.
         await new Promise(done => setTimeout(done, 20));
       }
       from = end;

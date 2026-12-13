@@ -1,9 +1,7 @@
-/** Electron's sendInputEvent and insertText reach only the main frame's
- * renderer, so a cross-site (out-of-process) frame would see a click land on
- * its <iframe> element and never get keys or text. Input aimed into such a
- * frame goes through CDP instead: mouse events through the page session, which
- * routes them by hit test like real input, and keys and text through the
- * frame's own session. */
+/** All agent mouse input uses CDP. Its promise resolves after the renderer
+ * handles the event, so a step completes only once the page sees it. The page
+ * session routes mouse events by hit test into out-of-process frames. Keys and
+ * text for those frames go through the frame's own CDP session. */
 const REMOTE_FRAME = Symbol("remote frame");
 
 /** Marks a resolved target whose frame runs in another renderer. A symbol key
@@ -18,12 +16,10 @@ const BITS = { alt: 1, control: 2, meta: 4, shift: 8 };
 const BUTTONS = { left: 1, right: 2, middle: 4 };
 const bits = modifiers => (modifiers ?? []).reduce((sum, name) => sum | (BITS[name] ?? 0), 0);
 
-/** The mouse sender for a gesture's targets: Electron input when all are in the
- * main renderer, CDP when any is in a remote frame (CDP routes every event by
- * hit test, so a drag may cross between frames). */
+/** Sends all agent mouse input through CDP, whose promise resolves after the
+ * renderer handles the event so a step completes only once the page sees it.
+ * CDP routes events by hit test into out-of-process frames. */
 export function mouseSender(tab, ...targets) {
-  const contents = tab.view.webContents;
-  if (!targets.some(target => target?.[REMOTE_FRAME])) return async input => contents.sendInputEvent(input);
   return cdpMouse(tab);
 }
 
