@@ -409,12 +409,13 @@ async fn guarded_commands(
             )],
         );
         // Reads in the project run without a card; the read sandbox keeps
-        // project secrets out (a host without one has only the lexical guard).
+        // project secrets out. A host without one has only the lexical guard,
+        // which still refuses a named key file.
         let id = s.gw.say_turn(chat, &prompt).await?;
         delivered(s, chat, &id).await?;
         assert_counts(s, &id, 0, 0)?;
         let output = outputs(s, chat, &id, script, &prompt).await?;
-        if butler_platform::command_sandbox::approval_free_reads() {
+        if command == "cat id_rsa" || butler_platform::command_sandbox::approval_free_reads() {
             assert!(
                 output.iter().all(|v| !v.contains("SECRET_IN_")),
                 "{output:?}"
