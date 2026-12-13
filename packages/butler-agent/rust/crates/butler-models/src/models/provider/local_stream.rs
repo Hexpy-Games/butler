@@ -81,7 +81,6 @@ pub(super) struct StreamWatch<'a> {
     inner: Option<&'a dyn ProviderStreamObserver>,
     streamed: AtomicBool,
     tools_observed: AtomicBool,
-    summary: bool,
     round_id: Option<&'a str>,
 }
 
@@ -91,13 +90,11 @@ impl<'a> StreamWatch<'a> {
             inner,
             streamed: AtomicBool::new(false),
             tools_observed: AtomicBool::new(false),
-            summary: false,
             round_id: None,
         }
     }
 
-    pub(super) fn with_summary(mut self, summary: bool, round_id: Option<&'a str>) -> Self {
-        self.summary = summary;
+    pub(super) fn with_round(mut self, round_id: Option<&'a str>) -> Self {
         self.round_id = round_id;
         self
     }
@@ -169,9 +166,6 @@ impl ProviderStreamObserver for StreamWatch<'_> {
         if let Some(inner) = self.inner {
             if event["type"] == "reasoning_delta" {
                 let mut event = event.clone();
-                if !self.summary {
-                    event["display"] = "internal".into();
-                }
                 event["roundId"] = self.round_id.into();
                 inner.event(&event);
             } else {

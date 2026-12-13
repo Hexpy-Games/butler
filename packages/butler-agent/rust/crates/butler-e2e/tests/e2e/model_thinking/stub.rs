@@ -66,7 +66,7 @@ fn frames(stub: &Stub, first_index: u64, second_index: u64) -> (String, String, 
                 summary_part(kind, second_index, b.trim_end()),
                 frame(&json!({"type":"response.output_text.delta","delta":"Done."}))
                     + &frame(
-                        &json!({"type":"response.completed","response":{"id":"resp_done","model":"gpt-5.5","status":"completed","output":[{"type":"reasoning","summary":if stub.raw { json!([]) } else { json!([
+                        &json!({"type":"response.completed","response":{"id":"resp_done","model":"gpt-5.5","status":"completed","output":[{"type":"reasoning","content":if stub.raw { json!([{"type":"reasoning_text","text":format!("{}\n\n{}", a.trim_end(), b.trim_end())}]) } else { json!([]) },"summary":if stub.raw { json!([]) } else { json!([
                             {"type":"summary_text","text":"unfinished\n- **A** [link](https://example.org)\npartial"},
                             {"type":"summary_text","text":format!("**{}**", "😀".repeat(80))},
                             {"type":"summary_text","text":format!("{}\nExtra body.\n", a.trim_end())},
