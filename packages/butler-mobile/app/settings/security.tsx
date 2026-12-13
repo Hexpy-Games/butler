@@ -6,8 +6,7 @@ import { ListGroup, ListGroupItem, Button, IconButton, icons, ListRow, Sheet, Te
 import { useAppLocale, useMobileCopy } from "@/i18n";
 import { LoadState, SettingsScreen } from "@/settings/layout";
 import { SelectRow } from "@/settings/rows";
-import { groupGrants, type GrantedRow } from "@/settings/grantRows";
-import type { AuthorityPermissionsView, GrantKind } from "@/settings/types";
+import { groupGrants, type AuthorityPermissionsView, type GrantKind, type GrantedRow } from "../../../butler-protocol/src/index.ts";
 
 function useGrants() {
   const { client, reconcile, subscribe } = useConversation();

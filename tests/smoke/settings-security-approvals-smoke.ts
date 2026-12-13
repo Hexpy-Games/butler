@@ -9,7 +9,7 @@ import { launchSmokeBrowser } from "../support/smoke-browser.ts";
 import { createNativeAppServer } from "../support/native-app-server.ts";
 import { seedApprovalFixture } from "../support/authority-grant-fixture.ts";
 import { appCopy, setAppCopyLanguage } from "../../packages/butler-app/client/ui/src/app/copy.ts";
-import type { GrantRecord } from "../../packages/butler-app/client/ui/src/components/settings/grantRows.ts";
+import type { GrantRecord } from "../../packages/butler-protocol/src/permission-grants.ts";
 
 const before = process.env.BUTLER_APPROVALS_BEFORE === "1";
 const output = resolve(process.env.BUTLER_SMOKE_SCREENSHOTS ?? `.tmp/security-approvals/${before ? "before" : "after"}`);

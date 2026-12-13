@@ -4,7 +4,7 @@ import { appCopy, useAppLocale } from "@/app/copy.ts";
 import { CardList, EmptyLine, Input, Inline, NativeSelect, NativeSelectOption, Stack } from "@/butler-ds";
 import { GrantRow } from "./GrantRow";
 import { useGrants } from "./useGrants";
-import type { GrantKind } from "./grantRows";
+import type { GrantKind } from "../../../../../../butler-protocol/src/permission-grants.ts";
 
 const SEARCH_AFTER = 8;
 export function GrantsSection({ grants }: { grants: ReturnType<typeof useGrants> }) {

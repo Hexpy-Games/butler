@@ -19,6 +19,7 @@ pub(in crate::btcc::authority) fn assert_approval_summaries() {
     assert_sign_in_wait_summary();
     assert_wait_for_user_summary();
     assert_tainted_call_input_is_exact();
+    assert_dialog_operation();
     let edits = json!({"edits": [
         {"path": "/Users/someone/work/garden/a.txt"}, {"path": "b.txt"}, {"path": "./a.txt"},
         {"path": "notes/../c.txt"}, {"path": "/etc/passwd"}]});
@@ -266,6 +267,31 @@ fn assert_wait_for_user_summary() {
         assert!(!operation["targets"].to_string().contains("private-tab-id"));
         let stored = summary("browser_wait_for_user", "private-tab-id", &input);
         assert_eq!(stored["targets"][0]["path"], "private-tab-id");
+    }
+}
+
+/// A page dialog's card names the dialog decision, whichever browser call met it.
+fn assert_dialog_operation() {
+    let input = json!({"tab":"tab-1","dialog":{"id":"d-1","type":"confirm","message":"Delete?"},
+        "mode":"signed_out","always_confirm":true});
+    for capability in [
+        "browser_open",
+        "browser_observe",
+        "browser_close",
+        "browser_act",
+        "browser_screenshot",
+        "image_collect",
+    ] {
+        let operation = serde_json::to_value(super::operation::exact_operation(ApprovalFacts {
+            capability,
+            target: "example.test",
+            input: &input,
+            workspace: WORKSPACE,
+        }))
+        .unwrap();
+        assert_eq!(operation["tool"], "browser_dialog", "{capability}");
+        assert_eq!(operation["access"], "change", "{capability}");
+        assert_eq!(operation["allow_conversation"], false, "{capability}");
     }
 }
 

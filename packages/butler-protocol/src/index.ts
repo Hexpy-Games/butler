@@ -9,6 +9,7 @@ export * from "./canon-queue-contracts.ts";
 export * from "./dashboard-space-contracts.ts";
 export * from "./message-session-contracts.ts";
 export * from "./pending-asks-contracts.ts";
+export * from "./permission-grants.ts";
 export * from "./task-graph-contracts.ts";
 export type * from "./conversation-contracts.ts";
 export type * from "./usage-contracts.ts";

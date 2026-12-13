@@ -78,10 +78,10 @@ pub(in crate::btcc::authority) fn exact_operation(facts: ApprovalFacts<'_>) -> A
     if let Some(operation) = signed_in_operation(&facts).or_else(|| pay_operation(&facts)) {
         return operation;
     }
-    if matches!(facts.capability, "browser_act" | "browser_open")
-        || matches!(facts.capability, "browser_close" | "browser_observe")
-            && facts.input.get("dialog").is_some()
-    {
+    // A page dialog met by any browser-tool call is one dialog card (input built by Butler, `browser/dialog.rs`).
+    let page_dialog = facts.input.get("dialog").is_some()
+        && (facts.capability.starts_with("browser_") || facts.capability == "image_collect");
+    if matches!(facts.capability, "browser_act" | "browser_open") || page_dialog {
         return browser_operation(facts);
     }
     if facts.capability == "browser_wait_for_user" {
@@ -219,9 +219,15 @@ fn browser_operation(facts: ApprovalFacts<'_>) -> ApprovalOperation {
             ));
         }
     }
+    let answers_dialog = facts.input.get("dialog").is_some();
     ApprovalOperation {
-        tool: facts.capability.into(),
-        access: if facts.capability == "browser_open" {
+        tool: if answers_dialog {
+            "browser_dialog"
+        } else {
+            facts.capability
+        }
+        .into(),
+        access: if facts.capability == "browser_open" && !answers_dialog {
             "read_only"
         } else {
             "change"
