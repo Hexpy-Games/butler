@@ -27,7 +27,7 @@ fn allowed_folder_writes_and_carveouts() -> Result<(), HarnessError> {
     for (path, succeeds) in [
         ("'new.txt'".to_owned(), true),
         ("'.env'".to_owned(), false),
-        ("'.git/config'".to_owned(), false),
+        ("'.git/config'".to_owned(), true),
         (quote(&outside_file), false),
     ] {
         let script = format!("$ErrorActionPreference='Stop'; [IO.File]::WriteAllText({path},'x')");
@@ -59,7 +59,7 @@ fn allowed_folder_writes_and_carveouts() -> Result<(), HarnessError> {
     }
     assert!(f.root.join("new.txt").is_file());
     assert_eq!(std::fs::read_to_string(env_file)?, "protected-marker");
-    assert_eq!(std::fs::read_to_string(git_config)?, "protected-marker");
+    assert_eq!(std::fs::read_to_string(git_config)?, "x");
     assert!(!outside_file.exists());
     f.finish();
     Ok(())

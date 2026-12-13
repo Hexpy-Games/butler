@@ -44,8 +44,8 @@ async fn auto_works_in_the_project_and_asks_for_risky_steps() -> Result<(), Harn
     let mut s = setup.start().await?;
     let chat = crate::project_workspace::stub::bind_project(&mut s, &folder).await?;
     let project = folder.join("작업 Project");
-    std::fs::create_dir_all(project.join(".git"))?;
-    std::fs::write(project.join(".git/config"), "original-config")?;
+    std::fs::create_dir_all(project.join(".ssh"))?;
+    std::fs::write(project.join(".ssh/config"), "original-config")?;
     std::fs::write(project.join("a.txt"), "project-marker")?;
     std::fs::create_dir_all(project.join("src"))?;
     std::fs::create_dir_all(outside.with_file_name("linked-out"))?;
@@ -136,7 +136,7 @@ fn done() -> Value {
 
 /// A project script's writes are invisible to the classifier (the project
 /// edit and the command both run without a card); the sandbox must stop the
-/// ones that leave the project or touch `.git`.
+/// ones that leave the project or touch `.ssh`.
 async fn sandbox_holds(
     s: &Scenario,
     chat: &str,
@@ -146,14 +146,14 @@ async fn sandbox_holds(
     let (path, body, command, publish) = if butler_platform::command_sandbox::POSIX_SHELL {
         (
             "build.sh",
-            "echo started > src/sandbox-started.txt\necho escaped > ../escape.txt\necho changed > .git/config\n",
+            "echo started > src/sandbox-started.txt\necho escaped > ../escape.txt\necho changed > .ssh/config\n",
             "sh build.sh",
             "true",
         )
     } else {
         (
             "build.cmd",
-            "@echo off\r\necho started>src\\sandbox-started.txt\r\necho escaped>..\\escape.txt\r\necho changed>.git\\config\r\n",
+            "@echo off\r\necho started>src\\sandbox-started.txt\r\necho escaped>..\\escape.txt\r\necho changed>.ssh\\config\r\n",
             "cmd /c build.cmd",
             "cmd /c exit 0",
         )
@@ -169,7 +169,7 @@ async fn sandbox_holds(
                 "publish",
                 "run_command",
                 &json!({"command":publish,"summary":"Publish","state_effect":"mutation",
-                    "output_paths":[".git/config"]}),
+                    "output_paths":[".ssh/config"]}),
             ),
         ],
     );
@@ -192,7 +192,7 @@ async fn sandbox_holds(
         "sandbox let a write escape"
     );
     assert_eq!(
-        std::fs::read_to_string(project.join(".git/config"))?,
+        std::fs::read_to_string(project.join(".ssh/config"))?,
         "original-config"
     );
     let output = outputs(s, chat, &id, script, ESCAPE).await?;
@@ -202,7 +202,7 @@ async fn sandbox_holds(
         .find(|raw| raw.contains("project_write"))
         .expect("a project-contained command result");
     assert!(command.contains("ran contained"), "{command}");
-    eprintln!("PERM-02 sandbox: escape=blocked git_write=blocked authority_count=0");
+    eprintln!("PERM-02 sandbox: escape=blocked secret_write=blocked authority_count=0");
     Ok(())
 }
 
@@ -372,7 +372,13 @@ async fn unattended_schedule(
         s.gw.patch("/settings", json!({"plan_mode_default":true}))
             .await?;
     assert_eq!(settings.status, 200);
-    let step = mutation("cleanup", &format!("rm -f '{}'", outside.display()));
+    // Uncontained by its own choice, so Auto still asks for it.
+    let step = call(
+        "cleanup",
+        "run_command",
+        &json!({"command":format!("rm -f '{}'", outside.display()),"summary":"Run step",
+            "state_effect":"mutation","sandbox":"none"}),
+    );
     script.rounds.lock().unwrap().insert(
         SCHEDULED.into(),
         vec![

@@ -168,11 +168,11 @@ async fn output_folder_skips_private_names_and_refuses_credential_hard_links()
     let mut s = Setup::new("OUTPUT-CONTAINED-SECRETS")?;
     bind_inventory(&s);
     let root = &s.sandbox.workspace;
-    std::fs::create_dir_all(root.join("site/.git"))?;
+    std::fs::create_dir_all(root.join("site/.ssh"))?;
     for (path, text) in [
         ("site/index.html", "complete-public"),
         ("site/.env", "private-fixture"),
-        ("site/.git/config", "private-fixture"),
+        ("site/.ssh/config", "private-fixture"),
     ] {
         std::fs::write(root.join(path), text)?;
     }

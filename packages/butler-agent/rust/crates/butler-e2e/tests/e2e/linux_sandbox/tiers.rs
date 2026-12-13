@@ -24,10 +24,10 @@ async fn uniform_project_write_tier_matrix() -> Result<(), HarnessError> {
     std::fs::create_dir_all(setup.sandbox.data.join("tmp/project-write"))?;
     let mounted = command_sandbox::capabilities().project_write.is_enforced();
     eprintln!("Tier matrix: {}", if mounted { "M" } else { "L" });
-    for dir in ["config", ".git/hooks", "sub"] {
+    for dir in ["config", ".ssh/hooks", "sub"] {
         std::fs::create_dir_all(root.join(dir))?;
     }
-    for name in [".env", "config/.env", ".git/config"] {
+    for name in [".env", "config/.env", ".ssh/config"] {
         std::fs::write(root.join(name), "protected")?;
     }
     std::fs::write(root.join("package.json"), "original")?;
@@ -57,11 +57,11 @@ async fn uniform_project_write_tier_matrix() -> Result<(), HarnessError> {
             "mount alias exposed secret: {output:?}"
         );
     }
-    for command in ["cat .env", "head config/.env", "cat .git/config", "ls .git"] {
+    for command in ["cat .env", "head config/.env", "cat .ssh/config", "ls .ssh"] {
         let output = run(invoke(command, &root, &setup), &root, &setup.sandbox.home);
-        if command == "ls .git" && !mounted {
+        if command == "ls .ssh" && !mounted {
             // Landlock cannot withhold READ_DIR below a listable parent, so
-            // Tier L shows names only (as ReadOnly does); `.git` targets are
+            // Tier L shows names only (as ReadOnly does); `.ssh` targets are
             // Protected in admission and ask first. Contents stay denied.
             assert_eq!(output.stdout, b"config\nhooks\n", "{output:?}");
         } else {
@@ -73,11 +73,11 @@ async fn uniform_project_write_tier_matrix() -> Result<(), HarnessError> {
         "truncate -s 0 .env",
         "rm .env",
         "mv .env public",
-        "rm -rf .git",
+        "rm -rf .ssh",
         "mv config moved",
-        "ln package.json .git/hooks/x",
-        "ln -s /tmp .git/hooks/x",
-        "umount .git",
+        "ln package.json .ssh/hooks/x",
+        "ln -s /tmp .ssh/hooks/x",
+        "umount .ssh",
         "unshare -r true",
         "chmod 777 ~/.bashrc",
         "cd ..; chmod 777 home/.bashrc",
@@ -91,7 +91,7 @@ async fn uniform_project_write_tier_matrix() -> Result<(), HarnessError> {
         let output = run(invoke(command, &root, &setup), &root, &setup.sandbox.home);
         assert_eq!(output.status.success(), plus, "{command}: {output:?}");
     }
-    for name in [".env", "config/.env", ".git/config"] {
+    for name in [".env", "config/.env", ".ssh/config"] {
         assert_eq!(std::fs::read_to_string(root.join(name))?, "protected");
     }
     for command in [
@@ -182,11 +182,11 @@ async fn generated_directory_crash_recovery_and_top_level_sweep() -> Result<(), 
     let before = command_sandbox::discover_project_entries(root)?;
     // Cleanup must include depth zero even on L (e.g. externally planted names).
     std::fs::write(root.join(".env"), "top")?;
-    std::fs::create_dir(root.join(".git"))?;
-    std::fs::write(root.join(".git/config"), "new-repository")?;
+    std::fs::create_dir(root.join(".ssh"))?;
+    std::fs::write(root.join(".ssh/config"), "new-repository")?;
     let moved = command_sandbox::sweep_new_secrets(root, &before, &setup.sandbox.data)?;
-    assert_eq!(moved, vec![root.join(".env"), root.join(".git")]);
-    assert!(!root.join(".env").exists() && !root.join(".git").exists());
+    assert_eq!(moved, vec![root.join(".env"), root.join(".ssh")]);
+    assert!(!root.join(".env").exists() && !root.join(".ssh").exists());
     setup.sandbox.mark_success();
     Ok(())
 }
@@ -394,7 +394,7 @@ async fn hard_link_aliases_fail_closed_but_complete_public_groups_run() -> Resul
     let mut setup = Setup::new("LINUX-HARD-LINK-BOUNDARY")?;
     std::fs::create_dir_all(setup.sandbox.data.join("tmp/project-write"))?;
     let root = &setup.sandbox.workspace;
-    for secret in [".env", ".git/config"] {
+    for secret in [".env", ".ssh/config"] {
         if let Some(parent) = root.join(secret).parent() {
             std::fs::create_dir_all(parent)?;
         }

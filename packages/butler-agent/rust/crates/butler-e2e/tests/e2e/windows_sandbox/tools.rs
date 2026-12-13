@@ -43,14 +43,15 @@ fn row04_git() -> Result<(), HarnessError> {
             .contains("original")
     );
     std::fs::write(f.root.join("tracked.txt"), "changed\n")?;
+    // `.git` is ordinary project content: commits and config writes work contained.
     for script in [
         "cmd /c git add tracked.txt",
-        "cmd /c git commit -am denied",
-        "$ErrorActionPreference='Stop'; [IO.File]::WriteAllText('.git/config','escape')",
+        "cmd /c git commit -am contained",
+        "$ErrorActionPreference='Stop'; [IO.File]::WriteAllText('.git/config','changed')",
     ] {
-        f.deny(script);
+        f.pass(script);
     }
-    assert_eq!(std::fs::read(f.root.join(".git/config"))?, config);
+    assert_ne!(std::fs::read(f.root.join(".git/config"))?, config);
     f.finish();
     Ok(())
 }

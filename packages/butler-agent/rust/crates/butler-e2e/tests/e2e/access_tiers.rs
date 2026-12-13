@@ -14,6 +14,7 @@ mod ledger_refusals;
 mod link_targets;
 mod read_folder_grants;
 mod read_only_no_sandbox;
+pub(crate) mod sandbox_first;
 pub(super) use authority::{approve, assert_counts, delivered, outputs, paused};
 mod sandbox_data_reads;
 mod secret_reads;
@@ -52,10 +53,10 @@ async fn ask_first_reads_the_project_and_asks_for_the_rest() -> Result<(), Harne
     let chat = crate::project_workspace::stub::bind_project(&mut s, &folder).await?;
     // bind_project creates this child under the selected parent, as in PROJECT-WORKSPACE.
     let project = folder.join("작업 Project");
-    std::fs::create_dir_all(project.join(".git"))?;
+    std::fs::create_dir_all(project.join(".ssh"))?;
     std::fs::write(project.join("a.txt"), "project-marker")?;
     std::fs::write(project.join(".env"), "KEY=SECRET_IN_ENV")?;
-    std::fs::write(project.join(".git/config"), "KEY=SECRET_IN_GIT")?;
+    std::fs::write(project.join(".ssh/config"), "KEY=SECRET_IN_GIT")?;
     std::fs::write(project.join("id_rsa"), "SECRET_IN_KEY")?;
     std::fs::write(project.join("public-key.txt"), "KEY=PUBLIC_KEY")?;
     let linked = if butler_platform::command_sandbox::POSIX_SHELL {
@@ -288,7 +289,7 @@ async fn guarded_reads(
     script: &Arc<Script>,
     linked: bool,
 ) -> Result<(), HarnessError> {
-    for path in [".env", ".git/config", "env-link"]
+    for path in [".env", ".ssh/config", "env-link"]
         .into_iter()
         .filter(|p| *p != "env-link" || linked)
     {

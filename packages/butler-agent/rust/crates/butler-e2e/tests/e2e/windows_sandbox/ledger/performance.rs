@@ -83,8 +83,8 @@ fn performance(dirs: usize, name: &str) -> Result<(), HarnessError> {
     let outside = f.setup.sandbox.home.join("outside-alias");
     fs::hard_link(f.root.join("d0000/f00"), &outside)?;
     fs::hard_link(f.root.join("d0000/f01"), f.root.join(".env"))?;
-    fs::create_dir(f.root.join(".git"))?;
-    fs::hard_link(f.root.join("d0000/f02"), f.root.join(".git/x"))?;
+    fs::create_dir(f.root.join(".ssh"))?;
+    fs::hard_link(f.root.join("d0000/f02"), f.root.join(".ssh/x"))?;
     for index in 0..5_000 {
         fs::write(f.root.join(format!("delta{index}")), b"complete")?;
     }
@@ -94,7 +94,7 @@ fn performance(dirs: usize, name: &str) -> Result<(), HarnessError> {
     let aliases: BTreeSet<_> = Ledger::aliases(&f.root)?.into_iter().flatten().collect();
     assert_eq!(
         aliases,
-        BTreeSet::from([f.root.join(".env"), f.root.join(".git/x")])
+        BTreeSet::from([f.root.join(".env"), f.root.join(".ssh/x")])
     );
     let start = Instant::now();
     Ledger::age(&f.root)?;
@@ -111,10 +111,10 @@ fn performance(dirs: usize, name: &str) -> Result<(), HarnessError> {
         BTreeSet::from([
             BTreeSet::from([f.root.join("d0000/f00")]),
             BTreeSet::from([f.root.join("d0000/f01"), f.root.join(".env")]),
-            BTreeSet::from([f.root.join("d0000/f02"), f.root.join(".git/x")]),
+            BTreeSet::from([f.root.join("d0000/f02"), f.root.join(".ssh/x")]),
         ])
     );
-    for alias in [outside, f.root.join(".env"), f.root.join(".git/x")] {
+    for alias in [outside, f.root.join(".env"), f.root.join(".ssh/x")] {
         fs::remove_file(alias)?;
     }
     admit(&f)?;

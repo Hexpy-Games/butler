@@ -283,7 +283,8 @@ async fn allowed_folder_is_in_scope() -> Result<(), HarnessError> {
         .lock()
         .unwrap()
         .insert(prompt.into(), vec![allowed_read]);
-    // An outside read asks only where a read folder needs a grant (macOS sockets).
+    // Without a read sandbox, macOS asks (a read folder grant opens its
+    // sockets); Linux and Windows run it uncontained without a card.
     if command_sandbox::socket_folders_grantable() {
         paused(&s, chat, prompt).await?;
     } else {

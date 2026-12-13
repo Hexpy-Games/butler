@@ -126,7 +126,7 @@ fn admission_phase_profile() -> Result<(), HarnessError> {
                 .unwrap()
                 .contains("echo complete")
         );
-        assert_eq!(policy["request"]["network"]["egress"]["default"], "deny");
+        assert_eq!(policy["request"]["network"]["egress"]["default"], "allow");
         assert_eq!(
             policy["request"]["filesystem"]["readwritePaths"]
                 .as_array()

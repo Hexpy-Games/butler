@@ -71,7 +71,7 @@ fn cmd_grant_boundaries() -> Result<(), HarnessError> {
     );
     let mut f = Fixture::new("WIN-CMD-GRANTS")?;
     // An admitted tool search directory may contain the writable project.
-    // Its inherited read grant must not erase the more specific .git rules.
+    // Its inherited read grant must not erase the project's write grant (.git included).
     let search = f.root.parent().unwrap();
     f.env.insert(
         "PATH".into(),
@@ -85,8 +85,8 @@ fn cmd_grant_boundaries() -> Result<(), HarnessError> {
     let output = f.pass(r"cmd /c type .git\config & type sub\.git\config");
     assert_eq!(output.stdout, b"complete\r\ncomplete\r\n");
     for name in [r".git\config", r"sub\.git\config"] {
-        f.deny(&format!("cmd /c echo changed>{name}"));
-        assert_eq!(std::fs::read(f.root.join(name))?, b"complete\r\n");
+        f.pass(&format!("cmd /c echo changed>{name}"));
+        assert_eq!(std::fs::read(f.root.join(name))?, b"changed\r\n");
     }
     f.deny("cmd /c type .env");
     let output = f.pass("cmd /c (echo complete)>made.txt & type made.txt");

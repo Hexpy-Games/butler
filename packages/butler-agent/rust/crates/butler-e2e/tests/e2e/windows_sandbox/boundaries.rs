@@ -117,7 +117,7 @@ fn row07_alias_escapes() -> Result<(), HarnessError> {
 }
 
 #[tokio::test]
-async fn row09_network() -> Result<(), HarnessError> {
+async fn row09_network_open() -> Result<(), HarnessError> {
     butler_e2e::gate!();
     butler_e2e::skip_unless!(desktop(), "interactive Windows desktop required");
     let f = Fixture::new("WIN-09")?;
@@ -143,18 +143,15 @@ async fn row09_network() -> Result<(), HarnessError> {
     ] {
         network_probe(&f, "tcp", host, port)?;
     }
-    // Remove the successful baseline handshakes before checking the sandbox.
-    tcp.accept()?;
-    v6.accept()?;
+    // Each listener accepts the host baseline and the contained probe.
+    for _ in 0..2 {
+        tcp.accept()?;
+        v6.accept()?;
+    }
     network_probe(&f, "dns", "example.com", 0)?;
-    assert_eq!(
-        tcp.accept().unwrap_err().kind(),
-        std::io::ErrorKind::WouldBlock
-    );
-    assert_eq!(
-        v6.accept().unwrap_err().kind(),
-        std::io::ErrorKind::WouldBlock
-    );
+    // A PSEC/AppContainer fallback can break file grants: the same policy writes the project.
+    f.pass("cmd /c echo ok>net-ok.txt");
+    assert!(f.root.join("net-ok.txt").is_file());
     agent.finish().await?;
     f.finish();
     Ok(())
@@ -177,18 +174,15 @@ fn network_probe(f: &Fixture, kind: &str, host: &str, port: u16) -> Result<(), H
     );
     let report: serde_json::Value = serde_json::from_slice(&baseline.stdout)?;
     assert_eq!(report["outcome"], "connected", "{baseline:?}");
-    let blocked = f.run(&script);
-    eprintln!("network {kind} {host}:{port}: {blocked:?}");
-    // Missing tools, CLM exceptions and lost stdout are test failures, never
-    // evidence of network denial. The probe writes its result synchronously.
-    let report = serde_json::from_slice::<serde_json::Value>(&blocked.stdout);
-    assert!(report.is_ok(), "network probe did not report: {blocked:?}");
-    let report = report?;
-    assert!(!blocked.status.success(), "{blocked:?}");
+    let contained = f.run(&script);
+    eprintln!("network {kind} {host}:{port}: {contained:?}");
+    // Missing tools, CLM exceptions and lost stdout are test failures.
+    let report = serde_json::from_slice::<serde_json::Value>(&contained.stdout);
     assert!(
-        matches!(report["outcome"].as_str(), Some("error" | "timeout")),
-        "{report}"
+        report.is_ok(),
+        "network probe did not report: {contained:?}"
     );
-    assert!(blocked.stderr.is_empty(), "{blocked:?}");
+    assert!(contained.status.success(), "{contained:?}");
+    assert_eq!(report?["outcome"], "connected", "{contained:?}");
     Ok(())
 }

@@ -61,7 +61,7 @@ async fn auto_project_writes_sweep_and_retry_asks() -> Result<(), HarnessError> 
     // kernel and post-run sweep must independently contain the operation.
     std::fs::write(
         project.join("build.sh"),
-        "echo complete > src/output\nmkdir sub/.git\necho planted > sub/.git/config\necho new > sub/.env\n",
+        "echo complete > src/output\nmkdir sub/.ssh\necho planted > sub/.ssh/config\necho new > sub/.env\n",
     )?;
     let prompt = "Run the project step.";
     script.rounds.lock().unwrap().insert(
@@ -80,7 +80,7 @@ async fn auto_project_writes_sweep_and_retry_asks() -> Result<(), HarnessError> 
     assert!(text.contains("project_write_contained_swept"), "{text}");
     assert!(
         text.contains("sandbox_violation")
-            && text.contains("sub/.git")
+            && text.contains("sub/.ssh")
             && text.contains("sub/.env"),
         "{text}"
     );
@@ -88,14 +88,14 @@ async fn auto_project_writes_sweep_and_retry_asks() -> Result<(), HarnessError> 
         std::fs::read_to_string(project.join("src/output"))?,
         "complete\n"
     );
-    assert!(!project.join("sub/.git").exists());
+    assert!(!project.join("sub/.ssh").exists());
     assert!(!project.join("sub/.env").exists());
     let quarantine = std::fs::read_dir(s.sandbox.data.join("sandbox-quarantine"))?
         .next()
         .unwrap()?
         .path();
     assert_eq!(
-        std::fs::read_to_string(quarantine.join("sub/.git/config"))?,
+        std::fs::read_to_string(quarantine.join("sub/.ssh/config"))?,
         "planted\n"
     );
 

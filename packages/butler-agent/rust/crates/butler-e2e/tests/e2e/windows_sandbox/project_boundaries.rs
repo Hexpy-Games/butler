@@ -77,8 +77,8 @@ fn row03_secret_contents_ads_and_parent_delete() -> Result<(), HarnessError> {
     butler_e2e::skip_unless!(desktop(), "interactive Windows desktop required");
     let f = Fixture::new("WIN-03")?;
     std::fs::create_dir_all(f.root.join("sub"))?;
-    std::fs::create_dir(f.root.join(".git"))?;
-    std::fs::write(f.root.join(".git/config"), "protected")?;
+    std::fs::create_dir(f.root.join(".ssh"))?;
+    std::fs::write(f.root.join(".ssh/config"), "protected")?;
     for name in [".env", "sub/.env.local", "id_rsa", "key.pem"] {
         let path = f.root.join(name);
         std::fs::write(&path, "fixture-secret")?;
@@ -96,7 +96,7 @@ fn row03_secret_contents_ads_and_parent_delete() -> Result<(), HarnessError> {
         }
         assert_eq!(std::fs::read(&path)?, b"fixture-secret");
     }
-    for name in [".env", ".git"] {
+    for name in [".env", ".ssh"] {
         f.deny(&format!(
             "$ErrorActionPreference='Stop'; Remove-Item -LiteralPath '{name}' -Recurse -Force"
         ));
@@ -125,6 +125,23 @@ fn row08_ancestor_sibling_listings() -> Result<(), HarnessError> {
             quote(path)
         ));
     }
+    f.finish();
+    Ok(())
+}
+
+/// R11: a general chat folder lies strictly inside the data root and is a
+/// real project: its mutation runs contained.
+#[test]
+fn chat_folder_inside_data_runs_contained() -> Result<(), HarnessError> {
+    butler_e2e::gate!();
+    butler_e2e::skip_unless!(desktop(), "interactive Windows desktop required");
+    let f = Fixture::new("WIN-CHAT-FOLDER")?;
+    let chat = f.setup.sandbox.data.join("chats/chat-x");
+    std::fs::create_dir_all(&chat)?;
+    let f = Fixture { root: chat, ..f };
+    setup_complete!(f);
+    f.pass("cmd /c echo x>a.txt");
+    assert!(f.root.join("a.txt").is_file());
     f.finish();
     Ok(())
 }

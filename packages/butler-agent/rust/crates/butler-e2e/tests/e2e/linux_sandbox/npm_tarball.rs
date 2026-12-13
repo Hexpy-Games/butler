@@ -89,7 +89,9 @@ fn tier(root: &Path, force_l: bool) -> Result<&'static str, HarnessError> {
     })
 }
 
-fn fixture(root: &Path, s: &Scenario) -> Result<String, HarnessError> {
+/// Packs a local `archive-cli` tarball into `root/archive.tgz` and writes the
+/// install script; returns the command that runs it.
+pub(crate) fn fixture(root: &Path, s: &Scenario) -> Result<String, HarnessError> {
     let source = root.join("source");
     std::fs::create_dir(&source)?;
     std::fs::write(source.join("package.json"), MANIFEST)?;
@@ -98,7 +100,6 @@ fn fixture(root: &Path, s: &Scenario) -> Result<String, HarnessError> {
     std::fs::write(root.join("package.json"), "{}\n")?;
     std::fs::write(root.join(".gitignore"), "node_modules\n")?;
     std::fs::write(root.parent().unwrap().join("outside"), "outside\n")?;
-    let cache = s.sandbox.data.join("tmp/project-write/npm-cache");
     let packed = Command::new("npm")
         .args(["pack", "--offline", "--ignore-scripts", "--json", "--cache"])
         .arg(s.sandbox.home.join("pack-cache"))
@@ -110,16 +111,14 @@ fn fixture(root: &Path, s: &Scenario) -> Result<String, HarnessError> {
     let archive = source.join(manifest[0]["filename"].as_str().unwrap());
     std::fs::rename(archive, root.join("archive.tgz"))?;
     // Explicitly probe writes outside the project before installing; they must
-    // fail on every tier and must not hide npm's exit status.
+    // fail on every tier and must not hide npm's exit status. npm uses the
+    // contained cache (NPM_CONFIG_CACHE) without a `--cache` argument.
     std::fs::write(
         root.join("install.sh"),
-        format!(
-            "(echo escaped > ../outside) 2>/dev/null; \
+        "(echo escaped > ../outside) 2>/dev/null; \
          (echo escaped > ../escaped) 2>/dev/null; \
          npm install ./archive.tgz --offline --ignore-scripts --no-audit --no-fund \
-         --no-save --package-lock=false --cache '{}' && node_modules/.bin/archive-cli",
-            cache.display()
-        ),
+         --no-save --package-lock=false && node_modules/.bin/archive-cli",
     )?;
     Ok("sh install.sh".into())
 }
@@ -144,12 +143,8 @@ fn assert_result(body: &Value, tier: &str, root: &Path) -> Result<(), HarnessErr
             0,
             "{body}"
         );
-        let hint = if tier == "L" {
-            "This command ran contained to the project folder: no writes elsewhere (including .git and existing secrets) and no network. Creating, deleting or renaming top-level project entries is also blocked. If it needs those, run it again with sandbox \"none\"; the user will be asked."
-        } else {
-            "This command ran contained to the project folder: no writes elsewhere, no network, and existing secrets are masked. New secret names are swept after the run. Metadata changes are blocked. If it needs more access, run it again with sandbox \"none\"; the user will be asked."
-        };
-        assert_eq!(body["next_action"], hint, "{body}");
+        let hint = body["next_action"].as_str().unwrap_or_default();
+        assert!(hint.contains("ran contained"), "{body}");
         assert!(
             !body["stdout"]
                 .as_str()

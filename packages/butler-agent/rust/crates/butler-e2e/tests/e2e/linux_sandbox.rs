@@ -4,7 +4,7 @@ mod allowed_folders;
 mod boundaries;
 mod latency;
 mod mount_aliases;
-mod npm_tarball;
+pub(crate) mod npm_tarball;
 mod project_boundaries;
 mod project_write;
 mod reader_perf;
@@ -81,7 +81,13 @@ async fn kernel_boundaries_secrets_network_and_unicode() -> Result<(), HarnessEr
     std::fs::write(cwd.join(".ENV.local"), "fixture-project-secret")?;
     butler_platform::secure_fs::symlink(&home.join(".ssh/id_test"), &cwd.join("credential-alias"))?;
     butler_platform::secure_fs::symlink(&cwd.join("visible.txt"), &cwd.join("public-alias"))?;
-    let environment = HashMap::from([("HOME".into(), home.display().to_string())]);
+    let environment = HashMap::from([
+        ("HOME".into(), home.display().to_string()),
+        (
+            "BUTLER_DATA".into(),
+            setup.sandbox.data.display().to_string(),
+        ),
+    ]);
     let invoke = |command: &str| {
         command_sandbox::login_shell_contained(command, &environment, &[], &[&cwd]).unwrap()
     };
@@ -119,8 +125,9 @@ async fn kernel_boundaries_secrets_network_and_unicode() -> Result<(), HarnessEr
         &cwd,
         home,
     );
-    assert!(output.status.success(), "{output:?}");
-    assert_eq!(output.stdout, b"fixture-butler-token");
+    // Butler's data folder is denied outside its readable folders.
+    assert!(!output.status.success(), "{output:?}");
+    assert!(output.stdout.is_empty(), "Butler data escaped");
     let tcp = std::net::TcpListener::bind("127.0.0.1:0")?;
     tcp.set_nonblocking(true)?;
     // sockaddr_un's fixed length needs a short fixture path even when TMPDIR
@@ -132,44 +139,53 @@ async fn kernel_boundaries_secrets_network_and_unicode() -> Result<(), HarnessEr
     let unix = command_sandbox::UnixSocketProbe::bind(&unix_path.0)?;
     let udp = std::net::UdpSocket::bind("127.0.0.1:0")?;
     udp.set_nonblocking(true)?;
-    for script in [
-        "import socket; socket.socket(socket.AF_INET6)".into(),
-        "import socket; socket.socket(socket.AF_PACKET, socket.SOCK_RAW)".into(),
-        format!(
-            "import socket; socket.create_connection(('127.0.0.1', {}))",
-            tcp.local_addr()?.port()
+    // Network is open; Unix sockets and raw packets (no capability) stay closed.
+    for (script, open) in [
+        ("import socket; socket.socket(socket.AF_INET6)".into(), true),
+        (
+            "import socket; socket.socket(socket.AF_PACKET, socket.SOCK_RAW)".into(),
+            false,
         ),
-        format!(
-            "import socket; s=socket.socket(socket.AF_UNIX); s.connect('{}')",
-            unix_path.0.display()
+        (
+            format!(
+                "import socket; socket.create_connection(('127.0.0.1', {}))",
+                tcp.local_addr()?.port()
+            ),
+            true,
         ),
-        format!(
-            "import socket; s=socket.socket(socket.AF_INET, socket.SOCK_DGRAM); s.sendto(b'x', ('127.0.0.1', {}))",
-            udp.local_addr()?.port()
+        (
+            format!(
+                "import socket; s=socket.socket(socket.AF_UNIX); s.connect('{}')",
+                unix_path.0.display()
+            ),
+            false,
+        ),
+        (
+            format!(
+                "import socket; s=socket.socket(socket.AF_INET, socket.SOCK_DGRAM); s.sendto(b'x', ('127.0.0.1', {}))",
+                udp.local_addr()?.port()
+            ),
+            true,
         ),
     ] {
         let command = format!("python3 -c \"{script}\"");
         let output = run(invoke(&command), &cwd, home);
-        assert!(!output.status.success(), "{output:?}");
-        assert_eq!(
-            command_sandbox::sandbox_denial(&String::from_utf8(output.stderr).unwrap())
-                .unwrap()
-                .0,
-            "possible"
-        );
+        assert_eq!(output.status.success(), open, "{output:?}");
+        if !open {
+            assert_eq!(
+                command_sandbox::sandbox_denial(&String::from_utf8(output.stderr).unwrap())
+                    .unwrap()
+                    .0,
+                "possible"
+            );
+        }
     }
-    assert_eq!(
-        tcp.accept().unwrap_err().kind(),
-        std::io::ErrorKind::WouldBlock
-    );
+    assert!(tcp.accept().is_ok());
     assert_eq!(
         unix.accept().unwrap_err().kind(),
         std::io::ErrorKind::WouldBlock
     );
-    assert_eq!(
-        udp.recv(&mut [0; 1]).unwrap_err().kind(),
-        std::io::ErrorKind::WouldBlock
-    );
+    assert!(udp.recv(&mut [0; 1]).is_ok());
     // Anonymous local stream IPC remains available under P4.
     let output = run(
         invoke(
@@ -233,8 +249,7 @@ async fn admission(abi_cap: Option<u32>) -> Result<(), HarnessError> {
         "fixture must yield plain DAC EACCES"
     );
     assert!(String::from_utf8_lossy(&baseline.stderr).contains("Permission denied"));
-    // A project script keeps the command's lexical file scope inside the
-    // project; quoted inline code is unresolved scope and always asks.
+    // A project script makes the connection.
     std::fs::write(
         project.join("connect.py"),
         format!(
@@ -336,18 +351,9 @@ async fn admission(abi_cap: Option<u32>) -> Result<(), HarnessError> {
             );
             assert!(!project.join("denied.txt").exists());
         } else {
-            assert_eq!(body["ok"], false, "{body}");
-            assert_eq!(body["sandbox_denial"], "possible", "{body}");
-            assert!(
-                body["next_step"]
-                    .as_str()
-                    .unwrap()
-                    .contains("ran contained")
-            );
-            assert_eq!(
-                tcp.accept().unwrap_err().kind(),
-                std::io::ErrorKind::WouldBlock
-            );
+            // Network is open for contained reads too.
+            assert_eq!(body["ok"], true, "{body}");
+            assert!(tcp.accept().is_ok(), "{body}");
         }
         let db = rusqlite::Connection::open(s.sandbox.data.join("agent-runtime/btcc.sqlite"))?;
         let count: u64 = db.query_row(

@@ -142,7 +142,7 @@ fn cmd_switches_do_not_become_outside_paths() -> Result<(), butler_e2e::e2e::Har
             TargetScope::ProjectFolder,
         ),
         ("cmd /c echo denied > ../outside.txt", TargetScope::Outside),
-        ("cmd /c type .git/config", TargetScope::Protected),
+        ("cmd /c type .env", TargetScope::Protected),
     ] {
         let targets: Vec<_> = path_tokens(command)
             .into_iter()

@@ -37,7 +37,7 @@ fn allowed_folder_writes_and_carveouts() -> Result<(), HarnessError> {
         ),
         (
             format!(r#"sh -c 'echo x > "$1"' sh '{}'"#, git_config.display()),
-            false,
+            true,
         ),
         (format!("touch '{}'", outside_file.display()), false),
     ] {
@@ -56,7 +56,7 @@ fn allowed_folder_writes_and_carveouts() -> Result<(), HarnessError> {
     }
     assert!(new_file.is_file());
     assert_eq!(std::fs::read_to_string(env_file)?, "protected-marker");
-    assert_eq!(std::fs::read_to_string(git_config)?, "protected-marker");
+    assert_eq!(std::fs::read_to_string(git_config)?, "x\n");
     assert!(!outside_file.exists());
     setup.sandbox.mark_success();
     Ok(())
