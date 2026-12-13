@@ -18,7 +18,8 @@ const subject = () => `globalThis.browserAgentSubject.tabs.get(${JSON.stringify(
 try {
   await app.gateway.api("/settings", { method: "PATCH", body: JSON.stringify({ text_size: "large" }) });
   await app.settings("en", "light", 1440);
-  assert.equal(await app.main<number>(`${app.win}.webContents.getZoomFactor()`), 1.15);
+  const zoom = await app.main<number>(`${app.win}.webContents.getZoomFactor()`);
+  assert.equal(zoom, 1.15);
   await app.main("globalThis.handbackErrors=[];process.on('uncaughtException',e=>globalThis.handbackErrors.push(String(e?.stack??e)))");
   const route = (request: StubModelRequest) => {
     if (!Array.isArray(request.body.tools) || request.body.tools.length === 0) return null;
@@ -65,7 +66,7 @@ try {
     const box=inner.getBoundingClientRect(),area=inner.querySelector('[data-slot=page-card-content]').getBoundingClientRect(),page=inner.querySelector('[data-slot=native-view-frame]').getBoundingClientRect();
     const tol=r*(inner.offsetWidth?box.width/inner.offsetWidth:1),row=inner.querySelector('[data-slot=page-card-band]'),top=row&&row.childElementCount===0?row.getBoundingClientRect().bottom:box.top+border;
     return page.left-area.left<=tol&&area.right-page.right<=tol&&(page.top-top<=tol||area.bottom-page.bottom<=tol)?r:0})()`);
-  assert.ok(Math.abs(radius - expected) < 0.01, `pane radius ${radius} follows the page-card rule (${expected})`);
+  assert.ok(Math.abs(radius - expected * zoom) < 0.01, `pane radius ${radius} follows the page-card rule (${expected} CSS px × ${zoom})`);
   if (expected) assert.ok(!Number.isInteger(radius), "large text gives the pane a fractional radius");
   await app.click("Give back to Butler");
   await waitBrowser(async () => Boolean(observedAfterHandBack) &&
