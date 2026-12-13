@@ -117,6 +117,15 @@ async fn row20_contained_reads_run_without_cards() -> Result<(), HarnessError> {
             &json!({"command":command,"cwd":cwd,"summary":"Read","state_effect":"read_only"}),
         )
     };
+    // Windows reads outside the project are declared; the text is not parsed.
+    let declared = |command: String| {
+        stub::call(
+            "read",
+            "run_command",
+            &json!({"command":command,"cwd":".","summary":"Read","state_effect":"read_only",
+                "folders":[{"path":outside,"access":"read"}]}),
+        )
+    };
     let work_text = work.to_string_lossy().into_owned();
     let outside_text = outside.to_string_lossy().into_owned();
     let card_free = [
@@ -181,10 +190,9 @@ async fn row20_contained_reads_run_without_cards() -> Result<(), HarnessError> {
     let prompt = "Read outside from the project.";
     script.rounds.lock().unwrap().insert(
         prompt.into(),
-        vec![read(
-            format!("Get-Content -LiteralPath '{outside_text}\\o.txt'"),
-            ".".into(),
-        )],
+        vec![declared(format!(
+            "Get-Content -LiteralPath '{outside_text}\\o.txt'"
+        ))],
     );
     let id = access_tiers::paused(&s, &chat, prompt).await?;
     access_tiers::approve(&s, &chat, "allow", Some("always")).await?;
@@ -198,10 +206,9 @@ async fn row20_contained_reads_run_without_cards() -> Result<(), HarnessError> {
     let prompt = "Read the second outside file from the project.";
     script.rounds.lock().unwrap().insert(
         prompt.into(),
-        vec![read(
-            format!("Get-Content -LiteralPath '{outside_text}\\second.txt'"),
-            ".".into(),
-        )],
+        vec![declared(format!(
+            "Get-Content -LiteralPath '{outside_text}\\second.txt'"
+        ))],
     );
     let id = s.gw.say_turn(&chat, prompt).await?;
     access_tiers::delivered(&s, &chat, &id).await?;

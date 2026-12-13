@@ -84,16 +84,17 @@ async fn row21_folder_grants_run_contained() -> Result<(), HarnessError> {
         .join("\n");
     assert!(output.contains("project_write_contained"), "{output}");
 
-    let id = access_tiers::paused(&s, &chat, "Create in the project.").await?;
-    let cards = s.gw.approval_requests(&chat).await?;
-    assert!(
-        cards[0]["approval"]["operation"]
-            .get("command_folders")
-            .is_none()
-    );
-    access_tiers::approve(&s, &chat, "deny", None).await?;
+    // The grant answers any call whose working folder it holds, whatever the
+    // text names; the contained run writes the project and the grant (spec 1.1, 1.6).
+    let prompt = "Create in the project.";
+    let id = s.gw.say_turn(&chat, prompt).await?;
     access_tiers::delivered(&s, &chat, &id).await?;
-    assert!(!project_file.exists());
+    access_tiers::assert_counts(&s, &id, 0, 0)?;
+    let output = access_tiers::outputs(&s, &chat, &id, &script, prompt)
+        .await?
+        .join("\n");
+    assert!(output.contains("project_write_contained"), "{output}");
+    assert!(project_file.exists(), "{output}");
 
     let id = access_tiers::paused(&s, &chat, "Write f.").await?;
     access_tiers::approve(&s, &chat, "deny", None).await?;

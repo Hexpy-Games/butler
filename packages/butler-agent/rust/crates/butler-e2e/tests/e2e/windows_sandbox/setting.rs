@@ -58,26 +58,29 @@ async fn setting_roundtrip(kill_switch: bool) -> Result<(), HarnessError> {
         s.gw.settings().await?["command_sandbox_available"],
         !kill_switch
     );
-    if kill_switch {
-        asks_without_preparation(&s, &chat, &project, "Run with sandbox on.").await?;
+    // With the setting on, the run needs no card. The kill switch leaves the
+    // host without a sandbox, so it runs uncontained (spec row 7) and prepares nothing.
+    let prompt = "Run with sandbox on.";
+    let id = s.gw.say_turn(&chat, prompt).await?;
+    access_tiers::delivered(&s, &chat, &id).await?;
+    access_tiers::assert_counts(&s, &id, 0, 0)?;
+    let output = access_tiers::outputs(&s, &chat, &id, &script, prompt)
+        .await?
+        .join("\n");
+    let label = if kill_switch {
+        "unisolated"
     } else {
-        let prompt = "Run with sandbox on.";
-        let id = s.gw.say_turn(&chat, prompt).await?;
-        access_tiers::delivered(&s, &chat, &id).await?;
-        access_tiers::assert_counts(&s, &id, 0, 0)?;
-        let output = access_tiers::outputs(&s, &chat, &id, &script, prompt)
-            .await?
-            .join("\n");
-        assert!(output.contains("project_write_contained"), "{output}");
-        assert_eq!(
-            std::fs::read_to_string(project.join("made.txt"))?.trim(),
-            "complete"
-        );
-    }
-    eprintln!(
-        "WIN-17 off=asked prepared=false on_contained={} kill_switch={kill_switch}",
-        !kill_switch
+        "project_write_contained"
+    };
+    assert!(output.contains(label), "{output}");
+    assert_eq!(
+        std::fs::read_to_string(project.join("made.txt"))?.trim(),
+        "complete"
     );
+    if kill_switch {
+        assert_unprepared(&s);
+    }
+    eprintln!("WIN-17 off=asked prepared=false on={label} kill_switch={kill_switch}");
     s.finish().await?;
     server.abort();
     Ok(())
@@ -105,6 +108,11 @@ async fn asks_without_preparation(
     access_tiers::delivered(s, chat, &id).await?;
     access_tiers::assert_counts(s, &id, 1, 0)?;
     assert!(!project.join("made.txt").exists());
+    assert_unprepared(s);
+    Ok(())
+}
+
+fn assert_unprepared(s: &Scenario) {
     // Preparation must not even start: cleanup of a briefly created container
     // or background inventory would not satisfy the disabled-setting contract.
     for directory in ["sandbox/policies", "sandbox/drives", "tmp/project-write"] {
@@ -125,5 +133,4 @@ async fn asks_without_preparation(
             "disabled work: {phase}"
         );
     }
-    Ok(())
 }
