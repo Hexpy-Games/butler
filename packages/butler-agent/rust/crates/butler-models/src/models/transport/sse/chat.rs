@@ -420,38 +420,4 @@ mod tests {
         assert!(!merge_tool_calls(&mut calls, &[json!({"index": u64::MAX})]));
         assert_eq!(calls.len(), 2);
     }
-
-    #[derive(Default)]
-    struct Deltas(std::sync::Mutex<Vec<Value>>);
-    impl butler_turn::btcc::ProviderStreamObserver for Deltas {
-        fn event(&self, event: &Value) {
-            self.0
-                .lock()
-                .unwrap_or_else(std::sync::PoisonError::into_inner)
-                .push(event.clone());
-        }
-    }
-
-    // test-category: pure-logic
-    #[test]
-    fn think_split_across_chunks() {
-        let observer = Deltas::default();
-        let mut state = ChatState::new(crate::models::ChatWirePolicy::default());
-        for chunk in ["<th", "ink>a b</th", "ink>\n answer"] {
-            state.absorb_text(chunk, Some(&observer));
-        }
-        state.finish(Some(&observer));
-        let joined = |kind: &str| {
-            observer
-                .0
-                .lock()
-                .unwrap_or_else(std::sync::PoisonError::into_inner)
-                .iter()
-                .filter(|e| e["type"] == kind)
-                .filter_map(|e| e["textDelta"].as_str().map(str::to_owned))
-                .collect::<String>()
-        };
-        assert_eq!(joined("reasoning_delta"), "a b");
-        assert_eq!(joined("text_delta"), "answer");
-    }
 }

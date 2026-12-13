@@ -452,7 +452,7 @@ async fn hosted_think_block_is_not_answer() -> Result<(), Error> {
         bodies: Arc::default(),
         field: "reasoning_content",
         cumulative: false,
-        text_chunks: Some(vec!["<think>Plan", " it.</think>", "Answer."]),
+        text_chunks: Some(vec!["<th", "ink>Plan it.</th", "ink>\n Answer."]),
     };
     let model = "qwen/qwen3.7-plus";
     let (provider, _, _server) = provider(model, &wire).await?;
@@ -486,12 +486,6 @@ async fn hosted_think_block_is_not_answer() -> Result<(), Error> {
         .iter()
         .find(|m| m["role"] == "assistant")
         .unwrap();
-    assert!(
-        replayed["content"]
-            .as_str()
-            .unwrap()
-            .contains("<think>Plan it.</think>"),
-        "{replayed}"
-    );
+    assert_eq!(replayed["content"], "<think>Plan it.</think>\n Answer.");
     Ok(())
 }
