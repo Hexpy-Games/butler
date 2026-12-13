@@ -9,8 +9,7 @@ use std::process::{Command, ExitStatus};
 
 use butler_platform::command_sandbox::{
     Invocation, Protection, SandboxError, ShellAccess, add_arguments, capabilities,
-    contained_reads_scoped, legacy_shell, login_shell, login_shell_contained, project_write_shell,
-    protect_writes,
+    contained_reads_scoped, legacy_shell, login_shell, login_shell_contained, protect_writes,
 };
 
 use super::scratch;
@@ -128,7 +127,16 @@ fn card_free_commands_have_network() {
     let root = scratch("network");
     let read_only = login_shell(&connect, ShellAccess::ReadOnly, &environment).unwrap();
     assert!(run(&read_only).success());
-    let project = project_write_shell(&connect, &environment, &root, &[], &[], &[], None).unwrap();
+    let project = butler_platform::command_sandbox::project_write_shell(
+        &connect,
+        &environment,
+        &root,
+        &[],
+        &[],
+        &[],
+        None,
+    )
+    .unwrap();
     assert!(run(&project).success());
     let free = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
     let port = free.local_addr().unwrap().port();
