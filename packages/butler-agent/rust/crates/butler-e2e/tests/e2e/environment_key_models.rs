@@ -48,6 +48,13 @@ async fn environment_key_only_user_picks_its_provider_models() -> Result<(), Har
     assert!(models.iter().any(|model| {
         model["provider_id"] == "claude-subscription" && model["availability"] == "ready"
     }));
+    // Claude Code runs every subscription alias with its native 1M window.
+    assert!(
+        models
+            .iter()
+            .filter(|model| model["provider_id"] == "claude-subscription")
+            .all(|model| model["context_window_tokens"].as_f64() == Some(1_000_000.0))
+    );
     assert!(
         models
             .iter()
