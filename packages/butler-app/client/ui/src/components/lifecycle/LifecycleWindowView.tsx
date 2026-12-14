@@ -16,6 +16,7 @@ export function LifecycleWindowView() {
         </Stack>
         <ButtonContainer size="sm" justify="center" windowDrag="no-drag" data-slot="actions">
           <Button size="sm" variant="secondary" data-slot="secondary">Open log</Button>
+          <Button size="sm" variant="secondary" data-slot="quit">Quit</Button>
           <Button size="sm" data-slot="primary">Try again</Button>
           <Button size="sm" variant="destructive" data-slot="destructive">Force quit</Button>
         </ButtonContainer>
