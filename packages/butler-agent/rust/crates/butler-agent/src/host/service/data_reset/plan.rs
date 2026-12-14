@@ -13,6 +13,8 @@ use std::{
 
 const KEPT: &[&str] = &[
     "project-ledger",
+    // Chat folders hold the user's own work; reset keeps them.
+    butler_platform::data_paths::CHATS,
     "bin",
     "updates",
     "cache/models",
