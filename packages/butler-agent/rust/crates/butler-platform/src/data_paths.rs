@@ -237,10 +237,13 @@ pub const CREDENTIAL_ROOTS: &[&str] = &[
     ENVIRONMENT,
 ];
 
+/// Chats' own working folders, `chats/chat-<id>`, holding the user's work.
+pub const CHATS: &str = "chats";
+
 /// Data folders sandboxed commands may read; every other part of the data
 /// folder is denied to them. Sandbox-only: never used by the credential snapshot.
 pub const COMMAND_READABLE: &[&str] = &[
-    "chats",
+    CHATS,
     WORKTREES,
     SKILLS,
     OUTPUTS,
