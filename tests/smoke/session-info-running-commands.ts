@@ -14,8 +14,10 @@ const shots = resolve(process.env.BUTLER_SMOKE_SCREENSHOTS ?? "/tmp/butler-runni
 mkdirSync(shots, { recursive: true });
 const ask = "Start the local server";
 const port = await freePort();
-const command = `python3 -m http.server ${port} --bind 127.0.0.1`;
-const failing = "python3 -c 'raise SystemExit(1)'";
+// The runner's own Bun: the smoke depends on no other runtime on the host.
+const bun = JSON.stringify(process.execPath);
+const command = `${bun} -e "Bun.serve({ hostname: '127.0.0.1', port: ${port}, fetch: () => new Response('ok') })"`;
+const failing = `${bun} -e "process.exit(1)"`;
 const server = await createNativeAppServer({
   uiRoot: resolve(process.env.BUTLER_SMOKE_UI_ROOT ?? "packages/butler-app/client/ui/dist"),
   stubReply: request => request.stream ? "Started." : "{}",
@@ -35,7 +37,10 @@ try {
   const { session } = await server.api<{ session: { id: string } }>("/sessions", { method: "POST", body: JSON.stringify({ kind: "chat", title: "Server task" }) });
   await server.api("/messages", { method: "POST", body: JSON.stringify({ chat_id: session.id, text: ask, client_message_id: crypto.randomUUID() }) });
   await waitBrowser(async () => (await server.api<{ latest_turn?: { state: string } }>(`/session-view?session_id=${session.id}`)).latest_turn?.state === "delivered", "turn delivered");
-  assert.ok(await listening(), "the background server answers after the turn");
+  if (!await listening()) {
+    const jobs = await server.api(`/sessions/${session.id}/background-commands`);
+    assert.fail(`the background server answers after the turn: ${JSON.stringify(jobs)}`);
+  }
 
   const page = await browser.newPage({ viewport: { width: 1440, height: 1050 }, deviceScaleFactor: 2, reducedMotion: "reduce" });
   await page.addInitScript(id => localStorage.setItem("butler:app-ui-state:v1", JSON.stringify({
