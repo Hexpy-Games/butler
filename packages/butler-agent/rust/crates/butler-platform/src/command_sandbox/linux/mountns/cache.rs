@@ -1,4 +1,4 @@
-//! Cache a completed probe for this boot and helper build, outside scratch.
+//! Cache a successful probe for this boot and helper build, outside scratch.
 use super::Tier;
 use serde::{Deserialize, Serialize};
 use std::path::Path;
@@ -25,6 +25,7 @@ pub(super) fn probe(helper: &Path) -> Tier {
         && let Ok(bytes) = std::fs::read(path)
         && let Ok((cached, available)) = serde_json::from_slice::<(Key, Tier)>(&bytes)
         && cached == *key
+        && matches!(available, Tier::M | Tier::MPlus)
     {
         return available;
     }
@@ -38,7 +39,7 @@ pub(super) fn probe(helper: &Path) -> Tier {
 /// Probing never writes: a refused or unaccepted data folder stays unchanged.
 /// Hint only: mask() must complete before granting the project root.
 pub(super) fn remember(data: &Path) {
-    let Some(fresh) = FRESH.get() else {
+    let Some(fresh @ (_, Tier::M | Tier::MPlus)) = FRESH.get() else {
         return;
     };
     let Ok(bytes) = serde_json::to_vec(fresh) else {

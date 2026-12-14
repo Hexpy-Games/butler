@@ -20,11 +20,12 @@ VERSION_PATTERN='^[A-Za-z0-9][A-Za-z0-9._+-]{0,63}$'
 
 usage() {
   cat <<'EOF'
-Usage: install.sh [--version X.Y.Z] [--no-start] [--modify-path]
+Usage: install.sh [--version X.Y.Z] [--no-start] [--modify-path] [--sandbox-profile]
 
   --version X.Y.Z   install this release instead of the latest (or set BUTLER_VERSION)
   --no-start        do not start Butler after installing
   --modify-path     add ~/.local/bin to your shell profile if it is not on PATH
+  --sandbox-profile enable full command isolation on Ubuntu 24.04+ (run sudo -v first)
 
 Environment:
   BUTLER_AGENT_HOME         install directory (default: per OS, see install-layout.md)
@@ -59,12 +60,14 @@ parse_args() {
   version="${BUTLER_VERSION:-}"
   start=1
   modify_path=0
+  sandbox_profile=0
   while [ $# -gt 0 ]; do
     case "$1" in
       --version) [ $# -ge 2 ] || die "--version needs a value"; version="$2"; shift 2 ;;
       --version=*) version="${1#*=}"; shift ;;
       --no-start) start=0; shift ;;
       --modify-path) modify_path=1; shift ;;
+      --sandbox-profile) sandbox_profile=1; shift ;;
       -h|--help) usage; exit 0 ;;
       *) die "unknown option: $1 (see --help)" ;;
     esac
@@ -284,6 +287,46 @@ install_launcher() {
   mv -f "$new_launcher" "$launcher"
 }
 
+sandbox_profile_text() {
+  PROFILE_NAME="$1" PROFILE_HOME="$2" awk '
+    $1 == "profile" && $2 == "butler-sandbox" {
+      home = ENVIRON["PROFILE_HOME"]
+      for (i = 1; i <= length(home); i++) {
+        c = substr(home, i, 1)
+        if (c == "\\") attach = attach "\\\\\\\\"
+        else if (c == "\n") attach = attach "\\n"
+        else if (c ~ /[][{}*?"]/) attach = attach "\\" c
+        else attach = attach c
+      }
+      $2 = ENVIRON["PROFILE_NAME"]
+      $3 = "\"" attach "/*/butler-sandbox\""
+    }
+    { print }
+  ' "$tmp/apparmor-profile"
+}
+
+install_sandbox_profile() {
+  [ -d /sys/kernel/security/apparmor ] &&
+    [ "$(cat /proc/sys/kernel/apparmor_restrict_unprivileged_userns 2>/dev/null)" = 1 ] || return 0
+  if [ "$sandbox_profile" = 0 ]; then
+    info "the sandbox runs in limited mode. Rerun with --sandbox-profile (needs sudo) to enable full isolation."
+    return 0
+  fi
+
+  profile_name="butler-sandbox-$(id -un)"
+  profile_path="/etc/apparmor.d/$profile_name"
+  if profile_home="$(cd "$AGENT_HOME" && pwd -P)" &&
+    curl --proto '=https' --tlsv1.2 -fsSL -o "$tmp/apparmor-profile" \
+      "https://raw.githubusercontent.com/$REPO/refs/tags/v$version/deploy/linux/apparmor/butler-sandbox" &&
+    profile_text="$(sandbox_profile_text "$profile_name" "$profile_home")" &&
+    printf '%s\n' "$profile_text" | sudo -n tee "$profile_path" >/dev/null &&
+    sudo -n apparmor_parser -r -W "$profile_path"; then
+    info "loaded $profile_path for full command isolation"
+  else
+    info "could not load $profile_path. The sandbox runs in limited mode."
+  fi
+}
+
 path_hint() {
   case ":$PATH:" in *":$BIN_DIR:"*) return 0 ;; esac
   line="export PATH=\"$BIN_DIR:\$PATH\""
@@ -340,6 +383,7 @@ main() {
   place_version
   activate
   install_launcher
+  install_sandbox_profile
   path_hint
   finish
 }
