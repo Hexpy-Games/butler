@@ -14,7 +14,7 @@ export function LifecycleWindowView() {
           <Typo.Body tone="secondary" align="center" data-slot="detail">Couldn't load your data.</Typo.Body>
           <Typo.Caption tone="tertiary" align="center" data-slot="caption">Taking longer than usual.</Typo.Caption>
         </Stack>
-        <ButtonContainer size="sm" alignSelf="end" windowDrag="no-drag" data-slot="actions">
+        <ButtonContainer size="sm" justify="center" windowDrag="no-drag" data-slot="actions">
           <Button size="sm" variant="secondary" data-slot="secondary">Open log</Button>
           <Button size="sm" variant="secondary" data-slot="quit">Quit</Button>
           <Button size="sm" data-slot="primary">Try again</Button>
