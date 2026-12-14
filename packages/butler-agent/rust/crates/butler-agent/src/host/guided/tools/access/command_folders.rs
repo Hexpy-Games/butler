@@ -62,7 +62,7 @@ pub(super) fn reach(
     let data = canonical(folders.butler_data);
     let project = project
         .map(canonical)
-        .filter(|root| !is_within(&data, root));
+        .filter(|root| !is_within(&data, root) && command_sandbox::contained_root(root, env));
     let inside = |path: &Path| project.as_deref().is_some_and(|root| is_within(path, root));
     let mut reach = Reach::default();
     let cwd = canonical(cwd);
@@ -73,6 +73,9 @@ pub(super) fn reach(
             allowed_folder(&cwd.to_string_lossy(), folders)
         };
         match grantable {
+            Ok(path) if !command_sandbox::contained_grantable(&path, env) => {
+                reach.cwd = Some(cwd.clone());
+            }
             Ok(path) if mutation => reach.write.push(path.clone()),
             Ok(path) => reach.read.push(path.clone()),
             Err(_) => reach.cwd = Some(cwd.clone()),
@@ -230,7 +233,12 @@ pub(super) async fn command_scope(
         };
         let cwd = butler_platform::tool_paths::resolve(&root, args["cwd"].as_str().unwrap_or("."))
             .unwrap_or_else(|_| root.clone());
+        let saved = rules.command_folders.clone();
         let grants = grants(rules, &folders);
+        let uncontained: Vec<PathBuf> = saved
+            .into_iter()
+            .filter(|g| !grants.write.contains(g))
+            .collect();
         let (reach, need) = match reach(&args, &cwd, project.as_deref(), &folders, (mutation, &env))
         {
             Ok(reach) => {
@@ -251,7 +259,7 @@ pub(super) async fn command_scope(
                 .find(|grant| is_within(cwd, grant))
                 .cloned()
         });
-        command_scoped(cwd, &reach, need, (cwd_grant, mutation))
+        command_scoped(&cwd, &reach, need, (cwd_grant, mutation), &uncontained)
     })
     .await
     .map_err(|e| BtccError::relayed("scope_classification_failed", e.to_string()))
@@ -286,17 +294,23 @@ fn grants(rules: PermissionRules, folders: &FolderRoots<'_>) -> Grants {
 /// its working folder itself lies outside the project inside a grant.
 /// Declared outside folders never make a call in the project card-free;
 /// their grants still become its write roots.
+/// An ungranted working folder is offered as a command grant that lets later commands there run uncontained.
 fn command_scoped(
-    cwd: PathBuf,
+    cwd: &Path,
     reach: &Reach,
     need: Need,
     (cwd_grant, mutation): (Option<PathBuf>, bool),
+    uncontained: &[PathBuf],
 ) -> super::Scoped {
     let mut scoped = super::Scoped::of(TargetScope::ProjectFolder);
-    scoped.reached = Some((cwd, reach.paths().cloned().collect()));
+    scoped.reached = Some((cwd.to_path_buf(), reach.paths().cloned().collect()));
     if reach.cwd.is_some() {
         scoped.scope = TargetScope::Outside;
         scoped.ungranted_cwd = true;
+        scoped.offer = vec![cwd.to_path_buf()];
+        if let Some(grant) = uncontained.iter().find(|g| is_within(cwd, g)) {
+            scoped.covering = vec![grant.clone()];
+        }
         return scoped;
     }
     // A read in its outside working folder reaches the grant that holds it.

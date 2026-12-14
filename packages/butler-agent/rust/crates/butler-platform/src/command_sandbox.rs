@@ -105,6 +105,12 @@ pub fn contained_grantable(path: &Path, environment: &HashMap<String, String>) -
     !contained_reads_scoped() || mxc_policy::policy::extra_grantable(path, environment)
 }
 
+/// Whether the sandbox can hold `path` as a command's project root. Only the
+/// Windows sandbox refuses roots (see `root_grantable`).
+pub fn contained_root(path: &Path, environment: &HashMap<String, String>) -> bool {
+    !contained_reads_scoped() || mxc_policy::policy::root_grantable(path, environment)
+}
+
 /// Whether [`project_write_shell`] can contain a mutating command to its
 /// project (writes inside the project only; no network on Linux and Windows).
 pub fn project_write_available() -> bool {
