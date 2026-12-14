@@ -43,7 +43,10 @@ pub(super) fn anthropic(
                     !version.is_empty() && version.bytes().all(|byte| byte.is_ascii_digit())
                 })
     });
-    if claude5 {
+    if offered(config, reasoning) == Some("none") {
+        // A row offers `none` only where the model accepts the API's off switch.
+        body.insert("thinking".into(), json!({"type":"disabled"}));
+    } else if claude5 {
         body.insert("thinking".into(), json!({"type":"adaptive"}));
         if let Some(reasoning) = reasoning.filter(|value| *value != ReasoningEffort::None) {
             body.insert(
@@ -62,12 +65,8 @@ pub(super) fn anthropic(
                 ),
         );
     } else if let Some(effort) = offered(config, reasoning) {
-        // Other Messages-API models: the API's own off switch and effort field.
-        if effort == "none" {
-            body.insert("thinking".into(), json!({"type":"disabled"}));
-        } else {
-            body.insert("output_config".into(), json!({"effort":effort}));
-        }
+        // Other Messages-API models: the API's own effort field.
+        body.insert("output_config".into(), json!({"effort":effort}));
     }
     body.insert("messages".into(), json!([{"role":"user","content":prompt}]));
     Ok(Value::Object(body))

@@ -14,13 +14,14 @@ pub(super) fn assert_provider_truth(catalog: &StaticCatalog) {
         (
             "anthropic/claude-opus-4-7",
             "Claude Opus 4.7",
-            adaptive.clone(),
+            [vec![ReasoningEffort::None], adaptive.clone()].concat(),
             ReasoningEffort::Medium,
         ),
         (
             "anthropic/claude-sonnet-4-6",
             "Claude Sonnet 4.6",
             vec![
+                ReasoningEffort::None,
                 ReasoningEffort::Low,
                 ReasoningEffort::Medium,
                 ReasoningEffort::High,

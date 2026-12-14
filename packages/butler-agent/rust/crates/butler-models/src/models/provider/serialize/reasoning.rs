@@ -55,7 +55,10 @@ pub(super) fn anthropic(
                     !version.is_empty() && version.bytes().all(|byte| byte.is_ascii_digit())
                 })
     });
-    if claude5 {
+    if offered(metadata, request) == Some("none") {
+        // A row offers `none` only where the model accepts the API's off switch.
+        output.insert("thinking".into(), serde_json::json!({"type":"disabled"}));
+    } else if claude5 {
         output.insert(
             "thinking".into(),
             serde_json::json!({"type":"adaptive","display":"summarized"}),
@@ -72,12 +75,8 @@ pub(super) fn anthropic(
             ),
         );
     } else if let Some(effort) = offered(metadata, request) {
-        // Other Messages-API models: the API's own off switch and effort field.
-        if effort == "none" {
-            output.insert("thinking".into(), serde_json::json!({"type":"disabled"}));
-        } else {
-            output.insert("output_config".into(), serde_json::json!({"effort":effort}));
-        }
+        // Other Messages-API models: the API's own effort field.
+        output.insert("output_config".into(), serde_json::json!({"effort":effort}));
     }
     (!output.is_empty()).then_some(output)
 }
