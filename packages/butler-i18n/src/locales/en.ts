@@ -2508,8 +2508,8 @@ rowMenu: (title) => `${title} menu`, organized: (title) => `Organized into ${tit
       },
     },
     security: {
-      remoteAccess: "Connect on the same network",
-      remoteAccessDescription: "Devices on your network enter the connection code to connect.",
+      remoteAccess: "Remote access",
+      remoteAccessDescription: "Devices on your network connect with the connection code.",
       tunnel: "Connect from anywhere",
       tunnelDescription: "Connects your phone through your Butler account, from anywhere.",
       tunnelConnected: "Connected",
