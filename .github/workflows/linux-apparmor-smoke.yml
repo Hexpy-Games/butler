@@ -1,0 +1,70 @@
+name: Linux AppArmor smoke
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'deploy/linux/apparmor/butler-sandbox'
+      - 'deploy/install.sh'
+      - 'packages/butler-app/scripts/release/package-linux-app.ts'
+      - 'packages/butler-agent/rust/crates/butler-platform/src/command_sandbox/linux/mountns/**'
+      - '.github/workflows/linux-apparmor-smoke.yml'
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  package:
+    uses: ./.github/workflows/linux-packages.yml
+    with:
+      label: apparmor-x64
+      platforms: '[{"target":"linux-x64","runner":"ubuntu-24.04","formats":"--format=deb"}]'
+      smokes: '[]'
+
+  smoke:
+    needs: package
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Download the package
+        uses: actions/download-artifact@v4
+        with:
+          name: butler-app-linux-x64
+      - name: Verify the sandbox tier before and after installation
+        shell: bash
+        run: |
+          uname -r
+          landlock_abi="$(python3 -c 'import ctypes; print(ctypes.CDLL(None).syscall(444, None, 0, 1))')"
+          echo "landlock_abi=$landlock_abi"
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=1
+
+          packages=(./*.deb)
+          test "${#packages[@]}" = 1
+          deb="${packages[0]}"
+          package="$(dpkg-deb -f "$deb" Package)"
+          extracted="$(mktemp -d)"
+          helper=/opt/butler/Butler-linux-x64/resources/bundled-agent/bin/butler-sandbox
+          export HOME="$(mktemp -d)" BUTLER_DATA="$(mktemp -d)"
+          dpkg-deb -x "$deb" "$extracted"
+          before="$("$extracted$helper" --probe-mountns)"
+          echo "before_profile=$before"
+          [[ "$before" == L* ]]
+
+          sudo apt-get install -y "$deb"
+          status="$(sudo aa-status)"
+          grep butler-sandbox <<< "$status"
+          after="$("$helper" --probe-mountns)"
+          echo "after_profile=$after"
+          [[ "$after" == M || "$after" == M+ ]]
+
+          if (( landlock_abi >= 6 )); then
+            echo 'project_write_enforced=yes'
+          else
+            echo 'project_write_enforced=no (needs Landlock ABI 6, kernel 6.12+)'
+          fi
+
+          sudo apt-get remove -y "$package"
+          status="$(sudo aa-status)"
+          if grep butler-sandbox <<< "$status"; then
+            exit 1
+          fi

@@ -11,6 +11,7 @@ the Rust CLI both implement this page; change it first.
 |---|---|---|---|
 | `AGENT_HOME` | `~/Applications/ButlerAgent` | `${XDG_DATA_HOME:-$HOME/.local/share}/butler/agent` | `%LOCALAPPDATA%\Butler\agent` |
 | PATH entry | `~/.local/bin/butler` | `~/.local/bin/butler` | `%LOCALAPPDATA%\Butler\bin\butler.cmd` |
+| AppArmor profile | — | `/etc/apparmor.d/butler-sandbox` (packages), `/etc/apparmor.d/butler-sandbox-<user>` (`install.sh --sandbox-profile`) | — |
 
 - `BUTLER_AGENT_HOME` overrides `AGENT_HOME`; `BUTLER_BIN_DIR` overrides the
   directory of the PATH entry.
