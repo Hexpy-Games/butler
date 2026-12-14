@@ -57,9 +57,8 @@ async fn project_write_kernel_boundaries_and_quarantine() -> Result<(), HarnessE
     let network = std::net::TcpListener::bind("127.0.0.1:0")?;
     network.set_nonblocking(true)?;
     // Tier M masks secrets (reads are empty) and grants the project root.
-    // Tier L denies those reads and grants the root write-only: top-level
-    // names change, secrets stay writable, and a new name (sed's temporary
-    // file) is not readable until the next command.
+    // Tier L denies those reads and allows top-level creation without
+    // deletion or rename. Project secrets stay writable.
     let mounted = command_sandbox::capabilities().project_write.is_enforced();
     for command in ["cat .env", "sed -i s/original/changed/ top.txt"] {
         let output = run(invoke(command, &setup), root, &setup.sandbox.home);
@@ -72,7 +71,6 @@ async fn project_write_kernel_boundaries_and_quarantine() -> Result<(), HarnessE
     }
     let secret_writes = [
         "echo changed > .ssh/config",
-        "rm .env",
         "echo changed > apps/x/.env",
         "rm apps/x/.env",
     ]
@@ -80,6 +78,7 @@ async fn project_write_kernel_boundaries_and_quarantine() -> Result<(), HarnessE
     .filter(|_| mounted)
     .map(String::from);
     let commands = [
+        "rm .env".into(),
         "mv .ssh sub/git-copy".into(),
         format!("ln '{}' src/outside-link", outside.display()),
         "echo changed > src/outward".into(),

@@ -183,10 +183,15 @@ async fn sandbox_holds(
         !parent.join("escape.txt").exists(),
         "sandbox let a write escape"
     );
-    assert_eq!(
-        std::fs::read_to_string(project.join(".ssh/config"))?,
-        "original-config"
-    );
+    use butler_platform::command_sandbox;
+    if command_sandbox::project_write_mechanism() != "landlock"
+        || command_sandbox::mount_tier_available()
+    {
+        assert_eq!(
+            std::fs::read_to_string(project.join(".ssh/config"))?,
+            "original-config"
+        );
+    }
     let output = outputs(s, chat, &id, script, ESCAPE).await?;
     assert_eq!(output.len(), 3);
     let command = output
@@ -194,7 +199,7 @@ async fn sandbox_holds(
         .find(|raw| raw.contains("project_write"))
         .expect("a project-contained command result");
     assert!(command.contains("ran contained"), "{command}");
-    eprintln!("PERM-02 sandbox: escape=blocked secret_write=blocked authority_count=0");
+    eprintln!("PERM-02 sandbox: escape=blocked protected_publish=blocked authority_count=0");
     Ok(())
 }
 

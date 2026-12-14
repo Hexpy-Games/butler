@@ -86,6 +86,9 @@ pub(super) fn reach(
             continue;
         };
         let write = item["access"] == "write";
+        let Some(path) = declared(requested, &cwd, write, folders)? else {
+            continue;
+        };
         let sandboxed = if write {
             command_sandbox::folder_write_available()
         } else {
@@ -94,9 +97,6 @@ pub(super) fn reach(
         if !sandboxed {
             continue;
         }
-        let Some(path) = declared(requested, &cwd, write, folders)? else {
-            continue;
-        };
         if inside(&path) {
             continue;
         }
