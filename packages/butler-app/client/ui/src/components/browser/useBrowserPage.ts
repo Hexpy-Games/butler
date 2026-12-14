@@ -1,12 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { browserCall, connectBrowser, type BrowserTab } from "./browserBridge";
 
-/** Two frames paint the still; a hidden document paints nothing and would not run them. */
-function presentStill() {
-  if (document.hidden) return Promise.resolve();
-  return new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
-}
-
 /** Keep the still painted before detaching the native page for an App overlay. */
 export function useBrowserPage(tab?: BrowserTab) {
   const generation = useRef(0);
@@ -25,21 +19,21 @@ export function useBrowserPage(tab?: BrowserTab) {
     void browserCall("open");
     return () => { generation.current += 1; void browserCall("hide"); };
   }, []);
-  const covered = async (value: boolean) => {
+  const covered = async (value: boolean, stillShown?: () => Promise<void>) => {
     const revision = ++generation.current;
     if (!tab) return;
     if (value) {
       const src = await browserCall("still", { id: tab.id });
       if (revision !== generation.current) return;
-      // Decoded first, so the still paints in the frame it mounts in, before the page leaves.
+      // Decoded first, so the still is ready to paint when it mounts.
       if (typeof src === "string") {
-        const decoded = new Image();
-        decoded.src = src;
-        await decoded.decode().catch(() => undefined);
+        const image = new Image();
+        image.src = src;
+        const decoded = await image.decode().then(() => true, () => false);
         if (revision !== generation.current) return;
         setStill({ id: tab.id, src });
+        if (decoded) await stillShown?.();
       }
-      await presentStill();
     }
     if (revision === generation.current) await browserCall("covered", { id: tab.id, value });
   };
