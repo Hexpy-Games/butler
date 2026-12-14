@@ -11,7 +11,11 @@ impl SubsessionService {
             .prepare_ending(completion.clone(), (self.now)())
             .await
             .map_err(BtccError::from)?;
-        let completion = if let Some((staged, stopped)) = staged {
+        let (session, turn) = (completion.session.clone(), completion.turn.clone());
+        let record_only = completion.record_only;
+        let completion = if let Some((mut staged, stopped)) = staged {
+            // An older ending of this turn closes as this call asks: never delivered.
+            staged.record_only |= record_only;
             for (session, turn) in stopped {
                 self.stop_closed_turn(&session, &turn).await?;
             }
@@ -27,6 +31,9 @@ impl SubsessionService {
             .map_err(BtccError::from)?;
         for (session, turn) in stopped {
             self.stop_closed_turn(&session, &turn).await?;
+        }
+        if record_only {
+            self.settle_recorded_result(&session, &turn).await?;
         }
         Ok(())
     }
@@ -53,6 +60,7 @@ impl SubsessionService {
             .map_err(BtccError::from)?
         {
             self.close_canonical_work(session).await?;
+            let (turn, record_only) = (completion.turn.clone(), completion.record_only);
             let stopped = self
                 .repository
                 .commit_result(completion, (self.now)())
@@ -60,6 +68,9 @@ impl SubsessionService {
                 .map_err(BtccError::from)?;
             for (session, turn) in stopped {
                 self.stop_closed_turn(&session, &turn).await?;
+            }
+            if record_only {
+                self.settle_recorded_result(session, &turn).await?;
             }
         }
         Ok(())
@@ -74,7 +85,8 @@ impl SubsessionService {
         {
             self.close_canonical_work(&completion.session).await?;
             let session = completion.session.clone();
-            let status = completion.status.clone();
+            let (turn, status) = (completion.turn.clone(), completion.status.clone());
+            let record_only = completion.record_only;
             let stopped = self
                 .repository
                 .commit_result(completion, (self.now)())
@@ -83,7 +95,11 @@ impl SubsessionService {
             for (session, turn) in stopped {
                 self.stop_closed_turn(&session, &turn).await?;
             }
-            self.deliver_child_result(&session, &status).await?;
+            if record_only {
+                self.settle_recorded_result(&session, &turn).await?;
+            }
+            self.deliver_child_result(&session, &status, record_only)
+                .await?;
         }
         // Older builds saved some results without closing their cards.
         for (session, turn) in self

@@ -14,6 +14,7 @@ mod instruction_context;
 mod parents;
 mod prompt_result;
 mod records;
+mod repair;
 mod subtasks;
 mod task_replacement;
 mod terminal;
@@ -31,6 +32,8 @@ pub use worker_admission::{
 pub use completion::turn_result_id as subsession_result_id;
 pub(crate) use directions::direction_turn_id;
 pub use records::*;
+pub(crate) use repair::ChildRepairCandidate;
+pub use repair::ChildRepairCandidates;
 pub use subtasks::{OPEN_SUBTASKS_SQL, SUBTASK_WORKERS_SQL};
 pub(crate) use unreceived::{worker_result_message_id, worker_result_turn_id};
 
@@ -160,6 +163,9 @@ pub(crate) struct ChildCompletion {
     pub failure_code: Option<String>,
     pub evidence_refs: Vec<String>,
     pub handoff: Option<crate::btcc::CapabilityHandoff>,
+    /// Closes without delivering: the result is recorded and starts nothing.
+    #[serde(default)]
+    pub record_only: bool,
 }
 
 impl SqliteSubsessionRepository {
@@ -471,15 +477,7 @@ impl SqliteSubsessionRepository {
             let rows=statement.query_map([],|row| Ok((row.get::<_,String>(0)?,row.get::<_,String>(1)?,row.get::<_,String>(2)?))).map_err(StorageError::sqlite)?;
             rows.map(|value| {
                 let (result_id,parent_session_id,encoded)=value.map_err(StorageError::sqlite)?;
-                let invalid=|e: serde_json::Error| StorageError::new(StorageCode::SubsessionOutboxInvalid,e.to_string()).with_source(e);
-                let tag:RouteTag=serde_json::from_str(&encoded).map_err(invalid)?;
-                let route=match tag.route {
-                    Some(OutboxRoute::StewardQueue)=>ParentResultRoute::StewardQueue,
-                    Some(OutboxRoute::ButlerApp)=>ParentResultRoute::ButlerApp,
-                    Some(OutboxRoute::Unknown) | None=>return Err(StorageError::new(StorageCode::SubsessionOutboxRouteInvalid,"Subsession outbox route is invalid")),
-                };
-                let input=serde_json::from_str(&encoded).map_err(invalid)?;
-                Ok(PendingParentInput{result_id,parent_session_id,route,input})
+                completion::parent_input(result_id,parent_session_id,&encoded)
             }).collect()
         }).await
     }

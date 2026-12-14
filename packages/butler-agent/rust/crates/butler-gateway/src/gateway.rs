@@ -54,7 +54,7 @@ use butler_runtime::operations::ProviderQuotaView;
 use tokio_util::sync::CancellationToken;
 
 pub use crate::gateway::inbound_queue::{
-    ClaimedInboundEvent, InboundQueue, InboundQueueCode, InboundQueueError,
+    ClaimedInboundEvent, InboundQueue, InboundQueueCode, InboundQueueError, InboundRoutes,
     InboundSettlementListener, QueuedInboundEvent,
 };
 pub use crate::gateway::message_file_store::AppMessageFiles;
@@ -134,7 +134,7 @@ pub use application::{
     UnavailableExternalTurns, VisualAdmissionRequest, project_task_graphs, task_graph_label,
     task_graph_model_label, task_graph_response,
 };
-pub use application::{AppBackgroundRun, AppBackgroundRunResult};
+pub use application::{AppBackgroundRun, AppBackgroundRunResult, AppChildRepair, AppLiveWork};
 pub use application::{
     AppCredentialReplaceInput, AppOauthStartInput, AppProviderKeyInput, AppSetupPort,
     ChatGptNoticeInput, ChatGptNoticeKind, ChatGptSignOutView, LocalModelServersView,

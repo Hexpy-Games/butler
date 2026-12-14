@@ -2,6 +2,11 @@
 
 use super::*;
 
+/// What the parent reads for a child its runtime could not continue.
+pub(super) fn failure_summary(code: &str) -> String {
+    format!("Delegated work could not continue: {code}.")
+}
+
 impl SubsessionService {
     /// Makes sure a child turn is bound to its relation's root Work.
     pub async fn ensure_child_work(&self, session: &str, turn: &str) -> Result<(), BtccError> {
@@ -91,7 +96,7 @@ impl SubsessionService {
         status: &str,
         summary: String,
     ) -> Result<(), BtccError> {
-        self.complete_child_result(session, turn, status, summary, None)
+        self.complete_child_result(session, turn, status, summary, None, false)
             .await
     }
 
@@ -106,8 +111,9 @@ impl SubsessionService {
             session,
             turn,
             "failed",
-            format!("Delegated work could not continue: {code}."),
+            failure_summary(code),
             Some(code.into()),
+            false,
         )
         .await
     }
@@ -142,13 +148,16 @@ impl SubsessionService {
         self.child_ended(&relation).await
     }
 
-    async fn complete_child_result(
+    /// `recorded` closes the child record-only: its result is saved, not
+    /// delivered, and it starts no parent turn, Worker or direction.
+    pub(super) async fn complete_child_result(
         &self,
         session: &str,
         turn: &str,
         status: &str,
         summary: String,
         failure_code: Option<String>,
+        recorded: bool,
     ) -> Result<(), BtccError> {
         if self
             .repository
@@ -157,7 +166,7 @@ impl SubsessionService {
             .map_err(BtccError::from)?
         {
             self.finish_pending_ending(session).await?;
-            return self.deliver_child_result(session, status).await;
+            return self.deliver_child_result(session, status, recorded).await;
         }
         if !self
             .repository
@@ -214,9 +223,10 @@ impl SubsessionService {
             failure_code,
             evidence_refs,
             handoff,
+            record_only: recorded,
         })
         .await?;
-        self.deliver_child_result(session, status).await
+        self.deliver_child_result(session, status, recorded).await
     }
 
     async fn result_disposition(
@@ -295,6 +305,7 @@ impl SubsessionService {
         &self,
         session: &str,
         status: &str,
+        record_only: bool,
     ) -> Result<(), BtccError> {
         self.notify_execution_changed(session).await?;
         let relation = self
@@ -311,6 +322,7 @@ impl SubsessionService {
             .as_ref()
             .is_some_and(|r| r.packet.child_role == ChildRole::Steward)
             && status != "cancelled"
+            && !record_only
             && let Err(error) = self.release_pending_direction(session).await
         {
             butler_core::diagnostic!(
@@ -320,6 +332,9 @@ impl SubsessionService {
         }
         if status == "cancelled" || closed {
             self.cancel_open_children(session).await;
+        }
+        if record_only {
+            return Ok(());
         }
         let delivery = self.deliver_worker_results().await;
         if let Some(relation) = relation

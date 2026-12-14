@@ -25,6 +25,14 @@ use tokio::sync::Notify;
 
 use butler_core::json::JsonDocument;
 
+/// Turn and session routing hints of queue records.
+#[derive(Debug, Default)]
+pub struct InboundRoutes {
+    pub turns: HashSet<String>,
+    pub sessions: HashSet<String>,
+    pub settled_turns: HashSet<String>,
+}
+
 #[derive(Clone, Debug)]
 pub struct InboundQueue {
     root: PathBuf,
@@ -92,6 +100,27 @@ impl InboundQueue {
             // The lane orders this read after any in-flight state transition.
             let _guard = queue.lane.lock();
             storage::delivering_claim(&queue.root, &event_id, claim.as_deref())
+        })
+        .await
+    }
+
+    /// Routes of pending and processing records, and which candidates settled.
+    /// The lane orders the live read; the settled scan runs outside it.
+    pub async fn live_routes_async(
+        &self,
+        candidates: HashSet<String>,
+    ) -> QueueResult<InboundRoutes> {
+        self.blocking(move |queue| {
+            let (turns, sessions) = {
+                let _guard = queue.lane.lock();
+                storage::live_routes(&queue.root)?
+            };
+            let settled_turns = storage::settled_turns(&queue.root, &candidates)?;
+            Ok(InboundRoutes {
+                turns,
+                sessions,
+                settled_turns,
+            })
         })
         .await
     }

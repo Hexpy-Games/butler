@@ -21,4 +21,5 @@ pub(crate) use scheduler::signals;
 #[cfg(feature = "e2e-fixtures")]
 pub(crate) use scheduler::{dispatch_attempt_count, next_due_read_count};
 
+pub(in crate::gateway::application) use holds::settle_queued_run;
 pub(super) use store::read_targets;

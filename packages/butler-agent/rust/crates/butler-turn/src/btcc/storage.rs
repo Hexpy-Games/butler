@@ -67,9 +67,10 @@ pub use progress_publication::{CommittedProgressEvent, StorageProgressPublicatio
 pub use project_work_runtime::SqliteProjectWorkRuntime;
 pub(in crate::btcc) use project_work_runtime::material::snapshot as project_work_material_snapshot;
 pub use repository::BtccRepositories;
+pub(crate) use subsessions::ChildRepairCandidate;
 pub use subsessions::{
-    COMPLETE_WORKER_SQL, ChildEnvelope, ChildRole, DispatchIntent, DispatchMetadata,
-    EnvelopeMessage, EnvelopePeer, EnvelopeRaw, EnvelopeRouting, EnvelopeSender,
+    COMPLETE_WORKER_SQL, ChildEnvelope, ChildRepairCandidates, ChildRole, DispatchIntent,
+    DispatchMetadata, EnvelopeMessage, EnvelopePeer, EnvelopeRaw, EnvelopeRouting, EnvelopeSender,
     NativeStewardContext, OPEN_SUBTASKS_SQL, PacketExecutionMode, PacketPlanAction,
     PacketWorkerProfile, ParentResultInput, ParentResultRoute, ParentWorkRef,
     RESET_DIRECTION_DISPATCH_SQL, RESTORE_WAITING_DIRECTION_SQL, RETRY_WORKER_SQL,

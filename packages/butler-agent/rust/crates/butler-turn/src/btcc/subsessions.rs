@@ -8,7 +8,8 @@ pub(crate) use service::tests::delegation_identities_are_byte_stable;
 
 pub(super) use scope::{SubsessionExecutionMode, SubsessionMetadata, read_subsession_metadata};
 pub use service::{
-    InterruptedSubsessionEvent, OpenSubtask, StewardDelegationRequest, SubsessionCancelRequest,
-    SubsessionChildQueue, SubsessionDirectionRequest, SubsessionEnqueue, SubsessionResumeRequest,
-    SubsessionService, SubtaskState, WorkerDelegationRequest, WorkerProfile, WorkerProfileReader,
+    ChildLiveWork, ChildRepair, InterruptedSubsessionEvent, OpenSubtask, StewardDelegationRequest,
+    SubsessionCancelRequest, SubsessionChildQueue, SubsessionDirectionRequest, SubsessionEnqueue,
+    SubsessionResumeRequest, SubsessionService, SubtaskState, WorkerDelegationRequest,
+    WorkerProfile, WorkerProfileReader,
 };

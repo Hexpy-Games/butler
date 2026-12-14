@@ -23,6 +23,16 @@ pub(super) async fn route(
     if uri.path() == "/sessions/general/clear" && request.method() == Method::POST {
         return clear_general(state, request).await.map(Some);
     }
+    if uri.path() == "/sessions/repair" && request.method() == Method::POST {
+        return json(
+            StatusCode::OK,
+            ApiEnvelope {
+                protocol_version: APP_PROTOCOL_VERSION,
+                data: state.application.repair_conversations().await?,
+            },
+        )
+        .map(Some);
+    }
     if uri.path().starts_with("/projects/") {
         return project_route(state, request, uri).await;
     }

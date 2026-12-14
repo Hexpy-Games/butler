@@ -172,11 +172,12 @@ pub use project_plan::{
     ProjectLedgerPlan, ProjectLedgerPlanInput, accepted_project_plan, render_accepted_project_plan,
 };
 pub use storage::{
-    BtccRepositories, BtccStorage, BtccStorageConfig, CommittedProgressEvent,
-    ContextCompactionRecord, ContextCompactionRepository, ContextDocumentRead, CorrectionOutcome,
-    ExactProjectWorkResultAuthority, ExactProjectWorkResultIdentity,
-    ExactProjectWorkResultVerification, OperationResultReferenceInput, OperationResultRepository,
-    ParentResultRoute, PersistedWorkTurnScope, ProcessLiveness, ProjectWorkResultAuthorityFactory,
+    BtccRepositories, BtccStorage, BtccStorageConfig, ChildRepairCandidates,
+    CommittedProgressEvent, ContextCompactionRecord, ContextCompactionRepository,
+    ContextDocumentRead, CorrectionOutcome, ExactProjectWorkResultAuthority,
+    ExactProjectWorkResultIdentity, ExactProjectWorkResultVerification,
+    OperationResultReferenceInput, OperationResultRepository, ParentResultRoute,
+    PersistedWorkTurnScope, ProcessLiveness, ProjectWorkResultAuthorityFactory,
     ProjectWorkResultAuthorityLocation, RuntimeOwnerIdentity, SessionPlanObservation,
     SessionWorkRepository, SqliteProjectWorkRuntime, SqliteSubsessionRepository, StorageActivation,
     StorageCode, StorageEffectJournal, StorageError, StorageProfile, StorageProgressPublication,
@@ -196,9 +197,10 @@ pub use storage::{
 #[cfg(any(test, feature = "test-support"))]
 pub use storage::{ContextDocumentInput, TestStorageFixture, test_prepared_turn};
 pub use subsessions::{
-    InterruptedSubsessionEvent, OpenSubtask, StewardDelegationRequest, SubsessionCancelRequest,
-    SubsessionChildQueue, SubsessionDirectionRequest, SubsessionEnqueue, SubsessionResumeRequest,
-    SubsessionService, SubtaskState, WorkerDelegationRequest, WorkerProfile, WorkerProfileReader,
+    ChildLiveWork, ChildRepair, InterruptedSubsessionEvent, OpenSubtask, StewardDelegationRequest,
+    SubsessionCancelRequest, SubsessionChildQueue, SubsessionDirectionRequest, SubsessionEnqueue,
+    SubsessionResumeRequest, SubsessionService, SubtaskState, WorkerDelegationRequest,
+    WorkerProfile, WorkerProfileReader,
 };
 pub use work::WorkStatus as DurableWorkStatus;
 pub use work::policy::{

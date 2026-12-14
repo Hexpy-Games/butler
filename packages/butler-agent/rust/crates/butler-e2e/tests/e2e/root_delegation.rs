@@ -9,6 +9,7 @@ mod chats_initiated;
 mod chats_replies;
 mod chats_work;
 mod connectors;
+mod conversation_repair;
 mod delegate_followup;
 mod delegate_host_lost;
 mod delegated_batching;

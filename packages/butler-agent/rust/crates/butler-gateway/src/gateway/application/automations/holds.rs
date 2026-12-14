@@ -58,3 +58,40 @@ pub(super) fn dispatch_time(
 fn parse(at: &str) -> Result<DateTime<chrono::FixedOffset>, AppStorageError> {
     DateTime::parse_from_rfc3339(at).map_err(|_| super::timing::invalid())
 }
+
+/// Ends a queued run without dispatching it, removing its placeholder message.
+pub(in crate::gateway::application) fn settle_queued_run(
+    db: &rusqlite::Connection,
+    subscribers: &crate::gateway::application::events::EventSubscribers,
+    run: &str,
+    state: &str,
+    code: Option<&str>,
+    now: &str,
+) -> Result<bool, AppStorageError> {
+    let placeholder: Option<Option<String>> = db
+        .query_row(
+            "SELECT queued_message_id FROM app_automation_runs WHERE id=?1 AND state='queued'",
+            [run],
+            |row| row.get(0),
+        )
+        .optional()
+        .map_err(AppStorageError::sqlite)?;
+    let Some(placeholder) = placeholder else {
+        return Ok(false);
+    };
+    db.execute(
+        "UPDATE app_automation_runs SET state=?1,safe_error_code=COALESCE(?2,safe_error_code),completed_at=?3,queued_message_id=NULL WHERE id=?4",
+        params![state, code, now, run],
+    ).map_err(AppStorageError::sqlite)?;
+    if let Some(message) = placeholder {
+        super::dispatch::remove_placeholder(db, subscribers, &message, now)?;
+    }
+    super::store::publish(
+        db,
+        subscribers,
+        "automation.run",
+        &super::dispatch::run_event(&super::records::run(db, run)?),
+        now,
+    )?;
+    Ok(true)
+}

@@ -25,6 +25,7 @@ pub(super) fn has_unreceived_worker_result(
              JOIN btcc_session_relations r ON r.relation_id=o.relation_id
              JOIN btcc_subsession_delegations d ON d.relation_id=r.relation_id
              WHERE r.parent_session_id=?1 AND json_extract(o.input_json,'$.route')='steward_queue'
+               AND json_extract(o.input_json,'$.record_only') IS NOT 1
                AND json_extract(d.packet_json,'$.superseded_by') IS NULL",
         )
         .map_err(StorageError::sqlite)?;

@@ -1,5 +1,6 @@
 use super::*;
 use crate::gateway::GatewayMutationCommands;
+use rusqlite::OptionalExtension;
 
 impl GatewayMutationCommands for AppApplication {
     fn send_subsession_result(&self, command: SendMessageCommand) -> ApplicationFuture<Value> {
@@ -125,6 +126,26 @@ impl GatewayMutationCommands for AppApplication {
     fn clear_general(&self, title: String) -> ApplicationFuture<serde_json::Value> {
         let this = self.clone_handle();
         Box::pin(async move { this.clear_general_owned(title).await })
+    }
+    fn repair_conversations(&self) -> ApplicationFuture<serde_json::Value> {
+        let this = self.clone_handle();
+        Box::pin(async move { this.repair_conversations_owned().await })
+    }
+    fn session_archived(&self, id: String) -> ApplicationFuture<bool> {
+        let this = self.clone_handle();
+        Box::pin(async move {
+            this.storage
+                .read(move |db| {
+                    db.query_row("SELECT archived=1 FROM chats WHERE id=?1", [id], |row| {
+                        row.get(0)
+                    })
+                    .optional()
+                    .map(Option::unwrap_or_default)
+                    .map_err(storage::AppStorageError::sqlite)
+                })
+                .await
+                .map_err(app_error)
+        })
     }
     fn mark_session_read(&self, id: String) -> ApplicationFuture<AppSessionReadResult> {
         let this = self.clone_handle();

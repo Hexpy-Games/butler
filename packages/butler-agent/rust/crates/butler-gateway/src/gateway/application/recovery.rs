@@ -35,24 +35,15 @@ impl AppApplication {
             .await
             .map_err(app_error)?;
         for row in rows {
-            let expired = row
-                .lease_expires_at
-                .as_deref()
-                .is_none_or(|lease| lease <= now.as_str());
-            let dead = row.claim_owner.as_deref().is_some_and(|owner| {
-                self.dependencies
-                    .queue_owner_liveness
-                    .definitely_dead(owner, &self.queue_owner)
-            });
-            let retained = if let Some(turn) = &row.turn_id {
-                self.dependencies
-                    .approval_claims
-                    .retains_claim(turn.clone())
-                    .await?
-            } else {
-                false
-            };
-            if (!expired && !dead) || retained || self.adopt_native(&row, &now).await? {
+            let held = self
+                .claim_held(
+                    row.lease_expires_at.as_deref(),
+                    row.claim_owner.as_deref(),
+                    row.turn_id.as_deref(),
+                    &now,
+                )
+                .await?;
+            if held || self.adopt_native(&row, &now).await? {
                 continue;
             }
             let timestamp = now.clone();
@@ -63,6 +54,35 @@ impl AppApplication {
                 .map_err(app_error)?;
         }
         Ok(())
+    }
+
+    /// A dispatch claim still held: unexpired with a live owner, or retained
+    /// by an approval.
+    pub(super) async fn claim_held(
+        &self,
+        lease_expires_at: Option<&str>,
+        claim_owner: Option<&str>,
+        turn: Option<&str>,
+        now: &str,
+    ) -> Result<bool, GatewayApplicationError> {
+        let expired = lease_expires_at.is_none_or(|lease| lease <= now);
+        let dead = claim_owner.is_some_and(|owner| {
+            self.dependencies
+                .queue_owner_liveness
+                .definitely_dead(owner, &self.queue_owner)
+        });
+        if !expired && !dead {
+            return Ok(true);
+        }
+        match turn {
+            Some(turn) => {
+                self.dependencies
+                    .approval_claims
+                    .retains_claim(turn.to_owned())
+                    .await
+            }
+            None => Ok(false),
+        }
     }
 
     /// A dispatch whose durable native record can still deliver keeps the
