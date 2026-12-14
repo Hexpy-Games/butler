@@ -74,7 +74,7 @@ export const Message = memo(function Message({ message, retryable, sessionId, pr
   return <View style={{ ...(bubble ? { alignSelf: "flex-start", width: "90%" } : { width: "100%" }), gap: t.length("--space-1") }}>
     {!bubble ? <MessageActivity message={message} liveRows={liveRows} /> : null}
     <MessageBody selectable={selectable} style={{ gap: t.length(bubble ? "--space-1" : "--space-3") }}>
-      {bubble ? (message.text.trim() ? <View style={{ alignSelf: "flex-start" }}><MessageBubble><Markdown text={message.text} /></MessageBubble></View> : null)
+      {bubble ? (message.text.trim() ? <View style={{ alignSelf: "flex-start", maxWidth: "100%" }}><MessageBubble><Markdown text={message.text} /></MessageBubble></View> : null)
         : <Markdown text={message.text} />}
       {message.answer_blocks?.length ? <AnswerBlocks sets={message.answer_blocks} /> : null}
       {failed ? <Text tone="danger">{copy.chat.failed}</Text> : null}

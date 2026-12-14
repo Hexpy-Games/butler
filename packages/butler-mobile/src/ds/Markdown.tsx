@@ -70,7 +70,7 @@ function Block({ token, tone }: { token: Token; tone: TextTone }) {
         <View style={{ width: t.length("--space-6") }}>
           <Text selectable tone={tone}>{token.ordered ? `${Number(token.start) + index}.` : "•"}</Text>
         </View>
-        <View style={{ flex: 1 }}><Blocks tokens={item.tokens} tone={tone} /></View>
+        <View style={{ flexGrow: 1, flexShrink: 1 }}><Blocks tokens={item.tokens} tone={tone} /></View>
       </View>)}
     </View>;
     case "code": return <CodeBlock code={token.text} tone={tone} />;
