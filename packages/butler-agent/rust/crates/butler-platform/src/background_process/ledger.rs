@@ -3,8 +3,6 @@
 //! its last handle closes.
 use std::{io, path::Path};
 
-const FILE: &str = "state/background-commands.json";
-
 /// Record a running group leader with its start time.
 pub fn record(data: &Path, pid: u32, pgid: u32, start_time: i64) -> io::Result<()> {
     #[cfg(unix)]
@@ -56,6 +54,7 @@ pub fn reap_all(data: &Path) -> io::Result<()> {
 
 #[cfg(unix)]
 mod unix {
+    const FILE: &str = "state/background-commands.json";
     use std::{io, path::Path, sync::Mutex};
 
     static LOCK: Mutex<()> = Mutex::new(());
@@ -71,7 +70,7 @@ mod unix {
         let _guard = LOCK
             .lock()
             .map_err(|_| io::Error::other("ledger lock poisoned"))?;
-        let path = data.join(super::FILE);
+        let path = data.join(FILE);
         let mut entries: Vec<Entry> = match std::fs::read(&path) {
             Ok(bytes) => serde_json::from_slice(&bytes).unwrap_or_default(),
             Err(error) if error.kind() == io::ErrorKind::NotFound => Vec::new(),
