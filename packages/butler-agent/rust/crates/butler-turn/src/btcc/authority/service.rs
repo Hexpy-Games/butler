@@ -189,6 +189,14 @@ impl PrincipalAuthority {
         self.in_read(move |repo| repo.resume_source(&request_ref))
             .await
     }
+    /// (source session, source turn) of every request a decision or resume will still move.
+    #[expect(
+        clippy::redundant_closure_for_method_calls,
+        reason = "the method pointer fixes the reader lifetime and fails in_read's higher-ranked bound"
+    )]
+    pub async fn live_sources(&self) -> AuthorityResult<Vec<(String, String)>> {
+        self.in_read(|repo| repo.live_sources()).await
+    }
     /// Sessions with turns waiting on an authority decision.
     #[expect(
         clippy::redundant_closure_for_method_calls,

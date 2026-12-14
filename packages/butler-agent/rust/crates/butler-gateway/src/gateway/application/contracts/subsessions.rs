@@ -1,6 +1,7 @@
 //! App subsession read and control contracts.
 use super::{ApplicationFuture, GatewayApplicationError};
 use serde_json::Value;
+use std::collections::HashSet;
 
 pub struct AppWorkerActivitySourcePage {
     pub children: Vec<Value>,
@@ -17,6 +18,25 @@ pub struct AppBackgroundRun {
 
 pub struct AppBackgroundRunResult {
     pub text: String,
+}
+
+/// What the runtime still holds that will move work forward.
+#[derive(Clone, Debug, Default)]
+pub struct AppLiveWork {
+    /// Turns routed by a pending or processing record, or by an open request.
+    pub turns: HashSet<String>,
+    /// Sessions routed the same way.
+    pub sessions: HashSet<String>,
+    /// Candidate turns that have a processed or failed record.
+    pub settled_turns: HashSet<String>,
+}
+
+/// The repair's child pass, with the live read the App pass reuses.
+#[derive(Clone, Debug, Default)]
+pub struct AppChildRepair {
+    pub failed: u64,
+    pub cancelled: u64,
+    pub live: AppLiveWork,
 }
 
 pub trait AppSubsessionPort: Send + Sync {
@@ -60,6 +80,20 @@ pub trait AppSubsessionPort: Send + Sync {
     /// Stops every open delegation below a removed conversation.
     fn cancel_subtree(&self, _parent: String) -> ApplicationFuture<()> {
         Box::pin(async { Ok(()) })
+    }
+
+    /// Live work, with which of `candidate_turns` already settled.
+    fn live_work(&self, _candidate_turns: Vec<String>) -> ApplicationFuture<AppLiveWork> {
+        Box::pin(async { Err(GatewayApplicationError::internal()) })
+    }
+
+    /// Reads open relations, then `live_work`, then closes orphaned and dead ones.
+    fn repair_children(
+        &self,
+        _open_sessions: HashSet<String>,
+        _candidate_turns: Vec<String>,
+    ) -> ApplicationFuture<AppChildRepair> {
+        Box::pin(async { Err(GatewayApplicationError::internal()) })
     }
 
     fn user_work_present(&self) -> ApplicationFuture<bool> {

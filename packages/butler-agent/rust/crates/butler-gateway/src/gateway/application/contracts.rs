@@ -355,8 +355,8 @@ mod external_turns;
 pub use external_turns::{AppExternalTurnPort, UnavailableExternalTurns};
 mod subsessions;
 pub use subsessions::{
-    AppBackgroundRun, AppBackgroundRunResult, AppSessionViewPage, AppSubsessionPort,
-    AppTaskGraphQuery, AppWorkerActivitySourcePage,
+    AppBackgroundRun, AppBackgroundRunResult, AppChildRepair, AppLiveWork, AppSessionViewPage,
+    AppSubsessionPort, AppTaskGraphQuery, AppWorkerActivitySourcePage,
 };
 
 #[derive(Clone, Debug)]

@@ -99,10 +99,7 @@ fn commit(
         )?;
     }
     let input = result_input(&tx, &delegation, completion, &result, now)?;
-    let input = serde_json::to_string(&input)
-        .map_err(|e| StorageError::new(StorageCode::SubsessionResultInvalid, e.to_string()))?;
-    tx.execute("INSERT OR IGNORE INTO btcc_subsession_outbox (outbox_id,relation_id,result_id,parent_session_id,parent_turn_id,message_id,input_json,status,created_at) VALUES (?1,?2,?3,?4,?5,?6,?7,'pending',?8)",
-        params![format!("outbox-{result}"),delegation.relation_id,result,delegation.parent_session_id,delegation.parent_turn_id,format!("subsession-result-message:{result}"),input,now]).map_err(StorageError::sqlite)?;
+    insert_outbox(&tx, &delegation, &result, &input, completion, now)?;
     super::directions::settle_continued_direction(
         &tx,
         &delegation.relation_id,
@@ -119,6 +116,71 @@ fn commit(
         super::terminal::close_if_ended(&tx, &completion.session, &completion.status, now)?;
     tx.commit().map_err(StorageError::sqlite)?;
     Ok(stopped)
+}
+
+/// A record-only result is delivered in the same statement, so no route reads
+/// it, and its ending is cleared as `mark_delivered` clears a delivered one.
+/// Its input is marked: no turn ever receives it, so nothing waits for it.
+fn insert_outbox(
+    tx: &rusqlite::Transaction<'_>,
+    delegation: &StoredSubsessionDelegation,
+    result: &str,
+    input: &ParentResultInput,
+    completion: &ChildCompletion,
+    now: &str,
+) -> Result<(), StorageError> {
+    let mut input = serde_json::to_value(input)
+        .map_err(|e| StorageError::new(StorageCode::SubsessionResultInvalid, e.to_string()))?;
+    if completion.record_only
+        && let Some(object) = input.as_object_mut()
+    {
+        object.insert("record_only".into(), true.into());
+    }
+    let input = input.to_string();
+    let (status, delivered_at) = if completion.record_only {
+        ("delivered", Some(now))
+    } else {
+        ("pending", None)
+    };
+    tx.execute("INSERT OR IGNORE INTO btcc_subsession_outbox (outbox_id,relation_id,result_id,parent_session_id,parent_turn_id,message_id,input_json,status,created_at,delivered_at) VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10)",
+        params![format!("outbox-{result}"),delegation.relation_id,result,delegation.parent_session_id,delegation.parent_turn_id,format!("subsession-result-message:{result}"),input,status,now,delivered_at]).map_err(StorageError::sqlite)?;
+    if completion.record_only {
+        tx.execute(
+            "DELETE FROM btcc_subsession_endings WHERE session_id=?1",
+            [&completion.session],
+        )
+        .map_err(StorageError::sqlite)?;
+    }
+    Ok(())
+}
+
+/// One outbox row's parent input, whatever its delivery state.
+pub(super) fn parent_input(
+    result_id: String,
+    parent_session_id: String,
+    encoded: &str,
+) -> Result<PendingParentInput, StorageError> {
+    let invalid = |e: serde_json::Error| {
+        StorageError::new(StorageCode::SubsessionOutboxInvalid, e.to_string()).with_source(e)
+    };
+    let tag: RouteTag = serde_json::from_str(encoded).map_err(invalid)?;
+    let route = match tag.route {
+        Some(OutboxRoute::StewardQueue) => ParentResultRoute::StewardQueue,
+        Some(OutboxRoute::ButlerApp) => ParentResultRoute::ButlerApp,
+        Some(OutboxRoute::Unknown) | None => {
+            return Err(StorageError::new(
+                StorageCode::SubsessionOutboxRouteInvalid,
+                "Subsession outbox route is invalid",
+            ));
+        }
+    };
+    let input = serde_json::from_str(encoded).map_err(invalid)?;
+    Ok(PendingParentInput {
+        result_id,
+        parent_session_id,
+        route,
+        input,
+    })
 }
 
 fn result_code(completion: &ChildCompletion) -> Option<&'static str> {
@@ -237,6 +299,27 @@ fn result_text(
 }
 
 impl SqliteSubsessionRepository {
+    /// The parent input of a result, delivered or not.
+    pub(crate) async fn recorded_parent_input(
+        &self,
+        result: String,
+    ) -> Result<Option<PendingParentInput>, StorageError> {
+        self.storage
+            .read(move |db| {
+                let row: Option<(String, String)> = db
+                    .query_row(
+                        "SELECT parent_session_id,input_json FROM btcc_subsession_outbox WHERE result_id=?1",
+                        [&result],
+                        |row| Ok((row.get(0)?, row.get(1)?)),
+                    )
+                    .optional()
+                    .map_err(StorageError::sqlite)?;
+                row.map(|(parent, encoded)| parent_input(result.clone(), parent, &encoded))
+                    .transpose()
+            })
+            .await
+    }
+
     /// Marks a child result delivered and returns its changed execution link.
     pub async fn mark_delivered(
         &self,

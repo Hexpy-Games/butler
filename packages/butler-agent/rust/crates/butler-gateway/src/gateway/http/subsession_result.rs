@@ -56,9 +56,9 @@ pub(super) async fn post(
         "subsession-result:{}",
         butler_turn::btcc::digest_identity(&format!("{relation_id}\0{result_id}"))
     );
-    let result = state
-        .application
-        .send_subsession_result(SendMessageCommand {
+    let result = send(
+        &state,
+        SendMessageCommand {
             origin: InputOrigin::System,
             chat_id,
             request: crate::gateway::MessageSendRequest {
@@ -84,8 +84,9 @@ pub(super) async fn post(
                 }),
                 schedule_run,
             },
-        })
-        .await?;
+        },
+    )
+    .await?;
     json(
         StatusCode::ACCEPTED,
         ApiEnvelope {
@@ -93,6 +94,19 @@ pub(super) async fn post(
             data: result,
         },
     )
+}
+
+/// An archived chat never starts a turn: its result is acknowledged as handled
+/// without being sent, and the caller marks it delivered.
+async fn send(state: &HttpState, command: SendMessageCommand) -> Result<Value, HttpError> {
+    if state
+        .application
+        .session_archived(command.chat_id.clone())
+        .await?
+    {
+        return Ok(serde_json::json!({"state": "archived"}));
+    }
+    Ok(state.application.send_subsession_result(command).await?)
 }
 
 fn invalid_request() -> HttpError {

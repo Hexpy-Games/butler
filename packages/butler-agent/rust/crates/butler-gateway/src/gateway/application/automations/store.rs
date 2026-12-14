@@ -294,19 +294,13 @@ fn settle_deleted_runs(
         .map_err(AppStorageError::sqlite)?
         .collect::<Result<Vec<_>, _>>()
         .map_err(AppStorageError::sqlite)?;
-    for (run, placeholder) in queued {
-        db.execute(
-            "UPDATE app_automation_runs SET state='skipped_target_unavailable',completed_at=?1,queued_message_id=NULL WHERE id=?2",
-            params![now, run],
-        ).map_err(AppStorageError::sqlite)?;
-        if let Some(message) = placeholder {
-            super::dispatch::remove_placeholder(db, subscribers, &message, now)?;
-        }
-        publish(
+    for (run, _) in queued {
+        super::holds::settle_queued_run(
             db,
             subscribers,
-            "automation.run",
-            &super::dispatch::run_event(&records::run(db, &run)?),
+            &run,
+            "skipped_target_unavailable",
+            None,
             now,
         )?;
     }

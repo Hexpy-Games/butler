@@ -12,6 +12,7 @@ pub(super) mod read;
 mod reads;
 #[path = "remote_sessions_state.rs"]
 mod remote_sessions_state;
+mod repair;
 mod stopping;
 mod write;
 

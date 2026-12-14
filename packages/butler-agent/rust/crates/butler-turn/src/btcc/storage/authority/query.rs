@@ -183,17 +183,34 @@ pub(super) fn pending_sql() -> String {
 pub(super) fn list_pending(db: &Connection, owner: &str) -> AuthorityResult<Vec<AuthorityRecord>> {
     many(db, &pending_sql(), &[&owner])
 }
+/// A decided request whose source turn has not resumed yet.
+const DECIDED_UNRESUMED: &str = "decision IN ('allowed','denied','modified') \
+    AND ((source_call_id IS NOT NULL AND EXISTS (SELECT 1 FROM btcc_turns turn \
+    WHERE turn.turn_id=source_turn_id AND turn.suspension_reason='authority_pending') \
+    ) OR (capability='ask_user' AND outcome='pending' AND outcome_receipt_json IS NOT NULL)) AND close_reason IS NULL";
 pub(super) fn list_decided(db: &Connection) -> AuthorityResult<Vec<AuthorityRecord>> {
     many(
         db,
-        &format!(
-            "{ROW} WHERE decision IN ('allowed','denied','modified') \
-        AND ((source_call_id IS NOT NULL AND EXISTS (SELECT 1 FROM btcc_turns turn \
-        WHERE turn.turn_id=source_turn_id AND turn.suspension_reason='authority_pending') \
-        ) OR (capability='ask_user' AND outcome='pending' AND outcome_receipt_json IS NOT NULL)) AND close_reason IS NULL ORDER BY updated_at ASC"
-        ),
+        &format!("{ROW} WHERE {DECIDED_UNRESUMED} ORDER BY updated_at ASC"),
         &[],
     )
+}
+/// Source sessions and turns of open requests (pending or deferred, as
+/// `pending_sql` lists them) and of decided requests not yet resumed.
+pub(super) fn live_sources(db: &Connection) -> AuthorityResult<Vec<(String, String)>> {
+    db.prepare(&format!(
+        "SELECT source_session_id,source_turn_id FROM btcc_authority_requests \
+        WHERE (close_reason IS NULL AND ((decision='pending' AND source_call_id IS NOT NULL \
+        AND EXISTS (SELECT 1 FROM btcc_turns turn WHERE turn.turn_id=source_turn_id \
+        AND turn.suspension_reason='authority_pending')) OR (capability='ask_user' \
+        AND decision='modified' AND outcome_receipt_json IS NULL \
+        AND json_extract(private_alternative_input,'$.status')='deferred'))) OR ({DECIDED_UNRESUMED})"
+    ))
+    .map_err(sql)?
+    .query_map([], |row| Ok((row.get(0)?, row.get(1)?)))
+    .map_err(sql)?
+    .collect::<Result<Vec<_>, _>>()
+    .map_err(sql)
 }
 pub(super) fn resume_source(
     db: &Connection,

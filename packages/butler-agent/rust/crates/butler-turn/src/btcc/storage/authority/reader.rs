@@ -38,6 +38,9 @@ impl<'a> SqliteAuthorityReader<'a> {
     ) -> AuthorityResult<Option<AuthorityResumeSource>> {
         query::resume_source(self.db, request_ref)
     }
+    pub(crate) fn live_sources(&self) -> AuthorityResult<Vec<(String, String)>> {
+        query::live_sources(self.db)
+    }
     pub(crate) fn waiting_source_sessions(&self) -> AuthorityResult<Vec<String>> {
         query::waiting_source_sessions(self.db)
     }

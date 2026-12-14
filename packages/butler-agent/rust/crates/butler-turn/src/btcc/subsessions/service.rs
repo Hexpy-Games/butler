@@ -14,6 +14,7 @@ mod one_call;
 mod project_handoff;
 mod project_settlement;
 mod projection;
+mod repair;
 mod result_delivery;
 mod resume;
 mod selection;
@@ -26,6 +27,7 @@ mod worker;
 mod worker_continuation;
 
 pub use control::{SubsessionCancelRequest, SubsessionDirectionRequest, SubsessionResumeRequest};
+pub use repair::{ChildLiveWork, ChildRepair};
 pub use subtasks::{OpenSubtask, SubtaskState};
 
 use delegation::accepted_plan;

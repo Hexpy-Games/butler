@@ -11,6 +11,7 @@ import { useSettingsUIStore } from "@/stores/settingsUIStore.ts";
 import type { SettingsView as SettingsData } from "@/app/types.ts";
 import { SettingsPage, SettingsSection, SettingsSwitch } from "./SettingsFormComponents";
 import { languageRegionSection, notificationSections } from "./generalPreferenceSections";
+import { RepairConversationsField } from "./RepairConversationsField";
 import { RerunSetupField } from "./RerunSetupField";
 import { FullResetSection } from "./FullResetSection";
 import { SearchBehaviorFields, SearchProviderFields } from "./SearchSettings";
@@ -74,6 +75,7 @@ export const GeneralSettings = memo(function GeneralSettings() {
         />
         <StartAtLoginField />
         <RerunSetupField />
+        <RepairConversationsField />
       </SettingsSection>
       <SettingsSection
         id="search-provider"

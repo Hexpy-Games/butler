@@ -399,6 +399,12 @@ const firstRun = {
     rerunTitle: "Run setup again",
     rerunDescription: "Review consent and your AI connection. Models and chats stay.",
     rerunAction: "Run again",
+    repairTitle: "Repair conversations",
+    repairDescription: "Finds and cleans up problems left in your chats. Messages and outputs stay.",
+    repairAction: "Repair",
+    repaired: (count: number) => (count === 1 ? "Fixed 1 problem" : `Fixed ${count} problems`),
+    repairedNone: "No problems found",
+    repairFailed: "Couldn't repair conversations",
   };
 
 function englishProjectFallbackSuggestions(

@@ -84,6 +84,13 @@ pub trait GatewayMutationCommands: Send + Sync + 'static {
         title: Option<String>,
     ) -> ApplicationFuture<AppSessionActionResult>;
     fn clear_general(&self, title: String) -> ApplicationFuture<serde_json::Value>;
+    /// Settings › 대화 오류 수정: closes dead turns, their queue and stuck subtasks.
+    fn repair_conversations(&self) -> ApplicationFuture<serde_json::Value> {
+        Box::pin(async { Err(GatewayApplicationError::internal()) })
+    }
+    fn session_archived(&self, _id: String) -> ApplicationFuture<bool> {
+        Box::pin(async { Err(GatewayApplicationError::internal()) })
+    }
     /// Moves the chat's read marker to its latest finished reply.
     fn mark_session_read(&self, _id: String) -> ApplicationFuture<AppSessionReadResult> {
         Box::pin(async { Err(GatewayApplicationError::internal()) })

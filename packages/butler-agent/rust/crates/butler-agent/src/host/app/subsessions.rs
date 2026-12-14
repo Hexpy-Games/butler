@@ -4,6 +4,7 @@ mod background;
 mod control;
 mod lifecycle;
 mod progress;
+mod repair;
 mod task_graphs;
 mod turn;
 use progress::with_progress;
@@ -35,6 +36,8 @@ pub(crate) struct AppSubsessions {
     btcc: butler_turn::btcc::Btcc,
     settings: Arc<super::runtime_ports::AppSettingsFactsAdapter>,
     shutdown: tokio_util::sync::CancellationToken,
+    inbound: Arc<butler_gateway::gateway::InboundQueue>,
+    authority: Arc<butler_turn::btcc::PrincipalAuthority>,
 }
 
 impl AppSubsessions {
@@ -54,6 +57,8 @@ impl AppSubsessions {
             btcc: runtime.btcc.clone(),
             settings,
             shutdown: runtime.service_shutdown.clone(),
+            inbound: runtime.inbound_queue.clone(),
+            authority: runtime.authority.clone(),
         }
     }
 }
@@ -112,6 +117,25 @@ impl AppSubsessionPort for AppSubsessions {
         let service = self.service.clone();
         let btcc = self.btcc.clone();
         Box::pin(async move { control::cancel_subtree(&service, &btcc, parent).await })
+    }
+
+    fn live_work(
+        &self,
+        candidate_turns: Vec<String>,
+    ) -> ApplicationFuture<butler_gateway::gateway::AppLiveWork> {
+        let adapter = self.clone();
+        Box::pin(async move { repair::live_work(&adapter, candidate_turns).await })
+    }
+
+    fn repair_children(
+        &self,
+        open_sessions: std::collections::HashSet<String>,
+        candidate_turns: Vec<String>,
+    ) -> ApplicationFuture<butler_gateway::gateway::AppChildRepair> {
+        let adapter = self.clone();
+        Box::pin(
+            async move { repair::repair_children(&adapter, open_sessions, candidate_turns).await },
+        )
     }
 
     fn user_work_present(&self) -> ApplicationFuture<bool> {

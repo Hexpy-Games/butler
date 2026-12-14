@@ -1065,6 +1065,10 @@ const butlerApp = Object.freeze({
     method: "POST",
     body: JSON.stringify({ title }),
   }),
+  repairConversations: () => requestJson("/sessions/repair", {
+    method: "POST",
+    body: JSON.stringify({}),
+  }),
   archiveSession: ({ sessionId }) => requestJson(`/sessions/${encodeURIComponent(sessionId)}/archive`, {
     method: "POST",
     body: JSON.stringify({}),

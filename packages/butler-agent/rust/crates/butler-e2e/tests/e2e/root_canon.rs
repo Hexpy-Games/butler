@@ -12,6 +12,7 @@ mod canon_mcp;
 mod canon_online;
 mod canon_plan_run;
 mod canon_registration;
+mod canon_repair;
 mod evidence_bundle;
 mod queue_order_after_stop;
 mod queue_stop_origin;

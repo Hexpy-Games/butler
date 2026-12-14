@@ -38,7 +38,7 @@ export const settingsPageSchema: Record<SettingsSectionId, readonly SettingsSect
     { id: "default-permission", kind: "form", fields: ["access-mode", "schedule-access-mode"] },
     { id: "notifications", kind: "form", fields: ["desktop-notifications", "notify-assistant-messages", "notify-task-completions"] },
     { id: "notification-permission", kind: "status", fields: ["notification-permission"] },
-    { id: "app-behavior", kind: "form", fields: ["desktop-tray", "rerun-setup"] },
+    { id: "app-behavior", kind: "form", fields: ["desktop-tray", "rerun-setup", "repair-conversations"] },
     { id: "search-provider", kind: "form", fields: ["search-provider", "search-api-key"] },
     { id: "search-behavior", kind: "form", fields: ["search-reader", "search-planning", "search-depth"] },
     { id: "full-reset", kind: "form", fields: ["full-reset"] },
