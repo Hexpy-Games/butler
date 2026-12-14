@@ -198,7 +198,9 @@ pub fn chat_folder(data_root: &Path, chat_id: &str) -> PathBuf {
     } else {
         format!("chat-{chat_id}")
     };
-    data_root.join("chats").join(name)
+    data_root
+        .join(butler_platform::data_paths::CHATS)
+        .join(name)
 }
 
 /// Whether `path` is the data folder itself, compared by real path. No
@@ -223,7 +225,7 @@ pub fn is_chat_folder(path: &Path) -> bool {
         && path
             .parent()
             .and_then(Path::file_name)
-            .is_some_and(|name| name == "chats")
+            .is_some_and(|name| name == butler_platform::data_paths::CHATS)
 }
 
 /// The stored marker of a working folder.
