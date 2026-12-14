@@ -94,8 +94,6 @@ pub enum AppMemoryCommand {
     Status { operation_id: String },
     /// Cancel reclamation; already reclaimed bytes remain reclaimed.
     Cancel { operation_id: String },
-    /// The latest weekly lessons announcement, if any.
-    LessonsDigest,
     /// The lessons the owner can see.
     Lessons,
     /// Every feedback record, opened, for analysis outside Butler.

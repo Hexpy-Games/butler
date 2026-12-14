@@ -23,7 +23,6 @@ mod memory_consolidation;
 mod memory_existing;
 mod memory_feedback;
 mod memory_feedback_delivery;
-mod memory_feedback_digest;
 mod memory_feedback_review;
 mod memory_hot_cache;
 mod memory_idle;

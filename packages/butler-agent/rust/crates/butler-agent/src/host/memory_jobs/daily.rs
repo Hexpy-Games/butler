@@ -93,10 +93,7 @@ impl DailyCognitionJobs {
             owners.profile.clone(),
             gate.clone(),
         ));
-        let feedback = super::feedback::FeedbackLoop::new(
-            &owners,
-            Some(patterns.repository().proposals_changed()),
-        );
+        let feedback = super::feedback::FeedbackLoop::new(&owners);
         let DailyCognitionOwners {
             data_root,
             paths,

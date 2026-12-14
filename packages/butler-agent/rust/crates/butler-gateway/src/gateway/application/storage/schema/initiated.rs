@@ -40,6 +40,11 @@ pub(super) fn create(db: &Connection) -> Result<(), AppStorageError> {
         [],
     )
     .map_err(AppStorageError::sqlite)?;
+    db.execute(
+        "DELETE FROM app_initiated_messages WHERE kind='lessons_digest' AND state='held'",
+        [],
+    )
+    .map_err(AppStorageError::sqlite)?;
     db.execute("CREATE INDEX IF NOT EXISTS initiated_posting_chat_idx ON app_initiated_messages(chat_id) WHERE state='held' AND kind='work_result' AND posting=1", []).map_err(AppStorageError::sqlite)?;
     db.execute("CREATE INDEX IF NOT EXISTS initiated_stuck_chat_idx ON app_initiated_messages(chat_id,attempts) WHERE state='held' AND kind='work_result'", []).map_err(AppStorageError::sqlite)?;
     db.execute_batch("CREATE INDEX IF NOT EXISTS initiated_chat ON app_initiated_messages(chat_id); CREATE INDEX IF NOT EXISTS initiated_canon_steps ON app_initiated_messages(kind,source_key) WHERE kind='canon_step'; CREATE INDEX IF NOT EXISTS initiated_proposals_chat ON app_initiated_messages(chat_id,posted_at) WHERE kind='pattern_proposal' AND state='posted';").map_err(AppStorageError::sqlite)?;

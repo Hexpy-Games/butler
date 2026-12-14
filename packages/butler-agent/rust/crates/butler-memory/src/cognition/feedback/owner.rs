@@ -83,6 +83,5 @@ pub fn owner_export(store: &FeedbackStore) -> CognitionResult<Value> {
         "counts": store.read_json::<Value>("counts.json")?,
         "fix_list": store.read_json::<Value>("fix-list.json")?,
         "experiment": store.read_json::<Value>("experiment.json")?,
-        "digest": store.read_json::<Value>("digest.json")?,
     }))
 }

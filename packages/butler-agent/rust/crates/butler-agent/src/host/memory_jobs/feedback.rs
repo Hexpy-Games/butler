@@ -1,5 +1,4 @@
 mod collect;
-mod digest;
 mod model;
 mod owner;
 mod prompts;
@@ -17,13 +16,13 @@ use std::{
 use butler_memory::{
     cognition::{
         CognitionPathEnvironment, CognitionResult, CountsFile, Experiment, FeedbackStore,
-        LessonDigest, NightCount,
+        NightCount,
     },
     profile::ProfileService,
 };
 use butler_models::models::ModelProvider;
 use serde_json::Value;
-use tokio::{sync::Notify, task::spawn_blocking};
+use tokio::task::spawn_blocking;
 use tokio_util::sync::CancellationToken;
 
 use crate::host::{DateParser, HostError, build_info};
@@ -41,7 +40,6 @@ pub(in crate::host) struct FeedbackLoop {
     profile: Arc<ProfileService>,
     provider: Arc<ModelProvider>,
     date_parser: Arc<DateParser>,
-    signal: Option<Arc<Notify>>,
     lock: Arc<Mutex<()>>,
 }
 
@@ -52,44 +50,14 @@ pub(in crate::host) struct DayRange {
 }
 
 impl FeedbackLoop {
-    pub(super) fn new(
-        owners: &super::daily::DailyCognitionOwners,
-        signal: Option<Arc<Notify>>,
-    ) -> Self {
+    pub(super) fn new(owners: &super::daily::DailyCognitionOwners) -> Self {
         Self {
             data_root: owners.data_root.clone(),
             paths: owners.paths.clone(),
             profile: owners.profile.clone(),
             provider: owners.provider.clone(),
             date_parser: owners.date_parser.clone(),
-            signal,
             lock: Arc::new(Mutex::new(())),
-        }
-    }
-
-    pub(in crate::host) async fn digest(&self) -> Option<LessonDigest> {
-        let data_root = self.data_root.clone();
-        let paths = self.paths.clone();
-        let result = spawn_blocking(move || {
-            if !enabled(&data_root).0 {
-                return Ok(None);
-            }
-            match FeedbackStore::open(&data_root, &paths)? {
-                Some(store) => store.read_json("digest.json"),
-                None => Ok(None),
-            }
-        })
-        .await;
-        match result {
-            Ok(Ok(digest)) => digest,
-            Ok(Err(error)) => {
-                butler_core::diagnostic!("{}", error.code());
-                None
-            }
-            Err(_) => {
-                butler_core::diagnostic!("memory_feedback_failed");
-                None
-            }
         }
     }
 
@@ -188,28 +156,9 @@ impl FeedbackLoop {
             stage2::stage2(store, &experiment, split, &now, &caller, tally, &self.lock).await?;
         let store = store.clone();
         let parser = self.date_parser.clone();
-        let signal = self.signal.clone();
-        let lock = self.lock.clone();
-        spawn_blocking(move || {
-            if second.is_none() {
-                let announced = {
-                    let _guard = lock.lock().map_err(|_| "feedback_lock_failed")?;
-                    digest::announce(&store, &day.day, &now)
-                };
-                match announced {
-                    Ok(true) => {
-                        if let Some(signal) = signal {
-                            signal.notify_one();
-                        }
-                    }
-                    Ok(false) => {}
-                    Err(error) => butler_core::diagnostic!("{}", error.code()),
-                }
-            }
-            stage2::prune_work(&store, &parser, started_ms)
-        })
-        .await
-        .map_err(failure)??;
+        spawn_blocking(move || stage2::prune_work(&store, &parser, started_ms))
+            .await
+            .map_err(failure)??;
         Ok(first.or(second))
     }
 }

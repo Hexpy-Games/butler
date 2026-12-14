@@ -154,7 +154,6 @@ fn edit_add(
         updated: now.into(),
         last_supported: now.into(),
         retired_reason: None,
-        announced: None,
     };
     add_lines(&mut lesson, refs);
     let created = event(&lesson, now, "created", "model");

@@ -92,7 +92,6 @@ impl AppMemoryManagement {
                 Ok(json!({"ok":true}))
             }
             AppMemoryCommand::Instructions => self.list_instructions().await,
-            AppMemoryCommand::LessonsDigest => self.lessons_digest().await,
             cmd @ (Lessons | LessonsExport | DeleteLesson { .. }) => self.lesson_command(cmd).await,
             command @ (AppMemoryCommand::Patterns
             | AppMemoryCommand::PatternProposals
