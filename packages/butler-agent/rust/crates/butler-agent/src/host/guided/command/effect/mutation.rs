@@ -10,6 +10,9 @@ impl CommandEffectAdapter {
         command: &str,
         signal: &CancellationToken,
     ) -> Result<AdapterOutcome, butler_turn::btcc::EffectFailure> {
+        if super::super::background::requested(args) {
+            return self.run_background(args, command, signal).await;
+        }
         let data = self.butler_data.clone();
         let inventory = self.inventory.clone();
         let before = self
@@ -74,6 +77,21 @@ impl CommandEffectAdapter {
         }
     }
 
+    async fn run_background(
+        &self,
+        args: &Map<String, Value>,
+        command: &str,
+        signal: &CancellationToken,
+    ) -> Result<AdapterOutcome, butler_turn::btcc::EffectFailure> {
+        let input = self.mutation_input(args, command, signal);
+        super::super::background::start(&self.observation, input, args, self.background.as_ref())
+            .await
+            .map(AdapterOutcome::Applied)
+            .map_err(|error| {
+                butler_turn::btcc::EffectFailure::adapter(error.message()).with_source(error)
+            })
+    }
+
     fn mutation_input(
         &self,
         args: &Map<String, Value>,
@@ -94,6 +112,7 @@ impl CommandEffectAdapter {
             access: self.mutation_access(),
             host_environment: (*self.host_environment).clone(),
             computer_environment: current_env(),
+            background: false,
             abort: signal.clone(),
         }
     }

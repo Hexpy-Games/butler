@@ -35,8 +35,7 @@ pub(in crate::gateway) async fn prepare(
         browser: Arc::new(super::browser_host::Hub::default()),
         headless,
         app_host,
-        previews: butler_runtime::previews::Previews::default(),
-        preview_lifetime_started: parking_lot::Mutex::new(false),
+        background_commands: config.background_commands,
         application,
         devices,
         tunnel: config.tunnel.map(super::tunnel::Tunnel::new),
@@ -85,6 +84,8 @@ pub(in crate::gateway) async fn prepare(
     state.remote.apply(&state, exposure);
     super::tunnel::Tunnel::start(&state).await;
     browser_ports(&state);
+    super::browser_host::jobs::observe_job_lifetime(&state)
+        .map_err(|_| std::io::Error::other("background command lifetime unavailable"))?;
     Ok(state)
 }
 

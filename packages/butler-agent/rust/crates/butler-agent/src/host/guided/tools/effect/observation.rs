@@ -74,7 +74,7 @@ pub(super) async fn execute(
     timing.mark("capabilities_done");
     let result = owner
         .command
-        .execute_observation(&call.arguments, approved_scope)
+        .run_observation(&call.arguments, approved_scope)
         .await
         .map(Some);
     if widened {

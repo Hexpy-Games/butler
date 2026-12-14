@@ -157,6 +157,7 @@ async fn start_app_gateway(
     logs: ServiceLogMode,
     listener: Option<tokio::net::TcpListener>,
 ) -> Result<(), BtccError> {
+    reap_background_orphans(&config.data_root).await;
     gateway.start_initial(&config.app, listener).await?;
     if let Some(active) = endpoint.snapshot() {
         let endpoint = match active.base_url {
@@ -177,6 +178,17 @@ async fn start_app_gateway(
         }
     }
     Ok(())
+}
+
+/// Background command groups a crash left running end before the first job starts.
+async fn reap_background_orphans(data_root: &std::path::Path) {
+    let data = data_root.to_path_buf();
+    let reaped =
+        tokio::task::spawn_blocking(move || butler_platform::background_process::reap_all(&data))
+            .await;
+    if !matches!(reaped, Ok(Ok(()))) {
+        eprintln!("Background command reap failed");
+    }
 }
 
 /// Self-repair of the user's `butler` command; never blocks the service.

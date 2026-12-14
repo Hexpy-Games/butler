@@ -159,7 +159,7 @@ async fn post_source(state: Arc<HttpState>, request: Request<Body>) -> Result<Re
         ));
     }
     if let Some(artifacts) = view.get_mut("artifacts").and_then(Value::as_array_mut) {
-        artifacts.extend(state.previews.artifacts(&source.session_id));
+        artifacts.extend(state.background_commands.artifacts(&source.session_id));
     }
     response_json(
         StatusCode::OK,

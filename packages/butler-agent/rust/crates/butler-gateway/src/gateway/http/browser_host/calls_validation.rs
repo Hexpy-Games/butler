@@ -18,6 +18,7 @@ pub(super) fn validate(
     validate_op(op)?;
     super::assets::validate(op, &frame["args"])?;
     if op == "tab.open" {
+        mount_loopback(state, frame, session)?;
         let raw = frame["args"]["url"].as_str().unwrap_or("").to_owned();
         let content = url::Url::parse(&raw).ok().filter(|u| {
             u.host_str() == Some("127.0.0.1")
@@ -41,7 +42,7 @@ pub(super) fn validate(
             frame["args"]["preview_id"] = json!(id);
         }
         if state
-            .previews
+            .background_commands
             .owned(session, frame["args"]["preview_id"].as_str().unwrap_or(""))
         {
             frame["args"]["policy"]["preview"] = json!(true);
@@ -54,6 +55,47 @@ pub(super) fn validate(
     {
         return Err(error(400, "invalid_steps"));
     }
+    Ok(())
+}
+/// The conversation's explicit open of a local server: an `http` loopback URL
+/// with an explicit port other than Butler's own opens through the content
+/// proxy, at the same path and query.
+fn mount_loopback(state: &HttpState, frame: &mut Value, session: &str) -> Result<(), HttpError> {
+    let Some(url) = frame["args"]["url"]
+        .as_str()
+        .and_then(|raw| url::Url::parse(raw).ok())
+    else {
+        return Ok(());
+    };
+    let loopback = match url.host() {
+        Some(url::Host::Domain(name)) => name == "localhost",
+        Some(url::Host::Ipv4(ip)) => ip.is_loopback(),
+        Some(url::Host::Ipv6(ip)) => ip.is_loopback(),
+        None => false,
+    };
+    let content = super::super::content::port(state);
+    let Some(port) = url
+        .port()
+        .filter(|port| Some(*port) != state.security.port() && Some(*port) != content)
+    else {
+        return Ok(());
+    };
+    if url.scheme() != "http" || !loopback || !url.username().is_empty() || url.password().is_some()
+    {
+        return Ok(());
+    }
+    let content = content.ok_or_else(|| error(400, "no_browser"))?;
+    let id = state
+        .background_commands
+        .mount(session, port)
+        .map_err(|reason| error(400, reason))?;
+    let origin = format!("http://127.0.0.1:{content}");
+    let mounted = super::super::content::preview::url(state, &origin, &id)?;
+    frame["args"]["url"] = json!(format!(
+        "{mounted}{}",
+        &url[url::Position::BeforePath..url::Position::AfterQuery]
+    ));
+    frame["args"]["preview_id"] = json!(id);
     Ok(())
 }
 fn validate_op(op: &str) -> Result<(), HttpError> {

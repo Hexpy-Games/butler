@@ -38,7 +38,7 @@ pub(super) fn spawn(listener: TcpListener, state: Arc<HttpState>, closed: Cancel
         )
         .with_graceful_shutdown(closed.cancelled_owned())
         .await;
-        state.previews.shutdown();
+        state.background_commands.shutdown();
     }));
 }
 pub(super) fn port(state: &HttpState) -> Option<u16> {

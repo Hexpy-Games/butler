@@ -218,7 +218,7 @@ fn dispatch(
                     butler_runtime::browser::navigation_policy(&origin, url.unwrap_or(""));
             }
             if state
-                .previews
+                .background_commands
                 .owned(&session, tab["preview"].as_str().unwrap_or(""))
             {
                 frame["args"]["policy"]["preview"] = json!(true);
@@ -273,7 +273,7 @@ pub(super) fn permitted_url(state: &HttpState, session: &str, raw: &str) -> bool
                 && super::super::content::port(state).is_some_and(|port| u.port() == Some(port))
                 && (u.path().starts_with("/__o/")
                     || u.path().starts_with("/__p/")
-                    || state.previews.has_active(session))
+                    || state.background_commands.has_active(session))
         })
 }
 pub(super) fn enforce_result_policy(
@@ -352,8 +352,8 @@ pub(in crate::gateway::http) async fn close_owner(
     state: &HttpState,
     session: &str,
 ) -> Result<(), HttpError> {
-    state.previews.close(session);
-    let stopped = state.previews.stop_closed(session).await;
+    state.background_commands.close(session);
+    let stopped = state.background_commands.stop_closed(session).await;
     if let Some(headless) = state.headless.clone() {
         headless.close_owner(session).await;
     }

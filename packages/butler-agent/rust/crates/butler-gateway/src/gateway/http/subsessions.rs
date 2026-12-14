@@ -57,7 +57,7 @@ pub(super) async fn route(
             )?
         };
         if let Some(artifacts) = data.get_mut("artifacts").and_then(Value::as_array_mut) {
-            artifacts.extend(state.previews.artifacts(&public_id));
+            artifacts.extend(state.background_commands.artifacts(&public_id));
         }
         return Ok(Some(response_json(
             StatusCode::OK,

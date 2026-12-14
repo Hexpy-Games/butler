@@ -265,6 +265,7 @@ impl AppServiceConfiguration {
             favicon_cache_root: self.gateway.favicon_cache_root.clone(),
             headless_browser: self.gateway.headless_browser.clone(),
             remote_socket: self.gateway.remote_socket.clone(),
+            background_commands: self.gateway.background_commands.clone(),
         }
     }
 }
@@ -398,6 +399,7 @@ fn gateway_config(
         favicon_cache_root: None,
         headless_browser: None,
         remote_socket: None,
+        background_commands: Arc::default(),
     }
 }
 

@@ -48,6 +48,7 @@ pub(super) fn apply_transaction(connection: &mut Connection) -> rusqlite::Result
     migrate_guided_work_execution_ownership(&transaction)?;
     ensure_turn_columns(&transaction)?;
     authority::permission_indexes(&transaction)?;
+    authority::drop_preview_requests(&transaction)?;
     ensure_model_columns(&transaction)?;
     correction_schema::ensure(&transaction)?;
     ensure_guided_tool_result_delivery_columns(&transaction)?;

@@ -84,10 +84,6 @@ impl AppServer {
         self.address
     }
 
-    pub(crate) fn content_addr(&self) -> Option<SocketAddr> {
-        self.listener.as_ref().and_then(GatewayServer::content_addr)
-    }
-
     pub(crate) fn in_process(&self) -> Option<InProcessGateway> {
         self.listener.as_ref().map(GatewayServer::in_process)
     }
@@ -203,17 +199,17 @@ impl AppServer {
                 application.publish_thinking(payload);
             }
         }));
-        let gateway_config = gateway_config(
-            app_config,
-            data_root,
-            installation,
-            owners.local_auth,
-            tunnel_account,
-        );
         Self::activate_listener(
             listener,
             application,
-            gateway_config,
+            gateway_config(
+                app_config,
+                data_root,
+                installation,
+                owners.local_auth,
+                tunnel_account,
+                owners.endpoint.background_commands(),
+            ),
             setup,
             listener_ready,
             artifacts,
@@ -340,8 +336,10 @@ fn gateway_config(
     installation: &ResolvedInstallation,
     local_auth: LocalAuthConfig,
     butler_account: Option<Arc<ButlerAccount>>,
+    background_commands: Arc<butler_runtime::background_commands::BackgroundCommands>,
 ) -> GatewayConfig {
     let mut config = app_config.gateway_config();
+    config.background_commands = background_commands;
     config.local_auth = local_auth;
     config.output_data = Some(data_root.to_path_buf());
     config.favicon_cache_root = Some(data_root.join(butler_platform::data_paths::FAVICONS));

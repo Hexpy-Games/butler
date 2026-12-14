@@ -17,7 +17,6 @@ pub(super) mod navigation;
 mod observe_after;
 mod open;
 mod pay;
-mod preview;
 mod reached;
 pub(super) use reached::discover as discover_reached;
 mod act;
@@ -37,8 +36,6 @@ pub(super) fn supports(name: &str) -> bool {
     matches!(
         name,
         "browse"
-            | "preview_start"
-            | "preview_stop"
             | "browser_open"
             | "browser_observe"
             | "browser_act"
@@ -94,9 +91,6 @@ async fn execute_client(
     owner.refresh_instruction_context().await?;
     if let Some(refused) = signin::schedule_refusal(owner, call, &args).await {
         return encoded(&refused);
-    }
-    if matches!(call.name.as_str(), "preview_start" | "preview_stop") {
-        return preview::execute(owner, invocation, call, occurrence, client).await;
     }
     if call.name == "browser_act" {
         return act::execute(owner, invocation, call, occurrence, client, args).await;

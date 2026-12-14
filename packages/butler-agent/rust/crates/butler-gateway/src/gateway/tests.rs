@@ -119,6 +119,8 @@ async fn live_events_reconcile_overflow_and_unregister_on_disconnect() {
         .flood_on_subscribe
         .store(true, std::sync::atomic::Ordering::SeqCst);
     let server = start(application.clone(), LocalAuthConfig::default()).await;
+    // The gateway's own lifetime observers stay subscribed; the stream's must not.
+    let observers = application.subscription_count();
     let mut stream = TcpStream::connect(server.local_addr().unwrap())
         .await
         .unwrap();
@@ -158,7 +160,7 @@ async fn live_events_reconcile_overflow_and_unregister_on_disconnect() {
     drop(stream);
 
     tokio::time::timeout(Duration::from_secs(2), async {
-        while application.subscription_count() != 0 {
+        while application.subscription_count() != observers {
             tokio::task::yield_now().await;
         }
     })

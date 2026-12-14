@@ -9,6 +9,7 @@ impl GuidedTools {
             || canon(name)
             || super::computers::supports(name)
             || name == ToolName::ProposePermissionRule
+            || name == ToolName::BackgroundCommand
             || builtin(name)
             || documents::supports(name)
             || browser::supports(name)

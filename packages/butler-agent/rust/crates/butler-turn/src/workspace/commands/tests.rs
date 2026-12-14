@@ -156,6 +156,7 @@ impl Fixture {
             timeout_ms: None,
             access: GuidedAccess::FullAccessContained,
             host_environment,
+            background: false,
             abort: CancellationToken::new(),
         }
     }

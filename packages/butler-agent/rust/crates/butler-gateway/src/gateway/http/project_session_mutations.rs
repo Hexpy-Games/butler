@@ -88,14 +88,14 @@ async fn project_route(
     if method == Method::POST
         && let Some(encoded) = action_id(path, "/projects/", "/archive")
     {
+        let id = super::subsessions::decode_component(encoded)?;
+        let data =
+            close_project_owners(&state, state.application.archive_project(id).await).await?;
         return json(
             StatusCode::OK,
             ApiEnvelope {
                 protocol_version: APP_PROTOCOL_VERSION,
-                data: state
-                    .application
-                    .archive_project(super::subsessions::decode_component(encoded)?)
-                    .await?,
+                data,
             },
         )
         .map(Some);
@@ -150,6 +150,9 @@ async fn session_route(
 ) -> Result<Option<Response>, HttpError> {
     let method = request.method().clone();
     let path = uri.path();
+    if let Some(response) = background_commands(&state, &method, path).await? {
+        return Ok(Some(response));
+    }
     if method == Method::PATCH
         && let Some(encoded) = resource_id(path, "/sessions/")
     {
@@ -250,6 +253,55 @@ async fn session_lifecycle(
         .map(Some);
     }
     Ok(None)
+}
+
+/// A session's background commands: the list, and stopping or viewing one.
+async fn background_commands(
+    state: &Arc<HttpState>,
+    method: &Method,
+    path: &str,
+) -> Result<Option<Response>, HttpError> {
+    let parts: Vec<_> = path.split('/').collect();
+    let data = match (method, parts.as_slice()) {
+        (&Method::GET, ["", "sessions", id, "background-commands"]) => {
+            let id = super::subsessions::decode_component(id)?;
+            return super::read_routes::get_background_commands(state, &id).map(Some);
+        }
+        (&Method::POST, ["", "sessions", id, "background-commands", job, "stop"]) => {
+            let id = super::subsessions::decode_component(id)?;
+            let job = super::subsessions::decode_component(job)?;
+            state
+                .background_commands
+                .stop(&id, &job)
+                .await
+                .map_err(|reason| HttpError::public(404, reason, "Command not found."))?;
+            serde_json::json!({"status":"ok"})
+        }
+        (&Method::POST, ["", "sessions", id, "background-commands", job, "view"]) => {
+            let id = super::subsessions::decode_component(id)?;
+            let job = super::subsessions::decode_component(job)?;
+            let status = state.background_commands.status(&id, &job);
+            let refused = |reason| HttpError::public(404, reason, "Command not found.");
+            let port = status.map_err(refused)?["port"]
+                .as_u64()
+                .and_then(|port| u16::try_from(port).ok())
+                .ok_or_else(|| refused("no_port"))?;
+            let mount = state
+                .background_commands
+                .mount(&id, port)
+                .map_err(refused)?;
+            serde_json::json!({"url":format!("/previews/{mount}/view")})
+        }
+        _ => return Ok(None),
+    };
+    json(
+        StatusCode::OK,
+        ApiEnvelope {
+            protocol_version: APP_PROTOCOL_VERSION,
+            data,
+        },
+    )
+    .map(Some)
 }
 
 async fn close_project_owners(

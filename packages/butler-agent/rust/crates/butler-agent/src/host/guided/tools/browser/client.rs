@@ -7,7 +7,7 @@ use tokio::time::Instant;
 use tokio_util::sync::CancellationToken;
 
 /// Why a local file or non-public address does not open in a tab, and where each goes.
-const NON_PUBLIC: &str = "Browser tabs open only public web addresses. Read a local file with read_file. Open a local server with preview_start. Hand a local file to the user with deliver_files (a page or site with output_publish). Never open a local file or server with run_command.";
+const NON_PUBLIC: &str = "Browser tabs open only public web addresses. Read a local file with read_file. Open a local server with browser_open http://localhost:<port>. Hand a local file to the user with deliver_files (a page or site with output_publish). Never open a local file or server with run_command.";
 
 /// The next step after the browser refused a call it could not carry out as sent.
 const REFUSED: &str = "The browser refused this call as sent (see code). Check the tab id with browser_tabs and the arguments against the tool's schema, then retry once. If it is refused again, continue without this step and tell the user what was not done.";

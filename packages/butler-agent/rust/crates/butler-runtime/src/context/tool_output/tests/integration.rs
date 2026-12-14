@@ -95,6 +95,7 @@ async fn real_k2_structured_and_guided_outputs_feed_persisted_context_artifacts(
             timeout_ms: None,
             access: GuidedAccess::FullAccessContained,
             host_environment,
+            background: false,
             abort: CancellationToken::new(),
         })
         .unwrap()

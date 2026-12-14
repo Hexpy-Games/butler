@@ -197,7 +197,7 @@ pub(super) async fn headless_call(
                 tab["url"].as_str().unwrap_or(""),
             );
             if state
-                .previews
+                .background_commands
                 .owned(session, tab["preview"].as_str().unwrap_or(""))
             {
                 frame["args"]["policy"]["preview"] = json!(true);

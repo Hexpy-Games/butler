@@ -33,4 +33,4 @@ pub mod outputs;
 pub mod skills;
 pub mod web_access;
 
-pub mod previews;
+pub mod background_commands;

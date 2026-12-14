@@ -5,13 +5,6 @@ pub(super) fn authorize(
     catalog: &GuidedCatalogSnapshot,
     policy: &GuidedExecutionPolicy,
 ) {
-    if policy.access_mode != AccessMode::ReadOnly {
-        for name in ["preview_start", "preview_stop"] {
-            if catalog.tool(name).is_some() {
-                names.insert(name.into());
-            }
-        }
-    }
     for name in [
         "browser_open",
         "browser_observe",

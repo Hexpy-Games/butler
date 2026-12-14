@@ -464,8 +464,10 @@ pub(super) fn project_mount_aliases(root: &Path) -> std::io::Result<Vec<PathBuf>
 }
 
 pub(super) fn cleanup_generated(root: &Path, data: &Path) -> std::io::Result<()> {
-    generated::cleanup(root, data, false)
+    generated::finish(root, data, None)
 }
+
+pub(super) use generated::RunShare;
 
 pub(super) fn remember_probe(data: &Path) {
     mountns::remember(data);

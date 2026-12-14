@@ -10,6 +10,7 @@ mod identity;
 pub(super) mod pending_asks;
 mod permission;
 mod permission_management;
+pub(in crate::btcc) use permission_management::grants_of_capabilities;
 mod permission_rules;
 mod projection;
 pub(super) mod questions;

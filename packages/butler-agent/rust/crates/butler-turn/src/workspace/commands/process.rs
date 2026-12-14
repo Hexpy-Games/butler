@@ -14,7 +14,7 @@ use crate::workspace::CommandCode;
 
 pub(crate) use butler_platform::process_control::GroupSignal;
 
-pub(super) const TERMINATION_GRACE: Duration = Duration::from_millis(500);
+pub(super) use butler_platform::process_control::TERMINATION_GRACE;
 pub(super) const FORCE_SETTLEMENT_GRACE: Duration = Duration::from_millis(500);
 
 pub(crate) type ProcessFuture<'a, T> = Pin<Box<dyn Future<Output = T> + Send + 'a>>;

@@ -24,7 +24,7 @@ fn path_arguments(call: &ModelRoundToolCall) -> Vec<String> {
             .chain(entries("edits"))
             .collect(),
         Some(ToolName::ListFiles | ToolName::GrepFiles) => vec!["/root".into()],
-        Some(ToolName::RunCommand | ToolName::PreviewStart) => vec!["/cwd".into()],
+        Some(ToolName::RunCommand) => vec!["/cwd".into()],
         _ => Vec::new(),
     }
 }
