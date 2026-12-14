@@ -4,7 +4,7 @@
     "slug": "butler",
     "owner": "hexpygames",
     "scheme": "butler",
-    "version": "1.0.0",
+    "version": "1.0.1",
     "icon": "./assets/icon.png",
     "orientation": "portrait",
     "userInterfaceStyle": "automatic",
