@@ -45,7 +45,7 @@ export function NativeViewSlot({
   const coverings = useRef(0);
   const showing = useRef<AbortController | null>(null);
   const callbacks = useRef({ onBoundsChange, onOcclusion });
-  const [occluded, setOccluded] = useState(false);
+  const [occluded, setOccluded] = useState(0);
   const viewportWidth = viewport?.width;
   const viewportHeight = viewport?.height;
 
@@ -68,9 +68,9 @@ export function NativeViewSlot({
         const controller = next ? new AbortController() : null;
         showing.current = controller;
         const shown = controller ? stillPresented(target, controller.signal) : Promise.resolve();
-        setOccluded(next);
         // Only the newest covering's still counts: an older capture settling says nothing about this one.
         const covering = ++coverings.current;
+        setOccluded(next ? covering : 0);
         const standIn = Promise.resolve(callbacks.current.onOcclusion?.(next, () => shown));
         if (next) void standIn.catch(() => undefined).then(() => { if (covering === coverings.current) root.setAttribute("data-stand-in", ""); });
       },
@@ -94,10 +94,10 @@ export function NativeViewSlot({
   const aspect = fixed ? { "--native-view-width": viewportWidth, "--native-view-height": viewportHeight } as CSSProperties : undefined;
   return (
     <div ref={rootRef} className={cn(styles.slot, className)} data-slot="native-view-slot" data-fixed={fixed || undefined}
-      data-hidden={hidden || undefined} data-occluded={occluded || undefined} style={{ ...aspect, ...style }} {...props}>
+      data-hidden={hidden || undefined} data-occluded={occluded > 0 || undefined} style={{ ...aspect, ...style }} {...props}>
       <div ref={frameRef} className={styles.frame} data-slot="native-view-frame">
         {children}
-        {occluded && stillSrc && !hidden ? <img className={styles.still} src={stillSrc} alt={stillAlt} draggable={false} {...{ elementtiming: "native-view-still" }} /> : null}
+        {occluded > 0 && stillSrc && !hidden ? <img key={occluded} className={styles.still} src={stillSrc} alt={stillAlt} draggable={false} {...{ elementtiming: "native-view-still" }} /> : null}
       </div>
     </div>
   );
