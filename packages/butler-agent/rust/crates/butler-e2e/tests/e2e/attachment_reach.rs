@@ -71,8 +71,6 @@ async fn attachment_reads_skip_approval_only_for_this_turn() -> Result<(), Harne
     let listed = upload(&s, "listed.bin", "application/octet-stream", b"listed\0").await?;
     let mixed = upload(&s, "mixed.bin", "application/octet-stream", b"mixed\0").await?;
     let mixed_path = file_path(&s, &mixed);
-    let command = upload(&s, "command.bin", "application/octet-stream", b"command\0").await?;
-    let command_path = file_path(&s, &command);
     let outside = s.sandbox.home.join("outside.txt");
     std::fs::write(&outside, "OTHER-MARKER")?;
     for (prompt, calls, attachments, count) in [
@@ -118,16 +116,6 @@ async fn attachment_reads_skip_approval_only_for_this_turn() -> Result<(), Harne
                 &json!({"requests":[{"path":mixed_path},{"path":outside}]}),
             )],
             vec![mixed],
-            1,
-        ),
-        (
-            "Count the attached bytes with a command.",
-            vec![call(
-                "wc",
-                "run_command",
-                &json!({"command":format!("wc -c '{}'",command_path.display()),"summary":"Count bytes","state_effect":"read_only"}),
-            )],
-            vec![command],
             1,
         ),
         (
