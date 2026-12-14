@@ -25,7 +25,7 @@ Usage: install.sh [--version X.Y.Z] [--no-start] [--modify-path] [--sandbox-prof
   --version X.Y.Z   install this release instead of the latest (or set BUTLER_VERSION)
   --no-start        do not start Butler after installing
   --modify-path     add ~/.local/bin to your shell profile if it is not on PATH
-  --sandbox-profile enable full command isolation on Ubuntu 24.04+ (run sudo -v first)
+  --sandbox-profile enable full command isolation on Ubuntu 24.04+
 
 Environment:
   BUTLER_AGENT_HOME         install directory (default: per OS, see install-layout.md)
@@ -288,21 +288,16 @@ install_launcher() {
 }
 
 sandbox_profile_text() {
-  PROFILE_NAME="$1" PROFILE_HOME="$2" awk '
-    $1 == "profile" && $2 == "butler-sandbox" {
-      home = ENVIRON["PROFILE_HOME"]
-      for (i = 1; i <= length(home); i++) {
-        c = substr(home, i, 1)
-        if (c == "\\") attach = attach "\\\\\\\\"
-        else if (c == "\n") attach = attach "\\n"
-        else if (c ~ /[][{}*?"]/) attach = attach "\\" c
-        else attach = attach c
-      }
-      $2 = ENVIRON["PROFILE_NAME"]
-      $3 = "\"" attach "/*/butler-sandbox\""
-    }
-    { print }
-  ' "$tmp/apparmor-profile"
+  cat <<EOF
+# Lets Butler's command sandbox helper create the user and mount namespaces it isolates commands with.
+abi <abi/4.0>,
+include <tunables/global>
+
+profile $profile_name "$profile_home/*/butler-sandbox" flags=(unconfined) {
+  userns,
+  include if exists <local/$profile_name>
+}
+EOF
 }
 
 install_sandbox_profile() {
@@ -316,11 +311,8 @@ install_sandbox_profile() {
   profile_name="butler-sandbox-$(id -un)"
   profile_path="/etc/apparmor.d/$profile_name"
   if profile_home="$(cd "$AGENT_HOME" && pwd -P)" &&
-    curl --proto '=https' --tlsv1.2 -fsSL -o "$tmp/apparmor-profile" \
-      "https://raw.githubusercontent.com/$REPO/refs/tags/v$version/deploy/linux/apparmor/butler-sandbox" &&
-    profile_text="$(sandbox_profile_text "$profile_name" "$profile_home")" &&
-    printf '%s\n' "$profile_text" | sudo -n tee "$profile_path" >/dev/null &&
-    sudo -n apparmor_parser -r -W "$profile_path"; then
+    sandbox_profile_text | sudo tee "$profile_path" >/dev/null &&
+    sudo apparmor_parser -r -W "$profile_path"; then
     info "loaded $profile_path for full command isolation"
   else
     info "could not load $profile_path. The sandbox runs in limited mode."

@@ -25,7 +25,6 @@ pub(super) fn probe(helper: &Path) -> Tier {
         && let Ok(bytes) = std::fs::read(path)
         && let Ok((cached, available)) = serde_json::from_slice::<(Key, Tier)>(&bytes)
         && cached == *key
-        && matches!(available, Tier::M | Tier::MPlus)
     {
         return available;
     }

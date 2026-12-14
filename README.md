@@ -103,7 +103,7 @@ macOS (Apple silicon) and Linux (x64, arm64, glibc):
 curl -fsSL https://github.com/Hexpy-Games/butler/releases/latest/download/install.sh | sh
 ```
 
-On Ubuntu 24.04+, run `sudo -v` once, then use `| sh -s -- --sandbox-profile` for full command isolation.
+On Ubuntu 24.04+, use `| sh -s -- --sandbox-profile` for full command isolation.
 Without it, commands run in a limited sandbox that cannot read back new top-level files within the same command.
 
 Windows (x64), in PowerShell:
