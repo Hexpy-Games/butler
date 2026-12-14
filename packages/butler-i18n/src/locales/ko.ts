@@ -2507,8 +2507,8 @@ rowMenu: (title) => `${title} 메뉴`, organized: (title) => `${title} 그룹으
       },
     },
     security: {
-      remoteAccess: "같은 네트워크에서 연결",
-      remoteAccessDescription: "같은 네트워크의 기기에서 연결 코드를 입력해 접속합니다.",
+      remoteAccess: "원격 접속",
+      remoteAccessDescription: "같은 네트워크의 기기가 연결 코드로 접속합니다.",
       tunnel: "어디서나 연결",
       tunnelDescription: "버틀러 계정으로 어디서나 휴대폰과 연결합니다.",
       tunnelConnected: "연결됨",
