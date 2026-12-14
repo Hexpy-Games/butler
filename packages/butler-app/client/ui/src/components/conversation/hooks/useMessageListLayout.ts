@@ -16,7 +16,7 @@ export function useMessageListLayout({ visibleMessages, showTurnActivity, itemCo
   branchSeed: SessionSummaryView["branch_seed"];
 }) {
   const parentRef = useRef<HTMLDivElement | null>(null);
-  const seedRef = useRef<HTMLDivElement | null>(null);
+  const seedRef = useRef<HTMLElement | null>(null);
   const [headerHeight, setHeaderHeight] = useState(0);
   const target = useMessageNavigation(state => state.target);
   useLayoutEffect(() => {

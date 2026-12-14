@@ -25,6 +25,8 @@ import { appCopy } from "../../packages/butler-app/client/ui/src/app/copy.ts";
 
 type BranchSeed = { sourceSessionId?: string; sourceMessageId?: string };
 
+/** The transcript's top margin (MESSAGE_LIST_TOP_PADDING in conversationUtils.tsx). */
+const LIST_TOP_MARGIN = 32;
 /** General turns after the source answer, so it is no longer the latest. */
 const NEWER_TURNS = 3;
 let replies = 0;
@@ -150,6 +152,9 @@ try {
   await branchFromAnswer(page, appCopy.interfaceStatus.branchChat, "General branch");
   const seedCard = page.locator('[data-test-class="session-branch-seed"]');
   await seedCard.waitFor();
+  const seedTop = (await seedCard.boundingBox())!.y;
+  const listTop = (await page.locator('[data-test-class~="message-list"]').boundingBox())!.y;
+  assert(seedTop - listTop >= LIST_TOP_MARGIN, "the seed card starts below the list's top margin, like every row");
   for (let turn = 1; turn <= NEWER_TURNS; turn += 1) await ask("general", `Newer General turn ${turn}.`);
   const latestGeneral = page.waitForResponse((response) =>
     response.url().includes("/session-view?session_id=general") && response.ok());
@@ -165,7 +170,7 @@ try {
     ok: true,
     service: "butler-app-branch-actions-smoke",
     checks: [
-      "project-answer-new-conversation-same-project", "project-answer-new-project", "branch-seed-source",
+      "project-answer-new-conversation-same-project", "project-answer-new-project", "branch-seed-source", "branch-seed-top-margin",
       "general-branch-back-to-source-answer",
     ],
   }));
