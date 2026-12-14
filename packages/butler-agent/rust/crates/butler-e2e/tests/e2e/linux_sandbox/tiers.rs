@@ -68,20 +68,25 @@ async fn uniform_project_write_tier_matrix() -> Result<(), HarnessError> {
             assert!(output.stdout.is_empty(), "{command}: {output:?}");
         }
     }
-    for command in [
+    // Tier L leaves secrets writable (contents stay denied above).
+    let secret_writes = [
         "echo overwrite > .env",
         "truncate -s 0 .env",
         "rm .env",
         "mv .env public",
         "rm -rf .ssh",
         "mv config moved",
-        "ln package.json .ssh/hooks/x",
         "ln -s /tmp .ssh/hooks/x",
+    ]
+    .into_iter()
+    .filter(|_| mounted);
+    for command in secret_writes.chain([
+        "ln package.json .ssh/hooks/x",
         "umount .ssh",
         "unshare -r true",
         "chmod 777 ~/.bashrc",
         "cd ..; chmod 777 home/.bashrc",
-    ] {
+    ]) {
         let output = run(invoke(command, &root, &setup), &root, &setup.sandbox.home);
         assert!(!output.status.success(), "{command}: {output:?}");
     }
@@ -94,13 +99,19 @@ async fn uniform_project_write_tier_matrix() -> Result<(), HarnessError> {
     for name in [".env", "config/.env", ".ssh/config"] {
         assert_eq!(std::fs::read_to_string(root.join(name))?, "protected");
     }
+    // Tier L cannot read a new top-level name until the next command.
+    let output = run(
+        invoke("sed -i s/original/changed/ package.json", &root, &setup),
+        &root,
+        &setup.sandbox.home,
+    );
+    assert_eq!(output.status.success(), mounted, "{output:?}");
     for command in [
-        "sed -i s/original/changed/ package.json",
         "echo atomic > lock.tmp && mv lock.tmp lockfile",
         "touch NEW",
     ] {
         let output = run(invoke(command, &root, &setup), &root, &setup.sandbox.home);
-        assert_eq!(output.status.success(), mounted, "{command}: {output:?}");
+        assert!(output.status.success(), "{command}: {output:?}");
     }
     std::fs::write(
         root.join(".gitignore"),
@@ -118,15 +129,11 @@ async fn uniform_project_write_tier_matrix() -> Result<(), HarnessError> {
     }
     assert!(!root.join("negated").exists());
     let since = command_sandbox::discover_project_entries(&root)?;
-    let command = if mounted {
-        "echo new > .env.new; echo nested > sub/.env"
-    } else {
-        "echo nested > sub/.env"
-    };
+    let command = "echo new > .env.new; echo nested > sub/.env";
     let output = run(invoke(command, &root, &setup), &root, &setup.sandbox.home);
     assert!(output.status.success(), "{output:?}");
     let moved = command_sandbox::sweep_new_secrets(&root, &since, &setup.sandbox.data)?;
-    assert_eq!(moved.len(), if mounted { 2 } else { 1 });
+    assert_eq!(moved.len(), 2);
     assert!(!root.join("empty").exists());
     assert!(!root.join("sub/.env").exists());
     assert_eq!(std::fs::read("/proc/self/mountinfo")?, mountinfo);
