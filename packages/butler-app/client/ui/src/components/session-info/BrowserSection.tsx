@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from "react";
 import { appCopy, useAppLocale } from "@/app/copy.ts";
-import { DocumentTile, Globe2, LiveTabList, Stack, type AsideLayout } from "@/butler-ds";
+import { ButtonContainer, DisclosureRow, Globe2, IconButton, KeyValueRow, LiveTabList, Square, Stack, Typo, type AsideLayout } from "@/butler-ds";
 import { useButlerStore } from "@/app/store.ts";
-import type { SessionArtifactSummary } from "@/app/types.ts";
+import { refreshBackgroundCommands, stopBackgroundCommand, viewBackgroundCommand, type BackgroundCommand } from "@/app/backgroundCommands.ts";
+import { notifyStatus } from "@/app/notifications.ts";
 import { agentTabCardProps } from "../browser/agentTabCardProps.ts";
 import type { BrowserTab } from "../browser/browserBridge.ts";
 import { useDocumentVisible, useLiveFrames } from "../browser/useLiveFrames.ts";
@@ -34,14 +35,40 @@ export function BrowserSection({ layout, session, tabs }: { layout: AsideLayout;
   </SessionSection>;
 }
 
-/** Mounted instead of BrowserSection where no native browser exists; a tile opens the preview in the file viewer. */
-export function PreviewSection({ layout, previews }: { layout: AsideLayout; previews: readonly SessionArtifactSummary[] }) {
+/** One row per background command of this conversation; a running one can stop, and one with a port opens in the viewer. */
+export function RunningCommandsSection({ layout, session, commands }: { layout: AsideLayout; session: string; commands: readonly BackgroundCommand[] }) {
   useAppLocale();
-  const openArtifact = useButlerStore(state => state.openArtifact);
-  return <SessionSection id="browser" layout={layout} title={appCopy.sessionInfo.browser} count={previews.length}>
-    <Stack gap="xs">
-      {previews.map(preview => <DocumentTile key={preview.id} ariaLabel={`${appCopy.artifacts.open}: ${preview.title}`}
-        clickTarget="tile" icon={<Globe2 size="md" />} title={preview.title} onOpen={() => openArtifact(preview)} />)}
-    </Stack>
+  return <SessionSection id="commands" layout={layout} title={appCopy.sessionInfo.commands} count={commands.filter(job => job.running).length}>
+    <Stack gap="none">{commands.map(job => <RunningCommandRow key={job.id} session={session} job={job} />)}</Stack>
   </SessionSection>;
+}
+
+function RunningCommandRow({ session, job }: { session: string; job: BackgroundCommand }) {
+  const c = appCopy.sessionInfo;
+  const [open, setOpen] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const openArtifact = useButlerStore(state => state.openArtifact);
+  const state = job.running ? c.commandRunning : c.commandExited(job.exit_code);
+  const stop = () => {
+    setBusy(true);
+    void stopBackgroundCommand(session, job.id).catch(() => notifyStatus(c.commandStopFailed, { tone: "error" }))
+      .finally(() => { setBusy(false); refreshBackgroundCommands(session); });
+  };
+  // The viewer route names the mount: /previews/<viewer id>/view.
+  const view = () => void viewBackgroundCommand(session, job.id).then(({ url }) => openArtifact({
+    id: url.split("/")[2] ?? "", session_id: session, kind: "web", title: job.command, url, created_at: job.created_at, open_action: "route",
+  }, session)).catch(() => notifyStatus(c.commandOpenFailed, { tone: "error" }));
+  return <Stack align="row" cross="start" gap="sm" data-test-class="running-command-row" data-command-state={job.running ? "running" : "exited"}>
+    <Stack.Item grow minWidth="0">
+      <DisclosureRow surface="plain" title={job.command} description={job.cwd} open={open} onToggle={() => setOpen(value => !value)}>
+        <KeyValueRow label={c.commandStatus} value={state} valueTextSize="caption" />
+        {job.port !== null && <KeyValueRow label={c.commandPort} value={String(job.port)} valueTextSize="caption" />}
+      </DisclosureRow>
+    </Stack.Item>
+    {/* The SubtaskMark pattern: an action while the job runs, its state in words once it exited. */}
+    {job.running ? <ButtonContainer size="icon-sm" wrap={false}>
+      {job.port !== null && <IconButton label={c.commandOpen} data-test-class="running-command-open" onClick={view}><Globe2 size="sm" /></IconButton>}
+      <IconButton label={c.commandStop} data-test-class="running-command-stop" disabled={busy} onClick={stop}><Square size="sm" /></IconButton>
+    </ButtonContainer> : <Typo.Caption tone="tertiary" wrap="nowrap" data-test-class="running-command-state">{state}</Typo.Caption>}
+  </Stack>;
 }

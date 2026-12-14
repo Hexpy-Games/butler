@@ -1,4 +1,4 @@
-import { isPreviewArtifact, sessionArtifacts } from "../artifacts/sessionArtifacts.ts";
+import { sessionArtifacts } from "../artifacts/sessionArtifacts.ts";
 import { useCanonSidebarState } from "@/app/canonSidebarState.ts";
 import { sessionFromNavigation } from "@/app/utils";
 import { useButlerStore } from "@/app/store.ts";
@@ -7,6 +7,7 @@ import { useSessionViewLoad } from "@/app/sessionViewLoad.ts";
 import { useActiveCanonEpic } from "../canon/useActiveCanonEpic.ts";
 import { useSessionCanonQueue } from "./useSessionCanonQueue.ts";
 import { usePendingAsks } from "./usePendingAsks.ts";
+import { useBackgroundCommands } from "./useBackgroundCommands.ts";
 import { canOpenHandoffTab } from "../browser/browserHandoff.ts";
 import { useConversationAgentTabs } from "../browser/useConversationAgentTabs.ts";
 
@@ -29,8 +30,7 @@ export function useSessionSectionsModel() {
   const folder = branch?.workspace_path || branch?.workspace_label;
   const artifacts = summary?.artifacts ?? [];
   const nativeBrowser = canOpenHandoffTab();
-  // Without a native browser (phone, Remote), the running previews open in the file viewer instead of live tabs.
-  const previews = nativeBrowser ? [] : artifacts.filter(isPreviewArtifact);
+  const commands = useBackgroundCommands(sessionId);
   const attachments = [...new Map(messages.filter(message => message.role === "user").flatMap(message => message.attachments ?? []).map(file => [file.file_id, file])).values()];
   const schedules = summary?.automation_targets ?? [];
   const subtasks = summary?.subtasks ?? [];
@@ -43,7 +43,8 @@ export function useSessionSectionsModel() {
     if (asks && asks.open_count > 0) ids.push("asks");
     if (subtasks.length > 0) ids.push("subtasks");
     if (notDone > 0) ids.push("order");
-    if ((nativeBrowser && browserTabs.length > 0) || previews.length > 0) ids.push("browser");
+    if (nativeBrowser && browserTabs.length > 0) ids.push("browser");
+    if (commands.length > 0) ids.push("commands");
     if (computerName || folder || branch?.branch_name) ids.push("environment");
     if (epic) ids.push("task");
     if (summary?.context_details) ids.push("context");
@@ -51,7 +52,7 @@ export function useSessionSectionsModel() {
     if (attachments.length > 0) ids.push("attachments");
     if (schedules.length > 0) ids.push("schedules");
   }
-  return { order, notDone, ids, sessionId, summary, epic, asks, subtasks, browserTabs, previews, branch, folder, computerName, artifacts, attachments, schedules };
+  return { order, notDone, ids, sessionId, summary, epic, asks, subtasks, browserTabs, commands, branch, folder, computerName, artifacts, attachments, schedules };
 }
 
 export function useSessionInfoHasContent() {

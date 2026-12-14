@@ -2090,7 +2090,7 @@ rowMenu: (title) => `${title} menu`, organized: (title) => `Organized into ${tit
     allowedFolders: { add: "Add folder", remove: "Remove", empty: "No folders added", refused: "This folder can't be added" },
     grants: {
       denied: "Always denied",
-      kind: { command: "Run command", fileRead: "Read files", fileWrite: "Write files", browser: "Browser", preview: "Preview", network: "Network", tool: "External tool", other: "Other action" },
+      kind: { command: "Run command", fileRead: "Read files", fileWrite: "Write files", browser: "Browser", network: "Network", tool: "External tool", other: "Other action" },
       scope: { conversation: "Chat", project: "Project", always: "Always" },
       conversations: count => `${count} chats`, cwd: path => `In ${path}`,
       revoke: "Revoke", revokeAlwaysTitle: "Revoke this always-on approval?", revokeAlwaysMessage: "Butler will ask before running it again.", revoked: "Revoked.",

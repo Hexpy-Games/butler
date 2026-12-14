@@ -4,6 +4,7 @@ import { notifyStatus } from "@/app/notifications.ts";
 import { publishDocumentEvent } from "@/app/documentEvents";
 import { publishCanonProposalEvent } from "@/app/canonProposals.ts";
 import { publishPendingAsksEvent } from "@/app/pendingAsks.ts";
+import { publishBackgroundCommandsEvent } from "@/app/backgroundCommands.ts";
 import { publishCanonEvent } from "@/app/canonEvents.ts";
 import { publishChatGptEvent } from "@/app/chatGptEvents.ts";
 import { receiveModelThinking, reconcileModelThinking, abandonModelThinking } from "@/app/modelThinking";
@@ -125,6 +126,7 @@ export function useLiveSessionEvents(): void {
       publishCanonQueueEvent(event);
       publishCanonTrustEvent(event);
       publishPendingAsksEvent(event);
+      publishBackgroundCommandsEvent(event);
       publishCanonProposalEvent(event);
       if (event.type.startsWith("authority.")) authorityPermissionsChanged();
       receiveTaskGraphEvent(event);
