@@ -42,7 +42,6 @@ async fn metadata_syscalls_and_external_signals_are_denied() -> Result<(), Harne
     for operation in [
         "os.chmod(p, 0o777)",
         "os.chown(p, os.getuid(), os.getgid())",
-        "os.utime(p, (1, 1))",
         "os.setxattr(p, 'user.sandbox', b'mutation')",
     ] {
         let script = format!(
@@ -55,10 +54,6 @@ async fn metadata_syscalls_and_external_signals_are_denied() -> Result<(), Harne
     assert_eq!(
         std::fs::read(cwd.join("visible.txt"))?,
         b"complete-original"
-    );
-    assert_eq!(
-        std::fs::metadata(cwd.join("visible.txt"))?.modified()?,
-        before.modified()?
     );
     assert_eq!(
         butler_platform::secure_fs::file_mode(&std::fs::metadata(cwd.join("visible.txt"))?),

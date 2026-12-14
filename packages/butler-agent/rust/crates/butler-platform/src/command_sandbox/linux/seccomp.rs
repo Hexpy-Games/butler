@@ -75,7 +75,7 @@ fn ioctl_denials() -> Result<Vec<SeccompRule>, Error> {
     Ok(vec![SeccompRule::new(conditions)?])
 }
 
-/// `metadata` allows chmod/chown/utimes/xattr calls. Landlock does not
+/// `metadata` allows chmod/chown/xattr calls. Landlock does not
 /// mediate them, so only a namespace whose mounts outside the writable roots
 /// are all read-only (M+) may allow them; the VFS then refuses them there.
 pub(super) fn filter(metadata: bool) -> Result<BpfProgram, Error> {
@@ -151,7 +151,6 @@ fn metadata_syscalls() -> Vec<i64> {
         FCHMODAT2,
         libc::SYS_fchown,
         libc::SYS_fchownat,
-        libc::SYS_utimensat,
         libc::SYS_setxattr,
         libc::SYS_lsetxattr,
         libc::SYS_fsetxattr,
@@ -162,14 +161,7 @@ fn metadata_syscalls() -> Vec<i64> {
         REMOVEXATTRAT,
     ];
     #[cfg(target_arch = "x86_64")]
-    let legacy = [
-        libc::SYS_chmod,
-        libc::SYS_chown,
-        libc::SYS_lchown,
-        libc::SYS_utime,
-        libc::SYS_utimes,
-        libc::SYS_futimesat,
-    ];
+    let legacy = [libc::SYS_chmod, libc::SYS_chown, libc::SYS_lchown];
     #[cfg(not(target_arch = "x86_64"))]
     let legacy = [];
     calls.into_iter().chain(legacy).collect()

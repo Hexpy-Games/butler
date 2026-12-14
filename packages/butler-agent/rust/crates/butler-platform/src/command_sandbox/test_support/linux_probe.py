@@ -21,12 +21,12 @@ def denied(number, *args):
 
 if platform.machine() == 'x86_64':
     sockets, pairs, ioctl = 41, 53, 16
-    metadata = [90, 91, 268, 452, 92, 93, 94, 260, 132, 235, 280, 261,
+    metadata = [90, 91, 268, 452, 92, 93, 94, 260,
                 188, 189, 190, 197, 198, 199, 463, 466]
     encodings = [0, 0x40000000]
 elif platform.machine() in ('aarch64', 'riscv64'):
     sockets, pairs, ioctl = 198, 199, 29
-    metadata = [52, 53, 452, 54, 55, 88, 5, 6, 7, 14, 15, 16, 463, 466]
+    metadata = [52, 53, 452, 54, 55, 5, 6, 7, 14, 15, 16, 463, 466]
     encodings = [0]
 else:
     raise AssertionError('unsupported syscall probe architecture')
