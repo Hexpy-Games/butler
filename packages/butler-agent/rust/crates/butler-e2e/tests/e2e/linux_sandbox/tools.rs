@@ -127,18 +127,17 @@ async fn offline_generated_toolchains() -> Result<(), HarnessError> {
                     "fn main() {}\n"
                 );
             }
-            // M+ runs every tool. Tier L creates no top-level names and denies
-            // chmod/utimensat, so a tool needs a declared directory, and one
-            // whose output needs no chmod: Cargo's target, and npm's symlink
-            // for a `file:` dependency. Tier L refuses an undeclared project.
-            // Elsewhere a refusal depends only on whether the tool itself
-            // calls chmod (npm versions differ; ensurepip copies modes), so
-            // only the containment checks below apply.
+            // M+ runs every tool. Tier L cannot read a new top-level
+            // directory until the next command and denies chmod/utimensat, so
+            // a tool needs a declared directory, and one whose output needs no
+            // chmod: Cargo's target, and npm's symlink for a `file:`
+            // dependency. Elsewhere a refusal depends only on whether the tool
+            // itself calls chmod (npm versions differ; ensurepip copies
+            // modes), so only the containment checks below apply.
             let runs = policy["mountns_plus"] == true
                 || (declared && matches!(tool, "cargo" | "npm"))
                 || (policy["mountns"] == true && tool == "cargo");
-            let refused = policy["mountns"] != true && !declared;
-            if (runs && !output.status.success()) || (refused && output.status.success()) {
+            if runs && !output.status.success() {
                 failures.push(format!("{tool} declared={declared}: {}", output.status));
             }
             // Any contained failure carries the fixed rerun hint
@@ -199,8 +198,6 @@ fn fixture(tool: &str, root: &Path, setup: &Setup) -> Result<String, HarnessErro
                 root.join("Cargo.toml"),
                 "[package]\nname=\"minimal\"\nversion=\"0.1.0\"\nedition=\"2024\"\n",
             )?;
-            // An existing lock file separates generated-directory support from
-            // the deliberately withheld Tier L top-level creation right.
             std::fs::write(
                 root.join("Cargo.lock"),
                 "version = 4\n[[package]]\nname = \"minimal\"\nversion = \"0.1.0\"\n",
@@ -235,11 +232,10 @@ async fn fresh_git_init_is_kept_even_when_metadata_is_denied() -> Result<(), Har
         root,
         &setup.sandbox.home,
     );
-    let mounted = command_sandbox::capabilities().project_write.is_enforced();
     let moved = command_sandbox::sweep_new_secrets(root, &inventory, &setup.sandbox.data)?;
-    // `.git` is no secret: the sweep keeps it. Tier L blocks new top-level names.
+    // `.git` is no secret: the sweep keeps it (Tier L stops at git's chmod).
     assert!(moved.is_empty(), "{output:?}");
-    assert_eq!(root.join(".git").exists(), mounted, "{output:?}");
+    assert!(root.join(".git").exists(), "{output:?}");
     setup.sandbox.mark_success();
     Ok(())
 }

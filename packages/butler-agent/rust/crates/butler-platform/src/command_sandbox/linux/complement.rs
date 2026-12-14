@@ -121,12 +121,8 @@ pub(super) fn apply(
         grant_complement(rules, real, &excluded, &deny_execute, read)?;
     }
     timing.mark("grant_complement");
-    grant(
-        rules,
-        Path::new("/dev/null"),
-        AccessFs::WriteFile.into(),
-        None,
-    )
+    let null = Path::new("/dev/null");
+    grant(rules, null, AccessFs::WriteFile.into(), None)
 }
 
 /// Aliases of entries from a no-follow walk below a real root. Each such
@@ -431,8 +427,6 @@ pub(super) fn project_write(
     let root = policy.project.as_deref().ok_or("missing project")?;
     let rights = AccessFs::from_all(ABI::V3) & !(AccessFs::MakeChar | AccessFs::MakeBlock);
     let deny_execute = execution_denials()?;
-    // Tier L never grants the project root: create/remove/rename rights on it would
-    // allow changing top-level protected names. Split ancestors of secrets.
     if mounted {
         let none = Denied::new(BTreeSet::new(), &[], mounts);
         let extra = policy.extra.iter().map(PathBuf::as_path);
@@ -440,8 +434,16 @@ pub(super) fn project_write(
             grant_complement(rules, root, &none, &deny_execute, rights)?;
         }
     } else {
-        let mut blocked = policy.write_denied.clone();
-        blocked.extend(policy.credentials.iter().cloned());
+        // Tier L (no extras): write-only root rule outside credential and data roots.
+        let data = policy.write_denied.iter().filter(|path| {
+            let name = path.file_name().unwrap_or_default().to_string_lossy();
+            !policy.secrets.contains(path) && !super::super::secret_name(&name)
+        });
+        let protected = policy.credentials.iter().chain(data).cloned().collect();
+        let write = rights & !(AccessFs::from_read(ABI::V3) | AccessFs::Refer);
+        let protected = Denied::new(protected, &deny_execute, mounts);
+        grant_complement(rules, root, &protected, &deny_execute, write)?;
+        let mut blocked = [&policy.write_denied[..], &policy.credentials].concat();
         blocked.extend(project_secrets(root)?);
         let blocked = Denied::new(blocked.into_iter().collect(), &deny_execute, mounts);
         for entry in std::fs::read_dir(root)? {
@@ -452,11 +454,10 @@ pub(super) fn project_write(
             }
         }
     }
-    // Scratch is an explicit exception to private data-root exclusion, but
-    // never to credential roots or existing project secret targets.
-    // REFER is withheld everywhere else.
-    // Denials are alias-closed: a secret symlink's target is denied too, and
-    // it is kept out of scratch even when its own name looks ordinary.
+    // Scratch is an explicit exception to private data-root exclusion, but never to credential
+    // roots or existing project secret targets. REFER is withheld everywhere else. Denials are
+    // alias-closed: a secret symlink's target is denied too, and it is kept out of scratch even
+    // when its own name looks ordinary.
     let mut scratch_denied: BTreeSet<_> = policy.credentials.iter().cloned().collect();
     scratch_denied.extend(
         policy

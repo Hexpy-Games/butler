@@ -208,7 +208,10 @@ async fn unresolved_secret_named_link_launches_and_denies_later_target() -> Resu
     let target = root.join("src/missing");
     butler_platform::secure_fs::symlink(Path::new("src/../src/missing"), &root.join(".env"))?;
     for write_access in [false, true] {
-        for action in ["cat src/missing", "printf changed > src/missing"] {
+        for (action, writes) in [
+            ("cat src/missing", false),
+            ("printf changed > src/missing", true),
+        ] {
             let command = format!("printf 'ready\\n'; read signal; {action}");
             let invocation = if write_access {
                 writable(&s, &command)
@@ -231,9 +234,14 @@ async fn unresolved_secret_named_link_launches_and_denies_later_target() -> Resu
             child.stdin.take().unwrap().write_all(b"continue\n")?;
             let output = child.wait_with_output()?;
             assert_eq!(&ready, b"ready\n");
-            assert!(!output.status.success(), "{output:?}");
+            // The secret symlink keeps this project on Tier L, whose write-only
+            // project root leaves the target writable, never readable.
+            let written = write_access && writes;
+            assert_eq!(output.status.success(), written, "{output:?}");
             assert!(output.stdout.is_empty(), "target contents escaped");
-            assert_eq!(std::fs::read_to_string(&target)?, "private-fixture");
+            if !written {
+                assert_eq!(std::fs::read_to_string(&target)?, "private-fixture");
+            }
             std::fs::remove_file(&target)?;
         }
     }

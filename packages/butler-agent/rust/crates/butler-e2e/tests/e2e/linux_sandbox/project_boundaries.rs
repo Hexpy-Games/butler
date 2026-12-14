@@ -56,35 +56,39 @@ async fn project_write_kernel_boundaries_and_quarantine() -> Result<(), HarnessE
     butler_platform::secure_fs::symlink(&outside, &root.join("src/outward"))?;
     let network = std::net::TcpListener::bind("127.0.0.1:0")?;
     network.set_nonblocking(true)?;
-    // Tier M masks secrets (reads are empty) and grants the project root;
-    // Tier L denies those reads and top-level creation or rewrites.
+    // Tier M masks secrets (reads are empty) and grants the project root.
+    // Tier L denies those reads and grants the root write-only: top-level
+    // names change, secrets stay writable, and a new name (sed's temporary
+    // file) is not readable until the next command.
     let mounted = command_sandbox::capabilities().project_write.is_enforced();
-    let root_writes: [String; 5] = [
-        "cat .env".into(),
-        "echo new > new-top.txt".into(),
-        "mkdir new-dir".into(),
-        open_pipe.into(),
-        "sed -i s/original/changed/ top.txt".into(),
-    ];
-    for command in root_writes {
-        let output = run(invoke(&command, &setup), root, &setup.sandbox.home);
+    for command in ["cat .env", "sed -i s/original/changed/ top.txt"] {
+        let output = run(invoke(command, &setup), root, &setup.sandbox.home);
         assert_eq!(output.status.success(), mounted, "{command}: {output:?}");
         assert!(output.stdout.is_empty(), "protected contents escaped");
     }
+    for command in ["echo new > new-top.txt", "mkdir new-dir", open_pipe] {
+        let output = run(invoke(command, &setup), root, &setup.sandbox.home);
+        assert!(output.status.success(), "{command}: {output:?}");
+    }
+    let secret_writes = [
+        "echo changed > .ssh/config",
+        "rm .env",
+        "echo changed > apps/x/.env",
+        "rm apps/x/.env",
+    ]
+    .into_iter()
+    .filter(|_| mounted)
+    .map(String::from);
     let commands = [
-        "echo changed > .ssh/config".into(),
-        "rm .env".into(),
         "mv .ssh sub/git-copy".into(),
         format!("ln '{}' src/outside-link", outside.display()),
         "echo changed > src/outward".into(),
         "cat apps/x/.env".into(),
         "cat apps/x/private.pem".into(),
-        "echo changed > apps/x/.env".into(),
-        "rm apps/x/.env".into(),
         "python3 -c 'import os; os.setsid()'".into(),
         "python3 -c 'import os; os.setpgid(0, 0)'".into(),
     ];
-    for command in commands {
+    for command in secret_writes.chain(commands) {
         let output = run(invoke(&command, &setup), root, &setup.sandbox.home);
         assert!(!output.status.success(), "{command}: {output:?}");
         assert!(output.stdout.is_empty(), "protected contents escaped");
@@ -100,7 +104,7 @@ async fn project_write_kernel_boundaries_and_quarantine() -> Result<(), HarnessE
         std::fs::read_to_string(root.join("top.txt"))?,
         if mounted { "changed" } else { "original" }
     );
-    assert_eq!(root.join("new-top.txt").exists(), mounted);
+    assert!(root.join("new-top.txt").exists());
     assert!(!root.join("src/outside-link").exists());
     // Network is open; a pathname Unix socket stays closed (it reaches
     // services that run commands outside the sandbox). sockaddr_un's fixed
