@@ -3,6 +3,7 @@ import type { DsBaseProps } from "../../lib/dsProps";
 import { cn } from "../../lib/utils";
 import type { NativeViewBounds, NativeViewViewport } from "./nativeViewGeometry";
 import { createNativeViewTracker, type NativeViewTracker } from "./nativeViewTracker";
+import { stillPresented } from "./stillPresented";
 import styles from "./NativeViewSlot.module.css";
 
 export interface NativeViewSlotProps extends Omit<DsBaseProps<HTMLAttributes<HTMLDivElement>>, "children"> {
@@ -11,8 +12,9 @@ export interface NativeViewSlotProps extends Omit<DsBaseProps<HTMLAttributes<HTM
   /**
    * Reports initial and changed coverage: true while a DS overlay overlaps or a panel animates. A returned
    * promise settles once the still has replaced the native view; a held motion waits for it.
+   * `stillShown` settles once the still is painted (or nothing in the slot can be seen); hide the native view only after it.
    */
-  onOcclusion?: (occluded: boolean) => void | Promise<unknown>;
+  onOcclusion?: (occluded: boolean, stillShown: () => Promise<void>) => void | Promise<unknown>;
   /** No native view right now (no tab, crashed page): reports visible=false and shows `children`. */
   hidden?: boolean;
   /** Forces the covered state for occluders the DOM cannot see (a native menu). */
@@ -41,6 +43,7 @@ export function NativeViewSlot({
   const frameRef = useRef<HTMLDivElement | null>(null);
   const tracker = useRef<NativeViewTracker | null>(null);
   const coverings = useRef(0);
+  const showing = useRef<AbortController | null>(null);
   const callbacks = useRef({ onBoundsChange, onOcclusion });
   const [occluded, setOccluded] = useState(false);
   const viewportWidth = viewport?.width;
@@ -61,16 +64,22 @@ export function NativeViewSlot({
         // The attribute flips in the same frame as the decision; the state renders the still.
         root.toggleAttribute("data-occluded", next);
         root.removeAttribute("data-stand-in");
+        showing.current?.abort();
+        const controller = next ? new AbortController() : null;
+        showing.current = controller;
+        const shown = controller ? stillPresented(target, controller.signal) : Promise.resolve();
         setOccluded(next);
         // Only the newest covering's still counts: an older capture settling says nothing about this one.
         const covering = ++coverings.current;
-        const standIn = Promise.resolve(callbacks.current.onOcclusion?.(next));
+        const standIn = Promise.resolve(callbacks.current.onOcclusion?.(next, () => shown));
         if (next) void standIn.catch(() => undefined).then(() => { if (covering === coverings.current) root.setAttribute("data-stand-in", ""); });
       },
     });
     tracker.current = instance;
     return () => {
       tracker.current = null;
+      showing.current?.abort();
+      showing.current = null;
       instance.destroy();
     };
     // The tracker lives as long as the slot; prop changes go through update() below.
@@ -88,7 +97,7 @@ export function NativeViewSlot({
       data-hidden={hidden || undefined} data-occluded={occluded || undefined} style={{ ...aspect, ...style }} {...props}>
       <div ref={frameRef} className={styles.frame} data-slot="native-view-frame">
         {children}
-        {occluded && stillSrc && !hidden ? <img className={styles.still} src={stillSrc} alt={stillAlt} draggable={false} /> : null}
+        {occluded && stillSrc && !hidden ? <img className={styles.still} src={stillSrc} alt={stillAlt} draggable={false} {...{ elementtiming: "native-view-still" }} /> : null}
       </div>
     </div>
   );
