@@ -23,6 +23,7 @@ pub(crate) fn cassette() -> Result<Cassette, HarnessError> {
             ("Large", "large"),
             ("Spaced", "site/space +%.html"),
             ("Vite", "dist"),
+            ("Serve", ""),
         ] {
             let mut steps = Vec::new();
             if prompt == "Tools" {
@@ -50,6 +51,12 @@ pub(crate) fn cassette() -> Result<Cassette, HarnessError> {
                         json!({"id":"native:output_check","arguments":{"output_id":id,"include_image":prompt == "Images"}}),
                     ));
                 }
+            } else if prompt == "Serve" {
+                steps.push((
+                    "run_command",
+                    json!({"command":"echo $$ > job.pid; exec sleep 300",
+                    "summary":"Serve","background":true}),
+                ));
             } else if prompt != "Tools" {
                 steps.push(("output_publish", json!({"path":path,"title":if prompt == "Spaced" { "출".repeat(200) } else { "Output".into() }})));
             }

@@ -11,6 +11,7 @@ use butler_e2e::e2e::{
     HarnessError,
     scenario::{Scenario, Setup},
 };
+use butler_platform::process_control::{Liveness, liveness};
 use butler_platform::sqlite;
 use rusqlite::{Connection, params};
 use serde_json::json;
@@ -122,6 +123,32 @@ async fn inject_chat(s: &mut Scenario, chat: String) -> Result<Deleted, HarnessE
         asset,
         output,
     })
+}
+
+/// A background job started in `chat`; returns its process id.
+async fn serve(s: &Scenario, chat: &str) -> Result<u32, HarnessError> {
+    let (_, turn) = s.turn(chat, "Serve").await?;
+    assert_eq!(turn["state"], "delivered", "{turn}");
+    let listed =
+        s.gw.get(&format!("/sessions/{chat}/background-commands"))
+            .await?;
+    assert_eq!(listed.status, 200, "{listed:?}");
+    let cwd = PathBuf::from(listed.data()["commands"][0]["cwd"].as_str().unwrap());
+    let pid = std::fs::read_to_string(cwd.join("job.pid"))?;
+    let pid = pid.trim().parse().unwrap();
+    assert_eq!(liveness(pid), Liveness::Running);
+    Ok(pid)
+}
+
+/// Waits until the job `pid` has ended.
+async fn stopped(pid: u32) -> bool {
+    for _ in 0..100 {
+        if liveness(pid) == Liveness::Gone {
+            return true;
+        }
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    false
 }
 
 fn count(db: &Connection, table: &str) -> i64 {

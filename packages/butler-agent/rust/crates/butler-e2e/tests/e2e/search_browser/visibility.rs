@@ -73,7 +73,8 @@ async fn browser_results_say_what_the_user_sees() -> Result<(), HarnessError> {
     assert_eq!(outputs[2]["reason"], "navigation_denied", "{}", outputs[2]);
     let recovery = outputs[2]["recovery"].as_str().unwrap();
     assert!(
-        recovery.contains("preview_start") && recovery.contains("deliver_files"),
+        recovery.contains("browser_open http://localhost:<port>")
+            && recovery.contains("deliver_files"),
         "{recovery}"
     );
     assert!(recovery.contains("read_file"), "{recovery}");
@@ -140,7 +141,7 @@ fn step(script: &Script, outputs: &[Value]) -> Value {
             &json!({"tab":outputs[0]["tab"],"ref":"e1","url":"https://example.com/tides/chart.png"}),
         ),
         _ => model::message(
-            "The tide table is open in the pane; the local page opens with preview_start.",
+            "The tide table is open in the pane; the local page opens with browser_open.",
         ),
     }
 }

@@ -276,14 +276,10 @@ async fn a_preview_reads_only_its_current_document() -> Result<(), HarnessError>
     let warm = open(&admin, "warmup", &url).await?;
     assert_eq!(warm["status"], "ok", "{warm}");
     call(&admin, "warmup", "tab.close", &warm["tab"], json!({})).await?;
-    let dev = std::net::TcpListener::bind("127.0.0.1:0")?
-        .local_addr()?
-        .port();
-    let args = json!({"agent":"devtools-agent","preview_id":"preview-devtools",
-        "command":format!("bun server.mjs {dev}"),"cwd":cwd,"port":dev});
-    let started = call(&admin, "general", "preview.start", &Value::Null, args).await?;
-    assert_eq!(started["browser"]["status"], "ok", "{started}");
-    let tab = started["browser"]["tab"].clone();
+    let (dev, _server) = super::support::local_server(&cwd, "server.mjs").await?;
+    let opened = open(&admin, "general", &format!("http://127.0.0.1:{dev}/")).await?;
+    assert_eq!(opened["status"], "ok", "{opened}");
+    let tab = opened["tab"].clone();
 
     let next = entries_with(&admin, &tab, "network", "/own").await?;
     let rows = next["untrusted_content"]["entries"].to_string();

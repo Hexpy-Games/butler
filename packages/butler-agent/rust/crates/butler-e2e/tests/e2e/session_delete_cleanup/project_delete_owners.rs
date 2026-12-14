@@ -3,25 +3,19 @@ use super::*;
 use butler_e2e::e2e::security::AdminClient;
 
 #[tokio::test]
-async fn project_delete_closes_preview_owner() -> Result<(), HarnessError> {
+async fn project_delete_closes_job_owner() -> Result<(), HarnessError> {
     butler_e2e::gate!();
     check_project_owner(false).await
 }
 
 #[tokio::test]
-async fn project_delete_failed_cleanup_closes_preview_owner() -> Result<(), HarnessError> {
+async fn project_delete_failed_cleanup_closes_job_owner() -> Result<(), HarnessError> {
     butler_e2e::gate!();
     check_project_owner(true).await
 }
 
 async fn check_project_owner(fail_cleanup: bool) -> Result<(), HarnessError> {
-    let setup = setup("PROJECT-DELETE-OWNER")?.env("PATH", std::env::var("PATH").unwrap());
-    let cwd = setup.sandbox.workspace.clone();
-    std::fs::write(
-        cwd.join("server.mjs"),
-        "Bun.serve({hostname:'127.0.0.1',port:Number(process.argv[2]),fetch(){return new Response('ready')}});",
-    )?;
-    let mut s = setup.start().await?;
+    let mut s = setup("PROJECT-DELETE-OWNER")?.start().await?;
     let created =
         s.gw.post(
             "/projects",
@@ -40,15 +34,7 @@ async fn check_project_owner(fail_cleanup: bool) -> Result<(), HarnessError> {
         outputs(&s)?.execute_batch("DROP TRIGGER fail_delete")?;
     }
     let admin = AdminClient::new(s.gw.clone(), s.agent.launch.admin_credential().unwrap());
-    let port = crate::browser_preview_support::port();
-    let started = crate::browser_preview_support::call(&admin, &fixture.chat, "preview.start",
-        json!({"agent":"preview-agent","preview_id":"project-owner","command":format!("bun server.mjs {port}"),"cwd":cwd,"port":port})).await?;
-    assert_eq!(started["status"], "ok", "{started}");
-    assert!(
-        tokio::net::TcpStream::connect(("127.0.0.1", port))
-            .await
-            .is_ok()
-    );
+    let job = serve(&s, &fixture.chat).await?;
     let mut host = reqwest::Client::new()
         .get(format!("{}/internal/browser-host", admin.gw.base))
         .bearer_auth(&admin.gw.token)
@@ -63,10 +49,9 @@ async fn check_project_owner(fail_cleanup: bool) -> Result<(), HarnessError> {
     let path = format!("/projects/{project}?permanent=true");
     let refused = s.gw.delete(&path).await?;
     assert_eq!(refused.status, 500, "{refused:?}");
-    assert!(
-        tokio::net::TcpStream::connect(("127.0.0.1", port))
-            .await
-            .is_ok(),
+    assert_eq!(
+        liveness(job),
+        Liveness::Running,
         "pre-commit failure closed owner"
     );
     app(&s)?.execute_batch("DROP TRIGGER refuse_delete")?;
@@ -91,10 +76,8 @@ async fn check_project_owner(fail_cleanup: bool) -> Result<(), HarnessError> {
     let notice = project_owner::owner_notice(&mut host).await?;
     assert_eq!(notice["session"], fixture.chat);
     assert!(
-        tokio::net::TcpStream::connect(("127.0.0.1", port))
-            .await
-            .is_err(),
-        "committed project delete left preview running"
+        stopped(job).await,
+        "committed project delete left the job running"
     );
     s.finish().await
 }
