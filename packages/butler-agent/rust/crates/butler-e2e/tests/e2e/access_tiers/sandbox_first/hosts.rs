@@ -167,7 +167,6 @@ async fn granted_folder_opens_its_unix_sockets() -> Result<(), HarnessError> {
     p.command(prompt, &granted);
     let body = p.no_card(prompt).await?;
     assert_eq!(body["ok"], true, "{body}");
-    drop(listener);
     std::fs::remove_dir_all(&folder)?;
     p.finish().await
 }
