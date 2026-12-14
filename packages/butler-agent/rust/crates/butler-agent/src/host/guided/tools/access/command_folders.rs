@@ -234,11 +234,14 @@ pub(super) async fn command_scope(
         let cwd = butler_platform::tool_paths::resolve(&root, args["cwd"].as_str().unwrap_or("."))
             .unwrap_or_else(|_| root.clone());
         let saved = rules.command_folders.clone();
-        let grants = grants(rules, &folders);
+        let mut grants = grants(rules, &folders);
+        // A saved command grant the sandbox cannot hold lets commands run there uncontained; it never opens a contained read or write.
         let uncontained: Vec<PathBuf> = saved
             .into_iter()
-            .filter(|g| !grants.write.contains(g))
+            .filter(|g| !grants.write.contains(g) || !command_sandbox::contained_grantable(g, &env))
             .collect();
+        grants.write.retain(|g| !uncontained.contains(g));
+        grants.read.retain(|g| !uncontained.contains(g));
         let (reach, need) = match reach(&args, &cwd, project.as_deref(), &folders, (mutation, &env))
         {
             Ok(reach) => {
@@ -294,7 +297,8 @@ fn grants(rules: PermissionRules, folders: &FolderRoots<'_>) -> Grants {
 /// its working folder itself lies outside the project inside a grant.
 /// Declared outside folders never make a call in the project card-free;
 /// their grants still become its write roots.
-/// An ungranted working folder is offered as a command grant that lets later commands there run uncontained.
+/// An ungranted working folder is offered as a command grant that lets later
+/// commands there run uncontained.
 fn command_scoped(
     cwd: &Path,
     reach: &Reach,
