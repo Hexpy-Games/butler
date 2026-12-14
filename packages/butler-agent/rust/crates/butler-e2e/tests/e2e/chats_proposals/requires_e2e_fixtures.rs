@@ -199,7 +199,7 @@ async fn once_suggestion_runs_in_chat_and_later_turns_read_it() -> Result<(), Ha
             let rows = s.gw.messages("general").await?;
             if rows
                 .iter()
-                .any(|m| m["role"] == "assistant" && m["initiated"].is_null())
+                .any(|m| m["role"] == "assistant" && m["initiated"]["kind"] == "pattern_run")
             {
                 return Ok::<_, HarnessError>(rows);
             }

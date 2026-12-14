@@ -202,7 +202,9 @@ async fn accepted_research_runs_the_offered_step_as_butler_input() -> Result<(),
         loop {
             let rows = s.gw.messages("general").await?;
             if rows.iter().any(|m| {
-                m["role"] == "assistant" && m["initiated"].is_null() && m["text"] == "Checked."
+                m["role"] == "assistant"
+                    && m["initiated"]["kind"] == "pattern_run"
+                    && m["text"] == "Checked."
             }) {
                 return Ok::<_, HarnessError>(rows);
             }

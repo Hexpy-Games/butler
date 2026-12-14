@@ -197,10 +197,11 @@ async fn settled(s: &Scenario, chat: &str) -> Result<Vec<Value>, HarnessError> {
     tokio::time::timeout(Duration::from_secs(90), async {
         loop {
             let rows = s.gw.messages(chat).await?;
-            if rows
-                .iter()
-                .any(|m| m["role"] == "assistant" && m["initiated"].is_null() && m["text"] == REPLY)
-            {
+            if rows.iter().any(|m| {
+                m["role"] == "assistant"
+                    && m["initiated"]["kind"] == "pattern_run"
+                    && m["text"] == REPLY
+            }) {
                 return Ok::<_, HarnessError>(rows);
             }
             tokio::time::sleep(Duration::from_millis(25)).await;
