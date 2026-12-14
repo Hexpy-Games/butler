@@ -799,6 +799,9 @@ async function bridgeRequest<T>(bridge: ButlerAppBridge, path: string, options: 
       idempotencyKey: body.idempotency_key,
     });
   }
+  if (method === "POST" && url.pathname === "/sessions/repair") {
+    return await callBridge<T>(bridge, "repairConversations", {});
+  }
   if (method === "POST" && url.pathname === "/sessions/general/clear") {
     const body = parseBody(options.body);
     return await callBridge<T>(bridge, "clearGeneral", { title: body.title });

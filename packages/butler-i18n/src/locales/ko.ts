@@ -403,6 +403,12 @@ const firstRun = {
     rerunTitle: "설정 다시 실행",
     rerunDescription: "동의와 AI 연결을 다시 봅니다. 모델과 대화는 그대로 둡니다.",
     rerunAction: "다시 실행",
+    repairTitle: "대화 오류 수정",
+    repairDescription: "대화에 남은 오류를 찾아 정리합니다. 메시지와 결과물은 그대로 둡니다.",
+    repairAction: "수정",
+    repaired: (count: number) => `대화 오류 ${count}건 수정`,
+    repairedNone: "고칠 오류 없음",
+    repairFailed: "대화 오류를 고치지 못했습니다",
   };
 
 function koreanProjectFallbackSuggestions(

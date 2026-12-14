@@ -152,6 +152,12 @@ interface FirstRunCopy {
   rerunTitle: string;
   rerunDescription: string;
   rerunAction: string;
+  repairTitle: string;
+  repairDescription: string;
+  repairAction: string;
+  repaired: (count: number) => string;
+  repairedNone: string;
+  repairFailed: string;
 }
 export interface NewChatBriefingSuggestion {
   id: string;
