@@ -186,16 +186,19 @@ fn confirmed_routine_presets_and_openai_sol_metadata_are_pinned() {
     assert_eq!(sol.image_max_patches, Some(30_000.0));
     assert_eq!(find("openai/gpt-6-sol").status, "previous");
 
-    for (id, name, effort) in [
+    // Sonnet 5.5 rejects `thinking: disabled`; Haiku 5.5 accepts it.
+    for (id, name, effort, off) in [
         (
             "anthropic/claude-sonnet-5-5",
             "Claude Sonnet 5.5",
             ReasoningEffort::High,
+            false,
         ),
         (
             "anthropic/claude-haiku-5-5",
             "Claude Haiku 5.5",
             ReasoningEffort::Medium,
+            true,
         ),
     ] {
         let claude = find(id);
@@ -204,7 +207,10 @@ fn confirmed_routine_presets_and_openai_sol_metadata_are_pinned() {
         assert_eq!(claude.context_window_tokens, Some(1_000_000.0));
         assert_eq!(claude.max_output_tokens, Some(128_000.0));
         assert_eq!(claude.default_reasoning_effort, effort);
-        assert_eq!(claude.reasoning_efforts, sol.reasoning_efforts, "{id}");
+        let mut levels = claude.reasoning_efforts.clone();
+        assert_eq!(levels.first() == Some(&ReasoningEffort::None), off, "{id}");
+        levels.retain(|value| *value != ReasoningEffort::None);
+        assert_eq!(levels, sol.reasoning_efforts, "{id}");
     }
     provider_truth::assert_provider_truth(&catalog);
     let grok = find("xai/grok-4.6");

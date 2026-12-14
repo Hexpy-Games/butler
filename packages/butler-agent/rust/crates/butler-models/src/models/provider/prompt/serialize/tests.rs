@@ -252,6 +252,16 @@ fn newly_registered_hosted_models_use_their_source_wire_reasoning() {
         assert!(body.get("budget_tokens").is_none());
         assert!(body.get("temperature").is_none());
     }
+    let none = self::request(&ReasoningEffort::None, &usage);
+    let off = body(
+        &none,
+        &config("anthropic/claude-opus-4-7"),
+        Carrier::Anthropic,
+    )
+    .unwrap()
+    .body;
+    assert_eq!(off["thinking"], json!({"type":"disabled"}));
+    assert!(off.get("output_config").is_none());
 
     let go = body(
         &request,
