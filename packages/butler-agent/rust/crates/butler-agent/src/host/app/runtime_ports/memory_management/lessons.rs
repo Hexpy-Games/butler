@@ -1,16 +1,8 @@
 use super::{
-    AppMemoryCommand, AppMemoryManagement, GatewayApplicationError, Value, encode, json,
-    public_error,
+    AppMemoryCommand, AppMemoryManagement, GatewayApplicationError, Value, json, public_error,
 };
 
 impl AppMemoryManagement {
-    pub(super) async fn lessons_digest(&self) -> Result<Value, GatewayApplicationError> {
-        match self.daily.feedback().digest().await {
-            Some(digest) => encode(digest),
-            None => Ok(json!({})),
-        }
-    }
-
     pub(super) async fn lesson_command(
         &self,
         command: AppMemoryCommand,
