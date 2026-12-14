@@ -81,9 +81,10 @@ pub(super) fn legacy_authorized<'a>(
         names.extend(catalog.managed_ledger_effects.iter().cloned());
     }
     authorize_project_reads(&mut names, scope, signals);
-    // Moving the working folder goes wherever commands may run.
+    // Moving the working folder and managing background jobs go wherever commands may run.
     if names.contains("run_command") {
         names.insert("switch_folder".into());
+        names.insert("background_command".into());
     }
     let tracked = policy.tracking_mode != "none";
     authorize_durable(&mut names, catalog, tracked);
@@ -381,6 +382,7 @@ pub(super) fn legacy_visible<'a>(
     names.extend(["generate_image", "edit_image", "propose_permission_rule"]);
     if names.contains("run_command") {
         names.insert("switch_folder");
+        names.insert("background_command");
     }
     authorized
         .iter()

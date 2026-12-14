@@ -109,7 +109,7 @@ mod process_table;
 pub mod hook_process;
 pub mod remote_ssh;
 
-pub mod preview_process;
+pub mod background_process;
 
 pub mod plugin_files;
 pub mod plugin_git;

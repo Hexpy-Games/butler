@@ -1,3 +1,4 @@
+mod background;
 mod decode;
 mod environment;
 mod error;
@@ -8,6 +9,7 @@ mod secret_sweep;
 mod spool;
 mod structured;
 
+pub use background::BackgroundStarted;
 pub use error::{CommandCode, CommandError};
 use parking_lot::Mutex;
 use process::{ProcessHost, SystemProcesses};
@@ -56,6 +58,8 @@ pub struct GuidedCommandInput {
     pub access: GuidedAccess,
     pub host_environment: HashMap<String, String>,
     pub computer_environment: Arc<BTreeMap<String, String>>,
+    /// Started with `start_background`: no timeout.
+    pub background: bool,
     pub abort: CancellationToken,
 }
 

@@ -127,6 +127,37 @@ pub(crate) async fn call(
 }
 
 /// `tab.open`, waiting out the first-use install.
+/// A local dev server the test runs itself (`bun <script> <port>` in `cwd`),
+/// listening; it stops when the returned child drops.
+#[allow(clippy::disallowed_methods, reason = "local fixture readiness probe")]
+pub(crate) async fn local_server(
+    cwd: &std::path::Path,
+    script: &str,
+) -> Result<(u16, tokio::process::Child), HarnessError> {
+    let port = std::net::TcpListener::bind("127.0.0.1:0")?
+        .local_addr()?
+        .port();
+    let log = std::fs::File::create(cwd.join("server.log"))?;
+    let child = tokio::process::Command::new("bun")
+        .args([script, &port.to_string()])
+        .current_dir(cwd)
+        .stdout(log.try_clone()?)
+        .stderr(log)
+        .kill_on_drop(true)
+        .spawn()?;
+    tokio::time::timeout(Duration::from_secs(10), async {
+        while tokio::net::TcpStream::connect(("127.0.0.1", port))
+            .await
+            .is_err()
+        {
+            tokio::time::sleep(Duration::from_millis(50)).await;
+        }
+    })
+    .await
+    .expect("fixture server did not listen");
+    Ok((port, child))
+}
+
 pub(crate) async fn open(
     admin: &AdminClient,
     session: &str,
@@ -384,14 +415,6 @@ fn turn_calls(prompt: &str) -> Vec<(&'static str, Value)> {
             describe,
             tool("browser_open", json!({"url":"{{OUTPUT_URL}}"})),
         ],
-        "Open published output" => vec![
-            (
-                "tool_describe",
-                json!({"ids":["native:preview_start","native:browser_open"]}),
-            ),
-            tool("preview_start", json!({"port":"{{CONTENT_PORT}}"})),
-            tool("browser_open", json!({"url":"{{OUTPUT_URL}}"})),
-        ],
         "Observe fixture" => vec![describe, tool("browser_observe", json!({"tab":"{{TAB}}"}))],
         _ => vec![
             describe,
@@ -422,7 +445,6 @@ fn cassette() -> Result<Cassette, HarnessError> {
             "Publish dead frames",
             "Publish vite",
             "Open fixture",
-            "Open published output",
             "Observe fixture",
             "Act fixture",
         ] {

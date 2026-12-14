@@ -52,10 +52,10 @@ pub trait GatewayMutationCommands: Send + Sync + 'static {
     ) -> ApplicationFuture<AutomationRunSummary> {
         Box::pin(async { Err(GatewayApplicationError::internal()) })
     }
-    /// Admission for a preview effect, including sessions closed before its
-    /// change-driven lifetime observer was installed.
-    fn preview_session_open(&self, _id: String) -> ApplicationFuture<bool> {
-        Box::pin(async { Err(GatewayApplicationError::internal()) })
+    /// Publishes `session.updated` with the session as it stands, for a change
+    /// outside its row, such as a background command starting or ending.
+    fn publish_session_updated(&self, _id: String) -> ApplicationFuture<()> {
+        Box::pin(async { Ok(()) })
     }
     fn update_project(
         &self,

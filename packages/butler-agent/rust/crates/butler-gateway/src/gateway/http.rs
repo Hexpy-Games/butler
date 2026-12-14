@@ -127,8 +127,7 @@ pub(super) struct HttpState {
     headless: Option<Arc<butler_runtime::browser::Headless>>,
     /// The installed App's Electron as a windowless browser host.
     app_host: Option<Arc<butler_runtime::browser::AppHost>>,
-    previews: butler_runtime::previews::Previews,
-    preview_lifetime_started: parking_lot::Mutex<bool>,
+    background_commands: Arc<butler_runtime::background_commands::BackgroundCommands>,
     devices: security::DeviceRegistry,
     application: Arc<dyn GatewayApplication>,
     security: security::GatewaySecurity,

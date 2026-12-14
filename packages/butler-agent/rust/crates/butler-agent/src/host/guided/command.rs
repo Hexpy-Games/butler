@@ -1,6 +1,7 @@
 //! Source-shaped run_command binding over the process command and output owners.
 
 mod artifacts;
+mod background;
 mod effect;
 mod evidence;
 mod jobs;
@@ -23,6 +24,7 @@ use serde_json::{Map, Value};
 use tokio_util::sync::CancellationToken;
 
 use butler_core::json::JsonDocument;
+use butler_runtime::background_commands::BackgroundCommands;
 use butler_runtime::context::ToolOutput;
 use butler_turn::btcc::{BtccError, TargetScope};
 use butler_turn::workspace::{
@@ -62,6 +64,9 @@ pub(crate) struct CommandScope<'a> {
     /// Outside Full Access, the kernel keeps secrets unreadable to commands
     /// that run with the user's access, on hosts that can.
     pub deny_secret_reads: bool,
+    /// The conversation and starting session a background command's job
+    /// belongs to, and the registry it joins.
+    pub background: Option<(String, String, Arc<BackgroundCommands>)>,
 }
 
 pub(crate) struct PreparedCommandEffect {
@@ -93,7 +98,19 @@ impl GuidedCommand {
         self.jobs.close().await;
     }
 
-    pub(crate) async fn execute_observation(
+    /// An observation, or with `background: true` its start as a job.
+    pub(crate) async fn run_observation(
+        &self,
+        args: &Map<String, Value>,
+        scope: CommandScope<'_>,
+    ) -> Result<JsonDocument, BtccError> {
+        if background::requested(args) {
+            return background::observation(self, args, &scope).await;
+        }
+        self.execute_observation(args, scope).await
+    }
+
+    async fn execute_observation(
         &self,
         args: &Map<String, Value>,
         scope: CommandScope<'_>,
@@ -278,6 +295,7 @@ fn observation_input(
         access: observation_access(scope.contained_reads),
         host_environment: host_environment.clone(),
         computer_environment: current_env(),
+        background: false,
         abort: scope.abort.clone(),
     }
 }
@@ -303,6 +321,16 @@ fn registered_timeout(value: Option<&Value>) -> f64 {
 
 fn error(code: &'static str) -> BtccError {
     BtccError::relayed(code, code)
+}
+
+/// The access of the registered shell: secrets unreadable outside Full Access
+/// on hosts that can, otherwise the user's own.
+fn registered_access(scope: &CommandScope<'_>) -> GuidedAccess {
+    if scope.deny_secret_reads && butler_platform::command_sandbox::secret_reads_deniable() {
+        GuidedAccess::SecretReadsDenied
+    } else {
+        GuidedAccess::FullAccessContained
+    }
 }
 
 fn observation_access(contained: bool) -> GuidedAccess {

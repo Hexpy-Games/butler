@@ -25,8 +25,8 @@ mod session_worktree;
 mod status;
 
 pub use commands::{
-    CommandCode, CommandError, CommandStep, Commands, GuidedAccess, GuidedCommandInput,
-    GuidedCommandOutput, GuidedSummary, LegacyShell, StructuredCommandInput,
+    BackgroundStarted, CommandCode, CommandError, CommandStep, Commands, GuidedAccess,
+    GuidedCommandInput, GuidedCommandOutput, GuidedSummary, LegacyShell, StructuredCommandInput,
     StructuredCommandOutput,
 };
 pub use discovery::{

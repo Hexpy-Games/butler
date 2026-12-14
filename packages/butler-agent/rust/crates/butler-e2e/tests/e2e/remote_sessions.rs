@@ -180,7 +180,7 @@ async fn remote_session_turn_runs_in_the_computer_folder_and_answers_on_the_main
             .flat_map(chatgpt_wire::functions)
             .any(|tool| matches!(
                 tool["name"].as_str(),
-                Some("preview_start" | "create_automation" | "browser_open")
+                Some("background_command" | "create_automation" | "browser_open")
             ))
     );
     let db = rusqlite::Connection::open(d.remote.0.data.join("app-server/butler-client.sqlite"))?;

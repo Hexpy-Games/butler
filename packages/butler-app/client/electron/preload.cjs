@@ -1180,6 +1180,15 @@ const butlerApp = Object.freeze({
     `/sessions/${encodeURIComponent(sessionId ?? "")}/pending-asks/${encodeURIComponent(askId ?? "")}/dismiss`,
     { method: "POST" },
   ),
+  getBackgroundCommands: ({ sessionId } = {}) => requestJson(`/sessions/${encodeURIComponent(sessionId ?? "")}/background-commands`),
+  stopBackgroundCommand: ({ sessionId, jobId } = {}) => requestJson(
+    `/sessions/${encodeURIComponent(sessionId ?? "")}/background-commands/${encodeURIComponent(jobId ?? "")}/stop`,
+    { method: "POST", body: "{}" },
+  ),
+  viewBackgroundCommand: ({ sessionId, jobId } = {}) => requestJson(
+    `/sessions/${encodeURIComponent(sessionId ?? "")}/background-commands/${encodeURIComponent(jobId ?? "")}/view`,
+    { method: "POST", body: "{}" },
+  ),
   getAllowedFolders: () => requestJson("/allowed-folders"),
   addAllowedFolder: ({ path } = {}) => requestJson("/allowed-folders", {
     method: "POST", body: JSON.stringify({ path }),
@@ -1702,7 +1711,7 @@ const butlerApp = Object.freeze({
     return requestBridgeResult(`/message-files/${encodeURIComponent(fileId)}/view`);
   },
   getPreviewView: ({ previewId, query = "" } = {}) => {
-    if (typeof previewId !== "string" || !/^p-[a-f0-9]{64}$/u.test(previewId)) throw new Error("Invalid preview");
+    if (typeof previewId !== "string" || !/^v-[a-f0-9]{64}$/u.test(previewId)) throw new Error("Invalid preview");
     const path = `/previews/${encodeURIComponent(previewId)}/view`;
     const url = new URL(path + String(query), "http://local");
     if (url.pathname !== path) throw new Error("Unsupported preview route.");

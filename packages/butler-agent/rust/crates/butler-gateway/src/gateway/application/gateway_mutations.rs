@@ -55,17 +55,23 @@ impl GatewayMutationCommands for AppApplication {
                 .await
         })
     }
-    fn preview_session_open(&self, id: String) -> ApplicationFuture<bool> {
-        let this = self.clone_handle();
+    fn publish_session_updated(&self, id: String) -> ApplicationFuture<()> {
+        let storage = self.storage.clone();
+        let subscribers = self.subscribers.clone();
+        let now = self.dependencies.identity_clock.now_iso();
         Box::pin(async move {
-            this.storage
-                .read(move |db| {
-                    db.query_row(
-                        "SELECT EXISTS(SELECT 1 FROM chats WHERE id=?1 AND archived=0)",
-                        [id],
-                        |row| row.get(0),
+            storage
+                .execute(move |db| {
+                    let session = sessions::read::session(db, &id)?;
+                    events::append(
+                        db,
+                        &subscribers,
+                        "session.updated",
+                        None,
+                        butler_core::json::json_object!({"session":session}),
+                        &now,
                     )
-                    .map_err(storage::AppStorageError::sqlite)
+                    .map(drop)
                 })
                 .await
                 .map_err(app_error)

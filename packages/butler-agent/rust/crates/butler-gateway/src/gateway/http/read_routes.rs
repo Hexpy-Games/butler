@@ -43,13 +43,45 @@ pub(super) async fn get_artifacts(state: Arc<HttpState>, uri: &Uri) -> Result<Re
     let artifacts = state.application.list_artifacts(session_id.clone()).await?;
     let mut artifacts = serde_json::to_value(artifacts).map_err(|_| HttpError::Internal)?;
     if let Some(items) = artifacts.as_array_mut() {
-        items.extend(state.previews.artifacts(&session_id));
+        items.extend(state.background_commands.artifacts(&session_id));
     }
     json(
         StatusCode::OK,
         ApiEnvelope {
             protocol_version: APP_PROTOCOL_VERSION,
             data: serde_json::json!({ "artifacts": artifacts }),
+        },
+    )
+}
+
+/// A session's background commands, running and exited.
+pub(super) fn get_background_commands(
+    state: &HttpState,
+    session_id: &str,
+) -> Result<Response, HttpError> {
+    let jobs = state.background_commands.list(session_id);
+    let commands: Vec<_> = jobs["jobs"]
+        .as_array()
+        .map(Vec::as_slice)
+        .unwrap_or_default()
+        .iter()
+        .map(|job| {
+            serde_json::json!({
+                "id": job["job_id"],
+                "command": job["command"],
+                "cwd": job["cwd"],
+                "port": job["port"],
+                "running": job["exited"] != true,
+                "exit_code": job["exit_code"],
+                "created_at": job["created_at"],
+            })
+        })
+        .collect();
+    json(
+        StatusCode::OK,
+        ApiEnvelope {
+            protocol_version: APP_PROTOCOL_VERSION,
+            data: serde_json::json!({ "commands": commands }),
         },
     )
 }

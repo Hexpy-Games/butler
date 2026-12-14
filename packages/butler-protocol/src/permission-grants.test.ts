@@ -13,7 +13,6 @@ test("groupGrants retains references and conversations for a shared approval", (
   expect(rows[0]!.kind).toBe("fileWrite");
   expect(grantKind("read_file")).toBe("fileRead");
   expect(grantKind("browser_act")).toBe("browser");
-  expect(grantKind("preview_start")).toBe("preview");
   expect(grantTargetText("browser:signed_out:store.example", "Signed in")).toBe("store.example");
   expect(grantTargetText("browser:signed_in:store.example", "Signed in")).toBe("store.example · Signed in");
   expect(grantTargetText("https://store.example/cart\nhttps://pay.example/checkout", "Signed in")).toBe("https://store.example/cart\nhttps://pay.example/checkout");

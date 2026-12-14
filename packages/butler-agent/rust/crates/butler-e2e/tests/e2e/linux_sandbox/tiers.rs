@@ -325,7 +325,7 @@ fn measure_secret_project(setup: &Setup, root: &Path, layout: &str) -> Result<()
 }
 
 #[tokio::test]
-async fn project_lease_shutdown_cleans_active_and_waiting_commands() -> Result<(), HarnessError> {
+async fn project_lease_shutdown_cleans_active_commands() -> Result<(), HarnessError> {
     butler_e2e::gate!();
     butler_e2e::skip_unless!(
         command_sandbox::linux_test_host(),
@@ -354,6 +354,7 @@ async fn project_lease_shutdown_cleans_active_and_waiting_commands() -> Result<(
             ("HOME".into(), setup.sandbox.home.display().to_string()),
             ("PATH".into(), std::env::var("PATH").unwrap()),
         ]),
+        background: false,
         abort: CancellationToken::new(),
     };
     let owner = Commands::new();
@@ -370,14 +371,10 @@ async fn project_lease_shutdown_cleans_active_and_waiting_commands() -> Result<(
     })
     .await
     .unwrap();
-    let second = owner
-        .submit_guided(input("echo escaped > target/output".into()))
-        .unwrap();
     tokio::time::timeout(Duration::from_secs(5), owner.close())
         .await
         .unwrap();
     assert!(first.await.unwrap().is_err());
-    assert!(second.await.unwrap().is_err());
     assert!(!root.join("target").exists());
     setup.sandbox.mark_success();
     Ok(())

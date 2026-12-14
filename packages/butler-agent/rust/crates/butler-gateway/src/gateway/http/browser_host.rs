@@ -10,9 +10,9 @@ pub(super) mod input;
 mod live;
 mod live_view;
 pub(super) use live_view::route as live_route;
+pub(super) mod jobs;
 mod pay;
 mod payment_scope;
-mod previews;
 pub(super) mod reader;
 mod report;
 mod shots;
@@ -326,12 +326,6 @@ async fn attach(
 }
 async fn call(state: Arc<HttpState>, request: Request<Body>) -> Result<Response, HttpError> {
     let mut args = read_json(request).await?;
-    if args["op"]
-        .as_str()
-        .is_some_and(|op| op.starts_with("preview."))
-    {
-        return previews::call(state, args).await;
-    }
     if args.get("op").is_some() {
         return agent_calls::call(state, args).await;
     }

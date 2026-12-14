@@ -86,12 +86,14 @@ pub(super) fn invocation(
         "BUTLER_DATA".into(),
         input.butler_data.to_string_lossy().into_owned(),
     );
-    environment.insert(
-        "BUTLER_COMMAND_TIMEOUT_MS".into(),
-        super::guided::guided_timeout(input.timeout_ms)
-            .as_millis()
-            .to_string(),
-    );
+    // A background command has no timeout; MXC needs a number, and
+    // `u32::MAX` ms is the largest.
+    let timeout = if input.background {
+        u128::from(u32::MAX)
+    } else {
+        super::guided::guided_timeout(input.timeout_ms).as_millis()
+    };
+    environment.insert("BUTLER_COMMAND_TIMEOUT_MS".into(), timeout.to_string());
     super::environment::keep_computer_path(&input.computer_environment, &mut environment);
     let access = match input.access {
         GuidedAccess::FullAccessContained

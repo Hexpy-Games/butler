@@ -12,7 +12,7 @@ use butler_turn::btcc::{
 use butler_turn::workspace::{
     FolderRelation, FolderRoots, ScopeRoots, allowed_folder, classify_targets,
 };
-pub(super) use folder_asks::{FOLDER_ASK_REASON, FolderAsk, command_grants_apply, preview_asked};
+pub(super) use folder_asks::{FolderAsk, command_grants_apply};
 use serde_json::Value;
 use std::path::{Path, PathBuf};
 

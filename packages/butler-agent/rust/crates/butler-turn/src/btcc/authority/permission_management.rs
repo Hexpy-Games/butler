@@ -55,6 +55,29 @@ impl PrincipalAuthority {
     }
 }
 
+/// The active grants whose source request had one of `capabilities`, matched
+/// as the permission list projects them.
+pub(in crate::btcc) fn grants_of_capabilities(
+    db: &rusqlite::Connection,
+    capabilities: &[&str],
+) -> AuthorityResult<Vec<String>> {
+    let reader = crate::btcc::storage::SqliteAuthorityReader::new(db);
+    let mut grants = reader.list_all_permissions()?;
+    let collation = butler_core::locale::LocaleCollation::new("und")
+        .map_err(|error| AuthorityError::policy("collation_unavailable").with_source(error))?;
+    project_targets(
+        &reader,
+        &collation,
+        &mut PermissionCache::default(),
+        &mut grants,
+    )?;
+    Ok(grants
+        .into_iter()
+        .filter(|grant| capabilities.contains(&grant.capability.as_str()))
+        .map(|grant| grant.grant_ref)
+        .collect())
+}
+
 fn project_targets(
     repo: &crate::btcc::storage::SqliteAuthorityReader<'_>,
     collation: &butler_core::locale::LocaleCollation,

@@ -85,7 +85,6 @@ pub(in crate::host::guided::tools) mod tests {
             "output_publish",
             "deliver_files",
             "library_organize",
-            "preview_start",
             "set_wallpaper",
         ] {
             assert!(

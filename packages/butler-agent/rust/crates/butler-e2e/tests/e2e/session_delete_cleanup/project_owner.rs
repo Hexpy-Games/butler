@@ -98,26 +98,10 @@ async fn project_permanent_delete_announces_each_chat() -> Result<(), HarnessErr
 async fn failed_cleanup_still_closes_owner() -> Result<(), HarnessError> {
     butler_e2e::gate!();
     for permanent in [true, false] {
-        let setup = setup("FAILED-CLEANUP-OWNER")?.env("PATH", std::env::var("PATH").unwrap());
-        let cwd = setup.sandbox.workspace.clone();
-        std::fs::write(
-            cwd.join("server.mjs"),
-            "Bun.serve({hostname:'127.0.0.1',port:Number(process.argv[2]),fetch(){return new Response('ready')}});",
-        )?;
-        let mut s = setup.start().await?;
+        let mut s = setup("FAILED-CLEANUP-OWNER")?.start().await?;
         let fixture = inject(&mut s).await?;
         let admin = AdminClient::new(s.gw.clone(), s.agent.launch.admin_credential().unwrap());
-        let port = crate::browser_preview_support::port();
-        let args = json!({"agent":"preview-agent","preview_id":"cleanup-owner","command":format!("bun server.mjs {port}"),"cwd":cwd,"port":port});
-        let started =
-            crate::browser_preview_support::call(&admin, &fixture.chat, "preview.start", args)
-                .await?;
-        assert_eq!(started["status"], "ok", "{started}");
-        assert!(
-            tokio::net::TcpStream::connect(("127.0.0.1", port))
-                .await
-                .is_ok()
-        );
+        let job = serve(&s, &fixture.chat).await?;
         let mut host = reqwest::Client::new()
             .get(format!("{}/internal/browser-host", admin.gw.base))
             .bearer_auth(&admin.gw.token)
@@ -140,10 +124,9 @@ async fn failed_cleanup_still_closes_owner() -> Result<(), HarnessError> {
             s.gw.post(&path, json!({})).await?
         };
         assert_eq!(refused.status, 500, "{refused:?}");
-        assert!(
-            tokio::net::TcpStream::connect(("127.0.0.1", port))
-                .await
-                .is_ok(),
+        assert_eq!(
+            liveness(job),
+            Liveness::Running,
             "pre-commit failure closed owner"
         );
         app(&s)?.execute_batch("DROP TRIGGER refuse_mutation; DROP TRIGGER refuse_delete;")?;
@@ -158,10 +141,8 @@ async fn failed_cleanup_still_closes_owner() -> Result<(), HarnessError> {
         let notice = owner_notice(&mut host).await?;
         assert_eq!(notice["session"], fixture.chat);
         assert!(
-            tokio::net::TcpStream::connect(("127.0.0.1", port))
-                .await
-                .is_err(),
-            "committed cleanup failure left preview running (permanent={permanent})"
+            stopped(job).await,
+            "committed cleanup failure left the job running (permanent={permanent})"
         );
         s.finish().await?;
     }

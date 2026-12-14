@@ -1704,7 +1704,7 @@ export interface AppCopy {
     allowedFolders: Record<"add" | "remove" | "empty" | "refused", string>;
     grants: {
       denied: string;
-      kind: Record<"command" | "fileRead" | "fileWrite" | "browser" | "preview" | "network" | "tool" | "other", string>;
+      kind: Record<"command" | "fileRead" | "fileWrite" | "browser" | "network" | "tool" | "other", string>;
       scope: Record<"conversation" | "project" | "always", string>;
       conversations: (count: number) => string; cwd: (path: string) => string;
       revoke: string; revokeAlwaysTitle: string; revokeAlwaysMessage: string; revoked: string;

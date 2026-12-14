@@ -7,6 +7,7 @@ use std::sync::Arc;
 use serde_json::{Map, Value};
 use tokio_util::sync::CancellationToken;
 
+use butler_runtime::background_commands::BackgroundCommands;
 use butler_runtime::context::ToolOutput;
 use butler_turn::btcc::{
     AdapterOutcome, BtccError, EffectAdapter, EffectAdapterError, EffectError, EffectFuture,
@@ -84,6 +85,7 @@ pub(super) async fn prepare(
         extra_roots_only: roots_only,
         deny_secret_reads: scope.deny_secret_reads
             && args.get("sandbox").and_then(Value::as_str) != Some("none"),
+        background: scope.background,
     };
     Ok(PreparedCommandEffect {
         target,
@@ -139,6 +141,7 @@ struct CommandEffectAdapter {
     /// Outside Full Access and without `sandbox: "none"`: secrets stay
     /// unreadable to the command on hosts that can deny them.
     deny_secret_reads: bool,
+    background: Option<(String, String, Arc<BackgroundCommands>)>,
 }
 
 impl EffectAdapter for CommandEffectAdapter {
@@ -257,7 +260,7 @@ impl CommandEffectAdapter {
         if matches!(self.effect.as_str(), "read_only" | "validation") {
             let result = self
                 .observation
-                .execute_observation(
+                .run_observation(
                     args,
                     CommandScope {
                         target_scope: TargetScope::NoTarget,
@@ -273,6 +276,7 @@ impl CommandEffectAdapter {
                         allowed_tools_and_effects: self.allowed_tools_and_effects.as_deref(),
                         installation_root: self.installation_root.as_deref(),
                         deny_secret_reads: self.deny_secret_reads,
+                        background: self.background.clone(),
                     },
                 )
                 .await
@@ -300,6 +304,7 @@ impl CommandEffectAdapter {
                         allowed_tools_and_effects: self.allowed_tools_and_effects.as_deref(),
                         installation_root: self.installation_root.as_deref(),
                         deny_secret_reads: self.deny_secret_reads,
+                        background: self.background.clone(),
                     },
                 )
                 .await
@@ -383,6 +388,19 @@ fn normalize(value: &Value) -> Result<Value, crate::host::HostError> {
             normalized.push(Value::String(raw.into()));
         }
         result.insert("output_paths".into(), Value::Array(normalized));
+    }
+    if let Some(value) = source.get("background") {
+        let background = value
+            .as_bool()
+            .ok_or("run_command background must be a boolean")?;
+        result.insert("background".into(), Value::Bool(background));
+    }
+    if let Some(value) = source.get("port") {
+        let port = value
+            .as_u64()
+            .filter(|port| (1024..=65535).contains(port))
+            .ok_or("run_command port must be 1024-65535")?;
+        result.insert("port".into(), Value::from(port));
     }
     if let Some(value) = source.get("output_mode") {
         let raw = value

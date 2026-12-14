@@ -114,7 +114,7 @@ async fn execute(
     result
 }
 
-async fn cleanup_preparation(invocation: command_sandbox::Invocation) {
+pub(super) async fn cleanup_preparation(invocation: command_sandbox::Invocation) {
     let result = tokio::task::spawn_blocking(move || {
         command_sandbox::cleanup_prepared_invocation(&invocation)
     })
@@ -197,7 +197,7 @@ async fn execute_prepared(
 
 /// Validates the input and builds the sandboxed command with its guarded
 /// working directory and environment. Refuses once the owner is closing.
-async fn prepare_command(
+pub(super) async fn prepare_command(
     input: &GuidedCommandInput,
     shutdown: &CancellationToken,
     secrets: &[PathBuf],

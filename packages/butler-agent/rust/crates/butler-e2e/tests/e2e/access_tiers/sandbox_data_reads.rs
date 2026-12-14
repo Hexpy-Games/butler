@@ -35,6 +35,7 @@ async fn command(
                 ("HOME".into(), setup.sandbox.home.display().to_string()),
                 ("PATH".into(), std::env::var("PATH").unwrap()),
             ]),
+            background: false,
             abort: CancellationToken::new(),
         })
         .unwrap()

@@ -77,6 +77,15 @@ async fn execute_effect(
     occurrence: &str,
 ) -> Result<JsonDocument, ToolExecutionError> {
     let mut scope = command_scope(owner, invocation.cancellation.clone());
+    if call.name == ToolName::RunCommand
+        && call.arguments.get("background").and_then(Value::as_bool) == Some(true)
+    {
+        scope.background = Some((
+            owner.job_session().await,
+            owner.binding.source_session_id.clone(),
+            owner.app_endpoint.background_commands(),
+        ));
+    }
     if let Some(result) = observation::execute(owner, call, occurrence, &scope).await? {
         return Ok(result);
     }
@@ -463,5 +472,6 @@ fn command_scope(
         allowed_tools_and_effects: owner.binding.allowed_tools_and_effects.as_deref(),
         installation_root: owner.binding.installation_root.as_deref(),
         deny_secret_reads: owner.access_mode() != AccessMode::FullAccess,
+        background: None,
     }
 }

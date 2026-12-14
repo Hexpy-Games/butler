@@ -66,7 +66,7 @@ test("document, saved-item and preview routes reach the agent through the real p
     ["GET", "/documents/d"], ["GET", "/documents/d/revisions"], ["GET", "/documents/d/revisions/2?x=a%2Bb"], ["GET", "/documents/d/diff?from=1&x=1&x=2&blank="],
     ["POST", "/documents"], ["PUT", "/documents/d"], ["POST", "/documents/d/restore"],
     ["POST", "/documents/d/seen?x=1"], ["POST", "/documents/d/blocks/0"], ["POST", "/library/documents"], ["POST", "/library/blocks"],
-    ["GET", `/previews/p-${"a".repeat(64)}/view?revision=1`],
+    ["GET", `/previews/v-${"a".repeat(64)}/view?revision=1`],
   ];
   const recorded: Invocation[] = [];
   await withBridge(recordingBridge(recorded), async () => {
@@ -132,7 +132,7 @@ test("new preload methods reject unrelated paths and unsupported document method
     { method: "documents", input: { path: "/settings", method: "GET" } },
     { method: "documents", input: { path: "/documents/d", method: "DELETE" } },
     { method: "documents", input: { path: "/documents/d/../..//settings", method: "POST" } },
-    { method: "getPreviewView", input: { previewId: `p-${"a".repeat(64)}`, query: "/../../settings" } },
+    { method: "getPreviewView", input: { previewId: `v-${"a".repeat(64)}`, query: "/../../settings" } },
     { method: "getPreviewView", input: { previewId: "../settings" } },
   ];
   const output = preloadProbe([], refused);
@@ -184,9 +184,9 @@ test("malformed preview encoding produces an ordinary renderer error", async () 
   expect(recorded).toEqual([]);
 });
 
-test("preview preload accepts only the generated p-prefixed SHA-256 identity", () => {
-  const ids = [`p-${"0".repeat(64)}`, `p-${"abcdef0123456789".repeat(4)}`];
-  const invalid = ["p", "", "a".repeat(64), `p-${"A".repeat(64)}`, `p-${"a".repeat(63)}`, `p-${"a".repeat(65)}`, `p-${"g".repeat(64)}`, "../settings", "p-%", null];
+test("preview preload accepts only the generated v-prefixed SHA-256 identity", () => {
+  const ids = [`v-${"0".repeat(64)}`, `v-${"abcdef0123456789".repeat(4)}`];
+  const invalid = ["v", "", "a".repeat(64), `p-${"a".repeat(64)}`, `v-${"A".repeat(64)}`, `v-${"a".repeat(63)}`, `v-${"a".repeat(65)}`, `v-${"g".repeat(64)}`, "../settings", "v-%", null];
   const output = preloadProbe(ids.map(previewId => ({ method: "getPreviewView", input: { previewId } })),
     invalid.map(previewId => ({ method: "getPreviewView", input: { previewId } })));
   expect(output.errors).toEqual(ids.map(() => null));

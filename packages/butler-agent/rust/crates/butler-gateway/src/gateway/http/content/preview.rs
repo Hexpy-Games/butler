@@ -1,4 +1,4 @@
-//! Root-mounted previews. Only a signed cookie selects a registered loopback port.
+//! Root-mounted viewer. Only a signed cookie selects a mounted loopback port.
 use super::{HttpError, HttpState, capability, refused};
 use axum::{
     body::Body,
@@ -20,7 +20,7 @@ pub(in crate::gateway::http) fn url(
     origin: &str,
     id: &str,
 ) -> Result<String, HttpError> {
-    if state.previews.target(id).is_none() {
+    if state.background_commands.target(id).is_none() {
         return Err(refused());
     }
     Ok(format!(
@@ -50,7 +50,7 @@ pub(super) async fn serve(
         super::now(),
     )
     .ok_or_else(refused)?;
-    let target = state.previews.target(&id).ok_or_else(refused)?;
+    let target = state.background_commands.target(&id).ok_or_else(refused)?;
     let websocket = request
         .headers()
         .get(header::UPGRADE)
@@ -100,6 +100,8 @@ fn bootstrap(state: &HttpState, request: &Request<Body>, cap: &str) -> Result<Re
     if request.method() != axum::http::Method::GET {
         return Err(refused());
     }
+    // The path after the capability is where the open asked to land.
+    let (cap, path) = cap.split_once('/').unwrap_or((cap, ""));
     let (id, _) = capability::verify(
         &key(state)?,
         super::port(state).ok_or_else(refused)?,
@@ -107,14 +109,20 @@ fn bootstrap(state: &HttpState, request: &Request<Body>, cap: &str) -> Result<Re
         super::now(),
     )
     .ok_or_else(refused)?;
-    if state.previews.target(&id).is_none() {
+    if state.background_commands.target(&id).is_none() {
         return Err(refused());
     }
+    let query = request
+        .uri()
+        .query()
+        .map_or_else(String::new, |query| format!("?{query}"));
+    let location = format!("/{}{query}", path.trim_start_matches('/'));
     let mut response = Response::new(Body::empty());
     *response.status_mut() = StatusCode::SEE_OTHER;
-    response
-        .headers_mut()
-        .insert(header::LOCATION, header::HeaderValue::from_static("/"));
+    response.headers_mut().insert(
+        header::LOCATION,
+        header::HeaderValue::from_str(&location).map_err(|_| refused())?,
+    );
     response.headers_mut().insert(
         header::SET_COOKIE,
         header::HeaderValue::from_str(&format!(
@@ -127,7 +135,7 @@ fn bootstrap(state: &HttpState, request: &Request<Body>, cap: &str) -> Result<Re
 async fn reply(
     upstream: reqwest::Response,
     upgraded: Option<hyper::upgrade::OnUpgrade>,
-    target: butler_runtime::previews::Target,
+    target: butler_runtime::background_commands::Target,
 ) -> Result<Response, HttpError> {
     let status = upstream.status();
     let mut headers = upstream.headers().clone();
@@ -261,6 +269,7 @@ pub(in crate::gateway::http) fn owner_id(
 ) -> Option<String> {
     let url = url::Url::parse(raw).ok()?;
     let cap = url.path().strip_prefix("/__p/")?;
+    let cap = cap.split_once('/').map_or(cap, |(cap, _)| cap);
     let (id, _) = capability::verify(&key(state).ok()?, super::port(state)?, cap, super::now())?;
-    state.previews.owned(session, &id).then_some(id)
+    state.background_commands.owned(session, &id).then_some(id)
 }

@@ -15,11 +15,13 @@ pub use denial::{
 mod credentials;
 pub mod mxc_policy;
 mod project_secrets;
+mod project_write;
 pub use credentials::{app_profiles, secret_name};
 pub use project_secrets::{
     ProjectEntries, discover_project_entries, discover_project_secrets, prewarm_project,
     sweep_new_secrets, sweep_with_inventory,
 };
+pub use project_write::{ProjectWritePreparation, prepare_project_write};
 mod environment;
 pub use environment::tool_environment;
 mod operators;
@@ -451,28 +453,6 @@ pub fn reconcile_project_write(data: &Path) -> std::io::Result<()> {
 #[cfg(windows)]
 pub fn windows_sandbox_helper() -> Result<i32, Box<dyn std::error::Error>> {
     windows::mxc::launch::main()
-}
-
-/// Holds a project-write setup/cleanup lease across the command lifetime.
-pub struct ProjectWritePreparation {
-    #[cfg(target_os = "linux")]
-    _lease: nix::fcntl::Flock<std::fs::File>,
-}
-
-impl ProjectWritePreparation {
-    /// Consumes the preparation, releasing any platform lease after cleanup.
-    pub fn release(self) {}
-}
-
-/// Prepares declared generated directories where the project root is withheld.
-pub fn prepare_project_write(root: &Path, data: &Path) -> std::io::Result<ProjectWritePreparation> {
-    #[cfg(target_os = "linux")]
-    return linux::prepare_project_write(root, data);
-    #[cfg(not(target_os = "linux"))]
-    {
-        let _ = (root, data);
-        Ok(ProjectWritePreparation {})
-    }
 }
 
 /// Namespace aliases for kernel-boundary E2E checks.

@@ -1,4 +1,5 @@
 //! Literal .gitignore directory declarations, pre-created for Tier L.
+use nix::fcntl::FlockArg;
 use rustix::fs::{AtFlags, CWD, Mode, OFlags, mkdirat, openat, unlinkat};
 use sha2::{Digest, Sha256};
 use std::io;
@@ -66,25 +67,88 @@ fn journal_dir(root: &Path, data: &Path) -> io::Result<std::path::PathBuf> {
         .join(format!("{digest:x}")))
 }
 
+fn lock_file(dir: &Path, name: &str) -> io::Result<std::fs::File> {
+    std::fs::OpenOptions::new()
+        .read(true)
+        .write(true)
+        .create(true)
+        .truncate(false)
+        .open(dir.join(name))
+}
+
+/// Setup runs under the exclusive `lease`; the run then holds `runs` shared,
+/// so generated folders live as long as any project-write run in the project.
 pub(super) fn prepare(
     root: &Path,
     data: &Path,
 ) -> io::Result<super::super::ProjectWritePreparation> {
     let dir = journal_dir(root, data)?;
     std::fs::create_dir_all(&dir)?;
-    let file = std::fs::OpenOptions::new()
-        .read(true)
-        .write(true)
-        .create(true)
-        .truncate(false)
-        .open(dir.join("lease"))?;
-    let lease = nix::fcntl::Flock::lock(file, nix::fcntl::FlockArg::LockExclusive)
+    let lease = nix::fcntl::Flock::lock(lock_file(&dir, "lease")?, FlockArg::LockExclusive)
         .map_err(|(_, error)| io::Error::from(error))?;
-    let prepared = super::super::ProjectWritePreparation { _lease: lease };
     cleanup(root, data, true)?;
-    // Prepare on every tier: a project-specific mask failure falls back to
-    // Tier L inside the helper, after this point. Tier M simply finds the
-    // directories present, and empty ones are removed after the run.
+    create_declared(root, &dir)?;
+    let runs = nix::fcntl::Flock::lock(lock_file(&dir, "runs")?, FlockArg::LockShared)
+        .map_err(|(_, error)| io::Error::from(error))?;
+    drop(lease);
+    Ok(super::super::ProjectWritePreparation {
+        run: RunShare {
+            runs,
+            root: root.to_path_buf(),
+            data: data.to_path_buf(),
+        },
+    })
+}
+
+/// A project-write run's shared `runs` lock, held until the run ends.
+pub(in crate::command_sandbox) struct RunShare {
+    runs: nix::fcntl::Flock<std::fs::File>,
+    root: std::path::PathBuf,
+    data: std::path::PathBuf,
+}
+
+impl RunShare {
+    pub(in crate::command_sandbox) fn finish(self) -> io::Result<()> {
+        finish(&self.root, &self.data, Some(self.runs))
+    }
+}
+
+/// The end of a run: with setup locked, drop this run's share; the last run
+/// out removes the generated folders, any other leaves them to the last.
+pub(super) fn finish(
+    root: &Path,
+    data: &Path,
+    runs: Option<nix::fcntl::Flock<std::fs::File>>,
+) -> io::Result<()> {
+    let dir = journal_dir(root, data)?;
+    let lease = match lock_file(&dir, "lease") {
+        Ok(file) => file,
+        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(()),
+        Err(error) => return Err(error),
+    };
+    let lease = nix::fcntl::Flock::lock(lease, FlockArg::LockExclusive)
+        .map_err(|(_, error)| io::Error::from(error))?;
+    drop(runs);
+    let last =
+        match nix::fcntl::Flock::lock(lock_file(&dir, "runs")?, FlockArg::LockExclusiveNonblock) {
+            Ok(last) => Some(last),
+            Err((_, nix::errno::Errno::EWOULDBLOCK)) => None,
+            Err((_, error)) => return Err(error.into()),
+        };
+    let result = if last.is_some() {
+        cleanup(root, data, false)
+    } else {
+        Ok(())
+    };
+    drop(last);
+    drop(lease);
+    result
+}
+
+// Prepare on every tier: a project-specific mask failure falls back to
+// Tier L inside the helper, after this point. Tier M simply finds the
+// directories present, and empty ones are removed after the run.
+fn create_declared(root: &Path, dir: &Path) -> io::Result<()> {
     let fd = openat(
         CWD,
         root,
@@ -93,7 +157,7 @@ pub(super) fn prepare(
     )?;
     let names = names(root)?;
     if names.is_empty() {
-        return Ok(prepared);
+        return Ok(());
     }
     let key = process_key(std::process::id())
         .ok_or_else(|| io::Error::other("cannot identify preparation owner"))?;
@@ -112,11 +176,11 @@ pub(super) fn prepare(
     serde_json::to_writer(&file, &recorded)?;
     file.sync_all()?;
     std::fs::rename(journal.with_extension("tmp"), &journal)?;
-    std::fs::File::open(&dir)?.sync_all()?;
+    std::fs::File::open(dir)?.sync_all()?;
     for name in names {
         mkdirat(&fd, name.as_str(), Mode::from_bits_truncate(0o755))?;
     }
-    Ok(prepared)
+    Ok(())
 }
 
 pub(super) fn cleanup(root: &Path, data: &Path, stale_only: bool) -> io::Result<()> {

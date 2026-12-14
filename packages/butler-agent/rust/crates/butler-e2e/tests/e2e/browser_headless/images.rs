@@ -1,4 +1,4 @@
-//! Browser-decoded image sources: offline registered preview, both executors.
+//! Browser-decoded image sources: an offline local server in the viewer, both executors.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -7,7 +7,7 @@
 )]
 use super::support::{admin, call, open, publish, selected, setup};
 use butler_e2e::e2e::HarnessError;
-use serde_json::{Value, json};
+use serde_json::json;
 
 #[tokio::test]
 async fn image_collect_loaded_formats_and_session_context() -> Result<(), HarnessError> {
@@ -31,13 +31,10 @@ async fn image_collect_loaded_formats_and_session_context() -> Result<(), Harnes
     let warm = open(&admin, "warmup", &publish(&s).await?).await?;
     assert_eq!(warm["status"], "ok", "{warm}");
     call(&admin, "warmup", "tab.close", &warm["tab"], json!({})).await?;
-    let port = std::net::TcpListener::bind("127.0.0.1:0")?
-        .local_addr()?
-        .port();
-    let started = call(&admin, "general", "preview.start", &Value::Null,
-        json!({"agent":"images","preview_id":"images","command":format!("bun server.mjs {port}"),"cwd":cwd,"port":port})).await?;
-    assert_eq!(started["browser"]["status"], "ok", "{started}");
-    let tab = &started["browser"]["tab"];
+    let (port, _server) = super::support::local_server(&cwd, "server.mjs").await?;
+    let started = open(&admin, "general", &format!("http://127.0.0.1:{port}/")).await?;
+    assert_eq!(started["status"], "ok", "{started}");
+    let tab = &started["tab"];
     let page = call(
         &admin,
         "general",
@@ -122,13 +119,5 @@ async fn image_collect_loaded_formats_and_session_context() -> Result<(), Harnes
     .await?;
     assert_eq!(empty["status"], "refused", "{empty}");
     assert_eq!(empty["reason"], "invalid_image", "{empty}");
-    call(
-        &admin,
-        "general",
-        "preview.stop",
-        &Value::Null,
-        json!({"agent":"images","preview_id":"images"}),
-    )
-    .await?;
     s.finish().await
 }

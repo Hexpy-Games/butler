@@ -116,7 +116,7 @@ impl AppApplication {
         if action == ProjectLifecycle::PermanentDelete {
             cleanup::replay(self).await;
         }
-        for session_id in sessions {
+        for session_id in sessions.clone() {
             self.stop_session_work(&session_id, action != ProjectLifecycle::PermanentDelete)
                 .await;
             let runtime_session_id = self.runtime_hint(&session_id).await?;
@@ -135,7 +135,7 @@ impl AppApplication {
         }
         let clock = self.dependencies.identity_clock.clone();
         let subscribers = self.subscribers.clone();
-        let (result, deleted_sessions) = self
+        let (mut result, deleted_sessions) = self
             .storage
             .execute(move |db| {
                 lifecycle_project(
@@ -154,6 +154,9 @@ impl AppApplication {
             cleanup::complete_all(self, deleted_sessions.clone())
                 .await
                 .map_err(|error| error.after_commit_with_sessions(deleted_sessions))?;
+        } else {
+            // Archived sessions close their owners too.
+            result.deleted_sessions = sessions;
         }
         Ok(result)
     }

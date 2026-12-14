@@ -270,6 +270,7 @@ async fn guided_sweep_uses_command_auth_profile_inventory() -> Result<(), Harnes
             timeout_ms: Some(10_000.0),
             access: GuidedAccess::ProjectWrite,
             host_environment,
+            background: false,
             abort: tokio_util::sync::CancellationToken::new(),
         })
         .unwrap()

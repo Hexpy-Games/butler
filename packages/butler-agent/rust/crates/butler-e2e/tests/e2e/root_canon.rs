@@ -21,8 +21,6 @@ mod task_graphs;
 mod work_model_api;
 mod work_model_schema;
 // Test-free files shared with other E2E binaries.
-#[path = "support/browser_preview_support.rs"]
-mod browser_preview_support;
 #[path = "support/memory_fixture.rs"]
 mod memory_fixture;
 #[path = "support/terminal_history.rs"]

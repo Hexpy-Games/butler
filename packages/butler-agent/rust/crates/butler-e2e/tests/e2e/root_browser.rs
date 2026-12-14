@@ -5,6 +5,7 @@
 )]
 //! E2E scenarios of the browser domain (one test binary per domain; see Cargo.toml).
 mod anthropic_thinking_history;
+mod background_commands;
 mod browse_executor;
 mod browser_agent;
 mod browser_approval;
@@ -24,7 +25,6 @@ mod browser_observation_v2;
 mod browser_outputs;
 mod browser_parallel;
 mod browser_prefix;
-mod browser_preview;
 mod browser_round2;
 mod browser_selection;
 mod browser_signin;
@@ -55,8 +55,6 @@ mod web_speed;
 // Test-free files shared with other E2E binaries.
 #[path = "support/browser_delegation_support.rs"]
 mod browser_delegation_support;
-#[path = "support/browser_preview_support.rs"]
-mod browser_preview_support;
 #[path = "gateway_pairing/helpers.rs"]
 #[allow(
     clippy::unwrap_used,

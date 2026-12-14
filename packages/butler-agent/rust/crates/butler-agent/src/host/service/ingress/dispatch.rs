@@ -35,6 +35,7 @@ pub(super) struct DispatchDependencies {
     pub data_root: PathBuf,
     pub delivery: Arc<dyn IngressDelivery>,
     pub subsessions: Arc<butler_turn::btcc::SubsessionService>,
+    pub background_commands: Arc<butler_runtime::background_commands::BackgroundCommands>,
     pub restart_handoff: Arc<RestartHandoff>,
 }
 
@@ -116,6 +117,7 @@ async fn one_traced(item: ClaimedInboundEvent, deps: DispatchDependencies) -> In
         data_root,
         delivery,
         subsessions,
+        background_commands,
         restart_handoff,
     } = deps;
     let result = execute(
@@ -125,6 +127,7 @@ async fn one_traced(item: ClaimedInboundEvent, deps: DispatchDependencies) -> In
         &data_root,
         delivery.as_ref(),
         subsessions.as_ref(),
+        &background_commands,
     )
     .await;
     match result {
@@ -265,6 +268,7 @@ async fn execute(
     data_root: &Path,
     delivery: &dyn IngressDelivery,
     subsessions: &butler_turn::btcc::SubsessionService,
+    jobs: &butler_runtime::background_commands::BackgroundCommands,
 ) -> Result<Executed, super::IngressError> {
     let (btcc, shutdown) = turn;
     let envelope = Envelope::from_record(&item.record)?;
@@ -313,14 +317,12 @@ async fn execute(
     );
     if internal_subsession {
         complete_subsession_child(
-            subsessions,
+            (subsessions, jobs),
             &binding.session_id,
             bind::routed_turn_id(&envelope),
             &outcome,
         )
         .await?;
-    }
-    if internal_subsession {
         return Ok(Executed {
             delivered: 0,
             eligible_turn_id: None,
@@ -376,11 +378,18 @@ async fn deliver_actions(
 }
 
 async fn complete_subsession_child(
-    subsessions: &butler_turn::btcc::SubsessionService,
+    (subsessions, jobs): (
+        &butler_turn::btcc::SubsessionService,
+        &butler_runtime::background_commands::BackgroundCommands,
+    ),
     session_id: &str,
     turn_id: &str,
     outcome: &butler_turn::btcc::TurnOutcome,
 ) -> Result<(), super::IngressError> {
+    // A subagent's background jobs end with its run.
+    if !matches!(outcome.result, TurnOutcomeKind::Suspended { .. }) {
+        jobs.stop_agent(session_id).await;
+    }
     if matches!(
         outcome.result,
         TurnOutcomeKind::Cancelled { .. } | TurnOutcomeKind::AlreadyCancelled { .. }

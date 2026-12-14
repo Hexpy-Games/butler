@@ -249,8 +249,8 @@ impl CapabilityKind {
     pub fn of_call(name: &str, arguments: &Map<String, Value>, ledger_effect: bool) -> Self {
         use ToolName::{
             BindSessionGitWorktree, CallMcpTool, CreateAutomation, DeleteAutomation, EditFile,
-            ForgetExplicitMemory, GrepFiles, ListFiles, OutputPublish, PreviewStart, PreviewStop,
-            ReadFile, RequestServiceRestart, RunCommand, RunDueAutomations, SaveWallpaperModule,
+            ForgetExplicitMemory, GrepFiles, ListFiles, OutputPublish, ReadFile,
+            RequestServiceRestart, RunCommand, RunDueAutomations, SaveWallpaperModule,
             SetWallpaper, StartTopicConversation, SwitchFolder, UpdateAutomation, WriteFile,
         };
         let Some(tool) = ToolName::parse(name) else {
@@ -282,9 +282,6 @@ impl CapabilityKind {
             BindSessionGitWorktree => Self::FullOnly(FullOnlyAction::GitWorktree),
             ReadFile | ListFiles | GrepFiles => Self::FileRead,
             RunCommand => run_command_kind(arguments),
-            PreviewStart | PreviewStop => Self::CommandMutation {
-                sandbox: CommandSandbox::Host,
-            },
             ToolName::GenerateImage | ToolName::EditImage => Self::ImageModelCall,
             CallMcpTool => Self::Connector,
             WriteFile | EditFile => Self::FileEdit,

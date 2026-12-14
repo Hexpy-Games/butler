@@ -277,7 +277,7 @@ jobs:
               smoke browser-capture-detach-electron
               smoke browser-area-electron
               smoke browser-history-electron
-              smoke browser-preview-app
+              smoke session-info-running-commands
               ;;
           esac
           if [ "${#failed[@]}" -ne 0 ]; then

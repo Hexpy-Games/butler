@@ -5,6 +5,7 @@ mod access;
 mod admin_client;
 mod answer_blocks;
 mod answer_blocks_stream;
+mod background_command;
 mod canon;
 mod computers;
 mod permission_mode;

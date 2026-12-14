@@ -69,6 +69,9 @@ pub const BASELINE_ENVIRONMENT: &[&str] = sys::BASELINE_ENVIRONMENT;
 /// Windows (Winsock, for one, fails without `SystemRoot`).
 pub const SYSTEM_ENVIRONMENT: &[&str] = sys::SYSTEM_ENVIRONMENT;
 
+/// How long a command's group has to exit after SIGTERM before SIGKILL.
+pub const TERMINATION_GRACE: std::time::Duration = std::time::Duration::from_millis(500);
+
 /// The signal sent to a command's process group.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum GroupSignal {

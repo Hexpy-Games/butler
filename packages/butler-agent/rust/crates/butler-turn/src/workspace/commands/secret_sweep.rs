@@ -96,18 +96,7 @@ pub(super) async fn after_run(
     if input.access != GuidedAccess::ProjectWrite {
         return outcome;
     }
-    let data = input.butler_data.clone();
-    let environment = input.host_environment.clone();
-    let swept = tokio::task::spawn_blocking(move || {
-        let inventory =
-            butler_platform::secure_fs::SecretInventory::for_environment(&data, &environment);
-        since.sweep(&data, &inventory)
-    })
-    .await
-    .map_err(|error| CommandError::io(std::io::Error::other(error)))
-    .and_then(|result| result.map_err(CommandError::io));
-
-    let violations = match swept {
+    let violations = match sweep_after(input, since).await {
         Ok(paths) => paths,
         Err(error) => {
             if let Ok(Some(output)) = outcome {
@@ -122,4 +111,24 @@ pub(super) async fn after_run(
             output
         })
     })
+}
+
+/// The project-write sweep after a run: the secrets it moved out of the project.
+pub(super) async fn sweep_after(
+    input: &GuidedCommandInput,
+    since: Prepared,
+) -> Result<Vec<PathBuf>, CommandError> {
+    if input.access != GuidedAccess::ProjectWrite {
+        return Ok(Vec::new());
+    }
+    let data = input.butler_data.clone();
+    let environment = input.host_environment.clone();
+    tokio::task::spawn_blocking(move || {
+        let inventory =
+            butler_platform::secure_fs::SecretInventory::for_environment(&data, &environment);
+        since.sweep(&data, &inventory)
+    })
+    .await
+    .map_err(|error| CommandError::io(std::io::Error::other(error)))
+    .and_then(|result| result.map_err(CommandError::io))
 }

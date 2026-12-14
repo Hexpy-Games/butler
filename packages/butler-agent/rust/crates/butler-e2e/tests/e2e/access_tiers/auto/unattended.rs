@@ -8,9 +8,7 @@ use butler_e2e::e2e::{
     HarnessError,
     cassette::Cassette,
     scenario::{Access, Scenario, Setup},
-    security::AdminClient,
 };
-use reqwest::Method;
 use serde_json::{Value, json};
 use std::{
     sync::Arc,
@@ -44,7 +42,7 @@ async fn scheduled_runs_never_wait_in_any_mode() -> Result<(), HarnessError> {
     );
     let rounds = [
         (CHECK, vec![network("net")]),
-        (FULL, vec![network("full-net"), preview()]),
+        (FULL, vec![network("full-net"), background()]),
         (
             READ_ONLY,
             vec![call(
@@ -78,32 +76,23 @@ async fn scheduled_runs_never_wait_in_any_mode() -> Result<(), HarnessError> {
     assert!(feedback(&script, "readonly-restart").contains("schedule_permission_required"));
     eprintln!("PERM-03 read_only_plan: failed_fast=true run_flagged=true");
 
-    let admin = AdminClient::new(s.gw.clone(), s.agent.launch.admin_credential().unwrap());
-    let stream = reqwest::Client::new()
-        .get(format!("{}/internal/browser-host", s.gw.base))
-        .bearer_auth(&s.gw.token)
-        .header("x-butler-admin", &admin.admin)
-        .send()
-        .await?;
-    let host = tokio::spawn(serve_preview_host(stream, admin));
     let notices = approval_notices(&s)?;
     let schedule = create(&s, FULL, "full_access").await?;
     let run = scheduled_run(&s, &schedule).await?;
     assert!(run["safe_error_code"].is_null(), "{run}");
     let output = feedback(&script, "full-net");
     assert!(output.contains("remote-ok"), "{output}");
-    host.abort();
-    let preview = feedback(&script, "full-preview");
+    let background = feedback(&script, "full-background");
     assert!(
-        !preview.is_empty() && !preview.contains("schedule_permission_required"),
-        "{preview}"
+        !background.is_empty() && !background.contains("schedule_permission_required"),
+        "{background}"
     );
     assert_eq!(
         approval_notices(&s)?,
         notices,
         "full-access schedule posted an approval notice"
     );
-    eprintln!("PERM-03 full_access: ran=true preview=true run_flagged=false");
+    eprintln!("PERM-03 full_access: ran=true background=true run_flagged=false");
 
     let schedule = create(&s, DELEGATE, "auto").await?;
     let run = scheduled_run(&s, &schedule).await?;
@@ -144,42 +133,12 @@ fn network(id: &str) -> Value {
     )
 }
 
-fn preview() -> Value {
+fn background() -> Value {
     call(
-        "full-preview",
-        "preview_start",
-        &json!({"command":"echo preview","cwd":".","port":4173}),
+        "full-background",
+        "run_command",
+        &json!({"command":"echo background","summary":"Background","background":true}),
     )
-}
-
-async fn serve_preview_host(
-    mut stream: reqwest::Response,
-    admin: AdminClient,
-) -> Result<(), HarnessError> {
-    let mut buffer = String::new();
-    loop {
-        let frame = crate::browser_delegation_support::next_frame(&mut stream, &mut buffer).await?;
-        let op = frame["op"].as_str().unwrap_or("");
-        if op.starts_with("use.") || frame["id"].is_null() {
-            continue;
-        }
-        let result = match op {
-            "tabs.list" => json!({"tabs":[]}),
-            _ => json!({"status":"refused","reason":"unsupported_op"}),
-        };
-        let reply = admin
-            .send(
-                Method::POST,
-                &format!(
-                    "/internal/browser-host/results/{}",
-                    frame["id"].as_str().unwrap()
-                ),
-                Some(result),
-                &[],
-            )
-            .await?;
-        assert_eq!(reply.status, 200, "{}", reply.text);
-    }
 }
 
 fn plan(mode: &str) -> Value {

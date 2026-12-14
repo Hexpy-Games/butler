@@ -1,5 +1,6 @@
 import { computerBridgeCall } from "./computersBridge.ts";
 import { pendingAsksBridgeInput } from "./pendingAsksBridge.ts";
+import { backgroundCommandsBridgeInput } from "./backgroundCommandsBridge.ts";
 import type { PendingAsksBridge } from "../../../../../butler-protocol/src/pending-asks-contracts.ts";
 import { canonBridgeInput } from "./canonBridge.ts";
 import { taskGraphBridgeInput } from "./taskGraphBridge.ts";
@@ -390,6 +391,8 @@ async function bridgeRequest<T>(bridge: ButlerAppBridge, path: string, options: 
     }));
   const asks = pendingAsksBridgeInput(url, method);
   if (asks) return await callBridge<T>(bridge, asks.method, asks.input);
+  const commands = backgroundCommandsBridgeInput(url, method);
+  if (commands) return await callBridge<T>(bridge, commands.method, commands.input);
   const canon = canonBridgeInput(url, method, () => parseBody(options.body));
   if (canon) return unwrapBridgeResult<T>(await callBridge<BridgeResult<T> | T>(bridge, canon.method, canon.input));
   const graph = method === "GET" ? taskGraphBridgeInput(url) : null;

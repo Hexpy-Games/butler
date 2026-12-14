@@ -232,6 +232,7 @@ async fn project_write_cancellation_still_quarantines() -> Result<(), HarnessErr
                 ("HOME".into(), setup.sandbox.home.display().to_string()),
                 ("PATH".into(), std::env::var("PATH").unwrap()),
             ]),
+            background: false,
             abort: abort.clone(),
         })
         .unwrap();

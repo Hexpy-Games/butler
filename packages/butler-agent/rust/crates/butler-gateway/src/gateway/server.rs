@@ -53,6 +53,8 @@ pub struct GatewayConfig {
     pub headless_browser: Option<HeadlessBrowserConfig>,
     /// Remote mode: serve the API on this socket file; `None` in normal mode.
     pub remote_socket: Option<RemoteSocket>,
+    /// The agent's background commands; kept across gateway restarts.
+    pub background_commands: Arc<butler_runtime::background_commands::BackgroundCommands>,
 }
 
 /// Where the headless browser keeps its throwaway profile and its pinned
@@ -93,6 +95,7 @@ impl Default for GatewayConfig {
             favicon_cache_root: None,
             headless_browser: None,
             remote_socket: None,
+            background_commands: Arc::default(),
         }
     }
 }

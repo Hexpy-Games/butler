@@ -147,3 +147,33 @@ pub(super) fn permission_indexes(db: &Connection) -> rusqlite::Result<()> {
          WHERE revoked_at IS NULL;",
     )
 }
+
+/// The preview tools are gone: revoke the conversation grants their requests
+/// created, then drop the requests.
+pub(super) fn drop_preview_requests(db: &Connection) -> rusqlite::Result<()> {
+    const PREVIEW: [&str; 2] = ["preview_start", "preview_stop"];
+    let found: bool = db.query_row(
+        "SELECT EXISTS(SELECT 1 FROM btcc_authority_requests \
+         WHERE capability IN ('preview_start','preview_stop'))",
+        [],
+        |row| row.get(0),
+    )?;
+    if !found {
+        return Ok(());
+    }
+    let grants = crate::btcc::authority::grants_of_capabilities(db, &PREVIEW)
+        .map_err(|error| rusqlite::Error::UserFunctionError(Box::new(error)))?;
+    for grant in grants {
+        db.execute(
+            "UPDATE btcc_conversation_permissions \
+             SET revoked_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') \
+             WHERE grant_ref=?1 AND revoked_at IS NULL",
+            [grant],
+        )?;
+    }
+    db.execute(
+        "DELETE FROM btcc_authority_requests WHERE capability IN ('preview_start','preview_stop')",
+        [],
+    )?;
+    Ok(())
+}

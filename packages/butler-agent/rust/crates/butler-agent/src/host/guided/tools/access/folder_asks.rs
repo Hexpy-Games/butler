@@ -180,25 +180,6 @@ fn declared_targets(root: &Path, args: &Value) -> (PathBuf, Vec<String>) {
     (cwd, targets)
 }
 
-/// Whether a saved command ask governs a `preview_start` (its canonical `cwd`).
-pub(in crate::host::guided::tools) async fn preview_asked(
-    owner: &GuidedTools,
-    input: &Value,
-) -> Result<bool, BtccError> {
-    let Some(cwd) = input["cwd"]
-        .as_str()
-        .filter(|_| input.get("command").is_some())
-    else {
-        return Ok(false);
-    };
-    let entries = entries(&mut owner.permission_rules().await?, Some("command_folder"));
-    if entries.is_empty() {
-        return Ok(false);
-    }
-    let (cwd, roots) = (cwd.to_owned(), owned_roots(owner));
-    blocking(move || governs(&roots.view(), Path::new(&cwd), &cwd, &entries)).await
-}
-
 /// A target is hit when the winning entry over it asks, or when an ask's
 /// folder lies inside it (a listing or command reaches below what it names).
 fn governs(roots: &ScopeRoots<'_>, base: &Path, target: &str, entries: &[FolderEntry]) -> bool {

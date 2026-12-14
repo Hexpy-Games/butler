@@ -98,11 +98,5 @@ fn in_group(pid: i32, group: i32) -> io::Result<bool> {
 }
 
 fn open_pidfd(pid: Pid) -> Result<OwnedFd, Errno> {
-    #[cfg(feature = "test-support")]
-    match std::env::var("BUTLER_TEST_PREVIEW_PIDFD").as_deref() {
-        Ok("ENOSYS") => return Err(Errno::NOSYS),
-        Ok("EPERM") => return Err(Errno::PERM),
-        _ => {}
-    }
     pidfd_open(pid, PidfdFlags::empty())
 }

@@ -5,6 +5,7 @@ use std::{net::SocketAddr, path::PathBuf};
 
 use crate::host::service::configuration::AppServiceConfiguration;
 use butler_gateway::gateway::{InProcessGateway, LocalAuthConfig};
+use butler_runtime::background_commands::BackgroundCommands;
 
 #[derive(Clone)]
 pub(crate) struct ActiveAppEndpoint {
@@ -12,6 +13,8 @@ pub(crate) struct ActiveAppEndpoint {
     application:
         std::sync::Arc<RwLock<Option<std::sync::Arc<butler_gateway::gateway::AppApplication>>>>,
     current: std::sync::Arc<RwLock<Option<ActiveAppEndpointSnapshot>>>,
+    /// Background commands live with the process, across gateway restarts.
+    background_commands: std::sync::Arc<BackgroundCommands>,
 }
 
 #[derive(Clone)]
@@ -21,7 +24,6 @@ pub(crate) struct ActiveAppEndpointSnapshot {
     pub(crate) local_auth: LocalAuthConfig,
     pub(crate) configured_host: String,
     pub(crate) configured_port: u16,
-    pub(crate) content_port: Option<u16>,
     pub(crate) database_path: PathBuf,
 }
 
@@ -32,6 +34,7 @@ impl Default for ActiveAppEndpoint {
             changes,
             application: Default::default(),
             current: Default::default(),
+            background_commands: Default::default(),
         }
     }
 }
@@ -45,6 +48,10 @@ impl ActiveAppEndpoint {
         Self::default()
     }
 
+    pub(crate) fn background_commands(&self) -> std::sync::Arc<BackgroundCommands> {
+        self.background_commands.clone()
+    }
+
     pub(crate) fn snapshot(&self) -> Option<ActiveAppEndpointSnapshot> {
         self.current.read().clone()
     }
@@ -54,7 +61,6 @@ impl ActiveAppEndpoint {
     pub(crate) fn publish(
         &self,
         address: Option<SocketAddr>,
-        content_port: Option<u16>,
         configuration: &AppServiceConfiguration,
         local_auth: LocalAuthConfig,
         in_process: Option<InProcessGateway>,
@@ -65,7 +71,6 @@ impl ActiveAppEndpoint {
             in_process,
             configured_host: configuration.host.clone(),
             configured_port: address.map_or(0, |address| address.port()),
-            content_port,
             database_path: configuration.db_path.clone(),
         };
         *self.current.write() = Some(snapshot);
