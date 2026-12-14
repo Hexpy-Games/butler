@@ -30,8 +30,8 @@ const root = process.cwd();
 // tests/support/native-app-server.ts registers one Custom model ("Stub",
 // local/stub) as the default; the model picker selects it by that label.
 const STUB_MODEL_LABEL = /^Stub\b/u;
-// The stub Custom model advertises a single reasoning level, "none"; #982
-// (a63e1d942) labels it "None" in English (butler-i18n reasoning-effort.ts).
+// The stub Custom model lists model default plus seven levels (b56f658d88);
+// #982 (a63e1d942) labels "none" "None" in English (butler-i18n reasoning-effort.ts).
 const STUB_REASONING_LABEL = "None";
 const tempDir = mkdtempSync(join(tmpdir(), "butler-app-layout-smoke-"));
 const uiRoot = resolve(root, process.env.BUTLER_SMOKE_UI_ROOT ?? "packages/butler-app/client/ui/dist");
@@ -2495,8 +2495,8 @@ try {
     .click();
   assert(
     await page.locator(testClass("settings-primary-reasoning-select"))
-      .evaluate((element) => element instanceof HTMLButtonElement && element.disabled === true),
-    "reasoning select should be disabled for the single-effort stub Custom model",
+      .evaluate((element) => element instanceof HTMLButtonElement && element.disabled === false),
+    "reasoning select should be enabled: the stub Custom model lists several levels",
   );
   await page.locator(testClass("settings-primary-model-select")).click();
   await page
