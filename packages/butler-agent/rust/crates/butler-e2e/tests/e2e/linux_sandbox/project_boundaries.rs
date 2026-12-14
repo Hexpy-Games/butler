@@ -314,15 +314,13 @@ async fn scratch_grants_do_not_reallow_existing_secret_targets() -> Result<(), H
         std::fs::read_to_string(setup.sandbox.data.join("tmp/project-write/output"))?,
         "scratch\n"
     );
-    // The secret symlink keeps this project on Tier L, whose write-only
-    // project root covers a data root inside it too.
     let output = run(
         invoke("echo forbidden > data/core.txt", &setup),
         &root,
         &setup.sandbox.home,
     );
-    assert!(output.status.success(), "{output:?}");
-    assert!(setup.sandbox.data.join("core.txt").exists());
+    assert!(!output.status.success());
+    assert!(!setup.sandbox.data.join("core.txt").exists());
     setup.sandbox.mark_success();
     Ok(())
 }
