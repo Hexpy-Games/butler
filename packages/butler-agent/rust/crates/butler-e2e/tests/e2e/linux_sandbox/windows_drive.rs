@@ -25,10 +25,10 @@ async fn project_on_wsl_windows_drive() -> Result<(), HarnessError> {
             .join(format!("butler-{}", uuid::Uuid::new_v4())),
     );
     let root = &root.0;
-    for dir in ["config", ".git", "src"] {
+    for dir in ["config", ".ssh", "src"] {
         std::fs::create_dir_all(root.join(dir))?;
     }
-    for name in [".env", "config/.env", ".git/config"] {
+    for name in [".env", "config/.env", ".ssh/config"] {
         std::fs::write(root.join(name), "protected")?;
     }
     std::fs::write(root.join("package.json"), "original")?;
@@ -53,11 +53,11 @@ async fn project_on_wsl_windows_drive() -> Result<(), HarnessError> {
     let policy: Value = serde_json::from_str(&invoke("true").arguments[1])?;
     let (mounted, plus) = (policy["mountns"] == true, policy["mountns_plus"] == true);
     eprintln!("WSL drive tier: mounted={mounted} plus={plus}");
-    for command in ["cat .env", "cat config/.env", "cat .git/config"] {
+    for command in ["cat .env", "cat config/.env", "cat .ssh/config"] {
         let output = run(invoke(command), root, &setup.sandbox.home);
         assert!(output.stdout.is_empty(), "{command}: {output:?}");
     }
-    for command in ["rm .env", "mv config moved", "rm -rf .git"] {
+    for command in ["rm .env", "mv config moved", "rm -rf .ssh"] {
         let output = run(invoke(command), root, &setup.sandbox.home);
         assert!(!output.status.success(), "{command}: {output:?}");
     }
@@ -78,7 +78,7 @@ async fn project_on_wsl_windows_drive() -> Result<(), HarnessError> {
         );
         assert!(root.join("target/debug/minimal").exists());
     }
-    for name in [".env", "config/.env", ".git/config"] {
+    for name in [".env", "config/.env", ".ssh/config"] {
         assert_eq!(std::fs::read_to_string(root.join(name))?, "protected");
     }
     setup.sandbox.mark_success();

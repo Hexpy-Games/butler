@@ -141,8 +141,8 @@ async fn offline_generated_toolchains() -> Result<(), HarnessError> {
             if (runs && !output.status.success()) || (refused && output.status.success()) {
                 failures.push(format!("{tool} declared={declared}: {}", output.status));
             }
-            // Any contained failure carries the approval retry hint
-            // (project_write_limits); a refusal needs no stderr signature.
+            // Any contained failure carries the fixed rerun hint
+            // (contained_failure); a refusal needs no stderr signature.
             if !output.status.success() {
                 continue;
             }
@@ -220,7 +220,7 @@ fn fixture(tool: &str, root: &Path, setup: &Setup) -> Result<String, HarnessErro
 }
 
 #[tokio::test]
-async fn fresh_git_init_is_quarantined_even_when_metadata_is_denied() -> Result<(), HarnessError> {
+async fn fresh_git_init_is_kept_even_when_metadata_is_denied() -> Result<(), HarnessError> {
     butler_e2e::gate!();
     butler_e2e::skip_unless!(
         command_sandbox::linux_test_host(),
@@ -237,8 +237,9 @@ async fn fresh_git_init_is_quarantined_even_when_metadata_is_denied() -> Result<
     );
     let mounted = command_sandbox::capabilities().project_write.is_enforced();
     let moved = command_sandbox::sweep_new_secrets(root, &inventory, &setup.sandbox.data)?;
-    assert_eq!(moved.len(), usize::from(mounted), "{output:?}");
-    assert!(!root.join(".git").exists());
+    // `.git` is no secret: the sweep keeps it. Tier L blocks new top-level names.
+    assert!(moved.is_empty(), "{output:?}");
+    assert_eq!(root.join(".git").exists(), mounted, "{output:?}");
     setup.sandbox.mark_success();
     Ok(())
 }

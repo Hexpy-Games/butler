@@ -15,8 +15,8 @@ mod path_guard;
 mod path_messages;
 mod target_scope;
 pub use target_scope::{
-    ScopeRoots, TargetScope, change_grant_folders, classify_command_targets, classify_targets,
-    contained_target, read_grant_folders, real_target,
+    ScopeRoots, TargetScope, change_grant_folders, classify_targets, contained_target,
+    read_grant_folders, real_target,
 };
 mod reference;
 mod session_folder;

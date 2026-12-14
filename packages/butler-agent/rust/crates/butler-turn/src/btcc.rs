@@ -53,8 +53,7 @@ pub use access::rules::{
 };
 pub use access::{
     AccessDecision, AccessRequest, ApprovalExemptAction, CapabilityKind, CommandSandbox,
-    DenyReason, FullOnlyAction, GrantUse, TargetScope, TurnTaint, command_access_risk,
-    command_scope_unresolved, command_target_scope, decide, needs_scope, same_origin,
+    DenyReason, FullOnlyAction, GrantUse, TargetScope, TurnTaint, decide, needs_scope, same_origin,
     stored_binding_access_mode, types_text, web_read_carries_data, web_search_carries_data,
 };
 pub use contracts::{
@@ -121,7 +120,6 @@ pub use agent_loop::{
     agy_models, cli_binary, external_cli_label, external_cli_min_version, nested_post_tool,
     nested_pre_tool, probe_external_cli, refresh_agy_models,
 };
-pub use authority::approval::command_words::segments as command_segments;
 pub use authority::approval::{
     ApprovalActionKind, ApprovalRisk, ApprovalTarget, ApprovalTargetKind, AuthorityApproval,
 };

@@ -69,6 +69,18 @@ pub(super) fn scratch_environment(
     for key in ["TMPDIR", "TEMP", "TMP"] {
         env.insert(key.to_owned(), temporary.clone());
     }
+    // Package tools default to caches under the home folder, which a
+    // contained command cannot write.
+    for (key, name) in [
+        ("NPM_CONFIG_CACHE", "npm"),
+        ("PIP_CACHE_DIR", "pip"),
+        ("YARN_CACHE_FOLDER", "yarn"),
+    ] {
+        env.insert(
+            key.into(),
+            scratch.cache.join(name).to_string_lossy().into_owned(),
+        );
+    }
     env.insert("XDG_CACHE_HOME".into(), cache);
     env.insert(
         "BUTLER_DATA".into(),

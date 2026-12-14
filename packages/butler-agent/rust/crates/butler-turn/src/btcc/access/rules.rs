@@ -1,7 +1,4 @@
 use super::{AccessDecision, GrantUse, TargetScope};
-use crate::btcc::authority::approval::command_words::{
-    normalize_prefix, plain_program, program, read_only, rule_script, segment_prefix, segments,
-};
 use std::path::{Path, PathBuf};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -74,69 +71,51 @@ pub enum RuleVerdict {
     NoRule,
 }
 
+/// Deny rules block wherever their words appear; an allow rule matches a
+/// command that starts with its whole prefix. The command is never parsed.
 pub fn rule_verdict(command: &str, rules: &[CommandRule]) -> RuleVerdict {
-    let (command, parsable) = rule_script(command);
     if rules.is_empty() {
         return RuleVerdict::NoRule;
     }
-    let denies = |words: Vec<String>| {
-        let mut words = words;
-        if let Some(first) = words.first_mut() {
-            *first = program(first);
-        }
-        rules
-            .iter()
-            .any(|rule| rule.effect == RuleEffect::Deny && words.starts_with(&rule.prefix))
-    };
-    let parsed = parsable.then(|| segments(command)).flatten();
-    if match &parsed {
-        Some(parsed) => parsed
-            .iter()
-            .any(|words| denies(words.iter().map(|word| word.text.clone()).collect())),
-        None => first_word_denies(command, &denies),
-    } {
+    if scan_denies(command, rules) {
         return RuleVerdict::Deny;
     }
-    let Some(parsed) = parsed.filter(|parsed| parsed.iter().all(|words| plain_program(words)))
-    else {
-        return if scan_denies(command, rules) {
-            RuleVerdict::Deny
-        } else {
-            RuleVerdict::NoRule
-        };
-    };
-    let mut matched = false;
-    for (index, words) in parsed.into_iter().enumerate() {
-        if !read_only(&words, index == 0) {
-            let Some(prefix) = segment_prefix(&words) else {
-                return RuleVerdict::NoRule;
-            };
-            if !rules
-                .iter()
-                .any(|rule| rule.effect == RuleEffect::Allow && rule.prefix == prefix)
-            {
-                return RuleVerdict::NoRule;
-            }
-            matched = true;
-        }
-    }
-    if matched {
+    let command = command.trim_start();
+    let allowed = rules.iter().any(|rule| {
+        let prefix = rule.prefix.join(" ");
+        rule.effect == RuleEffect::Allow
+            && !prefix.is_empty()
+            && command
+                .strip_prefix(&prefix)
+                .is_some_and(|rest| rest.chars().next().is_none_or(char::is_whitespace))
+    });
+    if allowed {
         RuleVerdict::Allow
     } else {
         RuleVerdict::NoRule
     }
 }
 
-fn first_word_denies(command: &str, denies: &impl Fn(Vec<String>) -> bool) -> bool {
-    command.split(['|', '&', ';', '\n']).any(|segment| {
-        denies(
-            segment
-                .split([' ', '\t'])
-                .filter(|word| !word.is_empty())
-                .map(|word| word.replace(['\'', '"'], ""))
-                .collect(),
-        )
-    })
+/// The prefix a card saves for `command`: its first word, and the second
+/// unless that is an option.
+pub(crate) fn rule_prefix_of(command: &str) -> String {
+    let mut words = command.split_whitespace();
+    let mut prefix = words.next().unwrap_or_default().to_owned();
+    if let Some(second) = words.next().filter(|word| !word.starts_with('-')) {
+        prefix.push(' ');
+        prefix.push_str(second);
+    }
+    prefix
+}
+
+/// A program name as rules compare it: no directory, lowercase, no `.exe`.
+fn program(word: &str) -> String {
+    let name = word
+        .rsplit(['/', '\\'])
+        .next()
+        .unwrap_or_default()
+        .to_ascii_lowercase();
+    name.strip_suffix(".exe").unwrap_or(&name).to_owned()
 }
 
 /// Every token may be a program: cmd.exe/PowerShell escapes and quotes are dropped and the
@@ -190,9 +169,14 @@ pub fn proposal_shape(
     scope: &str,
 ) -> Result<Option<String>, &'static str> {
     match kind {
-        "command_prefix" => normalize_prefix(pattern)
-            .map(|prefix| Some(prefix.join(" ")))
-            .ok_or("prefix_invalid"),
+        "command_prefix" => {
+            let prefix = rule_prefix_of(pattern);
+            if prefix.is_empty() {
+                Err("prefix_invalid")
+            } else {
+                Ok(Some(prefix))
+            }
+        }
         "folder" if effect == "allow" && scope == "always" => Ok(None),
         "folder" => Err("folder_allow_always_only"),
         _ => Err("prefix_invalid"),

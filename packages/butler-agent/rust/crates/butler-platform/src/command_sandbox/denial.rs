@@ -3,11 +3,11 @@
 /// Adds cautious feedback to failed contained reads.
 /// Stderr alone cannot distinguish a sandbox denial from DAC, another LSM, or application output.
 /// Call only for failed commands actually run with read-only access.
-pub fn sandbox_denial(stderr: &str) -> Option<(&'static str, &'static str)> {
+pub fn sandbox_denial(stderr: &str) -> Option<&'static str> {
     #[cfg(target_os = "linux")]
     {
         let text = stderr.to_ascii_lowercase();
-        if ![
+        [
             "permission denied",
             "operation not permitted",
             "read-only file system",
@@ -15,28 +15,78 @@ pub fn sandbox_denial(stderr: &str) -> Option<(&'static str, &'static str)> {
         ]
         .iter()
         .any(|signature| text.contains(signature))
-        {
-            return None;
-        }
-        Some((
-            "possible",
-            "This command may have been denied by the sandbox. Check the requested operation, paths and ordinary filesystem permissions. Only if it needs writes or network access, request approval with state_effect \"mutation\" or \"remote_observation\", respectively.",
-        ))
+        .then_some("possible")
     }
-    #[cfg(windows)]
-    {
-        // Localized Windows errors carry no stable signature; every failed contained read gets the hint.
-        let _ = stderr;
-        Some((
-            "possible",
-            "This command ran contained to the project and allowed folders: no writes, no network, and other folders are unreadable. If it must read another folder, run it again naming that folder or the files by full path, without variables or wildcards; the user will be asked.",
-        ))
-    }
-    #[cfg(not(any(target_os = "linux", windows)))]
+    #[cfg(not(target_os = "linux"))]
     {
         let _ = stderr;
         None
     }
+}
+
+/// Fixed feedback for a contained command that exited non-zero: what it
+/// could reach and how to rerun. It never guesses an OS cause.
+pub fn contained_failure(write: &[&std::path::Path], read: &[&std::path::Path]) -> String {
+    let list = |paths: &[&std::path::Path]| {
+        paths
+            .iter()
+            .map(|path| path.display().to_string())
+            .collect::<Vec<_>>()
+            .join(", ")
+    };
+    let scoped = super::contained_reads_scoped();
+    let open = list(read);
+    let reads = match (scoped, open.is_empty()) {
+        (true, true) => "only the project and installed tools".to_owned(),
+        (true, false) => format!("only the project, {open} and installed tools"),
+        (false, true) => {
+            "the project and the rest of the computer except secrets and Butler data".to_owned()
+        }
+        (false, false) => format!(
+            "the project, {open}, and the rest of the computer except secrets and Butler data"
+        ),
+    };
+    // A read stays read-only: writing needs a mutation rerun.
+    let mutation = if write.is_empty() {
+        "If it had to write, rerun with state_effect \"mutation\". "
+    } else {
+        ""
+    };
+    let rerun = if super::folder_write_available() {
+        let scoped_reads = if scoped {
+            " or reads outside the project"
+        } else {
+            ""
+        };
+        format!(
+            "{mutation}If it had to write outside the project, rerun with `folders: [{{path, access: \"write\"}}]`; the user is asked once. Declare `folders` only for writes outside the project{scoped_reads}; plain reads need no declaration."
+        )
+    } else {
+        format!(
+            "{mutation}To write outside the project, rerun with `sandbox:\"none\"`; the user is asked."
+        )
+    };
+    let (socket_scope, socket) = if super::socket_folders_grantable() {
+        (
+            " outside the project and allowed write folders",
+            " If the command must connect to a Unix socket (an SSH agent, a database), rerun it with state_effect \"mutation\" and that socket's folder in `folders` (access \"write\"); the user is asked once.",
+        )
+    } else if cfg!(target_os = "linux") {
+        (
+            "",
+            " Commands that connect to a Unix socket (an SSH agent, a database) need `sandbox:\"none\"`; the user is asked once.",
+        )
+    } else {
+        ("", "")
+    };
+    format!(
+        "This command ran contained. It could write only in: {}. It could read {reads}. Network was open; local service sockets are closed{socket_scope}. {rerun}{socket} Check what the command already changed before rerunning.",
+        if write.is_empty() {
+            "nothing".to_owned()
+        } else {
+            list(write)
+        }
+    )
 }
 
 /// Recognizes a trampoline setup failure without confusing a shell's exit 125.

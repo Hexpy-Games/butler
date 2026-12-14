@@ -22,7 +22,7 @@ pub(in crate::btcc) fn rule_verdict_table() {
     ];
     for (line, expected) in [
         ("git add a && git status", RuleVerdict::Allow),
-        ("git add a && git push", RuleVerdict::NoRule),
+        ("git add a && git push", RuleVerdict::Allow),
         ("rm x", RuleVerdict::Deny),
         ("/bin/rm x", RuleVerdict::Deny),
         ("\"rm\" x", RuleVerdict::Deny),
@@ -38,7 +38,7 @@ pub(in crate::btcc) fn rule_verdict_table() {
         ("r^m x", RuleVerdict::Deny),
         ("rm/x", RuleVerdict::Deny),
         ("cmd /c dir", RuleVerdict::NoRule),
-        (r#"git commit -m "rm old""#, RuleVerdict::NoRule),
+        (r#"git commit -m "rm old""#, RuleVerdict::Deny),
     ] {
         assert_eq!(rule_verdict(line, &rules), expected, "{line}");
     }
@@ -82,7 +82,7 @@ pub(in crate::btcc) fn proposal_shape_table() {
             "command_prefix",
             "git",
             "always",
-            Err("prefix_invalid"),
+            Ok(Some("git".into())),
         ),
         (
             "allow",

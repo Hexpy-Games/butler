@@ -133,9 +133,9 @@ test("the badge shows the risk the agent sent: the App never classifies commands
     const push = summary("run_command", { targets: [folder("garden")], examples: ["git push origin main"], risk });
     expect(approvalRequestView(card(push), en).risk).toBe(risk);
   }
-  // Unknown or missing risk reads as high, never as no badge.
-  expect(approvalRequestView(card(summary("run_command", { risk: undefined })), en).risk).toBe("high");
-  expect(approvalRequestView(card(summary("run_command", { risk: "severe" })), en).risk).toBe("high");
+  // A command card without a risk has no badge.
+  expect(approvalRequestView(card(summary("run_command", { risk: undefined })), en).risk).toBeUndefined();
+  expect(approvalRequestView(card(summary("run_command", { risk: "severe" })), en).risk).toBeUndefined();
   expect(en.risk).toEqual({ low: "Low risk", medium: "Medium risk", high: "High risk" });
   expect(ko.risk).toEqual({ low: "위험 낮음", medium: "위험 보통", high: "위험 높음" });
   expect(normalizeApprovalSummary({ action_kind: "run_command", targets: [], count: 1, examples: [], risk: "severe" })?.risk)

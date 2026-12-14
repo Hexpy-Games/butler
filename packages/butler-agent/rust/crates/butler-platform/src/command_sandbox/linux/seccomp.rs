@@ -1,4 +1,4 @@
-//! Socket allow-list and metadata mutations not mediated by Landlock.
+//! The Unix-socket deny and metadata mutations not mediated by Landlock.
 use nix::libc;
 use seccompiler::{
     BpfProgram, SeccompAction, SeccompCmpArgLen, SeccompCmpOp, SeccompCondition, SeccompFilter,
@@ -11,7 +11,7 @@ fn socketpair_denials() -> Result<Vec<SeccompRule>, Error> {
     // Only anonymous connected AF_UNIX pairs: multiprocessing.Pipe and similar
     // local workers need duplex IPC, and Rust's process spawning (Cargo) passes
     // a pidfd over a SEQPACKET pair. Connected stream/seqpacket sockets ignore
-    // a sendto address and cannot reconnect (connect is denied). Datagram
+    // a sendto address and cannot reconnect (EISCONN). Datagram
     // pairs can address an external peer, so those are deliberately excluded.
     let flags = [
         0,
@@ -48,6 +48,15 @@ fn socketpair_denials() -> Result<Vec<SeccompRule>, Error> {
     ])
 }
 
+fn unix_socket_denial() -> Result<Vec<SeccompRule>, Error> {
+    Ok(vec![SeccompRule::new(vec![SeccompCondition::new(
+        0,
+        SeccompCmpArgLen::Dword,
+        SeccompCmpOp::Eq,
+        libc::AF_UNIX as u64,
+    )?])?])
+}
+
 fn ioctl_denials() -> Result<Vec<SeccompRule>, Error> {
     // These generic kernel requests change only the calling process's fd
     // close-on-exec/nonblocking flags, never file metadata or device state.
@@ -79,8 +88,6 @@ pub(super) fn filter(metadata: bool) -> Result<BpfProgram, Error> {
             .map(|number| (number, vec![]))
             .collect::<Vec<_>>()
     };
-    // No socket() family is required for filesystem observations. In
-    // particular, NETLINK is not read-only: it can mutate kernel state.
     rules.extend([
         (libc::SYS_setsid, vec![]),
         (libc::SYS_setpgid, vec![]),
@@ -98,9 +105,11 @@ pub(super) fn filter(metadata: bool) -> Result<BpfProgram, Error> {
         (libc::SYS_pivot_root, vec![]),
         (libc::SYS_chroot, vec![]),
         (libc::SYS_clone, super::process::clone_denials()?),
-        (libc::SYS_socket, vec![]),
-        // Anonymous pairs need no connect(). Deny it even on inherited fds.
-        (libc::SYS_connect, vec![]),
+        // Network is open; only Unix sockets stay closed: they reach services
+        // that run commands outside the sandbox (systemd --user, Docker).
+        // seccomp cannot see paths, so every AF_UNIX socket() is denied; no
+        // other AF_UNIX socket exists but a connected pair, which cannot reconnect.
+        (libc::SYS_socket, unix_socket_denial()?),
         (libc::SYS_io_uring_setup, vec![]),
         // Landlock's device right does not cover filesystem ioctls that alter
         // regular-file metadata. Deny driver/filesystem commands while

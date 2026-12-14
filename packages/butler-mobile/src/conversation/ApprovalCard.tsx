@@ -37,7 +37,7 @@ export function ApprovalCard({ card, count, sessionId, reload }: {
   const deny = <Button label={labels.deny} variant="secondary" onPress={() => void decide("deny")}
     disabled={!!pending} loading={pending === "deny"} />;
   return <DecisionCard eyebrow={<>{copy.composer.permission}{count > 1 ? <Text variant="caption">{` +${count - 1}`}</Text> : null}</>}
-    tag={{ label: copy.interfaceTemplates.approvalRequest.risk[view.risk], tone: { low: "neutral", medium: "warning", high: "danger" }[view.risk] as "neutral" | "warning" | "danger" }}
+    {...(view.risk ? { tag: { label: copy.interfaceTemplates.approvalRequest.risk[view.risk], tone: { low: "neutral", medium: "warning", high: "danger" }[view.risk] as "neutral" | "warning" | "danger" } } : {})}
     title={view.title} footnote={failed ? labels.decisionFailed : undefined}
     actions={scope || view.ruleText ? <ButtonGroup>{allow}
       {scope ? <Button label={site ? site === "payment" ? labels.allowPaymentSite : labels.allowSite : labels.allowConversation}

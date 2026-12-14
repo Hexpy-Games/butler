@@ -87,6 +87,13 @@ async fn execute_effect(
         super::access::decision_for_kind(owner, call, &Value::Object(call.arguments.clone()), kind)
             .await
             .map_err(ToolExecutionError::Integrity)?;
+    if access.refused.is_some() {
+        return ordinary(
+            "folder_not_grantable",
+            super::access::FOLDER_NOT_GRANTABLE,
+            None,
+        );
+    }
     let (decision, fresh) = (access.decision, access.fresh_reason());
     if let Some(refusal) = admission_refusal(owner, call, decision).await? {
         return Ok(refusal);
@@ -97,10 +104,15 @@ async fn execute_effect(
         .await
         .map_err(ToolExecutionError::Integrity)?
         .unwrap_or_else(|| runtime_work::untracked(owner));
-    let contained = contained_run(owner, occurrence, &access, kind);
+    let contained = contained_run(owner, occurrence, &access);
     scope.target_scope = access.scope;
     let folder_offer = access.folder_offer();
     scope.allowed_folders = access.allowed_folders;
+    for root in &contained.extra_write_roots {
+        if !scope.allowed_folders.contains(root) {
+            scope.allowed_folders.push(root.clone());
+        }
+    }
     scope.extra_write_roots = contained.extra_write_roots.clone();
     let prepared = prepare(owner, call, occurrence, (scope, contained), &work).await;
     let (target, input, adapter) = match prepared {

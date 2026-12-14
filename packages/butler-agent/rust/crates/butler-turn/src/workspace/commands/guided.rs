@@ -230,7 +230,12 @@ async fn prepare_command(
             let scratch = Scratch::new(&butler_data, input.access == GuidedAccess::ProjectWrite);
             let mut environment =
                 scratch_environment(&host, &butler_data, &input.computer_environment, &scratch)?;
-            if input.access == GuidedAccess::SecretReadsDenied {
+            // Project-write runs (approved, or card-free in Auto) and
+            // credential-denied runs authenticate over SSH only through the user's agent.
+            if matches!(
+                input.access,
+                GuidedAccess::SecretReadsDenied | GuidedAccess::ProjectWrite
+            ) {
                 super::environment::ssh_agent(&host, &mut environment);
             }
             std::fs::create_dir_all(&scratch.artifacts).map_err(CommandError::io)?;

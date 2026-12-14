@@ -40,7 +40,7 @@ def approved(messages, labels):
 
 
 def run(*args):
-    return subprocess.run(args, check=True, capture_output=True, text=True).stdout
+    return subprocess.run(args, check=True, capture_output=True, text=True, encoding='utf-8').stdout
 
 
 def from_pr(number):

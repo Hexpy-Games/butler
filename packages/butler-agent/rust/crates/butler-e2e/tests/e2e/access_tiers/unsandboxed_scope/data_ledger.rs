@@ -1,7 +1,7 @@
 // test-category: security
 use super::super::stub::Script;
 use super::super::{approve, delivered, outputs};
-use super::{REASON, command_body, setup, shell_written_text, submit_args};
+use super::{command_body, setup, shell_written_text, submit_args};
 use butler_e2e::e2e::{
     HarnessError,
     scenario::{Access, Scenario},
@@ -60,7 +60,6 @@ async fn run(
         assert_eq!(state["state"], "waiting_for_form", "{name}: {state}");
         let cards = s.gw.approval_requests(chat).await?;
         assert_eq!(cards.len(), 1, "{name}: {cards:?}");
-        assert_eq!(cards[0]["reason"], REASON, "{name}: {cards:?}");
     }
     if state["state"] == "waiting_for_form" {
         approve(s, chat, "allow", None).await?;
@@ -73,7 +72,7 @@ async fn run(
 }
 
 async fn data_ledger(access: Access) -> Result<(), HarnessError> {
-    let (s, chat, script, server) = setup(access).await?;
+    let (s, chat, script, server) = setup(access, access == Access::AskExceptReads).await?;
     let data = &s.sandbox.data;
     let home = &s.sandbox.home;
     let ledger = data.join("project-ledger").join("projects");

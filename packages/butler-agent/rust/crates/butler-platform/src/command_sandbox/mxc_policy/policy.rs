@@ -2,7 +2,7 @@
 use super::{WinPath, command_line::command_line, environment, toolchain::Toolchain};
 use crate::command_sandbox::Invocation;
 use serde_json::{Value, json};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
 
 /// Writable scratch roots below the Butler data root.
 pub const SCRATCH: [&str; 3] = [
@@ -23,7 +23,7 @@ pub struct Plan {
     pub host_environment: BTreeMap<String, String>,
     /// Vetted toolchain grants and search paths.
     pub tools: Toolchain,
-    /// Shared pre-run inventory, including every nested .git and secret entry.
+    /// Shared pre-run inventory of every secret entry.
     pub secrets: Vec<WinPath>,
     /// Existing credential roots, resolved by host discovery before redirection.
     pub credentials: Vec<WinPath>,
@@ -92,10 +92,6 @@ impl Plan {
         let (write, mut read) = self.grant_roots(&scratch);
         read.extend(self.tools.readonly.clone());
         read.push(system);
-        read.push(self.project.join(".git")?);
-        for root in &self.extra {
-            read.push(root.join(".git")?);
-        }
         let mut deny = self.credentials.clone();
         deny.extend(self.tools.denied.clone());
         deny.push(self.project.join(".project-ledger")?);
@@ -105,11 +101,7 @@ impl Plan {
             {
                 return Err("secret outside project");
             }
-            if secret.as_str().rsplit('\\').next() == Some(".git") {
-                read.push(secret.clone());
-            } else {
-                deny.push(secret.clone());
-            }
+            deny.push(secret.clone());
         }
         self.validate(&write, &read, &deny, &scratch)?;
         let read = minimal_read_grants(&read, &write, &deny);
@@ -122,7 +114,7 @@ impl Plan {
             "fallback":{"allowDaclMutation":false},
             "lifecycle":{"destroyOnExit":true,"preservePolicy":false},
             "telemetry":{"enabled":false}, "ui":{"disable":false,"clipboard":"none","injection":false},
-            "network":{"ingress":{"default":"deny","hostLoopback":"deny"},"egress":{"default":"deny"}},
+            "network":{"ingress":{"default":"allow","hostLoopback":"allow"},"egress":{"default":"allow"}},
             "process":{"commandLine":command_line(invocation)?,"cwd":cwd,"env":env,"inheritDefaultEnv":false,"timeout":timeout},
             "filesystem":{"readwritePaths":write,"readonlyPaths":read,"deniedPaths":deny}
         }))
@@ -134,13 +126,9 @@ impl Plan {
         denied: &[WinPath],
         scratch: &[WinPath],
     ) -> Result<(), &'static str> {
-        let mut protected = vec![self.data.clone()];
-        for key in ["USERPROFILE", "APPDATA", "LOCALAPPDATA"] {
-            protected.push(WinPath::new(
-                environment::get(&self.host_environment, key)
-                    .ok_or("profile environment required")?,
-            )?);
-        }
+        let protected = protected_roots(&self.host_environment, &self.data)?;
+        // A general chat folder lies strictly inside the data root and is a real project.
+        let chat_project = self.project != self.data && self.project.is_within(&self.data);
         for grant in write.iter().chain(read) {
             if std::iter::once(&self.project)
                 .chain(&self.extra)
@@ -148,13 +136,11 @@ impl Plan {
             {
                 return Err("project ancestor grant");
             }
-            if grant.is_drive_root() {
-                return Err("drive root grant");
-            }
-            if protected.iter().any(|root| root.is_within(grant)) {
-                return Err("profile or data root grant");
-            }
-            if grant.is_within(&self.data) && !scratch.contains(grant) {
+            root_refusal(grant, &protected)?;
+            if grant.is_within(&self.data)
+                && !scratch.contains(grant)
+                && !(chat_project && grant == &self.project)
+            {
                 return Err("non-scratch data grant");
             }
             if denied.iter().any(|root| grant.is_within(root)) && !scratch.contains(grant) {
@@ -182,6 +168,52 @@ impl Plan {
         };
         Ok(grant == &cargo && self.tools.readonly.contains(grant))
     }
+}
+
+/// The data root and the profile folders: no grant may contain them.
+fn protected_roots(
+    host_environment: &BTreeMap<String, String>,
+    data: &WinPath,
+) -> Result<Vec<WinPath>, &'static str> {
+    let mut protected = vec![data.clone()];
+    for key in ["USERPROFILE", "APPDATA", "LOCALAPPDATA"] {
+        protected.push(WinPath::new(
+            environment::get(host_environment, key).ok_or("profile environment required")?,
+        )?);
+    }
+    Ok(protected)
+}
+
+/// Grants MXC refuses whatever the plan: a drive root, or an ancestor of the
+/// data root or a profile folder (MXC changes the DACLs of the granted tree).
+fn root_refusal(grant: &WinPath, protected: &[WinPath]) -> Result<(), &'static str> {
+    if grant.is_drive_root() {
+        return Err("drive root grant");
+    }
+    if protected.iter().any(|root| root.is_within(grant)) {
+        return Err("profile or data root grant");
+    }
+    Ok(())
+}
+
+/// Whether one more folder can be granted to the container: the root checks
+/// of [`Plan::build`]'s validation, and not inside the data root. MXC grants
+/// by changing the DACLs of the granted tree.
+pub fn extra_grantable(path: &std::path::Path, environment: &HashMap<String, String>) -> bool {
+    let environment: BTreeMap<_, _> = environment
+        .iter()
+        .map(|(key, value)| (key.to_ascii_uppercase(), value.clone()))
+        .collect();
+    let (Ok(grant), Some(Ok(data))) = (
+        WinPath::new(&path.to_string_lossy()),
+        environment::get(&environment, "BUTLER_DATA").map(WinPath::new),
+    ) else {
+        return false;
+    };
+    protected_roots(&environment, &data)
+        .and_then(|protected| root_refusal(&grant, &protected))
+        .is_ok()
+        && !grant.is_within(&data)
 }
 
 // A descendant read rule adds nothing when an ancestor already grants reads,

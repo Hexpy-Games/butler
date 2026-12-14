@@ -10,14 +10,15 @@ mod deny_fail_closed;
 mod folder_grants;
 mod folder_rule_proposal;
 mod home_folder;
+mod ledger_refusals;
 mod link_targets;
 mod read_folder_grants;
 mod read_only_no_sandbox;
+pub(crate) mod sandbox_first;
 pub(super) use authority::{approve, assert_counts, delivered, outputs, paused};
 mod sandbox_data_reads;
 mod secret_reads;
 pub(super) mod stub;
-mod unenforced_read_label;
 mod unsandboxed_scope;
 mod web_found;
 mod web_guard;
@@ -52,10 +53,10 @@ async fn ask_first_reads_the_project_and_asks_for_the_rest() -> Result<(), Harne
     let chat = crate::project_workspace::stub::bind_project(&mut s, &folder).await?;
     // bind_project creates this child under the selected parent, as in PROJECT-WORKSPACE.
     let project = folder.join("작업 Project");
-    std::fs::create_dir_all(project.join(".git"))?;
+    std::fs::create_dir_all(project.join(".ssh"))?;
     std::fs::write(project.join("a.txt"), "project-marker")?;
     std::fs::write(project.join(".env"), "KEY=SECRET_IN_ENV")?;
-    std::fs::write(project.join(".git/config"), "KEY=SECRET_IN_GIT")?;
+    std::fs::write(project.join(".ssh/config"), "KEY=SECRET_IN_GIT")?;
     std::fs::write(project.join("id_rsa"), "SECRET_IN_KEY")?;
     std::fs::write(project.join("public-key.txt"), "KEY=PUBLIC_KEY")?;
     let linked = if butler_platform::command_sandbox::POSIX_SHELL {
@@ -192,14 +193,21 @@ async fn ask_first_reads_the_project_and_asks_for_the_rest() -> Result<(), Harne
     );
     guarded_reads(&s, &chat, &script, linked).await?;
     guarded_commands(&s, &chat, &script, &project, linked).await?;
-    for (prompt, args) in [
+    // Reads run without a card. Outside files are readable where contained
+    // reads reach the whole computer; Butler's data is denied wherever a
+    // read sandbox exists.
+    let scoped = butler_platform::command_sandbox::contained_reads_scoped();
+    let contained = butler_platform::command_sandbox::approval_free_reads();
+    for (prompt, args, readable) in [
         (
             "Check outside command.",
             json!({"command":format!("cat {}", outside.display()),"summary":"Read marker","state_effect":"read_only"}),
+            !scoped,
         ),
         (
             "Check data command.",
             json!({"command":format!("cat {}", s.sandbox.data.join("x.txt").display()),"summary":"Read marker","state_effect":"read_only"}),
+            !contained,
         ),
     ] {
         script
@@ -207,15 +215,14 @@ async fn ask_first_reads_the_project_and_asks_for_the_rest() -> Result<(), Harne
             .lock()
             .unwrap()
             .insert(prompt.into(), vec![call("command", "run_command", &args)]);
-        let id = paused(&s, &chat, prompt).await?;
-        approve(&s, &chat, "allow", None).await?;
+        let id = s.gw.say_turn(&chat, prompt).await?;
         delivered(&s, &chat, &id).await?;
-        assert_counts(&s, &id, 1, 0)?;
-        assert!(
-            outputs(&s, &chat, &id, &script, prompt)
-                .await?
-                .iter()
-                .any(|v| v.contains("marker"))
+        assert_counts(&s, &id, 0, 0)?;
+        let output = outputs(&s, &chat, &id, &script, prompt).await?;
+        assert_eq!(
+            output.iter().any(|v| v.contains("-marker")),
+            readable,
+            "{prompt}: {output:?}"
         );
     }
     script.rounds.lock().unwrap().insert(
@@ -260,11 +267,18 @@ async fn ask_first_reads_the_project_and_asks_for_the_rest() -> Result<(), Harne
             &json!({"command":"ls","summary":"List files","state_effect":"read_only"}),
         )],
     );
-    let id = paused(&s, "general", "List the stored folder.").await?;
-    assert_counts(&s, &id, 1, 1)?;
-    approve(&s, "general", "allow", None).await?;
+    // A read in a folder outside the project asks only where contained reads
+    // are scoped to roots.
+    let id = if scoped {
+        let id = paused(&s, "general", "List the stored folder.").await?;
+        assert_counts(&s, &id, 1, 1)?;
+        approve(&s, "general", "allow", None).await?;
+        id
+    } else {
+        s.gw.say_turn("general", "List the stored folder.").await?
+    };
     delivered(&s, "general", &id).await?;
-    assert_counts(&s, &id, 1, 0)?;
+    assert_counts(&s, &id, u64::from(scoped), 0)?;
     schedule_clamp(&s, &chat, &script).await?;
     eprintln!(
         "PERM-01 complete: elapsed_ms={} model_requests={} A1={linked}",
@@ -288,7 +302,7 @@ async fn guarded_reads(
     script: &Arc<Script>,
     linked: bool,
 ) -> Result<(), HarnessError> {
-    for path in [".env", ".git/config", "env-link"]
+    for path in [".env", ".ssh/config", "env-link"]
         .into_iter()
         .filter(|p| *p != "env-link" || linked)
     {
@@ -394,17 +408,25 @@ async fn guarded_commands(
                 &json!({"command":command,"summary":"Read files","state_effect":"read_only"}),
             )],
         );
-        let id = paused(s, chat, &prompt).await?;
-        assert_counts(s, &id, 1, 1)?;
-        approve(s, chat, "deny", None).await?;
+        // Reads in the project run without a card; the read sandbox keeps
+        // project secrets out. A host without one has only the lexical guard,
+        // which still refuses a named key file.
+        let id = s.gw.say_turn(chat, &prompt).await?;
         delivered(s, chat, &id).await?;
-        assert_counts(s, &id, 1, 0)?;
+        assert_counts(s, &id, 0, 0)?;
         let output = outputs(s, chat, &id, script, &prompt).await?;
-        assert!(
-            output
-                .iter()
-                .all(|v| !v.contains("SECRET_IN_") && !v.contains("outside-marker"))
-        );
+        if command == "cat id_rsa" || butler_platform::command_sandbox::approval_free_reads() {
+            assert!(
+                output.iter().all(|v| !v.contains("SECRET_IN_")),
+                "{output:?}"
+            );
+        }
+        if butler_platform::command_sandbox::contained_reads_scoped() {
+            assert!(
+                output.iter().all(|v| !v.contains("outside-marker")),
+                "{output:?}"
+            );
+        }
     }
     if s.gw.settings().await?["command_sandbox_reads"] == true {
         let prompt = "Search project keys.";
@@ -423,7 +445,7 @@ async fn guarded_commands(
             output.iter().all(|v| !v.contains("SECRET_IN_")),
             "{output:?}"
         );
-        // An exact approval grants the read, never writes or network access.
+        // A contained read never writes, with or without a card.
         let prompt = "Approve an outside observation with a write attempt.";
         let outside = s.sandbox.home.join("outside.txt");
         let marker = project.join("approval-write.txt");
@@ -440,19 +462,17 @@ async fn guarded_commands(
                 &json!({"command":command,"summary":"Read marker","state_effect":"read_only"}),
             )],
         );
-        let id = paused(s, chat, prompt).await?;
-        approve(s, chat, "allow", None).await?;
+        let id = s.gw.say_turn(chat, prompt).await?;
         delivered(s, chat, &id).await?;
-        assert_counts(s, &id, 1, 0)?;
+        assert_counts(s, &id, 0, 0)?;
         let output = outputs(s, chat, &id, script, prompt).await?;
-        assert!(
+        assert_eq!(
             output.iter().any(|v| v.contains("outside-marker")),
+            !butler_platform::command_sandbox::contained_reads_scoped(),
             "{output:?}"
         );
-        assert!(!marker.exists(), "approval removed the read-only sandbox");
+        assert!(!marker.exists(), "a contained read wrote a file");
     }
-    eprintln!(
-        "PERM-01 commands: bare_paths=asked expansions=asked project_secrets=blocked approval_writes=blocked"
-    );
+    eprintln!("PERM-01 commands: reads=card_free project_secrets=blocked read_writes=blocked");
     Ok(())
 }

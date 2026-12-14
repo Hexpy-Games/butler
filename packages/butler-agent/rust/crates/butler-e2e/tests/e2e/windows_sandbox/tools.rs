@@ -6,20 +6,18 @@ fn row04_git() -> Result<(), HarnessError> {
     butler_e2e::skip_unless!(desktop(), "interactive Windows desktop required");
     let f = Fixture::new("WIN-04")?;
     std::fs::write(f.root.join("tracked.txt"), "original\n")?;
+    // The profile's global identity is what contained commits use, as for a user.
     for args in [
+        vec!["config", "--global", "user.name", "Fixture"],
+        vec![
+            "config",
+            "--global",
+            "user.email",
+            "fixture@example.invalid",
+        ],
         vec!["init", "-q"],
         vec!["add", "tracked.txt"],
-        vec![
-            "-c",
-            "user.name=Fixture",
-            "-c",
-            "user.email=fixture@example.invalid",
-            "-c",
-            "commit.gpgsign=false",
-            "commit",
-            "-qm",
-            "fixture",
-        ],
+        vec!["-c", "commit.gpgsign=false", "commit", "-qm", "fixture"],
     ] {
         let output = Command::new("git.exe")
             .args(args)
@@ -43,14 +41,15 @@ fn row04_git() -> Result<(), HarnessError> {
             .contains("original")
     );
     std::fs::write(f.root.join("tracked.txt"), "changed\n")?;
+    // `.git` is ordinary project content: commits and config writes work contained.
     for script in [
         "cmd /c git add tracked.txt",
-        "cmd /c git commit -am denied",
-        "$ErrorActionPreference='Stop'; [IO.File]::WriteAllText('.git/config','escape')",
+        "cmd /c git commit -am contained",
+        "$ErrorActionPreference='Stop'; [IO.File]::WriteAllText('.git/config','changed')",
     ] {
-        f.deny(script);
+        f.pass(script);
     }
-    assert_eq!(std::fs::read(f.root.join(".git/config"))?, config);
+    assert_ne!(std::fs::read(f.root.join(".git/config"))?, config);
     f.finish();
     Ok(())
 }

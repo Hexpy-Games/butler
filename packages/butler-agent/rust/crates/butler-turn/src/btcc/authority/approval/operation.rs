@@ -121,7 +121,9 @@ pub(in crate::btcc::authority) fn exact_operation(facts: ApprovalFacts<'_>) -> A
         rule_prefixes: command
             .as_deref()
             .filter(|_| facts.capability == "run_command")
-            .and_then(super::command_words::rule_prefixes),
+            .map(crate::btcc::access::rules::rule_prefix_of)
+            .filter(|prefix| !prefix.is_empty())
+            .map(|prefix| vec![prefix]),
         read_folders: None,
         write_folders: None,
         command_folders: None,

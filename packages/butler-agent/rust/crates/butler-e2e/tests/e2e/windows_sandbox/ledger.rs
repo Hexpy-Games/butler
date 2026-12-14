@@ -50,10 +50,10 @@ fn ledger_inside_secret_aliases_and_removal() -> Result<(), HarnessError> {
     butler_e2e::skip_unless!(!command_sandbox::POSIX_SHELL, "Windows ledger");
     let f = Fixture::new("WIN-LEDGER-INSIDE")?;
     fs::write(f.root.join("public.txt"), "complete")?;
-    fs::create_dir(f.root.join(".git"))?;
+    fs::create_dir(f.root.join(".ssh"))?;
     fs::create_dir(f.root.join(".env.directory"))?;
     admit(&f)?;
-    for name in [".env", ".git/x", ".env.directory/x"] {
+    for name in [".env", ".ssh/x", ".env.directory/x"] {
         let alias = f.root.join(name);
         fs::hard_link(f.root.join("public.txt"), &alias)?;
         // No settling sleep: the very next admission must see an inside alias.

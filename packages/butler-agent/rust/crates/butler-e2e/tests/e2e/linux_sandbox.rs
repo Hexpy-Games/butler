@@ -4,7 +4,7 @@ mod allowed_folders;
 mod boundaries;
 mod latency;
 mod mount_aliases;
-mod npm_tarball;
+pub(crate) mod npm_tarball;
 mod project_boundaries;
 mod project_write;
 mod reader_perf;
@@ -81,7 +81,13 @@ async fn kernel_boundaries_secrets_network_and_unicode() -> Result<(), HarnessEr
     std::fs::write(cwd.join(".ENV.local"), "fixture-project-secret")?;
     butler_platform::secure_fs::symlink(&home.join(".ssh/id_test"), &cwd.join("credential-alias"))?;
     butler_platform::secure_fs::symlink(&cwd.join("visible.txt"), &cwd.join("public-alias"))?;
-    let environment = HashMap::from([("HOME".into(), home.display().to_string())]);
+    let environment = HashMap::from([
+        ("HOME".into(), home.display().to_string()),
+        (
+            "BUTLER_DATA".into(),
+            setup.sandbox.data.display().to_string(),
+        ),
+    ]);
     let invoke = |command: &str| {
         command_sandbox::login_shell_contained(command, &environment, &[], &[&cwd]).unwrap()
     };
@@ -97,9 +103,7 @@ async fn kernel_boundaries_secrets_network_and_unicode() -> Result<(), HarnessEr
     assert!(!output.status.success());
     assert!(!cwd.join("denied.txt").exists());
     assert_eq!(
-        command_sandbox::sandbox_denial(&String::from_utf8(output.stderr).unwrap())
-            .unwrap()
-            .0,
+        command_sandbox::sandbox_denial(&String::from_utf8(output.stderr).unwrap()).unwrap(),
         "possible"
     );
     for path in [
@@ -119,8 +123,9 @@ async fn kernel_boundaries_secrets_network_and_unicode() -> Result<(), HarnessEr
         &cwd,
         home,
     );
-    assert!(output.status.success(), "{output:?}");
-    assert_eq!(output.stdout, b"fixture-butler-token");
+    // Butler's data folder is denied outside its readable folders.
+    assert!(!output.status.success(), "{output:?}");
+    assert!(output.stdout.is_empty(), "Butler data escaped");
     let tcp = std::net::TcpListener::bind("127.0.0.1:0")?;
     tcp.set_nonblocking(true)?;
     // sockaddr_un's fixed length needs a short fixture path even when TMPDIR
@@ -132,44 +137,52 @@ async fn kernel_boundaries_secrets_network_and_unicode() -> Result<(), HarnessEr
     let unix = command_sandbox::UnixSocketProbe::bind(&unix_path.0)?;
     let udp = std::net::UdpSocket::bind("127.0.0.1:0")?;
     udp.set_nonblocking(true)?;
-    for script in [
-        "import socket; socket.socket(socket.AF_INET6)".into(),
-        "import socket; socket.socket(socket.AF_PACKET, socket.SOCK_RAW)".into(),
-        format!(
-            "import socket; socket.create_connection(('127.0.0.1', {}))",
-            tcp.local_addr()?.port()
+    // Network is open; Unix sockets and raw packets (no capability) stay closed.
+    for (script, open) in [
+        ("import socket; socket.socket(socket.AF_INET6)".into(), true),
+        (
+            "import socket; socket.socket(socket.AF_PACKET, socket.SOCK_RAW)".into(),
+            false,
         ),
-        format!(
-            "import socket; s=socket.socket(socket.AF_UNIX); s.connect('{}')",
-            unix_path.0.display()
+        (
+            format!(
+                "import socket; socket.create_connection(('127.0.0.1', {}))",
+                tcp.local_addr()?.port()
+            ),
+            true,
         ),
-        format!(
-            "import socket; s=socket.socket(socket.AF_INET, socket.SOCK_DGRAM); s.sendto(b'x', ('127.0.0.1', {}))",
-            udp.local_addr()?.port()
+        (
+            format!(
+                "import socket; s=socket.socket(socket.AF_UNIX); s.connect('{}')",
+                unix_path.0.display()
+            ),
+            false,
+        ),
+        (
+            format!(
+                "import socket; s=socket.socket(socket.AF_INET, socket.SOCK_DGRAM); s.sendto(b'x', ('127.0.0.1', {}))",
+                udp.local_addr()?.port()
+            ),
+            true,
         ),
     ] {
         let command = format!("python3 -c \"{script}\"");
         let output = run(invoke(&command), &cwd, home);
-        assert!(!output.status.success(), "{output:?}");
-        assert_eq!(
-            command_sandbox::sandbox_denial(&String::from_utf8(output.stderr).unwrap())
-                .unwrap()
-                .0,
-            "possible"
-        );
+        assert_eq!(output.status.success(), open, "{output:?}");
+        if !open {
+            assert_eq!(
+                command_sandbox::sandbox_denial(&String::from_utf8(output.stderr).unwrap())
+                    .unwrap(),
+                "possible"
+            );
+        }
     }
-    assert_eq!(
-        tcp.accept().unwrap_err().kind(),
-        std::io::ErrorKind::WouldBlock
-    );
+    assert!(tcp.accept().is_ok());
     assert_eq!(
         unix.accept().unwrap_err().kind(),
         std::io::ErrorKind::WouldBlock
     );
-    assert_eq!(
-        udp.recv(&mut [0; 1]).unwrap_err().kind(),
-        std::io::ErrorKind::WouldBlock
-    );
+    assert!(udp.recv(&mut [0; 1]).is_ok());
     // Anonymous local stream IPC remains available under P4.
     let output = run(
         invoke(
@@ -233,8 +246,7 @@ async fn admission(abi_cap: Option<u32>) -> Result<(), HarnessError> {
         "fixture must yield plain DAC EACCES"
     );
     assert!(String::from_utf8_lossy(&baseline.stderr).contains("Permission denied"));
-    // A project script keeps the command's lexical file scope inside the
-    // project; quoted inline code is unresolved scope and always asks.
+    // A project script makes the connection.
     std::fs::write(
         project.join("connect.py"),
         format!(
@@ -262,31 +274,9 @@ async fn admission(abi_cap: Option<u32>) -> Result<(), HarnessError> {
                 }),
             )],
         );
+        // A capped ABI has no read sandbox: a project read runs uncontained
+        // without a card, like every host without a sandbox (spec row 7).
         let id = s.gw.say_turn(&chat, prompt).await?;
-        if capped {
-            let turn =
-                s.gw.wait_turn(
-                    &chat,
-                    &id,
-                    &["waiting_for_form", "delivered", "failed"],
-                    Duration::from_secs(20),
-                )
-                .await?;
-            assert_eq!(turn_state(&turn), "waiting_for_form", "{turn}");
-            let cards = s.gw.approval_requests(&chat).await?;
-            assert_eq!(cards.len(), 1);
-            assert!(
-                cards[0]["approval"]["command_access"].is_null(),
-                "{}",
-                cards[0]
-            );
-            let reference = cards[0]["request_ref"].as_str().unwrap();
-            s.gw.post(
-                &format!("/authority-requests/{reference}/allow?session_id={chat}"),
-                json!({"scope":"once"}),
-            )
-            .await?;
-        }
         let turn =
             s.gw.wait_terminal(&chat, &id, Duration::from_secs(20))
                 .await?;
@@ -311,7 +301,7 @@ async fn admission(abi_cap: Option<u32>) -> Result<(), HarnessError> {
             if capped {
                 "unisolated"
             } else {
-                "read_only_no_network"
+                "read_only_contained"
             },
             "{body}"
         );
@@ -323,8 +313,7 @@ async fn admission(abi_cap: Option<u32>) -> Result<(), HarnessError> {
             assert!(body.get("sandbox_denied").is_none(), "{body}");
             assert_eq!(body["sandbox_denial"], "possible", "{body}");
             let hint = body["next_step"].as_str().unwrap();
-            assert!(hint.contains("may have been denied by the sandbox"));
-            assert!(hint.contains("ordinary filesystem permissions"));
+            assert!(hint.contains("ran contained"), "{body}");
             assert!(!hint.contains("was denied write access"));
         } else if command == "echo x > denied.txt" {
             assert_eq!(body["ok"], false, "{body}");
@@ -333,22 +322,13 @@ async fn admission(abi_cap: Option<u32>) -> Result<(), HarnessError> {
                 body["next_step"]
                     .as_str()
                     .unwrap()
-                    .contains("state_effect \"mutation\"")
+                    .contains("ran contained")
             );
             assert!(!project.join("denied.txt").exists());
         } else {
-            assert_eq!(body["ok"], false, "{body}");
-            assert_eq!(body["sandbox_denial"], "possible", "{body}");
-            assert!(
-                body["next_step"]
-                    .as_str()
-                    .unwrap()
-                    .contains("remote_observation")
-            );
-            assert_eq!(
-                tcp.accept().unwrap_err().kind(),
-                std::io::ErrorKind::WouldBlock
-            );
+            // Network is open for contained reads too.
+            assert_eq!(body["ok"], true, "{body}");
+            assert!(tcp.accept().is_ok(), "{body}");
         }
         let db = rusqlite::Connection::open(s.sandbox.data.join("agent-runtime/btcc.sqlite"))?;
         let count: u64 = db.query_row(
@@ -356,7 +336,7 @@ async fn admission(abi_cap: Option<u32>) -> Result<(), HarnessError> {
             [&id],
             |r| r.get(0),
         )?;
-        assert_eq!(count, u64::from(capped));
+        assert_eq!(count, 0);
     }
     if !capped {
         let token = s
@@ -392,7 +372,7 @@ async fn list_and_write_attempt_need_no_approval() -> Result<(), HarnessError> {
 }
 
 #[tokio::test]
-async fn capped_abi_keeps_exact_approval_fallback() -> Result<(), HarnessError> {
+async fn capped_abi_runs_reads_without_a_sandbox_or_card() -> Result<(), HarnessError> {
     butler_e2e::gate!();
     butler_e2e::skip_unless!(command_sandbox::linux_test_host(), "Linux sandbox scenario");
     for cap in [2, 3, 4, 5] {

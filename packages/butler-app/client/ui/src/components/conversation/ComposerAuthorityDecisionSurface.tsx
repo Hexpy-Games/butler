@@ -52,9 +52,9 @@ export function ComposerAuthorityDecisionSurface({ decision, placement }: { plac
     onOpen={decision.onOpenSource}
     error={decision.error}
     aside={<>
-      <Tag tone={RISK_TONES[decision.risk] ?? "danger"} data-test-class="approval-risk">
+      {decision.risk ? <Tag tone={RISK_TONES[decision.risk] ?? "danger"} data-test-class="approval-risk">
         {appCopy.interfaceTemplates.approvalRequest.risk[decision.risk]}
-      </Tag>
+      </Tag> : null}
       {decision.pendingCount > 1 ? <Typo.Caption>+{decision.pendingCount - 1}</Typo.Caption> : null}
     </>}
     data-test-class="composer-authority-decision"

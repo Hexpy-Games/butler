@@ -2,7 +2,7 @@
 use super::GuidedTools;
 use butler_turn::btcc::{
     AccessDecision, CapabilityKind, CommandSandbox, GrantUse, ModelRoundToolCall, PermissionRules,
-    TargetScope, ToolCallOrigin, command_scope_unresolved,
+    TargetScope, ToolCallOrigin,
 };
 use butler_turn::workspace::{
     FolderRoots, ScopeRoots, change_folder, change_grant_folders, classify_targets,
@@ -43,9 +43,13 @@ impl GrantKind {
             }
             _ if external => None,
             CapabilityKind::FileEdit => Some(Self::Write),
-            CapabilityKind::CommandMutation {
-                sandbox: CommandSandbox::ProjectAndFolders,
-            } if super::sandbox_enabled(owner).await == Some(true) => Some(Self::Command),
+            CapabilityKind::CommandMutation { sandbox }
+                if !matches!(sandbox, CommandSandbox::Declined | CommandSandbox::Disabled)
+                    && butler_platform::command_sandbox::folder_write_available()
+                    && super::sandbox_enabled(owner).await == Some(true) =>
+            {
+                Some(Self::Command)
+            }
             _ => None,
         }
     }
@@ -60,35 +64,21 @@ impl GrantKind {
     }
 }
 
+/// A file tool call, as admission classifies it.
 pub(super) struct CallFacts<'a> {
     pub root: &'a Path,
     pub name: &'a str,
     pub args: &'a Value,
-    pub kind: CapabilityKind,
-    pub container: bool,
 }
 
-/// The cwd-or-root base and targets of a call, as admission classifies them.
+/// The root base and targets of a file tool call, as admission classifies them.
 pub(super) fn call_targets(call: &CallFacts<'_>) -> Option<(PathBuf, Vec<String>)> {
-    if call.name == "run_command" {
-        let command = call.args["command"].as_str().unwrap_or("");
-        if !call.container && command_scope_unresolved(command) {
-            return None;
-        }
-        let cwd = call.root.join(
-            butler_platform::tool_paths::parse(call.root, call.args["cwd"].as_str().unwrap_or("."))
-                .ok()?,
-        );
-        let targets = super::command_targets(command, &cwd, call.container);
-        Some((cwd, targets))
-    } else {
-        super::file_targets(call.name, call.args).map(|targets| {
-            (
-                call.root.to_path_buf(),
-                targets.into_iter().map(str::to_owned).collect(),
-            )
-        })
-    }
+    super::file_targets(call.name, call.args).map(|targets| {
+        (
+            call.root.to_path_buf(),
+            targets.into_iter().map(str::to_owned).collect(),
+        )
+    })
 }
 
 type GrantFn = fn(&ScopeRoots<'_>, &FolderRoots<'_>, &Path, &[&str]) -> Vec<PathBuf>;
@@ -124,23 +114,10 @@ fn change_offer(
     folders: &FolderRoots<'_>,
     call: &CallFacts<'_>,
 ) -> Vec<PathBuf> {
-    // A command grant names the folder it runs in: offer only the cwd's folder;
-    // the coverage check below drops the offer when the command names paths outside it.
-    let offer = match call_targets(call) {
-        Some((base, _)) if call.name == "run_command" => {
-            change_grant_folders(roots, folders, &base, &[&*base.to_string_lossy()])
-        }
-        _ => grant_folders(roots, folders, call, change_grant_folders),
-    };
+    let offer = grant_folders(roots, folders, call, change_grant_folders);
     if !offer.is_empty()
-        && super::classify_call(
-            &within(roots, &offer),
-            call.root,
-            call.name,
-            call.args,
-            call.kind,
-            call.container,
-        ) == TargetScope::AllowedFolder
+        && super::file_scope(&within(roots, &offer), call.root, call.name, call.args)
+            == TargetScope::AllowedFolder
     {
         offer
     } else {
@@ -151,14 +128,8 @@ fn change_offer(
 /// The stored grants that cover the call, narrowed to those it reaches.
 fn covering(roots: &ScopeRoots<'_>, call: &CallFacts<'_>, granted: &[PathBuf]) -> Vec<PathBuf> {
     if granted.is_empty()
-        || super::classify_call(
-            &within(roots, granted),
-            call.root,
-            call.name,
-            call.args,
-            call.kind,
-            call.container,
-        ) != TargetScope::AllowedFolder
+        || super::file_scope(&within(roots, granted), call.root, call.name, call.args)
+            != TargetScope::AllowedFolder
     {
         return Vec::new();
     }

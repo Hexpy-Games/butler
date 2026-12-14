@@ -24,7 +24,7 @@ struct Ready {
     work_id: String,
     plan_id: String,
 }
-async fn ready(name: &str) -> Ready {
+async fn ready(name: &str, capability: &str) -> Ready {
     let fixture = crate::btcc::storage::testing::Fixture::activated();
     let storage = BtccStorage::open(fixture.config(name)).await.unwrap();
     let turns = BtccRepositories::new(storage.clone(), None);
@@ -80,8 +80,10 @@ async fn ready(name: &str) -> Ready {
         .await
         .unwrap();
     let authority = principal(storage.clone());
+    let mut request = input(&work.work_id, &plan);
+    request.capability = capability.into();
     let AuthorityAdmissionResult::Pending { request_ref, .. } =
-        authority.admit(input(&work.work_id, &plan)).await.unwrap()
+        authority.admit(request).await.unwrap()
     else {
         panic!("pending")
     };
@@ -120,7 +122,7 @@ fn decision(request_ref: &str, action: &str) -> AuthorityDecisionInput {
 
 #[tokio::test]
 async fn modify_precedence_same_decision_replay_and_optional_execution_identity() {
-    let ready = ready("authority-decision-policy").await;
+    let ready = ready("authority-decision-policy", "run_command").await;
     let mut invalid = decision("missing", "modify");
     invalid.alternative_input = Some(" \t".into());
     assert_eq!(
@@ -204,7 +206,10 @@ async fn authority_decision_cas_races() {
 }
 
 async fn grant_precedence_revocation_and_operational_close_cas() {
-    let ready = ready("authority-permission-policy").await;
+    // A run_command card's conversation answer saves its command prefix, so
+    // the grant race runs on a capability whose answer saves a grant.
+    let capability = "run_command_remote_observation";
+    let ready = ready("authority-permission-policy", capability).await;
     let mut allow = decision(&ready.request_ref, "allow");
     allow.allow_scope = Some("conversation".into());
     ready.authority.decide(allow).await.unwrap();
@@ -216,6 +221,7 @@ async fn grant_precedence_revocation_and_operational_close_cas() {
     assert_eq!(grants.len(), 1);
     super::reader::committed_reads(&ready.storage, &ready.authority, &ready.request_ref).await;
     let mut new_request = input(&ready.work_id, &ready.plan_id);
+    new_request.capability = capability.into();
     new_request.action_key = "different-action".into();
     new_request.operation_occurrence_id = None;
     new_request.target = "different-target".into();
@@ -224,12 +230,10 @@ async fn grant_precedence_revocation_and_operational_close_cas() {
         AuthorityAdmissionResult::Granted
     );
     // Exact identity precedes the permission lookup even after grant revocation.
+    let mut same = input(&ready.work_id, &ready.plan_id);
+    same.capability = capability.into();
     assert!(matches!(
-        ready
-            .authority
-            .admit(input(&ready.work_id, &ready.plan_id))
-            .await
-            .unwrap(),
+        ready.authority.admit(same).await.unwrap(),
         AuthorityAdmissionResult::Allowed { .. }
     ));
     ready
@@ -273,7 +277,7 @@ async fn grant_precedence_revocation_and_operational_close_cas() {
 }
 
 async fn terminal_slot_generation_and_close_decision_cas_preserve_source_order() {
-    let ready = ready("authority-slot-generation").await;
+    let ready = ready("authority-slot-generation", "run_command").await;
     let mut different = input(&ready.work_id, &ready.plan_id);
     different.target = "different-target".into();
     different.operation_occurrence_id = None;

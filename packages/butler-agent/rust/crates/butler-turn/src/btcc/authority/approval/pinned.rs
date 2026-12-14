@@ -14,7 +14,7 @@ fn summary(capability: &str, target: &str, input: &Value) -> Value {
     .unwrap()
 }
 
-/// One summary per action kind, with exact outside paths; then the command-risk table.
+/// One summary per action kind, with exact outside paths.
 pub(in crate::btcc::authority) fn assert_approval_summaries() {
     assert_sign_in_wait_summary();
     assert_wait_for_user_summary();
@@ -42,7 +42,7 @@ pub(in crate::btcc::authority) fn assert_approval_summaries() {
                 "workspace-command:app",
                 &json!({"command": "npm test", "cwd": "app/./src/..", "state_effect": "mutation"}),
             ),
-            json!({"action_kind": "run_command", "count": 1, "examples": ["npm test"], "risk": "high",
+            json!({"action_kind": "run_command", "count": 1, "examples": ["npm test"],
                 "targets": [{"kind": "folder", "path": "garden/app"}]}),
         ),
         (
@@ -51,7 +51,7 @@ pub(in crate::btcc::authority) fn assert_approval_summaries() {
                 "workspace-command:..",
                 &json!({"command": "rm -rf build", "cwd": "../..", "state_effect": "mutation"}),
             ),
-            json!({"action_kind": "run_command", "count": 1, "examples": ["rm -rf build"], "risk": "high",
+            json!({"action_kind": "run_command", "count": 1, "examples": ["rm -rf build"],
                 "targets": [{"kind": "outside", "path": "/Users/someone"}]}),
         ),
         (
@@ -61,7 +61,7 @@ pub(in crate::btcc::authority) fn assert_approval_summaries() {
                 &json!({"command": "curl https://example.com", "cwd": "."}),
             ),
             json!({"action_kind": "network_command", "count": 1, "examples": ["curl https://example.com"],
-                "risk": "high", "targets": [{"kind": "folder", "path": "garden"}]}),
+                "targets": [{"kind": "folder", "path": "garden"}]}),
         ),
         (
             summary("call_mcp_tool", "mcp:e2e/e2e_echo", &json!({})),
@@ -149,11 +149,6 @@ pub(in crate::btcc::authority) fn assert_approval_summaries() {
         "chat-notes"
     );
     assert_path_and_example_bounds();
-    super::command_risk::pinned::assert_command_risks();
-    super::command_words::tests::segment_table();
-    super::command_words::tests::read_only_table();
-    super::command_words::tests::rule_prefix_table();
-    super::command_words::tests::normalize_prefix_table();
 }
 
 fn assert_path_and_example_bounds() {
@@ -177,7 +172,6 @@ fn assert_path_and_example_bounds() {
         );
         assert_eq!(actual["examples"][0], absolute_target(path, WORKSPACE));
         let command = summary("run_command", "x", &json!({"command": "ls", "cwd": path}));
-        assert_eq!(command["risk"], "high");
         assert_eq!(command["targets"][0]["kind"], "outside");
         assert_eq!(
             command["targets"][0]["path"],

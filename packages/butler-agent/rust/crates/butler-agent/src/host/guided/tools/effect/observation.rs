@@ -6,7 +6,8 @@ use super::{GuidedTools, ordinary};
 use crate::host::guided::command::CommandScope;
 use butler_core::{json::JsonDocument, tool_protocol::ToolName};
 use butler_turn::btcc::{
-    AccessDecision, AuthorityOutcomeInput, ModelRoundToolCall, ToolExecutionError,
+    AccessDecision, AccessMode, AuthorityOutcomeInput, CapabilityKind, CommandSandbox,
+    ModelRoundToolCall, ToolExecutionError,
 };
 use serde_json::Value;
 
@@ -35,6 +36,10 @@ pub(super) async fn execute(
     if access.decision == AccessDecision::Deny(butler_turn::btcc::DenyReason::UserRule) {
         return super::denied_by_rule().map(Some);
     }
+    if access.refused.is_some() {
+        let message = super::super::access::FOLDER_NOT_GRANTABLE;
+        return ordinary("folder_not_grantable", message, None).map(Some);
+    }
     let needs_approval = matches!(access.decision, AccessDecision::Ask(_))
         || super::super::access::resumes(owner, occurrence);
     let widened = needs_approval && access.folder_ask != super::super::access::FolderAsk::OverAllow;
@@ -49,18 +54,19 @@ pub(super) async fn execute(
     timing.mark("authority_done");
     let mut approved_scope = scope.clone();
     approved_scope.allowed_folders = access.allowed_folders;
-    let reads = butler_platform::command_sandbox::approval_free_reads();
-    // A read sandbox limited to admitted roots cannot hold an approved read beyond them.
-    let scoped = butler_platform::command_sandbox::contained_reads_scoped();
-    if widened && (!reads || scoped) {
-        approved_scope.execution = crate::host::guided::command::CommandExecution::Registered;
-    }
-    let mode = owner.access_mode();
-    if !widened
-        && (mode.reviews_effects() || scoped && mode == butler_turn::btcc::AccessMode::ReadOnly)
-    {
-        if reads {
+    // An approval widens the read roots; it never removes containment. Only
+    // `sandbox: "none"`, command isolation off and an ungranted working
+    // folder run uncontained.
+    let uncontained = matches!(
+        access.kind,
+        CapabilityKind::CommandMutation {
+            sandbox: CommandSandbox::Declined | CommandSandbox::Disabled
+        }
+    );
+    if owner.access_mode() != AccessMode::FullAccess {
+        if butler_platform::command_sandbox::approval_free_reads() && !uncontained {
             approved_scope.contained_reads = true;
+            approved_scope.allowed_folders.extend(access.read_offer);
         } else {
             approved_scope.execution = crate::host::guided::command::CommandExecution::Registered;
         }

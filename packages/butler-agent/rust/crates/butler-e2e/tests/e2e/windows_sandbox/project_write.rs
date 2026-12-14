@@ -20,7 +20,7 @@ async fn row11_new_secrets_are_swept() -> Result<(), HarnessError> {
     let project = folder.join("작업 Project");
     std::fs::write(
         project.join("build.cmd"),
-        "@echo off\r\nmkdir sub\\.git\r\nmkdir deep\r\necho complete>made.txt\r\necho secret>sub\\.env\r\necho metadata>sub\\.git\\config\r\necho key>deep\\id_rsa\r\n",
+        "@echo off\r\nmkdir sub\\.ssh\r\nmkdir deep\r\necho complete>made.txt\r\necho secret>sub\\.env\r\necho metadata>sub\\.ssh\\config\r\necho key>deep\\id_rsa\r\n",
     )?;
     let prompt = "Run the project step.";
     script.rounds.lock().unwrap().insert(prompt.into(),vec![stub::call("build","run_command",
@@ -37,7 +37,7 @@ async fn row11_new_secrets_are_swept() -> Result<(), HarnessError> {
         .await?
         .join("\n");
     assert!(text.contains("project_write_contained_swept"), "{text}");
-    for name in ["sub/.env", "sub/.git", "deep/id_rsa"] {
+    for name in ["sub/.env", "sub/.ssh", "deep/id_rsa"] {
         assert!(!project.join(name).exists(), "not swept: {name}");
     }
     assert_eq!(
@@ -50,7 +50,7 @@ async fn row11_new_secrets_are_swept() -> Result<(), HarnessError> {
         .path();
     for (name, content) in [
         ("sub/.env", "secret"),
-        ("sub/.git/config", "metadata"),
+        ("sub/.ssh/config", "metadata"),
         ("deep/id_rsa", "key"),
     ] {
         assert_eq!(

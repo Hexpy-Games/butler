@@ -93,6 +93,7 @@ pub struct FolderRoots<'a> {
 }
 
 /// A folder that contains Butler data or a credential store is allowed; those stay protected inside it.
+/// A folder inside the data folder, a credential store or the App profile is refused.
 pub fn allowed_folder(requested: &str, roots: &FolderRoots<'_>) -> Result<PathBuf, FolderRefusal> {
     let requested = requested.trim();
     if requested.is_empty() {
@@ -106,9 +107,13 @@ pub fn allowed_folder(requested: &str, roots: &FolderRoots<'_>) -> Result<PathBu
     let (_, path, _) = resolve(Path::new(&expanded), Path::new(&expanded))?;
     let data = realpath_or_nearest(roots.butler_data);
     let inventory = butler_platform::secure_fs::SecretInventory::cached(roots.butler_data);
+    let app_profiles = butler_platform::command_sandbox::app_profiles();
     if protected(&path, path_is_within(&path, &data), roots)
         || inventory.protects_path(&path)
         || path.parent().is_none()
+        || app_profiles
+            .iter()
+            .any(|profile| path_is_within(&path, &realpath_or_nearest(profile)))
     {
         return Err(FolderRefusal::Protected);
     }
@@ -116,11 +121,16 @@ pub fn allowed_folder(requested: &str, roots: &FolderRoots<'_>) -> Result<PathBu
 }
 
 /// [`allowed_folder`] for a folder that may be changed or run in: it may also
-/// not contain Butler's data folder or installation folder.
+/// not contain Butler's data folder, the App profile or the installation folder.
 pub fn change_folder(requested: &str, roots: &FolderRoots<'_>) -> Result<PathBuf, FolderRefusal> {
     let path = allowed_folder(requested, roots)?;
     let contains = |inner: &Path| path_is_within(&realpath_or_nearest(inner), &path);
-    if contains(roots.butler_data) || roots.installation_root.is_some_and(contains) {
+    if contains(roots.butler_data)
+        || roots.installation_root.is_some_and(contains)
+        || butler_platform::command_sandbox::app_profiles()
+            .iter()
+            .any(|profile| contains(profile))
+    {
         return Err(FolderRefusal::Protected);
     }
     Ok(path)

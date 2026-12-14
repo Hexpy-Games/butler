@@ -9,6 +9,7 @@ use serde_json::{Map, Value, json};
 use std::path::{Path, PathBuf};
 
 impl GuidedCommand {
+    /// Best effort for runs without a sandbox; the OS deny list covers contained runs.
     pub(crate) async fn check_paths(
         &self,
         args: &Map<String, Value>,

@@ -3,13 +3,14 @@ mod credentials;
 #[cfg(unix)]
 mod hard_links;
 use super::{self as secure_fs, FileId};
+pub(crate) use credentials::data_read_policy;
 #[cfg(target_os = "linux")]
 pub(crate) use credentials::roots as credential_roots;
 pub use credentials::secret_name;
 #[cfg(any(target_os = "linux", target_os = "macos"))]
 pub(crate) use credentials::secret_roots;
 #[cfg(target_os = "macos")]
-pub(crate) use credentials::{data_read_policy, secret_pattern, ssh_agent_readable, startup_roots};
+pub(crate) use credentials::{secret_pattern, ssh_agent_readable, startup_roots};
 use std::{
     collections::{HashMap, HashSet},
     fs::Metadata,

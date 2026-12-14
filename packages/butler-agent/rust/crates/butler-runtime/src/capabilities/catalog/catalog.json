@@ -309,7 +309,7 @@
                 "validation",
                 "remote_observation"
               ],
-              "description": "Effect intent: mutation and remote_observation require accepted Plan Review and admitted execution authority; ask_first suspends for approval and resumes after approval, while full_access uses existing authority. For read_only and validation, the admitted access mode owns the execution environment; validation_suite only labels evidence."
+              "description": "Effect intent: mutation and remote_observation require accepted Plan Review and admitted execution authority; ask_first suspends for approval and resumes after approval, while full_access uses existing authority. For read_only and validation, the admitted access mode owns the execution environment; validation_suite only labels evidence. remote_observation reaches the network and may write in the project."
             },
             "sandbox": {
               "type": "string",
@@ -317,7 +317,31 @@
                 "project",
                 "none"
               ],
-              "description": "Containment of a state_effect mutation. project (default): writes only inside the project folder. none: no containment; asks the user unless access is full."
+              "description": "project (default): runs contained; writes only in the project and allowed folders; network is open; secrets and Butler data cannot be read. none: no containment, for any state_effect; asks the user unless a saved rule allows it or access is full."
+            },
+            "folders": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "path",
+                  "access"
+                ],
+                "properties": {
+                  "path": {
+                    "type": "string"
+                  },
+                  "access": {
+                    "type": "string",
+                    "enum": [
+                      "read",
+                      "write"
+                    ]
+                  }
+                }
+              },
+              "description": "Only for folders outside the project that this command writes, or (macOS, access write, state_effect mutation) that hold a Unix socket it connects to; on Windows also folders outside the project it reads. A missing folder is not created; its parent must exist. Plain reads need no declaration. Asks the user once unless already allowed."
             },
             "output_mode": {
               "type": "string",
@@ -10217,7 +10241,7 @@
               "validation",
               "remote_observation"
             ],
-            "description": "Effect intent used by the command executor. Permission mode and per-operation approval govern execution: ask_first requests approval of the exact command at execution time; full_access runs directly. Work and Plan are progress records, never an effect allowlist. validation_suite only labels evidence."
+            "description": "Effect intent used by the command executor. Permission mode and per-operation approval govern execution: ask_first requests approval of the exact command at execution time; full_access runs directly. Work and Plan are progress records, never an effect allowlist. validation_suite only labels evidence. remote_observation reaches the network and may write in the project."
           },
           "sandbox": {
             "type": "string",
@@ -10225,7 +10249,31 @@
               "project",
               "none"
             ],
-            "description": "Containment of a state_effect mutation. project (default): writes only inside the project folder. none: no containment; asks the user unless access is full."
+            "description": "project (default): runs contained; writes only in the project and allowed folders; network is open; secrets and Butler data cannot be read. none: no containment, for any state_effect; asks the user unless a saved rule allows it or access is full."
+          },
+          "folders": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "path",
+                "access"
+              ],
+              "properties": {
+                "path": {
+                  "type": "string"
+                },
+                "access": {
+                  "type": "string",
+                  "enum": [
+                    "read",
+                    "write"
+                  ]
+                }
+              }
+            },
+            "description": "Only for folders outside the project that this command writes, or (macOS, access write, state_effect mutation) that hold a Unix socket it connects to; on Windows also folders outside the project it reads. A missing folder is not created; its parent must exist. Plain reads need no declaration. Asks the user once unless already allowed."
           },
           "output_mode": {
             "type": "string",

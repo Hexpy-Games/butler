@@ -1,9 +1,7 @@
 #![allow(clippy::unwrap_used, reason = "security boundary assertions")]
 mod classification;
-mod command_scope;
 mod web;
 use super::*;
-use crate::btcc::ApprovalRisk;
 use AccessDecision::{Allow, Ask, Deny};
 use AccessMode::{AskAlways, AskExceptReads, Auto, FullAccess, ReadOnly};
 use CapabilityKind::{
@@ -15,200 +13,77 @@ use TargetScope::{AllowedFolder, Attachment, NoTarget, Outside, ProjectFolder, P
 use butler_core::tool_protocol::ToolName;
 
 // Independent owner cells; None is a wildcard, not an implementation branch.
-const ALLOW: &[(
-    AccessMode,
-    CapabilityKind,
-    Option<TargetScope>,
-    Option<ApprovalRisk>,
-)] = &[
-    (ReadOnly, InternalRead, None, None),
-    (ReadOnly, FileRead, None, None),
-    (ReadOnly, DeliverFiles, None, None),
-    (
-        ReadOnly,
-        CommandObservation { sandboxed: false },
-        None,
-        None,
-    ),
-    (ReadOnly, CommandObservation { sandboxed: true }, None, None),
-    (AskAlways, InternalRead, None, None),
-    (AskAlways, ButlerOutput, None, None),
-    (AskAlways, DeliverFiles, None, None),
+const ALLOW: &[(AccessMode, CapabilityKind, Option<TargetScope>)] = &[
+    (ReadOnly, InternalRead, None),
+    (ReadOnly, FileRead, None),
+    (ReadOnly, DeliverFiles, None),
+    (ReadOnly, CommandObservation { sandboxed: true }, None),
+    (AskAlways, InternalRead, None),
+    (AskAlways, ButlerOutput, None),
+    (AskAlways, DeliverFiles, None),
     // Ask always: an allowed folder (a user rule) grants what Ask first grants there.
-    (AskAlways, FileRead, Some(AllowedFolder), None),
+    (AskAlways, FileRead, Some(AllowedFolder)),
     (
         AskAlways,
         CommandObservation { sandboxed: true },
         Some(AllowedFolder),
-        None,
     ),
     (
         AskAlways,
         CommandObservation { sandboxed: false },
         Some(AllowedFolder),
-        Some(ApprovalRisk::Low),
     ),
-    (
-        AskAlways,
-        CommandMutation {
-            sandbox: CommandSandbox::None,
-        },
-        Some(AllowedFolder),
-        Some(ApprovalRisk::Low),
-    ),
-    (
-        AskAlways,
-        CommandMutation {
-            sandbox: CommandSandbox::ProjectWrite,
-        },
-        Some(AllowedFolder),
-        Some(ApprovalRisk::Low),
-    ),
-    (
-        AskAlways,
-        CommandMutation {
-            sandbox: CommandSandbox::ProjectAndFolders,
-        },
-        Some(AllowedFolder),
-        Some(ApprovalRisk::Low),
-    ),
-    (AskExceptReads, InternalRead, None, None),
-    (AskExceptReads, ButlerOutput, None, None),
-    (AskExceptReads, DeliverFiles, None, None),
-    (AskExceptReads, FileRead, Some(ProjectFolder), None),
-    (AskExceptReads, FileRead, Some(Attachment), None),
+    (AskExceptReads, InternalRead, None),
+    (AskExceptReads, ButlerOutput, None),
+    (AskExceptReads, DeliverFiles, None),
+    (AskExceptReads, FileRead, Some(ProjectFolder)),
+    (AskExceptReads, FileRead, Some(Attachment)),
     (
         AskExceptReads,
         CommandObservation { sandboxed: true },
         Some(ProjectFolder),
-        None,
     ),
     (
         AskExceptReads,
         CommandObservation { sandboxed: false },
         Some(ProjectFolder),
-        Some(ApprovalRisk::Low),
-    ),
-    (
-        AskExceptReads,
-        CommandMutation {
-            sandbox: CommandSandbox::None,
-        },
-        Some(ProjectFolder),
-        Some(ApprovalRisk::Low),
-    ),
-    (
-        AskExceptReads,
-        CommandMutation {
-            sandbox: CommandSandbox::None,
-        },
-        Some(AllowedFolder),
-        Some(ApprovalRisk::Low),
-    ),
-    (
-        AskExceptReads,
-        CommandMutation {
-            sandbox: CommandSandbox::ProjectWrite,
-        },
-        Some(ProjectFolder),
-        Some(ApprovalRisk::Low),
-    ),
-    (
-        AskExceptReads,
-        CommandMutation {
-            sandbox: CommandSandbox::ProjectWrite,
-        },
-        Some(AllowedFolder),
-        Some(ApprovalRisk::Low),
-    ),
-    (
-        AskExceptReads,
-        CommandMutation {
-            sandbox: CommandSandbox::ProjectAndFolders,
-        },
-        Some(ProjectFolder),
-        Some(ApprovalRisk::Low),
-    ),
-    (
-        AskExceptReads,
-        CommandMutation {
-            sandbox: CommandSandbox::ProjectAndFolders,
-        },
-        Some(AllowedFolder),
-        Some(ApprovalRisk::Low),
     ),
     // A folder switch within the consented folder or its repository.
-    (AskExceptReads, FolderSwitch, Some(ProjectFolder), None),
-    (Auto, FolderSwitch, Some(ProjectFolder), None),
-    // Auto (알아서 진행): Ask first plus project edits, project-sandboxed
-    // commands and Butler's own ledger records.
-    (Auto, InternalRead, None, None),
-    (Auto, ButlerOutput, None, None),
-    (Auto, DeliverFiles, None, None),
-    (Auto, FileRead, Some(ProjectFolder), None),
-    (Auto, FileRead, Some(Attachment), None),
+    (AskExceptReads, FolderSwitch, Some(ProjectFolder)),
+    (Auto, FolderSwitch, Some(ProjectFolder)),
+    // Auto (알아서 진행): Ask first plus project edits, contained commands in
+    // the project or a covering grant, and Butler's own ledger records.
+    (Auto, InternalRead, None),
+    (Auto, ButlerOutput, None),
+    (Auto, DeliverFiles, None),
+    (Auto, FileRead, Some(ProjectFolder)),
+    (Auto, FileRead, Some(Attachment)),
     (
         Auto,
         CommandObservation { sandboxed: true },
         Some(ProjectFolder),
-        None,
     ),
     (
         Auto,
         CommandObservation { sandboxed: false },
         Some(ProjectFolder),
-        Some(ApprovalRisk::Low),
     ),
     (
         Auto,
         CommandMutation {
-            sandbox: CommandSandbox::None,
+            sandbox: CommandSandbox::Host,
         },
         Some(ProjectFolder),
-        Some(ApprovalRisk::Low),
     ),
     (
         Auto,
         CommandMutation {
-            sandbox: CommandSandbox::None,
+            sandbox: CommandSandbox::Host,
         },
         Some(AllowedFolder),
-        Some(ApprovalRisk::Low),
     ),
-    (
-        Auto,
-        CommandMutation {
-            sandbox: CommandSandbox::ProjectWrite,
-        },
-        Some(ProjectFolder),
-        None,
-    ),
-    (
-        Auto,
-        CommandMutation {
-            sandbox: CommandSandbox::ProjectWrite,
-        },
-        Some(AllowedFolder),
-        Some(ApprovalRisk::Low),
-    ),
-    (
-        Auto,
-        CommandMutation {
-            sandbox: CommandSandbox::ProjectAndFolders,
-        },
-        Some(ProjectFolder),
-        None,
-    ),
-    (
-        Auto,
-        CommandMutation {
-            sandbox: CommandSandbox::ProjectAndFolders,
-        },
-        Some(AllowedFolder),
-        None,
-    ),
-    (Auto, FileEdit, Some(ProjectFolder), None),
-    (Auto, ProjectRecord, None, None),
+    (Auto, FileEdit, Some(ProjectFolder)),
+    (Auto, ProjectRecord, None),
 ];
 const KINDS: &[CapabilityKind] = &[
     Exempt(ApprovalExemptAction::FirstConversationOnboarding),
@@ -225,13 +100,10 @@ const KINDS: &[CapabilityKind] = &[
     CommandObservation { sandboxed: true },
     CommandObservation { sandboxed: false },
     CommandMutation {
-        sandbox: CommandSandbox::None,
+        sandbox: CommandSandbox::Host,
     },
     CommandMutation {
-        sandbox: CommandSandbox::ProjectWrite,
-    },
-    CommandMutation {
-        sandbox: CommandSandbox::ProjectAndFolders,
+        sandbox: CommandSandbox::Declined,
     },
     Network,
     Connector,
@@ -271,7 +143,7 @@ fn expected(mode: &AccessMode, request: AccessRequest) -> AccessDecision {
     if *mode != ReadOnly && matches!(request.kind, Exempt(_)) {
         return Allow;
     }
-    if ALLOW.iter().any(|(m, k, s, r)| {
+    if ALLOW.iter().any(|(m, k, s)| {
         m == mode
             && *k == request.kind
             && s.is_none_or(|s| {
@@ -280,7 +152,6 @@ fn expected(mode: &AccessMode, request: AccessRequest) -> AccessDecision {
                         && request.scope == AllowedFolder
                         && !matches!(k, FolderSwitch | CommandMutation { .. })
             })
-            && r.is_none_or(|r| r == request.risk)
     }) {
         return Allow;
     }
@@ -323,73 +194,58 @@ fn access_boundary_matches_the_owner_table() {
                 Outside,
                 Protected,
             ] {
-                for risk in [ApprovalRisk::Low, ApprovalRisk::Medium, ApprovalRisk::High] {
-                    for taint in [TurnTaint::Clean, TurnTaint::External] {
-                        let request = AccessRequest {
-                            kind,
-                            risk,
-                            scope,
-                            taint,
-                        };
+                for taint in [TurnTaint::Clean, TurnTaint::External] {
+                    let request = AccessRequest { kind, scope, taint };
+                    assert_eq!(
+                        decide(&mode, request),
+                        expected(&mode, request),
+                        "{mode:?} {request:?}"
+                    );
+                    if !needs_scope(&mode, kind) {
                         assert_eq!(
                             decide(&mode, request),
-                            expected(&mode, request),
-                            "{mode:?} {request:?}"
+                            decide(
+                                &mode,
+                                AccessRequest {
+                                    scope: NoTarget,
+                                    ..request
+                                }
+                            )
                         );
-                        if !needs_scope(&mode, kind) {
-                            assert_eq!(
-                                decide(&mode, request),
-                                decide(
-                                    &mode,
-                                    AccessRequest {
-                                        scope: NoTarget,
-                                        ..request
-                                    }
-                                )
-                            );
-                        }
-                        let chain = [AskAlways, AskExceptReads, Auto, FullAccess]
-                            .map(|m| order(decide(&m, request)));
-                        assert!(chain.windows(2).all(|pair| pair[0] <= pair[1]));
                     }
+                    let chain = [AskAlways, AskExceptReads, Auto, FullAccess]
+                        .map(|m| order(decide(&m, request)));
+                    assert!(chain.windows(2).all(|pair| pair[0] <= pair[1]));
                 }
             }
         }
     }
     classification::boundaries();
-    let (request, expected) = classification::folder_mutation_with_ineligible_cwd();
-    assert_eq!(decide(&Auto, request), expected);
+    let contained = CommandMutation {
+        sandbox: CommandSandbox::Host,
+    };
     for (args, kind) in [
         (
             serde_json::json!({}),
-            if butler_platform::command_sandbox::approval_free_reads() {
-                CommandObservation { sandboxed: true }
-            } else {
-                CommandMutation {
-                    sandbox: CommandSandbox::None,
-                }
+            CommandObservation {
+                sandboxed: butler_platform::command_sandbox::approval_free_reads(),
             },
         ),
         (
             serde_json::json!({"state_effect":"remote_observation"}),
-            Network,
+            contained,
         ),
-        (
-            serde_json::json!({"state_effect":"mutation"}),
-            CommandMutation {
-                sandbox: if butler_platform::command_sandbox::folder_write_available() {
-                    CommandSandbox::ProjectAndFolders
-                } else if butler_platform::command_sandbox::project_write_available() {
-                    CommandSandbox::ProjectWrite
-                } else {
-                    CommandSandbox::None
-                },
-            },
-        ),
+        (serde_json::json!({"state_effect":"mutation"}), contained),
         (
             serde_json::json!({"state_effect":"mutation","sandbox":"none"}),
             CommandMutation {
-                sandbox: CommandSandbox::None,
+                sandbox: CommandSandbox::Declined,
+            },
+        ),
+        (
+            serde_json::json!({"sandbox":"none"}),
+            CommandMutation {
+                sandbox: CommandSandbox::Declined,
             },
         ),
     ] {
@@ -398,7 +254,6 @@ fn access_boundary_matches_the_owner_table() {
             kind
         );
     }
-    command_scope::boundaries();
     for name in [
         "run_command",
         "write_file",

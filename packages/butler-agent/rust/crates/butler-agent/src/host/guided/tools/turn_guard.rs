@@ -200,8 +200,8 @@ impl GuidedTools {
 /// What a grant for `capability` would cover, for the run report.
 fn grant_kind(capability: &str) -> &'static str {
     match capability {
-        "run_command_remote_observation" => "network",
-        "run_command" => "command",
+        // A remote observation is a contained writing command; network is open.
+        "run_command" | "run_command_remote_observation" => "command",
         "call_mcp_tool" => "connector",
         "web_search" | "web_read" | "browser_read" => "web_request",
         "write_file" | "edit_file" => "file_edit",

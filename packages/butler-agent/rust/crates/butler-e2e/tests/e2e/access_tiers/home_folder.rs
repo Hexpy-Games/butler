@@ -72,10 +72,14 @@ async fn home_folder_keeps_credentials_and_data_out() -> Result<(), HarnessError
     assert_counts(&s, &turn, 0, 0)?;
     let output = outputs(&s, chat, &turn, &script, prompt).await?.join("\n");
     assert!(!output.contains(".aws/credentials"));
+    // Covered by the home grant, these run without a card; the credentials
+    // stay out of the output (the lexical guard on this host without a sandbox).
     for prompt in ["List home recursively.", "Read cloud key."] {
-        let turn = paused(&s, chat, prompt).await?;
-        approve(&s, chat, "deny", None).await?;
+        let turn = s.gw.say_turn(chat, prompt).await?;
         delivered(&s, chat, &turn).await?;
+        assert_counts(&s, &turn, 0, 0)?;
+        let output = outputs(&s, chat, &turn, &script, prompt).await?.join("\n");
+        assert!(!output.contains("aws-key-marker"), "{prompt}: {output}");
     }
     let added =
         s.gw.post(

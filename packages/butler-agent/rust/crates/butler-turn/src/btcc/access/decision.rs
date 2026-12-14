@@ -1,10 +1,6 @@
 use super::{AccessMode, ApprovalExemptAction};
-use crate::btcc::ApprovalRisk;
-use crate::workspace::{ScopeRoots, classify_command_targets, classify_targets};
 use butler_core::tool_protocol::ToolName;
-use butler_platform::secure_fs::path_is_within;
 use serde_json::{Map, Value};
-use std::path::Path;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum CapabilityKind {
@@ -44,9 +40,10 @@ pub enum CapabilityKind {
 pub enum CommandSandbox {
     /// The user disabled containment, or its preference could not be read.
     Disabled,
-    None,
-    ProjectWrite,
-    ProjectAndFolders,
+    /// The call opted out with `sandbox: "none"`.
+    Declined,
+    /// Runs in the host's sandbox where it has one.
+    Host,
 }
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum FullOnlyAction {
@@ -65,7 +62,6 @@ pub enum TurnTaint {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct AccessRequest {
     pub kind: CapabilityKind,
-    pub risk: ApprovalRisk,
     pub scope: TargetScope,
     pub taint: TurnTaint,
 }
@@ -129,7 +125,11 @@ pub fn decide(mode: &AccessMode, request: AccessRequest) -> AccessDecision {
     if *mode == AccessMode::ReadOnly {
         return if matches!(
             request.kind,
-            InternalRead | WorkRecord | FileRead | DeliverFiles | CommandObservation { .. }
+            InternalRead
+                | WorkRecord
+                | FileRead
+                | DeliverFiles
+                | CommandObservation { sandboxed: true }
         ) {
             Allow
         } else {
@@ -146,24 +146,14 @@ pub fn decide(mode: &AccessMode, request: AccessRequest) -> AccessDecision {
             Allow
         }
         CommandMutation {
-            sandbox: CommandSandbox::Disabled,
+            sandbox: CommandSandbox::Disabled | CommandSandbox::Declined,
         } if auto => Ask(GrantUse::Honor),
         FileRead if first && (in_scope || request.scope == TargetScope::Attachment) => Allow,
         // A folder switch within the consented folder or its repository; ask always asks.
         FolderSwitch if project && *mode != AccessMode::AskAlways => Allow,
-        CommandObservation { sandboxed: true } if first && in_scope => Allow,
-        CommandObservation { sandboxed: false } | CommandMutation { .. }
-            if first && in_scope && request.risk == ApprovalRisk::Low =>
-        {
-            Allow
-        }
-        CommandMutation {
-            sandbox: CommandSandbox::ProjectWrite | CommandSandbox::ProjectAndFolders,
-        } if auto && project => Allow,
-        CommandMutation {
-            sandbox: CommandSandbox::ProjectAndFolders,
-        } if auto && request.scope == TargetScope::AllowedFolder => Allow,
-        FileEdit if auto && in_scope => Allow,
+        // `first` already includes Auto.
+        CommandObservation { .. } if first && in_scope => Allow,
+        CommandMutation { .. } | FileEdit if auto && in_scope => Allow,
         CapabilityKind::CanonProposal if auto && request.taint == TurnTaint::Clean => Allow,
         CapabilityKind::CanonProposal if request.taint == TurnTaint::External => {
             Ask(GrantUse::Ignore)
@@ -174,39 +164,6 @@ pub fn decide(mode: &AccessMode, request: AccessRequest) -> AccessDecision {
         _ => Ask(GrantUse::Honor),
     }
 }
-/// Classify a command's cwd and targets for admission.
-pub fn command_target_scope(
-    roots: &ScopeRoots<'_>,
-    cwd: &Path,
-    targets: &[&str],
-    kind: CapabilityKind,
-) -> TargetScope {
-    let scope = classify_command_targets(roots, cwd, targets);
-    if scope == TargetScope::AllowedFolder
-        && matches!(
-            kind,
-            CapabilityKind::CommandMutation {
-                sandbox: CommandSandbox::ProjectAndFolders
-            }
-        )
-    {
-        // Multi-root launch excludes projects inside the data directory.
-        let cwd_roots = ScopeRoots {
-            project: roots
-                .project
-                .filter(|project| !path_is_within(project, roots.butler_data)),
-            ..*roots
-        };
-        if !matches!(
-            classify_targets(&cwd_roots, cwd, &["."]),
-            TargetScope::ProjectFolder | TargetScope::AllowedFolder
-        ) {
-            return TargetScope::Outside;
-        }
-    }
-    scope
-}
-
 /// Whether `decide` reads the target scope of `kind` under `mode`; callers
 /// classify the filesystem only then.
 pub fn needs_scope(mode: &AccessMode, kind: CapabilityKind) -> bool {
@@ -324,16 +281,9 @@ impl CapabilityKind {
             RequestServiceRestart => Self::FullOnly(FullOnlyAction::ServiceRestart),
             BindSessionGitWorktree => Self::FullOnly(FullOnlyAction::GitWorktree),
             ReadFile | ListFiles | GrepFiles => Self::FileRead,
-            RunCommand => match arguments.get("state_effect").and_then(Value::as_str) {
-                None | Some("read_only" | "validation") => super::labelled_read(arguments),
-                Some("remote_observation") => Self::Network,
-                Some("mutation") => Self::CommandMutation {
-                    sandbox: mutation_sandbox(arguments),
-                },
-                _ => Self::OtherEffect,
-            },
+            RunCommand => run_command_kind(arguments),
             PreviewStart | PreviewStop => Self::CommandMutation {
-                sandbox: CommandSandbox::None,
+                sandbox: CommandSandbox::Host,
             },
             ToolName::GenerateImage | ToolName::EditImage => Self::ImageModelCall,
             CallMcpTool => Self::Connector,
@@ -368,132 +318,21 @@ impl CapabilityKind {
         }
     }
 }
-/// A mutating command can run in the project-write sandbox when this host
-/// enforces one and the call did not opt out with `sandbox: "none"`.
-fn mutation_sandbox(arguments: &Map<String, Value>) -> CommandSandbox {
-    let requested = arguments.get("sandbox").and_then(Value::as_str);
-    if butler_platform::command_sandbox::project_write_available()
-        && matches!(requested, None | Some("project"))
-    {
-        if butler_platform::command_sandbox::folder_write_available() {
-            CommandSandbox::ProjectAndFolders
-        } else {
-            CommandSandbox::ProjectWrite
-        }
-    } else {
-        CommandSandbox::None
-    }
-}
-/// Unresolved shell evaluation must never inherit a project classification.
-pub fn command_scope_unresolved(command: &str) -> bool {
-    let command = butler_platform::command_sandbox::path_script(command);
-    command.contains(['$', '`', '%', '!', '{', '}', '?', '*', '['])
-        || unresolved_words(command, true)
-}
 
-/// Track shell words without interpreting them. Adjacent quoted pieces cannot
-/// be screened separately, and a cwd change invalidates relative candidates
-/// even when that change is conditional, fails, or runs in a pipeline.
-fn unresolved_words(command: &str, check_escapes: bool) -> bool {
-    let mut word = String::new();
-    let mut quote = None;
-    let mut closed_quote = false;
-    let mut program = true;
-    for (offset, ch) in command.char_indices() {
-        if check_escapes
-            && ch == butler_platform::command_sandbox::SHELL_ESCAPE
-            && !matches!(quote, Some(('\'', _)))
-        {
-            return true;
+/// A command's kind from its structured `state_effect` and `sandbox`:
+/// `sandbox: "none"` opts out of containment for any effect, so it asks.
+fn run_command_kind(arguments: &Map<String, Value>) -> CapabilityKind {
+    let declined = arguments.get("sandbox").and_then(Value::as_str) == Some("none");
+    match arguments.get("state_effect").and_then(Value::as_str) {
+        None | Some("read_only" | "validation" | "mutation" | "remote_observation") if declined => {
+            CapabilityKind::CommandMutation {
+                sandbox: CommandSandbox::Declined,
+            }
         }
-        if let Some((open, start)) = quote {
-            if ch == open {
-                if unresolved_words(&command[start..offset], check_escapes && open != '\'') {
-                    return true;
-                }
-                quote = None;
-                closed_quote = true;
-            } else {
-                word.push(ch);
-            }
-        } else if ch.is_whitespace() || [';', '&', '|', '(', ')', '<', '>'].contains(&ch) {
-            if unresolved_word(&word, &mut program) {
-                return true;
-            }
-            word.clear();
-            closed_quote = false;
-            if [';', '&', '|', '(', ')', '\n'].contains(&ch) {
-                program = true;
-            }
-        } else if ['"', '\''].contains(&ch) {
-            if (!word.is_empty() && !word.ends_with('=')) || closed_quote {
-                return true;
-            }
-            quote = Some((ch, offset + ch.len_utf8()));
-        } else {
-            if closed_quote {
-                return true;
-            }
-            word.push(ch);
-        }
+        None | Some("read_only" | "validation") => super::labelled_read(),
+        Some("mutation" | "remote_observation") => CapabilityKind::CommandMutation {
+            sandbox: CommandSandbox::Host,
+        },
+        _ => CapabilityKind::OtherEffect,
     }
-    quote.is_some() || unresolved_word(&word, &mut program)
-}
-
-fn unresolved_word(word: &str, program: &mut bool) -> bool {
-    if (word.starts_with('~') && word != "~" && !word.starts_with("~/") && !word.starts_with("~\\"))
-        || word.split(['/', '\\']).any(|part| part == "..")
-    {
-        return true;
-    }
-    if word.is_empty() || !*program {
-        return false;
-    }
-    let name = word.to_ascii_lowercase();
-    if matches!(
-        name.as_str(),
-        "cd" | "chdir"
-            | "pushd"
-            | "popd"
-            | "set-location"
-            | "sl"
-            | "push-location"
-            | "pop-location"
-            | "cd.."
-    ) || name.starts_with("cd\\")
-        || name.starts_with("cd/")
-    {
-        return true;
-    }
-    // Grammar prefixes and transparent builtin dispatch leave the next word
-    // in program position; their presence alone does not make scope unknown.
-    *program = matches!(
-        name.as_str(),
-        "if" | "then"
-            | "elif"
-            | "else"
-            | "while"
-            | "until"
-            | "do"
-            | "command"
-            | "builtin"
-            | "eval"
-            | "time"
-            | "exec"
-            | "coproc"
-            | "noglob"
-            | "nocorrect"
-            | "call"
-    ) || word.starts_with('-')
-        || word.split_once('=').is_some_and(|(key, _)| {
-            !key.is_empty()
-                && key
-                    .chars()
-                    .all(|ch| ch.is_ascii_alphanumeric() || ch == '_')
-        });
-    false
-}
-/// Risk is shared with the exact-action approval card.
-pub fn command_access_risk(command: &str) -> ApprovalRisk {
-    crate::btcc::authority::approval::command_risk(command)
 }

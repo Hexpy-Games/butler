@@ -1,5 +1,5 @@
 use super::stub::{self, call};
-use super::{approve, assert_counts, delivered, outputs, paused};
+use super::{assert_counts, delivered, outputs};
 use butler_e2e::e2e::{
     HarnessError,
     cassette::Cassette,
@@ -81,20 +81,41 @@ async fn read_only_pipeline_without_read_sandbox() -> Result<(), HarnessError> {
             }),
         )],
     );
-    let turn = paused(&s, &chat, prompt).await?;
-    approve(&s, &chat, "deny", None).await?;
+    // Without a read sandbox the lexical guard refuses the secret; no card.
+    let turn = s.gw.say_turn(&chat, prompt).await?;
     delivered(&s, &chat, &turn).await?;
+    assert_counts(&s, &turn, 0, 0)?;
+    let output = outputs(&s, &chat, &turn, &script, prompt).await?;
     assert!(
-        outputs(&s, &chat, &turn, &script, prompt)
-            .await?
+        output
+            .iter()
+            .any(|output| output.contains("protected_path")),
+        "{output:?}"
+    );
+    assert!(
+        output
             .iter()
             .all(|output| !output.contains("secret-env-marker"))
     );
+    // A command labelled read-only runs uncontained in Auto on this host.
     let prompt = "Delete temporary files.";
-    script.rounds.lock().unwrap().insert(prompt.into(), vec![call("delete", "run_command",
-        &json!({"command":"find . -name '*.tmp' -delete","summary":prompt,"state_effect":"read_only"}))]);
-    paused(&s, &chat, prompt).await?;
-    assert!(project.join("a.tmp").is_file());
+    let delete = if WINDOWS_SHELL {
+        "Remove-Item *.tmp"
+    } else {
+        "find . -name '*.tmp' -delete"
+    };
+    script.rounds.lock().unwrap().insert(
+        prompt.into(),
+        vec![call(
+            "delete",
+            "run_command",
+            &json!({"command":delete,"summary":prompt,"state_effect":"read_only"}),
+        )],
+    );
+    let turn = s.gw.say_turn(&chat, prompt).await?;
+    delivered(&s, &chat, &turn).await?;
+    assert_counts(&s, &turn, 0, 0)?;
+    assert!(!project.join("a.tmp").exists());
     s.finish().await?;
     server.abort();
     Ok(())

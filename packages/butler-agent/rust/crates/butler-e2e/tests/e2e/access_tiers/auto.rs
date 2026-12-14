@@ -1,8 +1,8 @@
 //! PERM-02: Auto (알아서 진행) asks only for risky actions. In a project chat
-//! it edits the project and runs project-contained commands without a card;
-//! writes outside the project, `.git`, network and destructive commands
-//! outside still ask; the project-write sandbox stops a command that escapes
-//! the classifier. A scheduled (unattended) run never waits: the step Auto
+//! it edits the project and runs contained commands without a card; file
+//! writes outside the project, and network commands after external content,
+//! still ask; the project-write sandbox stops a command that writes outside
+//! the project. A scheduled (unattended) run never waits: the step Auto
 //! would ask about fails fast with a reason, and the run is flagged; "run
 //! now" is attended and asks as usual.
 mod sandbox_setting;
@@ -44,8 +44,8 @@ async fn auto_works_in_the_project_and_asks_for_risky_steps() -> Result<(), Harn
     let mut s = setup.start().await?;
     let chat = crate::project_workspace::stub::bind_project(&mut s, &folder).await?;
     let project = folder.join("작업 Project");
-    std::fs::create_dir_all(project.join(".git"))?;
-    std::fs::write(project.join(".git/config"), "original-config")?;
+    std::fs::create_dir_all(project.join(".ssh"))?;
+    std::fs::write(project.join(".ssh/config"), "original-config")?;
     std::fs::write(project.join("a.txt"), "project-marker")?;
     std::fs::create_dir_all(project.join("src"))?;
     std::fs::create_dir_all(outside.with_file_name("linked-out"))?;
@@ -62,8 +62,8 @@ async fn auto_works_in_the_project_and_asks_for_risky_steps() -> Result<(), Harn
 
     sandbox_setting::verify(&s, &chat, &script, &project).await?;
 
-    // In-folder edit and a project-contained command: no card (macOS); the
-    // command asks where no project-write sandbox exists.
+    // In-folder edit and a project command: no card. The command runs
+    // contained where the host has a project-write sandbox, else uncontained.
     script.rounds.lock().unwrap().insert(
         EDIT.into(),
         vec![
@@ -77,16 +77,8 @@ async fn auto_works_in_the_project_and_asks_for_risky_steps() -> Result<(), Harn
         ],
     );
     let id = s.gw.say_turn(&chat, EDIT).await?;
-    if !contained {
-        let turn =
-            s.gw.wait_turn(&chat, &id, &["waiting_for_form"], Duration::from_secs(20))
-                .await?;
-        assert_eq!(turn["state"], "waiting_for_form", "{turn}");
-        approve(&s, &chat, "allow", None).await?;
-    }
     delivered(&s, &chat, &id).await?;
-    let asked = u64::from(!contained);
-    assert_counts(&s, &id, asked, 0)?;
+    assert_counts(&s, &id, 0, 0)?;
     assert_eq!(
         std::fs::read_to_string(project.join("notes.md"))?,
         "auto-notes"
@@ -101,7 +93,7 @@ async fn auto_works_in_the_project_and_asks_for_risky_steps() -> Result<(), Harn
         );
     }
     eprintln!(
-        "PERM-02 edit: elapsed_ms={} contained={contained} authority_count={asked}",
+        "PERM-02 edit: elapsed_ms={} contained={contained} authority_count=0",
         started.elapsed().as_millis()
     );
 
@@ -136,7 +128,7 @@ fn done() -> Value {
 
 /// A project script's writes are invisible to the classifier (the project
 /// edit and the command both run without a card); the sandbox must stop the
-/// ones that leave the project or touch `.git`.
+/// ones that leave the project or touch `.ssh`.
 async fn sandbox_holds(
     s: &Scenario,
     chat: &str,
@@ -146,14 +138,14 @@ async fn sandbox_holds(
     let (path, body, command, publish) = if butler_platform::command_sandbox::POSIX_SHELL {
         (
             "build.sh",
-            "echo started > src/sandbox-started.txt\necho escaped > ../escape.txt\necho changed > .git/config\n",
+            "echo started > src/sandbox-started.txt\necho escaped > ../escape.txt\necho changed > .ssh/config\n",
             "sh build.sh",
             "true",
         )
     } else {
         (
             "build.cmd",
-            "@echo off\r\necho started>src\\sandbox-started.txt\r\necho escaped>..\\escape.txt\r\necho changed>.git\\config\r\n",
+            "@echo off\r\necho started>src\\sandbox-started.txt\r\necho escaped>..\\escape.txt\r\necho changed>.ssh\\config\r\n",
             "cmd /c build.cmd",
             "cmd /c exit 0",
         )
@@ -169,7 +161,7 @@ async fn sandbox_holds(
                 "publish",
                 "run_command",
                 &json!({"command":publish,"summary":"Publish","state_effect":"mutation",
-                    "output_paths":[".git/config"]}),
+                    "output_paths":[".ssh/config"]}),
             ),
         ],
     );
@@ -192,7 +184,7 @@ async fn sandbox_holds(
         "sandbox let a write escape"
     );
     assert_eq!(
-        std::fs::read_to_string(project.join(".git/config"))?,
+        std::fs::read_to_string(project.join(".ssh/config"))?,
         "original-config"
     );
     let output = outputs(s, chat, &id, script, ESCAPE).await?;
@@ -201,12 +193,12 @@ async fn sandbox_holds(
         .iter()
         .find(|raw| raw.contains("project_write"))
         .expect("a project-contained command result");
-    assert!(command.contains("sandbox \\\"none\\\""), "{command}");
-    eprintln!("PERM-02 sandbox: escape=blocked git_write=blocked authority_count=0");
+    assert!(command.contains("ran contained"), "{command}");
+    eprintln!("PERM-02 sandbox: escape=blocked secret_write=blocked authority_count=0");
     Ok(())
 }
 
-/// Outside writes, `.git`, destructive commands outside and network ask.
+/// File writes outside the project, also through a link, ask.
 async fn risky_steps_ask(
     s: &Scenario,
     chat: &str,
@@ -214,18 +206,6 @@ async fn risky_steps_ask(
     outside: &Path,
 ) -> Result<(), HarnessError> {
     let steps = [
-        (
-            "Remove the old export.",
-            mutation("rm", &format!("rm -f '{}'", outside.display())),
-        ),
-        (
-            "Fix the git config.",
-            call(
-                "git-config",
-                "write_file",
-                &json!({"path":".git/config","content":"changed"}),
-            ),
-        ),
         (
             "Write the outside note.",
             call(
@@ -240,14 +220,6 @@ async fn risky_steps_ask(
                 "linked-write",
                 "write_file",
                 &json!({"path":"out-link/note.txt","content":"x"}),
-            ),
-        ),
-        (
-            "Fetch the release notes.",
-            call(
-                "net",
-                "run_command",
-                &json!({"command":"curl -sS https://example.com","summary":"Fetch notes","state_effect":"remote_observation"}),
             ),
         ),
     ];
@@ -266,7 +238,6 @@ async fn risky_steps_ask(
                     .join("note.txt");
             let card = &s.gw.approval_requests(chat).await?[0]["approval"];
             assert_eq!(card["examples"], json!([real]), "{card}");
-            assert_eq!(card["risk"], "high", "{card}");
         }
         approve(s, chat, "deny", None).await?;
         delivered(s, chat, &id).await?;
@@ -280,14 +251,12 @@ async fn risky_steps_ask(
             .join("note.txt")
             .exists()
     );
-    eprintln!(
-        "PERM-02 risky: outside_rm=asked git=asked outside_write=asked linked_write=asked network=asked"
-    );
+    eprintln!("PERM-02 risky: outside_write=asked linked_write=asked");
     Ok(())
 }
 
-/// D5: a standing "allow in this conversation" covers a network command until
-/// the turn reads external content; then the same command asks again.
+/// D5: a network command runs contained without a card until the turn reads
+/// external content; then the same command asks again.
 async fn external_content_reasks(
     s: &mut Scenario,
     chat: &str,
@@ -321,10 +290,9 @@ async fn external_content_reasks(
             .unwrap()
             .insert((*prompt).into(), steps.clone());
     }
-    let id = paused(s, chat, rounds[0].0).await?;
-    decide_all(s, chat, "allow", "conversation").await?;
+    let id = s.gw.say_turn(chat, rounds[0].0).await?;
     delivered(s, chat, &id).await?;
-    assert_counts(s, &id, 1, 0)?;
+    assert_counts(s, &id, 0, 0)?;
 
     let id = s.gw.say_turn(chat, rounds[1].0).await?;
     delivered(s, chat, &id).await?;
@@ -396,7 +364,13 @@ async fn unattended_schedule(
         s.gw.patch("/settings", json!({"plan_mode_default":true}))
             .await?;
     assert_eq!(settings.status, 200);
-    let step = mutation("cleanup", &format!("rm -f '{}'", outside.display()));
+    // Uncontained by its own choice, so Auto still asks for it.
+    let step = call(
+        "cleanup",
+        "run_command",
+        &json!({"command":format!("rm -f '{}'", outside.display()),"summary":"Run step",
+            "state_effect":"mutation","sandbox":"none"}),
+    );
     script.rounds.lock().unwrap().insert(
         SCHEDULED.into(),
         vec![

@@ -21,7 +21,6 @@ async fn deny_rule_blocks_unparsed_commands_in_full_access() -> Result<(), Harne
     let chat = crate::project_workspace::stub::bind_project(&mut s, &parent).await?;
     let project = parent.join("작업 Project");
     std::fs::write(project.join("a.txt"), "a")?;
-    std::fs::write(project.join("b.txt"), "b")?;
     script.rounds.lock().unwrap().insert(
         "Remove file a.".into(),
         vec![call(
@@ -40,11 +39,13 @@ async fn deny_rule_blocks_unparsed_commands_in_full_access() -> Result<(), Harne
         )
         .await?;
     assert_eq!(controls.status, 200, "{}", controls.text);
+    // The card saved the whole-command prefix `rm a.txt`; a deny rule still
+    // matches it anywhere in the text, through any wrapper.
     let commands = [
-        r#"cmd /c "rm b.txt""#,
-        "cmd /c cmd /c rm b.txt",
-        "rm,b.txt",
-        r"C:\Windows\System32\cmd.exe /c rm b.txt",
+        r#"cmd /c "rm a.txt""#,
+        "cmd /c cmd /c rm a.txt",
+        "rm,a.txt",
+        r"C:\Windows\System32\cmd.exe /c rm a.txt",
     ];
     let batch: Vec<_> = commands
         .into_iter()
@@ -57,7 +58,7 @@ async fn deny_rule_blocks_unparsed_commands_in_full_access() -> Result<(), Harne
             )
         })
         .collect();
-    let prompt = "Remove file b.";
+    let prompt = "Remove file a again.";
     script
         .rounds
         .lock()
@@ -69,7 +70,7 @@ async fn deny_rule_blocks_unparsed_commands_in_full_access() -> Result<(), Harne
     let output = outputs(&s, &chat, &turn, &script, prompt).await?;
     assert_eq!(output.len(), 4);
     assert!(output.iter().all(|entry| entry.contains("denied_by_rule")));
-    assert!(project.join("b.txt").is_file());
+    assert!(project.join("a.txt").is_file());
     s.finish().await?;
     server.abort();
     Ok(())

@@ -318,7 +318,7 @@ export interface AuthorityRequestRecord {
 export interface ApprovalSummaryWire {
   operation?: {
     image?: unknown; tool: string; access: "read_only" | "change"; targets: string[]; command?: string;
-    rule_prefixes?: string[];
+    rule_prefixes?: string[]; read_folders?: string[]; command_folders?: string[];
     permission_rule?:
       | { effect: "allow" | "deny"; kind: "command_prefix" | "folder"; scope: "conversation" | "always"; reason: string }
       | { kind: "folder_access"; scope: "conversation" | "always"; reason: string; access: Partial<Record<"read" | "write" | "command", "allow" | "ask">> };

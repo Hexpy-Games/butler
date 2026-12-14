@@ -31,6 +31,7 @@ impl CommandScope<'_> {
             data_root: self.butler_data,
             started,
             inventory: self.read_inventory(),
+            read_roots: &self.allowed_folders,
         }
     }
 }

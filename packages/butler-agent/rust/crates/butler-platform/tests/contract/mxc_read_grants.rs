@@ -18,15 +18,9 @@ pub(super) fn verify() {
         .unwrap();
     assert_eq!(
         result["filesystem"]["readonlyPaths"],
-        serde_json::json!([
-            "c:\\tools",
-            "c:\\toolsother",
-            "c:\\windows",
-            "c:\\work\\project\\.git",
-            "c:\\work\\project\\sub\\.git"
-        ])
+        serde_json::json!(["c:\\tools", "c:\\toolsother", "c:\\windows"])
     );
-    // The project remains writable; its .git boundaries must survive.
+    // The project remains writable, `.git` included.
     assert_eq!(
         result["filesystem"]["readwritePaths"][0],
         "c:\\work\\project"
