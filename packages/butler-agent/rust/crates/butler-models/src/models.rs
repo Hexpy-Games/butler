@@ -68,7 +68,7 @@ pub use provider::{
 pub(crate) use catalog::model_identity_key;
 pub use catalog::{
     ANTHROPIC_ADAPTIVE_MODELS, ANTHROPIC_BUDGET_MODEL, KIMI_ADAPTIVE_MODELS,
-    OPENAI_EXPLICIT_CACHE_MODELS, OPENCODE_THINKING_MODEL, ZAI_IMAGE_MODEL, ZAI_THINKING_REFS,
+    OPENAI_EXPLICIT_CACHE_MODELS, ZAI_IMAGE_MODEL, ZAI_THINKING_REFS,
 };
 pub use catalog::{
     ApiKeyBilling, BrowsingResolution, BrowsingRule, CredentialStorage, CredentialView,

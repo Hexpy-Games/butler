@@ -249,7 +249,7 @@ fn anthropic(request: &ModelRoundRequest<'_>, config: &ProviderRequestConfig) ->
     {
         body.insert("system".into(), value.into());
     }
-    if let Some(reasoning) = reasoning::anthropic(model, request) {
+    if let Some(reasoning) = reasoning::anthropic(&config.metadata, model, request) {
         for (key, value) in reasoning {
             body.insert(key, value);
         }
@@ -357,10 +357,7 @@ fn chat(
         body.extend(reasoning::local(metadata, request)?);
     }
     let policy = metadata.chat_wire_policy;
-    policy.apply(
-        &mut body,
-        Some(reasoning::effort(request).unwrap_or("none")),
-    );
+    policy.apply(&mut body, reasoning::offered(metadata, request));
     // Fixed schemas/options precede growing history so appends preserve the
     // physical request prefix rather than moving the entire tool catalog.
     body.insert(

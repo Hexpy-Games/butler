@@ -1,8 +1,8 @@
 use serde_json::{Map, Value, json};
 
 use crate::models::{
-    ChatStructuredOutput, KIMI_ADAPTIVE_MODELS, OPENCODE_THINKING_MODEL, ProviderPromptRequest,
-    ProviderRequestConfig, ReasoningEffort,
+    ChatStructuredOutput, KIMI_ADAPTIVE_MODELS, ProviderPromptRequest, ProviderRequestConfig,
+    ReasoningEffort,
 };
 use butler_turn::btcc::ModelRoundError;
 
@@ -61,6 +61,13 @@ pub(super) fn anthropic(
                     |value| json!({"type":"enabled","budget_tokens":super::anthropic_budget(value)}),
                 ),
         );
+    } else if let Some(effort) = offered(config, reasoning) {
+        // Other Messages-API models: the API's own off switch and effort field.
+        if effort == "none" {
+            body.insert("thinking".into(), json!({"type":"disabled"}));
+        } else {
+            body.insert("output_config".into(), json!({"effort":effort}));
+        }
     }
     body.insert("messages".into(), json!([{"role":"user","content":prompt}]));
     Ok(Value::Object(body))
@@ -160,11 +167,21 @@ pub(super) fn chat(
     config
         .metadata
         .chat_wire_policy
-        .apply(&mut body, reasoning.map(ReasoningEffort::as_str));
+        .apply(&mut body, offered(config, reasoning));
     if let Some(format) = response_format {
         body.insert("response_format".into(), format);
     }
     Ok(Value::Object(body))
+}
+
+/// The requested effort when the model offers it, `none` included.
+fn offered(
+    config: &ProviderRequestConfig,
+    reasoning: Option<ReasoningEffort>,
+) -> Option<&'static str> {
+    reasoning
+        .map(ReasoningEffort::as_str)
+        .filter(|name| config.metadata.offers_effort(name))
 }
 
 fn chat_reasoning(
@@ -174,10 +191,7 @@ fn chat_reasoning(
 ) -> Result<(), ModelRoundError> {
     let provider = config.metadata.provider_id.as_str();
     match (provider, reasoning) {
-        ("zai" | "zai-api" | "xai" | "opencode-go", Some(reasoning))
-            if reasoning != ReasoningEffort::None
-                && (provider != "opencode-go" || config.wire_model == OPENCODE_THINKING_MODEL) =>
-        {
+        ("zai" | "zai-api" | "xai", Some(reasoning)) if reasoning != ReasoningEffort::None => {
             body.insert("reasoning_effort".into(), super::effort(reasoning).into());
         }
         ("qwen", Some(reasoning)) => {

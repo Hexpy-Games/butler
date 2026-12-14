@@ -196,4 +196,11 @@ impl super::ModelProviderMetadata {
             self.reasoning_efforts.contains(&effort)
         }
     }
+
+    /// Whether a request may send this effort: only a level the model offers.
+    pub fn offers_effort(&self, effort: &str) -> bool {
+        self.reasoning_efforts
+            .iter()
+            .any(|value| *value != ReasoningEffort::Default && value.as_str() == effort)
+    }
 }
