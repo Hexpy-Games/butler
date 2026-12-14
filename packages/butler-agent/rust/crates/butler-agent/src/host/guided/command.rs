@@ -64,8 +64,9 @@ pub(crate) struct CommandScope<'a> {
     /// Outside Full Access, the kernel keeps secrets unreadable to commands
     /// that run with the user's access, on hosts that can.
     pub deny_secret_reads: bool,
-    /// The conversation and registry a background command's job joins.
-    pub background: Option<(String, Arc<BackgroundCommands>)>,
+    /// The conversation and starting session a background command's job
+    /// belongs to, and the registry it joins.
+    pub background: Option<(String, String, Arc<BackgroundCommands>)>,
 }
 
 pub(crate) struct PreparedCommandEffect {

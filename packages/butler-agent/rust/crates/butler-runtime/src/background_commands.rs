@@ -36,6 +36,8 @@ pub struct BackgroundCommands {
 }
 struct Job {
     session: String,
+    /// The session that started it: a subagent's jobs end with its run.
+    agent: String,
     command: String,
     cwd: PathBuf,
     port: Option<u16>,
@@ -63,7 +65,7 @@ impl BackgroundCommands {
     /// window: 2 s, or until `port` accepts a connection (at most 10 s).
     pub async fn start<E>(
         self: &Arc<Self>,
-        session: &str,
+        (session, agent): (&str, &str),
         command: &str,
         port: Option<u16>,
         spawn: impl Future<Output = Result<BackgroundStarted, E>>,
@@ -79,6 +81,7 @@ impl BackgroundCommands {
         let id = format!("j-{}", uuid::Uuid::new_v4().simple());
         let job = Arc::new(Job {
             session: session.into(),
+            agent: agent.into(),
             command: command.into(),
             cwd: handle.cwd.clone(),
             port,
@@ -227,6 +230,21 @@ impl BackgroundCommands {
         let mut result = describe(id, &job);
         result["status"] = json!("ok");
         Ok(result)
+    }
+    /// Stops every job `agent` started, when that agent's run ends.
+    pub async fn stop_agent(&self, agent: &str) {
+        let jobs: Vec<_> = self
+            .jobs
+            .lock()
+            .map(|jobs| {
+                jobs.iter()
+                    .filter(|(_, job)| job.agent == agent)
+                    .map(|(id, job)| (id.clone(), job.clone()))
+                    .collect()
+            })
+            .unwrap_or_default();
+        futures_util::future::join_all(jobs.iter().map(|(id, job)| self.stop_entry(id, job, true)))
+            .await;
     }
     async fn stop_entry(&self, id: &str, job: &Arc<Job>, report: bool) -> Result<(), &'static str> {
         let failed = job.handle.process.stop().await.is_err();

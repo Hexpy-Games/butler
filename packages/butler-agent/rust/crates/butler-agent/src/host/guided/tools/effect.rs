@@ -82,6 +82,7 @@ async fn execute_effect(
     {
         scope.background = Some((
             owner.job_session().await,
+            owner.binding.source_session_id.clone(),
             owner.app_endpoint.background_commands(),
         ));
     }

@@ -99,6 +99,7 @@ pub(crate) struct IngressDispatcher {
     data_root: PathBuf,
     delivery: Arc<dyn IngressDelivery>,
     subsessions: Arc<butler_turn::btcc::SubsessionService>,
+    background_commands: Arc<butler_runtime::background_commands::BackgroundCommands>,
     restart_handoff: Arc<RestartHandoff>,
     lifecycle: Mutex<Lifecycle>,
     shutdown: tokio_util::sync::CancellationToken,
@@ -117,6 +118,7 @@ impl IngressDispatcher {
         data_root: PathBuf,
         delivery: Arc<dyn IngressDelivery>,
         subsessions: Arc<butler_turn::btcc::SubsessionService>,
+        background_commands: Arc<butler_runtime::background_commands::BackgroundCommands>,
         restart_handoff: Arc<RestartHandoff>,
     ) -> Self {
         Self {
@@ -127,6 +129,7 @@ impl IngressDispatcher {
             data_root,
             delivery,
             subsessions,
+            background_commands,
             restart_handoff,
             shutdown: tokio_util::sync::CancellationToken::new(),
             lifecycle: Mutex::new(Lifecycle {
@@ -221,6 +224,7 @@ impl IngressDispatcher {
                 data_root: self.data_root.clone(),
                 delivery: self.delivery.clone(),
                 subsessions: self.subsessions.clone(),
+                background_commands: self.background_commands.clone(),
                 restart_handoff: self.restart_handoff.clone(),
             };
             use tracing::Instrument;

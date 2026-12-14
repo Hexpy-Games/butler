@@ -274,7 +274,12 @@ async fn background_commands(
                 .background_commands
                 .stop(&id, &job)
                 .await
-                .map_err(|reason| HttpError::public(404, reason, "Command not found."))?;
+                .map_err(|reason| match reason {
+                    "background_stop_failed" => {
+                        HttpError::public(500, reason, "The command did not stop.")
+                    }
+                    _ => HttpError::public(404, reason, "Command not found."),
+                })?;
             serde_json::json!({"status":"ok"})
         }
         (&Method::POST, ["", "sessions", id, "background-commands", job, "view"]) => {
@@ -290,7 +295,7 @@ async fn background_commands(
                 .background_commands
                 .mount(&id, port)
                 .map_err(refused)?;
-            serde_json::json!({"url":format!("/previews/{mount}/view")})
+            serde_json::json!({"id":mount,"url":format!("/previews/{mount}/view")})
         }
         _ => return Ok(None),
     };

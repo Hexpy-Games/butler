@@ -222,13 +222,14 @@ async fn serve(
     stop: &StopSignal,
 ) -> Result<String, BtccError> {
     let (app_endpoint, listener, ready) = app;
+    let jobs = app_endpoint.background_commands();
     let mut startup = crate::host::runtime::startup_trace::Trace::new();
     let admission::Admission {
         session_id,
         progress,
         queue,
         dispatcher,
-    } = admission::prepare(&runtime, config, writer.clone(), instance, stop).await?;
+    } = admission::prepare(&runtime, config, writer.clone(), instance, stop, jobs).await?;
     startup.phase("admission");
 
     let foreground_lease = capture_foreground_lease(instance)?;

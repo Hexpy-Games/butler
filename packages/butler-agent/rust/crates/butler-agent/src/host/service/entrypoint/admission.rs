@@ -26,6 +26,7 @@ pub(super) async fn prepare(
     writer: Arc<TranscriptWriter>,
     instance: &InstanceGuard,
     stop: &super::StopSignal,
+    background_commands: Arc<butler_runtime::background_commands::BackgroundCommands>,
 ) -> Result<Admission, BtccError> {
     stop.check_startup()?;
     let bootstrap = config
@@ -70,6 +71,7 @@ pub(super) async fn prepare(
         config.data_root.clone(),
         Arc::new(AppDelivery::new(writer, progress.clone())),
         runtime.subsessions.clone(),
+        background_commands,
         restart_handoff,
     );
     dispatcher

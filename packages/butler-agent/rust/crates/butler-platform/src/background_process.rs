@@ -14,8 +14,6 @@ use tokio::{
 };
 use tokio_util::sync::CancellationToken;
 
-#[cfg(feature = "test-support")]
-mod fixtures;
 mod ledger;
 #[cfg(target_os = "linux")]
 mod linux;
@@ -27,11 +25,6 @@ pub const LOG_CAPACITY: usize = 64 * 1024;
 /// SIGKILL completion budget, not a graceful-shutdown allowance. The supervisor
 /// retains the child and exit handles after expiry so cleanup can still finish.
 pub const STOP_WAIT_LIMIT: Duration = Duration::from_secs(3);
-/// Whether the pidfd fallback fixture is exercised on this host.
-#[cfg(feature = "test-support")]
-pub fn has_group_exit_notifications() -> bool {
-    cfg!(target_os = "linux")
-}
 
 /// How the supervisor finished: the exit code (`None` for a signal), or why
 /// completion failed.
@@ -177,8 +170,6 @@ async fn finish(child: &mut tokio::process::Child, pid: u32) -> io::Result<Optio
         Ok::<(), io::Error>(())
     };
     let reaped = child.wait().await;
-    #[cfg(feature = "test-support")]
-    fixtures::completion().await?;
     result.and(reaped.map(|status| status.code()))
 }
 impl Drop for BackgroundProcess {

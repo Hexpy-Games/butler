@@ -57,10 +57,10 @@ pub(super) async fn start(
     owner: &GuidedCommand,
     mut input: GuidedCommandInput,
     args: &Map<String, Value>,
-    background: Option<&(String, Arc<BackgroundCommands>)>,
+    background: Option<&(String, String, Arc<BackgroundCommands>)>,
 ) -> Result<JsonDocument, BtccError> {
     let background = background.filter(|_| !butler_models::models::sealed::is_enabled());
-    let Some((session, jobs)) = background else {
+    let Some((session, agent, jobs)) = background else {
         return encoded(&json!({"status":"not_dispatched","reason":"background_unavailable"}));
     };
     input.background = true;
@@ -71,7 +71,7 @@ pub(super) async fn start(
     let command = input.command.clone();
     let started = jobs
         .start(
-            session,
+            (session, agent),
             &command,
             port,
             owner.commands.start_background(input),

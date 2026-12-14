@@ -62,6 +62,8 @@ pub(super) async fn run(
         ))
     };
     crate::host::guided::tools::close_owner(&this.app_endpoint, &this.data_root, &session_id).await;
+    let jobs = this.app_endpoint.background_commands();
+    jobs.stop_agent(&session_id).await;
     result
 }
 

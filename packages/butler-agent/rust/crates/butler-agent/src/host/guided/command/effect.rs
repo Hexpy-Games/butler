@@ -141,7 +141,7 @@ struct CommandEffectAdapter {
     /// Outside Full Access and without `sandbox: "none"`: secrets stay
     /// unreadable to the command on hosts that can deny them.
     deny_secret_reads: bool,
-    background: Option<(String, Arc<BackgroundCommands>)>,
+    background: Option<(String, String, Arc<BackgroundCommands>)>,
 }
 
 impl EffectAdapter for CommandEffectAdapter {

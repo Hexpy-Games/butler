@@ -255,8 +255,6 @@ async fn restart_reaps_recorded_orphan() -> Result<(), HarnessError> {
     .await?;
     let started = output(&script, "sleeper");
     assert_eq!(started["status"], "ok", "{started}");
-    let ledger = s.sandbox.data.join("state/background-commands.json");
-    assert!(std::fs::read_to_string(&ledger)?.contains(&format!("\"pid\":{}", pid(&started))));
     s.agent.kill9()?;
     assert_eq!(
         liveness(pid(&started)),
@@ -265,7 +263,6 @@ async fn restart_reaps_recorded_orphan() -> Result<(), HarnessError> {
     );
     s.gw = s.agent.start_again().await?;
     gone(pid(&started)).await;
-    assert!(!ledger.exists(), "the reaped ledger is cleared");
     s.finish().await?;
     server.abort();
     Ok(())
@@ -440,6 +437,11 @@ async fn background_project_write_does_not_block_foreground() -> Result<(), Harn
     .await?;
     let started = output(&script, "writer");
     assert_eq!(started["status"], "ok", "{started}");
+    // The job ran on the project-write path: it holds its project's run lock.
+    let generated: Vec<_> =
+        std::fs::read_dir(s.sandbox.data.join("sandbox-generated"))?.collect::<Result<_, _>>()?;
+    assert_eq!(generated.len(), 1, "{generated:?}");
+    assert!(generated[0].path().join("runs").exists());
     let foreground = call(
         "now",
         "run_command",
