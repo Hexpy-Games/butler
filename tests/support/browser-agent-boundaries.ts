@@ -49,7 +49,15 @@ export async function browserBoundaryChecks(app: App, tab: string, evidence: str
   writeFileSync(join(evidence,'changed-addons-receipt.json'),JSON.stringify(addons,null,2));
   const oopif=process.env.BUTLER_BROWSER_OOPIF_URL;
   if(oopif) await checkOopif(app,tab,oopif,evidence,sessionId);
-  const receipt=await app.main<any>(`(async()=>{const browser=${subject},tab=browser.tabs.get(${id});const o=await browser.execute({op:'tab.observe',session:${JSON.stringify(sessionId)},tab:${id},args:{}});const ref=o.nodes.find(n=>n.name==='Confirm').ref;const args={observation:o.obs,steps:[{action:'click',ref},{action:'click',ref}]};const prepared=await browser.execute({op:'tab.prepare',session:${JSON.stringify(sessionId)},tab:${id},args});const contents=tab.view.webContents,send=contents.sendInputEvent;contents.sendInputEvent=function(input){send.call(this,input);if(input.type==='mouseUp'){this.sendInputEvent=send;browser.move({tabId:tab.id,toGroupId:'mine',index:0})}};try{return await browser.execute({op:'tab.act',session:${JSON.stringify(sessionId)},tab:${id},args:{...args,prepared_steps:prepared.steps}})}finally{contents.sendInputEvent=send;browser.move({tabId:tab.id,toGroupId:${JSON.stringify(`conversation:${sessionId}`)},index:0})}})()`);
+  const receipt=await app.main<any>(`(async()=>{const browser=${subject},tab=browser.tabs.get(${id});const o=await browser.execute({op:'tab.observe',session:${JSON.stringify(sessionId)},tab:${id},args:{}});const ref=o.nodes.find(n=>n.name==='Confirm').ref;const args={observation:o.obs,steps:[{action:'click',ref},{action:'click',ref}]};const prepared=await browser.execute({op:'tab.prepare',session:${JSON.stringify(sessionId)},tab:${id},args});const contents=tab.view.webContents,send=contents.debugger.sendCommand;contents.debugger.sendCommand=async function(...command){
+    const [method,params]=command;
+    const result=await send.apply(this,command);
+    if(method==='Input.dispatchMouseEvent' && params.type==='mouseReleased'){
+      contents.debugger.sendCommand=send;
+      browser.move({tabId:tab.id,toGroupId:'mine',index:0});
+    }
+    return result;
+  };try{return await browser.execute({op:'tab.act',session:${JSON.stringify(sessionId)},tab:${id},args:{...args,prepared_steps:prepared.steps}})}finally{contents.debugger.sendCommand=send;browser.move({tabId:tab.id,toGroupId:${JSON.stringify(`conversation:${sessionId}`)},index:0})}})()`);
   assert.equal(receipt.steps[0].status,"completed");
   assert.equal(receipt.steps[1].status,"not_dispatched");
   assert.equal(receipt.steps[1].reason,"owner_changed");
