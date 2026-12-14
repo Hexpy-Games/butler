@@ -431,15 +431,15 @@ pub(super) fn project_write(
     let root = policy.project.as_deref().ok_or("missing project")?;
     let rights = AccessFs::from_all(ABI::V3) & !(AccessFs::MakeChar | AccessFs::MakeBlock);
     let deny_execute = execution_denials()?;
-    // Tier L never grants the project root: create/remove/rename rights on it would
-    // allow changing top-level protected names. Split ancestors of secrets.
-    if mounted {
-        let none = Denied::new(BTreeSet::new(), &[], mounts);
-        let extra = policy.extra.iter().map(PathBuf::as_path);
-        for root in std::iter::once(root).chain(extra.filter(|path| *path != root)) {
-            grant_complement(rules, root, &none, &deny_execute, rights)?;
-        }
-    } else {
+    let none = Denied::new(BTreeSet::new(), &[], mounts);
+    // Tier L: write-only rights on write roots; reads stay as the read rules say.
+    let withheld = AccessFs::from_read(ABI::V3) | AccessFs::Refer;
+    let granted = if mounted { rights } else { rights & !withheld };
+    let extra = policy.extra.iter().map(PathBuf::as_path);
+    for root in std::iter::once(root).chain(extra.filter(|path| *path != root)) {
+        grant_complement(rules, root, &none, &deny_execute, granted)?;
+    }
+    if !mounted {
         let mut blocked = policy.write_denied.clone();
         blocked.extend(policy.credentials.iter().cloned());
         blocked.extend(project_secrets(root)?);
