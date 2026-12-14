@@ -15,7 +15,7 @@ export const backgroundCommandsSnapshot = (sessionId: string) => readers.get(ses
 export const stopBackgroundCommand = (sessionId: string, jobId: string) =>
   api(`${path(sessionId)}/${encodeURIComponent(jobId)}/stop`, { method: "POST", body: "{}" });
 export const viewBackgroundCommand = (sessionId: string, jobId: string) =>
-  api<{ url: string }>(`${path(sessionId)}/${encodeURIComponent(jobId)}/view`, { method: "POST", body: "{}" });
+  api<{ id: string; url: string }>(`${path(sessionId)}/${encodeURIComponent(jobId)}/view`, { method: "POST", body: "{}" });
 
 /** One demand-driven reader per session, refreshed by the App's existing event stream. */
 export function observeBackgroundCommands(sessionId: string, listener: () => void): () => void {

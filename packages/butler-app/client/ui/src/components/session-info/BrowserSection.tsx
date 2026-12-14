@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { appCopy, useAppLocale } from "@/app/copy.ts";
-import { ButtonContainer, DisclosureRow, Globe2, IconButton, KeyValueRow, LiveTabList, Square, Stack, Typo, type AsideLayout } from "@/butler-ds";
+import { ButtonContainer, DisclosureRow, Globe2, IconButton, KeyValueRow, LiveTabList, Square, Stack, Typo, X, type AsideLayout } from "@/butler-ds";
 import { useButlerStore } from "@/app/store.ts";
 import { refreshBackgroundCommands, stopBackgroundCommand, viewBackgroundCommand, type BackgroundCommand } from "@/app/backgroundCommands.ts";
 import { notifyStatus } from "@/app/notifications.ts";
@@ -35,11 +35,11 @@ export function BrowserSection({ layout, session, tabs }: { layout: AsideLayout;
   </SessionSection>;
 }
 
-/** One row per background command of this conversation; a running one can stop, and one with a port opens in the viewer. */
+/** One row per background command of this conversation; a running one can stop, one with a port opens in the viewer, and an exited one can be removed. */
 export function RunningCommandsSection({ layout, session, commands }: { layout: AsideLayout; session: string; commands: readonly BackgroundCommand[] }) {
   useAppLocale();
   return <SessionSection id="commands" layout={layout} title={appCopy.sessionInfo.commands} count={commands.filter(job => job.running).length}>
-    <Stack gap="none">{commands.map(job => <RunningCommandRow key={job.id} session={session} job={job} />)}</Stack>
+    <Stack gap="xs">{commands.map(job => <RunningCommandRow key={job.id} session={session} job={job} />)}</Stack>
   </SessionSection>;
 }
 
@@ -54,21 +54,24 @@ function RunningCommandRow({ session, job }: { session: string; job: BackgroundC
     void stopBackgroundCommand(session, job.id).catch(() => notifyStatus(c.commandStopFailed, { tone: "error" }))
       .finally(() => { setBusy(false); refreshBackgroundCommands(session); });
   };
-  // The viewer route names the mount: /previews/<viewer id>/view.
-  const view = () => void viewBackgroundCommand(session, job.id).then(({ url }) => openArtifact({
-    id: url.split("/")[2] ?? "", session_id: session, kind: "web", title: job.command, url, created_at: job.created_at, open_action: "route",
+  const view = () => void viewBackgroundCommand(session, job.id).then(({ id, url }) => openArtifact({
+    id, session_id: session, kind: "web", title: job.command, url, created_at: job.created_at, open_action: "route",
   }, session)).catch(() => notifyStatus(c.commandOpenFailed, { tone: "error" }));
   return <Stack align="row" cross="start" gap="sm" data-test-class="running-command-row" data-command-state={job.running ? "running" : "exited"}>
     <Stack.Item grow minWidth="0">
-      <DisclosureRow surface="plain" title={job.command} description={job.cwd} open={open} onToggle={() => setOpen(value => !value)}>
+      <DisclosureRow surface="plain" title={job.command} open={open} onToggle={() => setOpen(value => !value)}
+        description={<Typo.Caption as="span" truncate literal>{job.cwd}</Typo.Caption>}>
         <KeyValueRow label={c.commandStatus} value={state} valueTextSize="caption" />
         {job.port !== null && <KeyValueRow label={c.commandPort} value={String(job.port)} valueTextSize="caption" />}
       </DisclosureRow>
     </Stack.Item>
-    {/* The SubtaskMark pattern: an action while the job runs, its state in words once it exited. */}
-    {job.running ? <ButtonContainer size="icon-sm" wrap={false}>
-      {job.port !== null && <IconButton label={c.commandOpen} data-test-class="running-command-open" onClick={view}><Globe2 size="sm" /></IconButton>}
-      <IconButton label={c.commandStop} data-test-class="running-command-stop" disabled={busy} onClick={stop}><Square size="sm" /></IconButton>
-    </ButtonContainer> : <Typo.Caption tone="tertiary" wrap="nowrap" data-test-class="running-command-state">{state}</Typo.Caption>}
+    {/* The SubtaskMark pattern: actions while the job runs; once it exited, its state in words and a remove. */}
+    {!job.running && <Typo.Caption tone="tertiary" wrap="nowrap" alignWith="control" shrink={false} data-test-class="running-command-state">{state}</Typo.Caption>}
+    <ButtonContainer size="icon-sm" wrap={false} shrink={false}>
+      {job.running && job.port !== null && <IconButton label={c.commandOpen} data-test-class="running-command-open" onClick={view}><Globe2 size="sm" /></IconButton>}
+      {job.running
+        ? <IconButton label={c.commandStop} data-test-class="running-command-stop" disabled={busy} onClick={stop}><Square size="sm" /></IconButton>
+        : <IconButton label={c.commandRemove} data-test-class="running-command-remove" disabled={busy} onClick={stop}><X size="sm" /></IconButton>}
+    </ButtonContainer>
   </Stack>;
 }

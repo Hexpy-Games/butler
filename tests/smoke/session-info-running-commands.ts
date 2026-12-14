@@ -1,4 +1,4 @@
-/** Stub run_command background → session info shows the job's row → stop removes it and ends the server. */
+/** Stub run_command background ×2 → session info shows a running row (with port) and an exited row → stop and remove clear them. */
 import { captureCells, smokeCapture } from "../support/smoke-capture.ts";
 import { strict as assert } from "node:assert";
 import { mkdirSync } from "node:fs";
@@ -15,14 +15,17 @@ mkdirSync(shots, { recursive: true });
 const ask = "Start the local server";
 const port = await freePort();
 const command = `python3 -m http.server ${port} --bind 127.0.0.1`;
-let started = false;
+const failing = "python3 -c 'raise SystemExit(1)'";
 const server = await createNativeAppServer({
   uiRoot: resolve(process.env.BUTLER_SMOKE_UI_ROOT ?? "packages/butler-app/client/ui/dist"),
   stubReply: request => request.stream ? "Started." : "{}",
   stubToolCall: request => {
-    if (started || !request.stream || !JSON.stringify(request.messages).includes(ask)) return null;
-    started = true;
-    return { name: "run_command", arguments: { command, state_effect: "read_only", background: true, port, summary: "Start the server" } };
+    // The turn's rounds: the server, then the exiting check, then the reply.
+    const results = (request.messages as { role?: string }[]).filter(message => message.role === "tool").length;
+    if (results >= 2 || !request.stream || !JSON.stringify(request.messages).includes(ask)) return null;
+    return results === 0
+      ? { name: "run_command", arguments: { command, state_effect: "read_only", background: true, port, summary: "Start the server" } }
+      : { name: "run_command", arguments: { command: failing, state_effect: "read_only", background: true, summary: "Start the check" } };
   },
 });
 const browser = await launchSmokeBrowser().catch(async error => { await server.stop(); throw error; });
@@ -44,13 +47,24 @@ try {
   await page.locator('[data-test-class="session-info-toggle"]').click();
   const aside = page.getByRole("complementary", { name: "세션 정보", exact: true });
   const rows = aside.locator('[data-test-class="running-command-row"]');
-  await rows.first().waitFor();
-  assert.equal(await rows.count(), 1);
-  assert.equal(await rows.first().getAttribute("data-command-state"), "running");
-  await rows.first().getByText(command, { exact: true }).waitFor();
-  if (smokeCapture) await aside.screenshot({ path: join(shots, `running-commands-${theme}.png`), animations: "disabled" });
+  const running = rows.and(aside.locator('[data-command-state="running"]'));
+  const exited = rows.and(aside.locator('[data-command-state="exited"]'));
+  await waitBrowser(async () => await running.count() === 1 && await exited.count() === 1, "one running and one exited row");
+  await running.getByText(command, { exact: true }).waitFor();
+  const section = aside.locator('[data-session-section="commands"]');
+  const capture = async (state: string) => {
+    if (!smokeCapture) return;
+    await page.mouse.move(0, 0);
+    await aside.screenshot({ path: join(shots, `running-commands-${state}-${theme}.png`), animations: "disabled" });
+    await section.screenshot({ path: join(shots, `running-commands-${state}-${theme}-crop.png`), animations: "disabled" });
+  };
+  await capture("collapsed");
+  for (const row of [running, exited]) await row.getByRole("button", { expanded: false }).click();
+  await capture("expanded");
 
-  await rows.first().locator('[data-test-class="running-command-stop"]').click();
-  await waitBrowser(async () => await rows.count() === 0, "stop removes the row");
+  await running.locator('[data-test-class="running-command-stop"]').click();
+  await waitBrowser(async () => await running.count() === 0, "stop removes the running row");
   await waitBrowser(async () => !await listening(), "stop ends the server");
+  await exited.locator('[data-test-class="running-command-remove"]').click();
+  await waitBrowser(async () => await rows.count() === 0, "remove clears the exited row");
 } finally { await browser.close(); await server.stop(); }
