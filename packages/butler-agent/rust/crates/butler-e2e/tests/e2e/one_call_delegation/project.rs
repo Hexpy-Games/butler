@@ -29,8 +29,7 @@ async fn superseded_interrupted_turn_and_unowned_work_settle() -> Result<(), Har
 }
 
 #[tokio::test]
-async fn project_result_is_delivered_when_ledger_settlement_is_refused() -> Result<(), HarnessError>
-{
+async fn project_result_with_long_report_settles_and_is_delivered() -> Result<(), HarnessError> {
     butler_e2e::gate!();
     project_flow(Flow::LongReport).await
 }
@@ -182,9 +181,6 @@ async fn project_flow(flow: Flow) -> Result<(), HarnessError> {
             before,
             "Ledger receipts grew after delivery"
         );
-        s.finish().await?;
-        server.abort();
-        return Ok(());
     }
     verify_public_records(&s, &project, &active).await?;
     verify_project(&s, &script, &project, &turn, expected_counts)?;

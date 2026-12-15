@@ -77,7 +77,9 @@ fn settlement_input(
         "cancelled" | "abandoned" => DispositionStatus::Open,
         _ => DispositionStatus::Blocked,
     };
-    let summary = result["summary"].as_str().unwrap_or_default().to_owned();
+    let summary =
+        crate::btcc::storage::ledger_summary(result["summary"].as_str().unwrap_or_default())
+            .to_owned();
     let evidence = serde_json::from_value(result["acceptance_evidence"].clone())
         .map_err(|e| BtccError::relayed("delegated_result_invalid", e.to_string()))?;
     let project_ref = match &work.scope {
