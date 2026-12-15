@@ -2,6 +2,7 @@
 use super::*;
 use crate::steward_presentation::stub::{call, child_lane, message, wire_items, work_id};
 use axum::{Json, Router, extract::State, response::IntoResponse, routing::post};
+use std::fmt::Write as _;
 use std::sync::{
     Arc, Mutex,
     atomic::{AtomicBool, Ordering},
@@ -11,6 +12,72 @@ use tokio::sync::Semaphore;
 pub(super) const REQUEST: &str = "Delegate verifying and updating the workspace evidence.";
 pub(super) const FOLLOWUP: &str = "Delegate verifying the workspace evidence again.";
 pub(super) const ANSWER: &str = "Workspace evidence verified.";
+
+pub(super) fn long_report() -> String {
+    let regions = ["서울", "부산", "대구", "광주", "대전"];
+    let programs = [
+        (
+            "초기 창업 사업화",
+            "창업 3년 이내 기업",
+            "시제품 제작과 초기 고객 검증 비용",
+            "2~3월",
+        ),
+        (
+            "온라인 판로 개척",
+            "온라인 판매를 준비하는 소상공인",
+            "상품 촬영과 상세 페이지 제작 비용",
+            "3~4월",
+        ),
+        (
+            "스마트 공정 도입",
+            "생산 공정 개선이 필요한 중소 제조기업",
+            "공정 진단과 자동화 장비 도입 비용",
+            "4~5월",
+        ),
+        (
+            "수출 시장 진출",
+            "첫 해외 거래를 준비하는 중소기업",
+            "해외 전시회 참가와 수출 상담 비용",
+            "5~6월",
+        ),
+        (
+            "사회적기업 성장",
+            "지역문제 해결 사업을 운영하는 사회적기업",
+            "사업 모델 개선과 전문가 자문 비용",
+            "6~7월",
+        ),
+        (
+            "친환경 설비 전환",
+            "에너지 사용량을 줄이려는 중소기업",
+            "에너지 진단과 고효율 설비 교체 비용",
+            "7~8월",
+        ),
+        (
+            "청년 인재 채용",
+            "지역 청년을 신규 채용하는 중소기업",
+            "직무 교육과 현장 적응 프로그램 비용",
+            "8~9월",
+        ),
+        (
+            "지식재산권 확보",
+            "상표나 특허 출원을 준비하는 창업기업",
+            "선행기술 조사와 국내 출원 비용",
+            "9~10월",
+        ),
+    ];
+    let mut report = String::from("지역별 기업 지원사업 조사 보고서\n");
+    for (region_index, region) in regions.iter().enumerate() {
+        for (program_index, (title, target, support, period)) in programs.iter().enumerate() {
+            let number = region_index * programs.len() + program_index + 1;
+            writeln!(
+                report,
+                "{number}. {region} {title} 지원사업 | 기관: {region} 지역기업지원센터 | 대상: {region}에 사업장을 둔 {target} | 지원 내용: {support}의 일부를 지원하며 선정 후 증빙 서류로 정산 | 신청 시기: {period} 공고 기간 중 온라인 접수"
+            )
+            .unwrap();
+        }
+    }
+    report
+}
 
 pub(super) struct Script {
     pub requests: Mutex<Vec<Value>>,
@@ -25,6 +92,7 @@ pub(super) struct Script {
     pub parent_work: Mutex<String>,
     pub epic: Mutex<Option<String>>,
     pub blocked: AtomicBool,
+    pub long_report: AtomicBool,
 }
 
 pub(super) async fn start()
@@ -44,6 +112,7 @@ pub(super) async fn start()
         parent_work: Mutex::default(),
         epic: Mutex::default(),
         blocked: AtomicBool::new(false),
+        long_report: AtomicBool::new(false),
     });
     let router = Router::new()
         .route("/v1/responses", post(reply))
@@ -74,6 +143,7 @@ async fn reply(State(script): State<Arc<Script>>, Json(body): Json<Value>) -> im
             &body,
             &script.workspace.lock().unwrap(),
             script.blocked.load(Ordering::SeqCst),
+            script.long_report.load(Ordering::SeqCst),
         )
     } else if request == REQUEST && script.legacy_plan.load(Ordering::SeqCst) {
         legacy_parent_item(step)
@@ -112,7 +182,13 @@ async fn reply(State(script): State<Arc<Script>>, Json(body): Json<Value>) -> im
     ([("content-type", "text/event-stream")], wire_items(&[item]))
 }
 
-fn child_item(step: usize, body: &Value, workspace: &std::path::Path, blocked: bool) -> Value {
+fn child_item(
+    step: usize,
+    body: &Value,
+    workspace: &std::path::Path,
+    blocked: bool,
+    use_long_report: bool,
+) -> Value {
     let path = |name: &str| workspace.join(name).to_string_lossy().into_owned();
     let plan = || {
         json!({"objective":"Verify workspace evidence","execution_mode":"direct",
@@ -161,6 +237,7 @@ fn child_item(step: usize, body: &Value, workspace: &std::path::Path, blocked: b
             "disposition":if blocked {"blocked"} else {"completed"},"summary":ANSWER,"next_condition":if blocked {Some("Owner input is needed")} else {None},"action_updates":[{"action_key":"verify","status":if blocked {"blocked"} else {"done"}}],
             "remaining_actions":[],"followups":[]}),
         ),
+        _ if use_long_report => message(&long_report()),
         _ => message(ANSWER),
     }
 }
