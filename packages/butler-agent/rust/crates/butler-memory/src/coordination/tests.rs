@@ -1,8 +1,9 @@
 use parking_lot::Mutex;
 use std::collections::HashMap;
+use std::panic::{AssertUnwindSafe, catch_unwind, resume_unwind};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 
 use super::*;
 
@@ -89,6 +90,7 @@ impl Drop for Fixture {
 fn exclusive_gate_fences_and_guard_drop_order() {
     real_exclusive_gate_preserves_fence_and_release_projection();
     drop_rolls_back_and_old_guard_does_not_remove_successor_registration();
+    local_inspection_never_refuses_a_local_acquire();
 }
 
 fn real_exclusive_gate_preserves_fence_and_release_projection() {
@@ -241,6 +243,40 @@ fn drop_rolls_back_and_old_guard_does_not_remove_successor_registration() {
         .unwrap()
         .release(false)
         .unwrap();
+}
+
+fn local_inspection_never_refuses_a_local_acquire() {
+    let fixture = Fixture::new("local-inspection");
+    let coordinator = CognitionWriteCoordinator::new(Arc::new(Host::new(101, "host-a"))).unwrap();
+    let lock = &fixture.lock;
+    let lease = coordinator
+        .try_acquire(&CognitionWriteAcquire::immediate(lock.clone(), "bind"))
+        .unwrap()
+        .unwrap();
+    lease.release(true).unwrap();
+
+    let stop = AtomicBool::new(false);
+    std::thread::scope(|scope| {
+        scope.spawn(|| {
+            while !stop.load(Ordering::Relaxed) {
+                coordinator.inspect(&fixture.lock).unwrap();
+            }
+        });
+        // Stop the inspector before the scope joins it, even if the writer panics.
+        let result = catch_unwind(AssertUnwindSafe(|| {
+            for _ in 0..2_000 {
+                let lease = coordinator
+                    .try_acquire(&CognitionWriteAcquire::immediate(lock.clone(), "reset"))
+                    .unwrap()
+                    .expect("an in-process inspection refused the writer");
+                lease.release(true).unwrap();
+            }
+        }));
+        stop.store(true, Ordering::Relaxed);
+        if let Err(panic) = result {
+            resume_unwind(panic);
+        }
+    });
 }
 
 #[test]
