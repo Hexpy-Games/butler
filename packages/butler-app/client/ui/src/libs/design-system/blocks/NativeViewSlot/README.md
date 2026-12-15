@@ -27,7 +27,7 @@ Bounds sync, occlusion and viewport scaling are layout concerns. They belong to 
 </NativeViewSlot>
 ```
 
-The slot fills its parent (`width/height: 100%`, `flex: 1 1 0%`), so give it a sized parent such as a filling `Stack`. Overlays render immediately and the native view sits above them until the App hides it. Keep a recent still per tab (capture on load and before covering) so the swap has no blank frame.
+The slot fills its parent (`width/height: 100%`, `flex: 1 1 0%`), so give it a sized parent such as a filling `Stack`. Overlays render immediately and the native view sits above them until the App hides it. Capture a still before covering and pass it only once decoded; `stillShown` settles on its paint.
 
 ## Who can use this component
 The Browser area container.

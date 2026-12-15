@@ -4,16 +4,8 @@ import { browserCall, connectBrowser, type BrowserTab } from "./browserBridge";
 /** Keep the still painted before detaching the native page for an App overlay. */
 export function useBrowserPage(tab?: BrowserTab) {
   const generation = useRef(0);
+  const pending = useRef(0);
   const [still, setStill] = useState<{ id: string; src: string }>();
-  useEffect(() => {
-    let current = true;
-    if (tab?.status === "idle" && tab.url) {
-      void browserCall("still", { id: tab.id }).then((src) => {
-        if (current && typeof src === "string") setStill({ id: tab.id, src });
-      });
-    }
-    return () => { current = false; };
-  }, [tab?.id, tab?.status, tab?.url]);
   useEffect(() => {
     connectBrowser();
     void browserCall("open");
@@ -21,8 +13,11 @@ export function useBrowserPage(tab?: BrowserTab) {
   }, []);
   const covered = async (value: boolean, stillShown?: () => Promise<void>) => {
     const revision = ++generation.current;
+    pending.current = value ? revision : 0;
     if (!tab) return;
     if (value) {
+      // Only this covering's decoded capture is shown, so stillShown settles on its paint.
+      setStill(undefined);
       const src = await browserCall("still", { id: tab.id });
       if (revision !== generation.current) return;
       // Decoded first, so the still is ready to paint when it mounts.
@@ -31,11 +26,18 @@ export function useBrowserPage(tab?: BrowserTab) {
         image.src = src;
         const decoded = await image.decode().then(() => true, () => false);
         if (revision !== generation.current) return;
-        setStill({ id: tab.id, src });
-        if (decoded) await stillShown?.();
+        if (decoded) { setStill({ id: tab.id, src }); await stillShown?.(); }
       }
     }
-    if (revision === generation.current) await browserCall("covered", { id: tab.id, value });
+    if (revision !== generation.current) return;
+    pending.current = 0;
+    await browserCall("covered", { id: tab.id, value });
   };
-  return { stillSrc: still?.id === tab?.id ? still?.src : undefined, covered };
+  // A native view cannot follow a moving slot: if the slot moves before the still is up, the view leaves the screen first.
+  const bounds = (value: unknown) => {
+    if (!tab) return;
+    if (pending.current === generation.current && pending.current) { pending.current = 0; void browserCall("covered", { id: tab.id, value: true }); }
+    void browserCall("bounds", { id: tab.id, value });
+  };
+  return { stillSrc: still?.id === tab?.id ? still?.src : undefined, covered, bounds };
 }
