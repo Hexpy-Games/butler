@@ -228,16 +228,7 @@ async fn fragmented_compaction_releases_write_lease_and_cancels_on_shutdown()
     s.gw = s.agent.start_again().await?;
     let loaded = batch::reply_after_load(&s, ASK)?;
     let (recalled, ()) = tokio::try_join!(batch::recall(&s, "general", ASK), loaded)?;
-    // Forget fences the old instruction immediately. Its physical vector is
-    // retained until optimize prunes it, so recall reports that stale owner.
-    assert_eq!(
-        recalled["output"]["coverage"]["vectors"]["state"], "partial",
-        "{recalled}"
-    );
-    assert_eq!(
-        recalled["output"]["coverage"]["vectors"]["codes"],
-        json!(["vector_current_rows_missing"])
-    );
+    // Forget fences the old instruction immediately; recall keeps its vector lane.
     assert!(
         recalled["output"]["results"]
             .as_array()
@@ -259,6 +250,7 @@ async fn fragmented_compaction_releases_write_lease_and_cancels_on_shutdown()
         .trim()
         .parse()
         .unwrap();
+    crate::memory_fixture::settle(&s.sandbox.data).await?;
     let after = inspect("inspect", &s.sandbox.data).await?;
     let written_since = after["version"].as_u64().unwrap() - pruned_at;
     assert!(
@@ -269,8 +261,17 @@ async fn fragmented_compaction_releases_write_lease_and_cancels_on_shutdown()
         after["full_fragment_ids"], seeded["full_fragment_ids"],
         "compaction rewrote a full fragment"
     );
+    let retired = retired_keys(&s.sandbox.data)?;
     for (key, row) in before["rows"].as_object().unwrap() {
-        assert_eq!(&after["rows"][key], row, "compaction lost or changed {key}");
+        match after["rows"].get(key) {
+            Some(kept) => assert_eq!(kept, row, "compaction changed {key}"),
+            None => assert!(retired.iter().any(|(k, _)| k == key), "compaction lost {key}"),
+        }
+    }
+    let episodes: Vec<_> = retired.iter().filter(|(_, kind)| kind == "episode").collect();
+    assert!(!episodes.is_empty(), "the forgotten instruction had no vector row");
+    for (key, _) in episodes {
+        assert!(after["rows"].get(key).is_none(), "forgotten vector row {key} was retained");
     }
     assert_rows_and_latest(&s.sandbox.data, &after)?;
     assert_instructions(&s, &saved, &latest).await?;
@@ -388,12 +389,29 @@ async fn wait_logged(s: &Scenario, marker: &str) -> Result<String, HarnessError>
     .unwrap_or_else(|_| panic!("restart must log {marker}"))
 }
 
+fn retired_keys(data: &Path) -> Result<Vec<(String, String)>, HarnessError> {
+    let graph = rusqlite::Connection::open_with_flags(
+        memory_stubs::graph_path(data)?,
+        rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY,
+    )?;
+    let mut query = graph.prepare(
+        "SELECT k.value, u.record_kind FROM memory_vector_units u
+         JOIN memory_projection_jobs j USING(job_id)
+         JOIN memory_chunks c ON c.memory_chunk_id=j.episode_id,
+         json_each(u.receipt_json,'$.vector_keys') k
+         WHERE u.state='complete' AND c.status='forgotten'",
+    )?;
+    Ok(query
+        .query_map([], |row| Ok((row.get(0)?, row.get(1)?)))?
+        .collect::<Result<Vec<_>, _>>()?)
+}
+
 fn assert_rows_and_latest(data: &Path, after: &Value) -> Result<(), HarnessError> {
     let graph = rusqlite::Connection::open_with_flags(
         memory_stubs::graph_path(data)?,
         rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY,
     )?;
-    let mut query = graph.prepare("SELECT json_extract(receipt_json,'$.vector_keys[0]'), owner_id, owner_revision, j.revision, projection_text FROM memory_vector_units u JOIN memory_projection_jobs j USING(job_id) WHERE u.state='complete' ORDER BY unit_id")?;
+    let mut query = graph.prepare("SELECT json_extract(receipt_json,'$.vector_keys[0]'), owner_id, owner_revision, j.revision, projection_text FROM memory_vector_units u JOIN memory_projection_jobs j USING(job_id) JOIN memory_chunks c ON c.memory_chunk_id=j.episode_id AND c.current_revision=j.revision WHERE u.state='complete' ORDER BY unit_id")?;
     let rows = query
         .query_map([], |row| {
             Ok((
