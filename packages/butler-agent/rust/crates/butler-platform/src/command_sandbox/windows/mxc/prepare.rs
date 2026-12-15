@@ -259,10 +259,10 @@ fn normalize_host_roots(
         "RUSTUP_HOME",
     ] {
         if let Some(value) = env.get(key).filter(|s| !s.is_empty()).cloned() {
-            env.insert(
-                key.into(),
-                physical_for(Path::new(&value), key)?.as_str().into(),
-            );
+            physical_for(Path::new(&value), key)?;
+            // Commands see these values; keep the real spelling. Comparisons normalize through WinPath.
+            let real = crate::secure_fs::canonicalize(Path::new(&value))?;
+            env.insert(key.into(), real.to_str().ok_or("non_unicode_path")?.into());
         }
     }
     Ok((env, data))

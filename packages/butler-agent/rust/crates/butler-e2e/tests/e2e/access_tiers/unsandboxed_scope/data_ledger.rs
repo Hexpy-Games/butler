@@ -81,7 +81,7 @@ async fn data_ledger(access: Access) -> Result<(), HarnessError> {
     let record = ledger.join("p").join("record.json");
     std::fs::create_dir_all(record.parent().unwrap())?;
     std::fs::write(&record, RECORD)?;
-    butler_platform::secure_fs::symlink(&ledger, &home.join("ledger-link"))?;
+    butler_platform::secure_fs::fixture_links::directory_alias(&ledger, &home.join("ledger-link"))?;
 
     for (name, command) in writes(data, home) {
         let body = run(

@@ -430,8 +430,19 @@ async fn guarded_commands(
     }
     if s.gw.settings().await?["command_sandbox_reads"] == true {
         let prompt = "Search project keys.";
-        script.rounds.lock().unwrap().insert(prompt.into(), vec![call("grep-command", "run_command",
-            &json!({"command":"grep -r KEY .","summary":"Search keys","state_effect":"read_only"}))]);
+        let search = if butler_platform::command_sandbox::POSIX_SHELL {
+            "grep -r KEY ."
+        } else {
+            "findstr /s /c:KEY *"
+        };
+        script.rounds.lock().unwrap().insert(
+            prompt.into(),
+            vec![call(
+                "grep-command",
+                "run_command",
+                &json!({"command":search,"summary":"Search keys","state_effect":"read_only"}),
+            )],
+        );
         let id = s.gw.say_turn(chat, prompt).await?;
         delivered(s, chat, &id).await?;
         assert_counts(s, &id, 0, 0)?;

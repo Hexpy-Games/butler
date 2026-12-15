@@ -108,6 +108,7 @@ fn current(
     wait_background: bool,
 ) -> io::Result<std::sync::MutexGuard<'_, State>> {
     let mut state = lock(ledger)?;
+    let rebuild = state.stale.is_some() || state.verified_at.is_none();
     // Previous measured scan rate times its file count, with scheduling headroom.
     // The first scan has no count yet; project-open prewarming uses the bounded cap.
     let budget = state.scan_rate.map_or(MAX_WAIT, |rate| {
@@ -127,7 +128,16 @@ fn current(
     if needs && !state.verifying {
         start_verify(ledger, &mut state)?;
     }
+    // A rebuild has no inventory to admit against until it completes: wait for its completion, not
+    // a clock estimate. Only an aged re-verify of a current inventory defers.
     while (needs || wait_background) && state.verifying {
+        if rebuild {
+            state = ledger
+                .completed
+                .wait(state)
+                .map_err(|_| io::Error::other("ledger wait poisoned"))?;
+            continue;
+        }
         let remaining = deadline.saturating_duration_since(Instant::now());
         if remaining.is_zero() {
             return Err(pending());
@@ -150,6 +160,14 @@ fn current(
     }
     Ok(state)
 }
+/// Wakes every admission waiting on a verify, however the verify thread exits
+/// (commit, poisoned lock or panic); a woken waiter then sees the result or the poison.
+struct NotifyOnExit(Arc<Ledger>);
+impl Drop for NotifyOnExit {
+    fn drop(&mut self) {
+        self.0.completed.notify_all();
+    }
+}
 fn start_verify(ledger: &Arc<Ledger>, state: &mut State) -> io::Result<()> {
     let rebuilding = state.verified_at.is_none() || state.stale.is_some();
     if state.stale.is_some() {
@@ -165,6 +183,7 @@ fn start_verify(ledger: &Arc<Ledger>, state: &mut State) -> io::Result<()> {
     let spawned = std::thread::Builder::new()
         .name("project ledger verify".into())
         .spawn(move || {
+            let _notify = NotifyOnExit(Arc::clone(&ledger));
             let _phase = super::timing::Phase::start(if rebuilding {
                 "ledger_build"
             } else {
@@ -198,7 +217,6 @@ fn start_verify(ledger: &Arc<Ledger>, state: &mut State) -> io::Result<()> {
                 });
                 state.stale = result.err().map(|e| e.to_string());
                 state.verifying = false;
-                ledger.completed.notify_all();
             }
         });
     if let Err(error) = spawned {

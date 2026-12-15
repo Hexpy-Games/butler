@@ -51,7 +51,10 @@ pub(super) async fn setup(
     let chat = crate::project_workspace::stub::bind_project(&mut s, &folder).await?;
     let project = folder.join("작업 Project");
     std::fs::create_dir_all(&project)?;
-    butler_platform::secure_fs::symlink(&s.sandbox.home.join("Documents"), &project.join("d"))?;
+    butler_platform::secure_fs::fixture_links::directory_alias(
+        &s.sandbox.home.join("Documents"),
+        &project.join("d"),
+    )?;
     Ok((s, chat, script, server))
 }
 
