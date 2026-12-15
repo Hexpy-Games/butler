@@ -123,10 +123,13 @@ pub(super) fn invocation(
         project_write_shell(input, cwd, &environment, secrets)
     } else if input.access == GuidedAccess::ContainedObservation {
         let workspace = input.workspace_root.as_path();
-        // A workspace inside Butler's data (a chat folder) may be the primary root, never an extra one.
-        let include_workspace = command_sandbox::contained_root(workspace, &environment)
-            && (butler_platform::secure_fs::path_is_within(cwd, workspace)
-                || !butler_platform::secure_fs::path_is_within(workspace, &input.butler_data));
+        // A workspace the host cannot grant as an extra root (on Windows, a chat folder inside
+        // Butler's data) is a root only when the command runs in it.
+        let include_workspace = if butler_platform::secure_fs::path_is_within(cwd, workspace) {
+            command_sandbox::contained_root(workspace, &environment)
+        } else {
+            command_sandbox::contained_grantable(workspace, &environment)
+        };
         let mut roots: Vec<_> = include_workspace
             .then_some(workspace)
             .into_iter()
