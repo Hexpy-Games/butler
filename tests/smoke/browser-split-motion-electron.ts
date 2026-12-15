@@ -25,7 +25,7 @@ const para = "브라우저를 옆에 열어 두고 대화를 이어 갈 때 문�
 const app = await browserAgentApp(evidence, () => null, undefined, { stubReply: () => `## 검토\n\n${para}\n\n- ${para}\n\n${para}` });
 
 type PaintedFrame = { t: number; visible: number; seenVisible: number; page: number; green: number; onScreen: boolean; gap: number | null; viewX?: number; slotX?: number };
-type MotionRun = { frames: PaintedFrame[]; dom: { longest: number; frames: number; moved: number | null; end: number | null; maxDist: number; edges: number[][] } };
+type MotionRun = { frames: PaintedFrame[]; dom: { longest: number; frames: number; moved: number | null; end: number | null; finished: number | null; maxDist: number; edges: number[][] } };
 
 /** Installs the frame reader in the main process: per painted frame, how much of the page area shows the page's colour. */
 async function installFrameReader(id: string) {
@@ -68,18 +68,21 @@ async function toggleWatched(): Promise<MotionRun> {
     const edges = [], box = (s) => document.querySelector(s)?.getBoundingClientRect().right;
     const start = performance.now(), chat = () => document.querySelector('[data-slot="adaptive-shell-split-chat"]'), scroll = () => document.querySelector('[data-test-class~="conversation-scroll"]');
     const pane = () => document.querySelector('[data-slot="adaptive-shell-split-pane"]');
-    let last = start, longest = 0, frames = 0, moved = null, end = null, maxDist = 0;
+    let last = start, longest = 0, frames = 0, moved = null, end = null, finished = null, maxDist = 0, motion = [];
     const running = () => pane()?.getAnimations().some((a) => a.playState === 'running') ?? false;
+    const started = () => motion.some((a) => a.startTime !== null || a.playState === 'running' || a.playState === 'finished');
     const tick = (now) => {
       longest = Math.max(longest, now - last); last = now; frames++;
       const s = scroll(); if (s) maxDist = Math.max(maxDist, s.scrollHeight - s.scrollTop - s.clientHeight);
       edges.push([box('[data-slot="adaptive-shell-split-chat"]'), box('[data-slot="titlebar-chat-group"]')]);
-      if (moved === null && running()) moved = Math.round(now - start);
+      if (moved === null && (started() || finished !== null)) moved = Math.round(now - start);
       if (moved !== null && end === null && !running()) end = Math.round(now - start);
-      if (now - start < 800) requestAnimationFrame(tick); else resolve({ longest: Math.round(longest), frames, moved, end, maxDist: Math.round(maxDist), edges });
+      if (now - start < 800) requestAnimationFrame(tick); else resolve({ longest: Math.round(longest), frames, moved, end, finished, maxDist: Math.round(maxDist), edges });
     };
     requestAnimationFrame(tick);
     document.querySelector(${JSON.stringify(toggle)}).click();
+    motion = pane()?.getAnimations() ?? [];
+    for (const a of motion) a.finished.then(() => { const at = performance.now() - start; if (finished === null && at < 800) finished = Math.round(at); }, () => undefined);
   })`);
   return { frames: await app.main<PaintedFrame[]>("globalThis.__splitFrames.stop()"), dom };
 }
@@ -138,12 +141,12 @@ try {
     const close = await toggleWatched();
     assertNoBlank(close, `round ${round} close`);
     assertTogether(close, `round ${round} close`, restGap, rest.x);
-    assert(close.dom.moved !== null, `round ${round}: the pane moves when closing`);
+    assert(close.dom.moved !== null, `round ${round}: the pane moves when closing: ${JSON.stringify(close.dom)}`);
     await waitBrowser(() => app.page.expression(`!document.querySelector('${pane}')`), "pane closed");
     const open = await toggleWatched();
     assertNoBlank(open, `round ${round} open`);
     assertTogether(open, `round ${round} open`, restGap, rest.x);
-    assert(open.dom.moved !== null, `round ${round}: the pane moves when opening`);
+    assert(open.dom.moved !== null, `round ${round}: the pane moves when opening: ${JSON.stringify(open.dom)}`);
     await nativeAligned(app);
     assert.equal(open.dom.maxDist, 0, `round ${round}: the bottom-pinned transcript stays at the bottom`);
     const brief = (run: MotionRun) => { const { edges: _edges, ...rest } = run.dom; return { ...rest, painted: run.frames.length, gaps: [...new Set(run.frames.filter((frame) => frame.seenVisible > 24).map((frame) => frame.gap))] }; };
