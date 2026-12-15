@@ -6,8 +6,8 @@ use parking_lot::RwLock;
 use serde::Serialize;
 use tokio::sync::Mutex;
 
+use super::cli_path::cli_program;
 use super::cli_status::{AGY_ID, CommandRun, run_probe_command};
-use super::dialect::cli_binary;
 
 const LEVELS: [&str; 4] = ["low", "medium", "high", "xhigh"];
 static MODELS: RwLock<Option<Vec<AgyModel>>> = RwLock::new(None);
@@ -30,13 +30,13 @@ pub async fn refresh_agy_models() {
         let _guard = REFRESH.lock().await;
         return;
     };
-    let Some(binary) = cli_binary(AGY_ID) else {
+    let Some(program) = cli_program(AGY_ID).await else {
         return;
     };
     if let CommandRun::Exited {
         success: true,
         stdout,
-    } = run_probe_command(&binary, &["models"]).await
+    } = run_probe_command(&program, &["models"]).await
     {
         let models = parse_models(&String::from_utf8_lossy(&stdout));
         if !models.is_empty() {

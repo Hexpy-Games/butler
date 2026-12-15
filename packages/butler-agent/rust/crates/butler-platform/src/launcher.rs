@@ -5,6 +5,7 @@
 //! extension and has no execute bit to set.
 //!
 
+use std::ffi::OsStr;
 use std::fs::Metadata;
 use std::io;
 use std::path::{Path, PathBuf};
@@ -37,20 +38,21 @@ pub fn is_executable(path: &Path, metadata: &Metadata) -> bool {
 /// If `program` contains a path separator, returns it when it is a file.
 /// Otherwise searches `PATH` (trying `PATHEXT` extensions on Windows).
 pub fn find_executable(program: &str) -> Option<PathBuf> {
+    find_executable_in(program, std::env::var_os("PATH").as_deref())
+}
+
+/// [`find_executable`] over `path` (a PATH value; `None` = no PATH) instead
+/// of this process's PATH. A `program` containing a path separator is
+/// returned when it is a file, whatever `path` is.
+pub fn find_executable_in(program: &str, path: Option<&OsStr>) -> Option<PathBuf> {
     if program.is_empty() {
         return None;
     }
     if program.contains(std::path::is_separator) {
-        let path = PathBuf::from(program);
-        return path.is_file().then_some(path);
+        let candidate = PathBuf::from(program);
+        return candidate.is_file().then_some(candidate);
     }
-    let path_var = std::env::var_os("PATH")?;
-    for dir in std::env::split_paths(&path_var) {
-        if let Some(found) = sys::find_in_dir(&dir, program) {
-            return Some(found);
-        }
-    }
-    None
+    std::env::split_paths(path?).find_map(|dir| sys::find_in_dir(&dir, program))
 }
 
 /// Where this host installs system-wide programs, most specific first

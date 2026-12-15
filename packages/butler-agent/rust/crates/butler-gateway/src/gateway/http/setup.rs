@@ -180,6 +180,7 @@ async fn external_clis_route(
 ) -> Result<Response, HttpError> {
     let view = match (method, path) {
         (&Method::GET, "/setup/external-clis") => setup.external_clis().await?,
+        (&Method::POST, "/setup/external-clis/refresh") => setup.refresh_external_clis().await?,
         (&Method::POST, "/setup/external-clis/claude-subscription/login") => {
             setup.start_claude_login().await?
         }

@@ -808,6 +808,7 @@ const butlerApp = Object.freeze({
     method: "POST", body: "{}",
   }),
   getExternalClis: () => requestBridgeResult("/setup/external-clis"),
+  refreshExternalClis: () => requestBridgeResult("/setup/external-clis/refresh", { method: "POST", body: "{}" }),
   startClaudeLogin: () => requestBridgeResult("/setup/external-clis/claude-subscription/login", {
     method: "POST", body: "{}",
   }),
