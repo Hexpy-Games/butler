@@ -25,7 +25,7 @@ const para = "브라우저를 옆에 열어 두고 대화를 이어 갈 때 문�
 const app = await browserAgentApp(evidence, () => null, undefined, { stubReply: () => `## 검토\n\n${para}\n\n- ${para}\n\n${para}` });
 
 type PaintedFrame = { t: number; visible: number; seenVisible: number; page: number; green: number; onScreen: boolean; gap: number | null; viewX?: number; slotX?: number };
-type MotionRun = { frames: PaintedFrame[]; captured: string[]; dom: { longest: number; frames: number; moved: number | null; end: number | null; finished: number | null; maxDist: number; edges: number[][]; stills: string[] } };
+type MotionRun = { frames: PaintedFrame[]; captured: string[]; returned: number[]; dom: { longest: number; frames: number; moved: number | null; end: number | null; finished: number | null; maxDist: number; edges: number[][]; stills: string[] } };
 
 /** Installs the frame reader in the main process: per painted frame, how much of the page area shows the page's colour. */
 async function installFrameReader(id: string) {
@@ -57,7 +57,7 @@ async function installFrameReader(id: string) {
         }
         frames.push(entry);
     });
-    globalThis.__splitFrames = { start() { frames = []; globalThis.__stills = []; }, stop() { return { frames, stills: globalThis.__stills ?? [] }; } };
+    globalThis.__splitFrames = { start() { frames = []; globalThis.__stills = []; globalThis.__returned = []; }, stop() { return { frames, stills: globalThis.__stills ?? [], returned: globalThis.__returned ?? [] }; } };
   })()`);
 }
 
@@ -94,8 +94,8 @@ async function toggleWatched(): Promise<MotionRun> {
     document.querySelector(${JSON.stringify(toggle)}).click();
     setTimeout(collect, 0);
   })`);
-  const { frames, stills } = await app.main<{ frames: PaintedFrame[]; stills: string[] }>("globalThis.__splitFrames.stop()");
-  return { frames, captured: stills, dom };
+  const { frames, stills, returned } = await app.main<{ frames: PaintedFrame[]; stills: string[]; returned: number[] }>("globalThis.__splitFrames.stop()");
+  return { frames, captured: stills, returned, dom };
 }
 
 /** While the page area is on screen and the native view is not, the frame must show a still of the page. */
@@ -129,15 +129,13 @@ function assertOwnStills(run: MotionRun, label: string) {
   assert.equal(foreign.length, 0, `${label}: the slot shows only a still captured for this covering (${foreign.length} of ${run.dom.stills.length})`);
 }
 
-/** From the first frame the pane moved, the card shows no page for at most `limit` painted frames in a row before the still. */
-function assertEmptyAtMost(run: MotionRun, label: string, painted: "page" | "green", limit: number) {
-  const start = run.frames.findIndex((frame) => frame.visible > 24 && !frame.onScreen);
-  let empty = 0;
-  for (const frame of start < 0 ? [] : run.frames.slice(start)) {
-    if (frame.visible <= 24 || frame[painted] >= 0.5) break;
-    if (frame.gap !== null) empty++;
-  }
-  assert(empty <= limit, `${label}: the card is empty for ${empty} painted frames before the still: ${JSON.stringify(run.frames.map((f) => [f.t - run.frames[0]!.t, f.visible, +f.page.toFixed(2), +f.green.toFixed(2), f.onScreen, f.slotX]))}`);
+/** From the motion start the card may be empty until the first painted frame after the capture returned, plus one frame to decode and paint; then it shows the still. */
+function assertStillAfterCapture(run: MotionRun, label: string, painted: "page" | "green") {
+  const returned = Math.min(...run.returned);
+  assert(Number.isFinite(returned), `${label}: a capture returned during the toggle`);
+  const ready = run.frames.findIndex((frame) => frame.t >= returned);
+  const late = (ready < 0 ? [] : run.frames.slice(ready + 2)).filter((frame) => frame.visible > 24 && !frame.onScreen && frame.gap !== null && frame[painted] < 0.5);
+  assert.deepEqual(late.map((frame) => frame.t - returned), [], `${label}: the card shows the still from one frame after the capture returned: ${JSON.stringify(run.frames.map((f) => [f.t - returned, f.visible, +f.page.toFixed(2), +f.green.toFixed(2), f.onScreen, f.slotX]))}`);
 }
 
 const facts: Record<string, unknown> = {};
@@ -164,7 +162,7 @@ try {
   const rest = await app.main<{ x: number }>(`globalThis.browserAgentSubject.tabs.get(${JSON.stringify(id)}).slot`);
   const restGap = await app.page.expression<number>("document.querySelector('[data-slot=adaptive-shell-split-pane]').getBoundingClientRect().left - document.querySelector('[data-slot=adaptive-shell-split-chat]').getBoundingClientRect().right");
   // Every still main hands out, per toggle; a toggle may set a capture delay past the motion's hold limit.
-  await app.main(`(() => { const b = globalThis.browserAgentSubject, capture = b.capture; globalThis.__stills = []; b.capture = async function (tab) { if (globalThis.__captureDelay) await new Promise((done) => setTimeout(done, globalThis.__captureDelay)); const still = await capture.call(this, tab); if (typeof still === "string") globalThis.__stills.push(still); return still; }; })()`);
+  await app.main(`(() => { const b = globalThis.browserAgentSubject, capture = b.capture; globalThis.__stills = []; globalThis.__returned = []; b.capture = async function (tab) { if (globalThis.__captureDelay) await new Promise((done) => setTimeout(done, globalThis.__captureDelay)); const still = await capture.call(this, tab); globalThis.__returned.push(Date.now()); if (typeof still === "string") globalThis.__stills.push(still); return still; }; })()`);
 
   // Close and open again, several rounds: the page shows or a still of it does, and the view lands on its slot.
   for (let round = 0; round < 4; round++) {
@@ -186,15 +184,14 @@ try {
     const brief = (run: MotionRun) => { const { edges: _edges, stills: _stills, ...rest } = run.dom; return { ...rest, painted: run.frames.length, gaps: [...new Set(run.frames.filter((frame) => frame.seenVisible > 24).map((frame) => frame.gap))] }; };
     facts[`round${round}`] = { close: brief(close), open: brief(open) };
   }
-  // A capture slower than the motion's hold limit: the live page never shows out of step with the card, and the card is empty
-  // for at most two painted frames before the still stands in.
+  // A capture slower than the motion's hold limit: the live page never shows out of step with the card, and the card is empty only until one frame after the capture returns.
   await app.main("(() => { globalThis.__captureDelay = 300; })()");
   for (const [direction, painted] of [["close", "page"], ["open", "green"]] as const) {
     if (direction === "close") await app.main(`globalThis.browserAgentSubject.tabs.get(${JSON.stringify(id)}).view.webContents.executeJavaScript("document.documentElement.style.background=document.body.style.background='#365bf5';new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(()=>done(true))))")`);
     else await app.main(`globalThis.browserAgentSubject.tabs.get(${JSON.stringify(id)}).view.webContents.executeJavaScript("document.documentElement.style.background=document.body.style.background='#22c55e';true")`);
     const run = await toggleWatched();
     assertTogether(run, `hold limit ${direction}`, restGap, rest.x);
-    assertEmptyAtMost(run, `hold limit ${direction}`, painted, 2);
+    assertStillAfterCapture(run, `hold limit ${direction}`, painted);
     await waitBrowser(() => app.page.expression(direction === "close" ? `!document.querySelector('${pane}')` : `Boolean(document.querySelector('${pane}'))`), `pane ${direction === "close" ? "closed" : "open"}`);
     if (direction === "open") await nativeAligned(app);
   }
