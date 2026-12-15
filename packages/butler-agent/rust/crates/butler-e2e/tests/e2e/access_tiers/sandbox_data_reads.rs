@@ -17,6 +17,19 @@ async fn command(
     data: &Path,
     command: String,
 ) -> Result<(Option<i32>, Vec<u8>), HarnessError> {
+    // The host's real profile shape: Windows MXC refuses roots without it.
+    let mut host_environment = HashMap::from([
+        ("HOME".into(), setup.sandbox.home.display().to_string()),
+        ("PATH".into(), std::env::var("PATH").unwrap()),
+    ]);
+    host_environment.extend(
+        butler_platform::process_control::fixture_profile_environment(&setup.sandbox.home)
+            .into_iter()
+            .map(|(key, path)| (key.to_owned(), path.display().to_string())),
+    );
+    if let Ok(system) = std::env::var("SYSTEMROOT") {
+        host_environment.insert("SYSTEMROOT".into(), system);
+    }
     let output = owner
         .submit_guided(GuidedCommandInput {
             computer_environment: Default::default(),
@@ -31,10 +44,7 @@ async fn command(
             butler_data: data.to_path_buf(),
             timeout_ms: Some(10_000.0),
             access: GuidedAccess::ContainedObservation,
-            host_environment: HashMap::from([
-                ("HOME".into(), setup.sandbox.home.display().to_string()),
-                ("PATH".into(), std::env::var("PATH").unwrap()),
-            ]),
+            host_environment,
             background: false,
             abort: CancellationToken::new(),
         })
