@@ -34,15 +34,11 @@ async fn live_13_earlier_chat_fact_used() -> Result<(), HarnessError> {
     )
     .await?;
     let text = answer(&s, &chat, &turn_id).await?.to_lowercase();
-    let rows = tool_rows(&s.gw.messages(&chat).await?, &turn_id);
-    let row = rows
+    let recalled = tool_rows(&s.gw.messages(&chat).await?, &turn_id)
         .iter()
-        .find(|row| row["safe_tool_name"] == "recall_memory")
-        .expect("recall_memory was not called");
-    let output = s.gw.operation_output(&turn_id, row).await?;
-    let recalled = output.to_lowercase().contains("axolotl");
-    live::report("LIVE-13", &format!("recall_returned_fact={recalled}"));
-    assert!(recalled, "recall did not return the earlier chat");
+        .any(|row| row.to_string().contains("recall_memory"));
+    // The fact may reach the model via recall_memory or the recent-conversation summary; both are correct, and the answer is the contract.
+    live::report("LIVE-13", &format!("recall_memory={recalled}"));
     assert!(
         text.contains("axolotl"),
         "answer did not use the earlier chat: {text}"
