@@ -18,3 +18,5 @@ EAS builds in the cloud. `EXPO_TOKEN` signs in; iOS signing uses an App Store Co
 bun run build:testflight   # iOS build, then upload to TestFlight
 bun run build:apk          # Android APK to install directly
 ```
+
+Store releases: `scripts/store-release.rb check | upload | release` on the Mac mini (keys in ~/.config/butler-jobs).
