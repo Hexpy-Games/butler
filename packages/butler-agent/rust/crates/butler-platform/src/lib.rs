@@ -82,6 +82,7 @@ pub mod launcher;
 pub mod local_socket;
 pub mod memory;
 pub mod network;
+pub mod package_host;
 pub mod powershell_text;
 pub mod process_control;
 pub mod process_hardening;

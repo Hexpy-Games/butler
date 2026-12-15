@@ -148,6 +148,18 @@ $pkg = Get-AppxPackage -Name $Identity
 $pfn = $pkg.PackageFamilyName
 $Install = $pkg.InstallLocation
 $Agent = "$Install\resources\bundled-agent\bin\butler-agent.exe"
+$guid = [guid]::NewGuid().ToString()
+$folder = "$env:APPDATA\ButlerStoreCheck-$guid"
+$hooks = @{
+    version = 1
+    hooks = @(
+        @{ id = 'store-check-write'; event = 'SessionStart'; type = 'command'; timeout_ms = 30000
+            command = "mkdir `"$folder`" && echo x> `"$folder\x.txt`" && reg add HKCU\Software\ButlerStoreCheck /v probe /t REG_SZ /d $guid /f" },
+        @{ id = 'store-check-wait'; event = 'SessionStart'; type = 'command'; async = $true; timeout_ms = 600000
+            command = 'ping -n 600 127.0.0.1 >nul' }
+    )
+}
+[IO.File]::WriteAllText("$Data\hooks.json", ($hooks | ConvertTo-Json -Depth 5))
 $unpackagedIds = @()
 try {
     $unpackaged = Start-Process "$AppDir\Butler.exe" -PassThru -RedirectStandardOutput "$Out\unpackaged-stdout.txt" -RedirectStandardError "$Out\unpackaged-stderr.txt"
@@ -177,6 +189,25 @@ try {
     try {
         $null = Invoke-Gateway $port '/sessions' Post (@{ kind = 'chat'; title = $storeTitle } | ConvertTo-Json -Compress)
     } catch { Write-Host "check error: $($_.Exception.Message)" }
+    $ping = $null
+    $pingPackage = ''
+    $ok = $false
+    try {
+        $packaged = @(Get-CimInstance Win32_Process | Where-Object { [PkgId]::OfPid([int]$_.ProcessId) -eq $pkg.PackageFullName })
+        $roots = @($packaged | ForEach-Object { [int]$_.ProcessId })
+        if (Wait-Until { Get-Tree $roots | Where-Object Name -eq 'PING.EXE' | Select-Object -First 1 } 60) {
+            $ping = Get-Tree $roots | Where-Object Name -eq 'PING.EXE' | Select-Object -First 1
+            $pingPackage = [PkgId]::OfPid([int]$ping.ProcessId)
+            $ok = $pingPackage -eq ''
+        }
+    } catch { Write-Host "check error: $($_.Exception.Message)" }
+    $pingPid = if ($ping) { $ping.ProcessId }
+    Check 'agent_children_outside_package' $ok "ping pid=$pingPid; package='$pingPackage'"
+    $ok = $false
+    try {
+        $ok = (Test-Path "$folder\x.txt") -and (Get-ItemPropertyValue 'HKCU:\Software\ButlerStoreCheck' -Name probe) -eq $guid
+    } catch { Write-Host "check error: $($_.Exception.Message)" }
+    Check 'shell_writes_visible_outside' $ok 'AppData file and HKCU probe visible outside package'
 
     $ok = $false
     try {
@@ -194,6 +225,12 @@ try {
         }
     } catch { Write-Host "check error: $($_.Exception.Message)" }
     Check 'data_not_redirected' $ok 'found the LocalCache probe; no package-local .butler after probe removal'
+    $ok = $false
+    try {
+        $ok = (Test-Path "$Data\app\electron-user-data\Local State") -and
+            -not (Test-Path "$env:LOCALAPPDATA\Packages\$pfn\LocalCache\Roaming\Butler")
+    } catch { Write-Host "check error: $($_.Exception.Message)" }
+    Check 'app_profile_outside_appdata' $ok 'Local State exists under the data root; no package-local AppData profile'
     $updatesOk = $false
     $statesOk = $false
     $refused = $false
@@ -222,6 +259,20 @@ try {
     $logs = @((Get-Item "$Out\app-stdout.txt" -ErrorAction SilentlyContinue)) + @(Get-ChildItem "$Data\logs" -Recurse -File -ErrorAction SilentlyContinue)
     $roleLines = @($logs | Select-String -Pattern 'process role link')
     Check 'no_role_links' ($links.Count -eq 0 -and $roleLines.Count -eq 0) 'no role executables or process role link log lines'
+    $ok = $false
+    $survivors = @()
+    try {
+        $packaged = @(Get-CimInstance Win32_Process | Where-Object { [PkgId]::OfPid([int]$_.ProcessId) -eq $pkg.PackageFullName })
+        $appPids = @($packaged | Where-Object Name -eq 'Butler.exe' | ForEach-Object { $_.ProcessId })
+        $agentHost = ($packaged | Where-Object { $_.Name -eq 'butler-agent.exe' -and $_.ParentProcessId -in $appPids } |
+            Select-Object -First 1).ProcessId
+        $descendants = @(Get-Tree @($agentHost) | Where-Object ProcessId -ne $agentHost | ForEach-Object { [int]$_.ProcessId })
+        if ($pingPid -notin $descendants) { throw 'Agent host tree does not include ping' }
+        Stop-Process -Id $agentHost -Force
+        $ok = Wait-Until { @(Get-Process -Id $descendants -ErrorAction SilentlyContinue).Count -eq 0 } 30
+        $survivors = @(Get-Process -Id $descendants -ErrorAction SilentlyContinue | ForEach-Object { "$($_.ProcessName) ($($_.Id))" })
+    } catch { Write-Host "check error: $($_.Exception.Message)" }
+    Check 'force_kill_leaves_no_descendants' $ok "survivors: $($survivors -join ', ')"
 } finally {
     $ids = @($unpackagedIds) + @(Get-CimInstance Win32_Process | Where-Object { [PkgId]::OfPid([int]$_.ProcessId) -eq $pkg.PackageFullName } | ForEach-Object { [int]$_.ProcessId })
     $ids | ForEach-Object { Stop-Process -Id $_ -Force -ErrorAction SilentlyContinue }
@@ -263,14 +314,44 @@ $ok = $false
 try { $r = Invoke-InPackage 'st-disable' "`"$Agent`" --package-startup-task disable"; $ok = $r.exit -eq 0 -and ($r.out | ConvertFrom-Json).state.StartsWith('disabled') } catch { Write-Host "check error: $($_.Exception.Message)" }
 Check 'startup_task_disable' $ok 'state starts with disabled'
 
-$guid = [guid]::NewGuid().ToString()
-$folder = "$env:APPDATA\ButlerStoreCheck-$guid"
 $ok = $false
+$survivors = @()
 try {
-    $r = Invoke-InPackage 'shell-write' "cmd /c `"mkdir `"%APPDATA%\ButlerStoreCheck-$guid`" && echo x> `"%APPDATA%\ButlerStoreCheck-$guid\x.txt`" && reg add HKCU\Software\ButlerStoreCheck /v probe /t REG_SZ /d $guid /f`""
-    $ok = $r.exit -eq 0 -and (Test-Path "$folder\x.txt") -and (Get-ItemPropertyValue 'HKCU:\Software\ButlerStoreCheck' -Name probe) -eq $guid
+    Invoke-CommandInDesktopPackage -PackageFamilyName $pfn -AppId Butler -Command "$env:SystemRoot\System32\cmd.exe" -Args "/c `"$Work\applaunch.cmd`""
+    $port = Wait-Gateway {
+        Get-CimInstance Win32_Process | Where-Object { [PkgId]::OfPid([int]$_.ProcessId) -eq $pkg.PackageFullName }
+    }
+    if (-not $port) { throw 'Store App gateway did not restart' }
+    $null = Invoke-Gateway $port '/sessions' Post (@{ kind = 'chat'; title = "store-update-$run" } | ConvertTo-Json -Compress)
+    $packaged = @(Get-CimInstance Win32_Process | Where-Object { [PkgId]::OfPid([int]$_.ProcessId) -eq $pkg.PackageFullName })
+    $roots = @($packaged | ForEach-Object { [int]$_.ProcessId })
+    if (-not (Wait-Until { Get-Tree $roots | Where-Object Name -eq 'PING.EXE' | Select-Object -First 1 } 60)) { throw 'Ping did not start before package update' }
+    $tree = @(Get-Tree $roots)
+    if (-not ($tree | Where-Object Name -eq 'PING.EXE')) { throw 'Ping is missing from the package update tree' }
+    $before = @($tree | ForEach-Object { [int]$_.ProcessId })
+
+    $makeappx = Find-SdkTool 'makeappx.exe'
+    & $makeappx unpack /p "$Work\Butler.msix" /d "$Work\update"
+    if ($LASTEXITCODE -ne 0) { throw "MSIX unpacking exited $LASTEXITCODE" }
+    $manifestPath = "$Work\update\AppxManifest.xml"
+    [xml]$manifest = Get-Content -LiteralPath $manifestPath -Raw
+    $version = [version]$manifest.Package.Identity.Version
+    $manifest.Package.Identity.Version = "$($version.Major).$($version.Minor).$($version.Build + 1).$($version.Revision)"
+    $manifest.Save($manifestPath)
+    & $makeappx pack /d "$Work\update" /p "$Work\Butler-update.msix"
+    if ($LASTEXITCODE -ne 0) { throw "MSIX packing exited $LASTEXITCODE" }
+    & (Find-SdkTool 'signtool.exe') sign /fd SHA256 /sha1 $cert.Thumbprint /s My "$Work\Butler-update.msix"
+    if ($LASTEXITCODE -ne 0) { throw "MSIX signing exited $LASTEXITCODE" }
+    Add-AppxPackage -Path "$Work\Butler-update.msix" -ForceUpdateFromAnyVersion -ForceApplicationShutdown
+    $ok = Wait-Until { @(Get-Process -Id $before -ErrorAction SilentlyContinue).Count -eq 0 } 60
+    $survivors = @(Get-Process -Id $before -ErrorAction SilentlyContinue | ForEach-Object { "$($_.ProcessName) ($($_.Id))" })
 } catch { Write-Host "check error: $($_.Exception.Message)" }
-Check 'shell_writes_visible_outside' $ok 'AppData file and HKCU probe visible outside package'
+Check 'package_update_leaves_no_descendants' $ok "survivors: $($survivors -join ', ')"
+$pkg = Get-AppxPackage -Name $Identity
+$ids = @(Get-CimInstance Win32_Process | Where-Object { [PkgId]::OfPid([int]$_.ProcessId) -eq $pkg.PackageFullName } | ForEach-Object { [int]$_.ProcessId })
+$ids | ForEach-Object { Stop-Process -Id $_ -Force -ErrorAction SilentlyContinue }
+if ($ids.Count -gt 0 -and -not (Wait-Until { @(Get-Process -Id $ids -ErrorAction SilentlyContinue).Count -eq 0 } 30)) { throw 'App processes did not stop' }
+
 Remove-AppxPackage -Package $pkg.PackageFullName
 $filesKept = (Test-Path $sentinel) -and (Test-Path "$Data\butler.config.json")
 $ok = $false

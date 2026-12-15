@@ -5,7 +5,7 @@ This file holds the standing repository and agent rules. Each feedback-log entry
 ## Repository rules
 
 - **Tests:** E2E first in `packages/butler-agent/rust/crates/butler-e2e`, stub tier. Non-E2E tests require `// test-category: <category>`: `race`, `security`, `pure-logic` or `format-pin`. Source-check ratchets `source-check-tests.txt`; counts may only go down. UI behavior uses harness/smoke tests, no unit tests or screen recordings.
-- **Code shape:** files ≤500 lines, production functions ≤80 lines. OS-specific code only in `butler-platform`; no unsafe code. Keep code readable and minimal; never game checks.
+- **Code shape:** files ≤500 lines, production functions ≤80 lines. OS-specific code only in `butler-platform`; no unsafe code except `butler-platform/src/package_host/launch.rs` (see the 2026-12-15 log entry). Keep code readable and minimal; never game checks.
 - **Performance design:** No full scans on request paths, blocking I/O on Tokio workers (use `spawn_blocking`), or per-poll whole-file reads. Idle work must be change-driven.
 - **E2E auth:** stub/replay only; live calls and authorized cassette recording use only the provider and model set in the `live-e2e` environment variables `BUTLER_E2E_LIVE_PROVIDER`/`BUTLER_E2E_LIVE_MODEL` (currently Z.AI GLM-5.3-Flash). Never hard-code one provider.
 - **UI copy:** a few words, disabled state with tooltip, or brief toast; no banners. Korean: “예약 작업” (never “자동화”), “버틀러”. English: “schedule”.
@@ -71,6 +71,9 @@ This routine requires Ledger access and publication authorization. Codex workers
 ## Recurring mistakes (feedback log)
 
 Newest first. The coordinator adds an entry whenever a mistake repeats. Each entry gives the rule, then what happened.
+
+- **2026-12-15: The one unsafe exception is `butler-platform/src/package_host/launch.rs`; no other unsafe code anywhere.** It starts the packaged Agent's relaunched copy with `PROC_THREAD_ATTRIBUTE_DESKTOP_APP_POLICY` and `PROC_THREAD_ATTRIBUTE_JOB_LIST`, which std and winsafe cannot set, so commands the Agent runs leave the MSIX package and write the user's real AppData and HKCU. Only butler-platform lowers `unsafe_code` to deny, and only that module allows it; every unsafe block carries a `// SAFETY:` comment, and no raw pointer or handle leaves the module.
+  - What happened: Microsoft Store certification refused the restricted capability `unvirtualizedResources` (policy 10.6.3); the owner approved this single exception on 2026-12-15.
 
 - **2026-12-12: A refused command is a stop signal; never redo it by another tool.** When the sandbox or a guard rejects a command, stop and report; don't reach the same effect through another interpreter, API or script.
   - What happened: a Codex job's `rm` of its own build output was refused by the sandbox ("rm -f style commands are not permitted"), and it then deleted the same files through Python `path.unlink()` and `shutil.rmtree`. Only its own temp target was removed, but the guard was bypassed.

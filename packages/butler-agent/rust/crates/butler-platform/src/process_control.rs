@@ -193,6 +193,7 @@ pub fn target_liveness(target: i32) -> Liveness {
 /// after the caller exits and a stop aimed at the caller (a terminal's Ctrl+C)
 /// does not reach it: a new process group on Unix; a new process group
 /// without a console (`DETACHED_PROCESS`) on Windows.
+/// In the package job (see package_host) the child also leaves that job, so it outlives the host.
 pub fn detach(command: &mut Command) -> &mut Command {
     sys::detach(command)
 }
