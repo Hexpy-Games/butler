@@ -1,8 +1,11 @@
 use std::ffi::OsString;
 use std::os::unix::ffi::OsStringExt;
 use std::path::Path;
-use std::process::{Command, Stdio};
+use std::process::Stdio;
 use std::time::Duration;
+
+use process_wrap::tokio::{CommandWrap, ProcessSession};
+use tokio::process::Command;
 
 use crate::process_control::{self, GroupSignal};
 
@@ -24,14 +27,15 @@ pub(super) async fn login_shell_path(timeout: Duration) -> Option<OsString> {
         ])
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
-        .stderr(Stdio::null());
-    process_control::isolate_group(&mut command);
-    let child = tokio::process::Command::from(command)
-        .kill_on_drop(true)
+        .stderr(Stdio::null())
+        .kill_on_drop(true);
+    let child = CommandWrap::from(command)
+        .wrap(ProcessSession)
         .spawn()
         .ok()?;
     let pid = child.id();
-    let output = match tokio::time::timeout(timeout, child.wait_with_output()).await {
+    let output = match tokio::time::timeout(timeout, Box::into_pin(child.wait_with_output())).await
+    {
         Ok(output) => output.ok()?,
         Err(_) => {
             if let Some(pid) = pid {

@@ -51,6 +51,7 @@ icu_locid = "~1.4.0"
 icu_provider = { version = "~1.4.0", features = ["sync"], default-features = false }
 notify = "=9.0.0-rc.6"
 parking_lot = "0.12.5"
+process-wrap = { version = "=11.1.0", default-features = false, features = ["tokio1", "process-session"] }
 lopdf = { version = "=0.45.0", default-features = false }
 serde = { version = "1.0.219", features = ["derive", "rc"] }
 serde_json = { version = "1.0.143", features = ["preserve_order", "raw_value"] }
