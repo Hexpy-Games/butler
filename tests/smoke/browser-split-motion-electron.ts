@@ -25,7 +25,7 @@ const para = "브라우저를 옆에 열어 두고 대화를 이어 갈 때 문�
 const app = await browserAgentApp(evidence, () => null, undefined, { stubReply: () => `## 검토\n\n${para}\n\n- ${para}\n\n${para}` });
 
 type PaintedFrame = { t: number; visible: number; seenVisible: number; page: number; green: number; onScreen: boolean; gap: number | null; viewX?: number; slotX?: number };
-type MotionRun = { frames: PaintedFrame[]; dom: { longest: number; frames: number; moved: number | null; end: number | null; finished: number | null; maxDist: number; edges: number[][] } };
+type MotionRun = { frames: PaintedFrame[]; captured: string[]; dom: { longest: number; frames: number; moved: number | null; end: number | null; finished: number | null; maxDist: number; edges: number[][]; stills: string[] } };
 
 /** Installs the frame reader in the main process: per painted frame, how much of the page area shows the page's colour. */
 async function installFrameReader(id: string) {
@@ -57,7 +57,7 @@ async function installFrameReader(id: string) {
         }
         frames.push(entry);
     });
-    globalThis.__splitFrames = { start() { frames = []; }, stop() { return frames; } };
+    globalThis.__splitFrames = { start() { frames = []; globalThis.__stills = []; }, stop() { return { frames, stills: globalThis.__stills ?? [] }; } };
   })()`);
 }
 
@@ -70,6 +70,11 @@ async function toggleWatched(): Promise<MotionRun> {
     const pane = () => document.querySelector('[data-slot="adaptive-shell-split-pane"]');
     let last = start, longest = 0, frames = 0, moved = null, end = null, finished = null, maxDist = 0;
     const seen = new Set();
+    const stills = new Set();
+    const observer = new MutationObserver(() => {
+      for (const image of document.querySelectorAll('[data-slot="native-view-frame"] > img')) stills.add(image.src);
+    });
+    observer.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ["src"] });
     const running = () => pane()?.getAnimations().some((a) => a.playState === 'running') ?? false;
     const collect = () => { for (const a of pane()?.getAnimations() ?? []) { if (seen.has(a)) continue; seen.add(a); a.finished.then(() => { const at = performance.now() - start; if (finished === null && at < 800) finished = Math.round(at); }, () => undefined); } };
     const started = () => [...seen].some((a) => a.startTime !== null || a.playState === 'running' || a.playState === 'finished');
@@ -80,13 +85,17 @@ async function toggleWatched(): Promise<MotionRun> {
       edges.push([box('[data-slot="adaptive-shell-split-chat"]'), box('[data-slot="titlebar-chat-group"]')]);
       if (moved === null && (started() || finished !== null)) moved = Math.round(now - start);
       if (moved !== null && end === null && !running()) end = Math.round(now - start);
-      if (now - start < 800) requestAnimationFrame(tick); else resolve({ longest: Math.round(longest), frames, moved, end, finished, maxDist: Math.round(maxDist), edges });
+      if (now - start < 800) requestAnimationFrame(tick); else {
+        observer.disconnect();
+        resolve({ longest: Math.round(longest), frames, moved, end, finished, maxDist: Math.round(maxDist), edges, stills: [...stills] });
+      }
     };
     requestAnimationFrame(tick);
     document.querySelector(${JSON.stringify(toggle)}).click();
     setTimeout(collect, 0);
   })`);
-  return { frames: await app.main<PaintedFrame[]>("globalThis.__splitFrames.stop()"), dom };
+  const { frames, stills } = await app.main<{ frames: PaintedFrame[]; stills: string[] }>("globalThis.__splitFrames.stop()");
+  return { frames, captured: stills, dom };
 }
 
 /** While the page area is on screen and the native view is not, the frame must show a still of the page. */
@@ -114,6 +123,23 @@ function assertNoBlank(run: MotionRun, label: string, painted: "page" | "green" 
   assert.equal(blank.length, 0, `${label}: the page area shows the page or a still of it: ${JSON.stringify({ blank, frames: run.frames.length, dom: run.dom, all: run.frames.map((f) => [f.t - run.frames[0]!.t, f.visible, +f.page.toFixed(2), +f.green.toFixed(2), f.onScreen, f.slotX]) })}`);
 }
 
+/** The slot never shows a still from an earlier covering: every still it mounted was captured during this toggle. */
+function assertOwnStills(run: MotionRun, label: string) {
+  const foreign = run.dom.stills.filter((src) => !run.captured.includes(src));
+  assert.equal(foreign.length, 0, `${label}: the slot shows only a still captured for this covering (${foreign.length} of ${run.dom.stills.length})`);
+}
+
+/** From the first frame the pane moved, the card shows no page for at most `limit` painted frames in a row before the still. */
+function assertEmptyAtMost(run: MotionRun, label: string, painted: "page" | "green", limit: number) {
+  const start = run.frames.findIndex((frame) => frame.visible > 24 && !frame.onScreen);
+  let empty = 0;
+  for (const frame of start < 0 ? [] : run.frames.slice(start)) {
+    if (frame.visible <= 24 || frame[painted] >= 0.5) break;
+    if (frame.gap !== null) empty++;
+  }
+  assert(empty <= limit, `${label}: the card is empty for ${empty} painted frames before the still: ${JSON.stringify(run.frames.map((f) => [f.t - run.frames[0]!.t, f.visible, +f.page.toFixed(2), +f.green.toFixed(2), f.onScreen, f.slotX]))}`);
+}
+
 const facts: Record<string, unknown> = {};
 try {
   await app.gateway.api("/settings", { method: "PATCH", body: JSON.stringify({ language: "en", appearance_theme: "light", reduce_motion: false }) });
@@ -137,28 +163,42 @@ try {
   assert.equal(await app.main(`globalThis.browserAgentSubject.tabs.get(${JSON.stringify(id)}).view.webContents.executeJavaScript('document.visibilityState')`), "visible", "the page is visible before the first motion");
   const rest = await app.main<{ x: number }>(`globalThis.browserAgentSubject.tabs.get(${JSON.stringify(id)}).slot`);
   const restGap = await app.page.expression<number>("document.querySelector('[data-slot=adaptive-shell-split-pane]').getBoundingClientRect().left - document.querySelector('[data-slot=adaptive-shell-split-chat]').getBoundingClientRect().right");
-  // Captures slower than a stale still's paint, while each toggle shows a new colour: only this covering's still may stand in.
-  await app.main(`(() => { const b = globalThis.browserAgentSubject, capture = b.capture; b.capture = async function (tab) { await new Promise((done) => setTimeout(done, 120)); return capture.call(this, tab); }; })()`);
+  // Every still main hands out, per toggle; a toggle may set a capture delay past the motion's hold limit.
+  await app.main(`(() => { const b = globalThis.browserAgentSubject, capture = b.capture; globalThis.__stills = []; b.capture = async function (tab) { if (globalThis.__captureDelay) await new Promise((done) => setTimeout(done, globalThis.__captureDelay)); const still = await capture.call(this, tab); if (typeof still === "string") globalThis.__stills.push(still); return still; }; })()`);
 
   // Close and open again, several rounds: the page shows or a still of it does, and the view lands on its slot.
   for (let round = 0; round < 4; round++) {
     await app.main(`globalThis.browserAgentSubject.tabs.get(${JSON.stringify(id)}).view.webContents.executeJavaScript("document.documentElement.style.background=document.body.style.background='#365bf5';new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(()=>done(true))))")`);
     const close = await toggleWatched();
     assertNoBlank(close, `round ${round} close`, "page");
+    assertOwnStills(close, `round ${round} close`);
     assertTogether(close, `round ${round} close`, restGap, rest.x);
     assert(close.dom.moved !== null, `round ${round}: the pane moves when closing: ${JSON.stringify(close.dom)}`);
     await waitBrowser(() => app.page.expression(`!document.querySelector('${pane}')`), "pane closed");
     await app.main(`globalThis.browserAgentSubject.tabs.get(${JSON.stringify(id)}).view.webContents.executeJavaScript("document.documentElement.style.background=document.body.style.background='#22c55e';true")`);
     const open = await toggleWatched();
     assertNoBlank(open, `round ${round} open`, "green");
+    assertOwnStills(open, `round ${round} open`);
     assertTogether(open, `round ${round} open`, restGap, rest.x);
     assert(open.dom.moved !== null, `round ${round}: the pane moves when opening: ${JSON.stringify(open.dom)}`);
     await nativeAligned(app);
     assert.equal(open.dom.maxDist, 0, `round ${round}: the bottom-pinned transcript stays at the bottom`);
-    const brief = (run: MotionRun) => { const { edges: _edges, ...rest } = run.dom; return { ...rest, painted: run.frames.length, gaps: [...new Set(run.frames.filter((frame) => frame.seenVisible > 24).map((frame) => frame.gap))] }; };
+    const brief = (run: MotionRun) => { const { edges: _edges, stills: _stills, ...rest } = run.dom; return { ...rest, painted: run.frames.length, gaps: [...new Set(run.frames.filter((frame) => frame.seenVisible > 24).map((frame) => frame.gap))] }; };
     facts[`round${round}`] = { close: brief(close), open: brief(open) };
   }
-  await app.main("(() => { delete globalThis.browserAgentSubject.capture; })()");
+  // A capture slower than the motion's hold limit: the live page never shows out of step with the card, and the card is empty
+  // for at most two painted frames before the still stands in.
+  await app.main("(() => { globalThis.__captureDelay = 300; })()");
+  for (const [direction, painted] of [["close", "page"], ["open", "green"]] as const) {
+    if (direction === "close") await app.main(`globalThis.browserAgentSubject.tabs.get(${JSON.stringify(id)}).view.webContents.executeJavaScript("document.documentElement.style.background=document.body.style.background='#365bf5';new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(()=>done(true))))")`);
+    else await app.main(`globalThis.browserAgentSubject.tabs.get(${JSON.stringify(id)}).view.webContents.executeJavaScript("document.documentElement.style.background=document.body.style.background='#22c55e';true")`);
+    const run = await toggleWatched();
+    assertTogether(run, `hold limit ${direction}`, restGap, rest.x);
+    assertEmptyAtMost(run, `hold limit ${direction}`, painted, 2);
+    await waitBrowser(() => app.page.expression(direction === "close" ? `!document.querySelector('${pane}')` : `Boolean(document.querySelector('${pane}'))`), `pane ${direction === "close" ? "closed" : "open"}`);
+    if (direction === "open") await nativeAligned(app);
+  }
+  await app.main("(() => { delete globalThis.__captureDelay; delete globalThis.browserAgentSubject.capture; })()");
 
   // A main thread busy for most of each frame: the chat and the pane still paint together.
   await app.page.expression("(() => { window.__busy = true; const busy = () => { if (!window.__busy) return; const end = performance.now() + 25; while (performance.now() < end); requestAnimationFrame(busy); }; requestAnimationFrame(busy); return 1; })()");
