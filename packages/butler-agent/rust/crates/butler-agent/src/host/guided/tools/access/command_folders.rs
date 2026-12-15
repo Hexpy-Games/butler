@@ -235,7 +235,8 @@ pub(super) async fn command_scope(
             .unwrap_or_else(|_| root.clone());
         let saved = rules.command_folders.clone();
         let mut grants = grants(rules, &folders);
-        // A saved command grant the sandbox cannot hold lets commands run there uncontained; it never opens a contained read or write.
+        // A saved command grant the sandbox cannot hold lets commands run there
+        // uncontained; it never opens a contained read or write.
         let uncontained: Vec<PathBuf> = saved
             .into_iter()
             .filter(|g| !grants.write.contains(g) || !command_sandbox::contained_grantable(g, &env))
