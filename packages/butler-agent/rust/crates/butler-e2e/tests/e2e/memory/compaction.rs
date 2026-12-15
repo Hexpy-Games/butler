@@ -33,14 +33,22 @@ async fn revised_instruction_prunes_retired_vectors_without_consolidation()
         (
             "Remember my bike lock code is 5400.",
             "The user's bike lock code is 5400.",
+            "always",
         ),
         (
             "Correct my saved bike lock code to 6401.",
             "The user's bike lock code is 6401.",
+            "always",
+        ),
+        (
+            "For the next 7 days my bike lock code is 7310.",
+            "The user's bike lock code is 7310.",
+            "7 days",
         ),
         (
             "Correct my saved bike lock code to 8642.",
             "The user's bike lock code is 8642.",
+            "always",
         ),
     ];
     let s = revision_prune_setup(&revisions)?.start().await?;
@@ -49,7 +57,7 @@ async fn revised_instruction_prunes_retired_vectors_without_consolidation()
     s.patch_settings(json!({"access_mode":"full_access"}), "access mode")
         .await?;
     let data = &s.sandbox.data;
-    for (index, (prompt, text)) in revisions.into_iter().enumerate() {
+    for (index, (prompt, text, duration)) in revisions.into_iter().enumerate() {
         let saved = support::tool(&s, "general", prompt, "update_explicit_memory").await?;
         assert_eq!(saved["ok"], true, "{saved}");
         support::until(|| {
@@ -63,6 +71,16 @@ async fn revised_instruction_prunes_retired_vectors_without_consolidation()
             })
         })
         .await;
+        if duration != "always" {
+            memory_fixture::settle(data).await?;
+            memory_stubs::vectors_complete(data, index as u64 + 2).await?;
+            assert_eq!(
+                inspect("inspect", data).await?["row_count"],
+                current_vector_units(data)?,
+                "a superseded instruction kept its vector rows"
+            );
+            continue;
+        }
         let rule = support::active_rules(data).pop().unwrap();
         support::projection(data, &rule).await;
         if index == 0 {
@@ -94,10 +112,11 @@ async fn revised_instruction_prunes_retired_vectors_without_consolidation()
     s.finish().await
 }
 
-fn revision_prune_setup(revisions: &[(&str, &str)]) -> Result<Setup, HarnessError> {
+fn revision_prune_setup(revisions: &[(&str, &str, &str)]) -> Result<Setup, HarnessError> {
     let mut cassette = Cassette::load("MEM-01")?;
-    for (index, (prompt, text)) in revisions.iter().enumerate() {
-        let mut args = json!({"kind":"instruction","text":text,"source":prompt});
+    for (index, (prompt, text, duration)) in revisions.iter().enumerate() {
+        let mut args =
+            json!({"kind":"instruction","text":text,"source":prompt,"duration":duration});
         if index > 0 {
             args["replaces"] = json!("{{TARGET}}");
         }
@@ -156,7 +175,7 @@ fn current_vector_units(data: &Path) -> Result<u64, HarnessError> {
     Ok(graph.query_row(
         "SELECT COUNT(*) FROM memory_vector_units u JOIN memory_projection_jobs j USING(job_id)
          JOIN memory_chunks c ON c.memory_chunk_id=j.episode_id AND c.current_revision=j.revision
-         WHERE c.status!='forgotten'",
+         WHERE c.status='active' AND u.state='complete'",
         [],
         |row| row.get(0),
     )?)

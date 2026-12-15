@@ -121,7 +121,6 @@ async fn run(run: TypedLifecycleRun) -> CognitionResult<()> {
     tokio::task::spawn_blocking(move || {
         let result = run.consume(&lease, &lock);
         if let Ok(current) = &result
-            && run.disposition == TypedMemoryLifecycle::Forgotten
             && let Err(failure) = run.delete_retired(&lease, current)
         {
             butler_core::diagnostic!(

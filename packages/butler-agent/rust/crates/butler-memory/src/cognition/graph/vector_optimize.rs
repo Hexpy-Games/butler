@@ -9,31 +9,36 @@ use super::db_error;
 use crate::cognition::CognitionResult;
 
 const ELIGIBLE: &str = "
-    WHERE j.revision<>c.current_revision AND u.state='complete' AND u.receipt_json IS NOT NULL
-      AND json_extract(j.semantic_graph_state,'$.state')='complete'
-      AND (
-        EXISTS (
-          SELECT 1 FROM memory_projection_jobs current_job
-          WHERE current_job.episode_id=j.episode_id AND current_job.revision=c.current_revision
-            AND json_extract(current_job.semantic_graph_state,'$.state')='complete'
-            AND CASE u.record_kind
-              WHEN 'episode' THEN json_extract(current_job.episode_vectors_state,'$.state')
-              WHEN 'node' THEN json_extract(current_job.node_vectors_state,'$.state')
-            END='complete'
-            AND NOT EXISTS (
-              SELECT 1 FROM memory_vector_units current_unit
-              WHERE current_unit.job_id=current_job.job_id AND current_unit.record_kind=u.record_kind
-                AND current_unit.state NOT IN ('complete','superseded')
-            )
-        )
-        OR (c.status='forgotten' AND NOT EXISTS (
-          SELECT 1 FROM memory_projection_jobs current_job
-          WHERE current_job.episode_id=j.episode_id AND current_job.revision=c.current_revision
+    WHERE u.receipt_json IS NOT NULL AND (
+      u.state='superseded'
+      OR c.status='superseded'
+      OR (u.state='complete' AND j.revision<>c.current_revision
+        AND json_extract(j.semantic_graph_state,'$.state')='complete'
+        AND (
+          EXISTS (
+            SELECT 1 FROM memory_projection_jobs current_job
+            WHERE current_job.episode_id=j.episode_id AND current_job.revision=c.current_revision
+              AND json_extract(current_job.semantic_graph_state,'$.state')='complete'
+              AND CASE u.record_kind
+                WHEN 'episode' THEN json_extract(current_job.episode_vectors_state,'$.state')
+                WHEN 'node' THEN json_extract(current_job.node_vectors_state,'$.state')
+              END='complete'
+              AND NOT EXISTS (
+                SELECT 1 FROM memory_vector_units current_unit
+                WHERE current_unit.job_id=current_job.job_id AND current_unit.record_kind=u.record_kind
+                  AND current_unit.state NOT IN ('complete','superseded')
+              )
+          )
+          OR (c.status='forgotten' AND NOT EXISTS (
+            SELECT 1 FROM memory_projection_jobs current_job
+            WHERE current_job.episode_id=j.episode_id AND current_job.revision=c.current_revision
+          ))
         ))
-      )";
+    )";
 
 const LIVE: &str = "
-    WHERE c.current_revision=j.revision AND u.receipt_json IS NOT NULL AND u.state!='superseded'";
+    WHERE c.current_revision=j.revision AND c.status='active'
+      AND u.receipt_json IS NOT NULL AND u.state!='superseded'";
 
 fn receipt_query(columns: &str, rule: &str, join: &str) -> String {
     format!(
