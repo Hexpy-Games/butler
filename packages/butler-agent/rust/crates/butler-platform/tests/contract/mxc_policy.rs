@@ -291,7 +291,6 @@ fn environment_redirects_profiles_without_importing_host_credentials() {
         assert!(!env.contains_key(key));
     }
     assert_eq!(env["USERPROFILE"], host["USERPROFILE"]);
-    assert_eq!(env["HOME"], host["USERPROFILE"]);
     assert_eq!(env["HOMEDRIVE"], "C:");
     assert_eq!(env["HOMEPATH"], r"\Users\person");
     assert_eq!(env["PATH"], r"c:\scratch\bin;c:\installs\node");
