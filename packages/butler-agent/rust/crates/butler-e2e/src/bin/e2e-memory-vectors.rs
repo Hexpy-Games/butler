@@ -59,7 +59,8 @@ async fn fragment(table: &Table) {
         .unwrap();
     let original = batches[0].slice(0, 1);
     // One full fragment (8192 rows, lance_maintenance::TARGET_ROWS_PER_FRAGMENT)
-    // that compaction must never rewrite.
+    // of earlier-model rows that stay on disk until maintenance and never
+    // match the current model's search. Compaction must never rewrite it.
     let schema = original.schema();
     let full_fragment = original.clone();
     let batches = (0..8192).map(move |index| Ok(retired_row(&full_fragment, 1000 + index)));
@@ -69,8 +70,9 @@ async fn fragment(table: &Table) {
         .execute()
         .await
         .unwrap();
-    // Retired revisions remain physical rows until optimize prunes them. Each
-    // append creates a real fragment; these rows cannot pass currentness checks.
+    // Each append creates a fragment with a row left by an earlier embedding
+    // model. It stays on disk until maintenance and never matches the current
+    // model's search.
     for index in 0..33 {
         let batch = retired_row(&original, index);
         table
@@ -97,6 +99,9 @@ fn retired_row(original: &RecordBatch, index: usize) -> RecordBatch {
     let digest = |value: Value| format!("{:x}", Sha256::digest(value.to_string()));
     let revision = digest(json!(["retired-revision", index]));
     let chunk = digest(json!(["embedding-chunk", revision, 0, "retired revision"]));
+    let embedding_version = "retired-embedding-model";
+    let mut columns = original.columns().to_vec();
+    columns[7] = Arc::new(StringArray::from(vec![embedding_version]));
     let key = digest(json!([
         "memory-vector",
         text(1),
@@ -104,9 +109,8 @@ fn retired_row(original: &RecordBatch, index: usize) -> RecordBatch {
         text(3),
         revision,
         chunk,
-        text(7)
+        embedding_version
     ]));
-    let mut columns = original.columns().to_vec();
     for (column, value) in [(0, key), (4, revision.clone()), (5, revision), (6, chunk)] {
         columns[column] = Arc::new(StringArray::from(vec![value]));
     }
