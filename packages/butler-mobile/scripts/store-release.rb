@@ -76,6 +76,7 @@ def fastlane(*args)
   output, status = Open3.capture2e(env, "fastlane", *args)
   return output if status.success?
 
+  $stderr.puts output.lines.last(40)
   api_error = output.gsub(/\e\[[\d;]*m/, "").lines.grep(/Google Api Error:/).last
   raise(api_error&.strip || "fastlane #{args[1]} failed (#{status})")
 end
@@ -83,8 +84,11 @@ end
 def eas(*args)
   Dir.mktmpdir do |tmp|
     env = { "EXPO_TOKEN" => File.read("#{CONFIG}/expo-token").strip, "TMPDIR" => tmp }
-    stdout, _, status = Open3.capture3(env, "bunx", EAS, *args, chdir: MOBILE)
-    raise "eas #{args.first} failed (#{status})" unless status.success?
+    stdout, stderr, status = Open3.capture3(env, "bunx", EAS, *args, chdir: MOBILE)
+    unless status.success?
+      $stderr.puts (stdout.lines + stderr.lines).last(40)
+      raise "eas #{args.first} failed (#{status})"
+    end
 
     stdout
   end
@@ -164,7 +168,7 @@ def ipa_build_number(ipa)
   number.strip
 end
 
-def download(uri, path)
+def download(uri, path, redirects_left = 5)
   response = Net::HTTP.start(uri.host, uri.port, use_ssl: uri.scheme == "https", max_retries: 0) do |http|
     http.request(Net::HTTP::Get.new(uri)) do |response|
       case response
@@ -177,7 +181,10 @@ def download(uri, path)
       end
     end
   end
-  download(uri.merge(response.fetch("location")), path) if response.is_a?(Net::HTTPRedirection)
+  return unless response.is_a?(Net::HTTPRedirection)
+  raise "too many redirects" if redirects_left.zero?
+
+  download(uri.merge(response.fetch("location")), path, redirects_left - 1)
 end
 
 def upload(version)
@@ -189,7 +196,6 @@ def upload(version)
   android = JSON.parse(eas("build", "--platform", "android", "--profile", "production",
                            "--non-interactive", "--no-wait", "--json")).first
   android_id = android.fetch("id")
-  android_code = android.fetch("appBuildVersion")
   Dir.mktmpdir do |tmp|
     ipa = "#{tmp}/butler.ipa"
     eas("build", "--local", "--platform", "ios", "--profile", "production", "--non-interactive", "--output", ipa)
@@ -209,6 +215,7 @@ def upload(version)
       entry = JSON.parse(eas("build:view", android_id, "--json"))
       [entry, entry.fetch("status")]
     end
+    android_code = finished.fetch("appBuildVersion")
     aab = "#{tmp}/butler.aab"
     download(URI(finished.fetch("artifacts").fetch("buildUrl")), aab)
     fastlane("run", "upload_to_play_store", "package_name:#{PACKAGE}", "json_key:#{CONFIG}/play/butler-play.json",
@@ -270,6 +277,8 @@ def release(version, options)
     value = notes.is_a?(Hash) && notes[language]
     raise "Release notes require #{language} text of at most 500 characters" unless value.is_a?(String) && value.length <= 500
   end
+  raise "Android versionCode #{code} is not on internal" unless play_codes("internal").include?(code)
+
   state = submit_ios(version, number, notes)
   puts "iOS submission state: #{state}"
 
