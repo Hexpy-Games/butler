@@ -6,8 +6,8 @@ use super::GuidedTools;
 use butler_core::tool_protocol::ToolName;
 use butler_turn::btcc::{
     AccessDecision, AccessMode, AccessRequest, BtccError, CapabilityKind, CommandSandbox,
-    FolderOffer, GrantUse, ModelRoundToolCall, RuleVerdict, TargetScope, ToolExecutionError,
-    TurnTaint, apply_allow, decide, needs_scope, rule_verdict,
+    FolderOffer, GrantUse, ModelRoundToolCall, RuleVerdict, TargetScope, ToolCallOrigin,
+    ToolExecutionError, TurnTaint, apply_allow, decide, needs_scope, rule_verdict,
 };
 use butler_turn::workspace::{
     FolderRelation, FolderRoots, ScopeRoots, allowed_folder, classify_targets,
@@ -197,7 +197,8 @@ pub(super) async fn decision_for_kind(
         kind = CapabilityKind::CommandMutation {
             sandbox: CommandSandbox::Declined,
         };
-        grant = None;
+        grant = (call.origin != Some(ToolCallOrigin::External))
+            .then_some(folder_grants::GrantKind::Command);
     }
     let writable = folder_asks::writable(owner, kind, &scoped.allowed_folders, &scoped.covering)?;
     let reached = scoped.reached.clone();

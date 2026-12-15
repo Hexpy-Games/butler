@@ -101,7 +101,8 @@ fn admission_preserves_tool_search_paths() -> Result<(), HarnessError> {
         let data =
             command_sandbox::mxc_policy::WinPath::new(f.setup.sandbox.data.to_str().unwrap())
                 .unwrap();
-        assert!(child_home.is_within(&data));
+        // Commands see the real profile; only temp, app data and tool config are scratch.
+        assert!(!child_home.is_within(&data));
         command_sandbox::cleanup_prepared_invocation(&invocation)?;
     }
     f.finish();

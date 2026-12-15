@@ -40,9 +40,19 @@ fn project_write_shell(
         .collect();
     let mut primary = workspace;
     if !extra.is_empty() {
-        let include_workspace =
-            !input.extra_roots_only && !butler_platform::secure_fs::path_is_within(workspace, data);
+        let include_workspace = !input.extra_roots_only
+            && !butler_platform::secure_fs::path_is_within(workspace, data)
+            && command_sandbox::contained_root(workspace, environment);
         extra.extend(include_workspace.then_some(workspace));
+        extra = extra
+            .iter()
+            .copied()
+            .filter(|root| {
+                !extra.iter().any(|other| {
+                    other != root && butler_platform::secure_fs::path_is_within(root, other)
+                })
+            })
+            .collect();
         if let Some(index) = extra
             .iter()
             .position(|root| butler_platform::secure_fs::path_is_within(cwd, root))
@@ -108,9 +118,12 @@ pub(super) fn invocation(
     let shell = if input.access == GuidedAccess::ProjectWrite {
         project_write_shell(input, cwd, &environment, secrets)
     } else if input.access == GuidedAccess::ContainedObservation {
-        let mut roots: Vec<_> = std::iter::once(input.workspace_root.as_path())
-            .chain(input.allowed_folders.iter().map(PathBuf::as_path))
-            .collect();
+        let mut roots: Vec<_> =
+            command_sandbox::contained_root(&input.workspace_root, &environment)
+                .then_some(input.workspace_root.as_path())
+                .into_iter()
+                .chain(input.allowed_folders.iter().map(PathBuf::as_path))
+                .collect();
         if let Some(index) = roots
             .iter()
             .position(|root| butler_platform::secure_fs::path_is_within(cwd, root))
