@@ -1,4 +1,4 @@
-/** Main inspector only; no diagnostic IPC in the App renderer. */
+/** Launch with --inspect-brk. This returns once the main script is about to run and Node bootstrap is complete, so evaluation cannot interrupt bootstrap. */
 import { closeSync, openSync, writeSync } from "node:fs";
 
 export async function mainInspector(port: number, running: () => boolean = () => true) {
@@ -17,9 +17,11 @@ export async function mainInspector(port: number, running: () => boolean = () =>
   });
   let id = 0, snapshotFile: number | undefined;
   const pending = new Map<number, { done: (value: any) => void; fail: (error: Error) => void }>();
+  const { promise: started, resolve: mainStarted, reject: mainExited } = Promise.withResolvers<void>();
   socket.addEventListener("message", event => {
     const reply = JSON.parse(String(event.data));
     if (reply.method === "HeapProfiler.addHeapSnapshotChunk" && snapshotFile !== undefined) writeSync(snapshotFile, reply.params.chunk);
+    if (reply.method === "Debugger.paused") mainStarted();
     const entry = pending.get(reply.id); if (!entry) return;
     pending.delete(reply.id);
     if (reply.error || reply.result?.exceptionDetails) entry.fail(new Error(JSON.stringify(reply)));
@@ -31,6 +33,13 @@ export async function mainInspector(port: number, running: () => boolean = () =>
     pending.set(request, { done: value => { clearTimeout(timer); done(value); }, fail: error => { clearTimeout(timer); fail(error); } });
     socket.send(JSON.stringify({ id: request, method, params }));
   });
+  socket.addEventListener("close", () => mainExited(new Error("Electron exited before its main script started")), { once: true });
+  void started.catch(() => {});
+  await send("Debugger.enable");
+  await send("Runtime.runIfWaitingForDebugger");
+  await started;
+  await send("Debugger.resume");
+  await send("Debugger.disable");
   return {
     async evaluate<T>(expression: string): Promise<T> {
       const result = await send("Runtime.evaluate", { expression, awaitPromise: true, returnByValue: true });
