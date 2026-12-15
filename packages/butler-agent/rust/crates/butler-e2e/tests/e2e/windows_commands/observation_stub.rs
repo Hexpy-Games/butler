@@ -9,17 +9,20 @@ use std::time::{Duration, Instant};
 pub(super) struct Script {
     pub requests: Mutex<Vec<Value>>,
     pub command: String,
+    pub folders: Value,
     pub elapsed: Mutex<Option<Duration>>,
     started: Mutex<Option<Instant>>,
 }
 
 pub(super) async fn start(
     command: &str,
+    folders: Value,
 ) -> Result<(String, Arc<Script>, tokio::task::JoinHandle<()>), HarnessError> {
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await?;
     let url = format!("http://{}", listener.local_addr()?);
     let script = Arc::new(Script {
         command: command.into(),
+        folders,
         ..Default::default()
     });
     let router = Router::new()
@@ -61,13 +64,13 @@ async fn reply(
         message(text)
     } else {
         *script.started.lock().unwrap() = Some(Instant::now());
-        call(
-            "observe",
-            "run_command",
-            &json!({"command":script.command,
+        let mut args = json!({"command":script.command,
             "summary":"다운로드 목록 확인","state_effect":"read_only","output_mode":"full",
-            "max_output_tokens":6000,"timeout_ms":30000}),
-        )
+            "max_output_tokens":6000,"timeout_ms":30000});
+        if !script.folders.is_null() {
+            args["folders"] = script.folders.clone();
+        }
+        call("observe", "run_command", &args)
     };
     let wire = super::stub::response(&item).body();
     ([("content-type", "text/event-stream")], wire).into_response()

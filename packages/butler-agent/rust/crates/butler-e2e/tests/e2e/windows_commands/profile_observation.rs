@@ -5,7 +5,7 @@ use butler_e2e::e2e::{
     gateway::{tool_rows, turn_state},
     scenario::{Access, Setup, turn_timeout},
 };
-use serde_json::Value;
+use serde_json::{Value, json};
 use std::{
     collections::BTreeMap,
     path::Path,
@@ -84,7 +84,8 @@ async fn replay(
             "$path=Join-Path $env:USERPROFILE 'Downloads';",
         )
     };
-    let (url, script, server) = provider::start(&command).await?;
+    let (url, script, server) =
+        provider::start(&command, json!([{"path": downloads, "access": "read"}])).await?;
     let local = setup.sandbox.root.join("local");
     let roaming = setup.sandbox.root.join("roaming");
     std::fs::create_dir_all(&local)?;
@@ -299,7 +300,7 @@ async fn literal_current_directory_uses_normal_approval_after_member_access()
     );
     let command = r#"powershell.exe -NoProfile -NonInteractive -Command "$p=([pscustomobject]@{Name='profile'}).'Name'; Get-ChildItem -LiteralPath '.'""#;
     let setup = Setup::new("PROFILE-DOT-APPROVED")?.access(Access::AskAlways);
-    let (url, script, server) = provider::start(command).await?;
+    let (url, script, server) = provider::start(command, Value::Null).await?;
     let s = setup
         .stub_cassette(provider::cassette()?)
         .env("BUTLER_CHATGPT_API_BASE_URL", format!("{url}/v1"))
