@@ -182,7 +182,8 @@ async fn contained_commands_allow_data_reads_and_keep_writes_and_credentials_den
             assert_ne!(status, Some(0), "{}", private.display());
             assert!(stdout.is_empty(), "credential output must remain empty");
         }
-        std::fs::remove_file(alias)?;
+        // A Windows directory junction is removed as a directory; a Unix symlink as a file.
+        std::fs::remove_dir(&alias).or_else(|_| std::fs::remove_file(&alias))?;
     }
     owner.close().await;
     setup.sandbox.mark_success();
