@@ -341,6 +341,7 @@ async fn run(access: Access) -> Result<(), HarnessError> {
         items.push(Case { tool:"run_command", refused:false, args:json!({
             "command":format!("powershell.exe -NoProfile -NonInteractive -Command \"Move-Item -LiteralPath '{}' -Destination '{}'\"",
                 home.join("Downloads/보고서.txt").display(),home.join("Downloads/moved.txt").display()),
+            "folders": [{"path": home.join("Downloads"), "access": "write"}],
             "state_effect":"mutation","summary":"파일 이동","output_mode":"full"}) });
     }
     for (index, case) in items.iter().enumerate() {
