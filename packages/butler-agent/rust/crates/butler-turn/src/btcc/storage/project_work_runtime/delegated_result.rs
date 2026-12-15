@@ -5,6 +5,18 @@ use crate::btcc::{
 };
 use rusqlite::{Connection, OptionalExtension, params};
 
+/// Delegated-result summaries in the Ledger stay within its 4096 UTF-16 unit limit.
+pub(crate) fn ledger_summary(text: &str) -> &str {
+    let mut units = 0;
+    for (index, character) in text.char_indices() {
+        units += character.len_utf16();
+        if units > 4096 {
+            return &text[..index];
+        }
+    }
+    text
+}
+
 pub(super) fn prepare(
     db: &Connection,
     command: &DispositionCommand,
@@ -25,6 +37,7 @@ pub(super) fn prepare(
     let Some((status, summary, evidence, plan)) = row else {
         return Err(invalid());
     };
+    let summary = ledger_summary(&summary).to_owned();
     let expected = match status.as_str() {
         "success" | "completed" => DispositionStatus::Completed,
         "cancelled" | "abandoned" => DispositionStatus::Open,
