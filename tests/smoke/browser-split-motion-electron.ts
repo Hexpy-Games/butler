@@ -68,10 +68,13 @@ async function toggleWatched(): Promise<MotionRun> {
     const edges = [], box = (s) => document.querySelector(s)?.getBoundingClientRect().right;
     const start = performance.now(), chat = () => document.querySelector('[data-slot="adaptive-shell-split-chat"]'), scroll = () => document.querySelector('[data-test-class~="conversation-scroll"]');
     const pane = () => document.querySelector('[data-slot="adaptive-shell-split-pane"]');
-    let last = start, longest = 0, frames = 0, moved = null, end = null, finished = null, maxDist = 0, motion = [];
+    let last = start, longest = 0, frames = 0, moved = null, end = null, finished = null, maxDist = 0;
+    const seen = new Set();
     const running = () => pane()?.getAnimations().some((a) => a.playState === 'running') ?? false;
-    const started = () => motion.some((a) => a.startTime !== null || a.playState === 'running' || a.playState === 'finished');
+    const collect = () => { for (const a of pane()?.getAnimations() ?? []) { if (seen.has(a)) continue; seen.add(a); a.finished.then(() => { const at = performance.now() - start; if (finished === null && at < 800) finished = Math.round(at); }, () => undefined); } };
+    const started = () => [...seen].some((a) => a.startTime !== null || a.playState === 'running' || a.playState === 'finished');
     const tick = (now) => {
+      collect();
       longest = Math.max(longest, now - last); last = now; frames++;
       const s = scroll(); if (s) maxDist = Math.max(maxDist, s.scrollHeight - s.scrollTop - s.clientHeight);
       edges.push([box('[data-slot="adaptive-shell-split-chat"]'), box('[data-slot="titlebar-chat-group"]')]);
@@ -81,8 +84,7 @@ async function toggleWatched(): Promise<MotionRun> {
     };
     requestAnimationFrame(tick);
     document.querySelector(${JSON.stringify(toggle)}).click();
-    motion = pane()?.getAnimations() ?? [];
-    for (const a of motion) a.finished.then(() => { const at = performance.now() - start; if (finished === null && at < 800) finished = Math.round(at); }, () => undefined);
+    setTimeout(collect, 0);
   })`);
   return { frames: await app.main<PaintedFrame[]>("globalThis.__splitFrames.stop()"), dom };
 }
