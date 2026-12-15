@@ -23,6 +23,8 @@ use crate::btcc::{BtccError, PortFuture};
 
 use super::{BtccStorage, StorageError, StorageResult, work::STEWARD_OWNED_WORKS_SQL};
 
+pub(crate) use delegated_result::ledger_summary;
+
 /// The SQLite project Work runtime: projection, results and legacy import.
 #[derive(Clone)]
 pub struct SqliteProjectWorkRuntime {

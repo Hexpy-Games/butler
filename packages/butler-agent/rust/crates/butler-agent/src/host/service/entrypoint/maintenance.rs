@@ -1,6 +1,7 @@
 //! Periodic service upkeep beside the inbound queue: progress reconciliation
 //! and parent-result delivery to the active App endpoint.
 
+use std::collections::HashSet;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -21,6 +22,7 @@ pub(super) async fn run_service_maintenance(
 ) -> Result<(), BtccError> {
     let mut storage_changes = progress.subscribe_changes();
     let mut endpoint_changes = app_endpoint.subscribe_changes();
+    let mut settled = HashSet::new();
     loop {
         storage_changes.borrow_and_update();
         endpoint_changes.borrow_and_update();
@@ -28,7 +30,8 @@ pub(super) async fn run_service_maintenance(
             let summary = progress.reconcile().await?;
             let mut retry_pending = summary.attempted > summary.published;
             if app_endpoint.snapshot().is_some() {
-                retry_pending |= deliver_parent_results(&app_endpoint, &subsessions).await?;
+                retry_pending |=
+                    deliver_parent_results(&app_endpoint, &subsessions, &mut settled).await?;
             }
             Ok::<bool, BtccError>(retry_pending)
         };

@@ -6,35 +6,55 @@ use tokio::io::AsyncReadExt;
 #[tokio::test]
 async fn project_parent_and_ledger_steward_settle_in_one_call() -> Result<(), HarnessError> {
     butler_e2e::gate!();
-    project_flow(false, false, false).await
+    project_flow(Flow::Plain).await
 }
 
 #[tokio::test]
 async fn project_plan_survives_crash_and_journal_replay_without_duplicates()
 -> Result<(), HarnessError> {
     butler_e2e::gate!();
-    project_flow(true, false, false).await
+    project_flow(Flow::Crash).await
 }
 
 #[tokio::test]
 async fn project_result_outbox_retries_settlement_after_restart() -> Result<(), HarnessError> {
     butler_e2e::gate!();
-    project_flow(false, true, false).await
+    project_flow(Flow::SettleCrash).await
 }
 
 #[tokio::test]
 async fn superseded_interrupted_turn_and_unowned_work_settle() -> Result<(), HarnessError> {
     butler_e2e::gate!();
-    project_flow(true, false, true).await
+    project_flow(Flow::Supersede).await
 }
 
-async fn project_flow(
-    crash: bool,
-    settle_crash: bool,
-    supersede: bool,
-) -> Result<(), HarnessError> {
+#[tokio::test]
+async fn project_result_with_long_report_settles_and_is_delivered() -> Result<(), HarnessError> {
+    butler_e2e::gate!();
+    project_flow(Flow::LongReport).await
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Flow {
+    Plain,
+    Crash,
+    SettleCrash,
+    Supersede,
+    LongReport,
+}
+
+async fn project_flow(flow: Flow) -> Result<(), HarnessError> {
+    let crash = matches!(flow, Flow::Crash | Flow::Supersede);
+    let settle_crash = flow == Flow::SettleCrash;
+    let supersede = flow == Flow::Supersede;
+    let long_report = flow == Flow::LongReport;
     let barrier = tokio::net::TcpListener::bind("127.0.0.1:0").await?;
     let (url, script, server) = stub::start().await?;
+    if long_report {
+        script
+            .long_report
+            .store(true, std::sync::atomic::Ordering::SeqCst);
+    }
     let mut setup = Setup::new("ONE-CALL-PROJECT")?
         .cassette("TOOL-01")
         .env("BUTLER_CHATGPT_API_BASE_URL", format!("{url}/v1"));
@@ -140,6 +160,28 @@ async fn project_flow(
         s.crash_and_restart().await?;
     }
     wait_answer(&s, &chat).await?;
+    if long_report {
+        let receipts = s
+            .sandbox
+            .data
+            .join("runtime/btcc-project-ledger-effects-v2/receipts");
+        let count_receipts = || -> std::io::Result<usize> {
+            match std::fs::read_dir(&receipts) {
+                Ok(mut entries) => entries.try_fold(0, |count, entry| {
+                    Ok(count + usize::from(entry?.file_type()?.is_file()))
+                }),
+                Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(0),
+                Err(error) => Err(error),
+            }
+        };
+        let before = count_receipts()?;
+        tokio::time::sleep(Duration::from_secs(3)).await;
+        assert_eq!(
+            count_receipts()?,
+            before,
+            "Ledger receipts grew after delivery"
+        );
+    }
     verify_public_records(&s, &project, &active).await?;
     verify_project(&s, &script, &project, &turn, expected_counts)?;
     assert_eq!(

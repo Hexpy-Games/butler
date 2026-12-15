@@ -3,7 +3,7 @@ use super::*;
 use crate::btcc::{DispositionInput, DispositionStatus, DurableWorkStatus, WorkScope};
 
 impl SubsessionService {
-    /// Settles canonical project Work before the parent result can be delivered.
+    /// Settles canonical project Work before the parent result is delivered; delivery does not wait on a failed settlement.
     pub async fn settle_parent_result(
         &self,
         pending: &crate::btcc::storage::PendingParentInput,
@@ -77,7 +77,9 @@ fn settlement_input(
         "cancelled" | "abandoned" => DispositionStatus::Open,
         _ => DispositionStatus::Blocked,
     };
-    let summary = result["summary"].as_str().unwrap_or_default().to_owned();
+    let summary =
+        crate::btcc::storage::ledger_summary(result["summary"].as_str().unwrap_or_default())
+            .to_owned();
     let evidence = serde_json::from_value(result["acceptance_evidence"].clone())
         .map_err(|e| BtccError::relayed("delegated_result_invalid", e.to_string()))?;
     let project_ref = match &work.scope {
