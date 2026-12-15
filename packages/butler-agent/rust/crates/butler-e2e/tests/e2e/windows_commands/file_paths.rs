@@ -348,15 +348,19 @@ async fn run(access: Access) -> Result<(), HarnessError> {
             dst.display()
         )
     };
-    items.push(Case {
-        tool: "run_command",
-        refused: false,
-        args: json!({
-            "command": command,
-            "folders": [{"path": home.join("Downloads"), "access": "write"}],
-            "state_effect": "mutation", "summary": "파일 이동", "output_mode": "full"
-        }),
-    });
+    // Full Access runs the move uncontained everywhere. Ask Always needs the declared
+    // write folder granted, which Linux without mount namespaces never does.
+    if access == Access::FullAccess || butler_platform::command_sandbox::folder_write_available() {
+        items.push(Case {
+            tool: "run_command",
+            refused: false,
+            args: json!({
+                "command": command,
+                "folders": [{"path": home.join("Downloads"), "access": "write"}],
+                "state_effect": "mutation", "summary": "파일 이동", "output_mode": "full"
+            }),
+        });
+    }
     for (index, case) in items.iter().enumerate() {
         script.select(case.clone());
         let accepted = s.gw.say("general", provider::PROMPT).await?;
