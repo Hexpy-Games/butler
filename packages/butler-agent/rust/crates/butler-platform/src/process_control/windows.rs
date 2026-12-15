@@ -180,7 +180,7 @@ pub(super) fn prepare_detached_spawn() -> io::Result<()> {
 
 pub(super) fn detach(command: &mut Command) -> &mut Command {
     let mut flags = DETACHED_PROCESS | CREATE_NEW_PROCESS_GROUP;
-    if crate::package_host::in_package_job() {
+    if crate::package_host::is_package_copy() {
         flags |= CREATE_BREAKAWAY_FROM_JOB;
     }
     command.creation_flags(flags)

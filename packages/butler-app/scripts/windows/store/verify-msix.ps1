@@ -33,8 +33,14 @@ public static class PkgId {
     [DllImport("kernel32.dll", CharSet=CharSet.Unicode)] static extern int GetPackageFullName(IntPtr h, ref uint len, StringBuilder name);
     public static string OfPid(int pid) {
         IntPtr h = OpenProcess(0x1000, false, pid);
-        if (h == IntPtr.Zero) return "";
-        try { uint len = 512; var sb = new StringBuilder(512); return GetPackageFullName(h, ref len, sb) == 0 ? sb.ToString() : ""; }
+        if (h == IntPtr.Zero) return "?";
+        try {
+            uint len = 512;
+            var sb = new StringBuilder(512);
+            int result = GetPackageFullName(h, ref len, sb);
+            if (result == 0) return sb.ToString();
+            return result == 15700 ? "" : "?";
+        }
         finally { CloseHandle(h); }
     }
 }
@@ -186,7 +192,6 @@ $hooks = @{
             command = 'ping -n 600 127.0.0.1 >nul' }
     )
 }
-[IO.File]::WriteAllText("$Data\hooks.json", ($hooks | ConvertTo-Json -Depth 5))
 $unpackagedIds = @()
 $stub = $null
 try {
@@ -215,6 +220,7 @@ set OPENAI_BASE_URL=http://127.0.0.1:$($stub.Port)/v1
 set OPENAI_API_KEY=store-check-key
 "$Install\Butler.exe" > "$Out\app-stdout.txt" 2>&1
 "@
+    [IO.File]::WriteAllText("$Data\hooks.json", ($hooks | ConvertTo-Json -Depth 5))
     Invoke-CommandInDesktopPackage -PackageFamilyName $pfn -AppId Butler -Command "$env:SystemRoot\System32\cmd.exe" -Args "/c `"$Work\applaunch.cmd`""
     $port = Wait-Gateway {
         Get-CimInstance Win32_Process | Where-Object { [PkgId]::OfPid([int]$_.ProcessId) -eq $pkg.PackageFullName }

@@ -3,6 +3,7 @@
 import { constants, copyFileSync, cpSync, existsSync, mkdirSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { DATA_GENERATION_FILE } from "./app-data-generation.mjs";
+import { RENDERER_STORAGE_MIGRATION_MARKER } from "./app-renderer-storage-migration.mjs";
 
 export const STORE_USER_DATA_MARKER = "store-user-data-migration.json";
 
@@ -21,7 +22,7 @@ export function copyStoreUserData(from, to) {
     if (statSync(localStorage, { throwIfNoEntry: false })?.isDirectory() && !existsSync(destination)) {
       cpSync(localStorage, destination, { recursive: true, errorOnExist: false, force: false });
     }
-    for (const name of ["butler-native-settings.json", DATA_GENERATION_FILE]) {
+    for (const name of ["butler-native-settings.json", DATA_GENERATION_FILE, RENDERER_STORAGE_MIGRATION_MARKER]) {
       try {
         copyFileSync(join(from, name), join(to, name), constants.COPYFILE_EXCL);
       } catch (error) {

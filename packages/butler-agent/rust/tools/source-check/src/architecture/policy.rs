@@ -94,11 +94,12 @@ fn platform_dependencies(domain: &str) -> Option<&'static [&'static str]> {
         // Windows process table serves instance identity and liveness.
         // SQLite owns host VFS selection and file synchronization; DB state and schema stay in callers.
         // A packaged host's relaunch (package_host) tells detached spawns to leave its job.
-        "data_paths" | "cpu" | "memory" | "desktop" | "launcher" | "network" | "process_table"
+        "data_paths" | "cpu" | "memory" | "launcher" | "network" | "process_table"
         | "storage_size" | "stdio" | "time_zone" | "user_auth" | "user_dirs" | "diagnostics"
         | "account_dirs" | "process_priority" | "download_mark" | "plugin_files" | "plugin_git"
         | "shared_locks" | "powershell_text" | "host_file_behavior" | "startup_task" | "package_host"
         | "store_update" | "remote_ssh" | "process_hardening" | "windows_args" => &[],
+        "desktop" => &["process_control"],
         "secure_fs" => &["data_paths", "user_dirs"],
         // SQLite synchronization, credentials, install pointers and post-run
         // quarantine consume the secure filesystem facade.

@@ -25,7 +25,7 @@ pub const HOST_PID_VARIABLE: &str = "BUTLER_PACKAGE_HOST_PID";
 pub fn relaunch_outside_package() -> std::io::Result<Option<u32>> {
     use win32job::{ExtendedLimitInfo, Job};
 
-    if in_package_job() || windows::ApplicationModel::Package::Current().is_err() {
+    if is_package_copy() || windows::ApplicationModel::Package::Current().is_err() {
         return Ok(None);
     }
 
@@ -70,8 +70,8 @@ pub fn host_pid() -> u32 {
     })
 }
 
-/// Whether this process is the relaunched copy (it runs in the package job).
+/// Whether this process is the host's relaunched copy.
 #[cfg(windows)]
-pub(crate) fn in_package_job() -> bool {
-    host_pid() != std::process::id()
+pub(crate) fn is_package_copy() -> bool {
+    std::env::var_os(HOST_PID_VARIABLE).is_some()
 }

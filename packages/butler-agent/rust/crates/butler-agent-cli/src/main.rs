@@ -3,6 +3,7 @@
 use butler_platform::remote_ssh;
 
 fn main() -> std::process::ExitCode {
+    // Must stay first: the relaunch briefly holds inheritable std handles, so no other thread may spawn yet.
     match butler_platform::package_host::relaunch_outside_package() {
         Ok(Some(code)) => std::process::exit(code.cast_signed()),
         Ok(None) => {}
