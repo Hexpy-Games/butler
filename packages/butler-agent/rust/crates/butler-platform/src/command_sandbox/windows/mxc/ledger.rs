@@ -109,13 +109,16 @@ fn current(
 ) -> io::Result<std::sync::MutexGuard<'_, State>> {
     let mut state = lock(ledger)?;
     // Previous measured scan rate times its file count, with scheduling headroom.
-    // The first scan has no count yet; project-open prewarming uses the bounded cap.
-    let budget = state.scan_rate.map_or(MAX_WAIT, |rate| {
-        let count = u32::try_from(state.inventory.opened_files.max(1)).unwrap_or(u32::MAX);
-        rate.saturating_mul(count)
-            .saturating_mul(2)
-            .clamp(WAIT, MAX_WAIT)
-    });
+    let budget = match state.scan_rate {
+        Some(rate) if state.stale.is_none() => {
+            let count = u32::try_from(state.inventory.opened_files.max(1)).unwrap_or(u32::MAX);
+            rate.saturating_mul(count)
+                .saturating_mul(2)
+                .clamp(WAIT, MAX_WAIT)
+        }
+        // No scan yet, or the last count is void after an overflow: the bounded cap.
+        _ => MAX_WAIT,
+    };
     let deadline = Instant::now() + budget;
     state.last_used = Instant::now();
     let needs = state.stale.is_some()

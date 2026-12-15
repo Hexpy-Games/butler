@@ -106,7 +106,7 @@ async fn contained_commands_allow_data_reads_and_keep_writes_and_credentials_den
         std::fs::write(&auth, "private-auth-fixture")?;
         let (gateway, neighbours) = gateway_fixtures(data)?;
         let alias = setup.sandbox.workspace.join("data-alias");
-        butler_platform::secure_fs::symlink(data, &alias)?;
+        butler_platform::secure_fs::fixture_links::directory_alias(data, &alias)?;
         let readable = [file, alias.join("chats/ordinary.txt")];
         for path in &readable {
             let (status, stdout) =

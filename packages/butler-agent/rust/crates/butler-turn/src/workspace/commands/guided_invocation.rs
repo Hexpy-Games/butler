@@ -122,12 +122,16 @@ pub(super) fn invocation(
     let shell = if input.access == GuidedAccess::ProjectWrite {
         project_write_shell(input, cwd, &environment, secrets)
     } else if input.access == GuidedAccess::ContainedObservation {
-        let mut roots: Vec<_> =
-            command_sandbox::contained_root(&input.workspace_root, &environment)
-                .then_some(input.workspace_root.as_path())
-                .into_iter()
-                .chain(input.allowed_folders.iter().map(PathBuf::as_path))
-                .collect();
+        let workspace = input.workspace_root.as_path();
+        // A workspace inside Butler's data (a chat folder) may be the primary root, never an extra one.
+        let include_workspace = command_sandbox::contained_root(workspace, &environment)
+            && (butler_platform::secure_fs::path_is_within(cwd, workspace)
+                || !butler_platform::secure_fs::path_is_within(workspace, &input.butler_data));
+        let mut roots: Vec<_> = include_workspace
+            .then_some(workspace)
+            .into_iter()
+            .chain(input.allowed_folders.iter().map(PathBuf::as_path))
+            .collect();
         if let Some(index) = roots
             .iter()
             .position(|root| butler_platform::secure_fs::path_is_within(cwd, root))
