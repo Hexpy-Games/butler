@@ -16,7 +16,7 @@ $run = [guid]::NewGuid().ToString('N')
 $previewTitle = "preview-$run"
 $storeTitle = "store-$run"
 $mxcMarker = "store-check-mxc-$run"
-$mxcCommand = 'ping -n 120 127.0.0.2'
+$mxcCommand = 'ping -n 600 127.0.0.2'
 $sentinel = "$Data\sentinel-$run.txt"
 
 function Check([string]$Name, [bool]$Ok, [string]$Detail) {
@@ -101,12 +101,20 @@ function Start-StubProvider {
     $listener = [Net.Sockets.TcpListener]::new([Net.IPAddress]::Loopback, 0)
     $listener.Start()
     try { $stubPort = $listener.LocalEndpoint.Port } finally { $listener.Stop() }
-    $process = Start-Process powershell -PassThru -WindowStyle Hidden -ArgumentList @(
+    $process = Start-Process powershell -PassThru -WindowStyle Hidden -RedirectStandardOutput "$Out\stub-provider.out" -RedirectStandardError "$Out\stub-provider.err" -ArgumentList @(
         '-NoLogo', '-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass',
         '-File', "`"$PSScriptRoot\stub-provider.ps1`"", '-Port', $stubPort,
         '-Marker', $mxcMarker, '-Command', "`"$mxcCommand`"", '-Log', "`"$Out\stub-provider.log`""
     )
     return @{ Port = $stubPort; Process = $process }
+}
+function Write-AppLaunch {
+    Set-Content -LiteralPath "$Work\applaunch.cmd" -Encoding ASCII -Value @"
+@echo off
+set OPENAI_BASE_URL=http://127.0.0.1:$($stub.Port)/v1
+set OPENAI_API_KEY=store-check-key
+"$Install\Butler.exe" > "$Out\app-stdout.txt" 2>&1
+"@
 }
 function Start-SandboxedCommand([int]$Port, [string]$Title) {
     $chat = (Invoke-Gateway $Port '/sessions').data.sessions | Where-Object title -eq $Title | Select-Object -First 1
@@ -212,14 +220,21 @@ try {
     $config = [IO.File]::ReadAllText($configPath) | ConvertFrom-Json
     if (-not $config.PSObject.Properties['system']) { $config | Add-Member -NotePropertyName system -NotePropertyValue ([pscustomobject]@{}) }
     $config.system | Add-Member -NotePropertyName defaultModel -NotePropertyValue 'openai/gpt-6-sol' -Force
+    $config.system | Add-Member -NotePropertyName openaiModel -NotePropertyValue 'gpt-6-sol' -Force
     [IO.File]::WriteAllText($configPath, ($config | ConvertTo-Json -Depth 20))
     $stub = Start-StubProvider
-    Set-Content -LiteralPath "$Work\applaunch.cmd" -Encoding ASCII -Value @"
-@echo off
-set OPENAI_BASE_URL=http://127.0.0.1:$($stub.Port)/v1
-set OPENAI_API_KEY=store-check-key
-"$Install\Butler.exe" > "$Out\app-stdout.txt" 2>&1
-"@
+    $stubStartedOrExited = Wait-Until {
+        if ($stub.Process.HasExited) { return $true }
+        $client = New-Object Net.Sockets.TcpClient
+        try {
+            $client.Connect('127.0.0.1', $stub.Port)
+            return $true
+        } catch { return $false }
+        finally { $client.Dispose() }
+    } 15
+    if ($stub.Process.HasExited) { throw "Stub provider exited: $(Get-Content -LiteralPath "$Out\stub-provider.err" -Raw)" }
+    if (-not $stubStartedOrExited) { throw 'Stub provider did not listen within 15 seconds' }
+    Write-AppLaunch
     [IO.File]::WriteAllText("$Data\hooks.json", ($hooks | ConvertTo-Json -Depth 5))
     Invoke-CommandInDesktopPackage -PackageFamilyName $pfn -AppId Butler -Command "$env:SystemRoot\System32\cmd.exe" -Args "/c `"$Work\applaunch.cmd`""
     $port = Wait-Gateway {
@@ -342,21 +357,20 @@ set OPENAI_API_KEY=store-check-key
     $roleLines = @($logs | Select-String -Pattern 'process role link')
     Check 'no_role_links' ($links.Count -eq 0 -and $roleLines.Count -eq 0) 'no role executables or process role link log lines'
     $ok = $false
-    $survivors = @()
-    $helperCovered = 'no'
     try {
         $packaged = @(Get-CimInstance Win32_Process | Where-Object { [PkgId]::OfPid([int]$_.ProcessId) -eq $pkg.PackageFullName })
         $appPids = @($packaged | Where-Object Name -eq 'Butler.exe' | ForEach-Object { $_.ProcessId })
         $agentHost = ($packaged | Where-Object { $_.Name -eq 'butler-agent.exe' -and $_.ParentProcessId -in $appPids } |
             Select-Object -First 1).ProcessId
         $descendants = @(Get-Tree @($agentHost) | Where-Object ProcessId -ne $agentHost | ForEach-Object { [int]$_.ProcessId })
-        if ($helperPid -in $descendants -and $mxcPingPid -in $descendants) { $helperCovered = 'yes' }
+        if ($helperPid -notin $descendants -or $mxcPingPid -notin $descendants) { throw 'Agent host tree does not include the sandboxed command' }
         if ($pingPid -notin $descendants) { throw 'Agent host tree does not include ping' }
         Stop-Process -Id $agentHost -Force
         $ok = Wait-Until { @(Get-Process -Id $descendants -ErrorAction SilentlyContinue).Count -eq 0 } 30
         $survivors = @(Get-Process -Id $descendants -ErrorAction SilentlyContinue | ForEach-Object { "$($_.ProcessName) ($($_.Id))" })
-    } catch { Write-Host "check error: $($_.Exception.Message)" }
-    Check 'force_kill_leaves_no_descendants' $ok "helper=$helperCovered; survivors: $($survivors -join ', ')"
+        $detail = "survivors: $($survivors -join ', ')"
+    } catch { $detail = $_.Exception.Message }
+    Check 'force_kill_leaves_no_descendants' $ok $detail
 } finally {
     $ids = @($unpackagedIds) + @(Get-CimInstance Win32_Process | Where-Object { [PkgId]::OfPid([int]$_.ProcessId) -eq $pkg.PackageFullName } | ForEach-Object { [int]$_.ProcessId })
     $ids | ForEach-Object { Stop-Process -Id $_ -Force -ErrorAction SilentlyContinue }
@@ -402,12 +416,7 @@ $ok = $false
 $survivors = @()
 $helperCovered = 'no'
 try {
-    Set-Content -LiteralPath "$Work\applaunch.cmd" -Encoding ASCII -Value @"
-@echo off
-set OPENAI_BASE_URL=http://127.0.0.1:$($stub.Port)/v1
-set OPENAI_API_KEY=store-check-key
-"$Install\Butler.exe" > "$Out\app-stdout.txt" 2>&1
-"@
+    Write-AppLaunch
     Invoke-CommandInDesktopPackage -PackageFamilyName $pfn -AppId Butler -Command "$env:SystemRoot\System32\cmd.exe" -Args "/c `"$Work\applaunch.cmd`""
     $port = Wait-Gateway {
         Get-CimInstance Win32_Process | Where-Object { [PkgId]::OfPid([int]$_.ProcessId) -eq $pkg.PackageFullName }
@@ -450,9 +459,8 @@ $ids | ForEach-Object { Stop-Process -Id $_ -Force -ErrorAction SilentlyContinue
 if ($ids.Count -gt 0 -and -not (Wait-Until { @(Get-Process -Id $ids -ErrorAction SilentlyContinue).Count -eq 0 } 30)) { throw 'App processes did not stop' }
 
 Remove-AppxPackage -Package $pkg.PackageFullName
-if (-not $stub.Process.HasExited) { Stop-Process -Id $stub.Process.Id -Force }
 } finally {
-    if ($stub -and -not $stub.Process.HasExited) { Stop-Process -Id $stub.Process.Id -Force }
+    if ($stub -and -not $stub.Process.HasExited) { Stop-Process -Id $stub.Process.Id -Force -ErrorAction SilentlyContinue }
 }
 $filesKept = (Test-Path $sentinel) -and (Test-Path "$Data\butler.config.json")
 $ok = $false

@@ -24,9 +24,7 @@ use windows::core::{PCWSTR, PWSTR};
 use super::HOST_PID_VARIABLE;
 
 pub(super) fn run(job: &Job) -> io::Result<u32> {
-    // SAFETY: GetCommandLineW returns the system-owned command line, readable through its terminating NUL.
-    let mut command_line = unsafe { GetCommandLineW().as_wide() }.to_vec();
-    command_line.push(0);
+    let mut command_line = command_line();
     let executable: Vec<u16> = std::env::current_exe()?
         .as_os_str()
         .encode_wide()
@@ -102,6 +100,15 @@ pub(super) fn run(job: &Job) -> io::Result<u32> {
     let result = unsafe { GetExitCodeProcess(HANDLE(process.as_raw_handle()), &raw mut code) };
     result.map_err(|_| io::Error::last_os_error())?;
     Ok(code)
+}
+
+fn command_line() -> Vec<u16> {
+    // SAFETY: This query takes no arguments and returns a system-owned pointer.
+    let command_line = unsafe { GetCommandLineW() };
+    // SAFETY: The system-owned command line is readable through its terminating NUL.
+    let mut command_line = unsafe { command_line.as_wide() }.to_vec();
+    command_line.push(0);
+    command_line
 }
 
 fn environment() -> Vec<u16> {

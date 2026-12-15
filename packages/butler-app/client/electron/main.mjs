@@ -440,6 +440,7 @@ if (isMenuBarHelperProcess || isQuitMenuBarHelperSignalProcess) {
   app.setPath("userData", explicitElectronUserDataDir);
 } else if (storeBuild && appWritableDataRoot) {
   storeLegacyUserData = app.getPath("userData");
+  app.setPath("userData", storeUserDataPath(appWritableDataRoot));
 }
 const appSingleInstanceLock = isMenuBarHelperProcess || isQuitMenuBarHelperSignalProcess
   ? app.requestSingleInstanceLock()
@@ -448,10 +449,11 @@ appLogOwner = appSingleInstanceLock && !isMenuBarHelperProcess && !isQuitMainUiS
 if (appSingleInstanceLock) {
   recordAppStartupProgress("single_instance_acquired");
   if (storeLegacyUserData && appWritableDataRoot && !isMenuBarHelperProcess && !isQuitMainUiSignalProcess && !isQuitMenuBarHelperSignalProcess) {
-    const destination = storeUserDataPath(appWritableDataRoot);
-    const result = copyStoreUserData(storeLegacyUserData, destination);
-    if (result.status === "failed") console.warn(`Store profile migration failed: ${result.code}`);
-    else app.setPath("userData", destination);
+    const result = copyStoreUserData(storeLegacyUserData, app.getPath("userData"));
+    if (result.status === "failed") {
+      app.setPath("userData", storeLegacyUserData);
+      console.warn(`Store profile migration failed: ${result.code}`);
+    }
   }
 }
 if (isQuitMainUiSignalProcess || isQuitMenuBarHelperSignalProcess) {

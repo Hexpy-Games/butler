@@ -54,10 +54,10 @@ while ($true) {
                 } }
             )
             for ($i = 0; $i -lt $events.Count; $i++) {
-                $event = $events[$i]
-                $event.sequence_number = $i
-                $json = $event | ConvertTo-Json -Depth 10 -Compress
-                $bytes = [Text.Encoding]::UTF8.GetBytes("event: $($event.type)`ndata: $json`n`n")
+                $sse = $events[$i]
+                $sse.sequence_number = $i
+                $json = $sse | ConvertTo-Json -Depth 10 -Compress
+                $bytes = [Text.Encoding]::UTF8.GetBytes("event: $($sse.type)`ndata: $json`n`n")
                 $response.OutputStream.Write($bytes, 0, $bytes.Length)
             }
         } else {

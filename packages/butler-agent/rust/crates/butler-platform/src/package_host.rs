@@ -25,7 +25,9 @@ pub const HOST_PID_VARIABLE: &str = "BUTLER_PACKAGE_HOST_PID";
 pub fn relaunch_outside_package() -> std::io::Result<Option<u32>> {
     use win32job::{ExtendedLimitInfo, Job};
 
-    if is_package_copy() || windows::ApplicationModel::Package::Current().is_err() {
+    if std::env::var_os(HOST_PID_VARIABLE).is_some()
+        || windows::ApplicationModel::Package::Current().is_err()
+    {
         return Ok(None);
     }
 
@@ -73,5 +75,15 @@ pub fn host_pid() -> u32 {
 /// Whether this process is the host's relaunched copy.
 #[cfg(windows)]
 pub(crate) fn is_package_copy() -> bool {
-    std::env::var_os(HOST_PID_VARIABLE).is_some()
+    static IS_PACKAGE_COPY: OnceLock<bool> = OnceLock::new();
+    *IS_PACKAGE_COPY.get_or_init(|| {
+        std::env::var_os(HOST_PID_VARIABLE).is_some()
+            && windows::ApplicationModel::Package::Current().is_ok()
+    })
+}
+
+#[cfg(not(windows))]
+#[expect(dead_code, reason = "the breakaway check is only called on Windows")]
+pub(crate) fn is_package_copy() -> bool {
+    false
 }
