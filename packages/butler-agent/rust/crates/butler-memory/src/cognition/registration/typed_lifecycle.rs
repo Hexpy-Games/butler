@@ -10,13 +10,16 @@ use super::{CognitionRegistrationService, closed, join_error};
 use crate::cognition::CognitionCode;
 use crate::{
     cognition::{
-        CognitionError, CognitionPathEnvironment, CognitionResult, MemoryGenerationTarget,
-        assert_mutation_authority, ensure_data_authority,
+        CognitionError, CognitionPathEnvironment, CognitionResult, MemoryGenerationHandle,
+        MemoryGenerationTarget, assert_mutation_authority, ensure_data_authority,
+        generation_vectors::GenerationVectorStore,
         graph::{GraphRepository, TypedLifecycleInput},
         resolve_generation,
         sources::{TypedMemoryLifecycle, read_typed_memory_lifecycle},
     },
-    coordination::{CognitionWaitClass, CognitionWriteAcquire, CognitionWriteCoordinator},
+    coordination::{
+        CognitionWaitClass, CognitionWriteAcquire, CognitionWriteCoordinator, CognitionWriteLease,
+    },
 };
 
 impl CognitionRegistrationService {
@@ -117,6 +120,15 @@ async fn run(run: TypedLifecycleRun) -> CognitionResult<()> {
     };
     tokio::task::spawn_blocking(move || {
         let result = run.consume(&lease, &lock);
+        if let Ok(current) = &result
+            && run.disposition == TypedMemoryLifecycle::Forgotten
+            && let Err(failure) = run.delete_retired(&lease, current)
+        {
+            butler_core::diagnostic!(
+                "[memory-typed-lifecycle] retired row cleanup {}",
+                failure.code()
+            );
+        }
         let released = lease.release(result.is_ok()).map_err(CognitionError::from);
         result.and(released)
     })
@@ -129,9 +141,9 @@ impl TypedLifecycleRun {
     /// generation is still active and the record still has this lifecycle.
     fn consume(
         &self,
-        lease: &crate::coordination::CognitionWriteLease,
+        lease: &CognitionWriteLease,
         lock: &std::path::Path,
-    ) -> CognitionResult<()> {
+    ) -> CognitionResult<MemoryGenerationHandle> {
         lease.assert_for_path(lock).map_err(CognitionError::from)?;
         if self.shutdown.is_cancelled() || self.cancellation.is_cancelled() {
             return Err(aborted());
@@ -159,11 +171,30 @@ impl TypedLifecycleRun {
             now: &now,
         });
         let closed = graph.close();
-        consumed.and(closed)
+        consumed.and(closed)?;
+        Ok(current)
+    }
+
+    fn delete_retired(
+        &self,
+        lease: &CognitionWriteLease,
+        current: &MemoryGenerationHandle,
+    ) -> CognitionResult<()> {
+        let keys = GraphRepository::open_readonly(&current.graph_path)?
+            .removable_keys_for_typed_source(&self.source_kind, &self.record_id)?;
+        if keys.is_empty() {
+            return Ok(());
+        }
+        let target = MemoryGenerationTarget::Active {
+            expected_generation: self.expected_generation.clone(),
+        };
+        let store = GenerationVectorStore::new(self.data_root.clone(), self.environment.clone());
+        tokio::runtime::Handle::current()
+            .block_on(store.delete_retired(lease, &target, current, &keys))
     }
 
     /// The active generation, when it is still the expected one.
-    fn current_generation(&self) -> CognitionResult<crate::cognition::MemoryGenerationHandle> {
+    fn current_generation(&self) -> CognitionResult<MemoryGenerationHandle> {
         let target = MemoryGenerationTarget::Active {
             expected_generation: self.expected_generation.clone(),
         };

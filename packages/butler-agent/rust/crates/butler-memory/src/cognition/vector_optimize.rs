@@ -186,9 +186,20 @@ async fn prune(
     cancellation: &CancellationToken,
     deadline_at_epoch_ms: i64,
 ) -> CognitionResult<usize> {
+    delete_vector_keys(table, ordered, || {
+        check_entry(cancellation, deadline_at_epoch_ms)
+    })
+    .await
+}
+
+pub(super) async fn delete_vector_keys(
+    table: &Table,
+    keys: &[String],
+    before_batch: impl Fn() -> CognitionResult<()> + Send,
+) -> CognitionResult<usize> {
     let mut vectors_pruned = 0;
-    for batch in ordered.chunks(DELETE_BATCH) {
-        check_entry(cancellation, deadline_at_epoch_ms)?;
+    for batch in keys.chunks(DELETE_BATCH) {
+        before_batch()?;
         let predicate = format!(
             "vector_key IN ({})",
             batch

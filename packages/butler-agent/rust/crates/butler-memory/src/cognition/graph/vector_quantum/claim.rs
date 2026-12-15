@@ -46,6 +46,7 @@ struct PendingUnit {
     source_hash: String,
     extraction_version: String,
     session_id: Option<String>,
+    episode_id: String,
 }
 
 const PENDING_UNITS_SQL: &str = "SELECT u.unit_id,u.job_id,u.record_kind,u.owner_id,u.owner_revision,j.revision,u.projection_text, \
@@ -57,7 +58,7 @@ const PENDING_UNITS_SQL: &str = "SELECT u.unit_id,u.job_id,u.record_kind,u.owner
            AND (u.source_ids_json IS NULL OR s.source_id IN (SELECT value FROM json_each(u.source_ids_json))) \
            AND (u.record_kind='episode' OR (s.origin_kind=u.origin_kind AND EXISTS(SELECT 1 FROM memory_evidence own WHERE own.source_id=s.source_id AND own.node_id=u.owner_id))) \
            ORDER BY julianday(s.observed_at) DESC,s.source_id DESC LIMIT 1), \
-         u.source_ids_json,u.attempt_count,c.source_key,c.source_hash,j.extraction_version,c.conversation_session_id \
+         u.source_ids_json,u.attempt_count,c.source_key,c.source_hash,j.extraction_version,c.conversation_session_id,j.episode_id \
          FROM memory_vector_units u JOIN memory_projection_jobs j ON j.job_id=u.job_id \
          JOIN memory_chunks c ON c.memory_chunk_id=j.episode_id AND c.current_revision=j.revision \
          WHERE u.job_id=?1 AND u.record_kind=?2 AND u.state='pending' \
@@ -85,6 +86,7 @@ fn pending_unit(row: &rusqlite::Row<'_>) -> rusqlite::Result<PendingUnit> {
         source_hash: row.get(15)?,
         extraction_version: row.get(16)?,
         session_id: row.get(17)?,
+        episode_id: row.get(18)?,
     })
 }
 
@@ -193,6 +195,7 @@ fn claim_unit(
     Ok(ClaimedVectorUnit {
         unit_id: pending.unit_id,
         job_id: pending.job_id,
+        episode_id: pending.episode_id,
         record_kind: pending.record_kind,
         owner_id: pending.owner_id,
         owner_revision: pending.owner_revision,

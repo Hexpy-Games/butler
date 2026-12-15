@@ -23,7 +23,7 @@ use crate::{
     cognition::{
         CognitionError, CognitionPathEnvironment, CognitionResult, MemoryGenerationHandle,
         MemoryGenerationTarget, assert_mutation_authority, ensure_data_authority,
-        lance_maintenance, lance_store,
+        lance_maintenance, lance_store, vector_optimize::delete_vector_keys,
     },
     coordination::CognitionWriteLease,
 };
@@ -114,22 +114,7 @@ impl GenerationVectorStore {
             if !valid_rows(rows, generation) {
                 return Err(error(CognitionCode::MemoryVectorRowsInvalid));
             }
-            assert_mutation_authority(&self.data_root, &self.paths, target, generation)?;
-            let root = generation.root.join("butler.lance");
-            let table_root = root.join("butler_memory.lance");
-            ensure_data_authority(
-                &self.data_root,
-                &[
-                    &generation.root,
-                    &root,
-                    &table_root,
-                    &table_root.join("data"),
-                    &table_root.join("_versions"),
-                    &table_root.join("_transactions"),
-                    &table_root.join("_indices"),
-                    &table_root.join("_deletions"),
-                ],
-            )?;
+            let root = self.write_root(target, generation)?;
             let schema = schema();
             let table = open_or_create(&root, &schema).await?;
             let schema = check_schema(&table, &schema).await?;
@@ -151,6 +136,58 @@ impl GenerationVectorStore {
                 .ok_or_else(|| error(CognitionCode::MemoryVectorReceiptMismatch))?;
             Ok(receipt)
         }
+    }
+
+    pub(crate) fn delete_retired<'a>(
+        &'a self,
+        lease: &CognitionWriteLease,
+        target: &'a MemoryGenerationTarget,
+        generation: &'a MemoryGenerationHandle,
+        keys: &'a [String],
+    ) -> impl Future<Output = CognitionResult<()>> + Send + 'a {
+        let lock = self.paths.consolidation_lock(&self.data_root);
+        let lease_check = lease
+            .assert_for_path(&lock)
+            .map_err(|source| error(CognitionCode::MemoryWriteBusy).with_source(source));
+        async move {
+            lease_check?;
+            let store = Self::new(self.data_root.clone(), self.paths.clone());
+            let (target, generation) = (target.clone(), generation.clone());
+            let root = tokio::task::spawn_blocking(move || store.write_root(&target, &generation))
+                .await
+                .map_err(|source| {
+                    error(CognitionCode::VectorStoreUnavailable).with_source(source)
+                })??;
+            let table = lance_store::shared(&root, TABLE)
+                .await
+                .map_err(unavailable)?;
+            delete_vector_keys(&table, keys, || Ok(())).await?;
+            Ok(())
+        }
+    }
+
+    fn write_root(
+        &self,
+        target: &MemoryGenerationTarget,
+        generation: &MemoryGenerationHandle,
+    ) -> CognitionResult<PathBuf> {
+        assert_mutation_authority(&self.data_root, &self.paths, target, generation)?;
+        let root = generation.root.join("butler.lance");
+        let table_root = root.join("butler_memory.lance");
+        ensure_data_authority(
+            &self.data_root,
+            &[
+                &generation.root,
+                &root,
+                &table_root,
+                &table_root.join("data"),
+                &table_root.join("_versions"),
+                &table_root.join("_transactions"),
+                &table_root.join("_indices"),
+                &table_root.join("_deletions"),
+            ],
+        )?;
+        Ok(root)
     }
 
     /// Physical, best-effort maintenance after durable rows and receipts are
