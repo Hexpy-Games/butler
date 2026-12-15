@@ -6,15 +6,6 @@ export function useBrowserPage(tab?: BrowserTab) {
   const generation = useRef(0);
   const [still, setStill] = useState<{ id: string; src: string }>();
   useEffect(() => {
-    let current = true;
-    if (tab?.status === "idle" && tab.url) {
-      void browserCall("still", { id: tab.id }).then((src) => {
-        if (current && typeof src === "string") setStill({ id: tab.id, src });
-      });
-    }
-    return () => { current = false; };
-  }, [tab?.id, tab?.status, tab?.url]);
-  useEffect(() => {
     connectBrowser();
     void browserCall("open");
     return () => { generation.current += 1; void browserCall("hide"); };
@@ -23,6 +14,8 @@ export function useBrowserPage(tab?: BrowserTab) {
     const revision = ++generation.current;
     if (!tab) return;
     if (value) {
+      // Only this covering's decoded capture is shown, so stillShown settles on its paint.
+      setStill(undefined);
       const src = await browserCall("still", { id: tab.id });
       if (revision !== generation.current) return;
       // Decoded first, so the still is ready to paint when it mounts.

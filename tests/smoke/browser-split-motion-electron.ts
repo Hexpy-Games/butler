@@ -137,16 +137,20 @@ try {
   assert.equal(await app.main(`globalThis.browserAgentSubject.tabs.get(${JSON.stringify(id)}).view.webContents.executeJavaScript('document.visibilityState')`), "visible", "the page is visible before the first motion");
   const rest = await app.main<{ x: number }>(`globalThis.browserAgentSubject.tabs.get(${JSON.stringify(id)}).slot`);
   const restGap = await app.page.expression<number>("document.querySelector('[data-slot=adaptive-shell-split-pane]').getBoundingClientRect().left - document.querySelector('[data-slot=adaptive-shell-split-chat]').getBoundingClientRect().right");
+  // Captures slower than a stale still's paint, while each toggle shows a new colour: only this covering's still may stand in.
+  await app.main(`(() => { const b = globalThis.browserAgentSubject, capture = b.capture; b.capture = async function (tab) { await new Promise((done) => setTimeout(done, 120)); return capture.call(this, tab); }; })()`);
 
   // Close and open again, several rounds: the page shows or a still of it does, and the view lands on its slot.
   for (let round = 0; round < 4; round++) {
+    await app.main(`globalThis.browserAgentSubject.tabs.get(${JSON.stringify(id)}).view.webContents.executeJavaScript("document.documentElement.style.background=document.body.style.background='#365bf5';new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(()=>done(true))))")`);
     const close = await toggleWatched();
-    assertNoBlank(close, `round ${round} close`);
+    assertNoBlank(close, `round ${round} close`, "page");
     assertTogether(close, `round ${round} close`, restGap, rest.x);
     assert(close.dom.moved !== null, `round ${round}: the pane moves when closing: ${JSON.stringify(close.dom)}`);
     await waitBrowser(() => app.page.expression(`!document.querySelector('${pane}')`), "pane closed");
+    await app.main(`globalThis.browserAgentSubject.tabs.get(${JSON.stringify(id)}).view.webContents.executeJavaScript("document.documentElement.style.background=document.body.style.background='#22c55e';true")`);
     const open = await toggleWatched();
-    assertNoBlank(open, `round ${round} open`);
+    assertNoBlank(open, `round ${round} open`, "green");
     assertTogether(open, `round ${round} open`, restGap, rest.x);
     assert(open.dom.moved !== null, `round ${round}: the pane moves when opening: ${JSON.stringify(open.dom)}`);
     await nativeAligned(app);
@@ -154,6 +158,7 @@ try {
     const brief = (run: MotionRun) => { const { edges: _edges, ...rest } = run.dom; return { ...rest, painted: run.frames.length, gaps: [...new Set(run.frames.filter((frame) => frame.seenVisible > 24).map((frame) => frame.gap))] }; };
     facts[`round${round}`] = { close: brief(close), open: brief(open) };
   }
+  await app.main("(() => { delete globalThis.browserAgentSubject.capture; })()");
 
   // A main thread busy for most of each frame: the chat and the pane still paint together.
   await app.page.expression("(() => { window.__busy = true; const busy = () => { if (!window.__busy) return; const end = performance.now() + 25; while (performance.now() < end); requestAnimationFrame(busy); }; requestAnimationFrame(busy); return 1; })()");
