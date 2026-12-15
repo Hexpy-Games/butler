@@ -204,6 +204,21 @@ pub fn tier_selected() -> bool {
     selected
 }
 
+#[expect(
+    clippy::panic,
+    reason = "the E2E gate must fail when required MXC is unavailable"
+)]
+pub fn require_mxc() {
+    use butler_platform::command_sandbox::{Level, WINDOWS_SHELL, capabilities};
+
+    if WINDOWS_SHELL
+        && env::var("BUTLER_E2E_REQUIRE_MXC").as_deref() == Ok("1")
+        && let Level::Unavailable(reason) = capabilities().project_write
+    {
+        panic!("MXC unavailable under BUTLER_E2E_REQUIRE_MXC: {reason}");
+    }
+}
+
 pub fn nonempty(key: &str) -> Option<String> {
     env::var(key)
         .ok()
