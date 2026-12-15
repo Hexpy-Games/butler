@@ -40,9 +40,11 @@ fn project_write_shell(
         .collect();
     let mut primary = workspace;
     if !extra.is_empty() {
-        let include_workspace = !input.extra_roots_only
-            && !butler_platform::secure_fs::path_is_within(workspace, data)
-            && command_sandbox::contained_root(workspace, environment);
+        let contained =
+            !input.extra_roots_only && command_sandbox::contained_root(workspace, environment);
+        // A workspace inside Butler's data (a chat folder) may be the primary grant, never an extra root.
+        let include_workspace =
+            contained && !butler_platform::secure_fs::path_is_within(workspace, data);
         extra.extend(include_workspace.then_some(workspace));
         extra = extra
             .iter()
@@ -53,12 +55,14 @@ fn project_write_shell(
                 })
             })
             .collect();
+        let cwd_in_workspace =
+            contained && butler_platform::secure_fs::path_is_within(cwd, workspace);
         if let Some(index) = extra
             .iter()
             .position(|root| butler_platform::secure_fs::path_is_within(cwd, root))
         {
             primary = extra.remove(index);
-        } else if !include_workspace {
+        } else if !include_workspace && !cwd_in_workspace {
             return Err(command_sandbox::SandboxError::ProjectWriteUnavailable);
         }
         extra.retain(|root| *root != primary);
