@@ -145,7 +145,13 @@ async fn replay(
         "exact command result is retained"
     );
     let stdout = complete_stdout(&full, &s.sandbox.data)?;
-    verify(&output, &stdout, &downloads, &before)?;
+    let sandbox =
+        if access == Access::AskAlways && butler_platform::command_sandbox::approval_free_reads() {
+            "read_only_contained"
+        } else {
+            "unisolated"
+        };
+    verify(&output, &stdout, &downloads, &before, sandbox)?;
     let read_elapsed = read_started.elapsed();
     // A later closeout/briefing request need not replay command output. Check
     // the request that actually carries it; verify() retains all content checks.
@@ -202,6 +208,7 @@ fn verify(
     stdout: &str,
     downloads: &Path,
     before: &Snapshot,
+    sandbox: &str,
 ) -> Result<(), HarnessError> {
     // Assertion diagnostics must not dump the owner's file names.
     assert!(
@@ -210,7 +217,7 @@ fn verify(
         output["error"],
         output["stderr"]
     );
-    assert_eq!(output["sandbox"], "unisolated");
+    assert_eq!(output["sandbox"], sandbox);
     let listing: Value = serde_json::from_str(stdout)?;
     assert_eq!(listing["DownloadsPath"].as_str(), downloads.to_str());
     assert!(listing["Source"].as_str().unwrap().starts_with("HKCU:"));
