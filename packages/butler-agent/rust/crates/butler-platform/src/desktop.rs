@@ -24,6 +24,7 @@ pub fn has_display() -> bool {
 /// an `http://` or `https://` link (the handlers on some hosts run anything
 /// else, such as a file path or another protocol). It exits once the link is
 /// handed over; its status says whether that worked.
+/// On Windows it starts detached, so a browser it starts outlives this process and its job.
 pub fn open_url(url: &str) -> Option<Command> {
     let scheme_end = url.find("://")?;
     let scheme = url.get(..scheme_end)?;
@@ -35,6 +36,7 @@ pub fn open_url(url: &str) -> Option<Command> {
     } else if cfg!(windows) {
         let mut command = Command::new("rundll32.exe");
         command.arg("url.dll,FileProtocolHandler");
+        crate::process_control::detach(&mut command);
         command
     } else {
         Command::new("xdg-open")
