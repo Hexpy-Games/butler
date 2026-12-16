@@ -97,17 +97,21 @@ export function wireUserDialogs(browser, tab) {
 }
 export function answerUserDialog(browser, input) {
   const tab = browser.tabs.get(input.id);
-  if (!tab?.dialog || tab.dialog.id !== input.dialog || tab.dialog.epoch !== tab.epoch) throw new Error("stale_dialog");
+  // The owner answers the dialog on screen, matched by its unique id; the page epoch guards only model answers (answerDialog).
+  if (!tab?.dialog || tab.dialog.id !== input.dialog) throw new Error("stale_dialog");
   if (input.accept && tab.dialog.type === "print" && !tab.dialog.printers?.some(printer => printer.name === input.printer)) throw new Error("invalid_printer");
-  if (tab.dialog.pageBeforeUnload) return resolveDialog(browser, tab, input);
-  if (input.accept && tab.dialog.type === "beforeunload") {
-    const close = tab.dialog.beforeUnloadClose, navigation = tab.dialog.navigation;
-    tab.unloadApproved = true;
-    resolveDialog(browser, tab, input);
-    if (close) browser.close(tab.id); else if (navigation) browser.commandTab(navigation.op, tab.id, navigation.value); else tab.view.webContents.reload();
-    return;
+  const { type, pageBeforeUnload, navigation } = tab.dialog;
+  const close = tab.dialog.beforeUnloadClose || tab.dialog.closeOnLeave;
+  if (!input.accept || type !== "beforeunload") return resolveDialog(browser, tab, input);
+  if (pageBeforeUnload) {
+    const settled = resolveDialog(browser, tab, input);
+    // Leaving a close question always closes the tab.
+    if (close) browser.close(tab.id);
+    return settled;
   }
-  return resolveDialog(browser, tab, input);
+  tab.unloadApproved = true;
+  resolveDialog(browser, tab, input);
+  if (close) browser.close(tab.id); else if (navigation) browser.commandTab(navigation.op, tab.id, navigation.value); else tab.view.webContents.reload();
 }
 export function prepareUserNavigation(browser, tab, op, value) {
   // Empty or crashed views have no live document to run an unload preflight.
