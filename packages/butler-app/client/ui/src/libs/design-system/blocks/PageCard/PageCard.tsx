@@ -29,7 +29,7 @@ export interface PageCardProps extends Omit<DsBaseProps<HTMLAttributes<HTMLDivEl
   loading?: number;
   loadingLabel?: string;
   /**
-   * Butler's tabs keep a fixed page size (1280×800): the page fits the card's width and the card ends with it
+   * A fixed page size (a phone's viewport): the page fits the card's width and the card ends with it
    * (its scale noted below), so no empty band is left under the page. Only a pane wider than the page's
    * aspect letterboxes it at the sides.
    */
