@@ -20,7 +20,7 @@ import { attachNativeWorlds, syncUserHeld } from "./native-worlds.mjs";
 import { PhoneLive } from "./phone-live.mjs";
 import { addressUrl, browsingEnabled, createLossBreaker, webUrl } from "./policy.mjs";
 import { createTabRestore } from "./restore.mjs";
-import { backgroundTab, controlTab, emulation, hearTab, pageBounds, wireAgentTab, executeBrowser, viewedTab } from "./agent.mjs";
+import { backgroundTab, controlTab, emulation, hearTab, pageBounds, wireAgentTab, executeBrowser, viewedTab, callRunning, viewportChanged } from "./agent.mjs";
 import { wireUserDialogs, publicDialog, prepareUserNavigation } from "./user-dialogs.mjs";
 import { popupHandler, allowPopup, syncPopup, closePopups, publishPopup } from "./popups.mjs";
 import { resolveDialog, requestClose } from "./dialogs.mjs";
@@ -118,11 +118,15 @@ class UserBrowser {
       });
     }
   }
-  /** Whether the user sees this tab now: the App window shows the browser area with this tab's page attached. */
-  shown(tab) {
+  /** Whether the App window shows the browser area with this tab's slot, even while a menu, dialog or panel motion covers it. */
+  inPane(tab) {
     const win = this.getWindow();
     return Boolean(win && !win.isDestroyed() && win.isVisible() && this.areaVisible && tab.id === this.activeId &&
-      tab.slot?.visible && !tab.covered && !tab.dialog && this.nativeCovers === 0 && tab.status !== "crashed");
+      tab.slot?.visible && tab.status !== "crashed");
+  }
+  /** Whether the user sees this tab now: the App window shows the browser area with this tab's page attached. */
+  shown(tab) {
+    return this.inPane(tab) && !tab.covered && !tab.dialog && this.nativeCovers === 0;
   }
   sync(tab) {
     if (tab?.popupWindow) { syncPopup(this, tab); return; }
@@ -135,7 +139,10 @@ class UserBrowser {
     // returns beneath it and stays on screen for the rest of the drag.
     const held = this.pointer.captures(tab.id) && this.pointer.attached === win;
     if (tab.attached !== win) this.detach(tab);
-    tab.bounds = pageBounds(tab, tab.slot);
+    const before = tab.bounds?.viewport, hold = callRunning(this, tab);
+    tab.bounds = pageBounds(tab, tab.slot, hold);
+    tab.viewportHeld = hold;
+    viewportChanged(this, tab, before);
     attachView(tab, win, held ? win.contentView.children.indexOf(this.pointer.view) : -1, () => {
       const { x, y, width, height } = tab.bounds;
       const left = Math.round(x), top = Math.round(y);
