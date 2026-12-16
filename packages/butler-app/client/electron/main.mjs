@@ -357,6 +357,8 @@ async function syncPowerStateToWindow(window) {
   sendPowerState(monitor.getState(), window);
 }
 
+// Electron delivers a notification's events only while the JS object is alive, so shown notifications are kept until Windows reports close or failure.
+const liveNotifications = new Set();
 const nativeNotificationState = {
   lastError: null,
   lastAttemptedAt: null,
@@ -1821,21 +1823,30 @@ async function showNativeNotification(input = {}) {
       body: notificationInput.body,
       icon: appIconForWindow(),
     });
+    liveNotifications.add(notification);
+    notification.on("close", () => {
+      liveNotifications.delete(notification);
+    });
     notification.on("click", () => {
-      if (notificationInput.sessionId) {
-        sendNativeNavigation({
-          action: "open-session",
-          sessionId: notificationInput.sessionId,
-        });
-        return;
+      try {
+        if (notificationInput.sessionId) {
+          sendNativeNavigation({
+            action: "open-session",
+            sessionId: notificationInput.sessionId,
+          });
+          return;
+        }
+        void showMainWindow();
+      } finally {
+        liveNotifications.delete(notification);
       }
-      void showMainWindow();
     });
     notification.once("show", () => {
       nativeNotificationState.lastShownAt = new Date().toISOString();
       void finish({ shown: true, kind: notificationInput.kind });
     });
     notification.once("failed", (_event, error) => {
+      liveNotifications.delete(notification);
       nativeNotificationState.lastError = safeString(error) || "Notification failed.";
       void finish({
         shown: false,
