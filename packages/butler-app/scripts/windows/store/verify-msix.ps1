@@ -203,7 +203,8 @@ try {
     if ($stub.Process.HasExited) { throw "Stub provider exited: $(Get-Content -LiteralPath "$Out\stub-provider.err" -Raw)" }
     if (-not $stubStartedOrExited) { throw 'Stub provider did not listen within 15 seconds' }
     $sandboxExe = (Get-ChildItem -LiteralPath $AppDir -Recurse -Filter 'butler-sandbox.exe' | Select-Object -First 1).FullName
-    $mxcProbe = if ($sandboxExe) { ((& $sandboxExe --probe) -join ' ').Trim() } else { 'helper_missing' }
+    if (-not $sandboxExe) { throw 'butler-sandbox.exe is missing from the App' }
+    $mxcProbe = ((& $sandboxExe --probe) -join ' ').Trim()
     $mxcAvailable = $mxcProbe -eq 'partial'
     Write-AppLaunch
     [IO.File]::WriteAllText("$Data\hooks.json", ($hooks | ConvertTo-Json -Depth 5))
@@ -451,6 +452,7 @@ try {
     $appcert = "${env:ProgramFiles(x86)}\Windows Kits\10\App Certification Kit\appcert.exe"
     if (-not (Test-Path -LiteralPath $appcert)) { throw 'appcert.exe not found in the Windows SDK' }
     & $appcert reset | Out-Null
+    Remove-Item -LiteralPath "$Out\wack-report.xml" -ErrorAction SilentlyContinue
     & $appcert test -appxpackagepath "$Work\Butler.msix" -reportoutputpath "$Out\wack-report.xml" | Out-File -LiteralPath "$Out\wack-stdout.txt"
     [xml]$report = Get-Content -LiteralPath "$Out\wack-report.xml" -Raw
     $failed = @($report.SelectNodes("//TEST[RESULT='FAIL']") | ForEach-Object { $_.NAME })
