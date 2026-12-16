@@ -123,6 +123,7 @@ pub(in crate::project_ledger) fn interrupted_publications_recover_without_exposi
 {
     cold_admission_schema_rolls_back_with_its_lock();
     uncommitted_candidates_are_discarded_and_drift_is_refused();
+    rejected_updates_keep_their_code_and_leave_nothing_applied();
     addressed_heads_ignore_unrelated_works_but_legacy_heads_keep_their_digest();
     for legacy in [false, true] {
         for (status, promoted, advanced) in [
@@ -208,6 +209,29 @@ fn uncommitted_candidates_are_discarded_and_drift_is_refused() {
         Reconciled::NotApplied
     ));
     assert!(!paths.candidate.exists());
+}
+
+fn rejected_updates_keep_their_code_and_leave_nothing_applied() {
+    let fixture = Fixture::new(false);
+    let mut updates = fixture.updates.clone();
+    updates[0].parent_id = Some("WORK-MISSING".into());
+    let result = apply(
+        &fixture.data,
+        &fixture.scope,
+        &fixture.occurrence,
+        Some(&updates),
+        &fixture.collation,
+    );
+    assert!(matches!(
+        result,
+        Err(ProjectWorkPublicationError::Adapter { .. })
+    ));
+    assert!(matches!(
+        reconcile(&fixture.data, &fixture.occurrence).unwrap(),
+        Reconciled::NotAppliedWithReceipt
+    ));
+    fixture.assert_visible("old");
+    assert!(!claim::path(&fixture.scope.ledger_root).exists());
 }
 
 fn addressed_heads_ignore_unrelated_works_but_legacy_heads_keep_their_digest() {
