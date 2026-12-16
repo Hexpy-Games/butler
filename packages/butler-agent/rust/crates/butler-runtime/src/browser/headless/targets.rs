@@ -17,7 +17,6 @@ pub(crate) const VIEWPORT: (u32, u32) = (1280, 800);
 pub(crate) async fn setup_page(cdp: &Cdp, session: &str) -> Result<(), String> {
     for (method, params) in [
         ("Page.enable", json!({})),
-        ("Runtime.enable", json!({})),
         ("Network.enable", json!({})),
         (
             "Fetch.enable",
@@ -49,7 +48,6 @@ pub(crate) async fn setup_page(cdp: &Cdp, session: &str) -> Result<(), String> {
 async fn setup_frame(cdp: &Cdp, session: &str) -> Result<(), String> {
     for (method, params) in [
         ("Page.enable", json!({})),
-        ("Runtime.enable", json!({})),
         ("Network.enable", json!({})),
         (
             "Fetch.enable",

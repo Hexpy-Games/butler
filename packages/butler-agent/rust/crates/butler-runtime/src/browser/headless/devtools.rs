@@ -1,4 +1,4 @@
-//! DevTools capture for a headless tab: console errors and request rows kept
+//! DevTools capture for a headless tab: network request rows kept
 //! from page events the tab already receives, bounded, and cleared when the
 //! main frame commits a new document. Nothing is kept of cookies or bodies.
 use super::{page::Page, scripts::scripts};
@@ -6,7 +6,6 @@ use crate::browser::devtools::{names::credential_name, page_of};
 use serde_json::{Value, json};
 use std::collections::{HashMap, VecDeque};
 
-const MAX_CONSOLE: usize = 200;
 const MAX_NETWORK: usize = 500;
 const MAX_PENDING: usize = 500;
 const MAX_TEXT: usize = 4000;
@@ -17,10 +16,8 @@ const LIVE_URL_WAIT: std::time::Duration = std::time::Duration::from_millis(100)
 
 #[derive(Default)]
 pub(crate) struct Devtools {
-    console: VecDeque<Value>,
     network: VecDeque<Value>,
     pending: HashMap<String, Value>,
-    dropped_console: u64,
     dropped_network: u64,
     /// The main frame's last commit: what a read that runs no page script reports.
     committed_url: Option<String>,
@@ -40,14 +37,6 @@ fn millis(seconds: f64) -> u64 {
 }
 
 impl Devtools {
-    fn add_console(&mut self, entry: Value) {
-        if self.console.len() == MAX_CONSOLE {
-            self.console.pop_front();
-            self.dropped_console += 1;
-        }
-        self.console.push_back(entry);
-    }
-
     fn finish(&mut self, id: &str, end: &Value, error: Option<&str>) {
         let Some(mut row) = self.pending.remove(id) else {
             return;
@@ -90,25 +79,6 @@ impl Devtools {
                     .unwrap_or("failed")
                     .to_owned();
                 self.finish(id, &params["timestamp"], Some(&error));
-            }
-            "Runtime.consoleAPICalled" if main && params["type"] == "error" => {
-                let first = &params["args"][0];
-                let text = first["value"]
-                    .as_str()
-                    .or_else(|| first["description"].as_str())
-                    .unwrap_or("");
-                let frame = &params["stackTrace"]["callFrames"][0];
-                self.add_console(json!({"level":"error","text":capped(text, MAX_TEXT),
-                    "source":frame["url"],"line":frame["lineNumber"]}));
-            }
-            "Runtime.exceptionThrown" if main => {
-                let details = &params["exceptionDetails"];
-                let text = details["exception"]["description"]
-                    .as_str()
-                    .or_else(|| details["text"].as_str())
-                    .unwrap_or("");
-                self.add_console(json!({"level":"error","text":capped(text, MAX_TEXT),
-                    "source":details["url"],"line":details["lineNumber"]}));
             }
             "Page.frameNavigated" if main && params["frame"]["parentId"].is_null() => {
                 self.committed(&params["frame"]);
@@ -177,23 +147,14 @@ impl Devtools {
         }
     }
 
-    /// A new document: what the old one logged and requested is not its data.
+    /// A new document keeps only its own requests.
     fn committed(&mut self, frame: &Value) {
         let loader = &frame["loaderId"];
         let url = frame["url"].as_str().unwrap_or("");
         self.committed_url = Some(url.to_owned());
-        self.console.clear();
-        self.dropped_console = 0;
         self.network.retain(|row| row["loader"] == *loader);
         self.dropped_network = 0;
         self.pending.retain(|_, row| row["loader"] == *loader);
-    }
-
-    fn read_console(&self, args: &Value) -> Value {
-        let mut page = page_of(self.console.iter(), args);
-        page["dropped"] = json!(self.dropped_console);
-        page["from_load"] = json!(true);
-        page
     }
 
     fn read_network(&self, args: &Value) -> Value {
@@ -230,8 +191,8 @@ async fn page_url(page: &Page) -> Result<String, String> {
     Err(failure)
 }
 
-/// The tab's address. Only a DOM read asks the page; the console and network
-/// must still answer when its script has hung, from what the tab last committed.
+/// A DOM read asks the page for its address. A network read uses the last
+/// committed address and can answer when the page's script has hung.
 async fn current_url(page: &Page, ask_page: bool) -> Result<String, String> {
     if ask_page {
         return page_url(page).await;
@@ -271,13 +232,15 @@ async fn document(page: &Page, args: &Value) -> Result<Value, String> {
 /// read is never reported against the page it did not come from.
 async fn read(page: &Page, args: &Value) -> Result<Value, String> {
     let read = args["read"].as_str().unwrap_or("");
+    if read == "console" {
+        return Ok(
+            json!({"status":"not_dispatched","reason":"console_unavailable",
+            "recovery":"This browser cannot collect console messages. Use the network or dom read."}),
+        );
+    }
     let ask_page = read == "dom";
     let before = current_url(page, ask_page).await?;
     let mut result = match read {
-        "console" => page
-            .shared
-            .with_tab(&page.tab, |tab| tab.devtools.read_console(args))
-            .ok_or("tab_closed")?,
         "network" => page
             .shared
             .with_tab(&page.tab, |tab| tab.devtools.read_network(args))

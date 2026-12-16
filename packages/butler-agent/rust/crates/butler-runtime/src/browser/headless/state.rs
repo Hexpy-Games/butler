@@ -119,8 +119,6 @@ pub(crate) struct Tab {
     pub closing: bool,
     /// Out-of-process frames: frame id → CDP session.
     pub frames: HashMap<String, String>,
-    /// Butler's isolated world per (CDP session, frame id).
-    pub contexts: HashMap<(String, String), i64>,
     pub upload: Option<Upload>,
     /// Butler's own page (output check, reader render), never a conversation's.
     pub hidden: Option<super::hidden::Purpose>,
@@ -171,7 +169,6 @@ impl Tab {
             crashed: false,
             closing: false,
             frames: HashMap::new(),
-            contexts: HashMap::new(),
             upload: None,
             hidden: None,
             diagnostics: None,
