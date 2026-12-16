@@ -327,7 +327,7 @@ try {
         $ok = (Test-Path "$Data\app\electron-user-data\Local State") -and
             -not (Test-Path "$env:LOCALAPPDATA\Packages\$pfn\LocalCache\Roaming\Butler")
     } catch { Write-Host "check error: $($_.Exception.Message)" }
-    Check 'app_profile_outside_appdata' $ok 'Local State exists under the data root; no package-local AppData profile'
+    Check 'app_profile_outside_appdata' $ok "localState=$(Test-Path "$Data\app\electron-user-data\Local State"); packageProfile: $((@(Get-ChildItem "$env:LOCALAPPDATA\Packages\$pfn\LocalCache\Roaming\Butler" -Recurse -Force -ErrorAction SilentlyContinue | Select-Object -First 40 | ForEach-Object { $_.FullName.Substring("$env:LOCALAPPDATA\Packages\$pfn\LocalCache\Roaming\Butler".Length) })) -join ', ')"
     $updatesOk = $false
     $statesOk = $false
     $refused = $false
@@ -490,5 +490,6 @@ try {
     $ids | ForEach-Object { Stop-Process -Id $_ -Force -ErrorAction SilentlyContinue }
     if ($ids.Count -gt 0 -and -not (Wait-Until { @(Get-Process -Id $ids -ErrorAction SilentlyContinue).Count -eq 0 } 30)) { throw 'Unpackaged tree did not stop' }
 }
+if (Test-Path "$Data\logs") { Copy-Item -LiteralPath "$Data\logs" -Destination "$Out\data-logs" -Recurse -Force -ErrorAction SilentlyContinue }
 Get-Content -LiteralPath "$Out\results.txt" | Write-Host
 if ($script:Failures -gt 0) { exit 1 }

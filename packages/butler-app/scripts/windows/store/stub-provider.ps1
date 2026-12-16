@@ -21,6 +21,7 @@ while ($true) {
             $hit = $body.Contains($Marker)
         }
         Add-Content -LiteralPath $Log -Value "$method $path marker=$hit"
+        if ($isResponses -and $body.Contains('function_call_output')) { Add-Content -LiteralPath $Log -Value "BODY $($body.Substring(0, [Math]::Min($body.Length, 6000)))" }
 
         if ($method -eq 'GET' -and $path.EndsWith('/models')) {
             $response.StatusCode = 200
