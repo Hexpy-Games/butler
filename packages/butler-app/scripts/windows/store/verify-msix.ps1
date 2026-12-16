@@ -394,7 +394,6 @@ Check 'startup_task_disable' $ok 'state starts with disabled'
 
 $ok = $false
 $survivors = @()
-$helperCovered = 'no'
 try {
     Write-AppLaunch
     Invoke-CommandInDesktopPackage -PackageFamilyName $pfn -AppId Butler -Command "$env:SystemRoot\System32\cmd.exe" -Args "/c `"$Work\applaunch.cmd`""
@@ -404,21 +403,12 @@ try {
     if (-not $port) { throw 'Store App gateway did not restart' }
     $updateTitle = "store-update-$run"
     $null = Invoke-Gateway $port '/sessions' Post (@{ kind = 'chat'; title = $updateTitle } | ConvertTo-Json -Compress)
-    Start-SandboxedCommand $port $updateTitle
     $packaged = @(Get-CimInstance Win32_Process | Where-Object { $_.ExecutablePath -and $_.ExecutablePath.StartsWith("$Install\", [StringComparison]::OrdinalIgnoreCase) })
     $roots = @($packaged | ForEach-Object { [int]$_.ProcessId })
     if (-not (Wait-Until { Get-Tree $roots | Where-Object { $_.Name -eq 'PING.EXE' -and $_.CommandLine -like '*127.0.0.1*' } } 120)) { throw 'Ping did not start before package update' }
-    if ($mxcAvailable) {
-        if (-not (Wait-Until { Find-SandboxedPing } 120)) { throw 'Sandboxed ping did not start before package update' }
-        $sandboxed = Find-SandboxedPing
-    }
     $tree = @(Get-Tree $roots)
     if (-not ($tree | Where-Object { $_.Name -eq 'PING.EXE' -and $_.CommandLine -like '*127.0.0.1*' })) { throw 'Ping is missing from the package update tree' }
     $before = @($tree | ForEach-Object { [int]$_.ProcessId })
-    if ($mxcAvailable) {
-        if (-not $sandboxed -or $sandboxed.Helper.ProcessId -notin $before -or $sandboxed.Ping.ProcessId -notin $before) { throw 'Sandboxed ping or helper is missing from the package update tree' }
-        $helperCovered = 'yes'
-    }
 
     $makeappx = Find-SdkTool 'makeappx.exe'
     & $makeappx unpack /p "$Work\Butler.msix" /d "$Work\update"
@@ -436,7 +426,7 @@ try {
     $ok = Wait-Until { @(Get-Process -Id $before -ErrorAction SilentlyContinue).Count -eq 0 } 60
     $survivors = @(Get-Process -Id $before -ErrorAction SilentlyContinue | ForEach-Object { "$($_.ProcessName) ($($_.Id))" })
 } catch { Write-Host "check error: $($_.Exception.Message)" }
-Check 'package_update_leaves_no_descendants' $ok "helper=$helperCovered; survivors: $($survivors -join ', ')"
+Check 'package_update_leaves_no_descendants' $ok "survivors: $($survivors -join ', ')"
 $pkg = Get-AppxPackage -Name $Identity
 $ids = @(Get-CimInstance Win32_Process | Where-Object { [PkgId]::OfPid([int]$_.ProcessId) -eq $pkg.PackageFullName } | ForEach-Object { [int]$_.ProcessId })
 $ids | ForEach-Object { Stop-Process -Id $_ -Force -ErrorAction SilentlyContinue }

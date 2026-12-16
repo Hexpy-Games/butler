@@ -22,19 +22,8 @@ function Start-SandboxedCommand([int]$Port, [string]$Title) {
     $chat = (Invoke-Gateway $Port '/sessions').data.sessions | Where-Object title -eq $Title | Select-Object -First 1
     if (-not $chat) { throw "Chat '$Title' was not listed" }
     $body = @{ chat_id = $chat.id; text = "$mxcMarker run the check command"; client_message_id = [guid]::NewGuid().ToString() } | ConvertTo-Json -Compress
-    $headers = @{ Authorization = 'Bearer ' + (Read-Token) }
-    $deadline = [DateTime]::UtcNow.AddSeconds(30)
-    while ($true) {
-        try {
-            $reply = Invoke-WebRequest -UseBasicParsing -TimeoutSec 10 -Uri "http://127.0.0.1:$Port/messages" -Method Post `
-                -Headers $headers -ContentType 'application/json' -Body $body
-            break
-        } catch [System.Net.WebException] {
-            if ($null -eq $_.Exception.Response -or [int]$_.Exception.Response.StatusCode -ne 503 -or [DateTime]::UtcNow -ge $deadline) { throw }
-            Start-Sleep -Seconds 1
-            if ([DateTime]::UtcNow -ge $deadline) { throw }
-        }
-    }
+    $reply = Invoke-WebRequest -UseBasicParsing -TimeoutSec 10 -Uri "http://127.0.0.1:$Port/messages" -Method Post `
+        -Headers @{ Authorization = 'Bearer ' + (Read-Token) } -ContentType 'application/json' -Body $body
     if ($reply.StatusCode -ne 202) { throw "POST /messages returned $($reply.StatusCode), expected 202" }
 }
 function Find-SandboxedPing {
