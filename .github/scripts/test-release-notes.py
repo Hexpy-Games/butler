@@ -11,7 +11,7 @@ spec.loader.exec_module(release_notes)
 
 class ReleaseNotesTests(unittest.TestCase):
     # test-category: pure-logic
-    def test_notes_need_body_real_assets_installer_row_and_smartscreen(self):
+    def test_notes_need_body_real_assets_installer_row_smartscreen_and_format(self):
         tag = 'v1.2.3'
         base = f'https://github.com/o/r/releases/download/{tag}'
         installer = 'ButlerSetup-1.2.3-x64.exe'
@@ -30,6 +30,12 @@ class ReleaseNotesTests(unittest.TestCase):
         self.assertIn(installer, error)
         error, = release_notes.problems(tag, good.replace('SmartScreen', ''), assets)
         self.assertIn('SmartScreen', error)
+        notes = f'## New\n- a\n\n---\n\n## 기능 추가\n- 가\n\n---\n\n## 다운로드 / Download\n{good}'
+        self.assertEqual(release_notes.problems(tag, notes, assets), [])
+        error, = release_notes.problems(tag, f'## 기능 추가\n- 가\n\n---\n\n## New\n- a\n\n---\n\n{good}', assets)
+        self.assertIn('Korean', error)
+        error, = release_notes.problems(tag, notes.replace('## New', '## Changes'), assets)
+        self.assertIn('Changes', error)
 
 
 if __name__ == '__main__':

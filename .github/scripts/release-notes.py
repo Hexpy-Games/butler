@@ -7,6 +7,10 @@ import subprocess
 import sys
 
 
+SECTIONS = ('New', 'Improved', 'Fixed', 'Notes', '기능 추가', '개선', '버그 수정', '알아 둘 점')
+DOWNLOAD = '다운로드 / Download'
+
+
 def notes_file(tag):
     path = Path(f'.github/releases/{tag}.md')
     if not path.is_file() and re.fullmatch(r'v\d+\.\d+\.\d+-preview\..+', tag):
@@ -24,6 +28,10 @@ def problems(tag, body, assets):
         errors.append(f'the download table has no Windows installer row ({installer})')
     if 'SmartScreen' not in body:
         errors.append('the notes do not mention the Windows SmartScreen warning')
+    if re.search(r'[가-힣]', body.split('\n---\n')[0]):
+        errors.append('the Korean notes come before the English notes')
+    errors += [f'the heading "{h}" is not one of {", ".join(SECTIONS)}'
+               for h in re.findall(r'^#+[ \t]*(.*?)[ \t]*$', body, re.M) if h not in SECTIONS + (DOWNLOAD,)]
     return errors
 
 
