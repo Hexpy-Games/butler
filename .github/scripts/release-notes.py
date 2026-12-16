@@ -7,7 +7,7 @@ import subprocess
 import sys
 
 
-SECTIONS = ('New', 'Improved', 'Fixed', 'Notes', '기능 추가', '개선', '버그 수정', '알아 둘 점')
+SECTIONS = ('New', 'Improved', 'Fixed', 'Known issues', '기능 추가', '개선', '버그 수정', '알려진 이슈')
 DOWNLOAD = '다운로드 / Download'
 
 
