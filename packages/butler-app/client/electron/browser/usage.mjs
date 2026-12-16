@@ -46,6 +46,8 @@ export function endUse(browser, id, abort = false) {
   browser.uses.delete(id);
   const tab = browser.tabs.get(use.tab);
   settlePointer(browser, tab);
+  // A page size held for the calls is applied once the last one ends.
+  if (tab?.viewportHeld && !tab.busy && !activeCalls(browser, tab)) { tab.viewportHeld = false; browser.sync(tab); }
   if (abort && tab) {
     // Fence the next step without invalidating receipts for dispatched input.
     tab.cancelled = true;

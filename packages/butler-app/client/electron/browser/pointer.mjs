@@ -3,6 +3,7 @@ import { fileURLToPath } from "node:url";
 import { tabInUse } from "./usage.mjs";
 import { mouseInput } from "./pointer-input.mjs";
 import { overlaySession } from "./overlay-session.mjs";
+import { HIDDEN_PAGE } from "./agent.mjs";
 
 const MODES = new Set(["observe", "click", "type", "scroll", "batch", "parked"]);
 
@@ -32,7 +33,9 @@ export class BrowserPointer {
   }
   action(tab, event) {
     if (!tab || !MODES.has(event?.mode)) return;
-    const target = event.mode === "observe" ? { x: 0, y: 0, width: tab.agent ? 1280 : tab.bounds?.width ?? 1280, height: tab.agent ? 800 : tab.bounds?.height ?? 800 } : undefined;
+    const target = event.mode === "observe" ? { x: 0, y: 0,
+      width: tab.agent ? (tab.bounds?.viewport ?? HIDDEN_PAGE).width : tab.bounds?.width ?? 1280,
+      height: tab.agent ? (tab.bounds?.viewport ?? HIDDEN_PAGE).height : tab.bounds?.height ?? 800 } : undefined;
     tab.pointer = { mode: event.mode, at: tab.pointer?.at ?? { x: 64, y: 64 }, target, steps: [] };
     this.sync(tab);
   }
