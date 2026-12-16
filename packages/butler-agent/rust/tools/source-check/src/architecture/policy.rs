@@ -97,9 +97,10 @@ fn platform_dependencies(domain: &str) -> Option<&'static [&'static str]> {
         "data_paths" | "cpu" | "memory" | "launcher" | "network" | "process_table"
         | "storage_size" | "stdio" | "time_zone" | "user_auth" | "user_dirs" | "diagnostics"
         | "account_dirs" | "process_priority" | "download_mark" | "plugin_files" | "plugin_git"
-        | "shared_locks" | "powershell_text" | "host_file_behavior" | "startup_task" | "package_host"
-        | "store_update" | "remote_ssh" | "process_hardening" | "windows_args" => &[],
-        "desktop" => &["process_control"],
+        | "shared_locks" | "powershell_text" | "host_file_behavior" | "startup_task"
+        | "package_host" | "store_update" | "remote_ssh" | "process_hardening" | "windows_args" => {
+            &[]
+        }
         "secure_fs" => &["data_paths", "user_dirs"],
         // SQLite synchronization, credentials, install pointers and post-run
         // quarantine consume the secure filesystem facade.
@@ -113,7 +114,7 @@ fn platform_dependencies(domain: &str) -> Option<&'static [&'static str]> {
         ],
         "process_control" => &["package_host", "process_table", "windows_args"],
         // The headless browser's DevTools pipe runs in a contained process tree.
-        "browser_process" | "system_wake" => &["process_control"],
+        "browser_process" | "desktop" | "system_wake" => &["process_control"],
         // The installed App is found under the user's home; its windowless
         // browser host runs in a contained process tree.
         "app_browser" => &["process_control", "user_dirs"],
