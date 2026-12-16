@@ -5,6 +5,7 @@
 //! settles a final answer or runs the requested tool batch.
 
 use crate::btcc::BtccCode;
+use butler_core::tool_protocol::ToolName;
 use serde_json::Value;
 use std::sync::Arc;
 use tokio_util::sync::CancellationToken;
@@ -344,11 +345,22 @@ fn new_provider_content(state: &State, message: Option<&ModelRoundMessage>) -> b
         })
 }
 
-/// Text written beside answer blocks is the start of the answer: the blocks
-/// show below the reply and the next round continues it. Text of any other
-/// tool round is not the answer.
+/// A round whose calls produce nothing the reply must wait for: answer blocks,
+/// or an `ask_user` card with `wait` false, asked beside an already complete reply.
+fn keeps_reply_text(reply: &Reply) -> bool {
+    reply.text_call_names.is_empty()
+        && reply.calls.iter().all(|call| {
+            call.name == ToolName::AnswerBlocks
+                || (call.name == ToolName::AskUser
+                    && call.arguments.get("wait") == Some(&Value::Bool(false)))
+        })
+}
+
+/// Text written beside answer blocks or a `wait: false` card is the start of
+/// the answer: they show beside the reply and the next round continues it.
+/// Text of any other tool round is not the answer.
 fn settle_round_text(prepared: &PreparedPolicy, state: &mut State, reply: &Reply) {
-    if final_report::reply_part(reply) {
+    if keeps_reply_text(reply) {
         if !reply.text.trim().is_empty() {
             state.cut_answer = format!(
                 "{}\n\n",
