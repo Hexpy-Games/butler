@@ -1,10 +1,12 @@
 //! Concurrent foreground mutations and shutdown during real fragmented compaction.
 use super::super::memory_response;
 use super::{ASK, batch, memory_stubs};
+use crate::{memory_fixture, memory_wiring_more::support};
 use butler_e2e::e2e::{
     HarnessError,
     cassette::Cassette,
-    scenario::{Scenario, Setup},
+    fixtures,
+    scenario::{Fixture, Scenario, Setup},
 };
 use serde_json::{Value, json};
 use std::{
@@ -17,8 +19,167 @@ const OLD: &str = "Always end replies with good day.";
 const LATEST: &str = "Always format dates as YYYY-MM-DD.";
 const SAVE_OLD: &str = "Remember this instruction: always end replies with good day.";
 const SAVE_NEW: &str = "Remember this instruction: always format dates as YYYY-MM-DD.";
+const RECALL_LATEST: &str = "Recall my current bike lock code.";
+const FORGET: &str = "Forget my saved bike lock instruction.";
+const RECALL_AFTER_FORGET: &str = "Can you still recall my bike lock code?";
 /// lance_maintenance::RETAINED_VERSIONS: versions a prune keeps.
 const RETAINED_VERSIONS: u64 = 32;
+
+#[tokio::test]
+async fn revised_instruction_prunes_retired_vectors_without_consolidation()
+-> Result<(), HarnessError> {
+    butler_e2e::gate!();
+    let revisions = [
+        (
+            "Remember my bike lock code is 5400.",
+            "The user's bike lock code is 5400.",
+            "always",
+        ),
+        (
+            "Correct my saved bike lock code to 6401.",
+            "The user's bike lock code is 6401.",
+            "always",
+        ),
+        (
+            "For the next 7 days my bike lock code is 7310.",
+            "The user's bike lock code is 7310.",
+            "7 days",
+        ),
+        (
+            "Correct my saved bike lock code to 8642.",
+            "The user's bike lock code is 8642.",
+            "always",
+        ),
+    ];
+    let s = revision_prune_setup(&revisions)?.start().await?;
+    s.provider()?.set_memory_responder(support::meaning);
+    s.select_model(&s.model).await?;
+    s.patch_settings(json!({"access_mode":"full_access"}), "access mode")
+        .await?;
+    let data = &s.sandbox.data;
+    for (index, (prompt, text, duration)) in revisions.into_iter().enumerate() {
+        let saved = support::tool(&s, "general", prompt, "update_explicit_memory").await?;
+        assert_eq!(saved["ok"], true, "{saved}");
+        support::until(|| {
+            support::active_rules(data).iter().any(|row| {
+                let record = row["record_id"].as_str().unwrap();
+                row["handle"] == saved["rule"]
+                    && std::fs::read_to_string(
+                        data.join(format!("cognition/memory/rules/{record}.md")),
+                    )
+                    .is_ok_and(|body| body == text)
+            })
+        })
+        .await;
+        if duration != "always" {
+            memory_fixture::settle(data).await?;
+            memory_stubs::vectors_complete(data, index as u64 + 2).await?;
+            assert_eq!(
+                inspect("inspect", data).await?["row_count"],
+                current_vector_units(data)?,
+                "a superseded instruction kept its vector rows"
+            );
+            continue;
+        }
+        let rule = support::active_rules(data).pop().unwrap();
+        support::projection(data, &rule).await;
+        if index == 0 {
+            s.provider()?
+                .add_placeholder("TARGET", saved["rule"].as_str().unwrap());
+            batch::recall(&s, "general", ASK).await?;
+        }
+        memory_stubs::vectors_complete(data, index as u64 + 2).await?;
+    }
+    memory_fixture::wait_parked(&s).await;
+    let current = current_vector_units(data)?;
+    assert!(current > 0);
+    assert_eq!(inspect("inspect", data).await?["row_count"], current);
+    let recalled = batch::recall(&s, "general", RECALL_LATEST).await?;
+    assert!(
+        recalled["output"]["results"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|row| {
+                row.to_string().contains("8642")
+                    && row["channels"]
+                        .as_array()
+                        .is_some_and(|channels| channels.iter().any(|channel| channel == "vector"))
+            }),
+        "{recalled}"
+    );
+    forget_revised_instruction(&s, revisions.len() as u64 + 3).await?;
+    s.finish().await
+}
+
+fn revision_prune_setup(revisions: &[(&str, &str, &str)]) -> Result<Setup, HarnessError> {
+    let mut cassette = Cassette::load("MEM-01")?;
+    for (index, (prompt, text, duration)) in revisions.iter().enumerate() {
+        let mut args =
+            json!({"kind":"instruction","text":text,"source":prompt,"duration":duration});
+        if index > 0 {
+            args["replaces"] = json!("{{TARGET}}");
+        }
+        support::add_call(&mut cassette, prompt, "update_explicit_memory", &args);
+    }
+    let recall = json!({"cue":"bike lock code","scope":"all_user_sessions","include_vector":true});
+    for prompt in [ASK, RECALL_LATEST, RECALL_AFTER_FORGET] {
+        support::add_call(&mut cassette, prompt, "recall_memory", &recall);
+    }
+    support::add_call(
+        &mut cassette,
+        FORGET,
+        "forget_explicit_memory",
+        &json!({"rule":"{{TARGET}}","source":FORGET}),
+    );
+    let model = cassette.meta.model.clone();
+    let setup = Setup::new("MEM-REVISION-VECTOR-PRUNE")?
+        .fixture(Fixture::Empty)
+        .stub_cassette(cassette)
+        .env("BUTLER_MEMORY_SYNC_TRACE", "1");
+    let data = &setup.sandbox.data;
+    fixtures::ready(data, &model, fixtures::FIXTURE_TIME)?;
+    let path = data.join("butler.config.json");
+    let mut config: Value = serde_json::from_slice(&std::fs::read(&path)?)?;
+    config["cognition"] = json!({"consolidationCycle":{"enabled":false}});
+    std::fs::write(path, serde_json::to_vec(&config)?)?;
+    assert!(fixtures::embedding_assets(data)?);
+    Ok(setup)
+}
+
+async fn forget_revised_instruction(s: &Scenario, turns: u64) -> Result<(), HarnessError> {
+    let forgotten = support::tool(s, "general", FORGET, "forget_explicit_memory").await?;
+    assert_eq!(forgotten["ok"], true, "{forgotten}");
+    let data = &s.sandbox.data;
+    memory_fixture::settle(data).await?;
+    memory_stubs::vectors_complete(data, turns).await?;
+    assert_eq!(
+        inspect("inspect", data).await?["row_count"],
+        current_vector_units(data)?
+    );
+    let recalled = batch::recall(s, "general", RECALL_AFTER_FORGET).await?;
+    assert!(
+        support::typed_evidence(&recalled["output"]["results"])
+            .iter()
+            .all(|row| !support::evidence_text(row).contains("8642")),
+        "{recalled}"
+    );
+    Ok(())
+}
+
+fn current_vector_units(data: &Path) -> Result<u64, HarnessError> {
+    let graph = butler_platform::sqlite::open_with_flags(
+        memory_stubs::graph_path(data)?,
+        rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY,
+    )?;
+    Ok(graph.query_row(
+        "SELECT COUNT(*) FROM memory_vector_units u JOIN memory_projection_jobs j USING(job_id)
+         JOIN memory_chunks c ON c.memory_chunk_id=j.episode_id AND c.current_revision=j.revision
+         WHERE c.status='active' AND u.state='complete'",
+        [],
+        |row| row.get(0),
+    )?)
+}
 
 #[tokio::test]
 async fn fragmented_compaction_releases_write_lease_and_cancels_on_shutdown()
@@ -86,16 +247,7 @@ async fn fragmented_compaction_releases_write_lease_and_cancels_on_shutdown()
     s.gw = s.agent.start_again().await?;
     let loaded = batch::reply_after_load(&s, ASK)?;
     let (recalled, ()) = tokio::try_join!(batch::recall(&s, "general", ASK), loaded)?;
-    // Forget fences the old instruction immediately. Its physical vector is
-    // retained until optimize prunes it, so recall reports that stale owner.
-    assert_eq!(
-        recalled["output"]["coverage"]["vectors"]["state"], "partial",
-        "{recalled}"
-    );
-    assert_eq!(
-        recalled["output"]["coverage"]["vectors"]["codes"],
-        json!(["vector_current_rows_missing"])
-    );
+    // Forget fences the old instruction immediately; recall keeps its vector lane.
     assert!(
         recalled["output"]["results"]
             .as_array()
@@ -117,6 +269,7 @@ async fn fragmented_compaction_releases_write_lease_and_cancels_on_shutdown()
         .trim()
         .parse()
         .unwrap();
+    crate::memory_fixture::settle(&s.sandbox.data).await?;
     let after = inspect("inspect", &s.sandbox.data).await?;
     let written_since = after["version"].as_u64().unwrap() - pruned_at;
     assert!(
@@ -127,8 +280,29 @@ async fn fragmented_compaction_releases_write_lease_and_cancels_on_shutdown()
         after["full_fragment_ids"], seeded["full_fragment_ids"],
         "compaction rewrote a full fragment"
     );
+    let retired = retired_keys(&s.sandbox.data)?;
     for (key, row) in before["rows"].as_object().unwrap() {
-        assert_eq!(&after["rows"][key], row, "compaction lost or changed {key}");
+        match after["rows"].get(key) {
+            Some(kept) => assert_eq!(kept, row, "compaction changed {key}"),
+            None => assert!(
+                retired.iter().any(|(k, _)| k == key),
+                "compaction lost {key}"
+            ),
+        }
+    }
+    let episodes: Vec<_> = retired
+        .iter()
+        .filter(|(_, kind)| kind == "episode")
+        .collect();
+    assert!(
+        !episodes.is_empty(),
+        "the forgotten instruction had no vector row"
+    );
+    for (key, _) in episodes {
+        assert!(
+            after["rows"].get(key).is_none(),
+            "forgotten vector row {key} was retained"
+        );
     }
     assert_rows_and_latest(&s.sandbox.data, &after)?;
     assert_instructions(&s, &saved, &latest).await?;
@@ -246,12 +420,29 @@ async fn wait_logged(s: &Scenario, marker: &str) -> Result<String, HarnessError>
     .unwrap_or_else(|_| panic!("restart must log {marker}"))
 }
 
+fn retired_keys(data: &Path) -> Result<Vec<(String, String)>, HarnessError> {
+    let graph = rusqlite::Connection::open_with_flags(
+        memory_stubs::graph_path(data)?,
+        rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY,
+    )?;
+    let mut query = graph.prepare(
+        "SELECT k.value, u.record_kind FROM memory_vector_units u
+         JOIN memory_projection_jobs j USING(job_id)
+         JOIN memory_chunks c ON c.memory_chunk_id=j.episode_id,
+         json_each(u.receipt_json,'$.vector_keys') k
+         WHERE u.state='complete' AND c.status='forgotten'",
+    )?;
+    Ok(query
+        .query_map([], |row| Ok((row.get(0)?, row.get(1)?)))?
+        .collect::<Result<Vec<_>, _>>()?)
+}
+
 fn assert_rows_and_latest(data: &Path, after: &Value) -> Result<(), HarnessError> {
     let graph = rusqlite::Connection::open_with_flags(
         memory_stubs::graph_path(data)?,
         rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY,
     )?;
-    let mut query = graph.prepare("SELECT json_extract(receipt_json,'$.vector_keys[0]'), owner_id, owner_revision, j.revision, projection_text FROM memory_vector_units u JOIN memory_projection_jobs j USING(job_id) WHERE u.state='complete' ORDER BY unit_id")?;
+    let mut query = graph.prepare("SELECT json_extract(receipt_json,'$.vector_keys[0]'), owner_id, owner_revision, j.revision, projection_text FROM memory_vector_units u JOIN memory_projection_jobs j USING(job_id) JOIN memory_chunks c ON c.memory_chunk_id=j.episode_id AND c.current_revision=j.revision WHERE u.state='complete' ORDER BY unit_id")?;
     let rows = query
         .query_map([], |row| {
             Ok((

@@ -1,6 +1,6 @@
 //! Transactional consumption of stale typed-source lifecycle notices.
 
-use rusqlite::{Connection, params};
+use rusqlite::{Connection, OptionalExtension, params};
 
 use super::{GraphRepository, db_error};
 use crate::cognition::CognitionCode;
@@ -33,6 +33,23 @@ impl GraphRepository {
         input: TypedLifecycleInput<'_>,
     ) -> CognitionResult<()> {
         consume(self.connection_mut()?, input)
+    }
+
+    pub(in crate::cognition) fn removable_keys_for_typed_source(
+        &self,
+        source_kind: &str,
+        record_id: &str,
+    ) -> CognitionResult<Vec<String>> {
+        let episode_id = self
+            .connection()?
+            .query_row(
+                "SELECT memory_chunk_id FROM memory_chunks WHERE source_key=?1",
+                [format!("{source_kind}:{record_id}")],
+                |row| row.get::<_, String>(0),
+            )
+            .optional()
+            .map_err(db_error)?;
+        self.removable_keys_for_episodes(episode_id.as_slice())
     }
 }
 

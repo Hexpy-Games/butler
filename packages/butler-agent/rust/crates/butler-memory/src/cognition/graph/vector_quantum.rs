@@ -20,6 +20,7 @@ use recovery::recover;
 pub(in crate::cognition) struct ClaimedVectorUnit {
     pub unit_id: String,
     pub job_id: String,
+    pub episode_id: String,
     pub record_kind: String,
     pub owner_id: String,
     pub owner_revision: String,

@@ -91,6 +91,12 @@ impl GraphRepository {
     pub(in crate::cognition) fn removable_vector_keys(&self) -> CognitionResult<Vec<String>> {
         vector_optimize::removable_keys(self.connection()?)
     }
+    pub(in crate::cognition) fn removable_keys_for_episodes(
+        &self,
+        episode_ids: &[String],
+    ) -> CognitionResult<Vec<String>> {
+        vector_optimize::removable_keys_for_episodes(self.connection()?, episode_ids)
+    }
     pub(in crate::cognition) fn pending_semantic_job(
         &self,
         now: &str,
