@@ -257,7 +257,8 @@ async fn fragmented_compaction_releases_write_lease_and_cancels_on_shutdown()
                 .as_array()
                 .unwrap()
                 .iter()
-                .any(|channel| channel == "vector"))
+                .any(|channel| channel == "vector")),
+        "{recalled}"
     );
     memory_stubs::vectors_complete(&s.sandbox.data, 6).await?;
     wait_logged(&s, "compact_ms=").await?;

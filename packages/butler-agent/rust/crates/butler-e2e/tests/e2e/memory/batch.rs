@@ -112,7 +112,7 @@ pub(super) fn reply_after_load<'a>(
     s: &'a Scenario,
     ask: &str,
 ) -> Result<impl std::future::Future<Output = Result<(), HarnessError>> + 'a, HarnessError> {
-    let reply = s.provider()?.hold_next_reply(ask);
+    let reply = s.provider()?.hold_turn_reply(ask);
     Ok(async move {
         while !s
             .agent

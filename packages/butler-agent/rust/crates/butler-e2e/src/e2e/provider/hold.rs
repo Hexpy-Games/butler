@@ -15,12 +15,12 @@ impl ReplyGate {
 }
 
 #[derive(Default)]
-pub(super) struct Holds(Vec<(String, bool, oneshot::Receiver<()>)>);
+pub(super) struct Holds(Vec<(String, bool, bool, oneshot::Receiver<()>)>);
 
 impl Holds {
-    pub(super) fn reply(&mut self, user: &str, after_tool: bool) -> ReplyGate {
+    pub(super) fn reply(&mut self, user: &str, after_tool: bool, turn_only: bool) -> ReplyGate {
         let (send, receive) = oneshot::channel();
-        self.0.push((user.into(), after_tool, receive));
+        self.0.push((user.into(), after_tool, turn_only, receive));
         ReplyGate(Some(send))
     }
 
@@ -28,11 +28,16 @@ impl Holds {
         self.0.is_empty()
     }
 
-    pub(super) fn take(&mut self, key: &MatchKey) -> Option<oneshot::Receiver<()>> {
-        let index = self.0.iter().position(|(user, after_tool, _)| {
+    pub(super) fn take(
+        &mut self,
+        key: &MatchKey,
+        background: bool,
+    ) -> Option<oneshot::Receiver<()>> {
+        let index = self.0.iter().position(|(user, after_tool, turn_only, _)| {
             key.user_request.contains(user)
                 && (!after_tool || key.round.iter().any(|kind| kind == "function_call_output"))
+                && !(*turn_only && background)
         })?;
-        Some(self.0.remove(index).2)
+        Some(self.0.remove(index).3)
     }
 }
