@@ -95,7 +95,7 @@ async fn read_pack(
     let reasoning_effort = settings
         .get("consolidation_reasoning_effort")
         .and_then(Value::as_str)
-        .unwrap_or("xhigh")
+        .unwrap_or("default")
         .to_owned();
     let settings_context = settings
         .get("context_window_tokens")

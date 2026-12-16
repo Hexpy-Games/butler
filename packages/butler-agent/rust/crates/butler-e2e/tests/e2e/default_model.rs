@@ -5,6 +5,7 @@
     clippy::panic,
     reason = "test assertions"
 )]
+use crate::setup_local_models_support::{is_extraction, requests_after_extraction};
 use butler_e2e::e2e::{
     HarnessError,
     cassette::Cassette,
@@ -123,26 +124,6 @@ async fn connected_provider_routine_shares_connection_without_saving_a_model()
     );
     assert!(saved["system"]["butlerModel"].is_null());
     s.finish().await
-}
-
-fn is_extraction(request: &Value) -> bool {
-    request["response_format"]["json_schema"]["name"] == "memory_meaning_v4"
-}
-
-async fn requests_after_extraction(
-    server: &butler_e2e::e2e::fake_servers::FakeServer,
-) -> Vec<Value> {
-    tokio::time::timeout(std::time::Duration::from_secs(30), async {
-        loop {
-            let requests = server.chat_requests();
-            if requests.iter().any(is_extraction) {
-                return requests;
-            }
-            tokio::task::yield_now().await;
-        }
-    })
-    .await
-    .expect("completed turn did not start semantic extraction")
 }
 
 /// DEFAULT-FALLBACK (#1193) — Deleting the model a conversation selected

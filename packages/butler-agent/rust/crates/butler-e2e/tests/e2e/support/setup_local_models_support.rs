@@ -12,7 +12,7 @@ use butler_e2e::e2e::agent::free_port;
 use butler_e2e::e2e::fake_servers::{FakeServer, LOCAL_MODEL};
 use butler_e2e::e2e::fixtures;
 use butler_e2e::e2e::scenario::{Fixture, Scenario, Setup};
-use serde_json::json;
+use serde_json::{Value, json};
 
 /// A fresh install that finds `ollama` (and no LM Studio: its address is a
 /// closed port), with first-conversation onboarding already done.
@@ -86,4 +86,24 @@ pub(crate) async fn use_local_model(
         .await?;
     assert_eq!(settings.status, 200, "{}", settings.text);
     Ok(model_ref)
+}
+
+pub(crate) fn is_extraction(request: &Value) -> bool {
+    request["response_format"]["json_schema"]["name"] == "memory_meaning_v4"
+}
+
+pub(crate) async fn requests_after_extraction(
+    server: &butler_e2e::e2e::fake_servers::FakeServer,
+) -> Vec<Value> {
+    tokio::time::timeout(std::time::Duration::from_secs(30), async {
+        loop {
+            let requests = server.chat_requests();
+            if requests.iter().any(is_extraction) {
+                return requests;
+            }
+            tokio::task::yield_now().await;
+        }
+    })
+    .await
+    .expect("completed turn did not start semantic extraction")
 }

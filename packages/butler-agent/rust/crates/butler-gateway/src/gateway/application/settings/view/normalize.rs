@@ -8,7 +8,7 @@ pub(super) fn ui_defaults() -> Value {
         "default_project_workspace_label":"Project", "language":"en", "timezone":"UTC",
         "model":butler_models::models::LEGACY_DEFAULT_MODEL, "reasoning_effort":"medium",
         "recall_mode":"accurate", "recall_judge_model":"default",
-        "consolidation_model":"default", "consolidation_reasoning_effort":"xhigh",
+        "consolidation_model":"default", "consolidation_reasoning_effort":"default",
         "effective_consolidation_model":butler_models::models::LEGACY_DEFAULT_MODEL, "consolidation_uses_butler_model":true,
         "context_window_tokens":258_000, "worker_profiles":[], "max_simultaneous_workers":10,
         "access_mode":"ask_except_reads", "plan_mode_default":false, "follow_up_behavior":"queue",
