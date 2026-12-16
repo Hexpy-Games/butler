@@ -98,7 +98,7 @@ try {
   const widePage = await page();
   assert.deepEqual(widePage, wideFit);
 
-  await app.main(`globalThis.browserAgentSubject.activate(${JSON.stringify(mine)})`);
+  await app.main(`globalThis.browserAgentSubject.commandTab('bounds', ${subject()}.id, {...${JSON.stringify(slot)}, width:1300, visible:false})`);
   assert.equal(await app.main(`${subject()}.attached === ${app.win} && ${subject()}.view.getVisible()`), false);
   await waitBrowser(async () => isDeepStrictEqual(await page(), { width: 1280, height: 800 }), "the hidden page returns to its default size");
   const hiddenAfter = await page();

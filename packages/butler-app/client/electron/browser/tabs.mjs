@@ -118,11 +118,15 @@ class UserBrowser {
       });
     }
   }
-  /** Whether the user sees this tab now: the App window shows the browser area with this tab's page attached. */
-  shown(tab) {
+  /** Whether the App window shows the browser area with this tab's slot, even while a menu, dialog or panel motion covers it. */
+  inPane(tab) {
     const win = this.getWindow();
     return Boolean(win && !win.isDestroyed() && win.isVisible() && this.areaVisible && tab.id === this.activeId &&
-      tab.slot?.visible && !tab.covered && !tab.dialog && this.nativeCovers === 0 && tab.status !== "crashed");
+      tab.slot?.visible && tab.status !== "crashed");
+  }
+  /** Whether the user sees this tab now: the App window shows the browser area with this tab's page attached. */
+  shown(tab) {
+    return this.inPane(tab) && !tab.covered && !tab.dialog && this.nativeCovers === 0;
   }
   sync(tab) {
     if (tab?.popupWindow) { syncPopup(this, tab); return; }

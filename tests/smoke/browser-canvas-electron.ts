@@ -33,8 +33,10 @@ try {
  let observation=await observe();assert.ok(observation.image?.data);
  assert.equal(observation.image_geometry.width, observation.image.width);
  assert.equal(observation.image_geometry.height, observation.image.height);
- assert.equal(observation.image_geometry.cssWidth, 1280);
- assert.equal(observation.image_geometry.cssHeight, 800);
+ // The shown page lays out at the pane's size, never narrower than 1024 (here a narrow pane, so scaled down).
+ const viewport=await app.main<{ width:number;height:number }>(`globalThis.browserAgentSubject.tabs.get(${JSON.stringify(tab)}).bounds.viewport`);
+ assert.equal(viewport.width, 1024);
+ assert.deepEqual({ width:observation.image_geometry.cssWidth, height:observation.image_geometry.cssHeight }, viewport);
  assert.equal(observation.nodes.filter((n:{ role:string })=>n.role!=="canvas").length, 0, "no DOM controls for canvas targets");
  const before=observation.image.data;
  let stepNumber=0;
@@ -48,7 +50,7 @@ try {
   if(verifyPaint)assert.notEqual(observation.image.data,previous,`next screenshot confirms the canvas ${step.action} changed its painted state`);
   if (smokeCapture) writeFileSync(join(evidence, `canvas-step-${++stepNumber}.jpg`),Buffer.from(observation.image.data,"base64"));
  };
- const sx=observation.image.width/1280, sy=observation.image.height/800;
+ const sx=observation.image.width/viewport.width, sy=observation.image.height/viewport.height;
  await execute({ action:"click", ref:observation.nodes[0].ref });
  assert.equal(await app.main(`globalThis.browserAgentSubject.tabs.get(${JSON.stringify(tab)}).view.webContents.executeJavaScript('state.clicked')`), false,
   "DOM-only canvas ref click cannot find the painted marker");

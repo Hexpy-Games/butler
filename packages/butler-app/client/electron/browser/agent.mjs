@@ -161,9 +161,10 @@ export function backgroundTab(browser, tab) {
   if (!browser.agentWindow || browser.agentWindow.isDestroyed()) {
     browser.agentWindow = new BrowserWindow({ show: false, width: HIDDEN_PAGE.width, height: HIDDEN_PAGE.height, webPreferences: { sandbox: true, nodeIntegration: false, contextIsolation: true } });
   }
-  // Hidden agent pages return to the hidden page size once calls finish.
+  // A page covered for a moment keeps the pane's size; a page no pane shows returns to the hidden size once calls finish.
   const before = tab.bounds?.viewport, hold = callRunning(browser, tab);
-  tab.bounds = pageBounds(tab, !tab.agent && tab.slot || { x: 0, y: 0, ...HIDDEN_PAGE, scale: 1, visible: false }, hold);
+  const box = (!tab.agent || browser.inPane(tab)) && tab.slot || { x: 0, y: 0, ...HIDDEN_PAGE, scale: 1, visible: false };
+  tab.bounds = pageBounds(tab, box, hold);
   tab.viewportHeld = hold;
   viewportChanged(browser, tab, before);
   attachView(tab, browser.agentWindow, -1, () => {
