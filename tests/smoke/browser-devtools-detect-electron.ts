@@ -50,6 +50,12 @@ process.env.BUTLER_SMOKE_ELECTRON_ARGS = JSON.stringify([...JSON.parse(process.e
 const app = await browserAgentApp(evidence, () => null);
 const module = `process.getBuiltinModule('module').createRequire(${JSON.stringify(join(process.cwd(), "packages/butler-app/client/electron/package.json"))})`;
 const contents = (id: string) => `globalThis.browserAgentSubject.tabs.get(${JSON.stringify(id)})?.view?.webContents`;
+const nativeWorlds = (id: string) => app.main<boolean[]>(`(() => {
+  const tab = globalThis.browserAgentSubject.tabs.get(${JSON.stringify(id)});
+  return [...tab.nativeContexts]
+    .filter(([token]) => tab.nativeFrames.has(token) && !tab.nativeFrames.get(token).isDestroyed())
+    .map(([, { sessionId }]) => Boolean(sessionId)).sort();
+})()`);
 const execute = <T>(op: string, tab: string | undefined, args: unknown = {}) =>
   app.main<T>(`globalThis.browserAgentSubject.execute(${JSON.stringify({ op, tab, args, session: "general" })})`);
 const results: Record<string, unknown> = {};
@@ -70,14 +76,26 @@ try {
     const acted = await execute<{ steps: { status: string }[] }>("tab.act", opened.tab, { ...args, prepared_steps: prepared.steps });
     assert.equal(acted.steps[0]?.status, "completed", JSON.stringify(acted));
   }
-  await Bun.sleep(2000);
-  const butler = await app.main<{ clicks: number; framedClicks: number; detected: string[] }>(
-    `${contents(opened.tab)}.executeJavaScript("({ clicks: window.clicks, framedClicks: window.framedClicks, detected: window.detected })")`,
+  assert.deepEqual(await nativeWorlds(opened.tab), [false, true]);
+  const clicks = await app.main<{ clicks: number; framedClicks: number }>(
+    `${contents(opened.tab)}.executeJavaScript("({ clicks: window.clicks, framedClicks: window.framedClicks })")`,
   );
-  results.butler = butler;
-  assert.equal(butler.clicks, 1);
-  assert.equal(butler.framedClicks, 1);
-  assert.deepEqual(butler.detected, []);
+  results.butler = clicks;
+  assert.equal(clicks.clicks, 1);
+  assert.equal(clicks.framedClicks, 1);
+  await app.main(`new Promise(resolve => {
+    const contents = ${contents(opened.tab)};
+    contents.once("did-finish-load", () => resolve(true));
+    contents.reload();
+  })`);
+  await waitBrowser(() => app.main(`${contents(opened.tab)}.executeJavaScript("Boolean(window.detected)")`), "the reloaded detector is ready");
+  const observation = await execute<{ status: string }>("tab.observe", opened.tab);
+  assert.equal(observation.status, "ok", JSON.stringify(observation));
+  assert.deepEqual(await nativeWorlds(opened.tab), [false, true]);
+  await Bun.sleep(2000);
+  const detected = await app.main<string[]>(`${contents(opened.tab)}.executeJavaScript("window.detected")`);
+  results.butler = { ...clicks, detected };
+  assert.deepEqual(detected, []);
 
   const mine = await app.call<string>("create", { url });
   await waitBrowser(() => app.main(`${contents(mine)}?.executeJavaScript("Boolean(window.detected)")`), "the user's detector is ready");

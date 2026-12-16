@@ -59,7 +59,14 @@ export function nativeBindingCalled(tab, sessionId, value) {
 }
 
 export async function resolveNativeContexts(tab) {
+  if ([...tab.nativeFrames.keys()].every(token => tab.nativeContexts.has(token))) return;
   const api = tab.view.webContents.debugger;
+  const bindingParams = { name: NATIVE_BINDING, executionContextName: NATIVE_WORLD };
+  await Promise.all([
+    api.sendCommand("Runtime.addBinding", bindingParams).catch(() => {}),
+    ...[...new Set(tab.frameSessions.values())].map(sessionId =>
+      api.sendCommand("Runtime.addBinding", bindingParams, sessionId).catch(() => {})),
+  ]);
   await Promise.all([...tab.nativeFrames].map(async ([token, frame]) => {
     if (tab.nativeContexts.has(token)) return;
     const world = worldOf(tab, frame);
