@@ -269,6 +269,11 @@ async fn prj_03_project(id: &str) -> Result<(Scenario, String), HarnessError> {
         setup = setup.replay_only();
     }
     let (s, project, _) = prj_02_turn_with(setup).await?;
+    s.patch_settings(
+        json!({"consolidation_reasoning_effort": "xhigh"}),
+        "recorded memory effort",
+    )
+    .await?;
     let before = dashboard(&s, &project).await?;
     assert_eq!(
         before["briefing"]["status"], "needed",
@@ -279,11 +284,6 @@ async fn prj_03_project(id: &str) -> Result<(Scenario, String), HarnessError> {
         .as_str()
         .unwrap()
         .to_owned();
-    s.patch_settings(
-        json!({"consolidation_reasoning_effort": "xhigh"}),
-        "recorded memory effort",
-    )
-    .await?;
     let requested =
         s.gw.post(
             &format!("/projects/{project}/dashboard/briefing"),
