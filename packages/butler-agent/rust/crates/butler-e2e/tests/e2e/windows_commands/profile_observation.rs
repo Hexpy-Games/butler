@@ -5,7 +5,7 @@ use butler_e2e::e2e::{
     gateway::{tool_rows, turn_state},
     scenario::{Access, Setup, turn_timeout},
 };
-use serde_json::Value;
+use serde_json::{Value, json};
 use std::{
     collections::BTreeMap,
     path::Path,
@@ -84,7 +84,8 @@ async fn replay(
             "$path=Join-Path $env:USERPROFILE 'Downloads';",
         )
     };
-    let (url, script, server) = provider::start(&command).await?;
+    let (url, script, server) =
+        provider::start(&command, json!([{"path": downloads, "access": "read"}])).await?;
     let local = setup.sandbox.root.join("local");
     let roaming = setup.sandbox.root.join("roaming");
     std::fs::create_dir_all(&local)?;
@@ -144,7 +145,13 @@ async fn replay(
         "exact command result is retained"
     );
     let stdout = complete_stdout(&full, &s.sandbox.data)?;
-    verify(&output, &stdout, &downloads, &before)?;
+    let sandbox =
+        if access == Access::AskAlways && butler_platform::command_sandbox::approval_free_reads() {
+            "read_only_contained"
+        } else {
+            "unisolated"
+        };
+    verify(&output, &stdout, &downloads, &before, sandbox)?;
     let read_elapsed = read_started.elapsed();
     // A later closeout/briefing request need not replay command output. Check
     // the request that actually carries it; verify() retains all content checks.
@@ -201,6 +208,7 @@ fn verify(
     stdout: &str,
     downloads: &Path,
     before: &Snapshot,
+    sandbox: &str,
 ) -> Result<(), HarnessError> {
     // Assertion diagnostics must not dump the owner's file names.
     assert!(
@@ -209,7 +217,7 @@ fn verify(
         output["error"],
         output["stderr"]
     );
-    assert_eq!(output["sandbox"], "unisolated");
+    assert_eq!(output["sandbox"], sandbox);
     let listing: Value = serde_json::from_str(stdout)?;
     assert_eq!(listing["DownloadsPath"].as_str(), downloads.to_str());
     assert!(listing["Source"].as_str().unwrap().starts_with("HKCU:"));
@@ -299,7 +307,7 @@ async fn literal_current_directory_uses_normal_approval_after_member_access()
     );
     let command = r#"powershell.exe -NoProfile -NonInteractive -Command "$p=([pscustomobject]@{Name='profile'}).'Name'; Get-ChildItem -LiteralPath '.'""#;
     let setup = Setup::new("PROFILE-DOT-APPROVED")?.access(Access::AskAlways);
-    let (url, script, server) = provider::start(command).await?;
+    let (url, script, server) = provider::start(command, Value::Null).await?;
     let s = setup
         .stub_cassette(provider::cassette()?)
         .env("BUTLER_CHATGPT_API_BASE_URL", format!("{url}/v1"))

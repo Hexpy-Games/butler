@@ -102,7 +102,10 @@ fn collect(
         }
     }
     add_path(env, &mut input)?;
-    super::tools::msvc::discover(env, &mut input)?;
+    {
+        let _phase = super::super::timing::Phase::start("msvc_discovery");
+        super::tools::msvc::discover(env, &mut input)?;
+    }
     let mut tools = toolchain::discover(&input)?;
     for (key, path) in [
         ("CARGO_HOME", input.cargo_home),

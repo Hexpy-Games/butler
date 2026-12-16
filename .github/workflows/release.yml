@@ -88,6 +88,7 @@ jobs:
     timeout-minutes: 90
     env:
       CARGO_TARGET_DIR: ${{ github.workspace }}/target/windows-release
+      BUTLER_E2E_REQUIRE_MXC: ${{ inputs.runner != 'hosted' && '1' || '' }}
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/windows-runner-setup
@@ -112,6 +113,18 @@ jobs:
           $env:CARGO_HOME = "$env:USERPROFILE/.cargo"
           $env:RUSTUP_HOME = "$env:USERPROFILE/.rustup"
           $agent = "$env:CARGO_TARGET_DIR/x86_64-pc-windows-msvc/release/butler-agent.exe"
+          if ($env:BUTLER_E2E_REQUIRE_MXC -eq '1') {
+            $sandbox = Join-Path (Split-Path -Parent $agent) 'butler-sandbox.exe'
+            $ErrorActionPreference = 'Continue'
+            $probe = (& $sandbox --probe | Out-String).Trim()
+            $code = $LASTEXITCODE
+            $ErrorActionPreference = 'Stop'
+            Write-Output "probe=$probe exit=$code"
+            if ($code -ne 0 -or $probe -cne 'partial') {
+              Write-Output "::error::MXC unavailable: $probe (exit $code)"
+              exit 1
+            }
+          }
           ../../../deploy/windows-basic-capabilities.ps1 -Agent $agent -WithoutE2eFixtures
       - name: Upload Windows basic capability log
         if: always()

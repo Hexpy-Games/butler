@@ -337,11 +337,29 @@ async fn run(access: Access) -> Result<(), HarnessError> {
         .start()
         .await?;
     let mut items = cases(&home, &installation);
-    if !butler_platform::command_sandbox::POSIX_SHELL {
-        items.push(Case { tool:"run_command", refused:false, args:json!({
-            "command":format!("powershell.exe -NoProfile -NonInteractive -Command \"Move-Item -LiteralPath '{}' -Destination '{}'\"",
-                home.join("Downloads/보고서.txt").display(),home.join("Downloads/moved.txt").display()),
-            "state_effect":"mutation","summary":"파일 이동","output_mode":"full"}) });
+    let src = home.join("Downloads/보고서.txt");
+    let dst = home.join("Downloads/moved.txt");
+    let command = if butler_platform::command_sandbox::POSIX_SHELL {
+        format!("mv '{}' '{}'", src.display(), dst.display())
+    } else {
+        format!(
+            "powershell.exe -NoProfile -NonInteractive -Command \"Move-Item -LiteralPath '{}' -Destination '{}'\"",
+            src.display(),
+            dst.display()
+        )
+    };
+    // Full Access runs the move uncontained everywhere. Ask Always needs the declared
+    // write folder granted, which Linux without mount namespaces never does.
+    if access == Access::FullAccess || butler_platform::command_sandbox::folder_write_available() {
+        items.push(Case {
+            tool: "run_command",
+            refused: false,
+            args: json!({
+                "command": command,
+                "folders": [{"path": home.join("Downloads"), "access": "write"}],
+                "state_effect": "mutation", "summary": "파일 이동", "output_mode": "full"
+            }),
+        });
     }
     for (index, case) in items.iter().enumerate() {
         script.select(case.clone());

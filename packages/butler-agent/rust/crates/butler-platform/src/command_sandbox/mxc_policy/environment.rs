@@ -18,6 +18,8 @@ pub fn build(
     let system = get(host, "SYSTEMROOT").ok_or("SYSTEMROOT required")?;
     WinPath::new(system)?;
     get(host, "LOCALAPPDATA").ok_or("LOCALAPPDATA required")?;
+    let profile = get(host, "USERPROFILE").ok_or("USERPROFILE required")?;
+    WinPath::new(profile)?;
     let home = scratch.join("home")?;
     let mut env = BTreeMap::new();
     for key in [
@@ -35,8 +37,6 @@ pub fn build(
         }
     }
     for (key, value) in [
-        ("USERPROFILE", home.clone()),
-        ("HOME", home.clone()),
         ("APPDATA", home.join("AppData\\Roaming")?),
         ("LOCALAPPDATA", home.join("AppData\\Local")?),
         ("TEMP", scratch.join("t")?),
@@ -48,8 +48,10 @@ pub fn build(
     ] {
         env.insert(key.into(), value.as_str().into());
     }
-    env.insert("HOMEDRIVE".into(), home.as_str()[..2].into());
-    env.insert("HOMEPATH".into(), home.as_str()[2..].into());
+    env.insert("USERPROFILE".into(), profile.into());
+    env.insert("HOME".into(), profile.into());
+    env.insert("HOMEDRIVE".into(), profile[..2].into());
+    env.insert("HOMEPATH".into(), profile[2..].into());
     for (key, value) in [
         ("GIT_CONFIG_NOSYSTEM", "1"),
         ("GIT_TERMINAL_PROMPT", "0"),

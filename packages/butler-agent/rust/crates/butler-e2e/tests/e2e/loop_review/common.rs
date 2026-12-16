@@ -9,6 +9,8 @@ pub(super) struct Run {
     pub(super) requests: Vec<Value>,
     pub(super) turn: Value,
     pub(super) reply: Option<Value>,
+    /// Questions still open in the session view when the turn ended.
+    pub(super) pending_questions: Value,
 }
 
 /// Runs one turn against a scripted local model; returns the tool-bearing
@@ -37,10 +39,13 @@ pub(super) async fn run(id: &str, script: Vec<Value>, prompt: &str) -> Result<Ru
         .into_iter()
         .filter(|r| r["stream"] != true && r["tools"].is_array())
         .collect();
+    let view = s.gw.get("/session-view?session_id=general").await?;
+    let pending_questions = view.data()["pending_questions"].clone();
     s.finish().await?;
     Ok(Run {
         requests,
         turn,
         reply,
+        pending_questions,
     })
 }

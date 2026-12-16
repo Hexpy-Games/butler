@@ -200,6 +200,22 @@ fn root_refusal(grant: &WinPath, protected: &[WinPath]) -> Result<(), &'static s
 /// of [`Plan::build`]'s validation, and not inside the data root. MXC grants
 /// by changing the DACLs of the granted tree.
 pub fn extra_grantable(path: &std::path::Path, environment: &HashMap<String, String>) -> bool {
+    root_grantable(path, environment)
+        && environment
+            .iter()
+            .filter(|(key, _)| key.eq_ignore_ascii_case("BUTLER_DATA"))
+            .last()
+            .is_some_and(|(_, data)| {
+                matches!(
+                    (WinPath::new(&path.to_string_lossy()), WinPath::new(data)),
+                    (Ok(grant), Ok(data)) if !grant.is_within(&data)
+                )
+            })
+}
+
+/// Whether MXC can hold `path` as a project or allowed root: an expressible
+/// drive path that is not a drive root and contains no profile or data root.
+pub fn root_grantable(path: &std::path::Path, environment: &HashMap<String, String>) -> bool {
     let environment: BTreeMap<_, _> = environment
         .iter()
         .map(|(key, value)| (key.to_ascii_uppercase(), value.clone()))
@@ -213,7 +229,6 @@ pub fn extra_grantable(path: &std::path::Path, environment: &HashMap<String, Str
     protected_roots(&environment, &data)
         .and_then(|protected| root_refusal(&grant, &protected))
         .is_ok()
-        && !grant.is_within(&data)
 }
 
 // A descendant read rule adds nothing when an ancestor already grants reads,

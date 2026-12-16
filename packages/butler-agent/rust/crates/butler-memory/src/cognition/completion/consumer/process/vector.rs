@@ -19,7 +19,7 @@ use crate::cognition::{
     assert_mutation_authority, bind_native_embedding_identity, ensure_data_authority,
     resolve_generation,
 };
-use crate::coordination::{CognitionWaitClass, CognitionWriteAcquire};
+use crate::coordination::{CognitionWaitClass, CognitionWriteAcquire, CognitionWriteLease};
 use butler_turn::conversation::ConversationSourceReader;
 use chrono::{DateTime, SecondsFormat, Utc};
 
@@ -343,7 +343,7 @@ async fn write_rows(
 ) -> CognitionResult<()> {
     let target = target(input, generation);
     let store = GenerationVectorStore::new(input.data_root.clone(), input.environment.clone());
-    let lease = acquire(input, "memory-vector-write").await?;
+    let mut lease = acquire(input, "memory-vector-write").await?;
     assert_current(input, generation, units, Admission::Required)?;
     {
         let mut graph = GraphRepository::open(&generation.graph_path)?;
@@ -381,9 +381,39 @@ async fn write_rows(
     let mut graph = GraphRepository::open(&current.graph_path)?;
     graph.complete_vector_quantum(units, &receipts, &(input.clock)())?;
     graph.close()?;
+    if let Err(failure) = delete_retired(&store, &mut lease, &target, &current, units).await {
+        butler_core::diagnostic!(
+            "[memory-vector-batch] retired row cleanup {}",
+            failure.code()
+        );
+    }
     drop(lease);
     if !input.daily_batch {
         maintain(input, &current, false).await;
+    }
+    Ok(())
+}
+
+async fn delete_retired(
+    store: &GenerationVectorStore,
+    lease: &mut CognitionWriteLease,
+    target: &MemoryGenerationTarget,
+    generation: &MemoryGenerationHandle,
+    units: &[ClaimedVectorUnit],
+) -> CognitionResult<()> {
+    let mut episode_ids: Vec<_> = units.iter().map(|unit| unit.episode_id.clone()).collect();
+    episode_ids.sort_unstable();
+    episode_ids.dedup();
+    let path = generation.graph_path.clone();
+    let keys = tokio::task::spawn_blocking(move || {
+        GraphRepository::open_readonly(&path)?.removable_keys_for_episodes(&episode_ids)
+    })
+    .await
+    .map_err(|source| error(CognitionCode::MemoryGraphUnavailable).with_source(source))??;
+    if !keys.is_empty() {
+        store
+            .delete_retired(lease, target, generation, &keys)
+            .await?;
     }
     Ok(())
 }

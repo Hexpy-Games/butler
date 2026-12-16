@@ -76,7 +76,7 @@ pub(super) async fn handle(state: Arc<State>, request: Request<Body>) -> Respons
     }
     learn_echo_ids(&state, &String::from_utf8_lossy(&bytes));
     let key = matching::key(&path, &json, &lock(&state.placeholders));
-    let hold = lock(&state.holds).take(&key);
+    let hold = lock(&state.holds).take(&key, memory || is_title_request(&json));
     if let Some(hold) = hold {
         let _ = hold.await;
     }
@@ -134,7 +134,7 @@ fn take_hold(
         return None;
     }
     let key = matching::key(path, json, &lock(&state.placeholders));
-    lock(&state.holds).take(&key)
+    lock(&state.holds).take(&key, false)
 }
 
 fn replay_request(

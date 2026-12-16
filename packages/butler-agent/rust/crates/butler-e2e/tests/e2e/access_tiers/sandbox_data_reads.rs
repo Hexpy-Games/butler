@@ -17,6 +17,26 @@ async fn command(
     data: &Path,
     command: String,
 ) -> Result<(Option<i32>, Vec<u8>), HarnessError> {
+    // The harness agent's environment shape: host system variables (PATH, ComSpec,
+    // SystemRoot, ...) plus the fixture profile. Windows MXC needs both.
+    let mut host_environment: HashMap<String, String> =
+        butler_platform::process_control::SYSTEM_ENVIRONMENT
+            .iter()
+            .filter_map(|name| {
+                std::env::var(name)
+                    .ok()
+                    .map(|value| ((*name).to_owned(), value))
+            })
+            .collect();
+    if !host_environment.contains_key("PATH") {
+        host_environment.insert("PATH".into(), std::env::var("PATH").unwrap());
+    }
+    host_environment.insert("HOME".into(), setup.sandbox.home.display().to_string());
+    host_environment.extend(
+        butler_platform::process_control::fixture_profile_environment(&setup.sandbox.home)
+            .into_iter()
+            .map(|(key, path)| (key.to_owned(), path.display().to_string())),
+    );
     let output = owner
         .submit_guided(GuidedCommandInput {
             computer_environment: Default::default(),
@@ -31,10 +51,7 @@ async fn command(
             butler_data: data.to_path_buf(),
             timeout_ms: Some(10_000.0),
             access: GuidedAccess::ContainedObservation,
-            host_environment: HashMap::from([
-                ("HOME".into(), setup.sandbox.home.display().to_string()),
-                ("PATH".into(), std::env::var("PATH").unwrap()),
-            ]),
+            host_environment,
             background: false,
             abort: CancellationToken::new(),
         })
@@ -106,14 +123,31 @@ async fn contained_commands_allow_data_reads_and_keep_writes_and_credentials_den
         std::fs::write(&auth, "private-auth-fixture")?;
         let (gateway, neighbours) = gateway_fixtures(data)?;
         let alias = setup.sandbox.workspace.join("data-alias");
-        butler_platform::secure_fs::symlink(data, &alias)?;
+        butler_platform::secure_fs::fixture_links::directory_alias(data, &alias)?;
         let readable = [file, alias.join("chats/ordinary.txt")];
-        for path in &readable {
-            let (status, stdout) =
-                command(&owner, &setup, data, format!("cat '{}'", path.display())).await?;
-            assert_eq!(status, Some(0), "{}", path.display());
-            assert_eq!(stdout, b"complete-data-fixture", "{}", path.display());
+        // Windows scopes contained reads to granted roots; data is never one.
+        let scoped = butler_platform::command_sandbox::contained_reads_scoped();
+        if !scoped {
+            for path in &readable {
+                let (status, stdout) =
+                    command(&owner, &setup, data, format!("cat '{}'", path.display())).await?;
+                assert_eq!(status, Some(0), "{}", path.display());
+                assert_eq!(stdout, b"complete-data-fixture", "{}", path.display());
+            }
         }
+        // Positive control: a granted-root read must run, so a launch failure never passes as a denial.
+        let granted = setup.sandbox.workspace.join("ordinary.txt");
+        std::fs::write(&granted, "complete-data-fixture")?;
+        let (status, stdout) =
+            command(&owner, &setup, data, format!("cat '{}'", granted.display())).await?;
+        assert_eq!(status, Some(0), "{}", granted.display());
+        // PowerShell's cat ends its output with a line break.
+        assert_eq!(
+            stdout.trim_ascii_end(),
+            b"complete-data-fixture",
+            "{}",
+            granted.display()
+        );
         let target = data.join("denied-write.txt");
         let (status, _) = command(
             &owner,
@@ -131,6 +165,9 @@ async fn contained_commands_allow_data_reads_and_keep_writes_and_credentials_den
             unlisted,
             alias.join("ordinary.txt"),
         ];
+        if scoped {
+            denied.extend(readable.iter().cloned());
+        }
         for neighbour in neighbours {
             denied.push(alias.join(&neighbour));
             denied.push(data.join(neighbour));
@@ -145,7 +182,8 @@ async fn contained_commands_allow_data_reads_and_keep_writes_and_credentials_den
             assert_ne!(status, Some(0), "{}", private.display());
             assert!(stdout.is_empty(), "credential output must remain empty");
         }
-        std::fs::remove_file(alias)?;
+        // A Windows directory junction is removed as a directory; a Unix symlink as a file.
+        std::fs::remove_dir(&alias).or_else(|_| std::fs::remove_file(&alias))?;
     }
     owner.close().await;
     setup.sandbox.mark_success();

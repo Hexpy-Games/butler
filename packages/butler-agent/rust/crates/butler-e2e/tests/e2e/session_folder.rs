@@ -59,6 +59,13 @@ fn command_stdout(output: &str) -> String {
     result["output"]["stdout"].as_str().unwrap().to_owned()
 }
 
+/// The working folder as one plain line; PowerShell's `pwd` prints a table cut to the host width.
+const PWD: &str = if butler_platform::command_sandbox::POSIX_SHELL {
+    "pwd"
+} else {
+    "(Get-Location).Path"
+};
+
 /// The project chat's stored folder and its marker (the scenario's only
 /// project session).
 fn binding(s: &Scenario) -> Result<(String, Value), HarnessError> {
@@ -190,7 +197,7 @@ async fn a_new_worktree_becomes_the_working_folder_and_survives_restart() -> Res
                     "read_file",
                     &json!({"requests":[{"path":"made.txt"}]})
                 ),
-                command("pwd", "pwd", "read_only"),
+                command("pwd", PWD, "read_only"),
             ]),
             call(
                 "edit",
@@ -257,7 +264,7 @@ async fn a_new_worktree_becomes_the_working_folder_and_survives_restart() -> Res
     script.set(
         AFTER,
         vec![json!([
-            command("pwd", "pwd", "read_only"),
+            command("pwd", PWD, "read_only"),
             call(
                 "read",
                 "read_file",
@@ -397,7 +404,7 @@ async fn full_access_moves_to_another_folder_without_asking() -> Result<(), Harn
                 "switch_folder",
                 &json!({"path":elsewhere.to_string_lossy(),"reason":"Other checkout"}),
             ),
-            command("pwd", "pwd", "read_only"),
+            command("pwd", PWD, "read_only"),
         ],
     );
     let id = delivered(&s, &chat, OUT).await?;
@@ -450,7 +457,7 @@ async fn a_delegated_child_starts_in_the_parents_current_folder() -> Result<(), 
                 "actions":[{"action_key":"check","description":"Check the folder","dependency_keys":[]}],
                 "checks":["Folder checked"]})),
             call("child-review", "record_work_review", &json!({"subject":"plan","verdict":"accept","summary":"Ready"})),
-            command("child-pwd", "pwd", "read_only"),
+            command("child-pwd", PWD, "read_only"),
             call("child-done", "record_work_disposition", &json!({"work_id":"{{WORK}}","disposition":"completed",
                 "summary":"Checked.","action_updates":[{"action_key":"check","status":"done"}],
                 "remaining_actions":[],"followups":[]})),

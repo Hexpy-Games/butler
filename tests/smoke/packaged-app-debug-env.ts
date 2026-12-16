@@ -49,7 +49,7 @@ async function prepareShell(): Promise<string> {
 async function check(executable: string, explicit: boolean) {
   const port = await freePort(), inspectorPort = await freePort();
   const profile = join(temporary, explicit ? "argv" : "env");
-  const child = spawnElectron(executable, [`--inspect=${inspectorPort}`, ...smokeElectronArgs(),
+  const child = spawnElectron(executable, [`--inspect-brk=${inspectorPort}`, ...smokeElectronArgs(),
     ...(explicit ? [`--remote-debugging-port=${port}`, "--remote-debugging-address=127.0.0.1"] : [])], { env: {
     ...process.env, BUTLER_E2E_TIER: "stub", BUTLER_APP_SMOKE_DEBUG_PORT: String(port),
     BUTLER_APP_ELECTRON_USER_DATA_DIR: profile, BUTLER_APP_DISABLE_SHELL_REGISTRATION: "1",

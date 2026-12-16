@@ -128,7 +128,7 @@ async fn offline_generated_toolchains() -> Result<(), HarnessError> {
                 );
             }
             // M+ runs every tool. Tier L cannot read a new top-level
-            // directory until the next command and denies chmod/utimensat, so
+            // directory until the next command and denies chmod, so
             // a tool needs a declared directory, and one whose output needs no
             // chmod: Cargo's target, and npm's symlink for a `file:`
             // dependency. Elsewhere a refusal depends only on whether the tool

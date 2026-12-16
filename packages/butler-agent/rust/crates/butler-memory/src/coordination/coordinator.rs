@@ -31,6 +31,9 @@ pub(super) struct CoordinatorInner {
     pub(super) pid: u32,
     pub(super) hostname: String,
     pub(super) local: Mutex<HashMap<PathBuf, LocalRegistration>>,
+    /// Serializes this process's own gate probes and acquire attempts, so an
+    /// inspection never makes a local acquire see the gate busy.
+    pub(super) gate: Mutex<()>,
     /// Signalled whenever a lease of this process ends, so an in-process
     /// waiter retries at once instead of on a timer.
     pub(super) released: Notify,
@@ -67,6 +70,7 @@ impl CognitionWriteCoordinator {
                 pid,
                 hostname,
                 local: Mutex::new(HashMap::new()),
+                gate: Mutex::new(()),
                 released: Notify::new(),
                 inventory_revision: AtomicU64::new(0),
             }),
@@ -203,6 +207,7 @@ impl CoordinatorInner {
         self: &Arc<Self>,
         request: &CognitionWriteAcquire,
     ) -> CoordinationResult<Option<CognitionWriteLease>> {
+        let _gate = self.gate.lock();
         if self.abandoned(request) || !self.ensure_bound(request)? {
             return Ok(None);
         }

@@ -85,6 +85,7 @@ jobs:
     timeout-minutes: 90
     env:
       BUTLER_E2E_TIER: stub
+      BUTLER_E2E_REQUIRE_MXC: ${{ (startsWith(github.ref, 'refs/heads/release/') || startsWith(github.ref, 'refs/tags/')) && '1' || '' }}
       BUTLER_DEBUG_COMMAND_TIMINGS: "1"
       RUST_TEST_THREADS: 8
       RUSTFLAGS: -C target-feature=+crt-static
@@ -146,6 +147,18 @@ jobs:
         id: build
         if: ${{ !cancelled() }}
         uses: ./.github/actions/build-windows-debug-agent
+      - name: Require MXC on the release gate
+        if: ${{ !cancelled() && steps.build.outcome == 'success' && env.BUTLER_E2E_REQUIRE_MXC == '1' }}
+        run: |
+          $ErrorActionPreference = 'Continue'
+          $probe = (& "$env:CARGO_TARGET_DIR\x86_64-pc-windows-msvc\debug\butler-sandbox.exe" --probe | Out-String).Trim()
+          $code = $LASTEXITCODE
+          $ErrorActionPreference = 'Stop'
+          Write-Output "probe=$probe exit=$code"
+          if ($code -ne 0 -or $probe -cne 'partial') {
+            Write-Output "::error::MXC unavailable: $probe (exit $code)"
+            exit 1
+          }
       - name: Upload Cargo build timings
         if: ${{ always() }}
         uses: actions/upload-artifact@v4

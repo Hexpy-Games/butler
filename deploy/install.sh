@@ -20,11 +20,12 @@ VERSION_PATTERN='^[A-Za-z0-9][A-Za-z0-9._+-]{0,63}$'
 
 usage() {
   cat <<'EOF'
-Usage: install.sh [--version X.Y.Z] [--no-start] [--modify-path]
+Usage: install.sh [--version X.Y.Z] [--no-start] [--modify-path] [--sandbox-profile]
 
   --version X.Y.Z   install this release instead of the latest (or set BUTLER_VERSION)
   --no-start        do not start Butler after installing
   --modify-path     add ~/.local/bin to your shell profile if it is not on PATH
+  --sandbox-profile enable full command isolation on Ubuntu 24.04+
 
 Environment:
   BUTLER_AGENT_HOME         install directory (default: per OS, see install-layout.md)
@@ -59,12 +60,14 @@ parse_args() {
   version="${BUTLER_VERSION:-}"
   start=1
   modify_path=0
+  sandbox_profile=0
   while [ $# -gt 0 ]; do
     case "$1" in
       --version) [ $# -ge 2 ] || die "--version needs a value"; version="$2"; shift 2 ;;
       --version=*) version="${1#*=}"; shift ;;
       --no-start) start=0; shift ;;
       --modify-path) modify_path=1; shift ;;
+      --sandbox-profile) sandbox_profile=1; shift ;;
       -h|--help) usage; exit 0 ;;
       *) die "unknown option: $1 (see --help)" ;;
     esac
@@ -284,6 +287,38 @@ install_launcher() {
   mv -f "$new_launcher" "$launcher"
 }
 
+sandbox_profile_text() {
+  cat <<EOF
+# Lets Butler's command sandbox helper create the user and mount namespaces it isolates commands with.
+abi <abi/4.0>,
+include <tunables/global>
+
+profile $profile_name "$profile_home/*/butler-sandbox" flags=(unconfined) {
+  userns,
+  include if exists <local/$profile_name>
+}
+EOF
+}
+
+install_sandbox_profile() {
+  [ -d /sys/kernel/security/apparmor ] &&
+    [ "$(cat /proc/sys/kernel/apparmor_restrict_unprivileged_userns 2>/dev/null)" = 1 ] || return 0
+  if [ "$sandbox_profile" = 0 ]; then
+    info "the sandbox runs in limited mode. Rerun with --sandbox-profile (needs sudo) to enable full isolation."
+    return 0
+  fi
+
+  profile_name="butler-sandbox-$(id -un)"
+  profile_path="/etc/apparmor.d/$profile_name"
+  if profile_home="$(cd "$AGENT_HOME" && pwd -P)" &&
+    sandbox_profile_text | sudo tee "$profile_path" >/dev/null &&
+    sudo apparmor_parser -r -W "$profile_path"; then
+    info "loaded $profile_path for full command isolation"
+  else
+    info "could not load $profile_path. The sandbox runs in limited mode."
+  fi
+}
+
 path_hint() {
   case ":$PATH:" in *":$BIN_DIR:"*) return 0 ;; esac
   line="export PATH=\"$BIN_DIR:\$PATH\""
@@ -340,6 +375,7 @@ main() {
   place_version
   activate
   install_launcher
+  install_sandbox_profile
   path_hint
   finish
 }
