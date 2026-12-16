@@ -96,6 +96,8 @@ jobs:
           fixture browser-save-signin-electron
           export BUTLER_BROWSER_EVIDENCE="$RUNNER_TEMP/browser-fixtures/agent-mute"
           fixture browser-agent-mute-electron
+          export BUTLER_BROWSER_EVIDENCE="$RUNNER_TEMP/browser-fixtures/devtools-detect"
+          fixture browser-devtools-detect-electron
           export BUTLER_BROWSER_EVIDENCE="$RUNNER_TEMP/browser-fixtures/read-tab-reuse"
           fixture browser-read-tab-reuse-electron
           export BUTLER_BROWSER_EVIDENCE="$RUNNER_TEMP/browser-fixtures/paint"
