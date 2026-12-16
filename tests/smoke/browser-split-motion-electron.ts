@@ -24,7 +24,7 @@ const fixture = Bun.serve({ port: 0, hostname: "127.0.0.1", fetch: () => new Res
 const para = "브라우저를 옆에 열어 두고 대화를 이어 갈 때 문단이 줄바꿈을 다시 하게 됩니다. This sentence is long enough to wrap several times at either width.";
 const app = await browserAgentApp(evidence, () => null, undefined, { stubReply: () => `## 검토\n\n${para}\n\n- ${para}\n\n${para}` });
 
-type PaintedFrame = { t: number; visible: number; seenVisible: number; page: number; green: number; onScreen: boolean; gap: number | null; viewX?: number; slotX?: number };
+type PaintedFrame = { t: number; visible: number; seenVisible: number; shown: number; page: number; green: number; onScreen: boolean; gap: number | null; viewX?: number; slotX?: number };
 type MotionRun = { frames: PaintedFrame[]; captured: string[]; returned: number[]; dom: { longest: number; frames: number; moved: number | null; end: number | null; finished: number | null; maxDist: number; edges: number[][]; stills: string[] } };
 
 /** Installs the frame reader in the main process: per painted frame, how much of the page area shows the page's colour. */
@@ -35,7 +35,7 @@ async function installFrameReader(id: string) {
     w.webContents.beginFrameSubscription(false, (image) => {
         const size = image.getSize(), width = w.getContentBounds().width, scale = size.width / width, slot = t.slot, seen = previous;
         previous = slot?.x;
-        const entry = { t: Date.now(), visible: 0, seenVisible: 0, gap: null, page: 0, green: 0, onScreen: t.attached === w && t.view.getVisible(), viewX: t.view?.getBounds().x, slotX: slot?.x };
+        const entry = { t: Date.now(), visible: 0, seenVisible: 0, shown: 0, gap: null, page: 0, green: 0, onScreen: t.attached === w && t.view.getVisible(), viewX: t.view?.getBounds().x, slotX: slot?.x };
         if (slot?.visible) {
           // A painted frame may be one step behind the slot: read only what was already in place a frame ago.
           const left = Math.max(0, slot.x, seen ?? 0), right = Math.min(width, slot.x + slot.width);
@@ -45,11 +45,14 @@ async function installFrameReader(id: string) {
           const shell = image.crop({ x: Math.round(500 * scale), y: Math.round(6 * scale), width: 1, height: 1 }).toBitmap();
           const row = image.crop({ x: 0, y: Math.round(500 * scale), width: size.width, height: 1 }).toBitmap();
           const near = (x) => [0, 1, 2].every((c) => Math.abs(row[x * 4 + c] - shell[c]) <= 3);
+          let edge = null;
           for (let x = Math.round(330 * scale), from = -1; x < size.width - scale; x++) {
-            if (near(x)) { if (from < 0) from = x; } else if (from >= 0) { if (x - from >= 2) { entry.gap = (x - from) / scale; break; } from = -1; }
+            if (near(x)) { if (from < 0) from = x; } else if (from >= 0) { if (x - from >= 2) { entry.gap = (x - from) / scale; edge = x / scale; break; } from = -1; }
           }
-          if (entry.visible > 24) {
-            const bitmap = image.crop({ x: Math.round((left + 4) * scale), y: Math.round((slot.y + slot.height * 0.25) * scale), width: Math.round((right - left - 8) * scale), height: Math.round(slot.height * 0.5 * scale) }).toBitmap();
+          const from = Math.max(left, edge ?? left);
+          entry.shown = Math.max(0, right - from);
+          if (entry.shown > 24) {
+            const bitmap = image.crop({ x: Math.round((from + 4) * scale), y: Math.round((slot.y + slot.height * 0.25) * scale), width: Math.round((right - from - 8) * scale), height: Math.round(slot.height * 0.5 * scale) }).toBitmap();
             let page = 0, green = 0, n = 0;
             for (let i = 0; i < bitmap.length; i += 4 * 29) { n++; if (bitmap[i] > 180 && bitmap[i + 1] < 150 && bitmap[i + 2] < 120) page++; if (bitmap[i] < 130 && bitmap[i + 1] > 150 && bitmap[i + 2] < 130) green++; }
             entry.page = page / n; entry.green = green / n;
@@ -101,7 +104,7 @@ async function toggleWatched(): Promise<MotionRun> {
 /** While the page area is on screen and the native view is not, the frame must show a still of the page. */
 function blankFrames(run: MotionRun, painted: "page" | "green" = "page") {
   // No gap in the row and no page either: the pane is not in this painted frame yet, whatever the slot already says.
-  return run.frames.filter((frame) => frame.visible > 24 && !frame.onScreen && frame[painted] < 0.5 && frame.gap !== null);
+  return run.frames.filter((frame) => frame.shown > 24 && !frame.onScreen && frame[painted] < 0.5 && frame.gap !== null);
 }
 
 /** While the pane travels the native view stays off screen, the painted gap holds and the title group ends with the chat. */
@@ -134,7 +137,7 @@ function assertStillAfterCapture(run: MotionRun, label: string, painted: "page" 
   const returned = Math.min(...run.returned);
   assert(Number.isFinite(returned), `${label}: a capture returned during the toggle`);
   const ready = run.frames.findIndex((frame) => frame.t >= returned);
-  const late = (ready < 0 ? [] : run.frames.slice(ready + 2)).filter((frame) => frame.visible > 24 && !frame.onScreen && frame.gap !== null && frame[painted] < 0.5);
+  const late = (ready < 0 ? [] : run.frames.slice(ready + 2)).filter((frame) => frame.shown > 24 && !frame.onScreen && frame.gap !== null && frame[painted] < 0.5);
   assert.deepEqual(late.map((frame) => frame.t - returned), [], `${label}: the card shows the still from one frame after the capture returned: ${JSON.stringify(run.frames.map((f) => [f.t - returned, f.visible, +f.page.toFixed(2), +f.green.toFixed(2), f.onScreen, f.slotX]))}`);
 }
 
