@@ -288,8 +288,12 @@ fn newly_registered_hosted_models_use_their_source_wire_reasoning() {
     .body;
     assert!(no_levels.get("reasoning_effort").is_none());
     let default = self::request(&ReasoningEffort::Default, &usage);
-    let hosted = body(&default, &config("openai/gpt-5.5"), Carrier::Responses).unwrap();
-    assert!(hosted.body.get("reasoning").is_none());
+    let hosted_config = config("openai/gpt-5.5");
+    let hosted = body(&default, &hosted_config, Carrier::Responses).unwrap();
+    assert_eq!(
+        hosted.body["reasoning"]["effort"],
+        hosted_config.metadata.default_reasoning_effort.as_str()
+    );
 
     let mut local = config("opencode-go/glm-5.3");
     local.metadata.provider_id = "local".into();

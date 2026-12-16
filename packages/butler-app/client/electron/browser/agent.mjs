@@ -1,7 +1,7 @@
 import { browserEvent, drainEvents } from "./events.mjs";
 import { randomUUID } from "node:crypto";
-import { startUse, endUse, finishUse, tabInUse, bindUse, releaseHold, pauseHold, idleReadTab } from "./usage.mjs";
-import { noteNativeContext, syncUserHeld } from "./native-worlds.mjs";
+import { startUse, endUse, finishUse, tabInUse, bindUse, releaseHold, pauseHold, idleReadTab, activeCalls } from "./usage.mjs";
+import { nativeBindingCalled, syncUserHeld } from "./native-worlds.mjs";
 import { wireDialogs, pendingDialog, answerDialog, requestClose, resolveDialog } from "./dialogs.mjs";
 import { BrowserWindow } from "electron";
 import { guardUrl, installNavigationGuard } from "./guard.mjs";
@@ -23,6 +23,12 @@ import { loadOutsideNavigation } from "./settled-load.mjs";
 
 /** The hidden App host (no window): the user sees none of its tabs. */
 const HIDDEN_HOST = process.argv.some(arg => arg.startsWith("--butler-browser-host="));
+/** The page size of a tab no pane shows. */
+export const HIDDEN_PAGE = { width: 1280, height: 800 };
+/** A shown agent page is never narrower than this, so sites keep their desktop layout; a narrower pane shows it scaled down. */
+const MIN_PAGE_WIDTH = 1024;
+/** Nor wider than this, so the model's 1024-px screenshot stays readable; a wider pane shows it scaled up. */
+const MAX_PAGE_WIDTH = 1600;
 
 export function controlTab(browser, tab, holder, sticky = false) {
   if (!tab || tab.owner === "mine") return;
@@ -81,14 +87,13 @@ export function connectDebugger(browser, tab) {
   wireDialogs(browser,tab);
   tab.frameSessions=new Map();tab.frameAttachPromises=new Map();
   contents.debugger.on("message",(_event,method,value,sessionId)=>{
-    noteNativeContext(tab,method,value,sessionId);
+    if (method === "Runtime.bindingCalled") nativeBindingCalled(tab, sessionId, value);
     if (method === "Target.attachedToTarget") void contents.debugger.sendCommand("Target.setAutoAttach", AUTO_ATTACH, value.sessionId).catch(() => {});
     if(method==="Target.attachedToTarget" && value.targetInfo.type==="iframe") {
       const ready=(async()=>{
         await contents.debugger.sendCommand("Page.enable",{},value.sessionId);
         const {frameTree}=await contents.debugger.sendCommand("Page.getFrameTree",{},value.sessionId);
         tab.frameSessions.set(frameTree.frame.id,value.sessionId);
-        await contents.debugger.sendCommand("Runtime.enable",{},value.sessionId);
       })();
       tab.frameAttachPromises.set(value.sessionId,ready);void ready.catch(()=>{});
     }
@@ -99,22 +104,29 @@ export function connectDebugger(browser, tab) {
   // for the web identity, so decide only once it is ready: a page queued behind it
   // has started by then and must not be raced by a blank load.
   const renderer = tab.identityReady.then(() => contents.getURL() || contents.isLoading() || tab.opener ? undefined : contents.loadURL("about:blank"));
-  tab.debuggerReady = renderer.then(() => contents.debugger.sendCommand("Target.setAutoAttach", AUTO_ATTACH))
-    .then(() => contents.debugger.sendCommand("Runtime.enable"));
+  tab.debuggerReady = renderer.then(() => contents.debugger.sendCommand("Target.setAutoAttach", AUTO_ATTACH));
   void tab.debuggerReady.then(() => contents.debugger.sendCommand("Emulation.setFocusEmulationEnabled",{enabled:true})).catch(()=>{});
 }
-/** Where the page lies in its view's box: the whole box, or while a phone views the tab its viewport fitted at the box's
- * top-left, zoomed no further than the box itself is (1 unless the App lays the slot out at that viewport). */
-export function pageBounds(tab, box) {
+/** A user tab uses the whole box. An agent tab fits its page size to the box within the width limits above.
+ * A phone's viewport fits at the box's top-left, zoomed no further than the box itself is
+ * (1 unless the App lays the slot out at that viewport). */
+export function pageBounds(tab, box, hold = false) {
   const phone = tab.phoneViewport;
-  if (!phone) return box;
+  if (!phone) {
+    if (!tab.agent) return box;
+    const width = Math.min(MAX_PAGE_WIDTH, Math.max(MIN_PAGE_WIDTH, box.width));
+    const fit = { width, height: Math.max(1, Math.round(box.height * width / box.width)) };
+    // A call in flight keeps the page size its observation saw; only the scale follows the box.
+    const viewport = hold && tab.bounds?.viewport || fit;
+    return { ...box, viewport, scale: box.width / viewport.width };
+  }
   const scale = Math.min(Math.max(1, box.scale ?? 1), box.width / phone.width, box.height / phone.height);
   return { ...box, width: Math.round(phone.width * scale), height: Math.round(phone.height * scale), scale };
 }
 export function emulation(tab) {
   const phone = tab.phoneViewport;
   if (!tab.view || !tab.loaded || !tab.agent && !phone) return;
-  const size = phone ?? { width: 1280, height: 800, dpr: 1 };
+  const size = phone ?? { ...(tab.bounds?.viewport ?? HIDDEN_PAGE), dpr: tab.bounds?.visible ? 0 : 1 };
   tab.view.webContents.enableDeviceEmulation({ screenPosition: phone ? "mobile" : "desktop",
     screenSize: { width: size.width, height: size.height }, viewSize: { width: size.width, height: size.height },
     deviceScaleFactor: size.dpr, viewPosition: { x: 0, y: 0 }, scale: tab.bounds?.scale ?? 1 });
@@ -130,15 +142,29 @@ export function setPhoneViewport(browser, tab, viewport) {
   browser.sync(tab);
   browser.publish();
 }
+/** A call in flight on the tab: its page size must not change under it. */
+export function callRunning(browser, tab) { return Boolean(tab.busy) || activeCalls(browser, tab); }
+/** A new page size reflows the page: earlier observations no longer match it, and the model hears the new size (latest only). */
+export function viewportChanged(browser, tab, before) {
+  const after = tab.bounds?.viewport;
+  if (!before || !after || before.width === after.width && before.height === after.height) return;
+  tab.epoch++; tab.observation = null;
+  const events = browser.events?.get(tab.owner);
+  if (events) browser.events.set(tab.owner, events.filter(event => event.type !== "viewport_changed" || event.tab !== tab.id));
+  browserEvent(browser, tab, "viewport_changed", { width: after.width, height: after.height });
+}
 export function backgroundTab(browser, tab) {
   if (tab.agent) viewedTab(browser, tab, false);
   if (!tab.agent && !tab.driven || !tab.view || tab.attached || tab.status === "crashed") return;
   if (!browser.agentWindow || browser.agentWindow.isDestroyed()) {
-    browser.agentWindow = new BrowserWindow({ show: false, width: 1280, height: 800, webPreferences: { sandbox: true, nodeIntegration: false, contextIsolation: true } });
+    browser.agentWindow = new BrowserWindow({ show: false, width: HIDDEN_PAGE.width, height: HIDDEN_PAGE.height, webPreferences: { sandbox: true, nodeIntegration: false, contextIsolation: true } });
   }
-  // Hidden agent pages use the full logical viewport, not the last pane's
-  // scale (which can be zero while its slot unmounts). Tools and frames share it.
-  tab.bounds = pageBounds(tab, !tab.agent && tab.slot || { x: 0, y: 0, width: 1280, height: 800, scale: 1, visible: false });
+  // A page covered for a moment keeps the pane's size; a page no pane shows returns to the hidden size once calls finish.
+  const before = tab.bounds?.viewport, hold = callRunning(browser, tab);
+  const box = (!tab.agent || browser.inPane(tab)) && tab.slot || { x: 0, y: 0, ...HIDDEN_PAGE, scale: 1, visible: false };
+  tab.bounds = pageBounds(tab, box, hold);
+  tab.viewportHeld = hold;
+  viewportChanged(browser, tab, before);
   attachView(tab, browser.agentWindow, -1, () => {
     tab.view.setBounds({ x: 0, y: 0, width: Math.round(tab.bounds.width), height: Math.round(tab.bounds.height) }); emulation(tab);
   }, () => { if (browser.tabs.get(tab.id) === tab) browser.sync(tab); });

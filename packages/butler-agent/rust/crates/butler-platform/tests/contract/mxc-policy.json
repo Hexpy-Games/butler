@@ -34,9 +34,9 @@
       "GIT_CONFIG_GLOBAL=c:\\users\\person\\.butler\\tmp\\project-write\\command\\gitconfig",
       "GIT_CONFIG_NOSYSTEM=1",
       "GIT_TERMINAL_PROMPT=0",
-      "HOME=c:\\users\\person\\.butler\\tmp\\project-write\\command\\home",
-      "HOMEDRIVE=c:",
-      "HOMEPATH=\\users\\person\\.butler\\tmp\\project-write\\command\\home",
+      "HOME=C:\\Users\\person",
+      "HOMEDRIVE=C:",
+      "HOMEPATH=\\Users\\person",
       "LOCALAPPDATA=c:\\users\\person\\.butler\\tmp\\project-write\\command\\home\\appdata\\local",
       "NPM_CONFIG_CACHE=c:\\users\\person\\.butler\\tmp\\project-write\\command\\npm-cache",
       "NPM_CONFIG_USERCONFIG=c:\\users\\person\\.butler\\tmp\\project-write\\command\\npmrc",
@@ -46,7 +46,7 @@
       "SYSTEMROOT=C:\\Windows",
       "TEMP=c:\\users\\person\\.butler\\tmp\\project-write\\command\\t",
       "TMP=c:\\users\\person\\.butler\\tmp\\project-write\\command\\t",
-      "USERPROFILE=c:\\users\\person\\.butler\\tmp\\project-write\\command\\home"
+      "USERPROFILE=C:\\Users\\person"
     ],
     "inheritDefaultEnv": false,
     "timeout": 1000

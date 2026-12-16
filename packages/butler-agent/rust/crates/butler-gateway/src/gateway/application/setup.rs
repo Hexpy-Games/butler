@@ -369,6 +369,9 @@ pub trait AppSetupPort: Send + Sync + 'static {
     fn external_clis(&self) -> ApplicationFuture<ExternalClisView> {
         Box::pin(async { Err(crate::gateway::GatewayApplicationError::internal()) })
     }
+    fn refresh_external_clis(&self) -> ApplicationFuture<ExternalClisView> {
+        Box::pin(async { Err(crate::gateway::GatewayApplicationError::internal()) })
+    }
     fn start_claude_login(&self) -> ApplicationFuture<ExternalClisView> {
         Box::pin(async { Err(crate::gateway::GatewayApplicationError::internal()) })
     }

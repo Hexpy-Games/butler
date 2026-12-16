@@ -32,7 +32,7 @@ export function BrowserDialog({ tab, container, answer }: {
     <DialogContent container={container} showCloseButton closeLabel={copy.cancel} data-test-class="browser-page-dialog">
       <DialogHeader><DialogTitle>{leave ? copy.leaveTitle : auth ? copy.authNeeded : dialog.type === "print" ? copy.print : dialog.type === "file" ? copy.chooseFile : copy.pageSays}</DialogTitle>
         <DialogDescription>{host}</DialogDescription></DialogHeader>
-      <Stack gap="sm"><Typo.Text>{`“${dialog.message}”`}</Typo.Text>
+      <Stack gap="sm">{dialog.message && <Typo.Text>{`“${dialog.message}”`}</Typo.Text>}
         {dialog.type === "prompt" && <Input aria-label={copy.pageSays} value={value} onChange={(event) => setValue(event.target.value)} />}
         {auth && <><Input autoComplete="username" aria-label={copy.username} value={username} onChange={(event) => setUsername(event.target.value)} />
           <Input type="password" autoComplete="current-password" aria-label={copy.password} value={password} onChange={(event) => setPassword(event.target.value)} /></>}

@@ -295,12 +295,18 @@ impl Provider {
 
     /// Hold the next reply after a tool result for this explicit user request.
     pub fn hold_after_tool(&self, user: &str) -> ReplyGate {
-        lock(&self.state.holds).reply(user, true)
+        lock(&self.state.holds).reply(user, true, false)
     }
 
     /// Hold the next reply for a request whose persisted turn snapshot is needed.
     pub fn hold_next_reply(&self, user: &str) -> ReplyGate {
-        lock(&self.state.holds).reply(user, false)
+        lock(&self.state.holds).reply(user, false, false)
+    }
+
+    /// Hold the next reply of a chat turn for this user request. A background
+    /// request (memory extraction, title) that only quotes the text does not take it.
+    pub fn hold_turn_reply(&self, user: &str) -> ReplyGate {
+        lock(&self.state.holds).reply(user, false, true)
     }
 
     pub fn add_placeholder(&self, name: &str, value: impl Into<String>) {

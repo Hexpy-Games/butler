@@ -428,7 +428,7 @@ fn consolidation_settings(
             consolidation
                 .get("reasoning_effort")
                 .and_then(Value::as_str)
-                .unwrap_or("xhigh")
+                .unwrap_or("default")
         ),
     );
     output.insert(

@@ -35,7 +35,7 @@ export function BrowserArea({ sessionId }: { sessionId?: string }) {
   const lastTab = useBrowserShellState((shell) => sessionId ? shell.conversations[sessionId]?.lastTab : undefined);
   const tab = tabs.find((item) => item.id === state.activeId) ?? (sessionId ? relevantConversationTab(tabs, lastTab) : tabs[0]);
   const copy = appCopy.browser;
-  const { stillSrc, covered } = useBrowserPage(tab);
+  const { stillSrc, covered, bounds } = useBrowserPage(tab);
   useEffect(() => {
     if (tabsKnown && tab && tab.id !== state.activeId) void browserCall("activate", { id: tab.id });
   }, [tabsKnown, tab?.id, state.activeId]);
@@ -91,12 +91,12 @@ export function BrowserArea({ sessionId }: { sessionId?: string }) {
     <PageCard key={tab?.id ?? "empty"} panelId="browser-page" holder={browserHolder(tab)} hidden={empty || crashed || disabled}
       internal={empty && !disabled ? <NewTabPage tabId={tab?.id} sessionId={sessionId} /> : undefined}
       occluderSelector='[data-slot="nav-drop-label"]'
-      viewport={tab?.phoneViewport ?? (tab?.agent ? { width: 1280, height: 800 } : undefined)}
+      viewport={tab?.phoneViewport}
       stillSrc={stillSrc} covered={state.nativeCovered || Boolean(tab?.dialog)} contentRef={setDialogContainer}
       band={<AgentControl tab={tab} />} reserveBand
       overlay={tab?.dialog && <BrowserDialog key={tab.dialog.id} tab={tab} container={dialogContainer} />}
-      onBoundsChange={(bounds) => { if (tab) void call("bounds", bounds); }}
-      onOcclusion={(value) => tab ? covered(value) : undefined}>
+      onBoundsChange={bounds}
+      onOcclusion={(value, stillShown) => tab ? covered(value, stillShown) : undefined}>
       {(crashed || disabled) && <EmptyLine
         message={disabled ? (state.blocked ? copy.restartRequired : copy.updateRequired) : copy.crashed}
         action={!disabled ? <Button size="sm" variant="outline" onClick={() => void call("reload")}>{copy.reload}</Button> : undefined}

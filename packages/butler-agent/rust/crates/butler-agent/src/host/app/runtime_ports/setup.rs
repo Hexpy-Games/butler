@@ -472,6 +472,10 @@ impl AppSetupPort for AppSetup {
         self.0.external_clis.view()
     }
 
+    fn refresh_external_clis(&self) -> ApplicationFuture<ExternalClisView> {
+        self.0.external_clis.refresh()
+    }
+
     fn start_claude_login(&self) -> ApplicationFuture<ExternalClisView> {
         self.0.external_clis.start_claude_login()
     }

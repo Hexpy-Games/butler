@@ -61,6 +61,7 @@ const APP_RENDERER_DIST = join("packages", "butler-app", "client", "ui", "dist")
 /** Where the packages install the App; the agent's installation root. */
 export const LINUX_INSTALL_ROOT = "/opt/butler";
 const PACKAGE_NAME = "butler-app";
+const APPARMOR_GUARD = "[ -d /sys/kernel/security/apparmor ] && command -v apparmor_parser >/dev/null 2>&1";
 const DEB_ARCHITECTURES: Record<LinuxAppPlatform, string> = { "linux-x64": "amd64", "linux-arm64": "arm64" };
 const HOST_PLATFORMS: Record<string, LinuxAppPlatform> = { x64: "linux-x64", arm64: "linux-arm64" };
 
@@ -158,6 +159,11 @@ function stagePackageRoot(staged: StagedApp, packageRoot: string, format: LinuxP
   ], { cwd: staged.root });
   // Electron's sandbox helper must be setuid root; both formats install as root.
   chmodSync(join(target, "chrome-sandbox"), 0o4755);
+  const appArmorDir = join(packageRoot, "etc", "apparmor.d");
+  mkdirSync(appArmorDir, { recursive: true });
+  const profile = join(appArmorDir, "butler-sandbox");
+  copyFileSync(join(staged.root, "deploy", "linux", "apparmor", "butler-sandbox"), profile);
+  chmodSync(profile, 0o644);
   const binDir = join(packageRoot, "usr", "bin");
   const shareDir = join(packageRoot, "usr", "share");
   for (const dir of [binDir, join(shareDir, "applications"), join(shareDir, "icons", "hicolor", "512x512", "apps"),
@@ -184,6 +190,7 @@ function createDeb(staged: StagedApp, workDir: string, artifactPath: string): vo
   const installDir = stagePackageRoot(staged, debRoot, "deb");
   writeFileSync(join(controlDir, "control"), debControl(staged), "utf8");
   writeExecutable(join(controlDir, "postinst"), postInstallScript(installDir));
+  writeExecutable(join(controlDir, "prerm"), preRemoveScript());
   setTreeMtime(controlDir, staged.epoch);
   rmSync(artifactPath, { force: true });
   run(process.env.BUTLER_APP_DPKG_DEB || "dpkg-deb", ["--build", "--root-owner-group", "-Zxz", debRoot, artifactPath]);
@@ -282,10 +289,19 @@ function pacmanInstallHooks(installDir: string): string {
   return `post_install() {
   chmod 4755 "${installDir}/chrome-sandbox" 2>/dev/null || true
   echo "Butler installed. App: butler-app. CLI: butler."
+  if ${APPARMOR_GUARD}; then
+    apparmor_parser -r -W /etc/apparmor.d/butler-sandbox >/dev/null 2>&1 || true
+  fi
 }
 
 post_upgrade() {
   post_install
+}
+
+pre_remove() {
+  if ${APPARMOR_GUARD}; then
+    apparmor_parser -R /etc/apparmor.d/butler-sandbox >/dev/null 2>&1 || true
+  fi
 }
 `;
 }
@@ -296,6 +312,23 @@ set -eu
 # Electron's setuid sandbox helper must be root-owned and setuid.
 chmod 4755 "${installDir}/chrome-sandbox" 2>/dev/null || true
 echo "Butler installed. App: butler-app. CLI: butler."
+if ${APPARMOR_GUARD}; then
+  apparmor_parser -r -W /etc/apparmor.d/butler-sandbox >/dev/null 2>&1 || true
+fi
+exit 0
+`;
+}
+
+function preRemoveScript(): string {
+  return `#!/bin/sh
+set -eu
+case "$1" in
+  remove|purge)
+    if ${APPARMOR_GUARD}; then
+      apparmor_parser -R /etc/apparmor.d/butler-sandbox >/dev/null 2>&1 || true
+    fi
+    ;;
+esac
 exit 0
 `;
 }

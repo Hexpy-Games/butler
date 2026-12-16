@@ -4,9 +4,8 @@ use std::process::Stdio;
 use std::time::Duration;
 
 use serde_json::Value;
-use tokio::process::Command;
 
-use super::dialect::cli_binary;
+use super::cli_path::{CliProgram, cli_program};
 
 const CLAUDE_ID: &str = "claude-subscription";
 const CLAUDE_LABEL: &str = "Claude";
@@ -16,7 +15,7 @@ pub(super) const AGY_ID: &str = "agy";
 const AGY_LABEL: &str = "Gemini (Antigravity)";
 const AGY_MIN_VERSION: &str = "1.5.28";
 
-const PROBE_TIMEOUT: Duration = Duration::from_secs(15);
+pub(super) const PROBE_TIMEOUT: Duration = Duration::from_secs(15);
 
 /// Observed installation, version, and sign-in status of an external CLI.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -71,8 +70,8 @@ pub(super) enum CommandRun {
     Exited { success: bool, stdout: Vec<u8> },
 }
 
-pub(super) async fn run_probe_command(program: &str, args: &[&str]) -> CommandRun {
-    let mut command = Command::new(program);
+pub(super) async fn run_probe_command(program: &CliProgram, args: &[&str]) -> CommandRun {
+    let mut command = program.command();
     command
         .args(args)
         .stdin(Stdio::null())
@@ -92,7 +91,10 @@ pub(super) async fn run_probe_command(program: &str, args: &[&str]) -> CommandRu
     }
 }
 
-async fn probe_version(program: &str, min_version: &str) -> Result<String, ExternalCliProbe> {
+async fn probe_version(
+    program: &CliProgram,
+    min_version: &str,
+) -> Result<String, ExternalCliProbe> {
     match run_probe_command(program, &["--version"]).await {
         CommandRun::SpawnFailed | CommandRun::Exited { success: false, .. } => {
             Err(ExternalCliProbe {
@@ -131,7 +133,7 @@ async fn probe_version(program: &str, min_version: &str) -> Result<String, Exter
 }
 
 async fn probe_claude() -> ExternalCliProbe {
-    let Some(program) = cli_binary(CLAUDE_ID) else {
+    let Some(program) = cli_program(CLAUDE_ID).await else {
         return ExternalCliProbe {
             status: ExternalCliProbeStatus::NotInstalled,
             version: None,
@@ -162,7 +164,7 @@ async fn probe_claude() -> ExternalCliProbe {
 }
 
 async fn probe_agy() -> ExternalCliProbe {
-    let Some(program) = cli_binary(AGY_ID) else {
+    let Some(program) = cli_program(AGY_ID).await else {
         return ExternalCliProbe {
             status: ExternalCliProbeStatus::NotInstalled,
             version: None,

@@ -7,6 +7,7 @@ import { SIGN_IN_POLL_MS } from "@/components/first-run/useSignIn";
 import {
   cancelClaudeLogin,
   getExternalClis,
+  refreshExternalClis,
   startClaudeLogin,
   type ExternalCli,
   type ExternalCliStatus,
@@ -105,7 +106,7 @@ export function useExternalClis() {
     clis,
     busy,
     reload: () => load(),
-    refresh: () => runAction(getExternalClis),
+    refresh: () => runAction(refreshExternalClis),
     startLogin: () => runAction(startClaudeLogin),
     cancelLogin: () => runAction(cancelClaudeLogin),
   };

@@ -65,6 +65,7 @@ pub use error::{StorageCode, StorageError};
 pub use operation_results::*;
 pub use progress_publication::{CommittedProgressEvent, StorageProgressPublication};
 pub use project_work_runtime::SqliteProjectWorkRuntime;
+pub(crate) use project_work_runtime::ledger_summary;
 pub(in crate::btcc) use project_work_runtime::material::snapshot as project_work_material_snapshot;
 pub use repository::BtccRepositories;
 pub(crate) use subsessions::ChildRepairCandidate;

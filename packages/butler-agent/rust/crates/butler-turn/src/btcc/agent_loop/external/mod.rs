@@ -7,6 +7,7 @@ mod agy_models;
 mod claude;
 mod claude_launch;
 mod claude_tools;
+mod cli_path;
 mod cli_status;
 mod dialect;
 mod handler;
@@ -15,11 +16,11 @@ mod resume;
 mod shared;
 
 pub use agy_models::{AgyModel, agy_models, refresh_agy_models};
+pub use cli_path::{CliProgram, cli_program, refresh_cli_search_path};
 pub use cli_status::{
     ExternalCliProbe, ExternalCliProbeStatus, external_cli_label, external_cli_min_version,
     probe_external_cli,
 };
-pub use dialect::cli_binary;
 pub use registry::{
     ExternalClassifyOutcome, ExternalToolDescriptor, ExternalTurnError, ExternalTurnRegistry,
 };

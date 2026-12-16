@@ -30,6 +30,10 @@ export function getExternalClis(): Promise<ExternalClisView> {
   return api<ExternalClisView>("/setup/external-clis");
 }
 
+export function refreshExternalClis(): Promise<ExternalClisView> {
+  return api<ExternalClisView>("/setup/external-clis/refresh", { method: "POST" });
+}
+
 export function startClaudeLogin(): Promise<ExternalClisView> {
   return api<ExternalClisView>("/setup/external-clis/claude-subscription/login", { method: "POST" });
 }

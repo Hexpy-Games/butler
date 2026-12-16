@@ -1,0 +1,8 @@
+# Lets Butler's command sandbox helper create the user and mount namespaces it isolates commands with.
+abi <abi/4.0>,
+include <tunables/global>
+
+profile butler-sandbox /opt/butler/Butler-linux-*/resources/bundled-agent/bin/butler-sandbox flags=(unconfined) {
+  userns,
+  include if exists <local/butler-sandbox>
+}

@@ -29,6 +29,7 @@
 //! - [`user_dirs`]: the user's home, the Agent home and the command
 //!   directory, and the system's own folders.
 //! - [`launcher`]: runnable programs and the release platform tag.
+//! - [`login_path`]: the PATH the user's login shell sets, for finding the CLIs they installed.
 //! - [`command_launcher`]: the user's `butler` command (a launcher file
 //!   that runs the installed Agent) and who owns a file at that path.
 //! - [`install_link`]: the `current` and `previous` pointers of an Agent
@@ -80,6 +81,7 @@ pub mod install_link;
 pub mod instance;
 pub mod launcher;
 pub mod local_socket;
+pub mod login_path;
 pub mod memory;
 pub mod network;
 pub mod package_host;

@@ -15,15 +15,24 @@ pub(super) struct PromptWire {
     pub cache_retention: Option<PromptCacheRetention>,
 }
 
+/// The prompt's effort: the requested (else configured) one when the model offers it, else the model's default.
+pub(super) fn reasoning(
+    request: &ProviderPromptRequest<'_>,
+    config: &ProviderRequestConfig,
+) -> Option<ReasoningEffort> {
+    request
+        .reasoning_effort
+        .copied()
+        .or(config.prompt_reasoning_effort)
+        .map(|effort| config.metadata.effort_or_default(effort))
+}
+
 pub(super) fn body(
     request: &ProviderPromptRequest<'_>,
     config: &ProviderRequestConfig,
     carrier: Carrier,
 ) -> Result<PromptWire, ModelRoundError> {
-    let reasoning = request
-        .reasoning_effort
-        .copied()
-        .or(config.prompt_reasoning_effort);
+    let reasoning = reasoning(request, config);
     let prompt = super::attachments::prompt(request)?;
     let (body, capability_revision, cache_retention) = match carrier {
         Carrier::Responses if config.metadata.provider_id == "openai" => responses(

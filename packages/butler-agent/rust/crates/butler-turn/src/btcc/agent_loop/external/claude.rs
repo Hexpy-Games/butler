@@ -6,7 +6,7 @@ use std::time::Duration;
 
 use serde_json::{Map, Value, json};
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader, Lines};
-use tokio::process::{Child, ChildStdin, ChildStdout, Command};
+use tokio::process::{Child, ChildStdin, ChildStdout};
 use tokio_util::sync::CancellationToken;
 
 use crate::btcc::{AgentLoopError, AgentLoopProgress, BtccCode, BtccError};
@@ -68,7 +68,7 @@ impl ClaudeClient {
         launch: &ExternalLaunchConfig,
         files: &ClaudeSessionFiles,
     ) -> Result<Option<Self>, BtccError> {
-        let Some(binary) = super::dialect::cli_binary("claude-subscription") else {
+        let Some(program) = super::cli_path::cli_program("claude-subscription").await else {
             return Ok(None);
         };
         let stderr = tokio::fs::OpenOptions::new()
@@ -80,7 +80,8 @@ impl ClaudeClient {
             .into_std()
             .await;
         let args = build_args(launch, &files.instructions_path);
-        let mut child = match Command::new(&binary)
+        let mut child = match program
+            .command()
             .args(&args)
             .current_dir(&launch.workspace_dir)
             .env("BUTLER_TURN_TOKEN", &launch.token)

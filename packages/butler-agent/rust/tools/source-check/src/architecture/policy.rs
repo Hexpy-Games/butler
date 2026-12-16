@@ -114,7 +114,7 @@ fn platform_dependencies(domain: &str) -> Option<&'static [&'static str]> {
         ],
         "process_control" => &["package_host", "process_table", "windows_args"],
         // The headless browser's DevTools pipe runs in a contained process tree.
-        "browser_process" | "desktop" | "system_wake" => &["process_control"],
+        "browser_process" | "desktop" | "system_wake" | "login_path" => &["process_control"],
         // The installed App is found under the user's home; its windowless
         // browser host runs in a contained process tree.
         "app_browser" => &["process_control", "user_dirs"],

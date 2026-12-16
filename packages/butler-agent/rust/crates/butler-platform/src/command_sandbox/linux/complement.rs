@@ -4,11 +4,10 @@ use std::collections::{BTreeSet, HashMap, HashSet};
 use std::ffi::{OsStr, OsString};
 use std::path::{Path, PathBuf};
 
+use super::Error;
 use landlock::{
     ABI, Access, AccessFs, BitFlags, PathBeneath, PathFd, RulesetCreated, RulesetCreatedAttr,
 };
-
-use super::Error;
 
 /// Denied paths, and the directories on their ancestor chains by inode.
 /// Landlock rules attach to inodes: a mount view (WSL's /mnt/wslg/distro
@@ -434,13 +433,14 @@ pub(super) fn project_write(
             grant_complement(rules, root, &none, &deny_execute, rights)?;
         }
     } else {
-        // Tier L (no extras): write-only root rule outside credential and data roots.
+        // Tier L root: create and write only; delete, rename and reads follow the per-entry rules.
         let data = policy.write_denied.iter().filter(|path| {
             let name = path.file_name().unwrap_or_default().to_string_lossy();
             !policy.secrets.contains(path) && !super::super::secret_name(&name)
         });
         let protected = policy.credentials.iter().chain(data).cloned().collect();
-        let write = rights & !(AccessFs::from_read(ABI::V3) | AccessFs::Refer);
+        let remove = AccessFs::RemoveFile | AccessFs::RemoveDir;
+        let write = rights & !(AccessFs::from_read(ABI::V3) | AccessFs::Refer | remove);
         let protected = Denied::new(protected, &deny_execute, mounts);
         grant_complement(rules, root, &protected, &deny_execute, write)?;
         let mut blocked = [&policy.write_denied[..], &policy.credentials].concat();

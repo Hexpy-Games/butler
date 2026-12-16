@@ -25,6 +25,7 @@ macro_rules! gate {
         if !$crate::e2e::config::tier_selected() {
             return Ok(());
         }
+        $crate::e2e::config::require_mxc();
     };
 }
 

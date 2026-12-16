@@ -15,7 +15,9 @@
 
 mod retry;
 
-use crate::setup_local_models_support::{use_local_model, with_local_server};
+use crate::setup_local_models_support::{
+    is_extraction, requests_after_extraction, use_local_model, with_local_server,
+};
 use std::time::{Duration, Instant};
 
 use butler_e2e::e2e::HarnessError;
@@ -137,7 +139,9 @@ fn assert_prefixes(streamed: &[String], answer: &str) {
 
 /// SETUP-04 — A local model's answer reaches the App while it arrives: the
 /// turn's message is updated with growing partial text before it is
-/// delivered, and the agent asked the server to stream.
+/// delivered, and the agent asked the server to stream. The turn sends the
+/// picked effort, and background memory extraction sends none (the model's
+/// default).
 #[tokio::test]
 async fn setup_04_local_model_answers_stream_to_the_app() -> Result<(), HarnessError> {
     butler_e2e::gate!();
@@ -147,7 +151,7 @@ async fn setup_04_local_model_answers_stream_to_the_app() -> Result<(), HarnessE
     let s = with_local_server("SETUP-04", &server).await?;
     use_local_model(&s, &server.base_url).await?;
     let settings =
-        s.gw.patch("/settings", json!({"reasoning_effort": "default"}))
+        s.gw.patch("/settings", json!({"reasoning_effort": "low"}))
             .await?;
     assert_eq!(settings.status, 200, "{}", settings.text);
     let (delivered, streamed) = streamed_turn(&s).await?;
@@ -160,7 +164,7 @@ async fn setup_04_local_model_answers_stream_to_the_app() -> Result<(), HarnessE
     );
     assert_prefixes(&streamed, &answer);
     // Turn rounds stream; one-shot prompts (titles, memory) may not.
-    let requests = server.chat_requests();
+    let requests = requests_after_extraction(&server).await;
     assert!(
         requests
             .iter()
@@ -172,8 +176,16 @@ async fn setup_04_local_model_answers_stream_to_the_app() -> Result<(), HarnessE
         requests
             .iter()
             .filter(|request| request["tools"].is_array())
-            .all(|request| request.get("reasoning_effort").is_none()),
-        "a turn round sent reasoning_effort for the model default"
+            .all(|request| request["reasoning_effort"] == "low"),
+        "a turn round did not send the picked effort"
+    );
+    let extraction = requests
+        .iter()
+        .find(|request| is_extraction(request))
+        .unwrap();
+    assert!(
+        extraction.get("reasoning_effort").is_none(),
+        "memory extraction sent an effort the user never picked: {extraction}"
     );
     s.finish().await
 }

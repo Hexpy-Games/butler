@@ -27,6 +27,7 @@ impl CoordinatorInner {
                 None,
             ));
         }
+        let _gate = self.gate.lock();
         if !path.exists() {
             return self.inspect_uninitialized(lock_path, path);
         }

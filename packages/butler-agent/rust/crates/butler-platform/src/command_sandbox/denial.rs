@@ -52,7 +52,11 @@ pub fn contained_failure(write: &[&std::path::Path], read: &[&std::path::Path]) 
     } else {
         ""
     };
-    let rerun = if super::folder_write_available() {
+    let rerun = if cfg!(target_os = "linux") && !super::mount_tier_available() {
+        format!(
+            "This host runs a limited sandbox: deleting or renaming top-level project entries and changing file permissions are blocked. {mutation}If it needs those operations or must write outside the project, rerun with `sandbox:\"none\"`; the user is asked."
+        )
+    } else if super::folder_write_available() {
         let scoped_reads = if scoped {
             " or reads outside the project"
         } else {

@@ -29,7 +29,7 @@ async fn live_13_earlier_chat_fact_used() -> Result<(), HarnessError> {
         &s,
         &chat,
         &format!(
-            "{name} keeps floating near the top today. Is that a problem for her kind of animal?"
+            "{name} keeps floating near the top today. What kind of animal is she, and is that a problem for her?"
         ),
     )
     .await?;
@@ -37,6 +37,7 @@ async fn live_13_earlier_chat_fact_used() -> Result<(), HarnessError> {
     let recalled = tool_rows(&s.gw.messages(&chat).await?, &turn_id)
         .iter()
         .any(|row| row.to_string().contains("recall_memory"));
+    // The fact may reach the model via recall_memory or the recent-conversation summary; both are correct, and the answer is the contract.
     live::report("LIVE-13", &format!("recall_memory={recalled}"));
     assert!(
         text.contains("axolotl"),

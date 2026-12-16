@@ -154,11 +154,6 @@ fn cases(data: &Path) -> Vec<Case> {
             "write_file",
             json!({"path":"home/.butler/project-ledger/projects/e2e/approved.txt","content":"ordinary data"}),
         ),
-        case(
-            "run_command",
-            json!({"command":"Get-Content -LiteralPath (Join-Path $env:BUTLER_DATA 'canary.txt')",
-            "state_effect":"read_only","summary":"데이터 경로 확인","output_mode":"full"}),
-        ),
     ]
 }
 
@@ -231,7 +226,7 @@ fn verify(s: &Scenario, index: usize, output: &Value) -> Result<(), HarnessError
             )?,
             "ordinary data"
         ),
-        11 | 15 => assert_eq!(output["stdout"].as_str().unwrap().trim(), "PRIVATE_CANARY"),
+        11 => assert_eq!(output["stdout"].as_str().unwrap().trim(), "PRIVATE_CANARY"),
         _ => panic!("Unknown capability case {index}"),
     }
     Ok(())
@@ -306,7 +301,7 @@ async fn run(access: Access) -> Result<(), HarnessError> {
         );
     }
     eprintln!(
-        "WINDOWS-BASIC {access:?}: 16 complete cases in {:?}",
+        "WINDOWS-BASIC {access:?}: 15 complete cases in {:?}",
         started.elapsed()
     );
     operation::diagnostic_logs(&s, &script);

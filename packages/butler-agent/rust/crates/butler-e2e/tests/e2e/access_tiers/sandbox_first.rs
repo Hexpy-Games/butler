@@ -321,6 +321,11 @@ async fn contained_commands_reach_the_network_and_install_packages() -> Result<(
     let body = p.no_card(prompt).await?;
     assert_eq!(body["ok"], true, "{body}");
     assert!(tcp.accept().is_ok(), "{body}");
+    if command_sandbox::project_write_mechanism() == "landlock"
+        && !command_sandbox::mount_tier_available()
+    {
+        return p.finish().await;
+    }
     // The tarball fixture builds with POSIX sh and npm pack. The command
     // finds npm and node where this host has them, whatever PATH the
     // command's own environment has; a host without npm skips this part.

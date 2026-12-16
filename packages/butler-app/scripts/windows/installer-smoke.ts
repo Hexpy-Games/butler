@@ -376,7 +376,14 @@ async function shellFeatures(sessionId: string) {
     phase = "candidate native notification";
     const notification = await bridge(page!, "testDesktopNotification");
     assert.equal(notification.shown, true); assert.equal(notification.status.last_error, null);
-    await waitFor(async () => Boolean((await bridge(page!, "getNativeNotificationStatus")).last_shown_at), "Native notification show event");
+    try {
+      await waitFor(async () => Boolean((await bridge(page!, "getNativeNotificationStatus")).last_shown_at), "Native notification show event");
+    } catch (error) {
+      // Windows reports a failure via last_error; no show event and no error means Windows reported nothing.
+      const status = await bridge(page!, "getNativeNotificationStatus").catch((readError: unknown) => ({ readError: String(readError) }));
+      console.error(JSON.stringify({ phase, nativeNotification: status, windowsReported: status.readError ? "unknown" : status.last_error ? "failure" : "nothing" }));
+      throw error;
+    }
   }
   phase = "candidate deep link";
   await page!.expression("window.__navigation = null; window.butlerApp.onNativeNavigation(value => window.__navigation = value); true");

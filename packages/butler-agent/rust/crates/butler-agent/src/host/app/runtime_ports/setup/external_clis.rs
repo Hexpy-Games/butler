@@ -6,7 +6,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
 use tokio::io::{AsyncBufReadExt, BufReader};
-use tokio::process::{Child, ChildStdout, Command};
+use tokio::process::{Child, ChildStdout};
 use tokio::sync::Mutex;
 use tokio::task::JoinHandle;
 
@@ -15,8 +15,8 @@ use butler_gateway::gateway::{
     ExternalCliView, ExternalClisView,
 };
 use butler_turn::btcc::{
-    ExternalCliProbe, ExternalCliProbeStatus, cli_binary, external_cli_label,
-    external_cli_min_version, probe_external_cli, refresh_agy_models,
+    ExternalCliProbe, ExternalCliProbeStatus, cli_program, external_cli_label,
+    external_cli_min_version, probe_external_cli, refresh_agy_models, refresh_cli_search_path,
 };
 
 const CLAUDE_ID: &str = "claude-subscription";
@@ -62,6 +62,11 @@ impl ExternalClis {
         Box::pin(async move { Ok(this.view_inner().await) })
     }
 
+    pub(super) fn refresh(&self) -> ApplicationFuture<ExternalClisView> {
+        let this = self.clone();
+        Box::pin(async move { Ok(this.refresh_inner().await) })
+    }
+
     pub(super) fn start_claude_login(&self) -> ApplicationFuture<ExternalClisView> {
         let this = self.clone();
         Box::pin(async move { Ok(this.start_claude_login_inner().await) })
@@ -85,6 +90,11 @@ impl ExternalClis {
         assemble_view(claude, agy, login)
     }
 
+    async fn refresh_inner(&self) -> ExternalClisView {
+        refresh_cli_search_path().await;
+        self.view_inner().await
+    }
+
     async fn start_claude_login_inner(&self) -> ExternalClisView {
         let mut stale = None;
         let mut failed = false;
@@ -96,7 +106,7 @@ impl ExternalClis {
             });
             if !pending {
                 stale = guard.take();
-                match spawn_claude_login() {
+                match spawn_claude_login().await {
                     Some(flow) => *guard = Some(flow),
                     None => failed = true,
                 }
@@ -162,9 +172,9 @@ impl ExternalClis {
     }
 }
 
-fn spawn_claude_login() -> Option<LoginFlow> {
-    let program = cli_binary(CLAUDE_ID)?;
-    let mut command = Command::new(program);
+async fn spawn_claude_login() -> Option<LoginFlow> {
+    let program = cli_program(CLAUDE_ID).await?;
+    let mut command = program.command();
     command
         .args(["auth", "login"])
         .stdin(Stdio::null())
