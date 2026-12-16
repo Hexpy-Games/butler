@@ -279,6 +279,11 @@ async fn prj_03_project(id: &str) -> Result<(Scenario, String), HarnessError> {
         .as_str()
         .unwrap()
         .to_owned();
+    s.patch_settings(
+        json!({"consolidation_reasoning_effort": "xhigh"}),
+        "recorded memory effort",
+    )
+    .await?;
     let requested =
         s.gw.post(
             &format!("/projects/{project}/dashboard/briefing"),

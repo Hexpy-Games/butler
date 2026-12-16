@@ -21,7 +21,7 @@ pub(super) fn extraction(cassette: &mut Cassette, ask: &str) -> Result<(), Harne
     ];
     for request in requests {
         let mut exchange = cassette.exchanges[0].clone();
-        exchange.request.key.effort = Some("xhigh".into());
+        exchange.request.key.effort = Some("medium".into());
         exchange.request.key.round.clear();
         exchange.request.key.user_request = request.into();
         exchange.response = meaning();

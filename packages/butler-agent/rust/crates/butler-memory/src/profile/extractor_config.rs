@@ -34,7 +34,7 @@ pub(crate) fn read(data_root: &Path) -> ProfilingExtractorModelSnapshot {
                 "default" | "none" | "minimal" | "low" | "medium" | "high" | "xhigh" | "max"
             )
         })
-        .unwrap_or("xhigh")
+        .unwrap_or("default")
         .to_owned();
     ProfilingExtractorModelSnapshot {
         effective_model: configured.clone().unwrap_or(fallback),
@@ -76,7 +76,7 @@ pub(super) fn set_reasoning(
                     "default" | "none" | "minimal" | "low" | "medium" | "high" | "xhigh" | "max"
                 )
             })
-            .unwrap_or("xhigh");
+            .unwrap_or("default");
         profile.insert(
             "extractorReasoningEffort".into(),
             Value::String(value.into()),

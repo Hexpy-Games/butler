@@ -217,11 +217,8 @@ fn observe_usage(
     decoded: Option<&result::PromptDecoded>,
 ) -> Result<(), ModelRoundError> {
     let usage = decoded.and_then(|decoded| decoded.usage.as_ref());
-    let resolved_reasoning = request
-        .reasoning_effort
-        .copied()
-        .or(config.prompt_reasoning_effort)
-        .unwrap_or(config.metadata.default_reasoning_effort);
+    let resolved_reasoning =
+        serialize::reasoning(request, config).unwrap_or(config.metadata.default_reasoning_effort);
     let openai_attribution = (config.metadata.provider_id == "openai").then(|| {
         let source = request.usage_attribution;
         crate::models::PromptUsageAttribution {

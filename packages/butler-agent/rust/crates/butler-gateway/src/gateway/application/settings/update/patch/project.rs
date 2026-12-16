@@ -112,7 +112,7 @@ pub(super) fn project(
                     consolidation
                         .get("reasoning_effort")
                         .cloned()
-                        .unwrap_or(json!("xhigh"))
+                        .unwrap_or(json!("default"))
                 }),
         );
         output.insert(

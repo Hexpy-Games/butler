@@ -203,4 +203,13 @@ impl super::ModelProviderMetadata {
             .iter()
             .any(|value| *value != ReasoningEffort::Default && value.as_str() == effort)
     }
+
+    /// The effort to send: `requested` when the model offers it, else the model's own default.
+    pub fn effort_or_default(&self, requested: ReasoningEffort) -> ReasoningEffort {
+        if self.reasoning_efforts.contains(&requested) {
+            requested
+        } else {
+            self.default_reasoning_effort
+        }
+    }
 }

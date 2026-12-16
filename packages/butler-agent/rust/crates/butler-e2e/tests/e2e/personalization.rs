@@ -40,6 +40,11 @@ async fn reject_malformed_imports(s: &Scenario) -> Result<(), HarnessError> {
 async fn pro_02_profile_import_is_safe_and_idempotent() -> Result<(), HarnessError> {
     butler_e2e::gate!();
     let s = Setup::new("PRO-02")?.cassette("PRO-02").start().await?;
+    s.patch_settings(
+        json!({"consolidation_reasoning_effort": "xhigh"}),
+        "recorded memory effort",
+    )
+    .await?;
     let canary = format!("e2e-canary-{}", uuid::Uuid::new_v4().simple());
     let stored =
         s.gw.post(

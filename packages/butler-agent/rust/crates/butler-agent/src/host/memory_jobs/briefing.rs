@@ -317,11 +317,7 @@ fn resolve(
         return unavailable(locale, "model_unavailable");
     }
     // A stored effort the model no longer offers falls back to its default.
-    let reasoning_effort = if metadata.reasoning_efforts.contains(&reasoning_effort) {
-        reasoning_effort
-    } else {
-        metadata.default_reasoning_effort
-    };
+    let reasoning_effort = metadata.effort_or_default(reasoning_effort);
     if !matches!(
         metadata.provider_id.as_str(),
         "openai"

@@ -40,7 +40,7 @@ export const EMPTY_SETTINGS: SettingsView = {
   quiet_hours_end: "07:00",
   consolidation_time: "04:00",
   consolidation_model: "default",
-  consolidation_reasoning_effort: "xhigh",
+  consolidation_reasoning_effort: "default",
   effective_consolidation_model: "",
   consolidation_uses_butler_model: true,
   context_window_tokens: 258_000,
