@@ -405,7 +405,7 @@ try {
     $updateTitle = "store-update-$run"
     $null = Invoke-Gateway $port '/sessions' Post (@{ kind = 'chat'; title = $updateTitle } | ConvertTo-Json -Compress)
     Start-SandboxedCommand $port $updateTitle
-    $packaged = @(Get-CimInstance Win32_Process | Where-Object { [PkgId]::OfPid([int]$_.ProcessId) -eq $pkg.PackageFullName })
+    $packaged = @(Get-CimInstance Win32_Process | Where-Object { $_.ExecutablePath -and $_.ExecutablePath.StartsWith("$Install\", [StringComparison]::OrdinalIgnoreCase) })
     $roots = @($packaged | ForEach-Object { [int]$_.ProcessId })
     if (-not (Wait-Until { Get-Tree $roots | Where-Object { $_.Name -eq 'PING.EXE' -and $_.CommandLine -like '*127.0.0.1*' } } 120)) { throw 'Ping did not start before package update' }
     if ($mxcAvailable) {
