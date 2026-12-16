@@ -1,6 +1,6 @@
 import { cdpMouse, insertText, routeTarget } from "./frame-input.mjs";
 import { parseChord, sendChord } from "./keyboard.mjs";
-import { nativeFrameWorld } from "./native-worlds.mjs";
+import { resolveNativeContexts, worldOf } from "./native-worlds.mjs";
 import { setPhoneViewport } from "./agent.mjs";
 
 const KEYS = new Set(["Backspace", "Delete", "Enter", "Tab", "Escape", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Home", "End", "PageUp", "PageDown", "Space"]);
@@ -11,8 +11,10 @@ const REVEAL = `(() => { let el = document.activeElement; while (el?.contentDocu
 
 /** The out-of-process frame that has keyboard focus (its CDP session and preload world), or null: the page's own process. */
 async function focusedFrame(tab) {
-  for (const [frameId, sessionId] of tab.frameSessions) {
-    const world = nativeFrameWorld(tab, frameId);
+  await resolveNativeContexts(tab);
+  for (const [token, { sessionId }] of tab.nativeContexts) {
+    if (!sessionId) continue;
+    const world = worldOf(tab, tab.nativeFrames.get(token));
     if (await world?.executeJavaScriptInIsolatedWorld(9001, [{ code: FOCUSED }]).catch(() => false) === true) return { sessionId, world };
   }
   return null;

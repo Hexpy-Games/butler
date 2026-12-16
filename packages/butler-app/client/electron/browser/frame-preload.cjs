@@ -2,7 +2,7 @@
 const {ipcRenderer,webFrame}=require('electron');
 const nonce=Array.from(crypto.getRandomValues(new Uint32Array(4)),n=>n.toString(16)).join('-');
 const name=`butler-browser-${nonce}`;
-webFrame.setIsolatedWorldInfo(9001,{name});
+webFrame.setIsolatedWorldInfo(9001,{name:"butler-browser-native"});
 void webFrame.executeJavaScriptInIsolatedWorld(9001,[{code:'void 0'}]).then(()=>{
   ipcRenderer.send('butler-browser-world:ready',name);
 });

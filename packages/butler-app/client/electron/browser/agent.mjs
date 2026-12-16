@@ -1,7 +1,7 @@
 import { browserEvent, drainEvents } from "./events.mjs";
 import { randomUUID } from "node:crypto";
 import { startUse, endUse, finishUse, tabInUse, bindUse, releaseHold, pauseHold, idleReadTab, activeCalls } from "./usage.mjs";
-import { noteNativeContext, syncUserHeld } from "./native-worlds.mjs";
+import { NATIVE_BINDING, NATIVE_WORLD, nativeBindingCalled, syncUserHeld } from "./native-worlds.mjs";
 import { wireDialogs, pendingDialog, answerDialog, requestClose, resolveDialog } from "./dialogs.mjs";
 import { BrowserWindow } from "electron";
 import { guardUrl, installNavigationGuard } from "./guard.mjs";
@@ -87,14 +87,14 @@ export function connectDebugger(browser, tab) {
   wireDialogs(browser,tab);
   tab.frameSessions=new Map();tab.frameAttachPromises=new Map();
   contents.debugger.on("message",(_event,method,value,sessionId)=>{
-    noteNativeContext(tab,method,value,sessionId);
+    if (method === "Runtime.bindingCalled") nativeBindingCalled(tab, sessionId, value);
     if (method === "Target.attachedToTarget") void contents.debugger.sendCommand("Target.setAutoAttach", AUTO_ATTACH, value.sessionId).catch(() => {});
     if(method==="Target.attachedToTarget" && value.targetInfo.type==="iframe") {
       const ready=(async()=>{
         await contents.debugger.sendCommand("Page.enable",{},value.sessionId);
         const {frameTree}=await contents.debugger.sendCommand("Page.getFrameTree",{},value.sessionId);
         tab.frameSessions.set(frameTree.frame.id,value.sessionId);
-        await contents.debugger.sendCommand("Runtime.enable",{},value.sessionId);
+        await contents.debugger.sendCommand("Runtime.addBinding", { name: NATIVE_BINDING, executionContextName: NATIVE_WORLD }, value.sessionId);
       })();
       tab.frameAttachPromises.set(value.sessionId,ready);void ready.catch(()=>{});
     }
@@ -106,7 +106,7 @@ export function connectDebugger(browser, tab) {
   // has started by then and must not be raced by a blank load.
   const renderer = tab.identityReady.then(() => contents.getURL() || contents.isLoading() || tab.opener ? undefined : contents.loadURL("about:blank"));
   tab.debuggerReady = renderer.then(() => contents.debugger.sendCommand("Target.setAutoAttach", AUTO_ATTACH))
-    .then(() => contents.debugger.sendCommand("Runtime.enable"));
+    .then(() => contents.debugger.sendCommand("Runtime.addBinding", { name: NATIVE_BINDING, executionContextName: NATIVE_WORLD }));
   void tab.debuggerReady.then(() => contents.debugger.sendCommand("Emulation.setFocusEmulationEnabled",{enabled:true})).catch(()=>{});
 }
 /** A user tab uses the whole box. An agent tab fits its page size to the box within the width limits above.

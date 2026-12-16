@@ -1,8 +1,6 @@
 /** Optional AX-name gap, joined to the exact existing ref in its owned world. */
 export async function accessibleName(tab, frame, ref) {
-  const prefix = `${frame.sessionId || "root"}:`;
-  const key = [...tab.contextIds].find(([key, value]) => key.startsWith(prefix) && value.frameId === frame.id && value.name === tab.contextNames.get(frame.id))?.[0];
-  const contextId = frame.contextId ?? (key ? Number(key.slice(prefix.length)) : undefined);
+  const contextId = frame.contextId ?? frame.nativeContextId;
   if (contextId === undefined) return;
   let objectId;
   try {

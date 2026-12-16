@@ -1,10 +1,11 @@
-import { nativeFrameWorld } from "./native-worlds.mjs";
+import { nativeContextOf, resolveNativeContexts, worldOf } from "./native-worlds.mjs";
 import { closedRoots } from "./closed-roots.mjs";
 
 /** CDP frame IDs differ from Electron Blink frame tokens. Keep refs in owned worlds. */
 export async function frameWorlds(tab, { immediate = false } = {}) {
   await tab.debuggerReady;
   await Promise.all(tab.frameAttachPromises.values());
+  await resolveNativeContexts(tab);
   const debuggerApi=tab.view.webContents.debugger;
   const command=(method,params,sessionId)=>debuggerApi.sendCommand(method,params,sessionId);
   const root=(await command("Page.getFrameTree")).frameTree;
@@ -14,14 +15,17 @@ export async function frameWorlds(tab, { immediate = false } = {}) {
     const api={sendCommand:(method,params)=>command(method,params,sessionId)};
     if(!documents.has(sessionId)) documents.set(sessionId,await api.sendCommand("DOMSnapshot.captureSnapshot",{computedStyles:[]}));
     const mainId=sessionId?id:root.frame.id;
-    let closed=await closedRoots(api,id,mainId,documents.get(sessionId),true);
-    const native=closed.hasClosedRoots || immediate && tab.view.webContents.isLoading() ? undefined : parent ? nativeFrameWorld(tab,id) : tab.view.webContents;
-    if (!native && !closed.contextId) closed=await closedRoots(api,id,mainId,documents.get(sessionId));
+    const doc = documents.get(sessionId);
+    const documentNode = doc.documents.find(d => doc.strings[d.frameId] === id)?.nodes.backendNodeId[0];
+    const [token, nativeContext] = nativeContextOf(tab, sessionId, documentNode) ?? [];
+    let closed=await closedRoots(api,id,mainId,doc,true);
+    const native=closed.hasClosedRoots || immediate && tab.view.webContents.isLoading() ? undefined : parent ? token && worldOf(tab, tab.nativeFrames.get(token)) : tab.view.webContents;
+    if (!native && !closed.contextId) closed=await closedRoots(api,id,mainId,doc);
     const contextId=closed.contextId;
     if (!native && contextId && tab.userTyped) await api.sendCommand("Runtime.evaluate", { expression: "globalThis.__butlerTypedAll=true", contextId });
     const url=/^about:(blank|srcdoc)$/u.test(tree.frame.url)?parent?.url:tree.frame.url;
-    const webFrame=parent?tab.nativeFrames.get(tab.contextNames.get(id)):tab.view.webContents.mainFrame;
-    const frame={id,url,parent,sessionId,api,contextId,native,webFrame};frames.push(frame);
+    const webFrame=parent?tab.nativeFrames.get(token):tab.view.webContents.mainFrame;
+    const frame={id,url,parent,sessionId,api,contextId,native,webFrame,nativeContextId:nativeContext?.contextId};frames.push(frame);
     for(const child of tree.childFrames ?? []) await visit(child,frame);
   }
   await visit(root,null);
@@ -32,7 +36,12 @@ export async function frameWorlds(tab, { immediate = false } = {}) {
   while(extra.length) {
     let progressed=false;
     for(const tree of [...extra]) {
-      const native=tab.nativeFrames.get(tab.contextNames.get(tree.frame.id));
+      const id = tree.frame.id, sessionId = tab.frameSessions.get(id);
+      if (!documents.has(sessionId)) documents.set(sessionId, await command("DOMSnapshot.captureSnapshot", { computedStyles: [] }, sessionId));
+      const doc = documents.get(sessionId);
+      const documentNode = doc.documents.find(d => doc.strings[d.frameId] === id)?.nodes.backendNodeId[0];
+      const [token] = nativeContextOf(tab, sessionId, documentNode) ?? [];
+      const native = tab.nativeFrames.get(token);
       const parent=frames.find(frame=>frame.id===tree.frame.parentId || native?.parent && frame.webFrame?.frameToken===native.parent.frameToken);
       if(parent) {await visit(tree,parent);extra.splice(extra.indexOf(tree),1);progressed=true;}
     }
