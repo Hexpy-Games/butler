@@ -23,7 +23,7 @@
     "packages/butler-agent/rust/crates/butler-memory/Cargo.toml": "3a23536efdf0f9b284fbb4dd293dce3ec738370d401715e79c051f5fac49cc63",
     "packages/butler-agent/rust/crates/butler-memory/src/cognition/embedding.rs": "4356081083793e9aaf34c237ce7c4d0c93b0b6d7ae75d9c197bb3f4202ba43b4",
     "packages/butler-agent/rust/crates/butler-models/Cargo.toml": "6367ee7467274769337aeb0a5644bec29e35e83127ede969b4e9b66ad5277501",
-    "packages/butler-agent/rust/crates/butler-platform/Cargo.toml": "e027f7d61fb944b98404b5b433fff7c56c376ea225f320cf7d41c5ae4835f740",
+    "packages/butler-agent/rust/crates/butler-platform/Cargo.toml": "765de4b15baa26961214c30c3878b1d14ae6cf99b45ccc30da87751cbac2edd0",
     "packages/butler-agent/rust/crates/butler-runtime/Cargo.toml": "c11bf595617ff037807742ff86900d6f3d813df267d83aadcbaf2195683cf25d",
     "packages/butler-agent/rust/crates/butler-shell-client/Cargo.toml": "531abd531ef87b82656139147704b4dbb2cfffbc70d234345731d065165baa7b",
     "packages/butler-agent/rust/crates/butler-test-support/Cargo.toml": "15317b3544cdbcfacc5d46ab5b1cbddb1faa34c50ceca49221fdea0fa35a4592",
