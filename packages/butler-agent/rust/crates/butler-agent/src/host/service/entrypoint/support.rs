@@ -14,6 +14,7 @@ use crate::host::{
 pub(super) async fn deliver_parent_results(
     endpoint: &ActiveAppEndpoint,
     subsessions: &butler_turn::btcc::SubsessionService,
+    settled: &mut std::collections::HashSet<String>,
 ) -> Result<bool, BtccError> {
     let repository = subsessions.repository();
     let mut retry_pending = false;
@@ -25,15 +26,15 @@ pub(super) async fn deliver_parent_results(
         if pending.route != butler_turn::btcc::ParentResultRoute::ButlerApp {
             continue;
         }
-        #[cfg(feature = "e2e-fixtures")]
-        super::result_hold::before_settlement().await?;
-        if let Err(error) = subsessions.settle_parent_result(&pending).await {
-            butler_core::diagnostic!(
-                "[native-btcc] Project parent settlement deferred code={}",
-                error.code()
-            );
-            retry_pending = true;
-            continue;
+        if settled.insert(pending.result_id.clone()) {
+            #[cfg(feature = "e2e-fixtures")]
+            super::result_hold::before_settlement().await?;
+            if let Err(error) = subsessions.settle_parent_result(&pending).await {
+                butler_core::diagnostic!(
+                    "[native-btcc] Project parent settlement failed; delivering result code={}",
+                    error.code()
+                );
+            }
         }
         let body = serde_json::to_value(&pending.input).map_err(|error| {
             failure("app_subsession_result_invalid", error.to_string()).with_source(error)
@@ -67,7 +68,10 @@ pub(super) async fn deliver_parent_results(
         }
         #[cfg(feature = "e2e-fixtures")]
         super::result_hold::before_delivered().await?;
-        subsessions.mark_result_delivered(pending.result_id).await?;
+        subsessions
+            .mark_result_delivered(pending.result_id.clone())
+            .await?;
+        settled.remove(&pending.result_id);
     }
     Ok(retry_pending)
 }
