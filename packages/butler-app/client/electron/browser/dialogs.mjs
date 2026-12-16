@@ -68,7 +68,7 @@ export async function answerDialog(browser, tab, args, deliverStill) {
   if (!tab.dialog || tab.dialog.id !== args.dialog || tab.dialog.epoch !== tab.epoch) return { status: "not_dispatched", reason: "stale_dialog" };
   const evidence = tab.pendingStill;
   const marker = evidence?.id ? { still_pending: { id: evidence.id, session: evidence.session } } : {};
-  const close = tab.dialog.beforeUnloadClose;
+  const close = tab.dialog.beforeUnloadClose || tab.dialog.closeOnLeave;
   await resolveDialog(browser, tab, args, "answered", true);
   if (close && args.accept === true) { settlePendingStill(tab, "document_changed"); browser.close(tab.id); return { status: "ok", tab: tab.id }; }
   const resumed = (tab.pendingBatch ?? []).findLastIndex(step => step.reason === "dialog_pending");
@@ -94,7 +94,11 @@ export function unloadPreflight(contents) {
 export async function requestClose(browser, tab) {
   if (tab) await drainStills(tab);
   if (!tab) return Promise.resolve({ status: "ok" });
-  if (tab.dialog) return Promise.resolve(pendingDialog(tab));
+  if (tab.dialog) {
+    // A close while the page asks to leave: leaving closes the tab, staying keeps it.
+    if (tab.dialog.type === "beforeunload") tab.dialog.closeOnLeave = true;
+    return Promise.resolve(pendingDialog(tab));
+  }
   const contents = tab.view?.webContents;
   if (!contents || contents.isDestroyed() || tab.status === "crashed" || !contents.getURL()) { browser.close(tab.id); return Promise.resolve({ status: "ok" }); }
   return new Promise(resolve => {

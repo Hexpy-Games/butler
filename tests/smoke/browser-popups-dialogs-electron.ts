@@ -14,6 +14,7 @@ const evidence = process.env.BUTLER_BROWSER_EVIDENCE;
 assert.ok(evidence); mkdirSync(evidence, { recursive: true });
 const awaitableFixture = await Bun.file(resolve("tests/fixtures/browser/S4/index.html")).text();
 const popupFixture = await Bun.file(resolve("tests/fixtures/browser/S4/popup.html")).text();
+const leaveFixture = await Bun.file(resolve("tests/fixtures/browser/S4/leave.html")).text();
 
 const cases = [...captureCells(["ko-light-1440", "ko-light-1100", "ko-dark-1440", "ko-dark-1100", "en-light-1440", "en-light-1100", "en-dark-1440", "en-dark-1100"]), "agent"];
 if (await runSmokeCases(cases, "BUTLER_BROWSER_S4_CASE", import.meta.path)) process.exit(0);
@@ -294,6 +295,35 @@ try {
   const opened = JSON.stringify((stub.results.at(-1) as unknown[]).at(-1));
   assert.ok(opened.includes("Removed notice") && opened.includes('\\"status\\":\\"ok\\"'), opened);
   assert.equal((await state()).tabs.some(t => t.agent && t.dialog), false, "the open call acknowledged the page alert");
+
+  stub.set([
+    () => ({ name: "write_file", arguments: { path: "s4/leave.html", content: leaveFixture } }),
+    () => ({ name: "output_publish", arguments: { path: "s4", title: "S4 fixture" } }),
+  ]);
+  await send("Add a leave page"); await delivered();
+  const leaveView = await app.gateway.api<{ url: string }>(`/outputs/${output.id}/view`);
+  stub.set([describeBrowser, () => bridgeBrowser("browser_open", { url: new URL("leave.html", leaveView.url).href })]);
+  await send("Open a page that asks before leaving"); await delivered();
+  const leave = await app.main<string>(`[...globalThis.browserAgentSubject.tabs.values()].find(t=>t.agent&&t.url.includes("/leave.html"))?.id`); assert.ok(leave);
+  const subject = `globalThis.browserAgentSubject.tabs.get(${JSON.stringify(leave)})`;
+  await app.main(`${contents(leave)}.executeJavaScript("void 0", true)`);
+  assert.equal((await state()).tabs.find(t => t.id === leave)?.holder, "agent", "Butler still holds the leave tab");
+  await app.gateway.api("/settings", { method: "PATCH", body: JSON.stringify({ language: "ko", appearance_theme: "light" }) });
+  await app.main(`${app.win}.setContentSize(1440,900)`); await app.page.reload();
+  await app.click("브라우저"); await app.call("activate", { id: leave });
+  const closing = await app.call<{ status: string }>("close", { id: leave });
+  assert.equal(closing.status, "dialog_pending", "the page's beforeunload asks before closing");
+  await waitBrowser(async () => (await state()).tabs.find(t => t.id === leave)?.dialog?.type === "beforeunload", "leave dialog on Butler's leave tab");
+  // A real page's frames keep navigating under the open dialog (each frame navigation advances the tab epoch in agent.mjs). The page script is paused by its dialog, and the agent guard blocks cross-site test frames, so advance it the same way here.
+  await app.main(`${subject}.epoch++`);
+  assert.ok(await app.main(`${subject}.epoch > ${subject}.dialog.epoch`), "page changed under the leave dialog");
+  await app.page.waitForFunction(() => Boolean(document.querySelector('[data-test-class="browser-page-dialog"] [data-slot="dialog-footer"] button')));
+  if (smokeCapture) await app.shot("agent-leave-beforeunload");
+  const shownText = await app.page.evaluate(() => document.querySelector('[data-test-class="browser-page-dialog"]')!.textContent ?? "");
+  assert.ok(!/“\s*”/u.test(shownText), `leave dialog shows no empty quote: ${shownText}`);
+  const shown = (await state()).tabs.find(t => t.id === leave)!.dialog!;
+  await app.call("dialog", { id: leave, dialog: shown.id, accept: true });
+  await waitBrowser(() => app.main(`!globalThis.browserAgentSubject.tabs.has(${JSON.stringify(leave)})`), "leave closes the leave tab");
   }
   writeFileSync(join(evidence, `acceptance-${selected ?? "all"}.json`), JSON.stringify({ status: "passed", elapsedMs: Date.now() - started, facts, toolResults: stub.results }, null, 2));
 } catch (error) {
