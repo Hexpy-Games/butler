@@ -424,6 +424,9 @@ async function bridgeRequest<T>(bridge: ButlerAppBridge, path: string, options: 
   if (method === "GET" && url.pathname === "/setup/external-clis") {
     return unwrapBridgeResult<T>(await callBridge<BridgeResult<T> | T>(bridge, "getExternalClis"));
   }
+  if (method === "POST" && url.pathname === "/setup/external-clis/refresh") {
+    return unwrapBridgeResult<T>(await callBridge<BridgeResult<T> | T>(bridge, "refreshExternalClis"));
+  }
   if (method === "POST" && url.pathname === "/setup/external-clis/claude-subscription/login") {
     return unwrapBridgeResult<T>(await callBridge<BridgeResult<T> | T>(bridge, "startClaudeLogin"));
   }

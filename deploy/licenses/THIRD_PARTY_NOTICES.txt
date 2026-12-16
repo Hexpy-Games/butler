@@ -5575,6 +5575,12 @@ License: https://github.com/nix-rust/nix/blob/b5933ca178802b558a667514f717a86b3a
 Copyright (c) 2015 Carl Lerche + nix-rust Authors
 
 =====
+nix 0.32.0
+MIT
+License: https://github.com/nix-rust/nix/blob/a823fa9a8af4813a35f4f3eaa98b9a5abeab9835/LICENSE
+Copyright (c) 2015 Carl Lerche + nix-rust Authors
+
+=====
 nom 7.1.3
 MIT
 License: https://github.com/Geal/nom/blob/869f8972a4383b13cf89574fda28cb7dbfd56517/LICENSE
@@ -6079,6 +6085,13 @@ proc-macro2 1.0.107
 MIT OR Apache-2.0
 License: https://github.com/dtolnay/proc-macro2/blob/ed8a5497669cd63db33bf24646f261b012bbbc4a/LICENSE-APACHE
 License: https://github.com/dtolnay/proc-macro2/blob/ed8a5497669cd63db33bf24646f261b012bbbc4a/LICENSE-MIT
+
+=====
+process-wrap 11.1.0
+Apache-2.0 OR MIT
+License: https://github.com/watchexec/process-wrap/blob/f0f2b1ce6ad7eb750b9c375af2594e423fe7bbd5/COPYRIGHT
+License: https://github.com/watchexec/process-wrap/blob/f0f2b1ce6ad7eb750b9c375af2594e423fe7bbd5/LICENSE-APACHE
+License: https://github.com/watchexec/process-wrap/blob/f0f2b1ce6ad7eb750b9c375af2594e423fe7bbd5/LICENSE-MIT
 
 =====
 prost-derive 0.14.4

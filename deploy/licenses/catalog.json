@@ -5,8 +5,8 @@
     "deploy/licenses/generate.mjs": "a8045dc38e8bcc0a58d9dff8fd6a7603dd50ced14b4696081b3b53fcf4765d22",
     "deploy/licenses/inputs.mjs": "8cba6cf767aa7206a8ee2662a960bf24858709701d7a26eee74f95d17875a77d",
     "deploy/licenses/refresh.py": "88fc18a1f44f39f0e3525ae2f019d58324a4c90cff21ac282b497d71a24493ff",
-    "packages/butler-agent/rust/Cargo.lock": "2a731c4cfd7d187922a69d0cd6225f591ba71c0f28eb41d912868ac41fb8aaf6",
-    "packages/butler-agent/rust/Cargo.toml": "97ddf15bf60ffd4da36125b991b917dd1a0a26a592a507132bee387eb0e3ec4e",
+    "packages/butler-agent/rust/Cargo.lock": "8106c45a5765114eaad7f644da76222edd9d2266b42a49f951fdbbef4c7a2ba5",
+    "packages/butler-agent/rust/Cargo.toml": "671d799fd29aa71adbd4644255a262b9754df5b3b6ff2ec1c981cd762ae126bd",
     "packages/butler-agent/rust/crates/butler-agent-cli/Cargo.toml": "f27f676a9ba14d9ef0952e22d7100bc6b69f7909ebd2c1705516bd829c039497",
     "packages/butler-agent/rust/crates/butler-agent/Cargo.toml": "912d42de62a8ef595b5350fc0bc7ea056d61d8100401e2e78b4fb42239853b5f",
     "packages/butler-agent/rust/crates/butler-agent/resources/timezones/LICENSE-UNICODE.txt": "e7a93b009565cfce55919a381437ac4db883e9da2126fa28b91d12732bc53d96",
@@ -23,7 +23,7 @@
     "packages/butler-agent/rust/crates/butler-memory/Cargo.toml": "3a23536efdf0f9b284fbb4dd293dce3ec738370d401715e79c051f5fac49cc63",
     "packages/butler-agent/rust/crates/butler-memory/src/cognition/embedding.rs": "4356081083793e9aaf34c237ce7c4d0c93b0b6d7ae75d9c197bb3f4202ba43b4",
     "packages/butler-agent/rust/crates/butler-models/Cargo.toml": "6367ee7467274769337aeb0a5644bec29e35e83127ede969b4e9b66ad5277501",
-    "packages/butler-agent/rust/crates/butler-platform/Cargo.toml": "e027f7d61fb944b98404b5b433fff7c56c376ea225f320cf7d41c5ae4835f740",
+    "packages/butler-agent/rust/crates/butler-platform/Cargo.toml": "0d0d55388c0875863befe8a63c1a7014af2ddf1b0184d75d1f869a5ec3dbf9f0",
     "packages/butler-agent/rust/crates/butler-runtime/Cargo.toml": "c11bf595617ff037807742ff86900d6f3d813df267d83aadcbaf2195683cf25d",
     "packages/butler-agent/rust/crates/butler-shell-client/Cargo.toml": "531abd531ef87b82656139147704b4dbb2cfffbc70d234345731d065165baa7b",
     "packages/butler-agent/rust/crates/butler-test-support/Cargo.toml": "15317b3544cdbcfacc5d46ab5b1cbddb1faa34c50ceca49221fdea0fa35a4592",
@@ -23009,6 +23009,30 @@
       ]
     },
     {
+      "id": "rust:nix@0.32.0",
+      "name": "nix",
+      "version": "0.32.0",
+      "license": "MIT",
+      "source": "https://github.com/nix-rust/nix/tree/a823fa9a8af4813a35f4f3eaa98b9a5abeab9835",
+      "artifacts": [
+        "Linux arm64 DEB/Agent",
+        "Linux x64 DEB/Arch/Agent",
+        "macOS App/Agent"
+      ],
+      "evidenceSha256": [
+        "66e3ee1fa7f909ad3c612d556f2a0cdabcd809ad6e66f3b0605015ac64841b70"
+      ],
+      "files": [
+        "LICENSE"
+      ],
+      "links": [
+        "https://github.com/nix-rust/nix/blob/a823fa9a8af4813a35f4f3eaa98b9a5abeab9835/LICENSE"
+      ],
+      "copyright": [
+        "Copyright (c) 2015 Carl Lerche + nix-rust Authors"
+      ]
+    },
+    {
       "id": "rust:nom@7.1.3",
       "name": "nom",
       "version": "7.1.3",
@@ -25030,6 +25054,34 @@
       "links": [
         "https://github.com/dtolnay/proc-macro2/blob/ed8a5497669cd63db33bf24646f261b012bbbc4a/LICENSE-APACHE",
         "https://github.com/dtolnay/proc-macro2/blob/ed8a5497669cd63db33bf24646f261b012bbbc4a/LICENSE-MIT"
+      ],
+      "copyright": []
+    },
+    {
+      "id": "rust:process-wrap@11.1.0",
+      "name": "process-wrap",
+      "version": "11.1.0",
+      "license": "Apache-2.0 OR MIT",
+      "source": "https://github.com/watchexec/process-wrap/tree/f0f2b1ce6ad7eb750b9c375af2594e423fe7bbd5",
+      "artifacts": [
+        "Linux arm64 DEB/Agent",
+        "Linux x64 DEB/Arch/Agent",
+        "macOS App/Agent"
+      ],
+      "evidenceSha256": [
+        "24c5719787d9ceccf41381943e08c6a5e9b9368d543b8c2a9ce9e4d5c53c3c43",
+        "b30df9a48463d1c99c6a66cdee623b1b0832c3811d58a80b338268d71cea190e",
+        "23f18e03dc49df91622fe2a76176497404e46ced8a715d9d2b67a7446571cca3"
+      ],
+      "files": [
+        "COPYRIGHT",
+        "LICENSE-APACHE",
+        "LICENSE-MIT"
+      ],
+      "links": [
+        "https://github.com/watchexec/process-wrap/blob/f0f2b1ce6ad7eb750b9c375af2594e423fe7bbd5/COPYRIGHT",
+        "https://github.com/watchexec/process-wrap/blob/f0f2b1ce6ad7eb750b9c375af2594e423fe7bbd5/LICENSE-APACHE",
+        "https://github.com/watchexec/process-wrap/blob/f0f2b1ce6ad7eb750b9c375af2594e423fe7bbd5/LICENSE-MIT"
       ],
       "copyright": []
     },

@@ -1,4 +1,4 @@
-//! CLA-01, CLA-02, CLA-03: external Claude CLI runner on Butler's external loop.
+//! CLA-01, CLA-02, CLA-03, CLA-04: external Claude CLI runner on Butler's external loop.
 #![allow(clippy::unwrap_used, clippy::expect_used, reason = "E2E assertions")]
 
 use std::{path::PathBuf, time::Duration};
@@ -167,5 +167,76 @@ async fn cla_03_full_access_read_hook_allow() -> Result<(), HarnessError> {
         .find(|m| m["turn_id"] == turn_id && m["role"] == "assistant")
         .expect("assistant message");
     assert_eq!(assistant["text"], "read");
+    s.finish().await
+}
+
+/// CLA-04: a Claude CLI that only the login shell's PATH reaches is found by
+/// 다시 확인 (the refresh action) after the profile changes, and the turn
+/// launches that same file.
+#[tokio::test]
+async fn cla_04_login_shell_path_finds_claude() -> Result<(), HarnessError> {
+    butler_e2e::gate!();
+    butler_e2e::skip_unless!(
+        butler_platform::login_path::READS_LOGIN_SHELL,
+        "no login shell PATH on this host"
+    );
+    let setup = Setup::new("CLA-04")?
+        .without_credential()
+        .model(claude_model());
+    let home = setup.sandbox.home.clone();
+    let login_bin = home.join("login-bin");
+    std::fs::create_dir(&login_bin)?;
+    std::fs::copy(fake_claude_bin()?, login_bin.join("claude"))?;
+    let shell = home.join("fake-login-shell");
+    std::fs::write(
+        &shell,
+        "#!/bin/sh\necho 'profile noise'\nexec /bin/sh -c \"$4\"\n",
+    )?;
+    butler_platform::launcher::mark_executable(&shell).unwrap_or(Ok(()))?;
+    let script_path = home.join("fake-claude-script.json");
+    let log_path = home.join("fake-claude-log.txt");
+    std::fs::write(&script_path, json!([[{ "say": "done" }]]).to_string())?;
+    let s = setup
+        .env("SHELL", shell.to_string_lossy())
+        .env("FAKE_CLAUDE_SCRIPT", script_path.to_string_lossy())
+        .env("FAKE_CLAUDE_LOG", log_path.to_string_lossy())
+        .start()
+        .await?;
+    let claude_status = |view: &serde_json::Value| {
+        view["clis"]
+            .as_array()
+            .expect("external CLIs")
+            .iter()
+            .find(|cli| cli["id"] == "claude-subscription")
+            .expect("Claude CLI")["status"]
+            .clone()
+    };
+    let first = s.gw.get("/setup/external-clis").await?;
+    let first = first.data();
+    assert_eq!(claude_status(first), "not_installed", "{first}");
+    std::fs::write(
+        &shell,
+        format!(
+            "#!/bin/sh\necho 'profile noise'\nPATH=\"{}:$PATH\"; export PATH\nexec /bin/sh -c \"$4\"\n",
+            login_bin.display()
+        ),
+    )?;
+    let cached = s.gw.get("/setup/external-clis").await?;
+    let cached = cached.data();
+    assert_eq!(claude_status(cached), "not_installed", "{cached}");
+    let refreshed = s.gw.post("/setup/external-clis/refresh", json!({})).await?;
+    let refreshed = refreshed.data();
+    assert_eq!(claude_status(refreshed), "ready", "{refreshed}");
+    let turn_id = s.gw.say_turn("general", "Say done").await?;
+    let turn =
+        s.gw.wait_terminal("general", &turn_id, Duration::from_secs(30))
+            .await?;
+    assert_eq!(turn_state(&turn), "delivered", "{turn}\n{}", s.agent.logs());
+    let messages = s.gw.messages("general").await?;
+    let assistant = messages
+        .iter()
+        .find(|m| m["turn_id"] == turn_id && m["role"] == "assistant")
+        .expect("assistant message");
+    assert_eq!(assistant["text"], "done");
     s.finish().await
 }

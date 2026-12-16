@@ -5,7 +5,7 @@ use std::process::Stdio;
 
 use serde_json::{Value, json};
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader, Lines};
-use tokio::process::{Child, ChildStdin, ChildStdout, Command};
+use tokio::process::{Child, ChildStdin, ChildStdout};
 
 use crate::btcc::{AgentLoopError, AgentLoopProgress, BtccCode, BtccError, ReasoningEffort};
 
@@ -101,7 +101,7 @@ impl AcpClient {
     }
 
     async fn spawn(session_dir: &Path) -> Result<Option<Self>, BtccError> {
-        let Some(binary) = super::dialect::cli_binary("agy") else {
+        let Some(program) = super::cli_path::cli_program("agy").await else {
             return Ok(None);
         };
         let stderr = tokio::fs::OpenOptions::new()
@@ -112,7 +112,8 @@ impl AcpClient {
             .map_err(|error| io_err("external_agent_log_open_failed", error))?
             .into_std()
             .await;
-        let mut child = match Command::new(&binary)
+        let mut child = match program
+            .command()
             .args(["acp", "--agent", "butler"])
             .current_dir(session_dir)
             .stdin(Stdio::piped())
