@@ -284,13 +284,25 @@ async fn fragmented_compaction_releases_write_lease_and_cancels_on_shutdown()
     for (key, row) in before["rows"].as_object().unwrap() {
         match after["rows"].get(key) {
             Some(kept) => assert_eq!(kept, row, "compaction changed {key}"),
-            None => assert!(retired.iter().any(|(k, _)| k == key), "compaction lost {key}"),
+            None => assert!(
+                retired.iter().any(|(k, _)| k == key),
+                "compaction lost {key}"
+            ),
         }
     }
-    let episodes: Vec<_> = retired.iter().filter(|(_, kind)| kind == "episode").collect();
-    assert!(!episodes.is_empty(), "the forgotten instruction had no vector row");
+    let episodes: Vec<_> = retired
+        .iter()
+        .filter(|(_, kind)| kind == "episode")
+        .collect();
+    assert!(
+        !episodes.is_empty(),
+        "the forgotten instruction had no vector row"
+    );
     for (key, _) in episodes {
-        assert!(after["rows"].get(key).is_none(), "forgotten vector row {key} was retained");
+        assert!(
+            after["rows"].get(key).is_none(),
+            "forgotten vector row {key} was retained"
+        );
     }
     assert_rows_and_latest(&s.sandbox.data, &after)?;
     assert_instructions(&s, &saved, &latest).await?;
