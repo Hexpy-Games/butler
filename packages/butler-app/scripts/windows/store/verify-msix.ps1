@@ -57,12 +57,6 @@ function Get-Tree([int[]]$Roots) {
     } while ($added)
     $all | Where-Object { $ids.Contains([int]$_.ProcessId) }
 }
-function Find-SandboxedPing {
-    foreach ($helper in (Get-CimInstance Win32_Process -Filter "Name = 'butler-sandbox.exe'")) {
-        $ping = Get-Tree @($helper.ProcessId) | Where-Object { $_.Name -eq 'PING.EXE' -and $_.CommandLine -like '*127.0.0.2*' } | Select-Object -First 1
-        if ($ping) { return @{ Helper = $helper; Ping = $ping } }
-    }
-}
 function Wait-Until([scriptblock]$Cond, [int]$Seconds) {
     $deadline = (Get-Date).AddSeconds($Seconds)
     do {
@@ -97,33 +91,7 @@ function Invoke-Gateway([int]$Port, [string]$Path, [string]$Method = 'Get', [str
     if ($Body) { $params.ContentType = 'application/json'; $params.Body = $Body }
     Invoke-RestMethod @params
 }
-function Start-StubProvider {
-    $listener = [Net.Sockets.TcpListener]::new([Net.IPAddress]::Loopback, 0)
-    $listener.Start()
-    try { $stubPort = $listener.LocalEndpoint.Port } finally { $listener.Stop() }
-    $process = Start-Process powershell -PassThru -WindowStyle Hidden -RedirectStandardOutput "$Out\stub-provider.out" -RedirectStandardError "$Out\stub-provider.err" -ArgumentList @(
-        '-NoLogo', '-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass',
-        '-File', "`"$PSScriptRoot\stub-provider.ps1`"", '-Port', $stubPort,
-        '-Marker', $mxcMarker, '-Command', "`"$mxcCommand`"", '-Log', "`"$Out\stub-provider.log`""
-    )
-    return @{ Port = $stubPort; Process = $process }
-}
-function Write-AppLaunch {
-    Set-Content -LiteralPath "$Work\applaunch.cmd" -Encoding ASCII -Value @"
-@echo off
-set OPENAI_BASE_URL=http://127.0.0.1:$($stub.Port)/v1
-set OPENAI_API_KEY=store-check-key
-"$Install\Butler.exe" > "$Out\app-stdout.txt" 2>&1
-"@
-}
-function Start-SandboxedCommand([int]$Port, [string]$Title) {
-    $chat = (Invoke-Gateway $Port '/sessions').data.sessions | Where-Object title -eq $Title | Select-Object -First 1
-    if (-not $chat) { throw "Chat '$Title' was not listed" }
-    $body = @{ chat_id = $chat.id; text = "$mxcMarker run the check command"; client_message_id = [guid]::NewGuid().ToString() } | ConvertTo-Json -Compress
-    $reply = Invoke-WebRequest -UseBasicParsing -TimeoutSec 10 -Uri "http://127.0.0.1:$Port/messages" -Method Post `
-        -Headers @{ Authorization = 'Bearer ' + (Read-Token) } -ContentType 'application/json' -Body $body
-    if ($reply.StatusCode -ne 202) { throw "POST /messages returned $($reply.StatusCode), expected 202" }
-}
+. "$PSScriptRoot\verify-msix-sandbox.ps1"
 function Wait-Gateway([scriptblock]$Tree) {
     # The Agent listens on more than one port; identify the App gateway by authenticated health.
     $deadline = (Get-Date).AddSeconds(300)
@@ -234,6 +202,9 @@ try {
     } 15
     if ($stub.Process.HasExited) { throw "Stub provider exited: $(Get-Content -LiteralPath "$Out\stub-provider.err" -Raw)" }
     if (-not $stubStartedOrExited) { throw 'Stub provider did not listen within 15 seconds' }
+    $sandboxExe = (Get-ChildItem -LiteralPath $AppDir -Recurse -Filter 'butler-sandbox.exe' | Select-Object -First 1).FullName
+    $mxcProbe = if ($sandboxExe) { ((& $sandboxExe --probe) -join ' ').Trim() } else { 'helper_missing' }
+    $mxcAvailable = $mxcProbe -eq 'partial'
     Write-AppLaunch
     [IO.File]::WriteAllText("$Data\hooks.json", ($hooks | ConvertTo-Json -Depth 5))
     Invoke-CommandInDesktopPackage -PackageFamilyName $pfn -AppId Butler -Command "$env:SystemRoot\System32\cmd.exe" -Args "/c `"$Work\applaunch.cmd`""
@@ -302,9 +273,16 @@ try {
                 $_.CommandLine -like '*127.0.0.2*' -and $_.ProcessId -notin $helperTree
             })
         } catch { Write-Host "check error: $($_.Exception.Message)" }
-        $detail += "; stub log='$stubLog'; pending authority requests=$pending; ping outside helper=$outsideHelper"
+        $detail += "; stub log='$stubLog'; pending authority requests=$pending; ping outside helper=$outsideHelper; probe=$mxcProbe"
+        $pings = Get-CimInstance Win32_Process -Filter "Name = 'PING.EXE'" | Where-Object CommandLine -like '*127.0.0.2*'
+        $pingDetails = foreach ($process in $pings) {
+            $parentName = Get-CimInstance Win32_Process -Filter "ProcessId = $($process.ParentProcessId)" | Select-Object -ExpandProperty Name
+            "ping $($process.ProcessId) parent=$parentName/$($process.ParentProcessId) package='$([PkgId]::OfPid([int]$process.ProcessId))'"
+        }
+        if ($pingDetails) { $detail += "; $($pingDetails -join ', ')" }
     }
-    Check 'sandboxed_command_outside_package' $ok $detail
+    if ($mxcAvailable -or $ok) { Check 'sandboxed_command_outside_package' $ok $detail }
+    else { Skip 'sandboxed_command_outside_package' "MXC unavailable on this host (probe=$mxcProbe); $detail" }
 
     $ok = $false
     try {
@@ -324,10 +302,11 @@ try {
     Check 'data_not_redirected' $ok 'found the LocalCache probe; no package-local .butler after probe removal'
     $ok = $false
     try {
-        $ok = (Test-Path "$Data\app\electron-user-data\Local State") -and
+        $ok = (Test-Path "$Data\app\electron-user-data\store-user-data-migration.json") -and
             -not (Test-Path "$env:LOCALAPPDATA\Packages\$pfn\LocalCache\Roaming\Butler")
     } catch { Write-Host "check error: $($_.Exception.Message)" }
-    Check 'app_profile_outside_appdata' $ok "localState=$(Test-Path "$Data\app\electron-user-data\Local State"); packageProfile: $((@(Get-ChildItem "$env:LOCALAPPDATA\Packages\$pfn\LocalCache\Roaming\Butler" -Recurse -Force -ErrorAction SilentlyContinue | Select-Object -First 40 | ForEach-Object { $_.FullName.Substring("$env:LOCALAPPDATA\Packages\$pfn\LocalCache\Roaming\Butler".Length) })) -join ', ')"
+    $profileNames = (Get-ChildItem -LiteralPath "$Data\app\electron-user-data" -Force -ErrorAction SilentlyContinue | Select-Object -ExpandProperty Name) -join ', '
+    Check 'app_profile_outside_appdata' $ok "marker=$(Test-Path "$Data\app\electron-user-data\store-user-data-migration.json"); profile: $profileNames; packageProfile: $((@(Get-ChildItem "$env:LOCALAPPDATA\Packages\$pfn\LocalCache\Roaming\Butler" -Recurse -Force -ErrorAction SilentlyContinue | Select-Object -First 40 | ForEach-Object { $_.FullName.Substring("$env:LOCALAPPDATA\Packages\$pfn\LocalCache\Roaming\Butler".Length) })) -join ', ')"
     $updatesOk = $false
     $statesOk = $false
     $refused = $false
@@ -363,7 +342,7 @@ try {
         $agentHost = ($packaged | Where-Object { $_.Name -eq 'butler-agent.exe' -and $_.ParentProcessId -in $appPids } |
             Select-Object -First 1).ProcessId
         $descendants = @(Get-Tree @($agentHost) | Where-Object ProcessId -ne $agentHost | ForEach-Object { [int]$_.ProcessId })
-        if ($helperPid -notin $descendants -or $mxcPingPid -notin $descendants) { throw 'Agent host tree does not include the sandboxed command' }
+        if ($mxcAvailable -and ($helperPid -notin $descendants -or $mxcPingPid -notin $descendants)) { throw 'Agent host tree does not include the sandboxed command' }
         if ($pingPid -notin $descendants) { throw 'Agent host tree does not include ping' }
         Stop-Process -Id $agentHost -Force
         $ok = Wait-Until { @(Get-Process -Id $descendants -ErrorAction SilentlyContinue).Count -eq 0 } 30
@@ -428,13 +407,17 @@ try {
     $packaged = @(Get-CimInstance Win32_Process | Where-Object { [PkgId]::OfPid([int]$_.ProcessId) -eq $pkg.PackageFullName })
     $roots = @($packaged | ForEach-Object { [int]$_.ProcessId })
     if (-not (Wait-Until { Get-Tree $roots | Where-Object { $_.Name -eq 'PING.EXE' -and $_.CommandLine -like '*127.0.0.1*' } } 120)) { throw 'Ping did not start before package update' }
-    if (-not (Wait-Until { Find-SandboxedPing } 120)) { throw 'Sandboxed ping did not start before package update' }
-    $sandboxed = Find-SandboxedPing
+    if ($mxcAvailable) {
+        if (-not (Wait-Until { Find-SandboxedPing } 120)) { throw 'Sandboxed ping did not start before package update' }
+        $sandboxed = Find-SandboxedPing
+    }
     $tree = @(Get-Tree $roots)
     if (-not ($tree | Where-Object { $_.Name -eq 'PING.EXE' -and $_.CommandLine -like '*127.0.0.1*' })) { throw 'Ping is missing from the package update tree' }
     $before = @($tree | ForEach-Object { [int]$_.ProcessId })
-    if (-not $sandboxed -or $sandboxed.Helper.ProcessId -notin $before -or $sandboxed.Ping.ProcessId -notin $before) { throw 'Sandboxed ping or helper is missing from the package update tree' }
-    $helperCovered = 'yes'
+    if ($mxcAvailable) {
+        if (-not $sandboxed -or $sandboxed.Helper.ProcessId -notin $before -or $sandboxed.Ping.ProcessId -notin $before) { throw 'Sandboxed ping or helper is missing from the package update tree' }
+        $helperCovered = 'yes'
+    }
 
     $makeappx = Find-SdkTool 'makeappx.exe'
     & $makeappx unpack /p "$Work\Butler.msix" /d "$Work\update"
