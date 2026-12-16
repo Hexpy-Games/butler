@@ -204,12 +204,13 @@ pub(super) fn apply(
     })();
     match result {
         Ok(targets) => Ok(targets),
-        Err(_) => match reconcile(data_root, occurrence)? {
+        Err(error) => match reconcile(data_root, occurrence)? {
             Reconciled::Applied(targets) => Ok(targets),
             Reconciled::Ready => Err(ProjectWorkPublicationError::Uncertain { source: None }),
-            Reconciled::NotApplied | Reconciled::NotAppliedWithReceipt => {
-                Err(ProjectWorkPublicationError::NotApplied)
-            }
+            Reconciled::NotApplied | Reconciled::NotAppliedWithReceipt => Err(match error {
+                rejected @ ProjectWorkPublicationError::Adapter { .. } => rejected,
+                _ => ProjectWorkPublicationError::NotApplied,
+            }),
         },
     }
 }
