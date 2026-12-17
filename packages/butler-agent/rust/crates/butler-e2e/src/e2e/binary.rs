@@ -55,6 +55,26 @@ pub fn agent_binary() -> Result<PathBuf, HarnessError> {
         .map_err(harness_error)
 }
 
+/// Remove crate metadata inherited from the outer Cargo invocation.
+pub fn scrub_cargo_env(cmd: &mut Command) {
+    for (name, _) in std::env::vars_os() {
+        let key = name.as_encoded_bytes();
+        if key.starts_with(b"CARGO_PKG_")
+            || key.starts_with(b"CARGO_MANIFEST_")
+            || key.starts_with(b"CARGO_BIN_")
+            || matches!(
+                key,
+                b"CARGO_CRATE_NAME"
+                    | b"CARGO_PRIMARY_PACKAGE"
+                    | b"CARGO_TARGET_TMPDIR"
+                    | b"CARGO_RUSTC_CURRENT_DIR"
+            )
+        {
+            cmd.env_remove(name);
+        }
+    }
+}
+
 fn locate() -> Result<PathBuf, String> {
     if let Some(path) = nonempty("BUTLER_E2E_BIN") {
         let path = PathBuf::from(path);
@@ -95,6 +115,7 @@ fn locate() -> Result<PathBuf, String> {
         if profile == "release" {
             command.arg("--release");
         }
+        scrub_cargo_env(&mut command);
         let status = command
             .status()
             .map_err(|error| format!("cannot run cargo build for butler-agent: {error}"))?;
