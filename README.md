@@ -87,9 +87,9 @@ Download Butler from the [latest release](https://github.com/Hexpy-Games/butler/
 | macOS (Apple silicon) | DMG |
 | Linux (x64, arm64) | DEB |
 | Arch Linux (x64) | `.pkg.tar.zst` |
-| Windows (x64) | Microsoft Store (see [Install](https://butler-agent.com/en/help/getting-started/install/)) |
+| Windows (x64) | [Microsoft Store](https://apps.microsoft.com/detail/9PH70LB5CTH5) or installer (EXE) |
 
-Each file in the release has a `.sha256` checksum. On macOS and with the DEB package, Settings → Updates installs new versions. Update the Arch package by hand. If you are updating from a preview, read the [release notes](https://github.com/Hexpy-Games/butler/releases/latest) first. On Windows, uninstall the preview first, then install Butler from the Microsoft Store.
+Each file in the release has a `.sha256` checksum. On macOS and with the DEB package, Settings → Updates installs new versions. Update the Arch package by hand. If you are updating from a preview, read the [release notes](https://github.com/Hexpy-Games/butler/releases/latest) first. On Windows, uninstall the preview first, then install Butler from the Microsoft Store. The Windows installer is not signed yet, so Windows shows a warning: click **More info → Run anyway**. It won't install while Smart App Control is on.
 
 On first launch, choose your language and connect an AI. See [Install](https://butler-agent.com/en/help/getting-started/install/) and [First run](https://butler-agent.com/en/help/getting-started/first-run/).
 
@@ -124,7 +124,7 @@ Butler is pre-1.0, so expect breaking changes between releases. It edits files a
 
 ## Contributing
 
-To build Butler from source, run the checks or work on the Rust agent, see [CONTRIBUTING.md](CONTRIBUTING.md). Report bugs in [Issues](https://github.com/Hexpy-Games/butler/issues).
+To build Butler from source, run the checks or work on the Rust agent, see [CONTRIBUTING.md](CONTRIBUTING.md). Report bugs in [Issues](https://github.com/Hexpy-Games/butler/issues). Ask questions and share feedback on [Discord](https://discord.gg/3NJy8nYAqw).
 
 ## Contributors
 
