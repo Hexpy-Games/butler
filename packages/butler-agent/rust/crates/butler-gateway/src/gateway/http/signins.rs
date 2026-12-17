@@ -5,7 +5,7 @@
 //! - `GET /security/signins`: availability and one row per site.
 //! - `POST /security/signins`: add `{site, username, password}` (or a takeover
 //!   save `{origin, username, password}`).
-//! - `POST /security/signins/offer`: `{origin, username, password, frame_origin?}` → `{offer}`; never answers a secret.
+//! - `POST /security/signins/offer`: `{origin, username, password, frame_origin?}` → `{offer, site}`; never answers a secret.
 //! - `POST /security/signins/accounts`: `{origin, frame_origin?}` → `{accounts}`.
 //! - `POST /security/signins/fill`: `{entry_id, origin}` → `{token}`.
 //! - `PATCH /security/signins/{id}`: `{policy}`.
@@ -122,29 +122,30 @@ fn same_site_frame(origin: &str, body: &Value) -> bool {
 }
 
 async fn offer(state: &Arc<HttpState>, mut body: Value) -> Result<Value, HttpError> {
+    let origin = body["origin"].as_str().unwrap_or("");
+    let Some((_, site)) = login_origin(origin) else {
+        return Ok(json!({"offer": false}));
+    };
     let password = match body.get_mut("password") {
         Some(Value::String(value)) => Some(SecretText::new(std::mem::take(value))),
         _ => None,
     };
     let Some(password) = password.filter(|p| !p.expose().is_empty() && p.expose().len() <= 1024)
     else {
-        return Ok(json!({"offer": false}));
+        return Ok(json!({"offer": false, "site": site}));
     };
     let username = body["username"].as_str().unwrap_or("");
     let origin = body["origin"].as_str().unwrap_or("");
-    let Some((_, site)) = login_origin(origin) else {
-        return Ok(json!({"offer": false}));
-    };
     if username.is_empty()
         || username.chars().count() > 256
         || !same_site_frame(origin, &body)
         || !signin_secrets::available(state).await
     {
-        return Ok(json!({"offer": false}));
+        return Ok(json!({"offer": false, "site": site}));
     }
     let found = state
         .application
-        .signins(AppSignInCommand::Entries { site })
+        .signins(AppSignInCommand::Entries { site: site.clone() })
         .await?;
     let entry = found["entries"].as_array().and_then(|entries| {
         entries
@@ -158,7 +159,7 @@ async fn offer(state: &Arc<HttpState>, mut body: Value) -> Result<Value, HttpErr
     } else {
         true
     };
-    Ok(json!({"offer": offer}))
+    Ok(json!({"offer": offer, "site": site}))
 }
 
 async fn add(state: &Arc<HttpState>, mut body: Value) -> Result<Value, HttpError> {

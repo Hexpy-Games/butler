@@ -175,7 +175,8 @@ pub(super) async fn grant(
 }
 
 /// Grants a site the user brings into a conversation by dragging a tab in
-/// or by going there in one of the conversation's signed-in tabs.
+/// or by going there in one of the conversation's signed-in tabs,
+/// or by signing in themselves in one of its temporary tabs.
 pub(super) async fn record_handovers(
     state: &Arc<HttpState>,
     handovers: Vec<(String, String)>,

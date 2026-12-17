@@ -50,6 +50,48 @@ try {
   await app.main(publicResolverPatch(module));
   await app.gateway.api("/settings", { method: "PATCH", body: JSON.stringify({ language: "ko", appearance_theme: "light", access_mode: "full_access" }) });
   await app.call("open");
+  const band = "document.querySelector('[data-test-class=browser-save-signin]')";
+  const username = "owner@fixture.test";
+  const enter = "for(const type of ['keyDown','char','keyUp'])contents.sendInputEvent({type,keyCode:'Enter'})";
+  async function signIn(tab: string, fieldSteps: [string, string][], framed = false) {
+    const contents = `${tabOf(tab)}.view.webContents`;
+    await painted(contents);
+    await app.main(`${contents}.focus()`);
+    for (const [field, value] of fieldSteps) {
+      await app.main(`${contents}${framed ? ".mainFrame.frames[0]" : ""}.executeJavaScript(${JSON.stringify(`document.querySelector('[name=${field}]').focus()`)})`);
+      await app.main(`${contents}.insertText(${JSON.stringify(value)})`);
+    }
+    await app.main(`(()=>{const contents=${contents};${enter}})()`);
+  }
+  const tempUrl = fixtures.url("login.fixture-shop.test", "/login");
+  const temp = await app.call<string>("create", { owner: "conversation:general", url: tempUrl, agent: true });
+  assert.equal(await app.main(`${tabOf(temp)}.profile`), "signed_out");
+  const partition = await app.main<string>(`${tabOf(temp)}.partition`);
+  await app.click("브라우저");
+  await app.page.clickSelector('[data-slot="titlebar-leading"] button');
+  await waitBrowser(() => app.main(`Boolean(${tabOf(temp)}.attached && !${tabOf(temp)}.covered)`), "temporary conversation pane page attached");
+  await app.call("control", { id: temp, holder: "user", sticky: true });
+  await app.call("navigate", { id: temp, value: tempUrl });
+  await waitBrowser(() => page(temp, "Boolean(document.querySelector('input[type=password]'))"), "temporary login page");
+  await signIn(temp, [["username", username], ["password", CANARY]]);
+  await waitBrowser(() => page(temp, "location.pathname==='/mfa'"), "temporary sign-in accepted");
+  await waitBrowser(() => app.page.expression(`Boolean(${band})`), "temporary save sign-in band");
+  assert.ok(await app.page.expression(`${band}.innerText.includes(${JSON.stringify(username)})`));
+  assert.ok(!JSON.stringify(await app.main("globalThis.browserAgentSubject.snapshot()")).includes(CANARY), "temporary snapshot excludes the password");
+  await app.call("control", { id: temp, holder: "agent" });
+  await waitBrowser(() => app.main(`${tabOf(temp)}.profile === "signed_in" && ${tabOf(temp)}.partition === "persist:butler-web" && ${tabOf(temp)}.holder === "agent"`), "temporary tab promoted and handed back");
+  const cookies = await app.main<{ signedIn: boolean; temporary: boolean }>(`(async()=>{
+    const { session } = ${module}('electron'), filter = { domain: "fixture-shop.test" };
+    return {
+      signedIn: (await session.fromPartition("persist:butler-web").cookies.get(filter)).some(cookie => cookie.name === "pending"),
+      temporary: (await session.fromPartition(${JSON.stringify(partition)}).cookies.get(filter)).some(cookie => cookie.name === "pending"),
+    };
+  })()`);
+  assert.deepEqual(cookies, { signedIn: true, temporary: false });
+  await waitBrowser(async () => (await agent("GET", "/security/signins")).body.data.sites.some((row: { site: string }) => row.site === "fixture-shop.test"), "promoted site grant");
+  assert.ok(!JSON.stringify(await app.main("globalThis.browserAgentSubject.snapshot()")).includes(CANARY), "promoted snapshot excludes the password");
+  await app.call("close", { id: temp });
+
   const mine = await app.call<string>("create", { url: fixtures.url("login.fixture-shop.test", "/login") });
   await app.click("브라우저");
   await waitBrowser(() => page(mine, "Boolean(document.querySelector('input[type=password]'))"), "login page");
@@ -61,7 +103,6 @@ try {
   await page(mine, "document.querySelector('[name=password]').focus()");
   await app.main(`${tabOf(mine)}.view.webContents.insertText(${JSON.stringify(CANARY)})`);
   await app.main(`(()=>{const view=${tabOf(mine)}.view;for(const type of ['keyDown','char','keyUp'])view.webContents.sendInputEvent({type,keyCode:'Enter'})})()`);
-  const band = "document.querySelector('[data-test-class=browser-save-signin]')";
   await waitBrowser(() => app.page.expression(`Boolean(${band})`), "save sign-in band");
   const text = await app.page.expression<string>(`${band}.innerText`);
   assert.ok(text.includes("owner@fixture.test"));
@@ -106,18 +147,6 @@ try {
   await app.main(`(()=>{const view=${tabOf(mine)}.view;for(const type of ['keyDown','char','keyUp'])view.webContents.sendInputEvent({type,keyCode:'Enter'})})()`);
   await waitBrowser(() => page(mine, "location.pathname==='/mfa'"), "filled sign-in accepted");
 
-  const username = "owner@fixture.test";
-  const enter = "for(const type of ['keyDown','char','keyUp'])contents.sendInputEvent({type,keyCode:'Enter'})";
-  async function signIn(tab: string, fieldSteps: [string, string][], framed = false) {
-    const contents = `${tabOf(tab)}.view.webContents`;
-    await painted(contents);
-    await app.main(`${contents}.focus()`);
-    for (const [field, value] of fieldSteps) {
-      await app.main(`${contents}${framed ? ".mainFrame.frames[0]" : ""}.executeJavaScript(${JSON.stringify(`document.querySelector('[name=${field}]').focus()`)})`);
-      await app.main(`${contents}.insertText(${JSON.stringify(value)})`);
-    }
-    await app.main(`(()=>{const contents=${contents};${enter}})()`);
-  }
   async function saveBand() {
     await waitBrowser(() => app.page.expression(`Boolean(${band})`), "save sign-in band");
     assert.ok(await app.page.expression(`${band}.innerText.includes(${JSON.stringify(username)})`));
