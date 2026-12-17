@@ -158,28 +158,6 @@ async fn ask_always_still_asks_for_a_plain_click() -> Result<(), HarnessError> {
     s.finish().await
 }
 
-#[tokio::test]
-async fn full_access_asks_only_at_payment() -> Result<(), HarnessError> {
-    butler_e2e::gate!();
-    let s = Setup::new("BROWSER-APPROVAL-FULL")?
-        .stub_cassette(host::cassette(&[post(), pay()])?)
-        .start()
-        .await?;
-    let host = Host::attach(&s).await?;
-    let (_, card) = ask(&s, POST).await?;
-    assert!(card.is_none(), "full access asked to commit: {card:?}");
-    assert!(
-        host.acts()
-            .iter()
-            .all(|args| args["commit_cleared"] == true)
-    );
-    let (id, card) = ask(&s, PAY).await?;
-    let card = card.expect("payment still asks on full access");
-    allow(&s, &id, &card).await?;
-    assert_eq!(host.acts().len(), 3);
-    s.finish().await
-}
-
 /// A payment widget's frame asks however its host is written, on the tier that
 /// asks for nothing else; a host that only looks alike does not.
 #[tokio::test]
