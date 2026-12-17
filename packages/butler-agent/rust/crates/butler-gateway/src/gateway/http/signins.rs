@@ -122,8 +122,8 @@ fn same_site_frame(origin: &str, body: &Value) -> bool {
 }
 
 async fn offer(state: &Arc<HttpState>, mut body: Value) -> Result<Value, HttpError> {
-    let origin = body["origin"].as_str().unwrap_or("");
-    let Some((_, site)) = login_origin(origin) else {
+    let origin = body["origin"].as_str().unwrap_or("").to_owned();
+    let Some((_, site)) = login_origin(&origin) else {
         return Ok(json!({"offer": false}));
     };
     let password = match body.get_mut("password") {
@@ -135,10 +135,9 @@ async fn offer(state: &Arc<HttpState>, mut body: Value) -> Result<Value, HttpErr
         return Ok(json!({"offer": false, "site": site}));
     };
     let username = body["username"].as_str().unwrap_or("");
-    let origin = body["origin"].as_str().unwrap_or("");
     if username.is_empty()
         || username.chars().count() > 256
-        || !same_site_frame(origin, &body)
+        || !same_site_frame(&origin, &body)
         || !signin_secrets::available(state).await
     {
         return Ok(json!({"offer": false, "site": site}));

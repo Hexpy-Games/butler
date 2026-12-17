@@ -7,7 +7,7 @@ export function promotable(tab, holder) {
 
 export async function promoteSignedIn(browser, tab) {
   const sites = [...tab.signinSites];
-  tab.signinSites = null;
+  tab.signinSites = null; tab.promoting = true;
   try {
     const here = (await browser.signInOfferWanted({ origin: tab.url }))?.site;
     if (typeof here === "string") sites.push(here);
@@ -27,7 +27,7 @@ export async function promoteSignedIn(browser, tab) {
     for (const [url, name] of moved) await from.cookies.remove(url, name).catch(() => {});
   } catch {
     // Hand-back still proceeds. Keep any cookies already copied and the current profile.
-  }
+  } finally { tab.promoting = false; }
 }
 
 export function dropTemporaryPartition(browser, partition, profileSession) {

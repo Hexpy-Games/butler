@@ -32,7 +32,7 @@ const MIN_PAGE_WIDTH = 1024;
 const MAX_PAGE_WIDTH = 1600;
 
 export function controlTab(browser, tab, holder, sticky = false) {
-  if (!tab || tab.owner === "mine") return;
+  if (!tab || tab.owner === "mine" || tab.promoting) return;
   if (promotable(tab, holder)) { void promoteSignedIn(browser, tab).finally(() => controlTab(browser, tab, holder, sticky)); return; }
   // A pop-up the user took somewhere Butler may not go closes instead of returning.
   if (holder === "agent" && tab.opener && tab.holder === "user" && tab.url && !agentPopupAllowed(tab.policy ?? {}, tab.popupParentUrl, tab.url)) { browser.close(tab.id); return; }
