@@ -1983,8 +1983,6 @@ export interface AuthorityApprovalCard {
   sourceSessionId?: string;
 }
 
-export type ApprovalRisk = "low" | "medium" | "high";
-
 /**
  * The narrowed `approval` of a pending authority request. `actionKind` and
  * target kinds stay open strings: kinds this App does not know fall back to a
@@ -2014,8 +2012,6 @@ export interface ApprovalSummary {
   examples: string[];
   /** Explicit safety-cap flags, one per example; absent means complete. */
   examplesTruncated?: boolean[];
-  /** As the agent classified it; the App never classifies. */
-  risk?: ApprovalRisk;
 }
 
 /** One thing a request touches. Never an absolute path. */

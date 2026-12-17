@@ -1,7 +1,7 @@
 //! What a pending authority request would do, as structured data (#235):
-//! the kind of action, its targets, how many, a few examples and a risk
-//! level. The App composes the sentence in the user's language. Legacy
-//! summaries use workspace labels; the local decision projection also carries
+//! the kind of action, its targets, how many, and a few examples.
+//! The App composes the sentence in the user's language. Legacy summaries
+//! use workspace labels; the local decision projection also carries
 //! exact operation paths, without tool contents or credentials.
 
 mod operation;
@@ -43,9 +43,6 @@ pub struct AuthorityApproval {
     /// One flag per example; old stored approvals default to no flags.
     #[serde(default, skip_serializing_if = "no_truncation")]
     pub examples_truncated: Vec<bool>,
-    /// None for commands: their risk is not read from the command text.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub risk: Option<ApprovalRisk>,
     /// Declared observation intent; OS isolation is unavailable.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub command_access: Option<String>,
@@ -110,15 +107,6 @@ pub enum ApprovalTargetKind {
     Other,
 }
 
-/// How careful the user should be.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum ApprovalRisk {
-    Low,
-    Medium,
-    High,
-}
-
 /// The request's facts the summary reads.
 #[derive(Clone, Copy)]
 pub(super) struct ApprovalFacts<'a> {
@@ -137,7 +125,6 @@ pub(super) fn summarize(facts: ApprovalFacts<'_>) -> AuthorityApproval {
             ApprovalActionKind::WebRequest,
             ApprovalTargetKind::Other,
             facts.target,
-            ApprovalRisk::Medium,
         ),
         "generate_image" | "edit_image" => single(
             if facts.capability == "generate_image" {
@@ -147,48 +134,36 @@ pub(super) fn summarize(facts: ApprovalFacts<'_>) -> AuthorityApproval {
             },
             ApprovalTargetKind::Other,
             facts.target,
-            ApprovalRisk::High,
         ),
         "call_mcp_tool" => mcp(facts),
         "start_topic_conversation" => single(
             ApprovalActionKind::StartConversation,
             ApprovalTargetKind::Other,
             facts.target,
-            ApprovalRisk::Low,
         ),
         "request_service_restart" => single(
             ApprovalActionKind::RestartService,
             ApprovalTargetKind::Service,
             "butler",
-            ApprovalRisk::Medium,
         ),
         "bind_session_git_worktree" => single(
             ApprovalActionKind::CreateWorktree,
             ApprovalTargetKind::Folder,
             &workspace_label(facts.workspace),
-            ApprovalRisk::Low,
         ),
-        "propose_permission_rule" | "browser_open" | "browser_read" => single(
+        "propose_permission_rule"
+        | "browser_open"
+        | "browser_read"
+        | "browser_act"
+        | "browser_close" => single(
             ApprovalActionKind::Other,
             ApprovalTargetKind::Other,
             facts.target,
-            ApprovalRisk::Medium,
         ),
         "switch_folder" => single(
             ApprovalActionKind::SwitchFolder,
             ApprovalTargetKind::Outside,
             facts.target.strip_prefix("folder:").unwrap_or(facts.target),
-            ApprovalRisk::Medium,
-        ),
-        "browser_act" | "browser_close" => single(
-            ApprovalActionKind::Other,
-            ApprovalTargetKind::Other,
-            facts.target,
-            if facts.input["always_confirm"] == true {
-                ApprovalRisk::High
-            } else {
-                ApprovalRisk::Medium
-            },
         ),
         capability => tool::by_tool(facts, ToolName::parse(capability)),
     }
@@ -199,7 +174,6 @@ fn mcp(facts: ApprovalFacts<'_>) -> AuthorityApproval {
         ApprovalActionKind::UseConnector,
         ApprovalTargetKind::Connector,
         facts.target.strip_prefix("mcp:").unwrap_or(facts.target),
-        ApprovalRisk::High,
     );
     if let Some(arguments) = facts
         .input
@@ -242,9 +216,6 @@ fn file_edits(facts: ApprovalFacts<'_>) -> AuthorityApproval {
             }
         }
     }
-    let outside = files
-        .iter()
-        .any(|file| file.kind == ApprovalTargetKind::Outside);
     let count = saturating_count(files.len());
     let (examples, examples_truncated) = files
         .iter()
@@ -262,11 +233,6 @@ fn file_edits(facts: ApprovalFacts<'_>) -> AuthorityApproval {
         count,
         examples,
         examples_truncated,
-        risk: Some(if outside {
-            ApprovalRisk::High
-        } else {
-            ApprovalRisk::Medium
-        }),
     }
 }
 
@@ -297,7 +263,6 @@ fn file_reads(facts: ApprovalFacts<'_>) -> AuthorityApproval {
         count: saturating_count(paths.len()),
         examples_truncated: vec![false; paths.len()],
         examples: paths,
-        risk: Some(ApprovalRisk::Low),
         schedule: None,
         command_access: None,
     }
@@ -341,7 +306,6 @@ fn command(facts: ApprovalFacts<'_>, kind: ApprovalActionKind) -> AuthorityAppro
         count: 1,
         examples,
         examples_truncated,
-        risk: None,
     }
 }
 
@@ -361,7 +325,6 @@ fn single(
     action_kind: ApprovalActionKind,
     kind: ApprovalTargetKind,
     path: &str,
-    risk: ApprovalRisk,
 ) -> AuthorityApproval {
     AuthorityApproval {
         operation: None,
@@ -375,7 +338,6 @@ fn single(
         count: 1,
         examples: Vec::new(),
         examples_truncated: Vec::new(),
-        risk: Some(risk),
     }
 }
 

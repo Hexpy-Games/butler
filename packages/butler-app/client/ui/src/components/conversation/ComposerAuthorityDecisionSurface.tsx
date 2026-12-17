@@ -2,10 +2,9 @@ import { useAppLocale } from "@/app/copy.ts";
 import { appCopy } from "@/app/copy.ts";
 import type { ApprovalActionKind } from "@/app/approvalRequest.ts";
 import { visibleCode, visibleText } from "@/app/visibleText.ts";
-import type { ApprovalRisk } from "@/app/types.ts";
 import {
   ImageIcon, Pencil, Button, ButtonContainer, Clock3, ComposerDecisionPanel, Folder, GitBranch, Globe2, ListChecks, McpServer,
-  MessageSquarePlus, RefreshCcw, ShieldCheck, SplitButton, Tag, Terminal, Typo, type TagTone,
+  MessageSquarePlus, RefreshCcw, ShieldCheck, SplitButton, Terminal, Typo,
 } from "@/butler-ds";
 import type { ComposerAuthorityDecision } from "./useComposerAuthorityDecision";
 import { ComposerBrowserHandoffSurface } from "./ComposerBrowserHandoffSurface";
@@ -16,7 +15,6 @@ const KIND_ICONS: Record<ApprovalActionKind, typeof ShieldCheck> = {
   manage_schedule: Clock3, update_project: ListChecks, start_conversation: MessageSquarePlus,
   restart_service: RefreshCcw, create_worktree: GitBranch, switch_folder: Folder, other: ShieldCheck,
 };
-const RISK_TONES: Record<ApprovalRisk, TagTone> = { low: "neutral", medium: "warning", high: "danger" };
 
 /**
  * Display only. Every line, the title included, is the exact action: never shortened, only made
@@ -52,9 +50,6 @@ export function ComposerAuthorityDecisionSurface({ decision, placement }: { plac
     onOpen={decision.onOpenSource}
     error={decision.error}
     aside={<>
-      {decision.risk ? <Tag tone={RISK_TONES[decision.risk] ?? "danger"} data-test-class="approval-risk">
-        {appCopy.interfaceTemplates.approvalRequest.risk[decision.risk]}
-      </Tag> : null}
       {decision.pendingCount > 1 ? <Typo.Caption>+{decision.pendingCount - 1}</Typo.Caption> : null}
     </>}
     data-test-class="composer-authority-decision"

@@ -12,7 +12,7 @@ use futures::stream::LocalBoxStream;
 pub(crate) use model::{
     ActivityItem, Approval, AuthorityCard, CardKind, ChatId, ChatPage, ChatRef, ChatSummary,
     ClientMessageId, ComposerContext, Decision, EventCursor, LiveEvent, LiveUpdate, Message,
-    MessageCursor, MessagePage, PageCursor, RequestRef, Risk, Role, SentTurn, SessionId, Space,
+    MessageCursor, MessagePage, PageCursor, RequestRef, Role, SentTurn, SessionId, Space,
     Timestamp, TurnId,
 };
 

@@ -10,31 +10,8 @@ use gpui::{
 use super::{Composer, ComposerEvent};
 use crate::ui::motion::{mix, spring_fast};
 use crate::ui::source::{AuthorityCard, CardKind, Decision};
-use crate::ui::theme::{Theme, hex, rgba, typo};
+use crate::ui::theme::{Theme, typo};
 use crate::ui::widgets::{hover_listener, icon, text, tooltip};
-
-fn risk_tag(t: &Theme, label: &'static str) -> impl IntoElement {
-    let (border, bg, fg) = if t.dark {
-        (
-            rgba(230, 176, 0, 0.32),
-            rgba(230, 176, 0, 0.12),
-            hex(0x00ff_c71a),
-        )
-    } else {
-        (hex(0x00ff_edb3), hex(0x00ff_f9e6), hex(0x008f_6500))
-    };
-    div()
-        .flex_none()
-        .h(px(22.))
-        .px(px(8.))
-        .flex()
-        .items_center()
-        .rounded_full()
-        .border_1()
-        .border_color(border)
-        .bg(bg)
-        .child(text(label, (12., 14.), FontWeight::NORMAL, fg))
-}
 
 /// The card's glyph and kind label.
 fn kind(card: &AuthorityCard, t: &Theme) -> (&'static str, SharedString) {
@@ -187,11 +164,6 @@ pub(super) fn panel(
     let t = c.theme.clone();
     let (glyph, label) = kind(card, &t);
     let (action, details) = lines(card);
-    let risk = card
-        .approval
-        .as_ref()
-        .and_then(|a| a.risk)
-        .map(|r| risk_tag(&t, t.strings.risk(r)));
     let subject = div()
         .flex()
         .items_start()
@@ -214,8 +186,7 @@ pub(super) fn panel(
                 .flex_col()
                 .child(text(label, typo::CAPTION, FontWeight::NORMAL, t.text3))
                 .child(crate::ui::exact_action::exact_action(action, &t, 1.)),
-        )
-        .children(risk);
+        );
     let mut more = div()
         .pl(px(34.))
         .pr(px(12.))

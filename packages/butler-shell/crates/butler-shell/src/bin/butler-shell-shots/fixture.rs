@@ -10,8 +10,8 @@ use crate::ui::source::model::{Access, Operation, ToolChip};
 use crate::ui::source::{
     ActivityItem, Approval, AuthorityCard, CardKind, ChatId, ChatPage, ChatRef, ChatSummary,
     ClientMessageId, ComposerContext, Decision, EventCursor, Fetch, LiveEvent, Message,
-    MessageCursor, MessagePage, PageCursor, RequestRef, Risk, Role, SentTurn, SessionId, Source,
-    Space, Timestamp, TurnId,
+    MessageCursor, MessagePage, PageCursor, RequestRef, Role, SentTurn, SessionId, Source, Space,
+    Timestamp, TurnId,
 };
 
 pub(super) const LONG: &str = "c-long";
@@ -179,7 +179,6 @@ fn command_card() -> AuthorityCard {
             count: 1,
             examples: vec![command.into()],
             examples_truncated: vec![false],
-            risk: Some(Risk::Medium),
         }),
     }
 }

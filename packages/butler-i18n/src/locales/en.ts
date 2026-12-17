@@ -937,7 +937,6 @@ export const enUsCopy: AppCopy = {
       commandFolder: folder => `Runs in: ${folder}`,
       generic: "Allow this action?",
       more: count => `+${count} more`,
-      risk: { low: "Low risk", medium: "Medium risk", high: "High risk" },
       covers: {
         editFiles: workspace => `File edits ${inWorkspace(workspace)}`,
         command: workspace => `This command ${inWorkspace(workspace)}`,

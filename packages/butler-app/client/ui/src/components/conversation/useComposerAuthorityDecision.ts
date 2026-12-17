@@ -22,7 +22,7 @@ export interface ComposerAuthorityDecision {
   media?: ComposerDecisionMedia;
   pathDetails?: string[];
   /** Command bodies come as `{ code }`, drawn in the panel's code frame. */
-  title: string; details: ComposerDecisionDetail[]; risk?: ApprovalRequestView["risk"]; actionKind: ApprovalRequestView["actionKind"];
+  title: string; details: ComposerDecisionDetail[]; actionKind: ApprovalRequestView["actionKind"];
   /** What "Always allow in this conversation" covers; the grant needs the legacy `scope`. */
   conversationScope?: string; scope: AuthorityApprovalCard["scope"]; pending: boolean; error?: string;
   composingMessage: boolean; pendingCount: number;
@@ -93,7 +93,7 @@ export function useComposerAuthorityDecision(): ComposerAuthorityDecision | unde
         await api(`/authority-requests/${encodeURIComponent(request.requestRef)}/hand-back?session_id=${encodeURIComponent(sessionId)}`, { method: "POST" });
         return useButlerStore.getState().refreshAuthorityApprovals(sessionId);
       }) } } : {}),
-    title: handoff?.title ?? view.title, details: handoff?.details ?? view.details, risk: view.risk, actionKind: view.actionKind,
+    title: handoff?.title ?? view.title, details: handoff?.details ?? view.details, actionKind: view.actionKind,
     pathDetails: view.pathDetails,
     conversationScope: view.conversationScope, scope: request.approval?.operation?.allow_conversation === false ? undefined : request.scope, pending: pending.has(key),
     error: failed === key ? appCopy.interfaceDetails.decisionFailed : undefined,

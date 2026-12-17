@@ -26,12 +26,12 @@ pub(in crate::btcc::authority) fn assert_approval_summaries() {
     let cases = [
         (
             summary("write_file", "notes.txt", &json!({"path": "notes.txt"})),
-            json!({"action_kind": "edit_files", "count": 1, "examples": ["notes.txt"], "risk": "medium",
+            json!({"action_kind": "edit_files", "count": 1, "examples": ["notes.txt"],
                 "targets": [{"kind": "folder", "path": "garden"}, {"kind": "file", "path": "notes.txt"}]}),
         ),
         (
             summary("edit_file", "batch", &edits),
-            json!({"action_kind": "edit_files", "count": 4, "examples": ["a.txt", "b.txt", "c.txt"], "risk": "high",
+            json!({"action_kind": "edit_files", "count": 4, "examples": ["a.txt", "b.txt", "c.txt"],
                 "targets": [{"kind": "folder", "path": "garden"}, {"kind": "file", "path": "a.txt"},
                             {"kind": "file", "path": "b.txt"}, {"kind": "file", "path": "c.txt"},
                             {"kind": "outside", "path": "/etc/passwd"}]}),
@@ -65,52 +65,52 @@ pub(in crate::btcc::authority) fn assert_approval_summaries() {
         ),
         (
             summary("call_mcp_tool", "mcp:e2e/e2e_echo", &json!({})),
-            json!({"action_kind": "use_connector", "count": 1, "examples": [], "risk": "high",
+            json!({"action_kind": "use_connector", "count": 1, "examples": [],
                 "targets": [{"kind": "connector", "path": "e2e/e2e_echo"}]}),
         ),
         (
             summary("delete_automation", "automation-1", &json!({})),
-            json!({"action_kind": "manage_schedule", "count": 1, "examples": [], "risk": "high",
+            json!({"action_kind": "manage_schedule", "count": 1, "examples": [],
                 "targets": [{"kind": "schedule", "path": "automation-1"}]}),
         ),
         (
             summary("project_ledger_attempt_start", "ledger:work", &json!({})),
-            json!({"action_kind": "update_project", "count": 1, "examples": [], "risk": "low",
+            json!({"action_kind": "update_project", "count": 1, "examples": [],
                 "targets": [{"kind": "project", "path": "ledger:work"}]}),
         ),
         (
             summary("request_service_restart", "service", &json!({})),
-            json!({"action_kind": "restart_service", "count": 1, "examples": [], "risk": "medium",
+            json!({"action_kind": "restart_service", "count": 1, "examples": [],
                 "targets": [{"kind": "service", "path": "butler"}]}),
         ),
         (
             summary("bind_session_git_worktree", "worktree", &json!({})),
-            json!({"action_kind": "create_worktree", "count": 1, "examples": [], "risk": "low",
+            json!({"action_kind": "create_worktree", "count": 1, "examples": [],
                 "targets": [{"kind": "folder", "path": "garden"}]}),
         ),
         (
             summary("web_read", "https://example.com", &json!({})),
-            json!({"action_kind": "web_request", "count": 1, "examples": [], "risk": "medium",
+            json!({"action_kind": "web_request", "count": 1, "examples": [],
                 "targets": [{"kind": "other", "path": "https://example.com"}]}),
         ),
         (
             summary("web_search", "query", &json!({})),
-            json!({"action_kind": "web_request", "count": 1, "examples": [], "risk": "medium",
+            json!({"action_kind": "web_request", "count": 1, "examples": [],
                 "targets": [{"kind": "other", "path": "query"}]}),
         ),
         (
             summary("browser_open", "https://example.com", &json!({})),
-            json!({"action_kind": "other", "count": 1, "examples": [], "risk": "medium",
+            json!({"action_kind": "other", "count": 1, "examples": [],
                 "targets": [{"kind": "other", "path": "https://example.com"}]}),
         ),
         (
             summary("browser_read", "https://example.com", &json!({})),
-            json!({"action_kind": "other", "count": 1, "examples": [], "risk": "medium",
+            json!({"action_kind": "other", "count": 1, "examples": [],
                 "targets": [{"kind": "other", "path": "https://example.com"}]}),
         ),
         (
             summary("something_new", "thing", &json!({})),
-            json!({"action_kind": "other", "count": 1, "examples": [], "risk": "high",
+            json!({"action_kind": "other", "count": 1, "examples": [],
                 "targets": [{"kind": "other", "path": "thing"}]}),
         ),
     ];
@@ -165,7 +165,6 @@ fn assert_path_and_example_bounds() {
     ] {
         assert_eq!(absolute_target(path, WORKSPACE), real);
         let actual = summary("write_file", path, &json!({"path": path}));
-        assert_eq!(actual["risk"], "high");
         assert_eq!(
             actual["targets"][1],
             json!({"kind": "outside", "path": absolute_target(path, WORKSPACE)})
@@ -209,7 +208,6 @@ fn assert_path_and_example_bounds() {
     assert_eq!(actual["count"], 26);
     assert_eq!(actual["targets"].as_array().unwrap().len(), 27);
     assert_eq!(actual["targets"][26]["kind"], "outside");
-    assert_eq!(actual["risk"], "high");
 }
 
 /// Pins the local decision facts without a tab id or credential in display targets.
