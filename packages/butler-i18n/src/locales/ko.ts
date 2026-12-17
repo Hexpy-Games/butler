@@ -935,7 +935,6 @@ export const koKrCopy: AppCopy = {
       commandFolder: folder => `실행 위치: ${folder}`,
       generic: "이 작업을 허용할까요?",
       more: count => `외 ${count}개`,
-      risk: { low: "위험 낮음", medium: "위험 보통", high: "위험 높음" },
       covers: {
         editFiles: workspace => `${workspaceName(workspace)}의 파일 수정`,
         command: workspace => `${workspaceName(workspace)}에서 이 명령 실행`,

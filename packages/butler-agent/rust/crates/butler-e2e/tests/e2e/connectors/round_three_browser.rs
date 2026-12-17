@@ -48,7 +48,7 @@ async fn browser(spec: Value, tainted: bool, unattended: bool) -> Result<(), Har
         } else {
             assert!(
                 cards.contains("Post")
-                    && cards.contains("https://account.example.test/")
+                    && !cards.contains("https://account.example.test/")
                     && cards.contains("Complete source notes"),
                 "{cards}"
             );

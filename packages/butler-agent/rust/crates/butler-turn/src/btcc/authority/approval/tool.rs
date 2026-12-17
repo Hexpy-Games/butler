@@ -2,20 +2,16 @@
 use super::*;
 
 pub(super) fn by_tool(facts: ApprovalFacts<'_>, tool: Option<ToolName>) -> AuthorityApproval {
-    let (kind, target, risk) = match tool {
+    let (kind, target) = match tool {
         Some(ToolName::WriteFile | ToolName::EditFile) => return file_edits(facts),
         Some(ToolName::ReadFile | ToolName::ListFiles | ToolName::GrepFiles) => {
             return file_reads(facts);
         }
-        Some(ToolName::DeleteAutomation) => (
+        Some(
+            ToolName::DeleteAutomation | ToolName::CreateAutomation | ToolName::RunDueAutomations,
+        ) => (
             ApprovalActionKind::ManageSchedule,
             ApprovalTargetKind::Schedule,
-            ApprovalRisk::High,
-        ),
-        Some(ToolName::CreateAutomation | ToolName::RunDueAutomations) => (
-            ApprovalActionKind::ManageSchedule,
-            ApprovalTargetKind::Schedule,
-            ApprovalRisk::Medium,
         ),
         Some(
             ToolName::ProjectLedgerCreate
@@ -31,13 +27,8 @@ pub(super) fn by_tool(facts: ApprovalFacts<'_>, tool: Option<ToolName>) -> Autho
         ) => (
             ApprovalActionKind::UpdateProject,
             ApprovalTargetKind::Project,
-            ApprovalRisk::Low,
         ),
-        _ => (
-            ApprovalActionKind::Other,
-            ApprovalTargetKind::Other,
-            ApprovalRisk::High,
-        ),
+        _ => (ApprovalActionKind::Other, ApprovalTargetKind::Other),
     };
-    single(kind, target, facts.target, risk)
+    single(kind, target, facts.target)
 }

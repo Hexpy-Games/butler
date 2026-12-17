@@ -35,7 +35,7 @@ const grant: GrantRecord = { grant_ref: "grant-1", session_id: "butler-client", 
 
 function sessionView(): SessionView {
   const approval = { operation: { tool: "edit_file", access: "change", targets: [path] }, action_kind: "edit_files",
-    targets: [{ kind: "folder", path: "garden" }, { kind: "outside", path }], count: 1, examples: [path], risk: "high" };
+    targets: [{ kind: "folder", path: "garden" }, { kind: "outside", path }], count: 1, examples: [path] };
   const turn = { ...HARNESS_SS03_OBSERVER_VIEW.latest_turn!, id: "review-turn", turn_id: "review-turn", state: "waiting_for_form" };
   return { ...structuredClone(HARNESS_SS03_OBSERVER_VIEW), session_id: "butler-client", kind: "chat", relation: undefined,
     status: "active", active_turn: turn, latest_turn: turn, workers: [], steward_children: [],

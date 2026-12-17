@@ -2,7 +2,6 @@ import { getAppCopy, type AppCopy, type AppLocale } from "../../../butler-i18n/s
 import type { AnsweredUserQuestions, ConversationMessage, ApprovalSummaryWire, PendingUserQuestions, SessionView, UserQuestion, UserQuestionAnswer } from "../../../butler-protocol/src/index.ts";
 
 type AccessMode = NonNullable<NonNullable<ApprovalSummaryWire["schedule"]>["access_mode"]>;
-type ApprovalRisk = NonNullable<ApprovalSummaryWire["risk"]>;
 type ApprovalTarget = ApprovalSummaryWire["targets"][number];
 type PermissionRuleOperation = NonNullable<NonNullable<ApprovalSummaryWire["operation"]>["permission_rule"]>;
 type FolderAccess = Extract<PermissionRuleOperation, { kind: "folder_access" }>["access"];
@@ -13,7 +12,7 @@ interface ApprovalSummary {
     browserSignin?: boolean; browserPayment?: boolean; time?: string; runAt?: string; startAt?: string;
     intervalSeconds?: number; accessMode?: AccessMode };
   actionKind: string; targets: ApprovalTarget[]; count: number; examples: string[];
-  examplesTruncated?: boolean[]; risk?: ApprovalRisk;
+  examplesTruncated?: boolean[];
 }
 export interface AuthorityApprovalCard {
   requestRef: string; category: "command" | "reviewed_effect"; reason: string; executable: string; commandCount: number;
@@ -40,7 +39,6 @@ export interface ApprovalRequestView {
   title: string;
   details: ApprovalDetail[];
   pathDetails?: string[];
-  risk?: ApprovalRisk;
   conversationScope?: string;
   ruleText?: string;
   actionKind: ApprovalActionKind;
@@ -48,7 +46,6 @@ export interface ApprovalRequestView {
 
 const MAX_EXAMPLES = 3;
 const DETAIL_TARGET_KINDS: ReadonlySet<string> = new Set(["connector", "schedule", "other", "outside", "file"]);
-const RISKS: readonly string[] = ["low", "medium", "high"];
 
 const RULE_KEYS = ["read", "write", "command"] as const;
 
@@ -70,7 +67,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 
 export function normalizeApprovalSummary(value: unknown): ApprovalSummary | undefined {
   if (!isRecord(value)) return undefined;
-  const { action_kind: actionKind, count = 1, risk } = value;
+  const { action_kind: actionKind, count = 1 } = value;
   if (typeof actionKind !== "string" || !actionKind.trim()) return undefined;
   if (typeof count !== "number" || !Number.isSafeInteger(count) || count < 0) return undefined;
   const { targets, relative } = approvalTargetsFromTransport(value.targets);
@@ -91,7 +88,6 @@ export function normalizeApprovalSummary(value: unknown): ApprovalSummary | unde
     ...(schedule ? { schedule } : {}),
     ...(value.command_access === "read_only_unisolated" ? { commandAccess: value.command_access } : {}),
     ...(examplesTruncated.some(Boolean) ? { examplesTruncated } : {}),
-    ...(typeof risk === "string" && RISKS.includes(risk) ? { risk: risk as ApprovalRisk } : {}),
   };
 }
 
@@ -162,7 +158,6 @@ export function approvalRequestView(
     return {
       title: scope ? `${scope.title} · ${scope.description}` : card.reason,
       details: [],
-      risk: "high",
       actionKind: "other",
       ...(scope ? { conversationScope: scope.description } : {}),
     };
@@ -179,7 +174,7 @@ export function approvalRequestView(
          ...(Object.values(rule.access).includes("ask") ? [p.askEnds] : [])]
       : [rule.kind === "folder" ? p.folder : p.effect[rule.effect][rule.scope], folder];
     return {
-      title: p.title, risk: approval.risk ?? "medium", actionKind: "other",
+      title: p.title, actionKind: "other",
       details: [...(card.reason === "authority.taintReason" ? [copy.taintReason] : []), ...lines, rule.reason],
     };
   }
@@ -199,7 +194,6 @@ export function approvalRequestView(
       ...actionDetails(approval, actionKind, card, copy, appCopy, locale)],
     pathDetails: operation ? operationTargets(operation, copy) : [...(!COMMAND_KINDS.has(actionKind) ? approval.examples.filter(isAbsolutePath) : []),
       ...approval.targets.filter(target => target.kind === "outside").map(target => target.path)],
-    ...(approval.risk ? { risk: approval.risk } : {}),
     ruleText,
     conversationScope: ruleText ?? (approval.targets.some(target => target.kind === "outside") ? copy.covers.other : actionKind === "edit_files" ? copy.covers.editFiles(workspace)
       : COMMAND_KINDS.has(actionKind) ? copy.covers.command(workspace)
@@ -239,10 +233,10 @@ function operationTargets(operation: NonNullable<ApprovalSummary["operation"]>, 
 
 function operationDetails(operation: NonNullable<ApprovalSummary["operation"]>, copy: ApprovalRequestCopy): ApprovalDetail[] {
   return [...(operation.command ? [{ code: operation.command }] : []),
+    ...(operation.browser_steps ?? []).map(step => [copy.browserStep(step.action, step.role, step.name, step.frame), step.value_preview, ...step.addons].filter(Boolean).join(" · ")),
     ...operationTargets(operation, copy).map((target, index) => index === 0 && operation.browser_mode ? `${target} · ${copy.browserMode[operation.browser_mode]}` : target),
     ...(operation.tool === "browser_sign_in_wait" ? [copy.signInStep(operation.sign_in_step ?? "unknown_form")] : []),
-    ...(operation.tool === "browser_pay_wait" ? [copy.payStep(operation.wait_reason ?? "unknown_form")] : []),
-    ...(operation.browser_steps ?? []).map(step => [copy.browserStep(step.action, step.role, step.name, step.frame), step.value_preview, ...step.addons].filter(Boolean).join(" · "))];
+    ...(operation.tool === "browser_pay_wait" ? [copy.payStep(operation.wait_reason ?? "unknown_form")] : [])];
 }
 
 function sentence(kind: ApprovalActionKind, approval: ApprovalSummary, workspace: string | null, copy: ApprovalRequestCopy, appCopy: AppCopy): string {

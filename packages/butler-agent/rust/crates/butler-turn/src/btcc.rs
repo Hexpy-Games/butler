@@ -122,7 +122,7 @@ pub use agent_loop::{
     refresh_cli_search_path,
 };
 pub use authority::approval::{
-    ApprovalActionKind, ApprovalRisk, ApprovalTarget, ApprovalTargetKind, AuthorityApproval,
+    ApprovalActionKind, ApprovalTarget, ApprovalTargetKind, AuthorityApproval,
 };
 pub use authority::contracts::folder_offer::FolderOffer;
 pub use authority::contracts::{

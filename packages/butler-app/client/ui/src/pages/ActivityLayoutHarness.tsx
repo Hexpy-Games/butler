@@ -95,9 +95,9 @@ export function ActivityLayoutHarness() {
   const inputState = params.get("handoff-input");
   const approvalFixture = (window as Window & { butlerApprovalFixture?: unknown }).butlerApprovalFixture;
   const approval = normalizeApprovalSummary(approvalFixture ?? (inputState ? {
-    action_kind: "other", count: 1, risk: "low", targets: [],
+    action_kind: "other", count: 1, targets: [],
     operation: { tool: "browser_sign_in_wait", access: "read_only", targets: ["login.example.com"] },
-  } : { action_kind: "other", count: 1, risk: "low",
+  } : { action_kind: "other", count: 1,
     targets: [{ kind: "folder", path: "C:\\Users\\test\\Downloads" }], examples: ["C:\\Users\\test\\Downloads"],
     operation: { tool: "list_files", access: "read_only", targets: ["C:\\Users\\test\\Downloads"] } }));
   const decision = approvalRequestView({ approval, reason: (window as Window & { butlerApprovalReason?: string }).butlerApprovalReason ?? "", scope: undefined }, appCopy.interfaceTemplates.approvalRequest, appCopy.guided.tools);

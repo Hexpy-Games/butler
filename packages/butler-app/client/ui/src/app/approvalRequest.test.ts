@@ -18,10 +18,10 @@ type TransportTarget = { kind: string; path: string };
 
 /** A request's `approval` as #277 sends it, narrowed the way the store does. */
 function summary(actionKind: string, fields: { targets?: TransportTarget[]; count?: number; examples?: string[];
-  risk?: string; examples_truncated?: boolean[] } = {}): ApprovalSummary {
+  examples_truncated?: boolean[] } = {}): ApprovalSummary {
   const { targets = [], count = 1, examples = [], ...rest } = fields;
   return normalizeApprovalSummary({ action_kind: actionKind, targets, count, examples,
-    ...rest, risk: "risk" in fields ? rest.risk : "medium" })!;
+    ...rest })!;
 }
 
 /** #277's folder target: its path is the folder label (`garden`, `garden/app`). */
@@ -37,20 +37,20 @@ test("each action kind reads as one question in English and Korean", () => {
       "Run a command in 'garden/app'?", "'garden/app'에서 명령을 실행할까요?"],
     [summary("network_command", { targets: [folder("garden")], examples: ["curl https://example.com"] }),
       "Run a command that uses the internet in 'garden'?", "'garden'에서 인터넷을 쓰는 명령을 실행할까요?"],
-    [summary("use_connector", { targets: [{ kind: "connector", path: "github/create_issue" }], risk: "high" }),
+    [summary("use_connector", { targets: [{ kind: "connector", path: "github/create_issue" }] }),
       "Use create_issue from github?", "github의 create_issue 도구를 사용할까요?"],
     [summary("manage_schedule", { targets: [{ kind: "schedule", path: "automation:create:daily-news" }] }),
       "Create a schedule?", "예약 작업을 만들까요?"],
-    [summary("manage_schedule", { targets: [{ kind: "schedule", path: "automation:delete:daily-news" }], risk: "high" }),
+    [summary("manage_schedule", { targets: [{ kind: "schedule", path: "automation:delete:daily-news" }] }),
       "Delete a schedule?", "예약 작업을 삭제할까요?"],
     [summary("manage_schedule", { targets: [{ kind: "schedule", path: "automation:due:now" }] }),
       "Run due schedules?", "예정된 예약 작업을 실행할까요?"],
     [summary("manage_schedule", { targets: [{ kind: "schedule", path: "automation-1" }] }), "Change a schedule?", "예약 작업을 변경할까요?"],
-    [summary("update_project", { targets: [{ kind: "project", path: "ledger:work" }], risk: "low" }),
+    [summary("update_project", { targets: [{ kind: "project", path: "ledger:work" }] }),
       "Update the project records?", "프로젝트 기록을 업데이트할까요?"],
-    [summary("start_conversation", { risk: "low" }), "Start a new conversation?", "새 대화를 시작할까요?"],
+    [summary("start_conversation"), "Start a new conversation?", "새 대화를 시작할까요?"],
     [summary("restart_service", { targets: [{ kind: "service", path: "butler" }] }), "Restart Butler?", "버틀러를 다시 시작할까요?"],
-    [summary("create_worktree", { targets: [folder("garden")], risk: "low" }),
+    [summary("create_worktree", { targets: [folder("garden")] }),
       "Create a worktree for this conversation?", "이 대화용 워크트리를 만들까요?"],
     [summary("other", { targets: [{ kind: "other", path: "thing" }] }), "Allow this action?", "이 작업을 허용할까요?"],
   ];
@@ -124,22 +124,6 @@ test("paths and command lines are shown in full; only an explicit gateway cut is
     expect(approvalRequestView(card(summary("run_command", { examples: [text], examples_truncated: [true] })), en).details)
       .toEqual([{ code: `${text}…` }]);
   }
-});
-
-// test-category: pure-logic
-test("the badge shows the risk the agent sent: the App never classifies commands itself", () => {
-  // Fixture-driven: the same command line with each risk the agent may send.
-  for (const risk of ["low", "medium", "high"] as const) {
-    const push = summary("run_command", { targets: [folder("garden")], examples: ["git push origin main"], risk });
-    expect(approvalRequestView(card(push), en).risk).toBe(risk);
-  }
-  // A command card without a risk has no badge.
-  expect(approvalRequestView(card(summary("run_command", { risk: undefined })), en).risk).toBeUndefined();
-  expect(approvalRequestView(card(summary("run_command", { risk: "severe" })), en).risk).toBeUndefined();
-  expect(en.risk).toEqual({ low: "Low risk", medium: "Medium risk", high: "High risk" });
-  expect(ko.risk).toEqual({ low: "위험 낮음", medium: "위험 보통", high: "위험 높음" });
-  expect(normalizeApprovalSummary({ action_kind: "run_command", targets: [], count: 1, examples: [], risk: "severe" })?.risk)
-    .toBeUndefined();
 });
 
 // test-category: security
@@ -222,12 +206,11 @@ test("outside paths stay absolute and inside paths remain project-relative", () 
     expect(paths.targets[0].label).toBe(root);
   }
   for (const kind of ["edit_files", "run_command", "network_command"]) {
-    const outside = summary(kind, { targets: [folder("garden"), { kind: "outside", path: "hosts" }], risk: "high" });
+    const outside = summary(kind, { targets: [folder("garden"), { kind: "outside", path: "hosts" }] });
     for (const copy of [en, ko]) {
       const view = approvalRequestView(card(outside), copy);
       expect(view.title).toContain(copy === en ? "outside the project folder" : "작업 폴더 밖");
       expect(view.title).not.toContain("garden");
-      expect(view.risk).toBe("high");
       expect(view.conversationScope).toBe(copy.covers.other);
     }
   }
@@ -255,11 +238,11 @@ test("a request without examples shows what it acts on: its target, else the leg
 
 // test-category: pure-logic
 test("an unknown kind reads as the generic question; no approval falls back to the legacy scope, then the reason", () => {
-  const future = summary("delete_universe", { examples: ["x"], risk: "high" });
-  expect(approvalRequestView(card(future), en)).toMatchObject({ title: "Allow this action?", details: ["x"], risk: "high", actionKind: "other" });
+  const future = summary("delete_universe", { examples: ["x"] });
+  expect(approvalRequestView(card(future), en)).toMatchObject({ title: "Allow this action?", details: ["x"], actionKind: "other" });
   expect(approvalRequestView(card(future), ko).title).toBe("이 작업을 허용할까요?");
   const legacy = approvalRequestView(card(), en);
-  expect(legacy).toEqual({ title: "작업 폴더의 파일 편집 · garden 안의 파일 쓰기·수정", details: [], risk: "high",
+  expect(legacy).toEqual({ title: "작업 폴더의 파일 편집 · garden 안의 파일 쓰기·수정", details: [],
     actionKind: "other", conversationScope: "garden 안의 파일 쓰기·수정" });
   expect(approvalRequestView(card(undefined, { scope: undefined }), en).title).toBe("Reviewed operation");
 });
@@ -282,11 +265,11 @@ test("the transport approval is narrowed fail-soft: bad fields drop, a bad shape
     action_kind: "edit_files",
     targets: [{ kind: "folder", path: "garden" }, { kind: "file" }, "notes.md", { kind: "file", path: 7 },
       { kind: "file", path: "./notes.md" }],
-    count: 4, examples: ["notes.md", 7], risk: "medium", extra: true,
+    count: 4, examples: ["notes.md", 7], extra: true,
   })).toEqual({
     actionKind: "edit_files",
     targets: [{ kind: "folder", label: "garden", path: "" }, { kind: "file", path: "notes.md" }],
-    count: 4, examples: ["notes.md"], risk: "medium",
+    count: 4, examples: ["notes.md"],
   });
   for (const value of [undefined, null, "edit_files", [], { action_kind: "" }, { action_kind: "edit_files", count: -1 },
     { action_kind: "edit_files", count: 1.5 }]) {

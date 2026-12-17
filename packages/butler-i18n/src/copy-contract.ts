@@ -219,7 +219,6 @@ export interface ApprovalRequestCopy {
   generic: string;
   /** The line after the examples. */
   more: CountFormatter;
-  risk: { low: string; medium: string; high: string };
   /** What "Always allow in this conversation" covers. */
   covers: { editFiles: (workspace: string | null) => string; command: (workspace: string | null) => string; other: string };
 }
