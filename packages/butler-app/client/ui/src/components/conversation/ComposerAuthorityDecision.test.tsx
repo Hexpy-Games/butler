@@ -146,7 +146,7 @@ function decisionButtons(container: HTMLElement) {
 }
 
 // test-category: security
-test("a structured request reads as a plain question with its examples in full, a risk badge, Deny and Allow once", async () => {
+test("a structured request reads as a plain question with its examples in full, Deny and Allow once", async () => {
   const { container } = await renderDecision([renameCard]);
   expect(container.textContent).toContain("'Desktop'의 파일 24개를 수정할까요?");
   expect(container.textContent).not.toContain("작업 폴더의 파일 편집");

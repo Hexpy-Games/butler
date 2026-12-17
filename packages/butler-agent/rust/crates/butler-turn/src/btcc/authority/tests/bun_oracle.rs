@@ -62,7 +62,7 @@ fn input(value: &Value) -> AuthorityAdmissionInput {
 }
 
 /// Format pin: what each admission projects (identity, permission scope)
-/// matches the Bun oracle, and every approval summary and command risk is
+/// matches the Bun oracle, and every approval summary is
 /// as the App reads it.
 // test-category: pure-logic
 #[test]
