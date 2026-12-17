@@ -146,8 +146,7 @@ pub(super) async fn execute(
                 references["stopped_by"] = json!(reason.as_str());
             }
             let mut result = json!({
-                "ok":true, "root":listed.root, "files":files,
-                "empty_dirs":listed.empty_dirs,
+                "ok":true, "root":listed.root, "files":files, "empty_dirs":listed.empty_dirs,
                 "files_considered":listed.files_considered,
                 "dirs_visited":listed.dirs_visited, "io_errors":listed.io_errors,
                 "truncated":truncated,
