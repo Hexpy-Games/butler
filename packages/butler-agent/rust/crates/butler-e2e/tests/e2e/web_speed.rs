@@ -175,7 +175,8 @@ async fn build_probe(
         .map(std::path::PathBuf::from)
         .unwrap_or_else(|| butler_e2e::e2e::binary::workspace_root().join("target"));
     let log = std::fs::File::create(sandbox.logs.join("probe-build.log"))?;
-    let status = tokio::process::Command::new("cargo")
+    let mut command = std::process::Command::new("cargo");
+    command
         .current_dir(butler_e2e::e2e::binary::workspace_root())
         .args([
             "build",
@@ -189,7 +190,9 @@ async fn build_probe(
         .env("HOME", &sandbox.home)
         .env("BUTLER_DATA", &sandbox.data)
         .stdout(log.try_clone()?)
-        .stderr(log)
+        .stderr(log);
+    butler_e2e::e2e::binary::scrub_cargo_env(&mut command);
+    let status = tokio::process::Command::from(command)
         .kill_on_drop(true)
         .status()
         .await?;
