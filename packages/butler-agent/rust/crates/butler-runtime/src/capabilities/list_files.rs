@@ -14,7 +14,7 @@ use butler_turn::workspace::{
 pub(super) fn definition() -> Value {
     json!({
         "type":"function", "name":"list_files",
-        "description":"Discover regular files under an absolute or workspace-relative directory with deterministic bounded results. Use root and include_globs/exclude_globs to narrow discovery, then read a candidate with read_file.",
+        "description":"Discover regular files under an absolute or workspace-relative directory with deterministic bounded results; empty subdirectories are listed in empty_dirs. Use root and include_globs/exclude_globs to narrow discovery, then read a candidate with read_file.",
         "parameters":{"type":"object","additionalProperties":false,"properties":{
             "root":{"type":"string","description":"Absolute or workspace-relative directory to inspect. Defaults to the active workspace root."},
             "include_globs":{"type":"array","items":{"type":"string"},"description":"Optional workspace-relative file globs applied during traversal."},
@@ -147,6 +147,7 @@ pub(super) async fn execute(
             }
             let mut result = json!({
                 "ok":true, "root":listed.root, "files":files,
+                "empty_dirs":listed.empty_dirs,
                 "files_considered":listed.files_considered,
                 "dirs_visited":listed.dirs_visited, "io_errors":listed.io_errors,
                 "truncated":truncated,
