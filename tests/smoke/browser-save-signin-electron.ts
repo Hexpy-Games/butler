@@ -78,6 +78,7 @@ try {
   await waitBrowser(() => app.page.expression(`Boolean(${band})`), "temporary save sign-in band");
   assert.ok(await app.page.expression(`${band}.innerText.includes(${JSON.stringify(username)})`));
   assert.ok(!JSON.stringify(await app.main("globalThis.browserAgentSubject.snapshot()")).includes(CANARY), "temporary snapshot excludes the password");
+  await app.shot("temporary-band");
   await app.call("control", { id: temp, holder: "agent" });
   await waitBrowser(() => app.main(`${tabOf(temp)}.profile === "signed_in" && ${tabOf(temp)}.partition === "persist:butler-web" && ${tabOf(temp)}.holder === "agent"`), "temporary tab promoted and handed back");
   const cookies = await app.main<{ signedIn: boolean; temporary: boolean }>(`(async()=>{
@@ -89,11 +90,13 @@ try {
   })()`);
   assert.deepEqual(cookies, { signedIn: true, temporary: false });
   await waitBrowser(async () => (await agent("GET", "/security/signins")).body.data.sites.some((row: { site: string }) => row.site === "fixture-shop.test"), "promoted site grant");
+  await app.shot("temporary-promoted");
   assert.ok(!JSON.stringify(await app.main("globalThis.browserAgentSubject.snapshot()")).includes(CANARY), "promoted snapshot excludes the password");
   await app.call("close", { id: temp });
 
   const mine = await app.call<string>("create", { url: fixtures.url("login.fixture-shop.test", "/login") });
   await app.click("브라우저");
+  await app.call("activate", { id: mine });
   await waitBrowser(() => page(mine, "Boolean(document.querySelector('input[type=password]'))"), "login page");
   await painted(`${tabOf(mine)}.view.webContents`);
   // A user's click gives the page native focus; without it, synthetic keys can be dropped.
