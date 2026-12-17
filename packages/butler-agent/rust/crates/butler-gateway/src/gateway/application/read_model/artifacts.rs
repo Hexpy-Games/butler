@@ -1,7 +1,7 @@
 use rusqlite::Connection;
 use std::collections::HashSet;
 
-use super::super::storage::AppStorageError;
+use super::super::{library::document_id, storage::AppStorageError};
 use super::{MessageFileRef, MessageRow, file_ref_from_values, require_chat};
 use crate::gateway::{ArtifactKind, ArtifactOpenAction, SessionArtifactSummary};
 
@@ -113,6 +113,12 @@ fn artifact_summary(
     file: &MessageFileRef,
 ) -> SessionArtifactSummary {
     SessionArtifactSummary {
+        library_id: file
+            .deliverable
+            .then(|| match file.source_label.as_deref() {
+                Some(key) => document_id(chat_id, key),
+                None => document_id(chat_id, &format!("file:{}", file.file_id)),
+            }),
         sha256: Some(file.sha256.clone()),
         id: format!("artifact-{}", file.file_id),
         source_label: file.source_label.clone(),
@@ -170,6 +176,7 @@ pub(super) fn documents(
             rusqlite::params![chat, serde_json::json!(messages).to_string()],
             |r| {
                 Ok(SessionArtifactSummary {
+                    library_id: None,
                     sha256: None,
                     id: r.get(0)?,
                     title: r.get(1)?,

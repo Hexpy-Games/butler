@@ -319,7 +319,7 @@ pub(in crate::gateway::application) fn editable_document(
 }
 
 /// The 서랍 document card of one chat/source (its primary key).
-fn document_id(chat: &str, key: &str) -> String {
+pub(in crate::gateway::application) fn document_id(chat: &str, key: &str) -> String {
     use sha2::{Digest, Sha256};
     let digest = format!("{:x}", Sha256::digest(format!("{chat}\0{key}").as_bytes()));
     format!("document-{}", &digest[..32])
