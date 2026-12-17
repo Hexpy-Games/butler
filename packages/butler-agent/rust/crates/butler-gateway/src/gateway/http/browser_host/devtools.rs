@@ -24,7 +24,7 @@ fn refusal(result: &Value) -> Value {
 pub(super) fn finish(state: &HttpState, session: &str, result: &mut Value) {
     let events = result.get("events").cloned();
     if !result["url"].as_str().is_some_and(local_url) {
-        super::agent_calls::enforce_result_policy(state, session, DEVTOOLS_OP, result);
+        super::url_policy::enforce_result_policy(state, session, DEVTOOLS_OP, false, result);
     }
     *result = if result["status"] == "ok" {
         devtools_reply(result)
