@@ -9,6 +9,7 @@
 )]
 mod assets;
 mod backend;
+mod dev_server;
 mod devtools;
 mod downloads;
 mod guard;
@@ -260,6 +261,7 @@ async fn headless_browser_answers_the_app_protocol() -> Result<(), HarnessError>
     );
 
     dialogs_and_popups(&admin, &tab, &fourth).await?;
+    dev_server::opens_a_loopback_dev_server(&admin).await?;
     guard::guard_denials(&admin, &s, &tab, &url).await?;
     guard::idle_reap(&s).await?;
     s.finish().await

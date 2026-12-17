@@ -34,10 +34,9 @@ pub(super) async fn guard_denials(
     // Another conversation never reaches this tab.
     let foreign = call(admin, "other", "tab.observe", tab, json!({})).await?;
     assert_eq!(foreign["reason"], "not_your_tab", "{foreign}");
-    // file:, loopback and private destinations are refused before opening.
+    // file:, link-local and private LAN destinations are refused before opening.
     for denied in [
         "file:///etc/hosts",
-        "http://127.0.0.1:9/",
         "http://169.254.169.254/",
         "http://10.0.0.1/", // privacy-hygiene: allow-private-ip (LAN-denial fixture)
     ] {
