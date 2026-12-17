@@ -174,8 +174,12 @@ def missing_tools(paths, jobs):
 
 
 def use_build_config():
-    """CI's -j 8; BUTLER_PREMERGE_TARGET as CARGO_TARGET_DIR; inputs newer than a shared target's units."""
+    """CI's -j 8; the checkout's own target if built, else BUTLER_PREMERGE_TARGET; inputs newer than a shared target's units."""
     os.environ['CARGO_BUILD_JOBS'] = '8'  # rust-archive.yml: cargo build -j 8
+    own = Path(os.environ.get('CARGO_TARGET_DIR') or RUST / 'target')
+    if own.resolve().is_relative_to(ROOT.resolve()) and own.is_dir():
+        os.environ['CARGO_TARGET_DIR'] = str(own)
+        return
     if os.environ.get('BUTLER_PREMERGE_TARGET'):
         os.environ['CARGO_TARGET_DIR'] = os.environ['BUTLER_PREMERGE_TARGET']
     if not os.environ.get('CARGO_TARGET_DIR'):
