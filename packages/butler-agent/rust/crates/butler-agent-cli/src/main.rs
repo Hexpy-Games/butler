@@ -3,6 +3,15 @@
 use butler_platform::remote_ssh;
 
 fn main() -> std::process::ExitCode {
+    // Must stay first: the relaunch briefly holds inheritable std handles, so no other thread may spawn yet.
+    match butler_platform::package_host::relaunch_outside_package() {
+        Ok(Some(code)) => std::process::exit(code.cast_signed()),
+        Ok(None) => {}
+        Err(error) => {
+            eprintln!("package_relaunch_failed: {error}");
+            return std::process::ExitCode::FAILURE;
+        }
+    }
     if let Some(channel) = std::env::var_os(remote_ssh::ASKPASS_VARIABLE) {
         return butler_agent::ssh_askpass(channel);
     }

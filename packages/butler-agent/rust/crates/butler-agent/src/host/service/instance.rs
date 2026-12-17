@@ -368,7 +368,7 @@ fn starting_record(
     let executable = executable.canonical().map_err(|source| {
         crate::host::HostError::new("native_service_executable_unavailable").with_source(source)
     })?;
-    let pid = std::process::id();
+    let pid = butler_platform::package_host::host_pid();
     let process_start = process_start_identity(pid)?
         .ok_or_else(|| "native_service_process_identity_unavailable".to_owned())?;
     let observed_executable = process_executable(pid)?

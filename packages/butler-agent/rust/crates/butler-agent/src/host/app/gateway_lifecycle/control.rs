@@ -284,7 +284,11 @@ fn stop_service(
     context: &ControlContext,
 ) -> Result<Value, crate::host::HostError> {
     let announced = request.intent_id.as_deref() == Some(context.nonce.as_str())
-        && stop_announced_for(&context.data_root, std::process::id(), &context.nonce);
+        && stop_announced_for(
+            &context.data_root,
+            butler_platform::package_host::host_pid(),
+            &context.nonce,
+        );
     if !announced {
         return Err("service_stop_unannounced: no stop intent names this instance".into());
     }

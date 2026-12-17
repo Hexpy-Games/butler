@@ -140,6 +140,7 @@ import { createBrowserHost } from "./browser/host-channel.mjs";
 import { isSecuritySenderOrigin, readAppLocalAdmin, requestSecurityRoute } from "./app-security-admin.mjs";
 import { clearAppOwnedData, relaunchAfterFullReset, requestFullReset } from "./app-full-reset.mjs";
 import { readRecordedDataGeneration, reconcileAppDataGeneration } from "./app-data-generation.mjs";
+import { copyStoreUserData, storeUserDataPath } from "./app-store-user-data.mjs";
 import {
   APP_RENDERER_ORIGIN,
   APP_RENDERER_SCHEME,
@@ -370,6 +371,7 @@ autoUpdater.on("before-quit-for-update", () => {
 });
 app.commandLine.appendSwitch("disable-gpu-process-crash-limit");
 const explicitElectronUserDataDir = process.env.BUTLER_APP_ELECTRON_USER_DATA_DIR?.trim();
+let storeLegacyUserData = null;
 const bundledAgentSupervisor = createBundledAgentSupervisor({
   butlerData: butlerDataRoot,
   readOnly: legacyDataBlocked,
@@ -438,6 +440,9 @@ if (isMenuBarHelperProcess || isQuitMenuBarHelperSignalProcess) {
   );
 } else if (explicitElectronUserDataDir) {
   app.setPath("userData", explicitElectronUserDataDir);
+} else if (storeBuild && appWritableDataRoot) {
+  storeLegacyUserData = app.getPath("userData");
+  app.setPath("userData", storeUserDataPath(appWritableDataRoot));
 }
 const appSingleInstanceLock = isMenuBarHelperProcess || isQuitMenuBarHelperSignalProcess
   ? app.requestSingleInstanceLock()
@@ -445,6 +450,13 @@ const appSingleInstanceLock = isMenuBarHelperProcess || isQuitMenuBarHelperSigna
 appLogOwner = appSingleInstanceLock && !isMenuBarHelperProcess && !isQuitMainUiSignalProcess && !isQuitMenuBarHelperSignalProcess;
 if (appSingleInstanceLock) {
   recordAppStartupProgress("single_instance_acquired");
+  if (storeLegacyUserData && appWritableDataRoot && !isMenuBarHelperProcess && !isQuitMainUiSignalProcess && !isQuitMenuBarHelperSignalProcess) {
+    const result = copyStoreUserData(storeLegacyUserData, app.getPath("userData"));
+    if (result.status === "failed") {
+      app.setPath("userData", storeLegacyUserData);
+      console.warn(`Store profile migration failed: ${result.code}`);
+    }
+  }
 }
 if (isQuitMainUiSignalProcess || isQuitMenuBarHelperSignalProcess) {
   scheduleSignalProcessHardExit();

@@ -34,6 +34,7 @@ pub(super) const SIGNALS: bool = false;
 
 /// `DETACHED_PROCESS`: the child has no console.
 const DETACHED_PROCESS: u32 = 0x0000_0008;
+const CREATE_BREAKAWAY_FROM_JOB: u32 = 0x0100_0000;
 /// `CREATE_NEW_PROCESS_GROUP`: console control events of the caller's group
 /// do not reach the child.
 const CREATE_NEW_PROCESS_GROUP: u32 = 0x0000_0200;
@@ -178,7 +179,11 @@ pub(super) fn prepare_detached_spawn() -> io::Result<()> {
 }
 
 pub(super) fn detach(command: &mut Command) -> &mut Command {
-    command.creation_flags(DETACHED_PROCESS | CREATE_NEW_PROCESS_GROUP)
+    let mut flags = DETACHED_PROCESS | CREATE_NEW_PROCESS_GROUP;
+    if crate::package_host::is_package_copy() {
+        flags |= CREATE_BREAKAWAY_FROM_JOB;
+    }
+    command.creation_flags(flags)
 }
 
 pub(super) fn breakaway_denied(error: &io::Error) -> bool {
