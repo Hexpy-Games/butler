@@ -92,22 +92,24 @@ fn content_host(state: &HttpState, value: &str) -> bool {
                 })))
 }
 async fn dispatch(State(state): State<Arc<HttpState>>, request: Request<Body>) -> Response {
-    let result = if request
+    let (result, preview) = if request
         .extensions()
         .get::<super::listeners::TunnelPeer>()
         .is_none()
         && !content_host(&state, host(request.headers()).unwrap_or(""))
     {
-        Err(refused())
+        (Err(refused()), false)
     } else if request.uri().path().starts_with("/__o/") {
-        serve(&state, request).await
+        (serve(&state, request).await, false)
     } else if let Some(result) = referer::redirect(&state, &request) {
-        result
+        (result, false)
     } else {
-        preview::serve(state.clone(), request).await
+        (preview::serve(state.clone(), request).await, true)
     };
     let mut response = result.unwrap_or_else(|e| error_response(&e));
-    response.headers_mut().extend(headers::build(&state));
+    response
+        .headers_mut()
+        .extend(headers::build(&state, preview));
     if response
         .extensions_mut()
         .remove::<message_file::Preview>()

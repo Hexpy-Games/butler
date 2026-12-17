@@ -58,7 +58,7 @@ pub(super) fn validate(
     Ok(())
 }
 /// The conversation's explicit open of a local server: an `http` loopback URL
-/// with an explicit port other than Butler's own opens through the content
+/// on a port other than Butler's own opens through the content
 /// proxy, at the same path and query.
 fn mount_loopback(state: &HttpState, frame: &mut Value, session: &str) -> Result<(), HttpError> {
     let Some(url) = frame["args"]["url"]
@@ -75,7 +75,7 @@ fn mount_loopback(state: &HttpState, frame: &mut Value, session: &str) -> Result
     };
     let content = super::super::content::port(state);
     let Some(port) = url
-        .port()
+        .port_or_known_default()
         .filter(|port| Some(*port) != state.security.port() && Some(*port) != content)
     else {
         return Ok(());

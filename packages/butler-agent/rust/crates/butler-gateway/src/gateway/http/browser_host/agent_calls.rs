@@ -202,8 +202,12 @@ fn dispatch(
                 .check(&session, frame["tab"].as_str().unwrap_or(""), &op)
                 .map_err(|_| error(403, "not_your_tab"))?;
             let url = tab["url"].as_str();
+            let preview = state
+                .background_commands
+                .owned(&session, tab["preview"].as_str().unwrap_or(""));
             if url.is_some_and(|url| {
-                !permitted_url(state, &session, url) && !super::devtools::local_read(&op, url)
+                !super::url_policy::permitted_url(state, &session, url, preview)
+                    && !super::devtools::local_read(&op, url)
             }) {
                 return response(
                     count,
@@ -217,10 +221,7 @@ fn dispatch(
                 frame["args"]["policy"] =
                     butler_runtime::browser::navigation_policy(&origin, url.unwrap_or(""));
             }
-            if state
-                .background_commands
-                .owned(&session, tab["preview"].as_str().unwrap_or(""))
-            {
+            if preview {
                 frame["args"]["policy"]["preview"] = json!(true);
             }
         }
@@ -262,63 +263,6 @@ pub(super) fn response(count: usize, value: Value) -> Result<Response, HttpError
         StatusCode::OK,
         butler_runtime::browser::batch_receipts(count, value),
     )
-}
-pub(super) fn permitted_url(state: &HttpState, session: &str, raw: &str) -> bool {
-    butler_runtime::browser::public_url(raw).is_ok()
-        || url::Url::parse(raw).is_ok_and(|u| {
-            u.scheme() == "http"
-                && u.username().is_empty()
-                && u.password().is_none()
-                && u.host_str() == Some("127.0.0.1")
-                && super::super::content::port(state).is_some_and(|port| u.port() == Some(port))
-                && (u.path().starts_with("/__o/")
-                    || u.path().starts_with("/__p/")
-                    || state.background_commands.has_active(session))
-        })
-}
-pub(super) fn enforce_result_policy(
-    state: &HttpState,
-    session: &str,
-    op: &str,
-    result: &mut Value,
-) {
-    super::backend::full_recovery(state, session, result);
-    let denied = result
-        .get("url")
-        .and_then(Value::as_str)
-        .is_some_and(|url| !permitted_url(state, session, url))
-        || result
-            .get("frames")
-            .and_then(Value::as_array)
-            .is_some_and(|frames| {
-                frames.iter().any(|frame| {
-                    frame
-                        .as_str()
-                        .or_else(|| frame["url"].as_str())
-                        .is_none_or(|url| {
-                            butler_runtime::browser::fetched_document(url)
-                                && !permitted_url(state, session, url)
-                        })
-                })
-            });
-    if !denied {
-        return;
-    }
-    if let Some(tab) = result.get("tab").and_then(Value::as_str) {
-        if let Some(headless) = state.headless.clone()
-            && headless.tab(tab).is_some()
-        {
-            let (session, tab) = (session.to_owned(), tab.to_owned());
-            drop(tokio::spawn(async move {
-                headless.revoke(&session, &tab).await;
-            }));
-        } else if let Ok(hub) = state.browser.0.lock()
-            && let Some(host) = &hub.host
-        {
-            let _ = host.try_send(json!({"id":uuid::Uuid::new_v4().to_string(),"op":"use.revoked","session":session,"tab":tab,"args":{}}));
-        }
-    }
-    *result = json!({"status":if op == "tab.act" {"unknown"} else {"not_dispatched"},"reason":"navigation_denied"});
 }
 pub(super) async fn events(state: Arc<HttpState>, value: Value) -> Result<Response, HttpError> {
     let tabs = value["tabs"]
@@ -476,7 +420,13 @@ async fn finish_result(
         super::devtools::finish(state, session, result);
         return Ok(());
     }
-    enforce_result_policy(state, session, op, result);
+    super::url_policy::enforce_result_policy(
+        state,
+        session,
+        op,
+        sent["args"]["policy"]["preview"] == true,
+        result,
+    );
     if op == "tab.wait" {
         result["site"] = json!(super::hand_back::tab_site(state, &sent["tab"]));
     }

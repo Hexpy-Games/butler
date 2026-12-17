@@ -5,7 +5,8 @@
 //! task never switches browsers midway.
 use super::{
     HttpError, HttpState, Inner,
-    agent_calls::{enforce_result_policy, permitted_url, response},
+    agent_calls::response,
+    url_policy::{enforce_result_policy, permitted_url},
 };
 use axum::response::Response;
 use serde_json::{Value, json};
@@ -183,9 +184,12 @@ pub(super) async fn headless_call(
                 | "tab.act"
                 | "tab.dialog"
         ) {
+            let preview = state
+                .background_commands
+                .owned(session, tab["preview"].as_str().unwrap_or(""));
             if tab["url"]
                 .as_str()
-                .is_some_and(|url| !url.is_empty() && !permitted_url(&state, session, url))
+                .is_some_and(|url| !url.is_empty() && !permitted_url(&state, session, url, preview))
             {
                 return response(
                     count,
@@ -196,10 +200,7 @@ pub(super) async fn headless_call(
                 &origin,
                 tab["url"].as_str().unwrap_or(""),
             );
-            if state
-                .background_commands
-                .owned(session, tab["preview"].as_str().unwrap_or(""))
-            {
+            if preview {
                 frame["args"]["policy"]["preview"] = json!(true);
             }
         }
@@ -207,6 +208,7 @@ pub(super) async fn headless_call(
     let limit = deadline(op, &frame["args"]);
     frame["deadline_ms"] = json!(limit);
     frame["id"] = json!(uuid::Uuid::new_v4().to_string());
+    let preview = frame["args"]["policy"]["preview"] == true;
     let call = headless.execute(frame);
     let mut result = tokio::select! {
         () = state.shutdown.cancelled() => json!({"status":"unknown","reason":"browser_host_lost"}),
@@ -218,7 +220,7 @@ pub(super) async fn headless_call(
         super::devtools::finish(&state, session, &mut result);
         return response(count, result);
     }
-    enforce_result_policy(&state, session, op, &mut result);
+    enforce_result_policy(&state, session, op, preview, &mut result);
     background(&headless, &tab_id, &mut result);
     super::assets::finish(&state, session, op, &mut result).await?;
     super::shots::keep(&state, session, &mut result).await?;
