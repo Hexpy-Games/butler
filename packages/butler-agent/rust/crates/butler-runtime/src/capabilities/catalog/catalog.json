@@ -730,7 +730,7 @@
       "definition": {
         "type": "function",
         "name": "list_files",
-        "description": "Discover regular files under an absolute or workspace-relative directory with deterministic bounded results. Use root and include_globs/exclude_globs to narrow discovery, then read a candidate with read_file.",
+        "description": "Discover regular files under an absolute or workspace-relative directory with deterministic bounded results; empty subdirectories are listed in empty_dirs. Use root and include_globs/exclude_globs to narrow discovery, then read a candidate with read_file.",
         "parameters": {
           "type": "object",
           "additionalProperties": false,
@@ -12547,7 +12547,7 @@
     "list_files": {
       "type": "function",
       "name": "list_files",
-      "description": "Discover regular files under an absolute or workspace-relative directory with deterministic bounded results. Use root and include_globs/exclude_globs to narrow discovery, then read a candidate with read_file.",
+      "description": "Discover regular files under an absolute or workspace-relative directory with deterministic bounded results; empty subdirectories are listed in empty_dirs. Use root and include_globs/exclude_globs to narrow discovery, then read a candidate with read_file.",
       "parameters": {
         "type": "object",
         "additionalProperties": false,

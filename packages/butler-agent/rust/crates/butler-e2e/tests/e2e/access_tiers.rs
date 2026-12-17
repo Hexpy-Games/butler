@@ -7,6 +7,7 @@ mod auto;
 mod composer_mode;
 mod credential_stores;
 mod deny_fail_closed;
+mod empty_dirs;
 mod folder_grants;
 mod folder_rule_proposal;
 mod home_folder;

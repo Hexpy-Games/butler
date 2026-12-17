@@ -121,6 +121,8 @@ impl ListStop {
 pub struct WorkspaceListResult {
     pub root: String,
     pub files: Vec<WorkspaceListEntry>,
+    /// Subfolders the walk entered and found empty, in UTF-16 path order.
+    pub empty_dirs: Vec<String>,
     pub files_considered: usize,
     pub dirs_visited: usize,
     pub io_errors: usize,
@@ -182,6 +184,7 @@ pub(super) fn list_blocking(input: &WorkspaceListInput) -> std::io::Result<Works
         exclude,
         started,
         entries: Vec::new(),
+        empty_dirs: Vec::new(),
         files_considered: 0,
         dirs_visited: 0,
         io_errors: 0,
@@ -194,6 +197,8 @@ pub(super) fn list_blocking(input: &WorkspaceListInput) -> std::io::Result<Works
     timing.mark("walk_finished");
     walk.entries
         .sort_by(|left, right| utf16_cmp(&left.path, &right.path));
+    walk.empty_dirs
+        .sort_by(|left, right| utf16_cmp(left, right));
     let elapsed_ms = walk.elapsed();
     Ok(WorkspaceListOutcome::Listed(WorkspaceListResult {
         root: if displayed_root.is_empty() {
@@ -202,6 +207,7 @@ pub(super) fn list_blocking(input: &WorkspaceListInput) -> std::io::Result<Works
             displayed_root
         },
         files: walk.entries,
+        empty_dirs: walk.empty_dirs,
         files_considered: walk.files_considered,
         dirs_visited: walk.dirs_visited,
         io_errors: walk.io_errors,
@@ -220,6 +226,7 @@ struct Walk<'a> {
     exclude: Vec<WorkspaceGlob>,
     started: Instant,
     entries: Vec<WorkspaceListEntry>,
+    empty_dirs: Vec<String>,
     files_considered: usize,
     dirs_visited: usize,
     io_errors: usize,
@@ -290,6 +297,9 @@ impl Walk<'_> {
                 &right.file_name().to_string_lossy(),
             )
         });
+        if children.is_empty() && depth > 0 {
+            self.note_empty_dir(directory);
+        }
         for child in children {
             if self.stopped_by.is_some() {
                 break;
@@ -341,12 +351,34 @@ impl Walk<'_> {
         Ok(self.consider_file(&path, relative))
     }
 
+    fn before_cursor(&self, relative: &str) -> bool {
+        self.input.after_path.as_deref().is_some_and(|after| {
+            let order = utf16_cmp(relative, after);
+            order.is_lt() || (order.is_eq() && !self.input.include_after_path)
+        })
+    }
+
+    fn filtered_out(&self, relative: &str) -> bool {
+        self.exclude.iter().any(|glob| glob.matches(relative))
+            || (!self.include.is_empty() && !self.include.iter().any(|glob| glob.matches(relative)))
+    }
+
+    /// Lists an empty subfolder past the resume cursor when the globs select it.
+    fn note_empty_dir(&mut self, directory: &Path) {
+        let relative = directory
+            .strip_prefix(self.root)
+            .unwrap_or(directory)
+            .to_string_lossy()
+            .replace('\\', "/");
+        if self.before_cursor(&relative) || self.filtered_out(&relative) {
+            return;
+        }
+        self.empty_dirs.push(relative);
+    }
+
     /// Counts a file past the resume cursor and lists it when the globs select it.
     fn consider_file(&mut self, path: &Path, relative: String) -> Next {
-        if self.input.after_path.as_deref().is_some_and(|after| {
-            let order = utf16_cmp(&relative, after);
-            order.is_lt() || (order.is_eq() && !self.input.include_after_path)
-        }) {
+        if self.before_cursor(&relative) {
             return Next::Continue;
         }
         self.files_considered += 1;
@@ -356,10 +388,7 @@ impl Walk<'_> {
         }
         self.last_file_path = Some(relative.clone());
         self.last_path = Some(relative.clone());
-        if self.exclude.iter().any(|glob| glob.matches(&relative))
-            || (!self.include.is_empty()
-                && !self.include.iter().any(|glob| glob.matches(&relative)))
-        {
+        if self.filtered_out(&relative) {
             return Next::Continue;
         }
         let size = match std::fs::symlink_metadata(path) {
