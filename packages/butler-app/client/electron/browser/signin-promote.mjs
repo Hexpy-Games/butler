@@ -39,13 +39,17 @@ export function dropTemporaryPartition(browser, partition, profileSession) {
 
 async function reprofileTab(browser, tab) {
   const url = tab.url, old = tab.view, oldPartition = tab.partition, oldSession = tab.session;
+  // Tear the old view down as close() does: out of its window before its contents go, and
+  // its destroyed listeners must not close the tab itself.
+  tab.closing = true;
   browser.detach(tab);
-  tab.view = null; tab.wired = false; tab.session = null; tab.debuggerReady = null; tab.identityReady = null;
-  tab.profile = "signed_in"; tab.partition = "persist:butler-web"; tab.policy = {}; tab.epoch++; tab.observation = null;
   if (old && !old.webContents.isDestroyed()) await new Promise(resolve => {
     old.webContents.once("destroyed", resolve);
     old.webContents.close({ waitForBeforeUnload: false });
   });
+  tab.closing = false;
+  tab.view = null; tab.wired = false; tab.session = null; tab.debuggerReady = null; tab.identityReady = null;
+  tab.profile = "signed_in"; tab.partition = "persist:butler-web"; tab.policy = {}; tab.epoch++; tab.observation = null;
   dropTemporaryPartition(browser, oldPartition, oldSession);
   browser.materialize(tab);
   if (tab.agent) {
