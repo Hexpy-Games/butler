@@ -178,9 +178,6 @@ try {
       const cardText = await phone.locator('[data-test-class="composer-authority-decision"]').innerText();
       assert.ok(cardText.includes(language === "ko" ? "‘Confirm’ 버튼 클릭 · 127.0.0.1" : "Click the ‘Confirm’ button · 127.0.0.1"));
       assert.ok(!cardText.includes("click · button"));
-      const authority = await app.gateway.api<any>(`/authority-requests?session_id=${sessionId}`);
-      const risk = authority.requests[0].approval.risk;
-      assert.notEqual(risk,"high","plain click is outside always-confirm class");
       await phone.evaluate(()=>document.fonts.ready.then(()=>undefined));
       await phone.waitForFunction(()=>{
         const card=document.querySelector('[data-test-class="composer-authority-decision"]');

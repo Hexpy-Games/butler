@@ -148,7 +148,7 @@ export async function installInitiatedGateway(page: Page, language: "ko" | "en",
     await emit("message.created", { session_id: "general", message });
   }, async approval(scheduleType: "daily" | "weekdays" = "weekdays") {
     view = { ...session([]), authority_requests: [{ request_ref: "approval-1", category: "reviewed_effect", reason: "Create a schedule", executable: "create_automation", command_count: 1,
-      approval: { action_kind: "manage_schedule", targets: [{ kind: "schedule", path: "automation:create:daily-news" }], count: 1, examples: [], risk: "medium",
+      approval: { action_kind: "manage_schedule", targets: [{ kind: "schedule", path: "automation:create:daily-news" }], count: 1, examples: [],
         schedule: { title: "아침 소식", schedule_type: scheduleType, time: "07:50" } } }] };
     await emit("message.updated", { session_id: "general" });
   } };

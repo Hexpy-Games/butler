@@ -56,7 +56,7 @@ const cases: Case[] = [
 function sessionView(item: Case): SessionView {
   const approval = { operation: { tool: item.tool, access: item.command !== undefined || item.kind === "edit_files" ? "change" : "read_only", targets: item.opTargets,
     ...(item.command !== undefined ? { command: item.command } : {}), ...(item.kind === "web_request" ? { allow_conversation: false } : {}) },
-  action_kind: item.kind, targets: item.targets, count: 1, examples: item.examples, ...(item.capped ? { examples_truncated: [true] } : {}), risk: "high" };
+  action_kind: item.kind, targets: item.targets, count: 1, examples: item.examples, ...(item.capped ? { examples_truncated: [true] } : {}) };
   const turn = { ...HARNESS_SS03_OBSERVER_VIEW.latest_turn!, id: "review-turn", turn_id: "review-turn", state: "waiting_for_form" };
   return { ...structuredClone(HARNESS_SS03_OBSERVER_VIEW), session_id: "butler-client", kind: "chat", relation: undefined,
     status: "active", active_turn: turn, latest_turn: turn, workers: [], steward_children: [],

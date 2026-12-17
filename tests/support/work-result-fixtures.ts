@@ -19,7 +19,7 @@ export function approvalNeeded(child = false, label?: string): MessageRecord {
     initiated: { kind: "approval_needed", quiet: false, label, automation_id: "schedule-1", automation_title: "환율·미국 증시 정리", run_id: "run-42",
       ...(child ? { work_session_id: workSessionId } : {}),
       approval: { action_kind: "run_command", targets: [{ kind: "folder", path: "research" }], count: 1,
-        examples: [exactCommand], risk: "medium", operation: { tool: "exec_command", access: "change", targets: [], command: exactCommand } } } };
+        examples: [exactCommand], operation: { tool: "exec_command", access: "change", targets: [], command: exactCommand } } } };
 }
 export function commandApproval(): SessionView {
   return { ...session([]), authority_requests: [{ request_ref: "command-review", category: "reviewed_effect",
@@ -31,7 +31,7 @@ export function longPathApproval(): SessionView {
   return { ...session([]), authority_requests: [{ request_ref: "long-path-review", category: "reviewed_effect",
     reason: "Edit file", executable: "edit_files", command_count: 1,
     approval: { action_kind: "edit_files", targets: [{ kind: "folder", path: longEditPath, label: longEditPath }],
-      count: 1, examples: [], risk: "low", operation: { tool: "edit_files", access: "change", targets: [longEditPath] } } }] };
+      count: 1, examples: [], operation: { tool: "edit_files", access: "change", targets: [longEditPath] } } }] };
 }
 
 export function workFailed(en = false, retrying = false, chatId = "general", reasonCode = "hook_blocked"): MessageRecord {
