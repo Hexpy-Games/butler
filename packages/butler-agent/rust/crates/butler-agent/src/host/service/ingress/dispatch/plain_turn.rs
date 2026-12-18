@@ -2,6 +2,7 @@
 
 use std::path::Path;
 
+use butler_models::{mcp_client::McpClient, models::ModelConfiguration};
 use butler_turn::btcc::{Btcc, SubsessionService, TurnOutcome};
 use butler_turn::workspace::{SessionBindingStore, StoredSessionBinding};
 use tokio_util::sync::CancellationToken;
@@ -11,6 +12,7 @@ use super::super::{
     bind::{self, Envelope},
 };
 use super::errors;
+use crate::host::guided::vision::admit_child_images;
 
 /// Runs the turn, or returns `None` for a child turn with nothing left to
 /// continue, which settles without a Turn.
@@ -20,13 +22,25 @@ pub(super) async fn run(
     bindings: &SessionBindingStore,
     data_root: &Path,
     subsessions: &SubsessionService,
+    visual: (&ModelConfiguration, &McpClient),
 ) -> Result<Option<(StoredSessionBinding, TurnOutcome)>, IngressError> {
     if !admissible(envelope, subsessions).await? {
         return Ok(None);
     }
     #[cfg(feature = "e2e-fixtures")]
     butler_turn::btcc::pause_for_test("session_bind", bind::routed_turn_id(envelope)).await;
-    let request = bind::bind_and_request(envelope, bindings, data_root).await?;
+    let mut request = bind::bind_and_request(envelope, bindings, data_root).await?;
+    if let Some(context) = &envelope.native_steward_context {
+        let model_ref = context["modelRef"].as_str().ok_or_else(|| {
+            IngressError::new("child_image_admission_failed", "Missing child model reference")
+        })?;
+        Box::pin(admit_child_images(visual.0, visual.1, model_ref, &mut request.message))
+            .await
+            .map_err(|source| {
+                IngressError::new("child_image_admission_failed", "Child image admission failed")
+                    .with_source(source)
+            })?;
+    }
     let session_id = request.session_id.clone();
     let outcome = super::super::shutdown::run(btcc, request, shutdown)
         .await

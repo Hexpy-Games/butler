@@ -288,6 +288,7 @@ pub(super) struct ChildEnvelopeInput<'a> {
     pub model: &'a str,
     pub reasoning: &'a str,
     pub text: String,
+    pub attachments: Vec<crate::btcc::AttachmentRef>,
     pub now: &'a str,
     pub schedule_run: Option<crate::btcc::ScheduleRunContext>,
 }
@@ -303,6 +304,7 @@ pub(super) fn child_envelope(input: ChildEnvelopeInput<'_>) -> ChildEnvelope {
         model,
         reasoning,
         text,
+        attachments,
         now,
         schedule_run,
     } = input;
@@ -329,6 +331,7 @@ pub(super) fn child_envelope(input: ChildEnvelopeInput<'_>) -> ChildEnvelope {
             id: format!("{role}-message:{delegation}"),
             text,
             timestamp: now.into(),
+            attachments,
         },
         routing_hints: EnvelopeRouting {
             session_id: child.into(),

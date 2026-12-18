@@ -75,6 +75,9 @@ pub struct SubsessionPacket {
     pub objective: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub user_request: Option<String>,
+    /// The delegating turn's attachments, handed on as references.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub attachments: Vec<crate::btcc::AttachmentRef>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub superseded_by: Option<String>,
     /// Runtime-attached previous request and canonical result for a fresh follow-up.
@@ -145,7 +148,7 @@ pub struct DispatchMetadata {
 }
 
 /// An App inbound envelope that starts a child (or parent) subsession turn.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ChildEnvelope {
     pub event_id: String,
@@ -178,11 +181,13 @@ pub struct EnvelopeSender {
 }
 
 /// The message an envelope delivers.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct EnvelopeMessage {
     pub id: String,
     pub text: String,
     pub timestamp: String,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub attachments: Vec<crate::btcc::AttachmentRef>,
 }
 
 /// The session and turn an envelope routes to.
@@ -304,6 +309,7 @@ impl SubsessionPacket {
             execution_mode: PacketExecutionMode::Mutation,
             objective: objective.into(),
             user_request: None,
+            attachments: Vec::new(),
             superseded_by: None,
             prior_context: None,
             acceptance_criteria: Vec::new(),
@@ -350,6 +356,7 @@ impl DispatchIntent {
                     id: "message".into(),
                     text: "text".into(),
                     timestamp: "now".into(),
+                    attachments: Vec::new(),
                 },
                 routing_hints: EnvelopeRouting {
                     session_id: "child".into(),

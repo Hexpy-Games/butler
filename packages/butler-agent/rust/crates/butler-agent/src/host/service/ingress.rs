@@ -19,6 +19,7 @@ use tokio::{sync::Mutex, task::JoinSet};
 
 use crate::host::service::restart_handoff::RestartHandoff;
 use butler_gateway::gateway::{InboundQueue, InboundQueueError};
+use butler_models::{mcp_client::McpClient, models::ModelConfiguration};
 use butler_turn::btcc::{Btcc, PrincipalAuthority};
 use butler_turn::workspace::SessionBindingStore;
 
@@ -101,6 +102,8 @@ pub(crate) struct IngressDispatcher {
     subsessions: Arc<butler_turn::btcc::SubsessionService>,
     background_commands: Arc<butler_runtime::background_commands::BackgroundCommands>,
     restart_handoff: Arc<RestartHandoff>,
+    models: Arc<ModelConfiguration>,
+    mcp: Arc<McpClient>,
     lifecycle: Mutex<Lifecycle>,
     shutdown: tokio_util::sync::CancellationToken,
 }
@@ -120,6 +123,8 @@ impl IngressDispatcher {
         subsessions: Arc<butler_turn::btcc::SubsessionService>,
         background_commands: Arc<butler_runtime::background_commands::BackgroundCommands>,
         restart_handoff: Arc<RestartHandoff>,
+        models: Arc<ModelConfiguration>,
+        mcp: Arc<McpClient>,
     ) -> Self {
         Self {
             queue,
@@ -131,6 +136,8 @@ impl IngressDispatcher {
             subsessions,
             background_commands,
             restart_handoff,
+            models,
+            mcp,
             shutdown: tokio_util::sync::CancellationToken::new(),
             lifecycle: Mutex::new(Lifecycle {
                 completed: VecDeque::new(),
@@ -226,6 +233,8 @@ impl IngressDispatcher {
                 subsessions: self.subsessions.clone(),
                 background_commands: self.background_commands.clone(),
                 restart_handoff: self.restart_handoff.clone(),
+                models: self.models.clone(),
+                mcp: self.mcp.clone(),
             };
             use tracing::Instrument;
             let handle = state.tasks.spawn(

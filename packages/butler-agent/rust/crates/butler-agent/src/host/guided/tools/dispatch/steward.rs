@@ -26,6 +26,7 @@ pub(super) async fn execute(
                 anchor_message_id: invocation.turn.original_message_id.clone(),
                 request,
                 user_request: None,
+                attachments: Vec::new(),
                 previous_relation_id: call
                     .arguments
                     .get("previous_relation_id")

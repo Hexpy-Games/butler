@@ -95,6 +95,7 @@ impl GraphBuilder {
             .delegate_steward(
                 StewardDelegationRequest {
                     user_request: None,
+                    attachments: Vec::new(),
                     parent_session_id: parent.scope.session_id.clone(),
                     parent_turn_id: parent.scope.turn_id.clone(),
                     anchor_message_id: "anchor".into(),

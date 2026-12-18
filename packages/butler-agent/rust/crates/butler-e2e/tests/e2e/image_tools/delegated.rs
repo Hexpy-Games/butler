@@ -1,5 +1,5 @@
 use super::*;
-use butler_e2e::e2e::chatgpt_wire::functions;
+use butler_e2e::e2e::{chatgpt_wire::functions, media};
 use std::time::{Duration, Instant};
 
 const REQUEST: &str = "Make a picture of a kite";
@@ -126,6 +126,85 @@ async fn steward_makes_an_image_and_its_activity_carries_it() -> Result<(), Harn
             f.s.agent.logs()
         );
         tokio::time::sleep(Duration::from_millis(100)).await;
+    }
+    f.finish().await
+}
+
+#[tokio::test]
+async fn chat_image_reaches_the_steward() -> Result<(), HarnessError> {
+    butler_e2e::gate!();
+    const PROMPT: &str = "Save the recipe in this picture";
+    let f = Fixture::start(Access::FullAccess, "openai").await?;
+    f.script(
+        PROMPT,
+        vec![call(
+            "delegate",
+            "delegate_to_steward",
+            &json!({"request":PROMPT,"checks":["saved"],"safe_title":"Recipe"}),
+        )],
+    );
+    let upload =
+        f.s.gw
+            .upload(
+                "recipe.png",
+                "image/png",
+                &media::digits_png("4821", 12),
+                Some("general"),
+            )
+            .await?;
+    assert_eq!(upload.status, 201, "{}", upload.text);
+    let sent =
+        f.s.gw
+            .post(
+                "/messages",
+                json!({"chat_id":"general","text":PROMPT,
+            "attachments":[{"file_id":upload.data()["file"]["file_id"]}],
+            "client_message_id":uuid::Uuid::new_v4().to_string()}),
+            )
+            .await?;
+    assert_eq!(sent.status, 202, "{}", sent.text);
+    let deadline = Instant::now() + Duration::from_secs(30);
+    while !f
+        .script
+        .requests
+        .lock()
+        .unwrap()
+        .iter()
+        .any(|r| r.to_string().contains("role: steward"))
+    {
+        assert!(
+            Instant::now() < deadline,
+            "no steward request\n{}",
+            f.s.agent.logs()
+        );
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
+    {
+        let requests = f.script.requests.lock().unwrap();
+        let steward = requests
+            .iter()
+            .find(|r| r.to_string().contains("role: steward"))
+            .unwrap();
+        let chat = requests
+            .iter()
+            .find(|r| r.to_string().contains(PROMPT))
+            .unwrap();
+        let images: Vec<_> = steward["input"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .flat_map(|m| m["content"].as_array().into_iter().flatten())
+            .filter(|part| part["type"] == "input_image")
+            .collect();
+        assert_eq!(images.len(), 1);
+        let chat_image = chat["input"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .flat_map(|m| m["content"].as_array().into_iter().flatten())
+            .find(|part| part["type"] == "input_image")
+            .unwrap();
+        assert_eq!(images[0]["image_url"], chat_image["image_url"]);
     }
     f.finish().await
 }
