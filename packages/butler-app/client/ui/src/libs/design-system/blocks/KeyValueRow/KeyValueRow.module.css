@@ -43,7 +43,6 @@
 
 .labelGroup {
   display: inline-flex;
-  min-width: 0;
   align-items: center;
   gap: var(--space-2);
 }
@@ -54,8 +53,12 @@
   color: var(--text-tertiary);
 }
 
-.label,
-.labelGroup,
+/* A label breaks only between words and never shrinks below its longest word; the value yields first. */
+.label {
+  word-break: keep-all;
+  overflow-wrap: break-word;
+}
+
 .value,
 .description,
 .meta {
