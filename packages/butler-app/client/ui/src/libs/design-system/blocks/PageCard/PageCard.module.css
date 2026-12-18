@@ -1,16 +1,13 @@
 /* The page card: an elevated surface the native view is laid into. The
-   inner box clips (and keeps a 1px border, so the content area, and with it
-   the native view, never moves); the surface (fill and shadow) is ::before
+   inner box clips and keeps a 1px border. The surface (fill and shadow) is ::before
    and holder edges are ::after, drawn over the border and 1px outside it.
    One edge, one hairline: the card sits inside the pane sheet, whose
    hairlines (and the window frame) already bound it, so its own border
    stays transparent and its shadow sets it apart.
 
-   With an empty reserved band row the surface, shadow and edge start under
-   the row (--page-card-top), so the row reads as the pane around the
-   toolbar and the page carries the card corners; a band arriving extends
-   the surface up over the row as one card with the page. Only paint moves,
-   never the content area.
+   Empty reserved space above the bands reads as the pane around the toolbar.
+   The surface, shadow and edge start at the first band or the page
+   (--page-card-top).
 
    Its corners are --page-card-radius (the popover radius by default); a
    container that sets the card flush with its own edges (BrowserPane) sets
@@ -33,8 +30,11 @@
   border-radius: var(--page-card-radius);
 }
 
-.card:has(> .inner > .bandRow:empty) {
-  --page-card-top: var(--browser-band-height);
+.card:has(> .inner > .bandRow) {
+  --page-card-top: calc(
+    var(--browser-band-height) *
+      (var(--page-card-band-rows, 1) - var(--page-card-band-count, 0))
+  );
 }
 
 /* Butler's fixed-size page (1280×800) fits the card's width and the card ends
@@ -170,15 +170,14 @@
   transform: translateY(-100%);
 }
 
-/* A reserved band row: one band height, kept when no band shows, so the
-   content area below it (and the native view) never moves. One band at a
-   time; anything taller is clipped, never pushed into the page, except the
-   band fill that runs one corner radius under the page (below). */
+/* Stack up to two bands against the page, with any empty space above them.
+   The reserved height can grow and stays reserved while Butler holds the page. */
 .bandRow {
   display: flex;
-  height: var(--browser-band-height);
+  height: calc(var(--browser-band-height) * var(--page-card-band-rows, 1));
   flex: none;
   flex-direction: column;
+  justify-content: flex-end;
   clip-path: inset(0 0 calc(var(--page-card-radius) * -1));
 }
 

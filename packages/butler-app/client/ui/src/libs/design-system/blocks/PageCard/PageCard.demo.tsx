@@ -20,7 +20,7 @@ const COPY = {
 export interface PageCardDemoProps {
   locale: Locale;
   holder?: PageCardHolder;
-  band?: DemoBandKind;
+  band?: DemoBandKind | DemoBandKind[];
   loading?: number;
   agent?: boolean;
   state?: "page" | "empty" | "crashed";
@@ -41,7 +41,8 @@ export function PageCardDemo({ locale, holder = "none", band, loading, agent = f
   return (
     <Stack gap="xs">
       <div className={fixtures.stage} style={{ height }}>
-        <PageCard holder={holder} reserveBand={reserveBand} band={band ? <DemoBand kind={band} copy={BROWSER_DEMO_COPY[locale]} /> : undefined} loading={loading}
+        <PageCard holder={holder} reserveBand={reserveBand}
+          band={band && (Array.isArray(band) ? band : [band]).map((kind) => <DemoBand key={kind} kind={kind} copy={BROWSER_DEMO_COPY[locale]} />)} loading={loading}
           viewport={agent ? { width: 1280, height: 800 } : undefined} hidden={hidden} onBoundsChange={setBounds} overlay={overlay}>
           {hidden ? fallback : <img src={shopPage(locale)} alt="" draggable={false} style={PAGE_STYLE} />}
         </PageCard>

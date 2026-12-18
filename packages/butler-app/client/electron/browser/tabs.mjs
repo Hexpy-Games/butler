@@ -26,6 +26,7 @@ import { popupHandler, allowPopup, syncPopup, closePopups, publishPopup } from "
 import { resolveDialog, requestClose } from "./dialogs.mjs";
 import { protectPartition, wireTab } from "./tab-events.mjs";
 import { clearOffer } from "./signin-offer.mjs";
+import { dropTemporaryPartition } from "./signin-promote.mjs";
 import { drainStills } from "./still-delivery.mjs";
 import { attachView, capturePage, detachView } from "./view-capture.mjs";
 import { createViewRecovery, failTab, recoverTab } from "./view-recovery.mjs";
@@ -187,7 +188,7 @@ class UserBrowser {
   }
   pagePreferences(tab) {
     return { preload: fileURLToPath(new URL("./page-controls.cjs", import.meta.url)),
-      nodeIntegrationInSubFrames: true, additionalArguments: [...(tab.agent ? ["--butler-agent-page"] : []), ...(tab.profile === "signed_in" ? ["--butler-signin-capture"] : []), ...passkeyPageArgs()],
+      nodeIntegrationInSubFrames: true, additionalArguments: [...(tab.agent ? ["--butler-agent-page"] : []), ...(tab.profile === "signed_in" || tab.agent ? ["--butler-signin-capture"] : []), ...passkeyPageArgs()],
       disableDialogs: !tab.agent, partition: tab.partition, webgl: true,
       contextIsolation: true, nodeIntegration: false, sandbox: true, navigateOnDragDrop: false };
   }
@@ -300,11 +301,7 @@ class UserBrowser {
     if (tab.view?.webContents && !tab.view.webContents.isDestroyed()) tab.view.webContents.close({ waitForBeforeUnload: false });
     clearTimeout(tab.expiry);
     this.tabs.delete(id);
-    if (tab.profile === "signed_out" && ![...this.tabs.values()].some(item => item.partition === tab.partition)) {
-      if (profile) { void profile.clearStorageData(); void profile.clearCache(); }
-      for (const [owner, partition] of this.conversationPartitions) if (partition === tab.partition) this.conversationPartitions.delete(owner);
-      this.profiles.delete(tab.partition);
-    }
+    if (tab.profile === "signed_out") dropTemporaryPartition(this, tab.partition, profile);
     if (![...this.tabs.values()].some(item => item.agent || item.driven)) { this.agentWindow?.destroy(); this.agentWindow = null; }
     if (tab.owner === "mine") this.restore.changed();
     if (this.activeId === id) {

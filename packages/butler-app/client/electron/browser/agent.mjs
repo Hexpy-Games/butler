@@ -15,6 +15,7 @@ import { applySignedInPolicy, revokeSignedInSite, signedInPlace } from "./signed
 import { fillSignIn } from "./signin-fill.mjs";
 import { fillInputs, inputFields } from "./input-fill.mjs";
 import { clearOffer, saveOffer } from "./signin-offer.mjs";
+import { promotable, promoteSignedIn } from "./signin-promote.mjs";
 import { fillPay, inspectPay } from "./pay-fill.mjs";
 import { makeAgentRoom } from "./capacity.mjs";
 import { devtoolsRead, onLocalPage, watchDevtools } from "./devtools.mjs";
@@ -31,7 +32,8 @@ const MIN_PAGE_WIDTH = 1024;
 const MAX_PAGE_WIDTH = 1600;
 
 export function controlTab(browser, tab, holder, sticky = false) {
-  if (!tab || tab.owner === "mine") return;
+  if (!tab || tab.owner === "mine" || tab.promoting) return;
+  if (promotable(tab, holder)) { void promoteSignedIn(browser, tab).finally(() => controlTab(browser, tab, holder, sticky)); return; }
   // A pop-up the user took somewhere Butler may not go closes instead of returning.
   if (holder === "agent" && tab.opener && tab.holder === "user" && tab.url && !agentPopupAllowed(tab.policy ?? {}, tab.popupParentUrl, tab.url)) { browser.close(tab.id); return; }
   if (holder === "user") { if (tab.holder === "agent") pauseHold(browser, tab); releaseHold(browser, tab); hearTab(tab); } else tab.pausedTurns = null;

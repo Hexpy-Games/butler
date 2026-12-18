@@ -42,20 +42,22 @@ export function browserHolder(tab?: BrowserTab): PageCardHolder {
   return tab.inUse || tab.busy ? "butler" : "none";
 }
 
-/** The tab's one band: pick mode, the holder or a pop-up; none while Butler does nothing on the tab. A second state joins as the detail. */
+/** The save offer sits above the tab's pick, holder or pop-up band. */
 export function AgentControl({ tab }: { tab?: BrowserTab }) {
   const copy = appCopy.browser;
+  const save = tab?.saveOffer ? <SaveSignInBand key="save" tab={tab} /> : null;
   const popup = tab ? popupNotice(tab) : null;
   const popupText = popup && (popup.detail ? `${popup.label} · ${popup.detail}` : popup.label);
-  if (tab?.picking) return <PageBand tone="pick" icon={<Pick size="sm" />} label={copy.pickMode}
-    detail={popupText ?? copy.dragToChat} hint={popupText ? copy.dragToChat : copy.pickKeys((window.butlerApp as { platform?: string } | undefined)?.platform === "darwin")}
-    actions={<ButtonContainer size="xs">{popup?.action}<Button size="xs" variant="outline"
-      onClick={() => void browserCall("pick", { id: tab.id, value: false })}>{copy.finish}</Button></ButtonContainer>} />;
-  if (tab?.saveOffer) return <SaveSignInBand tab={tab} />;
   const holder = browserHolder(tab);
-  if (tab && holder !== "none") {
+  let main = null;
+  if (tab?.picking) {
+    main = <PageBand tone="pick" icon={<Pick size="sm" />} label={copy.pickMode}
+      detail={popupText ?? copy.dragToChat} hint={popupText ? copy.dragToChat : copy.pickKeys((window.butlerApp as { platform?: string } | undefined)?.platform === "darwin")}
+      actions={<ButtonContainer size="xs">{popup?.action}<Button size="xs" variant="outline"
+        onClick={() => void browserCall("pick", { id: tab.id, value: false })}>{copy.finish}</Button></ButtonContainer>} />;
+  } else if (tab && holder !== "none") {
     const human = tab.holder === "user";
-    return <PageBand data-test-class="browser-agent-control" tone={tab.waiting ? "waiting" : human ? "user" : "agent"}
+    main = <PageBand data-test-class="browser-agent-control" tone={tab.waiting ? "waiting" : human ? "user" : "agent"}
       icon={<ButlerThinkingMark size="sm" state={!human && !tab.waiting ? "working" : "idle"} />}
       label={tab.signinStep ? copy.signinRequired : tab.payStep ? copy.paymentRequired : tab.waiting && human && !tab.dialog ? copy.butlerWaits : tab.waiting ? copy.waiting : human ? copy.userControl : copy.agentUsing}
       detail={popupText ?? (tab.signinStep ? signinStepLabel(tab.signinStep) : tab.payStep ? appCopy.interfaceTemplates.approvalRequest.payStep(tab.payStep) : undefined)}
@@ -68,8 +70,9 @@ export function AgentControl({ tab }: { tab?: BrowserTab }) {
         </Button>
         <Button size="xs" variant="outline" onClick={() => void stopBrowserTurn(tab.owner)} iconStart={<Square size="sm" />}>{copy.stopTask}</Button>
       </ButtonContainer>} />;
+  } else if (popup) {
+    main = <PageBand tone="info" icon={<Popup />} label={popup.label} detail={popup.detail}
+      actions={popup.action && <ButtonContainer size="xs">{popup.action}</ButtonContainer>} />;
   }
-  if (popup) return <PageBand tone="info" icon={<Popup />} label={popup.label} detail={popup.detail}
-    actions={popup.action && <ButtonContainer size="xs">{popup.action}</ButtonContainer>} />;
-  return null;
+  return save || main ? <>{save}{main}</> : null;
 }

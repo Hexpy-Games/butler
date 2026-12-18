@@ -16,13 +16,12 @@ export interface PageCardBounds extends NativeViewBounds {
 
 export interface PageCardProps extends Omit<DsBaseProps<HTMLAttributes<HTMLDivElement>>, "children"> {
   holder?: PageCardHolder;
-  /** A PageBand attached to the card's top. */
+  /** Up to two PageBands attached to the card's top when the band row is reserved. */
   band?: ReactNode;
   /**
-   * Keep one band row (`--browser-band-height`) whether or not a band shows, so a band appearing,
-   * changing tone or leaving never moves the native view. Use it for every tab in BrowserPane;
-   * with no band the row is empty and the card surface starts under it, so the row reads as the pane
-   * around the toolbar and a band arriving extends the card up over it.
+   * Reserve space for at least one band and grow to fit a second, keeping that space while
+   * Butler holds the page or waits. Bands sit at the bottom, and the card surface starts at
+   * the first band or below the row when empty.
    */
   reserveBand?: boolean;
   /** Page load progress (0–100): a 2px line on the card's top edge. Omit when loaded. */
@@ -69,8 +68,8 @@ function pageRadius(inner: HTMLElement, frame: HTMLElement | null) {
   const box = inner.getBoundingClientRect(), area = content.getBoundingClientRect(), page = frame.getBoundingClientRect();
   const tolerance = radius * (inner.offsetWidth ? box.width / inner.offsetWidth : 1);
   const row = inner.querySelector<HTMLElement>("[data-slot=page-card-band]");
-  // With an empty reserved row the surface starts under the row (see .card in the CSS).
-  const surfaceTop = row && row.childElementCount === 0 ? row.getBoundingClientRect().bottom : box.top + border;
+  const surfaceTop = row?.firstElementChild ? row.firstElementChild.getBoundingClientRect().top
+    : row ? row.getBoundingClientRect().bottom : box.top + border;
   const sides = page.left - area.left <= tolerance && area.right - page.right <= tolerance;
   const top = page.top - surfaceTop <= tolerance, bottom = area.bottom - page.bottom <= tolerance;
   return sides && (top || bottom) ? radius : 0;
@@ -79,16 +78,18 @@ function pageRadius(inner: HTMLElement, frame: HTMLElement | null) {
 /**
  * The web page as one elevated card inside BrowserPane: it wraps NativeViewSlot, so the native view's
  * bounds are exactly the card's content area (inside its border, under the band). Holder edges are
- * drawn outside the content, so changing the holder never moves the native view; with `reserveBand`
- * the band row is fixed too, so neither does a band.
+ * drawn outside the content. With `reserveBand`, up to two bands stack above the page, and the
+ * reserved space stays at its largest while Butler holds the page or waits.
  */
 export function PageCard({
   holder = "none", band, reserveBand = false, loading, loadingLabel = "Loading", viewport, onBoundsChange, onOcclusion, hidden = false, covered, stillSrc,
-  stillAlt, occluderSelector, children, internal, overlay, contentRef, panelId, className, ...props
+  stillAlt, occluderSelector, children, internal, overlay, contentRef, panelId, className, style, ...props
 }: PageCardProps) {
   const inner = useRef<HTMLDivElement | null>(null);
   const last = useRef<NativeViewBounds | null>(null);
   const [scale, setScale] = useState<number | null>(null);
+  const [rows, setRows] = useState(1);
+  const [bandCount, setBandCount] = useState<number | null>(null);
   const report = useCallback((bounds: NativeViewBounds) => {
     last.current = bounds;
     const node = inner.current;
@@ -98,15 +99,16 @@ export function PageCard({
     setScale(bounds.visible && viewport && area ? area.offsetWidth / viewport.width : null);
     onBoundsChange({ ...bounds, radius: node ? pageRadius(node, area) : 0 });
   }, [onBoundsChange, viewport]);
-  // A band arriving or leaving keeps the bounds but can change the page corners: report again.
-  const bandShown = useRef<boolean | null>(null);
+  // A band arriving or leaving can change the page corners even when the bounds stay put.
   useLayoutEffect(() => {
     const row = inner.current?.querySelector("[data-slot=page-card-band]");
-    const shown = Boolean(row?.childElementCount);
-    if (bandShown.current === shown) return;
-    const first = bandShown.current === null;
-    bandShown.current = shown;
-    if (!first && last.current) report(last.current);
+    const count = row?.childElementCount ?? 0;
+    const holding = holder === "butler" || holder === "waiting";
+    const nextRows = holding ? Math.max(rows, count, 1) : Math.max(count, 1);
+    if (rows !== nextRows) setRows(nextRows);
+    if (bandCount === count) return;
+    setBandCount(count);
+    if (bandCount !== null && last.current) report(last.current);
   });
   const fixedPage = Boolean(viewport) && !internal;
   const note = viewport && scale !== null && fixedPage && !hidden
@@ -114,7 +116,8 @@ export function PageCard({
   const ratio = viewport ? { "--page-card-viewport-width": viewport.width, "--page-card-viewport-height": viewport.height } as CSSProperties : undefined;
   return (
     <div {...props} className={cn(styles.card, className)} data-slot="page-card" data-holder={holder}
-      data-fixed-page={fixedPage ? "" : undefined}>
+      data-fixed-page={fixedPage ? "" : undefined}
+      style={{ ...style, "--page-card-band-rows": rows, "--page-card-band-count": bandCount ?? 0 } as CSSProperties}>
       <div ref={inner} className={styles.inner}>
         {loading !== undefined ? (
           <div className={styles.loadLine}><ProgressMeter thin value={loading} ariaLabel={loadingLabel} /></div>

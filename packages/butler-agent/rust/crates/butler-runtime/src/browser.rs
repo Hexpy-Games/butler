@@ -100,7 +100,7 @@ impl TabRegistry {
                 let url = tab["url"].as_str().unwrap_or("");
                 let user_visit = tab["holder"] == "user"
                     && site_of(url) != previous["url"].as_str().and_then(site_of);
-                (previous["owner"] == "mine" || user_visit)
+                (previous["owner"] == "mine" || user_visit || previous["profile"] == "signed_out")
                     .then(|| (session.to_owned(), url.to_owned()))
             })
             .collect()

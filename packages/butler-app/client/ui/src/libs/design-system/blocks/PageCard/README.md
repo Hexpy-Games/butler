@@ -8,12 +8,13 @@ draws no parallel line of its own), and it reports them with the inner corner `r
 for `View.setBorderRadius`. It shows who holds the tab, a `PageBand`, a 2px
 load line (`ProgressMeter thin`) and, for Butler's fixed 1280×800 tabs, the
 page fitted to the card's width with the card ending under it and the scale
-noted below. With `reserveBand` the band
-row is always there, so a band appearing, changing or leaving never moves the
-native view. With no band the row is empty and the card surface (fill, shadow,
-holder edge) starts under it: the row reads as the pane around the toolbar and
-the page carries the card corners. A band extends the surface up over the row,
-band and page one card with no line between them.
+noted below. With `reserveBand`, the band row reserves one band height and
+grows to fit a second band. While the holder is `butler` or `waiting`, the
+row keeps its height when bands leave. It returns to one band height once
+Butler lets go and fewer than two bands remain. Bands sit at the bottom of
+the row. The card surface (fill, shadow, holder edge) starts at the first
+band or below the row when empty, so empty space reads as the pane around
+the toolbar.
 
 The native view takes one radius for all four corners, so the reported
 `radius` is the inner corner radius only where a page corner meets a corner of
@@ -69,8 +70,9 @@ only a stage too short for the page's aspect letterboxes it at the sides on
 
 ## Wrong use cases
 - Do not change the card's border or size per holder in product CSS.
-- Do not toggle `reserveBand` with the holder or the tab's state; it stays on
-  for every tab, so no band ever moves the page.
+- Keep `reserveBand` on for every tab so the row can hold its height while
+  Butler holds the page or waits.
+- Pass at most two bands to a reserved row.
 - Do not fill an empty row with a status line nobody can act on.
 - Do not draw pick highlights or Butler's pointer in the page DOM; use the
   overlay layer (`AgentPointer`, `SelectionBar`).

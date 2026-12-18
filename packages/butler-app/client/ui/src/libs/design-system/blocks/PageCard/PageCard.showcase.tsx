@@ -20,10 +20,11 @@ export const stories: ShowcaseStory[] = [
     name: "Reserved band row: the page never moves",
     widths: ["app", "wide"],
     render: ({ locale }) => (
-      <Grid columns="3" gap="md">
+      <Grid columns="2" gap="md">
         <PageCardDemo locale={locale} holder="none" agent height={240} readout reserveBand />
         <PageCardDemo locale={locale} holder="butler" band="agent" agent height={240} readout reserveBand />
         <PageCardDemo locale={locale} holder="none" band="pick" agent height={240} readout reserveBand />
+        <PageCardDemo locale={locale} holder="butler" band={["popup", "agent"]} agent height={240} readout reserveBand />
       </Grid>
     ),
   },
