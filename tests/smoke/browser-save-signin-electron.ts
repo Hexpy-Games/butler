@@ -93,11 +93,12 @@ try {
   await app.shot("temporary-promoted");
   await app.main(`globalThis.browserAgentSubject.execute({op:'use.started',id:'promoted-use',session:'general',turn_id:'promoted-turn',tab:${JSON.stringify(temp)}})`);
   const control = "document.querySelector('[data-test-class=browser-agent-control]')";
-  await waitBrowser(() => app.page.expression(`Boolean(${control}) && ${control}.innerText.includes(${JSON.stringify(username)})`), "save offer joins Butler's band");
-  assert.ok(await app.page.expression(`!${band}`), "one band");
-  const labels = await app.page.expression<string[]>(`[...${control}.querySelectorAll('button')].map(b=>b.innerText.trim())`);
-  assert.deepEqual(labels, [copy.saveSignIn, copy.takeOver, copy.stopTask]);
+  await waitBrowser(() => app.page.expression(`Boolean(${control}) && Boolean(${band})`), "save band and Butler's band stacked");
+  const bounds = await app.main<object>(`${tabOf(temp)}.view.getBounds()`);
   await app.shot("temporary-butler-using");
+  await app.page.clickText(copy.later, "[data-test-class=browser-save-signin] button");
+  await waitBrowser(() => app.page.expression(`!${band}`), "save band dismissed");
+  assert.deepEqual(await app.main<object>(`${tabOf(temp)}.view.getBounds()`), bounds, "the page does not move while Butler holds it");
   assert.ok(!JSON.stringify(await app.main("globalThis.browserAgentSubject.snapshot()")).includes(CANARY), "promoted snapshot excludes the password");
   await app.call("close", { id: temp });
 
