@@ -148,7 +148,7 @@ fn reject_relevant_symlink(path: &Path) -> io::Result<()> {
 fn should_skip_directory(path: &Path) -> bool {
     matches!(
         path.file_name().and_then(OsStr::to_str),
-        Some(".git" | "target")
+        Some(".git" | "target" | "third_party")
     )
 }
 
