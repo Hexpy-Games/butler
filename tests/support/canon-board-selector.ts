@@ -1,4 +1,5 @@
 import { smokeCapture } from "./smoke-capture.ts";
+import { closeCanonAside } from "./canon-board-aside.ts";
 import { strict as assert } from "node:assert";
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
@@ -46,7 +47,7 @@ export async function verifyBoardSelector(page: Page, server: NativeAppServerHan
   assert.equal(await chooser.locator('[data-slot="filtered-select-item"]').last().innerText(), "백로그");
   if (smokeCapture) await page.screenshot({ path: join(shots, `${name}-open.png`), animations: "disabled" });
   await chooser.getByPlaceholder("계획 검색", { exact: true }).fill("단일");
-  assert.deepEqual(await chooser.locator('[data-slot="filtered-select-item"]').allTextContents(), ["단일 과제 계획"]);
+  assert.deepEqual(await chooser.locator('[data-slot="filtered-select-item"]').allTextContents(), ["단일 과제 계획 | 긴 계획 이름이 패널 끝에서 말줄임표로 잘리는지 확인"]);
   const result = await chooser.locator('[data-slot="filtered-select-item"]').boundingBox();
   const results = await chooser.locator('[data-slot="filtered-select-results"]').boundingBox();
   assert(result && results && result.y >= results.y && result.y + result.height <= results.y + results.height,
@@ -70,9 +71,19 @@ export async function verifyBoardSelector(page: Page, server: NativeAppServerHan
   await page.reload(); await reopen();
   await board.locator('[data-canon-backlog]').waitFor();
   assert.equal(await board.locator('[data-plan-id]').count(), 0, "Backlog selection persists across reload");
-  await selectBoardPlan(page, "단일 과제 계획");
+  await selectBoardPlan(page, "단일 과제 계획 | 긴 계획 이름이 패널 끝에서 말줄임표로 잘리는지 확인");
   await page.reload(); await reopen();
-  await board.locator(`[data-plan-id="${canon.plans.find(plan => plan.title === "단일 과제 계획")!.id}"]`).waitFor();
+  await board.locator(`[data-plan-id="${canon.plans.find(plan => plan.title === "단일 과제 계획 | 긴 계획 이름이 패널 끝에서 말줄임표로 잘리는지 확인")!.id}"]`).waitFor();
+  await board.locator('[data-kanban-item]').filter({ hasText: "단일 과제" }).getByRole("button").first().click();
+  const aside = page.locator('[data-slot="management-page-aside"]');
+  const planSelect = aside.getByRole("combobox", { name: "계획", exact: true });
+  await planSelect.waitFor();
+  const planLabel = aside.locator('[data-test-class="key-value-label"]').filter({ hasText: /^계획$/ });
+  const labelBox = await planLabel.evaluate(element => ({ height: element.getBoundingClientRect().height, line: parseFloat(getComputedStyle(element).lineHeight) }));
+  assert(labelBox.height < labelBox.line * 1.5, `Plan label stays on one line: ${JSON.stringify(labelBox)}`);
+  const select = await planSelect.boundingBox(), asideBox = await aside.boundingBox();
+  assert(select && asideBox && select.x + select.width <= asideBox.x + asideBox.width, "A long plan name stays inside the panel");
+  await closeCanonAside(page);
   await page.evaluate(projectId => localStorage.setItem(`butler:canon-plan:${projectId}`, JSON.stringify("missing-plan")), projectId);
   await page.reload(); await reopen();
   await board.locator(`[data-plan-id="${planId}"]`).waitFor();

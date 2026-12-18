@@ -39,6 +39,8 @@ Product containers and higher-level blocks.
 ## Best practice
 Format numbers and units before passing them in.
 
+- Labels break only between words and never shrink below their longest word; a long value yields first (text wraps, a NativeSelect truncates). Cap a composed value with `minWidth="0" maxWidth="full"`.
+
 ## Wrong use cases
 Do not use it for editable fields. Use `SettingsField`. Do not use
 `onHighlightChange` as a click action; it only mirrors hover and focus.

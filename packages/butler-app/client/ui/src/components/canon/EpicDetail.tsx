@@ -40,13 +40,13 @@ export function EpicDetail({ epic, plans, tasks, busy, onWrite, onRefresh, title
         <Stack inline align="row" cross="center" gap="xs" minWidth="0" maxWidth="full"><CanonAvatar agent={epic.agent} person={epic.assignee} /><Stack gap="none" minWidth="0" shrink><CanonPersonSelect compact value={epic.assignee} disabled={disabled} onChange={assignee => void onWrite({ assignee })} /></Stack></Stack>
         {epic.agent && <Typo.Caption tone="secondary" align="end" wrap="anywhere">{copy.mcp.working(epic.agent.person === LOCAL_PERSON_ID ? person : epic.agent.person, epic.agent.via)}</Typo.Caption>}
       </Stack></Tooltip>} />
-      <KeyValueRow valueTextSize="caption" label={copy.plan} value={<Tooltip label={locked}><Stack inline align="row" cross="center" gap="xs">
+      <KeyValueRow valueTextSize="caption" label={copy.plan} value={<Tooltip label={locked}><Stack inline align="row" cross="center" gap="xs" minWidth="0" maxWidth="full">
         <Box minWidth="0" shrink>
         <CanonPlanSelect compact plans={plans} value={epic.plan_id} disabled={disabled}
           onChange={plan_id => void onWrite({ plan_id }, copy.moved(plans.find(plan => plan.id === plan_id)?.title ?? copy.backlog))} /></Box>
         {ordinal > 0 && <Typo.Caption wrap="nowrap" shrink={false}>· {copy.ordinal(ordinal)}</Typo.Caption>}
       </Stack></Tooltip>} />
-      <KeyValueRow valueTextSize="caption" label={<Typo.Caption wrap="nowrap">{copy.tags.label}</Typo.Caption>} value={<Tooltip label={locked}><Box minWidth="0" shrink>
+      <KeyValueRow valueTextSize="caption" label={copy.tags.label} value={<Tooltip label={locked}><Box minWidth="0" shrink>
         <CanonTagsField row projectId={epic.project_id} value={epic.tags} disabled={disabled}
           onChange={tags => void onWrite({ tags: tags.map(tag => tag.id) })} />
       </Box></Tooltip>} />

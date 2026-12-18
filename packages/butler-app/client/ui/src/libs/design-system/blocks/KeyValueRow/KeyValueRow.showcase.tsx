@@ -1,6 +1,7 @@
 import { useState } from "react";
 import type { ShowcaseMeta, ShowcaseRenderContext, ShowcaseStateMatrix, ShowcaseStory } from "../../showcase";
 import { Grid } from "../../components/Grid";
+import { NativeSelect, NativeSelectOption } from "../../components/NativeSelect";
 import { Stack } from "../../components/Stack";
 import { Typo } from "../../components/Typo";
 import { KeyValueRow } from "./KeyValueRow";
@@ -15,6 +16,7 @@ export const meta: ShowcaseMeta = {
 const labels = {
   "en-US": {
     gateway: "Gateway", ready: "Ready", branch: "Git branch", workspace: "Workspace", local: "Local", changes: "Changes", clean: "Clean",
+    plan: "Plan", longPlan: "Sprint 1 | Self-play training and live tuning for the puzzle AI",
     categories: [
       { label: "System prompt", description: "Instructions, tools and skills", value: "12.4K", meta: "18%", color: "var(--context-chart-1)" },
       { label: "Conversation", description: "Messages and tool results in this turn and the ones before it", value: "38.1K", meta: "54%", color: "var(--context-chart-2)" },
@@ -25,6 +27,7 @@ const labels = {
   },
   "ko-KR": {
     gateway: "게이트웨이", ready: "준비됨", branch: "Git 브랜치", workspace: "작업 공간", local: "로컬", changes: "변경 사항", clean: "깨끗함",
+    plan: "계획", longPlan: "1차 계획 | 퍼즐 AI 자기 대전 학습과 실시간 조정",
     categories: [
       { label: "시스템 프롬프트", description: "지침, 도구, 스킬", value: "12.4K", meta: "18%", color: "var(--context-chart-1)" },
       { label: "대화", description: "이번 턴과 이전 턴의 메시지와 도구 결과", value: "38.1K", meta: "54%", color: "var(--context-chart-2)" },
@@ -70,6 +73,23 @@ export const stories: ShowcaseStory[] = [
           <KeyValueRow label={copy.branch} value="ui/ds-viewer-complete" />
           <KeyValueRow label={copy.workspace} value={copy.local} />
           <KeyValueRow label={copy.changes} value={copy.clean} />
+        </Stack>
+      );
+    },
+  },
+  {
+    name: "Long value",
+    widths: ["320", "375", "app"],
+    render: (context) => {
+      const copy = text(context);
+      return (
+        <Stack gap="xs">
+          <KeyValueRow valueTextSize="caption" label={copy.plan} value={
+            <NativeSelect size="sm" aria-label={copy.plan} defaultValue="long">
+              <NativeSelectOption value="long">{copy.longPlan}</NativeSelectOption>
+            </NativeSelect>
+          } />
+          <KeyValueRow valueTextSize="caption" label={copy.workspace} value={copy.longPlan} />
         </Stack>
       );
     },
