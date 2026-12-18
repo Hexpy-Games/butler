@@ -17,7 +17,7 @@ use butler_gateway::gateway::{ClaimedInboundEvent, InboundQueue, QueuedInboundEv
 use butler_models::{mcp_client::McpClient, models::ModelConfiguration};
 #[cfg(feature = "e2e-fixtures")]
 use butler_turn::btcc::pause_for_test;
-use butler_turn::btcc::{Btcc, TurnOutcomeKind};
+use butler_turn::btcc::{Btcc, TurnOutcome, TurnOutcomeKind};
 use butler_turn::workspace::SessionBindingStore;
 
 /// The result summary of a child turn its parent cancelled.
@@ -339,12 +339,7 @@ async fn execute(
         });
     }
     let actions = action::actions(item, &envelope, &binding, &outcome)?;
-    let eligible = match &outcome.result {
-        TurnOutcomeKind::Delivered(value) if value.runtime_failure.is_none() => {
-            Some(value.turn_id.clone())
-        }
-        _ => None,
-    };
+    let eligible = eligible_turn_id(&outcome);
     let (delivered, final_delivered) = deliver_actions(
         delivery,
         &binding.session_id,
@@ -356,6 +351,15 @@ async fn execute(
         delivered,
         eligible_turn_id: final_delivered.then_some(eligible).flatten(),
     })
+}
+
+fn eligible_turn_id(outcome: &TurnOutcome) -> Option<String> {
+    match &outcome.result {
+        TurnOutcomeKind::Delivered(value) if value.runtime_failure.is_none() => {
+            Some(value.turn_id.clone())
+        }
+        _ => None,
+    }
 }
 
 async fn deliver_actions(

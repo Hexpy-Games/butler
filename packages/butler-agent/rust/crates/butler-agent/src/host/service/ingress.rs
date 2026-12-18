@@ -223,19 +223,7 @@ impl IngressDispatcher {
             state.active_sessions.insert(session.clone());
             state.active_queue_ids.insert(queue_id.clone());
             let key = (session.clone(), queue_id.clone());
-            let deps = dispatch::DispatchDependencies {
-                shutdown: self.shutdown.clone(),
-                queue: self.queue.clone(),
-                btcc: self.btcc.clone(),
-                bindings: self.bindings.clone(),
-                data_root: self.data_root.clone(),
-                delivery: self.delivery.clone(),
-                subsessions: self.subsessions.clone(),
-                background_commands: self.background_commands.clone(),
-                restart_handoff: self.restart_handoff.clone(),
-                models: self.models.clone(),
-                mcp: self.mcp.clone(),
-            };
+            let deps = self.dispatch_dependencies();
             use tracing::Instrument;
             let handle = state.tasks.spawn(
                 async move {
@@ -251,6 +239,22 @@ impl IngressDispatcher {
             state.task_keys.insert(handle.id(), key);
         }
         Ok(summary)
+    }
+
+    fn dispatch_dependencies(&self) -> dispatch::DispatchDependencies {
+        dispatch::DispatchDependencies {
+            shutdown: self.shutdown.clone(),
+            queue: self.queue.clone(),
+            btcc: self.btcc.clone(),
+            bindings: self.bindings.clone(),
+            data_root: self.data_root.clone(),
+            delivery: self.delivery.clone(),
+            subsessions: self.subsessions.clone(),
+            background_commands: self.background_commands.clone(),
+            restart_handoff: self.restart_handoff.clone(),
+            models: self.models.clone(),
+            mcp: self.mcp.clone(),
+        }
     }
 
     /// Stop admission, fence active turns, and retain publication through completion.
