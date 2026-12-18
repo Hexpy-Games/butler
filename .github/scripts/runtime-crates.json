@@ -17,6 +17,6 @@
     "packages/butler-agent/rust/crates/butler-runtime",
     "packages/butler-agent/rust/crates/butler-turn",
     "packages/butler-agent/rust/crates/butler-vault",
-    "third_party/notify-windows-ledger"
+    "packages/butler-agent/rust/third_party/notify-windows-ledger"
   ]
 }

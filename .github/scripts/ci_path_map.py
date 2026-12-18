@@ -42,7 +42,7 @@ WINDOWS = ('deploy/windows**', '.github/workflows/**windows**', '.github/actions
            'packages/butler-agent/rust/crates/butler-e2e/tests/vault.rs',
            'packages/butler-agent/rust/crates/butler-e2e/tests/vault/**',
            'packages/butler-agent/rust/crates/butler-e2e/tests/e2e/windows_**',
-           'third_party/notify-windows-ledger/**', '.gitattributes') + WINDOWS_BROWSER_INPUTS
+           'packages/butler-agent/rust/third_party/notify-windows-ledger/**', '.gitattributes') + WINDOWS_BROWSER_INPUTS
 # Tracked files that no check consumes.
 NO_CHECKS = ('.dockerignore', '.env.example', '.env.template', '.gitignore', '.mcp.json',
              '.vscode/*', 'butler.config.template.json', 'assets/butler_banner.png', 'scripts/demo/*')

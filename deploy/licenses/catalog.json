@@ -3,10 +3,10 @@
     "bun.lock": "58100813fd60ec4c16c88af7c961fd631175cb649a30d3b9c3155a1b74c4e965",
     "deploy/licenses/disclosure.py": "992c3d7f47a0944dc1c0ab0628e11a818b88f9ae7d5f62a5c5692715a175d859",
     "deploy/licenses/generate.mjs": "a8045dc38e8bcc0a58d9dff8fd6a7603dd50ced14b4696081b3b53fcf4765d22",
-    "deploy/licenses/inputs.mjs": "8cba6cf767aa7206a8ee2662a960bf24858709701d7a26eee74f95d17875a77d",
-    "deploy/licenses/refresh.py": "88fc18a1f44f39f0e3525ae2f019d58324a4c90cff21ac282b497d71a24493ff",
+    "deploy/licenses/inputs.mjs": "f282a89347bb0417662fe569a01592cf263dd7ddbc7e983273e3d9cbe29fd668",
+    "deploy/licenses/refresh.py": "5ef96416f1f0bd24065e0960ac94ca65e63b9a780927d0ea6a58632480278711",
     "packages/butler-agent/rust/Cargo.lock": "5ee69b332731ebfc59ec2e4b8f7db4d1782c317a29c24041490a30d5bd269e10",
-    "packages/butler-agent/rust/Cargo.toml": "671d799fd29aa71adbd4644255a262b9754df5b3b6ff2ec1c981cd762ae126bd",
+    "packages/butler-agent/rust/Cargo.toml": "81ca951a00956e98ef7463f17fe35bbab9b369d8d66765aa57374b101fbe02c7",
     "packages/butler-agent/rust/crates/butler-agent-cli/Cargo.toml": "b09f3277dea406ac2103d7173d70c4f5c814b61893bfdea784581ad422f3ed7c",
     "packages/butler-agent/rust/crates/butler-agent/Cargo.toml": "59b74148e162e1e07457e09e38ec878a1514474bc322847154356bc1808b7c69",
     "packages/butler-agent/rust/crates/butler-agent/resources/timezones/LICENSE-UNICODE.txt": "e7a93b009565cfce55919a381437ac4db883e9da2126fa28b91d12732bc53d96",
@@ -23,7 +23,7 @@
     "packages/butler-agent/rust/crates/butler-memory/Cargo.toml": "3a23536efdf0f9b284fbb4dd293dce3ec738370d401715e79c051f5fac49cc63",
     "packages/butler-agent/rust/crates/butler-memory/src/cognition/embedding.rs": "4356081083793e9aaf34c237ce7c4d0c93b0b6d7ae75d9c197bb3f4202ba43b4",
     "packages/butler-agent/rust/crates/butler-models/Cargo.toml": "6367ee7467274769337aeb0a5644bec29e35e83127ede969b4e9b66ad5277501",
-    "packages/butler-agent/rust/crates/butler-platform/Cargo.toml": "c5330ff0b281ce8d967dbe67dba34c2c12d7eaf835aa5222a33cefc89b7ce297",
+    "packages/butler-agent/rust/crates/butler-platform/Cargo.toml": "9769da727a317c5ef6fea8c84e08b04ffea19d1af20f22264a53ba440e749987",
     "packages/butler-agent/rust/crates/butler-runtime/Cargo.toml": "c11bf595617ff037807742ff86900d6f3d813df267d83aadcbaf2195683cf25d",
     "packages/butler-agent/rust/crates/butler-shell-client/Cargo.toml": "531abd531ef87b82656139147704b4dbb2cfffbc70d234345731d065165baa7b",
     "packages/butler-agent/rust/crates/butler-test-support/Cargo.toml": "15317b3544cdbcfacc5d46ab5b1cbddb1faa34c50ceca49221fdea0fa35a4592",
@@ -31,14 +31,14 @@
     "packages/butler-agent/rust/crates/butler-vault/Cargo.toml": "68b34240a581a705d057a59fd5e6da0e720a871f9fc1508f2b22126884ce181c",
     "packages/butler-agent/rust/rust-toolchain.toml": "2ad6f15416572b4836585087f1d4abc53b8fa2dbd616f8dacfaa587ed6714228",
     "packages/butler-agent/rust/scripts/static-ort.lock.json": "c6cce4fd97b9fe8561d1f54127fb8dd3f15b34621cfe4f5e13211d14f9d2479c",
+    "packages/butler-agent/rust/third_party/notify-windows-ledger/Cargo.toml": "d3badd5e47fb7b50cb83af425266e1dd89f14cd324d6598d7cb2d6d66a01baac",
+    "packages/butler-agent/rust/third_party/notify-windows-ledger/LICENSE": "29f359024dacaa3361dcddf5a9316e8458028ff062b63105a61e04a16566f968",
     "packages/butler-agent/rust/tools/source-check/Cargo.toml": "e50cffe7e1c5a79f1fe76bf689eb65fb682a29cd8425ae3609c35cfa1f56603c",
     "packages/butler-app/client/electron/package.json": "b6839717fae979959096462d5d3b0e3927e500b51e6d0739ff5759358217b413",
     "packages/butler-app/client/ui/package.json": "216bd469a23c9436e210ecbcd5735b1ab6baad8469cb4809a6e8c3b0297b7911",
     "packages/butler-app/client/ui/src/libs/design-system/components/ProviderLogo/logos/NOTICE": "f77a06e6ca123d65971fff38e3616fe9344efab396b6a3ebea7250a771064a90",
     "packages/butler-app/client/ui/src/libs/design-system/fonts/ibm-plex-mono/LICENSE.txt": "37784b44044a4ffd9256702b7c0982c37e5c8887ba90c6dca0479aea93dc898d",
-    "packages/butler-app/client/ui/src/libs/design-system/fonts/ibm-plex-sans-kr/LICENSE.txt": "37784b44044a4ffd9256702b7c0982c37e5c8887ba90c6dca0479aea93dc898d",
-    "third_party/notify-windows-ledger/Cargo.toml": "d3badd5e47fb7b50cb83af425266e1dd89f14cd324d6598d7cb2d6d66a01baac",
-    "third_party/notify-windows-ledger/LICENSE": "29f359024dacaa3361dcddf5a9316e8458028ff062b63105a61e04a16566f968"
+    "packages/butler-app/client/ui/src/libs/design-system/fonts/ibm-plex-sans-kr/LICENSE.txt": "37784b44044a4ffd9256702b7c0982c37e5c8887ba90c6dca0479aea93dc898d"
   },
   "components": [
     {
@@ -33327,7 +33327,7 @@
       "name": "notify Windows ledger backend",
       "version": "8.2.0",
       "license": "CC0-1.0",
-      "source": "third_party/notify-windows-ledger/LICENSE",
+      "source": "packages/butler-agent/rust/third_party/notify-windows-ledger/LICENSE",
       "artifacts": [
         "Unsigned Windows x64 Agent preview"
       ],
@@ -33335,7 +33335,7 @@
         "29f359024dacaa3361dcddf5a9316e8458028ff062b63105a61e04a16566f968"
       ],
       "files": [
-        "third_party/notify-windows-ledger/LICENSE"
+        "packages/butler-agent/rust/third_party/notify-windows-ledger/LICENSE"
       ],
       "links": [
         "https://github.com/notify-rs/notify/blob/a1d7c2d8f80786679d58ec6d5986a1d4278bc8cf/notify/LICENSE-CC0"
