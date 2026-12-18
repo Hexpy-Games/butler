@@ -286,7 +286,9 @@ async fn execute(
         .and_then(|control| control.get("kind"))
         .and_then(serde_json::Value::as_str);
     let (binding, outcome) = match kind {
-        None => match plain_turn::run(&envelope, turn, bindings, data_root, subsessions, visual).await? {
+        None => match plain_turn::run(&envelope, turn, bindings, data_root, subsessions, visual)
+            .await?
+        {
             Some(ran) => ran,
             None => {
                 return Ok(Executed {

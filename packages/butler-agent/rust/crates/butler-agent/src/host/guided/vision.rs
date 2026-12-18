@@ -107,15 +107,21 @@ pub(crate) async fn admit_child_images(
     if manifests.is_empty() {
         return Ok(());
     }
-    let catalog = Box::pin(catalog_for_visual_admission(models, mcp, model_ref)).await?;
-    let entry = catalog.iter().find(|entry| entry.model_ref == model_ref);
-    match image_admission_for_catalog_entry(entry, &manifests) {
-        Ok(admitted) => {
+    // No user waits on a child turn: a model that cannot take images now gets none.
+    let admitted = Box::pin(catalog_for_visual_admission(models, mcp, model_ref))
+        .await
+        .ok()
+        .and_then(|catalog| {
+            let entry = catalog.iter().find(|entry| entry.model_ref == model_ref);
+            image_admission_for_catalog_entry(entry, &manifests).ok()
+        });
+    match admitted {
+        Some(admitted) => {
             message.image_admission = Some(
                 serde_json::to_value(admitted).map_err(GatewayApplicationError::internal_from)?,
             );
         }
-        Err(_) => {
+        None => {
             for attachment in &mut message.attachments {
                 if attachment.kind == AttachmentKind::Image {
                     attachment.visual_manifest = None;

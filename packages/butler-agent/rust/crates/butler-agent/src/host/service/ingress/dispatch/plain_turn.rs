@@ -32,14 +32,25 @@ pub(super) async fn run(
     let mut request = bind::bind_and_request(envelope, bindings, data_root).await?;
     if let Some(context) = &envelope.native_steward_context {
         let model_ref = context["modelRef"].as_str().ok_or_else(|| {
-            IngressError::new("child_image_admission_failed", "Missing child model reference")
+            IngressError::new(
+                "child_image_admission_failed",
+                "Missing child model reference",
+            )
         })?;
-        Box::pin(admit_child_images(visual.0, visual.1, model_ref, &mut request.message))
-            .await
-            .map_err(|source| {
-                IngressError::new("child_image_admission_failed", "Child image admission failed")
-                    .with_source(source)
-            })?;
+        Box::pin(admit_child_images(
+            visual.0,
+            visual.1,
+            model_ref,
+            &mut request.message,
+        ))
+        .await
+        .map_err(|source| {
+            IngressError::new(
+                "child_image_admission_failed",
+                "Child image admission failed",
+            )
+            .with_source(source)
+        })?;
     }
     let session_id = request.session_id.clone();
     let outcome = super::super::shutdown::run(btcc, request, shutdown)
