@@ -46,6 +46,7 @@ function MessageListComponent({ messages, turnProgress, bottomReserve, isSending
   const { parentRef, seedRef, topOffset, virtualListHeight, scrollState } = layout;
 
   function onTranscriptLinkClick(event: MouseEvent<HTMLElement>) {
+    if (event.defaultPrevented) return;
     const link = (event.target as Element).closest<HTMLAnchorElement>("a[href]");
     if (!link || link.hasAttribute("download") || link.getAttribute("data-butler-link-target") === "external") return;
     const url = new URL(link.href);

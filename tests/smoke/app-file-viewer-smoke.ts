@@ -220,6 +220,14 @@ try {
   await viewer.locator('[data-test-class="file-viewer-close"]').click();
   await split.waitFor({ state: "detached" });
 
+  const answerUrl = page.url();
+  await page.getByRole("link", { name: "릴리스 노트 열기", exact: true }).click();
+  await viewer.locator("h1").getByText("릴리스 노트", { exact: true }).waitFor();
+  assert.equal(await page.locator('[data-test-class="browser-area"]').count(), 0);
+  assert.equal(page.url(), answerUrl, "the page stays on the conversation");
+  await close.click();
+  await split.waitFor({ state: "detached" });
+
   // A phone has no room beside the chat: the viewer takes the workspace. 세션 정보 has nothing to show beside it,
   // so its toggle leaves; the back button returns to the chat with the files still open behind '파일 보기'.
   await page.setViewportSize({ width: 390, height: 844 });

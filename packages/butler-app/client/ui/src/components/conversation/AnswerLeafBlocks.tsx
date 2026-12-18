@@ -1,9 +1,10 @@
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import type { AnswerLeafView, AnswerImageView } from "../../../../../../butler-protocol/src/answer-blocks-view";
-import { EventTimeline, EventTimelineItem, Circle, MarkdownContent, MarkdownLink, MarkdownTable, MediaFrame, ProgressMeter, Stack, StatusChecklist, Typo } from "@/butler-ds";
+import { EventTimeline, EventTimelineItem, Circle, MarkdownContent, MarkdownTable, MediaFrame, ProgressMeter, Stack, StatusChecklist, Typo } from "@/butler-ds";
 import { appCopy } from "@/app/copy";
 import { AnswerSourceLine } from "./AnswerDataBlocks";
+import { AnswerLink } from "./AnswerLink";
 import { answerImages, useAnswerSession } from "./answerBlockActions";
 import { openImageViewer } from "../media/imageViewerState";
 
@@ -35,7 +36,7 @@ export function AnswerLeafBlocks({ block }: { block: AnswerLeafView }) {
         meta={`${item.value} / ${item.max ?? 100}${item.unit ? ` ${item.unit}` : ""}`} /><AnswerSourceLine item={item} />
     </Stack>)}</Stack>;
     case "text": return <MarkdownContent density="compact"><ReactMarkdown remarkPlugins={[remarkGfm]} skipHtml disallowedElements={["img"]}
-      components={{ a: MarkdownLink, table: MarkdownTable }}>{block.text}</ReactMarkdown></MarkdownContent>;
+      components={{ a: AnswerLink, table: MarkdownTable }}>{block.text}</ReactMarkdown></MarkdownContent>;
     case "quote": return <Stack gap="xs"><MarkdownContent density="compact"><blockquote><p>{block.text}{block.cite ? ` — ${block.cite}` : ""}</p></blockquote></MarkdownContent><AnswerSourceLine item={block} /></Stack>;
     case "image": return <AnswerImage block={block} />;
     default: return null;

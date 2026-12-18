@@ -5,8 +5,9 @@ import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { appCopy } from "@/app/copy.ts";
 import type { MessageFileRef, SessionArtifactSummary } from "@/app/types.ts";
-import { MarkdownContent, MarkdownLink, MarkdownTable, useStreamingReveal } from "@/butler-ds";
+import { MarkdownContent, MarkdownTable, useStreamingReveal } from "@/butler-ds";
 import type { RefreshFileUrls } from "@/hooks/useMessageFileSource.ts";
+import { AnswerLink } from "./AnswerLink";
 import { MarkdownCodeBlock } from "./MarkdownCodeBlock";
 import { MessageInlineImage } from "./MessageInlineImage";
 import { remarkPunctuationBoldSuffix } from "./remarkPunctuationBoldSuffix";
@@ -26,7 +27,9 @@ function markdownComponents(
   return {
     pre: MarkdownCodeBlock,
     table: MarkdownTable,
-    a: MarkdownLink,
+    a: (props: ComponentProps<typeof AnswerLink>) => (
+      <AnswerLink {...props} attachments={attachments} artifacts={artifacts} />
+    ),
     img: ({
       node: _node,
       ...props
