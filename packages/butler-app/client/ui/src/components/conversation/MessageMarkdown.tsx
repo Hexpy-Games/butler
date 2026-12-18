@@ -8,6 +8,7 @@ import type { MessageFileRef, SessionArtifactSummary } from "@/app/types.ts";
 import { MarkdownContent, MarkdownTable, useStreamingReveal } from "@/butler-ds";
 import type { RefreshFileUrls } from "@/hooks/useMessageFileSource.ts";
 import { AnswerLink } from "./AnswerLink";
+import { answerUrlTransform } from "./answerLinks";
 import { MarkdownCodeBlock } from "./MarkdownCodeBlock";
 import { MessageInlineImage } from "./MessageInlineImage";
 import { remarkPunctuationBoldSuffix } from "./remarkPunctuationBoldSuffix";
@@ -74,7 +75,12 @@ function MessageMarkdownComponent({
       data-test-class="turn-result-section"
     >
       <MarkdownContent data-test-class="markdown-document" faviconSrc={faviconSrc}>
-        <ReactMarkdown components={components} rehypePlugins={rehypePlugins} remarkPlugins={MESSAGE_MARKDOWN_PLUGINS}>
+        <ReactMarkdown
+          components={components}
+          rehypePlugins={rehypePlugins}
+          remarkPlugins={MESSAGE_MARKDOWN_PLUGINS}
+          urlTransform={answerUrlTransform}
+        >
           {text}
         </ReactMarkdown>
       </MarkdownContent>

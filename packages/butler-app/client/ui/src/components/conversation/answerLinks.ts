@@ -1,3 +1,4 @@
+import { defaultUrlTransform } from "react-markdown";
 import type { MessageRecord, SessionArtifactSummary } from "@/app/types.ts";
 import { isExternalHref } from "@/butler-ds";
 import { fileArtifact } from "./workingFiles";
@@ -12,6 +13,11 @@ type AnswerLinkTarget =
   | { kind: "document"; id: string }
   | { kind: "file"; artifact: SessionArtifactSummary };
 
+export function answerUrlTransform(value: string): string {
+  if (/^file:/i.test(value) || /^[A-Za-z]:[\\/]/.test(value)) return value;
+  return defaultUrlTransform(value);
+}
+
 export function answerLinkTarget(href: string | undefined, groups: AnswerLinkGroups): AnswerLinkTarget | undefined {
   if (!href) return;
   const [linkPath] = href.split(/[?#]/, 1);
@@ -19,7 +25,10 @@ export function answerLinkTarget(href: string | undefined, groups: AnswerLinkGro
 
   let path: string;
   try {
-    path = decodeURIComponent(linkPath).replace(/\\/g, "/").replace(/^\.\//, "");
+    path = decodeURIComponent(linkPath)
+      .replace(/\\/g, "/")
+      .replace(/^file:\/\/(?:\/(?=[A-Za-z]:\/))?/i, "")
+      .replace(/^\.\//, "");
   } catch {
     return;
   }
