@@ -72,9 +72,10 @@ export function withResults(view: SessionView): SessionView {
   };
   // The picture is shown in the answer, not delivered: it has no 서랍 entry.
   const image = artifact(FILES.image, "image", false);
+  const markdown = { ...artifact(FILES.markdown, "document", true), source_label: `reports/${FILES.markdown}` };
   const answer = { ...user, id: "file-viewer-answer", role: "assistant" as const, attachments: [], artifacts: [image],
-    text: `검토한 화면입니다.\n\n![단축키 충돌](${image.url})`, cursor: (user.cursor ?? 0) + 100 };
-  return { ...view, artifacts: [artifact(FILES.markdown, "document", true), artifact(FILES.code, "code", true)], messages: [...view.messages, answer] };
+    text: `검토한 화면입니다.\n\n![단축키 충돌](${image.url})\n\n[릴리스 노트 열기](<${markdown.source_label}>)`, cursor: (user.cursor ?? 0) + 100 };
+  return { ...view, artifacts: [markdown, artifact(FILES.code, "code", true)], messages: [...view.messages, answer] };
 }
 
 /** Geometry of the docked viewer: no sideways overflow anywhere, with the page and content widths and side insets. */
