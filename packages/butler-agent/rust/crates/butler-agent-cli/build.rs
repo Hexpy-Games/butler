@@ -34,6 +34,11 @@ fn main() {
     println!("cargo:rerun-if-env-changed=BUTLER_MEMORY_IMPLEMENTATION_COMMIT");
     println!("cargo:rerun-if-env-changed=GITHUB_REF_NAME");
     emit_build_metadata();
+    if env::var_os("BUTLER_MEMORY_IMPLEMENTATION_COMMIT").is_none() {
+        println!("cargo:rerun-if-changed=build.rs");
+        println!("cargo:rustc-env=BUTLER_BUILD_ID=dev");
+        return;
+    }
     for path in [
         "src",
         "../butler-agent/src",
