@@ -94,8 +94,8 @@ try {
   await app.main(`globalThis.browserAgentSubject.execute({op:'use.started',id:'promoted-use',session:'general',turn_id:'promoted-turn',tab:${JSON.stringify(temp)}})`);
   const control = "document.querySelector('[data-test-class=browser-agent-control]')";
   await waitBrowser(() => app.page.expression(`Boolean(${control}) && Boolean(${band})`), "save band and Butler's band stacked");
-  const bounds = await app.main<object>(`${tabOf(temp)}.view.getBounds()`);
   await app.shot("temporary-butler-using");
+  const bounds = await app.main<object>(`${tabOf(temp)}.view.getBounds()`);
   await app.page.clickText(copy.later, "[data-test-class=browser-save-signin] button");
   await waitBrowser(() => app.page.expression(`!${band}`), "save band dismissed");
   assert.deepEqual(await app.main<object>(`${tabOf(temp)}.view.getBounds()`), bounds, "the page does not move while Butler holds it");
