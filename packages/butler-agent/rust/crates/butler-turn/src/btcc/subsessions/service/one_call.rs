@@ -166,6 +166,7 @@ pub(super) fn build(
         model: &request.model_ref,
         reasoning: &request.reasoning_effort,
         text: render_steward_input(&packet),
+        attachments: packet.attachments.clone(),
         now,
         schedule_run: packet.schedule_run.clone(),
     });

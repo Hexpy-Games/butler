@@ -112,6 +112,7 @@ pub struct StewardDelegationRequest {
     pub anchor_message_id: String,
     pub request: String,
     pub user_request: Option<String>,
+    pub attachments: Vec<crate::btcc::AttachmentRef>,
     pub previous_relation_id: Option<String>,
     pub safe_title: Option<String>,
     pub model_ref: String,
@@ -275,6 +276,7 @@ impl SubsessionService {
             model: &request.model_ref,
             reasoning: &request.reasoning_effort,
             text: render_steward_input(&packet),
+            attachments: packet.attachments.clone(),
             now: &now,
             schedule_run: packet.schedule_run.clone(),
         });

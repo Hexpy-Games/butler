@@ -73,6 +73,8 @@ pub(super) async fn prepare(
         runtime.subsessions.clone(),
         background_commands,
         restart_handoff,
+        runtime.models.configuration.clone(),
+        runtime.mcp_client.clone(),
     );
     dispatcher
         .recover_interrupted(stop.cancellation())
