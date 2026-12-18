@@ -34,6 +34,13 @@ function SaveSignInBand({ tab }: { tab: BrowserTab }) {
     </ButtonContainer>} />;
 }
 
+/** The save offer as a holder band's second state: its text joins the detail, 로그인 저장 joins the actions. */
+function saveNotice(tab: BrowserTab) {
+  const copy = appCopy.browser;
+  return tab.saveOffer ? { label: copy.saveSignIn, detail: `${tab.saveOffer.username} · ${tab.saveOffer.host}`,
+    action: <Button key="save-signin" size="xs" variant="ghost" onClick={() => void saveSignIn(tab)}>{copy.saveSignIn}</Button> } : null;
+}
+
 export function browserHolder(tab?: BrowserTab): PageCardHolder {
   if (!tab || !browserHoldable(tab) || !tab.url) return "none";
   if (tab.waiting) return "waiting";
@@ -51,17 +58,19 @@ export function AgentControl({ tab }: { tab?: BrowserTab }) {
     detail={popupText ?? copy.dragToChat} hint={popupText ? copy.dragToChat : copy.pickKeys((window.butlerApp as { platform?: string } | undefined)?.platform === "darwin")}
     actions={<ButtonContainer size="xs">{popup?.action}<Button size="xs" variant="outline"
       onClick={() => void browserCall("pick", { id: tab.id, value: false })}>{copy.finish}</Button></ButtonContainer>} />;
-  if (tab?.saveOffer) return <SaveSignInBand tab={tab} />;
   const holder = browserHolder(tab);
+  if (tab?.saveOffer && holder === "none") return <SaveSignInBand tab={tab} />;
+  const second = popup ?? (tab ? saveNotice(tab) : null);
+  const secondText = second && (second.detail ? `${second.label} · ${second.detail}` : second.label);
   if (tab && holder !== "none") {
     const human = tab.holder === "user";
     return <PageBand data-test-class="browser-agent-control" tone={tab.waiting ? "waiting" : human ? "user" : "agent"}
       icon={<ButlerThinkingMark size="sm" state={!human && !tab.waiting ? "working" : "idle"} />}
       label={tab.signinStep ? copy.signinRequired : tab.payStep ? copy.paymentRequired : tab.waiting && human && !tab.dialog ? copy.butlerWaits : tab.waiting ? copy.waiting : human ? copy.userControl : copy.agentUsing}
-      detail={popupText ?? (tab.signinStep ? signinStepLabel(tab.signinStep) : tab.payStep ? appCopy.interfaceTemplates.approvalRequest.payStep(tab.payStep) : undefined)}
+      detail={secondText ?? (tab.signinStep ? signinStepLabel(tab.signinStep) : tab.payStep ? appCopy.interfaceTemplates.approvalRequest.payStep(tab.payStep) : undefined)}
       hint={human && !tab.sticky ? copy.autoGiveBack : undefined}
       actions={<ButtonContainer size="xs">
-        {popup?.action}
+        {second?.action}
         <Button size="xs" variant={tab.inUse || tab.busy || tab.waiting ? "default" : "outline"}
           onClick={() => void browserCall("control", { id: tab.id, holder: human ? "agent" : "user", sticky: !human })}>
           {human ? copy.giveBack : copy.takeOver}
