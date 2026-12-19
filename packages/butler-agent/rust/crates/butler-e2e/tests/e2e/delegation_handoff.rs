@@ -186,6 +186,8 @@ async fn next_task_receives_confirmed_inputs() -> Result<(), HarnessError> {
         next.contains("Confirmed: the measured capacity is 42 units. open gaps: the replacement date remains unknown."),
         "{next}"
     );
+    assert!(next.contains("[cut at 16000 of "), "{next}");
+    assert!(!next.contains("END-OF-LONG-FACTS"), "{next}");
     s.finish().await?;
     server.abort();
     Ok(())
@@ -289,20 +291,27 @@ pub(super) async fn scope_writes() -> Result<(), HarnessError> {
     );
     let db = db(&s)?;
     let summary:String=db.query_row("SELECT summary FROM btcc_steward_results WHERE relation_id IN (SELECT relation_id FROM btcc_session_relations WHERE activity_role='worker') LIMIT 1",[],|r|r.get(0))?;
-    assert!(summary.contains("error: task_scope_write"), "{summary}");
+    assert!(!summary.contains("task_scope_write"), "{summary}");
+    let scope_errors: Vec<_> = outputs
+        .iter()
+        .filter_map(|o| o["task_scope_errors"].as_array())
+        .flatten()
+        .filter_map(Value::as_str)
+        .collect();
     assert!(
-        !summary.contains("/metrics/"),
-        "Runtime metrics are not command writes: {summary}"
+        !scope_errors.iter().any(|line| line.contains("/metrics (")),
+        "Runtime metrics are not command writes: {scope_errors:?}"
     );
     assert!(
-        !summary.contains("/transcripts/"),
-        "Runtime transcripts are not command writes: {summary}"
+        !scope_errors.iter().any(|line| line.contains("/transcripts (")),
+        "Runtime transcripts are not command writes: {scope_errors:?}"
     );
-    assert!(
-        requests
-            .iter()
-            .any(|(r, b)| r == "steward" && b.to_string().contains("error: task_scope_write"))
-    );
+    assert!(requests.iter().any(|(r, b)| {
+        let body = b.to_string();
+        r == "steward"
+            && body.contains("outside Task paths (system check, not the Worker's words):")
+            && body.contains("outside-command.txt (1 paths)")
+    }));
     s.finish().await?;
     server.abort();
     Ok(())

@@ -50,6 +50,7 @@ pub(super) fn delivery_text(
 ) -> Result<String, StorageError> {
     let evidence = super::super::operation_results::evidence::manifest(db, id, refs, summary)?;
     let (task, earlier) = worker_task_lines(db, delegation)?;
+    let summary = crate::btcc::work::inherited_summary(summary, id);
     Ok(format!(
         "Delegated result\nresult_id: {id}{task}\nstatus: {status}\nsummary: {summary}\n{evidence}{feedback}{earlier}"
     ))

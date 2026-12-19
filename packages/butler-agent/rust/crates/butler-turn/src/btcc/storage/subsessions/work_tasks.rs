@@ -53,20 +53,20 @@ fn json<T: serde::de::DeserializeOwned>(row: &rusqlite::Row<'_>, i: usize) -> ru
     })
 }
 
-pub(super) fn with_scope_errors(
-    db: &Connection,
-    turn: &str,
-    mut summary: String,
-) -> Result<String, StorageError> {
-    let mut stmt = db.prepare_cached("SELECT e.value FROM btcc_guided_tool_calls c JOIN json_each(c.result_json,'$.task_scope_errors') e WHERE c.turn_id=?1 AND c.status='completed' ORDER BY c.rowid,e.key").map_err(StorageError::sqlite)?;
+pub(super) fn scope_report(db: &Connection, turn: &str) -> Result<String, StorageError> {
+    let mut stmt = db.prepare_cached("SELECT e.value FROM btcc_guided_tool_calls c JOIN json_each(c.result_json,'$.task_scope_errors') e WHERE c.turn_id=?1 AND c.status='completed' GROUP BY e.value ORDER BY MIN(c.rowid), MIN(e.key)").map_err(StorageError::sqlite)?;
+    let mut report = String::new();
     for line in stmt
         .query_map([turn], |r| r.get::<_, String>(0))
         .map_err(StorageError::sqlite)?
     {
-        summary.push('\n');
-        summary.push_str(&line.map_err(StorageError::sqlite)?);
+        if report.is_empty() {
+            report.push_str("\noutside Task paths (system check, not the Worker's words):");
+        }
+        report.push_str("\n- ");
+        report.push_str(&line.map_err(StorageError::sqlite)?);
     }
-    Ok(summary)
+    Ok(report)
 }
 
 /// Keep a queued correction reserved across the closeout of the preceding turn.

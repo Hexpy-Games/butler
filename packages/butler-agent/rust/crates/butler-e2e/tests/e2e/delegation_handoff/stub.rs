@@ -274,8 +274,13 @@ fn worker(mode: Mode, step: usize, body: &Value) -> Value {
             json!({"title":"Research evidence","body":FACTS}),
         ),
         4 => disposition(body, &[json!({"action_key":"research","status":"done"})]),
+        _ if mode == Mode::Facts => message(&long_facts()),
         _ => message(FACTS),
     }
+}
+fn long_facts() -> String {
+    let details = "The inspection log records stable readings across the full operating range.\n";
+    format!("{FACTS}\n{}END-OF-LONG-FACTS", details.repeat(600))
 }
 fn review() -> Value {
     call(
