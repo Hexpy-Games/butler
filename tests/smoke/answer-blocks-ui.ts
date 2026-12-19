@@ -328,6 +328,21 @@ async function checkLeniencyAndExpand(page: Page) {
   assert.equal(await page.locator("tbody tr").count(), 10);
   await page.getByRole("button", { name: labels.moreItems(2) }).click();
   assert.equal(await page.locator("tbody tr").count(), 12);
+
+  await open(page, { v: 1, blocks: [{ type: "table", columns: ["열차", "출발", "도착", "일반실", "특실"], rows: [
+    ["KTX 101", "05:58", "08:41", "59,800", "83,700"],
+    ["KTX-산천 103", "06:33", "09:15", "매진 임박", "83,700"],
+  ] }] }, 390, "light");
+  await page.locator("tbody tr").first().waitFor();
+  const cells = await page.locator("tbody :is(th, td) > div").evaluateAll(nodes =>
+    nodes.filter(node => !node.textContent?.includes(" ")).map(node => {
+      const range = document.createRange();
+      range.selectNodeContents(node);
+      return { value: node.textContent, lines: new Set(Array.from(range.getClientRects(), rect => rect.top)).size };
+    }));
+  for (const { value, lines } of cells) assert.equal(lines, 1, `Expected one line for ${value}, got ${lines}`);
+  assert(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth),
+    "The page has no horizontal overflow");
 }
 
 async function checkV2(page: Page, width: number, theme: string, background: string) {
