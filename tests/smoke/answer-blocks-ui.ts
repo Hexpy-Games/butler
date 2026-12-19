@@ -330,8 +330,8 @@ async function checkLeniencyAndExpand(page: Page) {
   assert.equal(await page.locator("tbody tr").count(), 12);
 
   await open(page, { v: 1, blocks: [{ type: "table", columns: ["열차", "출발", "도착", "일반실", "특실"], rows: [
-    ["KTX 101", "05:58", "08:41", "59,800", "83,700"],
-    ["KTX-산천 103", "06:33", "09:15", "매진 임박", "83,700"],
+    ["KTX 101", "05:58", "08:41", "59,800원", "83,700원"],
+    ["KTX-산천 103", "06:33", "09:15", "매진 임박", "83,700원"],
   ] }] }, 390, "light");
   await page.locator("tbody tr").first().waitFor();
   const cells = await page.locator("tbody :is(th, td) > div").evaluateAll(nodes =>
