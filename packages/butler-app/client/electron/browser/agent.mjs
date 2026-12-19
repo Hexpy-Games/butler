@@ -66,7 +66,8 @@ export function wireAgentTab(browser, tab) {
     if (bindings) for (const [ref, frame] of bindings) {
       for (let ancestor = frame; ancestor; ancestor = ancestor.parent) {
         const { webFrame } = ancestor;
-        if (webFrame?.processId === processId && webFrame.routingId === routingId) {
+        // A destroyed frame's document is gone; reading its ids would throw.
+        if (webFrame?.isDestroyed() || webFrame?.processId === processId && webFrame.routingId === routingId) {
           bindings.delete(ref);
           break;
         }
