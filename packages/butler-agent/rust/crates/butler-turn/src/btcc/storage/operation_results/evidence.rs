@@ -36,6 +36,7 @@ fn bundle(db: &Connection, turn: &str, evidence: &str) -> StorageResult<String> 
            JOIN btcc_session_relations own ON own.child_session_id=caller.session_id
            JOIN btcc_work_tasks caller_task ON caller_task.relation_id=own.relation_id
            JOIN btcc_work_tasks result_task ON result_task.relation_id=x.relation_id
+             AND result_task.work_id=caller_task.work_id
            JOIN json_each(caller_task.inputs_json) input ON json_extract(input.value,'$.task')=result_task.task_id
            WHERE caller.turn_id=?2
          ))",

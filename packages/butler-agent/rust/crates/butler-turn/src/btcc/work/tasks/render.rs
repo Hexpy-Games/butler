@@ -10,7 +10,7 @@ pub(crate) fn inherited_summary(summary: &str, result_id: &str) -> String {
     }
     let prefix: String = summary.chars().take(INHERITED_SUMMARY_CHARS).collect();
     format!(
-        "{prefix} [cut at {INHERITED_SUMMARY_CHARS} of {total} chars; full result: result_id {result_id}, its evidence: list_operation_results evidence=\"evidence:{result_id}\"]"
+        "{prefix} [cut at {INHERITED_SUMMARY_CHARS} of {total} chars; full summary: first entry (delegated_result_summary) of list_operation_results evidence=\"evidence:{result_id}\"]"
     )
 }
 

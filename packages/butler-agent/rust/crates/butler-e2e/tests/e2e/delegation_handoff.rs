@@ -250,12 +250,6 @@ async fn run(
         .await?;
     let chat: String = "general".into();
     *script.data.lock().unwrap() = s.sandbox.data.clone();
-    if mode == Mode::Scope {
-        std::fs::write(
-            s.sandbox.chat_folder(&chat)?.join("outside-deleted.txt"),
-            "seed",
-        )?;
-    }
     s.turn(&chat, USER).await?;
     let deadline = Instant::now() + Duration::from_secs(45);
     loop {
@@ -324,9 +318,17 @@ pub(super) async fn scope_writes() -> Result<(), HarnessError> {
         "command changes must be reported without rollback"
     );
     assert!(
-        outputs.iter().any(|o| o["task_scope_errors"]
-            .to_string()
-            .contains("outside-command.txt")),
+        outputs.iter().any(|o| {
+            o["command"]
+                .as_str()
+                .is_some_and(|command| command.contains("rm outside-deleted.txt"))
+                && o["task_scope_errors"]
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .filter_map(Value::as_str)
+                    .any(|line| line.ends_with("chat-general (2 paths: 1 left, 1 removed)"))
+        }),
         "{outputs:?}"
     );
     let db = db(&s)?;
@@ -352,14 +354,8 @@ pub(super) async fn scope_writes() -> Result<(), HarnessError> {
         let body = b.to_string();
         r == "steward"
             && body.contains("outside Task paths (system check, not the Worker's words):")
-            && body.contains("outside-command.txt (1 paths)")
+            && body.contains("chat-general (2 paths: 1 left, 1 removed)")
     }));
-    assert!(
-        scope_errors
-            .iter()
-            .any(|line| line.contains("outside-deleted.txt (1 paths)")),
-        "{scope_errors:?} {outputs:?}"
-    );
     s.finish().await?;
     server.abort();
     Ok(())

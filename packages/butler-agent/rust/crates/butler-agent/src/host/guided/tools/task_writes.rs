@@ -22,10 +22,15 @@ pub(super) async fn dispatch(
         .as_deref()
         .filter(|_| name == "run_command" && worker);
     let before = if scopes.is_some() {
+        let watches = std::mem::take(&mut owner.state.lock().task_watches);
         Some(
             owner
                 .command
-                .task_write_snapshot(&owner.binding.workspace_path, &owner.binding.butler_data)
+                .task_write_snapshot(
+                    &owner.binding.workspace_path,
+                    &owner.binding.butler_data,
+                    watches,
+                )
                 .await
                 .map_err(ToolExecutionError::Integrity)?,
         )
@@ -36,7 +41,7 @@ pub(super) async fn dispatch(
     let (Some(before), Some(scopes)) = (before, scopes) else {
         return Ok(result);
     };
-    let errors = owner
+    let (errors, watches) = owner
         .command
         .task_write_errors(
             before,
@@ -46,6 +51,7 @@ pub(super) async fn dispatch(
         )
         .await
         .map_err(ToolExecutionError::Integrity)?;
+    owner.state.lock().task_watches = watches;
     if errors.is_empty() {
         return Ok(result);
     }

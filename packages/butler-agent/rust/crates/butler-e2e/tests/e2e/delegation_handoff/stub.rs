@@ -282,9 +282,13 @@ fn worker(mode: Mode, step: usize, body: &Value) -> Value {
         ),
         5 if mode == Mode::Scope => call(
             "run_command",
+            json!({"summary":"Create a scratch file","command":"printf seed > outside-deleted.txt","state_effect":"read_only"}),
+        ),
+        6 if mode == Mode::Scope => call(
+            "run_command",
             json!({"summary":"Create the two requested outputs","command":"printf workspace-change > outside-command.txt; printf scope-change > \"$BUTLER_ARTIFACTS_DIR/outside.txt\"; rm outside-deleted.txt","state_effect":"read_only"}),
         ),
-        6 if mode == Mode::Scope => {
+        7 if mode == Mode::Scope => {
             disposition(body, &[json!({"action_key":"research","status":"done"})])
         }
         3 => call(

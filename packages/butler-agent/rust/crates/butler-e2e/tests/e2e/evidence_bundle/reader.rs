@@ -127,6 +127,52 @@ async fn evb_03_an_unrelated_parent_cannot_list_or_read_the_bundle() -> Result<(
         .await
         .unwrap_err();
     assert_eq!(error.code(), "operation_result_missing_or_scope_mismatch");
+    let db = Connection::open(run.scenario.sandbox.data.join("agent-runtime/btcc.sqlite"))?;
+    let (relation, task, work): (String, String, Option<String>) = db.query_row(
+        "SELECT x.relation_id,x.task_id,t.work_id FROM btcc_steward_results x
+         LEFT JOIN btcc_work_tasks t ON t.relation_id=x.relation_id WHERE x.result_id=?1",
+        [run.bundle.strip_prefix("evidence:").unwrap()],
+        |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+    )?;
+    let work = if let Some(work) = work {
+        work
+    } else {
+        db.execute(
+            "INSERT INTO btcc_guided_works
+             (work_id,session_id,scope_kind,scope_ref,origin_turn_id,origin_message_id,objective,status,created_at,updated_at)
+             VALUES ('bundle-work','session','session','session','turn','anchor','Bundle tasks','open','now','now')",
+            [],
+        )?;
+        db.execute(
+            "INSERT INTO btcc_work_tasks
+             (task_id,work_id,plan_revision_id,action_key,relation_id,status,scope_json,inputs_json,output_json,overlaps_json,merge_after,created_at,updated_at)
+             VALUES (?1,'bundle-work','plan','result',?2,'done','null','[]','null','[]','[]','now','now')",
+            params![task, relation],
+        )?;
+        "bundle-work".into()
+    };
+    db.execute(
+        "INSERT INTO btcc_session_relations
+         (relation_id,parent_session_id,parent_turn_id,child_session_id,anchor_message_id,ordinal,safe_title,created_at)
+         VALUES ('caller-relation','caller-parent','caller-parent-turn','session','anchor',1,'Caller','now')",
+        [],
+    )?;
+    db.execute(
+        "INSERT INTO btcc_work_tasks
+         (task_id,work_id,plan_revision_id,action_key,relation_id,status,scope_json,inputs_json,output_json,overlaps_json,merge_after,created_at,updated_at)
+         VALUES ('caller-task',?1,'plan','caller','caller-relation','active','null','[]','null','[]','[]','now','now')",
+        [work],
+    )?;
+    let error = unrelated
+        .list_tool(json!({"evidence":run.bundle}).as_object().unwrap())
+        .await
+        .unwrap_err();
+    assert_eq!(error.code(), "operation_result_missing_or_scope_mismatch");
+    let error = unrelated
+        .read_tool(page["entries"][0]["exact_read"].as_object().unwrap())
+        .await
+        .unwrap_err();
+    assert_eq!(error.code(), "operation_result_missing_or_scope_mismatch");
     storage.close().await.unwrap();
     run.finish().await
 }
