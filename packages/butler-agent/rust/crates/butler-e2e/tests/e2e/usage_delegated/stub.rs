@@ -14,6 +14,7 @@ pub(super) struct Script {
     works: Mutex<HashMap<String, String>>,
     steps: Mutex<HashMap<String, usize>>,
     pub(super) calls: Mutex<Vec<(String, u64, u64)>>,
+    pub(super) cache_keys: Mutex<Vec<(String, String)>>,
 }
 pub(super) async fn start()
 -> Result<(String, Arc<Script>, tokio::task::JoinHandle<()>), HarnessError> {
@@ -99,6 +100,10 @@ async fn reply(
         .lock()
         .unwrap()
         .push((role.into(), input, output));
+    script.cache_keys.lock().unwrap().push((
+        role.into(),
+        body["prompt_cache_key"].as_str().unwrap_or_default().into(),
+    ));
     (
         [("content-type", "text/event-stream")],
         wire(item, input, output),
