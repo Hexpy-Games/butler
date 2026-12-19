@@ -328,7 +328,7 @@ try {
         }
         $updatesOk = $statesOk -and $refused
     } catch { Write-Host "check error: $($_.Exception.Message)" }
-    $storeLine = (@((Get-Item "$Out\app-stdout.txt" -ErrorAction SilentlyContinue)) + @(Get-ChildItem "$Data\logs" -Recurse -File -ErrorAction SilentlyContinue) | Select-String -SimpleMatch 'Microsoft Store update call failed' | Select-Object -Last 1).Line
+    $storeLine = @((Get-Item "$Out\app-stdout.txt" -ErrorAction SilentlyContinue)) + @(Get-ChildItem "$Data\logs" -Recurse -File -ErrorAction SilentlyContinue) | Select-String -SimpleMatch 'Microsoft Store update call failed' | Select-Object -Last 1 -ExpandProperty Line
     Check 'updates_ask_the_store' $updatesOk "owner=$($component.updater_owner); state=$($component.check_state); error=$($component.check_error); available=$($component.update_available); apply=$applyCode; store=$storeLine"
     Start-Sleep -Seconds 20
     Check 'no_update_check_or_stage' (-not (Test-Path "$Data\updates\staged") -and -not (Test-Path "$Data\updates\artifacts") -and -not (Test-Path "$Data\updates\app-install.log")) 'no staged directory, artifacts or activation helper log'
