@@ -3,6 +3,12 @@ use super::*;
 use butler_core::json::JsonDocument;
 use butler_turn::btcc::{GuidedInvocation, ModelRoundToolCall, ToolExecutionError};
 
+/// Each Task scope root with the watcher that spans this Worker turn.
+pub(super) type TaskWatches = Vec<(
+    PathBuf,
+    Option<butler_platform::command_sandbox::CommandChanges>,
+)>;
+
 pub(super) async fn dispatch(
     owner: &GuidedTools,
     invocation: GuidedInvocation<'_>,

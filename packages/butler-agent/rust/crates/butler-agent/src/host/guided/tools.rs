@@ -147,10 +147,7 @@ impl GuidedToolBinding {
 
 #[derive(Default)]
 struct State {
-    task_watches: Vec<(
-        PathBuf,
-        Option<butler_platform::command_sandbox::CommandChanges>,
-    )>,
+    task_watches: task_writes::TaskWatches,
     next_call_index: u64,
     output_checks: u8,
     /// Any result other than resolve_ask has entered this turn.
