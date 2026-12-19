@@ -90,6 +90,10 @@ export function createBrowserHost({ fetch, adminCredential, executeBrowser, rese
   };
 }
 
+function safeErrorCode(value) {
+  return typeof value === "string" && /^[A-Za-z0-9_]{1,80}$/u.test(value) ? value : "unknown";
+}
+
 function createExecutor({ flushState, stills, executeBrowser, request }) {
   return async function execute(frame) {
     await flushState();
@@ -111,7 +115,7 @@ function createExecutor({ flushState, stills, executeBrowser, request }) {
     catch (error) {
       // Keep the cause: an executor error is otherwise invisible to diagnosis.
       console.error(`[browser] ${frame.op} failed:`, error?.stack ?? String(error));
-      appLog("ERROR", "browser", "browser.executor_error", { op: frame.op }, { error: { message: error?.message ?? String(error) } });
+      appLog("ERROR", "browser", "browser.executor_error", { op: frame.op, code: safeErrorCode(error?.code), name: safeErrorCode(error?.name) });
       result = { status: "unknown", reason: "executor_error" };
     }
     if (evidence) await stills.finish(frame.id, result);
