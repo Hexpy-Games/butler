@@ -78,10 +78,6 @@ fn commit(
             "Subsession relation is missing",
         )
     })?;
-    let mut completion = completion.clone();
-    completion.summary =
-        super::work_tasks::with_scope_errors(&tx, &completion.turn, completion.summary)?;
-    let completion = &completion;
     let evidence = serde_json::to_string(&completion.evidence_refs)
         .map_err(|e| StorageError::new(StorageCode::SubsessionResultInvalid, e.to_string()))?;
     let code = result_code(completion);
@@ -261,6 +257,9 @@ fn result_text(
         &feedback,
         delegation,
     )?;
+    if delegation.packet.child_role == ChildRole::Worker {
+        text.push_str(&super::work_tasks::scope_report(tx, &completion.turn)?);
+    }
     text.push_str(&super::assets::delivery_assets(
         tx,
         &completion.session,

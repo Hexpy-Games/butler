@@ -129,6 +129,7 @@ async fn fitting_all_mandatory_pressure_returns_without_saved_identity() {
     assert!(projected.save_record.is_none());
     assert_eq!(projected.messages.expect("saved projection"), messages);
     super::regression_tests::bounded_deterministic_summaries().await;
+    super::regression_tests::unreachable_target_keeps_history_append_only().await;
 }
 
 /// Format pin: context-message writers keep the persisted digest's field

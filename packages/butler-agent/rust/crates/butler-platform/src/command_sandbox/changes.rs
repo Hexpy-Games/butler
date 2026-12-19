@@ -1,15 +1,17 @@
-//! A command owns this subscription; it observes events without reading file contents.
-use notify::{Event, EventKindMask, RecommendedWatcher, RecursiveMode, Watcher};
+//! Observe command changes without reading file contents.
+use notify::{Event, EventKind, EventKindMask, RecommendedWatcher, RecursiveMode, Watcher};
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::{Receiver, channel};
 use std::time::{Duration, Instant};
 
-/// A native event subscription owned by one running command.
+/// A native event subscription that can observe successive commands.
 pub struct CommandChanges {
     watcher: RecommendedWatcher,
-    events: Receiver<notify::Result<Event>>,
+    events: Receiver<(Instant, notify::Result<Event>)>,
     root: PathBuf,
+    /// Relative paths observed before the current command and still tracked as present.
+    existing: BTreeSet<PathBuf>,
 }
 
 /// File changes observed while the command and its output were collected.
@@ -25,43 +27,76 @@ impl CommandChanges {
     pub fn watch(root: &Path) -> std::io::Result<Self> {
         let root = crate::secure_fs::canonicalize(root)?;
         let (sender, events) = channel();
-        let mut watcher = RecommendedWatcher::new(
+        let watcher = RecommendedWatcher::new(
             move |event| {
-                let _ = sender.send(event);
+                let _ = sender.send((Instant::now(), event));
             },
             notify::Config::default().with_event_kinds(
                 EventKindMask::CREATE | EventKindMask::ALL_MODIFY | EventKindMask::REMOVE,
             ),
         )
         .map_err(std::io::Error::other)?;
-        watcher
-            .watch(&root, RecursiveMode::Recursive)
-            .map_err(std::io::Error::other)?;
-        Ok(Self {
+        let mut changes = Self {
             watcher,
             events,
             root,
-        })
+            existing: BTreeSet::new(),
+        };
+        changes
+            .watcher
+            .watch(&changes.root, RecursiveMode::Recursive)
+            .map_err(std::io::Error::other)?;
+        Ok(changes)
     }
 
-    /// Drain until the root is quiet for 50 ms or 250 ms have passed, then close the producer and retain every
-    /// queued event. Only native errors, overflow or a closed channel make the observation incomplete.
-    pub fn finish(self) -> Changes {
-        let Self {
-            watcher,
-            events,
-            root,
-        } = self;
+    /// Record paths observed before the command starts, waiting up to 20 ms for quiet and 60 ms total.
+    pub fn begin(&mut self) {
+        let deadline = Instant::now() + Duration::from_millis(60);
+        let mut complete = true;
+        loop {
+            let remaining = deadline.saturating_duration_since(Instant::now());
+            let Ok((at, event)) = self
+                .events
+                .recv_timeout(remaining.min(Duration::from_millis(20)))
+            else {
+                break;
+            };
+            collect(event, &self.root, &mut complete, |path, kind| {
+                if kind.is_remove() {
+                    self.existing.remove(&path);
+                } else {
+                    self.existing.insert(path);
+                }
+            });
+            if at > deadline {
+                break;
+            }
+        }
+    }
+
+    /// Drain command events until 50 ms of quiet or 250 ms total, keeping the subscription active.
+    pub fn finish(&mut self) -> Changes {
         let mut paths = BTreeSet::new();
+        let mut created = BTreeSet::new();
         let mut complete = true;
         let deadline = Instant::now() + Duration::from_millis(250);
         loop {
             let remaining = deadline.saturating_duration_since(Instant::now());
-            if remaining.is_zero() {
-                break;
-            }
-            match events.recv_timeout(remaining.min(Duration::from_millis(50))) {
-                Ok(event) => collect(event, &root, &mut paths, &mut complete),
+            match self
+                .events
+                .recv_timeout(remaining.min(Duration::from_millis(50)))
+            {
+                Ok((at, event)) => {
+                    collect(event, &self.root, &mut complete, |path, kind| {
+                        if kind.is_create() && !paths.contains(&path) {
+                            created.insert(path.clone());
+                        }
+                        paths.insert(path);
+                    });
+                    if at > deadline {
+                        break;
+                    }
+                }
                 Err(std::sync::mpsc::RecvTimeoutError::Timeout) => break,
                 Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => {
                     complete = false;
@@ -69,9 +104,17 @@ impl CommandChanges {
                 }
             }
         }
-        drop(watcher);
-        for event in events.try_iter() {
-            collect(event, &root, &mut paths, &mut complete);
+        paths.retain(|path| {
+            !created.contains(path)
+                || self.existing.contains(path)
+                || std::fs::symlink_metadata(self.root.join(path)).is_ok()
+        });
+        for path in &paths {
+            if std::fs::symlink_metadata(self.root.join(path)).is_ok() {
+                self.existing.insert(path.clone());
+            } else {
+                self.existing.remove(path);
+            }
         }
         Changes {
             paths: paths.into_iter().collect(),
@@ -83,8 +126,8 @@ impl CommandChanges {
 fn collect(
     event: notify::Result<Event>,
     root: &Path,
-    paths: &mut BTreeSet<PathBuf>,
     complete: &mut bool,
+    mut record: impl FnMut(PathBuf, EventKind),
 ) {
     let Ok(event) = event else {
         *complete = false;
@@ -98,7 +141,7 @@ fn collect(
             continue;
         }
         if let Ok(relative) = path.strip_prefix(root) {
-            paths.insert(relative.to_path_buf());
+            record(relative.to_path_buf(), event.kind);
         }
     }
 }

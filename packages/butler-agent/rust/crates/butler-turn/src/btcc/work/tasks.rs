@@ -1,6 +1,7 @@
 //! Durable Task contracts. Scope decisions belong to the model.
 use serde::{Deserialize, Serialize};
 mod render;
+pub(crate) use render::inherited_summary;
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct PlanSubject {

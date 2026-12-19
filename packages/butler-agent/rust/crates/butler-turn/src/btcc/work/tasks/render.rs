@@ -1,5 +1,19 @@
 //! The Task scope and confirmed-input lines in a Worker packet.
 use crate::btcc::{TaskInputUse, WorkTask};
+
+const INHERITED_SUMMARY_CHARS: usize = 16_000;
+
+pub(crate) fn inherited_summary(summary: &str, result_id: &str) -> String {
+    let total = summary.chars().count();
+    if total <= INHERITED_SUMMARY_CHARS {
+        return summary.to_owned();
+    }
+    let prefix: String = summary.chars().take(INHERITED_SUMMARY_CHARS).collect();
+    format!(
+        "{prefix} [cut at {INHERITED_SUMMARY_CHARS} of {total} chars; full summary: first entry (delegated_result_summary) of list_operation_results evidence=\"evidence:{result_id}\"]"
+    )
+}
+
 pub(super) fn render_context(packet: &crate::btcc::SubsessionPacket, tasks: &[WorkTask]) -> String {
     let Some(task) = &packet.task else {
         return String::new();
@@ -35,16 +49,18 @@ pub(super) fn render_context(packet: &crate::btcc::SubsessionPacket, tasks: &[Wo
         .iter()
         .filter_map(|i| tasks.iter().find(|t| t.task_id == i.task).map(|t| (i, t)))
         .map(|(input, t)| {
+            let result_ref = t.result_ref.as_deref().unwrap_or("");
+            let summary = t
+                .summary
+                .as_deref()
+                .unwrap_or("")
+                .split_whitespace()
+                .collect::<Vec<_>>()
+                .join(" ");
             format!(
-                "{} evidence:{} — {}{}",
+                "{} evidence:{result_ref} — {}{}",
                 t.task_id,
-                t.result_ref.as_deref().unwrap_or(""),
-                t.summary
-                    .as_deref()
-                    .unwrap_or("")
-                    .split_whitespace()
-                    .collect::<Vec<_>>()
-                    .join(" "),
+                inherited_summary(&summary, result_ref),
                 input_use(input)
             )
         })
