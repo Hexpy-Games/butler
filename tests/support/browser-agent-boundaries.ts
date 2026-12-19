@@ -76,6 +76,11 @@ async function checkOopif(app:App,tab:string,url:string,evidence:string,sessionI
   assert.notEqual(proof.mainProcess,proof.childProcess,"actual OOPIF process boundary");
   assert.equal(proof.receipt.steps[0].status,"completed","native child observation and cross-frame hit recheck");
   assert.equal(proof.receipt.steps[1].status,"completed","main-frame ref click");
+  const args=await app.main(`(async()=>{const b=globalThis.browserAgentSubject,t=b.tabs.get(${id});const o=await b.execute({op:'tab.observe',session:${JSON.stringify(sessionId)},tab:t.id,args:{}});return {observation:o.obs,steps:[{action:'click',ref:o.nodes.find(n=>n.name==='Confirm' && n.ref.startsWith('f0-')).ref}]}})()`);
+  await app.main(`globalThis.browserAgentSubject.tabs.get(${id}).view.webContents.executeJavaScript("document.getElementById('oopif-fixture').src='https://example.org/'")`);
+  await waitBrowser(()=>app.main<boolean>(`globalThis.browserAgentSubject.tabs.get(${id}).view.webContents.mainFrame.framesInSubtree.some(f=>f.url==='https://example.org/')`),"cross-site iframe navigated");
+  const receipt=await app.main<any>(`(async()=>{const b=globalThis.browserAgentSubject,t=b.tabs.get(${id}),args=${JSON.stringify(args)};const p=await b.execute({op:'tab.prepare',session:${JSON.stringify(sessionId)},tab:t.id,args});return b.execute({op:'tab.act',session:${JSON.stringify(sessionId)},tab:t.id,args:{...args,prepared_steps:p.steps}})})()`);
+  assert.equal(receipt.steps?.[0]?.status,"completed","main-frame ref survives subframe navigation");
   await app.main(`globalThis.browserAgentSubject.tabs.get(${id}).view.webContents.executeJavaScript("document.getElementById('oopif-fixture').remove()")`);
 }
 

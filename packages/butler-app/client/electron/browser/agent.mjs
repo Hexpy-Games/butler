@@ -59,8 +59,22 @@ export function wireAgentTab(browser, tab) {
   contents.on("dom-ready", () => emulation(tab));
   contents.setBackgroundThrottling(false);
 
-  contents.on("did-frame-navigate", () => { tab.epoch++; tab.observation = null; browser.publish(); });
-  contents.on("did-navigate-in-page", () => { tab.epoch++; tab.observation = null; browser.publish(); });
+  const invalidateObservation = () => { tab.epoch++; tab.observation = null; browser.publish(); };
+  contents.on("did-frame-navigate", (_event, _url, _code, _status, isMainFrame, processId, routingId) => {
+    if (isMainFrame) { invalidateObservation(); return; }
+    const bindings = tab.observation?.bindings;
+    if (bindings) for (const [ref, frame] of bindings) {
+      for (let ancestor = frame; ancestor; ancestor = ancestor.parent) {
+        const { webFrame } = ancestor;
+        if (webFrame?.processId === processId && webFrame.routingId === routingId) {
+          bindings.delete(ref);
+          break;
+        }
+      }
+    }
+    browser.publish();
+  });
+  contents.on("did-navigate-in-page", (_event, _url, isMainFrame) => { if (isMainFrame) invalidateObservation(); });
   // A new top-level page holds no field Butler filled from a saved item.
   contents.on("did-navigate", () => { tab.vaultFilled = false; tab.userTyped = false; emulation(tab); });
   const takeover = input => {
