@@ -40,6 +40,48 @@ fn measure(messages: &[ModelRoundMessage]) -> Result<f64, ContextProjectionError
         .map_err(ContextProjectionError::Contract)
 }
 
+pub(super) async fn unreachable_target_keeps_history_append_only() {
+    let mut messages = vec![
+        message(ModelRoundRole::User, &"a".repeat(700)),
+        message(ModelRoundRole::Assistant, &"b".repeat(120)),
+        message(ModelRoundRole::User, &"c".repeat(50)),
+    ];
+    let measure = |messages: &[ModelRoundMessage]| {
+        Ok(messages
+            .iter()
+            .map(|message| message.content.len())
+            .sum::<usize>() as f64)
+    };
+    let mut state = CompactionState::new(Arc::from([]));
+    let first = state
+        .prepare(&messages, 1000.0, &measure, &UnusedSummary)
+        .await
+        .unwrap();
+    assert!(first.save_record.is_none());
+    assert!(
+        first
+            .messages
+            .as_deref()
+            .is_none_or(|view| view == messages.as_slice())
+    );
+
+    messages.extend([
+        message(ModelRoundRole::Assistant, &"d".repeat(30)),
+        message(ModelRoundRole::User, &"e".repeat(10)),
+    ]);
+    let second = state
+        .prepare(&messages, 1000.0, &measure, &UnusedSummary)
+        .await
+        .unwrap();
+    assert!(second.save_record.is_none());
+    assert!(
+        second
+            .messages
+            .as_deref()
+            .is_none_or(|view| view == messages.as_slice())
+    );
+}
+
 pub(super) async fn bounded_deterministic_summaries() {
     let messages = [
         message(ModelRoundRole::User, "original objective"),

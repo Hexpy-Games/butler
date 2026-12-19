@@ -13,18 +13,24 @@ impl GuidedCommand {
         &self,
         workspace: &Path,
         data: &Path,
+        mut changes: Vec<(PathBuf, Option<CommandChanges>)>,
     ) -> Result<TaskWriteSnapshot, BtccError> {
         let root = workspace.to_path_buf();
         let artifacts = data.join("artifacts/generated");
         let changes = self
             .jobs
             .run(move || {
-                let mut roots = vec![(root.clone(), CommandChanges::watch(&root).ok())];
-                if !artifacts.starts_with(&root) {
-                    let _ = std::fs::create_dir_all(&artifacts);
-                    roots.push((artifacts.clone(), CommandChanges::watch(&artifacts).ok()));
+                if changes.is_empty() {
+                    changes.push((root.clone(), CommandChanges::watch(&root).ok()));
+                    if !artifacts.starts_with(&root) {
+                        let _ = std::fs::create_dir_all(&artifacts);
+                        changes.push((artifacts.clone(), CommandChanges::watch(&artifacts).ok()));
+                    }
                 }
-                roots
+                for watch in changes.iter_mut().filter_map(|(_, watch)| watch.as_mut()) {
+                    watch.begin();
+                }
+                changes
             })
             .await?;
         let (generated, git) = self.scope_snapshot(workspace, data).await?;
@@ -66,11 +72,11 @@ impl GuidedCommand {
 
     pub(crate) async fn task_write_errors(
         &self,
-        before: TaskWriteSnapshot,
+        mut before: TaskWriteSnapshot,
         workspace: &Path,
         data: &Path,
         scopes: &[String],
-    ) -> Result<Vec<String>, BtccError> {
+    ) -> Result<(Vec<String>, Vec<(PathBuf, Option<CommandChanges>)>), BtccError> {
         let (after, git) = self.scope_snapshot(workspace, data).await?;
         let mut paths = artifacts::changed(&before.generated, &after)
             .into_iter()
@@ -83,43 +89,74 @@ impl GuidedCommand {
                     .map(|p| workspace.join(p)),
             );
         }
-        let changes = self
-            .jobs
+        let workspace = workspace.to_path_buf();
+        let data = data.to_path_buf();
+        let scopes = scopes.to_vec();
+        self.jobs
             .run(move || {
-                before
-                    .changes
-                    .into_iter()
-                    .map(|(root, watch)| (root, watch.map(CommandChanges::finish)))
-                    .collect::<Vec<_>>()
+                let mut complete = true;
+                for (root, watch) in &mut before.changes {
+                    if let Some(changes) = watch.as_mut().map(CommandChanges::finish) {
+                        complete &= changes.complete;
+                        paths.extend(changes.paths.into_iter().map(|p| root.join(p)));
+                    } else {
+                        complete = false;
+                    }
+                }
+                paths.retain(|path| {
+                    !runtime_owned(path, &data) && !inside(path, &workspace, &scopes)
+                });
+                paths.sort();
+                paths.dedup();
+                let mut errors = grouped(paths, &workspace, &data);
+                if !complete {
+                    errors.push(
+                        "error: task_scope_write workspace change observation was incomplete"
+                            .into(),
+                    );
+                }
+                errors.sort();
+                (errors, before.changes)
             })
-            .await?;
-        let complete = changes
-            .iter()
-            .all(|(_, c)| c.as_ref().is_some_and(|c| c.complete));
-        for (root, changes) in changes {
-            if let Some(changes) = changes {
-                paths.extend(changes.paths.into_iter().map(|p| root.join(p)));
-            }
-        }
-        let mut errors = paths
-            .into_iter()
-            .filter(|path| !runtime_owned(path, data))
-            .filter(|path| !inside(path, workspace, scopes))
-            .map(|p| {
-                format!(
-                    "error: task_scope_write observed outside Task paths during run_command: {}",
-                    p.display()
-                )
-            })
-            .collect::<Vec<_>>();
-        if !complete {
-            errors
-                .push("error: task_scope_write workspace change observation was incomplete".into());
-        }
-        errors.sort();
-        errors.dedup();
-        Ok(errors)
+            .await
     }
+}
+
+fn grouped(paths: Vec<PathBuf>, workspace: &Path, data: &Path) -> Vec<String> {
+    let mut folders = HashMap::<PathBuf, (usize, usize)>::new();
+    for path in paths {
+        let root = if path.starts_with(workspace) {
+            workspace
+        } else {
+            data
+        };
+        let Ok(relative) = path.strip_prefix(root) else {
+            continue;
+        };
+        let mut parts = relative.components();
+        let Some(first) = parts.next() else { continue };
+        let key = if parts.next().is_some() {
+            root.join(first)
+        } else {
+            root.to_path_buf()
+        };
+        let (left, removed) = folders.entry(key).or_default();
+        if std::fs::symlink_metadata(path).is_ok() {
+            *left += 1;
+        } else {
+            *removed += 1;
+        }
+    }
+    folders
+        .into_iter()
+        .map(|(folder, (left, removed))| {
+            let n = left + removed;
+            format!(
+                "error: task_scope_write observed outside Task paths during run_command: {} ({n} paths: {left} left, {removed} removed)",
+                folder.display()
+            )
+        })
+        .collect()
 }
 
 fn inside(path: &Path, workspace: &Path, scopes: &[String]) -> bool {

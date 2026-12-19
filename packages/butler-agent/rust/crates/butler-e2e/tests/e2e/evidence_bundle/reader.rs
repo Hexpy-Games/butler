@@ -86,7 +86,12 @@ async fn evb_02_every_item_pages_in_bundle_order_and_reads_original_bytes()
         assert!(next > cursor);
         cursor = next;
     }
-    assert_eq!(actual, run.refs);
+    assert_eq!(
+        actual,
+        std::iter::once(run.bundle.strip_prefix("evidence:").unwrap().to_owned())
+            .chain(run.refs.iter().cloned())
+            .collect::<Vec<_>>()
+    );
     eprintln!(
         "EVB-02: {} exact items across {pages} pages; every sha256 matched",
         actual.len()
@@ -112,6 +117,47 @@ async fn evb_03_an_unrelated_parent_cannot_list_or_read_the_bundle() -> Result<(
     scope.turn_id = "turn".into();
     scope.session_id = "session".into();
     let unrelated = factory.bind(scope).unwrap().unwrap();
+    let error = unrelated
+        .list_tool(json!({"evidence":run.bundle}).as_object().unwrap())
+        .await
+        .unwrap_err();
+    assert_eq!(error.code(), "operation_result_missing_or_scope_mismatch");
+    let error = unrelated
+        .read_tool(page["entries"][0]["exact_read"].as_object().unwrap())
+        .await
+        .unwrap_err();
+    assert_eq!(error.code(), "operation_result_missing_or_scope_mismatch");
+    let db = Connection::open(run.scenario.sandbox.data.join("agent-runtime/btcc.sqlite"))?;
+    let (relation, task): (String, String) = db.query_row(
+        "SELECT relation_id,task_id FROM btcc_steward_results WHERE result_id=?1",
+        [run.bundle.strip_prefix("evidence:").unwrap()],
+        |r| Ok((r.get(0)?, r.get(1)?)),
+    )?;
+    db.execute(
+        "INSERT INTO btcc_guided_works
+         (work_id,session_id,scope_kind,scope_ref,origin_turn_id,origin_message_id,objective,status,created_at,updated_at)
+         VALUES ('bundle-work','session','session','session','turn','anchor','Bundle tasks','open','now','now')",
+        [],
+    )?;
+    db.execute(
+        "INSERT INTO btcc_work_tasks
+         (task_id,work_id,plan_revision_id,action_key,relation_id,status,scope_json,inputs_json,output_json,overlaps_json,merge_after,created_at,updated_at)
+         VALUES (?1,'bundle-work','plan','result',?2,'done','null','[]','null','[]','[]','now','now')",
+        params![task, relation],
+    )?;
+    let work = "bundle-work";
+    db.execute(
+        "INSERT INTO btcc_session_relations
+         (relation_id,parent_session_id,parent_turn_id,child_session_id,anchor_message_id,ordinal,safe_title,created_at)
+         VALUES ('caller-relation','caller-parent','caller-parent-turn','session','anchor',1,'Caller','now')",
+        [],
+    )?;
+    db.execute(
+        "INSERT INTO btcc_work_tasks
+         (task_id,work_id,plan_revision_id,action_key,relation_id,status,scope_json,inputs_json,output_json,overlaps_json,merge_after,created_at,updated_at)
+         VALUES ('caller-task',?1,'plan','caller','caller-relation','active','null','[]','null','[]','[]','now','now')",
+        [work],
+    )?;
     let error = unrelated
         .list_tool(json!({"evidence":run.bundle}).as_object().unwrap())
         .await

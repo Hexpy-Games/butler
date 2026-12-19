@@ -28,10 +28,18 @@ fn bundle(db: &Connection, turn: &str, evidence: &str) -> StorageResult<String> 
            JOIN ancestors a ON r.child_session_id=a.session
          ) SELECT x.acceptance_evidence_json FROM btcc_steward_results x
          JOIN btcc_session_relations r ON r.relation_id=x.relation_id
-         WHERE x.result_id=?1 AND EXISTS (
+         WHERE x.result_id=?1 AND (EXISTS (
            SELECT 1 FROM ancestors a JOIN btcc_session_relations edge ON edge.child_session_id=a.session
            JOIN btcc_turns caller ON caller.session_id=edge.parent_session_id WHERE caller.turn_id=?2
-         )",
+         ) OR EXISTS (
+           SELECT 1 FROM btcc_turns caller
+           JOIN btcc_session_relations own ON own.child_session_id=caller.session_id
+           JOIN btcc_work_tasks caller_task ON caller_task.relation_id=own.relation_id
+           JOIN btcc_work_tasks result_task ON result_task.relation_id=x.relation_id
+             AND result_task.work_id=caller_task.work_id
+           JOIN json_each(caller_task.inputs_json) input ON json_extract(input.value,'$.task')=result_task.task_id
+           WHERE caller.turn_id=?2
+         ))",
         params![id, turn], |row| row.get(0),
     ).optional().map_err(StorageError::sqlite)?.ok_or_else(invalid)
 }
@@ -73,7 +81,7 @@ fn item(db: &Connection, reference: &str) -> StorageResult<Item> {
 
 fn effect(db: &Connection, reference: &str) -> StorageResult<Item> {
     use sha2::{Digest, Sha256};
-    db.query_row(
+    let receipt = db.query_row(
         "SELECT capability,'completed',created_at,receipt_json,result_json FROM btcc_guided_effects WHERE receipt_id=?1 AND status='applied'",
         [reference], |r| {
             let result: String = r.get(4)?;
@@ -81,7 +89,29 @@ fn effect(db: &Connection, reference: &str) -> StorageResult<Item> {
                 tool: r.get(0)?, status: r.get(1)?, started: r.get(2)?, arguments: r.get(3)?,
                 hash: format!("{:x}", Sha256::digest(result.as_bytes())) })
         },
-    ).optional().map_err(StorageError::sqlite)?.ok_or_else(invalid)
+    ).optional().map_err(StorageError::sqlite)?;
+    if let Some(receipt) = receipt {
+        return Ok(receipt);
+    }
+    db.query_row(
+        "SELECT status,created_at,summary FROM btcc_steward_results WHERE result_id=?1",
+        [reference],
+        |r| {
+            let summary: String = r.get(2)?;
+            Ok(Item {
+                call: reference.into(),
+                turn: String::new(),
+                tool: "delegated_result_summary".into(),
+                status: r.get(0)?,
+                started: r.get(1)?,
+                arguments: String::new(),
+                hash: format!("{:x}", Sha256::digest(summary.as_bytes())),
+            })
+        },
+    )
+    .optional()
+    .map_err(StorageError::sqlite)?
+    .ok_or_else(invalid)
 }
 
 fn references(raw: &str) -> StorageResult<Vec<String>> {
@@ -90,13 +120,19 @@ fn references(raw: &str) -> StorageResult<Vec<String>> {
     })
 }
 
+fn members(db: &Connection, turn: &str, evidence: &str) -> StorageResult<Vec<String>> {
+    let id = evidence.strip_prefix("evidence:").ok_or_else(invalid)?;
+    let mut refs = references(&bundle(db, turn, evidence)?)?;
+    refs.insert(0, id.into());
+    Ok(refs)
+}
+
 pub(super) fn discover(
     db: &Connection,
     input: &OperationResultDiscoveryInput,
     evidence: &str,
 ) -> StorageResult<OperationResultDiscovery> {
-    let raw = bundle(db, &input.turn_id, evidence)?;
-    let refs = references(&raw)?;
+    let refs = members(db, &input.turn_id, evidence)?;
     let through = refs.len() as f64;
     let start = butler_core::json::saturating_usize(input.cursor).min(refs.len());
     let limit = butler_core::json::saturating_usize(input.limit);
@@ -134,7 +170,7 @@ pub(super) fn authorize_read(
     input: &ExactResultRangeInput,
     evidence: &str,
 ) -> StorageResult<ExactResultRangeInput> {
-    let refs = references(&bundle(db, &input.turn_id, evidence)?)?;
+    let refs = members(db, &input.turn_id, evidence)?;
     if !refs.contains(&input.result_ref) {
         return Err(invalid());
     }

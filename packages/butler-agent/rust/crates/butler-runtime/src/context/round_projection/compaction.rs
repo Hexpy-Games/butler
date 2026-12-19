@@ -147,6 +147,11 @@ impl CompactionState {
                 .floor()
                 .max(0.0),
         );
+        if required_bytes + summary_budget as f64 > max_bytes * TARGET_RATIO
+            && measure(view(messages, projected.as_ref()))? <= max_bytes
+        {
+            return Ok(None);
+        }
         let boundary =
             summary_boundary(messages, units, active, summary_budget, max_bytes, measure)?;
         let resize = active

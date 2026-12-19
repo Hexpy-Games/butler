@@ -479,13 +479,15 @@ fn evidence_payload(
     authority: Option<&dyn ExactProjectWorkResultAuthority>,
     input: &ExactResultRangeInput,
 ) -> StorageResult<Payload> {
-    let receipt = db.query_row(
-        "SELECT capability,receipt_json,result_json FROM btcc_guided_effects WHERE receipt_id=?1 AND status='applied'",
+    let payload = db.query_row(
+        "SELECT capability,receipt_json,result_json FROM btcc_guided_effects WHERE receipt_id=?1 AND status='applied'
+         UNION ALL SELECT 'delegated_result_summary','',summary
+         FROM btcc_steward_results WHERE result_id=?1 LIMIT 1",
         [&input.result_ref], |r| Ok(Payload {
             tool: r.get(0)?, raw: r.get(1)?, result: r.get(2)?, hash: None,
         }),
     ).optional().map_err(StorageError::sqlite)?;
-    match receipt {
+    match payload {
         Some(_) if input.revision.is_some() || input.work_id.is_some() => {
             Err(error(StorageCode::OperationResultRevisionMismatch))
         }
