@@ -134,7 +134,19 @@ pub(crate) fn find_spec(value: &Value) -> Option<Value> {
                 .next()?
                 .ok()
         }
-        Value::Array(items) => items.iter().rev().find_map(find_spec),
+        Value::Array(items) => {
+            // Earlier turns are separate items before the request item.
+            let start = items
+                .iter()
+                .rposition(|item| {
+                    item["content"][0]["text"]
+                        .as_str()
+                        .and_then(butler_e2e::e2e::matching::request_start)
+                        .is_some()
+                })
+                .unwrap_or(0);
+            items[start..].iter().rev().find_map(find_spec)
+        }
         Value::Object(fields) => fields.values().rev().find_map(find_spec),
         _ => None,
     }
