@@ -172,6 +172,11 @@ pub fn assert_request(headers: &HeaderMap, body: &Value) -> Result<(), Violation
             &format!("forbidden_header:{name}"),
         )?;
     }
+    check(
+        headers.get("session-id").and_then(|h| h.to_str().ok())
+            == body["prompt_cache_key"].as_str(),
+        "session_id_cache_key",
+    )?;
     Ok(())
 }
 pub fn assert_http(
