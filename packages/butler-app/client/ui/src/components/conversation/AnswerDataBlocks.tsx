@@ -30,7 +30,7 @@ function AnswerRow({ row, superseded }: { row: TableBlock["rows"][number]; super
   const ref = useAnswerItemRef<HTMLTableRowElement>(superseded);
   return <tr ref={ref} data-answer-superseded={superseded || undefined}>
     {row.map((cell, column) => column === 0 ? <th key={column} scope="row"><Typo.Text as="div" wrap="normal" maxWidth="full">{cell}</Typo.Text></th>
-      : <td key={column}><Typo.Text as="div" wrap="anywhere" maxWidth="full">{cell}</Typo.Text></td>)}
+      : <td key={column}><Typo.Text as="div" wrap="normal" maxWidth="full">{cell}</Typo.Text></td>)}
   </tr>;
 }
 
