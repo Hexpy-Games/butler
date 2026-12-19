@@ -17,7 +17,7 @@ mod anthropic_schema;
 mod continuation;
 mod gemini_schema;
 mod prompt;
-mod serialization;
+pub(super) mod serialization;
 mod sizing;
 mod transport;
 mod visual_admission;
@@ -146,7 +146,7 @@ fn catalog() -> (Arc<ModelCatalog>, Arc<ModelCatalogSnapshot>) {
     (catalog, snapshot)
 }
 
-async fn server(chunks: Vec<Vec<u8>>) -> (Url, tokio::task::JoinHandle<Vec<u8>>) {
+pub(super) async fn server(chunks: Vec<Vec<u8>>) -> (Url, tokio::task::JoinHandle<Vec<u8>>) {
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let endpoint = Url::parse(&format!(
         "http://{}/v1/responses",

@@ -335,12 +335,12 @@ pub(super) struct DocumentSection {
 }
 
 fn stage(id: &str) -> Stage {
-    // Retrieved context, feedback and remembered rules can change when a turn
-    // completes. Only fixed headings and exact project instructions precede history.
-    if id == "recent-conversation" {
-        Stage::History
-    } else {
-        Stage::Volatile
+    // Rules change only when the user saves a rule. Session-constant content
+    // precedes history, and turn-derived content follows it.
+    match id {
+        "rules" => Stage::Stable,
+        "recent-conversation" => Stage::History,
+        _ => Stage::Volatile,
     }
 }
 

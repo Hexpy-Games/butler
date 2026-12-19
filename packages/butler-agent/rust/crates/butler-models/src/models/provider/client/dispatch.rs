@@ -65,9 +65,13 @@ impl ModelProvider {
         let serialized = Bytes::from(serialized);
         let physical_admission =
             self.admission(request, config, &body, serialized.clone(), carrier)?;
-        let body = capability_revision.as_ref().map(|_| body);
         let serialized_bytes = serialized.len();
-        let http = self.round_request(config, mode, carrier, serialized);
+        let http = super::super::route::cache_affinity(
+            self.round_request(config, mode, carrier, serialized),
+            &config.auth,
+            &body,
+        );
+        let body = capability_revision.as_ref().map(|_| body);
         let trace = super::super::request_trace::RequestTrace::round(self, prefix, request).await?;
         Ok(PreparedHttp {
             body,
