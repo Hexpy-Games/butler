@@ -91,6 +91,7 @@ fn prepare(
         .get("prompt_cache_key")
         .and_then(Value::as_str)
         .map(hash);
+    let (source_index, source_items) = source(body);
     Ok(Prepared {
         metadata: json!({
             "representation":"serialized-components-v1", "components":components,
@@ -106,8 +107,8 @@ fn prepare(
         }),
         prefix: Bytes::from(prefix),
         tokens: Arc::from([]),
-        source_index: source_index(body),
-        source_items: source_items(body),
+        source_index,
+        source_items,
         input,
     })
 }
@@ -471,29 +472,20 @@ fn layout_sections(
     Value::Array(sections)
 }
 
-fn source_index(body: &Value) -> Option<usize> {
-    ["input", "messages", "contents"]
-        .into_iter()
-        .find_map(|name| body.get(name).and_then(Value::as_array))?
-        .iter()
-        .position(|item| item["role"] == "user")
-}
-
-// Text byte lengths of the consecutive user items starting at the source item.
-fn source_items(body: &Value) -> Vec<usize> {
-    let Some(index) = source_index(body) else {
-        return Vec::new();
-    };
-    ["input", "messages", "contents"]
+// The first user item and the text byte lengths of the consecutive user items from it.
+fn source(body: &Value) -> (Option<usize>, Vec<usize>) {
+    let items = ["input", "messages", "contents"]
         .into_iter()
         .find_map(|name| body.get(name).and_then(Value::as_array))
-        .into_iter()
-        .flatten()
-        .skip(index)
+        .map_or(&[][..], Vec::as_slice);
+    let index = items.iter().position(|item| item["role"] == "user");
+    let lengths = items[index.unwrap_or(items.len())..]
+        .iter()
         .map_while(|item| {
             (item["role"] == "user")
                 .then(|| item["content"][0]["text"].as_str().map(str::len))
                 .flatten()
         })
-        .collect()
+        .collect();
+    (index, lengths)
 }

@@ -1,6 +1,5 @@
 use super::*;
 use butler_e2e::e2e::cassette::Cassette;
-use butler_e2e::e2e::matching::turn_prompt;
 
 fn cassette(url: &str, replies: &[String]) -> Result<Cassette, HarnessError> {
     let template = Cassette::load("TOOL-01")?;
@@ -55,7 +54,7 @@ async fn fenced_json_long_notes_and_stale_step_recover_with_feedback() -> Result
     assert_eq!(result["fields"]["price"], "12");
     assert_eq!(result["evidence"][0]["quote"], "Price 12");
     let second = requests.iter().filter(|r| executor(r)).nth(1).unwrap();
-    let text = turn_prompt(second);
+    let text = second["input"][0]["content"][0]["text"].as_str().unwrap();
     let scope: Value = serde_json::from_str(text.split_once("Current scope:\n").unwrap().1)?;
     assert_eq!(scope["notes"].as_str().unwrap().chars().count(), 2000);
     assert!(
@@ -141,7 +140,7 @@ async fn page_alert_is_acknowledged_and_confirm_hands_off_with_its_text() -> Res
     assert_eq!(turn["state"], "delivered", "{turn}");
     let requests = s.provider()?.requests();
     let first = requests.iter().find(|r| executor(r)).unwrap();
-    let text = turn_prompt(first);
+    let text = first["input"][0]["content"][0]["text"].as_str().unwrap();
     let scope: Value = serde_json::from_str(text.split_once("Current scope:\n").unwrap().1)?;
     assert_eq!(
         scope["action_log"][0]["page_dialog"]["message"], "Article removed",
@@ -231,7 +230,7 @@ async fn read_keeps_page_refs_and_unapproved_open_returns_to_executor() -> Resul
         .iter()
         .filter(|r| executor(r))
         .map(|r| {
-            let text = turn_prompt(r);
+            let text = r["input"][0]["content"][0]["text"].as_str().unwrap();
             serde_json::from_str(text.split_once("Current scope:\n").unwrap().1).unwrap()
         })
         .collect();
@@ -337,7 +336,7 @@ async fn given_tab_stays_in_that_tab() -> Result<(), HarnessError> {
     // Any open would have made the opened page the task's tab.
     assert_eq!(result["tab"], "product-b", "{result}");
     let second = requests.iter().filter(|r| executor(r)).nth(1).unwrap();
-    let text = turn_prompt(second);
+    let text = second["input"][0]["content"][0]["text"].as_str().unwrap();
     let scope: Value = serde_json::from_str(text.split_once("Current scope:\n").unwrap().1)?;
     assert_eq!(scope["open"], "unavailable");
     assert!(scope["action_log"].to_string().contains("not_opened"));

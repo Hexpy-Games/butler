@@ -28,6 +28,7 @@ pub(super) fn bounded_items(messages: &[ModelRoundMessage], split: Option<&Value
 }
 
 pub(super) fn prompt_split<'a>(request: &'a ModelRoundRequest<'_>) -> Option<&'a Value> {
+    // Image turns stay one item: visual.rs replaces only the first user item.
     if !request.image_manifests.is_empty() {
         return None;
     }
