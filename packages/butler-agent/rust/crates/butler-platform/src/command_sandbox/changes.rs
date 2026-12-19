@@ -8,7 +8,7 @@ use std::time::{Duration, Instant};
 /// A native event subscription that can observe successive commands.
 pub struct CommandChanges {
     watcher: RecommendedWatcher,
-    events: Receiver<notify::Result<Event>>,
+    events: Receiver<(Instant, notify::Result<Event>)>,
     root: PathBuf,
     /// Relative paths observed before the current command and still tracked as present.
     existing: BTreeSet<PathBuf>,
@@ -29,7 +29,7 @@ impl CommandChanges {
         let (sender, events) = channel();
         let watcher = RecommendedWatcher::new(
             move |event| {
-                let _ = sender.send(event);
+                let _ = sender.send((Instant::now(), event));
             },
             notify::Config::default().with_event_kinds(
                 EventKindMask::CREATE | EventKindMask::ALL_MODIFY | EventKindMask::REMOVE,
@@ -55,10 +55,7 @@ impl CommandChanges {
         let mut complete = true;
         loop {
             let remaining = deadline.saturating_duration_since(Instant::now());
-            if remaining.is_zero() {
-                break;
-            }
-            let Ok(event) = self
+            let Ok((at, event)) = self
                 .events
                 .recv_timeout(remaining.min(Duration::from_millis(20)))
             else {
@@ -71,6 +68,9 @@ impl CommandChanges {
                     self.existing.insert(path);
                 }
             });
+            if at > deadline {
+                break;
+            }
         }
     }
 
@@ -82,19 +82,21 @@ impl CommandChanges {
         let deadline = Instant::now() + Duration::from_millis(250);
         loop {
             let remaining = deadline.saturating_duration_since(Instant::now());
-            if remaining.is_zero() {
-                break;
-            }
             match self
                 .events
                 .recv_timeout(remaining.min(Duration::from_millis(50)))
             {
-                Ok(event) => collect(event, &self.root, &mut complete, |path, kind| {
-                    if kind.is_create() {
-                        created.insert(path.clone());
+                Ok((at, event)) => {
+                    collect(event, &self.root, &mut complete, |path, kind| {
+                        if kind.is_create() && !paths.contains(&path) {
+                            created.insert(path.clone());
+                        }
+                        paths.insert(path);
+                    });
+                    if at > deadline {
+                        break;
                     }
-                    paths.insert(path);
-                }),
+                }
                 Err(std::sync::mpsc::RecvTimeoutError::Timeout) => break,
                 Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => {
                     complete = false;
