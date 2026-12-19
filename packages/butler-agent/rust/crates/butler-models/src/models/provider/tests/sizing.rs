@@ -49,10 +49,8 @@ pub(super) fn sizing_counts_image_allowance_and_preserves_complete_wire_bytes() 
     assert_eq!(measured.stateless_bytes, Some(wire.len()));
     assert!(wire.contains(&pixels));
     let plain = ModelRoundMessage::user("complete plain text".into(), None);
-    let items = serde_json::Value::Array(serialize::bounded_items(
-        std::slice::from_ref(&plain),
-        None,
-    ));
+    let items =
+        serde_json::Value::Array(serialize::bounded_items(std::slice::from_ref(&plain), None));
     let wire = butler_core::json::stringify(&items).unwrap();
     let expected = catalog
         .estimate_tokens(

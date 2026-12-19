@@ -212,9 +212,14 @@ async fn epic_delete_missing_target_settles_the_ask_without_future_reminders()
     );
     script.requests.lock().unwrap().clear();
     s.turn(&chat, "다음 요청").await?;
-    assert!(script.requests.lock().unwrap().iter().all(|request| {
-        !turn_prompt(request).contains("## Open asks")
-    }));
+    assert!(
+        script
+            .requests
+            .lock()
+            .unwrap()
+            .iter()
+            .all(|request| { !turn_prompt(request).contains("## Open asks") })
+    );
     server.abort();
     s.finish().await
 }
