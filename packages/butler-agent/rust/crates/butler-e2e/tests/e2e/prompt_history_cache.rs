@@ -49,6 +49,10 @@ async fn completed_turn_cache_changes_follow_previous_history() -> Result<(), Ha
         )
         .await?;
     assert_eq!(reply.status, 200);
+    let rules = s.sandbox.data.join("cognition/memory/rules");
+    std::fs::create_dir_all(&rules)?;
+    std::fs::write(rules.join("global.md"), "Use concise answers. Seed rule 1.")?;
+    std::fs::write(rules.join("INDEX.md"), "- [global](global.md)\n")?;
     let mut previous = Vec::new();
     let mut previous_end = 0;
     let mut previous_cache = String::new();
@@ -85,9 +89,11 @@ async fn completed_turn_cache_changes_follow_previous_history() -> Result<(), Ha
             );
             assert!(text[..end].contains("Cache history turn 0"));
         }
+        let history_heading = text.find("## Conversation history").unwrap();
+        assert!(text.find("## Active Rules").unwrap() < history_heading);
+        assert!(text.find("Current scope:").unwrap() < history_heading);
         if index > 0 {
             assert!(text.find("## Hot Cache").unwrap() >= heading);
-            assert!(text.find("## Active Rules").unwrap() >= heading);
             assert!(text.contains("Use concise answers. Seed rule 1."));
             let db = Connection::open(s.sandbox.data.join("agent-runtime/btcc.sqlite"))?;
             let cache: String = db.query_row(
@@ -106,12 +112,6 @@ async fn completed_turn_cache_changes_follow_previous_history() -> Result<(), Ha
         previous = wire;
         previous_end = boundary;
         wait_cache(&s.sandbox.data, &id).await?;
-        if index == 0 {
-            let rules = s.sandbox.data.join("cognition/memory/rules");
-            std::fs::create_dir_all(&rules)?;
-            std::fs::write(rules.join("global.md"), "Use concise answers. Seed rule 1.")?;
-            std::fs::write(rules.join("INDEX.md"), "- [global](global.md)\n")?;
-        }
     }
     s.finish().await
 }
