@@ -32,7 +32,14 @@ export async function frameWorlds(tab, { immediate = false } = {}) {
   await visit(root,null);
   const extra=[];
   for(const [id,session] of tab.frameSessions)if(!frames.some(frame=>frame.id===id)) {
-    const {frameTree}=await command("Page.getFrameTree",{},session);extra.push(frameTree);
+    let result;
+    try {
+      result = await command("Page.getFrameTree", {}, session);
+    } catch (error) {
+      if (tab.frameSessions.get(id) !== session) continue;
+      throw error;
+    }
+    extra.push(result.frameTree);
   }
   while(extra.length) {
     let progressed=false;
