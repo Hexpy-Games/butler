@@ -6,7 +6,7 @@ mod history;
 #[cfg(test)]
 pub(super) use history::tests::assert_history_bytes_and_breakpoints;
 
-use super::ProviderRequestConfig;
+use super::{ProviderRequestConfig, history_segments};
 
 /// Other endpoints require an operator's explicit, exact-URL capability assertion.
 /// This also lets stub E2Es exercise the production gate without credentials.
@@ -93,7 +93,7 @@ fn split_history(messages: &mut [Value], control: &Value, diagnostics: Option<&V
     let Some(text) = content[index]["text"].as_str() else {
         return;
     };
-    let Some(boundary) = history_boundary(text, diagnostics) else {
+    let Some(boundary) = history_segments::history_boundary(text, diagnostics) else {
         return;
     };
     if text[..boundary].trim().is_empty() {
@@ -127,29 +127,4 @@ fn cacheable(block: &Value) -> bool {
         Some("tool_use" | "image" | "document") => true,
         _ => false,
     }
-}
-
-// Guided prompts already identify their authored sections. Use their offsets so
-// quoted headings in documents/history/current requests cannot select BP2.
-fn history_boundary(text: &str, diagnostics: Option<&Value>) -> Option<usize> {
-    if let Some(diagnostics) = diagnostics {
-        if diagnostics["sourcePromptBytes"].as_u64()? != text.len() as u64 {
-            return None;
-        }
-        let mut offset = 0usize;
-        for section in diagnostics["inputSections"].as_array()? {
-            if section["id"] == "current-turn-heading" {
-                return text
-                    .get(offset..)
-                    .filter(|tail| tail.starts_with("## Current turn context\n"))
-                    .map(|_| offset);
-            }
-            offset = offset
-                .checked_add(usize::try_from(section["bytes"].as_u64()?).ok()?)?
-                .checked_add(2)?;
-        }
-        return None;
-    }
-    text.find("\n## Current turn context\n")
-        .map(|index| index + 1)
 }

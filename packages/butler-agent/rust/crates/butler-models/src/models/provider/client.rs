@@ -395,7 +395,7 @@ impl ModelRoundPort for ModelProvider {
         _butler_data: Option<&str>,
     ) -> Result<Option<usize>, ModelRoundError> {
         butler_core::json::stringify(&serde_json::Value::Array(serialize::bounded_items(
-            messages,
+            messages, None,
         )))
         .map(|value| Some(value.len()))
         .map_err(|error| {

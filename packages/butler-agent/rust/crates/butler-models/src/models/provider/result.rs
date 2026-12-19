@@ -184,7 +184,10 @@ fn openai_continuation(
         {
             super::continuation::successful(projection, response)
         } else {
-            let mut stateless = super::serialize::bounded_items(request.messages);
+            let mut stateless = super::serialize::bounded_items(
+                request.messages,
+                super::serialize::prompt_split(request),
+            );
             if let Some(items) = response.get("output").and_then(Value::as_array) {
                 stateless.extend(
                     items

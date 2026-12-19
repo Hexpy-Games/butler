@@ -15,7 +15,7 @@ pub(super) fn measure(
     cache: &Cache,
 ) -> Result<ContextMeasurement, BtccError> {
     let items = if model.starts_with("openai/") {
-        super::serialize::bounded_items(messages)
+        super::serialize::bounded_items(messages, None)
     } else {
         Vec::new()
     };

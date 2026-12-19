@@ -70,8 +70,14 @@ mod provider {
     }
 }
 
-fn source(request: &Value) -> &str {
-    request["input"][0]["content"][0]["text"].as_str().unwrap()
+fn source(request: &Value) -> String {
+    request["input"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .take_while(|item| item["role"] == "user")
+        .map(|item| item["content"][0]["text"].as_str().unwrap())
+        .collect()
 }
 fn prefix(request: &Value) -> Vec<u8> {
     let text = source(request);
@@ -202,12 +208,13 @@ async fn run(heavy: bool, verify: bool) -> Result<(), HarnessError> {
                 "prefix changed at turn {index}, heavy={heavy}"
             );
         }
+        let text = source(&request);
         for recent in asks.iter().rev().take(4) {
             assert!(
-                source(&request).contains(recent),
+                text.contains(recent),
                 "newest request clipped at turn {index}"
             );
-            let after = source(&request).split_once(recent).unwrap().1;
+            let after = text.split_once(recent).unwrap().1;
             let end = after.find("\nturn ").unwrap_or(after.len());
             assert!(
                 after[..end].contains("\nbutler: once"),
@@ -215,7 +222,7 @@ async fn run(heavy: bool, verify: bool) -> Result<(), HarnessError> {
             );
         }
         if !asks.is_empty() {
-            assert!(source(&request).contains("butler: once"));
+            assert!(text.contains("butler: once"));
         }
         measurements.push(json!({"turn":index,"prefix_percent":if previous.is_empty(){0.0}else{100.0*common as f64/previous.len() as f64},
             "bytes":serde_json::to_vec(&request)?.len(),"stored_history_bytes":content.len(),"move":moved}));

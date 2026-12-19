@@ -21,7 +21,13 @@ async fn completed_turn_cache_changes_follow_previous_history() -> Result<(), Ha
         ..ChatBehavior::default()
     })
     .await?;
-    let setup = Setup::new("PROMPT-HISTORY-CACHE")?.fixture(Fixture::Empty);
+    let setup = Setup::new("PROMPT-HISTORY-CACHE")?
+        .fixture(Fixture::Empty)
+        .synthetic(butler_e2e::e2e::provider::Script {
+            rounds: 0,
+            path_for: Box::new(|_| String::new()),
+            final_text: "ok".into(),
+        });
     fixtures::ready(
         &setup.sandbox.data,
         "openai/gpt-6-luna",
@@ -44,7 +50,7 @@ async fn completed_turn_cache_changes_follow_previous_history() -> Result<(), Ha
         s.gw.patch(
             "/settings",
             json!({
-                "model":model,"consolidation_model":model,"access_mode":"full_access"
+                "consolidation_model":model,"access_mode":"full_access"
             }),
         )
         .await?;
@@ -53,41 +59,39 @@ async fn completed_turn_cache_changes_follow_previous_history() -> Result<(), Ha
     std::fs::create_dir_all(&rules)?;
     std::fs::write(rules.join("global.md"), "Use concise answers. Seed rule 1.")?;
     std::fs::write(rules.join("INDEX.md"), "- [global](global.md)\n")?;
-    let mut previous = Vec::new();
-    let mut previous_end = 0;
+    let mut previous: Vec<Value> = Vec::new();
+    let mut previous_ask = String::new();
     let mut previous_cache = String::new();
     for index in 0..3 {
         let ask = format!("I prefer blue iris flowers. Cache history turn {index}.");
-        let start = server.chat_requests().len();
+        let start = s.provider()?.requests().len();
         let (id, turn) = s.turn("general", &ask).await?;
         assert_eq!(turn["state"], "delivered");
-        let requests = server.chat_requests();
+        let requests = s.provider()?.requests();
         let request = requests[start..]
             .iter()
             .find(|request| source(request).is_some_and(|text| text.ends_with(&ask)))
             .expect("parent source prompt");
         let text = source(request).unwrap();
         let heading = text.find("## Current turn context").unwrap();
-        let end = text[..heading].trim_end().len();
-        let wire = serde_json::to_vec(request)?;
-        let history_prefix = serde_json::to_string(&text[..end])?;
-        let encoded = &history_prefix.as_bytes()[..history_prefix.len() - 1];
-        let boundary = wire
-            .windows(encoded.len())
-            .position(|bytes| bytes == encoded)
-            .unwrap()
-            + encoded.len();
+        let input = request["input"].as_array().unwrap();
         if !previous.is_empty() {
-            let differing = previous
+            let n = previous
                 .iter()
-                .zip(&wire)
-                .position(|(a, b)| a != b)
-                .unwrap_or(previous.len().min(wire.len()));
-            assert!(
-                differing >= previous_end,
-                "diverged at {differing}, history ends at {previous_end}"
-            );
-            assert!(text[..end].contains("Cache history turn 0"));
+                .take_while(|item| item["role"] == "user")
+                .count();
+            let count = input
+                .iter()
+                .take_while(|item| item["role"] == "user")
+                .count();
+            assert_eq!(count, n + 1);
+            assert_eq!(input[..n - 1], previous[..n - 1]);
+            let completed = input[n - 1]["content"][0]["text"].as_str().unwrap();
+            assert!(completed.contains(&previous_ask));
+            assert_eq!(completed.matches("Cache history turn ").count(), 1);
+            let current = input[count - 1]["content"][0]["text"].as_str().unwrap();
+            assert!(current.contains("## Current turn context"));
+            assert!(current.ends_with(&ask));
         }
         let history_heading = text.find("## Conversation history").unwrap();
         assert!(text.find("## Active Rules").unwrap() < history_heading);
@@ -109,19 +113,20 @@ async fn completed_turn_cache_changes_follow_previous_history() -> Result<(), Ha
             }
             previous_cache = cache;
         }
-        previous = wire;
-        previous_end = boundary;
+        previous = input.clone();
+        previous_ask = ask;
         wait_cache(&s.sandbox.data, &id).await?;
     }
     s.finish().await
 }
 
-fn source(request: &Value) -> Option<&str> {
-    request["messages"]
+fn source(request: &Value) -> Option<String> {
+    request["input"]
         .as_array()?
         .iter()
-        .filter_map(|message| message["content"].as_str())
-        .find(|text| text.contains("## Conversation history"))
+        .take_while(|item| item["role"] == "user")
+        .map(|item| item["content"][0]["text"].as_str())
+        .collect()
 }
 
 async fn wait_cache(data: &Path, turn: &str) -> Result<(), HarnessError> {
