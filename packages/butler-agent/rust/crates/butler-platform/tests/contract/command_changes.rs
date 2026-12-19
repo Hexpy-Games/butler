@@ -10,7 +10,7 @@ use butler_platform::command_sandbox::CommandChanges;
 
 pub(super) fn busy_root_stays_complete() {
     let root = super::scratch("command-changes-busy");
-    let changes = CommandChanges::watch(&root).unwrap();
+    let mut changes = CommandChanges::watch(&root).unwrap();
     fs::write(root.join("own.txt"), "x").unwrap();
     let stop = Arc::new(AtomicBool::new(false));
     let writer = {
