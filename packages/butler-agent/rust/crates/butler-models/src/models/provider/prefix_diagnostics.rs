@@ -456,7 +456,7 @@ fn layout_sections(
             ("input", Some(source), start, i) if start == i => {
                 sections.extend(source.iter().cloned());
             }
-            ("input", Some(_), Some(start), Some(i)) if start < i && i < start + span => continue,
+            ("input", Some(_), Some(start), Some(i)) if start < i && i < start + span => {}
             ("tools" | "instructions" | "system" | "systemInstruction" | "input", ..) => {
                 let mut section = json!({"id":name, "index":component["index"],
                     "bytes":component["bytes"], "representation":"serialized_json"});
