@@ -2,6 +2,7 @@ import { createStillOutbox } from "./still-outbox.mjs";
 import { createVisitQueue } from "./history.mjs";
 import { checkOutput, closeOutputChecks } from "./output-check.mjs";
 import { closeReaderRenders, renderReader } from "./reader-render.mjs";
+import { appLog } from "../log/runtime.mjs";
 
 let knownContentOrigin = null;
 export const contentOrigin = () => knownContentOrigin;
@@ -110,6 +111,7 @@ function createExecutor({ flushState, stills, executeBrowser, request }) {
     catch (error) {
       // Keep the cause: an executor error is otherwise invisible to diagnosis.
       console.error(`[browser] ${frame.op} failed:`, error?.stack ?? String(error));
+      appLog("ERROR", "browser", "browser.executor_error", { op: frame.op }, { error: { message: error?.message ?? String(error) } });
       result = { status: "unknown", reason: "executor_error" };
     }
     if (evidence) await stills.finish(frame.id, result);
