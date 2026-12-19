@@ -18,7 +18,10 @@ pub(super) fn sizing_counts_image_allowance_and_preserves_complete_wire_bytes() 
         json!({"role":"tool", "name":"browser_observe", "toolCallId":"call", "content":content}),
     )
     .unwrap();
-    let items = serde_json::Value::Array(serialize::bounded_items(std::slice::from_ref(&message)));
+    let items = serde_json::Value::Array(serialize::bounded_items(
+        std::slice::from_ref(&message),
+        None,
+    ));
     let wire = butler_core::json::stringify(&items).unwrap();
     let (text, count) = crate::models::request_admission::image_token_projection(&items).unwrap();
     assert_eq!(count, 1);
@@ -46,7 +49,8 @@ pub(super) fn sizing_counts_image_allowance_and_preserves_complete_wire_bytes() 
     assert_eq!(measured.stateless_bytes, Some(wire.len()));
     assert!(wire.contains(&pixels));
     let plain = ModelRoundMessage::user("complete plain text".into(), None);
-    let items = serde_json::Value::Array(serialize::bounded_items(std::slice::from_ref(&plain)));
+    let items =
+        serde_json::Value::Array(serialize::bounded_items(std::slice::from_ref(&plain), None));
     let wire = butler_core::json::stringify(&items).unwrap();
     let expected = catalog
         .estimate_tokens(
@@ -132,7 +136,7 @@ fn long_history_sizing_sample(sample: usize) {
             "truncate" => messages.truncate(100),
             _ => {}
         }
-        let items = serde_json::Value::Array(serialize::bounded_items(&messages));
+        let items = serde_json::Value::Array(serialize::bounded_items(&messages, None));
         let wire = butler_core::json::stringify(&items).unwrap();
         let (text, images) =
             crate::models::request_admission::image_token_projection(&items).unwrap();

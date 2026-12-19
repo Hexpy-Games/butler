@@ -6,6 +6,22 @@ use serde_json::Value;
 use super::cassette::MatchKey;
 use super::sanitize::Placeholders;
 
+/// The turn prompt as the product rendered it: a string input, or the
+/// concatenated text of the leading user items (the prompt may span several).
+pub fn turn_prompt(body: &Value) -> String {
+    let input = &body["input"];
+    if let Some(text) = input.as_str() {
+        return text.to_owned();
+    }
+    input
+        .as_array()
+        .into_iter()
+        .flatten()
+        .take_while(|item| item["role"] == "user")
+        .filter_map(|item| item["content"][0]["text"].as_str())
+        .collect()
+}
+
 pub fn key(path: &str, body: &Value, placeholders: &Placeholders) -> MatchKey {
     let effort = body["reasoning"]["effort"]
         .as_str()

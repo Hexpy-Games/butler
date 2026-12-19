@@ -25,8 +25,8 @@ fn resolve(id: &Value, outcome: &str, answer: &str, quote: &str) -> Value {
         &json!({"ask_id":id,"outcome":outcome,"answer":answer,"quote":quote}),
     )
 }
-fn source(request: &Value) -> &str {
-    request["input"][0]["content"][0]["text"].as_str().unwrap()
+fn source(request: &Value) -> String {
+    butler_e2e::e2e::matching::turn_prompt(request)
 }
 fn reminder(request: &Value) -> Value {
     let source = source(request);

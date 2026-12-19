@@ -2,11 +2,25 @@ use serde_json::{Map, Value, json};
 
 use butler_turn::btcc::{ModelRoundMessage, ModelRoundRequest, ModelRoundRole};
 
-pub(super) fn bounded_items(messages: &[ModelRoundMessage]) -> Vec<Value> {
+use super::super::history_segments;
+
+pub(super) fn bounded_items(messages: &[ModelRoundMessage], split: Option<&Value>) -> Vec<Value> {
     messages
         .iter()
         .flat_map(|message| match message.role {
-            ModelRoundRole::User => vec![serde_json::json!({"role":"user","content":[{"type":"input_text","text":message.content}]})],
+            ModelRoundRole::User => {
+                let text = message.content.as_ref();
+                let item = |text: &str| {
+                    json!({"role":"user","content":[{"type":"input_text","text":text}]})
+                };
+                if message.continuation_item_id.as_deref() == Some("turn-item-0")
+                    && let Some(ranges) = history_segments::items(text, split)
+                {
+                    ranges.into_iter().map(|range| item(&text[range])).collect()
+                } else {
+                    vec![item(text)]
+                }
+            }
             ModelRoundRole::Tool => vec![serde_json::json!({"type":"function_call_output","call_id":message.tool_call_id,"output":super::super::output_image::response_output(message)})],
             ModelRoundRole::Assistant => {
                 let mut items = if message.content.is_empty() { Vec::new() } else { vec![serde_json::json!({"role":"assistant","content":[{"type":"output_text","text":message.content}]})] };
@@ -20,6 +34,7 @@ pub(super) fn bounded_items(messages: &[ModelRoundMessage]) -> Vec<Value> {
 
 pub(super) fn bounded_items_with_ordinals(
     messages: &[ModelRoundMessage],
+    split: Option<&Value>,
 ) -> Option<(Vec<Value>, Vec<u64>)> {
     let mut items = Vec::new();
     let mut ordinals = Vec::new();
@@ -28,7 +43,7 @@ pub(super) fn bounded_items_with_ordinals(
             continue;
         }
         let ordinal = turn_item_ordinal(message.continuation_item_id.as_deref())?;
-        let projected = bounded_items(std::slice::from_ref(message));
+        let projected = bounded_items(std::slice::from_ref(message), split);
         ordinals.extend(std::iter::repeat_n(ordinal, projected.len()));
         items.extend(projected);
     }

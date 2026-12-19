@@ -33,8 +33,8 @@ fn capture_frame(
         )?;
     }
     let text = source(request);
-    assert_canonical_history(data, text)?;
-    let blocks = fingerprints(&blocks(text, placeholders));
+    assert_canonical_history(data, &text)?;
+    let blocks = fingerprints(&blocks(&text, placeholders));
     let instructions = normalize(request["instructions"].as_str().unwrap(), placeholders);
     let history = text
         .lines()

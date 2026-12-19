@@ -1,5 +1,6 @@
 //! Request diagnostics hash only fixed system-authored sections, never user content.
 #![allow(clippy::unwrap_used, reason = "E2E assertions")]
+use butler_e2e::e2e::matching::turn_prompt;
 use butler_e2e::e2e::provider::Script;
 use butler_e2e::e2e::{HarnessError, scenario::Setup};
 use serde_json::Value;
@@ -54,9 +55,7 @@ async fn request_layout_diagnostics_are_complete_and_request_driven() -> Result<
             .iter()
             .any(|section| section["id"] == "current-request")
     );
-    let source_text = requests[0]["input"][0]["content"][0]["text"]
-        .as_str()
-        .unwrap();
+    let source_text = turn_prompt(&requests[0]);
     let mut offset = 0;
     for section in sections {
         assert!(section["bytes"].as_u64().unwrap() > 0);
@@ -131,6 +130,22 @@ async fn request_layout_diagnostics_are_complete_and_request_driven() -> Result<
             .all(|row| row["idleGapMs"].as_f64().unwrap() > 0.0)
     );
     assert!(subsequent.iter().any(|row| row["turnId"] == second));
+    let second_sections = rows
+        .iter()
+        .find(|row| {
+            row["requestStarted"] == true
+                && row["sessionKind"] == "parent"
+                && row["turnId"] == second
+        })
+        .unwrap()["inputSections"]
+        .as_array()
+        .unwrap();
+    assert!(
+        second_sections
+            .iter()
+            .any(|section| section["id"] == "recent-conversation")
+    );
+    assert_eq!(second_sections.last().unwrap()["id"], "current-request");
     assert!(
         subsequent[0]["inputSections"]
             .as_array()
@@ -226,7 +241,7 @@ async fn prompt_uses_local_timezone_and_rfc3339_offset() -> Result<(), HarnessEr
     assert!(local.contains("Current Local Timestamp:"));
     let text = requests
         .iter()
-        .filter_map(|request| request["input"][0]["content"][0]["text"].as_str())
+        .map(turn_prompt)
         .find(|text| text.contains("User Timezone: Pacific/Kiritimati"))
         .unwrap();
     let timestamp = |prefix: &str| {
@@ -253,8 +268,7 @@ fn parent_prompt(requests: &[Value]) -> Result<String, HarnessError> {
     requests
         .iter()
         .rev()
-        .filter_map(|request| request["input"][0]["content"][0]["text"].as_str())
+        .map(turn_prompt)
         .find(|text| text.contains("Session ID: butler/app-general"))
-        .map(str::to_owned)
         .ok_or_else(|| std::io::Error::other("parent turn runtime state missing").into())
 }

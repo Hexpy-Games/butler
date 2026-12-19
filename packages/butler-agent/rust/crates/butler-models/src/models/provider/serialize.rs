@@ -23,8 +23,18 @@ pub(super) enum Carrier {
     Chat { stream: bool },
 }
 
-pub(super) fn bounded_items(messages: &[ModelRoundMessage]) -> Vec<Value> {
-    messages::bounded_items(messages)
+pub(super) fn bounded_items(messages: &[ModelRoundMessage], split: Option<&Value>) -> Vec<Value> {
+    messages::bounded_items(messages, split)
+}
+
+pub(super) fn prompt_split<'a>(request: &'a ModelRoundRequest<'_>) -> Option<&'a Value> {
+    // Image turns stay one item: visual.rs replaces only the first user item.
+    if !request.image_manifests.is_empty() {
+        return None;
+    }
+    request
+        .usage_attribution
+        .and_then(|value| value.prompt_diagnostics.as_ref())
 }
 
 #[cfg(any(test, feature = "test-support"))]

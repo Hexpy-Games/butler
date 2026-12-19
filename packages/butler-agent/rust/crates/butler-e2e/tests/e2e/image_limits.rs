@@ -54,9 +54,16 @@ async fn image_limits_absent_catalog_dimensions_deliver_and_decode_limits_refuse
     let requests = s.provider()?.requests();
     assert_eq!(requests.len(), 1);
     assert_eq!(requests[0]["model"], MODEL.split_once('/').unwrap().1);
-    let images: Vec<_> = requests[0]["input"]
-        .as_array()
-        .unwrap()
+    let input = requests[0]["input"].as_array().unwrap();
+    assert_eq!(
+        input
+            .iter()
+            .take_while(|item| item["role"] == "user")
+            .count(),
+        1,
+        "an image turn keeps one prompt item"
+    );
+    let images: Vec<_> = input
         .iter()
         .flat_map(|m| m["content"].as_array().into_iter().flatten())
         .filter(|part| part["type"] == "input_image")

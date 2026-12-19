@@ -31,7 +31,10 @@ fn openai_input(
         return bounded_input(request, bounded, stateless);
     }
     if stateless {
-        return Ok(Value::Array(messages::bounded_items(request.messages)));
+        return Ok(Value::Array(messages::bounded_items(
+            request.messages,
+            prompt_split(request),
+        )));
     }
     if let Some(previous) = request.continuation
         && continuation::is_openai(previous)
@@ -93,8 +96,9 @@ fn bounded_input(
         })
         .transpose()?
         .map_or(-1_i64, |value| i64::try_from(value).unwrap_or(i64::MAX));
-    let (items, ordinals) = messages::bounded_items_with_ordinals(request.messages)
-        .ok_or_else(|| continuation_error("bounded_continuation_turn_item_identity_missing"))?;
+    let (items, ordinals) =
+        messages::bounded_items_with_ordinals(request.messages, prompt_split(request))
+            .ok_or_else(|| continuation_error("bounded_continuation_turn_item_identity_missing"))?;
     if i64::try_from(response).unwrap_or(i64::MAX) <= delivered
         || ordinals.iter().any(|value| *value >= response)
         || ordinals.windows(2).any(|pair| pair[1] < pair[0])
