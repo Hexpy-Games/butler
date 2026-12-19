@@ -2,6 +2,8 @@
 //! response mode and API name, and the auth headers of its request.
 
 use butler_log::http::RequestBuilder;
+use reqwest::header::HeaderValue;
+use serde_json::Value;
 
 use super::super::{HostedApiShape, transport};
 use super::contracts::{ProviderAuth, ProviderAuthMode};
@@ -77,6 +79,22 @@ pub(in crate::models::provider) fn authorize(
     }
 }
 
+/// Send the existing cache key as the ChatGPT plan session identity.
+pub(in crate::models::provider) fn cache_affinity(
+    request: RequestBuilder,
+    auth: &ProviderAuth,
+    body: &Value,
+) -> RequestBuilder {
+    if matches!(auth, ProviderAuth::ChatGptPlan { .. })
+        && let Some(key) = body.get("prompt_cache_key").and_then(Value::as_str)
+        && let Ok(value) = HeaderValue::from_str(key)
+    {
+        request.header("session-id", value)
+    } else {
+        request
+    }
+}
+
 /// Keep configured endpoints usable for probes while selecting Gemini SSE for rounds.
 pub(super) fn stream_endpoint(endpoint: &url::Url, mode: transport::ResponseMode) -> url::Url {
     let mut endpoint = endpoint.clone();
@@ -97,4 +115,48 @@ pub(super) fn stream_endpoint(endpoint: &url::Url, mode: transport::ResponseMode
             .append_pair("alt", "sse");
     }
     endpoint
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::models::provider::tests::{serialization, server};
+
+    // test-category: format-pin
+    #[tokio::test]
+    async fn provider_cache_wire_format() {
+        serialization::assert_carrier_serialization();
+
+        let client = butler_log::http::loopback().no_proxy().build().unwrap();
+        let body = serde_json::json!({"prompt_cache_key": "cache-scope"});
+        for (auth, expected) in [
+            (
+                ProviderAuth::ChatGptPlan {
+                    authorization: String::new().into(),
+                    registration: String::new(),
+                },
+                Some("cache-scope"),
+            ),
+            (ProviderAuth::ApiKey(String::new().into()), None),
+        ] {
+            let (endpoint, received) = server(vec![
+                b"HTTP/1.1 200 OK\r\nContent-Length: 0\r\n\r\n".to_vec(),
+            ])
+            .await;
+            cache_affinity(client.post(endpoint).json(&body), &auth, &body)
+                .send()
+                .await
+                .unwrap();
+            let request = String::from_utf8(received.await.unwrap()).unwrap();
+            let session_id = request
+                .lines()
+                .take_while(|line| !line.is_empty())
+                .find_map(|line| {
+                    let (name, value) = line.split_once(':')?;
+                    name.eq_ignore_ascii_case("session-id")
+                        .then(|| value.trim())
+                });
+            assert_eq!(session_id, expected);
+        }
+    }
 }

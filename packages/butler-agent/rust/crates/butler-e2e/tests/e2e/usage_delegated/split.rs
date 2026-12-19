@@ -101,6 +101,17 @@ async fn deleg_use_06_conversation_and_subtasks_add_up() -> Result<(), HarnessEr
         .filter(|call| call.0 != "background")
         .cloned()
         .collect();
+    // Plan cache affinity: one chat keeps one cache key, and a worker gets its own.
+    let keys = script.cache_keys.lock().unwrap().clone();
+    let of = |role: &str| -> std::collections::BTreeSet<String> {
+        keys.iter()
+            .filter(|k| k.0 == role)
+            .map(|k| k.1.clone())
+            .collect()
+    };
+    let main = of("main");
+    assert!(main.len() == 1 && !main.contains(""), "main keys: {main:?}");
+    assert!(of("worker-a").is_disjoint(&main), "{keys:?}");
     for label in ["main", "summary", "steward", "worker-a", "worker-b"] {
         assert!(
             calls.iter().any(|v| v.0 == label),
