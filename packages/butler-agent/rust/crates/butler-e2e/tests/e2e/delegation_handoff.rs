@@ -303,7 +303,9 @@ pub(super) async fn scope_writes() -> Result<(), HarnessError> {
         "Runtime metrics are not command writes: {scope_errors:?}"
     );
     assert!(
-        !scope_errors.iter().any(|line| line.contains("/transcripts (")),
+        !scope_errors
+            .iter()
+            .any(|line| line.contains("/transcripts (")),
         "Runtime transcripts are not command writes: {scope_errors:?}"
     );
     assert!(requests.iter().any(|(r, b)| {

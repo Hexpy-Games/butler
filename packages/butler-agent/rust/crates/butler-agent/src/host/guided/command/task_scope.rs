@@ -106,7 +106,8 @@ impl GuidedCommand {
                 let mut errors = grouped(paths, &workspace, &data);
                 if !complete {
                     errors.push(
-                        "error: task_scope_write workspace change observation was incomplete".into(),
+                        "error: task_scope_write workspace change observation was incomplete"
+                            .into(),
                     );
                 }
                 errors.sort();
