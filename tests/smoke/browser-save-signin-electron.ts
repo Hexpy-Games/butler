@@ -253,6 +253,35 @@ try {
   assert.ok(fixtures.posts.slice(postsBefore).includes("login.fixture-shop.test/session"));
   await waitBrowser(() => app.main(`${tabOf(handoff)}.saveOffer?.username === "owner@fixture.test"`), "hand-off save offer");
   await app.call("close", { id: handoff });
+  {
+    const checkout = await app.call<string>("create", { owner: "conversation:general", url: fixtures.url("www.fixture-shop.test", "/checkout") });
+    const adUrl = fixtures.url("ads.fixture-ads.test", "/next");
+    const context = { session: "general", tab: checkout };
+    const policy = { mode: "signed_in", sites: ["fixture-shop.test"] };
+    const args = await app.main<{ observation: string; steps: { action: string; ref: string }[] }>(`(async()=>{
+      const browser = globalThis.browserAgentSubject, context = ${JSON.stringify(context)};
+      const assert = process.getBuiltinModule('node:assert/strict');
+      await browser.execute({ op: 'tab.wait', ...context });
+      browser.control(context.tab, 'agent');
+      const o = await browser.execute({ op: 'tab.observe', ...context, args: { policy: ${JSON.stringify(policy)} } });
+      assert.equal(o.status, 'ok', 'checkout observation');
+      const main = o.nodes.find(n => n.ref?.startsWith('f0-') && n.name === '결제');
+      assert.ok(main, 'main-frame ref');
+      assert.ok(o.nodes.some(n => n.ref && n.frameOrigin === ${JSON.stringify(new URL(adUrl).origin)}), 'cross-site ad frame ref');
+      await browser.tabs.get(context.tab).view.webContents.executeJavaScript(${JSON.stringify(`document.getElementById('ad').src = ${JSON.stringify(adUrl)}`)});
+      return { observation: o.obs, steps: [{ action: 'click', ref: main.ref }] };
+    })()`);
+    await waitBrowser(() => app.main<boolean>(`${tabOf(checkout)}.view.webContents.mainFrame.framesInSubtree.some(frame => frame.url === ${JSON.stringify(adUrl)})`), "cross-site ad frame navigated");
+    const receipt = await app.main<{ steps?: { status: string; reason?: string }[] }>(`(async()=>{
+      const browser = globalThis.browserAgentSubject, context = ${JSON.stringify(context)};
+      const args = ${JSON.stringify({ ...args, policy })};
+      const prepared = await browser.execute({ op: 'tab.prepare', ...context, args });
+      return browser.execute({ op: 'tab.act', ...context, args: { ...args, prepared_steps: prepared.steps } });
+    })()`);
+    const step = receipt.steps?.[0];
+    assert.equal(step?.status, "completed", `main-frame ref survives subframe navigation (${step?.reason ?? step?.status})`);
+    await app.call("close", { id: checkout });
+  }
   writeFileSync(join(evidence, "result.json"), JSON.stringify({ ok: true }));
 } catch (error) {
   writeFileSync(join(evidence, "failure.json"), JSON.stringify({ error: String(error), dom: await app.page.expression("document.body.innerText").catch(() => null) }, null, 2));
