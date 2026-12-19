@@ -122,11 +122,8 @@ async fn completed_turn_cache_changes_follow_previous_history() -> Result<(), Ha
 
 fn source(request: &Value) -> Option<String> {
     request["input"]
-        .as_array()?
-        .iter()
-        .take_while(|item| item["role"] == "user")
-        .map(|item| item["content"][0]["text"].as_str())
-        .collect()
+        .is_array()
+        .then(|| butler_e2e::e2e::matching::turn_prompt(request))
 }
 
 async fn wait_cache(data: &Path, turn: &str) -> Result<(), HarnessError> {

@@ -71,13 +71,7 @@ mod provider {
 }
 
 fn source(request: &Value) -> String {
-    request["input"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .take_while(|item| item["role"] == "user")
-        .map(|item| item["content"][0]["text"].as_str().unwrap())
-        .collect()
+    butler_e2e::e2e::matching::turn_prompt(request)
 }
 fn prefix(request: &Value) -> Vec<u8> {
     let text = source(request);

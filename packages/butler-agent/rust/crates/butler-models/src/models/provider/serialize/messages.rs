@@ -14,7 +14,6 @@ pub(super) fn bounded_items(messages: &[ModelRoundMessage], split: Option<&Value
                     json!({"role":"user","content":[{"type":"input_text","text":text}]})
                 };
                 if message.continuation_item_id.as_deref() == Some("turn-item-0")
-                    && split.is_some()
                     && let Some(ranges) = history_segments::items(text, split)
                 {
                     ranges.into_iter().map(|range| item(&text[range])).collect()

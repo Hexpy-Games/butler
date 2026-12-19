@@ -1,5 +1,6 @@
 //! Hook output through the real dispatcher, durable admission and provider request.
 use super::*;
+use butler_e2e::e2e::matching::turn_prompt;
 
 const SECTION: &str = "## Hook context";
 const NOT_THE_USER: &str = "not written by the user";
@@ -14,9 +15,8 @@ pub(super) fn prompts(s: &Scenario) -> Result<Vec<String>, HarnessError> {
     Ok(s.provider()?
         .requests()
         .iter()
-        .filter_map(|request| request["input"][0]["content"][0]["text"].as_str())
+        .map(turn_prompt)
         .filter(|text| text.contains("## Current turn context"))
-        .map(str::to_owned)
         .collect())
 }
 

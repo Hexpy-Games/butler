@@ -1,4 +1,5 @@
 use super::*;
+use butler_e2e::e2e::matching::turn_prompt;
 
 #[tokio::test]
 async fn epic_delete_refuses_started_unlinked_moved_and_live_bound_turns()
@@ -195,12 +196,7 @@ async fn epic_delete_missing_target_settles_the_ask_without_future_reminders()
     assert_eq!(asks(&s, &chat).await?["open_count"], 0);
     {
         let requests = script.requests.lock().unwrap();
-        assert!(
-            requests[start]["input"][0]["content"][0]["text"]
-                .as_str()
-                .unwrap()
-                .contains("## Open asks")
-        );
+        assert!(turn_prompt(&requests[start]).contains("## Open asks"));
     }
     assert!(
         script.requests.lock().unwrap()[start + 1..]
@@ -217,10 +213,7 @@ async fn epic_delete_missing_target_settles_the_ask_without_future_reminders()
     script.requests.lock().unwrap().clear();
     s.turn(&chat, "다음 요청").await?;
     assert!(script.requests.lock().unwrap().iter().all(|request| {
-        !request["input"][0]["content"][0]["text"]
-            .as_str()
-            .unwrap()
-            .contains("## Open asks")
+        !turn_prompt(request).contains("## Open asks")
     }));
     server.abort();
     s.finish().await
