@@ -7,6 +7,7 @@ pub(crate) struct TaskWriteSnapshot {
     generated: artifacts::Snapshot,
     git: Option<registered_artifacts::GitSnapshot>,
     changes: Vec<(PathBuf, Option<CommandChanges>)>,
+    existing: HashSet<PathBuf>,
 }
 
 impl GuidedCommand {
@@ -17,7 +18,7 @@ impl GuidedCommand {
     ) -> Result<TaskWriteSnapshot, BtccError> {
         let root = workspace.to_path_buf();
         let artifacts = data.join("artifacts/generated");
-        let changes = self
+        let (changes, existing) = self
             .jobs
             .run(move || {
                 let mut roots = vec![(root.clone(), CommandChanges::watch(&root).ok())];
@@ -25,7 +26,9 @@ impl GuidedCommand {
                     let _ = std::fs::create_dir_all(&artifacts);
                     roots.push((artifacts.clone(), CommandChanges::watch(&artifacts).ok()));
                 }
-                roots
+                let mut existing = HashSet::new();
+                collect_existing(&root, &mut existing);
+                (roots, existing)
             })
             .await?;
         let (generated, git) = self.scope_snapshot(workspace, data).await?;
@@ -33,6 +36,7 @@ impl GuidedCommand {
             generated,
             git,
             changes,
+            existing,
         })
     }
 
@@ -90,19 +94,19 @@ impl GuidedCommand {
         self.jobs
             .run(move || {
                 let mut complete = true;
-                let mut created = HashSet::new();
-                let snapshot_count = paths.len();
+                let mut existing = before.existing;
+                existing.extend(
+                    artifacts::changed(&before.generated, &artifacts::Snapshot::default())
+                        .into_iter()
+                        .map(|path| data.join(path)),
+                );
                 for (root, watch) in before.changes {
                     if let Some(changes) = watch.map(CommandChanges::finish) {
                         complete &= changes.complete;
                         paths.extend(changes.paths.into_iter().map(|p| root.join(p)));
-                        created.extend(changes.created.into_iter().map(|p| root.join(p)));
                     } else {
                         complete = false;
                     }
-                }
-                for path in &paths[..snapshot_count] {
-                    created.remove(path);
                 }
                 paths.retain(|path| {
                     !runtime_owned(path, &data) && !inside(path, &workspace, &scopes)
@@ -110,7 +114,7 @@ impl GuidedCommand {
                 paths.sort();
                 paths.dedup();
                 paths.retain(|path| {
-                    std::fs::symlink_metadata(path).is_ok() || !created.contains(path)
+                    std::fs::symlink_metadata(path).is_ok() || existing.contains(path)
                 });
                 let mut errors = grouped(paths, &workspace, &data);
                 if !complete {
@@ -123,6 +127,22 @@ impl GuidedCommand {
                 errors
             })
             .await
+    }
+}
+
+fn collect_existing(dir: &Path, existing: &mut HashSet<PathBuf>) {
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        return;
+    };
+    for entry in entries.flatten() {
+        let Ok(kind) = entry.file_type() else {
+            continue;
+        };
+        if kind.is_dir() {
+            collect_existing(&entry.path(), existing);
+        } else if kind.is_file() || kind.is_symlink() {
+            existing.insert(entry.path());
+        }
     }
 }
 

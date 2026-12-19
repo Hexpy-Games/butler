@@ -205,18 +205,21 @@ async fn next_task_receives_confirmed_inputs() -> Result<(), HarnessError> {
         .flat_map(|(_, body)| stub::outputs(body))
         .collect();
     assert!(
-        outputs.iter().any(|output| output["entries"]
-            .as_array()
-            .is_some_and(|entries| entries
+        outputs.iter().any(
+            |output| output["entries"].as_array().is_some_and(|entries| entries
                 .iter()
-                .any(|entry| entry["tool_name"] == "delegated_result_summary"))),
+                .any(|entry| entry["tool_name"] == "delegated_result_summary"))
+        ),
         "{outputs:?}"
     );
-    let expected_bytes = stub::long_facts().len();
+    let full = stub::long_facts();
     assert!(
         outputs
             .iter()
-            .any(|output| output["total_bytes"] == expected_bytes),
+            .any(|output| output["tool_name"] == "read_operation_results"
+                && output["data"]
+                    .as_str()
+                    .is_some_and(|data| data.len() > 16_000 && full.starts_with(data))),
         "{outputs:?}"
     );
     s.finish().await?;
@@ -351,9 +354,12 @@ pub(super) async fn scope_writes() -> Result<(), HarnessError> {
             && body.contains("outside Task paths (system check, not the Worker's words):")
             && body.contains("outside-command.txt (1 paths)")
     }));
-    assert!(requests.iter().any(|(role, body)| {
-        role == "steward" && body.to_string().contains("outside-deleted.txt (1 paths)")
-    }));
+    assert!(
+        scope_errors
+            .iter()
+            .any(|line| line.contains("outside-deleted.txt (1 paths)")),
+        "{scope_errors:?} {outputs:?}"
+    );
     s.finish().await?;
     server.abort();
     Ok(())

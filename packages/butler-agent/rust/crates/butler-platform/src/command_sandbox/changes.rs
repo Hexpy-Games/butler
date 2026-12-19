@@ -12,11 +12,10 @@ pub struct CommandChanges {
     root: PathBuf,
 }
 
-/// File changes and creations observed while the command and its output were collected.
+/// File changes observed while the command and its output were collected.
 pub struct Changes {
     /// Paths relative to the watched workspace; directories are omitted.
     pub paths: Vec<PathBuf>,
-    pub created: Vec<PathBuf>,
     /// False on native gaps, errors or a closed event channel. A root other actors keep busy is not a gap.
     pub complete: bool,
 }
@@ -54,7 +53,6 @@ impl CommandChanges {
             root,
         } = self;
         let mut paths = BTreeSet::new();
-        let mut created = BTreeSet::new();
         let mut complete = true;
         let deadline = Instant::now() + Duration::from_millis(250);
         loop {
@@ -63,7 +61,7 @@ impl CommandChanges {
                 break;
             }
             match events.recv_timeout(remaining.min(Duration::from_millis(50))) {
-                Ok(event) => collect(event, &root, &mut paths, &mut created, &mut complete),
+                Ok(event) => collect(event, &root, &mut paths, &mut complete),
                 Err(std::sync::mpsc::RecvTimeoutError::Timeout) => break,
                 Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => {
                     complete = false;
@@ -73,11 +71,10 @@ impl CommandChanges {
         }
         drop(watcher);
         for event in events.try_iter() {
-            collect(event, &root, &mut paths, &mut created, &mut complete);
+            collect(event, &root, &mut paths, &mut complete);
         }
         Changes {
             paths: paths.into_iter().collect(),
-            created: created.into_iter().collect(),
             complete,
         }
     }
@@ -87,7 +84,6 @@ fn collect(
     event: notify::Result<Event>,
     root: &Path,
     paths: &mut BTreeSet<PathBuf>,
-    created: &mut BTreeSet<PathBuf>,
     complete: &mut bool,
 ) {
     let Ok(event) = event else {
@@ -103,9 +99,6 @@ fn collect(
         }
         if let Ok(relative) = path.strip_prefix(root) {
             paths.insert(relative.to_path_buf());
-            if event.kind.is_create() {
-                created.insert(relative.to_path_buf());
-            }
         }
     }
 }
