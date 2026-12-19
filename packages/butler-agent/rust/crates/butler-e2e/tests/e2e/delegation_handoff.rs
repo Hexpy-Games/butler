@@ -188,6 +188,37 @@ async fn next_task_receives_confirmed_inputs() -> Result<(), HarnessError> {
     );
     assert!(next.contains("[cut at 16000 of "), "{next}");
     assert!(!next.contains("END-OF-LONG-FACTS"), "{next}");
+    let earlier = requests
+        .iter()
+        .filter(|(role, _)| role == "steward")
+        .map(|(_, body)| body.to_string())
+        .find_map(|body| {
+            body.find("Earlier Worker results in this Work")
+                .map(|start| body[start..].to_owned())
+        })
+        .unwrap();
+    assert!(earlier.contains("(done) outcome: "), "{earlier}");
+    assert!(!earlier.contains("The inspection log records"), "{earlier}");
+    let outputs: Vec<_> = requests
+        .iter()
+        .filter(|(r, b)| r == "worker" && b.to_string().contains("assigned_objective: next step"))
+        .flat_map(|(_, body)| stub::outputs(body))
+        .collect();
+    assert!(
+        outputs.iter().any(|output| output["entries"]
+            .as_array()
+            .is_some_and(|entries| entries
+                .iter()
+                .any(|entry| entry["tool_name"] == "delegated_result_summary"))),
+        "{outputs:?}"
+    );
+    let expected_bytes = stub::long_facts().len();
+    assert!(
+        outputs
+            .iter()
+            .any(|output| output["total_bytes"] == expected_bytes),
+        "{outputs:?}"
+    );
     s.finish().await?;
     server.abort();
     Ok(())
@@ -216,6 +247,12 @@ async fn run(
         .await?;
     let chat: String = "general".into();
     *script.data.lock().unwrap() = s.sandbox.data.clone();
+    if mode == Mode::Scope {
+        std::fs::write(
+            s.sandbox.chat_folder(&chat)?.join("outside-deleted.txt"),
+            "seed",
+        )?;
+    }
     s.turn(&chat, USER).await?;
     let deadline = Instant::now() + Duration::from_secs(45);
     loop {
@@ -313,6 +350,9 @@ pub(super) async fn scope_writes() -> Result<(), HarnessError> {
         r == "steward"
             && body.contains("outside Task paths (system check, not the Worker's words):")
             && body.contains("outside-command.txt (1 paths)")
+    }));
+    assert!(requests.iter().any(|(role, body)| {
+        role == "steward" && body.to_string().contains("outside-deleted.txt (1 paths)")
     }));
     s.finish().await?;
     server.abort();

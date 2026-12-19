@@ -86,7 +86,12 @@ async fn evb_02_every_item_pages_in_bundle_order_and_reads_original_bytes()
         assert!(next > cursor);
         cursor = next;
     }
-    assert_eq!(actual, run.refs);
+    assert_eq!(
+        actual,
+        std::iter::once(run.bundle.strip_prefix("evidence:").unwrap().to_owned())
+            .chain(run.refs.iter().cloned())
+            .collect::<Vec<_>>()
+    );
     eprintln!(
         "EVB-02: {} exact items across {pages} pages; every sha256 matched",
         actual.len()

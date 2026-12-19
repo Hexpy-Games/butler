@@ -104,28 +104,51 @@ fn worker_task_lines(
         "\ntask: {} action_key: {} relation_id: {} objective: {objective}\nstill running: {running}",
         task.task_id, task.action_key, task.relation_id
     );
-    Ok((lines, earlier_results(&tasks, &delegation.relation_id)))
+    let earlier = earlier_results(db, &tasks, &delegation.relation_id)?;
+    Ok((lines, earlier))
 }
 
-fn earlier_results(tasks: &[crate::btcc::WorkTask], relation: &str) -> String {
-    let lines: String = tasks
-        .iter()
-        .filter(|task| {
-            task.relation_id != relation && matches!(task.status.as_str(), "done" | "cancelled")
-        })
-        .filter_map(|task| {
-            Some(format!(
-                "\n- result_id: {} task: {} action_key: {} ({})\n  summary: {}",
-                task.result_ref.as_deref()?,
-                task.task_id,
-                task.action_key,
-                task.status,
-                task.summary.as_deref().unwrap_or("")
-            ))
-        })
-        .collect();
-    if lines.is_empty() {
-        return lines;
+fn earlier_results(
+    db: &rusqlite::Connection,
+    tasks: &[crate::btcc::WorkTask],
+    relation: &str,
+) -> Result<String, StorageError> {
+    let mut lines = String::new();
+    for task in tasks.iter().filter(|task| {
+        task.relation_id != relation && matches!(task.status.as_str(), "done" | "cancelled")
+    }) {
+        let Some(result) = task.result_ref.as_deref() else {
+            continue;
+        };
+        lines.push_str(&format!(
+            "\n- result_id: {result} task: {} action_key: {} ({})",
+            task.task_id, task.action_key, task.status
+        ));
+        let outcome: Option<String> = db
+            .query_row(
+                "SELECT d.summary FROM btcc_steward_results r
+                 JOIN btcc_guided_turn_work_bindings b ON b.turn_id=r.child_turn_id AND b.is_current=1
+                 JOIN btcc_guided_work_disposition_revisions d ON d.work_id=b.work_id
+                 WHERE r.result_id=?1 AND d.origin_turn_id=r.child_turn_id ORDER BY d.revision DESC LIMIT 1",
+                [result],
+                |row| row.get(0),
+            )
+            .optional()
+            .map_err(StorageError::sqlite)?;
+        if let Some(outcome) = outcome {
+            let collapsed = outcome.split_whitespace().collect::<Vec<_>>().join(" ");
+            let mut chars = collapsed.chars();
+            lines.push_str(" outcome: ");
+            lines.extend(chars.by_ref().take(300));
+            if chars.next().is_some() {
+                lines.push('…');
+            }
+        }
     }
-    format!("\nEarlier Worker results in this Work (delivered to earlier turns):{lines}")
+    if lines.is_empty() {
+        return Ok(lines);
+    }
+    Ok(format!(
+        "\nEarlier Worker results in this Work (delivered to earlier turns):\nFull summary of any of them: list_operation_results evidence=\"evidence:<result_id>\".{lines}"
+    ))
 }

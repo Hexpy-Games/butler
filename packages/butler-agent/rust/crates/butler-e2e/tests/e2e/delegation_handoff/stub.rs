@@ -100,7 +100,25 @@ async fn reply(State(script): State<Arc<Script>>, Json(body): Json<Value>) -> im
                     .unwrap();
                 script.replacement_settled.store(ended, Ordering::SeqCst);
             }
-            worker(script.mode, step, &body)
+            if script.mode == Mode::Facts && user.contains("assigned_objective: next step") {
+                match step {
+                    0 => {
+                        let request = body.to_string();
+                        let (_, inputs) = request
+                            .split_once("inputs (confirmed, do not re-check): ")
+                            .unwrap();
+                        let evidence = inputs.split_whitespace().nth(1).unwrap();
+                        call("list_operation_results", json!({"evidence":evidence}))
+                    }
+                    1 => call(
+                        "read_operation_results",
+                        outputs(&body).last().unwrap()["entries"][0]["exact_read"].clone(),
+                    ),
+                    _ => worker(script.mode, step - 2, &body),
+                }
+            } else {
+                worker(script.mode, step, &body)
+            }
         }
         "steward" => {
             if user.starts_with("Superseded Worker result:") {
@@ -264,7 +282,7 @@ fn worker(mode: Mode, step: usize, body: &Value) -> Value {
         ),
         5 if mode == Mode::Scope => call(
             "run_command",
-            json!({"summary":"Create the two requested outputs","command":"printf workspace-change > outside-command.txt; printf scope-change > \"$BUTLER_ARTIFACTS_DIR/outside.txt\"","state_effect":"read_only"}),
+            json!({"summary":"Create the two requested outputs","command":"printf workspace-change > outside-command.txt; printf scope-change > \"$BUTLER_ARTIFACTS_DIR/outside.txt\"; rm outside-deleted.txt","state_effect":"read_only"}),
         ),
         6 if mode == Mode::Scope => {
             disposition(body, &[json!({"action_key":"research","status":"done"})])
@@ -278,7 +296,7 @@ fn worker(mode: Mode, step: usize, body: &Value) -> Value {
         _ => message(FACTS),
     }
 }
-fn long_facts() -> String {
+pub(super) fn long_facts() -> String {
     let details = "The inspection log records stable readings across the full operating range.\n";
     format!("{FACTS}\n{}END-OF-LONG-FACTS", details.repeat(600))
 }

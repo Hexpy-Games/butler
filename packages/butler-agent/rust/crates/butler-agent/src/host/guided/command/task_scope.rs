@@ -1,6 +1,7 @@
 //! Observe scoped commands without scanning workspace contents or rolling changes back.
 use super::*;
 use butler_platform::command_sandbox::CommandChanges;
+use std::collections::HashSet;
 
 pub(crate) struct TaskWriteSnapshot {
     generated: artifacts::Snapshot,
@@ -89,20 +90,28 @@ impl GuidedCommand {
         self.jobs
             .run(move || {
                 let mut complete = true;
+                let mut created = HashSet::new();
+                let snapshot_count = paths.len();
                 for (root, watch) in before.changes {
                     if let Some(changes) = watch.map(CommandChanges::finish) {
                         complete &= changes.complete;
                         paths.extend(changes.paths.into_iter().map(|p| root.join(p)));
+                        created.extend(changes.created.into_iter().map(|p| root.join(p)));
                     } else {
                         complete = false;
                     }
+                }
+                for path in &paths[..snapshot_count] {
+                    created.remove(path);
                 }
                 paths.retain(|path| {
                     !runtime_owned(path, &data) && !inside(path, &workspace, &scopes)
                 });
                 paths.sort();
                 paths.dedup();
-                paths.retain(|path| std::fs::symlink_metadata(path).is_ok());
+                paths.retain(|path| {
+                    std::fs::symlink_metadata(path).is_ok() || !created.contains(path)
+                });
                 let mut errors = grouped(paths, &workspace, &data);
                 if !complete {
                     errors.push(
