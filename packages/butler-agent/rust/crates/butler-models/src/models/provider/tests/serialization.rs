@@ -2,9 +2,7 @@ use super::*;
 use butler_turn::btcc::{ModelRoundTool, ToolCallOrigin, ToolChoice};
 use serde_json::Map;
 
-// test-category: format-pin
-#[test]
-fn serializers_preserve_gemini_levels_and_openai_stable_prefix_identity() {
+pub(in crate::models::provider) fn assert_carrier_serialization() {
     super::gemini_schema::schemas_and_plain_tool_results();
     super::sizing::sizing_counts_image_allowance_and_preserves_complete_wire_bytes();
     super::sizing::long_history_sizing_matches_full_projection();

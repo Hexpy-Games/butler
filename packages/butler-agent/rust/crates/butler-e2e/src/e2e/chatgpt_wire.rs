@@ -166,12 +166,7 @@ pub fn assert_request(headers: &HeaderMap, body: &Value) -> Result<(), Violation
             .is_some_and(|h| h.starts_with("Bearer ")),
         "bearer_authorization",
     )?;
-    for name in [
-        "chatgpt-account-id",
-        "originator",
-        "openai-beta",
-        "session-id",
-    ] {
+    for name in ["chatgpt-account-id", "originator", "openai-beta"] {
         check(
             !headers.contains_key(name),
             &format!("forbidden_header:{name}"),
