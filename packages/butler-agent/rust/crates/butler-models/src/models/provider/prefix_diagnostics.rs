@@ -30,6 +30,7 @@ pub(super) struct Prepared {
     metadata: Value,
     tokens: Arc<[u32]>,
     source_index: Option<usize>,
+    source_items: Vec<usize>,
     input: Option<(&'static str, std::ops::Range<usize>, bool)>,
 }
 
@@ -93,7 +94,7 @@ fn prepare(
     Ok(Prepared {
         metadata: json!({
             "representation":"serialized-components-v1", "components":components,
-            "inputSections":layout_sections(&components, None, None), "turnId":null, "trigger":"other",
+            "inputSections":layout_sections(&components, None, None, 1), "turnId":null, "trigger":"other",
             "instructionComponents":{"persona":null,"onboarding":null,"reminders":null},
             "prefixBytes":prefix.len(),
             "promptCacheKeySha256":key, "providerReportedCachedTokens":null,
@@ -106,6 +107,7 @@ fn prepare(
         prefix: Bytes::from(prefix),
         tokens: Arc::from([]),
         source_index: source_index(body),
+        source_items: source_items(body),
         input,
     })
 }
@@ -204,12 +206,23 @@ impl Prepared {
                     .filter(|prompt| fields.get("sourcePromptBytes") == Some(&json!(prompt.len())))
                     .and_then(|_| fields.get("inputSections"))
                     .and_then(Value::as_array);
+                let span = first_prompt
+                    .filter(|_| source.is_some())
+                    .and_then(|prompt| {
+                        let mut total = 0;
+                        self.source_items.iter().position(|bytes| {
+                            total += bytes;
+                            total == prompt.len()
+                        })
+                    })
+                    .map_or(1, |position| position + 1);
                 self.metadata["inputSections"] = layout_sections(
                     self.metadata["components"]
                         .as_array()
                         .map_or(&[][..], Vec::as_slice),
                     source,
                     self.source_index,
+                    span,
                 );
             }
         }
@@ -427,6 +440,7 @@ fn layout_sections(
     components: &[Value],
     source: Option<&Vec<Value>>,
     source_index: Option<usize>,
+    span: usize,
 ) -> Value {
     let mut sections = Vec::new();
     let absent = hash("null");
@@ -435,24 +449,23 @@ fn layout_sections(
             continue;
         }
         let name = component["component"].as_str().unwrap_or_default();
-        if name == "input"
-            && component["index"]
-                .as_u64()
-                .and_then(|index| usize::try_from(index).ok())
-                == source_index
-            && source.is_some()
-        {
-            sections.extend(source.into_iter().flatten().cloned());
-        } else if matches!(
-            name,
-            "tools" | "instructions" | "system" | "systemInstruction" | "input"
-        ) {
-            let mut section = json!({"id":name, "index":component["index"],
-                "bytes":component["bytes"], "representation":"serialized_json"});
-            if let Some(hash) = component.get("sha256") {
-                section["sha256"] = hash.clone();
+        let index = component["index"]
+            .as_u64()
+            .and_then(|index| usize::try_from(index).ok());
+        match (name, source, source_index, index) {
+            ("input", Some(source), start, i) if start == i => {
+                sections.extend(source.iter().cloned());
             }
-            sections.push(section);
+            ("input", Some(_), Some(start), Some(i)) if start < i && i < start + span => continue,
+            ("tools" | "instructions" | "system" | "systemInstruction" | "input", ..) => {
+                let mut section = json!({"id":name, "index":component["index"],
+                    "bytes":component["bytes"], "representation":"serialized_json"});
+                if let Some(hash) = component.get("sha256") {
+                    section["sha256"] = hash.clone();
+                }
+                sections.push(section);
+            }
+            _ => {}
         }
     }
     Value::Array(sections)
@@ -464,4 +477,23 @@ fn source_index(body: &Value) -> Option<usize> {
         .find_map(|name| body.get(name).and_then(Value::as_array))?
         .iter()
         .position(|item| item["role"] == "user")
+}
+
+// Text byte lengths of the consecutive user items starting at the source item.
+fn source_items(body: &Value) -> Vec<usize> {
+    let Some(index) = source_index(body) else {
+        return Vec::new();
+    };
+    ["input", "messages", "contents"]
+        .into_iter()
+        .find_map(|name| body.get(name).and_then(Value::as_array))
+        .into_iter()
+        .flatten()
+        .skip(index)
+        .map_while(|item| {
+            (item["role"] == "user")
+                .then(|| item["content"][0]["text"].as_str().map(str::len))
+                .flatten()
+        })
+        .collect()
 }

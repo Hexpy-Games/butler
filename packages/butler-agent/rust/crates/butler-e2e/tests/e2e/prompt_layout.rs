@@ -130,6 +130,22 @@ async fn request_layout_diagnostics_are_complete_and_request_driven() -> Result<
             .all(|row| row["idleGapMs"].as_f64().unwrap() > 0.0)
     );
     assert!(subsequent.iter().any(|row| row["turnId"] == second));
+    let second_sections = rows
+        .iter()
+        .find(|row| {
+            row["requestStarted"] == true
+                && row["sessionKind"] == "parent"
+                && row["turnId"] == second
+        })
+        .unwrap()["inputSections"]
+        .as_array()
+        .unwrap();
+    assert!(
+        second_sections
+            .iter()
+            .any(|section| section["id"] == "recent-conversation")
+    );
+    assert_eq!(second_sections.last().unwrap()["id"], "current-request");
     assert!(
         subsequent[0]["inputSections"]
             .as_array()
