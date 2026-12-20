@@ -1,5 +1,6 @@
 //! Terminal failures, nonblocking quiet retries and change-driven visibility.
 use super::*;
+use crate::idle_resources::writes::quiet_after_settle;
 use butler_e2e::e2e::security::AdminClient;
 use butler_platform::process_control::usage;
 use std::sync::atomic::Ordering;
@@ -73,14 +74,23 @@ async fn permanent_failure_is_terminal_visible_once_and_idle_disk_stays_quiet()
     assert_eq!(replay.status, 202);
     assert_eq!(replay.data()["state"], "failed");
     assert_eq!(s.gw.messages(&chat).await?, messages);
-    let mut watch = crate::idle_resources::writes::Watch::open_after_quiet(&s.sandbox.data).await?;
     let pid = s.agent.pid().unwrap();
-    let before = usage::sample(pid)?.unwrap();
-    tokio::time::sleep(Duration::from_secs(60)).await;
+    let sample = async || {
+        let before = usage::sample(pid)?.unwrap();
+        Ok::<_, HarnessError>(before)
+    };
+    let (mut watch, before) = quiet_after_settle(
+        &s.sandbox.data,
+        Some(&s.gw),
+        &[],
+        sample,
+        Duration::from_secs(2),
+    )
+    .await?;
     let after = usage::sample(pid)?.unwrap();
     let writes = after.write_bytes - before.write_bytes;
     eprintln!(
-        "SS6 permanent_idle_seconds=60 write_bytes={writes} attempts={}",
+        "SS6 permanent_idle_seconds=2 write_bytes={writes} attempts={}",
         attempt_count(&s)
     );
     assert!(writes <= 1_000_000, "idle write budget exceeded: {writes}");

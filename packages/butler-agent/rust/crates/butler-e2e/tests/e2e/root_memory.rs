@@ -87,3 +87,13 @@ mod chats_initiated {
 mod delegate_followup {
     pub(crate) mod stub;
 }
+
+#[allow(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic,
+    reason = "test assertions"
+)]
+mod idle_resources {
+    pub(crate) mod writes;
+}

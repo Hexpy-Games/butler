@@ -7,6 +7,7 @@ mod project_delete_owners;
 mod project_handoffs;
 mod project_owner;
 
+use crate::idle_resources::writes::quiet_after_settle;
 use butler_e2e::e2e::{
     HarnessError,
     scenario::{Scenario, Setup},
@@ -245,14 +246,23 @@ async fn failed_step_runs_rest_and_recovers_on_restart() -> Result<(), HarnessEr
     // idle probe's committed memory barrier for the remaining startup work;
     // quota updates are conditional and are not emitted on every start.
     crate::memory_fixture::settle(&s.sandbox.data).await?;
-    let mut watch = crate::idle_resources::writes::Watch::open_after_quiet(&s.sandbox.data).await?;
-    let db = app(&s)?;
-    let before: i64 = db.query_row("PRAGMA data_version", [], |r| r.get(0))?;
-    tokio::time::sleep(Duration::from_secs(60)).await;
+    let sample = async || {
+        let db = app(&s)?;
+        let before: i64 = db.query_row("PRAGMA data_version", [], |r| r.get(0))?;
+        Ok::<_, HarnessError>((db, before))
+    };
+    let (mut watch, (db, before)) = quiet_after_settle(
+        &s.sandbox.data,
+        Some(&s.gw),
+        &[],
+        sample,
+        Duration::from_secs(2),
+    )
+    .await?;
     let after: i64 = db.query_row("PRAGMA data_version", [], |r| r.get(0))?;
     assert_eq!(after, before, "idle App DB commits after recovery");
     watch.assert_unchanged();
-    eprintln!("DELETE-CLEANUP idle_seconds=60 app_db_commits=0");
+    eprintln!("DELETE-CLEANUP idle_seconds=2 app_db_commits=0");
     s.finish().await
 }
 

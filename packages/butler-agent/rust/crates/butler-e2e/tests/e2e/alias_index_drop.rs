@@ -8,6 +8,7 @@
 #[path = "support/alias_retirement_gate.rs"]
 mod alias_retirement_gate;
 use super::memory_fixture;
+use crate::idle_resources::writes::{quiet_after_settle, quiet_window};
 use butler_e2e::e2e::{
     HarnessError,
     cassette::{Cassette, Chunk},
@@ -96,15 +97,21 @@ async fn background_drop_resumes_after_interruption_and_stays_idle() -> Result<(
             .unwrap(),
         1
     );
-    // Allow unrelated first-sweep recovery/cache stages to settle.
-    tokio::time::sleep(Duration::from_secs(10)).await;
+    memory_fixture::settle(&s.sandbox.data).await?;
     let lock = s
         .sandbox
         .data
         .join("cognition/consolidation/locks/consolidation.lock.coord.sqlite");
     let gate = Connection::open_with_flags(lock, OpenFlags::SQLITE_OPEN_READ_ONLY).unwrap();
-    let before = (version(&db), version(&gate));
-    tokio::time::sleep(Duration::from_secs(60)).await;
+    let sample = async || Ok::<_, HarnessError>((version(&db), version(&gate)));
+    let (_, before) = quiet_after_settle(
+        &s.sandbox.data,
+        Some(&s.gw),
+        &[],
+        sample,
+        quiet_window(Duration::from_secs(2), Duration::from_secs(60)),
+    )
+    .await?;
     let commits = version(&db) - before.0;
     let leases = version(&gate) - before.1;
     assert_eq!(

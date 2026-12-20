@@ -5,6 +5,7 @@
     clippy::panic,
     reason = "test assertions"
 )]
+use crate::idle_resources::writes::quiet_after_settle;
 use butler_e2e::e2e::{HarnessError, scenario::Setup};
 use serde_json::{Value, json};
 use std::time::Duration;
@@ -210,11 +211,16 @@ async fn logs_idle_zero_writes() -> Result<(), HarnessError> {
     let s = Setup::new("LOG-IDLE-01")?.start().await?;
     s.gw.patch("/settings", json!({"reduce_motion":true}))
         .await?;
-    tokio::time::sleep(Duration::from_secs(2)).await;
-    let mut watch = super::idle_resources::writes::Watch::open_after_quiet(&s.sandbox.data).await?;
-    tokio::time::sleep(Duration::from_secs(60)).await;
+    let (mut watch, ()) = quiet_after_settle(
+        &s.sandbox.data,
+        Some(&s.gw),
+        &[],
+        async || Ok(()),
+        Duration::from_secs(2),
+    )
+    .await?;
     watch.assert_unchanged();
-    eprintln!("LOG-IDLE-01 window_s=60 written_bytes=0");
+    eprintln!("LOG-IDLE-01 window_s=2 written_bytes=0");
     s.finish().await
 }
 

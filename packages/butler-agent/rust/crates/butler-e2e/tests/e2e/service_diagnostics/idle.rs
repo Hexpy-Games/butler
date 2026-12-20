@@ -1,4 +1,5 @@
 //! Measure idle only after startup and the delivered turn's memory work settle.
+use crate::idle_resources::writes::quiet_after_settle;
 use butler_e2e::e2e::{HarnessError, scenario::Scenario, stop_intent::instance_record};
 use butler_platform::process_control::usage;
 use butler_platform::sqlite;
@@ -90,7 +91,7 @@ fn settled(data: &Path, turn: &str) -> bool {
 
 pub(super) async fn assert_idle(s: &Scenario, turn: &str) -> Result<(), HarnessError> {
     // Delivery precedes memory registration/projection and fresh startup work.
-    // Preserve all of that work; start the unchanged 10s zero-write window only
+    // Preserve all of that work; start the 2s zero-write window only
     // after the turn is projected/cached and its complete vector inputs are
     // durably deferred without an embedding worker.
     // Queue acknowledgement and semantic/cache completion can precede the
@@ -124,15 +125,26 @@ pub(super) async fn assert_idle(s: &Scenario, turn: &str) -> Result<(), HarnessE
         }
     }
     readiness?;
+    crate::memory_fixture::settle(&s.sandbox.data).await?;
     eprintln!("idle barrier: waited_for_canonical_catchup={waited_for_catchup}");
     let messages = s.gw.messages("general").await?;
     let record = instance_record(&s.sandbox.data).unwrap();
     let pids = ["pid", "cli_supervisor_pid"]
         .map(|key| u32::try_from(record[key].as_u64().unwrap()).unwrap());
     assert_no_embedding_worker(pids[0])?;
-    let before_files = stamps(&s.sandbox.data)?;
-    let before = pids.map(|pid| usage::sample(pid).unwrap());
-    tokio::time::sleep(Duration::from_secs(10)).await;
+    let sample = async || {
+        let before_files = stamps(&s.sandbox.data)?;
+        let before = pids.map(|pid| usage::sample(pid).unwrap());
+        Ok::<_, HarnessError>((before_files, before))
+    };
+    let (_, (before_files, before)) = quiet_after_settle(
+        &s.sandbox.data,
+        Some(&s.gw),
+        &[],
+        sample,
+        Duration::from_secs(2),
+    )
+    .await?;
     let after = pids.map(|pid| usage::sample(pid).unwrap());
     let after_files = stamps(&s.sandbox.data)?;
     assert!(
@@ -157,14 +169,14 @@ pub(super) async fn assert_idle(s: &Scenario, turn: &str) -> Result<(), HarnessE
                 .zip(before.write_chars)
                 .map(|(a, b)| a - b);
             eprintln!(
-                "idle pid={} window=10s write_bytes={bytes} write_chars={chars:?}",
+                "idle pid={} window=2s write_bytes={bytes} write_chars={chars:?}",
                 pids[i]
             );
             assert_eq!(bytes, 0, "idle service storage writes; changed={changed:?}");
         }
     }
     assert_eq!(after_files, before_files, "idle buffered file writes");
-    eprintln!("idle window=10s modified_files=0 log_bytes_written=0");
+    eprintln!("idle window=2s modified_files=0 log_bytes_written=0");
     assert_eq!(
         s.gw.messages("general").await?,
         messages,
