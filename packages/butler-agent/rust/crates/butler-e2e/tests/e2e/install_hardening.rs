@@ -24,7 +24,7 @@ use butler_e2e::e2e::install_fixture::{
 };
 use butler_e2e::e2e::sandbox::Sandbox;
 use butler_e2e::e2e::stop_intent::StopOnDrop;
-use install_support::{error_code, ok, run, sandbox};
+use install_support::{error_code, mutates_installation, ok, run, sandbox};
 use serde_json::Value;
 
 /// Marks the sandbox installation as an installed payload of version 0.0.1,
@@ -58,7 +58,7 @@ fn entries(directory: &Path) -> usize {
 #[test]
 fn ins_09_failed_restart_restores_what_was_running() -> Result<(), HarnessError> {
     butler_e2e::gate!();
-    let (mut sandbox, mut launch) = sandbox("INS-09")?;
+    let (mut sandbox, mut launch) = mutates_installation("INS-09")?;
     launch.use_data_folder_token();
     mark_installed(&sandbox)?;
     let _stop = StopOnDrop(launch.clone());

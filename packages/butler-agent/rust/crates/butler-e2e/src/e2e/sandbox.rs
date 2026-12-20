@@ -8,7 +8,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
-use super::binary::{agent_binary, resource_source};
+use super::binary::{agent_binary, require_fixtures, resource_source};
 mod retention;
 use super::installation::{self, Access};
 use super::{HarnessError, harness_error};
@@ -24,6 +24,7 @@ pub struct Sandbox {
     pub home: PathBuf,
     pub logs: PathBuf,
     directory: retention::Directory,
+    _installation_lock: Option<fs::File>,
 }
 
 impl Sandbox {
@@ -62,15 +63,17 @@ impl Sandbox {
             success: Default::default(),
             owner_lock: Some(owner_lock),
         };
-        let (install, resources, binary) = if let Some(installation) = installation {
-            (
-                installation.install.clone(),
-                installation.resources.clone(),
-                installation.binary.clone(),
-            )
-        } else {
-            prepare_installation(&root, access)?
-        };
+        let (install, resources, binary, installation_lock) =
+            if let Some(installation) = installation {
+                (
+                    installation.install.clone(),
+                    installation.resources.clone(),
+                    installation.binary.clone(),
+                    None,
+                )
+            } else {
+                prepare_installation(&root, access)?
+            };
         let sandbox = Self {
             data: root.join("data"),
             workspace: root.join("workspace"),
@@ -81,6 +84,7 @@ impl Sandbox {
             binary,
             resources,
             directory,
+            _installation_lock: installation_lock,
         };
         for dir in [
             &sandbox.data,
@@ -128,7 +132,16 @@ impl Sandbox {
 fn prepare_installation(
     root: &Path,
     access: Access,
-) -> Result<(PathBuf, PathBuf, PathBuf), HarnessError> {
+) -> Result<(PathBuf, PathBuf, PathBuf, Option<fs::File>), HarnessError> {
+    if access == Access::Immutable && installation::SHARED {
+        let (install, resources, binary, lock) = installation::snapshot::prepare()?.share()?;
+        if !install.with_extension("fixtures").is_file()
+            && !super::config::flag("BUTLER_E2E_WITHOUT_FIXTURES")
+        {
+            require_fixtures(&binary).map_err(harness_error)?;
+        }
+        return Ok((install, resources, binary, Some(lock)));
+    }
     let install = root.join("install");
     let resources = install.join("resources");
     let binary = install
@@ -139,7 +152,7 @@ fn prepare_installation(
     {
         let snapshot = installation::snapshot::prepare()?;
         snapshot.install(&install)?;
-        return Ok((install, resources, binary));
+        return Ok((install, resources, binary, None));
     }
     fs::create_dir_all(install.join("bin"))?;
     // Writable installations and hosts without safe hard links use private copies.
@@ -173,7 +186,7 @@ fn prepare_installation(
         permissions.set_readonly(true);
         fs::set_permissions(&index, permissions)?;
     }
-    Ok((install, resources, binary))
+    Ok((install, resources, binary, None))
 }
 
 fn create_root(base: &Path, scenario: &str) -> Result<(PathBuf, fs::File), HarnessError> {

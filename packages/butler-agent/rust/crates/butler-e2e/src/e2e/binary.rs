@@ -17,6 +17,7 @@ use super::config::{flag, nonempty};
 use super::{HarnessError, harness_error};
 
 static BINARY: OnceLock<Result<PathBuf, String>> = OnceLock::new();
+static LOCATED_BINARY: OnceLock<Result<PathBuf, String>> = OnceLock::new();
 
 /// Cargo/nextest supplies the manifest directory remapped to the runtime workspace.
 pub fn manifest_dir() -> PathBuf {
@@ -46,11 +47,24 @@ pub fn resource_source() -> PathBuf {
 }
 
 pub fn agent_binary() -> Result<PathBuf, HarnessError> {
+    let binary = located_binary()?;
+    BINARY
+        .get_or_init(|| {
+            if !flag("BUTLER_E2E_WITHOUT_FIXTURES") {
+                require_fixtures(&binary)?;
+            }
+            Ok(binary)
+        })
+        .clone()
+        .map_err(harness_error)
+}
+
+pub(super) fn located_binary() -> Result<PathBuf, HarnessError> {
     if !super::config::tier_selected() {
         return Err(harness_error("agent binary requires the E2E tier gate"));
     }
-    BINARY
-        .get_or_init(|| locate().and_then(require_fixtures))
+    LOCATED_BINARY
+        .get_or_init(locate)
         .clone()
         .map_err(harness_error)
 }
@@ -133,14 +147,9 @@ fn locate() -> Result<PathBuf, String> {
     }
 }
 
-/// Scenarios pin the App clock and arm other hooks that only an `e2e-fixtures`
-/// build honours. A shipped binary must be declared, so a scenario never runs
-/// on the real clock unnoticed.
-fn require_fixtures(binary: PathBuf) -> Result<PathBuf, String> {
-    if flag("BUTLER_E2E_WITHOUT_FIXTURES") {
-        return Ok(binary);
-    }
-    let probe = Command::new(&binary)
+/// Check that the binary honours the App clock and other fixture hooks.
+pub(super) fn require_fixtures(binary: &Path) -> Result<(), String> {
+    let probe = Command::new(binary)
         .arg("--e2e-fixtures")
         .env_clear()
         .envs(system_environment())
@@ -150,7 +159,7 @@ fn require_fixtures(binary: PathBuf) -> Result<PathBuf, String> {
         .status()
         .map_err(|error| format!("cannot run {}: {error}", binary.display()))?;
     if probe.success() {
-        return Ok(binary);
+        return Ok(());
     }
     Err(format!(
         "{} lacks butler-agent/e2e-fixtures, so BUTLER_E2E_APP_NOW and the other \

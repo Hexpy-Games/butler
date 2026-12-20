@@ -6,11 +6,14 @@ use std::{
     sync::OnceLock,
 };
 
-use butler_platform::command_sandbox::FixtureInstallation;
+use butler_platform::{
+    command_sandbox::FixtureInstallation,
+    secure_fs::{self, FileMode},
+};
 use sha2::{Digest, Sha256};
 
 use super::super::{HarnessError, binary, harness_error};
-use super::Access;
+use super::{Access, SHARED};
 
 static SOURCES: OnceLock<Result<Sources, String>> = OnceLock::new();
 
@@ -21,22 +24,41 @@ struct Sources {
     key: String,
 }
 
-/// Holds the publication lock until all scenario links have been created.
-/// Removing an old snapshot afterwards cannot affect those linked inodes.
+/// Holds the publication lock until the scenario links or reader lock are in place.
 pub struct Snapshot {
     path: PathBuf,
-    _lock: File,
+    lock: File,
 }
 
 impl Snapshot {
     pub fn install(&self, target: &Path) -> io::Result<()> {
         super::link_tree(&self.path, target)
     }
+
+    pub(crate) fn share(self) -> io::Result<(PathBuf, PathBuf, PathBuf, File)> {
+        let root = fs::canonicalize(&self.path)?;
+        let reader = OpenOptions::new()
+            .create(true)
+            .truncate(false)
+            .read(true)
+            .write(true)
+            .open(root.with_extension("lock"))?;
+        reader.lock_shared()?;
+        drop(self.lock);
+        let resources = root.join("resources");
+        let binary = root
+            .join("bin")
+            .join(format!("butler-agent{}", std::env::consts::EXE_SUFFIX));
+        Ok((root, resources, binary, reader))
+    }
 }
 
 /// Scan source metadata once per process. Across nextest processes, only the
 /// publisher copies bytes; every other process reuses the atomic directory.
 pub fn prepare() -> Result<Snapshot, HarnessError> {
+    if !SHARED {
+        binary::agent_binary()?;
+    }
     let sources = SOURCES
         .get_or_init(|| Sources::locate().map_err(|error| error.to_string()))
         .as_ref()
@@ -56,20 +78,77 @@ pub fn prepare() -> Result<Snapshot, HarnessError> {
     if !path.is_dir() {
         publish(sources, &path)?;
     }
-    // Also collect abandoned staging directories after a publisher crashes.
-    for entry in fs::read_dir(&sources.cache)? {
+    // Seal the root last so another publisher can finish interrupted publication.
+    if SHARED && !fs::metadata(&path)?.permissions().readonly() {
+        let marker = path.with_extension("fixtures");
+        let binary = path
+            .join("bin")
+            .join(format!("butler-agent{}", std::env::consts::EXE_SUFFIX));
+        if !marker.is_file() && binary::require_fixtures(&fs::canonicalize(binary)?).is_ok() {
+            fs::write(marker, [])?;
+        }
+        seal_directories(&path)?;
+    }
+    sweep_stale(&sources.cache, Some(&path))?;
+    sweep_orphans(&sources.cache);
+    Ok(Snapshot { path, lock })
+}
+
+/// Collect unused snapshots and staging directories left by interrupted publishers.
+fn sweep_stale(cache: &Path, current: Option<&Path>) -> io::Result<bool> {
+    let mut all_removed = true;
+    for entry in fs::read_dir(cache)? {
         let entry = entry?;
-        if entry.file_type()?.is_dir() && entry.path() != path {
-            FixtureInstallation::remove_sandbox(&entry.path())?;
+        let path = entry.path();
+        if !entry.file_type()?.is_dir() || current == Some(&path) {
+            continue;
+        }
+        if SHARED {
+            let lock_path = path.with_extension("lock");
+            let lock = OpenOptions::new()
+                .create(true)
+                .truncate(false)
+                .write(true)
+                .open(&lock_path)?;
+            if lock.try_lock().is_err() {
+                all_removed = false;
+                continue;
+            }
+            let marker = path.with_extension("fixtures");
+            if marker.is_file() {
+                fs::remove_file(marker)?;
+            }
+            remove_snapshot(&path)?;
+            fs::remove_file(lock_path)?;
+        } else {
+            remove_snapshot(&path)?;
         }
     }
-    sweep_orphans(&sources.cache);
-    Ok(Snapshot { path, _lock: lock })
+    Ok(all_removed)
+}
+
+fn seal_directories(path: &Path) -> io::Result<()> {
+    for entry in fs::read_dir(path)? {
+        let entry = entry?;
+        if entry.file_type()?.is_dir() {
+            seal_directories(&entry.path())?;
+        }
+    }
+    secure_fs::set_file_mode(path, FileMode::READ_ONLY_DIRECTORY)
+        .ok_or_else(|| io::Error::other("snapshot directory modes unavailable"))?
+}
+
+fn remove_snapshot(path: &Path) -> io::Result<()> {
+    if SHARED {
+        secure_fs::remove_tree(path)
+    } else {
+        FixtureInstallation::remove_sandbox(path)
+    }
 }
 
 impl Sources {
     fn locate() -> Result<Self, HarnessError> {
-        let source = binary::agent_binary()?;
+        let source = binary::located_binary()?;
         let binary = fs::canonicalize(&source)?;
         let resources = fs::canonicalize(binary::resource_source())?;
         let mut namespace = Sha256::new();
@@ -126,7 +205,9 @@ fn sweep_orphans(cache: &Path) {
         if lock.try_lock().is_err() {
             continue;
         }
-        let _ = FixtureInstallation::remove_sandbox(&path);
+        if !SHARED || sweep_stale(&path, None).unwrap_or(false) {
+            let _ = remove_snapshot(&path);
+        }
     }
 }
 
@@ -152,11 +233,16 @@ fn identity(entries: &[(PathBuf, PathBuf)]) -> io::Result<String> {
     let mut hash = Sha256::new();
     for (source, relative) in entries {
         let metadata = fs::metadata(source)?;
+        // Cargo re-copies the uplifted binary on every build, changing inode and ctime but not mtime or content.
+        let modified = metadata
+            .modified()?
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_err(io::Error::other)?
+            .as_nanos();
         hash.update(relative.as_os_str().as_encoded_bytes());
         hash.update([0]);
         hash.update(format!(
-            "{:?}:{}:{:?}\n",
-            butler_platform::secure_fs::identity(&metadata),
+            "{}:{modified}:{:?}\n",
             metadata.len(),
             metadata.permissions(),
         ));
@@ -204,7 +290,7 @@ fn publish(sources: &Sources, target: &Path) -> io::Result<()> {
         fs::rename(&staging, target)
     })();
     if result.is_err() {
-        let _ = FixtureInstallation::remove_sandbox(&staging);
+        let _ = remove_snapshot(&staging);
     }
     result
 }
