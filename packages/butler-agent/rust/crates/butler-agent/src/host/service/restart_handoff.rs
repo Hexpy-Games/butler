@@ -73,8 +73,9 @@ pub(crate) async fn record_helper_terminal(
             return online;
         }
     }
-    if crate::host::service::instance::read_record_async(data_root)
+    if crate::host::service::instance::observe_async(data_root)
         .await?
+        .record
         .is_some_and(|record| {
             crate::host::service::instance::process_matches(&record).unwrap_or(true)
         })
