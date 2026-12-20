@@ -233,11 +233,16 @@ fn identity(entries: &[(PathBuf, PathBuf)]) -> io::Result<String> {
     let mut hash = Sha256::new();
     for (source, relative) in entries {
         let metadata = fs::metadata(source)?;
+        // Cargo re-copies the uplifted binary on every build, changing inode and ctime but not mtime or content.
+        let modified = metadata
+            .modified()?
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_err(io::Error::other)?
+            .as_nanos();
         hash.update(relative.as_os_str().as_encoded_bytes());
         hash.update([0]);
         hash.update(format!(
-            "{:?}:{}:{:?}\n",
-            butler_platform::secure_fs::identity(&metadata),
+            "{}:{modified}:{:?}\n",
             metadata.len(),
             metadata.permissions(),
         ));
