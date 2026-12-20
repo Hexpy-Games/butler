@@ -49,8 +49,8 @@ pub(crate) use observe::{
 };
 pub(crate) use record::read_record_async;
 use record::{
-    acquire_record_update_lock, instance_record_path, read_record_at, record_update_lock_path,
-    write_record,
+    acquire_record_update_lock, instance_record_path, is_unparseable, read_record_at,
+    record_update_lock_path, write_record,
 };
 #[cfg(feature = "e2e-fixtures")]
 pub(crate) use record_fault::hold as hold_e2e;
@@ -180,12 +180,7 @@ impl InstanceGuard {
         let record_path = instance_record_path(data_root);
         let (previous, unreadable) = match read_record_at(&record_path) {
             Ok(previous) => (previous, false),
-            Err(error)
-                if std::error::Error::source(&error)
-                    .is_some_and(<dyn std::error::Error>::is::<serde_json::Error>) =>
-            {
-                (None, true)
-            }
+            Err(error) if is_unparseable(&error) => (None, true),
             Err(error) => return Err(error),
         };
         if let Some(previous) = &previous

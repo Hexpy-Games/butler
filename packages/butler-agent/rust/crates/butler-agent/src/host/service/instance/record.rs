@@ -37,6 +37,10 @@ pub(super) fn read_record_at(
     Ok(Some(record))
 }
 
+pub(super) fn is_unparseable(error: &crate::host::HostError) -> bool {
+    std::error::Error::source(error).is_some_and(<dyn std::error::Error>::is::<serde_json::Error>)
+}
+
 pub(super) fn write_record(
     path: &Path,
     record: &InstanceRecord,

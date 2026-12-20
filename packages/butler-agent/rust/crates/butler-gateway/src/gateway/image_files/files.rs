@@ -130,7 +130,11 @@ impl Stage {
             .create_new(true)
             .open(&path)
             .map_err(GatewayApplicationError::internal_from)?;
-        if file.write_all(bytes).is_err() {
+        if file
+            .write_all(bytes)
+            .and_then(|()| file.sync_all())
+            .is_err()
+        {
             let _ = fs::remove_file(&path);
             return Err(GatewayApplicationError::internal());
         }

@@ -352,6 +352,8 @@ fn write_atomic(path: &Path, body: &str) -> CognitionResult<()> {
         created_temp = true;
         file.write_all(body.as_bytes())
             .map_err(|source| error(CognitionCode::HotCacheIoFailed).with_source(source))?;
+        file.sync_all()
+            .map_err(|source| error(CognitionCode::HotCacheIoFailed).with_source(source))?;
         fs::rename(&temp, path)
             .map_err(|source| error(CognitionCode::HotCacheIoFailed).with_source(source))
     })();

@@ -168,10 +168,10 @@ pub(super) fn publish(
     Ok(())
 }
 
-/// Atomically replaces the cache file.
+/// Atomically replaces the cache file and syncs its directory.
 fn replace_file(data_root: &Path, path: &Path, parent: &Path, body: &str) -> CognitionResult<()> {
     ensure_data_authority(data_root, &[path, parent])?;
-    butler_platform::secure_fs::replace_private_reconstructible(
+    butler_platform::secure_fs::replace_private(
         path,
         |file| {
             file.write_all(body.as_bytes()).map_err(io_failed)?;
