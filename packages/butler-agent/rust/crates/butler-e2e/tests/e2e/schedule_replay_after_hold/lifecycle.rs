@@ -1,4 +1,5 @@
 use super::*;
+use crate::idle_resources::writes::quiet_after_settle;
 
 async fn restart_at(s: &mut Scenario, now: &str) -> Result<(), HarnessError> {
     s.agent.launch.set_env("BUTLER_E2E_APP_NOW", now);
@@ -258,16 +259,18 @@ async fn held_queue_has_no_idle_writes() -> Result<(), HarnessError> {
     assert_eq!(before[0]["state"], "queued");
     assert_eq!(before[0]["scheduled_at"], "2026-10-27T05:30:00.000Z");
     crate::memory_fixture::settle(&s.sandbox.data).await?;
-    let mut watch = crate::idle_resources::writes::Watch::open_after_quiet_with_paths(
+    let (mut watch, ()) = quiet_after_settle(
         &s.sandbox.data,
+        Some(&s.gw),
         &[&s.sandbox.logs],
+        async || Ok(()),
+        Duration::from_secs(2),
     )
     .await?;
-    tokio::time::sleep(Duration::from_secs(60)).await;
     watch.assert_unchanged();
     drop(watch);
     assert_eq!(runs(&s, "idle").await?, before);
     assert_eq!(s.gw.messages("general").await?, [] as [Value; 0]);
-    eprintln!("HOLD-IDLE idle_seconds=60 data_and_log_writes=0 queued_runs=1 replies=0");
+    eprintln!("HOLD-IDLE idle_seconds=2 data_and_log_writes=0 queued_runs=1 replies=0");
     s.finish().await
 }

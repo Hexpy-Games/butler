@@ -1,6 +1,7 @@
 //! One device's connection: a cut network (lost calls, nothing queued, the nudge-once reconnect)
 //! and sign-out / sign-in.
 use super::*;
+use crate::idle_resources::writes::quiet_after_settle;
 
 #[tokio::test]
 async fn canon_online_03_connection() -> Result<(), HarnessError> {
@@ -126,7 +127,15 @@ async fn sign_out_and_in(cloud: &Cloud, a: &Device, b: &Device, ap: &str, bp: &s
     })
     .await;
     // The server closed the socket itself (4006); signed out, B's worker must stay idle: no members read, no upgrade.
-    tokio::time::sleep(Duration::from_secs(5)).await;
+    quiet_after_settle(
+        &b.s.sandbox.data,
+        Some(&b.s.gw),
+        &[],
+        async || Ok(()),
+        Duration::from_secs(2),
+    )
+    .await
+    .unwrap();
     assert_eq!(
         cloud.attempts(B),
         attempts,

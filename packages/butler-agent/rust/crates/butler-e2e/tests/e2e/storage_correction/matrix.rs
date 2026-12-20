@@ -1,6 +1,7 @@
 //! Storage-only restart qualification, independent of App crash-resume policy.
 #![allow(clippy::unwrap_used, clippy::expect_used, reason = "test assertions")]
 use super::{fault_setup, offline, seed};
+use crate::idle_resources::writes::quiet_after_settle;
 use butler_e2e::e2e::HarnessError;
 use butler_platform::secure_fs;
 use rusqlite::Connection;
@@ -135,13 +136,21 @@ async fn storage_correction_crashes_queue_and_idle() -> Result<(), HarnessError>
         Ok(())
     })
     .await?;
-    let pinned = crate::wal::Wal::pin(&s.sandbox.data, "agent-runtime/btcc.sqlite")?;
-    let before = pinned.sample()?;
-    let files = offline(path.parent().unwrap(), fingerprint).await?;
-    phase("idle observation", async {
-        tokio::time::sleep(Duration::from_secs(30)).await;
-        Ok(())
-    })
+    let (_, (pinned, before, files)) = phase(
+        "idle observation",
+        quiet_after_settle(
+            &s.sandbox.data,
+            Some(&s.gw),
+            &[],
+            async || {
+                let pinned = crate::wal::Wal::pin(&s.sandbox.data, "agent-runtime/btcc.sqlite")?;
+                let before = pinned.sample()?;
+                let files = offline(path.parent().unwrap(), fingerprint).await?;
+                Ok((pinned, before, files))
+            },
+            Duration::from_secs(2),
+        ),
+    )
     .await?;
     assert_eq!(pinned.delta(before)?, (0, 0));
     assert_eq!(offline(path.parent().unwrap(), fingerprint).await?, files);

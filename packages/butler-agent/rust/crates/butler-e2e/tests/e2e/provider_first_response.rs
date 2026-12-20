@@ -50,6 +50,7 @@ async fn paced_with(
 ) -> Result<(FakeServer, Scenario), HarnessError> {
     let server = FakeServer::local_models(ChatBehavior {
         pace,
+        chunk_delay: Duration::from_millis(150),
         ..ChatBehavior::default()
     })
     .await?;

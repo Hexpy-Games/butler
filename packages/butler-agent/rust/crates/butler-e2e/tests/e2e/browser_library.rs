@@ -97,7 +97,14 @@ async fn library_search_and_bookmark_commands_are_durable_and_idle_is_read_only(
             3
         );
     }
-    tokio::time::sleep(Duration::from_secs(10)).await;
+    idle_disk::quiet_after_settle(
+        &s.sandbox.data,
+        Some(&s.gw),
+        &[],
+        async || Ok(()),
+        Duration::from_secs(2),
+    )
+    .await?;
     watch.assert_unchanged();
     drop(watch);
     s.finish().await

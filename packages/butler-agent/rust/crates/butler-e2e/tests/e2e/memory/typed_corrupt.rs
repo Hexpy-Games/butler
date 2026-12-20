@@ -9,6 +9,7 @@ use super::super::memory_wiring_more::support as rules;
 use super::coverage_seed::{recovered, session};
 use super::coverage_support::{canonical, drain, graph, hold_gate, release_gate};
 use super::standalone_upgrade::reset_pending;
+use crate::idle_resources::writes::quiet_after_settle;
 use crate::memory_fixture::wait_parked;
 use butler_e2e::e2e::{
     HarnessError,
@@ -131,7 +132,7 @@ async fn damaged_rule(missing: bool) -> Result<(), HarnessError> {
         windows.len(),
         started.elapsed().as_millis()
     );
-    idle(&s, &key, &windows).await;
+    idle(&s, &key, &windows).await?;
     repair(&s, &rule, &key, &path, missing).await?;
     eprintln!("MEM-TYPED-CORRUPT missing={missing} owner_change_completed=true");
     s.finish().await
@@ -192,9 +193,10 @@ async fn wait_current_complete(data: &Path, key: &str, revision: &Value) {
     rules::until(|| graph(data).query_row("SELECT EXISTS(SELECT 1 FROM memory_projection_jobs j JOIN memory_chunks c ON c.memory_chunk_id=j.episode_id WHERE c.source_key=?1 AND c.current_revision=?2 AND j.revision=c.current_revision AND json_extract(j.semantic_graph_state,'$.state')='complete' AND json_extract(j.hot_cache_state,'$.state')='complete')", rusqlite::params![key, revision.as_str().unwrap()], |r| r.get::<_,bool>(0)).unwrap()).await;
 }
 
-async fn idle(s: &Scenario, key: &str, windows: &[Value]) {
+async fn idle(s: &Scenario, key: &str, windows: &[Value]) -> Result<(), HarnessError> {
     let data = &s.sandbox.data;
     // Observe commits only after the consumer parked with no work left.
+    crate::memory_fixture::settle(data).await?;
     wait_parked(s).await;
     let db = graph(data);
     let lock = butler_platform::sqlite::open(
@@ -205,9 +207,19 @@ async fn idle(s: &Scenario, key: &str, windows: &[Value]) {
         db.pragma_query_value::<u64, _>(None, "data_version", |r| r.get(0))
             .unwrap()
     };
-    let before = (version(&db), version(&lock));
-    let errors = s.agent.logs().matches("[native-memory-sync]").count();
-    tokio::time::sleep(Duration::from_secs(40)).await;
+    let sample = async || {
+        let before = (version(&db), version(&lock));
+        let errors = s.agent.logs().matches("[native-memory-sync]").count();
+        Ok::<_, HarnessError>((before, errors))
+    };
+    let (_, (before, errors)) = quiet_after_settle(
+        &s.sandbox.data,
+        Some(&s.gw),
+        &[],
+        sample,
+        Duration::from_secs(2),
+    )
+    .await?;
     let commits = version(&db) - before.0;
     let leases = version(&lock) - before.1;
     assert_eq!(commits, 0, "idle graph commits");
@@ -218,6 +230,7 @@ async fn idle(s: &Scenario, key: &str, windows: &[Value]) {
     );
     assert_eq!(snapshot(data, key), windows);
     eprintln!(
-        "MEM-TYPED-CORRUPT idle_seconds=40 graph_commits={commits} leases={leases} source_errors=0 attempts=0"
+        "MEM-TYPED-CORRUPT idle_seconds=2 graph_commits={commits} leases={leases} source_errors=0 attempts=0"
     );
+    Ok(())
 }

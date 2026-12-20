@@ -28,6 +28,7 @@ async fn reasoning_turn(
     answer: &str,
 ) -> Result<Shown, HarnessError> {
     let server = FakeServer::local_models(ChatBehavior {
+        chunk_delay: std::time::Duration::from_millis(150),
         reasoning: reasoning.map(str::to_owned),
         answer: answer.into(),
         ..ChatBehavior::default()

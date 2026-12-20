@@ -145,7 +145,10 @@ fn assert_prefixes(streamed: &[String], answer: &str) {
 #[tokio::test]
 async fn setup_04_local_model_answers_stream_to_the_app() -> Result<(), HarnessError> {
     butler_e2e::gate!();
-    let behavior = ChatBehavior::default();
+    let behavior = ChatBehavior {
+        chunk_delay: Duration::from_millis(150),
+        ..ChatBehavior::default()
+    };
     let answer = behavior.answer.clone();
     let server = FakeServer::local_models(behavior).await?;
     let s = with_local_server("SETUP-04", &server).await?;
@@ -198,6 +201,7 @@ async fn setup_04_retried_stream_does_not_repeat_text() -> Result<(), HarnessErr
     butler_e2e::gate!();
     let behavior = ChatBehavior {
         cut_first_stream: true,
+        chunk_delay: Duration::from_millis(150),
         ..ChatBehavior::default()
     };
     let answer = behavior.answer.clone();
@@ -286,6 +290,7 @@ async fn setup_04_stop_during_a_stream_retry_keeps_no_cut_text() -> Result<(), H
     butler_e2e::gate!();
     let behavior = ChatBehavior {
         cut_first_stream: true,
+        chunk_delay: Duration::from_millis(150),
         hold_later_streams: Duration::from_secs(20),
         ..ChatBehavior::default()
     };

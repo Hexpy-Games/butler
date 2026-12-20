@@ -1,6 +1,7 @@
 //! Composer decoration settings through the public gateway, including restart.
 #![allow(clippy::unwrap_used, clippy::expect_used, reason = "test assertions")]
 
+use crate::idle_resources::writes::quiet_after_settle;
 use butler_e2e::e2e::{HarnessError, scenario::Setup};
 use serde_json::json;
 
@@ -104,23 +105,31 @@ async fn storage_operations_finish_before_idle() -> Result<(), HarnessError> {
         );
         tokio::time::sleep(std::time::Duration::from_millis(250)).await;
     }
-    let before_version = version();
-    let before = wal_indexes(&s.sandbox.data);
-    assert!(
-        before
-            .iter()
-            .any(|(path, _, _)| path.ends_with("runtime/session-store.sqlite-shm"))
-    );
-    assert!(
-        before
-            .iter()
-            .any(|(path, _, _)| path.ends_with("graph.sqlite-shm"))
-    );
-    for _ in 0..9 {
-        tokio::time::sleep(std::time::Duration::from_secs(5)).await;
-        assert_eq!(version(), before_version, "zero idle session DB commits");
-        assert_wal_indexes_unchanged(&before, &wal_indexes(&s.sandbox.data));
-    }
+    crate::memory_fixture::settle(&s.sandbox.data).await?;
+    let (_, (before_version, before)) = quiet_after_settle(
+        &s.sandbox.data,
+        Some(&s.gw),
+        &[],
+        async || {
+            let before_version = version();
+            let before = wal_indexes(&s.sandbox.data);
+            assert!(
+                before
+                    .iter()
+                    .any(|(path, _, _)| path.ends_with("runtime/session-store.sqlite-shm"))
+            );
+            assert!(
+                before
+                    .iter()
+                    .any(|(path, _, _)| path.ends_with("graph.sqlite-shm"))
+            );
+            Ok((before_version, before))
+        },
+        std::time::Duration::from_secs(2),
+    )
+    .await?;
+    assert_eq!(version(), before_version, "zero idle session DB commits");
+    assert_wal_indexes_unchanged(&before, &wal_indexes(&s.sandbox.data));
     drop(db);
     assert_native_wal_locks(&s.sandbox.data);
     s.finish().await

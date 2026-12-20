@@ -1,4 +1,5 @@
 use super::*;
+use crate::idle_resources::writes::quiet_after_settle;
 use rusqlite::{Connection, params};
 use std::time::Duration;
 
@@ -65,11 +66,22 @@ async fn cancelling_queue_changes_and_idle_write_nothing() -> Result<(), Harness
         original_timestamps,
         "no timestamp churn"
     );
-    let before = (version(&canon)?, version(&app)?);
-    tokio::time::sleep(Duration::from_secs(60)).await;
+    let perf = std::env::var("BUTLER_E2E_PERF").as_deref() == Ok("1");
+    let sample = async || Ok::<_, HarnessError>((version(&canon)?, version(&app)?));
+    let before = if perf {
+        let before = sample().await?;
+        tokio::time::sleep(Duration::from_secs(60)).await;
+        before
+    } else {
+        // The deliberately cancelling turn stays runnable until its held receipt.
+        quiet_after_settle(&s.sandbox.data, None, &[], sample, Duration::from_secs(2))
+            .await?
+            .1
+    };
     let after = (version(&canon)?, version(&app)?);
     eprintln!(
-        "CANON-IDLE 60s: data_version before={before:?} after={after:?}; zero database commits"
+        "CANON-IDLE {}s: data_version before={before:?} after={after:?}; zero database commits",
+        if perf { 60 } else { 2 }
     );
     assert_eq!(
         before, after,

@@ -1,11 +1,12 @@
 //! Keep read connections open so data_version observes commits during idle.
 #![allow(dead_code, reason = "shared by several E2E test binaries")]
-use butler_e2e::e2e::HarnessError;
+use butler_e2e::e2e::{HarnessError, gateway::Gateway};
 use notify::{RecommendedWatcher, RecursiveMode, Watcher};
 use rusqlite::{Connection, OpenFlags};
 use std::{
     collections::{BTreeMap, BTreeSet},
     fs,
+    ops::AsyncFnOnce,
     path::{Path, PathBuf},
     sync::{Arc, Mutex},
     time::{Duration, SystemTime},
@@ -26,7 +27,7 @@ pub(crate) struct Watch {
 impl Watch {
     pub(crate) async fn open_after_quiet(data: &Path) -> Result<Self, HarnessError> {
         let mut watch = Self::open(data)?;
-        watch.wait_until_quiet().await?;
+        watch.wait_until_quiet(None).await?;
         Ok(watch)
     }
 
@@ -41,7 +42,7 @@ impl Watch {
                 .watch(path, RecursiveMode::Recursive)
                 .map_err(std::io::Error::other)?;
         }
-        watch.wait_until_quiet().await?;
+        watch.wait_until_quiet(None).await?;
         Ok(watch)
     }
 
@@ -130,15 +131,40 @@ impl Watch {
         })
     }
 
-    async fn wait_until_quiet(&mut self) -> Result<(), HarnessError> {
+    async fn wait_until_quiet(&mut self, gateway: Option<&Gateway>) -> Result<(), HarnessError> {
         let deadline = std::time::Instant::now() + QUIET_TIMEOUT;
         loop {
             if std::time::Instant::now() >= deadline {
                 return Err(HarnessError(
-                    "timed out waiting for a quiet idle-watch baseline".into(),
+                    "timed out waiting for quiet files, database commits, and any required /user-work idle signal".into(),
                 ));
             }
+            let baseline: Vec<_> = self
+                .databases
+                .iter()
+                .map(|(db, _)| data_version(db))
+                .collect();
             tokio::time::sleep(QUIET_PERIOD).await;
+            if let Some(gateway) = gateway {
+                let work = tokio::time::timeout_at(deadline.into(), gateway.get("/user-work"))
+                    .await
+                    .map_err(|_| {
+                        HarnessError("timed out reading /user-work for idle settle".into())
+                    })??;
+                if work.status != 200 {
+                    return Err(HarnessError(format!(
+                        "/user-work returned HTTP {} during idle settle",
+                        work.status
+                    )));
+                }
+                let data = work.data();
+                if data["runnable_turn_count"] != 0
+                    || data["runnable_queued_count"] != 0
+                    || data["delegated_work_present"] != false
+                {
+                    continue;
+                }
+            }
             let changed = {
                 let mut changes = self.changes.lock().unwrap();
                 let changed = !changes.is_empty();
@@ -157,12 +183,12 @@ impl Watch {
                 .collect();
             let before = snapshot(&self.data)?;
             let changes = self.changes.lock().unwrap();
-            if !changes.is_empty() {
+            if !changes.is_empty() || versions != baseline {
                 continue;
             }
             if std::time::Instant::now() >= deadline {
                 return Err(HarnessError(
-                    "timed out waiting for a quiet idle-watch baseline".into(),
+                    "timed out waiting for quiet files, database commits, and any required /user-work idle signal".into(),
                 ));
             }
             self.before = before;
@@ -230,6 +256,27 @@ impl Watch {
             *before = after;
         }
     }
+}
+
+/// Capture the caller's baseline after settling and keep the watch open through confirmation.
+pub(crate) async fn quiet_after_settle<T>(
+    data: &Path,
+    gateway: Option<&Gateway>,
+    paths: &[&Path],
+    before: impl AsyncFnOnce() -> Result<T, HarnessError>,
+    confirm: Duration,
+) -> Result<(Watch, T), HarnessError> {
+    let mut watch = Watch::open(data)?;
+    for path in paths {
+        watch
+            .watcher
+            .watch(path, RecursiveMode::Recursive)
+            .map_err(std::io::Error::other)?;
+    }
+    watch.wait_until_quiet(gateway).await?;
+    let baseline = before().await?;
+    tokio::time::sleep(confirm).await;
+    Ok((watch, baseline))
 }
 
 fn assert_snapshots_unchanged(

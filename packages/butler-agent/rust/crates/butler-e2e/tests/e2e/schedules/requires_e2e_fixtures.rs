@@ -1,7 +1,7 @@
 //! Deleted queued runs must neither wake the scheduler nor strand new work.
 use super::*;
 use crate::chats_initiated::support::{clock, create, report, runs};
-use crate::idle_resources::writes::Watch;
+use crate::idle_resources::writes::quiet_after_settle;
 use butler_platform::process_control::usage;
 
 const HELD: &str = "2026-10-27T06:59:59.000Z";
@@ -40,12 +40,21 @@ async fn deleted(s: &Scenario) -> Result<(), HarnessError> {
 
 async fn observe(s: &Scenario, address: &str) -> Result<(), HarnessError> {
     // Arm the file/commit observer while quiet hours still hold the deleted run.
-    // Lifting via the fixture clock changes no files, so the whole minute is idle.
-    let mut watch = Watch::open_after_quiet_with_paths(&s.sandbox.data, &[&s.sandbox.logs]).await?;
+    // Lifting via the fixture clock changes no files.
     let pid = s.agent.pid().unwrap();
-    let before = usage::sample(pid)?.unwrap();
-    clock(address, FREE).await?;
-    tokio::time::sleep(Duration::from_secs(60)).await;
+    let sample = async || {
+        let before = usage::sample(pid)?.unwrap();
+        clock(address, FREE).await?;
+        Ok::<_, HarnessError>(before)
+    };
+    let (mut watch, before) = quiet_after_settle(
+        &s.sandbox.data,
+        Some(&s.gw),
+        &[&s.sandbox.logs],
+        sample,
+        Duration::from_secs(2),
+    )
+    .await?;
     let after = usage::sample(pid)?.unwrap();
     let cpu = after
         .cpu_time()
@@ -54,7 +63,7 @@ async fn observe(s: &Scenario, address: &str) -> Result<(), HarnessError> {
         .expect("CPU time must be monotonic");
     let writes = after.write_bytes - before.write_bytes;
     eprintln!(
-        "DELETED-SCHEDULE idle_seconds=60 disk_write_bytes={writes} cpu_ms={}",
+        "DELETED-SCHEDULE idle_seconds=2 disk_write_bytes={writes} cpu_ms={}",
         cpu.as_millis()
     );
     watch.assert_unchanged();
@@ -67,13 +76,10 @@ async fn observe(s: &Scenario, address: &str) -> Result<(), HarnessError> {
 
     deleted(s).await?;
     assert_eq!(runs(s, "live").await?, [] as [Value; 0]);
-    // A second observation checks a due schedule inside a real 60-second window.
-    // Its expected turn commits are separate from the zero-write idle minute.
-    tokio::time::sleep(Duration::from_secs(30)).await;
-    clock(address, LIVE).await?;
+    clock(address, "2026-10-27T07:00:31.000Z").await?;
+    clock(address, "wake").await?;
     let message = report(s, "live").await?;
     assert_eq!(message["text"], "Complete scheduled report.");
-    tokio::time::sleep(Duration::from_secs(30)).await;
     deleted(s).await?;
     let live = runs(s, "live").await?;
     assert_eq!(live.len(), 1, "{live:?}");

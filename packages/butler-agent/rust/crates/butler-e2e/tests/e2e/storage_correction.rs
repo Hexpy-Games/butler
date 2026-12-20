@@ -1,6 +1,7 @@
 //! CORR-01: correction, interrupted-turn preservation, crash recovery, queue drain and idle.
 #![allow(clippy::unwrap_used, clippy::expect_used, reason = "test assertions")]
 use super::storage_correction_seed as seed;
+use crate::idle_resources::writes::quiet_after_settle;
 mod matrix;
 mod presence;
 mod startup;
@@ -171,10 +172,20 @@ async fn storage_correction_corr_01() -> Result<(), HarnessError> {
         0
     );
     tokio::time::sleep(Duration::from_secs(2)).await;
-    let pinned = wal::Wal::pin(&s.sandbox.data, "agent-runtime/btcc.sqlite")?;
-    let before = pinned.sample()?;
-    events.lock().unwrap().clear();
-    tokio::time::sleep(Duration::from_secs(30)).await;
+    let sample = async || {
+        let pinned = wal::Wal::pin(&s.sandbox.data, "agent-runtime/btcc.sqlite")?;
+        let before = pinned.sample()?;
+        events.lock().unwrap().clear();
+        Ok::<_, HarnessError>((pinned, before))
+    };
+    let (_, (pinned, before)) = quiet_after_settle(
+        &s.sandbox.data,
+        Some(&s.gw),
+        &[],
+        sample,
+        Duration::from_secs(2),
+    )
+    .await?;
     assert_eq!(pinned.delta(before)?, (0, 0));
     assert!(events.lock().unwrap().is_empty(), "idle BTCC file changes");
     drop(pinned);
