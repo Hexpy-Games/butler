@@ -11,16 +11,18 @@
 use super::install_support;
 
 use std::fs;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use butler_e2e::e2e::HarnessError;
-use butler_e2e::e2e::agent::Launch;
+use butler_e2e::e2e::agent::{Agent, Launch};
 use butler_e2e::e2e::install_fixture::{
     Archive, RawEntry, file_sha256, hostile_archive, release_platform, tree_sha256,
     write_update_manifest,
 };
+use butler_e2e::e2e::sandbox::Sandbox;
 use butler_platform::instance::InstanceLock;
-use install_support::{error_code, mutates_installation, run, sandbox};
+use butler_platform::{command_launcher, launcher::AGENT_BINARY};
+use install_support::{error_code, mutates_installation, ok, run, sandbox};
 use tar::EntryType;
 
 /// INS-03 — `butler version` reads the manifest of an App-bundled Agent in
@@ -45,31 +47,15 @@ fn ins_03_version_reads_the_bundled_payload_manifest() -> Result<(), HarnessErro
         ),
     ] {
         let root = sandbox.root.join("apps").join(name);
-        let payload = root.join(payload);
-        fs::create_dir_all(payload.join("bin"))?;
-        butler_e2e::e2e::executable::copy(&sandbox.binary, &payload.join("bin/butler-agent"))?;
-        butler_e2e::e2e::sandbox::copy_tree(&sandbox.resources, &payload.join("resources"))?;
-        fs::write(
-            payload.join("native-agent-manifest.json"),
-            serde_json::json!({
-                "schema": "butler.native-agent-payload.v1",
-                "version": "7.7.7",
-                "appVersion": "1.2.3",
-                "binary": "bin/butler-agent",
-                "resources": "resources",
-                "binarySha256": file_sha256(&payload.join("bin/butler-agent"))?,
-                "resourcesSha256": tree_sha256(&payload.join("resources"))?,
-            })
-            .to_string(),
-        )?;
+        let (binary, resources) = app_payload(&sandbox, &root.join(payload))?;
         let installation = root.join(installation);
         let command = |args: &[&str]| {
-            let mut command = launch.env_command(&payload.join("bin/butler-agent"));
+            let mut command = launch.env_command(&binary);
             command
                 .arg("--installation-root")
                 .arg(&installation)
                 .arg("--resource-root")
-                .arg(payload.join("resources"))
+                .arg(&resources)
                 .args(args);
             run(&mut command)
         };
@@ -86,6 +72,122 @@ fn ins_03_version_reads_the_bundled_payload_manifest() -> Result<(), HarnessErro
         for check in doctor["data"]["checks"].as_array().unwrap() {
             assert_eq!(check["status"], "pass", "{name}: {check}");
         }
+    }
+    sandbox.mark_success();
+    Ok(())
+}
+
+fn app_payload(sandbox: &Sandbox, payload: &Path) -> Result<(PathBuf, PathBuf), HarnessError> {
+    let bin = payload.join("bin");
+    let binary = bin.join(AGENT_BINARY);
+    let resources = payload.join("resources");
+    fs::create_dir_all(bin)?;
+    butler_e2e::e2e::executable::copy(&sandbox.binary, &binary)?;
+    butler_e2e::e2e::sandbox::copy_tree(&sandbox.resources, &resources)?;
+    fs::write(
+        payload.join("native-agent-manifest.json"),
+        serde_json::json!({
+            "schema": "butler.native-agent-payload.v1",
+            "version": "7.7.7",
+            "appVersion": "1.2.3",
+            "binary": format!("bin/{AGENT_BINARY}"),
+            "resources": "resources",
+            "binarySha256": file_sha256(&binary)?,
+            "resourcesSha256": tree_sha256(&resources)?,
+        })
+        .to_string(),
+    )?;
+    Ok((binary, resources))
+}
+
+/// INS-16 — the App's command works and recreating it adds no second PATH line.
+#[tokio::test]
+async fn ins_16_unix_app_launcher_registers_path_once() -> Result<(), HarnessError> {
+    butler_e2e::gate!();
+    butler_e2e::skip_unless!(
+        command_launcher::data_file_name() == "butler",
+        "Unix launcher"
+    );
+    let (mut sandbox, mut launch) = sandbox("INS-16")?;
+    launch.install = sandbox.root.join("Butler.app");
+    (launch.binary, launch.resources) = app_payload(
+        &sandbox,
+        &launch.install.join("Contents/Resources/bundled-agent"),
+    )?;
+    launch.data = launch.home.join(".butler");
+    launch.use_app_supervisor()?;
+    launch.set_env("BUTLER_APP_SHELL_REGISTRATION", "1");
+    let launcher = launch.data.join("bin/butler");
+    let (mut agent, _) = Agent::start(launch).await?;
+    let status = |launch: &Launch| {
+        ok(&run(launch
+            .env_command(&launcher)
+            .env_remove("BUTLER_DATA")
+            .args(["status", "--json"]))?)
+    };
+    let path_lines = |home: &Path| {
+        [".zshrc", ".bash_profile", ".bashrc", ".profile"]
+            .into_iter()
+            .filter_map(|name| fs::read_to_string(home.join(name)).ok())
+            .map(|rc| {
+                rc.lines()
+                    .filter(|line| line.contains(".butler/bin"))
+                    .count()
+            })
+            .sum::<usize>()
+    };
+    let value = status(&agent.launch)?;
+    assert_eq!(
+        value["data"]["services"]["items"][0]["status"], "online",
+        "{value}"
+    );
+    assert_eq!(path_lines(&agent.launch.home), 1);
+    agent.terminate().await?;
+    fs::remove_file(&launcher)?;
+    agent.start_again().await?;
+    let value = status(&agent.launch)?;
+    assert_eq!(
+        value["data"]["services"]["items"][0]["status"], "online",
+        "{value}"
+    );
+    assert_eq!(path_lines(&agent.launch.home), 1);
+    agent.terminate().await?;
+    sandbox.mark_success();
+    Ok(())
+}
+
+/// INS-17 — the Windows data launcher follows the Squirrel version that starts.
+#[tokio::test]
+async fn ins_17_windows_app_launcher_follows_version() -> Result<(), HarnessError> {
+    butler_e2e::gate!();
+    butler_e2e::skip_unless!(
+        command_launcher::data_file_name() == "butler.exe",
+        "Windows launcher"
+    );
+    let (mut sandbox, mut launch) = sandbox("INS-17")?;
+    launch.use_app_supervisor()?;
+    let launcher = launch.data.join("bin/butler.exe");
+    let marker = launcher.with_extension("exe.target");
+    for version in ["app-1", "app-2"] {
+        launch.install = sandbox.root.join(version);
+        (launch.binary, launch.resources) = app_payload(
+            &sandbox,
+            &launch.install.join("resources").join("bundled-agent"),
+        )?;
+        let (mut agent, _) = Agent::start(launch.clone()).await?;
+        assert!(launcher.is_file());
+        assert_eq!(
+            fs::read_to_string(&marker)?,
+            launch.binary.to_string_lossy()
+        );
+        let value = ok(&run(launch
+            .env_command(&launcher)
+            .args(["status", "--json"]))?)?;
+        assert_eq!(
+            value["data"]["services"]["items"][0]["status"], "online",
+            "{value}"
+        );
+        agent.terminate().await?;
     }
     sandbox.mark_success();
     Ok(())

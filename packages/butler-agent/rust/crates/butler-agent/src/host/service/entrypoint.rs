@@ -191,20 +191,36 @@ async fn reap_background_orphans(data_root: &std::path::Path) {
     }
 }
 
-/// Self-repair of the user's `butler` command; never blocks the service.
-fn repair_cli_launcher(config: &ServiceConfiguration, logs: ServiceLogMode) {
+/// Self-repair of the user's `butler` command.
+async fn repair_cli_launcher(config: &ServiceConfiguration, logs: ServiceLogMode) {
     use crate::host::service::cli_launcher::{LauncherRepair, repair};
-    match repair(&config.data_root, &config.installation) {
+    if config.installation.store_build() {
+        return;
+    }
+    let data_root = config.data_root.clone();
+    let installation = config.installation.clone();
+    let repair = tokio::task::spawn_blocking(move || {
+        let change = repair(&data_root, &installation)?;
+        if change == LauncherRepair::Created
+            && std::env::var("BUTLER_APP_SHELL_REGISTRATION").as_deref() == Ok("1")
+            && let Err(error) = butler_platform::service_registration::register_data_bin(&data_root)
+        {
+            logs.write(&format!("[native-cli] PATH registration failed: {error}"));
+        }
+        Ok(change)
+    })
+    .await
+    .map_err(std::io::Error::other)
+    .and_then(|result| result);
+    match repair {
         Ok(LauncherRepair::Absent | LauncherRepair::NotInstalled | LauncherRepair::Current) => {}
+        Ok(LauncherRepair::Created) => logs.write("[native-cli] launcher created"),
         Ok(LauncherRepair::Updated) => logs.write("[native-cli] launcher updated"),
         Ok(LauncherRepair::ReplacedStale) => logs.write("[native-cli] stale launcher replaced"),
         Ok(LauncherRepair::Foreign) => {
             logs.write("[native-cli] bin/butler is not a Butler launcher; left unchanged");
         }
-        Err(error) => logs.write(&format!(
-            "[native-cli] launcher repair failed kind={:?}",
-            error.kind()
-        )),
+        Err(error) => logs.write(&format!("[native-cli] launcher repair failed: {error}")),
     }
 }
 

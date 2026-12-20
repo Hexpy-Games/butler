@@ -31,12 +31,9 @@ impl ResolvedInstallation {
         let executable = executable
             .canonical()
             .map_err(|error| format!("installation_executable_unavailable: {error}"))?;
-        let root = executable
-            .parent()
-            .ok_or_else(|| "installation_root_unavailable".to_owned())?
-            .to_path_buf();
-        let resources = root.join("resources");
-        Self::new(&executable, &root, &resources)
+        let (root, resources) = standalone_layout(&executable)
+            .ok_or_else(|| "installation_root_unavailable".to_owned())?;
+        Self::new(&executable, root, &resources)
     }
 
     pub(crate) fn desktop(
@@ -95,9 +92,10 @@ impl ResolvedInstallation {
             .map_or_else(|| self.installation_root.clone(), Path::to_path_buf)
     }
 
-    /// The App sets this for a Store package install, whose updates come from the Store.
+    /// Store package identity or the Store flag supplied by the App.
     pub(crate) fn store_build(&self) -> bool {
         std::env::var("BUTLER_APP_STORE_BUILD").as_deref() == Ok("1")
+            || butler_platform::package_host::has_package_identity()
     }
 
     pub(crate) fn app_version(&self) -> Option<String> {
@@ -240,6 +238,24 @@ impl ResolvedInstallation {
         }
         Ok(())
     }
+}
+
+fn standalone_layout(executable: &Path) -> Option<(&Path, PathBuf)> {
+    let bin = executable.parent()?;
+    if let Some(payload) = bin.parent()
+        && bin.ends_with("bin")
+        && executable.file_name()? == butler_platform::launcher::AGENT_BINARY
+        && payload.ends_with("bundled-agent")
+        && let Some(resources) = payload.parent()
+        && let Some(parent) = resources.parent()
+        && resources.ends_with("resources")
+        && let Ok(bytes) = std::fs::read(payload.join("native-agent-manifest.json"))
+        && let Ok(manifest) = serde_json::from_slice::<serde_json::Value>(&bytes)
+        && manifest["schema"] == "butler.native-agent-payload.v1"
+    {
+        return Some((parent, payload.join("resources")));
+    }
+    Some((bin, bin.join("resources")))
 }
 
 /// Unit tests never resolve the owner's own data folder: `cargo test` run from a

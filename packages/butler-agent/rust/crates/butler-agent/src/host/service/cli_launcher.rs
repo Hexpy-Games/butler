@@ -3,9 +3,8 @@
 //! **One canonical launcher.** The `butler` command of a CLI installation is
 //! `~/.local/bin/butler` (see `AgentHome::sync_command_launcher`): it runs
 //! `AGENT_HOME/current`, whichever version that names. `DATA/bin/butler` is
-//! the older location, kept so a `PATH` that still names it keeps working.
-//! It is the same launcher script with two differences: it selects this data
-//! folder when the caller names none, and it is repointed by two writers:
+//! the App's command path, created by its supervised service.
+//! Two writers repoint it:
 //! `butler install`, `update` and `rollback` point it at `AGENT_HOME/current`,
 //! and every service start points it at the installation that service runs
 //! (the App's bundled Agent when the App chose that over the CLI
@@ -15,7 +14,7 @@
 //! that runs `$BUTLER_HOME/bin/butler.js`; that script no longer exists, so
 //! every `butler ...` command failed with "Module not found". An installed
 //! Butler (one with its payload manifest) repairs the path: it rewrites that
-//! stale launcher, or a launcher of its own (marked in its second line), and
+//! stale launcher or a launcher of its own, and
 //! keeps the first stale launcher as `butler.previous`; an existing
 //! `butler.previous` is never overwritten. Any other file is the user's and
 //! is left alone, and a development build never touches the path.
@@ -35,6 +34,8 @@ pub(crate) enum LauncherRepair {
     /// This is not an installed Butler (no payload manifest): the launcher is
     /// not touched.
     NotInstalled,
+    /// The App's launcher was created.
+    Created,
     /// The launcher already runs the right Agent.
     Current,
     /// An older native launcher pointed at another installation.
@@ -51,6 +52,7 @@ impl LauncherRepair {
         match self {
             Self::Absent => "absent",
             Self::NotInstalled => "not-installed",
+            Self::Created => "created",
             Self::Current => "current",
             Self::Updated => "updated",
             Self::ReplacedStale => "replaced-stale",
@@ -60,13 +62,13 @@ impl LauncherRepair {
 }
 
 /// The launcher path in a data folder.
-pub(crate) fn data_launcher_path(data_root: &Path) -> PathBuf {
-    data_root.join("bin").join(command_launcher::file_name())
+fn data_launcher_path(data_root: &Path) -> PathBuf {
+    data_root
+        .join("bin")
+        .join(command_launcher::data_file_name())
 }
 
-/// Rewrites a stale or outdated `DATA/bin/butler` so it runs the CLI
-/// installation, or `installation` when there is none. An absent launcher is
-/// not created.
+/// Points the data launcher at the running installation. The App also creates it.
 pub(crate) fn repair(
     data_root: &Path,
     installation: &ResolvedInstallation,
@@ -74,7 +76,7 @@ pub(crate) fn repair(
     if !matches!(installation.payload_provenance(), Ok(Some(_))) {
         // Still report a missing launcher as such.
         return Ok(
-            match command_launcher::ownership(&data_launcher_path(data_root))? {
+            match command_launcher::data_ownership(&data_launcher_path(data_root))? {
                 None => LauncherRepair::Absent,
                 Some(_) => LauncherRepair::NotInstalled,
             },
@@ -83,7 +85,11 @@ pub(crate) fn repair(
     // The installation that runs is the one the App (or the CLI) chose, which
     // is not always the CLI installation: the App launches the newer of its
     // bundled Agent and `AGENT_HOME/current`.
-    rewrite(data_root, &LaunchPaths::of(installation))
+    rewrite(
+        data_root,
+        &LaunchPaths::of(installation),
+        std::env::var("BUTLER_APP_FOREGROUND_LEASE").as_deref() == Ok("1"),
+    )
 }
 
 /// [`repair`] for a command that just changed the CLI installation, when no
@@ -100,6 +106,7 @@ pub(crate) fn point_at_agent_home(
             root: target.root,
             resources: target.resources,
         },
+        false,
     )
 }
 
@@ -122,35 +129,36 @@ impl LaunchPaths {
     }
 }
 
-fn rewrite(data_root: &Path, paths: &LaunchPaths) -> std::io::Result<LauncherRepair> {
+fn rewrite(data_root: &Path, paths: &LaunchPaths, create: bool) -> std::io::Result<LauncherRepair> {
     let launcher = data_launcher_path(data_root);
-    let Some(ownership) = command_launcher::ownership(&launcher)? else {
-        return Ok(LauncherRepair::Absent);
-    };
-    let wanted = command_launcher::render(&Target {
+    let target = Target {
         program: &paths.program,
         installation_root: &paths.root,
         resource_root: &paths.resources,
         data_default: Some(data_root),
-    });
-    match ownership {
-        Ownership::Foreign => return Ok(LauncherRepair::Foreign),
-        Ownership::Ours if command_launcher::is_current(&launcher, &wanted) => {
+    };
+    let ownership = command_launcher::data_ownership(&launcher)?;
+    let change = match ownership {
+        None if !create => return Ok(LauncherRepair::Absent),
+        Some(Ownership::Foreign) => return Ok(LauncherRepair::Foreign),
+        Some(Ownership::Ours) if command_launcher::data_is_current(&launcher, &target) => {
             return Ok(LauncherRepair::Current);
         }
-        Ownership::Stale => command_launcher::keep_previous(&launcher)?,
-        Ownership::Ours => {}
-    }
-    command_launcher::write(&launcher, &wanted)?;
-    Ok(if ownership == Ownership::Ours {
-        LauncherRepair::Updated
-    } else {
-        LauncherRepair::ReplacedStale
-    })
+        None => LauncherRepair::Created,
+        Some(Ownership::Ours) => LauncherRepair::Updated,
+        Some(Ownership::Stale) => LauncherRepair::ReplacedStale,
+    };
+    command_launcher::write_data(&launcher, &target, ownership)?;
+    Ok(change)
 }
 
-/// Removes `DATA/bin/butler` when it is Butler's launcher; whether it did.
+/// The program the data-folder launcher runs.
+pub(crate) fn program(data_root: &Path) -> Option<PathBuf> {
+    command_launcher::data_program(&data_launcher_path(data_root))
+}
+
+/// Removes the data-folder launcher when it is Butler's; whether it did.
 pub(crate) fn remove(data_root: &Path) -> std::io::Result<bool> {
     let launcher = data_launcher_path(data_root);
-    Ok(command_launcher::remove_if_ours(&launcher)? == command_launcher::Removal::Removed)
+    Ok(command_launcher::remove_data(&launcher)? == command_launcher::Removal::Removed)
 }

@@ -178,10 +178,7 @@ fn remove_launchers(context: &Context) -> Value {
         Ok((_, Removal::Kept)) => "kept-foreign",
         Err(_) => "failed",
     };
-    let launcher = cli_launcher::data_launcher_path(&context.data_root);
-    let runs_home = std::fs::read_to_string(&launcher)
-        .ok()
-        .and_then(|text| butler_platform::command_launcher::program(&text))
+    let runs_home = cli_launcher::program(&context.data_root)
         .is_some_and(|program| inside(&program, context.home.root()));
     let data_launcher = if runs_home {
         match cli_launcher::remove(&context.data_root) {

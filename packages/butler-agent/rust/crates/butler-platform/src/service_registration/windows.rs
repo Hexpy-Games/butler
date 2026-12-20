@@ -262,3 +262,36 @@ pub(super) fn inherit_profile(definition: &mut Definition) {
         }
     }
 }
+
+pub(super) fn register_path(bin: &Path) -> std::io::Result<()> {
+    let shell =
+        PathBuf::from(std::env::var_os("SystemRoot").ok_or_else(|| {
+            std::io::Error::new(std::io::ErrorKind::NotFound, "SystemRoot is unset")
+        })?)
+        .join("System32/WindowsPowerShell/v1.0/powershell.exe");
+    let script = crate::powershell_text::encoded_script(&format!(
+        r"$ErrorActionPreference = 'Stop'
+$bin = {}
+$userPath = [string][Environment]::GetEnvironmentVariable('Path','User')
+if (@($userPath -split ';') -notcontains $bin) {{
+    [Environment]::SetEnvironmentVariable('Path', ($bin + ';' + $userPath.TrimStart(';')).TrimEnd(';'), 'User')
+}}",
+        crate::powershell_text::literal(&bin.to_string_lossy()),
+    ));
+    tokio::task::spawn_blocking(move || {
+        match Command::new(shell)
+            .args(["-NoProfile", "-NonInteractive", "-EncodedCommand", &script])
+            .creation_flags(0x0800_0000)
+            .output()
+        {
+            Ok(output) if output.status.success() => {}
+            Ok(output) => eprintln!(
+                "[native-cli] PATH registration failed ({}): {}",
+                output.status,
+                String::from_utf8_lossy(&output.stderr).trim()
+            ),
+            Err(error) => eprintln!("[native-cli] PATH registration failed: {error}"),
+        }
+    });
+    Ok(())
+}

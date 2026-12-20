@@ -425,3 +425,8 @@ fn unsupported_message() -> &'static str {
         _ => "service registration is not supported on this platform yet",
     }
 }
+
+/// Registers the App-approved data-folder launcher directory.
+pub fn register_data_bin(data_root: &Path) -> io::Result<()> {
+    sys::register_path(&data_root.join("bin"))
+}
