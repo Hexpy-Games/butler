@@ -8,7 +8,7 @@
 #[path = "support/alias_retirement_gate.rs"]
 mod alias_retirement_gate;
 use super::memory_fixture;
-use crate::idle_resources::writes::quiet_after_settle;
+use crate::idle_resources::writes::{quiet_after_settle, quiet_window};
 use butler_e2e::e2e::{
     HarnessError,
     cassette::{Cassette, Chunk},
@@ -98,35 +98,20 @@ async fn background_drop_resumes_after_interruption_and_stays_idle() -> Result<(
         1
     );
     memory_fixture::settle(&s.sandbox.data).await?;
-    quiet_after_settle(
-        &s.sandbox.data,
-        Some(&s.gw),
-        &[],
-        async || Ok(()),
-        Duration::from_secs(2),
-    )
-    .await?;
     let lock = s
         .sandbox
         .data
         .join("cognition/consolidation/locks/consolidation.lock.coord.sqlite");
     let gate = Connection::open_with_flags(lock, OpenFlags::SQLITE_OPEN_READ_ONLY).unwrap();
     let sample = async || Ok::<_, HarnessError>((version(&db), version(&gate)));
-    let before = if std::env::var("BUTLER_E2E_PERF").as_deref() == Ok("1") {
-        let before = sample().await?;
-        tokio::time::sleep(Duration::from_secs(60)).await;
-        before
-    } else {
-        quiet_after_settle(
-            &s.sandbox.data,
-            Some(&s.gw),
-            &[],
-            sample,
-            Duration::from_secs(2),
-        )
-        .await?
-        .1
-    };
+    let (_, before) = quiet_after_settle(
+        &s.sandbox.data,
+        Some(&s.gw),
+        &[],
+        sample,
+        quiet_window(Duration::from_secs(2), Duration::from_secs(60)),
+    )
+    .await?;
     let commits = version(&db) - before.0;
     let leases = version(&gate) - before.1;
     assert_eq!(

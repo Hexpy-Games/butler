@@ -1,6 +1,6 @@
 //! Range clearing, complete keyset pages, recency × frequency and import merging.
 use super::{items, visit};
-use crate::idle_resources::writes::quiet_after_settle;
+use crate::idle_resources::writes::{quiet_after_settle, quiet_window};
 use butler_e2e::e2e::{HarnessError, scenario::Setup, security::AdminClient};
 use chrono::{Duration, Utc};
 use reqwest::Method;
@@ -196,18 +196,17 @@ async fn browser_history_pages_are_durable_complete_and_idle_has_no_writes()
     let mut watch = super::super::idle_resources::writes::Watch::open(&s.sandbox.data)?;
     let _page = items(&s, "/browser-history").await?;
     let _suggestions = items(&s, "/browser-history/suggestions?q=図書館").await?;
-    if std::env::var("BUTLER_E2E_PERF").as_deref() == Ok("1") {
-        tokio::time::sleep(std::time::Duration::from_secs(10)).await;
-    } else {
-        quiet_after_settle(
-            &s.sandbox.data,
-            Some(&s.gw),
-            &[],
-            async || Ok(()),
+    quiet_after_settle(
+        &s.sandbox.data,
+        Some(&s.gw),
+        &[],
+        async || Ok(()),
+        quiet_window(
             std::time::Duration::from_secs(2),
-        )
-        .await?;
-    }
+            std::time::Duration::from_secs(10),
+        ),
+    )
+    .await?;
     watch.assert_unchanged();
     drop(watch);
     s.finish().await

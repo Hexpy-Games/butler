@@ -131,11 +131,6 @@ async fn storage_correction_crashes_queue_and_idle() -> Result<(), HarnessError>
     assert!(!sidecar_events.load(std::sync::atomic::Ordering::SeqCst));
     s.agent.terminate().await?;
     s.gw = phase("queue/space startup", s.agent.start_again()).await?;
-    phase("idle settle", async {
-        tokio::time::sleep(Duration::from_secs(2)).await;
-        Ok(())
-    })
-    .await?;
     let (_, (pinned, before, files)) = phase(
         "idle observation",
         quiet_after_settle(

@@ -13,7 +13,7 @@ use std::{
 };
 
 const QUIET_PERIOD: Duration = Duration::from_millis(100);
-const QUIET_TIMEOUT: Duration = Duration::from_secs(5);
+const QUIET_TIMEOUT: Duration = Duration::from_secs(30);
 
 pub(crate) struct Watch {
     databases: Vec<(butler_platform::sqlite::Connection, u64)>,
@@ -255,6 +255,14 @@ impl Watch {
             assert_eq!(after, *before, "database commits during idle");
             *before = after;
         }
+    }
+}
+
+pub(crate) fn quiet_window(stub: Duration, perf: Duration) -> Duration {
+    if std::env::var("BUTLER_E2E_PERF").as_deref() == Ok("1") {
+        perf
+    } else {
+        stub
     }
 }
 

@@ -7,7 +7,7 @@
 )]
 
 use super::memory_fixture;
-use crate::idle_resources::writes::quiet_after_settle;
+use crate::idle_resources::writes::{quiet_after_settle, quiet_window};
 use butler_platform::sqlite;
 use memory_fixture::{idle_activity, initialize_empty, wait_parked};
 
@@ -303,36 +303,19 @@ async fn mem_idle_has_no_graph_or_lock_writes() -> Result<(), HarnessError> {
         ))
     };
     let pid = s.agent.pid().unwrap();
-    let perf = std::env::var("BUTLER_E2E_PERF").as_deref() == Ok("1");
-    let (baseline, idle_started, usage_samples) = if perf {
-        let baseline = sample()?;
-        let idle_started = Instant::now();
-        let usage_samples = idle_activity::sample_window(pid, IDLE, 12).await?;
-        (baseline, idle_started, usage_samples)
-    } else {
-        memory_fixture::settle(&s.sandbox.data).await?;
-        let (_, (baseline, idle_started, samples)) = quiet_after_settle(
-            &s.sandbox.data,
-            Some(&s.gw),
-            &[],
-            async || {
-                let baseline = sample()?;
-                let idle_started = Instant::now();
-                let samples = tokio::spawn(idle_activity::sample_window(
-                    pid,
-                    Duration::from_secs(2),
-                    12,
-                ));
-                Ok((baseline, idle_started, samples))
-            },
-            Duration::from_secs(2),
-        )
-        .await?;
-        let usage_samples = samples
-            .await
-            .map_err(|error| HarnessError(error.to_string()))??;
-        (baseline, idle_started, usage_samples)
-    };
+    memory_fixture::settle(&s.sandbox.data).await?;
+    quiet_after_settle(
+        &s.sandbox.data,
+        Some(&s.gw),
+        &[],
+        async || Ok(()),
+        Duration::ZERO,
+    )
+    .await?;
+    let baseline = sample()?;
+    let idle_started = Instant::now();
+    let usage_samples =
+        idle_activity::sample_window(pid, quiet_window(Duration::from_secs(2), IDLE), 12).await?;
     let (
         before_graph_version,
         before_lock_version,

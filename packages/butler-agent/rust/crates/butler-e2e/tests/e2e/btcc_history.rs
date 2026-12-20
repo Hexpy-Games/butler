@@ -1,6 +1,6 @@
 //! Terminal history survives first adoption, an unclean exit and a clean restart.
 #![allow(clippy::unwrap_used, clippy::expect_used, reason = "test assertions")]
-use crate::idle_resources::writes::quiet_after_settle;
+use crate::idle_resources::writes::{quiet_after_settle, quiet_window};
 use butler_e2e::e2e::{HarnessError, scenario::Setup};
 use rusqlite::{Connection, params};
 use std::path::Path;
@@ -31,18 +31,23 @@ async fn terminal_history_survives_restarts() -> Result<(), HarnessError> {
         }
         if run == 2 {
             let pid = s.agent.pid().unwrap();
-            let (_, before) = quiet_after_settle(
+            let window = quiet_window(Duration::from_secs(2), Duration::from_secs(60));
+            let (mut watch, before) = quiet_after_settle(
                 &s.sandbox.data,
                 Some(&s.gw),
                 &[],
                 async || Ok(butler_platform::process_control::usage::sample(pid)?.unwrap()),
-                Duration::from_secs(2),
+                window,
             )
             .await?;
             let after = butler_platform::process_control::usage::sample(pid)?.unwrap();
             let writes = after.write_bytes - before.write_bytes;
             assert!(writes <= 1_000_000, "idle disk writes: {writes}");
-            eprintln!("BTCC clean restart idle_write_bytes_2s={writes}");
+            watch.assert_unchanged();
+            eprintln!(
+                "BTCC clean restart idle_write_bytes_{}s={writes}",
+                window.as_secs()
+            );
             complete(&s.sandbox.data, 48)?;
         }
         if clean {

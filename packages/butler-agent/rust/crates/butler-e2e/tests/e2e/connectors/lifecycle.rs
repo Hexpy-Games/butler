@@ -1,5 +1,5 @@
 use super::*;
-use crate::idle_resources::writes::quiet_after_settle;
+use crate::idle_resources::writes::{quiet_after_settle, quiet_window};
 #[tokio::test]
 async fn pc1_accounts_own_one_child_and_stop_on_disconnect_disable_uninstall()
 -> Result<(), HarnessError> {
@@ -140,29 +140,15 @@ async fn pc3_connected_idle_is_notification_driven_and_writes_nothing() -> Resul
     }
     let before = fs::read_to_string(&reads)?;
     assert_eq!(before, "1");
-    let perf = std::env::var("BUTLER_E2E_PERF").as_deref() == Ok("1");
-    let mut watch = if perf {
-        let watch =
-            super::super::idle_resources::writes::Watch::open_after_quiet(&s.sandbox.data).await?;
-        tokio::time::sleep(Duration::from_secs(60)).await;
-        watch
-    } else {
-        quiet_after_settle(
-            &s.sandbox.data,
-            Some(&s.gw),
-            &[],
-            async || Ok(()),
-            Duration::from_secs(2),
-        )
-        .await?
-        .0
-    };
+    let window = quiet_window(Duration::from_secs(2), Duration::from_secs(60));
+    let (mut watch, ()) =
+        quiet_after_settle(&s.sandbox.data, Some(&s.gw), &[], async || Ok(()), window).await?;
     watch.assert_unchanged();
     assert_eq!(fs::read_to_string(&reads)?, before);
     account(&s, &id, "connected").await?;
     eprintln!(
         "PC3: {} s, connected accounts=1, unsolicited resource reads=0, disk writes=0 bytes; idle session awaits Notify/child/call, no timer",
-        if perf { 60 } else { 2 }
+        window.as_secs()
     );
     drop(watch);
     s.finish().await

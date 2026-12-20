@@ -171,7 +171,6 @@ async fn storage_correction_corr_01() -> Result<(), HarnessError> {
         )?,
         0
     );
-    tokio::time::sleep(Duration::from_secs(2)).await;
     let sample = async || {
         let pinned = wal::Wal::pin(&s.sandbox.data, "agent-runtime/btcc.sqlite")?;
         let before = pinned.sample()?;

@@ -1,5 +1,5 @@
 use super::*;
-use crate::idle_resources::writes::quiet_after_settle;
+use crate::idle_resources::writes::{quiet_after_settle, quiet_window};
 use butler_platform::process_control::usage;
 use std::time::Duration;
 
@@ -110,12 +110,13 @@ async fn idle(s: &Scenario, kind: &str) -> Result<(), HarnessError> {
         let before = usage::sample(pid)?.unwrap();
         Ok::<_, HarnessError>(before)
     };
+    let window = quiet_window(Duration::from_secs(2), Duration::from_secs(60));
     let (mut watch, before) = quiet_after_settle(
         &s.sandbox.data,
         Some(&s.gw),
         &[&s.sandbox.logs],
         sample,
-        Duration::from_secs(2),
+        window,
     )
     .await?;
     let after = usage::sample(pid)?.unwrap();
@@ -125,7 +126,8 @@ async fn idle(s: &Scenario, kind: &str) -> Result<(), HarnessError> {
         .zip(before.cpu_time())
         .map(|(a, b)| a.checked_sub(b).expect("CPU time must be monotonic"));
     eprintln!(
-        "TRANSFER-HOLD kind={kind} idle_seconds=2 disk_write_bytes={writes} process_write_chars_delta={:?} cpu_ms={:?}",
+        "TRANSFER-HOLD kind={kind} idle_seconds={} disk_write_bytes={writes} process_write_chars_delta={:?} cpu_ms={:?}",
+        window.as_secs(),
         after
             .write_chars
             .zip(before.write_chars)

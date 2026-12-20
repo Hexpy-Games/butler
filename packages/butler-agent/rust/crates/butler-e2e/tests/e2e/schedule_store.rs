@@ -6,7 +6,7 @@
     reason = "test assertions"
 )]
 
-use crate::idle_resources::writes::quiet_after_settle;
+use crate::idle_resources::writes::{quiet_after_settle, quiet_window};
 use std::time::{Duration, Instant};
 
 use butler_e2e::e2e::HarnessError;
@@ -147,22 +147,9 @@ async fn sched_06_idle_calendar_scheduler_rechecks_without_writes_in_60_seconds(
     }
     assert_eq!(scheduler_next_due_reads(&s).await?, 2);
     super::memory_fixture::settle(&s.sandbox.data).await?;
-    let perf = std::env::var("BUTLER_E2E_PERF").as_deref() == Ok("1");
-    let mut writes = if perf {
-        let watch = super::idle_resources::writes::Watch::open_after_quiet(&s.sandbox.data).await?;
-        tokio::time::sleep(Duration::from_secs(60)).await;
-        watch
-    } else {
-        quiet_after_settle(
-            &s.sandbox.data,
-            Some(&s.gw),
-            &[],
-            async || Ok(()),
-            Duration::from_secs(2),
-        )
-        .await?
-        .0
-    };
+    let window = quiet_window(Duration::from_secs(2), Duration::from_secs(60));
+    let (mut writes, ()) =
+        quiet_after_settle(&s.sandbox.data, Some(&s.gw), &[], async || Ok(()), window).await?;
     assert_eq!(
         scheduler_next_due_reads(&s).await?,
         2,
@@ -171,7 +158,7 @@ async fn sched_06_idle_calendar_scheduler_rechecks_without_writes_in_60_seconds(
     writes.assert_unchanged();
     eprintln!(
         "SCHED-06 idle window_s={} next_due_reads=0 data_writes=0",
-        if perf { 60 } else { 2 }
+        window.as_secs()
     );
     let after = s.gw.get("/automations").await?.data()["automations"].clone();
     assert_eq!(
