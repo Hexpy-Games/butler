@@ -353,18 +353,7 @@ async fn start_control(
             return Err(failure("gateway_control_unavailable", message.to_string()));
         }
     };
-    if let Err(message) = instance
-        .publish_control(control.endpoint().to_owned(), control.token().to_owned())
-        .await
-    {
-        let _ = control.close().await;
-        let _ = dispatcher.close().await;
-        let _ = gateway.close().await;
-        return Err(failure(
-            "native_service_instance_state_unavailable",
-            message.to_string(),
-        ));
-    }
+    instance.publish_control(control.endpoint().to_owned(), control.token().to_owned());
     Ok(control)
 }
 

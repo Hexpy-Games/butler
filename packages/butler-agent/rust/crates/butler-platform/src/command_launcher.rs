@@ -226,7 +226,6 @@ pub fn write(path: &Path, contents: &str) -> io::Result<()> {
 fn write_runnable(path: &Path, contents: &str) -> io::Result<()> {
     let mut file = fs::File::create(path)?;
     file.write_all(contents.as_bytes())?;
-    file.sync_all()?;
     launcher::mark_executable(path).unwrap_or(Ok(()))
 }
 

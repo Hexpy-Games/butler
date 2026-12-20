@@ -154,8 +154,12 @@ pub(crate) fn write_stop_intent(
     }
     let mut bytes = serde_json::to_vec_pretty(intent).map_err(StopIntentError::Encode)?;
     bytes.push(b'\n');
-    secure_fs::replace_private(&path, |file| file.write_all(&bytes), std::convert::identity)
-        .map_err(StopIntentError::Write)
+    secure_fs::replace_private_reconstructible(
+        &path,
+        |file| file.write_all(&bytes),
+        std::convert::identity,
+    )
+    .map_err(StopIntentError::Write)
 }
 
 /// Removes the intent whatever it says; a missing file is already clear.

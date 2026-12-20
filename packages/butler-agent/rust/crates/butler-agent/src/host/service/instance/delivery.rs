@@ -73,7 +73,7 @@ fn write_shutdown_flag(data_root: &Path, nonce: &str) -> Result<(), crate::host:
         .parent()
         .map_or(Ok(()), butler_platform::secure_fs::create_private_dir_all)
         .and_then(|()| {
-            butler_platform::secure_fs::replace_private(
+            butler_platform::secure_fs::replace_private_reconstructible(
                 &path,
                 |file| writeln!(file, "stop {nonce}"),
                 std::convert::identity,

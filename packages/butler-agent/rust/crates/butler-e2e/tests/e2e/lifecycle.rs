@@ -169,6 +169,13 @@ async fn svc_01_service_lifecycle() -> Result<(), HarnessError> {
     }
     assert!(!s.gw.healthy().await);
     s.agent.reap();
+    // Simulate a power loss that left the instance record truncated.
+    std::fs::write(
+        s.sandbox
+            .data
+            .join("state/butler-agent-native-service.json"),
+        br#"{"state":"star"#,
+    )?;
 
     s.gw = s.agent.start_again().await?;
     assert!(s.gw.healthy().await);

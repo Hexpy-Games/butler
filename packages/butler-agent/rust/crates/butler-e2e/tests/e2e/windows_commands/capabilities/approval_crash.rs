@@ -45,7 +45,7 @@ mod requires_e2e_fixtures {
         s.agent.launch.env.extend([
             (
                 "BUTLER_E2E_HOLD_POINT".into(),
-                "reconstructible_file_publish".into(),
+                "inbound_event_publish".into(),
             ),
             (
                 "BUTLER_E2E_HOLD_RELEASE".into(),

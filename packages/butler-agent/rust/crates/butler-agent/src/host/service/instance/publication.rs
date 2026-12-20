@@ -12,6 +12,8 @@ impl InstanceGuard {
         app_auth_required: bool,
         ready_at: String,
     ) -> Result<(), crate::host::HostError> {
+        let control_endpoint = self.record.control_endpoint.clone();
+        let control_token = self.record.control_token.clone();
         self.update_record(move |current, data_root| {
             if current.state == "stopping" {
                 return Err("native_service_start_cancelled".into());
@@ -28,22 +30,16 @@ impl InstanceGuard {
             current.app_endpoint = app_endpoint;
             current.app_auth_required = app_auth_required;
             current.ready_at = Some(ready_at);
+            current.control_endpoint = control_endpoint;
+            current.control_token = control_token;
             Ok(())
         })
         .await
     }
 
-    pub(crate) async fn publish_control(
-        &mut self,
-        endpoint: String,
-        token: String,
-    ) -> Result<(), crate::host::HostError> {
-        self.update_record(move |current, _| {
-            current.control_endpoint = Some(endpoint);
-            current.control_token = Some(token);
-            Ok(())
-        })
-        .await
+    pub(crate) fn publish_control(&mut self, endpoint: String, token: String) {
+        self.record.control_endpoint = Some(endpoint);
+        self.record.control_token = Some(token);
     }
 
     async fn update_record(

@@ -49,8 +49,8 @@ pub(crate) use observe::{
 };
 pub(crate) use record::read_record_async;
 use record::{
-    acquire_record_update_lock, instance_record_path, read_record_at, record_update_lock_path,
-    write_record,
+    acquire_record_update_lock, instance_record_path, is_unparseable, read_record_at,
+    record_update_lock_path, write_record,
 };
 #[cfg(feature = "e2e-fixtures")]
 pub(crate) use record_fault::hold as hold_e2e;
@@ -178,7 +178,11 @@ impl InstanceGuard {
 
         refuse_live_legacy_process(data_root)?;
         let record_path = instance_record_path(data_root);
-        let previous = read_record_at(&record_path)?;
+        let (previous, unreadable) = match read_record_at(&record_path) {
+            Ok(previous) => (previous, false),
+            Err(error) if is_unparseable(&error) => (None, true),
+            Err(error) => return Err(error),
+        };
         if let Some(previous) = &previous
             && process_matches(previous)?
         {
@@ -186,7 +190,8 @@ impl InstanceGuard {
                 "native_service_instance_ambiguous: a recorded service process is alive without the DATA lock".into(),
             );
         }
-        let unclean_previous_exit = report_previous_exit(data_root, previous.as_ref());
+        let unclean_previous_exit =
+            unreadable || report_previous_exit(data_root, previous.as_ref());
         let record = starting_record(executable, installation, app_supervised)?;
         record_fault::hold("startup");
         write_record(&record_path, &record)?;
