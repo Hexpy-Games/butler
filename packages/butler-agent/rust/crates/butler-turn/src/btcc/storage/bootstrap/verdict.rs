@@ -1,7 +1,7 @@
 //! Durable scan verdicts, with corruption identity sealed after writer shutdown.
 use super::{StorageError, StorageResult, error, io_error};
 use crate::btcc::StorageCode;
-use std::io::Read;
+use std::io::{Read, Write};
 use std::{
     path::{Path, PathBuf},
     time::{Duration, SystemTime},
@@ -167,9 +167,10 @@ pub(super) fn stamp(path: &Path) -> StorageResult<()> {
         .duration_since(SystemTime::UNIX_EPOCH)
         .unwrap_or_default()
         .as_secs();
-    atomic_write(
+    butler_platform::secure_fs::replace_private_reconstructible(
         &sidecar(path, "verified"),
-        format!("{schema}:{now}").as_bytes(),
+        |file| write!(file, "{schema}:{now}").map_err(io_error),
+        io_error,
     )
 }
 
@@ -183,7 +184,6 @@ fn clear_sidecar(path: &Path, suffix: &str) -> StorageResult<()> {
 }
 
 fn atomic_write(path: &Path, bytes: &[u8]) -> StorageResult<()> {
-    use std::io::Write;
     let temp = path.with_extension(format!("{}.tmp", uuid::Uuid::new_v4()));
     let mut options = std::fs::OpenOptions::new();
     options.write(true).create_new(true);

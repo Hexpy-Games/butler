@@ -201,7 +201,6 @@ impl Pass {
     fn flush(&mut self) -> io::Result<()> {
         if let Some(writer) = &mut self.output {
             writer.flush()?;
-            writer.get_ref().sync_all()?;
         }
         Ok(())
     }
@@ -213,8 +212,6 @@ impl Pass {
         drop(writer);
         drop(self.source.take());
         butler_platform::secure_fs::replace_file(&self.temporary.path, &self.path, &mut || Ok(()))?;
-        butler_platform::secure_fs::sync_directory(self.path.parent().unwrap_or(Path::new(".")))
-            .unwrap_or(Ok(()))?;
         self.temporary.commit();
         Ok(())
     }

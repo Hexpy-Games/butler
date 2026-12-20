@@ -105,7 +105,6 @@ async fn download(
     if received != asset.bytes {
         return Err("embed_asset_download_failed");
     }
-    file.sync_all().map_err(|_| "embed_asset_unavailable")?;
     drop(file);
     progress("verifying", baseline + received);
     if !matches_asset(part, asset)? {

@@ -136,7 +136,7 @@ impl HashCache {
             return;
         }
         if let Ok(bytes) = serde_json::to_vec(self) {
-            let _ = butler_platform::secure_fs::replace_private(
+            let _ = butler_platform::secure_fs::replace_private_reconstructible(
                 &path,
                 |file| file.write_all(&bytes),
                 std::convert::identity,

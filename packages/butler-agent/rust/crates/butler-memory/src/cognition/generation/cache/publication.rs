@@ -168,10 +168,10 @@ pub(super) fn publish(
     Ok(())
 }
 
-/// Atomically replaces the cache file and syncs its directory.
+/// Atomically replaces the cache file.
 fn replace_file(data_root: &Path, path: &Path, parent: &Path, body: &str) -> CognitionResult<()> {
     ensure_data_authority(data_root, &[path, parent])?;
-    butler_platform::secure_fs::replace_private(
+    butler_platform::secure_fs::replace_private_reconstructible(
         path,
         |file| {
             file.write_all(body.as_bytes()).map_err(io_failed)?;
@@ -185,7 +185,6 @@ fn replace_file(data_root: &Path, path: &Path, parent: &Path, body: &str) -> Cog
 fn append_audit(data_root: &Path, path: &Path, audit: &str) -> CognitionResult<()> {
     let audit_path = path.with_extension("md.audit.md");
     ensure_data_authority(data_root, &[&audit_path])?;
-    let existed = audit_path.try_exists().map_err(io_failed)?;
     let mut options = OpenOptions::new();
     options.create(true).append(true);
     butler_platform::secure_fs::owner_only(&mut options);
@@ -194,14 +193,7 @@ fn append_audit(data_root: &Path, path: &Path, audit: &str) -> CognitionResult<(
     butler_platform::secure_fs::restrict_open_file(&file)
         .unwrap_or(Ok(()))
         .map_err(io_failed)?;
-    file.write_all(audit.as_bytes()).map_err(io_failed)?;
-    file.sync_all().map_err(io_failed)?;
-    if !existed && let Some(parent) = audit_path.parent() {
-        butler_platform::secure_fs::sync_directory(parent)
-            .unwrap_or(Ok(()))
-            .map_err(io_failed)?;
-    }
-    Ok(())
+    file.write_all(audit.as_bytes()).map_err(io_failed)
 }
 
 fn io_failed(source: std::io::Error) -> CognitionError {

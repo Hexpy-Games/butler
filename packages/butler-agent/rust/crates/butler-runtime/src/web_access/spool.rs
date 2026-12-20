@@ -45,7 +45,6 @@ impl TemporarySpool {
     pub(super) fn from_bytes(data_root: &Path, bytes: &[u8]) -> io::Result<Self> {
         let (spool, mut file) = Self::create(data_root)?;
         file.write_all(bytes)?;
-        file.sync_all()?;
         Ok(spool)
     }
 }

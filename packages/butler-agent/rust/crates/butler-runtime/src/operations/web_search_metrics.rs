@@ -185,7 +185,7 @@ fn replace_json(
 ) -> io::Result<()> {
     let parent = path.parent().ok_or_else(unsafe_metrics_path)?;
     ensure_regular_file(data_root, parent, path)?;
-    secure_fs::replace_private(
+    secure_fs::replace_private_reconstructible(
         path,
         |file| {
             serde_json::to_writer_pretty(&mut *file, value).map_err(json_io_error)?;
