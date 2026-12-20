@@ -91,11 +91,12 @@ pub(super) fn register_path(bin: &Path) -> io::Result<()> {
         User::from_uid(getuid())?.ok_or_else(|| io::Error::other("Login user unavailable"))?;
     let profile = match user.shell.file_name().and_then(std::ffi::OsStr::to_str) {
         Some("zsh") => home.join(".zshrc"),
-        Some("bash") => [".bash_profile", ".bash_login", ".profile"]
+        Some("bash") if cfg!(target_os = "macos") => [".bash_profile", ".bash_login", ".profile"]
             .into_iter()
             .map(|name| home.join(name))
             .find(|path| path.is_file())
             .unwrap_or_else(|| home.join(".bash_profile")),
+        Some("bash") => home.join(".bashrc"),
         _ => home.join(".profile"),
     };
     match fs::read(&profile) {

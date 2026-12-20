@@ -23,6 +23,7 @@ pub fn has_package_identity() -> bool {
     windows::ApplicationModel::Package::Current().is_ok()
 }
 
+/// Whether the process has MSIX package identity.
 #[cfg(not(windows))]
 pub fn has_package_identity() -> bool {
     false
