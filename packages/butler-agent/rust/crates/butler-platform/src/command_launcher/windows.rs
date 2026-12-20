@@ -76,9 +76,11 @@ pub fn data_ownership(path: &Path) -> io::Result<Option<Ownership>> {
     super::ownership(&path.with_file_name(FILE_NAME))
 }
 
-/// Whether the binding already names the selected target.
+/// Whether the binding names and links to the selected target.
 pub fn data_is_current(path: &Path, target: &Target<'_>) -> bool {
-    path.is_file() && binding_target(path).as_deref() == Some(target.program)
+    path.is_file()
+        && binding_target(path).as_deref() == Some(target.program)
+        && same_file::is_same_file(path, target.program).unwrap_or(false)
 }
 
 /// Publishes a new hardlink and binding after ownership has been checked.

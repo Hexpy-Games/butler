@@ -111,6 +111,7 @@ async fn home_folder_asks_before_startup_files() -> Result<(), HarnessError> {
         .stub_cassette(Cassette::load("TOOL-01")?)
         .env("BUTLER_CHATGPT_API_BASE_URL", format!("{url}/v1"));
     let home = setup.sandbox.home.clone();
+    let data = setup.sandbox.data.clone();
     let s = setup.start().await?;
     let chat = "general";
     script.rounds.lock().unwrap().extend([
@@ -139,6 +140,36 @@ async fn home_folder_asks_before_startup_files() -> Result<(), HarnessError> {
     assert_eq!(std::fs::read_to_string(home.join("note.txt"))?, "home-note");
     let turn = paused(&s, chat, "Write shell startup.").await?;
     assert!(!home.join(".zshrc").exists());
+    use butler_platform::command_sandbox::{self, ShellAccess};
+    if command_sandbox::secret_reads_deniable() {
+        std::fs::create_dir_all(data.join("bin"))?;
+        let environment = [
+            ("HOME".into(), home.display().to_string()),
+            ("BUTLER_DATA".into(), data.display().to_string()),
+        ]
+        .into();
+        let shell = command_sandbox::login_shell(
+            r#"printf planted > "$BUTLER_DATA/bin/git""#,
+            ShellAccess::Full,
+            &environment,
+        )
+        .unwrap();
+        let sandboxed = command_sandbox::deny_secret_reads(shell, &environment, None).unwrap();
+        let output = std::process::Command::new(sandboxed.program)
+            .args(sandboxed.arguments)
+            .current_dir(&home)
+            .env_clear()
+            .envs(&environment)
+            .output()?;
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        assert!(
+            !output.status.success()
+                && stderr
+                    .to_ascii_lowercase()
+                    .contains("operation not permitted"),
+            "{stderr}"
+        );
+    }
     approve(&s, chat, "allow", None).await?;
     delivered(&s, chat, &turn).await?;
     assert_counts(&s, &turn, 1, 0)?;

@@ -233,6 +233,10 @@ pub(crate) fn startup_roots(environment: &HashMap<String, String>) -> Vec<PathBu
     if let Some(app) = environment.get("APPDATA") {
         roots.push(PathBuf::from(app).join("Microsoft\\Windows\\Start Menu\\Programs\\Startup"));
     }
+    #[cfg(target_os = "macos")]
+    if let Some(data) = data_read_policy(environment).data {
+        roots.push(data.join("bin"));
+    }
     roots
 }
 

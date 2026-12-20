@@ -426,21 +426,7 @@ fn unsupported_message() -> &'static str {
     }
 }
 
-/// Registers the data-folder launcher directory for the default user profile.
+/// Registers the App-approved data-folder launcher directory.
 pub fn register_data_bin(data_root: &Path) -> io::Result<()> {
-    use crate::secure_fs::Canonical as _;
-
-    let Some(home) = std::env::var_os(sys::HOME_VARIABLE).map(PathBuf::from) else {
-        return Ok(());
-    };
-    if !home.is_absolute() {
-        return Ok(());
-    }
-    let default = home.join(".butler");
-    if let Ok(root) = default.canonical()
-        && root == data_root.canonical()?
-    {
-        sys::register_path(&home, &default.join("bin"))?;
-    }
-    Ok(())
+    sys::register_path(&data_root.join("bin"))
 }

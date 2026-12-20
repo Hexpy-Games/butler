@@ -202,6 +202,7 @@ async fn repair_cli_launcher(config: &ServiceConfiguration, logs: ServiceLogMode
     let repair = tokio::task::spawn_blocking(move || {
         let change = repair(&data_root, &installation)?;
         if change == LauncherRepair::Created
+            && std::env::var("BUTLER_APP_SHELL_REGISTRATION").as_deref() == Ok("1")
             && let Err(error) = butler_platform::service_registration::register_data_bin(&data_root)
         {
             logs.write(&format!("[native-cli] PATH registration failed: {error}"));

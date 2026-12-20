@@ -92,9 +92,10 @@ impl ResolvedInstallation {
             .map_or_else(|| self.installation_root.clone(), Path::to_path_buf)
     }
 
-    /// The App sets this for a Store package install, whose updates come from the Store.
+    /// Store package identity or the Store flag supplied by the App.
     pub(crate) fn store_build(&self) -> bool {
         std::env::var("BUTLER_APP_STORE_BUILD").as_deref() == Ok("1")
+            || butler_platform::package_host::has_package_identity()
     }
 
     pub(crate) fn app_version(&self) -> Option<String> {
@@ -247,17 +248,12 @@ fn standalone_layout(executable: &Path) -> Option<(&Path, PathBuf)> {
         && payload.ends_with("bundled-agent")
         && let Some(resources) = payload.parent()
         && let Some(parent) = resources.parent()
-        && (resources.ends_with("resources") || resources.ends_with("Contents/Resources"))
+        && resources.ends_with("resources")
         && let Ok(bytes) = std::fs::read(payload.join("native-agent-manifest.json"))
         && let Ok(manifest) = serde_json::from_slice::<serde_json::Value>(&bytes)
         && manifest["schema"] == "butler.native-agent-payload.v1"
     {
-        let root = if resources.ends_with("Contents/Resources") {
-            parent.parent()?
-        } else {
-            parent
-        };
-        return Some((root, payload.join("resources")));
+        return Some((parent, payload.join("resources")));
     }
     Some((bin, bin.join("resources")))
 }
@@ -420,30 +416,6 @@ pub(crate) fn realpath_or_nearest(path: &Path) -> std::io::Result<PathBuf> {
 pub(crate) mod tests {
     use super::ResolvedInstallation;
     use butler_platform::secure_fs::Canonical as _;
-
-    pub(crate) fn standalone_infers_electron_payload_layouts() -> std::io::Result<()> {
-        use super::standalone_layout;
-        use butler_platform::launcher::AGENT_BINARY;
-        use std::fs;
-
-        let root = std::env::temp_dir().join(uuid::Uuid::new_v4().to_string());
-        for (app, layout) in [("app", "resources"), ("Butler.app", "Contents/Resources")] {
-            let app = root.join(app);
-            let payload = app.join(layout).join("bundled-agent");
-            fs::create_dir_all(&payload)?;
-            fs::write(
-                payload.join("native-agent-manifest.json"),
-                r#"{"schema":"butler.native-agent-payload.v1"}"#,
-            )?;
-            let exe = payload.join("bin").join(AGENT_BINARY);
-            let expected = (app.as_path(), payload.join("resources"));
-            assert_eq!(standalone_layout(&exe), Some(expected));
-        }
-        let exe = root.join(AGENT_BINARY);
-        let expected = (root.as_path(), root.join("resources"));
-        assert_eq!(standalone_layout(&exe), Some(expected));
-        fs::remove_dir_all(root)
-    }
 
     pub(crate) fn data_and_workspace_cannot_overlap_the_installation() {
         let executable = butler_platform::process_names::current_exe()

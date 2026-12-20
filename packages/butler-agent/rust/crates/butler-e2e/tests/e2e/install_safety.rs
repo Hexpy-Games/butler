@@ -116,6 +116,7 @@ async fn ins_16_unix_app_launcher_registers_path_once() -> Result<(), HarnessErr
     )?;
     launch.data = launch.home.join(".butler");
     launch.use_app_supervisor()?;
+    launch.set_env("BUTLER_APP_SHELL_REGISTRATION", "1");
     let launcher = launch.data.join("bin/butler");
     let (mut agent, _) = Agent::start(launch).await?;
     let status = |launch: &Launch| {

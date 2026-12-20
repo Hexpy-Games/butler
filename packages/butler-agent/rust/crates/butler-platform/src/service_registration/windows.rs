@@ -2,7 +2,7 @@
 use super::{Activation, Definition, Error, Job, Manager, Registration, Removal, Status, task_xml};
 use std::os::windows::process::CommandExt;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Output, Stdio};
+use std::process::{Command, Output};
 
 pub(super) const MANAGER: Manager = Manager::TaskScheduler;
 
@@ -263,25 +263,35 @@ pub(super) fn inherit_profile(definition: &mut Definition) {
     }
 }
 
-pub(super) const HOME_VARIABLE: &str = "USERPROFILE";
-
-pub(super) fn register_path(_home: &Path, bin: &Path) -> std::io::Result<()> {
+pub(super) fn register_path(bin: &Path) -> std::io::Result<()> {
+    let shell =
+        PathBuf::from(std::env::var_os("SystemRoot").ok_or_else(|| {
+            std::io::Error::new(std::io::ErrorKind::NotFound, "SystemRoot is unset")
+        })?)
+        .join("System32/WindowsPowerShell/v1.0/powershell.exe");
     let script = crate::powershell_text::encoded_script(&format!(
         r"$ErrorActionPreference = 'Stop'
 $bin = {}
 $userPath = [string][Environment]::GetEnvironmentVariable('Path','User')
-if ($env:BUTLER_INSTALL_SKIP_USER_PATH -ne '1' -and @($userPath -split ';') -notcontains $bin) {{
+if (@($userPath -split ';') -notcontains $bin) {{
     [Environment]::SetEnvironmentVariable('Path', ($bin + ';' + $userPath.TrimStart(';')).TrimEnd(';'), 'User')
 }}",
         crate::powershell_text::literal(&bin.to_string_lossy()),
     ));
-    // Start PATH registration in the background so PowerShell cannot delay service startup.
-    Command::new("powershell.exe")
-        .args(["-NoProfile", "-NonInteractive", "-EncodedCommand", &script])
-        .creation_flags(0x0800_0000)
-        .stdin(Stdio::null())
-        .stdout(Stdio::null())
-        .stderr(Stdio::null())
-        .spawn()
-        .map(|_| ())
+    tokio::task::spawn_blocking(move || {
+        match Command::new(shell)
+            .args(["-NoProfile", "-NonInteractive", "-EncodedCommand", &script])
+            .creation_flags(0x0800_0000)
+            .output()
+        {
+            Ok(output) if output.status.success() => {}
+            Ok(output) => eprintln!(
+                "[native-cli] PATH registration failed ({}): {}",
+                output.status,
+                String::from_utf8_lossy(&output.stderr).trim()
+            ),
+            Err(error) => eprintln!("[native-cli] PATH registration failed: {error}"),
+        }
+    });
+    Ok(())
 }

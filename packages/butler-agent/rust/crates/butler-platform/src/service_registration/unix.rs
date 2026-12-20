@@ -1,7 +1,7 @@
 //! The Unix hosts: launchd on macOS, systemd's user instance elsewhere.
 
 use std::io;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 
 use super::Error;
@@ -76,23 +76,28 @@ pub(super) fn read_definition(path: &Path) -> Result<Option<String>, Error> {
     }
 }
 
-pub(super) const HOME_VARIABLE: &str = "HOME";
-
-pub(super) fn register_path(home: &Path, bin: &Path) -> io::Result<()> {
+pub(super) fn register_path(bin: &Path) -> io::Result<()> {
     use nix::unistd::{User, getuid};
     use std::fs;
     use std::io::Write as _;
 
+    let Some(home) = std::env::var_os("HOME").map(PathBuf::from) else {
+        return Ok(());
+    };
+    if !home.is_absolute() {
+        return Ok(());
+    }
     let user =
         User::from_uid(getuid())?.ok_or_else(|| io::Error::other("Login user unavailable"))?;
-    let profile = home.join(
-        match user.shell.file_name().and_then(std::ffi::OsStr::to_str) {
-            Some("zsh") => ".zshrc",
-            Some("bash") if cfg!(target_os = "macos") => ".bash_profile",
-            Some("bash") => ".bashrc",
-            _ => ".profile",
-        },
-    );
+    let profile = match user.shell.file_name().and_then(std::ffi::OsStr::to_str) {
+        Some("zsh") => home.join(".zshrc"),
+        Some("bash") => [".bash_profile", ".bash_login", ".profile"]
+            .into_iter()
+            .map(|name| home.join(name))
+            .find(|path| path.is_file())
+            .unwrap_or_else(|| home.join(".bash_profile")),
+        _ => home.join(".profile"),
+    };
     match fs::read(&profile) {
         Ok(bytes) if String::from_utf8_lossy(&bytes).contains(".butler/bin") => return Ok(()),
         Ok(_) => {}

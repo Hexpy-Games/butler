@@ -17,6 +17,17 @@ mod launch;
 /// Set by the host on the relaunched copy: the host's process id.
 pub const HOST_PID_VARIABLE: &str = "BUTLER_PACKAGE_HOST_PID";
 
+/// Whether the process has MSIX package identity.
+#[cfg(windows)]
+pub fn has_package_identity() -> bool {
+    windows::ApplicationModel::Package::Current().is_ok()
+}
+
+#[cfg(not(windows))]
+pub fn has_package_identity() -> bool {
+    false
+}
+
 /// When this process has package identity and is not already the relaunched copy, runs this
 /// executable again with the same command line as described above, waits for it, and returns
 /// its exit code: the caller exits with it. `Ok(None)`: carry on in this process (not packaged,
@@ -25,9 +36,7 @@ pub const HOST_PID_VARIABLE: &str = "BUTLER_PACKAGE_HOST_PID";
 pub fn relaunch_outside_package() -> std::io::Result<Option<u32>> {
     use win32job::{ExtendedLimitInfo, Job};
 
-    if std::env::var_os(HOST_PID_VARIABLE).is_some()
-        || windows::ApplicationModel::Package::Current().is_err()
-    {
+    if std::env::var_os(HOST_PID_VARIABLE).is_some() || !has_package_identity() {
         return Ok(None);
     }
 
@@ -76,10 +85,8 @@ pub fn host_pid() -> u32 {
 #[cfg(windows)]
 pub(crate) fn is_package_copy() -> bool {
     static IS_PACKAGE_COPY: OnceLock<bool> = OnceLock::new();
-    *IS_PACKAGE_COPY.get_or_init(|| {
-        std::env::var_os(HOST_PID_VARIABLE).is_some()
-            && windows::ApplicationModel::Package::Current().is_ok()
-    })
+    *IS_PACKAGE_COPY
+        .get_or_init(|| std::env::var_os(HOST_PID_VARIABLE).is_some() && has_package_identity())
 }
 
 #[cfg(not(windows))]
