@@ -47,7 +47,6 @@ pub(crate) use legacy::refuse_live_legacy_process;
 pub(crate) use observe::{
     DATA_BUSY, Ownership, instance_is_locked, instance_is_locked_async, observe, observe_async,
 };
-pub(crate) use record::read_record_async;
 use record::{
     acquire_record_update_lock, instance_record_path, is_unparseable, read_record_at,
     record_update_lock_path, write_record,
