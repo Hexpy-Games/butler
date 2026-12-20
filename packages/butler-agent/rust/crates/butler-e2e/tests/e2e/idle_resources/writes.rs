@@ -14,6 +14,7 @@ use std::{
 
 const QUIET_PERIOD: Duration = Duration::from_millis(100);
 const QUIET_TIMEOUT: Duration = Duration::from_secs(30);
+const BARRIER_PREFIX: &str = ".idle-watch-barrier-";
 
 pub(crate) struct Watch {
     databases: Vec<(butler_platform::sqlite::Connection, u64)>,
@@ -63,7 +64,7 @@ impl Watch {
         let changes = Arc::new(Mutex::new(Vec::new()));
         let sink = changes.clone();
         let root = data.to_path_buf();
-        let barrier = data.join(format!(".idle-watch-barrier-{}", uuid::Uuid::new_v4()));
+        let barrier = data.join(format!("{BARRIER_PREFIX}{}", uuid::Uuid::new_v4()));
         let marker = barrier.clone();
         let barrier_removed = Arc::new(tokio::sync::Notify::new());
         let removed = barrier_removed.clone();
@@ -102,6 +103,12 @@ impl Watch {
                                     changes.clear();
                                     removed.notify_one();
                                 }
+                                continue;
+                            }
+                            if path.file_name().is_some_and(|name| {
+                                name.as_encoded_bytes()
+                                    .starts_with(BARRIER_PREFIX.as_bytes())
+                            }) {
                                 continue;
                             }
                             changes.push(

@@ -196,7 +196,6 @@ async fn wait_current_complete(data: &Path, key: &str, revision: &Value) {
 async fn idle(s: &Scenario, key: &str, windows: &[Value]) -> Result<(), HarnessError> {
     let data = &s.sandbox.data;
     // Observe commits only after the consumer parked with no work left.
-    crate::memory_fixture::settle(data).await?;
     wait_parked(s).await;
     let db = graph(data);
     let lock = butler_platform::sqlite::open(

@@ -198,7 +198,6 @@ async fn mem_idle_daily_cycle_and_crash_recovery() -> Result<(), HarnessError> {
     );
     // Recovery has settled once the consumer parks with nothing left to do.
     wait_parked(&s).await;
-    memory_fixture::settle(&s.sandbox.data).await?;
     let (_, settled) = quiet_after_settle(
         &s.sandbox.data,
         Some(&s.gw),
@@ -303,7 +302,6 @@ async fn mem_idle_has_no_graph_or_lock_writes() -> Result<(), HarnessError> {
         ))
     };
     let pid = s.agent.pid().unwrap();
-    memory_fixture::settle(&s.sandbox.data).await?;
     quiet_after_settle(
         &s.sandbox.data,
         Some(&s.gw),
