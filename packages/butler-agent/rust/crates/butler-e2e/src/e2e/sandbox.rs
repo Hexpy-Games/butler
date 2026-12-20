@@ -3,7 +3,6 @@
 //! never read or written.
 
 use butler_platform::secure_fs::Canonical as _;
-use fs4::FileExt as _;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -187,7 +186,7 @@ fn create_root(base: &Path, scenario: &str) -> Result<(PathBuf, fs::File), Harne
         match fs::create_dir(&root) {
             Ok(()) => {
                 let owner_lock = fs::File::create_new(root.join(".owner.lock"))?;
-                owner_lock.lock_exclusive()?;
+                owner_lock.lock()?;
                 return Ok((root, owner_lock));
             }
             Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => {}

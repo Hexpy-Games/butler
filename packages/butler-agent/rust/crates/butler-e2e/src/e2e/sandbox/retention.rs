@@ -1,6 +1,5 @@
 //! Bounded postmortems, serialized across nextest processes.
-use fs4::FileExt as _;
-use std::fs::{self, File, OpenOptions};
+use std::fs::{self, File, OpenOptions, TryLockError};
 use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -83,17 +82,13 @@ pub(super) fn sweep(base: &Path) {
                 Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(()),
                 Err(error) => return Err(error),
             };
-            match owner_lock.try_lock_exclusive() {
+            match owner_lock.try_lock() {
                 Ok(()) => {
                     drop(owner_lock);
                     retain(&path)
                 }
-                Err(error)
-                    if error.raw_os_error() == fs4::lock_contended_error().raw_os_error() =>
-                {
-                    Ok(())
-                }
-                Err(error) => Err(error),
+                Err(TryLockError::WouldBlock) => Ok(()),
+                Err(TryLockError::Error(error)) => Err(error),
             }
         })();
         if let Err(error) = result {
@@ -158,7 +153,7 @@ mod tests {
             fs::create_dir_all(dir).unwrap();
         }
         let live = File::create_new(a.join(".owner.lock")).unwrap();
-        live.lock_exclusive().unwrap();
+        live.lock().unwrap();
         drop(File::create_new(b.join(".owner.lock")).unwrap());
 
         let retention_lock = lock(&base).unwrap();

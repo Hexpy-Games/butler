@@ -1076,7 +1076,6 @@ dependencies = [
  "chrono",
  "dom_query",
  "flate2",
- "fs4",
  "futures-util",
  "h2",
  "hmac 0.12.1",

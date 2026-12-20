@@ -30,7 +30,6 @@ bytes.workspace = true
 h2.workspace = true
 http.workspace = true
 flate2.workspace = true
-fs4 = "0.8.4"
 chrono.workspace = true
 futures-util.workspace = true
 arrow-array.workspace = true
