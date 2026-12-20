@@ -3,6 +3,7 @@
 //! never read or written.
 
 use butler_platform::secure_fs::Canonical as _;
+use fs4::FileExt as _;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -52,10 +53,15 @@ impl Sandbox {
         fs::create_dir_all(&base)?;
         // Canonical path: macOS temp dirs are symlinks, and the product resolves them.
         let base = base.canonical()?;
-        let root = create_root(&base, scenario)?;
+        let (root, owner_lock) = {
+            let _lock = retention::lock(&base)?;
+            retention::sweep(&base);
+            create_root(&base, scenario)?
+        };
         let directory = retention::Directory {
             path: root.clone(),
             success: Default::default(),
+            owner_lock: Some(owner_lock),
         };
         let (install, resources, binary) = if let Some(installation) = installation {
             (
@@ -171,7 +177,7 @@ fn prepare_installation(
     Ok((install, resources, binary))
 }
 
-fn create_root(base: &Path, scenario: &str) -> Result<PathBuf, HarnessError> {
+fn create_root(base: &Path, scenario: &str) -> Result<(PathBuf, fs::File), HarnessError> {
     for _ in 0..16 {
         let root = base.join(format!(
             "{}-{}",
@@ -179,7 +185,11 @@ fn create_root(base: &Path, scenario: &str) -> Result<PathBuf, HarnessError> {
             uuid::Uuid::new_v4().simple()
         ));
         match fs::create_dir(&root) {
-            Ok(()) => return Ok(root),
+            Ok(()) => {
+                let owner_lock = fs::File::create_new(root.join(".owner.lock"))?;
+                owner_lock.lock_exclusive()?;
+                return Ok((root, owner_lock));
+            }
             Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => {}
             Err(error) => return Err(error.into()),
         }
