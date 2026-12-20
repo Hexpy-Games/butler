@@ -425,3 +425,22 @@ fn unsupported_message() -> &'static str {
         _ => "service registration is not supported on this platform yet",
     }
 }
+
+/// Registers the data-folder launcher directory for the default user profile.
+pub fn register_data_bin(data_root: &Path) -> io::Result<()> {
+    use crate::secure_fs::Canonical as _;
+
+    let Some(home) = std::env::var_os(sys::HOME_VARIABLE).map(PathBuf::from) else {
+        return Ok(());
+    };
+    if !home.is_absolute() {
+        return Ok(());
+    }
+    let default = home.join(".butler");
+    if let Ok(root) = default.canonical()
+        && root == data_root.canonical()?
+    {
+        sys::register_path(&home, &default.join("bin"))?;
+    }
+    Ok(())
+}

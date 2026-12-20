@@ -2,9 +2,13 @@
 
 use std::path::{Path, PathBuf};
 
-use super::Target;
+use super::{Ownership, Target};
+use std::{fs, io};
+
+pub use super::{ownership as data_ownership, remove_if_ours as remove_data};
 
 pub(super) const FILE_NAME: &str = "butler";
+pub(super) const DATA_FILE_NAME: &str = FILE_NAME;
 pub(super) const HAS_PRE_NATIVE_LAUNCHER: bool = true;
 /// The second line of every launcher this host writes.
 pub(super) const MARKER_LINE: &str = "# butler-native-launcher v1";
@@ -61,4 +65,22 @@ fn double_quoted(path: &Path) -> String {
         out.push(character);
     }
     out
+}
+
+/// Whether the data-folder launcher already runs the selected target.
+pub fn data_is_current(path: &Path, target: &Target<'_>) -> bool {
+    super::is_current(path, &render(target))
+}
+
+/// Writes the data-folder launcher after its ownership has been checked.
+pub fn write_data(path: &Path, target: &Target<'_>, owned: Option<Ownership>) -> io::Result<()> {
+    if owned == Some(Ownership::Stale) {
+        super::keep_previous(path)?;
+    }
+    super::write(path, &render(target))
+}
+
+/// The program named by the data-folder launcher.
+pub fn data_program(path: &Path) -> Option<PathBuf> {
+    program(&fs::read_to_string(path).ok()?)
 }

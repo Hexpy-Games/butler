@@ -196,7 +196,7 @@ async fn serve_initialized(
     instance: &mut crate::host::service::instance::InstanceGuard,
 ) -> Result<String, BtccError> {
     stop.check_startup()?;
-    repair_cli_launcher(config, logs);
+    repair_cli_launcher(config, logs).await;
     let app_endpoint = Arc::new(ActiveAppEndpoint::new());
     let runtime = support::open_runtime(
         config,

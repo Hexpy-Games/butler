@@ -88,13 +88,19 @@ does not set `BUTLER_DATA`.
 
 The App-bundled Agent (`.../bundled-agent/bin/butler-agent`, payload manifest
 `butler.native-agent-payload.v1`) is a different, read-only layout and never
-appears in `AGENT_HOME`. `DATA/bin/butler` (the older launcher, `cli_launcher.rs`)
-is a second entry with a default `BUTLER_DATA`. It is never created, only
-repointed: to `AGENT_HOME/current` by `butler install/update/rollback`, and at
-every service start to the installation that service runs (the App's bundled
-Agent when the App picked that over the CLI installation). The commands that
-change the installation, and how login-start, restarts and uninstall behave,
-are in [install-lifecycle.md](install-lifecycle.md).
+appears in `AGENT_HOME`. When the App starts its service, it creates the
+data-folder command if needed. The default profile adds `~/.butler/bin` to
+the shell profile on macOS or the user PATH on Windows Squirrel. On Windows
+the command is `butler.exe`, a hardlink bound to its target by
+`butler.exe.target`. The Microsoft Store package provides `butler.exe` as an
+App Execution Alias.
+
+At service start the data-folder command is repointed to the installation
+the service runs. The App can choose its bundled Agent or a newer CLI
+installation. Squirrel uninstall removes the binding to its installation.
+After removing the macOS App, a leftover command that points to the App
+fails with “No such file”. The commands that change the installation and
+the login-start and restart behavior are in [install-lifecycle.md](install-lifecycle.md).
 
 ## Release assets
 

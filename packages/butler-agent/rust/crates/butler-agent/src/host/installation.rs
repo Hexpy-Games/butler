@@ -31,12 +31,9 @@ impl ResolvedInstallation {
         let executable = executable
             .canonical()
             .map_err(|error| format!("installation_executable_unavailable: {error}"))?;
-        let root = executable
-            .parent()
-            .ok_or_else(|| "installation_root_unavailable".to_owned())?
-            .to_path_buf();
-        let resources = root.join("resources");
-        Self::new(&executable, &root, &resources)
+        let (root, resources) = standalone_layout(&executable)
+            .ok_or_else(|| "installation_root_unavailable".to_owned())?;
+        Self::new(&executable, root, &resources)
     }
 
     pub(crate) fn desktop(
@@ -242,6 +239,29 @@ impl ResolvedInstallation {
     }
 }
 
+fn standalone_layout(executable: &Path) -> Option<(&Path, PathBuf)> {
+    let bin = executable.parent()?;
+    if let Some(payload) = bin.parent()
+        && bin.ends_with("bin")
+        && executable.file_name()? == butler_platform::launcher::AGENT_BINARY
+        && payload.ends_with("bundled-agent")
+        && let Some(resources) = payload.parent()
+        && let Some(parent) = resources.parent()
+        && (resources.ends_with("resources") || resources.ends_with("Contents/Resources"))
+        && let Ok(bytes) = std::fs::read(payload.join("native-agent-manifest.json"))
+        && let Ok(manifest) = serde_json::from_slice::<serde_json::Value>(&bytes)
+        && manifest["schema"] == "butler.native-agent-payload.v1"
+    {
+        let root = if resources.ends_with("Contents/Resources") {
+            parent.parent()?
+        } else {
+            parent
+        };
+        return Some((root, payload.join("resources")));
+    }
+    Some((bin, bin.join("resources")))
+}
+
 /// Unit tests never resolve the owner's own data folder: `cargo test` run from a
 /// shell that exports `BUTLER_DATA=~/.butler` would otherwise read and write real
 /// data. A test uses a temp data root; a `~/.butler` inside the temp dir is fine.
@@ -400,6 +420,30 @@ pub(crate) fn realpath_or_nearest(path: &Path) -> std::io::Result<PathBuf> {
 pub(crate) mod tests {
     use super::ResolvedInstallation;
     use butler_platform::secure_fs::Canonical as _;
+
+    pub(crate) fn standalone_infers_electron_payload_layouts() -> std::io::Result<()> {
+        use super::standalone_layout;
+        use butler_platform::launcher::AGENT_BINARY;
+        use std::fs;
+
+        let root = std::env::temp_dir().join(uuid::Uuid::new_v4().to_string());
+        for (app, layout) in [("app", "resources"), ("Butler.app", "Contents/Resources")] {
+            let app = root.join(app);
+            let payload = app.join(layout).join("bundled-agent");
+            fs::create_dir_all(&payload)?;
+            fs::write(
+                payload.join("native-agent-manifest.json"),
+                r#"{"schema":"butler.native-agent-payload.v1"}"#,
+            )?;
+            let exe = payload.join("bin").join(AGENT_BINARY);
+            let expected = (app.as_path(), payload.join("resources"));
+            assert_eq!(standalone_layout(&exe), Some(expected));
+        }
+        let exe = root.join(AGENT_BINARY);
+        let expected = (root.as_path(), root.join("resources"));
+        assert_eq!(standalone_layout(&exe), Some(expected));
+        fs::remove_dir_all(root)
+    }
 
     pub(crate) fn data_and_workspace_cannot_overlap_the_installation() {
         let executable = butler_platform::process_names::current_exe()

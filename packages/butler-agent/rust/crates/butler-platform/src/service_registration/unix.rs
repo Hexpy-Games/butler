@@ -75,3 +75,39 @@ pub(super) fn read_definition(path: &Path) -> Result<Option<String>, Error> {
         Err(error) => Err(error.into()),
     }
 }
+
+pub(super) const HOME_VARIABLE: &str = "HOME";
+
+pub(super) fn register_path(home: &Path, bin: &Path) -> io::Result<()> {
+    use nix::unistd::{User, getuid};
+    use std::fs;
+    use std::io::Write as _;
+
+    let user =
+        User::from_uid(getuid())?.ok_or_else(|| io::Error::other("Login user unavailable"))?;
+    let profile = home.join(
+        match user.shell.file_name().and_then(std::ffi::OsStr::to_str) {
+            Some("zsh") => ".zshrc",
+            Some("bash") if cfg!(target_os = "macos") => ".bash_profile",
+            Some("bash") => ".bashrc",
+            _ => ".profile",
+        },
+    );
+    match fs::read(&profile) {
+        Ok(bytes) if String::from_utf8_lossy(&bytes).contains(".butler/bin") => return Ok(()),
+        Ok(_) => {}
+        Err(error) if error.kind() == io::ErrorKind::NotFound => {}
+        Err(error) => return Err(error),
+    }
+    let mut file = fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(profile)?;
+    let bin = bin
+        .to_string_lossy()
+        .replace('\\', "\\\\")
+        .replace('"', "\\\"")
+        .replace('$', "\\$")
+        .replace('`', "\\`");
+    write!(file, "\n# Butler\nexport PATH=\"{bin}:$PATH\"\n")
+}

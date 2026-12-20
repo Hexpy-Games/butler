@@ -216,6 +216,12 @@ try {
     Check 'app_agent_gateway_start' $healthy "gateway port=$port; authenticated health=$healthy"
     $ok = $false
     try {
+        $status = & butler.exe status --data "$Data" --json | ConvertFrom-Json
+        $ok = $LASTEXITCODE -eq 0 -and $status.data.services.items[0].status -eq 'online'
+    } catch { Write-Host "check error: $($_.Exception.Message)" }
+    Check 'app_execution_alias_status' $ok 'butler status reports the running Store Agent online'
+    $ok = $false
+    try {
         $sessions = (Invoke-Gateway $port '/sessions').data.sessions
         $ok = $previewTitle -in @($sessions | ForEach-Object { $_.title })
     } catch { Write-Host "check error: $($_.Exception.Message)" }

@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, rmSync } from "node:fs";
+import { existsSync, lstatSync, mkdirSync, readFileSync, rmSync } from "node:fs";
 import { basename, win32 } from "node:path";
 import { windowsPowerShellEnvironment } from "./windows-powershell-environment.mjs";
 
@@ -127,6 +127,24 @@ export function executeWindowsSquirrelLaunch(plan, {
     });
     if (unregisterProtocol(plan.protocol, plan.stubLauncher, []) === false) {
       throw windowsSquirrelError("windows_squirrel_protocol_unregister_failed");
+    }
+    if (process.env.USERPROFILE) {
+      const launcher = win32.join(process.env.USERPROFILE, ".butler", "bin", "butler.exe");
+      const marker = `${launcher}.target`;
+      try {
+        if (lstatSync(marker).isFile()) {
+          const target = readFileSync(marker, "utf8");
+          const relative = win32.relative(plan.shortcutWorkingDirectory, target);
+          if (win32.isAbsolute(target) && !/[\r\n]/u.test(target) &&
+              relative && relative !== ".." && !relative.startsWith("..\\") &&
+              !win32.isAbsolute(relative)) {
+            rmSync(launcher, { force: true });
+            rmSync(marker);
+          }
+        }
+      } catch {
+        // A running CLI can keep the executable in use.
+      }
     }
     if (profileOwnsDataRoot === true) {
       // A refused data root yields no cleanup paths: nothing was removed.

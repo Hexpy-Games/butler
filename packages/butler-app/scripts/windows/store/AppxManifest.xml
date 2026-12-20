@@ -30,6 +30,11 @@
         <uap:DefaultTile Wide310x150Logo="Assets\Wide310x150Logo.png" />
       </uap:VisualElements>
       <Extensions>
+        <uap5:Extension Category="windows.appExecutionAlias" Executable="resources\bundled-agent\bin\butler-agent.exe" EntryPoint="Windows.FullTrustApplication">
+          <uap5:AppExecutionAlias>
+            <uap5:ExecutionAlias Alias="butler.exe" />
+          </uap5:AppExecutionAlias>
+        </uap5:Extension>
         <uap5:Extension Category="windows.startupTask" Executable="Butler.exe" EntryPoint="Windows.FullTrustApplication">
           <uap5:StartupTask TaskId="ButlerStartup" Enabled="false" DisplayName="Butler Agent" />
         </uap5:Extension>
