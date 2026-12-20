@@ -94,6 +94,7 @@ the shell profile on macOS or the user PATH on Windows Squirrel. On Windows
 the command is `butler.exe`, a hardlink bound to its target by
 `butler.exe.target`. The Microsoft Store package provides `butler.exe` as an
 App Execution Alias.
+On Windows, a non-default profile’s hardlinked launcher uses the default data folder unless `BUTLER_DATA` is set. This launcher is omitted from PATH.
 
 At service start the data-folder command is repointed to the installation
 the service runs. The App can choose its bundled Agent or a newer CLI

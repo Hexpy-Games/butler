@@ -21,10 +21,10 @@ impl Drop for TemporaryRoot {
     }
 }
 
-/// Resolve App and standalone layouts and keep installations immutable. Data and workspace
+/// Security boundary: the installation stays immutable. Data and workspace
 /// cannot overlap it, and service state and log files symlinked into it are
 /// rejected before any write.
-// test-category: pure-logic
+// test-category: security
 #[test]
 fn installation_rejects_overlap_and_symlinked_writes() {
     crate::host::installation::tests::data_and_workspace_cannot_overlap_the_installation();

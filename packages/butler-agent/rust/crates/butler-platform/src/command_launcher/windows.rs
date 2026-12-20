@@ -76,14 +76,9 @@ pub fn data_ownership(path: &Path) -> io::Result<Option<Ownership>> {
     super::ownership(&path.with_file_name(FILE_NAME))
 }
 
-/// Whether the binding already names the selected target. Cleans up old launchers.
+/// Whether the binding already names the selected target.
 pub fn data_is_current(path: &Path, target: &Target<'_>) -> bool {
-    if !path.is_file() || binding_target(path).as_deref() != Some(target.program) {
-        return false;
-    }
-    let _ = fs::remove_file(path.with_extension("exe.old"));
-    let _ = super::remove_if_ours(&path.with_file_name(FILE_NAME));
-    true
+    path.is_file() && binding_target(path).as_deref() == Some(target.program)
 }
 
 /// Publishes a new hardlink and binding after ownership has been checked.
@@ -92,13 +87,23 @@ pub fn write_data(path: &Path, target: &Target<'_>, _owned: Option<Ownership>) -
         fs::create_dir_all(parent)?;
     }
     let marker = path.with_extension("exe.target");
-    let old = path.with_extension("exe.old");
+    let mut old = path.with_extension("exe.old");
     let replacing = path.is_file();
     if replacing {
         match fs::remove_file(&old) {
             Ok(()) => {}
             Err(error) if error.kind() == io::ErrorKind::NotFound => {}
-            Err(error) => return Err(error),
+            Err(_) => {
+                let pid = std::process::id();
+                for n in 0_u64.. {
+                    old = path.with_extension(format!("exe.old-{pid}-{n}"));
+                    match fs::symlink_metadata(&old) {
+                        Ok(_) => {}
+                        Err(error) if error.kind() == io::ErrorKind::NotFound => break,
+                        Err(error) => return Err(error),
+                    }
+                }
+            }
         }
         fs::rename(path, &old)?;
     }
@@ -116,8 +121,18 @@ pub fn write_data(path: &Path, target: &Target<'_>, _owned: Option<Ownership>) -
         // A cross-volume hardlink also stops here. The caller logs the OS error.
         return Err(error);
     }
-    if replacing {
-        let _ = fs::remove_file(old);
+    if let Some(parent) = path.parent()
+        && let Ok(entries) = fs::read_dir(parent)
+    {
+        for entry in entries.flatten() {
+            if entry
+                .file_name()
+                .to_string_lossy()
+                .starts_with("butler.exe.old")
+            {
+                let _ = fs::remove_file(entry.path());
+            }
+        }
     }
     super::remove_if_ours(&path.with_file_name(FILE_NAME))?;
     Ok(())

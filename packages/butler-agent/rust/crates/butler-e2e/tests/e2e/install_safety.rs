@@ -169,8 +169,10 @@ async fn ins_17_windows_app_launcher_follows_version() -> Result<(), HarnessErro
     let marker = launcher.with_extension("exe.target");
     for version in ["app-1", "app-2"] {
         launch.install = sandbox.root.join(version);
-        (launch.binary, launch.resources) =
-            app_payload(&sandbox, &launch.install.join("resources/bundled-agent"))?;
+        (launch.binary, launch.resources) = app_payload(
+            &sandbox,
+            &launch.install.join("resources").join("bundled-agent"),
+        )?;
         let (mut agent, _) = Agent::start(launch.clone()).await?;
         assert!(launcher.is_file());
         assert_eq!(

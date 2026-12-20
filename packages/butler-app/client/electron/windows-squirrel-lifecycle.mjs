@@ -1,4 +1,4 @@
-import { existsSync, lstatSync, mkdirSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, rmSync } from "node:fs";
 import { basename, win32 } from "node:path";
 import { windowsPowerShellEnvironment } from "./windows-powershell-environment.mjs";
 
@@ -97,6 +97,39 @@ export function removeWindowsOperationalState({
   return removed;
 }
 
+function removeAppCommandBinding(squirrelRoot, env = process.env, fs = {
+  lstatSync, readFileSync, readdirSync, rmSync,
+}) {
+  if (!env.USERPROFILE) return;
+  const bin = win32.join(env.USERPROFILE, ".butler", "bin");
+  const launcher = win32.join(bin, "butler.exe");
+  const marker = `${launcher}.target`;
+  try {
+    if (!fs.lstatSync(marker).isFile()) return;
+    const target = fs.readFileSync(marker, "utf8");
+    const relative = win32.relative(squirrelRoot, target);
+    if (!win32.isAbsolute(target) || /[\r\n]/u.test(target) ||
+        !relative || relative === ".." || relative.startsWith("..\\") ||
+        win32.isAbsolute(relative)) return;
+    try {
+      fs.rmSync(launcher, { force: true });
+      fs.rmSync(marker);
+    } catch {
+      // A running CLI can keep the executable in use.
+    }
+    for (const name of fs.readdirSync(bin)) {
+      if (!name.startsWith("butler.exe.old")) continue;
+      try {
+        fs.rmSync(win32.join(bin, name), { force: true });
+      } catch {
+        // An older CLI can still be running.
+      }
+    }
+  } catch {
+    // The binding may already be gone.
+  }
+}
+
 export function executeWindowsSquirrelLaunch(plan, {
   shellRegistrationDisabled,
   squirrelInstallPresent,
@@ -106,6 +139,7 @@ export function executeWindowsSquirrelLaunch(plan, {
   registerProtocol = () => true,
   unregisterProtocol = () => true,
   cleanupOperationalState = () => [],
+  removeAppCommandBinding: removeBinding = removeAppCommandBinding,
 } = {}) {
   if (!plan?.handled) return { handled: false, event: null };
   if (shellRegistrationDisabled !== false || squirrelInstallPresent !== true) {
@@ -128,24 +162,7 @@ export function executeWindowsSquirrelLaunch(plan, {
     if (unregisterProtocol(plan.protocol, plan.stubLauncher, []) === false) {
       throw windowsSquirrelError("windows_squirrel_protocol_unregister_failed");
     }
-    if (process.env.USERPROFILE) {
-      const launcher = win32.join(process.env.USERPROFILE, ".butler", "bin", "butler.exe");
-      const marker = `${launcher}.target`;
-      try {
-        if (lstatSync(marker).isFile()) {
-          const target = readFileSync(marker, "utf8");
-          const relative = win32.relative(plan.shortcutWorkingDirectory, target);
-          if (win32.isAbsolute(target) && !/[\r\n]/u.test(target) &&
-              relative && relative !== ".." && !relative.startsWith("..\\") &&
-              !win32.isAbsolute(relative)) {
-            rmSync(launcher, { force: true });
-            rmSync(marker);
-          }
-        }
-      } catch {
-        // A running CLI can keep the executable in use.
-      }
-    }
+    removeBinding(plan.shortcutWorkingDirectory);
     if (profileOwnsDataRoot === true) {
       // A refused data root yields no cleanup paths: nothing was removed.
       const removed = cleanupOperationalState();
