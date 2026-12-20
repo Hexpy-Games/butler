@@ -26,7 +26,14 @@ pub(crate) fn run(command: &mut std::process::Command) -> Result<CliOutput, Harn
 
 /// A sandbox whose Agent home is `root/agent-home`.
 pub(crate) fn sandbox(id: &str) -> Result<(Sandbox, Launch), HarnessError> {
-    let sandbox = Sandbox::new(id)?;
+    launch(Sandbox::new(id)?)
+}
+
+pub(crate) fn mutates_installation(id: &str) -> Result<(Sandbox, Launch), HarnessError> {
+    launch(Sandbox::mutates_installation(id)?)
+}
+
+fn launch(sandbox: Sandbox) -> Result<(Sandbox, Launch), HarnessError> {
     let mut launch = Launch::new(&sandbox)?;
     launch.set_env(
         "BUTLER_AGENT_HOME",

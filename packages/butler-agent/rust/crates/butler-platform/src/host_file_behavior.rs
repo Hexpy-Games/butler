@@ -14,6 +14,9 @@ pub const REPLACE_REPORTED_AS_REMOVE: bool = cfg!(windows);
 #[doc(hidden)]
 pub const DIRECTORY_TIMESTAMP_ECHO: bool = cfg!(windows);
 
+/// macOS scans every newly written executable on its first run.
+pub const FIRST_EXEC_SCANS_NEW_FILES: bool = cfg!(target_os = "macos");
+
 /// Whether `error` is Windows `ERROR_LOCK_VIOLATION`: a read refused because
 /// another process (a live SQLite database, for its WAL index) holds a
 /// byte-range lock that Windows enforces against readers.

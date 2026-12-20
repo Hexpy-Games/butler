@@ -13,6 +13,10 @@ fn immutable_installation_rejects_writes() -> Result<(), HarnessError> {
     butler_e2e::gate!();
     let mut sandbox = Sandbox::new("INSTALL-IMMUTABLE")?;
     let mut other = Sandbox::new("INSTALL-SHARED-SNAPSHOT")?;
+    if butler_platform::host_file_behavior::FIRST_EXEC_SCANS_NEW_FILES {
+        assert_eq!(sandbox.binary, other.binary);
+        assert!(fs::File::create_new(sandbox.install.join("new-file")).is_err());
+    }
     if butler_platform::command_sandbox::FixtureInstallation::HARD_LINKS {
         assert!(!butler_platform::secure_fs::same_file(
             &agent_binary()?,

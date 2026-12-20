@@ -292,7 +292,7 @@ fn verify(
 }
 
 async fn run(access: Access) -> Result<(), HarnessError> {
-    let mut setup = Setup::new("ABSOLUTE-FILE-TOOLS")?;
+    let mut setup = Setup::mutates_installation("ABSOLUTE-FILE-TOOLS")?;
     setup.sandbox.data = setup.sandbox.home.join(".butler");
     for directory in [
         ".butler",

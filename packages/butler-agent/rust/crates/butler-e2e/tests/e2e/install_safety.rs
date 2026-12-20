@@ -20,7 +20,7 @@ use butler_e2e::e2e::install_fixture::{
     write_update_manifest,
 };
 use butler_platform::instance::InstanceLock;
-use install_support::{error_code, run, sandbox};
+use install_support::{error_code, mutates_installation, run, sandbox};
 use tar::EntryType;
 
 /// INS-03 — `butler version` reads the manifest of an App-bundled Agent in
@@ -310,7 +310,7 @@ fn ins_05_a_busy_agent_home_is_not_modified() -> Result<(), HarnessError> {
 #[test]
 fn ins_06_update_selects_only_this_platform() -> Result<(), HarnessError> {
     butler_e2e::gate!();
-    let (mut sandbox, mut launch) = sandbox("INS-06")?;
+    let (mut sandbox, mut launch) = mutates_installation("INS-06")?;
     fs::write(
         sandbox.install.join("native-agent-manifest.json"),
         serde_json::json!({

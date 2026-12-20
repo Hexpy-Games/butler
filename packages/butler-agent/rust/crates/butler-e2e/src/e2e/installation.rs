@@ -1,6 +1,8 @@
-//! Per-scenario immutable links, or independent writable installation files.
+//! Shared or per-scenario installations for the harness.
 use std::{fs, io, path::Path};
 pub mod snapshot;
+
+pub(crate) const SHARED: bool = butler_platform::host_file_behavior::FIRST_EXEC_SCANS_NEW_FILES;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum Access {
