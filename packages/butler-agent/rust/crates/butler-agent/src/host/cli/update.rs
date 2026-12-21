@@ -79,6 +79,11 @@ pub(crate) async fn run(installation: ResolvedInstallation, args: Vec<OsString>)
         Err(error) => return failure(json_requested, "invalid_arguments", error.message(), 2),
     };
     match options.positionals.as_slice() {
+        [verb] if verb == "install" && installation.store_build() => store_guidance(
+            "butler install",
+            options.json,
+            "Microsoft Store 버전은 Store에서 설치하세요. / Install the Microsoft Store version from the Store.",
+        ),
         [verb] if verb == "install" => install_cmd::run(installation, &options).await,
         [verb] if verb == "rollback" => rollback_cmd::run(installation, &options).await,
         [verb] if verb == "uninstall" => uninstall_cmd::run(installation, &options).await,
@@ -95,6 +100,13 @@ pub(crate) async fn run(installation: ResolvedInstallation, args: Vec<OsString>)
 async fn update(installation: ResolvedInstallation, options: Options) -> ExitCode {
     let component = options.component.as_deref().unwrap_or("agent");
     if matches!(component, "agent" | "service" | "butler-agent") {
+        if installation.store_build() {
+            return store_guidance(
+                "butler update",
+                options.json,
+                "Microsoft Store 버전은 Store가 업데이트합니다. 지금 받으려면 Store의 라이브러리를 여세요. / The Store keeps the Microsoft Store version up to date. To update now, open Library in the Store.",
+            );
+        }
         return Box::pin(agent::run(installation, &options)).await;
     }
     if !matches!(component, "app" | "butler-app" | "app-server") {
@@ -106,6 +118,18 @@ async fn update(installation: ResolvedInstallation, options: Options) -> ExitCod
         );
     }
     Box::pin(app_update(installation, options)).await
+}
+
+fn store_guidance(command: &'static str, json: bool, message: &str) -> ExitCode {
+    report::Output {
+        command,
+        json,
+        quiet: false,
+    }
+    .ok(
+        &json!({"message": message, "managedBy": "microsoft-store"}),
+        message,
+    )
 }
 
 /// The App update check and dry run.
