@@ -181,3 +181,35 @@ async fn store_build_checks_the_store_not_the_manifest() -> Result<(), HarnessEr
     let _ = task.await;
     Ok(())
 }
+
+#[tokio::test]
+async fn store_build_install_and_agent_update_print_guidance() -> Result<(), HarnessError> {
+    butler_e2e::gate!();
+    let setup = Setup::new("UPDATE-STORE-CLI")?;
+    let agent_home = setup.sandbox.root.join("agent-home");
+    let archive = setup.sandbox.root.join("agent.tar.gz");
+    let s = setup
+        .env("BUTLER_APP_STORE_BUILD", "1")
+        .env("BUTLER_AGENT_HOME", agent_home.to_string_lossy())
+        .env("BUTLER_UPDATE_MANIFEST", "http://127.0.0.1:0/manifest")
+        .start()
+        .await?;
+
+    let install = s
+        .agent
+        .cli_async(&["install", "--from", &archive.to_string_lossy()])
+        .await?;
+    assert_eq!(install.code, Some(0), "{}", install.stderr);
+    assert!(install.stdout.contains(
+        "Microsoft Store 버전은 Store에서 설치하세요. / Install the Microsoft Store version from the Store."
+    ));
+    assert!(!agent_home.exists());
+
+    let update = s.agent.cli_async(&["update", "--apply", "--yes"]).await?;
+    assert_eq!(update.code, Some(0), "{}", update.stderr);
+    assert!(update.stdout.contains(
+        "Microsoft Store 버전은 Store가 업데이트합니다. 지금 받으려면 Store의 라이브러리를 여세요. / The Store keeps the Microsoft Store version up to date. To update now, open Library in the Store."
+    ));
+    assert!(!agent_home.exists());
+    s.finish().await
+}
