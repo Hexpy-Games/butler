@@ -44,7 +44,12 @@ jobs:
         run: python3 "$GITHUB_WORKSPACE/.github/scripts/isolated.py" cargo clippy -p butler-agent --bin butler-agent -p butler-platform --bin butler-sandbox --features butler-platform/test-support,butler-agent/e2e-fixtures --locked --keep-going -- -D warnings
       - name: Clippy all targets
         if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
-        run: python3 "$GITHUB_WORKSPACE/.github/scripts/isolated.py" cargo clippy --workspace --all-targets --locked --keep-going -- -D warnings
+        run: python3 "$GITHUB_WORKSPACE/.github/scripts/isolated.py" cargo clippy --workspace --exclude butler-source-check --all-targets --locked --keep-going -- -D warnings
+      # butler-source-check enables proc-macro2 span-locations. Selected with the
+      # workspace it changes every crate's feature set, so it is linted on its own.
+      - name: Clippy the source rules tool
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+        run: python3 "$GITHUB_WORKSPACE/.github/scripts/isolated.py" cargo clippy -p butler-source-check --all-targets --locked --keep-going -- -D warnings
       - name: Check Windows agent crate selection against the Cargo graph
         if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
         run: python3 "$GITHUB_WORKSPACE/.github/scripts/isolated.py" python3 "$GITHUB_WORKSPACE/.github/scripts/ci_runtime_crates.py" --check

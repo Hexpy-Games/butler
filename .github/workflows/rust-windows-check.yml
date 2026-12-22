@@ -31,8 +31,13 @@ jobs:
           linker="${VCToolsInstallDir}bin\\HostX64\\x64\\link.exe"
           test -f "$linker" || { echo "MSVC link.exe not found at $linker" >&2; exit 1; }
           export CARGO_TARGET_X86_64_PC_WINDOWS_MSVC_LINKER="$linker"
-          python3 "$GITHUB_WORKSPACE/.github/scripts/isolated.py" cargo clippy --workspace --all-targets --locked --keep-going --target x86_64-pc-windows-msvc \
-            --message-format short -- -D warnings 2>&1 | tee "$RUNNER_TEMP/windows-check.log"
+          status=0
+          python3 "$GITHUB_WORKSPACE/.github/scripts/isolated.py" cargo clippy --workspace --exclude butler-source-check --all-targets --locked --keep-going --target x86_64-pc-windows-msvc \
+            --message-format short -- -D warnings 2>&1 | tee "$RUNNER_TEMP/windows-check.log" || status=1
+          # butler-source-check enables proc-macro2 span-locations; linted on its own so the workspace keeps one feature set.
+          python3 "$GITHUB_WORKSPACE/.github/scripts/isolated.py" cargo clippy -p butler-source-check --all-targets --locked --keep-going --target x86_64-pc-windows-msvc \
+            --message-format short -- -D warnings 2>&1 | tee -a "$RUNNER_TEMP/windows-check.log" || status=1
+          exit "$status"
       - name: Summarize
         if: always()
         env:
