@@ -185,11 +185,12 @@ fn stored_profile(
     Value::Object(output)
 }
 
-/// A picked backup model in canonical form; unknown or unsupported means "follow the Butler model".
+/// A picked backup model in canonical form, kept on the same rule as the chat's backup models;
+/// anything else means "follow the Butler model".
 fn fallback_model(entry: &Map<String, Value>, facts: &AppSettingsFacts) -> Option<String> {
     let requested = entry.get("fallback_model").and_then(Value::as_str)?;
-    model::find_unique(trim_js_whitespace(requested), &facts.known_models)
-        .filter(|value| value.runtime_supported)
+    model::find_unique(trim_js_whitespace(requested), &facts.registered_models)
+        .filter(|value| value.runtime_supported && value.registered && value.enabled)
         .map(|value| value.model_ref.clone())
 }
 

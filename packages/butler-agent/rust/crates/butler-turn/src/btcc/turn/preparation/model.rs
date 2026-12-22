@@ -7,7 +7,8 @@ use crate::btcc::BtccCode;
 use crate::btcc::identity::digest;
 use crate::btcc::{
     AdmittedModelSelection, BtccError, CommandModelSelection, ModelFallback, ReasoningEffort,
-    RouteCandidate, RouteIdentity, RouteState, VerifiedExecutionControls, stored_binding_access_mode,
+    RouteCandidate, RouteIdentity, RouteState, VerifiedExecutionControls,
+    stored_binding_access_mode,
 };
 use crate::workspace::StoredSessionBinding;
 use butler_core::json::stringify;

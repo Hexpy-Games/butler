@@ -335,6 +335,7 @@ impl SubsessionPacket {
             worker_profile: None,
             model_ref: "provider/model".into(),
             reasoning_effort: "medium".into(),
+            fallback_model_refs: Vec::new(),
             schedule_run: None,
         }
     }

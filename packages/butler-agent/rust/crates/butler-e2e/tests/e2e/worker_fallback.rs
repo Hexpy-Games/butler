@@ -70,11 +70,16 @@ async fn wf_01_dead_worker_model_falls_back_to_butler_model() -> Result<(), Harn
     let (url, dead, dead_server) = dead_endpoint().await?;
     let (s, script, server) = setup("WF-01", 1).await?;
     register(&s).await?;
-    let reply = s.gw.post("/model-catalog/local-models", json!({
-        "provider_id": "local", "api_type": "openai_compatible", "platform": "custom",
-        "server_url": url, "model_id": "dead-a", "display_name": "dead-a",
-        "context_window_tokens": 131_072, "source": "manual"
-    })).await?;
+    let reply =
+        s.gw.post(
+            "/model-catalog/local-models",
+            json!({
+                "provider_id": "local", "api_type": "openai_compatible", "platform": "custom",
+                "server_url": url, "model_id": "dead-a", "display_name": "dead-a",
+                "context_window_tokens": 131_072, "source": "manual"
+            }),
+        )
+        .await?;
     assert_eq!(reply.status, 201, "{}", reply.text);
     let dead_a = reply.data()["model"]["model_ref"].as_str().unwrap();
     let mut profiles = s.gw.settings().await?["worker_profiles"].clone();
@@ -87,7 +92,8 @@ async fn wf_01_dead_worker_model_falls_back_to_butler_model() -> Result<(), Harn
     assert_eq!(profile["model"], dead_a);
     assert!(profile.get("fallback_model").is_none());
 
-    s.patch_settings(json!({"model": FEATURE}), "Butler model").await?;
+    s.patch_settings(json!({"model": FEATURE}), "Butler model")
+        .await?;
     let settings = s.gw.settings().await?;
     let profile = &settings["worker_profiles"][0];
     assert_eq!(profile["model"], dead_a);
@@ -103,12 +109,20 @@ async fn wf_01_dead_worker_model_falls_back_to_butler_model() -> Result<(), Harn
     closed(&s, worker).await?;
     {
         let requests = script.requests.lock().unwrap();
-        let worker_requests: Vec<_> = requests.iter().filter(|(role, _)| role == "worker").collect();
-        assert!(!worker_requests.is_empty());
-        assert!(worker_requests.iter().all(|(_, body)| body["model"] == "gpt-6-luna"));
+        let worker_requests: Vec<_> = requests
+            .iter()
+            .filter(|(role, _)| role == "worker")
+            .collect();
+        assert_ne!(worker_requests.len(), 0);
+        assert!(
+            worker_requests
+                .iter()
+                .all(|(_, body)| body["model"] == "gpt-6-luna")
+        );
     }
     let db = rusqlite::Connection::open(s.sandbox.data.join("agent-runtime/btcc.sqlite"))?;
-    let events: Vec<(String, String)> = db.prepare(ROUTE_EVENTS)?
+    let events: Vec<(String, String)> = db
+        .prepare(ROUTE_EVENTS)?
         .query_map([worker], |row| Ok((row.get(0)?, row.get(1)?)))?
         .collect::<Result<_, _>>()?;
     eprintln!(
@@ -132,13 +146,23 @@ async fn wf_02_all_worker_models_fail_user_keeps_working() -> Result<(), Harness
     register(&s).await?;
     let mut refs = Vec::new();
     for id in ["dead-a", "dead-c"] {
-        let reply = s.gw.post("/model-catalog/local-models", json!({
-            "provider_id": "local", "api_type": "openai_compatible", "platform": "custom",
-            "server_url": url, "model_id": id, "display_name": id,
-            "context_window_tokens": 131_072, "source": "manual"
-        })).await?;
+        let reply =
+            s.gw.post(
+                "/model-catalog/local-models",
+                json!({
+                    "provider_id": "local", "api_type": "openai_compatible", "platform": "custom",
+                    "server_url": url, "model_id": id, "display_name": id,
+                    "context_window_tokens": 131_072, "source": "manual"
+                }),
+            )
+            .await?;
         assert_eq!(reply.status, 201, "{}", reply.text);
-        refs.push(reply.data()["model"]["model_ref"].as_str().unwrap().to_owned());
+        refs.push(
+            reply.data()["model"]["model_ref"]
+                .as_str()
+                .unwrap()
+                .to_owned(),
+        );
     }
     let (dead_a, dead_c) = (refs[0].as_str(), refs[1].as_str());
     let mut profiles = s.gw.settings().await?["worker_profiles"].clone();
@@ -146,17 +170,32 @@ async fn wf_02_all_worker_models_fail_user_keeps_working() -> Result<(), Harness
     profiles[0]["fallback_model"] = json!(dead_c);
     s.patch_settings(json!({"worker_profiles": profiles}), "worker profile")
         .await?;
-    assert_eq!(s.gw.settings().await?["worker_profiles"][0]["fallback_model"], dead_c);
+    assert_eq!(
+        s.gw.settings().await?["worker_profiles"][0]["fallback_model"],
+        dead_c
+    );
 
     dead.hold_next.store(true, Ordering::SeqCst);
     s.gw.say("general", "Verify batch red").await?;
     tokio::time::timeout(Duration::from_secs(30), dead.holding.notified())
-        .await.expect("Worker's first attempt did not reach the endpoint");
-    assert_eq!(s.turn("general", "Reply with one word.").await?.1["state"], "delivered");
+        .await
+        .expect("Worker's first attempt did not reach the endpoint");
+    assert_eq!(
+        s.turn("general", "Reply with one word.").await?.1["state"],
+        "delivered"
+    );
     let chat = s.gw.post("/sessions", json!({"kind":"chat"})).await?;
     let chat = chat.data()["session"]["id"].as_str().unwrap();
-    assert_eq!(s.turn(chat, "Reply with one word.").await?.1["state"], "delivered");
-    assert_eq!(s.gw.post(&format!("/sessions/{chat}/archive"), json!({})).await?.status, 200);
+    assert_eq!(
+        s.turn(chat, "Reply with one word.").await?.1["state"],
+        "delivered"
+    );
+    assert_eq!(
+        s.gw.post(&format!("/sessions/{chat}/archive"), json!({}))
+            .await?
+            .status,
+        200
+    );
     dead.release.add_permits(1);
 
     let (steward, rows) = workers(&s, "general", 1).await?;
@@ -169,7 +208,8 @@ async fn wf_02_all_worker_models_fail_user_keeps_working() -> Result<(), Harness
             tokio::time::sleep(Duration::from_millis(20)).await;
         }
     }
-    let events: Vec<(String, String)> = db.prepare(ROUTE_EVENTS)?
+    let events: Vec<(String, String)> = db
+        .prepare(ROUTE_EVENTS)?
         .query_map([worker], |row| Ok((row.get(0)?, row.get(1)?)))?
         .collect::<Result<_, _>>()?;
     let mut expected = vec![("model.attempt.failed".into(), dead_a.to_owned()); 3];
@@ -177,25 +217,53 @@ async fn wf_02_all_worker_models_fail_user_keeps_working() -> Result<(), Harness
     expected.extend(vec![("model.attempt.failed".into(), dead_c.to_owned()); 3]);
     assert_eq!(events, expected);
     let feedback = format!("failed models: {dead_a}, {dead_c}");
-    assert!(script.requests.lock().unwrap().iter().any(|(role, body)| {
-        role == "steward" && body.to_string().contains(&feedback)
-    }));
+    assert!(
+        script
+            .requests
+            .lock()
+            .unwrap()
+            .iter()
+            .any(|(role, body)| { role == "steward" && body.to_string().contains(&feedback) })
+    );
 
+    // Logs are recorded while developer mode is off; reading them needs it on.
+    s.gw.patch("/settings", json!({"diagnostics_enabled": true}))
+        .await?;
     let deadline = Instant::now() + Duration::from_secs(20);
     loop {
-        let logs = s.gw.get("/logs?q=Model%20attempt%20failed&limit=1000").await?;
+        let logs =
+            s.gw.get("/logs?q=Model%20attempt%20failed&limit=1000")
+                .await?;
         let rows = logs.data()["rows"].as_array().unwrap();
-        if [dead_a, dead_c].iter().all(|model| rows.iter().any(|row| {
-            row["attrs"]["model"] == *model && row["attrs"]["failure"] == "provider_network_error"
-        })) {
+        if [dead_a, dead_c].iter().all(|model| {
+            rows.iter().any(|row| {
+                row["attrs"]["model"] == *model
+                    && row["attrs"]["failure"] == "provider_network_error"
+            })
+        }) {
             break;
         }
-        assert!(Instant::now() < deadline, "Missing model failure logs: {}", logs.text);
+        assert!(
+            Instant::now() < deadline,
+            "Missing model failure logs: {}",
+            logs.text
+        );
         tokio::time::sleep(Duration::from_millis(20)).await;
     }
-    assert!(s.gw.messages("general").await?.iter().any(|message| {
-        message["initiated"]["kind"] == "work_result" && message["status"] == "delivered"
-    }));
+    let deadline = Instant::now() + Duration::from_secs(30);
+    loop {
+        let messages = s.gw.messages("general").await?;
+        if messages.iter().any(|message| {
+            message["initiated"]["kind"] == "work_result" && message["status"] == "delivered"
+        }) {
+            break;
+        }
+        assert!(
+            Instant::now() < deadline,
+            "No delivered work result: {messages:?}"
+        );
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
     s.finish().await?;
     server.abort();
     dead_server.abort();
