@@ -3,11 +3,13 @@ import hashlib
 import json
 import os
 from pathlib import Path
-import shutil
 import tempfile
 import urllib.error
 import urllib.request
 import zipfile
+
+
+MAX_BINDING_BYTES = 1024 * 1024
 
 
 class NoRedirect(urllib.request.HTTPRedirectHandler):
@@ -31,7 +33,12 @@ def api_download(endpoint, path):
         if response.getcode() != 302 or not location.startswith('https://'):
             raise ValueError('Invalid GitHub artifact download redirect')
     with urllib.request.urlopen(location, timeout=60) as source, path.open('wb') as output:
-        shutil.copyfileobj(source, output)
+        remaining = MAX_BINDING_BYTES
+        while chunk := source.read(min(64 * 1024, remaining + 1)):
+            remaining -= len(chunk)
+            if remaining < 0:
+                raise ValueError('Cargo snapshot binding download exceeds 1 MiB')
+            output.write(chunk)
 
 
 def check(metadata, name, list_artifacts):
@@ -51,9 +58,9 @@ def check(metadata, name, list_artifacts):
             if digest != artifact['digest']:
                 raise ValueError('Cargo snapshot binding digest mismatch')
             with zipfile.ZipFile(path) as archive:
-                if archive.namelist() != ['metadata.json'] or json.loads(archive.read('metadata.json')) != metadata:
+                if (archive.namelist() != ['metadata.json']
+                        or archive.getinfo('metadata.json').file_size > MAX_BINDING_BYTES
+                        or json.loads(archive.read('metadata.json')) != metadata):
                     raise ValueError('Cargo snapshot binding metadata mismatch')
-    except ValueError:
-        raise
     except Exception as error:
         raise ValueError('Could not verify Cargo snapshot binding') from error

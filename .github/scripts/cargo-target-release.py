@@ -152,8 +152,9 @@ def checked_generation(manifest, directory, expected, compatible):
     trusted(metadata)
     try:
         ci_snapshot_binding.check(metadata, binding_name(metadata), api)
-    except Exception:
-        raise UnsuccessfulProducer('Cargo snapshot is not bound to its producer run') from None
+    except Exception as error:
+        raise UnsuccessfulProducer(
+            f'Cargo snapshot is not bound to its producer run ({type(error).__name__}: {error})') from None
     return generation, compatible
 
 
@@ -451,13 +452,13 @@ def publish(directory, run_id):
     ci_oci.checked('tag', reference, tag, anonymous=False)
     ci_oci.checked('tag', reference, tag_name(metadata['identity']), anonymous=False)
     if os.environ.get('BUTLER_OCI_LAYOUT') != '1':
-        prune(tag, prefix)
         binding = Path(os.environ['RUNNER_TEMP']) / 'cargo-snapshot-binding' / 'metadata.json'
         binding.parent.mkdir(parents=True, exist_ok=True)
         binding.write_text(json.dumps(metadata, sort_keys=True))
         if output := os.environ.get('GITHUB_OUTPUT'):
             with open(output, 'a') as stream:
                 stream.write(f'binding={binding_name(metadata)}\n')
+        prune(tag, prefix)
 
 
 def publish_lane(platform, mode, kind):
