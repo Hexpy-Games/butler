@@ -21,7 +21,6 @@ use crate::setup_local_models_support::{
 use std::time::{Duration, Instant};
 
 use butler_e2e::e2e::HarnessError;
-use butler_e2e::e2e::agent::free_port;
 use butler_e2e::e2e::events::{LiveEvents, event_turn_id};
 use butler_e2e::e2e::fake_servers::{ChatBehavior, FakeServer, LOCAL_MODEL};
 use butler_e2e::e2e::gateway::turn_state;
@@ -69,12 +68,10 @@ async fn setup_03_local_model_servers_are_detected() -> Result<(), HarnessError>
     // LM Studio's shape, when it answers.
     let lm_studio = FakeServer::local_models(ChatBehavior::default()).await?;
     s.finish().await?;
-    let s = Setup::new("SETUP-03-LMSTUDIO")?
-        .fixture(Fixture::Empty)
-        .env(
-            "BUTLER_OLLAMA_BASE_URL",
-            format!("http://127.0.0.1:{}", free_port()?),
-        )
+    let mut setup = Setup::new("SETUP-03-LMSTUDIO")?.fixture(Fixture::Empty);
+    let port = setup.reserve_port()?;
+    let s = setup
+        .env("BUTLER_OLLAMA_BASE_URL", format!("http://127.0.0.1:{port}"))
         .env("BUTLER_LM_STUDIO_BASE_URL", lm_studio.base_url.clone())
         .start()
         .await?;

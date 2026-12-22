@@ -1,21 +1,45 @@
-//! Gateway port pairs held across startup, shutdown and restart.
+//! Loopback ports the harness hands out. A lease is a bound socket, so it holds on the whole host whatever temp directory a run uses, and ends with the process.
 use crate::e2e::{HarnessError, harness_error};
-use butler_platform::instance::{InstanceLock, LockError};
-use std::sync::atomic::{AtomicU32, Ordering};
+use std::sync::atomic::{AtomicU32, Ordering::Relaxed};
 
-const FIRST: u32 = 20_000;
-const SPAN: u32 = 12_000;
-static NEXT: AtomicU32 = AtomicU32::new(u32::MAX);
+const FIRST: u16 = 20_000;
+const GROUP: u16 = 3;
+const GROUPS: u32 = 4_000;
+static NEXT: AtomicU32 = AtomicU32::new(0);
 
-fn candidate() -> Result<u16, HarnessError> {
-    let _ = NEXT.compare_exchange(
-        u32::MAX,
-        (std::process::id() % 60) * 200,
-        Ordering::Relaxed,
-        Ordering::Relaxed,
-    );
-    let offset = NEXT.fetch_add(2, Ordering::Relaxed) % SPAN;
-    u16::try_from(FIRST + offset).map_err(|_| harness_error("free port out of range"))
+/// The port and the one after it are unused and stay reserved until the
+/// lease drops. The port before them is the lease.
+#[derive(Debug)]
+pub struct PortLease {
+    port: u16,
+    _guard: std::net::TcpListener,
+}
+
+impl PortLease {
+    pub fn port(&self) -> u16 {
+        self.port
+    }
+}
+
+pub fn reserve() -> Result<PortLease, HarnessError> {
+    for _ in 0..GROUPS {
+        let group = (std::process::id() % GROUPS + NEXT.fetch_add(1, Relaxed)) % GROUPS;
+        let guard_port = u16::try_from(u32::from(FIRST) + group * u32::from(GROUP))
+            .map_err(|_| harness_error("free port out of range"))?;
+        // Take the lease before probing, so a probe never touches ports another run holds.
+        let Ok(guard) = std::net::TcpListener::bind(("127.0.0.1", guard_port)) else {
+            continue;
+        };
+        if available(guard_port + 1) {
+            return Ok(PortLease {
+                port: guard_port + 1,
+                _guard: guard,
+            });
+        }
+    }
+    Err(harness_error(
+        "no unreserved port below the ephemeral range",
+    ))
 }
 
 fn available(port: u16) -> bool {
@@ -24,34 +48,4 @@ fn available(port: u16) -> bool {
     } else {
         false
     }
-}
-
-/// An unused port for closed-endpoint fixtures. This probe does not reserve it.
-pub fn free_port() -> Result<u16, HarnessError> {
-    for _ in 0..SPAN {
-        let port = candidate()?;
-        if available(port) {
-            return Ok(port);
-        }
-    }
-    Err(harness_error("no free port below the ephemeral range"))
-}
-
-/// The file lock coordinates separate nextest processes and stays held while
-/// an Agent restarts. Socket probes alone leave both gaps unprotected.
-pub(crate) fn reserve() -> Result<(u16, InstanceLock), HarnessError> {
-    for _ in 0..SPAN {
-        let port = candidate()?;
-        let file =
-            butler_platform::shared_locks::open("butler-e2e-port-pairs", &format!("{port}.lock"))?;
-        let lease = match InstanceLock::try_exclusive(file) {
-            Ok(lease) => lease,
-            Err(LockError::Busy) => continue,
-            Err(error) => return Err(harness_error(error.to_string())),
-        };
-        if available(port) {
-            return Ok((port, lease));
-        }
-    }
-    Err(harness_error("no unreserved gateway port pair"))
 }

@@ -68,18 +68,25 @@ impl Setup {
             extends: None,
             record_budget: None,
             unset_env: Vec::new(),
-            clock_reservation: None,
+            port_leases: Vec::new(),
         }
+    }
+
+    /// A port nothing listens on yet, reserved until the scenario ends.
+    pub fn reserve_port(&mut self) -> Result<u16, HarnessError> {
+        let lease = crate::e2e::agent::reserve()?;
+        let port = lease.port();
+        self.port_leases.push(lease);
+        Ok(port)
     }
 
     /// Gives the agent its test clock control on a reserved port, held for
     /// the scenario, and returns the address to talk to it.
     pub fn clock_control(&mut self) -> Result<String, HarnessError> {
-        let (port, reservation) = crate::e2e::agent::reserve()?;
+        let port = self.reserve_port()?;
         let address = format!("127.0.0.1:{port}");
         self.env
             .push(("BUTLER_E2E_APP_CLOCK_ADDRESS".into(), address.clone()));
-        self.clock_reservation = Some(reservation);
         Ok(address)
     }
 

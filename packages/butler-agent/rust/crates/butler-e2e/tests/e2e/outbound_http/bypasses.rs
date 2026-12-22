@@ -2,7 +2,6 @@
 use super::super::setup_oauth::{flow_until, start};
 use super::*;
 use butler_e2e::e2e::{
-    agent::free_port,
     fake_chatgpt::FakeChatGptAuthority,
     fake_servers::GOOD_KEY,
     scenario::{Fixture, Scenario, Setup},
@@ -55,10 +54,11 @@ async fn log_http_setup_oauth_local_models_and_mcp_are_logged_once() -> Result<(
     let local = FakeServer::local_models(ChatBehavior::default()).await?;
     let mcp = FakeServer::mcp_http().await?;
     let icons = FakeServer::favicons().await?;
-    let port = free_port()?;
-    let s = Setup::new("LOG-HTTP-03")?
+    let mut setup = Setup::new("LOG-HTTP-03")?
         .fixture(Fixture::Empty)
-        .without_credential()
+        .without_credential();
+    let port = setup.reserve_port()?;
+    let s = setup
         .env("OPENAI_BASE_URL", format!("{}/v1", models.base_url))
         .env("BUTLER_E2E_FAVICON_ORIGIN", &icons.base_url)
         .env("BUTLER_OLLAMA_BASE_URL", &local.base_url)
@@ -141,7 +141,8 @@ async fn log_http_mcp_path_token_is_scrubbed() -> Result<(), HarnessError> {
     let probe = s.gw.post("/mcp-servers/e2e/probe", json!({})).await?;
     assert!(probe.status < 300, "MCP probe failed");
     assert!(crate::mcp_support::healthy(&probe.body));
-    let closed_port = free_port()?;
+    let closed_port_lease = butler_e2e::e2e::agent::reserve()?;
+    let closed_port = closed_port_lease.port();
     let refused_endpoint = format!("http://127.0.0.1:{closed_port}/s/{secret}/mcp");
     assert_eq!(
         s.gw.patch("/mcp-servers/e2e", json!({"url":refused_endpoint}))

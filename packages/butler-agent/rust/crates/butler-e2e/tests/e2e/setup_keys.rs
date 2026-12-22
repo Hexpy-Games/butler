@@ -12,7 +12,7 @@
 )]
 
 use butler_e2e::e2e::HarnessError;
-use butler_e2e::e2e::agent::{free_port, read_all};
+use butler_e2e::e2e::agent::read_all;
 use butler_e2e::e2e::fake_servers::{ANTHROPIC_MODEL, FakeServer, GOOD_KEY, QUOTA_KEY};
 use butler_e2e::e2e::scenario::{Fixture, Scenario, Setup};
 use serde_json::{Value, json};
@@ -22,14 +22,13 @@ const OTHER_KEY: &str = "sk-e2e-good-0004";
 
 async fn with_provider(id: &str, provider: &FakeServer) -> Result<Scenario, HarnessError> {
     let api = format!("{}/v1", provider.base_url);
-    Setup::new(id)?
+    let mut setup = Setup::new(id)?
         .fixture(Fixture::Empty)
         .env("OPENAI_BASE_URL", api.clone())
-        .env("BUTLER_ANTHROPIC_BASE_URL", api)
-        .env(
-            "BUTLER_XAI_BASE_URL",
-            format!("http://127.0.0.1:{}/v1", free_port()?),
-        )
+        .env("BUTLER_ANTHROPIC_BASE_URL", api);
+    let port = setup.reserve_port()?;
+    setup
+        .env("BUTLER_XAI_BASE_URL", format!("http://127.0.0.1:{port}/v1"))
         .start()
         .await
 }
