@@ -12,6 +12,7 @@ const SAVE: &str =
     "Remember this durable explicit rule: answer with metric units. Use update_explicit_memory.";
 const TEXT: &str = "Answer with metric units.";
 const PARKED: &str = "[memory-sync-trace] park delay=None";
+const TRACE: &str = "[memory-sync-trace]";
 
 #[tokio::test]
 async fn rules_inline_busy_drain_wakes_parked_consumer() -> Result<(), HarnessError> {
@@ -36,6 +37,7 @@ async fn rules_inline_busy_drain_wakes_parked_consumer() -> Result<(), HarnessEr
     let original = support::active_rules(&s.sandbox.data).pop().unwrap();
     support::projection(&s.sandbox.data, &original).await;
     crate::memory_fixture::wait_parked(&s).await;
+    let parked_at = sync_trace(&s).await.len() - 1;
 
     let state = s.sandbox.data.join("state");
     std::fs::write(state.join("rule-capture-drain-arm"), b"")?;
@@ -43,8 +45,7 @@ async fn rules_inline_busy_drain_wakes_parked_consumer() -> Result<(), HarnessEr
     let reply = s.provider()?.hold_after_tool(SAVE);
     let turn = s.gw.say_turn("general", SAVE).await?;
     support::until(|| state.join("rule-capture-drain-reached").exists()).await;
-    let parked_before = parked_count(&s).await;
-    wait_for_new_park(&s, parked_before).await;
+    wait_notice_taken(&s, parked_at).await;
     std::fs::write(state.join("rule-capture-drain-release"), b"")?;
     // Reply delivery is held: read the completed tool-owner receipt directly.
     let db = rusqlite::Connection::open_with_flags(
@@ -91,19 +92,33 @@ async fn rules_inline_busy_drain_wakes_parked_consumer() -> Result<(), HarnessEr
     s.finish().await
 }
 
-async fn parked_count(s: &Scenario) -> usize {
+async fn sync_trace(s: &Scenario) -> Vec<String> {
     s.agent
         .current_logs()
         .await
         .unwrap()
         .lines()
-        .filter(|line| line.ends_with(PARKED))
-        .count()
+        .filter(|line| line.contains(TRACE))
+        .map(str::to_owned)
+        .collect()
 }
 
-async fn wait_for_new_park(s: &Scenario, before: usize) {
+/// Waits until the consumer has taken the capture's notice and parked again.
+/// A park without a deadline ends on a file change, which the trace records,
+/// or on a notice, which it does not. So a poll directly after such a park took the notice.
+async fn wait_notice_taken(s: &Scenario, parked_at: usize) {
     tokio::time::timeout(Duration::from_secs(30), async {
-        while parked_count(s).await <= before {
+        loop {
+            let trace = sync_trace(s).await;
+            let trace = &trace[parked_at..];
+            let notice_park = trace
+                .windows(2)
+                .position(|lines| lines[0].ends_with(PARKED) && !lines[1].ends_with("_changed"));
+            let parked_again = notice_park
+                .is_some_and(|i| trace[i + 2..].iter().any(|line| line.ends_with(PARKED)));
+            if parked_again {
+                break;
+            }
             tokio::time::sleep(Duration::from_millis(20)).await;
         }
     })
