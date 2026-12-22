@@ -116,6 +116,21 @@ impl CognitionError {
         }
     }
 
+    /// The innermost Cognition error's stable code.
+    pub fn root_code(&self) -> &'static str {
+        match self {
+            Self::Failed { source, .. }
+            | Self::Port {
+                source: Some(source),
+                ..
+            } => source
+                .as_ref()
+                .downcast_ref::<Self>()
+                .map_or_else(|| self.code(), Self::root_code),
+            _ => self.code(),
+        }
+    }
+
     /// The user-facing message.
     pub fn message(&self) -> String {
         match self {

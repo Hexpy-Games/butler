@@ -69,7 +69,6 @@ pub(super) fn rule_owner(
     paths: &RuntimePaths,
     environment: &CognitionPathEnvironment,
     coordinator: &Arc<CognitionWriteCoordinator>,
-    stop: &tokio_util::sync::CancellationToken,
 ) -> crate::host::guided::tools::MemoryWriteServices {
     let services = crate::host::guided::tools::MemoryWriteServices::new(
         &paths.data_root,
@@ -77,7 +76,7 @@ pub(super) fn rule_owner(
         coordinator.clone(),
         Arc::new(|| SystemIdentity.now_iso()),
     );
-    services.recover_at_startup(stop.clone());
+    services.recover_at_startup();
     services
 }
 

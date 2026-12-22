@@ -221,7 +221,7 @@ impl AgentRuntime {
         let repositories = Arc::new(documents.clone());
         let now: Arc<dyn Fn() -> String + Send + Sync> = Arc::new(|| SystemIdentity.now_iso());
         let memory_writes =
-            memory_bootstrap::rule_owner(&paths, &environment.cognition_paths, &coordinator, stop);
+            memory_bootstrap::rule_owner(&paths, &environment.cognition_paths, &coordinator);
         let preparation = delegation_access::preparation(
             &stores,
             documents.clone(),

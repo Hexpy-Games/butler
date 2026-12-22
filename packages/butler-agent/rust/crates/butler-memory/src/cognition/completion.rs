@@ -6,6 +6,7 @@ mod queue;
 mod typed_notice;
 mod wake;
 
+pub use super::file_state::FileState;
 pub use consumer::{MemorySyncConsumer, MemorySyncPoll};
 pub use typed_notice::TypedMemorySourceNotice;
 pub use wake::signal_memory_work;

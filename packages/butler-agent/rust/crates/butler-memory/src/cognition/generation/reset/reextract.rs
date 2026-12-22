@@ -226,7 +226,7 @@ async fn drive(
     // Provider failures retain the normal window retry policy, never failing the reset.
     match shadow.poll_once().await {
         Ok(MemorySyncPoll::Processed) => return Ok(None),
-        Ok(MemorySyncPoll::Deferred) => {
+        Ok(MemorySyncPoll::Deferred | MemorySyncPoll::Blocked) => {
             tracing::warn!("Memory re-extraction is deferred");
             sleep(token, 5).await?;
             return Ok(None);
