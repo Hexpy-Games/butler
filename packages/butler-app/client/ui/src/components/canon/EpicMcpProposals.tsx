@@ -71,7 +71,7 @@ export function McpProposal({ proposal, kind, reload }: {
       >
         {kind === "change"
           ? <SpecChangeList changes={changes} />
-          : <Typo.Body as="div" wrap="pre">{proposal.proposed_body}</Typo.Body>}
+          : <Typo.Body as="div" wrap="pre" literal>{proposal.proposed_body}</Typo.Body>}
       </DocumentReader>
     </DialogContent>
   </Dialog>;

@@ -25,10 +25,10 @@ export function SpecChangeList({ changes }: { changes: SpecChange[] }) {
             <Tag size="sm" tone={tones[kind]}>{copy.changeKinds[kind]}</Tag>
           </Stack>
           {kind === "moved"
-            ? <Typo.Body as="div" wrap={wrap}>{current}</Typo.Body>
+            ? <Typo.Body as="div" wrap={wrap} literal>{current}</Typo.Body>
             : (["current", "proposed"] as const).map(side => change[side] !== undefined && <Stack key={side} gap="xs">
               <Typo.Caption tone="secondary">{side === "current" ? copy.before : copy.after}</Typo.Caption>
-              <Typo.Body as="div" wrap={wrap}>
+              <Typo.Body as="div" wrap={wrap} literal>
                 {words ? words.map((part, wordIndex) => {
                   if (side === "current" ? part.added : part.removed) return null;
                   if (!part.added && !part.removed) return part.value.join("");
