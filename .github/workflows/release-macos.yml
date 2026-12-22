@@ -100,18 +100,22 @@ jobs:
           echo "BUTLER_NATIVE_AGENT_EXECUTABLE=$PWD/target/release/butler-agent" >> "$GITHUB_ENV"
 
       - name: Record the tag build's pre-signing Agent identity
-        if: steps.reuse.outputs.reused != 'true'
+        if: startsWith(github.ref, 'refs/tags/v') && steps.reuse.outputs.reused != 'true'
+        continue-on-error: true
         run: |
           mkdir -p "$RUNNER_TEMP/tag-agent-identity"
-          cp packages/butler-agent/rust/target/release/butler-agent "$RUNNER_TEMP/tag-agent-identity/butler-agent"
+          cp "$BUTLER_NATIVE_AGENT_EXECUTABLE" "$RUNNER_TEMP/tag-agent-identity/butler-agent"
           python3 .github/scripts/agent-provenance.py record "$RUNNER_TEMP/tag-agent-identity" darwin-arm64 static-ort release "$GITHUB_REF_NAME"
           sha256=$(python3 -c 'import json, sys; print(json.load(sys.stdin)["sha256"])' < "$RUNNER_TEMP/tag-agent-identity/provenance.json")
           echo "Tag build Agent sha256: $sha256" >> "$GITHUB_STEP_SUMMARY"
+          "$RUNNER_TEMP/tag-agent-identity/butler-agent" --version >> "$GITHUB_STEP_SUMMARY"
+          echo "Runner image: $ImageOS $ImageVersion" >> "$GITHUB_STEP_SUMMARY"
 
       - uses: actions/upload-artifact@v4
-        if: steps.reuse.outputs.reused != 'true'
+        if: startsWith(github.ref, 'refs/tags/v') && steps.reuse.outputs.reused != 'true'
+        continue-on-error: true
         with:
-          name: agent-tag-provenance-darwin-arm64
+          name: tag-agent-provenance-darwin-arm64
           path: ${{ runner.temp }}/tag-agent-identity/provenance.json
           retention-days: 90
           if-no-files-found: error
