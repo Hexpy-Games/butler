@@ -62,7 +62,8 @@ suite for every leaf. Style and structural checks are:
 
 ```sh
 cargo fmt --all -- --check
-cargo clippy --workspace --all-targets --locked -- -D warnings
+cargo clippy --workspace --exclude butler-source-check --all-targets --locked -- -D warnings
+cargo clippy -p butler-source-check --all-targets --locked -- -D warnings
 cargo run --locked -p butler-source-check -- .
 ```
 
