@@ -11,7 +11,7 @@ inputs:
     description: Optional same-run compatible release Agent artifact.
     default: ""
   reuse-pr-agent:
-    description: Look for a compatible successful exact-commit PR build on tags.
+    description: On tags, reuse a compatible successful release-branch build at the tag commit.
     default: "false"
   cache-key:
     description: The rust-cache shared key for this platform.

@@ -23,6 +23,7 @@ on:
         type: string
 permissions:
   contents: read
+  actions: read
 jobs:
   verify:
     name: Install and use the released Windows asset

@@ -213,6 +213,9 @@ ARTIFACTS = {
     'linux-native': ['agent-payload-linux-x64'],
     'macos-native': ['agent-payload-darwin-arm64'],
     'linux-arm64-native': ['agent-payload-linux-arm64'],
+    'linux-perf-fixture': ['agent-perf-fixture-linux-x64'],
+    'macos-perf-fixture': ['agent-perf-fixture-darwin-arm64'],
+    'linux-arm64-perf-fixture': ['agent-perf-fixture-linux-arm64'],
     'macos-updates': ['macos-update-agent-builds'],
     'install-x64': ['agent-linux-x64'], 'install-arm64': ['agent-linux-arm64'],
     'install-macos': ['agent-darwin-arm64'],
@@ -373,7 +376,7 @@ def select(event, workflow):
             receipts = []
     reuse, job_reuse = reuse_inputs(repository, pr.get('number'), workflow, branch, current, job_inputs, receipts) if smoke_pr or candidate else ({}, {})
     if candidate and workflow == 'rust-quality.yml':
-        ci_parts.couple_perf_native(job_reuse, job_inputs)
+        ci_parts.couple_perf_fixture(job_reuse, job_inputs)
     parts, part_reuse, part_artifacts = ci_parts.select(workflow, job_inputs, receipts or []) if candidate else ({}, {}, [])
     outputs = {group: str(group in required and group not in reuse).lower() for group in GROUPS}
     # Smoke Windows jobs never skip on a receipt: smoke restores no producer artifacts.

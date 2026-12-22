@@ -72,6 +72,7 @@ CI_CONSUMERS = (
         '.github/scripts/ds-approval.py', '.github/scripts/cargo-artifact-cache.py', '.github/scripts/agent-provenance.py', '.github/scripts/version.py',
         '.github/scripts/integration-proof.py', '.github/scripts/recover-release.py', '.github/scripts/release-notes.py', '.github/scripts/check-gate.py', '.github/scripts/ci_tool_path.py', '.github/scripts/ci_canon_online_path.py',
         '.github/scripts/ci-check-selected.py', '.github/scripts/cargo-target-release.py',
+        '.github/scripts/ci_snapshot_binding.py',
         '.github/scripts/runner_cache.py', '.github/scripts/ci-changes.py',
         '.github/scripts/ci_policy.py', '.github/scripts/ci_path_map.py', '.github/scripts/ci_parts.py',
         '.github/scripts/ci_rust_inputs.py',
@@ -98,7 +99,7 @@ CI_CONSUMERS = (
         '.github/scripts/ci-store-publish.py', '.github/scripts/summarize-test-log.py')),
     (NATIVE_CI + ('workflows',), (
         '.github/scripts/agent-provenance.py', '.github/scripts/cargo-artifact-cache.py',
-        '.github/scripts/cargo-target-release.py', '.github/scripts/runner_cache.py',
+        '.github/scripts/cargo-target-release.py', '.github/scripts/ci_snapshot_binding.py', '.github/scripts/runner_cache.py',
         '.github/scripts/check-gate.py', '.github/scripts/ci_policy.py', '.github/scripts/ci_path_map.py',
         '.github/scripts/ci_tool_path.py', '.github/scripts/ci_canon_online_path.py', '.github/actions/release-python/**',
         '.github/actions/rust-agent-setup/*', '.github/actions/build-agent-archive/*',

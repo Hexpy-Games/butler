@@ -71,14 +71,14 @@ def record(state, jobs):
     return dict(part_results=results, part_hashes=hashes)
 
 
-def couple_perf_native(job_reuse, job_inputs):
-    # Perf consumes a fixture produced in its own run. Reuse the pair only
+def couple_perf_fixture(job_reuse, job_inputs):
+    # Perf consumes the perf fixture built in its own run. Reuse the pair only
     # when both jobs passed; a partial pair must execute together. Without a
-    # selected perf job, native reuse stands alone.
+    # selected perf job, fixture reuse stands alone.
     for platform in ('linux', 'linux-arm64', 'macos'):
         if platform + '-perf' not in job_inputs:
             continue
-        pair = (platform + '-native', platform + '-perf')
+        pair = (platform + '-perf-fixture', platform + '-perf')
         if not all(name in job_reuse for name in pair):
             for name in pair:
                 job_reuse.pop(name, None)
