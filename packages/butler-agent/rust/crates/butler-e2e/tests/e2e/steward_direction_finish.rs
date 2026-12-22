@@ -290,6 +290,12 @@ async fn stopped_child_does_not_take_up_its_direction_after_restart() -> Result<
         tokio::time::sleep(Duration::from_millis(25)).await;
     }
     let database = db(&s);
+    let input: String = database.query_row(
+        "SELECT input_json FROM btcc_subsession_outbox WHERE relation_id=?1",
+        [&relation],
+        |row| row.get(0),
+    )?;
+    assert!(input.contains("The user stopped this delegated work"));
     assert_eq!(
         count(
             &database,

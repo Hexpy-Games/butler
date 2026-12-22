@@ -97,6 +97,7 @@ async fn late_failure_cannot_retire_new_continuation(
                 relation_id: Some("rel-first".into()),
                 safe_title: None,
                 child_role: SessionRole::Worker,
+                by_user: false,
             })
             .await?;
     }

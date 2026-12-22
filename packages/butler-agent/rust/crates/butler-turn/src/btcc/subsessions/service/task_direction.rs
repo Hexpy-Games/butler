@@ -86,6 +86,7 @@ impl SubsessionService {
                 relation_id: Some(old.into()),
                 safe_title: None,
                 child_role: SessionRole::Worker,
+                by_user: false,
             })
             .await;
         match result {
