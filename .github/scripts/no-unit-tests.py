@@ -10,7 +10,6 @@ import sys
 ROOT = Path(__file__).resolve().parents[2]
 SKIP = (
     'packages/butler-agent/rust/crates/butler-e2e/',
-    'packages/butler-agent/rust/third_party/',
     'node_modules/',
 )
 JS = {'.ts', '.tsx', '.js', '.jsx', '.mjs', '.cjs'}
