@@ -1,4 +1,4 @@
-//! Owner-run delegation metrics; never selected by ordinary stub CI.
+//! Hand-run delegation metrics; never selected by ordinary stub CI.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,

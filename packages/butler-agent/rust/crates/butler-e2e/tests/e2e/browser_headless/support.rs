@@ -61,7 +61,7 @@ pub(crate) fn state_root(data: &std::path::Path) -> PathBuf {
     })
 }
 
-/// A shared, test-only download cache (never the owner's data folder).
+/// A shared, test-only download cache (never the user's data folder).
 pub(crate) fn cache() -> PathBuf {
     std::env::var_os("BUTLER_E2E_BROWSER_CACHE").map_or_else(
         || std::env::temp_dir().join("butler-e2e-chrome-for-testing"),

@@ -80,7 +80,7 @@ fn mutation_card(card: &Value) -> bool {
 struct Outcome {
     complete: bool,
     transcript: String,
-    /// Failure evidence; printed only by the disposable-folder test, never for the owner's real profile.
+    /// Failure evidence; printed only by the disposable-folder test, never for a real profile.
     evidence: Option<String>,
 }
 

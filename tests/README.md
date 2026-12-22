@@ -8,7 +8,7 @@ Tests should assert real product contracts, not only mocks. Prefer isolated
 `BUTLER_HOME` and `BUTLER_DATA` fixtures for stateful behavior, and avoid
 storing raw private data in fixtures or snapshots.
 
-Tests never touch the owner's real `~/.butler`. The Rust E2E harness gives
+Tests never touch anyone's real `~/.butler`. The Rust E2E harness gives
 the agent it starts isolated data directories. CI fails a run that leaves
 anything under the runner's `~/.butler`.
 

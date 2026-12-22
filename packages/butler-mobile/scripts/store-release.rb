@@ -1,7 +1,7 @@
 #!/usr/bin/env ruby
 # Check store state, upload test builds, or release them with check, upload, or release.
-# Keys: ~/.config/butler-jobs (BUTLER_RELEASE_CONFIG).
-# Fastlane bundle: ~/butler-jobs/wt/ios-gems (BUTLER_IOS_GEMS).
+# BUTLER_RELEASE_CONFIG: folder with the store keys (asc/, play/, expo-token).
+# BUTLER_IOS_GEMS: fastlane bundle (Gemfile, flbin/).
 
 require "openssl"
 require "json"
@@ -12,8 +12,14 @@ require "fileutils"
 require "tmpdir"
 require "optparse"
 
-CONFIG = ENV["BUTLER_RELEASE_CONFIG"] || File.expand_path("~/.config/butler-jobs")
-IOS_GEMS = ENV["BUTLER_IOS_GEMS"] || File.expand_path("~/butler-jobs/wt/ios-gems")
+def required_folder(name)
+  value = ENV[name].to_s
+  abort "#{name} is not set; see packages/butler-mobile/README.md" if value.empty?
+  File.expand_path(value)
+end
+
+CONFIG = required_folder("BUTLER_RELEASE_CONFIG")
+IOS_GEMS = required_folder("BUTLER_IOS_GEMS")
 ASC_KEY_ID = "4QXWH89HM9"
 ASC_APP_ID = "6837217542"
 PACKAGE = "games.hexpy.butler"

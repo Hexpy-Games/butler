@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Owner-run only. Does not record cassettes or alter the current branch.
+# Run by hand only. Does not record cassettes or alter the current branch.
 set -euo pipefail
 script_dir=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
 crate_dir=$(cd -- "$script_dir/.." && pwd)

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Keep tracked work documents in the Project Ledger, not the source tree."""
+"""Keep work documents out of the source tree."""
 import fnmatch
 from pathlib import Path
 import subprocess
@@ -41,7 +41,7 @@ def main():
     stray = [path for path in tracked if Path(path).suffix.lower() in ('.md', '.txt', '.html')
              and not any(fnmatch.fnmatchcase(path, glob) for glob in ALLOW)]
     if stray:
-        print('Work docs belong in the Project Ledger: ' + ', '.join(stray), file=sys.stderr)
+        print("Work documents don't belong in the repo: " + ', '.join(stray), file=sys.stderr)
         return 1
     return 0
 

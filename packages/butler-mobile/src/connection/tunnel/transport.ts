@@ -14,7 +14,7 @@ export type TunnelResponse = { status: number; headers: Record<string, string>; 
 const MAX_REQUEST_BYTES = 67_108_864;
 const DEV_RELAY_HOST = "butler-cloud-api-dev.hexpy-dev.workers.dev";
 
-/** Cloudflare Access service-token headers for the locked dev relay; only a dev bundle built with the owner's .env.local has them. */
+/** Cloudflare Access service-token headers for the locked dev relay; only a dev bundle built with a .env.local that sets them has them. */
 function devAccessHeaders(address: string): Record<string, string> {
   const id = process.env.EXPO_PUBLIC_BUTLER_DEV_ACCESS_ID;
   const secret = process.env.EXPO_PUBLIC_BUTLER_DEV_ACCESS_SECRET;
