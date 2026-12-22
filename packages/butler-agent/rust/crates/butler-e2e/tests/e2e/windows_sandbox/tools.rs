@@ -75,7 +75,7 @@ fn row10_toolchains_unicode_long_path() -> Result<(), HarnessError> {
     setup_complete!(f);
     let out = f.pass("$env:CARGO_TARGET_DIR='target'; cargo build --offline; if ($LASTEXITCODE) {exit $LASTEXITCODE}; & .\\target\\debug\\fixture.exe; exit $LASTEXITCODE");
     assert!(String::from_utf8_lossy(&out.stdout).contains("complete"));
-    // The owner build cache must already contain this exact workspace version;
+    // The host's build cache must already contain this exact workspace version;
     // the test never downloads dependencies or installs a toolchain.
     std::fs::write(
         f.root.join("Cargo.toml"),

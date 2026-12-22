@@ -1,4 +1,4 @@
-//! Owner-run evaluations: raw-byte forwarding with local Butler responses.
+//! Hand-run evaluations: raw-byte forwarding with local Butler responses.
 use super::*;
 use serde_json::json;
 use std::sync::atomic::{AtomicUsize, Ordering};

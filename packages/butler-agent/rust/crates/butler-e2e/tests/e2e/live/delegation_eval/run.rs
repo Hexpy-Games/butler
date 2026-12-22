@@ -1,4 +1,4 @@
-//! Same execution path for offline fake-upstream validation and owner live runs.
+//! Same execution path for offline fake-upstream validation and live runs.
 use super::{checks, db, fake, fixture, local};
 use butler_e2e::e2e::{
     HarnessError,

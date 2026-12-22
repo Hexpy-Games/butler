@@ -1,4 +1,4 @@
-//! A WSL project on a Windows drive (drvfs). Opt-in: the owner names a
+//! A WSL project on a Windows drive (drvfs). Opt-in: the person running it names a
 //! writable Windows folder; hosted Linux runners have no Windows drive.
 use super::*;
 

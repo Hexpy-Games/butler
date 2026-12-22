@@ -3,7 +3,7 @@ description: >-
   Run after a test suite. Fails when a test created Butler data under the
   runner's real home (~/.butler, or the platform's equivalent), which tests must
   never touch: they run against temp dirs. On a developer machine the same leak
-  writes into the owner's own data, so CI catches it before it ships.
+  writes into the developer's own data, so CI catches it before it ships.
 
 runs:
   using: composite

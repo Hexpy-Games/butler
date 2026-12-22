@@ -1,4 +1,4 @@
-# Owner Windows quality gates; native stderr never decides command success.
+# Self-hosted Windows quality gates; native stderr never decides command success.
 $ErrorActionPreference = 'Stop'
 $env:TARGET_SNAPSHOT_PROFILE = 'debug'
 $env:TARGET_SNAPSHOT_FEATURES = 'workspace-no-defaults,butler-agent/static-ort'

@@ -81,7 +81,7 @@ bun run app:client:dev
 
 ## Checks
 
-Read [AGENTS.md](AGENTS.md) before changing code. Run every test or check with a fresh temporary `HOME` and `BUTLER_DATA`; never use the owner's real `~/.butler`. Before you open a pull request, run:
+Read [AGENTS.md](AGENTS.md) before changing code. Run every test or check with a fresh temporary `HOME` and `BUTLER_DATA`; never use your real `~/.butler`. Before you open a pull request, run:
 
 ```sh
 export HOME="$(mktemp -d)" BUTLER_DATA="$(mktemp -d)"
@@ -93,7 +93,7 @@ bun run check
 | --- | --- |
 | `bun run check` | lifecycle-check, `lint` and `typecheck` |
 | `bun run lint` | ESLint, the design-system and motion lints, Prettier and Stylelint for CSS, and `lint:repo` |
-| `bun run lint:repo` | Rejects tracked symlinks that are absolute, leave the repository or point into `.claude/worktrees` |
+| `bun run lint:repo` | Rejects tracked symlinks that are absolute, leave the repository or point into `.claude/worktrees`, home paths, private network addresses and work documents. Set `BUTLER_PRIVATE_TERMS_FILE` to an absolute path outside the repo (one term per line) to reject your own private terms too |
 | `bun run typecheck` | `tsc` for the repository and for the UI |
 | `bun run format` | Fixes what ESLint and Prettier can fix |
 
@@ -143,9 +143,9 @@ App UI is built only from the Butler design system (`@/butler-ds`). Keep UI copy
 
 The manual and the rest of [butler-agent.com](https://butler-agent.com) are kept in a separate, private site repository. When a change alters what users see or do, say so in the merge commit or pull request so the matching manual page gets updated.
 
-## Project records
+## Work documents
 
-Specs, plans, decisions, implementation reports and experiment evidence belong in the [Project Ledger](packages/project-ledger/README.md). Write them through its CLI (`packages/project-ledger/bin/project-ledger`) or Butler's native tools. Never add work documents anywhere in the repo; keep scratch in `$TMPDIR`. Work and Task records reference canonical record IDs. Package READMEs remain the home for usage and API notes that belong to the source.
+Never add work documents (specs, plans, decisions, implementation reports, experiment evidence) to the repo; put them in the issue or pull request, and keep scratch in `$TMPDIR`. Package READMEs remain the home for usage and API notes that belong to the source.
 
 ## Branches and CI
 
@@ -178,7 +178,7 @@ A release is a `vX.Y.Z` (or `vX.Y.Z-preview.N`) tag on a proven commit of `relea
 1. Set the version with `python3 .github/scripts/version.py set X.Y.Z` (the base version; previews share it). This is the only way to bump: it writes `VERSION` and every copy (root, Electron and progress-projection `package.json`, both Agent `Cargo.toml`s), refreshes `bun.lock`, the Electron `package-lock.json` and `Cargo.lock`, and refreshes the license inventory. The "Every version file matches VERSION" lint fails any hand edit.
 2. Write the release notes in `.github/releases/vX.Y.Z.md`. English comes first, then Korean after a `---` line. Inside each language, group items under `## New`, `## Improved`, `## Fixed` and `## Known issues` (`## 기능 추가`, `## 개선`, `## 버그 수정`, `## 알려진 이슈`) in that order, and leave out empty ones. Known issues lists the open bugs a user can hit at release time, plus known limitations such as the SmartScreen warning. Leave out internal, test, CI and tooling issues, anything security-sensitive, and feature requests. Once a bug is fixed, it moves to Fixed in the release that ships the fix. Keep internal text out: no test waivers, CI results or issue links. `release-notes.py` fails on Korean before English and on any other heading except `## 다운로드 / Download`. Preview tags (`vX.Y.Z-preview.N`) use `.github/releases/vX.Y.Z-preview.md`. Every macOS release, preview or stable, is signed, notarized and stapled.
 3. Merge the notes/version changes into main, then cut `release/<v>` from `origin/main` (hotfixes may start from the last tag). The push starts integration and derives both test-build versions from the release branch.
-4. The owner installs the Mac and Windows test builds while integration runs. Fix failures through `fix/<v>-<slug>` merges into the candidate. Do not rerun passing jobs with unchanged inputs or retry flaky tests to get green; search existing issues first and link an open issue.
+4. A maintainer installs the Mac and Windows test builds while integration runs. Fix failures through `fix/<v>-<slug>` merges into the candidate. Do not rerun passing jobs with unchanged inputs or retry flaky tests to get green; search existing issues first and link an open issue.
 5. After complete integration proof and real-machine approval, the coordinator tags that exact SHA `v<v>`. Previews have standing approval; stable tags require the owner's explicit confirmation. `release.yml` blocks builds until every integration workflow gate, including live E2E on that SHA, is green directly or through matching integration receipts.
 6. The tag builds all release platforms and publishes only after the assets and checksums exist. Dispatch `post-release-verify.yml` with the previous tag as baseline, then merge the release branch back to main as a merge commit. For a stable tag the run reports the Windows App as not verified, because only the Microsoft Store ships it.
 

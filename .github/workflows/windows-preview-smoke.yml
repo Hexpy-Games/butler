@@ -1,6 +1,6 @@
 name: Unsigned Windows preview smoke
 on:
-  # Native owner-PC coverage runs on main/release, ci:windows-native PRs or
+  # Native self-hosted coverage runs on main/release, ci:windows-native PRs or
   # branch dispatch. Other PRs that change Windows agent crates or Windows
   # inputs (ci-changes.py selects) run the hosted shards on a hosted build.
   # gh workflow run windows-preview-smoke.yml --ref <head-branch>
@@ -56,9 +56,9 @@ jobs:
     name: Build unsigned Windows preview
     if: always() && !cancelled() && needs.changes.result == 'success' && ((needs.changes.outputs.tier == 'integration' && fromJSON(needs.changes.outputs.jobs)['build']) || (needs.changes.outputs.tier != 'integration' && fromJSON(needs.changes.outputs.jobs)['build'] && !inputs.native-loop && !inputs.diagnose-powershell && github.event_name != 'pull_request'))
     runs-on: [self-hosted, butler-win, butler-win-release]
-    # Both Windows runners are one physical PC: release-lane jobs never overlap.
+    # Both self-hosted Windows runners share one machine: release-lane jobs never overlap.
     concurrency:
-      group: ${{ (startsWith(github.ref, 'refs/heads/release/') || startsWith(github.ref, 'refs/tags/')) && 'butler-owner-pc' || format('windows-build-{0}', github.ref) }}
+      group: ${{ (startsWith(github.ref, 'refs/heads/release/') || startsWith(github.ref, 'refs/tags/')) && 'windows-release-lane' || format('windows-build-{0}', github.ref) }}
       cancel-in-progress: false
     timeout-minutes: 90
     steps:
@@ -77,10 +77,10 @@ jobs:
     name: Platform contracts and debug stub chat
     if: always() && !cancelled() && needs.changes.result == 'success' && ((needs.changes.outputs.tier == 'integration' && fromJSON(needs.changes.outputs.jobs)['stub']) || (needs.changes.outputs.tier != 'integration' && (fromJSON(needs.changes.outputs.jobs)['stub'] && !inputs.diagnose-powershell && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository))))
     runs-on: [self-hosted, butler-win, "${{ (startsWith(github.ref, 'refs/heads/release/') || startsWith(github.ref, 'refs/tags/')) && 'butler-win-release' || 'butler-win-shared' }}"]
-    # Release refs share the one-PC lock; PR/main runs keep a per-ref group so a
+    # Release refs share the release-lane lock; PR/main runs keep a per-ref group so a
     # burst of them can never replace (cancel) a pending release job.
     concurrency:
-      group: ${{ (startsWith(github.ref, 'refs/heads/release/') || startsWith(github.ref, 'refs/tags/')) && 'butler-owner-pc' || format('windows-stub-{0}', github.ref) }}
+      group: ${{ (startsWith(github.ref, 'refs/heads/release/') || startsWith(github.ref, 'refs/tags/')) && 'windows-release-lane' || format('windows-stub-{0}', github.ref) }}
       cancel-in-progress: false
     timeout-minutes: 90
     env:
@@ -330,7 +330,7 @@ jobs:
     runs-on: windows-latest
     timeout-minutes: 90
     # Downloaded prebuilt ORT objects import the dynamic CRT (/MD); the static
-    # CRT flag belongs to the owner PC's static-ort build and fails to link here.
+    # CRT flag belongs to the self-hosted static-ort build and fails to link here.
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/rust-agent-setup
