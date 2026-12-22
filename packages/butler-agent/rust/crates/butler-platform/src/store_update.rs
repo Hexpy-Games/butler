@@ -6,6 +6,9 @@
 #[cfg(windows)]
 mod windows;
 
+/// The Microsoft Store's downloads-and-updates page.
+pub const UPDATES_PAGE_URI: &str = "ms-windows-store://downloadsandupdates";
+
 /// A Store association, availability or update failure.
 #[derive(Debug)]
 pub enum StoreUpdateError {
@@ -75,12 +78,32 @@ pub fn install() -> Result<(), StoreUpdateError> {
 
 /// Opens the Microsoft Store's downloads-and-updates page.
 pub fn open_updates_page() -> Result<(), StoreUpdateError> {
+    open_uri(UPDATES_PAGE_URI)
+}
+
+/// Opens Windows Settings for the current package, or the installed apps page.
+pub fn open_app_settings() -> Result<(), StoreUpdateError> {
+    open_uri(&app_settings_uri())
+}
+
+/// Windows Settings for the current package, or the installed apps page.
+pub fn app_settings_uri() -> String {
+    #[cfg(windows)]
+    if let Ok(family) = windows::package_family_name() {
+        return format!("ms-settings:appsfeatures-app?{family}");
+    }
+    "ms-settings:appsfeatures".into()
+}
+
+/// Opens a URI through the Windows launcher.
+fn open_uri(uri: &str) -> Result<(), StoreUpdateError> {
     #[cfg(windows)]
     {
-        windows::open_updates_page()
+        windows::open_uri(uri)
     }
     #[cfg(not(windows))]
     {
+        let _ = uri;
         Err(StoreUpdateError::Failed(
             "Microsoft Store updates exist only on Windows".into(),
         ))

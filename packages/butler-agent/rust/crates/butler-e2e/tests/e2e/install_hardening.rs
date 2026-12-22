@@ -216,9 +216,8 @@ fn ins_10_login_job_needs_an_installed_agent() -> Result<(), HarnessError> {
     Ok(())
 }
 
-/// INS-11 — `--purge-data` deletes a Butler data folder and nothing else: not
-/// a folder that does not look like one, and not a link (checked as named,
-/// before its links are resolved).
+/// INS-11 — `--purge-data` refuses unrecognized folders and links before
+/// requiring terminal confirmation for a Butler data folder.
 #[test]
 fn ins_11_purge_deletes_only_a_butler_data_folder() -> Result<(), HarnessError> {
     butler_e2e::gate!();
@@ -248,9 +247,8 @@ fn ins_11_purge_deletes_only_a_butler_data_folder() -> Result<(), HarnessError> 
     assert_eq!(error_code(&purge(&link)?)?, "unsafe_path");
     assert!(real.join("state/marker").exists(), "a link was followed");
 
-    let purged = ok(&purge(&real)?)?;
-    assert_eq!(purged["data"]["data"]["purged"], true, "{purged}");
-    assert!(!real.exists());
+    assert_eq!(error_code(&purge(&real)?)?, "confirmation_required");
+    assert!(real.join("state/marker").exists());
     sandbox.mark_success();
     Ok(())
 }

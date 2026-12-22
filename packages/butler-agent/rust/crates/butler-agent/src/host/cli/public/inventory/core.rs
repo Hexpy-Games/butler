@@ -113,7 +113,7 @@ pub(super) const ROUTES: &[Entry] = &[
     ),
     route!(
         "uninstall",
-        "butler uninstall [--keep-data|--purge-data] --yes [--dry-run]",
+        "butler uninstall ([--keep-data] --yes|--purge-data (asks to confirm)) [--dry-run]",
         "버틀러를 제거합니다. / Uninstall Butler.",
         "core"
     ),

@@ -1,13 +1,12 @@
 //! `butler rollback [--to VERSION] [--yes]` and `butler versions`: switch the
 //! Agent home back to an installed version, and list what is installed.
 
-use std::io::{IsTerminal, Write};
 use std::process::ExitCode;
 
 use serde_json::{Value, json};
 
 use super::context::Context;
-use super::report::{Output, install_error};
+use super::report::{Output, confirmed, install_error};
 use super::{Options, ResolvedInstallation};
 use crate::host::cli::error::CliError;
 
@@ -79,18 +78,6 @@ async fn rollback(
         super::agent::restart_note(&data["service"])
     );
     Ok((data, human))
-}
-
-/// Asks on a terminal; anything else (a script, a pipe) must pass `--yes`.
-fn confirmed(question: &str) -> bool {
-    if !std::io::stdin().is_terminal() {
-        return false;
-    }
-    eprint!("{question} [y/N] ");
-    let _ = std::io::stderr().flush();
-    let mut answer = String::new();
-    std::io::stdin().read_line(&mut answer).is_ok()
-        && matches!(answer.trim().to_ascii_lowercase().as_str(), "y" | "yes")
 }
 
 fn version_json(version: &butler_runtime::operations::InstalledVersion) -> Value {
