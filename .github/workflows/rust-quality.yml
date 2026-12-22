@@ -42,47 +42,22 @@ defaults:
 
 jobs:
   yield-to-release:
-    if: github.event_name == 'schedule' || (startsWith(github.ref, 'refs/heads/release/') && github.event_name != 'pull_request')
+    if: github.event_name == 'schedule' || (startsWith(github.ref, 'refs/heads/release/') && (github.event_name == 'push' || github.event_name == 'workflow_dispatch'))
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
+      contents: read
       actions: write
     steps:
-      - name: Give release runs priority
-        shell: bash
-        working-directory: ${{ runner.temp }}
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          if [[ "$GITHUB_EVENT_NAME" == schedule ]]; then
-            for status in queued in_progress; do
-              ids=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs?status=$status&per_page=100" --paginate \
-                --jq '.workflow_runs[] | select((.head_branch // "" | startswith("release/")) or .path == ".github/workflows/release.yml") | .id')
-              if [[ -n "$ids" ]]; then
-                id=${ids%%$'\n'*}
-                echo "Cancelled: release in progress (run $id)" >> "$GITHUB_STEP_SUMMARY"
-                gh api --method POST "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/cancel"
-                sleep 60
-                exit 0
-              fi
-            done
-          else
-            workflow="${GITHUB_WORKFLOW_REF%@*}"
-            workflow="${workflow##*/}"
-            for status in queued in_progress; do
-              ids=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/$workflow/runs?event=schedule&branch=main&status=$status&per_page=100" --paginate \
-                --jq '.workflow_runs[].id')
-              while IFS= read -r id; do
-                [[ -n "$id" ]] || continue
-                gh api --method POST "repos/$GITHUB_REPOSITORY/actions/runs/$id/cancel"
-                echo "Cancelled run $id"
-              done <<< "$ids"
-            done
-          fi
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/yield-to-release
+        with:
+          token: ${{ github.token }}
 
   changes:
+    needs: yield-to-release
     # Metadata re-evaluations run gate and DS approval; they cannot cancel a full CI run.
-    if: ${{ !contains(fromJSON('["labeled", "unlabeled", "edited"]'), github.event.action) }}
+    if: ${{ !cancelled() && (needs.yield-to-release.result == 'success' || needs.yield-to-release.result == 'skipped') && (!contains(fromJSON('["labeled", "unlabeled", "edited"]'), github.event.action)) }}
     uses: ./.github/workflows/ci-changes.yml
     with:
       workflow: rust-quality.yml
@@ -566,7 +541,7 @@ jobs:
 
   gate:
     name: ${{ github.event_name == 'workflow_dispatch' && 'dispatch gate' || 'gate' }}
-    if: always()
+    if: always() && !(github.event_name == 'schedule' && cancelled())
     # Full CI runs take 15-45 min (recent main runs 2-44 min incl. queueing); the metadata
     # re-evaluation waits for one, so allow 2x the slowest recent run.
     timeout-minutes: 90

@@ -1,0 +1,54 @@
+name: Yield to release
+description: Cancel scheduled integration when a release takes priority
+inputs:
+  token:
+    description: GitHub token with write access to Actions
+    required: true
+runs:
+  using: composite
+  steps:
+    - name: Give release runs priority
+      shell: bash
+      env:
+        GH_TOKEN: ${{ inputs.token }}
+      run: |
+        statuses=(queued in_progress waiting pending requested)
+        if [[ "$GITHUB_EVENT_NAME" == schedule ]]; then
+          reason=
+          for status in "${statuses[@]}"; do
+            if ! runs=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs?status=$status&per_page=100" --paginate |
+              jq -r --arg run_id "$GITHUB_RUN_ID" --arg repository "$GITHUB_REPOSITORY" '
+                .workflow_runs[]
+                | select((.id | tostring) != $run_id and .head_repository.full_name == $repository)
+                | [.id, ((.event == "push" or .event == "workflow_dispatch") and
+                         (.head_branch // "" | startswith("release/"))), .path]
+                | @tsv'); then
+              reason="Cancelled: could not check for a release"
+              break
+            fi
+            while IFS=$'\t' read -r id release_branch path; do
+              if [[ "$release_branch" == true || "${path%%@*}" == .github/workflows/release.yml ]]; then
+                reason="Cancelled: release in progress (run $id)"
+                break 2
+              fi
+            done <<< "$runs"
+          done
+          if [[ -n "$reason" ]]; then
+            echo "$reason" >> "$GITHUB_STEP_SUMMARY"
+            gh api --method POST "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/cancel"
+            sleep 60
+            exit 0
+          fi
+        else
+          for workflow in rust-quality.yml windows-preview-smoke.yml e2e.yml; do
+            for status in "${statuses[@]}"; do
+              ids=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/$workflow/runs?event=schedule&branch=main&status=$status&per_page=100" --paginate \
+                --jq '.workflow_runs[].id')
+              while IFS= read -r id; do
+                [[ -n "$id" ]] || continue
+                gh api --method POST "repos/$GITHUB_REPOSITORY/actions/runs/$id/cancel"
+                echo "Cancelled run $id"
+              done <<< "$ids"
+            done
+          done
+        fi

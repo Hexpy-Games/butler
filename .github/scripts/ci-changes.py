@@ -176,9 +176,7 @@ def tier():
     integration = scheduled or (ref.startswith('refs/heads/release/') and event in ('push', 'workflow_dispatch'))
     candidate = ref.removeprefix('refs/heads/release/') if integration else ''
     if scheduled:
-        version = (Path(__file__).resolve().parents[2] / 'VERSION').read_text().strip().split('-', 1)[0]
-        prefix, patch = version.rsplit('.', 1)
-        candidate = f'{prefix}.{int(patch) + 1}'
+        candidate = command('python3', str(Path(__file__).with_name('version.py')), 'next-patch')
     if integration and not re.fullmatch(r'\d+\.\d+\.\d+(-preview\.\d+)?', candidate):
         raise ValueError(f'Invalid release candidate: {candidate}')
     return ('integration' if integration else 'smoke'), candidate

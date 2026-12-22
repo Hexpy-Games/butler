@@ -10,7 +10,7 @@ jobs:
     name: Build both real macOS update-fixture versions
     runs-on: macos-15
     concurrency:
-      group: cargo-target-macos-update-fixtures-${{ (github.event_name == 'push' || github.event_name == 'schedule') && 'publisher' || github.run_id }}
+      group: cargo-target-macos-update-fixtures-${{ github.event_name == 'push' && 'publisher' || github.event_name == 'schedule' && 'scheduled-publisher' || github.run_id }}
       cancel-in-progress: false
     timeout-minutes: 90
     env:
@@ -53,7 +53,7 @@ jobs:
         with:
           name: macos-update-agent-builds
           path: ${{ runner.temp }}/update-agent-builds/*
-          retention-days: ${{ startsWith(github.ref, 'refs/heads/release/') && 30 || 1 }}
+          retention-days: ${{ (startsWith(github.ref, 'refs/heads/release/') || github.event_name == 'schedule') && 30 || 1 }}
           compression-level: 0
           if-no-files-found: error
       - uses: ./.github/actions/publish-cargo-target

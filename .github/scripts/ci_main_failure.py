@@ -10,7 +10,6 @@ BOT = 'github-actions[bot]'
 PASSED = '<!-- passed -->'
 SECTION = r'(<!-- workflow:(\d+) -->)(.*?)(<!-- /workflow:\2 -->)'
 EVENTS = ('push', 'schedule')
-SCHEDULED = 'scheduled'
 
 
 def git(*args):
@@ -118,20 +117,14 @@ def only_missing_runners(run, jobs):
 
 def issue_body(run, base, commits, merges, jobs, marker):
     lines = [marker, f'[{run["name"]} failed]({run["html_url"]})']
-    if base == SCHEDULED:
-        lines.append(f'Scheduled run on main at `{run["head_sha"]}`')
-    else:
-        lines += [f'Workflow green baseline: `{base}` → `{run["head_sha"]}`', '', 'First-parent commits:']
-        lines += [f'- `{sha}`' for sha in commits]
+    lines += [f'Workflow green baseline: `{base}` → `{run["head_sha"]}`', '', 'First-parent commits:']
+    lines += [f'- `{sha}`' for sha in commits]
     lines += ['', 'Failing jobs:'] + [f'- [{j["name"]}]({j["html_url"]})' for j in jobs if j['conclusion'] == 'failure']
     missing = [job for job in jobs if unacquired(job)]
     if missing:
         lines += ['', 'Jobs no runner was assigned to:'] + [f'- [{j["name"]}]({j["html_url"]})' for j in missing]
     if only_missing_runners(run, jobs):
         return '\n'.join(lines + ['', 'No runner was assigned, and every failed job depends on those jobs; no revert is proposed.'])
-    if base == SCHEDULED:
-        return '\n'.join(lines + ['', 'A scheduled run tests the main head, not one merge; no revert is proposed. '
-                                      'Find the cause in the failing jobs.'])
     if base == 'unavailable':
         lines += ['', 'No proven green baseline is available; no revert is proposed.']
     lines += ['', 'Confirm the cause before reverting; no automatic merge.', '```sh']
@@ -160,9 +153,10 @@ def report(repository, run):
     jobs = list(pages(f'repos/{repository}/actions/runs/{run["id"]}/attempts/{run["run_attempt"]}/jobs'))
     if not any(job['conclusion'] == 'failure' for job in jobs):
         return
-    retried = rerun_unacquired(repository, run, jobs)
-    if retried:
-        return report(repository, retried)
+    if run['event'] != 'schedule':
+        retried = rerun_unacquired(repository, run, jobs)
+        if retried:
+            return report(repository, retried)
     try:
         base, commits = failure_range(repository, run, run['event'])
     except ValueError:
@@ -185,30 +179,20 @@ def report(repository, run):
 
     def same_failure(issue):
         body = issue.get('body') or ''
-        if base == SCHEDULED:
-            return start in body
         # An issue closed as not planned stays closed; a new failure gets a new issue.
         if family not in body or issue.get('state_reason') == 'not_planned':
             return False
         # Without a green baseline there is no shared range: one issue per workflow.
         return base != 'unavailable' or start in body
 
-    title = (f'Main CI failure: scheduled {run["name"]} at {run["head_sha"][:8]}' if base == SCHEDULED
-             else f'Main CI failure: {base[:8]}..{run["head_sha"][:8]}')
-    state = 'open' if base == SCHEDULED else 'all'
+    title = f'Main CI failure: {base[:8]}..{run["head_sha"][:8]}'
     # Query the baseline at the mutation boundary, after range discovery.
-    existing = next((i for i in bot_issues(repository, state) if same_failure(i)), None)
+    existing = next((i for i in bot_issues(repository, 'all') if same_failure(i)), None)
     if existing is None:
-        existing = next((i for i in bot_issues(repository, state) if same_failure(i)), None)
+        existing = next((i for i in bot_issues(repository, 'all') if same_failure(i)), None)
     if existing:
-        if base == SCHEDULED:
-            body = existing.get('body') or ''
-            current = re.search(pattern, body, re.S)
-            if (not re.search(rf'<!-- main-ci-range:(?:{SCHEDULED}|unavailable):', body)
-                    and not (current and PASSED in current[0])):
-                return
         apply(f'repos/{repository}/issues/{existing["number"]}', put_section,
-              lambda _: dict(state='open') if base == SCHEDULED else dict(title=title, state='open'))
+              lambda _: dict(title=title, state='open'))
     else:
         api(f'repos/{repository}/issues', 'POST', dict(title=title, body=put_section(marker)))
 

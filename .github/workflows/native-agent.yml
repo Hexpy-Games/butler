@@ -27,7 +27,7 @@ jobs:
     name: Build native ${{ inputs.variant == 'perf-fixture' && 'perf fixture' || 'Agent' }} (${{ inputs.platform }})
     runs-on: ${{ inputs.runner }}
     concurrency:
-      group: cargo-target-native-agent-${{ inputs.platform }}-${{ inputs.variant }}-${{ (github.event_name == 'push' || github.event_name == 'schedule') && 'publisher' || github.run_id }}
+      group: cargo-target-native-agent-${{ inputs.platform }}-${{ inputs.variant }}-${{ github.event_name == 'push' && 'publisher' || github.event_name == 'schedule' && 'scheduled-publisher' || github.run_id }}
       cancel-in-progress: false
     timeout-minutes: ${{ inputs.timeout-minutes }}
     env:
@@ -48,10 +48,11 @@ jobs:
         if: inputs.variant == 'production'
         env:
           ORT_MODE: ${{ inputs.ort-mode }}
-          BUILD_VERSION_REF: ${{ github.event_name == 'pull_request' && 'v0.1.0-preview.99' || github.ref_name }}
+          BUILD_VERSION_REF: ${{ github.event_name == 'pull_request' && 'v0.1.0-preview.99' || github.event_name == 'schedule' && 'scheduled' || github.ref_name }}
         run: |
           export GITHUB_REF_NAME="$BUILD_VERSION_REF"
           if [[ "$BUILD_VERSION_REF" == release/* ]]; then export GITHUB_REF_NAME="v${BUILD_VERSION_REF#release/}"; fi
+          if [[ "$BUILD_VERSION_REF" == scheduled ]]; then export GITHUB_REF_NAME="v$(python3 "$GITHUB_WORKSPACE/.github/scripts/version.py" next-patch)"; fi
           # Preserve the original release/perf configuration. Ordinary E2Es
           # retain their debug hooks and assertions in the other shared archive.
           feature=prebuilt-ort
@@ -68,10 +69,11 @@ jobs:
         if: inputs.variant == 'perf-fixture'
         env:
           ORT_MODE: ${{ inputs.ort-mode }}
-          BUILD_VERSION_REF: ${{ github.event_name == 'pull_request' && 'v0.1.0-preview.99' || github.ref_name }}
+          BUILD_VERSION_REF: ${{ github.event_name == 'pull_request' && 'v0.1.0-preview.99' || github.event_name == 'schedule' && 'scheduled' || github.ref_name }}
         run: |
           export GITHUB_REF_NAME="$BUILD_VERSION_REF"
           if [[ "$BUILD_VERSION_REF" == release/* ]]; then export GITHUB_REF_NAME="v${BUILD_VERSION_REF#release/}"; fi
+          if [[ "$BUILD_VERSION_REF" == scheduled ]]; then export GITHUB_REF_NAME="v$(python3 "$GITHUB_WORKSPACE/.github/scripts/version.py" next-patch)"; fi
           # Perf scenarios arm E2E probes that shipped binaries do not contain.
           # Only the e2e-fixtures feature differs from the production build above.
           feature=prebuilt-ort
@@ -97,8 +99,10 @@ jobs:
         env:
           PLATFORM: ${{ inputs.platform }}
           ORT_MODE: ${{ inputs.ort-mode }}
-          BUILD_VERSION_REF: ${{ github.event_name == 'pull_request' && 'v0.1.0-preview.99' || github.ref_name }}
-        run: python3 "$GITHUB_WORKSPACE/.github/scripts/agent-provenance.py" record "$RUNNER_TEMP/agent-payload" "$PLATFORM" "$ORT_MODE" release "$BUILD_VERSION_REF"
+          BUILD_VERSION_REF: ${{ github.event_name == 'pull_request' && 'v0.1.0-preview.99' || github.event_name == 'schedule' && 'scheduled' || github.ref_name }}
+        run: |
+          if [[ "$BUILD_VERSION_REF" == scheduled ]]; then BUILD_VERSION_REF="v$(python3 "$GITHUB_WORKSPACE/.github/scripts/version.py" next-patch)"; fi
+          python3 "$GITHUB_WORKSPACE/.github/scripts/agent-provenance.py" record "$RUNNER_TEMP/agent-payload" "$PLATFORM" "$ORT_MODE" release "$BUILD_VERSION_REF"
       - uses: actions/upload-artifact@v4
         if: inputs.variant == 'perf-fixture'
         with:
