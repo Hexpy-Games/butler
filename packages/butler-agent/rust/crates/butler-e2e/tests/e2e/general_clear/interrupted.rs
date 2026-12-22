@@ -135,3 +135,58 @@ async fn general_clear_succeeds_after_delegated_child_delivers() -> Result<(), H
     server.abort();
     Ok(())
 }
+
+#[tokio::test]
+async fn general_clear_stops_a_running_steward() -> Result<(), HarnessError> {
+    butler_e2e::gate!();
+    let (url, script, server) = crate::delegate_followup::stub::start(true).await?;
+    let s = Setup::new("GENERAL-CLEAR-STEWARD")?
+        .stub_cassette(Cassette::load("TOOL-01")?)
+        .env("BUTLER_CHATGPT_API_BASE_URL", format!("{url}/v1"))
+        .start()
+        .await?;
+    s.turn("general", crate::delegate_followup::stub::OWNER)
+        .await?;
+    tokio::time::timeout(Duration::from_secs(30), script.held.notified())
+        .await
+        .expect("the Steward reached the held model call");
+    let view = s.gw.get("/session-view?session_id=general").await?;
+    let relation = view.data()["steward_children"][0]["relation"]["relation_id"]
+        .as_str()
+        .expect("Steward relation id");
+    let cleared =
+        s.gw.post("/sessions/general/clear", json!({"title":"Steward"}))
+            .await?;
+    assert_eq!(cleared.status, 200, "{}", cleared.text);
+    script.release.notify_one();
+
+    let btcc = rusqlite::Connection::open(s.sandbox.data.join("agent-runtime/btcc.sqlite"))?;
+    let deadline = Instant::now() + Duration::from_secs(30);
+    loop {
+        let delivered: Option<bool> = btcc.query_row(
+            "SELECT (SELECT status FROM btcc_steward_results WHERE relation_id=?1)='cancelled' AND (SELECT status FROM btcc_subsession_outbox WHERE relation_id=?1)='delivered'",
+            [relation],
+            |row| row.get(0),
+        )?;
+        if delivered == Some(true) {
+            break;
+        }
+        assert!(Instant::now() < deadline, "{}", s.agent.logs());
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    assert_eq!(s.gw.turns("general").await?, [] as [serde_json::Value; 0]);
+    assert_eq!(
+        s.gw.messages("general").await?,
+        [] as [serde_json::Value; 0]
+    );
+    let app = rusqlite::Connection::open(s.sandbox.data.join("app-server/butler-client.sqlite"))?;
+    let work_results: i64 = app.query_row(
+        "SELECT count(*) FROM app_initiated_messages WHERE chat_id='general' AND kind='work_result' AND state<>'withdrawn'",
+        [],
+        |row| row.get(0),
+    )?;
+    assert_eq!(work_results, 0);
+    s.finish().await?;
+    server.abort();
+    Ok(())
+}

@@ -1,6 +1,7 @@
 //! Durable completion turns use the same queue and idempotency key as immediate results.
 use super::{super::*, gate::Hold, outbox};
 use crate::gateway::InputOrigin;
+use crate::gateway::application::{sessions::identity::resolve_owner, storage::AppStorageCode};
 use crate::gateway::{GatewayApplication, MessageSendRequest, SendMessageCommand};
 use rusqlite::params;
 use serde_json::{Value, json};
@@ -58,6 +59,7 @@ impl AppApplication {
             .ok_or_else(GatewayApplicationError::internal)?;
         let source = format!("work-result:{}:{}", context.relation_id, context.result_id);
         let title = context.safe_title.clone();
+        let parent = context.parent_session_id.clone();
         let client = command
             .request
             .client_message_id
@@ -77,6 +79,15 @@ impl AppApplication {
         let retry_chat = chat.clone();
         self.storage
             .execute(move |db| {
+                if let Some(parent) = parent
+                    && let Some(owner) = resolve_owner(db, &parent)?
+                    && owner != chat
+                {
+                    return Err(AppStorageError::new(
+                        AppStorageCode::SessionRelocating,
+                        "Session context is relocating.",
+                    ));
+                }
                 outbox::enqueue(db, (&key, &chat), &source, "work_result", &title, &payload, &now)?;
                 db.execute(
                     "UPDATE app_initiated_messages SET bypass_quiet_hours=?1 WHERE id=?2 AND state='held' AND bypass_quiet_hours<>?1",

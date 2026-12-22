@@ -50,8 +50,13 @@ async fn transient_send_twice_then_exactly_once_without_blocking_user_queue()
     let (url, script, server) = stub::start(false, true).await?;
     script.delegated.store(true, Ordering::SeqCst);
     let (s, address) = setup_with_failures("SS6-RETRY", &url, "2").await?;
+    let hint: String = app(&s)?.query_row(
+        "SELECT COALESCE(runtime_session_hint,'butler/app-'||id) FROM chats WHERE id=?1",
+        ["general"],
+        |row| row.get(0),
+    )?;
     let body = json!({"relation_id":"delivery","result_id":"delivery","safe_title":"Evidence",
-        "child_session_id":"child-delivery","parent_chat_id":"general","text":"Evidence is ready.",
+        "child_session_id":"child-delivery","parent_chat_id":"general","parent_session_id":hint,"text":"Evidence is ready.",
         "model_ref":s.model.model,"reasoning_effort":s.model.effort.clone().unwrap_or_else(|| "low".into()),"access_mode":"full_access"});
     let response =
         s.gw.post("/internal/subsession-result", body.clone())

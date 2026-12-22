@@ -72,12 +72,19 @@ async fn branch_source(s: &Scenario) -> Result<(String, String, String), Harness
     assert!(project.status < 300, "{}", project.text);
     let project_id = project.data()["project"]["id"].as_str().unwrap().to_owned();
     let settings = s.gw.settings().await?;
+    let hint: String =
+        rusqlite::Connection::open(s.sandbox.data.join("app-server/butler-client.sqlite"))?
+            .query_row(
+                "SELECT COALESCE(runtime_session_hint,'butler/app-'||id) FROM chats WHERE id=?1",
+                [&chat],
+                |row| row.get(0),
+            )?;
     let delivered =
         s.gw.post(
             "/internal/subsession-result",
             json!({
                 "relation_id": RELATION, "result_id": "steward-result-00beef01",
-                "safe_title": "Soil", "parent_chat_id": chat, "text": RESULT,
+                "safe_title": "Soil", "parent_chat_id": chat, "parent_session_id": hint, "text": RESULT,
                 "model_ref": settings["model"], "reasoning_effort": settings["reasoning_effort"],
                 "access_mode": "full_access",
             }),

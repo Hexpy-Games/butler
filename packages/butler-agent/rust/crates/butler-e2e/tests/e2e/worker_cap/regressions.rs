@@ -193,6 +193,15 @@ async fn cb_11_worker_result_queued_before_the_steward_closes_starts_no_turn()
         "success"
     );
     assert!(view.data()["steward_children"][0]["active_turn"].is_null());
+    let cleared =
+        s.gw.post("/sessions/general/clear", json!({"title":"CB-11"}))
+            .await?;
+    assert_eq!(cleared.status, 200, "{}", cleared.text);
+    assert_eq!(
+        s.gw.messages("general").await?,
+        [] as [serde_json::Value; 0]
+    );
+    assert_eq!(steward_results(&database, &steward)?.len(), 1);
     s.finish().await?;
     server.abort();
     Ok(())

@@ -1,5 +1,6 @@
 use super::*;
 use crate::gateway::InputOrigin;
+use crate::gateway::application::sessions::identity::{owner_chat_fallback, resolve_owner};
 use crate::gateway::{GatewayApplication, MessageSendRequest, SendMessageCommand};
 
 pub(super) async fn apply(
@@ -8,20 +9,20 @@ pub(super) async fn apply(
     payload: Value,
 ) -> Result<(), GatewayApplicationError> {
     let owner = field(&payload, "session_id")?;
-    let chat = app.owner_chat(owner).await?;
     let id = format!("canon-step-{}", butler_turn::btcc::digest_identity(op));
     let message = super::super::admission_identity::canonical_client_id(&id);
     let now = app.dependencies.identity_clock.now_iso();
     let source = op.to_owned();
     let text = format!("canon:epic/{}", field(&payload, "epic_id")?);
     let data = payload.clone();
-    let target = chat.clone();
     let key = id.clone();
     let content = text.clone();
     app.storage.execute(move|db| {
+        let target = resolve_owner(db, &owner)?
+            .unwrap_or_else(|| owner_chat_fallback(&owner).to_owned());
         super::super::initiated::enqueue_canon(db,(&key,&target),&source,"canon_step",&content,&data,&now)?;
         db.execute("UPDATE app_initiated_messages SET message_id=?1,bypass_quiet_hours=1 WHERE id=?2 AND message_id IS NULL",params![message,key]).map_err(AppStorageError::sqlite)?;
-        Ok(())
+        Ok(target)
     }).await.map_err(app_error)?;
     deliver(app, id).await
 }

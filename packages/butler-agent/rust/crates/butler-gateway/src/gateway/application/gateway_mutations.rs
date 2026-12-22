@@ -137,6 +137,10 @@ impl GatewayMutationCommands for AppApplication {
         let this = self.clone_handle();
         Box::pin(async move { this.repair_conversations_owned().await })
     }
+    fn owner_chat(&self, owner: String) -> ApplicationFuture<String> {
+        let this = self.clone_handle();
+        Box::pin(async move { this.owner_chat(owner).await })
+    }
     fn session_archived(&self, id: String) -> ApplicationFuture<bool> {
         let this = self.clone_handle();
         Box::pin(async move {

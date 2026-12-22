@@ -7,6 +7,7 @@ use super::{
     admission_identity::{input_digest, serialize_optional, stable_client_id},
     queue::QueueReservation,
     service::assert_scope,
+    sessions::identity::resolve_owner,
 };
 use crate::gateway::application::storage::AppStorageCode;
 use crate::gateway::{InputOrigin, MessageContentPart};
@@ -257,6 +258,7 @@ impl AppApplication {
                 let inserted = if let Some(source) = retry_source_turn {
                     retry::consume_fresh_retry(&transaction, &subscribers, &source, &reservation)?
                 } else {
+                    check_owner(&transaction, &reservation, &request)?;
                     queue::reserve(&transaction, &subscribers, &reservation)?
                 };
                 if inserted {
@@ -354,4 +356,25 @@ impl AppApplication {
         };
         self.start_turn(claim, prepared).await
     }
+}
+
+/// A Steward result is admitted only into the chat that now owns its parent runtime session.
+fn check_owner(
+    db: &rusqlite::Connection,
+    reservation: &QueueReservation,
+    request: &crate::gateway::MessageSendRequest,
+) -> Result<(), AppStorageError> {
+    if let Some(parent) = request
+        .subsession_result
+        .as_ref()
+        .and_then(|result| result.parent_session_id.as_deref())
+        && let Some(owner) = resolve_owner(db, parent)?
+        && owner != reservation.chat_id
+    {
+        return Err(AppStorageError::new(
+            AppStorageCode::SessionRelocating,
+            "Session context is relocating.",
+        ));
+    }
+    Ok(())
 }
