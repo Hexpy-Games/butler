@@ -20,6 +20,8 @@ e2e-fixtures = [
     "butler-memory/e2e-fixtures",
     "butler-turn/e2e-fixtures",
     "butler-runtime/test-support",
+    # The E2E harness enables axum's "ws"; matching it here lets both builds share axum and its dependents.
+    "axum/ws",
     "dep:butler-test-support",
 ]
 default = ["prebuilt-ort"]

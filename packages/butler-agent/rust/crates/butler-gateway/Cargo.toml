@@ -10,7 +10,7 @@ publish.workspace = true
 # E2E fault, clock and instrumentation hooks and test fixtures; never enabled in
 # shipped binaries. The two names are one switch: each enables the other, so the
 # agent build and the E2E harness build share one copy of this crate.
-e2e-fixtures = ["butler-log/e2e-fixtures", "test-support", "axum/ws"]
+e2e-fixtures = ["butler-log/e2e-fixtures", "test-support"]
 test-support = ["e2e-fixtures"]
 
 [dependencies]
