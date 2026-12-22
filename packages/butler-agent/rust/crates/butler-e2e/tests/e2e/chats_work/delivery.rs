@@ -3,8 +3,13 @@ use super::*;
 use std::sync::atomic::Ordering;
 
 async fn result(s: &Scenario, id: &str, schedule: Option<Value>) -> Result<(), HarnessError> {
+    let hint: String = app(s)?.query_row(
+        "SELECT COALESCE(runtime_session_hint,'butler/app-'||id) FROM chats WHERE id=?1",
+        ["general"],
+        |row| row.get(0),
+    )?;
     let mut body = json!({"relation_id":id,"result_id":id,"safe_title":"Evidence",
-        "child_session_id":format!("child-{id}"),"parent_chat_id":"general",
+        "child_session_id":format!("child-{id}"),"parent_chat_id":"general","parent_session_id":hint,
         "text":"Evidence is ready.","model_ref":s.model.model,"reasoning_effort":s.model.effort.clone().unwrap_or_else(|| "low".into()),
         "access_mode":"full_access"});
     if let Some(schedule) = schedule {

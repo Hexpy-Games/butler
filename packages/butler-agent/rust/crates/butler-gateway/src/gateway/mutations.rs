@@ -88,6 +88,9 @@ pub trait GatewayMutationCommands: Send + Sync + 'static {
     fn repair_conversations(&self) -> ApplicationFuture<serde_json::Value> {
         Box::pin(async { Err(GatewayApplicationError::internal()) })
     }
+    fn owner_chat(&self, _owner: String) -> ApplicationFuture<String> {
+        Box::pin(async { Err(GatewayApplicationError::internal()) })
+    }
     fn session_archived(&self, _id: String) -> ApplicationFuture<bool> {
         Box::pin(async { Err(GatewayApplicationError::internal()) })
     }

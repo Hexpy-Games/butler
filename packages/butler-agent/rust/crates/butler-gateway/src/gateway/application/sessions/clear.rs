@@ -2,11 +2,13 @@
 use super::{identity::runtime_hint, read};
 use crate::gateway::application::{
     AppApplication, AppIdentityClock, AppStorageError, app_error, events,
-    retry::INTERRUPTED_TURN_CODE,
 };
 use crate::gateway::{AppEventEnvelope, GatewayApplicationError};
 use rusqlite::{Connection, params};
 use serde_json::{Value, json};
+use std::{sync::Arc, time::Duration};
+
+const CLEAR_SETTLE_HANG: Duration = Duration::from_secs(30);
 
 impl AppApplication {
     pub(crate) async fn clear_general_owned(
@@ -14,28 +16,60 @@ impl AppApplication {
         title: String,
     ) -> Result<Value, GatewayApplicationError> {
         let _guard = self.space_mutations.lock_relocation("general").await?;
-        let hint = self.runtime_hint("general").await?;
-        let snapshot = self
-            .dependencies
-            .relocation_host
-            .inspect(hint.clone())
-            .await?;
-        let authority = self.dependencies.authority_handoff.list(hint).await?;
-        if snapshot.active_execution || snapshot.open_child || !authority.requests.is_empty() {
-            return Err(busy());
-        }
-        // Drain already committed output before transferring its checkpoint and ownership.
-        self.projection.refresh("general".to_owned()).await?;
-        let clock = self.dependencies.identity_clock.clone();
-        let unfinished_turn_ids = snapshot.unfinished_turn_ids;
-        let (result, event) = self
-            .storage
-            .exclusive(move |db| Ok(clear(db, &title, clock.as_ref(), &unfinished_turn_ids)))
-            .await
-            .map_err(app_error)??;
         self.recover_output_transfers().await?;
-        events::publish(&self.subscribers, &event);
-        Ok(result)
+        let hint = self.runtime_hint("general").await?;
+        let deadline = tokio::time::Instant::now() + CLEAR_SETTLE_HANG;
+        let changed = Arc::new(tokio::sync::Notify::new());
+        let wake = changed.clone();
+        let _subscription = self
+            .subscribers
+            .subscribe(Arc::new(move |_| wake.notify_one()));
+        self.stop_session_work("general", true).await;
+        self.dependencies
+            .authority_handoff
+            .close_self_session(hint.clone(), "session_cleared".into())
+            .await?;
+        loop {
+            if tokio::time::Instant::now() >= deadline {
+                tracing::error!(runtime = %hint, "General clear: stopped work did not settle");
+                return Err(GatewayApplicationError::internal());
+            }
+            self.stop_app_turns("general").await;
+            if self
+                .storage
+                .read(general_settled)
+                .await
+                .map_err(app_error)?
+            {
+                self.dependencies
+                    .authority_handoff
+                    .close_self_session(hint.clone(), "session_cleared".into())
+                    .await?;
+                self.projection.refresh("general".to_owned()).await?;
+                let title = title.clone();
+                let clock = self.dependencies.identity_clock.clone();
+                match self
+                    .storage
+                    .exclusive(move |db| Ok(clear(db, &title, clock.as_ref())))
+                    .await
+                    .map_err(app_error)??
+                {
+                    Some((result, event)) => {
+                        self.recover_output_transfers().await?;
+                        events::publish(&self.subscribers, &event);
+                        return Ok(result);
+                    }
+                    None => continue,
+                }
+            }
+            if tokio::time::timeout_at(deadline, changed.notified())
+                .await
+                .is_err()
+            {
+                tracing::error!(runtime = %hint, "General clear: stopped work did not settle");
+                return Err(GatewayApplicationError::internal());
+            }
+        }
     }
 }
 
@@ -43,20 +77,28 @@ fn clear(
     db: &mut Connection,
     title: &str,
     clock: &dyn AppIdentityClock,
-    unfinished_turn_ids: &[String],
-) -> Result<(Value, AppEventEnvelope), GatewayApplicationError> {
+) -> Result<Option<(Value, AppEventEnvelope)>, GatewayApplicationError> {
     let total = std::time::Instant::now();
     let tx = db
         .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
         .map_err(sql_error)?;
-    let phase = std::time::Instant::now();
-    // A retryable failure is not pending work; clearing makes it final history.
-    let busy_now: bool = tx.query_row(
-        "SELECT EXISTS(SELECT 1 FROM turns WHERE chat_id='general' AND (state NOT IN ('delivered','cancelled','failed','runtime_fault'))) OR EXISTS(SELECT 1 FROM session_queued_messages WHERE chat_id='general' AND state IN ('queued','dispatching')) OR EXISTS(SELECT 1 FROM app_session_context_gate WHERE session_id='general')",
-        [], |row| row.get(0)).map_err(sql_error)?;
-    profile_read("SELECT busy", phase);
-    if busy_now || has_blocking_execution(&tx, unfinished_turn_ids)? {
-        return Err(busy());
+    if !general_settled(&tx).map_err(app_error)? {
+        return Ok(None);
+    }
+    let transfer_pending: bool = tx
+        .query_row(
+            "SELECT EXISTS(SELECT 1 FROM app_session_context_gate WHERE session_id='general')",
+            [],
+            |row| row.get(0),
+        )
+        .map_err(sql_error)?;
+    if transfer_pending {
+        return Err(GatewayApplicationError::Public {
+            status: 409,
+            code: "output_transfer_pending".into(),
+            message: "아티팩트를 옮기는 중입니다. 잠시 후 다시 시도해 주세요.".into(),
+            source: None,
+        });
     }
     let archived_id = format!("general-archive-{}", clock.new_uuid());
     let fresh_hint = crate::gateway::app_session_hint(&format!("general-{}", clock.new_uuid()));
@@ -66,6 +108,8 @@ fn clear(
     let now = clock.now_iso();
     timed_execute(&tx, "INSERT INTO chats(id,title,kind,project_id,conversation_session_id,runtime_session_hint,pinned,archived,created_at,updated_at) SELECT ?1,?2,kind,project_id,conversation_session_id,NULL,0,1,created_at,?3 FROM chats WHERE id='general'", params![archived_id,title,now]).map_err(sql_error)?;
     timed_execute(&tx, "INSERT INTO app_general_history(archive_id,first_rowid,last_rowid) SELECT ?1,COALESCE((SELECT MAX(last_rowid) FROM app_general_history),0)+1,(SELECT COALESCE(MAX(rowid),0) FROM messages WHERE chat_id='general') WHERE EXISTS(SELECT 1 FROM messages WHERE chat_id='general' AND rowid>COALESCE((SELECT MAX(last_rowid) FROM app_general_history),0))", [&archived_id]).map_err(sql_error)?;
+    timed_execute(&tx, "UPDATE session_queued_messages SET state='deleted',claim_id=NULL,claim_owner=NULL,claimed_at=NULL,lease_expires_at=NULL,updated_at=?1 WHERE chat_id='general' AND (state='queued' OR (state='dispatching' AND turn_id IS NULL))", [&now]).map_err(sql_error)?;
+    timed_execute(&tx, "UPDATE app_initiated_messages SET state='withdrawn',posting=0 WHERE chat_id='general' AND kind='work_result' AND state='held'", []).map_err(sql_error)?;
     transfer_history(&tx, &archived_id)?;
     timed_execute(&tx, "UPDATE chats SET conversation_session_id=NULL,runtime_session_hint=?1,updated_at=?2 WHERE id='general'", params![fresh_hint,now]).map_err(sql_error)?;
     timed_execute(
@@ -75,29 +119,16 @@ fn clear(
     )
     .map_err(sql_error)?;
     timed_execute(&tx, "INSERT INTO app_work_monitor(chat_id,runtime_session_id,summary,artifacts_json) VALUES('general',?1,NULL,'[]')", [&fresh_hint]).map_err(sql_error)?;
-    finish_clear(tx, &archived_id, &now, total)
+    finish_clear(tx, &archived_id, &now, total).map(Some)
 }
 
-/// Only an App interruption report proves that a retained BTCC checkpoint is idle.
-/// Finalizing, suspended, unrelated and unowned turns must still block clearing.
-fn has_blocking_execution(
-    db: &Connection,
-    unfinished_turn_ids: &[String],
-) -> Result<bool, GatewayApplicationError> {
-    for turn in unfinished_turn_ids {
-        let interrupted: bool = db
-            .query_row(
-                "SELECT EXISTS(SELECT 1 FROM turns WHERE id=?1 AND chat_id='general' \
-             AND state='failed' AND safe_error_code=?2 AND retryable=1)",
-                params![turn, INTERRUPTED_TURN_CODE],
-                |row| row.get(0),
-            )
-            .map_err(sql_error)?;
-        if !interrupted {
-            return Ok(true);
-        }
-    }
-    Ok(false)
+fn general_settled(db: &Connection) -> Result<bool, AppStorageError> {
+    db.query_row(
+        "SELECT NOT EXISTS(SELECT 1 FROM turns WHERE chat_id='general' AND state NOT IN ('delivered','cancelled','failed','runtime_fault'))",
+        [],
+        |row| row.get(0),
+    )
+    .map_err(AppStorageError::sqlite)
 }
 
 fn finish_clear(
@@ -194,14 +225,6 @@ fn transfer_history(db: &Connection, archived: &str) -> Result<(), GatewayApplic
     )
     .map_err(sql_error)?;
     Ok(())
-}
-fn busy() -> GatewayApplicationError {
-    GatewayApplicationError::Public {
-        status: 409,
-        code: "session_busy".into(),
-        message: "Wait for this chat's pending work to finish.".into(),
-        source: None,
-    }
 }
 fn sql_error(error: rusqlite::Error) -> GatewayApplicationError {
     app_error(AppStorageError::sqlite(error))
