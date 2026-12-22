@@ -18,7 +18,7 @@ use butler_e2e::e2e::events::{LiveEvents, event_turn_id};
 use butler_e2e::e2e::faults::{Fault, Transform};
 use butler_e2e::e2e::gateway::{TERMINAL, turn_state};
 use butler_e2e::e2e::scenario::{Scenario, Setup};
-use butler_e2e::e2e::{HarnessError, nonce};
+use butler_e2e::e2e::{HarnessError, harness_error, nonce};
 use serde_json::{Value, json};
 
 const LONG: &str = "Write the numbers from one to twelve as English words, separated by single spaces, and nothing else.";
@@ -152,12 +152,8 @@ async fn rec_02_crash_during_streaming_recovers_without_duplicates() -> Result<(
     s.finish().await
 }
 
-/// REC-02 (owner decision) — a crash-interrupted turn whose reply was not
-/// committed is not auto-resumed.
-#[tokio::test]
-async fn rec_02_crash_interrupted_turn_is_failed_not_resumed() -> Result<(), HarnessError> {
-    butler_e2e::gate!();
-    let mut s = Setup::new("REC-02-OWNER")?
+async fn start_interrupted_turn(id: &str) -> Result<(Scenario, String, LiveEvents), HarnessError> {
+    let s = Setup::new(id)?
         .cassette("REC-02")
         .replay_only()
         .start()
@@ -170,6 +166,15 @@ async fn rec_02_crash_interrupted_turn_is_failed_not_resumed() -> Result<(), Har
     let turn_id = s.gw.accepted_turn(&accepted).await?;
     wait_served(&s, 1).await;
     wait_stream_delta(&live, &turn_id).await?;
+    Ok((s, turn_id, live))
+}
+
+/// REC-02 (owner decision) — a crash-interrupted turn whose reply was not
+/// committed is not auto-resumed.
+#[tokio::test]
+async fn rec_02_crash_interrupted_turn_is_failed_not_resumed() -> Result<(), HarnessError> {
+    butler_e2e::gate!();
+    let (mut s, turn_id, _live) = start_interrupted_turn("REC-02-OWNER").await?;
     s.crash_and_restart().await?;
     let turn = settled(&mut s, &turn_id).await?;
     assert_eq!(
@@ -179,6 +184,37 @@ async fn rec_02_crash_interrupted_turn_is_failed_not_resumed() -> Result<(), Har
     );
     assert_eq!(turn["retryable"], true, "{turn}");
     assert_retry_current_refused(&s, &turn_id).await?;
+    s.finish().await
+}
+
+/// REC-02 — A crash-interrupted turn remains retryable when a live process
+/// has the previous owner's process ID, and the retry delivers.
+#[tokio::test]
+async fn rec_02_retry_delivers_when_the_old_process_id_is_in_use() -> Result<(), HarnessError> {
+    butler_e2e::gate!();
+    let (mut s, turn_id, _live) = start_interrupted_turn("REC-02-PID").await?;
+    s.agent.kill9()?;
+    {
+        let db = rusqlite::Connection::open(s.sandbox.data.join("agent-runtime/btcc.sqlite"))
+            .map_err(|error| harness_error(error.to_string()))?;
+        let changed = db
+            .execute(
+                "UPDATE btcc_runtime_owners SET process_id = ?1 WHERE status = 'active'",
+                [std::process::id()],
+            )
+            .map_err(|error| harness_error(error.to_string()))?;
+        assert_eq!(changed, 1);
+    }
+
+    s.gw = s.agent.start_again().await?;
+    let turn = settled(&mut s, &turn_id).await?;
+    assert_eq!(turn_state(&turn), "failed", "{turn}");
+    assert_eq!(turn["retryable"], true, "{turn}");
+    let retry =
+        s.gw.post(&format!("/turns/{turn_id}/retry"), json!({}))
+            .await?;
+    assert_eq!(retry.status, 202, "{}", retry.text);
+    assert_eq!(turn_state(&settled(&mut s, &turn_id).await?), "delivered");
     s.finish().await
 }
 
