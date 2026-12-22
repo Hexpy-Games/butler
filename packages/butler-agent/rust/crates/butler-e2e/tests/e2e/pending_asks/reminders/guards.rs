@@ -71,9 +71,14 @@ async fn rm_04_schedule_subsession_and_question_followup_cannot_settle() -> Resu
             reply("Left open."),
         ],
     );
+    let hint: String = rusqlite::Connection::open(s.sandbox.data.join("app-server/butler-client.sqlite"))?.query_row(
+        "SELECT COALESCE(runtime_session_hint,'butler/app-'||id) FROM chats WHERE id=?1",
+        ["general"],
+        |row| row.get(0),
+    )?;
     let accepted = s.gw.post("/internal/subsession-result", json!({
         "relation_id":"relation-rm","result_id":"result-rm","safe_title":"Result",
-        "parent_chat_id":"general","text":message,"model_ref":s.model.model,
+        "parent_chat_id":"general","parent_session_id":hint,"text":message,"model_ref":s.model.model,
         "reasoning_effort":s.model.effort.clone().unwrap_or_else(||"low".into()),"access_mode":"full_access",
     })).await?;
     assert_eq!(accepted.status, 202, "{}", accepted.text);

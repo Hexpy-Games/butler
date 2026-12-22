@@ -35,7 +35,7 @@ pub(super) async fn post(
     let relation_id = required("relation_id")?;
     let result_id = required("result_id")?;
     let safe_title = required("safe_title")?;
-    let chat_id = required("parent_chat_id")?;
+    let chat_id = state.application.owner_chat(required("parent_session_id")?).await?;
     let text = required("text")?;
     let model = required("model_ref")?;
     let reasoning = required("reasoning_effort")?;

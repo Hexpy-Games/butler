@@ -123,12 +123,17 @@ async fn user_rows_run_first_after_a_stop() -> Result<(), HarnessError> {
         .await?;
     script.finish_report();
     let step = step(&s, &chat, &first).await?;
+    let hint: String = db(&s)?.query_row(
+        "SELECT COALESCE(runtime_session_hint,'butler/app-'||id) FROM chats WHERE id=?1",
+        [&chat],
+        |row| row.get(0),
+    )?;
     let r =
         s.gw.post(
             "/internal/subsession-result",
             json!({
                 "relation_id": "relation-order", "result_id": "result-order",
-                "safe_title": "Check", "parent_chat_id": chat, "text": RESULT,
+                "safe_title": "Check", "parent_chat_id": chat, "parent_session_id": hint, "text": RESULT,
                 "model_ref": s.model.model,
                 "reasoning_effort": s.model.effort.clone().unwrap_or_else(|| "low".into()),
                 "access_mode": "full_access",

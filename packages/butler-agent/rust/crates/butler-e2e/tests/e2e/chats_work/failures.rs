@@ -5,10 +5,15 @@ use butler_e2e::e2e::security::AdminClient;
 use butler_platform::process_control::usage;
 use std::sync::atomic::Ordering;
 
-fn body(s: &Scenario, chat: &str) -> Value {
-    json!({"relation_id":"failure","result_id":"failure","safe_title":"Evidence",
-        "child_session_id":"child-failure","parent_chat_id":chat,"text":"Evidence ready.",
-        "model_ref":s.model.model,"reasoning_effort":"low","access_mode":"full_access"})
+fn body(s: &Scenario, chat: &str) -> Result<Value, HarnessError> {
+    let hint: String = app(s)?.query_row(
+        "SELECT COALESCE(runtime_session_hint,'butler/app-'||id) FROM chats WHERE id=?1",
+        [chat],
+        |row| row.get(0),
+    )?;
+    Ok(json!({"relation_id":"failure","result_id":"failure","safe_title":"Evidence",
+        "child_session_id":"child-failure","parent_chat_id":chat,"parent_session_id":hint,"text":"Evidence ready.",
+        "model_ref":s.model.model,"reasoning_effort":"low","access_mode":"full_access"}))
 }
 async fn block(s: &Scenario) -> Result<(), HarnessError> {
     let admin = AdminClient::new(s.gw.clone(), s.agent.launch.admin_credential().unwrap());
@@ -54,7 +59,7 @@ async fn permanent_failure_is_terminal_visible_once_and_idle_disk_stays_quiet()
         .to_owned();
     block(&s).await?;
     let reply =
-        s.gw.post("/internal/subsession-result", body(&s, &chat))
+        s.gw.post("/internal/subsession-result", body(&s, &chat)?)
             .await?;
     assert_eq!(reply.status, 202, "{reply:?}");
     assert_eq!(reply.data()["state"], "failed");
@@ -69,7 +74,7 @@ async fn permanent_failure_is_terminal_visible_once_and_idle_disk_stays_quiet()
     assert_eq!(attempt_count(&s), 1);
     s.crash_and_restart().await?;
     let replay =
-        s.gw.post("/internal/subsession-result", body(&s, &chat))
+        s.gw.post("/internal/subsession-result", body(&s, &chat)?)
             .await?;
     assert_eq!(replay.status, 202);
     assert_eq!(replay.data()["state"], "failed");
@@ -112,7 +117,7 @@ async fn quiet_backoff_does_not_block_user_and_capped_retry_notice_is_once()
     s.patch_settings(json!({"timezone":"Asia/Seoul"}), "timezone")
         .await?;
     clock(&address, "2026-10-27T12:58:00.000Z").await?;
-    let mut input = body(&s, "general");
+    let mut input = body(&s, "general")?;
     // Scheduled work observes quiet hours; user work bypasses them.
     let created = s.gw.post("/automations", json!({"title":"Evidence","prompt_body":"Check evidence.","target_session_id":"general","schedule_type":"once","run_at":"2099-01-01T00:00:00Z"})).await?;
     let schedule = created.data()["automation"]["id"].as_str().unwrap();
@@ -220,7 +225,7 @@ async fn posted_retry_becomes_terminal_in_place() -> Result<(), HarnessError> {
     script.delegated.store(true, Ordering::SeqCst);
     let (s, address) = setup_with_failures("SS6-RETRY-TERMINAL", &url, "10").await?;
     assert_eq!(
-        s.gw.post("/internal/subsession-result", body(&s, "general"))
+        s.gw.post("/internal/subsession-result", body(&s, "general")?)
             .await?
             .status,
         503
@@ -319,7 +324,7 @@ async fn unposted_retry_is_replaced_by_terminal() -> Result<(), HarnessError> {
     s.patch_settings(json!({"timezone":"Asia/Seoul"}), "timezone")
         .await?;
     assert_eq!(
-        s.gw.post("/internal/subsession-result", body(&s, "general"))
+        s.gw.post("/internal/subsession-result", body(&s, "general")?)
             .await?
             .status,
         503

@@ -254,6 +254,7 @@ impl AppApplication {
                         )
                         .with_source(source)
                     })?;
+                check_withdrawn(&transaction, &reservation, &request, &retry_source_turn)?;
                 let inserted = if let Some(source) = retry_source_turn {
                     retry::consume_fresh_retry(&transaction, &subscribers, &source, &reservation)?
                 } else {
@@ -354,4 +355,31 @@ impl AppApplication {
         };
         self.start_turn(claim, prepared).await
     }
+}
+
+fn check_withdrawn(
+    db: &rusqlite::Connection,
+    reservation: &QueueReservation,
+    request: &crate::gateway::MessageSendRequest,
+    retry_source_turn: &Option<String>,
+) -> Result<(), AppStorageError> {
+    if let Some(result) = &request.subsession_result
+        && retry_source_turn.is_none()
+    {
+        let key = format!("work-result:{}:{}", result.relation_id, result.result_id);
+        let withdrawn: bool = db
+            .query_row(
+                "SELECT EXISTS(SELECT 1 FROM app_initiated_messages WHERE chat_id=?1 AND source_key=?2 AND state='withdrawn')",
+                params![reservation.chat_id, key],
+                |row| row.get(0),
+            )
+            .map_err(AppStorageError::sqlite)?;
+        if withdrawn {
+            return Err(AppStorageError::new(
+                AppStorageCode::SessionRelocating,
+                "Session context is relocating.",
+            ));
+        }
+    }
+    Ok(())
 }

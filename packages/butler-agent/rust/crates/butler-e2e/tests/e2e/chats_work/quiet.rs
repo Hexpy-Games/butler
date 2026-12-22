@@ -13,8 +13,13 @@ async fn project_result_posts_during_quiet_hours_with_stable_live_and_read_flag(
     std::fs::create_dir_all(&folder)?;
     let chat = crate::project_workspace::stub::bind_project(&mut s, &folder).await?;
     clock(&address, "2026-10-28T06:59:59.000Z").await?;
+    let hint: String = app(&s)?.query_row(
+        "SELECT COALESCE(runtime_session_hint,'butler/app-'||id) FROM chats WHERE id=?1",
+        [&chat],
+        |row| row.get(0),
+    )?;
     let response = s.gw.post("/internal/subsession-result", json!({"relation_id":"project-result","result_id":"project-result",
-        "safe_title":"Evidence","child_session_id":"child-project","parent_chat_id":chat,"text":"Evidence is ready.",
+        "safe_title":"Evidence","child_session_id":"child-project","parent_chat_id":chat,"parent_session_id":hint,"text":"Evidence is ready.",
         "model_ref":s.model.model,"reasoning_effort":s.model.effort.clone().unwrap_or_else(|| "low".into()),"access_mode":"full_access"})).await?;
     assert_eq!(response.status, 202, "{response:?}");
     let turn = s.gw.accepted_turn(response.data()).await?;
@@ -109,8 +114,13 @@ async fn quiet_is_decided_when_reply_posts_after_admission() -> Result<(), Harne
     script.delegated.store(true, Ordering::SeqCst);
     script.parent_hold.store(true, Ordering::SeqCst);
     let (s, address) = setup("SS6-POST-QUIET", &url).await?;
+    let hint: String = app(&s)?.query_row(
+        "SELECT COALESCE(runtime_session_hint,'butler/app-'||id) FROM chats WHERE id=?1",
+        ["general"],
+        |row| row.get(0),
+    )?;
     let response = s.gw.post("/internal/subsession-result", json!({"relation_id":"post-time","result_id":"post-time",
-        "safe_title":"Evidence","child_session_id":"child-post","parent_chat_id":"general","text":"Evidence ready.",
+        "safe_title":"Evidence","child_session_id":"child-post","parent_chat_id":"general","parent_session_id":hint,"text":"Evidence ready.",
         "model_ref":s.model.model,"reasoning_effort":"low","access_mode":"full_access"})).await?;
     assert_eq!(response.status, 202, "{response:?}");
     tokio::time::timeout(Duration::from_secs(30), script.parent_held.acquire())
