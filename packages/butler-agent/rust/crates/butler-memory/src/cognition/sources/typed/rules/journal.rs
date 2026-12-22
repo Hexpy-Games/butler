@@ -2,17 +2,12 @@
 use super::*;
 use inventory::{Entry, read_json, write_json};
 use std::{
-    collections::HashSet,
     fs,
     path::{Path, PathBuf},
 };
 use transaction::Request;
+use work::Drain;
 static SERIAL: parking_lot::Mutex<()> = parking_lot::Mutex::new(());
-static WORK: std::sync::LazyLock<parking_lot::Mutex<HashSet<PathBuf>>> =
-    std::sync::LazyLock::new(|| parking_lot::Mutex::new(HashSet::new()));
-pub(super) fn has_work(root: &Path) -> bool {
-    WORK.lock().contains(root)
-}
 #[derive(Serialize, Deserialize)]
 struct Captured {
     request: Request,
@@ -132,7 +127,7 @@ pub(super) fn overlay(
             expires_at: receipt.entry.expires_at,
             scope_session_id: receipt.entry.scope_session_id,
         });
-        WORK.lock().insert(root.to_owned());
+        work::arm(root);
     }
     let mut active = vec![];
     for row in rows {
@@ -166,59 +161,78 @@ impl RememberedRuleOwner {
         crate::cognition::signal_memory_work();
         Ok(result)
     }
-    /// Drain only after a capture/change signal; no idle filesystem probes.
+
     pub(crate) async fn drain_captures(&self) -> CognitionResult<usize> {
-        self.drain_captures_inner(
-            #[cfg(feature = "e2e-fixtures")]
-            false,
-        )
-        .await
+        self.drain_captures_inner(Drain::Direct).await
     }
 
     pub(super) async fn drain_inline_captures(&self) -> CognitionResult<usize> {
-        self.drain_captures_inner(
-            #[cfg(feature = "e2e-fixtures")]
-            true,
-        )
-        .await
+        self.drain_captures_inner(Drain::Inline).await
     }
 
-    async fn drain_captures_inner(
-        &self,
-        #[cfg(feature = "e2e-fixtures")] inline: bool,
-    ) -> CognitionResult<usize> {
-        if !WORK.lock().remove(&self.root()) {
+    pub(crate) async fn drain_due(&self) -> CognitionResult<usize> {
+        self.drain_captures_inner(Drain::Consumer).await
+    }
+
+    async fn drain_captures_inner(&self, mode: Drain) -> CognitionResult<usize> {
+        let root = self.root();
+        if !work::armed(&root) {
             return Ok(0);
         }
         let owner = self.clone();
-        let result = tokio::task::spawn_blocking(move || {
-            owner.authority()?;
-            #[cfg(feature = "e2e-fixtures")]
-            if inline && super::capture_fixture::force_busy(&owner.data_root)? {
-                return Err(failure("rule_write_busy"));
-            }
-            let lock = owner.environment.consolidation_lock(&owner.data_root);
-            let Some(lease) = owner
-                .coordinator
-                .try_acquire(&CognitionWriteAcquire::immediate(
-                    lock.clone(),
-                    "instruction_capture",
-                ))
-                .map_err(CognitionError::from)?
-            else {
-                return Err(failure("rule_write_busy"));
+        #[cfg(feature = "e2e-fixtures")]
+        let inline = matches!(mode, Drain::Inline);
+        // Settle the retry even if the caller drops the future.
+        tokio::task::spawn_blocking(move || {
+            let attempt = || {
+                owner.authority()?;
+                #[cfg(feature = "e2e-fixtures")]
+                if inline && super::capture_fixture::force_busy(&owner.data_root)? {
+                    return Err(failure("rule_write_busy"));
+                }
+                let lock = owner.environment.consolidation_lock(&owner.data_root);
+                let Some(lease) = owner
+                    .coordinator
+                    .try_acquire(&CognitionWriteAcquire::immediate(
+                        lock.clone(),
+                        "instruction_capture",
+                    ))
+                    .map_err(CognitionError::from)?
+                else {
+                    return Err(failure("rule_write_busy"));
+                };
+                lease.assert_for_path(&lock).map_err(CognitionError::from)?;
+                let result = drain_locked(&owner)
+                    .and_then(|count| transaction::run(&owner, None).map(|_| count))
+                    .map_err(|error| owner.pending_error(error));
+                let released = lease.release(result.is_ok()).map_err(CognitionError::from);
+                result.and_then(|count| released.map(|()| count))
             };
-            lease.assert_for_path(&lock).map_err(CognitionError::from)?;
-            let result = drain_locked(&owner).map_err(|error| owner.pending_error(error));
-            let released = lease.release(result.is_ok()).map_err(CognitionError::from);
-            result.and_then(|count| released.map(|()| count))
+            let retry = match mode {
+                Drain::Consumer => work::take_due(&root),
+                Drain::Inline | Drain::Direct => work::take(&root),
+            };
+            let Some(retry) = retry else {
+                return Ok(0);
+            };
+            let result = attempt();
+            if let Err(error) = &result {
+                match mode {
+                    Drain::Consumer => {
+                        work::postpone(&root, retry, error.message() == "rule_write_busy");
+                    }
+                    Drain::Inline | Drain::Direct => {
+                        work::put_back(&root, retry);
+                        if matches!(mode, Drain::Direct) {
+                            crate::cognition::signal_memory_work();
+                        }
+                    }
+                }
+            }
+            result
         })
         .await
-        .map_err(failure_source)?;
-        if result.is_err() {
-            WORK.lock().insert(self.root());
-        }
-        result
+        .map_err(failure_source)?
     }
 }
 fn pending_receipt(entry: &Entry, operation_id: String, replayed: bool) -> RememberedRuleReceipt {
@@ -388,7 +402,7 @@ fn capture_input(
         .map_err(failure_source)?;
     write_json(&file, &row)?;
     index_capture(&root, &row)?;
-    WORK.lock().insert(root);
+    work::arm_new(&root);
     Ok(pending_receipt(&row.entry, operation, false))
 }
 

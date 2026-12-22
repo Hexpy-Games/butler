@@ -19,7 +19,7 @@ pub(super) async fn process(
         Ok(processed) => Ok(processed),
         Err(_failure) if input.shutdown.is_cancelled() => Ok(false),
         Err(failure) => {
-            dead_letter(root, request, failure.code(), &(input.clock)()).await?;
+            dead_letter(input, root, request, failure.code(), &(input.clock)()).await?;
             Ok(false)
         }
     }
