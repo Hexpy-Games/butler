@@ -20,8 +20,8 @@ use butler_turn::btcc::pause_for_test;
 use butler_turn::btcc::{Btcc, TurnOutcome, TurnOutcomeKind};
 use butler_turn::workspace::SessionBindingStore;
 
-/// The result summary of a child turn its parent cancelled.
-const CANCELLED_SUMMARY: &str = "Delegated work was cancelled by its parent.";
+/// The result summary of a stopped child turn; the result says who stopped it.
+const CANCELLED_SUMMARY: &str = "Delegated work was stopped.";
 
 struct Executed {
     delivered: usize,

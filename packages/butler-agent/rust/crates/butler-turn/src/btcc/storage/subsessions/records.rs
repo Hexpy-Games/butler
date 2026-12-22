@@ -80,6 +80,8 @@ pub struct SubsessionPacket {
     pub attachments: Vec<crate::btcc::AttachmentRef>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub superseded_by: Option<String>,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub stopped_by_user: bool,
     /// Runtime-attached previous request and canonical result for a fresh follow-up.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub prior_context: Option<String>,
@@ -311,6 +313,7 @@ impl SubsessionPacket {
             user_request: None,
             attachments: Vec::new(),
             superseded_by: None,
+            stopped_by_user: false,
             prior_context: None,
             acceptance_criteria: Vec::new(),
             implementation_brief: None,

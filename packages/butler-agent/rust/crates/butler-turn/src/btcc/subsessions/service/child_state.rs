@@ -95,6 +95,7 @@ impl SubsessionService {
             source_message_id: format!("subsession-stopped:{source}:{relation}"),
             relation_id: Some(relation),
             safe_title: None,
+            by_user: false,
             child_role: match child_role {
                 crate::btcc::ChildRole::Worker => SessionRole::Worker,
                 crate::btcc::ChildRole::Steward => SessionRole::Steward,

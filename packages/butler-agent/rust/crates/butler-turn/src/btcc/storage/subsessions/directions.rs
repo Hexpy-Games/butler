@@ -2,6 +2,21 @@
 
 use super::*;
 
+impl SqliteSubsessionRepository {
+    pub(crate) async fn mark_stopped_by_user(&self, relation: String) -> Result<(), StorageError> {
+        self.storage
+            .execute(move |db| {
+                db.execute(
+                    "UPDATE btcc_subsession_delegations SET packet_json=json_set(packet_json,'$.stopped_by_user',json('true')) WHERE relation_id=?1",
+                    [relation],
+                )
+                .map_err(StorageError::sqlite)?;
+                Ok(())
+            })
+            .await
+    }
+}
+
 /// The child turn that continues a subsession with one direction.
 pub(crate) fn direction_turn_id(instruction_id: &str) -> String {
     format!(

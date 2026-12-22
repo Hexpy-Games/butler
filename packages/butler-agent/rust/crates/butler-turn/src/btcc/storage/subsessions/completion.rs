@@ -4,6 +4,9 @@ use super::*;
 /// A successful Steward result is relayed as the answer: open items are work
 /// to settle, not caveats to forward.
 const RELAY: &str = "\nAnswer the user with this, outcome first, with its figures, names and source links for what was asked. Open or unconfirmed items are work, not caveats: settle those one quick lookup can; keep only what matters to the user's next decision, once, in one line. Never forward a limitations list, per-item unconfirmed tags or columns, lines on what was not re-checked or proven, or how the work was recorded.";
+/// A child the user stopped ends there: it replaces any instruction to carry
+/// the work on.
+const USER_STOP: &str = "\nThe user stopped this delegated work, and it ends here. Do not delegate, steer or redo it. Say in one short line that it stopped.";
 
 /// The result identity of one child turn: each turn has at most one result.
 pub fn turn_result_id(session: &str, turn: &str) -> String {
@@ -246,8 +249,12 @@ fn result_text(
     completion: &ChildCompletion,
     result: &str,
 ) -> Result<String, StorageError> {
-    let feedback =
-        delegation_feedback(tx, delegation, result, completion.failure_reason.as_deref())?;
+    let user_stop = completion.status == "cancelled" && delegation.packet.stopped_by_user;
+    let feedback = if user_stop {
+        String::new()
+    } else {
+        delegation_feedback(tx, delegation, result, completion.failure_reason.as_deref())?
+    };
     let mut text = super::prompt_result::delivery_text(
         tx,
         result,
@@ -280,10 +287,11 @@ fn result_text(
         .failure_code
         .as_deref()
         .or(result_code(completion))
+        .filter(|_| !user_stop)
     {
         text.push_str(&format!("\ncode: {code}"));
     }
-    if let Some(handoff) = &completion.handoff {
+    if let Some(handoff) = completion.handoff.as_ref().filter(|_| !user_stop) {
         let encoded = serde_json::to_string(handoff)
             .map_err(|e| StorageError::new(StorageCode::SubsessionResultInvalid, e.to_string()))?;
         text.push_str(&format!("\ncapability_handoff: {encoded}\nContinue the requested action in this result Turn using your own granted tools and normal approval. Do not report this model/runtime-solvable issue to the user as an unfinished job. Reuse and revise the parent Plan to direct execution; the child is terminal."));
@@ -294,6 +302,9 @@ fn result_text(
         &completion.status,
         completion.handoff.is_some(),
     );
+    if user_stop {
+        text.push_str(USER_STOP);
+    }
     Ok(text)
 }
 

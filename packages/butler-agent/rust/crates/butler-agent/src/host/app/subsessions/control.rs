@@ -58,6 +58,7 @@ pub(super) async fn cancel(
             relation_id: Some(relation_id),
             safe_title: None,
             child_role,
+            by_user: true,
         })
         .await
         .map_err(|error| map_error(&error))?;
