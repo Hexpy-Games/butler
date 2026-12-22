@@ -8,7 +8,6 @@ import {
   DialogDescription, DialogHeader, DialogTitle, DocumentReader, Stack, Typo,
 } from "@/butler-ds";
 import { canonActorLabel } from "./canonActorLabel.ts";
-import { EpicMarkdown } from "./EpicMarkdown.tsx";
 import { SpecChangeList } from "./SpecChangeList.tsx";
 import { specChanges } from "./specChanges.ts";
 import { useCanonPersonName } from "./useCanonPersonName.ts";
@@ -52,7 +51,7 @@ export function McpProposal({ proposal, kind, reload }: {
     }
   };
   const actions = <ButtonContainer size="default" justify="end" grow>
-    <Button variant="ghost" disabled={busy} onClick={() => void resolve("declined")}>{copy.deny}</Button>
+    <Button variant="ghost" disabled={busy} onClick={() => void resolve("declined")}>{copy.decline}</Button>
     <Button disabled={busy} onClick={() => void resolve("accepted")}>{copy.apply}</Button>
   </ButtonContainer>;
   const reader = <Dialog open={reading} onOpenChange={setReading}>
@@ -65,12 +64,14 @@ export function McpProposal({ proposal, kind, reload }: {
         facts={[
           { id: "proposer", label: copy.proposer, value: actor },
           { id: "summary", label: copy.summary, value: proposal.summary },
+          ...(proposal.approval?.removed.length ? [{ id: "removed", label: copy.removedCriteria, value: proposal.approval.removed.join(", ") }] : []),
+          ...(proposal.approval?.changed.length ? [{ id: "changed", label: copy.changedCriteria, value: proposal.approval.changed.join(", ") }] : []),
         ]}
         action={actions}
       >
         {kind === "change"
           ? <SpecChangeList changes={changes} />
-          : <EpicMarkdown epicId="" description={proposal.proposed_body} />}
+          : <Typo.Body as="div" wrap="pre">{proposal.proposed_body}</Typo.Body>}
       </DocumentReader>
     </DialogContent>
   </Dialog>;

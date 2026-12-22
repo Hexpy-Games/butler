@@ -209,21 +209,11 @@ pub fn open(db: &Connection, epic: &str) -> Result<Value> {
         }
         let node = read_canon_spec(db, id)?;
         for row in proposals {
-            let changes: Vec<Value> = serde_json::from_str(text(&row, "changes_json")?)?;
-            let change = changes
-                .first()
-                .ok_or(Error::Invalid("proposal changes required"))?;
-            result.push(json!({"id":row["id"],"spec_id":id,"summary":row["summary"],"base_revision":change["expected_revision"],
-                "current_body":node["body"],"proposed_body":change["body"],"actor":serde_json::from_str::<Value>(text(&row,"actor_json")?)?,"created_at":row["created_at"]}));
+            result.push(open_item(db, &row, Some(id), Some(&node["body"]))?);
         }
     }
     for row in rows(db, api::sql::WAITING_MCP_SPEC, [epic])? {
-        let changes: Vec<Value> = serde_json::from_str(text(&row, "changes_json")?)?;
-        let change = changes
-            .first()
-            .ok_or(Error::Invalid("proposal changes required"))?;
-        result.push(json!({"id":row["id"],"spec_id":null,"summary":row["summary"],"base_revision":null,
-            "current_body":null,"proposed_body":change["body"],"actor":serde_json::from_str::<Value>(text(&row,"actor_json")?)?,"created_at":row["created_at"]}));
+        result.push(open_item(db, &row, None, None)?);
     }
     result.sort_by(|a, b| {
         b["created_at"]
@@ -232,4 +222,27 @@ pub fn open(db: &Connection, epic: &str) -> Result<Value> {
             .then_with(|| b["id"].as_str().cmp(&a["id"].as_str()))
     });
     Ok(json!(result))
+}
+
+fn open_item(
+    db: &Connection,
+    row: &Value,
+    spec_id: Option<&str>,
+    current_body: Option<&Value>,
+) -> Result<Value> {
+    let changes: Vec<Value> = serde_json::from_str(text(row, "changes_json")?)?;
+    let change = changes
+        .first()
+        .ok_or(Error::Invalid("proposal changes required"))?;
+    Ok(json!({
+        "id": row["id"],
+        "spec_id": spec_id,
+        "summary": row["summary"],
+        "base_revision": spec_id.map(|_| &change["expected_revision"]),
+        "current_body": current_body,
+        "proposed_body": change["body"],
+        "actor": serde_json::from_str::<Value>(text(row, "actor_json")?)?,
+        "created_at": row["created_at"],
+        "approval": proposals::approval::check(db, &changes)?,
+    }))
 }

@@ -63,6 +63,8 @@ async fn cn_18_app_approval_applies_exactly_the_request() -> Result<(), HarnessE
         "open"
     );
     assert_eq!(delegated(&s, &path, "another-client", None).await?.0, 403);
+    decide(&s, pending(&s).await?["id"].as_str().unwrap(), "allow").await?;
+    assert_eq!(delegated(&s, &path, "another-client", None).await?.0, 403);
     let detail =
         s.gw.get(&format!("/canon/epics/{}", epic["id"].as_str().unwrap()))
             .await?;
@@ -71,11 +73,21 @@ async fn cn_18_app_approval_applies_exactly_the_request() -> Result<(), HarnessE
     assert_eq!(requests[0]["id"], id);
     assert_eq!(requests[0]["current_body"], original);
     assert_eq!(requests[0]["proposed_body"], proposed);
+    assert_eq!(requests[0]["approval"]["changed"], json!(["EX-01"]));
     s.restart().await?;
     let pending = call(&s, "canon_get_proposal", json!({"proposal_id":id})).await?;
     assert_eq!(pending["outcome"], "awaiting_approval", "{pending}");
+    let board_path = format!("/projects/{project}/canon");
+    let board = s.gw.get(&board_path).await?;
+    let board = board.data();
+    assert_eq!(board["backlog"][0]["id"], epic["id"]);
+    assert_eq!(board["backlog"][0]["pending_spec_proposals"], 1);
     let approved = s.gw.post(&path, json!({"outcome":"accepted"})).await?;
     assert_eq!(approved.status, 200, "{}", approved.text);
+    let board = s.gw.get(&board_path).await?;
+    let board = board.data();
+    assert_eq!(board["backlog"][0]["id"], epic["id"]);
+    assert!(board["backlog"][0].get("pending_spec_proposals").is_none());
     let current = call(&s, "canon_get_spec", json!({"spec_id":spec})).await?;
     assert_eq!(current["specs"][0]["body"], proposed);
     let applied = call(&s, "canon_get_proposal", json!({"proposal_id":id})).await?;

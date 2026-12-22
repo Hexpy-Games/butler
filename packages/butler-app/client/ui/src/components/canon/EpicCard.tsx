@@ -30,10 +30,8 @@ export function EpicCard({ epic, ordinal, selected, onSelect, showStatus }: {
       <CriteriaProgress criteria={epic.criteria} />
       <CanonTagList tags={epic.tags} limit={3} />
       {caption && <Typo.Caption numeric="tabular" tone="secondary">{caption}</Typo.Caption>}
-      {(showStatus || epic.canon_status === "cancelled") && <Stack align="row" cross="center" gap="xs" wrap>
-        {showStatus ? <Tag icon={<CanonStatusGlyph status={epic.canon_status} />} tone={STATUS_TONES[epic.canon_status]} data-test-class="canon-epic-status">{copy.statuses[epic.canon_status]}</Tag>
-          : epic.canon_status === "cancelled" && <Tag data-test-class="canon-epic-status">{copy.statuses.cancelled}</Tag>}
-      </Stack>}
+      {showStatus ? <Tag icon={<CanonStatusGlyph status={epic.canon_status} />} tone={STATUS_TONES[epic.canon_status]} data-test-class="canon-epic-status">{copy.statuses[epic.canon_status]}</Tag>
+        : epic.canon_status === "cancelled" && <Tag data-test-class="canon-epic-status">{copy.statuses.cancelled}</Tag>}
     </Stack>
   </KanbanCard>;
 }

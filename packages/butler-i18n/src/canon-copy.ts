@@ -96,6 +96,7 @@ export interface CanonCopy {
     createdActivity: string; editedActivity: string; appliedActivity: string; declinedActivity: string;
     activity: string; noActivity: string; more: string; proposal: string; apply: string;
     review: string; newSpec: string; proposer: string; summary: string;
+    removedCriteria: string; changedCriteria: string; decline: string;
     before: string; after: string;
     changeKinds: Record<"changed" | "removed" | "added" | "moved", string>;
   };

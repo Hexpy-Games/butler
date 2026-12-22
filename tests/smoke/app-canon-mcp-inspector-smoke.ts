@@ -121,6 +121,7 @@ try {
         await proposal.getByText("승인 필요", { exact: true }).waitFor();
         await proposal.getByRole("button", { name: "검토", exact: true }).click();
         const reader = page.locator('[data-test-class="canon-mcp-proposal-reader"]');
+        await reader.locator("dl > div").filter({ hasText: "바뀌는 기준" }).getByText("RV-01", { exact: true }).waitFor();
         for (const line of [currentProse, proposedProse, currentCriterion, proposedCriterion]) {
           await reader.getByText(line, { exact: true }).waitFor();
         }
