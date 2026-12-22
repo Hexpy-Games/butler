@@ -57,7 +57,7 @@ jobs:
   changes:
     needs: yield-to-release
     # Metadata re-evaluations run gate and DS approval; they cannot cancel a full CI run.
-    if: ${{ !cancelled() && (needs.yield-to-release.result == 'success' || needs.yield-to-release.result == 'skipped') && (!contains(fromJSON('["labeled", "unlabeled", "edited"]'), github.event.action)) }}
+    if: ${{ !cancelled() && (github.event_name != 'schedule' || needs.yield-to-release.result == 'success') && (!contains(fromJSON('["labeled", "unlabeled", "edited"]'), github.event.action)) }}
     uses: ./.github/workflows/ci-changes.yml
     with:
       workflow: rust-quality.yml

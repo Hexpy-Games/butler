@@ -15,7 +15,30 @@ runs:
         statuses=(queued in_progress waiting pending requested)
         if [[ "$GITHUB_EVENT_NAME" == schedule ]]; then
           reason=
+          if ! branches=$(gh api "repos/$GITHUB_REPOSITORY/git/matching-refs/heads/release/" --paginate \
+                --jq '.[].ref | ltrimstr("refs/heads/")') ||
+             ! tags=$(gh api "repos/$GITHUB_REPOSITORY/git/matching-refs/tags/v" --paginate \
+                --jq '.[].ref | ltrimstr("refs/tags/")'); then
+            echo "Stopped: could not check for a release" >> "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi
+          while IFS= read -r branch; do
+            [[ -n "$branch" ]] || continue
+            tag="v${branch#release/}"
+            grep -qxF "$tag" <<< "$tags" && continue
+            if ! committed=$(gh api "repos/$GITHUB_REPOSITORY/commits/$branch" \
+                  --jq '.commit.committer.date | fromdateiso8601'); then
+              echo "Stopped: could not check for a release" >> "$GITHUB_STEP_SUMMARY"
+              exit 1
+            fi
+            if (( $(date +%s) - committed < 7 * 86400 )); then
+              reason="Cancelled: release window open ($branch has no $tag tag)"
+              break
+            fi
+            echo "::notice::$branch has no $tag tag and no commit in 7 days; not treated as a release"
+          done <<< "$branches"
           for status in "${statuses[@]}"; do
+            [[ -z "$reason" ]] || break
             if ! runs=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs?status=$status&per_page=100" --paginate |
               jq -r --arg run_id "$GITHUB_RUN_ID" --arg repository "$GITHUB_REPOSITORY" '
                 .workflow_runs[]
@@ -36,7 +59,7 @@ runs:
           if [[ -n "$reason" ]]; then
             echo "$reason" >> "$GITHUB_STEP_SUMMARY"
             gh api --method POST "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/cancel"
-            sleep 60
+            sleep 180
             exit 1
           fi
         else

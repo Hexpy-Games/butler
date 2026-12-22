@@ -60,7 +60,7 @@ jobs:
 
   changes:
     needs: yield-to-release
-    if: ${{ !cancelled() && (needs.yield-to-release.result == 'success' || needs.yield-to-release.result == 'skipped') }}
+    if: ${{ !cancelled() && (github.event_name != 'schedule' || needs.yield-to-release.result == 'success') }}
     uses: ./.github/workflows/ci-changes.yml
     with:
       workflow: windows-preview-smoke.yml
