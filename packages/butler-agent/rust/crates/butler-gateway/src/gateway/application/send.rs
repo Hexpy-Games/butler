@@ -255,12 +255,10 @@ impl AppApplication {
                         )
                         .with_source(source)
                     })?;
-                if retry_source_turn.is_none() {
-                    check_subsession_owner(&transaction, &reservation, &request)?;
-                }
                 let inserted = if let Some(source) = retry_source_turn {
                     retry::consume_fresh_retry(&transaction, &subscribers, &source, &reservation)?
                 } else {
+                    check_owner(&transaction, &reservation, &request)?;
                     queue::reserve(&transaction, &subscribers, &reservation)?
                 };
                 if inserted {
@@ -360,7 +358,8 @@ impl AppApplication {
     }
 }
 
-fn check_subsession_owner(
+/// A Steward result is admitted only into the chat that now owns its parent runtime session.
+fn check_owner(
     db: &rusqlite::Connection,
     reservation: &QueueReservation,
     request: &crate::gateway::MessageSendRequest,
