@@ -159,7 +159,7 @@ function stageNativeAgentInstallation(workDir: string): string {
   cpSync(resolve(root, "packages", "butler-agent", "resources"), resources, { recursive: true });
   cpSync(uiRoot, join(resources, "app-client", "dist"), { recursive: true });
   // Same manifest prepare-native-agent.mjs writes; Electron checks its version.
-  const cargo = readFileSync(resolve(root, "packages", "butler-agent", "rust", "crates", "butler-agent", "Cargo.toml"), "utf8");
+  const cargo = readFileSync(resolve(root, "packages", "butler-agent", "rust", "crates", "butler-agent-cli", "Cargo.toml"), "utf8");
   const version = cargo.match(/^version\s*=\s*"([^"]+)"/mu)?.[1];
   const appVersion = JSON.parse(readFileSync(join(electronAppRoot, "package.json"), "utf8")).version;
   assert(version && appVersion, "native Agent or App version is missing");
