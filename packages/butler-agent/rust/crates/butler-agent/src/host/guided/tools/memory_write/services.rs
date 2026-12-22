@@ -5,7 +5,6 @@ use butler_memory::cognition::{
 };
 use butler_memory::coordination::CognitionWriteCoordinator;
 use std::{path::Path, sync::Arc};
-use tokio_util::sync::CancellationToken;
 
 #[derive(Clone)]
 pub(crate) struct MemoryWriteServices {
@@ -37,14 +36,14 @@ impl MemoryWriteServices {
         }
     }
 
-    pub(in crate::host) fn recover_at_startup(&self, stop: CancellationToken) {
+    pub(in crate::host) fn recover_at_startup(&self) {
         let rules = self.rules.clone();
         // A targeted startup request only: no periodic scan, new worker or admission wait.
         tokio::spawn(async move {
-            if let Err(error) = rules.recover(stop).await {
+            if let Err(error) = rules.recover().await {
                 butler_core::diagnostic!(
                     "[memory] remembered rule recovery pending: {}",
-                    error.code()
+                    error.root_code()
                 );
             }
         });

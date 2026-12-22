@@ -29,6 +29,7 @@ pub(in super::super) struct Input {
     /// When the inventory mirror may be behind.
     pub inventory: Arc<super::super::inventory::InventoryWake>,
     pub probe: Arc<super::super::probe::ProbeReader>,
+    pub dead_letters: Arc<Mutex<super::DeadLettered>>,
     pub vector_batch: Arc<AtomicBool>,
     pub daily_batch: bool,
     pub shutdown: CancellationToken,

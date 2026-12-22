@@ -34,6 +34,8 @@ pub enum MemorySyncPoll {
     Processed,
     /// Work is waiting but cannot run yet.
     Deferred,
+    /// The queue head failed. Only a change or a later retry can help.
+    Blocked,
 }
 
 #[derive(Clone, Debug)]
@@ -69,6 +71,7 @@ pub struct MemorySyncConsumer {
     probe: Arc<probe::ProbeReader>,
     vector_batch: Arc<AtomicBool>,
     inventory: Arc<inventory::InventoryWake>,
+    dead_letters: Arc<Mutex<process::DeadLettered>>,
 }
 
 impl MemorySyncConsumer {
@@ -110,6 +113,7 @@ impl MemorySyncConsumer {
             probe: Arc::new(probe::ProbeReader::default()),
             vector_batch: Arc::new(AtomicBool::new(false)),
             inventory: Arc::new(inventory::InventoryWake::started()),
+            dead_letters: Arc::default(),
         }
     }
 
@@ -190,7 +194,7 @@ impl MemorySyncConsumer {
             match self.poll_with(true, cancellation.clone()).await? {
                 MemorySyncPoll::Processed => tokio::task::yield_now().await,
                 MemorySyncPoll::Idle => return Ok(()),
-                MemorySyncPoll::Deferred => {
+                MemorySyncPoll::Deferred | MemorySyncPoll::Blocked => {
                     return Err(CognitionError::new(
                         CognitionCode::MemoryWriteBusy,
                         "memory_write_busy",
@@ -232,6 +236,7 @@ impl MemorySyncConsumer {
             unclean_start: self.unclean_start.clone(),
             catchup_progress: self.catchup_progress.clone(),
             inventory: self.inventory.clone(),
+            dead_letters: self.dead_letters.clone(),
             probe: self.probe.clone(),
             vector_batch: self.vector_batch.clone(),
             daily_batch,
@@ -300,6 +305,7 @@ impl MemorySyncConsumer {
             unclean_start: self.unclean_start.clone(),
             catchup_progress: self.catchup_progress.clone(),
             inventory: self.inventory.clone(),
+            dead_letters: self.dead_letters.clone(),
             probe: self.probe.clone(),
             vector_batch: self.vector_batch.clone(),
             daily_batch: false,

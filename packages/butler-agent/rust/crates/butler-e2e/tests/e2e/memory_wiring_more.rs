@@ -13,6 +13,8 @@ use butler_e2e::e2e::scenario::{Fixture, Setup};
 use serde_json::json;
 #[path = "memory_rules/crash.rs"]
 mod crash;
+#[path = "memory_rules/crash_lock.rs"]
+mod crash_lock;
 #[path = "memory_rules/cursor.rs"]
 mod cursor;
 #[path = "memory_rules/drain_wakeup.rs"]

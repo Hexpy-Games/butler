@@ -2,230 +2,73 @@
 use super::{forget, support};
 use butler_e2e::e2e::{
     HarnessError,
+    sandbox::Sandbox,
     scenario::{Fixture, Scenario, Setup},
 };
-use futures_util::{StreamExt, TryStreamExt};
 use serde_json::json;
 use std::time::Duration;
 
+// One test per stage keeps each within the normal test limit.
 #[tokio::test]
-async fn rules_crash_recovery_replays_operation_and_drains_queued_followup()
--> Result<(), HarnessError> {
+async fn rules_crash_recovery_at_intent() -> Result<(), HarnessError> {
     butler_e2e::gate!();
-    // Create the same committed starting rule once through the real tool.
-    // Each case gets the complete closed data snapshot, including the chat.
+    recover_crash_at("intent").await
+}
+
+#[tokio::test]
+async fn rules_crash_recovery_at_archive() -> Result<(), HarnessError> {
+    butler_e2e::gate!();
+    recover_crash_at("archive").await
+}
+
+#[tokio::test]
+async fn rules_crash_recovery_at_source() -> Result<(), HarnessError> {
+    butler_e2e::gate!();
+    recover_crash_at("source").await
+}
+
+#[tokio::test]
+async fn rules_crash_recovery_at_graph() -> Result<(), HarnessError> {
+    butler_e2e::gate!();
+    recover_crash_at("graph").await
+}
+
+#[tokio::test]
+async fn rules_crash_recovery_at_index() -> Result<(), HarnessError> {
+    butler_e2e::gate!();
+    recover_crash_at("index").await
+}
+
+#[tokio::test]
+async fn rules_crash_recovery_at_notice() -> Result<(), HarnessError> {
+    butler_e2e::gate!();
+    recover_crash_at("notice").await
+}
+
+#[tokio::test]
+async fn rules_crash_recovery_at_receipt() -> Result<(), HarnessError> {
+    butler_e2e::gate!();
+    recover_crash_at("receipt").await
+}
+
+async fn recover_crash_at(stage: &str) -> Result<(), HarnessError> {
     let (seed, baseline_output) = committed_seed().await?;
     let installation_fingerprint = seed.sandbox.installation_fingerprint()?;
-    let installation = &seed.sandbox;
-    let baseline_data = &seed.sandbox.data;
-    let baseline_output = &baseline_output;
-    let stages = [
-        "intent", "archive", "source", "graph", "index", "notice", "receipt",
-    ];
-    let completed = futures_util::stream::iter(stages)
-        .map(|stage| async move {
-        // The two scenarios have independent homes, providers, agents and databases.
-        // Run both within the same overall test deadline; preserve all 14 cases.
-        let case = |tool_name: &'static str| async move {
-            let started = std::time::Instant::now();
-            let trace = |phase: &str| {
-                eprintln!(
-                    "RULES-CRASH-PHASE stage={stage} tool={tool_name} phase={phase} elapsed_ms={}",
-                    started.elapsed().as_millis()
-                );
-            };
-            trace("start");
-            let setup = Setup::with_installation(&format!("RULES-CRASH-{stage}-{tool_name}"), installation)?
-                .fixture(Fixture::Empty)
-                .stub_cassette(forget::stub()?)
-                .env("BUTLER_E2E_RULE_CRASH_POINTS", "1");
-            butler_e2e::e2e::sandbox::copy_tree(baseline_data, &setup.sandbox.data)?;
-            let mut s = forget::start(setup).await?;
-            assert_eq!(s.gw.messages("general").await?.iter().filter(|message|
-                message["role"] == "user" && message["text"] == forget::GLOBAL
-            ).count(), 1, "starting chat history was not copied completely");
-            let output = baseline_output;
-            trace("original_committed");
-            let original = support::active_rules(&s.sandbox.data).pop().unwrap();
-            s.provider()?
-                .add_placeholder("TARGET", original["handle"].as_str().unwrap());
-            let state = s.sandbox.data.join("state");
-            std::fs::write(
-                state.join("rule-crash-arm.json"),
-                json!({"stage":stage}).to_string(),
-            )?;
-            let user = if tool_name == "update_explicit_memory" {
-                forget::CORRECT
-            } else {
-                forget::FORGET
-            };
-            // Capture can return pending while the background owner holds the
-            // checkpoint. Keep the App turn active in either drain ordering.
-            let reply = s.provider()?.hold_after_tool(user);
-            let accepted = s.gw.say("general", user).await?;
-            let active_turn = s.gw.accepted_turn(&accepted).await?;
-            support::until(|| {
-                support::read_json(&state.join("rule-crash-reached.json"))
-                    .is_some_and(|value| value["stage"] == stage)
-            })
-            .await;
-            let boundary = support::read_json(&state.join("rule-crash-reached.json")).unwrap();
-            assert_eq!(boundary["stage"], stage);
-            assert_ne!(boundary["operation_id"], output["operation_id"], "held the preceding capture instead of the requested mutation");
-            trace("checkpoint_held");
-            let instructions = s.gw.get("/memory/instructions").await?;
-            assert_eq!(instructions.status, 200, "{}", instructions.text);
-            let rows = instructions.data()["instructions"].as_array().unwrap();
-            if tool_name == "update_explicit_memory" {
-                assert_eq!(rows.len(), 1, "stage={stage}: {}", instructions.text);
-                assert_eq!(rows[0]["handle"], original["handle"]);
-                assert_eq!(rows[0]["text"], "The user's bike lock code is 6401.");
-            } else {
-                assert!(rows.is_empty(), "stage={stage}: {}", instructions.text);
-            }
-            trace("instructions_read");
-            let queued =
-                s.gw.post(
-                    "/session-queue",
-                    json!({"chat_id":"general",
-                "text":forget::ASK,"client_message_id":uuid::Uuid::new_v4().to_string()}),
-                )
-                .await?;
-            assert_eq!(queued.status, 202, "{}", queued.text);
-            trace("followup_queued");
-            // A different chat must still admit and answer while the owner holds the lease.
-            let other = support::new_chat(&s, "Admission during rule commit").await?;
-            let (_, turn) = s.turn(&other, forget::ASK).await?;
-            assert_eq!(turn["state"], "delivered", "{turn}");
-            trace("other_chat_delivered");
-            let view = s.gw.get("/session-view?session_id=general").await?;
-            assert_eq!(view.data()["active_turn"]["id"], active_turn);
-            let queue = s.gw.get("/session-queue?chat_id=general").await?;
-            assert_eq!(queue.data()["queued_messages"].as_array().unwrap().len(), 1);
-            s.agent.kill9()?;
-            trace("killed");
-            let committed = committed_result(&s.sandbox.data, &active_turn, tool_name);
-            reply.release();
-            s.restart().await?;
-            trace("restarted");
-            let followup_turn = tokio::time::timeout(Duration::from_secs(90), async {
-                loop {
-                    let messages = s.gw.messages("general").await?;
-                    if let Some(row) = messages
-                        .iter()
-                        .find(|row| row["role"] == "user" && row["text"] == forget::ASK)
-                    {
-                        return Ok::<_, HarnessError>(row["turn_id"].as_str().unwrap().to_owned());
-                    }
-                    tokio::task::yield_now().await;
-                }
-            })
-            .await
-            .expect("queued follow-up was not admitted")?;
-            assert_ne!(active_turn, followup_turn);
-            trace("followup_admitted");
-            let turn =
-                s.gw.wait_terminal("general", &followup_turn, Duration::from_secs(90))
-                    .await?;
-            assert_eq!(
-                turn["state"], "delivered",
-                "queued follow-up failed: {turn}"
-            );
-            trace("followup_delivered");
-            tokio::time::timeout(Duration::from_secs(90), async {
-                loop {
-                    let view = s.gw.get("/session-view?session_id=general").await?;
-                    if view.data()["active_turn"].is_null() {
-                        return Ok::<_, HarnessError>(());
-                    }
-                    tokio::task::yield_now().await;
-                }
-            })
-            .await
-            .expect("session dispatch did not settle")?;
-            trace("followup_settled");
-            let turn =
-                s.gw.wait_terminal("general", &active_turn, Duration::from_secs(90))
-                    .await?;
-            if turn["state"] == "failed" {
-                assert_eq!(turn["safe_error_code"], "turn_interrupted", "{turn}");
-                assert_eq!(turn["retryable"], true, "{turn}");
-                let retry =
-                    s.gw.post(&format!("/turns/{active_turn}/retry"), json!({}))
-                        .await?;
-                assert_eq!(retry.status, 202, "{}", retry.text);
-                trace("active_retry_accepted");
-            }
-            let turn =
-                s.gw.wait_terminal("general", &active_turn, Duration::from_secs(90))
-                    .await?;
-            assert_eq!(
-                turn["state"], "delivered",
-                "stage={stage} tool={tool_name} turn={turn}"
-            );
-            trace("active_delivered");
-            let root = s.sandbox.data.join("cognition/memory/rules");
-            support::until(|| !root.join("pending.json").exists()).await;
-            trace("pending_drained");
-            let operation = boundary["operation_id"].as_str().unwrap();
-            let output = support::result(&s, "general", &active_turn, tool_name).await?;
-            assert_eq!(output["ok"], true, "{output}");
-            assert_eq!(output["operation_id"], operation);
-            if let Some(committed) = committed {
-                assert_eq!(output, committed, "restart changed a committed tool result");
-            } else {
-                assert_eq!(
-                    output["replayed"], true,
-                    "owner receipt was not replayed: {output}"
-                );
-            }
-            let binding = support::read_json(&root.join(format!(
-                "{}.source.json",
-                original["record_id"].as_str().unwrap()
-            )))
-            .unwrap();
-            assert_eq!(
-                binding["operations"].as_array().unwrap().len(),
-                2,
-                "operation applied twice: {binding}"
-            );
-            assert_eq!(std::fs::read_dir(root.join("operations"))?.count(), 2);
-            assert_eq!(
-                std::fs::read_dir(
-                    root.join("archive")
-                        .join(original["record_id"].as_str().unwrap())
-                )?
-                .count(),
-                1
-            );
-            let section = support::active_section(&s, "general", forget::ASK).await?;
-            assert!(!section.contains("5400"));
-            if tool_name == "update_explicit_memory" {
-                assert!(section.contains("6401"));
-                assert_eq!(support::active_rules(&s.sandbox.data).len(), 1);
-            } else {
-                assert!(!section.contains("6401"));
-                assert_eq!(support::active_rules(&s.sandbox.data), [] as [serde_json::Value; 0]);
-            }
-            eprintln!(
-                "RULES-CRASH stage={stage} tool={tool_name} applied_once=true active_and_followup_delivered=true admission_while_leased=true"
-            );
-            s.finish().await?;
-            trace("finished");
-            Ok::<(), HarnessError>(())
-        };
-        tokio::try_join!(
-            case("update_explicit_memory"),
-            case("forget_explicit_memory")
-        )?;
-        Ok::<(), HarnessError>(())
-        })
-        // Four independent Agents bound native resource use while overlapping
-        // service start/recovery waits. All seven stages and both tools remain.
-        .buffer_unordered(2)
-        .try_collect::<Vec<_>>()
-        .await?;
-    assert_eq!(completed.len(), stages.len());
+    // Both tools run together on independent homes.
+    tokio::try_join!(
+        Box::pin(recover_case(
+            stage,
+            "update_explicit_memory",
+            &seed.sandbox,
+            &baseline_output
+        )),
+        Box::pin(recover_case(
+            stage,
+            "forget_explicit_memory",
+            &seed.sandbox,
+            &baseline_output
+        ))
+    )?;
     assert_eq!(
         seed.sandbox.installation_fingerprint()?,
         installation_fingerprint,
@@ -233,6 +76,213 @@ async fn rules_crash_recovery_replays_operation_and_drains_queued_followup()
     );
     seed.finish().await?;
     Ok(())
+}
+
+async fn recover_case(
+    stage: &str,
+    tool_name: &str,
+    installation: &Sandbox,
+    baseline_output: &serde_json::Value,
+) -> Result<(), HarnessError> {
+    let started = std::time::Instant::now();
+    let trace = |phase: &str| {
+        eprintln!(
+            "RULES-CRASH-PHASE stage={stage} tool={tool_name} phase={phase} elapsed_ms={}",
+            started.elapsed().as_millis()
+        );
+    };
+    trace("start");
+    let setup =
+        Setup::with_installation(&format!("RULES-CRASH-{stage}-{tool_name}"), installation)?
+            .fixture(Fixture::Empty)
+            .stub_cassette(forget::stub()?)
+            .env("BUTLER_E2E_RULE_CRASH_POINTS", "1");
+    butler_e2e::e2e::sandbox::copy_tree(&installation.data, &setup.sandbox.data)?;
+    let mut s = forget::start(setup).await?;
+    assert_eq!(
+        s.gw.messages("general")
+            .await?
+            .iter()
+            .filter(|message| message["role"] == "user" && message["text"] == forget::GLOBAL)
+            .count(),
+        1,
+        "starting chat history was not copied completely"
+    );
+    let output = baseline_output;
+    trace("original_committed");
+    let original = support::active_rules(&s.sandbox.data).pop().unwrap();
+    s.provider()?
+        .add_placeholder("TARGET", original["handle"].as_str().unwrap());
+    let state = s.sandbox.data.join("state");
+    std::fs::write(
+        state.join("rule-crash-arm.json"),
+        json!({"stage":stage}).to_string(),
+    )?;
+    let user = if tool_name == "update_explicit_memory" {
+        forget::CORRECT
+    } else {
+        forget::FORGET
+    };
+    // Capture can return pending while the background owner holds the
+    // checkpoint. Keep the App turn active in either drain ordering.
+    let reply = s.provider()?.hold_after_tool(user);
+    let accepted = s.gw.say("general", user).await?;
+    let active_turn = s.gw.accepted_turn(&accepted).await?;
+    support::until(|| {
+        support::read_json(&state.join("rule-crash-reached.json"))
+            .is_some_and(|value| value["stage"] == stage)
+    })
+    .await;
+    let boundary = support::read_json(&state.join("rule-crash-reached.json")).unwrap();
+    assert_eq!(boundary["stage"], stage);
+    assert_ne!(
+        boundary["operation_id"], output["operation_id"],
+        "held the preceding capture instead of the requested mutation"
+    );
+    trace("checkpoint_held");
+    let instructions = s.gw.get("/memory/instructions").await?;
+    assert_eq!(instructions.status, 200, "{}", instructions.text);
+    let rows = instructions.data()["instructions"].as_array().unwrap();
+    if tool_name == "update_explicit_memory" {
+        assert_eq!(rows.len(), 1, "stage={stage}: {}", instructions.text);
+        assert_eq!(rows[0]["handle"], original["handle"]);
+        assert_eq!(rows[0]["text"], "The user's bike lock code is 6401.");
+    } else {
+        assert!(rows.is_empty(), "stage={stage}: {}", instructions.text);
+    }
+    trace("instructions_read");
+    let queued =
+        s.gw.post(
+            "/session-queue",
+            json!({"chat_id":"general",
+        "text":forget::ASK,"client_message_id":uuid::Uuid::new_v4().to_string()}),
+        )
+        .await?;
+    assert_eq!(queued.status, 202, "{}", queued.text);
+    trace("followup_queued");
+    // A different chat must still admit and answer while the owner holds the lease.
+    let other = support::new_chat(&s, "Admission during rule commit").await?;
+    let (_, turn) = s.turn(&other, forget::ASK).await?;
+    assert_eq!(turn["state"], "delivered", "{turn}");
+    trace("other_chat_delivered");
+    let view = s.gw.get("/session-view?session_id=general").await?;
+    assert_eq!(view.data()["active_turn"]["id"], active_turn);
+    let queue = s.gw.get("/session-queue?chat_id=general").await?;
+    assert_eq!(queue.data()["queued_messages"].as_array().unwrap().len(), 1);
+    s.agent.kill9()?;
+    trace("killed");
+    let committed = committed_result(&s.sandbox.data, &active_turn, tool_name);
+    reply.release();
+    s.restart().await?;
+    trace("restarted");
+    let followup_turn = tokio::time::timeout(Duration::from_secs(90), async {
+        loop {
+            let messages = s.gw.messages("general").await?;
+            if let Some(row) = messages
+                .iter()
+                .find(|row| row["role"] == "user" && row["text"] == forget::ASK)
+            {
+                return Ok::<_, HarnessError>(row["turn_id"].as_str().unwrap().to_owned());
+            }
+            tokio::task::yield_now().await;
+        }
+    })
+    .await
+    .expect("queued follow-up was not admitted")?;
+    assert_ne!(active_turn, followup_turn);
+    trace("followup_admitted");
+    let turn =
+        s.gw.wait_terminal("general", &followup_turn, Duration::from_secs(90))
+            .await?;
+    assert_eq!(
+        turn["state"], "delivered",
+        "queued follow-up failed: {turn}"
+    );
+    trace("followup_delivered");
+    tokio::time::timeout(Duration::from_secs(90), async {
+        loop {
+            let view = s.gw.get("/session-view?session_id=general").await?;
+            if view.data()["active_turn"].is_null() {
+                return Ok::<_, HarnessError>(());
+            }
+            tokio::task::yield_now().await;
+        }
+    })
+    .await
+    .expect("session dispatch did not settle")?;
+    trace("followup_settled");
+    let turn =
+        s.gw.wait_terminal("general", &active_turn, Duration::from_secs(90))
+            .await?;
+    if turn["state"] == "failed" {
+        assert_eq!(turn["safe_error_code"], "turn_interrupted", "{turn}");
+        assert_eq!(turn["retryable"], true, "{turn}");
+        let retry =
+            s.gw.post(&format!("/turns/{active_turn}/retry"), json!({}))
+                .await?;
+        assert_eq!(retry.status, 202, "{}", retry.text);
+        trace("active_retry_accepted");
+    }
+    let turn =
+        s.gw.wait_terminal("general", &active_turn, Duration::from_secs(90))
+            .await?;
+    assert_eq!(
+        turn["state"], "delivered",
+        "stage={stage} tool={tool_name} turn={turn}"
+    );
+    trace("active_delivered");
+    let root = s.sandbox.data.join("cognition/memory/rules");
+    support::until(|| !root.join("pending.json").exists()).await;
+    trace("pending_drained");
+    let operation = boundary["operation_id"].as_str().unwrap();
+    let output = support::result(&s, "general", &active_turn, tool_name).await?;
+    assert_eq!(output["ok"], true, "{output}");
+    assert_eq!(output["operation_id"], operation);
+    if let Some(committed) = committed {
+        assert_eq!(output, committed, "restart changed a committed tool result");
+    } else {
+        assert_eq!(
+            output["replayed"], true,
+            "owner receipt was not replayed: {output}"
+        );
+    }
+    let binding = support::read_json(&root.join(format!(
+        "{}.source.json",
+        original["record_id"].as_str().unwrap()
+    )))
+    .unwrap();
+    assert_eq!(
+        binding["operations"].as_array().unwrap().len(),
+        2,
+        "operation applied twice: {binding}"
+    );
+    assert_eq!(std::fs::read_dir(root.join("operations"))?.count(), 2);
+    assert_eq!(
+        std::fs::read_dir(
+            root.join("archive")
+                .join(original["record_id"].as_str().unwrap())
+        )?
+        .count(),
+        1
+    );
+    let section = support::active_section(&s, "general", forget::ASK).await?;
+    assert!(!section.contains("5400"));
+    if tool_name == "update_explicit_memory" {
+        assert!(section.contains("6401"));
+        assert_eq!(support::active_rules(&s.sandbox.data).len(), 1);
+    } else {
+        assert!(!section.contains("6401"));
+        assert_eq!(
+            support::active_rules(&s.sandbox.data),
+            [] as [serde_json::Value; 0]
+        );
+    }
+    eprintln!(
+        "RULES-CRASH stage={stage} tool={tool_name} applied_once=true active_and_followup_delivered=true admission_while_leased=true"
+    );
+    s.finish().await?;
+    trace("finished");
+    Ok::<(), HarnessError>(())
 }
 
 async fn committed_seed() -> Result<(Scenario, serde_json::Value), HarnessError> {

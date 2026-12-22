@@ -56,30 +56,33 @@ impl GraphRepository {
 fn consume(connection: &mut Connection, input: TypedLifecycleInput<'_>) -> CognitionResult<()> {
     let transaction = connection.transaction().map_err(db_error)?;
     let source_key = format!("{}:{}", input.source_kind, input.record_id);
-    match input.disposition {
+    // Replays must not write, or an unacknowledged notice keeps the consumer busy.
+    let changed = match input.disposition {
         TypedMemoryLifecycle::Forgotten => {
             transaction
                 .execute(
-                    "UPDATE memory_chunks SET current_revision=?1,status='forgotten',updated_at=?2 WHERE source_key=?3",
+                    "UPDATE memory_chunks SET current_revision=?1,status='forgotten',updated_at=?2 WHERE source_key=?3 AND (current_revision IS NOT ?1 OR status!='forgotten')",
                     params![input.revision, input.now, source_key],
                 )
-                .map_err(db_error)?;
+                .map_err(db_error)?
         }
         TypedMemoryLifecycle::Superseded => {
             transaction
                 .execute(
-                    "UPDATE memory_chunks SET status='superseded',updated_at=?1 WHERE source_key=?2 AND current_revision=?3",
+                    "UPDATE memory_chunks SET status='superseded',updated_at=?1 WHERE source_key=?2 AND current_revision=?3 AND status!='superseded'",
                     params![input.now, source_key, input.revision],
                 )
-                .map_err(db_error)?;
+                .map_err(db_error)?
         }
         TypedMemoryLifecycle::Current => return Err(source_changed()),
+    };
+    if changed > 0 {
+        transaction.execute("UPDATE memory_projection_jobs SET hot_cache_state=?1,hot_cache_next_attempt_at=NULL,hot_cache_attempt_count=0 WHERE episode_id IN (SELECT memory_chunk_id FROM memory_chunks WHERE source_key=?2 AND status!='active')", params![super::StageWrite::pending().json()?,source_key]).map_err(db_error)?;
     }
-    transaction.execute("UPDATE memory_projection_jobs SET hot_cache_state=?1,hot_cache_next_attempt_at=NULL,hot_cache_attempt_count=0 WHERE episode_id IN (SELECT memory_chunk_id FROM memory_chunks WHERE source_key=?2 AND status!='active')", params![super::StageWrite::pending().json()?,source_key]).map_err(db_error)?;
     let state = lifecycle_state_json(&input)?;
     transaction
         .execute(
-            "INSERT OR REPLACE INTO memory_state(key,value) VALUES(?1,?2)",
+            "INSERT INTO memory_state(key,value) VALUES(?1,?2) ON CONFLICT(key) DO UPDATE SET value=excluded.value WHERE memory_state.value IS NOT excluded.value",
             params![format!("typed_lifecycle:{}", input.operation_id), state],
         )
         .map_err(db_error)?;
