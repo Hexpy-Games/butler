@@ -5,6 +5,8 @@ run-name: >-
 # One required gate covers the selected Linux, macOS and UI checks.
 # Windows compile, signing policy and licenses share this selection and gate.
 on:
+  schedule:
+    - cron: '0 21 * * *'
   push:
     branches: [main, 'release/**']
   pull_request:
@@ -27,7 +29,7 @@ permissions:
   issues: read
 
 concurrency:
-  group: ${{ startsWith(github.ref, 'refs/heads/release/') && format('integration-{0}', github.ref) || github.event_name == 'workflow_dispatch' && format('rust-quality-dispatch-{0}', github.run_id) || contains(fromJSON('["labeled", "unlabeled", "edited"]'), github.event.action) && format('rust-quality-metadata-{0}', github.head_ref || github.ref_name) || format('rust-quality-{0}', github.head_ref || github.ref_name) }}
+  group: ${{ startsWith(github.ref, 'refs/heads/release/') && format('integration-{0}', github.ref) || github.event_name == 'workflow_dispatch' && format('rust-quality-dispatch-{0}', github.run_id) || contains(fromJSON('["labeled", "unlabeled", "edited"]'), github.event.action) && format('rust-quality-metadata-{0}', github.head_ref || github.ref_name) || github.event_name == 'schedule' && 'rust-quality schedule' || format('rust-quality-{0}', github.head_ref || github.ref_name) }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
@@ -39,9 +41,23 @@ defaults:
     working-directory: packages/butler-agent/rust
 
 jobs:
+  yield-to-release:
+    if: github.event_name == 'schedule' || (startsWith(github.ref, 'refs/heads/release/') && (github.event_name == 'push' || github.event_name == 'workflow_dispatch'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/yield-to-release
+        with:
+          token: ${{ github.token }}
+
   changes:
+    needs: yield-to-release
     # Metadata re-evaluations run gate and DS approval; they cannot cancel a full CI run.
-    if: ${{ !contains(fromJSON('["labeled", "unlabeled", "edited"]'), github.event.action) }}
+    if: ${{ !cancelled() && (github.event_name != 'schedule' || needs.yield-to-release.result == 'success') && (!contains(fromJSON('["labeled", "unlabeled", "edited"]'), github.event.action)) }}
     uses: ./.github/workflows/ci-changes.yml
     with:
       workflow: rust-quality.yml
@@ -525,7 +541,7 @@ jobs:
 
   gate:
     name: ${{ github.event_name == 'workflow_dispatch' && 'dispatch gate' || 'gate' }}
-    if: always()
+    if: always() && !(github.event_name == 'schedule' && cancelled())
     # Full CI runs take 15-45 min (recent main runs 2-44 min incl. queueing); the metadata
     # re-evaluation waits for one, so allow 2x the slowest recent run.
     timeout-minutes: 90

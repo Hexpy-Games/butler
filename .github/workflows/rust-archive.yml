@@ -46,7 +46,7 @@ jobs:
     name: Build archives (${{ inputs.platform }})
     runs-on: ${{ inputs.runner }}
     concurrency:
-      group: cargo-target-rust-archive-${{ inputs.platform }}-${{ github.event_name == 'push' && inputs.publish-snapshot && 'publisher' || github.run_id }}
+      group: cargo-target-rust-archive-${{ inputs.platform }}-${{ github.event_name == 'push' && inputs.publish-snapshot && 'publisher' || github.event_name == 'schedule' && inputs.publish-snapshot && 'scheduled publisher' || github.run_id }}
       cancel-in-progress: false
     timeout-minutes: 90
     env:
@@ -85,10 +85,11 @@ jobs:
         env:
           ORT_MODE: ${{ inputs.ort-mode }}
           SMOKE_IN_PLACE: ${{ inputs.smoke-in-place && github.event_name == 'pull_request' }}
-          BUILD_VERSION_REF: ${{ github.event_name == 'pull_request' && 'v0.1.0-preview.99' || github.ref_name }}
+          BUILD_VERSION_REF: ${{ github.event_name == 'pull_request' && 'v0.1.0-preview.99' || github.event_name == 'schedule' && 'scheduled' || github.ref_name }}
         run: |
           export GITHUB_REF_NAME="$BUILD_VERSION_REF"
           if [[ "$BUILD_VERSION_REF" == release/* ]]; then export GITHUB_REF_NAME="v${BUILD_VERSION_REF#release/}"; fi
+          if [[ "$BUILD_VERSION_REF" == scheduled ]]; then export GITHUB_REF_NAME="v$(python3 "$GITHUB_WORKSPACE/.github/scripts/version.py" next-patch)"; fi
           args=(--features "$WORKSPACE_FEATURES")
           if [ "$ORT_MODE" = static-ort ]; then
             args+=(--no-default-features --features butler-agent/static-ort)
@@ -204,8 +205,10 @@ jobs:
         env:
           PLATFORM: ${{ inputs.platform }}
           ORT_MODE: ${{ inputs.ort-mode }}
-          BUILD_VERSION_REF: ${{ github.event_name == 'pull_request' && 'v0.1.0-preview.99' || github.ref_name }}
-        run: python3 "$GITHUB_WORKSPACE/.github/scripts/agent-provenance.py" record "$RUNNER_TEMP/rust-archive" "$PLATFORM" "$ORT_MODE" dev "$BUILD_VERSION_REF"
+          BUILD_VERSION_REF: ${{ github.event_name == 'pull_request' && 'v0.1.0-preview.99' || github.event_name == 'schedule' && 'scheduled' || github.ref_name }}
+        run: |
+          if [[ "$BUILD_VERSION_REF" == scheduled ]]; then BUILD_VERSION_REF="v$(python3 "$GITHUB_WORKSPACE/.github/scripts/version.py" next-patch)"; fi
+          python3 "$GITHUB_WORKSPACE/.github/scripts/agent-provenance.py" record "$RUNNER_TEMP/rust-archive" "$PLATFORM" "$ORT_MODE" dev "$BUILD_VERSION_REF"
       # Test jobs need this bundle even when the later snapshot publish fails.
       - uses: actions/upload-artifact@v4
         if: ${{ !(inputs.smoke-in-place && github.event_name == 'pull_request') }}
@@ -213,7 +216,7 @@ jobs:
           name: rust-${{ inputs.platform }}
           path: ${{ runner.temp }}/rust-archive/*
           if-no-files-found: error
-          retention-days: ${{ startsWith(github.ref, 'refs/heads/release/') && 30 || 1 }}
+          retention-days: ${{ (startsWith(github.ref, 'refs/heads/release/') || github.event_name == 'schedule') && 30 || 1 }}
           compression-level: 1
       # Linux x64 retains strict production and workspace/all-targets Clippy.
       # source-check enforces OS-specific production code in butler-platform;
@@ -223,10 +226,10 @@ jobs:
         run: |
           python3 "$GITHUB_WORKSPACE/.github/scripts/isolated.py" cargo clippy -p butler-platform --all-targets --locked --keep-going -- -D warnings
       - name: Free the uploaded test bundle before the snapshot
-        if: inputs.publish-snapshot && github.event_name == 'push' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/heads/release/'))
+        if: inputs.publish-snapshot && (github.event_name == 'push' || github.event_name == 'schedule') && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/heads/release/'))
         run: rm -rf "$RUNNER_TEMP/rust-archive"
       - uses: ./.github/actions/publish-cargo-target
-        if: inputs.publish-snapshot && github.event_name == 'push' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/heads/release/'))
+        if: inputs.publish-snapshot && (github.event_name == 'push' || github.event_name == 'schedule') && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/heads/release/'))
         with:
           platform: ${{ inputs.platform }}
           mode: ${{ inputs.ort-mode }}

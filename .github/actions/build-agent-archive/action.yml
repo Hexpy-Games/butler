@@ -86,11 +86,12 @@ runs:
       env:
         ORT_MODE: ${{ inputs.ort-mode }}
         BUTLER_MEMORY_IMPLEMENTATION_COMMIT: ${{ github.sha }}
-        BUILD_VERSION_REF: ${{ github.event_name == 'pull_request' && 'v0.1.0-preview.99' || github.ref_name }}
+        BUILD_VERSION_REF: ${{ github.event_name == 'pull_request' && 'v0.1.0-preview.99' || github.event_name == 'schedule' && 'scheduled' || github.ref_name }}
       run: |
         set -euo pipefail
         export GITHUB_REF_NAME="$BUILD_VERSION_REF"
         if [[ "$BUILD_VERSION_REF" == release/* ]]; then export GITHUB_REF_NAME="v${BUILD_VERSION_REF#release/}"; fi
+        if [[ "$BUILD_VERSION_REF" == scheduled ]]; then export GITHUB_REF_NAME="v$(python3 "$GITHUB_WORKSPACE/.github/scripts/version.py" next-patch)"; fi
         case "$ORT_MODE" in
           static-ort)
             python3 "$GITHUB_WORKSPACE/.github/scripts/isolated.py" cargo build --timings -j 8 --release --locked -p butler-agent --bin butler-agent -p butler-platform --bin butler-sandbox --no-default-features --features static-ort
@@ -132,11 +133,12 @@ runs:
       env:
         OUT: ${{ inputs.out }}
         BASE_URL: ${{ inputs.artifact-base-url }}
-        BUILD_VERSION_REF: ${{ github.event_name == 'pull_request' && 'v0.1.0-preview.99' || github.ref_name }}
+        BUILD_VERSION_REF: ${{ github.event_name == 'pull_request' && 'v0.1.0-preview.99' || github.event_name == 'schedule' && 'scheduled' || github.ref_name }}
       run: |
         set -euo pipefail
         export GITHUB_REF_NAME="$BUILD_VERSION_REF"
         if [[ "$BUILD_VERSION_REF" == release/* ]]; then export GITHUB_REF_NAME="v${BUILD_VERSION_REF#release/}"; fi
+        if [[ "$BUILD_VERSION_REF" == scheduled ]]; then export GITHUB_REF_NAME="v$(python3 "$GITHUB_WORKSPACE/.github/scripts/version.py" next-patch)"; fi
         platform="$(node -p 'process.platform + "-" + process.arch')"
         payload="$RUNNER_TEMP/butler-native-agent-payload"
         scripts=packages/butler-agent/rust/scripts

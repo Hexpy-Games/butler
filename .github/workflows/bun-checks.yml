@@ -7,7 +7,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: bun-checks-${{ github.head_ref || github.ref }}
+  group: bun-checks-${{ github.head_ref || github.ref }}${{ github.event_name == 'schedule' && ' schedule' || '' }}
   cancel-in-progress: true
 
 jobs:

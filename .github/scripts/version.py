@@ -21,6 +21,12 @@ def find(path):
     return re.search(PATTERN[Path(path).suffix], (ROOT / path).read_text(), re.M)
 
 
+def next_patch():
+    version = (ROOT / 'VERSION').read_text().strip().split('-', 1)[0]
+    prefix, patch = version.rsplit('.', 1)
+    return f'{prefix}.{int(patch) + 1}'
+
+
 def check():
     want = (ROOT / 'VERSION').read_text().strip()
     lock = json.loads((ROOT / ELECTRON / 'package-lock.json').read_text())
@@ -64,7 +70,9 @@ def set_version(version):
 if __name__ == '__main__':
     if sys.argv[1:2] == ['check'] and len(sys.argv) == 2:
         check()
+    elif sys.argv[1:2] == ['next-patch'] and len(sys.argv) == 2:
+        print(next_patch())
     elif sys.argv[1:2] == ['set'] and len(sys.argv) == 3:
         set_version(sys.argv[2])
     else:
-        raise SystemExit('Usage: version.py check | set X.Y.Z')
+        raise SystemExit('Usage: version.py check | next-patch | set X.Y.Z')

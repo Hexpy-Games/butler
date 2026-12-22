@@ -7,6 +7,8 @@ name: E2E
 #   Missing credentials fail closed and block the tag.
 
 on:
+  schedule:
+    - cron: '0 21 * * *'
   push:
     branches: ['release/**']
   workflow_dispatch:
@@ -33,21 +35,36 @@ env:
   CARGO_TERM_COLOR: always
 
 jobs:
+  yield-to-release:
+    if: github.event_name == 'schedule' || (startsWith(github.ref, 'refs/heads/release/') && (github.event_name == 'push' || github.event_name == 'workflow_dispatch'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/yield-to-release
+        with:
+          token: ${{ github.token }}
+
   changes:
+    needs: yield-to-release
+    if: ${{ !cancelled() && (github.event_name != 'schedule' || needs.yield-to-release.result == 'success') }}
     uses: ./.github/workflows/ci-changes.yml
     with:
       workflow: e2e.yml
 
   e2e-live:
     needs: changes
-    if: (needs.changes.outputs.tier == 'integration' && fromJSON(needs.changes.outputs.jobs)['e2e-live']) || inputs.tier == 'live'
+    if: ${{ !cancelled() && !failure() && ((needs.changes.outputs.tier == 'integration' && fromJSON(needs.changes.outputs.jobs)['e2e-live']) || inputs.tier == 'live') }}
     name: E2E live tier
     runs-on: [self-hosted, Windows, X64, butler-win, butler-win-release]
     timeout-minutes: 150
     environment: live-e2e
     # One lock for every release-lane job on the shared self-hosted runner machine (also serializes the live profile).
     concurrency:
-      group: windows-release-lane
+      group: ${{ github.event_name == 'schedule' && 'windows scheduled lane' || 'windows-release-lane' }}
       cancel-in-progress: false
     defaults:
       run:

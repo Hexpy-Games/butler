@@ -108,10 +108,11 @@ def trusted(metadata, publishing=False):
     endpoint = f'repos/{repository}/actions/runs/{int(metadata["run_id"])}/attempts/{attempt}'
     run = api(endpoint)
     branch = run['head_branch']
-    if (run['head_repository']['full_name'] != repository or run['event'] != 'push'
+    if (run['head_repository']['full_name'] != repository
+            or not (run['event'] == 'push' or (run['event'] == 'schedule' and branch == 'main'))
             or not (branch == 'main' or branch.startswith('release/'))
             or run['head_sha'] != metadata['sha']):
-        raise ValueError('Cargo snapshot is not a same-repository main/release push')
+        raise ValueError('Cargo snapshot requires a same-repository main/release push or main schedule')
     if not publishing and run['status'] != 'completed':
         raise UnsuccessfulProducer('Cargo snapshot producer is not complete yet')
     # Pages of 50: GitHub answers 502 for 100-job pages of large runs.

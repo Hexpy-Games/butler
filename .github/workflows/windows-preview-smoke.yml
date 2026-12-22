@@ -1,5 +1,7 @@
 name: Unsigned Windows preview smoke
 on:
+  schedule:
+    - cron: '0 21 * * *'
   # Native self-hosted coverage runs on main/release, ci:windows-native PRs or
   # branch dispatch. Other PRs that change Windows agent crates or Windows
   # inputs (ci-changes.py selects) run the hosted shards on a hosted build.
@@ -40,10 +42,25 @@ defaults:
     shell: powershell -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "{0}"
     working-directory: packages/butler-agent/rust
 concurrency:
-  group: windows-preview-${{ github.ref }}
+  group: windows-preview-${{ github.event_name == 'schedule' && 'schedule-' || '' }}${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
+  yield-to-release:
+    if: github.event_name == 'schedule' || (startsWith(github.ref, 'refs/heads/release/') && (github.event_name == 'push' || github.event_name == 'workflow_dispatch'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/yield-to-release
+        with:
+          token: ${{ github.token }}
+
   changes:
+    needs: yield-to-release
+    if: ${{ !cancelled() && (github.event_name != 'schedule' || needs.yield-to-release.result == 'success') }}
     uses: ./.github/workflows/ci-changes.yml
     with:
       workflow: windows-preview-smoke.yml
@@ -58,7 +75,7 @@ jobs:
     runs-on: [self-hosted, butler-win, butler-win-release]
     # Both self-hosted Windows runners share one machine: release-lane jobs never overlap.
     concurrency:
-      group: ${{ (startsWith(github.ref, 'refs/heads/release/') || startsWith(github.ref, 'refs/tags/')) && 'windows-release-lane' || format('windows-build-{0}', github.ref) }}
+      group: ${{ (startsWith(github.ref, 'refs/heads/release/') || startsWith(github.ref, 'refs/tags/')) && 'windows-release-lane' || github.event_name == 'schedule' && 'windows scheduled lane' || format('windows-build-{0}', github.ref) }}
       cancel-in-progress: false
     timeout-minutes: 90
     steps:
@@ -76,16 +93,16 @@ jobs:
     needs: changes
     name: Platform contracts and debug stub chat
     if: always() && !cancelled() && needs.changes.result == 'success' && ((needs.changes.outputs.tier == 'integration' && fromJSON(needs.changes.outputs.jobs)['stub']) || (needs.changes.outputs.tier != 'integration' && (fromJSON(needs.changes.outputs.jobs)['stub'] && !inputs.diagnose-powershell && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository))))
-    runs-on: [self-hosted, butler-win, "${{ (startsWith(github.ref, 'refs/heads/release/') || startsWith(github.ref, 'refs/tags/')) && 'butler-win-release' || 'butler-win-shared' }}"]
+    runs-on: [self-hosted, butler-win, "${{ (startsWith(github.ref, 'refs/heads/release/') || startsWith(github.ref, 'refs/tags/') || github.event_name == 'schedule') && 'butler-win-release' || 'butler-win-shared' }}"]
     # Release refs share the release-lane lock; PR/main runs keep a per-ref group so a
     # burst of them can never replace (cancel) a pending release job.
     concurrency:
-      group: ${{ (startsWith(github.ref, 'refs/heads/release/') || startsWith(github.ref, 'refs/tags/')) && 'windows-release-lane' || format('windows-stub-{0}', github.ref) }}
+      group: ${{ (startsWith(github.ref, 'refs/heads/release/') || startsWith(github.ref, 'refs/tags/')) && 'windows-release-lane' || github.event_name == 'schedule' && 'windows scheduled lane' || format('windows-stub-{0}', github.ref) }}
       cancel-in-progress: false
     timeout-minutes: 90
     env:
       BUTLER_E2E_TIER: stub
-      BUTLER_E2E_REQUIRE_MXC: ${{ (startsWith(github.ref, 'refs/heads/release/') || startsWith(github.ref, 'refs/tags/')) && '1' || '' }}
+      BUTLER_E2E_REQUIRE_MXC: ${{ (startsWith(github.ref, 'refs/heads/release/') || startsWith(github.ref, 'refs/tags/') || github.event_name == 'schedule') && '1' || '' }}
       BUTLER_DEBUG_COMMAND_TIMINGS: "1"
       RUST_TEST_THREADS: 8
       RUSTFLAGS: -C target-feature=+crt-static
@@ -313,7 +330,7 @@ jobs:
           retention-days: 14
       - uses: ./.github/actions/publish-windows-target
         continue-on-error: true
-        if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/heads/release/'))
+        if: (github.event_name == 'push' || github.event_name == 'schedule') && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/heads/release/'))
         with:
           profile: debug
       - name: Check runner registration and remove job profile
@@ -507,7 +524,7 @@ jobs:
           name: windows-completed-installed
           path: ${{ runner.temp }}/windows-verify/logs/completed-harnesses.txt
           if-no-files-found: error
-          retention-days: ${{ startsWith(github.ref, 'refs/heads/release/') && 30 || 1 }}
+          retention-days: ${{ (startsWith(github.ref, 'refs/heads/release/') || github.event_name == 'schedule') && 30 || 1 }}
       - name: Remove temporary verification profiles
         if: always()
         run: |
@@ -712,7 +729,7 @@ jobs:
           name: windows-completed-${{ matrix.shard }}
           path: ${{ runner.temp }}/windows-verify/logs/completed-harnesses.txt
           if-no-files-found: error
-          retention-days: ${{ startsWith(github.ref, 'refs/heads/release/') && 30 || 1 }}
+          retention-days: ${{ (startsWith(github.ref, 'refs/heads/release/') || github.event_name == 'schedule') && 30 || 1 }}
       - name: Preserve hosted failure fixtures
         if: failure()
         run: |
@@ -734,7 +751,7 @@ jobs:
           Remove-Item "$env:RUNNER_TEMP/t" -Recurse -Force -ErrorAction SilentlyContinue
   gate:
     name: Complete Windows preview verification
-    if: ${{ always() && !inputs.native-loop && !inputs.diagnose-powershell && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) }}
+    if: ${{ always() && !inputs.native-loop && !inputs.diagnose-powershell && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && !(github.event_name == 'schedule' && cancelled()) }}
     needs: [changes, build, stub, hosted-build, release, installer, hosted]
     runs-on: ubuntu-latest
     defaults:
