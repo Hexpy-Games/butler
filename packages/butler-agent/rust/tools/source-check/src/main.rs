@@ -82,7 +82,13 @@ fn scan(root: &Path, mode: Mode) -> Result<bool, String> {
     println!("SCANNED files={}", sources.len());
     has_violations |= function_length::check(root, &sources, mode)?;
     has_violations |= platform_boundary::check(root, &sources, mode)?;
-    has_violations |= unit_tests::check(root, &sources)?;
+    let mut unit_test_sources = sources.clone();
+    let third_party = root.join("third_party");
+    if third_party.is_dir() {
+        collect_sources(&third_party, &mut unit_test_sources)
+            .map_err(|error| format_io(&third_party, &error))?;
+    }
+    has_violations |= unit_tests::check(root, &unit_test_sources)?;
     has_violations |= wall_clock::check(root, &sources)?;
     has_violations |= architecture::check(root)?;
     has_violations |= model_literals::check(root, &sources)?;

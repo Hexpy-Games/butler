@@ -138,9 +138,11 @@ pub(crate) fn split_package(relative: &Path) -> (PathBuf, String) {
         })
         .collect();
     match parts.as_slice() {
-        [group @ ("crates" | "tools"), name, rest @ ..] if !rest.is_empty() => {
-            ([group, name].iter().collect(), rest.join("/"))
-        }
+        [
+            group @ ("crates" | "tools" | "third_party"),
+            name,
+            rest @ ..,
+        ] if !rest.is_empty() => ([group, name].iter().collect(), rest.join("/")),
         _ => (PathBuf::new(), parts.join("/")),
     }
 }
