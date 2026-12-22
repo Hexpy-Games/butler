@@ -1,7 +1,7 @@
 //! A single lease-serialized pending intent, with per-operation durable receipts.
 use super::inventory::{Entry, read_json, write_json};
 use super::*;
-use std::fs;
+use std::{fs, path::Path};
 mod commit;
 use commit::complete;
 
@@ -36,6 +36,14 @@ struct Receipt {
     result: RememberedRuleReceipt,
 }
 
+#[derive(Clone, Copy)]
+enum Selection {
+    NewestAccepted,
+    Committed,
+}
+
+type Message = (String, String);
+
 pub(super) fn run(
     owner: &RememberedRuleOwner,
     request: Option<Request>,
@@ -66,7 +74,9 @@ pub(super) fn run(
             ..receipt.result
         }));
     }
-    if let Some(result) = already_forgotten(&root, &request)? {
+    let inventory = Inventory::read(&root)?;
+    let entry = select(owner, &inventory, &request, Selection::Committed)?;
+    if let Some(result) = already_forgotten(entry.as_ref(), &request) {
         write_json(
             &path,
             &Receipt {
@@ -76,7 +86,7 @@ pub(super) fn run(
         )?;
         return Ok(Some(result));
     }
-    let intent = prepare(owner, request)?;
+    let intent = prepare(owner, request, inventory, entry, Selection::Committed)?;
     ensure_data_authority(
         &owner.data_root,
         &[&root.join("operations"), &root.join("pending.json")],
@@ -96,16 +106,23 @@ fn operation_id(request: &Request) -> &str {
     }
 }
 
-pub(super) fn prepare(owner: &RememberedRuleOwner, request: Request) -> CognitionResult<Intent> {
+pub(super) fn prepare_capture(
+    owner: &RememberedRuleOwner,
+    request: Request,
+) -> CognitionResult<Intent> {
+    let inventory = Inventory::read(&owner.root())?;
+    let entry = select(owner, &inventory, &request, Selection::NewestAccepted)?;
+    prepare(owner, request, inventory, entry, Selection::NewestAccepted)
+}
+
+fn prepare(
+    owner: &RememberedRuleOwner,
+    request: Request,
+    mut inventory: Inventory,
+    entry: Option<Entry>,
+    selection: Selection,
+) -> CognitionResult<Intent> {
     let root = owner.root();
-    let mut inventory = Inventory::read(&root)?;
-    let target = match &request {
-        Request::Remember { target, .. } => target.as_ref(),
-        Request::Forget { target, .. } => Some(target),
-    };
-    let entry = target
-        .map(|target| select(&root, &inventory, target, &request))
-        .transpose()?;
     let id = entry
         .as_ref()
         .map(|r| r.record_id.clone())
@@ -116,7 +133,9 @@ pub(super) fn prepare(owner: &RememberedRuleOwner, request: Request) -> Cognitio
         .map(|_| {
             fs::read_to_string(root.join(format!("{id}.md")))
                 .or_else(|error| {
-                    if error.kind() == std::io::ErrorKind::NotFound {
+                    if matches!(selection, Selection::NewestAccepted)
+                        && error.kind() == std::io::ErrorKind::NotFound
+                    {
                         super::journal::pending_text(&root, &id)
                             .map_err(std::io::Error::other)?
                             .ok_or(error)
@@ -269,74 +288,126 @@ fn revision(
 }
 
 fn select(
-    root: &std::path::Path,
+    owner: &RememberedRuleOwner,
     inventory: &Inventory,
-    target: &RememberedRuleTarget,
     request: &Request,
-) -> CognitionResult<Entry> {
-    if let Some(pending) = read_json::<Intent>(&root.join("pending.json"))?
-        && pending.entry.handle == target.handle
-        && matches!(request, Request::Remember { .. })
-    {
-        if pending.entry.state != "active" {
-            return Err(failure("rule_forgotten"));
-        }
-        if pending.entry.revision != target.expected_revision {
-            return Err(failure("rule_revision_stale"));
-        }
-    }
-    let entry = selected_entry(root, inventory, &target.handle)?
-        .ok_or_else(|| failure("rule_handle_unknown"))?;
-    let entry = if entry.revision == target.expected_revision {
-        entry
-    } else {
-        super::journal::pending_revision(root, target)?.unwrap_or(entry)
+    selection: Selection,
+) -> CognitionResult<Option<Entry>> {
+    let (target, session, message) = match request {
+        Request::Remember { input, target } => (
+            target.as_ref(),
+            input.conversation_session_id.as_ref(),
+            input.conversation_message_id.as_ref(),
+        ),
+        Request::Forget {
+            target,
+            conversation_session_id,
+            conversation_message_id,
+            ..
+        } => (
+            Some(target),
+            conversation_session_id.as_ref(),
+            conversation_message_id.as_ref(),
+        ),
+    };
+    let Some(target) = target else {
+        return Ok(None);
+    };
+    let root = owner.root();
+    let accepted = match selection {
+        Selection::NewestAccepted => accepted_entry(&root, &target.handle)?,
+        Selection::Committed => None,
+    };
+    let (entry, accepted_author) = match accepted {
+        Some((entry, author)) => (entry, Some(author)),
+        None => (
+            selected_entry(&root, inventory, &target.handle)?
+                .ok_or_else(|| failure("rule_handle_unknown"))?,
+            None,
+        ),
     };
     if entry.project_id != target.project_id {
         return Err(failure("rule_binding_mismatch"));
     }
-    if entry.revision != target.expected_revision {
-        return Err(failure("rule_revision_stale"));
+    if entry.state != "active" && matches!(request, Request::Forget { .. }) {
+        return Ok(Some(entry));
+    }
+    if entry.revision != target.expected_revision
+        && (matches!(selection, Selection::NewestAccepted)
+            || matches!(request, Request::Forget { .. }))
+    {
+        let author = match accepted_author {
+            Some(author) => author,
+            None => read_binding(
+                &owner.environment.memory_root(&owner.data_root),
+                &entry.record_id,
+            )?
+            .filter(|binding| binding.revision == entry.revision)
+            .and_then(|binding| {
+                binding
+                    .conversation_session_id
+                    .zip(binding.conversation_message_id)
+            }),
+        };
+        if author
+            .as_ref()
+            .is_none_or(|(s, m)| session.zip(message) != Some((s, m)))
+        {
+            return Err(failure("rule_revision_stale"));
+        }
     }
     if entry.state != "active" && matches!(request, Request::Remember { .. }) {
         return Err(failure("rule_forgotten"));
     }
-    Ok(entry)
+    Ok(Some(entry))
 }
 
-fn already_forgotten(
-    root: &std::path::Path,
-    request: &Request,
-) -> CognitionResult<Option<RememberedRuleReceipt>> {
+fn accepted_entry(root: &Path, handle: &str) -> CognitionResult<Option<(Entry, Option<Message>)>> {
+    let pending = read_json::<Intent>(&root.join("pending.json"))?
+        .filter(|pending| pending.entry.handle == handle);
+    if pending
+        .as_ref()
+        .is_some_and(|pending| pending.entry.state != "active")
+    {
+        return Err(failure("rule_forgotten"));
+    }
+    if let Some(row) = super::journal::latest_capture(root, handle)? {
+        let author = row
+            .submitted
+            .conversation_session_id
+            .zip(row.submitted.conversation_message_id);
+        return Ok(Some((row.entry, author)));
+    }
+    Ok(pending.map(|pending| {
+        let author = pending
+            .binding
+            .conversation_session_id
+            .zip(pending.binding.conversation_message_id);
+        (pending.entry, author)
+    }))
+}
+
+fn already_forgotten(entry: Option<&Entry>, request: &Request) -> Option<RememberedRuleReceipt> {
     let Request::Forget {
         target,
         operation_id,
         ..
     } = request
     else {
-        return Ok(None);
+        return None;
     };
-    let inventory = Inventory::read(root)?;
-    let Some(entry) = selected_entry(root, &inventory, &target.handle)? else {
-        return Ok(None);
-    };
-    if entry.project_id != target.project_id {
-        return Err(failure("rule_binding_mismatch"));
-    }
-    if entry.state != "forgotten" {
-        return Ok(None);
-    }
-    Ok(Some(RememberedRuleReceipt {
-        rule: entry.handle.clone(),
+    entry.filter(|entry| entry.state == "forgotten")?;
+    Some(RememberedRuleReceipt {
+        rule: target.handle.clone(),
         operation_id: operation_id.clone(),
         state: "forgotten".into(),
         replayed: true,
         recall_state: None,
-    }))
+    })
 }
 
 fn selected_entry(
-    root: &std::path::Path,
+    root: &Path,
     inventory: &Inventory,
     handle: &str,
 ) -> CognitionResult<Option<Entry>> {
@@ -348,9 +419,6 @@ fn selected_entry(
     }
     if let Some(entry) = inventory.find(handle) {
         return Ok(Some(entry.clone()));
-    }
-    if let Some(row) = super::journal::pending_entry(root, handle)? {
-        return Ok(Some(row));
     }
     read_json(&root.join("handles").join(format!("{handle}.json")))
 }

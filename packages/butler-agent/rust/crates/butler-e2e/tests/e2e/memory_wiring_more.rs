@@ -27,6 +27,8 @@ mod failure;
 mod forget;
 #[path = "memory_rules/fts_pending.rs"]
 mod fts_pending;
+#[path = "memory_rules/sequence.rs"]
+mod sequence;
 #[path = "memory_rules/support.rs"]
 pub(super) mod support;
 use support::{new_chat, read_json, until};
