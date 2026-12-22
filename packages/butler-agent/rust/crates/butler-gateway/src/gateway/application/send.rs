@@ -7,6 +7,7 @@ use super::{
     admission_identity::{input_digest, serialize_optional, stable_client_id},
     queue::QueueReservation,
     service::assert_scope,
+    sessions::identity::resolve_owner,
 };
 use crate::gateway::application::storage::AppStorageCode;
 use crate::gateway::{InputOrigin, MessageContentPart};
@@ -254,7 +255,7 @@ impl AppApplication {
                         )
                         .with_source(source)
                     })?;
-                check_withdrawn(&transaction, &reservation, &request, &retry_source_turn)?;
+                check_subsession_owner(&transaction, &reservation, &request, &retry_source_turn)?;
                 let inserted = if let Some(source) = retry_source_turn {
                     retry::consume_fresh_retry(&transaction, &subscribers, &source, &reservation)?
                 } else {
@@ -357,29 +358,24 @@ impl AppApplication {
     }
 }
 
-fn check_withdrawn(
+fn check_subsession_owner(
     db: &rusqlite::Connection,
     reservation: &QueueReservation,
     request: &crate::gateway::MessageSendRequest,
     retry_source_turn: &Option<String>,
 ) -> Result<(), AppStorageError> {
-    if let Some(result) = &request.subsession_result
-        && retry_source_turn.is_none()
+    if retry_source_turn.is_none()
+        && let Some(parent) = request
+            .subsession_result
+            .as_ref()
+            .and_then(|result| result.parent_session_id.as_deref())
+        && let Some(owner) = resolve_owner(db, parent)?
+        && owner != reservation.chat_id
     {
-        let key = format!("work-result:{}:{}", result.relation_id, result.result_id);
-        let withdrawn: bool = db
-            .query_row(
-                "SELECT EXISTS(SELECT 1 FROM app_initiated_messages WHERE chat_id=?1 AND source_key=?2 AND state='withdrawn')",
-                params![reservation.chat_id, key],
-                |row| row.get(0),
-            )
-            .map_err(AppStorageError::sqlite)?;
-        if withdrawn {
-            return Err(AppStorageError::new(
-                AppStorageCode::SessionRelocating,
-                "Session context is relocating.",
-            ));
-        }
+        return Err(AppStorageError::new(
+            AppStorageCode::SessionRelocating,
+            "Session context is relocating.",
+        ));
     }
     Ok(())
 }

@@ -44,15 +44,19 @@ pub(in crate::gateway::application) fn resolve_owner(
     if explicit.is_some() {
         return Ok(explicit);
     }
-    let derived = owner.strip_prefix("butler/app-").unwrap_or(owner);
     db.query_row(
         "SELECT id FROM chats WHERE id=?1 AND runtime_session_hint IS NULL",
-        [derived],
+        [owner_chat_fallback(owner)],
         |row| row.get(0),
     )
     .optional()
     .map_err(AppStorageError::sqlite)
 }
+
+pub(in crate::gateway::application) fn owner_chat_fallback(owner: &str) -> &str {
+    owner.strip_prefix("butler/app-").unwrap_or(owner)
+}
+
 impl AppApplication {
     pub(crate) async fn owner_chat(
         &self,
@@ -60,14 +64,8 @@ impl AppApplication {
     ) -> Result<String, GatewayApplicationError> {
         self.storage
             .read(move |db| {
-                resolve_owner(db, &owner).map(|chat| {
-                    chat.unwrap_or_else(|| {
-                        owner
-                            .strip_prefix("butler/app-")
-                            .unwrap_or(&owner)
-                            .to_owned()
-                    })
-                })
+                Ok(resolve_owner(db, &owner)?
+                    .unwrap_or_else(|| owner_chat_fallback(&owner).to_owned()))
             })
             .await
             .map_err(app_error)

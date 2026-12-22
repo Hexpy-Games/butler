@@ -35,7 +35,8 @@ pub(super) async fn post(
     let relation_id = required("relation_id")?;
     let result_id = required("result_id")?;
     let safe_title = required("safe_title")?;
-    let chat_id = state.application.owner_chat(required("parent_session_id")?).await?;
+    let parent = required("parent_session_id")?;
+    let chat_id = state.application.owner_chat(parent.clone()).await?;
     let text = required("text")?;
     let model = required("model_ref")?;
     let reasoning = required("reasoning_effort")?;
@@ -43,8 +44,7 @@ pub(super) async fn post(
     if butler_turn::btcc::AccessMode::parse(&access).is_none() {
         return Err(invalid_request());
     }
-    // The result of a steward an unattended schedule run started: the turn
-    // that reads it cannot wait for the user either (D8).
+    // Results from unattended schedule runs cannot wait for the user either (D8).
     let schedule_run = object
         .get("schedule_run")
         .cloned()
@@ -74,6 +74,7 @@ pub(super) async fn post(
                 access_mode: Some(access.into()),
                 plan_mode: None,
                 subsession_result: Some(butler_turn::btcc::SubsessionResultContext {
+                    parent_session_id: Some(parent),
                     child_session_id: object
                         .get("child_session_id")
                         .and_then(Value::as_str)

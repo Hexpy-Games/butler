@@ -21,15 +21,26 @@ impl AppApplication {
         let deadline = tokio::time::Instant::now() + CLEAR_SETTLE_HANG;
         let changed = Arc::new(tokio::sync::Notify::new());
         let wake = changed.clone();
-        let _subscription = self.subscribers.subscribe(Arc::new(move |_| wake.notify_one()));
+        let _subscription = self
+            .subscribers
+            .subscribe(Arc::new(move |_| wake.notify_one()));
         self.stop_session_work("general", true).await;
         self.dependencies
             .authority_handoff
             .close_self_session(hint.clone(), "session_cleared".into())
             .await?;
         loop {
+            if tokio::time::Instant::now() >= deadline {
+                tracing::error!(runtime = %hint, "General clear: stopped work did not settle");
+                return Err(GatewayApplicationError::internal());
+            }
             self.stop_app_turns("general").await;
-            if self.storage.read(general_settled).await.map_err(app_error)? {
+            if self
+                .storage
+                .read(general_settled)
+                .await
+                .map_err(app_error)?
+            {
                 self.dependencies
                     .authority_handoff
                     .close_self_session(hint.clone(), "session_cleared".into())
@@ -51,7 +62,10 @@ impl AppApplication {
                     None => continue,
                 }
             }
-            if tokio::time::timeout_at(deadline, changed.notified()).await.is_err() {
+            if tokio::time::timeout_at(deadline, changed.notified())
+                .await
+                .is_err()
+            {
                 tracing::error!(runtime = %hint, "General clear: stopped work did not settle");
                 return Err(GatewayApplicationError::internal());
             }
