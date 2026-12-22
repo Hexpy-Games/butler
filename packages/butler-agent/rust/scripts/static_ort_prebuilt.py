@@ -32,6 +32,8 @@ def key(script, lock, target):
     if recipe == compatibility['build_recipe']:
         recipe = compatibility['published_recipe']
     inputs = {'lock': lock, 'target': target, 'recipe': recipe}
+    if os.environ.get('BUTLER_STATIC_ORT_NAMESPACE') == '2':
+        inputs['namespace'] = 2
     if target == 'windows-x64':
         inputs['msvc'] = host.visual_studio_identity()
     return hashlib.sha256(json.dumps(inputs, sort_keys=True).encode()).hexdigest()
@@ -170,11 +172,21 @@ def pack(complete, destination):
         raise RuntimeError('Native SDK exceeds consumer download bound')
 
 
+def summary_line(line):
+    print(line)
+    summary = os.environ.get('GITHUB_STEP_SUMMARY')
+    if summary:
+        with open(summary, 'a', encoding='utf-8') as output:
+            print(line, file=output)
+
+
 def publish(script, target):
     """A serialized producer commits a complete verified artifact exactly once."""
     fingerprint = subprocess.check_output([sys.executable, str(script), '--target', target, '--fingerprint'], encoding="utf-8", errors="replace").strip()
-    if release(fingerprint, target, anonymous=False) is not None:
-        print('Native OCI key already published; no build or mutation')
+    reference = f'{ci_oci.REGISTRY}/native-deps:{target}-{fingerprint}'
+    published = release(fingerprint, target, anonymous=False)
+    if published is not None:
+        summary_line(f"Already published {reference} digest={published['digest']}")
         return
     result = json.loads(subprocess.check_output([sys.executable, str(script), '--target', target, '--build-only'], encoding="utf-8", errors="replace"))
     complete = Path(result['ort_lib_path']).parent.parent
@@ -182,12 +194,12 @@ def publish(script, target):
     with tempfile.TemporaryDirectory() as temporary:
         archive = Path(temporary) / asset
         pack(complete, archive)
-        reference = f'{ci_oci.REGISTRY}/native-deps:{target}-{fingerprint}'
         ci_oci.push(reference, [archive])
         # Verify the registry's stored blob, not just the local upload descriptor.
         entry = dict(reference=reference.rsplit(':', 1)[0], digest=ci_oci.digest(archive), size=archive.stat().st_size)
         ci_oci.fetch(entry, Path(temporary) / 'verified.zip', anonymous=False)
-        print(f'Published verified {reference}')
+        run = os.environ.get('GITHUB_RUN_ID') or '0'
+        summary_line(f"Published verified {reference} digest={entry['digest']} size={entry['size']} run={run}")
 
 
 if __name__ == '__main__':

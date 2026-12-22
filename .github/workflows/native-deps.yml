@@ -20,6 +20,7 @@ concurrency:
 jobs:
   publish:
     name: Publish ${{ matrix.label }}
+    if: github.ref == 'refs/heads/main'
     defaults:
       run:
         shell: bash
@@ -44,10 +45,10 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/release-python
-      - uses: dtolnay/rust-toolchain@master
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
         with:
           toolchain: 1.99.0
-      - uses: ilammy/msvc-dev-cmd@v1
+      - uses: ilammy/msvc-dev-cmd@0b201ec74fa43914dc39ae48a89fd1d8cb592756 # v1
         if: runner.os == 'Windows'
         with:
           arch: x64
@@ -56,6 +57,7 @@ jobs:
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
+          BUTLER_STATIC_ORT_NAMESPACE: '2'
           NATIVE_TARGET: ${{ matrix.target }}
           CARGO_TARGET_DIR: ${{ runner.temp }}/ort-cache
           PYTHONDONTWRITEBYTECODE: '1'
@@ -64,6 +66,7 @@ jobs:
           python .github/scripts/isolated.py python .github/scripts/ci-store-publish.py native-deps "$NATIVE_TARGET"
   windows-self-hosted:
     name: Publish windows-self-hosted
+    if: github.ref == 'refs/heads/main'
     runs-on: [self-hosted, Windows, X64, butler-win, "${{ (startsWith(github.ref, 'refs/heads/release/') || startsWith(github.ref, 'refs/tags/')) && 'butler-win-release' || 'butler-win-shared' }}"]
     timeout-minutes: 90
     defaults:
@@ -96,6 +99,7 @@ jobs:
       - name: Build and publish runner-toolset SDK
         env:
           GH_TOKEN: ${{ github.token }}
+          BUTLER_STATIC_ORT_NAMESPACE: '2'
           NATIVE_TARGET: windows-x64
           CARGO_TARGET_DIR: ${{ github.workspace }}/target/windows-self-hosted/native-deps
           RUSTC_WRAPPER: ''
