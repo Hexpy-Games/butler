@@ -131,7 +131,7 @@ pub(super) fn configure(connection: &mut Connection, profile: StorageProfile) ->
             "journal_mode",
             match profile {
                 StorageProfile::Durable => "WAL",
-                #[cfg(any(test, feature = "test-support"))]
+                #[cfg(feature = "test-support")]
                 StorageProfile::Ephemeral => "DELETE",
             },
         )

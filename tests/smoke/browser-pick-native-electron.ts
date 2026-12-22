@@ -1,5 +1,4 @@
 import { getAppCopy } from "../../packages/butler-i18n/src/index.ts";
-// test-category: security
 /** Pick granularity, whole modals, cross-site frames and areas through the real App overlay with CDP input. */
 import { strict as assert } from "node:assert";
 import { mkdirSync, writeFileSync } from "node:fs";

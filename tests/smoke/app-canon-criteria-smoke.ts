@@ -1,4 +1,3 @@
-// test-category: security
 import { strict as assert } from "node:assert";
 import { mkdirSync } from "node:fs";
 import { resolve } from "node:path";

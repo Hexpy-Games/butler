@@ -20,7 +20,7 @@ pub mod diagnostics;
 /// Each variant maps one-to-one to the snake_case string that is persisted in
 /// journals and receipts and sent over IPC, the gateway and tool results. The
 /// strings are the wire contract: `as_str` is the only way a code reaches the
-/// wire, and each crate pins all of its tables in one `wire_codes_are_stable` test.
+/// wire.
 #[macro_export]
 macro_rules! wire_codes {
     (
@@ -43,10 +43,6 @@ macro_rules! wire_codes {
         }
 
         impl $name {
-            /// Every code in declaration order.
-            #[cfg(test)]
-            $vis const ALL: &'static [Self] = &[$(Self::$variant,)+];
-
             /// The persisted and wire spelling of this code.
             $vis const fn as_str(self) -> &'static str {
                 match self {

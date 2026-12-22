@@ -53,8 +53,6 @@ enum Command {
     Refresh(String, oneshot::Sender<Result<(), GatewayApplicationError>>),
     Drain(oneshot::Sender<Result<(), GatewayApplicationError>>),
     Close,
-    #[cfg(test)]
-    Pause(oneshot::Sender<()>, oneshot::Receiver<()>),
 }
 
 impl ProjectionOwner {
@@ -98,25 +96,6 @@ impl ProjectionOwner {
             .send(Command::Terminal)
             .await
             .map_err(GatewayApplicationError::internal_from)
-    }
-
-    #[cfg(test)]
-    pub(in crate::gateway::application) async fn pause_for_burst(&self) -> oneshot::Sender<()> {
-        lock(&self.inner.watcher).take();
-        let (entered, ready) = oneshot::channel();
-        let (release, resumed) = oneshot::channel();
-        self.inner
-            .sender
-            .send(Command::Pause(entered, resumed))
-            .await
-            .unwrap();
-        ready.await.unwrap();
-        release
-    }
-
-    #[cfg(test)]
-    pub(in crate::gateway::application) fn transcript_event(&self, file: String) {
-        notifications::transcript(&self.inner.pending, &self.inner.sender, file);
     }
 
     pub(in crate::gateway::application) async fn refresh(
@@ -384,11 +363,6 @@ impl Work {
             Some(Command::Drain(completion)) => {
                 let result = drain_open_turns(context).await;
                 let _ = completion.send(result);
-            }
-            #[cfg(test)]
-            Some(Command::Pause(entered, release)) => {
-                let _ = entered.send(());
-                let _ = release.await;
             }
             Some(Command::Close) | None => return true,
         }

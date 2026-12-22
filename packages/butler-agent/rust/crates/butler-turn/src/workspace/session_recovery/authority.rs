@@ -145,7 +145,7 @@ pub(super) fn public_workspace_label(branch: &str) -> String {
         .collect()
 }
 
-#[cfg(any(test, feature = "test-support"))]
+#[cfg(feature = "test-support")]
 pub(super) fn safe_workspace_basename(path: Option<&str>) -> String {
     let basename = path
         .filter(|path| !path.is_empty())

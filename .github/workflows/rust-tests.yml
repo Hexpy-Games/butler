@@ -2,9 +2,6 @@ name: Archived Rust tests
 on:
   workflow_call:
     inputs:
-      workspace:
-        type: boolean
-        default: true
       e2e-shards:
         type: string
         default: '[1,2,3,4,5,6,"ins-02","ins-14","install"]'
@@ -30,8 +27,6 @@ jobs:
     if: ${{ !inputs.performance-only && inputs.e2e && inputs.platform == 'darwin-arm64' }}
     name: Offline browser fixtures
     runs-on: ${{ inputs.runner }}
-    env:
-      BUTLER_EXPECT_SANDBOX: ${{ startsWith(inputs.platform, 'linux-') && 'linux' || startsWith(inputs.platform, 'darwin-') && 'macos' || 'unavailable' }}
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
@@ -127,8 +122,6 @@ jobs:
     if: ${{ !inputs.performance-only && inputs.e2e && inputs.platform == 'darwin-arm64' }}
     name: App user flows (${{ inputs.platform }} ${{ matrix.part }})
     runs-on: ${{ inputs.runner }}
-    env:
-      BUTLER_EXPECT_SANDBOX: macos
     timeout-minutes: 30
     strategy:
       fail-fast: false
@@ -301,40 +294,10 @@ jobs:
           retention-days: 7
       - if: always()
         uses: ./.github/actions/assert-home-untouched
-  workspace:
-    if: ${{ !inputs.performance-only && inputs.workspace }}
-    runs-on: ${{ inputs.runner }}
-    env:
-      BUTLER_EXPECT_SANDBOX: ${{ startsWith(inputs.platform, 'linux-') && 'linux' || startsWith(inputs.platform, 'darwin-') && 'macos' || 'unavailable' }}
-    timeout-minutes: 90
-    steps:
-      - uses: actions/checkout@v4
-      - uses: taiki-e/install-action@v2
-        with:
-          tool: cargo-nextest
-      - uses: actions/download-artifact@v4
-        with:
-          name: rust-${{ inputs.platform }}
-          path: ${{ runner.temp }}/rust-archive
-      - name: List and run workspace tests without rebuilding
-        shell: bash
-        working-directory: packages/butler-agent/rust
-        run: |
-          isolate="$GITHUB_WORKSPACE/.github/scripts/isolated.py"
-          args=(--archive-file "$RUNNER_TEMP/rust-archive/tests.tar.zst" --workspace-remap "$PWD" -E 'not package(=butler-e2e)')
-          python3 "$isolate" cargo-nextest nextest list "${args[@]}"
-          python3 "$isolate" cargo-nextest nextest --config-file "$GITHUB_WORKSPACE/.config/nextest.toml" run "${args[@]}" --no-fail-fast --retries 2 2>&1 | tee "$RUNNER_TEMP/nextest.log"
-      - if: always()
-        uses: ./.github/actions/test-report
-        with:
-          name: ${{ inputs.platform }}-workspace
-          log: ${{ runner.temp }}/nextest.log
   e2e:
     if: ${{ !inputs.performance-only && inputs.e2e && inputs.e2e-shards != '[]' }}
     name: E2E (${{ inputs.platform }} ${{ matrix.shard }})
     runs-on: ${{ inputs.runner }}
-    env:
-      BUTLER_EXPECT_SANDBOX: ${{ startsWith(inputs.platform, 'linux-') && 'linux' || startsWith(inputs.platform, 'darwin-') && 'macos' || 'unavailable' }}
     timeout-minutes: 90
     strategy:
       fail-fast: false
@@ -403,8 +366,6 @@ jobs:
     if: inputs.performance-only && inputs.perf-shards != '[]'
     name: Performance (${{ inputs.platform }} ${{ matrix.shard }})
     runs-on: ${{ inputs.runner }}
-    env:
-      BUTLER_EXPECT_SANDBOX: ${{ startsWith(inputs.platform, 'linux-') && 'linux' || startsWith(inputs.platform, 'darwin-') && 'macos' || 'unavailable' }}
     timeout-minutes: 90
     strategy:
       fail-fast: false

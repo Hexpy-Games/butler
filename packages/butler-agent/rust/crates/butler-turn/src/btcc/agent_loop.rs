@@ -30,7 +30,7 @@ mod tool_batch;
 pub const CAPABILITY_HANDOFF_HINT: &str = "If this step needs a tool you do not have, end with record_work_disposition blocked and capability_handoff={code:capability_unavailable_in_child,requested_action:{tool_name,arguments}}.";
 mod turn_binding;
 
-#[cfg(any(test, feature = "test-support"))]
+#[cfg(feature = "test-support")]
 pub mod fixture_binding;
 
 use crate::btcc::BtccCode;
@@ -47,22 +47,14 @@ pub use external::{
 pub use stream_relay::{AnswerBlocksStreamPort, StreamRelay};
 pub use turn_binding::{BoundGuidedTurn, GuidedTurnFactory, GuidedTurnInputs, GuidedTurnStart};
 
-#[cfg(test)]
-mod failure_tests;
-#[cfg(any(test, feature = "test-support"))]
+#[cfg(feature = "test-support")]
 mod guided_fixture;
-#[cfg(test)]
-mod outcome_tests;
-#[cfg(test)]
-mod round_contract_tests;
-#[cfg(any(test, feature = "test-support"))]
+#[cfg(feature = "test-support")]
 pub mod test_data;
-#[cfg(any(test, feature = "test-support"))]
+#[cfg(feature = "test-support")]
 mod test_execution;
-#[cfg(any(test, feature = "test-support"))]
+#[cfg(feature = "test-support")]
 pub mod test_support;
-#[cfg(test)]
-pub(crate) mod tests;
 
 use std::sync::Arc;
 use std::{future::Future, pin::Pin};
@@ -94,9 +86,9 @@ pub use guided_ports::{
     WorkFinalState, WorkPort,
 };
 pub use hooks::{nested_post_tool, nested_pre_tool};
-#[cfg(any(test, feature = "test-support"))]
+#[cfg(feature = "test-support")]
 pub use operation_result_replay::OperationResultReference;
-#[cfg(any(test, feature = "test-support"))]
+#[cfg(feature = "test-support")]
 pub(crate) use operation_result_replay::TurnWorkScopePort;
 pub use operation_result_replay::{
     ExactResultReplaySelection, OperationResultMessageReferences, OperationResultReplayFactory,
@@ -183,7 +175,7 @@ impl AgentLoop for ProductionAgentLoop {
                 .map_err(AgentLoopError::Propagate)?;
             let looped = run(driver::Invocation {
                 turn,
-                #[cfg(any(test, feature = "test-support"))]
+                #[cfg(feature = "test-support")]
                 claim,
                 recovery_attempt,
                 progress: owner.progress(),

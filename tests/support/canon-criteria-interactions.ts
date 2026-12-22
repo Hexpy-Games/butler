@@ -1,4 +1,3 @@
-// test-category: security
 import { strict as assert } from "node:assert";
 import type { Locator, Page } from "playwright";
 import type { NativeAppServerHandle } from "./native-app-server.ts";

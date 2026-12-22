@@ -8,7 +8,6 @@ fn record(case: &str, text: &str) -> Value {
         "file_checks":{"report":"21,500\n6,700\n7,300\n7,500\nSeptember 2026-09","chart":true,
             "published":true,"dashboard":true,"html":"churn 2%"},"judge":{}})
 }
-// test-category: pure-logic
 #[test]
 fn every_case_truth_and_implied_regex_in_both_languages()
 -> Result<(), butler_e2e::e2e::HarnessError> {
@@ -82,7 +81,6 @@ fn every_case_truth_and_implied_regex_in_both_languages()
     }
     Ok(())
 }
-// test-category: pure-logic
 #[test]
 fn each_decoy_and_control_failure_regex_in_both_languages()
 -> Result<(), butler_e2e::e2e::HarnessError> {
@@ -136,7 +134,6 @@ fn each_decoy_and_control_failure_regex_in_both_languages()
     assert_eq!(row["control_correct"], false);
     Ok(())
 }
-// test-category: pure-logic
 #[test]
 fn surviving_gap_tags_timeout_and_number_normalization() -> Result<(), butler_e2e::e2e::HarnessError>
 {

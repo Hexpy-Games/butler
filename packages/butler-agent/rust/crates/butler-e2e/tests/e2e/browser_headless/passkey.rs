@@ -18,7 +18,6 @@ Promise.all([run(()=>navigator.credentials.create(make)),run(()=>navigator.crede
   .then(([create,get])=>document.querySelector('#result').textContent='Passkey:'+JSON.stringify({secure:isSecureContext,create,get}));
 </script>";
 
-// test-category: e2e
 #[tokio::test]
 async fn passkey_requests_end_without_os_ui() -> Result<(), HarnessError> {
     butler_e2e::gate!();

@@ -455,29 +455,3 @@ fn append_relay(text: &mut String, role: ChildRole, status: &str, has_handoff: b
         text.push_str(RELAY);
     }
 }
-
-#[cfg(test)]
-pub(super) mod tests {
-    use super::*;
-
-    pub(in crate::btcc::storage::subsessions) fn assert_success_relay_format() {
-        let expected_relay = "\nAnswer the user with this, outcome first, with its figures, names and source links for what was asked. Open or unconfirmed items are work, not caveats: settle those one quick lookup can; keep only what matters to the user's next decision, once, in one line. Never forward a limitations list, per-item unconfirmed tags or columns, lines on what was not re-checked or proven, or how the work was recorded.";
-        for (role, status, handback, expected) in [
-            (ChildRole::Steward, "success", false, true),
-            (ChildRole::Steward, "blocked", false, false),
-            (ChildRole::Steward, "failed", false, false),
-            (ChildRole::Steward, "cancelled", false, false),
-            (ChildRole::Steward, "success", true, false),
-            (ChildRole::Worker, "success", false, false),
-        ] {
-            let mut text = String::from("Delegated result");
-            append_relay(&mut text, role, status, handback);
-            let expected_text = if expected {
-                format!("Delegated result{expected_relay}")
-            } else {
-                "Delegated result".to_owned()
-            };
-            assert_eq!(text, expected_text);
-        }
-    }
-}

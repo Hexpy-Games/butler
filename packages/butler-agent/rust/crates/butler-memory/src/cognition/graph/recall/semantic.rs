@@ -3,8 +3,6 @@
 mod aliases;
 mod context;
 mod lexical;
-#[cfg(test)]
-pub(super) mod tests;
 mod vectors;
 
 use rusqlite::Connection;

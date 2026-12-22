@@ -4,8 +4,6 @@ mod contracts;
 mod expansion;
 mod ranking;
 mod semantic;
-#[cfg(test)]
-mod tests;
 
 pub(crate) use contracts::{
     EligibleAdjacency, GraphExpansion, IdentityMembers, IdentityMembersResult, IdentityReadScope,

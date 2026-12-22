@@ -220,7 +220,7 @@ impl Coordinator {
         close.wait().await
     }
 
-    #[cfg(any(test, feature = "test-support"))]
+    #[cfg(feature = "test-support")]
     pub(super) fn active_stop_count(&self) -> usize {
         self.state.lock().active_stops.len()
     }

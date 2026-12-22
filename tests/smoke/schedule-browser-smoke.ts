@@ -1,4 +1,3 @@
-// test-category: race
 // Real product editor and durable cards over an isolated native gateway and stub model.
 import { captureCells, smokeCapture } from "../support/smoke-capture.ts";
 import { strict as assert } from "node:assert";

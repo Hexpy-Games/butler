@@ -18,13 +18,8 @@ mod receipt;
 pub(super) mod resolve_ask;
 mod service;
 
-#[cfg(any(test, feature = "test-support"))]
+#[cfg(feature = "test-support")]
 pub(crate) use contracts::{
     AuthorityAdmissionInput, AuthorityAdmissionResult, AuthorityDecisionInput,
     AuthorityExecutionInput, AuthorityOutcomeInput, PrincipalAuthority,
 };
-
-#[cfg(test)]
-mod question_validation;
-#[cfg(test)]
-mod tests;

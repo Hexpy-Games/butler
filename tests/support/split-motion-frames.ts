@@ -1,4 +1,3 @@
-// test-category: race
 // Frame-by-frame reads of the right pane's motion in the harness (app-split-motion-smoke).
 import { strict as assert } from "node:assert";
 import type { Page } from "playwright";

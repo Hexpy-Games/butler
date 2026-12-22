@@ -1,4 +1,3 @@
-// test-category: race
 // Real App UI with replayed gateway responses: switching between a new chat and a chat keeps one riso print, and it never
 // draws bare (no keep-out) while the next screen loads.
 import { strict as assert } from "node:assert";

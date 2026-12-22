@@ -185,9 +185,6 @@ fn header(value: &str) -> Result<HeaderValue, QuotaFetchError> {
     Ok(value)
 }
 
-#[cfg(test)]
-mod tests;
-
 /// Metadata checks do not reread unchanged config or credential files.
 pub(super) struct Configuration {
     refresh: tokio::sync::Mutex<()>,

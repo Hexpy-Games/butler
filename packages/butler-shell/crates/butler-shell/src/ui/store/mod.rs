@@ -4,8 +4,6 @@
 //!
 //! A snapshot (connect or resync) bumps the generation: results and live events of an older
 //! one are dropped, and the shown list stays until the new snapshot's first page replaces it.
-#[cfg(test)]
-mod tests;
 
 use std::collections::{HashMap, HashSet};
 

@@ -1,8 +1,6 @@
 //! Reviewed write_file effect over the real registered capability port.
 
 mod path;
-#[cfg(test)]
-pub(crate) mod tests;
 
 use std::sync::Arc;
 

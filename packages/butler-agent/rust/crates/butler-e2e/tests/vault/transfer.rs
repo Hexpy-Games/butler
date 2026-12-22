@@ -38,7 +38,6 @@ fn an_export_round_trips_into_a_new_vault_on_another_device() -> Outcome {
     Ok(())
 }
 
-// test-category: format-pin
 #[test]
 fn an_export_is_a_standard_password_file_with_no_recipients() -> Outcome {
     butler_e2e::gate!();
@@ -94,7 +93,6 @@ fn a_batch_is_one_save() -> Outcome {
     Ok(())
 }
 
-// test-category: security
 #[test]
 fn a_wrong_password_or_another_file_changes_nothing() -> Outcome {
     butler_e2e::gate!();
@@ -127,7 +125,6 @@ fn a_wrong_password_or_another_file_changes_nothing() -> Outcome {
     Ok(())
 }
 
-// test-category: security
 #[test]
 fn a_file_demanding_excessive_work_is_refused_before_doing_it() -> Outcome {
     butler_e2e::gate!();
@@ -165,7 +162,6 @@ fn now_ms() -> u64 {
     .unwrap()
 }
 
-// test-category: security
 #[test]
 fn an_import_with_times_over_a_day_ahead_is_refused() -> Outcome {
     butler_e2e::gate!();
@@ -217,7 +213,6 @@ fn repeating_an_import_with_expired_tombstones_changes_nothing() -> Outcome {
     Ok(())
 }
 
-// test-category: security
 #[test]
 fn an_import_reads_only_ordinary_files() -> Outcome {
     butler_e2e::gate!();
@@ -237,7 +232,6 @@ fn an_import_reads_only_ordinary_files() -> Outcome {
     Ok(())
 }
 
-// test-category: security
 #[test]
 fn an_export_into_the_vault_folder_is_refused() -> Outcome {
     butler_e2e::gate!();

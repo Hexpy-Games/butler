@@ -61,12 +61,11 @@ jobs:
       fixtures: true
       publish-snapshot: false
 
-  # Offline browser fixtures and every App user flow part; no workspace, E2E shards or perf.
+  # Offline browser fixtures and every App user flow part; no E2E shards or perf.
   app-smokes:
     needs: macos-archive
     uses: ./.github/workflows/rust-tests.yml
     with:
-      workspace: false
       e2e-shards: '[]'
       runner: macos-15
       platform: darwin-arm64
@@ -123,7 +122,7 @@ jobs:
         uses: ./.github/actions/assert-home-untouched
 
   # Full stub-tier E2E from the Linux x64 nextest archive, sharded as at release
-  # integration: no workspace tests, perf, live model calls or Canon online Worker.
+  # integration: no perf, live model calls or Canon online Worker.
   linux-archive:
     needs: release-idle
     if: ${{ !cancelled() && (github.event_name == 'workflow_dispatch' || needs.release-idle.outputs.idle == 'true') }}
@@ -144,6 +143,5 @@ jobs:
     needs: linux-archive
     uses: ./.github/workflows/rust-tests.yml
     with:
-      workspace: false
       runner: ubuntu-24.04
       platform: linux-x64

@@ -218,9 +218,6 @@ fn key(value: &str) -> String {
     value.to_lowercase()
 }
 
-#[cfg(test)]
-mod tests;
-
 fn filesystem_error(error: std::io::Error) -> AppStorageError {
     AppStorageError::new(
         AppStorageCode::AppProjectLedgerPathResolutionFailed,

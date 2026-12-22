@@ -1,4 +1,3 @@
-// test-category: race
 /** Continuous batches on the real App: keyboard steps at focus, chords, multi-click,
  * right click, held-path drags, wait, observe:true and the secure-focus guard. */
 import { strict as assert } from "node:assert";

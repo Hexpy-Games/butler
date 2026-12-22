@@ -75,7 +75,7 @@ impl SurfaceMode {
 /// The tools, instructions and replay mode selected for a guided turn.
 #[derive(Debug)]
 pub struct GuidedPhaseSelection {
-    #[cfg(any(test, feature = "test-support"))]
+    #[cfg(feature = "test-support")]
     pub mode: SurfaceMode,
     pub phase: GuidedPhase,
     pub execution_policy: GuidedExecutionPolicy,
@@ -176,7 +176,7 @@ fn select_policy(
         "instructionPrefix":stable_instruction_prefix,
     }));
     Ok(GuidedPhaseSelection {
-        #[cfg(any(test, feature = "test-support"))]
+        #[cfg(feature = "test-support")]
         mode: SurfaceMode::PhaseMinimal,
         phase,
         execution_policy: policy.clone(),
@@ -214,7 +214,7 @@ fn select_legacy(
         push_missing(&mut provider, catalog, &EXACT_READ_TOOLS);
     }
     Ok(GuidedPhaseSelection {
-        #[cfg(any(test, feature = "test-support"))]
+        #[cfg(feature = "test-support")]
         mode: SurfaceMode::Legacy,
         phase,
         execution_policy: policy.clone(),

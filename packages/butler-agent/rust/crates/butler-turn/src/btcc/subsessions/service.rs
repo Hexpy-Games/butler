@@ -21,8 +21,6 @@ mod selection;
 mod subtasks;
 mod task_direction;
 mod task_scope;
-#[cfg(test)]
-pub(crate) mod tests;
 mod worker;
 mod worker_continuation;
 

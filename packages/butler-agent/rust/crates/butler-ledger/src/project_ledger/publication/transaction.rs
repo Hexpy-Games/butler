@@ -2,8 +2,6 @@
 
 pub(in crate::project_ledger::publication) mod claim;
 mod commit;
-#[cfg(test)]
-pub(super) mod tests;
 
 use crate::project_ledger::publication::timing::fs;
 use std::path::{Path, PathBuf};

@@ -1,4 +1,3 @@
-// test-category: race
 // Focus rings are never clipped. The built app's real shell (VisualHarness:
 // product Sidebar, Conversation with answer cards and the agent tab rail, new
 // chat, browser, command palette, menus, Settings, plus the drag-enabled

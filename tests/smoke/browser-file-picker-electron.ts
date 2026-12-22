@@ -1,4 +1,3 @@
-// test-category: security
 /** Localized DS picker and the real FileReader → page FileList path. */
 import { captureCells } from "../support/smoke-capture.ts";
 import { strict as assert } from "node:assert";

@@ -208,7 +208,6 @@ fn defensive_sentences(text: &str) -> Vec<String> {
 mod tests {
     use super::*;
 
-    // test-category: pure-logic
     #[test]
     fn defensive_patterns_and_self_correction() {
         for (text, name) in [
@@ -243,7 +242,6 @@ mod tests {
         }
     }
 
-    // test-category: pure-logic
     #[test]
     fn new_patterns_and_sentence_exclusions() {
         for (name, sentence) in [
@@ -273,7 +271,6 @@ mod tests {
         );
     }
 
-    // test-category: pure-logic
     #[test]
     fn existing_patterns_still_match() {
         for (name, sentence) in [

@@ -1,6 +1,5 @@
 import { captureCells, smokeCapture } from "../support/smoke-capture.ts";
 import { captureDestinationVariants } from "../support/canon-registration-destinations.ts";
-// test-category: race
 import { auditCanonCardFocus, captureRegistrationVariants } from "../support/canon-registration-cards.ts";
 import { strict as assert } from "node:assert";
 import { mkdirSync } from "node:fs";

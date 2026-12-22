@@ -9,7 +9,6 @@ publish.workspace = true
 [dependencies]
 butler-platform = { path = "../butler-platform" }
 zeroize.workspace = true
-tokio.workspace = true
 
 [lints]
 workspace = true

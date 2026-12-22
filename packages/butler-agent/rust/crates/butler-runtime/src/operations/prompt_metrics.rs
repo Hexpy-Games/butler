@@ -112,6 +112,3 @@ fn io_failure(error: std::io::Error) -> ModelRoundError {
         message: error.to_string(),
     }
 }
-
-#[cfg(test)]
-mod tests;

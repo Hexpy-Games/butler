@@ -1,4 +1,3 @@
-// test-category: race
 /** Sign-in hand-off through the real gateway and UI; stub model, a scripted browser host and a
  * throwaway keychain (optionally BUTLER_E2E_KEYCHAINS, never the user's). MFA → hand-off card → Open to check →
  * Give back to Butler → the call resumes; Stop task cancels. Desktop pages get a recording

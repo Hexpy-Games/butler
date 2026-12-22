@@ -139,8 +139,6 @@ pub use personalization::{
     AppPersonalizationCommand, AppPersonalizationEvent, AppPersonalizationPort,
     AppPersonalizationResult,
 };
-#[cfg(test)]
-pub(crate) use plan_decisions::TestAppPlanDecisionLedger;
 pub use plan_decisions::{
     AppPlanDecisionAction, AppPlanDecisionLedgerError, AppPlanDecisionLedgerFuture,
     AppPlanDecisionLedgerPort, AppPlanDecisionPlan, AppPlanDecisionRequest, AppPlanDecisionResult,
@@ -162,8 +160,6 @@ pub use projects::{
     AppProjectDashboardWorkHistoryEntry, AppProjectGit, AppProjectList, AppProjectSource,
     AppProjectUpdate,
 };
-#[cfg(test)]
-pub(crate) use projects::{TestProjectDashboardBriefing, TestProjectDashboardLedger};
 use queue::QueueClaim;
 pub use relocation_port::{
     AppRelocateSessionRequest, AppRelocationBinding, AppRelocationBindingResult,
@@ -183,8 +179,6 @@ pub use sessions::{
     AppSessionWorkspaceSnapshot, AppWorkProgress, AppWorkStreamQuery, AppWorkStreamReader,
     AppWorkStreamTurnOutcome, AppWorkspaceMode,
 };
-#[cfg(test)]
-pub(crate) use setup::test_setup_port;
 pub use setup::{
     AppCredentialReplaceInput, AppOauthStartInput, AppProviderKeyInput, AppSetupPort,
     ChatGptNoticeInput, ChatGptNoticeKind, ChatGptSignOutView, LocalModelServersView,
@@ -490,11 +484,4 @@ fn skill_error(error: butler_runtime::skills::SkillError) -> GatewayApplicationE
     }
 }
 
-#[cfg(test)]
-mod test_support;
-#[cfg(test)]
-pub(crate) use test_support::seed_test_assistant_attachment;
-
 mod snapshot_input;
-#[cfg(test)]
-mod tests;

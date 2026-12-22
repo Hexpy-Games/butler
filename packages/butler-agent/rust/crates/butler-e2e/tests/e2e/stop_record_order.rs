@@ -20,7 +20,6 @@ use butler_e2e::e2e::scenario::{Scenario, Setup};
 use butler_e2e::e2e::stop_intent::instance_record;
 use butler_e2e::e2e::{HarnessError, executable};
 
-// test-category: race
 #[tokio::test]
 async fn concurrent_status_and_stop_never_see_a_phantom_owner() -> Result<(), HarnessError> {
     butler_e2e::gate!();

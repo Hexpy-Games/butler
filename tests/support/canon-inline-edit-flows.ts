@@ -1,4 +1,3 @@
-// test-category: race
 import { smokeCapture } from "./smoke-capture.ts";
 import { strict as assert } from "node:assert";
 import { join } from "node:path";

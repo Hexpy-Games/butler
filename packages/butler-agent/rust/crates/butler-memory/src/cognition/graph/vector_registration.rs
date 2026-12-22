@@ -1,7 +1,5 @@
 //! Durable registration of vector work after the semantic graph is committed.
 
-#[cfg(test)]
-mod tests;
 mod units;
 
 use crate::cognition::graph::{StageState, StageStatus, StageWrite};

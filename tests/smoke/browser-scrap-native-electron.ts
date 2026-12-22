@@ -1,6 +1,5 @@
 import { captureCells } from "../support/smoke-capture.ts";
 import { getAppCopy } from "../../packages/butler-i18n/src/index.ts";
-// test-category: security
 /** Pick → Scrap → 서랍 → open, through the real App with CDP input: the scrap opens as exactly its clipped part. */
 import { strict as assert } from "node:assert";
 import { mkdirSync, writeFileSync } from "node:fs";

@@ -31,5 +31,3 @@ pub use contracts::{
 };
 
 mod client;
-#[cfg(test)]
-mod tests;

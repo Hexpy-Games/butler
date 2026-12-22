@@ -11,6 +11,3 @@ pub(crate) struct ByteSpan {
     pub(crate) start: usize,
     pub(crate) end: usize,
 }
-
-#[cfg(test)]
-pub(crate) mod tests;

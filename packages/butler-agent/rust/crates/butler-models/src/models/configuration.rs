@@ -177,11 +177,6 @@ impl ModelConfigurationRead {
     pub(crate) fn local_credential_secret(&self, model_ref: &str) -> Option<&str> {
         self.local_credentials.get(model_ref).map(String::as_str)
     }
-
-    #[cfg(any(test, feature = "test-support"))]
-    pub(crate) fn configured_default_model(&self) -> Option<&str> {
-        configured_default(&self.config)
-    }
 }
 
 impl ModelConfiguration {
@@ -446,13 +441,3 @@ fn connected_models(
     }
     hosted
 }
-
-#[cfg(test)]
-mod mutations_tests;
-#[cfg(test)]
-mod provider_tests;
-#[cfg(test)]
-mod tests;
-
-#[cfg(test)]
-mod durability_tests;

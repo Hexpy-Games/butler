@@ -1,4 +1,3 @@
-// test-category: security
 // Real Electron, the App's real capture and fill code: what a read may carry
 // across a navigation, how far a reply goes, and a document Butler filled a secret into.
 import assert from "node:assert/strict";

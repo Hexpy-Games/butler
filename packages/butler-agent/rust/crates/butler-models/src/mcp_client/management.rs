@@ -310,9 +310,6 @@ fn write_registry(
     )?)
 }
 
-#[cfg(test)]
-mod tests;
-
 fn upsert_id(input: &Value) -> Result<String, McpRegistryError> {
     if input
         .get("id")

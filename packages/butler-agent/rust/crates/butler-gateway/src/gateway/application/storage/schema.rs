@@ -190,11 +190,6 @@ pub(super) fn migrate_legacy_schedules(
     schedule_browser::migrate(connection)
 }
 
-#[cfg(test)]
-mod plans;
-#[cfg(test)]
-mod tests;
-
 pub(in crate::gateway::application) use core::create_settings_table;
 
 fn migrate_app_features(

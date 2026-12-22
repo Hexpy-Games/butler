@@ -1,4 +1,3 @@
-// test-category: race
 import { captureCells, smokeCapture } from "../support/smoke-capture.ts";
 import { launchSmokeBrowser } from "../support/smoke-browser.ts";
 /**

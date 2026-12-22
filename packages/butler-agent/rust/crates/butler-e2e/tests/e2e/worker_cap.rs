@@ -202,7 +202,6 @@ async fn cb_11_two_stewards_have_independent_caps() -> Result<(), HarnessError> 
     Ok(())
 }
 
-// test-category: race
 #[tokio::test]
 async fn cb_11_release_races_dispatch_and_waiting_steer() -> Result<(), HarnessError> {
     use std::sync::atomic::Ordering;

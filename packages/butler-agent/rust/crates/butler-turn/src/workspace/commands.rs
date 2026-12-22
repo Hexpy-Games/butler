@@ -14,9 +14,6 @@ pub use error::{CommandCode, CommandError};
 use parking_lot::Mutex;
 use process::{ProcessHost, SystemProcesses};
 
-#[cfg(test)]
-mod tests;
-
 use std::collections::{BTreeMap, HashMap};
 use std::path::PathBuf;
 use std::sync::Arc;

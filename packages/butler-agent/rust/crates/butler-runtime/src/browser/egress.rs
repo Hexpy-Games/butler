@@ -154,7 +154,7 @@ impl LoopbackFixtures {
     }
 
     /// The loopback `host:port` of each fixture URL (others are ignored).
-    #[cfg(any(test, feature = "test-support"))]
+    #[cfg(feature = "test-support")]
     pub fn serving(urls: &[&str]) -> Self {
         Self(
             urls.iter()

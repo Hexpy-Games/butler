@@ -2,8 +2,6 @@
 
 mod conversation;
 mod event;
-#[cfg(test)]
-mod tests;
 
 use std::collections::HashSet;
 

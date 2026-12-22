@@ -4,7 +4,6 @@ use super::{Fixture, Folder, Outcome, contains, password};
 use butler_memory::cognition::{SealedText, read_sealed_text, write_sealed_text};
 use butler_vault::vault::{ProductVault, shared};
 
-// test-category: security
 #[test]
 fn page_is_sealed_on_disk_and_reads_back_when_the_vault_is_active() -> Outcome {
     butler_e2e::gate!();
@@ -22,7 +21,6 @@ fn page_is_sealed_on_disk_and_reads_back_when_the_vault_is_active() -> Outcome {
     Ok(())
 }
 
-// test-category: security
 #[test]
 fn locked_vault_reads_nothing_and_writes_nothing() -> Outcome {
     butler_e2e::gate!();
@@ -41,7 +39,6 @@ fn locked_vault_reads_nothing_and_writes_nothing() -> Outcome {
     Ok(())
 }
 
-// test-category: security
 #[test]
 fn no_vault_keeps_plain_text_and_plain_pages_stay_readable_after_a_vault_appears() -> Outcome {
     butler_e2e::gate!();

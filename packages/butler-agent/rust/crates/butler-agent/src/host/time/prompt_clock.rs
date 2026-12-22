@@ -172,6 +172,3 @@ fn short_gmt(offset: i32) -> String {
 fn failure(message: impl Into<String>) -> ContextError {
     ContextError::new(ContextCode::PromptTimeFormatError, message)
 }
-
-#[cfg(test)]
-pub(crate) mod tests;

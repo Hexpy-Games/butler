@@ -36,7 +36,6 @@ fn value(payload: &Payload, id: &str) -> Option<String> {
     payload.item(id).map(|item| item.value.expose().to_owned())
 }
 
-// test-category: pure-logic
 #[test]
 fn the_newest_edit_wins_and_the_device_id_breaks_a_tie() -> Outcome {
     butler_e2e::gate!();
@@ -57,7 +56,6 @@ fn the_newest_edit_wins_and_the_device_id_breaks_a_tie() -> Outcome {
     Ok(())
 }
 
-// test-category: pure-logic
 #[test]
 fn a_deletion_beats_older_edits_and_a_newer_edit_beats_a_deletion() -> Outcome {
     butler_e2e::gate!();
@@ -81,7 +79,6 @@ fn a_deletion_beats_older_edits_and_a_newer_edit_beats_a_deletion() -> Outcome {
     Ok(())
 }
 
-// test-category: pure-logic
 #[test]
 fn the_local_vault_id_and_recipients_stay() -> Outcome {
     butler_e2e::gate!();
@@ -96,7 +93,6 @@ fn the_local_vault_id_and_recipients_stay() -> Outcome {
     Ok(())
 }
 
-// test-category: pure-logic
 #[test]
 fn merging_is_order_free_and_repeatable() -> Outcome {
     butler_e2e::gate!();
@@ -143,7 +139,6 @@ fn merging_is_order_free_and_repeatable() -> Outcome {
     Ok(())
 }
 
-// test-category: pure-logic
 #[test]
 fn deletions_are_forgotten_after_180_days() -> Outcome {
     butler_e2e::gate!();

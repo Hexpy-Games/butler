@@ -470,8 +470,6 @@ mod errors;
 mod interrupted;
 mod plain_turn;
 mod rejected;
-#[cfg(test)]
-mod tests;
 
 pub(super) fn needs_interruption_report(record: &QueuedInboundEvent) -> bool {
     interrupted::by_crash(record) || interrupted::replaced_once(record)

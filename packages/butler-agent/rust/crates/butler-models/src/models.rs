@@ -54,8 +54,6 @@ pub use quota::{
     ProviderQuotaWindow, QUOTA_POLLED_PROVIDERS, QuotaBilling, QuotaFetch, QuotaFetchError,
     QuotaHttp, QuotaSupport, parse_quota_headers, provider_quota_support,
 };
-#[cfg(any(test, feature = "test-support"))]
-pub(crate) use visual_admission::ImageAdmissionError;
 
 pub use provider::{
     ModelProvider, PromptCacheRetention, ProviderAuth, ProviderAuthMode, ProviderClock,
@@ -64,8 +62,6 @@ pub use provider::{
     ProviderRoundPolicy, ProviderVisualCapabilityFuture, ProviderVisualCapabilityPort,
 };
 
-#[cfg(any(test, feature = "test-support"))]
-pub(crate) use catalog::model_identity_key;
 pub use catalog::{
     ANTHROPIC_ADAPTIVE_MODELS, ANTHROPIC_BUDGET_MODEL, KIMI_ADAPTIVE_MODELS,
     OPENAI_EXPLICIT_CACHE_MODELS, ZAI_IMAGE_MODEL, ZAI_THINKING_REFS,
@@ -222,9 +218,6 @@ impl ModelCatalogError {
         Self::Rejected(message.into())
     }
 }
-
-#[cfg(test)]
-mod tests;
 
 mod image_gen;
 pub use image_gen::{

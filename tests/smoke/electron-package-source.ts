@@ -1,4 +1,3 @@
-// test-category: format-pin
 /** Load the release-staged shell, including its browser menu imports. */
 import { strict as assert } from "node:assert";
 import { closeSync, existsSync, mkdirSync, mkdtempSync, openSync, readFileSync, rmSync, writeFileSync } from "node:fs";

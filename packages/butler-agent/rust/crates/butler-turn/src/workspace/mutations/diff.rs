@@ -213,6 +213,3 @@ impl DecisionBits {
             .is_some_and(|byte| byte & (1 << (bit % 8)) != 0)
     }
 }
-
-#[cfg(test)]
-mod tests;

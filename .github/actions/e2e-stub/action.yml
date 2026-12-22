@@ -156,6 +156,10 @@ runs:
       run: |
         set -euo pipefail
         rm -f "$BUTLER_E2E_SKIPPED"
+        # Archived test binaries carry no sandbox helper; use the one shipped beside the Agent.
+        if [ "$RUNNER_OS" = Linux ] && [ -n "$BUTLER_E2E_BIN" ]; then
+          export NEXTEST_BIN_EXE_butler_sandbox="$(dirname "$BUTLER_E2E_BIN")/butler-sandbox"
+        fi
         if [ "$ENFORCE_BUDGETS" = 'true' ]; then
           if [ "$TEST_THREADS" != '1' ] || [ "$EXCLUDE_PERF" != 'false' ]; then
             echo "::error::enforce-budgets requires test-threads=1 and exclude-perf=false"

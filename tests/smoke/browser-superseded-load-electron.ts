@@ -1,4 +1,3 @@
-// test-category: race
 // A load superseded by the page's own redirect can be torn down without aborting the App.
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";

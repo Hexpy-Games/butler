@@ -12,11 +12,6 @@ mod records;
 mod result_authority;
 mod source_head;
 mod status;
-/// The Bun source-plan fixture, shared with tests of dependent crates.
-#[cfg(any(test, feature = "test-support"))]
-pub const SOURCE_PLAN_FIXTURE: &str = include_str!("project_ledger/tests/source-plan.json");
-#[cfg(test)]
-mod tests;
 mod tool_scope;
 mod work;
 mod work_json;
@@ -110,15 +105,6 @@ impl ProjectLedger {
             briefing_signals::read(root, collation, targets.as_deref(), &consolidation_root)
         })
         .await
-    }
-    /// A test owner comparing text in en-US.
-    #[cfg(any(test, feature = "test-support"))]
-    pub fn new(butler_data: &Path, max_blocking_reads: usize) -> Self {
-        Self::with_collation(
-            butler_data,
-            max_blocking_reads,
-            Arc::new(LocaleCollation::new("en-US").expect("supported locale")),
-        )
     }
 
     /// An owner over `butler_data` running at most `max_blocking_reads` reads

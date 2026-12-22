@@ -1,6 +1,5 @@
 import { captureCells } from "../support/smoke-capture.ts";
 import { appLocaleFromLanguage, getAppCopy } from "../../packages/butler-i18n/src/index.ts";
-// test-category: race
 /** One public conversation turn drives trusted native input and delivers a crop. */
 import { strict as assert } from "node:assert";
 import { mkdirSync, writeFileSync } from "node:fs";

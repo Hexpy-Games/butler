@@ -2,8 +2,6 @@
 
 mod current;
 mod hydrate;
-#[cfg(test)]
-mod tests;
 
 use std::{collections::HashMap, path::Path, sync::Arc};
 

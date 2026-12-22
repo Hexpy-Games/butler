@@ -32,7 +32,3 @@ pub use read::{active_memory_descriptor_exists, resolve_active_generation, resol
 pub use types::{GenerationEmbedding, MemoryGenerationHandle, MemoryGenerationTarget};
 
 mod embedding_binding;
-#[cfg(test)]
-mod format_pin;
-#[cfg(test)]
-mod tests;

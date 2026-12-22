@@ -11,9 +11,6 @@ use chunk::{ChunkOutputRead as AppOutputRead, StoredChunk, VerifiedOutputPage, v
 
 const OUTPUT_PAGE_BYTES: usize = 64 * 1024;
 
-#[cfg(test)]
-mod tests;
-
 #[derive(Clone, Debug, Eq, PartialEq, Serialize)]
 pub struct OperationOutputView {
     pub turn_id: String,
@@ -132,19 +129,6 @@ fn view_for_page(
         byte_length,
         complete: byte_end >= byte_length,
     })
-}
-
-#[cfg(test)]
-fn read(
-    db: &Connection,
-    query: OperationOutputQuery,
-) -> Result<Option<OperationOutputView>, AppStorageError> {
-    match read_app_output(db, &query)? {
-        AppOutputRead::Complete(page) => {
-            view_for_page(query.turn_id, query.request_id, query.result_id, page).map(Some)
-        }
-        AppOutputRead::Invalid | AppOutputRead::NoRows => Ok(None),
-    }
 }
 
 fn linked_progress_row(

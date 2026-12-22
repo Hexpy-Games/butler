@@ -1,6 +1,5 @@
 import { smokeCapture } from "../support/smoke-capture.ts";
 import { getAppCopy } from "../../packages/butler-i18n/src/index.ts";
-// test-category: race
 /** browser_wait_for_user in the real App: whether or not the user already took the tab, the wait
  * hands it to the user, shows the hand-off card and holds until the hand-back; Stop task ends it. */
 import { strict as assert } from "node:assert";

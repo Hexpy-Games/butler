@@ -10,8 +10,6 @@ use super::storage::AppStorageError;
 use crate::gateway::{MessageRecord, MessageRole, ProgressState, TurnProgressSnapshotView};
 
 mod work_blocks;
-#[cfg(test)]
-mod work_blocks_tests;
 
 pub(super) fn decorate(
     db: &Connection,

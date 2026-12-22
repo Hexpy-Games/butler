@@ -16,9 +16,6 @@ pub use types::{
     ConsolidationLockState,
 };
 
-#[cfg(test)]
-mod tests;
-
 mod authority;
 pub(crate) use authority::{ensure_data_authority, ensure_supported_data_authority};
 mod admission;

@@ -162,6 +162,3 @@ fn used_percent(limit: &Limit) -> Option<f64> {
         .or_else(from_counts)
         .map(|value| value.clamp(0.0, 100.0))
 }
-
-#[cfg(test)]
-pub(super) mod tests;

@@ -1,7 +1,6 @@
 //! A raced threshold snapshot finishes only after an idle report.
 use super::*;
 
-// test-category: race
 #[test]
 fn raced_background_snapshot_waits_for_idle_to_finish() -> Result<(), butler_e2e::e2e::HarnessError>
 {
@@ -70,7 +69,6 @@ fn pause_next_pass() -> (mpsc::Receiver<()>, mpsc::SyncSender<()>) {
     (paused, resume)
 }
 
-// test-category: race
 #[test]
 fn pinned_idle_finish_runs_once_and_next_threshold_cycle_retries()
 -> Result<(), butler_e2e::e2e::HarnessError> {

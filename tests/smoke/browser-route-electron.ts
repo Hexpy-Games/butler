@@ -1,4 +1,3 @@
-// test-category: race
 /** Offline public user turn covers delayed autocomplete, waypoints, canvas route and reply. */
 import { waitBrowserTurn } from "../support/browser-turn";
 import { strict as assert } from "node:assert";

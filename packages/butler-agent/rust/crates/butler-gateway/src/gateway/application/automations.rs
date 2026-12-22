@@ -11,9 +11,6 @@ mod scheduler;
 mod store;
 pub(super) mod timing;
 
-#[cfg(test)]
-pub(in crate::gateway::application) use records::queued_sql;
-
 pub(crate) use contracts::*;
 pub(crate) use owner::AutomationRunOwner;
 pub(crate) use scheduler::AutomationScheduler;

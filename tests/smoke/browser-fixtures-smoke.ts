@@ -1,4 +1,3 @@
-// test-category: pure-logic
 import { strict as assert } from "node:assert";
 import { writeFile } from "node:fs/promises";
 import { resolve } from "node:path";

@@ -1,4 +1,3 @@
-// test-category: race
 import { verifyDelayedInlineSave } from "./session-inline-edit.ts";
 import type { NativeAppServerHandle } from "./native-app-server.ts";
 import { strict as assert } from "node:assert";

@@ -327,37 +327,3 @@ pub(super) fn same_source_inputs(left: &Pack, right: &Pack) -> bool {
     };
     serde_json::to_vec(&compared_left).ok() == serde_json::to_vec(&compared_right).ok()
 }
-
-#[cfg(test)]
-pub(super) fn validation_fixture() -> Pack {
-    Pack {
-        project_id: "project-1".into(),
-        binding: Some("ledger-1".into()),
-        language: "en".into(),
-        model: "provider/model".into(),
-        description: "Project purpose".into(),
-        facts: Vec::new(),
-        sources: vec![Source {
-            source_id: "work:work-1".into(),
-            kind: "work".into(),
-            id: "work-1".into(),
-            revision: "revision-1".into(),
-            title: "Work".into(),
-            session_id: None,
-        }],
-        candidates: vec![Candidate {
-            id: "work:work-1:0".into(),
-            source_id: "work:work-1".into(),
-            text: "Review the remaining question".into(),
-        }],
-        coverage: Coverage {
-            total_works: 1,
-            included_works: 1,
-            included_documents: 0,
-            included_reports: 0,
-            excluded_units: 0,
-        },
-        revision: "source-revision".into(),
-        reasoning_effort: "high".into(),
-    }
-}

@@ -118,6 +118,3 @@ fn off_worker<T>(work: impl FnOnce() -> T) -> T {
         work()
     }
 }
-
-#[cfg(test)]
-pub(crate) mod verification;

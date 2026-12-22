@@ -292,7 +292,7 @@ impl AgentLoop for ExternalAgentLoop {
                 .map_err(propagated)?;
             let input = Invocation {
                 turn,
-                #[cfg(any(test, feature = "test-support"))]
+                #[cfg(feature = "test-support")]
                 claim,
                 recovery_attempt,
                 progress: owner.progress(),

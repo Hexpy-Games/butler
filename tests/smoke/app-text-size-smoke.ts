@@ -1,4 +1,3 @@
-// test-category: race
 // Real Electron + isolated stub gateway. Native ready-to-show is observed before bootstrap runs.
 import { smokeCapture } from "../support/smoke-capture.ts";
 import assert from "node:assert/strict";

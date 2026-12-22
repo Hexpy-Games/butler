@@ -46,10 +46,3 @@ fn table() -> &'static [(u32, &'static str)] {
             .collect()
     })
 }
-
-#[cfg(test)]
-pub(super) mod tests {
-    pub(crate) fn bundled_case_fold_table_parses() {
-        assert_ne!(super::table(), []);
-    }
-}

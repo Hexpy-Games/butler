@@ -219,19 +219,6 @@ pub(super) fn request_json(
     Ok(output)
 }
 
-#[cfg(test)]
-pub(super) fn request_for_messages(
-    instructions: Option<&str>,
-    tools: &[ModelRoundTool],
-    tool_choice: Option<ToolChoice>,
-    messages: &[ModelRoundMessage],
-) -> Result<String, BtccError> {
-    let mut output = request_prefix(instructions, tools, tool_choice)?;
-    append_messages_json(messages.iter(), MessageProjection::Exact, &mut output)?;
-    output.push('}');
-    Ok(output)
-}
-
 fn request_prefix(
     instructions: Option<&str>,
     tools: &[ModelRoundTool],

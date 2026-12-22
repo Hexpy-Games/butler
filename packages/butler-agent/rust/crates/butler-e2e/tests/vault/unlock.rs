@@ -67,7 +67,6 @@ fn a_new_handle_starts_locked_and_an_empty_folder_is_absent() -> Outcome {
     Ok(())
 }
 
-// test-category: security
 #[test]
 fn a_wrong_password_stays_locked_and_changing_it_rewrites_only_the_key_file() -> Outcome {
     butler_e2e::gate!();
@@ -99,7 +98,6 @@ fn a_wrong_password_stays_locked_and_changing_it_rewrites_only_the_key_file() ->
     Ok(())
 }
 
-// test-category: security
 #[test]
 fn a_changed_key_file_refuses_and_short_passwords_are_refused() -> Outcome {
     butler_e2e::gate!();
@@ -134,7 +132,6 @@ fn a_changed_key_file_refuses_and_short_passwords_are_refused() -> Outcome {
     Ok(())
 }
 
-// test-category: security
 #[test]
 fn a_key_that_cannot_open_the_vault_stays_locked() -> Outcome {
     butler_e2e::gate!();
@@ -173,7 +170,6 @@ fn a_key_that_cannot_open_the_vault_stays_locked() -> Outcome {
     Ok(())
 }
 
-// test-category: security
 #[test]
 fn changing_the_password_sweeps_leftover_key_files() -> Outcome {
     butler_e2e::gate!();
@@ -191,7 +187,6 @@ fn changing_the_password_sweeps_leftover_key_files() -> Outcome {
     Ok(())
 }
 
-// test-category: pure-logic
 #[test]
 fn a_new_password_needs_length_and_variety() -> Outcome {
     butler_e2e::gate!();
@@ -214,7 +209,6 @@ fn a_new_password_needs_length_and_variety() -> Outcome {
     Ok(())
 }
 
-// test-category: format-pin
 #[test]
 fn age_refuses_a_password_recipient_next_to_x25519() -> Outcome {
     butler_e2e::gate!();
@@ -260,7 +254,6 @@ fn an_added_device_opens_the_same_vault_and_both_keep_saving() -> Outcome {
     Ok(())
 }
 
-// test-category: security
 #[test]
 fn the_keychain_path_refuses_a_file_store() -> Outcome {
     butler_e2e::gate!();
@@ -273,7 +266,6 @@ fn the_keychain_path_refuses_a_file_store() -> Outcome {
     Ok(())
 }
 
-// test-category: security
 #[test]
 fn the_keychain_opens_the_vault_after_a_restart_and_the_last_path_stays() -> Outcome {
     butler_e2e::gate!();

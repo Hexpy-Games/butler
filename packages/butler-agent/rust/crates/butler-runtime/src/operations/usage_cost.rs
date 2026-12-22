@@ -220,6 +220,3 @@ fn price(
         .estimate_usd(tokens)
         .ok_or(CostReason::CachePriceUnknown)
 }
-
-#[cfg(test)]
-mod tests;

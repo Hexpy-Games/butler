@@ -60,19 +60,6 @@ impl McpClientError {
 }
 
 impl McpClient {
-    /// Test-only owner for isolated fixtures; production must supply a write path guard.
-    #[cfg(any(test, feature = "test-support"))]
-    pub fn new(data_root: PathBuf, environment: HashMap<String, String>) -> Self {
-        Self {
-            secrets: Arc::new(crate::models::McpSecretStore::new(data_root.clone())),
-            data_root,
-            overlay: None,
-            environment: Arc::new(environment),
-            configuration_writes: Arc::new(butler_core::configuration::ConfigurationWrites::new()),
-            registry_path_guard: Arc::new(|_, _| Ok(())),
-        }
-    }
-
     pub fn with_registry_writer(
         data_root: PathBuf,
         environment: HashMap<String, String>,
@@ -437,6 +424,3 @@ pub(super) fn failure(
 ) -> McpClientError {
     McpClientError::new(code, message, attempted)
 }
-
-#[cfg(test)]
-mod tests;

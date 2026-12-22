@@ -75,10 +75,6 @@ e2e-fixtures = []
 # Fixture values for tests of other crates (e.g. archive entry modes).
 test-support = ["e2e-fixtures", "notify-windows-ledger/test-support"]
 
-[dev-dependencies]
-# Integration contracts use the fixture helpers through the library target.
-butler-platform = { path = ".", features = ["test-support"] }
-
 # The workspace lints, except unsafe_code is deny (not forbid) so package_host/launch.rs alone can allow it (AGENTS.md, 2026-12-15). Keep in step with [workspace.lints].
 [lints.rust]
 unsafe_code = "deny"

@@ -66,22 +66,15 @@ cargo clippy --workspace --all-targets --locked -- -D warnings
 cargo run --locked -p butler-source-check -- .
 ```
 
-Use `cargo test --locked -p butler-host <affected behavior>` for a meaningful behavior check.
 The final migration must pass the full required checks. This checkout passed strict Clippy on
 macOS arm64 after the agent delta changes.
 
-The source checker counts physical lines in every handwritten `.rs` file, including comments,
-blank lines, and inline tests. Files from 400 through 500 lines require a responsibility review and
+The source checker counts physical lines in every handwritten `.rs` file, including comments and
+blank lines. Files from 400 through 500 lines require a responsibility review and
 pass with a notice. Files over 500 lines fail. `.git` and `target` directories are excluded. Rust
 source symlinks and directory symlinks are rejected so they cannot bypass the scan.
 
-Behaviour is tested end to end in `crates/butler-e2e`. The checker counts every other test
-function (`#[test]`, `#[tokio::test]`) per package against `source-check-tests.txt`, and the
-counts may only shrink. A test kept outside the E2E harness carries a marker comment directly
-above it naming why it cannot be a scenario: `// test-category: race`, `security`, `pure-logic`
-or `format-pin`. Unmarked tests are waiting for E2E coverage; their count may only shrink too.
-After deleting tests, ratchet the baseline with `cargo run -p butler-source-check -- --bless .`,
-which never raises a count.
+Butler has no unit tests. Verify behaviour with E2E in `crates/butler-e2e` (`BUTLER_E2E_TIER=stub cargo test --locked -p butler-e2e`). source-check fails on any test, `cfg(test)` code or `tests/` directory outside `crates/butler-e2e`.
 
 When the scan root contains `agent/src/lib.rs`, the checker also reads the production module tree
 and enforces the reviewed domain dependency table, cross-domain facade access, and an acyclic

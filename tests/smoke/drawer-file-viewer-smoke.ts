@@ -1,4 +1,3 @@
-// test-category: race
 // Real library click/menu handlers and shared viewer, offline gateway; no native agent or model calls.
 import { captureCells, smokeCapture } from "../support/smoke-capture.ts";
 import { getAppCopy } from "../../packages/butler-i18n/src/index";

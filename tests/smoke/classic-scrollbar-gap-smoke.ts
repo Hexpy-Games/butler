@@ -1,4 +1,3 @@
-// test-category: race
 // Requires macOS and the Electron 44 dependency; not part of CI smoke because
 // coverage needs real classic scrollbars. NSArgumentDomain sets the scrollbar
 // policy per process only; offline VisualHarness fixtures never change system settings.

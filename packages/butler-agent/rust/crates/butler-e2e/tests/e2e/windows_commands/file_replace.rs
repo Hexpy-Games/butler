@@ -20,7 +20,6 @@ async fn edit_file_readonly_target_is_a_permanent_permission_denial() -> Result<
     run_case().await
 }
 
-// test-category: pure-logic
 #[test]
 fn replace_retry_follows_rename_code_and_delete_probes() -> Result<(), HarnessError> {
     butler_e2e::gate!();

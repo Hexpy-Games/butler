@@ -4,7 +4,7 @@ This file holds the standing repository and agent rules. Each feedback-log entry
 
 ## Repository rules
 
-- **Tests:** E2E first in `packages/butler-agent/rust/crates/butler-e2e`, stub tier. Non-E2E tests require `// test-category: <category>`: `race`, `security`, `pure-logic` or `format-pin`. Source-check ratchets `source-check-tests.txt`; counts may only go down. UI behavior uses harness/smoke tests, no unit tests or screen recordings.
+- **Tests:** No unit tests, no exceptions (owner decision 2026-12-22). Verify behaviour with E2E in `packages/butler-agent/rust/crates/butler-e2e` (stub tier) and real-app smokes. Never write a test outside butler-e2e: source-check fails on Rust tests, `cfg(test)` code and `tests/` dirs outside it, and `.github/scripts/no-unit-tests.py` fails on `*.test.*` files, `bun test` scripts and Python unittest. No screen recordings.
 - **Code shape:** files ≤500 lines, production functions ≤80 lines. OS-specific code only in `butler-platform`; no unsafe code except `butler-platform/src/package_host/launch.rs` (see the 2026-12-15 log entry). Keep code readable and minimal; never game checks.
 - **Performance design:** No full scans on request paths, blocking I/O on Tokio workers (use `spawn_blocking`), or per-poll whole-file reads. Idle work must be change-driven.
 - **E2E auth:** stub/replay only; live calls and authorized cassette recording use only the provider and model set in the `live-e2e` environment variables `BUTLER_E2E_LIVE_PROVIDER`/`BUTLER_E2E_LIVE_MODEL` (currently Z.AI GLM-5.3-Flash). Never hard-code one provider.
@@ -27,13 +27,13 @@ This routine requires Ledger access and publication authorization. Codex workers
 
 ## Working rules
 
-- **Isolation.** Run every test and check command with `HOME` and `BUTLER_DATA` pointed at a fresh temp dir. This covers Bun lint/typecheck, lifecycle-check, targeted TS tests, `cargo test`, `cargo nextest` and E2E. Use, for example, `export HOME=$(mktemp -d) BUTLER_DATA=$(mktemp -d)` in the same shell.
+- **Isolation.** Run every test and check command with `HOME` and `BUTLER_DATA` pointed at a fresh temp dir. This covers Bun lint/typecheck, lifecycle-check and E2E. Use, for example, `export HOME=$(mktemp -d) BUTLER_DATA=$(mktemp -d)` in the same shell.
   - Never read or write the owner's real `~/.butler`, unless the task explicitly grants read access.
   - Never touch port 18765, `~/Applications/ButlerAgent`, or launchd services.
 - **Scope.** Write only inside your worktree, plus the build caches (`~/.cargo`, `~/.bun`, temp dirs). Never kill processes by name pattern (`pkill`, `killall`); kill only PIDs you started. Never print tokens or keys.
 - **Model calls.** Tests use stub or replay only. If a cassette must be re-recorded live, use only the model configured in `BUTLER_E2E_LIVE_MODEL` (currently Z.AI GLM-5.3-Flash), even when existing cassettes name other models.
-- **TypeScript validation.** Do not run the full `bun run check`: it runs lifecycle-check, lint, typecheck and about 960 TS unit tests, and often reaches its 900-second limit.
-  - For changes to `packages/butler-app/**`, `packages/butler-i18n/**` or any `*.ts`/`*.tsx`, run `bun run lint` and `bun run typecheck`. Run lifecycle-check only when UI lifecycle assets or inputs change, and run only TS tests covering the changed files.
+- **TypeScript validation.** `bun run check` runs lifecycle-check, lint and typecheck.
+  - For changes to `packages/butler-app/**`, `packages/butler-i18n/**` or any `*.ts`/`*.tsx`, run `bun run lint` and `bun run typecheck`. Run lifecycle-check only when UI lifecycle assets or inputs change.
   - For Rust-only changes, skip all Bun checks. E2E and real-app verification remain the primary evidence.
 - **Root causes.** Fix the cause, not the symptom. Never skip, weaken or retry tests to get green. Never raise timeouts or loosen performance budgets. If you can't reproduce a failure, say so; don't claim a cause you haven't shown.
 - **No special cases (zero tolerance).** Production code must never contain domain-specific or test-specific cases. That means no branches, strings, paths or names keyed to a test fixture, cassette, E2E command, acceptance scenario, site, app, owner value (host name, user name, folder) or CI environment. A fix must be a general rule that would also be correct for inputs no test uses. If only a special case makes a test pass, stop and report. Every Codex PR gets an independent review for this.
@@ -64,7 +64,7 @@ This routine requires Ledger access and publication authorization. Codex workers
 - Push only your own branch. Never push to `main` or `release/**` unless the task says to merge; then merge exactly as CONTRIBUTING.md "Branches and CI" describes. Never force-push, create or delete release branches or `v*` tags, and never merge pull requests.
 - Don't open pull requests; work reaches `main` as a merge commit. Pull requests are for external contributors.
 - Before pushing, fetch and merge your base if it moved. Never rebase a pushed branch.
-- Merges into `main` run `scripts/premerge` (prepush with workspace Clippy, DS approval, tests of the changed Rust packages only, and the CI jobs and tool-call stub E2E selected by the changed paths). A re-merge onto a moved `main` reuses the earlier pass when the change is identical and the incoming commits share no CI category with it. The host sets the build target and lock (`BUTLER_PREMERGE_TARGET`, `BUTLER_PREMERGE_LOCK`). Workspace-wide test failures surface in main-push CI, which runs smoke without E2E or perf. Run the existing stub E2E and perf tests covering your changed paths locally, isolated, and report every result.
+- Merges into `main` run `scripts/premerge` (prepush checks, workspace Clippy, DS approval, and the CI jobs and tool-call stub E2E selected by the changed paths). A re-merge onto a moved `main` reuses the earlier pass when the change is identical and the incoming commits share no CI category with it. The host sets the build target and lock (`BUTLER_PREMERGE_TARGET`, `BUTLER_PREMERGE_LOCK`). Run the existing stub E2E and perf tests covering your changed paths locally, isolated, and report every result.
 - Cherry-pick into a release fix only when asked, with `-x`. Release fixes merge into `release/<v>`, and the release merges back into `main`; both are merge commits pushed directly.
 - Never add workflow branch allowlists or advisory flags. A coordinator can waive a named known-flaky failure for a preview in an open issue, then notify the owner. Stable waivers require the owner's approval. Follow the waiver record format in CONTRIBUTING.md.
 

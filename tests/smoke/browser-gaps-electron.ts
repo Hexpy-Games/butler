@@ -1,4 +1,3 @@
-// test-category: race
 /** Real App: only layers that really receive the pointer cover a control;
  * observations say plainly when a batch cleared fields, changed nothing, or made
  * new options appear after typing; a batch that made no progress is not run again

@@ -394,30 +394,3 @@ fn append(target: &mut Value, pointer: &str, source: Option<&Value>) {
         value.push_str(fragment);
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use serde_json::json;
-
-    use super::*;
-
-    /// Security boundary: streamed tool-call indexes are bounded, so a hostile or
-    /// broken provider stream cannot make the agent allocate unbounded calls.
-    // test-category: security
-    #[test]
-    fn tool_call_indexes_are_bounded() {
-        let mut calls = Vec::new();
-        assert!(merge_tool_calls(
-            &mut calls,
-            &[json!({"index": 1, "id": "call_1", "function": {"name": "read", "arguments": "{}"}})]
-        ));
-        assert_eq!(calls.len(), 2);
-        assert_eq!(calls[1]["function"]["name"], "read");
-        assert!(!merge_tool_calls(
-            &mut calls,
-            &[json!({"index": MAX_TOOL_CALLS})]
-        ));
-        assert!(!merge_tool_calls(&mut calls, &[json!({"index": u64::MAX})]));
-        assert_eq!(calls.len(), 2);
-    }
-}

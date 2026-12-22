@@ -21,7 +21,6 @@ fn path(root: &std::path::Path, host: &str) -> std::path::PathBuf {
     root.join(format!("{:x}.png", Sha256::digest(host.as_bytes())))
 }
 
-// test-category: security
 #[tokio::test]
 async fn favicon_endpoint_rejects_unsafe_hosts_and_serves_immutable_cache()
 -> Result<(), HarnessError> {
@@ -129,7 +128,6 @@ async fn favicon_endpoint_rejects_unsafe_hosts_and_serves_immutable_cache()
     s.finish().await
 }
 
-// test-category: security
 #[tokio::test]
 async fn favicon_lru_evicts_old_hosts_without_writing_hits() -> Result<(), HarnessError> {
     butler_e2e::gate!();

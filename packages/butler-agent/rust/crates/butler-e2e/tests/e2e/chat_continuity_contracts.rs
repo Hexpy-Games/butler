@@ -6,7 +6,6 @@ use butler_memory::cognition::{
 use butler_turn::conversation::ContinuityTurn;
 use sha2::{Digest, Sha256};
 
-// test-category: format-pin
 #[test]
 fn summary_instructions_and_header_are_pinned() -> Result<(), HarnessError> {
     butler_e2e::gate!();
@@ -21,7 +20,6 @@ fn summary_instructions_and_header_are_pinned() -> Result<(), HarnessError> {
     Ok(())
 }
 
-// test-category: format-pin
 #[test]
 fn summary_input_keeps_the_full_previous_summary_and_terminal_status() -> Result<(), HarnessError> {
     butler_e2e::gate!();
@@ -67,7 +65,6 @@ fn summary_input_keeps_the_full_previous_summary_and_terminal_status() -> Result
     Ok(())
 }
 
-// test-category: format-pin
 #[test]
 fn direct_recall_before_asking_sentence_is_pinned() -> Result<(), HarnessError> {
     butler_e2e::gate!();
@@ -81,7 +78,6 @@ fn direct_recall_before_asking_sentence_is_pinned() -> Result<(), HarnessError> 
 
 use butler_turn::conversation::omitted_history_notice as omitted_notice;
 
-// test-category: format-pin
 #[test]
 fn omitted_notice_is_not_a_turn_header_and_only_varies_with_window_start()
 -> Result<(), HarnessError> {
@@ -94,7 +90,6 @@ fn omitted_notice_is_not_a_turn_header_and_only_varies_with_window_start()
     Ok(())
 }
 
-// test-category: pure-logic
 #[test]
 fn wide_characters_cost_one_token_and_other_characters_keep_utf16_estimates()
 -> Result<(), HarnessError> {

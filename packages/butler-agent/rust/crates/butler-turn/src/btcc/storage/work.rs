@@ -22,13 +22,6 @@ pub(in crate::btcc::storage) use terminal::{
     close_session as close_delegated_session, invariant as terminal_work_invariant,
 };
 
-#[cfg(test)]
-mod boundary_tests;
-#[cfg(test)]
-mod disposition_cas_tests;
-#[cfg(test)]
-mod tests;
-
 use std::sync::Arc;
 
 use rusqlite::{Connection, TransactionBehavior};

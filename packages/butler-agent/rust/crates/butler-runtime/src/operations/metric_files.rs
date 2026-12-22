@@ -209,7 +209,7 @@ pub struct MetricRetentionResult {
     pub totals: MetricRetentionStats,
 }
 
-#[cfg(any(test, feature = "test-support"))]
+#[cfg(feature = "test-support")]
 impl MetricRetentionResult {
     pub(crate) fn for_file(&self, file: MetricFile) -> &MetricFileRetentionResult {
         &self.files[file.index()]
@@ -253,6 +253,3 @@ impl Drop for TemporaryPath {
         }
     }
 }
-
-#[cfg(test)]
-mod tests;

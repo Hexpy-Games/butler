@@ -418,6 +418,3 @@ fn same_values(left: &ProviderQuotaReading, right: &ProviderQuotaReading) -> boo
             .map(key)
             .eq(right.windows.iter().map(key))
 }
-
-#[cfg(test)]
-mod tests;

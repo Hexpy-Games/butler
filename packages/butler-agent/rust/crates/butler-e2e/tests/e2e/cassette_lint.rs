@@ -14,7 +14,6 @@ use std::path::Path;
 use butler_e2e::e2e::cassette::{self, load_from};
 use butler_e2e::e2e::sanitize;
 
-// test-category: security
 #[test]
 fn sanitization_and_recorder_preserve_public_content() {
     let body = serde_json::json!([
@@ -122,7 +121,6 @@ fn scenario_dirs(root: &Path, prefix: &str, out: &mut Vec<(String, std::path::Pa
     }
 }
 
-// test-category: security
 #[test]
 fn cassettes_are_recorder_written_and_sanitized() {
     let root = cassette::root();
@@ -157,7 +155,6 @@ fn cassettes_are_recorder_written_and_sanitized() {
 
 /// The lint rejects every shape an identifier or secret has taken in usage
 /// and token replies, raw or JSON-string-escaped inside a cassette.
-// test-category: security
 #[test]
 fn lint_rejects_identifiers_tokens_keys_and_reset_times() {
     let body = |value: serde_json::Value| {

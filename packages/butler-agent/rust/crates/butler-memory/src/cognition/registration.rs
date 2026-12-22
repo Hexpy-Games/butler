@@ -473,6 +473,3 @@ fn join_error(error: tokio::task::JoinError) -> CognitionError {
     )
     .with_source(error)
 }
-
-#[cfg(test)]
-mod tests;

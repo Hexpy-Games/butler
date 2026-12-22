@@ -30,8 +30,6 @@ pub use dashboard::{
     AppProjectDashboardSourceQuery, AppProjectDashboardStatisticsQuery, AppProjectDashboardWork,
     AppProjectDashboardWorkHistoryEntry,
 };
-#[cfg(test)]
-pub(crate) use dashboard::{TestProjectDashboardBriefing, TestProjectDashboardLedger};
 pub use mutations::{AppProjectActionResult, AppProjectUpdate};
 pub(super) use owner::ProjectCreationOwner;
 

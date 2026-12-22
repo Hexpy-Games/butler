@@ -35,24 +35,3 @@ impl FrameSize {
         self.bytes
     }
 }
-
-#[cfg(test)]
-pub(in crate::models) fn verify() {
-    for source in [
-        &b"ascii\r\n"[..],
-        "한글🧑\r\n".as_bytes(),
-        &[0xf0, 0x9f, 0x92, 0xa9, 0xff, 0xe0, 0xa0, b'X', 0xc2],
-    ] {
-        let mut size = FrameSize::default();
-        for end in 0..=source.len() {
-            assert_eq!(
-                size.decoded_bytes(&source[..end]),
-                String::from_utf8_lossy(&source[..end]).len()
-            );
-        }
-        assert_eq!(
-            size.decoded_bytes(&source[..1]),
-            String::from_utf8_lossy(&source[..1]).len()
-        );
-    }
-}

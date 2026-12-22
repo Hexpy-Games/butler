@@ -4,7 +4,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
 use crate::btcc::{BtccError, PortFuture};
-#[cfg(any(test, feature = "test-support"))]
+#[cfg(feature = "test-support")]
 use crate::btcc::{StateExecutionClaim, TurnRecord};
 
 use super::super::contracts::{ModelRoundMessage, ModelRoundResult};
@@ -48,7 +48,7 @@ pub struct OperationResultScope {
     pub work_id: Option<String>,
 }
 
-#[cfg(any(test, feature = "test-support"))]
+#[cfg(feature = "test-support")]
 pub trait TurnWorkScopePort: Send + Sync {
     fn initial_work_id<'a>(
         &'a self,

@@ -10,7 +10,7 @@ use serde_json::Value;
 use std::sync::Arc;
 use tokio_util::sync::CancellationToken;
 
-#[cfg(any(test, feature = "test-support"))]
+#[cfg(feature = "test-support")]
 use crate::btcc::StateExecutionClaim;
 use crate::btcc::{
     AgentLoopError, AgentLoopProgress, AgentLoopResult, SuspensionReason, TurnRecord,
@@ -45,7 +45,7 @@ use batch::*;
 /// Everything one loop execution borrows from the turn runtime.
 pub(super) struct Invocation<'a> {
     pub turn: &'a TurnRecord,
-    #[cfg(any(test, feature = "test-support"))]
+    #[cfg(feature = "test-support")]
     pub claim: &'a StateExecutionClaim,
     pub recovery_attempt: u32,
     pub progress: &'a dyn AgentLoopProgress,

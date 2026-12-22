@@ -1,4 +1,3 @@
-// test-category: race
 import { strict as assert } from "node:assert";
 import type { Locator } from "playwright";
 

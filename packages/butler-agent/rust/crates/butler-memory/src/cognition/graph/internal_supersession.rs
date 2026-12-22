@@ -121,6 +121,3 @@ fn classify_source(role: &str, source_kind: &str, origin_kind: &str) -> &'static
         "unknown"
     }
 }
-
-#[cfg(test)]
-mod tests;

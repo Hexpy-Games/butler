@@ -139,13 +139,6 @@ fn component(
 }
 
 impl Prepared {
-    #[cfg(test)]
-    pub(super) fn assert_matches(&self, other: &Self) {
-        assert_eq!(self.prefix, other.prefix);
-        assert_eq!(self.metadata, other.metadata);
-        assert_eq!(self.input, other.input);
-    }
-
     /// Use this preparation's immutable input components in the physical body.
     /// Both callers prepare and encode the same borrowed body before mutation.
     pub(super) fn body_json(&self, body: &Value) -> Result<String, butler_core::json::JsonError> {

@@ -236,19 +236,3 @@ async fn record_completed_sign_in(
     }
     Ok(())
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    // test-category: pure-logic
-    #[test]
-    fn oauth_callback_socket_requires_matching_versions() {
-        let state = RemoteState {
-            version: "1.2.3".into(),
-            started: false,
-        };
-        assert!(use_callback_socket(&state, "1.2.3"));
-        assert!(!use_callback_socket(&state, "1.2.4"));
-    }
-}

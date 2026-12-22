@@ -28,6 +28,3 @@ pub fn fixed_regex_ci(pattern: &str) -> Regex {
         .build()
         .expect("source-fixed regex pattern compiles")
 }
-
-#[cfg(test)]
-mod tests;

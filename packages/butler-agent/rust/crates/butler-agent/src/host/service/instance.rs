@@ -361,9 +361,6 @@ fn admission_lock_path(data_root: &Path) -> PathBuf {
     data_root.join(crate::host::service::paths::ADMISSION_LOCK)
 }
 
-#[cfg(test)]
-pub(crate) mod tests;
-
 fn starting_record(
     executable: &Path,
     installation: &ResolvedInstallation,

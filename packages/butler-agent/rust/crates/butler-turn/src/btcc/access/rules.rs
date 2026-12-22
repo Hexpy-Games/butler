@@ -281,6 +281,3 @@ pub fn hidden_by_ask(
             .iter()
             .any(|entry| entry.ask && butler_platform::secure_fs::is_within(&entry.folder, &path))
 }
-
-#[cfg(test)]
-pub(super) mod tests;

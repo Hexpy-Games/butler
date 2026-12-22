@@ -32,8 +32,6 @@ struct Queue {
 struct WorkQueue {
     state: Mutex<Queue>,
     changed: Condvar,
-    #[cfg(test)]
-    cached_readers: std::sync::atomic::AtomicUsize,
 }
 enum Work {
     Read(Job),
@@ -41,20 +39,8 @@ enum Work {
     Stop,
 }
 impl WorkQueue {
-    fn reader_opened(&self) {
-        #[cfg(test)]
-        {
-            self.cached_readers
-                .fetch_add(1, std::sync::atomic::Ordering::AcqRel);
-        }
-    }
-    fn reader_closed(&self) {
-        #[cfg(test)]
-        {
-            self.cached_readers
-                .fetch_sub(1, std::sync::atomic::Ordering::AcqRel);
-        }
-    }
+    fn reader_opened(&self) {}
+    fn reader_closed(&self) {}
     fn next(&self, retire_at: Option<Instant>) -> Work {
         let mut state = self.state.lock();
         loop {

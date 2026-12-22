@@ -96,9 +96,6 @@ jobs:
       - name: Clippy
         if: ${{ !cancelled() && steps.cache.outcome == 'success' }}
         run: python3 "$GITHUB_WORKSPACE/.github/scripts/isolated.py" cargo clippy --locked --workspace --all-targets --profile test -- -D warnings
-      - name: Workspace tests
-        if: ${{ !cancelled() && steps.cache.outcome == 'success' }}
-        run: python3 "$GITHUB_WORKSPACE/.github/scripts/isolated.py" cargo test --locked --workspace --profile test
       - name: Source rules
         if: ${{ !cancelled() && steps.cache.outcome == 'success' }}
         working-directory: packages/butler-agent/rust

@@ -193,7 +193,6 @@ impl IdleWait {
         now >= self.deadline
     }
 }
-// test-category: pure-logic
 #[test]
 fn inactivity_deadline_preserves_active_work_and_detects_stops() -> Result<(), HarnessError> {
     butler_e2e::gate!();

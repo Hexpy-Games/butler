@@ -91,12 +91,10 @@ bun run check
 
 | Command | What it runs |
 | --- | --- |
-| `bun run check` | `lint`, `typecheck` and the fast unit tests |
+| `bun run check` | lifecycle-check, `lint` and `typecheck` |
 | `bun run lint` | ESLint, the design-system and motion lints, Prettier and Stylelint for CSS, and `lint:repo` |
 | `bun run lint:repo` | Rejects tracked symlinks that are absolute, leave the repository or point into `.claude/worktrees` |
 | `bun run typecheck` | `tsc` for the repository and for the UI |
-| `bun run test:unit` | Every test in `tests/unit` |
-| `bun run check:full` | `check` plus the packaging tests |
 | `bun run format` | Fixes what ESLint and Prettier can fix |
 
 The pre-commit hook runs `lint` and `typecheck`. When you change dependencies, regenerate the third-party notices with `node deploy/licenses/generate.mjs`; CI checks them with `--check`. Scripts in `tests/smoke` drive the built UI, for example `bun run app:layout:smoke` and `bun run app:design-system:smoke`.
@@ -125,9 +123,9 @@ export ORT_PREFER_DYNAMIC_LINK=0 ORT_SKIP_DOWNLOAD=1
 cargo clippy -p butler-host -p butler-agent --all-targets --locked --no-default-features --features static-ort -- -D warnings
 ```
 
-Run Clippy on the crates you changed; the example selects the Agent's static build. For default prebuilt builds, omit those feature flags. CI also runs the workspace with `cargo nextest run --workspace --locked`.
+Run Clippy on the crates you changed; the example selects the Agent's static build. For default prebuilt builds, omit those feature flags.
 
-Test changed behavior E2E first: `BUTLER_E2E_TIER=stub cargo test --locked -p butler-e2e`. Use stub or replay only. Non-E2E tests require a `// test-category: race`, `security`, `pure-logic` or `format-pin` marker directly above the test function; source-check ratchets the counts in `source-check-tests.txt`, which may only decrease. Live cassette recording, when explicitly required, uses only the model in the `live-e2e` environment variable `BUTLER_E2E_LIVE_MODEL`. The [harness README](packages/butler-agent/rust/crates/butler-e2e/README.md) covers tiers and recording.
+Test changed behavior E2E first: `BUTLER_E2E_TIER=stub cargo test --locked -p butler-e2e`. Use stub or replay only. Butler has no unit tests: never add a test outside `butler-e2e`; source-check and `.github/scripts/no-unit-tests.py` reject them. Live cassette recording, when explicitly required, uses only the model in the `live-e2e` environment variable `BUTLER_E2E_LIVE_MODEL`. The [harness README](packages/butler-agent/rust/crates/butler-e2e/README.md) covers tiers and recording.
 
 Keep source files at most 500 lines and production functions at most 80 lines. OS-specific code belongs only in `butler-platform`; unsafe code is forbidden. Performance checks must verify complete, current results. Follow the detailed request-path and idle-work rules in [AGENTS.md](AGENTS.md).
 

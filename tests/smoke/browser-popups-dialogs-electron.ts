@@ -1,6 +1,5 @@
 import { captureCells, smokeCapture } from "../support/smoke-capture.ts";
 import { appLocaleFromLanguage, getAppCopy } from "../../packages/butler-i18n/src/index.ts";
-// test-category: security
 /** S4 through the real Electron App and durable public approval lane; stub only. */
 import { strict as assert } from "node:assert";
 import { mkdirSync, writeFileSync } from "node:fs";

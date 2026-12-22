@@ -1,4 +1,3 @@
-// test-category: race
 // Stub-only native gateway smoke; four light/dark × desktop/phone cells.
 // BUTLER_SMOKE_BASELINE=1 captures the same screens before the UI change.
 import { captureCells, smokeCapture } from "../support/smoke-capture.ts";

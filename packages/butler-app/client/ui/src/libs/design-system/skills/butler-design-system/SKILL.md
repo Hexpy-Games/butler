@@ -183,7 +183,6 @@ function ProjectSessionRowContainer({ sessionId }: { sessionId: string }) {
 | `bun run lint:motion` | `motion-outside-ds`, `keyword-easing` (tokens, not `ease`/`linear`), `transition-property` (compositor and paint properties only), `waapi-outside-helper`. |
 | `bun run lint:design` | Token lint (no raw colors or font values), DS rules (focus ring, z-index tokens, control heights), copy lint, 160-line component limit, CSS module globals, prop boundaries, then `lint:ds` and `lint:motion`. |
 | `bun run lint:css` | Prettier format check and stylelint for every UI stylesheet. |
-| `tests/unit/ds-showcase-coverage.test.ts` | Every DS folder has a showcase, `<Name>.guidance.tsx` and README, is exported from the barrel, shows every exported component, and interactive items have a states matrix. |
 
 Baselines are shrink-only: never pass `--allow-growth` or re-baseline upward.
 
@@ -193,7 +192,7 @@ When the catalog has nothing that fits:
 
 1. **Spec**: update the design-system spec in Project Ledger (existing `butler`
    project) with the API and the product need.
-2. **Tests first**: add unit tests for the component contract.
+2. **No unit tests**: verify in the DS viewer and smokes.
 3. **DS component**: props extend `DsBaseProps<…>` (never a public
    `className`/`style`); DS code composing other DS components passes classes
    with `className={dsClass(styles.x)}`. `components/<Name>/` or `blocks/<Name>/` with

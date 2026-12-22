@@ -434,9 +434,6 @@ pub fn provider_http_client() -> Result<Client, reqwest::Error> {
         .build()
 }
 
-#[cfg(test)]
-pub(in crate::models) use sse::frame_size::verify as verify_sse_frame_size;
-
 fn is_sse(response: &Response) -> bool {
     response
         .headers()

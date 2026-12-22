@@ -84,7 +84,3 @@ fn create_tables(connection: &Connection) -> Result<(), AppStorageError> {
         )
         .map_err(AppStorageError::sqlite)
 }
-
-#[cfg(test)]
-pub(super) const ORDERED_READ: &str = "SELECT work_id,position FROM app_canon_sidebar_order
- WHERE project_id=?1 AND group_key=?2 ORDER BY position";
