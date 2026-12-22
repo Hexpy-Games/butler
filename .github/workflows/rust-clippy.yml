@@ -37,7 +37,7 @@ jobs:
       # all-targets invocation also checks the E2E harness with test-support.
       - name: Clippy production libraries with stricter cfg lints
         if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
-        run: python3 "$GITHUB_WORKSPACE/.github/scripts/isolated.py" cargo clippy -p butler-turn -p butler-models -p butler-runtime -p butler-ledger --lib --locked --keep-going -- -D warnings
+        run: python3 "$GITHUB_WORKSPACE/.github/scripts/isolated.py" cargo clippy -p butler-turn -p butler-models -p butler-runtime -p butler-ledger -p butler-gateway -p butler-memory --lib --locked --keep-going -- -D warnings
       # E2E hooks compile only into the fixture agent the harness builds.
       - name: Clippy the E2E fixture agent
         if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
