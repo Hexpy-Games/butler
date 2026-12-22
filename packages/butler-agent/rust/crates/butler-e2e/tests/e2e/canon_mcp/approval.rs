@@ -49,7 +49,7 @@ async fn cn_17_mcp_spec_changes_apply_unless_the_rule_needs_approval() -> Result
     assert_eq!(current["specs"][0]["body"], removed_body);
 
     let refused = call(&s,"canon_propose_spec_change",json!({"spec_id":spec,"base_revision":accepted["revision"],"body":removed_body.replace("Open CSV", "Open spreadsheets"),"summary":"Reword export criterion"})).await?;
-    assert_eq!(refused["error"]["code"], "approval_required", "{refused}");
+    assert_eq!(refused["outcome"], "awaiting_approval", "{refused}");
     let current = call(&s, "canon_get_spec", json!({"spec_id":spec})).await?;
     assert_eq!(current["specs"][0]["body"], removed_body);
 
@@ -61,16 +61,17 @@ async fn cn_17_mcp_spec_changes_apply_unless_the_rule_needs_approval() -> Result
     .await?;
     assert_eq!(closed["status"], "done", "{closed}");
     let refused = call(&s,"canon_propose_spec_change",json!({"spec_id":spec,"base_revision":accepted["revision"],"body":format!("{removed_body}\n\nExport format notes."),"summary":"Add prose to closed epic"})).await?;
-    assert_eq!(refused["error"]["code"], "approval_required", "{refused}");
+    assert_eq!(refused["outcome"], "awaiting_approval", "{refused}");
 
     s.agent.terminate().await?;
     let db = rusqlite::Connection::open(s.sandbox.data.join("agent-runtime/btcc.sqlite"))?;
-    let open: i64 = db.query_row(
-        "SELECT count(*) FROM canon_proposals WHERE source='mcp' AND state='open'",
-        [],
-        |r| r.get(0),
-    )?;
-    assert_eq!(open, 0);
+    let mut stmt =
+        db.prepare("SELECT awaits_app FROM canon_proposals WHERE source='mcp' AND state='open'")?;
+    let waiting = stmt
+        .query_map([], |r| r.get::<_, i64>(0))?
+        .collect::<rusqlite::Result<Vec<_>>>()?;
+    assert_eq!(waiting, vec![1]);
+    drop(stmt);
     for (proposal, state, by) in [
         (&created, "applied", None),
         (&added, "applied", None),
@@ -87,7 +88,7 @@ async fn cn_17_mcp_spec_changes_apply_unless_the_rule_needs_approval() -> Result
             (state, by, "Claude Code")
         );
     }
-    let refused: i64 = db.query_row("SELECT count(*) FROM canon_proposals WHERE source='mcp' AND summary='Reword export criterion' AND state='cancelled' AND resolved_by IS NULL", [], |r| r.get(0))?;
+    let refused: i64 = db.query_row("SELECT count(*) FROM canon_proposals WHERE source='mcp' AND summary='Reword export criterion' AND state='superseded' AND resolved_by IS NULL", [], |r| r.get(0))?;
     assert_eq!(refused, 1);
     drop(db);
     s.finish().await
