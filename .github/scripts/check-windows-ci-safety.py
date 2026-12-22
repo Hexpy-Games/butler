@@ -13,6 +13,7 @@ spec.loader.exec_module(windows_safety)
 def check_windows_test_logs_bypass_console_pipeline_and_keep_failure_summary():
     repository = ROOT
     workflow = (repository / '.github/workflows/windows-preview-smoke.yml').read_text()
+    logged_sources = [workflow]
     assert 'Tee-Object' not in workflow
     assert 'BUTLER_DEBUG_COMMAND_TIMINGS: "1"' in workflow
     assert "matrix.shard == 'basics' && '1'" in workflow
@@ -35,13 +36,16 @@ def check_windows_test_logs_bypass_console_pipeline_and_keep_failure_summary():
     hosted = (repository / 'deploy/windows-e2e-artifacts.ps1').read_text()
     assert "BUTLER_E2E_PERF = '1'" not in hosted  # Hosted run records timings only.
     assert "$env:BUTLER_E2E_PERF = '0'" in hosted
+    logged_sources.append(source)
     assert 'Tee-Object' not in source
     assert_raw_log_command(source, 'exit $testCode')
     for filename, action in [('windows-e2e-artifacts.ps1', '$failing = '),
                              ('windows-basic-capabilities.ps1', 'throw ')]:
         source = (repository / 'deploy' / filename).read_text()
+        logged_sources.append(source)
         assert 'Tee-Object' not in source
         assert_raw_log_command(source, action)
+    assert sum(source.count('cmd /d ') for source in logged_sources) == 10
     release = (repository / '.github/workflows/release.yml').read_text()
     assert 'path: ${{ runner.temp }}/windows-basic-capabilities.log' in release
     wrapper = (repository / 'deploy/windows-test-log.ps1').read_text()

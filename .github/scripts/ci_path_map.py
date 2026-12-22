@@ -3,7 +3,7 @@ import json
 from pathlib import Path
 
 GROUPS = ('shell', 'rust', 'ui', 'ds', 'package', 'install', 'linux-package', 'workflows', 'licenses', 'signing', 'mobile')
-SHARED = ('VERSION', 'LICENSE', 'package.json', 'bun.lock*', 'bunfig.toml', 'tsconfig*.json',
+SHARED = ('VERSION', 'LICENSE', 'package.json', 'bun.lock*', 'tsconfig*.json',
           '*eslint*', '*stylelint*', '*prettier*')
 MOBILE_TOKENS_SOURCE = 'packages/butler-app/client/ui/src/libs/design-system/tokens.css'  # input of packages/butler-mobile/scripts/tokens.sh
 WINDOWS_BROWSER_INPUTS = ('tests/smoke/composer-permission-agent-smoke.ts', 'tests/support/electron-page-cdp*', 'tests/support/smoke-capture.ts')

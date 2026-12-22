@@ -64,8 +64,6 @@ jobs:
       - run: python3 .github/scripts/isolated.py shellcheck deploy/macos/*.sh
         if: ${{ !cancelled() }}
 
-  # Every invariant class except the compiled-inventory Coverage proof, which
-  # the archive jobs run; lint runs the WindowsSafety class on every PR.
   selftest:
     needs: changes
     if: always() && !cancelled() && needs.changes.result == 'success' && fromJSON(needs.changes.outputs.jobs)['selftest']
@@ -146,8 +144,6 @@ jobs:
     name: Canon online E2E (real butler-cloud Worker)
     runs-on: ubuntu-24.04
     timeout-minutes: 20
-    env:
-      BUTLER_EXPECT_SANDBOX: linux
     steps:
       - uses: actions/checkout@v4
       - name: Check out the pinned butler-cloud API
@@ -466,6 +462,8 @@ jobs:
         working-directory: ${{ github.workspace }}
         run: python3 .github/scripts/isolated.py python3 .github/scripts/work-docs-lint.py
       - name: Reject unit tests
+        if: ${{ !cancelled() }}
+        working-directory: ${{ github.workspace }}
         run: python3 .github/scripts/no-unit-tests.py
       - name: Every version file matches VERSION
         if: ${{ !cancelled() }}

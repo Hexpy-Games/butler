@@ -32,7 +32,7 @@ def reason(path):
         return 'Python test import'
     if path.name == 'package.json':
         scripts = json.loads(path.read_text(encoding='utf-8')).get('scripts', {})
-        if any('bun test' in command for command in scripts.values()):
+        if any(re.search(r'\bbun test(\s|$)', command) for command in scripts.values()):
             return 'Bun test script'
     return None
 

@@ -239,6 +239,9 @@ def check_range(base=None, tip=None, branch=None):
         success = run('whitespace', ['git', '--work-tree=' + str(ROOT), 'diff', '--check',
                                  base, *([tip] if tip else [])]) and success
     success = run('no unit tests', ['python3', '.github/scripts/no-unit-tests.py']) and success
+    inputs = {'scripts/prepush', 'scripts/premerge', '.githooks/pre-push', 'deploy/windows-preview-quality.ps1'}
+    if inputs.intersection(paths) or any(p.startswith(('.github/scripts/', '.github/workflows/')) for p in paths):
+        success = run('windows ci safety', ['python3', '.github/scripts/check-windows-ci-safety.py']) and success
     if selected['docs']:
         success = run('work-docs', ['python3', '.github/scripts/work-docs-lint.py']) and success
     if selected['workflows']:

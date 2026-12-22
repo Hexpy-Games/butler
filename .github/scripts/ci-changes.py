@@ -381,9 +381,7 @@ def select(event, workflow):
             {name: bool(enabled) and name not in job_reuse for name, enabled in selected.items()})
     artifacts = [dict(name=artifact, run=run) for name, run in job_reuse.items()
                  for artifact in producer_artifacts(workflow, name)
-                 if candidate or (name == 'linux-archive' and jobs.get('linux-tests'))]
-    if level == 'smoke' and workflow == 'rust-quality.yml':
-        parts = {name: dict(e2e=ci_parts.E2E, perf=ci_parts.PERF) for name in ci_parts.inventory(workflow)}
+                 if candidate]
     restored = {artifact['name'] for artifact in artifacts}
     artifacts += [artifact for artifact in part_artifacts if artifact['name'] not in restored]
     if level == 'smoke' and workflow == 'windows-preview-smoke.yml':

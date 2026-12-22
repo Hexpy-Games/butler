@@ -5,8 +5,7 @@ import sys
 
 RUST = 'packages/butler-agent/rust'
 # Module trees (`<module>.rs` plus `<module>/**`) that define, enforce, dispatch
-# and parse model tool calls. test-ci-tool-path.py derives the boundary from the
-# code and fails when a tool-call module or catalog consumer lies outside them.
+# and parse model tool calls.
 ROOTS = (
     'butler-core::tool_catalog',                 # catalog loading and $ref expansion
     'butler-core::tool_protocol',                # tool names and call stream protocol
