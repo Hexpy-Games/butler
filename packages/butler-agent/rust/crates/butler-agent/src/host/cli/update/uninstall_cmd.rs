@@ -1,13 +1,14 @@
-//! `butler uninstall [--keep-data | --purge-data] --yes`: stop the service,
+//! `butler uninstall`: stop the service,
 //! unregister login-start, remove the launchers and the Agent home.
 //!
 //! Only what the CLI installer put in place goes: the Agent home's versions,
 //! a login registration that runs a program from the Agent home, and
 //! launchers that carry Butler's marker. The App bundle is never touched, nor
 //! is a registration or launcher that belongs to it. The data folder stays
-//! unless `--purge-data` names it.
+//! unless `--purge-data` is confirmed on a terminal.
 
 use butler_platform::secure_fs::Canonical;
+use std::io::IsTerminal;
 use std::path::Path;
 use std::process::ExitCode;
 
@@ -16,19 +17,28 @@ use butler_platform::service_registration::{self, Activation};
 use serde_json::{Value, json};
 
 use super::context::Context;
-use super::report::{Output, install_error};
+use super::report::{Output, confirmed, install_error};
 use super::{Options, ResolvedInstallation};
 use crate::host::cli::error::CliError;
 use crate::host::cli::service;
 use crate::host::service::cli_launcher;
 
 pub(super) async fn run(installation: ResolvedInstallation, options: &Options) -> ExitCode {
+    let store_build = installation.store_build();
     let out = Output {
         command: "butler uninstall",
         json: options.json,
         quiet: options.quiet,
     };
     match uninstall(installation, options).await {
+        Ok((data, human)) if options.purge_data && !options.dry_run => {
+            let deleted = "데이터 폴더를 지웠습니다. / Deleted the data folder.";
+            if store_build {
+                out.ok(&data, deleted)
+            } else {
+                out.ok(&data, &format!("{deleted}\n{human}"))
+            }
+        }
         Ok((data, human)) => out.ok(&data, &human),
         Err(error) => out.fail(&error),
     }
@@ -41,7 +51,7 @@ async fn uninstall(
     if options.keep_data && options.purge_data {
         return Err(CliError::invalid("--keep-data and --purge-data conflict"));
     }
-    if !options.yes && !options.dry_run {
+    if !options.purge_data && !options.yes && !options.dry_run {
         return Err(
             CliError::failed("confirmation_required", "uninstall needs --yes").with_exit(2),
         );
@@ -49,6 +59,24 @@ async fn uninstall(
     let context = Context::open(installation, options)?;
     if options.purge_data {
         purge_allowed(&context)?;
+    }
+    if options.purge_data && !options.dry_run {
+        if options.json || !std::io::stdin().is_terminal() || !std::io::stderr().is_terminal() {
+            return Err(CliError::failed(
+                "confirmation_required",
+                "확인을 받을 수 없어 지우지 않았습니다. 터미널에서 --json 없이 다시 실행하세요. / Couldn't ask for confirmation, so nothing was deleted. Run the command in a terminal without --json.",
+            ).with_exit(2));
+        }
+        let path = context.data_root.display();
+        eprintln!(
+            "버틀러 데이터 폴더({path})를 지웁니다. 대화, 대화 기억, 지침, 예약 작업, 버틀러가 만든 파일, 설정, API 키, 연결한 계정의 로그인 정보가 모두 사라지며 되돌릴 수 없습니다. / This deletes Butler's data folder ({path}): conversations, memory, instructions, scheduled tasks, files Butler created, settings, API keys and connected-account sign-ins. This can't be undone."
+        );
+        if !confirmed("데이터를 지우고 계속할까요? / Delete the data and continue?") {
+            return Err(CliError::failed(
+                "cancelled",
+                "취소했습니다. 아무것도 지우지 않았습니다. / Canceled. Nothing was deleted.",
+            ));
+        }
     }
     if options.dry_run {
         return Ok(plan(&context, options));

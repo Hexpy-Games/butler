@@ -2,7 +2,10 @@
 //! human line, shared by `install`, `update`, `rollback`, `versions` and
 //! `uninstall`.
 
-use std::process::ExitCode;
+use std::{
+    io::{IsTerminal, Write},
+    process::ExitCode,
+};
 
 use serde_json::{Value, json};
 
@@ -54,6 +57,18 @@ impl Output {
         }
         ExitCode::from(error.exit)
     }
+}
+
+/// Asks for confirmation on a terminal.
+pub(super) fn confirmed(question: &str) -> bool {
+    if !std::io::stdin().is_terminal() {
+        return false;
+    }
+    eprint!("{question} [y/N] ");
+    let _ = std::io::stderr().flush();
+    let mut answer = String::new();
+    std::io::stdin().read_line(&mut answer).is_ok()
+        && matches!(answer.trim().to_ascii_lowercase().as_str(), "y" | "yes")
 }
 
 /// A failure of the runtime's install operations, as a CLI error: its wire

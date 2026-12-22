@@ -99,15 +99,18 @@ pub(super) fn install() -> Result<(), StoreUpdateError> {
     Ok(())
 }
 
-pub(super) fn open_updates_page() -> Result<(), StoreUpdateError> {
-    let opened =
-        ::windows::System::Launcher::LaunchUriAsync(&::windows::Foundation::Uri::CreateUri(
-            &::windows::core::HSTRING::from("ms-windows-store://downloadsandupdates"),
-        )?)?
-        .join()?;
+pub(super) fn package_family_name() -> Result<String, StoreUpdateError> {
+    Ok(Package::Current()?.Id()?.FamilyName()?.to_string())
+}
+
+pub(super) fn open_uri(uri: &str) -> Result<(), StoreUpdateError> {
+    let opened = ::windows::System::Launcher::LaunchUriAsync(
+        &::windows::Foundation::Uri::CreateUri(&::windows::core::HSTRING::from(uri))?,
+    )?
+    .join()?;
     if !opened {
         return Err(StoreUpdateError::Failed(
-            "the Microsoft Store could not be opened".into(),
+            "the URI could not be opened".into(),
         ));
     }
     Ok(())
