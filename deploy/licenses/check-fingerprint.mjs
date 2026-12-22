@@ -5,7 +5,6 @@ import { dirname, join } from "node:path";
 import { tmpdir } from "node:os";
 import { root, inputFiles, modelInputs, noticeDirectories, refreshCommand } from "./inputs.mjs";
 
-// test-category: pure-logic
 // Exercise the actual generation/check CLI against isolated repository inputs.
 const temporary = mkdtempSync(join(tmpdir(), "butler-notices-fingerprint-"));
 const put = (file, content) => {

@@ -40,7 +40,6 @@ export HOME=$(mktemp -d) BUTLER_DATA=$(mktemp -d)
 bun install --frozen-lockfile --ignore-scripts
 node deploy/licenses/generate.mjs --check
 node deploy/licenses/check.mjs
-python3 deploy/licenses/check-disclosure.py
 node deploy/licenses/verify-packaging.mjs
 npm --prefix packages/butler-app/client/ui run build
 bun tests/smoke/open-source-licenses-smoke.ts

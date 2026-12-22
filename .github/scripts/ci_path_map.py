@@ -19,9 +19,6 @@ PACKAGING = ('packages/butler-app/client/electron/*', 'packages/butler-app/elect
 PR_PACKAGING = PACKAGING + ('VERSION', 'Cargo.toml', 'Cargo.lock', '**/Cargo.toml',
                             '**/Cargo.lock', 'packages/butler-agent/rust/scripts/*',
                             'packages/butler-agent/rust/crates/butler-platform/**')
-BUN_MACOS = ('tests/unit/prepare-native-agent-script.test.ts',
-             'tests/unit/run-fast-unit-tests.sh', 'tools/validation/*',
-             '.github/workflows/bun-unit.yml')
 MACOS = ('packages/butler-agent/rust/crates/butler-platform/**',
          '**/*macos*', '**/*darwin*', 'deploy/macos*')
 # These harness inputs are never shipped in a production Agent payload.
@@ -54,38 +51,36 @@ CI_LINT_ONLY = (
     '.github/workflows/ci-windows-main-failure.yml', '.github/workflows/release*.yml',
     '.github/workflows/post-release-verify.yml', '.github/workflows/macos-release-recovery.yml',
     '.github/workflows/e2e.yml', '.github/workflows/ds-approval.yml', '.github/workflows/ci-store-maintenance.yml',
-    '.github/scripts/integration-proof.py', '.github/scripts/recover-release.py', '.github/scripts/release-notes.py', '.github/scripts/publish-release-checksums.py', '.github/scripts/test-*.py',
-    '.github/scripts/ci-changes.py', '.github/scripts/ci_path_map.py', '.github/scripts/version.py', '.github/scripts/ci_parts.py', '.github/scripts/ci_consumer_test_support.py',
-    '.github/scripts/ci_rust_inputs.py', '.github/scripts/ci_input_tests.py', '.github/scripts/ci_tier_tests.py', '.github/scripts/ci_release_tests.py', '.github/scripts/ci_receipts.py',
-    '.github/scripts/ci_runtime_crates.py', '.github/scripts/runtime-crates.json', '.github/scripts/ci_runtime_tests.py',
-    '.github/scripts/ci_ds_approval_tests.py', '.github/scripts/ci_main_failure.py', '.github/scripts/ci_main_baseline.py',
-    '.github/scripts/ci-main-gate.py', '.github/scripts/ci_windows_cascade_tests.py', '.github/scripts/ci-check-selected.py', '.github/scripts/ds-approval.py',
+    '.github/scripts/integration-proof.py', '.github/scripts/recover-release.py', '.github/scripts/release-notes.py', '.github/scripts/publish-release-checksums.py',
+    '.github/scripts/ci-changes.py', '.github/scripts/ci_path_map.py', '.github/scripts/version.py', '.github/scripts/ci_parts.py',
+    '.github/scripts/ci_rust_inputs.py', '.github/scripts/ci_receipts.py',
+    '.github/scripts/ci_runtime_crates.py', '.github/scripts/runtime-crates.json',
+    '.github/scripts/ci_main_failure.py', '.github/scripts/ci_main_baseline.py',
+    '.github/scripts/ci-main-gate.py', '.github/scripts/ci-check-selected.py', '.github/scripts/ds-approval.py',
     # Selection, receipt and hook machinery, and post-release tools.
     '.github/actionlint.yaml', '.github/workflows/cla.yml', '.github/workflows/native-deps.yml', '.github/workflows/ci-changes.yml',
-    '.github/actions/changes/*', '.github/actions/ci-input-receipt/*', '.github/scripts/ci_shell.py', '.github/scripts/ci_shell_tests.py',
+    '.github/actions/changes/*', '.github/actions/ci-input-receipt/*', '.github/scripts/ci_shell.py',
     '.github/scripts/ci-timings.py', '.github/scripts/migrate-ci-releases.py', '.github/scripts/verify-released-agent.py', '.github/scripts/branch-name.py',
-    '.github/scripts/work-docs-lint.py', '.github/scripts/premerge.py', '.github/scripts/prepush*.py', '.github/scripts/fixtures/**',
+    '.github/scripts/no-unit-tests.py', '.github/scripts/work-docs-lint.py', '.github/scripts/premerge.py', '.github/scripts/prepush*.py',
 )
 # Integration packaging keys include Rust/UI and transitive producer inputs.
 NATIVE_CI = ('rust', 'ui', 'package', 'install', 'linux-package')
 CI_CONSUMERS = (
-    # Lint publishes both workflow and license receipts. Its tested scripts and
+    # Lint publishes both workflow and license receipts. Its checks and
     # their transitive imports must invalidate the license receipt as well.
     (('licenses',), (
-        '.github/scripts/test-*.py', '.github/scripts/ds-approval.py', '.github/scripts/cargo-artifact-cache.py', '.github/scripts/agent-provenance.py', '.github/scripts/version.py',
+        '.github/scripts/ds-approval.py', '.github/scripts/cargo-artifact-cache.py', '.github/scripts/agent-provenance.py', '.github/scripts/version.py',
         '.github/scripts/integration-proof.py', '.github/scripts/recover-release.py', '.github/scripts/release-notes.py', '.github/scripts/check-gate.py', '.github/scripts/ci_tool_path.py', '.github/scripts/ci_canon_online_path.py',
         '.github/scripts/ci-check-selected.py', '.github/scripts/cargo-target-release.py',
         '.github/scripts/runner_cache.py', '.github/scripts/ci-changes.py',
         '.github/scripts/ci_policy.py', '.github/scripts/ci_path_map.py', '.github/scripts/ci_parts.py',
-        '.github/scripts/ci_consumer_test_support.py', '.github/scripts/ci_rust_inputs.py',
-        '.github/scripts/ci_input_tests.py', '.github/scripts/ci_tier_tests.py', '.github/scripts/ci_release_tests.py',
-        '.github/scripts/ci_ds_approval_tests.py', '.github/scripts/ci_runtime_crates.py',
-        '.github/scripts/runtime-crates.json', '.github/scripts/ci_runtime_tests.py',
+        '.github/scripts/ci_rust_inputs.py',
+        '.github/scripts/ci_runtime_crates.py',
+        '.github/scripts/runtime-crates.json',
         '.github/scripts/ci_receipts.py', '.github/scripts/ci_main_failure.py',
         '.github/scripts/ci_main_baseline.py', '.github/scripts/ci-main-gate.py',
-        '.github/scripts/ci_windows_cascade_tests.py',
         '.github/scripts/prepare-windows-zstd.py',
-        '.github/scripts/*windows*safety.py', '.github/scripts/ci_shell.py', '.github/scripts/ci_shell_tests.py',
+        '.github/scripts/*windows*safety.py', '.github/scripts/ci_shell.py',
         '.github/scripts/prepush*.py', '.github/scripts/branch-name.py', '.github/scripts/work-docs-lint.py',
         '.github/scripts/migrate-ci-releases.py', '.github/scripts/balance-e2e.py', '.github/scripts/run-archive-libtest.py',
         '.github/scripts/summarize-test-log.py', '.github/scripts/cargo-source-times.py', '.github/scripts/cargo_units.py',
@@ -98,9 +93,7 @@ CI_CONSUMERS = (
         '.github/actions/test-report/*', '.github/scripts/ci-test-report.py',
         '.github/actions/publish-cargo-target/*', '.github/workflows/install-smoke.yml',
         '.github/workflows/merge-agent-manifests.yml',
-        '.github/scripts/test-ci-invariants.py', '.github/scripts/test-native-archive-safety.py',
-        '.github/scripts/test-windows-ci-safety.py',
-        '.github/scripts/test-windows-command-coverage.py', '.github/scripts/balance-e2e.py', '.github/scripts/e2e-durations.json',
+        '.github/scripts/check-e2e-coverage.py', '.github/scripts/balance-e2e.py', '.github/scripts/e2e-durations.json',
         '.github/scripts/e2e-perf-filter.py', '.github/scripts/check-nextest-status.py', '.github/scripts/run-archive-libtest.py',
         '.github/scripts/ci-store-publish.py', '.github/scripts/summarize-test-log.py')),
     (NATIVE_CI + ('workflows',), (
