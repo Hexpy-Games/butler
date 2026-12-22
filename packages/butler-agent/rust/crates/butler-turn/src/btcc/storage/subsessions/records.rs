@@ -101,6 +101,9 @@ pub struct SubsessionPacket {
     pub worker_profile: Option<PacketWorkerProfile>,
     pub model_ref: String,
     pub reasoning_effort: String,
+    /// The Worker's backup model chain; empty for Stewards and for packets written before it existed.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub fallback_model_refs: Vec<String>,
     /// The unattended schedule run this work belongs to (D8): its children
     /// and the results they report cannot wait for the user either.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -332,6 +335,7 @@ impl SubsessionPacket {
             worker_profile: None,
             model_ref: "provider/model".into(),
             reasoning_effort: "medium".into(),
+            fallback_model_refs: Vec::new(),
             schedule_run: None,
         }
     }

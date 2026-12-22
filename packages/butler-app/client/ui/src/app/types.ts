@@ -83,6 +83,7 @@ export interface WorkerProfile {
   domain?: string;
   model: string;
   reasoning_effort: ReasoningEffort;
+  fallback_model?: string;
   prompt?: string;
 }
 

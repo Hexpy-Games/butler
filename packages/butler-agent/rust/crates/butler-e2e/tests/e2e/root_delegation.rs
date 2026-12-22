@@ -39,6 +39,7 @@ mod tools;
 mod tools_effects;
 mod user_work;
 mod worker_cap;
+mod worker_fallback;
 // Test-free files shared with other E2E binaries.
 #[path = "support/ask_user_support.rs"]
 mod ask_user_support;

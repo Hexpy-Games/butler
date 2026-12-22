@@ -85,6 +85,8 @@ pub struct WorkerProfile {
     pub enabled: bool,
     pub model_ref: String,
     pub reasoning_effort: String,
+    /// Models the Worker continues on when its model fails, in order (already resolved).
+    pub fallback_model_refs: Vec<String>,
     pub prompt: Option<String>,
     /// Passthrough: the configured job, opaque to BTCC.
     pub job: Value,

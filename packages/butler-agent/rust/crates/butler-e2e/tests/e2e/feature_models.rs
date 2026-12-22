@@ -14,10 +14,10 @@ use butler_e2e::e2e::{
 use serde_json::{Value, json};
 use std::time::Duration;
 
-const MAIN: &str = "openai/gpt-6-sol";
-const FEATURE: &str = "openai/gpt-6-luna";
+pub(crate) const MAIN: &str = "openai/gpt-6-sol";
+pub(crate) const FEATURE: &str = "openai/gpt-6-luna";
 
-async fn register(s: &Scenario) -> Result<(), HarnessError> {
+pub(crate) async fn register(s: &Scenario) -> Result<(), HarnessError> {
     for model in [MAIN, FEATURE] {
         let reply =
             s.gw.post(

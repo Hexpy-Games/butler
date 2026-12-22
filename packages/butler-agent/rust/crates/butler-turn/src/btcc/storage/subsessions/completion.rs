@@ -253,7 +253,13 @@ fn result_text(
     let feedback = if user_stop {
         String::new()
     } else {
-        delegation_feedback(tx, delegation, result, completion.failure_reason.as_deref())?
+        delegation_feedback(
+            tx,
+            delegation,
+            result,
+            &completion.turn,
+            completion.failure_reason.as_deref(),
+        )?
     };
     let mut text = super::prompt_result::delivery_text(
         tx,
@@ -413,6 +419,7 @@ fn delegation_feedback(
     tx: &rusqlite::Transaction<'_>,
     delegation: &StoredSubsessionDelegation,
     result_id: &str,
+    turn: &str,
     reason: Option<&str>,
 ) -> Result<String, StorageError> {
     let Some(reason) = reason else {
@@ -445,9 +452,26 @@ fn delegation_feedback(
     } else {
         String::new()
     };
+    let failed = failed_models(tx, turn)?;
+    let failed = if failed.is_empty() {
+        String::new()
+    } else {
+        format!("\nfailed models: {}", failed.join(", "))
+    };
     Ok(format!(
-        "\nreason: {reason}{repeated}\nResolve this blocker or revise the Plan/implementation approach before delegating again. Continue directly with your granted tools if possible; ask the user only for a decision or input they alone can supply."
+        "\nreason: {reason}{failed}{repeated}\nResolve this blocker or revise the Plan/implementation approach before delegating again. Continue directly with your granted tools if possible; ask the user only for a decision or input they alone can supply."
     ))
+}
+
+/// Models whose attempts failed in this child turn, in route order.
+fn failed_models(tx: &rusqlite::Transaction<'_>, turn: &str) -> Result<Vec<String>, StorageError> {
+    let mut statement = tx
+        .prepare("SELECT model_ref FROM btcc_model_route_events WHERE turn_id=?1 AND event_type='model.attempt.failed' GROUP BY model_ref ORDER BY min(candidate_index)")
+        .map_err(StorageError::sqlite)?;
+    let rows = statement
+        .query_map(params![turn], |row| row.get(0))
+        .map_err(StorageError::sqlite)?;
+    rows.collect::<Result<_, _>>().map_err(StorageError::sqlite)
 }
 
 fn append_relay(text: &mut String, role: ChildRole, status: &str, has_handoff: bool) {

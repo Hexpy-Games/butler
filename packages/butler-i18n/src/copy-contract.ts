@@ -1800,6 +1800,7 @@ export interface AppCopy {
       add: string;
       addLimitReached: string;
       maxSimultaneousWorkers: string;
+      sameAsButlerModel: string;
     };
     /** Wallpaper picker copy and its brief toasts. */
     wallpaper: {
@@ -1880,6 +1881,7 @@ export interface AppCopy {
       enabled: string;
       condition: string;
       model: string;
+      fallbackModel: string;
       reasoning: string;
       theme: string;
       textSize: string;
