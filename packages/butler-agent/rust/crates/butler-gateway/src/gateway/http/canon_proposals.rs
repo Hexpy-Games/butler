@@ -21,12 +21,12 @@ pub(super) async fn route(
             (&Method::GET, false) => "get",
             _ => "resolve",
         };
-        let mut input = if action != "resolve" {
-            serde_json::json!({})
-        } else {
+        let mut input = if action == "resolve" {
             let bytes = read_body_with_limit(request.into_body(), MAX_REQUEST_BODY_SIZE).await?;
             serde_json::from_slice::<serde_json::Value>(&bytes)
                 .map_err(|_| HttpError::invalid_json())?
+        } else {
+            serde_json::json!({})
         };
         if let Some(delegate) = delegate {
             let identity = serde_json::json!({"name":delegate.name,"title":delegate.title});

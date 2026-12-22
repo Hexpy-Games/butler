@@ -20,11 +20,11 @@ pub(super) fn outcome(row: &Value) -> Outcome {
         epic_id: row["epic_id"].clone(),
         summary: row["summary"].clone(),
         outcome: match row["state"].as_str() {
-            Some("open") => "awaiting_approval",
+            Some("applied") => "applied",
             Some("cancelled") => "declined",
             Some("superseded") => "superseded",
             Some("stale") => "stale",
-            _ => "applied",
+            _ => "awaiting_approval",
         },
         revision: row["revision"].clone(),
         next: None,
