@@ -90,49 +90,67 @@ def record(directory, expected):
 
 
 def reuse(directory, expected):
+    from urllib.parse import quote
+    import zipfile
+
     repository = os.environ['GITHUB_REPOSITORY']
-    endpoint = f'repos/{repository}/actions/workflows/rust-quality.yml/runs?status=success&per_page=30'
+    branch = f'release/{expected["version"]}'
+    endpoint = (f'repos/{repository}/actions/workflows/rust-quality.yml/runs'
+                f'?branch={quote(branch)}&head_sha={expected["sha"]}&status=success&per_page=100')
     runs = json.loads(output('gh', 'api', endpoint))['workflow_runs']
     for run in runs:
-        if run['status'] != 'completed' or run['conclusion'] != 'success':
-            continue
-        if run['head_repository']['full_name'] != repository:
-            continue
-        # PR archives can be compiled at the synthetic merge SHA, rather than
-        # the head_sha in run metadata. Always compare recorded checkout HEAD.
-        if run['head_sha'] != expected['sha'] and run['event'] != 'pull_request':
+        if (run['event'] not in ('push', 'workflow_dispatch')
+                or run['head_branch'] != branch or run['head_sha'] != expected['sha']
+                or (run['head_repository'] or {}).get('full_name') != repository
+                or run['path'] != '.github/workflows/rust-quality.yml'
+                or run['status'] != 'completed' or run['conclusion'] != 'success'):
             continue
         artifacts = json.loads(output('gh', 'api', f'repos/{repository}/actions/runs/{run["id"]}/artifacts?per_page=100'))['artifacts']
         name = f'agent-payload-{expected["platform"]}'
         manifest_name = f'agent-provenance-{expected["platform"]}'
-        available = {a['name'] for a in artifacts if not a['expired']}
+        available = {a['name']: a for a in artifacts if not a['expired']}
         if name not in available or manifest_name not in available:
             continue
         with tempfile.TemporaryDirectory(dir=os.environ.get('RUNNER_TEMP', os.environ.get('TMPDIR'))) as temporary:
-            candidate = Path(temporary)
-            manifest = candidate / 'manifest'
-            subprocess.run(['gh', 'run', 'download', str(run['id']), '--name', manifest_name, '--dir', str(manifest)], check=True)
-            metadata = json.loads((manifest / 'provenance.json').read_text())
-            if any(metadata.get(key) != value for key, value in expected.items()):
-                # Most PR/tag SHAs or embedded versions differ. Reject using
-                # the small manifest before transferring a complete Agent.
-                continue
-            subprocess.run(['gh', 'run', 'download', str(run['id']), '--name', name, '--dir', temporary], check=True)
-            if not verify(candidate, expected):
-                print(f'Run {run["id"]}: incompatible SHA/version/native build; using a native build.')
-                continue
-            directory.mkdir(parents=True, exist_ok=True)
-            filename = 'butler-agent.exe' if expected['platform'] == 'windows-x64' else 'butler-agent'
-            shutil.copyfile(candidate / filename, directory / filename)
-            (directory / filename).chmod(0o755)
-            if expected['platform'].startswith(('linux-', 'windows-')):
-                helper = 'butler-sandbox.exe' if expected['platform'].startswith('windows-') else 'butler-sandbox'
-                shutil.copyfile(candidate / helper, directory / helper)
-                (directory / helper).chmod(0o755)
-            with open(os.environ['GITHUB_ENV'], 'a') as env:
-                env.write(f'BUTLER_NATIVE_AGENT_EXECUTABLE={directory.resolve() / filename}\n')
-            print(f'Reusing verified {expected["sha"]} Agent from run {run["id"]}.')
-            return True
+            candidate = Path(temporary) / 'payload'
+            manifest = Path(temporary) / 'manifest'
+            for artifact_name, destination in ((manifest_name, manifest), (name, candidate)):
+                artifact = available[artifact_name]
+                archive_path = destination.with_suffix('.zip')
+                with archive_path.open('wb') as stream:
+                    subprocess.run(['gh', 'api', f'repos/{repository}/actions/artifacts/{artifact["id"]}/zip'],
+                                   stdout=stream, check=True)
+                if artifact.get('digest') != f'sha256:{digest(archive_path)}':
+                    print(f'Run {run["id"]}: missing or mismatched artifact digest.')
+                    break
+                with zipfile.ZipFile(archive_path) as archive:
+                    names = (member.orig_filename for member in archive.infolist())
+                    if any(not member or '/' in member or '\\' in member or '..' in member
+                           or Path(member).is_absolute() for member in names):
+                        print(f'Run {run["id"]}: artifact contains a member without a plain file name.')
+                        break
+                    archive.extractall(destination)
+                if artifact_name == manifest_name:
+                    metadata = json.loads((manifest / 'provenance.json').read_text())
+                    if any(metadata.get(key) != value for key, value in expected.items()):
+                        # Reject using the small manifest before transferring a complete Agent.
+                        break
+            else:
+                if not verify(candidate, expected):
+                    print(f'Run {run["id"]}: incompatible SHA/version/native build; using a native build.')
+                    continue
+                directory.mkdir(parents=True, exist_ok=True)
+                filename = 'butler-agent.exe' if expected['platform'] == 'windows-x64' else 'butler-agent'
+                shutil.copyfile(candidate / filename, directory / filename)
+                (directory / filename).chmod(0o755)
+                if expected['platform'].startswith(('linux-', 'windows-')):
+                    helper = 'butler-sandbox.exe' if expected['platform'].startswith('windows-') else 'butler-sandbox'
+                    shutil.copyfile(candidate / helper, directory / helper)
+                    (directory / helper).chmod(0o755)
+                with open(os.environ['GITHUB_ENV'], 'a') as env:
+                    env.write(f'BUTLER_NATIVE_AGENT_EXECUTABLE={directory.resolve() / filename}\n')
+                print(f'Reusing verified {expected["sha"]} Agent from run {run["id"]}.')
+                return True
     print('No compatible exact-commit Agent artifact; building normally.')
     return False
 
