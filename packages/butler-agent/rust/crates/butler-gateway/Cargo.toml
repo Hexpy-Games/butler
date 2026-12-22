@@ -7,9 +7,11 @@ license.workspace = true
 publish.workspace = true
 
 [features]
-# E2E fault, clock and instrumentation hooks; never enabled in shipped binaries.
-e2e-fixtures = ["butler-log/e2e-fixtures"]
-test-support = []
+# E2E fault, clock and instrumentation hooks and test fixtures; never enabled in
+# shipped binaries. The two names are one switch: each enables the other, so the
+# agent build and the E2E harness build share one copy of this crate.
+e2e-fixtures = ["butler-log/e2e-fixtures", "test-support", "axum/ws"]
+test-support = ["e2e-fixtures"]
 
 [dependencies]
 butler-vault = { path = "../butler-vault" }
