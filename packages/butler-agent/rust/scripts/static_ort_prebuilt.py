@@ -17,6 +17,7 @@ import zipfile
 
 import ci_oci
 import static_ort_host as host
+from static_ort_targets import TARGETS
 
 REPOSITORY = 'Hexpy-Games/butler'
 MAX_BYTES = 2 * 1024**3
@@ -228,7 +229,9 @@ def check_pins(script):
     recipe = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(recipe)
     lock = json.loads(recipe.LOCK.read_text())
-    for target in ('linux-x64', 'linux-arm64', 'macos-arm64'):
+    for target, definition in TARGETS.items():
+        if definition['host'][0] == 'win32':
+            continue
         fingerprint = key(script, recipe.target_lock(lock, target), target)
         if pin(fingerprint, target) is None:
             print(f'warning: native SDK key {target}-{fingerprint} is not pinned; '
@@ -236,7 +239,6 @@ def check_pins(script):
 
 
 if __name__ == '__main__':
-    from static_ort_targets import TARGETS
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest='command', required=True)
     commands.add_parser('publish').add_argument('target', choices=sorted(TARGETS))

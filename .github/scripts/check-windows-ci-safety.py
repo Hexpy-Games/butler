@@ -114,34 +114,11 @@ def check_shared_rust_setup_initializes_msvc_before_sdk_and_snapshot_selection()
     assert initialization < setup.index('cargo-artifact-cache.py')
 
 
-def check_self_hosted_native_publisher_uses_powershell_not_runner_bash_alias():
-    source = (ROOT / '.github/workflows/native-deps.yml').read_text()
-    runner_job = source.split('  windows-self-hosted:', 1)[1]
-    assert 'setup-python' not in runner_job
-    assert 'rustup-init' not in runner_job
-    assert 'toolchain install' not in runner_job
-    assert "sys.version_info[:2] != (3, 12)" in runner_job
-    assert "RUSTUP_AUTO_INSTALL: '0'" in runner_job
-    assert 'no installation attempted' in runner_job
-    assert 'Verify existing runner toolchain' in runner_job
-    assert runner_job.index('uses: ./.github/actions/windows-runner-discovery') < runner_job.index('name: Verify existing runner toolchain')
-    owner = source.split('name: Build and publish runner-toolset SDK', 1)[1]
-    assert 'native-deps $env:NATIVE_TARGET' in owner
-    assert 'if ($LASTEXITCODE -ne 0)' in owner
-    hosted = source.split('name: Build once and publish verified SDK', 1)[1].split(
-        'name: Build and publish runner-toolset SDK', 1)[0]
-    assert 'shell: bash' in hosted
-
-
 def check_self_hosted_portable_oras_is_reachable_without_persistent_host_changes():
-    repository = ROOT
-    publisher = (repository / '.github/workflows/native-deps.yml').read_text().split(
-        '  windows-self-hosted:', 1)[1]
-    consumer = (repository / '.github/actions/windows-runner-setup/action.yml').read_text()
-    for source, operation in [(publisher, 'name: Build and publish runner-toolset SDK'),
-                              (consumer, 'name: Verify or prepare pinned static ORT')]:
-        assert "'oras'" not in source
-        assert source.index('uses: ./.github/actions/setup-oras') < source.index(operation)
+    consumer = (ROOT / '.github/actions/windows-runner-setup/action.yml').read_text()
+    assert "'oras'" not in consumer
+    assert consumer.index('uses: ./.github/actions/setup-oras') < consumer.index(
+        'name: Verify or prepare pinned static ORT')
     assert consumer.index('prepare-windows-zstd.py') < consumer.index(
         'name: Verify or prepare pinned static ORT')
 
@@ -185,12 +162,14 @@ def check_native_command_proofs_keep_machine_and_binary_coverage():
 
 
 def main():
+    publisher = (ROOT / '.github/workflows/native-deps.yml').read_text()
+    hosted = publisher.split('name: Build once and publish verified SDK', 1)[1]
+    assert 'shell: bash' in hosted
     check_windows_test_logs_bypass_console_pipeline_and_keep_failure_summary()
     check_self_hosted_jobs_reject_github_cli_requirement()
     check_volume_short_name_setup_runs_only_on_hosted_windows_jobs()
     check_self_hosted_jobs_and_reachable_actions_have_no_shared_machine_hazards()
     check_shared_rust_setup_initializes_msvc_before_sdk_and_snapshot_selection()
-    check_self_hosted_native_publisher_uses_powershell_not_runner_bash_alias()
     check_self_hosted_portable_oras_is_reachable_without_persistent_host_changes()
     check_installed_selection_uses_target_feature_requirement()
     check_native_command_proofs_keep_machine_and_binary_coverage()

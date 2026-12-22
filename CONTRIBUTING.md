@@ -259,9 +259,10 @@ publish/prune with `GITHUB_TOKEN` and `packages: write`; no PAT or added secret
 is needed. Public visibility requires this one-time settings action because
 GitHub's documented REST package API does not expose a visibility update.
 
-Merge a recipe, toolchain or lock change first so the `native-deps.yml` push run
-on main can publish the SDKs. Non-Windows static-ort CI on main fails closed until
-a follow-up commit pins the digests from that run's `Published verified … run=`
-lines. Never pin a digest from an `Already published` line. Windows self-hosted
-keys depend on the host's MSVC identity. An unpinned SDK compiles from source once
-per host and is cached locally.
+Merge a recipe, toolchain or lock change first so `native-deps.yml` can publish
+the SDKs on main. Static ORT preparation fails closed on every non-Windows
+GitHub Actions run that consumes the SDK until a follow-up commit pins the
+digests. Use the `Published verified … run=` lines from the latest successful
+`native-deps.yml` run on main because a re-run can republish the tag. Never pin
+a digest from an `Already published` line. Self-hosted Windows runners build
+the SDK from source and cache it locally. No SDKs are published for these runners.

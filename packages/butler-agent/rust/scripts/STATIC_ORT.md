@@ -42,11 +42,11 @@ The previously isolated static ORT 1.21.0 build and API-21 link probe establishe
 
 ## Published native SDKs
 
-The `native-deps.yml` push run on main publishes each target's `native-deps-<target>-<key>.zip` to GHCR. CI trusts a published SDK only when its digest matches the key's pin in `static-ort-published.json`.
+The `native-deps.yml` push run on main publishes each hosted target's `native-deps-<target>-<key>.zip` to GHCR. CI trusts a published SDK only when its digest matches the key's pin in `static-ort-published.json`.
 
 The ZIP retains pinned source and tool archives, every static library, CMake settings, protoc and the complete digest manifest, without build intermediates or source trees. Consumers verify the pinned digest and recorded size before safe extraction, reconstruct the relative `_deps` link, and run the existing archive, library, configuration and protoc digest checks. Local builds can compile from source. `--build-only` is reserved for the publisher.
 
-Merge a recipe, toolchain or lock change first so the `native-deps.yml` push run on main can publish the SDKs. Non-Windows static-ort CI on main fails closed until a follow-up commit pins the digests from that run's `Published verified … run=` lines. Never pin a digest from an `Already published` line. Windows self-hosted keys depend on the host's MSVC identity. An unpinned SDK compiles from source once per host and is cached locally.
+Merge a recipe, toolchain or lock change first so `native-deps.yml` can publish the SDKs on main. Static ORT preparation fails closed on every non-Windows GitHub Actions run that consumes the SDK until a follow-up commit pins the digests. Use the `Published verified … run=` lines from the latest successful `native-deps.yml` run on main because a re-run can republish the tag. Never pin a digest from an `Already published` line. Self-hosted Windows runners build the SDK from source and cache it locally. No SDKs are published for these runners.
 
 Removing the static ORT Actions-cache restore/save steps stops new SDK cache entries. Existing `static-ort-*` entries can be removed by the coordinator with `gh cache delete <cache-id> --repo Hexpy-Games/butler` after listing them with `gh cache list`; Cargo caches should be retained.
 
