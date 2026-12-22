@@ -1,7 +1,6 @@
 //! A separate CLI process must publish HTTP logs without deleting the service's logs.
 use super::*;
 use butler_e2e::e2e::{
-    agent::free_port,
     fake_chatgpt::FakeChatGptAuthority,
     scenario::{Fixture, Setup},
 };
@@ -22,10 +21,11 @@ async fn log_http_native_oauth_cli_exit_bounds_stalled_close() -> Result<(), Har
 
 async fn oauth_cli(close_delay: Option<&str>) -> Result<(), HarnessError> {
     let token = FakeChatGptAuthority::start().await?;
-    let port = free_port()?;
-    let s = Setup::new("LOG-HTTP-CLI")?
+    let mut setup = Setup::new("LOG-HTTP-CLI")?
         .fixture(Fixture::Empty)
-        .without_credential()
+        .without_credential();
+    let port = setup.reserve_port()?;
+    let s = setup
         .env("BUTLER_CHATGPT_OAUTH_PORT", port.to_string())
         .env("BUTLER_OAUTH_NO_BROWSER", "1")
         .env("BUTLER_CHATGPT_AUTH_ISSUER", &token.issuer)

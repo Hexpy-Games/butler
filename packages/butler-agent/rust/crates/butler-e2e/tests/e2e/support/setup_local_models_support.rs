@@ -8,7 +8,6 @@
 )]
 
 use butler_e2e::e2e::HarnessError;
-use butler_e2e::e2e::agent::free_port;
 use butler_e2e::e2e::fake_servers::{FakeServer, LOCAL_MODEL};
 use butler_e2e::e2e::fixtures;
 use butler_e2e::e2e::scenario::{Fixture, Scenario, Setup};
@@ -29,12 +28,11 @@ pub(crate) async fn with_local_server_env(
     ollama: &FakeServer,
     env: &[(&str, &str)],
 ) -> Result<Scenario, HarnessError> {
-    let closed = format!("http://127.0.0.1:{}", free_port()?);
+    let mut setup = Setup::new(id)?;
+    let closed = format!("http://127.0.0.1:{}", setup.reserve_port()?);
     let setup = env
         .iter()
-        .fold(Setup::new(id)?, |setup, (key, value)| {
-            setup.env(key, *value)
-        })
+        .fold(setup, |setup, (key, value)| setup.env(key, *value))
         .fixture(Fixture::Empty)
         .env("BUTLER_OLLAMA_BASE_URL", ollama.base_url.clone())
         .env("BUTLER_LM_STUDIO_BASE_URL", closed);

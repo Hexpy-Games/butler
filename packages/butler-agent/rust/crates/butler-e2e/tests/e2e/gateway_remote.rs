@@ -345,12 +345,11 @@ fn lan_addresses() -> Vec<std::net::IpAddr> {
 #[tokio::test]
 async fn sec_09_fixed_port_lan_access_survives_restart() -> Result<(), HarnessError> {
     butler_e2e::gate!();
-    let port = butler_e2e::e2e::agent::free_port()?;
+    let mut setup = Setup::new("SEC-09-FIXED")?.data_folder_token();
+    let port = setup.reserve_port()?;
     let reserved = tokio::net::TcpListener::bind(("127.0.0.1", port)).await?;
     assert_ne!(port, 18765);
-    let setup = Setup::new("SEC-09-FIXED")?
-        .data_folder_token()
-        .env("BUTLER_APP_SERVER_PORT", port.to_string());
+    let setup = setup.env("BUTLER_APP_SERVER_PORT", port.to_string());
     std::fs::create_dir_all(setup.sandbox.data.join("gateways"))?;
     std::fs::write(
         setup.sandbox.data.join("gateways/app.json"),
@@ -388,7 +387,7 @@ async fn sec_09_fixed_port_lan_access_survives_restart() -> Result<(), HarnessEr
 }
 
 /// An occupied LAN address is reported without claiming it is reachable.
-/// The port comes from the harness's port-pair probe: the gateway also
+/// The port comes from the harness's port lease: the gateway also
 /// needs the next port on loopback for its content origin, which an
 /// OS-assigned ephemeral port does not guarantee (Windows refuses ports
 /// in its excluded ranges with WSAEACCES).
@@ -399,12 +398,12 @@ async fn sec_09_lan_bind_failure_reports_the_address() -> Result<(), HarnessErro
         eprintln!("SEC-09 bind failure: this machine has no LAN address");
         return Ok(());
     };
-    let port = butler_e2e::e2e::agent::free_port()?;
+    let mut setup = Setup::new("SEC-09-BIND-FAILURE")?.data_folder_token();
+    let port = setup.reserve_port()?;
     assert_ne!(port, 18765);
     let occupied = tokio::net::TcpListener::bind((ip, port)).await?;
     let address = occupied.local_addr()?;
-    let s = Setup::new("SEC-09-BIND-FAILURE")?
-        .data_folder_token()
+    let s = setup
         .env("BUTLER_APP_SERVER_PORT", address.port().to_string())
         .start()
         .await?;

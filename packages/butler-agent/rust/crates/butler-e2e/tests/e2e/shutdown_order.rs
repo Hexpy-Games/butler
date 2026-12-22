@@ -23,23 +23,14 @@ mod diagnostics;
 #[path = "shutdown_order/memory.rs"]
 mod memory;
 
-#[path = "shutdown_order/shared_locks.rs"]
-mod shared_locks;
-
 #[tokio::test]
 async fn gateway_port_pair_stays_reserved_between_processes() -> Result<(), HarnessError> {
     butler_e2e::gate!();
-    use butler_platform::instance::{InstanceLock, LockError};
     let mut s = Setup::new("PORT-PAIR-RESTART")?.start().await?;
     let port = s.agent.launch.port;
-    let name = format!("{port}.lock");
     let contended = || {
-        matches!(
-            InstanceLock::try_exclusive(
-                butler_platform::shared_locks::open("butler-e2e-port-pairs", &name).unwrap()
-            ),
-            Err(LockError::Busy)
-        )
+        std::net::TcpListener::bind(("127.0.0.1", port - 1))
+            .is_err_and(|error| error.kind() == std::io::ErrorKind::AddrInUse)
     };
     assert!(contended(), "running Agent lost its port-pair reservation");
     s.agent.terminate().await?;
@@ -51,13 +42,7 @@ async fn gateway_port_pair_stays_reserved_between_processes() -> Result<(), Harn
     assert!(contended(), "restart lost the port-pair reservation");
     assert_eq!(s.gw.get("/health").await?.status, 200);
     s.finish().await?;
-    assert!(
-        InstanceLock::try_exclusive(butler_platform::shared_locks::open(
-            "butler-e2e-port-pairs",
-            &name
-        )?)
-        .is_ok()
-    );
+    assert!(std::net::TcpListener::bind(("127.0.0.1", port - 1)).is_ok());
     Ok(())
 }
 

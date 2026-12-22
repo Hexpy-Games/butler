@@ -385,7 +385,8 @@ async fn rec_05_stale_instance_and_second_start() -> Result<(), HarnessError> {
     let mut s = Setup::new("REC-05")?.start().await?;
     // A second service on the same data dir is refused while one runs.
     let mut second = s.agent.launch.clone();
-    second.port = butler_e2e::e2e::agent::free_port()?;
+    let second_port_lease = butler_e2e::e2e::agent::reserve()?;
+    second.port = second_port_lease.port();
     let output = second
         .command()
         .stdin(std::process::Stdio::null())

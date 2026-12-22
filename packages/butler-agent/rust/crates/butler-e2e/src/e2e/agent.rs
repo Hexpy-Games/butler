@@ -18,8 +18,7 @@ mod app_supervisor;
 mod environment;
 mod ports;
 mod process;
-pub use ports::free_port;
-pub(crate) use ports::reserve;
+pub use ports::{PortLease, reserve};
 pub use process::read_all;
 
 /// Environment and layout needed to (re)start the agent.
@@ -34,7 +33,7 @@ pub struct Launch {
     pub tmp: PathBuf,
     pub logs: PathBuf,
     pub port: u16,
-    _port_reservation: std::sync::Arc<butler_platform::instance::InstanceLock>,
+    _port_reservation: std::sync::Arc<PortLease>,
     sandbox_success: std::sync::Arc<std::sync::atomic::AtomicBool>,
     /// The gateway token; empty until read from the data folder when the
     /// agent owns it (see [`Launch::use_data_folder_token`]).
@@ -76,7 +75,7 @@ impl Launch {
         )?;
         let tmp = sandbox.root.join("tmp");
         fs::create_dir_all(tmp.join("test-secrets"))?;
-        let (port, reservation) = ports::reserve()?;
+        let reservation = reserve()?;
         Ok(Self {
             service_args: Vec::new(),
             binary: sandbox.binary.clone(),
@@ -86,7 +85,7 @@ impl Launch {
             home: sandbox.home.clone(),
             tmp,
             logs: sandbox.logs.clone(),
-            port,
+            port: reservation.port(),
             _port_reservation: std::sync::Arc::new(reservation),
             sandbox_success: sandbox.success_flag(),
             token,

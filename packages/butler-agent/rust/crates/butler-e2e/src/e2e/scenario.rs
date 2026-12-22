@@ -10,10 +10,9 @@
 use std::time::Duration;
 
 use super::cassette::Cassette;
-use butler_platform::instance::InstanceLock;
 use serde_json::{Value, json};
 
-use super::agent::{Agent, Launch};
+use super::agent::{Agent, Launch, PortLease};
 use super::config::{Credential, LiveProvider, ModelChoice, flag};
 use super::fixtures;
 use super::gateway::{Gateway, Reply};
@@ -100,7 +99,7 @@ pub struct Setup {
     replay_only: bool,
     extends: Option<String>,
     record_budget: Option<(String, u32, u32)>,
-    clock_reservation: Option<InstanceLock>,
+    port_leases: Vec<PortLease>,
 }
 
 /// A running scenario. Field order is drop order: agent before sandbox.
@@ -113,7 +112,7 @@ pub struct Scenario {
     pub authority: Option<super::fake_chatgpt::FakeChatGptAuthority>,
     pub sandbox: Sandbox,
     wire: super::chatgpt_wire::Scope,
-    _clock_reservation: Option<InstanceLock>,
+    _port_leases: Vec<PortLease>,
 }
 
 impl Setup {
@@ -239,7 +238,7 @@ impl Setup {
             extends,
             record_budget,
             unset_env,
-            clock_reservation,
+            port_leases,
         } = self;
         let app_now = sources::fixture_app_now(&env);
         let mut launch = Launch::new(&sandbox)?;
@@ -322,7 +321,7 @@ impl Setup {
             model: choice,
             authority,
             sandbox,
-            _clock_reservation: clock_reservation,
+            _port_leases: port_leases,
         };
         if let Some((provider_name, Credential::ApiKey { env_var })) = &credential
             && scenario.model.provider() != "openai"

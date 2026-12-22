@@ -128,10 +128,11 @@ async fn setup_08_cancel_closes_the_listener_and_drops_the_state() -> Result<(),
 async fn setup_09_sign_in_completes_with_the_flows_pkce() -> Result<(), HarnessError> {
     butler_e2e::gate!();
     let token = FakeChatGptAuthority::start().await?;
-    let callback_port = butler_e2e::e2e::agent::free_port()?;
-    let s = Setup::new("SETUP-09")?
+    let mut setup = Setup::new("SETUP-09")?
         .fixture(Fixture::Empty)
-        .without_credential()
+        .without_credential();
+    let callback_port = setup.reserve_port()?;
+    let s = setup
         .env("BUTLER_CHATGPT_AUTH_ISSUER", &token.issuer)
         .env(
             "BUTLER_CHATGPT_API_BASE_URL",
