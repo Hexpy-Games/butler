@@ -1,7 +1,7 @@
-import { expect, test } from "bun:test";
 import { spawnSync } from "node:child_process";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
+import { isDeepStrictEqual } from "node:util";
 
 const root = process.cwd();
 
@@ -38,37 +38,35 @@ async function scanTrackedText(inspect: (file: string, text: string) => string[]
   return results.flat();
 }
 
-// test-category: security
-test("tracked files do not contain operator-specific hardcoded fixtures", async () => {
-  const operatorSlug = ["yeon", "woo"].join("");
-  const koreanOperatorName = ["연", "우"].join("");
-  const koreanSystemName = ["조", "연", "우"].join("");
-  const forbiddenValues = [
-    { label: "operator Unix home path", value: `/Users/${operatorSlug}` },
-    { label: "operator romanized name", value: ["Yeon", "woo"].join("") },
-    { label: "operator Korean name", value: koreanOperatorName },
-    { label: "operator public handle", value: `@${operatorSlug}_jo` },
-    { label: "operator public numeric id", value: ["861", "455", "9634"].join("") },
-    { label: "operator private LAN address", value: ["192", "168", "1", "34"].join(".") },
-    { label: "old local-model LAN placeholder", value: ["192", "168", "1", "8"].join(".") },
-    {
-      label: "operator hostname",
-      value: ["joyeon", "uui", ["Mac", "Book", "Pro"].join(""), "2"].join("-"),
-    },
-    { label: "operator computer name", value: koreanSystemName },
-    { label: "private dogfood cue", value: ["밈", "미"].join("") },
-    { label: "private dogfood entity", value: ["반", "디"].join("") },
-    { label: "private dogfood entity", value: ["은", "랑"].join("") },
-    { label: "private dogfood entity", value: ["에바", "네시아"].join("") },
-    { label: "private dogfood place", value: ["함경", "옥"].join("") },
-  ];
+const problems: string[] = [];
 
-  const findings = await scanTrackedText((file, text) => forbiddenValues
-    .filter((forbidden) => text.includes(forbidden.value))
-    .map((forbidden) => `${file}: ${forbidden.label}`));
+const operatorSlug = ["yeon", "woo"].join("");
+const koreanOperatorName = ["연", "우"].join("");
+const koreanSystemName = ["조", "연", "우"].join("");
+const forbiddenValues = [
+  { label: "operator Unix home path", value: `/Users/${operatorSlug}` },
+  { label: "operator romanized name", value: ["Yeon", "woo"].join("") },
+  { label: "operator Korean name", value: koreanOperatorName },
+  { label: "operator public handle", value: `@${operatorSlug}_jo` },
+  { label: "operator public numeric id", value: ["861", "455", "9634"].join("") },
+  { label: "operator private LAN address", value: ["192", "168", "1", "34"].join(".") },
+  { label: "old local-model LAN placeholder", value: ["192", "168", "1", "8"].join(".") },
+  {
+    label: "operator hostname",
+    value: ["joyeon", "uui", ["Mac", "Book", "Pro"].join(""), "2"].join("-"),
+  },
+  { label: "operator computer name", value: koreanSystemName },
+  { label: "private dogfood cue", value: ["밈", "미"].join("") },
+  { label: "private dogfood entity", value: ["반", "디"].join("") },
+  { label: "private dogfood entity", value: ["은", "랑"].join("") },
+  { label: "private dogfood entity", value: ["에바", "네시아"].join("") },
+  { label: "private dogfood place", value: ["함경", "옥"].join("") },
+];
 
-  expect(findings).toEqual([]);
-});
+const findings = await scanTrackedText((file, text) => forbiddenValues
+  .filter((forbidden) => text.includes(forbidden.value))
+  .map((forbidden) => `${file}: ${forbidden.label}`));
+problems.push(...findings);
 
 const privateLanAddress =
   /\b(?:10\.(?:25[0-5]|2[0-4][0-9]|1?[0-9]?[0-9])\.(?:25[0-5]|2[0-4][0-9]|1?[0-9]?[0-9])\.(?:25[0-5]|2[0-4][0-9]|1?[0-9]?[0-9])|172\.(?:1[6-9]|2[0-9]|3[0-1])\.(?:25[0-5]|2[0-4][0-9]|1?[0-9]?[0-9])\.(?:25[0-5]|2[0-4][0-9]|1?[0-9]?[0-9])|192\.168\.(?:25[0-5]|2[0-4][0-9]|1?[0-9]?[0-9])\.(?:25[0-5]|2[0-4][0-9]|1?[0-9]?[0-9]))\b/gu;
@@ -92,22 +90,20 @@ function findPrivateLanAddresses(file: string, text: string): string[] {
   return findings;
 }
 
-// test-category: pure-logic
-test("allow-private-ip marker is honored only on marked lines of test files", () => {
-  const ip = ["192", "168", "0", "20"].join(".");
-  const marked = `("${ip}", true), // ${ALLOW_PRIVATE_IP_MARKER} (LAN test)`;
-  expect(findPrivateLanAddresses("crate/src/policy/tests.rs", marked)).toEqual([]);
-  expect(findPrivateLanAddresses("tests/unit/lan.test.ts", marked)).toEqual([]);
-  expect(findPrivateLanAddresses("crate/src/policy/mod.rs", marked)).toEqual([
-    `crate/src/policy/mod.rs: ${ip}`,
-  ]);
-  expect(
-    findPrivateLanAddresses("crate/src/policy/tests.rs", `${marked}\nlet x = "${ip}";`),
-  ).toEqual([`crate/src/policy/tests.rs: ${ip}`]);
-});
+const ip = ["192", "168", "0", "20"].join(".");
+const marked = `("${ip}", true), // ${ALLOW_PRIVATE_IP_MARKER} (LAN test)`;
+const markerMessage = "allow-private-ip marker is honored only on marked lines of test files";
+if (!isDeepStrictEqual(findPrivateLanAddresses("crate/src/policy/tests.rs", marked), [])) problems.push(markerMessage);
+if (!isDeepStrictEqual(findPrivateLanAddresses("tests/unit/lan.test.ts", marked), [])) problems.push(markerMessage);
+if (!isDeepStrictEqual(findPrivateLanAddresses("crate/src/policy/mod.rs", marked), [
+  `crate/src/policy/mod.rs: ${ip}`,
+])) problems.push(markerMessage);
+if (!isDeepStrictEqual(
+  findPrivateLanAddresses("crate/src/policy/tests.rs", `${marked}\nlet x = "${ip}";`),
+  [`crate/src/policy/tests.rs: ${ip}`],
+)) problems.push(markerMessage);
 
-// test-category: security
-test("tracked files do not contain private LAN IP address literals", async () => {
-  const findings = await scanTrackedText(findPrivateLanAddresses);
-  expect(findings).toEqual([]);
-});
+problems.push(...await scanTrackedText(findPrivateLanAddresses));
+
+for (const problem of problems) console.error(`repo-privacy-hygiene-lint: ${problem}`);
+if (problems.length > 0) process.exit(1);

@@ -5,7 +5,6 @@
   "scripts": {
     "start": "expo start",
     "typecheck": "tsc --noEmit",
-    "test": "bun test src",
     "build:testflight": "bunx eas-cli@27.11.0 build --platform ios --profile production --auto-submit",
     "build:apk": "bunx eas-cli@27.11.0 build --platform android --profile preview",
     "build:aab": "bunx eas-cli@27.11.0 build --platform android --profile production"
