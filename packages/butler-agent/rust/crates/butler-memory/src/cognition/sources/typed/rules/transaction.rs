@@ -1,9 +1,9 @@
 //! A single lease-serialized pending intent, with per-operation durable receipts.
 use super::inventory::{Entry, read_json, write_json};
+use super::pending::Pending;
 use super::*;
 use std::{fs, path::Path};
 mod commit;
-use commit::complete;
 
 #[derive(Clone, Debug, Deserialize, Serialize)]
 pub(super) enum Request {
@@ -36,6 +36,13 @@ struct Receipt {
     result: RememberedRuleReceipt,
 }
 
+#[derive(Deserialize, Serialize)]
+struct Archive {
+    binding: Option<ExplicitRuleBinding>,
+    revision: String,
+    text: String,
+}
+
 #[derive(Clone, Copy)]
 enum Selection {
     NewestAccepted,
@@ -49,8 +56,12 @@ pub(super) fn run(
     request: Option<Request>,
 ) -> CognitionResult<Option<RememberedRuleReceipt>> {
     let root = owner.root();
-    if let Some(pending) = read_json::<Intent>(&root.join("pending.json"))? {
-        complete(owner, &pending)?;
+    match pending::read(&root)? {
+        Pending::Absent => {}
+        Pending::Change(intent) => {
+            commit::complete(owner, &intent)?;
+        }
+        Pending::Damaged(bytes) => commit::recover_damaged(owner, &root, &bytes)?,
     }
     let Some(request) = request else {
         return Ok(None);
@@ -87,16 +98,7 @@ pub(super) fn run(
         return Ok(Some(result));
     }
     let intent = prepare(owner, request, inventory, entry, Selection::Committed)?;
-    ensure_data_authority(
-        &owner.data_root,
-        &[&root.join("operations"), &root.join("pending.json")],
-    )?;
-    butler_platform::secure_fs::create_private_dir_all(&root.join("operations"))
-        .map_err(failure_source)?;
-    butler_platform::secure_fs::sync_path(&root).map_err(failure_source)?;
-    write_json(&root.join("pending.json"), &intent)?;
-    owner.checkpoint("intent", operation_id(&intent.request))?;
-    complete(owner, &intent).map(Some)
+    commit::persist(owner, &root, &intent).map(Some)
 }
 
 fn operation_id(request: &Request) -> &str {
@@ -127,25 +129,8 @@ fn prepare(
         .as_ref()
         .map(|r| r.record_id.clone())
         .unwrap_or_else(|| sha256(format!("explicit-rule:{}", operation_id(&request)).as_bytes()));
-    let previous = read_binding(&owner.environment.memory_root(&owner.data_root), &id)?;
-    let previous_text = entry
-        .as_ref()
-        .map(|_| {
-            fs::read_to_string(root.join(format!("{id}.md")))
-                .or_else(|error| {
-                    if matches!(selection, Selection::NewestAccepted)
-                        && error.kind() == std::io::ErrorKind::NotFound
-                    {
-                        super::journal::pending_text(&root, &id)
-                            .map_err(std::io::Error::other)?
-                            .ok_or(error)
-                    } else {
-                        Err(error)
-                    }
-                })
-                .map_err(failure_source)
-        })
-        .transpose()?;
+    let (previous, previous_text) =
+        previous_state(owner, &root, &request, &id, entry.as_ref(), selection)?;
     let binding = binding(
         owner,
         &request,
@@ -191,6 +176,67 @@ fn prepare(
         previous_text,
         inventory,
     })
+}
+
+fn previous_state(
+    owner: &RememberedRuleOwner,
+    root: &Path,
+    request: &Request,
+    id: &str,
+    entry: Option<&Entry>,
+    selection: Selection,
+) -> CognitionResult<(Option<ExplicitRuleBinding>, Option<String>)> {
+    let previous = read_binding(&owner.environment.memory_root(&owner.data_root), id)?;
+    if entry.is_none() {
+        return Ok((
+            previous.filter(|binding| binding.operation_id != operation_id(request)),
+            None,
+        ));
+    }
+    let revision = match previous.as_ref() {
+        Some(binding) if binding.operation_id == operation_id(request) => binding
+            .operations
+            .iter()
+            .rev()
+            .nth(1)
+            .map(|prior| prior.revision.as_str())
+            .or_else(|| expected_revision(request)),
+        Some(binding) => Some(binding.revision.as_str()),
+        None => expected_revision(request),
+    };
+    // The archive precedes changes to the rule's text and binding.
+    if let Some(revision) = revision
+        && let Some(archive) = read_json::<Archive>(
+            &root
+                .join("archive")
+                .join(id)
+                .join(format!("{revision}.json")),
+        )?
+    {
+        return Ok((archive.binding, Some(archive.text)));
+    }
+    let text = match fs::read_to_string(root.join(format!("{id}.md"))) {
+        Ok(text) => text,
+        Err(error)
+            if matches!(selection, Selection::NewestAccepted)
+                && error.kind() == std::io::ErrorKind::NotFound =>
+        {
+            super::journal::pending_text(root, id)
+                .map_err(std::io::Error::other)
+                .and_then(|text| text.ok_or(error))
+                .map_err(failure_source)?
+        }
+        Err(error) => return Err(failure_source(error)),
+    };
+    Ok((previous, Some(text)))
+}
+
+fn expected_revision(request: &Request) -> Option<&str> {
+    match request {
+        Request::Remember { target, .. } => target.as_ref(),
+        Request::Forget { target, .. } => Some(target),
+    }
+    .map(|target| target.expected_revision.as_str())
 }
 
 fn binding(
@@ -363,14 +409,18 @@ fn select(
 }
 
 fn accepted_entry(root: &Path, handle: &str) -> CognitionResult<Option<(Entry, Option<Message>)>> {
-    let pending = read_json::<Intent>(&root.join("pending.json"))?
-        .filter(|pending| pending.entry.handle == handle);
-    if pending
-        .as_ref()
-        .is_some_and(|pending| pending.entry.state != "active")
-    {
-        return Err(failure("rule_forgotten"));
-    }
+    let pending = match pending::read(root) {
+        Ok(Pending::Change(intent)) if intent.entry.handle == handle => {
+            if intent.entry.state != "active" {
+                return Err(failure("rule_forgotten"));
+            }
+            Some(*intent)
+        }
+        Ok(Pending::Damaged(_)) | Err(_) if super::inventory::deletion_started(root, handle)? => {
+            return Err(failure("rule_forgotten"));
+        }
+        _ => None,
+    };
     if let Some(row) = super::journal::latest_capture(root, handle)? {
         let author = row
             .submitted

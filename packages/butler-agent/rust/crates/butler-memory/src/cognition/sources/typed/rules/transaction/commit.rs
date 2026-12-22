@@ -1,6 +1,86 @@
 //! Recoverable rule commit, archive and typed source exclusion.
 use super::*;
 
+pub(super) fn persist(
+    owner: &RememberedRuleOwner,
+    root: &Path,
+    intent: &Intent,
+) -> CognitionResult<RememberedRuleReceipt> {
+    ensure_data_authority(
+        &owner.data_root,
+        &[&root.join("operations"), &root.join("pending.json")],
+    )?;
+    butler_platform::secure_fs::create_private_dir_all(&root.join("operations"))
+        .map_err(failure_source)?;
+    butler_platform::secure_fs::sync_path(root).map_err(failure_source)?;
+    write_json(&root.join("pending.json"), intent)?;
+    owner.checkpoint("intent", operation_id(&intent.request))?;
+    complete(owner, intent)
+}
+
+pub(super) fn recover_damaged(
+    owner: &RememberedRuleOwner,
+    root: &Path,
+    bytes: &[u8],
+) -> CognitionResult<()> {
+    let directory = root.join("damaged");
+    let path = directory.join(format!("pending-{}.json", sha256(bytes)));
+    ensure_data_authority(&owner.data_root, &[&path, &root.join("pending.json")])?;
+    butler_platform::secure_fs::create_private_dir_all(&directory).map_err(failure_source)?;
+    // Keep a durable copy before replacing or removing pending.json.
+    super::super::super::write::write_atomic(&path, bytes)?;
+    butler_platform::secure_fs::sync_path(root).map_err(failure_source)?;
+    butler_core::diagnostic!("[memory] damaged rule intent copied to {}", path.display());
+
+    let mut inventory = Inventory::read(root)?;
+    let mut deletions = Vec::new();
+    for row in inventory.scopes.values().flat_map(|rows| rows.values()) {
+        if super::super::inventory::deletion_started(root, &row.handle)? {
+            deletions.push(row.clone());
+        }
+    }
+    if deletions.is_empty() {
+        fs::remove_file(root.join("pending.json")).map_err(failure_source)?;
+        return butler_platform::secure_fs::sync_path(root).map_err(failure_source);
+    }
+    for row in deletions {
+        let request = recovered_forget(owner, &row)?;
+        let intent = prepare(owner, request, inventory, Some(row), Selection::Committed)?;
+        persist(owner, root, &intent)?;
+        inventory = intent.inventory;
+    }
+    Ok(())
+}
+
+fn recovered_forget(owner: &RememberedRuleOwner, row: &Entry) -> CognitionResult<Request> {
+    let binding = read_binding(
+        &owner.environment.memory_root(&owner.data_root),
+        &row.record_id,
+    )?;
+    let (operation_id, conversation_session_id, conversation_message_id) = binding
+        .filter(|binding| binding.state == "forgotten")
+        .map_or_else(
+            || (format!("recovered:{}", row.revision), None, None),
+            |binding| {
+                (
+                    binding.operation_id,
+                    binding.conversation_session_id,
+                    binding.conversation_message_id,
+                )
+            },
+        );
+    Ok(Request::Forget {
+        target: RememberedRuleTarget {
+            handle: row.handle.clone(),
+            expected_revision: row.revision.clone(),
+            project_id: row.project_id.clone(),
+        },
+        operation_id,
+        conversation_session_id,
+        conversation_message_id,
+    })
+}
+
 pub(super) fn complete(
     owner: &RememberedRuleOwner,
     intent: &Intent,
@@ -83,9 +163,11 @@ fn archive(root: &std::path::Path, intent: &Intent) -> CognitionResult<()> {
         .unwrap_or_else(|| sha256(text.as_bytes()));
     write_json(
         &path.join(format!("{revision}.json")),
-        &serde_json::json!({
-            "text":text, "binding":intent.previous, "revision":revision,
-        }),
+        &Archive {
+            binding: intent.previous.clone(),
+            revision,
+            text: text.clone(),
+        },
     )
 }
 
@@ -201,10 +283,5 @@ fn prior_revision(intent: &Intent) -> Option<&str> {
         .previous
         .as_ref()
         .map(|binding| binding.revision.as_str())
-        .or_else(|| match &intent.request {
-            Request::Remember { target, .. } => target
-                .as_ref()
-                .map(|target| target.expected_revision.as_str()),
-            Request::Forget { target, .. } => Some(target.expected_revision.as_str()),
-        })
+        .or_else(|| expected_revision(&intent.request))
 }
