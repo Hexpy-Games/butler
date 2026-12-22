@@ -2,7 +2,7 @@
 
 This is an offline experiment, not an enabled product analyzer. Run commands
 with fresh `HOME` and `BUTLER_DATA`, preserving Cargo/Rustup cache paths.
-Private inputs/outputs belong outside the repo; never modify the owner snapshot.
+Private inputs/outputs belong outside the repo; never modify the source snapshot.
 Use the noembed research's frozen seed-20261003 split (120 dev / 124 held out).
 Python requires `regex==2026.9.29` and `tiktoken==0.14.0`.
 

@@ -1,5 +1,5 @@
 //! butler-shell-shots: renders the shell headlessly through gpui's wgpu renderer (the same
-//! shaders as the window) at the owner's scale (1x), connected to an in-memory fixture and
+//! shaders as the window) at 1x scale, connected to an in-memory fixture and
 //! disconnected, in light and dark, and writes one PNG per state. The W5 smoke drives it:
 //!
 //!   cargo run --release -p butler-shell --features shots --bin butler-shell-shots -- <dir>

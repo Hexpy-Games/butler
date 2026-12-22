@@ -1,5 +1,5 @@
 //! Per-scenario sandbox: installation root, data dir `D`, workspace `W`, and a
-//! private `HOME` so the owner's `~/.butler` and `~/.codex` are
+//! private `HOME` so the user's `~/.butler` and `~/.codex` are
 //! never read or written.
 
 use butler_platform::secure_fs::Canonical as _;

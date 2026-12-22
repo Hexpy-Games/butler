@@ -10,7 +10,7 @@ use std::sync::OnceLock;
 #[cfg(windows)]
 #[allow(
     unsafe_code,
-    reason = "PROC_THREAD_ATTRIBUTE_DESKTOP_APP_POLICY and JOB_LIST have no safe API (AGENTS.md, 2026-12-15)"
+    reason = "PROC_THREAD_ATTRIBUTE_DESKTOP_APP_POLICY and JOB_LIST have no safe API (AGENTS.md, Unsafe code)"
 )]
 mod launch;
 

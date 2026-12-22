@@ -341,7 +341,7 @@ fn lan_addresses() -> Vec<std::net::IpAddr> {
 }
 
 /// Fixed configured port, including saved exposure at initial admission and
-/// after restart. Never bind the owner's production port.
+/// after restart. Never bind the default production port.
 #[tokio::test]
 async fn sec_09_fixed_port_lan_access_survives_restart() -> Result<(), HarnessError> {
     butler_e2e::gate!();

@@ -1,4 +1,4 @@
-//! Activity statistics from the real HTTP route, including a warm owner-scale read.
+//! Activity statistics from the real HTTP route, including a warm large-history read.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,

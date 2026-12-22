@@ -210,7 +210,7 @@ fn verify(
     before: &Snapshot,
     sandbox: &str,
 ) -> Result<(), HarnessError> {
-    // Assertion diagnostics must not dump the owner's file names.
+    // Assertion diagnostics must not dump the user's file names.
     assert!(
         output["exit_code"] == 0,
         "command must succeed: error={}, stderr={}",

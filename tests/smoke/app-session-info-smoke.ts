@@ -9,7 +9,7 @@ import { verifyPaneToggleFill } from "../support/pane-toggle-fill.ts";
 import { verifySessionInfoBrowser } from "../support/session-info-browser.ts";
 import { verifyRailBesidePane } from "../support/session-pane-rail.ts";
 import { verifySessionViewFailure } from "../support/session-view-failure.ts";
-// Stub/replay UI smoke through the real native App, isolated from the owner's data.
+// Stub/replay UI smoke through the real native App, isolated from the user's data.
 import { sessionInfoStub, verifyNativePendingAsks, labelSessionInfoModel } from "../support/session-info-pending-asks.ts";
 import { strict as assert } from "node:assert";
 import { mkdirSync } from "node:fs";

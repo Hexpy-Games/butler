@@ -1,4 +1,4 @@
-//! Pure task-definition checks, including on the owner's Windows build host.
+//! Pure task-definition checks, safe on any Windows build host.
 #![allow(clippy::unwrap_used, clippy::expect_used, reason = "test assertions")]
 use base64::{Engine, engine::general_purpose::STANDARD};
 use butler_platform::service_registration::{Definition, test_support};

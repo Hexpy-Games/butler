@@ -1,4 +1,4 @@
-//! Authentic Luna replay of the owner's normal conversation; no live network.
+//! Authentic Luna replay of a normal conversation; no live network.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,

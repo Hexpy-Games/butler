@@ -42,7 +42,7 @@ def rust_jobs(outputs, event):
 def windows_preview_jobs(outputs, event):
     """Smoke runs wherever its Windows inputs changed; installers are release-only.
 
-    The owner-PC native stub runs on main/release, dispatch and ci:windows-native
+    The self-hosted native stub runs on main/release, dispatch and ci:windows-native
     PRs; other PRs build the hosted shards' harness on a GitHub-hosted runner.
     """
     windows = outputs['windows'] == 'true'

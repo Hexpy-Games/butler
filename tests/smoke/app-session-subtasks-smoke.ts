@@ -1,4 +1,4 @@
-// Stub/replay UI smoke through the real native App, isolated from the owner's data:
+// Stub/replay UI smoke through the real native App, isolated from the user's data:
 // unfinished subtasks in 세션 정보 and nested in the sidebar tree, resume, the
 // observer, the attention dot, finished subtasks leaving, and the inset hover fill.
 // BUTLER_SMOKE_BASELINE=1 (a main build) captures only the screens both builds share.
