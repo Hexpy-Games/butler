@@ -17,6 +17,8 @@ mod crash;
 mod crash_lock;
 #[path = "memory_rules/cursor.rs"]
 mod cursor;
+#[path = "memory_rules/damaged.rs"]
+mod damaged;
 #[path = "memory_rules/drain_wakeup.rs"]
 mod drain_wakeup;
 #[path = "memory_rules/duration.rs"]

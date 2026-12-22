@@ -1,4 +1,5 @@
 //! Small scoped rule inventory. Legacy listing is read-only and preserves text.
+use super::pending::Pending;
 use super::*;
 use serde::{Deserialize, Serialize};
 use std::{collections::BTreeMap, fs, path::Path};
@@ -164,7 +165,7 @@ fn list_rules(
     project: Option<Option<&str>>,
     session: Option<&str>,
 ) -> CognitionResult<Vec<RememberedRule>> {
-    let pending: Option<super::transaction::Intent> = read_json(&rules_root.join("pending.json"))?;
+    let (pending, damaged) = pending_for_list(rules_root);
     let inventory = Inventory::read(rules_root)?;
     let mut result = Vec::new();
     for (binding, rows) in &inventory.scopes {
@@ -199,9 +200,23 @@ fn list_rules(
             });
         }
     }
-    pending_snapshot(pending, &mut result)?;
-    let pending: Option<super::transaction::Intent> = read_json(&rules_root.join("pending.json"))?;
-    pending_snapshot(pending, &mut result)?;
+    let (latest, latest_damaged) = pending_for_list(rules_root);
+    if damaged || latest_damaged {
+        result = result
+            .into_iter()
+            .filter_map(|row| match deletion_started(rules_root, &row.handle) {
+                Ok(true) => None,
+                Ok(false) => Some(Ok(row)),
+                Err(error) => Some(Err(error)),
+            })
+            .collect::<CognitionResult<_>>()?;
+    }
+    if let Some(intent) = pending {
+        pending_snapshot(*intent, &mut result);
+    }
+    if let Some(intent) = latest {
+        pending_snapshot(*intent, &mut result);
+    }
     let mut result = super::journal::overlay(rules_root, result)?;
     result.retain(|row| {
         project.is_none_or(|p| row.project_id.is_none() || row.project_id.as_deref() == p)
@@ -213,21 +228,28 @@ fn list_rules(
     Ok(result)
 }
 
+fn pending_for_list(root: &Path) -> (Option<Box<super::transaction::Intent>>, bool) {
+    match pending::read(root) {
+        Ok(Pending::Absent) => (None, false),
+        Ok(Pending::Change(intent)) => (Some(intent), false),
+        Ok(Pending::Damaged(_)) | Err(_) => {
+            work::arm(root);
+            (None, true)
+        }
+    }
+}
+
+pub(super) fn deletion_started(root: &Path, handle: &str) -> CognitionResult<bool> {
+    let reserved: Option<Entry> = read_json(&root.join("handles").join(format!("{handle}.json")))?;
+    Ok(reserved.is_some_and(|row| row.state != "active"))
+}
+
 /// A durable intent owns complete text through the receipt/manifest handoff.
 /// A completed capture no longer overlays it, but must not hide its active row.
-fn pending_snapshot(
-    pending: Option<super::transaction::Intent>,
-    rows: &mut Vec<RememberedRule>,
-) -> CognitionResult<()> {
-    let Some(pending) = pending else {
-        return Ok(());
-    };
+fn pending_snapshot(pending: super::transaction::Intent, rows: &mut Vec<RememberedRule>) {
     let entry = pending.entry;
     rows.retain(|row| row.handle != entry.handle);
     if entry.state == "active" {
-        if sha256(pending.text.as_bytes()) != entry.content_hash {
-            return Err(failure("rule_pending_content_mismatch"));
-        }
         rows.push(RememberedRule {
             handle: entry.handle,
             text: pending.text,
@@ -238,7 +260,6 @@ fn pending_snapshot(
             scope_session_id: entry.scope_session_id,
         });
     }
-    Ok(())
 }
 
 pub(super) fn read_json<T: serde::de::DeserializeOwned>(path: &Path) -> CognitionResult<Option<T>> {

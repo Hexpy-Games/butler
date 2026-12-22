@@ -4,6 +4,7 @@ mod capture_fixture;
 mod inventory;
 mod journal;
 mod lifetime;
+mod pending;
 pub use journal::fence_instruction_project;
 mod transaction;
 mod work;
@@ -389,16 +390,19 @@ pub(super) fn rule_pending(
     memory_root: &std::path::Path,
     record_id: &str,
 ) -> CognitionResult<bool> {
-    let pending: Option<transaction::Intent> = inventory::read_json(
-        &crate::cognition::explicit_memory_rules_root(memory_root).join("pending.json"),
-    )?;
+    let root = crate::cognition::explicit_memory_rules_root(memory_root);
+    let changing = match pending::read(&root) {
+        Ok(pending::Pending::Change(change)) => change.entry.record_id == record_id,
+        Ok(pending::Pending::Damaged(_)) | Err(_) => return Ok(true),
+        Ok(pending::Pending::Absent) => false,
+    };
     let captured_change = match captured_revision(memory_root, record_id)? {
         Some(revision) => {
             read_binding(memory_root, record_id)?.is_none_or(|binding| binding.revision != revision)
         }
         None => false,
     };
-    Ok(pending.is_some_and(|pending| pending.entry.record_id == record_id) || captured_change)
+    Ok(changing || captured_change)
 }
 
 pub(super) fn captured_revision(

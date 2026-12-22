@@ -6,7 +6,7 @@ use butler_e2e::e2e::{
     scenario::{Fixture, Setup},
 };
 use serde_json::{Value, json};
-use std::{fs, time::Duration};
+use std::fs;
 
 const CORRECT: &str = "Correct my saved bike lock code to 6501, then correct it again to 6502.";
 const FORGET: &str = "Correct my saved bike lock code to 6503, then forget the same rule.";
@@ -39,12 +39,7 @@ async fn sequence(name: &str, hold_lease: bool) -> Result<(), HarnessError> {
         .add_placeholder("TARGET", saved["rule"].as_str().unwrap());
 
     let lease = if hold_lease {
-        let lock = rusqlite::Connection::open(
-            data.join("cognition/consolidation/locks/consolidation.lock.coord.sqlite"),
-        )?;
-        lock.busy_timeout(Duration::from_secs(5))?;
-        lock.execute_batch("BEGIN EXCLUSIVE")?;
-        Some(lock)
+        Some(support::hold_consolidation_lease(data)?)
     } else {
         None
     };
