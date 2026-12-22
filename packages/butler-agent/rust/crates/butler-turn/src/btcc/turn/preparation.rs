@@ -1,5 +1,6 @@
 //! Native BTCC Turn preparation in the source orchestration order.
 
+mod chat_fallback;
 mod context;
 mod inherited_access;
 mod model;
@@ -113,6 +114,8 @@ type ParentAccessResolver = Arc<
         + Send
         + Sync,
 >;
+type ChatFallbackResolver =
+    Arc<dyn Fn() -> PortFuture<'static, crate::btcc::ModelFallback> + Send + Sync>;
 
 /// Prepares turns: replays stored admissions or admits new ones with context and model.
 pub struct DefaultTurnPreparation {
@@ -123,6 +126,7 @@ pub struct DefaultTurnPreparation {
     context: Arc<dyn AdmissionContextPort>,
     models: Arc<dyn AdmissionModelCatalogPort>,
     parent_access: Option<ParentAccessResolver>,
+    chat_fallback: Option<ChatFallbackResolver>,
 }
 
 impl DefaultTurnPreparation {
@@ -143,12 +147,19 @@ impl DefaultTurnPreparation {
             context,
             models,
             parent_access: None,
+            chat_fallback: None,
         }
     }
 
     /// Resolve App parent controls on demand when admitting a new child turn.
     pub fn with_parent_access(mut self, resolver: ParentAccessResolver) -> Self {
         self.parent_access = Some(resolver);
+        self
+    }
+
+    /// Resolve the chat's current backup models when admitting a new child turn.
+    pub fn with_chat_fallback(mut self, resolver: ChatFallbackResolver) -> Self {
+        self.chat_fallback = Some(resolver);
         self
     }
 
@@ -211,6 +222,7 @@ impl DefaultTurnPreparation {
             controls.as_ref(),
         )
         .await?;
+        let binding = self.followed_fallback(binding, subsession.is_some()).await;
         let refs = model::requested_refs(&binding, controls.as_ref())?;
         let catalog = self.models.snapshot(model::catalog_refs(&refs)).await?;
         let selection = model::admit(&binding, controls.as_ref(), &catalog)?;
