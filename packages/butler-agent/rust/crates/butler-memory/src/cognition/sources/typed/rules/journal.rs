@@ -9,13 +9,13 @@ use transaction::Request;
 use work::Drain;
 static SERIAL: parking_lot::Mutex<()> = parking_lot::Mutex::new(());
 #[derive(Serialize, Deserialize)]
-struct Captured {
+pub(super) struct Captured {
     request: Request,
-    entry: Entry,
+    pub(super) entry: Entry,
     text: String,
     fence: String,
     order: i64,
-    submitted: ExplicitMemoryUpdateInput,
+    pub(super) submitted: ExplicitMemoryUpdateInput,
     #[serde(default)]
     discarded_reason: Option<String>,
 }
@@ -90,10 +90,10 @@ fn captures(root: &Path) -> CognitionResult<Vec<(PathBuf, Captured)>> {
 fn current(root: &Path, row: &Captured) -> CognitionResult<bool> {
     Ok(row.fence == fence(root, row.entry.project_id.as_deref())?)
 }
-pub(super) fn pending_entry(root: &Path, handle: &str) -> CognitionResult<Option<Entry>> {
-    for (_, row) in captures(root)? {
+pub(super) fn latest_capture(root: &Path, handle: &str) -> CognitionResult<Option<Captured>> {
+    for (_, row) in captures(root)?.into_iter().rev() {
         if row.entry.handle == handle && current(root, &row)? {
-            return Ok(Some(row.entry));
+            return Ok(Some(row));
         }
     }
     Ok(None)
@@ -253,10 +253,17 @@ pub(super) fn drain_locked(owner: &RememberedRuleOwner) -> CognitionResult<usize
     let captures = captures(&root)?;
     let count = captures.len();
     for (path, mut row) in captures {
-        if current(&root, &row)? {
-            transaction::run(owner, Some(row.request.clone()))?;
+        let discarded_reason = if current(&root, &row)? {
+            match transaction::run(owner, Some(row.request.clone())) {
+                Ok(_) => None,
+                Err(error) if error.message() == "rule_forgotten" => Some("rule_forgotten"),
+                Err(error) => return Err(error),
+            }
         } else {
-            row.discarded_reason = Some("project_reset".into());
+            Some("project_reset")
+        };
+        if let Some(reason) = discarded_reason {
+            row.discarded_reason = Some(reason.into());
             write_json(&path, &row)?;
         }
         let _serial = SERIAL.lock();
@@ -329,21 +336,6 @@ pub(super) fn pending_text(root: &Path, id: &str) -> CognitionResult<Option<Stri
     Ok(None)
 }
 
-pub(super) fn pending_revision(
-    root: &Path,
-    target: &RememberedRuleTarget,
-) -> CognitionResult<Option<Entry>> {
-    for (_, row) in captures(root)? {
-        if row.entry.handle == target.handle
-            && row.entry.revision == target.expected_revision
-            && current(root, &row)?
-        {
-            return Ok(Some(row.entry));
-        }
-    }
-    Ok(None)
-}
-
 fn capture_input(
     owner: &RememberedRuleOwner,
     input: ExplicitMemoryUpdateInput,
@@ -388,7 +380,11 @@ fn capture_input(
         return Err(failure("instruction_duration_invalid"));
     }
     let request = prepare_request(&root, input, target, session)?;
-    let intent = transaction::prepare(owner, request.clone())?;
+    let intent = transaction::prepare_capture(owner, request.clone())?;
+    let now = chrono::Utc::now().timestamp_nanos_opt().unwrap_or_default();
+    let order = captures(&root)?
+        .last()
+        .map_or(now, |(_, row)| now.max(row.order + 1));
     let row = Captured {
         discarded_reason: None,
         submitted,
@@ -396,7 +392,7 @@ fn capture_input(
         fence: fence(&root, intent.entry.project_id.as_deref())?,
         entry: intent.entry,
         text: intent.text,
-        order: chrono::Utc::now().timestamp_nanos_opt().unwrap_or_default(),
+        order,
     };
     butler_platform::secure_fs::create_private_dir_all(&root.join("captures"))
         .map_err(failure_source)?;
