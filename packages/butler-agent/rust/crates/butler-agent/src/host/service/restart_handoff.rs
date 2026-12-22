@@ -161,9 +161,9 @@ struct HandoffProcessLiveness {
 }
 impl ProcessLiveness for HandoffProcessLiveness {
     fn is_alive(&self, owner: &RuntimeOwnerIdentity) -> bool {
+        // No service owned DATA when this helper checked, so prior local owners
+        // no longer run turns. A remote owner is not proven ended.
         owner.host_id != self.host_id
-            || SystemIdentity.process_status(u64::from(owner.process_id))
-                != butler_memory::coordination::CognitionProcessStatus::DefinitelyDead
     }
 }
 
