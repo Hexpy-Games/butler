@@ -242,10 +242,10 @@ CI SDKs use `ghcr.io/hexpy-games/butler-ci/native-deps:<target>-<recipe-hash>`.
 Cargo build trees use `ghcr.io/hexpy-games/butler-ci/cargo-target:<platform>-<compatibility-key>`;
 immutable generation tags append `--<run-id>-<attempt>`. Existing build jobs
 publish on main/release pushes after building; two Cargo generations per key
-survive. SDK keys are write once. Readers use `oras` 1.2.3 anonymously and verify
+survive. SDK keys use namespace 2. CI trusts an SDK only when its digest matches
+the key's entry in `static-ort-published.json`. Readers use `oras` 1.2.3 anonymously and verify
 OCI SHA-256, sizes and the inner SDK/Cargo digests before adopting any output.
-Missing public keys fall back to a build (CI static SDK consumers still require
-publication). These packages are build inputs, outside the product Releases feed.
+These packages are build inputs, outside the product Releases feed.
 
 After the first publish, an organization package administrator must open each
 package's **Package settings → Danger Zone → Change visibility → Public**:
@@ -259,4 +259,10 @@ publish/prune with `GITHUB_TOKEN` and `packages: write`; no PAT or added secret
 is needed. Public visibility requires this one-time settings action because
 GitHub's documented REST package API does not expose a visibility update.
 
-Dispatch `native-deps.yml` on main and verify all four public targets first.
+Merge a recipe, toolchain or lock change first so `native-deps.yml` can publish
+the SDKs on main. Static ORT preparation fails closed on every non-Windows
+GitHub Actions run that consumes the SDK until a follow-up commit pins the
+digests. Use the `Published verified … run=` lines from the latest successful
+`native-deps.yml` run on main because a re-run can republish the tag. Never pin
+a digest from an `Already published` line. Self-hosted Windows runners build
+the SDK from source and cache it locally. No SDKs are published for these runners.

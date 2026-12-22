@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "note": "Digests of native SDKs published by a native-deps.yml push run on main. Add a key only from that run's 'Published verified ... run=<id>' line.",
+  "sdks": {
+    "linux-arm64-c361c9df58bfea82acecc8e88e8dfce2b1ad82ff68788f17d74b2784c8e4b69d": {"digest": "sha256:2b5feb9beb8dcef46887f0458408e422c06c8a852cfea71b1ed0e425fbe02593", "run_id": 51095261059},
+    "linux-x64-7373fccffd49d0116c65e0c0608e96ebe3a3002a7a2290ddf8d8192342c8fd65": {"digest": "sha256:e84b693429c9a8d5296df3715fd03f42f3195a88b841a5ffbfe4729721cec0e0", "run_id": 51095261059},
+    "macos-arm64-c08f4fb53d3ee344f2a42abe5ff7ee55a85932ae5b83d2d7fe09f0690c6d45bf": {"digest": "sha256:dc8b80734e74c179890a84e259e2b8a6253ad2867543109c1979c297b879506f", "run_id": 51095261059},
+    "windows-x64-777e37e912f7a5ef9538d180fa48c4a50a913019f4898ad5817f4de5a5aaaf91": {"digest": "sha256:9bb084aef64b1868ddd0c9f7fe7c4fffe87b52d0c1da88cb215ed0404c4c1d17", "run_id": 51095261059}
+  }
+}
