@@ -61,7 +61,7 @@ pulldown-cmark = { version = "0.13.0", default-features = false }
 age.workspace = true
 anyhow = "1"
 butler-shell-client = { path = "../butler-shell-client" }
-butler-memory = { path = "../butler-memory" }
+butler-memory = { path = "../butler-memory", default-features = false, features = ["prebuilt-ort", "e2e-fixtures"] }
 tz-rs.workspace = true
 
 # One E2E test binary per domain: a scenario edit rebuilds one binary and

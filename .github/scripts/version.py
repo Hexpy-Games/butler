@@ -11,7 +11,7 @@ ROOT = Path(__file__).resolve().parents[2]
 ELECTRON = 'packages/butler-app/client/electron'
 RUST = 'packages/butler-agent/rust'
 MANIFESTS = ['package.json', f'{ELECTRON}/package.json', 'packages/butler-progress-projection/package.json',
-             f'{RUST}/crates/butler-agent-cli/Cargo.toml', f'{RUST}/crates/butler-agent/Cargo.toml']
+             f'{RUST}/crates/butler-agent-cli/Cargo.toml']
 # bun.lock records these workspaces' versions; `bun install` leaves them as they are.
 LOCKED = re.compile(r'("packages/(?:butler-app/client/electron|butler-progress-projection)": \{\n\s+"name": "[^"]+",\n\s+"version": ")([^"]+)')
 PATTERN = {'.json': r'^  "version": "([^"]+)"', '.toml': r'^version = "([^"]+)"'}
