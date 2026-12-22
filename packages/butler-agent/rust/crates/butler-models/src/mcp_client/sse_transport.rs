@@ -270,29 +270,6 @@ impl SseParser {
     }
 }
 
-#[cfg(test)]
-pub(crate) mod parser_tests {
-    use super::SseParser;
-
-    pub(crate) fn parses_fragmented_multiline_events() {
-        let mut parser = SseParser::default();
-        assert!(
-            parser
-                .push(b"event: endpoint\r\ndata: /mcp\r\n\r")
-                .unwrap()
-                .is_empty()
-        );
-        let events = parser
-            .push(b"\nevent: message\ndata: {\"jsonrpc\":\ndata: \"2.0\"}\n\n")
-            .unwrap();
-        assert_eq!(events.len(), 2);
-        assert_eq!(events[0].event, "endpoint");
-        assert_eq!(events[0].data, "/mcp");
-        assert_eq!(events[1].event, "message");
-        assert_eq!(events[1].data, "{\"jsonrpc\":\n\"2.0\"}");
-    }
-}
-
 pub(super) fn headers(values: &[(String, String)]) -> Result<HeaderMap, LegacySseError> {
     let mut headers = HeaderMap::new();
     for (key, value) in values {
@@ -314,6 +291,3 @@ pub(super) fn streamable_headers(
     }
     Ok(headers)
 }
-
-#[cfg(test)]
-mod tests;

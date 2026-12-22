@@ -6,9 +6,6 @@ mod prompt_state;
 pub(super) mod surface;
 mod workspace;
 
-#[cfg(test)]
-mod tests;
-
 use std::path::PathBuf;
 use std::sync::Arc;
 

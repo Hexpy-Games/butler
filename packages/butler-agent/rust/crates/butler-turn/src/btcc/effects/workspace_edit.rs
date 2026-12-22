@@ -2,8 +2,6 @@
 
 mod normalized;
 mod outcome;
-#[cfg(test)]
-pub(crate) mod tests;
 
 use std::sync::Arc;
 

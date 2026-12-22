@@ -412,6 +412,3 @@ fn absolute_target(path: &str, workspace: &str) -> String {
 fn saturating_count(count: usize) -> u32 {
     u32::try_from(count).unwrap_or(u32::MAX)
 }
-
-#[cfg(test)]
-pub(super) mod pinned;

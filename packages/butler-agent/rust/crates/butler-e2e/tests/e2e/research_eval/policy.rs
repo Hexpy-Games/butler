@@ -405,7 +405,6 @@ pub(super) fn outputs(body: &Value) -> Vec<Value> {
         .collect()
 }
 
-// test-category: pure-logic
 #[test]
 fn native_reader_title_counts_without_query_metadata() -> Result<(), butler_e2e::e2e::HarnessError>
 {
@@ -420,7 +419,6 @@ fn native_reader_title_counts_without_query_metadata() -> Result<(), butler_e2e:
     Ok(())
 }
 
-// test-category: pure-logic
 #[test]
 fn supervisor_stops_when_runtime_has_no_active_worker() -> Result<(), butler_e2e::e2e::HarnessError>
 {

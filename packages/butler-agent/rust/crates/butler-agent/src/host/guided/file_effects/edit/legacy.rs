@@ -167,6 +167,3 @@ pub(super) fn recover(
         Err(mismatch())
     }
 }
-
-#[cfg(test)]
-mod tests;

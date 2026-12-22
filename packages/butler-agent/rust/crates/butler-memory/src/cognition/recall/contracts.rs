@@ -40,8 +40,6 @@ pub(crate) struct IdentityMembers {
 pub(crate) struct GraphExpansion {
     pub relevance: IndexMap<String, f64>,
     pub paths: IndexMap<String, Vec<RecallAssociationStep>>,
-    #[cfg(test)]
-    pub edges: Vec<RecallEdge>,
     pub coverage_codes: Vec<String>,
 }
 

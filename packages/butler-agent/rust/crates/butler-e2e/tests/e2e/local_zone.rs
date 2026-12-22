@@ -30,7 +30,6 @@ const INSTANTS: [i64; 8] = [
 /// Every embedded zone, aliases included, has a local time type at every
 /// instant, also after its last transition (zones without DST end their
 /// transitions decades ago), and its final type has a real designation.
-// test-category: pure-logic
 #[test]
 fn every_embedded_zone_resolves_local_time_at_any_instant() -> Result<(), HarnessError> {
     butler_e2e::gate!();
@@ -60,7 +59,6 @@ fn every_embedded_zone_resolves_local_time_at_any_instant() -> Result<(), Harnes
 /// 2040-07-15 12:00 UTC: zones without DST, with DST in either hemisphere,
 /// half-hour and 45-minute offsets and DST, +13/+14, an alias, and zones
 /// whose rules changed in 2026 (permanent DST, Morocco).
-// test-category: pure-logic
 #[test]
 fn embedded_rules_give_the_expected_offsets() -> Result<(), HarnessError> {
     butler_e2e::gate!();

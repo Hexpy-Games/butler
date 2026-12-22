@@ -8,7 +8,6 @@ use butler_platform::{
 
 const HOSTILE: &str = r#"C:\Users\김 유저\a'b"c%PATH%&"#;
 
-// test-category: pure-logic
 #[test]
 fn powershell_values_survive_encoding() -> Result<(), Box<dyn std::error::Error>> {
     butler_e2e::gate!();
@@ -36,7 +35,6 @@ fn powershell_values_survive_encoding() -> Result<(), Box<dyn std::error::Error>
     Ok(())
 }
 
-// test-category: pure-logic
 #[test]
 fn windows_arguments_follow_msvc_quoting() -> Result<(), Box<dyn std::error::Error>> {
     butler_e2e::gate!();

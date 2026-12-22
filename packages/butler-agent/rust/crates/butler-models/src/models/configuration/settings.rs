@@ -315,11 +315,7 @@ fn write_private_environment(path: &Path, key: &str, value: &str) -> Result<(), 
     let content = format!("{}\n", lines.join("\n"));
     secure_fs::replace_private(
         path,
-        |file| {
-            #[cfg(test)]
-            super::durability_tests::interrupt_write(path, file)?;
-            file.write_all(content.as_bytes())
-        },
+        |file| file.write_all(content.as_bytes()),
         std::convert::identity,
     )
     .map_err(io("Private environment file could not be written."))

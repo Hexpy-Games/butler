@@ -200,7 +200,6 @@ pub(crate) struct Understanding {
 /// A candidate as the extractor proposed it, before it is merged with what
 /// the store already holds.
 #[derive(Clone, Debug, Default, PartialEq)]
-#[cfg_attr(test, derive(Deserialize), serde(default))]
 pub(crate) struct CandidateDraft {
     /// Short description of the observation.
     pub summary: String,

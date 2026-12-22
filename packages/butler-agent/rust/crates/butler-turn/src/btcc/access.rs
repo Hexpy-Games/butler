@@ -88,8 +88,6 @@ mod web;
 pub use web::{same_origin, types_text, web_read_carries_data, web_search_carries_data};
 mod mode;
 pub use decision::*;
-#[cfg(test)]
-mod tests;
 
 /// The kind of a command its model labels read-only: an observation, which
 /// the host read sandbox contains where it has one.

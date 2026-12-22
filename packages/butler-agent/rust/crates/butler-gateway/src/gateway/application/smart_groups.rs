@@ -132,18 +132,3 @@ impl AppApplication {
         Err("space_changed")
     }
 }
-
-/// A classifier that never files a conversation, for tests without a model.
-#[cfg(test)]
-pub(super) struct NoTopicClassifier;
-
-#[cfg(test)]
-impl AppSessionTopicClassifier for NoTopicClassifier {
-    fn classify(
-        &self,
-        _input: AppSessionTopicInput,
-        _cancellation: CancellationToken,
-    ) -> ApplicationFuture<String> {
-        Box::pin(async { Ok(r#"{"topic":null,"action":"none","target":null}"#.into()) })
-    }
-}

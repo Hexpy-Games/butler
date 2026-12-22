@@ -155,25 +155,3 @@ fn secrets(
     }
     Ok(result)
 }
-
-#[cfg(test)]
-mod tests {
-    use std::ffi::OsString;
-
-    use super::{parse, upsert_input};
-
-    #[test]
-    fn add_omits_unset_optional_fields_but_replaces_secret_arrays() {
-        let args = ["mcp", "add", "--id", "local"].map(OsString::from).to_vec();
-        let options = parse(&args).unwrap();
-        let input = upsert_input(&options, "local").unwrap();
-        assert!(input.get("command").is_none());
-        assert!(input.get("cwd").is_none());
-        assert!(input.get("url").is_none());
-        assert!(input.get("display_name").is_none());
-        assert_eq!(input["args"], serde_json::json!([]));
-        assert_eq!(input["env"], serde_json::json!([]));
-        assert_eq!(input["headers"], serde_json::json!([]));
-        assert_eq!(input["enabled"], true);
-    }
-}

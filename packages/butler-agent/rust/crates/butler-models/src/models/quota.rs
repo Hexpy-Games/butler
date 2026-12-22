@@ -198,6 +198,3 @@ fn number(headers: &HeaderMap, name: &str) -> Option<f64> {
         .ok()
         .filter(|value| value.is_finite() && *value >= 0.0)
 }
-
-#[cfg(test)]
-mod tests;

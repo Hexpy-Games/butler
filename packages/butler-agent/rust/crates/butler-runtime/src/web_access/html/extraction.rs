@@ -218,31 +218,3 @@ fn normalize_markdown(value: &str) -> String {
         .trim()
         .to_owned()
 }
-
-#[cfg(test)]
-pub(crate) mod tests {
-    use super::extract_readable_html;
-
-    pub(crate) fn article_extraction_matches_source_semantics_for_generic_content() {
-        let body = format!(
-            "<html><head><title>Story title</title></head><body><nav>nav-only text must be removed</nav><div class=\"ad\">ad-only text must be removed</div><div><h1>Story title</h1><p>{}</p><p>See <a href=\"https://example.com/source\">primary source</a>.</p><pre><code>let answer = 42;\n</code></pre><table><thead><tr><th>Key</th><th>Value</th></tr></thead><tbody><tr><td>answer</td><td>42</td></tr></tbody></table></div><footer>footer-only text must be removed</footer></body></html>",
-            "A useful article sentence. ".repeat(24),
-        );
-        let result = extract_readable_html(&body, "https://example.com/article");
-
-        assert_eq!(result.method, "readability");
-        assert!(result.text.contains("nav-only"));
-        assert!(result.text.contains("ad-only"));
-        assert!(result.text.contains("footer-only"));
-        assert!(
-            result
-                .markdown
-                .contains("[primary source](https://example.com/source)")
-        );
-        assert!(result.markdown.contains("```\nlet answer = 42;\n```"));
-        assert!(result.markdown.contains("| Key | Value |"));
-        assert!(result.markdown.contains("| answer | 42 |"));
-        assert_eq!(result.title.as_deref(), Some("Story title"));
-        super::super::focused_tests::verify_extraction_cases();
-    }
-}

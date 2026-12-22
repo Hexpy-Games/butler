@@ -44,7 +44,7 @@ pub struct AuthorityLoopContinuation {
     pub extensions: Map<String, Value>,
 }
 
-#[cfg(any(test, feature = "test-support"))]
+#[cfg(feature = "test-support")]
 impl AuthorityLoopContinuation {
     /// An empty continuation parked on `call_id` of `request_ref` (fixtures).
     pub fn fixture(request_ref: &str, call_id: &str) -> Self {

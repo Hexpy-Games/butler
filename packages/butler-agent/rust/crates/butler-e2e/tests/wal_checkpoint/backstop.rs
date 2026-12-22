@@ -24,7 +24,6 @@ fn pause_worker(event: sqlite::CheckpointEvent) {
     }
 }
 
-// test-category: race
 #[test]
 fn stalled_worker_uses_inline_ceiling_and_recovers_after_reader_release()
 -> Result<(), butler_e2e::e2e::HarnessError> {
@@ -94,7 +93,6 @@ fn stalled_worker_uses_inline_ceiling_and_recovers_after_reader_release()
     Ok(())
 }
 
-// test-category: race
 #[test]
 fn reader_pinned_partial_pass_waits_for_a_threshold_of_new_frames()
 -> Result<(), butler_e2e::e2e::HarnessError> {

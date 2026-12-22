@@ -142,7 +142,6 @@ fn remove_sandbox(path: &std::path::Path) -> std::io::Result<()> {
 mod tests {
     use super::*;
 
-    // test-category: race
     #[test]
     fn sweep_retains_only_unlocked_sandboxes() {
         let base = std::env::temp_dir().join(uuid::Uuid::new_v4().to_string());
@@ -167,7 +166,6 @@ mod tests {
         fs::remove_dir_all(&base).unwrap();
     }
 
-    // test-category: pure-logic
     #[test]
     fn retain_keeps_logs_and_removes_install_and_models() {
         let base = std::env::temp_dir().join(uuid::Uuid::new_v4().to_string());

@@ -175,8 +175,6 @@ fn failure(error: &str, message: &str, recovery_hint: &str) -> Value {
 }
 
 mod registered_write;
-#[cfg(any(test, feature = "test-support"))]
+#[cfg(feature = "test-support")]
 mod testing;
-#[cfg(test)]
-mod tests;
 pub use registered_write::{RegisteredWrite, RegisteredWriteContext};

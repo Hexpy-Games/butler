@@ -124,28 +124,3 @@ pub struct AppPlanDecisionResult {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub queued: Option<SessionQueueView>,
 }
-
-#[cfg(test)]
-pub(crate) struct TestAppPlanDecisionLedger;
-
-#[cfg(test)]
-impl AppPlanDecisionLedgerPort for TestAppPlanDecisionLedger {
-    fn read_plan(
-        &self,
-        _: String,
-        _: String,
-        _: String,
-    ) -> AppPlanDecisionLedgerFuture<Option<AppPlanDecisionPlan>> {
-        Box::pin(async { Err(AppPlanDecisionLedgerError::internal()) })
-    }
-
-    fn update_plan_status(
-        &self,
-        _: String,
-        _: String,
-        _: String,
-        _: AppPlanDecisionStatus,
-    ) -> AppPlanDecisionLedgerFuture<()> {
-        Box::pin(async { Err(AppPlanDecisionLedgerError::internal()) })
-    }
-}

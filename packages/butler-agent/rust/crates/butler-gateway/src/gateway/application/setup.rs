@@ -472,8 +472,3 @@ async fn append(
         })
         .await;
 }
-
-#[cfg(test)]
-mod test_port;
-#[cfg(test)]
-pub(crate) use test_port::test_setup_port;

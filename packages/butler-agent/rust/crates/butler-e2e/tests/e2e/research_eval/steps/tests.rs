@@ -18,7 +18,6 @@ fn window(text: &str, next: Option<u64>) -> Value {
     json!({"source_url":"https://example.org/page","markdown":text,"next_start_chunk":next})
 }
 
-// test-category: pure-logic
 #[test]
 fn fallback_is_ordered_once_then_expands_only_latest_search() -> Result<(), HarnessError> {
     butler_e2e::gate!();
@@ -73,7 +72,6 @@ fn fallback_is_ordered_once_then_expands_only_latest_search() -> Result<(), Harn
     Ok(())
 }
 
-// test-category: pure-logic
 #[test]
 fn tab_only_discovery_without_browser_open_reports_unreadable() -> Result<(), HarnessError> {
     butler_e2e::gate!();
@@ -104,7 +102,6 @@ fn tab_only_discovery_without_browser_open_reports_unreadable() -> Result<(), Ha
     Ok(())
 }
 
-// test-category: pure-logic
 #[test]
 fn first_reads_batch_and_found_facts_stop_fallback() -> Result<(), HarnessError> {
     butler_e2e::gate!();

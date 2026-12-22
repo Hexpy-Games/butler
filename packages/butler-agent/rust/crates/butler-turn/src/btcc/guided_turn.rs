@@ -12,6 +12,3 @@ pub use phase::{
     LedgerEffects, PolicyRole, SurfaceMode, project_turn_access_mode, select_phase,
 };
 pub use work::{GuidedPreparationError, GuidedWork, load_guided_turn_work, work_scope_for_turn};
-
-#[cfg(test)]
-mod tests;

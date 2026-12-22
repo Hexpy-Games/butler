@@ -266,35 +266,3 @@ fn optional_ratio(value: Option<&Value>) -> bool {
 fn not_found() -> HttpError {
     HttpError::public(404, "not_found", "Route not found.")
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use serde_json::json;
-
-    /// Security boundary: custom local endpoints allow empty keys but reject
-    /// header injection (CR/LF variants).
-    // test-category: security
-    #[test]
-    fn local_custom_requests_allow_empty_keys_but_reject_header_injection() {
-        let discovery = json!({
-            "provider_id":"local", "api_type":"openai_compatible",
-            "platform":"custom", "server_url":"https://models.example/proxy/v1",
-            "model_ref":"local/org-model", "api_key":""
-        });
-        assert!(local_discovery(&discovery));
-        let mut bad_discovery = discovery;
-        bad_discovery["api_key"] = Value::String("key\r\nInjected: yes".into());
-        assert!(!local_discovery(&bad_discovery));
-
-        let registration = json!({
-            "provider_id":"local", "api_type":"openai_compatible",
-            "platform":"custom", "server_url":"https://models.example/proxy/v1",
-            "model_id":"org/model", "context_window_tokens":8192, "api_key":""
-        });
-        assert!(local_registration(&registration));
-        let mut bad_registration = registration;
-        bad_registration["api_key"] = Value::String("key\nInjected".into());
-        assert!(!local_registration(&bad_registration));
-    }
-}

@@ -20,7 +20,5 @@ caseless = "0.2.2"
 zstd = "0.13.3"
 tracing.workspace = true
 
-[dev-dependencies]
-
 [lints]
 workspace = true

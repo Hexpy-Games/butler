@@ -24,7 +24,6 @@ fn cassette() -> Result<Cassette, HarnessError> {
     Ok(cassette)
 }
 
-// test-category: e2e
 #[tokio::test]
 async fn saves_user_skill_and_loads_it_in_the_same_turn() -> Result<(), HarnessError> {
     butler_e2e::gate!();

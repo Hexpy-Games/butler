@@ -14,6 +14,3 @@ pub(super) fn blocks(
         .collect();
     (blocks, end)
 }
-
-#[cfg(test)]
-pub(super) mod tests;

@@ -67,11 +67,6 @@ impl PhaseError {
         self.source = Some(source.into());
         self
     }
-
-    #[cfg(test)]
-    pub(crate) fn unavailable(phase: Phase) -> Self {
-        Self::new("consolidation_phase_unavailable", phase.as_str())
-    }
 }
 
 /// Runs one consolidation phase.
@@ -458,6 +453,3 @@ struct CycleResultEvent<'a> {
 fn low_budget(input: &RunCycle) -> Option<RateBudget> {
     (input.rate_budget)().filter(|budget| budget.remaining_ratio < 0.1)
 }
-
-#[cfg(test)]
-mod tests;

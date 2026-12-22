@@ -37,15 +37,6 @@ pub(super) fn prompt_split<'a>(request: &'a ModelRoundRequest<'_>) -> Option<&'a
         .and_then(|value| value.prompt_diagnostics.as_ref())
 }
 
-#[cfg(any(test, feature = "test-support"))]
-pub(super) fn body(
-    request: &ModelRoundRequest<'_>,
-    config: &ProviderRequestConfig,
-    carrier: Carrier,
-) -> Result<Value, butler_turn::btcc::ModelRoundError> {
-    body_with_continuation(request, config, carrier).map(|(body, _)| body)
-}
-
 pub(super) fn requested_output_tokens(
     body: &Value,
     carrier: Carrier,
@@ -60,15 +51,6 @@ pub(super) fn requested_output_tokens(
         Carrier::Gemini => body.pointer("/generationConfig/maxOutputTokens"),
     }
     .and_then(Value::as_f64)
-}
-
-#[cfg(any(test, feature = "test-support"))]
-pub(super) fn body_with_continuation(
-    request: &ModelRoundRequest<'_>,
-    config: &ProviderRequestConfig,
-    carrier: Carrier,
-) -> Result<(Value, Option<LegacyProjection>), butler_turn::btcc::ModelRoundError> {
-    prepare_body(request, config, carrier).map(|prepared| (prepared.body, prepared.continuation))
 }
 
 fn prepare_body(

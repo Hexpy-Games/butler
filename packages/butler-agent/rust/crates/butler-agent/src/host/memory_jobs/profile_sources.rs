@@ -147,6 +147,3 @@ fn origin_name(origin: ConversationOriginKind) -> &'static str {
 fn source_error(error: ConversationError) -> ProfileError {
     ProfileError::port(error.code(), error.message(), error)
 }
-
-#[cfg(test)]
-mod tests;

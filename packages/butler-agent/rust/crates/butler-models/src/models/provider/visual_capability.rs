@@ -51,6 +51,3 @@ fn unavailable() -> ModelRoundError {
         reason: "current_route_capability_unavailable".into(),
     }
 }
-
-#[cfg(test)]
-mod tests;

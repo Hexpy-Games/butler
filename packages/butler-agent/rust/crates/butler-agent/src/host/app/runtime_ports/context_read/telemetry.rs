@@ -13,8 +13,6 @@ struct Tokens {
 }
 #[derive(Default)]
 pub(super) struct Index {
-    #[cfg(test)]
-    prompt_tail: LogTail,
     monitor_tail: LogTail,
     prompts: HashMap<Key, Tokens>,
     monitors: HashMap<Key, Tokens>,
@@ -22,19 +20,6 @@ pub(super) struct Index {
     ordinal: u64,
 }
 impl Index {
-    #[cfg(test)]
-    pub(super) fn refresh(&mut self, root: &Path) {
-        let mut prompt = std::mem::take(&mut self.prompt_tail);
-        prompt.advance_json(
-            &root.join("metrics/prompt-cache-usage.jsonl"),
-            self,
-            |index| index.prompts.clear(),
-            Self::fold_prompt,
-        );
-        self.prompt_tail = prompt;
-        self.refresh_monitor(root);
-    }
-
     fn refresh_monitor(&mut self, root: &Path) {
         let mut monitor = std::mem::take(&mut self.monitor_tail);
         monitor.advance_json(
@@ -63,11 +48,6 @@ impl Index {
             }
         }
         index
-    }
-    #[cfg(test)]
-    pub(super) fn read(&mut self, root: &Path, query: &AppContextReadQuery) -> Telemetry {
-        self.refresh(root);
-        self.current(root, query)
     }
 
     pub(super) fn reset_prompt(&mut self) {

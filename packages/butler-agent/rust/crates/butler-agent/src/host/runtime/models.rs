@@ -27,16 +27,6 @@ pub(crate) struct ProcessModels {
 }
 
 impl ProcessModels {
-    #[cfg(test)]
-    pub(crate) fn new(
-        data_root: PathBuf,
-        environment: ModelConfigurationEnvironment,
-        writes: Arc<ConfigurationWrites>,
-        collation: Arc<LocaleCollation>,
-    ) -> Result<Self, BtccError> {
-        Self::new_with_visual_capability(data_root, environment, writes, collation, None)
-    }
-
     pub(crate) fn new_with_mcp(
         data_root: PathBuf,
         environment: ModelConfigurationEnvironment,

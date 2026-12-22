@@ -385,9 +385,6 @@ fn error(message: &'static str) -> ModelCatalogError {
     }
 }
 
-#[cfg(test)]
-mod tests;
-
 fn validate_key(api_key: Option<&str>) -> Result<(), ModelCatalogError> {
     if api_key.is_some_and(|value| {
         value

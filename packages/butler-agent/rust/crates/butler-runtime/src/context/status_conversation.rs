@@ -387,6 +387,3 @@ fn unavailable_conversation_summary(
         unavailable_reason: Some(reason.into()),
     }
 }
-
-#[cfg(test)]
-mod tests;

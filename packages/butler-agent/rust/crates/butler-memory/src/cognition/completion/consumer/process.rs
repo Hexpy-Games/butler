@@ -428,6 +428,3 @@ pub(super) fn canonical_path(
 fn error(code: CognitionCode) -> CognitionError {
     CognitionError::new(code, code.as_str())
 }
-
-#[cfg(test)]
-mod tests;

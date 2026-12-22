@@ -301,8 +301,6 @@ impl Expansion {
         GraphExpansion {
             relevance,
             paths,
-            #[cfg(test)]
-            edges,
             coverage_codes,
         }
     }

@@ -8,8 +8,6 @@ mod runtime_event;
 mod runtime_progress;
 mod runtime_values;
 mod stream_message;
-#[cfg(test)]
-pub(in crate::gateway::application) mod terminal_tests;
 mod transaction;
 pub(in crate::gateway::application::projection) use stream_message::fail_unanswered;
 mod values;

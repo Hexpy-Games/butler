@@ -1,4 +1,3 @@
-// test-category: security
 //! Sandbox-first command permissions (spec §6.1): every command runs in the
 //! OS sandbox, cards come from the structured `cwd` and `folders` only, and
 //! network is open. Rows 1–3 and 9 are shared with the Windows desktop rows.

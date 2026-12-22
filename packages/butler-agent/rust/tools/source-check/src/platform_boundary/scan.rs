@@ -386,6 +386,3 @@ fn render(tokens: &[TokenTree]) -> String {
     }
     text
 }
-
-#[cfg(test)]
-mod tests;

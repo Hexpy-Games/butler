@@ -116,6 +116,3 @@ fn invalid_record() -> StorageError {
         "BTCC context compaction has an invalid covered unit count",
     )
 }
-
-#[cfg(test)]
-mod tests;

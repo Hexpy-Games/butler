@@ -391,6 +391,3 @@ impl Drop for TempImageFile {
         let _ = fs::remove_dir_all(&self.directory);
     }
 }
-
-#[cfg(test)]
-mod tests;

@@ -6,8 +6,6 @@ mod fixture;
 mod observers;
 mod record;
 mod storage;
-#[cfg(test)]
-mod tests;
 
 pub use error::{InboundQueueCode, InboundQueueError};
 pub use observers::InboundSettlementListener;

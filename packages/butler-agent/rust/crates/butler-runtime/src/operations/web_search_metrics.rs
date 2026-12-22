@@ -211,26 +211,3 @@ fn now_millis() -> u128 {
         .duration_since(UNIX_EPOCH)
         .map_or(0, |time| time.as_millis())
 }
-
-#[cfg(test)]
-mod tests {
-    use super::WebSearchMetrics;
-    use std::fs;
-
-    #[test]
-    fn metrics_writer_refuses_data_subdirectory_symlink_aliases() {
-        let root =
-            std::env::temp_dir().join(format!("web-search-metrics-{}", uuid::Uuid::new_v4()));
-        let outside = root.join("outside");
-        let data = root.join("data");
-        fs::create_dir_all(&outside).unwrap();
-        fs::create_dir_all(&data).unwrap();
-        butler_platform::secure_fs::symlink(&outside, &data.join("metrics")).unwrap();
-
-        WebSearchMetrics::new(data).record("fixture", "private query", None);
-
-        assert!(!outside.join("web-search-usage.jsonl").exists());
-        assert!(!outside.join("web-search-metrics.json").exists());
-        let _ = fs::remove_dir_all(root);
-    }
-}

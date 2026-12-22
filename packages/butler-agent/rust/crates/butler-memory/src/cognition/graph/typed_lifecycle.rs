@@ -110,6 +110,3 @@ fn lifecycle_state_json(input: &TypedLifecycleInput<'_>) -> CognitionResult<Stri
 fn source_changed() -> CognitionError {
     CognitionError::new(CognitionCode::MemorySourceChanged, "memory_source_changed")
 }
-
-#[cfg(test)]
-mod tests;

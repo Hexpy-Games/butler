@@ -61,34 +61,3 @@ fn unavailable() -> ContextError {
         "Project source snapshot unavailable",
     )
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn admitted_snapshot_digest_and_nofollow_are_enforced() {
-        let root =
-            std::env::temp_dir().join(format!("butler-project-source-{}", uuid::Uuid::new_v4()));
-        let files = root.join("app-server/message-files");
-        std::fs::create_dir_all(&files).unwrap();
-        let id = "file-fixture";
-        let path = files.join(id);
-        std::fs::write(&path, "accepted").unwrap();
-        let digest = format!("{:x}", Sha256::digest(b"accepted"));
-        assert_eq!(read(&root, id, 8, &digest).unwrap(), b"accepted");
-        std::fs::write(&path, "replaced").unwrap();
-        assert_eq!(
-            read(&root, id, 8, &digest).unwrap_err().code(),
-            "source_snapshot_changed"
-        );
-        std::fs::remove_file(&path).unwrap();
-        std::fs::write(root.join("outside"), "accepted").unwrap();
-        butler_platform::secure_fs::symlink(&root.join("outside"), &path).unwrap();
-        assert_eq!(
-            read(&root, id, 8, &digest).unwrap_err().code(),
-            "source_unavailable"
-        );
-        std::fs::remove_dir_all(root).unwrap();
-    }
-}

@@ -76,16 +76,6 @@ impl CognitionError {
         }
     }
 
-    /// A port implementation's failure that has no underlying error.
-    #[cfg(test)]
-    pub(crate) fn relayed(code: &'static str, message: impl Into<String>) -> Self {
-        Self::Port {
-            code,
-            message: message.into(),
-            source: None,
-        }
-    }
-
     /// Records `source` as the cause of a detected failure, keeping its code
     /// and message. An error that already carries a cause is returned as is.
     #[must_use]

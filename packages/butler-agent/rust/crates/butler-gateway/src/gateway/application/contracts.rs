@@ -340,8 +340,6 @@ pub trait AppContextReadPort: Send + Sync {
 }
 
 mod new_chat_briefing;
-#[cfg(test)]
-pub(crate) use new_chat_briefing::TestNewChatBriefing;
 pub use new_chat_briefing::{
     AppBriefingProject, AppNewChatBriefingPort, AppNewChatBriefingRequest,
 };

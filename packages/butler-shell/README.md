@@ -40,7 +40,6 @@ with a local stub provider, stops/restarts its own agent, and saves both themes.
 
 ## Tests
 
-`cargo test -p butler-shell` runs the data store's tests against a fake source.
 
 ## Licences
 

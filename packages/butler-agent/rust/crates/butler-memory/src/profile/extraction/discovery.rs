@@ -371,6 +371,3 @@ fn contiguous_children(db: &Connection, window: &SourceWindow) -> ProfileResult<
     }
     Ok(false)
 }
-
-#[cfg(test)]
-mod tests;

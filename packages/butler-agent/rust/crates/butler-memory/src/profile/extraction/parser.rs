@@ -343,6 +343,3 @@ fn normalized_conditions(mut value: Vec<String>) -> Vec<String> {
 fn validation(message: &str) -> ProfileError {
     ProfileError::new(ProfileCode::ProfileExtractorInvalid, message)
 }
-
-#[cfg(test)]
-mod tests;

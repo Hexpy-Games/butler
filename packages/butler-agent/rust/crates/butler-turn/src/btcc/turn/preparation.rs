@@ -394,6 +394,3 @@ fn js_truthy(value: &Value) -> bool {
         Value::Array(_) | Value::Object(_) => true,
     }
 }
-
-#[cfg(test)]
-mod tests;

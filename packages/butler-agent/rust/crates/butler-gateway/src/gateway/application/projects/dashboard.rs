@@ -29,9 +29,6 @@ pub use contracts::{
     AppProjectDashboardWorkHistoryEntry,
 };
 
-#[cfg(test)]
-pub(crate) use contracts::{TestProjectDashboardBriefing, TestProjectDashboardLedger};
-
 use super::super::{AppApplication, GatewayApplicationError};
 use crate::gateway::MessageFileRef;
 use crate::gateway::application::wallpapers::WallpaperOrigin;

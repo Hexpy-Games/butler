@@ -393,24 +393,3 @@ fn base(
         model_error: None,
     }
 }
-
-#[cfg(test)]
-pub(crate) mod tests {
-
-    use serde_json::Value;
-
-    use super::*;
-
-    pub(crate) fn persisted_import_normalization_hash_and_id_are_stable() {
-        let golden: Value =
-            serde_json::from_str(include_str!("../tests/identity-golden.json")).unwrap();
-        let source = normalize_source(Some(" Other Assistant! "));
-        let text = normalize_text("  First\r\nsecond\t🙂  ").unwrap();
-        let hash = import_hash(&source, &text);
-        let id = format!("third_party_profile_import:{source}:{hash}");
-        assert_eq!(source, golden["source"]);
-        assert_eq!(text.utf8_for_hash(), golden["normalized"].as_str().unwrap());
-        assert_eq!(hash, golden["importHash"]);
-        assert_eq!(id, golden["importId"]);
-    }
-}

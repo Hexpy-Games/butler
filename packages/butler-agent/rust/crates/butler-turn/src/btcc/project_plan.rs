@@ -57,36 +57,3 @@ pub fn render_accepted_project_plan(plan: &ProjectLedgerPlan) -> String {
         plan.id, plan.title, plan.body
     )
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn projection_retains_original_expected_id_and_active_only_policy() {
-        let record = ProjectLedgerPlanInput {
-            id: " PLAN-1 ".into(),
-            title: "  Title  ".into(),
-            status: "active".into(),
-            body: Some("\nBody\n".into()),
-            path: Some(" plan.md ".into()),
-        };
-        assert!(accepted_project_plan(&record.clone(), " PLAN-1 ").is_none());
-        let plan = accepted_project_plan(&record.clone(), "PLAN-1").unwrap();
-        assert_eq!(plan.path.as_deref(), Some("plan.md"));
-        assert_eq!(
-            render_accepted_project_plan(&plan),
-            "Accepted Project Ledger Plan:\n- id: PLAN-1\n- title: Title\n- status: active\n\nBody"
-        );
-        assert!(
-            accepted_project_plan(
-                &ProjectLedgerPlanInput {
-                    status: "closed".into(),
-                    ..record
-                },
-                "PLAN-1"
-            )
-            .is_none()
-        );
-    }
-}

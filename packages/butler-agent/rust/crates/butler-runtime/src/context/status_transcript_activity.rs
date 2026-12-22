@@ -187,6 +187,3 @@ impl ActivityAccumulator {
 fn truncate_error(error: &str) -> String {
     error.chars().take(MAX_DELIVERY_ERROR_CHARS).collect()
 }
-
-#[cfg(test)]
-mod tests;

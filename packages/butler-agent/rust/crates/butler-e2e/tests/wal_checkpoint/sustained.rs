@@ -43,7 +43,6 @@ impl Drop for Pressure {
     }
 }
 
-// test-category: race
 #[test]
 fn sustained_writes_bound_active_wal_under_cpu_and_io_pressure()
 -> Result<(), butler_e2e::e2e::HarnessError> {

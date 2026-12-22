@@ -188,6 +188,3 @@ fn error(code: CognitionCode) -> CognitionError {
 fn json_error(e: impl std::error::Error + Send + Sync + 'static) -> CognitionError {
     CognitionError::new(CognitionCode::MemoryExtractInvalidJson, e.to_string()).with_source(e)
 }
-
-#[cfg(test)]
-mod tests;

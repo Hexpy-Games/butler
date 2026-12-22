@@ -1,6 +1,6 @@
 use std::{future::Future, pin::Pin, sync::Arc};
 
-#[cfg(any(test, feature = "test-support"))]
+#[cfg(feature = "test-support")]
 use crate::btcc::StateExecutionClaim;
 use crate::btcc::{
     AcceptedWorkResult, AgentLoopProgress, FinalArtifact, PortFuture, TurnRecord, WorkStatus,
@@ -18,9 +18,9 @@ use super::ports::{ContextProjectionFuture, ToolExecutionError};
 #[derive(Clone, Copy)]
 pub struct GuidedInvocation<'a> {
     pub turn: &'a TurnRecord,
-    #[cfg(any(test, feature = "test-support"))]
+    #[cfg(feature = "test-support")]
     pub claim: &'a StateExecutionClaim,
-    #[cfg(any(test, feature = "test-support"))]
+    #[cfg(feature = "test-support")]
     pub recovery_attempt: u32,
     pub progress: &'a dyn AgentLoopProgress,
     pub cancellation: &'a tokio_util::sync::CancellationToken,
@@ -32,9 +32,9 @@ impl<'a, 'input: 'a> From<&'a super::driver::Invocation<'input>> for GuidedInvoc
     fn from(input: &'a super::driver::Invocation<'input>) -> Self {
         Self {
             turn: input.turn,
-            #[cfg(any(test, feature = "test-support"))]
+            #[cfg(feature = "test-support")]
             claim: input.claim,
-            #[cfg(any(test, feature = "test-support"))]
+            #[cfg(feature = "test-support")]
             recovery_attempt: input.recovery_attempt,
             progress: input.progress,
             cancellation: &input.cancellation,

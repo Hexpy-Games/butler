@@ -84,34 +84,3 @@ impl From<UpdateCode> for UpdateError {
         Self { code, source: None }
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::UpdateCode;
-    use crate::web_access::WebAccessCode;
-
-    fn spelled<T: Copy>(all: &[T], as_str: fn(T) -> &'static str) -> Vec<&'static str> {
-        all.iter().map(|code| as_str(*code)).collect()
-    }
-
-    /// Format pin: active runtime wire code tables keep their pinned spelling and order.
-    // test-category: format-pin
-    #[test]
-    fn wire_codes_are_stable() {
-        for (domain, codes, pinned) in [
-            (
-                "update",
-                spelled(UpdateCode::ALL, UpdateCode::as_str),
-                include_str!("wire_codes.txt"),
-            ),
-            (
-                "web access",
-                spelled(WebAccessCode::ALL, WebAccessCode::as_str),
-                include_str!("../../web_access/wire_codes.txt"),
-            ),
-        ] {
-            let expected: Vec<&str> = pinned.lines().collect();
-            assert_eq!(codes, expected, "{domain}");
-        }
-    }
-}

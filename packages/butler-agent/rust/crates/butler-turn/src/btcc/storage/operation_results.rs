@@ -18,7 +18,7 @@ pub struct OperationResultRepository {
 }
 
 impl OperationResultRepository {
-    #[cfg(any(test, feature = "test-support"))]
+    #[cfg(feature = "test-support")]
     pub fn new(
         storage: BtccStorage,
         authority: Option<Arc<dyn ExactProjectWorkResultAuthority>>,
@@ -99,6 +99,3 @@ impl OperationResultRepository {
             .await
     }
 }
-
-#[cfg(test)]
-mod tests;

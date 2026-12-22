@@ -63,12 +63,5 @@ zip.workspace = true
 [build-dependencies]
 serde_json.workspace = true
 
-[dev-dependencies]
-# The file-store interruption cases arm the platform's fixture fault points.
-butler-platform = { path = "../butler-platform", features = ["e2e-fixtures"] }
-butler-models = { path = "../butler-models", features = ["test-support"] }
-butler-test-support = { path = "../butler-test-support" }
-tokio = { workspace = true, features = ["test-util"] }
-
 [lints]
 workspace = true

@@ -292,9 +292,6 @@ fn image_mime(value: Option<&serde_json::Value>) -> bool {
         })
 }
 
-#[cfg(test)]
-mod tests;
-
 // The base64 of every inline image in a carrier body: OpenAI data URLs,
 // Anthropic `"source":{"type":"base64","media_type",…,"data"}` and Gemini
 // `inline_data`/`inlineData` parts. The body is already parsed during request

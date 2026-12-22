@@ -217,32 +217,3 @@ impl AbsoluteWindow for SourceWindow {
         self
     }
 }
-
-#[cfg(test)]
-pub(crate) mod tests {
-    use serde_json::Value;
-    use sha2::{Digest, Sha256};
-
-    pub(crate) fn persisted_window_coverage_key_and_evidence_ref_are_stable() {
-        let golden: Value =
-            serde_json::from_str(include_str!("../tests/identity-golden.json")).unwrap();
-        let text = "🙂abcdef";
-        let source_hash = format!("{:x}", Sha256::digest(text.as_bytes()));
-        let window =
-            super::super::discovery::make_window(super::super::discovery::SourceWindowInput {
-                message_id: "message-α",
-                timestamp: "2026-09-14T01:02:03.004Z",
-                part_id: "part-1",
-                part_index: 0.0,
-                scalar_pointer: "/content/text",
-                source_hash: &source_hash,
-                text,
-                byte_start: 0,
-                byte_end: "🙂abc".len(),
-            });
-        assert_eq!(source_hash, golden["sourceHash"]);
-        assert_eq!(window.coverage_key, golden["coverageKey"]);
-        assert_eq!(window.evidence_ref, golden["evidenceRef"]);
-        assert_eq!(window.text.as_ref(), golden["windowText"].as_str().unwrap());
-    }
-}

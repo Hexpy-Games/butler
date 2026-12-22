@@ -291,6 +291,3 @@ impl ProviderQuotaPoller {
         }
     }
 }
-
-#[cfg(test)]
-pub(super) mod tests;

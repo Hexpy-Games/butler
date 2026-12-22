@@ -26,13 +26,3 @@ pub struct AppNewChatBriefingRequest {
 pub trait AppNewChatBriefingPort: Send + Sync + 'static {
     fn view(&self, request: AppNewChatBriefingRequest) -> ApplicationFuture<Value>;
 }
-
-#[cfg(test)]
-pub(crate) struct TestNewChatBriefing;
-
-#[cfg(test)]
-impl AppNewChatBriefingPort for TestNewChatBriefing {
-    fn view(&self, _: AppNewChatBriefingRequest) -> ApplicationFuture<Value> {
-        Box::pin(async { Err(crate::gateway::GatewayApplicationError::internal()) })
-    }
-}

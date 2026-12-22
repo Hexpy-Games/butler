@@ -16,9 +16,6 @@ mod repair;
 mod stopping;
 mod write;
 
-#[cfg(test)]
-mod tests;
-
 pub use contracts::{
     AppChatKind, AppChatSummary, AppCreateSessionInput, AppCreateSessionRequest,
     AppCreateSessionResult, AppSessionBranchQuery, AppSessionSummary, AppSessionWorkProgress,

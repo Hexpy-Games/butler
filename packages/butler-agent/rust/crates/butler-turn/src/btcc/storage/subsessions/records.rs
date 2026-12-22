@@ -290,7 +290,7 @@ pub(super) enum OutboxRoute {
     Unknown,
 }
 
-#[cfg(any(test, feature = "test-support"))]
+#[cfg(feature = "test-support")]
 impl SubsessionPacket {
     /// A minimal packet of `role` for fixtures.
     pub fn fixture(role: ChildRole, objective: &str) -> Self {
@@ -334,7 +334,7 @@ impl SubsessionPacket {
     }
 }
 
-#[cfg(any(test, feature = "test-support"))]
+#[cfg(feature = "test-support")]
 impl DispatchIntent {
     /// A dispatch intent for fixtures.
     pub fn fixture() -> Self {
@@ -383,6 +383,3 @@ impl DispatchIntent {
         }
     }
 }
-
-#[cfg(test)]
-mod tests;

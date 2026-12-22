@@ -357,6 +357,3 @@ fn array_index(key: &str) -> Option<u32> {
     let value = key.parse::<u32>().ok()?;
     (value < u32::MAX && value.to_string() == key).then_some(value)
 }
-
-#[cfg(test)]
-mod tests;

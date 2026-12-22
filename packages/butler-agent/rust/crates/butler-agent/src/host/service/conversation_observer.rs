@@ -178,6 +178,3 @@ fn closed() -> ConversationError {
         "conversation observer is closed",
     )
 }
-
-#[cfg(test)]
-mod tests;

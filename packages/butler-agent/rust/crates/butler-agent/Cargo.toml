@@ -72,17 +72,5 @@ url.workspace = true
 qrcode.workspace = true
 rmcp.workspace = true
 
-[dev-dependencies]
-arrow-array.workspace = true
-arrow-schema.workspace = true
-lancedb.workspace = true
-butler-platform = { path = "../butler-platform", features = ["test-support"] }
-butler-ledger = { path = "../butler-ledger", features = ["test-support"] }
-butler-runtime = { path = "../butler-runtime", features = ["test-support"] }
-butler-models = { path = "../butler-models", features = ["test-support"] }
-butler-turn = { path = "../butler-turn", features = ["test-support"] }
-butler-test-support = { path = "../butler-test-support" }
-tokio = { workspace = true, features = ["test-util"] }
-
 [lints]
 workspace = true

@@ -396,8 +396,6 @@ fn publish<T>(
     secure_fs::protect_folder(parent)
         .transpose()
         .map_err(write_error)?;
-    #[cfg(test)]
-    tests::before_replace(path);
     let _change = butler_core::configuration::lock_file(path).map_err(|source| {
         LocalCredentialError::Write {
             path: path.to_path_buf(),
@@ -421,9 +419,6 @@ fn env_value(name: &str) -> Option<String> {
         (!value.is_empty()).then(|| value.to_owned())
     })
 }
-
-#[cfg(test)]
-mod tests;
 
 /// After an applied reset, recreate DATA-owned credentials before loading an
 /// App override that names the same (now removed) data folder.

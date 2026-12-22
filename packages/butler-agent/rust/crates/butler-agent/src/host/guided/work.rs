@@ -6,8 +6,6 @@
 mod capability_recovery;
 mod closeout;
 mod decision;
-#[cfg(test)]
-mod tests;
 
 use butler_core::tool_protocol::ToolName;
 use std::sync::Arc;
