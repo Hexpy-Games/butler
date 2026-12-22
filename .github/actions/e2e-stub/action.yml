@@ -200,7 +200,7 @@ runs:
         # Building one package can unify features differently from the workspace build.
         nextest_package_args=(-p butler-e2e)
         if [ "$WORKSPACE" = 'true' ]; then
-          nextest_package_args=(--workspace --exclude butler-source-check --all-targets)
+          nextest_package_args=(--workspace --all-targets)
           if [ -n "$FEATURES" ]; then nextest_package_args+=(--features "$FEATURES"); fi
         elif [ "$WORKSPACE" != 'false' ]; then
           echo "::error::workspace must be true or false"

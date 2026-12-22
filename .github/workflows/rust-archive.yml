@@ -96,11 +96,9 @@ jobs:
           fi
           mkdir -p "$RUNNER_TEMP/rust-archive"
           # Build all targets once with the fixture features so the test archive and the E2E fixture Agent come from this one invocation.
-          python3 "$GITHUB_WORKSPACE/.github/scripts/isolated.py" cargo build --timings -j 8 --workspace --exclude butler-source-check --all-targets --locked "${args[@]}"
-          # butler-source-check enables proc-macro2 span-locations; built on its own so the workspace keeps one feature set.
-          python3 "$GITHUB_WORKSPACE/.github/scripts/isolated.py" cargo build -j 8 --locked -p butler-source-check
+          python3 "$GITHUB_WORKSPACE/.github/scripts/isolated.py" cargo build --timings -j 8 --workspace --all-targets --locked "${args[@]}"
           if [ "$SMOKE_IN_PLACE" != true ]; then
-            python3 "$GITHUB_WORKSPACE/.github/scripts/isolated.py" cargo nextest archive --workspace --exclude butler-source-check --all-targets --locked "${args[@]}" --archive-file "$RUNNER_TEMP/rust-archive/tests.tar.zst"
+            python3 "$GITHUB_WORKSPACE/.github/scripts/isolated.py" cargo nextest archive --workspace --all-targets --locked "${args[@]}" --archive-file "$RUNNER_TEMP/rust-archive/tests.tar.zst"
           fi
       - name: Upload Cargo build timings
         if: ${{ always() }}

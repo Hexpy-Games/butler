@@ -46,7 +46,8 @@ jobs:
         if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
         run: python3 "$GITHUB_WORKSPACE/.github/scripts/isolated.py" cargo clippy --workspace --exclude butler-source-check --all-targets --locked --keep-going -- -D warnings
       # butler-source-check enables proc-macro2 span-locations. Selected with the
-      # workspace it changes every crate's feature set, so it is linted on its own.
+      # workspace, that feature reaches the proc-macro2 the product's Linux dependencies
+      # link, so they and every crate above them are checked again; it is linted on its own.
       - name: Clippy the source rules tool
         if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
         run: python3 "$GITHUB_WORKSPACE/.github/scripts/isolated.py" cargo clippy -p butler-source-check --all-targets --locked --keep-going -- -D warnings
