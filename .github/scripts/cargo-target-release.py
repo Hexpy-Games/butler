@@ -26,6 +26,7 @@ sys.dont_write_bytecode = True
 SCRIPTS = Path(__file__).resolve().parent
 sys.path.insert(0, str(SCRIPTS.parents[1] / 'packages/butler-agent/rust/scripts'))
 import ci_oci
+import ci_snapshot_binding
 import runner_cache
 
 spec = importlib.util.spec_from_file_location('cargo_cache', SCRIPTS / 'cargo-artifact-cache.py')
@@ -149,6 +150,11 @@ def checked_generation(manifest, directory, expected, compatible):
     if manifest['name'] != f'{int(metadata["run_id"])}-{int(metadata.get("run_attempt", 1))}.json':
         raise ValueError('Cargo snapshot generation tag does not match its producer run')
     trusted(metadata)
+    try:
+        ci_snapshot_binding.check(metadata, binding_name(metadata), api)
+    except Exception as error:
+        raise UnsuccessfulProducer(
+            f'Cargo snapshot is not bound to its producer run ({type(error).__name__}: {error})') from None
     return generation, compatible
 
 
@@ -374,6 +380,10 @@ def tag_name(expected):
     return cache.artifact_name(expected).removeprefix('cargo-build-cache-')
 
 
+def binding_name(metadata):
+    return f"cargo-snapshot-{tag_name(metadata['identity'])}-{int(metadata.get('run_attempt', 1))}"
+
+
 def compatible_tag(expected):
     return 'compatible-' + tag_name(cache.compatible_identity(expected))
 
@@ -442,6 +452,12 @@ def publish(directory, run_id):
     ci_oci.checked('tag', reference, tag, anonymous=False)
     ci_oci.checked('tag', reference, tag_name(metadata['identity']), anonymous=False)
     if os.environ.get('BUTLER_OCI_LAYOUT') != '1':
+        binding = Path(os.environ['RUNNER_TEMP']) / 'cargo-snapshot-binding' / 'metadata.json'
+        binding.parent.mkdir(parents=True, exist_ok=True)
+        binding.write_text(json.dumps(metadata, sort_keys=True))
+        if output := os.environ.get('GITHUB_OUTPUT'):
+            with open(output, 'a') as stream:
+                stream.write(f'binding={binding_name(metadata)}\n')
         prune(tag, prefix)
 
 
