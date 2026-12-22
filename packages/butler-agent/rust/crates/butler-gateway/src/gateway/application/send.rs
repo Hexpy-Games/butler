@@ -255,7 +255,9 @@ impl AppApplication {
                         )
                         .with_source(source)
                     })?;
-                check_subsession_owner(&transaction, &reservation, &request, &retry_source_turn)?;
+                if retry_source_turn.is_none() {
+                    check_subsession_owner(&transaction, &reservation, &request)?;
+                }
                 let inserted = if let Some(source) = retry_source_turn {
                     retry::consume_fresh_retry(&transaction, &subscribers, &source, &reservation)?
                 } else {
@@ -362,13 +364,11 @@ fn check_subsession_owner(
     db: &rusqlite::Connection,
     reservation: &QueueReservation,
     request: &crate::gateway::MessageSendRequest,
-    retry_source_turn: &Option<String>,
 ) -> Result<(), AppStorageError> {
-    if retry_source_turn.is_none()
-        && let Some(parent) = request
-            .subsession_result
-            .as_ref()
-            .and_then(|result| result.parent_session_id.as_deref())
+    if let Some(parent) = request
+        .subsession_result
+        .as_ref()
+        .and_then(|result| result.parent_session_id.as_deref())
         && let Some(owner) = resolve_owner(db, parent)?
         && owner != reservation.chat_id
     {

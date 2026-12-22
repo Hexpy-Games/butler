@@ -288,12 +288,18 @@ async fn general_clear_archives_history_preserves_memory_and_starts_fresh()
     let archive = cleared.data()["archived_session"]["id"].as_str().unwrap();
     s.gw.wait_terminal(archive, &running, Duration::from_secs(30))
         .await?;
-    assert!(s.gw.turns("general").await?.is_empty());
-    assert!(s.gw.messages("general").await?.is_empty());
+    assert_eq!(s.gw.turns("general").await?, [] as [serde_json::Value; 0]);
+    assert_eq!(
+        s.gw.messages("general").await?,
+        [] as [serde_json::Value; 0]
+    );
     let again = s.gw.post(path, json!({"title":"General · later"})).await?;
     assert_eq!(again.status, 200, "{}", again.text);
-    assert!(s.gw.turns("general").await?.is_empty());
-    assert!(s.gw.messages("general").await?.is_empty());
+    assert_eq!(s.gw.turns("general").await?, [] as [serde_json::Value; 0]);
+    assert_eq!(
+        s.gw.messages("general").await?,
+        [] as [serde_json::Value; 0]
+    );
     assert_ne!(again.data()["archived_session"]["id"], archived);
     // Normal maximum writer exclusion 29.8 ms (PR #1358); 500 ms is visible.
     butler_e2e::assert_wall_clock_budget!(

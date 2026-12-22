@@ -11,9 +11,11 @@ fn body(s: &Scenario, chat: &str) -> Result<Value, HarnessError> {
         [chat],
         |row| row.get(0),
     )?;
-    Ok(json!({"relation_id":"failure","result_id":"failure","safe_title":"Evidence",
+    Ok(
+        json!({"relation_id":"failure","result_id":"failure","safe_title":"Evidence",
         "child_session_id":"child-failure","parent_chat_id":chat,"parent_session_id":hint,"text":"Evidence ready.",
-        "model_ref":s.model.model,"reasoning_effort":"low","access_mode":"full_access"}))
+        "model_ref":s.model.model,"reasoning_effort":"low","access_mode":"full_access"}),
+    )
 }
 async fn block(s: &Scenario) -> Result<(), HarnessError> {
     let admin = AdminClient::new(s.gw.clone(), s.agent.launch.admin_credential().unwrap());

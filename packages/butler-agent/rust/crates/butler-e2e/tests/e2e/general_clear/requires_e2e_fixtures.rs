@@ -141,6 +141,9 @@ async fn clear_waits_for_committed_delivery_after_app_cancellation() -> Result<(
         }),
         "{messages:?}"
     );
-    assert!(s.gw.messages("general").await?.is_empty());
+    assert_eq!(
+        s.gw.messages("general").await?,
+        [] as [serde_json::Value; 0]
+    );
     s.finish().await
 }

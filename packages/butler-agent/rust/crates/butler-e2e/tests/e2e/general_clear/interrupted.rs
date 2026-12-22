@@ -145,7 +145,8 @@ async fn general_clear_stops_a_running_steward() -> Result<(), HarnessError> {
         .env("BUTLER_CHATGPT_API_BASE_URL", format!("{url}/v1"))
         .start()
         .await?;
-    s.turn("general", crate::delegate_followup::stub::OWNER).await?;
+    s.turn("general", crate::delegate_followup::stub::OWNER)
+        .await?;
     tokio::time::timeout(Duration::from_secs(30), script.held.notified())
         .await
         .expect("the Steward reached the held model call");
@@ -153,7 +154,9 @@ async fn general_clear_stops_a_running_steward() -> Result<(), HarnessError> {
     let relation = view.data()["steward_children"][0]["relation"]["relation_id"]
         .as_str()
         .expect("Steward relation id");
-    let cleared = s.gw.post("/sessions/general/clear", json!({"title":"Steward"})).await?;
+    let cleared =
+        s.gw.post("/sessions/general/clear", json!({"title":"Steward"}))
+            .await?;
     assert_eq!(cleared.status, 200, "{}", cleared.text);
     script.release.notify_one();
 
@@ -171,8 +174,11 @@ async fn general_clear_stops_a_running_steward() -> Result<(), HarnessError> {
         assert!(Instant::now() < deadline, "{}", s.agent.logs());
         tokio::time::sleep(Duration::from_millis(20)).await;
     }
-    assert!(s.gw.turns("general").await?.is_empty());
-    assert!(s.gw.messages("general").await?.is_empty());
+    assert_eq!(s.gw.turns("general").await?, [] as [serde_json::Value; 0]);
+    assert_eq!(
+        s.gw.messages("general").await?,
+        [] as [serde_json::Value; 0]
+    );
     let app = rusqlite::Connection::open(s.sandbox.data.join("app-server/butler-client.sqlite"))?;
     let work_results: i64 = app.query_row(
         "SELECT count(*) FROM app_initiated_messages WHERE chat_id='general' AND kind='work_result' AND state<>'withdrawn'",
