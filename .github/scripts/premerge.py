@@ -104,7 +104,7 @@ def e2e_command():
     import ci_tool_path
     expression = (f'(({ci_tool_path.filterset()}) and package(=butler-e2e) and '
                   'not test(idle_disk_writes_and_cpu_stay_bounded)) and not test(/(^|::)perf_/)')
-    return NEXTEST + ['--locked', '--no-fail-fast', '--retries', '2', '--workspace', '--all-targets',
+    return NEXTEST + ['--locked', '--no-fail-fast', '--retries', '2', '-p', 'butler-e2e',
                       '-E', expression]
 
 

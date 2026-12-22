@@ -32,10 +32,11 @@ unicode-normalization.workspace = true
 regress.workspace = true
 
 [features]
-# E2E fault, clock and instrumentation hooks; never enabled in shipped binaries.
-e2e-fixtures = []
-# Exposes BTCC fixtures to scenario tests in dependent crates.
-test-support = ["rusqlite/trace"]
+# E2E fault, clock and instrumentation hooks and BTCC fixtures for scenario tests
+# in dependent crates; never enabled in shipped binaries. The two names are one
+# switch: each enables the other.
+e2e-fixtures = ["test-support"]
+test-support = ["e2e-fixtures", "rusqlite/trace"]
 
 [lints]
 workspace = true
