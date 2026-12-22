@@ -19,6 +19,7 @@ import tempfile
 import time
 import urllib.error
 import urllib.request
+import zipfile
 
 # Build scripts watch the recipe directory; imports must not create new inputs.
 sys.dont_write_bytecode = True
@@ -137,6 +138,29 @@ def download(entry, destination):
     ci_oci.fetch(entry, destination)
 
 
+def bound(metadata):
+    try:
+        repository = os.environ['GITHUB_REPOSITORY']
+        run_id = int(metadata['run_id'])
+        name = 'cargo-snapshot-' + tag_name(metadata['identity'])
+        artifacts = api(f'repos/{repository}/actions/runs/{run_id}/artifacts?name={name}&per_page=100')['artifacts']
+        artifact, = [entry for entry in artifacts if not entry['expired']]
+        if not artifact.get('digest'):
+            raise ValueError('Cargo snapshot binding lacks a digest')
+        with tempfile.TemporaryDirectory() as temporary:
+            path = Path(temporary) / 'binding.zip'
+            with path.open('wb') as output:
+                subprocess.run(['gh', 'api', f'repos/{repository}/actions/artifacts/{int(artifact["id"])}/zip'],
+                               stdout=output, stderr=subprocess.PIPE, check=True, timeout=60)
+            if ci_oci.digest(path) != artifact['digest']:
+                raise ValueError('Cargo snapshot binding digest mismatch')
+            with zipfile.ZipFile(path) as archive:
+                if archive.namelist() != ['metadata.json'] or json.loads(archive.read('metadata.json')) != metadata:
+                    raise ValueError('Cargo snapshot binding metadata mismatch')
+    except Exception:
+        raise UnsuccessfulProducer('Cargo snapshot is not bound to its producer run') from None
+
+
 def checked_generation(manifest, directory, expected, compatible):
     """Read a generation manifest; prefer an exact identity when `compatible` is None."""
     download(manifest, directory / 'generation.json')
@@ -149,6 +173,7 @@ def checked_generation(manifest, directory, expected, compatible):
     if manifest['name'] != f'{int(metadata["run_id"])}-{int(metadata.get("run_attempt", 1))}.json':
         raise ValueError('Cargo snapshot generation tag does not match its producer run')
     trusted(metadata)
+    bound(metadata)
     return generation, compatible
 
 
@@ -443,6 +468,12 @@ def publish(directory, run_id):
     ci_oci.checked('tag', reference, tag_name(metadata['identity']), anonymous=False)
     if os.environ.get('BUTLER_OCI_LAYOUT') != '1':
         prune(tag, prefix)
+        binding = Path(os.environ['RUNNER_TEMP']) / 'cargo-snapshot-binding' / 'metadata.json'
+        binding.parent.mkdir(parents=True, exist_ok=True)
+        binding.write_text(json.dumps(metadata, sort_keys=True))
+        if output := os.environ.get('GITHUB_OUTPUT'):
+            with open(output, 'a') as stream:
+                stream.write(f'binding=cargo-snapshot-{tag_name(metadata["identity"])}\n')
 
 
 def publish_lane(platform, mode, kind):

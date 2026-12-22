@@ -18,6 +18,7 @@ runs:
   steps:
     - uses: ./.github/actions/setup-oras
     - name: Commit complete snapshot and retain four generations
+      id: publish
       if: runner.os != 'Windows'
       shell: bash
       working-directory: packages/butler-agent/rust
@@ -30,6 +31,7 @@ runs:
       run: |
         python "$GITHUB_WORKSPACE/.github/scripts/isolated.py" python "$GITHUB_WORKSPACE/.github/scripts/ci-store-publish.py" cargo-target "$CACHE_PLATFORM" "$CACHE_MODE" "$CACHE_KIND"
     - name: Commit complete Windows snapshot and retain four generations
+      id: publish-windows
       if: runner.os == 'Windows'
       shell: powershell -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "{0}"
       working-directory: packages/butler-agent/rust
@@ -47,3 +49,11 @@ runs:
           Write-Output '::warning::Cargo snapshot publish failed; the completed build and tests are unaffected.'
           exit $LASTEXITCODE
         }
+    - uses: actions/upload-artifact@v4
+      if: steps.publish.outputs.binding != '' || steps.publish-windows.outputs.binding != ''
+      with:
+        name: ${{ steps.publish.outputs.binding || steps.publish-windows.outputs.binding }}
+        path: ${{ runner.temp }}/cargo-snapshot-binding/metadata.json
+        retention-days: 90
+        if-no-files-found: error
+        overwrite: false
