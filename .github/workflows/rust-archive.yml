@@ -46,7 +46,7 @@ jobs:
     name: Build archives (${{ inputs.platform }})
     runs-on: ${{ inputs.runner }}
     concurrency:
-      group: cargo-target-rust-archive-${{ inputs.platform }}-${{ github.event_name == 'push' && inputs.publish-snapshot && 'publisher' || github.event_name == 'schedule' && inputs.publish-snapshot && 'scheduled-publisher' || github.run_id }}
+      group: cargo-target-rust-archive-${{ inputs.platform }}-${{ github.event_name == 'push' && inputs.publish-snapshot && 'publisher' || github.event_name == 'schedule' && inputs.publish-snapshot && 'scheduled publisher' || github.run_id }}
       cancel-in-progress: false
     timeout-minutes: 90
     env:

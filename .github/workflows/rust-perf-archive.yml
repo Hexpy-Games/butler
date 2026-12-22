@@ -21,7 +21,7 @@ jobs:
     name: Build perf harness (${{ inputs.platform }})
     runs-on: ${{ inputs.runner }}
     concurrency:
-      group: cargo-target-rust-perf-archive-${{ inputs.platform }}-${{ github.event_name == 'push' && 'publisher' || github.event_name == 'schedule' && 'scheduled-publisher' || github.run_id }}
+      group: cargo-target-rust-perf-archive-${{ inputs.platform }}-${{ github.event_name == 'push' && 'publisher' || github.event_name == 'schedule' && 'scheduled publisher' || github.run_id }}
       cancel-in-progress: false
     timeout-minutes: ${{ inputs.timeout-minutes }}
     env:

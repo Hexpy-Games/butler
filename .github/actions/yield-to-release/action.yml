@@ -23,8 +23,8 @@ runs:
                 | [.id, ((.event == "push" or .event == "workflow_dispatch") and
                          (.head_branch // "" | startswith("release/"))), .path]
                 | @tsv'); then
-              reason="Cancelled: could not check for a release"
-              break
+              echo "Stopped: could not check for a release" >> "$GITHUB_STEP_SUMMARY"
+              exit 1
             fi
             while IFS=$'\t' read -r id release_branch path; do
               if [[ "$release_branch" == true || "${path%%@*}" == .github/workflows/release.yml ]]; then
@@ -37,18 +37,25 @@ runs:
             echo "$reason" >> "$GITHUB_STEP_SUMMARY"
             gh api --method POST "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/cancel"
             sleep 60
-            exit 0
+            exit 1
           fi
         else
           for workflow in rust-quality.yml windows-preview-smoke.yml e2e.yml; do
             for status in "${statuses[@]}"; do
-              ids=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/$workflow/runs?event=schedule&branch=main&status=$status&per_page=100" --paginate \
-                --jq '.workflow_runs[].id')
+              if ! ids=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/$workflow/runs?event=schedule&branch=main&status=$status&per_page=100" --paginate \
+                --jq '.workflow_runs[].id'); then
+                echo "::warning::Could not list $status scheduled runs of $workflow"
+                continue
+              fi
               while IFS= read -r id; do
                 [[ -n "$id" ]] || continue
-                gh api --method POST "repos/$GITHUB_REPOSITORY/actions/runs/$id/cancel"
-                echo "Cancelled run $id"
+                if gh api --method POST "repos/$GITHUB_REPOSITORY/actions/runs/$id/cancel"; then
+                  echo "Cancelled run $id"
+                else
+                  echo "::warning::Could not cancel scheduled run $id of $workflow"
+                fi
               done <<< "$ids"
             done
           done
+          exit 0
         fi

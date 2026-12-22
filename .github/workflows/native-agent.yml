@@ -27,7 +27,7 @@ jobs:
     name: Build native ${{ inputs.variant == 'perf-fixture' && 'perf fixture' || 'Agent' }} (${{ inputs.platform }})
     runs-on: ${{ inputs.runner }}
     concurrency:
-      group: cargo-target-native-agent-${{ inputs.platform }}-${{ inputs.variant }}-${{ github.event_name == 'push' && 'publisher' || github.event_name == 'schedule' && 'scheduled-publisher' || github.run_id }}
+      group: cargo-target-native-agent-${{ inputs.platform }}-${{ inputs.variant }}-${{ github.event_name == 'push' && 'publisher' || github.event_name == 'schedule' && 'scheduled publisher' || github.run_id }}
       cancel-in-progress: false
     timeout-minutes: ${{ inputs.timeout-minutes }}
     env:
@@ -108,7 +108,7 @@ jobs:
         with:
           name: agent-perf-fixture-${{ inputs.platform }}
           path: ${{ runner.temp }}/agent-perf-fixture/*
-          retention-days: ${{ startsWith(github.ref, 'refs/heads/release/') && 30 || 14 }}
+          retention-days: ${{ (startsWith(github.ref, 'refs/heads/release/') || github.event_name == 'schedule') && 30 || 14 }}
           compression-level: 0
           if-no-files-found: error
       - uses: actions/upload-artifact@v4
@@ -116,7 +116,7 @@ jobs:
         with:
           name: agent-payload-${{ inputs.platform }}
           path: ${{ runner.temp }}/agent-payload/*
-          retention-days: ${{ startsWith(github.ref, 'refs/heads/release/') && 30 || 14 }}
+          retention-days: ${{ (startsWith(github.ref, 'refs/heads/release/') || github.event_name == 'schedule') && 30 || 14 }}
           compression-level: 0
           if-no-files-found: error
       - name: Publish the small identity manifest for release lookup
@@ -125,7 +125,7 @@ jobs:
         with:
           name: agent-provenance-${{ inputs.platform }}
           path: ${{ runner.temp }}/agent-payload/provenance.json
-          retention-days: ${{ startsWith(github.ref, 'refs/heads/release/') && 30 || 14 }}
+          retention-days: ${{ (startsWith(github.ref, 'refs/heads/release/') || github.event_name == 'schedule') && 30 || 14 }}
           if-no-files-found: error
       - uses: ./.github/actions/publish-cargo-target
         if: (github.event_name == 'push' || github.event_name == 'schedule') && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/heads/release/'))

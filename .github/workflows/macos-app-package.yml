@@ -44,7 +44,7 @@ permissions:
   actions: read
 
 concurrency:
-  group: macos-app-package-${{ github.workflow }}-${{ github.ref }}${{ github.event_name == 'schedule' && '-schedule' || '' }}
+  group: macos-app-package-${{ github.workflow }}-${{ github.ref }}${{ github.event_name == 'schedule' && ' schedule' || '' }}
   cancel-in-progress: true
 
 jobs:

@@ -10,7 +10,7 @@ jobs:
     name: Build both real macOS update-fixture versions
     runs-on: macos-15
     concurrency:
-      group: cargo-target-macos-update-fixtures-${{ github.event_name == 'push' && 'publisher' || github.event_name == 'schedule' && 'scheduled-publisher' || github.run_id }}
+      group: cargo-target-macos-update-fixtures-${{ github.event_name == 'push' && 'publisher' || github.event_name == 'schedule' && 'scheduled publisher' || github.run_id }}
       cancel-in-progress: false
     timeout-minutes: 90
     env:
