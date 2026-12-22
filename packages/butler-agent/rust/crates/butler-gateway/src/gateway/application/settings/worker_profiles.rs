@@ -174,12 +174,23 @@ fn stored_profile(
     }
     output.insert("model".into(), model.into());
     output.insert("reasoning_effort".into(), json!(reasoning));
+    if let Some(fallback) = fallback_model(entry, facts) {
+        output.insert("fallback_model".into(), fallback.into());
+    }
     if let Some(prompt) = entry.get("prompt").and_then(Value::as_str)
         && prompt.encode_utf16().count() <= 2_000
     {
         output.insert("prompt".into(), prompt.into());
     }
     Value::Object(output)
+}
+
+/// A picked backup model in canonical form; unknown or unsupported means "follow the Butler model".
+fn fallback_model(entry: &Map<String, Value>, facts: &AppSettingsFacts) -> Option<String> {
+    let requested = entry.get("fallback_model").and_then(Value::as_str)?;
+    model::find_unique(trim_js_whitespace(requested), &facts.known_models)
+        .filter(|value| value.runtime_supported)
+        .map(|value| value.model_ref.clone())
 }
 
 fn model_fields(

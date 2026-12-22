@@ -27,6 +27,14 @@ impl RoutedRound<'_> {
             disposition,
         });
         self.hooks.event(failed, None).await?;
+        tracing::warn!(
+            category = "model",
+            event = "model.attempt.failed",
+            model = %candidate.model_ref,
+            attempt = cursor.attempt,
+            failure = failure::code(&error),
+            "Model attempt failed"
+        );
         let retry = disposition == FailureDisposition::Retry;
         if disposition == FailureDisposition::Surface {
             return Err(self.terminal_error(error).await);

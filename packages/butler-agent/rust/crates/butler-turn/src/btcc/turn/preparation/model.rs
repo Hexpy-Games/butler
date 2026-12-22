@@ -6,8 +6,8 @@ use super::{AdmissionModelCatalogSnapshot, AdmissionModelMetadata, js_truthy};
 use crate::btcc::BtccCode;
 use crate::btcc::identity::digest;
 use crate::btcc::{
-    AdmittedModelSelection, BtccError, CommandModelSelection, ReasoningEffort, RouteCandidate,
-    RouteIdentity, RouteState, VerifiedExecutionControls, stored_binding_access_mode,
+    AdmittedModelSelection, BtccError, CommandModelSelection, ModelFallback, ReasoningEffort,
+    RouteCandidate, RouteIdentity, RouteState, VerifiedExecutionControls, stored_binding_access_mode,
 };
 use crate::workspace::StoredSessionBinding;
 use butler_core::json::stringify;
@@ -24,12 +24,20 @@ pub(super) fn requested_refs(
         "BTCC admitted model",
     )?;
     let mut refs = vec![primary.into()];
-    if let Some(fallback) = controls.and_then(|value| value.model_fallback.as_ref())
-        && fallback.enabled
-    {
-        refs.extend(fallback.models.clone());
+    let fallback = match controls {
+        Some(value) => value.model_fallback.clone(),
+        None => binding_fallback(binding),
+    };
+    if let Some(fallback) = fallback.filter(|value| value.enabled) {
+        refs.extend(fallback.models);
     }
     Ok(refs)
+}
+
+/// The backup models a delegated child was bound with (absent on other bindings).
+fn binding_fallback(binding: &StoredSessionBinding) -> Option<ModelFallback> {
+    let value = binding.metadata.as_ref()?.get("model_fallback")?.clone();
+    serde_json::from_value(value).ok()
 }
 
 pub(super) fn catalog_refs(refs: &[String]) -> Vec<String> {

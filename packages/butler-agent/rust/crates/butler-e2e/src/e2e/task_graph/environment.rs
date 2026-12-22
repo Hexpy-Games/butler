@@ -52,6 +52,7 @@ fn profile() -> WorkerProfile {
         enabled: true,
         model_ref: "openai/gpt-6-luna".into(),
         reasoning_effort: "low".into(),
+        fallback_model_refs: Vec::new(),
         prompt: None,
         job: json!({}),
     }
