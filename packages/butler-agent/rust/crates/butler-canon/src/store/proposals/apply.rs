@@ -56,7 +56,29 @@ pub fn apply(
         params![id, project, document.to_string()],
     )?;
     transition(tx, ctx, id, "applied", by)?;
+    stale_waiting(tx, ctx, id, &document["changes"])?;
     Ok(result)
+}
+
+fn stale_waiting(tx: &Transaction<'_>, ctx: &Context, id: &str, changes: &Value) -> Result<()> {
+    for change in changes
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter(|c| c["op"] == "spec.edit")
+    {
+        for row in rows(
+            tx,
+            super::super::api::sql::WAITING_MCP_SPEC,
+            [text(change, "id")?],
+        )? {
+            let other = text(&row, "id")?;
+            if other != id {
+                transition(tx, ctx, other, "stale", None)?;
+            }
+        }
+    }
+    Ok(())
 }
 fn batch(
     tx: &Transaction<'_>,

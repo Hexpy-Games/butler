@@ -20,6 +20,26 @@ pub(super) async fn execute(
         "read" => read::canon_read(app, input).await,
         "propose" => propose(app, input).await,
         "resolve" => resolve(app, input).await,
+        "outcome" => {
+            let id = field(&input, "id")?;
+            let row = app
+                .dependencies
+                .canon
+                .proposal("raw".into(), json!({"id":id}))
+                .await?;
+            owned_by_delegate(app, &input, &row).await?;
+            let change = &row["document"]["changes"][0];
+            let applied = &row["document"]["result"]["applied"][0];
+            let (spec_id, epic_id) = if change["op"] == "spec.create" {
+                (&applied["id"], &change["id"])
+            } else {
+                (&change["id"], &Value::Null)
+            };
+            Ok(
+                json!({"id":id,"spec_id":spec_id,"epic_id":epic_id,"summary":row["summary"],
+                "state":row["state"],"revision":applied["revision"]}),
+            )
+        }
         _ => Err(public(400, "invalid_arguments", "Unknown canon operation.")),
     }
 }
@@ -82,6 +102,9 @@ pub(super) async fn resolve(
         .proposal("raw".into(), json!({"id":id}))
         .await?;
     owned_by_delegate(app, &input, &row).await?;
+    if !input["delegate"].is_null() && row["awaits_app"] == 1 {
+        return Err(public(403, "permission", "허용되지 않은 작업입니다."));
+    }
     if input["by"] == "chat"
         && input["outcome"] == "accepted"
         && row["document"]["changes"]

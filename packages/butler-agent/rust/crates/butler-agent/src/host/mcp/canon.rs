@@ -351,8 +351,31 @@ impl McpServer {
         )
     }
     #[tool(
+        name = "canon_get_proposal",
+        description = "Read the outcome of a spec proposal this client made: applied, awaiting_approval, declined, superseded (replaced by a newer proposal) or stale (the spec changed first; read it again before proposing)."
+    )]
+    async fn canon_get_proposal(
+        &self,
+        context: RequestContext<RoleServer>,
+        Parameters(args): Parameters<args::Proposal>,
+    ) -> CallToolResult {
+        result(
+            async {
+                let client = Client::local(self, &context).await?;
+                let row = client
+                    .get(&format!(
+                        "/canon/proposals/{}",
+                        component(&args.proposal_id)
+                    ))
+                    .await?;
+                Ok(approval::outcome(&row))
+            }
+            .await,
+        )
+    }
+    #[tool(
         name = "canon_propose_spec_change",
-        description = "Change a spec; the body replaces the whole spec (same Markdown as canon_propose_spec). Applied at once unless it removes or rewords a criterion or the epic is done/cancelled; then the user is asked in this session."
+        description = "Change a spec; the body replaces the whole spec (same Markdown as canon_propose_spec). Applied at once unless it removes or rewords a criterion or the epic is done/cancelled; then the user is asked: in this session if this client can show a prompt, otherwise in the Butler app (outcome awaiting_approval; read the result with canon_get_proposal)."
     )]
     async fn canon_propose_spec_change(
         &self,
@@ -369,7 +392,7 @@ impl McpServer {
     }
     #[tool(
         name = "canon_propose_spec",
-        description = "Add a spec to an epic. Applied at once unless the epic is done/cancelled; then the user is asked in this session. The body is Markdown: first line '# ' and the title; '## ' lines name parts; an acceptance criterion is a list item that starts with an ID such as 'VB-03', then its text."
+        description = "Add a spec to an epic. The body is Markdown: first line '# ' and the title; '## ' lines name parts; an acceptance criterion is a list item that starts with an ID such as 'VB-03', then its text. Applied at once unless the epic is done/cancelled; then the user is asked: in this session if this client can show a prompt, otherwise in the Butler app (outcome awaiting_approval; read the result with canon_get_proposal)."
     )]
     async fn canon_propose_spec(
         &self,

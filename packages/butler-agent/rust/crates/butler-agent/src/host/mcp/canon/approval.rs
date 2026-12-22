@@ -9,6 +9,26 @@ pub(super) struct Outcome {
     summary: Value,
     outcome: &'static str,
     revision: Value,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    next: Option<&'static str>,
+}
+
+pub(super) fn outcome(row: &Value) -> Outcome {
+    Outcome {
+        proposal_id: row["id"].clone(),
+        spec_id: row["spec_id"].clone(),
+        epic_id: row["epic_id"].clone(),
+        summary: row["summary"].clone(),
+        outcome: match row["state"].as_str() {
+            Some("open") => "awaiting_approval",
+            Some("cancelled") => "declined",
+            Some("superseded") => "superseded",
+            Some("stale") => "stale",
+            _ => "applied",
+        },
+        revision: row["revision"].clone(),
+        next: None,
+    }
 }
 
 pub(super) async fn settle(
@@ -16,27 +36,17 @@ pub(super) async fn settle(
     context: &RequestContext<RoleServer>,
     created: Value,
 ) -> Result<Outcome, Error> {
-    let mut outcome = Outcome {
-        proposal_id: created["id"].clone(),
-        spec_id: created["spec_id"].clone(),
-        epic_id: created["epic_id"].clone(),
-        summary: created["summary"].clone(),
-        outcome: "applied",
-        revision: created["revision"].clone(),
-    };
-    let state = created["state"].as_str();
-    if state == Some("applied") {
+    let mut outcome = outcome(&created);
+    if created["awaits_app"] == true {
+        outcome.next = Some(
+            "The user has to approve this in the Butler app: open the epic on the project's canon board. Read the result with canon_get_proposal. Do not propose it again.",
+        );
+        return Ok(outcome);
+    }
+    if created["state"] == "applied" {
         return Ok(outcome);
     }
     let message = message(&created);
-    if state == Some("cancelled") {
-        return Err(Error::new(
-            "approval_required",
-            &format!(
-                "{message} — this change needs the user's approval and this client cannot show an approval prompt, so nothing was applied."
-            ),
-        ));
-    }
     let requested_schema = ElicitationSchema::builder()
         .build()
         .map_err(|error| Error::new("invalid_arguments", error))?;
@@ -59,6 +69,7 @@ pub(super) async fn settle(
         .await?;
     match (reply["ok"].as_bool(), reply["state"].as_str()) {
         (Some(true), Some("applied")) => {
+            outcome.outcome = "applied";
             outcome.spec_id = reply["applied"][0]["id"].clone();
             outcome.revision = reply["applied"][0]["revision"].clone();
         }

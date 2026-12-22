@@ -214,6 +214,11 @@ async fn shared_view(
         },
     )
     .await?;
+    if resource == AppCanonResource::Epic
+        && let Some(epic) = value.as_object_mut()
+    {
+        epic.remove("proposals");
+    }
     if resource == AppCanonResource::Canon {
         value["specs"] = app
             .dependencies
