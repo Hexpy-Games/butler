@@ -376,7 +376,7 @@ def select(event, workflow):
             receipts = []
     reuse, job_reuse = reuse_inputs(repository, pr.get('number'), workflow, branch, current, job_inputs, receipts) if smoke_pr or candidate else ({}, {})
     if candidate and workflow == 'rust-quality.yml':
-        ci_parts.couple_perf_native(job_reuse, job_inputs)
+        ci_parts.couple_perf_fixture(job_reuse, job_inputs)
     parts, part_reuse, part_artifacts = ci_parts.select(workflow, job_inputs, receipts or []) if candidate else ({}, {}, [])
     outputs = {group: str(group in required and group not in reuse).lower() for group in GROUPS}
     # Smoke Windows jobs never skip on a receipt: smoke restores no producer artifacts.
