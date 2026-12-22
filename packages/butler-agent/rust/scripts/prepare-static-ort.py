@@ -397,7 +397,7 @@ def prepare_cache(cache_root, fingerprint, lock, target, build_only, require_pre
             if restored:
                 return complete
             if require_prebuilt:
-                fail("Pinned native asset is absent; dispatch native-deps.yml before this CI job")
+                fail("Pinned native SDK unavailable (see the line above); publish it from main with native-deps.yml and pin its digest")
             identity = host.host_identity(target, lock["rust_target"])
             check_space(cache_root)
             stage = cache_root / stage_name("ort-", fingerprint)

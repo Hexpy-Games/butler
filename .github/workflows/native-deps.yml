@@ -6,7 +6,6 @@ on:
     paths:
       - packages/butler-agent/rust/scripts/prepare-static-ort.py
       - packages/butler-agent/rust/scripts/static_ort_*.py
-      - packages/butler-agent/rust/scripts/static-ort-key-compat.json
       - packages/butler-agent/rust/scripts/static-ort.lock.json
       - packages/butler-agent/rust/rust-toolchain.toml
       - .github/workflows/native-deps.yml
@@ -57,7 +56,6 @@ jobs:
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
-          BUTLER_STATIC_ORT_NAMESPACE: '2'
           NATIVE_TARGET: ${{ matrix.target }}
           CARGO_TARGET_DIR: ${{ runner.temp }}/ort-cache
           PYTHONDONTWRITEBYTECODE: '1'
@@ -67,7 +65,11 @@ jobs:
   windows-self-hosted:
     name: Publish windows-self-hosted
     if: github.ref == 'refs/heads/main'
-    runs-on: [self-hosted, Windows, X64, butler-win, "${{ (startsWith(github.ref, 'refs/heads/release/') || startsWith(github.ref, 'refs/tags/')) && 'butler-win-release' || 'butler-win-shared' }}"]
+    runs-on: [self-hosted, Windows, X64, butler-win, butler-win-release]
+    permissions:
+      contents: read
+      packages: write
+      actions: write
     timeout-minutes: 90
     defaults:
       run:
@@ -77,6 +79,32 @@ jobs:
       RUSTUP_TOOLCHAIN: '1.99.0'
       PYTHONDONTWRITEBYTECODE: '1'
     steps:
+      - name: Defer to active releases
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $headers = @{
+            Authorization = "Bearer $env:GITHUB_TOKEN"
+            Accept = 'application/vnd.github+json'
+          }
+          $runs = "$env:GITHUB_API_URL/repos/$env:GITHUB_REPOSITORY/actions/runs"
+          foreach ($status in @('queued', 'in_progress', 'waiting', 'pending', 'requested')) {
+            for ($page = 1; $page -le 10; $page++) {
+              $response = Invoke-RestMethod -Headers $headers -Uri "${runs}?status=$status&per_page=100&page=$page"
+              $release = $response.workflow_runs | Where-Object {
+                $_.head_branch -like 'release/*' -or $_.path -match '(^|/)release\.yml($|@)'
+              } | Select-Object -First 1
+              if ($release) {
+                "Cancelled: release in progress (run $($release.id)); dispatch native-deps.yml again after it" |
+                  Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Encoding utf8 -Append
+                Invoke-RestMethod -Headers $headers -Method Post -Uri "$runs/$env:GITHUB_RUN_ID/cancel" | Out-Null
+                Start-Sleep -Seconds 60
+                exit 0
+              }
+              if ($response.workflow_runs.Count -lt 100) { break }
+            }
+          }
       - uses: actions/checkout@v4
       - uses: ./.github/actions/windows-runner-discovery
       - name: Verify existing runner toolchain
@@ -99,7 +127,6 @@ jobs:
       - name: Build and publish runner-toolset SDK
         env:
           GH_TOKEN: ${{ github.token }}
-          BUTLER_STATIC_ORT_NAMESPACE: '2'
           NATIVE_TARGET: windows-x64
           CARGO_TARGET_DIR: ${{ github.workspace }}/target/windows-self-hosted/native-deps
           RUSTC_WRAPPER: ''

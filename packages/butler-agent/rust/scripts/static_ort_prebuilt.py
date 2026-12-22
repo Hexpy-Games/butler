@@ -1,6 +1,7 @@
-"""Content-addressed native SDK OCI artifacts; published keys are never modified."""
+"""Content-addressed native SDK OCI artifacts trusted only through repo pins."""
 import argparse
 import hashlib
+import importlib.util
 import json
 import os
 from pathlib import Path
@@ -26,14 +27,8 @@ def key(script, lock, target):
     for path in (script.with_name('static_ort_build.py'), script.with_name('static_ort_targets.py'),
                  script.parent.parent / 'rust-toolchain.toml'):
         recipe[path.name] = hashlib.sha256(path.read_bytes()).hexdigest()
-    # Preserve the immutable SDK namespace only for the exact original build recipe.
-    # The projected lock and target remain part of the hash in both namespaces.
-    compatibility = json.loads(script.with_name('static-ort-key-compat.json').read_text())
-    if recipe == compatibility['build_recipe']:
-        recipe = compatibility['published_recipe']
     inputs = {'lock': lock, 'target': target, 'recipe': recipe}
-    if os.environ.get('BUTLER_STATIC_ORT_NAMESPACE') == '2':
-        inputs['namespace'] = 2
+    inputs['namespace'] = 2
     if target == 'windows-x64':
         inputs['msvc'] = host.visual_studio_identity()
     return hashlib.sha256(json.dumps(inputs, sort_keys=True).encode()).hexdigest()
@@ -41,6 +36,14 @@ def key(script, lock, target):
 
 def names(fingerprint, target):
     return f'native-deps-{fingerprint}', f'native-deps-{target}-{fingerprint}.zip'
+
+
+def pin(fingerprint, target):
+    pins = json.loads(Path(__file__).with_name('static-ort-published.json').read_text(encoding='utf-8'))
+    if pins.get('schema') != 1:
+        return None
+    digest = pins['sdks'].get(f'{target}-{fingerprint}', {}).get('digest')
+    return digest if isinstance(digest, str) else None
 
 
 class SafeRedirect(urllib.request.HTTPRedirectHandler):
@@ -138,9 +141,26 @@ def verify_deps_alias(lib_path):
         raise RuntimeError('ort-sys _deps link does not point to Release/_deps')
 
 
+def notice(line):
+    print(line, file=sys.stderr)
+    summary = os.environ.get('GITHUB_STEP_SUMMARY')
+    if summary:
+        with open(summary, 'a', encoding='utf-8') as output:
+            print(line, file=output)
+
+
 def restore(root, fingerprint, lock, target, adopt):
+    reference = f'{ci_oci.REGISTRY}/native-deps:{target}-{fingerprint}'
+    pinned = pin(fingerprint, target)
+    if pinned is None:
+        notice(f'Native SDK {reference} is not pinned in static-ort-published.json; not using it')
+        return False
     entry = release(fingerprint, target)
     if entry is None:
+        notice(f'Pinned native SDK {reference} is absent from the registry')
+        return False
+    if entry['digest'] != pinned:
+        notice(f"Native SDK {reference} digest {entry['digest']} does not match pin {pinned}; investigate before re-pinning")
         return False
     with tempfile.TemporaryDirectory(prefix='.prebuilt-', dir=root) as temporary:
         archive = Path(temporary) / 'sdk.zip'
@@ -181,12 +201,13 @@ def summary_line(line):
 
 
 def publish(script, target):
-    """A serialized producer commits a complete verified artifact exactly once."""
+    """Publish a verified artifact unless the current artifact matches the pin."""
     fingerprint = subprocess.check_output([sys.executable, str(script), '--target', target, '--fingerprint'], encoding="utf-8", errors="replace").strip()
     reference = f'{ci_oci.REGISTRY}/native-deps:{target}-{fingerprint}'
     published = release(fingerprint, target, anonymous=False)
-    if published is not None:
-        summary_line(f"Already published {reference} digest={published['digest']}")
+    pinned = pin(fingerprint, target)
+    if pinned is not None and published is not None and published['digest'] == pinned:
+        summary_line(f'Already published {reference} digest={pinned} (matches pin)')
         return
     result = json.loads(subprocess.check_output([sys.executable, str(script), '--target', target, '--build-only'], encoding="utf-8", errors="replace"))
     complete = Path(result['ort_lib_path']).parent.parent
@@ -202,10 +223,27 @@ def publish(script, target):
         summary_line(f"Published verified {reference} digest={entry['digest']} size={entry['size']} run={run}")
 
 
+def check_pins(script):
+    spec = importlib.util.spec_from_file_location('recipe', script)
+    recipe = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(recipe)
+    lock = json.loads(recipe.LOCK.read_text())
+    for target in ('linux-x64', 'linux-arm64', 'macos-arm64'):
+        fingerprint = key(script, recipe.target_lock(lock, target), target)
+        if pin(fingerprint, target) is None:
+            print(f'warning: native SDK key {target}-{fingerprint} is not pinned; '
+                  'non-Windows static-ort CI fails until main publishes it and its digest is pinned')
+
+
 if __name__ == '__main__':
     from static_ort_targets import TARGETS
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('command', choices=['publish'])
-    parser.add_argument('target', choices=sorted(TARGETS))
+    commands = parser.add_subparsers(dest='command', required=True)
+    commands.add_parser('publish').add_argument('target', choices=sorted(TARGETS))
+    commands.add_parser('check-pins')
     args = parser.parse_args()
-    publish(Path(__file__).with_name('prepare-static-ort.py'), args.target)
+    script = Path(__file__).resolve().with_name('prepare-static-ort.py')
+    if args.command == 'publish':
+        publish(script, args.target)
+    else:
+        check_pins(script)

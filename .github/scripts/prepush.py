@@ -251,6 +251,10 @@ def check_range(base=None, tip=None, branch=None):
     if base and selected['licenses']:
         success = run('notices', ['node', 'deploy/licenses/generate.mjs', '--check']) and success
         success = run('licenses', ['node', 'deploy/licenses/check.mjs']) and success
+    if any(p.startswith('packages/butler-agent/rust/scripts/static_ort_') or p in (
+            'packages/butler-agent/rust/scripts/static-ort.lock.json',
+            'packages/butler-agent/rust/rust-toolchain.toml') for p in paths):
+        success = run('native SDK pins', ['python3', RUST / 'scripts/static_ort_prebuilt.py', 'check-pins']) and success
     if base and selected['rust']:
         success = rust_checks() and success
     print(f'prepush: {"PASS" if success else "FAIL"} in {time.monotonic() - started:.2f}s', flush=True)
