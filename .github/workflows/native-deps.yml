@@ -57,7 +57,7 @@ jobs:
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
-          BUTLER_STATIC_ORT_LEGACY_KEY: '0'
+          BUTLER_STATIC_ORT_NAMESPACE: '2'
           NATIVE_TARGET: ${{ matrix.target }}
           CARGO_TARGET_DIR: ${{ runner.temp }}/ort-cache
           PYTHONDONTWRITEBYTECODE: '1'
@@ -99,7 +99,7 @@ jobs:
       - name: Build and publish runner-toolset SDK
         env:
           GH_TOKEN: ${{ github.token }}
-          BUTLER_STATIC_ORT_LEGACY_KEY: '0'
+          BUTLER_STATIC_ORT_NAMESPACE: '2'
           NATIVE_TARGET: windows-x64
           CARGO_TARGET_DIR: ${{ github.workspace }}/target/windows-self-hosted/native-deps
           RUSTC_WRAPPER: ''
