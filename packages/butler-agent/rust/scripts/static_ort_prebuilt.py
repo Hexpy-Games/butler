@@ -29,7 +29,7 @@ def key(script, lock, target):
     # Preserve the immutable SDK namespace only for the exact original build recipe.
     # The projected lock and target remain part of the hash in both namespaces.
     compatibility = json.loads(script.with_name('static-ort-key-compat.json').read_text())
-    if recipe == compatibility['build_recipe']:
+    if os.environ.get('BUTLER_STATIC_ORT_LEGACY_KEY') != '0' and recipe == compatibility['build_recipe']:
         recipe = compatibility['published_recipe']
     inputs = {'lock': lock, 'target': target, 'recipe': recipe}
     if target == 'windows-x64':
@@ -173,8 +173,15 @@ def pack(complete, destination):
 def publish(script, target):
     """A serialized producer commits a complete verified artifact exactly once."""
     fingerprint = subprocess.check_output([sys.executable, str(script), '--target', target, '--fingerprint'], encoding="utf-8", errors="replace").strip()
-    if release(fingerprint, target, anonymous=False) is not None:
-        print('Native OCI key already published; no build or mutation')
+    reference = f'{ci_oci.REGISTRY}/native-deps:{target}-{fingerprint}'
+    summary = os.environ.get('GITHUB_STEP_SUMMARY')
+    published = release(fingerprint, target, anonymous=False)
+    if published is not None:
+        line = f"Already published {reference} digest={published['digest']}"
+        print(line)
+        if summary:
+            with open(summary, 'a', encoding='utf-8') as output:
+                print(line, file=output)
         return
     result = json.loads(subprocess.check_output([sys.executable, str(script), '--target', target, '--build-only'], encoding="utf-8", errors="replace"))
     complete = Path(result['ort_lib_path']).parent.parent
@@ -182,12 +189,16 @@ def publish(script, target):
     with tempfile.TemporaryDirectory() as temporary:
         archive = Path(temporary) / asset
         pack(complete, archive)
-        reference = f'{ci_oci.REGISTRY}/native-deps:{target}-{fingerprint}'
         ci_oci.push(reference, [archive])
         # Verify the registry's stored blob, not just the local upload descriptor.
         entry = dict(reference=reference.rsplit(':', 1)[0], digest=ci_oci.digest(archive), size=archive.stat().st_size)
         ci_oci.fetch(entry, Path(temporary) / 'verified.zip', anonymous=False)
-        print(f'Published verified {reference}')
+        run = os.environ.get('GITHUB_RUN_ID') or '0'
+        line = f"Published verified {reference} digest={entry['digest']} size={entry['size']} run={run}"
+        print(line)
+        if summary:
+            with open(summary, 'a', encoding='utf-8') as output:
+                print(line, file=output)
 
 
 if __name__ == '__main__':
