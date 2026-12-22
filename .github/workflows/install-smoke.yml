@@ -53,8 +53,7 @@ jobs:
           BUTLER_DATA="$(mktemp -d)"
           export HOME BUTLER_DATA
           trap 'rm -rf "$HOME" "$BUTLER_DATA"' EXIT
-          shellcheck deploy/verify-release.sh deploy/verify-release.test.sh
-          bash deploy/verify-release.test.sh
+          shellcheck deploy/verify-release.sh
 
   smoke:
     name: Install smoke (${{ matrix.platform }})

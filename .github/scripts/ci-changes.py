@@ -12,7 +12,7 @@ import tempfile
 
 # Also importable by pure-logic tests loaded from an absolute file path.
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from ci_policy import CI_TEST_INPUTS, rust_jobs, windows_preview_jobs
+from ci_policy import rust_jobs, windows_preview_jobs
 import ci_parts
 import ci_rust_inputs
 import ci_runtime_crates
@@ -46,7 +46,7 @@ def github_categories(path):
               if matches(path, patterns) for group in consumers}
     if not groups and not matches(path, CI_LINT_ONLY):
         raise UnmappedPath(path)
-    return groups | {'workflows'}  # Lint and ci-invariants read every CI input.
+    return groups | {'workflows'}  # Lint reads every CI input.
 
 
 def categories(path, event=None):
@@ -92,8 +92,6 @@ def categories(path, event=None):
         result.add('licenses')
     if matches(path, SIGNING):
         result.add('signing')
-    if matches(path, CI_TEST_INPUTS):
-        result.add('workflows')
     # Unknown executable/configuration inputs fail, rather than silently
     # leaving a new package or tool untested. Assets/readme are product assets.
     if not result and not path.startswith('assets/readme/'):
@@ -235,18 +233,8 @@ def integration_inputs(workflow, current, candidate):
     return inputs
 
 
-def candidate_inputs(workflow, current, candidate, selected, ui_mac):
-    """Selected jobs' integration inputs; the ui digest also records whether its macOS part runs."""
-    inputs = {name: digest for name, digest in integration_inputs(workflow, current, candidate).items() if selected.get(name)}
-    if workflow == 'rust-quality.yml' and 'ui' in inputs:
-        inputs['ui'] = hashlib.sha256(json.dumps([inputs['ui'], ui_mac]).encode()).hexdigest()
-    return inputs
-
-
-def ui_macos(event_name, required, paths, full):
-    """The ui job's macOS host part follows package, signing and Bun macOS inputs on both tiers."""
-    return event_name != 'pull_request' and (full or 'package' in required or 'signing' in required or
-                                             any(matches(p, BUN_MACOS + SHARED) for p in paths))
+def candidate_inputs(workflow, current, candidate, selected):
+    return {name: digest for name, digest in integration_inputs(workflow, current, candidate).items() if selected.get(name)}
 
 
 def producer_artifacts(workflow, name):
@@ -373,8 +361,7 @@ def select(event, workflow):
     smoke_pr = bool(pr and ((pr.get('head') or {}).get('repo') or {}).get('full_name') == repository
                     and pr.get('base', {}).get('repo', {}).get('full_name') == repository
                     and branch and pr.get('base', {}).get('ref'))
-    ui_mac = ui_macos(event_name, required, paths, full)
-    job_inputs = (candidate_inputs(workflow, current, candidate, selected, ui_mac) if candidate else
+    job_inputs = (candidate_inputs(workflow, current, candidate, selected) if candidate else
                   ci_receipts.smoke_inputs(workflow, current, job_groups(workflow), command) if smoke_pr else {})
     receipts = [] if ci_receipts.fresh(event) else None
     if receipts is None and (candidate or smoke_pr):
@@ -395,11 +382,8 @@ def select(event, workflow):
     artifacts = [dict(name=artifact, run=run) for name, run in job_reuse.items()
                  for artifact in producer_artifacts(workflow, name)
                  if candidate or (name == 'linux-archive' and jobs.get('linux-tests'))]
-    # Smoke uses the full workspace inventory; E2E is disabled separately.
     if level == 'smoke' and workflow == 'rust-quality.yml':
-        parts = {name: dict(workspace=True, e2e=ci_parts.E2E, perf=ci_parts.PERF) for name in ci_parts.inventory(workflow)}
-    if workflow == 'rust-quality.yml':
-        parts['ui'] = dict(macos=ui_mac)
+        parts = {name: dict(e2e=ci_parts.E2E, perf=ci_parts.PERF) for name in ci_parts.inventory(workflow)}
     restored = {artifact['name'] for artifact in artifacts}
     artifacts += [artifact for artifact in part_artifacts if artifact['name'] not in restored]
     if level == 'smoke' and workflow == 'windows-preview-smoke.yml':

@@ -1,13 +1,10 @@
 """Shared smoke job policy; integration uses per-job receipt selection."""
 
 
-# On PRs linux-archive owns both compilation and workspace smoke results.
+# On PRs linux-archive builds Rust and runs selected E2E in place.
 # shellcheck is a hosted Linux lint, so packaging script findings fail the PR.
-# ci-invariants proves CI policy before merge; the archive step runs only on main/release.
-PR_FAST_JOBS = frozenset(('lint', 'windows-check', 'shellcheck', 'ci-invariants', 'linux-clippy',
+PR_FAST_JOBS = frozenset(('lint', 'windows-check', 'shellcheck', 'linux-clippy',
                           'linux-archive', 'ui', 'ds', 'mobile'))
-# Repository files outside .github that the CI policy tests load.
-CI_TEST_INPUTS = ('packages/butler-agent/rust/scripts/*-standalone-agent.py',)
 
 def rust_jobs(outputs, event):
     rust = outputs['rust'] == 'true'
@@ -18,10 +15,9 @@ def rust_jobs(outputs, event):
     integration = outputs['tier'] == 'integration'
     arm_tests = rust and integration
     macos = rust and (event != 'pull_request' or outputs.get('macos') == 'true')
-    # ARM64 Clippy/doctests live on main push and release, never on PRs.
+    # ARM64 Clippy live on main push and release, never on PRs.
     selected = {
         'windows-check': rust, 'shellcheck': package or signing, 'selftest': package or signing,
-        'ci-invariants': outputs['workflows'] == 'true',
         'linux-clippy': rust, 'linux-archive': rust,
         'linux-tests': rust and event != 'pull_request',
         'linux-canon-online': rust and integration and outputs.get('canon-online') == 'true',

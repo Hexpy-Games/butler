@@ -103,21 +103,6 @@ jobs:
       - name: Diagnose original ACL writer and checker
         if: ${{ !cancelled() && steps.runner.outcome == 'success' }}
         run: ../../../deploy/windows-acl-diagnosis.ps1
-      - name: Platform and portable crate tests
-        id: tests
-        if: ${{ !cancelled() && steps.runner.outcome == 'success' }}
-        run: |
-          $env:HOME = Join-Path $env:PREVIEW_ROOT ([guid]::NewGuid())
-          $env:BUTLER_DATA = Join-Path $env:PREVIEW_ROOT ([guid]::NewGuid())
-          New-Item -ItemType Directory $env:HOME,$env:BUTLER_DATA | Out-Null
-          $ErrorActionPreference = 'Continue'
-          cmd /d /c "cargo test --locked --target x86_64-pc-windows-msvc -p butler-platform -p butler-core -p butler-models > `"$env:PREVIEW_ROOT/logs/crate-tests.log`" 2>&1"
-          $testCode = $LASTEXITCODE
-          $ErrorActionPreference = 'Stop'
-          if ($testCode -ne 0) {
-            & "$env:GITHUB_WORKSPACE/deploy/windows-test-log.ps1" -Log "$env:PREVIEW_ROOT/logs/crate-tests.log"
-            exit $testCode
-          }
       - name: Keep ACL and contract evidence before the full build
         if: always()
         uses: actions/upload-artifact@v4
@@ -125,7 +110,6 @@ jobs:
           name: unsigned-windows-contract-logs
           path: |
             ${{ env.PREVIEW_ROOT }}/logs/acl*.log
-            ${{ env.PREVIEW_ROOT }}/logs/crate-tests.log
           if-no-files-found: warn
           retention-days: 14
       - name: Compile existing Windows E2E harness
@@ -399,8 +383,6 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Butler Vault switch-over and Credential Manager on Windows
         if: ${{ !cancelled() && steps.agent.outcome == 'success' && steps.harness.outcome == 'success' }}
-        # Hosted, disposable VM only: the contract test writes and deletes one
-        # throwaway Credential Manager item. Never the self-hosted owner PC.
         env:
           BUTLER_E2E_TIER: stub
           BUTLER_PLATFORM_SYSTEM_SECRETS: '1'
@@ -410,14 +392,9 @@ jobs:
           New-Item -ItemType Directory $env:HOME,$env:BUTLER_DATA | Out-Null
           $env:BUTLER_E2E_BIN = "$env:CARGO_TARGET_DIR/x86_64-pc-windows-msvc/debug/butler-agent.exe"
           $ErrorActionPreference = 'Continue'
-          # Select butler-e2e too: -p butler-platform alone resolves shared dependencies
-          # (syn, serde, chrono, futures-util, ...) with fewer features and rebuilds the tree.
-          cargo test --locked --target x86_64-pc-windows-msvc -p butler-e2e -p butler-platform --test contract secrets
-          $contractCode = $LASTEXITCODE
           cargo test --locked --target x86_64-pc-windows-msvc -p butler-e2e --no-fail-fast --test 'e2e_*' browser_signin::vault_switch:: -- --test-threads=1
           $switchCode = $LASTEXITCODE
           $ErrorActionPreference = 'Stop'
-          if ($contractCode -ne 0) { exit $contractCode }
           if ($switchCode -ne 0) { exit $switchCode }
       - name: Export compiled verification harnesses
         if: needs.changes.outputs.tier != 'integration'

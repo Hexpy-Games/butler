@@ -6,7 +6,6 @@ import { verifyRendererModules } from "./verify-renderer.mjs";
 import { generate, root, validateLicense, productionPackages, verifyProductionInventory } from "./generate.mjs";
 import "./check-fingerprint.mjs";
 
-// test-category: pure-logic
 const first = generate();
 assert.equal(generate(), first, "same locked inputs must produce identical bytes");
 assert.equal(readFileSync(join(root, "deploy/licenses/THIRD_PARTY_NOTICES.txt"), "utf8"), first);
@@ -40,7 +39,6 @@ model.version = "mismatched-revision";
 assert.throws(() => generate(catalog), /Embedding download revision differs/);
 console.log("Notices determinism, missing/unknown license, links, model identity, AND/OR and new copyleft checks passed");
 
-// test-category: pure-logic
 const lock = {
   workspaces: {
     "packages/butler-app/client/ui": { name: "ui", dependencies: { renderer: "1" } },
