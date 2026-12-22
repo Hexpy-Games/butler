@@ -20,12 +20,18 @@ impl FixtureInstallation {
     }
 
     /// Shared Unix inodes must be unlinked without changing their permissions.
+    /// Directories get owner access first because entries of a write-protected
+    /// directory cannot be removed. Directories are never hard-linked.
     /// Windows installations contain independent files whose attributes may be reset.
     pub fn remove_sandbox(path: &std::path::Path) -> std::io::Result<()> {
         #[cfg(windows)]
         return crate::secure_fs::remove_tree(path);
         #[cfg(not(windows))]
-        std::fs::remove_dir_all(path)
+        {
+            // The removal below reports what still blocks it; an entry that vanished meanwhile does not.
+            let _ = open_directories(path);
+            std::fs::remove_dir_all(path)
+        }
     }
 
     /// Discard an unpublished staging file, including a partial Windows copy.
@@ -42,4 +48,23 @@ impl FixtureInstallation {
         }
         std::fs::remove_file(path)
     }
+}
+
+/// Gives the owner access to every directory under `path`, links not followed.
+#[cfg(not(windows))]
+fn open_directories(path: &std::path::Path) -> std::io::Result<()> {
+    use std::os::unix::fs::PermissionsExt;
+
+    let metadata = std::fs::symlink_metadata(path)?;
+    if !metadata.is_dir() {
+        return Ok(());
+    }
+    let mode = metadata.permissions().mode();
+    if mode & 0o700 != 0o700 {
+        std::fs::set_permissions(path, std::fs::Permissions::from_mode(mode | 0o700))?;
+    }
+    for entry in std::fs::read_dir(path)? {
+        open_directories(&entry?.path())?;
+    }
+    Ok(())
 }

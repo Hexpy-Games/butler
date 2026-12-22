@@ -20,7 +20,7 @@ impl ShortRoot {
 
 impl Drop for ShortRoot {
     fn drop(&mut self) {
-        let _ = fs::remove_dir_all(&self.0);
+        let _ = butler_platform::command_sandbox::FixtureInstallation::remove_sandbox(&self.0);
     }
 }
 
