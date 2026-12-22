@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Record a native build, or reuse a successful same-repository CI artifact.
+"""Record a native build, or reuse a successful release-branch CI artifact at the same commit.
 
 SHA equality alone is insufficient: version, native mode, profile, assertions,
 compiler and flags must also match. A miss builds normally; corruption fails.
@@ -14,6 +14,8 @@ import shutil
 import sys
 import tempfile
 import tomllib
+from urllib.parse import quote
+import zipfile
 
 # semver.org's grammar, which semver::Version::parse in butler-agent-cli/build.rs implements.
 SEMVER = re.compile(r'(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)'
@@ -32,8 +34,8 @@ def expected_version(ref):
     return tomllib.loads(AGENT_MANIFEST.read_text())['package']['version'] + '-dev'
 
 
-def output(*args):
-    return subprocess.check_output(args, text=True).strip()
+def output(*args, env=None):
+    return subprocess.check_output(args, text=True, env=env).strip()
 
 
 def digest(path):
@@ -73,8 +75,11 @@ def verify(directory, expected):
 
 def verify_version(binary, version):
     binary.chmod(0o755)
+    env = os.environ.copy()
+    env.pop('GH_TOKEN', None)
+    env.pop('GITHUB_TOKEN', None)
     actual = output(sys.executable, str(Path(__file__).with_name('isolated.py')),
-                    str(binary.resolve()), '--version')
+                    str(binary.resolve()), '--version', env=env)
     if not actual.startswith(f'butler {version} ('):
         raise ValueError(f'Agent embedded version does not match provenance: {actual}')
 
@@ -90,9 +95,6 @@ def record(directory, expected):
 
 
 def reuse(directory, expected):
-    from urllib.parse import quote
-    import zipfile
-
     repository = os.environ['GITHUB_REPOSITORY']
     branch = f'release/{expected["version"]}'
     endpoint = (f'repos/{repository}/actions/workflows/rust-quality.yml/runs'
@@ -108,6 +110,10 @@ def reuse(directory, expected):
         artifacts = json.loads(output('gh', 'api', f'repos/{repository}/actions/runs/{run["id"]}/artifacts?per_page=100'))['artifacts']
         name = f'agent-payload-{expected["platform"]}'
         manifest_name = f'agent-provenance-{expected["platform"]}'
+        names = [a['name'] for a in artifacts if not a['expired']]
+        if names.count(name) > 1 or names.count(manifest_name) > 1:
+            print(f'Run {run["id"]}: duplicate unexpired Agent artifacts.')
+            continue
         available = {a['name']: a for a in artifacts if not a['expired']}
         if name not in available or manifest_name not in available:
             continue
