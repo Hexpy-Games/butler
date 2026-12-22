@@ -179,7 +179,7 @@ impl GuidedTools {
         self.current_run().filter(|run| run.browser.is_some())
     }
 
-    /// Keep the complete schedule snapshot while inheriting connector provenance.
+    /// The run's attendance, browser options and connector provenance pass to the turns it causes. Its due time does not: only the turn the scheduler started can be late.
     pub(super) fn inherited_run(&self) -> Option<butler_turn::btcc::ScheduleRunContext> {
         let connector_event = self.taint() == TurnTaint::ConnectorEvent;
         let mut result = self.current_run().or_else(|| {
@@ -193,6 +193,7 @@ impl GuidedTools {
             })
         })?;
         result.connector_event |= connector_event;
+        result.scheduled_at = None;
         Some(result)
     }
 }
