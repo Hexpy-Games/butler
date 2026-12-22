@@ -1,4 +1,3 @@
-// test-category: race
 import { captureCells, smokeCapture } from "../support/smoke-capture.ts";
 import { strict as assert } from "node:assert";
 import { createHmac, randomBytes } from "node:crypto";

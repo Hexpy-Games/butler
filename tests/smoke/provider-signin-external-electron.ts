@@ -1,4 +1,3 @@
-// test-category: race
 /**
  * Every web link and sign-in the first-run setup reaches, through the real App: each opens in the user's
  * own browser, never an in-app tab. Links come from the rendered screens and the provider list itself,

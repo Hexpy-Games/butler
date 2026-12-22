@@ -1,4 +1,3 @@
-// test-category: race
 // Real gateway events drive the chat status through two failed image calls and completion.
 import { captureCells, smokeCapture } from "../support/smoke-capture.ts";
 import assert from "node:assert/strict";

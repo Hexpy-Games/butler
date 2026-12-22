@@ -1,4 +1,3 @@
-// test-category: security
 import { strict as assert } from "node:assert";
 import { redesignApp } from "../support/browser-redesign-app";
 import { bridgeBrowser, describeBrowser, latestBrowser } from "../support/browser-agent-stub";

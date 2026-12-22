@@ -1,4 +1,3 @@
-// test-category: race
 // Real App UI with replayed gateway responses/events; no native screen or model required.
 import { smokeCapture } from "../support/smoke-capture.ts";
 import { strict as assert } from "node:assert";

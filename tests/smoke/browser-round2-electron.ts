@@ -1,4 +1,3 @@
-// test-category: race
 /** Real App: short ids, generic control states, close-ups, history steps and an
  * approved workspace upload through the page's own file chooser. */
 import { strict as assert } from "node:assert";

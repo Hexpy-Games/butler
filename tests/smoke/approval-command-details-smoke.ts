@@ -1,4 +1,3 @@
-// test-category: security
 // A pending command, and a web read with a query, show exactly what will run or be sent on the real conversation surface:
 // no clamp behind "Show more", nothing masked, Allow reachable. A command body sits in a code frame that keeps its
 // spaces, indentation and newlines at full height (a long line scrolls sideways; the details area scrolls a tall one); invisible characters show as escapes.

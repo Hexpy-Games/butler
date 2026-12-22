@@ -1,4 +1,3 @@
-// test-category: security
 /** Saving a sign-in from the user's own tab; offline fixtures and a throwaway keychain. */
 import { smokeCapture } from "../support/smoke-capture.ts";
 import { strict as assert } from "node:assert";

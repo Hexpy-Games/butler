@@ -1,4 +1,3 @@
-// test-category: race
 /** Real Electron lifecycle: navigation, destruction, renderer crashes and synchronous dialogs. */
 import { strict as assert } from "node:assert";
 import { writeFileSync } from "node:fs";

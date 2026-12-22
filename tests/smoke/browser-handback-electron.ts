@@ -1,4 +1,3 @@
-// test-category: race
 /** Large text; a delegated task asks the user to sign in; the user opens the tab, the hold survives leaving it, they hand it back,
  * and the task continues in the same tab; Stop on the next hand-off card ends the wait and returns the tab to Butler. */
 import { strict as assert } from "node:assert";

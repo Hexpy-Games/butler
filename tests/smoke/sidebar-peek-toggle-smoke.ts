@@ -1,4 +1,3 @@
-// test-category: race
 // The collapsed sidebar's peek stays open while the pointer goes from the left edge onto the sidebar toggle, and the toggle docks it.
 import { captureCells, smokeCapture } from "../support/smoke-capture.ts";
 import { strict as assert } from "node:assert";

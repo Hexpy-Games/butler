@@ -1,4 +1,3 @@
-// test-category: pure-logic
 import { strict as assert } from "node:assert";
 import { createHash } from "node:crypto";
 import { join } from "node:path";

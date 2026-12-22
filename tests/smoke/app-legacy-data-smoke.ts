@@ -1,4 +1,3 @@
-// test-category: security
 // Real Electron recovery screen must leave the refused data tree untouched.
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";

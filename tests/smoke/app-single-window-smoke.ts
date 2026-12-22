@@ -1,4 +1,3 @@
-// test-category: race
 // A second launch while the Agent is still starting must reuse the one main window.
 import assert from "node:assert/strict";
 import { chmodSync, cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";

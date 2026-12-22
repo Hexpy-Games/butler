@@ -1,4 +1,3 @@
-// test-category: security
 // Exact values draw their own characters: on an approval card and in a confirmation dialog's details, `x` between
 // digits stays `x` and `->` stays two characters, while the body font keeps its alternates in message prose.
 // The body font (Pretendard) draws `2876x6` with the `×` glyph and `a->b` with an arrow unless ligatures are off,

@@ -1,4 +1,3 @@
-// test-category: race
 /** S3 real App control transitions, native overlay and KO/EN visual matrix. */
 import { captureCells, smokeCapture } from "../support/smoke-capture.ts";
 import { strict as assert } from "node:assert";

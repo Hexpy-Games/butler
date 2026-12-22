@@ -1,4 +1,3 @@
-// test-category: security
 import { captureCells, smokeCapture } from "../support/smoke-capture.ts";
 import { strict as assert } from "node:assert";
 import { assertActivityTimes, assertNeutralAgentMark, assertTrustLayout } from "../support/canon-mcp-layout.ts";

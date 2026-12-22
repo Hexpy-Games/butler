@@ -1,4 +1,3 @@
-// test-category: race
 /** A turn's next page replaces a tab it already read and is not using, and its end closes the tabs it read;
  * unread tabs and other turns' tabs stay. */
 import { strict as assert } from "node:assert";

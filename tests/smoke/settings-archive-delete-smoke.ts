@@ -1,4 +1,3 @@
-// test-category: race
 // Real built App and preload, with gateway transport stubbed like app-chats-initiated-smoke.
 import { captureCells, smokeCapture } from "../support/smoke-capture.ts";
 import { strict as assert } from "node:assert";

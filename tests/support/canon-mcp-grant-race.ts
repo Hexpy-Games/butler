@@ -1,4 +1,3 @@
-// test-category: race
 import type { Page } from "playwright";
 
 /** A fresh request/decision can precede the previous revoke's HTTP response. */

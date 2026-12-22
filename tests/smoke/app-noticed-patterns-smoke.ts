@@ -1,4 +1,3 @@
-// test-category: race
 // Product renderer -> isolated native gateway; patterns use the durable storage format.
 import { captureCells, smokeCapture } from "../support/smoke-capture.ts";
 import { strict as assert } from "node:assert";

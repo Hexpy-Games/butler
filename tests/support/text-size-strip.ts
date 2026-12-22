@@ -1,4 +1,3 @@
-// test-category: race
 import { captureCells, smokeCapture } from "./smoke-capture.ts";
 import assert from "node:assert/strict";
 import { writeFileSync } from "node:fs";

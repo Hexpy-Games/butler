@@ -1,4 +1,3 @@
-// test-category: race
 // Native UI harness: deletion owns a separate confirmation and keeps conversations.
 import { captureCells, smokeCapture } from "../support/smoke-capture.ts";
 import assert from "node:assert/strict";

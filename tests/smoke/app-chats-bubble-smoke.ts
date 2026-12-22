@@ -1,4 +1,3 @@
-// test-category: race
 // SS10: product conversation components through the existing offline VisualHarness.
 import { captureCells, smokeCapture } from "../support/smoke-capture.ts";
 import { strict as assert } from "node:assert";

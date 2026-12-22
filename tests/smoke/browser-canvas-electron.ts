@@ -1,4 +1,3 @@
-// test-category: security
 /** Canvas targets have no refs: real pixels, verified points and native input are required. */
 import { smokeCapture } from "../support/smoke-capture.ts";
 import { strict as assert } from "node:assert";

@@ -1,4 +1,3 @@
-// test-category: race
 // Real App UI with replayed gateway responses: a cached chat opens on its newest answer and stays there while the server's longer window loads.
 import { strict as assert } from "node:assert";
 import { initiatedMessage, installInitiatedGateway, session } from "../support/initiated-fixtures";

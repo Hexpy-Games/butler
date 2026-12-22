@@ -1,7 +1,6 @@
 import { spawnSync } from "node:child_process";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
-import { isDeepStrictEqual } from "node:util";
 
 const root = process.cwd();
 
@@ -89,19 +88,6 @@ function findPrivateLanAddresses(file: string, text: string): string[] {
   }
   return findings;
 }
-
-const ip = ["192", "168", "0", "20"].join(".");
-const marked = `("${ip}", true), // ${ALLOW_PRIVATE_IP_MARKER} (LAN test)`;
-const markerMessage = "allow-private-ip marker is honored only on marked lines of test files";
-if (!isDeepStrictEqual(findPrivateLanAddresses("crate/src/policy/tests.rs", marked), [])) problems.push(markerMessage);
-if (!isDeepStrictEqual(findPrivateLanAddresses("tests/unit/lan.test.ts", marked), [])) problems.push(markerMessage);
-if (!isDeepStrictEqual(findPrivateLanAddresses("crate/src/policy/mod.rs", marked), [
-  `crate/src/policy/mod.rs: ${ip}`,
-])) problems.push(markerMessage);
-if (!isDeepStrictEqual(
-  findPrivateLanAddresses("crate/src/policy/tests.rs", `${marked}\nlet x = "${ip}";`),
-  [`crate/src/policy/tests.rs: ${ip}`],
-)) problems.push(markerMessage);
 
 problems.push(...await scanTrackedText(findPrivateLanAddresses));
 

@@ -1,4 +1,3 @@
-// test-category: race
 import { smokeCapture } from "./smoke-capture.ts";
 import { settleCrop } from "./canon-registration-crops.ts";
 import assert from "node:assert/strict";

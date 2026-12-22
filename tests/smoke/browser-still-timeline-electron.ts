@@ -1,4 +1,3 @@
-// test-category: race
 import { captureCells } from "../support/smoke-capture.ts";
 import { appLocaleFromLanguage, getAppCopy } from "../../packages/butler-i18n/src/index";
 import { strict as assert } from "node:assert";

@@ -1,4 +1,3 @@
-// test-category: security
 // Pending approvals show complete reviewed inputs on the real conversation surface.
 import { captureCells, smokeCapture } from "../support/smoke-capture.ts";
 import assert from "node:assert/strict";

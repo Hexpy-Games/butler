@@ -1,4 +1,3 @@
-// test-category: race
 import { strict as assert } from "node:assert";
 import type { Browser, Page } from "playwright";
 import type { SessionView } from "../../packages/butler-app/client/ui/src/app/types.ts";

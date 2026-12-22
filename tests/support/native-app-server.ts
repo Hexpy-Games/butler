@@ -84,7 +84,7 @@ export const AGENT_EXECUTABLE_NAME = process.platform === "win32" ? "butler-agen
 // Each tracked child is spawned detached, so it leads its own process group and
 // anything it forks is signalled with it; signals target only that exact PID's
 // group (never a name pattern). Cleanup runs on `stop()`, on normal exit, on
-// SIGINT/SIGTERM, after an uncaught exception, and in bun:test teardown.
+// SIGINT/SIGTERM and after an uncaught exception.
 // ---------------------------------------------------------------------------
 
 export type TrackedProcess = {
@@ -202,14 +202,6 @@ export function spawnTrackedProcess(
     if (!entry.stopping) signalGroup(entry, "SIGKILL");
   });
   return { child, pid: entry.pid, stop: (graceMs) => stopTracked(entry, graceMs) };
-}
-
-// Test-runner teardown: inside `bun test`, stop whatever a file left running.
-try {
-  const { afterAll } = await import("bun:test");
-  afterAll(() => stopAllTrackedProcesses());
-} catch {
-  // Not running under the bun test runner (smoke scripts): exit hooks cover it.
 }
 
 export function nativeAgentExecutable(): string {

@@ -1,5 +1,4 @@
 import { appLocaleFromLanguage, getAppCopy } from "../../packages/butler-i18n/src/index.ts";
-// test-category: race
 /** Native held-button strokes, custom toolbar refs, screenshot crop and one reply image. */
 import { strict as assert } from "node:assert";
 import { readFileSync, writeFileSync } from "node:fs";
