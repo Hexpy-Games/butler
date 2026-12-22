@@ -29,6 +29,7 @@ async fn rules_stale_snapshot_refuses_mutation_and_io_failure_recovers() -> Resu
     let mut s = forget::start(setup).await?;
     let output = support::tool(&s, "general", forget::GLOBAL, "update_explicit_memory").await?;
     assert_eq!(output["ok"], true, "{output}");
+    support::committed(&s.sandbox.data, &output).await;
     let original = support::active_rules(&s.sandbox.data).pop().unwrap();
     s.provider()?
         .add_placeholder("TARGET", original["handle"].as_str().unwrap());
