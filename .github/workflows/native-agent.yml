@@ -54,7 +54,9 @@ jobs:
           # retain their debug hooks and assertions in the other shared archive.
           feature=prebuilt-ort
           if [ "$ORT_MODE" = static-ort ]; then feature=static-ort; fi
-          python3 "$GITHUB_WORKSPACE/.github/scripts/isolated.py" cargo build --timings -j 8 --release --locked -p butler-agent --bin butler-agent -p butler-platform --bin butler-sandbox --no-default-features --features "$feature"
+          sandbox=()
+          if [[ "${{ inputs.platform }}" == linux-* ]]; then sandbox=(-p butler-platform --bin butler-sandbox); fi
+          python3 "$GITHUB_WORKSPACE/.github/scripts/isolated.py" cargo build --timings -j 8 --release --locked -p butler-agent --bin butler-agent "${sandbox[@]}" --no-default-features --features "$feature"
           mkdir -p "$RUNNER_TEMP/agent-payload"
           cp target/release/butler-agent "$RUNNER_TEMP/agent-payload/butler-agent"
           if [[ "${{ inputs.platform }}" == linux-* ]]; then
@@ -72,7 +74,9 @@ jobs:
           # Only the e2e-fixtures feature differs from the production build above.
           feature=prebuilt-ort
           if [ "$ORT_MODE" = static-ort ]; then feature=static-ort; fi
-          python3 "$GITHUB_WORKSPACE/.github/scripts/isolated.py" cargo build --timings -j 8 --release --locked -p butler-agent --bin butler-agent -p butler-platform --bin butler-sandbox --no-default-features --features "$feature,e2e-fixtures"
+          sandbox=()
+          if [[ "${{ inputs.platform }}" == linux-* ]]; then sandbox=(-p butler-platform --bin butler-sandbox); fi
+          python3 "$GITHUB_WORKSPACE/.github/scripts/isolated.py" cargo build --timings -j 8 --release --locked -p butler-agent --bin butler-agent "${sandbox[@]}" --no-default-features --features "$feature,e2e-fixtures"
           mkdir -p "$RUNNER_TEMP/agent-perf-fixture"
           cp target/release/butler-agent "$RUNNER_TEMP/agent-perf-fixture/butler-agent"
           if [[ "${{ inputs.platform }}" == linux-* ]]; then
