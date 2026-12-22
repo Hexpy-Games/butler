@@ -7,6 +7,8 @@ name: E2E
 #   Missing credentials fail closed and block the tag.
 
 on:
+  schedule:
+    - cron: '0 21 * * *'
   push:
     branches: ['release/**']
   workflow_dispatch:
@@ -33,6 +35,45 @@ env:
   CARGO_TERM_COLOR: always
 
 jobs:
+  yield-to-release:
+    if: github.event_name == 'schedule' || (startsWith(github.ref, 'refs/heads/release/') && github.event_name != 'pull_request')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: write
+    steps:
+      - name: Give release runs priority
+        shell: bash
+        working-directory: ${{ runner.temp }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [[ "$GITHUB_EVENT_NAME" == schedule ]]; then
+            for status in queued in_progress; do
+              ids=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs?status=$status&per_page=100" --paginate \
+                --jq '.workflow_runs[] | select((.head_branch // "" | startswith("release/")) or .path == ".github/workflows/release.yml") | .id')
+              if [[ -n "$ids" ]]; then
+                id=${ids%%$'\n'*}
+                echo "Cancelled: release in progress (run $id)" >> "$GITHUB_STEP_SUMMARY"
+                gh api --method POST "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/cancel"
+                sleep 60
+                exit 0
+              fi
+            done
+          else
+            workflow="${GITHUB_WORKFLOW_REF%@*}"
+            workflow="${workflow##*/}"
+            for status in queued in_progress; do
+              ids=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/$workflow/runs?event=schedule&branch=main&status=$status&per_page=100" --paginate \
+                --jq '.workflow_runs[].id')
+              while IFS= read -r id; do
+                [[ -n "$id" ]] || continue
+                gh api --method POST "repos/$GITHUB_REPOSITORY/actions/runs/$id/cancel"
+                echo "Cancelled run $id"
+              done <<< "$ids"
+            done
+          fi
+
   changes:
     uses: ./.github/workflows/ci-changes.yml
     with:

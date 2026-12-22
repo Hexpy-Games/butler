@@ -21,7 +21,7 @@ jobs:
     name: Build perf harness (${{ inputs.platform }})
     runs-on: ${{ inputs.runner }}
     concurrency:
-      group: cargo-target-rust-perf-archive-${{ inputs.platform }}-${{ github.event_name == 'push' && 'publisher' || github.run_id }}
+      group: cargo-target-rust-perf-archive-${{ inputs.platform }}-${{ (github.event_name == 'push' || github.event_name == 'schedule') && 'publisher' || github.run_id }}
       cancel-in-progress: false
     timeout-minutes: ${{ inputs.timeout-minutes }}
     env:
@@ -70,10 +70,10 @@ jobs:
           compression-level: 1
           if-no-files-found: error
       - name: Free the uploaded test bundle before the snapshot
-        if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/heads/release/'))
+        if: (github.event_name == 'push' || github.event_name == 'schedule') && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/heads/release/'))
         run: rm -rf "$RUNNER_TEMP/perf-archive"
       - uses: ./.github/actions/publish-cargo-target
-        if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/heads/release/'))
+        if: (github.event_name == 'push' || github.event_name == 'schedule') && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/heads/release/'))
         with:
           platform: ${{ inputs.platform }}
           mode: protoc

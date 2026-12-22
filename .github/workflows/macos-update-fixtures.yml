@@ -10,7 +10,7 @@ jobs:
     name: Build both real macOS update-fixture versions
     runs-on: macos-15
     concurrency:
-      group: cargo-target-macos-update-fixtures-${{ github.event_name == 'push' && 'publisher' || github.run_id }}
+      group: cargo-target-macos-update-fixtures-${{ (github.event_name == 'push' || github.event_name == 'schedule') && 'publisher' || github.run_id }}
       cancel-in-progress: false
     timeout-minutes: 90
     env:
@@ -57,7 +57,7 @@ jobs:
           compression-level: 0
           if-no-files-found: error
       - uses: ./.github/actions/publish-cargo-target
-        if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/heads/release/'))
+        if: (github.event_name == 'push' || github.event_name == 'schedule') && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/heads/release/'))
         with:
           platform: darwin-arm64
           mode: static-ort

@@ -171,8 +171,14 @@ def previous(repository, pr, workflow, branch=None, base_ref=None, current_head=
 
 def tier():
     ref = os.environ.get('GITHUB_REF', '')
-    integration = ref.startswith('refs/heads/release/') and os.environ['GITHUB_EVENT_NAME'] in ('push', 'workflow_dispatch')
+    event = os.environ['GITHUB_EVENT_NAME']
+    scheduled = event == 'schedule' and ref == 'refs/heads/main'
+    integration = scheduled or (ref.startswith('refs/heads/release/') and event in ('push', 'workflow_dispatch'))
     candidate = ref.removeprefix('refs/heads/release/') if integration else ''
+    if scheduled:
+        version = (Path(__file__).resolve().parents[2] / 'VERSION').read_text().strip().split('-', 1)[0]
+        prefix, patch = version.rsplit('.', 1)
+        candidate = f'{prefix}.{int(patch) + 1}'
     if integration and not re.fullmatch(r'\d+\.\d+\.\d+(-preview\.\d+)?', candidate):
         raise ValueError(f'Invalid release candidate: {candidate}')
     return ('integration' if integration else 'smoke'), candidate
@@ -267,13 +273,14 @@ def reuse_inputs(repository, pr, workflow, branch, current, job_inputs, receipts
     return reuse, job_reuse
 
 
-def main_base(workflow):
+def main_base(workflow, event='push', exclude=True):
     """Include merges whose selecting workflow was superseded before completion."""
     try:
         # Only a green run proves its commit; a failed one never becomes the
         # baseline, so later pushes reselect (and keep failing) its checks.
         run = latest_main_run(workflow, os.environ['GITHUB_REPOSITORY'], command,
-                              exclude_sha=os.environ.get('GITHUB_SHA'), conclusions=('success',))
+                              exclude_sha=os.environ.get('GITHUB_SHA') if exclude else None,
+                              conclusions=('success',), event=event)
         if run is None:
             return None
         base = run['head_sha']
@@ -345,7 +352,11 @@ def select(event, workflow):
     level, candidate = tier()
     event_name = os.environ['GITHUB_EVENT_NAME']
     pr = event.get('pull_request', {})
-    base = release_base(candidate) if candidate else selection_base(event, workflow)
+    if candidate:
+        base = main_base(workflow, event='schedule', exclude=False) if event_name == 'schedule' else None
+        base = base or release_base(candidate)
+    else:
+        base = selection_base(event, workflow)
     # A full run is an owner request; only non-release runs without a base fall back to it.
     full = (event.get('inputs') or {}).get('full') in (True, 'true') or (not candidate and (not base or set(base) == {'0'}))
     if not full:

@@ -46,7 +46,7 @@ jobs:
     name: Build archives (${{ inputs.platform }})
     runs-on: ${{ inputs.runner }}
     concurrency:
-      group: cargo-target-rust-archive-${{ inputs.platform }}-${{ github.event_name == 'push' && inputs.publish-snapshot && 'publisher' || github.run_id }}
+      group: cargo-target-rust-archive-${{ inputs.platform }}-${{ (github.event_name == 'push' || github.event_name == 'schedule') && inputs.publish-snapshot && 'publisher' || github.run_id }}
       cancel-in-progress: false
     timeout-minutes: 90
     env:
@@ -223,10 +223,10 @@ jobs:
         run: |
           python3 "$GITHUB_WORKSPACE/.github/scripts/isolated.py" cargo clippy -p butler-platform --all-targets --locked --keep-going -- -D warnings
       - name: Free the uploaded test bundle before the snapshot
-        if: inputs.publish-snapshot && github.event_name == 'push' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/heads/release/'))
+        if: inputs.publish-snapshot && (github.event_name == 'push' || github.event_name == 'schedule') && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/heads/release/'))
         run: rm -rf "$RUNNER_TEMP/rust-archive"
       - uses: ./.github/actions/publish-cargo-target
-        if: inputs.publish-snapshot && github.event_name == 'push' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/heads/release/'))
+        if: inputs.publish-snapshot && (github.event_name == 'push' || github.event_name == 'schedule') && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/heads/release/'))
         with:
           platform: ${{ inputs.platform }}
           mode: ${{ inputs.ort-mode }}

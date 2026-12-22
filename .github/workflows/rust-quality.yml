@@ -5,6 +5,8 @@ run-name: >-
 # One required gate covers the selected Linux, macOS and UI checks.
 # Windows compile, signing policy and licenses share this selection and gate.
 on:
+  schedule:
+    - cron: '0 21 * * *'
   push:
     branches: [main, 'release/**']
   pull_request:
@@ -27,7 +29,7 @@ permissions:
   issues: read
 
 concurrency:
-  group: ${{ startsWith(github.ref, 'refs/heads/release/') && format('integration-{0}', github.ref) || github.event_name == 'workflow_dispatch' && format('rust-quality-dispatch-{0}', github.run_id) || contains(fromJSON('["labeled", "unlabeled", "edited"]'), github.event.action) && format('rust-quality-metadata-{0}', github.head_ref || github.ref_name) || format('rust-quality-{0}', github.head_ref || github.ref_name) }}
+  group: ${{ startsWith(github.ref, 'refs/heads/release/') && format('integration-{0}', github.ref) || github.event_name == 'workflow_dispatch' && format('rust-quality-dispatch-{0}', github.run_id) || contains(fromJSON('["labeled", "unlabeled", "edited"]'), github.event.action) && format('rust-quality-metadata-{0}', github.head_ref || github.ref_name) || github.event_name == 'schedule' && format('rust-quality-schedule-{0}', github.ref) || format('rust-quality-{0}', github.head_ref || github.ref_name) }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
@@ -39,6 +41,45 @@ defaults:
     working-directory: packages/butler-agent/rust
 
 jobs:
+  yield-to-release:
+    if: github.event_name == 'schedule' || (startsWith(github.ref, 'refs/heads/release/') && github.event_name != 'pull_request')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: write
+    steps:
+      - name: Give release runs priority
+        shell: bash
+        working-directory: ${{ runner.temp }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [[ "$GITHUB_EVENT_NAME" == schedule ]]; then
+            for status in queued in_progress; do
+              ids=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs?status=$status&per_page=100" --paginate \
+                --jq '.workflow_runs[] | select((.head_branch // "" | startswith("release/")) or .path == ".github/workflows/release.yml") | .id')
+              if [[ -n "$ids" ]]; then
+                id=${ids%%$'\n'*}
+                echo "Cancelled: release in progress (run $id)" >> "$GITHUB_STEP_SUMMARY"
+                gh api --method POST "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/cancel"
+                sleep 60
+                exit 0
+              fi
+            done
+          else
+            workflow="${GITHUB_WORKFLOW_REF%@*}"
+            workflow="${workflow##*/}"
+            for status in queued in_progress; do
+              ids=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/$workflow/runs?event=schedule&branch=main&status=$status&per_page=100" --paginate \
+                --jq '.workflow_runs[].id')
+              while IFS= read -r id; do
+                [[ -n "$id" ]] || continue
+                gh api --method POST "repos/$GITHUB_REPOSITORY/actions/runs/$id/cancel"
+                echo "Cancelled run $id"
+              done <<< "$ids"
+            done
+          fi
+
   changes:
     # Metadata re-evaluations run gate and DS approval; they cannot cancel a full CI run.
     if: ${{ !contains(fromJSON('["labeled", "unlabeled", "edited"]'), github.event.action) }}

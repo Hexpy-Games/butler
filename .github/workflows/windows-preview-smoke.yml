@@ -1,5 +1,7 @@
 name: Unsigned Windows preview smoke
 on:
+  schedule:
+    - cron: '0 21 * * *'
   # Native self-hosted coverage runs on main/release, ci:windows-native PRs or
   # branch dispatch. Other PRs that change Windows agent crates or Windows
   # inputs (ci-changes.py selects) run the hosted shards on a hosted build.
@@ -40,9 +42,48 @@ defaults:
     shell: powershell -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "{0}"
     working-directory: packages/butler-agent/rust
 concurrency:
-  group: windows-preview-${{ github.ref }}
+  group: windows-preview-${{ github.event_name == 'schedule' && 'schedule-' || '' }}${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
+  yield-to-release:
+    if: github.event_name == 'schedule' || (startsWith(github.ref, 'refs/heads/release/') && github.event_name != 'pull_request')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: write
+    steps:
+      - name: Give release runs priority
+        shell: bash
+        working-directory: ${{ runner.temp }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [[ "$GITHUB_EVENT_NAME" == schedule ]]; then
+            for status in queued in_progress; do
+              ids=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs?status=$status&per_page=100" --paginate \
+                --jq '.workflow_runs[] | select((.head_branch // "" | startswith("release/")) or .path == ".github/workflows/release.yml") | .id')
+              if [[ -n "$ids" ]]; then
+                id=${ids%%$'\n'*}
+                echo "Cancelled: release in progress (run $id)" >> "$GITHUB_STEP_SUMMARY"
+                gh api --method POST "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/cancel"
+                sleep 60
+                exit 0
+              fi
+            done
+          else
+            workflow="${GITHUB_WORKFLOW_REF%@*}"
+            workflow="${workflow##*/}"
+            for status in queued in_progress; do
+              ids=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/$workflow/runs?event=schedule&branch=main&status=$status&per_page=100" --paginate \
+                --jq '.workflow_runs[].id')
+              while IFS= read -r id; do
+                [[ -n "$id" ]] || continue
+                gh api --method POST "repos/$GITHUB_REPOSITORY/actions/runs/$id/cancel"
+                echo "Cancelled run $id"
+              done <<< "$ids"
+            done
+          fi
+
   changes:
     uses: ./.github/workflows/ci-changes.yml
     with:
@@ -313,7 +354,7 @@ jobs:
           retention-days: 14
       - uses: ./.github/actions/publish-windows-target
         continue-on-error: true
-        if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/heads/release/'))
+        if: (github.event_name == 'push' || github.event_name == 'schedule') && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/heads/release/'))
         with:
           profile: debug
       - name: Check runner registration and remove job profile

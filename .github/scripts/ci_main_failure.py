@@ -10,7 +10,6 @@ BOT = 'github-actions[bot]'
 PASSED = '<!-- passed -->'
 SECTION = r'(<!-- workflow:(\d+) -->)(.*?)(<!-- /workflow:\2 -->)'
 EVENTS = ('push', 'schedule')
-# A scheduled run tests main's head, not a merge range: no baseline, no revert.
 SCHEDULED = 'scheduled'
 
 
@@ -43,8 +42,8 @@ def trusted(run, repository):
             and run.get('head_repository', {}).get('full_name') == repository)
 
 
-def failure_range(repository, run):
-    runs = pages(f'repos/{repository}/actions/workflows/{run["workflow_id"]}/runs?branch=main&event=push')
+def failure_range(repository, run, event):
+    runs = pages(f'repos/{repository}/actions/workflows/{run["workflow_id"]}/runs?branch=main&event={event}')
     for earlier in runs:
         if (not trusted(earlier, repository) or earlier['id'] >= run['id']
                 or earlier['status'] != 'completed' or earlier['conclusion'] != 'success'):
@@ -164,13 +163,10 @@ def report(repository, run):
     retried = rerun_unacquired(repository, run, jobs)
     if retried:
         return report(repository, retried)
-    if run['event'] == 'schedule':
-        base, commits = SCHEDULED, []
-    else:
-        try:
-            base, commits = failure_range(repository, run)
-        except ValueError:
-            base, commits = 'unavailable', []
+    try:
+        base, commits = failure_range(repository, run, run['event'])
+    except ValueError:
+        base, commits = 'unavailable', []
     merges = range_merges(commits)
     # One issue per green baseline (per workflow when there is none): later
     # failing pushes and other workflows failing since that baseline update
