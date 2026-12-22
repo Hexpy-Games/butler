@@ -1,5 +1,5 @@
 // Verbatim contents of ./logos/*.svg (@lobehub/icons-static-svg 1.95.1, MIT; see ./logos/NOTICE; one title fix noted there).
-// ProviderLogo.test.tsx fails if a string drifts from its file. Do not recolor or edit.
+// Do not recolor or edit.
 // `fit` is the viewBox ProviderLogo renders with: it fits the mark to the icon-pack grid (README, "Fitting
 // a logo"). It only moves and scales the shipped drawing inside the box.
 

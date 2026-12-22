@@ -55,7 +55,7 @@ function parseArgs(): { gate: string; mode: OutputMode; timeout: number } {
   if (!gate) {
     console.error("Usage: validate.ts <gate> [--verbose|--json] [--timeout=SECONDS]");
     console.error("Example: validate.ts check");
-    console.error("         validate.ts test:unit --verbose");
+    console.error("         validate.ts check:run --verbose");
     process.exit(1);
   }
 
