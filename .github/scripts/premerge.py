@@ -104,8 +104,9 @@ def e2e_command():
     import ci_tool_path
     expression = (f'(({ci_tool_path.filterset()}) and package(=butler-e2e) and '
                   'not test(idle_disk_writes_and_cpu_stay_bounded)) and not test(/(^|::)perf_/)')
+    targets = [arg for name in ci_tool_path.binaries() for arg in ('--test', name)]
     return NEXTEST + ['--locked', '--no-fail-fast', '--retries', '2', '-p', 'butler-e2e',
-                      '-E', expression]
+                      *targets, '-E', expression]
 
 
 def missing_tools(paths, jobs):

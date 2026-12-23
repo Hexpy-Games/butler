@@ -102,6 +102,14 @@ impl InboundQueue {
         .await
     }
 
+    pub async fn withdraw_failed_async(&self, queue_id: String) -> QueueResult<bool> {
+        self.blocking(move |queue| {
+            let _guard = queue.lane.lock();
+            storage::withdraw_failed(&queue.root, &queue_id)
+        })
+        .await
+    }
+
     /// Routes of pending and processing records, and which candidates settled.
     /// The lane orders the live read; the settled scan runs outside it.
     pub async fn live_routes_async(

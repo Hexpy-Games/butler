@@ -95,6 +95,16 @@ impl AppNativeIngress for AppIngress {
         })
     }
 
+    fn withdraw_failed(&self, queue_id: String) -> ApplicationFuture<bool> {
+        let queue = self.queue.clone();
+        Box::pin(async move {
+            queue
+                .withdraw_failed_async(queue_id)
+                .await
+                .map_err(GatewayApplicationError::internal_from)
+        })
+    }
+
     fn enqueue_cancel(&self, cancel: AppCancellation) -> ApplicationFuture<EnqueueReceipt> {
         let queue = self.queue.clone();
         Box::pin(async move {
