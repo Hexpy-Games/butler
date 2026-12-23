@@ -1803,12 +1803,19 @@ body {
   -webkit-user-select: none;
 }
 
-/* Korean wraps between words, never inside one; long unbroken tokens (paths,
-   URLs) still wrap instead of overflowing. Applies to the root and to every
-   lang="ko" subtree (a Korean message or preview inside an English window). */
+/* Text blocks set their own lang. Korean wraps between words, other languages
+   wrap normally, and long unbroken tokens can wrap in any language. */
+:where(:root) {
+  overflow-wrap: break-word;
+}
+
 :lang(ko) {
   word-break: keep-all;
   overflow-wrap: break-word;
+}
+
+[lang]:not(:lang(ko)) {
+  word-break: normal;
 }
 
 button,

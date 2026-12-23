@@ -5,7 +5,7 @@ import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { appCopy } from "@/app/copy.ts";
 import type { MessageFileRef, SessionArtifactSummary } from "@/app/types.ts";
-import { MarkdownContent, MarkdownTable, useStreamingReveal } from "@/butler-ds";
+import { MarkdownContent, rehypeTextLang, MarkdownTable, useStreamingReveal } from "@/butler-ds";
 import type { RefreshFileUrls } from "@/hooks/useMessageFileSource.ts";
 import { AnswerLink } from "./AnswerLink";
 import { answerUrlTransform } from "./answerLinks";
@@ -77,7 +77,7 @@ function MessageMarkdownComponent({
       <MarkdownContent data-test-class="markdown-document" faviconSrc={faviconSrc}>
         <ReactMarkdown
           components={components}
-          rehypePlugins={rehypePlugins}
+          rehypePlugins={[rehypeTextLang, ...rehypePlugins]}
           remarkPlugins={MESSAGE_MARKDOWN_PLUGINS}
           urlTransform={answerUrlTransform}
         >

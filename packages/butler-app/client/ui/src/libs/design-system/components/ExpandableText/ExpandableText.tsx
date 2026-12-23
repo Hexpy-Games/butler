@@ -11,6 +11,7 @@
 // every row, empty when the text fits.
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { flushSync } from "react-dom";
+import { textLang } from "../../lib/textLang";
 import { ChevronRight } from "../Icons";
 import styles from "./ExpandableText.module.css";
 
@@ -100,7 +101,7 @@ export function ExpandableText({ children, collapsedLines = 1, meta, id }: Expan
       <div className={styles.layout} data-meta={meta ? "" : undefined}>
         {meta ? <span className={styles.meta}>{meta}</span> : null}
         <div ref={box} className={styles.box}>
-          <span ref={text} id={textId} className={styles.text} data-clamped={clamped ? String(collapsedLines) : undefined}>{children}</span>
+          <span ref={text} lang={textLang(children)} id={textId} className={styles.text} data-clamped={clamped ? String(collapsedLines) : undefined}>{children}</span>
         </div>
         <span className={styles.chevron} aria-hidden="true" data-open={expanded ? "true" : undefined}>{overflows ? <ChevronRight size="sm" /> : null}</span>
       </div>

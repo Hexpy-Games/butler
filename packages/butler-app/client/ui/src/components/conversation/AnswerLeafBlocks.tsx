@@ -1,7 +1,7 @@
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import type { AnswerLeafView, AnswerImageView } from "../../../../../../butler-protocol/src/answer-blocks-view";
-import { EventTimeline, EventTimelineItem, Circle, MarkdownContent, MarkdownTable, MediaFrame, ProgressMeter, Stack, StatusChecklist, Typo } from "@/butler-ds";
+import { EventTimeline, EventTimelineItem, Circle, MarkdownContent, rehypeTextLang, textLang, MarkdownTable, MediaFrame, ProgressMeter, Stack, StatusChecklist, Typo } from "@/butler-ds";
 import { appCopy } from "@/app/copy";
 import { AnswerSourceLine } from "./AnswerDataBlocks";
 import { AnswerLink } from "./AnswerLink";
@@ -36,9 +36,12 @@ export function AnswerLeafBlocks({ block }: { block: AnswerLeafView }) {
       <ProgressMeter label={item.label} ariaLabel={item.label} value={item.value / (item.max ?? 100) * 100}
         meta={`${item.value} / ${item.max ?? 100}${item.unit ? ` ${item.unit}` : ""}`} /><AnswerSourceLine item={item} />
     </Stack>)}</Stack>;
-    case "text": return <MarkdownContent density="compact"><ReactMarkdown remarkPlugins={[remarkGfm]} skipHtml disallowedElements={["img"]}
+    case "text": return <MarkdownContent density="compact"><ReactMarkdown remarkPlugins={[remarkGfm]} rehypePlugins={[rehypeTextLang]} skipHtml disallowedElements={["img"]}
       components={{ a: AnswerLink, table: MarkdownTable }} urlTransform={answerUrlTransform}>{block.text}</ReactMarkdown></MarkdownContent>;
-    case "quote": return <Stack gap="xs"><MarkdownContent density="compact"><blockquote><p>{block.text}{block.cite ? ` — ${block.cite}` : ""}</p></blockquote></MarkdownContent><AnswerSourceLine item={block} /></Stack>;
+    case "quote": {
+      const text = block.text + (block.cite ? ` — ${block.cite}` : "");
+      return <Stack gap="xs"><MarkdownContent density="compact"><blockquote><p lang={textLang(text)}>{text}</p></blockquote></MarkdownContent><AnswerSourceLine item={block} /></Stack>;
+    }
     case "image": return <AnswerImage block={block} />;
     default: return null;
   }

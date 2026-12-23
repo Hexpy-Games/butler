@@ -8,7 +8,7 @@ import {
   ArtifactPreviewFrame,
   ArtifactPreviewImage,
   ArtifactPreviewPre,
-  MarkdownContent, MarkdownLink,
+  MarkdownContent, rehypeTextLang, MarkdownLink,
   Stack,
   Typo,
   type ArtifactPreviewSurface,
@@ -107,6 +107,7 @@ function renderPreview(input: {
         <ReactMarkdown
           components={MARKDOWN_COMPONENTS}
           remarkPlugins={[remarkGfm]}
+          rehypePlugins={[rehypeTextLang]}
         >
           {input.text}
         </ReactMarkdown>
