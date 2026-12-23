@@ -296,6 +296,19 @@ impl InboundQueue {
         storage::recover_runtime_interruptions(&self.root)
     }
 
+    /// Call after startup recovery. Take the lane for one file at a time so
+    /// messages can proceed during cleanup.
+    pub fn prune_terminal(&self, stop: &tokio_util::sync::CancellationToken) -> QueueResult<()> {
+        for path in storage::terminal_files(&self.root)? {
+            if stop.is_cancelled() {
+                return Ok(());
+            }
+            let _guard = self.lane.lock();
+            storage::remove_expired(&self.root, &path);
+        }
+        Ok(())
+    }
+
     pub fn recover_stale_processing_except(&self, active: &HashSet<String>) -> QueueResult<usize> {
         let _guard = self.lane.lock();
         storage::recover_stale(&self.root, &self.owner_id, active)
