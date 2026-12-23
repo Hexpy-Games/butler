@@ -145,7 +145,12 @@ fn stub() -> Result<Cassette, HarnessError> {
     Ok(cassette)
 }
 
-fn add_turn(cassette: &mut Cassette, user: &str, turn: &str, calls: &[(&str, &str, Value)]) {
+pub(super) fn add_turn(
+    cassette: &mut Cassette,
+    user: &str,
+    turn: &str,
+    calls: &[(&str, &str, Value)],
+) {
     for round in 0..=calls.len() {
         let mut exchange = cassette.exchanges[usize::from(round != 0)].clone();
         exchange.request.key.user_request = user.into();
