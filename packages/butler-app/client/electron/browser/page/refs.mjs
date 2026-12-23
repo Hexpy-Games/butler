@@ -55,7 +55,7 @@ export function selectValue({ ref, obs, epoch, value, listOptions }) {
     return { status: "not_dispatched", reason: option ? "option_disabled" : "invalid_option", hit: target.hit,
       recovery: "Use the value or visible label of an enabled option.",
       ...(listOptions ? { options_total: options.length, untrusted_content: { kind: "web_page_data",
-        options: options.slice(0, 200).map(option => ({ value: option.value, label: [...option.label].slice(0, 80).join(""),
+        options: options.slice(0, 200).map(option => ({ ...(option.value.length <= 80 ? { value: option.value } : {}), label: [...option.label].slice(0, 80).join(""),
           ...(disabled(option) ? { disabled: true } : {}) })) } } : {}) };
   }
   if (!option.selected) {
