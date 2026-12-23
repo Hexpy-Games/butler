@@ -8,7 +8,7 @@ import { parseChord, resolveFocus, dispatchKey } from "./keyboard.mjs";
 import { NAVIGATION, navigationTarget, dispatchNavigation, dispatchUpload } from "./navigate.mjs";
 import { recordBatch, repeatRefusal, rememberRefusal, resentRefusal } from "./progress.mjs";
 import { canvasBefore, canvasEffect } from "./canvas-effect.mjs";
-import { insertText, mouseSender } from "./frame-input.mjs";
+import { insertText, mouseSender, untilDialog } from "./frame-input.mjs";
 import { PageScriptError } from "./frame-worlds.mjs";
 
 const POINTER = ["click", "fill", "select", "scroll", "hover", "drag", "upload"];
@@ -125,7 +125,7 @@ async function dispatch(tab, args, step, target) {
     const scale = tab.bounds?.scale ?? 1;
     const point = { x: Math.round(target.x * scale), y: Math.round(target.y * scale) };
     tab.expectedInputs = ["mouseMove", "mouseDown", "mouseUp", "mouseWheel"].map(type => ({ type, ...point }));
-    if (step.action === "select") return await selectStep(tab, args.observation, step);
+    if (step.action === "select") return await untilDialog(tab, selectStep(tab, args.observation, step)) ?? { status: "completed", hit: target.hit };
     const send = mouseSender(tab);
     const click = async () => {
       const button = step.button ?? "left";

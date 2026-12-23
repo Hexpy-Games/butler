@@ -15,7 +15,7 @@ export function resolveRef({ ref, obs, epoch, action, scroll = false, offset }) 
   if (meaning.keypad) return { reason: "user_required", user_required: "secure_keypad" };
   if (meaning.secure) return { reason: "secure_field" };
   if (hidden) return { reason: hidden === "invisible" ? "transparent_overlay" : "not_actionable" };
-  if (element.disabled || element.getAttribute("aria-disabled") === "true") return { reason: "disabled" };
+  if (element.disabled || element.matches(":disabled") || element.getAttribute("aria-disabled") === "true") return { reason: "disabled" };
   if (action === "select" && element.localName !== "select") {
     return { reason: "not_a_dropdown", recovery: "select works only on a native dropdown. Click this control, observe its options, then click one." };
   }
@@ -44,6 +44,7 @@ export function selectValue({ ref, obs, epoch, value, listOptions }) {
   const target = resolveRef({ ref, obs, epoch, action: "select" });
   if (target.reason) return { status: "not_dispatched", ...target };
   const element = globalThis.__butlerObservation.refs.get(ref).deref();
+  element.focus({ preventScroll: true });
   const options = [...element.options];
   const normalize = text => text.replace(/\s+/gu, " ").trim();
   const disabled = option => option.disabled || (option.parentElement?.localName === "optgroup" && option.parentElement.disabled);
@@ -57,7 +58,6 @@ export function selectValue({ ref, obs, epoch, value, listOptions }) {
         options: options.slice(0, 200).map(option => ({ value: option.value, label: [...option.label].slice(0, 80).join(""),
           ...(disabled(option) ? { disabled: true } : {}) })) } } : {}) };
   }
-  element.focus({ preventScroll: true });
   if (!option.selected) {
     option.selected = true;
     element.dispatchEvent(new Event("input", { bubbles: true, composed: true }));

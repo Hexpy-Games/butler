@@ -1,7 +1,7 @@
 //! One headless tab as the executor drives it: its CDP sessions and state.
 use super::{cdp::Cdp, state::Shared};
 use serde_json::{Value, json};
-use std::{sync::Arc, time::Duration};
+use std::{future::Future, sync::Arc, time::Duration};
 
 #[derive(Clone)]
 pub(crate) struct Page {
@@ -26,15 +26,23 @@ impl Page {
         self.cdp.send(method, params, Some(session)).await
     }
 
-    /// Trusted input that a page dialog may block: a dialog that opens while
-    /// the input is handled ends the wait (the page answers after the dialog).
     pub(crate) async fn input(&self, method: &str, params: Value) -> Result<(), String> {
+        self.until_dialog(self.send(method, params))
+            .await
+            .map(|_| ())
+    }
+
+    /// A dialog that opens while the page handles the work ends the wait.
+    pub(crate) async fn until_dialog<T>(
+        &self,
+        work: impl Future<Output = Result<T, String>>,
+    ) -> Result<Option<T>, String> {
         let Some(mut dialogs) = self.shared.with_tab(&self.tab, |t| t.dialogs.subscribe()) else {
             return Err("tab_closed".into());
         };
         tokio::select! {
-            result = self.send(method, params) => result.map(|_| ()),
-            _ = dialogs.changed() => Ok(()),
+            result = work => result.map(Some),
+            _ = dialogs.changed() => Ok(None),
         }
     }
 

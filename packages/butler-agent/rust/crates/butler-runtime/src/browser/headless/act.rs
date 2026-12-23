@@ -274,15 +274,7 @@ async fn dispatch(
         super::js::round(num(&target["y"], 0.0)),
     );
     if action == "select" {
-        let scripts = super::scripts::scripts().ok_or("page_scripts_unavailable")?;
-        let observation = steps::current(page, &args["observation"]).ok_or("stale_ref")?;
-        let reference = js_string(&step["ref"]);
-        let frame = observation.frame_of(&reference).ok_or("stale_ref")?;
-        let list_options = observation
-            .node(&reference)
-            .is_some_and(|node| node["value"].is_string());
-        let input = json!({"ref":step["ref"],"obs":args["observation"],"epoch":observation.epoch,"value":step["value"],"listOptions":list_options});
-        return page.evaluate(frame, &scripts.select(&input)).await;
+        return Ok(steps::select(page, args, step).await?.unwrap_or_else(done));
     }
     input::move_to(page, x, y).await?;
     if action == "upload" {

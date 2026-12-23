@@ -317,6 +317,15 @@ try {
       assert.equal(fill.reason, 'not_a_text_field');
       assert.match(fill.recovery, /select step/u);
 
+      await contents.executeJavaScript("document.querySelector('[aria-label=Delivery]').addEventListener('change', () => confirm('Change delivery?'), { once: true }); void 0");
+      args.steps = [{ action: 'select', ref: delivery, value: 'Choose' }];
+      const dialog = await browser.execute({ op: 'tab.prepare', ...context, args });
+      assert.equal(dialog.status, 'ok', JSON.stringify(dialog));
+      const asked = await browser.execute({ op: 'tab.act', ...context, args: { ...args, prepared_steps: dialog.steps } });
+      assert.equal(asked.steps[0].reason, 'dialog_pending');
+      const answered = await browser.execute({ op: 'tab.dialog', ...context, args: { policy, dialog: asked.dialog.id, accept: true } });
+      assert.equal(answered.steps[0].status, 'completed');
+
       await contents.executeJavaScriptInIsolatedWorld(9001, [{ code: 'delete globalThis.rendering' }]);
       args.steps = [{ action: 'select', ref: delivery, value: 'standard' }];
       const script = await browser.execute({ op: 'tab.prepare', ...context, args });
