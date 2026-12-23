@@ -215,6 +215,7 @@ try {
   const request = (await app.gateway.api<any>("/authority-requests?session_id=general")).requests[0];
   const epoch = await app.main(`globalThis.browserAgentSubject.tabs.get(${JSON.stringify(agent.id)}).epoch`);
   await app.call("activate", { id: agent.id });
+  await waitBrowser(() => app.main(`(()=>{const b=globalThis.browserAgentSubject;return b.inPane(b.tabs.get(${JSON.stringify(agent.id)}))})()`), "the pane shows the tab with the pending dialog");
   assert.equal(await app.main(`globalThis.browserAgentSubject.tabs.get(${JSON.stringify(agent.id)}).epoch`), epoch, "viewing a pending dialog does not take over its authority");
   assert.equal((await state()).tabs.find(t => t.id === agent.id)?.holder, "agent");
   assert.equal(request.approval.operation.allow_conversation, false);
