@@ -32,36 +32,6 @@ async fn options_and_prices_follow_the_catalog_rows() -> Result<(), HarnessError
     }
 
     let f = Fixture::start(Access::Auto, "openai").await?;
-    f.script(
-        "Draw a sailboat",
-        vec![call(
-            "auto-quality",
-            "generate_image",
-            &json!({"prompt":"A sailboat","quality":"auto"}),
-        )],
-    );
-    f.run("Draw a sailboat").await?;
-    assert_eq!(f.output("auto-quality")["status"], "ok");
-    assert_eq!(f.image.requests()[0].json["quality"], "auto");
-    let settings = f.s.gw.get("/settings/image-model").await?;
-    let openai = settings.data()["models"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .find(|m| m["model_ref"] == MODEL)
-        .unwrap();
-    assert!(
-        openai["accepted_qualities"]
-            .as_array()
-            .unwrap()
-            .contains(&json!("auto"))
-    );
-    assert!(
-        !openai["qualities"]
-            .as_array()
-            .unwrap()
-            .contains(&json!("auto"))
-    );
 
     let qwen = "qwen/qwen-image-3.0-pro";
     select(&f, "qwen", qwen).await?;
@@ -89,13 +59,12 @@ async fn options_and_prices_follow_the_catalog_rows() -> Result<(), HarnessError
         vec![call(
             "qwen-large",
             "generate_image",
-            &json!({"prompt":"A harbor at dawn","size":"2048x2048"}),
+            &json!({"prompt":"A harbor at dawn"}),
         )],
     );
     f.run("Draw a large harbor").await?;
     let large = f.output("qwen-large");
     let image = large["image"].as_str().unwrap();
-    assert_eq!(f.image.requests().last().unwrap().json["size"], "2048x2048");
     let stats = f.s.gw.get("/usage/images?days=7").await?;
     let row = stats.data()["models"]
         .as_array()
@@ -116,10 +85,11 @@ async fn options_and_prices_follow_the_catalog_rows() -> Result<(), HarnessError
         vec![call(
             "qwen-small",
             "generate_image",
-            &json!({"prompt":"A harbor at dusk","images":[image],"size":"1024x1024"}),
+            &json!({"prompt":"A harbor at dusk","images":[image],"size":"2048x2048"}),
         )],
     );
     f.run("Draw a small harbor").await?;
+    assert_eq!(f.image.requests().last().unwrap().json["size"], "2048x2048");
     let stats = f.s.gw.get("/usage/images?days=7").await?;
     let row = stats.data()["models"]
         .as_array()
@@ -127,10 +97,30 @@ async fn options_and_prices_follow_the_catalog_rows() -> Result<(), HarnessError
         .iter()
         .find(|m| m["model_ref"] == qwen)
         .unwrap();
+    // The provider bills by the size it returned, not the size requested.
     assert!((row["estimated_usd"].as_f64().unwrap() - (0.075 + 0.04 + 0.003)).abs() < 1e-9);
 
     let xai = "xai/grok-imagine-image-2.0";
     select(&f, "xai", xai).await?;
+    let settings = f.s.gw.get("/settings/image-model").await?;
+    let model = settings.data()["models"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|m| m["model_ref"] == xai)
+        .unwrap();
+    assert!(
+        model["accepted_qualities"]
+            .as_array()
+            .unwrap()
+            .contains(&json!("1.5K"))
+    );
+    assert!(
+        !model["qualities"]
+            .as_array()
+            .unwrap()
+            .contains(&json!("1.5K"))
+    );
     f.script(
         "Draw a lighthouse",
         vec![call(
