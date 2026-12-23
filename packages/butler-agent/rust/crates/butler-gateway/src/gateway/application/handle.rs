@@ -13,6 +13,7 @@ impl AppApplication {
             retention: None,
             queue_dispatcher: None,
             queue_wake: self.queue_wake.clone(),
+            stop_wake: self.stop_wake.clone(),
             automation_scheduler: None,
             composing: self.composing.clone(),
             initiated_decisions: self.initiated_decisions.clone(),

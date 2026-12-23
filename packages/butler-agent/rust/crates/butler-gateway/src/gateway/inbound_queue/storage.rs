@@ -9,7 +9,7 @@ mod routes;
 mod settlement;
 
 pub(super) use claim::{claim, recover_stale};
-pub(super) use identity::{delivering_claim, enqueue_idempotent, find_idempotent};
+pub(super) use identity::{delivering_claim, enqueue_idempotent, find_idempotent, withdraw_failed};
 pub(super) use routes::{live as live_routes, settled as settled_turns};
 pub(super) use settlement::{defer, park, recover_runtime_interruptions, settle};
 

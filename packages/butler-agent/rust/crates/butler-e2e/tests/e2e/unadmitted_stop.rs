@@ -19,6 +19,7 @@ use butler_e2e::e2e::scenario::{Scenario, Setup, turn_timeout};
 use butler_platform::sqlite;
 use serde_json::{Value, json};
 
+mod failed_stop;
 mod first_turn;
 
 const HELD: &str = "client-00000000-0000-4000-8000-0000000000a1";
@@ -70,7 +71,7 @@ fn stop_rows(s: &Scenario, turn: &str) -> (String, Option<String>, String, bool)
 /// Turns the in-flight admission of `HELD` into a turn whose queued input
 /// waits `queued` again (the shape a dispatch-lease recovery leaves) and that
 /// BTCC never received, then stops it while dispatch readiness is held.
-async fn stop_unadmitted_turn(s: &mut Scenario) -> Result<String, HarnessError> {
+async fn hold_unadmitted_stop(s: &mut Scenario) -> Result<String, HarnessError> {
     // Queue behind a running turn so its completion wakes dispatch, and
     // establishes the binding needed for BTCC to confirm the later Stop.
     s.provider()?.set_pacing(Pacing {
@@ -128,6 +129,11 @@ async fn stop_unadmitted_turn(s: &mut Scenario) -> Result<String, HarnessError> 
     assert_eq!(cancel.status, 202, "{}", cancel.text);
     let turn = s.gw.turn("general", &turn_id).await?.unwrap();
     assert_eq!(turn_state(&turn), "cancelling", "{turn}");
+    Ok(turn_id)
+}
+
+async fn stop_unadmitted_turn(s: &mut Scenario) -> Result<String, HarnessError> {
+    let turn_id = hold_unadmitted_stop(s).await?;
     fs::write(
         s.sandbox.data.join("e2e-dispatch-ready-release"),
         b"release",
