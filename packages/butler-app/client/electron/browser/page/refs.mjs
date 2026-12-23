@@ -44,7 +44,6 @@ export function selectValue({ ref, obs, epoch, value, listOptions }) {
   const target = resolveRef({ ref, obs, epoch, action: "select" });
   if (target.reason) return { status: "not_dispatched", ...target };
   const element = globalThis.__butlerObservation.refs.get(ref).deref();
-  element.focus({ preventScroll: true });
   const options = [...element.options];
   const normalize = text => text.replace(/\s+/gu, " ").trim();
   const disabled = option => option.disabled || (option.parentElement?.localName === "optgroup" && option.parentElement.disabled);
@@ -58,6 +57,9 @@ export function selectValue({ ref, obs, epoch, value, listOptions }) {
         options: options.slice(0, 200).map(option => ({ ...(option.value.length <= 80 ? { value: option.value } : {}), label: [...option.label].slice(0, 80).join(""),
           ...(disabled(option) ? { disabled: true } : {}) })) } } : {}) };
   }
+  element.focus({ preventScroll: true });
+  // A focus handler can rebuild the options; the matched one is then gone.
+  if (!option.isConnected) return { status: "not_dispatched", reason: "stale_ref", hit: target.hit };
   if (!option.selected) {
     option.selected = true;
     element.dispatchEvent(new Event("input", { bubbles: true, composed: true }));
