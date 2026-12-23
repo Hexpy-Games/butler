@@ -22,12 +22,14 @@ async fn settled_records_age_out_after_startup() -> Result<(), HarnessError> {
         ("failed/old.json.withdrawn", "old"),
     ];
     let held = [
-        ("processed/held.json", "held"),
+        ("failed/held.json", "held"),
         ("processing/held.json", "held"),
+        ("processed/pair.json", "pair"),
     ];
     let recent = [
         ("processed/recent.json", "recent"),
         ("failed/recent-failed.json", "recent-failed"),
+        ("failed/pair.json", "pair"),
     ];
     let now = SystemTime::now();
     for (days, files) in [(31, expired.as_slice()), (31, &held), (29, &recent)] {
@@ -47,6 +49,7 @@ async fn settled_records_age_out_after_startup() -> Result<(), HarnessError> {
     }
     let s = setup.start().await?;
     let deadline = Instant::now() + Duration::from_secs(10);
+    // Cleanup visits failed before processed, so removing processed/old.json exercises the failed/held.json guard.
     while expired.iter().any(|(name, _)| root.join(name).exists()) && Instant::now() < deadline {
         tokio::time::sleep(Duration::from_millis(25)).await;
     }
