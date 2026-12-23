@@ -9,6 +9,7 @@ import { NAVIGATION, navigationTarget, dispatchNavigation, dispatchUpload } from
 import { recordBatch, repeatRefusal, rememberRefusal, resentRefusal } from "./progress.mjs";
 import { canvasBefore, canvasEffect } from "./canvas-effect.mjs";
 import { insertText, mouseSender } from "./frame-input.mjs";
+import { PageScriptError } from "./frame-worlds.mjs";
 
 const POINTER = ["click", "fill", "select", "scroll", "hover", "drag", "upload"];
 const ACTIONS = [...POINTER, "press", "type", "wait", ...NAVIGATION];
@@ -73,15 +74,17 @@ const afterInputStep = (steps, index) => steps.slice(0, index).some(step => step
 export async function prepareBatch(tab, args) {
   if (!Array.isArray(args.steps) || args.steps.length < 1 || args.steps.length > 10) return { status: "refused", reason: "invalid_steps",
     recovery: "Send 1–10 steps per call. No steps were dispatched." };
-  return resentRefusal(tab, args) ?? rememberRefusal(tab, args, await prepareSteps(tab, args));
+  const resent = resentRefusal(tab, args);
+  if (resent) return resent;
+  let result;
+  try { result = await prepareSteps(tab, args); }
+  catch (error) {
+    if (error instanceof PageScriptError) return { status: "refused", reason: "page_script_error", error: error.message };
+    throw error;
+  }
+  return rememberRefusal(tab, args, result);
 }
 async function prepareSteps(tab, args) {
-  // Suggestions appear after an autocomplete fill, so nothing may follow it in
-  // the batch; steps before it (e.g. clicking the field) are safe.
-  if (args.steps.slice(0, -1).some(step => step.action === "fill" && tab.observation?.nodes.some(node =>
-    node.ref === step.ref && (node.role === "combobox" || ["list", "both"].includes(node.autocomplete))))) {
-    return { status: "refused", reason: "autocomplete_requires_observation", recovery: "An autocomplete fill must be the batch's last step: fill it (optionally after clicking it), observe its suggestions, select one, then continue. No steps were dispatched." };
-  }
   const steps = [];
   for (const [index, step] of args.steps.entries()) {
     const error = stepError(step);
@@ -89,6 +92,10 @@ async function prepareSteps(tab, args) {
     if (NAVIGATION.includes(step.action) && index !== args.steps.length - 1) return { status: "refused", reason: "navigation_not_last", step_index: index, action: step.action, recovery: "back, forward and reload replace the page: send them as the batch's last step. No steps were dispatched." };
     const target = await resolveAction(tab, args, step, false, afterInputStep(args.steps, index));
     if (target.reason) return { status: "refused", step_index: steps.length, action: step.action, ...target };
+    if (step.action === "fill" && index !== args.steps.length - 1 && tab.observation?.nodes.some(node =>
+      node.ref === step.ref && (node.role === "combobox" || ["list", "both"].includes(node.autocomplete)))) {
+      return { status: "refused", reason: "autocomplete_requires_observation", recovery: "An autocomplete fill must be the batch's last step: fill it (optionally after clicking it), observe its suggestions, select one, then continue. No steps were dispatched." };
+    }
     const value = step.action === "upload" ? step.value.split(/[\\/]/u).at(-1) : step.value;
     steps.push({ ...target, action: step.action, value_preview: typeof value === "string" ? [...value].slice(0, 40).join("") : undefined });
   }
@@ -170,6 +177,7 @@ export async function actBatch(tab, args, session) {
     if (failed || Date.now() >= deadline || tab.cancelled || tab.owner !== `conversation:${session}` || tab.holder !== "agent" || tab.epoch !== epoch) {
       steps.push({ status: "not_dispatched", reason: tab.owner !== `conversation:${session}` ? "owner_changed" : failed ? "previous_step_failed" : "control_changed" }); failed = true; continue;
     }
+    let dispatchStarted = false;
     try {
       const prepared = args.prepared_steps?.[index];
       const target = prepared?.deferred ? await resolveFocus(tab, args.observation, step.action === "press" ? parseChord(step.value)?.keyCode : undefined)
@@ -178,7 +186,9 @@ export async function actBatch(tab, args, session) {
       if (!sameTarget(prepared, target, args.commit_cleared === false && tab.profile === "signed_in")) { steps.push({ status: "not_dispatched", reason: "approval_target_changed" }); failed = true; continue; }
       if (Date.now() >= deadline || tab.cancelled || tab.epoch !== epoch || tab.holder !== "agent" || tab.owner !== `conversation:${session}`) { steps.push({ status: "not_dispatched", reason: tab.owner !== `conversation:${session}` ? "owner_changed" : "control_changed" }); failed = true; continue; }
       const before = step.action === "drag" ? await canvasBefore(tab, target) : null;
+      dispatchStarted = true;
       steps.push(await dispatch(tab, args, step, target));
+      if (steps.at(-1).status !== "completed") failed = true;
       if (before && steps.at(-1).status === "completed") {
         const effect = await canvasEffect(tab, before, target);
         if (effect) steps.at(-1).canvas_effect = effect;
@@ -191,7 +201,12 @@ export async function actBatch(tab, args, session) {
         if (tab.dialog) { steps[steps.length - 1] = { status: "unknown", reason: "dialog_pending", hit: target.hit }; failed = true; }
         else enqueueStill(tab, index, epoch, args.deliverStill, true, settled ? undefined : "capture_unavailable");
       } else if (steps.at(-1).status === "completed") enqueueStill(tab, index, epoch, args.deliverStill, false, "control_changed");
-    } catch { steps[index] = { status: "unknown", reason: "dispatch_interrupted" }; failed = true; }
+    } catch (error) {
+      steps[index] = error instanceof PageScriptError
+        ? { status: !dispatchStarted || step.action === "select" ? "not_dispatched" : "unknown", reason: "page_script_error", error: error.message }
+        : { status: "unknown", reason: "dispatch_interrupted" };
+      failed = true;
+    }
   }
   recordBatch(tab, args, steps);
   if (tab.dialog) {

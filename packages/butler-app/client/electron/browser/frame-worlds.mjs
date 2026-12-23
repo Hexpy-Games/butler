@@ -57,11 +57,20 @@ export async function frameWorlds(tab, { immediate = false } = {}) {
   }
   return frames;
 }
+export class PageScriptError extends Error {
+  name = "PageScriptError";
+}
 export async function evaluateWorld(frame,code) {
-  if(frame.native) return frame.native.executeJavaScriptInIsolatedWorld(9001,[{code}]);
-  const result=await frame.api.sendCommand("Runtime.evaluate",{expression:code,contextId:frame.contextId,returnByValue:true,awaitPromise:true});
-  if(result.exceptionDetails) throw new Error("frame_unavailable");
-  return result.result.value;
+  const expression = `(async()=>{try{return {value:await (${code})}}catch(error){return {error:String(error).slice(0,300)}}})()`;
+  let envelope;
+  if (frame.native) envelope = await frame.native.executeJavaScriptInIsolatedWorld(9001, [{ code: expression }]);
+  else {
+    const result = await frame.api.sendCommand("Runtime.evaluate", { expression, contextId: frame.contextId, returnByValue: true, awaitPromise: true });
+    if (result.exceptionDetails) throw new Error("frame_unavailable");
+    envelope = result.result.value;
+  }
+  if ("error" in envelope) throw new PageScriptError(envelope.error);
+  return envelope.value;
 }
 export async function framePoint(frame,point) {
   if (!frame.parent) return point;

@@ -19,4 +19,4 @@ export function perceptionSource(options) {
   })()`;
 }
 export const resolveSource = input => `(${resolveRef.toString()})(${JSON.stringify(input)})`;
-export const selectSource = input => `(${selectValue.toString()})(${JSON.stringify(input)})`;
+export const selectSource = input => `(()=>{${resolveRef.toString()}\nreturn (${selectValue.toString()})(${JSON.stringify(input)})})()`;

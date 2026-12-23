@@ -1,5 +1,5 @@
 //! Answers shared by the tab calls: lost browsers and dispatched batches.
-use super::{act, browser::Browser, page};
+use super::{act, browser::Browser, frames::PAGE_SCRIPT_ERROR, page};
 use serde_json::{Value, json};
 
 pub(super) fn failed(browser: &Browser, error: &str) -> Value {
@@ -7,6 +7,9 @@ pub(super) fn failed(browser: &Browser, error: &str) -> Value {
         return json!({"status":"unknown","reason":"browser_host_lost"});
     }
     eprintln!("WARN [browser] Background browser call failed: {error}");
+    if let Some(message) = error.strip_prefix(PAGE_SCRIPT_ERROR) {
+        return json!({"status":"unknown","reason":"page_script_error","error":message});
+    }
     json!({"status":"unknown","reason":"executor_error"})
 }
 

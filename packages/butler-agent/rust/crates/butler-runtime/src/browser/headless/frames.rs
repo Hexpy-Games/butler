@@ -6,6 +6,7 @@ use serde_json::{Value, json};
 use std::collections::{HashMap, HashSet};
 
 const WORLD: &str = "butler-browser";
+pub(super) const PAGE_SCRIPT_ERROR: &str = "page_script_error: ";
 
 impl Page {
     /// Asks Chromium for Butler's isolated world. The id is stable for the same document.
@@ -181,7 +182,7 @@ impl Page {
         Ok(())
     }
 
-    /// Evaluates `code` in `frame`'s world; any page exception is `frame_unavailable`.
+    /// Evaluates `code` in `frame`'s world.
     pub(crate) async fn evaluate(&self, frame: &Frame, code: &str) -> Result<Value, String> {
         self.evaluate_in(&frame.session, frame.context, code).await
     }
@@ -195,8 +196,18 @@ impl Page {
         let mut result = self
             .send_to(session, "Runtime.evaluate", json!({"expression":code,"contextId":context,"returnByValue":true,"awaitPromise":true}))
             .await?;
-        if result.get("exceptionDetails").is_some() {
-            return Err("frame_unavailable".into());
+        if let Some(details) = result.get("exceptionDetails") {
+            let message: String = details["exception"]["description"]
+                .as_str()
+                .or_else(|| details["text"].as_str())
+                .unwrap_or_default()
+                .lines()
+                .next()
+                .unwrap_or_default()
+                .chars()
+                .take(300)
+                .collect();
+            return Err(format!("{PAGE_SCRIPT_ERROR}{message}"));
         }
         Ok(result["result"]["value"].take())
     }

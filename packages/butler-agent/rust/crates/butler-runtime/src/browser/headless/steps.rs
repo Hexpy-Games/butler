@@ -89,7 +89,7 @@ pub(crate) async fn resolve_step(
     }
     let frame = &observation.frames[index];
     let scripts = scripts().ok_or("page_scripts_unavailable")?;
-    let mut input = json!({"ref":reference,"obs":obs,"epoch":observation.epoch,"scroll":scroll});
+    let mut input = json!({"ref":reference,"obs":obs,"epoch":observation.epoch,"action":step["action"],"scroll":scroll});
     if !step["pointOffset"].is_null() {
         input["offset"] = step["pointOffset"].clone();
     }
