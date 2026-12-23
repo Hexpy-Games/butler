@@ -148,7 +148,7 @@ async fn headless_browser_answers_the_app_protocol() -> Result<(), HarnessError>
         "a desktop still is stored: {acted}"
     );
 
-    // A batch: click a field, type at the focus, click submit.
+    // A batch: click a field, type at the focus, click submit and select delivery.
     let second = call(
         &admin,
         me,
@@ -160,7 +160,8 @@ async fn headless_browser_answers_the_app_protocol() -> Result<(), HarnessError>
     assert!(text(&second).contains("Confirmed"), "{}", text(&second));
     let field = node(&second, "textbox", "Search")["ref"].clone();
     let submit = node(&second, "button", "Submit")["ref"].clone();
-    let batch = json!([{"action":"click","ref":field},{"action":"type","value":"hello"},{"action":"click","ref":submit}]);
+    let delivery = node(&second, "combobox", "Delivery")["ref"].clone();
+    let batch = json!([{"action":"click","ref":field},{"action":"type","value":"hello"},{"action":"click","ref":submit},{"action":"select","ref":delivery,"value":"standard"}]);
     let prepared = call(
         &admin,
         me,
@@ -178,7 +179,7 @@ async fn headless_browser_answers_the_app_protocol() -> Result<(), HarnessError>
         json!({"observation":second["obs"],"steps":batch,"prepared_steps":prepared["steps"]}),
     )
     .await?;
-    assert_eq!(acted["completed"], 3, "{acted}");
+    assert_eq!(acted["completed"], 4, "{acted}");
 
     // Point steps resolve by hit test before dispatch; a mismatch names the real hit.
     let third = call(
@@ -190,6 +191,11 @@ async fn headless_browser_answers_the_app_protocol() -> Result<(), HarnessError>
     )
     .await?;
     assert!(text(&third).contains("Typed hello"), "{}", text(&third));
+    assert!(
+        text(&third).contains("Delivery set to standard"),
+        "{}",
+        text(&third)
+    );
     let point = center(&third, node(&third, "button", "Submit"));
     let wrong = call(&admin, me, "tab.prepare", &tab, json!({"observation":third["obs"],"steps":[{"action":"click","point":point,"expect":"button Ask"}]})).await?;
     assert_eq!(wrong["reason"], "point_mismatch", "{wrong}");

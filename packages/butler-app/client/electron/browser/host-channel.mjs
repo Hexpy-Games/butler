@@ -3,6 +3,7 @@ import { createVisitQueue } from "./history.mjs";
 import { checkOutput, closeOutputChecks } from "./output-check.mjs";
 import { closeReaderRenders, renderReader } from "./reader-render.mjs";
 import { appLog } from "../log/runtime.mjs";
+import { PageScriptError } from "./frame-worlds.mjs";
 
 let knownContentOrigin = null;
 export const contentOrigin = () => knownContentOrigin;
@@ -116,7 +117,9 @@ function createExecutor({ flushState, stills, executeBrowser, request }) {
       // Keep the cause: an executor error is otherwise invisible to diagnosis.
       console.error(`[browser] ${frame.op} failed:`, error?.stack ?? String(error));
       appLog("ERROR", "browser", "browser.executor_error", { op: frame.op, code: safeErrorCode(error?.code), name: safeErrorCode(error?.name) });
-      result = { status: "unknown", reason: "executor_error" };
+      result = error instanceof PageScriptError
+        ? { status: "unknown", reason: "page_script_error", error: error.message }
+        : { status: "unknown", reason: "executor_error" };
     }
     if (evidence) await stills.finish(frame.id, result);
     await flushState();

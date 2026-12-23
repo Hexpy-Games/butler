@@ -103,7 +103,10 @@ impl Scripts {
         format!("({})({input})", self.resolve_ref)
     }
     pub(crate) fn select(&self, input: &Value) -> String {
-        format!("({})({input})", self.select_value)
+        format!(
+            "(()=>{{{}\nreturn ({})({input})}})()",
+            self.resolve_ref, self.select_value
+        )
     }
     pub(crate) fn point(&self, input: &Value) -> String {
         format!("({})({input})", self.point_hit)

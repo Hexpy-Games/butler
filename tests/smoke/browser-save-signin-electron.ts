@@ -279,6 +279,60 @@ try {
     })()`);
     const step = receipt.steps?.[0];
     assert.equal(step?.status, "completed", `main-frame ref survives subframe navigation (${step?.reason ?? step?.status})`);
+    await app.main(`(async()=>{
+      const browser = globalThis.browserAgentSubject, context = ${JSON.stringify(context)};
+      const policy = ${JSON.stringify(policy)};
+      const assert = process.getBuiltinModule('node:assert/strict');
+      const o = await browser.execute({ op: 'tab.observe', ...context, args: { policy } });
+      assert.equal(o.status, 'ok', 'checkout dropdown observation');
+      const delivery = o.nodes.find(n => n.name === 'Delivery').ref;
+      const extras = o.nodes.find(n => n.name === 'Extras').ref;
+      const region = o.nodes.find(n => n.name === 'Region' && n.frameOrigin === ${JSON.stringify(new URL(fixtures.url("postcode.map.daum.net", "/search")).origin)}).ref;
+      const args = { policy, observation: o.obs, steps: [
+        { action: 'select', ref: delivery, value: 'standard' },
+        { action: 'select', ref: extras, value: 'gift' },
+        { action: 'select', ref: extras, value: 'note' },
+        { action: 'select', ref: region, value: 'Central District' },
+      ] };
+      const prepared = await browser.execute({ op: 'tab.prepare', ...context, args });
+      assert.equal(prepared.status, 'ok', JSON.stringify(prepared));
+      const selected = await browser.execute({ op: 'tab.act', ...context, args: { ...args, prepared_steps: prepared.steps } });
+      assert.deepEqual(selected.steps.map(step => step.status), Array(4).fill('completed'), JSON.stringify(selected.steps));
+      const contents = browser.tabs.get(context.tab).view.webContents;
+      assert.deepEqual(await contents.executeJavaScript('window.selectEvents'), [
+        ['input', ['standard']], ['change', ['standard']],
+        ['input', ['gift']], ['change', ['gift']],
+        ['input', ['gift', 'note']], ['change', ['gift', 'note']],
+      ]);
+
+      args.steps = [{ action: 'select', ref: delivery, value: 'express' }, { action: 'wait', value: '50' }];
+      const disabled = await browser.execute({ op: 'tab.prepare', ...context, args });
+      assert.equal(disabled.status, 'ok', JSON.stringify(disabled));
+      const stopped = await browser.execute({ op: 'tab.act', ...context, args: { ...args, prepared_steps: disabled.steps } });
+      assert.deepEqual(stopped.steps.map(step => step.reason), ['option_disabled', 'previous_step_failed']);
+
+      args.steps[0] = { action: 'fill', ref: delivery, value: 'standard' };
+      const fill = await browser.execute({ op: 'tab.prepare', ...context, args });
+      assert.equal(fill.status, 'refused');
+      assert.equal(fill.reason, 'not_a_text_field');
+      assert.match(fill.recovery, /select step/u);
+
+      await contents.executeJavaScript("document.querySelector('[aria-label=Delivery]').addEventListener('change', () => confirm('Change delivery?'), { once: true }); void 0");
+      args.steps = [{ action: 'select', ref: delivery, value: 'Choose' }];
+      const dialog = await browser.execute({ op: 'tab.prepare', ...context, args });
+      assert.equal(dialog.status, 'ok', JSON.stringify(dialog));
+      const asked = await browser.execute({ op: 'tab.act', ...context, args: { ...args, prepared_steps: dialog.steps } });
+      assert.equal(asked.steps[0].reason, 'dialog_pending');
+      const answered = await browser.execute({ op: 'tab.dialog', ...context, args: { policy, dialog: asked.dialog.id, accept: true } });
+      assert.equal(answered.steps[0].status, 'completed');
+
+      await contents.executeJavaScriptInIsolatedWorld(9001, [{ code: 'delete globalThis.rendering' }]);
+      args.steps = [{ action: 'select', ref: delivery, value: 'standard' }];
+      const script = await browser.execute({ op: 'tab.prepare', ...context, args });
+      assert.equal(script.status, 'refused');
+      assert.equal(script.reason, 'page_script_error');
+      assert.match(script.error, /rendering/u);
+    })()`);
     await app.call("close", { id: checkout });
   }
   writeFileSync(join(evidence, "result.json"), JSON.stringify({ ok: true }));
