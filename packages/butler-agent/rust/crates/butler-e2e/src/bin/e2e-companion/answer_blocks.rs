@@ -26,7 +26,7 @@ struct Request {
     prefix: usize,
 }
 
-fn main() -> Result<(), Box<dyn std::error::Error>> {
+pub(crate) fn run() -> Result<(), Box<dyn std::error::Error>> {
     let mut input = String::new();
     std::io::stdin().read_to_string(&mut input)?;
     let requests: Vec<Request> = serde_json::from_str(&input)?;

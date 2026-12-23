@@ -13,9 +13,8 @@ use url::Url;
 type Error = Box<dyn std::error::Error>;
 
 #[tokio::main]
-async fn main() -> Result<(), Error> {
-    let args = std::env::args().skip(1).collect::<Vec<_>>();
-    let [path, endpoint, model, rounds, mode] = args.as_slice() else {
+pub(crate) async fn run(args: &[String]) -> Result<(), Error> {
+    let [path, endpoint, model, rounds, mode] = &args[1..] else {
         return Err("expected path endpoint model rounds mode".into());
     };
     let rounds: usize = rounds.parse()?;

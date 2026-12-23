@@ -35,7 +35,8 @@ fn answer_blocks_fixture_table() -> Result<(), Box<dyn std::error::Error>> {
     }
     let input = Path::new(&std::env::var("BUTLER_DATA")?).join("answer-blocks-input.json");
     std::fs::write(&input, serde_json::to_vec(&requests)?)?;
-    let output = Command::new(fixture_binary("e2e-answer-blocks")?)
+    let output = Command::new(fixture_binary("e2e-companion")?)
+        .arg("e2e-answer-blocks")
         .stdin(std::fs::File::open(&input)?)
         .output()?;
     assert!(
@@ -148,7 +149,8 @@ fn run_stream_requests(requests: &[Value]) -> Result<Vec<Value>, Box<dyn std::er
     let input = Path::new(&std::env::var("BUTLER_DATA")?)
         .join(format!("stream-{}.json", uuid::Uuid::new_v4()));
     std::fs::File::create(&input)?.write_all(&serde_json::to_vec(requests)?)?;
-    let output = Command::new(fixture_binary("e2e-answer-blocks")?)
+    let output = Command::new(fixture_binary("e2e-companion")?)
+        .arg("e2e-answer-blocks")
         .stdin(std::fs::File::open(&input)?)
         .output()?;
     assert!(

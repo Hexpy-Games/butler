@@ -32,9 +32,8 @@ impl ProviderStreamObserver for Events {
 }
 
 #[tokio::main]
-async fn main() -> Result<(), Error> {
-    let args: Vec<_> = std::env::args().skip(1).collect();
-    let [endpoint, model, shape, rounds, attempts] = args.as_slice() else {
+pub(crate) async fn run(args: &[String]) -> Result<(), Error> {
+    let [endpoint, model, shape, rounds, attempts] = &args[1..] else {
         return Err("expected endpoint model shape rounds attempts".into());
     };
     let endpoint = url::Url::parse(endpoint)?;

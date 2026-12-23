@@ -1,6 +1,6 @@
 //! Re-applies the recorder's sanitization to committed cassettes after the
 //! sanitizer learned a new rule, so real recordings need not be made again:
-//! `cargo run -p butler-e2e --bin e2e-resanitize -- USE-02 USE-04`.
+//! `cargo run -p butler-e2e --bin e2e-companion -- e2e-resanitize <scenario>...`.
 //!
 //! Each body is sanitized as of its recording time (`meta.recorded_at`),
 //! written through the recorder's writer (fresh hashes and fingerprint) and
@@ -37,10 +37,10 @@ fn resanitize(scenario: &str) -> Result<(), HarnessError> {
     cassette::write(&cassette::root().join(scenario), meta, &exchanges)
 }
 
-fn main() -> ExitCode {
+pub(crate) fn run(args: &[String]) -> ExitCode {
     let mut status = ExitCode::SUCCESS;
-    for scenario in std::env::args().skip(1) {
-        match resanitize(&scenario) {
+    for scenario in &args[1..] {
+        match resanitize(scenario) {
             Ok(()) => println!("re-sanitized {scenario}"),
             Err(error) => {
                 eprintln!("{scenario}: {error}");

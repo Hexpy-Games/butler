@@ -22,9 +22,8 @@ import prepush
 
 ROOT, RUST = prepush.ROOT, prepush.RUST
 NEXTEST = ['cargo', 'nextest', '--config-file', str(ROOT / '.config/nextest.toml'), 'run']
-# rust-archive.yml builds PRs with this synthetic ref; it is a fixture, not a product version.
-PR_BUILD = {'GITHUB_REF_NAME': 'v0.1.0-preview.99'}
-E2E_ENV = dict(PR_BUILD, BUTLER_E2E_TIER='stub', BUTLER_E2E_PERF='0', BUTLER_PROMPT_MAIN_RECORD='0')
+# No GITHUB_REF_NAME: it would differ from the agent build's and relink the agent.
+E2E_ENV = dict(BUTLER_E2E_TIER='stub', BUTLER_E2E_PERF='0', BUTLER_PROMPT_MAIN_RECORD='0')
 EMBEDDING_ASSETS = ('tokenizer.json', 'tokenizer_config.json', 'config.json', 'onnx/model_quantized.onnx')  # butler-e2e fixtures::EMBEDDING_ASSETS
 # Isolated checks get a fresh HOME; keep the browser download in one temp location (ds-site.yml does the same).
 BROWSERS = {'PLAYWRIGHT_BROWSERS_PATH': str(Path(tempfile.gettempdir()) / 'butler-premerge-playwright')}

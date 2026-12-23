@@ -4,8 +4,7 @@ use butler_turn::btcc::{BtccStorage, TestStorageFixture};
 use serde_json::json;
 type Failure = Box<dyn std::error::Error + Send + Sync>;
 #[tokio::main]
-async fn main() -> Result<(), Failure> {
-    let args: Vec<_> = std::env::args().collect();
+pub(crate) async fn run(args: &[String]) -> Result<(), Failure> {
     let path = std::path::PathBuf::from(args.get(1).ok_or("database path")?);
     let first = args.get(2).ok_or("first work")?.clone();
     let second = args.get(3).ok_or("second work")?.clone();

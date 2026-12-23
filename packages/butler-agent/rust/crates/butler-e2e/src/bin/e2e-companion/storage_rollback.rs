@@ -1,9 +1,9 @@
 //! Process boundary for the offline correction/open-failure rollback contract.
 use butler_turn::btcc::{CorrectionOutcome, run_startup_correction};
 
-fn main() -> Result<(), Box<dyn std::error::Error>> {
-    let path = std::env::args_os().nth(1).ok_or("database path required")?;
-    let path = std::path::Path::new(&path);
+pub(crate) fn run(args: &[String]) -> Result<(), Box<dyn std::error::Error>> {
+    let path = args.get(1).ok_or("database path required")?;
+    let path = std::path::Path::new(path);
     let outcome = run_startup_correction(
         path,
         &tokio_util::sync::CancellationToken::new(),

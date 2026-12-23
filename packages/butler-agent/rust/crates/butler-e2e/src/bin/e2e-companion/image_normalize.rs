@@ -4,7 +4,7 @@ use std::{
     time::Instant,
 };
 
-fn main() -> Result<(), Box<dyn std::error::Error>> {
+pub(crate) fn run() -> Result<(), Box<dyn std::error::Error>> {
     let mut input = Vec::new();
     std::io::stdin()
         .take(8 * 1024 * 1024 + 1)

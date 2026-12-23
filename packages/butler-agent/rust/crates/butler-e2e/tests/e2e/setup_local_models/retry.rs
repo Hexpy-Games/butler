@@ -12,7 +12,8 @@ pub(super) async fn transport_retry(s: &Scenario, answer: &str) -> Result<(), Ha
     .await?;
     let stdout = s.sandbox.logs.join("transport-retry.json");
     let stderr = s.sandbox.logs.join("transport-retry.log");
-    let mut child = Command::new(fixture_binary("e2e-provider-streaming")?)
+    let mut child = Command::new(fixture_binary("e2e-companion")?)
+        .arg("e2e-provider-streaming")
         .args([
             format!("{}/v1/chat/completions", server.base_url),
             "qwen/qwen3.7-max".into(),

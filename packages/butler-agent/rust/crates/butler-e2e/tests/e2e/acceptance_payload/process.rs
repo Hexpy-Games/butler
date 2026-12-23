@@ -22,6 +22,7 @@ impl Process {
         let binary = binary()?;
         let log = std::fs::File::create(sandbox.logs.join(format!("{mode}.log")))?;
         let child = Command::new(binary)
+            .arg("e2e-round-store")
             .args([
                 sandbox.data.join("round-store.sqlite").to_str().unwrap(),
                 &format!("{endpoint}/v1/responses"),
@@ -82,7 +83,7 @@ fn binary() -> Result<PathBuf, HarnessError> {
     if let Some(path) = std::env::var_os("BUTLER_E2E_ROUND_STORE_BIN") {
         return Ok(path.into());
     }
-    butler_e2e::e2e::binary::fixture_binary("e2e-round-store")
+    butler_e2e::e2e::binary::fixture_binary("e2e-companion")
 }
 pub(in super::super) async fn wait(
     script: &Arc<stub::Script>,

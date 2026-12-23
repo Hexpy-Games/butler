@@ -17,7 +17,8 @@ const SVG: &[u8] = include_bytes!("e2e/browser_headless/images/plain.svg");
 const EXTERNAL: &str = include_str!("e2e/browser_headless/images/external.svg");
 
 fn normalize(bytes: &[u8]) -> Output {
-    let mut child = Command::new(fixture_binary("e2e-image-normalize").unwrap())
+    let mut child = Command::new(fixture_binary("e2e-companion").unwrap())
+        .arg("e2e-image-normalize")
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
