@@ -2,7 +2,8 @@
 """Check a merge into main or release/** before it is pushed.
 
 Runs prepush, DS approval over the merged range, and the checks and stub E2E that
-PR CI selects for the changed paths (ci-changes.py categories + ci_policy.rust_jobs).
+PR CI selects for the changed paths (ci-changes.py categories + ci_policy.rust_jobs),
+plus the pane motion smoke on macOS.
 A pass is recorded per (target tree, merged tree) and per change, in the Git common directory.
 """
 import argparse
@@ -30,10 +31,30 @@ EMBEDDING_ASSETS = ('tokenizer.json', 'tokenizer_config.json', 'config.json', 'o
 BROWSERS = {'PLAYWRIGHT_BROWSERS_PATH': str(Path(tempfile.gettempdir()) / 'butler-premerge-playwright')}
 SUBPATH = dict(BROWSERS, DS_SITE_BASE='/ds/')
 UI = 'packages/butler-app/client/ui'
+ELECTRON = 'packages/butler-app/client/electron'
+# The browser pane moving in the real App. No CI job runs this smoke: it fails on hosted macOS runners and passes on
+# a real Mac, so a macOS host runs it here when one of these inputs changes.
+PANE_MOTION_INPUTS = (f'{ELECTRON}/browser/', f'{UI}/src/components/browser/',
+                      *(f'{UI}/src/libs/design-system/blocks/{block}/' for block in (
+                          'AdaptiveShell', 'BrowserPane', 'NativeViewSlot', 'PageCard', 'TitlebarShell')),
+                      'tests/smoke/browser-split-motion-electron.ts', 'tests/support/browser-agent-app.ts',
+                      'tests/support/browser-shell-acceptance.ts')
 MOBILE = ROOT / 'packages/butler-mobile'
 # Check definitions and repo scripts: a change to them, in this merge or on incoming main, never reuses a pass.
 CHECK_INPUTS = ('.github/', '.githooks/', '.config/', 'scripts/')
+
+
+def pane_motion_env():
+    """What the smoke needs, resolved after the build steps ran."""
+    target = Path(os.environ.get('CARGO_TARGET_DIR') or RUST / 'target')
+    electron = prepush.output('node', '-p', f"require('./{ELECTRON}/node_modules/electron')")
+    return {'BUTLER_NATIVE_AGENT_EXECUTABLE': str(target.resolve() / 'debug/butler-agent'),
+            'BUTLER_SMOKE_ELECTRON_EXECUTABLE': electron, 'BUTLER_E2E_TIER': 'stub',
+            'BUTLER_BROWSER_EVIDENCE': str(Path(tempfile.gettempdir()) / 'butler-premerge-pane-motion')}
+
+
 # Local form of each PR fast job that prepush does not cover; the CI file is named per job.
+# An env may be a function, called just before its command.
 JOB_COMMANDS = {
     'shellcheck': [  # rust-quality.yml shellcheck
         ('shellcheck', ROOT, ['shellcheck', *sorted(p.relative_to(ROOT).as_posix()
@@ -58,11 +79,17 @@ JOB_COMMANDS = {
         ('mobile install', MOBILE, ['bun', 'install', '--frozen-lockfile'], None),
         ('mobile typecheck', MOBILE, ['bun', 'run', 'typecheck'], None),
         ('mobile tokens', ROOT, ['packages/butler-mobile/scripts/tokens.sh', '--check'], None)],
+    'pane-motion': [  # no CI job; see PANE_MOTION_INPUTS
+        ('bun install', ROOT, ['bun', 'install', '--frozen-lockfile'], None),
+        ('Electron install', ROOT, ['node', f'{ELECTRON}/node_modules/electron/install.js'], None),
+        ('App UI build', ROOT, ['bun', 'run', 'app:ui:build'], None),
+        ('agent build', RUST, ['cargo', 'build', '--locked', '-p', 'butler-agent'], None),
+        ('pane motion smoke', ROOT, ['bun', 'tests/smoke/browser-split-motion-electron.ts'], pane_motion_env)],
 }
 
-# These CI jobs run on Linux. macOS hosts run the Linux checks locally.
+# Linux jobs also run on macOS hosts. A macos job runs only on macOS.
 JOB_OS = {'shellcheck': 'linux', 'linux-archive': 'linux',
-          'ui': 'linux', 'ds': 'linux', 'mobile': 'linux'}
+          'ui': 'linux', 'ds': 'linux', 'mobile': 'linux', 'pane-motion': 'macos'}
 
 
 def protected(branch):
@@ -77,18 +104,19 @@ def ci_changes():
 
 
 def selected_jobs(paths, windows=prepush.HOST_IS_WINDOWS):
-    """PR fast jobs CI would run for these paths on this host's OS, in JOB_COMMANDS order."""
+    """PR fast jobs plus the pane motion smoke for these paths and host OS, in JOB_COMMANDS order."""
     changes = ci_changes()
     required, _ = changes.mapped(paths, 'pull_request')
     outputs = {group: str(group in required).lower() for group in changes.GROUPS}
     outputs.update(tier='smoke', macos='false')
     jobs = changes.rust_jobs(outputs, 'pull_request')
+    jobs['pane-motion'] = any(path.startswith(PANE_MOTION_INPUTS) for path in paths)
     selected = []
     for name in JOB_COMMANDS:
         if not jobs.get(name):
             continue
-        if (JOB_OS[name] == 'windows') != windows:
-            print(f'premerge: skip {name} (CI runs it on {JOB_OS[name]} only)', flush=True)
+        if (JOB_OS[name] == 'windows') != windows or (JOB_OS[name] == 'macos' and sys.platform != 'darwin'):
+            print(f'premerge: skip {name} (it does not run on this host)', flush=True)
             continue
         selected.append(name)
     return selected
@@ -237,7 +265,9 @@ def check_target(base, tip, branch):
                                           '--range', f'{base}..{tip}']) and success
     for job in jobs:
         for label, cwd, command, env in JOB_COMMANDS[job]:
-            success = prepush.run(label, command, cwd, env) and success
+            if not prepush.run(label, command, cwd, env() if callable(env) else env):
+                success = False
+                break
     if 'linux-archive' in jobs and tool_path(paths):
         success = prepush.run('tool-call path stub E2E', e2e_command(), RUST, E2E_ENV) and success
     if prepush.MISSING_TOOLS:
