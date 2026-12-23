@@ -10,7 +10,7 @@ use chrono::{DateTime, SecondsFormat, Utc};
 use serde_json::Value;
 
 use super::{
-    io::{atomic_write, file_names, read},
+    io::{atomic_write, file_names, io_error, read},
     record_path,
 };
 use crate::gateway::inbound_queue::{ClaimedInboundEvent, QueueResult};
@@ -146,7 +146,7 @@ pub(in crate::gateway::inbound_queue) fn defer(
 pub(in crate::gateway::inbound_queue) fn recover_runtime_interruptions(
     root: &Path,
 ) -> QueueResult<usize> {
-    prune_terminal_files(root)?;
+    remove_processing_tombstones(root)?;
     let mut recovered = 0;
     for name in file_names(&root.join("failed"))? {
         let from = root.join("failed").join(&name);
@@ -182,42 +182,27 @@ pub(in crate::gateway::inbound_queue) fn recover_runtime_interruptions(
     Ok(recovered)
 }
 
-/// One startup pass over legacy tombstones and aged completed records.
-fn prune_terminal_files(root: &Path) -> QueueResult<()> {
-    const PROCESSED_AGE: Duration = Duration::from_hours(720);
-    let now = SystemTime::now();
-    for state in ["processing", "processed"] {
-        let dir = root.join(state);
-        let entries = match fs::read_dir(&dir) {
-            Ok(entries) => entries,
-            Err(error) if error.kind() == std::io::ErrorKind::NotFound => continue,
-            Err(error) => return Err(super::io::io_error(error)),
-        };
-        for entry in entries {
-            let entry = entry.map_err(super::io::io_error)?;
-            let name = entry.file_name();
-            let name = name.to_string_lossy();
-            let expired = entry
-                .metadata()
-                .ok()
-                .and_then(|metadata| metadata.modified().ok())
-                .is_some_and(|modified| {
-                    now.duration_since(modified)
-                        .is_ok_and(|age| age >= PROCESSED_AGE)
-                });
-            if (state == "processing"
-                && [
-                    ".json.done",
-                    ".json.failed",
-                    ".json.interrupted",
-                    ".json.deferred",
-                ]
-                .iter()
-                .any(|suffix| name.ends_with(suffix)))
-                || (state == "processed" && name.ends_with(".json") && expired)
-            {
-                let _ = fs::remove_file(entry.path());
-            }
+/// Remove legacy processing tombstones during startup recovery.
+fn remove_processing_tombstones(root: &Path) -> QueueResult<()> {
+    let entries = match fs::read_dir(root.join("processing")) {
+        Ok(entries) => entries,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(()),
+        Err(error) => return Err(io_error(error)),
+    };
+    for entry in entries {
+        let entry = entry.map_err(io_error)?;
+        let name = entry.file_name();
+        let name = name.to_string_lossy();
+        if [
+            ".json.done",
+            ".json.failed",
+            ".json.interrupted",
+            ".json.deferred",
+        ]
+        .iter()
+        .any(|suffix| name.ends_with(suffix))
+        {
+            let _ = fs::remove_file(entry.path());
         }
     }
     Ok(())

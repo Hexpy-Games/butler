@@ -11,7 +11,7 @@ use sha2::{Digest, Sha256};
 use super::{
     STATES,
     io::{io_error, publish, read},
-    record_path,
+    record_path, retention,
 };
 use crate::gateway::InboundQueueCode;
 use crate::gateway::inbound_queue::{InboundQueueError, QueueResult, QueuedInboundEvent};
@@ -76,12 +76,17 @@ fn reconciliation_id(event_id: &str, claim_id: &str) -> String {
     format!("idempotent-reconcile-{digest:x}")
 }
 
+/// A lookup by id renews a settled record's retention.
 fn find_queue_id(
     root: &Path,
     queue_id: &str,
 ) -> QueueResult<Option<(QueuedInboundEvent, &'static str)>> {
     for state in STATES {
-        if let Some(record) = read(&record_path(root, state, queue_id))? {
+        let path = record_path(root, state, queue_id);
+        if let Some(record) = read(&path)? {
+            if matches!(state, "processed" | "failed") {
+                retention::renew(&path);
+            }
             return Ok(Some((record, state)));
         }
     }
