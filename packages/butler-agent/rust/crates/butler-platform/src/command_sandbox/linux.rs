@@ -344,9 +344,7 @@ pub(super) fn trampoline() -> Result<(), Error> {
         _ => return Err("expected --policy".into()),
     }
     let mut policy: Policy = serde_json::from_str(&arguments.next().ok_or("missing policy")?)?;
-    if arguments.next().as_deref() != Some("--") {
-        return Err("missing command separator".into());
-    }
+    let files = data_reads::attachment_arguments(&mut arguments)?;
     let program = arguments.next().ok_or("missing program")?;
     timing.mark("policy_parse");
     if let Some(root) = &policy.project {
@@ -374,7 +372,7 @@ pub(super) fn trampoline() -> Result<(), Error> {
     timing.mark("credential_aliases");
     mountns::expand_views(&mut policy)?;
     timing.mark("expand_views");
-    let tier = install_policy(&policy, &mut timing)?;
+    let tier = install_policy(&policy, &files, &mut timing)?;
     timing.report(tier);
     // Dropped already by tool_environment; also remove it for direct invocations.
     let mut command = Command::new(program);
@@ -396,7 +394,11 @@ pub(super) fn prepare_project_write(
     generated::prepare(root, data)
 }
 
-fn install_policy(policy: &Policy, timing: &mut timing::Timing) -> Result<mountns::Tier, Error> {
+fn install_policy(
+    policy: &Policy,
+    files: &[PathBuf],
+    timing: &mut timing::Timing,
+) -> Result<mountns::Tier, Error> {
     let cwd = std::env::current_dir()?;
     if policy.project.is_some() {
         links::validate(policy)?;
@@ -440,6 +442,7 @@ fn install_policy(policy: &Policy, timing: &mut timing::Timing) -> Result<mountn
         &policy.mounts,
         timing,
     )?;
+    data_reads::grant_attachments(&mut rules, files)?;
     if policy.project.is_some() {
         complement::project_write(&mut rules, policy, mounted, &policy.mounts)?;
     }

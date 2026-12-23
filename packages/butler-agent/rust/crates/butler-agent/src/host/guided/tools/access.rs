@@ -345,7 +345,8 @@ async fn target_scope(
     let project = consented.then(|| root.clone());
     let data = owner.binding.butler_data.clone();
     let protected = owner.binding.protected_ledger_roots.clone();
-    let attachments = owner.binding.attachment_files.clone();
+    let attachment_ids = owner.binding.attachment_ids.clone();
+    let owner_session = owner.binding.owner_session_id.clone();
     let installation = owner.binding.installation_root.clone();
     let args = args.clone();
     let name = call.name.clone();
@@ -362,6 +363,13 @@ async fn target_scope(
                 allowed_folder(&path.to_string_lossy(), &folder_roots).as_ref() == Ok(path)
             })
             .collect();
+        let attachments = if file_targets(&name, &args).is_some() {
+            let ids =
+                super::super::attachment_files::readable(&data, &owner_session, &attachment_ids);
+            super::super::attachment_files::paths(&data, &ids)
+        } else {
+            Vec::new()
+        };
         let roots = ScopeRoots {
             allowed_folders: &allowed_folders,
             attachments: &attachments,

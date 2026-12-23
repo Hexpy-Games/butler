@@ -77,6 +77,9 @@ async fn execute_effect(
     occurrence: &str,
 ) -> Result<JsonDocument, ToolExecutionError> {
     let mut scope = command_scope(owner, invocation.cancellation.clone());
+    if call.name == ToolName::RunCommand {
+        scope.attachments = command_attachments(owner).await?;
+    }
     if call.name == ToolName::RunCommand
         && call.arguments.get("background").and_then(Value::as_bool) == Some(true)
     {
@@ -450,11 +453,27 @@ async fn admission_refusal(
     Ok(None)
 }
 
+async fn command_attachments(owner: &GuidedTools) -> Result<Vec<String>, ToolExecutionError> {
+    let data = owner.binding.butler_data.clone();
+    let owner_session = owner.binding.owner_session_id.clone();
+    let turn_ids = owner.binding.attachment_ids.clone();
+    tokio::task::spawn_blocking(move || {
+        super::super::attachment_files::readable(&data, &owner_session, &turn_ids)
+    })
+    .await
+    .map_err(|error| {
+        ToolExecutionError::Integrity(
+            BtccError::relayed("scope_classification_failed", error.to_string()).with_source(error),
+        )
+    })
+}
+
 fn command_scope(
     owner: &GuidedTools,
     signal: tokio_util::sync::CancellationToken,
 ) -> CommandScope<'_> {
     CommandScope {
+        attachments: Vec::new(),
         target_scope: butler_turn::btcc::TargetScope::NoTarget,
         allowed_folders: Vec::new(),
         extra_write_roots: Vec::new(),

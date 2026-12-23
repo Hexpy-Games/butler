@@ -350,6 +350,7 @@ async fn project_lease_shutdown_cleans_active_commands() -> Result<(), HarnessEr
     std::fs::write(root.join(".gitignore"), "target\n")?;
     let ready = setup.sandbox.data.join("tmp/project-write/ready");
     let input = |command: String| GuidedCommandInput {
+        attachments: Vec::new(),
         computer_environment: Default::default(),
         allowed_folders: Vec::new(),
         extra_write_roots: Vec::new(),

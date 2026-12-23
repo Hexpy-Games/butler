@@ -49,6 +49,7 @@ pub(crate) enum CommandExecution {
 
 #[derive(Clone)]
 pub(crate) struct CommandScope<'a> {
+    pub attachments: Vec<String>,
     pub target_scope: TargetScope,
     pub allowed_folders: Vec<PathBuf>,
     pub extra_write_roots: Vec<PathBuf>,
@@ -282,6 +283,7 @@ fn observation_input(
     host_environment: &HashMap<String, String>,
 ) -> GuidedCommandInput {
     GuidedCommandInput {
+        attachments: scope.attachments.clone(),
         allowed_folders: scope.allowed_folders.clone(),
         extra_write_roots: Vec::new(),
         extra_roots_only: false,
