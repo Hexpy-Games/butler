@@ -29,6 +29,7 @@ pub(super) enum Status {
     InReview,
     Blocked,
     Done,
+    Cancelled,
 }
 #[derive(Debug, Deserialize, Serialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
