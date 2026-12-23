@@ -1,5 +1,5 @@
 // The right pane opening and closing beside the chat, through the real native App with a stub model and a browser
-// bridge stub (the native view itself: browser-split-motion-electron). Covers: the chat card's edge, the pane and the
+// bridge stub. Covers: the chat card's edge, the pane and the
 // title group travel together on the motion tokens, the conversation stays mounted, the bottom-pinned transcript stays
 // pinned, a reader keeps the line they are reading, scrolling up after a toggle does not push it, an interrupted motion
 // starts from the frame on screen and ends at the right width, a handle drag is immediate, a drag does not outlive the

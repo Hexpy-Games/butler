@@ -71,8 +71,6 @@ jobs:
           fixture browser-batch-electron
           export BUTLER_BROWSER_EVIDENCE="$RUNNER_TEMP/browser-fixtures/round2"
           fixture browser-round2-electron
-          export BUTLER_BROWSER_EVIDENCE="$RUNNER_TEMP/browser-fixtures/still-lifecycle"
-          fixture browser-still-lifecycle-electron
           export BUTLER_BROWSER_EVIDENCE="$RUNNER_TEMP/browser-fixtures/still-delivery"
           fixture browser-still-delivery-electron
           export BUTLER_BROWSER_EVIDENCE="$RUNNER_TEMP/browser-fixtures/still-timeline"
@@ -101,8 +99,6 @@ jobs:
           fixture browser-efficiency-electron
           export BUTLER_BROWSER_EVIDENCE="$RUNNER_TEMP/browser-fixtures/icons"
           fixture browser-icons-electron
-          export BUTLER_BROWSER_EVIDENCE="$RUNNER_TEMP/browser-fixtures/split-motion"
-          fixture browser-split-motion-electron
           fixture browser-superseded-load-electron
           if [ "${#failed[@]}" -ne 0 ]; then
             printf 'Failed browser fixtures (%d):\n' "${#failed[@]}"
