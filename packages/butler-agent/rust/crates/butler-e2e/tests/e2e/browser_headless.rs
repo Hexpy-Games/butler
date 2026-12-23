@@ -15,7 +15,6 @@ mod downloads;
 mod guard;
 mod hidden;
 mod identity;
-mod images;
 mod parallel;
 mod passkey;
 mod progress;
