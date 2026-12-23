@@ -335,7 +335,7 @@ def mapped(paths, event_name):
                 unmapped.append(str(error))
             else:
                 deleted.append(path)
-    lines = (['Deleted unmapped paths (no consumer): ' + ', '.join(deleted)] if deleted else []) + (
+    lines = ([f'Deleted unmapped paths (no consumer): {len(deleted)}'] if deleted else []) + (
         ['### Unmapped CI paths', '', *unmapped] if unmapped else [])
     if lines and os.environ.get('GITHUB_STEP_SUMMARY'):
         with open(os.environ['GITHUB_STEP_SUMMARY'], 'a') as output:
@@ -406,7 +406,7 @@ def select(event, workflow):
                     'candidate': candidate, 'jobs': json.dumps(jobs), 'selected': json.dumps(selected), 'artifacts': json.dumps(artifacts)})
     state = dict(schema=1, repository=repository, workflow=workflow, pr=pr.get('number'),
                  run=int(os.environ['GITHUB_RUN_ID']), base=base, checkout=command('git', 'rev-parse', 'HEAD'), hashes=current,
-                 outputs=outputs, reuse=reuse, paths=paths, previous_paths=None,
+                 outputs=outputs, reuse=reuse, path_count=len(paths),
                  head=pr.get('head', {}).get('sha'), tier=level, branch=branch,
                  base_ref=pr.get('base', {}).get('ref'), head_repository=((pr.get('head') or {}).get('repo') or {}).get('full_name'),
                  job_inputs=job_inputs, job_reuse=job_reuse, part_reuse=part_reuse)
