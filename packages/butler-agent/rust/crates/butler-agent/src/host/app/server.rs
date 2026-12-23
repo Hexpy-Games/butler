@@ -317,6 +317,9 @@ async fn open_application(
     owners
         .queue
         .observe_settlements(application.inbound_settlement_listener());
+    owners
+        .queue
+        .observe_settlements(application.stop_settlement_listener());
     application.observe_hook_blocks();
     application.start_push();
     Ok(application)

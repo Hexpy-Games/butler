@@ -4,6 +4,11 @@ use serde_json::{Value, json};
 use super::*;
 use crate::gateway::application::storage::AppStorageCode;
 
+/// Sent Stops BTCC has not acknowledged, served by `app_turn_cancel_outbox_pending_idx`.
+const WAITING_CANCELS_SQL: &str = "SELECT turns.chat_id,turns.id,outbox.queue_id FROM app_turn_cancel_outbox outbox \
+    JOIN turns ON turns.id=outbox.turn_id WHERE outbox.state='pending' AND outbox.queue_id IS NOT NULL \
+    AND turns.state='cancelling'";
+
 /// Startup query for sent Stops still waiting on a cancelling turn, served by
 /// `app_turn_cancel_outbox_pending_idx`. The `completed` state covers turns an
 /// earlier version left cancelling after an `already_delivered` acknowledgement.
@@ -23,8 +28,103 @@ pub(super) enum QueueAfterCancel {
     Unchanged,
 }
 
+/// Releases failed Stops whenever an inbound record settles.
+pub(super) fn start(application: &AppApplication) {
+    let app = application.clone_handle();
+    tokio::spawn(async move {
+        loop {
+            tokio::select! {
+                () = app.dependencies.service_shutdown.cancelled() => return,
+                () = app.stop_wake.notified() => {
+                    if let Err(error) = app.release_failed_stops().await {
+                        tracing::warn!(%error, "Failed Stops were not released");
+                    }
+                }
+            }
+        }
+    });
+}
+
 impl AppApplication {
+    /// A Stop whose record failed or vanished was not sent: it settles if BTCC confirmed it, else the turn can be stopped again.
+    async fn release_failed_stops(&self) -> Result<(), GatewayApplicationError> {
+        let waiting = self
+            .storage
+            .read(|db| {
+                let mut statement = db
+                    .prepare_cached(WAITING_CANCELS_SQL)
+                    .map_err(AppStorageError::sqlite)?;
+                let rows = statement
+                    .query_map([], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)))
+                    .map_err(AppStorageError::sqlite)?;
+                rows.collect::<Result<Vec<(String, String, String)>, _>>()
+                    .map_err(AppStorageError::sqlite)
+            })
+            .await
+            .map_err(app_error)?;
+        let native_ingress = &self.dependencies.native_ingress;
+        for (chat, turn, queue_id) in waiting {
+            if !native_ingress.withdraw_failed(queue_id.clone()).await? {
+                continue;
+            }
+            if native_ingress.stop_confirmed(turn.clone()).await? {
+                self.settle_confirmed_stop(chat, turn).await?;
+            } else {
+                self.release_failed_stop(chat, turn, queue_id).await?;
+            }
+        }
+        Ok(())
+    }
+
+    async fn release_failed_stop(
+        &self,
+        chat: String,
+        turn: String,
+        queue_id: String,
+    ) -> Result<(), GatewayApplicationError> {
+        let now = self.dependencies.identity_clock.now_iso();
+        let subscribers = self.subscribers.clone();
+        self.storage
+            .execute(move |db| {
+                let tx = db.savepoint().map_err(AppStorageError::sqlite)?;
+                let changed = tx
+                    .execute(
+                        "UPDATE app_turn_cancel_outbox SET queue_id=NULL WHERE turn_id=?1 AND queue_id=?2 AND state='pending'",
+                        params![turn, queue_id],
+                    )
+                    .map_err(AppStorageError::sqlite)?;
+                if changed == 0 {
+                    return tx.commit().map_err(AppStorageError::sqlite);
+                }
+                let label = tx
+                    .query_row(
+                        "UPDATE turns SET cancellable=1,updated_at=?1 WHERE id=?2 AND state='cancelling' RETURNING safe_status_label",
+                        params![now, turn],
+                        |row| row.get::<_, String>(0),
+                    )
+                    .optional()
+                    .map_err(AppStorageError::sqlite)?;
+                if let Some(label) = label {
+                    events::append(
+                        &tx,
+                        &subscribers,
+                        "turn.state_changed",
+                        Some(&turn),
+                        service::map(&json!({
+                            "session_id":chat,"turn_id":turn,"state":"cancelling",
+                            "safe_status_label":label,"retryable":false,"cancellable":true
+                        }))?,
+                        &now,
+                    )?;
+                }
+                tx.commit().map_err(AppStorageError::sqlite)
+            })
+            .await
+            .map_err(app_error)
+    }
+
     pub(super) async fn recover_turn_cancellations(&self) -> Result<(), GatewayApplicationError> {
+        self.release_failed_stops().await?;
         let pending = self
             .storage
             .execute(|db| {
@@ -197,10 +297,17 @@ impl AppApplication {
                     params![receipt.queue_id, turn_id],
                 )
                 .map_err(AppStorageError::sqlite)?;
+                db.execute(
+                    "UPDATE turns SET cancellable=0 WHERE id=?1 AND state='cancelling'",
+                    [turn_id],
+                )
+                .map_err(AppStorageError::sqlite)?;
                 Ok(())
             })
             .await
-            .map_err(app_error)
+            .map_err(app_error)?;
+        self.stop_wake.notify_one();
+        Ok(())
     }
 }
 

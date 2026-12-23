@@ -215,6 +215,7 @@ pub struct AppApplication {
     retention: Option<retention::RetentionOwner>,
     queue_dispatcher: Option<queue_dispatcher::QueueDispatcher>,
     queue_wake: queue_dispatcher::QueueWake,
+    stop_wake: Arc<tokio::sync::Notify>,
     automation_scheduler: Option<automations::AutomationScheduler>,
     automation_wake: Arc<tokio::sync::Notify>,
     automation_queued: Arc<std::sync::atomic::AtomicBool>,
@@ -299,6 +300,7 @@ impl AppApplication {
             retention: Some(retention),
             queue_dispatcher: Some(queue_dispatcher.clone()),
             queue_wake,
+            stop_wake: Arc::default(),
             automation_scheduler: Some(automation_scheduler),
             composing: Default::default(),
             initiated_decisions: Default::default(),
@@ -355,6 +357,7 @@ impl AppApplication {
             .ok_or(GatewayApplicationError::internal())?
             .initialize(self.clone_handle())
             .await?;
+        turn_cancellation::start(self);
         // Settled Stops free their sessions before schedules catch up.
         self.recover_turn_cancellations().await?;
         let automation_scheduler = self
