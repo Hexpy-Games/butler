@@ -169,7 +169,12 @@ fn image_result(bytes: Vec<u8>, usage: ImageUsage) -> Result<ImageGenResult, Ima
         Some(image::ImageFormat::Png) => "image/png",
         Some(image::ImageFormat::Jpeg) => "image/jpeg",
         Some(image::ImageFormat::WebP) => "image/webp",
-        _ => return Err(invalid()),
+        _ => {
+            return Err(ImageGenError::new(
+                "image_response_invalid",
+                "Unsupported image data.",
+            ));
+        }
     };
     let (width, height) = reader.into_dimensions().map_err(|_| invalid())?;
     Ok(ImageGenResult {
