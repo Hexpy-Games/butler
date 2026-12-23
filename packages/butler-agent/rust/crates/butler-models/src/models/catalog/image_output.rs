@@ -11,6 +11,7 @@ pub enum ImageOutputEndpoint {
     GeminiInteractions,
     XaiImages,
     DashscopeImages,
+    ZaiImages,
 }
 #[derive(Clone, Copy, Debug, Deserialize, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]

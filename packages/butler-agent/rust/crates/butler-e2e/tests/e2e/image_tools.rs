@@ -37,6 +37,10 @@ impl Fixture {
             .env("BUTLER_GOOGLE_BASE_URL", &image.base)
             .env("BUTLER_XAI_BASE_URL", format!("{}/v1", image.base))
             .env(
+                "BUTLER_ZAI_API_BASE_URL",
+                format!("{}/api/paas/v4", image.base),
+            )
+            .env(
                 "BUTLER_QWEN_BASE_URL",
                 format!("{}/compatible-mode/v1", image.base),
             );
