@@ -133,7 +133,7 @@ export function pageBounds(tab, box, hold = false) {
     if (!tab.agent) return box;
     const width = Math.min(MAX_PAGE_WIDTH, Math.max(MIN_PAGE_WIDTH, box.width));
     const fit = { width, height: Math.max(1, Math.round(box.height * width / box.width)) };
-    // A call in flight keeps the page size its observation saw; only the scale follows the box.
+    // A held page keeps its size (see sizeHeld); only the scale follows the box.
     const viewport = hold && tab.bounds?.viewport || fit;
     return { ...box, viewport, scale: box.width / viewport.width };
   }
@@ -159,8 +159,8 @@ export function setPhoneViewport(browser, tab, viewport) {
   browser.sync(tab);
   browser.publish();
 }
-/** A call in flight on the tab: its page size must not change under it. */
-export function callRunning(browser, tab) { return Boolean(tab.busy) || activeCalls(browser, tab); }
+/** A call in flight on the tab, or an open page dialog that stops the page: the page size must not change under it. */
+export function sizeHeld(browser, tab) { return Boolean(tab.busy || tab.dialog) || activeCalls(browser, tab); }
 /** A new page size reflows the page: earlier observations no longer match it, and the model hears the new size (latest only). */
 export function viewportChanged(browser, tab, before) {
   const after = tab.bounds?.viewport;
@@ -176,8 +176,8 @@ export function backgroundTab(browser, tab) {
   if (!browser.agentWindow || browser.agentWindow.isDestroyed()) {
     browser.agentWindow = new BrowserWindow({ show: false, width: HIDDEN_PAGE.width, height: HIDDEN_PAGE.height, webPreferences: { sandbox: true, nodeIntegration: false, contextIsolation: true } });
   }
-  // A page covered for a moment keeps the pane's size; a page no pane shows returns to the hidden size once calls finish.
-  const before = tab.bounds?.viewport, hold = callRunning(browser, tab);
+  // A page covered for a moment keeps the pane's size; a page no pane shows returns to the hidden size once nothing holds the size.
+  const before = tab.bounds?.viewport, hold = sizeHeld(browser, tab);
   const box = (!tab.agent || browser.inPane(tab)) && tab.slot || { x: 0, y: 0, ...HIDDEN_PAGE, scale: 1, visible: false };
   tab.bounds = pageBounds(tab, box, hold);
   tab.viewportHeld = hold;
