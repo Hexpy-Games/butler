@@ -51,7 +51,7 @@ async fn offered_choices_follow_the_selected_image_model() -> Result<(), Harness
         let tools: Vec<_> = butler_e2e::e2e::chatgpt_wire::functions(&requests[0]).collect();
         for name in ["generate_image", "edit_image"] {
             let tool = tools.iter().find(|t| t["name"] == name).unwrap();
-            for (key, choices) in [("size", "sizes"), ("quality", "qualities")] {
+            for (key, choices) in [("size", "sizes"), ("quality", "accepted_qualities")] {
                 let property = &tool["parameters"]["properties"][key];
                 assert_eq!(property["enum"], capability[choices]);
             }

@@ -73,7 +73,7 @@ pub(super) fn with_image_model_choices(
         if tool["name"] != "generate_image" && tool["name"] != "edit_image" {
             continue;
         }
-        for (key, choices) in [("size", "sizes"), ("quality", "qualities")] {
+        for (key, choices) in [("size", "sizes"), ("quality", "accepted_qualities")] {
             if key == "quality" && capability[choices].as_array().is_some_and(Vec::is_empty) {
                 if let Some(properties) = tool["parameters"]["properties"].as_object_mut() {
                     properties.remove(key);

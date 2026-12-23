@@ -1,4 +1,161 @@
 use super::*;
+use base64::{Engine, engine::general_purpose::STANDARD};
+
+#[tokio::test]
+async fn options_and_prices_follow_the_catalog_rows() -> Result<(), HarnessError> {
+    butler_e2e::gate!();
+    async fn select(f: &Fixture, provider: &str, model: &str) -> Result<(), HarnessError> {
+        let key =
+            f.s.gw
+                .post(
+                    "/credentials",
+                    json!({"provider_id":provider,"api_key":"provider-image-stub"}),
+                )
+                .await?;
+        assert_eq!(key.status, 201, "{}", key.text);
+        let selection = json!({"model_ref":model,"credential_id":key.data()["credential"]["id"]});
+        let registered =
+            f.s.gw
+                .post("/settings/image-model/registered", selection.clone())
+                .await?;
+        assert_eq!(registered.status, 200, "{}", registered.text);
+        let selected =
+            f.s.gw
+                .send(
+                    reqwest::Method::PUT,
+                    "/settings/image-model",
+                    Some(selection.to_string()),
+                )
+                .await?;
+        assert_eq!(selected.status, 200, "{}", selected.text);
+        Ok(())
+    }
+
+    let f = Fixture::start(Access::Auto, "openai").await?;
+
+    let qwen = "qwen/qwen-image-3.0-pro";
+    select(&f, "qwen", qwen).await?;
+    let large = tokio::task::spawn_blocking(|| {
+        let mut bytes = std::io::Cursor::new(Vec::new());
+        image::DynamicImage::ImageRgba8(image::RgbaImage::from_pixel(
+            2048,
+            2048,
+            image::Rgba([201, 202, 203, 204]),
+        ))
+        .write_to(&mut bytes, image::ImageFormat::Png)
+        .unwrap();
+        bytes.into_inner()
+    })
+    .await
+    .map_err(|e| HarnessError(e.to_string()))?;
+    f.image.respond(
+        json!({"data":[{"b64_json":STANDARD.encode(large)}]})
+            .to_string()
+            .into_bytes(),
+        false,
+    );
+    f.script(
+        "Draw a large harbor",
+        vec![call(
+            "qwen-large",
+            "generate_image",
+            &json!({"prompt":"A harbor at dawn"}),
+        )],
+    );
+    f.run("Draw a large harbor").await?;
+    let large = f.output("qwen-large");
+    let image = large["image"].as_str().unwrap();
+    let stats = f.s.gw.get("/usage/images?days=7").await?;
+    let row = stats.data()["models"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|m| m["model_ref"] == qwen)
+        .unwrap();
+    assert!((row["estimated_usd"].as_f64().unwrap() - 0.075).abs() < 1e-9);
+
+    f.image.respond(
+        json!({"data":[{"b64_json":STANDARD.encode(f.image.bytes())}]})
+            .to_string()
+            .into_bytes(),
+        false,
+    );
+    f.script(
+        "Draw a small harbor",
+        vec![call(
+            "qwen-small",
+            "generate_image",
+            &json!({"prompt":"A harbor at dusk","images":[image],"size":"2048x2048"}),
+        )],
+    );
+    f.run("Draw a small harbor").await?;
+    assert_eq!(f.image.requests().last().unwrap().json["size"], "2048x2048");
+    let stats = f.s.gw.get("/usage/images?days=7").await?;
+    let row = stats.data()["models"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|m| m["model_ref"] == qwen)
+        .unwrap();
+    // The provider bills by the size it returned, not the size requested.
+    assert!((row["estimated_usd"].as_f64().unwrap() - (0.075 + 0.04 + 0.003)).abs() < 1e-9);
+
+    let xai = "xai/grok-imagine-image-2.0";
+    select(&f, "xai", xai).await?;
+    let settings = f.s.gw.get("/settings/image-model").await?;
+    let model = settings.data()["models"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|m| m["model_ref"] == xai)
+        .unwrap();
+    assert!(
+        model["accepted_qualities"]
+            .as_array()
+            .unwrap()
+            .contains(&json!("1.5K"))
+    );
+    assert!(
+        !model["qualities"]
+            .as_array()
+            .unwrap()
+            .contains(&json!("1.5K"))
+    );
+    f.script(
+        "Draw a lighthouse",
+        vec![call(
+            "xai-2k",
+            "generate_image",
+            &json!({"prompt":"A lighthouse","quality":"2K"}),
+        )],
+    );
+    f.run("Draw a lighthouse").await?;
+    let generated = f.output("xai-2k");
+    let image = generated["image"].as_str().unwrap();
+    assert_eq!(f.image.requests().last().unwrap().json["resolution"], "2k");
+    f.script(
+        "Relight the lighthouse",
+        vec![call(
+            "xai-15k",
+            "edit_image",
+            &json!({"prompt":"Light the lamp","image":image,"quality":"1.5K"}),
+        )],
+    );
+    f.run("Relight the lighthouse").await?;
+    assert_eq!(
+        f.image.requests().last().unwrap().json["resolution"],
+        "1.5k"
+    );
+    let stats = f.s.gw.get("/usage/images?days=7").await?;
+    let row = stats.data()["models"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|m| m["model_ref"] == xai)
+        .unwrap();
+    assert!((row["estimated_usd"].as_f64().unwrap() - (0.06 + 0.07 + 0.01)).abs() < 1e-9);
+    f.finish().await
+}
 
 #[tokio::test]
 async fn xai_and_qwen_generate_and_edit_with_provider_wires() -> Result<(), HarnessError> {

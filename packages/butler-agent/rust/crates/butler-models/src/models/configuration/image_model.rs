@@ -125,6 +125,8 @@ impl ModelConfiguration {
             let mut value = serde_json::to_value(capability).ok()?;
             let object = value.as_object_mut()?;
             object.remove("pricing");
+            object.remove("extra_qualities");
+            object.insert("accepted_qualities".into(), json!(capability.accepted_qualities()));
             object.remove("endpoint");
             object.remove("max_input_images");
             object.insert("model_ref".into(), json!(model.model_ref));
