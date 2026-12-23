@@ -71,10 +71,10 @@ export function startSignInFixtures(password: string): SignInFixture {
     }
     if (host === "www.fixture-shop.test" && path === "/checkout") {
       return page("Checkout", `<h1>주문서</h1><label>받는 분 <input name="to"></label>
-        <div><label>Delivery <select><option value="">Choose</option><optgroup label="Methods">
+        <div>Delivery <select aria-label="Delivery"><option value="">Choose</option><optgroup label="Methods">
           <option value="standard">Standard</option><option value="express" disabled>Express</option>
-        </optgroup></select></label>
-        <label>Extras <select multiple size="2"><option value="gift">Gift wrap</option><option value="note">Note</option></select></label></div>
+        </optgroup></select>
+        Extras <select aria-label="Extras" multiple size="2"><option value="gift">Gift wrap</option><option value="note">Note</option></select></div>
         <iframe id="postcode" src="${url("postcode.map.daum.net", "/search")}"></iframe>
         <iframe id="pay" src="${url("js.tosspayments.com", "/widget")}"></iframe>
         <iframe id="ad" style="height:220px" src="${url("ads.fixture-ads.test", "/slot")}"></iframe>
@@ -95,7 +95,7 @@ export function startSignInFixtures(password: string): SignInFixture {
     if (host === "www.fixture-shop.test" && path === "/redirect") return new Response(null, { status: 302, headers: { location: url("www.fixture-evil.test", "/collect") } });
     if (host === "www.fixture-shop.test" && path === "/refresh") return page("Refresh", `<meta http-equiv="refresh" content="0;url=${url("www.fixture-evil.test", "/collect")}">`);
     if (host === "postcode.map.daum.net") return page("Postcode", `<input aria-label="도로명 주소" name="q"><button>주소 검색</button>
-      <label>Region <select><option value="">Choose</option><option value="central">Central District</option></select></label>`);
+      Region <select aria-label="Region"><option value="">Choose</option><option value="central">Central District</option></select>`);
     if (host === "js.tosspayments.com") return page("Pay", `<button>결제하기</button>`);
     if (host === "ads.fixture-ads.test") return page("Ad", `<a href="#" onclick="this.textContent='설치됨';return false">지금 설치</a>
       <label>광고 계정 비밀번호 <input name="pw" type="password"></label>

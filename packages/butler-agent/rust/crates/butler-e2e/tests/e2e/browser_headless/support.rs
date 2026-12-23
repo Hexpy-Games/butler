@@ -260,7 +260,7 @@ const BROKEN: &str = r#"<!doctype html><meta charset="utf-8"><title>Broken fixtu
 const INDEX: &str = r#"<!doctype html><meta charset="utf-8"><title>Headless fixture</title>
 <style>body{font:18px system-ui;padding:24px;margin:0}button,input,a{font:inherit;margin:8px;padding:8px 16px}p{margin:8px}</style>
 <main><h1>Headless browser</h1>
-<button id="confirm" onclick="document.querySelector('#result').textContent='Confirmed'">Confirm</button><label>Delivery <select onchange="document.querySelector('#delivery').textContent='Delivery set to '+this.value"><option value="">Choose</option><option value="standard">Standard</option></select></label><p id="delivery"></p><p id="result">Ready</p>
+<button id="confirm" onclick="document.querySelector('#result').textContent='Confirmed'">Confirm</button>Delivery <select aria-label="Delivery" onchange="document.querySelector('#delivery').textContent='Delivery set to '+this.value"><option value="">Choose</option><option value="standard">Standard</option></select><p id="delivery"></p><p id="result">Ready</p>
 <input id="q" aria-label="Search" placeholder="Search">
 <button id="submit" onclick="document.querySelector('#typed').textContent='Typed '+document.querySelector('#q').value">Submit</button><p id="typed">Typed nothing</p>
 <button id="ask" onclick="document.querySelector('#answer').textContent=confirm('Proceed?')?'Accepted':'Declined'">Ask</button><p id="answer">No answer</p>
