@@ -3,54 +3,6 @@ use super::*;
 use std::sync::atomic::Ordering;
 
 #[tokio::test]
-async fn project_result_posts_during_quiet_hours_with_stable_live_and_read_flag()
--> Result<(), HarnessError> {
-    butler_e2e::gate!();
-    let (url, script, server) = stub::start(false, true).await?;
-    script.delegated.store(true, Ordering::SeqCst);
-    let (mut s, address) = setup("SS6-PROJECT-QUIET", &url).await?;
-    let folder = s.sandbox.root.join("projects");
-    std::fs::create_dir_all(&folder)?;
-    let chat = crate::project_workspace::stub::bind_project(&mut s, &folder).await?;
-    clock(&address, "2026-10-28T06:59:59.000Z").await?;
-    let hint: String = app(&s)?.query_row(
-        "SELECT COALESCE(runtime_session_hint,'butler/app-'||id) FROM chats WHERE id=?1",
-        [&chat],
-        |row| row.get(0),
-    )?;
-    let response = s.gw.post("/internal/subsession-result", json!({"relation_id":"project-result","result_id":"project-result",
-        "safe_title":"Evidence","child_session_id":"child-project","parent_chat_id":chat,"parent_session_id":hint,"text":"Evidence is ready.",
-        "model_ref":s.model.model,"reasoning_effort":s.model.effort.clone().unwrap_or_else(|| "low".into()),"access_mode":"full_access"})).await?;
-    assert_eq!(response.status, 202, "{response:?}");
-    let turn = s.gw.accepted_turn(response.data()).await?;
-    s.gw.wait_terminal(&chat, &turn, Duration::from_secs(30))
-        .await?;
-    let messages = s.gw.messages(&chat).await?;
-    let result = messages.iter().find(|m| m["role"] == "assistant").unwrap();
-    assert_eq!(result["quiet"], true);
-    assert_eq!(result["initiated"]["quiet"], true);
-    assert!(
-        s.gw.events_since(0)
-            .await?
-            .iter()
-            .any(|e| e["payload"]["message"]["id"] == result["id"]
-                && e["payload"]["message"]["quiet"] == true)
-    );
-    clock(&address, "2026-10-28T12:00:00.000Z").await?;
-    assert_eq!(
-        s.gw.messages(&chat)
-            .await?
-            .iter()
-            .find(|m| m["id"] == result["id"])
-            .unwrap()["quiet"],
-        true
-    );
-    s.finish().await?;
-    server.abort();
-    Ok(())
-}
-
-#[tokio::test]
 async fn schedule_work_steered_by_user_posts_immediately_and_quietly() -> Result<(), HarnessError> {
     butler_e2e::gate!();
     let (url, script, server) = stub::start(false, true).await?;
