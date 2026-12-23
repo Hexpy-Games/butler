@@ -130,7 +130,7 @@ impl AppApplication {
             .execute(|db| {
                 let mut statement = db
                     .prepare(
-                        "SELECT turns.chat_id,turns.id,outbox.created_at,q.claim_id FROM app_turn_cancel_outbox outbox JOIN turns ON turns.id=outbox.turn_id LEFT JOIN session_queued_messages q ON q.chat_id=turns.chat_id AND q.turn_id=turns.id AND q.state='dispatching' WHERE outbox.state='pending' AND outbox.queue_id IS NULL ORDER BY turns.rowid",
+                        "SELECT turns.chat_id,turns.id,outbox.created_at,q.claim_id FROM app_turn_cancel_outbox outbox JOIN turns ON turns.id=outbox.turn_id LEFT JOIN session_queued_messages q ON q.chat_id=turns.chat_id AND q.turn_id=turns.id AND q.state='dispatching' WHERE outbox.state='pending' AND outbox.queue_id IS NULL AND turns.state='cancelling' ORDER BY turns.rowid",
                     )
                     .map_err(AppStorageError::sqlite)?;
                 let rows = statement
