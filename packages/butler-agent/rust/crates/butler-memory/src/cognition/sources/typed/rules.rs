@@ -289,9 +289,29 @@ impl RememberedRuleOwner {
             let result = if cancellation.is_cancelled() {
                 Err(failure("rule_write_cancelled"))
             } else {
+                let target_handle = match &request {
+                    transaction::Request::Forget { target, .. } => Some(target.handle.clone()),
+                    transaction::Request::Remember { .. } => None,
+                };
                 journal::drain_locked(&owner)
                     .and_then(|_| transaction::run(&owner, Some(request)))
-                    .map_err(|error| owner.pending_error(error))
+                    .map_err(|error| {
+                        let message = match pending::read(&owner.root()) {
+                            Ok(pending::Pending::Absent) => return error,
+                            Ok(pending::Pending::Change(change))
+                                if target_handle.as_deref()
+                                    == Some(change.entry.handle.as_str())
+                                    && change.entry.state != "active" =>
+                            {
+                                "Rule change is pending recovery."
+                            }
+                            Ok(_) | Err(_) => {
+                                "The rule was not deleted. An earlier rule change has not finished."
+                            }
+                        };
+                        CognitionError::new(CognitionCode::MemorySourceUnavailable, message)
+                            .with_source(error)
+                    })
                     .and_then(|result| {
                         let mut receipt = result.ok_or_else(|| failure("rule_receipt_missing"))?;
                         receipt.recall_state = owner.recall_state(&receipt)?;
