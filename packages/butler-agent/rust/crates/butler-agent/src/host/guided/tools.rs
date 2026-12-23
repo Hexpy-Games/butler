@@ -92,7 +92,7 @@ pub(crate) struct GuidedToolBinding {
     pub project_id: Option<String>,
     pub project_folder: Option<PathBuf>,
     pub project_sources: Vec<Value>,
-    pub attachment_files: Vec<PathBuf>,
+    pub attachment_ids: Vec<String>,
     pub surface: Vec<ModelRoundTool>,
     pub authorized_names: HashSet<String>,
     pub visible_names: HashSet<String>,

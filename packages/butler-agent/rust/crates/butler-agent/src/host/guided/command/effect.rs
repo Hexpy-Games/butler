@@ -60,6 +60,7 @@ pub(super) async fn prepare(
     };
     let target = target(&directory, effect);
     let adapter = CommandEffectAdapter {
+        attachments: scope.attachments,
         allowed_folders: scope.allowed_folders,
         extra_write_roots: scope.extra_write_roots,
         protected_roots: scope.protected_roots.to_vec(),
@@ -116,6 +117,7 @@ fn cwd_label(rejects_outside: bool, cwd: &Path, root: &Path) -> Result<String, B
     reason = "independent run facts, each read separately"
 )]
 struct CommandEffectAdapter {
+    attachments: Vec<String>,
     allowed_folders: Vec<PathBuf>,
     extra_write_roots: Vec<PathBuf>,
     protected_roots: Vec<PathBuf>,
@@ -263,6 +265,7 @@ impl CommandEffectAdapter {
                 .run_observation(
                     args,
                     CommandScope {
+                        attachments: self.attachments.clone(),
                         target_scope: TargetScope::NoTarget,
                         allowed_folders: self.allowed_folders.clone(),
                         extra_write_roots: Vec::new(),
@@ -291,6 +294,7 @@ impl CommandEffectAdapter {
                 .check_paths(
                     args,
                     &CommandScope {
+                        attachments: self.attachments.clone(),
                         target_scope: TargetScope::NoTarget,
                         allowed_folders: self.allowed_folders.clone(),
                         extra_write_roots: Vec::new(),

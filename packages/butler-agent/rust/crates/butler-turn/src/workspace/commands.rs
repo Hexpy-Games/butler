@@ -40,6 +40,8 @@ pub enum GuidedAccess {
 /// A guided shell command with its workspace, timeout and access.
 #[derive(Clone)]
 pub struct GuidedCommandInput {
+    /// Ids of the conversation's attachments a sandboxed command may read, newest first.
+    pub attachments: Vec<String>,
     pub allowed_folders: Vec<PathBuf>,
     pub extra_write_roots: Vec<PathBuf>,
     /// ProjectWrite only: the workspace is not added as its own writable root;
