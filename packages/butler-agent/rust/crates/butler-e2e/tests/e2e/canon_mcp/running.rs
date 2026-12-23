@@ -46,19 +46,21 @@ async fn cn_11_mcp_running_guard_applies_to_every_caller() -> Result<(), Harness
         data(s.gw.get(&format!("/canon/epics/{id}")).await?, 200)["revision"],
         epic["revision"]
     );
-    let input = json!({"epic_id":id,"expected_revision":epic["revision"],"status":"done"});
-    assert_eq!(
-        call(&s, "canon_update_epic_status", input).await?["error"]["code"],
-        "running"
-    );
-    let reply =
-        s.gw.patch(
-            &format!("/canon/epics/{id}"),
-            json!({"expected_revision":epic["revision"],"status":"done"}),
-        )
-        .await?;
-    assert_eq!(reply.status, 409);
-    assert_eq!(reply.error_code(), Some("running"));
+    for status in ["done", "cancelled"] {
+        let input = json!({"epic_id":id,"expected_revision":epic["revision"],"status":status});
+        assert_eq!(
+            call(&s, "canon_update_epic_status", input).await?["error"]["code"],
+            "running"
+        );
+        let reply =
+            s.gw.patch(
+                &format!("/canon/epics/{id}"),
+                json!({"expected_revision":epic["revision"],"status":status}),
+            )
+            .await?;
+        assert_eq!(reply.status, 409);
+        assert_eq!(reply.error_code(), Some("running"));
+    }
     script.release();
     s.gw.wait_terminal(
         &chat,
