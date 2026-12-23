@@ -18,7 +18,7 @@ export function groupAt(hit: Element | null, kind: LibraryItem["kind"]): GroupTa
 export function afterScrap(ids: string[]) {
   if (!ids.length) return;
   const entry = document.querySelector<HTMLElement>('[data-test-class="library-entry"]');
-  const visible = Boolean(entry && entry.getBoundingClientRect().width > 0);
+  const visible = entry?.checkVisibility({ visibilityProperty: true }) ?? false;
   useLibraryDialogs.setState({ saved: { ids, beside: visible } });
 }
 

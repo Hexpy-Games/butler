@@ -74,6 +74,7 @@ try {
   await app.page.reload(); await shellReady(app, "en"); await app.click(getAppCopy("en-US").space.general);
   await app.call("open");
   tab = await app.call<string>("create", { owner: "conversation:general", profile: "signed_out", url: `${server.url.href}card-font` });
+  await app.main(`${app.win}.setContentSize(1024,684)`);
   await app.click("Show browser"); await app.call("activate", { id: tab }); await nativeAligned(app);
   await waitBrowser(() => app.main(`${subject()}.view.webContents.getTitle()==='Webfont card' && ${subject()}.status==='idle'`), "webfont card loaded");
   // A scrap saved before this change: image only, no HTML copy.
@@ -102,9 +103,17 @@ try {
   // Settle that first: a key sent before the focus move lands would go to the chooser instead of the page.
   const chooser = "document.querySelector('[data-test-class=library-saved-chooser]')";
   await waitBrowser(async () => await app.page.expression<boolean>(`Boolean(${chooser}?.contains(document.activeElement))`) && await app.main<boolean>(`${app.win}.webContents.isFocused()`), "group chooser takes focus");
+  assert.ok(await app.page.expression<boolean>(`(() => {
+    const r = ${chooser}.closest('[data-slot=dialog-content], [data-slot=popover-content]').getBoundingClientRect();
+    return r.left >= 0 && r.top >= 0 && r.right <= innerWidth && r.bottom <= innerHeight;
+  })()`), "group chooser surface fits inside the window");
+  // The chooser covers the page: the page view leaves the window, so the click reaches the chooser.
+  await waitBrowser(() => app.main(`!${subject()}.attached`), "page yields to the group chooser");
   await clickApp(`[...${chooser}.querySelectorAll('button')].find(n=>n.textContent.trim()===${JSON.stringify(getAppCopy("en-US").library.leaveUngrouped)})`, "Leave ungrouped");
   await waitBrowser(() => app.page.expression(`!${chooser}`), "group chooser closes");
+  await nativeAligned(app);
   await input("key", title, "Escape"); await waitBrowser(() => app.main(`!${subject()}.picking`), "Escape ends picking");
+  await app.main(`${app.win}.setContentSize(1440,900)`);
 
   // Before (kept for scraps without a copy): its detail shows the crop, and its source action loads the whole page.
   await openLibrary(false);

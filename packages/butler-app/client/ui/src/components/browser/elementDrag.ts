@@ -49,7 +49,7 @@ export function connectElementDrag() {
   if (connected || !window.butlerBrowser) return;
   connected = true;
   window.butlerBrowser.onElementDrag(event => {
-    if (event.phase === "start") useElementDrag.setState({ tab: event.tab, elements: event.elements ?? [] });
+    if (event.phase === "start") useElementDrag.setState({ tab: event.tab, elements: event.elements ?? [], x: undefined, y: undefined });
     if (event.phase === "cancel") {
       useElementDrag.setState({ tab: undefined, elements: [], target: undefined }); endDwell(); return;
     }

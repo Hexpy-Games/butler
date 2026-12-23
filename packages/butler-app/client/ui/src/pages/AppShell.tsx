@@ -33,6 +33,7 @@ import { LibraryPage } from "@/components/browser/LibraryPage";
 import { useBrowserShell } from "@/components/browser/useBrowserShell";
 import { activeChatWallpaper } from "@/components/conversation/mainScreenTheme.ts";
 import { ElementDragPreview } from "@/components/browser/ElementDragPreview";
+import { useElementDrag } from "@/components/browser/elementDrag";
 import { TabDragPreview } from "@/components/browser/TabDragPreview";
 import { BrowserArea } from "@/components/browser/BrowserArea";
 import { PlanOverview } from "@/components/canon/PlanOverview.tsx";
@@ -184,6 +185,9 @@ function useWorkspacePanels() {
     if (point) peek.pointerAt(point);
     else peek.pointerOutside();
   }), [peek.pointerAt, peek.pointerOutside]);
+  useEffect(() => useElementDrag.subscribe(({ tab, x, y }) => {
+    if (tab && x !== undefined && y !== undefined) peek.carriedAt({ x, y });
+  }), [peek.carriedAt]);
   return { resize, browser, peek, drawer, effectiveLeftOpen,
     isSettingsView, setLeftOpen };
 }
