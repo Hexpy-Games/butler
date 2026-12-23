@@ -19,7 +19,6 @@ impl Drop for Writer {
     }
 }
 
-// test-category: format-pin
 #[test]
 fn every_kind_has_its_pinned_name() -> Outcome {
     butler_e2e::gate!();
@@ -35,7 +34,6 @@ fn every_kind_has_its_pinned_name() -> Outcome {
     Ok(())
 }
 
-// test-category: format-pin
 #[test]
 fn save_is_one_x25519_recipient_and_the_pinned_payload() -> Outcome {
     butler_e2e::gate!();
@@ -75,7 +73,6 @@ fn save_is_one_x25519_recipient_and_the_pinned_payload() -> Outcome {
     Ok(())
 }
 
-// test-category: security
 #[test]
 fn any_changed_byte_refuses_and_is_never_overwritten() -> Outcome {
     butler_e2e::gate!();
@@ -111,7 +108,6 @@ fn any_changed_byte_refuses_and_is_never_overwritten() -> Outcome {
     Ok(())
 }
 
-// test-category: security
 #[test]
 fn losing_whole_chunks_refuses_and_another_keys_file_refuses() -> Outcome {
     butler_e2e::gate!();
@@ -130,7 +126,6 @@ fn losing_whole_chunks_refuses_and_another_keys_file_refuses() -> Outcome {
     Ok(())
 }
 
-// test-category: security
 #[test]
 fn unknown_format_refuses_and_a_public_key_can_forge() -> Outcome {
     butler_e2e::gate!();
@@ -166,7 +161,6 @@ fn unknown_format_refuses_and_a_public_key_can_forge() -> Outcome {
     Ok(())
 }
 
-// test-category: security
 #[test]
 fn a_save_that_would_lock_this_device_out_writes_nothing() -> Outcome {
     butler_e2e::gate!();
@@ -192,7 +186,6 @@ fn a_save_that_would_lock_this_device_out_writes_nothing() -> Outcome {
     Ok(())
 }
 
-// test-category: security
 #[test]
 fn a_huge_header_is_refused_without_parsing_it() -> Outcome {
     butler_e2e::gate!();
@@ -277,7 +270,6 @@ fn a_save_keeps_the_previous_file_and_restoring_is_explicit() -> Outcome {
     Ok(())
 }
 
-// test-category: security
 #[test]
 fn a_vault_with_only_its_previous_copy_is_damaged_not_absent() -> Outcome {
     butler_e2e::gate!();
@@ -295,7 +287,6 @@ fn a_vault_with_only_its_previous_copy_is_damaged_not_absent() -> Outcome {
     Ok(())
 }
 
-// test-category: security
 #[test]
 fn no_plaintext_reaches_disk() -> Outcome {
     butler_e2e::gate!();
@@ -374,7 +365,6 @@ fn reading_writes_nothing() -> Outcome {
     Ok(())
 }
 
-// test-category: race
 #[test]
 fn concurrent_saves_lose_nothing() -> Outcome {
     butler_e2e::gate!();
@@ -395,7 +385,6 @@ fn concurrent_saves_lose_nothing() -> Outcome {
     Ok(())
 }
 
-// test-category: security
 #[test]
 fn a_killed_writer_leaves_an_openable_vault_with_every_acknowledged_save() -> Outcome {
     butler_e2e::gate!();

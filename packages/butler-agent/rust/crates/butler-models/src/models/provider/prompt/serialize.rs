@@ -241,6 +241,3 @@ fn invocation(code: &str, message: impl Into<String>) -> ModelRoundError {
         message: message.into(),
     }
 }
-
-#[cfg(test)]
-mod tests;

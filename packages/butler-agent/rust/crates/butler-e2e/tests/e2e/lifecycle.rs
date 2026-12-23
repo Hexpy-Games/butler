@@ -169,6 +169,42 @@ async fn svc_01_service_lifecycle() -> Result<(), HarnessError> {
     }
     assert!(!s.gw.healthy().await);
     s.agent.reap();
+    // Simulate a power loss that left the instance record truncated.
+    std::fs::write(
+        s.sandbox
+            .data
+            .join("state/butler-agent-native-service.json"),
+        br#"{"state":"star"#,
+    )?;
+    let input = serde_json::json!({
+        "identity": {
+            "pid": std::process::id(),
+            "process_start": "e2e-torn-record",
+            "nonce": "e2e-torn-record",
+            "executable": s.sandbox.binary,
+        },
+        "intent_id": "e2e-torn-record",
+    })
+    .to_string();
+    let handoff = s
+        .agent
+        .cli_async_input(
+            &[
+                "service",
+                "restart-handoff",
+                "--data",
+                s.sandbox.data.to_str().unwrap(),
+                "--json",
+            ],
+            Some(&input),
+        )
+        .await?;
+    let output = format!("{}\n{}", handoff.stdout, handoff.stderr);
+    assert!(
+        !output.contains("invalid instance record")
+            && !output.contains("restart_handoff_owner_ambiguous"),
+        "{output}"
+    );
 
     s.gw = s.agent.start_again().await?;
     assert!(s.gw.healthy().await);

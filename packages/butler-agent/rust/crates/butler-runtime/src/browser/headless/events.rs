@@ -103,21 +103,6 @@ fn tab_event(browser: &Browser, session: &str, method: &str, params: &Value) {
             tab.requests
                 .remove(params["requestId"].as_str().unwrap_or(""));
         }
-        "Runtime.executionContextCreated" if params["context"]["name"] == "butler-browser" => {
-            let frame = params["context"]["auxData"]["frameId"]
-                .as_str()
-                .unwrap_or("")
-                .to_owned();
-            if let Some(id) = params["context"]["id"].as_i64() {
-                tab.contexts.insert((session.to_owned(), frame), id);
-            }
-        }
-        "Runtime.executionContextDestroyed" => {
-            let gone = params["executionContextId"].as_i64();
-            tab.contexts
-                .retain(|(s, _), id| s != session || Some(*id) != gone);
-        }
-        "Runtime.executionContextsCleared" => tab.contexts.retain(|(s, _), _| s != session),
         _ => {}
     }
 }
@@ -139,7 +124,6 @@ fn detached(browser: &Arc<Browser>, params: &Value) {
     state.sessions.remove(session);
     if let Some(tab) = state.tabs.get_mut(&id) {
         tab.frames.retain(|_, s| s != session);
-        tab.contexts.retain(|(s, _), _| s != session);
     }
 }
 

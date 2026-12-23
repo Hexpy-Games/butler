@@ -79,12 +79,11 @@ fn make_file(name: &str) -> String {
 
 /// ACC-06 (#235) — the pending request says what it would do as data the
 /// App phrases in the user's language: edit one file, named inside the
-/// workspace, in the folder named by its label (never an absolute path),
-/// medium risk.
+/// workspace, in the folder named by its label (never an absolute path).
 fn assert_file_edit_approval(request: &Value, workspace_label: &str, file: &str) {
     assert_eq!(
         request["approval"],
-        json!({"operation":{"tool":"write_file","access":"change","targets":[file]},"action_kind": "edit_files", "count": 1, "examples": [file], "risk": "medium",
+        json!({"operation":{"tool":"write_file","access":"change","targets":[file]},"action_kind": "edit_files", "count": 1, "examples": [file],
                "targets": [{"kind": "folder", "path": workspace_label},
                            {"kind": "file", "path": file}]}),
         "{request}"

@@ -1,8 +1,5 @@
 //! Thin tool argument bridge; Context owns artifact authority and exact wire.
 
-#[cfg(test)]
-mod tests;
-
 use std::path::PathBuf;
 
 use serde_json::Value;

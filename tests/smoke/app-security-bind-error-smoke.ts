@@ -1,4 +1,3 @@
-// test-category: security
 // Real Settings UI -> isolated stub gateway with an occupied LAN socket.
 import { captureCells, smokeCapture } from "../support/smoke-capture.ts";
 import { strict as assert } from "node:assert";

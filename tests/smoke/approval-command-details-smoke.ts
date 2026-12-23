@@ -1,4 +1,3 @@
-// test-category: security
 // A pending command, and a web read with a query, show exactly what will run or be sent on the real conversation surface:
 // no clamp behind "Show more", nothing masked, Allow reachable. A command body sits in a code frame that keeps its
 // spaces, indentation and newlines at full height (a long line scrolls sideways; the details area scrolls a tall one); invisible characters show as escapes.
@@ -56,7 +55,7 @@ const cases: Case[] = [
 function sessionView(item: Case): SessionView {
   const approval = { operation: { tool: item.tool, access: item.command !== undefined || item.kind === "edit_files" ? "change" : "read_only", targets: item.opTargets,
     ...(item.command !== undefined ? { command: item.command } : {}), ...(item.kind === "web_request" ? { allow_conversation: false } : {}) },
-  action_kind: item.kind, targets: item.targets, count: 1, examples: item.examples, ...(item.capped ? { examples_truncated: [true] } : {}), risk: "high" };
+  action_kind: item.kind, targets: item.targets, count: 1, examples: item.examples, ...(item.capped ? { examples_truncated: [true] } : {}) };
   const turn = { ...HARNESS_SS03_OBSERVER_VIEW.latest_turn!, id: "review-turn", turn_id: "review-turn", state: "waiting_for_form" };
   return { ...structuredClone(HARNESS_SS03_OBSERVER_VIEW), session_id: "butler-client", kind: "chat", relation: undefined,
     status: "active", active_turn: turn, latest_turn: turn, workers: [], steward_children: [],

@@ -4,7 +4,6 @@ import type { ShowcaseMeta, ShowcaseRenderContext, ShowcaseStory } from "../../s
 import { Button } from "../../components/Button";
 import { ButtonContainer } from "../../components/ButtonContainer";
 import { Folder, ListChecks, ShieldCheck, Terminal } from "../../components/Icons";
-import { Tag } from "../../components/Tag";
 import { Typo } from "../../components/Typo";
 import { SplitButton } from "../SplitButton";
 import { ComposerDecisionPanel, type ComposerDecisionPanelProps } from "./ComposerDecisionPanel";
@@ -24,7 +23,7 @@ const labels = {
     authority: "Allow writing files outside the workspace", later: "Compose a message first",
     deny: "Deny", once: "Allow once", scope: "Allow scope", conversation: "Always allow in this conversation",
     error: "Could not submit the decision. Try again.",
-    rename: "Edit 24 files in 'Desktop'?", more: "+21 more", showMore: "Show more", showLess: "Show less", medium: "Medium risk",
+    rename: "Edit 24 files in 'Desktop'?", more: "+21 more", showMore: "Show more", showLess: "Show less",
     command: "Run a command in 'garden'?", readFolders: "Reading files in: ~/data", commandFolders: "Commands may change files in: ~/Downloads/out",
     memory: "Save or change an instruction?", reread: "Butler just read outside content, so it asks again.",
     quoteLabel: "New instruction", quote: "In weekly reports, list upcoming deadlines first. Include the owner and next action for each item.",
@@ -36,7 +35,7 @@ const labels = {
     authority: "워크스페이스 밖의 파일 쓰기 허용 요청", later: "먼저 메시지 작성",
     deny: "거절", once: "이번만 허용", scope: "허용 범위", conversation: "이 대화에서 계속 허용",
     error: "결정을 전달하지 못했습니다.",
-    rename: "'Desktop'의 파일 24개를 수정할까요?", more: "외 21개", showMore: "더보기", showLess: "접기", medium: "위험 보통",
+    rename: "'Desktop'의 파일 24개를 수정할까요?", more: "외 21개", showMore: "더보기", showLess: "접기",
     command: "'garden'에서 명령을 실행할까요?", readFolders: "다음 폴더의 파일 읽기: ~/data", commandFolders: "명령이 다음 폴더에 파일 생성·수정: ~/Downloads/out",
     memory: "지침 저장 · 변경 허용할까요?", reread: "방금 외부에서 가져온 내용을 읽어서 다시 확인합니다.",
     quoteLabel: "새 지침", quote: "주간 보고에는 다가오는 마감일을 먼저 정리해 주세요. 각 항목에 담당자와 다음 할 일도 함께 적어 주세요.",
@@ -81,7 +80,7 @@ function Authority({ context, error }: { context: ShowcaseRenderContext; error?:
   );
 }
 
-/** ComposerAuthorityDecisionSurface with a structured request: a question and examples drawn literally (`2876x6` stays `x`); file cards keep a risk Tag, command cards have none. */
+/** ComposerAuthorityDecisionSurface with a structured request: a question and examples drawn literally (`2876x6` stays `x`). */
 function ApprovalRequest({ context, command, folders, placement }: { context: ShowcaseRenderContext; command?: boolean; folders?: boolean; placement?: Placement }) {
   const copy = labels[context.locale];
   return command ? (
@@ -92,7 +91,6 @@ function ApprovalRequest({ context, command, folders, placement }: { context: Sh
   ) : (
     <ComposerDecisionPanel placement={placement} icon={<Folder aria-hidden="true" size="lg" />} eyebrow={context.locale === "ko-KR" ? "권한" : "Permission"} title={copy.rename} onOpen={() => undefined}
       details={[...screenshots, copy.more]} literal detailsShowMoreLabel={copy.showMore} detailsShowLessLabel={copy.showLess}
-      aside={<><Tag tone="warning">{copy.medium}</Tag></>}
       actions={<AuthorityActions copy={copy} />} />
   );
 }
@@ -104,7 +102,6 @@ function LongReviewedInput({ context }: { context: ShowcaseRenderContext }) {
     <ComposerDecisionPanel icon={<ShieldCheck aria-hidden="true" size="lg" />} eyebrow={context.locale === "ko-KR" ? "권한" : "Permission"} title={copy.memory} onOpen={() => undefined}
       details={[copy.reread, "update_explicit_memory", copy.memoryInput]}
       detailsShowMoreLabel={copy.showMore} detailsShowLessLabel={copy.showLess}
-      aside={<><Tag tone="warning">{copy.medium}</Tag></>}
       actions={<AuthorityActions copy={copy} />} />
   );
 }
@@ -112,7 +109,7 @@ function LongReviewedInput({ context }: { context: ShowcaseRenderContext }) {
 export const stories: ShowcaseStory[] = [
   // ComposerPlanDecisionSurface: a plan waiting for acceptance.
   { name: "Plan decision", widths: ["375", "app"], render: (context) => <ComposerCard><Plan context={context} /></ComposerCard> },
-  // ComposerAuthorityDecisionSurface: a question, examples with "+N more", a risk Tag, Deny and Allow once.
+  // ComposerAuthorityDecisionSurface: a question, examples with "+N more", Deny and Allow once.
   { name: "Approval request", widths: ["375", "app"], render: (context) => <ComposerCard><ApprovalRequest context={context} /></ComposerCard> },
   { name: "Command outside the project", widths: ["375", "app"], render: (context) => <ComposerCard><ApprovalRequest context={context} command /></ComposerCard> },
   // A command card that offers a read folder and a write folder (the Windows case): the folder lines sit in the allow scope menu.

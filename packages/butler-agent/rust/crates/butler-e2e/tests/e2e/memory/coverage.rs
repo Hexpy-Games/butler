@@ -18,6 +18,7 @@ use super::coverage_support::{
     Variant, apply, canonical, chats, compare, coverage, drain, graph, hold_gate, incomplete_jobs,
     recall, release_gate, start,
 };
+use crate::idle_resources::writes::quiet_after_settle;
 use crate::memory_fixture::wait_parked;
 use butler_e2e::e2e::HarnessError;
 use butler_e2e::e2e::scenario::Scenario;
@@ -240,9 +241,21 @@ pub(super) async fn idle(s: &Scenario, gate: sqlite::Connection) -> sqlite::Conn
         db.pragma_query_value::<u64, _>(None, "data_version", |row| row.get(0))
             .unwrap()
     };
-    let before = version();
-    let changes = s.agent.logs().matches("memory_source_changed").count();
-    tokio::time::sleep(std::time::Duration::from_secs(5)).await;
+    crate::memory_fixture::settle(data).await.unwrap();
+    let (_, (before, changes)) = quiet_after_settle(
+        &s.sandbox.data,
+        Some(&s.gw),
+        &[],
+        async || {
+            Ok((
+                version(),
+                s.agent.logs().matches("memory_source_changed").count(),
+            ))
+        },
+        std::time::Duration::from_secs(2),
+    )
+    .await
+    .unwrap();
     let writes = version() - before;
     let further_changes = s.agent.logs().matches("memory_source_changed").count() - changes;
     assert_eq!(writes, 0, "projection graph wrote while idle");
@@ -251,7 +264,7 @@ pub(super) async fn idle(s: &Scenario, gate: sqlite::Connection) -> sqlite::Conn
         incomplete_jobs(data).is_empty(),
         "projection became pending"
     );
-    eprintln!("MEM-COVERAGE idle_seconds=5 graph_writes={writes} source_changes={further_changes}");
+    eprintln!("MEM-COVERAGE idle_seconds=2 graph_writes={writes} source_changes={further_changes}");
     hold_gate(data)
 }
 

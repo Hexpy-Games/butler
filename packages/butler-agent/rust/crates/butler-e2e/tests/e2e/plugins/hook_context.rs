@@ -1,5 +1,6 @@
 //! A plugin secret never reaches the model through hook output, however it was encoded.
 use super::*;
+use butler_e2e::e2e::matching::turn_prompt;
 
 /// The secret as the hook's JSON encoder writes it, and as jq and Python would.
 const SECRET: &str = "pa\"ss-한글";
@@ -88,11 +89,7 @@ async fn hook_context_redacts_secrets_after_decoding_json() -> Result<(), Harnes
         .provider()?
         .requests()
         .iter()
-        .filter_map(|r| {
-            r["input"][0]["content"][0]["text"]
-                .as_str()
-                .map(str::to_owned)
-        })
+        .map(turn_prompt)
         .find(|text| text.contains("## Current turn context"))
         .unwrap();
     assert_eq!(

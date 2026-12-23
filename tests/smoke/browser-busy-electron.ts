@@ -1,4 +1,3 @@
-// test-category: race
 /** Real App: a visually dense page still yields observations and a capture (the
  * JPEG is fitted to the per-image limit instead of refused), a look-never
  * observation is text only, and the capture uses the newest observation id. */

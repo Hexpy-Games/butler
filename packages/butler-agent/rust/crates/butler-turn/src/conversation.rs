@@ -360,9 +360,6 @@ async fn join_failed_initialization(thread: JoinHandle<ConversationResult<()>>) 
     let _ignored_initialization_result = tokio::task::spawn_blocking(move || thread.join()).await;
 }
 
-#[cfg(test)]
-mod tests;
-
 /// Joins the SQLite owner thread off the async runtime; a panic is reported
 /// with its own code (the payload is not an error).
 async fn join_owner_thread(

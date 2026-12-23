@@ -1,5 +1,6 @@
 use super::direct::Direct;
 use super::*;
+use crate::idle_resources::writes::quiet_after_settle;
 
 #[tokio::test]
 async fn rejected_login_crashes_account_after_three_attempts_without_leaking_password()
@@ -35,7 +36,14 @@ async fn rejected_login_crashes_account_after_three_attempts_without_leaking_pas
     })
     .await?;
     assert_eq!(login_attempts(&fake), 3, "unexpected LOGIN attempt count");
-    tokio::time::sleep(Duration::from_secs(10)).await;
+    quiet_after_settle(
+        &s.sandbox.data,
+        Some(&s.gw),
+        &[],
+        async || Ok(()),
+        Duration::from_secs(2),
+    )
+    .await?;
     assert_eq!(
         login_attempts(&fake),
         3,

@@ -1,4 +1,3 @@
-// test-category: security
 //! Rows 7–9 and 13: hosts without a sandbox, taint, git and Unix-socket grants.
 use super::{Project, args};
 use crate::access_tiers::{approve, assert_counts, delivered, paused};

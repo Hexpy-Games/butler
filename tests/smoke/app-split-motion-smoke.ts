@@ -1,4 +1,3 @@
-// test-category: race
 // The right pane opening and closing beside the chat, through the real native App with a stub model and a browser
 // bridge stub (the native view itself: browser-split-motion-electron). Covers: the chat card's edge, the pane and the
 // title group travel together on the motion tokens, the conversation stays mounted, the bottom-pinned transcript stays

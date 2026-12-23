@@ -198,48 +198,6 @@ pub trait AppProjectDashboardLedgerPort: Send + Sync + 'static {
     ) -> AppProjectDashboardLedgerFuture<Vec<AppProjectDashboardWorkHistoryEntry>>;
 }
 
-#[cfg(test)]
-pub(crate) struct TestProjectDashboardLedger;
-
-#[cfg(test)]
-impl AppProjectDashboardLedgerPort for TestProjectDashboardLedger {
-    fn snapshot(
-        &self,
-        _: String,
-        _: String,
-    ) -> AppProjectDashboardLedgerFuture<AppProjectDashboardSnapshot> {
-        Box::pin(async { Err(AppProjectDashboardLedgerError::unavailable()) })
-    }
-
-    fn source(
-        &self,
-        _: String,
-        _: String,
-        _: String,
-        _: String,
-        _: String,
-    ) -> AppProjectDashboardLedgerFuture<AppProjectDashboardSource> {
-        Box::pin(async { Err(AppProjectDashboardLedgerError::unavailable()) })
-    }
-
-    fn history(
-        &self,
-        _: String,
-    ) -> AppProjectDashboardLedgerFuture<AppProjectDashboardLedgerHistory> {
-        Box::pin(async { Err(AppProjectDashboardLedgerError::unavailable()) })
-    }
-
-    fn work_history(
-        &self,
-        _: String,
-        _: String,
-        _: String,
-        _: Option<String>,
-    ) -> AppProjectDashboardLedgerFuture<Vec<AppProjectDashboardWorkHistoryEntry>> {
-        Box::pin(async { Err(AppProjectDashboardLedgerError::unavailable()) })
-    }
-}
-
 #[derive(Clone, Debug)]
 pub struct AppProjectDashboardRecordsQuery {
     pub kind: String,
@@ -312,24 +270,6 @@ pub trait AppProjectDashboardBriefingPort: Send + Sync + 'static {
         prompt: AppProjectDashboardBriefingPrompt,
         cancellation: CancellationToken,
     ) -> ApplicationFuture<String>;
-}
-
-#[cfg(test)]
-pub(crate) struct TestProjectDashboardBriefing;
-
-#[cfg(test)]
-impl AppProjectDashboardBriefingPort for TestProjectDashboardBriefing {
-    fn estimate_tokens(&self, _: String, text: String) -> ApplicationFuture<f64> {
-        Box::pin(async move { Ok((text.encode_utf16().count() as f64 / 4.0).ceil()) })
-    }
-
-    fn generate(
-        &self,
-        _: AppProjectDashboardBriefingPrompt,
-        _: CancellationToken,
-    ) -> ApplicationFuture<String> {
-        Box::pin(async { Err(GatewayApplicationError::internal()) })
-    }
 }
 
 pub(crate) fn project_not_found() -> GatewayApplicationError {

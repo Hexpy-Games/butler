@@ -46,6 +46,7 @@ pub(super) fn publish(path: &Path, record: &QueuedInboundEvent, durable: bool) -
     if durable {
         secure_fs::replace_private(path, write, io_error)
     } else {
+        secure_fs::hold_point("inbound_event_publish", || false).map_err(io_error)?;
         secure_fs::replace_private_reconstructible(path, write, io_error)
     }
 }

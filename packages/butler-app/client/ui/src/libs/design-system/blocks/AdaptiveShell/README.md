@@ -105,6 +105,7 @@ block. Do not use it as a generic card or nested panel.
   - renderer: call `peek.pointerOutside()` for that message, or
     `peek.pointerAt({ x, y })` when it carries a point (inside the sidebar rect
     keeps the peek, outside arms the 240ms dismiss).
+    `peek.carriedAt({ x, y })` is for a drag the host carries; the left edge opens the peek.
 - Beside the pane the chat column contains its layers (`contain: paint`): the
   conversation's wallpaper and glass resolve against the chat column and never
   paint over the pane. Without the pane the wallpaper spans the workspace.

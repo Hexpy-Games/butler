@@ -34,6 +34,7 @@ mod error;
 mod exact_query;
 mod extraction;
 mod feedback;
+mod file_state;
 pub(crate) mod generation;
 mod generation_vectors;
 pub use generation_vectors::{requeue_vectors, vectors_pending_since};
@@ -72,7 +73,7 @@ pub use briefing::{
     latest_completed_briefing_run_id, read_new_chat_briefing,
 };
 pub use completion::{
-    CompletionNotice, CompletionPublisher, MemorySyncConsumer, MemorySyncPoll,
+    CompletionNotice, CompletionPublisher, FileState, MemorySyncConsumer, MemorySyncPoll,
     TypedMemorySourceNotice, signal_memory_work,
 };
 pub use configured_cycle::{

@@ -1,9 +1,11 @@
 //! Egress of Butler-driven browsing: one guard for every destination.
 //!
 //! The rules match the App's navigation guard: `http`/`https` only, no
-//! credentials in the URL, no `localhost` names, and a host is reachable only
-//! when every address it resolves to is public. The one loopback exception is
-//! Butler's own output origin. Frame navigation is limited to its `/__o/` capability paths.
+//! credentials in the URL, and public destinations only, with an exception
+//! for Butler's own output origin. For ordinary tabs, frame navigation there
+//! is limited to its `/__o/` capability paths. Preview tabs also reach every
+//! loopback address by literal or `localhost` name. The LAN, link-local and
+//! other names that resolve to loopback stay refused.
 //!
 //! [`EgressProxy`] enforces them on the network path itself: the browser
 //! resolves nothing (its resolver maps every name to "not found"), the proxy
@@ -16,7 +18,7 @@ use super::public_url;
 use butler_log::http::{Connection, Purpose};
 use std::{
     io,
-    net::{IpAddr, SocketAddr},
+    net::{IpAddr, Ipv6Addr, SocketAddr},
     time::Duration,
 };
 use tokio::{
@@ -60,6 +62,22 @@ impl ContentOrigin {
 /// otherwise not a public destination.
 pub fn private_address(ip: IpAddr) -> bool {
     super::private_ip(ip)
+}
+
+/// Loopback by IP literal or by the reserved `localhost` names (RFC 6761); no DNS.
+fn loopback(host: &str, port: u16) -> Option<Vec<SocketAddr>> {
+    let host = host.trim_matches(['[', ']']).to_ascii_lowercase();
+    let name = host.strip_suffix('.').unwrap_or(&host);
+    if name == "localhost" || name.ends_with(".localhost") {
+        return Some(vec![
+            SocketAddr::from(([127, 0, 0, 1], port)),
+            SocketAddr::from((Ipv6Addr::LOCALHOST, port)),
+        ]);
+    }
+    let ip = name.parse::<IpAddr>().ok()?;
+    (ip.is_loopback()
+        || matches!(ip, IpAddr::V6(ip) if ip.to_ipv4_mapped().is_some_and(|ip| ip.is_loopback())))
+    .then(|| vec![SocketAddr::new(ip, port)])
 }
 
 /// Resolves `host` and returns its addresses only when every one is public.
@@ -107,15 +125,18 @@ pub async fn guard_url(raw: &str, content: Option<ContentOrigin>) -> bool {
     public_url(raw).is_ok() && public_addresses(host, port).await.is_ok()
 }
 
-/// [`guard_url`] for a registered preview's tab: also the output origin's
-/// root mount, where the preview's dev server is proxied.
+/// [`guard_url`] for a preview tab: also every loopback address by literal or
+/// `localhost` name. The LAN, link-local and other names that resolve to
+/// loopback stay refused.
 pub async fn guard_preview_url(raw: &str, content: Option<ContentOrigin>) -> bool {
     let preview = url::Url::parse(raw).is_ok_and(|url| {
-        url.scheme() == "http"
+        matches!(url.scheme(), "http" | "https")
             && url.username().is_empty()
             && url.password().is_none()
-            && content
-                .is_some_and(|c| c.hosts(url.host_str().unwrap_or(""), url.port().unwrap_or(0)))
+            && url
+                .host_str()
+                .zip(url.port_or_known_default())
+                .is_some_and(|(host, port)| loopback(host, port).is_some())
     });
     preview || guard_url(raw, content).await
 }
@@ -133,7 +154,7 @@ impl LoopbackFixtures {
     }
 
     /// The loopback `host:port` of each fixture URL (others are ignored).
-    #[cfg(any(test, feature = "test-support"))]
+    #[cfg(feature = "test-support")]
     pub fn serving(urls: &[&str]) -> Self {
         Self(
             urls.iter()
@@ -208,16 +229,7 @@ struct Scope {
     preview: bool,
 }
 
-impl Scope {
-    /// The output origin as this proxy may reach it, including preview tunnels.
-    fn content(self, host: &str, port: u16, url: Option<&url::Url>) -> bool {
-        self.content.is_some_and(|c| {
-            (self.preview && c.hosts(host, port)) || url.is_some_and(|url| c.same_origin(url))
-        })
-    }
-}
-
-/// A loopback HTTP proxy that admits public destinations only.
+/// A browser HTTP proxy bound to loopback.
 pub struct EgressProxy {
     address: SocketAddr,
     stop: CancellationToken,
@@ -233,8 +245,9 @@ impl EgressProxy {
         .await
     }
 
-    /// A proxy for a registered dev-server preview's tabs: also the output
-    /// origin's root mount and its WebSocket (HMR), nothing else on loopback.
+    /// A proxy for preview tabs: also every loopback address by literal or
+    /// `localhost` name. The LAN, link-local and other names that resolve to
+    /// loopback stay refused.
     pub async fn start_preview(content: ContentOrigin) -> io::Result<Self> {
         Self::listen(Scope {
             content: Some(content),
@@ -346,7 +359,16 @@ async fn destination(
     url: Option<&url::Url>,
     scope: Scope,
 ) -> io::Result<Vec<SocketAddr>> {
-    if scope.content(host, port, url) {
+    if scope.preview
+        && let Some(addresses) = loopback(host, port)
+    {
+        return Ok(addresses);
+    }
+    if scope
+        .content
+        .zip(url)
+        .is_some_and(|(c, url)| c.same_origin(url))
+    {
         Ok(vec![SocketAddr::from(([127, 0, 0, 1], port))])
     } else {
         public_addresses(host, port)

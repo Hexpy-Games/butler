@@ -148,10 +148,6 @@ pub(crate) use application::{
     RunsQuery, UpdateAutomationRequest,
 };
 pub use application::{SMART_GROUP_INSTRUCTIONS, app_session_hint, normalize_committed_turn_event};
-#[cfg(test)]
-pub(crate) use application::{
-    TestNewChatBriefing, TestProjectDashboardBriefing, TestProjectDashboardLedger,
-};
 pub(crate) use application::{app_work_status, app_worker_activity};
 pub use application::{read_new_chat_briefing_projects, read_new_chat_briefing_settings};
 pub use auth::LocalAuthConfig;
@@ -204,8 +200,6 @@ pub use application_port::{GatewayAllowedFolders, GatewayApplication};
 
 mod inbound_queue;
 mod message_file_store;
-#[cfg(test)]
-mod tests;
 mod wallpaper_modules;
 mod wallpaper_store;
 mod wallpapers;

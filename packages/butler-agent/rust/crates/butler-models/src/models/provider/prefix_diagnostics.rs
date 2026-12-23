@@ -30,6 +30,7 @@ pub(super) struct Prepared {
     metadata: Value,
     tokens: Arc<[u32]>,
     source_index: Option<usize>,
+    source_items: Vec<usize>,
     input: Option<(&'static str, std::ops::Range<usize>, bool)>,
 }
 
@@ -90,10 +91,11 @@ fn prepare(
         .get("prompt_cache_key")
         .and_then(Value::as_str)
         .map(hash);
+    let (source_index, source_items) = source(body);
     Ok(Prepared {
         metadata: json!({
             "representation":"serialized-components-v1", "components":components,
-            "inputSections":layout_sections(&components, None, None), "turnId":null, "trigger":"other",
+            "inputSections":layout_sections(&components, None, None, 1), "turnId":null, "trigger":"other",
             "instructionComponents":{"persona":null,"onboarding":null,"reminders":null},
             "prefixBytes":prefix.len(),
             "promptCacheKeySha256":key, "providerReportedCachedTokens":null,
@@ -105,7 +107,8 @@ fn prepare(
         }),
         prefix: Bytes::from(prefix),
         tokens: Arc::from([]),
-        source_index: source_index(body),
+        source_index,
+        source_items,
         input,
     })
 }
@@ -136,13 +139,6 @@ fn component(
 }
 
 impl Prepared {
-    #[cfg(test)]
-    pub(super) fn assert_matches(&self, other: &Self) {
-        assert_eq!(self.prefix, other.prefix);
-        assert_eq!(self.metadata, other.metadata);
-        assert_eq!(self.input, other.input);
-    }
-
     /// Use this preparation's immutable input components in the physical body.
     /// Both callers prepare and encode the same borrowed body before mutation.
     pub(super) fn body_json(&self, body: &Value) -> Result<String, butler_core::json::JsonError> {
@@ -204,12 +200,23 @@ impl Prepared {
                     .filter(|prompt| fields.get("sourcePromptBytes") == Some(&json!(prompt.len())))
                     .and_then(|_| fields.get("inputSections"))
                     .and_then(Value::as_array);
+                let span = first_prompt
+                    .filter(|_| source.is_some())
+                    .and_then(|prompt| {
+                        let mut total = 0;
+                        self.source_items.iter().position(|bytes| {
+                            total += bytes;
+                            total == prompt.len()
+                        })
+                    })
+                    .map_or(1, |position| position + 1);
                 self.metadata["inputSections"] = layout_sections(
                     self.metadata["components"]
                         .as_array()
                         .map_or(&[][..], Vec::as_slice),
                     source,
                     self.source_index,
+                    span,
                 );
             }
         }
@@ -427,6 +434,7 @@ fn layout_sections(
     components: &[Value],
     source: Option<&Vec<Value>>,
     source_index: Option<usize>,
+    span: usize,
 ) -> Value {
     let mut sections = Vec::new();
     let absent = hash("null");
@@ -435,33 +443,42 @@ fn layout_sections(
             continue;
         }
         let name = component["component"].as_str().unwrap_or_default();
-        if name == "input"
-            && component["index"]
-                .as_u64()
-                .and_then(|index| usize::try_from(index).ok())
-                == source_index
-            && source.is_some()
-        {
-            sections.extend(source.into_iter().flatten().cloned());
-        } else if matches!(
-            name,
-            "tools" | "instructions" | "system" | "systemInstruction" | "input"
-        ) {
-            let mut section = json!({"id":name, "index":component["index"],
-                "bytes":component["bytes"], "representation":"serialized_json"});
-            if let Some(hash) = component.get("sha256") {
-                section["sha256"] = hash.clone();
+        let index = component["index"]
+            .as_u64()
+            .and_then(|index| usize::try_from(index).ok());
+        match (name, source, source_index, index) {
+            ("input", Some(source), start, i) if start == i => {
+                sections.extend(source.iter().cloned());
             }
-            sections.push(section);
+            ("input", Some(_), Some(start), Some(i)) if start < i && i < start + span => {}
+            ("tools" | "instructions" | "system" | "systemInstruction" | "input", ..) => {
+                let mut section = json!({"id":name, "index":component["index"],
+                    "bytes":component["bytes"], "representation":"serialized_json"});
+                if let Some(hash) = component.get("sha256") {
+                    section["sha256"] = hash.clone();
+                }
+                sections.push(section);
+            }
+            _ => {}
         }
     }
     Value::Array(sections)
 }
 
-fn source_index(body: &Value) -> Option<usize> {
-    ["input", "messages", "contents"]
+// The first user item and the text byte lengths of the consecutive user items from it.
+fn source(body: &Value) -> (Option<usize>, Vec<usize>) {
+    let items = ["input", "messages", "contents"]
         .into_iter()
-        .find_map(|name| body.get(name).and_then(Value::as_array))?
+        .find_map(|name| body.get(name).and_then(Value::as_array))
+        .map_or(&[][..], Vec::as_slice);
+    let index = items.iter().position(|item| item["role"] == "user");
+    let lengths = items[index.unwrap_or(items.len())..]
         .iter()
-        .position(|item| item["role"] == "user")
+        .map_while(|item| {
+            (item["role"] == "user")
+                .then(|| item["content"][0]["text"].as_str().map(str::len))
+                .flatten()
+        })
+        .collect();
+    (index, lengths)
 }

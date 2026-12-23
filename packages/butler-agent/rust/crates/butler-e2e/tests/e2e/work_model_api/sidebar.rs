@@ -107,14 +107,14 @@ async fn wma_sidebar_conversation_navigation_and_replay() -> Result<(), HarnessE
     assert_eq!(hooks.iter().filter(|h| h["source"] == "created").count(), 1);
     let other = create_epic(&s, &project, "Another work").await?;
     s.agent.terminate().await?;
-    let output = tokio::process::Command::new(butler_e2e::e2e::binary::fixture_binary(
-        "e2e-canon-conversation",
-    )?)
-    .kill_on_drop(true)
-    .arg(s.sandbox.data.join("agent-runtime/btcc.sqlite"))
-    .args([work["id"].as_str().unwrap(), other["id"].as_str().unwrap()])
-    .output()
-    .await?;
+    let output =
+        tokio::process::Command::new(butler_e2e::e2e::binary::fixture_binary("e2e-companion")?)
+            .arg("e2e-canon-conversation")
+            .kill_on_drop(true)
+            .arg(s.sandbox.data.join("agent-runtime/btcc.sqlite"))
+            .args([work["id"].as_str().unwrap(), other["id"].as_str().unwrap()])
+            .output()
+            .await?;
     assert!(
         output.status.success(),
         "{}",

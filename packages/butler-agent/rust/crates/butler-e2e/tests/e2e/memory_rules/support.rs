@@ -98,6 +98,15 @@ pub(crate) async fn until(mut ready: impl FnMut() -> bool) {
     .expect("production owner did not publish completion");
 }
 
+pub(crate) fn hold_consolidation_lease(data: &Path) -> Result<rusqlite::Connection, HarnessError> {
+    let lock = rusqlite::Connection::open(
+        data.join("cognition/consolidation/locks/consolidation.lock.coord.sqlite"),
+    )?;
+    lock.busy_timeout(std::time::Duration::from_secs(5))?;
+    lock.execute_batch("BEGIN EXCLUSIVE")?;
+    Ok(lock)
+}
+
 /// The capture receipt is published after the canonical rule transaction commits.
 pub(crate) async fn committed(data: &Path, output: &Value) {
     use sha2::{Digest, Sha256};
@@ -140,11 +149,45 @@ pub(crate) fn graph(data: &Path) -> std::path::PathBuf {
 pub(crate) async fn projection(data: &Path, rule: &Value) {
     use rusqlite::OpenFlags;
     until(|| {
-        let db = butler_platform::sqlite::open_with_flags(graph(data), OpenFlags::SQLITE_OPEN_READ_ONLY).unwrap();
-        let windows: Vec<(String, Option<String>)> = db.prepare("SELECT state,error_code FROM memory_projection_windows").unwrap().query_map([], |r| Ok((r.get(0)?, r.get(1)?))).unwrap().map(Result::unwrap).collect();
-        assert!(!windows.iter().any(|(_, error)| error.is_some()), "projection failed: {windows:?}");
-        db.query_row("SELECT COUNT(*) FROM memory_projection_jobs j JOIN memory_chunks c ON c.memory_chunk_id=j.episode_id AND c.current_revision=j.revision WHERE c.source_key=?1 AND c.current_revision=?2 AND c.status='active' AND json_extract(j.semantic_graph_state,'$.state')='complete' AND json_extract(j.hot_cache_state,'$.state')='complete'", rusqlite::params![format!("explicit_record:{}",rule["record_id"].as_str().unwrap()),rule["revision"].as_str().unwrap()], |row| row.get::<_, i64>(0)).unwrap() > 0
-    }).await;
+        let db =
+            butler_platform::sqlite::open_with_flags(graph(data), OpenFlags::SQLITE_OPEN_READ_ONLY)
+                .unwrap();
+        let windows: Vec<(String, Option<String>)> = db
+            .prepare("SELECT state,error_code FROM memory_projection_windows")
+            .unwrap()
+            .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))
+            .unwrap()
+            .map(Result::unwrap)
+            .collect();
+        assert!(
+            !windows.iter().any(|(_, error)| error.is_some()),
+            "projection failed: {windows:?}"
+        );
+        projected(data, rule)
+    })
+    .await;
+}
+
+pub(crate) fn projected(data: &Path, rule: &Value) -> bool {
+    let db = butler_platform::sqlite::open_with_flags(
+        graph(data),
+        rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY,
+    )
+    .unwrap();
+    db.query_row(
+        "SELECT COUNT(*) FROM memory_projection_jobs j JOIN memory_chunks c \
+         ON c.memory_chunk_id=j.episode_id AND c.current_revision=j.revision \
+         WHERE c.source_key=?1 AND c.current_revision=?2 AND c.status='active' \
+         AND json_extract(j.semantic_graph_state,'$.state')='complete' \
+         AND json_extract(j.hot_cache_state,'$.state')='complete'",
+        rusqlite::params![
+            format!("explicit_record:{}", rule["record_id"].as_str().unwrap()),
+            rule["revision"].as_str().unwrap()
+        ],
+        |row| row.get::<_, i64>(0),
+    )
+    .unwrap()
+        > 0
 }
 
 pub(crate) async fn tool(

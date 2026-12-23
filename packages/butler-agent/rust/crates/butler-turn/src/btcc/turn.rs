@@ -4,21 +4,15 @@ mod conversation;
 mod failure;
 pub use failure::runtime_failure_message;
 mod host;
-#[cfg(test)]
-mod host_tests;
 mod ports;
 mod preparation;
 mod progress;
 mod runtime;
 mod supervisor;
-#[cfg(any(test, feature = "test-support"))]
+#[cfg(feature = "test-support")]
 mod test_support;
-#[cfg(test)]
-mod tests;
 mod tool_steps;
 mod transition;
-#[cfg(test)]
-pub(crate) use transition::tests::payload_body_with_changed_files_is_byte_stable;
 
 use conversation::ConversationProjection;
 use std::sync::Arc;

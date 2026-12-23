@@ -80,7 +80,8 @@ impl Companion {
         server: &Server,
     ) -> Result<Self, HarnessError> {
         let mut child =
-            tokio::process::Command::new(butler_e2e::e2e::binary::fixture_binary("siwc_search")?)
+            tokio::process::Command::new(butler_e2e::e2e::binary::fixture_binary("e2e-companion")?)
+                .arg("siwc_search")
                 .arg(&s.sandbox.data)
                 .arg(format!("{}/v1", server.base))
                 .arg(format!("{}/search", server.base))

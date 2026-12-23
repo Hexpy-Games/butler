@@ -17,7 +17,7 @@ fn from_file(setup: &Setup, id: &str, body: &str) -> Result<Value, HarnessError>
 /// Follows the preview's own instructions to read the rest of the output.
 fn read_rest(body: &Value) -> Option<butler_e2e::e2e::cassette::ResponseRecord> {
     let inputs = body["input"].as_array()?;
-    let prompt = inputs.first()?["content"][0]["text"].as_str()?;
+    let prompt = butler_e2e::e2e::matching::turn_prompt(body);
     let id = prompt
         .split("Artifact ID: ")
         .nth(1)?

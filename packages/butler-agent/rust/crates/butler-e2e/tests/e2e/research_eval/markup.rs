@@ -55,7 +55,6 @@ fn html_text(fragment: &str) -> String {
     }
 }
 
-// test-category: pure-logic
 #[test]
 fn transport_markup_preserves_evidence_text_and_numbers()
 -> Result<(), butler_e2e::e2e::HarnessError> {

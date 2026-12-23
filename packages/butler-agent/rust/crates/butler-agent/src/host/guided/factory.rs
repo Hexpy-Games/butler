@@ -6,9 +6,6 @@ mod prompt_state;
 pub(super) mod surface;
 mod workspace;
 
-#[cfg(test)]
-mod tests;
-
 use std::path::PathBuf;
 use std::sync::Arc;
 
@@ -277,10 +274,7 @@ impl GuidedTurnFactory for GuidedTurnFactoryAdapter {
                     project_id: policy.project_id.clone(),
                     project_folder: project_folder(&workspace, &phase),
                     project_sources: project_sources(&start.turn.context),
-                    attachment_files: super::attachment_files::from_context(
-                        &start.turn.context,
-                        &self.butler_data,
-                    ),
+                    attachment_ids: super::attachment_files::turn_ids(&start.turn.context),
                     visible_names: surface.iter().map(|t| t.name.clone()).collect(),
                     authorized_names: phase.authorized_names.iter().cloned().collect(),
                     required_names: policy.required_tools.iter().cloned().collect(),

@@ -1,4 +1,3 @@
-// test-category: race
 // The right pane's hold for a native view, in the harness: a stub bridge whose stills the test releases by hand.
 import { strict as assert } from "node:assert";
 import type { Browser } from "playwright";

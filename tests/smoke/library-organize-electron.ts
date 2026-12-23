@@ -17,15 +17,18 @@ assert.ok(evidence);
 mkdirSync(evidence, { recursive: true });
 const app = await redesignApp(evidence);
 let lastUI = "";
+const still = (node: string) => `(()=>{
+  // Navigation can publish Library while its workspace is still sliding after sidebar dismissal.
+  for(let parent=${node};parent;parent=parent.parentElement) if(parent.getAnimations().some(a=>a.playState==='running' && a.timeline instanceof DocumentTimeline && a.effect?.getComputedTiming().iterations!==Infinity)) return false;
+  return true;
+})()`;
 const clickSelector = app.page.clickSelector, clickText = app.page.clickText;
 app.page.clickSelector = async (selector) => {
   lastUI = selector;
   await waitBrowser(() => app.page.expression(`(()=>{
     const n=document.querySelector(${JSON.stringify(selector)});
     if(!n || n.disabled || n.getAttribute('aria-disabled')==='true') return false;
-    // Navigation can publish Library while its workspace is still sliding after sidebar dismissal.
-    for(let parent=n;parent;parent=parent.parentElement) if(parent.getAnimations().some(a=>a.playState==='running' && a.timeline instanceof DocumentTimeline && a.effect?.getComputedTiming().iterations!==Infinity)) return false;
-    return true;
+    return ${still("n")};
   })()`), `click target ready: ${selector}`);
   await clickSelector(selector);
 };
@@ -40,7 +43,10 @@ const notes: unknown[] = [];
 const pause = (ms: number) => new Promise((done) => setTimeout(done, ms));
 const rows = async (kind = "scrap") => (await app.gateway.api<{ items: Item[] }>(`/library?kind=${kind}`)).items;
 async function box(selector: string) {
-  await waitBrowser(() => app.page.expression(`document.querySelector(${JSON.stringify(selector)})!==null`), `input target loaded: ${selector}`);
+  await waitBrowser(() => app.page.expression(`(()=>{
+    const n=document.querySelector(${JSON.stringify(selector)});
+    return n!==null && ${still("n")};
+  })()`), `input target loaded: ${selector}`);
   return app.page.expression<Point>(`(()=>{const n=document.querySelector(${JSON.stringify(selector)});n.scrollIntoView({block:'nearest'});const r=n.getBoundingClientRect();return {x:r.x+r.width/2,y:r.y+r.height/2}})()`);
 }
 const viewInput = electronViewInput(app);
@@ -63,7 +69,7 @@ async function library() {
 async function picking() {
   await app.click(getAppCopy("en-US").space.general); await app.call("activate", { id: tab });
   if (!await app.page.expression("document.querySelector('[data-slot=browser-pane]')!==null")) await app.click("Show browser");
-  await nativeAligned(app); await showPickSidebar(app);
+  await nativeAligned(app);
   await app.call("pick", { id: tab, value: true });
   await waitBrowser(() => app.main(`${browser}.pointer.ready && ${subject()}.picking`), "native pick overlay ready");
   const point = await app.main<Point>(`(async()=>{const t=${subject()},b=t.view.getBounds();const r=await t.view.webContents.executeJavaScript("(()=>{const r=document.querySelector('h1').getBoundingClientRect();return {x:r.x+r.width/2,y:r.y+r.height/2}})()");return {x:b.x+r.x,y:b.y+r.y}})()`);
@@ -73,26 +79,42 @@ async function picking() {
   await waitBrowser(() => app.main(`${subject()}.selections?.length===1`), "heading picked by native click");
   return point;
 }
+async function carryToLibrary(from: Point) {
+  await input("down", from);
+  await input("dragmove", { x: from.x + 10, y: from.y });
+  await waitBrowser(() => app.main(`${browser}.selection.dragTab===${JSON.stringify(tab)}`), "native picked drag starts before leaving browser");
+  if (!await app.page.expression("document.querySelector('[data-test-class=mac-window]').dataset.leftOpen==='true'")) {
+    await input("dragmove", { x: 4, y: from.y });
+    await waitBrowser(() => app.page.expression(`document.querySelector('[data-left-peek="true"]')!==null`), "held pick opens the sidebar");
+  }
+  const point = await box('[data-test-class="library-entry"]');
+  await input("dragmove", point);
+  return point;
+}
 async function nativeDrops(group: string) {
   await library();
   await input("drag", await box('[data-library-item="loose-0"] [data-library-card]'), await box(`[data-group-tile="${group}"]`));
   await waitBrowser(async () => (await rows()).find((item) => item.id === "loose-0")?.group === group, "native card to group tile persisted");
   await app.shot("native-card-to-tile");
-  let point = await picking();
   const before = (await rows()).length;
-  await input("drag", point, await box('[data-test-class="library-entry"]'));
-  await waitBrowser(() => app.page.expression("document.querySelector('[data-test-class=library-saved-chooser]')!==null"), "pick drop offers chooser");
-  assert.equal((await rows()).length, before + 1);
-  if (smokeCapture) {
-    const source = await app.main<string>(`${app.win}.getMediaSourceId()`);
-    const capture = Bun.spawnSync([process.env.BUTLER_WINDOW_CAPTURE_EXECUTABLE!, source.split(":")[1]!, join(evidence, "native-pick-chooser.png")]);
-    assert.equal(capture.exitCode, 0, capture.stderr.toString());
-    writeFileSync(join(evidence, "native-pick-chooser-renderer.png"), await app.page.screenshot());
+  for (const [width, height] of [[1440, 900], [1024, 684]] as const) {
+    await app.main(`${app.win}.setContentSize(${width},${height})`);
+    await input("up", await carryToLibrary(await picking()));
+    await waitBrowser(async () => await app.page.expression<boolean>("Boolean(document.querySelector('[data-test-class=library-saved-chooser]')?.contains(document.activeElement))") &&
+      await app.main<boolean>(`${app.win}.webContents.isFocused()`), "pick drop offers and focuses the chooser");
+    assert.equal((await rows()).length, before + 1);
+    if (smokeCapture) {
+      const source = await app.main<string>(`${app.win}.getMediaSourceId()`);
+      const name = width === 1440 ? "native-pick-chooser" : "native-pick-chooser-1024";
+      const capture = Bun.spawnSync([process.env.BUTLER_WINDOW_CAPTURE_EXECUTABLE!, source.split(":")[1]!, join(evidence, `${name}.png`)]);
+      assert.equal(capture.exitCode, 0, capture.stderr.toString());
+      writeFileSync(join(evidence, `${name}-renderer.png`), await app.page.screenshot());
+    }
+    notes.push({ chooserFocus: await app.page.expression("({tag:document.activeElement.tagName,text:document.activeElement.textContent})") });
+    await input("key", { x: 0, y: 0 }, "Enter");
+    await waitBrowser(() => app.page.expression("document.querySelector('[data-test-class=library-saved-chooser]')===null"), "Enter keeps ungrouped save");
   }
-  notes.push({ chooserFocus: await app.page.expression("({tag:document.activeElement.tagName,text:document.activeElement.textContent})") });
-  await input("key", { x: 0, y: 0 }, "Enter");
-  await waitBrowser(() => app.page.expression("document.querySelector('[data-test-class=library-saved-chooser]')===null"), "Enter keeps ungrouped save");
-  point = await picking();
+  await picking();
   const barPoint = await app.main<Point>(`(async()=>{const p=${browser}.pointer.view,b=p.getBounds();const r=await p.webContents.executeJavaScript("(()=>{const n=[...document.querySelectorAll('[data-slot=selection-bar] button')].find(n=>n.textContent.trim()==='Scrap');const r=n.getBoundingClientRect();return {x:r.x+r.width/2,y:r.y+r.height/2}})()");return {x:b.x+r.x,y:b.y+r.y}})()`);
   const barSaved = (await rows()).length;
   await input("click", barPoint);
@@ -100,15 +122,15 @@ async function nativeDrops(group: string) {
   assert.equal((await rows()).length, barSaved, "saving a kept pick again updates its item without duplicating it");
   await input("key", { x: 0, y: 0 }, "Enter");
   await waitBrowser(() => app.page.expression("document.querySelector('[data-test-class=library-saved-chooser]')===null"), "SelectionBar default leaves ungrouped");
-  point = await picking();
+  const point = await picking();
   const grouped = (await rows()).filter((item) => item.group === group).length;
-  await input("down", point); await input("dragmove", { x: point.x + 10, y: point.y });
-  await waitBrowser(() => app.main(`${browser}.selection.dragTab===${JSON.stringify(tab)}`), "native picked drag starts before leaving browser");
-  await input("dragmove", await box('[data-test-class="library-entry"]'));
+  await carryToLibrary(point);
   await waitBrowser(() => app.page.expression("document.querySelector('[data-group-tile]')!==null"), "600ms dwell opens Library during native drag");
+  await waitBrowser(() => app.page.expression("document.querySelector('[data-test-class=mac-window]').dataset.leftOpen==='true'"), "sidebar docks beside the Library");
   await input("dragmove", await box(`[data-group-tile="${group}"]`));
   await input("up", await box(`[data-group-tile="${group}"]`));
   await waitBrowser(async () => (await rows()).filter((item) => item.group === group).length === grouped + 1, "dwelled pick to tile persisted");
+  await app.main(`${app.win}.setContentSize(1440,900)`);
   notes.push({ nativeDrops: ["card → tile", "pick → chooser", "Enter → ungrouped", "SelectionBar → chooser", "dwell → tile"] });
   writeFileSync(join(evidence, "native-result.json"), JSON.stringify({ ok: true, notes }, null, 2));
 }

@@ -7,6 +7,7 @@
 )]
 
 use super::memory_fixture;
+use crate::idle_resources::writes::{quiet_after_settle, quiet_window};
 use butler_platform::sqlite;
 use memory_fixture::{idle_activity, initialize_empty, wait_parked};
 
@@ -197,8 +198,14 @@ async fn mem_idle_daily_cycle_and_crash_recovery() -> Result<(), HarnessError> {
     );
     // Recovery has settled once the consumer parks with nothing left to do.
     wait_parked(&s).await;
-    let settled = data_version(&graph_db);
-    tokio::time::sleep(Duration::from_secs(5)).await;
+    let (_, settled) = quiet_after_settle(
+        &s.sandbox.data,
+        Some(&s.gw),
+        &[],
+        async || Ok(data_version(&graph_db)),
+        Duration::from_secs(2),
+    )
+    .await?;
     let further_writes = data_version(&graph_db) - settled;
     eprintln!(
         "MEM-IDLE-RECOVERY daily_writes={daily_writes} recovery_observations=1 further_writes={further_writes}"
@@ -254,37 +261,68 @@ async fn mem_idle_has_no_graph_or_lock_writes() -> Result<(), HarnessError> {
         initialized,
         "background cache/FTS schema upgrade did not settle"
     );
-    let before_graph_version = data_version(&graph_db);
-    let before_lock_version = data_version(&lock_db);
-    let schedule = s
-        .sandbox
-        .data
-        .join("state/scheduler/consolidation-cycle.json");
-    let before_schedule = signature(&schedule);
-    let before_graph = signature(&graph);
-    let before_wal = signature(&PathBuf::from(format!("{}-wal", graph.display())));
-    let before_lock = signature(&lock);
-    // An unrelated filesystem miss must not turn an empty child list into an OS error.
-    let absent = s.sandbox.root.join("absent-for-child-count");
-    assert_eq!(
-        std::fs::metadata(absent).unwrap_err().kind(),
-        std::io::ErrorKind::NotFound
-    );
-    let memory_workers_before = butler_platform::process_names::child_count(
-        s.agent.pid().unwrap(),
-        butler_platform::process_names::Role::Memory,
-    )?;
-    assert_eq!(memory_workers_before, 0);
-    if let Some(workers) =
-        butler_platform::process_control::usage::embedding_children(s.agent.pid().unwrap())?
-    {
-        assert!(
-            workers.is_empty(),
-            "deferred backlog loaded an embedding worker"
+    let sample = || -> Result<_, HarnessError> {
+        let before_graph_version = data_version(&graph_db);
+        let before_lock_version = data_version(&lock_db);
+        let schedule = s
+            .sandbox
+            .data
+            .join("state/scheduler/consolidation-cycle.json");
+        let before_schedule = signature(&schedule);
+        let before_graph = signature(&graph);
+        let before_wal = signature(&PathBuf::from(format!("{}-wal", graph.display())));
+        let before_lock = signature(&lock);
+        // An unrelated filesystem miss must not turn an empty child list into an OS error.
+        let absent = s.sandbox.root.join("absent-for-child-count");
+        assert_eq!(
+            std::fs::metadata(absent).unwrap_err().kind(),
+            std::io::ErrorKind::NotFound
         );
-    }
+        let memory_workers_before = butler_platform::process_names::child_count(
+            s.agent.pid().unwrap(),
+            butler_platform::process_names::Role::Memory,
+        )?;
+        assert_eq!(memory_workers_before, 0);
+        if let Some(workers) =
+            butler_platform::process_control::usage::embedding_children(s.agent.pid().unwrap())?
+        {
+            assert!(
+                workers.is_empty(),
+                "deferred backlog loaded an embedding worker"
+            );
+        }
+        Ok((
+            before_graph_version,
+            before_lock_version,
+            schedule,
+            before_schedule,
+            before_graph,
+            before_wal,
+            before_lock,
+        ))
+    };
+    let pid = s.agent.pid().unwrap();
+    quiet_after_settle(
+        &s.sandbox.data,
+        Some(&s.gw),
+        &[],
+        async || Ok(()),
+        Duration::ZERO,
+    )
+    .await?;
+    let baseline = sample()?;
     let idle_started = Instant::now();
-    let usage_samples = idle_activity::sample_window(s.agent.pid().unwrap(), IDLE, 12).await?;
+    let usage_samples =
+        idle_activity::sample_window(pid, quiet_window(Duration::from_secs(2), IDLE), 12).await?;
+    let (
+        before_graph_version,
+        before_lock_version,
+        schedule,
+        before_schedule,
+        before_graph,
+        before_wal,
+        before_lock,
+    ) = baseline;
     let idle_window = idle_started.elapsed();
     let graph_commits = data_version(&graph_db) - before_graph_version;
     let leases = data_version(&lock_db) - before_lock_version;

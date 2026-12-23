@@ -15,12 +15,11 @@ Take over, Give back to Butler, Stop task, Review, Allow.
 
 ## Container vs Presenter
 The App maps the tab state to a tone and copy (butler-i18n `browser.*`) and
-passes `size="xs"` buttons in a `ButtonContainer size="xs"`. It composes one
-band per tab: when two states meet (Butler holds the tab and a pop-up is
-blocked), the second becomes the detail and its action joins the first's.
-On a `PageCard` with `reserveBand`, the band comes, changes tone and leaves
-in a row that never moves; with no band the row is empty and the card's
-surface starts below it, so nothing reads as a band.
+passes `size="xs"` buttons in a `ButtonContainer size="xs"`. It composes up
+to two bands per tab. A passing event such as a blocked pop-up can join the
+existing band's detail and actions.
+On a `PageCard` with `reserveBand`, bands sit at the bottom of the reserved
+row, and the card surface starts at the first band or below the row when empty.
 
 ## Usage
 
@@ -39,9 +38,10 @@ truncates. Below 560px the hint drops; below 360px the detail drops.
 ## Wrong use cases
 - Do not put app-wide messages in the band; use `Notice` or a toast.
 - Do not exceed three actions.
-- Do not stack two bands; merge the second state into the detail.
+- At most two bands stack in a PageCard band row; a state with its own verbs may take the second band, a passing page
+  event still joins the detail.
 - Do not mount and unmount the band on a bare card; use `PageCard reserveBand`
-  so the page never moves.
+  to keep space for the band.
 - Do not fill the row with a status nobody can act on (Butler's tab, idle);
   leave it empty.
 

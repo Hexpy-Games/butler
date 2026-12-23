@@ -935,7 +935,6 @@ export const koKrCopy: AppCopy = {
       commandFolder: folder => `실행 위치: ${folder}`,
       generic: "이 작업을 허용할까요?",
       more: count => `외 ${count}개`,
-      risk: { low: "위험 낮음", medium: "위험 보통", high: "위험 높음" },
       covers: {
         editFiles: workspace => `${workspaceName(workspace)}의 파일 수정`,
         command: workspace => `${workspaceName(workspace)}에서 이 명령 실행`,
@@ -2126,6 +2125,7 @@ rowMenu: (title) => `${title} 메뉴`, organized: (title) => `${title} 그룹으
       add: "작업자 추가",
       addLimitReached: "작업자는 최대 12명까지 등록할 수 있습니다.",
       maxSimultaneousWorkers: "작업당 최대 작업자 수",
+      sameAsButlerModel: "버틀러 모델과 동일",
     },
     wallpaper: {
       moduleInvalid: "월페이퍼 파일이 올바르지 않습니다.", imageUnsupported: "JPG, PNG, WebP 이미지만 가능", imageTooLarge: "이미지가 너무 큽니다.",
@@ -2194,6 +2194,7 @@ rowMenu: (title) => `${title} 메뉴`, organized: (title) => `${title} 그룹으
       enabled: "사용",
       condition: "조건",
       model: "모델",
+      fallbackModel: "예비 모델",
       reasoning: "추론",
       theme: "테마",
       textSize: "글자 크기",

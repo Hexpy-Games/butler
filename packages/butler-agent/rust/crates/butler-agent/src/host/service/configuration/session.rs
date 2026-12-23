@@ -170,6 +170,9 @@ impl ServiceConfiguration {
     }
 
     pub(crate) fn persist_session_pointer(&self, session_id: &str) -> Result<(), BtccError> {
+        if self.read_session_pointer().as_deref() == Some(session_id) {
+            return Ok(());
+        }
         let directory = self.data_root.join("config");
         fs::create_dir_all(&directory)
             .map_err(|error| io("butler_session_pointer_write_failed", &error))?;

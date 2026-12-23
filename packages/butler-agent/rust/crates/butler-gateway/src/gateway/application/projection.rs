@@ -13,8 +13,6 @@ mod final_result;
 mod final_turn_events;
 mod handoffs;
 mod non_final;
-#[cfg(test)]
-pub(in crate::gateway::application) use non_final::terminal_tests::assert_terminal_projection_contracts;
 pub(super) use non_final::{
     FailedProjection, ProjectionIds, project_failed, settle_confirmed_stop,
 };
@@ -28,9 +26,6 @@ mod terminal_receipts;
 mod terminal_records;
 mod transcript_file;
 mod turn_event_sequence;
-
-#[cfg(test)]
-pub(in crate::gateway::application) use final_turn_events::HAS_KIND_SQL;
 
 use std::path::PathBuf;
 

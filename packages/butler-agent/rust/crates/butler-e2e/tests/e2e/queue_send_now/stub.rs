@@ -106,17 +106,14 @@ async fn reply(
     // responders; only interactive requests need an explicit reply gate.
     if body["tools"].as_array().is_none_or(Vec::is_empty) {
         let base = endpoint.fallback.lock().unwrap().clone();
-        let response = endpoint
-            .client
-            .post(format!("{base}/v1/responses"))
-            .header(
-                "authorization",
-                headers.get("authorization").unwrap().clone(),
-            )
-            .json(&body)
-            .send()
-            .await
-            .unwrap();
+        let mut forward = endpoint.client.post(format!("{base}/v1/responses")).header(
+            "authorization",
+            headers.get("authorization").unwrap().clone(),
+        );
+        if let Some(session) = headers.get("session-id") {
+            forward = forward.header("session-id", session.clone());
+        }
+        let response = forward.json(&body).send().await.unwrap();
         eprintln!(
             "send-now background response: format={}",
             body["text"]["format"]["name"]

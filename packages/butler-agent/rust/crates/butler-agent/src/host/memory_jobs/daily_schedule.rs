@@ -148,6 +148,3 @@ pub(super) fn iso_at(now_ms: i64) -> String {
         |date| date.to_rfc3339_opts(chrono::SecondsFormat::Millis, true),
     )
 }
-
-#[cfg(test)]
-mod tests;

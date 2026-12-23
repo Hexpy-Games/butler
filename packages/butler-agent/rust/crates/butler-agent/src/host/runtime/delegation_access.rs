@@ -48,6 +48,30 @@ fn invalid() -> BtccError {
         "Parent controls are unavailable.",
     )
 }
+
+/// The chat's backup models as Settings serve them now.
+async fn chat_fallback(
+    endpoint: Arc<crate::host::ActiveAppEndpoint>,
+) -> Result<butler_turn::btcc::ModelFallback, BtccError> {
+    use butler_gateway::gateway::GatewayApplication;
+    let application = endpoint.application().await.ok_or_else(|| {
+        BtccError::relayed(
+            "app_gateway_unavailable",
+            "App gateway stopped before becoming ready.",
+        )
+    })?;
+    let settings = application
+        .read_settings()
+        .await
+        .map_err(|e| BtccError::relayed("chat_fallback_unavailable", e.to_string()))?;
+    serde_json::from_value(settings["model_fallback"].clone()).map_err(|_| {
+        BtccError::relayed(
+            "chat_fallback_invalid",
+            "Chat backup models are unavailable.",
+        )
+    })
+}
+
 /// Assemble turn preparation with current parent controls resolved on demand.
 pub(super) fn preparation(
     stores: &super::stores::RuntimeStores,
@@ -57,6 +81,7 @@ pub(super) fn preparation(
     models: Arc<dyn butler_turn::btcc::AdmissionModelCatalogPort>,
     endpoint: Arc<crate::host::ActiveAppEndpoint>,
 ) -> Arc<butler_turn::btcc::DefaultTurnPreparation> {
+    let fallback_endpoint = endpoint.clone();
     Arc::new(
         butler_turn::btcc::DefaultTurnPreparation::new(
             stores.bindings.clone(),
@@ -68,6 +93,9 @@ pub(super) fn preparation(
         )
         .with_parent_access(Arc::new(move |binding, run| {
             Box::pin(current(binding, endpoint.clone(), run))
+        }))
+        .with_chat_fallback(Arc::new(move || {
+            Box::pin(chat_fallback(fallback_endpoint.clone()))
         })),
     )
 }

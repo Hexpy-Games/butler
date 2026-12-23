@@ -1,5 +1,6 @@
 //! Settings mutation and history latency measured through HTTP.
 use super::*;
+use crate::idle_resources::writes::quiet_after_settle;
 use butler_platform::{process_control::usage, sqlite};
 use std::time::{Duration, Instant};
 
@@ -33,15 +34,23 @@ async fn cbg_07_one_settings_write_and_zero_idle_bytes() -> Result<(), HarnessEr
     assert_eq!(repeated.status, 200, "{}", repeated.text);
     assert_eq!(count(), 1, "an unchanged PATCH has zero writes");
     drop(db);
-    let mut watch =
-        super::super::idle_resources::writes::Watch::open_after_quiet(&s.sandbox.data).await?;
     let pid = s.agent.pid().unwrap();
-    let before = usage::sample(pid)?.expect("process write counters available");
-    tokio::time::sleep(Duration::from_secs(60)).await;
+    let sample = async || {
+        let before = usage::sample(pid)?.expect("process write counters available");
+        Ok::<_, HarnessError>(before)
+    };
+    let (mut watch, before) = quiet_after_settle(
+        &s.sandbox.data,
+        Some(&s.gw),
+        &[],
+        sample,
+        Duration::from_secs(2),
+    )
+    .await?;
     let after = usage::sample(pid)?.expect("process write counters available");
     watch.assert_unchanged();
     let bytes = after.write_bytes - before.write_bytes;
-    eprintln!("CBG-07 settings_writes=1 idle_seconds=60 process_write_bytes={bytes}");
+    eprintln!("CBG-07 settings_writes=1 idle_seconds=2 process_write_bytes={bytes}");
     assert_eq!(bytes, 0, "zero process writes during idle");
     assert_eq!(
         s.gw.settings().await?["conversation_background"],

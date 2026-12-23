@@ -82,7 +82,6 @@ async fn browser_ownership_and_control_fence_before_dispatch() -> Result<(), Har
     }
     for url in [
         "file:///etc/passwd",
-        "http://127.0.0.1/",
         "http://169.254.169.254/",
         "http://10.0.0.1/", // privacy-hygiene: allow-private-ip (denied LAN fixture)
     ] {

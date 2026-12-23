@@ -341,6 +341,3 @@ fn changed() -> CognitionError {
         "memory_projection_window_changed",
     )
 }
-
-#[cfg(test)]
-mod tests;

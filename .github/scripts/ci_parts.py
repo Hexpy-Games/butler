@@ -14,7 +14,7 @@ HOSTED = [
 
 def inventory(workflow):
     if workflow == 'rust-quality.yml':
-        return {f'{platform}-{kind}': (['workspace'] + [f'e2e-{shard}' for shard in E2E]
+        return {f'{platform}-{kind}': ([f'e2e-{shard}' for shard in E2E]
                                       if kind == 'tests' else [f'perf-{shard}' for shard in PERF])
                 for platform in ['linux', 'linux-arm64', 'macos'] for kind in ['tests', 'perf']}
     return {'hosted': [item['shard'] for item in HOSTED]} if workflow == 'windows-preview-smoke.yml' else {}
@@ -37,8 +37,7 @@ def select(workflow, inputs, receipts):
     outputs = {}
     for job, parts in inventory(workflow).items():
         pending = [part for part in parts if f'{job}/{part}' not in reuse]
-        outputs[job] = dict(workspace='workspace' in pending,
-                           e2e=[shard for shard in E2E if f'e2e-{shard}' in pending],
+        outputs[job] = dict(e2e=[shard for shard in E2E if f'e2e-{shard}' in pending],
                            perf=[shard for shard in PERF if f'perf-{shard}' in pending])
     if workflow == 'windows-preview-smoke.yml':
         outputs['hosted'] = [item for item in HOSTED if f'hosted/{item["shard"]}' not in reuse]
@@ -48,10 +47,10 @@ def select(workflow, inputs, receipts):
 
 
 def key_for_name(name):
-    match = re.fullmatch(r'(linux|linux-arm64|macos)-(tests|perf) / (workspace|(?:E2E|Performance) \([^ ]+ ([^)]+)\))', name)
+    match = re.fullmatch(r'(linux|linux-arm64|macos)-(tests|perf) / (?:E2E|Performance) \([^ ]+ ([^)]+)\)', name)
     if match:
-        platform, kind, label, shard = match.groups()
-        part = 'workspace' if label == 'workspace' else ('e2e-' if kind == 'tests' else 'perf-') + shard
+        platform, kind, shard = match.groups()
+        part = ('e2e-' if kind == 'tests' else 'perf-') + shard
         return f'{platform}-{kind}/{part}'
     match = re.fullmatch(r'Hosted Windows E2E \(([^)]+)\)', name)
     return f'hosted/{match[1]}' if match else None
@@ -72,14 +71,14 @@ def record(state, jobs):
     return dict(part_results=results, part_hashes=hashes)
 
 
-def couple_perf_native(job_reuse, job_inputs):
-    # Perf consumes a fixture produced in its own run. Reuse the pair only
+def couple_perf_fixture(job_reuse, job_inputs):
+    # Perf consumes the perf fixture built in its own run. Reuse the pair only
     # when both jobs passed; a partial pair must execute together. Without a
-    # selected perf job, native reuse stands alone.
+    # selected perf job, fixture reuse stands alone.
     for platform in ('linux', 'linux-arm64', 'macos'):
         if platform + '-perf' not in job_inputs:
             continue
-        pair = (platform + '-native', platform + '-perf')
+        pair = (platform + '-perf-fixture', platform + '-perf')
         if not all(name in job_reuse for name in pair):
             for name in pair:
                 job_reuse.pop(name, None)

@@ -33,8 +33,8 @@ fn capture_frame(
         )?;
     }
     let text = source(request);
-    assert_canonical_history(data, text)?;
-    let blocks = fingerprints(&blocks(text, placeholders));
+    assert_canonical_history(data, &text)?;
+    let blocks = fingerprints(&blocks(&text, placeholders));
     let instructions = normalize(request["instructions"].as_str().unwrap(), placeholders);
     let history = text
         .lines()
@@ -127,6 +127,7 @@ fn blocks(text: &str, paths: &butler_e2e::e2e::sanitize::Placeholders) -> Value 
         ("documents", "## Recent conversation and feedback"),
         ("documents", "## Required working context"),
         ("documents", "## Optional working context"),
+        ("history", "## Conversation history"),
     ];
     for (id, marker) in markers.iter().take(11) {
         let block = text

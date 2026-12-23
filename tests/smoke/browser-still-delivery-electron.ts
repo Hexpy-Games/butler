@@ -1,4 +1,3 @@
-// test-category: race
 /** Real capture queue: close and quit-save join the active capture and all followers. */
 import { strict as assert } from "node:assert";
 import { resolve } from "node:path";

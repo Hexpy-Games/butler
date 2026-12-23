@@ -33,20 +33,24 @@ jobs:
       - name: Check Rust source rules
         if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
         run: python3 "$GITHUB_WORKSPACE/.github/scripts/isolated.py" cargo run --locked -p butler-source-check -- .
-      # These four libraries allow panic/unwrap/expect and dead-code lints
-      # under test-support. --all-targets enables it through dev dependencies;
-      # retain their feature-free production check. Other ordinary libraries
-      # and binaries are covered by the workspace all-targets invocation.
+      # Keep a feature-free production check for these libraries. The workspace
+      # all-targets invocation also checks the E2E harness with test-support.
       - name: Clippy production libraries with stricter cfg lints
         if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
-        run: python3 "$GITHUB_WORKSPACE/.github/scripts/isolated.py" cargo clippy -p butler-turn -p butler-models -p butler-runtime -p butler-ledger --lib --locked --keep-going -- -D warnings
+        run: python3 "$GITHUB_WORKSPACE/.github/scripts/isolated.py" cargo clippy -p butler-turn -p butler-models -p butler-runtime -p butler-ledger -p butler-gateway -p butler-memory --lib --locked --keep-going -- -D warnings
       # E2E hooks compile only into the fixture agent the harness builds.
       - name: Clippy the E2E fixture agent
         if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
         run: python3 "$GITHUB_WORKSPACE/.github/scripts/isolated.py" cargo clippy -p butler-agent --bin butler-agent -p butler-platform --bin butler-sandbox --features butler-platform/test-support,butler-agent/e2e-fixtures --locked --keep-going -- -D warnings
       - name: Clippy all targets
         if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
-        run: python3 "$GITHUB_WORKSPACE/.github/scripts/isolated.py" cargo clippy --workspace --all-targets --locked --keep-going -- -D warnings
+        run: python3 "$GITHUB_WORKSPACE/.github/scripts/isolated.py" cargo clippy --workspace --exclude butler-source-check --all-targets --locked --keep-going -- -D warnings
+      # butler-source-check enables proc-macro2 span-locations. Selected with the
+      # workspace, that feature reaches the proc-macro2 the product's Linux dependencies
+      # link, so they and every crate above them are checked again; it is linted on its own.
+      - name: Clippy the source rules tool
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+        run: python3 "$GITHUB_WORKSPACE/.github/scripts/isolated.py" cargo clippy -p butler-source-check --all-targets --locked --keep-going -- -D warnings
       - name: Check Windows agent crate selection against the Cargo graph
         if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
         run: python3 "$GITHUB_WORKSPACE/.github/scripts/isolated.py" python3 "$GITHUB_WORKSPACE/.github/scripts/ci_runtime_crates.py" --check

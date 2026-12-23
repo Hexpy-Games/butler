@@ -2,7 +2,6 @@
 use super::*;
 use serde_json::json;
 
-// test-category: pure-logic
 #[test]
 fn image_only_proof_covers_each_native_serializer() -> Result<(), HarnessError> {
     butler_e2e::gate!();
@@ -21,7 +20,6 @@ fn image_only_proof_covers_each_native_serializer() -> Result<(), HarnessError> 
     Ok(())
 }
 
-// test-category: pure-logic
 #[test]
 fn image_only_proof_uses_first_success_after_retries() -> Result<(), HarnessError> {
     butler_e2e::gate!();
@@ -48,7 +46,6 @@ fn image_only_proof_uses_first_success_after_retries() -> Result<(), HarnessErro
     Ok(())
 }
 
-// test-category: pure-logic
 #[test]
 fn image_only_proof_checks_completion_for_each_protocol() -> Result<(), HarnessError> {
     butler_e2e::gate!();

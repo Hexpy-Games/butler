@@ -1,5 +1,5 @@
 param([Parameter(Mandatory=$true)][string]$Launcher)
-# E2E: uses the installed artifact; never builds Rust or runs on the owner PC.
+# E2E: uses the installed artifact; never builds Rust or runs on a self-hosted machine.
 if ($env:RUNNER_ENVIRONMENT -ne 'github-hosted' -or $env:RUNNER_OS -ne 'Windows') {
     throw 'Task Scheduler smoke requires a disposable GitHub Windows runner'
 }

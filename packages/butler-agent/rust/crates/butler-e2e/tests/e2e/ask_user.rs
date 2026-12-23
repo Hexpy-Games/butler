@@ -14,6 +14,7 @@ pub(super) mod history;
 #[path = "ask_user/stub.rs"]
 pub(super) mod stub;
 use crate::ask_user_support::{assert_attention, pending, reply};
+use crate::idle_resources::writes::quiet_after_settle;
 use butler_e2e::e2e::{
     HarnessError,
     gateway::turn_state,
@@ -256,28 +257,38 @@ async fn ask_user_deferred_restores_and_later_answer_enters_existing_queue()
 }
 
 async fn measure_idle(s: &Scenario, question: &Value) -> Result<(), HarnessError> {
-    let data = s.sandbox.data.clone();
-    let readers = tokio::task::spawn_blocking(move || {
-        [
-            "agent-runtime/btcc.sqlite",
-            "app-server/butler-client.sqlite",
-        ]
-        .map(|path| {
-            let db = sqlite::open_with_flags(
-                data.join(path),
-                rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY,
-            )
-            .unwrap();
-            let version: u64 = db
-                .pragma_query_value(None, "data_version", |r| r.get(0))
+    let sample = async || {
+        let data = s.sandbox.data.clone();
+        let readers = tokio::task::spawn_blocking(move || {
+            [
+                "agent-runtime/btcc.sqlite",
+                "app-server/butler-client.sqlite",
+            ]
+            .map(|path| {
+                let db = sqlite::open_with_flags(
+                    data.join(path),
+                    rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY,
+                )
                 .unwrap();
-            (db, version)
+                let version: u64 = db
+                    .pragma_query_value(None, "data_version", |r| r.get(0))
+                    .unwrap();
+                (db, version)
+            })
         })
-    })
-    .await
-    .map_err(|e| HarnessError(e.to_string()))?;
-    let start = std::time::Instant::now();
-    tokio::time::sleep(Duration::from_secs(60)).await;
+        .await
+        .map_err(|e| HarnessError(e.to_string()))?;
+        let start = std::time::Instant::now();
+        Ok::<_, HarnessError>((readers, start))
+    };
+    let (_, (readers, start)) = quiet_after_settle(
+        &s.sandbox.data,
+        Some(&s.gw),
+        &[],
+        sample,
+        Duration::from_secs(2),
+    )
+    .await?;
     let changes = tokio::task::spawn_blocking(move || {
         readers.map(|(db, before)| {
             let after: u64 = db

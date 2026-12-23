@@ -96,7 +96,7 @@ async fn use_04_zai_coding_plan_quota_is_polled() -> Result<(), HarnessError> {
         .quota_polling()
         .start()
         .await?;
-    // Recording reads the owner's key from the environment; replay needs
+    // Recording reads the key from the environment; replay needs
     // none (the recorder does not check it).
     let key = if s.recording() {
         nonempty("ZAI_API_KEY").expect("recording USE-04 needs ZAI_API_KEY")

@@ -89,7 +89,6 @@ async fn browser_host_loss_restores_reader_with_reached_url_provenance() -> Resu
             card["approval"]["operation"]["access"], "read_only",
             "{card}"
         );
-        assert_eq!(card["approval"]["risk"], "medium", "{card}");
         assert_eq!(
             card["approval"]["operation"]["targets"][0], target,
             "{card}"

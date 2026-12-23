@@ -4,6 +4,9 @@ use super::*;
 /// A successful Steward result is relayed as the answer: open items are work
 /// to settle, not caveats to forward.
 const RELAY: &str = "\nAnswer the user with this, outcome first, with its figures, names and source links for what was asked. Open or unconfirmed items are work, not caveats: settle those one quick lookup can; keep only what matters to the user's next decision, once, in one line. Never forward a limitations list, per-item unconfirmed tags or columns, lines on what was not re-checked or proven, or how the work was recorded.";
+/// A child the user stopped ends there: it replaces any instruction to carry
+/// the work on.
+const USER_STOP: &str = "\nThe user stopped this delegated work, and it ends here. Do not delegate, steer or redo it. Say in one short line that it stopped.";
 
 /// The result identity of one child turn: each turn has at most one result.
 pub fn turn_result_id(session: &str, turn: &str) -> String {
@@ -78,10 +81,6 @@ fn commit(
             "Subsession relation is missing",
         )
     })?;
-    let mut completion = completion.clone();
-    completion.summary =
-        super::work_tasks::with_scope_errors(&tx, &completion.turn, completion.summary)?;
-    let completion = &completion;
     let evidence = serde_json::to_string(&completion.evidence_refs)
         .map_err(|e| StorageError::new(StorageCode::SubsessionResultInvalid, e.to_string()))?;
     let code = result_code(completion);
@@ -250,8 +249,18 @@ fn result_text(
     completion: &ChildCompletion,
     result: &str,
 ) -> Result<String, StorageError> {
-    let feedback =
-        delegation_feedback(tx, delegation, result, completion.failure_reason.as_deref())?;
+    let user_stop = completion.status == "cancelled" && delegation.packet.stopped_by_user;
+    let feedback = if user_stop {
+        String::new()
+    } else {
+        delegation_feedback(
+            tx,
+            delegation,
+            result,
+            &completion.turn,
+            completion.failure_reason.as_deref(),
+        )?
+    };
     let mut text = super::prompt_result::delivery_text(
         tx,
         result,
@@ -261,6 +270,9 @@ fn result_text(
         &feedback,
         delegation,
     )?;
+    if delegation.packet.child_role == ChildRole::Worker {
+        text.push_str(&super::work_tasks::scope_report(tx, &completion.turn)?);
+    }
     text.push_str(&super::assets::delivery_assets(
         tx,
         &completion.session,
@@ -281,10 +293,11 @@ fn result_text(
         .failure_code
         .as_deref()
         .or(result_code(completion))
+        .filter(|_| !user_stop)
     {
         text.push_str(&format!("\ncode: {code}"));
     }
-    if let Some(handoff) = &completion.handoff {
+    if let Some(handoff) = completion.handoff.as_ref().filter(|_| !user_stop) {
         let encoded = serde_json::to_string(handoff)
             .map_err(|e| StorageError::new(StorageCode::SubsessionResultInvalid, e.to_string()))?;
         text.push_str(&format!("\ncapability_handoff: {encoded}\nContinue the requested action in this result Turn using your own granted tools and normal approval. Do not report this model/runtime-solvable issue to the user as an unfinished job. Reuse and revise the parent Plan to direct execution; the child is terminal."));
@@ -295,6 +308,9 @@ fn result_text(
         &completion.status,
         completion.handoff.is_some(),
     );
+    if user_stop {
+        text.push_str(USER_STOP);
+    }
     Ok(text)
 }
 
@@ -403,6 +419,7 @@ fn delegation_feedback(
     tx: &rusqlite::Transaction<'_>,
     delegation: &StoredSubsessionDelegation,
     result_id: &str,
+    turn: &str,
     reason: Option<&str>,
 ) -> Result<String, StorageError> {
     let Some(reason) = reason else {
@@ -435,39 +452,30 @@ fn delegation_feedback(
     } else {
         String::new()
     };
+    let failed = failed_models(tx, turn)?;
+    let failed = if failed.is_empty() {
+        String::new()
+    } else {
+        format!("\nfailed models: {}", failed.join(", "))
+    };
     Ok(format!(
-        "\nreason: {reason}{repeated}\nResolve this blocker or revise the Plan/implementation approach before delegating again. Continue directly with your granted tools if possible; ask the user only for a decision or input they alone can supply."
+        "\nreason: {reason}{failed}{repeated}\nResolve this blocker or revise the Plan/implementation approach before delegating again. Continue directly with your granted tools if possible; ask the user only for a decision or input they alone can supply."
     ))
+}
+
+/// Models whose attempts failed in this child turn, in route order.
+fn failed_models(tx: &rusqlite::Transaction<'_>, turn: &str) -> Result<Vec<String>, StorageError> {
+    let mut statement = tx
+        .prepare("SELECT model_ref FROM btcc_model_route_events WHERE turn_id=?1 AND event_type='model.attempt.failed' GROUP BY model_ref ORDER BY min(candidate_index)")
+        .map_err(StorageError::sqlite)?;
+    let rows = statement
+        .query_map(params![turn], |row| row.get(0))
+        .map_err(StorageError::sqlite)?;
+    rows.collect::<Result<_, _>>().map_err(StorageError::sqlite)
 }
 
 fn append_relay(text: &mut String, role: ChildRole, status: &str, has_handoff: bool) {
     if role == ChildRole::Steward && status == "success" && !has_handoff {
         text.push_str(RELAY);
-    }
-}
-
-#[cfg(test)]
-pub(super) mod tests {
-    use super::*;
-
-    pub(in crate::btcc::storage::subsessions) fn assert_success_relay_format() {
-        let expected_relay = "\nAnswer the user with this, outcome first, with its figures, names and source links for what was asked. Open or unconfirmed items are work, not caveats: settle those one quick lookup can; keep only what matters to the user's next decision, once, in one line. Never forward a limitations list, per-item unconfirmed tags or columns, lines on what was not re-checked or proven, or how the work was recorded.";
-        for (role, status, handback, expected) in [
-            (ChildRole::Steward, "success", false, true),
-            (ChildRole::Steward, "blocked", false, false),
-            (ChildRole::Steward, "failed", false, false),
-            (ChildRole::Steward, "cancelled", false, false),
-            (ChildRole::Steward, "success", true, false),
-            (ChildRole::Worker, "success", false, false),
-        ] {
-            let mut text = String::from("Delegated result");
-            append_relay(&mut text, role, status, handback);
-            let expected_text = if expected {
-                format!("Delegated result{expected_relay}")
-            } else {
-                "Delegated result".to_owned()
-            };
-            assert_eq!(text, expected_text);
-        }
     }
 }

@@ -26,6 +26,7 @@ pub(super) async fn execute(
                 anchor_message_id: invocation.turn.original_message_id.clone(),
                 request,
                 user_request: None,
+                attachments: Vec::new(),
                 previous_relation_id: call
                     .arguments
                     .get("previous_relation_id")
@@ -205,6 +206,7 @@ pub(super) async fn cancel(
             relation_id: text("relation_id"),
             safe_title: text("safe_title"),
             child_role: butler_turn::workspace::SessionRole::Steward,
+            by_user: false,
         })
         .await
         .map_err(ToolExecutionError::Integrity)?;

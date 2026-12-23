@@ -1,4 +1,3 @@
-// test-category: race
 /**
  * The right pane moving with a running native browser tab, in the real App (#1585 covers the capture hang itself).
  * The native view cannot follow a CSS transform, so a still stands in while the pane moves. Reads every frame the App's

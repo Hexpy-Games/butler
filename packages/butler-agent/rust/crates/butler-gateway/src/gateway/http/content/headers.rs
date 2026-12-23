@@ -1,7 +1,7 @@
 use super::super::HttpState;
 use axum::http::{HeaderMap, HeaderValue};
 
-pub(super) fn build(state: &HttpState) -> HeaderMap {
+pub(super) fn build(state: &HttpState, preview: bool) -> HeaderMap {
     let remote = state.remote.snapshot();
     let mut ancestors = vec!["app://butler".to_owned()];
     for host in state
@@ -17,8 +17,13 @@ pub(super) fn build(state: &HttpState) -> HeaderMap {
         };
         ancestors.extend([format!("http://{host}"), format!("https://{host}")]);
     }
+    let connect_src = if preview {
+        "'self' http://localhost:* http://127.0.0.1:* ws://localhost:* ws://127.0.0.1:*"
+    } else {
+        "'self'"
+    };
     let csp = format!(
-        "frame-ancestors {}; default-src 'self' 'unsafe-inline' 'unsafe-eval' data: blob: https:; connect-src 'self'; form-action 'self'; base-uri 'self'; object-src 'none'",
+        "frame-ancestors {}; default-src 'self' 'unsafe-inline' 'unsafe-eval' data: blob: https:; connect-src {connect_src}; form-action 'self'; base-uri 'self'; object-src 'none'",
         ancestors.join(" ")
     );
     let mut headers = HeaderMap::new();
@@ -64,7 +69,7 @@ pub(super) fn ui_frames(state: &HttpState) -> String {
 
 /// Top-level previews retain the content origin sandbox, without gateway privileges.
 pub(super) fn sandbox_file(state: &HttpState, response: &mut axum::response::Response) {
-    let fallback = build(state);
+    let fallback = build(state, false);
     let policy = response
         .headers()
         .get("content-security-policy")

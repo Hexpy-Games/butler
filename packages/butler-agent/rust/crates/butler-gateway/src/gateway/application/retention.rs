@@ -140,11 +140,6 @@ impl RetentionOwner {
             completed.await;
         }
     }
-
-    #[cfg(test)]
-    pub(super) async fn schedule(&self, turn_id: String) {
-        let _ = self.inner.sender.send(Command::Turn(turn_id)).await;
-    }
 }
 impl Drop for Inner {
     fn drop(&mut self) {

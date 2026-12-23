@@ -1,4 +1,3 @@
-// test-category: race
 // Renderer replay on an isolated native gateway; headless Chromium, no live model calls.
 import { captureCells, smokeCapture } from "../support/smoke-capture.ts";
 import { strict as assert } from "node:assert";

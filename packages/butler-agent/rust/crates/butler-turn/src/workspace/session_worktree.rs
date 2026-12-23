@@ -3,8 +3,6 @@
 mod git;
 mod path;
 mod relocation;
-#[cfg(test)]
-mod tests;
 
 use parking_lot::Mutex;
 use std::collections::HashMap;

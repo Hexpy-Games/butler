@@ -81,7 +81,7 @@ bun run app:client:dev
 
 ## Checks
 
-Read [AGENTS.md](AGENTS.md) before changing code. Run every test or check with a fresh temporary `HOME` and `BUTLER_DATA`; never use the owner's real `~/.butler`. Before you open a pull request, run:
+Read [AGENTS.md](AGENTS.md) before changing code. Run every test or check with a fresh temporary `HOME` and `BUTLER_DATA`; never use your real `~/.butler`. Before you open a pull request, run:
 
 ```sh
 export HOME="$(mktemp -d)" BUTLER_DATA="$(mktemp -d)"
@@ -91,12 +91,10 @@ bun run check
 
 | Command | What it runs |
 | --- | --- |
-| `bun run check` | `lint`, `typecheck` and the fast unit tests |
+| `bun run check` | lifecycle-check, `lint` and `typecheck` |
 | `bun run lint` | ESLint, the design-system and motion lints, Prettier and Stylelint for CSS, and `lint:repo` |
-| `bun run lint:repo` | Rejects tracked symlinks that are absolute, leave the repository or point into `.claude/worktrees` |
+| `bun run lint:repo` | Rejects tracked symlinks that are absolute, leave the repository or point into `.claude/worktrees`, home paths, private network addresses and work documents. Set `BUTLER_PRIVATE_TERMS_FILE` to an absolute path outside the repo (one term per line) to reject your own private terms too |
 | `bun run typecheck` | `tsc` for the repository and for the UI |
-| `bun run test:unit` | Every test in `tests/unit` |
-| `bun run check:full` | `check` plus the packaging tests |
 | `bun run format` | Fixes what ESLint and Prettier can fix |
 
 The pre-commit hook runs `lint` and `typecheck`. When you change dependencies, regenerate the third-party notices with `node deploy/licenses/generate.mjs`; CI checks them with `--check`. Scripts in `tests/smoke` drive the built UI, for example `bun run app:layout:smoke` and `bun run app:design-system:smoke`.
@@ -125,9 +123,9 @@ export ORT_PREFER_DYNAMIC_LINK=0 ORT_SKIP_DOWNLOAD=1
 cargo clippy -p butler-host -p butler-agent --all-targets --locked --no-default-features --features static-ort -- -D warnings
 ```
 
-Run Clippy on the crates you changed; the example selects the Agent's static build. For default prebuilt builds, omit those feature flags. CI also runs the workspace with `cargo nextest run --workspace --locked`.
+Run Clippy on the crates you changed; the example selects the Agent's static build. For default prebuilt builds, omit those feature flags.
 
-Test changed behavior E2E first: `BUTLER_E2E_TIER=stub cargo test --locked -p butler-e2e`. Use stub or replay only. Non-E2E tests require a `// test-category: race`, `security`, `pure-logic` or `format-pin` marker directly above the test function; source-check ratchets the counts in `source-check-tests.txt`, which may only decrease. Live cassette recording, when explicitly required, uses only the model in the `live-e2e` environment variable `BUTLER_E2E_LIVE_MODEL`. The [harness README](packages/butler-agent/rust/crates/butler-e2e/README.md) covers tiers and recording.
+Test changed behavior E2E first: `BUTLER_E2E_TIER=stub cargo test --locked -p butler-e2e`. Use stub or replay only. Butler has no unit tests: never add a test outside `butler-e2e`; source-check and `.github/scripts/no-unit-tests.py` reject them. Live cassette recording, when explicitly required, uses only the model in the `live-e2e` environment variable `BUTLER_E2E_LIVE_MODEL`. The [harness README](packages/butler-agent/rust/crates/butler-e2e/README.md) covers tiers and recording.
 
 Keep source files at most 500 lines and production functions at most 80 lines. OS-specific code belongs only in `butler-platform`; unsafe code is forbidden. Performance checks must verify complete, current results. Follow the detailed request-path and idle-work rules in [AGENTS.md](AGENTS.md).
 
@@ -145,9 +143,9 @@ App UI is built only from the Butler design system (`@/butler-ds`). Keep UI copy
 
 The manual and the rest of [butler-agent.com](https://butler-agent.com) are kept in a separate, private site repository. When a change alters what users see or do, say so in the merge commit or pull request so the matching manual page gets updated.
 
-## Project records
+## Work documents
 
-Specs, plans, decisions, implementation reports and experiment evidence belong in the [Project Ledger](packages/project-ledger/README.md). Write them through its CLI (`packages/project-ledger/bin/project-ledger`) or Butler's native tools. Never add work documents anywhere in the repo; keep scratch in `$TMPDIR`. Work and Task records reference canonical record IDs. Package READMEs remain the home for usage and API notes that belong to the source.
+Never add work documents (specs, plans, decisions, implementation reports, experiment evidence) to the repo; put them in the issue or pull request, and keep scratch in `$TMPDIR`. Package READMEs remain the home for usage and API notes that belong to the source.
 
 ## Branches and CI
 
@@ -163,7 +161,7 @@ scripts/premerge            # optional; the pre-push hook runs it and skips cont
 git push origin HEAD:main
 ```
 
-`scripts/premerge` runs `scripts/prepush` (workspace Clippy), `ds-approval` over the merged range, tests of the changed Rust packages only, and the other checks and stub E2E sets that PR CI would select for the changed paths; workspace-wide test failures surface in main-push CI. A host may set `BUTLER_PREMERGE_TARGET` and `BUTLER_PREMERGE_LOCK` to share one build target with one premerge at a time, but a checkout with its own built target (`CARGO_TARGET_DIR` inside the checkout, or the in-tree `packages/butler-agent/rust/target`) builds there instead. The stub E2E needs `BUTLER_E2E_EMBEDDING_ASSETS` naming a directory with the pinned bge-m3 files (`.github/actions/e2e-stub`). A re-merge of an identical change reuses the earlier pass when the incoming commits share no CI category with it. If the push is rejected because `main` moved, recreate the merge on the new tip and push again: `git fetch origin && git switch --detach origin/main && git merge --no-ff -m "$(git log -1 --format=%B <rejected merge>)" <type>/<slug> && git push origin HEAD:main`. Release fixes and merge-backs are pushed the same way. Force-pushes and deletion of `main` and `release/**` are blocked for everyone, admins included. Main-push CI is the alarm: a red run opens or updates a `Main CI failure` issue listing the merges since the last green run with `git revert -m 1 <merge>` commands.
+`scripts/premerge` runs `scripts/prepush` (workspace Clippy), `ds-approval` over the merged range, tests of the changed Rust packages only, and the other checks and stub E2E sets that PR CI would select for the changed paths; workspace-wide test failures surface in main-push CI. On a macOS host it also runs `browser-split-motion-electron`, the real-App check of the browser pane opening and closing, when the browser pane, the shell blocks around it or that smoke changes. No GitHub job runs it, so a merge pushed from Windows or Linux skips it with a printed line. A host may set `BUTLER_PREMERGE_TARGET` and `BUTLER_PREMERGE_LOCK` to share one build target with one premerge at a time, but a checkout with its own built target (`CARGO_TARGET_DIR` inside the checkout, or the in-tree `packages/butler-agent/rust/target`) builds there instead. The stub E2E needs `BUTLER_E2E_EMBEDDING_ASSETS` naming a directory with the pinned bge-m3 files (`.github/actions/e2e-stub`). A re-merge of an identical change reuses the earlier pass when the incoming commits share no CI category with it. If the push is rejected because `main` moved, recreate the merge on the new tip and push again: `git fetch origin && git switch --detach origin/main && git merge --no-ff -m "$(git log -1 --format=%B <rejected merge>)" <type>/<slug> && git push origin HEAD:main`. Release fixes and merge-backs are pushed the same way. Force-pushes and deletion of `main` and `release/**` are blocked for everyone, admins included. Main-push CI is the alarm: a red run opens or updates a `Main CI failure` issue listing the merges since the last green run with `git revert -m 1 <merge>` commands.
 
 External contributors open a pull request from a fork against `main`. It needs the `gate` check and a signed CLA (`cla`). A maintainer reads the whole diff, including every `.github/` change, before approving its workflow run, then admin-merges it with a merge commit.
 
@@ -177,10 +175,10 @@ Release branches are `release/X.Y.Z` or `release/X.Y.Z-preview.N`. New features 
 
 A release is a `vX.Y.Z` (or `vX.Y.Z-preview.N`) tag on a proven commit of `release/<v>`.
 
-1. Set the version with `python3 .github/scripts/version.py set X.Y.Z` (the base version; previews share it). This is the only way to bump: it writes `VERSION` and every copy (root, Electron and progress-projection `package.json`, both Agent `Cargo.toml`s), refreshes `bun.lock`, the Electron `package-lock.json` and `Cargo.lock`, and refreshes the license inventory. The "Every version file matches VERSION" lint fails any hand edit.
+1. Set the version with `python3 .github/scripts/version.py set X.Y.Z` (the base version; previews share it). This is the only way to bump the version. It updates `VERSION`, the root, Electron and progress-projection `package.json` files, and `crates/butler-agent-cli/Cargo.toml`. It also refreshes `bun.lock`, the Electron `package-lock.json` and `Cargo.lock`, and the license inventory. The "Every version file matches VERSION" lint fails any hand edit.
 2. Write the release notes in `.github/releases/vX.Y.Z.md`. English comes first, then Korean after a `---` line. Inside each language, group items under `## New`, `## Improved`, `## Fixed` and `## Known issues` (`## 기능 추가`, `## 개선`, `## 버그 수정`, `## 알려진 이슈`) in that order, and leave out empty ones. Known issues lists the open bugs a user can hit at release time, plus known limitations such as the SmartScreen warning. Leave out internal, test, CI and tooling issues, anything security-sensitive, and feature requests. Once a bug is fixed, it moves to Fixed in the release that ships the fix. Keep internal text out: no test waivers, CI results or issue links. `release-notes.py` fails on Korean before English and on any other heading except `## 다운로드 / Download`. Preview tags (`vX.Y.Z-preview.N`) use `.github/releases/vX.Y.Z-preview.md`. Every macOS release, preview or stable, is signed, notarized and stapled.
 3. Merge the notes/version changes into main, then cut `release/<v>` from `origin/main` (hotfixes may start from the last tag). The push starts integration and derives both test-build versions from the release branch.
-4. The owner installs the Mac and Windows test builds while integration runs. Fix failures through `fix/<v>-<slug>` merges into the candidate. Do not rerun passing jobs with unchanged inputs or retry flaky tests to get green; search existing issues first and link an open issue.
+4. A maintainer installs the Mac and Windows test builds while integration runs. Fix failures through `fix/<v>-<slug>` merges into the candidate. Do not rerun passing jobs with unchanged inputs or retry flaky tests to get green; search existing issues first and link an open issue. Scheduled main runs do not start while any release/<v> branch lacks its v<v> tag; if one was already running when the release began, cancel it before re-running failed release jobs.
 5. After complete integration proof and real-machine approval, the coordinator tags that exact SHA `v<v>`. Previews have standing approval; stable tags require the owner's explicit confirmation. `release.yml` blocks builds until every integration workflow gate, including live E2E on that SHA, is green directly or through matching integration receipts.
 6. The tag builds all release platforms and publishes only after the assets and checksums exist. Dispatch `post-release-verify.yml` with the previous tag as baseline, then merge the release branch back to main as a merge commit. For a stable tag the run reports the Windows App as not verified, because only the Microsoft Store ships it.
 
@@ -244,10 +242,10 @@ CI SDKs use `ghcr.io/hexpy-games/butler-ci/native-deps:<target>-<recipe-hash>`.
 Cargo build trees use `ghcr.io/hexpy-games/butler-ci/cargo-target:<platform>-<compatibility-key>`;
 immutable generation tags append `--<run-id>-<attempt>`. Existing build jobs
 publish on main/release pushes after building; two Cargo generations per key
-survive. SDK keys are write once. Readers use `oras` 1.2.3 anonymously and verify
+survive. SDK keys use namespace 2. CI trusts an SDK only when its digest matches
+the key's entry in `static-ort-published.json`. Readers use `oras` 1.2.3 anonymously and verify
 OCI SHA-256, sizes and the inner SDK/Cargo digests before adopting any output.
-Missing public keys fall back to a build (CI static SDK consumers still require
-publication). These packages are build inputs, outside the product Releases feed.
+These packages are build inputs, outside the product Releases feed.
 
 After the first publish, an organization package administrator must open each
 package's **Package settings → Danger Zone → Change visibility → Public**:
@@ -261,4 +259,10 @@ publish/prune with `GITHUB_TOKEN` and `packages: write`; no PAT or added secret
 is needed. Public visibility requires this one-time settings action because
 GitHub's documented REST package API does not expose a visibility update.
 
-Dispatch `native-deps.yml` on main and verify all four public targets first.
+Merge a recipe, toolchain or lock change first so `native-deps.yml` can publish
+the SDKs on main. Static ORT preparation fails closed on every non-Windows
+GitHub Actions run that consumes the SDK until a follow-up commit pins the
+digests. Use the `Published verified … run=` lines from the latest successful
+`native-deps.yml` run on main because a re-run can republish the tag. Never pin
+a digest from an `Already published` line. Self-hosted Windows runners build
+the SDK from source and cache it locally. No SDKs are published for these runners.

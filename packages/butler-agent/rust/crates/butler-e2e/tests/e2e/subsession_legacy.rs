@@ -402,7 +402,7 @@ async fn quit_presence_uses_child_execution_not_ghost_waiting_cards() -> Result<
     assert_eq!(active.data()["classification"], "active_work_detected");
     {
         let db = sqlite::open(s.sandbox.data.join("agent-runtime/btcc.sqlite")).unwrap();
-        // Match the owner's old child turns: completed, no result record,
+        // Match child turns from older versions: completed, no result record,
         // with their display activity still marked nonterminal.
         db.execute_batch(
             "UPDATE btcc_turns SET semantic_state='delivered',final_disposition='completed';

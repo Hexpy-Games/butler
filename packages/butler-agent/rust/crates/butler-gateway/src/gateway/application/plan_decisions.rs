@@ -4,8 +4,6 @@ mod contracts;
 mod helpers;
 mod workflow;
 
-#[cfg(test)]
-pub(crate) use contracts::TestAppPlanDecisionLedger;
 pub use contracts::{
     AppPlanDecisionAction, AppPlanDecisionLedgerError, AppPlanDecisionLedgerFuture,
     AppPlanDecisionLedgerPort, AppPlanDecisionPlan, AppPlanDecisionRequest, AppPlanDecisionResult,

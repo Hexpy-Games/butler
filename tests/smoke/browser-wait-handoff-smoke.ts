@@ -1,6 +1,5 @@
 import { captureCells, smokeCapture } from "../support/smoke-capture.ts";
 import { getAppCopy } from "../../packages/butler-i18n/src/index.ts";
-// test-category: race
 /** browser_wait_for_user hand-off through the real gateway and UI; stub model and a scripted
  * browser host. The user holds the tab for a secure field → hand-off card (no permission ask) →
  * Open to check → Give back to Butler → the call resumes; Stop task cancels. Desktop pages get a

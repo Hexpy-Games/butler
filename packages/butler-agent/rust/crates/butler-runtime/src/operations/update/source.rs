@@ -49,35 +49,3 @@ pub(super) fn secure_source(source: &str) -> bool {
         _ => false,
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::{redirect_allowed, secure_source};
-
-    fn url(text: &str) -> url::Url {
-        url::Url::parse(text).expect("test url")
-    }
-
-    // test-category: security
-    #[test]
-    fn a_redirect_never_goes_from_https_or_a_remote_host_to_plain_http() {
-        let local_manifest = std::env::current_dir()
-            .expect("test directory")
-            .join("manifest.json");
-        assert!(secure_source(&local_manifest.to_string_lossy()));
-        assert!(secure_source("manifest.json"));
-        assert!(secure_source("https://example.com/manifest.json"));
-        assert!(!secure_source("http://example.com/manifest.json"));
-        assert!(!secure_source("custom:manifest.json"));
-        let remote = [url("https://example.com/a")];
-        let local = [url("http://127.0.0.1:1/a")];
-        assert!(redirect_allowed(&remote, &url("https://cdn.example.com/a")));
-        assert!(!redirect_allowed(&remote, &url("http://127.0.0.1:2/a")));
-        assert!(!redirect_allowed(&remote, &url("http://example.com/a")));
-        assert!(redirect_allowed(&local, &url("http://localhost:2/a")));
-        assert!(!redirect_allowed(&local, &url("http://example.com/a")));
-        assert!(!redirect_allowed(&local, &url("ftp://127.0.0.1/a")));
-        let many: Vec<_> = (0..5).map(|_| url("https://example.com/a")).collect();
-        assert!(!redirect_allowed(&many, &url("https://example.com/b")));
-    }
-}

@@ -3,7 +3,7 @@ import { appCopy } from "./copy.ts";
 import type { AppCopy } from "./copy.ts";
 import { approvalTargetsFromTransport, chatFolderShown, isAbsolutePath } from "./approvalTargets.ts";
 import { scheduleTiming } from "./scheduleLabels.ts";
-import type { AccessMode, ApprovalRisk, ApprovalSummary, AuthorityApprovalCard, FolderAccess, PermissionRuleOperation } from "./types.ts";
+import type { AccessMode, ApprovalSummary, AuthorityApprovalCard, FolderAccess, PermissionRuleOperation } from "./types.ts";
 
 type ApprovalRequestCopy = AppCopy["interfaceTemplates"]["approvalRequest"];
 
@@ -32,8 +32,6 @@ export interface ApprovalRequestView {
   details: ApprovalDetail[];
   /** Path lines eligible for visual abbreviation; commands remain verbatim. */
   pathDetails?: string[];
-  /** As the agent sent it; commands carry none. */
-  risk?: ApprovalRisk;
   /** What "Always allow in this conversation" covers. */
   conversationScope?: string;
   ruleText?: string;
@@ -44,7 +42,6 @@ export interface ApprovalRequestView {
 const MAX_EXAMPLES = 3;
 /** Target kinds that say what a request without examples acts on. */
 const DETAIL_TARGET_KINDS: ReadonlySet<string> = new Set(["connector", "schedule", "other", "outside", "file"]);
-const RISKS: readonly string[] = ["low", "medium", "high"];
 
 const RULE_KEYS = ["read", "write", "command"] as const;
 
@@ -72,7 +69,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
  */
 export function normalizeApprovalSummary(value: unknown): ApprovalSummary | undefined {
   if (!isRecord(value)) return undefined;
-  const { action_kind: actionKind, count = 1, risk } = value;
+  const { action_kind: actionKind, count = 1 } = value;
   if (typeof actionKind !== "string" || !actionKind.trim()) return undefined;
   if (typeof count !== "number" || !Number.isSafeInteger(count) || count < 0) return undefined;
   const { targets, relative } = approvalTargetsFromTransport(value.targets);
@@ -93,7 +90,6 @@ export function normalizeApprovalSummary(value: unknown): ApprovalSummary | unde
     ...(schedule ? { schedule } : {}),
     ...(value.command_access === "read_only_unisolated" ? { commandAccess: value.command_access } : {}),
     ...(examplesTruncated.some(Boolean) ? { examplesTruncated } : {}),
-    ...(typeof risk === "string" && RISKS.includes(risk) ? { risk: risk as ApprovalRisk } : {}),
   };
 }
 
@@ -160,8 +156,7 @@ function normalizeOperation(value: unknown): ApprovalSummary["operation"] {
 /**
  * The card for a pending request: a sentence per action kind; the generic
  * sentence for a kind this App does not know; the legacy `scope` text (then
- * the reason) from an agent that sends no `approval`. `risk` is shown as the
- * agent sent it; the App never classifies.
+ * the reason) from an agent that sends no `approval`.
  */
 export function approvalRequestView(
   card: Pick<AuthorityApprovalCard, "approval" | "scope" | "reason">,
@@ -173,7 +168,6 @@ export function approvalRequestView(
     return {
       title: scope ? `${scope.title} · ${scope.description}` : card.reason,
       details: [],
-      risk: "high",
       actionKind: "other",
       ...(scope ? { conversationScope: scope.description } : {}),
     };
@@ -190,7 +184,7 @@ export function approvalRequestView(
          ...(Object.values(rule.access).includes("ask") ? [p.askEnds] : [])]
       : [rule.kind === "folder" ? p.folder : p.effect[rule.effect][rule.scope], folder];
     return {
-      title: p.title, risk: approval.risk ?? "medium", actionKind: "other",
+      title: p.title, actionKind: "other",
       details: [...(card.reason === "authority.taintReason" ? [copy.taintReason] : []), ...lines, rule.reason],
     };
   }
@@ -211,7 +205,6 @@ export function approvalRequestView(
       ...actionDetails(approval, actionKind, card, copy)],
     pathDetails: operation ? operationTargets(operation, copy) : [...(!COMMAND_KINDS.has(actionKind) ? approval.examples.filter(isAbsolutePath) : []),
       ...approval.targets.filter(target => target.kind === "outside").map(target => target.path)],
-    ...(approval.risk ? { risk: approval.risk } : {}),
     ruleText,
     conversationScope: ruleText ?? (approval.targets.some(target => target.kind === "outside") ? copy.covers.other : actionKind === "edit_files" ? copy.covers.editFiles(workspace)
       : COMMAND_KINDS.has(actionKind) ? copy.covers.command(workspace)
@@ -270,10 +263,10 @@ function operationDetails(operation: NonNullable<ApprovalSummary["operation"]>, 
       `${c.qualityLabel}: ${image.quality === "auto" ? c.default : quality}`, `${c.prompt}: ${image.prompt}`];
   }
   return [...(operation.command ? [{ code: operation.command }] : []),
+    ...(operation.browser_steps ?? []).map(step => [copy.browserStep(step.action, step.role, step.name, step.frame), step.value_preview, ...step.addons].filter(Boolean).join(" · ")),
     ...operationTargets(operation, copy).map((target, index) => index === 0 && operation.browser_mode ? `${target} · ${copy.browserMode[operation.browser_mode]}` : target),
     ...(operation.tool === "browser_sign_in_wait" ? [copy.signInStep(operation.sign_in_step ?? "unknown_form")] : []),
-    ...(operation.tool === "browser_pay_wait" ? [copy.payStep(operation.wait_reason ?? "unknown_form")] : []),
-    ...(operation.browser_steps ?? []).map(step => [copy.browserStep(step.action, step.role, step.name, step.frame), step.value_preview, ...step.addons].filter(Boolean).join(" · "))];
+    ...(operation.tool === "browser_pay_wait" ? [copy.payStep(operation.wait_reason ?? "unknown_form")] : [])];
 }
 
 function sentence(kind: ApprovalActionKind, approval: ApprovalSummary, workspace: string | null, copy: ApprovalRequestCopy): string {

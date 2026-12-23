@@ -133,7 +133,7 @@ fn step(script: &Script, outputs: &[Value]) -> Value {
             *script.viewed.lock().unwrap() = outputs[0]["tab"].as_str().map(str::to_owned);
             model::call(1, "browser_read", &json!({"tab":outputs[0]["tab"]}))
         }
-        2 => model::call(2, "browser_open", &json!({"url":"http://localhost/"})),
+        2 => model::call(2, "browser_open", &json!({"url":"http://10.0.0.1/"})), // privacy-hygiene: allow-private-ip (denied LAN fixture)
         3 => model::call(3, "browser_open", &json!({"url":"file:///tmp/tides.html"})),
         4 => model::call(
             4,

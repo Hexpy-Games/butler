@@ -23,6 +23,7 @@ impl SubsessionService {
             .await?
         {
             packet.user_request = parent.packet.user_request;
+            packet.attachments = parent.packet.attachments;
         }
         Ok(())
     }

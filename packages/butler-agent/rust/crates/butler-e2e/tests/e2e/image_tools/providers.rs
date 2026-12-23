@@ -101,6 +101,121 @@ async fn xai_and_qwen_generate_and_edit_with_provider_wires() -> Result<(), Harn
 }
 
 #[tokio::test]
+async fn zai_images_are_stored_and_failures_are_reported() -> Result<(), HarnessError> {
+    butler_e2e::gate!();
+    let f = Fixture::start(Access::Auto, "openai").await?;
+    let key =
+        f.s.gw
+            .post(
+                "/credentials",
+                json!({"provider_id":"zai-api","api_key":"provider-image-stub"}),
+            )
+            .await?;
+    assert_eq!(key.status, 201, "{}", key.text);
+    let selection = json!({
+        "model_ref":"zai-api/glm-image",
+        "credential_id":key.data()["credential"]["id"]
+    });
+    let registered =
+        f.s.gw
+            .post("/settings/image-model/registered", selection.clone())
+            .await?;
+    assert_eq!(registered.status, 200, "{}", registered.text);
+    let selected =
+        f.s.gw
+            .send(
+                reqwest::Method::PUT,
+                "/settings/image-model",
+                Some(selection.to_string()),
+            )
+            .await?;
+    assert_eq!(selected.status, 200, "{}", selected.text);
+
+    let args = json!({"prompt":"A red kite","size":"1568x1056"});
+    f.script(
+        "Draw a kite",
+        vec![call("zai-gen", "generate_image", &args)],
+    );
+    f.run("Draw a kite").await?;
+    let generated = f.output("zai-gen");
+    assert_eq!(generated["status"], "ok", "{generated}");
+    let image = generated["image"].as_str().unwrap();
+    assert_eq!(
+        f.raw(&format!("/message-assets/{image}")).await?,
+        f.image.bytes()
+    );
+    let requests = f.image.requests();
+    assert_eq!(requests.len(), 1);
+    assert_eq!(requests[0].path, "/api/paas/v4/images/generations");
+    assert_eq!(
+        requests[0].authorization.as_deref(),
+        Some("Bearer provider-image-stub")
+    );
+    assert_eq!(
+        requests[0].json,
+        json!({"model":"glm-image","prompt":"A red kite","size":"1568x1056","quality":"hd"})
+    );
+
+    f.script(
+        "Edit the kite",
+        vec![call(
+            "zai-edit",
+            "edit_image",
+            &json!({"image":image,"prompt":"Make it blue"}),
+        )],
+    );
+    f.run("Edit the kite").await?;
+    assert_eq!(
+        f.output("zai-edit")["error"]["code"],
+        "image_edit_unsupported"
+    );
+    assert_eq!(f.image.requests().len(), 1);
+
+    f.image.respond(
+        json!({"data":[{"url":format!("{}/files/expired.png", f.image.base)}]})
+            .to_string()
+            .into_bytes(),
+        false,
+    );
+    f.script(
+        "Draw another kite",
+        vec![call("zai-expired", "generate_image", &args)],
+    );
+    f.run("Draw another kite").await?;
+    assert_eq!(f.output("zai-expired")["error"]["code"], "image_transport");
+
+    f.image.respond(
+        json!({"data":[],"content_filter":[{"role":"assistant","level":1}]})
+            .to_string()
+            .into_bytes(),
+        false,
+    );
+    f.script(
+        "Draw a filtered kite",
+        vec![call("zai-filtered", "generate_image", &args)],
+    );
+    f.run("Draw a filtered kite").await?;
+    assert_eq!(
+        f.output("zai-filtered")["error"]["code"],
+        "image_not_returned"
+    );
+
+    let refusal = "The image provider declined this prompt.";
+    f.image.fail(400, refusal);
+    f.script(
+        "Draw a refused kite",
+        vec![call("zai-refused", "generate_image", &args)],
+    );
+    f.run("Draw a refused kite").await?;
+    let refused = f.output("zai-refused");
+    assert_eq!(refused["error"]["code"], "image_provider_error");
+    assert_eq!(refused["error"]["message"], refusal);
+    assert_eq!(f.stored_images().await?, 1);
+    assert_eq!(f.image.requests().len(), 4);
+    f.finish().await
+}
+
+#[tokio::test]
 async fn legacy_image_selection_is_registered_without_rewrite() -> Result<(), HarnessError> {
     butler_e2e::gate!();
     let image = ImageServer::start().await?;

@@ -89,7 +89,7 @@ pub(crate) async fn resolve_step(
     }
     let frame = &observation.frames[index];
     let scripts = scripts().ok_or("page_scripts_unavailable")?;
-    let mut input = json!({"ref":reference,"obs":obs,"epoch":observation.epoch,"scroll":scroll});
+    let mut input = json!({"ref":reference,"obs":obs,"epoch":observation.epoch,"action":step["action"],"scroll":scroll});
     if !step["pointOffset"].is_null() {
         input["offset"] = step["pointOffset"].clone();
     }
@@ -120,6 +120,23 @@ pub(crate) async fn resolve_step(
         resolved["addons"] = json!([]);
     }
     Ok(resolved)
+}
+
+pub(crate) async fn select(
+    page: &Page,
+    args: &Value,
+    step: &Value,
+) -> Result<Option<Value>, String> {
+    let scripts = scripts().ok_or("page_scripts_unavailable")?;
+    let observation = current(page, &args["observation"]).ok_or("stale_ref")?;
+    let reference = js_string(&step["ref"]);
+    let frame = observation.frame_of(&reference).ok_or("stale_ref")?;
+    let list_options = observation
+        .node(&reference)
+        .is_some_and(|node| node["value"].is_string());
+    let input = json!({"ref":step["ref"],"obs":args["observation"],"epoch":observation.epoch,"value":step["value"],"listOptions":list_options});
+    page.until_dialog(page.evaluate(frame, &scripts.select(&input)))
+        .await
 }
 
 /// The observed main-frame control closest to a screenshot point, with its center.

@@ -1,5 +1,4 @@
 import { getAppCopy } from "../../packages/butler-i18n/src/index.ts";
-// test-category: security
 /** CDP input routed through the real App native view stack. */
 import { strict as assert } from "node:assert";
 import { mkdirSync, writeFileSync } from "node:fs";

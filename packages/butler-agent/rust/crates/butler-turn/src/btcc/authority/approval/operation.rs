@@ -206,9 +206,6 @@ fn browser_operation(facts: ApprovalFacts<'_>) -> ApprovalOperation {
             .unwrap_or(facts.target)
     });
     let mut targets = vec![site.to_owned()];
-    if let Some(url) = facts.input["url"].as_str() {
-        targets.push(url.into());
-    }
     targets.extend(
         facts.input["urls"]
             .as_array()

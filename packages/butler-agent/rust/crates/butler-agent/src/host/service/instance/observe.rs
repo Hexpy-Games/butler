@@ -13,7 +13,7 @@ use std::{fs, fs::File, fs::OpenOptions, io, path::Path};
 
 use butler_platform::instance::{InstanceLock, LockError};
 
-use super::record::record_update_lock_path;
+use super::record::{is_unparseable, record_update_lock_path};
 use super::{InstanceRecord, instance_lock_path, read_record};
 
 /// Error of a DATA lock held without a matching instance record. Instances
@@ -38,12 +38,14 @@ pub(crate) fn observe(data_root: &Path) -> Result<Ownership, crate::host::HostEr
         // now (the first start of this DATA raced the check above).
         serial = serialize(data_root)?;
     }
-    let ownership = Ownership {
-        locked: data_lock_held(data_root)?,
-        record: read_record(data_root)?,
+    let locked = data_lock_held(data_root)?;
+    let record = match read_record(data_root) {
+        Ok(record) => record,
+        Err(error) if !locked && is_unparseable(&error) => None,
+        Err(error) => return Err(error),
     };
     drop(serial);
-    Ok(ownership)
+    Ok(Ownership { locked, record })
 }
 
 /// [`observe`] off the async runtime: it can wait for a transition.

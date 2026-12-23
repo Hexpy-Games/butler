@@ -12,6 +12,7 @@ CREATE TABLE IF NOT EXISTS canon_proposals (
  resolved_at TEXT,
  source TEXT NOT NULL DEFAULT 'chat' CHECK(source IN('chat','mcp')),
  actor_json TEXT CHECK(actor_json IS NULL OR json_valid(actor_json)),
+ awaits_app INTEGER NOT NULL DEFAULT 0 CHECK(awaits_app IN (0,1)),
  CHECK(source='mcp' OR (session_id IS NOT NULL AND source_turn_id IS NOT NULL AND source_call_id IS NOT NULL))
 );
 CREATE INDEX IF NOT EXISTS canon_proposals_open_session ON canon_proposals(session_id,created_at) WHERE state='open';

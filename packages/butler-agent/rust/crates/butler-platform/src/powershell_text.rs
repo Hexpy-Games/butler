@@ -32,9 +32,14 @@ pub fn decoded(value: &str) -> String {
 /// A `powershell` command line running `script`, passed as UTF-16LE base64 so
 /// no default shell (cmd, PowerShell or pwsh) re-parses it.
 pub fn encoded_command(script: &str) -> String {
-    let bytes: Vec<u8> = script.encode_utf16().flat_map(u16::to_le_bytes).collect();
     format!(
         "powershell -NoProfile -NonInteractive -EncodedCommand {}",
-        STANDARD.encode(bytes)
+        encoded_script(script)
     )
+}
+
+/// The UTF-16LE base64 argument for PowerShell's `-EncodedCommand`.
+pub(crate) fn encoded_script(script: &str) -> String {
+    let bytes: Vec<u8> = script.encode_utf16().flat_map(u16::to_le_bytes).collect();
+    STANDARD.encode(bytes)
 }

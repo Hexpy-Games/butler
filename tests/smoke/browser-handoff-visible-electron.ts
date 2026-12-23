@@ -1,4 +1,3 @@
-// test-category: race
 /** A tab Butler hands over shows in the conversation's browser and takes the user's input.
  * Real App, stub model: Butler opens and reads a page, then waits for the user; the hand-off
  * opens the conversation's browser on that tab. Main may hear the pane's slot before the tab is

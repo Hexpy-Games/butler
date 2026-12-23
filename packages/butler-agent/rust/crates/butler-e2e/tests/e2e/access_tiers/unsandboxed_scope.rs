@@ -1,4 +1,3 @@
-// test-category: security
 //! Uncontained commands keep the ledger and inventory guards.
 use super::outputs;
 use super::stub::{self, Script, call};

@@ -15,15 +15,7 @@ pub(in crate::models::configuration) async fn write_mode_600(
     let path = path.to_owned();
     let bytes = bytes.to_owned();
     tokio::task::spawn_blocking(move || {
-        secure_fs::replace_private(
-            &path,
-            |file| {
-                #[cfg(test)]
-                super::super::durability_tests::interrupt_write(&path, file)?;
-                file.write_all(&bytes)
-            },
-            std::convert::identity,
-        )
+        secure_fs::replace_private(&path, |file| file.write_all(&bytes), std::convert::identity)
     })
     .await
     .map_err(|source| write_error().with_source(source))?

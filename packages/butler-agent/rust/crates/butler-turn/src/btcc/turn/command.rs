@@ -152,7 +152,7 @@ impl TurnCommand {
     }
 }
 
-#[cfg(any(test, feature = "test-support"))]
+#[cfg(feature = "test-support")]
 impl TurnCommand {
     /// A run command for fixtures, with a minimal unrouted model selection.
     // Passthrough: test-support fixture helper over command JSON.
@@ -189,7 +189,7 @@ impl TurnCommand {
     }
 }
 
-#[cfg(any(test, feature = "test-support"))]
+#[cfg(feature = "test-support")]
 impl CommandModelSelection {
     /// An unrouted `openai/gpt` selection for fixtures.
     pub fn fixture() -> Self {

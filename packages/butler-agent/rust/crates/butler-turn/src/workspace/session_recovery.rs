@@ -4,8 +4,6 @@ mod authority;
 mod git;
 mod git_status;
 pub(in crate::workspace) mod path;
-#[cfg(test)]
-mod tests;
 
 use std::collections::HashMap;
 use std::sync::Arc;

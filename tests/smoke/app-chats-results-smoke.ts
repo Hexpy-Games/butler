@@ -1,4 +1,3 @@
-// test-category: race
 // Real renderer with stub gateway transport. No model or native app is started.
 import { captureCells, smokeCapture } from "../support/smoke-capture.ts";
 import { strict as assert } from "node:assert";

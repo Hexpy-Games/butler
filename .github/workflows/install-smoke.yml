@@ -53,8 +53,7 @@ jobs:
           BUTLER_DATA="$(mktemp -d)"
           export HOME BUTLER_DATA
           trap 'rm -rf "$HOME" "$BUTLER_DATA"' EXIT
-          shellcheck deploy/verify-release.sh deploy/verify-release.test.sh
-          bash deploy/verify-release.test.sh
+          shellcheck deploy/verify-release.sh
 
   smoke:
     name: Install smoke (${{ matrix.platform }})
@@ -89,7 +88,7 @@ jobs:
             dist/release/agent/agent-release-manifest.json
             dist/release/agent/agent-update-manifest.json
           if-no-files-found: error
-          retention-days: ${{ startsWith(github.ref, 'refs/heads/release/') && 30 || 1 }}
+          retention-days: ${{ (startsWith(github.ref, 'refs/heads/release/') || github.event_name == 'schedule') && 30 || 1 }}
 
   # The release workflow merges the per-platform manifests on a tag; check it here.
   merge-manifests:

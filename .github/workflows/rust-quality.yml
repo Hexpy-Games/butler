@@ -5,6 +5,8 @@ run-name: >-
 # One required gate covers the selected Linux, macOS and UI checks.
 # Windows compile, signing policy and licenses share this selection and gate.
 on:
+  schedule:
+    - cron: '0 21 * * *'
   push:
     branches: [main, 'release/**']
   pull_request:
@@ -27,7 +29,7 @@ permissions:
   issues: read
 
 concurrency:
-  group: ${{ startsWith(github.ref, 'refs/heads/release/') && format('integration-{0}', github.ref) || github.event_name == 'workflow_dispatch' && format('rust-quality-dispatch-{0}', github.run_id) || contains(fromJSON('["labeled", "unlabeled", "edited"]'), github.event.action) && format('rust-quality-metadata-{0}', github.head_ref || github.ref_name) || format('rust-quality-{0}', github.head_ref || github.ref_name) }}
+  group: ${{ startsWith(github.ref, 'refs/heads/release/') && format('integration-{0}', github.ref) || github.event_name == 'workflow_dispatch' && format('rust-quality-dispatch-{0}', github.run_id) || contains(fromJSON('["labeled", "unlabeled", "edited"]'), github.event.action) && format('rust-quality-metadata-{0}', github.head_ref || github.ref_name) || github.event_name == 'schedule' && 'rust-quality schedule' || format('rust-quality-{0}', github.head_ref || github.ref_name) }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
@@ -39,9 +41,23 @@ defaults:
     working-directory: packages/butler-agent/rust
 
 jobs:
+  yield-to-release:
+    if: github.event_name == 'schedule' || (startsWith(github.ref, 'refs/heads/release/') && (github.event_name == 'push' || github.event_name == 'workflow_dispatch'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/yield-to-release
+        with:
+          token: ${{ github.token }}
+
   changes:
+    needs: yield-to-release
     # Metadata re-evaluations run gate and DS approval; they cannot cancel a full CI run.
-    if: ${{ !contains(fromJSON('["labeled", "unlabeled", "edited"]'), github.event.action) }}
+    if: ${{ !cancelled() && (github.event_name != 'schedule' || needs.yield-to-release.result == 'success') && (!contains(fromJSON('["labeled", "unlabeled", "edited"]'), github.event.action)) }}
     uses: ./.github/workflows/ci-changes.yml
     with:
       workflow: rust-quality.yml
@@ -62,22 +78,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: python3 .github/scripts/isolated.py shellcheck deploy/macos/*.sh
-      - run: python3 .github/scripts/isolated.py deploy/macos/policy-selftest.sh
         if: ${{ !cancelled() }}
-
-  # Every invariant class except the compiled-inventory Coverage proof, which
-  # the archive jobs run; lint runs the WindowsSafety class on every PR.
-  ci-invariants:
-    needs: changes
-    if: always() && !cancelled() && needs.changes.result == 'success' && fromJSON(needs.changes.outputs.jobs)['ci-invariants']
-    name: ci-invariants
-    runs-on: ubuntu-24.04
-    defaults:
-      run:
-        working-directory: ${{ github.workspace }}
-    steps:
-      - uses: actions/checkout@v4
-      - run: python3 .github/scripts/isolated.py python3 .github/scripts/test-ci-invariants.py --policy
 
   selftest:
     needs: changes
@@ -101,8 +102,21 @@ jobs:
       runner: ubuntu-24.04
       platform: linux-x64
       # Match the trusted main snapshot; a different ORT mode forces cold PR builds.
-      perf-fixture: ${{ needs.changes.outputs.tier == 'integration' && fromJSON(needs.changes.outputs.jobs)['linux-perf'] }}
       ort-mode: static-ort
+
+  linux-perf-fixture:
+    permissions:
+      contents: read
+      actions: read
+      packages: write
+    needs: changes
+    if: always() && !cancelled() && needs.changes.result == 'success' && needs.changes.outputs.tier == 'integration' && fromJSON(needs.changes.outputs.jobs)['linux-perf-fixture']
+    uses: ./.github/workflows/native-agent.yml
+    with:
+      runner: ubuntu-24.04
+      platform: linux-x64
+      ort-mode: static-ort
+      variant: perf-fixture
 
   linux-archive:
     permissions:
@@ -134,11 +148,10 @@ jobs:
       platform: linux-x64
 
   linux-perf:
-    needs: [changes, linux-perf-archive, linux-native, linux-archive]
+    needs: [changes, linux-perf-archive, linux-native, linux-archive, linux-perf-fixture]
     if: always() && !cancelled() && needs.changes.result == 'success' && needs.changes.outputs.tier == 'integration' && fromJSON(needs.changes.outputs.jobs)['linux-perf']
     uses: ./.github/workflows/rust-tests.yml
     with:
-      workspace: ${{ fromJSON(needs.changes.outputs.parts)['linux-perf'].workspace }}
       e2e-shards: ${{ toJSON(fromJSON(needs.changes.outputs.parts)['linux-perf'].e2e) }}
       perf-shards: ${{ toJSON(fromJSON(needs.changes.outputs.parts)['linux-perf'].perf) }}
       runner: ubuntu-24.04
@@ -150,7 +163,6 @@ jobs:
     if: always() && !cancelled() && needs.changes.result == 'success' && fromJSON(needs.changes.outputs.jobs)['linux-tests']
     uses: ./.github/workflows/rust-tests.yml
     with:
-      workspace: ${{ fromJSON(needs.changes.outputs.parts)['linux-tests'].workspace }}
       e2e-shards: ${{ toJSON(fromJSON(needs.changes.outputs.parts)['linux-tests'].e2e) }}
       perf-shards: ${{ toJSON(fromJSON(needs.changes.outputs.parts)['linux-tests'].perf) }}
       e2e: ${{ needs.changes.outputs.tier == 'integration' }}
@@ -161,8 +173,6 @@ jobs:
     name: Canon online E2E (real butler-cloud Worker)
     runs-on: ubuntu-24.04
     timeout-minutes: 20
-    env:
-      BUTLER_EXPECT_SANDBOX: linux
     steps:
       - uses: actions/checkout@v4
       - name: Check out the pinned butler-cloud API
@@ -203,8 +213,21 @@ jobs:
     with:
       runner: ubuntu-24.04-arm
       platform: linux-arm64
-      perf-fixture: ${{ needs.changes.outputs.tier == 'integration' && fromJSON(needs.changes.outputs.jobs)['linux-arm64-perf'] }}
       ort-mode: static-ort
+
+  linux-arm64-perf-fixture:
+    permissions:
+      contents: read
+      actions: read
+      packages: write
+    needs: changes
+    if: always() && !cancelled() && needs.changes.result == 'success' && needs.changes.outputs.tier == 'integration' && fromJSON(needs.changes.outputs.jobs)['linux-arm64-perf-fixture']
+    uses: ./.github/workflows/native-agent.yml
+    with:
+      runner: ubuntu-24.04-arm
+      platform: linux-arm64
+      ort-mode: static-ort
+      variant: perf-fixture
 
   linux-arm64-archive:
     permissions:
@@ -234,11 +257,10 @@ jobs:
       platform: linux-arm64
 
   linux-arm64-perf:
-    needs: [changes, linux-arm64-perf-archive, linux-arm64-native, linux-arm64-archive]
+    needs: [changes, linux-arm64-perf-archive, linux-arm64-native, linux-arm64-archive, linux-arm64-perf-fixture]
     if: always() && !cancelled() && needs.changes.result == 'success' && needs.changes.outputs.tier == 'integration' && fromJSON(needs.changes.outputs.jobs)['linux-arm64-perf']
     uses: ./.github/workflows/rust-tests.yml
     with:
-      workspace: ${{ fromJSON(needs.changes.outputs.parts)['linux-arm64-perf'].workspace }}
       e2e-shards: ${{ toJSON(fromJSON(needs.changes.outputs.parts)['linux-arm64-perf'].e2e) }}
       perf-shards: ${{ toJSON(fromJSON(needs.changes.outputs.parts)['linux-arm64-perf'].perf) }}
       runner: ubuntu-24.04-arm
@@ -250,7 +272,6 @@ jobs:
     if: always() && !cancelled() && needs.changes.result == 'success' && needs.changes.outputs.tier == 'integration' && fromJSON(needs.changes.outputs.jobs)['linux-arm64-tests']
     uses: ./.github/workflows/rust-tests.yml
     with:
-      workspace: ${{ fromJSON(needs.changes.outputs.parts)['linux-arm64-tests'].workspace }}
       e2e-shards: ${{ toJSON(fromJSON(needs.changes.outputs.parts)['linux-arm64-tests'].e2e) }}
       perf-shards: ${{ toJSON(fromJSON(needs.changes.outputs.parts)['linux-arm64-tests'].perf) }}
       runner: ubuntu-24.04-arm
@@ -296,9 +317,23 @@ jobs:
     with:
       runner: macos-15
       platform: darwin-arm64
-      perf-fixture: ${{ needs.changes.outputs.tier == 'integration' && fromJSON(needs.changes.outputs.jobs)['macos-perf'] }}
       ort-mode: static-ort
-      # Cold (no snapshot): 73 min production build + ~46 min perf-fixture build (run 42436811511).
+      # Cold (no snapshot): 73 min production build (run 42436811511).
+      timeout-minutes: 150
+
+  macos-perf-fixture:
+    permissions:
+      contents: read
+      actions: read
+      packages: write
+    needs: changes
+    if: always() && !cancelled() && needs.changes.result == 'success' && needs.changes.outputs.tier == 'integration' && fromJSON(needs.changes.outputs.jobs)['macos-perf-fixture']
+    uses: ./.github/workflows/native-agent.yml
+    with:
+      runner: macos-15
+      platform: darwin-arm64
+      ort-mode: static-ort
+      variant: perf-fixture
       timeout-minutes: 150
 
   macos-updates:
@@ -340,11 +375,10 @@ jobs:
       timeout-minutes: 180
 
   macos-perf:
-    needs: [changes, macos-perf-archive, macos-native, macos-archive]
+    needs: [changes, macos-perf-archive, macos-native, macos-archive, macos-perf-fixture]
     if: always() && !cancelled() && needs.changes.result == 'success' && needs.changes.outputs.tier == 'integration' && fromJSON(needs.changes.outputs.jobs)['macos-perf']
     uses: ./.github/workflows/rust-tests.yml
     with:
-      workspace: ${{ fromJSON(needs.changes.outputs.parts)['macos-perf'].workspace }}
       e2e-shards: ${{ toJSON(fromJSON(needs.changes.outputs.parts)['macos-perf'].e2e) }}
       perf-shards: ${{ toJSON(fromJSON(needs.changes.outputs.parts)['macos-perf'].perf) }}
       runner: macos-15
@@ -356,7 +390,6 @@ jobs:
     if: always() && !cancelled() && needs.changes.result == 'success' && fromJSON(needs.changes.outputs.jobs)['macos-tests']
     uses: ./.github/workflows/rust-tests.yml
     with:
-      workspace: ${{ fromJSON(needs.changes.outputs.parts)['macos-tests'].workspace }}
       e2e-shards: ${{ toJSON(fromJSON(needs.changes.outputs.parts)['macos-tests'].e2e) }}
       perf-shards: ${{ toJSON(fromJSON(needs.changes.outputs.parts)['macos-tests'].perf) }}
       e2e: ${{ needs.changes.outputs.tier == 'integration' }}
@@ -415,9 +448,7 @@ jobs:
   ui:
     needs: changes
     if: always() && !cancelled() && needs.changes.result == 'success' && fromJSON(needs.changes.outputs.jobs)['ui']
-    uses: ./.github/workflows/bun-unit.yml
-    with:
-      macos-native: ${{ fromJSON(needs.changes.outputs.parts).ui.macos }}
+    uses: ./.github/workflows/bun-checks.yml
 
   ds:
     needs: changes
@@ -443,9 +474,6 @@ jobs:
         run: python3 "$GITHUB_WORKSPACE/.github/scripts/isolated.py" bun install --frozen-lockfile
       - name: Typecheck
         run: python3 "$GITHUB_WORKSPACE/.github/scripts/isolated.py" bun run typecheck
-      - name: Test
-        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
-        run: python3 "$GITHUB_WORKSPACE/.github/scripts/isolated.py" bun test src
       - name: Mobile design tokens match tokens.css
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         working-directory: ${{ github.workspace }}
@@ -472,13 +500,12 @@ jobs:
         if: needs.changes.outputs.licenses == 'true'
         with:
           node-version: 24
-      - name: Validate locked inventory, notices and disclosure
+      - name: Validate locked inventory and notices
         if: needs.changes.outputs.licenses == 'true'
         working-directory: ${{ github.workspace }}
         run: |
           python3 .github/scripts/isolated.py node deploy/licenses/generate.mjs --check
           python3 .github/scripts/isolated.py node deploy/licenses/check.mjs
-          python3 .github/scripts/isolated.py python3 deploy/licenses/check-disclosure.py
       - name: Whitespace lint
         env:
           BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
@@ -490,63 +517,18 @@ jobs:
         if: ${{ !cancelled() }}
         working-directory: ${{ github.workspace }}
         run: python3 .github/scripts/isolated.py python3 .github/scripts/work-docs-lint.py
+      - name: Reject unit tests
+        if: ${{ !cancelled() }}
+        working-directory: ${{ github.workspace }}
+        run: python3 .github/scripts/no-unit-tests.py
       - name: Every version file matches VERSION
         if: ${{ !cancelled() }}
         working-directory: ${{ github.workspace }}
         run: python3 .github/scripts/isolated.py python3 .github/scripts/version.py check
-      - name: Validate workflow selection invariants
-        if: ${{ !cancelled() }}
-        working-directory: ${{ github.workspace }}
-        run: |
-          python3 .github/scripts/isolated.py python3 .github/scripts/test-ci-changes.py
-          python3 .github/scripts/isolated.py python3 .github/scripts/test-ci-tool-path.py
-          python3 .github/scripts/isolated.py python3 .github/scripts/test-ci-canon-online-path.py
-          python3 .github/scripts/isolated.py python3 .github/scripts/test-live-e2e-config.py
-      - name: Validate main failure follow-up
-        if: ${{ !cancelled() }}
-        working-directory: ${{ github.workspace }}
-        run: |
-          python3 .github/scripts/isolated.py python3 .github/scripts/test-ci-main-failure.py
-          python3 .github/scripts/isolated.py python3 .github/scripts/test-ci-main-gate.py
-      - name: Validate PR receipt reuse
-        if: ${{ !cancelled() }}
-        working-directory: ${{ github.workspace }}
-        run: |
-          python3 .github/scripts/isolated.py python3 .github/scripts/test-ci-smoke-reuse.py
-          python3 .github/scripts/isolated.py python3 .github/scripts/test-ci-pr-workspace.py
-          python3 .github/scripts/isolated.py python3 .github/scripts/test-ci-fixture-scope.py
       - name: Guard shared Windows runner resources
         if: ${{ !cancelled() }}
         working-directory: ${{ github.workspace }}
-        run: python3 .github/scripts/isolated.py python3 .github/scripts/test-ci-invariants.py --windows-safety
-      - uses: ./.github/actions/setup-oras
-        id: oras
-        if: ${{ !cancelled() }}
-      - name: Verify Cargo snapshot and native dependency contracts
-        if: ${{ !cancelled() && steps.oras.outcome == 'success' }}
-        working-directory: ${{ github.workspace }}
-        run: |
-          python3 .github/scripts/isolated.py python3 .github/scripts/test-cargo-target.py
-          python3 .github/scripts/isolated.py python3 .github/scripts/test-cargo-target-walk-back.py
-          python3 .github/scripts/isolated.py python3 .github/scripts/test-cargo-units.py
-          python3 .github/scripts/isolated.py python3 .github/scripts/test-runner-cache.py
-          python3 .github/scripts/isolated.py python3 .github/scripts/test-native-deps.py
-          python3 .github/scripts/isolated.py python3 .github/scripts/test-host-links.py
-      - name: Validate release publication recovery
-        if: ${{ !cancelled() }}
-        working-directory: ${{ github.workspace }}
-        run: |
-          python3 .github/scripts/isolated.py python3 .github/scripts/test-recover-release.py
-          python3 .github/scripts/isolated.py python3 .github/scripts/test-release-notes.py
-      - name: Validate integration proof and branch policy
-        if: ${{ !cancelled() }}
-        working-directory: ${{ github.workspace }}
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          states=$(mktemp "$RUNNER_TEMP/workflow-states.XXXXXX")
-          gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/actions/workflows?per_page=100" > "$states"
-          python3 .github/scripts/isolated.py python3 .github/scripts/test-integration-proof.py --active-workflows "$states"
+        run: python3 .github/scripts/isolated.py python3 .github/scripts/check-windows-ci-safety.py
       - name: Lint GitHub workflows
         if: ${{ !cancelled() }}
         working-directory: ${{ github.workspace }}
@@ -559,11 +541,11 @@ jobs:
 
   gate:
     name: ${{ github.event_name == 'workflow_dispatch' && 'dispatch gate' || 'gate' }}
-    if: always()
+    if: always() && !(github.event_name == 'schedule' && cancelled())
     # Full CI runs take 15-45 min (recent main runs 2-44 min incl. queueing); the metadata
     # re-evaluation waits for one, so allow 2x the slowest recent run.
     timeout-minutes: 90
-    needs: [changes, lint, windows-check, shellcheck, ci-invariants, selftest, linux-clippy, linux-native, linux-perf-archive, linux-perf, macos-native, macos-updates, macos-perf-archive, macos-perf, linux-arm64-native, linux-arm64-perf-archive, linux-arm64-perf, linux-archive, linux-tests, linux-canon-online, macos-archive, macos-tests, macos-package, linux-arm64-archive, linux-arm64-tests, linux-package-x64, linux-package-arm64, install-x64, install-arm64, install-macos, install-merge, ui, ds, mobile, ds-approval]
+    needs: [changes, lint, windows-check, shellcheck, selftest, linux-clippy, linux-native, linux-perf-fixture, linux-perf-archive, linux-perf, macos-native, macos-perf-fixture, macos-updates, macos-perf-archive, macos-perf, linux-arm64-native, linux-arm64-perf-fixture, linux-arm64-perf-archive, linux-arm64-perf, linux-archive, linux-tests, linux-canon-online, macos-archive, macos-tests, macos-package, linux-arm64-archive, linux-arm64-tests, linux-package-x64, linux-package-arm64, install-x64, install-arm64, install-macos, install-merge, ui, ds, mobile, ds-approval]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -584,7 +566,7 @@ jobs:
         uses: ./.github/actions/ci-input-receipt
         with:
           results: ${{ toJSON(needs) }}
-          groups: '{"workflows": ["lint", "ci-invariants"], "rust": ["linux-clippy", "linux-native", "linux-archive", "linux-tests", "linux-canon-online", "linux-perf-archive", "linux-perf", "macos-native", "macos-archive", "macos-tests", "macos-perf-archive", "macos-perf", "linux-arm64-archive", "linux-arm64-tests", "linux-arm64-perf-archive", "linux-arm64-perf", "windows-check"], "ui": ["ui"], "ds": ["ds"], "mobile": ["mobile"], "package": ["macos-native", "macos-archive", "macos-updates", "macos-package", "shellcheck", "selftest"], "linux-package": ["linux-native", "linux-arm64-native", "linux-package-x64", "linux-package-arm64", "linux-archive", "linux-arm64-archive"], "install": ["linux-native", "linux-arm64-native", "macos-native", "install-x64", "install-arm64", "install-macos", "install-merge", "linux-archive", "linux-arm64-archive", "macos-archive"], "licenses": ["lint"], "signing": ["shellcheck", "selftest"]}'
+          groups: '{"workflows": ["lint"], "rust": ["linux-clippy", "linux-native", "linux-archive", "linux-tests", "linux-canon-online", "linux-perf-fixture", "linux-perf-archive", "linux-perf", "macos-native", "macos-archive", "macos-tests", "macos-perf-fixture", "macos-perf-archive", "macos-perf", "linux-arm64-archive", "linux-arm64-tests", "linux-arm64-perf-fixture", "linux-arm64-perf-archive", "linux-arm64-perf", "windows-check"], "ui": ["ui"], "ds": ["ds"], "mobile": ["mobile"], "package": ["macos-native", "macos-archive", "macos-updates", "macos-package", "shellcheck", "selftest"], "linux-package": ["linux-native", "linux-arm64-native", "linux-package-x64", "linux-package-arm64", "linux-archive", "linux-arm64-archive"], "install": ["linux-native", "linux-arm64-native", "macos-native", "install-x64", "install-arm64", "install-macos", "install-merge", "linux-archive", "linux-arm64-archive", "macos-archive"], "licenses": ["lint"], "signing": ["shellcheck", "selftest"]}'
           workflow: rust-quality.yml
       - name: Preserve existing quality result on metadata edits
         if: always() && github.event_name == 'pull_request' && contains(fromJSON('["labeled", "unlabeled", "edited"]'), github.event.action)

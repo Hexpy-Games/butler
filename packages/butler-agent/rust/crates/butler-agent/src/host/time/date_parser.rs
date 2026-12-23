@@ -122,6 +122,3 @@ impl DateParser {
         wall.checked_sub(i64::from(offset) * 1000)
     }
 }
-
-#[cfg(test)]
-mod tests;

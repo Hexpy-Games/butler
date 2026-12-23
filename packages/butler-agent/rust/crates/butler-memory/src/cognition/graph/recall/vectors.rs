@@ -15,9 +15,6 @@ use crate::cognition::{
 
 use super::{db_error, scope};
 
-#[cfg(test)]
-mod tests;
-
 #[derive(Default)]
 pub(in crate::cognition) struct CurrentVectorMatches {
     pub nodes: Vec<RecallVectorMatch>,

@@ -1,11 +1,10 @@
-//! Pure task-definition checks, including on the owner's Windows build host.
+//! Pure task-definition checks, safe on any Windows build host.
 #![allow(clippy::unwrap_used, clippy::expect_used, reason = "test assertions")]
 use base64::{Engine, engine::general_purpose::STANDARD};
 use butler_platform::service_registration::{Definition, test_support};
 const SID: &str = "S-1-5-21-123-456-789-1001";
 const SHELL: &str = "C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe";
 
-// test-category: pure-logic
 #[test]
 fn windows_task_xml_roundtrip_and_foreign_detection() -> Result<(), Box<dyn std::error::Error>> {
     butler_e2e::gate!();
@@ -194,7 +193,6 @@ fn task_script(xml: &str) -> String {
     .unwrap()
 }
 
-// test-category: pure-logic
 /// PowerShell ends a single-quoted string at any of its four single quotes, so a user
 /// folder such as `C:\Users\O’Brien` must stay one string in the task's script.
 #[test]
@@ -225,7 +223,6 @@ fn windows_task_script_keeps_typographic_quotes_inside_strings()
     Ok(())
 }
 
-// test-category: pure-logic
 /// Each of PowerShell's four single quotes is doubled, so a value stays one string.
 #[test]
 fn powershell_literal_doubles_every_single_quote() -> Result<(), Box<dyn std::error::Error>> {

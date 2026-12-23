@@ -69,6 +69,10 @@ pub trait AppNativeIngress: Send + Sync + 'static {
     fn stop_confirmed(&self, _turn_id: String) -> ApplicationFuture<bool> {
         Box::pin(async { Err(GatewayApplicationError::internal()) })
     }
+    /// Withdraws a failed native record; false while it can still act or has acted.
+    fn withdraw_failed(&self, _queue_id: String) -> ApplicationFuture<bool> {
+        Box::pin(async { Err(GatewayApplicationError::internal()) })
+    }
 }
 
 #[derive(Clone, Debug)]
@@ -340,8 +344,6 @@ pub trait AppContextReadPort: Send + Sync {
 }
 
 mod new_chat_briefing;
-#[cfg(test)]
-pub(crate) use new_chat_briefing::TestNewChatBriefing;
 pub use new_chat_briefing::{
     AppBriefingProject, AppNewChatBriefingPort, AppNewChatBriefingRequest,
 };

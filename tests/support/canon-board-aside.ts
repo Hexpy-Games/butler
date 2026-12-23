@@ -1,4 +1,3 @@
-// test-category: race
 import { strict as assert } from "node:assert";
 import type { Page } from "playwright";
 import { probeFocusRing } from "./focus-ring-clipping.ts";

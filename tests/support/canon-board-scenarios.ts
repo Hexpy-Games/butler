@@ -24,7 +24,7 @@ export async function seedCanonBoard(server: NativeAppServerHandle): Promise<{ p
   const longTitle = "아주 긴 과제 제목에서도 번호와 상태 표시와 담당자 아바타와 오른쪽 작업 메뉴가 서로 겹치지 않고 한 줄에 올바르게 정렬되는지 확인합니다";
   await server.api(`${prefix}/epics`, post({ title: longTitle, plan_id: plan.id, assignee: "app-user", description: "긴 제목 정렬 확인" }));
   const empty = await server.api<PlanDetail>(`${prefix}/plans`, post({ title: "빈 계획" }));
-  const single = await server.api<PlanDetail>(`${prefix}/plans`, post({ title: "단일 과제 계획" }));
+  const single = await server.api<PlanDetail>(`${prefix}/plans`, post({ title: "단일 과제 계획 | 긴 계획 이름이 패널 끝에서 말줄임표로 잘리는지 확인" }));
   await server.api(`${prefix}/epics`, post({ title: "단일 과제", plan_id: single.id, assignee: "app-user", description: "과제 하나" }));
   return { projectId: project.id, planId: plan.id, emptyPlanId: empty.id, singlePlanId: single.id };
 }

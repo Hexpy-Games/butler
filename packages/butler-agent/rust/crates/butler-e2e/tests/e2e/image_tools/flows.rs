@@ -106,7 +106,6 @@ async fn asking_tiers_show_exact_facts_and_denial_never_dispatches() -> Result<(
             assert_eq!(cards.len(), 1);
             let approval = &cards[0]["approval"];
             assert_eq!(approval["action_kind"], "generate_image");
-            assert_eq!(approval["risk"], "high");
             assert_eq!(
                 approval["operation"]["image"],
                 json!({"action":"generate","model":"GPT Image 2.5 Sunburst","model_ref":MODEL,"size":"1024x1024","quality":"high","images":[],"mask":null,"prompt":prompt})

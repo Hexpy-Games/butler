@@ -96,7 +96,7 @@ impl Default for ChatBehavior {
             script: Vec::new(),
             finish_reason: "stop".into(),
             refuse_stream: false,
-            chunk_delay: Duration::from_millis(150),
+            chunk_delay: Duration::ZERO,
             omit_done: false,
             cut_first_stream: false,
             hold_later_streams: Duration::ZERO,

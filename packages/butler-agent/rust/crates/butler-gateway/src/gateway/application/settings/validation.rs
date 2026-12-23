@@ -246,6 +246,7 @@ fn is_worker_profiles(value: &Value) -> bool {
                     | "domain"
                     | "model"
                     | "reasoning_effort"
+                    | "fallback_model"
                     | "prompt"
             )
         }) {
@@ -267,6 +268,9 @@ fn is_worker_profiles(value: &Value) -> bool {
                 .and_then(Value::as_str)
                 .is_some_and(bounded_model_ref)
             || !profile.get("reasoning_effort").is_some_and(is_reasoning)
+            || profile
+                .get("fallback_model")
+                .is_some_and(|value| value.as_str().is_none_or(|value| !bounded_model_ref(value)))
             || profile
                 .get("domain")
                 .is_some_and(|value| value.as_str().is_none_or(|value| !bounded_text(value, 96)))

@@ -31,7 +31,6 @@ async fn cancelled_and_delivered_handoffs_return_to_baseline() -> Result<(), Har
     wait_state(&s, &turn, "waiting_for_form").await?;
     let cards = s.gw.approval_requests("general").await?;
     assert_eq!(cards.len(), 1);
-    assert_eq!(cards[0]["approval"]["risk"], "high");
     let root = s.sandbox.data.join(MESSAGE_HANDOFFS);
     wait_for(|| std::fs::read_dir(&root).is_ok_and(|mut entries| entries.next().is_some())).await;
     let stop =

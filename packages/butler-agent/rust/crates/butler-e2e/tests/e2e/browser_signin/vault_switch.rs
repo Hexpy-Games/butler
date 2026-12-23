@@ -167,12 +167,12 @@ async fn custom_model_keys_move_into_the_vault_when_turned_on() -> Result<(), Ha
         "system keychain check needs BUTLER_PLATFORM_SYSTEM_SECRETS=1"
     );
     let chat = FakeServer::local_models(ChatBehavior::default()).await?;
-    let closed = format!("http://127.0.0.1:{}", butler_e2e::e2e::agent::free_port()?);
-    let setup = Setup::new("VAULT-CUSTOM-MODEL-KEYS")?
+    let mut setup = Setup::new("VAULT-CUSTOM-MODEL-KEYS")?
         .fixture(Fixture::Empty)
         .env("BUTLER_SECRET_STORE", "")
-        .env("BUTLER_OLLAMA_BASE_URL", chat.base_url.clone())
-        .env("BUTLER_LM_STUDIO_BASE_URL", closed);
+        .env("BUTLER_OLLAMA_BASE_URL", chat.base_url.clone());
+    let closed = format!("http://127.0.0.1:{}", setup.reserve_port()?);
+    let setup = setup.env("BUTLER_LM_STUDIO_BASE_URL", closed);
     let data = setup.sandbox.data.clone();
     fill::link_keychains(&setup.sandbox.home)?;
     fixtures::onboarding_complete(&data)?;

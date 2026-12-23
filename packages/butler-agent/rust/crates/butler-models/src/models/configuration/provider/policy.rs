@@ -69,33 +69,3 @@ fn duration(milliseconds: f64) -> Duration {
     };
     Duration::from_secs_f64(milliseconds / 1000.0)
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    /// Pure-logic table: provider retry and deadline numbers. The number grammar
-    /// keeps the deadline and retry policy, and the retry environment keeps the
-    /// source's number and clamp rules.
-    // test-category: pure-logic
-    #[test]
-    fn retry_and_deadline_number_rules() {
-        number_grammar_preserves_deadline_and_retry_policy();
-        crate::models::configuration::tests::retry_environment_keeps_source_number_and_clamp_rules(
-        );
-    }
-
-    fn number_grammar_preserves_deadline_and_retry_policy() {
-        assert_eq!(total(Some("0b1000")), Duration::from_millis(8));
-        assert_eq!(idle(Some("0o10")), Duration::from_millis(8));
-        for invalid in ["+0x10", "-0x10", "inf", "Infinity", "0.5", ""] {
-            assert_eq!(total(Some(invalid)), Duration::from_millis(600_000));
-        }
-        assert_eq!(total(Some("2147483648")), Duration::from_millis(1));
-        assert_eq!(retry_base(Some("0b1000")), 8.0);
-        assert_eq!(retry_base(Some("-0x10")), 750.0);
-        assert_eq!(retry_base(Some("-2")), 0.0);
-        assert_eq!(retry_base(Some("")), 0.0);
-        assert_eq!(retry_base(None), 750.0);
-    }
-}

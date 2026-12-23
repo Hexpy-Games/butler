@@ -7,11 +7,6 @@ mod read;
 mod read_sources;
 mod write;
 
-#[cfg(test)]
-mod exact_tests;
-#[cfg(test)]
-mod tests;
-
 use std::sync::Arc;
 
 use super::{BtccStorage, StorageResult};

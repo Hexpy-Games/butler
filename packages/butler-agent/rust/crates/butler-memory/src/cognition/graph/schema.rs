@@ -71,6 +71,3 @@ pub(super) fn ensure_column(
     }
     Ok(())
 }
-
-#[cfg(test)]
-mod tests;

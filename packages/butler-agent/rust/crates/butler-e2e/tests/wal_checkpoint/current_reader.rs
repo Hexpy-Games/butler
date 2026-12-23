@@ -30,7 +30,6 @@ fn pause_current_pass(event: sqlite::CheckpointEvent) {
     }
 }
 
-// test-category: race
 #[test]
 fn current_reader_after_full_pass_waits_for_new_frame_threshold()
 -> Result<(), butler_e2e::e2e::HarnessError> {

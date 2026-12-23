@@ -19,7 +19,7 @@ pub(super) async fn route(
     ) {
         let delegate = delegate(request.headers())?;
         if delegate.is_some()
-            && !(request.method() == Method::POST
+            && !(matches!(*request.method(), Method::GET | Method::POST)
                 && matches!(parts.as_slice(), ["canon", "proposals", _]))
         {
             return Err(HttpError::public(

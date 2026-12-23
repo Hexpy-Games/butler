@@ -1,4 +1,3 @@
-// test-category: format-pin
 import { strict as assert } from "node:assert";
 import type { Page } from "playwright";
 import type { CanonActivityPage, EpicDetail } from "../../packages/butler-protocol/src/canon-contracts.ts";

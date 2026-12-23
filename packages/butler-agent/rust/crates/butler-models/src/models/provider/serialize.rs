@@ -23,17 +23,18 @@ pub(super) enum Carrier {
     Chat { stream: bool },
 }
 
-pub(super) fn bounded_items(messages: &[ModelRoundMessage]) -> Vec<Value> {
-    messages::bounded_items(messages)
+pub(super) fn bounded_items(messages: &[ModelRoundMessage], split: Option<&Value>) -> Vec<Value> {
+    messages::bounded_items(messages, split)
 }
 
-#[cfg(any(test, feature = "test-support"))]
-pub(super) fn body(
-    request: &ModelRoundRequest<'_>,
-    config: &ProviderRequestConfig,
-    carrier: Carrier,
-) -> Result<Value, butler_turn::btcc::ModelRoundError> {
-    body_with_continuation(request, config, carrier).map(|(body, _)| body)
+pub(super) fn prompt_split<'a>(request: &'a ModelRoundRequest<'_>) -> Option<&'a Value> {
+    // Image turns stay one item: visual.rs replaces only the first user item.
+    if !request.image_manifests.is_empty() {
+        return None;
+    }
+    request
+        .usage_attribution
+        .and_then(|value| value.prompt_diagnostics.as_ref())
 }
 
 pub(super) fn requested_output_tokens(
@@ -50,15 +51,6 @@ pub(super) fn requested_output_tokens(
         Carrier::Gemini => body.pointer("/generationConfig/maxOutputTokens"),
     }
     .and_then(Value::as_f64)
-}
-
-#[cfg(any(test, feature = "test-support"))]
-pub(super) fn body_with_continuation(
-    request: &ModelRoundRequest<'_>,
-    config: &ProviderRequestConfig,
-    carrier: Carrier,
-) -> Result<(Value, Option<LegacyProjection>), butler_turn::btcc::ModelRoundError> {
-    prepare_body(request, config, carrier).map(|prepared| (prepared.body, prepared.continuation))
 }
 
 fn prepare_body(

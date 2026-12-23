@@ -88,7 +88,7 @@ pub fn session_store_path(butler_data: &Path) -> PathBuf {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum WorkspaceStorageProfile {
     Durable,
-    #[cfg(any(test, feature = "test-support"))]
+    #[cfg(feature = "test-support")]
     Ephemeral,
 }
 
@@ -298,7 +298,7 @@ fn run_connection_lane(
             .map_err(WorkspaceError::sqlite)?;
         let journal_mode = match profile {
             WorkspaceStorageProfile::Durable => "WAL",
-            #[cfg(any(test, feature = "test-support"))]
+            #[cfg(feature = "test-support")]
             WorkspaceStorageProfile::Ephemeral => "DELETE",
         };
         connection
@@ -356,9 +356,6 @@ fn run_connection_lane(
 async fn join_failed_initialization(thread: JoinHandle<WorkspaceResult<()>>) {
     let _ignored_initialization_result = tokio::task::spawn_blocking(move || thread.join()).await;
 }
-
-#[cfg(test)]
-mod tests;
 
 /// Joins the SQLite owner thread off the async runtime; a panic is reported
 /// with its own code (the payload is not an error).

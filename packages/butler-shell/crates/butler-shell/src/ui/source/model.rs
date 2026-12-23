@@ -142,13 +142,6 @@ impl CardKind {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum Risk {
-    Low,
-    Medium,
-    High,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Access {
     ReadOnly,
     Change,
@@ -185,7 +178,6 @@ pub(crate) struct Approval {
     pub(crate) examples: Vec<SharedString>,
     /// One flag per example: the gateway cut it at its safety cap.
     pub(crate) examples_truncated: Vec<bool>,
-    pub(crate) risk: Option<Risk>,
 }
 
 impl Approval {

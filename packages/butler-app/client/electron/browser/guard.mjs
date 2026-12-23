@@ -16,6 +16,9 @@ export async function guardUrl(raw, profile, policy = {}, mainFrame = true) {
   // Signed-in tabs reach only granted sites and identity pages at top level.
   return policy.mode !== "signed_in" || !mainFrame || signedInPlace(raw, policy) !== "denied";
 }
+function loopbackHost(host) {
+  return host === "localhost" || host.endsWith(".localhost") || host === "::1" || (isIP(host) === 4 && host.startsWith("127."));
+}
 async function publicUrl(raw, profile, policy) {
   const value = webUrl(raw);
   if (!value) return false;
@@ -23,6 +26,7 @@ async function publicUrl(raw, profile, policy) {
   if (url.username || url.password) return false;
   if (policy.content_origin === url.origin && (url.pathname.startsWith("/__o/") || policy.preview === true)) return true;
   const host = url.hostname.replace(/^\[|\]$/gu, "");
+  if (policy.preview === true && loopbackHost(host)) return true;
   if (host === "localhost" || host.endsWith(".localhost")) return false;
   if (isIP(host)) return !privateAddress(host);
   try {

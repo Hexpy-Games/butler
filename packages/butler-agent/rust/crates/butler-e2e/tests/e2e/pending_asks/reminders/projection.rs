@@ -108,7 +108,8 @@ async fn rm_card_settlement_is_visible_once_in_the_volatile_section() -> Result<
         .unwrap();
     assert_eq!(summary.chars().count(), 160);
     assert!(summary.ends_with('…'));
-    let section = source(requests.last().unwrap())
+    let prompt = source(requests.last().unwrap());
+    let section = prompt
         .split("## Open asks")
         .nth(1)
         .unwrap()
@@ -192,7 +193,8 @@ async fn rm_eight_open_and_eight_settled_korean_entries_fit_json_budget() -> Res
     assert_eq!(turn_state(&turn), "delivered", "{turn}");
     let requests = provider.requests.lock().unwrap().clone();
     let projection = reminder(&requests[0]);
-    let raw = source(&requests[0])
+    let prompt = source(&requests[0]);
+    let raw = prompt
         .split("## Open asks")
         .nth(1)
         .unwrap()

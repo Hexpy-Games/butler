@@ -1,7 +1,7 @@
 //! Queue authority, registration, then one pending semantic quantum.
 
 use crate::cognition::CognitionCode;
-use std::path::PathBuf;
+use std::{collections::HashSet, path::PathBuf};
 
 use serde::{Deserialize, Serialize};
 use serde_json::Number;
@@ -76,6 +76,13 @@ impl SyncRequest {
     }
 }
 
+#[derive(Default)]
+pub(super) struct DeadLettered {
+    job_id: String,
+    reasons: HashSet<String>,
+    failing: bool,
+}
+
 /// A `queue/dead-letter.jsonl` line.
 #[derive(Serialize)]
 struct DeadLetter<'a> {
@@ -122,6 +129,7 @@ pub(super) async fn poll(input: Input) -> CognitionResult<MemorySyncPoll> {
             queued = true;
             let request: SyncRequest = crate::lenient::view(&entry);
             head = request.job_id.valid().cloned();
+            input.dead_letters.lock().failing = false;
             match process_entry(&input, &root, &request).await {
                 Ok(did_process) => processed = did_process,
                 Err(error) => queue_error = Some(error),
@@ -130,9 +138,7 @@ pub(super) async fn poll(input: Input) -> CognitionResult<MemorySyncPoll> {
         Ok(None) => {}
         Err(error) => queue_error = Some(error),
     }
-    // A durable completion notice follows its canonical outcome commit. Native
-    // filesystem events may have preceded COMMIT or been coalesced; the queue
-    // itself must invalidate the interval before the consumer can park again.
+    // A durable notice invalidates catch-up even if the canonical wake was missed.
     if queued {
         input.catchup_at.lock().take();
     }
@@ -154,15 +160,15 @@ pub(super) async fn poll(input: Input) -> CognitionResult<MemorySyncPoll> {
         return Err(error);
     }
     let projected = projection::process(&input).await?;
-    Ok(
-        if processed || caught_up || indexing == inventory::Step::More || projected {
-            MemorySyncPoll::Processed
-        } else if queued || indexing == inventory::Step::Busy {
-            MemorySyncPoll::Deferred
-        } else {
-            MemorySyncPoll::Idle
-        },
-    )
+    if processed || caught_up || indexing == inventory::Step::More || projected {
+        return Ok(MemorySyncPoll::Processed);
+    }
+    Ok(match (queued, indexing) {
+        (_, inventory::Step::Busy) => MemorySyncPoll::Deferred,
+        (true, _) if input.dead_letters.lock().failing => MemorySyncPoll::Blocked,
+        (true, _) => MemorySyncPoll::Deferred,
+        _ => MemorySyncPoll::Idle,
+    })
 }
 
 /// Registers the conversation turn a v3 request names once its completion
@@ -199,7 +205,7 @@ async fn process_entry(
     })
     .await?;
     let Some(observation) = observation else {
-        return reject_invalid(root, request, job_id, &(input.clock)()).await;
+        return reject_invalid(input, root, request, job_id, &(input.clock)()).await;
     };
     if !source
         .session_id
@@ -209,7 +215,7 @@ async fn process_entry(
             .outcome_generation
             .same_json(&observation.outcome_generation)
     {
-        return reject_invalid(root, request, job_id, &(input.clock)()).await;
+        return reject_invalid(input, root, request, job_id, &(input.clock)()).await;
     }
     let invalid = || error(CognitionCode::MemorySyncEntryInvalid);
     let session = source.session_id.valid().ok_or_else(invalid)?;
@@ -270,7 +276,7 @@ async fn register_turn(
             if input.shutdown.is_cancelled() {
                 return Ok(false);
             }
-            let _ = dead_letter(root, request, error.code(), &(input.clock)()).await;
+            let _ = dead_letter(input, root, request, error.code(), &(input.clock)()).await;
             return Ok(false);
         }
     };
@@ -288,17 +294,19 @@ async fn register_turn(
 }
 
 async fn reject_invalid(
+    input: &Input,
     root: &std::path::Path,
     request: &SyncRequest,
     job_id: &str,
     now: &str,
 ) -> CognitionResult<bool> {
-    let _ = dead_letter(root, request, "completion_observation_invalid", now).await;
+    let _ = dead_letter(input, root, request, "completion_observation_invalid", now).await;
     super::blocking::ack(root, job_id).await
 }
 
 /// Appends the request to `queue/dead-letter.jsonl` with `reason`.
 async fn dead_letter(
+    input: &Input,
     root: &std::path::Path,
     request: &SyncRequest,
     reason: &str,
@@ -308,7 +316,23 @@ async fn dead_letter(
     let request = request.clone();
     let reason = reason.to_owned();
     let now = now.to_owned();
-    super::blocking::run(move || dead_letter_sync(&root, &request, &reason, &now)).await
+    let dead_letters = input.dead_letters.clone();
+    super::blocking::run(move || {
+        let job_id = request.job_id.valid().map_or("", String::as_str);
+        let mut written = dead_letters.lock();
+        written.failing = true;
+        if written.job_id == job_id && written.reasons.contains(&reason) {
+            return Ok(());
+        }
+        dead_letter_sync(&root, &request, &reason, &now)?;
+        if written.job_id != job_id {
+            written.job_id = job_id.to_owned();
+            written.reasons.clear();
+        }
+        written.reasons.insert(reason);
+        Ok(())
+    })
+    .await
 }
 
 fn dead_letter_sync(
@@ -428,6 +452,3 @@ pub(super) fn canonical_path(
 fn error(code: CognitionCode) -> CognitionError {
     CognitionError::new(code, code.as_str())
 }
-
-#[cfg(test)]
-mod tests;

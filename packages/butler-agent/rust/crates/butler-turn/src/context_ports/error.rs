@@ -119,7 +119,7 @@ impl ContextError {
     }
 
     /// A port implementation's failure that has no underlying error.
-    #[cfg(any(test, feature = "test-support"))]
+    #[cfg(feature = "test-support")]
     pub fn relayed(code: &'static str, message: impl Into<String>) -> Self {
         Self::Port {
             code,

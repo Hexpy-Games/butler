@@ -77,7 +77,9 @@ pub(super) fn steward(
         execution_mode: PacketExecutionMode::for_access(request.access_mode.as_str()),
         objective: request.request.clone(),
         user_request: request.user_request.clone(),
+        attachments: request.attachments.clone(),
         superseded_by: None,
+        stopped_by_user: false,
         prior_context: None,
         acceptance_criteria: plan.checks.clone(),
         implementation_brief: None,
@@ -95,6 +97,7 @@ pub(super) fn steward(
         worker_profile: None,
         model_ref: request.model_ref.clone(),
         reasoning_effort: request.reasoning_effort.clone(),
+        fallback_model_refs: Vec::new(),
         schedule_run: request.schedule_run.clone(),
     }
 }
@@ -123,7 +126,9 @@ pub(super) fn worker(
         execution_mode: PacketExecutionMode::for_access(request.access_mode.as_str()),
         objective: request.objective.clone(),
         user_request: None,
+        attachments: Vec::new(),
         superseded_by: None,
+        stopped_by_user: false,
         prior_context: None,
         acceptance_criteria: request.acceptance_criteria.clone(),
         implementation_brief: Some(request.implementation_brief.clone()),
@@ -156,6 +161,7 @@ pub(super) fn worker(
         }),
         model_ref: profile.model_ref.clone(),
         reasoning_effort: profile.reasoning_effort.clone(),
+        fallback_model_refs: profile.fallback_model_refs.clone(),
         schedule_run: request.schedule_run.clone(),
     }
 }

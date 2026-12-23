@@ -1,5 +1,6 @@
 [workspace]
 members = ["crates/*", "tools/source-check"]
+exclude = ["third_party/notify-windows-ledger"]
 resolver = "3"
 
 [workspace.package]

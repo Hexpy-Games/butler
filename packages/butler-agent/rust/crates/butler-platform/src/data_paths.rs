@@ -35,6 +35,8 @@ pub const OUTPUTS: &str = "outputs";
 pub const DOWNLOADS: &str = "downloads";
 /// Store directories created by Rust storage writers.
 pub const MESSAGE_FILES: &str = "app-server/message-files";
+/// Policy variable: comma-joined ids of the attachments a sandboxed command may read.
+pub const ATTACHMENT_IDS_ENV: &str = "BUTLER_COMMAND_ATTACHMENT_IDS";
 /// Durable deliverable copies awaiting App attachment commit.
 pub const MESSAGE_HANDOFFS: &str = "app-server/message-files/.handoffs";
 /// Captured message asset images.
@@ -242,13 +244,13 @@ pub const CHATS: &str = "chats";
 
 /// Data folders sandboxed commands may read; every other part of the data
 /// folder is denied to them. Sandbox-only: never used by the credential snapshot.
+/// A conversation's own attachments are granted per command by id.
 pub const COMMAND_READABLE: &[&str] = &[
     CHATS,
     WORKTREES,
     SKILLS,
     OUTPUTS,
     DOWNLOADS,
-    MESSAGE_FILES,
     ARTIFACTS,
     TEMPORARY,
     TOOL_CACHE,

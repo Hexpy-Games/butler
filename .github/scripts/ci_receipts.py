@@ -9,9 +9,10 @@ from urllib.parse import urlencode
 
 
 def trusted_run(run, repository, pr, workflow, branch=None):
-    release = pr is None and branch and branch.startswith('release/')
-    if release:
-        scope = run['event'] in ('push', 'workflow_dispatch') and run.get('head_branch') == branch
+    integration = pr is None and branch and (branch.startswith('release/') or branch == 'main')
+    if integration:
+        events = ('schedule',) if branch == 'main' else ('push', 'workflow_dispatch')
+        scope = run['event'] in events and run.get('head_branch') == branch
         conclusions = ('success', 'failure')
     else:
         scope = (run['event'] == 'pull_request' and any(p['number'] == pr for p in run['pull_requests'])

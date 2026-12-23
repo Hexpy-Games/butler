@@ -1,4 +1,3 @@
-// test-category: security
 /** Real packaged Electron shell: environment cannot enable renderer CDP; explicit argv can. */
 import { strict as assert } from "node:assert";
 import { spawn } from "node:child_process";

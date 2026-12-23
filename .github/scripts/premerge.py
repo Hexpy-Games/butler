@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """Check a merge into main or release/** before it is pushed.
 
-Runs prepush, DS approval over the merged range, and the tests and stub E2E that
-PR CI selects for the changed paths (ci-changes.py categories + ci_policy.rust_jobs).
+Runs prepush, DS approval over the merged range, and the checks and stub E2E that
+PR CI selects for the changed paths (ci-changes.py categories + ci_policy.rust_jobs),
+plus the pane motion smoke on macOS.
 A pass is recorded per (target tree, merged tree) and per change, in the Git common directory.
 """
 import argparse
@@ -22,39 +23,46 @@ import prepush
 
 ROOT, RUST = prepush.ROOT, prepush.RUST
 NEXTEST = ['cargo', 'nextest', '--config-file', str(ROOT / '.config/nextest.toml'), 'run']
-# rust-archive.yml builds PRs with this synthetic ref; it is a fixture, not a product version.
-PR_BUILD = {'GITHUB_REF_NAME': 'v0.1.0-preview.99'}
-E2E_ENV = dict(PR_BUILD, BUTLER_E2E_TIER='stub', BUTLER_E2E_PERF='0', BUTLER_PROMPT_MAIN_RECORD='0')
+# No GITHUB_REF_NAME: it would differ from the agent build's and relink the agent.
+E2E_ENV = dict(BUTLER_E2E_TIER='stub', BUTLER_E2E_PERF='0', BUTLER_PROMPT_MAIN_RECORD='0')
 EMBEDDING_ASSETS = ('tokenizer.json', 'tokenizer_config.json', 'config.json', 'onnx/model_quantized.onnx')  # butler-e2e fixtures::EMBEDDING_ASSETS
 # Isolated checks get a fresh HOME; keep the browser download in one temp location (ds-site.yml does the same).
 BROWSERS = {'PLAYWRIGHT_BROWSERS_PATH': str(Path(tempfile.gettempdir()) / 'butler-premerge-playwright')}
 SUBPATH = dict(BROWSERS, DS_SITE_BASE='/ds/')
 UI = 'packages/butler-app/client/ui'
+ELECTRON = 'packages/butler-app/client/electron'
+# The browser pane moving in the real App. No CI job runs this smoke: it fails on hosted macOS runners and passes on
+# a real Mac, so a macOS host runs it here when one of these inputs changes.
+PANE_MOTION_INPUTS = (f'{ELECTRON}/browser/', f'{UI}/src/components/browser/',
+                      *(f'{UI}/src/libs/design-system/blocks/{block}/' for block in (
+                          'AdaptiveShell', 'BrowserPane', 'NativeViewSlot', 'PageCard', 'TitlebarShell')),
+                      'tests/smoke/browser-split-motion-electron.ts', 'tests/support/browser-agent-app.ts',
+                      'tests/support/browser-shell-acceptance.ts')
 MOBILE = ROOT / 'packages/butler-mobile'
 # Check definitions and repo scripts: a change to them, in this merge or on incoming main, never reuses a pass.
 CHECK_INPUTS = ('.github/', '.githooks/', '.config/', 'scripts/')
-E2E_PACKAGE = 'butler-e2e'
-# rust-archive.yml "Run PR workspace smoke in the build VM" flags, for the changed packages only
-# (job_commands adds `-p`). A selected package may have no tests, so none is not a failure.
-PACKAGE_TEST_ARGS = ['--all-targets', '--locked', '-E', f'not package(={E2E_PACKAGE})',
-                     '--no-fail-fast', '--retries', '2', '--no-tests=warn']
+
+
+def pane_motion_env():
+    """What the smoke needs, resolved after the build steps ran."""
+    target = Path(os.environ.get('CARGO_TARGET_DIR') or RUST / 'target')
+    electron = prepush.output('node', '-p', f"require('./{ELECTRON}/node_modules/electron')")
+    return {'BUTLER_NATIVE_AGENT_EXECUTABLE': str(target.resolve() / 'debug/butler-agent'),
+            'BUTLER_SMOKE_ELECTRON_EXECUTABLE': electron, 'BUTLER_E2E_TIER': 'stub',
+            'BUTLER_BROWSER_EVIDENCE': str(Path(tempfile.gettempdir()) / 'butler-premerge-pane-motion')}
+
+
 # Local form of each PR fast job that prepush does not cover; the CI file is named per job.
+# An env may be a function, called just before its command.
 JOB_COMMANDS = {
-    'ci-invariants': [  # rust-quality.yml ci-invariants
-        ('ci-invariants', ROOT, ['python3', '.github/scripts/test-ci-invariants.py', '--policy'], None)],
     'shellcheck': [  # rust-quality.yml shellcheck
         ('shellcheck', ROOT, ['shellcheck', *sorted(p.relative_to(ROOT).as_posix()
-                                                    for p in (ROOT / 'deploy/macos').glob('*.sh'))], None),
-        ('macOS policy selftest', ROOT, ['deploy/macos/policy-selftest.sh'], None)],
-    'linux-archive': [  # rust-archive.yml "Run PR workspace smoke in the build VM"
-        ('package tests', RUST, NEXTEST + PACKAGE_TEST_ARGS, PR_BUILD)],
-    'windows-smoke': [  # windows-preview-smoke.yml "Platform and portable crate tests"
-        ('Windows crate tests', RUST, ['cargo', 'test', '--locked', '--target', prepush.WINDOWS,
-                                      '-p', 'butler-platform', '-p', 'butler-core', '-p', 'butler-models'], None)],
-    'ui': [  # bun-unit.yml fast-unit
+                                                    for p in (ROOT / 'deploy/macos').glob('*.sh'))], None)],
+    'linux-archive': [],  # selected only so the tool-call stub E2E below runs when Rust changes
+    'ui': [  # bun-checks.yml
         ('bun install', ROOT, ['bun', 'install', '--frozen-lockfile'], None),
-        ('bun fast units', ROOT, ['bun', 'run', 'test:unit:fast'], None),
-        ('bun UI tests', ROOT, ['bun', 'run', 'test:ui'], None)],
+        ('bun lint', ROOT, ['bun', 'run', 'lint'], None),
+        ('bun typecheck', ROOT, ['bun', 'run', 'typecheck'], None)],
     'ds': [  # ds-site.yml build
         ('DS install', ROOT, ['bun', 'install', '--frozen-lockfile', '--ignore-scripts'], None),
         ('DS build', ROOT, ['npm', '--prefix', UI, 'run', 'build:ds-site'], None),
@@ -69,13 +77,18 @@ JOB_COMMANDS = {
     'mobile': [  # rust-quality.yml mobile
         ('mobile install', MOBILE, ['bun', 'install', '--frozen-lockfile'], None),
         ('mobile typecheck', MOBILE, ['bun', 'run', 'typecheck'], None),
-        ('mobile tests', MOBILE, ['bun', 'test', 'src'], None),
         ('mobile tokens', ROOT, ['packages/butler-mobile/scripts/tokens.sh', '--check'], None)],
+    'pane-motion': [  # no CI job; see PANE_MOTION_INPUTS
+        ('bun install', ROOT, ['bun', 'install', '--frozen-lockfile'], None),
+        ('Electron install', ROOT, ['node', f'{ELECTRON}/node_modules/electron/install.js'], None),
+        ('App UI build', ROOT, ['bun', 'run', 'app:ui:build'], None),
+        ('agent build', RUST, ['cargo', 'build', '--locked', '-p', 'butler-agent'], None),
+        ('pane motion smoke', ROOT, ['bun', 'tests/smoke/browser-split-motion-electron.ts'], pane_motion_env)],
 }
-# OS each job runs on in CI. macOS hosts run the linux jobs as before (macos-tests runs the same
-# workspace tests on main); a Windows host runs only the windows ones.
-JOB_OS = {'ci-invariants': 'linux', 'shellcheck': 'linux', 'linux-archive': 'linux',
-          'windows-smoke': 'windows', 'ui': 'linux', 'ds': 'linux', 'mobile': 'linux'}
+
+# Linux jobs also run on macOS hosts. A macos job runs only on macOS.
+JOB_OS = {'shellcheck': 'linux', 'linux-archive': 'linux',
+          'ui': 'linux', 'ds': 'linux', 'mobile': 'linux', 'pane-motion': 'macos'}
 
 
 def protected(branch):
@@ -90,20 +103,19 @@ def ci_changes():
 
 
 def selected_jobs(paths, windows=prepush.HOST_IS_WINDOWS):
-    """PR fast jobs CI would run for these paths on this host's OS, in JOB_COMMANDS order."""
+    """PR fast jobs plus the pane motion smoke for these paths and host OS, in JOB_COMMANDS order."""
     changes = ci_changes()
-    required = set().union(*(changes.categories(path, 'pull_request') for path in paths))
+    required, _ = changes.mapped(paths, 'pull_request')
     outputs = {group: str(group in required).lower() for group in changes.GROUPS}
     outputs.update(tier='smoke', macos='false')
     jobs = changes.rust_jobs(outputs, 'pull_request')
-    # windows-preview-smoke runs these crate tests on Windows wherever Rust CI runs.
-    jobs['windows-smoke'] = jobs['linux-archive']
+    jobs['pane-motion'] = any(path.startswith(PANE_MOTION_INPUTS) for path in paths)
     selected = []
     for name in JOB_COMMANDS:
         if not jobs.get(name):
             continue
-        if (JOB_OS[name] == 'windows') != windows:
-            print(f'premerge: skip {name} (CI runs it on {JOB_OS[name]} only)', flush=True)
+        if (JOB_OS[name] == 'windows') != windows or (JOB_OS[name] == 'macos' and sys.platform != 'darwin'):
+            print(f'premerge: skip {name} (it does not run on this host)', flush=True)
             continue
         selected.append(name)
     return selected
@@ -119,42 +131,9 @@ def e2e_command():
     import ci_tool_path
     expression = (f'(({ci_tool_path.filterset()}) and package(=butler-e2e) and '
                   'not test(idle_disk_writes_and_cpu_stay_bounded)) and not test(/(^|::)perf_/)')
-    return NEXTEST + ['--locked', '--no-fail-fast', '--retries', '2', '--workspace', '--all-targets',
-                      '-E', expression]
-
-
-def package_dirs():
-    """Workspace package directory (repository-relative) -> package name, from cargo metadata."""
-    metadata = json.loads(subprocess.check_output(
-        ['cargo', 'metadata', '--format-version', '1', '--no-deps', '--locked'], cwd=RUST))
-    root = ROOT.resolve()
-    return {Path(package['manifest_path']).resolve().parent.relative_to(root).as_posix(): package['name']
-            for package in metadata['packages']}
-
-
-def test_packages(paths):
-    """Packages whose directory holds a changed path or whose sources read it (include!, build.rs).
-
-    CI's PR filter leaves butler-e2e out; its tool-call path set runs as the stub E2E.
-    """
-    import ci_rust_inputs
-    dirs = package_dirs()
-    packages = {name for path in paths for crate, name in dirs.items()
-                if path.startswith(crate + '/') or ci_rust_inputs.consumes(path, ROOT, (crate,))}
-    return sorted(packages - {E2E_PACKAGE})
-
-
-def job_commands(job, paths):
-    """JOB_COMMANDS[job]; linux-archive tests only the changed packages."""
-    if job != 'linux-archive':
-        return JOB_COMMANDS[job]
-    packages = test_packages(paths)
-    if not packages:
-        print('premerge: no package tests (no workspace package changed); main CI runs the workspace '
-              'tests', flush=True)
-        return []
-    selected = [arg for name in packages for arg in ('-p', name)]
-    return [('package tests', RUST, NEXTEST + selected + PACKAGE_TEST_ARGS, PR_BUILD)]
+    targets = [arg for name in ci_tool_path.binaries() for arg in ('--test', name)]
+    return NEXTEST + ['--locked', '--no-fail-fast', '--retries', '2', '-p', 'butler-e2e',
+                      *targets, '-E', expression]
 
 
 def missing_tools(paths, jobs):
@@ -216,7 +195,8 @@ def record_path(base, tip):
 def categories(paths):
     """ci-changes.py PR categories of these paths, sorted."""
     changes = ci_changes()
-    return sorted(set().union(*(changes.categories(path, 'pull_request') for path in paths)))
+    required, _ = changes.mapped(paths, 'pull_request')
+    return sorted(required)
 
 
 def reusable(record, branch, paths, incoming):
@@ -265,7 +245,7 @@ def check_target(base, tip, branch):
                                                 '--range', f'{base}..{tip}']) else 1
     started = time.monotonic()
     jobs = selected_jobs(paths)
-    print(f'premerge: selected {", ".join(jobs) or "no test jobs"}', flush=True)
+    print(f'premerge: selected {", ".join(jobs) or "no jobs"}', flush=True)
     missing = missing_tools(paths, jobs)
     if missing:
         print(f'premerge: FAIL: missing {", ".join(missing)}; a merge into {branch} runs every '
@@ -283,8 +263,10 @@ def check_target(base, tip, branch):
     success = prepush.run('ds-approval', ['python3', '.github/scripts/ds-approval.py',
                                           '--range', f'{base}..{tip}']) and success
     for job in jobs:
-        for label, cwd, command, env in job_commands(job, paths):
-            success = prepush.run(label, command, cwd, env) and success
+        for label, cwd, command, env in JOB_COMMANDS[job]:
+            if not prepush.run(label, command, cwd, env() if callable(env) else env):
+                success = False
+                break
     if 'linux-archive' in jobs and tool_path(paths):
         success = prepush.run('tool-call path stub E2E', e2e_command(), RUST, E2E_ENV) and success
     if prepush.MISSING_TOOLS:

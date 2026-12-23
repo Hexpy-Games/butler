@@ -7,8 +7,6 @@ mod project_instructions;
 mod runtime;
 mod schedule;
 mod sections;
-#[cfg(test)]
-mod tests;
 mod types;
 
 pub use assembler::PromptAssembler;

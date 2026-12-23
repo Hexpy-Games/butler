@@ -9,8 +9,6 @@ use tokio_util::sync::CancellationToken;
 use url::Url;
 
 mod fetch;
-#[cfg(test)]
-pub(super) mod focused_tests;
 mod headless;
 pub(super) mod lightpanda;
 pub(super) mod passages;

@@ -176,7 +176,7 @@ export async function resolveStep(tab, obs, step, scroll = false) {
     }
     return { reason: "not_actionable" };
   }
-  const resolved = await evaluateWorld(frame, resolveSource({ ref: step.ref, obs, epoch: tab.epoch, scroll, offset: step.pointOffset }));
+  const resolved = await evaluateWorld(frame, resolveSource({ ref: step.ref, obs, epoch: tab.epoch, action: step.action, scroll, offset: step.pointOffset }));
   if (!resolved.reason && node.name_source === "accessibility") {
     const name = await accessibleName(tab, frame, step.ref);
     if (name) resolved.hit.name = name;
@@ -195,7 +195,8 @@ function labelsOnly(result) {
   result.text = result.text.replace(/ value="(?:[^"\\]|\\.)*"/gu, "");
 }
 export function selectStep(tab, obs, step) {
-  return evaluateWorld(tab.observation.bindings.get(step.ref), selectSource({ ref: step.ref, obs, epoch: tab.epoch, value: step.value }));
+  const listOptions = tab.observation.nodes.some(node => node.ref === step.ref && node.value !== undefined);
+  return evaluateWorld(tab.observation.bindings.get(step.ref), selectSource({ ref: step.ref, obs, epoch: tab.epoch, value: step.value, listOptions }));
 }
 
 export function selectTextStep(tab, obs, step) {

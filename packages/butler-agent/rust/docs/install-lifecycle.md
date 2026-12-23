@@ -18,7 +18,7 @@ All commands take `--json` (one envelope: `ok`, `command`, `data`, `error`,
 | `butler update [--check\|--dry-run\|--apply --yes] [--no-restart]` | Same as `install` for the artifact of the update manifest that names this host's platform. `--check` and `--dry-run` change nothing. |
 | `butler versions` (also `update --list`) | Installed versions; `*` marks the active one, `previous` the rollback target. |
 | `butler rollback [--to VERSION\|DIR] [--yes] [--dry-run] [--no-restart]` | Switch `current` to `previous` (or the named version) and restart a running service on it. Asks on a terminal; elsewhere needs `--yes`. |
-| `butler uninstall [--keep-data\|--purge-data] --yes [--dry-run]` | Stop the service, remove login-start, launchers and the Agent home. Data stays unless `--purge-data`. |
+| `butler uninstall ([--keep-data] --yes\|--purge-data (asks to confirm)) [--dry-run]` | Stop the service, remove login-start, launchers and the Agent home. Data stays unless `--purge-data`. |
 | `butler service install\|uninstall\|status [--files-only]` | Login-time start (see below). |
 
 ### `install --from` (the contract for installers)
@@ -242,6 +242,8 @@ that does not look like a Butler data folder (`butler.config.json`, `state`,
 folder, and anything that contains or lies in the Agent home. It holds the DATA
 admission lock (the one `start`, `stop` and `restart` take) while it deletes, so
 a start cannot race the deletion. The App bundle is never touched.
+The command shows the folder path and deletes only after you type `y` on a
+terminal (`--yes` alone, `--json`, and piped input never confirm deletion).
 
 ## App
 

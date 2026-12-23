@@ -5,8 +5,6 @@ mod materialize;
 mod names;
 mod path;
 mod snapshot;
-#[cfg(test)]
-mod tests;
 mod upload;
 
 pub(in crate::gateway) use names::media_mime;

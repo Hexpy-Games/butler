@@ -1,4 +1,3 @@
-// test-category: security
 // Real UI -> isolated native gateway -> local OAuth authority, with fake tokens only.
 import { strict as assert } from "node:assert";
 import { readFileSync } from "node:fs";

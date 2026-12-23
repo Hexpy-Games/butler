@@ -181,10 +181,12 @@ impl AppApplication {
                 Some(queue)
                     if queue.state == "dispatching" && !live.settled_turns.contains(&turn.id) =>
                 {
+                    // Open and unresumed approvals are already in live.turns.
+                    // A past approval must not keep a turn alive after its settled record expires.
                     self.claim_held(
                         queue.lease_expires_at.as_deref(),
                         queue.claim_owner.as_deref(),
-                        Some(&turn.id),
+                        None,
                         &now,
                     )
                     .await?

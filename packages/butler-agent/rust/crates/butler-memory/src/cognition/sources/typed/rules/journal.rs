@@ -2,25 +2,20 @@
 use super::*;
 use inventory::{Entry, read_json, write_json};
 use std::{
-    collections::HashSet,
     fs,
     path::{Path, PathBuf},
 };
 use transaction::Request;
+use work::Drain;
 static SERIAL: parking_lot::Mutex<()> = parking_lot::Mutex::new(());
-static WORK: std::sync::LazyLock<parking_lot::Mutex<HashSet<PathBuf>>> =
-    std::sync::LazyLock::new(|| parking_lot::Mutex::new(HashSet::new()));
-pub(super) fn has_work(root: &Path) -> bool {
-    WORK.lock().contains(root)
-}
 #[derive(Serialize, Deserialize)]
-struct Captured {
+pub(super) struct Captured {
     request: Request,
-    entry: Entry,
+    pub(super) entry: Entry,
     text: String,
     fence: String,
     order: i64,
-    submitted: ExplicitMemoryUpdateInput,
+    pub(super) submitted: ExplicitMemoryUpdateInput,
     #[serde(default)]
     discarded_reason: Option<String>,
 }
@@ -95,10 +90,10 @@ fn captures(root: &Path) -> CognitionResult<Vec<(PathBuf, Captured)>> {
 fn current(root: &Path, row: &Captured) -> CognitionResult<bool> {
     Ok(row.fence == fence(root, row.entry.project_id.as_deref())?)
 }
-pub(super) fn pending_entry(root: &Path, handle: &str) -> CognitionResult<Option<Entry>> {
-    for (_, row) in captures(root)? {
+pub(super) fn latest_capture(root: &Path, handle: &str) -> CognitionResult<Option<Captured>> {
+    for (_, row) in captures(root)?.into_iter().rev() {
         if row.entry.handle == handle && current(root, &row)? {
-            return Ok(Some(row.entry));
+            return Ok(Some(row));
         }
     }
     Ok(None)
@@ -132,7 +127,7 @@ pub(super) fn overlay(
             expires_at: receipt.entry.expires_at,
             scope_session_id: receipt.entry.scope_session_id,
         });
-        WORK.lock().insert(root.to_owned());
+        work::arm(root);
     }
     let mut active = vec![];
     for row in rows {
@@ -166,59 +161,78 @@ impl RememberedRuleOwner {
         crate::cognition::signal_memory_work();
         Ok(result)
     }
-    /// Drain only after a capture/change signal; no idle filesystem probes.
+
     pub(crate) async fn drain_captures(&self) -> CognitionResult<usize> {
-        self.drain_captures_inner(
-            #[cfg(feature = "e2e-fixtures")]
-            false,
-        )
-        .await
+        self.drain_captures_inner(Drain::Direct).await
     }
 
     pub(super) async fn drain_inline_captures(&self) -> CognitionResult<usize> {
-        self.drain_captures_inner(
-            #[cfg(feature = "e2e-fixtures")]
-            true,
-        )
-        .await
+        self.drain_captures_inner(Drain::Inline).await
     }
 
-    async fn drain_captures_inner(
-        &self,
-        #[cfg(feature = "e2e-fixtures")] inline: bool,
-    ) -> CognitionResult<usize> {
-        if !WORK.lock().remove(&self.root()) {
+    pub(crate) async fn drain_due(&self) -> CognitionResult<usize> {
+        self.drain_captures_inner(Drain::Consumer).await
+    }
+
+    async fn drain_captures_inner(&self, mode: Drain) -> CognitionResult<usize> {
+        let root = self.root();
+        if !work::armed(&root) {
             return Ok(0);
         }
         let owner = self.clone();
-        let result = tokio::task::spawn_blocking(move || {
-            owner.authority()?;
-            #[cfg(feature = "e2e-fixtures")]
-            if inline && super::capture_fixture::force_busy(&owner.data_root)? {
-                return Err(failure("rule_write_busy"));
-            }
-            let lock = owner.environment.consolidation_lock(&owner.data_root);
-            let Some(lease) = owner
-                .coordinator
-                .try_acquire(&CognitionWriteAcquire::immediate(
-                    lock.clone(),
-                    "instruction_capture",
-                ))
-                .map_err(CognitionError::from)?
-            else {
-                return Err(failure("rule_write_busy"));
+        #[cfg(feature = "e2e-fixtures")]
+        let inline = matches!(mode, Drain::Inline);
+        // Settle the retry even if the caller drops the future.
+        tokio::task::spawn_blocking(move || {
+            let attempt = || {
+                owner.authority()?;
+                #[cfg(feature = "e2e-fixtures")]
+                if inline && super::capture_fixture::force_busy(&owner.data_root)? {
+                    return Err(failure("rule_write_busy"));
+                }
+                let lock = owner.environment.consolidation_lock(&owner.data_root);
+                let Some(lease) = owner
+                    .coordinator
+                    .try_acquire(&CognitionWriteAcquire::immediate(
+                        lock.clone(),
+                        "instruction_capture",
+                    ))
+                    .map_err(CognitionError::from)?
+                else {
+                    return Err(failure("rule_write_busy"));
+                };
+                lease.assert_for_path(&lock).map_err(CognitionError::from)?;
+                let result = drain_locked(&owner)
+                    .and_then(|count| transaction::run(&owner, None).map(|_| count))
+                    .map_err(|error| owner.pending_error(error));
+                let released = lease.release(result.is_ok()).map_err(CognitionError::from);
+                result.and_then(|count| released.map(|()| count))
             };
-            lease.assert_for_path(&lock).map_err(CognitionError::from)?;
-            let result = drain_locked(&owner).map_err(|error| owner.pending_error(error));
-            let released = lease.release(result.is_ok()).map_err(CognitionError::from);
-            result.and_then(|count| released.map(|()| count))
+            let retry = match mode {
+                Drain::Consumer => work::take_due(&root),
+                Drain::Inline | Drain::Direct => work::take(&root),
+            };
+            let Some(retry) = retry else {
+                return Ok(0);
+            };
+            let result = attempt();
+            if let Err(error) = &result {
+                match mode {
+                    Drain::Consumer => {
+                        work::postpone(&root, retry, error.message() == "rule_write_busy");
+                    }
+                    Drain::Inline | Drain::Direct => {
+                        work::put_back(&root, retry);
+                        if matches!(mode, Drain::Direct) {
+                            crate::cognition::signal_memory_work();
+                        }
+                    }
+                }
+            }
+            result
         })
         .await
-        .map_err(failure_source)?;
-        if result.is_err() {
-            WORK.lock().insert(self.root());
-        }
-        result
+        .map_err(failure_source)?
     }
 }
 fn pending_receipt(entry: &Entry, operation_id: String, replayed: bool) -> RememberedRuleReceipt {
@@ -239,10 +253,17 @@ pub(super) fn drain_locked(owner: &RememberedRuleOwner) -> CognitionResult<usize
     let captures = captures(&root)?;
     let count = captures.len();
     for (path, mut row) in captures {
-        if current(&root, &row)? {
-            transaction::run(owner, Some(row.request.clone()))?;
+        let discarded_reason = if current(&root, &row)? {
+            match transaction::run(owner, Some(row.request.clone())) {
+                Ok(_) => None,
+                Err(error) if error.message() == "rule_forgotten" => Some("rule_forgotten"),
+                Err(error) => return Err(error),
+            }
         } else {
-            row.discarded_reason = Some("project_reset".into());
+            Some("project_reset")
+        };
+        if let Some(reason) = discarded_reason {
+            row.discarded_reason = Some(reason.into());
             write_json(&path, &row)?;
         }
         let _serial = SERIAL.lock();
@@ -315,21 +336,6 @@ pub(super) fn pending_text(root: &Path, id: &str) -> CognitionResult<Option<Stri
     Ok(None)
 }
 
-pub(super) fn pending_revision(
-    root: &Path,
-    target: &RememberedRuleTarget,
-) -> CognitionResult<Option<Entry>> {
-    for (_, row) in captures(root)? {
-        if row.entry.handle == target.handle
-            && row.entry.revision == target.expected_revision
-            && current(root, &row)?
-        {
-            return Ok(Some(row.entry));
-        }
-    }
-    Ok(None)
-}
-
 fn capture_input(
     owner: &RememberedRuleOwner,
     input: ExplicitMemoryUpdateInput,
@@ -374,7 +380,11 @@ fn capture_input(
         return Err(failure("instruction_duration_invalid"));
     }
     let request = prepare_request(&root, input, target, session)?;
-    let intent = transaction::prepare(owner, request.clone())?;
+    let intent = transaction::prepare_capture(owner, request.clone())?;
+    let now = chrono::Utc::now().timestamp_nanos_opt().unwrap_or_default();
+    let order = captures(&root)?
+        .last()
+        .map_or(now, |(_, row)| now.max(row.order + 1));
     let row = Captured {
         discarded_reason: None,
         submitted,
@@ -382,13 +392,13 @@ fn capture_input(
         fence: fence(&root, intent.entry.project_id.as_deref())?,
         entry: intent.entry,
         text: intent.text,
-        order: chrono::Utc::now().timestamp_nanos_opt().unwrap_or_default(),
+        order,
     };
     butler_platform::secure_fs::create_private_dir_all(&root.join("captures"))
         .map_err(failure_source)?;
     write_json(&file, &row)?;
     index_capture(&root, &row)?;
-    WORK.lock().insert(root);
+    work::arm_new(&root);
     Ok(pending_receipt(&row.entry, operation, false))
 }
 

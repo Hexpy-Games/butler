@@ -1,7 +1,9 @@
 #!/bin/bash
 set -euo pipefail
 
-SRC=${BUTLER_DEMO_SRC:-$HOME/ButlerDemo/src}
+DEMO=${BUTLER_DEMO_ROOT:-}
+[[ "$DEMO" == /* ]] || { echo "BUTLER_DEMO_ROOT에 데모 폴더의 절대 경로를 지정하세요." >&2; exit 1; }
+SRC=${BUTLER_DEMO_SRC:-$DEMO/src}
 if [[ ! -e "$SRC" ]]; then
   git clone https://github.com/Hexpy-Games/butler.git "$SRC"
 fi
@@ -9,7 +11,7 @@ git -C "$SRC" fetch origin main
 git -C "$SRC" checkout --detach --force origin/main
 SHA=$(git -C "$SRC" rev-parse --short=9 HEAD)
 
-builds="$HOME/ButlerDemo/builds"
+builds="$DEMO/builds"
 build="$builds/$SHA"
 APP="$build/app/Butler.app"
 if [[ ! -e "$APP" ]]; then
@@ -18,7 +20,7 @@ if [[ ! -e "$APP" ]]; then
     cd "$SRC"
     unset GITHUB_REF_NAME
     unset LIBRARY_PATH
-    export CARGO_TARGET_DIR="$HOME/ButlerDemo/target"
+    export CARGO_TARGET_DIR="$DEMO/target"
     bun install --frozen-lockfile --ignore-scripts
     npm --prefix packages/butler-app/client/ui run build
     rm -rf -- "$build/app-out"
@@ -45,7 +47,7 @@ if [[ ! -e "$APP" ]]; then
   done
 fi
 
-root="$HOME/ButlerDemo/mac"
+root="$DEMO/mac"
 mkdir -p "$root/home" "$root/data" "$root/codex" "$root/electron"
 if lsof -nP -iTCP:19765 -sTCP:LISTEN >/dev/null 2>&1; then
   echo "포트 19765 사용 중: 기존 데모를 먼저 종료하세요."; exit 1

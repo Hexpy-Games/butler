@@ -314,6 +314,3 @@ fn project_cards_ko(name: &str) -> Vec<Value> {
         ),
     ]
 }
-
-#[cfg(test)]
-mod tests;

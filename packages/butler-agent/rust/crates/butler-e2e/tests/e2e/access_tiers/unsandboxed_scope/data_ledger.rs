@@ -1,4 +1,3 @@
-// test-category: security
 use super::super::stub::{self, Script};
 use super::super::{approve, assert_counts, delivered, outputs, paused};
 use super::{command_body, setup, shell_written_text, submit_args};

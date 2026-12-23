@@ -99,6 +99,7 @@ impl CommandEffectAdapter {
         signal: &CancellationToken,
     ) -> GuidedCommandInput {
         GuidedCommandInput {
+            attachments: self.attachments.clone(),
             allowed_folders: self.allowed_folders.clone(),
             extra_write_roots: self.extra_write_roots.clone(),
             extra_roots_only: self.extra_roots_only,

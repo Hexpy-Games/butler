@@ -228,6 +228,7 @@ async fn reply(
         super::requires_e2e_fixtures::response(role, &key.user_request, step, script.count, &body)
     } else {
         match role {
+            "parent" if key.user_request.contains("Reply with one word") => message("Done."),
             "parent" => parent(step, group),
             "steward" if steering && step == 5 && !script.steered.load(Ordering::SeqCst) => {
                 if script.followup.load(Ordering::SeqCst) {

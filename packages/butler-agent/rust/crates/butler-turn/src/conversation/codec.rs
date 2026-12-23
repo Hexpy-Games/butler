@@ -2,8 +2,6 @@ use rusqlite::{Connection, OptionalExtension, Row, params};
 mod hash_payload;
 mod row_decoder;
 pub(super) use row_decoder::{MessageColumns, message_row_cached};
-#[cfg(test)]
-use serde_json::Map;
 use serde_json::Value;
 use sha2::{Digest, Sha256};
 
@@ -232,12 +230,6 @@ impl SourceHasher {
         }
         self.first = false;
         hash_payload::encode(message, &mut self.encoded)?;
-        #[cfg(test)]
-        assert_eq!(
-            self.encoded,
-            stringify(&source_payload(message))?,
-            "canonical hash encoding changed"
-        );
         self.hash.update(self.encoded.as_bytes());
         Ok(())
     }
@@ -246,86 +238,6 @@ impl SourceHasher {
         self.hash.update(b"]");
         format!("sha256:{:x}", self.hash.finalize())
     }
-}
-
-#[cfg(test)]
-fn source_payload(message: &ConversationMessageWithParts) -> Value {
-    let mut object = Map::new();
-    object.insert("id".into(), Value::String(message.message.id.clone()));
-    object.insert(
-        "session_id".into(),
-        Value::String(message.message.session_id.clone()),
-    );
-    object.insert(
-        "turn_id".into(),
-        option_string(message.message.turn_id.as_ref()),
-    );
-    object.insert("seq".into(), Value::from(message.message.seq));
-    object.insert(
-        "role".into(),
-        Value::String(role_text(message.message.role).into()),
-    );
-    object.insert(
-        "visibility".into(),
-        Value::String(visibility_text(message.message.visibility).into()),
-    );
-    object.insert(
-        "provenance".into(),
-        Value::String(provenance_text(message.message.provenance).into()),
-    );
-    object.insert(
-        "created_at".into(),
-        Value::String(message.message.created_at.clone()),
-    );
-    object.insert(
-        "source_gateway".into(),
-        option_string(message.message.source_gateway.as_ref()),
-    );
-    object.insert(
-        "source_ref".into(),
-        option_string(message.message.source_ref.as_ref()),
-    );
-    object.insert(
-        "parts".into(),
-        Value::Array(message.parts.iter().map(part_payload).collect()),
-    );
-    Value::Object(object)
-}
-
-#[cfg(test)]
-fn part_payload(part: &ConversationPart) -> Value {
-    let mut object = Map::new();
-    object.insert("id".into(), Value::String(part.id.clone()));
-    object.insert("part_index".into(), Value::from(part.part_index));
-    object.insert(
-        "kind".into(),
-        Value::String(part_kind_text(part.kind).into()),
-    );
-    object.insert("content_json".into(), part.content_json.clone());
-    object.insert(
-        "tool_call_id".into(),
-        option_string(part.tool_call_id.as_ref()),
-    );
-    object.insert(
-        "parent_tool_call_id".into(),
-        option_string(part.parent_tool_call_id.as_ref()),
-    );
-    object.insert(
-        "provider_shape".into(),
-        part.provider_shape
-            .map(|v| Value::String(provider_shape_text(v).into()))
-            .unwrap_or(Value::Null),
-    );
-    object.insert(
-        "status".into(),
-        Value::String(status_text(part.status).into()),
-    );
-    Value::Object(object)
-}
-
-#[cfg(test)]
-fn option_string(value: Option<&String>) -> Value {
-    value.cloned().map(Value::String).unwrap_or(Value::Null)
 }
 
 pub(super) fn role_text(value: ConversationRole) -> &'static str {

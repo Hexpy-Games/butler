@@ -9,6 +9,7 @@ use std::{
 };
 
 use tokio::task::JoinHandle;
+use tokio::time::Instant;
 use tokio_util::sync::CancellationToken;
 
 use crate::host::EmbeddingOwner;
@@ -143,6 +144,8 @@ fn sync_now_iso() -> String {
 const IDLE_CAP: Duration = Duration::from_secs(30);
 /// The longest a loop with waiting-but-blocked work sleeps.
 const DEFERRED_CAP: Duration = Duration::from_secs(5);
+/// Maximum sleep after a failed poll or queue head.
+const BLOCKED_CAP: Duration = Duration::from_mins(15);
 
 /// The sleep after `idle_polls` consecutive polls that found nothing to do:
 /// 1 s, 2 s, 4 s, ... up to `cap`.
@@ -171,32 +174,57 @@ async fn poll(
         if shutdown.is_cancelled() {
             return;
         }
-        let delay = poll_delay(&consumer, &data_root, &paths, &shutdown, &mut idle_polls).await;
+        let (delay, check_input) =
+            poll_delay(&consumer, &data_root, &paths, &shutdown, &mut idle_polls).await;
+        let seen = if check_input {
+            Some(consumer.input_state().await)
+        } else {
+            None
+        };
+        let deadline = delay
+            .filter(|_| check_input)
+            .map(|delay| Instant::now() + delay);
         trace(&format!("park delay={delay:?}"));
-        tokio::select! {
-            () = shutdown.cancelled() => return,
-            changed = changes.changed() => {
-                idle_polls = 0;
-                match changed {
-                    Ok(true) => {
-                        trace("source_changed");
-                        if !canonical_wake_held() {
+        loop {
+            let remaining = deadline
+                .map(|at| at.saturating_duration_since(Instant::now()))
+                .or(delay);
+            tokio::select! {
+                () = shutdown.cancelled() => return,
+                changed = changes.changed() => {
+                    match changed {
+                        Ok(true) => {
+                            trace("source_changed");
+                            if !canonical_wake_held() {
+                                consumer.source_changed();
+                            }
+                        },
+                        Ok(false) => {
+                            if let Some(seen) = &seen
+                                && consumer.input_state().await == *seen
+                            {
+                                continue;
+                            }
+                            trace("root_changed");
+                            if check_input {
+                                consumer.retry_now();
+                            }
+                        },
+                        Err(_) => {
+                            let Some(observer) = recover_observer(&data_root, &paths, &shutdown).await else { return };
+                            changes = observer;
                             consumer.source_changed();
                         }
-                    },
-                    Ok(false) => { trace("root_changed"); },
-                    Err(_) => {
-                        let Some(observer) = recover_observer(&data_root, &paths, &shutdown).await else { return };
-                        changes = observer;
-                        consumer.source_changed();
+                    }
+                    idle_polls = 0;
+                }
+                woken = consumer.wait_for_work(remaining) => {
+                    if woken {
+                        idle_polls = 0;
                     }
                 }
             }
-            woken = consumer.wait_for_work(delay) => {
-                if woken {
-                    idle_polls = 0;
-                }
-            }
+            break;
         }
     }
 }
@@ -257,7 +285,7 @@ async fn poll_delay(
     paths: &CognitionPathEnvironment,
     shutdown: &CancellationToken,
     idle_polls: &mut u32,
-) -> Option<Duration> {
+) -> (Option<Duration>, bool) {
     let generation = active_memory_descriptor_exists(data_root, paths);
     let available = matches!(&generation, Ok(true));
     let result = match generation {
@@ -266,48 +294,57 @@ async fn poll_delay(
         Err(error) => Err(error),
     };
     if shutdown.is_cancelled() {
-        return None;
+        return (None, false);
     }
     let outcome = match &result {
         Ok(MemorySyncPoll::Processed) => "processed",
         Ok(MemorySyncPoll::Idle) => "idle",
         Ok(MemorySyncPoll::Deferred) => "deferred",
+        Ok(MemorySyncPoll::Blocked) => "blocked",
         Err(error) => error.code(),
     };
     trace(outcome);
     match result {
         Ok(MemorySyncPoll::Processed) => {
             *idle_polls = 0;
-            Some(Duration::from_millis(1500))
+            return (Some(Duration::from_millis(1500)), false);
         }
         Ok(MemorySyncPoll::Idle) => {
             *idle_polls = idle_polls.saturating_add(1);
             let delay = backoff(*idle_polls, IDLE_CAP);
-            if available {
+            return if available {
                 match consumer.idle_delay(delay).await {
-                    Ok(delay) => delay,
+                    Ok(delay) => (delay, false),
                     Err(error) => {
                         butler_core::diagnostic!("[native-memory-sync] {}", error.code());
-                        Some(backoff(*idle_polls, DEFERRED_CAP))
+                        (Some(backoff(*idle_polls, DEFERRED_CAP)), true)
                     }
                 }
             } else {
-                None
-            }
+                (None, false)
+            };
         }
         Ok(MemorySyncPoll::Deferred) => {
             *idle_polls = idle_polls.saturating_add(1);
-            Some(backoff(*idle_polls, DEFERRED_CAP))
+            return (Some(backoff(*idle_polls, DEFERRED_CAP)), true);
         }
-        Err(_) if shutdown.is_cancelled() => None,
+        Ok(MemorySyncPoll::Blocked) => {}
+        Err(_) if shutdown.is_cancelled() => return (None, false),
         Err(error) => {
             // Diagnostic codes only. The durable queue retains failed work;
             // paths, prompts, credentials and raw provider errors stay private.
-            butler_core::diagnostic!("[native-memory-sync] {}", error.code());
-            *idle_polls = idle_polls.saturating_add(1);
-            Some(backoff(*idle_polls, DEFERRED_CAP))
+            butler_core::diagnostic!("[native-memory-sync] {}", error.root_code());
         }
     }
+    *idle_polls = idle_polls.saturating_add(1);
+    let blocked = backoff(*idle_polls, BLOCKED_CAP);
+    let delay = consumer
+        .idle_delay(backoff(*idle_polls, IDLE_CAP))
+        .await
+        .ok()
+        .flatten()
+        .map_or(blocked, |delay| blocked.min(delay));
+    (Some(delay), true)
 }
 
 async fn recover_observer(

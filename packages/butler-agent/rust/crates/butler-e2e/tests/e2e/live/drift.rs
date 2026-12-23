@@ -39,7 +39,6 @@ fn shape(
     Ok((schemas, timeline))
 }
 
-// test-category: format-pin
 #[test]
 fn drift_preserves_message_completion_order_and_every_event_key() -> Result<(), HarnessError> {
     butler_e2e::gate!();

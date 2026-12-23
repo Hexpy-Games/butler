@@ -30,20 +30,23 @@ impl WorkerProfileReader for AppWorkerProfileReader {
 
     fn list(&self) -> PortFuture<'_, Vec<WorkerProfile>> {
         Box::pin(async move {
-            let profiles = self.profiles().await?;
-            profiles.iter().map(parse_profile).collect()
+            let (settings, profiles) = self.profiles().await?;
+            profiles
+                .iter()
+                .map(|value| parse_profile(&settings, value))
+                .collect()
         })
     }
 
     fn read(&self, profile_id: Option<String>) -> PortFuture<'_, WorkerProfile> {
         Box::pin(async move {
-            let profiles = self.profiles().await?;
+            let (settings, profiles) = self.profiles().await?;
             let selected = profile_id.as_deref().unwrap_or("default");
             let profile = profiles
                 .iter()
                 .find(|value| value.get("id").and_then(Value::as_str) == Some(selected))
                 .ok_or_else(|| error("worker_profile_unavailable"))?;
-            let profile = parse_profile(profile)?;
+            let profile = parse_profile(&settings, profile)?;
             if !profile.enabled {
                 return Err(error("worker_profile_unavailable"));
             }
@@ -53,13 +56,14 @@ impl WorkerProfileReader for AppWorkerProfileReader {
 }
 
 impl AppWorkerProfileReader {
-    async fn profiles(&self) -> Result<Vec<Value>, BtccError> {
-        self.fetch()
-            .await?
+    async fn profiles(&self) -> Result<(Value, Vec<Value>), BtccError> {
+        let settings = self.fetch().await?;
+        let profiles = settings
             .get("worker_profiles")
             .and_then(Value::as_array)
             .cloned()
-            .ok_or_else(|| error("worker_profiles_missing"))
+            .ok_or_else(|| error("worker_profiles_missing"))?;
+        Ok((settings, profiles))
     }
 
     async fn fetch(&self) -> Result<Value, BtccError> {
@@ -89,7 +93,7 @@ impl AppWorkerProfileReader {
     }
 }
 
-fn parse_profile(value: &Value) -> Result<WorkerProfile, BtccError> {
+fn parse_profile(settings: &Value, value: &Value) -> Result<WorkerProfile, BtccError> {
     let required = |key: &str| {
         value
             .get(key)
@@ -112,12 +116,33 @@ fn parse_profile(value: &Value) -> Result<WorkerProfile, BtccError> {
             .ok_or_else(|| error("worker_profile_settings_invalid"))?,
         model_ref: required("model")?,
         reasoning_effort: required("reasoning_effort")?,
+        fallback_model_refs: fallback_refs(settings, value),
         prompt: value
             .get("prompt")
             .and_then(Value::as_str)
             .map(str::to_owned),
         job,
     })
+}
+
+/// The profile's backup model, else the Butler model followed by its enabled backups.
+fn fallback_refs(settings: &Value, profile: &Value) -> Vec<String> {
+    if let Some(model) = profile.get("fallback_model").and_then(Value::as_str) {
+        return vec![model.to_owned()];
+    }
+    let chat = settings
+        .get("model")
+        .and_then(Value::as_str)
+        .map(str::to_owned);
+    let backups = settings["model_fallback"]["enabled"]
+        .as_bool()
+        .filter(|enabled| *enabled)
+        .and(settings["model_fallback"]["models"].as_array())
+        .into_iter()
+        .flatten()
+        .filter_map(Value::as_str)
+        .map(str::to_owned);
+    chat.into_iter().chain(backups).collect()
 }
 
 fn error(code: &'static str) -> BtccError {

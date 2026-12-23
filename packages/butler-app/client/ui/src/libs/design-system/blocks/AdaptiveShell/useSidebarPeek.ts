@@ -18,6 +18,8 @@ export interface SidebarPeek {
   close: (reason?: SidebarPeekCloseReason) => void;
   /** Host-reported pointer position in window CSS px (e.g. from the main process while over a native view). */
   pointerAt: (point: SidebarPeekPoint) => void;
+  /** Host-carried drag position in window CSS px; the left edge opens the peek. */
+  carriedAt: (point: SidebarPeekPoint) => void;
   /** Host signal: the pointer is over a surface the DOM cannot see (a native page view). */
   pointerOutside: () => void;
 }
@@ -27,7 +29,8 @@ export interface SidebarPeek {
  * (pointer leaving the sidebar after a short delay, window blur, Escape, a press outside, the pointer
  * leaving the document). A native view (Electron WebContentsView) hides the pointer from the DOM, so
  * the App forwards the host's signal: `pointerOutside()` when the pointer enters the native view, or
- * `pointerAt(point)` with positions it tracks. No Electron imports here.
+ * `pointerAt(point)` with positions it tracks to keep or dismiss the peek. `carriedAt(point)` opens
+ * the peek at the left edge during a drag the host carries. No Electron imports here.
  */
 export function useSidebarPeek(rootRef: RefObject<HTMLElement | null>, { enabled, open: controlled, onOpenChange, dismissMs = PEEK_DISMISS_MS }: UseSidebarPeekOptions): SidebarPeek {
   const [own, setOwn] = useState(false);
@@ -36,6 +39,7 @@ export function useSidebarPeek(rootRef: RefObject<HTMLElement | null>, { enabled
   callback.current = onOpenChange;
   const controller = useMemo(() => createSidebarPeekController({
     sidebar: () => rootRef.current?.querySelector('[data-slot="adaptive-shell-sidebar"]') ?? null,
+    edge: () => rootRef.current?.querySelector('[data-slot="adaptive-shell-peek-edge"]') ?? null,
     onChange: (next, reason) => { setOwn(next); callback.current?.(next, reason); },
     dismissMs,
   }), [rootRef, dismissMs]);
@@ -76,6 +80,7 @@ export function useSidebarPeek(rootRef: RefObject<HTMLElement | null>, { enabled
     show: () => { if (enabled) controller.show(); },
     close: (reason: SidebarPeekCloseReason = "pointer-left") => controller.close(reason),
     pointerAt: controller.pointerAt,
+    carriedAt: controller.carriedAt,
     pointerOutside: controller.pointerOutside,
   }), [controller, enabled, open]);
 }

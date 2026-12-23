@@ -24,6 +24,7 @@ impl AppApplication {
         // The waiting parents stop first, so a stopped child cannot resume them.
         self.stop_waiting_turns(session_id, &runtime, &stopped)
             .await;
+        tracing::info!(session = %session_id, runtime = %runtime, turns = ?stopped, "Stopped the work of a removed conversation");
         if let Err(error) = self
             .dependencies
             .subsessions
@@ -50,14 +51,14 @@ impl AppApplication {
         }
     }
 
-    async fn stop_app_turns(&self, session_id: &str) -> Vec<String> {
+    pub(super) async fn stop_app_turns(&self, session_id: &str) -> Vec<String> {
         let chat = session_id.to_owned();
         let turns = self
             .storage
             .read(move |db| {
                 let mut statement = db
                     .prepare_cached(
-                        "SELECT id FROM turns WHERE chat_id=?1 AND state NOT IN ('delivered','cancelled','failed','runtime_fault')",
+                        "SELECT id FROM turns WHERE chat_id=?1 AND state NOT IN ('delivered','cancelled','failed','runtime_fault','cancelling')",
                     )
                     .map_err(AppStorageError::sqlite)?;
                 let rows = statement

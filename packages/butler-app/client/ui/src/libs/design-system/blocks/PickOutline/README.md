@@ -6,7 +6,7 @@ above a page (never the page DOM): a dashed outline with a size tag on the
 element under the pointer, and solid, tinted outlines with an index badge on
 each pick, numbered in pick order. Every mark is the pick ink
 (`--browser-pick-ink`) between white keylines, so it reads 3:1 on white,
-black and photo pages (`pickOutlineContrast.test.ts`).
+black and photo pages.
 
 ## When to use this block
 Use it in the overlay renderer while pick mode is on (`hover` and `picks`)

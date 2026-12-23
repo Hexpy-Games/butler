@@ -23,7 +23,7 @@ pub(super) async fn run(
     }
     let prefix = provider.prefix_history.prepare(body, config)?;
     let physical = super::admission(provider, request, config, body, serialized.clone(), carrier)?;
-    let http = build_http(provider, config, carrier, mode, serialized.clone());
+    let http = build_http(provider, config, carrier, mode, body, serialized.clone());
     let trace =
         super::super::request_trace::RequestTrace::prompt(provider, prefix, request).await?;
     let request_bytes = serialized.len();
@@ -88,6 +88,7 @@ fn build_http(
     config: &ProviderRequestConfig,
     carrier: Carrier,
     mode: ResponseMode,
+    body: &Value,
     serialized: Bytes,
 ) -> butler_log::http::RequestBuilder {
     let mut http = provider
@@ -100,6 +101,7 @@ fn build_http(
     ) {
         http = http.header("accept", "text/event-stream");
     }
+    let http = super::super::route::cache_affinity(http, &config.auth, body);
     crate::models::provider::client::authorize(
         http.body(serialized),
         &config.auth,

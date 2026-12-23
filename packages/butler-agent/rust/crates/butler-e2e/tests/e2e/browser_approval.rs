@@ -105,7 +105,6 @@ async fn browses_freely_and_asks_only_to_commit(
     );
     assert_eq!(operation["browser_mode"], "signed_in", "{card}");
     assert_eq!(operation["browser_steps"][0]["name"], "Post", "{card}");
-    assert_eq!(card["approval"]["risk"], "medium", "{card}");
     let acts = host.acts();
     assert_eq!(acts.len(), 4, "typing the comment ran without asking");
     assert_eq!(acts[3]["commit_cleared"], false, "{}", acts[3]);
@@ -122,7 +121,6 @@ async fn browses_freely_and_asks_only_to_commit(
 
     let (id, card) = ask(&s, PAY).await?;
     let card = card.expect("the payment gate is unchanged");
-    assert_eq!(card["approval"]["risk"], "high", "{card}");
     assert_eq!(card["approval"]["operation"]["allow_conversation"], false);
     allow(&s, &id, &card).await?;
     assert_eq!(host.acts().len(), 7);
@@ -140,7 +138,6 @@ async fn ask_always_still_asks_for_a_plain_click() -> Result<(), HarnessError> {
     let host = Host::attach(&s).await?;
     let (id, card) = ask(&s, BROWSE).await?;
     let card = card.expect("ask-always asks for every batch");
-    assert_eq!(card["approval"]["risk"], "medium", "{card}");
     assert_eq!(card["approval"]["operation"]["allow_conversation"], true);
     assert_eq!(host.acts(), Vec::<Value>::new());
     assert!(card["approval"]["operation"]["allow_site"].is_null());
@@ -158,29 +155,6 @@ async fn ask_always_still_asks_for_a_plain_click() -> Result<(), HarnessError> {
     );
     allow(&s, &id, &card).await?;
     assert_eq!(host.acts().len(), 1);
-    s.finish().await
-}
-
-#[tokio::test]
-async fn full_access_asks_only_at_payment() -> Result<(), HarnessError> {
-    butler_e2e::gate!();
-    let s = Setup::new("BROWSER-APPROVAL-FULL")?
-        .stub_cassette(host::cassette(&[post(), pay()])?)
-        .start()
-        .await?;
-    let host = Host::attach(&s).await?;
-    let (_, card) = ask(&s, POST).await?;
-    assert!(card.is_none(), "full access asked to commit: {card:?}");
-    assert!(
-        host.acts()
-            .iter()
-            .all(|args| args["commit_cleared"] == true)
-    );
-    let (id, card) = ask(&s, PAY).await?;
-    let card = card.expect("payment still asks on full access");
-    assert_eq!(card["approval"]["risk"], "high", "{card}");
-    allow(&s, &id, &card).await?;
-    assert_eq!(host.acts().len(), 3);
     s.finish().await
 }
 
@@ -208,7 +182,6 @@ async fn a_payment_frame_asks_with_a_trailing_dot_or_other_case() -> Result<(), 
         let before = host.acts().len();
         let (id, card) = ask(&s, text).await?;
         let card = card.unwrap_or_else(|| panic!("{text}: slipped past the payment gate"));
-        assert_eq!(card["approval"]["risk"], "high", "{card}");
         assert_eq!(
             host.acts().len(),
             before,

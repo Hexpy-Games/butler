@@ -243,7 +243,6 @@ fn frames(path: &Path) -> (u32, u32) {
     )
 }
 
-// test-category: race
 #[test]
 fn bursts_restart_bound_wal_and_leave_zero_idle_checkpoint_writes()
 -> Result<(), butler_e2e::e2e::HarnessError> {
@@ -354,7 +353,6 @@ fn bursts_restart_bound_wal_and_leave_zero_idle_checkpoint_writes()
     Ok(())
 }
 
-// test-category: race
 #[test]
 fn pinned_reader_stops_partial_passes_until_another_commit()
 -> Result<(), butler_e2e::e2e::HarnessError> {
@@ -400,7 +398,6 @@ fn pinned_reader_stops_partial_passes_until_another_commit()
     Ok(())
 }
 
-// test-category: race
 #[test]
 fn idle_finish_resets_wal_on_next_begin() -> Result<(), butler_e2e::e2e::HarnessError> {
     butler_e2e::gate!();
@@ -447,7 +444,6 @@ fn idle_finish_resets_wal_on_next_begin() -> Result<(), butler_e2e::e2e::Harness
     Ok(())
 }
 
-// test-category: race
 #[test]
 fn checkpoint_failure_still_releases_btcc_owner_and_syncs_wal()
 -> Result<(), butler_e2e::e2e::HarnessError> {

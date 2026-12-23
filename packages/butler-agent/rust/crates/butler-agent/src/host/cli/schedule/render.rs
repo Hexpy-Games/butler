@@ -108,39 +108,3 @@ pub(super) fn report_error(
     }
     std::process::ExitCode::from(error.exit)
 }
-
-#[cfg(test)]
-mod tests {
-    use serde_json::json;
-
-    use super::safe_preview;
-
-    #[test]
-    fn preview_keeps_only_safe_fields_and_redacts_secret_patterns() {
-        let preview = safe_preview(json!({
-            "id": "safe-id",
-            "title": "Bearer bearer-secret OPENAI_API_KEY=sk-secret",
-            "session_id": "Bearer session-secret",
-            "status": "active",
-            "schedule": {"type":"once","run_at":"2030-01-01T00:00:00.000Z"},
-            "next_run_at": null,
-            "last_run_at": null,
-            "run_count": 1,
-            "prompt_preview": "password is exposed secret-value",
-            "prompt": "full prompt must not escape"
-        }));
-        let rendered = preview.to_string();
-        assert!(!rendered.contains("bearer-secret"));
-        assert!(!rendered.contains("sk-secret"));
-        assert!(!rendered.contains("exposed"));
-        assert!(!rendered.contains("secret-value"));
-        assert!(!rendered.contains("full prompt"));
-        assert!(!rendered.contains("session-secret"));
-        assert!(
-            preview["prompt_preview"]
-                .as_str()
-                .unwrap()
-                .contains("[redacted]")
-        );
-    }
-}

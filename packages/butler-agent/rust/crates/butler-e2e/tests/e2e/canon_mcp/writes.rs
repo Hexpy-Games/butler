@@ -242,3 +242,82 @@ async fn cn_12_mcp_creates_and_edits_plans_epics_and_tags() -> Result<(), Harnes
     assert_eq!(tags["tags"].as_array().unwrap().len(), 1);
     s.finish().await
 }
+
+#[tokio::test]
+async fn cn_12_mcp_cancels_and_reopens_an_epic_like_the_app() -> Result<(), HarnessError> {
+    butler_e2e::gate!();
+    let s = Setup::new("CN-12-CANCEL")?
+        .data_folder_token()
+        .start()
+        .await?;
+    let project = project(&s).await?;
+    trust(&s).await?;
+    let plan = call(
+        &s,
+        "canon_create_plan",
+        json!({"project":project,"title":"Export plan"}),
+    )
+    .await?;
+    let mut ids = Vec::new();
+    for title in ["Cancelled by client", "Cancelled in app"] {
+        let epic = call(
+            &s,
+            "canon_create_epic",
+            json!({"project":project,"title":title,"plan_id":plan["id"]}),
+        )
+        .await?;
+        let id = epic["id"].as_str().unwrap();
+        let proposal = call(
+            &s,
+            "canon_propose_spec",
+            json!({"epic_id":id,"body":"# Export design\n\n- EX-01 CSV opens in a spreadsheet.","summary":"Export design"}),
+        )
+        .await?;
+        assert_eq!(proposal["outcome"], "applied", "{proposal}");
+        ids.push(id.to_owned());
+    }
+    let client_path = format!("/canon/epics/{}", ids[0]);
+    let app_path = format!("/canon/epics/{}", ids[1]);
+    for (from, to) in [("planned", "cancelled"), ("cancelled", "planned")] {
+        let client_before = s.gw.get(&client_path).await?;
+        let app_before = s.gw.get(&app_path).await?;
+        let updated = call(
+            &s,
+            "canon_update_epic_status",
+            json!({"epic_id":ids[0],"expected_revision":client_before.data()["revision"],"status":to}),
+        )
+        .await?;
+        assert_eq!(updated["status"], to);
+        let reply =
+            s.gw.patch(
+                &app_path,
+                json!({"expected_revision":app_before.data()["revision"],"status":to}),
+            )
+            .await?;
+        assert_eq!(reply.status, 200);
+        let client_after = s.gw.get(&client_path).await?;
+        let app_after = s.gw.get(&app_path).await?;
+        for (before, after) in [(&client_before, &client_after), (&app_before, &app_after)] {
+            let (before, after) = (before.data(), after.data());
+            assert_eq!(after["canon_status"], to);
+            assert_eq!(after["revision"], before["revision"].as_i64().unwrap() + 1);
+            assert_eq!(after["plan_id"], before["plan_id"]);
+            assert_eq!(after["specs"], before["specs"]);
+            let activity = after["activity"].as_array().unwrap();
+            assert_eq!(
+                activity.len(),
+                before["activity"].as_array().unwrap().len() + 1
+            );
+            assert_eq!(activity[0]["kind"], "status");
+            assert_eq!(activity[0]["from"], from);
+            assert_eq!(activity[0]["to"], to);
+        }
+        let client_activity = &client_after.data()["activity"][0];
+        let app_activity = &app_after.data()["activity"][0];
+        assert_eq!(client_activity["summary"], app_activity["summary"]);
+        assert_eq!(client_activity["actor"]["via"], "Claude Code");
+        assert_eq!(client_activity["actor"]["origin"], "mcp");
+        assert_eq!(app_activity["actor"]["via"], "app");
+    }
+    s.finish().await
+}

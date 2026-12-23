@@ -31,12 +31,9 @@ impl ResolvedInstallation {
         let executable = executable
             .canonical()
             .map_err(|error| format!("installation_executable_unavailable: {error}"))?;
-        let root = executable
-            .parent()
-            .ok_or_else(|| "installation_root_unavailable".to_owned())?
-            .to_path_buf();
-        let resources = root.join("resources");
-        Self::new(&executable, &root, &resources)
+        let (root, resources) = standalone_layout(&executable)
+            .ok_or_else(|| "installation_root_unavailable".to_owned())?;
+        Self::new(&executable, root, &resources)
     }
 
     pub(crate) fn desktop(
@@ -95,9 +92,10 @@ impl ResolvedInstallation {
             .map_or_else(|| self.installation_root.clone(), Path::to_path_buf)
     }
 
-    /// The App sets this for a Store package install, whose updates come from the Store.
+    /// Store package identity or the Store flag supplied by the App.
     pub(crate) fn store_build(&self) -> bool {
         std::env::var("BUTLER_APP_STORE_BUILD").as_deref() == Ok("1")
+            || butler_platform::package_host::has_package_identity()
     }
 
     pub(crate) fn app_version(&self) -> Option<String> {
@@ -222,8 +220,6 @@ impl ResolvedInstallation {
         {
             return Err("butler_data_overlaps_installation".to_owned().into());
         }
-        #[cfg(test)]
-        refuse_owner_data_root(&resolved);
         Ok(resolved)
     }
 
@@ -242,25 +238,22 @@ impl ResolvedInstallation {
     }
 }
 
-/// Unit tests never resolve the owner's own data folder: `cargo test` run from a
-/// shell that exports `BUTLER_DATA=~/.butler` would otherwise read and write real
-/// data. A test uses a temp data root; a `~/.butler` inside the temp dir is fine.
-#[cfg(test)]
-fn refuse_owner_data_root(resolved: &Path) {
-    let real = |path: PathBuf| realpath_or_nearest(&path).ok();
-    let owner = butler_platform::user_dirs::home_dir().and_then(|home| real(home.join(".butler")));
-    let temp = real(std::env::temp_dir());
-    assert_test_data_root_is_isolated(resolved, owner.as_deref(), temp.as_deref());
-}
-
-#[cfg(test)]
-fn assert_test_data_root_is_isolated(resolved: &Path, owner: Option<&Path>, temp: Option<&Path>) {
-    assert!(
-        !owner.is_some_and(|owner| resolved.starts_with(owner))
-            || temp.is_some_and(|temp| resolved.starts_with(temp)),
-        "test resolved the owner's data folder {}; point it at a temp dir",
-        resolved.display()
-    );
+fn standalone_layout(executable: &Path) -> Option<(&Path, PathBuf)> {
+    let bin = executable.parent()?;
+    if let Some(payload) = bin.parent()
+        && bin.ends_with("bin")
+        && executable.file_name()? == butler_platform::launcher::AGENT_BINARY
+        && payload.ends_with("bundled-agent")
+        && let Some(resources) = payload.parent()
+        && let Some(parent) = resources.parent()
+        && resources.ends_with("resources")
+        && let Ok(bytes) = std::fs::read(payload.join("native-agent-manifest.json"))
+        && let Ok(manifest) = serde_json::from_slice::<serde_json::Value>(&bytes)
+        && manifest["schema"] == "butler.native-agent-payload.v1"
+    {
+        return Some((parent, payload.join("resources")));
+    }
+    Some((bin, bin.join("resources")))
 }
 
 /// Platforms a standalone installation (`butler.native-agent-install.v1`) may
@@ -393,60 +386,5 @@ pub(crate) fn realpath_or_nearest(path: &Path) -> std::io::Result<PathBuf> {
                     .to_path_buf();
             }
         }
-    }
-}
-
-#[cfg(test)]
-pub(crate) mod tests {
-    use super::ResolvedInstallation;
-    use butler_platform::secure_fs::Canonical as _;
-
-    pub(crate) fn data_and_workspace_cannot_overlap_the_installation() {
-        let executable = butler_platform::process_names::current_exe()
-            .unwrap()
-            .canonical()
-            .unwrap();
-        let root = executable.parent().unwrap().to_path_buf();
-        let installation = ResolvedInstallation::desktop(&executable, &root, &root).unwrap();
-        assert_eq!(
-            installation.validate_data_root(&root).unwrap_err(),
-            "butler_data_overlaps_installation"
-        );
-        assert_eq!(
-            installation
-                .validate_data_root(root.parent().unwrap())
-                .unwrap_err(),
-            "butler_data_overlaps_installation"
-        );
-        assert_eq!(
-            installation.validate_workspace_root(&root).unwrap_err(),
-            "workspace_overlaps_installation"
-        );
-        let outside =
-            std::env::temp_dir().join(format!("butler-installation-test-{}", std::process::id()));
-        assert!(
-            installation
-                .validate_data_root(&outside)
-                .unwrap()
-                .ends_with(outside.file_name().unwrap())
-        );
-        installation.validate_workspace_root(&outside).unwrap();
-
-        let owner_root = std::env::current_dir()
-            .unwrap()
-            .join("test-owner")
-            .join(".butler");
-        let temp_root = owner_root.with_file_name("other-temp");
-        let resolved = owner_root.join("project-ledger");
-        assert!(
-            std::panic::catch_unwind(|| {
-                super::assert_test_data_root_is_isolated(
-                    &resolved,
-                    Some(&owner_root),
-                    Some(&temp_root),
-                );
-            })
-            .is_err()
-        );
     }
 }

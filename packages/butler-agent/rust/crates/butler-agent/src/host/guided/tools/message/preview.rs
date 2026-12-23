@@ -11,8 +11,6 @@ mod retained;
 mod web_read;
 mod work;
 
-#[cfg(test)]
-use butler_core::json::JsonDocument;
 use butler_core::json::visit_raw_object;
 use butler_core::tool_protocol::ToolName;
 use butler_turn::btcc::{BtccError, OperationResultMessageReferences, ToolResult};
@@ -275,6 +273,3 @@ fn failure() -> BtccError {
         "Provider result JSON unavailable",
     )
 }
-
-#[cfg(test)]
-mod tests;

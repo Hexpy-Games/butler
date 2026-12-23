@@ -304,6 +304,3 @@ fn host_not_allowed() -> HttpError {
         "This Butler gateway does not answer that host name.",
     )
 }
-
-#[cfg(test)]
-mod tests;

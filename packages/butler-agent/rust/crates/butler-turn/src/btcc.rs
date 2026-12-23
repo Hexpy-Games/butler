@@ -87,9 +87,9 @@ pub use turn::{
     RouteIdentity, RouteState, RunCommand, TurnCommand, WakeCommand,
 };
 
-#[cfg(any(test, feature = "test-support"))]
+#[cfg(feature = "test-support")]
 pub use agent_loop::NOOP_MODEL_ROUND_OBSERVER;
-#[cfg(any(test, feature = "test-support"))]
+#[cfg(feature = "test-support")]
 pub use agent_loop::OperationResultReference;
 pub use agent_loop::{
     ActivityGroup, AnswerBlocksStreamPort, AuthorityDecision, AuthorityLoopContinuation,
@@ -122,7 +122,7 @@ pub use agent_loop::{
     refresh_cli_search_path,
 };
 pub use authority::approval::{
-    ApprovalActionKind, ApprovalRisk, ApprovalTarget, ApprovalTargetKind, AuthorityApproval,
+    ApprovalActionKind, ApprovalTarget, ApprovalTargetKind, AuthorityApproval,
 };
 pub use authority::contracts::folder_offer::FolderOffer;
 pub use authority::contracts::{
@@ -193,7 +193,7 @@ pub use storage::{
     PacketPlanAction, PacketWorkerProfile, ParentResultInput, ParentWorkRef, StewardResultInput,
     SubsessionPacket, WorkerResultInput,
 };
-#[cfg(any(test, feature = "test-support"))]
+#[cfg(feature = "test-support")]
 pub use storage::{ContextDocumentInput, TestStorageFixture, test_prepared_turn};
 pub use subsessions::{
     ChildLiveWork, ChildRepair, InterruptedSubsessionEvent, OpenSubtask, StewardDelegationRequest,

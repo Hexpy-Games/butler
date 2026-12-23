@@ -98,7 +98,7 @@ impl SessionBindingStore {
         .await
     }
 
-    #[cfg(any(test, feature = "test-support"))]
+    #[cfg(feature = "test-support")]
     pub(crate) async fn touch_session(
         &self,
         session_id: &str,

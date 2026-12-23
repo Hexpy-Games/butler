@@ -6,8 +6,6 @@ mod artifact;
 mod contracts;
 mod error;
 mod prompt;
-#[cfg(test)]
-mod tests;
 mod usage;
 mod write;
 

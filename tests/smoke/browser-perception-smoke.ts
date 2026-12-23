@@ -1,4 +1,3 @@
-// test-category: pure-logic
 // No model calls. Provider injection is the P2a seam; A0 deliberately has no visibility filtering.
 import { smokeCapture } from "../support/smoke-capture.ts";
 import { scrollVirtualizedFixture } from "../support/browser-virtualized-fixture";

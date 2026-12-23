@@ -326,6 +326,3 @@ async fn blocking<T: Send + 'static>(
     .await
     .map_err(SkillError::JobFailed)?
 }
-
-#[cfg(test)]
-mod tests;

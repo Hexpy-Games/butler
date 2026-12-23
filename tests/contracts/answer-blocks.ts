@@ -1,4 +1,3 @@
-// test-category: format-pin
 // Invoked by the single Rust fixture table, without a second test suite.
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";

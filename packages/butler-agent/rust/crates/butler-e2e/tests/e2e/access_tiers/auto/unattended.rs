@@ -7,6 +7,8 @@ use super::super::stub::{self, Script, call};
 use butler_e2e::e2e::{
     HarnessError,
     cassette::Cassette,
+    matching,
+    sanitize::Placeholders,
     scenario::{Access, Scenario, Setup},
 };
 use serde_json::{Value, json};
@@ -111,6 +113,23 @@ async fn scheduled_runs_never_wait_in_any_mode() -> Result<(), HarnessError> {
     assert!(feedback(&script, "steward-net").contains("remote-ok"));
     assert!(feedback(&script, "result-net").contains("remote-ok"));
     settled(&s).await?;
+    // Only the turn the scheduler started is late; the turn that reads the
+    // result must not be told to cover the period up to now.
+    let late = "This scheduled run was due at";
+    let requests = script.requests.lock().unwrap().clone();
+    let user = |r: &Value| matching::key("/v1/responses", r, &Placeholders::default()).user_request;
+    assert!(
+        requests
+            .iter()
+            .any(|r| user(r) == DELEGATE && r.to_string().contains(late))
+    );
+    assert!(
+        requests
+            .iter()
+            .filter(|r| user(r).starts_with(RESULT))
+            .all(|r| !r.to_string().contains(late)),
+        "the result turn was told the run started late"
+    );
     assert_eq!(authority_requests(&s)?, 0, "{}", s.agent.logs());
     run_where(&s, &schedule, |run| {
         run["id"] == run_id.as_str() && run["safe_error_code"].is_null()

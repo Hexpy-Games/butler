@@ -60,12 +60,18 @@ async fn start() -> Result<Scenario, HarnessError> {
 
 /// Delivers a steward result to the parent chat the way the host does.
 async fn deliver_result(s: &Scenario, result_id: &str) -> Result<Value, HarnessError> {
+    let hint: String = sqlite::open(s.sandbox.data.join("app-server/butler-client.sqlite"))?
+        .query_row(
+            "SELECT COALESCE(runtime_session_hint,'butler/app-'||id) FROM chats WHERE id=?1",
+            [CHAT],
+            |row| row.get(0),
+        )?;
     let reply =
         s.gw.post(
             "/internal/subsession-result",
             json!({
                 "relation_id": RELATION, "result_id": result_id, "safe_title": "Atlas",
-                "parent_chat_id": CHAT, "text": RESULT,
+                "parent_chat_id": CHAT, "parent_session_id": hint, "text": RESULT,
                 "model_ref": s.model.model,
                 "reasoning_effort": s.model.effort.clone().unwrap_or_else(|| "low".into()),
                 "access_mode": "full_access",

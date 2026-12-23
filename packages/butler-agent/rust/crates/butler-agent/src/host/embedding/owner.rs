@@ -34,14 +34,6 @@ mod supervision;
 use execute::run_item;
 use queue::PendingResponse;
 use readiness::WorkerReadiness;
-#[cfg(test)]
-mod prewarm_tests;
-#[cfg(test)]
-mod readiness_tests;
-#[cfg(test)]
-mod tests;
-#[cfg(test)]
-mod verification_tests;
 mod wire;
 
 use wire::{WorkerChild, initialize, kill_and_reap, receive_embedding, send_frame, spawn_worker};

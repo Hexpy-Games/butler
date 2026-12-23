@@ -1,4 +1,3 @@
-// test-category: race
 /** Real App: a point step works on a page with a hidden iframe; observe-after-act
  * waits for the page's own request (a slow network) instead of returning the
  * loading state; an unlabeled icon carries its class words. */

@@ -1,4 +1,3 @@
-// test-category: security
 //! Direct resolver boundary checks live in the dev-only harness, keeping the
 //! gateway non-E2E ratchet unchanged. No host service or model is started.
 #![allow(
@@ -11,7 +10,6 @@ use butler_gateway::gateway::project_folder::resolve_workspace_folder as resolve
 use butler_platform::secure_fs;
 use std::fs;
 
-// test-category: security
 #[test]
 fn workspace_folder_resolver_contains_paths_and_links() -> Result<(), Box<dyn std::error::Error>> {
     let root = std::env::temp_dir().join(format!("folder-security-{}", uuid::Uuid::new_v4()));

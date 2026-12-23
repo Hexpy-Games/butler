@@ -186,6 +186,42 @@ async fn next_task_receives_confirmed_inputs() -> Result<(), HarnessError> {
         next.contains("Confirmed: the measured capacity is 42 units. open gaps: the replacement date remains unknown."),
         "{next}"
     );
+    assert!(next.contains("[cut at 16000 of "), "{next}");
+    assert!(!next.contains("END-OF-LONG-FACTS"), "{next}");
+    let earlier = requests
+        .iter()
+        .filter(|(role, _)| role == "steward")
+        .map(|(_, body)| body.to_string())
+        .find_map(|body| {
+            body.find("Earlier Worker results in this Work")
+                .map(|start| body[start..].to_owned())
+        })
+        .unwrap();
+    assert!(earlier.contains("(done) outcome: "), "{earlier}");
+    assert!(!earlier.contains("The inspection log records"), "{earlier}");
+    let outputs: Vec<_> = requests
+        .iter()
+        .filter(|(r, b)| r == "worker" && b.to_string().contains("assigned_objective: next step"))
+        .flat_map(|(_, body)| stub::outputs(body))
+        .collect();
+    assert!(
+        outputs.iter().any(
+            |output| output["entries"].as_array().is_some_and(|entries| entries
+                .iter()
+                .any(|entry| entry["tool_name"] == "delegated_result_summary"))
+        ),
+        "{outputs:?}"
+    );
+    let full = stub::long_facts();
+    assert!(
+        outputs
+            .iter()
+            .any(|output| output["tool_name"] == "read_operation_results"
+                && output["data"]
+                    .as_str()
+                    .is_some_and(|data| data.len() > 16_000 && full.starts_with(data))),
+        "{outputs:?}"
+    );
     s.finish().await?;
     server.abort();
     Ok(())
@@ -282,27 +318,44 @@ pub(super) async fn scope_writes() -> Result<(), HarnessError> {
         "command changes must be reported without rollback"
     );
     assert!(
-        outputs.iter().any(|o| o["task_scope_errors"]
-            .to_string()
-            .contains("outside-command.txt")),
+        outputs.iter().any(|o| {
+            o["command"]
+                .as_str()
+                .is_some_and(|command| command.contains("rm outside-deleted.txt"))
+                && o["task_scope_errors"]
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .filter_map(Value::as_str)
+                    .any(|line| line.ends_with("chat-general (2 paths: 1 left, 1 removed)"))
+        }),
         "{outputs:?}"
     );
     let db = db(&s)?;
     let summary:String=db.query_row("SELECT summary FROM btcc_steward_results WHERE relation_id IN (SELECT relation_id FROM btcc_session_relations WHERE activity_role='worker') LIMIT 1",[],|r|r.get(0))?;
-    assert!(summary.contains("error: task_scope_write"), "{summary}");
+    assert!(!summary.contains("task_scope_write"), "{summary}");
+    let scope_errors: Vec<_> = outputs
+        .iter()
+        .filter_map(|o| o["task_scope_errors"].as_array())
+        .flatten()
+        .filter_map(Value::as_str)
+        .collect();
     assert!(
-        !summary.contains("/metrics/"),
-        "Runtime metrics are not command writes: {summary}"
+        !scope_errors.iter().any(|line| line.contains("/metrics (")),
+        "Runtime metrics are not command writes: {scope_errors:?}"
     );
     assert!(
-        !summary.contains("/transcripts/"),
-        "Runtime transcripts are not command writes: {summary}"
-    );
-    assert!(
-        requests
+        !scope_errors
             .iter()
-            .any(|(r, b)| r == "steward" && b.to_string().contains("error: task_scope_write"))
+            .any(|line| line.contains("/transcripts (")),
+        "Runtime transcripts are not command writes: {scope_errors:?}"
     );
+    assert!(requests.iter().any(|(r, b)| {
+        let body = b.to_string();
+        r == "steward"
+            && body.contains("outside Task paths (system check, not the Worker's words):")
+            && body.contains("chat-general (2 paths: 1 left, 1 removed)")
+    }));
     s.finish().await?;
     server.abort();
     Ok(())

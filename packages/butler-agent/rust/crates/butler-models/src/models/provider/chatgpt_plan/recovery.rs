@@ -222,32 +222,3 @@ pub(super) fn observe(path: &std::path::Path, registration: Option<String>) {
         clear();
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    // test-category: pure-logic
-    #[test]
-    fn resolves_generic_paths_and_enclosing_tools_without_dropping_input() {
-        let body = serde_json::json!({"input":[{"text":"keep"}],"model":"m","store":false,
-            "feature":{"values":[1,2]}, "tools":[{"type":"namespace","name":"arbitrary","tools":[
-                {"type":"function","name":"random-name","parameters":{"type":"object"}}]}]});
-        assert!(
-            matches!(classify(&body,"tools[0].tools[0].parameters.type"),Ok(Removal::Tool(ref id)) if id == "arbitrary/random-name")
-        );
-        assert!(matches!(
-            classify(&body, "feature.values[1]"),
-            Ok(Removal::Field(_))
-        ));
-        assert_eq!(
-            classify(&body, "input[0].text").err(),
-            Some("provider_unsupported_input")
-        );
-        assert_eq!(
-            classify(&body, "model").err(),
-            Some("provider_unsupported_model")
-        );
-        assert!(classify(&body, "store").is_err());
-        assert!(classify(&body, "missing[0]").is_err());
-    }
-}

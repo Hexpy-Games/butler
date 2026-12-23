@@ -2,7 +2,9 @@
 //! before anything is dispatched, re-resolved and compared with the approved
 //! target right before each dispatch, stopped at the first failure.
 use super::{
-    capture, input,
+    capture,
+    frames::PAGE_SCRIPT_ERROR,
+    input,
     js::{js_string, num},
     page::Page,
     steps::{self, NAVIGATION},
@@ -116,7 +118,17 @@ pub(crate) async fn prepare(page: &Page, args: &Value) -> Result<Value, String> 
     {
         return Ok(resent);
     }
-    let result = prepare_steps(page, args).await?;
+    let result = match prepare_steps(page, args).await {
+        Ok(result) => result,
+        Err(error) => {
+            return match error.strip_prefix(PAGE_SCRIPT_ERROR) {
+                Some(message) => {
+                    Ok(json!({"status":"refused","reason":"page_script_error","error":message}))
+                }
+                None => Err(error),
+            };
+        }
+    };
     Ok(page
         .shared
         .with_tab(&page.tab, |t| {
@@ -128,20 +140,6 @@ pub(crate) async fn prepare(page: &Page, args: &Value) -> Result<Value, String> 
 async fn prepare_steps(page: &Page, args: &Value) -> Result<Value, String> {
     let list = args["steps"].as_array().cloned().unwrap_or_default();
     let observation = steps::current(page, &args["observation"]);
-    let autocomplete = list.iter().take(list.len().saturating_sub(1)).any(|step| {
-        step["action"] == "fill"
-            && observation.as_ref().is_some_and(|o| {
-                o.node(&js_string(&step["ref"])).is_some_and(|n| {
-                    n["role"] == "combobox"
-                        || matches!(n["autocomplete"].as_str(), Some("list" | "both"))
-                })
-            })
-    });
-    if autocomplete {
-        return Ok(
-            json!({"status":"refused","reason":"autocomplete_requires_observation","recovery":"An autocomplete fill must be the batch's last step: fill it (optionally after clicking it), observe its suggestions, select one, then continue. No steps were dispatched."}),
-        );
-    }
     let mut prepared = Vec::new();
     for (index, step) in list.iter().enumerate() {
         if let Some(error) = step_error(step) {
@@ -164,6 +162,19 @@ async fn prepare_steps(page: &Page, args: &Value) -> Result<Value, String> {
                 out.extend(target.clone());
             }
             return Ok(refusal);
+        }
+        if action == "fill"
+            && index != list.len() - 1
+            && observation.as_ref().is_some_and(|o| {
+                o.node(&js_string(&step["ref"])).is_some_and(|n| {
+                    n["role"] == "combobox"
+                        || matches!(n["autocomplete"].as_str(), Some("list" | "both"))
+                })
+            })
+        {
+            return Ok(
+                json!({"status":"refused","reason":"autocomplete_requires_observation","recovery":"An autocomplete fill must be the batch's last step: fill it (optionally after clicking it), observe its suggestions, select one, then continue. No steps were dispatched."}),
+            );
         }
         let value = if action == "upload" {
             json!(
@@ -263,13 +274,7 @@ async fn dispatch(
         super::js::round(num(&target["y"], 0.0)),
     );
     if action == "select" {
-        let scripts = super::scripts::scripts().ok_or("page_scripts_unavailable")?;
-        let observation = steps::current(page, &args["observation"]).ok_or("stale_ref")?;
-        let frame = observation
-            .frame_of(&js_string(&step["ref"]))
-            .ok_or("stale_ref")?;
-        let input = json!({"ref":step["ref"],"obs":args["observation"],"epoch":observation.epoch,"value":step["value"]});
-        return page.evaluate(frame, &scripts.select(&input)).await;
+        return Ok(steps::select(page, args, step).await?.unwrap_or_else(done));
     }
     input::move_to(page, x, y).await?;
     if action == "upload" {
@@ -380,11 +385,14 @@ pub(crate) async fn act(page: &Page, args: &Value, deadline_ms: u64) -> Result<V
             deadline,
         )
         .await;
-        let (result, stop) = outcome.unwrap_or_else(|_| {
-            (
-                json!({"status":"unknown","reason":"dispatch_interrupted"}),
-                true,
-            )
+        let (result, stop) = outcome.unwrap_or_else(|error| {
+            let receipt = match error.strip_prefix(PAGE_SCRIPT_ERROR) {
+                Some(message) => {
+                    json!({"status":"not_dispatched","reason":"page_script_error","error":message})
+                }
+                None => json!({"status":"unknown","reason":"dispatch_interrupted"}),
+            };
+            (receipt, true)
         });
         failed |= stop;
         results.push(result);
@@ -448,7 +456,18 @@ async fn run_step(
     } else {
         None
     };
-    let mut result = dispatch(page, args, step, &target, epoch).await?;
+    let mut result = match dispatch(page, args, step, &target, epoch).await {
+        Ok(result) => result,
+        Err(error) => {
+            let Some(message) = error.strip_prefix(PAGE_SCRIPT_ERROR) else {
+                return Err(error);
+            };
+            return Ok((
+                json!({"status":if step["action"] == "select" {"not_dispatched"} else {"unknown"},"reason":"page_script_error","error":message}),
+                true,
+            ));
+        }
+    };
     if let Some(before) = before
         && result["status"] == "completed"
         && let Some(effect) = capture::canvas_effect(page, &before, &target).await
@@ -468,5 +487,6 @@ async fn run_step(
             return Ok((pending, true));
         }
     }
-    Ok((result, false))
+    let stop = result["status"] != "completed";
+    Ok((result, stop))
 }

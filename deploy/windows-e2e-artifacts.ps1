@@ -54,7 +54,7 @@ if ($Mode -eq 'Export') {
             continue
         }
         $savedPerf = $env:BUTLER_E2E_PERF
-        # The hosted run records command timings; the owner-PC matrix (windows-command-matrix.ps1) enforces the budgets.
+        # The hosted run records command timings; the self-hosted matrix (windows-command-matrix.ps1) enforces the budgets.
         $env:BUTLER_E2E_PERF = '0'
         $threads = if ($test -eq 'windows_commands') { 1 } else { 8 }
         $log = "$env:PREVIEW_ROOT/logs/$test.log"

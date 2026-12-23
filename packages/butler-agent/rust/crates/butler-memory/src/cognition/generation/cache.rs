@@ -4,8 +4,6 @@
 //! publishes changed bytes once before recording a durable receipt.
 
 mod format;
-#[cfg(test)]
-mod format_pin;
 mod health;
 mod publication;
 pub(in crate::cognition) mod receipt;

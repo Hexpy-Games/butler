@@ -142,8 +142,7 @@ def check(repository, candidate, sha):
     missing = []
     for workflow, gate in GATES.items():
         _, selected = changes.plan(workflow, 'push', paths, required, False, False, 'integration')
-        inputs = changes.candidate_inputs(workflow, workflow_hashes(workflow, current), candidate, selected,
-                                          changes.ui_macos('push', required, paths, False))
+        inputs = changes.candidate_inputs(workflow, workflow_hashes(workflow, current), candidate, selected)
         if workflow == 'e2e.yml':
             # Selected live E2E must pass at this SHA.
             inputs = {'e2e-live': sha} if selected.get('e2e-live') else {}

@@ -79,6 +79,12 @@ async fn image_reply(
 ) -> Response<Body> {
     let path = request.uri().path().to_owned();
     if request.method() == axum::http::Method::GET && path.starts_with("/files/") {
+        if path == "/files/expired.png" {
+            return Response::builder()
+                .status(403)
+                .body(Body::empty())
+                .expect("fixture expired response");
+        }
         return Response::builder()
             .header("content-type", "image/png")
             .body(Body::from(state.png.clone()))
@@ -128,7 +134,7 @@ async fn image_reply(
     let data = STANDARD.encode(&state.png);
     let body = if path.ends_with("interactions") {
         json!({"steps":[{"type":"model_output","content":[{"type":"text","text":"Ready"},{"type":"image","data":data}]}],"usage":{"total_input_tokens":30,"total_output_tokens":40,"input_tokens_by_modality":[{"modality":"text","tokens":10},{"modality":"image","tokens":20}],"output_tokens_by_modality":[{"modality":"image","tokens":40}]}})
-    } else if path.contains("compatible-mode") {
+    } else if path.contains("compatible-mode") || path.contains("/paas/") {
         json!({"data":[{"url":format!("http://{authority}/files/result.png")} ]})
     } else {
         json!({"data":[{"b64_json":data}],"usage":{"input_tokens":30,"input_tokens_details":{"text_tokens":10,"image_tokens":20},"output_tokens":40}})

@@ -15,8 +15,6 @@ mod deliver;
 mod direct_approval;
 mod discovery;
 mod dispatch;
-#[cfg(test)]
-pub(super) use dispatch::steward_gate::tests::assert_steward_mutation_predicate;
 mod documents;
 mod effect;
 mod execute;
@@ -94,7 +92,7 @@ pub(crate) struct GuidedToolBinding {
     pub project_id: Option<String>,
     pub project_folder: Option<PathBuf>,
     pub project_sources: Vec<Value>,
-    pub attachment_files: Vec<PathBuf>,
+    pub attachment_ids: Vec<String>,
     pub surface: Vec<ModelRoundTool>,
     pub authorized_names: HashSet<String>,
     pub visible_names: HashSet<String>,
@@ -147,6 +145,7 @@ impl GuidedToolBinding {
 
 #[derive(Default)]
 struct State {
+    task_watches: task_writes::TaskWatches,
     next_call_index: u64,
     output_checks: u8,
     /// Any result other than resolve_ask has entered this turn.

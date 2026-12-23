@@ -1,8 +1,5 @@
 //! Source-scoped SQL lanes feeding the shared recall ranker.
 
-#[cfg(test)]
-mod tests;
-
 use rusqlite::{Connection, params};
 use std::collections::{HashMap, HashSet};
 use unicode_normalization::UnicodeNormalization;

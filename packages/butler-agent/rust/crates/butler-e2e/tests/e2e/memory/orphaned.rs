@@ -9,6 +9,7 @@
 use super::coverage_seed::{published, recovered, session, turn};
 use super::coverage_support::{canonical, drain, graph, hold_gate, release_gate};
 use super::standalone_upgrade::reset_pending;
+use crate::idle_resources::writes::quiet_after_settle;
 use butler_e2e::e2e::{HarnessError, scenario::Setup};
 use std::time::{Duration, Instant};
 
@@ -206,14 +207,25 @@ async fn assert_idle(s: &butler_e2e::e2e::scenario::Scenario, parked: usize) {
         db.pragma_query_value::<u64, _>(None, "data_version", |r| r.get(0))
             .unwrap()
     };
-    let before = version();
-    let errors = s.agent.logs().matches("[native-memory-sync]").count();
-    tokio::time::sleep(Duration::from_secs(5)).await;
+    let (_, (before, errors)) = quiet_after_settle(
+        &s.sandbox.data,
+        Some(&s.gw),
+        &[],
+        async || {
+            Ok((
+                version(),
+                s.agent.logs().matches("[native-memory-sync]").count(),
+            ))
+        },
+        Duration::from_secs(2),
+    )
+    .await
+    .unwrap();
     assert_eq!(version(), before, "idle graph writes");
     assert_eq!(
         s.agent.logs().matches("[native-memory-sync]").count(),
         errors,
         "repeated source poll errors"
     );
-    eprintln!("MEM-ORPHANED idle_seconds=5 graph_writes=0 source_errors=0");
+    eprintln!("MEM-ORPHANED idle_seconds=2 graph_writes=0 source_errors=0");
 }

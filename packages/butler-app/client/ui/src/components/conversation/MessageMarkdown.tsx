@@ -5,8 +5,10 @@ import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { appCopy } from "@/app/copy.ts";
 import type { MessageFileRef, SessionArtifactSummary } from "@/app/types.ts";
-import { MarkdownContent, MarkdownLink, MarkdownTable, useStreamingReveal } from "@/butler-ds";
+import { MarkdownContent, rehypeTextLang, MarkdownTable, useStreamingReveal } from "@/butler-ds";
 import type { RefreshFileUrls } from "@/hooks/useMessageFileSource.ts";
+import { AnswerLink } from "./AnswerLink";
+import { answerUrlTransform } from "./answerLinks";
 import { MarkdownCodeBlock } from "./MarkdownCodeBlock";
 import { MessageInlineImage } from "./MessageInlineImage";
 import { remarkPunctuationBoldSuffix } from "./remarkPunctuationBoldSuffix";
@@ -26,7 +28,9 @@ function markdownComponents(
   return {
     pre: MarkdownCodeBlock,
     table: MarkdownTable,
-    a: MarkdownLink,
+    a: (props: ComponentProps<typeof AnswerLink>) => (
+      <AnswerLink {...props} attachments={attachments} artifacts={artifacts} />
+    ),
     img: ({
       node: _node,
       ...props
@@ -71,7 +75,12 @@ function MessageMarkdownComponent({
       data-test-class="turn-result-section"
     >
       <MarkdownContent data-test-class="markdown-document" faviconSrc={faviconSrc}>
-        <ReactMarkdown components={components} rehypePlugins={rehypePlugins} remarkPlugins={MESSAGE_MARKDOWN_PLUGINS}>
+        <ReactMarkdown
+          components={components}
+          rehypePlugins={[rehypeTextLang, ...rehypePlugins]}
+          remarkPlugins={MESSAGE_MARKDOWN_PLUGINS}
+          urlTransform={answerUrlTransform}
+        >
           {text}
         </ReactMarkdown>
       </MarkdownContent>

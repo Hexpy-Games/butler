@@ -240,6 +240,3 @@ fn metadata_token<'a>(event: &'a TranscriptEvent, key: &str) -> Option<&'a str> 
         .map(str::trim)
         .filter(|value| !value.is_empty())
 }
-
-#[cfg(test)]
-mod tests;

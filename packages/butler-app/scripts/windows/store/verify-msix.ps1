@@ -216,6 +216,12 @@ try {
     Check 'app_agent_gateway_start' $healthy "gateway port=$port; authenticated health=$healthy"
     $ok = $false
     try {
+        $status = & butler.exe status --data "$Data" --json | ConvertFrom-Json
+        $ok = $LASTEXITCODE -eq 0 -and $status.data.services.items[0].status -eq 'online'
+    } catch { Write-Host "check error: $($_.Exception.Message)" }
+    Check 'app_execution_alias_status' $ok 'butler status reports the running Store Agent online'
+    $ok = $false
+    try {
         $sessions = (Invoke-Gateway $port '/sessions').data.sessions
         $ok = $previewTitle -in @($sessions | ForEach-Object { $_.title })
     } catch { Write-Host "check error: $($_.Exception.Message)" }
@@ -319,19 +325,30 @@ try {
         $headers = @{ Authorization = 'Bearer ' + (Read-Token) }
         $post = Invoke-RestMethod -TimeoutSec 10 -Uri "$base/updates/check" -Method Post -Headers $headers -ContentType 'application/json' -Body '{"component":"app"}'
         $component = $post.data.components[0]
-        $statesOk = $component.updater_owner -eq 'store' -and $component.check_state -eq 'unavailable' -and $component.check_error -in $storeCodes -and $component.update_available -eq $false
-        try { $null = Invoke-WebRequest -UseBasicParsing -TimeoutSec 10 -Uri "$base/updates/apply" -Method Post -Headers $headers -ContentType 'application/json' -Body '{"component":"app"}' }
+        # Unsubmitted, the package has no Store product and updates are refused.
+        # Once the listing is live the Store finds the product, reports no update, and apply stages nothing.
+        $owned = $component.updater_owner -eq 'store' -and $component.update_available -eq $false
+        $unassociated = $component.check_state -eq 'unavailable' -and $component.check_error -in $storeCodes
+        $associated = $component.check_state -eq 'ok' -and -not $component.check_error
+        $statesOk = $owned -and ($unassociated -or $associated)
+        $applied = $false
+        try { $null = Invoke-WebRequest -UseBasicParsing -TimeoutSec 10 -Uri "$base/updates/apply" -Method Post -Headers $headers -ContentType 'application/json' -Body '{"component":"app"}'; $applied = $true }
         catch {
             # Windows PowerShell keeps the error response body in ErrorDetails.
             $applyCode = ($_.ErrorDetails.Message | ConvertFrom-Json).error.code
             $refused = $applyCode -in $storeCodes
         }
-        $updatesOk = $statesOk -and $refused
+        $updatesOk = $statesOk -and (($unassociated -and $refused) -or ($associated -and $applied))
     } catch { Write-Host "check error: $($_.Exception.Message)" }
-    $storeLine = (@((Get-Item "$Out\app-stdout.txt" -ErrorAction SilentlyContinue)) + @(Get-ChildItem "$Data\logs" -Recurse -File -ErrorAction SilentlyContinue) | Select-String -SimpleMatch 'Microsoft Store update call failed' | Select-Object -Last 1).Line
+    $storeLine = @((Get-Item "$Out\app-stdout.txt" -ErrorAction SilentlyContinue)) + @(Get-ChildItem "$Data\logs" -Recurse -File -ErrorAction SilentlyContinue) | Select-String -SimpleMatch 'Microsoft Store update call failed' | Select-Object -Last 1 -ExpandProperty Line
     Check 'updates_ask_the_store' $updatesOk "owner=$($component.updater_owner); state=$($component.check_state); error=$($component.check_error); available=$($component.update_available); apply=$applyCode; store=$storeLine"
     Start-Sleep -Seconds 20
-    Check 'no_update_check_or_stage' (-not (Test-Path "$Data\updates\staged") -and -not (Test-Path "$Data\updates\artifacts") -and -not (Test-Path "$Data\updates\app-install.log")) 'no staged directory, artifacts or activation helper log'
+    # An accepted apply records its up-to-date result in staged\app.json; nothing may be downloaded or activated.
+    $stagedFiles = @(Get-ChildItem "$Data\updates\staged" -Recurse -File -ErrorAction SilentlyContinue)
+    $stagedRecord = if (Test-Path "$Data\updates\staged\app.json") { Get-Content -Raw "$Data\updates\staged\app.json" | ConvertFrom-Json } else { $null }
+    $nothingStaged = $stagedFiles.Count -eq 0 -or ($stagedFiles.Count -eq 1 -and $stagedFiles[0].Name -eq 'app.json' -and $null -eq $stagedRecord.artifact_path -and $stagedRecord.stage_status -eq 'up_to_date')
+    $updateFiles = (@(Get-ChildItem "$Data\updates" -Recurse -File -ErrorAction SilentlyContinue | ForEach-Object { $_.FullName.Substring("$Data\updates".Length) })) -join ', '
+    Check 'no_update_check_or_stage' ($nothingStaged -and -not (Test-Path "$Data\updates\artifacts") -and -not (Test-Path "$Data\updates\app-install.log")) "updates: $updateFiles; staged: $(if ($stagedRecord) { "stage_status=$($stagedRecord.stage_status) artifact_path=$($stagedRecord.artifact_path)" } else { 'none' })"
     $links = @(Get-ChildItem "$Install\resources\bundled-agent\bin" -File | Where-Object { $_.Name -like 'butler-agent (*).exe' })
     $logs = @((Get-Item "$Out\app-stdout.txt" -ErrorAction SilentlyContinue)) + @(Get-ChildItem "$Data\logs" -Recurse -File -ErrorAction SilentlyContinue)
     $roleLines = @($logs | Select-String -Pattern 'process role link')

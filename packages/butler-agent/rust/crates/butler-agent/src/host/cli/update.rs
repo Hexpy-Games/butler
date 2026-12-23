@@ -4,6 +4,7 @@
 
 use std::{
     ffi::OsString,
+    io::IsTerminal,
     path::{Path, PathBuf},
     process::ExitCode,
 };
@@ -11,7 +12,8 @@ use std::{
 use serde_json::{Value, json};
 
 use crate::host::ResolvedInstallation;
-use crate::host::cli::settings as settings_cli;
+use crate::host::cli::{error::CliError, settings as settings_cli};
+use butler_platform::store_update::{self, UPDATES_PAGE_URI};
 use butler_runtime::operations::{AppUpdateService, UpdateRequest};
 
 mod agent;
@@ -45,7 +47,7 @@ struct Options {
     to: Option<String>,
     /// `uninstall --keep-data`: the default, spelled out.
     keep_data: bool,
-    /// `uninstall --purge-data`: delete the data folder too.
+    /// `uninstall --purge-data`: delete the data folder after terminal confirmation.
     purge_data: bool,
     /// Do not restart the service on the new version.
     no_restart: bool,
@@ -79,8 +81,40 @@ pub(crate) async fn run(installation: ResolvedInstallation, args: Vec<OsString>)
         Err(error) => return failure(json_requested, "invalid_arguments", error.message(), 2),
     };
     match options.positionals.as_slice() {
+        [verb] if verb == "install" && installation.store_build() => store_guidance(
+            "butler install",
+            &options,
+            "버틀러 Microsoft Store 버전이 이미 설치되어 있습니다. / The Microsoft Store version of Butler is already installed.",
+            json!({"url": null}),
+            None,
+        ).await,
         [verb] if verb == "install" => install_cmd::run(installation, &options).await,
+        [verb] if verb == "rollback" && installation.store_build() => report::Output {
+            command: "butler rollback",
+            json: options.json,
+            quiet: false,
+        }.fail(&CliError::failed(
+            "store_managed",
+            "Microsoft Store에서 설치한 버틀러는 이전 버전으로 되돌릴 수 없습니다. / The Microsoft Store version can't be rolled back to an earlier version.",
+        )),
         [verb] if verb == "rollback" => rollback_cmd::run(installation, &options).await,
+        [verb] if verb == "uninstall" && installation.store_build() && !(options.purge_data && options.dry_run) => {
+            if options.purge_data {
+                let exit = uninstall_cmd::run(installation, &options).await;
+                if exit != ExitCode::SUCCESS {
+                    return exit;
+                }
+            }
+            let url = store_update::app_settings_uri();
+            let message = format!("Windows 설정에서 버틀러를 제거하세요: {url} / Uninstall Butler from Windows Settings: {url}");
+            store_guidance(
+                "butler uninstall",
+                &options,
+                &message,
+                json!({"url": url}),
+                (!options.dry_run).then_some(store_update::open_app_settings),
+            ).await
+        }
         [verb] if verb == "uninstall" => uninstall_cmd::run(installation, &options).await,
         [verb] if verb == "update" => Box::pin(update(installation, options)).await,
         _ => failure(
@@ -95,6 +129,9 @@ pub(crate) async fn run(installation: ResolvedInstallation, args: Vec<OsString>)
 async fn update(installation: ResolvedInstallation, options: Options) -> ExitCode {
     let component = options.component.as_deref().unwrap_or("agent");
     if matches!(component, "agent" | "service" | "butler-agent") {
+        if installation.store_build() {
+            return Box::pin(store_agent_update(installation, options)).await;
+        }
         return Box::pin(agent::run(installation, &options)).await;
     }
     if !matches!(component, "app" | "butler-app" | "app-server") {
@@ -106,6 +143,83 @@ async fn update(installation: ResolvedInstallation, options: Options) -> ExitCod
         );
     }
     Box::pin(app_update(installation, options)).await
+}
+
+async fn store_guidance(
+    command: &'static str,
+    options: &Options,
+    message: &str,
+    mut data: Value,
+    open: Option<fn() -> Result<(), store_update::StoreUpdateError>>,
+) -> ExitCode {
+    data["message"] = json!(message);
+    data["managedBy"] = json!("microsoft-store");
+    data["opened"] = json!(false);
+    let exit = report::Output {
+        command,
+        json: options.json,
+        quiet: false,
+    }
+    .ok(&data, message);
+    if !options.json
+        && std::env::var_os("SSH_CONNECTION").is_none()
+        && std::env::var_os("SSH_TTY").is_none()
+        && std::io::stdout().is_terminal()
+        && let Some(open) = open
+    {
+        let _ = tokio::task::spawn_blocking(open).await;
+    }
+    exit
+}
+
+async fn store_agent_update(installation: ResolvedInstallation, options: Options) -> ExitCode {
+    let message = format!(
+        "새 버전이 있는지 확인하지 못했습니다. Store에서 직접 확인하세요: {UPDATES_PAGE_URI} / Couldn't check for a new version. Check in the Store: {UPDATES_PAGE_URI}"
+    );
+    let Ok(data) = settings_cli::resolve_data_root_override(options.data.clone(), &installation)
+    else {
+        return failure(options.json, "unsafe_path", &message, 1);
+    };
+    let service = match open_app_update(&data, &installation) {
+        Ok(service) => service,
+        Err(error) => return failure(options.json, error.message(), &message, 1),
+    };
+    let result = service
+        .check(UpdateRequest {
+            component: Some("app".into()),
+            ..UpdateRequest::default()
+        })
+        .await;
+    service.close();
+    let value = match result {
+        Ok(value) => value,
+        Err(error) => return failure(options.json, error.code(), &message, 1),
+    };
+    let status = &value["components"][0];
+    let update_available = status["update_available"] == true;
+    let message = if update_available {
+        let version = status["available_version"].as_str().unwrap_or("?");
+        format!(
+            "Store에 새 버전이 있습니다({version}): {UPDATES_PAGE_URI} / Version {version} is available in the Store: {UPDATES_PAGE_URI}"
+        )
+    } else {
+        let version = status["current_version"].as_str().unwrap_or("?");
+        format!("최신 버전 {version}입니다. / Butler {version} is up to date.")
+    };
+    store_guidance(
+        "butler update",
+        &options,
+        &message,
+        json!({
+            "url": UPDATES_PAGE_URI,
+            "current_version": status["current_version"],
+            "available_version": status["available_version"],
+            "update_available": update_available,
+        }),
+        (update_available && !options.check && !options.dry_run)
+            .then_some(store_update::open_updates_page),
+    )
+    .await
 }
 
 /// The App update check and dry run.

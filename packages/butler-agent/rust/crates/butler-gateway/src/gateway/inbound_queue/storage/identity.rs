@@ -1,6 +1,6 @@
 //! Event identity, claim reconciliation, and source idempotent lookup.
 
-use std::{path::Path, time::SystemTime};
+use std::{fs, path::Path, time::SystemTime};
 
 use chrono::{DateTime, SecondsFormat, Utc};
 use indexmap::IndexMap;
@@ -10,8 +10,8 @@ use sha2::{Digest, Sha256};
 
 use super::{
     STATES,
-    io::{publish, read},
-    record_path,
+    io::{io_error, publish, read},
+    record_path, retention,
 };
 use crate::gateway::InboundQueueCode;
 use crate::gateway::inbound_queue::{InboundQueueError, QueueResult, QueuedInboundEvent};
@@ -76,12 +76,17 @@ fn reconciliation_id(event_id: &str, claim_id: &str) -> String {
     format!("idempotent-reconcile-{digest:x}")
 }
 
+/// A lookup by id renews a settled record's retention.
 fn find_queue_id(
     root: &Path,
     queue_id: &str,
 ) -> QueueResult<Option<(QueuedInboundEvent, &'static str)>> {
     for state in STATES {
-        if let Some(record) = read(&record_path(root, state, queue_id))? {
+        let path = record_path(root, state, queue_id);
+        if let Some(record) = read(&path)? {
+            if matches!(state, "processed" | "failed") {
+                retention::renew(&path);
+            }
             return Ok(Some((record, state)));
         }
     }
@@ -139,6 +144,23 @@ pub(in crate::gateway::inbound_queue) fn delivering_claim(
     Ok(canonical
         .filter(|(_, state)| matches!(*state, "pending" | "processing"))
         .and_then(|(record, _)| claim_of(&record)))
+}
+
+/// Takes the failed record of `queue_id` out of the queue, so its event can be
+/// enqueued again. False while a record of that id can still act or has acted.
+pub(in crate::gateway::inbound_queue) fn withdraw_failed(
+    root: &Path,
+    queue_id: &str,
+) -> QueueResult<bool> {
+    match find_queue_id(root, queue_id)? {
+        None => Ok(true),
+        Some((_, "failed")) => {
+            let path = record_path(root, "failed", queue_id);
+            fs::rename(&path, path.with_extension("json.withdrawn")).map_err(io_error)?;
+            Ok(true)
+        }
+        Some(_) => Ok(false),
+    }
 }
 
 pub(in crate::gateway::inbound_queue) fn enqueue_idempotent(

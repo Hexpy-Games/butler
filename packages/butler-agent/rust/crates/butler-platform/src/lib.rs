@@ -93,7 +93,6 @@ pub mod process_priority;
 pub mod secrets;
 pub mod secure_fs;
 pub mod service_registration;
-pub mod shared_locks;
 pub mod sqlite;
 pub mod startup_task;
 pub mod stdio;

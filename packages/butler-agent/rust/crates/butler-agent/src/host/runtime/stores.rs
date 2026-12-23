@@ -4,7 +4,7 @@ use std::path::Path;
 use std::sync::Arc;
 
 use butler_core::locale::LocaleCollation;
-use butler_memory::coordination::{CognitionCoordinationHost, CognitionProcessStatus};
+use butler_memory::coordination::CognitionCoordinationHost;
 use butler_turn::btcc::{
     BtccError, BtccStorage, BtccStorageConfig, ProcessLiveness, RuntimeOwnerIdentity,
     StorageActivation, StorageProfile,
@@ -104,11 +104,10 @@ struct ProcessLivenessProbe {
 
 impl ProcessLiveness for ProcessLivenessProbe {
     fn is_alive(&self, owner: &RuntimeOwnerIdentity) -> bool {
-        // A remote or permission-denied process is not proven dead. Reclamation
-        // is allowed only after an actual local ESRCH probe.
+        // This store opens only under the DATA lock, so prior local owners have
+        // released it and no longer run turns, even if another process now has
+        // their process ID. A remote owner is not proven ended.
         owner.host_id != self.host_id
-            || SystemIdentity.process_status(u64::from(owner.process_id))
-                != CognitionProcessStatus::DefinitelyDead
     }
 }
 

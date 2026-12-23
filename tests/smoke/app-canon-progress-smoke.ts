@@ -1,4 +1,3 @@
-// test-category: race
 // UI harness: derived progress snapshots exercise the existing inspector controls.
 import { captureCells, smokeCapture } from "../support/smoke-capture.ts";
 import assert from "node:assert/strict";

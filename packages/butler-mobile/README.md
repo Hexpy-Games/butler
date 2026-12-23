@@ -6,7 +6,6 @@ The Butler phone app (Expo, iOS and Android). It has its own install; it is not 
 cd packages/butler-mobile
 bun install
 bun run typecheck
-bun test src
 bun run start
 ```
 
@@ -19,4 +18,4 @@ bun run build:testflight   # iOS build, then upload to TestFlight
 bun run build:apk          # Android APK to install directly
 ```
 
-Store releases: `scripts/store-release.rb check | upload | release` on the Mac mini (keys in ~/.config/butler-jobs).
+Store releases: `scripts/store-release.rb check | upload | release`. Set `BUTLER_RELEASE_CONFIG` to the folder with the store keys and `BUTLER_IOS_GEMS` to the fastlane bundle.

@@ -5,6 +5,7 @@ mod anthropic_thinking;
 pub(crate) mod chatgpt_plan;
 mod continuation;
 mod contracts;
+mod history_segments;
 mod local_stream;
 mod output_image;
 mod prefix_diagnostics;
@@ -30,5 +31,3 @@ pub use contracts::{
 };
 
 mod client;
-#[cfg(test)]
-mod tests;

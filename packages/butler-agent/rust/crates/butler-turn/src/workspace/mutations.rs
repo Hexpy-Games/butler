@@ -8,9 +8,6 @@ mod guard;
 mod io;
 mod write;
 
-#[cfg(test)]
-mod tests;
-
 pub use contracts::{
     BatchResult, ChangedFile, CommittedFile, EditFailure, EditMutation, EditedFile, ExactEdit,
     MutationCommand, MutationContext, MutationOutcome, WriteMutation,

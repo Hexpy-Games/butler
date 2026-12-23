@@ -455,8 +455,3 @@ fn summary_output_tokens(
             .max(1.0),
     )
 }
-
-#[cfg(test)]
-mod regression_tests;
-#[cfg(test)]
-mod tests;

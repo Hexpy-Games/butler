@@ -23,6 +23,14 @@ export function mouseSender(tab) {
   return cdpMouse(tab);
 }
 
+export function untilDialog(tab, work) {
+  // A page dialog holds work the page is handling until answered, so the batch reports dialog_pending.
+  const waiters = tab.dialogWaiters ??= new Set();
+  let opened;
+  const dialog = new Promise(resolve => waiters.add(opened = resolve));
+  return Promise.race([work, dialog]).finally(() => waiters.delete(opened));
+}
+
 export function cdpMouse(tab) {
   const contents = tab.view.webContents;
   return input => {
@@ -36,11 +44,7 @@ export function cdpMouse(tab) {
       // Electron's wheel delta is positive upward; CDP's is positive downward.
       ...(input.type === "mouseWheel" ? { deltaX: -input.deltaX, deltaY: -input.deltaY } : {}),
     });
-    // A page dialog opened by this input holds the ack until answered, so the batch reports dialog_pending.
-    const waiters = tab.dialogWaiters ??= new Set();
-    let opened;
-    const dialog = new Promise(resolve => waiters.add(opened = resolve));
-    return Promise.race([sent, dialog]).finally(() => waiters.delete(opened));
+    return untilDialog(tab, sent);
   };
 }
 

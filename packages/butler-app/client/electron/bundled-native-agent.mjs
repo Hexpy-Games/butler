@@ -1,8 +1,10 @@
 import { constants, accessSync, linkSync, rmSync, existsSync, readFileSync, realpathSync, statSync } from "node:fs";
+import { homedir } from "node:os";
 import { basename, dirname, isAbsolute, join, relative, resolve } from "node:path";
 import { processRoleFileNames } from "./scripts/process-role-names.mjs";
 import { preferNewerAgent, resolveCliInstalledAgent } from "./cli-installed-native-agent.mjs";
 import { isStoreBuild } from "./butler-platform/store-build.mjs";
+import { shellRegistrationAllowed } from "./shell-registration.mjs";
 
 const manifestName = "native-agent-manifest.json";
 const roleLinkWarnings = new Set();
@@ -37,6 +39,9 @@ export function resolveBundledNativeAgentCommand({
     env: {
       ...installation.env,
       BUTLER_APP_FOREGROUND_LEASE: "1",
+      BUTLER_APP_SHELL_REGISTRATION: shellRegistrationAllowed({
+        isPackaged, env, home: homedir(), dataRoot: butlerData,
+      }) ? "1" : undefined,
       ...(storeBuild ? { BUTLER_APP_STORE_BUILD: "1" } : {}),
       BUTLER_APP_QUIT_WAIT_SAFELY: "1",
       BUTLER_SHUTDOWN_TRACE: "1",

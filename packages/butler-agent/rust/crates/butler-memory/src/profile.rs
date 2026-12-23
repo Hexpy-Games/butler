@@ -6,11 +6,6 @@ mod contracts;
 mod coverage_health;
 mod error;
 mod extraction;
-#[cfg(test)]
-pub(crate) use extraction::{
-    persisted_import_normalization_hash_and_id_are_stable,
-    persisted_window_coverage_key_and_evidence_ref_are_stable,
-};
 mod extractor_config;
 mod migration_prompt;
 mod naming;
@@ -50,9 +45,6 @@ pub fn active_briefing_persona(data_root: &std::path::Path) -> (Option<String>, 
     let id = text.as_ref().map(|_| "active".to_owned());
     (id, text)
 }
-
-#[cfg(test)]
-mod tests;
 
 mod admission;
 pub use admission::{admitted_profile_message_ids, profile_message_is_admitted};

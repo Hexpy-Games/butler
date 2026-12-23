@@ -226,7 +226,6 @@ fn assert_session_totals_refresh(
     Ok(())
 }
 
-// test-category: pure-logic
 #[test]
 fn usage_exact_range_boundaries_and_rotation() -> Result<(), HarnessError> {
     butler_e2e::gate!();

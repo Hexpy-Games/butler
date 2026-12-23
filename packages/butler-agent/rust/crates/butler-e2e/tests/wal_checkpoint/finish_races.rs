@@ -81,7 +81,6 @@ fn run_race(pin_finish: bool) {
     );
 }
 
-// test-category: race
 #[test]
 fn stalled_finish_does_not_block_writer_commit() -> Result<(), butler_e2e::e2e::HarnessError> {
     butler_e2e::gate!();
@@ -89,7 +88,6 @@ fn stalled_finish_does_not_block_writer_commit() -> Result<(), butler_e2e::e2e::
     Ok(())
 }
 
-// test-category: race
 #[test]
 fn raced_idle_finish_is_not_rearmed() -> Result<(), butler_e2e::e2e::HarnessError> {
     butler_e2e::gate!();

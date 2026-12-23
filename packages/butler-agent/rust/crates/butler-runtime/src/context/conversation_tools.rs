@@ -1,8 +1,6 @@
 //! Public conversation tools; canonical reads stay owned by Conversation.
 
 mod list;
-#[cfg(test)]
-mod tests;
 
 use parking_lot::Mutex;
 use serde_json::Value;

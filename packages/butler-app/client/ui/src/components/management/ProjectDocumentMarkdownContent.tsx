@@ -1,7 +1,7 @@
 import { faviconSrc } from "@/app/favicons.ts";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
-import { Grid, MarkdownContent, MarkdownLink, Stack, SurfacePanel, Typo } from "@/butler-ds";
+import { Grid, MarkdownContent, rehypeTextLang, MarkdownLink, Stack, SurfacePanel, Typo } from "@/butler-ds";
 import { projectDocumentMarkdownView } from "@/app/projectDocuments.ts";
 
 const MARKDOWN_COMPONENTS = { a: MarkdownLink };
@@ -37,6 +37,7 @@ export function ProjectDocumentMarkdownContent({
         <ReactMarkdown
           components={MARKDOWN_COMPONENTS}
           remarkPlugins={[remarkGfm]}
+          rehypePlugins={[rehypeTextLang]}
         >
           {view.body}
         </ReactMarkdown>

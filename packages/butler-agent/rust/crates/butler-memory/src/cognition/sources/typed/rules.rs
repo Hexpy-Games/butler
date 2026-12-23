@@ -4,8 +4,10 @@ mod capture_fixture;
 mod inventory;
 mod journal;
 mod lifetime;
+mod pending;
 pub use journal::fence_instruction_project;
 mod transaction;
+mod work;
 
 use super::write::{ExplicitMemoryUpdateInput, explicit_rule_revision, sha256};
 use super::{ExplicitRuleBinding, RuleOperation, read_binding};
@@ -18,7 +20,7 @@ use crate::coordination::{CognitionWaitClass, CognitionWriteAcquire, CognitionWr
 use inventory::Inventory;
 pub use inventory::{RememberedRule, list_chat_instructions, list_remembered_rules};
 use serde::{Deserialize, Serialize};
-use std::{path::PathBuf, sync::Arc};
+use std::{path::PathBuf, sync::Arc, time::Duration};
 use tokio_util::sync::CancellationToken;
 
 /// Exact owner target supplied by a trusted adapter, never by model revisions.
@@ -152,9 +154,8 @@ impl RememberedRuleOwner {
     async fn finish_capture(&self, receipt: RememberedRuleReceipt) -> RememberedRuleReceipt {
         let drained = self.drain_inline_captures().await;
         let receipt = journal::settled_receipt(self.root(), receipt).await;
-        // An inline drain can re-arm WORK after the consumer consumed an earlier notice.
-        // Settle this attempt's receipt before waking the background owner again.
-        if drained.is_err() && journal::has_work(&self.root()) {
+        // Settle the receipt before waking the consumer for another attempt.
+        if drained.is_err() && work::armed(&self.root()) {
             crate::cognition::signal_memory_work();
         }
         receipt
@@ -170,44 +171,40 @@ impl RememberedRuleOwner {
         cancellation: CancellationToken,
     ) -> CognitionResult<RememberedRuleReceipt> {
         self.run(
-            Some(transaction::Request::Forget {
+            transaction::Request::Forget {
                 target,
                 operation_id,
                 conversation_session_id,
                 conversation_message_id,
-            }),
+            },
             cancellation,
         )
-        .await?
-        .ok_or_else(|| failure("rule_receipt_missing"))
+        .await
     }
 
-    /// Recover only the durable pending operation; no directory or idle scan.
-    pub async fn recover(&self, cancellation: CancellationToken) -> CognitionResult<()> {
+    /// Recover targeted rule work, leaving unfinished changes armed for the memory
+    /// consumer to retry with its backoff.
+    pub async fn recover(&self) -> CognitionResult<()> {
         let owner = self.clone();
-        tokio::task::spawn_blocking(move || {
+        let prepared = tokio::task::spawn_blocking(move || {
+            work::arm_pending(&owner.root())?;
             owner.authority()?;
             journal::recover_capture_index(&owner.root())?;
             let _ = journal::overlay(&owner.root(), vec![])?;
             Ok::<_, CognitionError>(())
         })
         .await
-        .map_err(failure_source)??;
-        let drained = self.drain_captures().await;
-        if drained.is_err() && journal::has_work(&self.root()) {
-            crate::cognition::signal_memory_work();
+        .map_err(failure_source)
+        .flatten();
+        match prepared {
+            Ok(()) => self.drain_captures().await.map(|_| ()),
+            Err(error) => {
+                if work::armed(&self.root()) {
+                    crate::cognition::signal_memory_work();
+                }
+                Err(error)
+            }
         }
-        drained?;
-        // Read-only fast path means a restart with no pending operation takes no lease.
-        let pending = self.root().join("pending.json");
-        if !tokio::task::spawn_blocking(move || pending.try_exists())
-            .await
-            .map_err(failure_source)?
-            .map_err(failure_source)?
-        {
-            return Ok(());
-        }
-        self.run(None, cancellation).await.map(|_| ())
     }
 
     /// Fresh publication owns the writer gate before explicit writes are admitted.
@@ -246,11 +243,19 @@ impl RememberedRuleOwner {
         .map_err(failure_source)?
     }
 
+    pub(crate) fn retry_in(&self) -> Option<Duration> {
+        work::retry_in(&self.root())
+    }
+
+    pub(crate) fn retry_now(&self) {
+        work::due(&self.root());
+    }
+
     async fn run(
         &self,
-        request: Option<transaction::Request>,
+        request: transaction::Request,
         cancellation: CancellationToken,
-    ) -> CognitionResult<Option<RememberedRuleReceipt>> {
+    ) -> CognitionResult<RememberedRuleReceipt> {
         self.wait_for_first_generation(cancellation.clone()).await?;
         let owner = self.clone();
         tokio::task::spawn_blocking(move || owner.authority())
@@ -261,8 +266,7 @@ impl RememberedRuleOwner {
         let request_lock = lock.clone();
         let wait_cancellation = cancellation.clone();
         let executor = tokio::runtime::Handle::current();
-        // The existing coordinator performs SQLite attempts synchronously.
-        // Poll its cancellable wait off the Tokio workers as well as the commit.
+        // The coordinator performs SQLite attempts synchronously.
         let lease = tokio::task::spawn_blocking(move || {
             executor.block_on(coordinator.acquire(
                 CognitionWriteAcquire {
@@ -285,20 +289,44 @@ impl RememberedRuleOwner {
             let result = if cancellation.is_cancelled() {
                 Err(failure("rule_write_cancelled"))
             } else {
+                let target_handle = match &request {
+                    transaction::Request::Forget { target, .. } => Some(target.handle.clone()),
+                    transaction::Request::Remember { .. } => None,
+                };
                 journal::drain_locked(&owner)
-                    .and_then(|_| transaction::run(&owner, request))
-                    .map_err(|error| owner.pending_error(error))
+                    .and_then(|_| transaction::run(&owner, Some(request)))
+                    .map_err(|error| {
+                        let message = match pending::read(&owner.root()) {
+                            Ok(pending::Pending::Absent) => return error,
+                            Ok(pending::Pending::Change(change))
+                                if target_handle.as_deref()
+                                    == Some(change.entry.handle.as_str())
+                                    && change.entry.state != "active" =>
+                            {
+                                "Rule change is pending recovery."
+                            }
+                            Ok(_) | Err(_) => {
+                                "The rule was not deleted. An earlier rule change has not finished."
+                            }
+                        };
+                        CognitionError::new(CognitionCode::MemorySourceUnavailable, message)
+                            .with_source(error)
+                    })
                     .and_then(|result| {
-                        result
-                            .map(|mut receipt| {
-                                receipt.recall_state = owner.recall_state(&receipt)?;
-                                Ok(receipt)
-                            })
-                            .transpose()
+                        let mut receipt = result.ok_or_else(|| failure("rule_receipt_missing"))?;
+                        receipt.recall_state = owner.recall_state(&receipt)?;
+                        Ok(receipt)
                     })
             };
             let released = lease.release(result.is_ok()).map_err(CognitionError::from);
-            result.and_then(|value| released.map(|()| value))
+            if result.is_err() {
+                let root = owner.root();
+                if root.join("pending.json").try_exists().unwrap_or(false) {
+                    work::arm(&root);
+                    crate::cognition::signal_memory_work();
+                }
+            }
+            result.and_then(|receipt| released.map(|()| receipt))
         })
         .await
         .map_err(failure_source)?
@@ -382,16 +410,19 @@ pub(super) fn rule_pending(
     memory_root: &std::path::Path,
     record_id: &str,
 ) -> CognitionResult<bool> {
-    let pending: Option<transaction::Intent> = inventory::read_json(
-        &crate::cognition::explicit_memory_rules_root(memory_root).join("pending.json"),
-    )?;
+    let root = crate::cognition::explicit_memory_rules_root(memory_root);
+    let changing = match pending::read(&root) {
+        Ok(pending::Pending::Change(change)) => change.entry.record_id == record_id,
+        Ok(pending::Pending::Damaged(_)) | Err(_) => return Ok(true),
+        Ok(pending::Pending::Absent) => false,
+    };
     let captured_change = match captured_revision(memory_root, record_id)? {
         Some(revision) => {
             read_binding(memory_root, record_id)?.is_none_or(|binding| binding.revision != revision)
         }
         None => false,
     };
-    Ok(pending.is_some_and(|pending| pending.entry.record_id == record_id) || captured_change)
+    Ok(changing || captured_change)
 }
 
 pub(super) fn captured_revision(

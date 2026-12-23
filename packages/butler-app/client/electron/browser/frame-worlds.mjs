@@ -11,10 +11,11 @@ export async function frameWorlds(tab, { immediate = false } = {}) {
   const root=(await command("Page.getFrameTree")).frameTree;
   const frames=[], documents=new Map();
   async function visit(tree,parent) {
-    const id=tree.frame.id, sessionId=tab.frameSessions?.get(id);
+    const id=tree.frame.id, ownedSession=tab.frameSessions?.get(id);
+    const sessionId=ownedSession ?? parent?.sessionId;
+    const mainId=ownedSession ? id : parent?.mainId ?? root.frame.id;
     const api={sendCommand:(method,params)=>command(method,params,sessionId)};
     if(!documents.has(sessionId)) documents.set(sessionId,await api.sendCommand("DOMSnapshot.captureSnapshot",{computedStyles:[]}));
-    const mainId=sessionId?id:root.frame.id;
     const doc = documents.get(sessionId);
     const documentNode = doc.documents.find(d => doc.strings[d.frameId] === id)?.nodes.backendNodeId[0];
     const [token, nativeContext] = nativeContextOf(tab, sessionId, documentNode) ?? [];
@@ -25,13 +26,20 @@ export async function frameWorlds(tab, { immediate = false } = {}) {
     if (!native && contextId && tab.userTyped) await api.sendCommand("Runtime.evaluate", { expression: "globalThis.__butlerTypedAll=true", contextId });
     const url=/^about:(blank|srcdoc)$/u.test(tree.frame.url)?parent?.url:tree.frame.url;
     const webFrame=parent?tab.nativeFrames.get(token):tab.view.webContents.mainFrame;
-    const frame={id,url,parent,sessionId,api,contextId,native,webFrame,nativeContextId:nativeContext?.contextId};frames.push(frame);
+    const frame={id,url,parent,sessionId,mainId,api,contextId,native,webFrame,nativeContextId:nativeContext?.contextId};frames.push(frame);
     for(const child of tree.childFrames ?? []) await visit(child,frame);
   }
   await visit(root,null);
   const extra=[];
   for(const [id,session] of tab.frameSessions)if(!frames.some(frame=>frame.id===id)) {
-    const {frameTree}=await command("Page.getFrameTree",{},session);extra.push(frameTree);
+    let result;
+    try {
+      result = await command("Page.getFrameTree", {}, session);
+    } catch (error) {
+      if (tab.frameSessions.get(id) !== session) continue;
+      throw error;
+    }
+    extra.push(result.frameTree);
   }
   while(extra.length) {
     let progressed=false;
@@ -49,11 +57,20 @@ export async function frameWorlds(tab, { immediate = false } = {}) {
   }
   return frames;
 }
+export class PageScriptError extends Error {
+  name = "PageScriptError";
+}
 export async function evaluateWorld(frame,code) {
-  if(frame.native) return frame.native.executeJavaScriptInIsolatedWorld(9001,[{code}]);
-  const result=await frame.api.sendCommand("Runtime.evaluate",{expression:code,contextId:frame.contextId,returnByValue:true,awaitPromise:true});
-  if(result.exceptionDetails) throw new Error("frame_unavailable");
-  return result.result.value;
+  const expression = `(async()=>{try{return {value:await (${code})}}catch(error){return {error:String(error).slice(0,300)}}})()`;
+  let envelope;
+  if (frame.native) envelope = await frame.native.executeJavaScriptInIsolatedWorld(9001, [{ code: expression }]);
+  else {
+    const result = await frame.api.sendCommand("Runtime.evaluate", { expression, contextId: frame.contextId, returnByValue: true, awaitPromise: true });
+    if (result.exceptionDetails) throw new Error("frame_unavailable");
+    envelope = result.result.value;
+  }
+  if ("error" in envelope) throw new PageScriptError(envelope.error);
+  return envelope.value;
 }
 export async function framePoint(frame,point) {
   if (!frame.parent) return point;

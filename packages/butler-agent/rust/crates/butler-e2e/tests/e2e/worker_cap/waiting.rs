@@ -126,7 +126,6 @@ async fn a_finished_workers_continuation_still_needs_a_result() -> Result<(), Ha
     Ok(())
 }
 
-// test-category: race
 #[tokio::test]
 async fn child_completion_between_wait_check_and_suspend_is_queued() -> Result<(), HarnessError> {
     butler_e2e::gate!();

@@ -20,7 +20,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: ds-site-${{ github.ref }}
+  group: ds-site-${{ github.ref }}${{ github.event_name == 'schedule' && ' schedule' || '' }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:

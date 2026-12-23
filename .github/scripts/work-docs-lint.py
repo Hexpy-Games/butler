@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Keep tracked work documents in the Project Ledger, not the source tree."""
+"""Keep work documents out of the source tree."""
 import fnmatch
 from pathlib import Path
 import subprocess
@@ -28,12 +28,9 @@ ALLOW = (
     'packages/butler-agent/resources/prompts/*.md',
     'packages/butler-agent/resources/templates/*.md',
     'packages/butler-agent/resources/personas/templates/*/*.md',
-    'packages/butler-agent/rust/source-check-tests.txt',
     'packages/butler-agent/rust/source-check-e2e-hooks.txt',
-    'packages/butler-shell/source-check-tests.txt',
     'packages/butler-agent/rust/crates/*/source-check-baseline.txt',
     'packages/butler-agent/rust/crates/*/os-specific-baseline.txt',
-    'packages/butler-agent/rust/crates/*/src/**/wire_codes.txt',
     'packages/butler-agent/rust/crates/butler-models/src/models/catalog/zai-image-model.txt',
     '**/LICENSE*', '**/THIRD_PARTY_NOTICES.*', '**/OFL.txt',  # Font licenses ship beside fonts.
 )
@@ -44,7 +41,7 @@ def main():
     stray = [path for path in tracked if Path(path).suffix.lower() in ('.md', '.txt', '.html')
              and not any(fnmatch.fnmatchcase(path, glob) for glob in ALLOW)]
     if stray:
-        print('Work docs belong in the Project Ledger: ' + ', '.join(stray), file=sys.stderr)
+        print("Work documents don't belong in the repo: " + ', '.join(stray), file=sys.stderr)
         return 1
     return 0
 

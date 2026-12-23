@@ -313,6 +313,3 @@ fn log_error(error: std::io::Error) -> CognitionError {
     CognitionError::new(CognitionCode::MemoryMaintenanceLogFailed, error.to_string())
         .with_source(error)
 }
-
-#[cfg(test)]
-mod tests;

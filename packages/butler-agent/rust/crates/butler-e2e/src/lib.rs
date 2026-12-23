@@ -16,8 +16,7 @@
 pub mod e2e;
 
 /// Opt-in gate: E2E scenarios run only when `BUTLER_E2E_TIER` is set
-/// (`stub`, `live` or `all`). A plain `cargo test --workspace` (unit-test
-/// CI) therefore does not run the stub tier a second time; it reports each
+/// (`stub`, `live` or `all`). Without it a plain `cargo test` reports each
 /// scenario as skipped and returns. The `e2e` workflow sets the tier.
 #[macro_export]
 macro_rules! gate {

@@ -219,7 +219,6 @@ export interface ApprovalRequestCopy {
   generic: string;
   /** The line after the examples. */
   more: CountFormatter;
-  risk: { low: string; medium: string; high: string };
   /** What "Always allow in this conversation" covers. */
   covers: { editFiles: (workspace: string | null) => string; command: (workspace: string | null) => string; other: string };
 }
@@ -1801,6 +1800,7 @@ export interface AppCopy {
       add: string;
       addLimitReached: string;
       maxSimultaneousWorkers: string;
+      sameAsButlerModel: string;
     };
     /** Wallpaper picker copy and its brief toasts. */
     wallpaper: {
@@ -1881,6 +1881,7 @@ export interface AppCopy {
       enabled: string;
       condition: string;
       model: string;
+      fallbackModel: string;
       reasoning: string;
       theme: string;
       textSize: string;

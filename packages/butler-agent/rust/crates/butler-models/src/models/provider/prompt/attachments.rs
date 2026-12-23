@@ -213,6 +213,3 @@ fn failure(code: &str, message: &str) -> ModelRoundError {
         message: message.into(),
     }
 }
-
-#[cfg(test)]
-mod tests;

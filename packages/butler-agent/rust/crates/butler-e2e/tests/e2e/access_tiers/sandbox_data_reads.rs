@@ -39,6 +39,7 @@ async fn command(
     );
     let output = owner
         .submit_guided(GuidedCommandInput {
+            attachments: Vec::new(),
             computer_environment: Default::default(),
             allowed_folders: Vec::new(),
             extra_write_roots: Vec::new(),

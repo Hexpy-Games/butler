@@ -1,4 +1,3 @@
-// test-category: security
 // Pending approvals show complete reviewed inputs on the real conversation surface.
 import { captureCells, smokeCapture } from "../support/smoke-capture.ts";
 import assert from "node:assert/strict";
@@ -34,7 +33,7 @@ if (await runSmokeCases(caseKeys, "BUTLER_APPROVAL_EXACT_CASE", import.meta.path
 
 function sessionView(item: typeof cases[number]): SessionView {
   const approval = { operation: { tool: item.tool, access: "change", targets: [item.tool], allow_conversation: false },
-    action_kind: item.kind, targets: [{ kind: "other", path: item.tool }], count: 1, examples: [JSON.stringify(item.input)], risk: "medium",
+    action_kind: item.kind, targets: [{ kind: "other", path: item.tool }], count: 1, examples: [JSON.stringify(item.input)],
     ...(item.tool === "create_automation" ? { schedule: { title: "소식 검토", schedule_type: "interval", interval_seconds: 3600, access_mode: "full_access" } } : {}) };
   const turn = { ...HARNESS_SS03_OBSERVER_VIEW.latest_turn!, id: "review-turn", turn_id: "review-turn", state: "waiting_for_form" };
   return { ...structuredClone(HARNESS_SS03_OBSERVER_VIEW), session_id: "butler-client", kind: "chat", relation: undefined,

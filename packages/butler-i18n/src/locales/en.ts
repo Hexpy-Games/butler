@@ -937,7 +937,6 @@ export const enUsCopy: AppCopy = {
       commandFolder: folder => `Runs in: ${folder}`,
       generic: "Allow this action?",
       more: count => `+${count} more`,
-      risk: { low: "Low risk", medium: "Medium risk", high: "High risk" },
       covers: {
         editFiles: workspace => `File edits ${inWorkspace(workspace)}`,
         command: workspace => `This command ${inWorkspace(workspace)}`,
@@ -2121,6 +2120,7 @@ rowMenu: (title) => `${title} menu`, organized: (title) => `Organized into ${tit
       add: "Add Worker profile",
       addLimitReached: "You can register up to 12 worker profiles.",
       maxSimultaneousWorkers: "Max workers per task",
+      sameAsButlerModel: "Same as Butler model",
     },
     wallpaper: {
       moduleInvalid: "That wallpaper file isn't valid.", imageUnsupported: "JPG, PNG or WebP only.", imageTooLarge: "That image is too large.",
@@ -2189,6 +2189,7 @@ rowMenu: (title) => `${title} menu`, organized: (title) => `Organized into ${tit
       enabled: "Enabled",
       condition: "Condition",
       model: "Model",
+      fallbackModel: "Backup model",
       reasoning: "Reasoning",
       theme: "Theme",
       textSize: "Text size",

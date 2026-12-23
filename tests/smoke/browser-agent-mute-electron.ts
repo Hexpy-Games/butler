@@ -1,4 +1,3 @@
-// test-category: race
 /** Pages Butler opens are silent until the user takes the tab over. Real App, offline fixture, stub only:
  * Butler opens a page that loops a local clip; it plays muted. Butler's hand-off (wait for the user)
  * unmutes it, and it stays unmuted after control returns to Butler. A second Butler tab the user drags

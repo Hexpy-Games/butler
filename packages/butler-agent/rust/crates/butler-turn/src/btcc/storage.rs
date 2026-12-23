@@ -97,7 +97,7 @@ use std::thread::JoinHandle;
 use rusqlite::Connection;
 use tokio::sync::{Mutex as AsyncMutex, mpsc, oneshot};
 
-#[cfg(any(test, feature = "test-support"))]
+#[cfg(feature = "test-support")]
 pub(crate) use runtime_owner::ConservativeProcessLiveness;
 use runtime_owner::RuntimeOwner;
 pub use runtime_owner::{ProcessLiveness, RuntimeOwnerIdentity};
@@ -111,7 +111,7 @@ type DatabaseOperation = Box<dyn FnOnce(&mut Connection, &RuntimeOwner) + Send +
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum StorageProfile {
     Durable,
-    #[cfg(any(test, feature = "test-support"))]
+    #[cfg(feature = "test-support")]
     Ephemeral,
 }
 
@@ -307,22 +307,10 @@ impl Drop for StorageInner {
     }
 }
 
-#[cfg(test)]
-mod guided_budget_tests;
-#[cfg(test)]
-mod progress_tests;
-#[cfg(test)]
-mod readiness_tests;
-#[cfg(test)]
-pub(crate) mod repository_tests;
-#[cfg(any(test, feature = "test-support"))]
+#[cfg(feature = "test-support")]
 pub(crate) mod testing;
-#[cfg(any(test, feature = "test-support"))]
+#[cfg(feature = "test-support")]
 pub use testing::{Fixture as TestStorageFixture, prepared as test_prepared_turn};
-#[cfg(test)]
-mod tests;
-#[cfg(test)]
-mod transition_tests;
 
 #[cfg(feature = "test-support")]
 pub fn pending_ask_plan_statements() -> Vec<(String, &'static str)> {

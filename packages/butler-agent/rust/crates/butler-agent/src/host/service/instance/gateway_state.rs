@@ -23,10 +23,10 @@ pub(crate) fn mark_gateway_state(
     if record.nonce != nonce {
         return Err("native_service_instance_changed".into());
     }
-    if record.state == "stopping" {
+    if matches!(record.state.as_str(), "starting" | "stopping") {
         return Ok(());
     }
-    if !matches!(record.state.as_str(), "starting" | "ready") {
+    if record.state != "ready" {
         return Err("native_service_instance_ambiguous: invalid gateway transition".into());
     }
     record.app_enabled = app_enabled;

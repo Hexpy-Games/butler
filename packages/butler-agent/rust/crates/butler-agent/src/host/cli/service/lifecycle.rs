@@ -491,6 +491,3 @@ fn user_home() -> Result<PathBuf, crate::host::HostError> {
         .ok_or_else(|| "native_home_unavailable".to_owned())
         .map_err(crate::host::HostError::from)
 }
-
-#[cfg(test)]
-mod tests;

@@ -75,8 +75,13 @@ pub struct SubsessionPacket {
     pub objective: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub user_request: Option<String>,
+    /// The delegating turn's attachments, handed on as references.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub attachments: Vec<crate::btcc::AttachmentRef>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub superseded_by: Option<String>,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub stopped_by_user: bool,
     /// Runtime-attached previous request and canonical result for a fresh follow-up.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub prior_context: Option<String>,
@@ -96,6 +101,9 @@ pub struct SubsessionPacket {
     pub worker_profile: Option<PacketWorkerProfile>,
     pub model_ref: String,
     pub reasoning_effort: String,
+    /// The Worker's backup model chain; empty for Stewards and for packets written before it existed.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub fallback_model_refs: Vec<String>,
     /// The unattended schedule run this work belongs to (D8): its children
     /// and the results they report cannot wait for the user either.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -145,7 +153,7 @@ pub struct DispatchMetadata {
 }
 
 /// An App inbound envelope that starts a child (or parent) subsession turn.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ChildEnvelope {
     pub event_id: String,
@@ -178,11 +186,13 @@ pub struct EnvelopeSender {
 }
 
 /// The message an envelope delivers.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct EnvelopeMessage {
     pub id: String,
     pub text: String,
     pub timestamp: String,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub attachments: Vec<crate::btcc::AttachmentRef>,
 }
 
 /// The session and turn an envelope routes to.
@@ -285,7 +295,7 @@ pub(super) enum OutboxRoute {
     Unknown,
 }
 
-#[cfg(any(test, feature = "test-support"))]
+#[cfg(feature = "test-support")]
 impl SubsessionPacket {
     /// A minimal packet of `role` for fixtures.
     pub fn fixture(role: ChildRole, objective: &str) -> Self {
@@ -304,7 +314,9 @@ impl SubsessionPacket {
             execution_mode: PacketExecutionMode::Mutation,
             objective: objective.into(),
             user_request: None,
+            attachments: Vec::new(),
             superseded_by: None,
+            stopped_by_user: false,
             prior_context: None,
             acceptance_criteria: Vec::new(),
             implementation_brief: None,
@@ -323,12 +335,13 @@ impl SubsessionPacket {
             worker_profile: None,
             model_ref: "provider/model".into(),
             reasoning_effort: "medium".into(),
+            fallback_model_refs: Vec::new(),
             schedule_run: None,
         }
     }
 }
 
-#[cfg(any(test, feature = "test-support"))]
+#[cfg(feature = "test-support")]
 impl DispatchIntent {
     /// A dispatch intent for fixtures.
     pub fn fixture() -> Self {
@@ -350,6 +363,7 @@ impl DispatchIntent {
                     id: "message".into(),
                     text: "text".into(),
                     timestamp: "now".into(),
+                    attachments: Vec::new(),
                 },
                 routing_hints: EnvelopeRouting {
                     session_id: "child".into(),
@@ -376,6 +390,3 @@ impl DispatchIntent {
         }
     }
 }
-
-#[cfg(test)]
-mod tests;

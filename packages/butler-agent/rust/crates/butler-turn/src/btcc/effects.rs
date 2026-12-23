@@ -14,7 +14,5 @@ pub mod workspace_file;
 pub use identity::{accepted_plan_effect_id, effect_input_sha256};
 pub use service::EffectService;
 
-#[cfg(any(test, feature = "test-support"))]
+#[cfg(feature = "test-support")]
 pub mod testing;
-#[cfg(test)]
-mod tests;

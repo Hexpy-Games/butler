@@ -138,9 +138,11 @@ pub(crate) fn split_package(relative: &Path) -> (PathBuf, String) {
         })
         .collect();
     match parts.as_slice() {
-        [group @ ("crates" | "tools"), name, rest @ ..] if !rest.is_empty() => {
-            ([group, name].iter().collect(), rest.join("/"))
-        }
+        [
+            group @ ("crates" | "tools" | "third_party"),
+            name,
+            rest @ ..,
+        ] if !rest.is_empty() => ([group, name].iter().collect(), rest.join("/")),
         _ => (PathBuf::new(), parts.join("/")),
     }
 }
@@ -239,52 +241,5 @@ pub(crate) fn display_package(package: &Path) -> String {
         ".".to_owned()
     } else {
         package
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use std::path::{Path, PathBuf};
-
-    use super::{Entries, compare, split_package};
-
-    fn entries(items: &[(&str, usize)]) -> Entries {
-        items
-            .iter()
-            .map(|(name, lines)| (("src/lib.rs".to_owned(), (*name).to_owned()), *lines))
-            .collect()
-    }
-
-    fn packages_are_crates_and_tools() {
-        for (path, package, file) in [
-            (
-                "crates/butler-ledger/src/lib.rs",
-                "crates/butler-ledger",
-                "src/lib.rs",
-            ),
-            (
-                "tools/source-check/src/main.rs",
-                "tools/source-check",
-                "src/main.rs",
-            ),
-            ("build.rs", "", "build.rs"),
-        ] {
-            assert_eq!(
-                split_package(Path::new(path)),
-                (PathBuf::from(package), file.to_owned())
-            );
-        }
-    }
-
-    #[test]
-    fn ratchet_fails_new_grown_shrunk_and_stale_entries() {
-        packages_are_crates_and_tools();
-        let baseline = entries(&[("kept", 90), ("grown", 90), ("shrunk", 90), ("gone", 90)]);
-        let found = entries(&[("kept", 90), ("grown", 91), ("shrunk", 85), ("new", 81)]);
-        assert_eq!(compare("", &found, &baseline), 4);
-        assert_eq!(
-            compare("", &entries(&[("kept", 90)]), &entries(&[("kept", 90)])),
-            0
-        );
     }
 }

@@ -1,5 +1,4 @@
-//! App cancellation does not make a committed BTCC delivery safe to archive.
-use butler_e2e::e2e::events::LiveEvents;
+//! Clear waits for committed BTCC delivery after App cancellation.
 use butler_e2e::e2e::fake_servers::{ChatBehavior, FakeServer, LOCAL_MODEL};
 use butler_e2e::e2e::scenario::{Fixture, Setup};
 use butler_e2e::e2e::{HarnessError, fixtures};
@@ -55,7 +54,7 @@ impl DeliveryBarrier {
 }
 
 #[tokio::test]
-async fn clear_refuses_committed_delivery_after_app_cancellation() -> Result<(), HarnessError> {
+async fn clear_waits_for_committed_delivery_after_app_cancellation() -> Result<(), HarnessError> {
     butler_e2e::gate!();
     let (mut barrier, address) = DeliveryBarrier::start().await?;
     let server = FakeServer::local_models(ChatBehavior::default()).await?;
@@ -120,22 +119,19 @@ async fn clear_refuses_committed_delivery_after_app_cancellation() -> Result<(),
             .is_empty(),
         "{queue:?}"
     );
-    let clear =
-        s.gw.post("/sessions/general/clear", json!({"title":"Finalizing"}))
-            .await?;
-    assert_eq!(clear.status, 409, "{}", clear.text);
-    assert_eq!(clear.error_code(), Some("session_busy"));
-    let live = LiveEvents::subscribe(&s.gw, 0).await?;
     // Stop preserves the committed answer. Release its old permit and re-entry.
-    held.write_all(b"1").await?;
-    barrier.held().await.write_all(b"1").await?;
-    live.wait_for(Duration::from_secs(30), |event| {
-        event["type"] == "turn.state_changed"
-            && event["payload"]["turn"]["id"] == turn
-            && event["payload"]["turn"]["state"] == "delivered"
-    })
-    .await?;
-    let messages = s.gw.messages("general").await?;
+    let (clear, released) = tokio::join!(
+        s.gw.post("/sessions/general/clear", json!({"title":"Finalizing"})),
+        async {
+            held.write_all(b"1").await?;
+            barrier.held().await.write_all(b"1").await
+        }
+    );
+    released?;
+    let clear = clear?;
+    assert_eq!(clear.status, 200, "{}", clear.text);
+    let archive = clear.data()["archived_session"]["id"].as_str().unwrap();
+    let messages = s.gw.messages(archive).await?;
     assert!(
         messages.iter().any(|message| {
             message["turn_id"] == turn
@@ -144,6 +140,10 @@ async fn clear_refuses_committed_delivery_after_app_cancellation() -> Result<(),
                 && message["text"] == ChatBehavior::default().answer
         }),
         "{messages:?}"
+    );
+    assert_eq!(
+        s.gw.messages("general").await?,
+        [] as [serde_json::Value; 0]
     );
     s.finish().await
 }

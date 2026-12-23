@@ -3,6 +3,7 @@ mod dashscope;
 mod gemini;
 mod openai;
 mod xai;
+mod zai;
 use crate::models::{ImageOutputEndpoint, ResolvedImageModel};
 use base64::{Engine, engine::general_purpose::STANDARD};
 use serde::{Deserialize, Serialize};
@@ -103,6 +104,7 @@ async fn execute(mut request: ImageGenRequest) -> Result<ImageGenResult, ImageGe
         ImageOutputEndpoint::OpenaiImages => openai::request(&client, &request).await?,
         ImageOutputEndpoint::XaiImages => xai::request(&client, &request)?,
         ImageOutputEndpoint::DashscopeImages => dashscope::request(&client, &request)?,
+        ImageOutputEndpoint::ZaiImages => zai::request(&client, &request)?,
         ImageOutputEndpoint::GeminiInteractions => gemini::request(&client, &request).await?,
     }
     .purpose(butler_log::http::Purpose::provider(&provider, "image"))
@@ -134,7 +136,8 @@ async fn execute(mut request: ImageGenRequest) -> Result<ImageGenResult, ImageGe
     let result = match endpoint {
         ImageOutputEndpoint::OpenaiImages
         | ImageOutputEndpoint::XaiImages
-        | ImageOutputEndpoint::DashscopeImages => openai::response(&client, &value).await,
+        | ImageOutputEndpoint::DashscopeImages
+        | ImageOutputEndpoint::ZaiImages => openai::response(&client, &value).await,
         ImageOutputEndpoint::GeminiInteractions => gemini::response(&value),
     };
     result.map_err(|e| safe_error(&e.code, &e.message, &request.target.api_key))
@@ -195,7 +198,8 @@ pub async fn effective_size(request: &ImageGenRequest) -> Result<Option<String>,
         ImageOutputEndpoint::GeminiInteractions => gemini::size(request).await,
         ImageOutputEndpoint::OpenaiImages
         | ImageOutputEndpoint::DashscopeImages
-        | ImageOutputEndpoint::XaiImages => Ok(request.size.clone()),
+        | ImageOutputEndpoint::XaiImages
+        | ImageOutputEndpoint::ZaiImages => Ok(request.size.clone()),
     }
 }
 

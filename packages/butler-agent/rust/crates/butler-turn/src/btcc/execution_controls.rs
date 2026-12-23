@@ -38,6 +38,8 @@ pub struct ModelFallback {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SubsessionResultContext {
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub parent_session_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub child_session_id: Option<String>,
     pub relation_id: String,
     pub result_id: String,
@@ -256,6 +258,7 @@ impl SubsessionResultContext {
             ));
         }
         Ok(Self {
+            parent_session_id: self.parent_session_id.clone(),
             child_session_id: self.child_session_id.clone(),
             relation_id: trim(&self.relation_id).into(),
             result_id: trim(&self.result_id).into(),
@@ -321,6 +324,3 @@ fn invalid() -> BtccError {
         "turn_execution_controls_invalid",
     )
 }
-
-#[cfg(test)]
-mod tests;

@@ -139,8 +139,6 @@ pub use personalization::{
     AppPersonalizationCommand, AppPersonalizationEvent, AppPersonalizationPort,
     AppPersonalizationResult,
 };
-#[cfg(test)]
-pub(crate) use plan_decisions::TestAppPlanDecisionLedger;
 pub use plan_decisions::{
     AppPlanDecisionAction, AppPlanDecisionLedgerError, AppPlanDecisionLedgerFuture,
     AppPlanDecisionLedgerPort, AppPlanDecisionPlan, AppPlanDecisionRequest, AppPlanDecisionResult,
@@ -162,8 +160,6 @@ pub use projects::{
     AppProjectDashboardWorkHistoryEntry, AppProjectGit, AppProjectList, AppProjectSource,
     AppProjectUpdate,
 };
-#[cfg(test)]
-pub(crate) use projects::{TestProjectDashboardBriefing, TestProjectDashboardLedger};
 use queue::QueueClaim;
 pub use relocation_port::{
     AppRelocateSessionRequest, AppRelocationBinding, AppRelocationBindingResult,
@@ -183,8 +179,6 @@ pub use sessions::{
     AppSessionWorkspaceSnapshot, AppWorkProgress, AppWorkStreamQuery, AppWorkStreamReader,
     AppWorkStreamTurnOutcome, AppWorkspaceMode,
 };
-#[cfg(test)]
-pub(crate) use setup::test_setup_port;
 pub use setup::{
     AppCredentialReplaceInput, AppOauthStartInput, AppProviderKeyInput, AppSetupPort,
     ChatGptNoticeInput, ChatGptNoticeKind, ChatGptSignOutView, LocalModelServersView,
@@ -221,6 +215,7 @@ pub struct AppApplication {
     retention: Option<retention::RetentionOwner>,
     queue_dispatcher: Option<queue_dispatcher::QueueDispatcher>,
     queue_wake: queue_dispatcher::QueueWake,
+    stop_wake: Arc<tokio::sync::Notify>,
     automation_scheduler: Option<automations::AutomationScheduler>,
     automation_wake: Arc<tokio::sync::Notify>,
     automation_queued: Arc<std::sync::atomic::AtomicBool>,
@@ -305,6 +300,7 @@ impl AppApplication {
             retention: Some(retention),
             queue_dispatcher: Some(queue_dispatcher.clone()),
             queue_wake,
+            stop_wake: Arc::default(),
             automation_scheduler: Some(automation_scheduler),
             composing: Default::default(),
             initiated_decisions: Default::default(),
@@ -361,6 +357,7 @@ impl AppApplication {
             .ok_or(GatewayApplicationError::internal())?
             .initialize(self.clone_handle())
             .await?;
+        turn_cancellation::start(self);
         // Settled Stops free their sessions before schedules catch up.
         self.recover_turn_cancellations().await?;
         let automation_scheduler = self
@@ -490,11 +487,4 @@ fn skill_error(error: butler_runtime::skills::SkillError) -> GatewayApplicationE
     }
 }
 
-#[cfg(test)]
-mod test_support;
-#[cfg(test)]
-pub(crate) use test_support::seed_test_assistant_attachment;
-
 mod snapshot_input;
-#[cfg(test)]
-mod tests;

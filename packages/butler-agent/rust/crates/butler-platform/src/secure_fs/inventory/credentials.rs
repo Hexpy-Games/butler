@@ -142,7 +142,8 @@ pub(crate) fn secret_roots(environment: &HashMap<String, String>) -> Vec<PathBuf
 }
 
 /// Sandbox-only read policy for Butler's own data: deny `data`, allow back
-/// `readable`, deny again `redenied` and `app_profiles`. Never feeds the
+/// `readable` and the admitted `attachments` in `message_files`, deny again
+/// `redenied` and `app_profiles`. Never feeds the
 /// credential snapshot (it may name large folders). Windows reads reach only
 /// granted roots, so data is never readable there to begin with; only the
 /// re-denials under a granted root apply.
@@ -151,6 +152,10 @@ pub(crate) struct DataReadPolicy {
     pub data: Option<PathBuf>,
     #[cfg(not(windows))]
     pub readable: Vec<PathBuf>,
+    #[cfg(not(windows))]
+    pub message_files: Option<PathBuf>,
+    #[cfg(not(windows))]
+    pub attachments: Vec<String>,
     pub redenied: Vec<PathBuf>,
     pub app_profiles: Vec<PathBuf>,
 }
@@ -194,6 +199,20 @@ pub(crate) fn data_read_policy(environment: &HashMap<String, String>) -> DataRea
     }
     DataReadPolicy {
         #[cfg(not(windows))]
+        message_files: data
+            .as_ref()
+            .map(|data| data.join(crate::data_paths::MESSAGE_FILES)),
+        #[cfg(not(windows))]
+        attachments: environment
+            .get(crate::data_paths::ATTACHMENT_IDS_ENV)
+            .into_iter()
+            .flat_map(|ids| ids.split(','))
+            .filter(|id| {
+                !id.is_empty() && id.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-')
+            })
+            .map(str::to_owned)
+            .collect(),
+        #[cfg(not(windows))]
         data,
         #[cfg(not(windows))]
         readable,
@@ -232,6 +251,10 @@ pub(crate) fn startup_roots(environment: &HashMap<String, String>) -> Vec<PathBu
     #[cfg(windows)]
     if let Some(app) = environment.get("APPDATA") {
         roots.push(PathBuf::from(app).join("Microsoft\\Windows\\Start Menu\\Programs\\Startup"));
+    }
+    #[cfg(target_os = "macos")]
+    if let Some(data) = data_read_policy(environment).data {
+        roots.push(data.join("bin"));
     }
     roots
 }

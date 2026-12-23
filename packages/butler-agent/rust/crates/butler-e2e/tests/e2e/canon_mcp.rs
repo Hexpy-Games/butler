@@ -1,6 +1,7 @@
 //! CN-10/11: external clients use only the loopback canon API through stdio MCP.
 #![allow(clippy::unwrap_used, clippy::expect_used, reason = "test assertions")]
 mod agent;
+mod app_approval;
 mod approval;
 mod pagination;
 mod permissions;

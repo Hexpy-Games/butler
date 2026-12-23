@@ -58,6 +58,3 @@ pub(super) fn json_stringify_without(value: &Value, field: &str) -> Result<Strin
 fn identity_error(error: butler_core::json::JsonError) -> BtccError {
     BtccError::detected(BtccCode::CanonicalJson, error.to_string()).with_source(error)
 }
-
-#[cfg(test)]
-pub(crate) mod tests;

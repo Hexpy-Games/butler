@@ -16,8 +16,7 @@ Spec: `SCENARIOS.md`, `PROVIDER_CONFIG.md` (E2E strategy notes).
 ## Run
 
 Scenarios are opt-in: without `BUTLER_E2E_TIER` every scenario returns
-immediately (so `cargo test --workspace` in the unit-test CI does not run
-the stub tier twice; the `e2e` workflow runs it). Only the cassette lint
+immediately. Only the cassette lint
 always runs. Source-check requires every Agent scenario to enter through
 `butler_e2e::gate!()` before any executable statement; the binary helper also
 refuses to build or locate an Agent when no tier is selected.
@@ -26,7 +25,7 @@ refuses to build or locate an Agent when no tier is selected.
 # stub tier: replays committed cassettes, live tests show as ignored
 BUTLER_E2E_TIER=stub crates/butler-e2e/scripts/isolated-run.sh cargo test -p butler-e2e -- --test-threads=8
 
-# live tier against the owner's test-only subscription login (~/.butler-e2e-auth)
+# live tier against a test-only subscription login (~/.butler-e2e-auth)
 BUTLER_E2E_TIER=live cargo test -p butler-e2e --test live -- --ignored --test-threads=1
 
 # re-record cassettes for one test file (live provider, clean traffic)
@@ -97,7 +96,7 @@ Like the perf scenarios (`BUTLER_E2E_PERF=1`), hedge evaluations require a
 separate opt-in: `BUTLER_E2E_HEDGE_EVAL=1`. Without it, LIVE-11, LIVE-12
 and the hedge-only `prewarm_shared_chromium` utility report `SKIPPED` even
 when the live tier selects ignored tests. With it, their existing tier,
-credential and browser-cache requirements apply. These are owner-run metrics,
+credential and browser-cache requirements apply. These metrics are run by hand,
 not release CI gates.
 
 ```sh
@@ -143,7 +142,7 @@ rounded to the hour (`{{EPOCH_MS+Δ}}`, `{{EPOCH_S+Δ}}`); replay turns them
 into times relative to the replay, so no cassette pins a subscription
 anniversary and none goes stale. After the sanitizer learns a rule, committed
 cassettes are re-sanitized without new traffic:
-`cargo run -p butler-e2e --bin e2e-resanitize -- <scenario>...`.
+`cargo run -p butler-e2e --bin e2e-companion -- e2e-resanitize <scenario>...`.
 
 ## Record / replay
 
@@ -196,7 +195,7 @@ scenario's doc comment cites its decision.
 
 | Scenario | Decision | Recorded |
 |----------|----------|----------|
-| MIG-01 | Data folders from releases before the BTCC runtime store (an App DB without `agent-runtime/btcc.sqlite`) need not be supported ("옛데이터 폴더 지원 안해도돼"). MIG-01 asserts a refusal that names the folder, says what to do and writes nothing, instead of "opens with all content migrated". | Owner, 2026-09-27, to the session running the E2E product-gap work (#213) |
+| MIG-01 | Data folders from releases before the BTCC runtime store (an App DB without `agent-runtime/btcc.sqlite`) need not be supported. MIG-01 asserts a refusal that names the folder, says what to do and writes nothing, instead of "opens with all content migrated". | Owner, #213 |
 | TURN-03 | Stop keeps the partial text, marked stopped. | Owner, #211 |
 | REC-02, REC-03 | A turn whose reply was already committed has it delivered and nothing is re-run; any other crash-interrupted turn is not resumed automatically, ends failed with retry available, and no tool effect runs twice. | Owner, #211; committed reply: owner, 2026-12-01 |
 | Q-02 | Stopping the running turn pauses the session queue; the next user input resumes it in order. | Owner, #211 |
@@ -322,7 +321,7 @@ checked exactly. Timing helpers retain the existing per-round budget.
 
 ## On-demand delegation evaluations
 
-These owner-run evaluations are outside CI. No cassettes are recorded. The
+These evaluations are run by hand, outside CI. No cassettes are recorded. The
 ignored tests require `BUTLER_E2E_DELEGATION_EVAL=1` (set by the runner), an
 explicit live tier and live credentials. `self-test` uses a local fake upstream
 with the stub tier, including raw-body SHA-256 equality and zero executed
@@ -330,7 +329,7 @@ first-decision tools. It exercises namespaced Responses calls in both SSE item
 and final JSON shapes, direct text, Anthropic routing/auth/cache wiring, exact
 round admission, and both local Butler scripts against the new debug Agent.
 It requires only the new debug Agent binary. The real merge-base executable is
-exercised only by the owner's live runs.
+exercised only by live runs.
 
 From the Rust workspace, after sourcing the toolchain and preparing static ORT
 as described in the Rust README:

@@ -27,6 +27,8 @@ import type {
 } from "@/app/types.ts";
 import { ProviderMark } from "./ProviderMark";
 
+const FOLLOW_BUTLER_MODEL = "default";
+
 interface WorkerProfileEditorProps {
   profile: WorkerProfile;
   models: AppModelSummary[];
@@ -49,6 +51,11 @@ export function WorkerProfileEditor({
   const isDefault = profile.id === "default";
   const selectedModel =
     models.find((model) => model.model_ref === profile.model) ?? models[0];
+  const modelOptions = models.map((model) => ({
+    value: model.model_ref,
+    label: `${model.provider_label} / ${modelDisplayName(model)} (${tokenWindowLabel(model.context_window_tokens)})`,
+    icon: <ProviderMark providerId={model.provider_id} platform={model.platform} />,
+  }));
 
   function commitLabel() {
     const trimmed = (labelDraft ?? profile.label).trim();
@@ -104,11 +111,7 @@ export function WorkerProfileEditor({
             selectedModel?.model_ref ?? EMPTY_MODEL_CATALOG.default_model_ref
           }
           onChange={changeModel}
-          options={models.map((model) => ({
-            value: model.model_ref,
-            label: `${model.provider_label} / ${modelDisplayName(model)} (${tokenWindowLabel(model.context_window_tokens)})`,
-            icon: <ProviderMark providerId={model.provider_id} platform={model.platform} />,
-          }))}
+          options={modelOptions}
         />
         <ReasoningSelect
           settingId="worker-reasoning"
@@ -117,6 +120,14 @@ export function WorkerProfileEditor({
           model={selectedModel}
           value={profile.reasoning_effort}
           onChange={(value) => onUpdate({ reasoning_effort: value })}
+        />
+        <SettingsSelect
+          settingId="worker-fallback-model"
+          label={settingsFields.fallbackModel}
+          disabled={saving}
+          value={profile.fallback_model ?? FOLLOW_BUTLER_MODEL}
+          onChange={(value) => onUpdate({ fallback_model: value === FOLLOW_BUTLER_MODEL ? undefined : value })}
+          options={[{ value: FOLLOW_BUTLER_MODEL, label: appCopy.settings.workerProfilesPanel.sameAsButlerModel }, ...modelOptions]}
         />
         {!isDefault && (
           <Stack align="row" justify="end">

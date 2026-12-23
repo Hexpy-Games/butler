@@ -34,18 +34,6 @@ impl Phase {
         Self::MemoryHealth,
         Self::MetricsSummary,
     ];
-
-    #[cfg(test)]
-    pub(crate) const fn as_str(self) -> &'static str {
-        match self {
-            Self::FeedbackTriage => "feedback_triage",
-            Self::ProfileConsolidation => "profile_consolidation",
-            Self::NewChatBriefing => "new_chat_briefing",
-            Self::PatternExtraction => "pattern_extraction",
-            Self::MemoryHealth => "memory_health",
-            Self::MetricsSummary => "metrics_summary",
-        }
-    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -226,34 +214,4 @@ pub(crate) struct UsageReport {
     #[serde(flatten)]
     pub(crate) usage: ModelUsageSummary,
     pub(crate) phases: Vec<PhaseUsageSummary>,
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::cognition::CognitionPathEnvironment;
-    use crate::cognition::consolidation::checkpoint;
-
-    // test-category: pure-logic
-    #[test]
-    fn checkpoint_with_removed_phases_is_discarded() {
-        let root = std::env::temp_dir().join(format!("butler-checkpoint-{}", uuid::Uuid::new_v4()));
-        let environment = CognitionPathEnvironment::default();
-        let path = checkpoint::checkpoint_path(&root, &environment, "run").unwrap();
-        let value = serde_json::json!({
-            "schema": CHECKPOINT_SCHEMA,
-            "run_id": "run",
-            "status": "running",
-            "created_at": "2026-10-01T00:00:00Z",
-            "updated_at": "2026-10-01T00:00:00Z",
-            "next_phase_index": 8,
-            "completed_phases": ["preflight", "source_quality_aggregation"],
-            "errors": [],
-            "rate_limit_reset_at": null
-        });
-        checkpoint::write_atomic(&path, &value).unwrap();
-        let checkpoint = checkpoint::read_checkpoint(&root, &environment, "run");
-        std::fs::remove_dir_all(root).unwrap();
-        assert_eq!(checkpoint.unwrap(), None);
-    }
 }

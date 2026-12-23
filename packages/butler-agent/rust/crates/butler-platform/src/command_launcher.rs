@@ -226,7 +226,6 @@ pub fn write(path: &Path, contents: &str) -> io::Result<()> {
 fn write_runnable(path: &Path, contents: &str) -> io::Result<()> {
     let mut file = fs::File::create(path)?;
     file.write_all(contents.as_bytes())?;
-    file.sync_all()?;
     launcher::mark_executable(path).unwrap_or(Ok(()))
 }
 
@@ -261,3 +260,10 @@ pub fn remove_if_ours(path: &Path) -> io::Result<Removal> {
         }
     }
 }
+
+/// The command's file name inside the data folder.
+pub fn data_file_name() -> &'static str {
+    sys::DATA_FILE_NAME
+}
+
+pub use sys::{data_is_current, data_ownership, data_program, remove_data, write_data};

@@ -12,7 +12,7 @@ import tempfile
 
 # Also importable by pure-logic tests loaded from an absolute file path.
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from ci_policy import CI_TEST_INPUTS, rust_jobs, windows_preview_jobs
+from ci_policy import rust_jobs, windows_preview_jobs
 import ci_parts
 import ci_rust_inputs
 import ci_runtime_crates
@@ -46,7 +46,7 @@ def github_categories(path):
               if matches(path, patterns) for group in consumers}
     if not groups and not matches(path, CI_LINT_ONLY):
         raise UnmappedPath(path)
-    return groups | {'workflows'}  # Lint and ci-invariants read every CI input.
+    return groups | {'workflows'}  # Lint reads every CI input.
 
 
 def categories(path, event=None):
@@ -92,8 +92,6 @@ def categories(path, event=None):
         result.add('licenses')
     if matches(path, SIGNING):
         result.add('signing')
-    if matches(path, CI_TEST_INPUTS):
-        result.add('workflows')
     # Unknown executable/configuration inputs fail, rather than silently
     # leaving a new package or tool untested. Assets/readme are product assets.
     if not result and not path.startswith('assets/readme/'):
@@ -173,8 +171,12 @@ def previous(repository, pr, workflow, branch=None, base_ref=None, current_head=
 
 def tier():
     ref = os.environ.get('GITHUB_REF', '')
-    integration = ref.startswith('refs/heads/release/') and os.environ['GITHUB_EVENT_NAME'] in ('push', 'workflow_dispatch')
+    event = os.environ['GITHUB_EVENT_NAME']
+    scheduled = event == 'schedule' and ref == 'refs/heads/main'
+    integration = scheduled or (ref.startswith('refs/heads/release/') and event in ('push', 'workflow_dispatch'))
     candidate = ref.removeprefix('refs/heads/release/') if integration else ''
+    if scheduled:
+        candidate = command('python3', str(Path(__file__).with_name('version.py')), 'next-patch')
     if integration and not re.fullmatch(r'\d+\.\d+\.\d+(-preview\.\d+)?', candidate):
         raise ValueError(f'Invalid release candidate: {candidate}')
     return ('integration' if integration else 'smoke'), candidate
@@ -215,6 +217,9 @@ ARTIFACTS = {
     'linux-native': ['agent-payload-linux-x64'],
     'macos-native': ['agent-payload-darwin-arm64'],
     'linux-arm64-native': ['agent-payload-linux-arm64'],
+    'linux-perf-fixture': ['agent-perf-fixture-linux-x64'],
+    'macos-perf-fixture': ['agent-perf-fixture-darwin-arm64'],
+    'linux-arm64-perf-fixture': ['agent-perf-fixture-linux-arm64'],
     'macos-updates': ['macos-update-agent-builds'],
     'install-x64': ['agent-linux-x64'], 'install-arm64': ['agent-linux-arm64'],
     'install-macos': ['agent-darwin-arm64'],
@@ -235,18 +240,8 @@ def integration_inputs(workflow, current, candidate):
     return inputs
 
 
-def candidate_inputs(workflow, current, candidate, selected, ui_mac):
-    """Selected jobs' integration inputs; the ui digest also records whether its macOS part runs."""
-    inputs = {name: digest for name, digest in integration_inputs(workflow, current, candidate).items() if selected.get(name)}
-    if workflow == 'rust-quality.yml' and 'ui' in inputs:
-        inputs['ui'] = hashlib.sha256(json.dumps([inputs['ui'], ui_mac]).encode()).hexdigest()
-    return inputs
-
-
-def ui_macos(event_name, required, paths, full):
-    """The ui job's macOS host part follows package, signing and Bun macOS inputs on both tiers."""
-    return event_name != 'pull_request' and (full or 'package' in required or 'signing' in required or
-                                             any(matches(p, BUN_MACOS + SHARED) for p in paths))
+def candidate_inputs(workflow, current, candidate, selected):
+    return {name: digest for name, digest in integration_inputs(workflow, current, candidate).items() if selected.get(name)}
 
 
 def producer_artifacts(workflow, name):
@@ -276,13 +271,14 @@ def reuse_inputs(repository, pr, workflow, branch, current, job_inputs, receipts
     return reuse, job_reuse
 
 
-def main_base(workflow):
+def main_base(workflow, event='push', exclude=True):
     """Include merges whose selecting workflow was superseded before completion."""
     try:
         # Only a green run proves its commit; a failed one never becomes the
         # baseline, so later pushes reselect (and keep failing) its checks.
         run = latest_main_run(workflow, os.environ['GITHUB_REPOSITORY'], command,
-                              exclude_sha=os.environ.get('GITHUB_SHA'), conclusions=('success',))
+                              exclude_sha=os.environ.get('GITHUB_SHA') if exclude else None,
+                              conclusions=('success',), event=event)
         if run is None:
             return None
         base = run['head_sha']
@@ -339,7 +335,7 @@ def mapped(paths, event_name):
                 unmapped.append(str(error))
             else:
                 deleted.append(path)
-    lines = (['Deleted unmapped paths (no consumer): ' + ', '.join(deleted)] if deleted else []) + (
+    lines = ([f'Deleted unmapped paths (no consumer): {len(deleted)}'] if deleted else []) + (
         ['### Unmapped CI paths', '', *unmapped] if unmapped else [])
     if lines and os.environ.get('GITHUB_STEP_SUMMARY'):
         with open(os.environ['GITHUB_STEP_SUMMARY'], 'a') as output:
@@ -354,7 +350,11 @@ def select(event, workflow):
     level, candidate = tier()
     event_name = os.environ['GITHUB_EVENT_NAME']
     pr = event.get('pull_request', {})
-    base = release_base(candidate) if candidate else selection_base(event, workflow)
+    if candidate:
+        base = main_base(workflow, event='schedule', exclude=False) if event_name == 'schedule' else None
+        base = base or release_base(candidate)
+    else:
+        base = selection_base(event, workflow)
     # A full run is an owner request; only non-release runs without a base fall back to it.
     full = (event.get('inputs') or {}).get('full') in (True, 'true') or (not candidate and (not base or set(base) == {'0'}))
     if not full:
@@ -373,8 +373,7 @@ def select(event, workflow):
     smoke_pr = bool(pr and ((pr.get('head') or {}).get('repo') or {}).get('full_name') == repository
                     and pr.get('base', {}).get('repo', {}).get('full_name') == repository
                     and branch and pr.get('base', {}).get('ref'))
-    ui_mac = ui_macos(event_name, required, paths, full)
-    job_inputs = (candidate_inputs(workflow, current, candidate, selected, ui_mac) if candidate else
+    job_inputs = (candidate_inputs(workflow, current, candidate, selected) if candidate else
                   ci_receipts.smoke_inputs(workflow, current, job_groups(workflow), command) if smoke_pr else {})
     receipts = [] if ci_receipts.fresh(event) else None
     if receipts is None and (candidate or smoke_pr):
@@ -386,7 +385,7 @@ def select(event, workflow):
             receipts = []
     reuse, job_reuse = reuse_inputs(repository, pr.get('number'), workflow, branch, current, job_inputs, receipts) if smoke_pr or candidate else ({}, {})
     if candidate and workflow == 'rust-quality.yml':
-        ci_parts.couple_perf_native(job_reuse, job_inputs)
+        ci_parts.couple_perf_fixture(job_reuse, job_inputs)
     parts, part_reuse, part_artifacts = ci_parts.select(workflow, job_inputs, receipts or []) if candidate else ({}, {}, [])
     outputs = {group: str(group in required and group not in reuse).lower() for group in GROUPS}
     # Smoke Windows jobs never skip on a receipt: smoke restores no producer artifacts.
@@ -394,12 +393,7 @@ def select(event, workflow):
             {name: bool(enabled) and name not in job_reuse for name, enabled in selected.items()})
     artifacts = [dict(name=artifact, run=run) for name, run in job_reuse.items()
                  for artifact in producer_artifacts(workflow, name)
-                 if candidate or (name == 'linux-archive' and jobs.get('linux-tests'))]
-    # Smoke uses the full workspace inventory; E2E is disabled separately.
-    if level == 'smoke' and workflow == 'rust-quality.yml':
-        parts = {name: dict(workspace=True, e2e=ci_parts.E2E, perf=ci_parts.PERF) for name in ci_parts.inventory(workflow)}
-    if workflow == 'rust-quality.yml':
-        parts['ui'] = dict(macos=ui_mac)
+                 if candidate]
     restored = {artifact['name'] for artifact in artifacts}
     artifacts += [artifact for artifact in part_artifacts if artifact['name'] not in restored]
     if level == 'smoke' and workflow == 'windows-preview-smoke.yml':
@@ -412,7 +406,7 @@ def select(event, workflow):
                     'candidate': candidate, 'jobs': json.dumps(jobs), 'selected': json.dumps(selected), 'artifacts': json.dumps(artifacts)})
     state = dict(schema=1, repository=repository, workflow=workflow, pr=pr.get('number'),
                  run=int(os.environ['GITHUB_RUN_ID']), base=base, checkout=command('git', 'rev-parse', 'HEAD'), hashes=current,
-                 outputs=outputs, reuse=reuse, paths=paths, previous_paths=None,
+                 outputs=outputs, reuse=reuse, path_count=len(paths),
                  head=pr.get('head', {}).get('sha'), tier=level, branch=branch,
                  base_ref=pr.get('base', {}).get('ref'), head_repository=((pr.get('head') or {}).get('repo') or {}).get('full_name'),
                  job_inputs=job_inputs, job_reuse=job_reuse, part_reuse=part_reuse)

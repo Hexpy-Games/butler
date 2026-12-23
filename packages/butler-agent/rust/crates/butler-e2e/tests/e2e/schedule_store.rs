@@ -6,6 +6,7 @@
     reason = "test assertions"
 )]
 
+use crate::idle_resources::writes::{quiet_after_settle, quiet_window};
 use std::time::{Duration, Instant};
 
 use butler_e2e::e2e::HarnessError;
@@ -146,16 +147,19 @@ async fn sched_06_idle_calendar_scheduler_rechecks_without_writes_in_60_seconds(
     }
     assert_eq!(scheduler_next_due_reads(&s).await?, 2);
     super::memory_fixture::settle(&s.sandbox.data).await?;
-    let mut writes =
-        super::idle_resources::writes::Watch::open_after_quiet(&s.sandbox.data).await?;
-    tokio::time::sleep(Duration::from_secs(60)).await;
+    let window = quiet_window(Duration::from_secs(2), Duration::from_secs(60));
+    let (mut writes, ()) =
+        quiet_after_settle(&s.sandbox.data, Some(&s.gw), &[], async || Ok(()), window).await?;
     assert_eq!(
         scheduler_next_due_reads(&s).await?,
         2,
         "scheduler must retain its due lookup until a change"
     );
     writes.assert_unchanged();
-    eprintln!("SCHED-06 idle window_s=60 next_due_reads=0 data_writes=0");
+    eprintln!(
+        "SCHED-06 idle window_s={} next_due_reads=0 data_writes=0",
+        window.as_secs()
+    );
     let after = s.gw.get("/automations").await?.data()["automations"].clone();
     assert_eq!(
         after, before,

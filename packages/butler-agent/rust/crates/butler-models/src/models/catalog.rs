@@ -31,8 +31,6 @@ pub use local::{
     LOCAL_RESPONSE_TIMEOUT_MS, LocalImageDiscovery, LocalModelConfig, LocalModelPlatform,
     LocalModelSource, local_response_timeout_ms, normalize_local_model_config,
 };
-#[cfg(any(test, feature = "test-support"))]
-pub(crate) use lookup::model_identity_key;
 pub use lookup::{default_hosted_provider_api_base_url, parse_model_ref};
 pub use presets::{ApiKeyBilling, ModelPreset, ProviderPresets, upgrade_routine_preset};
 pub use pricing::{ModelPricing, NextPrices, PromptPriceTier, RequestTokens, TokenPrices};
@@ -486,6 +484,3 @@ fn character_tokens(text: &str, divisor: f64) -> f64 {
     }
     (wide as f64 + other as f64 / divisor).ceil()
 }
-
-#[cfg(test)]
-mod tests;

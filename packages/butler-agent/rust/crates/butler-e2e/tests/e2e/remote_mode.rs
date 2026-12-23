@@ -105,7 +105,7 @@ async fn remote_mode_serves_only_through_its_socket_and_exits_when_idle() -> Res
         .arg("--json")
         .env("HOME", &sandbox.home)
         .env("BUTLER_DATA", &data.0.data)
-        .env("BUTLER_REMOTE_IDLE_SECONDS", "30");
+        .env("BUTLER_REMOTE_IDLE_SECONDS", "10");
     let mut words = vec!["env -i".to_owned()];
     words.extend(command.get_envs().filter_map(|(key, value)| {
         value.map(|value| {
@@ -217,7 +217,7 @@ async fn remote_service_answers_relay_requests_and_exits_when_idle() -> Result<(
         .args(["start", "--remote", "--data"])
         .arg(&data.0.data)
         .arg("--json")
-        .env("BUTLER_REMOTE_IDLE_SECONDS", "30")
+        .env("BUTLER_REMOTE_IDLE_SECONDS", "10")
         .output()?;
     if !breakaway {
         assert!(

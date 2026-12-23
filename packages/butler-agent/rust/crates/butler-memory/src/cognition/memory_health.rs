@@ -9,11 +9,6 @@ mod report;
 mod serving;
 mod sources;
 
-#[cfg(test)]
-mod format_pin;
-#[cfg(test)]
-mod tests;
-
 use crate::cognition::CognitionCode;
 use std::{
     path::PathBuf,

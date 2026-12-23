@@ -38,6 +38,9 @@ pub struct SubsessionCancelRequest {
     pub relation_id: Option<String>,
     pub safe_title: Option<String>,
     pub child_role: SessionRole,
+    /// The user stopped it (the App's stop, or removing its conversation); the
+    /// work ends there.
+    pub by_user: bool,
 }
 
 /// A parent's request to resume a subsession.
@@ -209,6 +212,12 @@ impl SubsessionService {
             })
             .await?;
         let turn_id = self.cancel_turn(&relation).await?;
+        if request.by_user {
+            self.repository
+                .mark_stopped_by_user(relation.relation_id.clone())
+                .await
+                .map_err(BtccError::from)?;
+        }
         let identity = json!({"relation_id":relation.relation_id,"source_message_id":request.source_message_id});
         let request_id = format!(
             "cancel-steward-{}",

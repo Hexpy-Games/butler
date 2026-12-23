@@ -55,7 +55,7 @@ zip.workspace = true
 # system time zone's IANA name.
 [target.'cfg(windows)'.dependencies]
 windows = { version = "=0.62.2", features = ["ApplicationModel", "ApplicationModel_Core", "Foundation_Collections", "Services_Store", "System", "Win32_Foundation", "Win32_Security", "Win32_System_Threading", "Win32_System_Console", "Win32_System_Environment", "Win32_System_WindowsProgramming"] }
-notify-windows-ledger = { path = "../../../../../third_party/notify-windows-ledger" }
+notify-windows-ledger = { path = "../../third_party/notify-windows-ledger" }
 mxc-sdk = { git = "https://github.com/microsoft/mxc", rev = "2366ee9b1e0bed3a0f950ec49a509f92285239cf", default-features = false }
 windows-dpapi = "=0.2.0"
 aes-gcm = { version = "0.10", features = ["zeroize"] }
@@ -75,11 +75,7 @@ e2e-fixtures = []
 # Fixture values for tests of other crates (e.g. archive entry modes).
 test-support = ["e2e-fixtures", "notify-windows-ledger/test-support"]
 
-[dev-dependencies]
-# Integration contracts use the fixture helpers through the library target.
-butler-platform = { path = ".", features = ["test-support"] }
-
-# The workspace lints, except unsafe_code is deny (not forbid) so package_host/launch.rs alone can allow it (AGENTS.md, 2026-12-15). Keep in step with [workspace.lints].
+# The workspace lints, except unsafe_code is deny (not forbid) so package_host/launch.rs alone can allow it (AGENTS.md, Unsafe code). Keep in step with [workspace.lints].
 [lints.rust]
 unsafe_code = "deny"
 unreachable_pub = "deny"

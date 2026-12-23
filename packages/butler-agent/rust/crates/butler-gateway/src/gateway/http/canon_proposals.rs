@@ -16,21 +16,25 @@ pub(super) async fn route(
                 "Method not allowed.",
             ));
         }
-        let action = if request.method() == Method::GET {
-            "get"
-        } else {
-            "resolve"
+        let action = match (request.method(), delegate.is_some()) {
+            (&Method::GET, true) => "outcome",
+            (&Method::GET, false) => "get",
+            _ => "resolve",
         };
-        let mut input = if action == "get" {
-            serde_json::json!({})
-        } else {
+        let mut input = if action == "resolve" {
             let bytes = read_body_with_limit(request.into_body(), MAX_REQUEST_BODY_SIZE).await?;
             serde_json::from_slice::<serde_json::Value>(&bytes)
                 .map_err(|_| HttpError::invalid_json())?
+        } else {
+            serde_json::json!({})
         };
         if let Some(delegate) = delegate {
-            input = serde_json::json!({"id":id,"outcome":input["outcome"],"by":"chat",
-                "delegate":{"name":delegate.name,"title":delegate.title}});
+            let identity = serde_json::json!({"name":delegate.name,"title":delegate.title});
+            input = if action == "outcome" {
+                serde_json::json!({"id":id,"delegate":identity})
+            } else {
+                serde_json::json!({"id":id,"outcome":input["outcome"],"by":"chat","delegate":identity})
+            };
         } else {
             input["id"] = serde_json::json!(id);
             input["by"] = serde_json::json!("card");

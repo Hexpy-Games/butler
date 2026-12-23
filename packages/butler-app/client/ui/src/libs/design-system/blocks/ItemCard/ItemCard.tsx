@@ -7,6 +7,7 @@ import { Typo } from "../../components/Typo";
 import type { DsPrivateStyleProps } from "../../lib/dsProps";
 import { dsClass } from "../../lib/internal";
 import { SiteIcon } from "../../lib/SiteIcon";
+import { textLang } from "../../lib/textLang";
 import { cn } from "../../lib/utils";
 import { ItemCardText } from "./ItemCardText";
 import styles from "./ItemCard.module.css";
@@ -131,7 +132,7 @@ export function ItemCard({
           {value ? <Value value={value} /> : null}
           {facts.length ? (
             <ul className={styles.facts}>
-              {facts.map((fact, index) => <li key={`${index}:${fact}`} className={styles.fact}>{fact}</li>)}
+              {facts.map((fact, index) => <li key={`${index}:${fact}`} className={styles.fact} lang={textLang(fact)}>{fact}</li>)}
             </ul>
           ) : null}
           {text ? <ItemCardText text={text} showMoreLabel={showMoreLabel} showLessLabel={showLessLabel} /> : null}

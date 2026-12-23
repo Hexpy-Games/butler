@@ -6,8 +6,6 @@ mod fixture;
 mod observers;
 mod record;
 mod storage;
-#[cfg(test)]
-mod tests;
 
 pub use error::{InboundQueueCode, InboundQueueError};
 pub use observers::InboundSettlementListener;
@@ -100,6 +98,14 @@ impl InboundQueue {
             // The lane orders this read after any in-flight state transition.
             let _guard = queue.lane.lock();
             storage::delivering_claim(&queue.root, &event_id, claim.as_deref())
+        })
+        .await
+    }
+
+    pub async fn withdraw_failed_async(&self, queue_id: String) -> QueueResult<bool> {
+        self.blocking(move |queue| {
+            let _guard = queue.lane.lock();
+            storage::withdraw_failed(&queue.root, &queue_id)
         })
         .await
     }
@@ -288,6 +294,20 @@ impl InboundQueue {
     pub fn recover_runtime_interruptions(&self) -> QueueResult<usize> {
         let _guard = self.lane.lock();
         storage::recover_runtime_interruptions(&self.root)
+    }
+
+    /// Removes settled records past their retention after startup recovery has
+    /// looked up the records it still needs. Takes the lane for one file at a
+    /// time so messages can proceed during cleanup.
+    pub fn prune_terminal(&self, stop: &tokio_util::sync::CancellationToken) -> QueueResult<()> {
+        for path in storage::terminal_files(&self.root)? {
+            if stop.is_cancelled() {
+                return Ok(());
+            }
+            let _guard = self.lane.lock();
+            storage::remove_expired(&self.root, &path);
+        }
+        Ok(())
     }
 
     pub fn recover_stale_processing_except(&self, active: &HashSet<String>) -> QueueResult<usize> {

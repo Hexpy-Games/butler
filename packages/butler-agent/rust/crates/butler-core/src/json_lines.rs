@@ -59,21 +59,3 @@ pub fn visit_json_lines(path: &Path, mut visit: impl FnMut(&Value)) -> JsonLineV
     }
     outcome
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn skips_oversize_line_and_continues_with_bounded_buffer() {
-        let path = std::env::temp_dir().join(format!("butler-json-lines-{}", uuid::Uuid::new_v4()));
-        let mut bytes = vec![b'x'; MAX_JSON_LINE_BYTES + 1];
-        bytes.extend_from_slice(b"\n{\"kept\":true}\n");
-        std::fs::write(&path, bytes).unwrap();
-        let mut kept = false;
-        let outcome = visit_json_lines(&path, |value| kept = value["kept"] == true);
-        assert_eq!(outcome.oversize_lines, 1);
-        assert!(kept);
-        let _ = std::fs::remove_file(path);
-    }
-}

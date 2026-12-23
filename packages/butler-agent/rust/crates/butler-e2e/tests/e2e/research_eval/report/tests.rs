@@ -1,5 +1,4 @@
 use super::*;
-// test-category: pure-logic
 #[test]
 fn arbitrary_sets_keep_blind_reports_numeric() -> Result<(), HarnessError> {
     butler_e2e::gate!();
@@ -27,7 +26,6 @@ fn arbitrary_sets_keep_blind_reports_numeric() -> Result<(), HarnessError> {
     Ok(())
 }
 
-// test-category: pure-logic
 #[tokio::test]
 async fn incomplete_checkpoint_survives_and_blind_details_are_removed() -> Result<(), HarnessError>
 {

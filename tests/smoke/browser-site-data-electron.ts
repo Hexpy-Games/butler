@@ -1,4 +1,3 @@
-// test-category: security
 /** Settings › Browser › "Cookies and cache" in the real App with offline fixtures; stub only, no model calls.
  * The user signs in on a local site, a conversation tab keeps its own cookie, and a saved sign-in sits in a
  * throwaway keychain (never the user's). Clearing after the confirm (which names what goes and what stays)

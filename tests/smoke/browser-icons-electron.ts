@@ -1,4 +1,3 @@
-// test-category: race
 /** Real App: point clicks reach icon controls however they are drawn (image
  * replacement with hidden text, transparent text over an icon, svg <use>, a
  * pseudo-element, nested spans, under a pointer-events:none layer), and a point

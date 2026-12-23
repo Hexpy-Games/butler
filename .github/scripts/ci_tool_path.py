@@ -1,12 +1,13 @@
 #!/usr/bin/env python3
 """Select the stub E2E set for PRs that change the tool-call path."""
 from pathlib import Path
+import re
 import sys
+import tomllib
 
 RUST = 'packages/butler-agent/rust'
 # Module trees (`<module>.rs` plus `<module>/**`) that define, enforce, dispatch
-# and parse model tool calls. test-ci-tool-path.py derives the boundary from the
-# code and fails when a tool-call module or catalog consumer lies outside them.
+# and parse model tool calls.
 ROOTS = (
     'butler-core::tool_catalog',                 # catalog loading and $ref expansion
     'butler-core::tool_protocol',                # tool names and call stream protocol
@@ -45,6 +46,26 @@ def runs(event, paths):
 
 def filterset():
     return 'package(=butler-e2e) and binary(/^e2e_/) and test(/^(' + '|'.join(E2E) + ')::/)'
+
+
+def binaries():
+    crate = Path(__file__).resolve().parents[2] / RUST / 'crates' / 'butler-e2e'
+    manifest = tomllib.loads((crate / 'Cargo.toml').read_text(encoding='utf-8'))
+    names = []
+    declared = set()
+    for target in manifest.get('test', []):
+        name = target['name']
+        if not name.startswith('e2e_'):
+            continue
+        source = (crate / target['path']).read_text(encoding='utf-8')
+        modules = set(re.findall(r'\bmod\s+(\w+)', source))
+        declared.update(modules)
+        if modules.intersection(E2E):
+            names.append(name)
+    for m in E2E:
+        if m not in declared:
+            raise SystemExit(f'ci_tool_path: no e2e_* test target declares module {m}')
+    return sorted(names)
 
 
 if __name__ == '__main__':

@@ -1,4 +1,5 @@
 use super::*;
+use crate::idle_resources::writes::{quiet_after_settle, quiet_window};
 use butler_platform::process_control::usage;
 use std::time::Duration;
 
@@ -104,14 +105,20 @@ async fn assert_once(s: &Scenario) -> Result<serde_json::Value, HarnessError> {
     Ok(record)
 }
 async fn idle(s: &Scenario, kind: &str) -> Result<(), HarnessError> {
-    let mut watch = super::super::idle_resources::writes::Watch::open_after_quiet_with_paths(
+    let pid = s.agent.pid().unwrap();
+    let sample = async || {
+        let before = usage::sample(pid)?.unwrap();
+        Ok::<_, HarnessError>(before)
+    };
+    let window = quiet_window(Duration::from_secs(2), Duration::from_secs(60));
+    let (mut watch, before) = quiet_after_settle(
         &s.sandbox.data,
+        Some(&s.gw),
         &[&s.sandbox.logs],
+        sample,
+        window,
     )
     .await?;
-    let pid = s.agent.pid().unwrap();
-    let before = usage::sample(pid)?.unwrap();
-    tokio::time::sleep(Duration::from_secs(60)).await;
     let after = usage::sample(pid)?.unwrap();
     let writes = after.write_bytes - before.write_bytes;
     let cpu = after
@@ -119,7 +126,8 @@ async fn idle(s: &Scenario, kind: &str) -> Result<(), HarnessError> {
         .zip(before.cpu_time())
         .map(|(a, b)| a.checked_sub(b).expect("CPU time must be monotonic"));
     eprintln!(
-        "TRANSFER-HOLD kind={kind} idle_seconds=60 disk_write_bytes={writes} process_write_chars_delta={:?} cpu_ms={:?}",
+        "TRANSFER-HOLD kind={kind} idle_seconds={} disk_write_bytes={writes} process_write_chars_delta={:?} cpu_ms={:?}",
+        window.as_secs(),
         after
             .write_chars
             .zip(before.write_chars)

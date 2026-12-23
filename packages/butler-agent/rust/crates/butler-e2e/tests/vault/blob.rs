@@ -1,7 +1,6 @@
 use super::{Fixture, Folder, Outcome, contains, password};
 use butler_vault::vault::{ProductVault, VaultError, shared};
 
-// test-category: security
 #[test]
 fn blob_round_trips() -> Outcome {
     butler_e2e::gate!();
@@ -15,7 +14,6 @@ fn blob_round_trips() -> Outcome {
     Ok(())
 }
 
-// test-category: security
 #[test]
 fn sealed_blob_has_an_age_header_and_hides_plaintext() -> Outcome {
     butler_e2e::gate!();
@@ -29,7 +27,6 @@ fn sealed_blob_has_an_age_header_and_hides_plaintext() -> Outcome {
     Ok(())
 }
 
-// test-category: security
 #[test]
 fn another_device_key_cannot_open_the_blob() -> Outcome {
     butler_e2e::gate!();
@@ -44,7 +41,6 @@ fn another_device_key_cannot_open_the_blob() -> Outcome {
     Ok(())
 }
 
-// test-category: security
 #[test]
 fn blob_operations_distinguish_absent_and_locked_vaults() -> Outcome {
     butler_e2e::gate!();

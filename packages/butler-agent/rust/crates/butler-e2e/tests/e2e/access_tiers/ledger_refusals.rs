@@ -1,4 +1,3 @@
-// test-category: security
 //! The lexical ledger guard names the ledger tool for commands run without a sandbox.
 use super::unsandboxed_scope::{Form, SECRET, command_body, setup, submit};
 use super::{approve, delivered, outputs};

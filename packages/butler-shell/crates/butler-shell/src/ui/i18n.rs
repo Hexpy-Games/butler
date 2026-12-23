@@ -1,8 +1,6 @@
 //! UI copy in Korean and English. Strings that exist in packages/butler-i18n (TypeScript, so
 //! not readable at build time) use the same key, named on each field with its catalog path
 //! and the same text; `shell.*` fields are new to this app. Product terms follow AGENTS.md.
-use crate::ui::source::Risk;
-
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Locale {
     Ko,
@@ -76,8 +74,6 @@ pub(crate) struct Strings {
     /// guided.workerStatus.executing, guided.workerStatus.complete
     pub(crate) working: &'static str,
     pub(crate) complete: &'static str,
-    /// interfaceTemplates.approvalRequest.risk.{low, medium, high}
-    risk: [&'static str; 3],
     /// shell.notRunning: the agent is not attached.
     pub(crate) update_required: &'static str,
     pub(crate) not_running: &'static str,
@@ -122,7 +118,6 @@ static KO: Strings = Strings {
     cancel: "취소",
     working: "작업 중",
     complete: "완료",
-    risk: ["위험 낮음", "위험 보통", "위험 높음"],
     update_required: "버틀러 업데이트 필요",
     not_running: "버틀러가 실행 중이 아닙니다",
     not_yet: "준비 중",
@@ -162,7 +157,6 @@ static EN: Strings = Strings {
     cancel: "Cancel",
     working: "Working",
     complete: "Complete",
-    risk: ["Low risk", "Medium risk", "High risk"],
     update_required: "Update Butler",
     not_running: "Butler isn't running",
     not_yet: "Coming soon",
@@ -194,14 +188,6 @@ impl Strings {
             Locale::En => pair.1,
         }
         .into()
-    }
-
-    pub(crate) fn risk(&self, risk: Risk) -> &'static str {
-        match risk {
-            Risk::Low => self.risk[0],
-            Risk::Medium => self.risk[1],
-            Risk::High => self.risk[2],
-        }
     }
 
     /// interfaceTemplates.activityHistory

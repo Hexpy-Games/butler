@@ -2,6 +2,8 @@
 //! response mode and API name, and the auth headers of its request.
 
 use butler_log::http::RequestBuilder;
+use reqwest::header::HeaderValue;
+use serde_json::Value;
 
 use super::super::{HostedApiShape, transport};
 use super::contracts::{ProviderAuth, ProviderAuthMode};
@@ -74,6 +76,22 @@ pub(in crate::models::provider) fn authorize(
         ProviderAuth::ChatGptPlan { authorization, .. } => request
             .header("authorization", authorization.as_str())
             .header("accept", "text/event-stream"),
+    }
+}
+
+/// Send the existing cache key as the ChatGPT plan session identity.
+pub(in crate::models::provider) fn cache_affinity(
+    request: RequestBuilder,
+    auth: &ProviderAuth,
+    body: &Value,
+) -> RequestBuilder {
+    if matches!(auth, ProviderAuth::ChatGptPlan { .. })
+        && let Some(key) = body.get("prompt_cache_key").and_then(Value::as_str)
+        && let Ok(value) = HeaderValue::from_str(key)
+    {
+        request.header("session-id", value)
+    } else {
+        request
     }
 }
 

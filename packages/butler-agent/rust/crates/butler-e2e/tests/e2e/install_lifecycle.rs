@@ -319,7 +319,7 @@ async fn ins_02_install_update_rollback_uninstall() -> Result<(), HarnessError> 
         "data was removed"
     );
 
-    // --purge-data removes the data folder after an install.
+    // --purge-data requires terminal confirmation after an install.
     ok(&world.dev(&[
         "install",
         "--from",
@@ -327,12 +327,11 @@ async fn ins_02_install_update_rollback_uninstall() -> Result<(), HarnessError> 
         "--no-restart",
         "--json",
     ])?)?;
-    let purged = ok(&world.butler(&["uninstall", "--purge-data", "--yes", "--json"])?)?;
-    assert_eq!(purged["data"]["data"]["purged"], true, "{purged}");
-    assert!(
-        !world.sandbox.data.exists(),
-        "the data folder survived --purge-data"
+    assert_eq!(
+        failed(&world.butler(&["uninstall", "--purge-data", "--yes", "--json"])?)?,
+        "confirmation_required"
     );
+    assert!(world.sandbox.data.exists());
     world.sandbox.mark_success();
     Ok(())
 }

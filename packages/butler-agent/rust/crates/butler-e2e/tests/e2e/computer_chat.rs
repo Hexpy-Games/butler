@@ -91,7 +91,7 @@ pub(super) fn ssh_fixture(setup: &Setup) -> Result<(TestSshd, String), HarnessEr
 }
 
 pub(super) async fn start(
-    setup: Setup,
+    mut setup: Setup,
     calls: Vec<Value>,
 ) -> Result<(FakeServer, Scenario, AdminClient), HarnessError> {
     let script = calls
@@ -108,7 +108,7 @@ pub(super) async fn start(
         ..Default::default()
     })
     .await?;
-    let closed = format!("http://127.0.0.1:{}", butler_e2e::e2e::agent::free_port()?);
+    let closed = format!("http://127.0.0.1:{}", setup.reserve_port()?);
     let setup = setup
         .fixture(Fixture::Empty)
         .env("BUTLER_OLLAMA_BASE_URL", server.base_url.clone())

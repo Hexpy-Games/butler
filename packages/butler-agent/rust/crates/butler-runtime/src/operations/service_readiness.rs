@@ -28,7 +28,7 @@ impl ServiceReadiness {
         let record = json!({
             "schema": SCHEMA, "pid": pid, "readyAt": now_iso, "rawTextIncluded": false,
         });
-        secure_fs::replace_private(
+        secure_fs::replace_private_reconstructible(
             &path,
             |file| {
                 serde_json::to_writer_pretty(&mut *file, &record)?;
@@ -88,7 +88,7 @@ impl ServiceReadiness {
 
     pub fn startup_grace(data_root: &Path, now_ms: i64) -> io::Result<()> {
         secure_fs::create_private_dir_all(&data_root.join("state"))?;
-        secure_fs::replace_private(
+        secure_fs::replace_private_reconstructible(
             &data_root.join("state/startup-grace-until"),
             |file| writeln!(file, "{}", now_ms as f64 / 1000.0 + 45.0),
             std::convert::identity,

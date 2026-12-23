@@ -1,6 +1,9 @@
 //! Real delegation proves existing and future children share only their run's revision.
 use super::*;
-use std::time::{Duration, Instant};
+use std::{
+    fs,
+    time::{Duration, Instant, SystemTime},
+};
 
 fn plan() -> Value {
     call(
@@ -101,6 +104,49 @@ fn result_script(s: &Scenario, script: &Script, cards: &[Value]) -> Result<(), H
     Ok(())
 }
 
+async fn restart_with_aged_records(s: &mut Scenario) -> Result<(), HarnessError> {
+    let root = s.sandbox.data.join("runtime/inbound-events");
+    let processed = root.join("processed");
+    let times =
+        fs::FileTimes::new().set_modified(SystemTime::now() - Duration::from_hours(24 * 31));
+    for entry in fs::read_dir(&processed)? {
+        let entry = entry?;
+        if entry.file_type()?.is_file() {
+            fs::File::options()
+                .write(true)
+                .open(entry.path())?
+                .set_times(times)?;
+        }
+    }
+    s.restart().await?;
+
+    let deadline = Instant::now() + Duration::from_secs(10);
+    loop {
+        let mut app_client = false;
+        let mut worker_delegation = false;
+        for entry in fs::read_dir(&processed)? {
+            let name = entry?.file_name();
+            let name = name.to_string_lossy();
+            app_client |= name.starts_with("idempotent-app_client-");
+            worker_delegation |= name.starts_with("idempotent-worker_delegation-");
+        }
+        if !app_client {
+            assert!(worker_delegation, "processed Worker delegation missing");
+            break;
+        }
+        assert!(
+            Instant::now() < deadline,
+            "expired App client record remains"
+        );
+        tokio::time::sleep(Duration::from_millis(25)).await;
+    }
+    for entry in fs::read_dir(root.join("pending"))? {
+        let entry = entry?;
+        assert!(!entry.file_name().to_string_lossy().ends_with(".json"));
+    }
+    Ok(())
+}
+
 #[tokio::test]
 async fn existing_and_future_workers_and_parent_use_the_answered_revision()
 -> Result<(), HarnessError> {
@@ -121,7 +167,7 @@ async fn existing_and_future_workers_and_parent_use_the_answered_revision()
     );
     result_script(&s, &script, &cards)?;
     controls(&s, "full_access").await?;
-    s.restart().await?;
+    restart_with_aged_records(&mut s).await?;
     for card in &cards {
         answer(&s, card["request_ref"].as_str().unwrap(), "allow").await?;
     }

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3.12
-"""Aggregate owner-run delegation evaluations (stdlib only, never a judge)."""
+"""Aggregate hand-run delegation evaluations (stdlib only, never a judge)."""
 import argparse
 from collections import Counter, defaultdict
 import json
@@ -132,7 +132,7 @@ def report(rows, catalog, out):
     groups = aggregate(rows)
     out.mkdir(parents=True, exist_ok=True)
     (out/'results.json').write_text(json.dumps(dict(groups=groups, cases=rows), ensure_ascii=False, indent=2)+'\n')
-    lines = ['# Delegation evaluation', '', 'Offline fake upstream.' if any(r['offline'] for r in rows) else 'Owner-run live results; no cassettes recorded.', '']
+    lines = ['# Delegation evaluation', '', 'Offline fake upstream.' if any(r['offline'] for r in rows) else 'Hand-run live results; no cassettes recorded.', '']
     for group in groups:
         lines += [f"## {group['model']} / {group['variant']} / {group['mode']}", '',
                   '```json', json.dumps(group, ensure_ascii=False, indent=2), '```', '']

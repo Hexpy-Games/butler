@@ -37,6 +37,10 @@ pub(super) fn read_record_at(
     Ok(Some(record))
 }
 
+pub(super) fn is_unparseable(error: &crate::host::HostError) -> bool {
+    std::error::Error::source(error).is_some_and(<dyn std::error::Error>::is::<serde_json::Error>)
+}
+
 pub(super) fn write_record(
     path: &Path,
     record: &InstanceRecord,
@@ -71,28 +75,16 @@ pub(super) fn write_record(
             crate::host::HostError::new("native_service_instance_state_unavailable")
                 .with_source(source)
         })?;
-        super::super::shutdown_trace::measure_sync("instance_file_fsync", || file.sync_all())
-            .map_err(|source| {
-                crate::host::HostError::new("native_service_instance_state_unavailable")
-                    .with_source(source)
-            })?;
         super::record_fault::hold_write(record);
         super::record_fault::hold_rename();
         // Forced cleanup can fence publication while this staged writer waits.
-        // It must release the record lock without renaming or syncing a record
-        // that the deadline thread is about to remove.
+        // It must release the record lock without renaming a record that the
+        // deadline thread is about to remove.
         if DEADLINE_RELEASE.load(Ordering::Acquire) {
             return Err("native_service_record_released".into());
         }
         super::super::shutdown_trace::measure_sync("instance_file_rename", || {
             secure_fs::rename(&temporary, path)
-        })
-        .map_err(|source| {
-            crate::host::HostError::new("native_service_instance_state_unavailable")
-                .with_source(source)
-        })?;
-        super::super::shutdown_trace::measure_sync("instance_directory_fsync", || {
-            secure_fs::sync_directory(parent).unwrap_or(Ok(()))
         })
         .map_err(|source| {
             crate::host::HostError::new("native_service_instance_state_unavailable")
@@ -177,14 +169,4 @@ pub(super) fn cancel_staged_write(path: &Path, nonce: &str) -> io::Result<()> {
     super::super::shutdown_trace::event("instance_release:staged_write_cancelled");
     super::record_fault::cancel_rename();
     Ok(())
-}
-
-/// Retrying native reads must never sleep on a Tokio worker.
-pub(crate) async fn read_record_async(
-    data_root: &Path,
-) -> Result<Option<InstanceRecord>, crate::host::HostError> {
-    let data_root = data_root.to_path_buf();
-    tokio::task::spawn_blocking(move || super::read_record(&data_root))
-        .await
-        .map_err(crate::host::HostError::from_error)?
 }

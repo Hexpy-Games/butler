@@ -5,8 +5,6 @@ mod config;
 mod config_commands;
 mod folder;
 mod path;
-#[cfg(test)]
-mod tests;
 
 use crate::host::cli::error::CliError;
 use std::{ffi::OsString, path::PathBuf, process::ExitCode};

@@ -1,9 +1,8 @@
 import { ipcMain } from "electron";
 
-/** "로그인 저장" after the user signs in in a signed-in tab they hold (their own tab,
- * or a conversation tab they took over); not offered when the site already has this exact sign-in saved.
- * The page's own form values reach main only from signed-in tabs, are kept
- * in memory for at most two minutes, and leave main only to the keychain store.
+/** "로그인 저장" after the user signs in in a signed-in tab or a conversation tab they hold.
+ * The offer appears only if the exact sign-in is unsaved. The page's form values
+ * stay in main's memory for at most two minutes and go to the host's sign-in routes.
  * A username step is remembered per tab and origin for five minutes, in memory only. */
 const OFFER_MS = 120_000;
 const USERNAME_MS = 300_000;
@@ -12,7 +11,7 @@ export function installSignInOffers(browser) {
   ipcMain.on("butler-browser:signin-username", (event, input) => {
     const tab = [...browser.tabs.values()].find(item => item.view?.webContents === event.sender);
     const frame = event.senderFrame;
-    if (!tab || !frame || tab.profile !== "signed_in" || tab.holder !== "user") return;
+    if (!tab || !frame || (tab.profile !== "signed_in" && !tab.agent) || tab.holder !== "user") return;
     let origin;
     try { origin = new URL(tab.view.webContents.getURL()).origin; } catch { return; }
     const username = typeof input?.username === "string" ? input.username.trim().slice(0, 256) : "";
@@ -22,7 +21,7 @@ export function installSignInOffers(browser) {
   ipcMain.on("butler-browser:signin-candidate", (event, input) => {
     const tab = [...browser.tabs.values()].find(item => item.view?.webContents === event.sender);
     const frame = event.senderFrame;
-    if (!tab || !frame || tab.profile !== "signed_in" || tab.holder !== "user") return;
+    if (!tab || !frame || (tab.profile !== "signed_in" && !tab.agent) || tab.holder !== "user") return;
     let origin;
     try { origin = new URL(tab.view.webContents.getURL()).origin; } catch { return; }
     const frameOrigin = frame.parent ? frame.origin : undefined;
@@ -50,7 +49,10 @@ export function offerTyped(browser, tab, origin, username, password) {
 // The Agent checks store availability and whether this exact sign-in is already saved.
 function offerSignIn(browser, tab, origin, frameOrigin, username, password) {
   const check = (async () => {
-    if (!await browser.signInOfferWanted?.({ origin, frame_origin: frameOrigin, username, password }).catch(() => false) || tab.closing || browser.tabs.get(tab.id) !== tab) return;
+    const { offer, site } = (await browser.signInOfferWanted?.({ origin, frame_origin: frameOrigin, username, password }).catch(() => ({}))) ?? {};
+    if (tab.closing || browser.tabs.get(tab.id) !== tab) return;
+    if (tab.profile === "signed_out" && typeof site === "string") (tab.signinSites ??= new Set()).add(site);
+    if (offer !== true) return;
     clearOffer(tab);
     tab.saveOffer = { origin, username, password, timer: setTimeout(() => { clearOffer(tab); browser.publish(); }, OFFER_MS) };
     browser.publish();

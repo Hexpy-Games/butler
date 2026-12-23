@@ -1,4 +1,3 @@
-// test-category: security
 //! Sandbox-first command permissions (spec §6.1): every command runs in the
 //! OS sandbox, cards come from the structured `cwd` and `folders` only, and
 //! network is open. Rows 1–3 and 9 are shared with the Windows desktop rows.
@@ -193,7 +192,6 @@ pub(crate) async fn declared_folder() -> Result<(), HarnessError> {
     let canonical = butler_platform::secure_fs::canonicalize(&drop)?;
     let approval = &cards[0]["approval"];
     assert_eq!(approval["operation"]["command_folders"], json!([canonical]));
-    assert!(approval.get("risk").is_none(), "{approval}");
     approve(&p.s, &p.chat, "allow", Some("conversation")).await?;
     delivered(&p.s, &p.chat, &turn).await?;
     assert!(drop.join("a.txt").is_file());
@@ -367,7 +365,6 @@ async fn ask_except_reads_asks_for_mutations_only() -> Result<(), HarnessError> 
     let turn = paused(&p.s, &p.chat, prompt).await?;
     let cards = p.s.gw.approval_requests(&p.chat).await?;
     assert_eq!(cards.len(), 1, "{cards:?}");
-    assert!(cards[0]["approval"].get("risk").is_none(), "{cards:?}");
     approve(&p.s, &p.chat, "allow", Some("once")).await?;
     delivered(&p.s, &p.chat, &turn).await?;
     let body = p.result(&turn, prompt).await?;

@@ -15,6 +15,7 @@ import { applySignedInPolicy, revokeSignedInSite, signedInPlace } from "./signed
 import { fillSignIn } from "./signin-fill.mjs";
 import { fillInputs, inputFields } from "./input-fill.mjs";
 import { clearOffer, saveOffer } from "./signin-offer.mjs";
+import { promotable, promoteSignedIn } from "./signin-promote.mjs";
 import { fillPay, inspectPay } from "./pay-fill.mjs";
 import { makeAgentRoom } from "./capacity.mjs";
 import { devtoolsRead, onLocalPage, watchDevtools } from "./devtools.mjs";
@@ -31,7 +32,8 @@ const MIN_PAGE_WIDTH = 1024;
 const MAX_PAGE_WIDTH = 1600;
 
 export function controlTab(browser, tab, holder, sticky = false) {
-  if (!tab || tab.owner === "mine") return;
+  if (!tab || tab.owner === "mine" || tab.promoting) return;
+  if (promotable(tab, holder)) { void promoteSignedIn(browser, tab).finally(() => controlTab(browser, tab, holder, sticky)); return; }
   // A pop-up the user took somewhere Butler may not go closes instead of returning.
   if (holder === "agent" && tab.opener && tab.holder === "user" && tab.url && !agentPopupAllowed(tab.policy ?? {}, tab.popupParentUrl, tab.url)) { browser.close(tab.id); return; }
   if (holder === "user") { if (tab.holder === "agent") pauseHold(browser, tab); releaseHold(browser, tab); hearTab(tab); } else tab.pausedTurns = null;
@@ -57,8 +59,23 @@ export function wireAgentTab(browser, tab) {
   contents.on("dom-ready", () => emulation(tab));
   contents.setBackgroundThrottling(false);
 
-  contents.on("did-frame-navigate", () => { tab.epoch++; tab.observation = null; browser.publish(); });
-  contents.on("did-navigate-in-page", () => { tab.epoch++; tab.observation = null; browser.publish(); });
+  const invalidateObservation = () => { tab.epoch++; tab.observation = null; browser.publish(); };
+  contents.on("did-frame-navigate", (_event, _url, _code, _status, isMainFrame, processId, routingId) => {
+    if (isMainFrame) { invalidateObservation(); return; }
+    const bindings = tab.observation?.bindings;
+    if (bindings) for (const [ref, frame] of bindings) {
+      for (let ancestor = frame; ancestor; ancestor = ancestor.parent) {
+        const { webFrame } = ancestor;
+        // A destroyed frame's document is gone; reading its ids would throw.
+        if (webFrame?.isDestroyed() || webFrame?.processId === processId && webFrame.routingId === routingId) {
+          bindings.delete(ref);
+          break;
+        }
+      }
+    }
+    browser.publish();
+  });
+  contents.on("did-navigate-in-page", (_event, _url, isMainFrame) => { if (isMainFrame) invalidateObservation(); });
   // A new top-level page holds no field Butler filled from a saved item.
   contents.on("did-navigate", () => { tab.vaultFilled = false; tab.userTyped = false; emulation(tab); });
   const takeover = input => {
@@ -116,7 +133,7 @@ export function pageBounds(tab, box, hold = false) {
     if (!tab.agent) return box;
     const width = Math.min(MAX_PAGE_WIDTH, Math.max(MIN_PAGE_WIDTH, box.width));
     const fit = { width, height: Math.max(1, Math.round(box.height * width / box.width)) };
-    // A call in flight keeps the page size its observation saw; only the scale follows the box.
+    // A held page keeps its size (see sizeHeld); only the scale follows the box.
     const viewport = hold && tab.bounds?.viewport || fit;
     return { ...box, viewport, scale: box.width / viewport.width };
   }
@@ -142,8 +159,8 @@ export function setPhoneViewport(browser, tab, viewport) {
   browser.sync(tab);
   browser.publish();
 }
-/** A call in flight on the tab: its page size must not change under it. */
-export function callRunning(browser, tab) { return Boolean(tab.busy) || activeCalls(browser, tab); }
+/** A call in flight on the tab, or an open page dialog that stops the page: the page size must not change under it. */
+export function sizeHeld(browser, tab) { return Boolean(tab.busy || tab.dialog) || activeCalls(browser, tab); }
 /** A new page size reflows the page: earlier observations no longer match it, and the model hears the new size (latest only). */
 export function viewportChanged(browser, tab, before) {
   const after = tab.bounds?.viewport;
@@ -159,8 +176,8 @@ export function backgroundTab(browser, tab) {
   if (!browser.agentWindow || browser.agentWindow.isDestroyed()) {
     browser.agentWindow = new BrowserWindow({ show: false, width: HIDDEN_PAGE.width, height: HIDDEN_PAGE.height, webPreferences: { sandbox: true, nodeIntegration: false, contextIsolation: true } });
   }
-  // A page covered for a moment keeps the pane's size; a page no pane shows returns to the hidden size once calls finish.
-  const before = tab.bounds?.viewport, hold = callRunning(browser, tab);
+  // A page covered for a moment keeps the pane's size; a page no pane shows returns to the hidden size once nothing holds the size.
+  const before = tab.bounds?.viewport, hold = sizeHeld(browser, tab);
   const box = (!tab.agent || browser.inPane(tab)) && tab.slot || { x: 0, y: 0, ...HIDDEN_PAGE, scale: 1, visible: false };
   tab.bounds = pageBounds(tab, box, hold);
   tab.viewportHeld = hold;

@@ -33,8 +33,6 @@ pub fn replace_private_reconstructible<E>(
     write: impl FnOnce(&mut File) -> Result<(), E>,
     io_error: impl Fn(io::Error) -> E,
 ) -> Result<(), E> {
-    #[cfg(feature = "test-support")]
-    super::hold_point("reconstructible_file_publish", || false).map_err(&io_error)?;
     replace(path, write, io_error, false)
 }
 

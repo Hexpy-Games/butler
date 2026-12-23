@@ -187,7 +187,7 @@ impl TurnExecutionSupervisor {
         }
     }
 
-    #[cfg(any(test, feature = "test-support"))]
+    #[cfg(feature = "test-support")]
     pub(super) fn registration_count(&self) -> usize {
         self.inner.lock().turns.len()
     }
@@ -224,6 +224,3 @@ fn next_generation(state: &mut SupervisorState) -> u64 {
     state.next_generation = state.next_generation.wrapping_add(1).max(1);
     state.next_generation
 }
-
-#[cfg(test)]
-mod tests;

@@ -444,6 +444,3 @@ fn distance(batch: &arrow_array::RecordBatch, column: usize, row: usize) -> Cogn
     }
     Err(error(CognitionCode::VectorUnavailable))
 }
-
-#[cfg(test)]
-pub(super) mod tests;

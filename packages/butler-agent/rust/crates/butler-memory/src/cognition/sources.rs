@@ -39,6 +39,3 @@ pub(in crate::cognition) use typed_plan::{TypedPlan, TypedSpan, prepare as prepa
 pub use types::{
     CognitionSourcePlan, CognitionSourceRow, ConversationSourceNotice, PreparedConversationSource,
 };
-
-#[cfg(test)]
-pub(super) mod tests;

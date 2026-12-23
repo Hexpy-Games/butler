@@ -1,4 +1,3 @@
-// test-category: format-pin
 import { smokeCapture } from "./smoke-capture.ts";
 import { strict as assert } from "node:assert";
 import { appendFileSync } from "node:fs";

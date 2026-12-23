@@ -88,6 +88,7 @@ impl SubsessionService {
             model: &packet.model_ref,
             reasoning: &packet.reasoning_effort,
             text: render_input(&packet, profile_prompt.as_deref()),
+            attachments: packet.attachments.clone(),
             now: &now,
             schedule_run: packet.schedule_run.clone(),
         });

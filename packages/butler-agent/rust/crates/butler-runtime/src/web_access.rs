@@ -13,10 +13,8 @@ mod search;
 mod service;
 mod spool;
 
-#[cfg(any(test, feature = "test-support"))]
+#[cfg(feature = "test-support")]
 pub mod testing;
-#[cfg(test)]
-mod tests;
 
 pub(crate) use error::WebAccessCode;
 pub use service::{LivePage, SearchResultRef, WebAccess, WebSession};

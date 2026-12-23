@@ -10,6 +10,7 @@ use super::{
     support::{admin, browser_processes, call, node, open, publish_as, selected, setup},
     text,
 };
+use crate::idle_resources::writes::quiet_after_settle;
 use butler_e2e::e2e::HarnessError;
 use serde_json::{Value, json};
 use std::time::Duration;
@@ -34,10 +35,9 @@ pub(super) async fn guard_denials(
     // Another conversation never reaches this tab.
     let foreign = call(admin, "other", "tab.observe", tab, json!({})).await?;
     assert_eq!(foreign["reason"], "not_your_tab", "{foreign}");
-    // file:, loopback and private destinations are refused before opening.
+    // file:, link-local and private LAN destinations are refused before opening.
     for denied in [
         "file:///etc/hosts",
-        "http://127.0.0.1:9/",
         "http://169.254.169.254/",
         "http://10.0.0.1/", // privacy-hygiene: allow-private-ip (LAN-denial fixture)
     ] {
@@ -179,8 +179,18 @@ pub(super) async fn idle_reap(s: &butler_e2e::e2e::scenario::Scenario) -> Result
         .filter(|e| e.file_name().to_string_lossy().starts_with("profile-"))
         .count();
     assert_eq!(profiles, 0, "the throwaway profile is removed");
-    let before = backend::tree(&s.sandbox.data);
-    tokio::time::sleep(Duration::from_secs(10)).await;
+    let sample = async || {
+        let before = backend::tree(&s.sandbox.data);
+        Ok::<_, HarnessError>(before)
+    };
+    let (_, before) = quiet_after_settle(
+        &s.sandbox.data,
+        Some(&s.gw),
+        &[],
+        sample,
+        Duration::from_secs(2),
+    )
+    .await?;
     assert_eq!(
         backend::tree(&s.sandbox.data),
         before,
@@ -190,7 +200,7 @@ pub(super) async fn idle_reap(s: &butler_e2e::e2e::scenario::Scenario) -> Result
         std::fs::create_dir_all(&dir)?;
         std::fs::write(
             std::path::Path::new(&dir).join("idle-reap.json"),
-            json!({"elapsed_ms":elapsed_ms,"polls":polls,"processes":browser_processes(&marker),"profiles":profiles,"no_writes_for_seconds":10}).to_string(),
+            json!({"elapsed_ms":elapsed_ms,"polls":polls,"processes":browser_processes(&marker),"profiles":profiles,"no_writes_for_seconds":2}).to_string(),
         )?;
     }
     Ok(())

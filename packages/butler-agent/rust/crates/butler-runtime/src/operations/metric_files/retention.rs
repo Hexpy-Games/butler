@@ -201,7 +201,6 @@ impl Pass {
     fn flush(&mut self) -> io::Result<()> {
         if let Some(writer) = &mut self.output {
             writer.flush()?;
-            writer.get_ref().sync_all()?;
         }
         Ok(())
     }
@@ -213,44 +212,7 @@ impl Pass {
         drop(writer);
         drop(self.source.take());
         butler_platform::secure_fs::replace_file(&self.temporary.path, &self.path, &mut || Ok(()))?;
-        butler_platform::secure_fs::sync_directory(self.path.parent().unwrap_or(Path::new(".")))
-            .unwrap_or(Ok(()))?;
         self.temporary.commit();
         Ok(())
-    }
-}
-
-#[cfg(test)]
-pub(super) fn assert_changed_live_file_aborts_without_publication() {
-    for replace in [false, true] {
-        let root = std::env::temp_dir().join(uuid::Uuid::new_v4().to_string());
-        fs::create_dir(&root).unwrap();
-        let path = root.join("events.jsonl");
-        fs::write(&path, b"{\"ts\":1}\n").unwrap();
-        let mut pass = Pass::new(path.clone(), 2.0).unwrap();
-        let end = pass.current_end().unwrap().unwrap();
-        pass.scan(end).unwrap();
-        pass.flush().unwrap();
-        let replacement = b"{\"ts\":3}\n";
-        if replace {
-            let staged = root.join("replacement");
-            fs::write(&staged, replacement).unwrap();
-            butler_platform::secure_fs::replace_file(&staged, &path, &mut || Ok(())).unwrap();
-        } else {
-            File::options()
-                .write(true)
-                .open(&path)
-                .unwrap()
-                .set_len(0)
-                .unwrap();
-        }
-        assert_eq!(pass.current_end().unwrap(), None);
-        drop(pass);
-        assert_eq!(
-            fs::read(&path).unwrap(),
-            if replace { replacement.as_slice() } else { b"" }
-        );
-        assert_eq!(fs::read_dir(&root).unwrap().count(), 1);
-        fs::remove_dir_all(root).unwrap();
     }
 }

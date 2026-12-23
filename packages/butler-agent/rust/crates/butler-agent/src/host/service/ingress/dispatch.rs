@@ -14,13 +14,14 @@ use super::{
 };
 use crate::host::service::restart_handoff::RestartHandoff;
 use butler_gateway::gateway::{ClaimedInboundEvent, InboundQueue, QueuedInboundEvent};
+use butler_models::{mcp_client::McpClient, models::ModelConfiguration};
 #[cfg(feature = "e2e-fixtures")]
 use butler_turn::btcc::pause_for_test;
-use butler_turn::btcc::{Btcc, TurnOutcomeKind};
+use butler_turn::btcc::{Btcc, TurnOutcome, TurnOutcomeKind};
 use butler_turn::workspace::SessionBindingStore;
 
-/// The result summary of a child turn its parent cancelled.
-const CANCELLED_SUMMARY: &str = "Delegated work was cancelled by its parent.";
+/// The result summary of a stopped child turn; the result says who stopped it.
+const CANCELLED_SUMMARY: &str = "Delegated work was stopped.";
 
 struct Executed {
     delivered: usize,
@@ -37,6 +38,8 @@ pub(super) struct DispatchDependencies {
     pub subsessions: Arc<butler_turn::btcc::SubsessionService>,
     pub background_commands: Arc<butler_runtime::background_commands::BackgroundCommands>,
     pub restart_handoff: Arc<RestartHandoff>,
+    pub models: Arc<ModelConfiguration>,
+    pub mcp: Arc<McpClient>,
 }
 
 pub(super) fn session_key(record: &QueuedInboundEvent) -> String {
@@ -119,6 +122,8 @@ async fn one_traced(item: ClaimedInboundEvent, deps: DispatchDependencies) -> In
         subsessions,
         background_commands,
         restart_handoff,
+        models,
+        mcp,
     } = deps;
     let result = execute(
         &item,
@@ -126,8 +131,8 @@ async fn one_traced(item: ClaimedInboundEvent, deps: DispatchDependencies) -> In
         &bindings,
         &data_root,
         delivery.as_ref(),
-        subsessions.as_ref(),
-        &background_commands,
+        (subsessions.as_ref(), &background_commands),
+        (&models, &mcp),
     )
     .await;
     match result {
@@ -267,8 +272,11 @@ async fn execute(
     bindings: &SessionBindingStore,
     data_root: &Path,
     delivery: &dyn IngressDelivery,
-    subsessions: &butler_turn::btcc::SubsessionService,
-    jobs: &butler_runtime::background_commands::BackgroundCommands,
+    (subsessions, jobs): (
+        &butler_turn::btcc::SubsessionService,
+        &butler_runtime::background_commands::BackgroundCommands,
+    ),
+    visual: (&ModelConfiguration, &McpClient),
 ) -> Result<Executed, super::IngressError> {
     let (btcc, shutdown) = turn;
     let envelope = Envelope::from_record(&item.record)?;
@@ -278,7 +286,9 @@ async fn execute(
         .and_then(|control| control.get("kind"))
         .and_then(serde_json::Value::as_str);
     let (binding, outcome) = match kind {
-        None => match plain_turn::run(&envelope, turn, bindings, data_root, subsessions).await? {
+        None => match plain_turn::run(&envelope, turn, bindings, data_root, subsessions, visual)
+            .await?
+        {
             Some(ran) => ran,
             None => {
                 return Ok(Executed {
@@ -329,12 +339,7 @@ async fn execute(
         });
     }
     let actions = action::actions(item, &envelope, &binding, &outcome)?;
-    let eligible = match &outcome.result {
-        TurnOutcomeKind::Delivered(value) if value.runtime_failure.is_none() => {
-            Some(value.turn_id.clone())
-        }
-        _ => None,
-    };
+    let eligible = eligible_turn_id(&outcome);
     let (delivered, final_delivered) = deliver_actions(
         delivery,
         &binding.session_id,
@@ -346,6 +351,15 @@ async fn execute(
         delivered,
         eligible_turn_id: final_delivered.then_some(eligible).flatten(),
     })
+}
+
+fn eligible_turn_id(outcome: &TurnOutcome) -> Option<String> {
+    match &outcome.result {
+        TurnOutcomeKind::Delivered(value) if value.runtime_failure.is_none() => {
+            Some(value.turn_id.clone())
+        }
+        _ => None,
+    }
 }
 
 async fn deliver_actions(
@@ -456,8 +470,6 @@ mod errors;
 mod interrupted;
 mod plain_turn;
 mod rejected;
-#[cfg(test)]
-mod tests;
 
 pub(super) fn needs_interruption_report(record: &QueuedInboundEvent) -> bool {
     interrupted::by_crash(record) || interrupted::replaced_once(record)

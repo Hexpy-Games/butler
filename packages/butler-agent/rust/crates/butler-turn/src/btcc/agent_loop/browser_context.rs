@@ -263,9 +263,6 @@ fn browser_call(call: &ModelRoundToolCall) -> Option<ModelRoundToolCall> {
     Some(normalized)
 }
 
-#[cfg(test)]
-pub(super) mod tests;
-
 fn field<'a>(value: &'a Value, key: &str) -> &'a Value {
     value.get(key).unwrap_or(&Value::Null)
 }

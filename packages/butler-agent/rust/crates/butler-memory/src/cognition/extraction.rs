@@ -9,8 +9,6 @@
 mod binding;
 mod contract_data;
 mod contracts;
-#[cfg(test)]
-mod format_pin;
 mod meaning;
 mod runner;
 

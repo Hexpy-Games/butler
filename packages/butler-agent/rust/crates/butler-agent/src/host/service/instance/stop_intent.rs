@@ -154,8 +154,12 @@ pub(crate) fn write_stop_intent(
     }
     let mut bytes = serde_json::to_vec_pretty(intent).map_err(StopIntentError::Encode)?;
     bytes.push(b'\n');
-    secure_fs::replace_private(&path, |file| file.write_all(&bytes), std::convert::identity)
-        .map_err(StopIntentError::Write)
+    secure_fs::replace_private_reconstructible(
+        &path,
+        |file| file.write_all(&bytes),
+        std::convert::identity,
+    )
+    .map_err(StopIntentError::Write)
 }
 
 /// Removes the intent whatever it says; a missing file is already clear.
@@ -195,56 +199,4 @@ pub(crate) fn stop_announced_for(data_root: &Path, pid: u32, nonce: &str) -> boo
         .ok()
         .and_then(|bytes| serde_json::from_slice::<StopIntent>(&bytes).ok())
         .is_some_and(|intent| intent.pid == pid && intent.instance_id == nonce)
-}
-
-#[cfg(test)]
-mod tests {
-    use super::{Respawner, STOP_INTENT_SCHEMA, StopIntent, StopReason, StopRequester};
-
-    /// Pins the wire format the App supervisor parses.
-    #[test]
-    fn stop_intent_wire_format_is_pinned() {
-        let intent = StopIntent {
-            schema: STOP_INTENT_SCHEMA.to_owned(),
-            reason: StopReason::Restart,
-            requested_by: StopRequester::Mcp,
-            respawn_by: Some(Respawner::App),
-            instance_id: "3f1c9a52-4a0e-4a8e-9a57-0d9a3e1f7b21".to_owned(),
-            pid: 4242,
-            requested_at: "2026-09-28T01:02:03.456Z".to_owned(),
-        };
-        assert_eq!(
-            serde_json::to_value(&intent).unwrap(),
-            serde_json::json!({
-                "schema": "butler.agent-stop-intent.v1",
-                "reason": "restart",
-                "requested_by": "mcp",
-                "respawn_by": "app",
-                "instance_id": "3f1c9a52-4a0e-4a8e-9a57-0d9a3e1f7b21",
-                "pid": 4242,
-                "requested_at": "2026-09-28T01:02:03.456Z",
-            })
-        );
-        let stop = StopIntent {
-            reason: StopReason::Stop,
-            respawn_by: None,
-            ..intent.clone()
-        };
-        let stop = serde_json::to_value(&stop).unwrap();
-        assert_eq!(stop["reason"], "stop");
-        assert_eq!(stop["respawn_by"], serde_json::Value::Null);
-        assert_eq!(
-            serde_json::to_value(Respawner::Controller).unwrap(),
-            "controller"
-        );
-        // The `--requested-by` spelling is the wire spelling.
-        for requester in [StopRequester::Cli, StopRequester::App, StopRequester::Mcp] {
-            let wire = serde_json::to_value(requester).unwrap();
-            assert_eq!(
-                StopRequester::parse(wire.as_str().unwrap()),
-                Some(requester)
-            );
-        }
-        assert_eq!(StopRequester::parse("launchd"), None);
-    }
 }

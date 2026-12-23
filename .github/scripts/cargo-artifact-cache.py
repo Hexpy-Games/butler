@@ -110,7 +110,7 @@ def valid_producer(run, jobs, repository, platform, kind):
     if run['head_repository']['full_name'] != repository:
         return False
     names = dict(dev=['Build archives', 'Build target snapshot'], perf=['Build perf harness'],
-                 native=['Build native Agent', 'Build Linux Agent archive', 'Build target snapshot'],
+                 native=['Build native Agent', 'Build native perf fixture', 'Build Linux Agent archive', 'Build target snapshot'],
                  ort=['Build native Agent', 'Build Linux Agent archive'])[kind]
     return any(((kind in ['dev', 'native', 'perf'] and job['name'].startswith('Build target snapshot ') and job['name'].endswith(f'({platform})'))
                 or any(job['name'].endswith(f'{name} ({platform})') for name in names)

@@ -1,4 +1,3 @@
-// test-category: race
 /** Real renderer loss, background cover transitions and long-loading history. */
 import { smokeCapture } from "../support/smoke-capture.ts";
 import { strict as assert } from "node:assert";

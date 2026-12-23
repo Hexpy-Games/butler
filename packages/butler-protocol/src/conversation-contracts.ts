@@ -333,7 +333,7 @@ export interface ApprovalSummaryWire {
     interval_seconds?: number; access_mode?: "auto" | "read_only" | "ask_first" | "ask_except_reads" | "full_access";
   };
   action_kind: string; targets: { kind: string; path: string; label?: string }[];
-  count: number; examples: string[]; examples_truncated?: boolean[]; risk?: "low" | "medium" | "high";
+  count: number; examples: string[]; examples_truncated?: boolean[];
 }
 
 export interface AuthorityDecisionResult {

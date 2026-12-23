@@ -19,8 +19,6 @@ mod query;
 mod response;
 mod selection;
 mod service;
-#[cfg(test)]
-mod tests;
 mod tool;
 mod validate;
 mod vector;

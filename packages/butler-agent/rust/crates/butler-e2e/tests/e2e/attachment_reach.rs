@@ -1,4 +1,4 @@
-//! ATT-REACH-01: file-read approval follows this turn's attachment identities.
+//! File-read approval follows this conversation's attachments.
 #![allow(clippy::unwrap_used, reason = "E2E assertions")]
 use super::{
     access_tiers::{
@@ -17,7 +17,7 @@ use serde_json::{Value, json};
 use std::time::Duration;
 
 #[tokio::test]
-async fn attachment_reads_skip_approval_only_for_this_turn() -> Result<(), HarnessError> {
+async fn attachment_reads_skip_approval_only_for_this_chat() -> Result<(), HarnessError> {
     butler_e2e::gate!();
     let (url, script, server) = stub::start().await?;
     let s = Setup::new("ATT-REACH-01")?
@@ -118,16 +118,6 @@ async fn attachment_reads_skip_approval_only_for_this_turn() -> Result<(), Harne
             vec![mixed],
             1,
         ),
-        (
-            "Read a prior turn's file.",
-            vec![call(
-                "old",
-                "read_file",
-                &json!({"requests":[{"path":big_path}]}),
-            )],
-            vec![],
-            1,
-        ),
     ] {
         script
             .rounds
@@ -155,6 +145,24 @@ async fn attachment_reads_skip_approval_only_for_this_turn() -> Result<(), Harne
                 .contains("OTHER-MARKER")
         );
     }
+    let prompt = "Read a prior turn's file.";
+    script.rounds.lock().unwrap().insert(
+        prompt.into(),
+        vec![json!([call(
+            "old",
+            "read_file",
+            &json!({"requests":[{"path":big_path,"start_line":59_999,"max_bytes":100}]}),
+        )])],
+    );
+    let id = send(&s, prompt, &[]).await?;
+    delivered(&s, "general", &id).await?;
+    assert_counts(&s, &id, 0, 0)?;
+    assert!(
+        outputs(&s, "general", &id, &script, prompt)
+            .await?
+            .join("\n")
+            .contains("TAIL-MARKER")
+    );
     s.finish().await?;
     server.abort();
     Ok(())
@@ -295,6 +303,88 @@ async fn attachment_reads_in_project_respect_access_modes() -> Result<(), Harnes
         assert!(!output.contains("PROJECT-ATTACHMENT-MARKER"), "{output}");
         assert!(!output.contains("PROJECT-FILE-MARKER"), "{output}");
     }
+    s.finish().await?;
+    server.abort();
+    Ok(())
+}
+
+#[tokio::test]
+async fn commands_read_only_their_own_chats_attachments() -> Result<(), HarnessError> {
+    use butler_platform::command_sandbox::{
+        approval_free_reads, contained_reads_scoped, project_write_available,
+    };
+
+    butler_e2e::gate!();
+    butler_e2e::skip_unless!(
+        approval_free_reads() && project_write_available() && !contained_reads_scoped(),
+        "Requires attachment reads in the read-only and project-write sandboxes"
+    );
+    let (url, script, server) = stub::start().await?;
+    let setup = Setup::new("ATT-REACH-03")?
+        .access(Access::Auto)
+        .stub_cassette(Cassette::load("TOOL-01")?)
+        .env("BUTLER_CHATGPT_API_BASE_URL", format!("{url}/v1"));
+    let folder = setup.sandbox.home.join("project");
+    std::fs::create_dir_all(&folder)?;
+    assert!(!folder.starts_with(&setup.sandbox.data));
+    let mut s = setup.start().await?;
+    let chat = crate::project_workspace::stub::bind_project(&mut s, &folder).await?;
+    let marker = "CHAT-ATTACHMENT-MARKER";
+    let csv = upload(&s, "data.csv", "text/csv", marker.as_bytes()).await?;
+    let png = butler_e2e::e2e::media::digits_png("4821", 12);
+    let image = upload(&s, "digits.png", "image/png", &png).await?;
+    let cat = format!("cat '{}'", file_path(&s, &csv).display());
+    let read_both = format!("{cat} && wc -c < '{}'", file_path(&s, &image).display());
+    let id = send(&s, "Keep these attachments.", &[csv, image]).await?;
+    delivered(&s, "general", &id).await?;
+
+    let command = |prompt: &str, args: Value| {
+        script.rounds.lock().unwrap().insert(
+            prompt.into(),
+            vec![json!([call("command", "run_command", &args)])],
+        );
+    };
+    for effect in ["read_only", "mutation"] {
+        let prompt = format!("Read the earlier text file and image with {effect}.");
+        command(
+            &prompt,
+            json!({"command":read_both,"summary":prompt,"state_effect":effect}),
+        );
+        let id = send_to(&s, "general", &prompt, &[], Access::Auto).await?;
+        delivered(&s, "general", &id).await?;
+        assert_counts(&s, &id, 0, 0)?;
+        let output = outputs(&s, "general", &id, &script, &prompt)
+            .await?
+            .join("\n");
+        assert!(output.contains(marker), "{output}");
+        assert!(output.contains(&png.len().to_string()), "{output}");
+    }
+
+    for effect in ["read_only", "mutation"] {
+        let prompt = format!("Read the other chat's file with {effect}.");
+        command(
+            &prompt,
+            json!({"command":cat,"summary":prompt,"state_effect":effect}),
+        );
+        let id = send_to(&s, &chat, &prompt, &[], Access::Auto).await?;
+        delivered(&s, &chat, &id).await?;
+        assert_counts(&s, &id, 0, 0)?;
+        let output = outputs(&s, &chat, &id, &script, &prompt).await?.join("\n");
+        assert!(!output.contains(marker), "{output}");
+    }
+
+    let prompt = "Read the other chat's file without a sandbox.";
+    command(
+        prompt,
+        json!({"command":cat,"summary":prompt,"state_effect":"read_only","sandbox":"none"}),
+    );
+    let id = send_to(&s, &chat, prompt, &[], Access::Auto).await?;
+    pending(&s, &chat, &id).await?;
+    approve(&s, &chat, "allow", None).await?;
+    delivered(&s, &chat, &id).await?;
+    assert_counts(&s, &id, 1, 0)?;
+    let output = outputs(&s, &chat, &id, &script, prompt).await?.join("\n");
+    assert!(output.contains(marker), "{output}");
     s.finish().await?;
     server.abort();
     Ok(())

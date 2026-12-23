@@ -5,6 +5,9 @@ use std::path::Path;
 use super::{Invocation, ProtectError, Protection, SandboxError};
 
 const SANDBOX_EXEC: &str = "/usr/bin/sandbox-exec";
+/// sandbox-exec refuses more than 64 KiB of constants (1,500 ids already exceed it).
+/// Keep the newest attachments first.
+const MAX_ATTACHMENTS: usize = 1_000;
 
 pub(super) fn read_only_contained(
     invocation: Invocation,
@@ -173,10 +176,12 @@ fn deny_unix_sockets(
 }
 
 /// Butler's data folder stays unreadable except the folders commands use and
-/// the `admitted` roots strictly inside it; private staging and the App's
-/// profile stay denied. `writes` also denies writes and moves of the same
-/// paths and renames above them. Follows the profile's own admitted-root
-/// allows, so an admitted ancestor never reopens the data folder.
+/// the `admitted` roots strictly inside it. Allow the conversation's attachments
+/// by id, or the whole attachment folder for approved uncontained runs.
+/// Private staging and the App's profile stay denied. `writes` also denies
+/// writes and moves of the same paths and renames above them. Follows the
+/// profile's own admitted-root allows, so an admitted ancestor never reopens
+/// the data folder.
 fn deny_butler_data(
     profile: &mut String,
     environment: &std::collections::HashMap<String, String>,
@@ -190,39 +195,49 @@ fn deny_butler_data(
     let real =
         |path: &Path| crate::secure_fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
     let both = |path: &Path| [path.to_path_buf(), real(path)];
-    let mut push = |rule: &str, filter: &str, path: &Path| -> Result<(), SandboxError> {
-        let quoted = serde_json::to_string(&path.to_string_lossy())?;
-        profile.push_str(&format!("\n({rule} ({filter} {quoted}))"));
-        Ok(())
-    };
+    let push =
+        |profile: &mut String, rule: &str, filter: &str, path: &Path| -> Result<(), SandboxError> {
+            let quoted = serde_json::to_string(&path.to_string_lossy())?;
+            profile.push_str(&format!("\n({rule} ({filter} {quoted}))"));
+            Ok(())
+        };
     let operations = if writes {
         "file-read* file-write*"
     } else {
         "file-read*"
     };
     for path in both(&data) {
-        push(&format!("deny {operations}"), "subpath", &path)?;
+        push(profile, &format!("deny {operations}"), "subpath", &path)?;
     }
     for path in both(&data) {
         for ancestor in path.ancestors() {
-            push("allow file-read-metadata", "literal", ancestor)?;
+            push(profile, "allow file-read-metadata", "literal", ancestor)?;
         }
     }
     for path in policy.readable.iter().flat_map(|path| both(path)) {
-        push(&format!("allow {operations}"), "subpath", &path)?;
+        push(profile, &format!("allow {operations}"), "subpath", &path)?;
+    }
+    if let Some(folder) = &policy.message_files {
+        if writes {
+            for path in both(folder) {
+                push(profile, &format!("allow {operations}"), "subpath", &path)?;
+            }
+        } else {
+            allow_attachments(profile, &real(folder), &policy.attachments)?;
+        }
     }
     let real_data = real(&data);
     for root in admitted {
         let real_root = real(root);
         if real_root != real_data && crate::secure_fs::path_is_within(&real_root, &real_data) {
             for path in both(root) {
-                push("allow file-read*", "subpath", &path)?;
+                push(profile, "allow file-read*", "subpath", &path)?;
             }
         }
     }
     let redenied = policy.redenied.iter().chain(&policy.app_profiles);
     for path in redenied.flat_map(|path| both(path)) {
-        push(&format!("deny {operations}"), "subpath", &path)?;
+        push(profile, &format!("deny {operations}"), "subpath", &path)?;
     }
     if writes {
         let mut ancestors = std::collections::BTreeSet::new();
@@ -233,10 +248,36 @@ fn deny_butler_data(
             ancestors.extend(path.ancestors().skip(1).map(Path::to_path_buf));
         }
         for ancestor in ancestors {
-            push("deny file-write*", "literal", &ancestor)?;
+            push(profile, "deny file-write*", "literal", &ancestor)?;
         }
     }
     Ok(())
+}
+
+fn allow_attachments(
+    profile: &mut String,
+    folder: &Path,
+    ids: &[String],
+) -> Result<(), SandboxError> {
+    let folder = regex_escaped(folder);
+    for chunk in ids.get(..MAX_ATTACHMENTS).unwrap_or(ids).chunks(10) {
+        let pattern = format!(r"^{folder}/({})(\.txt)?$", chunk.join("|"));
+        let quoted = serde_json::to_string(&pattern)?;
+        profile.push_str(&format!("\n(allow file-read* (regex {quoted}))"));
+    }
+    Ok(())
+}
+
+fn regex_escaped(path: &Path) -> String {
+    path.to_string_lossy()
+        .chars()
+        .fold(String::new(), |mut out, ch| {
+            if r"\.^$|?*+()[]{}".contains(ch) {
+                out.push('\\');
+            }
+            out.push(ch);
+            out
+        })
 }
 
 // Seatbelt rules are ordered: these exclusions must follow the project allow.
@@ -245,16 +286,7 @@ fn deny_project_secrets(
     root: &Path,
     operation: &str,
 ) -> Result<(), SandboxError> {
-    let root = root
-        .to_string_lossy()
-        .chars()
-        .fold(String::new(), |mut out, ch| {
-            if r"\.^$|?*+()[]{}".contains(ch) {
-                out.push('\\');
-            }
-            out.push(ch);
-            out
-        });
+    let root = regex_escaped(root);
     let names = format!("({})", super::credentials::secret_pattern());
     let names = names
         .chars()

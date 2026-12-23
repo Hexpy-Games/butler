@@ -1,23 +1,16 @@
 //! Frames of a tab and Butler's isolated world in each (the App executor's
-//! `frame-worlds.mjs`). Out-of-process frames are their own CDP targets; a
-//! frame's world is created once per document and reused, so refs stay stable.
+//! `frame-worlds.mjs`). Out-of-process frames are their own CDP targets.
+//! Chromium returns the same world id for the same frame and document.
 use super::{js::round, page::Page, state::Frame};
 use serde_json::{Value, json};
 use std::collections::{HashMap, HashSet};
 
 const WORLD: &str = "butler-browser";
+pub(super) const PAGE_SCRIPT_ERROR: &str = "page_script_error: ";
 
 impl Page {
-    /// Butler's isolated world in `frame` of `session`, created on first use.
+    /// Asks Chromium for Butler's isolated world. The id is stable for the same document.
     pub(crate) async fn world(&self, session: &str, frame: &str) -> Result<i64, String> {
-        let key = (session.to_owned(), frame.to_owned());
-        if let Some(id) = self
-            .shared
-            .with_tab(&self.tab, |t| t.contexts.get(&key).copied())
-            .flatten()
-        {
-            return Ok(id);
-        }
         let created = self
             .send_to(
                 session,
@@ -25,12 +18,9 @@ impl Page {
                 json!({"frameId":frame,"worldName":WORLD}),
             )
             .await?;
-        let id = created["executionContextId"]
+        created["executionContextId"]
             .as_i64()
-            .ok_or("frame_unavailable")?;
-        self.shared
-            .with_tab(&self.tab, |t| t.contexts.insert(key, id));
-        Ok(id)
+            .ok_or_else(|| "frame_unavailable".to_owned())
     }
 
     /// Every frame, main first, each with its world; closed shadow roots are
@@ -192,7 +182,7 @@ impl Page {
         Ok(())
     }
 
-    /// Evaluates `code` in `frame`'s world; any page exception is `frame_unavailable`.
+    /// Evaluates `code` in `frame`'s world.
     pub(crate) async fn evaluate(&self, frame: &Frame, code: &str) -> Result<Value, String> {
         self.evaluate_in(&frame.session, frame.context, code).await
     }
@@ -206,8 +196,18 @@ impl Page {
         let mut result = self
             .send_to(session, "Runtime.evaluate", json!({"expression":code,"contextId":context,"returnByValue":true,"awaitPromise":true}))
             .await?;
-        if result.get("exceptionDetails").is_some() {
-            return Err("frame_unavailable".into());
+        if let Some(details) = result.get("exceptionDetails") {
+            let message: String = details["exception"]["description"]
+                .as_str()
+                .or_else(|| details["text"].as_str())
+                .unwrap_or_default()
+                .lines()
+                .next()
+                .unwrap_or_default()
+                .chars()
+                .take(300)
+                .collect();
+            return Err(format!("{PAGE_SCRIPT_ERROR}{message}"));
         }
         Ok(result["result"]["value"].take())
     }

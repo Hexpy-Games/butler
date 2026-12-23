@@ -29,6 +29,7 @@ pub(super) enum Status {
     InReview,
     Blocked,
     Done,
+    Cancelled,
 }
 #[derive(Debug, Deserialize, Serialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
@@ -55,6 +56,11 @@ pub(super) struct Create {
     pub(super) plan_id: Option<String>,
     /// Tag IDs from canon_list_tags.
     pub(super) tag_ids: Option<Vec<String>>,
+}
+#[derive(Debug, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub(super) struct Proposal {
+    pub(super) proposal_id: String,
 }
 #[derive(Debug, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]

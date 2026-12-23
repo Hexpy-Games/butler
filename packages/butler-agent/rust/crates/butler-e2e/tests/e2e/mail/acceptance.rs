@@ -1,4 +1,5 @@
 use super::*;
+use crate::idle_resources::writes::{quiet_after_settle, quiet_window};
 #[tokio::test]
 async fn ss7_all_mail_is_data_and_model_triages_with_exact_draft_card() -> Result<(), HarnessError>
 {
@@ -190,13 +191,21 @@ async fn ss9_idle_60_seconds_has_no_mailbox_polls_or_butler_writes() -> Result<(
     let s = setup.start().await?;
     install(&s).await?;
     connect(&s, &fake, "mail-password").await?;
-    let mut writes =
-        super::super::idle_resources::writes::Watch::open_after_quiet(&s.sandbox.data).await?;
-    let before = fake.commands();
-    let served = s.provider()?.served();
-    let start = Instant::now();
-    let usage = butler_platform::process_control::usage::sample(s.agent.pid().unwrap())?;
-    tokio::time::sleep(Duration::from_secs(60)).await;
+    let sample = async || {
+        let before = fake.commands();
+        let served = s.provider()?.served();
+        let start = Instant::now();
+        let usage = butler_platform::process_control::usage::sample(s.agent.pid().unwrap())?;
+        Ok::<_, HarnessError>((before, served, start, usage))
+    };
+    let (mut writes, (before, served, start, usage)) = quiet_after_settle(
+        &s.sandbox.data,
+        Some(&s.gw),
+        &[],
+        sample,
+        quiet_window(Duration::from_secs(2), Duration::from_secs(60)),
+    )
+    .await?;
     let after = butler_platform::process_control::usage::sample(s.agent.pid().unwrap())?;
     let commands = fake.commands();
     assert_eq!(commands, before, "idle IMAP commands");

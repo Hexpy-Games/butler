@@ -13,8 +13,12 @@ use butler_e2e::e2e::scenario::{Fixture, Setup};
 use serde_json::json;
 #[path = "memory_rules/crash.rs"]
 mod crash;
+#[path = "memory_rules/crash_lock.rs"]
+mod crash_lock;
 #[path = "memory_rules/cursor.rs"]
 mod cursor;
+#[path = "memory_rules/damaged.rs"]
+mod damaged;
 #[path = "memory_rules/drain_wakeup.rs"]
 mod drain_wakeup;
 #[path = "memory_rules/duration.rs"]
@@ -25,8 +29,12 @@ mod failure;
 mod forget;
 #[path = "memory_rules/fts_pending.rs"]
 mod fts_pending;
+#[path = "memory_rules/sequence.rs"]
+mod sequence;
 #[path = "memory_rules/support.rs"]
 pub(super) mod support;
+#[path = "memory_rules/unrecorded.rs"]
+mod unrecorded;
 use support::{new_chat, read_json, until};
 
 fn correction_stub() -> Result<(Cassette, String, String, String), HarnessError> {

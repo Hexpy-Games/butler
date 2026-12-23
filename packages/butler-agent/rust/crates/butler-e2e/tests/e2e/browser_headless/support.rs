@@ -61,7 +61,7 @@ pub(crate) fn state_root(data: &std::path::Path) -> PathBuf {
     })
 }
 
-/// A shared, test-only download cache (never the owner's data folder).
+/// A shared, test-only download cache (never the user's data folder).
 pub(crate) fn cache() -> PathBuf {
     std::env::var_os("BUTLER_E2E_BROWSER_CACHE").map_or_else(
         || std::env::temp_dir().join("butler-e2e-chrome-for-testing"),
@@ -260,7 +260,7 @@ const BROKEN: &str = r#"<!doctype html><meta charset="utf-8"><title>Broken fixtu
 const INDEX: &str = r#"<!doctype html><meta charset="utf-8"><title>Headless fixture</title>
 <style>body{font:18px system-ui;padding:24px;margin:0}button,input,a{font:inherit;margin:8px;padding:8px 16px}p{margin:8px}</style>
 <main><h1>Headless browser</h1>
-<button id="confirm" onclick="document.querySelector('#result').textContent='Confirmed'">Confirm</button><p id="result">Ready</p>
+<button id="confirm" onclick="document.querySelector('#result').textContent='Confirmed'">Confirm</button>Delivery <select aria-label="Delivery" onchange="document.querySelector('#delivery').textContent='Delivery set to '+this.value"><option value="">Choose</option><option value="standard">Standard</option></select><p id="delivery"></p><p id="result">Ready</p>
 <input id="q" aria-label="Search" placeholder="Search">
 <button id="submit" onclick="document.querySelector('#typed').textContent='Typed '+document.querySelector('#q').value">Submit</button><p id="typed">Typed nothing</p>
 <button id="ask" onclick="document.querySelector('#answer').textContent=confirm('Proceed?')?'Accepted':'Declined'">Ask</button><p id="answer">No answer</p>

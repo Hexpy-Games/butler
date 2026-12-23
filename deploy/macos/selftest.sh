@@ -1,5 +1,4 @@
 #!/usr/bin/env bash
-# test-category: security
 # PR-safe check of sign-and-notarize.sh: no-identity mode is a no-op, and the
 # inside-out order produces a valid deep signature on a synthetic Electron-shaped
 # bundle (ad-hoc identity "-", no keychain, no network). macOS only.

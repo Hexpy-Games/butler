@@ -122,8 +122,3 @@ pub(crate) fn task_id_from_memory_record_id(record_id: &str) -> Option<String> {
     let task_id = String::from_utf8_lossy(&bytes).into_owned();
     (!task_id.is_empty() && task_memory_record_id(&task_id) == record_id).then_some(task_id)
 }
-
-#[cfg(test)]
-mod format_pin;
-#[cfg(test)]
-pub(crate) mod tests;

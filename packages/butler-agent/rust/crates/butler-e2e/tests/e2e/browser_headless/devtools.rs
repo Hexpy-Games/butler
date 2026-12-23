@@ -2,7 +2,7 @@
 //! of a Butler-made page, read without a card and with secret fields masked.
 //! Capture ends with the document: a reload does not repeat the old entries.
 #![allow(clippy::unwrap_used, clippy::panic, reason = "test assertions")]
-use super::support::{admin, call, open, publish_as, selected, setup};
+use super::support::{admin, call, hidden_app, open, publish_as, selected, setup};
 use butler_e2e::e2e::{HarnessError, security::AdminClient};
 use serde_json::{Value, json};
 use std::time::Duration;
@@ -13,7 +13,29 @@ pub(super) const PAGE: &str = r#"<!doctype html><meta charset="utf-8"><title>Dev
 <input type="hidden" name="nonce" value="SECRET-HIDDEN"><input name="q" value="SECRET-TYPED"><input name="cardNumber" value="SECRET-CARD">
 <input type="radio" name="size" value="plain-radio"></form>
 <h1 onclick="steal('SECRET-HANDLER')">Fixture heading</h1>
-<script>console.error("fixture failed token=SECRET-CONSOLE");fetch("./missing.json?access_token=SECRET-QUERY");</script>"#;
+<script>console.error("fixture failed token=SECRET-CONSOLE");fetch("./missing.json?access_token=SECRET-QUERY");</script>
+<p id="detected"></p>
+<script>
+const detected = [];
+const big = Array.from({ length: 50 }, () =>
+  Object.fromEntries(Array.from({ length: 500 }, (_, index) => ["key" + index, index])));
+const time = run => {
+  const start = performance.now();
+  run();
+  return performance.now() - start;
+};
+let runs = 0;
+const timer = setInterval(() => {
+  const table = time(() => console.table(big));
+  const log = Math.max(time(() => console.log(big)), time(() => console.log(big)));
+  console.clear();
+  if (log > 0 && table > 10 * log && !detected.includes("performance")) detected.push("performance");
+  if (++runs === 5) {
+    clearInterval(timer);
+    document.getElementById("detected").textContent = "done: " + (detected.join(" ") || "none");
+  }
+}, 300);
+</script>"#;
 
 /// A page whose every list is longer than one host reply may carry.
 pub(super) const LONG_PAGE: &str = r##"<!doctype html><meta charset="utf-8"><title>Long fixture</title><main id="all"></main>
@@ -110,16 +132,29 @@ async fn a_butler_page_reads_its_console_network_and_dom() -> Result<(), Harness
     assert_eq!(opened["status"], "ok", "{opened}");
     let tab = opened["tab"].clone();
 
-    let console = entries_with(&admin, &tab, "console", "fixture failed").await?;
-    let first = &console["untrusted_content"]["entries"][0];
-    assert_eq!(first["level"], "error", "{console}");
-    assert!(
-        first["text"]
-            .as_str()
-            .unwrap()
-            .contains("fixture failed token=[masked]"),
-        "{console}"
-    );
+    if hidden_app() {
+        let console = entries_with(&admin, &tab, "console", "fixture failed").await?;
+        let first = &console["untrusted_content"]["entries"][0];
+        assert_eq!(first["level"], "error", "{console}");
+        assert!(
+            first["text"]
+                .as_str()
+                .unwrap()
+                .contains("fixture failed token=[masked]"),
+            "{console}"
+        );
+    } else {
+        let console = call(
+            &admin,
+            "general",
+            "tab.devtools",
+            &tab,
+            json!({"read":"console"}),
+        )
+        .await?;
+        assert_eq!(console["status"], "not_dispatched", "{console}");
+        assert_eq!(console["reason"], "console_unavailable", "{console}");
+    }
 
     let network = entries_with(&admin, &tab, "network", "missing.json").await?;
     let rows = network["untrusted_content"]["entries"].as_array().unwrap();
@@ -143,6 +178,20 @@ async fn a_butler_page_reads_its_console_network_and_dom() -> Result<(), Harness
         .clone();
     assert!(failed.iter().all(|row| row["status"].as_u64() >= Some(400)));
     assert_ne!(failed.len(), 0);
+
+    let mut detected = String::new();
+    for _ in 0..50 {
+        let reply = read(&admin, &tab, json!({"read":"dom","selector":"#detected"})).await?;
+        detected = reply["untrusted_content"]["html"]
+            .as_str()
+            .unwrap()
+            .to_owned();
+        if detected.contains("done:") {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
+    assert!(detected.contains("done: none"), "{detected}");
 
     let dom = read(&admin, &tab, json!({"read":"dom"})).await?;
     let html = dom["untrusted_content"]["html"].as_str().unwrap();
@@ -185,9 +234,11 @@ async fn a_butler_page_reads_its_console_network_and_dom() -> Result<(), Harness
         json!({"observation":observed["obs"],"steps":steps,"prepared_steps":prepared["steps"]});
     let acted = call(&admin, "general", "tab.act", &tab, reload).await?;
     assert_eq!(acted["status"], "ok", "{acted}");
-    tokio::time::sleep(Duration::from_millis(500)).await;
-    let again = entries_with(&admin, &tab, "console", "fixture failed").await?;
-    assert_eq!(again["untrusted_content"]["total"], 1, "{again}");
+    if hidden_app() {
+        tokio::time::sleep(Duration::from_millis(500)).await;
+        let again = entries_with(&admin, &tab, "console", "fixture failed").await?;
+        assert_eq!(again["untrusted_content"]["total"], 1, "{again}");
+    }
     s.finish().await
 }
 
@@ -207,15 +258,17 @@ async fn a_long_page_reads_in_parts_and_says_so() -> Result<(), HarnessError> {
     assert_eq!(opened["status"], "ok", "{opened}");
     let tab = opened["tab"].clone();
 
-    let console = entries_with(&admin, &tab, "console", "오류 259").await?;
-    let data = &console["untrusted_content"];
-    assert_eq!(data["total"], 200, "the newest 200 are kept");
-    assert_eq!(data["dropped_oldest"], 60, "and the rest are counted");
-    assert!(data["returned"].as_u64().unwrap() > 0);
-    let next = data["next_offset"].clone();
-    assert!(next.is_u64(), "older entries are reachable: {data}");
-    let older = read(&admin, &tab, json!({"read":"console","offset":next})).await?;
-    assert!(older["untrusted_content"]["returned"].as_u64().unwrap() > 0);
+    if hidden_app() {
+        let console = entries_with(&admin, &tab, "console", "오류 259").await?;
+        let data = &console["untrusted_content"];
+        assert_eq!(data["total"], 200, "the newest 200 are kept");
+        assert_eq!(data["dropped_oldest"], 60, "and the rest are counted");
+        assert!(data["returned"].as_u64().unwrap() > 0);
+        let next = data["next_offset"].clone();
+        assert!(next.is_u64(), "older entries are reachable: {data}");
+        let older = read(&admin, &tab, json!({"read":"console","offset":next})).await?;
+        assert!(older["untrusted_content"]["returned"].as_u64().unwrap() > 0);
+    }
 
     tokio::time::sleep(Duration::from_secs(2)).await;
     let network = read(&admin, &tab, json!({"read":"network"})).await?;
@@ -305,7 +358,7 @@ async fn a_preview_reads_only_its_current_document() -> Result<(), HarnessError>
             "general",
             "tab.devtools",
             &tab,
-            json!({"read":"console"}),
+            json!({"read":"network"}),
         )
         .await?;
         if matches!(
@@ -339,13 +392,26 @@ async fn a_hung_page_still_answers_for_its_console_and_network() -> Result<(), H
     let opened = open(&admin, "general", &url).await?;
     let tab = opened["tab"].clone();
     tokio::time::sleep(Duration::from_millis(800)).await;
-    let console = read(&admin, &tab, json!({"read":"console"})).await?;
-    assert!(
-        console["untrusted_content"]["entries"]
-            .to_string()
-            .contains("before the hang"),
-        "{console}"
-    );
+    if hidden_app() {
+        let console = read(&admin, &tab, json!({"read":"console"})).await?;
+        assert!(
+            console["untrusted_content"]["entries"]
+                .to_string()
+                .contains("before the hang"),
+            "{console}"
+        );
+    } else {
+        let console = call(
+            &admin,
+            "general",
+            "tab.devtools",
+            &tab,
+            json!({"read":"console"}),
+        )
+        .await?;
+        assert_eq!(console["status"], "not_dispatched", "{console}");
+        assert_eq!(console["reason"], "console_unavailable", "{console}");
+    }
     read(&admin, &tab, json!({"read":"network"})).await?;
     s.finish().await
 }

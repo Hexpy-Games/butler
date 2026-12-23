@@ -10,16 +10,14 @@ mod routed;
 mod source_revision;
 mod support;
 
-#[cfg(any(test, feature = "test-support"))]
+#[cfg(feature = "test-support")]
 mod test_support;
-#[cfg(test)]
-mod tests;
 
 pub use admission::{
     ModelRequestAdmissionCode, ModelRequestAdmissionError, ModelRequestContextPlan,
     RequestContextAdmission, RequestContextMeasurement,
 };
-#[cfg(any(test, feature = "test-support"))]
+#[cfg(feature = "test-support")]
 pub use contracts::ModelExecutionView;
 pub use contracts::{
     ContextMeasurement, ContextSizing, ContextSizingRequest, ModelExecution, ModelExecutionFactory,

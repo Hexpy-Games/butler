@@ -255,6 +255,3 @@ fn image_error(code: &str, reason: &str) -> ModelRoundError {
         reason: reason.into(),
     }
 }
-
-#[cfg(test)]
-mod tests;

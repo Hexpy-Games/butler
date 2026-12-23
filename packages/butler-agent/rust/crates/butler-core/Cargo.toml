@@ -27,9 +27,5 @@ unicode-normalization.workspace = true
 unicode-script.workspace = true
 unicode-segmentation.workspace = true
 
-[dev-dependencies]
-butler-test-support = { path = "../butler-test-support" }
-tokio = { workspace = true, features = ["test-util"] }
-
 [lints]
 workspace = true

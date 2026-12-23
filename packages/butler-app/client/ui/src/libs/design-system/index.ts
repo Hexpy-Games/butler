@@ -15,6 +15,7 @@ export { useEnteringKeys, ENTER_WINDOW_MS } from "./lib/useEnteringKeys";
 export { recordSendOrigin, useSendFlight } from "./lib/sendFlight";
 export { flySaveToTarget, type SaveFlight } from "./lib/saveFlight";
 export * from "./responsive";
+export { textLang } from "./lib/textLang";
 export * from "./components/Breadcrumb";
 export * from "./components/Button";
 export * from "./components/ButtonContainer";

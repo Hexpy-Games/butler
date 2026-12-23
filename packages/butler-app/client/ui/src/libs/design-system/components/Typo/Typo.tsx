@@ -1,7 +1,8 @@
 import type { DsBaseProps } from "../../lib/dsProps";
 import type { HTMLAttributes, ReactNode, Ref } from "react";
 import { layoutItemAttributes, splitLayoutItemProps, type LayoutItemProps } from "../Layout/itemProps";
-import { isTextContent } from "./textContent";
+import { textLang } from "../../lib/textLang";
+import { isTextContent, textOf } from "./textContent";
 import styles from "./Typo.module.css";
 
 type TypoElement =
@@ -102,6 +103,7 @@ function createTypo(defaultAs: TypoElement, variantClassName: string) {
         data-align-with={alignWith}
         data-trim={isTextContent(children) ? "" : undefined}
         {...itemAttributes}
+        lang={textLang(textOf(children))}
         {...props}
         // One ref type for every element the variant can render as.
         ref={ref as Ref<HTMLElement & HTMLLabelElement & HTMLTimeElement & HTMLPreElement & HTMLHeadingElement & HTMLParagraphElement & HTMLDivElement & HTMLSpanElement>}

@@ -1,4 +1,3 @@
-// test-category: race
 /** Functional history acceptance in the real App with disposable data and no live model. */
 import { smokeCapture } from "../support/smoke-capture.ts";
 import { strict as assert } from "node:assert";

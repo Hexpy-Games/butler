@@ -46,6 +46,3 @@ impl GuidedCatalog {
         &self.snapshot
     }
 }
-
-#[cfg(test)]
-mod tests;

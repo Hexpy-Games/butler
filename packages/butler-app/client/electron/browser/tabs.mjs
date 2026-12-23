@@ -20,12 +20,13 @@ import { attachNativeWorlds, syncUserHeld } from "./native-worlds.mjs";
 import { PhoneLive } from "./phone-live.mjs";
 import { addressUrl, browsingEnabled, createLossBreaker, webUrl } from "./policy.mjs";
 import { createTabRestore } from "./restore.mjs";
-import { backgroundTab, controlTab, emulation, hearTab, pageBounds, wireAgentTab, executeBrowser, viewedTab, callRunning, viewportChanged } from "./agent.mjs";
+import { backgroundTab, controlTab, emulation, hearTab, pageBounds, wireAgentTab, executeBrowser, viewedTab, sizeHeld, viewportChanged } from "./agent.mjs";
 import { wireUserDialogs, publicDialog, prepareUserNavigation } from "./user-dialogs.mjs";
 import { popupHandler, allowPopup, syncPopup, closePopups, publishPopup } from "./popups.mjs";
 import { resolveDialog, requestClose } from "./dialogs.mjs";
 import { protectPartition, wireTab } from "./tab-events.mjs";
 import { clearOffer } from "./signin-offer.mjs";
+import { dropTemporaryPartition } from "./signin-promote.mjs";
 import { drainStills } from "./still-delivery.mjs";
 import { attachView, capturePage, detachView } from "./view-capture.mjs";
 import { createViewRecovery, failTab, recoverTab } from "./view-recovery.mjs";
@@ -139,7 +140,7 @@ class UserBrowser {
     // returns beneath it and stays on screen for the rest of the drag.
     const held = this.pointer.captures(tab.id) && this.pointer.attached === win;
     if (tab.attached !== win) this.detach(tab);
-    const before = tab.bounds?.viewport, hold = callRunning(this, tab);
+    const before = tab.bounds?.viewport, hold = sizeHeld(this, tab);
     tab.bounds = pageBounds(tab, tab.slot, hold);
     tab.viewportHeld = hold;
     viewportChanged(this, tab, before);
@@ -187,7 +188,7 @@ class UserBrowser {
   }
   pagePreferences(tab) {
     return { preload: fileURLToPath(new URL("./page-controls.cjs", import.meta.url)),
-      nodeIntegrationInSubFrames: true, additionalArguments: [...(tab.agent ? ["--butler-agent-page"] : []), ...(tab.profile === "signed_in" ? ["--butler-signin-capture"] : []), ...passkeyPageArgs()],
+      nodeIntegrationInSubFrames: true, additionalArguments: [...(tab.agent ? ["--butler-agent-page"] : []), ...(tab.profile === "signed_in" || tab.agent ? ["--butler-signin-capture"] : []), ...passkeyPageArgs()],
       disableDialogs: !tab.agent, partition: tab.partition, webgl: true,
       contextIsolation: true, nodeIntegration: false, sandbox: true, navigateOnDragDrop: false };
   }
@@ -300,11 +301,7 @@ class UserBrowser {
     if (tab.view?.webContents && !tab.view.webContents.isDestroyed()) tab.view.webContents.close({ waitForBeforeUnload: false });
     clearTimeout(tab.expiry);
     this.tabs.delete(id);
-    if (tab.profile === "signed_out" && ![...this.tabs.values()].some(item => item.partition === tab.partition)) {
-      if (profile) { void profile.clearStorageData(); void profile.clearCache(); }
-      for (const [owner, partition] of this.conversationPartitions) if (partition === tab.partition) this.conversationPartitions.delete(owner);
-      this.profiles.delete(tab.partition);
-    }
+    if (tab.profile === "signed_out") dropTemporaryPartition(this, tab.partition, profile);
     if (![...this.tabs.values()].some(item => item.agent || item.driven)) { this.agentWindow?.destroy(); this.agentWindow = null; }
     if (tab.owner === "mine") this.restore.changed();
     if (this.activeId === id) {

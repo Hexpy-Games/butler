@@ -1,7 +1,7 @@
 //! Wire projections retain exact approval text; unknown wire kinds remain visible.
 use super::super::{
     ActivityItem, Approval, AuthorityCard, CardKind, ChatId, ChatRef, ChatSummary, EventCursor,
-    Message, MessageCursor, MessagePage, RequestRef, Risk, Role, SessionId, SourceError, Space,
+    Message, MessageCursor, MessagePage, RequestRef, Role, SessionId, SourceError, Space,
     Timestamp, TurnId,
     model::{Access, Operation, Target, ToolChip},
 };
@@ -164,12 +164,6 @@ fn approval(raw: &Value) -> Result<Approval, Error> {
             .flatten()
             .map(|v| v.as_bool().unwrap_or(false))
             .collect(),
-        risk: match raw["risk"].as_str() {
-            Some("low") => Some(Risk::Low),
-            Some("medium") => Some(Risk::Medium),
-            Some("high") => Some(Risk::High),
-            _ => None,
-        },
     })
 }
 

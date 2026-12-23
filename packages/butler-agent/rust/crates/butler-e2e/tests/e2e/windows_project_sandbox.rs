@@ -196,7 +196,7 @@ async fn desktop_project_write_cleans_drive_journal() -> Result<(), HarnessError
     butler_e2e::skip_unless!(!command_sandbox::POSIX_SHELL, "Windows desktop sandbox");
     butler_e2e::skip_unless!(
         std::env::var("BUTLER_E2E_WINDOWS_SANDBOX_DESKTOP").as_deref() == Ok("1"),
-        "owner desktop harness required"
+        "interactive desktop harness required"
     );
     let mut setup = Setup::new("WINDOWS-PROJECT-WRITE")?;
     let root = setup.sandbox.home.join("project");

@@ -38,10 +38,6 @@ The live harness accepts commands on stdin: `connected`, `open <chat>`, `new`,
 `LIVE OK`. The main Rust workspace's `butler-e2e` example `gpui_shell` drives these
 with a local stub provider, stops/restarts its own agent, and saves both themes.
 
-## Tests
-
-`cargo test -p butler-shell` runs the data store's tests against a fake source.
-
 ## Licences
 
 See [THIRD-PARTY-NOTICES](THIRD-PARTY-NOTICES).
