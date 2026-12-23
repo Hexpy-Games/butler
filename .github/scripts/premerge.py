@@ -35,7 +35,8 @@ ELECTRON = 'packages/butler-app/client/electron'
 # The browser pane moving in the real App. No CI job runs this smoke: it fails on hosted macOS runners and passes on
 # a real Mac, so a macOS host runs it here when one of these inputs changes.
 PANE_MOTION_INPUTS = (f'{ELECTRON}/browser/', f'{UI}/src/components/browser/',
-                      f'{UI}/src/libs/design-system/blocks/AdaptiveShell/',
+                      *(f'{UI}/src/libs/design-system/blocks/{block}/' for block in (
+                          'AdaptiveShell', 'BrowserPane', 'NativeViewSlot', 'PageCard', 'TitlebarShell')),
                       'tests/smoke/browser-split-motion-electron.ts', 'tests/support/browser-agent-app.ts',
                       'tests/support/browser-shell-acceptance.ts')
 MOBILE = ROOT / 'packages/butler-mobile'
@@ -115,7 +116,7 @@ def selected_jobs(paths, windows=prepush.HOST_IS_WINDOWS):
         if not jobs.get(name):
             continue
         if (JOB_OS[name] == 'windows') != windows or (JOB_OS[name] == 'macos' and sys.platform != 'darwin'):
-            print(f'premerge: skip {name} (it runs on {JOB_OS[name]} only)', flush=True)
+            print(f'premerge: skip {name} (it does not run on this host)', flush=True)
             continue
         selected.append(name)
     return selected
