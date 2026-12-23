@@ -4,6 +4,7 @@ mod capture_fixture;
 mod inventory;
 mod journal;
 mod lifetime;
+mod pending;
 pub use journal::fence_instruction_project;
 mod transaction;
 mod work;
@@ -288,9 +289,29 @@ impl RememberedRuleOwner {
             let result = if cancellation.is_cancelled() {
                 Err(failure("rule_write_cancelled"))
             } else {
+                let target_handle = match &request {
+                    transaction::Request::Forget { target, .. } => Some(target.handle.clone()),
+                    transaction::Request::Remember { .. } => None,
+                };
                 journal::drain_locked(&owner)
                     .and_then(|_| transaction::run(&owner, Some(request)))
-                    .map_err(|error| owner.pending_error(error))
+                    .map_err(|error| {
+                        let message = match pending::read(&owner.root()) {
+                            Ok(pending::Pending::Absent) => return error,
+                            Ok(pending::Pending::Change(change))
+                                if target_handle.as_deref()
+                                    == Some(change.entry.handle.as_str())
+                                    && change.entry.state != "active" =>
+                            {
+                                "Rule change is pending recovery."
+                            }
+                            Ok(_) | Err(_) => {
+                                "The rule was not deleted. An earlier rule change has not finished."
+                            }
+                        };
+                        CognitionError::new(CognitionCode::MemorySourceUnavailable, message)
+                            .with_source(error)
+                    })
                     .and_then(|result| {
                         let mut receipt = result.ok_or_else(|| failure("rule_receipt_missing"))?;
                         receipt.recall_state = owner.recall_state(&receipt)?;
@@ -389,16 +410,19 @@ pub(super) fn rule_pending(
     memory_root: &std::path::Path,
     record_id: &str,
 ) -> CognitionResult<bool> {
-    let pending: Option<transaction::Intent> = inventory::read_json(
-        &crate::cognition::explicit_memory_rules_root(memory_root).join("pending.json"),
-    )?;
+    let root = crate::cognition::explicit_memory_rules_root(memory_root);
+    let changing = match pending::read(&root) {
+        Ok(pending::Pending::Change(change)) => change.entry.record_id == record_id,
+        Ok(pending::Pending::Damaged(_)) | Err(_) => return Ok(true),
+        Ok(pending::Pending::Absent) => false,
+    };
     let captured_change = match captured_revision(memory_root, record_id)? {
         Some(revision) => {
             read_binding(memory_root, record_id)?.is_none_or(|binding| binding.revision != revision)
         }
         None => false,
     };
-    Ok(pending.is_some_and(|pending| pending.entry.record_id == record_id) || captured_change)
+    Ok(changing || captured_change)
 }
 
 pub(super) fn captured_revision(
