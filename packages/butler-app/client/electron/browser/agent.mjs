@@ -133,7 +133,7 @@ export function pageBounds(tab, box, hold = false) {
     if (!tab.agent) return box;
     const width = Math.min(MAX_PAGE_WIDTH, Math.max(MIN_PAGE_WIDTH, box.width));
     const fit = { width, height: Math.max(1, Math.round(box.height * width / box.width)) };
-    // A call in flight keeps the page size its observation saw; only the scale follows the box.
+    // A held page keeps its size (see sizeHeld); only the scale follows the box.
     const viewport = hold && tab.bounds?.viewport || fit;
     return { ...box, viewport, scale: box.width / viewport.width };
   }
