@@ -6,6 +6,7 @@ import { MediaFrame } from "../../components/MediaFrame";
 import { Tag } from "../../components/Tag";
 import type { DsPrivateStyleProps } from "../../lib/dsProps";
 import { dsClass } from "../../lib/internal";
+import { textLang } from "../../lib/textLang";
 import { LibraryBlockPreview } from "./LibraryBlockPreview";
 import { LibraryTitleInput, type LibraryCardEditing } from "./LibraryTitleInput";
 import styles from "./LibraryCard.module.css";
@@ -53,7 +54,7 @@ export interface LibraryCardProps extends DsPrivateStyleProps {
 }
 
 function Media({ media }: { media: Exclude<LibraryCardMedia, { kind: "image" }> }) {
-  if (media.kind === "quote") return <span className={styles.quote}>{media.text}</span>;
+  if (media.kind === "quote") return <span className={styles.quote} lang={textLang(media.text)}>{media.text}</span>;
   if (media.kind === "block") return <LibraryBlockPreview>{media.content}</LibraryBlockPreview>;
   if (media.kind === "icon") return <span className={styles.icon} aria-hidden="true">{media.icon}</span>;
   return (

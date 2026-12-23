@@ -4,6 +4,7 @@ import { Clickable } from "../../components/Clickable";
 import { Folder } from "../../components/Icons";
 import type { DsPrivateStyleProps } from "../../lib/dsProps";
 import { dsClass } from "../../lib/internal";
+import { textLang } from "../../lib/textLang";
 import styles from "./GroupTile.module.css";
 
 /** One cell of the mosaic: a crop, a text scrap's words, a document, or a site (favicon and host) for a bookmark. */
@@ -34,7 +35,7 @@ export interface GroupTileProps extends DsPrivateStyleProps {
 
 function Cell({ preview }: { preview: GroupTilePreview }) {
   if (preview.kind === "image") return <span className={styles.cell}><img className={styles.image} src={preview.src} alt="" draggable={false} /></span>;
-  if (preview.kind === "quote") return <span className={styles.cell}><span className={styles.quote}>{preview.text}</span></span>;
+  if (preview.kind === "quote") return <span className={styles.cell}><span className={styles.quote} lang={textLang(preview.text)}>{preview.text}</span></span>;
   if (preview.kind === "site") {
     return (
       <span className={styles.cell}>

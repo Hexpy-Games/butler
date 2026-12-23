@@ -1,7 +1,7 @@
 import { createContext, useContext, useMemo } from "react";
 import ReactMarkdown, { type Components } from "react-markdown";
 import remarkGfm from "remark-gfm";
-import { ArtifactPreviewImage, MarkdownContent, MarkdownLink, MarkdownTable } from "@/butler-ds";
+import { ArtifactPreviewImage, MarkdownContent, rehypeTextLang, MarkdownLink, MarkdownTable } from "@/butler-ds";
 import type { MessageFileRef } from "@/app/types.ts";
 import { useMessageFileSource } from "@/hooks/useMessageFileSource.ts";
 import { getCanonEpic } from "@/app/canonApi.ts";
@@ -41,7 +41,7 @@ export function EpicMarkdown({ epicId, description, attachments = NO_ATTACHMENTS
 }) {
   const files = useMemo(() => ({ epicId, attachments }), [epicId, attachments]);
   return <EpicFiles.Provider value={files}><MarkdownContent density={density} data-test-class="canon-markdown">
-    <ReactMarkdown remarkPlugins={[remarkGfm]} skipHtml components={components}
+    <ReactMarkdown remarkPlugins={[remarkGfm]} rehypePlugins={[rehypeTextLang]} skipHtml components={components}
       urlTransform={url => /^(attachment:|https?:|mailto:)/iu.test(url) ? url : ""}>{description}</ReactMarkdown>
   </MarkdownContent></EpicFiles.Provider>;
 }

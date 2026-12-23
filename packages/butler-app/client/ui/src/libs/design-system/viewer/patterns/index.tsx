@@ -79,7 +79,7 @@ export const PATTERNS: PatternDefinition[] = [
     title: "Korean typography",
     summary: "Korean wraps between words (keep-all), never inside one; long unbroken tokens such as paths and URLs still wrap instead of overflowing.",
     rules: [
-      "Set lang on the root (or on a Korean subtree); :lang(ko) applies word-break: keep-all and overflow-wrap.",
+      "Set each text block’s lang to ko for Hangul, ja for kana, or und for Han alone, otherwise inheriting the UI language so Korean wraps by word, other languages wrap normally, and long tokens can wrap anywhere.",
       "Never add word-break overrides per component; write copy that fits instead.",
       "Check every screen in KO: labels are often longer and particles attach to words.",
     ],

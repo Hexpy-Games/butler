@@ -345,6 +345,33 @@ async function checkLeniencyAndExpand(page: Page) {
     "The page has no horizontal overflow");
 }
 
+async function checkLineBreaks(page: Page) {
+  const answer = "# 부산역까지 가는 열차 시간과 요금 안내\n\n서울에서 출발하는 열차를 타고 부산역까지 이동하는 방법입니다.\n\n"
+    + "- 출발하기 전에 승차권을 확인하세요.\n\n| 구간 | 요금 |\n| --- | --- |\n| 서울에서 부산역까지 | 59,800원 |\n\n"
+    + `| 案内 |\n| --- |\n| 新幹線で目的地まで移動する際には出発時刻と到着時刻を事前に確認してください |\n\n\`${"a".repeat(90)}\``;
+  currentFixture = { messages: [{ ...message(null), id: "question", role: "user",
+    text: "서울에서 출발하는 열차로 부산역까지 가는 방법과 승차권 가격을 알려주세요.", answer_blocks: [] },
+    { ...message(null), text: answer, answer_blocks: [] }] };
+  await page.setViewportSize({ width: 390, height: 1000 });
+  for (const ui of ["en", "ko"]) {
+    await page.goto(`${base}?visual=components&theme=light&locale=${ui}`);
+    const markdown = page.locator('[data-test-class="markdown-document"]');
+    const japanese = markdown.getByRole("cell", { name: /^新幹線/ });
+    await japanese.evaluate(() => document.fonts.ready.then(() => undefined));
+    const split = await page.locator('[data-test-class="user-message-text"], [data-test-class="markdown-document"]').evaluateAll(nodes => nodes.flatMap(node => {
+      const walker = document.createTreeWalker(node, NodeFilter.SHOW_TEXT), range = document.createRange(), words: string[] = [];
+      for (let text = walker.nextNode(); text; text = walker.nextNode()) for (const match of (text.textContent ?? "").matchAll(/[\d,]*\p{Script=Hangul}+/gu)) {
+        range.setStart(text, match.index); range.setEnd(text, match.index + match[0].length);
+        if (new Set(Array.from(range.getClientRects(), rect => rect.top)).size > 1) words.push(match[0]);
+      }
+      return words;
+    }));
+    assert.deepEqual(split, [], `Korean words stay whole (${ui})`);
+    assert(await japanese.evaluate(cell => { const range = document.createRange(); range.selectNodeContents(cell); return new Set(Array.from(range.getClientRects(), rect => rect.top)).size >= 2; }), `Japanese wraps inside a table cell (${ui})`);
+    assert(await markdown.evaluate(node => node.scrollWidth <= node.clientWidth), `A long token stays inside the answer (${ui})`);
+  }
+}
+
 async function checkV2(page: Page, width: number, theme: string, background: string) {
   const fixture = JSON.parse(readFileSync(join(root, "tests/smoke/answer-blocks-mock.json"), "utf8"));
   const spec = fixture.v2 as AnswerBlocks;
@@ -455,7 +482,7 @@ try {
     await checkCardTargetsAndViewer(page, 1440, "light");
     if (smokeCapture) await checkCardTargetsAndViewer(page, 390, "dark");
     await checkLeniencyAndExpand(page);
-
+    await checkLineBreaks(page);
     const url = "http://example.com/source";
     const markdown = { ...message(null), text: `[Read the source](${url})`, answer_blocks: [] };
     currentFixture = { messages: [markdown] };

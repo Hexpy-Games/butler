@@ -24,6 +24,8 @@ Major headings following content have section spacing. Only the document's
 first heading is flush with the container; nested first-child headings must
 not accidentally lose their section margin.
 
+Pass `rehypeTextLang` before any streaming plugin to set each block’s `lang` to `ko` for Hangul, `ja` for kana, or `und` for Han alone, otherwise inheriting the UI language so Korean wraps by word, other languages wrap normally, and long tokens can wrap anywhere.
+
 While text streams, pass `useStreamingReveal(text, streaming)` as
 react-markdown `rehypePlugins`: recently appended chunks are wrapped in spans
 that fade in (opacity only, no layout shift) and settled text renders as
