@@ -2,7 +2,6 @@
 use super::stub;
 use butler_e2e::e2e::{HarnessError, sandbox::Sandbox};
 use std::{
-    path::PathBuf,
     process::{Child, Command, Stdio},
     sync::Arc,
     time::Duration,
@@ -19,9 +18,9 @@ impl Process {
         rounds: usize,
         mode: &str,
     ) -> Result<Self, HarnessError> {
-        let binary = binary()?;
+        let mut command = command()?;
         let log = std::fs::File::create(sandbox.logs.join(format!("{mode}.log")))?;
-        let child = Command::new(binary)
+        let child = command
             .args([
                 sandbox.data.join("round-store.sqlite").to_str().unwrap(),
                 &format!("{endpoint}/v1/responses"),
@@ -78,11 +77,13 @@ impl Drop for Process {
         let _ = self.child.wait();
     }
 }
-fn binary() -> Result<PathBuf, HarnessError> {
+fn command() -> Result<Command, HarnessError> {
     if let Some(path) = std::env::var_os("BUTLER_E2E_ROUND_STORE_BIN") {
-        return Ok(path.into());
+        return Ok(Command::new(path));
     }
-    butler_e2e::e2e::binary::fixture_binary("e2e-round-store")
+    let mut command = Command::new(butler_e2e::e2e::binary::fixture_binary("e2e-companion")?);
+    command.arg("e2e-round-store");
+    Ok(command)
 }
 pub(in super::super) async fn wait(
     script: &Arc<stub::Script>,

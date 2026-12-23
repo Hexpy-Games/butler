@@ -1,6 +1,6 @@
 //! Offline hosted chat contracts through the production adapter and HTTP stream.
 #![allow(clippy::unwrap_used, reason = "E2E assertions")]
-#[path = "../src/bin/provider_stream/config.rs"]
+#[path = "../src/bin/e2e-companion/provider_stream/config.rs"]
 mod config;
 use axum::{Json, Router, extract::State, response::IntoResponse, routing::post};
 use butler_core::locale::LocaleCollation;

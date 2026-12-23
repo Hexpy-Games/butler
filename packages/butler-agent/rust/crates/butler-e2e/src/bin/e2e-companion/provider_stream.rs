@@ -64,19 +64,19 @@ impl AgentLoopProgress for Progress {
 }
 
 #[tokio::main]
-async fn main() -> Result<(), Box<dyn std::error::Error>> {
+pub(crate) async fn run() -> Result<(), Box<dyn std::error::Error>> {
     let mut input = String::new();
     std::io::stdin().read_to_string(&mut input)?;
     let cases: Vec<Value> = serde_json::from_str(&input)?;
     let mut results = Vec::new();
     for case in cases {
-        results.push(run(case).await?);
+        results.push(run_case(case).await?);
     }
     println!("{}", json!(results));
     Ok(())
 }
 
-async fn run(case: Value) -> Result<Value, Box<dyn std::error::Error>> {
+async fn run_case(case: Value) -> Result<Value, Box<dyn std::error::Error>> {
     use axum::{Router, response::IntoResponse, routing::post};
     let body = case["body"].as_str().unwrap().to_owned();
     let content_type = if case["sse"] == true {

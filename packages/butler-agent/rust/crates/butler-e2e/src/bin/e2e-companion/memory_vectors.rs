@@ -18,8 +18,7 @@ use sha2::{Digest, Sha256};
 use std::{collections::BTreeMap, path::PathBuf, sync::Arc, time::Duration};
 
 #[tokio::main]
-async fn main() {
-    let args: Vec<_> = std::env::args().collect();
+pub(crate) async fn run(args: &[String]) {
     let data = PathBuf::from(&args[2]);
     let active: Value = serde_json::from_slice(
         &std::fs::read(data.join("cognition/memory/active-generation.json")).unwrap(),

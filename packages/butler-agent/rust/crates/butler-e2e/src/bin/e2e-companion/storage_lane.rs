@@ -23,8 +23,7 @@ mod cleanup;
 
 type Published = Arc<Mutex<Vec<String>>>;
 
-fn main() {
-    let args: Vec<_> = std::env::args().collect();
+pub(crate) fn run(args: &[String]) {
     let path = PathBuf::from(&args[2]);
     match args[1].as_str() {
         "begin" => failed_begin(&path),

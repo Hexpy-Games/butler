@@ -18,10 +18,9 @@ impl Direct {
             .sandbox
             .home
             .join(format!("connector-{}.stderr", uuid::Uuid::new_v4()));
-        let mut command = Command::new(butler_e2e::e2e::binary::fixture_binary(
-            "e2e-mail-connector",
-        )?);
+        let mut command = Command::new(butler_e2e::e2e::binary::fixture_binary("e2e-companion")?);
         command
+            .arg("e2e-mail-connector")
             .env_clear()
             .envs(butler_e2e::e2e::binary::system_environment())
             .env("BUTLER_CONNECTOR_FIELDS", fields(fake).to_string())

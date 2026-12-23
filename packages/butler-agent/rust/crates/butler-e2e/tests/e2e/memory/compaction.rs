@@ -375,13 +375,13 @@ async fn assert_instructions(
 }
 
 async fn inspect(command: &str, data: &Path) -> Result<Value, HarnessError> {
-    let output = tokio::process::Command::new(butler_e2e::e2e::binary::fixture_binary(
-        "e2e-memory-vectors",
-    )?)
-    .arg(command)
-    .arg(data)
-    .output()
-    .await?;
+    let output =
+        tokio::process::Command::new(butler_e2e::e2e::binary::fixture_binary("e2e-companion")?)
+            .arg("e2e-memory-vectors")
+            .arg(command)
+            .arg(data)
+            .output()
+            .await?;
     assert!(
         output.status.success(),
         "{}",

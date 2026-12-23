@@ -443,7 +443,8 @@ async fn invoke(
     let stdout = dir.join("stdout.json");
     let stderr = dir.join("stderr.log");
     let endpoint = format!("{}{}", server.endpoint, fixture["path"].as_str().unwrap());
-    let mut child = Command::new(fixture_binary("e2e-provider-streaming")?)
+    let mut child = Command::new(fixture_binary("e2e-companion")?)
+        .arg("e2e-provider-streaming")
         .args([
             endpoint.as_str(),
             fixture["model"].as_str().unwrap(),

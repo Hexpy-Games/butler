@@ -142,7 +142,7 @@ rounded to the hour (`{{EPOCH_MS+Δ}}`, `{{EPOCH_S+Δ}}`); replay turns them
 into times relative to the replay, so no cassette pins a subscription
 anniversary and none goes stale. After the sanitizer learns a rule, committed
 cassettes are re-sanitized without new traffic:
-`cargo run -p butler-e2e --bin e2e-resanitize -- <scenario>...`.
+`cargo run -p butler-e2e --bin e2e-companion -- e2e-resanitize <scenario>...`.
 
 ## Record / replay
 

@@ -14,8 +14,7 @@ impl ModelConfigurationClock for Clock {
     }
 }
 #[tokio::main]
-async fn main() -> Result<(), Box<dyn std::error::Error>> {
-    let args: Vec<_> = std::env::args().collect();
+pub(crate) async fn run(args: &[String]) -> Result<(), Box<dyn std::error::Error>> {
     let data = std::path::PathBuf::from(&args[1]);
     let config = Arc::new(ModelConfiguration::new(
         data.clone(),

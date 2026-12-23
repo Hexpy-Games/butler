@@ -58,7 +58,8 @@ async fn second_attempt_is_judged_by_its_own_first_output() -> Result<(), Harnes
     let (stdout, stderr) = (logs.join("out.json"), logs.join("err.log"));
     let started = Instant::now();
     // The companion's policy: total 10 s, no idle limit, 2 attempts.
-    let status = Command::new(fixture_binary("e2e-provider-streaming")?)
+    let status = Command::new(fixture_binary("e2e-companion")?)
+        .arg("e2e-provider-streaming")
         .args([
             format!("{}/v1/chat/completions", server.base_url),
             "qwen/qwen3.7-max".into(),

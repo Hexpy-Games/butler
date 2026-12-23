@@ -12,7 +12,8 @@ fn run(scenario: &str) -> Result<(), Box<dyn std::error::Error>> {
     let directory =
         Directory(std::env::temp_dir().join(format!("storage-lane-{}", uuid::Uuid::new_v4())));
     std::fs::create_dir(&directory.0)?;
-    let output = std::process::Command::new(fixture_binary("e2e-storage-lane")?)
+    let output = std::process::Command::new(fixture_binary("e2e-companion")?)
+        .arg("e2e-storage-lane")
         .arg(scenario)
         .arg(directory.0.join("app.sqlite"))
         .env("BUTLER_DEBUG_COMMAND_TIMINGS", "1")
