@@ -1,6 +1,6 @@
 //! Image-only usage with historical costs and indexed time-range aggregation.
 use super::{AppApplication, AppStorageError, GatewayApplicationError, app_error};
-use butler_models::models::{ImageOutputPricing, ModelCatalog};
+use butler_models::models::{BilledImageCall, ImageOutputPricing, ModelCatalog};
 use rusqlite::{Connection, params};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -18,6 +18,10 @@ pub struct ImageUsageRecord {
     pub provider_id: String,
     pub op: ImageUsageOperation,
     pub images: u32,
+    #[serde(default)]
+    pub input_images: u32,
+    #[serde(default)]
+    pub output_pixels: Option<u64>,
     pub input_text_tokens: Option<u64>,
     pub input_image_tokens: Option<u64>,
     pub output_image_tokens: Option<u64>,
@@ -107,13 +111,15 @@ fn record(
     pricing: Option<&ImageOutputPricing>,
 ) -> Result<(), AppStorageError> {
     let cost = pricing.and_then(|p| {
-        p.estimated_cost(
-            row.input_text_tokens,
-            row.input_image_tokens,
-            row.output_image_tokens,
-            row.quality.as_deref(),
-            row.images,
-        )
+        p.estimated_cost(&BilledImageCall {
+            input_text_tokens: row.input_text_tokens,
+            input_image_tokens: row.input_image_tokens,
+            output_image_tokens: row.output_image_tokens,
+            quality: row.quality.as_deref(),
+            images: row.images,
+            input_images: row.input_images,
+            output_pixels: row.output_pixels,
+        })
     });
     let op = match row.op {
         ImageUsageOperation::Generate => "generate",
