@@ -59,6 +59,7 @@ pub struct ImageGenResult {
     pub mime: &'static str,
     pub usage: ImageUsage,
     pub images: u32,
+    pub output_pixels: u64,
 }
 #[derive(Debug, thiserror::Error)]
 #[error("{message}")]
@@ -160,22 +161,23 @@ fn decode(data: &str, usage: ImageUsage) -> Result<ImageGenResult, ImageGenError
     image_result(bytes, usage)
 }
 fn image_result(bytes: Vec<u8>, usage: ImageUsage) -> Result<ImageGenResult, ImageGenError> {
-    let mime = match image::guess_format(&bytes) {
-        Ok(image::ImageFormat::Png) => "image/png",
-        Ok(image::ImageFormat::Jpeg) => "image/jpeg",
-        Ok(image::ImageFormat::WebP) => "image/webp",
-        _ => {
-            return Err(ImageGenError::new(
-                "image_response_invalid",
-                "Unsupported image data.",
-            ));
-        }
+    let invalid = || ImageGenError::new("image_response_invalid", "Invalid image data.");
+    let reader = image::ImageReader::new(std::io::Cursor::new(&bytes))
+        .with_guessed_format()
+        .map_err(|_| invalid())?;
+    let mime = match reader.format() {
+        Some(image::ImageFormat::Png) => "image/png",
+        Some(image::ImageFormat::Jpeg) => "image/jpeg",
+        Some(image::ImageFormat::WebP) => "image/webp",
+        _ => return Err(invalid()),
     };
+    let (width, height) = reader.into_dimensions().map_err(|_| invalid())?;
     Ok(ImageGenResult {
         bytes,
         mime,
         usage,
         images: 1,
+        output_pixels: u64::from(width) * u64::from(height),
     })
 }
 fn base(request: &ImageGenRequest, default: &str) -> String {

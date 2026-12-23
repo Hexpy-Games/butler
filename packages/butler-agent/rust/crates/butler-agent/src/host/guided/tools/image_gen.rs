@@ -42,6 +42,7 @@ pub(super) async fn execute(
     let model = request.0.target.metadata.clone();
     let quality = request.0.quality.clone();
     let size = request.0.size.clone();
+    let input_images = request.0.inputs.len();
     let source = request.0.inputs.first().map(|i| i.bytes.clone());
     let mask = request.0.mask.clone();
     owner
@@ -56,7 +57,17 @@ pub(super) async fn execute(
                 .vision(&invocation.model_execution.active_model_ref())
                 .await;
             persist(
-                &client, invocation, call, result, source, mask, parent, &model, size, quality,
+                &client,
+                invocation,
+                call,
+                result,
+                source,
+                mask,
+                parent,
+                &model,
+                size,
+                quality,
+                input_images,
                 vision,
             )
             .await
@@ -89,6 +100,7 @@ async fn persist(
     model: &butler_models::models::ModelProviderMetadata,
     size: Option<String>,
     quality: Option<String>,
+    input_images: usize,
     vision: bool,
 ) -> Result<Value, ImageGenError> {
     let bytes = if let (Some(source), Some(mask)) = (source, mask) {
@@ -131,7 +143,7 @@ async fn persist(
         .as_str()
         .ok_or_else(|| ImageGenError::new("image_store_failed", "Image could not be stored."))?;
     let usage = result.usage;
-    let recorded=client.call("images.usage",&Value::Null,&json!({"ts":chrono::Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Millis,true),"model_ref":model.model_ref,"provider_id":model.provider_id,"op":if call.name=="edit_image"{"edit"}else{"generate"},"images":result.images,"input_text_tokens":usage.input_text_tokens,"input_image_tokens":usage.input_image_tokens,"output_image_tokens":usage.output_image_tokens,"quality":quality}),invocation.cancellation).await;
+    let recorded=client.call("images.usage",&Value::Null,&json!({"ts":chrono::Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Millis,true),"model_ref":model.model_ref,"provider_id":model.provider_id,"op":if call.name=="edit_image"{"edit"}else{"generate"},"images":result.images,"input_images":input_images,"output_pixels":result.output_pixels,"input_text_tokens":usage.input_text_tokens,"input_image_tokens":usage.input_image_tokens,"output_image_tokens":usage.output_image_tokens,"quality":quality}),invocation.cancellation).await;
     if recorded["ok"] != true {
         return Err(ImageGenError::new(
             "image_usage_failed",
