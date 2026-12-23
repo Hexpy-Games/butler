@@ -1,5 +1,6 @@
 import { useId, useLayoutEffect, useRef, useState } from "react";
 import { Button } from "../../components/Button";
+import { textLang } from "../../lib/textLang";
 import styles from "./ItemCard.module.css";
 
 /**
@@ -30,7 +31,7 @@ export function ItemCardText({ text, showMoreLabel, showLessLabel }: { text: str
   }, [toggle, text]);
   return (
     <span className={styles.textBlock}>
-      <p id={id} ref={ref} className={styles.text} data-expanded={expanded ? "true" : undefined}>{text}</p>
+      <p id={id} ref={ref} className={styles.text} lang={textLang(text)} data-expanded={expanded ? "true" : undefined}>{text}</p>
       {toggle && clampable ? (
         <Button type="button" variant="inline" aria-controls={id} aria-expanded={expanded} onClick={() => setExpanded((value) => !value)}>
           {expanded ? showLessLabel : showMoreLabel}

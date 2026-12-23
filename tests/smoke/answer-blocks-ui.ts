@@ -366,9 +366,9 @@ async function checkLineBreaks(page: Page) {
       }
       return words;
     }));
-    assert.deepEqual(split, [], `LB-01 (${ui})`);
-    assert(await japanese.evaluate(cell => { const range = document.createRange(); range.selectNodeContents(cell); return new Set(Array.from(range.getClientRects(), rect => rect.top)).size >= 2; }), `LB-02 (${ui})`);
-    assert(await markdown.evaluate(node => node.scrollWidth <= node.clientWidth), `LB-03 (${ui})`);
+    assert.deepEqual(split, [], `Korean words stay whole (${ui})`);
+    assert(await japanese.evaluate(cell => { const range = document.createRange(); range.selectNodeContents(cell); return new Set(Array.from(range.getClientRects(), rect => rect.top)).size >= 2; }), `Japanese wraps inside a table cell (${ui})`);
+    assert(await markdown.evaluate(node => node.scrollWidth <= node.clientWidth), `A long token stays inside the answer (${ui})`);
   }
 }
 

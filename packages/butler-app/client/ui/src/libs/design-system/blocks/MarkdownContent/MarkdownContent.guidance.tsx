@@ -22,7 +22,7 @@ function SpecExcerpt() {
 
 // #region recipe: Links in markdown
 function LinkedReply({ faviconSrc }: { faviconSrc?: (href: string) => string | undefined }) {
-  // Product: <ReactMarkdown components={{ a: MarkdownLink, table: MarkdownTable }}>
+  // Product: <ReactMarkdown components={{ a: MarkdownLink, table: MarkdownTable }} rehypePlugins={[rehypeTextLang]}>
   return (
     <MarkdownContent faviconSrc={faviconSrc}>
       <p>

@@ -5,7 +5,9 @@ import { IconButton } from "../../components/IconButton";
 import { AlertCircle, Clock3, PencilLine, Trash2 } from "../../components/Icons";
 import { Tooltip } from "../../components/Tooltip";
 import { Typo } from "../../components/Typo";
+import { textOf } from "../../components/Typo/textContent";
 import { useSendFlight } from "../../lib/sendFlight";
+import { textLang } from "../../lib/textLang";
 import styles from "./QueuedMessage.module.css";
 import { dsClass } from "../../lib/internal";
 
@@ -132,7 +134,7 @@ function ClampedText({ children, showMoreLabel, showLessLabel }: {
   }, [clamp, children]);
   return (
     <>
-      <div id={id} ref={textRef} className={styles.text} data-test-class="queued-message-text"
+      <div id={id} ref={textRef} className={styles.text} lang={textLang(textOf(children))} data-test-class="queued-message-text"
         data-clamped={clamp ? String(!expanded) : undefined}>
         {children}
       </div>
