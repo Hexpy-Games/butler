@@ -357,8 +357,15 @@ async fn cb_12_proposal_upgrade_preserves_rows_and_indexes() -> Result<(), Harne
         before
     );
     assert_eq!(
-        rows(&db, "SELECT source,actor_json FROM canon_proposals")?,
-        vec![vec![Value::Text("chat".into()), Value::Null]]
+        rows(
+            &db,
+            "SELECT source,actor_json,awaits_app FROM canon_proposals"
+        )?,
+        vec![vec![
+            Value::Text("chat".into()),
+            Value::Null,
+            Value::Integer(0)
+        ]]
     );
     for sql in [
         butler_canon::store::proposals::queries::GET,
@@ -377,7 +384,8 @@ async fn cb_12_proposal_upgrade_preserves_rows_and_indexes() -> Result<(), Harne
     );
     let before = snapshot(&db)?;
     db.execute_batch(
-        "CREATE INDEX canon_proposals_open ON canon_proposals(created_at) WHERE state='open';",
+        "ALTER TABLE canon_proposals DROP COLUMN awaits_app;
+        CREATE INDEX canon_proposals_open ON canon_proposals(created_at) WHERE state='open';",
     )?;
     drop(db);
     s.restart().await?;

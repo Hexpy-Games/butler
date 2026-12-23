@@ -13,6 +13,12 @@ fn cards(db: &Connection, plan: Option<&str>, project: &str) -> Result<Vec<Value
     }
     super::super::agents::enrich(db, &mut works)?;
     super::super::criteria::enrich(db, &mut works)?;
+    let pending = super::super::mcp_proposals::open_counts(db, project)?;
+    for work in &mut works {
+        if let Some(count) = pending.get(text(work, "id")?) {
+            work["pending_spec_proposals"] = json!(count);
+        }
+    }
     Ok(works)
 }
 pub(super) fn backlog_revision(db: &Connection, project: &str) -> Result<i64> {
@@ -40,7 +46,8 @@ pub fn plan(db: &Connection, id: &str) -> Result<Value> {
     Ok(plan)
 }
 pub fn epic(db: &Connection, id: &str) -> Result<Value> {
-    let work = epic_only(db, id)?;
+    let mut work = epic_only(db, id)?;
+    work["proposals"] = super::super::mcp_proposals::open(db, id)?;
     let mut works = [public_work(db, work)?];
     super::super::agents::enrich(db, &mut works)?;
     super::super::criteria::enrich(db, &mut works)?;

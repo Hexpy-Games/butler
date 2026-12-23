@@ -58,6 +58,11 @@ pub(super) struct Create {
 }
 #[derive(Debug, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
+pub(super) struct Proposal {
+    pub(super) proposal_id: String,
+}
+#[derive(Debug, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
 pub(super) struct Propose {
     pub(super) spec_id: String,
     pub(super) base_revision: i64,

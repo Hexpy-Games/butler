@@ -9,7 +9,7 @@ import { Database } from "bun:sqlite";
 import { createNativeAppServer } from "../support/native-app-server.ts";
 import { launchSmokeBrowser } from "../support/smoke-browser.ts";
 import { assertAssigneeLayout, mcpFocusAudit, runMcpMatrix } from "../support/canon-mcp-matrix.ts";
-import type { EpicDetail, PlanDetail } from "../../packages/butler-protocol/src/canon-contracts.ts";
+import type { CanonSpecDetail, EpicDetail, PlanDetail } from "../../packages/butler-protocol/src/canon-contracts.ts";
 const cases = captureCells([1440, 390]).flatMap(w => captureCells(["light", "dark"]).flatMap(t => captureCells(["plain", "wallpaper"]).map(bg => `${w}-${t}-${bg}`)));
 if (await runMcpMatrix(cases, "BUTLER_CANON_MCP_INSPECTOR_CASE", import.meta.path)) process.exit(0);
 const [widthText, theme, background] = process.env.BUTLER_CANON_MCP_INSPECTOR_CASE!.split("-");
@@ -99,6 +99,36 @@ try {
         const activity = detail.locator('[data-test-class="canon-activity"]');
         await activity.getByText("예정 → 진행 중", { exact: true }).waitFor();
         assert.doesNotMatch(await activity.innerText(), /in_progress|planned/u);
+      }
+      if (!before) {
+        const currentProse = "연결 권한을 먼저 확인합니다.";
+        const proposedProse = "공유 권한을 먼저 확인합니다.";
+        const currentCriterion = "변경 이력을 남깁니다.";
+        const proposedCriterion = "검토 이력을 남깁니다.";
+        const currentBody = `# 검토 기준\n\n${currentProse}\n\n- RV-01 ${currentCriterion}`;
+        const proposedBody = `# 검토 기준\n\n${proposedProse}\n\n- RV-01 ${proposedCriterion}`;
+        const path = "/canon/specs/shared-spec";
+        const published = await server.api<{ state: string; revision: number }>(`${path}/proposals`, {
+          ...post({ base_revision: 0, body: currentBody, summary: "검토 기준 게시" }), headers,
+        });
+        assert.equal(published.state, "applied");
+        const requested = await server.api<{ state: string; awaits_app: boolean }>(`${path}/proposals`, {
+          ...post({ base_revision: published.revision, body: proposedBody, summary: "검토 기준 변경" }), headers,
+        });
+        assert.equal(requested.state, "open");
+        assert.equal(requested.awaits_app, true);
+        const proposal = detail.locator('[data-test-class="canon-mcp-proposal"]');
+        await proposal.getByText("승인 필요", { exact: true }).waitFor();
+        await proposal.getByRole("button", { name: "검토", exact: true }).click();
+        const reader = page.locator('[data-test-class="canon-mcp-proposal-reader"]');
+        await reader.locator("dl > div").filter({ hasText: "바뀌는 기준" }).getByText("RV-01", { exact: true }).waitFor();
+        for (const line of [currentProse, proposedProse, currentCriterion, proposedCriterion]) {
+          await reader.getByText(line, { exact: true }).waitFor();
+        }
+        await reader.getByRole("button", { name: "승인", exact: true }).click();
+        await reader.waitFor({ state: "detached" });
+        await proposal.waitFor({ state: "detached" });
+        assert.equal((await server.api<CanonSpecDetail>(path)).body, proposedBody);
       }
       focus.finish();
       console.log(JSON.stringify({ result: "PASS",before,width,theme,wallpaper,embedded: true,clipped: 0 }));

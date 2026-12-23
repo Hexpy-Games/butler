@@ -8,6 +8,14 @@ pub(super) fn upgrade(db: &Connection) -> rusqlite::Result<()> {
         |r| r.get(0),
     )?;
     if migrated {
+        let awaits_app: bool = db.query_row(
+            "SELECT EXISTS(SELECT 1 FROM pragma_table_info('canon_proposals') WHERE name='awaits_app')",
+            [],
+            |r| r.get(0),
+        )?;
+        if !awaits_app {
+            db.execute_batch("ALTER TABLE canon_proposals ADD COLUMN awaits_app INTEGER NOT NULL DEFAULT 0 CHECK(awaits_app IN (0,1));")?;
+        }
         return Ok(());
     }
     // Keep the original table name (and therefore its primary-key autoindex).
