@@ -33,7 +33,7 @@ function FileViewerFile({ sessionId, artifact: latest, onClose, onBack }: FileVi
   const cursor = useButlerStore((state) => state.messages.find((message) => message.id === latest.message_id)?.cursor);
   const owner = latest.session_id || sessionId;
   const refreshFileUrls = useCallback(() => refreshSessionFileUrls(owner, { cursor }), [owner, cursor]);
-  const sharing = useViewerSharing(latest.id, { older: index !== 0 });
+  const sharing = useViewerSharing(latest.library_id ?? latest.id, undefined, artifact.sha256);
   const meta = [artifactDescription(artifact), artifactMeta(artifact)].filter(Boolean).join(" · ");
   return <>
     <FileViewerHeader title={artifact.title} meta={meta} onClose={onClose} onBack={onBack} actions={fileActions(latest, artifact, sessionId !== LIBRARY_VIEWER, sessionId, sharing)}

@@ -4,7 +4,7 @@ import { TintedGlass } from "../components/TintedGlass";
 import type { AsideLayout } from "./asideLayout";
 import { useComposedRefs } from "./composeRefs";
 import { dsClass } from "./internal";
-import { publishScrollbarWidth } from "./scrollbarWidth";
+import { dsScrollbar } from "./scrollbarWidth";
 import { useScrollEdges } from "./useScrollEdges";
 import styles from "./AsideSlot.module.css";
 
@@ -16,7 +16,7 @@ export const hasAsideContent = (aside: AsideContent | undefined): boolean =>
 
 /** The aside's scroller: a scrollbar lane only while one is drawn, ring room (AsideSlot.module.css), the shared edge fade. */
 function AsideScroll({ slot, layout, children }: { slot: string; layout: AsideLayout; children: ReactNode }) {
-  const ref = useComposedRefs<HTMLDivElement>(useScrollEdges("y"), publishScrollbarWidth);
+  const ref = useComposedRefs<HTMLDivElement>(useScrollEdges("y"), dsScrollbar);
   return (
     <div ref={ref} className={styles.scroll} data-slot={`${slot}-scroll`} data-layout={layout}>
       <div className={styles.content}>{children}</div>

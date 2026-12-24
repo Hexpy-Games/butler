@@ -1,4 +1,5 @@
 @import url("./fonts/fonts.css");
+@import url("./scrollbar.css");
 @import url("./scroll-fade.css");
 @import url("./overlay-exit.css");
 @import url("./sheet-presentation.css");
@@ -205,6 +206,8 @@
      both to 0 (a static edge, a pointer that jumps). */
   --motion-agent-edge: 14s;
   --motion-pointer-glide: 400ms;
+  /* The shared scrollbar's hover; reduced motion sets it to 0, body portals included. */
+  --motion-scrollbar: var(--motion-fast);
   /* Badge sheen: one lap of the band, then a pause before the next (JS reads the pause via motionDuration). */
   --motion-sheen-lap: 1280ms;
   --motion-sheen-pause: 8s;
@@ -238,6 +241,9 @@
   --scroll-area-max-height-sm: 320px;
   /* ScrollArea minHeight floor (the inspector context legend). */
   --scroll-area-min-height-xs: 96px;
+  /* The shared scrollbar (scrollbar.css): its lane and shortest thumb. */
+  --scrollbar-lane: 12px;
+  --scrollbar-thumb-min-length: 32px;
   /* Chart height for dashboard panel charts (ChartContainer size="panel"). */
   --chart-height-panel: 13rem;
   /* Fixed pane heights of the document board and the spec browser. */
@@ -905,6 +911,12 @@
   --text-tertiary: var(--color-text-tertiary);
   --line: var(--color-border-default);
   --line-strong: var(--color-border-strong);
+  --scrollbar-thumb: color-mix(in srgb, var(--text-primary) 45%, transparent);
+  --scrollbar-thumb-hover: color-mix(
+    in srgb,
+    var(--text-primary) 75%,
+    transparent
+  );
   --selection: rgba(32, 35, 39, 0.07);
   --selection-strong: rgba(32, 35, 39, 0.1);
   --accent: var(--color-action-primary);
@@ -1101,6 +1113,7 @@
     --motion-loop-count: 0;
     --motion-agent-edge: 0s;
     --motion-pointer-glide: 0ms;
+    --motion-scrollbar: 0ms;
   }
 }
 
@@ -1121,6 +1134,7 @@
   --motion-loop-count: 0;
   --motion-agent-edge: 0s;
   --motion-pointer-glide: 0ms;
+  --motion-scrollbar: 0ms;
 }
 
 /* Compact settings (single-pane SettingsShell) keep the ramp and only
@@ -1374,6 +1388,12 @@
   --text-tertiary: var(--color-text-tertiary);
   --line: var(--color-border-default);
   --line-strong: var(--color-border-strong);
+  --scrollbar-thumb: color-mix(in srgb, var(--text-primary) 45%, transparent);
+  --scrollbar-thumb-hover: color-mix(
+    in srgb,
+    var(--text-primary) 75%,
+    transparent
+  );
   --selection: rgba(255, 255, 255, 0.08);
   --selection-strong: rgba(255, 255, 255, 0.13);
   --icon-muted: var(--neutral-dark-icon-muted);
@@ -1610,6 +1630,12 @@
   --text-tertiary: var(--color-text-tertiary);
   --line: var(--color-border-default);
   --line-strong: var(--color-border-strong);
+  --scrollbar-thumb: color-mix(in srgb, var(--text-primary) 45%, transparent);
+  --scrollbar-thumb-hover: color-mix(
+    in srgb,
+    var(--text-primary) 75%,
+    transparent
+  );
   --selection: rgba(32, 35, 39, 0.07);
   --selection-strong: rgba(32, 35, 39, 0.1);
   --icon-muted: var(--grayscale-08);

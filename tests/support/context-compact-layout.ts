@@ -19,14 +19,14 @@ export async function verifyContextCompactLayout(context: Locator) {
       rowRight: row.getBoundingClientRect().right, chartRight: chart.getBoundingClientRect().right,
       horizontalOverflow: root.scrollWidth > root.clientWidth + 1,
       nestedScrollers: [...root.querySelectorAll("*")].filter(node => node.scrollHeight > node.clientHeight && /auto|scroll/u.test(getComputedStyle(node).overflowY)).length,
-      marginScrollbar: getComputedStyle(margin).scrollbarWidth,
+      marginScrollbar: { shared: margin.hasAttribute("data-scrollbar"), width: getComputedStyle(margin).scrollbarWidth },
     };
   });
   assert(Math.abs(state.swatchCenter - state.labelCenter) <= 0.5, JSON.stringify(state));
   assert.equal(state.labelSize, state.valueSize);
   assert.equal(state.horizontalOverflow, false);
   assert.equal(state.nestedScrollers, 0);
-  assert.equal(state.marginScrollbar, "thin");
+  assert.deepEqual(state.marginScrollbar, { shared: true, width: "auto" });
   assert(Math.abs(state.rowRight - state.chartRight) <= 1.5, JSON.stringify(state));
   await context.getByText(/Auto-compacts at/u).waitFor();
 }

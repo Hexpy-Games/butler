@@ -1658,6 +1658,8 @@ export interface ProjectDashboardView {
 }
 
 export interface SessionArtifactSummary {
+  /** The 서랍 card this delivered file is filed under. */
+  library_id?: string;
   /** Content hash; paired with source_label to identify repeated file deliveries. */
   sha256?: string;
   id: string;

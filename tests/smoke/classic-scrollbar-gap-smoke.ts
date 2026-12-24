@@ -259,6 +259,7 @@ async function run(mode: Mode) {
     conditions.push({ mode, ...condition, screenLocked, textSize, uiScale, zoomMeasurements: measurements });
     assert(String(condition.electron).startsWith("44."), `Requires Electron 44, got ${condition.electron}`);
     await transitionCells(page, host.url, mode);
+    await hoverCell(page, host.url, mode);
     for (const row of rows) for (const state of ["fits", "overflows"] as const) {
       console.error(`Measuring ${row.surface.name} ${state}/${mode}`);
       await cell(page, host.url, row, state, mode);
@@ -295,6 +296,26 @@ async function transitionCells(page: Page, url: string, mode: Mode) {
       } finally { await surface.leave?.(page); }
     }
   }
+}
+async function hoverCell(page: Page, url: string, mode: Mode) {
+  const surface = surfaces.find(surface => surface.name === "transcript")!;
+  try {
+    await open(page, url, surface, "overflows", "light");
+    const scroller = page.locator(surface.s).first(), column = scroller.locator(surface.c).first();
+    // An overlay scrollbar takes pointer events only while it shows, right after a scroll.
+    await scroller.evaluate(element => new Promise<void>(done => { element.scrollTop -= 40; requestAnimationFrame(() => requestAnimationFrame(() => done())); }));
+    const before = await column.boundingBox(), box = (await scroller.boundingBox())!;
+    await page.mouse.move(box.x + box.width - 5, box.y + box.height / 2);
+    assert.notEqual(await scroller.getAttribute("data-scrollbar-hover"), null, "lane hover is not set");
+    await page.waitForFunction(selector => getComputedStyle(document.querySelector(selector)!).getPropertyValue("--scrollbar-emphasis") === "1", surface.s);
+    assert.deepEqual(await column.boundingBox(), before, "hover moved the message column");
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    assert.equal(await scroller.getAttribute("data-scrollbar-hover"), null, "lane hover is not cleared");
+  } catch (error) {
+    const message = `${surface.name} ${mode} hover: ${String(error)}`;
+    console.error(message);
+    harnessFailures.push(message);
+  } finally { await surface.leave?.(page); }
 }
 async function disconnect(browser: Browser) { try { await browser.close(); } catch { /* process already exited */ } }
 
