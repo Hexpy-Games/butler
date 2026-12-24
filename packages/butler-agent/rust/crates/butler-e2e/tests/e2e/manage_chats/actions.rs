@@ -255,3 +255,23 @@ async fn ses_09_search_finds_the_tools() -> Result<(), HarnessError> {
     }
     s.finish().await
 }
+
+#[tokio::test]
+async fn ses_02_delete_with_failed_cleanup_reports_done() -> Result<(), HarnessError> {
+    butler_e2e::gate!();
+    let s = setup("SES-02-CLEANUP", Access::FullAccess).await?;
+    let id = chat(&s, "Finished errand").await?;
+    let app = rusqlite::Connection::open(s.sandbox.data.join("app-server/butler-client.sqlite"))?;
+    app.execute_batch(
+        "CREATE TRIGGER fail_cleanup BEFORE DELETE ON app_session_delete_cleanups \
+         BEGIN SELECT RAISE(ABORT,'injected'); END;",
+    )?;
+    let arguments = json!({"action":"delete","session_ids":[id]});
+    let turn = manage(&s, "general", "delete", arguments).await?;
+    assert_eq!(turn_state(&turn), "delivered", "{turn}");
+    let results = results(&s, "delete");
+    assert_eq!(results[0]["ok"], true, "{results}");
+    assert_eq!(results[0]["title"], "Finished errand", "{results}");
+    assert_eq!(session(&s, &id).await, None);
+    s.finish().await
+}

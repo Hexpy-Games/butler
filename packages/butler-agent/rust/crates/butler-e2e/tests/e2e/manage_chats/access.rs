@@ -253,3 +253,58 @@ async fn ses_05_outside_content_asks_again() -> Result<(), HarnessError> {
     outside_content_asks_despite_the_grant().await?;
     outside_content_allows_a_rename().await
 }
+
+/// Leaves `chat` with a draft plan `PLAN-1` that waits for its decision.
+async fn draft_plan(s: &Scenario, chat: &str, title: &str) -> Result<(), HarnessError> {
+    let (_, turn) = s.turn(chat, "Plan the tidy-up").await?;
+    assert_eq!(turn_state(&turn), "delivered", "{turn}");
+    let db = rusqlite::Connection::open(s.sandbox.data.join("app-server/butler-client.sqlite"))?;
+    let ledger: String = db.query_row(
+        "SELECT p.ledger_project_id FROM projects p JOIN chats c ON p.id=c.project_id \
+         WHERE c.id=?1",
+        [chat],
+        |row| row.get(0),
+    )?;
+    let projects = s.sandbox.data.join("project-ledger/projects");
+    let plans = projects.join(ledger).join("plans");
+    std::fs::create_dir_all(&plans)?;
+    let file = format!(
+        "---\nschema: \"project-ledger.plan.v1\"\nkind: \"plan\"\nid: \"PLAN-1\"\n\
+         title: {}\nstatus: \"draft\"\ncreatedAt: \"2026-12-01T00:00:00.000Z\"\n\
+         updatedAt: \"2026-12-01T00:00:00.000Z\"\n---\n\n# Plan\n\nTidy up.\n",
+        json!(title)
+    );
+    std::fs::write(plans.join("plan-1.md"), file)?;
+    let document =
+        json!({"kind":"plan","id":"PLAN-1","title":title,"status":"draft","body":"Tidy up."});
+    db.execute(
+        "UPDATE messages SET plan_json=?1 WHERE id=(SELECT id FROM messages \
+         WHERE chat_id=?2 AND role='assistant' ORDER BY rowid DESC LIMIT 1)",
+        rusqlite::params![document.to_string(), chat],
+    )?;
+    Ok(())
+}
+
+#[tokio::test]
+async fn ses_05_an_accepted_plan_counts_as_posted_by_the_app() -> Result<(), HarnessError> {
+    butler_e2e::gate!();
+    let s = setup("SES-05-PLAN", Access::FullAccess).await?;
+    let body = json!({"source":"scratch","display_name":"Notes"});
+    let project = s.gw.post("/projects", body).await?.data()["project"]["id"].clone();
+    let body = json!({"kind":"project","title":"Planning","project_id":project});
+    let reply = s.gw.post("/sessions", body).await?;
+    let planning = reply.data()["session"]["id"].as_str().unwrap().to_owned();
+    draft_plan(&s, &planning, "Tidy up").await?;
+    let path = format!("/sessions/{planning}/plan-decisions/PLAN-1");
+    let reply = s.gw.post(&path, json!({"action":"accept"})).await?;
+    assert_eq!(reply.status, 200, "{}", reply.text);
+    let db = rusqlite::Connection::open(s.sandbox.data.join("app-server/butler-client.sqlite"))?;
+    let app_posted: i64 = db.query_row(
+        "SELECT app_posted FROM session_queued_messages \
+         WHERE json_extract(control_resolution_json,'$.plan_id')='PLAN-1'",
+        [],
+        |row| row.get(0),
+    )?;
+    assert_eq!(app_posted, 1, "the continuation counts as sent by the user");
+    s.finish().await
+}
