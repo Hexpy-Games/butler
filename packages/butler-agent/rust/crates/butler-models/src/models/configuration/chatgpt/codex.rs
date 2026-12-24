@@ -255,13 +255,19 @@ impl ModelConfiguration {
     pub async fn codex_sign_out(&self) -> Result<bool, Error> {
         let paths = self.codex_paths().await?;
         let registration = store::read(&paths.registration).await?;
-        let revoked = match non_empty(&registration["refresh_token"]) {
-            None => true,
-            Some(token) => {
+        // The token goes only to the issuer that gave it.
+        let issuer = registration["issuer"]
+            .as_str()
+            .map(|issuer| issuer.trim_end_matches('/'))
+            .filter(|issuer| authority::validate_url(issuer, issuer).is_ok());
+        let revoked = match (non_empty(&registration["refresh_token"]), issuer) {
+            (None, _) => true,
+            (Some(_), None) => false,
+            (Some(token), Some(issuer)) => {
                 let request = self
                     .chatgpt_authority
                     .client()?
-                    .post(endpoints(self.codex_issuer()).revocation_endpoint)
+                    .post(endpoints(issuer).revocation_endpoint)
                     .phase(butler_log::http::Phase::current().sensitive())
                     .json(&json!({
                         "token": token,
@@ -340,7 +346,8 @@ impl AuthOwner<'_> {
 }
 /// The registration identity and account of a signed-in file.
 fn validate(raw: &Value) -> Result<(String, String), AuthError> {
-    if !raw["sign_in_required"].is_null() || !super::signed_in(raw) {
+    if raw["client_id"] != CLIENT_ID || !raw["sign_in_required"].is_null() || !super::signed_in(raw)
+    {
         return Err(sign_in_required());
     }
     let account_id = non_empty(&raw["account_id"]).ok_or_else(sign_in_required)?;
