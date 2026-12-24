@@ -199,6 +199,7 @@ fn claimed_snapshot(
                         .get::<_, Option<String>>(16)?
                         .unwrap_or_else(|| session_hint(&chat_id)),
                     chat_id,
+                    output_store: String::new(),
                     turn_id: required(row.get(1)?, 1)?,
                     message_id: required(row.get(2)?, 2)?,
                     turn_attempt: row.get(3)?,
@@ -237,6 +238,7 @@ fn claimed_snapshot(
                 "Queued message claim was lost.",
             )
         })?;
+    snapshot.output_store = super::outputs::output_store(db, &snapshot.chat_id)?;
     populate_snapshot_assets(db, &mut snapshot)?;
     Ok(snapshot)
 }
@@ -261,6 +263,7 @@ fn rebuilt_turn(
         context.insert("branchSeed".into(), seed);
     }
     context.insert("projectSources".into(), snapshot.project_sources.clone());
+    context.insert("outputStore".into(), snapshot.output_store.into());
     if let Some(parts) = snapshot.content_parts.as_ref() {
         context.insert("contentParts".into(), json!(parts));
     }

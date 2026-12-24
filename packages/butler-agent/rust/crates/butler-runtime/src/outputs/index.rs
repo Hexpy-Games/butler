@@ -1,5 +1,5 @@
 //! Small indexed projections; rendering a session never scans manifests or blobs.
-use super::store::{Output, OutputStore, error};
+use super::store::{Output, error};
 use rusqlite::{OpenFlags, params};
 use std::path::Path;
 
@@ -159,7 +159,7 @@ pub(super) fn ready(db: &rusqlite::Connection) -> std::io::Result<bool> {
 }
 
 /// Correct only the keyed ownership projection. Transcript references follow
-/// their session through transfer or removal. The caller owns the transaction.
+/// their session through removal. The caller owns the transaction.
 pub(super) fn correct_owner(
     db: &rusqlite::Connection,
     id: &str,
@@ -174,46 +174,6 @@ pub(super) fn correct_owner(
     )
     .map_err(std::io::Error::other)?;
     Ok(())
-}
-
-pub(super) fn transfer(store: &OutputStore, source: &str, target: &str) -> std::io::Result<()> {
-    let path = store.root.join("index.sqlite");
-    if !path.exists() {
-        return Ok(());
-    }
-    let mut db = butler_platform::sqlite::open(&path).map_err(std::io::Error::other)?;
-    let tx = db.transaction().map_err(std::io::Error::other)?;
-    if !ready(&tx)? {
-        return Ok(());
-    }
-    let ids = tx
-        .prepare("SELECT id FROM outputs WHERE session=?1")
-        .map_err(std::io::Error::other)?
-        .query_map([source], |r| r.get::<_, String>(0))
-        .map_err(std::io::Error::other)?
-        .collect::<Result<Vec<_>, _>>()
-        .map_err(std::io::Error::other)?;
-    for id in ids {
-        if store.manifest(&id).is_err() {
-            butler_core::diagnostic!("[outputs] ignoring invalid indexed output id {id:?}");
-            continue;
-        }
-        // Reconcile stale row hints too; only missing or unparseable manifests
-        // have no servable owner. Other I/O errors must leave the transfer pending.
-        if let Some(output) = store.read_optional(&id, true)?
-            && output.session_id != source
-        {
-            correct_owner(&tx, &id, &output.session_id)?;
-        }
-    }
-    for table in ["outputs", "output_refs"] {
-        tx.execute(
-            &format!("UPDATE {table} SET session=?2 WHERE session=?1"),
-            params![source, target],
-        )
-        .map_err(std::io::Error::other)?;
-    }
-    tx.commit().map_err(std::io::Error::other)
 }
 
 /// Primary-key pages used only by Library migration, off Tokio workers.

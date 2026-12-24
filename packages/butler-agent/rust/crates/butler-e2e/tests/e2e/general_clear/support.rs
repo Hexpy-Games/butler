@@ -51,24 +51,33 @@ pub(super) fn seed_interrupted_output_transfer(
     data: &Path,
     archive: &str,
 ) -> Result<(), HarnessError> {
-    use sha2::{Digest, Sha256};
     let db = sqlite::open(data.join("app-server/butler-client.sqlite"))?;
-    db.execute("INSERT INTO app_output_transfers VALUES(?1)", [archive])?;
+    db.execute(
+        "INSERT OR IGNORE INTO app_output_transfers VALUES(?1)",
+        [archive],
+    )?;
     db.execute(
         "INSERT INTO app_session_context_gate VALUES('general','relocate',?1)",
         [archive],
     )?;
-    // Manifest/outputs already moved; source markers and historical refs remain.
+    // An older version stopped mid-move: manifests and output rows name the archive;
+    // source markers and historical refs still name General.
     let outputs = sqlite::open(data.join("outputs/index.sqlite"))?;
-    outputs.execute(
-        "UPDATE output_refs SET session='general' WHERE session=?1",
-        [archive],
-    )?;
-    let root = data.join("outputs/sessions");
-    std::fs::rename(
-        root.join(format!("{:x}", Sha256::digest(archive.as_bytes()))),
-        root.join(format!("{:x}", Sha256::digest(b"general"))),
-    )?;
+    let ids = outputs
+        .prepare("SELECT id FROM outputs WHERE session='general'")?
+        .query_map([], |row| row.get::<_, String>(0))?
+        .collect::<rusqlite::Result<Vec<_>>>()?;
+    assert!(!ids.is_empty(), "no General output to move");
+    for id in ids {
+        let path = data.join(format!("outputs/manifests/{id}.json"));
+        let mut manifest: serde_json::Value = serde_json::from_slice(&std::fs::read(&path)?)?;
+        manifest["session_id"] = archive.into();
+        std::fs::write(path, serde_json::to_vec(&manifest)?)?;
+        outputs.execute(
+            "UPDATE outputs SET session=?2 WHERE id=?1",
+            params![id, archive],
+        )?;
+    }
     Ok(())
 }
 

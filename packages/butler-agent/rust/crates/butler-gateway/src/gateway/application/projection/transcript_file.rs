@@ -54,6 +54,7 @@ pub(in crate::gateway::application) async fn sync_chat_once(
             fresh_checkpoint(chat_id, &session_id, &path, &spool_path, &state)
         }
     };
+    checkpoint.session_id.clone_from(&session_id);
     (checkpoint.device, checkpoint.inode) = (state.device, state.inode);
     if checkpoint.spool_path.is_empty() {
         checkpoint.spool_path = spool_path.to_string_lossy().into_owned();

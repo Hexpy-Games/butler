@@ -1,5 +1,7 @@
 //! Follow delegated result routing to the turn that consumes its files.
-use crate::gateway::application::{sessions::identity::resolve_owner, storage::AppStorageError};
+use crate::gateway::application::{
+    retry::INTERRUPTED_TURN_CODE, sessions::identity::resolve_owner, storage::AppStorageError,
+};
 use rusqlite::{Connection, OptionalExtension, params};
 use std::{io, path::Path};
 
@@ -118,18 +120,21 @@ pub(super) fn resolve(data: &Path, owner: &Owner) -> io::Result<Option<Resolved>
     Err(io::Error::other("invalid_handoff_owner"))
 }
 
-fn state(db: &Connection, turn: &str) -> Result<Option<(String, bool)>, AppStorageError> {
+/// State, retryable, and whether a clear closed the turn. The app stopped waiting
+/// for such a turn, but its late answer may still attach its files.
+fn state(db: &Connection, turn: &str) -> Result<Option<(String, bool, bool)>, AppStorageError> {
     db.query_row(
-        "SELECT state,retryable FROM turns WHERE id=?1",
-        [turn],
-        |row| Ok((row.get(0)?, row.get(1)?)),
+        "SELECT state,retryable,state='failed' AND safe_error_code IS ?2 AND chat_id IN (SELECT archive_id FROM app_general_history) FROM turns WHERE id=?1",
+        params![turn, INTERRUPTED_TURN_CODE],
+        |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
     )
     .optional()
     .map_err(AppStorageError::sqlite)
 }
-fn final_state(state: &(String, bool)) -> bool {
-    matches!(state.0.as_str(), "delivered" | "failed" | "cancelled")
-        || state.0 == "runtime_fault" && !state.1
+fn final_state(&(ref state, retryable, cleared): &(String, bool, bool)) -> bool {
+    !cleared
+        && (matches!(state.as_str(), "delivered" | "failed" | "cancelled")
+            || state == "runtime_fault" && !retryable)
 }
 pub(super) fn expired(db: &Connection, owner: Option<Resolved>) -> Result<bool, AppStorageError> {
     let Some(owner) = owner else { return Ok(true) };

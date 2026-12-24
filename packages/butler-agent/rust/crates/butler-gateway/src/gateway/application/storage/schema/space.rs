@@ -94,7 +94,8 @@ CREATE TABLE IF NOT EXISTS app_session_relocations (
 );
 -- Turn ownership is read from turns; no turn lifecycle releases 'turn' rows,
 -- so drop rows earlier startups wrote instead of keeping sessions busy forever.
-DELETE FROM app_session_context_gate WHERE owner_kind='turn';
+-- General never relocates: older versions left its row there during an output move.
+DELETE FROM app_session_context_gate WHERE owner_kind='turn' OR session_id='general';
 CREATE UNIQUE INDEX IF NOT EXISTS app_session_relocation_active
  ON app_session_relocations(session_id) WHERE phase IN ('preparing','prepared','bound');
 CREATE TRIGGER IF NOT EXISTS session_context_queue_guard BEFORE INSERT ON session_queued_messages

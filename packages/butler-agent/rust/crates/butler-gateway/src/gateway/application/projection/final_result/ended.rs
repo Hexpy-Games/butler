@@ -1,10 +1,10 @@
-use rusqlite::{Connection, params};
+use rusqlite::{Connection, OptionalExtension, params};
 
 use super::{FinalApply, FinalCandidate, staging};
 use crate::gateway::application::{
     queue::{self, QueuedTurnClaimStatus},
     read_model,
-    storage::AppStorageError,
+    storage::{AppStorageCode, AppStorageError},
 };
 
 pub(super) enum Gate {
@@ -12,10 +12,33 @@ pub(super) enum Gate {
     Apply { ended: bool, current: bool },
 }
 
+/// A clear can move a turn while its answer is prepared; the next pass
+/// projects it into the archive. A turn without a row passes.
+pub(in super::super) fn check_owner(
+    db: &Connection,
+    turn: &str,
+    chat: &str,
+) -> Result<(), AppStorageError> {
+    let owner = db
+        .query_row("SELECT chat_id FROM turns WHERE id=?1", [turn], |row| {
+            row.get::<_, String>(0)
+        })
+        .optional()
+        .map_err(AppStorageError::sqlite)?;
+    if owner.is_some_and(|owner| owner != chat) {
+        return Err(AppStorageError::new(
+            AppStorageCode::AppStagedOutboundIdentityConflict,
+            "Transport staged outbound identity conflict",
+        ));
+    }
+    Ok(())
+}
+
 pub(super) fn gate(tx: &Connection, input: &FinalCandidate) -> Result<Gate, AppStorageError> {
     if staging::projected(tx, &input.action_id)? {
         return Ok(Gate::Retire);
     }
+    check_owner(tx, &input.turn_id, &input.chat_id)?;
     let mut status = queue::claim_status(
         tx,
         &input.chat_id,
