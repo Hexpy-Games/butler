@@ -1,7 +1,7 @@
 use super::*;
 use std::time::Instant;
 
-// Large on-disk legacy store, without paying one SQLite transaction per fixture.
+// On-disk legacy store, without paying one SQLite transaction per fixture.
 pub(super) fn legacy_manifests(data: &Path, count: usize) -> Result<(), HarnessError> {
     let dir = data.join("outputs/manifests");
     std::fs::create_dir_all(&dir)?;
@@ -31,14 +31,28 @@ pub(super) fn legacy_manifests(data: &Path, count: usize) -> Result<(), HarnessE
 #[tokio::test]
 async fn stop_during_backfill_preserves_cursor_and_resumes() -> Result<(), HarnessError> {
     butler_e2e::gate!();
+    // Five index batches: the stop must land between the first and the last.
+    const MANIFESTS: i64 = 2_560;
     let setup = setup("BLOB-STOP")?;
     schema(&setup.sandbox.data, false)?;
-    legacy_manifests(&setup.sandbox.data, 100_000)?;
-    let index = setup.sandbox.data.join("outputs/index.sqlite");
-    let initial_bytes = std::fs::metadata(&index)?.len();
+    legacy_manifests(&setup.sandbox.data, usize::try_from(MANIFESTS).unwrap())?;
+    // Keep later batches running until the stop arrives, however fast the disk is.
+    db(&setup.sandbox.data)?.execute_batch(
+        "CREATE TRIGGER slow_batches BEFORE UPDATE OF cursor ON output_blob_backfill WHEN OLD.cursor<>'' BEGIN
+           SELECT (WITH RECURSIVE burn(n) AS (
+             VALUES(0) UNION ALL SELECT n+1 FROM burn WHERE n<2000000
+           ) SELECT sum(n) FROM burn);
+         END;",
+    )?;
     let mut s = setup.start().await?;
     tokio::time::timeout(Duration::from_secs(10), async {
-        while std::fs::metadata(&index)?.len() == initial_bytes {
+        while observe_scalar(
+            &s.sandbox.data,
+            "SELECT indexed>0 FROM output_blob_backfill WHERE id=1",
+        )
+        .await?
+            != Some(1)
+        {
             tokio::time::sleep(Duration::from_millis(10)).await;
         }
         Ok::<_, HarnessError>(())
@@ -64,22 +78,22 @@ async fn stop_during_backfill_preserves_cursor_and_resumes() -> Result<(), Harne
     );
     let indexed = scalar(&s.sandbox.data, "SELECT indexed FROM output_blob_backfill")?;
     assert!(
-        indexed > 0 && indexed < 100_000,
+        indexed > 0 && indexed < MANIFESTS,
         "worker did not stop between batches: {indexed}"
     );
     let cursor: String =
         db(&s.sandbox.data)?
             .query_row("SELECT cursor FROM output_blob_backfill", [], |r| r.get(0))?;
-    db(&s.sandbox.data)?.execute_batch(&format!("CREATE TRIGGER no_rewind BEFORE UPDATE OF cursor ON output_blob_backfill WHEN NEW.cursor<='{cursor}' BEGIN SELECT RAISE(ABORT,'cursor rewound'); END;"))?;
+    db(&s.sandbox.data)?.execute_batch(&format!("DROP TRIGGER slow_batches; CREATE TRIGGER no_rewind BEFORE UPDATE OF cursor ON output_blob_backfill WHEN NEW.cursor<='{cursor}' BEGIN SELECT RAISE(ABORT,'cursor rewound'); END;"))?;
     s.gw = s.agent.start_again().await?;
     wait_for_completion(&s, Duration::from_secs(120)).await?;
     assert_eq!(
         scalar(&s.sandbox.data, "SELECT indexed FROM output_blob_backfill")?,
-        100_000
+        MANIFESTS
     );
     assert_eq!(
         scalar(&s.sandbox.data, "SELECT count(*) FROM output_blobs")?,
-        400_000
+        MANIFESTS * 4
     );
     eprintln!(
         "BLOB-STOP indexed_at_stop={indexed} stop_ms={:.3}",

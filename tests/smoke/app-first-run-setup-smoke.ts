@@ -360,7 +360,7 @@ async function verifyFirstRun(cdp: CdpClient): Promise<void> {
     cdp,
     "Array.from(document.querySelectorAll('[data-test-class=\"first-run-top-cards\"] [data-card-id]')).map((card) => card.getAttribute('data-card-id')).join(',')",
   );
-  assert(topCards.startsWith("chatgpt,claude,gemini"), `top provider cards: ${topCards}`);
+  assert(topCards.startsWith("chatgpt,chatgptCodex,claude,gemini"), `top provider cards: ${topCards}`);
   for (const jargon of ["OAuth", "credential", "provider", "endpoint"]) {
     assert(!(await evaluateBoolean(cdp, `document.body.innerText.includes(${JSON.stringify(jargon)})`)), `jargon in the AI list: ${jargon}`);
   }

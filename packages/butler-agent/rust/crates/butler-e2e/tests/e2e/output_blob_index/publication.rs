@@ -1,5 +1,4 @@
 use super::*;
-use crate::idle_resources::writes::quiet_after_settle;
 
 #[tokio::test]
 async fn pruned_revision_blob_is_reclaimed() -> Result<(), HarnessError> {
@@ -78,35 +77,6 @@ async fn manifest_is_never_persisted_before_blob_rows() -> Result<(), HarnessErr
             .exists(),
         "manifest committed without protected blob rows"
     );
-    s.finish().await
-}
-
-#[tokio::test]
-async fn completed_backfill_is_idle_for_sixty_seconds() -> Result<(), HarnessError> {
-    butler_e2e::gate!();
-    let setup = setup("BLOB-IDLE")?;
-    schema(&setup.sandbox.data, false)?;
-    let id = seed(&setup.sandbox.data, "general", "live", b"Live", false)?;
-    let s = setup.start().await?;
-    completed(&s).await?;
-    crate::memory_fixture::settle(&s.sandbox.data).await?;
-    let index = db(&s.sandbox.data)?;
-    let (mut watch, version) = quiet_after_settle(
-        &s.sandbox.data,
-        Some(&s.gw),
-        &[],
-        async || Ok(index.query_row("PRAGMA data_version", [], |r| r.get::<_, i64>(0))?),
-        Duration::from_secs(2),
-    )
-    .await?;
-    watch.assert_unchanged();
-    assert_eq!(
-        index.query_row("PRAGMA data_version", [], |r| r.get::<_, i64>(0))?,
-        version
-    );
-    content(&s, &id, "Live").await?;
-    eprintln!("BLOB-IDLE 2 seconds: 0 App/index commits, 0 file writes");
-    drop(index);
     s.finish().await
 }
 

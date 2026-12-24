@@ -84,3 +84,68 @@ async fn siwc_19_quota_advances_to_configured_backup() -> Result<(), HarnessErro
     task.abort();
     Ok(())
 }
+
+/// An official-route model at its plan limit, with a backup on the Codex route.
+#[tokio::test]
+async fn cdx_backup_model_uses_its_own_sign_in() -> Result<(), HarnessError> {
+    butler_e2e::gate!();
+    let authority = FakeChatGptAuthority::start().await?;
+    let listener = tokio::net::TcpListener::bind(("127.0.0.1", 0)).await?;
+    let base = format!("http://{}/v1", listener.local_addr()?);
+    let state = Arc::new(Mutex::new(Script::default()));
+    let router = Router::new()
+        .route("/v1/responses", post(reply))
+        .with_state(state.clone());
+    let task = tokio::spawn(async move {
+        let _ = axum::serve(listener, router).await;
+    });
+    let setup = Setup::new("CDX-BACKUP")?
+        .without_credential()
+        .synthetic(butler_e2e::e2e::provider::Script {
+            rounds: 0,
+            path_for: Box::new(|_| String::new()),
+            final_text: "backup reply".into(),
+        })
+        .env("BUTLER_CHATGPT_AUTH_ISSUER", &authority.issuer)
+        .env("BUTLER_CHATGPT_CODEX_OAUTH_PORT", "0")
+        .env("BUTLER_CHATGPT_API_BASE_URL", base);
+    butler_e2e::e2e::fixtures::stub_chatgpt_auth(&setup.sandbox.data, &authority)?;
+    let s = setup.start().await?;
+    s.provider()?.chatgpt_authority(&authority.issuer);
+    let flow = start(&s, json!({"kind":"codex"})).await?;
+    authority.browser(&flow).await?;
+    assert_eq!(settle(&s, &flow).await?["status"], "completed");
+    super::register_plan_model(&s).await?;
+    let registered =
+        s.gw.post(
+            "/model-catalog/registered-models",
+            json!({"provider_id":"openai","model_id":"gpt-6-astra","auth_type":"chatgpt_codex"}),
+        )
+        .await?;
+    assert!(registered.status < 300, "{}", registered.text);
+    s.gw.patch(
+        "/sessions/general",
+        json!({"title":"Codex backup verification"}),
+    )
+    .await?;
+    let reply =
+        s.gw.patch(
+            "/settings",
+            json!({"model_fallback":{"enabled":true,"models":["openai/gpt-6-astra"]}}),
+        )
+        .await?;
+    assert_eq!(reply.status, 200, "{}", reply.text);
+    let (_, turn) = s.turn("general", "quota fallback check").await?;
+    assert_eq!(turn_state(&turn), "delivered", "{turn}");
+    assert_eq!(state.lock().unwrap().calls, 1);
+    // The stub provider holds the Codex route to plain function tools.
+    let last = s.provider()?.requests().pop().unwrap();
+    assert_eq!(last["model"], "gpt-6-astra");
+    let namespaced = last["tools"]
+        .as_array()
+        .is_some_and(|tools| tools.iter().any(|tool| tool["type"] == "namespace"));
+    assert!(!namespaced);
+    s.finish().await?;
+    task.abort();
+    Ok(())
+}

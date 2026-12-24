@@ -1,6 +1,7 @@
 import { HostedCredentialFields } from "./HostedCredentialFields";
 import type { ComponentProps } from "react";
 import { ChatGptSignInCard } from "../chatgpt/ChatGptSignInCard";
+import { ChatGptCodexSignInCard } from "../chatgpt/ChatGptCodexSignInCard";
 import type { ModelCatalogView, ProviderAuthMethod } from "@/app/types.ts";
 
 interface HostedCredentialSectionProps {
@@ -12,6 +13,7 @@ interface HostedCredentialSectionProps {
   credentialLabel: string;
   modelCatalog: ModelCatalogView;
   chatgpt: ComponentProps<typeof ChatGptSignInCard>;
+  chatgptCodex: ComponentProps<typeof ChatGptCodexSignInCard>;
   providerId: string;
   showApiBaseUrl?: boolean;
   onApiBaseUrlChange: (value: string) => void;
@@ -30,6 +32,7 @@ export function HostedCredentialSection({
   credentialLabel,
   modelCatalog,
   chatgpt,
+  chatgptCodex,
   providerId,
   showApiBaseUrl = false,
   onApiBaseUrlChange,
@@ -50,6 +53,7 @@ export function HostedCredentialSection({
       apiBaseUrl={apiBaseUrl}
       credentialLabel={credentialLabel}
       chatgpt={chatgpt}
+      chatgptCodex={chatgptCodex}
       showApiBaseUrl={showApiBaseUrl}
       authMethods={authMethods}
       onApiBaseUrlChange={onApiBaseUrlChange}

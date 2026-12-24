@@ -17,16 +17,18 @@ export function useFirstRunStages(mode: FirstRunMode) {
     advanceOnConnect, setAdvanceOnConnect };
 }
 
-export function connectionActions({ stages, commit, signIn, current, onCancel }: {
+export function connectionActions({ stages, commit, signIn, codexSignIn, current, onCancel }: {
   stages: ReturnType<typeof useFirstRunStages>;
   commit: ReturnType<typeof useConnectionCommit>;
   signIn: ReturnType<typeof useSignIn>;
+  codexSignIn: ReturnType<typeof useSignIn>;
   current: FirstRunProviderCardId | null;
   onCancel?: () => void;
 }) {
   const { setView, setImportDone, setAuthDone, setReplyDone, setAdvanceOnConnect } = stages;
   const backToList = () => {
     signIn.leave();
+    codexSignIn.leave();
     commit.clear();
     setImportDone(false);
     setAuthDone(false);
@@ -42,6 +44,7 @@ export function connectionActions({ stages, commit, signIn, current, onCancel }:
     },
     cancel: () => {
       signIn.leave();
+      codexSignIn.leave();
       onCancel?.();
     },
     backToList,
@@ -58,7 +61,7 @@ export function connectionActions({ stages, commit, signIn, current, onCancel }:
 /** ② for a card: sign-in, its key form, or Other (models on this computer plus a server address). */
 function connectionView(cardId: FirstRunProviderCardId): ConnectView {
   const kind = PROVIDER_CARDS[cardId].kind;
-  return kind === "key" ? { kind: "key", cardId } : { kind };
+  return kind === "custom" ? { kind } : { kind, cardId };
 }
 
 /** Selecting a provider only opens its connection screen. */

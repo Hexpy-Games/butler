@@ -1,6 +1,7 @@
 import { useChatGptAccount } from "../chatgpt/useChatGptAccount";
 import { useSignIn } from "../first-run/useSignIn";
 import { useEffect, useMemo, useState } from "react";
+import { chatGptCodexAccount } from "@/app/setupSignIn.ts";
 import { appCopy } from "@/app/copy.ts";
 import { notifyError, notifyStatus } from "@/app/notifications.ts";
 import { modelDisplayName } from "@/app/utils.ts";
@@ -76,6 +77,15 @@ export function useHostedModelForm({
     setAuthMethod("chatgpt_oauth");
     void signIn.start({ kind: requestedKind });
   }, [requestedKind]);
+  const codexAccount = useChatGptAccount({ read: chatGptCodexAccount });
+  const codexSignIn = useSignIn({ onSignedIn: () => { void codexAccount.refresh(); } });
+  const requestedAuthMethod = useSettingsUIStore(state => state.requestedAuthMethod);
+  useEffect(() => {
+    if (!requestedAuthMethod) return;
+    useSettingsUIStore.setState({ requestedAuthMethod: undefined });
+    setAuthMethod(requestedAuthMethod);
+  }, [requestedAuthMethod]);
+  const codexReady = codexSignIn.phase === "idle" && codexAccount.account?.status === "signed_in";
   const oauthReady = signIn.phase === "idle" && (chatgpt.account ? chatgpt.account.status === "signed_in" : signIn.view?.status === "completed" || signIn.view?.status === "profile_exists");
 
   useEffect(() => {
@@ -100,7 +110,8 @@ export function useHostedModelForm({
 
   const selectedModel = providerModelOptions.find((model) => model.model_ref === modelRef);
   const canSave = Boolean(selectedModel) && authMethods.includes(authMethod)
-    && (authMethod === "chatgpt_oauth" ? oauthReady : credentialId !== NEW_CREDENTIAL_ID || apiKey.trim().length > 0);
+    && (authMethod === "chatgpt_oauth" ? oauthReady : authMethod === "chatgpt_codex" ? codexReady
+      : credentialId !== NEW_CREDENTIAL_ID || apiKey.trim().length > 0);
   async function save() {
     if (
       !selectedModel ||
@@ -155,6 +166,9 @@ export function useHostedModelForm({
     signIn,
     chatgpt,
     oauthReady,
+    codexSignIn,
+    codexAccount,
+    codexReady,
     providerId,
     providerModelOptions,
     providers,

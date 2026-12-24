@@ -53,7 +53,7 @@ pub(super) async fn run(
         request_observer: &observe,
         trace: &trace,
         clock: provider.clock.as_ref(),
-        quota: provider.quota.as_deref(),
+        quota: provider.quota_for(config),
     })
     .await;
     Ok(Dispatched {
@@ -74,8 +74,7 @@ fn plan_limit_paused(
     }
     let provider_id = &config.metadata.provider_id;
     let limit = provider
-        .quota
-        .as_deref()?
+        .quota_for(config)?
         .active_plan_limit(provider_id, provider.clock.now_epoch_millis())?;
     Some(crate::models::diagnostics::plan_limit_paused(
         provider_id,

@@ -25,7 +25,7 @@ export function FailureNotice({
 }) {
   useAppLocale();
   const planAction =
-    useChatGptFailureAction(message.safe_error_code) ??
+    useChatGptFailureAction(message.safe_error_code, message.turn_id) ??
     externalFailureAction(message.safe_error_code);
   const developerMode = useDeveloperMode();
   const reason = failureReason(message);

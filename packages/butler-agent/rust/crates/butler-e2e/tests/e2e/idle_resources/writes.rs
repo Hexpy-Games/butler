@@ -218,7 +218,7 @@ impl Watch {
     }
 
     pub(crate) fn assert_subtree_unchanged(&self, relative: &Path) -> Result<(), HarnessError> {
-        let changes = self.changes.lock().unwrap();
+        let changes = self.changes.lock().unwrap().clone();
         let relevant = changes
             .iter()
             .filter(|p| Path::new(p).starts_with(relative) || p.starts_with("watch failed:"))
@@ -242,7 +242,9 @@ impl Watch {
     }
 
     pub(crate) fn assert_unchanged(&mut self) {
-        let changes = self.changes.lock().unwrap();
+        // Release the lock before asserting: a panic holding it kills the watcher
+        // thread, and dropping the watcher then aborts before the agent is stopped.
+        let changes = self.changes.lock().unwrap().clone();
         eprintln!(
             "PERF-IDLE file_write_notifications={} paths={changes:?}",
             changes.len()

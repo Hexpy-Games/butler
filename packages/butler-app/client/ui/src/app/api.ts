@@ -421,6 +421,12 @@ async function bridgeRequest<T>(bridge: ButlerAppBridge, path: string, options: 
   if (method === "POST" && url.pathname === "/setup/chatgpt-account/sign-out") {
     return unwrapBridgeResult<T>(await callBridge<BridgeResult<T> | T>(bridge, "signOutChatGpt"));
   }
+  if (method === "GET" && url.pathname === "/setup/chatgpt-codex-account") {
+    return unwrapBridgeResult<T>(await callBridge<BridgeResult<T> | T>(bridge, "getChatGptCodexAccount"));
+  }
+  if (method === "POST" && url.pathname === "/setup/chatgpt-codex-account/sign-out") {
+    return unwrapBridgeResult<T>(await callBridge<BridgeResult<T> | T>(bridge, "signOutChatGptCodex"));
+  }
   if (method === "GET" && url.pathname === "/setup/external-clis") {
     return unwrapBridgeResult<T>(await callBridge<BridgeResult<T> | T>(bridge, "getExternalClis"));
   }

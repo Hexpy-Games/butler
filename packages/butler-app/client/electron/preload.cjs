@@ -807,6 +807,10 @@ const butlerApp = Object.freeze({
   signOutChatGpt: () => requestBridgeResult("/setup/chatgpt-account/sign-out", {
     method: "POST", body: "{}",
   }),
+  getChatGptCodexAccount: () => requestBridgeResult("/setup/chatgpt-codex-account"),
+  signOutChatGptCodex: () => requestBridgeResult("/setup/chatgpt-codex-account/sign-out", {
+    method: "POST", body: "{}",
+  }),
   getExternalClis: () => requestBridgeResult("/setup/external-clis"),
   refreshExternalClis: () => requestBridgeResult("/setup/external-clis/refresh", { method: "POST", body: "{}" }),
   startClaudeLogin: () => requestBridgeResult("/setup/external-clis/claude-subscription/login", {

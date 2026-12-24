@@ -12,7 +12,7 @@ export function ComposerModelStatusButton(props: {
   useAppLocale();
   if (props.model || props.state === "unavailable") {
     const label = props.model ? modelDisplayName(props.model) : appCopy.composer.modelNone;
-    const hint = props.model ? props.model.availability === "not_in_plan" ? appCopy.chatgptPlan.notInPlanHint : appCopy.chatgptPlan.signInAgainHint : appCopy.composer.modelNoneHint;
+    const hint = props.model ? props.model.availability === "not_in_plan" ? appCopy.chatgptPlan.notInPlanHint : props.model.auth_type === "chatgpt_codex" ? appCopy.chatgptCodex.again : appCopy.chatgptPlan.signInAgainHint : appCopy.composer.modelNoneHint;
     return (
       <Tooltip label={hint}>
         <ComposerControlButton

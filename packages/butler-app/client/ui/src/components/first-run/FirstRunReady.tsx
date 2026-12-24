@@ -30,7 +30,8 @@ export function FirstRunReady({ flow }: { flow: FirstRunFlow }) {
     >
       {reply.failed ? <Typo.Caption role="alert" tone="danger">{copy.finishFailed}</Typo.Caption> : null}
       <Stack gap="sm">
-        <KeyValueRow label={text.rowAi} value={cardId === "chatgpt" && flow.signIn.account ? `${name} · ${flow.signIn.account}` : name} />
+        <KeyValueRow label={text.rowAi} value={cardId === "chatgpt" && flow.signIn.account ? `${name} · ${flow.signIn.account}`
+          : cardId === "chatgptCodex" && flow.codexSignIn.account ? `${name} · ${flow.codexSignIn.account}` : name} />
         <KeyValueRow label={text.rowReply} value={SUPPORTED_UI_LANGUAGES.find(entry => entry.value === reply.value)?.label ?? "—"} />
         {agents ? <KeyValueRow label={text.rowAgents} value={text.agentCounts(agents.instructions, agents.servers)} /> : null}
       </Stack>

@@ -78,6 +78,9 @@ pub enum ProviderAuthMethod {
     ApiKey,
     #[serde(rename = "chatgpt_oauth", alias = "codex_oauth")]
     ChatGptOauth,
+    /// The older ChatGPT sign-in, through the Codex public client.
+    #[serde(rename = "chatgpt_codex")]
+    ChatGptCodex,
 }
 
 #[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]

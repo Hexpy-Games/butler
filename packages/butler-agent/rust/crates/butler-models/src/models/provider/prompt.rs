@@ -126,7 +126,10 @@ fn admission<'a>(
             requested_output_tokens: super::serialize::requested_output_tokens(
                 body,
                 carrier,
-                matches!(config.auth.mode(), super::ProviderAuthMode::ChatGptPlan)
+                config
+                    .auth
+                    .mode()
+                    .is_chatgpt()
                     .then(|| {
                         request
                             .usage_attribution
@@ -243,12 +246,7 @@ fn observe_usage(
             request.cache_scope.unwrap_or("btcc-agent-loop")
         };
         provider.prompt_metrics.append(PromptUsageMetricInput {
-            billing_account: match &config.auth {
-                super::ProviderAuth::ChatGptPlan { registration, .. } => {
-                    Some(registration.as_str())
-                }
-                _ => None,
-            },
+            billing_account: config.auth.chatgpt().map(|(_, registration)| registration),
             model: usage.map_or(config.metadata.model_ref.as_str(), |usage| &usage.model),
             scope,
             prompt_tokens: usage.and_then(|usage| usage.prompt_tokens),

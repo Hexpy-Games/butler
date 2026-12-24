@@ -6,13 +6,15 @@ import type { UsageBarsSegment } from "../../ds/UsageBars";
 
 
 /** How the conversation's model is billed, which picks the popover's usage section. */
-export type UsageAuthMode = "subscription" | "api_key" | "local" | "unknown";
+/** "plan": a plan whose limits are not read. */
+export type UsageAuthMode = "subscription" | "plan" | "api_key" | "local" | "unknown";
 
 type Context = Pick<ContextDetails, "model_ref" | "provider_id"> | null | undefined;
 
 export function usageAuthMode(model: ModelSummary | null | undefined, context: Context): UsageAuthMode {
   if (model?.provider_id === "local" || model?.platform || context?.provider_id === "local") return "local";
   if (model?.auth_type === "chatgpt_oauth") return "subscription";
+  if (model?.auth_type === "chatgpt_codex") return "plan";
   if (model?.auth_type === "api_key") return "api_key";
   return "unknown";
 }

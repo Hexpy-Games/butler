@@ -13,7 +13,7 @@ use butler_turn::btcc::{
 };
 
 use super::continuation::{self, LegacyPreparation, LegacyProjection};
-use super::contracts::{PromptCacheRetention, ProviderAuthMode, ProviderRequestConfig};
+use super::contracts::{PromptCacheRetention, ProviderRequestConfig};
 
 #[derive(Clone, Copy)]
 pub(super) enum Carrier {

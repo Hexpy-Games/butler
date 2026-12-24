@@ -99,6 +99,10 @@ pub(super) async fn synthetic_source(
         let path = super::super::config::base_path("openai-subscription");
         launch.set_env(key, format!("{}{path}", provider.base_url));
     }
+    launch.set_env(
+        "BUTLER_CHATGPT_CODEX_API_BASE_URL",
+        format!("{}/backend-api/codex", provider.base_url),
+    );
     Ok((Some(provider), choice, None))
 }
 

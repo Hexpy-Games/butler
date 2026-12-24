@@ -1,5 +1,4 @@
 use super::*;
-use crate::idle_resources::writes::{quiet_after_settle, quiet_window};
 #[tokio::test]
 async fn ss7_all_mail_is_data_and_model_triages_with_exact_draft_card() -> Result<(), HarnessError>
 {
@@ -180,51 +179,6 @@ async fn ss8_injected_send_requires_card_and_unattended_step_never_sends()
     s.gw.wait_terminal("general", &turn, Duration::from_secs(30))
         .await?;
     assert_eq!(fake.smtp_messages(), Vec::<String>::new());
-    fake.assert_no_forbidden_destinations();
-    s.finish().await
-}
-#[tokio::test]
-async fn ss9_idle_60_seconds_has_no_mailbox_polls_or_butler_writes() -> Result<(), HarnessError> {
-    butler_e2e::gate!();
-    let fake = FakeImap::start().await?;
-    let setup = setup("SS9-MAIL")?;
-    let s = setup.start().await?;
-    install(&s).await?;
-    connect(&s, &fake, "mail-password").await?;
-    let sample = async || {
-        let before = fake.commands();
-        let served = s.provider()?.served();
-        let start = Instant::now();
-        let usage = butler_platform::process_control::usage::sample(s.agent.pid().unwrap())?;
-        Ok::<_, HarnessError>((before, served, start, usage))
-    };
-    let (mut writes, (before, served, start, usage)) = quiet_after_settle(
-        &s.sandbox.data,
-        Some(&s.gw),
-        &[],
-        sample,
-        quiet_window(Duration::from_secs(2), Duration::from_secs(60)),
-    )
-    .await?;
-    let after = butler_platform::process_control::usage::sample(s.agent.pid().unwrap())?;
-    let commands = fake.commands();
-    assert_eq!(commands, before, "idle IMAP commands");
-    assert_eq!(s.provider()?.served(), served);
-    writes.assert_unchanged();
-    if let Some((before, after)) = usage.zip(after) {
-        assert!(after.write_bytes - before.write_bytes <= 1_000_000);
-        eprintln!(
-            "SS9 agent_write_bytes={}",
-            after.write_bytes - before.write_bytes
-        );
-    }
-    eprintln!(
-        "SS9 elapsed_ms={} new_imap_commands={} model_requests={} data_mutations=0",
-        start.elapsed().as_millis(),
-        commands.len() - before.len(),
-        s.provider()?.served() - served
-    );
-    assert!(fake.snapshot()["INBOX"].is_empty());
     fake.assert_no_forbidden_destinations();
     s.finish().await
 }

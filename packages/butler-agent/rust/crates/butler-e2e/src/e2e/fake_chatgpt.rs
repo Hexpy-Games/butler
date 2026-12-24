@@ -1,5 +1,6 @@
 //! Stub-only authority using the documented SIWC protocol, never a live service.
 mod authority;
+mod codex;
 mod models;
 mod tokens;
 use super::{HarnessError, harness_error};
@@ -17,6 +18,7 @@ pub struct Seen {
     pub headers: BTreeMap<String, String>,
 }
 pub(super) struct State {
+    pub codex: Mutex<codex::Access>,
     pub revoke_delay: Mutex<std::time::Duration>,
     pub issuer: String,
     pub refresh: Mutex<BTreeMap<String, String>>,
@@ -38,6 +40,7 @@ impl FakeChatGptAuthority {
         let listener = tokio::net::TcpListener::bind(("127.0.0.1", 0)).await?;
         let issuer = format!("http://{}", listener.local_addr()?);
         let state = Arc::new(State {
+            codex: Mutex::new(codex::Access::default()),
             revoke_delay: Mutex::new(std::time::Duration::ZERO),
             issuer: issuer.clone(),
             refresh: Mutex::new(BTreeMap::new()),

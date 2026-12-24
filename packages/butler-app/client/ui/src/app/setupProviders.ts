@@ -24,6 +24,7 @@ export interface ProviderCardSpec {
 
 export const PROVIDER_CARDS: Record<FirstRunProviderCardId, ProviderCardSpec> = {
   chatgpt: { id: "chatgpt", kind: "signin", providerId: "openai", logo: "openai" },
+  chatgptCodex: { id: "chatgptCodex", kind: "signin", providerId: "openai", logo: "openai" },
   claude: { id: "claude", kind: "key", providerId: "anthropic", logo: "claude", keyUrl: "https://console.anthropic.com/settings/keys", keyIcon: "/site-icons/console.anthropic.com.svg" },
   gemini: { id: "gemini", kind: "key", providerId: "google", logo: "gemini", keyUrl: "https://aistudio.google.com/apikey", keyIcon: "/site-icons/aistudio.google.com.png" },
   openai: { id: "openai", kind: "key", providerId: "openai", logo: "openai", keyUrl: "https://platform.openai.com/api-keys", keyIcon: "/site-icons/platform.openai.com.svg" },
@@ -61,11 +62,12 @@ export function connectionCardId(
   if (providerId === "local") return "other";
   // ChatGPT sign-in and an OpenAI API key are separate cards for one provider.
   if (authType === "chatgpt_oauth") return "chatgpt";
+  if (authType === "chatgpt_codex") return "chatgptCodex";
   const card = Object.values(PROVIDER_CARDS).find((spec) => spec.kind === "key" && spec.providerId === providerId);
   return card?.id ?? null;
 }
 
-export const TOP_CARD_IDS: readonly FirstRunProviderCardId[] = ["chatgpt", "claude", "gemini"];
+export const TOP_CARD_IDS: readonly FirstRunProviderCardId[] = ["chatgpt", "chatgptCodex", "claude", "gemini"];
 export const MORE_CARD_IDS: readonly FirstRunProviderCardId[] = [
   "openai", "grok", "qwen", "kimi", "zaiCoding", "zaiApi", "opencodeGo", "other",
 ];

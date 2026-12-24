@@ -11,7 +11,7 @@ mod parked;
 #[path = "memory_fixture/settlement.rs"]
 mod settlement;
 #[allow(unused_imports, reason = "shared by several E2E test binaries")]
-pub(super) use parked::wait_parked;
+pub(super) use parked::{finish_first_run, wait_parked};
 #[allow(unused_imports, reason = "shared by several E2E test binaries")]
 pub(super) use settlement::settle;
 

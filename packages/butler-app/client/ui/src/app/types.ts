@@ -134,7 +134,7 @@ export interface AppModelSummary {
   image_max_inline_bytes?: number;
 }
 
-export type ChatGptSignInKind = "default" | "new_account" | "enable_plan";
+export type ChatGptSignInKind = "default" | "new_account" | "enable_plan" | "codex";
 
 export interface ChatGptAccountView {
   status: "signed_out" | "legacy_sign_in_required" | "sign_in_required" | "plan_off" | "signed_in";
@@ -143,7 +143,7 @@ export interface ChatGptAccountView {
   legacy_prompt_pending: boolean;
 }
 
-export type ProviderAuthMethod = "api_key" | "chatgpt_oauth";
+export type ProviderAuthMethod = "api_key" | "chatgpt_oauth" | "chatgpt_codex";
 
 /** Where a saved API key is kept (#217). */
 export type CredentialStorage =

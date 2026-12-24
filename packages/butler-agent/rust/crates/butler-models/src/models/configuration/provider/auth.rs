@@ -58,14 +58,12 @@ impl ModelConfiguration {
             clock: &self.clock,
             revision: &self.account_revision,
         };
-        if registered.is_some_and(|value| value.auth_type == ProviderAuthMethod::ChatGptOauth) {
-            owner.resolve_chatgpt(rejected).await.map_err(auth_error)
-        } else {
-            owner
-                .resolve_openai_after(rejected)
-                .await
-                .map_err(auth_error)
+        match registered.map(|value| value.auth_type) {
+            Some(ProviderAuthMethod::ChatGptOauth) => owner.resolve_chatgpt(rejected).await,
+            Some(ProviderAuthMethod::ChatGptCodex) => owner.resolve_codex(rejected).await,
+            _ => owner.resolve_openai_after(rejected).await,
         }
+        .map_err(auth_error)
     }
     async fn registered_api_key(
         &self,
