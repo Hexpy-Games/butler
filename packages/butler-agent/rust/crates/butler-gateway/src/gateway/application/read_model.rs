@@ -68,7 +68,7 @@ pub(super) fn list_message_page(
     let query = format!(
         "SELECT m.rowid,m.id,o.chat_id,m.turn_id,m.conversation_session_id,m.conversation_turn_id,\
          m.conversation_message_id,m.role,m.text,m.content_parts_json,m.status,m.created_at,m.updated_at,\
-         m.safe_error_code,m.retryable,m.plan_json,m.blocks_json,m.retry_mode,m.retry_with_current_controls,m.incomplete FROM app_message_owners o CROSS JOIN messages m \
+         m.safe_error_code,m.retryable,m.plan_json,m.blocks_json,m.retry_mode,m.retry_with_current_controls,m.incomplete,m.chat_id FROM app_message_owners o CROSS JOIN messages m \
          WHERE o.chat_id=?1 AND m.chat_id=o.source_chat_id \
          AND m.rowid BETWEEN o.first_rowid AND o.last_rowid AND m.rowid{operator}?2 \
          AND NOT (role='assistant' AND safe_error_code IS NOT NULL AND \
@@ -233,6 +233,8 @@ struct MessageRow {
     cursor: u64,
     id: String,
     chat_id: String,
+    /// The chat the row was recorded under; an archive shows it under its own id.
+    source_chat_id: String,
     turn_id: Option<String>,
     conversation_session_id: Option<String>,
     conversation_turn_id: Option<String>,
