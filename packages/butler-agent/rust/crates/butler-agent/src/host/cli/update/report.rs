@@ -80,7 +80,7 @@ pub(super) fn install_error(error: &butler_runtime::operations::UpdateError) -> 
 
 fn install_message(code: &str) -> &'static str {
     match code {
-        "install_archive_format_unsupported" => "the archive is not a gzip-compressed tar",
+        "install_archive_format_unsupported" => "the archive is not a gzip-compressed tar or a zip",
         "install_archive_too_large" => "the archive is larger than an Agent archive can be",
         "install_archive_unsafe" => "the archive has an entry that could write outside the install",
         "install_busy" => "another install, update or rollback is running; try again",

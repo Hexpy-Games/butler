@@ -38,15 +38,21 @@ are checked after extraction either way. Order of work:
 1. take the Agent home lock (`.install.lock`); a second install, update,
    rollback or uninstall gets `install_busy` instead of interleaving;
 2. check the archive's SHA-256 (when given) **before** anything is extracted;
-3. extract into `AGENT_HOME/.staging-*` (only regular files, directories and
-   relative links that stay inside the tree; no `..`, absolute paths, hard
-   links, devices, duplicate paths or writes through links), then check the
-   manifest (`butler.native-agent-install.v1`, this platform) and the digests
-   it records for `butler-agent` and `resources/`, and the `butler` link;
+3. extract into `AGENT_HOME/.staging-*`. The archive is a gzip tar or a zip,
+   told apart by content. Only regular files, directories and (tar only)
+   relative links that stay inside the tree are accepted; no `..`, absolute
+   paths, names a host cannot keep as written (`\`, `:`, a trailing `.` or
+   space, device names such as `NUL`), hard links, devices, duplicate paths
+   (in a tar; the zip reader keeps only the last entry of an identical name, so
+   one file is written once) or writes through links. Then
+   check the manifest (`butler.native-agent-install.v1`, this platform), the
+   digests it records for the executable, `resources/` and the sandbox helper,
+   and the standalone launcher (the `butler` link; `butler.cmd` on Windows);
 4. rename into `<version>-<sha8>` (a verified existing directory is reused;
-   the active and previous versions are never modified);
+   the active and previous versions are never modified) and prepare the new
+   directory's process links, removing it if that fails;
 5. point `previous` at the old `current`, then `current` at the new directory;
-6. write `~/.local/bin/butler` (and repoint `DATA/bin/butler`, if it is ours);
+6. write `~/.local/bin/butler` (`butler.exe` on Windows; and repoint `DATA/bin/butler`, if it is ours);
 7. prune to the three most recently installed versions, always keeping the
    active, the previous and any version a running service executes from;
 8. restart the service on the new version if one is running (not with
@@ -107,7 +113,8 @@ accepts those strings and the newer ones (`butler-managed`, `supported`); its
 own `update` output reports `butler-managed` / `supported`, because `butler
 update --apply` does activate and can roll back. No manifest needs to change for
 the CLI to work. `butler update` selects the artifact whose
-`platform` equals this host's (`darwin-arm64`, `linux-x64`, `linux-arm64`); an
+`platform` equals this host's (`darwin-arm64`, `linux-x64`, `linux-arm64`,
+`windows-x64`); an
 artifact for another platform, or one with no platform, is never selected
 (`update_manifest_agent_platform_missing`).
 
@@ -119,7 +126,10 @@ artifact for another platform, or one with no platform, is never selected
   switching versions never rewrites it. Written by `install`, `update` and
   `rollback`; rewritten if it carries the marker `# butler-native-launcher v1`
   on line 2, left alone otherwise (`launchers.command.state: "kept-foreign"`).
-  A stale pre-native (Bun) launcher there is kept as `butler.previous`.
+  A stale pre-native (Bun) launcher there is kept as `butler.previous`. On
+  Windows it is instead `butler.exe` in the command directory, bound to the
+  version's executable by `butler.exe.target` (see
+  [install-layout.md](install-layout.md)).
 - **Pointer:** `DATA/bin/butler` (`host/service/cli_launcher.rs`) is the older
   location. It is the same script plus a default `BUTLER_DATA`, and it is only
   ever *repointed*, never created. `install`, `update` and `rollback` point it
@@ -233,7 +243,10 @@ marker and run the Agent home; a registration that runs a program from the Agent
 home. Directories named `<version>-rust-<sha8>` by an earlier installer are
 listed as versions (verified by their own manifest) and can be rolled back to,
 but are never pruned or removed. Deletion never follows symlinks, and read-only
-(archive-extracted) trees are made writable first.
+(archive-extracted) trees are made writable first. On Windows, a `butler.exe`
+that is running the uninstall is kept as `butler.exe.old`, because Windows
+cannot delete the last link of a running image; a later `butler install`
+that writes the command deletes it.
 
 `--purge-data` also deletes the data folder, but refuses (`unsafe_path`) a
 folder that is a symbolic link *as named* (before its links are resolved), one
@@ -277,9 +290,10 @@ already read it that way. INS-03 runs both App shapes.
   `BUTLER_AGENT_HOME` / `BUTLER_BIN_DIR` overrides.
 - `install_link::{point, read, remove}`: atomic `current`/`previous` (relative
   symlink; a pointer file on Windows).
-- `command_launcher::{render, ownership, write, is_current, keep_previous,
-  remove_if_ours, default_path, file_name, program}`: launcher text, marker and safe
-  replacement (`sh` script; `.cmd` on Windows).
+- `command_launcher::{data_ownership, data_is_current, write_data,
+  data_program, remove_data, default_path, data_file_name}`: the command, its
+  ownership and safe replacement (`sh` script; a bound `butler.exe` hardlink on
+  Windows).
 - `service_registration::{install, uninstall, status, is_owned_by, render,
   definition_path, manager, job, start, stop, restart}` with
   `Activation::{Load, FilesOnly}`: launchd, systemd `--user`, and per-user

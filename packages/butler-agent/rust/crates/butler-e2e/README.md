@@ -204,10 +204,10 @@ scenario's doc comment cites its decision.
 | ONB-01, ACC-01..05 | A fresh install asks first (`ask_first`). Saved settings are not migrated: an install from before ask-first that never saved an access mode keeps full access (ACC-05). In ask-first, first-conversation onboarding, memory save and analysis of an attached image proceed without approval; nothing else new does, and an MCP tool still asks. Scenarios recorded before assume full access, which the harness sets (`Setup::access`). | Owner, #236 |
 | SCHED-01..03 | A schedule runs with its own access mode, whatever its conversation's; English says "schedule" (`butler schedule`, `butler automation` a hidden deprecated alias). | Owner, #237 |
 
-## Install scenarios (INS-02..15)
+## Install scenarios (INS-02..18)
 
-`install_lifecycle`, `install_safety`, `install_versions`, `install_hardening`,
-`install_app` and `install_systemd` drive the CLI install (`butler install`,
+`install_lifecycle`, `install_safety`, `install_zip`, `install_versions`,
+`install_hardening`, `install_app` and `install_systemd` drive the CLI install (`butler install`,
 `update --apply`, `rollback`, `versions`, `service install`, `uninstall`) in a
 sandbox with its own `HOME`, `BUTLER_AGENT_HOME` and `BUTLER_DATA`; see
 `docs/install-lifecycle.md`. INS-02 and INS-08 build two archives around the

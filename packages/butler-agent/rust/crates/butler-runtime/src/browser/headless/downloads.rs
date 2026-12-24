@@ -69,14 +69,7 @@ fn clean_name(source: &str) -> String {
     while name.len() > 180 {
         name.pop();
     }
-    let lower = name.to_ascii_lowercase();
-    let stem = lower.split('.').next().unwrap_or("");
-    let reserved = matches!(stem, "con" | "prn" | "aux" | "nul")
-        || (stem.len() == 4
-            && (stem.starts_with("com") || stem.starts_with("lpt"))
-            && stem.as_bytes()[3].is_ascii_digit()
-            && stem.as_bytes()[3] != b'0');
-    if reserved {
+    if butler_platform::install_link::is_device_name(&name) {
         name.insert(0, '_');
     }
     name
