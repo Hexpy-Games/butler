@@ -116,7 +116,7 @@ export function snapshot(options) {
   const proseStart=performance.now();
   const prose = readingText(options.scope,elements);
   const visual = visualPage(elements, prose.length + nodes.reduce((sum, node) => sum + (node.name?.length ?? 0), 0));
-  return { nodes, visual, layout_regions: layoutRegions(elements), text: [text, prose].filter(Boolean).join("\n"), hidden, totals: { interactive: nodes.filter(node=>node.interactive).length, below_fold: below }, scriptMs: performance.now() - start, gridSampleMs, walkerMs:gridStart-start, proseMs:performance.now()-proseStart,
+  return { nodes, visual, loading: document.readyState === "loading", layout_regions: layoutRegions(elements), text: [text, prose].filter(Boolean).join("\n"), hidden, totals: { interactive: nodes.filter(node=>node.interactive).length, below_fold: below }, scriptMs: performance.now() - start, gridSampleMs, walkerMs:gridStart-start, proseMs:performance.now()-proseStart,
     collectMs, emitMs, payment: elements.some(e => e.localName === "input" && ["number", "cvc"].includes(vaultKind(e))),
     addons: nodes.filter(n => n.checked || n.preselected).map(n => n.name) };
 }
