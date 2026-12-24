@@ -1,4 +1,6 @@
 use super::*;
+use crate::purged::purged;
+use crate::session_delete_cleanup::purge::support::{APP, BTCC, open, scalar, strings};
 #[tokio::test]
 async fn session_delete_removes_queue_and_bindings() -> Result<(), HarnessError> {
     butler_e2e::gate!();
@@ -91,6 +93,127 @@ async fn session_delete_removes_queue_and_bindings() -> Result<(), HarnessError>
         1
     );
     drop(db);
+    s.finish().await?;
+    server.abort();
+    Ok(())
+}
+/// The rows of one Work that a purge of its chat has to keep.
+fn kept_records(db: &rusqlite::Connection, work: &str) -> Result<Vec<String>, HarnessError> {
+    let mut kept = Vec::new();
+    for table in [
+        "btcc_guided_works",
+        "btcc_guided_work_plan_revisions",
+        "btcc_guided_work_checkpoint_revisions",
+        "btcc_guided_work_review_revisions",
+        "btcc_guided_work_disposition_revisions",
+    ] {
+        let mut query = db.prepare(&format!(
+            "SELECT * FROM {table} WHERE work_id=?1 ORDER BY rowid"
+        ))?;
+        let columns = query.column_count();
+        let mut rows = query.query([work])?;
+        while let Some(row) = rows.next()? {
+            let values: Vec<rusqlite::types::Value> = (0..columns)
+                .map(|i| row.get(i))
+                .collect::<rusqlite::Result<_>>()?;
+            kept.push(format!("{table} {values:?}"));
+        }
+    }
+    Ok(kept)
+}
+
+/// The epic as the App shows it: status, task counts and progress.
+async fn shown(s: &butler_e2e::e2e::scenario::Scenario, id: &str) -> Result<String, HarnessError> {
+    let epic = data(s.gw.get(&format!("/canon/epics/{id}")).await?, 200);
+    let progress = data(s.gw.get(&format!("/canon/epics/{id}/progress")).await?, 200);
+    Ok(json!([epic["canon_status"], epic["task_counts"], progress]).to_string())
+}
+
+#[tokio::test]
+async fn purge_keeps_linked_work_and_links_later_plans() -> Result<(), HarnessError> {
+    butler_e2e::gate!();
+    let (s, script, server, first, chat) =
+        crate::canon_link::setup("CB-PURGE-LINK", false, false).await?;
+    script.release();
+    let started = s.gw.say(&chat, "Process the release epic").await?;
+    s.gw.wait_terminal(
+        &chat,
+        &s.gw.accepted_turn(&started).await?,
+        std::time::Duration::from_secs(60),
+    )
+    .await?;
+    crate::canon_link::wait_label(&s, &first, "in_review").await?;
+    let btcc = open(&s, BTCC)?;
+    let work: String =
+        btcc.query_row("SELECT btcc_work_id FROM canon_epic_work_links", [], |r| {
+            r.get(0)
+        })?;
+    let hint: String = open(&s, APP)?.query_row(
+        "SELECT COALESCE(runtime_session_hint,'butler/app-'||id) FROM chats WHERE id=?1",
+        [&chat],
+        |r| r.get(0),
+    )?;
+    let turns = json!(strings(
+        &btcc,
+        "SELECT turn_id FROM btcc_turns WHERE session_id=?1",
+        &hint
+    )?)
+    .to_string();
+    let calls = "SELECT count(*) FROM btcc_guided_tool_calls \
+                 WHERE turn_id IN (SELECT value FROM json_each(?1))";
+    assert!(scalar(&btcc, calls, &turns)? > 0);
+    let records = kept_records(&btcc, &work)?;
+    for table in ["plan", "checkpoint", "review"] {
+        let name = format!("btcc_guided_work_{table}_revisions ");
+        eprintln!(
+            "linked work {table} revisions: {}",
+            records.iter().filter(|row| row.starts_with(&name)).count()
+        );
+    }
+    let view = shown(&s, &first).await?;
+
+    data(
+        s.gw.delete(&format!("/sessions/{chat}?permanent=true"))
+            .await?,
+        200,
+    );
+    purged(&s, &chat).await?;
+    assert_eq!(scalar(&btcc, calls, &turns)?, 0);
+    assert_eq!(kept_records(&btcc, &work)?, records);
+    let purged_view = shown(&s, &first).await?;
+
+    // Rowids of the removed calls are used again; the link cursor must not skip them.
+    let second = {
+        let mut epics = script.epics.lock().unwrap();
+        epics.swap(0, 1);
+        epics[0].clone()
+    };
+    let other = data(
+        s.gw.post(&format!("/canon/epics/{second}/conversation"), json!({}))
+            .await?,
+        200,
+    )["session_id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let started = s.gw.say(&other, "Process the documentation epic").await?;
+    s.gw.wait_terminal(
+        &other,
+        &s.gw.accepted_turn(&started).await?,
+        std::time::Duration::from_secs(60),
+    )
+    .await?;
+    crate::canon_link::wait_label(&s, &second, "in_review").await?;
+    assert_eq!(
+        scalar(
+            &btcc,
+            "SELECT count(*) FROM canon_epic_work_links WHERE btcc_work_id<>?1",
+            &work
+        )?,
+        1
+    );
+    // Compared last so that the link check above runs either way.
+    assert_eq!(purged_view, view);
     s.finish().await?;
     server.abort();
     Ok(())

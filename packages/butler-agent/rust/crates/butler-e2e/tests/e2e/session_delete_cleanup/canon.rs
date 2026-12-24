@@ -64,10 +64,10 @@ async fn canon_failure_does_not_skip_cleanup() -> Result<(), HarnessError> {
     let reply =
         s.gw.delete(&format!("/sessions/{}?permanent=true", deleted.chat))
             .await?;
-    assert_eq!(reply.status, 500, "{reply:?}");
+    assert_eq!(reply.status, 200, "{reply:?}");
     let app = app(&s)?;
     assert_eq!(count(&app, "chats"), 1, "only General remains");
-    recovered(&s, &deleted)?;
+    recovered(&s, &deleted).await?;
     assert_eq!(count(&app, "app_canon_session_deletes"), 1);
     assert_eq!(bindings(&canon, &deleted), bound);
     canon.execute_batch("DROP TRIGGER refuse_delete")?;
@@ -87,7 +87,7 @@ async fn canon_failure_does_not_skip_cleanup() -> Result<(), HarnessError> {
         tokio::time::sleep(Duration::from_millis(20)).await;
     }
     assert_eq!(bindings(&canon, &deleted), 0);
-    recovered(&s, &deleted)?;
+    recovered(&s, &deleted).await?;
     s.finish().await?;
     provider.finish().await?;
     server.abort();
@@ -109,7 +109,7 @@ async fn cleanup_failure_does_not_replay_canon() -> Result<(), HarnessError> {
     s.agent.terminate().await?;
     outputs(&s)?.execute_batch("DROP TRIGGER fail_delete")?;
     s.gw = s.agent.start_again().await?;
-    recovered(&s, &deleted)?;
+    recovered(&s, &deleted).await?;
     assert_eq!(count(&*app(&s)?, "app_canon_session_deletes"), 0);
     assert_eq!(bindings(&canon, &deleted), 0);
     assert_eq!(revision(&canon, &deleted)?, before);

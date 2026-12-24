@@ -1,0 +1,150 @@
+//! Two chats with the same kinds of history, and what one is read back through.
+use super::chat;
+use super::script::{instruct, run};
+use super::support::*;
+use crate::memory_stubs::{text_complete, vectors_complete};
+use butler_e2e::e2e::{HarnessError, gateway::Reply, scenario::Scenario, security::AdminClient};
+use serde_json::{Value, json};
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    path::PathBuf,
+};
+
+pub(super) async fn visit(s: &Scenario, chat: &str, title: &str) -> Result<(), HarnessError> {
+    let admin = AdminClient::new(s.gw.clone(), s.agent.launch.admin_credential().unwrap());
+    let visit = json!({"url":format!("https://example.com/{}", needle()),"title":title,
+        "favicon":"https://example.com/icon.png","visitedAt":"2026-10-10T01:00:00Z",
+        "transition":"link","tabKind":"conversation","conversationId":chat,
+        "butlerDriven":true,"source":"butler"});
+    let reply = admin
+        .send(
+            reqwest::Method::POST,
+            "/internal/browser-host/visits",
+            Some(json!({"visits":[visit]})),
+            &[],
+        )
+        .await?;
+    assert_eq!(reply.status, 200, "{reply:?}");
+    Ok(())
+}
+
+pub(super) async fn visited(s: &Scenario) -> Result<String, HarnessError> {
+    let reply: Reply = s.gw.get("/browser-history").await?;
+    assert_eq!(reply.status, 200, "{reply:?}");
+    Ok(reply.data()["items"].to_string())
+}
+
+/// A turn whose tool arguments and results are large and hold `needle`.
+pub(super) async fn work(s: &Scenario, chat: &str, needle: &str) -> Result<(), HarnessError> {
+    let steps = json!([
+        ["write_file", {"path":format!("notes/{needle}.txt"),
+            "content":format!("{needle} note\n").repeat(150),"create_parents":true}],
+        ["run_command", {"summary":needle,
+            "command":format!("i=0; while [ $i -lt 300 ]; do echo {needle} row $i; i=$((i+1)); done")}],
+    ]);
+    run(s, chat, needle, steps, &format!("Reply {needle}")).await?;
+    Ok(())
+}
+
+/// Loads the embedding worker, then waits for every vector of `turns` turns.
+pub(super) async fn embedded(s: &Scenario, turns: u64) -> Result<(), HarnessError> {
+    text_complete(&s.sandbox.data, turns).await?;
+    let recall = json!([["recall_memory", {"cue":"row","include_vector":true}]]);
+    run(s, "general", "warm up", recall, "Recalled.").await?;
+    vectors_complete(&s.sandbox.data, turns).await
+}
+
+pub(super) async fn instructions(s: &Scenario) -> Result<String, HarnessError> {
+    let reply = s.gw.get("/memory/instructions").await?;
+    assert_eq!(reply.status, 200, "{reply:?}");
+    Ok(reply.data()["instructions"].to_string())
+}
+
+pub(super) async fn usage(s: &Scenario) -> Result<Value, HarnessError> {
+    let reply = s.gw.get("/usage-monitor?since_hours=24").await?;
+    assert_eq!(reply.status, 200, "{reply:?}");
+    Ok(reply.data()["model"].clone())
+}
+
+pub(super) struct Twins {
+    pub(super) a: (String, String),
+    pub(super) b: (String, String),
+    /// Instructions A gave that apply to every chat.
+    pub(super) lasting: [String; 2],
+}
+
+pub(super) async fn twins(s: &Scenario) -> Result<Twins, HarnessError> {
+    let (a, b) = (needle(), needle());
+    let lasting = [needle(), needle()];
+    let chat_a = chat(s, &format!("Title {a}")).await?;
+    let chat_b = chat(s, &format!("Title {b}")).await?;
+    for (chat, needle) in [(&chat_a, &a), (&chat_b, &b)] {
+        work(s, chat, needle).await?;
+        let text = format!("Use {needle} style.");
+        let corrected = format!("Use {needle} style, corrected.");
+        instruct(s, chat, &text, "this chat", Some((&corrected, "this chat"))).await?;
+        visit(s, chat, &format!("Visit {needle}")).await?;
+    }
+    let [always, changed] = &lasting;
+    instruct(s, &chat_a, &format!("Use {always} style."), "always", None).await?;
+    let text = format!("Use {changed} style.");
+    let everywhere = format!("Use {changed} style everywhere.");
+    instruct(
+        s,
+        &chat_a,
+        &text,
+        "this chat",
+        Some((&everywhere, "always")),
+    )
+    .await?;
+    // Text projection only: embedding the tool output of both chats on the CPU
+    // outlasts the helper's bound, and case 2 covers the vectors.
+    text_complete(&s.sandbox.data, 9).await?;
+    Ok(Twins {
+        a: (chat_a, a),
+        b: (chat_b, b),
+        lasting,
+    })
+}
+
+pub(super) fn assert_stored(holders: &[PathBuf]) {
+    for place in [
+        APP,
+        BTCC,
+        CONVERSATIONS,
+        "cognition/memory/generations/",
+        "cognition/memory/rules/",
+        "artifacts/tool-output/",
+        "transcripts/",
+    ] {
+        assert!(
+            holders
+                .iter()
+                .any(|path| path.to_string_lossy().starts_with(place)),
+            "the scan saw nothing under {place}: {holders:#?}"
+        );
+    }
+}
+
+/// The stores among `paths`: whether a `-wal` file exists depends on when the
+/// last checkpoint ran.
+pub(super) fn stores(paths: &[PathBuf]) -> BTreeSet<String> {
+    paths
+        .iter()
+        .map(|path| path.to_string_lossy().trim_end_matches("-wal").to_owned())
+        .collect()
+}
+
+/// [`chat_rows`] without what background maintenance removes from any finished
+/// turn: replayed progress events and acceptance reclaim marks.
+pub(super) fn lasting_rows(
+    s: &Scenario,
+    keys: &[String],
+) -> Result<Vec<BTreeMap<String, i64>>, HarnessError> {
+    let mut rows = chat_rows(s, keys)?;
+    for store in &mut rows {
+        store.remove("events");
+        store.remove("agent_acceptance_reclaims");
+    }
+    Ok(rows)
+}

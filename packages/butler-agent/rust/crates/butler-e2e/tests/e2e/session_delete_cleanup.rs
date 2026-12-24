@@ -6,8 +6,10 @@ mod project_canon;
 mod project_delete_owners;
 mod project_handoffs;
 mod project_owner;
+pub(crate) mod purge;
 
 use crate::idle_resources::writes::quiet_after_settle;
+use crate::purged::purged;
 use butler_e2e::e2e::{
     HarnessError,
     scenario::{Scenario, Setup},
@@ -164,7 +166,7 @@ async fn fail_delete(s: &Scenario, deleted: &Deleted) -> Result<(), HarnessError
     let reply =
         s.gw.delete(&format!("/sessions/{}?permanent=true", deleted.chat))
             .await?;
-    assert_eq!(reply.status, 500, "{reply:?}");
+    assert_eq!(reply.status, 200, "{reply:?}");
     let db = app(s)?;
     let remaining: i64 = db.query_row(
         "SELECT count(*) FROM chats WHERE id=?1",
@@ -199,7 +201,8 @@ async fn fail_delete(s: &Scenario, deleted: &Deleted) -> Result<(), HarnessError
     Ok(())
 }
 
-fn recovered(s: &Scenario, deleted: &Deleted) -> Result<(), HarnessError> {
+async fn recovered(s: &Scenario, deleted: &Deleted) -> Result<(), HarnessError> {
+    purged(s, &deleted.chat).await?;
     let outputs = outputs(s)?;
     for table in ["outputs", "output_refs"] {
         let remaining: i64 = outputs.query_row(
@@ -241,7 +244,7 @@ async fn failed_step_runs_rest_and_recovers_on_restart() -> Result<(), HarnessEr
     s.agent.terminate().await?;
     outputs(&s)?.execute_batch("DROP TRIGGER fail_delete")?;
     s.gw = s.agent.start_again().await?;
-    recovered(&s, &deleted)?;
+    recovered(&s, &deleted).await?;
     // start_again waits for instance, gateway and executor readiness. Use the
     // idle probe's committed memory barrier for the remaining startup work;
     // quota updates are conditional and are not emitted on every start.
@@ -278,7 +281,9 @@ async fn next_permanent_delete_recovers_previous_cleanup() -> Result<(), Harness
         s.gw.delete(&format!("/sessions/{other}?permanent=true"))
             .await?;
     assert_eq!(reply.status, 200, "{reply:?}");
-    recovered(&s, &deleted)?;
+    // `recovered` counts every receipt: the second chat's purge has to be done.
+    purged(&s, &other).await?;
+    recovered(&s, &deleted).await?;
     assert_eq!(
         app(&s)?.query_row(
             "SELECT count(*) FROM chats WHERE id IN (?1,?2)",

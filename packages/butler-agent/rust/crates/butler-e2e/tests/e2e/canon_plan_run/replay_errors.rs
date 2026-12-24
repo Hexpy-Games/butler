@@ -122,8 +122,8 @@ async fn take_deleted_source_resolves_and_runs_target_once() -> Result<(), Harne
         s.gw.delete(&format!("/sessions/{source}?permanent=true"))
             .await?;
     assert_eq!(
-        deleted.status, 500,
-        "canon receipt fails after App delete: {}",
+        deleted.status, 200,
+        "committed delete answers success: {}",
         deleted.text
     );
     assert_eq!(

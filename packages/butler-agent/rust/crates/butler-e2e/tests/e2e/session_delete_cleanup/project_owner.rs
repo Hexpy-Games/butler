@@ -27,7 +27,7 @@ async fn project_delete_cleanup_recovers_on_restart() -> Result<(), HarnessError
     let reply =
         s.gw.delete(&format!("/projects/{project}?permanent=true"))
             .await?;
-    assert_eq!(reply.status, 500, "{reply:?}");
+    assert_eq!(reply.status, 200, "{reply:?}");
     let db = app(&s)?;
     assert_eq!(count(&db, "chats"), 1, "only general remains");
     assert_eq!(count(&db, "app_session_delete_cleanups"), 2);
@@ -48,7 +48,7 @@ async fn project_delete_cleanup_recovers_on_restart() -> Result<(), HarnessError
     outputs(&s)?.execute_batch("DROP TRIGGER fail_delete")?;
     s.gw = s.agent.start_again().await?;
     for fixture in &fixtures {
-        recovered(&s, fixture)?;
+        recovered(&s, fixture).await?;
     }
     s.finish().await
 }
@@ -135,7 +135,7 @@ async fn failed_cleanup_still_closes_owner() -> Result<(), HarnessError> {
         } else {
             s.gw.post(&path, json!({})).await?
         };
-        let (status, pending) = if permanent { (500, 1) } else { (200, 0) };
+        let (status, pending) = if permanent { (200, 1) } else { (200, 0) };
         assert_eq!(reply.status, status, "{reply:?}");
         assert_eq!(count(&*app(&s)?, "app_session_delete_cleanups"), pending);
         let notice = owner_notice(&mut host).await?;

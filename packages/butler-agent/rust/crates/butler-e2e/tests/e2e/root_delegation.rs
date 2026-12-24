@@ -23,6 +23,10 @@ mod pending_asks;
 mod perf_ask_user;
 mod project_source;
 mod project_workspace;
+#[path = "session_delete_cleanup/purge/support.rs"]
+mod purge_support;
+#[path = "support/purged.rs"]
+mod purged;
 mod session_subtasks;
 mod setup_local_models;
 mod shell_client;

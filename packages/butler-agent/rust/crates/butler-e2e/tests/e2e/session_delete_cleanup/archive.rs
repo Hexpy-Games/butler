@@ -157,7 +157,7 @@ async fn next_archive_recovers_previous_cleanup() -> Result<(), HarnessError> {
         outputs(&s)?.execute_batch("DROP TRIGGER fail_delete")?;
         let other = chat(&s).await?;
         archive(&s, &other, route).await?;
-        recovered(&s, &fixture)?;
+        recovered(&s, &fixture).await?;
         s.finish().await?;
     }
     Ok(())
