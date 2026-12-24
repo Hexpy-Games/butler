@@ -4,37 +4,10 @@ use base64::{Engine, engine::general_purpose::STANDARD};
 #[tokio::test]
 async fn options_and_prices_follow_the_catalog_rows() -> Result<(), HarnessError> {
     butler_e2e::gate!();
-    async fn select(f: &Fixture, provider: &str, model: &str) -> Result<(), HarnessError> {
-        let key =
-            f.s.gw
-                .post(
-                    "/credentials",
-                    json!({"provider_id":provider,"api_key":"provider-image-stub"}),
-                )
-                .await?;
-        assert_eq!(key.status, 201, "{}", key.text);
-        let selection = json!({"model_ref":model,"credential_id":key.data()["credential"]["id"]});
-        let registered =
-            f.s.gw
-                .post("/settings/image-model/registered", selection.clone())
-                .await?;
-        assert_eq!(registered.status, 200, "{}", registered.text);
-        let selected =
-            f.s.gw
-                .send(
-                    reqwest::Method::PUT,
-                    "/settings/image-model",
-                    Some(selection.to_string()),
-                )
-                .await?;
-        assert_eq!(selected.status, 200, "{}", selected.text);
-        Ok(())
-    }
-
     let f = Fixture::start(Access::Auto, "openai").await?;
 
     let qwen = "qwen/qwen-image-3.0-pro";
-    select(&f, "qwen", qwen).await?;
+    f.select("qwen", qwen).await?;
     let large = tokio::task::spawn_blocking(|| {
         let mut bytes = std::io::Cursor::new(Vec::new());
         image::DynamicImage::ImageRgba8(image::RgbaImage::from_pixel(
@@ -101,7 +74,7 @@ async fn options_and_prices_follow_the_catalog_rows() -> Result<(), HarnessError
     assert!((row["estimated_usd"].as_f64().unwrap() - (0.075 + 0.04 + 0.003)).abs() < 1e-9);
 
     let xai = "xai/grok-imagine-image-2.0";
-    select(&f, "xai", xai).await?;
+    f.select("xai", xai).await?;
     let settings = f.s.gw.get("/settings/image-model").await?;
     let model = settings.data()["models"]
         .as_array()

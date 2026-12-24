@@ -74,6 +74,18 @@ pub fn is_plain_name(name: &str) -> bool {
         && Path::new(name).components().count() == 1
 }
 
+/// Whether Windows takes `name` for a device whatever its extension: `con`,
+/// `prn`, `aux`, `nul`, `com1`-`com9` or `lpt1`-`lpt9` before the first `.`,
+/// in any case, trailing spaces aside.
+pub fn is_device_name(name: &str) -> bool {
+    let lower = name.to_ascii_lowercase();
+    let stem = lower.split('.').next().unwrap_or("").trim_end_matches(' ');
+    matches!(stem, "con" | "prn" | "aux" | "nul")
+        || (stem.len() == 4
+            && (stem.starts_with("com") || stem.starts_with("lpt"))
+            && matches!(stem.as_bytes().last(), Some(b'1'..=b'9')))
+}
+
 fn require_plain_name(name: &str) -> io::Result<()> {
     if is_plain_name(name) {
         Ok(())

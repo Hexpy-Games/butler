@@ -6,6 +6,7 @@ use std::fs::{self, File};
 use std::io::Write;
 use std::path::{Path, PathBuf};
 
+use butler_platform::launcher::{self, AGENT_BINARY, STANDALONE_LAUNCHER};
 use butler_platform::process_names::Role;
 use butler_platform::secure_fs::{self, FileMode};
 use flate2::Compression;
@@ -15,6 +16,9 @@ use tar::{Builder, EntryType, Header};
 
 use super::executable;
 use super::{HarnessError, harness_error};
+
+mod zip;
+pub use self::zip::hostile_zip;
 
 /// A built archive and what its manifest says about it.
 pub struct Archive {
@@ -26,10 +30,11 @@ pub struct Archive {
     pub dir: String,
 }
 
-/// Builds `butler-agent-<version>.tar.gz` in `out_dir`: `binary` as
-/// `butler-agent`, the `butler` link, a copy of `resources`, and the manifest
-/// with the digests the installer verifies. Versions built from one binary
-/// differ by version only, so their directories differ as well.
+/// Builds this host's release archive in `out_dir` (a zip on Windows, a
+/// `.tar.gz` elsewhere): `binary` as the Agent executable, the sandbox helper
+/// when one sits beside it, the standalone launcher, a copy of `resources`,
+/// and the manifest with the digests the installer verifies. Versions built
+/// from one binary differ by version only, so their directories differ as well.
 pub fn build_archive(
     out_dir: &Path,
     version: &str,
@@ -123,50 +128,73 @@ fn write_archive(
     resources_sha: &str,
 ) -> Result<Archive, HarnessError> {
     fs::create_dir_all(out_dir)?;
-    let (platform, architecture) = host_platform();
-    let manifest = serde_json::json!({
+    let helper_name = format!("butler-sandbox{}", std::env::consts::EXE_SUFFIX);
+    let helper = binary.with_file_name(&helper_name);
+    let helper = helper
+        .is_file()
+        .then_some((helper_name.as_str(), helper.as_path()));
+    let mut manifest = serde_json::json!({
         "schema": "butler.native-agent-install.v1",
         "version": version,
         "appVersion": null,
-        "platform": platform,
-        "architecture": architecture,
-        "binary": "butler-agent",
+        "platform": launcher::node_platform(),
+        "architecture": launcher::node_architecture(),
+        "binary": AGENT_BINARY,
         "resources": "resources",
-        "launcher": "butler",
+        "launcher": STANDALONE_LAUNCHER,
         "binarySha256": binary_sha,
         "resourcesSha256": resources_sha,
     });
-    let path = out_dir.join(format!(
-        "butler-agent-{version}-{}.tar.gz",
-        &binary_sha[..8]
-    ));
-    let mut builder = Builder::new(GzEncoder::new(File::create(&path)?, Compression::fast()));
-    let mut header = Header::new_gnu();
-    header.set_size(fs::metadata(binary)?.len());
-    header.set_mode(FileMode::EXECUTABLE.bits());
-    builder.append_data(&mut header, "butler-agent", File::open(binary)?)?;
-    let mut link = Header::new_gnu();
-    link.set_entry_type(EntryType::Symlink);
-    link.set_size(0);
-    link.set_mode(FileMode::EXECUTABLE.bits());
-    builder.append_link(&mut link, "butler", "butler-agent")?;
-    builder.append_dir_all("resources", resources)?;
+    if let Some((_, helper)) = helper {
+        manifest["sandboxSha256"] = file_sha256(helper)?.into();
+    }
     let manifest = serde_json::to_vec_pretty(&manifest)?;
-    let mut header = Header::new_gnu();
-    header.set_size(manifest.len() as u64);
-    header.set_mode(FileMode::ORDINARY.bits());
-    builder.append_data(
-        &mut header,
-        "native-agent-manifest.json",
-        manifest.as_slice(),
-    )?;
-    builder.into_inner()?.finish()?.flush()?;
+    let windows = launcher::node_platform() == "win32";
+    let path = out_dir.join(format!(
+        "butler-agent-{version}-{}.{}",
+        &binary_sha[..8],
+        if windows { "zip" } else { "tar.gz" }
+    ));
+    if windows {
+        zip::write_release(&path, binary, helper, resources, &manifest)?;
+    } else {
+        write_tar(&path, binary, helper, resources, &manifest)?;
+    }
     Ok(Archive {
         sha256: file_sha256(&path)?,
         path,
         version: version.to_owned(),
         dir: format!("{version}-{}", &binary_sha[..8]),
     })
+}
+
+fn write_tar(
+    path: &Path,
+    binary: &Path,
+    helper: Option<(&str, &Path)>,
+    resources: &Path,
+    manifest: &[u8],
+) -> Result<(), HarnessError> {
+    let mut builder = Builder::new(GzEncoder::new(File::create(path)?, Compression::fast()));
+    let programs = std::iter::once((AGENT_BINARY, binary)).chain(helper);
+    for (name, source) in programs {
+        let mut header = Header::new_gnu();
+        header.set_size(fs::metadata(source)?.len());
+        header.set_mode(FileMode::EXECUTABLE.bits());
+        builder.append_data(&mut header, name, File::open(source)?)?;
+    }
+    let mut link = Header::new_gnu();
+    link.set_entry_type(EntryType::Symlink);
+    link.set_size(0);
+    link.set_mode(FileMode::EXECUTABLE.bits());
+    builder.append_link(&mut link, STANDALONE_LAUNCHER, AGENT_BINARY)?;
+    builder.append_dir_all("resources", resources)?;
+    let mut header = Header::new_gnu();
+    header.set_size(manifest.len() as u64);
+    header.set_mode(FileMode::ORDINARY.bits());
+    builder.append_data(&mut header, "native-agent-manifest.json", manifest)?;
+    builder.into_inner()?.finish()?.flush()?;
+    Ok(())
 }
 
 /// Makes every file and directory under `root` read-only, as an unpacked
@@ -281,13 +309,6 @@ pub fn hostile_archive(path: &Path, entries: &[RawEntry<'_>]) -> Result<(), Harn
     }
     builder.into_inner()?.finish()?.flush()?;
     Ok(())
-}
-
-/// The install-manifest names of this host: `darwin`/`linux`, `arm64`/`x64`.
-fn host_platform() -> (String, String) {
-    let label = release_platform();
-    let (platform, architecture) = label.split_once('-').unwrap_or((&label, ""));
-    (platform.to_owned(), architecture.to_owned())
 }
 
 pub fn file_sha256(path: &Path) -> Result<String, HarnessError> {

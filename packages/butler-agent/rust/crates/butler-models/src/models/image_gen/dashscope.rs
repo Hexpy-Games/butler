@@ -12,7 +12,8 @@ pub(super) fn request(
             .as_deref()
             .unwrap_or("https://dashscope-intl.aliyuncs.com/compatible-mode/v1"),
     );
-    let mut body = json!({"model":r.target.metadata.model_id,"prompt":r.prompt,"n":1,"size":r.size.as_deref().unwrap_or("auto")});
+    let mut body =
+        json!({"model":r.target.metadata.model_id,"prompt":r.prompt,"n":1,"size":r.size});
     if !r.inputs.is_empty() {
         body["image"] = json!(
             r.inputs

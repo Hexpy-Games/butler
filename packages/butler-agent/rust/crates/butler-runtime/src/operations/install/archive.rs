@@ -1,88 +1,181 @@
-//! Safe extraction of an Agent `.tar.gz` into a fresh directory.
+//! Safe extraction of an Agent `.tar.gz` or `.zip` into a fresh directory.
 //!
-//! An entry is written only when it is a regular file, a directory or a
-//! relative symbolic link, and only inside the destination: no absolute or
-//! `..` path, no repeated path, no write through a symbolic link, no link
-//! that can lead out of the tree, and no hard link, device or other special
-//! file. Files are created exclusively, so nothing that is already there is
-//! overwritten or followed.
+//! An entry is written only when it is a regular file, a directory or (tar
+//! only) a relative symbolic link, and only inside the destination: no
+//! absolute or `..` path, no name some host cannot keep as written, no
+//! repeated path, no write through a symbolic link, no link that can lead out
+//! of the tree, and no hard link, device or other special file. Files are
+//! created exclusively, so nothing that is already there is overwritten or
+//! followed. A repeated name is refused in a tar; the zip reader keeps only
+//! the last entry of an identical name, so one file is written once.
 
 use std::collections::HashSet;
 use std::fs::{self, File, OpenOptions};
-use std::io::{self, Read};
+use std::io::{self, BufReader, Read};
 use std::path::{Component, Path, PathBuf};
 
-use butler_platform::{launcher, secure_fs};
+use butler_platform::{install_link, launcher, secure_fs};
 use flate2::read::GzDecoder;
 use tar::{Archive, Entry, EntryType};
+use zip::ZipArchive;
 
 use crate::operations::update::{UpdateCode, UpdateError};
 
 const MAX_ENTRIES: usize = 50_000;
 const MAX_TOTAL_BYTES: u64 = 4 << 30;
-const GZIP_MAGIC: [u8; 2] = [0x1f, 0x8b];
+const GZIP_MAGIC: &[u8] = &[0x1f, 0x8b];
+const ZIP_MAGIC: &[u8] = b"PK\x03\x04";
 
-/// Extracts the gzip-compressed tar archive at `archive` into `destination`,
-/// an existing empty directory.
+/// Extracts the gzip-compressed tar or zip archive at `archive`, told apart by
+/// content, into `destination`, an existing empty directory.
 ///
 /// # Errors
 ///
-/// `install_archive_format_unsupported` when the file is not a gzip tar,
+/// `install_archive_format_unsupported` when the file is neither,
 /// `install_archive_unsafe` for an entry that breaks the rules above,
 /// `install_archive_too_large`, or `install_write_failed`.
 pub(super) fn extract(archive: &Path, destination: &Path) -> Result<(), UpdateError> {
-    let mut file = File::open(archive)
-        .map_err(|error| UpdateError::caused(UpdateCode::InstallWriteFailed, error))?;
-    let mut magic = [0_u8; 2];
-    if file.read_exact(&mut magic).is_err() || magic != GZIP_MAGIC {
-        return Err(UpdateCode::InstallArchiveFormatUnsupported.into());
+    let open = || File::open(archive).map_err(write_failed);
+    let unsupported = || UpdateError::from(UpdateCode::InstallArchiveFormatUnsupported);
+    let mut magic = Vec::with_capacity(ZIP_MAGIC.len());
+    open()?
+        .take(ZIP_MAGIC.len() as u64)
+        .read_to_end(&mut magic)
+        .map_err(|_| unsupported())?;
+    let extraction = Extraction {
+        destination,
+        seen: HashSet::new(),
+        written: 0,
+    };
+    if magic.starts_with(GZIP_MAGIC) {
+        extract_tar(open()?, extraction)
+    } else if magic == ZIP_MAGIC {
+        extract_zip(open()?, extraction)
+    } else {
+        Err(unsupported())
     }
-    let file = File::open(archive)
-        .map_err(|error| UpdateError::caused(UpdateCode::InstallWriteFailed, error))?;
+}
+
+fn extract_tar(file: File, mut extraction: Extraction<'_>) -> Result<(), UpdateError> {
     let mut tar = Archive::new(GzDecoder::new(file));
     let entries = tar.entries().map_err(unsafe_entry)?;
-    let mut seen = HashSet::new();
-    let mut total = 0_u64;
     for (index, entry) in entries.enumerate() {
         if index >= MAX_ENTRIES {
             return Err(UpdateCode::InstallArchiveTooLarge.into());
         }
         let mut entry = entry.map_err(unsafe_entry)?;
-        let Some(relative) = entry_path(&entry)? else {
+        let Some(relative) = extraction.admit(&entry.path().map_err(unsafe_entry)?)? else {
             continue;
         };
-        if !seen.insert(relative.clone()) {
-            return Err(UpdateCode::InstallArchiveUnsafe.into());
-        }
         match entry.header().entry_type() {
-            EntryType::Directory => make_directory(destination, &relative)?,
+            EntryType::Directory => make_directory(extraction.destination, &relative)?,
             EntryType::Regular | EntryType::Continuous => {
-                total = total.saturating_add(entry.header().size().map_err(unsafe_entry)?);
-                if total > MAX_TOTAL_BYTES {
-                    return Err(UpdateCode::InstallArchiveTooLarge.into());
-                }
-                write_file(destination, &relative, &mut entry)?;
+                let mode = entry.header().mode().unwrap_or(0);
+                extraction.write_file(&relative, &mut entry, mode)?;
             }
-            EntryType::Symlink => write_link(destination, &relative, &entry)?,
+            EntryType::Symlink => write_link(extraction.destination, &relative, &entry)?,
             _ => return Err(UpdateCode::InstallArchiveUnsafe.into()),
         }
     }
     Ok(())
 }
 
-/// The entry's path below the destination; `None` for the archive root
-/// (`./`). Only plain components are allowed.
-fn entry_path<R: Read>(entry: &Entry<'_, R>) -> Result<Option<PathBuf>, UpdateError> {
-    let path = entry.path().map_err(unsafe_entry)?;
-    let mut relative = PathBuf::new();
-    for component in path.components() {
-        match component {
-            Component::CurDir => {}
-            Component::Normal(part) => relative.push(part),
-            _ => return Err(UpdateCode::InstallArchiveUnsafe.into()),
+fn extract_zip(file: File, mut extraction: Extraction<'_>) -> Result<(), UpdateError> {
+    let unsafe_zip = |error: zip::result::ZipError| unsafe_entry(error.into());
+    let mut zip = ZipArchive::new(BufReader::new(file)).map_err(unsafe_zip)?;
+    if zip.len() > MAX_ENTRIES {
+        return Err(UpdateCode::InstallArchiveTooLarge.into());
+    }
+    for index in 0..zip.len() {
+        let mut entry = zip.by_index(index).map_err(unsafe_zip)?;
+        let Some(relative) = extraction.admit(Path::new(entry.name()))? else {
+            continue;
+        };
+        let mode = entry.unix_mode().unwrap_or(0);
+        if !secure_fs::FileMode::from_bits(mode).is_plain_type(entry.is_dir()) {
+            return Err(UpdateCode::InstallArchiveUnsafe.into());
+        }
+        if entry.is_dir() {
+            make_directory(extraction.destination, &relative)?;
+        } else {
+            extraction.write_file(&relative, &mut entry, mode)?;
         }
     }
-    Ok((!relative.as_os_str().is_empty()).then_some(relative))
+    Ok(())
+}
+
+/// What the rules shared by both formats have seen of one archive.
+struct Extraction<'a> {
+    destination: &'a Path,
+    seen: HashSet<PathBuf>,
+    written: u64,
+}
+
+impl Extraction<'_> {
+    /// The entry's path below the destination; `None` for the archive root
+    /// (`./`). Only portable plain components are allowed, each path once.
+    fn admit(&mut self, path: &Path) -> Result<Option<PathBuf>, UpdateError> {
+        // Before splitting: Windows would split at `\`.
+        if path.to_str().is_none_or(|path| path.contains('\\')) {
+            return Err(UpdateCode::InstallArchiveUnsafe.into());
+        }
+        let mut relative = PathBuf::new();
+        for component in path.components() {
+            match component {
+                Component::CurDir => {}
+                Component::Normal(part) if is_portable(part) => relative.push(part),
+                _ => return Err(UpdateCode::InstallArchiveUnsafe.into()),
+            }
+        }
+        if relative.as_os_str().is_empty() {
+            return Ok(None);
+        }
+        if !self.seen.insert(relative.clone()) {
+            return Err(UpdateCode::InstallArchiveUnsafe.into());
+        }
+        Ok(Some(relative))
+    }
+
+    /// Writes one regular file, counting the bytes actually written: a size
+    /// an archive header declares does not bind what its stream holds.
+    fn write_file(
+        &mut self,
+        relative: &Path,
+        reader: &mut impl Read,
+        mode: u32,
+    ) -> Result<(), UpdateError> {
+        let parent = ensure_parents(self.destination, relative)?;
+        let path = parent.join(file_name(relative)?);
+        let executable = secure_fs::FileMode::from_bits(mode).is_executable();
+        let mut file = OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(&path)
+            .map_err(write_failed)?;
+        let allowance = MAX_TOTAL_BYTES - self.written;
+        self.written +=
+            io::copy(&mut reader.take(allowance + 1), &mut file).map_err(write_failed)?;
+        drop(file);
+        if self.written > MAX_TOTAL_BYTES {
+            return Err(UpdateCode::InstallArchiveTooLarge.into());
+        }
+        if executable {
+            launcher::mark_executable(&path)
+                .transpose()
+                .map_err(write_failed)?;
+        }
+        Ok(())
+    }
+}
+
+/// A name every host keeps as written: UTF-8, one plain component, not a
+/// Windows device name, and no trailing `.` or space, which Windows drops.
+fn is_portable(name: &std::ffi::OsStr) -> bool {
+    name.to_str().is_some_and(|name| {
+        install_link::is_plain_name(name)
+            && !install_link::is_device_name(name)
+            && !name.ends_with(['.', ' '])
+    })
 }
 
 fn make_directory(destination: &Path, relative: &Path) -> Result<(), UpdateError> {
@@ -96,30 +189,6 @@ fn make_directory(destination: &Path, relative: &Path) -> Result<(), UpdateError
         }
         Err(error) => Err(write_failed(error)),
     }
-}
-
-fn write_file<R: Read>(
-    destination: &Path,
-    relative: &Path,
-    entry: &mut Entry<'_, R>,
-) -> Result<(), UpdateError> {
-    let parent = ensure_parents(destination, relative)?;
-    let path = parent.join(file_name(relative)?);
-    let executable =
-        secure_fs::FileMode::from_bits(entry.header().mode().unwrap_or(0)).is_executable();
-    let mut file = OpenOptions::new()
-        .write(true)
-        .create_new(true)
-        .open(&path)
-        .map_err(write_failed)?;
-    io::copy(entry, &mut file).map_err(write_failed)?;
-    drop(file);
-    if executable {
-        launcher::mark_executable(&path)
-            .transpose()
-            .map_err(write_failed)?;
-    }
-    Ok(())
 }
 
 fn write_link<R: Read>(

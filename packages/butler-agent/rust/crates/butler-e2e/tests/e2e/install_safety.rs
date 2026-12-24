@@ -22,7 +22,9 @@ use butler_e2e::e2e::install_fixture::{
 use butler_e2e::e2e::sandbox::Sandbox;
 use butler_platform::instance::InstanceLock;
 use butler_platform::{command_launcher, launcher::AGENT_BINARY};
-use install_support::{error_code, mutates_installation, ok, run, sandbox};
+use install_support::{
+    assert_nothing_installed, error_code, mutates_installation, ok, run, sandbox,
+};
 use tar::EntryType;
 
 /// INS-03 — `butler version` reads the manifest of an App-bundled Agent in
@@ -357,20 +359,6 @@ fn ins_04_hostile_archives_install_nothing() -> Result<(), HarnessError> {
     Ok(())
 }
 
-/// The Agent home holds no version and no pointer, and no staging leftovers.
-fn assert_nothing_installed(home: &Path, case: &str) {
-    let names: Vec<String> = fs::read_dir(home)
-        .map(|entries| {
-            entries
-                .flatten()
-                .map(|entry| entry.file_name().to_string_lossy().into_owned())
-                .filter(|name| name != ".install.lock")
-                .collect()
-        })
-        .unwrap_or_default();
-    assert!(names.is_empty(), "{case}: the Agent home holds {names:?}");
-}
-
 /// INS-05 — two changes to the Agent home cannot interleave: while another
 /// process holds its lock, `install` reports the home busy and changes
 /// nothing; once the lock is released the same command gets past it.
@@ -418,7 +406,7 @@ fn ins_06_update_selects_only_this_platform() -> Result<(), HarnessError> {
         serde_json::json!({
             "schema": "butler.native-agent-payload.v1",
             "version": "0.0.1",
-            "binary": "bin/butler-agent",
+            "binary": format!("bin/{AGENT_BINARY}"),
             "resources": "resources",
         })
         .to_string(),

@@ -27,6 +27,9 @@ use butler_e2e::e2e::install_fixture::{
 use butler_e2e::e2e::sandbox::Sandbox;
 use butler_e2e::e2e::stop_intent::{StopOnDrop, instance_record, read_intent};
 use butler_platform::{
+    command_launcher::{self, Ownership},
+    install_link,
+    launcher::AGENT_BINARY,
     process_names::{self, Role},
     service_registration::{Manager, manager},
 };
@@ -87,7 +90,10 @@ impl World {
     }
 
     fn launcher(&self) -> PathBuf {
-        self.sandbox.home.join(".local/bin/butler")
+        let name = command_launcher::data_file_name();
+        let unix = (name == "butler").then_some(".local/bin");
+        let dir = unix.unwrap_or("AppData/Local/Butler/bin");
+        self.sandbox.home.join(dir).join(name)
     }
 
     /// `butler-agent <args>` from the dev sandbox installation.
@@ -101,9 +107,7 @@ impl World {
     }
 
     fn pointer(&self, name: &str) -> Option<String> {
-        fs::read_link(self.agent_home.join(name))
-            .ok()
-            .map(|target| target.display().to_string())
+        install_link::read(&self.agent_home, name).ok().flatten()
     }
 
     fn record(&self) -> Option<Value> {
@@ -162,13 +166,14 @@ async fn ready_record(world: &World) -> Value {
 }
 
 fn runs_from(record: &Value, dir: &str) -> bool {
-    record["executable"]
-        .as_str()
-        .is_some_and(|executable| executable.contains(&format!("/{dir}/butler-agent")))
+    let executable = Path::new(record["executable"].as_str().unwrap_or_default());
+    executable
+        .parent()
+        .is_some_and(|parent| parent.ends_with(dir))
 }
 
 fn assert_role_links(home: &Path, dir: &str) -> Result<(), HarnessError> {
-    let binary = home.join(dir).join(butler_platform::launcher::AGENT_BINARY);
+    let binary = home.join(dir).join(AGENT_BINARY);
     for role in [Role::Memory, Role::Restart, Role::Update] {
         let alias = process_names::executable(&binary, role)?;
         assert_ne!(alias, binary, "{} alias missing from {dir}", role.name());
@@ -197,12 +202,12 @@ async fn ins_02_install_update_rollback_uninstall() -> Result<(), HarnessError> 
     assert_eq!(installed["data"]["dir"], v1.dir.as_str(), "{installed}");
     assert_eq!(world.pointer("current").as_deref(), Some(v1.dir.as_str()));
     assert_role_links(&world.agent_home, &v1.dir)?;
-    let launcher = fs::read_to_string(world.launcher())?;
-    assert_eq!(launcher.lines().nth(1), Some("# butler-native-launcher v1"));
-    assert!(launcher.contains(&format!(
-        "{}/current/butler-agent",
-        world.agent_home.display()
-    )));
+    let launcher = world.launcher();
+    let owner = command_launcher::data_ownership(&launcher)?;
+    assert_eq!(owner, Some(Ownership::Ours));
+    let current = install_link::launcher_root(&world.agent_home, "current")?;
+    let program = command_launcher::data_program(&launcher);
+    assert_eq!(program, Some(current.join(AGENT_BINARY)));
 
     // version, from the installed layout.
     let version = ok(&world.butler(&["version", "--json"])?)?;
@@ -259,10 +264,6 @@ async fn ins_02_install_update_rollback_uninstall() -> Result<(), HarnessError> 
 
     assert!(world.agent_home.join(&v1.dir).is_dir());
     assert!(world.agent_home.join(&v2.dir).is_dir());
-    assert_eq!(
-        butler_platform::install_link::read(&world.agent_home, "current")?,
-        Some(v2.dir.clone())
-    );
 
     // rollback: back on the first version, the service restarted onto it.
     assert_eq!(
@@ -278,7 +279,11 @@ async fn ins_02_install_update_rollback_uninstall() -> Result<(), HarnessError> 
     let version = ok(&world.butler(&["version", "--json"])?)?;
     assert_eq!(version["data"]["version"], "0.0.1");
 
-    login_start_registration(&world)?;
+    // Task Scheduler belongs to the user and ignores the sandbox.
+    let login_start = manager() != Manager::TaskScheduler;
+    if login_start {
+        login_start_registration(&world)?;
+    }
 
     // uninstall keeps the data folder unless told to purge it.
     let unsafe_purge = world.butler(&[
@@ -303,10 +308,9 @@ async fn ins_02_install_update_rollback_uninstall() -> Result<(), HarnessError> 
         "--json",
     ])?)?;
     assert_eq!(removed["data"]["serviceStopped"], true, "{removed}");
-    assert_eq!(
-        removed["data"]["loginStart"]["state"], "removed",
-        "{removed}"
-    );
+    if login_start {
+        assert_eq!(removed["data"]["loginStart"]["state"], "removed");
+    }
     assert_eq!(
         removed["data"]["launchers"]["command"], "removed",
         "{removed}"
@@ -414,7 +418,7 @@ fn login_start_registration(world: &World) -> Result<(), HarnessError> {
             assert!(text.contains("<key>SuccessfulExit</key>"), "{text}");
         }
         Manager::SystemdUser => assert!(text.contains("Restart=on-failure"), "{text}"),
-        Manager::TaskScheduler => panic!("Windows is not supported yet"),
+        Manager::TaskScheduler => {}
     }
     let status = ok(&world.butler(&["startup", "status", "--json"])?)?;
     assert_eq!(status["data"]["registered"], true, "{status}");

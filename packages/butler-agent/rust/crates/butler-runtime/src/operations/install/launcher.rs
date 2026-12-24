@@ -42,8 +42,9 @@ impl AgentHome {
         }
     }
 
-    /// Writes the `butler` launcher at `path` (`~/.local/bin/butler` by
-    /// default) when the path is free or holds a launcher of Butler's; a file
+    /// Writes the `butler` command at `path` (by default `~/.local/bin/butler`,
+    /// or `butler.exe` in the Windows command directory, bound to the version's
+    /// executable) when the path is free or holds a command of Butler's; a file
     /// that is not Butler's is left alone. The pre-native launcher is kept
     /// beside it as `butler.previous`.
     ///
@@ -54,30 +55,27 @@ impl AgentHome {
     pub fn sync_command_launcher(&self, path: Option<&Path>) -> Result<LauncherSync, UpdateError> {
         let path = launcher_path(path)?;
         let paths = self.launcher_target();
-        let wanted = command_launcher::render(&Target {
+        let target = Target {
             program: &paths.program,
             installation_root: &paths.root,
             resource_root: &paths.resources,
             data_default: None,
-        });
+        };
         let failed = |error| UpdateError::caused(UpdateCode::InstallWriteFailed, error);
-        let state = match command_launcher::ownership(&path).map_err(failed)? {
+        let state = match command_launcher::data_ownership(&path).map_err(failed)? {
             Some(Ownership::Foreign) => LauncherState::KeptForeign,
-            Some(Ownership::Ours) if command_launcher::is_current(&path, &wanted) => {
+            Some(Ownership::Ours) if command_launcher::data_is_current(&path, &target) => {
                 LauncherState::Current
             }
             existing => {
-                if existing == Some(Ownership::Stale) {
-                    command_launcher::keep_previous(&path).map_err(failed)?;
-                }
-                command_launcher::write(&path, &wanted).map_err(failed)?;
+                command_launcher::write_data(&path, &target, existing).map_err(failed)?;
                 LauncherState::Written
             }
         };
         Ok(LauncherSync { path, state })
     }
 
-    /// Removes the `butler` launcher at `path` (default as above) when it is
+    /// Removes the `butler` command at `path` (default as above) when it is
     /// Butler's.
     ///
     /// # Errors
@@ -91,15 +89,14 @@ impl AgentHome {
         let path = launcher_path(path)?;
         let failed = |error| UpdateError::caused(UpdateCode::InstallWriteFailed, error);
         // A launcher that runs another Agent home is that home's.
-        let ours = match command_launcher::ownership(&path).map_err(failed)? {
-            Some(Ownership::Ours) => std::fs::read_to_string(&path)
-                .ok()
-                .and_then(|text| command_launcher::program(&text))
-                .is_some_and(|program| self.contains(&program)),
+        let ours = match command_launcher::data_ownership(&path).map_err(failed)? {
+            Some(Ownership::Ours) => {
+                command_launcher::data_program(&path).is_some_and(|program| self.contains(&program))
+            }
             _ => false,
         };
         let removal = if ours {
-            command_launcher::remove_if_ours(&path).map_err(failed)?
+            command_launcher::remove_data(&path).map_err(failed)?
         } else if path.exists() {
             Removal::Kept
         } else {
@@ -112,7 +109,7 @@ impl AgentHome {
 /// Where a launcher runs the active version from.
 #[derive(Clone, Debug)]
 pub struct LauncherPaths {
-    /// `current/butler-agent`.
+    /// `current/butler-agent` (`butler-agent.exe` on Windows).
     pub program: PathBuf,
     /// `current`.
     pub root: PathBuf,

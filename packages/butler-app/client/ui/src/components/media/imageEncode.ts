@@ -34,7 +34,7 @@ export async function maskedPreview(image: string, mask: string, signal: AbortSi
     const context = canvas.getContext("2d")!, paint = layer.getContext("2d")!;
     context.drawImage(blobs[0], 0, 0);
     paint.fillStyle = getComputedStyle(document.documentElement).getPropertyValue("--accent").trim();
-    paint.globalAlpha = 0.45; paint.fillRect(0, 0, layer.width, layer.height);
+    paint.globalAlpha = 0.45; paint.fillRect(0, 0, layer.width, layer.height); paint.globalAlpha = 1;
     paint.globalCompositeOperation = "destination-out"; paint.drawImage(blobs[1], 0, 0, layer.width, layer.height);
     context.drawImage(layer, 0, 0);
     return await new Promise<Blob>((resolve, reject) => canvas.toBlob(blob => blob ? resolve(blob) : reject(new Error("image_preview_failed"))));

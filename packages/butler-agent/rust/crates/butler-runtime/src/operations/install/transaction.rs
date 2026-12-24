@@ -14,7 +14,7 @@ use butler_platform::{install_link, secure_fs};
 use super::archive::extract;
 use super::digest::sha256_file;
 use super::layout::{AgentHome, CURRENT, PREVIOUS};
-use super::manifest::verify_installation;
+use super::manifest::{MANIFEST_FILE, verify_installation};
 use crate::operations::update::{UpdateCode, UpdateError};
 
 const LOCK_FILE: &str = ".install.lock";
@@ -166,10 +166,6 @@ impl HomeLock {
         let staging = Staging::create(self.home.root())?;
         extract(archive, staging.path())?;
         let manifest = verify_installation(staging.path())?;
-        butler_platform::process_names::prepare_installation(
-            &staging.path().join(super::layout::BINARY),
-        )
-        .map_err(|error| UpdateError::caused(UpdateCode::InstallWriteFailed, error))?;
         let dir = manifest.dir_name();
         let destination = self.home.version_path(&dir);
         let already_installed = destination.exists() && verify_installation(&destination).is_ok();
@@ -181,6 +177,17 @@ impl HomeLock {
             fs::rename(staging.path(), &destination)
                 .map_err(|error| UpdateError::caused(UpdateCode::InstallWriteFailed, error))?;
             staging.disarm();
+            // At its final path: Windows can refuse to move a directory
+            // whose image has just run.
+            if let Err(error) = butler_platform::process_names::prepare_installation(
+                &destination.join(super::layout::BINARY),
+            ) {
+                // The manifest goes first: Windows may keep the image that
+                // just ran, and what remains must not verify as installed.
+                let _ = fs::remove_file(destination.join(MANIFEST_FILE));
+                let _ = remove_tree(&destination);
+                return Err(UpdateError::caused(UpdateCode::InstallWriteFailed, error));
+            }
         }
         Ok(Installed {
             dir,

@@ -1,4 +1,5 @@
 import { getAppCopy, type AppCopy, type AppLocale } from "../../../butler-i18n/src/index.ts";
+import { imageApprovalLines, readImageApproval, type ImageApprovalOperation } from "../../../butler-protocol/src/index.ts";
 import type { ApprovalSummaryWire, PendingUserQuestions, SessionView } from "../../../butler-protocol/src/index.ts";
 
 type AccessMode = NonNullable<NonNullable<ApprovalSummaryWire["schedule"]>["access_mode"]>;
@@ -6,7 +7,7 @@ type ApprovalTarget = ApprovalSummaryWire["targets"][number];
 type PermissionRuleOperation = NonNullable<NonNullable<ApprovalSummaryWire["operation"]>["permission_rule"]>;
 type FolderAccess = Extract<PermissionRuleOperation, { kind: "folder_access" }>["access"];
 interface ApprovalSummary {
-  operation?: ApprovalSummaryWire["operation"];
+  operation?: Omit<NonNullable<ApprovalSummaryWire["operation"]>, "image"> & { image?: ImageApprovalOperation };
   commandAccess?: ApprovalSummaryWire["command_access"];
   schedule?: { title: string; scheduleType: "once" | "interval" | "daily" | "weekdays" | "update";
     browserSignin?: boolean; browserPayment?: boolean; time?: string; runAt?: string; startAt?: string;
@@ -131,11 +132,13 @@ function normalizeOperation(value: unknown): ApprovalSummary["operation"] {
   const folders = (list: unknown) => Array.isArray(list)
     ? list.filter((folder): folder is string => typeof folder === "string" && !!folder) : [];
   const read_folders = folders(value.read_folders), command_folders = folders(value.command_folders);
+  const image = readImageApproval(value.image);
   return { tool: value.tool, access: value.access, targets,
     ...(rule_prefixes.length ? { rule_prefixes } : {}),
     ...(read_folders.length ? { read_folders } : {}),
     ...(command_folders.length ? { command_folders } : {}),
     ...(rule ? { permission_rule: rule } : {}),
+    ...(image ? { image } : {}),
     ...(typeof value.browser_tab === "string" ? { browser_tab: value.browser_tab } : {}),
     ...(browser_steps ? { browser_steps } : {}),
     ...(typeof value.sign_in_step === "string" ? { sign_in_step: value.sign_in_step } : {}),
@@ -223,7 +226,7 @@ function actionDetails(approval: ApprovalSummary, kind: ApprovalActionKind,
   const examples = approval.examples.filter(example => !operation?.command || example === operation.command || !operation.command.startsWith(example));
   if (!operation) return details(approval, kind, card, copy);
   // Each text shows once, as its first line (the operation's command before an equal example), as the old Set did.
-  const lines = [...operationDetails(operation, copy), ...examples.map(example => COMMAND_KINDS.has(kind) ? { code: example } : example)];
+  const lines = [...operationDetails(operation, copy, appCopy), ...examples.map(example => COMMAND_KINDS.has(kind) ? { code: example } : example)];
   return lines.filter((line, index) => lines.findIndex(other => detailText(other) === detailText(line)) === index);
 }
 
@@ -234,12 +237,14 @@ function operationTargets(operation: NonNullable<ApprovalSummary["operation"]>, 
   return operation.targets.map(target => chatFolderShown(target, copy.chatFolder)).map(target => operation.command ? copy.commandFolder(target) : target);
 }
 
-function operationDetails(operation: NonNullable<ApprovalSummary["operation"]>, copy: ApprovalRequestCopy): ApprovalDetail[] {
+function operationDetails(operation: NonNullable<ApprovalSummary["operation"]>, copy: ApprovalRequestCopy, appCopy: AppCopy): ApprovalDetail[] {
+  if (operation.image) return imageApprovalLines(operation.image, appCopy.conversation.imageTools);
   return [...(operation.command ? [{ code: operation.command }] : []),
     ...(operation.browser_steps ?? []).map(step => [copy.browserStep(step.action, step.role, step.name, step.frame), step.value_preview, ...step.addons].filter(Boolean).join(" · ")),
     ...operationTargets(operation, copy).map((target, index) => index === 0 && operation.browser_mode ? `${target} · ${copy.browserMode[operation.browser_mode]}` : target),
     ...(operation.tool === "browser_sign_in_wait" ? [copy.signInStep(operation.sign_in_step ?? "unknown_form")] : []),
-    ...(operation.tool === "browser_pay_wait" ? [copy.payStep(operation.wait_reason ?? "unknown_form")] : [])];
+    ...(operation.tool === "browser_pay_wait" ? [copy.payStep(operation.wait_reason ?? "unknown_form")] : []),
+    ...(operation.tool === "generate_image" || operation.tool === "edit_image" ? [appCopy.conversation.imageTools.unavailable] : [])];
 }
 
 function sentence(kind: ApprovalActionKind, approval: ApprovalSummary, workspace: string | null, copy: ApprovalRequestCopy, appCopy: AppCopy): string {

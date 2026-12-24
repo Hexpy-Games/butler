@@ -138,6 +138,14 @@ impl FileMode {
     pub const fn is_executable(self) -> bool {
         self.0 & 0o111 != 0
     }
+
+    /// Whether the file-type bits an archive entry records are absent, or name
+    /// a directory (`directory`) or a regular file (otherwise); false for a
+    /// link or any other special file.
+    pub const fn is_plain_type(self, directory: bool) -> bool {
+        let kind = self.0 & 0o170_000;
+        kind == 0 || kind == if directory { 0o040_000 } else { 0o100_000 }
+    }
 }
 
 /// Creates `path` and its missing parents as directories, only the owner's

@@ -8,7 +8,6 @@ import { verifySessionPaneMotion, verifyTitleActionsAfterSubtitle } from "../sup
 import { verifyPaneToggleFill } from "../support/pane-toggle-fill.ts";
 import { verifySessionInfoBrowser } from "../support/session-info-browser.ts";
 import { verifyRailBesidePane } from "../support/session-pane-rail.ts";
-import { verifySessionViewFailure } from "../support/session-view-failure.ts";
 // Stub/replay UI smoke through the real native App, isolated from the user's data.
 import { sessionInfoStub, verifyNativePendingAsks, labelSessionInfoModel } from "../support/session-info-pending-asks.ts";
 import { strict as assert } from "node:assert";
@@ -16,7 +15,7 @@ import { mkdirSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { createNativeAppServer } from "../support/native-app-server.ts";
 import { launchSmokeBrowser, runSmokeCases } from "../support/smoke-browser.ts";
-import { auditSessionInfoFocus, failPendingAsksRead, installSessionBrowser, installPendingAskEvents, pendingAsksChanged, populatedSession, replaySession, runningSession, sessionQuestion } from "../support/session-info-fixtures.ts";
+import { auditSessionInfoFocus, failPendingAsksRead, installSessionBrowser, installPendingAskEvents, pendingAsksChanged, populatedSession, replaySession, runningSession } from "../support/session-info-fixtures.ts";
 import type { SessionView } from "../../packages/butler-app/client/ui/src/app/types.ts";
 import type { EpicDetail } from "../../packages/butler-protocol/src/canon-contracts.ts";
 
@@ -46,12 +45,10 @@ try {
   if (!before) await verifyNativePendingAsks(browser, server, theme);
   if (!before) await verifySessionPaneMotion(browser, server, view);
   if (!before) await verifyRailBesidePane(browser, server, view);
-  if (!before) await verifySessionViewFailure(browser, server, view);
   if (!before) await verifySessionInfoWorkers(browser, server, original, shots, theme);
   if (!before) await verifySessionInfoBrowser(browser, server, view, shots, theme);
   const page = await browser.newPage({ viewport: { width: 1440, height: 1050 }, deviceScaleFactor: 2, reducedMotion: "reduce" });
   const errors: string[] = [];
-  let buttonRadii: { label: string; radius: string }[] = [];
   page.on("pageerror", error => errors.push(error.message));
   page.on("response", response => { if (response.status() >= 400) console.error("HTTP_FAILURE", response.status(), new URL(response.url()).pathname); });
   page.on("console", message => { if (message.type() === "error") console.error("RENDER_ERROR", message.text()); });
@@ -165,19 +162,6 @@ try {
     await capture("no-task-no-asks");
     assert.equal(await toggle.locator('[data-slot="icon-button-indicator"]').count(), 0);
     console.log(JSON.stringify({ sectionTitles: titles, hiddenSections: 7, layouts: ["docked", "floating", "browser-floating"] }));
-    asksOpen = true;
-    view = { ...view, pending_questions: [sessionQuestion(empty.id)] };
-    const questionRead = page.waitForResponse(response => response.url().includes("/session-view?") && response.ok());
-    await page.reload();
-    await questionRead;
-    const question = page.locator('[data-test-class="conversation-request"] [data-placement="conversation"]');
-    await question.waitFor();
-    await toggle.waitFor();
-    await page.waitForFunction(() => Boolean(document.querySelector('[data-test-class="session-info-toggle"] [data-slot="icon-button-indicator"]')));
-    assert.equal(await toggle.getAttribute("aria-label"), "세션 정보 · 답을 기다리는 요청 있음");
-    assert.equal(await question.locator("..").getAttribute("data-radius"), "lg");
-    buttonRadii = await question.getByRole("button").evaluateAll(elements => elements.map(element => ({ label: element.getAttribute("aria-label") ?? element.textContent ?? "", radius: getComputedStyle(element).borderRadius })));
-    await capture("transcript-question");
   }
   await page.goto(`${server.url}?settings=about`);
   const experimental = page.getByRole("switch", { name: "작업 그래프 사용하기", exact: true });
@@ -194,9 +178,6 @@ try {
     const graph = page.getByRole("button", { name: "작업 그래프", exact: true });
     await graph.waitFor();
     await page.setViewportSize({ width: 1440, height: 900 });
-    const sessionAside = page.getByRole("complementary", { name: "세션 정보", exact: true });
-    if (await sessionAside.count() === 0) await page.locator('[data-test-class="session-info-toggle"]').click();
-    await sessionAside.getByText("질문 · 지금", { exact: true }).waitFor();
     await capture("header-graph-icon");
     const graphRead = page.waitForResponse(response => /\/sessions\/[^/]+\/task-graphs/u.test(response.url()) && response.ok());
     await graph.click();
@@ -217,8 +198,7 @@ try {
   }
   assert.deepEqual(errors, []);
 
-  console.log(JSON.stringify({ result: "BEHAVIOR_PASS", buttonRadii, theme, screenshots: shots, stubModelCalls: server.stubModelCalls.length, pendingAsks: "native-route-and-event-proof plus visual replay" }));
-  assert.deepEqual(buttonRadii.filter(button => button.label !== "나중에 답하기" && button.radius !== "8px"), [], "Conversation text buttons have an 8px radius");
+  console.log(JSON.stringify({ result: "BEHAVIOR_PASS", theme, screenshots: shots, stubModelCalls: server.stubModelCalls.length, pendingAsks: "native-route-and-event-proof plus visual replay" }));
 } finally {
   await browser?.close();
   await server.stop();

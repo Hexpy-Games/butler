@@ -56,8 +56,13 @@ pub struct ImageApprovalOperation {
     pub action: String,
     pub model: String,
     pub model_ref: String,
-    pub size: String,
-    pub quality: String,
+    /// None when the request names no size and the model applies its own.
+    pub size: Option<String>,
+    /// None when the model has no quality.
+    pub quality: Option<String>,
+    /// None when the request sends no background.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub background: Option<String>,
     pub images: Vec<String>,
     pub mask: Option<String>,
     pub prompt: String,
