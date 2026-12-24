@@ -1,5 +1,6 @@
 //! Pending output transfers preserve admission and ownership across real restarts.
 #![allow(clippy::unwrap_used, clippy::expect_used, reason = "E2E assertions")]
+mod approvals;
 mod deletion;
 mod schedules;
 use super::output_blob_index::{Unreadable, chat, content, db, hash, scalar, schema, seed, setup};

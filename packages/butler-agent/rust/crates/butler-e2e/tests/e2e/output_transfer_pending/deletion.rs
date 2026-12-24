@@ -41,14 +41,14 @@ pub(super) fn collected(
     }
     Ok(())
 }
-fn authority(s: &Scenario) -> Result<sqlite::Connection, HarnessError> {
+pub(super) fn authority(s: &Scenario) -> Result<sqlite::Connection, HarnessError> {
     Ok(sqlite::open(
         s.sandbox.data.join("agent-runtime/btcc.sqlite"),
     )?)
 }
-fn seed_authority(s: &Scenario, archive: &str) -> Result<(), HarnessError> {
+pub(super) fn seed_authority(s: &Scenario, archive: &str) -> Result<(), HarnessError> {
     let hint: String = app(s)?.query_row(
-        "SELECT runtime_session_hint FROM chats WHERE id=?1",
+        "SELECT COALESCE(runtime_session_hint,'butler/app-'||id) FROM chats WHERE id=?1",
         [archive],
         |r| r.get(0),
     )?;

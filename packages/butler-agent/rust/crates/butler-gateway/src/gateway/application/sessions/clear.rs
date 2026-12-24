@@ -27,7 +27,7 @@ impl AppApplication {
         self.stop_session_work("general", true).await;
         self.dependencies
             .authority_handoff
-            .close_self_session(hint.clone(), "session_cleared".into())
+            .close_self_session(hint.clone(), "session_archived".into())
             .await?;
         loop {
             if tokio::time::Instant::now() >= deadline {
@@ -43,7 +43,7 @@ impl AppApplication {
             {
                 self.dependencies
                     .authority_handoff
-                    .close_self_session(hint.clone(), "session_cleared".into())
+                    .close_self_session(hint.clone(), "session_archived".into())
                     .await?;
                 self.projection.refresh("general".to_owned()).await?;
                 let title = title.clone();
