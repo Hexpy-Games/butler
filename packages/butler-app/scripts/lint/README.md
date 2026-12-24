@@ -74,7 +74,7 @@ tests excluded) with shrink-only baselines in `motion/baseline/<rule>.json`
   `transform`/`translate`/`scale`/`rotate`, `filter`, paint properties
   (`color`, `background(-color)`, `border-color`, `box-shadow`,
   `outline-color`, `stroke-dashoffset`), `visibility`, the registered
-  `--scroll-fade-*` mask properties, and `display`/`overlay` with
+  `--scroll-fade-*` mask properties, `--scrollbar-emphasis`, and `display`/`overlay` with
   `allow-discrete`. `height`/`block-size` pass only in DS reveal components
   (`components/Collapsible`) that set `interpolate-size: allow-keywords`.
 - `waapi-outside-helper`: `.animate(` and `startViewTransition` outside
