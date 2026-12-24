@@ -67,7 +67,7 @@ pub(super) async fn prepare(
         mask,
         region_hint,
     };
-    request.size = butler_models::models::image_effective_size(&request).await?;
+    butler_models::models::resolve_image_request(&mut request).await?;
     Ok((request, resolved))
 }
 
@@ -163,10 +163,11 @@ async fn folder(
         .await;
     Some((json!({"id":stored["id"].as_str()?}), bytes))
 }
+/// What the provider is sent, as the approval card shows it and a resumed call must match.
 pub(super) fn facts(call: &ModelRoundToolCall, request: &(ImageGenRequest, Vec<String>)) -> Value {
     let r = &request.0;
     json!({"action":if call.name=="edit_image"{"edit"}else{"generate"},"model":r.target.metadata.display_name,"model_ref":r.target.metadata.model_ref,
-        "size":r.size.as_deref().unwrap_or(if r.target.image_output.endpoint == butler_models::models::ImageOutputEndpoint::GeminiInteractions {"1:1"} else {"auto"}),"quality":r.quality,"images":if call.name=="edit_image" { json!([call.arguments.get("image")]) } else { call.arguments.get("images").cloned().unwrap_or_else(||json!([])) },"mask":call.arguments.get("mask"),"prompt":r.prompt})
+        "size":r.size,"quality":r.quality,"images":request.1,"mask":call.arguments.get("mask"),"prompt":r.prompt})
 }
 
 fn background(args: &Value, transparent: bool) -> Result<Option<Background>, ImageGenError> {

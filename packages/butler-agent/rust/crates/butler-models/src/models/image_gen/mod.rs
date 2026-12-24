@@ -93,11 +93,8 @@ async fn execute(mut request: ImageGenRequest) -> Result<ImageGenResult, ImageGe
         .await
         .map_err(|_| ImageGenError::new("image_transport", "Image transport unavailable."))?
         .map_err(|_| ImageGenError::new("image_transport", "Image transport unavailable."))?;
-    if request.target.image_output.mask == crate::models::ImageMask::None
-        && request.mask.take().is_some()
-        && let Some(b) = request.region_hint
-    {
-        request.prompt.push_str(&format!("\nChange only the region from {:.0}% to {:.0}% across and {:.0}% to {:.0}% down (the rest of the image must stay identical).",b.x0*100.,b.x1*100.,b.y0*100.,b.y1*100.));
+    if request.target.image_output.mask == crate::models::ImageMask::None {
+        request.mask = None;
     }
     let provider = request.target.metadata.provider_id.clone();
     let endpoint = request.target.image_output.endpoint;
@@ -199,15 +196,24 @@ fn base(request: &ImageGenRequest, default: &str) -> String {
         .into()
 }
 
-/// Resolve Gemini's source-shaped edit default before approval and dispatch.
-pub async fn effective_size(request: &ImageGenRequest) -> Result<Option<String>, ImageGenError> {
-    match request.target.image_output.endpoint {
-        ImageOutputEndpoint::GeminiInteractions => gemini::size(request).await,
+/// Settle what the provider is sent beyond the call's own arguments, so approval and dispatch share it.
+pub async fn resolve(request: &mut ImageGenRequest) -> Result<(), ImageGenError> {
+    request.size = match request.target.image_output.endpoint {
+        ImageOutputEndpoint::GeminiInteractions => gemini::size(request).await?,
+        ImageOutputEndpoint::DashscopeImages => {
+            Some(request.size.clone().unwrap_or_else(|| "auto".into()))
+        }
         ImageOutputEndpoint::OpenaiImages
-        | ImageOutputEndpoint::DashscopeImages
         | ImageOutputEndpoint::XaiImages
-        | ImageOutputEndpoint::ZaiImages => Ok(request.size.clone()),
+        | ImageOutputEndpoint::ZaiImages => request.size.clone(),
+    };
+    if request.target.image_output.mask == crate::models::ImageMask::None
+        && request.mask.is_some()
+        && let Some(b) = request.region_hint
+    {
+        request.prompt.push_str(&format!("\nChange only the region from {:.0}% to {:.0}% across and {:.0}% to {:.0}% down (the rest of the image must stay identical).",b.x0*100.,b.x1*100.,b.y0*100.,b.y1*100.));
     }
+    Ok(())
 }
 
 fn versioned_base(url: &str) -> String {

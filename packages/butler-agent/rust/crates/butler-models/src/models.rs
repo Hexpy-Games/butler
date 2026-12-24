@@ -223,5 +223,5 @@ impl ModelCatalogError {
 mod image_gen;
 pub use image_gen::{
     Background, ImageGenError, ImageGenRequest, ImageGenResult, ImageUsage, InputImage,
-    NormalizedRect, effective_size as image_effective_size, generate as generate_image,
+    NormalizedRect, generate as generate_image, resolve as resolve_image_request,
 };

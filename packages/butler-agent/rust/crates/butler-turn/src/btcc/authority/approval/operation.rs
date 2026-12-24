@@ -56,8 +56,10 @@ pub struct ImageApprovalOperation {
     pub action: String,
     pub model: String,
     pub model_ref: String,
-    pub size: String,
-    pub quality: String,
+    /// None when the request names no size and the model applies its own.
+    pub size: Option<String>,
+    /// None when the model has no quality.
+    pub quality: Option<String>,
     pub images: Vec<String>,
     pub mask: Option<String>,
     pub prompt: String,

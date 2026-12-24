@@ -5,6 +5,7 @@ import type { AuthorityDecisionResult, SessionView } from "../../../butler-proto
 import { Button, ButtonGroup, CodeBlock, DecisionCard, Text, TextField, showToast } from "@/ds";
 import { useAppLocale } from "@/i18n";
 import { useConversation } from "./live";
+import { ApprovalImages } from "./ApprovalImages";
 import { approvalRequestView, browserHandoffView, type AuthorityApprovalCard } from "./approval";
 
 export function ApprovalCard({ card, count, sessionId, reload }: {
@@ -17,6 +18,7 @@ export function ApprovalCard({ card, count, sessionId, reload }: {
   const inFlight = useRef(false);
   const view = approvalRequestView(card, copy, copy.guided.tools, locale);
   const site = card.approval?.operation?.allow_site;
+  const image = card.approval?.operation?.image;
   const proposal = card.approval?.operation?.tool === "propose_permission_rule";
   const scope = site ? "site" : card.scope && card.approval?.operation?.allow_conversation !== false ? "conversation" : undefined;
   const decide = async (action: "allow" | "deny", scope: "once" | "conversation" | "site" | "always" = "once") => {
@@ -45,6 +47,7 @@ export function ApprovalCard({ card, count, sessionId, reload }: {
         onPress={() => void decide("allow", "always")} disabled={!!pending} loading={pending === "always"} /> : null}
       {deny}
     </ButtonGroup> : <ButtonGroup layout="pair">{deny}{allow}</ButtonGroup>}>
+    {image?.images.length ? <ApprovalImages images={image.images} mask={image.mask} /> : null}
     {view.ruleText ? <Text variant="caption" tone="secondary" literal>{view.ruleText}</Text> : null}
     {view.details.map((line, index) => typeof line === "string"
       ? <Text key={index} variant={view.pathDetails?.includes(line) ? "caption" : "body"}

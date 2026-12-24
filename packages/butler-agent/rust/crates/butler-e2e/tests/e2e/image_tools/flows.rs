@@ -1,4 +1,5 @@
 use super::*;
+use base64::{Engine, engine::general_purpose::STANDARD};
 #[tokio::test]
 async fn auto_and_full_access_generate_losslessly_and_record_cost() -> Result<(), HarnessError> {
     butler_e2e::gate!();
@@ -177,4 +178,106 @@ async fn provider_errors_return_message_once_without_assets_or_usage() -> Result
         f.finish().await?;
     }
     Ok(())
+}
+
+async fn paused_card(f: &Fixture, prompt: &str) -> Result<(String, Value), HarnessError> {
+    let turn = paused(&f.s, "general", prompt).await?;
+    let cards = f.s.gw.approval_requests("general").await?;
+    assert_eq!(cards.len(), 1);
+    Ok((turn, cards[0]["approval"]["operation"]["image"].clone()))
+}
+#[tokio::test]
+async fn approval_cards_show_the_size_quality_and_inputs_sent() -> Result<(), HarnessError> {
+    butler_e2e::gate!();
+    let f = Fixture::start(Access::AskAlways, "openai").await?;
+    let folder = f.s.sandbox.chat_folder("general")?;
+    std::fs::write(folder.join("harbor.png"), f.image.bytes())?;
+    f.select("qwen", "qwen/qwen-image-3.0").await?;
+    let args = json!({"image":"harbor.png","prompt":"Paint the harbor at dusk"});
+    f.script(
+        "Repaint the harbor",
+        vec![call("no-quality", "edit_image", &args)],
+    );
+    let (turn, card) = paused_card(&f, "Repaint the harbor").await?;
+    let input = card["images"][0]
+        .as_str()
+        .expect("the card names its input image")
+        .to_owned();
+    assert_eq!(
+        card,
+        json!({"action":"edit","model":"Qwen-Image 3.0","model_ref":"qwen/qwen-image-3.0","size":"auto","quality":null,"images":[input],"mask":null,"prompt":"Paint the harbor at dusk"})
+    );
+    assert_eq!(
+        f.raw(&format!("/message-assets/{input}")).await?,
+        f.image.bytes()
+    );
+    approve(&f.s, "general", "allow", None).await?;
+    delivered(&f.s, "general", &turn).await?;
+    let requests = f.image.requests();
+    let request = requests.last().unwrap();
+    assert_eq!(request.json["size"], "auto");
+    assert!(request.json.get("quality").is_none());
+    assert_eq!(
+        request.json["image"][0],
+        format!("data:image/png;base64,{}", STANDARD.encode(f.image.bytes()))
+    );
+    assert_eq!(f.output("no-quality")["parent"], input);
+
+    f.select("openai", MODEL).await?;
+    for (id, prompt, args, size, quality) in [
+        (
+            "defaults",
+            "Draw with defaults",
+            json!({"prompt":"A red kite"}),
+            Value::Null,
+            "high",
+        ),
+        (
+            "automatic",
+            "Draw automatically",
+            json!({"prompt":"A red kite","size":"auto","quality":"auto"}),
+            json!("auto"),
+            "auto",
+        ),
+    ] {
+        f.script(prompt, vec![call(id, "generate_image", &args)]);
+        let (turn, card) = paused_card(&f, prompt).await?;
+        assert_eq!(card["size"], size);
+        assert_eq!(card["quality"], quality);
+        approve(&f.s, "general", "allow", None).await?;
+        delivered(&f.s, "general", &turn).await?;
+        let requests = f.image.requests();
+        let request = requests.last().unwrap();
+        assert_eq!(request.json["size"], size);
+        assert_eq!(request.json["quality"], quality);
+    }
+    let stats = f.s.gw.get("/usage/images?days=7").await?;
+    let row = stats.data()["models"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|m| m["model_ref"] == MODEL)
+        .unwrap();
+    assert!((row["estimated_usd"].as_f64().unwrap() - 2.0 * 0.00141).abs() < 1e-10);
+    f.finish().await
+}
+#[tokio::test]
+async fn approval_cards_show_the_default_ratio_sent() -> Result<(), HarnessError> {
+    butler_e2e::gate!();
+    let f = Fixture::start(Access::AskAlways, "openai").await?;
+    f.select("google", "google/gemini-nano-banana-2.1").await?;
+    let args = json!({"prompt":"A red kite"});
+    f.script(
+        "Draw a square kite",
+        vec![call("ratio", "generate_image", &args)],
+    );
+    let (turn, card) = paused_card(&f, "Draw a square kite").await?;
+    assert_eq!(card["size"], "1:1");
+    assert_eq!(card["quality"], "1K");
+    approve(&f.s, "general", "allow", None).await?;
+    delivered(&f.s, "general", &turn).await?;
+    let requests = f.image.requests();
+    let request = requests.last().unwrap();
+    assert_eq!(request.json["response_format"]["aspect_ratio"], "1:1");
+    f.finish().await
 }

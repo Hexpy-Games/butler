@@ -317,9 +317,9 @@ interface ConversationCopy {
     custom: string; name: string; endpointUrl: string; modelId: string; optionalApiKey: string;
     model: string; off: string; defaultQuality: string;
     quality: Record<"low" | "medium" | "high" | "xhigh" | "max", string>;
-    size: string; qualityLabel: string; prompt: string; default: string; edit: string; download: string;
+    size: string; qualityLabel: string; prompt: string; default: string; auto: string; edit: string; download: string;
     editor: string; brush: string; eraser: string; brushSize: string; undo: string; original: string; compare: string;
-    versions: string; version: (n: number) => string; instruction: string; send: string; readOnly: string; noModel: string; failed: string;
+    versions: string; version: (n: number) => string; instruction: string; send: string; readOnly: string; noModel: string; failed: string; unavailable: string;
   };
   imageViewer: {
     zoomIn: string; zoomOut: string;

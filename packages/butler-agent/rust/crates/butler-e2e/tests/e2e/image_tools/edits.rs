@@ -150,6 +150,13 @@ async fn editor_authorizes_once_and_composites_for_both_providers() -> Result<()
             json!([image])
         );
         assert_eq!(cards[0]["approval"]["operation"]["image"]["mask"], mask);
+        assert_eq!(
+            cards[0]["approval"]["operation"]["image"]["prompt"]
+                .as_str()
+                .unwrap()
+                .contains("19% to 81% across and 19% to 81% down"),
+            provider == "google"
+        );
         approve(&f.s, "general", "deny", None).await?;
         delivered(&f.s, "general", &turn).await?;
         // A later user turn edits the explicitly selected latest version.

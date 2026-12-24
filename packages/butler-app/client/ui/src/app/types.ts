@@ -1984,21 +1984,18 @@ export interface AuthorityApprovalCard {
   sourceSessionId?: string;
 }
 
-/**
- * The narrowed `approval` of a pending authority request. `actionKind` and
- * target kinds stay open strings: kinds this App does not know fall back to a
- * generic sentence instead of dropping the request.
- */
-export interface ImageApprovalOperation {
-  action: string; model: string; model_ref: string; size: string; quality: string;
-  images: string[]; mask?: string | null; prompt: string;
-}
+export type ImageApprovalOperation = import("../../../../../butler-protocol/src/image-approval.ts").ImageApprovalOperation;
 
 export type FolderAccess = Partial<Record<"read" | "write" | "command", "allow" | "ask">>;
 export type PermissionRuleOperation =
   | { effect: "allow" | "deny"; kind: "command_prefix" | "folder"; scope: "conversation" | "always"; reason: string }
   | { kind: "folder_access"; scope: "conversation" | "always"; reason: string; access: FolderAccess };
 
+/**
+ * The narrowed `approval` of a pending authority request. `actionKind` and
+ * target kinds stay open strings: kinds this App does not know fall back to a
+ * generic sentence instead of dropping the request.
+ */
 export interface ApprovalSummary {
   /** Exact local decision facts; do not apply workspace-label normalization. */
   operation?: { image?: ImageApprovalOperation; tool: string; access: "read_only" | "change"; targets: string[]; command?: string; rule_prefixes?: string[]; read_folders?: string[]; write_folders?: string[]; command_folders?: string[]; permission_rule?: PermissionRuleOperation; allow_conversation?: boolean; allow_site?: "signed_in" | "payment"; browser_tab?: string; browser_mode?: "signed_out" | "signed_in"; sign_in_step?: string; wait_reason?: string; browser_steps?: Array<{ action: string; role: string; name: string; frame: string; value_preview?: string | null; addons: string[] }> };
