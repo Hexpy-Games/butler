@@ -210,6 +210,7 @@ impl AppApplication {
             .await
             .map_err(app_error)?;
         if settled {
+            self.deferred_wake.notify_one();
             self.queue_wake.chat(chat_id).await?;
             if self
                 .automation_queued

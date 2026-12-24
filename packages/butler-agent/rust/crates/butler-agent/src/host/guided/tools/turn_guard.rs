@@ -3,7 +3,10 @@
 //! all (D8: unattended schedule runs never wait).
 
 use butler_core::json::JsonDocument;
-use butler_turn::btcc::{AuthorityLoopContinuation, ToolExecutionError, TurnTaint};
+use butler_turn::btcc::{
+    AccessDecision, AuthorityLoopContinuation, CapabilityKind, GrantUse, ToolExecutionError,
+    TurnTaint,
+};
 use serde_json::{Map, Value, json};
 
 use super::GuidedTools;
@@ -19,6 +22,8 @@ const WEB_KEY: &str = "turnWeb";
 pub(crate) struct TurnGuard {
     pub(super) schedule_run: Option<butler_turn::btcc::ScheduleRunContext>,
     pub(super) initial_taint: TurnTaint,
+    /// The user sent this turn: neither the App nor a schedule posted it.
+    pub(super) user_started: bool,
 }
 
 impl TurnGuard {
@@ -29,7 +34,25 @@ impl TurnGuard {
                 .cloned()
                 .and_then(|run| serde_json::from_value(run).ok()),
             initial_taint: initial_taint(context, restored),
+            user_started: context["appPosted"] != true && !context["scheduleRun"].is_object(),
         }
+    }
+}
+
+/// A delete is irreversible, and the text of a turn Butler started itself may
+/// come from content it read, so such a turn always asks.
+pub(super) fn unrequested_delete(
+    owner: &GuidedTools,
+    kind: CapabilityKind,
+    decision: AccessDecision,
+) -> AccessDecision {
+    if kind == CapabilityKind::SessionDelete
+        && !owner.binding.turn_guard.user_started
+        && !matches!(decision, AccessDecision::Deny(_))
+    {
+        AccessDecision::Ask(GrantUse::Ignore)
+    } else {
+        decision
     }
 }
 
@@ -211,7 +234,7 @@ fn grant_kind(capability: &str) -> &'static str {
             "schedule"
         }
         "set_wallpaper" | "save_wallpaper_module" => "settings",
-        "start_topic_conversation" => "conversation",
+        "start_topic_conversation" | "manage_conversation_sessions" => "conversation",
         name if name.starts_with("browser_") => "browser",
         _ => "other",
     }

@@ -94,10 +94,7 @@ pub fn search_native<'a>(
                 if "native" == term {
                     subtotal += provider;
                 }
-                if tool.tags.iter().any(|value| {
-                    let tag = value.to_lowercase();
-                    tag == *term || tag.contains(term)
-                }) {
+                if tool.tags.iter().any(|value| tag_matches(value, term)) {
                     subtotal += tag;
                 }
                 if summary.to_lowercase().contains(term) {
@@ -149,6 +146,12 @@ pub fn search_native<'a>(
     Ok(
         json!({"ok":true,"results":ranked.into_iter().take(limit).map(|(_,_,item)|item).collect::<Vec<_>>()}),
     )
+}
+
+fn tag_matches(tag: &str, term: &str) -> bool {
+    let tag = tag.to_lowercase();
+    // Inflected words and attached particles.
+    tag == term || tag.contains(term) || term.starts_with(&tag) && tag.chars().count() >= 2
 }
 
 fn terms(value: Option<&str>) -> Vec<String> {

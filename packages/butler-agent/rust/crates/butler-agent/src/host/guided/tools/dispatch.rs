@@ -165,6 +165,7 @@ async fn effect_or_read(
                 | ToolName::EditFile
                 | ToolName::BindSessionGitWorktree
                 | ToolName::StartTopicConversation
+                | ToolName::ManageConversationSessions
                 | ToolName::RequestServiceRestart
                 | ToolName::CreateAutomation
                 | ToolName::UpdateAutomation
@@ -200,11 +201,7 @@ async fn read_native(
         return encoded(&super::remote::ask_main(owner, call, call_id, args).await);
     }
     let result = match call.name.as_str() {
-        "list_conversation_sessions" => owner
-            .conversation_tools
-            .list(owner.binding.memory.clone(), args)
-            .await
-            .map_err(|error| BtccError::relayed(error.code(), error.message())),
+        "list_conversation_sessions" => list_conversations(owner, args).await,
         "read_conversation_context" => owner
             .conversation_tools
             .read_context(owner.binding.memory.runtime_session_id.clone(), args)
@@ -241,6 +238,20 @@ async fn read_native(
         }
     };
     encoded(&result.unwrap_or_else(|error| super::message::tool_failure(&call.name, error.code())))
+}
+
+async fn list_conversations(owner: &GuidedTools, args: Value) -> Result<Value, BtccError> {
+    let listed = owner
+        .conversation_tools
+        .list(owner.binding.memory.clone(), args)
+        .await
+        .map_err(|error| BtccError::relayed(error.code(), error.message()))?;
+    crate::host::conversation_running::mark_delegated_running(
+        &owner.subsessions,
+        &owner.binding.butler_data,
+        listed,
+    )
+    .await
 }
 
 /// Saves a user skill; refused, like rule saves, when the turn cannot save without approval.

@@ -77,6 +77,7 @@ pub(super) const ROUTES: &[(&str, Handler)] = &[
     ("/internal/browser-host/stills", Handler::Browser),
     ("/internal/browser-host/visits", Handler::Browser),
     ("/internal/browser/calls", Handler::Browser),
+    ("/internal/session-actions", Handler::InternalSessionActions),
     (
         "/internal/session-branches",
         Handler::InternalSessionBranches,

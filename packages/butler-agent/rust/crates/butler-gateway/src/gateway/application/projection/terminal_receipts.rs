@@ -23,6 +23,8 @@ impl ProjectionContext {
     }
 
     async fn notify_terminal_turn(&self, turn: String) -> Result<(), GatewayApplicationError> {
+        // First: a failure below must not leave a deferred action waiting.
+        self.deferred_wake.notify_one();
         super::super::canon_queue::turn_ended(
             &self.storage,
             &self.dependencies.canon,

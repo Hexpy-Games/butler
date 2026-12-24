@@ -19,13 +19,18 @@ pub(in crate::gateway) struct SessionStateRow {
 
 impl SessionStateRow {
     pub(super) fn has_active_turn(&self) -> bool {
-        self.active_turn_state.as_deref().is_some_and(|state| {
-            !matches!(
-                state,
-                "delivered" | "cancelled" | "failed" | "runtime_fault"
-            )
-        })
+        active_state(self.active_turn_state.as_deref())
     }
+}
+
+/// Whether a reported turn state is one of a turn still running.
+pub(in crate::gateway) fn active_state(state: Option<&str>) -> bool {
+    state.is_some_and(|state| {
+        !matches!(
+            state,
+            "delivered" | "cancelled" | "failed" | "runtime_fault"
+        )
+    })
 }
 
 #[derive(Deserialize, Serialize)]

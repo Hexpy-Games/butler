@@ -63,6 +63,7 @@ mod operation_output;
 mod panic_isolation;
 mod personalization;
 pub use memory_management::{AppMemoryCommand, AppMemoryPort, MemoryEventSink};
+mod deferred_actions;
 mod outputs;
 mod pending_asks;
 mod plan_decisions;
@@ -83,6 +84,7 @@ mod retention;
 mod retry;
 mod send;
 mod service;
+mod session_actions;
 mod session_branches;
 mod session_controls;
 mod session_queue_mutations;
@@ -177,7 +179,7 @@ pub use sessions::{
     AppCreateSessionResult, AppSessionActionResult, AppSessionBranchQuery, AppSessionReadResult,
     AppSessionSummary, AppSessionUpdate, AppSessionWorkProgress, AppSessionWorkspaceProvisioner,
     AppSessionWorkspaceSnapshot, AppWorkProgress, AppWorkStreamQuery, AppWorkStreamReader,
-    AppWorkStreamTurnOutcome, AppWorkspaceMode,
+    AppWorkStreamTurnOutcome, AppWorkspaceMode, remote_running_sessions,
 };
 pub use setup::{
     AppCredentialReplaceInput, AppOauthStartInput, AppProviderKeyInput, AppSetupPort,
@@ -216,6 +218,7 @@ pub struct AppApplication {
     queue_dispatcher: Option<queue_dispatcher::QueueDispatcher>,
     queue_wake: queue_dispatcher::QueueWake,
     stop_wake: Arc<tokio::sync::Notify>,
+    deferred_wake: Arc<tokio::sync::Notify>,
     automation_scheduler: Option<automations::AutomationScheduler>,
     automation_wake: Arc<tokio::sync::Notify>,
     automation_queued: Arc<std::sync::atomic::AtomicBool>,
@@ -272,6 +275,7 @@ impl AppApplication {
         let automation_scheduler = automations::AutomationScheduler::start(automation_wake.clone());
         let automation_runs = automations::AutomationRunOwner::start();
         let (retention, retention_wake) = handle::start_retention(&storage, &subscribers).await?;
+        let deferred_wake: Arc<tokio::sync::Notify> = Arc::default();
         let projection =
             match projection::ProjectionOwner::start(projection::ProjectionContext::new(
                 storage.clone(),
@@ -280,7 +284,7 @@ impl AppApplication {
                 config.butler_data.clone(),
                 queue_wake.clone(),
                 retention_wake,
-                automation_wake.clone(),
+                (automation_wake.clone(), deferred_wake.clone()),
             )) {
                 Ok(projection) => projection,
                 Err(error) => {
@@ -301,6 +305,7 @@ impl AppApplication {
             queue_dispatcher: Some(queue_dispatcher.clone()),
             queue_wake,
             stop_wake: Arc::default(),
+            deferred_wake,
             automation_scheduler: Some(automation_scheduler),
             composing: Default::default(),
             initiated_decisions: Default::default(),
@@ -332,12 +337,12 @@ impl AppApplication {
             chatgpt_events: setup_events::AccountRelay::default(),
             quota_events: Arc::default(),
         };
-        application.initialize_thinking_preference().await?;
         application.recover_for_open().await?;
         Ok(application)
     }
 
     async fn recover_for_open(&self) -> Result<(), GatewayApplicationError> {
+        self.initialize_thinking_preference().await?;
         self.recover_output_transfers_for_open().await;
         self.surface_work_failures(None).await?;
         self.connect_update_progress().await;
@@ -358,6 +363,7 @@ impl AppApplication {
             .initialize(self.clone_handle())
             .await?;
         turn_cancellation::start(self);
+        deferred_actions::start(self);
         // Settled Stops free their sessions before schedules catch up.
         self.recover_turn_cancellations().await?;
         let automation_scheduler = self

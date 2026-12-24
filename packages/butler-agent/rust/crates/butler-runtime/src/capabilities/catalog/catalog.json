@@ -3272,7 +3272,9 @@
         "recurring",
         "예약",
         "예약 작업",
-        "알림"
+        "알림",
+        "일정",
+        "예약"
       ],
       "durable": false
     },
@@ -3592,7 +3594,9 @@
         "schedule",
         "automation",
         "list",
-        "예약 작업"
+        "예약 작업",
+        "일정",
+        "예약"
       ],
       "durable": false
     },
@@ -3626,7 +3630,9 @@
         "schedule",
         "automation",
         "delete",
-        "예약 작업"
+        "예약 작업",
+        "일정",
+        "예약"
       ],
       "durable": false
     },
@@ -4497,7 +4503,7 @@
         "type": "function",
         "name": "list_conversation_sessions",
         "toolContractVersion": 2,
-        "description": "Discover canonical conversation sessions after applying scope, project, origin, and conversation-time filters. App titles are compatibility labels only.",
+        "description": "Discover canonical conversation sessions after applying scope, project, origin, and conversation-time filters. Titles, kind, running and archived match the App. To rename, archive, stop, move or delete them, use manage_conversation_sessions.",
         "parameters": {
           "type": "object",
           "additionalProperties": false,
@@ -4600,7 +4606,11 @@
         "history",
         "대화",
         "세션",
-        "이전"
+        "이전",
+        "chat",
+        "list",
+        "채팅",
+        "목록"
       ],
       "durable": false
     },
@@ -6007,7 +6017,9 @@
         "schedule",
         "automation",
         "update",
-        "예약 작업"
+        "예약 작업",
+        "일정",
+        "예약"
       ],
       "durable": false
     },
@@ -8445,6 +8457,80 @@
         "interruptBehavior": "continue",
         "transcriptVisibility": "visible"
       }
+    },
+    {
+      "name": "manage_conversation_sessions",
+      "definition": {
+        "type": "function",
+        "name": "manage_conversation_sessions",
+        "description": "Rename, archive, unarchive, stop, move or permanently delete conversations, for this conversation or others, when the user asks. Find ids with list_conversation_sessions. Results are per conversation; report failures. Archive, stop and delete of this conversation run after this reply is delivered. Deleting cannot be undone.",
+        "parameters": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "action": {
+              "type": "string",
+              "enum": [
+                "rename",
+                "archive",
+                "unarchive",
+                "stop",
+                "move",
+                "delete"
+              ]
+            },
+            "session_ids": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "minItems": 1,
+              "maxItems": 20,
+              "description": "app_session_id or conversation_session_id values from list_conversation_sessions."
+            },
+            "title": {
+              "type": "string",
+              "description": "rename only, with exactly one session id."
+            },
+            "project_id": {
+              "type": "string",
+              "description": "move only: an App project id; omit to take it out of its project."
+            }
+          },
+          "required": [
+            "action",
+            "session_ids"
+          ]
+        },
+        "effectBoundary": "reviewed_persistent",
+        "concurrencySafe": false,
+        "interruptBehavior": "continue",
+        "transcriptVisibility": "visible"
+      },
+      "category": "control",
+      "tags": [
+        "conversation",
+        "session",
+        "chat",
+        "rename",
+        "archive",
+        "delete",
+        "stop",
+        "move",
+        "대화",
+        "세션",
+        "채팅",
+        "이름",
+        "보관",
+        "삭제",
+        "중지",
+        "이동",
+        "제목",
+        "지우"
+      ],
+      "effectBoundary": "reviewed_persistent",
+      "durable": false,
+      "concurrencySafe": false
     }
   ],
   "workerForbidden": [
@@ -8971,7 +9057,7 @@
       "type": "function",
       "name": "list_conversation_sessions",
       "toolContractVersion": 2,
-      "description": "Discover canonical conversation sessions after applying scope, project, origin, and conversation-time filters. App titles are compatibility labels only.",
+      "description": "Discover canonical conversation sessions after applying scope, project, origin, and conversation-time filters. Titles, kind, running and archived match the App. To rename, archive, stop, move or delete them, use manage_conversation_sessions.",
       "parameters": {
         "type": "object",
         "additionalProperties": false,
@@ -15072,6 +15158,53 @@
         ]
       },
       "effectBoundary": "turn_local",
+      "concurrencySafe": false,
+      "interruptBehavior": "continue",
+      "transcriptVisibility": "visible"
+    },
+    "manage_conversation_sessions": {
+      "type": "function",
+      "name": "manage_conversation_sessions",
+      "description": "Rename, archive, unarchive, stop, move or permanently delete conversations, for this conversation or others, when the user asks. Find ids with list_conversation_sessions. Results are per conversation; report failures. Archive, stop and delete of this conversation run after this reply is delivered. Deleting cannot be undone.",
+      "parameters": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "action": {
+            "type": "string",
+            "enum": [
+              "rename",
+              "archive",
+              "unarchive",
+              "stop",
+              "move",
+              "delete"
+            ]
+          },
+          "session_ids": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "minItems": 1,
+            "maxItems": 20,
+            "description": "app_session_id or conversation_session_id values from list_conversation_sessions."
+          },
+          "title": {
+            "type": "string",
+            "description": "rename only, with exactly one session id."
+          },
+          "project_id": {
+            "type": "string",
+            "description": "move only: an App project id; omit to take it out of its project."
+          }
+        },
+        "required": [
+          "action",
+          "session_ids"
+        ]
+      },
+      "effectBoundary": "reviewed_persistent",
       "concurrencySafe": false,
       "interruptBehavior": "continue",
       "transcriptVisibility": "visible"

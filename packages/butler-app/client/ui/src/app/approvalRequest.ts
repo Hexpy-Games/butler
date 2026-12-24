@@ -10,7 +10,7 @@ type ApprovalRequestCopy = AppCopy["interfaceTemplates"]["approvalRequest"];
 /** The `approval.action_kind` values the agent sends (#277). */
 export const APPROVAL_ACTION_KINDS = [
   "generate_image", "edit_image", "edit_files", "run_command", "network_command", "web_request", "use_connector", "manage_schedule",
-  "update_project", "start_conversation", "restart_service", "create_worktree", "switch_folder", "other",
+  "update_project", "start_conversation", "restart_service", "create_worktree", "switch_folder", "manage_conversation", "other",
 ] as const;
 export type ApprovalActionKind = (typeof APPROVAL_ACTION_KINDS)[number];
 
@@ -206,7 +206,8 @@ export function approvalRequestView(
     pathDetails: operation ? operationTargets(operation, copy) : [...(!COMMAND_KINDS.has(actionKind) ? approval.examples.filter(isAbsolutePath) : []),
       ...approval.targets.filter(target => target.kind === "outside").map(target => target.path)],
     ruleText,
-    conversationScope: ruleText ?? (approval.targets.some(target => target.kind === "outside") ? copy.covers.other : actionKind === "edit_files" ? copy.covers.editFiles(workspace)
+    conversationScope: ruleText ?? (conversationAction(approval) === "delete" ? copy.covers.deleteConversation
+      : approval.targets.some(target => target.kind === "outside") ? copy.covers.other : actionKind === "edit_files" ? copy.covers.editFiles(workspace)
       : COMMAND_KINDS.has(actionKind) ? copy.covers.command(workspace)
         : copy.covers.other),
     actionKind,
@@ -238,6 +239,8 @@ function actionDetails(approval: ApprovalSummary, kind: ApprovalActionKind,
     ...(typeof schedule.browserSignin === "boolean" ? [copy.scheduleSignin(schedule.browserSignin)] : []),
     ...(typeof schedule.browserPayment === "boolean" ? [copy.schedulePayment(schedule.browserPayment)] : []), ...approval.examples].filter(Boolean);
   if (kind === "manage_schedule") return [copy.scheduleUnavailable];
+  // Every chat gets its own line, also when two share a title.
+  if (kind === "manage_conversation" && operation) return operation.targets;
   // An example is a capped copy of the command: when the operation carries the whole command, a prefix of it is a duplicate.
   const examples = approval.examples.filter(example => !operation?.command || example === operation.command || !operation.command.startsWith(example));
   if (!operation) return details(approval, kind, card, copy);
@@ -247,7 +250,7 @@ function actionDetails(approval: ApprovalSummary, kind: ApprovalActionKind,
 }
 
 /** Kinds whose own sentence names the action better than a tool label. */
-const SENTENCE_KINDS: ReadonlySet<string> = new Set(["web_request", "manage_schedule"]);
+const SENTENCE_KINDS: ReadonlySet<string> = new Set(["web_request", "manage_schedule", "manage_conversation"]);
 
 /** An operation's targets as shown; a command's target is the folder it runs in. */
 function operationTargets(operation: NonNullable<ApprovalSummary["operation"]>, copy: ApprovalRequestCopy): string[] {
@@ -285,6 +288,10 @@ function sentence(kind: ApprovalActionKind, approval: ApprovalSummary, workspace
         : copy.useConnector(path || null, null);
     }
     case "manage_schedule": return copy.manageSchedule[scheduleOperation(approval).operation];
+    case "manage_conversation": {
+      const action = conversationAction(approval);
+      return action ? copy.manageConversation[action] : copy.generic;
+    }
     case "update_project": return copy.updateProject;
     case "start_conversation": return copy.startConversation;
     case "restart_service": return copy.restartService;
@@ -309,6 +316,16 @@ function scheduleOperation(approval: ApprovalSummary): { operation: "create" | "
   if (operation === "delete" || operation === "delete_automation") return { operation: "delete" };
   if (operation === "due") return { operation: "run" };
   return { operation: "change" };
+}
+
+/** `conversation:<action>` (the agent's chat-management target); `undefined` for an action this App does not know. */
+function conversationAction(approval: ApprovalSummary): keyof ApprovalRequestCopy["manageConversation"] | undefined {
+  const path = approval.targets.find((target) => target.kind === "conversation")?.path ?? "";
+  const [, action = ""] = path.split(":");
+  switch (action) {
+    case "rename": case "archive": case "unarchive": case "stop": case "move": case "move_out": case "delete": return action;
+    default: return undefined;
+  }
 }
 
 function details(

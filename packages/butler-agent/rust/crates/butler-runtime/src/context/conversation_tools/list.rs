@@ -2,7 +2,7 @@ mod args;
 mod catalog;
 
 use serde_json::{Value, json};
-use std::path::Path;
+use std::{collections::HashMap, path::Path};
 use unicode_segmentation::UnicodeSegmentation;
 
 use super::{ContextError, ContextResult};
@@ -10,7 +10,7 @@ use crate::context::ContextCode;
 use args::{ListCursor, encode_cursor};
 use butler_core::json;
 use butler_turn::conversation::{
-    Archived, CanonicalMemoryReadBinding, MessageOrigins, PublicMemorySnapshot,
+    Archived, CanonicalMemoryReadBinding, MessageOrigins, PublicMemorySnapshot, PublicSessionRow,
     decode_message_scalars,
 };
 
@@ -85,21 +85,20 @@ fn read(
         .cursor
         .as_ref()
         .map(|cursor| (cursor.last_at.as_str(), cursor.session_id.as_str()));
+    // Archived rows too: the App's own flag decides below.
     let rows = snapshot
-        .session_page(&parsed.scope, archived(parsed), time, after, 1001)
+        .session_page(&parsed.scope, Archived::Include, time, after, 1001)
         .map_err(store_error)?;
-    let ids = rows.iter().map(|row| row.id.clone()).collect::<Vec<_>>();
-    let (labels, diagnostics) = catalog::read(data_root, &ids);
+    let ids = external_ids(snapshot, &rows)?;
+    let catalog::Catalog {
+        labels,
+        diagnostics,
+        deleted,
+    } = catalog::read(data_root, &ids);
+    let externals = ids.into_iter().collect::<HashMap<_, _>>();
     let selected = rows
         .iter()
-        .filter(|row| {
-            parsed.session_kind == "any"
-                || labels
-                    .get(&row.id)
-                    .map_or(parsed.session_kind == "unknown", |label| {
-                        label.kind == parsed.session_kind
-                    })
-        })
+        .filter(|row| listed(parsed, row, labels.get(&row.id), deleted.contains(&row.id)))
         .take(parsed.limit + 1)
         .collect::<Vec<_>>();
     let scan_continues = rows.len() == 1001;
@@ -120,15 +119,14 @@ fn read(
                 "created_at":message.message.created_at,"text":truncate(text,900)})
             })
             .collect::<Vec<_>>();
-        let binding = snapshot
-            .external_session_id(&row.id, &row.gateway_origin)
-            .map_err(store_error)?;
+        let binding = externals.get(&row.id).and_then(Option::as_deref);
         let label = labels.get(&row.id);
         sessions.push(json!({"conversation_session_id":row.id,"external_session_id":binding,
             "title":label.and_then(|label|label.title.as_deref()).filter(|title|!title.is_empty()).map(|title|truncate(title,512)),
-            "catalog_source":label.map(|_|"app-catalog-compat"),"session_kind":label.map_or("unknown",|label|label.kind.as_str()),
+            "catalog_source":label.map(|_|"app-catalog-compat"),"app_session_id":label.and_then(|label|label.chat_id.as_deref()),"session_kind":label.map_or("unknown",|label|label.kind.as_str()),
             "workspace_id":row.workspace_id,"project_id":row.project_id,"gateway_origin":row.gateway_origin,
-            "status":row.status,"archived":row.status=="archived","created_at":row.created_at,
+            "status":row.status,"archived":is_archived(row,label),
+            "running":label.is_some_and(|label|label.running),"created_at":row.created_at,
             "updated_at":row.updated_at,"last_eligible_message_at":row.last_eligible_message_at,
             "message_count":row.message_count,"recent_messages":previews}));
     }
@@ -203,8 +201,8 @@ fn set_cursor(
     result: &mut Value,
     parsed: &args::ListArgs,
     revision: u64,
-    rows: &[butler_turn::conversation::PublicSessionRow],
-    selected: &[&butler_turn::conversation::PublicSessionRow],
+    rows: &[PublicSessionRow],
+    selected: &[&PublicSessionRow],
     has_more: bool,
 ) {
     let budget = result["diagnostics"]
@@ -274,12 +272,38 @@ fn store_error(error: butler_turn::conversation::ConversationError) -> ContextEr
     ContextError::new(ContextCode::ConversationStoreUnavailable, error.to_string())
 }
 
-fn archived(parsed: &args::ListArgs) -> Archived {
-    if parsed.include_archived {
-        Archived::Include
-    } else {
-        Archived::Exclude
-    }
+fn external_ids(
+    snapshot: &PublicMemorySnapshot,
+    rows: &[PublicSessionRow],
+) -> ContextResult<Vec<(String, Option<String>)>> {
+    rows.iter()
+        .map(|row| {
+            let external = snapshot
+                .external_session_id(&row.id, &row.gateway_origin)
+                .map_err(store_error)?;
+            Ok((row.id.clone(), external))
+        })
+        .collect()
+}
+
+fn is_archived(row: &PublicSessionRow, label: Option<&catalog::Label>) -> bool {
+    label.map_or(row.status == "archived", |label| label.archived)
+}
+
+fn listed(
+    parsed: &args::ListArgs,
+    row: &PublicSessionRow,
+    label: Option<&catalog::Label>,
+    missing: bool,
+) -> bool {
+    let kind = parsed.session_kind == "any"
+        || label.map_or(parsed.session_kind == "unknown", |label| {
+            label.kind == parsed.session_kind
+        });
+    // An App conversation without a chat was deleted in the App.
+    let app = row.gateway_origin == "app" || row.gateway_origin.starts_with("computer:");
+    let deleted = app && missing && !parsed.scope.include_internal;
+    kind && !deleted && (parsed.include_archived || !is_archived(row, label))
 }
 
 fn origins(parsed: &args::ListArgs) -> MessageOrigins {

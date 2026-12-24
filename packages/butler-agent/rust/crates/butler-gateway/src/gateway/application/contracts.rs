@@ -414,6 +414,8 @@ pub struct ProjectSnapshot {
 #[derive(Clone, Debug)]
 pub struct ClaimedNativeSnapshot {
     pub message_origin: Option<String>,
+    /// The App posted this message itself; the user did not send it.
+    pub app_posted: bool,
     pub chat_id: String,
     pub turn_id: String,
     pub message_id: String,

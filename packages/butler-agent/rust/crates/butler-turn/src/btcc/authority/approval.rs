@@ -73,6 +73,8 @@ pub enum ApprovalActionKind {
     UpdateProject,
     /// Start a conversation on a topic.
     StartConversation,
+    /// Rename, archive, stop, move or delete conversations.
+    ManageConversation,
     /// Restart the Butler service.
     RestartService,
     /// Give the conversation its own Git worktree.
@@ -102,6 +104,7 @@ pub enum ApprovalTargetKind {
     Outside,
     Connector,
     Schedule,
+    Conversation,
     Project,
     Service,
     Other,
@@ -139,6 +142,11 @@ pub(super) fn summarize(facts: ApprovalFacts<'_>) -> AuthorityApproval {
         "start_topic_conversation" => single(
             ApprovalActionKind::StartConversation,
             ApprovalTargetKind::Other,
+            facts.target,
+        ),
+        "manage_conversation_sessions" => single(
+            ApprovalActionKind::ManageConversation,
+            ApprovalTargetKind::Conversation,
             facts.target,
         ),
         "request_service_restart" => single(

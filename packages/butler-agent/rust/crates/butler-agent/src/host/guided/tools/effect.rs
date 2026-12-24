@@ -3,10 +3,12 @@
 pub(super) mod authority;
 mod automation;
 mod contained;
+mod conversation_sessions;
 mod ledger;
 mod ledger_input;
 mod mcp;
 mod observation;
+mod outcome;
 mod restart;
 pub(super) mod runtime_work;
 pub(super) mod session_folder;
@@ -31,12 +33,13 @@ use serde_json::{Value, json};
 use crate::host::guided::command::CommandScope;
 use butler_core::json::{JsonDocument, visit_raw_object};
 use butler_turn::btcc::{
-    AccessDecision, AccessMode, BtccError, EffectAccess, EffectAdapter, EffectOutcome,
-    ExecuteEffect, FolderOffer, GuidedInvocation, ModelRoundToolCall, ToolExecutionError, WorkView,
+    AccessDecision, AccessMode, BtccError, EffectAccess, EffectAdapter, ExecuteEffect, FolderOffer,
+    GuidedInvocation, ModelRoundToolCall, ToolExecutionError, WorkView,
 };
 
 use super::GuidedTools;
 use contained::{Contained, contained_run};
+use outcome::{contract_feedback, outcome_result};
 
 pub(super) async fn execute(
     owner: &GuidedTools,
@@ -240,6 +243,10 @@ async fn prepare(
             .map_err(PrepareError::Failed)
     } else if topic_conversation::supports(&call.name) {
         topic_conversation::prepare(owner, call, occurrence).map_err(PrepareError::Failed)
+    } else if conversation_sessions::supports(&call.name) {
+        conversation_sessions::prepare(owner, call, occurrence)
+            .await
+            .map_err(PrepareError::Failed)
     } else if call.name == ToolName::RequestServiceRestart {
         restart::prepare(owner, &call.arguments).map_err(PrepareError::Failed)
     } else if wallpaper::supports(&call.name) {
@@ -354,55 +361,6 @@ pub(super) fn wire_error(error: butler_core::json::JsonError) -> ToolExecutionEr
     ToolExecutionError::Integrity(
         BtccError::relayed("guided_tool_result_json", error.to_string()).with_source(error),
     )
-}
-
-fn outcome_result(
-    outcome: EffectOutcome,
-    capability: &str,
-    target: &str,
-) -> Result<JsonDocument, ToolExecutionError> {
-    match outcome {
-        EffectOutcome::Applied {
-            result,
-            receipt,
-            replayed,
-        } => {
-            let mut public = json!({
-                "receipt_id":receipt.receipt_id, "capability":receipt.capability,
-                "target":receipt.sanitized_target, "applied_at":receipt.applied_at,
-                "replayed":replayed,
-            });
-            if let Some(line) = result
-                .field("start_line")
-                .map_err(wire_error)?
-                .and_then(|raw| serde_json::from_str::<serde_json::Number>(raw).ok())
-            {
-                public["start_line"] = Value::Number(line);
-            }
-            receipt_result(&result, &public)
-        }
-        EffectOutcome::Rejected(error) if super::feedback::solvable(&error.code) => {
-            contract_feedback(&error.code, &error.message, capability, target)
-        }
-        EffectOutcome::Rejected(error) => ordinary(&error.code, &error.message, Some("rejected")),
-        EffectOutcome::Failed(error) => ordinary(&error.code, &error.message, Some("failed")),
-        EffectOutcome::Uncertain { error, .. } => {
-            ordinary(&error.code, &error.message, Some("uncertain"))
-        }
-    }
-}
-
-fn contract_feedback(
-    code: &str,
-    message: &str,
-    capability: &str,
-    target: &str,
-) -> Result<JsonDocument, ToolExecutionError> {
-    let mut value = json!({"ok":false,"error":{"code":code,"message":message,
-        "recoverable":true,"next_action":super::feedback::repair(code),
-        "required_effect":{"capability":capability,"target":target}}});
-    value["error"]["effect_status"] = "rejected".into();
-    JsonDocument::from_value(&value).map_err(wire_error)
 }
 
 /// Mode refusal and unattended attention are settled before preparing any effect.

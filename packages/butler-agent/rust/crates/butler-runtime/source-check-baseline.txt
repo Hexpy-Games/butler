@@ -1,7 +1,7 @@
 # Production functions over 80 lines, ratcheted by tools/source-check.
 # Split a function and regenerate: cargo run -p butler-source-check -- --bless .
 # Entries may only shrink or disappear; new entries need review.
-src/capabilities/catalog/bridge.rs	search_native	101
+src/capabilities/catalog/bridge.rs	search_native	98
 src/capabilities/edit_file/normalize.rs	batch	87
 src/capabilities/edit_file/result.rs	batch_result	112
 src/capabilities/grep_files.rs	execute	102
@@ -18,7 +18,7 @@ src/context/conversation_session_reference.rs	read_now	182
 src/context/conversation_session_reference/session.rs	read	118
 src/context/conversation_session_reference/source.rs	paginate	125
 src/context/conversation_session_reference/source.rs	read	95
-src/context/conversation_tools/list.rs	read	144
+src/context/conversation_tools/list.rs	read	142
 src/context/conversation_tools/list/args.rs	parse	119
 src/context/prompt/sections.rs	PromptAssembler::runtime_assembly	135
 src/context/round_projection/serialization.rs	append_message_json	122

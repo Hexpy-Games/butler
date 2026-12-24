@@ -176,7 +176,7 @@ fn claimed_snapshot(
             "SELECT q.chat_id,q.turn_id,q.dispatched_message_id,t.attempt,q.text,m.created_at,\
          t.execution_controls_json,q.project_source_refs_json,m.content_parts_json,\
          q.control_resolution_json,c.kind,c.project_id,p.workspace_path,p.ledger_project_id,\
-         b.seed_json,q.attachments_json,c.runtime_session_hint FROM session_queued_messages q \
+         b.seed_json,q.attachments_json,c.runtime_session_hint,q.app_posted FROM session_queued_messages q \
          JOIN turns t ON t.id=q.turn_id JOIN app_owned_messages m ON m.id=q.dispatched_message_id \
          JOIN chats c ON c.id=q.chat_id LEFT JOIN projects p ON p.id=c.project_id \
          LEFT JOIN app_session_branches b ON b.target_session_id=c.id AND b.state='ready' \
@@ -195,6 +195,7 @@ fn claimed_snapshot(
                 let resolution = parse_value(resolution_json.as_deref().unwrap_or("{}"), 9)?;
                 Ok(ClaimedNativeSnapshot {
                     message_origin: string_field(&resolution, "message_origin"),
+                    app_posted: row.get(17)?,
                     session_id: row
                         .get::<_, Option<String>>(16)?
                         .unwrap_or_else(|| session_hint(&chat_id)),
@@ -255,6 +256,9 @@ fn rebuilt_turn(
     context.insert("version".into(), Value::from(1));
     if let Some(origin) = &snapshot.message_origin {
         context.insert("messageOrigin".into(), origin.clone().into());
+    }
+    if snapshot.app_posted {
+        context.insert("appPosted".into(), true.into());
     }
     context.insert("defaultProjectFolder".into(), default_project_folder.into());
     if let Some(seed) = snapshot.branch_seed.clone() {

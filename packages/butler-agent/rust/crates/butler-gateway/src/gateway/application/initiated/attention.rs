@@ -57,9 +57,9 @@ pub(in crate::gateway::application) fn enqueue_attention(
 
 fn capability_label(kind: butler_turn::btcc::ApprovalActionKind, language: &str) -> &'static str {
     use butler_turn::btcc::ApprovalActionKind::{
-        CreateWorktree, EditFiles, EditImage, GenerateImage, ManageSchedule, NetworkCommand, Other,
-        RestartService, RunCommand, StartConversation, SwitchFolder, UpdateProject, UseConnector,
-        WebRequest,
+        CreateWorktree, EditFiles, EditImage, GenerateImage, ManageConversation, ManageSchedule,
+        NetworkCommand, Other, RestartService, RunCommand, StartConversation, SwitchFolder,
+        UpdateProject, UseConnector, WebRequest,
     };
     let (ko, en) = match kind {
         EditFiles => ("파일 수정", "Edit files"),
@@ -72,6 +72,7 @@ fn capability_label(kind: butler_turn::btcc::ApprovalActionKind, language: &str)
         ManageSchedule => ("예약 작업 관리", "Manage schedule"),
         UpdateProject => ("프로젝트 기록 변경", "Update project records"),
         StartConversation => ("대화 시작", "Start conversation"),
+        ManageConversation => ("대화 관리", "Manage conversations"),
         RestartService => ("버틀러 다시 시작", "Restart Butler"),
         CreateWorktree => ("워크트리 생성", "Create worktree"),
         SwitchFolder => ("작업 폴더 이동", "Move working folder"),

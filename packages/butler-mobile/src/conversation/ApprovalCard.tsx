@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "expo-router";
 import { getAppCopy } from "../../../butler-i18n/src/index.ts";
-import type { AuthorityDecisionResult, SessionView } from "../../../butler-protocol/src/index.ts";
+import { visibleCode, visibleText, type AuthorityDecisionResult, type SessionView } from "../../../butler-protocol/src/index.ts";
 import { Button, ButtonGroup, CodeBlock, DecisionCard, Text, TextField, showToast } from "@/ds";
 import { useAppLocale } from "@/i18n";
 import { useConversation } from "./live";
@@ -37,7 +37,7 @@ export function ApprovalCard({ card, count, sessionId, reload }: {
   const deny = <Button label={labels.deny} variant="secondary" onPress={() => void decide("deny")}
     disabled={!!pending} loading={pending === "deny"} />;
   return <DecisionCard eyebrow={<>{copy.composer.permission}{count > 1 ? <Text variant="caption">{` +${count - 1}`}</Text> : null}</>}
-    title={view.title} footnote={failed ? labels.decisionFailed : undefined}
+    title={visibleText(view.title)} footnote={failed ? labels.decisionFailed : undefined}
     actions={scope || view.ruleText ? <ButtonGroup>{allow}
       {scope ? <Button label={site ? site === "payment" ? labels.allowPaymentSite : labels.allowSite : labels.allowConversation}
         variant="secondary" onPress={() => void decide("allow", scope)} disabled={!!pending} loading={pending === scope} /> : null}
@@ -45,11 +45,11 @@ export function ApprovalCard({ card, count, sessionId, reload }: {
         onPress={() => void decide("allow", "always")} disabled={!!pending} loading={pending === "always"} /> : null}
       {deny}
     </ButtonGroup> : <ButtonGroup layout="pair">{deny}{allow}</ButtonGroup>}>
-    {view.ruleText ? <Text variant="caption" tone="secondary" literal>{view.ruleText}</Text> : null}
+    {view.ruleText ? <Text variant="caption" tone="secondary" literal>{visibleText(view.ruleText)}</Text> : null}
     {view.details.map((line, index) => typeof line === "string"
       ? <Text key={index} variant={view.pathDetails?.includes(line) ? "caption" : "body"}
-        tone={view.pathDetails?.includes(line) ? "secondary" : "primary"} literal>{line}</Text>
-      : <CodeBlock key={index} code={line.code} inset />)}
+        tone={view.pathDetails?.includes(line) ? "secondary" : "primary"} literal>{visibleText(line)}</Text>
+      : <CodeBlock key={index} code={visibleCode(line.code)} inset />)}
   </DecisionCard>;
 }
 

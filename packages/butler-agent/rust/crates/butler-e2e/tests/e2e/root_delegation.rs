@@ -17,6 +17,7 @@ mod delegation_handoff;
 mod feature_models;
 mod general_clear;
 mod loop_review;
+mod manage_chats;
 mod mcp;
 mod one_call_delegation;
 mod pending_asks;

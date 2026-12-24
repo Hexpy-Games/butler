@@ -116,6 +116,7 @@ tool_names! {
     ComputerAdd = "computer_add",
     ComputerEdit = "computer_edit",
     ComputerRemove = "computer_remove",
+    ManageConversationSessions = "manage_conversation_sessions",
     CanonRead = "canon_read",
     CanonQueue = "canon_queue",
     CanonPropose = "canon_propose",

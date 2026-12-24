@@ -9,6 +9,7 @@ const UNAVAILABLE: &[&str] = &[
     "computer_add",
     "computer_edit",
     "computer_remove",
+    "manage_conversation_sessions",
     "browse",
     "browser_open",
     "browser_observe",

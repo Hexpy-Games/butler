@@ -12,6 +12,9 @@ use butler_core::public_text::trim_js_whitespace;
 pub struct AppSessionUpdate {
     pub title: Option<String>,
     pub archived: Option<bool>,
+    /// The conversation tool gave the title, so the one it replaced is kept.
+    #[serde(skip)]
+    pub title_by_tool: bool,
 }
 
 #[derive(Clone, Debug, Serialize)]
@@ -52,7 +55,7 @@ impl AppApplication {
                     "일반 채널은 보관하거나 삭제할 수 없습니다.",
                 ));
             }
-            self.stop_session_work(&session_id, true).await;
+            let _ = self.stop_session_work(&session_id, true).await;
             self.close_session_authority(&session_id, "session_archived")
                 .await?;
         }
@@ -66,6 +69,7 @@ impl AppApplication {
                     &subscribers,
                     &session,
                     title,
+                    input.title_by_tool,
                     input.archived,
                     clock.as_ref(),
                 )
@@ -98,7 +102,7 @@ impl AppApplication {
                 "Session title is required.",
             ));
         }
-        self.stop_session_work(&session_id, true).await;
+        let _ = self.stop_session_work(&session_id, true).await;
         self.close_session_authority(&session_id, "session_archived")
             .await?;
         let clock = self.dependencies.identity_clock.clone();
@@ -111,6 +115,7 @@ impl AppApplication {
                     &subscribers,
                     &session,
                     title,
+                    false,
                     Some(true),
                     clock.as_ref(),
                 )
@@ -135,7 +140,7 @@ impl AppApplication {
                 "일반 채널은 보관하거나 삭제할 수 없습니다.",
             ));
         }
-        self.stop_session_work(&session_id, !permanent).await;
+        let _ = self.stop_session_work(&session_id, !permanent).await;
         self.close_session_authority(
             &session_id,
             if permanent {
@@ -159,6 +164,7 @@ impl AppApplication {
                         &subscribers,
                         &session_id,
                         None,
+                        false,
                         Some(true),
                         clock.as_ref(),
                     )
@@ -229,6 +235,7 @@ fn mutate_session(
     subscribers: &crate::gateway::application::events::EventSubscribers,
     session_id: &str,
     title: Option<String>,
+    title_by_tool: bool,
     archived: Option<bool>,
     clock: &dyn crate::gateway::application::AppIdentityClock,
 ) -> Result<AppSessionActionResult, AppStorageError> {
@@ -240,12 +247,16 @@ fn mutate_session(
             "일반 채널은 보관하거나 삭제할 수 없습니다.",
         ));
     }
+    // NULL leaves the kept title alone: no title was given.
+    let keep_previous = title.as_ref().map(|_| title_by_tool);
     let title = title.unwrap_or(current.title);
     let archived = archived.unwrap_or(current.archived);
     let now = clock.now_iso();
     tx.execute(
-        "UPDATE chats SET title=?1,archived=?2,updated_at=?3 WHERE id=?4",
-        params![title, i32::from(archived), now, session_id],
+        "UPDATE chats SET title=?1,archived=?2,updated_at=?3,\
+         title_before_tool=CASE WHEN ?5 IS NULL THEN title_before_tool \
+         WHEN ?5 THEN COALESCE(title_before_tool,title) END WHERE id=?4",
+        params![title, i32::from(archived), now, session_id, keep_previous],
     )
     .map_err(AppStorageError::sqlite)?;
     finish_update(tx, subscribers, session_id, clock)

@@ -24,7 +24,7 @@ impl AppApplication {
         let _subscription = self
             .subscribers
             .subscribe(Arc::new(move |_| wake.notify_one()));
-        self.stop_session_work("general", true).await;
+        let _ = self.stop_session_work("general", true).await;
         self.dependencies
             .authority_handoff
             .close_self_session(hint.clone(), "session_cleared".into())
@@ -34,7 +34,7 @@ impl AppApplication {
                 tracing::error!(runtime = %hint, "General clear: stopped work did not settle");
                 return Err(GatewayApplicationError::internal());
             }
-            self.stop_app_turns("general").await;
+            let _ = self.stop_app_turns("general").await;
             if self
                 .storage
                 .read(general_settled)

@@ -205,6 +205,7 @@ mod wallpaper_store;
 mod wallpapers;
 
 pub use application::project_folder;
+pub use application::remote_running_sessions;
 
 #[cfg(feature = "test-support")]
 pub fn http_route_templates() -> Vec<&'static str> {

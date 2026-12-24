@@ -11,6 +11,7 @@ export * from "./message-session-contracts.ts";
 export * from "./pending-asks-contracts.ts";
 export * from "./permission-grants.ts";
 export * from "./task-graph-contracts.ts";
+export * from "./visible-text.ts";
 export type * from "./conversation-contracts.ts";
 export type * from "./usage-contracts.ts";
 

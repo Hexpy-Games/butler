@@ -456,6 +456,7 @@ impl AppServerOwners {
                 rules: runtime.memory_writes.clone(),
                 profile: runtime.profile.clone(),
                 reads: runtime.memory_reads.clone(),
+                subsessions: runtime.subsessions.clone(),
             }),
             butler_account,
             canon_online,

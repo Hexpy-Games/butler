@@ -61,6 +61,7 @@ pub(in crate::gateway::http) fn observe_job_lifetime(
             runtime.spawn(async move {
                 // The lifecycle HTTP path also awaits cleanup and reports failures.
                 state.background_commands.cleanup_closed(&id).await;
+                super::agent_calls::close_browser(&state, &id).await;
             });
         }
     }))?;

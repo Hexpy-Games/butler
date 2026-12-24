@@ -12,6 +12,7 @@
 mod backup;
 pub(crate) mod build_info;
 mod chatgpt_sign_in;
+mod conversation_running;
 mod error;
 mod installation;
 mod mcp;

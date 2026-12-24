@@ -370,6 +370,8 @@ pub(super) const QUEUED_ROWS_SQL: &str = "SELECT id,text,control_resolution_json
          THEN json_type(control_resolution_json,'$.subsession_result') IS 'object' ELSE 0 END AS is_result
     FROM session_queued_messages WHERE chat_id=?1 AND state='queued'
     AND NOT EXISTS (SELECT 1 FROM session_queue_pauses p WHERE p.chat_id=?1)
+    AND NOT EXISTS (SELECT 1 FROM app_session_deferred_actions d JOIN turns r ON r.id=d.turn_id
+        WHERE d.chat_id=?1 AND r.state='delivered')
     ORDER BY ahead DESC,is_result DESC,rowid LIMIT ?2";
 
 fn queued_rows(db: &Connection, chat: &str) -> Result<Vec<QueuedRow>, AppStorageError> {
@@ -393,6 +395,8 @@ fn queued_rows(db: &Connection, chat: &str) -> Result<Vec<QueuedRow>, AppStorage
 pub(super) const QUEUED_CHATS_SQL: &str = "SELECT chat_id FROM session_queued_messages q \
     WHERE state='queued' AND state IN ('queued','dispatching') AND NOT EXISTS \
     (SELECT 1 FROM session_queue_pauses p WHERE p.chat_id=q.chat_id) \
+    AND NOT EXISTS (SELECT 1 FROM app_session_deferred_actions d JOIN turns r ON r.id=d.turn_id \
+    WHERE d.chat_id=q.chat_id AND r.state='delivered') \
     GROUP BY chat_id ORDER BY MIN(rowid)";
 /// Same index term as `QUEUED_CHATS_SQL`.
 pub(super) const LEASE_DEADLINE_SQL: &str = "SELECT MIN(lease_expires_at) \

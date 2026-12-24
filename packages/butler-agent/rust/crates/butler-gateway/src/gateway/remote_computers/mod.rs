@@ -36,7 +36,9 @@ mod store;
 mod streams;
 mod target;
 mod transcripts;
-pub(super) use session_state::{SessionStateCache, SessionStateRow, session_state_path};
+pub(super) use session_state::{
+    SessionStateCache, SessionStateRow, active_state, session_state_path,
+};
 pub(super) use streams::RemoteStream;
 
 use super::{AppSetupPort, http::HttpError};

@@ -929,6 +929,7 @@ export const enUsCopy: AppCopy = {
       useConnector: (tool, server) => tool && server ? `Use ${tool} from ${server}?` : tool ? `Use ${tool}?` : "Use a connected tool?",
       manageSchedule: { create: "Create a schedule?", delete: "Delete a schedule?", run: "Run due schedules?", change: "Change a schedule?" },
       updateProject: "Update the project records?",
+      manageConversation: { rename: "Rename the conversation?", archive: "Archive the conversation?", unarchive: "Unarchive the conversation?", stop: "Stop the conversation's work?", move: "Move the conversation to a project?", move_out: "Take the conversation out of its project?", delete: "Permanently delete the conversation?" },
       startConversation: "Start a new conversation?",
       restartService: "Restart Butler?",
       createWorktree: "Create a worktree for this conversation?",
@@ -940,6 +941,7 @@ export const enUsCopy: AppCopy = {
       covers: {
         editFiles: workspace => `File edits ${inWorkspace(workspace)}`,
         command: workspace => `This command ${inWorkspace(workspace)}`,
+        deleteConversation: "Conversation deletions requested in this conversation",
         other: "This same action",
       },
     },
@@ -2089,7 +2091,7 @@ rowMenu: (title) => `${title} menu`, organized: (title) => `Organized into ${tit
     allowedFolders: { add: "Add folder", remove: "Remove", empty: "No folders added", refused: "This folder can't be added" },
     grants: {
       denied: "Always denied",
-      kind: { command: "Run command", fileRead: "Read files", fileWrite: "Write files", browser: "Browser", network: "Network", tool: "External tool", other: "Other action" },
+      kind: { command: "Run command", fileRead: "Read files", fileWrite: "Write files", browser: "Browser", network: "Network", tool: "External tool", conversation: "Manage conversations", other: "Other action" },
       scope: { conversation: "Chat", project: "Project", always: "Always" },
       conversations: count => `${count} chats`, cwd: path => `In ${path}`,
       revoke: "Revoke", revokeAlwaysTitle: "Revoke this always-on approval?", revokeAlwaysMessage: "Butler will ask before running it again.", revoked: "Revoked.",

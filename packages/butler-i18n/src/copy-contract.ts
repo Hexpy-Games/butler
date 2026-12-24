@@ -207,6 +207,7 @@ export interface ApprovalRequestCopy {
   useConnector: (tool: string | null, server: string | null) => string;
   manageSchedule: { create: string; delete: string; run: string; change: string };
   updateProject: string;
+  manageConversation: Record<"rename" | "archive" | "unarchive" | "stop" | "move" | "move_out" | "delete", string>;
   startConversation: string;
   restartService: string;
   createWorktree: string;
@@ -220,7 +221,7 @@ export interface ApprovalRequestCopy {
   /** The line after the examples. */
   more: CountFormatter;
   /** What "Always allow in this conversation" covers. */
-  covers: { editFiles: (workspace: string | null) => string; command: (workspace: string | null) => string; other: string };
+  covers: { editFiles: (workspace: string | null) => string; command: (workspace: string | null) => string; deleteConversation: string; other: string };
 }
 
 export type AppLocale = "en-US" | "ko-KR";
@@ -1703,7 +1704,7 @@ export interface AppCopy {
     allowedFolders: Record<"add" | "remove" | "empty" | "refused", string>;
     grants: {
       denied: string;
-      kind: Record<"command" | "fileRead" | "fileWrite" | "browser" | "network" | "tool" | "other", string>;
+      kind: Record<"command" | "fileRead" | "fileWrite" | "browser" | "network" | "tool" | "conversation" | "other", string>;
       scope: Record<"conversation" | "project" | "always", string>;
       conversations: (count: number) => string; cwd: (path: string) => string;
       revoke: string; revokeAlwaysTitle: string; revokeAlwaysMessage: string; revoked: string;

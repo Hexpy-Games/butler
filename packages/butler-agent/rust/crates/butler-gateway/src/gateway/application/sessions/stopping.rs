@@ -8,22 +8,25 @@ impl AppApplication {
     /// Nothing can answer or watch a removed conversation, so its Turns and whole
     /// delegated subtree stop with it. A failed stop never blocks the removal.
     /// A chat that survives, archived, also holds its steps; a deleted chat's steps go with it.
+    /// Every step is tried; the first failure is returned.
     pub(in crate::gateway::application) async fn stop_session_work(
         &self,
         session_id: &str,
         chat_survives: bool,
-    ) {
-        let stopped = self.stop_app_turns(session_id).await;
+    ) -> Result<(), GatewayApplicationError> {
+        let (stopped, mut outcome) = self.stop_app_turns(session_id).await;
         let runtime = match self.runtime_hint(session_id).await {
             Ok(runtime) => runtime,
             Err(error) => {
                 tracing::warn!(%error, "Work of a removed conversation was not found");
-                return;
+                return outcome.and(Err(error));
             }
         };
         // The waiting parents stop first, so a stopped child cannot resume them.
-        self.stop_waiting_turns(session_id, &runtime, &stopped)
-            .await;
+        outcome = outcome.and(
+            self.stop_waiting_turns(session_id, &runtime, &stopped)
+                .await,
+        );
         tracing::info!(session = %session_id, runtime = %runtime, turns = ?stopped, "Stopped the work of a removed conversation");
         if let Err(error) = self
             .dependencies
@@ -32,9 +35,10 @@ impl AppApplication {
             .await
         {
             tracing::warn!(%error, "Subtasks of a removed conversation were not stopped");
+            outcome = outcome.and(Err(error));
         }
         if !chat_survives {
-            return;
+            return outcome;
         }
         // A step that only waited on delegated work has no App Turn to report its end.
         if let Err(error) = self
@@ -48,10 +52,16 @@ impl AppApplication {
             .await
         {
             tracing::warn!(%error, "Steps of a removed conversation were not held");
+            outcome = outcome.and(Err(error));
         }
+        outcome
     }
 
-    pub(super) async fn stop_app_turns(&self, session_id: &str) -> Vec<String> {
+    /// The turns found, and the first failure in finding or stopping them.
+    pub(super) async fn stop_app_turns(
+        &self,
+        session_id: &str,
+    ) -> (Vec<String>, Result<(), GatewayApplicationError>) {
         let chat = session_id.to_owned();
         let turns = self
             .storage
@@ -68,27 +78,43 @@ impl AppApplication {
                     .map_err(AppStorageError::sqlite)
             })
             .await;
+        let mut outcome = Ok(());
         let turns = turns.unwrap_or_else(|error| {
             tracing::warn!(%error, "Turns of a removed conversation were not found");
+            outcome = Err(app_error(error));
             Vec::new()
         });
         for turn in &turns {
             // A Turn that is past stopping finishes on its own.
             if let Err(error) = self.cancel_turn_owned(turn.clone()).await {
                 tracing::warn!(%error, "Turn of a removed conversation was not stopped");
+                let finishing = matches!(
+                    &error,
+                    GatewayApplicationError::Public { code, .. } if code == "turn_not_cancellable"
+                );
+                if !finishing {
+                    outcome = outcome.and(Err(error));
+                }
             }
         }
-        turns
+        (turns, outcome)
     }
 
-    async fn stop_waiting_turns(&self, chat: &str, runtime: &str, stopped: &[String]) {
+    async fn stop_waiting_turns(
+        &self,
+        chat: &str,
+        runtime: &str,
+        stopped: &[String],
+    ) -> Result<(), GatewayApplicationError> {
         let waiting = self
             .dependencies
             .subsessions
             .turns_waiting_on_delegation(runtime.to_owned())
             .await;
+        let mut outcome = Ok(());
         let waiting = waiting.unwrap_or_else(|error| {
             tracing::warn!(%error, "Waiting Turns of a removed conversation were not found");
+            outcome = Err(error);
             Vec::new()
         });
         for turn in waiting.into_iter().filter(|turn| !stopped.contains(turn)) {
@@ -107,7 +133,9 @@ impl AppApplication {
                 .await
             {
                 tracing::warn!(%error, "Waiting Turn of a removed conversation was not stopped");
+                outcome = outcome.and(Err(error));
             }
         }
+        outcome
     }
 }
