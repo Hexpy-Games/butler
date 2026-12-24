@@ -25,11 +25,10 @@ pub(super) const FORBIDDEN: &[&str] = &[
 ];
 pub(in crate::models) type Memo = Option<(String, String)>;
 pub(super) fn memo(config: &ProviderRequestConfig) -> Memo {
-    if let ProviderAuth::ChatGptPlan { registration, .. } = &config.auth {
-        Some((registration.clone(), config.wire_model.clone()))
-    } else {
-        None
-    }
+    config
+        .auth
+        .chatgpt()
+        .map(|(_, registration)| (registration.to_owned(), config.wire_model.clone()))
 }
 pub(in crate::models) fn clear() {
     recovery::clear();
@@ -93,7 +92,12 @@ pub(super) fn prepare(body: &mut Map<String, Value>, config: &ProviderRequestCon
             }
         }
         if !functions.is_empty() {
-            kept.push(namespace(functions));
+            // The Codex route takes plain function tools.
+            if matches!(config.auth, ProviderAuth::ChatGptCodex { .. }) {
+                kept.extend(functions);
+            } else {
+                kept.push(namespace(functions));
+            }
         }
         *tools = kept;
     }

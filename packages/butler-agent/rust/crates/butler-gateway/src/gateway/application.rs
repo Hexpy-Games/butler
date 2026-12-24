@@ -343,7 +343,6 @@ impl AppApplication {
 
     async fn recover_for_open(&self) -> Result<(), GatewayApplicationError> {
         self.initialize_thinking_preference().await?;
-        self.recover_output_transfers_for_open().await;
         self.surface_work_failures(None).await?;
         self.connect_update_progress().await;
         if let Err(error) = self.recover_session_relocation_owned().await {

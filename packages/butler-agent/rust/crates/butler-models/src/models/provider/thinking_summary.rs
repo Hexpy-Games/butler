@@ -26,6 +26,11 @@ fn key(config: &ProviderRequestConfig) -> [u8; 32] {
             authorization,
             registration,
             ..
+        }
+        | ProviderAuth::ChatGptCodex {
+            authorization,
+            registration,
+            ..
         } => {
             hash.update(authorization.as_bytes());
             hash.update([0]);

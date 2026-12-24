@@ -107,6 +107,16 @@ try {
   assert.ok(routes.length > 0);
   facts.push({ label: "first-run links", externalOpens: routes.length, inAppTabs: await inAppTabs() });
   await main("globalThis.externalLinks.length=0");
+  await page.locator('[data-card-id="chatgptCodex"]').click();
+  await page.getByRole("button", { name: copy.chatgptCodex.signIn, exact: true }).click();
+  await page.getByRole("button", { name: copy.chatgptSignIn.open, exact: true, disabled: false }).waitFor();
+  await assertExternal("first-run legacy sign-in", [firstRunUrl]);
+  assert.deepEqual(stub.state.starts.map(start => start.kind), ["codex"], "one legacy first-run start");
+  await page.getByRole("button", { name: copy.firstRun.cancel, exact: true }).click();
+  await page.getByRole("button", { name: copy.firstRun.back, exact: true }).click();
+  await page.locator('[data-test-class="first-run-top-cards"]').waitFor();
+  stub.state.started = 0;
+  await main("globalThis.externalLinks.length=0");
   await page.locator('[data-card-id="gemini"]').click();
   const keyLink = page.getByRole("link", { name: copy.firstRun.getKey, exact: true });
   for (const theme of ["light", "dark"] as const) {
@@ -185,6 +195,19 @@ try {
   stub.state.oauthStatus = "completed";
   await waitBrowser(async () => await add.isEnabled(), "Add after sign-in");
   await add.click();
+  stub.state.oauthStatus = "pending";
+  const starts = stub.state.starts.length;
+  await page.getByRole("button", { name: copy.settings.modelManagement.addButton, exact: true }).click();
+  await page.locator('[data-test-class="model-add-provider-select"]').click();
+  await page.getByRole("option", { name: "OpenAI", exact: true }).click();
+  await page.locator('[data-test-class="hosted-auth-method-select"]').click();
+  await page.getByRole("option", { name: copy.chatgptCodex.signIn, exact: true }).click();
+  assert(await add.isDisabled(), "Add requires the legacy sign-in");
+  await add.hover();
+  await page.getByRole("tooltip", { name: copy.chatgptCodex.addHint, exact: true }).waitFor();
+  await page.getByRole("button", { name: copy.chatgptCodex.signIn, exact: true }).click();
+  await page.getByRole("button", { name: copy.chatgptSignIn.open, exact: true }).waitFor();
+  assert.deepEqual(stub.state.starts.slice(starts).map(start => start.kind), ["codex"], "one legacy Settings start");
   assert.equal(server.stubModelCalls.length, 0);
   writeFileSync(join(evidence, "acceptance.json"), JSON.stringify({ facts, modelCalls: 0 }, null, 2));
   console.log(JSON.stringify({ ok: true, facts, modelCalls: 0 }));

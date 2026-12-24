@@ -5,7 +5,7 @@ use crate::models::{
 };
 use butler_turn::btcc::ModelRoundError;
 
-use super::super::{ProviderAuthMode, chatgpt_plan, serialize::Carrier};
+use super::super::{chatgpt_plan, serialize::Carrier};
 
 mod compatible;
 
@@ -109,7 +109,7 @@ fn responses(
     prompt: &str,
     reasoning: ReasoningEffort,
 ) -> Result<(Value, Option<String>, Option<PromptCacheRetention>), ModelRoundError> {
-    let codex = matches!(config.auth.mode(), ProviderAuthMode::ChatGptPlan);
+    let codex = config.auth.mode().is_chatgpt();
     let scope = request.cache_scope.unwrap_or("text-prompt");
     let key = config.prompt_cache.key_prefix.as_deref().map(|prefix| {
         if scope.is_empty() {

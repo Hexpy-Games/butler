@@ -16,13 +16,13 @@ async fn dispatch(s: &Scenario) -> Result<(), HarnessError> {
     assert_eq!(r.status, 202, "{r:?}");
     Ok(())
 }
-async fn create(s: &Scenario, kind: &str) -> Result<(), HarnessError> {
+async fn create(s: &Scenario, target: &str, kind: &str) -> Result<(), HarnessError> {
     let r =
         s.gw.post(
             "/automations",
             json!({
                 "id":"held", "title":"Held schedule", "prompt_body":"Prepare a report.",
-                "target_session_id":"general", "schedule_type":kind, "interval_seconds":86400,
+                "target_session_id":target, "schedule_type":kind, "interval_seconds":86400,
                 "start_at":FUTURE, "run_at":FUTURE
             }),
         )
@@ -31,7 +31,9 @@ async fn create(s: &Scenario, kind: &str) -> Result<(), HarnessError> {
     Ok(())
 }
 async fn start() -> Result<Scenario, HarnessError> {
-    let setup = setup("TRANSFER-SCHEDULE")?.clock_after_daily_jobs("2026-10-27T12:00:00.000Z")?;
+    let setup = setup("TRANSFER-SCHEDULE")?
+        .clock_after_daily_jobs("2026-10-27T12:00:00.000Z")?
+        .env("BUTLER_MEMORY_SYNC_TRACE", "1");
     schema(&setup.sandbox.data, true)?;
     let s = setup.start().await?;
     s.provider()?.set_chat_responder(|_| {
@@ -41,16 +43,40 @@ async fn start() -> Result<Scenario, HarnessError> {
     });
     Ok(s)
 }
-async fn overdue(s: &mut Scenario) -> Result<(), HarnessError> {
-    s.agent.terminate().await?;
+fn make_overdue(s: &Scenario) -> Result<(), HarnessError> {
     app(s)?.execute(
         "UPDATE app_automations SET start_at=?1,run_at=?1,next_run_at=?1 WHERE id='held'",
         [DUE],
     )?;
+    Ok(())
+}
+async fn overdue(s: &mut Scenario) -> Result<(), HarnessError> {
+    s.agent.terminate().await?;
+    make_overdue(s)?;
     s.gw = s.agent.start_again().await?;
     Ok(())
 }
-async fn assert_not_due(s: &Scenario) -> Result<(), HarnessError> {
+// Gate and pause rows are written while the agent is stopped.
+fn insert_gate(s: &Scenario, chat: &str) -> Result<(), HarnessError> {
+    app(s)?.execute(
+        "INSERT INTO app_session_context_gate VALUES(?1,'relocate','relocation')",
+        [chat],
+    )?;
+    Ok(())
+}
+async fn gate(s: &mut Scenario, chat: &str) -> Result<(), HarnessError> {
+    s.agent.terminate().await?;
+    insert_gate(s, chat)?;
+    s.gw = s.agent.start_again().await?;
+    Ok(())
+}
+async fn lift(s: &mut Scenario) -> Result<(), HarnessError> {
+    s.agent.terminate().await?;
+    app(s)?.execute("DELETE FROM app_session_context_gate", [])?;
+    s.gw = s.agent.start_again().await?;
+    Ok(())
+}
+async fn assert_not_due(s: &Scenario, chat: &str) -> Result<(), HarnessError> {
     let records = runs(s).await?;
     assert!(
         records.is_empty(),
@@ -59,7 +85,7 @@ async fn assert_not_due(s: &Scenario) -> Result<(), HarnessError> {
     let r = s.gw.get("/automations/held").await?;
     assert_eq!(r.data()["automation"]["state"], "enabled", "{r:?}");
     assert_eq!(r.data()["automation"]["next_run_at"], DUE, "{r:?}");
-    assert_eq!(s.gw.turns("general").await?, [] as [serde_json::Value; 0]);
+    assert_eq!(s.gw.turns(chat).await?, [] as [serde_json::Value; 0]);
     Ok(())
 }
 async fn assert_queued(s: &Scenario) -> Result<String, HarnessError> {
@@ -70,7 +96,7 @@ async fn assert_queued(s: &Scenario) -> Result<String, HarnessError> {
     assert!(records[0]["safe_error_code"].is_null(), "{records:?}");
     Ok(records[0]["id"].as_str().unwrap().to_owned())
 }
-async fn assert_once(s: &Scenario) -> Result<serde_json::Value, HarnessError> {
+async fn assert_once(s: &Scenario, chat: &str) -> Result<serde_json::Value, HarnessError> {
     // Observe only: a missing gate-lift wake must not be rescued by dispatch-due.
     let record = tokio::time::timeout(Duration::from_secs(90), async {
         loop {
@@ -89,10 +115,10 @@ async fn assert_once(s: &Scenario) -> Result<serde_json::Value, HarnessError> {
     .map_err(|_| HarnessError("gate lift did not wake the schedule".into()))??;
     let turn_id = record["turn_id"].as_str().unwrap();
     let turn =
-        s.gw.wait_terminal("general", turn_id, Duration::from_secs(90))
+        s.gw.wait_terminal(chat, turn_id, Duration::from_secs(90))
             .await?;
     assert_eq!(turn["state"], "delivered", "{turn}");
-    let messages = s.gw.messages("general").await?;
+    let messages = s.gw.messages(chat).await?;
     let replies: Vec<_> = messages
         .iter()
         .filter(|m| m["role"] == "assistant" && m["turn_id"] == turn_id)
@@ -101,10 +127,21 @@ async fn assert_once(s: &Scenario) -> Result<serde_json::Value, HarnessError> {
     assert_eq!(replies[0]["text"], "Complete scheduled report.");
     dispatch(s).await?;
     assert_eq!(runs(s).await?.len(), 1);
-    assert_eq!(s.gw.turns("general").await?.len(), 1);
+    assert_eq!(s.gw.turns(chat).await?.len(), 1);
     Ok(record)
 }
-async fn idle(s: &Scenario, kind: &str) -> Result<(), HarnessError> {
+#[tokio::test]
+async fn due_schedule_runs_after_a_clear_with_an_unreadable_output() -> Result<(), HarnessError> {
+    butler_e2e::gate!();
+    let mut s = start().await?;
+    let (_, _, _obstacle, _) = blocked(&mut s).await?;
+    create(&s, "general", "once").await?;
+    overdue(&mut s).await?;
+    assert_once(&s, "general").await?;
+    s.finish().await
+}
+
+async fn idle(s: &Scenario, chat: &str, kind: &str) -> Result<(), HarnessError> {
     let pid = s.agent.pid().unwrap();
     let sample = async || {
         let before = usage::sample(pid)?.unwrap();
@@ -126,7 +163,7 @@ async fn idle(s: &Scenario, kind: &str) -> Result<(), HarnessError> {
         .zip(before.cpu_time())
         .map(|(a, b)| a.checked_sub(b).expect("CPU time must be monotonic"));
     eprintln!(
-        "TRANSFER-HOLD kind={kind} idle_seconds={} disk_write_bytes={writes} process_write_chars_delta={:?} cpu_ms={:?}",
+        "RELOCATION-HOLD kind={kind} idle_seconds={} disk_write_bytes={writes} process_write_chars_delta={:?} cpu_ms={:?}",
         window.as_secs(),
         after
             .write_chars
@@ -146,7 +183,7 @@ async fn idle(s: &Scenario, kind: &str) -> Result<(), HarnessError> {
     }
     watch.assert_unchanged();
     drop(watch);
-    assert_not_due(s).await?;
+    assert_not_due(s, chat).await?;
     let db = app(s)?;
     let before: u64 = db.query_row("PRAGMA data_version", [], |r| r.get(0))?;
     dispatch(s).await?;
@@ -155,46 +192,22 @@ async fn idle(s: &Scenario, kind: &str) -> Result<(), HarnessError> {
     assert_eq!(after, before, "unchanged gate committed App data");
     Ok(())
 }
-async fn held_schedule(kind: &str, runtime: bool) -> Result<(), HarnessError> {
+async fn held_schedule(kind: &str) -> Result<(), HarnessError> {
     let mut s = start().await?;
-    let (id, bytes, obstacle) = blocked(&mut s).await?;
-    // A readable directory fails manifest reads and lets the idle watcher walk it.
-    drop(obstacle);
-    let archive = pending(&s)?;
-    create(&s, kind).await?;
+    crate::memory_fixture::finish_first_run(&mut s).await?;
+    let target = chat(&s).await?;
+    create(&s, &target, kind).await?;
+    gate(&mut s, &target).await?;
     overdue(&mut s).await?;
     dispatch(&s).await?;
-    assert_not_due(&s).await?;
+    assert_not_due(&s, &target).await?;
     s.agent.terminate().await?;
     s.gw = s.agent.start_again().await?;
     dispatch(&s).await?;
-    assert_not_due(&s).await?;
-    if runtime {
-        let r =
-            s.gw.delete(&format!("/sessions/{archive}?permanent=true"))
-                .await?;
-        assert_eq!(r.status, 409, "{r:?}");
-        assert_pending(&s, &archive)?;
-        // Let all prior signals settle before lifting through the delete retry.
-        let watch =
-            super::super::idle_resources::writes::Watch::open_after_quiet(&s.sandbox.data).await?;
-        drop(watch);
-    } else {
-        idle(&s, kind).await?;
-        s.agent.terminate().await?;
-    }
-    std::fs::remove_dir(manifest(&s.sandbox.data, &id))?;
-    std::fs::write(manifest(&s.sandbox.data, &id), bytes)?;
-    if runtime {
-        let r =
-            s.gw.delete(&format!("/sessions/{archive}?permanent=true"))
-                .await?;
-        assert_eq!(r.status, 200, "{r:?}");
-    } else {
-        s.gw = s.agent.start_again().await?;
-    }
-    assert_finished(&s)?;
-    assert_once(&s).await?;
+    assert_not_due(&s, &target).await?;
+    idle(&s, &target, kind).await?;
+    lift(&mut s).await?;
+    assert_once(&s, &target).await?;
     let r = s.gw.get("/automations/held").await?;
     if kind == "once" {
         assert_eq!(r.data()["automation"]["state"], "paused", "{r:?}");
@@ -210,77 +223,57 @@ async fn held_schedule(kind: &str, runtime: bool) -> Result<(), HarnessError> {
     s.finish().await
 }
 #[tokio::test]
-async fn overdue_once_survives_transfer_restart_without_idle_writes() -> Result<(), HarnessError> {
+async fn due_once_schedule_waits_while_its_chat_is_relocating() -> Result<(), HarnessError> {
     butler_e2e::gate!();
-    held_schedule("once", false).await
+    held_schedule("once").await
 }
 #[tokio::test]
-async fn overdue_recurring_survives_transfer_restart_without_idle_writes()
--> Result<(), HarnessError> {
+async fn due_recurring_schedule_waits_while_its_chat_is_relocating() -> Result<(), HarnessError> {
     butler_e2e::gate!();
-    held_schedule("interval", false).await
+    held_schedule("interval").await
 }
 #[tokio::test]
-async fn runtime_transfer_lift_wakes_once_without_dispatch_request() -> Result<(), HarnessError> {
-    butler_e2e::gate!();
-    held_schedule("once", true).await
-}
-#[tokio::test]
-async fn runtime_transfer_lift_wakes_recurring_without_dispatch_request() -> Result<(), HarnessError>
-{
-    butler_e2e::gate!();
-    held_schedule("interval", true).await
-}
-#[tokio::test]
-async fn queued_run_waits_when_transfer_gate_appears() -> Result<(), HarnessError> {
+async fn queued_run_waits_when_relocation_gate_appears() -> Result<(), HarnessError> {
     butler_e2e::gate!();
     let mut s = start().await?;
-    s.patch_settings(
-        json!({"quiet_hours_start":"00:00", "quiet_hours_end":"23:00"}),
-        "quiet hours",
-    )
-    .await?;
-    create(&s, "once").await?;
-    overdue(&mut s).await?;
+    let target = chat(&s).await?;
+    create(&s, &target, "once").await?;
+    // A queue pause holds the run until the gate takes over.
+    s.agent.terminate().await?;
+    app(&s)?.execute(
+        "INSERT INTO session_queue_pauses(chat_id,turn_id,created_at) VALUES(?1,'held',?2)",
+        [&target, DUE],
+    )?;
+    make_overdue(&s)?;
+    s.gw = s.agent.start_again().await?;
     dispatch(&s).await?;
     let run = assert_queued(&s).await?;
-    let (id, bytes, obstacle) = blocked(&mut s).await?;
-    s.patch_settings(
-        json!({"quiet_hours_start":"22:00", "quiet_hours_end":"07:00"}),
-        "quiet hours",
-    )
-    .await?;
+    s.agent.terminate().await?;
+    insert_gate(&s, &target)?;
+    app(&s)?.execute("DELETE FROM session_queue_pauses", [])?;
+    s.gw = s.agent.start_again().await?;
     dispatch(&s).await?;
     assert_eq!(assert_queued(&s).await?, run);
     s.agent.terminate().await?;
     s.gw = s.agent.start_again().await?;
     dispatch(&s).await?;
     assert_eq!(assert_queued(&s).await?, run);
-    let archive = pending(&s)?;
-    restore(&s, &id, bytes, obstacle)?;
-    let r =
-        s.gw.delete(&format!("/sessions/{archive}?permanent=true"))
-            .await?;
-    assert_eq!(r.status, 200, "{r:?}");
-    assert_eq!(assert_once(&s).await?["id"], run);
+    lift(&mut s).await?;
+    assert_eq!(assert_once(&s, &target).await?["id"], run);
     s.finish().await
 }
 #[tokio::test]
-async fn manual_run_waits_behind_transfer_gate() -> Result<(), HarnessError> {
+async fn manual_run_waits_behind_relocation_gate() -> Result<(), HarnessError> {
     butler_e2e::gate!();
     let mut s = start().await?;
-    let (id, bytes, obstacle) = blocked(&mut s).await?;
-    create(&s, "once").await?;
+    let target = chat(&s).await?;
+    gate(&mut s, &target).await?;
+    create(&s, &target, "once").await?;
     let r = s.gw.post("/automations/held/run", json!({})).await?;
     assert_eq!(r.status, 202, "{r:?}");
     let run = assert_queued(&s).await?;
-    let archive = pending(&s)?;
-    restore(&s, &id, bytes, obstacle)?;
-    let r =
-        s.gw.delete(&format!("/sessions/{archive}?permanent=true"))
-            .await?;
-    assert_eq!(r.status, 200, "{r:?}");
-    assert_eq!(assert_once(&s).await?["id"], run);
+    lift(&mut s).await?;
+    assert_eq!(assert_once(&s, &target).await?["id"], run);
     let r = s.gw.get("/automations/held").await?;
     assert_eq!(r.data()["automation"]["state"], "paused", "{r:?}");
     assert!(r.data()["automation"]["next_run_at"].is_null(), "{r:?}");

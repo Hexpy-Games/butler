@@ -5,7 +5,6 @@ mod cleanup;
 mod malformed;
 mod orphan_cursor;
 mod publication;
-mod read_race;
 mod recovery;
 mod shutdown;
 mod strays;

@@ -104,6 +104,7 @@ fn cause(failure: &RuntimeFailure, korean: bool) -> &'static str {
             "ChatGPT 플랜 권한이 맞지 않아"
         }
         ("chatgpt_sign_in_required", true) => "ChatGPT 로그인이 필요해",
+        ("chatgpt_codex_sign_in_required", true) => "ChatGPT 기존 방법 로그인이 필요해",
         ("chatgpt_plan_not_enabled", true) => "ChatGPT 플랜 사용이 꺼져 있어",
         ("provider_unsupported_capability" | "provider_unsupported_input", true) => {
             "ChatGPT 플랜이 지원하지 않는 요청이라"
@@ -132,6 +133,7 @@ fn cause(failure: &RuntimeFailure, korean: bool) -> &'static str {
             "A ChatGPT plan permission mismatch"
         }
         ("chatgpt_sign_in_required", false) => "A required ChatGPT sign-in",
+        ("chatgpt_codex_sign_in_required", false) => "A required legacy ChatGPT sign-in",
         ("chatgpt_plan_not_enabled", false) => "ChatGPT plan use being off",
         ("provider_unsupported_capability" | "provider_unsupported_input", false) => {
             "An unsupported ChatGPT plan request"

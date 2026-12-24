@@ -10,7 +10,10 @@ impl ModelProvider {
         serialized: Bytes,
         carrier: serialize::Carrier,
     ) -> Result<request_admission::PreparedRequestAdmission<'a>, ModelRoundError> {
-        let codex_output = matches!(config.auth.mode(), ProviderAuthMode::ChatGptPlan)
+        let codex_output = config
+            .auth
+            .mode()
+            .is_chatgpt()
             .then_some(request.max_output_tokens)
             .flatten();
         request_admission::PreparedRequestAdmission::new(

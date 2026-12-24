@@ -2,7 +2,7 @@
 use super::oauth_callback::{self, Callback, CallbackPages, CallbackSpec, respond};
 use butler_models::models::{
     ModelConfiguration,
-    chatgpt::{self, SignInAttempt, SignInKind, SignInOutcome},
+    chatgpt::{self, SignInAttempt, SignInKind, SignInOutcome, codex},
 };
 use butler_platform::local_socket::{self, LocalListener};
 use std::{path::PathBuf, sync::Arc};
@@ -49,10 +49,20 @@ impl Attempt {
         redirect_port: Option<u16>,
         socket_path: Option<PathBuf>,
     ) -> Result<Self, String> {
-        let secrets = configuration
-            .chatgpt_prepare(kind)
-            .await
-            .map_err(flow_error)?;
+        let secrets = if kind == SignInKind::Codex {
+            if redirect_port.is_some()
+                || socket_path.is_some()
+                || butler_models::models::sealed::is_enabled()
+            {
+                return Err("codex_sign_in_unavailable".into());
+            }
+            configuration.codex_prepare().map_err(flow_error)?
+        } else {
+            configuration
+                .chatgpt_prepare(kind)
+                .await
+                .map_err(flow_error)?
+        };
         let callback_socket = socket_path.is_some();
         let (listener, redirect_uri, callback_port) = if let Some(path) = socket_path {
             let port = redirect_port.ok_or("invalid_request")?;
@@ -65,13 +75,20 @@ impl Attempt {
                 format!("http://127.0.0.1:{port}{}", SPEC.path),
                 None,
             )
+        } else if kind == SignInKind::Codex {
+            let (listener, uri) = bind_codex(configuration).await?;
+            (Listener::Tcp(listener), uri, None)
         } else {
             let (listener, uri, port) = bind_tcp(configuration, redirect_port).await?;
             (Listener::Tcp(listener), uri, port)
         };
-        let auth_url = chatgpt::authorize::url(&secrets, &redirect_uri)
-            .map_err(str::to_owned)?
-            .to_string();
+        let auth_url = if kind == SignInKind::Codex {
+            codex::authorize_url(&secrets, &redirect_uri)
+        } else {
+            chatgpt::authorize::url(&secrets, &redirect_uri)
+        }
+        .map_err(str::to_owned)?
+        .to_string();
         Ok(Self {
             listener,
             secrets,
@@ -97,13 +114,20 @@ impl Attempt {
             respond(&mut stream, 409, SPEC.pages.cancelled).await;
             return Err("oauth_cancelled".into());
         }
-        let outcome = configuration.chatgpt_save(registration).await;
+        let codex = self.secrets.kind == SignInKind::Codex;
+        let outcome = if codex {
+            configuration.codex_save(registration).await
+        } else {
+            configuration.chatgpt_save(registration).await
+        };
         match outcome {
             Ok(outcome) => {
-                let configuration = configuration.clone();
-                tokio::spawn(async move {
-                    let _ = configuration.chatgpt_models().await;
-                });
+                if !codex {
+                    let configuration = configuration.clone();
+                    tokio::spawn(async move {
+                        let _ = configuration.chatgpt_models().await;
+                    });
+                }
                 respond(&mut stream, 200, SPEC.pages.success).await;
                 Ok(outcome)
             }
@@ -118,10 +142,16 @@ impl Attempt {
         configuration: &ModelConfiguration,
     ) -> Result<(serde_json::Value, CallbackStream), String> {
         let (code, params, mut stream) = self.wait_for_code().await?;
-        match configuration
-            .chatgpt_exchange(&self.secrets, &params, &code, &self.redirect_uri)
-            .await
-        {
+        let exchanged = if self.secrets.kind == SignInKind::Codex {
+            configuration
+                .codex_exchange(&self.secrets, &code, &self.redirect_uri)
+                .await
+        } else {
+            configuration
+                .chatgpt_exchange(&self.secrets, &params, &code, &self.redirect_uri)
+                .await
+        };
+        match exchanged {
             Ok(registration) => Ok((registration, stream)),
             Err(code) => {
                 respond(&mut stream, 500, SPEC.pages.failed).await;
@@ -186,12 +216,7 @@ async fn bind_tcp(
     } else {
         oauth_callback::bind_with_environment(SPEC, port, host).await
     };
-    let (listener, bound_uri) = bound.map_err(|error| match error {
-        oauth_callback::CallbackBindError::PortInvalid => "oauth_callback_port_invalid".to_owned(),
-        oauth_callback::CallbackBindError::PortUnavailable => {
-            "oauth_callback_port_unavailable".to_owned()
-        }
-    })?;
+    let (listener, bound_uri) = bound.map_err(|error| bind_error(&error))?;
     let callback_port = match redirect_port {
         Some(_) => Some(
             listener
@@ -204,6 +229,24 @@ async fn bind_tcp(
     let redirect_uri =
         redirect_port.map_or(bound_uri, |p| format!("http://127.0.0.1:{p}{}", SPEC.path));
     Ok((listener, redirect_uri, callback_port))
+}
+
+/// The Codex client registered its redirect with the `localhost` host name.
+async fn bind_codex(configuration: &ModelConfiguration) -> Result<(TcpListener, String), String> {
+    let (_, host) = configuration.chatgpt_callback_environment();
+    let port = Some(configuration.codex_callback_port());
+    let (listener, uri) = oauth_callback::bind_with_environment(SPEC, port, host)
+        .await
+        .map_err(|error| bind_error(&error))?;
+    Ok((listener, uri.replacen("//127.0.0.1:", "//localhost:", 1)))
+}
+
+fn bind_error(error: &oauth_callback::CallbackBindError) -> String {
+    match error {
+        oauth_callback::CallbackBindError::PortInvalid => "oauth_callback_port_invalid",
+        oauth_callback::CallbackBindError::PortUnavailable => "oauth_callback_port_unavailable",
+    }
+    .to_owned()
 }
 
 fn flow_error(code: &str) -> String {

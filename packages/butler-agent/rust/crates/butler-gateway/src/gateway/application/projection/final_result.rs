@@ -1,6 +1,7 @@
 //! Claim-fenced App projection of transport final results.
 
 mod ended;
+pub(super) use ended::check_owner;
 
 use rusqlite::{Connection, OptionalExtension, params};
 use serde_json::{Map, Value, json};
@@ -316,6 +317,15 @@ fn attach_files(
     message: &str,
     files: Vec<MaterializedResponderFile>,
 ) -> Result<(), AppStorageError> {
+    // A card is keyed by the chat its message was recorded under, as the read
+    // side does; a clear shows that row in an archive without moving it.
+    let recorded: String = db
+        .query_row(
+            "SELECT chat_id FROM messages WHERE id=?1",
+            [message],
+            |row| row.get(0),
+        )
+        .map_err(AppStorageError::sqlite)?;
     for (position, file) in files.into_iter().take(12).enumerate() {
         db.execute("INSERT INTO message_files(id,owner_session_id,message_id,kind,mime_type,safe_name,size_bytes,sha256,storage_name,created_at,source_label,deliverable,title,origin_path) VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14)",params![file.id,chat,message,file.kind,file.mime_type,file.safe_name,file.size_bytes,file.sha256,file.storage_name,file.created_at,file.source_label,file.deliverable,file.title,file.origin_path]).map_err(AppStorageError::sqlite)?;
         db.execute(
@@ -327,7 +337,13 @@ fn attach_files(
             let key = file
                 .source_label
                 .unwrap_or_else(|| format!("file:{}", file.id));
-            super::super::library::deliverable(db, chat, &key, &file.id, file.title.as_deref())?;
+            super::super::library::deliverable(
+                db,
+                &recorded,
+                &key,
+                &file.id,
+                file.title.as_deref(),
+            )?;
         }
     }
     Ok(())

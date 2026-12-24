@@ -1,4 +1,4 @@
-import { signOutChatGpt } from "../chatgpt/chatGptActions";
+import { signOutChatGpt, signOutChatGptCodex } from "../chatgpt/chatGptActions";
 import { useAppLocale } from "@/app/copy.ts";
 import { ButtonContainer } from "@/butler-ds";
 import { appCopy } from "@/app/copy.ts";
@@ -53,6 +53,7 @@ export function HostedModelForm({
           credentialLabel={form.credentialLabel}
           authMethods={form.authMethods}
           chatgpt={{ signIn: form.signIn, account: form.chatgpt.account, editing: Boolean(editingModel), onSignOut: () => void signOutChatGpt().then(account => { form.signIn.leave(); form.chatgpt.setAccount(account); }) }}
+          chatgptCodex={{ signIn: form.codexSignIn, account: form.codexAccount.account, editing: Boolean(editingModel), onSignOut: () => void signOutChatGptCodex().then(account => { form.codexSignIn.leave(); form.codexAccount.setAccount(account); }) }}
           apiBaseUrl={form.apiBaseUrl}
           showApiBaseUrl={form.showApiBaseUrl}
           onAuthMethodChange={form.setAuthMethod}
@@ -64,7 +65,8 @@ export function HostedModelForm({
         />
         <ButtonContainer size="default" justify="end">
         <HostedModelSaveButton
-          disabledHint={form.authMethod === "chatgpt_oauth" && !form.oauthReady ? appCopy.chatgptSignIn.addHint : undefined}
+          disabledHint={form.authMethod === "chatgpt_oauth" && !form.oauthReady ? appCopy.chatgptSignIn.addHint
+            : form.authMethod === "chatgpt_codex" && !form.codexReady ? appCopy.chatgptCodex.addHint : undefined}
           busy={form.busy}
           disabled={!form.canSave}
           label={editingModel ? copy.saveEdit : copy.saveAdd}

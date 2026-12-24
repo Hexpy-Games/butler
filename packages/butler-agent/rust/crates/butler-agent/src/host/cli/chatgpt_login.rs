@@ -8,7 +8,7 @@ use tokio_util::sync::CancellationToken;
 pub(crate) async fn run(
     installation: ResolvedInstallation,
     requested: PathBuf,
-    new_account: bool,
+    kind: SignInKind,
 ) -> Result<(), HostError> {
     let data = tokio::task::spawn_blocking(move || installation.validate_data_root(&requested))
         .await
@@ -16,11 +16,6 @@ pub(crate) async fn run(
     super::http_logs::prepare(&data);
     let owner = open_auth_models(data).await?;
     let configuration = owner.configuration.clone();
-    let kind = if new_account {
-        SignInKind::NewAccount
-    } else {
-        SignInKind::Default
-    };
     let attempt = Attempt::start(&configuration, kind, None, None)
         .await
         .map_err(HostError::from)?;
@@ -38,11 +33,18 @@ pub(crate) async fn run(
     let outcome = attempt.run(configuration, stop, || true).await;
     signal.abort();
     let outcome = outcome.map_err(HostError::from)?;
-    println!(
-        "Signed in: {} (plan {}).",
-        outcome.label,
-        if outcome.plan_enabled { "on" } else { "off" }
-    );
+    if kind == SignInKind::Codex {
+        println!(
+            "Signed in with the legacy method: {}. Choose it for a model in Settings.",
+            outcome.label
+        );
+    } else {
+        println!(
+            "Signed in: {} (plan {}).",
+            outcome.label,
+            if outcome.plan_enabled { "on" } else { "off" }
+        );
+    }
     Ok(())
 }
 

@@ -253,7 +253,7 @@ export interface ModelSummary {
   /** Local server kind; only models on a local server have it. */
   platform?: "llama_cpp" | "ollama" | "lm_studio" | "custom";
   /** How the model's provider is signed in. */
-  auth_type?: "api_key" | "chatgpt_oauth";
+  auth_type?: "api_key" | "chatgpt_oauth" | "chatgpt_codex";
   provider_id: string;
   provider_label: string;
   model_id: string;

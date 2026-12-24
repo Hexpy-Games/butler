@@ -17,8 +17,7 @@ def check_compiled_ordinary_install_and_perf_are_complete(inventory_dir):
     selections = json.loads((directory / 'selection.json').read_text())
     ordinary = [(binary, name) for shard in selections for binary, name in shard]
     expected = {case for case in tests
-                if not any(part.startswith(('ins_', 'perf_')) for part in case[1].split('::'))
-                and not case[1].endswith('idle_disk_writes_and_cpu_stay_bounded')}
+                if not any(part.startswith(('ins_', 'perf_')) for part in case[1].split('::'))}
     assert len(ordinary) == len(set(ordinary))
     assert set(ordinary) == expected
     installs = {case for case in tests if any(part.startswith('ins_') for part in case[1].split('::'))}
@@ -36,8 +35,7 @@ def check_compiled_ordinary_install_and_perf_are_complete(inventory_dir):
     assert len(selected) == len(set(selected))
     assert set(selected) == perf
     runnable = {case for case, test in tests.items() if not test['ignored']}
-    disk = {case for case in tests if case[1].endswith('idle_disk_writes_and_cpu_stay_bounded')}
-    assert (set(ordinary) | installs | perf | disk) & runnable == runnable
+    assert (set(ordinary) | installs | perf) & runnable == runnable
     print(f'Compiled inventory: {len(tests)} tests, {len(tests) - len(runnable)} existing ignored; '
           f'ordinary {list(map(len, selections))}, install {list(map(len, groups))}, '
           f'perf {list(map(len, perf_selections))}.')

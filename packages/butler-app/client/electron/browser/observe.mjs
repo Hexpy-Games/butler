@@ -116,7 +116,7 @@ async function observeOnce(tab, args) {
     recovery: `No frame has id ${args.frame}. Omit frame to observe every frame, or use an id listed in frames.` };
   if (!selected.length) return { status: "refused", reason: "frame_unavailable" };
   const text = [], nodes = [], fields = [], regions = [], hidden = { invisible: 0, low_contrast: 0, tiny: 0 };
-  const bindings = new Map(), paymentFrames = new Set(), classes = new Map();
+  const bindings = new Map(), paymentFrames = new Set(), classes = new Map(), parsing = new Set();
   let scriptMs = 0, gridSampleMs = 0, below = 0, interactive = 0, payment = false, visual = false;
   const addons = [];
   for (const { index, frame } of selected) {
@@ -132,6 +132,8 @@ async function observeOnce(tab, args) {
     }
     for (const node of result.nodes) { bindings.set(node.ref, frame); const { targetId: _targetId, coveredTargetId: _covered, ...publicNode } = node; nodes.push(publicNode); }
     if (result.payment) paymentFrames.add(frame);
+    // The rest of a frame still being parsed is missing here; the frame says so.
+    if (result.loading) parsing.add(frame);
     const inputs = editableFields(result.nodes);
     fields.push(...inputs.map((node, position) => ({ ref: node.ref, frame: `f${index}`, position: position + 1,
       role: node.role, name: node.name, value: node.value, actionable: node.actionable, covered_by: node.coveredBy })));
@@ -160,7 +162,7 @@ async function observeOnce(tab, args) {
   if (Buffer.byteLength(observedText) > OBSERVATION_BYTES) return observationBudget(interactive, below);
   tab.observation.captureRegions = contentRegions(regions, tab.observation.imageGeometry);
   // Progress notes lead the result so they are read before the page data.
-  return { ...(progress ? { progress } : {}), status: "ok", tab: tab.id, obs, epoch, url: tab.url, frames: selected.map(({ frame, index })=>({ id:`f${index}`, url:frame.url, ...(classes.get(frame) ? { class: classes.get(frame) } : {}) })), text: observedText, nodes, fields, layout_regions: regions, capture_regions: tab.observation.captureRegions, image_geometry: tab.observation.imageGeometry, hidden, totals: { interactive, below_fold: below }, cursor: null, scriptMs, gridSampleMs, payment, addons, ...image };
+  return { ...(progress ? { progress } : {}), status: "ok", tab: tab.id, obs, epoch, url: tab.url, frames: selected.map(({ frame, index })=>({ id:`f${index}`, url:frame.url, ...(classes.get(frame) ? { class: classes.get(frame) } : {}), ...(parsing.has(frame) ? { loading: true } : {}) })), text: observedText, nodes, fields, layout_regions: regions, capture_regions: tab.observation.captureRegions, image_geometry: tab.observation.imageGeometry, hidden, totals: { interactive, below_fold: below }, cursor: null, scriptMs, gridSampleMs, payment, addons, ...image };
 }
 export async function resolveStep(tab, obs, step, scroll = false) {
   if (!tab.observation || tab.observation.obs !== obs || tab.observation.epoch !== tab.epoch) return { reason: "stale_ref" };

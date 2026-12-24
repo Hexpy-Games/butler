@@ -1,6 +1,6 @@
 //! One authentication retry and one capability resend per logical round.
 use super::{memo, recovery};
-use crate::models::{ProviderAuth, ProviderRequestConfig};
+use crate::models::ProviderRequestConfig;
 use butler_turn::btcc::ProviderRequestError;
 use serde_json::Value;
 #[derive(Default)]
@@ -16,7 +16,7 @@ impl Retry {
         body: Option<&Value>,
         body_revision: Option<&str>,
     ) -> bool {
-        let ProviderAuth::ChatGptPlan { authorization, .. } = &config.auth else {
+        let Some((authorization, _)) = config.auth.chatgpt() else {
             return false;
         };
         if error.status_code == Some(401) && self.rejected.is_none() {

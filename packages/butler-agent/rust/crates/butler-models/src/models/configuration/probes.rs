@@ -18,6 +18,7 @@ pub(super) fn read(config: &Value) -> Vec<ImageProbeEvidence> {
                 match record.auth_type {
                     ProviderAuthMethod::ApiKey => "api_key",
                     ProviderAuthMethod::ChatGptOauth => "chatgpt_oauth",
+                    ProviderAuthMethod::ChatGptCodex => "chatgpt_codex",
                 }
                 .into(),
                 match record.auth_type {
@@ -25,6 +26,7 @@ pub(super) fn read(config: &Value) -> Vec<ImageProbeEvidence> {
                     ProviderAuthMethod::ChatGptOauth => {
                         record.auth_profile.as_deref().unwrap_or("chatgpt")
                     }
+                    ProviderAuthMethod::ChatGptCodex => "",
                 }
                 .into(),
                 record.api_base_url.clone(),

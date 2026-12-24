@@ -156,3 +156,103 @@ async fn persisted(path: &Path, reset: Option<i64>) -> Result<Vec<u8>, HarnessEr
         tokio::time::sleep(Duration::from_millis(20)).await;
     }
 }
+
+/// A Codex reply: 429 while limited, else one finished message.
+async fn codex_reply(State(limit): State<Arc<Mutex<Option<i64>>>>) -> axum::response::Response {
+    if let Some(reset) = *limit.lock().unwrap() {
+        return (
+            StatusCode::TOO_MANY_REQUESTS,
+            Json(json!({"error":{"type":"usage_limit_reached","resets_at":reset}})),
+        )
+            .into_response();
+    }
+    let completed = json!({"type":"response.completed","response":{"id":"codex-round",
+        "status":"completed","model":"gpt-6-astra","output":[{"type":"message","role":"assistant",
+        "content":[{"type":"output_text","text":"ready"}]}]}});
+    (
+        [("content-type", "text/event-stream")],
+        format!("data: {completed}\n\n"),
+    )
+        .into_response()
+}
+
+#[tokio::test]
+async fn cdx_usage_limit_leaves_the_official_reading() -> Result<(), HarnessError> {
+    butler_e2e::gate!();
+    let authority = FakeChatGptAuthority::start().await?;
+    let official = tokio::net::TcpListener::bind(("127.0.0.1", 0)).await?;
+    let official_base = format!("http://{}/v1", official.local_addr()?);
+    let codex = tokio::net::TcpListener::bind(("127.0.0.1", 0)).await?;
+    let codex_base = format!("http://{}", codex.local_addr()?);
+    let now = chrono::Utc::now().timestamp();
+    let reset = (now + 3_600) * 1_000;
+    let router = Router::new()
+        .route("/v1/responses", post(limited))
+        .with_state(Arc::new(Mutex::new(Some(reset))));
+    let official = tokio::spawn(async move {
+        let _ = axum::serve(official, router).await;
+    });
+    let codex_limit = Arc::new(Mutex::new(Some(now + 7_200)));
+    let router = Router::new()
+        .route("/responses", post(codex_reply))
+        .with_state(codex_limit.clone());
+    let codex = tokio::spawn(async move {
+        let _ = axum::serve(codex, router).await;
+    });
+    let setup = Setup::new("CDX-usage-limit")?
+        .without_credential()
+        .env("BUTLER_CHATGPT_AUTH_ISSUER", &authority.issuer)
+        .env("BUTLER_CHATGPT_CODEX_OAUTH_PORT", "0")
+        .env("BUTLER_CHATGPT_API_BASE_URL", official_base)
+        .env("BUTLER_CHATGPT_CODEX_API_BASE_URL", codex_base);
+    fixtures::stub_chatgpt_auth(&setup.sandbox.data, &authority)?;
+    let s = setup.start().await?;
+    let flow = start(&s, json!({"kind":"codex"})).await?;
+    authority.browser(&flow).await?;
+    assert_eq!(settle(&s, &flow).await?["status"], "completed");
+    super::register_plan_model(&s).await?;
+    let registered =
+        s.gw.post(
+            "/model-catalog/registered-models",
+            json!({"provider_id":"openai","model_id":"gpt-6-astra","auth_type":"chatgpt_codex"}),
+        )
+        .await?;
+    assert!(registered.status < 300, "{}", registered.text);
+    s.gw.patch(
+        "/sessions/general",
+        json!({"title":"Usage limit verification"}),
+    )
+    .await?;
+    fail_turn(&s).await?;
+    persisted(
+        &s.sandbox.data.join("metrics/provider-quota.json"),
+        Some(reset),
+    )
+    .await?;
+    let before = reading(&s).await?;
+    assert_eq!(before["planUsage"]["state"], "limit_reached");
+    let chosen =
+        s.gw.patch(
+            "/sessions/general/controls",
+            json!({"model":"openai/gpt-6-astra"}),
+        )
+        .await?;
+    assert_eq!(chosen.status, 200, "{}", chosen.text);
+    let (_, turn) = s.turn("general", "over the codex limit").await?;
+    assert_eq!(turn_state(&turn), "failed");
+    assert!(turn.to_string().contains("provider_rate_limited"), "{turn}");
+    assert_eq!(reading(&s).await?, before);
+    *codex_limit.lock().unwrap() = None;
+    let (_, turn) = s.turn("general", "under the codex limit").await?;
+    assert_eq!(turn_state(&turn), "delivered", "{turn}");
+    assert_eq!(reading(&s).await?, before);
+    s.finish().await?;
+    official.abort();
+    codex.abort();
+    Ok(())
+}
+/// The plan reading of `/provider-quota`: the limit and its windows.
+async fn reading(s: &Scenario) -> Result<Value, HarnessError> {
+    let view = s.gw.get("/provider-quota?provider_id=openai").await?;
+    Ok(json!({"planUsage":view.data()["planUsage"], "windows":view.data()["windows"]}))
+}

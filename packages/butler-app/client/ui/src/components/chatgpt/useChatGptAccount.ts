@@ -5,9 +5,9 @@ import { useCallback, useEffect, useState } from "react";
 import { api, subscribeLiveEvents } from "@/app/api";
 import { chatGptAccount, type ChatGptAccountView } from "@/app/setupSignIn";
 /** Account reads follow mount, focus and the agent's account-change signal. */
-export function useChatGptAccount({ standalone = false }: { standalone?: boolean } = {}) {
+export function useChatGptAccount({ standalone = false, read: readAccount = chatGptAccount }: { standalone?: boolean; read?: typeof chatGptAccount } = {}) {
   const [account, setAccount] = useState<ChatGptAccountView | null>(null);
-  const refresh = useCallback(async () => { const next = await chatGptAccount(); setAccount(next); return next; }, []);
+  const refresh = useCallback(async () => { const next = await readAccount(); setAccount(next); return next; }, [readAccount]);
   useEffect(() => {
     const read = () => { void refresh().catch(() => {}); };
     read(); window.addEventListener("focus", read);

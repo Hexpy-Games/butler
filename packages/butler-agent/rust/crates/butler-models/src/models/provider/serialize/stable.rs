@@ -120,17 +120,7 @@ pub(in crate::models::provider) fn identity(
         .unwrap_or_else(|| Value::Array(Vec::new()));
     let capability = butler_core::json::stringify(&tools)
         .map_err(|_| invariant("stable_provider_prefix_serializer_order_invalid"))?;
-    let (provider_id, auth_mode, serializer) = match config.auth.mode() {
-        ProviderAuthMode::ApiKey => ("openai", "api_key", "butler.openai-responses-final-json.v1"),
-        ProviderAuthMode::ChatGptPlan => (
-            "openai-chatgpt",
-            "chatgpt_plan",
-            "butler.openai-chatgpt-plan-final-json.v1",
-        ),
-        ProviderAuthMode::None => {
-            return Err(invariant("stable_provider_prefix_contract_invalid"));
-        }
-    };
+    let (provider_id, auth_mode, serializer) = route_contract(config.auth.mode())?;
     let mut identity = Map::new();
     identity.insert(
         "schemaVersion".into(),
@@ -180,6 +170,28 @@ pub(in crate::models::provider) fn identity(
         }
     }
     Ok(Some(identity))
+}
+
+/// The provider id, auth mode and serializer contract of an OpenAI route.
+fn route_contract(
+    mode: ProviderAuthMode,
+) -> Result<(&'static str, &'static str, &'static str), ModelRoundError> {
+    Ok(match mode {
+        ProviderAuthMode::ApiKey => ("openai", "api_key", "butler.openai-responses-final-json.v1"),
+        ProviderAuthMode::ChatGptPlan => (
+            "openai-chatgpt",
+            "chatgpt_plan",
+            "butler.openai-chatgpt-plan-final-json.v1",
+        ),
+        ProviderAuthMode::ChatGptCodex => (
+            "openai-codex",
+            "codex_subscription",
+            "butler.openai-codex-final-json.v1",
+        ),
+        ProviderAuthMode::None => {
+            return Err(invariant("stable_provider_prefix_contract_invalid"));
+        }
+    })
 }
 
 fn request_route<'a>(request: &ModelRoundRequest<'a>) -> Result<&'a Value, ModelRoundError> {

@@ -15,7 +15,8 @@ export function AddressRow({ tab, enabled }: { tab?: BrowserTab; enabled: boolea
   const locked = tab?.holder === "agent" && Boolean(tab.busy || tab.inUse);
   const [editing, setEditing] = useState(false);
   const focusAddress = () => setEditing(true);
-  useEffect(() => setEditing(Boolean(tab && !tab.url)), [tab?.id, tab?.url]);
+  // Another tab, or Butler taking this one over, ends an edit; the same tab's page changing its address does not.
+  useEffect(() => setEditing(Boolean(tab && !tab.url)), [tab?.id, locked]);
   useEffect(() => window.butlerBrowser?.onAddress(focusAddress), []);
   useEffect(() => { window.addEventListener("browser-focus-address", focusAddress); return () => window.removeEventListener("browser-focus-address", focusAddress); }, []);
   const call = (op: string, value?: unknown) => void browserCall(op, { id: tab?.id, value });

@@ -109,29 +109,19 @@ impl AppApplication {
             .execute(move |db| project_session_ids(db, &query_id))
             .await
             .map_err(app_error)?;
-        // Validate every target before closing any authority or replaying deletion.
-        for session_id in &sessions {
-            self.ensure_output_transfer_complete(session_id).await?;
-        }
         if action == ProjectLifecycle::PermanentDelete {
             cleanup::replay(self).await;
         }
         for session_id in sessions.clone() {
             self.stop_session_work(&session_id, action != ProjectLifecycle::PermanentDelete)
                 .await;
-            let runtime_session_id = self.runtime_hint(&session_id).await?;
-            self.dependencies
-                .authority_handoff
-                .close_self_session(
-                    runtime_session_id,
-                    if action == ProjectLifecycle::PermanentDelete {
-                        "session_permanently_deleted"
-                    } else {
-                        "session_archived"
-                    }
-                    .to_owned(),
-                )
-                .await?;
+            if action == ProjectLifecycle::PermanentDelete {
+                let runtime_session_id = self.runtime_hint(&session_id).await?;
+                self.dependencies
+                    .authority_handoff
+                    .close_self_session(runtime_session_id, "session_permanently_deleted".into())
+                    .await?;
+            }
         }
         let clock = self.dependencies.identity_clock.clone();
         let subscribers = self.subscribers.clone();
@@ -155,6 +145,9 @@ impl AppApplication {
                 .await
                 .map_err(|error| error.after_commit_with_sessions(deleted_sessions))?;
         } else {
+            for session_id in &sessions {
+                cleanup::complete_logged(self, session_id.clone()).await;
+            }
             // Archived sessions close their owners too.
             result.deleted_sessions = sessions;
         }
@@ -249,6 +242,7 @@ fn lifecycle_project(
     .map_err(AppStorageError::sqlite)?;
     let project = read_project(&tx, project_id)?;
     let updated_event = append_project_event(&tx, "project.updated", &project, clock)?;
+    record_archives(&tx, project_id)?;
     tx.execute(
         "UPDATE chats SET archived=1,updated_at=?1 WHERE project_id=?2",
         params![clock.now_iso(), project_id],
@@ -276,6 +270,14 @@ fn lifecycle_project(
         },
         Vec::new(),
     ))
+}
+
+fn record_archives(db: &Connection, project_id: &str) -> Result<(), AppStorageError> {
+    for session in project_session_ids(db, project_id)? {
+        let hint = identity::runtime_hint(db, &session)?;
+        cleanup::record_archive(db, &session, &hint)?;
+    }
+    Ok(())
 }
 
 fn delete_project_chats(

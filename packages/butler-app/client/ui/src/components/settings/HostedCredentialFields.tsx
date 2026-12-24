@@ -4,6 +4,7 @@ import { appCopy } from "@/app/copy.ts";
 import type { ModelCatalogView, ProviderAuthMethod } from "@/app/types.ts";
 import type { ComponentProps } from "react";
 import { ChatGptSignInCard } from "../chatgpt/ChatGptSignInCard";
+import { ChatGptCodexSignInCard } from "../chatgpt/ChatGptCodexSignInCard";
 import { SettingsSelect } from "./SettingsFormComponents";
 import {
   NEW_CREDENTIAL_ID,
@@ -19,6 +20,7 @@ interface HostedCredentialFieldsProps {
   apiKey: string;
   credentialLabel: string;
   chatgpt?: ComponentProps<typeof ChatGptSignInCard>;
+  chatgptCodex?: ComponentProps<typeof ChatGptCodexSignInCard>;
   showApiBaseUrl?: boolean;
   onApiBaseUrlChange: (value: string) => void;
   onAuthMethodChange: (value: ProviderAuthMethod) => void;
@@ -37,6 +39,7 @@ export function HostedCredentialFields({
   apiKey,
   credentialLabel,
   chatgpt,
+  chatgptCodex,
   showApiBaseUrl = false,
   onApiBaseUrlChange,
   onAuthMethodChange,
@@ -63,7 +66,8 @@ export function HostedCredentialFields({
           onChange={(value) => onAuthMethodChange(value as ProviderAuthMethod)}
           options={authMethods.map((method) => ({
             value: method,
-            label: method === "chatgpt_oauth" ? copy.chatgptOauth : copy.apiKeyAuth,
+            label: method === "chatgpt_codex" ? appCopy.chatgptCodex.signIn
+              : method === "chatgpt_oauth" ? copy.chatgptOauth : copy.apiKeyAuth,
           }))}
         />
       ) : null}
@@ -114,6 +118,9 @@ export function HostedCredentialFields({
       ) : null}
       {authMethod === "chatgpt_oauth" && chatgpt ? (
         <ChatGptSignInCard {...chatgpt} />
+      ) : null}
+      {authMethod === "chatgpt_codex" && chatgptCodex ? (
+        <ChatGptCodexSignInCard {...chatgptCodex} />
       ) : null}
     </>
   );

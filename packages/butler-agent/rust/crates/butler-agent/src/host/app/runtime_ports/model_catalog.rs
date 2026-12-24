@@ -293,6 +293,7 @@ impl AppModelCatalog {
                 }
             }
         }
+        self.configuration.codex_catalog(&mut value).await;
         self.configuration
             .apply_environment_availability(&mut value)
             .await;

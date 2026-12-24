@@ -79,8 +79,11 @@ export function wireUserDialogs(browser, tab) {
     if (auth.isProxy || tab.dialog || (tab.agent || tab.driven) && tab.holder !== "user") {
       callback(); browserEvent(browser, tab, "dialog_cancelled", { dialog_type: "auth", reason: "user_required" }); return;
     }
+    // The page can already hold the keyboard while it waits for this answer; the question is typed into the App.
+    if (browser.shown(tab) && contents.isFocused()) browser.getWindow().webContents.focus();
     beginDialog(browser, tab, { type: "auth", message: auth.realm, origin: details.url }, answer => {
-      if (answer.accept) callback(answer.username ?? "", answer.password ?? ""); else callback();
+      // Typing the answer ended the page's wait for the keyboard; the page being signed in to gets it.
+      if (answer.accept) { tab.takesFocus = true; callback(answer.username ?? "", answer.password ?? ""); } else callback();
     });
   });
   contents.on("did-start-navigation", (_event, url, inPlace, mainFrame) => {
@@ -104,6 +107,8 @@ export function answerUserDialog(browser, input) {
   const close = tab.dialog.beforeUnloadClose || tab.dialog.closeOnLeave;
   if (!input.accept || type !== "beforeunload") return resolveDialog(browser, tab, input);
   if (pageBeforeUnload) {
+    // The answer's own key press ended the wait for the keyboard; the page the user leaves for gets it.
+    if (!close) tab.takesFocus = true;
     const settled = resolveDialog(browser, tab, input);
     // Leaving a close question always closes the tab.
     if (close) browser.close(tab.id);
@@ -119,6 +124,7 @@ export function prepareUserNavigation(browser, tab, op, value) {
   const epoch = tab.epoch;
   void unloadPreflight(tab.view.webContents).then(accept => {
     if (accept && browser.tabs.get(tab.id) === tab && tab.epoch === epoch) browser.commandTab(op, tab.id, value, true);
+    else tab.takesFocus = false;
   });
 }
 export { publicDialog };

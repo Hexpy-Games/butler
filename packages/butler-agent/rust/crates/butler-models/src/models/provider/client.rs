@@ -11,7 +11,7 @@ use butler_turn::btcc::{ModelRoundError, ModelRoundPort, ModelRoundRequest, Mode
 
 use super::super::{ModelCatalog, TokenEstimateInput, diagnostics, request_admission, transport};
 use super::contracts::{
-    ProviderAuth, ProviderAuthMode, ProviderClock, ProviderConfigRequest, ProviderObservation,
+    ProviderAuth, ProviderClock, ProviderConfigRequest, ProviderObservation,
     ProviderObservationSink, ProviderRequestConfigPort, ProviderVisualCapabilityPort,
 };
 use super::local_stream::{self, LocalStreaming, StreamWatch};
@@ -80,6 +80,17 @@ impl ModelProvider {
     pub fn with_quota_sink(mut self, sink: Arc<dyn crate::models::ProviderQuotaSink>) -> Self {
         self.quota = Some(sink);
         self
+    }
+
+    /// Plan limits and quota readings belong to the official sign-in's account.
+    pub(super) fn quota_for(
+        &self,
+        config: &super::ProviderRequestConfig,
+    ) -> Option<&dyn crate::models::ProviderQuotaSink> {
+        match config.auth {
+            ProviderAuth::ChatGptCodex { .. } => None,
+            _ => self.quota.as_deref(),
+        }
     }
 
     pub fn with_visual_capability(

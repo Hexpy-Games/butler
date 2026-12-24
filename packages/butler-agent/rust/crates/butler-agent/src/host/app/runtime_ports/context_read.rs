@@ -255,6 +255,7 @@ fn configured_auth_mode(
         _ if provider == "local" => ProviderAuthMode::None,
         Some(ProviderAuthMethod::ApiKey) => ProviderAuthMode::ApiKey,
         Some(ProviderAuthMethod::ChatGptOauth) => ProviderAuthMode::ChatGptPlan,
+        Some(ProviderAuthMethod::ChatGptCodex) => ProviderAuthMode::ChatGptCodex,
         None => ProviderAuthMode::None,
     };
     catalog.usage_auth_mode(&provider, auth)

@@ -425,6 +425,32 @@ fn close_chat(
     Ok(closed)
 }
 
+/// Fails every open turn of `chat` and its queue row, for a clear that cannot wait longer.
+pub(super) fn fail_open_turns(
+    db: &Connection,
+    subscribers: &EventSubscribers,
+    clock: &dyn AppIdentityClock,
+    chat: &str,
+) -> Result<Vec<String>, AppStorageError> {
+    let turns = db
+        .prepare(&format!(
+            "SELECT id FROM turns WHERE chat_id=?1 AND state NOT IN {TERMINAL}"
+        ))
+        .map_err(sql)?
+        .query_map([chat], |row| row.get::<_, String>(0))
+        .map_err(sql)?
+        .collect::<Result<Vec<_>, _>>()
+        .map_err(sql)?;
+    let now = clock.now_iso();
+    for turn in &turns {
+        fail_turn(db, subscribers, clock, chat, turn, &now)?;
+        if let Some(queue) = queue_claim(db, chat, turn)? {
+            queue::fail_queue_row(db, subscribers, chat, &queue.id, Some(turn), &now)?;
+        }
+    }
+    Ok(turns)
+}
+
 fn open_turn(db: &Connection, turn: &str) -> Result<bool, AppStorageError> {
     db.query_row(
         &format!("SELECT EXISTS(SELECT 1 FROM turns WHERE id=?1 AND state NOT IN {TERMINAL})"),

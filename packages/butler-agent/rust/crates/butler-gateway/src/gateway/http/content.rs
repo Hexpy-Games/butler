@@ -6,6 +6,7 @@ pub(super) mod preview;
 mod referer;
 pub(super) mod remote;
 use super::{HttpError, HttpState, error::error_response};
+use crate::gateway::GatewayApplicationError;
 use axum::{
     Router,
     body::Body,
@@ -436,8 +437,17 @@ pub(super) async fn check_view(
         .await
         .map_err(|_| refused())?
         .map_err(|_| refused())?;
-    if args["session_id"].as_str() != Some(output.session_id.as_str()) {
-        return Err(refused());
+    let session = args["session_id"].as_str().ok_or_else(refused)?;
+    // A chat may check only what it lists. A child session is no chat and is
+    // compared with the stored name.
+    match state.application.list_artifacts(session.to_owned()).await {
+        Ok(listed)
+            if listed
+                .iter()
+                .any(|artifact| artifact.id == output.output_id) => {}
+        Err(GatewayApplicationError::Public { code, .. })
+            if code == "session_not_found" && session == output.session_id => {}
+        _ => return Err(refused()),
     }
     let rev = output.revisions.last().ok_or_else(refused)?;
     let token = state.security.token().ok_or_else(refused)?;

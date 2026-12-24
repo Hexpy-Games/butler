@@ -425,6 +425,8 @@ pub struct ClaimedNativeSnapshot {
     pub execution_controls: Value,
     pub app_queue_claim_id: Option<String>,
     pub session_id: String,
+    /// The name this turn's outputs are stored under.
+    pub output_store: String,
     pub session_kind: String,
     pub project: Option<ProjectSnapshot>,
     pub branch_seed: Option<Value>,
