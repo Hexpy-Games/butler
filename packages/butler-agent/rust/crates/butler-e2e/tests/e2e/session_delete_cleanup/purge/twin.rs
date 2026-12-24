@@ -66,7 +66,8 @@ pub(super) async fn instructions(s: &Scenario) -> Result<String, HarnessError> {
 pub(super) async fn usage(s: &Scenario) -> Result<Value, HarnessError> {
     let reply = s.gw.get("/usage-monitor?since_hours=24").await?;
     assert_eq!(reply.status, 200, "{reply:?}");
-    Ok(reply.data()["model"].clone())
+    let data = reply.data();
+    Ok(json!({"model":data["model"],"tools":data["tools"]}))
 }
 
 /// A session view without what depends on when it is read: signed links,
@@ -134,6 +135,32 @@ pub(super) async fn twins(s: &Scenario) -> Result<Twins, HarnessError> {
         lasting,
     })
 }
+
+/// A failed tool use of `chat` as older versions logged it: its arguments and
+/// error hold `needle`. Written while the agent is stopped.
+pub(super) fn seed_tool_use(s: &Scenario, chat: &str, needle: &str) -> Result<(), HarnessError> {
+    let hint = chat_keys(s, chat)?.swap_remove(1);
+    let name = hint.replace('/', "_");
+    let path = s.sandbox.data.join(format!("transcripts/{name}.jsonl"));
+    let mut text = std::fs::read_to_string(&path)?;
+    let last: Value = serde_json::from_str(text.lines().last().unwrap_or_default())?;
+    for (kind, payload) in [
+        ("tool_call", json!({"name":TOOL,"args":{"query":needle}})),
+        (
+            "tool_result",
+            json!({"name":TOOL,"ok":false,"error":needle}),
+        ),
+    ] {
+        let event = json!({"eventId":needle,"sessionId":hint,"kind":kind,
+            "timestamp":last["timestamp"],"payload":payload});
+        text.push_str(&format!("{event}\n"));
+    }
+    std::fs::write(path, text)?;
+    Ok(())
+}
+
+/// A tool no other part of the test runs.
+pub(super) const TOOL: &str = "purge_probe";
 
 /// What the desktop app, the inbound queue and a proposal keep for a chat.
 /// Written while the agent is stopped.

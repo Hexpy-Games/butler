@@ -2,6 +2,7 @@
 mod learned;
 mod measure;
 mod project;
+mod queued;
 mod running;
 mod script;
 pub(crate) mod support;
@@ -15,6 +16,7 @@ use butler_e2e::e2e::{HarnessError, scenario::Scenario};
 use butler_platform::sqlite;
 use script::{instruct, remembering, run, say};
 use serde_json::json;
+use sha2::{Digest, Sha256};
 use std::{
     path::PathBuf,
     time::{Duration, Instant},
@@ -49,13 +51,18 @@ async fn purge_removes_text_and_keeps_a_twin_chat() -> Result<(), HarnessError> 
     let data = s.sandbox.data.clone();
     seed_leftovers(&s, &a.0, &a.1)?;
     seed_leftovers(&s, &b.0, &b.1)?;
+    seed_tool_use(&s, &a.0, &a.1)?;
     assert_stored(&holders(&data, &a.1)?);
     let held = stores(&holders(&data, &b.1)?);
     let keys = chat_keys(&s, &b.0)?;
     let rows = lasting_rows(&s, &keys)?;
     s.gw = s.agent.start_again().await?;
     let totals = usage(&s).await?;
-    assert!(!totals.is_null());
+    let probe = &totals["tools"]["byTool"][TOOL];
+    assert_eq!(
+        (&probe["calls"], &probe["failures"]),
+        (&json!(1), &json!(1))
+    );
     let other_view = format!("/session-view?session_id={}", b.0);
     let history = s.gw.get(&other_view).await?;
     assert_eq!(history.status, 200, "{history:?}");
@@ -379,6 +386,47 @@ async fn purge_with_an_owned_key_deletes_nothing() -> Result<(), HarnessError> {
     drop(conversations);
     refused(&mut s, &keys, &a).await?;
     s.gw = s.agent.start_again().await?;
+    s.finish().await
+}
+
+#[tokio::test]
+async fn archiving_a_chat_created_again_leaves_its_context() -> Result<(), HarnessError> {
+    butler_e2e::gate!();
+    let setup = script::setup("PURGE-AGAIN")?;
+    crate::memory_fixture::initialize_empty(&setup.sandbox.data)?;
+    let mut s = script::start(setup).await?;
+    let a = chat(&s, "A").await?;
+    say(&s, &a, "First life.").await?;
+    crate::memory_fixture::settle(&s.sandbox.data).await?;
+    s.agent.terminate().await?;
+    open(&s, BTCC)?.execute_batch(
+        "CREATE TRIGGER refuse_purge BEFORE DELETE ON btcc_turns \
+         BEGIN SELECT RAISE(ABORT,'injected'); END;",
+    )?;
+    s.gw = s.agent.start_again().await?;
+    delete(&s, &a).await?;
+    left_for_later(&s, 0).await?;
+    let again =
+        s.gw.post("/sessions", json!({"kind":"chat","session_hint":a}))
+            .await?;
+    assert_eq!(again.status, 201, "{again:?}");
+    assert_eq!(again.data()["session"]["id"], a.as_str());
+    say(&s, &a, "Second life.").await?;
+    crate::memory_fixture::settle(&s.sandbox.data).await?;
+    let conversation: String = open(&s, CONVERSATIONS)?.query_row(
+        "SELECT conversation_session_id FROM conversation_bindings WHERE external_session_id=?1",
+        [&receipt(&s, &a)?.0],
+        |row| row.get(0),
+    )?;
+    let hash = format!("{:x}", Sha256::digest(conversation.as_bytes()));
+    let sessions = s.sandbox.data.join("cognition/memory/sessions");
+    std::fs::create_dir_all(&sessions)?;
+    let summary = sessions.join(format!("{}.md", &hash[..32]));
+    std::fs::write(&summary, "Summary of the new chat")?;
+    let archived = s.gw.delete(&format!("/sessions/{a}")).await?;
+    assert_eq!(archived.status, 200, "{archived:?}");
+    assert!(summary.exists(), "the living chat lost its context");
+    receipt(&s, &a)?;
     s.finish().await
 }
 
