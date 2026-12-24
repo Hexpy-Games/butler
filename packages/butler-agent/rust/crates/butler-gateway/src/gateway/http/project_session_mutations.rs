@@ -313,19 +313,15 @@ async fn close_project_owners(
     state: &HttpState,
     result: Result<crate::gateway::AppProjectActionResult, GatewayApplicationError>,
 ) -> Result<crate::gateway::AppProjectActionResult, HttpError> {
-    let sessions = match &result {
-        Ok(data) => data.deleted_sessions.as_slice(),
-        Err(error) => error.committed_sessions(),
-    };
+    let data = result?;
     let mut closed = Ok(());
-    for id in sessions {
+    for id in &data.deleted_sessions {
         let outcome = super::browser_host::agent_calls::close_owner(state, id).await;
         if closed.is_ok() {
             closed = outcome;
         }
     }
-    // Attempt every committed owner and preserve the application's error first.
-    let data = result?;
+    // Every owner was attempted.
     closed?;
     Ok(data)
 }
@@ -335,18 +331,8 @@ async fn close_committed_owner<T>(
     id: &str,
     result: Result<T, GatewayApplicationError>,
 ) -> Result<T, HttpError> {
-    let closed = if result
-        .as_ref()
-        .err()
-        .is_none_or(GatewayApplicationError::committed)
-    {
-        super::browser_host::agent_calls::close_owner(state, id).await
-    } else {
-        Ok(())
-    };
-    // Always close committed owners, preserving the application failure if both fail.
     let data = result?;
-    closed?;
+    super::browser_host::agent_calls::close_owner(state, id).await?;
     Ok(data)
 }
 

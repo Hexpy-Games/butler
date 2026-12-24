@@ -85,7 +85,9 @@ pub(super) fn apply_transaction(connection: &mut Connection) -> rusqlite::Result
          ON btcc_turns(delivery_outbox_id) WHERE delivery_outbox_id IS NOT NULL;
          CREATE INDEX IF NOT EXISTS idx_btcc_turn_message_reference
          ON btcc_turns(canonical_assistant_message_id)
-         WHERE canonical_assistant_message_id IS NOT NULL;",
+         WHERE canonical_assistant_message_id IS NOT NULL;
+         CREATE INDEX IF NOT EXISTS idx_btcc_turn_admission_reference
+         ON btcc_turns(admission_snapshot_ref);",
     )?;
     startup_indexes::cutover(&transaction)?;
     ensure_column(

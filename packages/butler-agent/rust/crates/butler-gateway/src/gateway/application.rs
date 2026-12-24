@@ -244,6 +244,7 @@ pub struct AppApplication {
     setup_readiness: setup::ReadinessRelay,
     chatgpt_events: setup_events::AccountRelay,
     quota_events: Arc<quota_events::QuotaEventForwarder>,
+    purge_worker: Arc<sessions::purge::PurgeWorker>,
 }
 
 async fn initial_project_root(storage: &AppStorage) -> Result<PathBuf, GatewayApplicationError> {
@@ -331,6 +332,7 @@ impl AppApplication {
             setup_readiness: setup::ReadinessRelay::default(),
             chatgpt_events: setup_events::AccountRelay::default(),
             quota_events: Arc::default(),
+            purge_worker: Arc::default(),
         };
         application.initialize_thinking_preference().await?;
         application.recover_for_open().await?;
@@ -367,6 +369,7 @@ impl AppApplication {
         automation_scheduler.initialize(self.clone_handle())?;
         self.watch_wallpaper_modules().await;
         authority_recovery::retry(self).await;
+        self.purge_worker.start(self.clone_handle());
         sessions::cleanup::replay(self).await;
         setup_events::start(self);
         self.quota_events.start(self.clone_handle());
@@ -395,6 +398,7 @@ impl AppApplication {
         };
         let automation_runs = self.automation_runs.close().await;
         self.quota_events.close().await;
+        self.purge_worker.close().await;
         let queue = self.stop_queue_dispatch().await;
         automations.and(automation_runs).and(queue)
     }

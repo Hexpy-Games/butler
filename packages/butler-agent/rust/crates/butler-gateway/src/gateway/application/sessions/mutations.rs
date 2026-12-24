@@ -6,6 +6,7 @@ use crate::gateway::GatewayApplicationError;
 use crate::gateway::application::storage::AppStorageCode;
 use crate::gateway::application::{AppApplication, app_error, events, storage::AppStorageError};
 use butler_core::public_text::trim_js_whitespace;
+use butler_platform::sqlite::{fts_secure_delete, secure_delete};
 
 #[derive(Clone, Debug, Default, Deserialize)]
 #[serde(rename_all = "snake_case", deny_unknown_fields)]
@@ -136,8 +137,6 @@ impl AppApplication {
             ));
         }
         self.stop_session_work(&session_id, false).await;
-        self.close_session_authority(&session_id, "session_permanently_deleted")
-            .await?;
         let clock = self.dependencies.identity_clock.clone();
         let subscribers = self.subscribers.clone();
         let session = session_id.clone();
@@ -146,7 +145,7 @@ impl AppApplication {
             .execute(move |db| delete_permanently(db, &subscribers, &session_id, clock.as_ref()))
             .await
             .map_err(app_error)?;
-        // Each owner clears its own receipt, regardless of the other's result.
+        // The deletion is committed: what is left to clean up never fails it.
         let canon = async {
             #[cfg(feature = "e2e-fixtures")]
             super::super::canon::hold(self, "canon_session_delete").await?;
@@ -154,14 +153,10 @@ impl AppApplication {
                 .await
         }
         .await;
-        let cleanup = cleanup::complete_locked(self, session, &cleanup_guard).await;
-        cleanup::combine_failures(
-            [("canon", canon), ("cleanup", cleanup)]
-                .into_iter()
-                .filter_map(|(step, result)| result.err().map(|error| (step.to_owned(), error)))
-                .collect(),
-        )
-        .map_err(GatewayApplicationError::after_commit)?;
+        if let Err(error) = canon {
+            cleanup::log_left(&session, &error);
+        }
+        cleanup::complete_locked_logged(self, session, &cleanup_guard).await;
         Ok(result)
     }
 
@@ -173,26 +168,6 @@ impl AppApplication {
             .execute(move |db| read::session(db, &session_id))
             .await
             .map_err(app_error)
-    }
-
-    async fn close_session_authority(
-        &self,
-        session_id: &str,
-        reason: &str,
-    ) -> Result<(), GatewayApplicationError> {
-        let runtime_session_id = self.runtime_hint(session_id).await?;
-        self.dependencies
-            .authority_handoff
-            .close_self_session(runtime_session_id.clone(), reason.to_owned())
-            .await?;
-        self.memory_owned(
-            super::super::AppMemoryCommand::EndSession {
-                session_id: runtime_session_id,
-            },
-            tokio_util::sync::CancellationToken::new(),
-        )
-        .await?;
-        Ok(())
     }
 }
 
@@ -234,6 +209,18 @@ fn delete_permanently(
     session_id: &str,
     clock: &dyn crate::gateway::application::AppIdentityClock,
 ) -> Result<AppSessionActionResult, AppStorageError> {
+    secure_delete(db, AppStorageError::sqlite, |db| {
+        fts_secure_delete(db, "messages_fts").map_err(AppStorageError::sqlite)?;
+        delete_chat(db, subscribers, session_id, clock)
+    })
+}
+
+fn delete_chat(
+    db: &mut Connection,
+    subscribers: &crate::gateway::application::events::EventSubscribers,
+    session_id: &str,
+    clock: &dyn crate::gateway::application::AppIdentityClock,
+) -> Result<AppSessionActionResult, AppStorageError> {
     let tx = db.savepoint().map_err(AppStorageError::sqlite)?;
     let session = read::session(&tx, session_id)?;
     if session_id == "general" {
@@ -248,6 +235,12 @@ fn delete_permanently(
         [session_id],
     )
     .map_err(AppStorageError::sqlite)?;
+    // Before the chat row: the monitor refresh would drop its summary later.
+    tx.execute(
+        "DELETE FROM app_work_monitor WHERE chat_id=?1",
+        [session_id],
+    )
+    .map_err(AppStorageError::sqlite)?;
     tx.execute(
         "INSERT INTO app_canon_session_deletes(op_id,session_hint) VALUES(?1,?2)",
         params![format!("session-delete:{session_id}"), session.session_hint],
@@ -259,7 +252,8 @@ fn delete_permanently(
         &tx,
         "session.permanently_deleted",
         None,
-        butler_core::json::json_object!({"session":session}),
+        // The event log keeps no title or preview of a deleted chat.
+        butler_core::json::json_object!({"session": {"id": session.id}}),
         &clock.now_iso(),
     )?;
     tx.commit().map_err(AppStorageError::sqlite)?;

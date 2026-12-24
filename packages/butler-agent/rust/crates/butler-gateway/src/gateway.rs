@@ -135,6 +135,7 @@ pub use application::{
     task_graph_model_label, task_graph_response,
 };
 pub use application::{AppBackgroundRun, AppBackgroundRunResult, AppChildRepair, AppLiveWork};
+pub use application::{AppConversationPurge, AppPurgeKeys};
 pub use application::{
     AppCredentialReplaceInput, AppOauthStartInput, AppProviderKeyInput, AppSetupPort,
     ChatGptNoticeInput, ChatGptNoticeKind, ChatGptSignOutView, LocalModelServersView,

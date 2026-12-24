@@ -1,0 +1,33 @@
+//! What the stores outside the App database hold of a deleted conversation.
+use std::collections::BTreeSet;
+
+use serde::{Deserialize, Serialize};
+
+use crate::gateway::ApplicationFuture;
+
+/// Exact identities of a deleted conversation and the work below it.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AppPurgeKeys {
+    pub sessions: BTreeSet<String>, // runtime session ids: the chat and its worker tree
+    pub conversations: BTreeSet<String>, // conversation store session ids
+    pub messages: BTreeSet<String>, // conversation store message ids
+    pub turns: BTreeSet<String>,    // turn ids of both stores
+    pub tool_outputs: BTreeSet<String>, // stored tool output artifact ids
+}
+
+impl AppPurgeKeys {
+    pub fn merge(&mut self, other: Self) {
+        self.sessions.extend(other.sessions);
+        self.conversations.extend(other.conversations);
+        self.messages.extend(other.messages);
+        self.turns.extend(other.turns);
+        self.tool_outputs.extend(other.tool_outputs);
+    }
+}
+
+pub trait AppConversationPurge: Send + Sync + 'static {
+    /// Reads the identities still stored. Fails while any turn of the tree is live.
+    fn capture(&self, session: String) -> ApplicationFuture<AppPurgeKeys>;
+    /// Removes what the stores outside the App database hold for exactly these keys.
+    fn purge(&self, keys: AppPurgeKeys) -> ApplicationFuture<()>;
+}

@@ -42,6 +42,7 @@ impl AppApplication {
             setup_readiness: super::setup::ReadinessRelay::default(),
             chatgpt_events: super::setup_events::AccountRelay::default(),
             quota_events: self.quota_events.clone(),
+            purge_worker: self.purge_worker.clone(),
         }
     }
 }

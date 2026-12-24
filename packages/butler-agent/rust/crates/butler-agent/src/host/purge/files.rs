@@ -1,0 +1,199 @@
+//! Files kept for deleted sessions, each found by an exact key. A missing file
+//! is already removed; symbolic links are never followed. The chat's workspace
+//! folder and the files made in work folders are not touched.
+use std::{
+    collections::BTreeSet,
+    fs, io,
+    io::{BufRead, BufReader, Read},
+    path::{Path, PathBuf},
+};
+
+use butler_gateway::gateway::AppPurgeKeys;
+use butler_platform::{data_paths, secure_fs};
+use serde_json::Value;
+
+const TOOL_OUTPUTS: &str = "artifacts/tool-output";
+const EXTERNAL: &str = "external";
+const INBOUND_STATES: [&str; 4] = ["pending", "processing", "processed", "failed"];
+/// The one part of a runtime session id that file names spell differently.
+const APP_SESSION_PREFIX: &str = "butler/app-";
+
+pub(super) fn remove(data_root: &Path, keys: &AppPurgeKeys) -> io::Result<()> {
+    let folders = [
+        TOOL_OUTPUTS,
+        data_paths::TRANSCRIPTS,
+        data_paths::COMPACTIONS,
+        EXTERNAL,
+        data_paths::INBOUND,
+    ]
+    .map(|folder| data_root.join(folder));
+    butler_memory::cognition::ensure_data_authority(
+        data_root,
+        &folders.each_ref().map(PathBuf::as_path),
+    )
+    .map_err(io::Error::other)?;
+    tool_outputs(&data_root.join(TOOL_OUTPUTS), &keys.tool_outputs)?;
+    for session in &keys.sessions {
+        transcript(data_root, session)?;
+        external_folders(data_root, session)?;
+    }
+    // Snapshots are filed under the conversation id of a session.
+    for id in keys.sessions.iter().chain(&keys.conversations) {
+        compaction(data_root, id)?;
+    }
+    inbound_events(&data_root.join(data_paths::INBOUND), &keys.sessions)
+}
+
+fn missing_is_done(result: io::Result<()>) -> io::Result<()> {
+    match result {
+        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(()),
+        result => result,
+    }
+}
+
+fn entries(folder: &Path) -> io::Result<Vec<fs::DirEntry>> {
+    match fs::read_dir(folder) {
+        Ok(entries) => entries.collect(),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(Vec::new()),
+        Err(error) => Err(error),
+    }
+}
+
+fn is_file(path: &Path) -> io::Result<bool> {
+    match fs::symlink_metadata(path) {
+        Ok(metadata) => Ok(metadata.is_file()),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(false),
+        Err(error) => Err(error),
+    }
+}
+
+/// `<date>/<id>.json`, for ids the artifact reader accepts.
+fn tool_outputs(root: &Path, ids: &BTreeSet<String>) -> io::Result<()> {
+    let names: Vec<String> = ids
+        .iter()
+        .filter(|id| !id.trim().is_empty() && !id.contains(['/', '\\']))
+        .map(|id| format!("{id}.json"))
+        .collect();
+    if names.is_empty() {
+        return Ok(());
+    }
+    for date in entries(root)? {
+        if !date.file_type()?.is_dir() {
+            continue;
+        }
+        for name in &names {
+            missing_is_done(fs::remove_file(date.path().join(name)))?;
+        }
+    }
+    Ok(())
+}
+
+/// The values of one string field in the lines of a JSON-lines file.
+fn line_fields(
+    path: &Path,
+    field: &'static str,
+) -> io::Result<impl Iterator<Item = io::Result<Option<String>>>> {
+    let lines = BufReader::new(secure_fs::open_read_no_follow(path)?).split(b'\n');
+    Ok(lines.filter_map(move |line| match line {
+        Ok(line) => serde_json::from_slice::<Value>(&line)
+            .ok()
+            .map(|value| Ok(value[field].as_str().map(str::to_owned))),
+        Err(error) => Some(Err(error)),
+    }))
+}
+
+/// File names are lossy, so the file must say it is this session's.
+fn transcript(data_root: &Path, session: &str) -> io::Result<()> {
+    let path = butler_runtime::operations::session_transcript_path(data_root, session);
+    if !is_file(&path)? {
+        return Ok(());
+    }
+    let owner = line_fields(&path, "sessionId")?.next().transpose()?;
+    match owner.flatten() {
+        Some(owner) if owner == session => missing_is_done(fs::remove_file(&path)),
+        _ => {
+            tracing::warn!(session = %session, "A transcript of another owner was left");
+            Ok(())
+        }
+    }
+}
+
+/// Whether no other session id can sanitize to the same file name.
+fn unambiguous(id: &str) -> bool {
+    let rest = id.strip_prefix(APP_SESSION_PREFIX).unwrap_or(id);
+    !rest.is_empty()
+        && rest
+            .chars()
+            .all(|value| value.is_ascii_alphanumeric() || matches!(value, '_' | '-'))
+}
+
+/// The snapshot file and its lock. A snapshot goes only when every line that
+/// names an owner names this id.
+fn compaction(data_root: &Path, id: &str) -> io::Result<()> {
+    let path = butler_runtime::context::compaction_snapshot_path(data_root, id);
+    let mut owned = unambiguous(id);
+    if is_file(&path)? {
+        let mut named = false;
+        let mut other = false;
+        for owner in line_fields(&path, "session_id")? {
+            if let Some(owner) = owner? {
+                named |= owner == id;
+                other |= owner != id;
+            }
+        }
+        owned = !other && (named || owned);
+        if owned {
+            missing_is_done(fs::remove_file(&path))?;
+        } else {
+            tracing::warn!(session = %id, "A compaction snapshot of another owner was left");
+        }
+    }
+    let lock = path.with_extension("flock");
+    if owned && is_file(&lock)? {
+        missing_is_done(fs::remove_file(lock))?;
+    }
+    Ok(())
+}
+
+/// Folders of external agents record no owner, so only an unambiguous name goes.
+fn external_folders(data_root: &Path, session: &str) -> io::Result<()> {
+    if !unambiguous(session) {
+        tracing::warn!(session = %session, "External agent folders with a shared name were left");
+        return Ok(());
+    }
+    let name = session.replace('/', "_");
+    for agent in ["claude", "agy"] {
+        secure_fs::remove_tree(&data_root.join(EXTERNAL).join(agent).join(&name))?;
+    }
+    Ok(())
+}
+
+/// Queued and settled inbound events carry the message text.
+fn inbound_events(root: &Path, sessions: &BTreeSet<String>) -> io::Result<()> {
+    // In the order an event moves, so one that moves meanwhile is still seen.
+    for state in INBOUND_STATES {
+        for entry in entries(&root.join(state))? {
+            let path = entry.path();
+            if path.extension().is_none_or(|extension| extension != "json")
+                || !entry.file_type()?.is_file()
+            {
+                continue;
+            }
+            let mut bytes = Vec::new();
+            let read = secure_fs::open_read_no_follow(&path)
+                .and_then(|mut file| file.read_to_end(&mut bytes).map(drop));
+            match read {
+                Err(error) if error.kind() == io::ErrorKind::NotFound => continue,
+                read => read?,
+            }
+            let Ok(record) = serde_json::from_slice::<Value>(&bytes) else {
+                continue;
+            };
+            let session = record["envelope"]["routingHints"]["sessionId"].as_str();
+            if session.is_some_and(|session| sessions.contains(session)) {
+                missing_is_done(fs::remove_file(path))?;
+            }
+        }
+    }
+    Ok(())
+}

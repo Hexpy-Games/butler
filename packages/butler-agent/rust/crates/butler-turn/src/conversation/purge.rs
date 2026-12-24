@@ -1,0 +1,175 @@
+//! Removes permanently deleted conversations, and only those whose every
+//! binding belongs to the deleted sessions.
+use butler_platform::sqlite::{secure_delete, truncate_wal};
+use rusqlite::{Connection, OptionalExtension, Transaction, params_from_iter};
+
+use super::{
+    AgentConversationStore, ConversationCode, ConversationError, ConversationResult,
+    codec::bump_public_revision, conversation_session_id_for_durable_session,
+};
+
+/// The identities the conversation store holds for a set of runtime sessions.
+#[derive(Clone, Debug, Default)]
+pub struct ConversationPurgeKeys {
+    pub conversations: Vec<String>,
+    pub messages: Vec<String>,
+    pub turns: Vec<String>,
+}
+
+/// Rows of a conversation, children first. The session row takes the rest.
+const TABLES: [(&str, &str); 6] = [
+    ("conversation_messages", "session_id"),
+    ("conversation_turns", "session_id"),
+    ("conversation_summaries", "session_id"),
+    ("conversation_tool_steps", "session_id"),
+    ("conversation_turn_outcomes", "session_id"),
+    ("conversation_projection_outbox", "conversation_session_id"),
+];
+
+impl AgentConversationStore {
+    /// Reads what is stored for these sessions. Fails when another session is
+    /// also bound to one of their conversations.
+    pub async fn purge_keys(
+        &self,
+        sessions: Vec<String>,
+    ) -> Result<ConversationPurgeKeys, ConversationError> {
+        self.execute(move |db| {
+            let ids = json(&sessions)?;
+            let mut conversations = column(
+                db,
+                "SELECT DISTINCT conversation_session_id FROM conversation_bindings \
+                 WHERE external_session_id IN (SELECT value FROM json_each(?1))",
+                &ids,
+            )?;
+            for session in &sessions {
+                let durable = conversation_session_id_for_durable_session(session);
+                let stored: Option<String> = db
+                    .query_row(
+                        "SELECT id FROM conversation_sessions WHERE id=?1",
+                        [&durable],
+                        |row| row.get(0),
+                    )
+                    .optional()
+                    .map_err(ConversationError::sqlite)?;
+                if stored.is_some() && !conversations.contains(&durable) {
+                    conversations.push(durable);
+                }
+            }
+            let owned = json(&conversations)?;
+            ensure_owned(db, &owned, &ids)?;
+            let keyed = |table: &str| {
+                column(
+                    db,
+                    &format!(
+                        "SELECT id FROM {table} \
+                         WHERE session_id IN (SELECT value FROM json_each(?1))"
+                    ),
+                    &owned,
+                )
+            };
+            Ok(ConversationPurgeKeys {
+                messages: keyed("conversation_messages")?,
+                turns: keyed("conversation_turns")?,
+                conversations,
+            })
+        })
+        .await
+    }
+
+    /// Removes exactly these conversations of exactly these sessions.
+    pub async fn purge_conversations(
+        &self,
+        conversations: Vec<String>,
+        sessions: Vec<String>,
+    ) -> Result<(), ConversationError> {
+        let conversations = json(&conversations)?;
+        let sessions = json(&sessions)?;
+        for (table, key) in TABLES {
+            let sql = format!(
+                "DELETE FROM {table} WHERE rowid IN (SELECT rowid FROM {table} \
+                 WHERE {key} IN (SELECT value FROM json_each(?1)) LIMIT 256)"
+            );
+            loop {
+                let sql = sql.clone();
+                let changed = self
+                    .erasing(&conversations, &sessions, move |tx, ids| {
+                        tx.execute(&sql, [ids]).map_err(ConversationError::sqlite)
+                    })
+                    .await?;
+                if changed == 0 {
+                    break;
+                }
+            }
+        }
+        self.erasing(&conversations, &sessions, |tx, ids| {
+            let removed = tx
+                .execute(
+                    "DELETE FROM conversation_sessions \
+                     WHERE id IN (SELECT value FROM json_each(?1))",
+                    [ids],
+                )
+                .map_err(ConversationError::sqlite)?;
+            if removed > 0 {
+                bump_public_revision(tx)?;
+            }
+            Ok(removed)
+        })
+        .await?;
+        self.execute(|db| truncate_wal(db).map_err(ConversationError::sqlite))
+            .await
+    }
+
+    /// One short transaction under `secure_delete`, after the binding check.
+    async fn erasing(
+        &self,
+        conversations: &str,
+        sessions: &str,
+        work: impl FnOnce(&Transaction<'_>, &str) -> ConversationResult<usize> + Send + 'static,
+    ) -> ConversationResult<usize> {
+        let (conversations, sessions) = (conversations.to_owned(), sessions.to_owned());
+        self.execute(move |db| {
+            secure_delete(db, ConversationError::sqlite, |db| {
+                let tx = db.transaction().map_err(ConversationError::sqlite)?;
+                ensure_owned(&tx, &conversations, &sessions)?;
+                let changed = work(&tx, &conversations)?;
+                tx.commit().map_err(ConversationError::sqlite)?;
+                Ok(changed)
+            })
+        })
+        .await
+    }
+}
+
+fn ensure_owned(db: &Connection, conversations: &str, sessions: &str) -> ConversationResult<()> {
+    let shared: bool = db
+        .query_row(
+            "SELECT EXISTS(SELECT 1 FROM conversation_bindings \
+             WHERE conversation_session_id IN (SELECT value FROM json_each(?1)) \
+             AND external_session_id NOT IN (SELECT value FROM json_each(?2)))",
+            [conversations, sessions],
+            |row| row.get(0),
+        )
+        .map_err(ConversationError::sqlite)?;
+    if shared {
+        return Err(ConversationError::new(
+            ConversationCode::ConversationPurgeOwnedElsewhere,
+            "A conversation of the deleted sessions is bound to another session",
+        ));
+    }
+    Ok(())
+}
+
+fn column(db: &Connection, sql: &str, ids: &str) -> ConversationResult<Vec<String>> {
+    db.prepare(sql)
+        .map_err(ConversationError::sqlite)?
+        .query_map(params_from_iter([ids]), |row| row.get(0))
+        .map_err(ConversationError::sqlite)?
+        .collect::<Result<Vec<_>, _>>()
+        .map_err(ConversationError::sqlite)
+}
+
+fn json(values: &[String]) -> ConversationResult<String> {
+    serde_json::to_string(values).map_err(|error| {
+        ConversationError::new(ConversationCode::ConversationJsonError, error.to_string())
+    })
+}

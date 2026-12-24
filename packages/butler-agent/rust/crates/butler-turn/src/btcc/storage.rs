@@ -27,6 +27,8 @@ mod operation_results;
 mod payload;
 mod progress;
 mod progress_publication;
+mod purge;
+pub use purge::{PurgeCapture, SqlitePurgeRepository};
 mod project_work_runtime;
 mod read_pool;
 mod readiness;

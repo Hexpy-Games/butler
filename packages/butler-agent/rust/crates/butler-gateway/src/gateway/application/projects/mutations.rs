@@ -115,13 +115,6 @@ impl AppApplication {
         for session_id in sessions.clone() {
             self.stop_session_work(&session_id, action != ProjectLifecycle::PermanentDelete)
                 .await;
-            if action == ProjectLifecycle::PermanentDelete {
-                let runtime_session_id = self.runtime_hint(&session_id).await?;
-                self.dependencies
-                    .authority_handoff
-                    .close_self_session(runtime_session_id, "session_permanently_deleted".into())
-                    .await?;
-            }
         }
         let clock = self.dependencies.identity_clock.clone();
         let subscribers = self.subscribers.clone();
@@ -141,9 +134,7 @@ impl AppApplication {
             .await
             .map_err(app_error)?;
         if action == ProjectLifecycle::PermanentDelete {
-            cleanup::complete_all(self, deleted_sessions.clone())
-                .await
-                .map_err(|error| error.after_commit_with_sessions(deleted_sessions))?;
+            cleanup::complete_all(self, deleted_sessions).await;
         } else {
             for session_id in &sessions {
                 cleanup::complete_logged(self, session_id.clone()).await;
@@ -287,9 +278,7 @@ fn delete_project_chats(
     clock: &dyn crate::gateway::application::AppIdentityClock,
 ) -> Result<(AppProjectActionResult, Vec<String>), AppStorageError> {
     let sessions = project_session_ids(&tx, &project.id)?;
-    let mut summaries = Vec::with_capacity(sessions.len());
     for session in &sessions {
-        summaries.push(super::super::sessions::read::session(&tx, session)?);
         let hint = identity::runtime_hint(&tx, session)?;
         cleanup::record_delete(&tx, session, &hint)?;
         tx.execute(
@@ -303,17 +292,22 @@ fn delete_project_chats(
         )
         .map_err(AppStorageError::sqlite)?;
     }
+    for session in &sessions {
+        // Before the chat row: the monitor refresh would drop its summary later.
+        tx.execute("DELETE FROM app_work_monitor WHERE chat_id=?1", [session])
+            .map_err(AppStorageError::sqlite)?;
+    }
     tx.execute("DELETE FROM chats WHERE project_id=?", [&project.id])
         .map_err(AppStorageError::sqlite)?;
     tx.execute("DELETE FROM projects WHERE id=?", [&project.id])
         .map_err(AppStorageError::sqlite)?;
-    let mut session_events = Vec::with_capacity(summaries.len());
-    for summary in summaries {
+    let mut session_events = Vec::with_capacity(sessions.len());
+    for id in &sessions {
         session_events.push(events::append_unpublished(
             &tx,
             "session.permanently_deleted",
             None,
-            butler_core::json::json_object!({"session": summary}),
+            butler_core::json::json_object!({"session": {"id": id}}),
             &clock.now_iso(),
         )?);
     }

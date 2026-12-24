@@ -20,6 +20,7 @@ wire_codes! {
         ConversationOutcomeGenerationConflict = "conversation_outcome_generation_conflict",
         ConversationOutcomeSessionMismatch = "conversation_outcome_session_mismatch",
         ConversationParentCreateFailed = "conversation_parent_create_failed",
+        ConversationPurgeOwnedElsewhere = "conversation_purge_owned_elsewhere",
         ConversationProvenanceInvalid = "conversation_provenance_invalid",
         ConversationRecoveryInputUnavailable = "conversation_recovery_input_unavailable",
         ConversationRoleInvalid = "conversation_role_invalid",

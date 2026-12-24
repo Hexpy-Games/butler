@@ -4,9 +4,11 @@ use rusqlite::{OpenFlags, Result};
 mod checkpoint;
 mod connection;
 mod durability;
+mod erase;
 pub use checkpoint::{CheckpointError, CheckpointEvent, CheckpointObserver, CheckpointOwner};
 pub use connection::Connection;
 pub use durability::{FULLFSYNC_REQUIRED, with_fullfsync};
+pub use erase::{fts_secure_delete, secure_delete, truncate_wal};
 use std::path::Path;
 
 /// Startup scans can traverse overflow pages without a copy per page. macOS
