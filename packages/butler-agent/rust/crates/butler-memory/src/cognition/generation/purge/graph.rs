@@ -76,6 +76,9 @@ fn remove(db: &mut Connection, conversations: &str) -> CognitionResult<()> {
         .transaction_with_behavior(TransactionBehavior::Immediate)
         .map_err(failed)?;
     tx.execute_batch(survivors::TEMP_TABLES).map_err(failed)?;
+    // Rows that lack support already, such as an unfinished projection, stay.
+    tx.execute_batch(survivors::SPARE_UNSUPPORTED)
+        .map_err(failed)?;
     tx.execute_batch("CREATE TEMP TABLE purge_keys(id TEXT PRIMARY KEY)")
         .map_err(failed)?;
     tx.execute(

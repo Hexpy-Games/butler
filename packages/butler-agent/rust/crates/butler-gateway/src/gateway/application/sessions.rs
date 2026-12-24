@@ -232,6 +232,30 @@ impl AppApplication {
         Some(self.session_cleanup_locks.acquire(id).await)
     }
 
+    /// The lock for projecting a chat that does not exist yet, taken without
+    /// waiting: the projection loop serves every epic. While a purge holds it
+    /// this fails, and the intent stays pending.
+    pub(super) async fn try_lock_new_chat(
+        &self,
+        owner: &str,
+    ) -> Result<Option<KeyedGuard>, GatewayApplicationError> {
+        let query = owner.to_owned();
+        let exists = self
+            .storage
+            .read(move |db| Ok(identity::resolve_owner(db, &query)?.is_some()))
+            .await
+            .map_err(app_error)?;
+        let hint = canon::owner_hint(owner);
+        match write::hinted_identity(Some(hint)).filter(|_| !exists) {
+            Some(id) => self
+                .session_cleanup_locks
+                .try_acquire(id)
+                .map(Some)
+                .ok_or_else(GatewayApplicationError::internal),
+            None => Ok(None),
+        }
+    }
+
     pub(crate) async fn publish_session_created(
         &self,
         id: String,

@@ -235,9 +235,7 @@ async fn project(
     let clock = app.dependencies.identity_clock.clone();
     let subscribers = app.subscribers.clone();
     let owner = payload["session_id"].as_str().unwrap_or_default();
-    let _id = app
-        .lock_new_chat(Some(sessions::canon::owner_hint(owner)))
-        .await;
+    let _id = app.try_lock_new_chat(owner).await?;
     app.storage
         .execute(move |db| {
             let exists = db
