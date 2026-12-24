@@ -290,6 +290,7 @@ function sentence(kind: ApprovalActionKind, approval: ApprovalSummary, workspace
     case "manage_schedule": return copy.manageSchedule[scheduleOperation(approval).operation];
     case "manage_conversation": {
       const action = conversationAction(approval);
+      if (action === "delete") return copy.manageConversation.delete(approval.count);
       return action ? copy.manageConversation[action] : copy.generic;
     }
     case "update_project": return copy.updateProject;

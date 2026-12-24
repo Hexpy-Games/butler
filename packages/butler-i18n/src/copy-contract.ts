@@ -207,7 +207,7 @@ export interface ApprovalRequestCopy {
   useConnector: (tool: string | null, server: string | null) => string;
   manageSchedule: { create: string; delete: string; run: string; change: string };
   updateProject: string;
-  manageConversation: Record<"rename" | "archive" | "unarchive" | "stop" | "move" | "move_out" | "delete", string>;
+  manageConversation: Record<"rename" | "archive" | "unarchive" | "stop" | "move" | "move_out", string> & { delete: CountFormatter };
   startConversation: string;
   restartService: string;
   createWorktree: string;

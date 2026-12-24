@@ -42,6 +42,7 @@ async fn ses_03_delete_card_names_every_chat() -> Result<(), HarnessError> {
     assert_eq!(cards.len(), 1, "{cards:?}");
     let approval = &cards[0]["approval"];
     assert_eq!(approval["action_kind"], "manage_conversation", "{cards:?}");
+    assert_eq!(approval["count"], 2, "{cards:?}");
     assert_eq!(
         approval["operation"]["targets"],
         json!(["Annual notes", "Trip plan"]),

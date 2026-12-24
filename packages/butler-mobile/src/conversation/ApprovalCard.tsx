@@ -19,6 +19,7 @@ export function ApprovalCard({ card, count, sessionId, reload }: {
   const site = card.approval?.operation?.allow_site;
   const proposal = card.approval?.operation?.tool === "propose_permission_rule";
   const scope = site ? "site" : card.scope && card.approval?.operation?.allow_conversation !== false ? "conversation" : undefined;
+  const conversationScope = scope === "conversation" && view.actionKind === "manage_conversation" ? view.conversationScope : undefined;
   const decide = async (action: "allow" | "deny", scope: "once" | "conversation" | "site" | "always" = "once") => {
     if (!client || inFlight.current) return;
     inFlight.current = true; setPending(action === "deny" ? "deny" : scope); setFailed(false);
@@ -40,7 +41,7 @@ export function ApprovalCard({ card, count, sessionId, reload }: {
     title={visibleText(view.title)} footnote={failed ? labels.decisionFailed : undefined}
     actions={scope || view.ruleText ? <ButtonGroup>{allow}
       {scope ? <Button label={site ? site === "payment" ? labels.allowPaymentSite : labels.allowSite : labels.allowConversation}
-        variant="secondary" onPress={() => void decide("allow", scope)} disabled={!!pending} loading={pending === scope} /> : null}
+        variant="secondary" accessibilityHint={conversationScope} onPress={() => void decide("allow", scope)} disabled={!!pending} loading={pending === scope} /> : null}
       {view.ruleText ? <Button label={labels.allowAlways} variant="secondary"
         onPress={() => void decide("allow", "always")} disabled={!!pending} loading={pending === "always"} /> : null}
       {deny}
@@ -50,6 +51,7 @@ export function ApprovalCard({ card, count, sessionId, reload }: {
       ? <Text key={index} variant={view.pathDetails?.includes(line) ? "caption" : "body"}
         tone={view.pathDetails?.includes(line) ? "secondary" : "primary"} literal>{visibleText(line)}</Text>
       : <CodeBlock key={index} code={visibleCode(line.code)} inset />)}
+    {conversationScope ? <Text variant="caption" tone="secondary">{`${labels.allowConversation}: ${conversationScope}`}</Text> : null}
   </DecisionCard>;
 }
 

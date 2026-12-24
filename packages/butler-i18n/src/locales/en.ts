@@ -938,7 +938,7 @@ export const enUsCopy: AppCopy = {
       useConnector: (tool, server) => tool && server ? `Use ${tool} from ${server}?` : tool ? `Use ${tool}?` : "Use a connected tool?",
       manageSchedule: { create: "Create a schedule?", delete: "Delete a schedule?", run: "Run due schedules?", change: "Change a schedule?" },
       updateProject: "Update the project records?",
-      manageConversation: { rename: "Rename the conversation?", archive: "Archive the conversation?", unarchive: "Unarchive the conversation?", stop: "Stop the conversation's work?", move: "Move the conversation to a project?", move_out: "Take the conversation out of its project?", delete: "Permanently delete the conversation?" },
+      manageConversation: { rename: "Rename the conversation?", archive: "Archive the conversation?", unarchive: "Unarchive the conversation?", stop: "Stop the conversation's work?", move: "Move the conversation to a project?", move_out: "Take the conversation out of its project?", delete: (count) => count === 1 ? "Permanently delete the conversation?" : `Permanently delete ${count} conversations?` },
       startConversation: "Start a new conversation?",
       restartService: "Restart Butler?",
       createWorktree: "Create a worktree for this conversation?",

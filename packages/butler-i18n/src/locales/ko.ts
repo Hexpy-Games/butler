@@ -936,7 +936,7 @@ export const koKrCopy: AppCopy = {
       useConnector: (tool, server) => tool && server ? `${server}의 ${tool} 도구를 사용할까요?` : tool ? `${tool} 도구를 사용할까요?` : "연결된 도구를 사용할까요?",
       manageSchedule: { create: "예약 작업을 만들까요?", delete: "예약 작업을 삭제할까요?", run: "예정된 예약 작업을 실행할까요?", change: "예약 작업을 변경할까요?" },
       updateProject: "프로젝트 기록을 업데이트할까요?",
-      manageConversation: { rename: "대화 이름을 바꿀까요?", archive: "대화를 보관할까요?", unarchive: "대화 보관을 해제할까요?", stop: "대화의 작업을 중지할까요?", move: "대화를 프로젝트로 옮길까요?", move_out: "대화를 프로젝트에서 뺄까요?", delete: "대화를 영구 삭제할까요?" },
+      manageConversation: { rename: "대화 이름을 바꿀까요?", archive: "대화를 보관할까요?", unarchive: "대화 보관을 해제할까요?", stop: "대화의 작업을 중지할까요?", move: "대화를 프로젝트로 옮길까요?", move_out: "대화를 프로젝트에서 뺄까요?", delete: (count) => count === 1 ? "대화를 영구 삭제할까요?" : `대화 ${count}개를 영구 삭제할까요?` },
       startConversation: "새 대화를 시작할까요?",
       restartService: "버틀러를 다시 시작할까요?",
       createWorktree: "이 대화용 워크트리를 만들까요?",
