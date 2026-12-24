@@ -45,11 +45,12 @@ def rust_jobs(outputs, event):
 def windows_preview_jobs(outputs, event):
     """Smoke runs wherever its Windows inputs changed; installers are release-only.
 
-    The self-hosted native stub runs on main/release, dispatch and ci:windows-native
-    PRs; other PRs build the hosted shards' harness on a GitHub-hosted runner.
+    The self-hosted native stub runs in the integration tier (release branches and the
+    daily run) and on dispatch; main pushes and PRs build the hosted shards' harness on
+    a GitHub-hosted runner.
     """
     windows = outputs['windows'] == 'true'
-    native = windows and (event != 'pull_request' or outputs.get('label') == 'true')
+    native = windows and (outputs.get('tier') == 'integration' or event == 'workflow_dispatch')
     installer = outputs['package'] == 'true' and outputs.get('tier') == 'integration'
     # Installer verification consumes the stub's harness, so it selects its producer.
     return {'build': installer, 'stub': native or installer, 'hosted-build': windows and not native,
