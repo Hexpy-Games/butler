@@ -19,7 +19,7 @@ for suite in inventory['rust-suites'].values():
         continue
     binary = suite['binary-name']
     for name, test in suite['testcases'].items():
-        if re.search(r'(^|::)(ins_|perf_)', name) or name.endswith('idle_disk_writes_and_cpu_stay_bounded'):
+        if re.search(r'(^|::)(ins_|perf_)', name):
             continue
         key = f'{binary}::{name}'
         key = key.replace('gateway_pairing::support::', 'gateway_pairing::gateway_pairing::')
