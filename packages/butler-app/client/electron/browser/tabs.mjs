@@ -356,8 +356,9 @@ class UserBrowser {
     if (tab.holder === "agent" && (tab.busy || tabInUse(this, tab))) throw new Error("agent_control");
     this.materialize(tab);
     if (op === "navigate") { value = addressUrl(value); if (!value) return; tab.placeholder = false; }
-    // The user's navigation gives the page the keyboard once it shows (sync), not when it arrives: by then the user may be typing elsewhere.
-    if (!approved && (["navigate", "reload"].includes(op) || op === "back" && tab.canBack || op === "forward" && tab.canForward)) tab.takesFocus = true;
+    // The user's navigation gives the page on screen the keyboard once it shows (sync), not when it arrives: by then the user may be typing elsewhere.
+    const goes = ["navigate", "reload"].includes(op) || op === "back" && tab.canBack || op === "forward" && tab.canForward;
+    if (!approved && goes && this.areaVisible && id === this.activeId) tab.takesFocus = true;
     if (!approved && !tab.agent && !tab.driven && ["navigate", "reload", "back", "forward"].includes(op)) { prepareUserNavigation(this, tab, op, value); return; }
     const contents = tab.view.webContents;
     if (["navigate", "reload", "back", "forward"].includes(op)) tab.navigationIntent = { op, value };
