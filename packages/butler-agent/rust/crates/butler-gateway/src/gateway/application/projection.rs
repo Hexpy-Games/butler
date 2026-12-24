@@ -430,9 +430,15 @@ async fn adopt_outputs(
     let store = butler_runtime::outputs::OutputStore::new(&context.butler_data);
     let ids = candidate.outputs.clone();
     let chat = candidate.chat_id.clone();
+    let turn = candidate.turn_id.clone();
+    // One snapshot: a turn still in `chat` there owns the store name read with
+    // it, even if a clear commits next.
     let session = context
         .storage
-        .read(move |db| super::outputs::output_store(db, &chat))
+        .read(move |db| {
+            final_result::check_owner(db, &turn, &chat)?;
+            super::outputs::output_store(db, &chat)
+        })
         .await
         .map_err(app_error)?;
     let turn = candidate.turn_id.clone();

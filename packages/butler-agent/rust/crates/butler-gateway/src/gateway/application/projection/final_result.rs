@@ -1,6 +1,7 @@
 //! Claim-fenced App projection of transport final results.
 
 mod ended;
+pub(super) use ended::check_owner;
 
 use rusqlite::{Connection, OptionalExtension, params};
 use serde_json::{Map, Value, json};
