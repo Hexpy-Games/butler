@@ -1,5 +1,7 @@
 //! A permanent deletion removes the chat's text everywhere, and nothing else.
+mod learned;
 mod measure;
+mod project;
 mod script;
 pub(crate) mod support;
 mod twin;
@@ -44,6 +46,8 @@ async fn purge_removes_text_and_keeps_a_twin_chat() -> Result<(), HarnessError> 
     s.gw = s.agent.start_again().await?;
     s.agent.terminate().await?;
     let data = s.sandbox.data.clone();
+    seed_leftovers(&s, &a.0, &a.1)?;
+    seed_leftovers(&s, &b.0, &b.1)?;
     assert_stored(&holders(&data, &a.1)?);
     let held = stores(&holders(&data, &b.1)?);
     let keys = chat_keys(&s, &b.0)?;
@@ -100,6 +104,13 @@ async fn purge_removes_text_and_keeps_a_twin_chat() -> Result<(), HarnessError> 
             "{kept} no longer applies: {applied}"
         );
     }
+    // A forgotten rule of A must not stay at the head of the memory queue.
+    let queue = data.join("cognition/memory/queue/sync.jsonl");
+    let drained = || std::fs::read_to_string(&queue).is_ok_and(|text| text.trim().is_empty());
+    rules::until(drained).await;
+    let later = format!("Use {} style.", needle());
+    instruct(&s, &b.0, &later, "always", None).await?;
+    rules::until(drained).await;
     s.finish().await
 }
 
@@ -199,7 +210,6 @@ async fn purge_keeps_a_memory_shared_by_two_chats() -> Result<(), HarnessError> 
     s.finish().await
 }
 
-/// Waits until this start of the agent reports a purge it could not finish.
 /// Purge steps the agent gave up on, as its structured log counts them.
 fn given_up(s: &Scenario) -> Result<usize, HarnessError> {
     let mut count = 0;
@@ -212,6 +222,7 @@ fn given_up(s: &Scenario) -> Result<usize, HarnessError> {
     Ok(count)
 }
 
+/// Waits until this start of the agent reports a purge it could not finish.
 async fn left_for_later(s: &Scenario, before: usize) -> Result<(), HarnessError> {
     let deadline = Instant::now() + Duration::from_secs(60);
     while given_up(s)? <= before {

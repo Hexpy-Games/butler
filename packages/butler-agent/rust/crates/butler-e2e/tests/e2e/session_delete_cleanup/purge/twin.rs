@@ -5,6 +5,7 @@ use super::support::*;
 use crate::memory_stubs::{text_complete, vectors_complete};
 use butler_e2e::e2e::{HarnessError, gateway::Reply, scenario::Scenario, security::AdminClient};
 use serde_json::{Value, json};
+use sha2::{Digest, Sha256};
 use std::{
     collections::{BTreeMap, BTreeSet},
     path::PathBuf,
@@ -41,6 +42,8 @@ pub(super) async fn work(s: &Scenario, chat: &str, needle: &str) -> Result<(), H
             "content":format!("{needle} note\n").repeat(150),"create_parents":true}],
         ["run_command", {"summary":needle,
             "command":format!("i=0; while [ $i -lt 300 ]; do echo {needle} row $i; i=$((i+1)); done")}],
+        ["update_todo_list", {"title":needle,
+            "todos":[{"content":needle,"active_form":needle,"status":"pending"}]}],
     ]);
     run(s, chat, needle, steps, &format!("Reply {needle}")).await?;
     Ok(())
@@ -132,6 +135,32 @@ pub(super) async fn twins(s: &Scenario) -> Result<Twins, HarnessError> {
     })
 }
 
+/// What the desktop app, the inbound queue and a proposal keep for a chat.
+/// Written while the agent is stopped.
+pub(super) fn seed_leftovers(s: &Scenario, chat: &str, needle: &str) -> Result<(), HarnessError> {
+    let data = &s.sandbox.data;
+    let hint = chat_keys(s, chat)?.swap_remove(1);
+    let settled = data.join("runtime/inbound-events/processed");
+    std::fs::create_dir_all(&settled)?;
+    let event = json!({"envelope":{"text":needle,"routingHints":{"sessionId":hint}}});
+    std::fs::write(
+        settled.join(format!("{needle}.json.withdrawn")),
+        event.to_string(),
+    )?;
+    let drafts = data.join("app/composer-drafts");
+    std::fs::create_dir_all(&drafts)?;
+    std::fs::write(
+        drafts.join(format!("{:x}.json", Sha256::digest(chat.as_bytes()))),
+        json!({"session_id":chat,"text":needle}).to_string(),
+    )?;
+    open(s, APP)?.execute(
+        "INSERT INTO app_initiated_messages(id,chat_id,kind,source_key,text,payload_json,state,\
+         created_at) VALUES(?2,?1,'pattern_proposal',?2,?2,'{}','posted','2026-01-01T00:00:00.000Z')",
+        [chat, needle],
+    )?;
+    Ok(())
+}
+
 pub(super) fn assert_stored(holders: &[PathBuf]) {
     for place in [
         APP,
@@ -141,6 +170,10 @@ pub(super) fn assert_stored(holders: &[PathBuf]) {
         "cognition/memory/rules/",
         "artifacts/tool-output/",
         "transcripts/",
+        "todos/",
+        "work-streams/",
+        "runtime/inbound-events/",
+        "app/composer-drafts/",
     ] {
         assert!(
             holders

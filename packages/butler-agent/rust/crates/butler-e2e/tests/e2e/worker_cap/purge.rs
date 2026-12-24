@@ -85,6 +85,16 @@ async fn settled(s: &Scenario, chats: &[&str]) -> Result<(), HarnessError> {
     }
 }
 
+/// `work_model.changed` events the App still holds for any of `sessions`.
+fn work_events(s: &Scenario, sessions: &[String]) -> Result<i64, HarnessError> {
+    Ok(open(s, APP)?.query_row(
+        "SELECT count(*) FROM events WHERE type='work_model.changed' \
+         AND json_extract(payload_json,'$.session_id') IN (SELECT value FROM json_each(?1))",
+        [json!(sessions).to_string()],
+        |row| row.get(0),
+    )?)
+}
+
 async fn activity(s: &Scenario) -> Result<String, HarnessError> {
     let reply = s.gw.get("/worker-activity?include_history=true").await?;
     assert_eq!(reply.status, 200, "{reply:?}");
@@ -127,6 +137,11 @@ async fn purge_removes_the_worker_tree_only() -> Result<(), HarnessError> {
     let keys_a = keys(&s, &tree_a)?;
     let keys_b = keys(&s, &tree_b)?;
     let rows_b = rows(&s, &keys_b)?;
+    // The runtime sessions below the chat have their own events, not only its own.
+    assert!(
+        work_events(&s, &tree_a[1..])? > 0,
+        "no work event to remove"
+    );
     let relations_a = relations(&s, &tree_a)?;
     let relations_b = relations(&s, &tree_b)?;
     let shown = activity(&s).await?;
@@ -151,6 +166,7 @@ async fn purge_removes_the_worker_tree_only() -> Result<(), HarnessError> {
     assert_eq!(reply.status, 200, "{reply:?}");
     purged(&s, a).await?;
     assert_eq!(rows(&s, &keys_a)?, "{} {}");
+    assert_eq!(work_events(&s, &tree_a)?, 0);
     assert_eq!(rows(&s, &keys_b)?, rows_b);
     let kept = relations(&s, &tree_a)?;
     assert_eq!(ids(&kept), ids(&relations_a));

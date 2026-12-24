@@ -32,6 +32,13 @@ async fn project_delete_cleanup_recovers_on_restart() -> Result<(), HarnessError
     let db = app(&s)?;
     assert_eq!(count(&db, "chats"), 1, "only general remains");
     assert_eq!(count(&db, "app_session_delete_cleanups"), 2);
+    // The purge worker runs the cleanup steps after the reply.
+    crate::rule_support::until(|| {
+        fixtures.iter().all(|fixture| {
+            !fixture.upload.exists() && !fixture.summary.exists() && !fixture.asset.exists()
+        })
+    })
+    .await;
     for fixture in &fixtures {
         let (kind, hint): (String, String) = db.query_row(
             "SELECT kind,session_hint FROM app_session_delete_cleanups WHERE session_id=?1",

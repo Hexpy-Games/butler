@@ -102,9 +102,30 @@ async fn cleanup_failure_does_not_replay_canon() -> Result<(), HarnessError> {
     let (deleted, provider) = artifacts(&mut s, chat).await?;
     let canon = canon(&s)?;
     assert_eq!(bindings(&canon, &deleted), 2);
+    for state in ["open", "cancelled", "applied"] {
+        canon.execute(
+            "INSERT INTO canon_proposals(id,session_id,source_turn_id,source_call_id,summary,\
+             changes_json,state,created_at) VALUES(?2,?1,'turn','call',?2,'[]',?2,'2026-01-01')",
+            [deleted.hint.as_str(), state],
+        )?;
+    }
     fail_delete(&s, &deleted).await?;
     assert_eq!(count(&*app(&s)?, "app_canon_session_deletes"), 0);
     assert_eq!(bindings(&canon, &deleted), 0);
+    let drafts: Vec<String> = canon
+        .prepare("SELECT id FROM canon_proposals WHERE session_id=?1")?
+        .query_map([&deleted.hint], |row| row.get(0))?
+        .collect::<Result<_, _>>()?;
+    assert_eq!(drafts, ["applied"], "only the accepted draft stays");
+    // An open window drops the card of the open one.
+    let closed: i64 = canon.query_row(
+        "SELECT count(*) FROM canon_events WHERE topic='pending_asks.changed' \
+         AND json_extract(payload_json,'$.proposal_id')='open' \
+         AND json_extract(payload_json,'$.state')='cancelled'",
+        [],
+        |row| row.get(0),
+    )?;
+    assert_eq!(closed, 1);
     let before = revision(&canon, &deleted)?;
     s.agent.terminate().await?;
     outputs(&s)?.execute_batch("DROP TRIGGER fail_delete")?;
