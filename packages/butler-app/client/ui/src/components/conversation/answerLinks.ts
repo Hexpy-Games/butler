@@ -41,9 +41,9 @@ export function answerLinkTarget(href: string | undefined, groups: AnswerLinkGro
     groups, ...groups.messages.slice().reverse(), { artifacts: groups.sessionArtifacts },
   ];
   for (const group of fileGroups) {
-    const attachment = group.attachments?.find(matches);
-    if (attachment) return { kind: "file", artifact: fileArtifact(attachment) };
     const artifact = group.artifacts?.find(matches);
     if (artifact) return { kind: "file", artifact };
+    const attachment = group.attachments?.find(matches);
+    if (attachment) return { kind: "file", artifact: fileArtifact(attachment) };
   }
 }
