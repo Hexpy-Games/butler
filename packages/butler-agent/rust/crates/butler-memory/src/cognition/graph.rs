@@ -45,6 +45,7 @@ use rusqlite::Connection;
 use super::{CognitionError, CognitionResult};
 
 use crate::cognition::CognitionCode;
+pub(in crate::cognition) use apply::meaning_input_hash;
 pub(in crate::cognition) use cache_quantum::{CacheWindow, ClaimedCacheJob};
 pub(in crate::cognition) use candidates::VectorHit;
 pub(in crate::cognition) use canonical_inventory::{

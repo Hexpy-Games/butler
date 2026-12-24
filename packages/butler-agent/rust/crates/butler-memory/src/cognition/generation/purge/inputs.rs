@@ -4,7 +4,9 @@ use rusqlite::{Connection, params};
 use std::collections::HashSet;
 
 use super::{failed, graph};
-use crate::cognition::{CognitionResult, extraction::ExtractInput, sources};
+use crate::cognition::{
+    CognitionResult, extraction::ExtractInput, graph::meaning_input_hash, sources,
+};
 
 /// Whether one of the window's own sources names a deleted conversation, for
 /// instance a lasting instruction given there.
@@ -60,7 +62,8 @@ pub(super) fn remember_nodes(db: &Connection) -> CognitionResult<()> {
 struct Quoting {
     window: String,
     said_there: bool,
-    /// A pending window without saved work is built again from what stays.
+    /// A pending window without saved work or a committed meaning is built
+    /// again from what stays.
     rebuild: bool,
     input: String,
 }
@@ -106,7 +109,9 @@ fn affected(db: &Connection, conversations: &str) -> CognitionResult<Vec<Quoting
         "SELECT window_ref,said_there,rebuild,input_json FROM (SELECT w.window_ref,",
         said_there!(),
         " AND json_array_length(w.input_json,'$.context_units')>0 AS said_there,\
-         w.state='pending' AND w.output_json IS NULL AND w.recovery_revision IS NULL AS rebuild,\
+         w.state='pending' AND w.output_json IS NULL AND w.recovery_revision IS NULL \
+           AND NOT EXISTS(SELECT 1 FROM memory_meaning_commits m \
+             WHERE m.window_ref=w.window_ref) AS rebuild,\
          w.input_json,\
          EXISTS(SELECT 1 FROM json_each(w.input_json,'$.candidates') c \
            WHERE json_extract(c.value,'$.ref') IN (SELECT id FROM purge_gone)) \
@@ -140,7 +145,16 @@ fn rewrite(
 ) -> CognitionResult<()> {
     let mut input: ExtractInput = serde_json::from_str(&window.input).map_err(failed)?;
     if window.said_there {
+        let before = meaning_input_hash(&input)?;
         input.context_units.clear();
+        // A committed meaning still has to match its window's input; one that
+        // already differed stays as it was.
+        db.execute(
+            "UPDATE memory_meaning_commits SET input_hash=?1 \
+             WHERE window_ref=?2 AND input_hash=?3",
+            params![meaning_input_hash(&input)?, window.window, before],
+        )
+        .map_err(failed)?;
     }
     input
         .candidates
