@@ -207,6 +207,10 @@ pub async fn resolve(request: &mut ImageGenRequest) -> Result<(), ImageGenError>
         | ImageOutputEndpoint::XaiImages
         | ImageOutputEndpoint::ZaiImages => request.size.clone(),
     };
+    // Only this request format carries a background.
+    if request.target.image_output.endpoint != ImageOutputEndpoint::OpenaiImages {
+        request.background = None;
+    }
     if request.target.image_output.mask == crate::models::ImageMask::None
         && request.mask.is_some()
         && let Some(b) = request.region_hint

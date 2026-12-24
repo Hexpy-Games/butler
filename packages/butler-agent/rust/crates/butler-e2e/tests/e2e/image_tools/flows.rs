@@ -224,32 +224,38 @@ async fn approval_cards_show_the_size_quality_and_inputs_sent() -> Result<(), Ha
     assert_eq!(f.output("no-quality")["parent"], input);
 
     f.select("openai", MODEL).await?;
-    for (id, prompt, args, size, quality) in [
+    for (id, prompt, args, expected) in [
         (
             "defaults",
             "Draw with defaults",
             json!({"prompt":"A red kite"}),
-            Value::Null,
-            "high",
+            json!({"size":null,"quality":"high","background":null}),
         ),
         (
             "automatic",
             "Draw automatically",
             json!({"prompt":"A red kite","size":"auto","quality":"auto"}),
-            json!("auto"),
-            "auto",
+            json!({"size":"auto","quality":"auto","background":null}),
+        ),
+        (
+            "transparent",
+            "Draw a cut-out kite",
+            json!({"prompt":"A red kite","background":"transparent"}),
+            json!({"size":null,"quality":"high","background":"transparent"}),
         ),
     ] {
         f.script(prompt, vec![call(id, "generate_image", &args)]);
         let (turn, card) = paused_card(&f, prompt).await?;
-        assert_eq!(card["size"], size);
-        assert_eq!(card["quality"], quality);
+        for key in ["size", "quality", "background"] {
+            assert_eq!(card[key], expected[key], "{id} {key}");
+        }
         approve(&f.s, "general", "allow", None).await?;
         delivered(&f.s, "general", &turn).await?;
         let requests = f.image.requests();
         let request = requests.last().unwrap();
-        assert_eq!(request.json["size"], size);
-        assert_eq!(request.json["quality"], quality);
+        for key in ["size", "quality", "background"] {
+            assert_eq!(request.json[key], expected[key], "{id} {key}");
+        }
     }
     let stats = f.s.gw.get("/usage/images?days=7").await?;
     let row = stats.data()["models"]
@@ -258,7 +264,7 @@ async fn approval_cards_show_the_size_quality_and_inputs_sent() -> Result<(), Ha
         .iter()
         .find(|m| m["model_ref"] == MODEL)
         .unwrap();
-    assert!((row["estimated_usd"].as_f64().unwrap() - 2.0 * 0.00141).abs() < 1e-10);
+    assert!((row["estimated_usd"].as_f64().unwrap() - 3.0 * 0.00141).abs() < 1e-10);
     f.finish().await
 }
 #[tokio::test]
@@ -266,7 +272,7 @@ async fn approval_cards_show_the_default_ratio_sent() -> Result<(), HarnessError
     butler_e2e::gate!();
     let f = Fixture::start(Access::AskAlways, "openai").await?;
     f.select("google", "google/gemini-nano-banana-2.1").await?;
-    let args = json!({"prompt":"A red kite"});
+    let args = json!({"prompt":"A red kite","background":"opaque"});
     f.script(
         "Draw a square kite",
         vec![call("ratio", "generate_image", &args)],
@@ -274,10 +280,13 @@ async fn approval_cards_show_the_default_ratio_sent() -> Result<(), HarnessError
     let (turn, card) = paused_card(&f, "Draw a square kite").await?;
     assert_eq!(card["size"], "1:1");
     assert_eq!(card["quality"], "1K");
+    assert!(card.get("background").is_none());
     approve(&f.s, "general", "allow", None).await?;
     delivered(&f.s, "general", &turn).await?;
     let requests = f.image.requests();
     let request = requests.last().unwrap();
     assert_eq!(request.json["response_format"]["aspect_ratio"], "1:1");
+    assert!(request.json["response_format"].get("background").is_none());
+    assert!(request.json.get("background").is_none());
     f.finish().await
 }

@@ -166,8 +166,12 @@ async fn folder(
 /// What the provider is sent, as the approval card shows it and a resumed call must match.
 pub(super) fn facts(call: &ModelRoundToolCall, request: &(ImageGenRequest, Vec<String>)) -> Value {
     let r = &request.0;
-    json!({"action":if call.name=="edit_image"{"edit"}else{"generate"},"model":r.target.metadata.display_name,"model_ref":r.target.metadata.model_ref,
-        "size":r.size,"quality":r.quality,"images":request.1,"mask":call.arguments.get("mask"),"prompt":r.prompt})
+    let mut facts = json!({"action":if call.name=="edit_image"{"edit"}else{"generate"},"model":r.target.metadata.display_name,"model_ref":r.target.metadata.model_ref,
+        "size":r.size,"quality":r.quality,"images":request.1,"mask":call.arguments.get("mask"),"prompt":r.prompt});
+    if let Some(background) = r.background {
+        facts["background"] = json!(background);
+    }
+    facts
 }
 
 fn background(args: &Value, transparent: bool) -> Result<Option<Background>, ImageGenError> {

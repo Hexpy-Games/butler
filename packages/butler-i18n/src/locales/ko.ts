@@ -1290,7 +1290,7 @@ rowMenu: (title) => `${title} 메뉴`, organized: (title) => `${title} 그룹으
       custom: "커스텀", name: "이름", endpointUrl: "엔드포인트 URL", modelId: "모델 ID", optionalApiKey: "API 키 (선택)",
       model: "모델", off: "사용 안 함", defaultQuality: "기본 품질",
       quality: { low: "낮음", medium: "보통", high: "높음", xhigh: "매우 높음", max: "최고" },
-      size: "크기", qualityLabel: "품질", prompt: "프롬프트", default: "기본", auto: "자동", edit: "편집", download: "다운로드",
+      size: "크기", qualityLabel: "품질", backgroundLabel: "배경", background: { transparent: "투명", opaque: "불투명" }, prompt: "프롬프트", default: "기본", auto: "자동", edit: "편집", download: "다운로드",
       editor: "이미지 편집", brush: "브러시", eraser: "지우개", brushSize: "브러시 크기", undo: "실행 취소",
       original: "원본", compare: "길게 눌러 비교", versions: "버전", version: (n) => `버전 ${n}`,
       instruction: "무엇을 바꿀까요?", send: "보내기", readOnly: "읽기 전용", noModel: "이미지 모델 없음", failed: "편집하지 못했어요", unavailable: "이미지 요청 정보를 확인할 수 없어요.",
