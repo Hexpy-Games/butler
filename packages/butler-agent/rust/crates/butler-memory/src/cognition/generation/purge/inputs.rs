@@ -227,17 +227,20 @@ fn rewrite(db: &Connection, window: &Recorded) -> CognitionResult<()> {
     .map_err(failed)
 }
 
-/// Takes the quotes of removed sources out of what the window produced.
+/// Takes the quotes of removed sources out of what the window produced and
+/// planned.
 fn unquote(db: &Connection, window: &str, removed: &HashSet<String>) -> CognitionResult<()> {
-    for table in [
-        "memory_projection_windows",
-        "memory_meaning_commits",
-        "memory_projection_attempts",
+    for (table, column) in [
+        ("memory_projection_windows", "output_json"),
+        ("memory_projection_windows", "normalized_plan_json"),
+        ("memory_meaning_commits", "output_json"),
+        ("memory_meaning_commits", "plan_json"),
+        ("memory_projection_attempts", "output_json"),
     ] {
-        let outputs = db
+        let stored = db
             .prepare(&format!(
-                "SELECT rowid,output_json FROM {table} \
-                 WHERE window_ref=?1 AND output_json IS NOT NULL"
+                "SELECT rowid,{column} FROM {table} \
+                 WHERE window_ref=?1 AND {column} IS NOT NULL"
             ))
             .map_err(failed)?
             .query_map([window], |row| {
@@ -246,14 +249,14 @@ fn unquote(db: &Connection, window: &str, removed: &HashSet<String>) -> Cognitio
             .map_err(failed)?
             .collect::<Result<Vec<_>, _>>()
             .map_err(failed)?;
-        for (row, json) in outputs {
-            let Ok(mut output) = serde_json::from_str::<Value>(&json) else {
+        for (row, json) in stored {
+            let Ok(mut value) = serde_json::from_str::<Value>(&json) else {
                 continue;
             };
-            if drop_quotes(&mut output, removed) {
+            if drop_quotes(&mut value, removed) {
                 db.execute(
-                    &format!("UPDATE {table} SET output_json=?1 WHERE rowid=?2"),
-                    params![butler_core::json::stringify(&output).map_err(failed)?, row],
+                    &format!("UPDATE {table} SET {column}=?1 WHERE rowid=?2"),
+                    params![butler_core::json::stringify(&value).map_err(failed)?, row],
                 )
                 .map_err(failed)?;
             }
@@ -267,10 +270,13 @@ fn drop_quotes(value: &mut Value, removed: &HashSet<String>) -> bool {
     match value {
         Value::Array(items) => {
             let before = items.len();
+            // Model output names a source `unit_ref`, a plan `sourceId`.
             items.retain(|item| {
-                !item["unit_ref"]
-                    .as_str()
-                    .is_some_and(|source| removed.contains(source))
+                !["unit_ref", "sourceId"].iter().any(|key| {
+                    item[key]
+                        .as_str()
+                        .is_some_and(|source| removed.contains(source))
+                })
             });
             let dropped = items.len() != before;
             items.iter_mut().fold(dropped, |changed, item| {

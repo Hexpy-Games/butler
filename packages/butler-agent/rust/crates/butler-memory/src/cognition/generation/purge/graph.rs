@@ -18,6 +18,35 @@ const CHUNKS: &str = "SELECT memory_chunk_id FROM memory_chunks c WHERE memory_c
     AND (s.source_kind<>'conversation' OR s.conversation_session_id IS NULL
       OR s.conversation_session_id NOT IN (SELECT value FROM json_each(?1))))";
 
+/// Edges keep their nodes: those of a node that only the removed episodes
+/// support go first, so that the pruning takes the node with them. A node that
+/// an `identity_match` or `same_claim` edge backed by another source touches
+/// stays: another chat said the same, so the memory came from both.
+const DETACH: &str = "
+CREATE TEMP TABLE purge_sources(id TEXT PRIMARY KEY);
+INSERT OR IGNORE INTO purge_sources SELECT source_id FROM memory_chunk_sources
+  WHERE episode_id IN reset_chunks;
+CREATE TEMP TABLE purge_shared AS SELECT n.value AS id FROM edges e,
+    json_each(json_array(e.source_node_id,e.target_node_id,e.claim_node_id)) n
+  WHERE n.value IS NOT NULL AND e.rel_type IN ('identity_match','same_claim')
+    AND EXISTS(SELECT 1 FROM edge_evidence v WHERE v.edge_id=e.edge_id
+      AND v.chunk_source_id NOT IN purge_sources);
+CREATE TEMP TABLE purge_doomed(id TEXT PRIMARY KEY);
+INSERT INTO purge_doomed SELECT node_id FROM (
+    SELECT node_id,source_id FROM memory_evidence
+    UNION ALL SELECT node_id,source_id FROM memory_aliases
+    UNION ALL SELECT node_id,source_id FROM memory_mentions)
+  WHERE node_id NOT IN reset_spared_nodes AND node_id NOT IN purge_shared GROUP BY node_id
+  HAVING min(source_id IN purge_sources)=1;
+CREATE TEMP TABLE purge_edges AS SELECT edge_id FROM edges WHERE source_node_id IN purge_doomed
+  OR target_node_id IN purge_doomed OR claim_node_id IN purge_doomed;
+DELETE FROM edge_evidence WHERE edge_id IN purge_edges;
+DELETE FROM memory_chunk_graph_refs WHERE (graph_ref_type='edge' AND graph_ref_id IN purge_edges)
+  OR (graph_ref_type='node' AND graph_ref_id IN purge_doomed);
+DELETE FROM edges WHERE edge_id IN purge_edges;
+UPDATE memory_nodes SET canonical_node_id=NULL WHERE canonical_node_id IN purge_doomed;
+";
+
 pub(super) const VECTOR_KEYS: &str = "SELECT k.value FROM memory_vector_units u, \
   json_each(u.receipt_json,'$.vector_keys') k WHERE u.receipt_json IS NOT NULL AND k.type='text'";
 
@@ -95,6 +124,7 @@ fn remove(db: &mut Connection, conversations: &str) -> CognitionResult<()> {
     ))
     .map_err(failed)?;
     inputs::remember_nodes(&tx)?;
+    tx.execute_batch(DETACH).map_err(failed)?;
     tx.execute_batch(survivors::PRUNE).map_err(failed)?;
     inputs::scrub(&tx, conversations)?;
     tx.execute_batch(&format!(
