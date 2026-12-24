@@ -22,7 +22,7 @@ async fn project_delete_does_not_wait_for_the_purge() -> Result<(), HarnessError
     assert_eq!(created.status, 201, "{created:?}");
     let project = created.data()["project"]["id"].as_str().unwrap().to_owned();
     let mut chats = Vec::new();
-    for _ in 0..2 {
+    for _ in 0..3 {
         let created =
             s.gw.post("/sessions", json!({"kind":"project","project_id":project}))
                 .await?;
@@ -33,6 +33,14 @@ async fn project_delete_does_not_wait_for_the_purge() -> Result<(), HarnessError
         chats.push((chat, text));
     }
     crate::memory_fixture::settle(&s.sandbox.data).await?;
+    // The worker takes chats by id and a project lists them by age. With the
+    // lowest id made the youngest, a delete that waits for each chat in turn
+    // meets the one the worker is holding.
+    let lowest = chats.iter().map(|(chat, _)| chat).min().unwrap();
+    open(&s, APP)?.execute(
+        "UPDATE chats SET created_at='9999-01-01T00:00:00.000Z' WHERE id=?1",
+        [lowest],
+    )?;
 
     // No memory can be written meanwhile, so the first purge cannot finish.
     let lease = rules::hold_consolidation_lease(&s.sandbox.data)?;
