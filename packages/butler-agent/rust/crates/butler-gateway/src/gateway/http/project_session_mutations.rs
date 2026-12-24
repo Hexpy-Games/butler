@@ -314,15 +314,9 @@ async fn close_project_owners(
     result: Result<crate::gateway::AppProjectActionResult, GatewayApplicationError>,
 ) -> Result<crate::gateway::AppProjectActionResult, HttpError> {
     let data = result?;
-    let mut closed = Ok(());
     for id in &data.deleted_sessions {
-        let outcome = super::browser_host::agent_calls::close_owner(state, id).await;
-        if closed.is_ok() {
-            closed = outcome;
-        }
+        close_logged(state, id).await;
     }
-    // Every owner was attempted.
-    closed?;
     Ok(data)
 }
 
@@ -332,8 +326,16 @@ async fn close_committed_owner<T>(
     result: Result<T, GatewayApplicationError>,
 ) -> Result<T, HttpError> {
     let data = result?;
-    super::browser_host::agent_calls::close_owner(state, id).await?;
+    close_logged(state, id).await;
     Ok(data)
+}
+
+/// The change is committed: an owner that did not close never fails it.
+async fn close_logged(state: &HttpState, id: &str) {
+    if let Err(error) = super::browser_host::agent_calls::close_owner(state, id).await {
+        let status = error.status();
+        tracing::warn!(session = %id, %status, "A removed conversation was not fully closed");
+    }
 }
 
 fn project_patch(value: &Value) -> Result<AppProjectUpdate, HttpError> {

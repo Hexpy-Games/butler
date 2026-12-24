@@ -41,6 +41,8 @@ impl AppApplication {
         if input.archived == Some(true) {
             return self.archive_session_owned(session_id, title).await;
         }
+        // A chat that is already gone answers at once, not after its purge.
+        self.read_session_row(session_id.clone()).await?;
         let cleanup_guard = self.session_cleanup_locks.acquire(session_id.clone()).await;
         self.read_session_row(session_id.clone()).await?;
         let clock = self.dependencies.identity_clock.clone();
@@ -72,6 +74,8 @@ impl AppApplication {
         title: Option<String>,
     ) -> Result<AppSessionActionResult, GatewayApplicationError> {
         cleanup::replay(self).await;
+        // A chat that is already gone answers at once, not after its purge.
+        self.read_session_row(session_id.clone()).await?;
         let cleanup_guard = self.session_cleanup_locks.acquire(session_id.clone()).await;
         self.read_session_row(session_id.clone()).await?;
         if session_id == "general" {
@@ -127,6 +131,8 @@ impl AppApplication {
             return Ok(result);
         }
         cleanup::replay(self).await;
+        // A chat that is already gone answers at once, not after its purge.
+        self.read_session_row(session_id.clone()).await?;
         let cleanup_guard = self.session_cleanup_locks.acquire(session_id.clone()).await;
         self.read_session_row(session_id.clone()).await?;
         if session_id == "general" {
@@ -209,9 +215,17 @@ fn delete_permanently(
     session_id: &str,
     clock: &dyn crate::gateway::application::AppIdentityClock,
 ) -> Result<AppSessionActionResult, AppStorageError> {
+    erasing(db, |db| delete_chat(db, subscribers, session_id, clock))
+}
+
+/// Runs a permanent deletion so that the removed text does not stay readable.
+pub(in crate::gateway::application) fn erasing<T>(
+    db: &mut Connection,
+    work: impl FnOnce(&mut Connection) -> Result<T, AppStorageError>,
+) -> Result<T, AppStorageError> {
     secure_delete(db, AppStorageError::sqlite, |db| {
         fts_secure_delete(db, "messages_fts").map_err(AppStorageError::sqlite)?;
-        delete_chat(db, subscribers, session_id, clock)
+        work(db)
     })
 }
 

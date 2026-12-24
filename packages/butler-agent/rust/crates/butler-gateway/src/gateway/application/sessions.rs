@@ -7,7 +7,7 @@ mod contracts;
 pub(super) mod identity;
 mod mutations;
 pub(super) mod purge;
-pub(super) use mutations::compare_and_set_title;
+pub(super) use mutations::{compare_and_set_title, erasing};
 mod owner;
 pub(super) mod read;
 mod reads;
@@ -28,6 +28,7 @@ pub(super) use owner::SessionCreationOwner;
 pub use reads::AppSessionReadResult;
 
 use super::events::EventSubscribers;
+use super::keyed_locks::KeyedGuard;
 use super::{AppApplication, AppStorageError, GatewayApplicationError, app_error};
 use crate::gateway::AppListPage;
 use crate::gateway::application::storage::AppStorageCode;
@@ -211,6 +212,7 @@ impl AppApplication {
     ) -> Result<AppSessionSummary, GatewayApplicationError> {
         let clock = self.dependencies.identity_clock.clone();
         let subscribers = self.subscribers.clone();
+        let _id = self.lock_new_chat(input.session_hint.as_deref()).await;
         self.storage
             .execute(move |db| {
                 // Session row and sidebar placement commit together.
@@ -222,6 +224,12 @@ impl AppApplication {
             })
             .await
             .map_err(app_error)
+    }
+
+    /// A purge holds this lock while it runs: no chat may appear under its id meanwhile.
+    pub(super) async fn lock_new_chat(&self, session_hint: Option<&str>) -> Option<KeyedGuard> {
+        let id = write::hinted_identity(session_hint)?;
+        Some(self.session_cleanup_locks.acquire(id).await)
     }
 
     pub(crate) async fn publish_session_created(

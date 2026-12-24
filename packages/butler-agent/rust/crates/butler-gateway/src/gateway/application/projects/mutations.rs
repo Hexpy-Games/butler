@@ -1,7 +1,7 @@
 use rusqlite::{Connection, params};
 use serde::{Deserialize, Serialize};
 
-use super::super::sessions::{cleanup, identity};
+use super::super::sessions::{cleanup, erasing, identity};
 use super::{AppApplication, AppProjectSummary, rows};
 use crate::gateway::GatewayApplicationError;
 use crate::gateway::application::storage::AppStorageCode;
@@ -121,15 +121,22 @@ impl AppApplication {
         let (mut result, deleted_sessions) = self
             .storage
             .execute(move |db| {
-                lifecycle_project(
-                    db,
-                    &subscribers,
-                    &project_id,
-                    action,
-                    display_name.as_deref(),
-                    pinned,
-                    clock.as_ref(),
-                )
+                let change = |db: &mut Connection| {
+                    lifecycle_project(
+                        db,
+                        &subscribers,
+                        &project_id,
+                        action,
+                        display_name.as_deref(),
+                        pinned,
+                        clock.as_ref(),
+                    )
+                };
+                if action == ProjectLifecycle::PermanentDelete {
+                    erasing(db, change)
+                } else {
+                    change(db)
+                }
             })
             .await
             .map_err(app_error)?;

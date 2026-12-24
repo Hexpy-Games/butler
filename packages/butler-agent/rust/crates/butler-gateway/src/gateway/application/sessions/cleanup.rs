@@ -1,9 +1,11 @@
-//! Post-commit cleanup debt of removed conversations, finished after the commit
-//! or later: at startup, before new work or a decision, and before a deletion/archive.
+//! Post-commit cleanup debt of removed conversations. Archive debt is finished
+//! after the commit or later: at startup, before new work or a decision, and before
+//! a deletion/archive. Deletion debt is finished by the purge worker.
 use super::super::{
     AppApplication, AppAssetCommand, AppMemoryCommand, GatewayApplicationError, app_error, canon,
     canon_queue, storage::AppStorageError,
 };
+use super::identity;
 use rusqlite::OptionalExtension;
 use std::sync::Arc;
 use tokio_util::sync::CancellationToken;
@@ -14,12 +16,7 @@ const PAGE_SIZE: usize = 100;
 #[error("session cleanup failures: {0:?}")]
 struct CleanupFailures(Vec<(String, GatewayApplicationError)>);
 
-async fn complete(app: &AppApplication, session_id: String) -> Result<(), GatewayApplicationError> {
-    let guard = app.session_cleanup_locks.acquire(session_id.clone()).await;
-    complete_locked(app, session_id, &guard).await
-}
-
-/// `complete` for a caller whose own work is already committed.
+/// Takes the lock and finishes the debt, for a caller whose own work is already committed.
 pub(in crate::gateway::application) async fn complete_logged(
     app: &AppApplication,
     session_id: String,
@@ -28,31 +25,39 @@ pub(in crate::gateway::application) async fn complete_logged(
     complete_locked_logged(app, session_id, &guard).await;
 }
 
-/// `complete` for a chat that may be in use again: a delete receipt left under
-/// its id is not run.
+/// Finishes archive debt only: the chat may be in use again, and a delete
+/// receipt left under its id is not run.
 pub(in crate::gateway::application) async fn complete_archive(
     app: &AppApplication,
     session_id: String,
 ) -> Result<(), GatewayApplicationError> {
+    // Without a receipt, do not wait behind whoever holds the lock.
+    if !archive_pending(app, session_id.clone()).await? {
+        return Ok(());
+    }
     let guard = app.session_cleanup_locks.acquire(session_id.clone()).await;
-    let id = session_id.clone();
-    let archive: bool = app
-        .storage
+    if !archive_pending(app, session_id.clone()).await? {
+        return Ok(());
+    }
+    complete_locked(app, session_id, &guard).await
+}
+
+async fn archive_pending(
+    app: &AppApplication,
+    session_id: String,
+) -> Result<bool, GatewayApplicationError> {
+    app.storage
         .read(move |db| {
             db.query_row(
                 "SELECT EXISTS(SELECT 1 FROM app_session_delete_cleanups \
                  WHERE session_id=?1 AND kind='archive')",
-                [id],
+                [session_id],
                 |row| row.get(0),
             )
             .map_err(AppStorageError::sqlite)
         })
         .await
-        .map_err(app_error)?;
-    if !archive {
-        return Ok(());
-    }
-    complete_locked(app, session_id, &guard).await
+        .map_err(app_error)
 }
 
 pub(in crate::gateway::application) async fn complete_archive_logged(
@@ -189,13 +194,16 @@ pub(in crate::gateway::application) async fn deletion_pending(
 ) -> Result<bool, GatewayApplicationError> {
     app.storage
         .read(move |db| {
-            db.query_row(
-                "SELECT EXISTS(SELECT 1 FROM app_session_delete_cleanups \
-                 WHERE kind='delete' AND session_hint=?1)",
-                [hint],
-                |row| row.get(0),
-            )
-            .map_err(AppStorageError::sqlite)
+            let receipt: bool = db
+                .query_row(
+                    "SELECT EXISTS(SELECT 1 FROM app_session_delete_cleanups \
+                     WHERE kind='delete' AND session_hint=?1)",
+                    [&hint],
+                    |row| row.get(0),
+                )
+                .map_err(AppStorageError::sqlite)?;
+            // A chat created again under the old id decides its own approvals.
+            Ok(receipt && identity::resolve_owner(db, &hint)?.is_none())
         })
         .await
         .map_err(app_error)
@@ -302,7 +310,7 @@ pub(in crate::gateway::application) async fn replay(app: &AppApplication) {
         let cursor = after.clone();
         let page = app.storage.read(move |db| {
             let mut query = db.prepare(
-                "SELECT session_id FROM app_session_delete_cleanups WHERE session_id>?1 ORDER BY session_id LIMIT ?2",
+                "SELECT session_id FROM app_session_delete_cleanups WHERE kind='archive' AND session_id>?1 ORDER BY session_id LIMIT ?2",
             ).map_err(AppStorageError::sqlite)?;
             query.query_map(rusqlite::params![cursor, PAGE_SIZE], |row| row.get::<_, String>(0))
                 .map_err(AppStorageError::sqlite)?
@@ -318,7 +326,7 @@ pub(in crate::gateway::application) async fn replay(app: &AppApplication) {
         let full = page.len() == PAGE_SIZE;
         for id in page {
             after = id.clone();
-            if let Err(error) = complete(app, id.clone()).await {
+            if let Err(error) = complete_archive(app, id.clone()).await {
                 eprintln!("[session-cleanup] session={id} replay failed: {error:?}");
             }
         }

@@ -102,20 +102,31 @@ fn line_fields(
     }))
 }
 
+/// Whether the file may be taken as this id's: every line that names an owner
+/// names it, and at least one does, unless its file name is unambiguous.
+fn owned_by(path: &Path, field: &'static str, id: &str) -> io::Result<bool> {
+    let mut named = false;
+    let mut other = false;
+    for owner in line_fields(path, field)? {
+        if let Some(owner) = owner? {
+            named |= owner == id;
+            other |= owner != id;
+        }
+    }
+    Ok(!other && (named || unambiguous(id)))
+}
+
 /// File names are lossy, so the file must say it is this session's.
 fn transcript(data_root: &Path, session: &str) -> io::Result<()> {
     let path = butler_runtime::operations::session_transcript_path(data_root, session);
     if !is_file(&path)? {
         return Ok(());
     }
-    let owner = line_fields(&path, "sessionId")?.next().transpose()?;
-    match owner.flatten() {
-        Some(owner) if owner == session => missing_is_done(fs::remove_file(&path)),
-        _ => {
-            tracing::warn!(session = %session, "A transcript of another owner was left");
-            Ok(())
-        }
+    if owned_by(&path, "sessionId", session)? {
+        return missing_is_done(fs::remove_file(&path));
     }
+    tracing::warn!(session = %session, "A transcript of another owner was left");
+    Ok(())
 }
 
 /// Whether no other session id can sanitize to the same file name.
@@ -127,21 +138,13 @@ fn unambiguous(id: &str) -> bool {
             .all(|value| value.is_ascii_alphanumeric() || matches!(value, '_' | '-'))
 }
 
-/// The snapshot file and its lock. A snapshot goes only when every line that
-/// names an owner names this id.
+/// The snapshot file and its lock. A snapshot goes only when its lines say it is
+/// this id's.
 fn compaction(data_root: &Path, id: &str) -> io::Result<()> {
     let path = butler_runtime::context::compaction_snapshot_path(data_root, id);
     let mut owned = unambiguous(id);
     if is_file(&path)? {
-        let mut named = false;
-        let mut other = false;
-        for owner in line_fields(&path, "session_id")? {
-            if let Some(owner) = owner? {
-                named |= owner == id;
-                other |= owner != id;
-            }
-        }
-        owned = !other && (named || owned);
+        owned = owned_by(&path, "session_id", id)?;
         if owned {
             missing_is_done(fs::remove_file(&path))?;
         } else {

@@ -33,11 +33,12 @@ pub(in crate::gateway::application) struct PurgeWorker {
 }
 
 impl PurgeWorker {
-    /// Starts the task once. It stays idle until woken.
+    /// Starts the task once, and wakes it for the receipts left before this start.
     pub(in crate::gateway::application) fn start(&self, app: AppApplication) {
         let mut tasks = self.tasks.lock();
         if tasks.is_empty() {
             tasks.push(tokio::spawn(run(app)));
+            self.wake();
         }
     }
 
@@ -164,6 +165,9 @@ async fn purge_one(
     let Some(receipt) = read_receipt(app, id.to_owned()).await? else {
         return Ok(());
     };
+    // Before any step: nothing of a chat that is in use again may be touched.
+    let hint = BTreeSet::from([receipt.hint.clone()]);
+    ensure_unowned(app, id.to_owned(), hint).await?;
     let mut cleanup_failure = None;
     for (step, result) in cleanup::delete_steps(app, id.to_owned(), receipt.hint.clone()).await {
         if let Err(error) = result {
