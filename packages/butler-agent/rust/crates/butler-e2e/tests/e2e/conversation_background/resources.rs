@@ -7,10 +7,12 @@ use std::time::{Duration, Instant};
 #[tokio::test]
 async fn cbg_07_one_settings_write_and_zero_idle_bytes() -> Result<(), HarnessError> {
     butler_e2e::gate!();
-    let s = Setup::new("CBG-07")?
+    let setup = Setup::new("CBG-07")?
         .env("BUTLER_E2E_IDLE_PROBE", "1")
-        .start()
-        .await?;
+        .env("BUTLER_MEMORY_SYNC_TRACE", "1");
+    crate::memory_fixture::initialize_empty(&setup.sandbox.data)?;
+    let mut s = setup.start().await?;
+    crate::memory_fixture::finish_first_run(&mut s).await?;
     let db = sqlite::open(s.sandbox.data.join("app-server/butler-client.sqlite")).unwrap();
     db.execute_batch(
         "CREATE TABLE cbg_writes(n INTEGER NOT NULL); INSERT INTO cbg_writes VALUES(0);

@@ -1,11 +1,10 @@
-//! LOG-01..07, LOG-SEC-01 and LOG-IDLE-01: public gateway and durable storage.
+//! LOG-01..07 and LOG-SEC-01: public gateway and durable storage.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
     clippy::panic,
     reason = "test assertions"
 )]
-use crate::idle_resources::writes::quiet_after_settle;
 use butler_e2e::e2e::{HarnessError, scenario::Setup};
 use serde_json::{Value, json};
 use std::time::Duration;
@@ -202,25 +201,6 @@ async fn logs_export_manifest() -> Result<(), HarnessError> {
     assert_eq!(manifest["version"], 1);
     assert_eq!(manifest["include_bodies"], false);
     assert!(archive.file_names().all(|n| !n.contains("/bodies/")));
-    s.finish().await
-}
-
-#[tokio::test]
-async fn logs_idle_zero_writes() -> Result<(), HarnessError> {
-    butler_e2e::gate!();
-    let s = Setup::new("LOG-IDLE-01")?.start().await?;
-    s.gw.patch("/settings", json!({"reduce_motion":true}))
-        .await?;
-    let (mut watch, ()) = quiet_after_settle(
-        &s.sandbox.data,
-        Some(&s.gw),
-        &[],
-        async || Ok(()),
-        Duration::from_secs(2),
-    )
-    .await?;
-    watch.assert_unchanged();
-    eprintln!("LOG-IDLE-01 window_s=2 written_bytes=0");
     s.finish().await
 }
 
