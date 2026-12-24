@@ -6,6 +6,7 @@ import { Typo } from "../../components/Typo";
 import { cn } from "../../lib/utils";
 import styles from "./CardList.module.css";
 import { dsClass } from "../../lib/internal";
+import { dsScrollbar } from "../../lib/scrollbarWidth";
 
 export interface CardListProps extends Omit<DsBaseProps<HTMLAttributes<HTMLElement>>, "title"> {
   title?: ReactNode;
@@ -50,7 +51,7 @@ export function CardList({
           {actions}
         </div>
       )}
-      <div className={styles.scroller}>{hasChildren ? children : empty}</div>
+      <div ref={dsScrollbar} className={styles.scroller}>{hasChildren ? children : empty}</div>
     </section>
   );
 }

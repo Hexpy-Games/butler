@@ -1,5 +1,6 @@
-//! A delivered file shares as a page (its Library item names the file by `file_id`).
-use super::{deliver, documents, run_turn, stub, write};
+//! The chat result names its 서랍 card, and the delivered file shares as a page.
+//! The chat result still names that card after the chat is archived.
+use super::{deliver, documents, last, run_turn, stub, write};
 use butler_e2e::e2e::{
     HarnessError, cassette::Cassette, fake_butler_cloud::FakeButlerCloud, scenario::Setup,
     security::AdminClient,
@@ -41,14 +42,35 @@ async fn delivered_html_shares_as_a_page() -> Result<(), HarnessError> {
         .await?;
     assert_eq!(reply.status, 200, "{}", reply.text);
     run_turn(&s, &script, "Make a page.").await?;
+    let message = last(&s).await?;
+    let library_id = message["artifacts"][0]["library_id"].as_str().unwrap();
     let docs = documents(&s).await?;
     assert_eq!(docs[0]["file"]["mime_type"], "text/html", "{docs:?}");
-    let path = format!("/library/{}/publish", docs[0]["id"].as_str().unwrap());
+    assert_eq!(docs[0]["id"], library_id);
+    let reply = s.gw.get(&format!("/library/{library_id}")).await?;
+    assert_eq!(reply.status, 200, "{}", reply.text);
+    let path = format!("/library/{library_id}/publish");
     let reply = s.gw.post(&path, json!({})).await?;
     assert_eq!(reply.status, 200, "{}", reply.text);
     assert!(fake.seen().contains(&format!(
         "PUT /v1/pages/k7m2q9xd4b3hn/blobs/{:x}",
         Sha256::digest(html.as_bytes())
     )));
+    let reply =
+        s.gw.post("/sessions/general/clear", json!({"title": "Archived"}))
+            .await?;
+    assert_eq!(reply.status, 200, "{}", reply.text);
+    let archived = reply.data()["archived_session"]["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let messages = s.gw.messages(&archived).await?;
+    let kept = messages.iter().find(|m| m["id"] == message["id"]).unwrap();
+    assert_eq!(kept["artifacts"][0]["library_id"], library_id);
+    let reply =
+        s.gw.get(&format!("/artifacts?session_id={archived}"))
+            .await?;
+    assert_eq!(reply.status, 200, "{}", reply.text);
+    assert_eq!(reply.data()["artifacts"][0]["library_id"], library_id);
     s.finish().await
 }
