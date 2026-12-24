@@ -103,10 +103,24 @@ impl AuthOwner<'_> {
             .as_str()
             .ok_or_else(|| chatgpt_error("chatgpt_sign_in_required"))?;
         butler_log::register_secret(token);
-        Ok(ProviderAuth::ChatGptPlan {
-            authorization: zeroize::Zeroizing::new(format!("Bearer {token}")),
-            registration: chatgpt::registration(&raw)
-                .ok_or_else(|| chatgpt_error("chatgpt_sign_in_required"))?,
+        let authorization = zeroize::Zeroizing::new(format!("Bearer {token}"));
+        let registration =
+            chatgpt::registration(&raw).ok_or_else(|| chatgpt_error("chatgpt_sign_in_required"))?;
+        Ok(match chatgpt::method(&raw) {
+            chatgpt::SignInMethod::Official => ProviderAuth::ChatGptPlan {
+                authorization,
+                registration,
+            },
+            chatgpt::SignInMethod::Legacy => ProviderAuth::ChatGptLegacy {
+                authorization,
+                account_id: raw["account_id"]
+                    .as_str()
+                    .filter(|s| !s.is_empty())
+                    .ok_or_else(|| chatgpt_error("chatgpt_sign_in_required"))?
+                    .to_owned(),
+                user_agent: chatgpt::legacy::user_agent(self.environment),
+                registration,
+            },
         })
     }
 }

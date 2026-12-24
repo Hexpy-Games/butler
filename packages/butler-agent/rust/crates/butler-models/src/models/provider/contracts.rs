@@ -12,6 +12,14 @@ pub enum ProviderAuthMode {
     None,
     ApiKey,
     ChatGptPlan,
+    ChatGptLegacy,
+}
+
+impl ProviderAuthMode {
+    /// Either ChatGPT sign-in: billed to the plan, stateless Responses.
+    pub(crate) fn is_chatgpt(self) -> bool {
+        matches!(self, Self::ChatGptPlan | Self::ChatGptLegacy)
+    }
 }
 
 /// Request-local credential lease. It is neither serializable nor debuggable;
@@ -23,6 +31,12 @@ pub enum ProviderAuth {
         authorization: zeroize::Zeroizing<String>,
         registration: String,
     },
+    ChatGptLegacy {
+        authorization: zeroize::Zeroizing<String>,
+        account_id: String,
+        user_agent: String,
+        registration: String,
+    },
 }
 
 impl ProviderAuth {
@@ -31,6 +45,23 @@ impl ProviderAuth {
             Self::None => ProviderAuthMode::None,
             Self::ApiKey(_) => ProviderAuthMode::ApiKey,
             Self::ChatGptPlan { .. } => ProviderAuthMode::ChatGptPlan,
+            Self::ChatGptLegacy { .. } => ProviderAuthMode::ChatGptLegacy,
+        }
+    }
+
+    /// The authorization and registration of either ChatGPT sign-in.
+    pub(crate) fn chatgpt(&self) -> Option<(&zeroize::Zeroizing<String>, &str)> {
+        match self {
+            Self::ChatGptPlan {
+                authorization,
+                registration,
+            }
+            | Self::ChatGptLegacy {
+                authorization,
+                registration,
+                ..
+            } => Some((authorization, registration)),
+            Self::None | Self::ApiKey(_) => None,
         }
     }
 }

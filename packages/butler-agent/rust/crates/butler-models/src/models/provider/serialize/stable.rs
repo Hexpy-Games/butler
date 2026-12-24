@@ -127,6 +127,11 @@ pub(in crate::models::provider) fn identity(
             "chatgpt_plan",
             "butler.openai-chatgpt-plan-final-json.v1",
         ),
+        ProviderAuthMode::ChatGptLegacy => (
+            "openai-codex",
+            "codex_subscription",
+            "butler.openai-codex-final-json.v1",
+        ),
         ProviderAuthMode::None => {
             return Err(invariant("stable_provider_prefix_contract_invalid"));
         }

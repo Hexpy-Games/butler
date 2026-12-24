@@ -13,6 +13,9 @@ use tokio::{
 };
 use tokio_util::sync::CancellationToken;
 
+/// The one callback port registered for the legacy client.
+const LEGACY_CALLBACK_PORT: &str = "1455";
+
 pub(crate) const SPEC: CallbackSpec = CallbackSpec {
     path: "/auth/callback",
     port_env: "BUTLER_CHATGPT_OAUTH_PORT",
@@ -49,6 +52,11 @@ impl Attempt {
         redirect_port: Option<u16>,
         socket_path: Option<PathBuf>,
     ) -> Result<Self, String> {
+        if kind == SignInKind::Legacy
+            && (redirect_port.is_some() || butler_models::models::sealed::is_enabled())
+        {
+            return Err("legacy_sign_in_unavailable".into());
+        }
         let secrets = configuration
             .chatgpt_prepare(kind)
             .await
@@ -66,7 +74,7 @@ impl Attempt {
                 None,
             )
         } else {
-            let (listener, uri, port) = bind_tcp(configuration, redirect_port).await?;
+            let (listener, uri, port) = bind_tcp(configuration, kind, redirect_port).await?;
             (Listener::Tcp(listener), uri, port)
         };
         let auth_url = chatgpt::authorize::url(&secrets, &redirect_uri)
@@ -171,9 +179,15 @@ async fn read_one<S: AsyncRead + AsyncWrite + Unpin>(
 
 async fn bind_tcp(
     configuration: &ModelConfiguration,
+    kind: SignInKind,
     redirect_port: Option<u16>,
 ) -> Result<(TcpListener, String, Option<u16>), String> {
     let (port, host) = configuration.chatgpt_callback_environment();
+    let port = if kind == SignInKind::Legacy {
+        port.or(Some(LEGACY_CALLBACK_PORT))
+    } else {
+        port
+    };
     let bound = if redirect_port.is_some() || butler_models::models::sealed::is_enabled() {
         oauth_callback::bind_with_environment(
             SPEC,
@@ -203,6 +217,12 @@ async fn bind_tcp(
     };
     let redirect_uri =
         redirect_port.map_or(bound_uri, |p| format!("http://127.0.0.1:{p}{}", SPEC.path));
+    // The legacy client registered its redirect with this host name.
+    let redirect_uri = if kind == SignInKind::Legacy {
+        redirect_uri.replacen("//127.0.0.1:", "//localhost:", 1)
+    } else {
+        redirect_uri
+    };
     Ok((listener, redirect_uri, callback_port))
 }
 

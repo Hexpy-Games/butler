@@ -113,6 +113,7 @@ pub struct ModelConfigurationEnvironment {
     pub openai_prompt_cache_key_prefix: Option<String>,
     pub openai_prompt_cache_retention: Option<String>,
     pub chatgpt_api_base_url: Option<String>,
+    pub chatgpt_legacy_api_base_url: Option<String>,
     pub chatgpt_auth_issuer: Option<String>,
     pub chatgpt_auth_dir: Option<PathBuf>,
     pub chatgpt_oauth_port: Option<String>,

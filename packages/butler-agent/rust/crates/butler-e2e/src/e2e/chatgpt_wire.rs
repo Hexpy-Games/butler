@@ -111,7 +111,7 @@ fn collect_functions<'a>(value: &'a Value, path: &str, found: &mut Vec<(String, 
         _ => {}
     }
 }
-pub fn assert_request(headers: &HeaderMap, body: &Value) -> Result<(), Violation> {
+fn assert_body(body: &Value) -> Result<(), Violation> {
     let check = |valid: bool, name: &str| {
         if valid {
             Ok(())
@@ -151,6 +151,17 @@ pub fn assert_request(headers: &HeaderMap, body: &Value) -> Result<(), Violation
             .is_none_or(|items| items.iter().all(|item| item["role"] != "system")),
         "system_role",
     )?;
+    Ok(())
+}
+pub fn assert_request(headers: &HeaderMap, body: &Value) -> Result<(), Violation> {
+    let check = |valid: bool, name: &str| {
+        if valid {
+            Ok(())
+        } else {
+            Err(Violation(name.into()))
+        }
+    };
+    assert_body(body)?;
     if let Some(tools) = body["tools"].as_array() {
         for tool in tools {
             check(tool["type"] != "function", "top_level_function")?;
@@ -192,6 +203,54 @@ pub fn assert_http(
         return Err(Violation("responses_path".into()));
     }
     assert_request(headers, body)
+}
+/// The legacy sign-in's route: plain function tools and its own headers.
+pub fn assert_legacy_http(
+    method: &Method,
+    path: &str,
+    headers: &HeaderMap,
+    body: &Value,
+) -> Result<(), Violation> {
+    let check = |valid: bool, name: &str| {
+        if valid {
+            Ok(())
+        } else {
+            Err(Violation(name.into()))
+        }
+    };
+    check(method == Method::POST, "method_post")?;
+    check(path == "/backend-api/codex/responses", "responses_path")?;
+    assert_body(body)?;
+    check(
+        body["tools"]
+            .as_array()
+            .is_none_or(|tools| tools.iter().all(|tool| tool["type"] != "namespace")),
+        "legacy_namespace",
+    )?;
+    let header = |name: &str| headers.get(name).and_then(|h| h.to_str().ok());
+    check(
+        header("authorization").is_some_and(|h| h.starts_with("Bearer ")),
+        "bearer_authorization",
+    )?;
+    check(
+        header("chatgpt-account-id") == Some("e2e-account"),
+        "chatgpt_account_id",
+    )?;
+    check(header("originator") == Some("butler"), "originator")?;
+    check(
+        header("openai-beta") == Some("responses=experimental"),
+        "openai_beta",
+    )?;
+    check(
+        header("user-agent").is_some_and(|h| h.starts_with("butler (")),
+        "user_agent",
+    )?;
+    check(header("accept") == Some("text/event-stream"), "accept")?;
+    check(
+        header("session-id") == body["prompt_cache_key"].as_str(),
+        "session_id_cache_key",
+    )?;
+    Ok(())
 }
 /// One common middleware call on every serving stub router.
 pub async fn validate(request: Request<Body>, next: Next) -> Response {

@@ -15,6 +15,7 @@ use std::{
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt};
 struct SearchState {
     primary: usize,
+    fallback: usize,
 }
 struct Server {
     base: String,
@@ -30,10 +31,14 @@ impl Server {
     async fn start() -> Result<Self, HarnessError> {
         let listener = tokio::net::TcpListener::bind(("127.0.0.1", 0)).await?;
         let base = format!("http://{}", listener.local_addr()?);
-        let state = Arc::new(Mutex::new(SearchState { primary: 0 }));
+        let state = Arc::new(Mutex::new(SearchState {
+            primary: 0,
+            fallback: 0,
+        }));
         let app = Router::new().route("/v1/responses",post(primary))
             .route_layer(axum::middleware::from_fn(butler_e2e::e2e::chatgpt_wire::validate))
             .route("/v1/models",get(|| async { Json(json!({"models":[{"slug":"gpt-6-luna","display_name":"Luna","visibility":"list"}]})) }))
+            .route("/search", axum::routing::any(fallback))
             .with_state(state.clone());
         let task = tokio::spawn(async move {
             let _ = axum::serve(listener, app).await;
@@ -63,6 +68,10 @@ async fn primary(
         }),
     )
         .into_response()
+}
+async fn fallback(State(state): State<Arc<Mutex<SearchState>>>) -> Response {
+    state.lock().unwrap().fallback += 1;
+    ([("content-type", "text/html")], "").into_response()
 }
 struct Companion {
     child: tokio::process::Child,
@@ -150,5 +159,33 @@ async fn siwc_16_chatgpt_plan_web_search_returns_sources() -> Result<(), Harness
     assert_eq!(server.state.lock().unwrap().primary, 2);
     upgraded.child.kill().await?;
     upgraded.child.wait().await?;
+    s.finish().await
+}
+#[tokio::test]
+async fn leg_web_search_uses_duckduckgo() -> Result<(), HarnessError> {
+    butler_e2e::gate!();
+    let server = Server::start().await?;
+    let authority = FakeChatGptAuthority::start().await?;
+    let s = butler_e2e::e2e::scenario::Setup::new("LEG-SEARCH")?
+        .without_credential()
+        .env("BUTLER_CHATGPT_AUTH_ISSUER", &authority.issuer)
+        .env("BUTLER_CHATGPT_OAUTH_PORT", "0")
+        .start()
+        .await?;
+    let flow = start(&s, json!({"kind":"legacy"})).await?;
+    authority.browser(&flow).await?;
+    assert_eq!(settle(&s, &flow).await?["status"], "completed");
+    let path = s.sandbox.data.join("butler.config.json");
+    let mut config: Value = serde_json::from_slice(&std::fs::read(&path)?)?;
+    config["webSearch"] = json!({"provider":"chatgpt-plan-web-search",
+        "model":"openai/gpt-6-luna","planning":{"enabled":false}});
+    std::fs::write(&path, serde_json::to_vec(&config)?)?;
+    let mut companion = Companion::start(&s, &server)?;
+    let result = companion.search().await?;
+    assert_ne!(result["provider"], "chatgpt-plan-web-search", "{result}");
+    assert_eq!(server.state.lock().unwrap().primary, 0);
+    assert!(server.state.lock().unwrap().fallback > 0, "{result}");
+    companion.child.kill().await?;
+    companion.child.wait().await?;
     s.finish().await
 }

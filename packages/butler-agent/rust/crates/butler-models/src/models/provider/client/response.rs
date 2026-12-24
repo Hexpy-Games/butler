@@ -83,7 +83,9 @@ impl ModelProvider {
             super::super::redact::redact_local_error(error, secret);
         }
         error.auth_type = match &config.auth {
-            ProviderAuth::ChatGptPlan { .. } => Some("chatgpt_oauth".into()),
+            ProviderAuth::ChatGptPlan { .. } | ProviderAuth::ChatGptLegacy { .. } => {
+                Some("chatgpt_oauth".into())
+            }
             ProviderAuth::ApiKey(_) => Some("api_key".into()),
             ProviderAuth::None => None,
         };

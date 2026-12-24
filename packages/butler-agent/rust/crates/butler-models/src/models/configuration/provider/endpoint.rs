@@ -16,15 +16,19 @@ pub(super) fn resolve(
     auth: crate::models::ProviderAuthMode,
 ) -> Result<Url, Box<ProviderRequestError>> {
     if provider == "openai" {
-        let base = if auth == crate::models::ProviderAuthMode::ChatGptPlan {
-            configuration.chatgpt_api_base().to_owned()
-        } else {
-            configuration
+        let base = match auth {
+            crate::models::ProviderAuthMode::ChatGptPlan => {
+                configuration.chatgpt_api_base().to_owned()
+            }
+            crate::models::ProviderAuthMode::ChatGptLegacy => {
+                configuration.chatgpt_legacy_api_base().to_owned()
+            }
+            _ => configuration
                 .environment
                 .openai_base_url
                 .as_deref()
                 .unwrap_or("https://api.openai.com/v1")
-                .to_owned()
+                .to_owned(),
         };
         let base = trim_slashes(&base);
         let value = if base.ends_with("/responses") {
@@ -115,10 +119,7 @@ pub(super) fn wire_model(
                 provider == parsed.provider_id && model == parsed.model_id
             })
     });
-    if metadata.provider_id == "openai"
-        && auth != crate::models::ProviderAuthMode::ChatGptPlan
-        && !alias
-    {
+    if metadata.provider_id == "openai" && !auth.is_chatgpt() && !alias {
         parsed.model_id.clone()
     } else {
         metadata.model_id.clone()

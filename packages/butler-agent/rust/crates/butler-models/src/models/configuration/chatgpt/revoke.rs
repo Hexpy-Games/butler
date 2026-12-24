@@ -1,5 +1,5 @@
 use super::super::ModelConfiguration;
-use super::{Error, authority::ChatGptAuthority, store};
+use super::{Error, SignInMethod, authority::ChatGptAuthority, store};
 use serde_json::Value;
 
 impl ModelConfiguration {
@@ -13,11 +13,7 @@ impl ModelConfiguration {
             None => true,
             Some(token) => tokio::time::timeout(
                 std::time::Duration::from_secs(5),
-                revoke(
-                    &self.chatgpt_authority,
-                    token,
-                    registration["client_id"].as_str().unwrap_or(""),
-                ),
+                revoke(&self.chatgpt_authority, &registration, token),
             )
             .await
             .unwrap_or(false),
@@ -38,24 +34,36 @@ impl ModelConfiguration {
         Ok(revoked)
     }
 }
-async fn revoke(authority: &ChatGptAuthority, token: &str, client: &str) -> bool {
-    let Ok(discovery) = authority.discovery().await else {
+async fn revoke(authority: &ChatGptAuthority, registration: &Value, token: &str) -> bool {
+    let client = registration["client_id"].as_str().unwrap_or("");
+    let method = super::method(registration);
+    let endpoints = match method {
+        SignInMethod::Legacy => authority.legacy_endpoints(),
+        SignInMethod::Official => authority.discovery().await,
+    };
+    let Ok(discovery) = endpoints else {
         return false;
     };
     let Ok(http) = authority.client() else {
         return false;
     };
     for attempt in 0..3 {
-        let response = http
+        let request = http
             .post(&discovery.revocation_endpoint)
-            .phase(butler_log::http::Phase::current().sensitive())
-            .form(&[
+            .phase(butler_log::http::Phase::current().sensitive());
+        let request = match method {
+            SignInMethod::Legacy => request.json(&serde_json::json!({
+                "token": token,
+                "token_type_hint": "refresh_token",
+                "client_id": client,
+            })),
+            SignInMethod::Official => request.form(&[
                 ("token", token),
                 ("token_type_hint", "refresh_token"),
                 ("client_id", client),
-            ])
-            .send()
-            .await;
+            ]),
+        };
+        let response = request.send().await;
         match response {
             Ok(response) if response.status() == reqwest::StatusCode::OK => return true,
             Ok(response) if !response.status().is_server_error() => return false,

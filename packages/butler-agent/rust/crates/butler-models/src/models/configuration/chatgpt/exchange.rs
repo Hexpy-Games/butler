@@ -1,5 +1,8 @@
 use super::super::ModelConfiguration;
-use super::{Error, RESOURCE, SignInAttempt, SignInOutcome, authority, id_token, store};
+use super::{
+    Error, RESOURCE, SignInAttempt, SignInKind, SignInMethod, SignInOutcome, authority, id_token,
+    store,
+};
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
 
@@ -11,41 +14,42 @@ impl ModelConfiguration {
         code: &str,
         redirect: &str,
     ) -> Result<Value, Error> {
+        if attempt.kind == SignInKind::Legacy {
+            let token = self
+                .redeem(
+                    attempt,
+                    &[
+                        ("grant_type", "authorization_code"),
+                        ("client_id", attempt.client_id.as_str()),
+                        ("code", code),
+                        ("code_verifier", &attempt.verifier),
+                        ("redirect_uri", redirect),
+                    ],
+                )
+                .await?;
+            return super::legacy::registration(
+                attempt,
+                &token,
+                self.clock.now_epoch_millis(),
+                &self.clock.now_iso(),
+            );
+        }
         let client = callback_client(attempt, params)?;
         let paths = self.chatgpt_paths().await?;
         retain_pending(&paths, attempt, &client).await?;
-        let mut response = self
-            .chatgpt_authority
-            .client()?
-            .post(&attempt.discovery.token_endpoint)
-            .phase(butler_log::http::Phase::current().sensitive())
-            .header(reqwest::header::ACCEPT, "application/json")
-            .form(&[
-                ("grant_type", "authorization_code"),
-                ("client_id", client.as_str()),
-                ("code", code),
-                ("code_verifier", &attempt.verifier),
-                ("redirect_uri", redirect),
-                ("resource", RESOURCE),
-            ])
-            .send()
-            .await
-            .map_err(|_| "oauth_exchange_failed")?;
-        let success = response.status() == reqwest::StatusCode::OK;
-        let token = authority::response_value(&mut response).await?;
-        if !success {
-            return Err(
-                if token["error"] == "invalid_grant"
-                    || token
-                        .pointer("/error/code")
-                        .is_some_and(|c| c == "invalid_grant")
-                {
-                    "oauth_code_expired"
-                } else {
-                    "oauth_exchange_failed"
-                },
-            );
-        }
+        let token = self
+            .redeem(
+                attempt,
+                &[
+                    ("grant_type", "authorization_code"),
+                    ("client_id", client.as_str()),
+                    ("code", code),
+                    ("code_verifier", &attempt.verifier),
+                    ("redirect_uri", redirect),
+                    ("resource", RESOURCE),
+                ],
+            )
+            .await?;
         validate_response(&token)?;
         let claims = id_token::verify(
             &self.chatgpt_authority,
@@ -73,11 +77,43 @@ impl ModelConfiguration {
             &self.clock.now_iso(),
         ))
     }
+    async fn redeem(&self, attempt: &SignInAttempt, form: &[(&str, &str)]) -> Result<Value, Error> {
+        let mut response = self
+            .chatgpt_authority
+            .client()?
+            .post(&attempt.discovery.token_endpoint)
+            .phase(butler_log::http::Phase::current().sensitive())
+            .header(reqwest::header::ACCEPT, "application/json")
+            .form(form)
+            .send()
+            .await
+            .map_err(|_| "oauth_exchange_failed")?;
+        let success = response.status() == reqwest::StatusCode::OK;
+        let token = authority::response_value(&mut response).await?;
+        if !success {
+            return Err(
+                if token["error"] == "invalid_grant"
+                    || token
+                        .pointer("/error/code")
+                        .is_some_and(|c| c == "invalid_grant")
+                {
+                    "oauth_code_expired"
+                } else {
+                    "oauth_exchange_failed"
+                },
+            );
+        }
+        Ok(token)
+    }
     pub async fn chatgpt_save(&self, registration: Value) -> Result<SignInOutcome, Error> {
         let paths = self.chatgpt_paths().await?;
         let label = super::label(&registration);
         let plan_enabled = super::plan_enabled(&registration);
         store::update(&paths, paths.registration.clone(), move |raw| {
+            // A sign-in of the other kind is replaced whole, never merged.
+            if super::method(raw) != super::method(&registration) {
+                *raw = json!({});
+            }
             let object = raw.as_object_mut().ok_or("oauth_profile_write_failed")?;
             object.extend(
                 registration
@@ -107,6 +143,13 @@ async fn retain_pending(
         let issued = client.to_owned();
         let issuer = attempt.discovery.issuer.clone();
         store::update(paths, paths.registration.clone(), move |raw| {
+            if super::method(raw) == SignInMethod::Legacy {
+                // A live legacy sign-in stays until the official one succeeds.
+                if super::signed_in(raw) {
+                    return Ok(());
+                }
+                *raw = json!({});
+            }
             if super::signed_in(raw) {
                 return Err("oauth_account_mismatch");
             }
@@ -156,7 +199,7 @@ fn validate_response(token: &Value) -> Result<(), Error> {
     }
     Ok(())
 }
-fn registration(
+pub(super) fn registration(
     attempt: &SignInAttempt,
     client: &str,
     token: &Value,

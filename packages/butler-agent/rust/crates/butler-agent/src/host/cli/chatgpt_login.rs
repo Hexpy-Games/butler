@@ -5,10 +5,12 @@ use butler_platform::{desktop, process_control};
 use std::{io::Write, path::PathBuf};
 use tokio_util::sync::CancellationToken;
 
+const LEGACY_HINT: &str = "If this sign-in is blocked, run: butler auth login --legacy";
+
 pub(crate) async fn run(
     installation: ResolvedInstallation,
     requested: PathBuf,
-    new_account: bool,
+    kind: SignInKind,
 ) -> Result<(), HostError> {
     let data = tokio::task::spawn_blocking(move || installation.validate_data_root(&requested))
         .await
@@ -16,11 +18,9 @@ pub(crate) async fn run(
     super::http_logs::prepare(&data);
     let owner = open_auth_models(data).await?;
     let configuration = owner.configuration.clone();
-    let kind = if new_account {
-        SignInKind::NewAccount
-    } else {
-        SignInKind::Default
-    };
+    if kind != SignInKind::Legacy {
+        eprintln!("{LEGACY_HINT}");
+    }
     let attempt = Attempt::start(&configuration, kind, None, None)
         .await
         .map_err(HostError::from)?;

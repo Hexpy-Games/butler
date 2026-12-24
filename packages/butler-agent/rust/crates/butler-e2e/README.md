@@ -181,6 +181,8 @@ through the product's own address variables.
 | Local model server (`/api/tags`, `/v1/models`, `/v1/chat/completions`: streamed, cut, without `[DONE]`, or refusing to stream) | `BUTLER_OLLAMA_BASE_URL`, `BUTLER_LM_STUDIO_BASE_URL`, a registered local model's server URL |
 | Provider model list that checks keys (OpenAI bearer, Anthropic `x-api-key`) | `OPENAI_BASE_URL`, `BUTLER_ANTHROPIC_BASE_URL` |
 | ChatGPT discovery, JWKS, authorization and token endpoints | `BUTLER_CHATGPT_AUTH_ISSUER` |
+| Legacy ChatGPT authorization, token and revocation endpoints | `BUTLER_CHATGPT_AUTH_ISSUER` |
+| Legacy ChatGPT Responses route | `BUTLER_CHATGPT_LEGACY_API_BASE_URL` |
 
 The module doc cites the documented source (URL, pinned commit where the
 docs live in a repository) of every shape. Values no document shows are

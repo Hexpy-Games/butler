@@ -5,6 +5,7 @@
 )]
 //! E2E scenarios of the remote domain (one test binary per domain; see Cargo.toml).
 mod butler_account;
+mod chatgpt_legacy;
 mod chatgpt_plan_usage;
 mod chatgpt_session;
 mod chatgpt_sign_in;

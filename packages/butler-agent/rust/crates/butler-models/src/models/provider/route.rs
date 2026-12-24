@@ -6,14 +6,14 @@ use reqwest::header::HeaderValue;
 use serde_json::Value;
 
 use super::super::{HostedApiShape, transport};
-use super::contracts::{ProviderAuth, ProviderAuthMode};
+use super::contracts::ProviderAuth;
 use super::serialize::Carrier;
 
 pub(in crate::models::provider) fn carrier(
     config: &super::contracts::ProviderRequestConfig,
 ) -> (Carrier, transport::ResponseMode, &'static str) {
     if config.metadata.provider_id == "openai" {
-        return if matches!(config.auth.mode(), ProviderAuthMode::ChatGptPlan) {
+        return if config.auth.mode().is_chatgpt() {
             (
                 Carrier::Responses,
                 transport::ResponseMode::ChatGptPlanSse,
@@ -76,6 +76,18 @@ pub(in crate::models::provider) fn authorize(
         ProviderAuth::ChatGptPlan { authorization, .. } => request
             .header("authorization", authorization.as_str())
             .header("accept", "text/event-stream"),
+        ProviderAuth::ChatGptLegacy {
+            authorization,
+            account_id,
+            user_agent,
+            ..
+        } => request
+            .header("authorization", authorization.as_str())
+            .header("accept", "text/event-stream")
+            .header("openai-beta", "responses=experimental")
+            .header("user-agent", user_agent)
+            .header("chatgpt-account-id", account_id)
+            .header("originator", crate::models::chatgpt::legacy::ORIGINATOR),
     }
 }
 
@@ -85,7 +97,7 @@ pub(in crate::models::provider) fn cache_affinity(
     auth: &ProviderAuth,
     body: &Value,
 ) -> RequestBuilder {
-    if matches!(auth, ProviderAuth::ChatGptPlan { .. })
+    if auth.mode().is_chatgpt()
         && let Some(key) = body.get("prompt_cache_key").and_then(Value::as_str)
         && let Ok(value) = HeaderValue::from_str(key)
     {

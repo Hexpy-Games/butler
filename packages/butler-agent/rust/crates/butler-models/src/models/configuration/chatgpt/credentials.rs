@@ -1,5 +1,5 @@
 //! Public inventory of held OAuth credentials; registration secrets never leave this module.
-use super::{Error, signed_in, store};
+use super::{Error, SignInMethod, method, signed_in, store};
 use crate::models::ModelConfiguration;
 use serde::Serialize;
 
@@ -31,7 +31,10 @@ impl ModelConfiguration {
             credentials.push(OauthCredential {
                 id: "chatgpt",
                 provider: "chatgpt",
-                kind: "sign_in",
+                kind: match method(&raw) {
+                    SignInMethod::Legacy => "legacy_sign_in",
+                    SignInMethod::Official => "sign_in",
+                },
                 label: Some(super::label(&raw)),
                 obtained_at: raw["signed_in_at"]
                     .as_str()

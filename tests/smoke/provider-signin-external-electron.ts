@@ -127,9 +127,11 @@ try {
   assert.equal(await page.locator('[data-slot="setup-step-header"]').getByRole("button", { name: copy.firstRun.back, exact: true }).count(), 1);
   assert(await footer.getByRole("button", { name: copy.firstRun.next, exact: true }).isDisabled());
   assert.equal(await footer.locator('[data-slot="button-container"]').evaluate(node => getComputedStyle(node).justifyContent), "flex-end");
+  assert.equal(await page.getByRole("button", { name: copy.chatgptSignIn.legacy, exact: true }).count(), 1);
   await page.getByRole("button", { name: copy.chatgptPlan.continue, exact: true }).click();
   await page.getByRole("button", { name: copy.chatgptSignIn.open, exact: true, disabled: false }).waitFor();
   assert.equal(stub.state.started, 1, "one explicit first-run start");
+  assert.equal(await page.getByRole("button", { name: copy.chatgptSignIn.legacy, exact: true }).count(), 1);
   assert(await footer.getByRole("button", { name: copy.firstRun.cancel, exact: true }).isEnabled());
   assert.equal(await page.getByRole("button", { name: copy.chatgptSignIn.copy, exact: true }).count(), 1);
   const waitingActions = page.getByRole("button", { name: copy.chatgptSignIn.open, exact: true }).locator('..');
@@ -182,6 +184,11 @@ try {
   if (smokeCapture) await page.screenshot({ path: join(evidence, "settings-external.png") });
   await page.getByRole("button", { name: copy.chatgptSignIn.open, exact: true }).click();
   await assertExternal("Settings reopen", [keyUrl, firstRunUrl, firstRunUrl, firstRunUrl, firstRunUrl]);
+  await page.getByRole("button", { name: copy.chatgptSignIn.legacy, exact: true }).click();
+  await waitBrowser(async () => stub.state.started === 3, "Settings legacy start");
+  assert.equal(stub.state.starts.at(-1)?.kind, "legacy");
+  await page.getByRole("button", { name: copy.chatgptPlan.continue, exact: true }).waitFor();
+  await assertExternal("Settings legacy sign-in", [keyUrl, firstRunUrl, firstRunUrl, firstRunUrl, firstRunUrl, firstRunUrl]);
   stub.state.oauthStatus = "completed";
   await waitBrowser(async () => await add.isEnabled(), "Add after sign-in");
   await add.click();

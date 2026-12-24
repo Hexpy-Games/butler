@@ -572,6 +572,10 @@ export interface AppCopy {
     failed: string;
     restart: string;
     complete: string;
+    legacy: string;
+    legacyHint: string;
+    legacyComplete: string;
+    legacyPortBusy: string;
     addHint: string;
   };
   chatgptPlan: {

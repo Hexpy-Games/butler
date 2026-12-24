@@ -34,6 +34,7 @@ struct Flow {
     /// The provider accepted the code: the sign-in is being saved and can
     /// no longer be cancelled.
     completing: bool,
+    kind: SignInKind,
 }
 
 type FlowTable = Arc<Mutex<Vec<Flow>>>;
@@ -70,7 +71,7 @@ impl OauthFlows {
         callback_socket: Option<std::path::PathBuf>,
     ) -> OauthFlowView {
         let _serial = self.starting.lock().await;
-        if force || kind != SignInKind::Default || redirect_port.is_some() {
+        if force || kind != SignInKind::Default || redirect_port.is_some() || self.legacy_open() {
             self.cancel_open().await;
         } else {
             if let Some(view) = self.open_view() {
@@ -83,16 +84,15 @@ impl OauthFlows {
                         | butler_models::models::chatgpt::ChatGptAccountStatus::PlanOff
                 )
             {
-                return self.record(finished(
-                    OauthFlowStatus::ProfileExists,
-                    account.label,
-                    None,
-                ));
+                return self.record(
+                    finished(OauthFlowStatus::ProfileExists, account.label, None),
+                    kind,
+                );
             }
         }
         match Attempt::start(&self.configuration, kind, redirect_port, callback_socket).await {
-            Ok(attempt) => self.spawn(attempt),
-            Err(code) => self.record(finished(OauthFlowStatus::Failed, None, Some(code))),
+            Ok(attempt) => self.spawn(attempt, kind),
+            Err(code) => self.record(finished(OauthFlowStatus::Failed, None, Some(code)), kind),
         }
     }
 
@@ -153,7 +153,14 @@ impl OauthFlows {
             .map(|flow| flow.view.clone())
     }
 
-    fn spawn(&self, attempt: Attempt) -> OauthFlowView {
+    fn legacy_open(&self) -> bool {
+        self.flows
+            .lock()
+            .iter()
+            .any(|flow| flow.view.status.is_open() && flow.kind == SignInKind::Legacy)
+    }
+
+    fn spawn(&self, attempt: Attempt, kind: SignInKind) -> OauthFlowView {
         let mut view = finished(OauthFlowStatus::Pending, None, None);
         view.auth_url = Some(attempt.auth_url.clone());
         view.redirect_uri = Some(attempt.redirect_uri.clone());
@@ -180,12 +187,13 @@ impl OauthFlows {
                 stop,
                 task: Some(task),
                 completing: false,
+                kind,
             },
         );
         view
     }
 
-    fn record(&self, view: OauthFlowView) -> OauthFlowView {
+    fn record(&self, view: OauthFlowView, kind: SignInKind) -> OauthFlowView {
         insert(
             &mut self.flows.lock(),
             Flow {
@@ -193,6 +201,7 @@ impl OauthFlows {
                 stop: CancellationToken::new(),
                 task: None,
                 completing: false,
+                kind,
             },
         );
         view

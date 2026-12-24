@@ -29,6 +29,7 @@ impl ProcessEnvironment {
             openai_model: optional("BUTLER_OPENAI_MODEL"),
             openai_reasoning_effort: optional("BUTLER_OPENAI_REASONING_EFFORT"),
             chatgpt_api_base_url: optional("BUTLER_CHATGPT_API_BASE_URL"),
+            chatgpt_legacy_api_base_url: optional("BUTLER_CHATGPT_LEGACY_API_BASE_URL"),
             retry_attempts: optional("BUTLER_MODEL_API_RETRY_ATTEMPTS"),
             provider_retry_base_delay_ms: optional("BUTLER_MODEL_API_RETRY_DELAY_MS"),
             openai_api_key: optional("OPENAI_API_KEY"),

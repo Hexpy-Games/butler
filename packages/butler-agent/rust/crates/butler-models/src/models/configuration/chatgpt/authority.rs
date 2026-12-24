@@ -43,6 +43,10 @@ impl ChatGptAuthority {
             .build()
             .map_err(|_| "oauth_discovery_unavailable")
     }
+    pub fn legacy_endpoints(&self) -> Result<Discovery, Error> {
+        validate_url(&self.issuer, &self.issuer)?;
+        Ok(super::legacy::endpoints(&self.issuer))
+    }
     pub async fn discovery(&self) -> Result<Discovery, Error> {
         let mut cache = self.cache.lock().await;
         if let Some(cached) = cache.as_ref().filter(|c| c.loaded.elapsed() < TTL) {

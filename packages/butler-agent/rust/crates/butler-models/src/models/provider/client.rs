@@ -11,7 +11,7 @@ use butler_turn::btcc::{ModelRoundError, ModelRoundPort, ModelRoundRequest, Mode
 
 use super::super::{ModelCatalog, TokenEstimateInput, diagnostics, request_admission, transport};
 use super::contracts::{
-    ProviderAuth, ProviderAuthMode, ProviderClock, ProviderConfigRequest, ProviderObservation,
+    ProviderAuth, ProviderClock, ProviderConfigRequest, ProviderObservation,
     ProviderObservationSink, ProviderRequestConfigPort, ProviderVisualCapabilityPort,
 };
 use super::local_stream::{self, LocalStreaming, StreamWatch};

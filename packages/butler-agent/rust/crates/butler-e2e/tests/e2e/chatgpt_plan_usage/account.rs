@@ -156,3 +156,51 @@ async fn persisted(path: &Path, reset: Option<i64>) -> Result<Vec<u8>, HarnessEr
         tokio::time::sleep(Duration::from_millis(20)).await;
     }
 }
+
+#[tokio::test]
+async fn leg_usage_limit_keeps_its_reset() -> Result<(), HarnessError> {
+    butler_e2e::gate!();
+    let authority = FakeChatGptAuthority::start().await?;
+    let listener = tokio::net::TcpListener::bind(("127.0.0.1", 0)).await?;
+    let base = format!("http://{}", listener.local_addr()?);
+    let reset = chrono::Utc::now().timestamp() + 3_600;
+    let router = Router::new().route(
+        "/responses",
+        post(move || async move {
+            (
+                StatusCode::TOO_MANY_REQUESTS,
+                Json(json!({"error":{"type":"usage_limit_reached","resets_at":reset}})),
+            )
+        }),
+    );
+    let server = tokio::spawn(async move {
+        let _ = axum::serve(listener, router).await;
+    });
+    let s = Setup::new("LEG-usage-limit")?
+        .without_credential()
+        .env("BUTLER_CHATGPT_AUTH_ISSUER", &authority.issuer)
+        .env("BUTLER_CHATGPT_OAUTH_PORT", "0")
+        .env("BUTLER_CHATGPT_LEGACY_API_BASE_URL", base)
+        .start()
+        .await?;
+    let flow = start(&s, json!({"kind":"legacy"})).await?;
+    authority.browser(&flow).await?;
+    assert_eq!(settle(&s, &flow).await?["status"], "completed");
+    super::register_plan_model(&s).await?;
+    s.gw.patch(
+        "/sessions/general",
+        json!({"title":"Usage limit verification"}),
+    )
+    .await?;
+    fail_turn(&s).await?;
+    let view = s.gw.get("/provider-quota?provider_id=openai").await?;
+    assert_eq!(view.data()["planUsage"]["state"], "limit_reached");
+    let resets_at = view.data()["planUsage"]["resetsAt"]
+        .as_str()
+        .and_then(|at| chrono::DateTime::parse_from_rfc3339(at).ok())
+        .map(|at| at.timestamp());
+    assert_eq!(resets_at, Some(reset));
+    s.finish().await?;
+    server.abort();
+    Ok(())
+}
