@@ -1,10 +1,10 @@
-use rusqlite::{Connection, params};
+use rusqlite::{Connection, OptionalExtension, params};
 
 use super::{FinalApply, FinalCandidate, staging};
 use crate::gateway::application::{
     queue::{self, QueuedTurnClaimStatus},
     read_model,
-    storage::AppStorageError,
+    storage::{AppStorageCode, AppStorageError},
 };
 
 pub(super) enum Gate {
@@ -15,6 +15,22 @@ pub(super) enum Gate {
 pub(super) fn gate(tx: &Connection, input: &FinalCandidate) -> Result<Gate, AppStorageError> {
     if staging::projected(tx, &input.action_id)? {
         return Ok(Gate::Retire);
+    }
+    // A clear moved the turn while its answer was prepared; the next pass
+    // projects it into the archive.
+    let owner = tx
+        .query_row(
+            "SELECT chat_id FROM turns WHERE id=?1",
+            [&input.turn_id],
+            |row| row.get::<_, String>(0),
+        )
+        .optional()
+        .map_err(AppStorageError::sqlite)?;
+    if owner.is_some_and(|chat| chat != input.chat_id) {
+        return Err(AppStorageError::new(
+            AppStorageCode::AppStagedOutboundIdentityConflict,
+            "Transport staged outbound identity conflict",
+        ));
     }
     let mut status = queue::claim_status(
         tx,

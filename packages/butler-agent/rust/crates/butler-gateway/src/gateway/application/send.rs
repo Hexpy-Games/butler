@@ -55,6 +55,8 @@ impl AppApplication {
             self.retry_model_results(command.chat_id.clone()).await?;
         }
         self.recover_expired().await?;
+        // An old approval of a reopened chat closes before new work can raise its own.
+        super::sessions::cleanup::complete_archive_logged(self, command.chat_id.clone()).await;
         let chat_id = command.chat_id.clone();
         let request = command.request.clone();
         let settings_facts = self.dependencies.settings_facts.snapshot()?;

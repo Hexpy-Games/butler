@@ -280,16 +280,9 @@ async fn flush_session(
         context
             .storage
             .execute(move |db| {
-                // A deleted conversation's stream has nowhere to land, not even its
-                // checkpoint. Retrying it would fail every later flush.
-                let exists = db
-                    .query_row(
-                        "SELECT EXISTS(SELECT 1 FROM chats WHERE id=?1)",
-                        [&chat_id],
-                        |row| row.get::<_, bool>(0),
-                    )
-                    .map_err(super::super::storage::AppStorageError::sqlite)?;
-                if !exists {
+                // A deleted or cleared conversation's stream has nowhere to land, not
+                // even its checkpoint. Retrying it would fail every later flush.
+                if !checkpoint::owns(db, &chat_id, &pending.cursor.session_id)? {
                     return Ok(());
                 }
                 non_final::batch::run(db, |db| {

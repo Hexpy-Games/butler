@@ -7,6 +7,7 @@ mod replay;
 use super::output_blob_index::{
     blob, block_completion, chat, completed, content, db, delete, hash, scalar, schema, seed, setup,
 };
+use super::output_transfer_pending::listed;
 use butler_e2e::e2e::{HarnessError, scenario::Scenario};
 use butler_runtime::outputs::OutputStore;
 use rusqlite::params;
@@ -161,15 +162,8 @@ async fn adopt_archive(complete: bool) -> Result<(), HarnessError> {
     s.gw = s.agent.start_again().await?;
     let archived = archive(&s).await?;
     live_rows(&s.sandbox.data, &id, &real)?;
-    live_rows(&s.sandbox.data, &own, &archived)?;
-    archive_refs::reference(&s.sandbox.data, &id, "earlier", &archived)?;
-    no_session_rows(&s.sandbox.data, "general")?;
-    let count: i64 = db(&s.sandbox.data)?.query_row(
-        "SELECT count(*) FROM outputs WHERE session=?1",
-        [&archived],
-        |r| r.get(0),
-    )?;
-    assert_eq!(count, 1, "archive moved an output owned by another session");
+    assert_eq!(listed(&s, &archived).await?, [own.as_str()]);
+    assert_eq!(listed(&s, &real).await?, [id.as_str()]);
     content(&s, &id, "Adopted").await?;
     content(&s, &own, "Own").await?;
     s.finish().await
@@ -232,16 +226,17 @@ async fn temporary_marker(complete: bool, clear: bool) -> Result<(), HarnessErro
     s.gw = s.agent.start_again().await?;
     if clear {
         let archived = archive(&s).await?;
-        live_rows(&s.sandbox.data, &id, &archived)?;
+        assert_eq!(listed(&s, &archived).await?, [id.as_str()]);
+        assert_eq!(listed(&s, "general").await?, [] as [String; 0]);
         content(&s, &id, "Real").await?;
     } else {
         delete(&s, &session).await?;
         assert!(!manifest(&s.sandbox.data, &id).exists());
         finish_migration(&mut s, complete).await?;
         assert!(!blob_path(&s.sandbox.data, b"Real").exists());
+        no_session_rows(&s.sandbox.data, &session)?;
+        assert!(!temp.exists());
     }
-    assert!(!temp.exists());
-    no_session_rows(&s.sandbox.data, &session)?;
     s.finish().await
 }
 

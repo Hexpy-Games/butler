@@ -1,7 +1,8 @@
 //! Archive the general channel's conversation while retaining its permanent identity.
 use super::{identity::runtime_hint, read};
 use crate::gateway::application::{
-    AppApplication, AppIdentityClock, AppStorageError, app_error, events,
+    AppApplication, AppIdentityClock, AppStorageError, app_error, canon_queue,
+    events::{self, EventSubscribers},
 };
 use crate::gateway::{AppEventEnvelope, GatewayApplicationError};
 use rusqlite::{Connection, params};
@@ -16,7 +17,6 @@ impl AppApplication {
         title: String,
     ) -> Result<Value, GatewayApplicationError> {
         let _guard = self.space_mutations.lock_relocation("general").await?;
-        self.recover_output_transfers().await?;
         let hint = self.runtime_hint("general").await?;
         let deadline = tokio::time::Instant::now() + CLEAR_SETTLE_HANG;
         let changed = Arc::new(tokio::sync::Notify::new());
@@ -25,81 +25,100 @@ impl AppApplication {
             .subscribers
             .subscribe(Arc::new(move |_| wake.notify_one()));
         self.stop_session_work("general", true).await;
-        self.dependencies
+        if let Err(error) = self
+            .dependencies
             .authority_handoff
             .close_self_session(hint.clone(), "session_archived".into())
-            .await?;
+            .await
+        {
+            tracing::warn!(?error, "General clear: approvals are closed later");
+        }
+        let mut expired = false;
         loop {
-            if tokio::time::Instant::now() >= deadline {
+            if !expired && tokio::time::Instant::now() >= deadline {
                 tracing::error!(runtime = %hint, "General clear: stopped work did not settle");
-                return Err(GatewayApplicationError::internal());
+                expired = true;
             }
-            self.stop_app_turns("general").await;
-            if self
-                .storage
-                .read(general_settled)
-                .await
-                .map_err(app_error)?
-            {
-                self.dependencies
-                    .authority_handoff
-                    .close_self_session(hint.clone(), "session_archived".into())
-                    .await?;
-                self.projection.refresh("general".to_owned()).await?;
-                let title = title.clone();
-                let clock = self.dependencies.identity_clock.clone();
-                match self
+            if !expired {
+                self.stop_app_turns("general").await;
+            }
+            if expired
+                || self
                     .storage
-                    .exclusive(move |db| Ok(clear(db, &title, clock.as_ref())))
+                    .read(general_settled)
                     .await
-                    .map_err(app_error)??
-                {
-                    Some((result, event)) => {
-                        self.recover_output_transfers().await?;
-                        events::publish(&self.subscribers, &event);
-                        return Ok(result);
-                    }
-                    None => continue,
-                }
-            }
-            if tokio::time::timeout_at(deadline, changed.notified())
-                .await
-                .is_err()
+                    .map_err(app_error)?
             {
-                tracing::error!(runtime = %hint, "General clear: stopped work did not settle");
-                return Err(GatewayApplicationError::internal());
+                if let Some(cleared) = self.archive_general(title.clone(), expired).await? {
+                    return Ok(cleared);
+                }
+                continue;
+            }
+            // The deadline is judged at the top of the loop.
+            let _ = tokio::time::timeout_at(deadline, changed.notified()).await;
+        }
+    }
+
+    /// One archive transaction and what follows its commit; `None` when work
+    /// reopened before it.
+    async fn archive_general(
+        &self,
+        title: String,
+        expired: bool,
+    ) -> Result<Option<Value>, GatewayApplicationError> {
+        if let Err(error) = self.projection.refresh("general".to_owned()).await {
+            tracing::warn!(?error, "General clear: projection was not refreshed");
+        }
+        let clock = self.dependencies.identity_clock.clone();
+        let subscribers = self.subscribers.clone();
+        let cleared = self
+            .storage
+            .exclusive(move |db| Ok(clear(db, &title, clock.as_ref(), &subscribers, expired)))
+            .await
+            .map_err(app_error)??;
+        let Some(cleared) = cleared else {
+            return Ok(None);
+        };
+        events::publish(&self.subscribers, &cleared.event);
+        super::cleanup::complete_logged(self, cleared.archive).await;
+        for turn in cleared.failed {
+            if let Err(error) =
+                canon_queue::steps::turn_ended(&self.storage, &self.dependencies.canon, turn).await
+            {
+                tracing::warn!(?error, "General clear: a failed step was not reported");
             }
         }
+        Ok(Some(cleared.result))
     }
 }
 
+struct Cleared {
+    result: Value,
+    event: AppEventEnvelope,
+    archive: String,
+    failed: Vec<String>,
+}
+
+/// With `expired`, open turns are failed first, inside the archived message
+/// range, so a late answer replaces the failure there.
 fn clear(
     db: &mut Connection,
     title: &str,
     clock: &dyn AppIdentityClock,
-) -> Result<Option<(Value, AppEventEnvelope)>, GatewayApplicationError> {
+    subscribers: &EventSubscribers,
+    expired: bool,
+) -> Result<Option<Cleared>, GatewayApplicationError> {
     let total = std::time::Instant::now();
     let tx = db
         .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
         .map_err(sql_error)?;
-    if !general_settled(&tx).map_err(app_error)? {
+    let failed = if expired {
+        super::repair::fail_open_turns(&tx, subscribers, clock, "general").map_err(app_error)?
+    } else if general_settled(&tx).map_err(app_error)? {
+        Vec::new()
+    } else {
         return Ok(None);
-    }
-    let transfer_pending: bool = tx
-        .query_row(
-            "SELECT EXISTS(SELECT 1 FROM app_session_context_gate WHERE session_id='general')",
-            [],
-            |row| row.get(0),
-        )
-        .map_err(sql_error)?;
-    if transfer_pending {
-        return Err(GatewayApplicationError::Public {
-            status: 409,
-            code: "output_transfer_pending".into(),
-            message: "아티팩트를 옮기는 중입니다. 잠시 후 다시 시도해 주세요.".into(),
-            source: None,
-        });
-    }
+    };
     let archived_id = format!("general-archive-{}", clock.new_uuid());
     let fresh_hint = crate::gateway::app_session_hint(&format!("general-{}", clock.new_uuid()));
     let phase = std::time::Instant::now();
@@ -119,7 +138,14 @@ fn clear(
     )
     .map_err(sql_error)?;
     timed_execute(&tx, "INSERT INTO app_work_monitor(chat_id,runtime_session_id,summary,artifacts_json) VALUES('general',?1,NULL,'[]')", [&fresh_hint]).map_err(sql_error)?;
-    finish_clear(tx, &archived_id, &now, total).map(Some)
+    super::cleanup::record_archive(&tx, &archived_id, &old_hint).map_err(app_error)?;
+    let (result, event) = finish_clear(tx, &archived_id, &now, total)?;
+    Ok(Some(Cleared {
+        result,
+        event,
+        archive: archived_id,
+        failed,
+    }))
 }
 
 fn general_settled(db: &Connection) -> Result<bool, AppStorageError> {
@@ -198,14 +224,13 @@ fn transfer_history(db: &Connection, archived: &str) -> Result<(), GatewayApplic
     .map_err(sql_error)?;
     timed_execute(db, "UPDATE messages SET retryable=0 WHERE chat_id='general' AND retryable=1 AND rowid BETWEEN (SELECT first_rowid FROM app_general_history WHERE archive_id=?1) AND (SELECT last_rowid FROM app_general_history WHERE archive_id=?1)", [archived]).map_err(sql_error)?;
     timed_execute(db, "UPDATE message_files SET owner_session_id=?1 WHERE owner_session_id='general' AND EXISTS(SELECT 1 FROM messages m JOIN app_general_history h ON h.archive_id=?1 WHERE m.id=message_files.message_id AND m.rowid BETWEEN h.first_rowid AND h.last_rowid)", [archived]).map_err(sql_error)?;
+    // Only the first clear: see `outputs::output_stores`.
     timed_execute(
         db,
-        "INSERT INTO app_output_transfers(archive_id) VALUES(?1)",
+        "INSERT INTO app_output_transfers(archive_id) SELECT ?1 WHERE NOT EXISTS(SELECT 1 FROM app_output_transfers)",
         [archived],
     )
     .map_err(sql_error)?;
-    // Existing relocation admission blocks publication until cross-store recovery completes.
-    timed_execute(db, "INSERT INTO app_session_context_gate(session_id,owner_kind,owner_id) VALUES('general','relocate',?1)", [archived]).map_err(sql_error)?;
     timed_execute(db,
         "UPDATE app_automation_runs SET target_session_id=?1 WHERE target_session_id='general' AND (EXISTS(SELECT 1 FROM turns WHERE id=app_automation_runs.turn_id AND chat_id=?1) OR EXISTS(SELECT 1 FROM session_queued_messages WHERE id=app_automation_runs.queued_message_id AND chat_id=?1))",
         [archived],

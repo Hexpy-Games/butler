@@ -364,10 +364,19 @@ async fn library_outputs(
     turn: &str,
 ) -> Result<Vec<Value>, GatewayApplicationError> {
     let store = butler_runtime::outputs::OutputStore::new(&context.butler_data);
-    let session = session.to_owned();
+    let chat = session.to_owned();
     let turns = vec![turn.to_owned()];
+    let stores = context
+        .storage
+        .read(move |db| {
+            let hint = super::sessions::identity::runtime_hint(db, &chat)?;
+            super::outputs::output_stores(db, &chat, &hint)
+        })
+        .await
+        .map_err(app_error)?;
+    let session = session.to_owned();
     tokio::task::spawn_blocking(move || {
-        store.message_summaries(&session, &turns).map(|page| {
+        super::outputs::read_outputs(&store, &session, &stores, Some(&turns)).map(|page| {
             page.into_iter()
                 .map(|o| super::library::output(&o))
                 .collect()
@@ -420,7 +429,12 @@ async fn adopt_outputs(
     }
     let store = butler_runtime::outputs::OutputStore::new(&context.butler_data);
     let ids = candidate.outputs.clone();
-    let session = candidate.chat_id.clone();
+    let chat = candidate.chat_id.clone();
+    let session = context
+        .storage
+        .read(move |db| super::outputs::output_store(db, &chat))
+        .await
+        .map_err(app_error)?;
     let turn = candidate.turn_id.clone();
     let message = message.to_owned();
     tokio::task::spawn_blocking(move || {

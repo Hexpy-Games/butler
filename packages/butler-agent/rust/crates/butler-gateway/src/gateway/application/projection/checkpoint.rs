@@ -3,7 +3,8 @@
 use crate::gateway::application::storage::CachedSql;
 use rusqlite::{Connection, OptionalExtension, params};
 
-use super::super::storage::AppStorageError;
+use super::super::storage::{AppStorageCode, AppStorageError};
+use crate::gateway::app_session_hint;
 
 #[derive(Clone, Debug, PartialEq)]
 pub(super) struct Checkpoint {
@@ -72,11 +73,32 @@ pub(super) fn load(db: &Connection, chat_id: &str) -> Result<Option<Checkpoint>,
     .map_err(AppStorageError::sqlite)
 }
 
+/// Whether `chat` owns the runtime session a record comes from.
+pub(super) fn owns(db: &Connection, chat: &str, session: &str) -> Result<bool, AppStorageError> {
+    let hint = db
+        .query_row_cached(
+            "SELECT runtime_session_hint FROM chats WHERE id=?1",
+            [chat],
+            |row| row.get::<_, Option<String>>(0),
+        )
+        .optional()
+        .map_err(AppStorageError::sqlite)?;
+    Ok(hint.is_some_and(|hint| hint.unwrap_or_else(|| app_session_hint(chat)) == session))
+}
+
 pub(super) fn save(db: &Connection, value: &Checkpoint, now: &str) -> Result<(), AppStorageError> {
     // A delta-only flush commits its final cursor with every receipt in the
     // same transaction. Encoding intermediate unread tails does no useful work.
     if super::non_final::batch::active() {
         return Ok(());
+    }
+    // A clear can move the session while its records are being projected; the
+    // next sync reads them with the current owner.
+    if !owns(db, &value.chat_id, &value.session_id)? {
+        return Err(AppStorageError::new(
+            AppStorageCode::AppStagedOutboundIdentityConflict,
+            "Transport staged outbound identity conflict",
+        ));
     }
     db.execute_cached(
         "INSERT INTO app_transcript_projection_checkpoints(chat_id,session_id,transcript_path,\
