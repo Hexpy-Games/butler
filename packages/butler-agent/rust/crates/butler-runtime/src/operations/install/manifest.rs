@@ -2,6 +2,7 @@
 //! the checks that make an extracted tree a version worth switching to.
 
 use std::fs;
+use std::io;
 use std::path::Path;
 
 use butler_platform::{install_link, launcher};
@@ -14,7 +15,6 @@ use crate::operations::update::{UpdateCode, UpdateError};
 /// The manifest's file name, beside the executable.
 pub(super) const MANIFEST_FILE: &str = "native-agent-manifest.json";
 const SCHEMA: &str = "butler.native-agent-install.v1";
-const COMMAND_LINK: &str = "butler";
 const MAX_MANIFEST_BYTES: u64 = 64 * 1024;
 const MAX_VERSION_BYTES: usize = 64;
 
@@ -23,7 +23,7 @@ const MAX_VERSION_BYTES: usize = 64;
 pub(super) struct InstallManifest {
     /// The Agent version.
     pub(super) version: String,
-    /// `darwin` or `linux`.
+    /// `darwin`, `linux` or `win32`.
     pub(super) platform: String,
     /// `arm64` or `x64`.
     pub(super) architecture: String,
@@ -31,6 +31,8 @@ pub(super) struct InstallManifest {
     pub(super) binary_sha256: String,
     /// SHA-256 of the resource tree.
     pub(super) resources_sha256: String,
+    /// SHA-256 of the sandbox helper, when the archive carries one.
+    pub(super) sandbox_sha256: Option<String>,
 }
 
 impl InstallManifest {
@@ -59,7 +61,7 @@ pub(super) fn read_manifest(dir: &Path) -> Result<InstallManifest, UpdateError> 
         ("schema", SCHEMA),
         ("binary", BINARY),
         ("resources", RESOURCES),
-        ("launcher", COMMAND_LINK),
+        ("launcher", launcher::STANDALONE_LAUNCHER),
     ] {
         if value[field].as_str() != Some(expected) {
             return Err(invalid());
@@ -69,17 +71,23 @@ pub(super) fn read_manifest(dir: &Path) -> Result<InstallManifest, UpdateError> 
         .filter(|version| safe_version(version))
         .ok_or_else(invalid)?;
     let digest = |field: &str| text(&value, field).filter(|digest| sha256_shaped(digest));
+    let sandbox_sha256 = match &value["sandboxSha256"] {
+        Value::Null => None,
+        _ => Some(digest("sandboxSha256").ok_or_else(invalid)?),
+    };
     Ok(InstallManifest {
         version,
         platform: text(&value, "platform").ok_or_else(invalid)?,
         architecture: text(&value, "architecture").ok_or_else(invalid)?,
         binary_sha256: digest("binarySha256").ok_or_else(invalid)?,
         resources_sha256: digest("resourcesSha256").ok_or_else(invalid)?,
+        sandbox_sha256,
     })
 }
 
 /// Checks that `dir` is a complete installation for this host: the manifest,
-/// the executable and resource digests it records, and the `butler` link.
+/// the executable, resource and sandbox-helper digests it records, and the
+/// standalone launcher.
 ///
 /// # Errors
 ///
@@ -87,8 +95,9 @@ pub(super) fn read_manifest(dir: &Path) -> Result<InstallManifest, UpdateError> 
 /// `install_verification_failed`.
 pub(super) fn verify_installation(dir: &Path) -> Result<InstallManifest, UpdateError> {
     let manifest = read_manifest(dir)?;
-    let target = format!("{}-{}", manifest.platform, manifest.architecture);
-    if target != launcher::release_platform() {
+    if manifest.platform != launcher::node_platform()
+        || manifest.architecture != launcher::node_architecture()
+    {
         return Err(UpdateCode::InstallPlatformMismatch.into());
     }
     let failed = || UpdateError::from(UpdateCode::InstallVerificationFailed);
@@ -97,8 +106,9 @@ pub(super) fn verify_installation(dir: &Path) -> Result<InstallManifest, UpdateE
     if !launcher::is_executable(&binary, &metadata) {
         return Err(failed());
     }
-    let link = fs::read_link(dir.join(COMMAND_LINK)).map_err(|_| failed())?;
-    if link != Path::new(BINARY) {
+    if !launcher::standalone_launcher_is_expected(dir)
+        || !sandbox_matches(dir, manifest.sandbox_sha256.as_deref())
+    {
         return Err(failed());
     }
     let binary_digest = sha256_file(&binary).map_err(|_| failed())?;
@@ -107,6 +117,18 @@ pub(super) fn verify_installation(dir: &Path) -> Result<InstallManifest, UpdateE
         return Err(failed());
     }
     Ok(manifest)
+}
+
+/// The sandbox helper is there with the recorded digest, or neither is.
+fn sandbox_matches(dir: &Path, expected: Option<&str>) -> bool {
+    let helper = dir.join(format!("butler-sandbox{}", std::env::consts::EXE_SUFFIX));
+    match (fs::symlink_metadata(&helper), expected) {
+        (Err(error), None) => error.kind() == io::ErrorKind::NotFound,
+        (Ok(metadata), Some(expected)) => {
+            metadata.is_file() && sha256_file(&helper).is_ok_and(|digest| digest == expected)
+        }
+        _ => false,
+    }
 }
 
 fn text(value: &Value, field: &str) -> Option<String> {

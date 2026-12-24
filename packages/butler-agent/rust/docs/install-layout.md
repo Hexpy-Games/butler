@@ -7,10 +7,10 @@ the Rust CLI both implement this page; change it first.
 
 ## Paths
 
-| | macOS | Linux | Windows (later) |
+| | macOS | Linux | Windows |
 |---|---|---|---|
 | `AGENT_HOME` | `~/Applications/ButlerAgent` | `${XDG_DATA_HOME:-$HOME/.local/share}/butler/agent` | `%LOCALAPPDATA%\Butler\agent` |
-| PATH entry | `~/.local/bin/butler` | `~/.local/bin/butler` | `%LOCALAPPDATA%\Butler\bin\butler.cmd` |
+| PATH entry | `~/.local/bin/butler` | `~/.local/bin/butler` | `%LOCALAPPDATA%\Butler\bin\butler.exe` |
 | AppArmor profile | — | `/etc/apparmor.d/butler-sandbox` (packages), `/etc/apparmor.d/butler-sandbox-<user>` (`install.sh --sandbox-profile`) | — |
 
 - `BUTLER_AGENT_HOME` overrides `AGENT_HOME`; `BUTLER_BIN_DIR` overrides the
@@ -32,6 +32,11 @@ AGENT_HOME/
   previous -> 0.0.21-9f8e7d6c   what `current` pointed at before the last switch
   .staging-*                    scratch; stale ones may be deleted
 ```
+
+The Windows archive holds `butler-agent.exe`, the sandbox helper
+`butler-sandbox.exe`, `butler.cmd` in place of the symlink, `resources/` and the
+manifest. A helper (`butler-sandbox`, `.exe` on Windows) is there exactly when
+the manifest records its `sandboxSha256`.
 
 - A version dir is the extracted standalone archive, unmodified (see
   `scripts/STANDALONE_AGENT.md`). `version` and `binarySha256` come from its
@@ -59,7 +64,12 @@ AGENT_HOME/
 
 ## The `butler` command
 
-The PATH entry is a POSIX sh launcher. Its second line is the marker
+On Windows the PATH entry is `butler.exe`, a hardlink to the active version's
+executable with its target recorded in `butler.exe.target`; `install.ps1` and
+`butler install/update/rollback` write the same binding, retire a `butler.cmd`
+of ours, and leave a foreign `butler.exe` alone.
+
+On macOS and Linux the PATH entry is a POSIX sh launcher. Its second line is the marker
 `# butler-native-launcher v1` (the marker `host/service/cli_launcher.rs` reads
 at line 2), so tools can recognize a launcher of ours and rewrite it, and must
 leave any other file at that path alone:
@@ -109,6 +119,7 @@ On `github.com/Hexpy-Games/butler/releases/download/v<ver>/`:
 
 - `butler-agent-<ver>-<platform>.tar.gz` for `platform` in `darwin-arm64`,
   `linux-x64`, `linux-arm64`. The archive root is the version dir contents.
+- `butler-agent-<ver>-windows-x64.zip`, laid out the same way.
 - `butler-<ver>-SHA256SUMS` covers every asset, archives included.
 - `agent-update-manifest.json` and `agent-release-manifest.json` list one
   artifact per platform (`platform`, `artifact_url`, `sha256`). Consumers pick

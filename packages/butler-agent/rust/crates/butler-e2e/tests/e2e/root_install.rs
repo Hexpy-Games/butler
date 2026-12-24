@@ -15,6 +15,7 @@ mod install_safety;
 mod install_support;
 mod install_systemd;
 mod install_versions;
+mod install_zip;
 mod installed_preview;
 mod legacy_import;
 mod mac_app_update;

@@ -1,11 +1,12 @@
 //! The user's `butler` command: the small launcher file that runs the
 //! installed Agent.
 //!
-//! A launcher is a POSIX shell script on Unix and a `.cmd` file on Windows.
-//! Its second line is a marker naming it Butler's, and the marker decides
-//! ownership: only a file with the marker (or the stale pre-native launcher)
-//! is ever rewritten or removed, and every other file at the path is the
-//! user's and is left alone.
+//! On Unix the launcher is a POSIX shell script whose second line is a marker
+//! naming it Butler's, and the marker decides ownership: only a file with the
+//! marker (or the stale pre-native launcher) is ever rewritten or removed. On
+//! Windows the command is a `butler.exe` hardlink whose ownership comes from
+//! the target recorded beside it. Every other file at the path is the user's
+//! and is left alone.
 
 use std::fs;
 use std::io::{self, Read, Write};
@@ -88,10 +89,11 @@ pub fn file_name() -> &'static str {
 /// Whether the old Bun launcher can occupy this host's command path.
 pub const HAS_PRE_NATIVE_LAUNCHER: bool = sys::HAS_PRE_NATIVE_LAUNCHER;
 
-/// Where the user's `butler` command lives (`~/.local/bin/butler` on Unix);
-/// `None` without a home directory.
+/// Where the user's `butler` command lives (`~/.local/bin/butler` on Unix,
+/// `butler.exe` in the command directory on Windows); `None` without a home
+/// directory.
 pub fn default_path() -> Option<PathBuf> {
-    Some(user_dirs::command_dir()?.join(sys::FILE_NAME))
+    Some(user_dirs::command_dir()?.join(sys::DATA_FILE_NAME))
 }
 
 /// Whether `head`, the start of a file, has the marker as its second line.
@@ -169,12 +171,6 @@ fn classify_file(path: &Path) -> io::Result<Ownership> {
     })
 }
 
-/// The program a Butler launcher runs, read from its `exec` line; `None`
-/// for a file that is not in the shape [`render`] writes.
-pub fn program(contents: &str) -> Option<PathBuf> {
-    sys::program(contents)
-}
-
 /// Whose file is at `path`; `None` when nothing is there. A symbolic link is
 /// the user's, whatever it points to.
 ///
@@ -209,7 +205,7 @@ pub fn is_current(path: &Path, wanted: &str) -> bool {
 ///
 /// The failure to write, mark or rename the file; the temporary file is
 /// removed then.
-pub fn write(path: &Path, contents: &str) -> io::Result<()> {
+fn write(path: &Path, contents: &str) -> io::Result<()> {
     let parent = path
         .parent()
         .filter(|parent| !parent.as_os_str().is_empty())
