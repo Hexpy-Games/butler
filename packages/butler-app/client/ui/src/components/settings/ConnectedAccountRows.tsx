@@ -16,7 +16,7 @@ export function ConnectedAccountRows({ accounts }: { accounts: ReturnType<typeof
   useAppLocale();
   const copy = appCopy.settings.connectedAccounts;
   return accounts.credentials.map((credential) => {
-    const name = credential.label ?? copy.provider;
+    const name = credential.kind === "legacy_sign_in" ? copy.provider : credential.label ?? copy.provider;
     return (
       <Stack key={credential.id} align="row" cross="center" gap="sm" wrap>
         <Stack grow minWidth="0">

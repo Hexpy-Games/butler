@@ -5,8 +5,6 @@ use butler_platform::{desktop, process_control};
 use std::{io::Write, path::PathBuf};
 use tokio_util::sync::CancellationToken;
 
-const LEGACY_HINT: &str = "If this sign-in is blocked, run: butler auth login --legacy";
-
 pub(crate) async fn run(
     installation: ResolvedInstallation,
     requested: PathBuf,
@@ -18,9 +16,6 @@ pub(crate) async fn run(
     super::http_logs::prepare(&data);
     let owner = open_auth_models(data).await?;
     let configuration = owner.configuration.clone();
-    if kind != SignInKind::Legacy {
-        eprintln!("{LEGACY_HINT}");
-    }
     let attempt = Attempt::start(&configuration, kind, None, None)
         .await
         .map_err(HostError::from)?;
@@ -38,11 +33,18 @@ pub(crate) async fn run(
     let outcome = attempt.run(configuration, stop, || true).await;
     signal.abort();
     let outcome = outcome.map_err(HostError::from)?;
-    println!(
-        "Signed in: {} (plan {}).",
-        outcome.label,
-        if outcome.plan_enabled { "on" } else { "off" }
-    );
+    if kind == SignInKind::Codex {
+        println!(
+            "Signed in with the legacy method: {}. Choose it for a model in Settings.",
+            outcome.label
+        );
+    } else {
+        println!(
+            "Signed in: {} (plan {}).",
+            outcome.label,
+            if outcome.plan_enabled { "on" } else { "off" }
+        );
+    }
     Ok(())
 }
 

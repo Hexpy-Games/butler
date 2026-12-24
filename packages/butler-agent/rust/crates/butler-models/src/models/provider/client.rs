@@ -82,6 +82,17 @@ impl ModelProvider {
         self
     }
 
+    /// Plan limits and quota readings belong to the official sign-in's account.
+    pub(super) fn quota_for(
+        &self,
+        config: &super::ProviderRequestConfig,
+    ) -> Option<&dyn crate::models::ProviderQuotaSink> {
+        match config.auth {
+            ProviderAuth::ChatGptCodex { .. } => None,
+            _ => self.quota.as_deref(),
+        }
+    }
+
     pub fn with_visual_capability(
         mut self,
         capability: Arc<dyn ProviderVisualCapabilityPort>,

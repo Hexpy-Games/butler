@@ -34,7 +34,8 @@ struct Flow {
     /// The provider accepted the code: the sign-in is being saved and can
     /// no longer be cancelled.
     completing: bool,
-    kind: SignInKind,
+    /// Which method started it: a start touches only its own method's flow.
+    codex: bool,
 }
 
 type FlowTable = Arc<Mutex<Vec<Flow>>>;
@@ -71,10 +72,11 @@ impl OauthFlows {
         callback_socket: Option<std::path::PathBuf>,
     ) -> OauthFlowView {
         let _serial = self.starting.lock().await;
-        if force || kind != SignInKind::Default || redirect_port.is_some() || self.legacy_open() {
-            self.cancel_open().await;
+        let codex = kind == SignInKind::Codex;
+        if force || kind != SignInKind::Default || redirect_port.is_some() {
+            self.cancel_matching(Some(codex)).await;
         } else {
-            if let Some(view) = self.open_view() {
+            if let Some(view) = self.open_view(codex) {
                 return view;
             }
             if let Ok(account) = self.configuration.chatgpt_account().await
@@ -86,13 +88,13 @@ impl OauthFlows {
             {
                 return self.record(
                     finished(OauthFlowStatus::ProfileExists, account.label, None),
-                    kind,
+                    codex,
                 );
             }
         }
         match Attempt::start(&self.configuration, kind, redirect_port, callback_socket).await {
-            Ok(attempt) => self.spawn(attempt, kind),
-            Err(code) => self.record(finished(OauthFlowStatus::Failed, None, Some(code)), kind),
+            Ok(attempt) => self.spawn(attempt, codex),
+            Err(code) => self.record(finished(OauthFlowStatus::Failed, None, Some(code)), codex),
         }
     }
 
@@ -130,13 +132,19 @@ impl OauthFlows {
         self.view(flow_id)
     }
 
-    /// Cancels every open flow (shutdown, or a forced new sign-in).
+    /// Cancels every open flow (shutdown).
     pub(super) async fn cancel_open(&self) {
+        self.cancel_matching(None).await;
+    }
+
+    /// Cancels the open flows of one method, or of both.
+    async fn cancel_matching(&self, codex: Option<bool>) {
         let open = self
             .flows
             .lock()
             .iter()
             .filter(|flow| flow.view.status.is_open())
+            .filter(|flow| codex.is_none_or(|codex| flow.codex == codex))
             .map(|flow| flow.view.flow_id.clone())
             .collect::<Vec<_>>();
         for flow_id in open {
@@ -144,23 +152,16 @@ impl OauthFlows {
         }
     }
 
-    fn open_view(&self) -> Option<OauthFlowView> {
+    fn open_view(&self, codex: bool) -> Option<OauthFlowView> {
         self.flows
             .lock()
             .iter()
             .rev()
-            .find(|flow| flow.view.status.is_open())
+            .find(|flow| flow.view.status.is_open() && flow.codex == codex)
             .map(|flow| flow.view.clone())
     }
 
-    fn legacy_open(&self) -> bool {
-        self.flows
-            .lock()
-            .iter()
-            .any(|flow| flow.view.status.is_open() && flow.kind == SignInKind::Legacy)
-    }
-
-    fn spawn(&self, attempt: Attempt, kind: SignInKind) -> OauthFlowView {
+    fn spawn(&self, attempt: Attempt, codex: bool) -> OauthFlowView {
         let mut view = finished(OauthFlowStatus::Pending, None, None);
         view.auth_url = Some(attempt.auth_url.clone());
         view.redirect_uri = Some(attempt.redirect_uri.clone());
@@ -187,13 +188,13 @@ impl OauthFlows {
                 stop,
                 task: Some(task),
                 completing: false,
-                kind,
+                codex,
             },
         );
         view
     }
 
-    fn record(&self, view: OauthFlowView, kind: SignInKind) -> OauthFlowView {
+    fn record(&self, view: OauthFlowView, codex: bool) -> OauthFlowView {
         insert(
             &mut self.flows.lock(),
             Flow {
@@ -201,7 +202,7 @@ impl OauthFlows {
                 stop: CancellationToken::new(),
                 task: None,
                 completing: false,
-                kind,
+                codex,
             },
         );
         view

@@ -50,7 +50,7 @@ pub(super) async fn auth_login(
         );
     }
     let kind = if options.legacy {
-        SignInKind::Legacy
+        SignInKind::Codex
     } else if options.new_account {
         SignInKind::NewAccount
     } else {
@@ -86,7 +86,12 @@ pub(super) async fn auth_logout(
             &CliError::failed("auth_logout_failed", "ChatGPT sign-out could not start"),
         );
     };
-    let revoked = match owner.configuration.chatgpt_sign_out().await {
+    let signed_out = if options.legacy {
+        owner.configuration.codex_sign_out().await
+    } else {
+        owner.configuration.chatgpt_sign_out().await
+    };
+    let revoked = match signed_out {
         Ok(revoked) => revoked,
         Err(code) => {
             return report_error(

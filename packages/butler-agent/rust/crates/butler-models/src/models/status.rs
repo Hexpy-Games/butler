@@ -213,9 +213,10 @@ fn status_environment(data_root: &Path) -> ModelConfigurationEnvironment {
     ModelConfigurationEnvironment {
         chatgpt_auth_issuer: env_value("BUTLER_CHATGPT_AUTH_ISSUER"),
         chatgpt_api_base_url: env_value("BUTLER_CHATGPT_API_BASE_URL"),
-        chatgpt_legacy_api_base_url: env_value("BUTLER_CHATGPT_LEGACY_API_BASE_URL"),
+        chatgpt_codex_api_base_url: env_value("BUTLER_CHATGPT_CODEX_API_BASE_URL"),
         chatgpt_auth_dir: env_value("BUTLER_CHATGPT_AUTH_DIR").map(PathBuf::from),
         chatgpt_oauth_port: env_value("BUTLER_CHATGPT_OAUTH_PORT"),
+        chatgpt_codex_oauth_port: env_value("BUTLER_CHATGPT_CODEX_OAUTH_PORT"),
         oauth_callback_bind_host: env_value("BUTLER_OAUTH_CALLBACK_BIND_HOST"),
         oauth_no_browser: env_value("BUTLER_OAUTH_NO_BROWSER"),
         openai_model: env_value("BUTLER_OPENAI_MODEL"),
@@ -269,11 +270,7 @@ pub fn auth_status_with_environment(
         Status::SignInRequired | Status::LegacySignInRequired => "chatgpt_sign_in_required",
         Status::SignedOut => "missing",
     };
-    let mut status = json!({"configured":matches!(view.status, Status::SignedIn | Status::PlanOff),"mode":mode,"source":if mode == "missing" { None } else { Some("chatgpt") }});
-    if let Some(sign_in) = view.sign_in {
-        status["sign_in"] = json!(sign_in);
-    }
-    status
+    json!({"configured":matches!(view.status, Status::SignedIn | Status::PlanOff),"mode":mode,"source":if mode == "missing" { None } else { Some("chatgpt") }})
 }
 
 fn auth_value(name: &str, private_environment: &HashMap<String, String>) -> Option<String> {

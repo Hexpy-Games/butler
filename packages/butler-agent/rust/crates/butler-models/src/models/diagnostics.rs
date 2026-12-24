@@ -151,9 +151,7 @@ pub(super) fn http(
         .and_then(|value| sanitize(&value, 0))
         .map(Box::new);
     failure.provider_request_id = header(headers, REQUEST_ID_HEADERS);
-    failure.retry_at = headers
-        .and_then(retry::at)
-        .or_else(|| identity.and_then(retry::usage_limit_at));
+    failure.retry_at = headers.and_then(retry::at);
     let retry_after = header(headers, &["retry-after"]);
     let reset = header(headers, &["ratelimit-reset", "x-ratelimit-reset"]);
     let limit = header(headers, &["ratelimit-limit", "x-ratelimit-limit"]);
@@ -300,7 +298,6 @@ fn normalized_code(
         &identity,
         &[
             "usage_limit_exceeded",
-            "usage_limit_reached",
             "insufficient_quota",
             "quota_exceeded",
             "quota_exhausted",

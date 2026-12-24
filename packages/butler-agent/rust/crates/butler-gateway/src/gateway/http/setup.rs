@@ -99,6 +99,12 @@ pub(super) async fn route(
         (&Method::POST, "/setup/chatgpt-account/sign-out") => {
             envelope(StatusCode::OK, setup.chatgpt_sign_out().await?)
         }
+        (&Method::GET, "/setup/chatgpt-codex-account") => {
+            envelope(StatusCode::OK, setup.chatgpt_codex_account().await?)
+        }
+        (&Method::POST, "/setup/chatgpt-codex-account/sign-out") => {
+            envelope(StatusCode::OK, setup.chatgpt_codex_sign_out().await?)
+        }
         (_, path) if path.starts_with("/setup/external-clis") => {
             external_clis_route(&setup, &method, path).await
         }

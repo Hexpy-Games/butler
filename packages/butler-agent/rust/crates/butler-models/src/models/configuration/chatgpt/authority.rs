@@ -43,10 +43,6 @@ impl ChatGptAuthority {
             .build()
             .map_err(|_| "oauth_discovery_unavailable")
     }
-    pub fn legacy_endpoints(&self) -> Result<Discovery, Error> {
-        validate_url(&self.issuer, &self.issuer)?;
-        Ok(super::legacy::endpoints(&self.issuer))
-    }
     pub async fn discovery(&self) -> Result<Discovery, Error> {
         let mut cache = self.cache.lock().await;
         if let Some(cached) = cache.as_ref().filter(|c| c.loaded.elapsed() < TTL) {
@@ -127,7 +123,7 @@ fn loopback(url: &url::Url) -> bool {
                 .is_ok_and(|ip| ip.is_loopback())
     })
 }
-fn validate_url(value: &str, issuer: &str) -> Result<(), Error> {
+pub(super) fn validate_url(value: &str, issuer: &str) -> Result<(), Error> {
     let url = url::Url::parse(value).map_err(|_| "oauth_discovery_unavailable")?;
     let issuer = url::Url::parse(issuer).map_err(|_| "oauth_discovery_unavailable")?;
     if url.host_str().is_none()

@@ -1,7 +1,6 @@
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use reqwest::header::HeaderMap;
-use serde_json::{Map, Value};
 
 pub(super) fn at(headers: &HeaderMap) -> Option<String> {
     let now = i64::try_from(
@@ -36,17 +35,6 @@ pub(super) fn at(headers: &HeaderMap) -> Option<String> {
     let seconds = value(headers, "x-ratelimit-reset")?.parse::<f64>().ok()?;
     let timestamp = butler_core::json::saturating_i64(seconds * 1_000.0);
     (seconds.is_finite() && timestamp >= now)
-        .then(|| iso(timestamp))
-        .flatten()
-}
-
-/// The reset a usage-limit body names, in epoch seconds, unless it has passed.
-pub(super) fn usage_limit_at(error: &Map<String, Value>) -> Option<String> {
-    if error.get("type").and_then(Value::as_str) != Some("usage_limit_reached") {
-        return None;
-    }
-    let timestamp = error.get("resets_at")?.as_i64()?.checked_mul(1_000)?;
-    (timestamp >= chrono::Utc::now().timestamp_millis())
         .then(|| iso(timestamp))
         .flatten()
 }

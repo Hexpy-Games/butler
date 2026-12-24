@@ -288,6 +288,9 @@ impl Eligibility {
                     .and_then(|id| read.credential(id, &model.provider_id))
                     .is_some(),
                 ProviderAuthMethod::ChatGptOauth => true,
+                // Its limits are never read, and must not disturb the official
+                // account's reading.
+                ProviderAuthMethod::ChatGptCodex => false,
             };
             if !uses {
                 continue;

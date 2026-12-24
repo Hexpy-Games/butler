@@ -162,17 +162,17 @@ async fn siwc_16_chatgpt_plan_web_search_returns_sources() -> Result<(), Harness
     s.finish().await
 }
 #[tokio::test]
-async fn leg_web_search_uses_duckduckgo() -> Result<(), HarnessError> {
+async fn cdx_web_search_uses_duckduckgo() -> Result<(), HarnessError> {
     butler_e2e::gate!();
     let server = Server::start().await?;
     let authority = FakeChatGptAuthority::start().await?;
-    let s = butler_e2e::e2e::scenario::Setup::new("LEG-SEARCH")?
+    let s = butler_e2e::e2e::scenario::Setup::new("CDX-SEARCH")?
         .without_credential()
         .env("BUTLER_CHATGPT_AUTH_ISSUER", &authority.issuer)
-        .env("BUTLER_CHATGPT_OAUTH_PORT", "0")
+        .env("BUTLER_CHATGPT_CODEX_OAUTH_PORT", "0")
         .start()
         .await?;
-    let flow = start(&s, json!({"kind":"legacy"})).await?;
+    let flow = start(&s, json!({"kind":"codex"})).await?;
     authority.browser(&flow).await?;
     assert_eq!(settle(&s, &flow).await?["status"], "completed");
     let path = s.sandbox.data.join("butler.config.json");

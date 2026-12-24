@@ -130,7 +130,7 @@ impl ModelProvider {
             request_observer: &observe_request,
             trace: &prepared.trace,
             clock: self.clock.as_ref(),
-            quota: self.quota.as_deref(),
+            quota: self.quota_for(config),
         })
         .await
         .inspect_err(|error| watch.discard_after(error));

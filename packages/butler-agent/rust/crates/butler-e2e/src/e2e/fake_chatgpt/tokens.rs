@@ -3,7 +3,7 @@
     clippy::expect_used,
     reason = "test-only signing material"
 )]
-use super::{Refusal, State as Authority};
+use super::State as Authority;
 use axum::{
     Json,
     extract::{Form, State},
@@ -43,17 +43,6 @@ pub(super) async fn exchange(
         .is_some_and(|g| g == "refresh_token")
     {
         return refresh(&state, &params);
-    }
-    if state.refusal() == Some(Refusal::Token)
-        && params
-            .get("grant_type")
-            .is_some_and(|g| g == "authorization_code")
-    {
-        return (
-            StatusCode::FORBIDDEN,
-            Json(json!({"error":"access_denied"})),
-        )
-            .into_response();
     }
     let get = |key: &str| params.get(key).map(String::as_str).unwrap_or("");
     let grant = state

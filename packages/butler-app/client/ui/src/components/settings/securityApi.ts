@@ -69,7 +69,7 @@ export function isAdminRequiredError(error: unknown): boolean {
 export interface OauthCredential {
   id: string;
   provider: "chatgpt";
-  kind: "sign_in" | "legacy_sign_in";
+  kind: "sign_in" | "legacy_sign_in" | "codex_sign_in";
   label: string | null;
   obtained_at: number | null;
   expires_at: number | null;

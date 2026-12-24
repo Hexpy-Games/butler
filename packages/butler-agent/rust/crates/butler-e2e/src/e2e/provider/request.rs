@@ -38,9 +38,9 @@ pub(super) async fn handle(state: Arc<State>, request: Request<Body>) -> Respons
         Mode::Synthetic(_) => true,
         Mode::Record { meta, .. } => meta.provider == "openai-subscription",
     };
-    let legacy = path.starts_with("/backend-api/codex/");
-    let assert_wire = if legacy {
-        super::super::chatgpt_wire::assert_legacy_http
+    let codex = path.starts_with("/backend-api/codex/");
+    let assert_wire = if codex {
+        super::super::chatgpt_wire::assert_codex_http
     } else {
         super::super::chatgpt_wire::assert_http
     };
@@ -48,17 +48,17 @@ pub(super) async fn handle(state: Arc<State>, request: Request<Body>) -> Respons
         lock(&state.misses).push(format!("wire:{violation}"));
         return plain(501, &format!("HARNESS_ERROR: wire:{violation}"));
     }
-    let access = legacy_access(&state, &parts.headers).await;
-    if legacy && access != Some(reqwest::StatusCode::OK) {
-        return plain(401, "legacy access token refused");
+    let access = codex_access(&state, &parts.headers).await;
+    if codex && access != Some(reqwest::StatusCode::OK) {
+        return plain(401, "codex access token refused");
     }
-    if !legacy
+    if !codex
         && matches!(
             access,
             Some(reqwest::StatusCode::OK | reqwest::StatusCode::FORBIDDEN)
         )
     {
-        let violation = "legacy token on the official route";
+        let violation = "codex token on the official route";
         lock(&state.misses).push(format!("wire:{violation}"));
         return plain(501, &format!("HARNESS_ERROR: wire:{violation}"));
     }
@@ -140,14 +140,14 @@ pub(super) async fn handle(state: Arc<State>, request: Request<Body>) -> Respons
     }
 }
 
-/// What the fake authority says of the request's token as a legacy one; `None`
+/// What the fake authority says of the request's token as a codex one; `None`
 /// without an authority to ask.
-async fn legacy_access(
+async fn codex_access(
     state: &State,
     headers: &axum::http::HeaderMap,
 ) -> Option<reqwest::StatusCode> {
     let authority = lock(&state.authority).clone()?;
-    let mut http = reqwest::Client::new().get(format!("{authority}/e2e/legacy-access"));
+    let mut http = reqwest::Client::new().get(format!("{authority}/e2e/codex-access"));
     if let Some(auth) = headers.get("authorization") {
         http = http.header("authorization", auth);
     }

@@ -92,8 +92,8 @@ pub(super) fn prepare(body: &mut Map<String, Value>, config: &ProviderRequestCon
             }
         }
         if !functions.is_empty() {
-            // The legacy route takes plain function tools.
-            if matches!(config.auth, ProviderAuth::ChatGptLegacy { .. }) {
+            // The Codex route takes plain function tools.
+            if matches!(config.auth, ProviderAuth::ChatGptCodex { .. }) {
                 kept.extend(functions);
             } else {
                 kept.push(namespace(functions));

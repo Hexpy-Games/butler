@@ -6,7 +6,7 @@ use reqwest::header::HeaderValue;
 use serde_json::Value;
 
 use super::super::{HostedApiShape, transport};
-use super::contracts::ProviderAuth;
+use super::contracts::{ProviderAuth, ProviderAuthMode};
 use super::serialize::Carrier;
 
 pub(in crate::models::provider) fn carrier(
@@ -17,7 +17,12 @@ pub(in crate::models::provider) fn carrier(
             (
                 Carrier::Responses,
                 transport::ResponseMode::ChatGptPlanSse,
-                "chatgpt_plan_responses",
+                if matches!(config.auth.mode(), ProviderAuthMode::ChatGptCodex) {
+                    // Official plan error codes never apply to this route.
+                    "chatgpt_codex_responses"
+                } else {
+                    "chatgpt_plan_responses"
+                },
             )
         } else {
             (
@@ -76,7 +81,7 @@ pub(in crate::models::provider) fn authorize(
         ProviderAuth::ChatGptPlan { authorization, .. } => request
             .header("authorization", authorization.as_str())
             .header("accept", "text/event-stream"),
-        ProviderAuth::ChatGptLegacy {
+        ProviderAuth::ChatGptCodex {
             authorization,
             account_id,
             user_agent,
@@ -87,7 +92,7 @@ pub(in crate::models::provider) fn authorize(
             .header("openai-beta", "responses=experimental")
             .header("user-agent", user_agent)
             .header("chatgpt-account-id", account_id)
-            .header("originator", crate::models::chatgpt::legacy::ORIGINATOR),
+            .header("originator", crate::models::chatgpt::codex::ORIGINATOR),
     }
 }
 

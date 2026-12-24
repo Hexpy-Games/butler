@@ -1,6 +1,6 @@
 import { appCopy } from "@/app/copy";
 import { Button, ButtonContainer, Notice, SetupWizardStepAction, Tooltip } from "@/butler-ds";
-import { ChatGptSignInCard, LegacySignInButton } from "../chatgpt/ChatGptSignInCard";
+import { ChatGptSignInCard } from "../chatgpt/ChatGptSignInCard";
 import { FirstRunStepCard } from "./FirstRunStepCard";
 import type { FirstRunFlow } from "./useFirstRunFlow";
 export function FirstRunSignIn({ flow }: { flow: FirstRunFlow }) {
@@ -17,7 +17,7 @@ export function FirstRunSignIn({ flow }: { flow: FirstRunFlow }) {
       {signIn.phase === "waiting" ? <SetupWizardStepAction onClick={() => void signIn.cancel()}>{copy.cancel}</SetupWizardStepAction> : null}
       <Tooltip label={!signed || off ? copy.connectFirst : ""}><SetupWizardStepAction forward disabled={!signed || off || commit.committing} onClick={next}>{copy.next}</SetupWizardStepAction></Tooltip>
     </>}>
-    {off ? <ButtonContainer size="sm" justify="end"><LegacySignInButton signIn={signIn} /><Button size="sm" onClick={() => void signIn.start({ kind: "enable_plan" })}>{appCopy.chatgptPlan.turnOn}</Button></ButtonContainer>
+    {off ? <ButtonContainer size="sm" justify="end"><Button size="sm" onClick={() => void signIn.start({ kind: "enable_plan" })}>{appCopy.chatgptPlan.turnOn}</Button></ButtonContainer>
       : <ChatGptSignInCard signIn={signIn} account={chatgpt.account} firstRun />}
     {commit.failed ? <Notice tone="error" message={copy.finishFailed} action={<Button size="sm" onClick={commit.retry}>{copy.retry}</Button>} /> : null}
   </FirstRunStepCard>;

@@ -425,7 +425,7 @@ fn auth_route(mode: super::ProviderAuthMode) -> &'static str {
     match mode {
         ProviderAuthMode::ApiKey => "api_key",
         ProviderAuthMode::ChatGptPlan => "chatgpt_plan",
-        ProviderAuthMode::ChatGptLegacy => "codex_subscription",
+        ProviderAuthMode::ChatGptCodex => "codex_subscription",
         ProviderAuthMode::None => "other",
     }
 }

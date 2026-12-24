@@ -127,7 +127,7 @@ pub(in crate::models::provider) fn identity(
             "chatgpt_plan",
             "butler.openai-chatgpt-plan-final-json.v1",
         ),
-        ProviderAuthMode::ChatGptLegacy => (
+        ProviderAuthMode::ChatGptCodex => (
             "openai-codex",
             "codex_subscription",
             "butler.openai-codex-final-json.v1",

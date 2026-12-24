@@ -16,6 +16,7 @@ export async function cancelSignIn(session: SignInSession): Promise<OpenAIOAuthL
   return await api<OpenAIOAuthLoginResult>(`/setup/oauth/${encodeURIComponent(session.view.flow_id)}/cancel`, { method: "POST", body: "{}" });
 }
 export function chatGptAccount(): Promise<ChatGptAccountView> { return api("/setup/chatgpt-account"); }
+export function chatGptCodexAccount(): Promise<ChatGptAccountView> { return api("/setup/chatgpt-codex-account"); }
 export function acknowledgeChatGptNotice(kind: "plan" | "legacy"): Promise<ChatGptAccountView> {
   return api("/setup/chatgpt-account/notice", { method: "POST", body: JSON.stringify({ kind }) });
 }

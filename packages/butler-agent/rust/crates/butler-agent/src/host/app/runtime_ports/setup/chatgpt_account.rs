@@ -31,6 +31,20 @@ pub(super) fn sign_out(
         Ok(ChatGptSignOutView { revoked, account })
     })
 }
+pub(super) fn codex_view(
+    configuration: Arc<ModelConfiguration>,
+) -> ApplicationFuture<ChatGptAccountState> {
+    Box::pin(async move { configuration.codex_account().await.map_err(error) })
+}
+pub(super) fn codex_sign_out(
+    configuration: Arc<ModelConfiguration>,
+) -> ApplicationFuture<ChatGptSignOutView> {
+    Box::pin(async move {
+        let revoked = configuration.codex_sign_out().await.map_err(error)?;
+        let account = configuration.codex_account().await.map_err(error)?;
+        Ok(ChatGptSignOutView { revoked, account })
+    })
+}
 pub(super) fn credentials(
     configuration: Arc<ModelConfiguration>,
 ) -> ApplicationFuture<butler_models::models::chatgpt::credentials::OauthCredentials> {

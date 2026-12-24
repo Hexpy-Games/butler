@@ -1,5 +1,5 @@
 //! Change-driven account catalog discovery with an offline persisted snapshot.
-use super::{Error, SignInMethod, registration, store};
+use super::{Error, registration, store};
 use crate::models::{ModelConfiguration, ProviderAuth};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -34,13 +34,6 @@ impl ModelConfiguration {
             .unwrap_or(super::DEFAULT_API_BASE)
             .trim_end_matches('/')
     }
-    pub fn chatgpt_legacy_api_base(&self) -> &str {
-        self.environment
-            .chatgpt_legacy_api_base_url
-            .as_deref()
-            .unwrap_or(super::legacy::DEFAULT_API_BASE)
-            .trim_end_matches('/')
-    }
     pub async fn chatgpt_invalidate_models(&self) {
         *self.chatgpt_models.inner.lock().await = State::default();
         let _ = tokio::fs::remove_file(self.data_root.join("cache/chatgpt-models.json")).await;
@@ -53,10 +46,6 @@ impl ModelConfiguration {
             return Ok(None);
         };
         if !super::signed_in(&raw) || !super::plan_enabled(&raw) {
-            return Ok(None);
-        }
-        // The legacy route has no account model list; the bundled one applies.
-        if super::method(&raw) == SignInMethod::Legacy {
             return Ok(None);
         }
         self.chatgpt_models_for(&registration).await

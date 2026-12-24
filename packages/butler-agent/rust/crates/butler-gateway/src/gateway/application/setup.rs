@@ -362,6 +362,10 @@ pub trait AppSetupPort: Send + Sync + 'static {
     ) -> ApplicationFuture<ButlerVaultView>;
     fn decline_butler_vault(&self) -> ApplicationFuture<ButlerVaultView>;
     fn chatgpt_sign_out(&self) -> ApplicationFuture<ChatGptSignOutView>;
+    fn chatgpt_codex_account(
+        &self,
+    ) -> ApplicationFuture<butler_models::models::chatgpt::ChatGptAccountState>;
+    fn chatgpt_codex_sign_out(&self) -> ApplicationFuture<ChatGptSignOutView>;
     fn start_oauth(&self, input: AppOauthStartInput) -> ApplicationFuture<OauthFlowView>;
     fn oauth_flow(&self, flow_id: String) -> ApplicationFuture<OauthFlowView>;
     /// Closes the flow's callback listener and drops its PKCE state.

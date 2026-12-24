@@ -27,7 +27,7 @@ fn key(config: &ProviderRequestConfig) -> [u8; 32] {
             registration,
             ..
         }
-        | ProviderAuth::ChatGptLegacy {
+        | ProviderAuth::ChatGptCodex {
             authorization,
             registration,
             ..

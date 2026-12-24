@@ -20,8 +20,8 @@ pub(super) fn resolve(
             crate::models::ProviderAuthMode::ChatGptPlan => {
                 configuration.chatgpt_api_base().to_owned()
             }
-            crate::models::ProviderAuthMode::ChatGptLegacy => {
-                configuration.chatgpt_legacy_api_base().to_owned()
+            crate::models::ProviderAuthMode::ChatGptCodex => {
+                configuration.codex_api_base().to_owned()
             }
             _ => configuration
                 .environment

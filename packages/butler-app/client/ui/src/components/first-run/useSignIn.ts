@@ -7,11 +7,9 @@ export interface SignInTransport {
   start(input: { force?: boolean; kind?: SignInKind }): Promise<SignInSession>;
   status(session: SignInSession): Promise<OpenAIOAuthLoginResult>;
   cancel(session: SignInSession): Promise<OpenAIOAuthLoginResult | undefined>;
-  /** Whether this transport offers the legacy sign-in. */
-  legacy?: boolean;
 }
 
-const SETUP_SIGN_IN: SignInTransport = { start: startSignIn, status: signInStatus, cancel: cancelSignIn, legacy: true };
+const SETUP_SIGN_IN: SignInTransport = { start: startSignIn, status: signInStatus, cancel: cancelSignIn };
 
 export const SIGN_IN_POLL_MS = 1000;
 /** A sign-in with no answer for this long times out. */
@@ -32,7 +30,6 @@ export function useSignIn({ onSignedIn, transport = SETUP_SIGN_IN }: { onSignedI
   const [phase, setPhase] = useState<SignInPhase>("idle");
   const [session, setSession] = useState<SignInSession | null>(null);
   const [copied, setCopied] = useState(false);
-  const [kind, setKind] = useState<SignInKind>("default");
   const run = useRef(0);
   const polling = useRef(false);
   const opened = useRef<string | null>(null);
@@ -63,7 +60,6 @@ export function useSignIn({ onSignedIn, transport = SETUP_SIGN_IN }: { onSignedI
     setPhase("starting");
     setSession(null);
     setCopied(false);
-    setKind(input.kind ?? "default");
     opened.current = null;
     try {
       const started = await transport.start(input);
@@ -105,7 +101,7 @@ export function useSignIn({ onSignedIn, transport = SETUP_SIGN_IN }: { onSignedI
   function reopen(): void {
     if (session?.view.auth_url) openExternalSignIn(session.view.auth_url);
   }
-  return { phase, account, view: session?.view, copied, kind, legacy: transport.legacy === true, canCopyLink: Boolean(session?.view.auth_url), start, cancel: () => cancel(), copyLink: () => copySignInLink(session?.view.auth_url, setCopied), reopen, leave };
+  return { phase, account, view: session?.view, copied, canCopyLink: Boolean(session?.view.auth_url), start, cancel: () => cancel(), copyLink: () => copySignInLink(session?.view.auth_url, setCopied), reopen, leave };
 }
 
 /** Poll only the active flow; a timeout cancels its listener and has its own screen state. */

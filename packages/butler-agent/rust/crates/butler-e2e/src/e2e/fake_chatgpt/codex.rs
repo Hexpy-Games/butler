@@ -16,12 +16,13 @@ const CLIENT: &str = "app_EMoamEEZ73f0CkXaXp7hrann";
 
 #[derive(Default)]
 pub(in crate::e2e) struct Access {
-    /// The newest access token, the only one the legacy route accepts.
+    /// The newest access token, the only one the codex route accepts.
     valid: Option<String>,
     /// Every access token this route has issued.
     issued: Vec<String>,
     refuse_refresh: bool,
     refuse_exchange: bool,
+    omit_account: bool,
 }
 
 pub(super) fn router() -> Router<Arc<Authority>> {
@@ -29,21 +30,24 @@ pub(super) fn router() -> Router<Arc<Authority>> {
         .route("/oauth/authorize", get(authorize))
         .route("/oauth/token", post(token))
         .route("/oauth/revoke", post(revoke))
-        .route("/e2e/legacy-access", get(access))
+        .route("/e2e/codex-access", get(access))
 }
 
 impl FakeChatGptAuthority {
-    pub fn expire_legacy_access(&self) {
-        self.legacy_access().valid = None;
+    pub fn expire_codex_access(&self) {
+        self.codex_access().valid = None;
     }
-    pub fn refuse_legacy_refresh(&self, refuse: bool) {
-        self.legacy_access().refuse_refresh = refuse;
+    pub fn refuse_codex_refresh(&self, refuse: bool) {
+        self.codex_access().refuse_refresh = refuse;
     }
-    pub fn refuse_legacy_exchange(&self, refuse: bool) {
-        self.legacy_access().refuse_exchange = refuse;
+    pub fn refuse_codex_exchange(&self, refuse: bool) {
+        self.codex_access().refuse_exchange = refuse;
     }
-    fn legacy_access(&self) -> std::sync::MutexGuard<'_, Access> {
-        lock(&self.state.legacy)
+    pub fn omit_codex_account(&self, omit: bool) {
+        self.codex_access().omit_account = omit;
+    }
+    fn codex_access(&self) -> std::sync::MutexGuard<'_, Access> {
+        lock(&self.state.codex)
     }
 }
 
@@ -58,7 +62,7 @@ async fn authorize(
     headers: HeaderMap,
     Query(params): Query<BTreeMap<String, String>>,
 ) -> Response {
-    state.record("legacy_authorize", &params, &headers);
+    state.record("codex_authorize", &params, &headers);
     let get = |key: &str| params.get(key).map(String::as_str).unwrap_or("");
     let Ok(mut redirect) = url::Url::parse(get("redirect_uri")) else {
         return StatusCode::BAD_REQUEST.into_response();
@@ -105,10 +109,10 @@ async fn token(
     headers: HeaderMap,
     Form(params): Form<BTreeMap<String, String>>,
 ) -> Response {
-    state.record("legacy_token", &params, &headers);
+    state.record("codex_token", &params, &headers);
     let get = |key: &str| params.get(key).map(String::as_str).unwrap_or("");
     if get("grant_type") == "refresh_token" {
-        if lock(&state.legacy).refuse_refresh {
+        if lock(&state.codex).refuse_refresh {
             return failure(
                 StatusCode::UNAUTHORIZED,
                 json!({"error":{"code":"session_ended"}}),
@@ -125,7 +129,7 @@ async fn token(
         drop(refresh);
         return issue(&state);
     }
-    if lock(&state.legacy).refuse_exchange {
+    if lock(&state.codex).refuse_exchange {
         return failure(StatusCode::FORBIDDEN, json!({"error":"access_denied"}));
     }
     let grant = lock(&state.grants).remove(get("code"));
@@ -155,10 +159,11 @@ fn jwt(claims: &Value) -> String {
 }
 
 fn issue(state: &Authority) -> Response {
-    let access = jwt(
-        &json!({"sub":"e2e-subject", "jti":uuid::Uuid::new_v4().to_string(),
-        "https://api.openai.com/auth":{"chatgpt_account_id":"e2e-account"}}),
-    );
+    let mut claims = json!({"sub":"e2e-subject", "jti":uuid::Uuid::new_v4().to_string()});
+    if !lock(&state.codex).omit_account {
+        claims["https://api.openai.com/auth"] = json!({"chatgpt_account_id":"e2e-account"});
+    }
+    let access = jwt(&claims);
     let id = jwt(&json!({"email":"e2e-user@example.com"}));
     let refresh = format!("refresh-{}", uuid::Uuid::new_v4());
     for secret in [&access, &id, &refresh] {
@@ -166,9 +171,9 @@ fn issue(state: &Authority) -> Response {
     }
     lock(&state.refresh).insert(refresh.clone(), CLIENT.into());
     {
-        let mut legacy = lock(&state.legacy);
-        legacy.valid = Some(access.clone());
-        legacy.issued.push(access.clone());
+        let mut codex = lock(&state.codex);
+        codex.valid = Some(access.clone());
+        codex.issued.push(access.clone());
     }
     Json(json!({"access_token":access, "id_token":id, "refresh_token":refresh, "expires_in":3600}))
         .into_response()
@@ -179,21 +184,21 @@ async fn revoke(
     headers: HeaderMap,
     Json(params): Json<BTreeMap<String, String>>,
 ) -> StatusCode {
-    state.record("legacy_revoke", &params, &headers);
+    state.record("codex_revoke", &params, &headers);
     StatusCode::OK
 }
 
 /// Harness-only check used by the stub provider: 200 for the valid token,
-/// 403 for any other legacy-issued one, else 401.
+/// 403 for any other codex-issued one, else 401.
 async fn access(State(state): State<Arc<Authority>>, headers: HeaderMap) -> StatusCode {
     let sent = headers
         .get("authorization")
         .and_then(|v| v.to_str().ok())
         .and_then(|v| v.strip_prefix("Bearer "));
-    let legacy = lock(&state.legacy);
-    if sent.is_some() && legacy.valid.as_deref() == sent {
+    let codex = lock(&state.codex);
+    if sent.is_some() && codex.valid.as_deref() == sent {
         StatusCode::OK
-    } else if legacy
+    } else if codex
         .issued
         .iter()
         .any(|token| Some(token.as_str()) == sent)

@@ -181,6 +181,7 @@ fn probe_matches(
             ProviderAuthMethod::ChatGptOauth => {
                 probe.auth_profile.as_deref() == config.auth_profile.as_deref().or(Some("chatgpt"))
             }
+            ProviderAuthMethod::ChatGptCodex => false,
         }
         && Some(probe.api_base_url.as_str()) == effective_url
         && Some(probe.carrier_protocol.as_str()) == base.image_carrier_protocol.as_deref()
@@ -214,9 +215,10 @@ pub fn normalize_registered_hosted_model(
     let auth_type = match input.get("auth_type")?.as_str()? {
         "api_key" => ProviderAuthMethod::ApiKey,
         "chatgpt_oauth" | "codex_oauth" => ProviderAuthMethod::ChatGptOauth,
+        "chatgpt_codex" => ProviderAuthMethod::ChatGptCodex,
         _ => return None,
     };
-    if auth_type == ProviderAuthMethod::ChatGptOauth && provider_id != "openai" {
+    if auth_type != ProviderAuthMethod::ApiKey && provider_id != "openai" {
         return None;
     }
     let raw_requested = input

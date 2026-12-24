@@ -1,4 +1,4 @@
-use super::{Refusal, State as Authority, tokens};
+use super::{State as Authority, tokens};
 use axum::{
     Json, Router,
     extract::{Form, Query, State},
@@ -17,7 +17,7 @@ pub(super) fn router(state: Arc<Authority>) -> Router {
         .route("/api/accounts/oauth/token", post(tokens::exchange))
         .route("/api/accounts/oauth/revoke", post(revoke))
         .route("/v1/models", get(super::models::list))
-        .merge(super::legacy::router())
+        .merge(super::codex::router())
         .with_state(state)
 }
 async fn discovery(
@@ -45,9 +45,6 @@ async fn authorize(
     Query(params): Query<BTreeMap<String, String>>,
 ) -> Response {
     state.record("authorize", &params, &headers);
-    if let Some(response) = refused(&state, &params) {
-        return response;
-    }
     if !valid_authorize(&params) {
         return StatusCode::BAD_REQUEST.into_response();
     }
@@ -105,35 +102,6 @@ async fn authorize(
         [(axum::http::header::LOCATION, redirect.as_str())],
     )
         .into_response()
-}
-fn refused(state: &Authority, params: &BTreeMap<String, String>) -> Option<Response> {
-    let get = |key: &str| params.get(key).map(String::as_str).unwrap_or("");
-    match state.refusal()? {
-        Refusal::Page => Some(
-            (
-                StatusCode::FORBIDDEN,
-                "Your organization hasn't enabled access for this app",
-            )
-                .into_response(),
-        ),
-        Refusal::Callback => {
-            let Ok(mut redirect) = url::Url::parse(get("redirect_uri")) else {
-                return Some(StatusCode::BAD_REQUEST.into_response());
-            };
-            redirect
-                .query_pairs_mut()
-                .append_pair("state", get("state"))
-                .append_pair("error", "access_denied");
-            Some(
-                (
-                    StatusCode::FOUND,
-                    [(axum::http::header::LOCATION, redirect.as_str())],
-                )
-                    .into_response(),
-            )
-        }
-        Refusal::Token => None,
-    }
 }
 fn valid_authorize(p: &BTreeMap<String, String>) -> bool {
     use butler_models::models::chatgpt::{RESOURCE, SCOPES};

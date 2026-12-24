@@ -4,7 +4,7 @@ import type { TaskGraphCopy } from "./task-graph-copy.ts";
 import type { LifecycleCopy } from "./lifecycle.ts";
 /** Provider cards on the first-run "Pick an AI" screen. */
 export type FirstRunProviderCardId =
-  | "chatgpt" | "claude" | "gemini" | "openai" | "grok" | "qwen"
+  | "chatgpt" | "chatgptCodex" | "claude" | "gemini" | "openai" | "grok" | "qwen"
   | "kimi" | "zaiCoding" | "zaiApi" | "opencodeGo" | "other";
 
 interface FirstRunCopy {
@@ -572,11 +572,16 @@ export interface AppCopy {
     failed: string;
     restart: string;
     complete: string;
-    legacy: string;
-    legacyHint: string;
-    legacyComplete: string;
-    legacyPortBusy: string;
     addHint: string;
+  };
+  chatgptCodex: {
+    name: string;
+    signIn: string;
+    hint: string;
+    again: string;
+    portBusy: string;
+    addHint: string;
+    signedOut: string;
   };
   chatgptPlan: {
     continue: string;
@@ -2370,7 +2375,7 @@ export interface AppCopy {
     connectedAccounts: {
       empty: string;
       provider: string;
-      kind: Record<"sign_in" | "legacy_sign_in", string>;
+      kind: Record<"sign_in" | "legacy_sign_in" | "codex_sign_in", string>;
       obtained: (date: string) => string;
       expires: (date: string) => string;
       signOut: string;

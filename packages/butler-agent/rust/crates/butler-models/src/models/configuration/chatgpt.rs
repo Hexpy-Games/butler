@@ -1,10 +1,10 @@
 //! Official ChatGPT account registration. Model transport switches in P2.
 pub mod authority;
 pub mod authorize;
+pub mod codex;
 pub mod credentials;
 pub mod exchange;
 pub mod id_token;
-pub mod legacy;
 pub mod models;
 mod search;
 pub use search::finalize_search;
@@ -32,23 +32,7 @@ pub enum SignInKind {
     Default,
     NewAccount,
     EnablePlan,
-    Legacy,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
-#[serde(rename_all = "snake_case")]
-pub enum SignInMethod {
-    Official,
-    Legacy,
-}
-
-impl SignInKind {
-    pub fn method(self) -> SignInMethod {
-        match self {
-            Self::Legacy => SignInMethod::Legacy,
-            Self::Default | Self::NewAccount | Self::EnablePlan => SignInMethod::Official,
-        }
-    }
+    Codex,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
@@ -67,8 +51,6 @@ pub struct ChatGptAccountState {
     pub label: Option<String>,
     pub plan_notice_pending: bool,
     pub legacy_prompt_pending: bool,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub sign_in: Option<SignInMethod>,
 }
 
 pub struct SignInAttempt {
@@ -95,21 +77,12 @@ pub fn label(registration: &Value) -> String {
         .unwrap_or("ChatGPT")
         .to_owned()
 }
-/// Which sign-in made a stored credential; the official one leaves no mark.
-pub fn method(registration: &Value) -> SignInMethod {
-    if registration["sign_in"] == "legacy" {
-        SignInMethod::Legacy
-    } else {
-        SignInMethod::Official
-    }
-}
 pub fn plan_enabled(registration: &Value) -> bool {
-    method(registration) == SignInMethod::Legacy
-        || registration["scopes"].as_array().is_some_and(|scopes| {
-            scopes
-                .iter()
-                .any(|scope| scope == "chatgpt.tokens.use.direct")
-        })
+    registration["scopes"].as_array().is_some_and(|scopes| {
+        scopes
+            .iter()
+            .any(|scope| scope == "chatgpt.tokens.use.direct")
+    })
 }
 pub fn signed_in(registration: &Value) -> bool {
     ["access_token", "refresh_token"]
@@ -160,30 +133,18 @@ impl ModelConfiguration {
     pub async fn chatgpt_prepare(&self, kind: SignInKind) -> Result<SignInAttempt, Error> {
         let paths = self.chatgpt_paths().await?;
         let host = store::ensure_host(&paths).await?;
-        let stored = store::read(&paths.registration).await?;
-        let registration = if method(&stored) == kind.method() {
-            stored
-        } else {
-            serde_json::json!({})
-        };
-        let (discovery, client_id, new_registration) = if kind == SignInKind::Legacy {
-            let discovery = self.chatgpt_authority.legacy_endpoints()?;
-            (discovery, legacy::CLIENT_ID.to_owned(), false)
-        } else {
-            let discovery = self.chatgpt_authority.discovery().await?;
-            let saved = registration["client_id"]
-                .as_str()
-                .filter(|id| !id.is_empty());
-            let new_registration = kind == SignInKind::NewAccount || saved.is_none();
-            let client_id = if new_registration {
+        let registration = store::read(&paths.registration).await?;
+        let discovery = self.chatgpt_authority.discovery().await?;
+        let saved = registration["client_id"]
+            .as_str()
+            .filter(|id| !id.is_empty());
+        let new_registration = kind == SignInKind::NewAccount || saved.is_none();
+        Ok(SignInAttempt {
+            client_id: if new_registration {
                 DYNAMIC_CLIENT.into()
             } else {
                 saved.unwrap_or(DYNAMIC_CLIENT).into()
-            };
-            (discovery, client_id, new_registration)
-        };
-        Ok(SignInAttempt {
-            client_id,
+            },
             new_registration,
             registration,
             discovery,
@@ -226,9 +187,5 @@ pub fn registration(raw: &Value) -> Option<String> {
     use sha2::{Digest, Sha256};
     let client = raw["client_id"].as_str().filter(|s| !s.is_empty())?;
     let subject = raw["subject"].as_str().filter(|s| !s.is_empty())?;
-    let mut identity = format!("{client}\n{subject}");
-    if let Some(account) = raw["account_id"].as_str().filter(|s| !s.is_empty()) {
-        identity = format!("{identity}\n{account}");
-    }
-    Some(format!("{:x}", Sha256::digest(identity))[..16].into())
+    Some(format!("{:x}", Sha256::digest(format!("{client}\n{subject}")))[..16].into())
 }

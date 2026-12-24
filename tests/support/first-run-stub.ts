@@ -5,7 +5,7 @@ import type { AppModelSummary, ModelCatalogView } from "../../packages/butler-ap
 /** Only external authentication/discovery is stubbed; settings and completion stay durable in the native gateway. */
 export async function firstRunStub(gateway: NativeAppServerHandle) {
   const state = {
-    oauthStatus: "pending", oauthError: "", accountStatus: "signed_out", planEnabled: true, planNotice: false, starts: [] as Record<string, unknown>[], label: "person@example.test", started: 0, cancelled: 0,
+    oauthStatus: "pending", oauthError: "", accountStatus: "signed_out", codexAccountStatus: "signed_out", planEnabled: true, planNotice: false, starts: [] as Record<string, unknown>[], label: "person@example.test", started: 0, cancelled: 0,
     holdCommit: false, failCommit: false, readiness: "ready", local: false, localCalls: 0, localModels: 1,
     importEmpty: false, importRuns: 0, importUndos: 0, agentSources: [] as string[], agentRequests: [] as Record<string, unknown>[], agentPassthrough: false,
     memoryModel: "unset" as "unset" | "off" | "ready",
@@ -54,9 +54,13 @@ export async function firstRunStub(gateway: NativeAppServerHandle) {
     }
     if (path.startsWith("/setup/oauth/")) {
       if (path.endsWith("/cancel")) { state.cancelled++; return json(response, { status: "cancelled" }); }
-      if (state.oauthStatus === "completed" || state.oauthStatus === "profile_exists") state.accountStatus = state.planEnabled ? "signed_in" : "plan_off";
+      if (state.oauthStatus === "completed" || state.oauthStatus === "profile_exists") {
+        if (state.starts.at(-1)?.kind === "codex") state.codexAccountStatus = "signed_in";
+        else state.accountStatus = state.planEnabled ? "signed_in" : "plan_off";
+      }
       return json(response, { status: state.oauthStatus, label: state.label, error: state.oauthError || undefined, plan_enabled: state.planEnabled });
     }
+    if (path === "/setup/chatgpt-codex-account") return json(response, { status: state.codexAccountStatus, label: state.codexAccountStatus === "signed_in" ? state.label : null, plan_notice_pending: false, legacy_prompt_pending: false });
     if (path.startsWith("/setup/chatgpt-account")) {
       if (path.endsWith("/sign-out")) { state.accountStatus = "signed_out"; return json(response, { revoked: true, account: { status: state.accountStatus, label: null, plan_notice_pending: false, legacy_prompt_pending: false } }); }
       if (path.endsWith("/notice")) state.planNotice = false;

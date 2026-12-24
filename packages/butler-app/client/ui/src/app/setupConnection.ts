@@ -155,7 +155,7 @@ export function defaultModelSettingsPatch(settings: SettingsView, model: AppMode
 
 export type PendingConnection =
   | {
-    kind: "hosted"; cardId: FirstRunProviderCardId; providerId: string; authType: "api_key" | "chatgpt_oauth"; credentialId?: string;
+    kind: "hosted"; cardId: FirstRunProviderCardId; providerId: string; authType: "api_key" | "chatgpt_oauth" | "chatgpt_codex"; credentialId?: string;
     /** Run setup again with the AI already in use: keep the chat model, effort and Workers. */
     keepDefaults?: boolean;
   }

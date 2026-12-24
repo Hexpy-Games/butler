@@ -204,8 +204,8 @@ pub fn assert_http(
     }
     assert_request(headers, body)
 }
-/// The legacy sign-in's route: plain function tools and its own headers.
-pub fn assert_legacy_http(
+/// The codex sign-in's route: plain function tools and its own headers.
+pub fn assert_codex_http(
     method: &Method,
     path: &str,
     headers: &HeaderMap,
@@ -225,7 +225,7 @@ pub fn assert_legacy_http(
         body["tools"]
             .as_array()
             .is_none_or(|tools| tools.iter().all(|tool| tool["type"] != "namespace")),
-        "legacy_namespace",
+        "codex_namespace",
     )?;
     let header = |name: &str| headers.get(name).and_then(|h| h.to_str().ok());
     check(

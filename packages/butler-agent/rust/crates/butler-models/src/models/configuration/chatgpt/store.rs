@@ -1,6 +1,6 @@
 //! Protected host identity and account registration; reads never create files.
 use super::super::sealed;
-use super::{ChatGptAccountState, ChatGptAccountStatus as Status, Error, SignInMethod};
+use super::{ChatGptAccountState, ChatGptAccountStatus as Status, Error};
 use serde_json::{Value, json};
 use std::path::{Path, PathBuf};
 
@@ -183,8 +183,6 @@ pub fn account_view(registration: &Value, host: &Value, legacy: bool) -> ChatGpt
             && registration["plan_notice_acknowledged_at"].is_null(),
         legacy_prompt_pending: status == Status::LegacySignInRequired
             && host["legacy_prompt_acknowledged_at"].is_null(),
-        sign_in: (registered && super::method(registration) == SignInMethod::Legacy)
-            .then_some(SignInMethod::Legacy),
     }
 }
 

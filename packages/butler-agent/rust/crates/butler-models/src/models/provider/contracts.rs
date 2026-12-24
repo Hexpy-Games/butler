@@ -12,13 +12,13 @@ pub enum ProviderAuthMode {
     None,
     ApiKey,
     ChatGptPlan,
-    ChatGptLegacy,
+    ChatGptCodex,
 }
 
 impl ProviderAuthMode {
     /// Either ChatGPT sign-in: billed to the plan, stateless Responses.
     pub(crate) fn is_chatgpt(self) -> bool {
-        matches!(self, Self::ChatGptPlan | Self::ChatGptLegacy)
+        matches!(self, Self::ChatGptPlan | Self::ChatGptCodex)
     }
 }
 
@@ -31,7 +31,7 @@ pub enum ProviderAuth {
         authorization: zeroize::Zeroizing<String>,
         registration: String,
     },
-    ChatGptLegacy {
+    ChatGptCodex {
         authorization: zeroize::Zeroizing<String>,
         account_id: String,
         user_agent: String,
@@ -45,7 +45,7 @@ impl ProviderAuth {
             Self::None => ProviderAuthMode::None,
             Self::ApiKey(_) => ProviderAuthMode::ApiKey,
             Self::ChatGptPlan { .. } => ProviderAuthMode::ChatGptPlan,
-            Self::ChatGptLegacy { .. } => ProviderAuthMode::ChatGptLegacy,
+            Self::ChatGptCodex { .. } => ProviderAuthMode::ChatGptCodex,
         }
     }
 
@@ -56,7 +56,7 @@ impl ProviderAuth {
                 authorization,
                 registration,
             }
-            | Self::ChatGptLegacy {
+            | Self::ChatGptCodex {
                 authorization,
                 registration,
                 ..

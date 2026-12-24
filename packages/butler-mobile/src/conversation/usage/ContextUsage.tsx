@@ -17,7 +17,7 @@ export function ContextUsage({ open, context, sessionId, model, models = [] }: {
   const locale = useAppLocale();
   const copy = getAppCopy(locale);
   const mode = usageAuthMode(contextModel(models, context, model ?? null), context);
-  const tracked = mode === "subscription" || mode === "api_key";
+  const tracked = mode === "subscription" || mode === "api_key" || mode === "plan";
   const usage = useConversationUsage({ open, context, sessionId: tracked ? sessionId ?? null : null,
     providerId: mode === "subscription" ? context.provider_id ?? null : null });
   const timeline = useMemo(() => usageTimeline(usage.view, 24, copy, locale), [usage.view, copy, locale]);

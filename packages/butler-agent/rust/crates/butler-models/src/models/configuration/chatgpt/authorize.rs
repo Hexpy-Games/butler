@@ -1,9 +1,6 @@
 use super::{AGENT_NAME_HINT, Error, RESOURCE, SCOPES, SignInAttempt, SignInKind};
 
 pub fn url(attempt: &SignInAttempt, redirect: &str) -> Result<url::Url, Error> {
-    if attempt.kind == SignInKind::Legacy {
-        return super::legacy::authorize_url(attempt, redirect);
-    }
     let mut url = url::Url::parse(&attempt.discovery.authorization_endpoint)
         .map_err(|_| "oauth_discovery_unavailable")?;
     url.query_pairs_mut().clear().extend_pairs([

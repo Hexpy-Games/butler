@@ -1,6 +1,6 @@
 //! Stub-only authority using the documented SIWC protocol, never a live service.
 mod authority;
-mod legacy;
+mod codex;
 mod models;
 mod tokens;
 use super::{HarnessError, harness_error};
@@ -17,16 +17,8 @@ pub struct Seen {
     pub params: BTreeMap<String, String>,
     pub headers: BTreeMap<String, String>,
 }
-/// How the official routes turn an account down.
-#[derive(Clone, Copy, PartialEq, Eq)]
-pub enum Refusal {
-    Page,
-    Callback,
-    Token,
-}
 pub(super) struct State {
-    pub refusal: Mutex<Option<Refusal>>,
-    pub legacy: Mutex<legacy::Access>,
+    pub codex: Mutex<codex::Access>,
     pub revoke_delay: Mutex<std::time::Duration>,
     pub issuer: String,
     pub refresh: Mutex<BTreeMap<String, String>>,
@@ -48,8 +40,7 @@ impl FakeChatGptAuthority {
         let listener = tokio::net::TcpListener::bind(("127.0.0.1", 0)).await?;
         let issuer = format!("http://{}", listener.local_addr()?);
         let state = Arc::new(State {
-            refusal: Mutex::new(None),
-            legacy: Mutex::new(legacy::Access::default()),
+            codex: Mutex::new(codex::Access::default()),
             revoke_delay: Mutex::new(std::time::Duration::ZERO),
             issuer: issuer.clone(),
             refresh: Mutex::new(BTreeMap::new()),
@@ -69,13 +60,6 @@ impl FakeChatGptAuthority {
             state,
             task,
         })
-    }
-    pub fn refuse(&self, refusal: Option<Refusal>) {
-        *self
-            .state
-            .refusal
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner) = refusal;
     }
     pub fn revoke_delay(&self, delay: std::time::Duration) {
         *self
@@ -148,12 +132,6 @@ impl Drop for FakeChatGptAuthority {
     }
 }
 impl State {
-    fn refusal(&self) -> Option<Refusal> {
-        *self
-            .refusal
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-    }
     fn issue(&self, secret: &str) {
         self.issued
             .lock()
