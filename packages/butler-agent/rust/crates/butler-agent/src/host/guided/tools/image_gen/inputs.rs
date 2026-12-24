@@ -35,7 +35,7 @@ pub(super) async fn prepare(
     validate_choice(
         "quality",
         quality.as_deref(),
-        &target.image_output.qualities,
+        &target.image_output.accepted_qualities(),
     )?;
     if call.name == "edit_image" && !target.image_output.edit {
         return Err(ImageGenError::new(

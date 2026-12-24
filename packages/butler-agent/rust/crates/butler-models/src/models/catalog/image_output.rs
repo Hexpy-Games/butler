@@ -33,6 +33,9 @@ pub struct ImageOutputCapability {
     pub size_kind: ImageSizeKind,
     pub sizes: Vec<String>,
     pub qualities: Vec<String>,
+    /// Qualities a call may name that the settings screens do not offer.
+    #[serde(default)]
+    pub extra_qualities: Vec<String>,
     pub default_quality: Option<String>,
     pub transparent_background: bool,
     pub max_input_images: u32,
@@ -53,9 +56,47 @@ pub enum ImageOutputPricing {
         usd: Option<f64>,
         #[serde(default)]
         usd_by_quality: BTreeMap<String, f64>,
+        /// Conditional prices; the first rate whose conditions all hold wins over the fields above.
+        #[serde(default)]
+        rates: Vec<ImageOutputRate>,
+        /// Price of each input image.
+        #[serde(default)]
+        input_usd: f64,
         source_url: String,
         as_of: String,
     },
+}
+#[derive(Clone, Debug, Deserialize, Serialize)]
+pub struct ImageOutputRate {
+    pub usd: f64,
+    #[serde(default)]
+    pub quality: Option<String>,
+    /// Holds when the output has more pixels than this.
+    #[serde(default)]
+    pub above_pixels: Option<u64>,
+    /// Holds only when the request carried input images.
+    #[serde(default)]
+    pub with_input: bool,
+}
+impl ImageOutputRate {
+    fn matches(&self, call: &BilledImageCall<'_>) -> bool {
+        self.quality
+            .as_deref()
+            .is_none_or(|q| call.quality == Some(q))
+            && self
+                .above_pixels
+                .is_none_or(|threshold| call.output_pixels.is_some_and(|pixels| pixels > threshold))
+            && (!self.with_input || call.input_images > 0)
+    }
+}
+pub struct BilledImageCall<'a> {
+    pub input_text_tokens: Option<u64>,
+    pub input_image_tokens: Option<u64>,
+    pub output_image_tokens: Option<u64>,
+    pub quality: Option<&'a str>,
+    pub images: u32,
+    pub input_images: u32,
+    pub output_pixels: Option<u64>,
 }
 impl ModelProviderMetadata {
     pub fn is_image_output(&self) -> bool {
@@ -67,6 +108,14 @@ impl ModelProviderMetadata {
     }
 }
 impl ImageOutputCapability {
+    pub fn accepted_qualities(&self) -> Vec<String> {
+        self.qualities
+            .iter()
+            .chain(&self.extra_qualities)
+            .cloned()
+            .collect()
+    }
+
     pub(crate) fn valid_quality(&self, quality: Option<&str>) -> bool {
         match quality {
             Some(q) => self.qualities.iter().any(|value| value == q),
@@ -83,14 +132,7 @@ impl ImageOutputCapability {
     }
 }
 impl ImageOutputPricing {
-    pub fn estimated_cost(
-        &self,
-        text: Option<u64>,
-        input: Option<u64>,
-        output: Option<u64>,
-        quality: Option<&str>,
-        images: u32,
-    ) -> Option<f64> {
+    pub fn estimated_cost(&self, call: &BilledImageCall<'_>) -> Option<f64> {
         match self {
             Self::Tokens {
                 text_input_usd_per_mtok: t,
@@ -98,6 +140,9 @@ impl ImageOutputPricing {
                 image_output_usd_per_mtok: o,
                 ..
             } => {
+                let text = call.input_text_tokens;
+                let input = call.input_image_tokens;
+                let output = call.output_image_tokens;
                 if text.is_none() && input.is_none() && output.is_none() {
                     return None;
                 }
@@ -111,12 +156,18 @@ impl ImageOutputPricing {
             Self::PerImage {
                 usd_by_quality,
                 usd,
+                rates,
+                input_usd,
                 ..
-            } => quality
-                .and_then(|q| usd_by_quality.get(q))
-                .copied()
+            } => rates
+                .iter()
+                .find(|rate| rate.matches(call))
+                .map(|rate| rate.usd)
+                .or_else(|| call.quality.and_then(|q| usd_by_quality.get(q)).copied())
                 .or(*usd)
-                .map(|cost| cost * f64::from(images)),
+                .map(|unit| {
+                    unit * f64::from(call.images) + input_usd * f64::from(call.input_images)
+                }),
         }
     }
 }
