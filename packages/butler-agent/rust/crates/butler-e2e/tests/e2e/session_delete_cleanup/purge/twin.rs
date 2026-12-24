@@ -66,6 +66,31 @@ pub(super) async fn usage(s: &Scenario) -> Result<Value, HarnessError> {
     Ok(reply.data()["model"].clone())
 }
 
+/// A session view without what depends on when it is read: signed links,
+/// cursor tokens and the event log's position, which maintenance moves.
+pub(super) fn lasting_view(mut view: Value) -> Value {
+    match &mut view {
+        Value::Object(fields) => {
+            for key in ["signed_url", "previous_cursor_token", "next_cursor_token"] {
+                fields.remove(key);
+            }
+            if let Some(Value::Object(cursors)) = fields.get_mut("cursors") {
+                cursors.remove("events");
+            }
+            for value in fields.values_mut() {
+                *value = lasting_view(value.take());
+            }
+        }
+        Value::Array(items) => {
+            for value in items {
+                *value = lasting_view(value.take());
+            }
+        }
+        _ => {}
+    }
+    view
+}
+
 pub(super) struct Twins {
     pub(super) a: (String, String),
     pub(super) b: (String, String),

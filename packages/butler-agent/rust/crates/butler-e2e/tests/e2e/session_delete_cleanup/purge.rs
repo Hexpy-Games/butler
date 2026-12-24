@@ -36,6 +36,12 @@ async fn purge_removes_text_and_keeps_a_twin_chat() -> Result<(), HarnessError> 
     butler_e2e::gate!();
     let mut s = remembering("PURGE-TWIN").await?;
     let Twins { a, b, lasting } = twins(&s).await?;
+    // A turn of B prepared while A's memory existed.
+    say(&s, &b.0, "What do you know?").await?;
+    text_complete(&s.sandbox.data, 10).await?;
+    s.agent.terminate().await?;
+    // A start blanks the model payloads of finished turns; compare after one.
+    s.gw = s.agent.start_again().await?;
     s.agent.terminate().await?;
     let data = s.sandbox.data.clone();
     assert_stored(&holders(&data, &a.1)?);
@@ -45,6 +51,9 @@ async fn purge_removes_text_and_keeps_a_twin_chat() -> Result<(), HarnessError> 
     s.gw = s.agent.start_again().await?;
     let totals = usage(&s).await?;
     assert!(!totals.is_null());
+    let other_view = format!("/session-view?session_id={}", b.0);
+    let history = s.gw.get(&other_view).await?;
+    assert_eq!(history.status, 200, "{history:?}");
 
     delete(&s, &a.0).await?;
     purged(&s, &a.0).await?;
@@ -53,6 +62,12 @@ async fn purge_removes_text_and_keeps_a_twin_chat() -> Result<(), HarnessError> 
             .await?;
     assert_eq!(view.status, 404, "{view:?}");
     assert!(!s.gw.get("/sessions").await?.text.contains(&a.0));
+    let after = s.gw.get(&other_view).await?;
+    assert_eq!(after.status, 200, "{after:?}");
+    assert_eq!(
+        lasting_view(after.data().clone()),
+        lasting_view(history.data().clone())
+    );
     let listed = instructions(&s).await?;
     for kept in &lasting {
         assert!(listed.contains(kept), "{kept} is not listed: {listed}");

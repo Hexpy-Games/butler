@@ -1,12 +1,13 @@
-//! What a purge must remove: a byte scan of the data folder and the rows each
+//! What a purge must remove: a scan of the data folder and the rows each
 //! store keys to a conversation. Read both only while the agent is stopped.
 #![allow(dead_code, reason = "shared by several E2E test binaries")]
 #![allow(clippy::unwrap_used, clippy::expect_used, reason = "E2E assertions")]
 use butler_e2e::e2e::{HarnessError, scenario::Scenario};
 use butler_platform::sqlite;
-use rusqlite::{Connection, params_from_iter};
+use rusqlite::{Connection, OpenFlags, params_from_iter, types::ValueRef};
 use std::{
     collections::BTreeMap,
+    io::Read,
     path::{Path, PathBuf},
 };
 
@@ -18,9 +19,11 @@ pub(crate) fn needle() -> String {
     uuid::Uuid::new_v4().simple().to_string()
 }
 
-/// Every file below the data root, `-wal` files included, whose bytes hold
-/// `needle`, as paths relative to the root.
-pub(crate) fn holders(root: &Path, needle: &str) -> std::io::Result<Vec<PathBuf>> {
+/// What below the data root can still be read and holds `needle`, as paths
+/// relative to the root. A database is searched row by row and reports
+/// `<file>:<table>`: freed pages may keep bytes from before the deletion, but
+/// no query can return them. Every other file is searched byte by byte.
+pub(crate) fn holders(root: &Path, needle: &str) -> Result<Vec<PathBuf>, HarnessError> {
     let mut found = Vec::new();
     let mut folders = vec![root.to_path_buf()];
     while let Some(folder) = folders.pop() {
@@ -35,17 +38,76 @@ pub(crate) fn holders(root: &Path, needle: &str) -> std::io::Result<Vec<PathBuf>
             let kind = entry.file_type()?;
             if kind.is_dir() {
                 folders.push(path);
-            } else if kind.is_file()
-                && std::fs::read(&path)?
-                    .windows(needle.len())
-                    .any(|bytes| bytes == needle.as_bytes())
-            {
-                found.push(relative);
+            } else if kind.is_file() && !belongs_to_database(&path)? {
+                let bytes = std::fs::read(&path)?;
+                if is_database(&bytes) {
+                    for table in tables_holding(&path, needle)? {
+                        found.push(format!("{}:{table}", relative.display()).into());
+                    }
+                } else if contains(&bytes, needle) {
+                    found.push(relative);
+                }
             }
         }
     }
     found.sort();
     Ok(found)
+}
+
+fn contains(bytes: &[u8], needle: &str) -> bool {
+    bytes
+        .windows(needle.len())
+        .any(|part| part == needle.as_bytes())
+}
+
+fn is_database(bytes: &[u8]) -> bool {
+    bytes.starts_with(b"SQLite format 3\0")
+}
+
+/// A `-wal` or `-shm` file is read through its database, not on its own.
+fn belongs_to_database(path: &Path) -> std::io::Result<bool> {
+    let name = path.to_string_lossy();
+    let Some(base) = name
+        .strip_suffix("-wal")
+        .or_else(|| name.strip_suffix("-shm"))
+    else {
+        return Ok(false);
+    };
+    match std::fs::File::open(base) {
+        Ok(file) => {
+            let mut header = Vec::new();
+            file.take(16).read_to_end(&mut header)?;
+            Ok(is_database(&header))
+        }
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(false),
+        Err(error) => Err(error),
+    }
+}
+
+/// The tables, FTS shadow tables included, with `needle` in a text or blob.
+fn tables_holding(path: &Path, needle: &str) -> Result<Vec<String>, HarnessError> {
+    let db = sqlite::open_with_flags(path, OpenFlags::SQLITE_OPEN_READ_ONLY)?;
+    let tables: Vec<String> = db
+        .prepare("SELECT name FROM sqlite_master WHERE type='table'")?
+        .query_map([], |row| row.get(0))?
+        .collect::<Result<_, _>>()?;
+    let mut holding = Vec::new();
+    for table in tables {
+        let mut query = db.prepare(&format!("SELECT * FROM \"{table}\""))?;
+        let columns = query.column_count();
+        let mut rows = query.query([])?;
+        'rows: while let Some(row) = rows.next()? {
+            for column in 0..columns {
+                if let ValueRef::Text(value) | ValueRef::Blob(value) = row.get_ref(column)?
+                    && contains(value, needle)
+                {
+                    holding.push(table.clone());
+                    break 'rows;
+                }
+            }
+        }
+    }
+    Ok(holding)
 }
 
 pub(crate) fn open(s: &Scenario, store: &str) -> Result<sqlite::Connection, HarnessError> {

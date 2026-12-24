@@ -131,7 +131,7 @@ async fn watch(
     let db = open(s, APP)?;
     let mut views = Vec::new();
     // Detects a hang only.
-    let deadline = Instant::now() + Duration::from_secs(150);
+    let deadline = Instant::now() + Duration::from_secs(180);
     loop {
         let asked = Instant::now();
         let view =

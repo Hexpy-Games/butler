@@ -1,5 +1,6 @@
 //! Project cleanup uses the same durable debt; committed failures close owners.
 use super::*;
+use crate::purged::purged;
 use butler_e2e::e2e::security::AdminClient;
 use std::collections::BTreeSet;
 
@@ -47,6 +48,10 @@ async fn project_delete_cleanup_recovers_on_restart() -> Result<(), HarnessError
     s.agent.terminate().await?;
     outputs(&s)?.execute_batch("DROP TRIGGER fail_delete")?;
     s.gw = s.agent.start_again().await?;
+    // Chats are purged one at a time, and `recovered` expects no receipt left.
+    for fixture in &fixtures {
+        purged(&s, &fixture.chat).await?;
+    }
     for fixture in &fixtures {
         recovered(&s, fixture).await?;
     }

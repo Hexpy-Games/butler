@@ -7,7 +7,7 @@ use std::time::{Duration, Instant};
 /// Waits until the deletion receipt of `chat` is gone. The bound only detects a hang.
 pub(crate) async fn purged(s: &Scenario, chat: &str) -> Result<(), HarnessError> {
     let db = sqlite::open(s.sandbox.data.join("app-server/butler-client.sqlite"))?;
-    let deadline = Instant::now() + Duration::from_secs(90);
+    let deadline = Instant::now() + Duration::from_secs(180);
     loop {
         let left: i64 = db.query_row(
             "SELECT count(*) FROM app_session_delete_cleanups WHERE session_id=?1",

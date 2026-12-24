@@ -161,7 +161,14 @@ async fn purge_keeps_linked_work_and_links_later_plans() -> Result<(), HarnessEr
     .to_string();
     let calls = "SELECT count(*) FROM btcc_guided_tool_calls \
                  WHERE turn_id IN (SELECT value FROM json_each(?1))";
-    assert!(scalar(&btcc, calls, &turns)? > 0);
+    // Plan, checkpoint, review and disposition calls are the Work's records.
+    let record_calls = "SELECT count(*) FROM btcc_guided_tool_calls \
+                        WHERE turn_id IN (SELECT value FROM json_each(?1)) \
+                        AND status='completed' AND tool_name IN ('replace_work_plan',\
+                        'record_work_checkpoint','record_work_review','record_work_disposition')";
+    let recorded = scalar(&btcc, record_calls, &turns)?;
+    assert!(recorded > 0);
+    assert!(scalar(&btcc, calls, &turns)? > recorded);
     let records = kept_records(&btcc, &work)?;
     for table in ["plan", "checkpoint", "review"] {
         let name = format!("btcc_guided_work_{table}_revisions ");
@@ -178,7 +185,8 @@ async fn purge_keeps_linked_work_and_links_later_plans() -> Result<(), HarnessEr
         200,
     );
     purged(&s, &chat).await?;
-    assert_eq!(scalar(&btcc, calls, &turns)?, 0);
+    assert_eq!(scalar(&btcc, record_calls, &turns)?, recorded);
+    assert_eq!(scalar(&btcc, calls, &turns)?, recorded);
     assert_eq!(kept_records(&btcc, &work)?, records);
     let purged_view = shown(&s, &first).await?;
 
