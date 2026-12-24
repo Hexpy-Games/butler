@@ -264,7 +264,8 @@ try {
       browser.control(context.tab, 'agent');
       const o = await browser.execute({ op: 'tab.observe', ...context, args: { policy: ${JSON.stringify(policy)} } });
       assert.equal(o.status, 'ok', 'checkout observation');
-      const main = o.nodes.find(n => n.ref?.startsWith('f0-') && n.name === '결제');
+      // A field at the top of the page: an observation lists only what the window shows, and a small display cuts off the end.
+      const main = o.nodes.find(n => n.ref?.startsWith('f0-') && n.name === '받는 분');
       assert.ok(main, 'main-frame ref');
       assert.ok(o.nodes.some(n => n.ref && n.frameOrigin === ${JSON.stringify(new URL(adUrl).origin)}), 'cross-site ad frame ref');
       await browser.tabs.get(context.tab).view.webContents.executeJavaScript(${JSON.stringify(`document.getElementById('ad').src = ${JSON.stringify(adUrl)}`)});
