@@ -1,7 +1,9 @@
 //! Delete approval cards, conversation grants and outside content.
 use super::*;
 use crate::access_tiers::authority::{approve, delivered};
-use butler_e2e::e2e::gateway::turn_id_of;
+use crate::ask_user::stub::questions;
+use crate::ask_user_support::reply;
+use butler_e2e::e2e::{cassette::ResponseRecord, gateway::turn_id_of, provider::is_title_request};
 
 /// Asks to delete `ids` from `chat` and expects the turn to wait on a card.
 async fn waiting(
@@ -306,5 +308,100 @@ async fn ses_05_an_accepted_plan_counts_as_posted_by_the_app() -> Result<(), Har
         |row| row.get(0),
     )?;
     assert_eq!(app_posted, 1, "the continuation counts as sent by the user");
+    s.finish().await
+}
+
+/// Has the model ask a question in general and puts it off; returns the question.
+async fn put_off(s: &Scenario, call: &str) -> Result<Value, HarnessError> {
+    let turn = ask(s, "general", call, "ask_user", questions()).await?;
+    assert_eq!(turn_state(&turn), "waiting_for_form", "{turn}");
+    let view = s.gw.get("/session-view?session_id=general").await?;
+    let question = view.data()["pending_questions"][0].clone();
+    reply(s, &question, json!({"status":"deferred"})).await?;
+    delivered(s, "general", turn_id_of(&turn).expect("turn id")).await?;
+    Ok(question)
+}
+
+/// Answers a put off question with a typed request to delete `id`, and returns
+/// the turn that the App's answer message starts, once it stops.
+async fn answer_later(
+    s: &Scenario,
+    question: &Value,
+    call: &str,
+    id: &str,
+) -> Result<Value, HarnessError> {
+    let before =
+        s.gw.get("/session-view?session_id=general").await?.data()["latest_turn"]["id"].clone();
+    let spec = json!({"id":call,"name":MANAGE,
+        "arguments":{"action":"delete","session_ids":[id]}});
+    let answer = json!({"id":"format","selected":[],"custom":format!("fixture-call:{spec}"),
+        "skipped":false});
+    reply(s, question, json!({"status":"answered","answers":[answer]})).await?;
+    until(async || {
+        let view = s.gw.get("/session-view?session_id=general").await?;
+        let turn = view.data()["latest_turn"].clone();
+        let stopped = ["waiting_for_form", "failed", "delivered"].contains(&turn_state(&turn));
+        Ok((turn["id"] != before && stopped)
+            .then(|| turn.clone())
+            .ok_or_else(|| turn.to_string()))
+    })
+    .await
+}
+
+/// Expects `turn` to wait on the delete card of `id`, then denies it.
+async fn asks_then_deny(s: &Scenario, turn: &Value, id: &str) -> Result<(), HarnessError> {
+    assert_eq!(turn_state(turn), "waiting_for_form", "no card: {turn}");
+    let cards = s.gw.approval_requests("general").await?;
+    assert_eq!(cards.len(), 1, "{cards:?}");
+    assert_eq!(
+        cards[0]["approval"]["action_kind"], "manage_conversation",
+        "{cards:?}"
+    );
+    assert_ne!(cards[0]["reason"], "authority.taintReason", "{cards:?}");
+    assert!(session(s, id).await.is_some(), "{id} is gone");
+    approve(s, "general", "deny", None).await?;
+    delivered(s, "general", turn_id_of(turn).expect("turn id")).await?;
+    assert!(session(s, id).await.is_some(), "{id} is gone");
+    Ok(())
+}
+
+/// A model that is unavailable for every chat round.
+fn unavailable(body: &Value) -> Option<ResponseRecord> {
+    (!is_title_request(body)).then(|| ResponseRecord {
+        status: 503,
+        headers: vec![],
+        chunks: vec![],
+    })
+}
+
+#[tokio::test]
+async fn ses_05_a_later_answer_asks_for_a_delete() -> Result<(), HarnessError> {
+    butler_e2e::gate!();
+    let s = setup("SES-05-LATER", Access::FullAccess).await?;
+    let id = chat(&s, "Errand").await?;
+    let question = put_off(&s, "ask-later").await?;
+    let turn = answer_later(&s, &question, "delete-later", &id).await?;
+    asks_then_deny(&s, &turn, &id).await?;
+    // Retry resends the answer message under a new client id.
+    let question = put_off(&s, "ask-retried").await?;
+    s.provider()?.set_chat_responder(unavailable);
+    let failed = answer_later(&s, &question, "delete-retried", &id).await?;
+    assert_eq!(turn_state(&failed), "failed", "{failed}");
+    assert_eq!(failed["retryable"], true, "{failed}");
+    s.provider()?.set_chat_responder(stub::respond);
+    let failed = turn_id_of(&failed).expect("turn id");
+    let path = format!("/turns/{failed}/retry-current");
+    let retry = s.gw.post(&path, json!({})).await?;
+    assert_eq!(retry.status, 202, "{}", retry.text);
+    let retried = s.gw.accepted_turn(retry.data()).await?;
+    let retried =
+        s.gw.wait_turn(
+            "general",
+            &retried,
+            &["waiting_for_form", "failed", "delivered"],
+            Duration::from_secs(30),
+        )
+        .await?;
+    asks_then_deny(&s, &retried, &id).await?;
     s.finish().await
 }

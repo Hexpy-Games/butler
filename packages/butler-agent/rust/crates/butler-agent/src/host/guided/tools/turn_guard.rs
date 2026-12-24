@@ -22,7 +22,8 @@ const WEB_KEY: &str = "turnWeb";
 pub(crate) struct TurnGuard {
     pub(super) schedule_run: Option<butler_turn::btcc::ScheduleRunContext>,
     pub(super) initial_taint: TurnTaint,
-    /// The user sent this turn: neither the App nor a schedule posted it.
+    /// The user wrote this turn's message: the App did not compose it (no
+    /// `appPosted`, no `messageOrigin`) and no schedule posted it.
     pub(super) user_started: bool,
 }
 
@@ -34,13 +35,15 @@ impl TurnGuard {
                 .cloned()
                 .and_then(|run| serde_json::from_value(run).ok()),
             initial_taint: initial_taint(context, restored),
-            user_started: context["appPosted"] != true && !context["scheduleRun"].is_object(),
+            user_started: context["appPosted"] != true
+                && context.get("messageOrigin").is_none()
+                && !context["scheduleRun"].is_object(),
         }
     }
 }
 
-/// A delete is irreversible, and the text of a turn Butler started itself may
-/// come from content it read, so such a turn always asks.
+/// A delete is irreversible, and a message the user did not write may carry
+/// content Butler read, so such a turn always asks.
 pub(super) fn unrequested_delete(
     owner: &GuidedTools,
     kind: CapabilityKind,

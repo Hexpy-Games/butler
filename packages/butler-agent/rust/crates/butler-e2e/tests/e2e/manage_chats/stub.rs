@@ -11,13 +11,30 @@ pub(super) fn respond(body: &Value) -> Option<ResponseRecord> {
     if is_title_request(body) {
         return None;
     }
-    let item = find_spec(&body["input"])
+    let item = answered_spec(&body["input"])
+        .or_else(|| find_spec(&body["input"]))
         .and_then(|spec| next_call(body, &spec))
         .unwrap_or_else(|| {
             json!({"type":"message","id":"msg_done","role":"assistant","status":"completed",
                 "content":[{"type":"output_text","text":"Checked.","annotations":[]}]})
         });
     Some(response(&item))
+}
+
+/// A later answer reaches the model as JSON inside the message, so a call typed
+/// as the custom answer is escaped once.
+fn answered_spec(input: &Value) -> Option<Value> {
+    let request = input
+        .as_array()?
+        .iter()
+        .rfind(|item| item["role"] == "user")?;
+    let text = request["content"][0]["text"].as_str()?;
+    let quoted = &text[text.rfind("\"fixture-call:")?..];
+    let answer: String = serde_json::Deserializer::from_str(quoted)
+        .into_iter()
+        .next()?
+        .ok()?;
+    find_spec(&Value::String(answer))
 }
 
 /// The JSON output of the tool call `id`.
