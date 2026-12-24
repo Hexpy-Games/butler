@@ -44,28 +44,24 @@ def runs(event, paths):
     return str(event == 'pull_request' and any(map(selected, paths))).lower()
 
 
-def filterset():
-    return 'package(=butler-e2e) and binary(/^e2e_/) and test(/^(' + '|'.join(E2E) + ')::/)'
+def filterset(modules=E2E):
+    return 'package(=butler-e2e) and binary(/^e2e_/) and test(/^(' + '|'.join(modules) + ')::/)'
 
 
-def binaries():
+def targets():
+    """Each e2e_* test binary and the modules its root file declares."""
     crate = Path(__file__).resolve().parents[2] / RUST / 'crates' / 'butler-e2e'
     manifest = tomllib.loads((crate / 'Cargo.toml').read_text(encoding='utf-8'))
-    names = []
-    declared = set()
-    for target in manifest.get('test', []):
-        name = target['name']
-        if not name.startswith('e2e_'):
-            continue
-        source = (crate / target['path']).read_text(encoding='utf-8')
-        modules = set(re.findall(r'\bmod\s+(\w+)', source))
-        declared.update(modules)
-        if modules.intersection(E2E):
-            names.append(name)
-    for m in E2E:
-        if m not in declared:
+    return {target['name']: set(re.findall(r'^mod (\w+);', (crate / target['path']).read_text(encoding='utf-8'), re.M))
+            for target in manifest.get('test', []) if target['name'].startswith('e2e_')}
+
+
+def binaries(modules=E2E):
+    declared = targets()
+    for m in modules:
+        if not any(m in found for found in declared.values()):
             raise SystemExit(f'ci_tool_path: no e2e_* test target declares module {m}')
-    return sorted(names)
+    return sorted(name for name, found in declared.items() if found.intersection(modules))
 
 
 if __name__ == '__main__':

@@ -205,8 +205,10 @@ pub fn fixture_binary(name: &str) -> Result<PathBuf, HarnessError> {
 /// nothing on Unix; on Windows the system folders (Winsock fails without
 /// `SystemRoot`). Pass to `Command::envs` after `env_clear`.
 pub fn system_environment() -> Vec<(&'static str, std::ffi::OsString)> {
+    // LLVM_PROFILE_FILE is set only by the coverage measurement (e2e-coverage.py).
     butler_platform::process_control::SYSTEM_ENVIRONMENT
         .iter()
+        .chain(&["LLVM_PROFILE_FILE"])
         .filter_map(|name| std::env::var_os(name).map(|value| (*name, value)))
         .collect()
 }
