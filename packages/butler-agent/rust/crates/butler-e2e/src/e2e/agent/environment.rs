@@ -34,6 +34,7 @@ pub(super) fn isolated_command(program: &Path, home: &Path) -> Command {
     for name in [
         "BUTLER_TEST_SANDBOX_FORCE_L",
         "BUTLER_DEBUG_COMMAND_TIMINGS",
+        "LLVM_PROFILE_FILE",
     ] {
         if let Some(value) = std::env::var_os(name) {
             command.env(name, value);

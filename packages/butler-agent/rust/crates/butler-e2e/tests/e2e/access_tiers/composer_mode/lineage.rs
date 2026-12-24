@@ -109,6 +109,8 @@ async fn restart_with_aged_records(s: &mut Scenario) -> Result<(), HarnessError>
     let processed = root.join("processed");
     let times =
         fs::FileTimes::new().set_modified(SystemTime::now() - Duration::from_hours(24 * 31));
+    // A running agent replaces these files while they are aged.
+    s.agent.terminate().await?;
     for entry in fs::read_dir(&processed)? {
         let entry = entry?;
         if entry.file_type()?.is_file() {
@@ -118,7 +120,7 @@ async fn restart_with_aged_records(s: &mut Scenario) -> Result<(), HarnessError>
                 .set_times(times)?;
         }
     }
-    s.restart().await?;
+    s.gw = s.agent.start_again().await?;
 
     let deadline = Instant::now() + Duration::from_secs(10);
     loop {
