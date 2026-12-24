@@ -151,8 +151,10 @@
 
 @media (prefers-reduced-motion: no-preference) {
   [data-scroll-fade] {
+    /* This list replaces scrollbar.css's transition on the same element. */
     transition:
       --scroll-fade-start var(--motion-base) var(--motion-ease-decelerate),
-      --scroll-fade-end var(--motion-base) var(--motion-ease-decelerate);
+      --scroll-fade-end var(--motion-base) var(--motion-ease-decelerate),
+      --scrollbar-emphasis var(--motion-scrollbar) var(--motion-ease-standard);
   }
 }

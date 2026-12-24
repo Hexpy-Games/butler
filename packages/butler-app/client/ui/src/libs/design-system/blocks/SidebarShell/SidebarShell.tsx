@@ -3,6 +3,7 @@ import { useLayoutEffect, useRef, type ReactNode, type Ref } from "react";
 import { cn } from "../../lib/utils";
 import { useComposedRefs } from "../../lib/composeRefs";
 import { useScrollEdges } from "../../lib/useScrollEdges";
+import { dsScrollbar } from "../../lib/scrollbarWidth";
 import styles from "./SidebarShell.module.css";
 import { useStickyClipping } from "./hooks/useStickyClipping";
 
@@ -43,7 +44,7 @@ export function SidebarShell({
 }: SidebarShellProps) {
   const contentRef = useRef<HTMLDivElement>(null);
   const edgesRef = useScrollEdges("y", scrollFade);
-  const composedScrollRef = useComposedRefs(scrollRef, edgesRef);
+  const composedScrollRef = useComposedRefs(scrollRef, edgesRef, dsScrollbar);
   const stickyRef = useRef<HTMLDivElement>(null);
   useStickyClipping(contentRef, Boolean(stickyHeader));
   useLayoutEffect(() => {

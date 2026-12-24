@@ -54,9 +54,6 @@
   overflow: hidden auto;
   container-type: inline-size;
   padding-bottom: var(--composer-reserve);
-  scrollbar-color: color-mix(in srgb, var(--line-strong) 70%, transparent)
-    transparent;
-  scrollbar-width: thin;
   --scroll-fade-gutter: var(--conversation-scrollbar-offset);
 }
 
@@ -94,21 +91,6 @@
    directly, as flex items that may shrink to fit. */
 .lockedScroll > .scrollContent {
   display: contents;
-}
-
-.scroll::-webkit-scrollbar {
-  width: 8px;
-}
-
-.scroll::-webkit-scrollbar-track {
-  background: transparent;
-}
-
-.scroll::-webkit-scrollbar-thumb {
-  border: 2px solid transparent;
-  border-radius: var(--radius-pill);
-  background: color-mix(in srgb, var(--line-strong) 70%, transparent);
-  background-clip: content-box;
 }
 
 .messageList {
