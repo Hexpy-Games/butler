@@ -1,7 +1,76 @@
 //! Output projections share the existing artifact/message ingress on every client.
-use super::{AppApplication, GatewayApplicationError, app_error, read_model};
-use crate::gateway::{ArtifactKind, ArtifactOpenAction, MessageRecord, SessionArtifactSummary};
-use butler_runtime::outputs::OutputStore;
+use super::sessions::identity::{owner_chat_fallback, runtime_hint};
+use super::{AppApplication, AppStorageError, GatewayApplicationError, app_error, read_model};
+use crate::gateway::{
+    ArtifactKind, ArtifactOpenAction, MessageRecord, SessionArtifactSummary, app_session_hint,
+};
+use butler_runtime::outputs::{OutputStore, OutputSummary};
+use rusqlite::{Connection, OptionalExtension};
+
+/// The archive of the first General clear: what is stored as "general" is its own.
+fn first_archive(db: &Connection) -> Result<Option<String>, AppStorageError> {
+    db.query_row(
+        "SELECT archive_id FROM app_output_transfers ORDER BY rowid LIMIT 1",
+        [],
+        |row| row.get(0),
+    )
+    .optional()
+    .map_err(AppStorageError::sqlite)
+}
+
+/// The name new outputs of `chat` are stored under.
+pub(super) fn output_store(db: &Connection, chat: &str) -> Result<String, AppStorageError> {
+    if chat == "general" && first_archive(db)?.is_some() {
+        return Ok(owner_chat_fallback(&runtime_hint(db, chat)?).to_owned());
+    }
+    Ok(chat.to_owned())
+}
+
+/// Every name whose outputs belong to `chat`. Outputs are never moved: a clear
+/// changes who owns "general". Late work of the old conversation keeps its name,
+/// so it lands in its archive. The transfer row stays even after that archive is
+/// deleted, or General would go back to the old name.
+pub(super) fn output_stores(
+    db: &Connection,
+    chat: &str,
+    hint: &str,
+) -> Result<Vec<String>, AppStorageError> {
+    if chat == "general" {
+        return Ok(vec![output_store(db, chat)?]);
+    }
+    let mut stores = vec![chat.to_owned()];
+    let own = owner_chat_fallback(hint);
+    // Only a rotated hint: the normalised name of "Foo" is chat "foo"'s.
+    if hint != app_session_hint(chat) && own != chat && own != "general" {
+        stores.push(own.to_owned());
+    }
+    if first_archive(db)?.as_deref() == Some(chat) {
+        stores.push("general".to_owned());
+    }
+    Ok(stores)
+}
+
+/// The outputs of every store of `chat`, reported as the chat's own.
+pub(super) fn read_outputs(
+    store: &OutputStore,
+    chat: &str,
+    stores: &[String],
+    turns: Option<&[String]>,
+) -> std::io::Result<Vec<OutputSummary>> {
+    let mut outputs = Vec::new();
+    for name in stores {
+        outputs.extend(match turns {
+            Some(turns) => store.message_summaries(name, turns)?,
+            None => store.summaries(name)?,
+        });
+    }
+    for output in &mut outputs {
+        if stores.contains(&output.session_id) {
+            chat.clone_into(&mut output.session_id);
+        }
+    }
+    Ok(outputs)
+}
 
 impl AppApplication {
     pub(super) async fn browser_download_context_owned(
@@ -76,12 +145,14 @@ impl AppApplication {
         turns: Option<Vec<String>>,
     ) -> Result<Vec<SessionArtifactSummary>, GatewayApplicationError> {
         let store = OutputStore::new(&self.butler_data);
+        let chat = session.clone();
+        let stores = self
+            .storage
+            .read(move |db| output_stores(db, &chat, &runtime_hint(db, &chat)?))
+            .await
+            .map_err(app_error)?;
         tokio::task::spawn_blocking(move || {
-            let result = match turns {
-                Some(turns) => store.message_summaries(&session, &turns),
-                None => store.summaries(&session),
-            };
-            result.map(|outputs| {
+            read_outputs(&store, &session, &stores, turns.as_deref()).map(|outputs| {
                 outputs
                     .into_iter()
                     .map(|o| SessionArtifactSummary {
@@ -110,105 +181,25 @@ impl AppApplication {
         .map_err(GatewayApplicationError::internal_from)?
         .map_err(GatewayApplicationError::internal_from)
     }
-    pub(super) async fn recover_output_transfers_for_open(&self) {
-        if let Err(error) = self.recover_output_transfers().await {
-            butler_core::diagnostic!("[outputs] recovery pending: {error:?}");
-        }
-    }
-    pub(super) async fn ensure_output_transfer_complete(
-        &self,
-        session: &str,
-    ) -> Result<(), GatewayApplicationError> {
-        if self.output_transfer_pending(session).await? {
-            // Serialize with clear and other lifecycle recovery before rereading receipts.
-            let _guard = self.space_mutations.lock_relocation("general").await?;
-            if !self.output_transfer_pending(session).await? {
-                return Ok(());
-            }
-            // Recovery logs I/O failures. A durable receipt is the refusal criterion.
-            let _ = self.recover_output_transfers().await;
-            if self.output_transfer_pending(session).await? {
-                return Err(GatewayApplicationError::Public {
-                    status: 409,
-                    code: "output_transfer_pending".into(),
-                    message: "아티팩트를 옮기는 중입니다. 잠시 후 다시 시도해 주세요.".into(),
-                    source: None,
-                });
-            }
-        }
-        Ok(())
-    }
-    async fn output_transfer_pending(
-        &self,
-        session: &str,
-    ) -> Result<bool, GatewayApplicationError> {
-        let session = session.to_owned();
-        self.storage
-            .read(move |db| {
-                db.query_row(
-                    "SELECT EXISTS(SELECT 1 FROM app_output_transfers WHERE archive_id=?1)",
-                    [session],
-                    |row| row.get(0),
-                )
-                .map_err(super::AppStorageError::sqlite)
-            })
-            .await
-            .map_err(app_error)
-    }
-    pub(super) async fn recover_output_transfers(&self) -> Result<(), GatewayApplicationError> {
-        let pending = self
-            .storage
-            .read(|db| {
-                let mut query = db
-                    .prepare("SELECT archive_id FROM app_output_transfers ORDER BY rowid")
-                    .map_err(super::AppStorageError::sqlite)?;
-                query
-                    .query_map([], |row| row.get::<_, String>(0))
-                    .map_err(super::AppStorageError::sqlite)?
-                    .collect::<Result<Vec<_>, _>>()
-                    .map_err(super::AppStorageError::sqlite)
-            })
-            .await
-            .map_err(app_error)?;
-        let mut first_failure = None;
-        for archive in pending {
-            if let Err(error) = self.recover_output_transfer(archive.clone()).await {
-                butler_core::diagnostic!("[outputs] transfer pending archive={archive}: {error:?}");
-                first_failure.get_or_insert(error);
-            }
-        }
-        first_failure.map_or(Ok(()), Err)
-    }
-    async fn recover_output_transfer(
-        &self,
-        archive: String,
-    ) -> Result<(), GatewayApplicationError> {
-        let store = OutputStore::new(&self.butler_data);
-        let target = archive.clone();
-        tokio::task::spawn_blocking(move || store.transfer_session("general", &target))
-            .await
-            .map_err(GatewayApplicationError::internal_from)?
-            .map_err(GatewayApplicationError::internal_from)?;
-        self.storage.execute(move |db| {
-            let tx = db.savepoint().map_err(super::AppStorageError::sqlite)?;
-            tx.execute("DELETE FROM app_output_transfers WHERE archive_id=?1", [&archive])
-                .map_err(super::AppStorageError::sqlite)?;
-            tx.execute("DELETE FROM app_session_context_gate WHERE session_id='general' AND owner_kind='relocate' AND owner_id=?1", [&archive])
-                .map_err(super::AppStorageError::sqlite)?;
-            tx.commit().map_err(super::AppStorageError::sqlite)
-        }).await.map_err(app_error)?;
-        self.automation_wake.notify_one();
-        Ok(())
-    }
     pub(super) async fn collect_session_outputs(
         &self,
         session: String,
+        hint: String,
     ) -> Result<(), GatewayApplicationError> {
         let store = OutputStore::new(&self.butler_data);
-        tokio::task::spawn_blocking(move || store.remove_session(&session))
+        let stores = self
+            .storage
+            .read(move |db| output_stores(db, &session, &hint))
             .await
-            .map_err(GatewayApplicationError::internal_from)?
-            .map_err(GatewayApplicationError::internal_from)
+            .map_err(app_error)?;
+        tokio::task::spawn_blocking(move || {
+            stores
+                .iter()
+                .try_for_each(|name| store.remove_session(name))
+        })
+        .await
+        .map_err(GatewayApplicationError::internal_from)?
+        .map_err(GatewayApplicationError::internal_from)
     }
 }
 pub(super) fn decorate(messages: &mut [MessageRecord], outputs: &[SessionArtifactSummary]) {

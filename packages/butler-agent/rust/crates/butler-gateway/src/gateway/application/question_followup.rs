@@ -1,4 +1,5 @@
 //! Later answers enter the existing authenticated message queue with a stable id.
+use super::sessions::cleanup;
 use super::{AppApplication, GatewayApplicationError};
 use crate::gateway::InputOrigin;
 use crate::gateway::{GatewayApplication, MessageSendRequest, SendMessageCommand};
@@ -60,6 +61,17 @@ impl AppApplication {
         let question = input.action == "answer";
         let session = self.owner_chat(input.owner_session_id.clone()).await?;
         timing.mark("owner_resolved");
+        // No approval of a removed conversation can be decided, also one raised by
+        // work that outlived the archive.
+        if cleanup::chat_archived(self, session.clone()).await? {
+            let hint = self.runtime_hint(&session).await?;
+            self.dependencies
+                .authority_handoff
+                .close_self_session(hint, "session_archived".into())
+                .await?;
+        } else {
+            cleanup::complete_archive(self, session.clone()).await?;
+        }
         let mode = if matches!(input.action.as_str(), "allow" | "deny") {
             let controls = self
                 .get_session_controls_view_owned(session.clone())

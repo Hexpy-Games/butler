@@ -37,29 +37,16 @@ impl AppApplication {
                 "Session title is required.",
             ));
         }
-        let archived = input.archived.unwrap_or(false);
-        if archived {
-            self.ensure_output_transfer_complete(&session_id).await?;
-            super::cleanup::replay(self).await;
+        if input.archived == Some(true) {
+            return self.archive_session_owned(session_id, title).await;
         }
-        let _cleanup_guard = self.session_cleanup_locks.acquire(session_id.clone()).await;
+        let cleanup_guard = self.session_cleanup_locks.acquire(session_id.clone()).await;
         self.read_session_row(session_id.clone()).await?;
-        if archived {
-            if session_id == "general" {
-                return Err(public(
-                    409,
-                    "general_channel_protected",
-                    "일반 채널은 보관하거나 삭제할 수 없습니다.",
-                ));
-            }
-            self.stop_session_work(&session_id, true).await;
-            self.close_session_authority(&session_id, "session_archived")
-                .await?;
-        }
         let clock = self.dependencies.identity_clock.clone();
         let subscribers = self.subscribers.clone();
         let session = session_id.clone();
-        self.storage
+        let result = self
+            .storage
             .execute(move |db| {
                 mutate_session(
                     db,
@@ -71,7 +58,11 @@ impl AppApplication {
                 )
             })
             .await
-            .map_err(app_error)
+            .map_err(app_error)?;
+        if input.archived == Some(false) {
+            cleanup::complete_locked_logged(self, session_id, &cleanup_guard).await;
+        }
+        Ok(result)
     }
 
     pub(crate) async fn archive_session_owned(
@@ -79,9 +70,8 @@ impl AppApplication {
         session_id: String,
         title: Option<String>,
     ) -> Result<AppSessionActionResult, GatewayApplicationError> {
-        self.ensure_output_transfer_complete(&session_id).await?;
-        super::cleanup::replay(self).await;
-        let _cleanup_guard = self.session_cleanup_locks.acquire(session_id.clone()).await;
+        cleanup::replay(self).await;
+        let cleanup_guard = self.session_cleanup_locks.acquire(session_id.clone()).await;
         self.read_session_row(session_id.clone()).await?;
         if session_id == "general" {
             return Err(public(
@@ -99,12 +89,11 @@ impl AppApplication {
             ));
         }
         self.stop_session_work(&session_id, true).await;
-        self.close_session_authority(&session_id, "session_archived")
-            .await?;
         let clock = self.dependencies.identity_clock.clone();
         let subscribers = self.subscribers.clone();
         let session = session_id.clone();
-        self.storage
+        let result = self
+            .storage
             .execute(move |db| {
                 mutate_session(
                     db,
@@ -116,7 +105,9 @@ impl AppApplication {
                 )
             })
             .await
-            .map_err(app_error)
+            .map_err(app_error)?;
+        cleanup::complete_locked_logged(self, session_id, &cleanup_guard).await;
+        Ok(result)
     }
 
     pub(crate) async fn delete_session_owned(
@@ -124,8 +115,17 @@ impl AppApplication {
         session_id: String,
         permanent: bool,
     ) -> Result<AppSessionActionResult, GatewayApplicationError> {
-        self.ensure_output_transfer_complete(&session_id).await?;
-        super::cleanup::replay(self).await;
+        if !permanent {
+            let result = self.archive_session_owned(session_id, None).await?;
+            if let Err(error) = self
+                .assets_owned(super::super::AppAssetCommand::Sweep)
+                .await
+            {
+                tracing::warn!(?error, "Assets of an archived conversation were not swept");
+            }
+            return Ok(result);
+        }
+        cleanup::replay(self).await;
         let cleanup_guard = self.session_cleanup_locks.acquire(session_id.clone()).await;
         self.read_session_row(session_id.clone()).await?;
         if session_id == "general" {
@@ -135,49 +135,26 @@ impl AppApplication {
                 "일반 채널은 보관하거나 삭제할 수 없습니다.",
             ));
         }
-        self.stop_session_work(&session_id, !permanent).await;
-        self.close_session_authority(
-            &session_id,
-            if permanent {
-                "session_permanently_deleted"
-            } else {
-                "session_archived"
-            },
-        )
-        .await?;
+        self.stop_session_work(&session_id, false).await;
+        self.close_session_authority(&session_id, "session_permanently_deleted")
+            .await?;
         let clock = self.dependencies.identity_clock.clone();
         let subscribers = self.subscribers.clone();
         let session = session_id.clone();
         let result = self
             .storage
-            .execute(move |db| {
-                if permanent {
-                    delete_permanently(db, &subscribers, &session_id, clock.as_ref())
-                } else {
-                    mutate_session(
-                        db,
-                        &subscribers,
-                        &session_id,
-                        None,
-                        Some(true),
-                        clock.as_ref(),
-                    )
-                }
-            })
+            .execute(move |db| delete_permanently(db, &subscribers, &session_id, clock.as_ref()))
             .await
             .map_err(app_error)?;
         // Each owner clears its own receipt, regardless of the other's result.
         let canon = async {
-            if !permanent {
-                return Ok(());
-            }
             #[cfg(feature = "e2e-fixtures")]
             super::super::canon::hold(self, "canon_session_delete").await?;
             super::super::canon_queue::complete_delete(self, format!("session-delete:{session}"))
                 .await
         }
         .await;
-        let cleanup = super::cleanup::complete_locked(self, session, &cleanup_guard).await;
+        let cleanup = cleanup::complete_locked(self, session, &cleanup_guard).await;
         cleanup::combine_failures(
             [("canon", canon), ("cleanup", cleanup)]
                 .into_iter()
@@ -185,11 +162,6 @@ impl AppApplication {
                 .collect(),
         )
         .map_err(GatewayApplicationError::after_commit)?;
-        if !permanent {
-            self.assets_owned(super::super::AppAssetCommand::Sweep)
-                .await
-                .map_err(GatewayApplicationError::after_commit)?;
-        }
         Ok(result)
     }
 
@@ -239,6 +211,11 @@ fn mutate_session(
             AppStorageCode::GeneralChannelProtected,
             "일반 채널은 보관하거나 삭제할 수 없습니다.",
         ));
+    }
+    // Work that outlived the archive may have raised an approval since; it must
+    // not become usable in the reopened chat.
+    if archived == Some(true) || (archived == Some(false) && current.archived) {
+        cleanup::record_archive(&tx, session_id, &current.session_hint)?;
     }
     let title = title.unwrap_or(current.title);
     let archived = archived.unwrap_or(current.archived);

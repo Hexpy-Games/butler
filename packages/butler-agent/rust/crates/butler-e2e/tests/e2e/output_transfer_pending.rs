@@ -1,5 +1,6 @@
 //! Pending output transfers preserve admission and ownership across real restarts.
 #![allow(clippy::unwrap_used, clippy::expect_used, reason = "E2E assertions")]
+mod approvals;
 mod deletion;
 mod schedules;
 use super::output_blob_index::{Unreadable, chat, content, db, hash, scalar, schema, seed, setup};
@@ -23,25 +24,16 @@ fn app(s: &Scenario) -> Result<sqlite::Connection, HarnessError> {
 fn count(s: &Scenario, table: &str) -> Result<i64, HarnessError> {
     Ok(app(s)?.query_row(&format!("SELECT count(*) FROM {table}"), [], |r| r.get(0))?)
 }
-fn pending(s: &Scenario) -> Result<String, HarnessError> {
-    Ok(app(s)?.query_row(
-        "SELECT archive_id FROM app_output_transfers ORDER BY rowid LIMIT 1",
-        [],
-        |r| r.get(0),
-    )?)
-}
-fn assert_pending(s: &Scenario, archive: &str) -> Result<(), HarnessError> {
-    assert_eq!(pending(s)?, archive);
-    let owner: String = app(s)?.query_row(
-        "SELECT owner_id FROM app_session_context_gate WHERE session_id='general' AND owner_kind='relocate'", [], |r| r.get(0))?;
-    assert_eq!(owner, archive);
-    Ok(())
-}
-fn assert_finished(s: &Scenario) -> Result<(), HarnessError> {
-    assert_eq!(count(s, "app_output_transfers")?, 0);
-    assert_eq!(count(s, "app_session_context_gate")?, 0);
-    assert!(!markers(&s.sandbox.data, "general").exists());
-    Ok(())
+pub(super) async fn listed(s: &Scenario, chat: &str) -> Result<Vec<String>, HarnessError> {
+    let r = s.gw.get(&format!("/artifacts?session_id={chat}")).await?;
+    assert_eq!(r.status, 200, "{r:?}");
+    let mut ids = Vec::new();
+    for artifact in r.data()["artifacts"].as_array().unwrap() {
+        assert_eq!(artifact["session_id"], chat, "{artifact}");
+        ids.push(artifact["id"].as_str().unwrap().to_owned());
+    }
+    ids.sort();
+    Ok(ids)
 }
 async fn clear(s: &Scenario, status: u16) -> Result<serde_json::Value, HarnessError> {
     let r =
@@ -51,7 +43,7 @@ async fn clear(s: &Scenario, status: u16) -> Result<serde_json::Value, HarnessEr
     Ok(r.data().clone())
 }
 // Install an actual I/O obstacle while the agent is stopped, after seeding a real index.
-async fn blocked(s: &mut Scenario) -> Result<(String, Vec<u8>, Unreadable), HarnessError> {
+async fn blocked(s: &mut Scenario) -> Result<(String, Vec<u8>, Unreadable, String), HarnessError> {
     s.agent.terminate().await?;
     let id = seed(
         &s.sandbox.data,
@@ -65,8 +57,14 @@ async fn blocked(s: &mut Scenario) -> Result<(String, Vec<u8>, Unreadable), Harn
     std::fs::remove_file(&path)?;
     let obstacle = Unreadable::directory(path)?;
     s.gw = s.agent.start_again().await?;
-    clear(s, 500).await?;
-    Ok((id, bytes, obstacle))
+    let archive = archived_id(&clear(s, 200).await?);
+    Ok((id, bytes, obstacle, archive))
+}
+fn archived_id(cleared: &serde_json::Value) -> String {
+    cleared["archived_session"]["id"]
+        .as_str()
+        .unwrap()
+        .to_owned()
 }
 fn restore(
     s: &Scenario,
@@ -97,62 +95,30 @@ fn owned(s: &Scenario, id: &str, session: &str) -> Result<(), HarnessError> {
 }
 
 #[tokio::test]
-async fn io_failure_opens_app_and_recovers_only_on_next_start() -> Result<(), HarnessError> {
+async fn unreadable_output_never_holds_up_clear_or_the_next_message() -> Result<(), HarnessError> {
     butler_e2e::gate!();
     let setup = setup("TRANSFER-OPEN")?;
     schema(&setup.sandbox.data, true)?;
     let mut s = setup.start().await?;
-    let (id, bytes, obstacle) = blocked(&mut s).await?;
-    let archive = pending(&s)?;
-    assert_pending(&s, &archive)?;
-    s.agent.terminate().await?;
-    s.gw = s.agent.start_again().await?;
-    let logs = s.agent.current_logs().await?;
-    assert!(logs.contains("[outputs] transfer pending"), "{logs}");
-    assert_pending(&s, &archive)?;
-    let navigation = s.gw.get("/navigation").await?;
-    assert_eq!(navigation.status, 200, "{navigation:?}");
-    let other = chat(&s).await?;
-    let (_, turn) = s.turn(&other, "Tools").await?;
+    let (id, bytes, obstacle, archive) = blocked(&mut s).await?;
+    assert_eq!(listed(&s, "general").await?, [] as [String; 0]);
+    assert_eq!(listed(&s, &archive).await?, [id.as_str()]);
+    let (_, turn) = s.turn("general", "Publish").await?;
     assert_eq!(turn["state"], "delivered", "{turn}");
+    let fresh = listed(&s, "general").await?;
+    assert_eq!(fresh.len(), 1, "{fresh:?}");
+    assert_ne!(fresh[0], id);
+    let second = archived_id(&clear(&s, 200).await?);
+    assert_eq!(listed(&s, "general").await?, [] as [String; 0]);
+    assert_eq!(listed(&s, &archive).await?, [id.as_str()]);
+    assert_eq!(listed(&s, &second).await?, fresh);
+    s.agent.terminate().await?;
+    s.gw = s.agent.start_again().await?;
+    assert_eq!(listed(&s, "general").await?, [] as [String; 0]);
+    assert_eq!(listed(&s, &archive).await?, [id.as_str()]);
+    assert_eq!(listed(&s, &second).await?, fresh);
     restore(&s, &id, bytes, obstacle)?;
-    // No background retry: completing an unrelated request leaves the receipt intact.
-    assert_eq!(s.gw.get("/navigation").await?.status, 200);
-    assert_pending(&s, &archive)?;
-    s.agent.terminate().await?;
-    s.gw = s.agent.start_again().await?;
-    assert_finished(&s)?;
-    owned(&s, &id, &archive)?;
     content(&s, &id, "Retained output").await?;
-    s.finish().await
-}
-
-#[tokio::test]
-async fn first_pending_failure_does_not_prevent_later_transfer() -> Result<(), HarnessError> {
-    butler_e2e::gate!();
-    let setup = setup("TRANSFER-LATER")?;
-    schema(&setup.sandbox.data, true)?;
-    let mut s = setup.start().await?;
-    let second = chat(&s).await?;
-    let (id, bytes, obstacle) = blocked(&mut s).await?;
-    let first = pending(&s)?;
-    s.agent.terminate().await?;
-    restore(&s, &id, bytes, obstacle)?;
-    // The first target cannot create its marker directory; the later target can.
-    std::fs::write(markers(&s.sandbox.data, &first), b"obstacle")?;
-    app(&s)?.execute("UPDATE chats SET archived=1 WHERE id=?1", [&second])?;
-    // Pin the recovery loop, not a state reachable through clear.
-    app(&s)?.execute("INSERT INTO app_output_transfers VALUES(?1)", [&second])?;
-    s.gw = s.agent.start_again().await?;
-    assert_pending(&s, &first)?;
-    assert_eq!(count(&s, "app_output_transfers")?, 1);
-    owned(&s, &id, &second)?;
-    content(&s, &id, "Retained output").await?;
-    s.agent.terminate().await?;
-    std::fs::remove_file(markers(&s.sandbox.data, &first))?;
-    s.gw = s.agent.start_again().await?;
-    assert_finished(&s)?;
-    owned(&s, &id, &second)?;
     s.finish().await
 }
 
@@ -168,20 +134,11 @@ async fn corrupt_manifest_does_not_jam_general_and_archive_delete_collects_it()
     let good = seed(&s.sandbox.data, "general", "good", b"Servable", true)?;
     std::fs::write(manifest(&s.sandbox.data, &bad), b"{")?;
     s.gw = s.agent.start_again().await?;
-    let result = clear(&s, 200).await?;
-    let archive = result["archived_session"]["id"].as_str().unwrap();
-    assert_finished(&s)?;
-    assert!(
-        s.agent
-            .logs()
-            .contains("[outputs] ignoring unparseable manifest")
-    );
-    owned(&s, &good, archive)?;
-    let bad_owner: String =
-        db(&s.sandbox.data)?.query_row("SELECT session FROM outputs WHERE id=?1", [&bad], |r| {
-            r.get(0)
-        })?;
-    assert_eq!(bad_owner, archive);
+    let archive = archived_id(&clear(&s, 200).await?);
+    let mut kept = [bad.as_str(), good.as_str()];
+    kept.sort_unstable();
+    assert_eq!(listed(&s, &archive).await?, kept);
+    assert_eq!(listed(&s, "general").await?, [] as [String; 0]);
     assert!(OutputStore::new(&s.sandbox.data).read(&bad).is_err());
     content(&s, &good, "Servable").await?;
     let (_, turn) = s.turn("general", "Tools").await?;
@@ -190,40 +147,10 @@ async fn corrupt_manifest_does_not_jam_general_and_archive_delete_collects_it()
         s.gw.delete(&format!("/sessions/{archive}?permanent=true"))
             .await?;
     assert_eq!(r.status, 200, "{r:?}");
-    deletion::collected(&s, archive, &[&bad, &good], &[b"Unservable", b"Servable"])?;
-    s.finish().await
-}
-
-#[tokio::test]
-async fn invalid_index_id_moves_without_leaving_general_gated() -> Result<(), HarnessError> {
-    butler_e2e::gate!();
-    let setup = setup("TRANSFER-INVALID")?;
-    schema(&setup.sandbox.data, true)?;
-    let mut s = setup.start().await?;
-    s.agent.terminate().await?;
-    db(&s.sandbox.data)?.execute_batch(
-        "INSERT INTO outputs VALUES('../invalid','general','m','t','Invalid',0,'2026-01-01');
-         INSERT INTO output_refs VALUES('../invalid','general','t','m');",
-    )?;
-    s.gw = s.agent.start_again().await?;
-    let result = clear(&s, 200).await?;
-    let archive = result["archived_session"]["id"].as_str().unwrap();
-    assert_finished(&s)?;
-    for table in ["outputs", "output_refs"] {
-        let owner: String = db(&s.sandbox.data)?.query_row(
-            &format!("SELECT session FROM {table} WHERE id='../invalid'"),
-            [],
-            |r| r.get(0),
-        )?;
-        assert_eq!(owner, archive);
-    }
-    assert!(
-        s.agent
-            .logs()
-            .contains("[outputs] ignoring invalid indexed output id")
-    );
-    let (_, turn) = s.turn("general", "Tools").await?;
+    deletion::collected(&s, &archive, &[&bad, &good], &[b"Unservable", b"Servable"])?;
+    let (_, turn) = s.turn("general", "Publish").await?;
     assert_eq!(turn["state"], "delivered", "{turn}");
+    assert_eq!(listed(&s, "general").await?.len(), 1);
     s.finish().await
 }
 
@@ -239,9 +166,9 @@ async fn corrupt_manifest_archive_delete_preserves_shared_live_blob() -> Result<
     let good = seed(&s.sandbox.data, &live, "live", b"Shared", true)?;
     std::fs::write(manifest(&s.sandbox.data, &bad), b"{")?;
     s.gw = s.agent.start_again().await?;
-    let result = clear(&s, 200).await?;
-    let archive = result["archived_session"]["id"].as_str().unwrap();
-    assert_finished(&s)?;
+    let archive = archived_id(&clear(&s, 200).await?);
+    assert_eq!(listed(&s, &archive).await?, [bad.as_str()]);
+    assert_eq!(listed(&s, "general").await?, [] as [String; 0]);
     let r =
         s.gw.delete(&format!("/sessions/{archive}?permanent=true"))
             .await?;

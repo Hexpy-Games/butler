@@ -1,6 +1,10 @@
 //! Public turn → publish → main-only host → compact diagnostics.
 use super::{result, stub};
-use butler_e2e::e2e::{HarnessError, scenario::Setup, security::AdminClient};
+use butler_e2e::e2e::{
+    HarnessError,
+    scenario::{Scenario, Setup},
+    security::AdminClient,
+};
 use reqwest::Method;
 use serde_json::json;
 
@@ -120,6 +124,29 @@ async fn output_self_check_host_is_private_and_correlated() -> Result<(), Harnes
     s.finish().await
 }
 
+// Six checks reach the missing browser (a refused view would not), then the budget ends.
+fn assert_checks_without_browser(s: &Scenario, turn: &str) -> Result<(), HarnessError> {
+    let db = butler_platform::sqlite::open_with_flags(
+        s.sandbox.data.join("agent-runtime/btcc.sqlite"),
+        rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY,
+    )?;
+    let mut stmt = db.prepare("SELECT result_json FROM btcc_guided_tool_calls WHERE tool_name='output_check' AND turn_id=?1 ORDER BY started_at, rowid")?;
+    let results = stmt
+        .query_map([turn], |r| r.get::<_, String>(0))?
+        .collect::<Result<Vec<_>, _>>()?;
+    assert_eq!(results.len(), 7, "{results:?}");
+    for result in &results[..6] {
+        let value: serde_json::Value = serde_json::from_str(result)?;
+        assert_eq!(value["status"], "unavailable", "{value}");
+        assert_eq!(value["reason"], "no_browser");
+    }
+    assert_eq!(
+        serde_json::from_str::<serde_json::Value>(&results[6])?["status"],
+        "budget_exhausted"
+    );
+    Ok(())
+}
+
 /// output_publish's allowance in the default provider schema.
 const OUTPUT_PUBLISH_SCHEMA_BYTES: usize = 711;
 
@@ -131,29 +158,39 @@ async fn output_check_is_discoverable_bounded_and_absent_from_default_schema()
         .stub_cassette(stub::cassette()?)
         .start()
         .await?;
-    s.turn("general", "Publish").await?;
+    let (published, _) = s.turn("general", "Publish").await?;
+    let output = result(&s, &published)["output_id"].clone();
     let (turn, _) = s.turn("general", "Checks").await?;
-    let db = butler_platform::sqlite::open_with_flags(
-        s.sandbox.data.join("agent-runtime/btcc.sqlite"),
-        rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY,
-    )
-    .unwrap();
-    let mut stmt = db.prepare("SELECT result_json FROM btcc_guided_tool_calls WHERE tool_name='output_check' AND turn_id=?1 ORDER BY started_at, rowid").unwrap();
-    let results: Vec<String> = stmt
-        .query_map([&turn], |r| r.get(0))
-        .unwrap()
-        .map(Result::unwrap)
-        .collect();
-    assert_eq!(results.len(), 7, "{results:?}");
-    for result in &results[..6] {
-        let value: serde_json::Value = serde_json::from_str(result).unwrap();
-        assert_eq!(value["status"], "unavailable", "{value}");
-        assert_eq!(value["reason"], "no_browser");
-    }
-    assert_eq!(
-        serde_json::from_str::<serde_json::Value>(&results[6]).unwrap()["status"],
-        "budget_exhausted"
+    assert_checks_without_browser(&s, &turn)?;
+    // General's output keeps its store name after a clear; the unarchived
+    // archive can still check it.
+    let cleared =
+        s.gw.post("/sessions/general/clear", json!({"title":"Checked"}))
+            .await?;
+    assert_eq!(cleared.status, 200, "{}", cleared.text);
+    let archive = cleared.data()["archived_session"]["id"].as_str().unwrap();
+    // The output is the archive's now: the new General may not check it.
+    let admin = AdminClient::new(s.gw.clone(), s.agent.launch.admin_credential().unwrap());
+    let refused = admin
+        .send(
+            Method::POST,
+            "/internal/browser/calls",
+            Some(json!({"output_id":output,"session_id":"general"})),
+            &[],
+        )
+        .await?;
+    assert_eq!(refused.status, 403, "{}", refused.text);
+    assert!(
+        refused.text.contains("output_capability_refused"),
+        "{}",
+        refused.text
     );
+    let reopened =
+        s.gw.patch(&format!("/sessions/{archive}"), json!({"archived":false}))
+            .await?;
+    assert_eq!(reopened.status, 200, "{}", reopened.text);
+    let (turn, _) = s.turn(archive, "Checks").await?;
+    assert_checks_without_browser(&s, &turn)?;
     for request in s.provider()?.requests() {
         let tools = butler_e2e::e2e::chatgpt_wire::functions(&request).collect::<Vec<_>>();
         if !tools.is_empty() {
@@ -184,8 +221,6 @@ async fn output_check_is_discoverable_bounded_and_absent_from_default_schema()
                     && tool["function"]["name"] != "output_check")
         );
     }
-    drop(stmt);
-    drop(db);
     s.finish().await
 }
 
