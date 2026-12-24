@@ -94,8 +94,8 @@ impl OutputStore {
         serde_json::from_reader(secure_fs::open_read_no_follow(&self.manifest(id)?)?)
             .map_err(std::io::Error::other)
     }
-    /// Read I/O separately from parsing: unservable manifests can be skipped when
-    /// transferring, or collected from indexed references after blob migration.
+    /// Read I/O separately from parsing: unservable manifests can be
+    /// collected from indexed references after blob migration.
     pub(super) fn read_optional(
         &self,
         id: &str,
@@ -137,18 +137,6 @@ impl OutputStore {
             ids.insert(id);
         }
         Ok(ids)
-    }
-    fn list(&self, session: &str) -> std::io::Result<Vec<Output>> {
-        let mut outputs = Vec::new();
-        for id in self.marker_ids(session)? {
-            if let Some(output) = self.read_optional(&id, true)?
-                && output.session_id == session
-            {
-                outputs.push(output);
-            }
-        }
-        outputs.sort_by(|a, b| a.output_id.cmp(&b.output_id));
-        Ok(outputs)
     }
     /// Bounded metadata page for one-time App Library recovery. No manifests or blobs.
     pub fn library_page(&self, after: &str) -> std::io::Result<Vec<super::OutputSummary>> {
@@ -279,6 +267,7 @@ impl OutputStore {
         super::index::reference(&index, id, session, turn, message)
     }
     fn publication_id(&self, session: &str, source: &str) -> std::io::Result<String> {
+        // Older installs wrote generations while moving outputs; they stay part of the id.
         let generation = self.root.join("generations").join(hash(session.as_bytes()));
         let mut identity = format!("{session}\0{source}");
         if generation.exists() {
@@ -336,32 +325,6 @@ impl OutputStore {
             .get(path)
             .ok_or_else(|| error("output_file_not_found"))?;
         secure_fs::open_read_no_follow(&self.blob(sha)?)
-    }
-    /// Keep source markers until manifests and index references have moved.
-    /// Replays reconcile these hints with each manifest's current owner.
-    pub fn transfer_session(&self, source: &str, target: &str) -> std::io::Result<()> {
-        let _lock = CHANGES
-            .lock()
-            .map_err(|_| error("output_store_unavailable"))?;
-        let source_dir = self.root.join("sessions").join(hash(source.as_bytes()));
-        for mut output in self.list(source)? {
-            output.session_id = target.to_owned();
-            self.persist(&self.manifest(&output.output_id)?, &output)?;
-        }
-        super::index::transfer(self, source, target)?;
-        if source_dir.exists() {
-            std::fs::remove_dir_all(source_dir)?;
-        }
-        // The archive id is a durable new publication generation. Replays write
-        // the same value; deleting an archive cannot make new outputs reuse its URLs.
-        let generations = self.root.join("generations");
-        secure_fs::create_private_dir_all(&generations)?;
-        secure_fs::replace_private(
-            &generations.join(hash(source.as_bytes())),
-            |file| std::io::Write::write_all(file, target.as_bytes()),
-            |e| e,
-        )?;
-        Ok(())
     }
     /// Collect only durable cleanup candidates, never the whole output store.
     pub fn remove_session(&self, session: &str) -> std::io::Result<()> {

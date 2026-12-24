@@ -18,7 +18,10 @@ async fn pending_transfer(dangling: bool) -> Result<(), HarnessError> {
         .to_owned();
     s.agent.terminate().await?;
     let app = sqlite::open(s.sandbox.data.join("app-server/butler-client.sqlite"))?;
-    app.execute("INSERT INTO app_output_transfers VALUES(?1)", [&archive])?;
+    app.execute(
+        "INSERT OR IGNORE INTO app_output_transfers VALUES(?1)",
+        [&archive],
+    )?;
     app.execute(
         "INSERT INTO app_session_context_gate VALUES('general','relocate',?1)",
         [&archive],
@@ -40,7 +43,7 @@ async fn pending_transfer(dangling: bool) -> Result<(), HarnessError> {
     assert_eq!(
         app.query_row("SELECT count(*) FROM app_output_transfers", [], |r| r
             .get::<_, i64>(0))?,
-        0
+        1
     );
     assert_eq!(
         app.query_row("SELECT count(*) FROM app_session_context_gate", [], |r| r

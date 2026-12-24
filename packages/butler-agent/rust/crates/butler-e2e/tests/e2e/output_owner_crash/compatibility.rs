@@ -1,3 +1,4 @@
+use super::super::output_transfer_pending::listed;
 use super::*;
 
 #[tokio::test]
@@ -18,7 +19,7 @@ async fn normal_adopt_delete_and_archive() -> Result<(), HarnessError> {
     live_rows(&s.sandbox.data, &id, &target)?;
     content(&s, &id, "Normal").await?;
     let archived = archive(&s).await?;
-    live_rows(&s.sandbox.data, &own, &archived)?;
+    assert_eq!(listed(&s, &archived).await?, [own.as_str()]);
     content(&s, &own, "Archive").await?;
     delete(&s, &target).await?;
     delete(&s, &archived).await?;
@@ -73,13 +74,8 @@ async fn malformed(complete: bool, clear: bool) -> Result<(), HarnessError> {
     );
     if clear {
         let archived = r.data()["archived_session"]["id"].as_str().unwrap();
-        let actual: String = db(&s.sandbox.data)?.query_row(
-            "SELECT session FROM outputs WHERE id=?1",
-            [&id],
-            |r| r.get(0),
-        )?;
-        assert_eq!(actual, archived);
-        no_session_rows(&s.sandbox.data, "general")?;
+        assert_eq!(listed(&s, archived).await?, [id.as_str()]);
+        assert_eq!(listed(&s, "general").await?, [] as [String; 0]);
     }
     assert_eq!(manifest(&s.sandbox.data, &id).exists(), kept);
     assert_eq!(blob_path(&s.sandbox.data, b"Malformed").exists(), kept);

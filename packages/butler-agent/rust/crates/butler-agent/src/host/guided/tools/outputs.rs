@@ -63,6 +63,18 @@ pub(super) async fn publish(
     super::dispatch::encoded(&value)
 }
 
+/// The name this turn's outputs are stored under.
+fn output_store(owner: &GuidedTools, invocation: &GuidedInvocation<'_>) -> String {
+    invocation
+        .turn
+        .context
+        .get("outputStore")
+        .and_then(Value::as_str)
+        .map(str::to_owned)
+        .or_else(|| owner.binding.app_session_id.clone())
+        .unwrap_or_else(|| owner.binding.source_session_id.clone())
+}
+
 fn publish_request(
     owner: &GuidedTools,
     invocation: &GuidedInvocation<'_>,
@@ -81,11 +93,7 @@ fn publish_request(
             .and_then(Value::as_str)
             .unwrap_or("")
             .to_owned(),
-        session_id: owner
-            .binding
-            .app_session_id
-            .clone()
-            .unwrap_or_else(|| owner.binding.source_session_id.clone()),
+        session_id: output_store(owner, invocation),
         message_id: invocation.turn.original_message_id.clone(),
         turn_id: owner.binding.turn_id.clone(),
     }

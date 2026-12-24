@@ -82,6 +82,7 @@ pub(super) fn migrate(
          DROP INDEX IF EXISTS projection_receipts_chat_idx;
          DROP INDEX IF EXISTS staged_outbounds_chat_idx;
          DROP INDEX IF EXISTS terminal_projection_chat_idx;
+         -- The archive of the first General clear owns what is stored as 'general'; the row stays.
          CREATE TABLE IF NOT EXISTS app_output_transfers(archive_id TEXT PRIMARY KEY);
          CREATE TABLE IF NOT EXISTS app_session_delete_cleanups(
            session_id TEXT PRIMARY KEY,kind TEXT NOT NULL CHECK(kind IN ('delete','archive')),
