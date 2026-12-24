@@ -77,6 +77,8 @@ jobs:
       BUTLER_E2E_PROVIDER: ${{ vars.BUTLER_E2E_LIVE_PROVIDER }}
       BUTLER_E2E_MODEL: ${{ vars.BUTLER_E2E_LIVE_MODEL }}
       BUTLER_E2E_LIVE_MAX_TURNS: "40"
+      # This lane's runner has MXC: without it every scenario fails instead of running unisolated.
+      BUTLER_E2E_REQUIRE_MXC: "1"
     steps:
       - uses: actions/checkout@v4
 
