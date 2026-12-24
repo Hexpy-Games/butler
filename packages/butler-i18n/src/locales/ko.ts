@@ -2809,7 +2809,7 @@ rowMenu: (title) => `${title} 메뉴`, organized: (title) => `${title} 그룹으
     connectedAccounts: {
       empty: "연결된 계정 없음",
       provider: "ChatGPT",
-      kind: { sign_in: "ChatGPT 로그인", legacy_sign_in: "ChatGPT 이전 로그인", codex_sign_in: "ChatGPT 기존 방법 로그인" },
+      kind: { sign_in: "ChatGPT 로그인", legacy_sign_in: "ChatGPT 이전 로그인" },
       obtained: (date) => `${date} 로그인`,
       expires: (date) => `${date} 만료`,
       signOut: "로그아웃",

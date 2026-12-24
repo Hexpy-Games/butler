@@ -21,7 +21,7 @@ export function ConnectedAccountRows({ accounts }: { accounts: ReturnType<typeof
       <Stack key={credential.id} align="row" cross="center" gap="sm" wrap>
         <Stack grow minWidth="0">
           <ListRow icon={<UserRound size="md" />} title={name}
-            description={copy.kind[credential.kind]} meta={accountMeta(credential)} />
+            description={credential.kind === "codex_sign_in" ? appCopy.chatgptCodex.name : copy.kind[credential.kind]} meta={accountMeta(credential)} />
         </Stack>
         <Tooltip label={accounts.busy ? appCopy.settings.security.working : copy.signOutOf(name)}>
           <Button size="sm" variant="outline" disabled={accounts.busy}

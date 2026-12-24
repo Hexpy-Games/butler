@@ -2375,7 +2375,7 @@ export interface AppCopy {
     connectedAccounts: {
       empty: string;
       provider: string;
-      kind: Record<"sign_in" | "legacy_sign_in" | "codex_sign_in", string>;
+      kind: Record<"sign_in" | "legacy_sign_in", string>;
       obtained: (date: string) => string;
       expires: (date: string) => string;
       signOut: string;

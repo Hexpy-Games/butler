@@ -2804,7 +2804,7 @@ rowMenu: (title) => `${title} menu`, organized: (title) => `Organized into ${tit
     connectedAccounts: {
       empty: "No connected accounts",
       provider: "ChatGPT",
-      kind: { sign_in: "ChatGPT sign-in", legacy_sign_in: "Old ChatGPT sign-in", codex_sign_in: "ChatGPT legacy sign-in" },
+      kind: { sign_in: "ChatGPT sign-in", legacy_sign_in: "Old ChatGPT sign-in" },
       obtained: (date) => `Signed in ${date}`,
       expires: (date) => `Expires ${date}`,
       signOut: "Sign out",
