@@ -3679,7 +3679,6 @@ try {
         "context-legend-swatch-structural-alignment",
         "context-legend-value-caption-sized",
         "context-legend-horizontal-scroll-absent",
-        "session-margin-scrolls-context",
         "context-no-nested-scroll",
         "fresh-left-sidebar-collapsed",
         "left-toggle-titlebar-positioned",
