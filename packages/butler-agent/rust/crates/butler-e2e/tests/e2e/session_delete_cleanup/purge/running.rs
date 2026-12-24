@@ -24,7 +24,8 @@ async fn purge_waits_for_a_running_extraction_window() -> Result<(), HarnessErro
     // A node that only A supports, quoted by a finished window of B.
     let (node, source): (String, String) = db.query_row(
         "SELECT e.node_id,e.source_id FROM memory_evidence e JOIN memory_chunk_sources s \
-         USING(source_id) WHERE s.conversation_session_id=?1 AND NOT EXISTS(\
+         USING(source_id) JOIN memory_claims c ON c.node_id=e.node_id \
+         WHERE s.conversation_session_id=?1 AND NOT EXISTS(\
          SELECT 1 FROM memory_evidence o JOIN memory_chunk_sources t USING(source_id) \
          WHERE o.node_id=e.node_id AND t.conversation_session_id<>?1) LIMIT 1",
         [&of_a],
@@ -37,6 +38,42 @@ async fn purge_waits_for_a_running_extraction_window() -> Result<(), HarnessErro
         [&of_b],
         |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
     )?;
+    // B's own node refines A's, which the second chat's words support too.
+    let (own, own_source): (String, String) = db.query_row(
+        "SELECT e.node_id,e.source_id FROM memory_evidence e JOIN memory_chunk_sources s \
+         USING(source_id) WHERE s.conversation_session_id=?1 LIMIT 1",
+        [&of_b],
+        |row| Ok((row.get(0)?, row.get(1)?)),
+    )?;
+    db.execute(
+        "INSERT INTO edges(edge_id,source_node_id,target_node_id,rel_type,claim_node_id) \
+         VALUES('e2e-link',?1,?2,'refines',?1)",
+        [&own, &node],
+    )?;
+    db.execute(
+        "INSERT INTO edge_evidence(edge_id,chunk_source_id,basis,extraction_version) \
+         VALUES('e2e-link',?1,'user_statement','e2e'),('e2e-link',?2,'user_statement','e2e')",
+        [&source, &own_source],
+    )?;
+    // A quote of A in each stored plan of B's window.
+    let plans = [
+        ("memory_projection_windows", "normalized_plan_json"),
+        ("memory_meaning_commits", "plan_json"),
+    ];
+    let plan = |table: &str, column: &str| {
+        let sql = format!("SELECT {column} FROM {table} WHERE window_ref=?1");
+        db.query_row(&sql, [&window], |row| row.get::<_, String>(0))
+    };
+    let mut planned = Vec::new();
+    for (table, column) in plans {
+        let mut value: Value = serde_json::from_str(&plan(table, column)?)?;
+        let quotes = value["evidence"].as_object_mut().unwrap();
+        let quotes = quotes.values_mut().next().unwrap().as_array_mut().unwrap();
+        planned.push(quotes.len());
+        quotes.push(json!({"sourceId":source,"byteStart":0,"byteEnd":gone.len(),"quote":gone}));
+        let sql = format!("UPDATE {table} SET {column}=?1 WHERE window_ref=?2");
+        db.execute(&sql, [value.to_string(), window.clone()])?;
+    }
     let output: String = db.query_row(
         "SELECT output_json FROM memory_projection_windows WHERE window_ref=?1",
         [&window],
@@ -80,6 +117,27 @@ async fn purge_waits_for_a_running_extraction_window() -> Result<(), HarnessErro
         [&state, &window],
     )?;
     purged(&s, &a).await?;
+    let count = |sql: &str, key: &str| scalar(&db, sql, key);
+    for sql in [
+        "SELECT count(*) FROM memory_nodes WHERE id=?1",
+        "SELECT count(*) FROM memory_claims WHERE node_id=?1",
+    ] {
+        assert_eq!(count(sql, &node)?, 0, "{sql}");
+    }
+    assert_eq!(
+        count("SELECT count(*) FROM edges WHERE edge_id=?1", "e2e-link")?,
+        0
+    );
+    assert_eq!(
+        count("SELECT count(*) FROM memory_nodes WHERE id=?1", &own)?,
+        1
+    );
+    assert!(
+        count(
+            "SELECT count(*) FROM memory_evidence WHERE node_id=?1",
+            &own
+        )? > 0
+    );
     let (edited, sha) = stored(&db)?;
     assert!(
         !edited.contains(&gone) && edited.contains(&kept),
@@ -88,6 +146,18 @@ async fn purge_waits_for_a_running_extraction_window() -> Result<(), HarnessErro
     // The same canonical form: a two-item array of strings.
     let hashed = json!(["extract-input", edited]).to_string();
     assert_eq!(sha, format!("{:x}", Sha256::digest(hashed)));
+    for ((table, column), kept) in plans.into_iter().zip(planned) {
+        let stored = plan(table, column)?;
+        let value: Value = serde_json::from_str(&stored)?;
+        let quotes = value["evidence"]
+            .as_object()
+            .unwrap()
+            .values()
+            .next()
+            .unwrap();
+        assert!(!stored.contains(&gone), "{stored}");
+        assert_eq!(quotes.as_array().unwrap().len(), kept, "{table}");
+    }
     let produced: String = db.query_row(
         "SELECT output_json FROM memory_projection_windows WHERE window_ref=?1",
         [&window],
