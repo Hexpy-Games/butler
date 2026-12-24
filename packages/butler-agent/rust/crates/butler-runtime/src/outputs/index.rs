@@ -1,5 +1,5 @@
 //! Small indexed projections; rendering a session never scans manifests or blobs.
-use super::store::{Output, OutputStore, error};
+use super::store::{Output, error};
 use rusqlite::{OpenFlags, params};
 use std::path::Path;
 
