@@ -2,9 +2,10 @@ name: Unsigned Windows preview smoke
 on:
   schedule:
     - cron: '0 21 * * *'
-  # Native self-hosted coverage runs on main/release, ci:windows-native PRs or
-  # branch dispatch. Other PRs that change Windows agent crates or Windows
-  # inputs (ci-changes.py selects) run the hosted shards on a hosted build.
+  # Main pushes and PRs that change Windows agent crates or Windows inputs
+  # (ci-changes.py selects) run the hosted shards on a hosted build. The
+  # self-hosted native stub runs on release branches, the daily schedule and
+  # branch dispatch.
   # gh workflow run windows-preview-smoke.yml --ref <head-branch>
   push:
     branches: [main, 'release/**']
@@ -73,7 +74,7 @@ jobs:
     name: Build unsigned Windows preview
     if: always() && !cancelled() && needs.changes.result == 'success' && ((needs.changes.outputs.tier == 'integration' && fromJSON(needs.changes.outputs.jobs)['build']) || (needs.changes.outputs.tier != 'integration' && fromJSON(needs.changes.outputs.jobs)['build'] && !inputs.native-loop && !inputs.diagnose-powershell && github.event_name != 'pull_request'))
     runs-on: [self-hosted, butler-win, butler-win-release]
-    # Both self-hosted Windows runners share one machine: release-lane jobs never overlap.
+    # Release-lane jobs share one machine and never overlap.
     concurrency:
       group: ${{ (startsWith(github.ref, 'refs/heads/release/') || startsWith(github.ref, 'refs/tags/')) && 'windows-release-lane' || github.event_name == 'schedule' && 'windows scheduled lane' || format('windows-build-{0}', github.ref) }}
       cancel-in-progress: false
@@ -92,17 +93,18 @@ jobs:
       packages: write
     needs: changes
     name: Platform contracts and debug stub chat
-    if: always() && !cancelled() && needs.changes.result == 'success' && ((needs.changes.outputs.tier == 'integration' && fromJSON(needs.changes.outputs.jobs)['stub']) || (needs.changes.outputs.tier != 'integration' && (fromJSON(needs.changes.outputs.jobs)['stub'] && !inputs.diagnose-powershell && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository))))
-    runs-on: [self-hosted, butler-win, "${{ (startsWith(github.ref, 'refs/heads/release/') || startsWith(github.ref, 'refs/tags/') || github.event_name == 'schedule') && 'butler-win-release' || 'butler-win-shared' }}"]
-    # Release refs share the release-lane lock; PR/main runs keep a per-ref group so a
-    # burst of them can never replace (cancel) a pending release job.
+    if: always() && !cancelled() && needs.changes.result == 'success' && ((needs.changes.outputs.tier == 'integration' && fromJSON(needs.changes.outputs.jobs)['stub']) || (needs.changes.outputs.tier != 'integration' && (fromJSON(needs.changes.outputs.jobs)['stub'] && !inputs.diagnose-powershell && github.event_name != 'pull_request')))
+    runs-on: [self-hosted, butler-win, butler-win-release]
+    # Release refs share the release-lane lock; dispatched runs keep a per-ref group so
+    # they can never replace (cancel) a pending release job.
     concurrency:
       group: ${{ (startsWith(github.ref, 'refs/heads/release/') || startsWith(github.ref, 'refs/tags/')) && 'windows-release-lane' || github.event_name == 'schedule' && 'windows scheduled lane' || format('windows-stub-{0}', github.ref) }}
       cancel-in-progress: false
     timeout-minutes: 90
     env:
       BUTLER_E2E_TIER: stub
-      BUTLER_E2E_REQUIRE_MXC: ${{ (startsWith(github.ref, 'refs/heads/release/') || startsWith(github.ref, 'refs/tags/') || github.event_name == 'schedule') && '1' || '' }}
+      # This runner has MXC: without it the job fails instead of testing unisolated commands.
+      BUTLER_E2E_REQUIRE_MXC: "1"
       BUTLER_DEBUG_COMMAND_TIMINGS: "1"
       RUST_TEST_THREADS: 8
       RUSTFLAGS: -C target-feature=+crt-static
@@ -148,8 +150,8 @@ jobs:
         id: build
         if: ${{ !cancelled() }}
         uses: ./.github/actions/build-windows-debug-agent
-      - name: Require MXC on the release gate
-        if: ${{ !cancelled() && steps.build.outcome == 'success' && env.BUTLER_E2E_REQUIRE_MXC == '1' }}
+      - name: Require MXC
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: |
           $ErrorActionPreference = 'Continue'
           $probe = (& "$env:CARGO_TARGET_DIR\x86_64-pc-windows-msvc\debug\butler-sandbox.exe" --probe | Out-String).Trim()
