@@ -31,7 +31,9 @@ async fn create(s: &Scenario, target: &str, kind: &str) -> Result<(), HarnessErr
     Ok(())
 }
 async fn start() -> Result<Scenario, HarnessError> {
-    let setup = setup("TRANSFER-SCHEDULE")?.clock_after_daily_jobs("2026-10-27T12:00:00.000Z")?;
+    let setup = setup("TRANSFER-SCHEDULE")?
+        .clock_after_daily_jobs("2026-10-27T12:00:00.000Z")?
+        .env("BUTLER_MEMORY_SYNC_TRACE", "1");
     schema(&setup.sandbox.data, true)?;
     let s = setup.start().await?;
     s.provider()?.set_chat_responder(|_| {
@@ -192,6 +194,7 @@ async fn idle(s: &Scenario, chat: &str, kind: &str) -> Result<(), HarnessError> 
 }
 async fn held_schedule(kind: &str) -> Result<(), HarnessError> {
     let mut s = start().await?;
+    crate::memory_fixture::finish_first_run(&mut s).await?;
     let target = chat(&s).await?;
     create(&s, &target, kind).await?;
     gate(&mut s, &target).await?;

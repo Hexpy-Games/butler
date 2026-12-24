@@ -131,8 +131,8 @@ def e2e_modules(paths):
 def e2e_command(modules):
     """The stub E2E of these modules, filtered as .github/actions/e2e-stub does."""
     import ci_tool_path
-    expression = (f'(({ci_tool_path.filterset(modules)}) and package(=butler-e2e) and '
-                  'not test(idle_disk_writes_and_cpu_stay_bounded)) and not test(/(^|::)perf_/)')
+    expression = (f'({ci_tool_path.filterset(modules)}) and package(=butler-e2e) and '
+                  'not test(/(^|::)perf_/)')
     targets = [arg for name in ci_tool_path.binaries(modules) for arg in ('--test', name)]
     # binaries() proves every module exists; its tests may still all be perf_* or for another OS.
     return NEXTEST + ['--locked', '--no-fail-fast', '--retries', '2', '--no-tests=warn', '-p', 'butler-e2e',

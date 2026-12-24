@@ -338,7 +338,6 @@ jobs:
           filter-file: ${{ runner.temp }}/rust-archive/install.txt
           restore-embedding-model: ${{ !contains(fromJSON('["install", "ins-02", "ins-14"]'), matrix.shard) }}
           run-systemd: ${{ matrix.shard == 'ins-14' }}
-          run-idle-disk: ${{ matrix.shard == 1 }}
           test-threads: ${{ env.E2E_THREADS }}
       - if: always()
         uses: ./.github/actions/test-report

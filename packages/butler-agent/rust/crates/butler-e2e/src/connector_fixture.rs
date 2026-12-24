@@ -77,7 +77,6 @@ pub(crate) fn run() {
             }
         }
     });
-    let mut reads = 0;
     let mut relocated = std::collections::BTreeSet::new();
     for line in std::io::stdin().lock().lines() {
         let Ok(line) = line else { return };
@@ -115,9 +114,6 @@ pub(crate) fn run() {
                     let _ = std::fs::write(data.join(format!("{account}-acked")), cursor);
                     json!({"ok":true})
                 } else {
-                    reads += 1;
-                    let _ =
-                        std::fs::write(data.join(format!("{account}-reads")), reads.to_string());
                     let Ok(q) = queue.lock() else {
                         return;
                     };

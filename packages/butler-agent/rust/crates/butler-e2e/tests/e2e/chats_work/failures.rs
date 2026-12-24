@@ -74,6 +74,7 @@ async fn permanent_failure_is_terminal_visible_once_and_idle_disk_stays_quiet()
     assert_eq!(messages[0]["initiated"]["reason_code"], "hook_blocked");
     assert_eq!(messages[0]["initiated"]["work_session_id"], "child-failure");
     assert_eq!(attempt_count(&s), 1);
+    s.agent.launch.set_env("BUTLER_MEMORY_SYNC_TRACE", "1");
     s.crash_and_restart().await?;
     let replay =
         s.gw.post("/internal/subsession-result", body(&s, &chat)?)
@@ -81,6 +82,7 @@ async fn permanent_failure_is_terminal_visible_once_and_idle_disk_stays_quiet()
     assert_eq!(replay.status, 202);
     assert_eq!(replay.data()["state"], "failed");
     assert_eq!(s.gw.messages(&chat).await?, messages);
+    crate::memory_fixture::finish_first_run(&mut s).await?;
     let pid = s.agent.pid().unwrap();
     let sample = async || {
         let before = usage::sample(pid)?.unwrap();

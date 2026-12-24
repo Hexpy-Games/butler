@@ -57,10 +57,6 @@ inputs:
     description: Optional prebuilt butler-agent binary used by the E2E harness.
     required: false
     default: ""
-  run-idle-disk:
-    description: Run the separate IDLE-DISK check when its test file is present.
-    required: false
-    default: "false"
 runs:
   using: composite
   steps:
@@ -180,7 +176,7 @@ runs:
             TEST_FILTERSET="$(cat "$FILTER_FILE")"
           fi
         fi
-        filterset='package(=butler-e2e) and not test(idle_disk_writes_and_cpu_stay_bounded)'
+        filterset='package(=butler-e2e)'
         if [ -n "$TEST_FILTERSET" ]; then
           filterset="($TEST_FILTERSET) and $filterset"
         fi
@@ -246,27 +242,6 @@ runs:
         if [ "${run_status[1]}" -ne 0 ]; then exit "${run_status[1]}"; fi
         python3 "$isolate" python3 "$GITHUB_WORKSPACE/.github/scripts/check-nextest-status.py" "${run_status[0]}" "$RUNNER_TEMP/e2e-stub.log"
         python3 "$isolate" python3 "$GITHUB_WORKSPACE/.github/scripts/report-e2e-skips.py" "$BUTLER_E2E_SKIPPED"
-
-    - name: Report IDLE-DISK counters
-      if: >-
-        always() && inputs.run-idle-disk == 'true' &&
-        hashFiles('packages/butler-agent/rust/crates/butler-e2e/tests/e2e/idle_disk.rs') != ''
-      shell: bash
-      working-directory: packages/butler-agent/rust
-      env:
-        ARCHIVE_FILE: ${{ inputs.archive-file }}
-        BUTLER_E2E_BIN: ${{ inputs.agent-binary }}
-        BUTLER_E2E_EMBEDDING_ASSETS: ${{ runner.temp }}/e2e-models/bge-m3
-        BUTLER_E2E_TIER: stub
-        BUTLER_PROMPT_MAIN_RECORD: "0"
-        BUTLER_E2E_SKIP_BUILD: "1"
-      run: |
-        isolate="$GITHUB_WORKSPACE/.github/scripts/isolated.py"
-        if [ -n "$ARCHIVE_FILE" ]; then
-          python3 "$isolate" cargo-nextest nextest run --archive-file "$ARCHIVE_FILE" --workspace-remap "$PWD" --no-fail-fast --retries 0 --nocapture -E 'test(idle_disk_writes_and_cpu_stay_bounded)'
-        else
-          python3 "$isolate" cargo test --locked -p butler-e2e --no-fail-fast --test 'e2e_*' idle_disk:: -- --nocapture
-        fi
 
     - name: Summarize
       if: always()
