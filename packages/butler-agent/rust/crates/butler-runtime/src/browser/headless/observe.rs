@@ -103,6 +103,8 @@ struct Gathered {
     hidden: [u64; 3],
     bindings: HashMap<String, usize>,
     payment_frames: HashSet<usize>,
+    /// Frames read while still being parsed: the rest of each is missing.
+    parsing: HashSet<usize>,
     script_ms: f64,
     grid_ms: f64,
     below: u64,
@@ -152,6 +154,9 @@ async fn gather(
         }
         if result["payment"] == true {
             out.payment_frames.insert(index);
+        }
+        if result["loading"] == true {
+            out.parsing.insert(index);
         }
         let inputs = editable(&nodes);
         for (position, node) in inputs.iter().enumerate() {
@@ -439,6 +444,9 @@ fn assemble(
             let mut frame = json!({"id":format!("f{i}"),"url":frames[*i].url});
             if frames[*i].parent.is_none() {
                 frame["class"] = json!("main");
+            }
+            if g.parsing.contains(i) {
+                frame["loading"] = json!(true);
             }
             frame
         }).collect::<Vec<_>>(),
