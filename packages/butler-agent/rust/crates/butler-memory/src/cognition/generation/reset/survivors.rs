@@ -19,7 +19,7 @@ pub(super) fn prune(
     let tx = db
         .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
         .map_err(io::Error::other)?;
-    tx.execute_batch("CREATE TEMP TABLE reset_chunks(id TEXT PRIMARY KEY); CREATE TEMP TABLE reset_sources(id TEXT PRIMARY KEY); CREATE TEMP TABLE reset_jobs(id TEXT PRIMARY KEY); CREATE TEMP TABLE reset_scope_sessions(id TEXT PRIMARY KEY);").map_err(io::Error::other)?;
+    tx.execute_batch(TEMP_TABLES).map_err(io::Error::other)?;
     if reextract {
         tx.execute_batch("DELETE FROM memory_state WHERE key LIKE 'canonical_catchup_%'")
             .map_err(io::Error::other)?;
@@ -42,10 +42,7 @@ pub(super) fn prune(
         [generation],
     )
     .map_err(io::Error::other)?;
-    tx.execute_batch(
-        "UPDATE memory_state SET value=CAST(value AS INTEGER)+1 WHERE key='graph_revision';",
-    )
-    .map_err(io::Error::other)?;
+    tx.execute_batch(NEXT_REVISION).map_err(io::Error::other)?;
     validate(&tx)?;
     tx.commit().map_err(io::Error::other)?;
     db.execute_batch("PRAGMA wal_checkpoint(TRUNCATE)")
@@ -53,7 +50,7 @@ pub(super) fn prune(
     butler_platform::secure_fs::sync_path(graph)
 }
 
-fn validate(db: &Connection) -> io::Result<()> {
+pub(in crate::cognition::generation) fn validate(db: &Connection) -> io::Result<()> {
     let mut foreign_keys = db
         .prepare("PRAGMA foreign_key_check")
         .map_err(io::Error::other)?;
@@ -69,7 +66,14 @@ fn validate(db: &Connection) -> io::Result<()> {
     Ok(())
 }
 
-const PRUNE: &str = "
+/// The working tables [`PRUNE`] reads; the caller fills `reset_chunks`.
+pub(in crate::cognition::generation) const TEMP_TABLES: &str = "CREATE TEMP TABLE reset_chunks(id TEXT PRIMARY KEY); CREATE TEMP TABLE reset_sources(id TEXT PRIMARY KEY); CREATE TEMP TABLE reset_jobs(id TEXT PRIMARY KEY); CREATE TEMP TABLE reset_scope_sessions(id TEXT PRIMARY KEY);";
+
+pub(in crate::cognition::generation) const NEXT_REVISION: &str =
+    "UPDATE memory_state SET value=CAST(value AS INTEGER)+1 WHERE key='graph_revision';";
+
+/// Removes the chunks in `reset_chunks` and everything only they support.
+pub(in crate::cognition::generation) const PRUNE: &str = "
 INSERT INTO reset_sources SELECT source_id FROM memory_chunk_sources WHERE episode_id IN reset_chunks;
 INSERT INTO reset_jobs SELECT job_id FROM memory_projection_jobs WHERE episode_id IN reset_chunks;
 DELETE FROM memory_source_terms WHERE source_key IN (SELECT id FROM memory_source_text WHERE source_id IN reset_sources);

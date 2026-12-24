@@ -276,8 +276,16 @@ impl Continuity {
             .conversation_ids_for_external_session(runtime_id)
             .await
             .map_err(failure)?;
+        self.forget_conversations(sessions).await
+    }
+
+    /// Removes the folds of these conversation store sessions for good.
+    pub(crate) async fn forget_conversations(
+        &self,
+        ids: impl IntoIterator<Item = String>,
+    ) -> Result<(), HostError> {
         let mut state = self.state.lock().await;
-        for id in sessions {
+        for id in ids {
             state.deleted.insert(id.clone());
             state.failed_windows.remove(&id);
             self.conversations.take_visible_history(&id);

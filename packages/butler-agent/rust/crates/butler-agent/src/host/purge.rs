@@ -1,15 +1,22 @@
 //! The stores outside the App database that a permanently deleted chat leaves
-//! data in: conversation store, turn store, session bindings and files.
+//! data in: conversation store, turn store, session bindings, files, and what
+//! memory, the profile and feedback learned from it alone.
 mod files;
 
-use std::{path::PathBuf, sync::Arc};
+use std::{collections::BTreeSet, path::PathBuf, sync::Arc};
 
 use butler_gateway::gateway::{
     AppConversationPurge, AppPurgeKeys, ApplicationFuture, GatewayApplicationError,
 };
+use butler_memory::cognition::{RememberedRuleOwner, purge_conversations};
+use butler_memory::profile::ProfileService;
 use butler_turn::btcc::SqlitePurgeRepository;
 use butler_turn::conversation::AgentConversationStore;
 use butler_turn::workspace::SessionBindingStore;
+use tokio_util::sync::CancellationToken;
+
+use super::memory_jobs::continuity::Continuity;
+use super::memory_jobs::daily::DailyCognitionJobs;
 
 #[derive(Clone)]
 pub(super) struct ConversationPurge {
@@ -17,6 +24,12 @@ pub(super) struct ConversationPurge {
     pub conversations: Arc<AgentConversationStore>,
     pub bindings: SessionBindingStore,
     pub data_root: PathBuf,
+    pub rules: Arc<RememberedRuleOwner>,
+    pub daily: Arc<DailyCognitionJobs>,
+    pub profile: Arc<ProfileService>,
+    pub continuity: Arc<Continuity>,
+    /// Cancelled at shutdown; ends the waits for memory write leases.
+    pub stop: CancellationToken,
 }
 
 impl AppConversationPurge for ConversationPurge {
@@ -75,9 +88,51 @@ impl ConversationPurge {
                 .map_err(GatewayApplicationError::internal_from)?;
         }
         let data_root = self.data_root.clone();
+        let learned = (
+            keys.sessions.clone(),
+            keys.conversations.clone(),
+            keys.messages.clone(),
+        );
         tokio::task::spawn_blocking(move || files::remove(&data_root, &keys))
             .await
             .map_err(GatewayApplicationError::internal_from)?
+            .map_err(GatewayApplicationError::internal_from)?;
+        let (sessions, conversations, messages) = learned;
+        self.forget_learned(sessions, conversations, messages).await
+    }
+
+    /// Rules, memory, profile, feedback and continuity, in that order.
+    async fn forget_learned(
+        &self,
+        sessions: BTreeSet<String>,
+        conversations: BTreeSet<String>,
+        messages: BTreeSet<String>,
+    ) -> Result<(), GatewayApplicationError> {
+        self.rules
+            .purge_sessions(sessions, self.stop.child_token())
+            .await
+            .map_err(GatewayApplicationError::internal_from)?;
+        purge_conversations(
+            &self.data_root,
+            &self.daily.paths,
+            self.daily.coordinator(),
+            conversations.clone(),
+            self.stop.child_token(),
+        )
+        .await
+        .map_err(GatewayApplicationError::internal_from)?;
+        self.profile
+            .purge_messages(messages.clone())
+            .await
+            .map_err(GatewayApplicationError::internal_from)?;
+        self.daily
+            .feedback()
+            .purge(messages)
+            .await
+            .map_err(GatewayApplicationError::internal_from)?;
+        self.continuity
+            .forget_conversations(conversations)
+            .await
             .map_err(GatewayApplicationError::internal_from)
     }
 }

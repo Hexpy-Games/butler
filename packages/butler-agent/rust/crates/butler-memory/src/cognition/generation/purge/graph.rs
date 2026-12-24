@@ -1,0 +1,178 @@
+//! The graph side of a purge: one transaction removes the rows and records what
+//! still has to be removed outside the graph.
+use butler_platform::sqlite;
+use rusqlite::{Connection, TransactionBehavior, params};
+use std::{collections::HashSet, path::Path};
+use tokio_util::sync::CancellationToken;
+
+use super::super::reset::survivors;
+use super::failed;
+use crate::cognition::{CognitionResult, graph::GraphRepository};
+
+/// Episodes built from conversation text of these conversations and nothing
+/// else. Other source kinds only carry a conversation as provenance.
+const CHUNKS: &str = "SELECT memory_chunk_id FROM memory_chunks c WHERE memory_chunk_id IS NOT NULL
+  AND EXISTS(SELECT 1 FROM memory_chunk_sources s WHERE s.episode_id=c.memory_chunk_id
+    AND s.source_kind='conversation' AND s.conversation_session_id IN (SELECT value FROM json_each(?1)))
+  AND NOT EXISTS(SELECT 1 FROM memory_chunk_sources s WHERE s.episode_id=c.memory_chunk_id
+    AND (s.source_kind<>'conversation' OR s.conversation_session_id IS NULL
+      OR s.conversation_session_id NOT IN (SELECT value FROM json_each(?1))))";
+
+pub(super) const VECTOR_KEYS: &str = "SELECT k.value FROM memory_vector_units u, \
+  json_each(u.receipt_json,'$.vector_keys') k WHERE u.receipt_json IS NOT NULL AND k.type='text'";
+
+/// What a generation still has to remove outside its graph.
+#[derive(Default)]
+pub(super) struct Pending {
+    pub vectors: Vec<String>,
+    pub cache: bool,
+    /// Project ids of pages to check; empty names the user page.
+    pub pages: Vec<String>,
+}
+
+pub(super) fn prune(
+    path: &Path,
+    conversations: &str,
+    cancellation: &CancellationToken,
+) -> CognitionResult<Pending> {
+    let mut db = sqlite::open(path).map_err(failed)?;
+    let token = cancellation.clone();
+    db.progress_handler(1000, Some(move || token.is_cancelled()));
+    if !has_table(&db, "memory_chunks")? {
+        return Ok(Pending::default());
+    }
+    db.execute_batch(
+        "CREATE TABLE IF NOT EXISTS memory_purge_pending(kind TEXT NOT NULL,id TEXT NOT NULL,\
+         PRIMARY KEY(kind,id)) WITHOUT ROWID",
+    )
+    .map_err(failed)?;
+    let found: bool = db
+        .query_row(
+            &format!("SELECT EXISTS({CHUNKS})"),
+            [conversations],
+            |row| row.get(0),
+        )
+        .map_err(failed)?;
+    if found {
+        // An older generation may lack tables and columns the removal names.
+        upgrade(path)?;
+        if has_table(&db, "memory_episode_fts_v1")? {
+            sqlite::fts_secure_delete(&db, "memory_episode_fts_v1").map_err(failed)?;
+        }
+        sqlite::secure_delete(&mut db, failed, |db| remove(db, conversations))?;
+    }
+    read_pending(&db)
+}
+
+fn upgrade(path: &Path) -> CognitionResult<()> {
+    let mut graph = GraphRepository::open(path)?;
+    let upgraded = graph.ensure_schema(&chrono::Utc::now().to_rfc3339());
+    let closed = graph.close();
+    upgraded.and(closed)
+}
+
+fn remove(db: &mut Connection, conversations: &str) -> CognitionResult<()> {
+    let tx = db
+        .transaction_with_behavior(TransactionBehavior::Immediate)
+        .map_err(failed)?;
+    tx.execute_batch(survivors::TEMP_TABLES).map_err(failed)?;
+    tx.execute_batch("CREATE TEMP TABLE purge_keys(id TEXT PRIMARY KEY)")
+        .map_err(failed)?;
+    tx.execute(
+        &format!("INSERT INTO reset_chunks {CHUNKS}"),
+        [conversations],
+    )
+    .map_err(failed)?;
+    tx.execute_batch(&format!(
+        "INSERT OR IGNORE INTO memory_purge_pending SELECT 'page',COALESCE(project_id,'') \
+           FROM memory_chunks WHERE memory_chunk_id IN reset_chunks;
+         INSERT OR IGNORE INTO memory_purge_pending VALUES('cache','');
+         INSERT OR IGNORE INTO purge_keys {VECTOR_KEYS};"
+    ))
+    .map_err(failed)?;
+    tx.execute_batch(survivors::PRUNE).map_err(failed)?;
+    tx.execute_batch(&format!(
+        "INSERT OR IGNORE INTO memory_purge_pending SELECT 'vector',id FROM purge_keys \
+         WHERE id NOT IN ({VECTOR_KEYS})"
+    ))
+    .map_err(failed)?;
+    if has_table(&tx, "memory_canonical_inventory")? {
+        tx.execute(
+            "DELETE FROM memory_canonical_inventory \
+             WHERE session_id IN (SELECT value FROM json_each(?1))",
+            [conversations],
+        )
+        .map_err(failed)?;
+    }
+    tx.execute_batch(survivors::NEXT_REVISION).map_err(failed)?;
+    survivors::validate(&tx).map_err(failed)?;
+    tx.commit().map_err(failed)
+}
+
+fn has_table(db: &Connection, name: &str) -> CognitionResult<bool> {
+    db.query_row(
+        "SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE type='table' AND name=?1)",
+        [name],
+        |row| row.get(0),
+    )
+    .map_err(failed)
+}
+
+fn strings<C: FromIterator<String>>(db: &Connection, sql: &str) -> CognitionResult<C> {
+    db.prepare(sql)
+        .map_err(failed)?
+        .query_map([], |row| row.get::<_, String>(0))
+        .map_err(failed)?
+        .collect::<Result<C, _>>()
+        .map_err(failed)
+}
+
+fn read_pending(db: &Connection) -> CognitionResult<Pending> {
+    let ids = |kind: &str| -> CognitionResult<Vec<String>> {
+        strings(
+            db,
+            &format!("SELECT id FROM memory_purge_pending WHERE kind='{kind}'"),
+        )
+    };
+    Ok(Pending {
+        vectors: ids("vector")?,
+        cache: !ids("cache")?.is_empty(),
+        pages: ids("page")?,
+    })
+}
+
+/// The vector keys some kept unit still names.
+pub(super) fn named_vector_keys(path: &Path) -> CognitionResult<HashSet<String>> {
+    let db = sqlite::open(path).map_err(failed)?;
+    strings(&db, VECTOR_KEYS)
+}
+
+pub(super) fn active_episodes(path: &Path) -> CognitionResult<HashSet<String>> {
+    let db = sqlite::open(path).map_err(failed)?;
+    strings(
+        &db,
+        "SELECT memory_chunk_id FROM memory_chunks WHERE status='active'",
+    )
+}
+
+/// Forgets pending work that is done.
+pub(super) fn done(path: &Path, kind: &str, ids: &[String]) -> CognitionResult<()> {
+    if ids.is_empty() {
+        return Ok(());
+    }
+    let ids = serde_json::to_string(ids).map_err(failed)?;
+    sqlite::open(path)
+        .map_err(failed)?
+        .execute(
+            "DELETE FROM memory_purge_pending \
+             WHERE kind=?1 AND id IN (SELECT value FROM json_each(?2))",
+            params![kind, ids],
+        )
+        .map(drop)
+        .map_err(failed)
+}
+
+pub(super) fn truncate(path: &Path) -> CognitionResult<()> {
+    let db = sqlite::open(path).map_err(failed)?;
+    sqlite::truncate_wal(&db).map_err(failed)
+}

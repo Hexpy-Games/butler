@@ -131,6 +131,10 @@ impl DailyCognitionJobs {
         self.phases.patterns.repository()
     }
 
+    pub(in crate::host) fn coordinator(&self) -> Arc<CognitionWriteCoordinator> {
+        Arc::clone(&self.coordinator)
+    }
+
     pub(in crate::host) fn feedback(&self) -> &super::feedback::FeedbackLoop {
         &self.feedback
     }

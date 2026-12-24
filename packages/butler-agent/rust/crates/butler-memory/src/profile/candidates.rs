@@ -284,7 +284,7 @@ fn promote_ready(
 
 /// Rebuilds the runtime projection from the eligible stable entries, or
 /// removes it when nothing would be projected; `true` when one was written.
-fn refresh_projection(
+pub(super) fn refresh_projection(
     data_root: &Path,
     sources: &dyn CanonicalProfileSourceFactory,
     mode: ProfilingMode,

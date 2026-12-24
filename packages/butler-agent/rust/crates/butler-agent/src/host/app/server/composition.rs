@@ -95,6 +95,11 @@ fn conversation_purge(context: Context<'_>) -> Arc<crate::host::purge::Conversat
         conversations: context.runtime.conversations.clone(),
         bindings: context.runtime.bindings.clone(),
         data_root: context.data_root.to_path_buf(),
+        rules: context.runtime.memory_writes.clone(),
+        daily: context.runtime.daily_cognition.clone(),
+        profile: context.runtime.profile.clone(),
+        continuity: context.runtime.continuity.clone(),
+        stop: context.runtime.service_shutdown.clone(),
     })
 }
 

@@ -1,13 +1,13 @@
 use std::{
     collections::{BTreeMap, HashSet},
     path::Path,
+    sync::{Arc, Mutex},
 };
 
 use butler_memory::cognition::{
-    FeedbackStore, FixEntry, FixList, WorkCounts, WorkFailure, WorkRecord,
+    FeedbackStore, FixEntry, FixList, WorkCounts, WorkFailure, WorkRecord, work_record_id,
 };
 use serde_json::Value;
-use sha2::{Digest, Sha256};
 use tokio::task::spawn_blocking;
 
 use crate::host::HostError;
@@ -33,6 +33,7 @@ pub(in crate::host) async fn stage1(
     day: &DayRange,
     caller: &ModelCaller<'_>,
     tally: &mut Tally,
+    lock: &Arc<Mutex<()>>,
 ) -> Result<Option<&'static str>, HostError> {
     let (root, range) = (
         data_root.to_owned(),
@@ -72,19 +73,15 @@ pub(in crate::host) async fn stage1(
         let existing: HashSet<_> = lines.iter().map(|record| record.id.as_str()).collect();
         let chats: Vec<_> = chats
             .into_iter()
-            .filter(|chat| !existing.contains(record_id(chat).as_str()))
+            .filter(|chat| !existing.contains(work_record_id(&chat.request_id).as_str()))
             .collect();
         let before = lines.len();
         let fix_changed =
             scope_records(&chats, day, caller, tally, &mut lines, &mut fix, &mut code).await;
-        let written = lines.len() - before;
-        if written > 0 {
-            let month_store = store.clone();
-            spawn_blocking(move || month_store.write_lines(&rel, &lines))
-                .await
-                .map_err(failure)?
-                .map_err(failure)?;
-            if fix_changed {
+        let added = lines.split_off(before);
+        if !added.is_empty() {
+            let written = append_records(store, data_root, lock, rel, added).await?;
+            if written > 0 && fix_changed {
                 let (store, fix) = (store.clone(), fix.clone());
                 spawn_blocking(move || store.write_json("fix-list.json", &fix))
                     .await
@@ -95,6 +92,34 @@ pub(in crate::host) async fn stage1(
         }
     }
     Ok(code)
+}
+
+/// Appends the records of requests that still exist. The month file is read
+/// again under the lock: a purge may have run during the model calls.
+async fn append_records(
+    store: &FeedbackStore,
+    data_root: &Path,
+    lock: &Arc<Mutex<()>>,
+    rel: String,
+    mut added: Vec<WorkRecord>,
+) -> Result<usize, HostError> {
+    let (store, root, lock) = (store.clone(), data_root.to_owned(), Arc::clone(lock));
+    spawn_blocking(move || {
+        let _guard = lock.lock().map_err(|_| "feedback_lock_failed")?;
+        let mut lines: Vec<WorkRecord> = store.read_lines(&rel).map_err(failure)?;
+        let requests: Vec<String> = added.iter().map(|record| record.request.clone()).collect();
+        let alive = collect::existing_messages(&root, &requests)?;
+        let known: HashSet<String> = lines.iter().map(|record| record.id.clone()).collect();
+        added.retain(|record| alive.contains(&record.request) && !known.contains(&record.id));
+        let written = added.len();
+        if written > 0 {
+            lines.append(&mut added);
+            store.write_lines(&rel, &lines).map_err(failure)?;
+        }
+        Ok::<_, HostError>(written)
+    })
+    .await
+    .map_err(failure)?
 }
 
 async fn scope_records(
@@ -180,7 +205,7 @@ fn records_from(chunk: &[&Chat], reply: &Value, day: &DayRange) -> Vec<WorkRecor
                 .collect();
             WorkRecord {
                 v: 1,
-                id: record_id(chat),
+                id: work_record_id(&chat.request_id),
                 date: day.day.clone(),
                 request: chat.request_id.clone(),
                 conversation: chat.conversation.clone(),
@@ -203,17 +228,6 @@ fn records_from(chunk: &[&Chat], reply: &Value, day: &DayRange) -> Vec<WorkRecor
             }
         })
         .collect()
-}
-
-fn record_id(chat: &Chat) -> String {
-    let digest = Sha256::digest(chat.request_id.as_bytes());
-    let hex: String = digest
-        .iter()
-        .take(6)
-        .map(|byte| format!("{byte:02x}"))
-        .collect::<Vec<_>>()
-        .concat();
-    format!("r-{hex}")
 }
 
 fn failure_from(value: &Value, chat: &Chat) -> Option<WorkFailure> {

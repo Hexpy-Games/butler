@@ -337,6 +337,23 @@ fn intact(graph: &GraphRepository, page: &Page, sheet: &Sheet) -> CognitionResul
     }
 }
 
+/// Deletes the page's files when one of them was folded from a source that is
+/// gone. A page whose sources are intact stays as it is.
+pub(super) fn discard_unbacked(
+    data_root: &Path,
+    graph: &GraphRepository,
+    root: &Path,
+    page: &Page,
+) -> CognitionResult<()> {
+    for path in [page.path(root), page.build_path(root)] {
+        let (sheet, version) = read(data_root, &path).map_err(failure)?;
+        if version != 0 && !intact(graph, page, &sheet)? {
+            return discard(root, page).map_err(failure);
+        }
+    }
+    Ok(())
+}
+
 pub(super) fn current(
     data_root: &Path,
     graph: &GraphRepository,

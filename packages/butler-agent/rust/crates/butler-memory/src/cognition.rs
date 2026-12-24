@@ -98,8 +98,8 @@ pub use extraction::{CandidateSearchInput, CognitionVectorSearch, VectorSearchFu
 pub use feedback::{
     Applied, CountsFile, Evidence, Experiment, FeedbackStore, FixEntry, FixList, Lesson,
     LessonEvent, LessonFile, LineRef, NightCount, Sealing, WorkCounts, WorkFailure, WorkRecord,
-    apply_edit_list, delivered_text, owner_delete, owner_export, owner_view, scope_key,
-    wipe_feedback,
+    apply_edit_list, delivered_text, owner_delete, owner_export, owner_view, purge_feedback,
+    scope_key, wipe_feedback, work_record_id,
 };
 pub use generation::{
     AcceptanceBinding, ActiveDescriptor, CanonicalSnapshot, EmbeddingSlot, FreshMemoryGeneration,
@@ -107,8 +107,8 @@ pub use generation::{
     GenerationState, InitializationOrigin, MemoryGenerationHandle, MemoryGenerationTarget,
     ProjectionMode, SemanticCounts, StageCounts, active_memory_descriptor_exists,
     advance_rebuild_cache, assert_mutation_authority, bind_native_embedding_identity,
-    initialize_empty_memory_generation, prepare_fresh_memory_generation, resolve_active_generation,
-    resolve_generation,
+    initialize_empty_memory_generation, prepare_fresh_memory_generation, purge_conversations,
+    resolve_active_generation, resolve_generation,
 };
 pub use generation_vectors::GenerationVectorAdapter;
 pub use graph::{GRAPH_BUSY_TIMEOUT, GraphProgress, JobOutcome, StageState, StageStatus};

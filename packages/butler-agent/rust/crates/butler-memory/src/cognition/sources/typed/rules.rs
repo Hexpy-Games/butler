@@ -5,6 +5,7 @@ mod inventory;
 mod journal;
 mod lifetime;
 mod pending;
+mod purge;
 pub use journal::fence_instruction_project;
 mod transaction;
 mod work;
