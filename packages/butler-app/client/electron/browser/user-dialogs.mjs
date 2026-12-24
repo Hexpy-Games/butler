@@ -104,6 +104,8 @@ export function answerUserDialog(browser, input) {
   const close = tab.dialog.beforeUnloadClose || tab.dialog.closeOnLeave;
   if (!input.accept || type !== "beforeunload") return resolveDialog(browser, tab, input);
   if (pageBeforeUnload) {
+    // The answer's own key press ended the wait for the keyboard; the page the user leaves for gets it.
+    if (!close) tab.takesFocus = true;
     const settled = resolveDialog(browser, tab, input);
     // Leaving a close question always closes the tab.
     if (close) browser.close(tab.id);
