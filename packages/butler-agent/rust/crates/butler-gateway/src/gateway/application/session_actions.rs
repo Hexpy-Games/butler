@@ -5,7 +5,7 @@ use serde_json::{Value, json};
 
 use super::{
     AppApplication, AppRelocateSessionRequest, AppStorageError, GatewayApplicationError, app_error,
-    sessions::identity::resolve_owner, space,
+    queue_dispatcher, sessions::identity::resolve_owner, space,
 };
 
 impl AppApplication {
@@ -83,6 +83,7 @@ impl AppApplication {
             })
     }
 
+    /// The shared stop only logs failures, so the turn is stopped here first to report one.
     pub(crate) async fn stop_session_owned(
         &self,
         id: String,
@@ -101,7 +102,26 @@ impl AppApplication {
                 "This conversation runs on another computer.",
             ));
         }
-        self.stop_session_work(&id, true).await
+        let chat = id.clone();
+        let turn = self
+            .storage
+            .read(move |db| queue_dispatcher::active_turn(db, &chat))
+            .await
+            .map_err(app_error)?;
+        let outcome = match turn {
+            Some(turn) => match self.cancel_turn_owned(turn).await {
+                // That turn is already finishing.
+                Err(GatewayApplicationError::Public { code, .. })
+                    if code == "turn_not_cancellable" =>
+                {
+                    Ok(())
+                }
+                result => result.map(drop),
+            },
+            None => Ok(()),
+        };
+        self.stop_session_work(&id, true).await;
+        outcome
     }
 
     pub(crate) async fn move_session_owned(

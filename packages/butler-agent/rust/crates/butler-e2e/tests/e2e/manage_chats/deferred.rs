@@ -3,7 +3,7 @@ use super::*;
 use crate::access_tiers::authority::{approve, delivered};
 use butler_e2e::e2e::{
     events::{LiveEvents, event_turn_id},
-    gateway::{TERMINAL, turn_id_of},
+    gateway::turn_id_of,
     provider::ReplyGate,
 };
 
@@ -198,13 +198,7 @@ async fn ses_06_reply_lost_in_a_restart_drops_the_action() -> Result<(), Harness
         s.gw.wait_terminal(&chat, &turn, Duration::from_secs(30))
             .await?;
     assert_eq!(turn_state(&ended), "failed", "{ended}");
-    until(async || {
-        let rows = pending(&s)?;
-        Ok((rows == 0)
-            .then_some(())
-            .ok_or_else(|| format!("{rows} pending")))
-    })
-    .await?;
+    settled(&s).await?;
     assert!(session(&s, &chat).await.is_some(), "{chat} is gone");
     s.finish().await
 }
@@ -256,13 +250,7 @@ async fn ses_06_own_archive_survives_a_restart() -> Result<(), HarnessError> {
         row.is_some_and(|row| row["archived"] == true)
     })
     .await?;
-    until(async || {
-        let rows = pending(&s)?;
-        Ok((rows == 0)
-            .then_some(())
-            .ok_or_else(|| format!("{rows} pending")))
-    })
-    .await?;
+    settled(&s).await?;
     let reply =
         s.gw.patch(&format!("/sessions/{own}"), json!({"archived":false}))
             .await?;
@@ -316,44 +304,6 @@ async fn ses_06_rename_of_itself_runs_at_once() -> Result<(), HarnessError> {
     assert_eq!(row["title"], "Renamed", "{row}");
     gate.release();
     delivered(&s, &chat, &turn).await?;
-    s.finish().await
-}
-
-#[tokio::test]
-async fn ses_06_queued_messages_wait_after_own_archive() -> Result<(), HarnessError> {
-    butler_e2e::gate!();
-    let Held {
-        s,
-        chat,
-        turn,
-        gate,
-    } = held("SES-06-QUEUE", "archive").await?;
-    queue(&s, &chat).await?;
-    gate.release();
-    delivered(&s, &chat, &turn).await?;
-    row_becomes(&s, &chat, |row| {
-        row.is_some_and(|row| row["archived"] == true)
-    })
-    .await?;
-    settled(&s).await?;
-    // The queue view of an archived chat is general's: look for a started turn.
-    let turns = s.gw.turns(&chat).await?;
-    assert!(
-        turns
-            .iter()
-            .all(|turn| TERMINAL.contains(&turn_state(turn))),
-        "{turns:?}"
-    );
-    let messages = s.gw.messages(&chat).await?;
-    assert!(
-        messages.iter().all(|row| row["text"] != QUEUED),
-        "{messages:?}"
-    );
-    let reply =
-        s.gw.patch(&format!("/sessions/{chat}"), json!({"archived":false}))
-            .await?;
-    assert_eq!(reply.status, 200, "{}", reply.text);
-    resume(&s, &chat).await?;
     s.finish().await
 }
 

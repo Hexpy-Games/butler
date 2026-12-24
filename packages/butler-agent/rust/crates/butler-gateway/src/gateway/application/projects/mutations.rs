@@ -117,8 +117,7 @@ impl AppApplication {
             cleanup::replay(self).await;
         }
         for session_id in sessions.clone() {
-            let _ = self
-                .stop_session_work(&session_id, action != ProjectLifecycle::PermanentDelete)
+            self.stop_session_work(&session_id, action != ProjectLifecycle::PermanentDelete)
                 .await;
             let runtime_session_id = self.runtime_hint(&session_id).await?;
             self.dependencies

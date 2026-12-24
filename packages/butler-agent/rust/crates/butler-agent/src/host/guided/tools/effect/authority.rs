@@ -6,8 +6,8 @@ use serde_json::{Value, json};
 use butler_core::json::JsonDocument;
 use butler_turn::btcc::{
     AccessDecision, AuthorityAdmissionInput, AuthorityAdmissionResult, AuthorityExecutionInput,
-    AuthorityOutcomeInput, EffectAdapter, EffectOutcome, FolderOffer, ModelRoundToolCall, WorkView,
-    effect_input_sha256,
+    AuthorityOutcomeInput, EffectAdapter, EffectOutcome, FolderOffer, ModelRoundToolCall,
+    TurnTaint, WorkView, effect_input_sha256,
 };
 
 use super::{GuidedTools, ToolExecutionError, ordinary, wire_error};
@@ -169,7 +169,9 @@ pub(in crate::host::guided::tools) fn build_admission_input(
     AuthorityAdmissionInput {
         public_action_title: if let Some(reason) = fields.fresh {
             Some(reason.into())
-        } else if fields.honor_standing_permission {
+        } else if fields.honor_standing_permission
+            || (!owner.binding.turn_guard.user_started && owner.taint() == TurnTaint::Clean)
+        {
             public_action_title(fields.call)
         } else {
             Some("authority.taintReason".into())

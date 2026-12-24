@@ -3273,8 +3273,7 @@
         "예약",
         "예약 작업",
         "알림",
-        "일정",
-        "예약"
+        "일정"
       ],
       "durable": false
     },
@@ -4609,8 +4608,7 @@
         "이전",
         "chat",
         "list",
-        "채팅",
-        "목록"
+        "채팅"
       ],
       "durable": false
     },
@@ -8463,7 +8461,7 @@
       "definition": {
         "type": "function",
         "name": "manage_conversation_sessions",
-        "description": "Rename, archive, unarchive, stop, move or permanently delete conversations, for this conversation or others, when the user asks. Find ids with list_conversation_sessions. Results are per conversation; report failures. Archive, stop and delete of this conversation run after this reply is delivered. Deleting cannot be undone.",
+        "description": "Rename, archive, unarchive, stop, move or permanently delete conversations, for this conversation or others, when the user asks. Find ids with list_conversation_sessions. Results are per conversation; report failures. Archive, stop and delete of this conversation run after this reply is delivered. This conversation cannot be moved while it replies. Deleting cannot be undone.",
         "parameters": {
           "type": "object",
           "additionalProperties": false,
@@ -15165,7 +15163,7 @@
     "manage_conversation_sessions": {
       "type": "function",
       "name": "manage_conversation_sessions",
-      "description": "Rename, archive, unarchive, stop, move or permanently delete conversations, for this conversation or others, when the user asks. Find ids with list_conversation_sessions. Results are per conversation; report failures. Archive, stop and delete of this conversation run after this reply is delivered. Deleting cannot be undone.",
+      "description": "Rename, archive, unarchive, stop, move or permanently delete conversations, for this conversation or others, when the user asks. Find ids with list_conversation_sessions. Results are per conversation; report failures. Archive, stop and delete of this conversation run after this reply is delivered. This conversation cannot be moved while it replies. Deleting cannot be undone.",
       "parameters": {
         "type": "object",
         "additionalProperties": false,

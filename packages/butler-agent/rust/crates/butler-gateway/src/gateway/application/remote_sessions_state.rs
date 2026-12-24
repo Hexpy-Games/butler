@@ -14,13 +14,17 @@ async fn cached_state(butler_data: &Path, computer_id: &str) -> Option<SessionSt
         .filter(|loaded| loaded.version == 1)
 }
 
-/// The chats of the computer whose cached turn state is an active one.
+/// The chats of the computer whose cached turn state is an active one; a turn
+/// waiting for the user's approval is not running.
 pub async fn remote_running_sessions(butler_data: &Path, computer_id: &str) -> HashSet<String> {
     cached_state(butler_data, computer_id)
         .await
         .into_iter()
         .flat_map(|loaded| loaded.sessions)
-        .filter(|(_, state)| active_state(state.active_turn_state.as_deref()))
+        .filter(|(_, state)| {
+            let turn = state.active_turn_state.as_deref();
+            active_state(turn) && turn != Some("waiting_for_form")
+        })
         .map(|(chat, _)| chat)
         .collect()
 }

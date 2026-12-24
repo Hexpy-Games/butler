@@ -151,7 +151,7 @@ fn chats_where(
     };
     db.prepare_cached(&format!(
         "SELECT id,title,kind,archived,EXISTS(SELECT 1 FROM turns t WHERE t.chat_id=chats.id \
-         AND t.state IN ('accepted','thinking','streaming','waiting_for_form',\
+         AND t.state IN ('accepted','thinking','streaming',\
          'waiting_for_tool','cancelling','retrying')) FROM chats WHERE {condition}{prepared}"
     ))?
     .query_map([value], |row| {

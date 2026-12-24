@@ -152,6 +152,7 @@ async fn ses_05_turns_butler_starts_ask_for_a_delete() -> Result<(), HarnessErro
         cards[0]["approval"]["action_kind"], "manage_conversation",
         "{cards:?}"
     );
+    assert_ne!(cards[0]["reason"], "authority.taintReason", "{cards:?}");
     assert!(session(&s, &id).await.is_some(), "{id} is gone");
     s.finish().await
 }
