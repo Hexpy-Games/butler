@@ -288,12 +288,7 @@ fn check_install_manifest(
 /// This host in install-manifest names.
 fn host_install_platform() -> (&'static str, &'static str) {
     let platform = butler_platform::launcher::node_platform();
-    let architecture = match std::env::consts::ARCH {
-        "aarch64" => "arm64",
-        "x86_64" => "x64",
-        other => other,
-    };
-    (platform, architecture)
+    (platform, butler_platform::launcher::node_architecture())
 }
 
 /// An installation manifest must name a supported platform, and the host's own.

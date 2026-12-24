@@ -253,6 +253,15 @@ impl Context {
             .arg(&self.data_root)
             .stdin(Stdio::null())
             .kill_on_drop(true);
+        // The helper starts the service, which must not keep this command's
+        // output pipes open.
+        butler_platform::process_control::prepare_detached_spawn().map_err(|error| {
+            CliError::failed(
+                "service_restart_failed",
+                "the service helper could not be started",
+            )
+            .with_source(error)
+        })?;
         let output = tokio::time::timeout(RESTART_TIMEOUT, command.output())
             .await
             .map_err(|_| {

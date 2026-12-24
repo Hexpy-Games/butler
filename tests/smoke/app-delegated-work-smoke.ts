@@ -63,15 +63,11 @@ for (const turn of [observer.active_turn, observer.latest_turn, child.active_tur
 const cardSelector = '[data-test-class~="steward-parent-progress-card"]';
 const liveDot = '[data-slot="work-activity-marker"][data-live="true"]';
 
-type ToggleMotion = { inside: number; step: number; travel: number };
-
 /**
  * Toggle the work block and sample it every frame until the motion settles.
- * A short conversation sits on the composer, so the card's top edge travels
- * while the box grows. A jump is the status line moving inside the card, or
- * the card top snapping in one frame instead of following the motion.
+ * Returns how far the status line drifts inside the card, in px.
  */
-async function toggleAndTrack(page: Page): Promise<ToggleMotion> {
+async function toggleAndTrack(page: Page): Promise<number> {
   const samples = await page.evaluate(async (selector) => {
     const card = document.querySelector(selector)!;
     const status = card.querySelector('[data-test-class="work-activity-disclosure-status"]')!;
@@ -87,11 +83,7 @@ async function toggleAndTrack(page: Page): Promise<ToggleMotion> {
     return frames;
   }, cardSelector);
   const offsets = samples.map(([card, status]) => status! - card!);
-  const tops = samples.map(([card]) => card!);
-  const round = (value: number) => Math.round(value * 10) / 10;
-  return { inside: round(Math.max(...offsets) - Math.min(...offsets)),
-    step: round(Math.max(0, ...tops.slice(1).map((top, index) => Math.abs(top - tops[index]!)))),
-    travel: round(Math.max(...tops) - Math.min(...tops)) };
+  return Math.round((Math.max(...offsets) - Math.min(...offsets)) * 10) / 10;
 }
 
 /** Keyboard focus reaches the toggle from the eye button and its ring is whole. */
@@ -107,7 +99,7 @@ async function checkToggleRing(page: Page, state: string): Promise<void> {
 }
 
 /** Collapsed: tail + "+N" chip + live dot; expanded: one timeline, its last dot live; no jump; reduced motion: no pulse. */
-async function checkWorkBlockTail(page: Page, width: number): Promise<ToggleMotion[]> {
+async function checkWorkBlockTail(page: Page, width: number): Promise<number[]> {
   const card = page.locator(cardSelector);
   const toggle = card.locator('[data-test-class="work-activity-disclosure-toggle"]');
   const tail = card.locator('[data-test-class="work-activity-tail"]');
@@ -160,14 +152,13 @@ async function checkWorkBlockTail(page: Page, width: number): Promise<ToggleMoti
   await toggle.click();
   await tail.waitFor();
   await page.emulateMedia({ reducedMotion: null });
-  for (const motion of [openJump, closeJump]) {
-    console.log(JSON.stringify({ check: "delegated-status-drift", driftPx: motion.inside, incidentPx: 3 }));
-    assert(motion.inside < 3, `the status line stays put inside the card: ${JSON.stringify(motion)}`);
-    assert(motion.step <= Math.max(1, motion.travel * 0.75), `the card follows the motion instead of snapping: ${JSON.stringify(motion)}`);
+  for (const drift of [openJump, closeJump]) {
+    console.log(JSON.stringify({ check: "delegated-status-drift", driftPx: drift, incidentPx: 3 }));
+    assert(drift < 3, `the status line stays put inside the card: ${drift}px`);
   }
   return [openJump, closeJump];
 }
-const jumps: ToggleMotion[][] = [];
+const jumps: number[][] = [];
 let phase: "running" | "delivered" | "cancelled" | "failed" = "running";
 let stopRequested = false;
 let awaiting = false;

@@ -91,6 +91,16 @@ pub fn node_platform() -> &'static str {
     }
 }
 
+/// This host's architecture as Node's `process.arch` names it: `arm64`, `x64`
+/// (other architectures keep Rust's name).
+pub fn node_architecture() -> &'static str {
+    match std::env::consts::ARCH {
+        "aarch64" => "arm64",
+        "x86_64" => "x64",
+        other => other,
+    }
+}
+
 /// The current host and command shell for the Agent's system prompt.
 pub fn runtime_prompt_environment() -> String {
     let (os, shell) = match std::env::consts::OS {
@@ -106,12 +116,7 @@ pub fn runtime_prompt_environment() -> String {
 /// `darwin-arm64`, `linux-x64`, `windows-x64`, ... (other architectures keep
 /// Rust's name).
 pub fn release_platform() -> String {
-    let arch = match std::env::consts::ARCH {
-        "aarch64" => "arm64",
-        "x86_64" => "x64",
-        other => other,
-    };
-    format!("{}-{arch}", sys::RELEASE_OS)
+    format!("{}-{}", sys::RELEASE_OS, node_architecture())
 }
 
 /// The release artifact for a registered computer's OS and architecture.

@@ -151,6 +151,7 @@ class UserBrowser {
       tab.view.setBorderRadius(Math.max(0, Math.round(tab.bounds.radius ?? 0)));
       emulation(tab); this.pointer.sync(tab); this.signinSuggest.sync(tab);
     }, () => { if (this.tabs.get(tab.id) === tab) this.sync(tab); });
+    if (tab.takesFocus && tab.attached === win) { tab.takesFocus = false; tab.view.webContents.focus(); }
   }
   async capture(tab) {
     if (tab.dialog) return tab.still;
@@ -190,7 +191,7 @@ class UserBrowser {
     return { preload: fileURLToPath(new URL("./page-controls.cjs", import.meta.url)),
       nodeIntegrationInSubFrames: true, additionalArguments: [...(tab.agent ? ["--butler-agent-page"] : []), ...(tab.profile === "signed_in" || tab.agent ? ["--butler-signin-capture"] : []), ...passkeyPageArgs()],
       disableDialogs: !tab.agent, partition: tab.partition, webgl: true,
-      contextIsolation: true, nodeIntegration: false, sandbox: true, navigateOnDragDrop: false };
+      contextIsolation: true, nodeIntegration: false, sandbox: true, navigateOnDragDrop: false, focusOnNavigation: false };
   }
   materialize(tab) {
     if (tab.wired || !this.enabled()) return;
@@ -246,7 +247,7 @@ class UserBrowser {
     // Who opens a tab holds it: a tab the user opens stays theirs (a sticky hold) until they hand it over; one Butler opens is Butler's.
     const tab = { id: shortId("t", id => this.tabs.has(id)), owner, profile, popup: Boolean(popupSource), opener: popupSource?.id, popupParentUrl: popupSource?.url, stills: this.stillPreferences.get(owner) !== false, partition: input.partition ?? (profile === "signed_in" ? "persist:butler-web" : this.conversationPartitions.get(partitionOwner)),
       preview: input.preview_id ?? (url && new URL(url).pathname.startsWith("/__p/") ? new URL(url).pathname.slice(5) : undefined),
-      agent: input.agent === true, muted: input.agent === true, placeholder: input.placeholder === true && !url && !popupSource, policy: input.policy ?? {}, epoch: 1, holder: input.agent === true ? "agent" : "user", sticky: input.agent !== true, waiting: false, busy: false, observation: null, url, title: "", favicon: "", status: "idle", canBack: false, canForward: false,
+      agent: input.agent === true, muted: input.agent === true, placeholder: input.placeholder === true && !url && !popupSource, takesFocus: activateTab && Boolean(url) && input.agent !== true, policy: input.policy ?? {}, epoch: 1, holder: input.agent === true ? "agent" : "user", sticky: input.agent !== true, waiting: false, busy: false, observation: null, url, title: "", favicon: "", status: "idle", canBack: false, canForward: false,
       still: "", view: null, attached: null, slot: null, bounds: null, covered: false, capture: null };
     tab.onStillChanged = () => this.publish();
     this.tabs.set(tab.id, tab);
@@ -312,14 +313,16 @@ class UserBrowser {
     this.publish();
   }
   shortcut(input, nativePage = false) {
+    // Whoever types after navigating keeps the keyboard where they type.
+    const active = this.tabs.get(this.activeId);
+    if (active && input.type === "keyDown") active.takesFocus = false;
     if (isHistoryShortcut(input)) { this.getWindow()?.webContents.focus(); this.getWindow()?.webContents.send("butler-browser:history"); return true; }
     if (!this.areaVisible || input.type !== "keyDown") return false;
     if (this.selection.shortcut(input)) return true;
     if (!nativePage && !this.keyboardFocused) return false;
-    const picking = this.tabs.get(this.activeId);
-    if (input.key === "Escape" && picking?.picking) { this.selection.mode(this.activeId, false); return true; }
-    if (picking?.picking && ["ArrowUp", "ArrowDown"].includes(input.key) && !input.meta && !input.control && !input.alt) {
-      this.selection.step(picking, input.key === "ArrowUp" ? 1 : -1); return true;
+    if (input.key === "Escape" && active?.picking) { this.selection.mode(this.activeId, false); return true; }
+    if (active?.picking && ["ArrowUp", "ArrowDown"].includes(input.key) && !input.meta && !input.control && !input.alt) {
+      this.selection.step(active, input.key === "ArrowUp" ? 1 : -1); return true;
     }
     const command = input.meta || input.control;
     const key = input.key.toLowerCase();
@@ -353,6 +356,9 @@ class UserBrowser {
     if (tab.holder === "agent" && (tab.busy || tabInUse(this, tab))) throw new Error("agent_control");
     this.materialize(tab);
     if (op === "navigate") { value = addressUrl(value); if (!value) return; tab.placeholder = false; }
+    // The user's navigation gives the page on screen the keyboard once it shows (sync), not when it arrives: by then the user may be typing elsewhere.
+    const goes = ["navigate", "reload"].includes(op) || op === "back" && tab.canBack || op === "forward" && tab.canForward;
+    if (!approved && goes && this.areaVisible && id === this.activeId) tab.takesFocus = true;
     if (!approved && !tab.agent && !tab.driven && ["navigate", "reload", "back", "forward"].includes(op)) { prepareUserNavigation(this, tab, op, value); return; }
     const contents = tab.view.webContents;
     if (["navigate", "reload", "back", "forward"].includes(op)) tab.navigationIntent = { op, value };

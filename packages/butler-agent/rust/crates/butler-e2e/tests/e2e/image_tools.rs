@@ -91,6 +91,35 @@ impl Fixture {
             chat,
         })
     }
+    async fn select(&self, provider: &str, model: &str) -> Result<(), HarnessError> {
+        let key = self
+            .s
+            .gw
+            .post(
+                "/credentials",
+                json!({"provider_id":provider,"api_key":"provider-image-stub"}),
+            )
+            .await?;
+        assert_eq!(key.status, 201, "{}", key.text);
+        let selection = json!({"model_ref":model,"credential_id":key.data()["credential"]["id"]});
+        let registered = self
+            .s
+            .gw
+            .post("/settings/image-model/registered", selection.clone())
+            .await?;
+        assert_eq!(registered.status, 200, "{}", registered.text);
+        let selected = self
+            .s
+            .gw
+            .send(
+                reqwest::Method::PUT,
+                "/settings/image-model",
+                Some(selection.to_string()),
+            )
+            .await?;
+        assert_eq!(selected.status, 200, "{}", selected.text);
+        Ok(())
+    }
     fn script(&self, prompt: &str, calls: Vec<Value>) {
         self.script
             .rounds

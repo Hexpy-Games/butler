@@ -103,7 +103,8 @@ pub(super) async fn size(r: &ImageGenRequest) -> Result<Option<String>, ImageGen
                 .await
                 .map_err(|_| ImageGenError::new("image_invalid", "Invalid input image."))?
         }
-        _ => None,
+        // The provider's documented default.
+        (None, None) => Some("1:1".into()),
     };
     Ok(size)
 }

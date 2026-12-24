@@ -8,6 +8,8 @@
     reason = "each scenario file uses some of the helpers; test assertions"
 )]
 
+use std::fs;
+use std::path::Path;
 use std::process::Stdio;
 
 use butler_e2e::e2e::HarnessError;
@@ -69,4 +71,18 @@ pub(crate) fn ok(output: &CliOutput) -> Result<Value, HarnessError> {
         output.stderr
     );
     output.json()
+}
+
+/// The Agent home holds no version and no pointer, and no staging leftovers.
+pub(crate) fn assert_nothing_installed(home: &Path, case: &str) {
+    let names: Vec<String> = fs::read_dir(home)
+        .map(|entries| {
+            entries
+                .flatten()
+                .map(|entry| entry.file_name().to_string_lossy().into_owned())
+                .filter(|name| name != ".install.lock")
+                .collect()
+        })
+        .unwrap_or_default();
+    assert!(names.is_empty(), "{case}: the Agent home holds {names:?}");
 }

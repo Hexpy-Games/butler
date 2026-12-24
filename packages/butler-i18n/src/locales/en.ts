@@ -1301,10 +1301,10 @@ rowMenu: (title) => `${title} menu`, organized: (title) => `Organized into ${tit
       custom: "Custom", name: "Name", endpointUrl: "Endpoint URL", modelId: "Model ID", optionalApiKey: "API key (optional)",
       model: "Model", off: "Off", defaultQuality: "Default quality",
       quality: { low: "Low", medium: "Medium", high: "High", xhigh: "Very high", max: "Max" },
-      size: "Size", qualityLabel: "Quality", prompt: "Prompt", default: "Default", edit: "Edit", download: "Download",
+      size: "Size", qualityLabel: "Quality", backgroundLabel: "Background", background: { transparent: "Transparent", opaque: "Opaque" }, prompt: "Prompt", default: "Default", auto: "Auto", edit: "Edit", download: "Download",
       editor: "Image editor", brush: "Brush", eraser: "Eraser", brushSize: "Brush size", undo: "Undo",
       original: "Original", compare: "Hold to compare", versions: "Versions", version: (n) => `Version ${n}`,
-      instruction: "What should change?", send: "Send", readOnly: "Read-only", noModel: "No image model", failed: "Couldn't edit",
+      instruction: "What should change?", send: "Send", readOnly: "Read-only", noModel: "No image model", failed: "Couldn't edit", unavailable: "Image request details unavailable.",
     },
     imageViewer: {
       zoomIn: "Zoom in", zoomOut: "Zoom out",

@@ -140,14 +140,25 @@ pub fn write_data(path: &Path, target: &Target<'_>, _owned: Option<Ownership>) -
     Ok(())
 }
 
-/// Removes the executable and marker if the data-folder binding is ours.
+/// Removes the executable and marker if the data-folder binding is ours. The
+/// running program keeps one link as `butler.exe.old`, because Windows cannot
+/// delete the last link of a running image; a later `butler install` that
+/// writes the command deletes it.
 pub fn remove_data(path: &Path) -> io::Result<Removal> {
     match data_ownership(path)? {
         None => Ok(Removal::Absent),
         Some(Ownership::Ours) if path.is_file() => {
-            fs::remove_file(path)?;
-            fs::remove_file(path.with_extension("exe.target"))?;
-            let _ = fs::remove_file(path.with_extension("exe.old"));
+            let running = std::env::current_exe()
+                .and_then(|program| same_file::is_same_file(path, program))
+                .unwrap_or(false);
+            if running {
+                fs::rename(path, path.with_extension("exe.old"))?;
+                fs::remove_file(path.with_extension("exe.target"))?;
+            } else {
+                fs::remove_file(path)?;
+                fs::remove_file(path.with_extension("exe.target"))?;
+                let _ = fs::remove_file(path.with_extension("exe.old"));
+            }
             super::remove_if_ours(&path.with_file_name(FILE_NAME))?;
             Ok(Removal::Removed)
         }
