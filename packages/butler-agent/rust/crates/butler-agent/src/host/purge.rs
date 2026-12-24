@@ -38,9 +38,23 @@ impl AppConversationPurge for ConversationPurge {
         Box::pin(async move { this.read_keys(session).await })
     }
 
-    fn purge(&self, keys: AppPurgeKeys) -> ApplicationFuture<()> {
+    fn purge(&self, keys: AppPurgeKeys) -> ApplicationFuture<bool> {
         let this = self.clone();
         Box::pin(async move { this.remove(keys).await })
+    }
+
+    fn empty_logs(&self) -> ApplicationFuture<()> {
+        let this = self.clone();
+        Box::pin(async move {
+            this.conversations
+                .empty_wal()
+                .await
+                .map_err(GatewayApplicationError::internal_from)?;
+            this.turns
+                .empty_wal()
+                .await
+                .map_err(GatewayApplicationError::internal_from)
+        })
     }
 }
 
@@ -69,7 +83,7 @@ impl ConversationPurge {
     }
 
     /// Stops at the first failure; a later attempt repeats every step.
-    async fn remove(&self, keys: AppPurgeKeys) -> Result<(), GatewayApplicationError> {
+    async fn remove(&self, keys: AppPurgeKeys) -> Result<bool, GatewayApplicationError> {
         self.conversations
             .purge_conversations(
                 keys.conversations.iter().cloned().collect(),
@@ -98,7 +112,13 @@ impl ConversationPurge {
             .map_err(GatewayApplicationError::internal_from)?
             .map_err(GatewayApplicationError::internal_from)?;
         let (sessions, conversations, messages) = learned;
-        self.forget_learned(sessions, conversations, messages).await
+        self.forget_learned(sessions, conversations, messages)
+            .await?;
+        // Last: what is stored from here on is built from the purged memory.
+        self.turns
+            .purge_working_copies()
+            .await
+            .map_err(GatewayApplicationError::internal_from)
     }
 
     /// Rules, memory, profile, feedback and continuity, in that order.

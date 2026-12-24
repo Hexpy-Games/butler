@@ -6,7 +6,7 @@ use crate::gateway::GatewayApplicationError;
 use crate::gateway::application::storage::AppStorageCode;
 use crate::gateway::application::{AppApplication, app_error, events, storage::AppStorageError};
 use butler_core::public_text::trim_js_whitespace;
-use butler_platform::sqlite::{fts_secure_delete, secure_delete};
+use butler_platform::sqlite::secure_delete;
 
 #[derive(Clone, Debug, Default, Deserialize)]
 #[serde(rename_all = "snake_case", deny_unknown_fields)]
@@ -223,10 +223,7 @@ pub(in crate::gateway::application) fn erasing<T>(
     db: &mut Connection,
     work: impl FnOnce(&mut Connection) -> Result<T, AppStorageError>,
 ) -> Result<T, AppStorageError> {
-    secure_delete(db, AppStorageError::sqlite, |db| {
-        fts_secure_delete(db, "messages_fts").map_err(AppStorageError::sqlite)?;
-        work(db)
-    })
+    secure_delete(db, AppStorageError::sqlite, work)
 }
 
 fn delete_chat(

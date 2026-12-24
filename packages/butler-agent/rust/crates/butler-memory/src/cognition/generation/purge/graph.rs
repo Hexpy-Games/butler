@@ -6,7 +6,7 @@ use std::{collections::HashSet, path::Path};
 use tokio_util::sync::CancellationToken;
 
 use super::super::reset::survivors;
-use super::failed;
+use super::{failed, inputs};
 use crate::cognition::{CognitionResult, graph::GraphRepository};
 
 /// Episodes built from conversation text of these conversations and nothing
@@ -53,12 +53,9 @@ pub(super) fn prune(
             |row| row.get(0),
         )
         .map_err(failed)?;
-    if found {
+    if found || inputs::quoting(&db, conversations)? {
         // An older generation may lack tables and columns the removal names.
         upgrade(path)?;
-        if has_table(&db, "memory_episode_fts_v1")? {
-            sqlite::fts_secure_delete(&db, "memory_episode_fts_v1").map_err(failed)?;
-        }
         sqlite::secure_delete(&mut db, failed, |db| remove(db, conversations))?;
     }
     read_pending(&db)
@@ -93,7 +90,9 @@ fn remove(db: &mut Connection, conversations: &str) -> CognitionResult<()> {
          INSERT OR IGNORE INTO purge_keys {VECTOR_KEYS};"
     ))
     .map_err(failed)?;
+    inputs::remember_nodes(&tx)?;
     tx.execute_batch(survivors::PRUNE).map_err(failed)?;
+    inputs::scrub(&tx, conversations)?;
     tx.execute_batch(&format!(
         "INSERT OR IGNORE INTO memory_purge_pending SELECT 'vector',id FROM purge_keys \
          WHERE id NOT IN ({VECTOR_KEYS})"
@@ -121,7 +120,7 @@ fn has_table(db: &Connection, name: &str) -> CognitionResult<bool> {
     .map_err(failed)
 }
 
-fn strings<C: FromIterator<String>>(db: &Connection, sql: &str) -> CognitionResult<C> {
+pub(super) fn strings<C: FromIterator<String>>(db: &Connection, sql: &str) -> CognitionResult<C> {
     db.prepare(sql)
         .map_err(failed)?
         .query_map([], |row| row.get::<_, String>(0))
@@ -175,7 +174,19 @@ pub(super) fn done(path: &Path, kind: &str, ids: &[String]) -> CognitionResult<(
         .map_err(failed)
 }
 
-pub(super) fn truncate(path: &Path) -> CognitionResult<()> {
+/// One step of removing deleted terms from the episode index.
+pub(super) fn erase_step(path: &Path, start: bool) -> CognitionResult<bool> {
+    const TABLE: &str = "memory_episode_fts_v1";
+    let mut db = sqlite::open(path).map_err(failed)?;
+    if !has_table(&db, TABLE)? {
+        return Ok(true);
+    }
+    sqlite::secure_delete(&mut db, failed, |db| {
+        sqlite::fts_erase_step(db, TABLE, start).map_err(failed)
+    })
+}
+
+pub(super) fn truncate(path: &Path) -> CognitionResult<bool> {
     let db = sqlite::open(path).map_err(failed)?;
     sqlite::truncate_wal(&db).map_err(failed)
 }

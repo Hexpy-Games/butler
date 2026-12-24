@@ -75,10 +75,11 @@ fn persist(db: &Connection, input: &ContextDocumentInput) -> StorageResult<Strin
         &content_sha256,
     );
     db.execute(
-        "INSERT OR IGNORE INTO btcc_context_documents \
+        "INSERT INTO btcc_context_documents \
          (context_ref, content_sha256, scope_kind, scope_id, projection_class, \
           source_id, source_revision, content, created_at) \
-         VALUES (?1,?2,?3,?4,?5,?6,?7,?8,strftime('%Y-%m-%dT%H:%M:%fZ','now'))",
+         VALUES (?1,?2,?3,?4,?5,?6,?7,?8,strftime('%Y-%m-%dT%H:%M:%fZ','now')) \
+         ON CONFLICT DO UPDATE SET created_at=excluded.created_at",
         params![
             reference,
             content_sha256,

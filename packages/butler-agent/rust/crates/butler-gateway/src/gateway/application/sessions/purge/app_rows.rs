@@ -1,6 +1,6 @@
 //! What the App database and its files still hold after the chat's rows went.
 //! Every transaction removes at most 256 rows.
-use butler_platform::sqlite::{fts_secure_delete, secure_delete, truncate_wal};
+use butler_platform::sqlite::{fts_erase_step, retry_truncate_wal, secure_delete, truncate_wal};
 use rusqlite::{Connection, params, params_from_iter};
 
 use crate::gateway::{
@@ -61,11 +61,47 @@ pub(super) async fn purge(
         delete_all(app, sql, vec![chat.to_owned()]).await?;
     }
     visits(app, chat).await?;
+    erase_terms(app).await?;
     transcript_spool(app, chat, session).await?;
-    app.storage
-        .exclusive(|db| truncate_wal(db).map_err(AppStorageError::sqlite))
-        .await
-        .map_err(app_error)
+    empty_wal(app).await
+}
+
+pub(super) async fn empty_wal(app: &AppApplication) -> Result<(), GatewayApplicationError> {
+    let emptied = retry_truncate_wal(|| {
+        app.storage
+            .exclusive(|db| truncate_wal(db).map_err(AppStorageError::sqlite))
+    })
+    .await
+    .map_err(app_error)?;
+    if !emptied {
+        tracing::debug!("The App database WAL is left for a later checkpoint");
+    }
+    Ok(())
+}
+
+/// What the deleted rows left in the search indexes, one step at a time.
+async fn erase_terms(app: &AppApplication) -> Result<(), GatewayApplicationError> {
+    for table in [
+        "messages_fts",
+        "browser_history_fts",
+        "browser_history_visit_fts",
+    ] {
+        let mut start = true;
+        // Outside the lane's batch transaction: the step is a transaction itself.
+        while !app
+            .storage
+            .exclusive(move |db| {
+                secure_delete(db, AppStorageError::sqlite, |db| {
+                    fts_erase_step(db, table, start).map_err(AppStorageError::sqlite)
+                })
+            })
+            .await
+            .map_err(app_error)?
+        {
+            start = false;
+        }
+    }
+    Ok(())
 }
 
 /// Runs one bounded statement under `secure_delete`.
@@ -152,9 +188,6 @@ async fn visits(app: &AppApplication, chat: &str) -> Result<(), GatewayApplicati
     loop {
         let chat = chat.to_owned();
         let removed = erasing(app, move |db| {
-            for table in ["browser_history_visit_fts", "browser_history_fts"] {
-                fts_secure_delete(db, table).map_err(AppStorageError::sqlite)?;
-            }
             history::delete_conversation_visits(db, &chat)
         })
         .await?;

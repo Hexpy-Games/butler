@@ -1,6 +1,6 @@
 //! Removes permanently deleted conversations, and only those whose every
 //! binding belongs to the deleted sessions.
-use butler_platform::sqlite::{secure_delete, truncate_wal};
+use butler_platform::sqlite::{retry_truncate_wal, secure_delete, truncate_wal};
 use rusqlite::{Connection, OptionalExtension, Transaction, params_from_iter};
 
 use super::{
@@ -115,8 +115,19 @@ impl AgentConversationStore {
             Ok(removed)
         })
         .await?;
-        self.execute(|db| truncate_wal(db).map_err(ConversationError::sqlite))
-            .await
+        self.empty_wal().await
+    }
+
+    /// Empties the write-ahead log, unless other connections keep reading it.
+    pub async fn empty_wal(&self) -> Result<(), ConversationError> {
+        let emptied = retry_truncate_wal(|| {
+            self.execute(|db| truncate_wal(db).map_err(ConversationError::sqlite))
+        })
+        .await?;
+        if !emptied {
+            tracing::debug!("The conversation store WAL is left for a later checkpoint");
+        }
+        Ok(())
     }
 
     /// One short transaction under `secure_delete`, after the binding check.

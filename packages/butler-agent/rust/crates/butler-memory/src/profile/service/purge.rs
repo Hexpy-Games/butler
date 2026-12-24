@@ -19,24 +19,46 @@ impl ProfileService {
     /// `messages`, and the coverage rows of those messages.
     pub async fn purge_messages(&self, messages: BTreeSet<String>) -> ProfileResult<()> {
         let root = self.data_root.clone();
+        let written = root.clone();
         let sources = self.canonical_sources.clone();
         let host = Arc::clone(&self.host);
-        self.run(move || {
-            if !storage::database_path(&root).exists() || messages.is_empty() {
-                return Ok(());
-            }
-            if remove(&root, &messages)? {
-                let mode = storage::read_consent(&root).mode;
-                if mode != ProfilingMode::Off {
-                    let now = host.now_iso();
-                    let now_ms = host.now_epoch_millis();
-                    candidates::refresh_projection(&root, sources.as_ref(), mode, &now, now_ms)?;
+        let found = self
+            .run(move || {
+                if !storage::database_path(&root).exists() || messages.is_empty() {
+                    return Ok(false);
                 }
-            }
-            let db = storage::open(&root, storage::Access::Write)?;
-            sqlite::truncate_wal(&db).map_err(storage::db_error)
+                if remove(&root, &messages)? {
+                    let mode = storage::read_consent(&root).mode;
+                    if mode != ProfilingMode::Off {
+                        let now = host.now_iso();
+                        let now_ms = host.now_epoch_millis();
+                        candidates::refresh_projection(
+                            &root,
+                            sources.as_ref(),
+                            mode,
+                            &now,
+                            now_ms,
+                        )?;
+                    }
+                }
+                Ok(true)
+            })
+            .await?;
+        if !found {
+            return Ok(());
+        }
+        let emptied = sqlite::retry_truncate_wal(|| {
+            let root = written.clone();
+            self.run(move || {
+                let db = storage::open(&root, storage::Access::Write)?;
+                sqlite::truncate_wal(&db).map_err(storage::db_error)
+            })
         })
-        .await
+        .await?;
+        if !emptied {
+            tracing::debug!("The profile WAL is left for a later checkpoint");
+        }
+        Ok(())
     }
 }
 

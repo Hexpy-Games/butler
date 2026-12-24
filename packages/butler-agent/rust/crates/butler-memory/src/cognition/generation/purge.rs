@@ -1,6 +1,7 @@
 //! Removes what deleted conversations alone put into any memory generation: the
 //! graph rows, their vectors, hot cache entries and pages folded from them.
 mod graph;
+mod inputs;
 mod vectors;
 
 use std::{
@@ -21,7 +22,8 @@ use crate::cognition::{
     CognitionCode, CognitionError, CognitionPathEnvironment, CognitionResult, StandingPage,
     ensure_data_authority, graph::GraphRepository,
 };
-use crate::coordination::CognitionWriteCoordinator;
+use crate::coordination::{CognitionWriteCoordinator, CognitionWriteLease};
+use butler_platform::sqlite;
 
 #[derive(Clone)]
 struct Generation {
@@ -42,9 +44,9 @@ pub async fn purge_conversations(
         return Ok(());
     }
     let lock = paths.consolidation_lock(data_root);
-    let lease =
+    let mut lease =
         super::stage::acquire(&coordinator, &lock, "conversation_purge", &cancellation).await?;
-    let result = purge_leased(data_root, paths, &conversations, &cancellation).await;
+    let result = purge_leased(data_root, paths, &conversations, &mut lease, &cancellation).await;
     let succeeded = result.is_ok();
     let released = blocking(move || lease.release(succeeded).map_err(failed)).await;
     coordinator.invalidate_inventory();
@@ -55,8 +57,10 @@ async fn purge_leased(
     data_root: &Path,
     paths: &CognitionPathEnvironment,
     conversations: &BTreeSet<String>,
+    lease: &mut CognitionWriteLease,
     cancellation: &CancellationToken,
 ) -> CognitionResult<()> {
+    let lock = paths.consolidation_lock(data_root);
     let conversations = serde_json::to_string(conversations).map_err(failed)?;
     // Listed again: the set may have changed while the lease was awaited.
     for generation in discover(data_root, paths).await? {
@@ -69,9 +73,44 @@ async fn purge_leased(
             cancellation.clone(),
         );
         let pending = blocking(move || graph::prune(&path, &ids, &token)).await?;
+        erase_terms(&generation.graph, (&mut *lease, &lock), cancellation).await?;
         vectors::remove(&generation, &pending.vectors, cancellation).await?;
+        let graph = generation.graph.clone();
         let (data_root, generation) = (data_root.to_owned(), generation.clone());
         blocking(move || finish(&data_root, &generation, &pending)).await?;
+        empty_wal(&graph).await?;
+    }
+    Ok(())
+}
+
+/// What removed episodes left in the search index, one step at a time.
+async fn erase_terms(
+    graph: &Path,
+    (lease, lock): (&mut CognitionWriteLease, &Path),
+    cancellation: &CancellationToken,
+) -> CognitionResult<()> {
+    let mut start = true;
+    loop {
+        if cancellation.is_cancelled() {
+            return Err(error(CognitionCode::MemoryOperationAborted));
+        }
+        lease.assert_for_path(lock).map_err(failed)?;
+        let path = graph.to_owned();
+        if blocking(move || graph::erase_step(&path, start)).await? {
+            return Ok(());
+        }
+        start = false;
+    }
+}
+
+async fn empty_wal(graph: &Path) -> CognitionResult<()> {
+    let emptied = sqlite::retry_truncate_wal(|| {
+        let path = graph.to_owned();
+        blocking(move || graph::truncate(&path))
+    })
+    .await?;
+    if !emptied {
+        tracing::debug!("A memory graph WAL is left for a later checkpoint");
     }
     Ok(())
 }
@@ -162,7 +201,7 @@ fn finish(
         discarded?;
         graph::done(&generation.graph, "page", std::slice::from_ref(project))?;
     }
-    graph::truncate(&generation.graph)
+    Ok(())
 }
 
 /// Keeps only the entries of episodes that are still active.

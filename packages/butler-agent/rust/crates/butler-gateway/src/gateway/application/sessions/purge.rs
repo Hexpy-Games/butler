@@ -206,7 +206,8 @@ async fn purge_stores(
     if stored.as_ref() != Some(&keys) {
         store_keys(app, id.to_owned(), receipt.generation, &keys).await?;
     }
-    port.purge(keys.clone())
+    let copies_in_use = port
+        .purge(keys.clone())
         .await
         .map_err(|error| ("stores", error))?;
     let mut turns = keys.turns;
@@ -231,6 +232,18 @@ async fn purge_stores(
         .map_err(|error| ("verify", error))?;
     if !(left.turns.is_empty() && left.messages.is_empty() && left.conversations.is_empty()) {
         return Err(("verify", GatewayApplicationError::internal()));
+    }
+    port.empty_logs()
+        .await
+        .map_err(|error| ("empty_logs", error))?;
+    app_rows::empty_wal(app)
+        .await
+        .map_err(|error| ("empty_logs", error))?;
+    if copies_in_use {
+        return Err((
+            "working_copies",
+            GatewayApplicationError::public(409, "purge_copies_in_use", "Still in use."),
+        ));
     }
     cleanup::clear_record(app, id.to_owned(), "delete".to_owned(), receipt.generation)
         .await

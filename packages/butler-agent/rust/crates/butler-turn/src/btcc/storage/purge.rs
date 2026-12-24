@@ -4,13 +4,14 @@
 //! epic links keeps its plan, progress and results. Work that stays keeps its
 //! turn bindings and record calls, which its stage history is read from. Every transaction removes
 //! at most 256 rows, and every step repeats safely.
+mod copies;
 mod rows;
 mod turns;
 mod works;
 
 use std::collections::BTreeSet;
 
-use butler_platform::sqlite::{secure_delete, truncate_wal};
+use butler_platform::sqlite::{retry_truncate_wal, secure_delete, truncate_wal};
 use rusqlite::{Connection, Transaction, params_from_iter, types::Value};
 
 use super::{BtccStorage, StorageCode, StorageError, StorageResult};
@@ -108,9 +109,20 @@ impl SqlitePurgeRepository {
         for chunk in &chunks {
             turns::delete_turns(self, &sessions, chunk).await?;
         }
-        self.storage
-            .execute(|db| truncate_wal(db).map_err(StorageError::sqlite))
-            .await
+        self.empty_wal().await
+    }
+
+    /// Empties the write-ahead log, unless other connections keep reading it.
+    pub async fn empty_wal(&self) -> Result<(), StorageError> {
+        let emptied = retry_truncate_wal(|| {
+            self.storage
+                .execute(|db| truncate_wal(db).map_err(StorageError::sqlite))
+        })
+        .await?;
+        if !emptied {
+            tracing::debug!("The turn store WAL is left for a later checkpoint");
+        }
+        Ok(())
     }
 
     /// Runs one short transaction under `secure_delete`.

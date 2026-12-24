@@ -8,7 +8,9 @@ mod erase;
 pub use checkpoint::{CheckpointError, CheckpointEvent, CheckpointObserver, CheckpointOwner};
 pub use connection::Connection;
 pub use durability::{FULLFSYNC_REQUIRED, with_fullfsync};
-pub use erase::{fts_secure_delete, secure_delete, truncate_wal};
+pub use erase::{
+    fts_erase_step, fts_secure_delete_enabled, retry_truncate_wal, secure_delete, truncate_wal,
+};
 use std::path::Path;
 
 /// Startup scans can traverse overflow pages without a copy per page. macOS
