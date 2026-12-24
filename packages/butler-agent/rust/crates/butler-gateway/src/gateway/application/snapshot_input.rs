@@ -251,9 +251,38 @@ fn claimed_snapshot(
 fn rebuilt_turn(
     snapshot: ClaimedNativeSnapshot,
     assets: ResolvedNativeAssets,
-    conversation_access: &AccessMode,
-    default_project_folder: String,
+    access: &AccessMode,
+    folder: String,
 ) -> AppTurn {
+    let context = rebuilt_context(&snapshot, assets.session_references, access, folder);
+    AppTurn {
+        chat_id: snapshot.chat_id,
+        message_id: snapshot.message_id,
+        turn_id: snapshot.turn_id,
+        turn_attempt: snapshot.turn_attempt,
+        text: snapshot.text,
+        timestamp: snapshot.timestamp,
+        session_id: snapshot.session_id,
+        account_id: "local".into(),
+        peer_kind: "dm".into(),
+        sender_id: APP_PERSON_ID.into(),
+        sender_display_name: "Butler App".into(),
+        project_id: snapshot.project.map(|project| project.id),
+        execution_controls: snapshot.execution_controls,
+        app_queue_claim_id: snapshot.app_queue_claim_id,
+        app_turn_context: Value::Object(context),
+        attachments: assets.attachments,
+        image_admission: assets.image_admission,
+        raw_source: "app-server".into(),
+    }
+}
+
+fn rebuilt_context(
+    snapshot: &ClaimedNativeSnapshot,
+    session_references: Value,
+    access: &AccessMode,
+    folder: String,
+) -> Map<String, Value> {
     let mut context = Map::new();
     context.insert("version".into(), Value::from(1));
     if let Some(origin) = &snapshot.message_origin {
@@ -262,16 +291,16 @@ fn rebuilt_turn(
     if snapshot.app_posted {
         context.insert("appPosted".into(), true.into());
     }
-    context.insert("defaultProjectFolder".into(), default_project_folder.into());
+    context.insert("defaultProjectFolder".into(), folder.into());
     if let Some(seed) = snapshot.branch_seed.clone() {
         context.insert("branchSeed".into(), seed);
     }
     context.insert("projectSources".into(), snapshot.project_sources.clone());
-    context.insert("outputStore".into(), snapshot.output_store.into());
+    context.insert("outputStore".into(), snapshot.output_store.clone().into());
     if let Some(parts) = snapshot.content_parts.as_ref() {
         context.insert("contentParts".into(), json!(parts));
     }
-    context.insert("sessionReferences".into(), assets.session_references);
+    context.insert("sessionReferences".into(), session_references);
     context.insert(
         "projectReferences".into(),
         snapshot.project_references.clone(),
@@ -279,7 +308,7 @@ fn rebuilt_turn(
     context.insert(
         "session".into(),
         json!({"id":snapshot.chat_id,"kind":if snapshot.session_kind=="project"{"project"}else{"chat"},
-            "accessMode":settings::access_mode_name(conversation_access)}),
+            "accessMode":settings::access_mode_name(access)}),
     );
     context.insert(
         "conversation".into(),
@@ -308,26 +337,7 @@ fn rebuilt_turn(
     if let Some(value) = snapshot.plan_id.as_ref() {
         context.insert("planId".into(), value.clone().into());
     }
-    AppTurn {
-        chat_id: snapshot.chat_id,
-        message_id: snapshot.message_id,
-        turn_id: snapshot.turn_id,
-        turn_attempt: snapshot.turn_attempt,
-        text: snapshot.text,
-        timestamp: snapshot.timestamp,
-        session_id: snapshot.session_id,
-        account_id: "local".into(),
-        peer_kind: "dm".into(),
-        sender_id: APP_PERSON_ID.into(),
-        sender_display_name: "Butler App".into(),
-        project_id: snapshot.project.map(|project| project.id),
-        execution_controls: snapshot.execution_controls,
-        app_queue_claim_id: snapshot.app_queue_claim_id,
-        app_turn_context: Value::Object(context),
-        attachments: assets.attachments,
-        image_admission: assets.image_admission,
-        raw_source: "app-server".into(),
-    }
+    context
 }
 
 pub(super) fn session_hint(chat_id: &str) -> String {
