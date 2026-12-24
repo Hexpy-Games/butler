@@ -2,6 +2,7 @@
 mod learned;
 mod measure;
 mod project;
+mod running;
 mod script;
 pub(crate) mod support;
 mod twin;
