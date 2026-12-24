@@ -7,6 +7,7 @@ mod running;
 mod script;
 pub(crate) mod support;
 mod twin;
+mod waiting;
 
 use crate::idle_resources::writes::quiet_after_settle;
 use crate::memory_stubs::{graph_path, text_complete};
@@ -277,6 +278,14 @@ async fn purge_resumes_after_restart() -> Result<(), HarnessError> {
     assert!(receipt(&s, &a)?.1.is_some(), "the receipt kept no keys");
     say(&s, &other, "Still there?").await?;
     s.agent.terminate().await?;
+    // The turn store's failure keeps no other store's text.
+    let left = holders(&data, &text)?;
+    assert!(
+        !left
+            .iter()
+            .any(|path| path.starts_with("app-server") || path.starts_with("runtime/conversation")),
+        "{left:#?}"
+    );
     open(&s, BTCC)?.execute_batch("DROP TRIGGER refuse_purge")?;
     s.gw = s.agent.start_again().await?;
     purged(&s, &a).await?;
@@ -340,8 +349,9 @@ async fn purge_with_an_owned_key_deletes_nothing() -> Result<(), HarnessError> {
     text_complete(&s.sandbox.data, 2).await?;
     s.agent.terminate().await?;
     let keys: Vec<String> = chat_keys(&s, &a)?.into_iter().skip(1).collect();
-    open(&s, CONVERSATIONS)?.execute_batch(
-        "CREATE TRIGGER refuse_purge BEFORE DELETE ON conversation_messages \
+    // The first attempt stops before it removes anything.
+    open(&s, APP)?.execute_batch(
+        "CREATE TRIGGER refuse_purge BEFORE UPDATE OF keys_json ON app_session_delete_cleanups \
          BEGIN SELECT RAISE(ABORT,'injected'); END;",
     )?;
     s.gw = s.agent.start_again().await?;
@@ -354,7 +364,7 @@ async fn purge_with_an_owned_key_deletes_nothing() -> Result<(), HarnessError> {
         [&hint, &living],
     )?;
     seed_approval(&s, &hint, "living")?;
-    open(&s, CONVERSATIONS)?.execute_batch("DROP TRIGGER refuse_purge")?;
+    open(&s, APP)?.execute_batch("DROP TRIGGER refuse_purge")?;
     refused(&mut s, &keys, &a).await?;
     let closed: Option<String> = open(&s, BTCC)?.query_row(
         "SELECT close_reason FROM btcc_authority_requests WHERE request_id='living'",
@@ -437,6 +447,8 @@ async fn purge_of_a_general_archive_keeps_general() -> Result<(), HarnessError> 
     let (old, new) = (needle(), needle());
     run(&s, "general", &old, json!([]), &format!("Reply {old}")).await?;
     text_complete(&s.sandbox.data, 1).await?;
+    let (old_posted, new_posted) = (needle(), needle());
+    seed_posted(&s, &old_posted)?;
     let cleared =
         s.gw.post("/sessions/general/clear", json!({"title":"Saved"}))
             .await?;
@@ -448,6 +460,7 @@ async fn purge_of_a_general_archive_keeps_general() -> Result<(), HarnessError> 
     run(&s, "general", &new, json!([]), &format!("Reply {new}")).await?;
     text_complete(&s.sandbox.data, 2).await?;
     visit(&s, "general", &format!("Visit {new}")).await?;
+    seed_posted(&s, &new_posted)?;
     let turns = s.gw.turns("general").await?;
     s.agent.terminate().await?;
     let data = s.sandbox.data.clone();
@@ -459,6 +472,8 @@ async fn purge_of_a_general_archive_keeps_general() -> Result<(), HarnessError> 
     assert!(visited(&s).await?.contains(&new));
     s.agent.terminate().await?;
     assert_eq!(holders(&data, &old)?, [] as [PathBuf; 0]);
+    assert_eq!(holders(&data, &old_posted)?, [] as [PathBuf; 0]);
+    assert_eq!(posted_rows(&s, &new_posted)?, [1, 1, 1]);
     let kept = holders(&data, &new)?;
     for place in [APP, BTCC, CONVERSATIONS, "cognition/memory/generations/"] {
         assert!(

@@ -233,3 +233,36 @@ pub(super) fn lasting_rows(
     }
     Ok(rows)
 }
+
+/// A message Butler posted in General outside any turn, as its outbox keeps it.
+pub(super) fn seed_posted(s: &Scenario, text: &str) -> Result<(), HarnessError> {
+    let db = open(s, APP)?;
+    let at = "2026-01-01T00:00:00.000Z";
+    db.execute(
+        "INSERT INTO messages(id,chat_id,role,text,status,created_at,updated_at,retryable) \
+         VALUES(?1,'general','assistant',?1,'delivered',?2,?2,0)",
+        [text, at],
+    )?;
+    db.execute(
+        "INSERT INTO app_initiated_messages(id,chat_id,kind,source_key,text,payload_json,state,\
+         message_id,created_at) VALUES(?1,'general','pattern_proposal',?1,?1,'{}','posted',?1,?2)",
+        [text, at],
+    )?;
+    let payload = json!({"message":{"id":text,"chat_id":"general","text":text}}).to_string();
+    db.execute(
+        "INSERT INTO events(type,payload_json,created_at) VALUES('message.created',?1,?2)",
+        [payload.as_str(), at],
+    )?;
+    Ok(())
+}
+
+/// Rows of the posted message `text`: messages, the outbox and events.
+pub(super) fn posted_rows(s: &Scenario, text: &str) -> Result<[i64; 3], HarnessError> {
+    let db = open(s, APP)?;
+    let count = |sql: &str| scalar(&db, sql, text);
+    Ok([
+        count("SELECT count(*) FROM messages WHERE id=?1")?,
+        count("SELECT count(*) FROM app_initiated_messages WHERE message_id=?1")?,
+        count("SELECT count(*) FROM events WHERE json_extract(payload_json,'$.message.id')=?1")?,
+    ])
+}

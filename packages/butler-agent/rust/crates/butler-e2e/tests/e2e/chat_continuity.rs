@@ -297,6 +297,7 @@ async fn bulk_delete(s: &Scenario) -> Result<(), HarnessError> {
     assert_eq!(project.status, 201, "{}", project.text);
     let project = project.data()["project"]["id"].as_str().unwrap();
     let mut paths = Vec::new();
+    let mut chats = Vec::new();
     for index in 0..2 {
         let created =
             s.gw.post(
@@ -307,6 +308,7 @@ async fn bulk_delete(s: &Scenario) -> Result<(), HarnessError> {
         assert_eq!(created.status, 201, "{}", created.text);
         let session = &created.data()["session"];
         let chat = session["id"].as_str().unwrap();
+        chats.push(chat.to_owned());
         s.turn(chat, "Keep a transcript for deletion.").await?;
         let db = Connection::open(s.sandbox.data.join("runtime/conversation-store.sqlite"))?;
         let id:String=db.query_row("SELECT conversation_session_id FROM conversation_bindings WHERE gateway='app' AND external_session_id=?1",[session["session_hint"].as_str().unwrap()],|r|r.get(0))?;
@@ -334,6 +336,10 @@ async fn bulk_delete(s: &Scenario) -> Result<(), HarnessError> {
         s.gw.delete(&format!("/projects/{project}?permanent=true"))
             .await?;
     assert_eq!(deleted.status, 200, "{}", deleted.text);
+    // The reply does not wait for the purge of the chats.
+    for chat in &chats {
+        crate::purged::purged(s, chat).await?;
+    }
     assert!(paths.iter().all(|p| !p.exists()));
     Ok(())
 }

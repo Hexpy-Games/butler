@@ -37,6 +37,19 @@ async fn purge_waits_for_a_running_extraction_window() -> Result<(), HarnessErro
         [&of_b],
         |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
     )?;
+    let output: String = db.query_row(
+        "SELECT output_json FROM memory_projection_windows WHERE window_ref=?1",
+        [&window],
+        |row| row.get(0),
+    )?;
+    let mut output: Value = serde_json::from_str(&output)?;
+    let quotes = output["claims"][0]["evidence"].as_array_mut().unwrap();
+    let own_quotes = quotes.len();
+    quotes.push(json!({"unit_ref":source,"quote":gone,"occurrence":0}));
+    db.execute(
+        "UPDATE memory_projection_windows SET output_json=?1 WHERE window_ref=?2",
+        [output.to_string(), window.clone()],
+    )?;
     let mut input: Value = serde_json::from_str(&text)?;
     input["candidates"].as_array_mut().unwrap().push(json!({
         "ref":node,"type":"claim","label":gone,"aliases":[],"scope":"user","project_id":null,
@@ -75,5 +88,16 @@ async fn purge_waits_for_a_running_extraction_window() -> Result<(), HarnessErro
     // The same canonical form: a two-item array of strings.
     let hashed = json!(["extract-input", edited]).to_string();
     assert_eq!(sha, format!("{:x}", Sha256::digest(hashed)));
+    let produced: String = db.query_row(
+        "SELECT output_json FROM memory_projection_windows WHERE window_ref=?1",
+        [&window],
+        |row| row.get(0),
+    )?;
+    let after: Value = serde_json::from_str(&produced)?;
+    assert!(!produced.contains(&gone), "{produced}");
+    assert_eq!(
+        after["claims"][0]["evidence"].as_array().unwrap().len(),
+        own_quotes
+    );
     s.finish().await
 }
