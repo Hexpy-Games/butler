@@ -32,6 +32,7 @@ pub(super) fn tool_outputs(
     sessions: &str,
     turns: &str,
 ) -> StorageResult<Vec<String>> {
+    let removable = rows::removable_calls(db)?;
     let mut outputs = Vec::new();
     for path in [
         "$.butler_tool_artifact.id",
@@ -42,8 +43,7 @@ pub(super) fn tool_outputs(
             &format!(
                 "SELECT json_extract(CASE WHEN json_valid(result_json) THEN result_json END,?3) \
                  FROM btcc_guided_tool_calls \
-                 WHERE turn_id IN (SELECT value FROM json_each(?2)) AND {}",
-                rows::TOOL_CALL_REMOVABLE
+                 WHERE turn_id IN (SELECT value FROM json_each(?2)) AND {removable}"
             ),
             &[sessions, turns, path],
         )?);
@@ -61,6 +61,15 @@ pub(super) async fn delete_records_of_turns(
         let (sessions, turns) = (sessions.to_owned(), turns.to_owned());
         let changed = purge
             .transaction(move |tx| delete_tool_calls(tx, &sessions, &turns))
+            .await?;
+        if changed == 0 {
+            break;
+        }
+    }
+    loop {
+        let (sessions, turns) = (sessions.to_owned(), turns.to_owned());
+        let changed = purge
+            .transaction(move |tx| rows::delete_bindings(tx, &sessions, &turns))
             .await?;
         if changed == 0 {
             break;
@@ -89,13 +98,13 @@ async fn delete_keyed(
 }
 
 fn delete_tool_calls(db: &Connection, sessions: &str, turns: &str) -> StorageResult<usize> {
+    let removable = rows::removable_calls(db)?;
     let changed = db
         .execute(
             &format!(
                 "DELETE FROM btcc_guided_tool_calls WHERE rowid IN (\
                  SELECT rowid FROM btcc_guided_tool_calls \
-                 WHERE turn_id IN (SELECT value FROM json_each(?2)) AND {} LIMIT {PAGE})",
-                rows::TOOL_CALL_REMOVABLE
+                 WHERE turn_id IN (SELECT value FROM json_each(?2)) AND {removable} LIMIT {PAGE})"
             ),
             [sessions, turns],
         )

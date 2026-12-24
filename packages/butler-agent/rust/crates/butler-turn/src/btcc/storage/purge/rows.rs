@@ -20,7 +20,7 @@ const fn keyed(table: &'static str, column: &'static str) -> Keyed {
     }
 }
 
-/// Keyed by turn id; tool calls are removed separately.
+/// Keyed by turn id; tool calls and Work bindings are removed separately.
 pub(super) const TURN_TABLES: &[Keyed] = &[
     keyed("btcc_delivery_outbox", "turn_id"),
     keyed("btcc_canonical_deliveries", "turn_id"),
@@ -39,7 +39,6 @@ pub(super) const TURN_TABLES: &[Keyed] = &[
         identity: "turn_id",
     },
     keyed("btcc_guided_work_closeout_diagnostics", "turn_id"),
-    keyed("btcc_guided_turn_work_bindings", "turn_id"),
     keyed("btcc_progress_events", "turn_id"),
 ];
 
@@ -74,13 +73,15 @@ pub(super) fn delete_by(db: &Connection, rows: Keyed, ids: &str) -> StorageResul
     db.execute(&sql, [ids]).map_err(StorageError::sqlite)
 }
 
-/// Purge-session Work that no turn or head of another session uses.
+/// Purge-session Work that no turn or head of another session uses. A binding
+/// kept from an earlier purge has no turn any more and is no use.
 macro_rules! unshared_works {
     () => {
         "SELECT w.work_id FROM btcc_guided_works w \
          WHERE w.session_id IN (SELECT value FROM json_each(?1)) \
          AND NOT EXISTS(SELECT 1 FROM btcc_guided_turn_work_bindings b WHERE b.work_id=w.work_id \
-           AND b.session_id NOT IN (SELECT value FROM json_each(?1))) \
+           AND b.session_id NOT IN (SELECT value FROM json_each(?1)) \
+           AND EXISTS(SELECT 1 FROM btcc_turns t WHERE t.turn_id=b.turn_id)) \
          AND NOT EXISTS(SELECT 1 FROM btcc_guided_work_session_heads h WHERE h.work_id=w.work_id \
            AND h.session_id NOT IN (SELECT value FROM json_each(?1)))"
     };
@@ -95,14 +96,47 @@ pub(super) const SHARED_WORKS: &str = concat!(
     ")"
 );
 
-/// A tool call stays while a result of Work that stays whole names it, or a
-/// result of any Work outside the purge.
-pub(super) const TOOL_CALL_REMOVABLE: &str = concat!(
+/// No result of Work that stays whole, or of any Work outside the purge, names
+/// the call.
+const UNNAMED_CALL: &str = concat!(
     "NOT EXISTS(SELECT 1 FROM btcc_guided_work_results r \
      WHERE r.tool_call_id=btcc_guided_tool_calls.call_id AND r.work_id NOT IN (",
     unshared_works!(),
     "))"
 );
+
+/// The calls a purge removes: unnamed ones that are not a plan, checkpoint,
+/// review or disposition record of Work that stays. `?1` holds the sessions.
+pub(super) fn removable_calls(db: &Connection) -> StorageResult<String> {
+    let erased = erased_works(db)?;
+    let result = "CASE WHEN json_valid(result_json) THEN result_json END";
+    Ok(format!(
+        "{UNNAMED_CALL} AND NOT (status='completed' AND tool_name IN ({tools}) \
+         AND COALESCE(json_extract({result},'$.output.work.work_id'),\
+         json_extract({result},'$.work.work_id'),'') IN (SELECT work_id \
+         FROM btcc_guided_works WHERE work_id NOT IN ({erased})))",
+        tools = butler_canon::work_record_tools!(),
+    ))
+}
+
+/// One page of the bindings of the turns in `?2` whose Work is erased.
+pub(super) fn delete_bindings(
+    db: &Connection,
+    sessions: &str,
+    turns: &str,
+) -> StorageResult<usize> {
+    let erased = erased_works(db)?;
+    db.execute(
+        &format!(
+            "DELETE FROM btcc_guided_turn_work_bindings WHERE rowid IN (\
+             SELECT rowid FROM btcc_guided_turn_work_bindings \
+             WHERE turn_id IN (SELECT value FROM json_each(?2)) \
+             AND work_id IN ({erased}) LIMIT 256)"
+        ),
+        [sessions, turns],
+    )
+    .map_err(StorageError::sqlite)
+}
 
 /// Unshared Work whose records all go: not linked by a Canon epic.
 pub(super) fn erased_works(db: &Connection) -> StorageResult<String> {

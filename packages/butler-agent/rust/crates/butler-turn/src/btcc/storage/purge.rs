@@ -1,7 +1,8 @@
 //! Removes what the turn store holds of permanently deleted sessions.
 //!
 //! Work that a turn of another session also used stays whole; Work that a Canon
-//! epic links keeps its plan, progress and results. Every transaction removes
+//! epic links keeps its plan, progress and results. Work that stays keeps its
+//! turn bindings and record calls, which its stage history is read from. Every transaction removes
 //! at most 256 rows, and every step repeats safely.
 mod rows;
 mod turns;
