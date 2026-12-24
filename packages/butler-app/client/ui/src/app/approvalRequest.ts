@@ -1,3 +1,4 @@
+import { imageApprovalLines, readImageApproval } from "../../../../../butler-protocol/src/image-approval.ts";
 import { maskActionSecrets } from "./maskActionSecrets.ts";
 import { appCopy } from "./copy.ts";
 import type { AppCopy } from "./copy.ts";
@@ -130,6 +131,7 @@ function normalizeOperation(value: unknown): ApprovalSummary["operation"] {
     ? value.rule_prefixes.filter((prefix): prefix is string => typeof prefix === "string" && !!prefix)
     : [];
   const rule = normalizePermissionRule(value.permission_rule);
+  const image = readImageApproval(value.image);
   return { tool: value.tool, access: value.access, targets,
     ...(rule_prefixes.length ? { rule_prefixes } : {}),
     ...(Array.isArray(value.read_folders) && value.read_folders.length
@@ -142,7 +144,7 @@ function normalizeOperation(value: unknown): ApprovalSummary["operation"] {
       && value.command_folders.every((folder): folder is string => typeof folder === "string")
       ? { command_folders: value.command_folders } : {}),
     ...(rule ? { permission_rule: rule } : {}),
-    ...(normalizeImageOperation(value.image) ? { image: normalizeImageOperation(value.image) } : {}),
+    ...(image ? { image } : {}),
     ...(typeof value.browser_tab === "string" ? { browser_tab: value.browser_tab } : {}),
     ...(browser_steps ? { browser_steps } : {}),
     ...(typeof value.sign_in_step === "string" ? { sign_in_step: value.sign_in_step } : {}),
@@ -256,17 +258,13 @@ function operationTargets(operation: NonNullable<ApprovalSummary["operation"]>, 
 
 /** The exact operation, as the local decision shows it. */
 function operationDetails(operation: NonNullable<ApprovalSummary["operation"]>, copy: ApprovalRequestCopy): ApprovalDetail[] {
-  if (operation.image) {
-    const image = operation.image, c = appCopy.conversation.imageTools;
-    const quality = c.quality[image.quality as keyof typeof c.quality] ?? image.quality;
-    return [`${c.model}: ${image.model}`, `${c.size}: ${image.size === "auto" ? c.default : image.size}`,
-      `${c.qualityLabel}: ${image.quality === "auto" ? c.default : quality}`, `${c.prompt}: ${image.prompt}`];
-  }
+  if (operation.image) return imageApprovalLines(operation.image, appCopy.conversation.imageTools);
   return [...(operation.command ? [{ code: operation.command }] : []),
     ...(operation.browser_steps ?? []).map(step => [copy.browserStep(step.action, step.role, step.name, step.frame), step.value_preview, ...step.addons].filter(Boolean).join(" · ")),
     ...operationTargets(operation, copy).map((target, index) => index === 0 && operation.browser_mode ? `${target} · ${copy.browserMode[operation.browser_mode]}` : target),
     ...(operation.tool === "browser_sign_in_wait" ? [copy.signInStep(operation.sign_in_step ?? "unknown_form")] : []),
-    ...(operation.tool === "browser_pay_wait" ? [copy.payStep(operation.wait_reason ?? "unknown_form")] : [])];
+    ...(operation.tool === "browser_pay_wait" ? [copy.payStep(operation.wait_reason ?? "unknown_form")] : []),
+    ...(operation.tool === "generate_image" || operation.tool === "edit_image" ? [appCopy.conversation.imageTools.unavailable] : [])];
 }
 
 function sentence(kind: ApprovalActionKind, approval: ApprovalSummary, workspace: string | null, copy: ApprovalRequestCopy): string {
@@ -370,12 +368,4 @@ function isAccessMode(value: unknown): value is AccessMode {
 function accessLabel(mode: AccessMode): string {
   const p = appCopy.permissions;
   return { auto: p.auto, read_only: p.readOnly, ask_first: p.askAlways, ask_except_reads: p.askFirst, full_access: p.fullAccess }[mode];
-}
-
-function normalizeImageOperation(value: unknown): import("./types").ImageApprovalOperation | undefined {
-  if (!isRecord(value) || !["action", "model", "model_ref", "size", "quality", "prompt"].every(key => typeof value[key] === "string")
-    || !Array.isArray(value.images) || !value.images.every(id => typeof id === "string")) return;
-  return { action: value.action as string, model: value.model as string, model_ref: value.model_ref as string,
-    size: value.size as string, quality: value.quality as string, prompt: value.prompt as string, images: value.images as string[],
-    ...(typeof value.mask === "string" ? { mask: value.mask } : {}) };
 }
