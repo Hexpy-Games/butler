@@ -22,7 +22,7 @@ export function SessionInfoActions() {
       <DialogTrigger asChild><IconButton label={appCopy.taskGraph.title}><Blocks size="md" /></IconButton></DialogTrigger>
       <DialogContent size="full" height="full" layout="scroll-body" closeLabel={appCopy.common.close}>
         <DialogHeader><DialogTitle>{appCopy.taskGraph.title}</DialogTitle></DialogHeader>
-        <ScrollArea fill>{graphOpen && <TasksPanel key={sessionId} hideHeading />}</ScrollArea>
+        <ScrollArea fill>{graphOpen && <TasksPanel key={sessionId} />}</ScrollArea>
       </DialogContent>
     </Dialog>}
     <Presence present={ids.length > 0} motion="fade"><IconButton label={c.title} aria-label={indicator ? c.waitingLabel : c.title} pane="aside" pressed={pressed}
