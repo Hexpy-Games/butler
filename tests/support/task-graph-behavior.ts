@@ -62,8 +62,8 @@ export async function verifyGraphRevision(page: Page, server: NativeAppServerHan
     const next = await server.api<TaskGraphSnapshot>(`/plans/${graphId}/task-graph`);
     await emitGraph(page, next, runtimeId, previous);
     const groups = page.locator('[data-test-class="task-graph-group"]');
-    // A single graph's phase is not shown in the dialog until the 0.1.1 header-restore follow-up; check it again then.
-    if (await groups.count() > 1) await page.locator(`[data-graph-id="${graphId}"]`).getByText(label!, { exact: false }).first().waitFor();
+    const region = await groups.count() === 1 ? page.locator('[data-test-class="task-graph-section"]') : page.locator(`[data-graph-id="${graphId}"]`);
+    await region.getByText(label!, { exact: false }).first().waitFor();
     previous = next.graph_revision;
   }
 
