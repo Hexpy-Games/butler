@@ -20,6 +20,7 @@ import type {
   PersonalizationProfileView,
   PersonalizationView,
   PersonaPresetView,
+  ProviderAuthMethod,
   SettingsSectionId,
   SettingsView as SettingsData,
   UpdatePersonalizationRequest,
@@ -59,6 +60,7 @@ interface SettingsUIStore {
   activeSection: SettingsSectionId;
   setActiveSection: (section: SettingsSectionId) => Promise<boolean>;
   chatgptSignInKind?: ChatGptSignInKind;
+  requestedAuthMethod?: ProviderAuthMethod;
   modelRoute: SettingsModelRoute;
   modelRouteDirection: "forward" | "back";
   modelRouteLeaveGuard: (() => boolean | Promise<boolean>) | null;

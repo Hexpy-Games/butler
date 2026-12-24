@@ -1,5 +1,5 @@
 //! Serialized, cancellation-safe rotation of an official ChatGPT token set.
-use super::{RESOURCE, authority, store};
+use super::{RESOURCE, authority, codex, store};
 use crate::models::configuration::auth::{AuthError, AuthOwner, chatgpt_error};
 use serde_json::Value;
 
@@ -45,7 +45,11 @@ pub(in crate::models::configuration) async fn resolve(
         {
             return Ok(current);
         }
-        let outcome = exchange(&client, &current).await;
+        let outcome = if current["client_id"] == codex::CLIENT_ID {
+            codex::refresh(&client, &current).await
+        } else {
+            exchange(&client, &current).await
+        };
         let Some(token) = outcome else {
             return if clock.now_epoch_millis() < expiry {
                 Ok(current)
@@ -96,7 +100,7 @@ async fn write_registration(path: &std::path::Path, updated: &Value) -> Result<(
 
 async fn exchange(client: &butler_log::http::Client, raw: &Value) -> Option<Value> {
     let issuer = raw["issuer"].as_str()?.trim_end_matches('/');
-    let mut response = client
+    let response = client
         .post(format!("{issuer}/api/accounts/oauth/token"))
         .phase(butler_log::http::Phase::current().sensitive())
         .timeout(std::time::Duration::from_secs(10))
@@ -110,6 +114,10 @@ async fn exchange(client: &butler_log::http::Client, raw: &Value) -> Option<Valu
         .send()
         .await
         .ok()?;
+    read_token(response).await
+}
+/// The token endpoint's answer, when it rotates the tokens or ends the sign-in.
+pub(super) async fn read_token(mut response: reqwest::Response) -> Option<Value> {
     if response.status().is_server_error() || response.status().as_u16() == 429 {
         return None;
     }

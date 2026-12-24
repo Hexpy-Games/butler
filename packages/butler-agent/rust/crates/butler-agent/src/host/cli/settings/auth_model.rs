@@ -6,7 +6,7 @@ use serde_json::{Value, json};
 
 use super::{CliError, Command, Options, ResolvedInstallation, path, report_error, report_success};
 use crate::host::cli::chatgpt_login;
-use butler_models::models;
+use butler_models::models::{self, chatgpt::SignInKind};
 
 pub(super) fn auth_status(
     options: &Options,
@@ -49,7 +49,14 @@ pub(super) async fn auth_login(
             &CliError::invalid("auth login requires an interactive browser flow"),
         );
     }
-    match chatgpt_login::run(installation, data_root, options.new_account).await {
+    let kind = if options.legacy {
+        SignInKind::Codex
+    } else if options.new_account {
+        SignInKind::NewAccount
+    } else {
+        SignInKind::Default
+    };
+    match chatgpt_login::run(installation, data_root, kind).await {
         Ok(()) => ExitCode::SUCCESS,
         Err(message) => report_error(
             command.name(),
@@ -79,7 +86,12 @@ pub(super) async fn auth_logout(
             &CliError::failed("auth_logout_failed", "ChatGPT sign-out could not start"),
         );
     };
-    let revoked = match owner.configuration.chatgpt_sign_out().await {
+    let signed_out = if options.legacy {
+        owner.configuration.codex_sign_out().await
+    } else {
+        owner.configuration.chatgpt_sign_out().await
+    };
+    let revoked = match signed_out {
         Ok(revoked) => revoked,
         Err(code) => {
             return report_error(

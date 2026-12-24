@@ -422,6 +422,16 @@ impl AppSetupPort for AppSetup {
     fn chatgpt_sign_out(&self) -> ApplicationFuture<butler_gateway::gateway::ChatGptSignOutView> {
         chatgpt_account::sign_out(self.0.configuration.clone())
     }
+    fn chatgpt_codex_account(
+        &self,
+    ) -> ApplicationFuture<butler_models::models::chatgpt::ChatGptAccountState> {
+        chatgpt_account::codex_view(self.0.configuration.clone())
+    }
+    fn chatgpt_codex_sign_out(
+        &self,
+    ) -> ApplicationFuture<butler_gateway::gateway::ChatGptSignOutView> {
+        chatgpt_account::codex_sign_out(self.0.configuration.clone())
+    }
 
     fn start_oauth(&self, input: AppOauthStartInput) -> ApplicationFuture<OauthFlowView> {
         let this = self.0.clone();

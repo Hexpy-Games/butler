@@ -1,3 +1,4 @@
+import { FirstRunCodexSignIn } from "./FirstRunCodexSignIn";
 import { FirstRunCustomServer } from "./FirstRunCustomServer";
 import { FirstRunKeyForm } from "./FirstRunKeyForm";
 import { FirstRunModelPicker } from "./FirstRunModelPicker";
@@ -11,7 +12,7 @@ export function FirstRunConnect({ flow }: { flow: FirstRunFlow }) {
   const { copy, view } = flow;
   if (flow.aiStage === "reply") return <FirstRunReplyLanguage flow={flow} />;
   return view.kind === "list" ? <FirstRunProviderList flow={flow} />
-    : view.kind === "signin" ? <FirstRunSignIn flow={flow} />
+    : view.kind === "signin" ? view.cardId === "chatgptCodex" ? <FirstRunCodexSignIn flow={flow} /> : <FirstRunSignIn flow={flow} />
       : view.kind === "key" ? <FirstRunKeyForm cardId={view.cardId} flow={flow} key={view.cardId} />
         : view.kind === "custom" ? <FirstRunCustomServer flow={flow} />
           : <FirstRunModelPicker apiKey={view.apiKey} cardId="other" flow={flow} options={view.options} title={copy.customTitle} />;

@@ -84,6 +84,7 @@ impl ModelProvider {
         }
         error.auth_type = match &config.auth {
             ProviderAuth::ChatGptPlan { .. } => Some("chatgpt_oauth".into()),
+            ProviderAuth::ChatGptCodex { .. } => Some("chatgpt_codex".into()),
             ProviderAuth::ApiKey(_) => Some("api_key".into()),
             ProviderAuth::None => None,
         };

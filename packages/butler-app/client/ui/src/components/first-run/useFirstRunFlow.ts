@@ -1,5 +1,6 @@
 import { useButlerVault } from "../vault/useButlerVault";
 import { useChatGptAccount } from "../chatgpt/useChatGptAccount";
+import { chatGptCodexAccount } from "@/app/setupSignIn.ts";
 import { useEffect, useRef, useState } from "react";
 import { setAppCopyLanguage } from "@/app/copy.ts";
 import { detectFirstRunLanguage, firstRunCopy, type FirstRunLanguage } from "@/app/firstRunSetup.ts";
@@ -25,7 +26,7 @@ export type FirstRunMode = "first-run" | "consent" | "rerun";
 
 export type ConnectView =
   | { kind: "list" }
-  | { kind: "signin" }
+  | { kind: "signin"; cardId: FirstRunProviderCardId }
   | { kind: "key"; cardId: FirstRunProviderCardId }
   | { kind: "custom" }
   | { kind: "customModels"; options: LocalModelOption[]; apiKey?: string };
@@ -120,6 +121,12 @@ export function useFirstRunFlow({ mode, onComplete, onCancel }: {
     setAdvanceOnConnect(true);
     commit.submit({ kind: "hosted", cardId: "chatgpt", providerId: "openai", authType: "chatgpt_oauth", keepDefaults: current === "chatgpt" });
   };
+  const codexAccount = useChatGptAccount({ standalone: true, read: chatGptCodexAccount });
+  const codexSignIn = useSignIn({ onSignedIn: () => { void codexAccount.refresh(); } });
+  const connectCodex = () => {
+    setAdvanceOnConnect(true);
+    commit.submit({ kind: "hosted", cardId: "chatgptCodex", providerId: "openai", authType: "chatgpt_codex", keepDefaults: current === "chatgptCodex" });
+  };
 
   useEffect(() => {
     setAppCopyLanguage(language);
@@ -135,14 +142,14 @@ export function useFirstRunFlow({ mode, onComplete, onCancel }: {
   const substep = step === "connect" ? { index: ["pick", "auth", "reply"].indexOf(aiStage) + 1, total: 3 } : undefined;
 
   return {
-    mode, copy, language, setLanguage, online, screen, setScreen, step, vault, vaultOffered, focusStart, view, savingConsent, local, signIn, chatgpt, connectChatGpt, commit, reply, memory,
+    mode, copy, language, setLanguage, online, screen, setScreen, step, vault, vaultOffered, focusStart, view, savingConsent, local, signIn, chatgpt, connectChatGpt, codexSignIn, codexAccount, connectCodex, commit, reply, memory,
     currentCardId: commit.connected?.cardId ?? current,
     readiness: setup.readiness,
     retryPreparation: setup.retry,
     repairPreparation: setup.repair,
     agree,
     start: navigation.start,
-    ...connectionActions({ stages, commit, signIn, current, onCancel }),
+    ...connectionActions({ stages, commit, signIn, codexSignIn, current, onCancel }),
     aiStage, agentsDone, stageKey, substep, ...imports,
     backToWelcome: navigation.backToWelcome,
     decline: () => navigation.decline(clearAcceptance),

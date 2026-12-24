@@ -368,7 +368,9 @@ fn record_route(config: ProviderRequestConfig) -> ProviderRequestConfig {
             "key_source",
             match &config.auth {
                 ProviderAuth::ApiKey(_) => "credential_store",
-                ProviderAuth::ChatGptPlan { .. } => "oauth_profile",
+                ProviderAuth::ChatGptPlan { .. } | ProviderAuth::ChatGptCodex { .. } => {
+                    "oauth_profile"
+                }
                 ProviderAuth::None => "none",
             },
         );

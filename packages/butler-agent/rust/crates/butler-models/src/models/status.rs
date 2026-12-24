@@ -213,8 +213,10 @@ fn status_environment(data_root: &Path) -> ModelConfigurationEnvironment {
     ModelConfigurationEnvironment {
         chatgpt_auth_issuer: env_value("BUTLER_CHATGPT_AUTH_ISSUER"),
         chatgpt_api_base_url: env_value("BUTLER_CHATGPT_API_BASE_URL"),
+        chatgpt_codex_api_base_url: env_value("BUTLER_CHATGPT_CODEX_API_BASE_URL"),
         chatgpt_auth_dir: env_value("BUTLER_CHATGPT_AUTH_DIR").map(PathBuf::from),
         chatgpt_oauth_port: env_value("BUTLER_CHATGPT_OAUTH_PORT"),
+        chatgpt_codex_oauth_port: env_value("BUTLER_CHATGPT_CODEX_OAUTH_PORT"),
         oauth_callback_bind_host: env_value("BUTLER_OAUTH_CALLBACK_BIND_HOST"),
         oauth_no_browser: env_value("BUTLER_OAUTH_NO_BROWSER"),
         openai_model: env_value("BUTLER_OPENAI_MODEL"),

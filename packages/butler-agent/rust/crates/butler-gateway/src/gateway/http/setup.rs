@@ -99,6 +99,9 @@ pub(super) async fn route(
         (&Method::POST, "/setup/chatgpt-account/sign-out") => {
             envelope(StatusCode::OK, setup.chatgpt_sign_out().await?)
         }
+        (_, path) if path.starts_with("/setup/chatgpt-codex-account") => {
+            codex_account_route(&setup, &method, path).await
+        }
         (_, path) if path.starts_with("/setup/external-clis") => {
             external_clis_route(&setup, &method, path).await
         }
@@ -171,6 +174,22 @@ async fn vault_route(
         _ => return Err(not_found()),
     };
     envelope(StatusCode::OK, view)
+}
+
+async fn codex_account_route(
+    setup: &Arc<dyn crate::gateway::AppSetupPort>,
+    method: &Method,
+    path: &str,
+) -> Result<Response, HttpError> {
+    match (method, path) {
+        (&Method::GET, "/setup/chatgpt-codex-account") => {
+            envelope(StatusCode::OK, setup.chatgpt_codex_account().await?)
+        }
+        (&Method::POST, "/setup/chatgpt-codex-account/sign-out") => {
+            envelope(StatusCode::OK, setup.chatgpt_codex_sign_out().await?)
+        }
+        _ => Err(not_found()),
+    }
 }
 
 async fn external_clis_route(

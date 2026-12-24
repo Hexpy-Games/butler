@@ -25,6 +25,7 @@ struct Options {
     yes: bool,
     non_interactive: bool,
     new_account: bool,
+    legacy: bool,
     positionals: Vec<String>,
 }
 
@@ -178,6 +179,7 @@ fn parse(args: &[OsString]) -> Result<(Options, Command), (&'static str, CliErro
             "--yes" => options.yes = true,
             "--non-interactive" => options.non_interactive = true,
             "--new-account" => options.new_account = true,
+            "--legacy" => options.legacy = true,
             "--verbose" => {}
             _ => options.positionals.push(value.into_owned()),
         }
@@ -207,7 +209,7 @@ fn positionals_without_common_options(args: &[OsString]) -> Vec<String> {
                 }
             }
             "--json" | "--quiet" | "--silent" | "--yes" | "--non-interactive" | "--new-account"
-            | "--verbose" => {
+            | "--legacy" | "--verbose" => {
                 index += 1;
             }
             _ => {

@@ -27,6 +27,7 @@ const RETRY: &[&str] = &[
 ];
 const SURFACE: &[&str] = &[
     "chatgpt_sign_in_required",
+    "chatgpt_codex_sign_in_required",
     "chatgpt_plan_not_enabled",
     "chatgpt_store_unreadable",
     "provider_plan_not_eligible",

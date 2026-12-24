@@ -123,7 +123,7 @@ fn loopback(url: &url::Url) -> bool {
                 .is_ok_and(|ip| ip.is_loopback())
     })
 }
-fn validate_url(value: &str, issuer: &str) -> Result<(), Error> {
+pub(super) fn validate_url(value: &str, issuer: &str) -> Result<(), Error> {
     let url = url::Url::parse(value).map_err(|_| "oauth_discovery_unavailable")?;
     let issuer = url::Url::parse(issuer).map_err(|_| "oauth_discovery_unavailable")?;
     if url.host_str().is_none()

@@ -1,6 +1,7 @@
 //! Official ChatGPT account registration. Model transport switches in P2.
 pub mod authority;
 pub mod authorize;
+pub mod codex;
 pub mod credentials;
 pub mod exchange;
 pub mod id_token;
@@ -31,6 +32,7 @@ pub enum SignInKind {
     Default,
     NewAccount,
     EnablePlan,
+    Codex,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]

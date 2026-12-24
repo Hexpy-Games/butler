@@ -27,7 +27,7 @@ function contextRevision(context: ContextDetailsView): string {
 /** Context meter, this conversation's usage for the model's auth mode, and Details. */
 export function ContextUsagePopover({ context, mode, sessionId, onDetails, load, loadQuota, selected, onSelect }: ContextUsagePopoverProps) {
   const locale = useAppLocale();
-  const tracked = mode === "subscription" || mode === "api_key";
+  const tracked = mode === "subscription" || mode === "api_key" || mode === "plan";
   const usage = useConversationUsage({
     sessionId: tracked ? sessionId : null,
     open: Boolean(context),

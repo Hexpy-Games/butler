@@ -7,6 +7,7 @@ pub(super) fn register_environment_endpoints(environment: &ModelConfigurationEnv
     for endpoint in [
         &environment.openai_base_url,
         &environment.chatgpt_api_base_url,
+        &environment.chatgpt_codex_api_base_url,
         &environment.chatgpt_auth_issuer,
     ]
     .into_iter()

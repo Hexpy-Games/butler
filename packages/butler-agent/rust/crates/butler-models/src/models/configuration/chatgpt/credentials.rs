@@ -1,7 +1,8 @@
 //! Public inventory of held OAuth credentials; registration secrets never leave this module.
-use super::{Error, signed_in, store};
+use super::{Error, codex, signed_in, store};
 use crate::models::ModelConfiguration;
 use serde::Serialize;
+use serde_json::Value;
 
 #[derive(Serialize)]
 pub struct OauthCredential {
@@ -28,18 +29,11 @@ impl ModelConfiguration {
         let raw = store::read(&paths.registration).await?;
         let mut credentials = Vec::new();
         if signed_in(&raw) {
-            credentials.push(OauthCredential {
-                id: "chatgpt",
-                provider: "chatgpt",
-                kind: "sign_in",
-                label: Some(super::label(&raw)),
-                obtained_at: raw["signed_in_at"]
-                    .as_str()
-                    .and_then(|s| chrono::DateTime::parse_from_rfc3339(s).ok())
-                    .map(|at| at.timestamp()),
-                expires_at: None,
-                revocable: true,
-            });
+            credentials.push(sign_in_entry("chatgpt", "sign_in", &raw));
+        }
+        let codex = store::read(&codex::paths(paths.clone()).registration).await?;
+        if signed_in(&codex) {
+            credentials.push(sign_in_entry("chatgpt-codex", "codex_sign_in", &codex));
         }
         if let Some(metadata) = legacy_metadata(&paths).await? {
             credentials.push(OauthCredential {
@@ -64,6 +58,11 @@ impl ModelConfiguration {
             "chatgpt" if signed_in(&store::read(&paths.registration).await?) => {
                 Some(self.chatgpt_sign_out().await?)
             }
+            "chatgpt-codex"
+                if signed_in(&store::read(&codex::paths(paths.clone()).registration).await?) =>
+            {
+                Some(self.codex_sign_out().await?)
+            }
             "chatgpt-legacy" if legacy_metadata(&paths).await?.is_some() => {
                 store::remove_legacy(&paths).await?;
                 self.chatgpt_changed();
@@ -76,6 +75,20 @@ impl ModelConfiguration {
             removed: true,
             revoked,
         })
+    }
+}
+fn sign_in_entry(id: &'static str, kind: &'static str, raw: &Value) -> OauthCredential {
+    OauthCredential {
+        id,
+        provider: "chatgpt",
+        kind,
+        label: Some(super::label(raw)),
+        obtained_at: raw["signed_in_at"]
+            .as_str()
+            .and_then(|s| chrono::DateTime::parse_from_rfc3339(s).ok())
+            .map(|at| at.timestamp()),
+        expires_at: None,
+        revocable: true,
     }
 }
 async fn legacy_metadata(paths: &store::Paths) -> Result<Option<std::fs::Metadata>, Error> {
