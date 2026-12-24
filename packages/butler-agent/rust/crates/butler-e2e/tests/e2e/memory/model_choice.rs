@@ -266,7 +266,8 @@ async fn mem_off_then_on_backfills_then_off_releases() -> Result<(), HarnessErro
             .exists(),
         "off frees the model"
     );
-    assert_eq!(count(&graph, COMPLETE), complete, "off keeps vectors");
+    // Units being embedded while the choice changes may still finish.
+    assert!(count(&graph, COMPLETE) >= complete, "off keeps vectors");
     if let Some(workers) = embedding_workers(&s)? {
         assert_eq!(workers, 0, "off reaps the worker");
     }

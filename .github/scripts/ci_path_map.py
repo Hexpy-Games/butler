@@ -63,6 +63,7 @@ CI_LINT_ONLY = (
     '.github/actions/ci-input-receipt/*', '.github/scripts/ci_shell.py',
     '.github/scripts/ci-timings.py', '.github/scripts/migrate-ci-releases.py', '.github/scripts/verify-released-agent.py', '.github/scripts/branch-name.py',
     '.github/scripts/no-unit-tests.py', '.github/scripts/work-docs-lint.py', '.github/scripts/premerge.py', '.github/scripts/prepush*.py',
+    '.github/scripts/ci_e2e_cover.py', '.github/scripts/e2e-coverage.py', '.github/scripts/e2e-coverage.json',
 )
 # Integration packaging keys include Rust/UI and transitive producer inputs.
 NATIVE_CI = ('rust', 'ui', 'package', 'install', 'linux-package')

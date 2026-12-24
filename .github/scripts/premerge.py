@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """Check a merge into main or release/** before it is pushed.
 
-Runs prepush, DS approval over the merged range, and the checks and stub E2E that
-PR CI selects for the changed paths (ci-changes.py categories + ci_policy.rust_jobs),
-plus the pane motion smoke on macOS.
+Runs prepush, DS approval over the merged range, the checks PR CI selects for the changed
+paths (ci-changes.py categories + ci_policy.rust_jobs), the stub E2E modules of the changed
+features (ci_e2e_cover.py), plus the pane motion smoke on macOS.
 A pass is recorded per (target tree, merged tree) and per change, in the Git common directory.
 """
 import argparse
@@ -58,7 +58,7 @@ JOB_COMMANDS = {
     'shellcheck': [  # rust-quality.yml shellcheck
         ('shellcheck', ROOT, ['shellcheck', *sorted(p.relative_to(ROOT).as_posix()
                                                     for p in (ROOT / 'deploy/macos').glob('*.sh'))], None)],
-    'linux-archive': [],  # selected only so the tool-call stub E2E below runs when Rust changes
+    'linux-archive': [],  # selected only so the stub E2E below runs when Rust changes
     'ui': [  # bun-checks.yml
         ('bun install', ROOT, ['bun', 'install', '--frozen-lockfile'], None),
         ('bun lint', ROOT, ['bun', 'run', 'lint'], None),
@@ -121,27 +121,30 @@ def selected_jobs(paths, windows=prepush.HOST_IS_WINDOWS):
     return selected
 
 
-def tool_path(paths):
-    import ci_tool_path
-    return any(map(ci_tool_path.selected, paths))
+def e2e_modules(paths):
+    """The stub E2E modules to run, and the changed path behind each choice."""
+    import ci_e2e_cover
+    selected = ci_e2e_cover.select(paths)
+    return sorted(set().union(*selected.values())), selected
 
 
-def e2e_command():
-    """The tool-call path stub E2E set, filtered as .github/actions/e2e-stub does."""
+def e2e_command(modules):
+    """The stub E2E of these modules, filtered as .github/actions/e2e-stub does."""
     import ci_tool_path
-    expression = (f'(({ci_tool_path.filterset()}) and package(=butler-e2e) and '
+    expression = (f'(({ci_tool_path.filterset(modules)}) and package(=butler-e2e) and '
                   'not test(idle_disk_writes_and_cpu_stay_bounded)) and not test(/(^|::)perf_/)')
-    targets = [arg for name in ci_tool_path.binaries() for arg in ('--test', name)]
-    return NEXTEST + ['--locked', '--no-fail-fast', '--retries', '2', '-p', 'butler-e2e',
+    targets = [arg for name in ci_tool_path.binaries(modules) for arg in ('--test', name)]
+    # binaries() proves every module exists; its tests may still all be perf_* or for another OS.
+    return NEXTEST + ['--locked', '--no-fail-fast', '--retries', '2', '--no-tests=warn', '-p', 'butler-e2e',
                       *targets, '-E', expression]
 
 
-def missing_tools(paths, jobs):
+def missing_tools(paths, jobs, modules):
     """Every tool the selected checks call, cargo-nextest included, that this host lacks."""
     commands = [command for job in jobs for _, _, command, _ in JOB_COMMANDS[job]]
     no_assets = False
-    if 'linux-archive' in jobs and tool_path(paths):
-        commands.append(e2e_command())
+    if 'linux-archive' in jobs and modules:
+        commands.append(e2e_command(modules))
         assets = os.environ.get('BUTLER_E2E_EMBEDDING_ASSETS', '')
         no_assets = not assets or not all((Path(assets) / name).is_file() for name in EMBEDDING_ASSETS)
     # Repository scripts (a path, not a command name) come with the checkout.
@@ -245,8 +248,9 @@ def check_target(base, tip, branch):
                                                 '--range', f'{base}..{tip}']) else 1
     started = time.monotonic()
     jobs = selected_jobs(paths)
+    modules, reasons = e2e_modules(paths)
     print(f'premerge: selected {", ".join(jobs) or "no jobs"}', flush=True)
-    missing = missing_tools(paths, jobs)
+    missing = missing_tools(paths, jobs, modules)
     if missing:
         print(f'premerge: FAIL: missing {", ".join(missing)}; a merge into {branch} runs every '
               'selected check: install them or merge on a host that has them', file=sys.stderr)
@@ -267,8 +271,10 @@ def check_target(base, tip, branch):
             if not prepush.run(label, command, cwd, env() if callable(env) else env):
                 success = False
                 break
-    if 'linux-archive' in jobs and tool_path(paths):
-        success = prepush.run('tool-call path stub E2E', e2e_command(), RUST, E2E_ENV) and success
+    if 'linux-archive' in jobs and modules:
+        for path, names in reasons.items():
+            print(f'premerge: stub E2E for {path}: {", ".join(sorted(names))}', flush=True)
+        success = prepush.run('changed-feature stub E2E', e2e_command(modules), RUST, E2E_ENV) and success
     if prepush.MISSING_TOOLS:
         print(f'premerge: missing {", ".join(sorted(prepush.MISSING_TOOLS))}; a merge into {branch} '
               'runs every selected check: install it or merge on a host that has it', file=sys.stderr)

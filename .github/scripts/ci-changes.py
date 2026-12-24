@@ -299,11 +299,11 @@ def selection_base(event, workflow):
             or event.get('merge_group', {}).get('base_sha') or event.get('before'))
 
 
-def plan(workflow, event_name, paths, required, full, label, level):
+def plan(workflow, event_name, paths, required, full, level):
     """Path-selected jobs of both tiers; receipt reuse applies afterwards."""
     required = set(required)
     if workflow == 'windows-preview-smoke.yml':
-        native = (full or label or any(windows_native(p) or windows_runtime(p, event_name) for p in paths) or
+        native = (full or any(windows_native(p) or windows_runtime(p, event_name) for p in paths) or
                   (event_name != 'pull_request' and 'rust' in required))
         # Windows stub receipts use the package group, including all Rust harness inputs.
         if native:
@@ -315,8 +315,7 @@ def plan(workflow, event_name, paths, required, full, label, level):
                                   **{'canon-online': str(canon_online).lower()}), event_name)
         return required, selected | {'lint': level == 'smoke' or full or bool(paths)}
     if workflow == 'windows-preview-smoke.yml':
-        return required, windows_preview_jobs(dict(outputs, tier=level, windows=str(native).lower(),
-                                                   label=str(label).lower()), event_name)
+        return required, windows_preview_jobs(dict(outputs, tier=level, windows=str(native).lower()), event_name)
     if workflow == 'e2e.yml':
         return required, {'e2e-live': full or 'rust' in required}
     return required, {name: any(group in required for group in groups) for name, groups in job_groups(workflow).items()}
@@ -363,8 +362,7 @@ def select(event, workflow):
     required, paths = (set(GROUPS), paths) if full else mapped(paths, event_name)
     ci_shell.select(required, full, workflow, base, event, changed, categories, command)
     current = hashes(base or 'full')
-    label = any(label['name'] == 'ci:windows-native' for label in pr.get('labels', []))
-    required, selected = plan(workflow, event_name, paths, required, full, label, level)
+    required, selected = plan(workflow, event_name, paths, required, full, level)
     if workflow == 'windows-preview-smoke.yml':
         current['package'] = hashlib.sha256(
             json.dumps([current['package'], current['rust']]).encode()).hexdigest()
