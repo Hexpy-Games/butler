@@ -119,6 +119,7 @@ export function prepareUserNavigation(browser, tab, op, value) {
   const epoch = tab.epoch;
   void unloadPreflight(tab.view.webContents).then(accept => {
     if (accept && browser.tabs.get(tab.id) === tab && tab.epoch === epoch) browser.commandTab(op, tab.id, value, true);
+    else tab.takesFocus = false;
   });
 }
 export { publicDialog };
