@@ -28,6 +28,8 @@ pub(super) struct Pending {
     pub cache: bool,
     /// Project ids of pages to check; empty names the user page.
     pub pages: Vec<String>,
+    /// A running extraction window still quotes something removed.
+    pub windows: bool,
 }
 
 pub(super) fn prune(
@@ -57,6 +59,8 @@ pub(super) fn prune(
         // An older generation may lack tables and columns the removal names.
         upgrade(path)?;
         sqlite::secure_delete(&mut db, failed, |db| remove(db, conversations))?;
+    } else if windows_recorded(&db)? {
+        sqlite::secure_delete(&mut db, failed, edit_windows)?;
     }
     read_pending(&db)
 }
@@ -111,6 +115,24 @@ fn remove(db: &mut Connection, conversations: &str) -> CognitionResult<()> {
     tx.commit().map_err(failed)
 }
 
+/// Edits the windows an earlier attempt found running.
+fn edit_windows(db: &mut Connection) -> CognitionResult<()> {
+    let tx = db
+        .transaction_with_behavior(TransactionBehavior::Immediate)
+        .map_err(failed)?;
+    inputs::edit_recorded(&tx)?;
+    tx.commit().map_err(failed)
+}
+
+fn windows_recorded(db: &Connection) -> CognitionResult<bool> {
+    db.query_row(
+        "SELECT EXISTS(SELECT 1 FROM memory_purge_pending WHERE kind IN ('window','said'))",
+        [],
+        |row| row.get(0),
+    )
+    .map_err(failed)
+}
+
 fn has_table(db: &Connection, name: &str) -> CognitionResult<bool> {
     db.query_row(
         "SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE type='table' AND name=?1)",
@@ -140,6 +162,7 @@ fn read_pending(db: &Connection) -> CognitionResult<Pending> {
         vectors: ids("vector")?,
         cache: !ids("cache")?.is_empty(),
         pages: ids("page")?,
+        windows: windows_recorded(db)?,
     })
 }
 

@@ -77,27 +77,13 @@ impl AppApplication {
         let chat = command.chat_id;
         let queued = json!({"chat_id": chat.clone(), "client_message_id": client});
         let retry_chat = chat.clone();
-        self.storage
-            .execute(move |db| {
-                if let Some(parent) = parent
-                    && let Some(owner) = resolve_owner(db, &parent)?
-                    && owner != chat
-                {
-                    return Err(AppStorageError::new(
-                        AppStorageCode::SessionRelocating,
-                        "Session context is relocating.",
-                    ));
-                }
-                outbox::enqueue(db, (&key, &chat), &source, "work_result", &title, &payload, &now)?;
-                db.execute(
-                    "UPDATE app_initiated_messages SET bypass_quiet_hours=?1 WHERE id=?2 AND state='held' AND bypass_quiet_hours<>?1",
-                    params![bypass, key],
-                )
-                .map_err(AppStorageError::sqlite)?;
-                Ok(())
-            })
-            .await
-            .map_err(app_error)?;
+        let stored = self
+            .hold_work_result(parent, [chat, key, source, title], payload, bypass, now)
+            .await?;
+        // The chat was deleted: the sender is answered for good, nothing is kept.
+        if !stored {
+            return Ok(json!({"state":"failed"}));
+        }
         self.retry_model_results(retry_chat).await?;
         let result = self.deliver_work_result(id.clone()).await;
         if let Err(error) = &result {
@@ -119,6 +105,43 @@ impl AppApplication {
             }
             reply
         })
+    }
+
+    /// Keeps the result until it is posted. `false` when its chat is gone.
+    async fn hold_work_result(
+        &self,
+        parent: Option<String>,
+        [chat, key, source, title]: [String; 4],
+        payload: Value,
+        bypass: bool,
+        now: String,
+    ) -> Result<bool, GatewayApplicationError> {
+        self.storage
+            .execute(move |db| {
+                if let Some(parent) = parent
+                    && let Some(owner) = resolve_owner(db, &parent)?
+                    && owner != chat
+                {
+                    return Err(AppStorageError::new(
+                        AppStorageCode::SessionRelocating,
+                        "Session context is relocating.",
+                    ));
+                }
+                outbox::enqueue(db, (&key, &chat), &source, "work_result", &title, &payload, &now)?;
+                db.execute(
+                    "UPDATE app_initiated_messages SET bypass_quiet_hours=?1 WHERE id=?2 AND state='held' AND bypass_quiet_hours<>?1",
+                    params![bypass, key],
+                )
+                .map_err(AppStorageError::sqlite)?;
+                db.query_row(
+                    "SELECT EXISTS(SELECT 1 FROM chats WHERE id=?1)",
+                    [&chat],
+                    |row| row.get::<_, bool>(0),
+                )
+                .map_err(AppStorageError::sqlite)
+            })
+            .await
+            .map_err(app_error)
     }
 
     async fn result_access(

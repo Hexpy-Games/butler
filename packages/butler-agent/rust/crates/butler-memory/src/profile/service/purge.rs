@@ -6,6 +6,7 @@ use std::sync::Arc;
 
 use butler_platform::sqlite;
 use rusqlite::{Connection, TransactionBehavior, params};
+use serde_json::Value;
 
 use super::ProfileService;
 use crate::profile::contracts::*;
@@ -16,7 +17,8 @@ const MESSAGE_BATCH: usize = 500;
 
 impl ProfileService {
     /// Deletes the entries and candidates whose whole evidence came from
-    /// `messages`, and the coverage rows of those messages.
+    /// `messages`, takes their refs off the others, and deletes the coverage
+    /// rows of those messages.
     pub async fn purge_messages(&self, messages: BTreeSet<String>) -> ProfileResult<()> {
         let root = self.data_root.clone();
         let written = root.clone();
@@ -62,17 +64,18 @@ impl ProfileService {
     }
 }
 
-/// `true` when an entry was deleted, and the projection with it.
+/// `true` when the projection has to be built again: a stable entry changed, or
+/// an earlier attempt removed the projection and did not rebuild it.
 fn remove(root: &Path, messages: &BTreeSet<String>) -> ProfileResult<bool> {
     let mut db = storage::open(root, storage::Access::Write)?;
-    let mut removed = false;
+    let mut stale = false;
     sqlite::secure_delete(&mut db, storage::db_error, |db| {
         let tx = db
             .transaction_with_behavior(TransactionBehavior::Immediate)
             .map_err(storage::db_error)?;
         let (refs, coverage) = coverage_of(&tx, messages)?;
-        let entries = delete_backed_by(&tx, "stable_profile_entries", &refs)?;
-        delete_backed_by(&tx, "profile_candidates", &refs)?;
+        let entries = forget_refs(&tx, "stable_profile_entries", &refs)?;
+        forget_refs(&tx, "profile_candidates", &refs)?;
         if entries > 0 {
             tx.execute("DELETE FROM runtime_projection", [])
                 .map_err(storage::db_error)?;
@@ -84,11 +87,19 @@ fn remove(root: &Path, messages: &BTreeSet<String>) -> ProfileResult<bool> {
             )
             .map_err(storage::db_error)?;
         }
+        let missing: bool = tx
+            .query_row(
+                "SELECT NOT EXISTS(SELECT 1 FROM runtime_projection) \
+                 AND EXISTS(SELECT 1 FROM stable_profile_entries)",
+                [],
+                |row| row.get(0),
+            )
+            .map_err(storage::db_error)?;
         tx.commit().map_err(storage::db_error)?;
-        removed = entries > 0;
+        stale = entries > 0 || missing;
         Ok::<_, ProfileError>(())
     })?;
-    Ok(removed)
+    Ok(stale)
 }
 
 /// The evidence refs and coverage keys of `messages`.
@@ -121,7 +132,9 @@ fn coverage_of(
     Ok((refs, keys))
 }
 
-fn delete_backed_by(db: &Connection, table: &str, refs: &HashSet<String>) -> ProfileResult<usize> {
+/// Deletes the rows that rest on `refs` alone and trims the others that list
+/// one; the number of rows changed.
+fn forget_refs(db: &Connection, table: &str, refs: &HashSet<String>) -> ProfileResult<usize> {
     let rows: Vec<(String, String)> = db
         .prepare(&format!("SELECT id,payload_json FROM {table}"))
         .map_err(storage::db_error)?
@@ -129,15 +142,52 @@ fn delete_backed_by(db: &Connection, table: &str, refs: &HashSet<String>) -> Pro
         .map_err(storage::db_error)?
         .collect::<Result<_, _>>()
         .map_err(storage::db_error)?;
-    let mut deleted = 0;
+    let mut changed = 0;
     for (id, payload) in rows {
         if only_from(&payload, refs) {
-            deleted += db
+            changed += db
                 .execute(&format!("DELETE FROM {table} WHERE id=?1"), [id])
+                .map_err(storage::db_error)?;
+        } else if let Some(payload) = without(&payload, refs)? {
+            changed += db
+                .execute(
+                    &format!("UPDATE {table} SET payload_json=?1 WHERE id=?2"),
+                    params![payload, id],
+                )
                 .map_err(storage::db_error)?;
         }
     }
-    Ok(deleted)
+    Ok(changed)
+}
+
+/// The payload without `refs`, every other field as stored; `None` when it
+/// lists none of them.
+fn without(payload: &str, refs: &HashSet<String>) -> ProfileResult<Option<String>> {
+    let Ok(Value::Object(mut stored)) = serde_json::from_str::<Value>(payload) else {
+        return Ok(None);
+    };
+    let mut removed = 0;
+    if let Some(Value::Array(listed)) = stored.get_mut("evidence_refs") {
+        let before = listed.len();
+        listed.retain(|item| item.as_str().is_none_or(|item| !refs.contains(item)));
+        removed = before - listed.len();
+    }
+    let mut timed = false;
+    if let Some(Value::Object(times)) = stored.get_mut("evidence_observed_at") {
+        let before = times.len();
+        times.retain(|item, _| !refs.contains(item));
+        timed = before != times.len();
+    }
+    if removed == 0 && !timed {
+        return Ok(None);
+    }
+    if let Some(count) = stored.get("evidence_count").and_then(Value::as_u64) {
+        let count = count.saturating_sub(removed as u64);
+        stored.insert("evidence_count".into(), count.into());
+    }
+    serde_json::to_string(&stored)
+        .map(Some)
+        .map_err(storage::json_error)
 }
 
 /// Whether all the evidence is listed and all of it is in `refs`. A count above

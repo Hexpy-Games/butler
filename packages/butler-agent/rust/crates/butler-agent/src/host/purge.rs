@@ -15,6 +15,7 @@ use butler_turn::conversation::AgentConversationStore;
 use butler_turn::workspace::SessionBindingStore;
 use tokio_util::sync::CancellationToken;
 
+use super::guided::work_streams::WorkStreams;
 use super::memory_jobs::continuity::Continuity;
 use super::memory_jobs::daily::DailyCognitionJobs;
 
@@ -23,6 +24,7 @@ pub(super) struct ConversationPurge {
     pub turns: Arc<SqlitePurgeRepository>,
     pub conversations: Arc<AgentConversationStore>,
     pub bindings: SessionBindingStore,
+    pub work_streams: Arc<WorkStreams>,
     pub data_root: PathBuf,
     pub rules: Arc<RememberedRuleOwner>,
     pub daily: Arc<DailyCognitionJobs>,
@@ -101,6 +103,10 @@ impl ConversationPurge {
                 .await
                 .map_err(GatewayApplicationError::internal_from)?;
         }
+        self.work_streams
+            .purge_sessions(keys.sessions.clone())
+            .await
+            .map_err(GatewayApplicationError::internal_from)?;
         let data_root = self.data_root.clone();
         let learned = (
             keys.sessions.clone(),
@@ -112,27 +118,31 @@ impl ConversationPurge {
             .map_err(GatewayApplicationError::internal_from)?
             .map_err(GatewayApplicationError::internal_from)?;
         let (sessions, conversations, messages) = learned;
-        self.forget_learned(sessions, conversations, messages)
+        let quoted = self
+            .forget_learned(sessions, conversations, messages)
             .await?;
         // Last: what is stored from here on is built from the purged memory.
-        self.turns
+        let copies_in_use = self
+            .turns
             .purge_working_copies()
             .await
-            .map_err(GatewayApplicationError::internal_from)
+            .map_err(GatewayApplicationError::internal_from)?;
+        Ok(copies_in_use || quoted)
     }
 
-    /// Rules, memory, profile, feedback and continuity, in that order.
+    /// Rules, memory, profile, feedback and continuity, in that order. `true`
+    /// when a running memory extraction still quotes the deleted chat.
     async fn forget_learned(
         &self,
         sessions: BTreeSet<String>,
         conversations: BTreeSet<String>,
         messages: BTreeSet<String>,
-    ) -> Result<(), GatewayApplicationError> {
+    ) -> Result<bool, GatewayApplicationError> {
         self.rules
             .purge_sessions(sessions, self.stop.child_token())
             .await
             .map_err(GatewayApplicationError::internal_from)?;
-        purge_conversations(
+        let quoted = purge_conversations(
             &self.data_root,
             &self.daily.paths,
             self.daily.coordinator(),
@@ -153,6 +163,7 @@ impl ConversationPurge {
         self.continuity
             .forget_conversations(conversations)
             .await
-            .map_err(GatewayApplicationError::internal_from)
+            .map_err(GatewayApplicationError::internal_from)?;
+        Ok(quoted)
     }
 }

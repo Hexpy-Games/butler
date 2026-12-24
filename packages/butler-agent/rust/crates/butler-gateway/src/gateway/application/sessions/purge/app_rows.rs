@@ -1,7 +1,10 @@
 //! What the App database and its files still hold after the chat's rows went.
 //! Every transaction removes at most 256 rows.
+use std::{collections::BTreeSet, path::PathBuf};
+
 use butler_platform::sqlite::{fts_erase_step, retry_truncate_wal, secure_delete, truncate_wal};
 use rusqlite::{Connection, params, params_from_iter};
+use sha2::{Digest, Sha256};
 
 use crate::gateway::{
     GatewayApplicationError,
@@ -19,12 +22,14 @@ const PROGRESS_IDENTITIES: &str = "DELETE FROM app_progress_row_identities \
     WHERE (turn_id,row_json) IN (SELECT turn_id,row_json FROM app_progress_row_identities \
     WHERE turn_id IN (SELECT value FROM json_each(?1)) LIMIT 256)";
 const SESSION_EVENTS: &str = "DELETE FROM events WHERE id IN (SELECT id FROM events \
-    WHERE type=?1 AND json_extract(payload_json,'$.session_id')=?2 LIMIT 256)";
-const CHAT_ROWS: [&str; 3] = [
+    WHERE type=?1 AND json_extract(payload_json,'$.session_id') \
+    IN (SELECT value FROM json_each(?2)) LIMIT 256)";
+const CHAT_ROWS: [&str; 4] = [
     "DELETE FROM app_transport_projection_staged_outbounds WHERE action_id IN \
      (SELECT action_id FROM app_transport_projection_staged_outbounds WHERE chat_id=?1 LIMIT 256)",
     "DELETE FROM app_work_monitor WHERE chat_id=?1",
     "DELETE FROM app_work_monitor_dirty WHERE chat_id=?1",
+    "DELETE FROM app_initiated_messages WHERE chat_id=?1",
 ];
 const PAGE_END: &str =
     "SELECT max(id) FROM (SELECT id FROM events WHERE id>?1 ORDER BY id LIMIT 256)";
@@ -48,6 +53,7 @@ pub(super) async fn purge(
     app: &AppApplication,
     chat: &str,
     session: &str,
+    sessions: &BTreeSet<String>,
     turns: Vec<String>,
 ) -> Result<(), GatewayApplicationError> {
     for chunk in turns.chunks(TURN_CHUNK) {
@@ -55,7 +61,7 @@ pub(super) async fn purge(
         delete_all(app, TURN_EVENTS, vec![ids.clone()]).await?;
         delete_all(app, PROGRESS_IDENTITIES, vec![ids]).await?;
     }
-    indexed_events(app, chat).await?;
+    indexed_events(app, chat, sessions).await?;
     other_events(app, chat).await?;
     for sql in CHAT_ROWS {
         delete_all(app, sql, vec![chat.to_owned()]).await?;
@@ -63,6 +69,7 @@ pub(super) async fn purge(
     visits(app, chat).await?;
     erase_terms(app).await?;
     transcript_spool(app, chat, session).await?;
+    composer_draft(app, chat).await?;
     empty_wal(app).await
 }
 
@@ -134,7 +141,15 @@ async fn delete_all(
 }
 
 /// Walks the event types through their index, so each delete stays indexed.
-async fn indexed_events(app: &AppApplication, chat: &str) -> Result<(), GatewayApplicationError> {
+/// Some events name the runtime session and not the chat.
+async fn indexed_events(
+    app: &AppApplication,
+    chat: &str,
+    sessions: &BTreeSet<String>,
+) -> Result<(), GatewayApplicationError> {
+    let mut ids: BTreeSet<&str> = sessions.iter().map(String::as_str).collect();
+    ids.insert(chat);
+    let ids = serde_json::to_string(&ids).map_err(GatewayApplicationError::internal_from)?;
     let mut after = String::new();
     loop {
         let cursor = after.clone();
@@ -154,7 +169,7 @@ async fn indexed_events(app: &AppApplication, chat: &str) -> Result<(), GatewayA
             return Ok(());
         };
         if kind != "session.permanently_deleted" {
-            delete_all(app, SESSION_EVENTS, vec![kind.clone(), chat.to_owned()]).await?;
+            delete_all(app, SESSION_EVENTS, vec![kind.clone(), ids.clone()]).await?;
         }
         after = kind;
     }
@@ -204,6 +219,16 @@ async fn transcript_spool(
     session: &str,
 ) -> Result<(), GatewayApplicationError> {
     let path = projection::spool_file(&app.butler_data, chat, session);
+    remove_if_present(path).await
+}
+
+/// The draft the desktop app keeps for the chat, named by a digest of its id.
+async fn composer_draft(app: &AppApplication, chat: &str) -> Result<(), GatewayApplicationError> {
+    let name = format!("{:x}.json", Sha256::digest(chat.as_bytes()));
+    remove_if_present(app.butler_data.join("app/composer-drafts").join(name)).await
+}
+
+async fn remove_if_present(path: PathBuf) -> Result<(), GatewayApplicationError> {
     tokio::task::spawn_blocking(move || match std::fs::remove_file(path) {
         Err(error) if error.kind() != std::io::ErrorKind::NotFound => Err(error),
         _ => Ok(()),

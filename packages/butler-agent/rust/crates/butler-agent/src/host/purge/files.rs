@@ -10,11 +10,14 @@ use std::{
 
 use butler_gateway::gateway::AppPurgeKeys;
 use butler_platform::{data_paths, secure_fs};
+use butler_runtime::outputs::OutputStore;
 use serde_json::Value;
 
 const TOOL_OUTPUTS: &str = "artifacts/tool-output";
 const EXTERNAL: &str = "external";
 const INBOUND_STATES: [&str; 4] = ["pending", "processing", "processed", "failed"];
+/// What a settled record can be renamed to; it keeps the message text.
+const INBOUND_LEFTOVERS: [&str; 4] = ["interrupted", "deferred", "recovered", "withdrawn"];
 /// The one part of a runtime session id that file names spell differently.
 const APP_SESSION_PREFIX: &str = "butler/app-";
 
@@ -33,7 +36,10 @@ pub(super) fn remove(data_root: &Path, keys: &AppPurgeKeys) -> io::Result<()> {
     )
     .map_err(io::Error::other)?;
     tool_outputs(&data_root.join(TOOL_OUTPUTS), &keys.tool_outputs)?;
+    let outputs = OutputStore::new(data_root);
     for session in &keys.sessions {
+        // Outputs a steward or worker never handed over are filed under its own id.
+        outputs.remove_session(session)?;
         transcript(data_root, session)?;
         external_folders(data_root, session)?;
     }
@@ -171,15 +177,25 @@ fn external_folders(data_root: &Path, session: &str) -> io::Result<()> {
     Ok(())
 }
 
+/// `<id>.json`, or a settled leftover of it.
+fn inbound_record(path: &Path) -> bool {
+    let Some(extension) = path.extension() else {
+        return false;
+    };
+    extension == "json"
+        || INBOUND_LEFTOVERS.iter().any(|left| extension == *left)
+            && path
+                .file_stem()
+                .is_some_and(|stem| Path::new(stem).extension().is_some_and(|e| e == "json"))
+}
+
 /// Queued and settled inbound events carry the message text.
 fn inbound_events(root: &Path, sessions: &BTreeSet<String>) -> io::Result<()> {
     // In the order an event moves, so one that moves meanwhile is still seen.
     for state in INBOUND_STATES {
         for entry in entries(&root.join(state))? {
             let path = entry.path();
-            if path.extension().is_none_or(|extension| extension != "json")
-                || !entry.file_type()?.is_file()
-            {
+            if !inbound_record(&path) || !entry.file_type()?.is_file() {
                 continue;
             }
             let mut bytes = Vec::new();

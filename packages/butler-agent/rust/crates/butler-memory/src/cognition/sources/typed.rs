@@ -284,6 +284,14 @@ pub(in crate::cognition) fn read_explicit_record(
     }))
 }
 
+/// Whether the instruction has a lifecycle binding at all.
+pub(in crate::cognition) fn explicit_rule_bound(
+    memory_root: &Path,
+    record_id: &str,
+) -> CognitionResult<bool> {
+    Ok(read_binding(memory_root, record_id)?.is_some())
+}
+
 pub(in crate::cognition) fn explicit_rule_lifecycle(
     memory_root: &Path,
     record_id: &str,

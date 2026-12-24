@@ -155,20 +155,21 @@ fn combine_failures(
     Ok(())
 }
 
-pub(in crate::gateway::application) async fn complete_all(
+/// A project delete answers without waiting for any purge: the worker closes
+/// every chat's owners and finishes its cleanup.
+pub(in crate::gateway::application) async fn hand_to_purge(
     app: &AppApplication,
     sessions: Vec<String>,
 ) {
     for session in sessions {
-        // Each store owns its receipt. Neither failure skips the other store
-        // or a later chat.
+        // Canon keeps its own receipt. A failure does not skip a later chat.
         if let Err(error) =
             canon_queue::complete_delete(app, format!("session-delete:{session}")).await
         {
             log_left(&session, &error);
         }
-        complete_logged(app, session).await;
     }
+    app.purge_worker.wake();
 }
 
 pub(in crate::gateway::application) async fn chat_archived(
@@ -380,6 +381,13 @@ pub(in crate::gateway::application) fn record_delete(
             |row| row.get(0),
         )
         .map_err(AppStorageError::sqlite)?;
+    // A cache built from the project's chats; it is rebuilt on demand.
+    db.execute(
+        "DELETE FROM project_dashboard_briefing_cache \
+         WHERE project_id=(SELECT project_id FROM chats WHERE id=?1)",
+        [session],
+    )
+    .map_err(AppStorageError::sqlite)?;
     db.execute(
         "INSERT INTO app_session_delete_cleanups(session_id,kind,session_hint,turns_json) \
          VALUES(?1,'delete',?2,?3) \

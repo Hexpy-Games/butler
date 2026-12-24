@@ -91,6 +91,7 @@ async fn pass(app: &AppApplication, cancel: &CancellationToken) -> bool {
             }
         };
         let full = page.len() == PAGE_SIZE;
+        close_owners(app, &page, cancel).await;
         for id in page {
             if cancel.is_cancelled() {
                 return finished;
@@ -107,6 +108,20 @@ async fn pass(app: &AppApplication, cancel: &CancellationToken) -> bool {
         }
         if !full {
             return finished;
+        }
+    }
+}
+
+/// Closes the approvals and jobs of every chat of a page before the first long
+/// purge starts. A chat that fails here is reported by its purge.
+async fn close_owners(app: &AppApplication, page: &[String], cancel: &CancellationToken) {
+    for id in page {
+        if cancel.is_cancelled() {
+            return;
+        }
+        let _guard = app.session_cleanup_locks.acquire(id.clone()).await;
+        if let Err((step, error)) = run_delete_steps(app, id).await {
+            tracing::debug!(session = %id, step, %error, "Owners of a deleted chat are not closed");
         }
     }
 }
@@ -157,13 +172,14 @@ async fn read_receipt(app: &AppApplication, id: String) -> Result<Option<Receipt
         .map_err(|error| ("receipt", app_error(error)))
 }
 
-async fn purge_one(
+/// The receipt of `id` and the failure its cleanup steps left, if any. `None`
+/// when there is no deletion to finish.
+async fn run_delete_steps(
     app: &AppApplication,
     id: &str,
-    cancel: &CancellationToken,
-) -> Result<(), Failure> {
+) -> Result<Option<(Receipt, Option<Failure>)>, Failure> {
     let Some(receipt) = read_receipt(app, id.to_owned()).await? else {
-        return Ok(());
+        return Ok(None);
     };
     // Before any step: nothing of a chat that is in use again may be touched.
     let hint = BTreeSet::from([receipt.hint.clone()]);
@@ -175,6 +191,17 @@ async fn purge_one(
             cleanup_failure = Some(("cleanup_steps", GatewayApplicationError::internal()));
         }
     }
+    Ok(Some((receipt, cleanup_failure)))
+}
+
+async fn purge_one(
+    app: &AppApplication,
+    id: &str,
+    cancel: &CancellationToken,
+) -> Result<(), Failure> {
+    let Some((receipt, cleanup_failure)) = run_delete_steps(app, id).await? else {
+        return Ok(());
+    };
     tokio::select! {
         () = cancel.cancelled() => Ok(()),
         result = purge_stores(app, id, &receipt, cleanup_failure) => result,
@@ -206,7 +233,7 @@ async fn purge_stores(
     if stored.as_ref() != Some(&keys) {
         store_keys(app, id.to_owned(), receipt.generation, &keys).await?;
     }
-    let copies_in_use = port
+    let still_in_use = port
         .purge(keys.clone())
         .await
         .map_err(|error| ("stores", error))?;
@@ -220,9 +247,15 @@ async fn purge_stores(
         })?;
         turns.extend(recorded);
     }
-    app_rows::purge(app, id, &receipt.hint, turns.into_iter().collect())
-        .await
-        .map_err(|error| ("app_rows", error))?;
+    app_rows::purge(
+        app,
+        id,
+        &receipt.hint,
+        &keys.sessions,
+        turns.into_iter().collect(),
+    )
+    .await
+    .map_err(|error| ("app_rows", error))?;
     if let Some(failure) = cleanup_failure {
         return Err(failure);
     }
@@ -239,10 +272,10 @@ async fn purge_stores(
     app_rows::empty_wal(app)
         .await
         .map_err(|error| ("empty_logs", error))?;
-    if copies_in_use {
+    if still_in_use {
         return Err((
-            "working_copies",
-            GatewayApplicationError::public(409, "purge_copies_in_use", "Still in use."),
+            "in_use",
+            GatewayApplicationError::public(409, "purge_still_in_use", "Still in use."),
         ));
     }
     cleanup::clear_record(app, id.to_owned(), "delete".to_owned(), receipt.generation)

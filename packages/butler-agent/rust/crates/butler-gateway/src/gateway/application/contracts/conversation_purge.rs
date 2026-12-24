@@ -29,7 +29,8 @@ pub trait AppConversationPurge: Send + Sync + 'static {
     /// Reads the identities still stored. Fails while any turn of the tree is live.
     fn capture(&self, session: String) -> ApplicationFuture<AppPurgeKeys>;
     /// Removes what the stores outside the App database hold for exactly these keys.
-    /// True while a live turn still uses a prompt copy made before this run.
+    /// True while something running still holds a copy: a live turn a prompt
+    /// copy made before this run, or a memory extraction an input quoting the chat.
     fn purge(&self, keys: AppPurgeKeys) -> ApplicationFuture<bool>;
     /// Empties the write-ahead logs of those stores.
     fn empty_logs(&self) -> ApplicationFuture<()>;

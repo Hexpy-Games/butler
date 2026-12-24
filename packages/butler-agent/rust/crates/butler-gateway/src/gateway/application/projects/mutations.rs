@@ -141,7 +141,7 @@ impl AppApplication {
             .await
             .map_err(app_error)?;
         if action == ProjectLifecycle::PermanentDelete {
-            cleanup::complete_all(self, deleted_sessions).await;
+            cleanup::hand_to_purge(self, deleted_sessions).await;
         } else {
             for session_id in &sessions {
                 cleanup::complete_logged(self, session_id.clone()).await;

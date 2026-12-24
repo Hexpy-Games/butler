@@ -40,6 +40,7 @@ fn waits(db: &Connection, id: &str) -> Result<bool, AppStorageError> {
         WHERE r.id=?1 AND a.state='held')", [id], |r| r.get(0)).map_err(AppStorageError::sqlite)
 }
 
+/// Stores nothing when the chat is gone.
 pub(in crate::gateway::application) fn enqueue(
     db: &Connection,
     identity: (&str, &str),
@@ -50,7 +51,7 @@ pub(in crate::gateway::application) fn enqueue(
     now: &str,
 ) -> Result<bool, AppStorageError> {
     let (id, chat) = identity;
-    db.execute("INSERT OR IGNORE INTO app_initiated_messages(id,chat_id,kind,source_key,text,payload_json,state,created_at) VALUES(?1,?7,?2,?3,?4,?5,'held',?6)",
+    db.execute("INSERT OR IGNORE INTO app_initiated_messages(id,chat_id,kind,source_key,text,payload_json,state,created_at) SELECT ?1,?7,?2,?3,?4,?5,'held',?6 WHERE EXISTS(SELECT 1 FROM chats WHERE id=?7)",
         params![id,kind,source,text,payload.to_string(),now,chat]).map(|count| count != 0).map_err(AppStorageError::sqlite)
 }
 

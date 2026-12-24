@@ -162,11 +162,13 @@ pub(in crate::gateway::application) async fn sweep(
     loop {
         let (ids, full) = sweep_batch(app, expire).await?;
         expire = false;
-        for id in ids {
+        if !ids.is_empty() {
             app.dependencies
                 .message_files
-                .remove_original(id.clone())
+                .remove_originals(ids.clone())
                 .await?;
+        }
+        for id in ids {
             app.storage
                 .execute(move |db| {
                     db.execute(REMOVE_SWEEP, [id])

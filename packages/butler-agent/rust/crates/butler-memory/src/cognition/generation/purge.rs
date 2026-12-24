@@ -32,16 +32,17 @@ struct Generation {
 }
 
 /// Purges every generation under one write lease. Repeating it is safe: what is
-/// still to be removed is recorded in each graph until it is gone.
+/// still to be removed is recorded in each graph until it is gone. `true` when
+/// a running extraction window still quotes them, so a later call must finish.
 pub async fn purge_conversations(
     data_root: &Path,
     paths: &CognitionPathEnvironment,
     coordinator: Arc<CognitionWriteCoordinator>,
     conversations: BTreeSet<String>,
     cancellation: CancellationToken,
-) -> CognitionResult<()> {
+) -> CognitionResult<bool> {
     if discover(data_root, paths).await?.is_empty() {
-        return Ok(());
+        return Ok(false);
     }
     let lock = paths.consolidation_lock(data_root);
     let mut lease =
@@ -50,7 +51,7 @@ pub async fn purge_conversations(
     let succeeded = result.is_ok();
     let released = blocking(move || lease.release(succeeded).map_err(failed)).await;
     coordinator.invalidate_inventory();
-    result.and(released)
+    result.and_then(|quoted| released.map(|()| quoted))
 }
 
 async fn purge_leased(
@@ -59,8 +60,9 @@ async fn purge_leased(
     conversations: &BTreeSet<String>,
     lease: &mut CognitionWriteLease,
     cancellation: &CancellationToken,
-) -> CognitionResult<()> {
+) -> CognitionResult<bool> {
     let lock = paths.consolidation_lock(data_root);
+    let mut quoted = false;
     let conversations = serde_json::to_string(conversations).map_err(failed)?;
     // Listed again: the set may have changed while the lease was awaited.
     for generation in discover(data_root, paths).await? {
@@ -73,6 +75,7 @@ async fn purge_leased(
             cancellation.clone(),
         );
         let pending = blocking(move || graph::prune(&path, &ids, &token)).await?;
+        quoted |= pending.windows;
         erase_terms(&generation.graph, (&mut *lease, &lock), cancellation).await?;
         vectors::remove(&generation, &pending.vectors, cancellation).await?;
         let graph = generation.graph.clone();
@@ -80,7 +83,7 @@ async fn purge_leased(
         blocking(move || finish(&data_root, &generation, &pending)).await?;
         empty_wal(&graph).await?;
     }
-    Ok(())
+    Ok(quoted)
 }
 
 /// What removed episodes left in the search index, one step at a time.

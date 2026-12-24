@@ -288,6 +288,7 @@ pub fn session_deleted(
             )?;
             tx.execute(sql::DELETE_BINDINGS, [session])?;
             changed(tx, ctx, session)?;
+            super::super::proposals::discard_session_drafts(tx, ctx, session)?;
             tx.execute(sql::CANCEL_INTENTS, [session])?;
             tx.execute(sql::CANCEL_OTHER_INTENTS, [session])?;
             // A deleted source has no turn left to stop. Keep the committed move

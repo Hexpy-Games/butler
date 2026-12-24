@@ -2,12 +2,13 @@
 
 mod outcome;
 mod prompt;
+mod purge;
 mod recovery;
 mod storage;
 mod support;
 mod todo_view;
 
-use std::{path::PathBuf, sync::Arc, thread::JoinHandle};
+use std::{collections::BTreeSet, path::PathBuf, sync::Arc, thread::JoinHandle};
 
 use serde_json::Value;
 use tokio::sync::{Mutex, mpsc, oneshot};
@@ -41,6 +42,7 @@ enum Job {
     Reconcile(AppWorkStreamTurnOutcome, Reply),
     Prompt(String, Option<String>, Reply),
     Link(WorkStreamScope, String, &'static str, Reply),
+    Purge(BTreeSet<String>, Reply),
 }
 
 type Reply = oneshot::Sender<Result<Value, BtccError>>;
@@ -82,6 +84,9 @@ impl WorkStreams {
                         }
                         Job::Link(scope, target_id, field, reply) => {
                             (store.link(&scope, &target_id, field), reply)
+                        }
+                        Job::Purge(sessions, reply) => {
+                            (store.purge_sessions(&sessions).map(|()| Value::Null), reply)
                         }
                     };
                     let _ = reply.send(result);
@@ -156,6 +161,13 @@ impl WorkStreams {
                 .map_err(|_| failure("work_stream_owner_join_failed", "worker panicked"))?;
         }
         Ok(())
+    }
+
+    /// Removes what these deleted sessions left in work streams and todo lists.
+    pub(crate) async fn purge_sessions(&self, sessions: BTreeSet<String>) -> Result<(), BtccError> {
+        self.submit(|reply| Job::Purge(sessions, reply))
+            .await
+            .map(|_| ())
     }
 
     pub(crate) async fn link_orchestration(

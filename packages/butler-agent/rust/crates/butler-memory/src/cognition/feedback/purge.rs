@@ -6,7 +6,7 @@ use sha2::{Digest, Sha256};
 
 use crate::cognition::CognitionResult;
 
-use super::{FeedbackStore, LessonFile, WorkRecord, scope_key};
+use super::{Evidence, FeedbackStore, LessonFile, WorkRecord, scope_key};
 
 /// The work record id of the request message `message_id`.
 pub fn work_record_id(message_id: &str) -> String {
@@ -20,7 +20,8 @@ pub fn work_record_id(message_id: &str) -> String {
     format!("r-{hex}")
 }
 
-/// Drops the work records of `messages` and the lessons that rest on them alone.
+/// Drops the work records of `messages`, the lessons that rest on them alone,
+/// and what other lessons list from them.
 pub fn purge_feedback(store: &FeedbackStore, messages: &BTreeSet<String>) -> CognitionResult<()> {
     purge_work(store, messages)?;
     let records: HashSet<String> = messages.iter().map(|id| work_record_id(id)).collect();
@@ -60,18 +61,44 @@ fn purge_lessons(store: &FeedbackStore, records: &HashSet<String>) -> CognitionR
         let Some(mut file) = store.read_json::<LessonFile>(&rel)? else {
             continue;
         };
-        let before = file.items.len();
-        // Old evidence rows are dropped, so more situations than rows means
-        // some support is unknown and the lesson stays.
-        file.items.retain(|lesson| {
-            lesson.evidence.is_empty()
-                || lesson.situations as usize > lesson.evidence.len()
-                || !lesson
+        let mut changed = false;
+        file.items.retain_mut(|lesson| {
+            let supported = |evidence: &[Evidence]| {
+                evidence
+                    .iter()
+                    .map(|item| item.conversation.as_str())
+                    .collect::<HashSet<_>>()
+                    .len()
+            };
+            if !lesson
+                .evidence
+                .iter()
+                .any(|item| records.contains(&item.record))
+            {
+                return true;
+            }
+            changed = true;
+            let known = supported(&lesson.evidence);
+            // Old evidence rows are dropped, so more situations than listed
+            // conversations means some support is unknown and the lesson stays.
+            if lesson.situations as usize <= known
+                && lesson
                     .evidence
                     .iter()
                     .all(|item| records.contains(&item.record))
+            {
+                return false;
+            }
+            lesson
+                .evidence
+                .retain(|item| !records.contains(&item.record));
+            let gone = known - supported(&lesson.evidence);
+            lesson.situations = lesson
+                .situations
+                .saturating_sub(u32::try_from(gone).unwrap_or(u32::MAX));
+            true
         });
-        if file.items.len() != before {
+        if changed {
             store.write_json(&rel, &file)?;
         }
     }

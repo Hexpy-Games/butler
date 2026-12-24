@@ -3,7 +3,7 @@
 use rusqlite::{Connection, params};
 use std::collections::HashSet;
 
-use super::{failed, graph};
+use super::failed;
 use crate::cognition::{
     CognitionResult, extraction::ExtractInput, graph::meaning_input_hash, sources,
 };
@@ -18,10 +18,10 @@ macro_rules! said_there {
     };
 }
 
-/// A window that may be edited. A running one belongs to its job.
-macro_rules! editable {
+/// A window whose input can be read.
+macro_rules! quotable {
     () => {
-        "w.state<>'running' AND w.input_json IS NOT NULL AND json_valid(w.input_json)"
+        "w.input_json IS NOT NULL AND json_valid(w.input_json)"
     };
 }
 
@@ -41,7 +41,7 @@ pub(super) fn quoting(db: &Connection, conversations: &str) -> CognitionResult<b
     db.query_row(
         concat!(
             "SELECT EXISTS(SELECT 1 FROM memory_projection_windows w WHERE ",
-            editable!(),
+            quotable!(),
             " AND json_array_length(w.input_json,'$.context_units')>0 AND ",
             said_there!(),
             ")"
@@ -58,8 +58,45 @@ pub(super) fn remember_nodes(db: &Connection) -> CognitionResult<()> {
         .map_err(failed)
 }
 
-/// A window whose input quotes something the purge removes.
-struct Quoting {
+/// After the prune: records every window that quotes something removed, then
+/// edits those that no job is running.
+pub(super) fn scrub(db: &Connection, conversations: &str) -> CognitionResult<()> {
+    record(db, conversations)?;
+    edit_recorded(db)
+}
+
+/// The record outlives this attempt: what the prune removed cannot be told
+/// apart later.
+fn record(db: &Connection, conversations: &str) -> CognitionResult<()> {
+    db.execute_batch(concat!(
+        "CREATE TEMP TABLE purge_gone AS SELECT id FROM purge_nodes \
+           WHERE id NOT IN (SELECT id FROM memory_nodes);
+         INSERT OR IGNORE INTO memory_purge_pending \
+           SELECT 'window',w.window_ref FROM memory_projection_windows w WHERE ",
+        quotable!(),
+        " AND (EXISTS(SELECT 1 FROM json_each(w.input_json,'$.candidates') c \
+             WHERE json_extract(c.value,'$.ref') IN (SELECT id FROM purge_gone)) \
+           OR EXISTS(SELECT 1 FROM json_each(w.input_json,'$.candidates') c, \
+             json_each(c.value,'$.evidence') e \
+             WHERE json_extract(e.value,'$.ref') IN (SELECT id FROM reset_sources)))"
+    ))
+    .map_err(failed)?;
+    db.execute(
+        concat!(
+            "INSERT OR IGNORE INTO memory_purge_pending \
+             SELECT 'said',w.window_ref FROM memory_projection_windows w WHERE ",
+            quotable!(),
+            " AND json_array_length(w.input_json,'$.context_units')>0 AND ",
+            said_there!()
+        ),
+        [conversations],
+    )
+    .map(drop)
+    .map_err(failed)
+}
+
+/// A recorded window whose job is not running.
+struct Recorded {
     window: String,
     said_there: bool,
     /// A pending window without saved work or a committed meaning is built
@@ -68,21 +105,10 @@ struct Quoting {
     input: String,
 }
 
-/// After the prune: drops the conversation context of windows said there, and
-/// the candidates and evidence that are gone.
-pub(super) fn scrub(db: &Connection, conversations: &str) -> CognitionResult<()> {
-    db.execute_batch(
-        "CREATE TEMP TABLE purge_gone AS SELECT id FROM purge_nodes \
-         WHERE id NOT IN (SELECT id FROM memory_nodes)",
-    )
-    .map_err(failed)?;
-    let windows = affected(db, conversations)?;
-    if windows.is_empty() {
-        return Ok(());
-    }
-    let gone: HashSet<String> = graph::strings(db, "SELECT id FROM purge_gone")?;
-    let removed: HashSet<String> = graph::strings(db, "SELECT id FROM reset_sources")?;
-    for window in windows {
+/// Edits the recorded windows and forgets them. A running one belongs to its
+/// job and stays recorded; one that is gone is forgotten.
+pub(super) fn edit_recorded(db: &Connection) -> CognitionResult<()> {
+    for window in recorded(db)? {
         if window.rebuild {
             db.execute(
                 "UPDATE memory_projection_windows SET input_json=NULL,input_sha256=NULL \
@@ -91,7 +117,7 @@ pub(super) fn scrub(db: &Connection, conversations: &str) -> CognitionResult<()>
             )
             .map_err(failed)?;
         } else {
-            rewrite(db, &window, &gone, &removed)?;
+            rewrite(db, &window)?;
         }
         db.execute(
             "UPDATE memory_projection_attempts SET recovery_request_json=json_remove(\
@@ -101,31 +127,32 @@ pub(super) fn scrub(db: &Connection, conversations: &str) -> CognitionResult<()>
         )
         .map_err(failed)?;
     }
-    Ok(())
+    db.execute(
+        "DELETE FROM memory_purge_pending WHERE kind IN ('window','said') AND id NOT IN \
+         (SELECT window_ref FROM memory_projection_windows \
+          WHERE state='running' AND input_json IS NOT NULL)",
+        [],
+    )
+    .map(drop)
+    .map_err(failed)
 }
 
-fn affected(db: &Connection, conversations: &str) -> CognitionResult<Vec<Quoting>> {
+fn recorded(db: &Connection) -> CognitionResult<Vec<Recorded>> {
     let sql = concat!(
-        "SELECT window_ref,said_there,rebuild,input_json FROM (SELECT w.window_ref,",
-        said_there!(),
-        " AND json_array_length(w.input_json,'$.context_units')>0 AS said_there,\
+        "SELECT w.window_ref,\
+         EXISTS(SELECT 1 FROM memory_purge_pending p WHERE p.kind='said' AND p.id=w.window_ref),\
          w.state='pending' AND w.output_json IS NULL AND w.recovery_revision IS NULL \
            AND NOT EXISTS(SELECT 1 FROM memory_meaning_commits m \
-             WHERE m.window_ref=w.window_ref) AS rebuild,\
-         w.input_json,\
-         EXISTS(SELECT 1 FROM json_each(w.input_json,'$.candidates') c \
-           WHERE json_extract(c.value,'$.ref') IN (SELECT id FROM purge_gone)) \
-         OR EXISTS(SELECT 1 FROM json_each(w.input_json,'$.candidates') c, \
-           json_each(c.value,'$.evidence') e \
-           WHERE json_extract(e.value,'$.ref') IN (SELECT id FROM reset_sources)) AS stale \
-         FROM memory_projection_windows w WHERE ",
-        editable!(),
-        ") WHERE said_there OR stale"
+             WHERE m.window_ref=w.window_ref),\
+         w.input_json FROM memory_projection_windows w \
+         WHERE w.state<>'running' AND w.window_ref IN \
+           (SELECT id FROM memory_purge_pending WHERE kind IN ('window','said')) AND ",
+        quotable!()
     );
     db.prepare(sql)
         .map_err(failed)?
-        .query_map([conversations], |row| {
-            Ok(Quoting {
+        .query_map([], |row| {
+            Ok(Recorded {
                 window: row.get(0)?,
                 said_there: row.get(1)?,
                 rebuild: row.get(2)?,
@@ -137,12 +164,33 @@ fn affected(db: &Connection, conversations: &str) -> CognitionResult<Vec<Quoting
         .map_err(failed)
 }
 
-fn rewrite(
-    db: &Connection,
-    window: &Quoting,
-    gone: &HashSet<String>,
-    removed: &HashSet<String>,
-) -> CognitionResult<()> {
+/// The refs of `input` that the graph no longer holds.
+fn missing(db: &Connection, sql: &str, input: &str) -> CognitionResult<HashSet<String>> {
+    db.prepare_cached(sql)
+        .map_err(failed)?
+        .query_map([input], |row| row.get(0))
+        .map_err(failed)?
+        .collect::<Result<_, _>>()
+        .map_err(failed)
+}
+
+fn rewrite(db: &Connection, window: &Recorded) -> CognitionResult<()> {
+    let gone = missing(
+        db,
+        "SELECT json_extract(c.value,'$.ref') FROM json_each(?1,'$.candidates') c \
+         WHERE json_extract(c.value,'$.ref') NOT IN (SELECT id FROM memory_nodes)",
+        &window.input,
+    )?;
+    let removed = missing(
+        db,
+        "SELECT json_extract(e.value,'$.ref') FROM json_each(?1,'$.candidates') c, \
+         json_each(c.value,'$.evidence') e WHERE NOT EXISTS(SELECT 1 FROM memory_chunk_sources s \
+         WHERE s.source_id=json_extract(e.value,'$.ref'))",
+        &window.input,
+    )?;
+    if gone.is_empty() && removed.is_empty() && !window.said_there {
+        return Ok(());
+    }
     let mut input: ExtractInput = serde_json::from_str(&window.input).map_err(failed)?;
     if window.said_there {
         let before = meaning_input_hash(&input)?;
