@@ -51,7 +51,13 @@ pub async fn purge_conversations(
     let succeeded = result.is_ok();
     let released = blocking(move || lease.release(succeeded).map_err(failed)).await;
     coordinator.invalidate_inventory();
-    result.and_then(|quoted| released.map(|()| quoted))
+    let (quoted, graphs) = result?;
+    released?;
+    // A reader can hold a WAL for seconds: no writer waits behind that.
+    for graph in graphs {
+        empty_wal(&graph).await?;
+    }
+    Ok(quoted)
 }
 
 async fn purge_leased(
@@ -60,9 +66,10 @@ async fn purge_leased(
     conversations: &BTreeSet<String>,
     lease: &mut CognitionWriteLease,
     cancellation: &CancellationToken,
-) -> CognitionResult<bool> {
+) -> CognitionResult<(bool, Vec<PathBuf>)> {
     let lock = paths.consolidation_lock(data_root);
     let mut quoted = false;
+    let mut graphs = Vec::new();
     let conversations = serde_json::to_string(conversations).map_err(failed)?;
     // Listed again: the set may have changed while the lease was awaited.
     for generation in discover(data_root, paths).await? {
@@ -81,9 +88,9 @@ async fn purge_leased(
         let graph = generation.graph.clone();
         let (data_root, generation) = (data_root.to_owned(), generation.clone());
         blocking(move || finish(&data_root, &generation, &pending)).await?;
-        empty_wal(&graph).await?;
+        graphs.push(graph);
     }
-    Ok(quoted)
+    Ok((quoted, graphs))
 }
 
 /// What removed episodes left in the search index, one step at a time.

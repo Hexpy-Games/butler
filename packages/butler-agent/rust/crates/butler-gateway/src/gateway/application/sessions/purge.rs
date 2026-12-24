@@ -289,8 +289,25 @@ async fn ensure_unowned(
     id: String,
     sessions: BTreeSet<String>,
 ) -> Result<(), Failure> {
-    let owned = app
-        .storage
+    let owned = owned(app, id, sessions)
+        .await
+        .map_err(|error| ("ownership", error))?;
+    if owned {
+        return Err((
+            "ownership",
+            GatewayApplicationError::public(409, "purge_identity_owned", "Still owned."),
+        ));
+    }
+    Ok(())
+}
+
+/// Whether a living chat has this id or owns one of the sessions.
+pub(super) async fn owned(
+    app: &AppApplication,
+    id: String,
+    sessions: BTreeSet<String>,
+) -> Result<bool, GatewayApplicationError> {
+    app.storage
         .read(move |db| {
             let exists: bool = db
                 .query_row(
@@ -310,14 +327,7 @@ async fn ensure_unowned(
             Ok(false)
         })
         .await
-        .map_err(|error| ("ownership", app_error(error)))?;
-    if owned {
-        return Err((
-            "ownership",
-            GatewayApplicationError::public(409, "purge_identity_owned", "Still owned."),
-        ));
-    }
-    Ok(())
+        .map_err(app_error)
 }
 
 async fn store_keys(

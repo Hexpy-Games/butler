@@ -5,9 +5,9 @@ use super::super::{
     AppApplication, AppAssetCommand, AppMemoryCommand, GatewayApplicationError, app_error, canon,
     canon_queue, storage::AppStorageError,
 };
-use super::identity;
+use super::{identity, purge};
 use rusqlite::OptionalExtension;
-use std::sync::Arc;
+use std::{collections::BTreeSet, sync::Arc};
 use tokio_util::sync::CancellationToken;
 
 const PAGE_SIZE: usize = 100;
@@ -117,7 +117,7 @@ pub(super) async fn complete_locked(
         // Older versions recorded archive debt without a hint; there is nothing to do.
         ("archive", None) => return clear_record(app, session_id, kind, generation).await,
         ("archive", Some(hint)) => archive_steps(app, session_id.clone(), hint).await,
-        ("delete", Some(hint)) => delete_steps(app, session_id.clone(), hint).await,
+        ("delete", Some(hint)) => deletion_steps(app, session_id.clone(), hint).await?,
         _ => return Err(GatewayApplicationError::internal()),
     };
     // The purge worker finishes a deletion and clears its receipt.
@@ -139,6 +139,24 @@ pub(super) async fn complete_locked(
         return Ok(());
     }
     clear_record(app, session_id, kind, generation).await
+}
+
+/// The steps of a pending deletion. A chat created again under its id is not
+/// deleted: only its own archive closes anything.
+async fn deletion_steps(
+    app: &AppApplication,
+    session_id: String,
+    hint: String,
+) -> Result<Vec<(&'static str, Result<(), GatewayApplicationError>)>, GatewayApplicationError> {
+    let sessions = BTreeSet::from([hint.clone()]);
+    if !purge::owned(app, session_id.clone(), sessions).await? {
+        return Ok(delete_steps(app, session_id, hint).await);
+    }
+    Ok(if chat_archived(app, session_id.clone()).await? {
+        archive_steps(app, session_id, hint).await
+    } else {
+        Vec::new()
+    })
 }
 
 fn combine_failures(

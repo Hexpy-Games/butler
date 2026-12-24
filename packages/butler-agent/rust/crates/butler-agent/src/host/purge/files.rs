@@ -4,14 +4,14 @@
 use std::{
     collections::BTreeSet,
     fs, io,
-    io::{BufRead, BufReader, Read},
+    io::{BufRead, BufReader, Read, Write},
     path::{Path, PathBuf},
 };
 
 use butler_gateway::gateway::AppPurgeKeys;
 use butler_platform::{data_paths, secure_fs};
 use butler_runtime::outputs::OutputStore;
-use serde_json::Value;
+use serde_json::{Map, Value};
 
 const TOOL_OUTPUTS: &str = "artifacts/tool-output";
 const EXTERNAL: &str = "external";
@@ -122,17 +122,71 @@ fn owned_by(path: &Path, field: &'static str, id: &str) -> io::Result<bool> {
     Ok(!other && (named || unambiguous(id)))
 }
 
-/// File names are lossy, so the file must say it is this session's.
+/// File names are lossy, so the file must say it is this session's. Its tool
+/// calls stay, without content, for the usage totals.
 fn transcript(data_root: &Path, session: &str) -> io::Result<()> {
     let path = butler_runtime::operations::session_transcript_path(data_root, session);
     if !is_file(&path)? {
         return Ok(());
     }
-    if owned_by(&path, "sessionId", session)? {
+    if !owned_by(&path, "sessionId", session)? {
+        tracing::warn!(session = %session, "A transcript of another owner was left");
+        return Ok(());
+    }
+    let (mut kept, mut reduced) = (false, true);
+    for line in lines(&path)? {
+        let line = line?;
+        match tool_line(&line, session) {
+            Some(tool) => {
+                kept = true;
+                reduced &= tool.as_bytes() == line;
+            }
+            None => reduced = false,
+        }
+    }
+    if !kept {
         return missing_is_done(fs::remove_file(&path));
     }
-    tracing::warn!(session = %session, "A transcript of another owner was left");
-    Ok(())
+    if reduced {
+        return Ok(());
+    }
+    let write = |file: &mut fs::File| {
+        for line in lines(&path)? {
+            if let Some(tool) = tool_line(&line?, session) {
+                writeln!(file, "{tool}")?;
+            }
+        }
+        Ok(())
+    };
+    secure_fs::replace_private(&path, write, |error| error)
+}
+
+fn lines(path: &Path) -> io::Result<impl Iterator<Item = io::Result<Vec<u8>>>> {
+    Ok(BufReader::new(secure_fs::open_read_no_follow(path)?).split(b'\n'))
+}
+
+/// What the usage totals read of a tool call or result, and nothing else.
+fn tool_line(line: &[u8], session: &str) -> Option<String> {
+    let event: Value = serde_json::from_slice(line).ok()?;
+    let kind = event["kind"]
+        .as_str()
+        .filter(|kind| matches!(*kind, "tool_call" | "tool_result"))?;
+    let name = event["payload"]["name"]
+        .as_str()
+        .filter(|name| !name.is_empty())?;
+    let mut kept = Map::new();
+    kept.insert("sessionId".into(), session.into());
+    kept.insert("kind".into(), kind.into());
+    if let Some(timestamp) = event["timestamp"].as_str() {
+        kept.insert("timestamp".into(), timestamp.into());
+    }
+    let mut payload = Map::new();
+    payload.insert("name".into(), name.into());
+    if let Some(ok) = event["payload"]["ok"].as_bool() {
+        payload.insert("ok".into(), ok.into());
+    }
+    kept.insert("payload".into(), payload.into());
+    Some(Value::Object(kept).to_string())
 }
 
 /// Whether no other session id can sanitize to the same file name.

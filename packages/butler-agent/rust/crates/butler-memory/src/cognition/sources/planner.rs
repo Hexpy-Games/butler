@@ -83,9 +83,11 @@ fn turn(
     extraction_version: &str,
     now: &str,
 ) -> Result<PreparedConversationSource, CognitionSourceError> {
-    let turn = reader.read_turn(turn_id)?;
-    let outcome = reader.read_turn_outcome(turn_id)?;
-    let (Some(turn), Some(outcome)) = (turn, outcome) else {
+    // A turn row that is gone was deleted: this source will never exist again.
+    let Some(turn) = reader.read_turn(turn_id)? else {
+        return Err(error(CognitionCode::MemorySourceIneligible));
+    };
+    let Some(outcome) = reader.read_turn_outcome(turn_id)? else {
         return Err(error(CognitionCode::MemorySourceNotTerminal));
     };
     if turn.session_id != session_id
