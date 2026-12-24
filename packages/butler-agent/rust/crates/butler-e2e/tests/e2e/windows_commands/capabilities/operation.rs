@@ -14,7 +14,7 @@ pub(super) async fn operation(
     Ok(result)
 }
 
-/// The sampler checks the maximum of all observations against the same budget.
+/// The sampler reports all observations before it checks any budget.
 pub(super) async fn observe_operation(
     s: &Scenario,
     chat: &str,
