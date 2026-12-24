@@ -60,9 +60,6 @@
   padding: var(--dialog-padding);
   outline: none;
   container-type: inline-size;
-  scrollbar-color: color-mix(in srgb, var(--line-strong) 70%, transparent)
-    transparent;
-  scrollbar-width: thin;
   transform: translate(-50%, -50%);
 }
 
@@ -211,21 +208,6 @@
   top: var(--dialog-close-inset);
   right: var(--dialog-close-inset);
   border-radius: var(--radius-pill);
-}
-
-.content::-webkit-scrollbar {
-  width: 8px;
-}
-
-.content::-webkit-scrollbar-track {
-  background: transparent;
-}
-
-.content::-webkit-scrollbar-thumb {
-  border: 2px solid transparent;
-  border-radius: var(--radius-pill);
-  background: color-mix(in srgb, var(--line-strong) 70%, transparent);
-  background-clip: content-box;
 }
 
 /* The icon-sm Button takes the hit target on phones and touch screens

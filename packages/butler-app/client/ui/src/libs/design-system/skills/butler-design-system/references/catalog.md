@@ -1726,12 +1726,12 @@ The header of a side panel: compact title, one-line description and trailing act
 
 `import { ScrollArea } from "@/butler-ds";` · stable · viewer: `?visual=design-system&page=blocks/ScrollArea`
 
-A scroll container with the shared edge fades and thin scrollbars on its scrolling axis.
+A scroll container with the shared edge fades and the shared scrollbar on its scrolling axis.
 
 - Use for: Any region that scrolls inside a fixed height or width
 - Not for: The whole page scrolls → `ManagementPage`
 - Not for: A sidebar list → `SidebarShell`
-- Tokens: `--scroll-fade-size`, `--scroll-area-max-height-xs`, `--scroll-area-min-height-xs`
+- Tokens: `--scroll-fade-size`, `--scroll-area-max-height-xs`, `--scroll-area-min-height-xs`, `--scrollbar-thumb`, `--scrollbar-thumb-hover`, `--scrollbar-lane`
 
 ### SetupWizardShell
 

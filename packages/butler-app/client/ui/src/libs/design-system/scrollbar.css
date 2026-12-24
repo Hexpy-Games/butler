@@ -1,0 +1,70 @@
+/*
+ * Shared scrollbar of the DS scrollers. Opt in with the dsScrollbar ref
+ * (lib/scrollbarWidth.ts), which sets data-scrollbar, and data-scrollbar-hover
+ * while the pointer is over the scrollbar's lane.
+ *
+ * Overlay scrollbars stay native: they take no layout width and widen by
+ * themselves under the pointer. Where native scrollbars are classic
+ * (data-classic-scrollbars on the root) the bar is styled below: its lane has
+ * one fixed width and only the thumb grows inside it, so hovering never moves
+ * the content.
+ */
+@property --scrollbar-emphasis {
+  syntax: "<number>";
+  inherits: false;
+  initial-value: 0;
+}
+
+/* scrollbar-color inherits: nested scrollers keep the resting color. */
+:where([data-scrollbar] > *) {
+  scrollbar-color: var(--scrollbar-thumb) transparent;
+}
+:where([data-scrollbar]) {
+  scrollbar-color: var(--scrollbar-thumb) transparent;
+  scrollbar-width: auto;
+}
+[data-scrollbar-hover] {
+  --scrollbar-emphasis: 1;
+  scrollbar-color: var(--scrollbar-thumb-hover) transparent;
+}
+
+@supports selector(::-webkit-scrollbar) {
+  /* Standard scrollbar colors would turn the styled bar off. */
+  :root[data-classic-scrollbars] [data-scrollbar] {
+    scrollbar-color: auto;
+  }
+  :root[data-classic-scrollbars] [data-scrollbar]::-webkit-scrollbar {
+    width: var(--scrollbar-lane);
+    height: var(--scrollbar-lane);
+  }
+  :root[data-classic-scrollbars] [data-scrollbar]::-webkit-scrollbar-track,
+  :root[data-classic-scrollbars] [data-scrollbar]::-webkit-scrollbar-corner {
+    background: transparent;
+  }
+  :root[data-classic-scrollbars] [data-scrollbar]::-webkit-scrollbar-thumb {
+    --scrollbar-emphasis: inherit;
+    min-width: var(--scrollbar-thumb-min-length);
+    min-height: var(--scrollbar-thumb-min-length);
+    /* 8px of the 12px lane at rest, 10px under the pointer. */
+    border: calc(2px - 1px * var(--scrollbar-emphasis)) solid transparent;
+    border-radius: var(--radius-pill);
+    background: color-mix(
+      in srgb,
+      var(--scrollbar-thumb-hover) calc(var(--scrollbar-emphasis) * 100%),
+      var(--scrollbar-thumb)
+    );
+    background-clip: content-box;
+  }
+  /* A drag may leave the lane; the held thumb stays emphasized. */
+  :root[data-classic-scrollbars]
+    [data-scrollbar]::-webkit-scrollbar-thumb:active {
+    --scrollbar-emphasis: 1;
+  }
+}
+
+/* No media rule: those are scoped to #root in the build and would miss dialogs
+   and popovers; the token is 0 under reduced motion. */
+[data-scrollbar] {
+  transition: --scrollbar-emphasis var(--motion-scrollbar)
+    var(--motion-ease-standard);
+}

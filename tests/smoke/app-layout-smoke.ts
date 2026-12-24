@@ -922,11 +922,12 @@ try {
         overflowY: style.overflowY,
         scrollbarColor: style.scrollbarColor,
         scrollbarWidth: style.scrollbarWidth,
+        sharedScrollbar: element.hasAttribute("data-scrollbar"),
       };
     });
   assert(
     sidebarScrollStyle.overflowY === "auto" &&
-      sidebarScrollStyle.scrollbarWidth === "thin" &&
+      sidebarScrollStyle.sharedScrollbar && sidebarScrollStyle.scrollbarWidth === "auto" &&
       sidebarScrollStyle.maskImage !== "none" &&
       sidebarScrollStyle.maskSize.includes("10px"),
     `sidebar fade mask should preserve the scrollbar gutter: ${JSON.stringify(sidebarScrollStyle)}`,
