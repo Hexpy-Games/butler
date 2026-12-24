@@ -32,18 +32,9 @@ const DELETE_UNUSED: &str = concat!(
 );
 
 impl SqlitePurgeRepository {
-    /// Removes every user and project prompt copy stored before now, except
+    /// Removes every user and project prompt copy stored before `cut`, except
     /// those a live turn uses. True when such a copy is left.
-    pub async fn purge_working_copies(&self) -> Result<bool, StorageError> {
-        let cut: String = self
-            .storage
-            .execute(|db| {
-                db.query_row("SELECT strftime('%Y-%m-%dT%H:%M:%fZ','now')", [], |row| {
-                    row.get(0)
-                })
-                .map_err(StorageError::sqlite)
-            })
-            .await?;
+    pub async fn purge_working_copies(&self, cut: String) -> Result<bool, StorageError> {
         if !self.stale_copies(cut.clone()).await? {
             return Ok(false);
         }

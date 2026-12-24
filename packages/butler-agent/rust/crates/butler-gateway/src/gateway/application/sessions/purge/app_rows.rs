@@ -33,16 +33,20 @@ const CHAT_ROWS: [&str; 4] = [
 ];
 const PAGE_END: &str =
     "SELECT max(id) FROM (SELECT id FROM events WHERE id>?1 ORDER BY id LIMIT 256)";
-/// Events that name their chat somewhere else than `$.session_id`.
+const POSTED_MESSAGES: &str = "DELETE FROM app_initiated_messages \
+    WHERE message_id IN (SELECT value FROM json_each(?1))";
+/// Events that name their chat somewhere else than `$.session_id`, or one of
+/// its turn-less messages.
 const NAMING_EVENTS: &str = "DELETE FROM events WHERE id>?1 AND id<=?2 \
-    AND type<>'session.permanently_deleted' AND ?3 IN (\
+    AND type<>'session.permanently_deleted' AND (?3 IN (\
     json_extract(payload_json,'$.chat_id'),\
     json_extract(payload_json,'$.session.id'),\
     json_extract(payload_json,'$.archived_session.id'),\
     json_extract(payload_json,'$.message.chat_id'),\
     json_extract(payload_json,'$.turn.chat_id'),\
     json_extract(payload_json,'$.automation.target_session_id'),\
-    json_extract(payload_json,'$.target_session_id'))";
+    json_extract(payload_json,'$.target_session_id')) \
+    OR json_extract(payload_json,'$.message.id') IN (SELECT value FROM json_each(?4)))";
 /// The deletion notice stays, without what older builds put in it.
 const DELETION_NOTICES: &str = "UPDATE events \
     SET payload_json=json_object('session',json_object('id',?3)) WHERE id>?1 AND id<=?2 \
@@ -55,6 +59,7 @@ pub(super) async fn purge(
     session: &str,
     sessions: &BTreeSet<String>,
     turns: Vec<String>,
+    messages: &str,
 ) -> Result<(), GatewayApplicationError> {
     for chunk in turns.chunks(TURN_CHUNK) {
         let ids = serde_json::to_string(chunk).map_err(GatewayApplicationError::internal_from)?;
@@ -62,7 +67,8 @@ pub(super) async fn purge(
         delete_all(app, PROGRESS_IDENTITIES, vec![ids]).await?;
     }
     indexed_events(app, chat, sessions).await?;
-    other_events(app, chat).await?;
+    other_events(app, chat, messages).await?;
+    delete_all(app, POSTED_MESSAGES, vec![messages.to_owned()]).await?;
     for sql in CHAT_ROWS {
         delete_all(app, sql, vec![chat.to_owned()]).await?;
     }
@@ -175,19 +181,23 @@ async fn indexed_events(
     }
 }
 
-async fn other_events(app: &AppApplication, chat: &str) -> Result<(), GatewayApplicationError> {
+async fn other_events(
+    app: &AppApplication,
+    chat: &str,
+    messages: &str,
+) -> Result<(), GatewayApplicationError> {
     let mut after = 0_i64;
     loop {
-        let chat = chat.to_owned();
+        let (chat, messages) = (chat.to_owned(), messages.to_owned());
         let end = erasing(app, move |db| {
             let end: Option<i64> = db
                 .query_row(PAGE_END, [after], |row| row.get(0))
                 .map_err(AppStorageError::sqlite)?;
             if let Some(end) = end {
-                for sql in [NAMING_EVENTS, DELETION_NOTICES] {
-                    db.execute(sql, params![after, end, chat])
-                        .map_err(AppStorageError::sqlite)?;
-                }
+                db.execute(NAMING_EVENTS, params![after, end, chat, messages])
+                    .map_err(AppStorageError::sqlite)?;
+                db.execute(DELETION_NOTICES, params![after, end, chat])
+                    .map_err(AppStorageError::sqlite)?;
             }
             Ok(end)
         })

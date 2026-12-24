@@ -107,9 +107,65 @@ async fn pass(app: &AppApplication, cancel: &CancellationToken) -> bool {
             }
         }
         if !full {
-            return finished;
+            let copies_dropped = finish_copies(app, cancel).await;
+            return finished && copies_dropped;
         }
     }
+}
+
+/// Prompt copies made before the last purge go once no live turn uses one; the
+/// purged receipts wait for that. False while any of them is left.
+async fn finish_copies(app: &AppApplication, cancel: &CancellationToken) -> bool {
+    let result = tokio::select! {
+        () = cancel.cancelled() => return true,
+        result = drop_copies(app) => result,
+    };
+    if let Err((step, error)) = &result {
+        tracing::warn!(step, %error, "Purge of a deleted conversation is left for later");
+    }
+    result.is_ok()
+}
+
+async fn drop_copies(app: &AppApplication) -> Result<(), Failure> {
+    let cut: Option<String> = app
+        .storage
+        .read(|db| {
+            db.query_row(
+                "SELECT max(purged_at) FROM app_session_delete_cleanups WHERE kind='delete'",
+                [],
+                |row| row.get(0),
+            )
+            .map_err(AppStorageError::sqlite)
+        })
+        .await
+        .map_err(|error| ("copies", app_error(error)))?;
+    let Some(cut) = cut else {
+        return Ok(());
+    };
+    let in_use = app
+        .dependencies
+        .conversation_purge
+        .purge_working_copies(cut.clone())
+        .await
+        .map_err(|error| ("copies", error))?;
+    if in_use {
+        return Err(("in_use", still_in_use_error()));
+    }
+    app.storage
+        .execute(move |db| {
+            db.execute(
+                "DELETE FROM app_session_delete_cleanups WHERE kind='delete' AND purged_at<=?1",
+                [cut],
+            )
+            .map_err(AppStorageError::sqlite)
+        })
+        .await
+        .map(drop)
+        .map_err(|error| ("receipt_clear", app_error(error)))
+}
+
+fn still_in_use_error() -> GatewayApplicationError {
+    GatewayApplicationError::public(409, "purge_still_in_use", "Still in use.")
 }
 
 /// Closes the approvals and jobs of every chat of a page before the first long
@@ -129,7 +185,8 @@ async fn close_owners(app: &AppApplication, page: &[String], cancel: &Cancellati
 fn receipt_page(db: &rusqlite::Connection, after: &str) -> Result<Vec<String>, AppStorageError> {
     db.prepare(
         "SELECT session_id FROM app_session_delete_cleanups \
-         WHERE kind='delete' AND session_id>?1 ORDER BY session_id LIMIT ?2",
+         WHERE kind='delete' AND purged_at IS NULL AND session_id>?1 \
+         ORDER BY session_id LIMIT ?2",
     )
     .map_err(AppStorageError::sqlite)?
     .query_map(params![after, PAGE_SIZE], |row| row.get(0))
@@ -144,6 +201,7 @@ struct Receipt {
     generation: i64,
     turns_json: Option<String>,
     keys_json: Option<String>,
+    messages_json: Option<String>,
 }
 
 type Failure = (&'static str, GatewayApplicationError);
@@ -152,7 +210,7 @@ async fn read_receipt(app: &AppApplication, id: String) -> Result<Option<Receipt
     app.storage
         .read(move |db| {
             db.query_row(
-                "SELECT session_hint,generation,turns_json,keys_json \
+                "SELECT session_hint,generation,turns_json,keys_json,messages_json \
                  FROM app_session_delete_cleanups \
                  WHERE session_id=?1 AND kind='delete' AND session_hint IS NOT NULL",
                 [id],
@@ -162,6 +220,7 @@ async fn read_receipt(app: &AppApplication, id: String) -> Result<Option<Receipt
                         generation: row.get(1)?,
                         turns_json: row.get(2)?,
                         keys_json: row.get(3)?,
+                        messages_json: row.get(4)?,
                     })
                 },
             )
@@ -233,29 +292,19 @@ async fn purge_stores(
     if stored.as_ref() != Some(&keys) {
         store_keys(app, id.to_owned(), receipt.generation, &keys).await?;
     }
-    let still_in_use = port
-        .purge(keys.clone())
-        .await
-        .map_err(|error| ("stores", error))?;
-    let mut turns = keys.turns;
-    if let Some(json) = &receipt.turns_json {
-        let recorded: BTreeSet<String> = serde_json::from_str(json).map_err(|error| {
-            (
-                "stored_turns",
-                GatewayApplicationError::internal_from(error),
-            )
-        })?;
-        turns.extend(recorded);
-    }
-    app_rows::purge(
+    let purged = port.purge(keys.clone()).await;
+    // The App rows go even when a store failed; the first failure is reported.
+    let rows = app_rows::purge(
         app,
         id,
         &receipt.hint,
         &keys.sessions,
-        turns.into_iter().collect(),
+        all_turns(receipt, keys.turns)?,
+        receipt.messages_json.as_deref().unwrap_or("[]"),
     )
-    .await
-    .map_err(|error| ("app_rows", error))?;
+    .await;
+    let still_in_use = purged.map_err(|error| ("stores", error))?;
+    rows.map_err(|error| ("app_rows", error))?;
     if let Some(failure) = cleanup_failure {
         return Err(failure);
     }
@@ -273,14 +322,44 @@ async fn purge_stores(
         .await
         .map_err(|error| ("empty_logs", error))?;
     if still_in_use {
-        return Err((
-            "in_use",
-            GatewayApplicationError::public(409, "purge_still_in_use", "Still in use."),
-        ));
+        return Err(("in_use", still_in_use_error()));
     }
-    cleanup::clear_record(app, id.to_owned(), "delete".to_owned(), receipt.generation)
+    mark_purged(app, id.to_owned(), receipt.generation).await
+}
+
+/// The turns the keys and the receipt name.
+fn all_turns(receipt: &Receipt, mut turns: BTreeSet<String>) -> Result<Vec<String>, Failure> {
+    if let Some(json) = &receipt.turns_json {
+        let recorded: BTreeSet<String> = serde_json::from_str(json).map_err(|error| {
+            (
+                "stored_turns",
+                GatewayApplicationError::internal_from(error),
+            )
+        })?;
+        turns.extend(recorded);
+    }
+    Ok(turns.into_iter().collect())
+}
+
+/// Only prompt copies are left of the chat.
+async fn mark_purged(app: &AppApplication, id: String, generation: i64) -> Result<(), Failure> {
+    let changed = app
+        .storage
+        .execute(move |db| {
+            db.execute(
+                "UPDATE app_session_delete_cleanups \
+                 SET purged_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') \
+                 WHERE session_id=?1 AND kind='delete' AND generation=?2",
+                params![id, generation],
+            )
+            .map_err(AppStorageError::sqlite)
+        })
         .await
-        .map_err(|error| ("receipt_clear", error))
+        .map_err(|error| ("receipt_clear", app_error(error)))?;
+    if changed == 0 {
+        return Err(("receipt_clear", GatewayApplicationError::internal()));
+    }
+    Ok(())
 }
 
 /// Refuses to purge anything while a living chat has this id or owns a session.

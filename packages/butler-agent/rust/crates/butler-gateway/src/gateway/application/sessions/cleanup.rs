@@ -399,6 +399,16 @@ pub(in crate::gateway::application) fn record_delete(
             |row| row.get(0),
         )
         .map_err(AppStorageError::sqlite)?;
+    // Posted outside any turn: an archive of General leaves these under 'general'.
+    let messages: String = db
+        .query_row(
+            "SELECT json_group_array(m.id) FROM app_message_owners o CROSS JOIN messages m \
+             WHERE o.chat_id=?1 AND m.chat_id=o.source_chat_id \
+             AND m.rowid BETWEEN o.first_rowid AND o.last_rowid AND m.turn_id IS NULL",
+            [session],
+            |row| row.get(0),
+        )
+        .map_err(AppStorageError::sqlite)?;
     // A cache built from the project's chats; it is rebuilt on demand.
     db.execute(
         "DELETE FROM project_dashboard_briefing_cache \
@@ -407,14 +417,17 @@ pub(in crate::gateway::application) fn record_delete(
     )
     .map_err(AppStorageError::sqlite)?;
     db.execute(
-        "INSERT INTO app_session_delete_cleanups(session_id,kind,session_hint,turns_json) \
-         VALUES(?1,'delete',?2,?3) \
+        "INSERT INTO app_session_delete_cleanups(\
+         session_id,kind,session_hint,turns_json,messages_json) VALUES(?1,'delete',?2,?3,?4) \
          ON CONFLICT(session_id) DO UPDATE SET kind='delete',session_hint=excluded.session_hint, \
          turns_json=(SELECT json_group_array(value) FROM ( \
            SELECT value FROM json_each(COALESCE(app_session_delete_cleanups.turns_json,'[]')) \
            UNION SELECT value FROM json_each(?3))), \
+         messages_json=(SELECT json_group_array(value) FROM ( \
+           SELECT value FROM json_each(COALESCE(app_session_delete_cleanups.messages_json,'[]')) \
+           UNION SELECT value FROM json_each(?4))), purged_at=NULL, \
          generation=app_session_delete_cleanups.generation+1",
-        rusqlite::params![session, hint, turns],
+        rusqlite::params![session, hint, turns, messages],
     )
     .map_err(AppStorageError::sqlite)?;
     Ok(())

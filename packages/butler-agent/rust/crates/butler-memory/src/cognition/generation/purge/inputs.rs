@@ -1,6 +1,7 @@
 //! The pinned extraction inputs of the windows that stay: they quote earlier
 //! conversation and graph candidates.
 use rusqlite::{Connection, params};
+use serde_json::Value;
 use std::collections::HashSet;
 
 use super::failed;
@@ -212,6 +213,9 @@ fn rewrite(db: &Connection, window: &Recorded) -> CognitionResult<()> {
             .evidence
             .retain(|evidence| !removed.contains(&evidence.ref_id));
     }
+    if !removed.is_empty() {
+        unquote(db, &window.window, &removed)?;
+    }
     let value = serde_json::to_value(&input).map_err(failed)?;
     let json = butler_core::json::stringify(&value).map_err(failed)?;
     let sha = sources::projection_hash_for_graph(&("extract-input", &json))?;
@@ -221,4 +225,61 @@ fn rewrite(db: &Connection, window: &Recorded) -> CognitionResult<()> {
     )
     .map(drop)
     .map_err(failed)
+}
+
+/// Takes the quotes of removed sources out of what the window produced.
+fn unquote(db: &Connection, window: &str, removed: &HashSet<String>) -> CognitionResult<()> {
+    for table in [
+        "memory_projection_windows",
+        "memory_meaning_commits",
+        "memory_projection_attempts",
+    ] {
+        let outputs = db
+            .prepare(&format!(
+                "SELECT rowid,output_json FROM {table} \
+                 WHERE window_ref=?1 AND output_json IS NOT NULL"
+            ))
+            .map_err(failed)?
+            .query_map([window], |row| {
+                Ok((row.get::<_, i64>(0)?, row.get::<_, String>(1)?))
+            })
+            .map_err(failed)?
+            .collect::<Result<Vec<_>, _>>()
+            .map_err(failed)?;
+        for (row, json) in outputs {
+            let Ok(mut output) = serde_json::from_str::<Value>(&json) else {
+                continue;
+            };
+            if drop_quotes(&mut output, removed) {
+                db.execute(
+                    &format!("UPDATE {table} SET output_json=?1 WHERE rowid=?2"),
+                    params![butler_core::json::stringify(&output).map_err(failed)?, row],
+                )
+                .map_err(failed)?;
+            }
+        }
+    }
+    Ok(())
+}
+
+/// Drops every object quoting a removed source from every array.
+fn drop_quotes(value: &mut Value, removed: &HashSet<String>) -> bool {
+    match value {
+        Value::Array(items) => {
+            let before = items.len();
+            items.retain(|item| {
+                !item["unit_ref"]
+                    .as_str()
+                    .is_some_and(|source| removed.contains(source))
+            });
+            let dropped = items.len() != before;
+            items.iter_mut().fold(dropped, |changed, item| {
+                drop_quotes(item, removed) | changed
+            })
+        }
+        Value::Object(fields) => fields.values_mut().fold(false, |changed, field| {
+            drop_quotes(field, removed) | changed
+        }),
+        _ => false,
+    }
 }

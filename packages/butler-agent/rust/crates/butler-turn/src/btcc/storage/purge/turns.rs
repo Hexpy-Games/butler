@@ -75,10 +75,29 @@ pub(super) async fn delete_records_of_turns(
             break;
         }
     }
+    delete_payloads(purge, turns).await?;
     for table in rows::TURN_TABLES {
         delete_keyed(purge, *table, turns).await?;
     }
     Ok(())
+}
+
+/// A turn closed as undeliverable names its answer only in its outbox row, so
+/// the record goes while that row is still there.
+async fn delete_payloads(purge: &SqlitePurgeRepository, turns: &str) -> StorageResult<()> {
+    let turns = turns.to_owned();
+    purge
+        .transaction(move |tx| {
+            tx.execute(
+                "DELETE FROM btcc_records WHERE kind='final_payload' AND record_id IN (\
+                 SELECT payload_id FROM btcc_delivery_outbox \
+                 WHERE turn_id IN (SELECT value FROM json_each(?1)))",
+                [turns],
+            )
+            .map(drop)
+            .map_err(StorageError::sqlite)
+        })
+        .await
 }
 
 async fn delete_keyed(

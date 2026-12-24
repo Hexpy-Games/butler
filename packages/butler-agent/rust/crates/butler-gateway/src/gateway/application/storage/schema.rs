@@ -87,7 +87,7 @@ pub(super) fn migrate(
          CREATE TABLE IF NOT EXISTS app_session_delete_cleanups(
            session_id TEXT PRIMARY KEY,kind TEXT NOT NULL CHECK(kind IN ('delete','archive')),
            session_hint TEXT,generation INTEGER NOT NULL DEFAULT 0,
-           turns_json TEXT,keys_json TEXT);
+           turns_json TEXT,keys_json TEXT,messages_json TEXT,purged_at TEXT);
          CREATE INDEX IF NOT EXISTS automation_runs_target_idx ON app_automation_runs(target_session_id)",
     ).map_err(AppStorageError::sqlite)?;
     // Existing App databases also need the actual-column index. Historical
@@ -204,7 +204,7 @@ fn migrate_app_features(
         "generation",
         "INTEGER NOT NULL DEFAULT 0",
     )?;
-    for column in ["turns_json", "keys_json"] {
+    for column in ["turns_json", "keys_json", "messages_json", "purged_at"] {
         migration::ensure_column(connection, "app_session_delete_cleanups", column, "TEXT")?;
     }
     project_ledger_bindings::initialize(connection, butler_data)?;

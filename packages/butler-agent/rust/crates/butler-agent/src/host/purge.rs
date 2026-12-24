@@ -45,6 +45,16 @@ impl AppConversationPurge for ConversationPurge {
         Box::pin(async move { this.remove(keys).await })
     }
 
+    fn purge_working_copies(&self, cut: String) -> ApplicationFuture<bool> {
+        let this = self.clone();
+        Box::pin(async move {
+            this.turns
+                .purge_working_copies(cut)
+                .await
+                .map_err(GatewayApplicationError::internal_from)
+        })
+    }
+
     fn empty_logs(&self) -> ApplicationFuture<()> {
         let this = self.clone();
         Box::pin(async move {
@@ -84,86 +94,100 @@ impl ConversationPurge {
         Ok(keys)
     }
 
-    /// Stops at the first failure; a later attempt repeats every step.
+    /// Every step runs, so that one failing store keeps no other's text; the
+    /// first failure is returned, and a later attempt repeats every step.
     async fn remove(&self, keys: AppPurgeKeys) -> Result<bool, GatewayApplicationError> {
-        self.conversations
-            .purge_conversations(
-                keys.conversations.iter().cloned().collect(),
-                keys.sessions.iter().cloned().collect(),
-            )
-            .await
-            .map_err(GatewayApplicationError::internal_from)?;
-        self.turns
-            .purge(keys.sessions.clone(), keys.turns.clone())
-            .await
-            .map_err(GatewayApplicationError::internal_from)?;
-        for session in &keys.sessions {
-            self.bindings
-                .delete_session(session)
-                .await
-                .map_err(GatewayApplicationError::internal_from)?;
-        }
-        self.work_streams
-            .purge_sessions(keys.sessions.clone())
-            .await
-            .map_err(GatewayApplicationError::internal_from)?;
-        let data_root = self.data_root.clone();
-        let learned = (
-            keys.sessions.clone(),
-            keys.conversations.clone(),
-            keys.messages.clone(),
+        let mut failures = Failures::default();
+        let sessions = keys.sessions.clone();
+        failures.note(
+            "conversations",
+            self.conversations
+                .purge_conversations(
+                    keys.conversations.iter().cloned().collect(),
+                    sessions.iter().cloned().collect(),
+                )
+                .await,
         );
-        tokio::task::spawn_blocking(move || files::remove(&data_root, &keys))
-            .await
-            .map_err(GatewayApplicationError::internal_from)?
-            .map_err(GatewayApplicationError::internal_from)?;
-        let (sessions, conversations, messages) = learned;
+        failures.note(
+            "turns",
+            self.turns.purge(sessions.clone(), keys.turns.clone()).await,
+        );
+        for session in &sessions {
+            failures.note("bindings", self.bindings.delete_session(session).await);
+        }
+        failures.note(
+            "work_streams",
+            self.work_streams.purge_sessions(sessions.clone()).await,
+        );
+        let data_root = self.data_root.clone();
+        let (conversations, messages) = (keys.conversations.clone(), keys.messages.clone());
+        let files = tokio::task::spawn_blocking(move || files::remove(&data_root, &keys)).await;
+        if let Some(removed) = failures.note("files", files) {
+            failures.note("files", removed);
+        }
         let quoted = self
-            .forget_learned(sessions, conversations, messages)
-            .await?;
-        // Last: what is stored from here on is built from the purged memory.
-        let copies_in_use = self
-            .turns
-            .purge_working_copies()
-            .await
-            .map_err(GatewayApplicationError::internal_from)?;
-        Ok(copies_in_use || quoted)
+            .forget_learned(&mut failures, sessions, conversations, messages)
+            .await;
+        failures.0.map_or(Ok(quoted), Err)
     }
 
     /// Rules, memory, profile, feedback and continuity, in that order. `true`
     /// when a running memory extraction still quotes the deleted chat.
     async fn forget_learned(
         &self,
+        failures: &mut Failures,
         sessions: BTreeSet<String>,
         conversations: BTreeSet<String>,
         messages: BTreeSet<String>,
-    ) -> Result<bool, GatewayApplicationError> {
-        self.rules
-            .purge_sessions(sessions, self.stop.child_token())
-            .await
-            .map_err(GatewayApplicationError::internal_from)?;
-        let quoted = purge_conversations(
-            &self.data_root,
-            &self.daily.paths,
-            self.daily.coordinator(),
-            conversations.clone(),
-            self.stop.child_token(),
-        )
-        .await
-        .map_err(GatewayApplicationError::internal_from)?;
-        self.profile
-            .purge_messages(messages.clone())
-            .await
-            .map_err(GatewayApplicationError::internal_from)?;
-        self.daily
-            .feedback()
-            .purge(messages)
-            .await
-            .map_err(GatewayApplicationError::internal_from)?;
-        self.continuity
-            .forget_conversations(conversations)
-            .await
-            .map_err(GatewayApplicationError::internal_from)?;
-        Ok(quoted)
+    ) -> bool {
+        failures.note(
+            "rules",
+            self.rules
+                .purge_sessions(sessions, self.stop.child_token())
+                .await,
+        );
+        let quoted = failures.note(
+            "memory",
+            purge_conversations(
+                &self.data_root,
+                &self.daily.paths,
+                self.daily.coordinator(),
+                conversations.clone(),
+                self.stop.child_token(),
+            )
+            .await,
+        );
+        failures.note(
+            "profile",
+            self.profile.purge_messages(messages.clone()).await,
+        );
+        failures.note("feedback", self.daily.feedback().purge(messages).await);
+        failures.note(
+            "continuity",
+            self.continuity.forget_conversations(conversations).await,
+        );
+        quoted.unwrap_or(false)
+    }
+}
+
+/// The first failed step of a purge; every one is logged by name.
+#[derive(Default)]
+struct Failures(Option<GatewayApplicationError>);
+
+impl Failures {
+    fn note<T, E: std::error::Error + Send + Sync + 'static>(
+        &mut self,
+        step: &'static str,
+        result: Result<T, E>,
+    ) -> Option<T> {
+        match result {
+            Ok(value) => Some(value),
+            Err(error) => {
+                tracing::warn!(step, "A purge step failed");
+                self.0
+                    .get_or_insert_with(|| GatewayApplicationError::internal_from(error));
+                None
+            }
+        }
     }
 }
