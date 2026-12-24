@@ -148,6 +148,9 @@ pub struct MessageFileRef {
 
 #[derive(Clone, Debug, Deserialize, Serialize)]
 pub struct SessionArtifactSummary {
+    /// The 서랍 card this delivered file is filed under.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub library_id: Option<String>,
     #[serde(default)]
     pub source_label: Option<String>,
     #[serde(default)]

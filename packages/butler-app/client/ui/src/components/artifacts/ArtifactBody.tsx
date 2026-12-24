@@ -66,7 +66,7 @@ export function revisionArtifact(artifact: SessionArtifactSummary, index: number
   const revision = index > 0 ? artifact.revisions?.[index] : undefined;
   if (!revision) return artifact;
   const { file } = revision;
-  return { ...artifact, file_id: file.file_id, url: file.url, signed_url: file.signed_url, size_bytes: file.size_bytes,
+  return { ...artifact, file_id: file.file_id, url: file.url, signed_url: file.signed_url, size_bytes: file.size_bytes, sha256: file.sha256,
     safe_path_label: file.safe_name, source_label: file.source_label ?? artifact.source_label, created_at: revision.capturedAt };
 }
 

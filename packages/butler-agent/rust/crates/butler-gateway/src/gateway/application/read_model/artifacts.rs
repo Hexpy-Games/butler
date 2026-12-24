@@ -1,7 +1,7 @@
 use rusqlite::Connection;
 use std::collections::HashSet;
 
-use super::super::storage::AppStorageError;
+use super::super::{library::document_id, storage::AppStorageError};
 use super::{MessageFileRef, MessageRow, file_ref_from_values, require_chat};
 use crate::gateway::{ArtifactKind, ArtifactOpenAction, SessionArtifactSummary};
 
@@ -13,7 +13,7 @@ pub(super) fn list(
     let mut statement = connection
         .prepare_cached(
             "WITH latest_messages AS ( \
-               SELECT rowid AS message_rowid,id,chat_id,turn_id,role,safe_error_code,updated_at \
+               SELECT rowid AS message_rowid,id,chat_id,turn_id,role,safe_error_code,updated_at,source_chat_id \
                FROM app_owned_messages \
                WHERE chat_id=?1 \
                  AND NOT (role='assistant' AND safe_error_code IS NOT NULL AND \
@@ -21,7 +21,7 @@ pub(super) fn list(
                ORDER BY rowid DESC LIMIT 200 \
              ) \
              SELECT m.message_rowid,m.id,m.chat_id,m.turn_id, \
-                    f.id,f.kind,f.mime_type,f.safe_name,f.size_bytes,f.sha256,f.created_at,f.source_label,f.deliverable,f.title,f.width,f.height,m.updated_at \
+                    f.id,f.kind,f.mime_type,f.safe_name,f.size_bytes,f.sha256,f.created_at,f.source_label,f.deliverable,f.title,f.width,f.height,m.updated_at,m.source_chat_id \
              FROM latest_messages AS m \
              JOIN message_attachments AS a ON a.message_id=m.id \
              JOIN message_files AS f ON f.id=a.file_id \
@@ -43,13 +43,14 @@ pub(super) fn list(
                 turn_id,
                 file,
                 row.get::<_, String>(16)?,
+                row.get::<_, String>(17)?,
             ))
         })
         .map_err(AppStorageError::sqlite)?
         .collect::<Result<Vec<_>, _>>()
         .map_err(AppStorageError::sqlite)?;
     let mut seen = HashSet::new();
-    artifacts.retain(|(_, _, _, _, file, _)| {
+    artifacts.retain(|(_, _, _, _, file, _, _)| {
         seen.insert((
             file.source_label
                 .as_deref()
@@ -62,15 +63,18 @@ pub(super) fn list(
     artifacts.reverse();
     Ok(artifacts
         .into_iter()
-        .map(|(_, message_id, chat_id, turn_id, file, delivered_at)| {
-            artifact_summary(
-                &chat_id,
-                &message_id,
-                turn_id.as_deref(),
-                &delivered_at,
-                &file,
-            )
-        })
+        .map(
+            |(_, message_id, chat_id, turn_id, file, delivered_at, source_chat_id)| {
+                artifact_summary(
+                    &chat_id,
+                    &source_chat_id,
+                    &message_id,
+                    turn_id.as_deref(),
+                    &delivered_at,
+                    &file,
+                )
+            },
+        )
         .collect())
 }
 
@@ -97,6 +101,7 @@ pub(super) fn artifact(row: &MessageRow, file: &MessageFileRef) -> Option<Sessio
     file.deliverable.then(|| {
         artifact_summary(
             &row.chat_id,
+            &row.source_chat_id,
             &row.id,
             row.turn_id.as_deref(),
             &row.updated_at,
@@ -107,12 +112,19 @@ pub(super) fn artifact(row: &MessageRow, file: &MessageFileRef) -> Option<Sessio
 
 fn artifact_summary(
     chat_id: &str,
+    source_chat_id: &str,
     message_id: &str,
     turn_id: Option<&str>,
     delivered_at: &str,
     file: &MessageFileRef,
 ) -> SessionArtifactSummary {
     SessionArtifactSummary {
+        library_id: file
+            .deliverable
+            .then(|| match file.source_label.as_deref() {
+                Some(key) => document_id(source_chat_id, key),
+                None => document_id(source_chat_id, &format!("file:{}", file.file_id)),
+            }),
         sha256: Some(file.sha256.clone()),
         id: format!("artifact-{}", file.file_id),
         source_label: file.source_label.clone(),
@@ -170,6 +182,7 @@ pub(super) fn documents(
             rusqlite::params![chat, serde_json::json!(messages).to_string()],
             |r| {
                 Ok(SessionArtifactSummary {
+                    library_id: None,
                     sha256: None,
                     id: r.get(0)?,
                     title: r.get(1)?,

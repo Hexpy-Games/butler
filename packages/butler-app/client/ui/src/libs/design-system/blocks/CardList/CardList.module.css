@@ -22,24 +22,6 @@
   max-height: var(--card-list-max-height, none);
   gap: var(--space-2);
   overflow: hidden auto;
-  scrollbar-color: color-mix(in srgb, var(--line-strong) 70%, transparent)
-    transparent;
-  scrollbar-width: thin;
-}
-
-.scroller::-webkit-scrollbar {
-  width: 8px;
-}
-
-.scroller::-webkit-scrollbar-track {
-  background: transparent;
-}
-
-.scroller::-webkit-scrollbar-thumb {
-  border: 2px solid transparent;
-  border-radius: var(--radius-pill);
-  background: color-mix(in srgb, var(--line-strong) 70%, transparent);
-  background-clip: content-box;
 }
 
 .item {

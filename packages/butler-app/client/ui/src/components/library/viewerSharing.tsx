@@ -38,12 +38,13 @@ function useTakenDown(item?: LibraryItem) {
 }
 
 /** The open file's 공유 button; undefined when the file cannot be shared. */
-export function useViewerSharing(id?: string, options?: Omit<ShareTarget, "item" | "anchor">) {
+export function useViewerSharing(id?: string, options?: Omit<ShareTarget, "item" | "anchor">, sha256?: string) {
   const item = useViewerLibraryItem(id);
   const takenDown = useTakenDown(item);
   const available = usePublishingAvailable();
   const expanded = useLibraryDialogs((state) => state.publish !== undefined && state.publish.item.id === id);
   if (!item || !available || !(publishable(item) || (item.kind === "doc" && options?.html))) return undefined;
+  const older = options?.older || (sha256 !== undefined && item.file !== undefined && item.file.sha256 !== sha256);
   const copy = appCopy.publishing;
   const access = item.published ? item.published.access ?? "link" : "owner";
   const open = access === "link";
@@ -56,7 +57,7 @@ export function useViewerSharing(id?: string, options?: Omit<ShareTarget, "item"
     expanded,
     run: (anchor?: HTMLElement) => {
       if (expanded) closeLibraryDialogs();
-      else if (anchor) useLibraryDialogs.setState({ publish: { ...options, item, anchor } });
+      else if (anchor) useLibraryDialogs.setState({ publish: { ...options, older, item, anchor } });
     },
   };
 }

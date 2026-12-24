@@ -156,6 +156,7 @@ impl AppApplication {
                 outputs
                     .into_iter()
                     .map(|o| SessionArtifactSummary {
+                        library_id: None,
                         sha256: None,
                         id: o.output_id.clone(),
                         source_label: None,
