@@ -1045,6 +1045,7 @@ export const useButlerStore = create<ButlerStore>()((set, get) => ({
     });
     set({
       activeChatId: uiState.active_session_id,
+      messageLoadPending: isServerBackedSessionId(uiState.active_session_id),
       view: initialDocumentView(),
       leftOpen: panels.leftOpen,
       sessionInfoOpen: uiState.session_info_open === true,

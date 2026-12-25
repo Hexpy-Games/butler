@@ -186,6 +186,14 @@ async function verify(page: Page, [language, theme, width]: typeof variants[numb
     apply.dispatchEvent("click"),
   ]);
 
+  fake.unreachable = true;
+  await page.reload();
+  await notice.waitFor();
+  fake.unreachable = false;
+  await notice.waitFor({ state: "hidden" });
+  await page.locator('[data-test-class~="message"][data-test-class~="assistant"]').first().waitFor();
+  assert.equal(fake.reconnects, 1, "the chat came back without the user reconnecting");
+
   await openSidebar();
   await newChat.click();
   await composer.fill(title);

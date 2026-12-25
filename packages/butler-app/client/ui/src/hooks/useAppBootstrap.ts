@@ -2,7 +2,7 @@ import { DEFAULT_RIGHT_PANEL_WIDTH } from "@/app/panelSizing.ts";
 import { startupResourceReady } from "@/app/startupReady";
 import { useEffect, useRef } from "react";
 import { connectBrowser } from "@/components/browser/browserBridge";
-import { api } from "@/app/api.ts";
+import { api, apiErrorCode } from "@/app/api.ts";
 import { useOrganization } from "@/app/space/organization";
 import { EMPTY_NAVIGATION } from "@/app/constants.ts";
 import {
@@ -33,11 +33,10 @@ import type {
 } from "@/app/types.ts";
 import { userWallpaperModules } from "@/app/userWallpaperModules.ts";
 import { recoverBootstrapResource } from "./bootstrapResource.ts";
+import { liveEventReconnectDelayMs } from "./live-session/liveEventReconnect.ts";
 import { noteSettingsSnapshotRequest } from "./live-session/liveSettingsSync.ts";
-import { markComputerUnreachable } from "@/app/computerEvents";
+import { computerNeedsUser, markComputerReached, markComputerUnreachable } from "@/app/computerEvents";
 import { useLiveSessionEvents } from "./live-session/useLiveSessionEvents.ts";
-
-const RESTORED_CHAT_BOUND_MS = 10_000;
 
 export function useAppBootstrap() {
   useLiveSessionEvents();
@@ -216,6 +215,8 @@ export function useAppBootstrap() {
 
   useEffect(() => {
     let cancelled = false;
+    let retryTimer: ReturnType<typeof setTimeout> | undefined;
+    let failures = 0;
     const abandonRestoredChat = () => {
       if (cancelled || restoredChatRef.current !== activeChatId) return;
       restoredChatRef.current = null;
@@ -236,67 +237,76 @@ export function useAppBootstrap() {
         return;
       }
       startSessionViewLoad();
-      const bound = restoredChatRef.current === activeChatId
-        ? setTimeout(abandonRestoredChat, RESTORED_CHAT_BOUND_MS)
-        : undefined;
       let cached: MessageListView | null = null;
       try {
-        try {
-          cached = await readCachedMessageList(activeChatId);
-        } catch {
-          // Cache reads are opportunistic; fall through to the server.
-        }
-        if (!cancelled && cached) {
-          const cursor = messageListSyncCursor(cached);
-          if (cursor > 0) {
-            setMessageListView(cached);
-            setStatus({ label: "ready", tone: "ok" });
-          }
-        }
+        cached = await readCachedMessageList(activeChatId);
+      } catch {
+        // Cache reads are opportunistic; fall through to the server.
+      }
+      if (cancelled) return;
+      if (cached && messageListSyncCursor(cached) > 0) {
+        setMessageListView(cached);
+        setStatus({ label: "ready", tone: "ok" });
+      }
+      // The window opens on the cached chat or its loading state; the server's answer fills it in.
+      startupResourceReady("messages");
+      await loadSessionView(cached === null);
+    }
+    async function loadSessionView(notify: boolean) {
+      retryTimer = undefined;
+      try {
         const data = await api<SessionView>(
           `/session-view?session_id=${encodeURIComponent(activeChatId)}`,
         );
-        if (!cancelled) {
-          const next: MessageListView = {
-            chat_id: data.session_id,
-            messages: data.messages,
-            turn_progress: data.latest_turn?.id
-              ? { [data.latest_turn.id]: {
-                  ...turnProgressOf(data.latest_turn),
-                  started_at: data.latest_turn.created_at,
-                } }
-              : {},
-            next_cursor: data.message_window.next_cursor,
-            ...(data.message_window.next_cursor_token
-              ? { next_cursor_token: data.message_window.next_cursor_token }
-              : {}),
-          };
-          setSessionView(data);
-          settleSessionViewLoad(activeChatId);
-          if (restoredChatRef.current === activeChatId) restoredChatRef.current = null;
-          startupResourceReady("messages");
-          setStatus({ label: "ready", tone: "ok" });
-          void writeCachedMessageList(activeChatId, next);
-        }
+        if (cancelled) return;
+        const next: MessageListView = {
+          chat_id: data.session_id,
+          messages: data.messages,
+          turn_progress: data.latest_turn?.id
+            ? { [data.latest_turn.id]: {
+                ...turnProgressOf(data.latest_turn),
+                started_at: data.latest_turn.created_at,
+              } }
+            : {},
+          next_cursor: data.message_window.next_cursor,
+          ...(data.message_window.next_cursor_token
+            ? { next_cursor_token: data.message_window.next_cursor_token }
+            : {}),
+        };
+        setSessionView(data);
+        settleSessionViewLoad(activeChatId);
+        markComputerReached(sessionFromNavigation(useButlerStore.getState().navigation, activeChatId)?.computer_id);
+        if (restoredChatRef.current === activeChatId) restoredChatRef.current = null;
+        setStatus({ label: "ready", tone: "ok" });
+        void writeCachedMessageList(activeChatId, next);
       } catch (error) {
-        if (!cancelled) {
-          markComputerUnreachable(sessionFromNavigation(useButlerStore.getState().navigation, activeChatId)?.computer_id, error);
-          settleSessionViewLoad(activeChatId);
-          abandonRestoredChat();
-          if (!cached) {
-            notifyError(error, "Message load failed", {
-              id: `message-load-${activeChatId}`,
-            });
-          }
-          setStatus({ label: "ready", tone: "ok" });
+        if (cancelled) return;
+        markComputerUnreachable(sessionFromNavigation(useButlerStore.getState().navigation, activeChatId)?.computer_id, error);
+        settleSessionViewLoad(activeChatId);
+        if (notify) {
+          notifyError(error, "Message load failed", {
+            id: `message-load-${activeChatId}`,
+          });
         }
-      } finally {
-        clearTimeout(bound);
+        setStatus({ label: "ready", tone: "ok" });
+        // Only the server's answer says the chat is gone; anything else may pass, so keep trying.
+        if (apiErrorCode(error) === "session_not_found") abandonRestoredChat();
+        else if (!computerNeedsUser(error)) retryTimer = setTimeout(() => void loadSessionView(false), liveEventReconnectDelayMs(failures++));
       }
     }
+    const unsubscribe = useButlerStore.subscribe((state, previous) => {
+      if (state.liveConnectionLost || !previous.liveConnectionLost) return;
+      // The connection is back: do not sit out the rest of the delay.
+      failures = 0;
+      if (!retryTimer) return;
+      clearTimeout(retryTimer);
+      void loadSessionView(false);
+    });
     loadMessages();
     return () => {
       cancelled = true;
+      clearTimeout(retryTimer);
+      unsubscribe();
     };
   }, [
     activeChatId,
