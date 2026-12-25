@@ -8,7 +8,7 @@ use std::{collections::BTreeSet, path::PathBuf, sync::Arc};
 use butler_gateway::gateway::{
     AppConversationPurge, AppPurgeKeys, ApplicationFuture, GatewayApplicationError, InboundQueue,
 };
-use butler_memory::cognition::{RememberedRuleOwner, purge_conversations};
+use butler_memory::cognition::{RememberedRuleOwner, UnfinishedDeletions, purge_conversations};
 use butler_memory::profile::ProfileService;
 use butler_turn::btcc::SqlitePurgeRepository;
 use butler_turn::conversation::AgentConversationStore;
@@ -33,12 +33,34 @@ pub(super) struct ConversationPurge {
     pub continuity: Arc<Continuity>,
     /// Cancelled at shutdown; ends the waits for memory write leases.
     pub stop: CancellationToken,
+    /// Holds back memory extraction and consolidation while a deletion is unfinished.
+    pub deletions: Arc<UnfinishedDeletions>,
 }
 
 impl AppConversationPurge for ConversationPurge {
     fn capture(&self, session: String) -> ApplicationFuture<AppPurgeKeys> {
         let this = self.clone();
         Box::pin(async move { this.read_keys(session).await })
+    }
+
+    fn tree(&self, session: String) -> ApplicationFuture<BTreeSet<String>> {
+        let this = self.clone();
+        Box::pin(async move {
+            this.turns
+                .tree(session)
+                .await
+                .map_err(GatewayApplicationError::internal_from)
+        })
+    }
+
+    fn hide(&self, sessions: BTreeSet<String>) -> ApplicationFuture<()> {
+        let this = self.clone();
+        Box::pin(async move {
+            this.conversations
+                .mark_deleted(sessions.into_iter().collect())
+                .await
+                .map_err(GatewayApplicationError::internal_from)
+        })
     }
 
     fn purge(&self, keys: AppPurgeKeys) -> ApplicationFuture<bool> {
@@ -68,6 +90,18 @@ impl AppConversationPurge for ConversationPurge {
                 .await
                 .map_err(GatewayApplicationError::internal_from)
         })
+    }
+
+    fn deletion_accepted(&self) {
+        self.deletions.accepted();
+    }
+
+    fn deletion_epoch(&self) -> u64 {
+        self.deletions.epoch()
+    }
+
+    fn deletions_finished(&self, epoch: u64) {
+        self.deletions.finished(epoch);
     }
 }
 

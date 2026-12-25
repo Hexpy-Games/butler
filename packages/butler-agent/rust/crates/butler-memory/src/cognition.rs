@@ -28,6 +28,8 @@ pub use continuity::{
     remove as remove_continuity, write as write_continuity,
 };
 mod continuity_recovery;
+mod deletions;
+pub use deletions::{UnfinishedDeletions, Work};
 mod embedding;
 mod embedding_port;
 mod error;

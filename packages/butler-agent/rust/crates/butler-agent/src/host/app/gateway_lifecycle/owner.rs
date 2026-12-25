@@ -94,6 +94,9 @@ impl AppGatewayLifecycle {
     ) -> Result<bool, BtccError> {
         let mut current = self.current.lock().await;
         if !initial.enabled {
+            // Nothing purges without the App, so nothing may wait for a purge.
+            let deletions = self.runtime.daily_cognition.consumer.deletions();
+            deletions.finished(deletions.epoch());
             self.endpoint.clear();
             return Ok(false);
         }

@@ -1,6 +1,7 @@
 //! Finishes permanent deletions from their durable receipts: removes what the
 //! deleted chat left behind, then clears the receipt. Every step repeats safely.
 mod app_rows;
+mod ownership;
 
 use std::{collections::BTreeSet, time::Duration};
 
@@ -9,11 +10,13 @@ use rusqlite::{OptionalExtension, params};
 use tokio::{sync::Notify, task::JoinHandle};
 use tokio_util::sync::CancellationToken;
 
-use super::{cleanup, identity};
+use super::cleanup;
 use crate::gateway::{
     AppPurgeKeys, GatewayApplicationError,
     application::{AppApplication, app_error, storage::AppStorageError},
 };
+use ownership::{ensure_unowned, owned_by_living_chat};
+pub(super) use ownership::{hide_deleted, owned};
 
 const PAGE_SIZE: usize = 100;
 /// Waits between attempts while a deletion is unfinished; the last one repeats.
@@ -78,6 +81,10 @@ async fn run(app: AppApplication) {
 
 /// Visits every delete receipt once. False while any of them is left.
 async fn pass(app: &AppApplication, cancel: &CancellationToken) -> bool {
+    let port = &app.dependencies.conversation_purge;
+    // Read before the first page: a later deletion voids the report below.
+    let epoch = port.deletion_epoch();
+    let mut unpurged = false;
     let mut after = String::new();
     let mut finished = true;
     loop {
@@ -108,11 +115,18 @@ async fn pass(app: &AppApplication, cancel: &CancellationToken) -> bool {
                         "Purge of a deleted conversation is left for later"
                     );
                     finished = false;
+                    unpurged |= !owned_by_living_chat(&error);
                 }
             }
         }
-        finished &= finish_page(app, erase, purged, cancel).await;
+        if !finish_page(app, erase, purged, cancel).await {
+            finished = false;
+            unpurged = true;
+        }
         if !full {
+            if !unpurged && !cancel.is_cancelled() {
+                port.deletions_finished(epoch);
+            }
             let copies_dropped = finish_copies(app, cancel).await;
             return finished && copies_dropped;
         }
@@ -405,53 +419,6 @@ async fn mark_purged(app: &AppApplication, id: String, generation: i64) -> Resul
         return Err(("receipt_clear", GatewayApplicationError::internal()));
     }
     Ok(())
-}
-
-/// Refuses to purge anything while a living chat has this id or owns a session.
-async fn ensure_unowned(
-    app: &AppApplication,
-    id: String,
-    sessions: BTreeSet<String>,
-) -> Result<(), Failure> {
-    let owned = owned(app, id, sessions)
-        .await
-        .map_err(|error| ("ownership", error))?;
-    if owned {
-        return Err((
-            "ownership",
-            GatewayApplicationError::public(409, "purge_identity_owned", "Still owned."),
-        ));
-    }
-    Ok(())
-}
-
-/// Whether a living chat has this id or owns one of the sessions.
-pub(super) async fn owned(
-    app: &AppApplication,
-    id: String,
-    sessions: BTreeSet<String>,
-) -> Result<bool, GatewayApplicationError> {
-    app.storage
-        .read(move |db| {
-            let exists: bool = db
-                .query_row(
-                    "SELECT EXISTS(SELECT 1 FROM chats WHERE id=?1)",
-                    [id],
-                    |row| row.get(0),
-                )
-                .map_err(AppStorageError::sqlite)?;
-            if exists {
-                return Ok(true);
-            }
-            for session in &sessions {
-                if identity::resolve_owner(db, session)?.is_some() {
-                    return Ok(true);
-                }
-            }
-            Ok(false)
-        })
-        .await
-        .map_err(app_error)
 }
 
 async fn store_keys(

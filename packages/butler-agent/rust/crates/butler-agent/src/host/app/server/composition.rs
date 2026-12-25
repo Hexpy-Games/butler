@@ -101,6 +101,7 @@ fn conversation_purge(context: Context<'_>) -> Arc<crate::host::purge::Conversat
         profile: context.runtime.profile.clone(),
         continuity: context.runtime.continuity.clone(),
         stop: context.runtime.service_shutdown.clone(),
+        deletions: context.runtime.daily_cognition.consumer.deletions(),
     })
 }
 

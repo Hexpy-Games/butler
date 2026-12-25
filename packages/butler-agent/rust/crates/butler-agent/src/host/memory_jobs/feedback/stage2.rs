@@ -79,8 +79,9 @@ pub(in crate::host) async fn stage2(
             )
             .await
         {
-            Ok(Some(response)) => response,
-            Ok(None) => break,
+            // A reply that a deletion overtook is not applied.
+            Ok(Some(response)) if !caller.cancellation.is_cancelled() => response,
+            Ok(_) => break,
             Err(_) => {
                 code.get_or_insert("stage2_call_failed");
                 continue;

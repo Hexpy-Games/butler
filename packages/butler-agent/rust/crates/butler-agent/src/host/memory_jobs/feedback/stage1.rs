@@ -79,6 +79,9 @@ pub(in crate::host) async fn stage1(
         let fix_changed =
             scope_records(&chats, day, caller, tally, &mut lines, &mut fix, &mut code).await;
         let added = lines.split_off(before);
+        if caller.cancellation.is_cancelled() {
+            break;
+        }
         if !added.is_empty() {
             let written = append_records(store, data_root, lock, rel, added).await?;
             if written > 0 && fix_changed {

@@ -240,6 +240,9 @@ impl StandingFacts {
                     return Ok(());
                 };
                 next.text = text;
+                if cancellation.is_cancelled() {
+                    return Ok(());
+                }
             }
             let Some(published) = self
                 .publish(generation, page, next, &model.effective_model, building)

@@ -195,10 +195,7 @@ impl ConsolidationRunGate {
             .as_str()
             .ok_or("consolidation_receipt_invalid")?
             .to_owned();
-        let result = daily.consolidation_cycle(id, started, cancellation).await;
-        if !cancellation.is_cancelled() {
-            daily.feedback.night(started, cancellation).await;
-        }
+        let result = run_between_deletions(daily, id, started, cancellation).await;
         let _admission = self.admission.lock().await;
         // Shutdown preserves the scheduled intent, including its original run id and start.
         // A writer wait ended by shutdown reports busy, so only a full run is recorded then.
@@ -243,6 +240,30 @@ impl ConsolidationRunGate {
         self.publish(terminal).await;
         persisted?;
         result.map(|_| ())
+    }
+}
+
+/// Runs while no deletion is unfinished. A run that a deletion cancelled is
+/// resumed under the same id once the deletion is done.
+async fn run_between_deletions(
+    daily: &DailyCognitionJobs,
+    id: String,
+    started: i64,
+    cancellation: &CancellationToken,
+) -> Result<CycleRun, HostError> {
+    let deletions = daily.consumer.deletions();
+    loop {
+        let Some(work) = deletions.begin(cancellation).await else {
+            return Err("memory_write_aborted".into());
+        };
+        let token = work.token();
+        let result = daily.consolidation_cycle(id.clone(), started, token).await;
+        if !token.is_cancelled() {
+            daily.feedback.night(started, token).await;
+        }
+        if !token.is_cancelled() || cancellation.is_cancelled() {
+            return result;
+        }
     }
 }
 

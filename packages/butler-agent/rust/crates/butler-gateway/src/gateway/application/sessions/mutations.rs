@@ -156,6 +156,7 @@ impl AppApplication {
             .execute(move |db| delete_permanently(db, &subscribers, &session_id, clock.as_ref()))
             .await
             .map_err(app_error)?;
+        self.deletion_accepted(std::slice::from_ref(&session));
         // The deletion is committed: what is left to clean up never fails it.
         let canon = async {
             #[cfg(feature = "e2e-fixtures")]
@@ -168,6 +169,8 @@ impl AppApplication {
             cleanup::log_left(&session, &error);
         }
         cleanup::complete_locked_logged(self, session, &cleanup_guard).await;
+        // Also after an early failure above: the receipt must not wait for a restart.
+        self.purge_worker.wake();
         Ok(result)
     }
 

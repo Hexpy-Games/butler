@@ -28,6 +28,11 @@ impl AppPurgeKeys {
 pub trait AppConversationPurge: Send + Sync + 'static {
     /// Reads the identities still stored. Fails while any turn of the tree is live.
     fn capture(&self, session: String) -> ApplicationFuture<AppPurgeKeys>;
+    /// The chat's runtime session and every worker session below it, live or not.
+    fn tree(&self, session: String) -> ApplicationFuture<BTreeSet<String>>;
+    /// Hides what is stored of these sessions from every reader of
+    /// conversations, before its removal and also while turns are live.
+    fn hide(&self, sessions: BTreeSet<String>) -> ApplicationFuture<()>;
     /// Removes what the stores outside the App database hold for exactly these
     /// keys. Every store is tried; the first failure is returned. True while a
     /// running memory extraction still holds an input quoting the chat.
@@ -37,4 +42,11 @@ pub trait AppConversationPurge: Send + Sync + 'static {
     fn purge_working_copies(&self, cut: String) -> ApplicationFuture<bool>;
     /// Empties the write-ahead logs of those stores.
     fn empty_logs(&self) -> ApplicationFuture<()>;
+    /// A permanent deletion was committed: background model work that reads
+    /// remembered text is cancelled and held back.
+    fn deletion_accepted(&self);
+    /// Read before looking for unfinished deletions.
+    fn deletion_epoch(&self) -> u64;
+    /// No deletion accepted up to `epoch` is unfinished.
+    fn deletions_finished(&self, epoch: u64);
 }

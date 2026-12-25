@@ -7,6 +7,7 @@ mod canon;
 mod canon_proposals;
 pub(crate) mod canon_queue;
 pub(crate) mod canon_sidebar;
+mod chat_tasks;
 mod data_reset;
 pub use assets::{AppAssetCommand, GeneratedAssetKind, composite, mask_bounds};
 mod admission;
@@ -225,8 +226,8 @@ pub struct AppApplication {
     session_creation: sessions::SessionCreationOwner,
     project_creation: projects::ProjectCreationOwner,
     session_branches: session_branches::SessionBranchOwner,
-    session_titles: session_titles::SessionTitleOwner,
-    smart_groups: smart_groups::SmartGroupOwner,
+    session_titles: chat_tasks::ChatTasks,
+    smart_groups: chat_tasks::ChatTasks,
     space_mutations: Arc<space::SpaceMutationOwner>,
     transcript_exports: TranscriptExportOwner,
     project_dashboard_briefing: projects::ProjectDashboardBriefingOwner,
@@ -313,8 +314,8 @@ impl AppApplication {
                 config.folder_selection_secret,
             ),
             session_branches: session_branches::SessionBranchOwner::new(),
-            session_titles: session_titles::SessionTitleOwner::default(),
-            smart_groups: smart_groups::SmartGroupOwner::default(),
+            session_titles: chat_tasks::ChatTasks::default(),
+            smart_groups: chat_tasks::ChatTasks::default(),
             space_mutations: Arc::new(space::SpaceMutationOwner::new(automation_wake)),
             transcript_exports: TranscriptExportOwner::new(),
             project_dashboard_briefing: projects::ProjectDashboardBriefingOwner::new(),

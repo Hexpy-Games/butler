@@ -10,6 +10,9 @@ use rusqlite::OptionalExtension;
 use std::{collections::BTreeSet, sync::Arc};
 use tokio_util::sync::CancellationToken;
 
+mod handoff;
+pub(in crate::gateway::application) use handoff::hand_to_purge;
+
 const PAGE_SIZE: usize = 100;
 
 #[derive(Debug, thiserror::Error)]
@@ -173,51 +176,6 @@ fn combine_failures(
     Ok(())
 }
 
-/// A project delete answers without waiting for any purge: each chat's standing
-/// permissions end here, and the worker closes its owners and finishes its
-/// cleanup.
-pub(in crate::gateway::application) async fn hand_to_purge(
-    app: &AppApplication,
-    sessions: Vec<String>,
-) {
-    for session in sessions {
-        // Canon keeps its own receipt. A failure does not skip a later chat.
-        if let Err(error) =
-            canon_queue::complete_delete(app, format!("session-delete:{session}")).await
-        {
-            log_left(&session, &error);
-        }
-        if let Err(error) = close_receipt(app, session.clone()).await {
-            log_left(&session, &error);
-        }
-    }
-    app.purge_worker.wake();
-}
-
-/// [`close_deleted`] for the hint in the chat's delete receipt.
-async fn close_receipt(
-    app: &AppApplication,
-    session_id: String,
-) -> Result<(), GatewayApplicationError> {
-    let hint = app
-        .storage
-        .read(move |db| {
-            db.query_row(
-                "SELECT session_hint FROM app_session_delete_cleanups WHERE session_id=?1",
-                [session_id],
-                |row| row.get::<_, Option<String>>(0),
-            )
-            .optional()
-            .map_err(AppStorageError::sqlite)
-        })
-        .await
-        .map_err(app_error)?;
-    match hint.flatten() {
-        Some(hint) => close_deleted(app, hint).await,
-        None => Ok(()),
-    }
-}
-
 /// Ends what a deleted chat under `hint` was still allowed or asked.
 pub(in crate::gateway::application) async fn close_deleted(
     app: &AppApplication,
@@ -313,7 +271,9 @@ pub(super) async fn delete_steps(
         )
         .await
         .map(|_| ());
+    let hidden = purge::hide_deleted(app, session_id.clone(), hint.clone()).await;
     vec![
+        ("recall", hidden),
         ("approvals", approvals),
         ("memory", memory),
         (

@@ -41,6 +41,13 @@ impl SqlitePurgeRepository {
         Self { storage }
     }
 
+    /// The session and every child session below it, live or not.
+    pub async fn tree(&self, session: String) -> Result<BTreeSet<String>, StorageError> {
+        self.storage
+            .execute(move |db| session_tree(db, &session))
+            .await
+    }
+
     /// Reads the identities still stored. Fails while any turn of the tree is live.
     pub async fn capture(&self, session: String) -> Result<PurgeCapture, StorageError> {
         let sessions = self

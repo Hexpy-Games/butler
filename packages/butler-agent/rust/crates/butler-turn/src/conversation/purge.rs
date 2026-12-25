@@ -34,29 +34,8 @@ impl AgentConversationStore {
         sessions: Vec<String>,
     ) -> Result<ConversationPurgeKeys, ConversationError> {
         self.execute(move |db| {
-            let ids = json(&sessions)?;
-            let mut conversations = column(
-                db,
-                "SELECT DISTINCT conversation_session_id FROM conversation_bindings \
-                 WHERE external_session_id IN (SELECT value FROM json_each(?1))",
-                &ids,
-            )?;
-            for session in &sessions {
-                let durable = conversation_session_id_for_durable_session(session);
-                let stored: Option<String> = db
-                    .query_row(
-                        "SELECT id FROM conversation_sessions WHERE id=?1",
-                        [&durable],
-                        |row| row.get(0),
-                    )
-                    .optional()
-                    .map_err(ConversationError::sqlite)?;
-                if stored.is_some() && !conversations.contains(&durable) {
-                    conversations.push(durable);
-                }
-            }
+            let conversations = conversations_of(db, &sessions)?;
             let owned = json(&conversations)?;
-            ensure_owned(db, &owned, &ids)?;
             let keyed = |table: &str| {
                 column(
                     db,
@@ -72,6 +51,27 @@ impl AgentConversationStore {
                 turns: keyed("conversation_turns")?,
                 conversations,
             })
+        })
+        .await
+    }
+
+    /// Marks what is stored for these sessions as deleted, so that no reader
+    /// shows it while it still waits for its removal.
+    pub async fn mark_deleted(&self, sessions: Vec<String>) -> Result<(), ConversationError> {
+        self.execute(move |db| {
+            let tx = db.transaction().map_err(ConversationError::sqlite)?;
+            let owned = json(&conversations_of(&tx, &sessions)?)?;
+            let changed = tx
+                .execute(
+                    "UPDATE conversation_sessions SET status='deleted' \
+                     WHERE status!='deleted' AND id IN (SELECT value FROM json_each(?1))",
+                    [owned],
+                )
+                .map_err(ConversationError::sqlite)?;
+            if changed > 0 {
+                bump_public_revision(&tx)?;
+            }
+            tx.commit().map_err(ConversationError::sqlite)
         })
         .await
     }
@@ -149,6 +149,34 @@ impl AgentConversationStore {
         })
         .await
     }
+}
+
+/// The conversations of these sessions. Fails when another session is also bound
+/// to one of them.
+fn conversations_of(db: &Connection, sessions: &[String]) -> ConversationResult<Vec<String>> {
+    let ids = json(sessions)?;
+    let mut conversations = column(
+        db,
+        "SELECT DISTINCT conversation_session_id FROM conversation_bindings \
+         WHERE external_session_id IN (SELECT value FROM json_each(?1))",
+        &ids,
+    )?;
+    for session in sessions {
+        let durable = conversation_session_id_for_durable_session(session);
+        let stored: Option<String> = db
+            .query_row(
+                "SELECT id FROM conversation_sessions WHERE id=?1",
+                [&durable],
+                |row| row.get(0),
+            )
+            .optional()
+            .map_err(ConversationError::sqlite)?;
+        if stored.is_some() && !conversations.contains(&durable) {
+            conversations.push(durable);
+        }
+    }
+    ensure_owned(db, &json(&conversations)?, &ids)?;
+    Ok(conversations)
 }
 
 fn ensure_owned(db: &Connection, conversations: &str, sessions: &str) -> ConversationResult<()> {
