@@ -159,12 +159,17 @@ async fn purge_of_a_large_chat_keeps_butler_responsive() -> Result<(), HarnessEr
     let setup = script::setup("PURGE-LARGE")?;
     crate::memory_fixture::initialize_empty(&setup.sandbox.data)?;
     let mut s = script::start(setup).await?;
+    // The big chat is not the first one purged.
+    let earlier = chat(&s, "Earlier").await?;
+    say(&s, &earlier, "Hello").await?;
+    delete(&s, &earlier).await?;
     let text = needle();
     let big = chat(&s, "Big").await?;
     let other = chat(&s, "Other").await?;
     run(&s, &big, &text, json!([]), &format!("Reply {text}")).await?;
     say(&s, &other, "Hello").await?;
     crate::memory_fixture::settle(&s.sandbox.data).await?;
+    purged(&s, &earlier).await?;
     s.agent.terminate().await?;
     let keys = chat_keys(&s, &big)?;
     let session = keys[1].clone();
@@ -181,11 +186,6 @@ async fn purge_of_a_large_chat_keeps_butler_responsive() -> Result<(), HarnessEr
     others.push(other.clone());
     s.gw = s.agent.start_again().await?;
     crate::memory_fixture::settle(&s.sandbox.data).await?;
-    // The big chat is not the first one purged.
-    let earlier = chat(&s, "Earlier").await?;
-    say(&s, &earlier, "Hello").await?;
-    delete(&s, &earlier).await?;
-    purged(&s, &earlier).await?;
     let pages: i64 =
         open(&s, APP)?.query_row("SELECT count(*) FROM messages_fts_data", [], |row| {
             row.get(0)
