@@ -1,6 +1,8 @@
 import { createContext, useContext, useMemo } from "react";
 import ReactMarkdown, { type Components } from "react-markdown";
 import remarkGfm from "remark-gfm";
+import { MATH_COMPONENTS } from "../markdown/MathFormula";
+import { remarkMath } from "../markdown/remarkMath";
 import { ArtifactPreviewImage, MarkdownContent, rehypeTextLang, MarkdownLink, MarkdownTable } from "@/butler-ds";
 import type { MessageFileRef } from "@/app/types.ts";
 import { useMessageFileSource } from "@/hooks/useMessageFileSource.ts";
@@ -22,6 +24,7 @@ function fileSource(file: MessageFileRef) {
 
 // One identity for every render: a new renderer type remounts links under the pointer, dropping their clicks and focus.
 const components: Components = {
+  ...MATH_COMPONENTS,
   table: MarkdownTable,
   a: function EpicLink({ href, children }) {
     const file = useEpicFile(href);
@@ -41,7 +44,7 @@ export function EpicMarkdown({ epicId, description, attachments = NO_ATTACHMENTS
 }) {
   const files = useMemo(() => ({ epicId, attachments }), [epicId, attachments]);
   return <EpicFiles.Provider value={files}><MarkdownContent density={density} data-test-class="canon-markdown">
-    <ReactMarkdown remarkPlugins={[remarkGfm]} rehypePlugins={[rehypeTextLang]} skipHtml components={components}
+    <ReactMarkdown remarkPlugins={[remarkGfm, remarkMath]} rehypePlugins={[rehypeTextLang]} skipHtml components={components}
       urlTransform={url => /^(attachment:|https?:|mailto:)/iu.test(url) ? url : ""}>{description}</ReactMarkdown>
   </MarkdownContent></EpicFiles.Provider>;
 }

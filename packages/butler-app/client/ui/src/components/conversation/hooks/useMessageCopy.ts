@@ -7,6 +7,7 @@ import { parseAnswerBlocks } from "../../../../../../../butler-protocol/src/answ
 import { toMarkdown } from "../../../../../../../butler-protocol/src/answer-blocks-markdown";
 
 import { gatewayImageSource } from "@/app/messageFileUrls";
+import { mathSelection } from "../../markdown/mathSelection";
 
 function messageMarkdown(message: MessageRecord): string {
   const blocks = (message.answer_blocks ?? []).flatMap(set => {
@@ -41,7 +42,7 @@ export function useMessageCopy() {
 
   const copyContextMenuText = useCallback(async (message: MessageRecord) => {
     try {
-      const selectedText = window.getSelection()?.toString();
+      const selectedText = mathSelection()?.text ?? window.getSelection()?.toString();
       const textToCopy = selectedText || messageMarkdown(message);
       await navigator.clipboard.writeText(textToCopy);
     } catch (error) {

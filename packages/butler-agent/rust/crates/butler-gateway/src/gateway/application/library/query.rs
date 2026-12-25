@@ -3,8 +3,8 @@ use super::AppStorageError;
 use super::artifact::{TYPE_SQL, is_kind};
 use super::item::{self, sql};
 use butler_core::search_text::analyze_search_query;
-use rusqlite::Connection;
 use rusqlite::types::Value as Sql;
+use rusqlite::{Connection, OptionalExtension};
 use serde_json::{Value, json};
 use std::collections::HashMap;
 use std::sync::LazyLock;
@@ -30,6 +30,10 @@ pub struct AppLibraryQuery {
     pub artifact_type: Option<String>,
     /// The chat id in the item's `session`.
     pub session: Option<String>,
+    /// The project of the item's chat.
+    pub project: Option<String>,
+    /// Exactly this item.
+    pub id: Option<String>,
     /// RFC 3339 bounds of the captured time, both inclusive.
     pub since: Option<String>,
     pub until: Option<String>,
@@ -79,7 +83,7 @@ pub(super) fn rows(
     let next = more
         .then(|| rows.last().map(|(_, keys, _)| cursor(&query.sort, keys)))
         .flatten();
-    let items = rows
+    let mut items = rows
         .iter()
         .map(|(payload, _, artifact_type)| {
             let mut item = item::parse(payload)?;
@@ -92,7 +96,26 @@ pub(super) fn rows(
             Ok(item)
         })
         .collect::<Result<Vec<_>, AppStorageError>>()?;
+    if query.project.is_some() {
+        session_titles(db, &mut items)?;
+    }
     Ok((items, next))
+}
+
+/// One artifact of a project, as its listing shows it.
+pub(in crate::gateway::application) fn project_artifact(
+    db: &Connection,
+    project: &str,
+    id: &str,
+) -> Result<Option<Value>, AppStorageError> {
+    let query = AppLibraryQuery {
+        kind: Some("doc,document,output".to_owned()),
+        project: Some(project.to_owned()),
+        id: Some(id.to_owned()),
+        limit: 1,
+        ..AppLibraryQuery::default()
+    };
+    Ok(rows(db, &query)?.0.into_iter().next())
 }
 
 /// The opaque cursor after a row with keys `[created_at, id, title_key, site]`.
@@ -222,8 +245,15 @@ pub(super) fn filters(query: &AppLibraryQuery, terms: &str) -> (Vec<&'static str
             vec![item::key(tag)],
         );
     }
-    if let Some(site) = &query.site {
-        push_clause(&mut clauses, &mut args, "l.site=?", vec![site.clone()]);
+    for (value, clause) in [
+        (&query.site, "l.site=?"),
+        (&query.session, "json_extract(l.payload,'$.session')=?"),
+        (&query.project, "l.project_id=?"),
+        (&query.id, "l.id=?"),
+    ] {
+        if let Some(value) = value {
+            push_clause(&mut clauses, &mut args, clause, vec![value.clone()]);
+        }
     }
     if let Some(since) = &query.since {
         push_clause(
@@ -249,14 +279,6 @@ pub(super) fn filters(query: &AppLibraryQuery, terms: &str) -> (Vec<&'static str
             vec![artifact_type.clone()],
         );
     }
-    if let Some(session) = &query.session {
-        push_clause(
-            &mut clauses,
-            &mut args,
-            "json_extract(l.payload,'$.session')=?",
-            vec![session.clone()],
-        );
-    }
     (clauses, args)
 }
 
@@ -279,6 +301,26 @@ pub(super) fn search(db: &Connection, query: &AppLibraryQuery) -> Result<Value, 
         "items": items.iter().map(|item| compact(item, &names)).collect::<Vec<_>>(),
         "more": next.is_some(),
     }))
+}
+
+/// The title of each item's chat.
+fn session_titles(db: &Connection, items: &mut [Value]) -> Result<(), AppStorageError> {
+    let mut statement = db
+        .prepare_cached("SELECT title FROM chats WHERE id=?1")
+        .map_err(sql)?;
+    for item in items {
+        let Some(id) = item["session"].as_str() else {
+            continue;
+        };
+        let title = statement
+            .query_row([id], |r| r.get::<_, String>(0))
+            .optional()
+            .map_err(sql)?;
+        if let Some(title) = title {
+            item["sessionTitle"] = json!(title);
+        }
+    }
+    Ok(())
 }
 
 /// Names of the groups the items are in.
