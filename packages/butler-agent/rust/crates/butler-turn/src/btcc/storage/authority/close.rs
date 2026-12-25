@@ -9,6 +9,11 @@ pub(super) const CLOSE_OWNER: &str = "UPDATE btcc_authority_requests SET close_r
          closed_at=?2, updated_at=?2 WHERE owner_session_id=?3 AND (?1 IN ('session_archived','session_permanently_deleted') OR source_session_id=?3) \
          AND decision='pending' AND close_reason IS NULL";
 
+const REVOKE_OWNER: [&str; 2] = [
+    "UPDATE btcc_conversation_permissions SET revoked_at=?1 WHERE owner_session_id=?2 AND revoked_at IS NULL",
+    "UPDATE btcc_permission_rules SET revoked_at=?1 WHERE owner_session_id=?2 AND revoked_at IS NULL",
+];
+
 /// Exact source Work and pending undecided request selection; caller owns the transaction.
 pub(in crate::btcc::storage) fn close_pending_source_work_requests(
     db: &Connection,
@@ -36,6 +41,14 @@ pub(in crate::btcc::storage) fn close_pending_self_session_requests(
             params![session_id, receipt, now],
         )
         .map_err(StorageError::sqlite)?;
+    }
+    if reason == "session_permanently_deleted" {
+        // A chat created again under this id before the purge must not
+        // inherit a standing allow.
+        for revoke in REVOKE_OWNER {
+            db.execute(revoke, params![now, session_id])
+                .map_err(StorageError::sqlite)?;
+        }
     }
     db.execute(CLOSE_OWNER, params![reason, now, session_id])
         .map_err(StorageError::sqlite)
