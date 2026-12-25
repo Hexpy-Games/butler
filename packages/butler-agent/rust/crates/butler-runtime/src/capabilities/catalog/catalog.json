@@ -8209,7 +8209,8 @@
               ]
             },
             "id": {
-              "type": "string"
+              "type": "string",
+              "description": "An epic also goes by {project name}/{number}."
             },
             "project_id": {
               "type": "string"

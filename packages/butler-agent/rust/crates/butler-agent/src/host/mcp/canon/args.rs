@@ -11,6 +11,7 @@ pub(super) struct List {
 #[derive(Debug, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub(super) struct Epic {
+    /// Epic id, or {project name}/{number}.
     pub(super) epic_id: Option<String>,
     pub(super) project: Option<String>,
     pub(super) issue_number: Option<i64>,
@@ -19,6 +20,7 @@ pub(super) struct Epic {
 #[serde(deny_unknown_fields)]
 pub(super) struct Spec {
     pub(super) spec_id: Option<String>,
+    /// Epic id, or {project name}/{number}.
     pub(super) epic_id: Option<String>,
 }
 #[derive(Debug, Deserialize, Serialize, JsonSchema)]
@@ -34,6 +36,7 @@ pub(super) enum Status {
 #[derive(Debug, Deserialize, Serialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub(super) struct Update {
+    /// Epic id, or {project name}/{number}.
     pub(super) epic_id: String,
     pub(super) expected_revision: i64,
     pub(super) status: Status,
@@ -41,6 +44,7 @@ pub(super) struct Update {
 #[derive(Debug, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub(super) struct Comment {
+    /// Epic id, or {project name}/{number}.
     pub(super) epic_id: String,
     #[schemars(length(min = 1, max = 8000))]
     pub(super) body: String,
@@ -73,6 +77,7 @@ pub(super) struct Propose {
 #[derive(Debug, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub(super) struct ProposeNew {
+    /// Epic id, or {project name}/{number}.
     pub(super) epic_id: String,
     pub(super) body: String,
     pub(super) summary: String,
@@ -101,12 +106,14 @@ pub(super) struct EditPlan {
 #[derive(Debug, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub(super) struct Edit {
+    /// Epic id, or {project name}/{number}.
     pub(super) epic_id: String,
     pub(super) expected_revision: i64,
     pub(super) title: Option<String>,
     pub(super) description: Option<String>,
     #[serde(default, deserialize_with = "nullable")]
     pub(super) plan_id: Option<Option<String>>,
+    /// Epic id, or {project name}/{number}.
     pub(super) before_id: Option<String>,
     /// Replaces the epic's tags with these tag IDs; [] removes all.
     pub(super) tag_ids: Option<Vec<String>>,

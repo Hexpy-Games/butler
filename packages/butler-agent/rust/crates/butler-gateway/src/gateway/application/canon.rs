@@ -2,6 +2,7 @@
 mod delegated;
 mod events;
 pub(super) mod files;
+pub(in crate::gateway::application) mod refs;
 use super::*;
 use AppCanonResource::{CreateEpic, EditEpic, Epic};
 pub(super) use events::start;
@@ -13,6 +14,7 @@ pub(super) fn execute(
     let app = app.clone_handle();
     Box::pin(async move {
         delegated::prepare(&app, &mut request).await?;
+        refs::request(&app, &mut request).await?;
         validate_scope(&app, &request).await?;
         // An online 과제 is written on the server: no file pinning here (attachments online come with phase 2),
         // and the cloud call must not hold the relay's file-lifetime lock.

@@ -24,6 +24,8 @@ export interface CanonActivityPage { activity: CanonActivity[]; activity_before:
 export interface CanonMcpProposal { id: string; spec_id: string | null; summary: string; current_body: string | null; proposed_body: string; actor: CanonActor; base_revision: number | null; created_at: string; approval: { removed: string[]; changed: string[] } | null }
 export interface CriteriaCount { confirmed: number; total: number }
 export interface CanonWork {
+  /** Task number in its project; absent while an online project's server does not give one. */
+  number?: number | null;
   criteria?: CriteriaCount | null;
   agent?: CanonAgent | null;
   tags: EpicTag[];

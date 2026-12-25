@@ -21,7 +21,7 @@ use Resource::{
     CreateTag, DeleteEpic, DeleteTag, DenyGrant, EditEpic, EditPlan, EditTag, Epic, Grants, List,
     Plan, PlanOrder, ProposeNewSpec, ProposeSpec, RevokeGrant, Spec, Tags,
 };
-pub use reads::{canon, epic, epic_only, plan};
+pub use reads::{canon, epic, epic_by_number, epic_only, plan};
 
 #[derive(Clone, Copy, Debug)]
 pub enum Resource {

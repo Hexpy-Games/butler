@@ -18,7 +18,7 @@ export function EpicCard({ epic, ordinal, selected, onSelect, showStatus }: {
   const copy = appCopy.canon;
   const counts = canonTaskCounts(epic);
   const hasProposal = (epic.pending_spec_proposals ?? 0) > 0;
-  const caption = [ordinal ? copy.ordinal(ordinal) : "", counts.total ? copy.tasks(counts.completed ?? 0, counts.total) : ""].filter(Boolean).join(" · ");
+  const caption = [epic.number ? `#${epic.number}` : "", ordinal ? copy.ordinal(ordinal) : "", counts.total ? copy.tasks(counts.completed ?? 0, counts.total) : ""].filter(Boolean).join(" · ");
   return <KanbanCard itemId={epic.id} label={epic.title} selected={selected} onOpen={() => onSelect(epic.id)}>
     <Stack gap="sm">
       <Stack align="row" cross="center" gap="sm">

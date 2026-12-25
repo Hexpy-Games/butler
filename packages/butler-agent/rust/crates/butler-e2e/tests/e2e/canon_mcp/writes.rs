@@ -321,3 +321,75 @@ async fn cn_12_mcp_cancels_and_reopens_an_epic_like_the_app() -> Result<(), Harn
     }
     s.finish().await
 }
+
+#[tokio::test]
+async fn en_02_mcp_tools_accept_project_name_and_number() -> Result<(), HarnessError> {
+    butler_e2e::gate!();
+    let s = Setup::new("EN-02")?.data_folder_token().start().await?;
+    let id = project(&s).await?;
+    let untrusted = call(&s, "canon_get_epic", json!({"epic_id":"Missing/1"})).await?;
+    assert_eq!(untrusted["error"]["code"], "trust_pending");
+    decide(&s, pending(&s).await?["id"].as_str().unwrap(), "allow").await?;
+    let mut epics = Vec::new();
+    for (title, number) in [("First", 1), ("Second", 2)] {
+        let epic = call(&s, "canon_create_epic", json!({"project":id,"title":title})).await?;
+        assert_eq!(epic["number"], number, "{epic}");
+        epics.push(epic["id"].clone());
+    }
+    let listed = call(&s, "canon_list", json!({"project":id})).await?;
+    for (epic, number) in epics.iter().zip([1, 2]) {
+        let row = listed["epics"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|row| row["id"] == *epic)
+            .unwrap();
+        assert_eq!(row["number"], number);
+    }
+    let reference = "Canon MCP/1";
+    let found = call(&s, "canon_get_epic", json!({"epic_id":reference})).await?;
+    assert_eq!(found["id"], epics[0]);
+    let updated = call(
+        &s,
+        "canon_update_epic_status",
+        json!({"epic_id":reference,"expected_revision":found["revision"],"status":"in_progress"}),
+    )
+    .await?;
+    assert_eq!(updated["id"], epics[0]);
+    assert_eq!(updated["status"], "in_progress");
+    let comment = call(
+        &s,
+        "canon_comment_epic",
+        json!({"epic_id":reference,"body":"Decision"}),
+    )
+    .await?;
+    assert_eq!(comment["id"], epics[0]);
+    let proposal = call(
+        &s,
+        "canon_propose_spec",
+        json!({"epic_id":reference,"body":"# Export design","summary":"Export design"}),
+    )
+    .await?;
+    assert_eq!(proposal["outcome"], "applied", "{proposal}");
+    let specs = call(&s, "canon_get_spec", json!({"epic_id":reference})).await?;
+    assert_eq!(specs["specs"].as_array().unwrap().len(), 1, "{specs}");
+    let current = call(&s, "canon_get_epic", json!({"epic_id":epics[0]})).await?;
+    assert_eq!(current["specs"].as_array().unwrap().len(), 1, "{current}");
+    let moved = call(
+        &s,
+        "canon_edit_epic",
+        json!({"epic_id":reference,"expected_revision":current["revision"],"before_id":"Canon MCP/2"}),
+    )
+    .await?;
+    assert_eq!(moved["id"], epics[0], "{moved}");
+    let second = call(&s, "canon_get_epic", json!({"epic_id":epics[1]})).await?;
+    assert!(moved["order"].as_str() < second["order"].as_str());
+    let by_id = call(&s, "canon_get_epic", json!({"epic_id":format!("{id}/1")})).await?;
+    assert_eq!(by_id["id"], epics[0]);
+    let missing = call(&s, "canon_get_epic", json!({"epic_id":"Canon MCP/99"})).await?;
+    assert_eq!(missing["error"]["code"], "work_model_not_found");
+    project(&s).await?;
+    let ambiguous = call(&s, "canon_get_epic", json!({"epic_id":reference})).await?;
+    assert_eq!(ambiguous["error"]["code"], "invalid_arguments");
+    s.finish().await
+}

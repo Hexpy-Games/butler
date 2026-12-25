@@ -185,6 +185,10 @@ pub trait AppCanonPort: Send + Sync + 'static {
     fn project_scope(&self, _resource: AppCanonResource, _id: String) -> ApplicationFuture<String> {
         Box::pin(async { Err(GatewayApplicationError::internal()) })
     }
+    /// The epic a project's task number names.
+    fn epic_by_number(&self, _project: String, _number: i64) -> ApplicationFuture<String> {
+        Box::pin(async { Err(GatewayApplicationError::internal()) })
+    }
     /// Whether the request's project is an online project (its Canon lives on butler-cloud).
     fn online(&self, _resource: AppCanonResource, _id: String) -> ApplicationFuture<bool> {
         Box::pin(async { Ok(false) })

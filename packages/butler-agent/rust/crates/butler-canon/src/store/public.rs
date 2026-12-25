@@ -63,6 +63,7 @@ pub struct Activity {
 #[derive(Debug, Serialize, Deserialize)]
 pub struct Epic {
     pub id: String,
+    pub number: Option<i64>,
     pub project_id: String,
     pub title: String,
     pub description: String,
@@ -88,6 +89,7 @@ pub struct SpecBody {
 pub struct EpicSummary {
     pub specs: Vec<SpecRef>,
     pub id: String,
+    pub number: Option<i64>,
     pub title: String,
     pub status: String,
     pub revision: i64,
@@ -130,6 +132,7 @@ pub fn project_epic(row: &Value, db: &Connection) -> Result<Epic> {
     let history = activity::mcp_page(db, text(row, "id")?, None)?;
     Ok(Epic {
         id: text(row, "id")?.into(),
+        number: row["number"].as_i64(),
         project_id: text(row, "project_id")?.into(),
         title: text(row, "title")?.into(),
         description: text(row, "description")?.into(),

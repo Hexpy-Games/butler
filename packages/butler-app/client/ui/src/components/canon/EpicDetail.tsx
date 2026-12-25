@@ -16,6 +16,7 @@ import { EpicInlineFields } from "./EpicInlineFields.tsx";
 import { CanonPersonSelect } from "./CanonPersonSelect.tsx";
 import { CanonPlanSelect } from "./CanonPlanSelect.tsx";
 import { SpecTree } from "./SpecTree.tsx";
+import { CopyTextButton } from "../conversation/CopyTextButton.tsx";
 import { EpicSessionSummary } from "./EpicSessionSummary.tsx";
 export function EpicDetail({ epic, plans, tasks, busy, onWrite, onRefresh, titleRef, compact = false, showConversation = true }: {
   showConversation?: boolean;
@@ -31,8 +32,14 @@ export function EpicDetail({ epic, plans, tasks, busy, onWrite, onRefresh, title
   const disabled = busy || Boolean(locked);
   const plan = plans.find(plan => plan.id === epic.plan_id);
   const ordinal = plan ? plan.works.findIndex(work => work.id === epic.id) + 1 : 0;
+  const projectName = useButlerStore(state => state.navigation.projects.find(p => p.id === epic.project_id)?.display_name) ?? epic.project_id;
+  const number = epic.number ? `${projectName}/${epic.number}` : "";
   const statusChanged = (status: CanonStatus) => void onWrite(canonStatusInput(epic, status), copy.statusChanged);
   const properties = <Stack gap="sm">
+      {number && <KeyValueRow valueTextSize="caption" label={copy.number} value={<Stack inline align="row" cross="center" gap="xs" minWidth="0" maxWidth="full">
+        <Typo.Caption data-test-class="canon-epic-number" wrap="anywhere">{number}</Typo.Caption>
+        <CopyTextButton text={number} label={copy.copyNumber} />
+      </Stack>} />}
       <KeyValueRow valueTextSize="caption" label={copy.status} value={<Tooltip wrap label={locked ?? (tasks?.running ? `${copy.running} · ${copy.runningCancel}` : undefined)} side="top"><NativeSelect size="sm" aria-label={copy.status} value={epic.canon_status} disabled={disabled} onChange={event => statusChanged(event.target.value as CanonStatus)}>
         {Object.entries(copy.statuses).map(([value, label]) => <NativeSelectOption key={value} value={value} disabled={Boolean(tasks?.running && (value === "done" || value === "cancelled"))}>{label}</NativeSelectOption>)}
       </NativeSelect></Tooltip>} />

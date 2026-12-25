@@ -1,6 +1,7 @@
 //! Forward canon migration inside BTCC's single IMMEDIATE transaction.
 use rusqlite::Connection;
 mod criteria;
+mod numbers;
 mod proposals;
 mod upgrade;
 
@@ -10,6 +11,7 @@ pub fn ensure(connection: &Connection) -> rusqlite::Result<()> {
     connection.pragma_update(None, "defer_foreign_keys", true)?;
     let result = create(connection).and_then(|()| upgrade::merged(connection));
     let result = result.and_then(|copied| {
+        numbers::upgrade(connection)?;
         if copied {
             check_canon(connection)?;
         }

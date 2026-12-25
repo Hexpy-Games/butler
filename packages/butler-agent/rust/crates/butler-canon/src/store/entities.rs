@@ -106,6 +106,7 @@ pub(super) fn insert_work_assigned(
     let Registration::Canon(_) = registration;
     crate::store::attachments::references(&input.description)?;
     api::tags::validate_creation(tx, &input.project_id, tags)?;
+    let number: i64 = tx.query_row(sql::NEXT_EPIC_NUMBER, [&input.project_id], |r| r.get(0))?;
     tx.execute(
         sql::INSERT_WORK,
         params![
@@ -116,7 +117,8 @@ pub(super) fn insert_work_assigned(
             input.origin.as_str(),
             ctx.now,
             ctx.actor.to_string(),
-            assignee
+            assignee,
+            number
         ],
     )?;
     for tag in tags {

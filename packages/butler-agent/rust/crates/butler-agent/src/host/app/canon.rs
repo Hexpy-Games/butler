@@ -109,6 +109,15 @@ impl AppCanonPort for AppCanon {
                 .map_err(error)
         })
     }
+    fn epic_by_number(&self, project: String, number: i64) -> ApplicationFuture<String> {
+        let storage = self.storage.clone();
+        Box::pin(async move {
+            storage
+                .canon_read(move |db| store::api::epic_by_number(db, &project, number))
+                .await
+                .map_err(error)
+        })
+    }
     fn online(&self, resource: AppCanonResource, id: String) -> ApplicationFuture<bool> {
         let storage = self.storage.clone();
         Box::pin(async move {

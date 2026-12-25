@@ -21,6 +21,7 @@ SETTLE_MCP_SPEC = "SELECT id,project_id,changes_json FROM canon_proposals INDEXE
 EPIC_CANON_SPEC_IDS = "SELECT node_id FROM canon_spec_nodes WHERE epic_id=?1 AND scope_kind='project' AND visibility='canon'";
 PLAN_SCOPE = "SELECT project_id FROM canon_plans WHERE id=?1";
 EPIC_SCOPE = "SELECT project_id FROM canon_epics WHERE id=?1";
+EPIC_BY_NUMBER = "SELECT id FROM canon_epics WHERE project_id=?1 AND number=?2";
 PLANS = "SELECT * FROM canon_plans WHERE project_id=?1 ORDER BY status DESC,due_on IS NULL,due_on,created_at,id";
 BACKLOG_REVISION = "SELECT count AS revision FROM canon_counters WHERE scope_kind='project' AND scope_ref=?1 AND key='backlog_revision'";
 BUMP_BACKLOG = "INSERT INTO canon_counters(scope_kind,scope_ref,key,count) VALUES('project',?1,'backlog_revision',1) ON CONFLICT(scope_kind,scope_ref,key) DO UPDATE SET count=count+1";
