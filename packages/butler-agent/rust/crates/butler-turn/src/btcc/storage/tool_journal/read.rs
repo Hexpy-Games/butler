@@ -96,7 +96,7 @@ pub(super) fn closeout_page(
     let mut statement = db
         .prepare(
             "SELECT rowid,tool_name,status,
-            CASE WHEN tool_name IN ('edit_file','answer_blocks') THEN arguments_json ELSE '{}' END,
+            CASE WHEN tool_name IN ('edit_file','answer_blocks','propose_plan') THEN arguments_json ELSE '{}' END,
             result_json,result_sha256,changed_files_json,call_id
          FROM btcc_guided_tool_calls WHERE turn_id=?1 AND rowid>?2 ORDER BY rowid LIMIT ?3",
         )

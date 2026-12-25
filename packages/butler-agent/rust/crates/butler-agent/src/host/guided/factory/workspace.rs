@@ -5,6 +5,20 @@ type WorkspaceResolution = (
     Arc<butler_platform::secure_fs::SecretInventory>,
 );
 
+/// A reference on the recovered path that keeps the stored folder consent.
+pub(super) fn recovered(
+    stored: &butler_turn::workspace::WorkspaceReference,
+    path: &std::path::Path,
+    inventory: Arc<butler_platform::secure_fs::SecretInventory>,
+) -> butler_turn::workspace::WorkspaceReference {
+    let reference = butler_turn::workspace::WorkspaceReference::new(path);
+    reference.set_read_inventory(inventory);
+    if let Some(consent) = stored.consent() {
+        reference.set_consent(consent);
+    }
+    reference
+}
+
 impl GuidedTurnFactoryAdapter {
     /// Keep the model's policy root and tool reference on the same recovered path.
     pub(super) async fn resolved_workspace(

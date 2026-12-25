@@ -24,6 +24,7 @@ export function readAppLocalAuth(input: { butlerData: string }): {
 } | null;
 
 export function fullResetPending(input: { butlerData: string }): boolean;
+export function fullResetUnsettled(input: { butlerData: string }): boolean;
 
 /** `token` is null when a refused or resetting data folder has no existing token. */
 export function prepareAppLocalAuth(input: {

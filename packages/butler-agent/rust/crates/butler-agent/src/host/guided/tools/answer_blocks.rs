@@ -38,6 +38,12 @@ async fn execute_spec(
     call: &ModelRoundToolCall,
     call_id: &str,
 ) -> Result<butler_core::json::JsonDocument, ToolExecutionError> {
+    // A proposal is its reply text only.
+    if owner.binding.plan_mode {
+        return encoded(
+            &json!({"ok":false,"error":{"code":"plan_mode_text_only","message":"Plan mode is on, so answer cards are not shown. Write this content, tables included, in the reply text."}}),
+        );
+    }
     let mut spec = Value::Object(call.arguments.clone());
     answer_blocks::normalize(&mut spec);
     let problems = validate_spec(owner, &spec).await?;

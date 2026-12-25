@@ -20,6 +20,17 @@ pub(in crate::gateway::application) fn consume_fresh_retry(
     if changed != 1 {
         return Err(not_retryable_error());
     }
+    // The fresh message keeps the proposal its source message carries out.
+    db.execute(
+        "UPDATE session_queued_messages SET control_resolution_json=json_set(\
+         session_queued_messages.control_resolution_json,'$.proposal_message_id',s.proposal) \
+         FROM (SELECT CASE WHEN json_valid(control_resolution_json) \
+         THEN json_extract(control_resolution_json,'$.proposal_message_id') END AS proposal \
+         FROM session_queued_messages WHERE chat_id=?2 AND turn_id=?3 ORDER BY rowid DESC LIMIT 1) s \
+         WHERE id=?1 AND s.proposal IS NOT NULL",
+        params![reservation.id, reservation.chat_id, source],
+    )
+    .map_err(AppStorageError::sqlite)?;
     db.execute("UPDATE messages SET retryable=0,retry_mode=NULL,retry_with_current_controls=0 WHERE turn_id=?1 AND chat_id=?2 AND role='assistant' AND status='failed'", params![source,reservation.chat_id])
         .map_err(AppStorageError::sqlite)?;
     let turn = read_model::exact_turn(db, source)?;

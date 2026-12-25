@@ -62,19 +62,18 @@ fn read_local() -> Result<Option<String>, Error> {
     }
 }
 
-fn query(sid: &str) -> Result<Option<String>, Error> {
-    let name = task_name(sid);
-    // schtasks with CREATE_NO_WINDOW exports through the OEM code page and
-    // loses Unicode paths. The scheduler's BSTR stays intact through UTF-8.
+/// Runs `statement` against the connected scheduler `$s` and returns what it
+/// wrote; `None` when the task it asks for does not exist.
+fn scheduler(statement: &str) -> Result<Option<Vec<u8>>, Error> {
     let script = format!(
-        "[Console]::OutputEncoding=[Text.UTF8Encoding]::new($false);$ErrorActionPreference='Stop';try{{$s=New-Object -ComObject Schedule.Service;$s.Connect();[Console]::Write($s.GetFolder('\\').GetTask('{name}').Xml)}}catch{{if(($_.Exception.GetBaseException().HResult -band 65535) -eq 2){{exit 3}};[Console]::Error.WriteLine('Task Scheduler query failed');exit 1}}"
+        "[Console]::OutputEncoding=[Text.UTF8Encoding]::new($false);$ErrorActionPreference='Stop';try{{$s=New-Object -ComObject Schedule.Service;$s.Connect();{statement}}}catch{{if(($_.Exception.GetBaseException().HResult -band 65535) -eq 2){{exit 3}};[Console]::Error.WriteLine('Task Scheduler query failed');exit 1}}"
     );
     let output = run(
         "powershell.exe",
         &["-NoProfile", "-NonInteractive", "-Command", &script],
     )?;
     if output.status.success() {
-        return Ok(Some(task_xml::decode(&output.stdout)?));
+        return Ok(Some(output.stdout));
     }
     // Never interpret access-denied or other scheduler failures as absence.
     if output.status.code() == Some(3) {
@@ -84,6 +83,16 @@ fn query(sid: &str) -> Result<Option<String>, Error> {
         command: "Task Scheduler query".into(),
         message: String::from_utf8_lossy(&output.stderr).trim().into(),
     })
+}
+
+fn query(sid: &str) -> Result<Option<String>, Error> {
+    let name = task_name(sid);
+    // schtasks with CREATE_NO_WINDOW exports through the OEM code page and
+    // loses Unicode paths. The scheduler's BSTR stays intact through UTF-8.
+    let xml = scheduler(&format!(
+        "[Console]::Write($s.GetFolder('\\').GetTask('{name}').Xml)"
+    ))?;
+    xml.map(|bytes| task_xml::decode(&bytes)).transpose()
 }
 
 fn owned(sid: &str) -> Result<Option<String>, Error> {
@@ -200,6 +209,30 @@ pub(super) fn is_owned_by(directory: &Path) -> Result<bool, Error> {
         .as_deref()
         .and_then(task_xml::parse)
         .is_some_and(|task| task.definition.program.starts_with(directory)))
+}
+
+// Deleting a task leaves its run going, and the service may not have published
+// its record yet, so only the scheduler knows that one is on the way.
+pub(super) fn login_start_running() -> Result<bool, Error> {
+    let name = task_name(&sid()?);
+    // GetInstances is no use here: it leaves out a hidden task, which ours is.
+    let state = scheduler(&format!(
+        "[Console]::Write([int]$s.GetFolder('\\').GetTask('{name}').State)"
+    ))?;
+    let Some(state) = state else {
+        return Ok(false);
+    };
+    match state.trim_ascii() {
+        // Queued or running.
+        b"2" | b"4" => Ok(true),
+        // Disabled or ready.
+        b"1" | b"3" => Ok(false),
+        // An unreadable answer is never "not running".
+        _ => Err(Error::Manager {
+            command: "Task Scheduler query".into(),
+            message: "unexpected task state".into(),
+        }),
+    }
 }
 
 pub(super) fn job() -> Result<Job, Error> {

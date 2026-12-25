@@ -134,9 +134,6 @@ pub(super) fn chat(
     }
     messages.push(json!({"role":"user","content":prompt}));
     let mut body = Map::new();
-    if !matches!(provider, "kimi" | "qwen") {
-        body.insert("temperature".into(), 0.into());
-    }
     body.insert("model".into(), config.wire_model.clone().into());
     let attributed_output = request
         .usage_attribution

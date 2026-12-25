@@ -66,7 +66,7 @@ pub use memory_management::{AppMemoryCommand, AppMemoryPort, MemoryEventSink};
 mod deferred_actions;
 mod outputs;
 mod pending_asks;
-mod plan_decisions;
+mod plan_proposals;
 mod progress_view;
 pub mod project_folder;
 mod project_sources;
@@ -141,11 +141,7 @@ pub use personalization::{
     AppPersonalizationCommand, AppPersonalizationEvent, AppPersonalizationPort,
     AppPersonalizationResult,
 };
-pub use plan_decisions::{
-    AppPlanDecisionAction, AppPlanDecisionLedgerError, AppPlanDecisionLedgerFuture,
-    AppPlanDecisionLedgerPort, AppPlanDecisionPlan, AppPlanDecisionRequest, AppPlanDecisionResult,
-    AppPlanDecisionStatus,
-};
+pub use plan_proposals::AppPlanProposalAccept;
 pub(crate) use projects::AppProjectSummary;
 pub use projects::{
     AppCreateProjectRequest, AppCreateProjectResult, AppProjectActionResult,
@@ -242,7 +238,6 @@ pub struct AppApplication {
     // True only after the startup relay has installed every pending reference.
     canon_file_lifetimes: Arc<tokio::sync::Mutex<bool>>,
     canon_projection_locks: KeyedLocks,
-    plan_decision_locks: KeyedLocks,
     session_cleanup_locks: KeyedLocks,
     setup_readiness: setup::ReadinessRelay,
     chatgpt_events: setup_events::AccountRelay,
@@ -331,7 +326,6 @@ impl AppApplication {
             settings_update_lock: Arc::new(tokio::sync::Mutex::new(())),
             canon_file_lifetimes: Arc::new(tokio::sync::Mutex::new(false)),
             canon_projection_locks: KeyedLocks::default(),
-            plan_decision_locks: KeyedLocks::default(),
             session_cleanup_locks: KeyedLocks::default(),
             setup_readiness: setup::ReadinessRelay::default(),
             chatgpt_events: setup_events::AccountRelay::default(),

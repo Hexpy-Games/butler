@@ -1,6 +1,6 @@
 import { canFinishCanonEpic } from "./canonProgressSource.ts";
 import type { KanbanMove } from "@/butler-ds";
-import type { CanonOverview, CanonStatus, EpicCard } from "@/app/canonApi.ts";
+import type { CanonOverview, CanonStatus, EpicCard, PlanCards } from "@/app/canonApi.ts";
 
 export const CANON_LANES = ["planned", "in_progress", "in_review", "blocked", "done"] as const;
 export const laneStatus = (status: CanonStatus): CanonStatus => status === "cancelled" ? "done" : status;
@@ -12,6 +12,10 @@ export function parseCanonLane(id: string): { planId: string | null; status: Can
   if (separator < 1 || !CANON_LANES.some(lane => lane === status)) throw new Error("Invalid canon lane");
   const planId = id.slice(0, separator);
   return { planId: planId === "backlog" ? null : planId, status: status as CanonStatus };
+}
+/** A plan is finished when it is closed, or when it has tasks and all of them are done or cancelled. */
+export function finishedPlan(plan: PlanCards): boolean {
+  return plan.status === "closed" || (plan.works.length > 0 && plan.works.every(epic => laneStatus(epic.canon_status) === "done"));
 }
 export function canonCards(canon: CanonOverview): EpicCard[] {
   return [...canon.backlog, ...canon.plans.flatMap(plan => plan.works)];

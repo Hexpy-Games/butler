@@ -312,7 +312,10 @@ pub(super) const ROUTES: &[(&str, Handler)] = &[
         Handler::ProjectSession,
     ),
     ("/sessions/{id}/controls", Handler::Controls),
-    ("/sessions/{id}/plan-decisions/{id2}", Handler::Controls),
+    (
+        "/sessions/{id}/plan-proposals/{id2}/accept",
+        Handler::Controls,
+    ),
     ("/sessions/{id}/read", Handler::ProjectSession),
     ("/sessions/{id}/composing", Handler::ProjectSession),
     ("/sessions/{id}/task-graphs", Handler::TaskGraphs),

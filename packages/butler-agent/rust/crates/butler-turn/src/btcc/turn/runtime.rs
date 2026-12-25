@@ -441,6 +441,7 @@ fn runtime_failure_result(
         artifacts: Vec::new(),
         changed_files: Vec::new(),
         answer_blocks: Vec::new(),
+        plan: None,
         model_identity: None,
     }
 }

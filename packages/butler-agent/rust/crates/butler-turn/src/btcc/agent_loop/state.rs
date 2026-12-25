@@ -15,6 +15,13 @@ use crate::btcc::BtccCode;
 /// The request segment a steering message opens when the user adds a new request.
 pub(super) const CURRENT_USER_REQUEST: &str = "current_user_request";
 
+/// What `cut_answer` holds; later tool rounds must not drop a proposal.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum CutKind {
+    Answer,
+    Proposal,
+}
+
 /// The mutable transcript and bookkeeping of one agent-loop execution.
 pub(super) struct State {
     // Within a turn, already-sent messages are append-only between compactions.
@@ -36,6 +43,7 @@ pub(super) struct State {
     /// limit, or written beside answer blocks.
     pub cut_answer: String,
     pub answer_continuation: bool,
+    pub cut_kind: CutKind,
     pub stop_hook_active: bool,
     // Independent of projected messages, so compaction never resets repetition facts.
     pub feedback_counts: BTreeMap<String, u64>,
@@ -69,6 +77,7 @@ impl State {
             automatic_continuations: 0,
             cut_answer: String::new(),
             answer_continuation: false,
+            cut_kind: CutKind::Answer,
             stop_hook_active: false,
             feedback_counts: BTreeMap::new(),
             phase: LoopPhase::Working,
@@ -133,6 +142,7 @@ impl State {
             automatic_continuations: restored.automatic_continuations,
             cut_answer: String::new(),
             answer_continuation: false,
+            cut_kind: CutKind::Answer,
             stop_hook_active: restored.stop_hook_active,
             feedback_counts: restored.feedback_counts,
             phase: LoopPhase::Working,
