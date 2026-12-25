@@ -200,6 +200,7 @@ pub(super) async fn parse_upload(request: Request<Body>) -> Result<AppFileUpload
     let mut session_seen = false;
     let mut file = None;
     let mut owner_session_id = None;
+    let mut copied = false;
     while let Some(mut field) = form.next_field().await.map_err(multipart_error)? {
         if field.name() == Some("file") && !file_seen {
             file_seen = true;
@@ -230,6 +231,8 @@ pub(super) async fn parse_upload(request: Request<Body>) -> Result<AppFileUpload
             } else {
                 while field.chunk().await.map_err(multipart_error)?.is_some() {}
             }
+        } else if field.name() == Some("copy") && field.file_name().is_none() {
+            copied = field.text().await.map_err(multipart_error)? == "true";
         } else {
             while field.chunk().await.map_err(multipart_error)?.is_some() {}
         }
@@ -241,6 +244,7 @@ pub(super) async fn parse_upload(request: Request<Body>) -> Result<AppFileUpload
         name,
         mime_type,
         bytes,
+        copied,
     })
 }
 

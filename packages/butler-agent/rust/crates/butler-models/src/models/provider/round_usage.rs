@@ -4,7 +4,7 @@ use butler_turn::btcc::{ModelRoundError, ModelRoundRequest};
 use serde_json::Value;
 
 use super::{ModelProvider, ProviderRequestConfig};
-use crate::models::{PromptUsageAttribution, PromptUsageMetricInput};
+use crate::models::{PromptUsageAttribution, PromptUsageMetricInput, UsageAuthMode};
 
 /// Appends one round's provider-reported usage, with how the request was
 /// billed, to the provider's prompt metrics.
@@ -18,6 +18,25 @@ pub(super) fn record(
     let auth_mode = provider
         .catalog
         .usage_auth_mode(&config.metadata.provider_id, config.auth.mode());
+    append(
+        provider,
+        request,
+        usage,
+        auth_mode,
+        config.auth.chatgpt().map(|(_, registration)| registration),
+        Some(prefix),
+    )
+}
+
+/// Appends a round's usage with an already known billing mode and account.
+pub(super) fn append(
+    provider: &ModelProvider,
+    request: &ModelRoundRequest<'_>,
+    usage: Option<&Value>,
+    auth_mode: UsageAuthMode,
+    billing_account: Option<&str>,
+    prefix: Option<&Value>,
+) -> Result<(), ModelRoundError> {
     let number = |key: &str| {
         usage
             .and_then(|usage| usage.get(key))
@@ -38,7 +57,7 @@ pub(super) fn record(
             prompt_sections: None,
         });
     provider.prompt_metrics.append(PromptUsageMetricInput {
-        billing_account: config.auth.chatgpt().map(|(_, registration)| registration),
+        billing_account,
         model: usage
             .and_then(|usage| usage.get("model"))
             .and_then(Value::as_str)
@@ -55,6 +74,6 @@ pub(super) fn record(
         reasoning_tokens: number("reasoningTokens"),
         cache_write_1h_tokens: number("cacheWrite1hTokens"),
         auth_mode: Some(auth_mode),
-        prefix_diagnostics: Some(prefix),
+        prefix_diagnostics: prefix,
     })
 }
