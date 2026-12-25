@@ -21,8 +21,9 @@ const OPERATION_ID = /^[A-Za-z0-9._-]{1,128}$/u;
 /**
  * GET a fresh single-use nonce, then POST the reset. Answers the preload's
  * bridge envelope: `{ ok: true }` on 202, else a bounded error code.
+ * The App's logs are closed before the reset is sent.
  */
-export async function requestFullReset(input, { ensureReady, fetch, serverUrl, authHeaders, adminCredential }) {
+export async function requestFullReset(input, { ensureReady, fetch, serverUrl, authHeaders, adminCredential, withLogsClosed }) {
   const operationId = input?.operationId;
   if (typeof operationId !== "string" || !OPERATION_ID.test(operationId)) return failure("invalid_request");
   try {
@@ -34,11 +35,13 @@ export async function requestFullReset(input, { ensureReady, fetch, serverUrl, a
     const nonce = await send(fetch, new URL("/data/reset", serverUrl), { method: "GET", headers });
     if (!nonce.ok) return nonce;
     if (typeof nonce.data?.nonce !== "string") return failure("invalid_protocol");
-    const accepted = await send(fetch, new URL("/data/reset", serverUrl), {
+    // The Agent moves the data folder once it stops; Windows cannot move a
+    // folder while a file in it is open.
+    const accepted = await withLogsClosed(() => send(fetch, new URL("/data/reset", serverUrl), {
       method: "POST",
       headers: { ...headers, "content-type": "application/json" },
       body: JSON.stringify({ operation_id: operationId, nonce: nonce.data.nonce, confirmation: FULL_RESET_CONFIRMATION }),
-    });
+    }));
     return accepted.ok ? { ok: true } : accepted;
   } catch (error) {
     return failure(error?.code);
