@@ -10,7 +10,8 @@ use crate::access_tiers::stub::{Script, call};
 use crate::background_commands::{gone, job, output, pid, raw_output, scenario, start, turn};
 use butler_e2e::e2e::{
     HarnessError,
-    gateway::TERMINAL,
+    fixtures::FIXTURE_TIME,
+    gateway::{TERMINAL, turn_state},
     matching,
     sanitize::Placeholders,
     scenario::{Access, Scenario},
@@ -35,36 +36,18 @@ fn requests(script: &Script) -> Vec<Value> {
     script.requests.lock().unwrap().clone()
 }
 
-/// The model requests of woken turns.
 fn woken(script: &Script) -> Vec<Value> {
     let mut requests = requests(script);
     requests.retain(|request| user_request(request).starts_with(WOKEN));
     requests
 }
 
-/// The woken message as the model received it.
 fn message(request: &Value) -> String {
-    request["input"]
-        .as_array()
-        .into_iter()
-        .flatten()
-        .rev()
-        .filter(|item| item["role"] == "user")
-        .map(|item| match &item["content"] {
-            Value::String(text) => text.clone(),
-            parts => parts
-                .as_array()
-                .into_iter()
-                .flatten()
-                .filter_map(|part| part["text"].as_str())
-                .collect::<Vec<_>>()
-                .join("\n"),
-        })
-        .find(|text| text.contains("<command-events>\n"))
-        .expect("a command event message")
+    let prompt = matching::turn_prompt(request);
+    let from = prompt.rfind(WOKEN).expect("a command event message");
+    prompt[from..].to_owned()
 }
 
-/// The data block of a woken message.
 fn data(text: &str) -> &str {
     text.split_once("<command-events>\n")
         .and_then(|(_, rest)| rest.split_once("\n</command-events>"))
@@ -88,7 +71,6 @@ async fn wait_woken(script: &Script, count: usize) -> Vec<Value> {
     }
 }
 
-/// No running turn and no queued message in general.
 async fn settled(s: &Scenario) -> Result<(), HarnessError> {
     let deadline = Instant::now() + Duration::from_secs(30);
     loop {
@@ -127,13 +109,17 @@ fn count(s: &Scenario, sql: &str) -> Result<i64, HarnessError> {
     Ok(read_only(app_database(s))?.query_row(sql, [], |row| row.get(0))?)
 }
 
-/// Waiting and held command event rows.
-fn open_rows(s: &Scenario) -> Result<i64, HarnessError> {
-    count(
-        s,
-        "SELECT count(*) FROM app_initiated_messages WHERE kind='command_event' AND state IN ('waiting','held')",
-    )
+async fn wait_count(s: &Scenario, sql: &str) -> Result<(), HarnessError> {
+    let deadline = Instant::now() + Duration::from_secs(20);
+    while count(s, sql)? == 0 {
+        assert!(Instant::now() < deadline, "no row: {sql}");
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
+    Ok(())
 }
+
+/// Waiting and held command event rows.
+const OPEN: &str = "SELECT count(*) FROM app_initiated_messages WHERE kind='command_event' AND state IN ('waiting','held')";
 
 #[tokio::test]
 async fn the_end_wakes_once() -> Result<(), HarnessError> {
@@ -189,7 +175,7 @@ async fn the_end_wakes_once() -> Result<(), HarnessError> {
     tokio::time::sleep(QUIET).await;
     settled(&s).await?;
     assert_eq!(woken(&script).len(), 1);
-    assert_eq!(open_rows(&s)?, 0);
+    assert_eq!(count(&s, OPEN)?, 0);
     s.finish().await?;
     server.abort();
     Ok(())
@@ -230,18 +216,29 @@ async fn output_waits_for_the_user_and_wakes_once() -> Result<(), HarnessError> 
         .post("/session-queue", json!({"chat_id":"general","text":"And this too.","client_message_id":uuid::Uuid::new_v4().to_string()}))
         .await?;
     assert_eq!(queued.status, 202, "{}", queued.text);
+    // The event is saved and held, not queued, while that turn still runs.
+    wait_count(
+        &s,
+        "SELECT count(*) FROM app_initiated_messages WHERE kind='command_event' AND state='held'",
+    )
+    .await?;
+    let turns = s.gw.turns("general").await?;
+    let state = turns.iter().find(|turn| turn["id"] == running.as_str());
+    assert_eq!(state.map(turn_state), Some("thinking"), "{turns:?}");
+    let sent = "SELECT count(*) FROM session_queued_messages q JOIN app_initiated_messages i ON q.client_message_id=i.id WHERE i.kind='command_event'";
+    assert_eq!(count(&s, sent)?, 0);
     s.gw.wait_terminal("general", &running, Duration::from_secs(30))
         .await?;
     let first = wait_woken(&script, 1).await;
     tokio::time::sleep(QUIET).await;
     settled(&s).await?;
     assert_eq!(woken(&script).len(), 1);
+    // Only turns: background model requests are not in the order.
+    let prompts = ["Start the watcher.", "Touch go.", "And this too."];
     let mut order: Vec<String> = requests(&script).iter().map(user_request).collect();
+    order.retain(|text| prompts.contains(&text.as_str()) || text.starts_with(WOKEN));
     order.dedup();
-    assert_eq!(
-        order[..3],
-        ["Start the watcher.", "Touch go.", "And this too."]
-    );
+    assert_eq!(order[..3], prompts);
     assert!(order[3].starts_with(WOKEN), "{order:?}");
     let command = &events(&first[0])["commands"][0];
     let lines: Vec<String> = (1..=50).map(|line| line.to_string()).collect();
@@ -295,7 +292,7 @@ async fn stopped_commands_never_wake() -> Result<(), HarnessError> {
     }
     tokio::time::sleep(QUIET).await;
     assert_eq!(woken(&script), Vec::<Value>::new());
-    assert_eq!(open_rows(&s)?, 0);
+    assert_eq!(count(&s, OPEN)?, 0);
     s.finish().await?;
     server.abort();
     Ok(())
@@ -321,7 +318,7 @@ async fn only_an_agent_restart_wakes() -> Result<(), HarnessError> {
     let reply = tokio::task::spawn_blocking(move || control_command(&record, "restart", None))
         .await
         .unwrap()?;
-    assert_eq!(reply["data"]["restarted"], true, "{reply}");
+    assert_eq!(reply["result"]["data"]["restarted"], true, "{reply}");
     tokio::time::sleep(QUIET).await;
     for value in &jobs {
         assert_eq!(
@@ -432,9 +429,16 @@ async fn event_text_is_not_the_user() -> Result<(), HarnessError> {
     Ok(())
 }
 
+/// The time `ago` before the app's fixed clock.
+fn before_now(ago: Duration) -> String {
+    let at = chrono::DateTime::parse_from_rfc3339(FIXTURE_TIME).unwrap() - ago;
+    at.to_utc()
+        .to_rfc3339_opts(chrono::SecondsFormat::Millis, true)
+}
+
 /// Adds `count` woken replies posted `ago` to general, with the agent stopped.
 fn seed_posted(s: &Scenario, name: &str, count: u32, ago: Duration) -> Result<(), HarnessError> {
-    let at = (chrono::Utc::now() - ago).to_rfc3339_opts(chrono::SecondsFormat::Millis, true);
+    let at = before_now(ago);
     let db = Connection::open(app_database(s))?;
     for index in 0..count {
         db.execute(
@@ -469,19 +473,27 @@ async fn limits_hold_until_the_user_writes() -> Result<(), HarnessError> {
     settled(&s).await?;
     assert_eq!(woken(&script).len(), 1);
     assert_eq!(notices(s.gw.messages("general").await?), 1);
-    turn(&s, &script, "general", "Start another.", sleeper("second")).await?;
     s.agent.kill9()?;
     seed_posted(&s, "recent", 12, Duration::ZERO)?;
     s.gw = s.agent.start_again().await?;
+    let printer = start("second", "sleep 3; seq 1 200", &json!({"wake":"output"}));
+    turn(&s, &script, "general", "Start another.", vec![printer]).await?;
+    let held = "SELECT count(*) FROM app_initiated_messages WHERE kind='command_event' AND state='held' AND json_extract(payload_json,'$.commands[0].end') IS NOT NULL";
+    wait_count(&s, held).await?;
     tokio::time::sleep(QUIET).await;
     assert_eq!(woken(&script).len(), 1);
-    assert_eq!(
-        count(
-            &s,
-            "SELECT count(*) FROM app_initiated_messages WHERE kind='command_event' AND state='held'"
-        )?,
-        1
-    );
+    // Once the hour frees it is delivered; the output left out went with the restart.
+    s.agent.kill9()?;
+    Connection::open(app_database(&s))?.execute(
+        "UPDATE app_initiated_messages SET posted_at=?1 WHERE id LIKE 'recent-%'",
+        [before_now(Duration::from_hours(2))],
+    )?;
+    s.gw = s.agent.start_again().await?;
+    let command = events(&wait_woken(&script, 2).await[1])["commands"][0].clone();
+    assert_eq!(command["ended"]["exit_code"], 0, "{command}");
+    assert_eq!(command["output_may_be_lost"], true, "{command}");
+    assert!(command["more_output_since"].is_null(), "{command}");
+    settled(&s).await?;
     s.finish().await?;
     server.abort();
     Ok(())

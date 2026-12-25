@@ -21,7 +21,7 @@ mod proposals;
 mod research;
 mod retry;
 mod work;
-pub(super) use failures::save_reply_quiet;
+pub(super) use failures::{save_reply_quiet, save_wake_quiet};
 
 pub(super) use decisions::Decisions;
 pub(super) use gate::{Composing, Gate, Hold};

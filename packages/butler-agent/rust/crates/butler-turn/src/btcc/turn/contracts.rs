@@ -29,6 +29,14 @@ pub struct PreparedTurn {
     pub is_fresh: bool,
 }
 
+/// Whether the user wrote the message of a turn with this context: the App did
+/// not compose it (no `appPosted`, no `messageOrigin`) and no schedule posted it.
+pub fn user_wrote(context: &Value) -> bool {
+    context["appPosted"] != true
+        && context.get("messageOrigin").is_none()
+        && !context["scheduleRun"].is_object()
+}
+
 /// A stored turn (`btcc_turns`): its admission, route, state and delivery.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]

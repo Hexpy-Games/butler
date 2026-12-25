@@ -46,9 +46,7 @@ pub(crate) use crate::host::guided::prompt::{GuidedPrompt, resolve_guided_respon
 pub(crate) use crate::host::guided::registered_edit::RegisteredEdit;
 pub(crate) use crate::host::guided::steering::GuidedSteering;
 use crate::host::guided::tools::MonitoringReaders;
-pub(crate) use crate::host::guided::tools::{
-    GuidedToolBinding, GuidedTools, TurnGuard, user_wrote,
-};
+pub(crate) use crate::host::guided::tools::{GuidedToolBinding, GuidedTools, TurnGuard};
 pub(crate) use crate::host::guided::work::GuidedWorkAdapter;
 pub(crate) use crate::host::guided::work_tools::GuidedWorkTools;
 pub(crate) use crate::host::service::conversation_observer::ConversationObserver;

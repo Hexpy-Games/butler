@@ -2,7 +2,7 @@
 use super::contracts::{AuthorityError, AuthorityResult, PrincipalAuthority, RequestDecision};
 use super::questions::{UserQuestionAnswer, UserQuestionResponse, UserQuestions};
 use crate::btcc::guided_turn::GuidedExecutionPolicy;
-use crate::btcc::{PolicyRole, TurnRecord};
+use crate::btcc::{PolicyRole, TurnRecord, user_wrote};
 use serde::Deserialize;
 use serde_json::{Value, json};
 
@@ -70,8 +70,7 @@ pub fn guard(turn: &TurnRecord, has_other_tool_result: bool, input: &ResolveAsk)
         || turn.wake_identity.is_some()
         || turn.context.get("scheduleRun").is_some()
         || turn.context.get("subsessionResult").is_some()
-        || turn.context.get("messageOrigin").is_some()
-        || turn.context.get("appPosted").and_then(Value::as_bool) == Some(true)
+        || !user_wrote(&turn.context)
         || turn
             .original_message_id
             .starts_with("worker-result-message:")

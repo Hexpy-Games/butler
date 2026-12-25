@@ -30,7 +30,9 @@ impl Entry {
         } else if self.kind == "work_result" {
             gate.work_hold(&self.chat, self.bypass_quiet_hours)
         } else {
-            gate.hold(db, &self.chat, self.bypass_quiet_hours)
+            // The pause notice keeps the hours of the replies it reports on; it posts quiet.
+            let bypass = self.bypass_quiet_hours || self.kind == "command_limit";
+            gate.hold(db, &self.chat, bypass)
         }
     }
 }

@@ -46,7 +46,8 @@ pub(super) async fn scope(
             if !matches!(conversation, Ok(Some(_))) {
                 return Err("wake_unavailable");
             }
-            let run = owner.binding.turn_guard.schedule_run.as_ref();
+            // The due time stays with this turn: a woken reply is not starting late.
+            let run = owner.inherited_run();
             Some(WakeRequest {
                 on,
                 access: owner.access_mode().as_str().into(),

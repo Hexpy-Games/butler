@@ -18,7 +18,7 @@ use tokio_util::sync::CancellationToken;
 mod wake;
 
 pub use wake::{
-    CommandEnd, CommandEvents, CommandWakes, Saved, WaitingCommand, WakeOn, WakeRequest,
+    CommandEnd, CommandEvents, CommandWakes, Living, Saved, WaitingCommand, WakeOn, WakeRequest,
 };
 
 // A failed background receipt may be consumed once by HTTP, then expires.
@@ -127,8 +127,9 @@ impl BackgroundCommands {
                 let _ = tokio::time::timeout(FIRST_OUTPUT, job.handle.process.wait()).await;
             }
         }
-        let (log, cursor, _) = job.handle.process.log_since(0);
+        // Described first: an exit reported here has all its output in the log.
         let mut result = describe(&id, &job);
+        let (log, cursor, _) = job.handle.process.log_since(0);
         result["status"] = json!("ok");
         result["log"] = json!(log);
         result["cursor"] = json!(cursor);

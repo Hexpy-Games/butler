@@ -1,7 +1,7 @@
 //! Claimed queue admission and native handoff retain pending input on shutdown.
 
 use super::*;
-use super::{send::ResolvedAppAdmission, service::accept_turn};
+use super::{initiated, send::ResolvedAppAdmission, service::accept_turn};
 use butler_turn::btcc::ExecutionControls;
 
 impl AppApplication {
@@ -113,6 +113,7 @@ impl AppApplication {
             if !canon_queue::steps::admit(self, &claim.queued_message_id, &turn_id).await? {
                 return Ok(None);
             }
+            let facts = self.dependencies.settings_facts.snapshot()?;
             self.storage
                 .execute(move |connection| {
                     accept_turn(
@@ -123,7 +124,8 @@ impl AppApplication {
                         &text,
                         &controls_json,
                         &now_db,
-                    )
+                    )?;
+                    initiated::save_wake_quiet(connection, &turn_db, &facts, &now_db)
                 })
                 .await
                 .map_err(app_error)?;

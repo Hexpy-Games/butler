@@ -152,12 +152,15 @@ impl BackgroundProcess {
             .map(|log| log.splitter.lines.clone())
             .unwrap_or_default()
     }
-    /// Forgets the lines a log read from `cursor` up to `next` returned.
-    pub fn forget_lines(&self, cursor: u64, next: u64) {
-        if let Ok(mut log) = self.log.lock() {
-            let from = cursor.max(log.total - log.ring.len() as u64);
-            log.splitter.lines.forget(cursor, from, next);
-        }
+    /// Forgets the lines a log read from `cursor` up to `next` returned, and
+    /// says where that output began: the log may have dropped what came before.
+    pub fn forget_lines(&self, cursor: u64, next: u64) -> u64 {
+        let Ok(mut log) = self.log.lock() else {
+            return cursor;
+        };
+        let from = cursor.max(log.total - log.ring.len() as u64);
+        log.splitter.lines.forget(cursor, from, next);
+        from
     }
     /// Forgets the lines before `end`, whatever the log still holds.
     pub fn take_lines(&self, end: u64) {

@@ -5,7 +5,7 @@
 use butler_core::json::JsonDocument;
 use butler_turn::btcc::{
     AccessDecision, AuthorityLoopContinuation, CapabilityKind, GrantUse, ToolExecutionError,
-    TurnTaint,
+    TurnTaint, user_wrote,
 };
 use serde_json::{Map, Value, json};
 
@@ -38,13 +38,6 @@ impl TurnGuard {
             user_started: user_wrote(context),
         }
     }
-}
-
-/// Whether the user wrote the message of a turn with this context.
-pub(crate) fn user_wrote(context: &Value) -> bool {
-    context["appPosted"] != true
-        && context.get("messageOrigin").is_none()
-        && !context["scheduleRun"].is_object()
 }
 
 /// A delete is irreversible, and a message the user did not write may carry

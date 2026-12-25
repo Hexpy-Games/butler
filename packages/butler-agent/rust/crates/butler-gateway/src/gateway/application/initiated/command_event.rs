@@ -1,8 +1,9 @@
 //! Rows of background command events: one waiting row per waking command, and the
 //! held rows that collect their news until a reply can start.
 use super::super::{
-    AppStorageError, admission_identity::canonical_client_id, settings, storage::AppStorageCode,
+    AppStorageError, admission_identity::canonical_client_id, storage::AppStorageCode,
 };
+use super::command_delivery::{access, context};
 use super::outbox::json_error;
 use butler_platform::background_process::{LINE_BYTES, LINE_LIMIT};
 use butler_runtime::background_commands::WaitingCommand;
@@ -24,8 +25,8 @@ struct Waiting {
 
 #[derive(Serialize, Deserialize)]
 pub(super) struct Held {
-    access: String,
-    schedule_run: Option<Value>,
+    pub(super) access: String,
+    pub(super) schedule_run: Option<Value>,
     pub(super) commands: Vec<Reported>,
 }
 
@@ -36,6 +37,9 @@ pub(super) struct Reported {
     pub(super) lines: Vec<SavedLine>,
     pub(super) cut: Option<u64>,
     pub(super) end: Option<End>,
+    /// Output not carried here went with the command's log.
+    #[serde(default)]
+    pub(super) output_lost: bool,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -52,9 +56,7 @@ pub(super) enum End {
         exit_code: Option<i32>,
         last_line: String,
     },
-    Restarted {
-        output_lost: bool,
-    },
+    Restarted,
 }
 
 /// What one command adds to a held row.
@@ -63,6 +65,7 @@ pub(super) struct News {
     pub(super) lines: Vec<SavedLine>,
     pub(super) cut: Option<u64>,
     pub(super) end: Option<End>,
+    pub(super) output_lost: bool,
 }
 
 impl Held {
@@ -83,13 +86,18 @@ impl Held {
                 lines: Vec::new(),
                 cut: None,
                 end: None,
+                output_lost: false,
             });
             self.commands.len() - 1
         });
         let Some(reported) = self.commands.get_mut(at) else {
             return false;
         };
-        let before = (reported.lines.len(), reported.cut, reported.end.is_some());
+        let shape = |item: &Reported| {
+            let ended = item.end.is_some();
+            (item.lines.len(), item.cut, ended, item.output_lost)
+        };
+        let before = shape(reported);
         for line in news.lines {
             if reported.cut.is_some() {
                 break;
@@ -106,7 +114,8 @@ impl Held {
         if news.end.is_some() {
             reported.end = news.end;
         }
-        before != (reported.lines.len(), reported.cut, reported.end.is_some())
+        reported.output_lost |= news.output_lost;
+        before != shape(reported)
     }
 }
 
@@ -250,12 +259,8 @@ pub(super) fn record(
     })
 }
 
-/// Applies `change` to the job's news in unclaimed held rows and drops what is left empty.
-fn rewrite(
-    db: &Connection,
-    job: &str,
-    change: impl Fn(&mut Reported),
-) -> Result<(), AppStorageError> {
+/// Applies `change` to each command's news in unclaimed held rows and drops what is left empty.
+fn rewrite(db: &Connection, change: impl Fn(&mut Reported)) -> Result<(), AppStorageError> {
     let rows = db
         .prepare_cached("SELECT id,payload_json FROM app_initiated_messages WHERE state='held' AND kind='command_event' AND posting=0")
         .map_err(AppStorageError::sqlite)?
@@ -265,9 +270,7 @@ fn rewrite(
         .map_err(AppStorageError::sqlite)?;
     for (id, raw) in rows {
         let mut held: Held = decode(&raw)?;
-        for reported in held.commands.iter_mut().filter(|item| item.job == job) {
-            change(reported);
-        }
+        held.commands.iter_mut().for_each(&change);
         held.commands
             .retain(|item| !item.lines.is_empty() || item.cut.is_some() || item.end.is_some());
         if held.commands.is_empty() {
@@ -296,7 +299,10 @@ pub(super) fn read(
     end: bool,
 ) -> Result<(), AppStorageError> {
     atomically(db, || {
-        rewrite(db, job, |reported| {
+        rewrite(db, |reported| {
+            if reported.job != job {
+                return;
+            }
             reported
                 .lines
                 .retain(|line| line.start < from || line.end > to);
@@ -313,7 +319,10 @@ pub(super) fn read(
 pub(super) fn withdraw(db: &Connection, job: &str) -> Result<(), AppStorageError> {
     atomically(db, || {
         drop_waiting(db, job)?;
-        rewrite(db, job, |reported| {
+        rewrite(db, |reported| {
+            if reported.job != job {
+                return;
+            }
             reported.lines.clear();
             reported.cut = None;
             reported.end = None;
@@ -330,10 +339,11 @@ pub(in crate::gateway::application) fn withdraw_chat(
     Ok(())
 }
 
-/// Commands that wait but no longer live ended with the previous process.
+/// Commands that wait but no longer live ended with the previous process, and
+/// no command that is gone has a log left to read.
 pub(super) fn reconcile(
     db: &Connection,
-    living: &[String],
+    living: &dyn Fn(&str) -> bool,
     now: &str,
     new_id: NewId<'_>,
 ) -> Result<bool, AppStorageError> {
@@ -350,7 +360,7 @@ pub(super) fn reconcile(
         let mut changed = false;
         for (id, chat, raw) in rows {
             let job = id.strip_prefix("command-").unwrap_or(&id);
-            if living.iter().any(|living| living == job) {
+            if living(job) {
                 continue;
             }
             let waiting: Waiting = decode(&raw)?;
@@ -358,13 +368,15 @@ pub(super) fn reconcile(
                 job: job.into(),
                 lines: Vec::new(),
                 cut: None,
-                end: Some(End::Restarted {
-                    output_lost: waiting.wake == "output",
-                }),
+                end: Some(End::Restarted),
+                output_lost: waiting.wake == "output",
             };
             changed |= append(db, &chat, &waiting, news, now, new_id)?;
             drop_waiting(db, job)?;
         }
+        rewrite(db, |reported| {
+            reported.output_lost |= reported.cut.is_some() && !living(&reported.job);
+        })?;
         Ok(changed)
     })
 }
@@ -443,43 +455,6 @@ pub(in crate::gateway::application) fn copy_for_retry(
         params![format!("command-retry:{source_turn}"), message_id, now, source_turn])
         .map_err(AppStorageError::sqlite)?;
     Ok(())
-}
-
-/// The command's starting access, narrowed by what its chat or schedule allows now.
-pub(super) fn access(
-    db: &Connection,
-    chat: &str,
-    held: &Held,
-) -> Result<AccessMode, AppStorageError> {
-    let start = AccessMode::parse(&held.access).unwrap_or(AccessMode::ReadOnly);
-    let schedule = held
-        .schedule_run
-        .as_ref()
-        .and_then(|run| run["automation_id"].as_str())
-        .filter(|id| !id.is_empty());
-    let now = match schedule {
-        Some(id) => db
-            .query_row(
-                "SELECT access_mode FROM app_automations WHERE id=?1",
-                [id],
-                |r| r.get::<_, String>(0),
-            )
-            .optional()
-            .map_err(AppStorageError::sqlite)?
-            .map_or_else(
-                || start.clone(),
-                |mode| AccessMode::parse(&mode).unwrap_or(AccessMode::ReadOnly),
-            ),
-        None => settings::conversation_access_mode(db, chat)?,
-    };
-    Ok(start.narrower(now))
-}
-
-pub(super) fn context(held: &Held) -> Option<ScheduleRunContext> {
-    let run = held.schedule_run.clone()?;
-    serde_json::from_value::<ScheduleRunContext>(run)
-        .ok()
-        .filter(|run| run.unattended || run.connector_event)
 }
 
 /// What the reply's caption names.

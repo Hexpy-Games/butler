@@ -65,6 +65,8 @@ pub struct CommandEvents {
     pub end: Option<CommandEnd>,
     pub ended: bool,
 }
+/// Whether a job is still registered. A job is registered before its wait is saved.
+pub type Living = Arc<dyn Fn(&str) -> bool + Send + Sync>;
 pub type Saved<'a> = futures_util::future::BoxFuture<'a, Result<(), String>>;
 
 /// Where the events are kept until the conversation can answer them. The App implements it.
@@ -76,8 +78,8 @@ pub trait CommandWakes: Send + Sync {
     fn read(&self, job: String, from: u64, to: u64, end: bool) -> Saved<'_>;
     /// A stopped command never wakes.
     fn withdraw(&self, job: String) -> Saved<'_>;
-    /// Commands that still wait but are not in `living` ended with the previous process.
-    fn reconcile(&self, living: Vec<String>) -> Saved<'_>;
+    /// Commands that still wait but are not living ended with the previous process.
+    fn reconcile(&self, living: Living) -> Saved<'_>;
 }
 
 /// The attached App, and what must reach the next one.
@@ -126,7 +128,10 @@ impl BackgroundCommands {
     pub fn stops_with(&self, stopping: CancellationToken) {
         let _ = self.wakes.stopping.set(stopping);
     }
-    pub async fn attach_wakes(&self, sink: Arc<dyn CommandWakes>) {
+    pub async fn attach_wakes(self: &Arc<Self>, sink: Arc<dyn CommandWakes>) {
+        if let Ok(mut slot) = self.wakes.sink.lock() {
+            *slot = Some(Arc::downgrade(&sink));
+        }
         let unsent = self
             .wakes
             .unsent
@@ -138,21 +143,14 @@ impl BackgroundCommands {
                 self.keep_unsent(&id);
             }
         }
-        let living = self
-            .jobs
-            .lock()
-            .map(|jobs| {
-                jobs.iter()
-                    .filter(|(_, job)| job.wake.is_some())
-                    .map(|(id, _)| id.clone())
-                    .collect()
-            })
-            .unwrap_or_default();
+        let registry = Arc::downgrade(self);
+        let living: Living = Arc::new(move |id| {
+            registry
+                .upgrade()
+                .is_none_or(|this| this.jobs.lock().map_or(true, |jobs| jobs.contains_key(id)))
+        });
         if let Err(error) = sink.reconcile(living).await {
             tracing::warn!(%error, "background command waits were not reconciled");
-        }
-        if let Ok(mut slot) = self.wakes.sink.lock() {
-            *slot = Some(Arc::downgrade(&sink));
         }
         self.wakes.attached.send_modify(|count| *count += 1);
     }
@@ -179,6 +177,13 @@ impl BackgroundCommands {
         })
         .await
         .map_err(|_| "wake_unavailable")?;
+        // A stop that landed before the row existed found nothing to withdraw.
+        if let Some(wake) = &job.wake
+            && wake.stopped.load(Ordering::Acquire)
+        {
+            self.withdraw(id, job).await;
+            return Err("wake_unavailable");
+        }
         let (sender, started) = oneshot::channel();
         tokio::spawn(watch(Arc::downgrade(self), id.into(), job.clone(), started));
         Ok(sender)
@@ -244,11 +249,11 @@ impl BackgroundCommands {
         state: &mut WakeState,
         (since, next, exited): (u64, u64, bool),
     ) {
-        job.handle.process.forget_lines(since, next);
+        let from = job.handle.process.forget_lines(since, next);
         state.end_read |= exited;
         if state.saved
             && let Some(sink) = self.sink()
-            && let Err(error) = sink.read(id.into(), since, next, exited).await
+            && let Err(error) = sink.read(id.into(), from, next, exited).await
         {
             tracing::warn!(%error, "a read background event stayed queued");
         }

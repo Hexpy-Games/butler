@@ -12,6 +12,7 @@ use std::sync::Arc;
 use butler_memory::cognition::{ExactMemoryQuery, MemoryRecall};
 use butler_runtime::capabilities::Capabilities;
 use butler_runtime::context::{ContextPortAdapter, ConversationSessionReference};
+use butler_turn::btcc::user_wrote;
 use butler_turn::btcc::{
     AgentLoopProgress, BoundGuidedTurn, BtccError, BtccRepositories, ContextCompactionRepository,
     EffectJournal, GuidedPolicyDependencies, GuidedTurnFactory, GuidedTurnInputs, GuidedTurnStart,
@@ -22,7 +23,7 @@ use butler_turn::conversation::CanonicalMemoryReadBinding;
 use crate::host::{
     GuidedActivity, GuidedJournal, GuidedPreparation, GuidedPrompt, GuidedSteering,
     GuidedToolBinding, GuidedTools, GuidedWorkAdapter, GuidedWorkTools, PreparedNativeGuidedTurn,
-    TurnGuard, resolve_guided_response_language, user_wrote,
+    TurnGuard, resolve_guided_response_language,
 };
 
 /// All fields are process services or immutable host configuration, never Turn state.
