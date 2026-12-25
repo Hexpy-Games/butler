@@ -1,6 +1,6 @@
 {
   "inputs": {
-    "bun.lock": "e91749c9555f519f58ad96c9b722bdb8a6570e238bd2cd160bcd288d0ef35e0c",
+    "bun.lock": "190d62cbc6ba3573df414c070195066d4cfffe1e9edd1d712c773ff22126e4d8",
     "deploy/licenses/disclosure.py": "992c3d7f47a0944dc1c0ab0628e11a818b88f9ae7d5f62a5c5692715a175d859",
     "deploy/licenses/generate.mjs": "a8045dc38e8bcc0a58d9dff8fd6a7603dd50ced14b4696081b3b53fcf4765d22",
     "deploy/licenses/inputs.mjs": "f282a89347bb0417662fe569a01592cf263dd7ddbc7e983273e3d9cbe29fd668",
@@ -35,7 +35,7 @@
     "packages/butler-agent/rust/third_party/notify-windows-ledger/LICENSE": "29f359024dacaa3361dcddf5a9316e8458028ff062b63105a61e04a16566f968",
     "packages/butler-agent/rust/tools/source-check/Cargo.toml": "e50cffe7e1c5a79f1fe76bf689eb65fb682a29cd8425ae3609c35cfa1f56603c",
     "packages/butler-app/client/electron/package.json": "03cd1a1dc4910a0d04eaad2ef8f8ac4809f4e0bac7c9f57749829ab61e199832",
-    "packages/butler-app/client/ui/package.json": "216bd469a23c9436e210ecbcd5735b1ab6baad8469cb4809a6e8c3b0297b7911",
+    "packages/butler-app/client/ui/package.json": "082e527ed316264ead7b7e136d66f1a365ae6d3b39f4ca6b2dee41ffe83b265c",
     "packages/butler-app/client/ui/src/libs/design-system/components/ProviderLogo/logos/NOTICE": "f77a06e6ca123d65971fff38e3616fe9344efab396b6a3ebea7250a771064a90",
     "packages/butler-app/client/ui/src/libs/design-system/fonts/ibm-plex-mono/LICENSE.txt": "37784b44044a4ffd9256702b7c0982c37e5c8887ba90c6dca0479aea93dc898d",
     "packages/butler-app/client/ui/src/libs/design-system/fonts/ibm-plex-sans-kr/LICENSE.txt": "37784b44044a4ffd9256702b7c0982c37e5c8887ba90c6dca0479aea93dc898d"
@@ -2521,6 +2521,29 @@
       ]
     },
     {
+      "id": "npm:commander@15.1.0",
+      "name": "commander",
+      "version": "15.1.0",
+      "license": "MIT",
+      "source": "https://registry.npmjs.org/commander/-/commander-15.1.0.tgz",
+      "artifacts": [
+        "App/Agent browser renderer"
+      ],
+      "evidenceSha256": [
+        "04512a63dce4d2d506ad612dc0bd7681ccf6e3655f7b6eaef7dfac8323d1ec0b"
+      ],
+      "files": [
+        "LICENSE"
+      ],
+      "integrity": "sha512-cgnQ88TRrWcC7pVq46RzJVRMktu3W2RcbnoidnfBsl1bmDCBwJS/udcIZpKoCrbAYYaCqsz1yZCVIgbIaU3ddQ==",
+      "links": [
+        "https://www.npmjs.com/package/commander/v/15.1.0"
+      ],
+      "copyright": [
+        "Copyright (c) 2011 TJ Holowaychuk <tj@vision-media.ca>"
+      ]
+    },
+    {
       "id": "npm:d3-array@3.2.4",
       "name": "d3-array",
       "version": "3.2.4",
@@ -3488,6 +3511,29 @@
       ],
       "copyright": [
         "Copyright (c) 2020 Kevin Jahns <kevin.jahns@protonmail.com>."
+      ]
+    },
+    {
+      "id": "npm:katex@0.19.1",
+      "name": "katex",
+      "version": "0.19.1",
+      "license": "MIT",
+      "source": "https://registry.npmjs.org/katex/-/katex-0.19.1.tgz",
+      "artifacts": [
+        "App/Agent browser renderer"
+      ],
+      "evidenceSha256": [
+        "766ccc1f306c885aa45542a9846bbd0a505b27a0374f146778171c2254ce18e3"
+      ],
+      "files": [
+        "LICENSE"
+      ],
+      "integrity": "sha512-jG8uKntjSEcm2EpQOh0XturpPuuC9r3Sq5HLHdsFdWZT27E672SF19QEi+of0/YeOy15lDgRhKvr5614uRrEfA==",
+      "links": [
+        "https://www.npmjs.com/package/katex/v/0.19.1"
+      ],
+      "copyright": [
+        "Copyright (c) 2013-2020 Khan Academy and other contributors"
       ]
     },
     {

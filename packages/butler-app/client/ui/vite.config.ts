@@ -29,6 +29,18 @@ function hugeiconsPureAnnotationPatch(): Plugin {
   };
 }
 
+// Every supported browser reads woff2, so KaTeX's woff and ttf copies stay out of the bundle.
+function katexWoff2Only(): Plugin {
+  return {
+    name: "butler-katex-woff2-only",
+    enforce: "pre",
+    transform(code, id) {
+      if (!id.includes("katex.min.css")) return null;
+      return { code: code.replace(/,url\([^)]+\.(?:woff|ttf)\) format\("(?:woff|truetype)"\)/g, ""), map: null };
+    },
+  };
+}
+
 // Font OFL texts remain readable beside index.html; the full inventory stays compressed.
 function fontLicenseNotices(): Plugin {
   const require = createRequire(import.meta.url);
@@ -87,7 +99,7 @@ export default defineConfig({
   ),
   base: "./",
   define: { "import.meta.env.BUTLER_APP_VERSION": JSON.stringify(JSON.parse(readFileSync(path.resolve(process.cwd(), "../electron/package.json"), "utf8")).version) },
-  plugins: [startupAssets(process.cwd()), hugeiconsPureAnnotationPatch(), react(), fontLicenseNotices(), thirdPartyNotices(), {
+  plugins: [startupAssets(process.cwd()), hugeiconsPureAnnotationPatch(), katexWoff2Only(), react(), fontLicenseNotices(), thirdPartyNotices(), {
     name: "wallpaper-poster-inputs",
     apply: "build",
     buildStart: () => checkWallpaperPosters(process.cwd()),
