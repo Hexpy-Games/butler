@@ -28,6 +28,7 @@ enum Step {
     Hook { hook: HookStep },
     Say { say: String },
     List { list: bool },
+    Fail { fail: String },
 }
 
 #[derive(Default)]
@@ -96,14 +97,15 @@ async fn main() -> Result<(), FakeClaudeError> {
             "claude_code_version": std::env::var("FAKE_CLAUDE_VERSION").unwrap_or_else(|_| "2.1.296".into())
         }))
         .await?;
-    let said = runner
+    let (said, failed) = runner
         .run_steps(script.get(launch_index).cloned().unwrap_or_default())
         .await?;
-    runner
-        .write_json(
-            &json!({"type":"result","subtype":"success","result":said,"session_id":session_id}),
-        )
-        .await
+    let mut result =
+        json!({"type":"result","subtype":"success","result":said,"session_id":session_id});
+    if failed {
+        result["is_error"] = json!(true);
+    }
+    runner.write_json(&result).await
 }
 
 /// A one-shot question: logs the launch, then prints its scripted messages.
@@ -161,7 +163,7 @@ impl FakeClaude {
         self.append_line(&format!("prompt_blocks={}", json!(texts)))
     }
 
-    async fn run_steps(&mut self, steps: Vec<Step>) -> Result<String, FakeClaudeError> {
+    async fn run_steps(&mut self, steps: Vec<Step>) -> Result<(String, bool), FakeClaudeError> {
         let mut said = String::new();
         for step in steps {
             match step {
@@ -174,6 +176,7 @@ impl FakeClaude {
                     self.append_line(&format!("tools={}", names.join(",")))?;
                 }
                 Step::List { list: false } => {}
+                Step::Fail { fail } => return Ok((fail, true)),
                 Step::Say { say } => {
                     said.push_str(&say);
                     self.write_json(&json!({
@@ -184,7 +187,7 @@ impl FakeClaude {
                 }
             }
         }
-        Ok(said)
+        Ok((said, false))
     }
 
     async fn call_hook(&self, hook: &HookStep) -> Result<String, FakeClaudeError> {

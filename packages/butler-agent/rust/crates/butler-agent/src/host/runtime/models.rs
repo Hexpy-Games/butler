@@ -24,6 +24,8 @@ pub(crate) struct ProcessModels {
     pub provider: Arc<ModelProvider>,
     /// Latest subscription quota per provider, fed by the provider client.
     pub quota: Arc<ProviderQuotaStore>,
+    /// Runs external programs for background rounds; the external loop ends their rests.
+    pub one_shot: Arc<OneShotRunner>,
 }
 
 impl ProcessModels {
@@ -76,7 +78,7 @@ impl ProcessModels {
             Arc::new(SystemIdentity),
         ));
         configuration.set_provider_quota_sink(quota.clone());
-        let one_shot = OneShotRunner::new(&data_root);
+        let one_shot = Arc::new(OneShotRunner::new(&data_root));
         let provider = ModelProvider::new(
             client,
             configuration.clone(),
@@ -86,7 +88,7 @@ impl ProcessModels {
             Arc::new(PromptUsageMetrics::new(data_root, Arc::new(SystemIdentity))),
         )
         .with_quota_sink(quota.clone())
-        .with_one_shot(one_shot);
+        .with_one_shot(one_shot.clone());
         let provider = Arc::new(match visual_capability {
             Some(capability) => provider.with_visual_capability(capability),
             None => provider,
@@ -96,6 +98,7 @@ impl ProcessModels {
             configuration,
             provider,
             quota,
+            one_shot,
         })
     }
 }

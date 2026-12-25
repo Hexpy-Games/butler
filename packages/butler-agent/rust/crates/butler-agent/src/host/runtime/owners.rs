@@ -230,6 +230,7 @@ pub(super) fn agent_loop(
         repositories.clone(),
         data_root,
         gateway_base_url,
+        models.one_shot.clone(),
     ));
     Arc::new(super::agent_loop_select::SelectingAgentLoop { native, external })
 }

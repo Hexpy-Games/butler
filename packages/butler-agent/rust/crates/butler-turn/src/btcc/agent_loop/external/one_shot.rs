@@ -140,6 +140,13 @@ impl OneShotRunner {
         self.program(provider).is_some()
     }
 
+    /// Ends the rest of `provider`'s program: it has just answered elsewhere, so it works again.
+    pub fn end_rest(&self, provider: &str) {
+        if let Some(program) = self.program(provider) {
+            program.rest_until.store(0, Ordering::Release);
+        }
+    }
+
     /// Asks the program of `provider` once. The run is its own task, so a
     /// caller that stops waiting still has the program stopped and its folder
     /// removed.

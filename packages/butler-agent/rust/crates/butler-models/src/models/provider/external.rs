@@ -1,5 +1,7 @@
 //! Background rounds answered by an external program.
 
+use std::sync::Arc;
+
 use butler_turn::btcc::{
     ModelRoundError, ModelRoundPort, ModelRoundRequest, ModelRoundResult, OneShotError,
     OneShotRequest, OneShotRunner,
@@ -13,7 +15,7 @@ use crate::models::{UsageAuthMode, parse_model_ref};
 impl ModelProvider {
     /// Lets `runner` answer the background rounds of models an external program runs.
     #[must_use]
-    pub fn with_one_shot(mut self, runner: OneShotRunner) -> Self {
+    pub fn with_one_shot(mut self, runner: Arc<OneShotRunner>) -> Self {
         self.one_shot = Some(runner);
         self
     }

@@ -48,7 +48,7 @@ pub struct ModelProvider {
     stream_usage: super::stream_usage::StreamUsage,
     summaries: super::thinking_summary::Summaries,
     pub(super) quota: Option<Arc<dyn crate::models::ProviderQuotaSink>>,
-    pub(super) one_shot: Option<butler_turn::btcc::OneShotRunner>,
+    pub(super) one_shot: Option<Arc<butler_turn::btcc::OneShotRunner>>,
 }
 
 impl ModelProvider {

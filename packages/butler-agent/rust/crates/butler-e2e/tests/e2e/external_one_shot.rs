@@ -22,20 +22,20 @@ struct OneShot {
 }
 
 impl OneShot {
-    async fn start(name: &str, launches: Value) -> Result<Self, HarnessError> {
+    async fn start(name: &str, turns: Value, launches: Value) -> Result<Self, HarnessError> {
         let setup = Setup::new(name)?.without_credential().model(ModelChoice {
             model: "claude-subscription/sonnet".into(),
             effort: Some("medium".into()),
         });
         let home = setup.sandbox.home.clone();
-        let turns = home.join("fake-claude-script.json");
-        std::fs::write(&turns, json!(vec![[json!({"say":"done"})]; 8]).to_string())?;
+        let turn_script = home.join("fake-claude-script.json");
+        std::fs::write(&turn_script, turns.to_string())?;
         let script = home.join("fake-claude-one-shot-script.json");
         let log = home.join("fake-claude-one-shot-log.jsonl");
         let fake = butler_e2e::e2e::binary::fixture_binary("fake_claude")?;
         let s = setup
             .env("BUTLER_CLAUDE_BIN", fake.to_string_lossy())
-            .env("FAKE_CLAUDE_SCRIPT", turns.to_string_lossy())
+            .env("FAKE_CLAUDE_SCRIPT", turn_script.to_string_lossy())
             .env(
                 "FAKE_CLAUDE_LOG",
                 home.join("fake-claude-log.txt").to_string_lossy(),
@@ -48,7 +48,7 @@ impl OneShot {
         Ok(Self { s, script, log })
     }
 
-    async fn first_message(&self, text: &str) -> Result<String, HarnessError> {
+    async fn first_message(&self, text: &str, state: &str) -> Result<String, HarnessError> {
         let reply = self
             .s
             .gw
@@ -59,19 +59,20 @@ impl OneShot {
             .await?;
         assert_eq!(reply.status, 201, "{}", reply.text);
         let chat = reply.data()["session"]["id"].as_str().unwrap().to_owned();
-        let turn_id = self.s.gw.say_turn(&chat, text).await?;
+        self.say(&chat, text, state).await?;
+        Ok(chat)
+    }
+
+    /// Sends `text` to `chat` and waits for the turn to end in `state`.
+    async fn say(&self, chat: &str, text: &str, state: &str) -> Result<(), HarnessError> {
+        let turn_id = self.s.gw.say_turn(chat, text).await?;
         let turn = self
             .s
             .gw
-            .wait_terminal(&chat, &turn_id, Duration::from_secs(30))
+            .wait_terminal(chat, &turn_id, Duration::from_secs(30))
             .await?;
-        assert_eq!(
-            turn_state(&turn),
-            "delivered",
-            "{turn}\n{}",
-            self.s.agent.logs()
-        );
-        Ok(chat)
+        assert_eq!(turn_state(&turn), state, "{turn}\n{}", self.s.agent.logs());
+        Ok(())
     }
 
     fn launches(&self) -> Vec<Value> {
@@ -117,6 +118,10 @@ fn failure() -> Value {
     json!({"type":"result","subtype":"success","is_error":true,"result":"Refused"})
 }
 
+fn done_turns() -> Value {
+    json!(vec![[json!({"say":"done"})]; 8])
+}
+
 async fn wait(what: &str, mut done: impl AsyncFnMut() -> bool) {
     tokio::time::timeout(Duration::from_secs(10), async {
         while !done().await {
@@ -152,6 +157,7 @@ async fn one_01_title_comes_from_the_program_without_tools() -> Result<(), Harne
         "cache_read_input_tokens":30,"output_tokens":5});
     let one = OneShot::start(
         "ONE-01",
+        done_turns(),
         json!([
             [init(&json!([])), answer("")],
             [init(&json!([])), titled],
@@ -160,7 +166,7 @@ async fn one_01_title_comes_from_the_program_without_tools() -> Result<(), Harne
     )
     .await?;
     let text = "Login fails after update";
-    let chat = one.first_message(text).await?;
+    let chat = one.first_message(text, "delivered").await?;
     wait("the title", async || {
         one.title(&chat).await == "Login error fix"
     })
@@ -211,7 +217,9 @@ async fn one_01_title_comes_from_the_program_without_tools() -> Result<(), Harne
     assert_eq!(row["model"], "claude-subscription/sonnet", "{row}");
     assert_eq!(row["authMode"], "subscription", "{row}");
 
-    let second = one.first_message("Rename the export button").await?;
+    let second = one
+        .first_message("Rename the export button", "delivered")
+        .await?;
     wait("the skipped title", async || one.skipped() == 1).await;
     assert_ne!(one.title(&second).await, "Unsafe title");
     assert_eq!(one.launches().len(), 3);
@@ -223,7 +231,9 @@ async fn one_01_title_comes_from_the_program_without_tools() -> Result<(), Harne
 #[tokio::test]
 async fn one_02_a_usage_limit_rests_until_its_reset() -> Result<(), HarnessError> {
     butler_e2e::gate!();
-    let one = OneShot::start("ONE-02", json!([])).await?;
+    let limited = json!([{"fail":"Usage limit reached"}]);
+    let turns = json!([limited, limited, [{"say":"done"}]]);
+    let one = OneShot::start("ONE-02", turns, json!([])).await?;
     let reset = now() + 20;
     std::fs::write(
         &one.script,
@@ -237,14 +247,16 @@ async fn one_02_a_usage_limit_rests_until_its_reset() -> Result<(), HarnessError
         ])
         .to_string(),
     )?;
-    one.first_message("Plan the garden beds").await?;
+    one.first_message("Plan the garden beds", "failed").await?;
     wait("the limited title", async || one.skipped() == 1).await;
-    one.first_message("Sort the tax papers").await?;
+    one.first_message("Sort the tax papers", "failed").await?;
     wait("the resting title", async || one.skipped() == 2).await;
     assert_eq!(one.launches().len(), 1);
     assert!(now() < reset, "the rest was not observed before its reset");
     tokio::time::sleep(Duration::from_secs(reset + 1 - now())).await;
-    let chat = one.first_message("Book the train tickets").await?;
+    let chat = one
+        .first_message("Book the train tickets", "delivered")
+        .await?;
     wait("the title", async || {
         one.title(&chat).await == "After reset"
     })
@@ -253,27 +265,41 @@ async fn one_02_a_usage_limit_rests_until_its_reset() -> Result<(), HarnessError
     one.s.finish().await
 }
 
-/// ONE-03: a signed-out program is not started again right away.
+/// ONE-03: a signed-out program is not started again until it answers a turn.
 #[tokio::test]
-async fn one_03_a_signed_out_program_rests() -> Result<(), HarnessError> {
+async fn one_03_a_signed_out_program_rests_until_a_turn_succeeds() -> Result<(), HarnessError> {
     butler_e2e::gate!();
+    let signed_out = json!([{"fail":"Not logged in"}]);
+    let done = json!([{"say":"done"}]);
     let one = OneShot::start(
         "ONE-03",
+        json!([signed_out, signed_out, done, done]),
         json!([
             [
                 init(&json!([])),
                 {"type":"assistant","error":"authentication_failed"},
                 failure(),
             ],
-            [init(&json!([])), answer("Should not be asked")],
+            [init(&json!([])), answer("Signed in again")],
         ]),
     )
     .await?;
-    one.first_message("Draft the invitation").await?;
+    let first = one.first_message("Draft the invitation", "failed").await?;
     wait("the signed-out title", async || one.skipped() == 1).await;
-    one.first_message("Compare the two quotes").await?;
+    one.first_message("Compare the two quotes", "failed")
+        .await?;
     wait("the resting title", async || one.skipped() == 2).await;
     assert_eq!(one.launches().len(), 1);
+    one.say(&first, "Try the invitation again", "delivered")
+        .await?;
+    let chat = one
+        .first_message("List the guests to call", "delivered")
+        .await?;
+    wait("the title", async || {
+        one.title(&chat).await == "Signed in again"
+    })
+    .await;
+    assert_eq!(one.launches().len(), 2);
     one.s.finish().await
 }
 
@@ -282,10 +308,13 @@ async fn one_03_a_signed_out_program_rests() -> Result<(), HarnessError> {
 async fn one_04_two_at_once_and_none_after_exit() -> Result<(), HarnessError> {
     butler_e2e::gate!();
     let hang = json!([init(&json!([])), {"hang":true}]);
-    let mut one = OneShot::start("ONE-04", json!([hang, hang, hang])).await?;
-    one.first_message("Water the office plants").await?;
-    one.first_message("Summarize the meeting").await?;
-    one.first_message("Find the missing receipt").await?;
+    let mut one = OneShot::start("ONE-04", done_turns(), json!([hang, hang, hang])).await?;
+    one.first_message("Water the office plants", "delivered")
+        .await?;
+    one.first_message("Summarize the meeting", "delivered")
+        .await?;
+    one.first_message("Find the missing receipt", "delivered")
+        .await?;
     wait("two launches", async || one.launches().len() >= 2).await;
     let launches = one.launches();
     assert_eq!(launches.len(), 2, "{launches:?}");
