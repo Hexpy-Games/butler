@@ -3,6 +3,7 @@ use std::collections::{HashMap, HashSet, VecDeque};
 use serde_json::Value;
 
 use butler_core::json::{CanonicalKeyOrder, canonical_json, visit_raw_object};
+use butler_core::tool_protocol::ToolName;
 use butler_turn::btcc::{BtccError, ToolJournalSignature};
 
 #[derive(Default)]
@@ -78,10 +79,19 @@ pub(super) fn restored_descriptions(
         .into_iter()
         .flat_map(|continuation| &continuation.messages)
         .flat_map(|message| message.tool_calls.as_deref().unwrap_or(&[]))
-        .filter(|call| call.name == butler_core::tool_protocol::ToolName::ToolCall)
+        .filter(|call| call.name == ToolName::ToolCall)
         .filter_map(|call| call.arguments.get("id").and_then(serde_json::Value::as_str))
         .map(str::to_owned)
         .collect()
+}
+
+/// Whether the result of `name` is something the turn read. Settling an ask
+/// and the user's answer to a question card are the user's own words.
+pub(super) fn reads_tool_output(name: &str) -> bool {
+    !matches!(
+        ToolName::parse(name),
+        Some(ToolName::ResolveAsk | ToolName::AskUser)
+    )
 }
 
 /// Restore per-turn discovery and result state with the continuation.
@@ -94,7 +104,7 @@ pub(super) fn restored_state(
             saved
                 .tool_results
                 .iter()
-                .any(|result| result.name != "resolve_ask")
+                .any(|result| reads_tool_output(&result.name))
         }),
         ..super::State::default()
     }

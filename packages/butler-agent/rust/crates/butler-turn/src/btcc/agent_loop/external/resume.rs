@@ -297,7 +297,7 @@ fn allowed_prompt(
     if ok && call.name == ToolName::AskUser {
         return (
             format!(
-                "The user responded to your `ask_user` card. Calls of the same reply that had not run by then were not run.{note} The next block is their response: the user's own words. Continue the task."
+                "The user responded to your `ask_user` card. Calls of the same reply that had not run by then were not run.{note} The next block is what they did with it: the ids of your options they picked, the text they typed in `custom`, or that they skipped it or put it off. Continue the task."
             ),
             Some(format!("The user's response:\n{content}")),
         );

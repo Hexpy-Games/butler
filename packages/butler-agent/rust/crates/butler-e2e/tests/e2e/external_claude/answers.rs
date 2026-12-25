@@ -23,15 +23,27 @@ fn read(path: &str) -> Value {
     call("read_file", &json!({ "requests": [{ "path": path }] }))
 }
 
-/// Answers the question card `turn` waits on.
-async fn answer(s: &Scenario, turn: &str, answer: &Value) -> Result<(), HarnessError> {
+/// Answers the question card a turn waits on.
+async fn answer(s: &Scenario, answer: &Value) -> Result<(), HarnessError> {
     let view = s.gw.get("/session-view?session_id=general").await?;
-    let card = &view.data()["pending_questions"][0];
-    let reference = card["request_ref"].as_str().expect("question card");
+    let card = view.data()["pending_questions"]
+        .as_array()
+        .and_then(|cards| {
+            cards
+                .iter()
+                .find(|card| card["question_state"] == "pending")
+        })
+        .expect("question card");
+    let reference = card["request_ref"].as_str().expect("request ref");
     let path = format!("/authority-requests/{reference}/answer?session_id=general");
     let sent = s.gw.post(&path, answer.clone()).await?;
     assert_eq!(sent.status, 202, "{}", sent.text);
-    delivered(s, "general", turn).await
+    Ok(())
+}
+
+fn answered(selected: &Value, skipped: bool) -> Value {
+    json!({"status":"answered",
+        "answers":[{"id":"format","selected":selected,"custom":null,"skipped":skipped}]})
 }
 
 /// Decides the approval card, leaving any open question card alone.
@@ -62,8 +74,9 @@ async fn resumed_reply(s: &Scenario, turn: &str) -> Result<String, HarnessError>
     Ok(last["text"].as_str().unwrap_or_default().to_owned())
 }
 
-/// CLA-18: the block that follows an answered or skipped `ask_user` card is the
-/// user's response, also when calls of the same reply ran before the card.
+/// CLA-18: the block that follows an answered, skipped or put-off `ask_user`
+/// card is the user's response, also when calls of the same reply ran before
+/// the card.
 #[tokio::test]
 async fn cla_18_a_card_answer_reaches_claude_as_the_users_words() -> Result<(), HarnessError> {
     butler_e2e::gate!();
@@ -74,7 +87,9 @@ async fn cla_18_a_card_answer_reaches_claude_as_the_users_words() -> Result<(), 
         [ask, { "say": "should-not-deliver" }],
         [{ "say": "skipped" }],
         [{ "reply": [read("one.txt")["call"], ask["call"]] }, { "say": "should-not-deliver" }],
-        [{ "say": "after a read" }]
+        [{ "say": "after a read" }],
+        [ask, { "say": "should-not-deliver" }],
+        [{ "say": "put off" }]
     ]);
     let setup = setup("CLA-18", Access::AskExceptReads)?;
     std::fs::write(
@@ -82,26 +97,34 @@ async fn cla_18_a_card_answer_reaches_claude_as_the_users_words() -> Result<(), 
         "seen",
     )?;
     let (s, log_path) = start_claude(setup, script).await?;
+    // What the App posts, and the response claude is handed.
+    let full = answered(&json!(["full"]), false);
     let cases = [
-        ("answered", json!(["full"]), false, ""),
-        ("skipped", json!([]), true, ""),
-        ("after a read", json!(["full"]), false, RAN_NOTE),
+        ("answered", full.clone(), ""),
+        ("skipped", answered(&json!([]), true), ""),
+        ("after a read", full, RAN_NOTE),
+        ("put off", json!({"status":"deferred"}), ""),
     ];
-    for (index, (said, selected, skipped, note)) in cases.into_iter().enumerate() {
+    for (index, (said, sent, note)) in cases.into_iter().enumerate() {
         let turn = paused(&s, "general", "Ask me which format").await?;
-        let answers = json!([{"id":"format","selected":selected,"custom":null,"skipped":skipped}]);
-        answer(&s, &turn, &json!({"status":"answered","answers":answers})).await?;
+        answer(&s, &sent).await?;
+        delivered(&s, "general", &turn).await?;
         assert_eq!(resumed_reply(&s, &turn).await?, said);
-        let response = format!(
-            r#"The user's response:
-{{"ok":true,"output":{{"tool_name":"ask_user","ok":true,"response":{{"status":"answered","answers":[{{"id":"format","selected":{selected},"custom":null,"skipped":{skipped}}}]}}}}}}"#
-        );
+        let response = match sent["answers"].get(0) {
+            Some(answer) => format!(
+                r#"{{"status":"answered","answers":[{{"id":"format","selected":{},"custom":null,"skipped":{}}}]}}"#,
+                answer["selected"], answer["skipped"]
+            ),
+            None => r#"{"status":"deferred"}"#.to_owned(),
+        };
         let space = if note.is_empty() { "" } else { " " };
         let mut expected = vec![
             format!(
-                "The user responded to your `ask_user` card. Calls of the same reply that had not run by then were not run.{space}{note} The next block is their response: the user's own words. Continue the task."
+                "The user responded to your `ask_user` card. Calls of the same reply that had not run by then were not run.{space}{note} The next block is what they did with it: the ids of your options they picked, the text they typed in `custom`, or that they skipped it or put it off. Continue the task."
             ),
-            response,
+            format!(
+                "The user's response:\n{{\"ok\":true,\"output\":{{\"tool_name\":\"ask_user\",\"ok\":true,\"response\":{response}}}}}"
+            ),
         ];
         if !note.is_empty() {
             expected.push(earlier(&log_path, "seen")?);
@@ -131,10 +154,7 @@ async fn open_ask(
     let asks = s.gw.get("/sessions/general/pending-asks").await?;
     let id = asks.data()["asks"][0]["ask_id"].clone();
     assert!(id.is_string(), "{}", asks.text);
-    let resolve = call(
-        "resolve_ask",
-        &json!({"ask_id":id,"outcome":"answered","answer":"full","quote":"the full one"}),
-    );
+    let resolve = resolve_call(&id);
     let mut script = vec![opening];
     script.extend(launches(resolve));
     std::fs::write(script_path, json!(script).to_string())?;
@@ -235,6 +255,54 @@ async fn cla_19_a_turn_that_read_nothing_settles_after_a_card() -> Result<(), Ha
     })
     .await?;
     cards(&s, &["deny"]).await?;
+    assert_settled(&settlement(&s, &log_path).await?);
+    s.finish().await
+}
+
+fn resolve_call(ask_id: &Value) -> Value {
+    call(
+        "resolve_ask",
+        &json!({"ask_id":ask_id,"outcome":"answered","answer":"full","quote":"the full one"}),
+    )
+}
+
+/// CLA-19: the user's answer to a card sets no read mark, also across a later
+/// card: a question asked after it is refused only for being this turn's, not
+/// as outside content, and the user's next message settles it.
+#[tokio::test]
+async fn cla_19_an_answered_card_sets_no_read_mark() -> Result<(), HarnessError> {
+    butler_e2e::gate!();
+    let ask = call("ask_user", &json!({ "questions": questions() }));
+    let later = call(
+        "ask_user",
+        &json!({"wait": false, "questions": questions()}),
+    );
+    let mut script = vec![
+        json!([ask, { "say": "should-not-deliver" }]),
+        json!([later, write("a.txt"), { "say": "should-not-deliver" }]),
+    ];
+    let setup = setup("CLA-19-ANSWERED", Access::AskExceptReads)?;
+    let script_path = setup.sandbox.home.join("fake-claude-script.json");
+    let (s, log_path) = start_claude(setup, json!(script)).await?;
+    let turn = paused(&s, "general", "Write it, the full one").await?;
+    answer(&s, &answered(&json!(["full"]), false)).await?;
+    second_card(&s, &turn).await?;
+    // The next launch reads the script again, with the new card's id.
+    let asks = s.gw.get("/sessions/general/pending-asks").await?;
+    let id = asks.data()["asks"]
+        .as_array()
+        .and_then(|asks| asks.iter().find(|ask| ask["blocking"] == false))
+        .map(|ask| ask["ask_id"].clone())
+        .expect("open question");
+    script.push(json!([resolve_call(&id), { "say": "denied" }]));
+    script.push(json!([resolve_call(&id), { "say": "settled" }]));
+    std::fs::write(script_path, json!(script).to_string())?;
+    decide(&s, "deny").await?;
+    delivered(&s, "general", &turn).await?;
+    let (result, open) = settlement(&s, &log_path).await?;
+    assert!(result.contains(r#""code":"asked_this_turn""#), "{result}");
+    assert_eq!(open, json!(1), "{result}");
+    finished(&s, "I want the full one").await?;
     assert_settled(&settlement(&s, &log_path).await?);
     s.finish().await
 }
