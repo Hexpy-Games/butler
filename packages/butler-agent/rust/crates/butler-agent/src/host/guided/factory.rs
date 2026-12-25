@@ -65,19 +65,22 @@ struct BoundTurn<'a> {
 }
 
 impl GuidedTurnFactoryAdapter {
-    fn journal(
+    /// The turn's journal, once the calls it already holds have set their
+    /// marks on `tools`.
+    async fn journal(
         &self,
-        turn_id: &str,
-        activity: Arc<GuidedActivity>,
-        tools: Arc<GuidedTools>,
-    ) -> Arc<GuidedJournal> {
-        Arc::new(GuidedJournal::new(
-            turn_id.to_owned(),
+        turn: &butler_turn::btcc::TurnRecord,
+        activity: &Arc<GuidedActivity>,
+        tools: &Arc<GuidedTools>,
+    ) -> Result<Arc<GuidedJournal>, BtccError> {
+        tools.restore_marks().await?;
+        Ok(Arc::new(GuidedJournal::new(
+            turn.turn_id.clone(),
             self.preparation.journal.clone(),
-            activity,
+            activity.clone(),
             self.subsessions.repository(),
-            tools,
-        ))
+            tools.clone(),
+        )))
     }
 
     fn effect_service(&self) -> Arc<butler_turn::btcc::EffectService> {
@@ -283,8 +286,7 @@ impl GuidedTurnFactory for GuidedTurnFactoryAdapter {
                     installation_root: Some(self.installation_root.clone()),
                 },
             )?);
-            tools.restore_marks().await?;
-            let journal = self.journal(&start.turn.turn_id, activity.clone(), tools.clone());
+            let journal = self.journal(start.turn, &activity, &tools).await?;
             let text = Arc::new(
                 prompt_state::state(
                     self,
