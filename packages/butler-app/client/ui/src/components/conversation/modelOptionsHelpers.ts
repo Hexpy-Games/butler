@@ -7,17 +7,16 @@ export interface ModelSourceGroup {
   models: AppModelSummary[];
 }
 
-export function buildModelSources(
-  models: readonly AppModelSummary[],
-  mySubscriptionsLabel: string,
-): ModelSourceGroup[] {
-  const regular: AppModelSummary[] = [];
-  const external: AppModelSummary[] = [];
-  for (const item of models) {
-    (item.external_cli ? external : regular).push(item);
-  }
+/** One filter chip and the titled groups it shows. */
+export interface ModelSource {
+  id: string;
+  label: string;
+  groups: ModelSourceGroup[];
+}
+
+function groupByProvider(models: readonly AppModelSummary[]): ModelSourceGroup[] {
   const byProvider = new Map<string, ModelSourceGroup>();
-  for (const item of regular) {
+  for (const item of models) {
     const existing = byProvider.get(item.provider_id);
     if (existing) {
       existing.models.push(item);
@@ -29,9 +28,29 @@ export function buildModelSources(
       });
     }
   }
-  const list = [...byProvider.values()];
+  return [...byProvider.values()];
+}
+
+export function buildModelSources(
+  models: readonly AppModelSummary[],
+  mySubscriptionsLabel: string,
+): ModelSource[] {
+  const regular: AppModelSummary[] = [];
+  const external: AppModelSummary[] = [];
+  for (const item of models) {
+    (item.external_cli ? external : regular).push(item);
+  }
+  const list: ModelSource[] = groupByProvider(regular).map((group) => ({
+    id: group.id,
+    label: group.label,
+    groups: [group],
+  }));
   if (external.length > 0) {
-    list.push({ id: "my-subscriptions", label: mySubscriptionsLabel, models: external });
+    list.push({
+      id: "my-subscriptions",
+      label: mySubscriptionsLabel,
+      groups: groupByProvider(external),
+    });
   }
   return list;
 }
