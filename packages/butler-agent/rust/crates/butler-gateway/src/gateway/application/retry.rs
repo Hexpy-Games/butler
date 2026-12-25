@@ -215,19 +215,17 @@ fn reserve_retry(
             params![reservation.id, source_turn_id],
         )
         .map_err(AppStorageError::sqlite)?;
-        // `question_ref` is only ever set beside `message_origin`.
-        for path in ["$.message_origin", "$.question_ref"] {
-            db.execute(
-                "UPDATE session_queued_messages SET control_resolution_json=\
-                 json_set(session_queued_messages.control_resolution_json,?3,s.value) \
-                 FROM (SELECT CASE WHEN json_valid(control_resolution_json) \
-                 THEN json_extract(control_resolution_json,?3) END AS value \
-                 FROM session_queued_messages WHERE turn_id=?2) s \
-                 WHERE id=?1 AND s.value IS NOT NULL",
-                params![reservation.id, source_turn_id, path],
-            )
-            .map_err(AppStorageError::sqlite)?;
-        }
+        // Not `question_ref`: the retried message is not a second answer.
+        db.execute(
+            "UPDATE session_queued_messages SET control_resolution_json=json_set(\
+             session_queued_messages.control_resolution_json,'$.message_origin',s.origin) \
+             FROM (SELECT CASE WHEN json_valid(control_resolution_json) \
+             THEN json_extract(control_resolution_json,'$.message_origin') END AS origin \
+             FROM session_queued_messages WHERE turn_id=?2) s \
+             WHERE id=?1 AND s.origin IS NOT NULL",
+            params![reservation.id, source_turn_id],
+        )
+        .map_err(AppStorageError::sqlite)?;
     }
     Ok(inserted)
 }
