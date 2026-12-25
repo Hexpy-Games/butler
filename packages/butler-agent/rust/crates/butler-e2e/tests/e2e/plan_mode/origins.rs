@@ -199,6 +199,18 @@ async fn deleted_chat_loses_its_proposal() -> Result<(), HarnessError> {
     for text in &kept_needles {
         assert_ne!(holders(&data, text)?, [] as [PathBuf; 0]);
     }
+    // A crash can leave the claim of a finished record; it holds no purge back.
+    let inbound = data.join(butler_platform::data_paths::INBOUND);
+    let mut claims = 0;
+    for entry in std::fs::read_dir(inbound.join("processed"))? {
+        let record = entry?;
+        if std::fs::read_to_string(record.path())?.contains(&done_needles[0]) {
+            let claim = inbound.join("processing").join(record.file_name());
+            std::fs::copy(record.path(), claim)?;
+            claims += 1;
+        }
+    }
+    assert_ne!(claims, 0, "no finished record of the carried out chat");
     s.gw = s.agent.start_again().await?;
 
     let sent = s.provider()?.requests().len();
@@ -213,8 +225,10 @@ async fn deleted_chat_loses_its_proposal() -> Result<(), HarnessError> {
     purge_tried(&s, &held).await?;
     pause.write_all(b"1").await?;
     delete_chat(&s, &waiting).await?;
+    purged(&s, &waiting).await?;
+    // Deleted after another purge has finished.
     delete_chat(&s, &done).await?;
-    for chat in [&waiting, &done, &held] {
+    for chat in [&done, &held] {
         purged(&s, chat).await?;
     }
     let reply = accept(&s, &waiting, proposal["id"].as_str().unwrap()).await?;

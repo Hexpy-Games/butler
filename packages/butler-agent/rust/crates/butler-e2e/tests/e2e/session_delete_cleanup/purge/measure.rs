@@ -1,7 +1,7 @@
 //! Purging a large chat while another chat is read and used.
 use super::script::{self, run, say};
 use super::support::*;
-use super::{chat, delete};
+use super::{chat, delete, purged};
 use butler_e2e::e2e::{HarnessError, scenario::Scenario};
 use serde_json::json;
 use std::time::{Duration, Instant};
@@ -23,6 +23,7 @@ fn seed_app(s: &Scenario, chat: &str, needle: &str) -> Result<(), HarnessError> 
          {messages} INSERT INTO messages(id,chat_id,role,text,status,created_at,updated_at,retryable)
            SELECT 'big-m'||i,'{chat}',CASE i%2 WHEN 0 THEN 'user' ELSE 'assistant' END,
              '{needle} message '||i,'delivered','2026-01-01T00:00:00.000Z','2026-01-01T00:00:00.000Z',0 FROM n;
+         UPDATE messages SET text=text||' edited' WHERE chat_id='{chat}' AND id LIKE 'big-m%';
          {events} INSERT INTO events(type,turn_id,payload_json,created_at)
            SELECT 'agent.turn_event','big-t'||(i/20),
              json_object('session_id','{chat}','turn_id','big-t'||(i/20),
@@ -104,7 +105,7 @@ fn seed_others(s: &Scenario) -> Result<Vec<String>, HarnessError> {
            SELECT 'kept-t'||i,'kept-c'||(i%{OTHER_CHATS}),'delivered','Delivered',
              '2026-01-01T00:00:00.000Z','2026-01-01T00:00:00.000Z' FROM n;
          {rows} INSERT INTO messages(id,chat_id,role,text,status,created_at,updated_at,retryable)
-           SELECT 'kept-m'||i,'kept-c'||(i%{OTHER_CHATS}),'user','kept '||i,'delivered',
+           SELECT 'kept-m'||i,'kept-c'||(i%{OTHER_CHATS}),'user','kept '||i||' '||hex(randomblob(512)),'delivered',
              '2026-01-01T00:00:00.000Z','2026-01-01T00:00:00.000Z',0 FROM n;
          COMMIT;"
     ))?;
@@ -180,6 +181,16 @@ async fn purge_of_a_large_chat_keeps_butler_responsive() -> Result<(), HarnessEr
     others.push(other.clone());
     s.gw = s.agent.start_again().await?;
     crate::memory_fixture::settle(&s.sandbox.data).await?;
+    // The big chat is not the first one purged.
+    let earlier = chat(&s, "Earlier").await?;
+    say(&s, &earlier, "Hello").await?;
+    delete(&s, &earlier).await?;
+    purged(&s, &earlier).await?;
+    let pages: i64 =
+        open(&s, APP)?.query_row("SELECT count(*) FROM messages_fts_data", [], |row| {
+            row.get(0)
+        })?;
+    assert!(pages > 256, "a small search index: {pages} rows");
     let counts = |s: &Scenario| -> Result<_, HarnessError> {
         let app = open(s, APP)?;
         others
