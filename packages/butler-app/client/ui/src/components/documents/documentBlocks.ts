@@ -50,9 +50,9 @@ function $importList(list: List, source: string): ListNode | null {
 function $importInline(parts: PhrasingContent[], source: string, formats: TextFormatType[] = []): LexicalNode[] | null {
   const nodes: LexicalNode[] = [];
   for (const part of parts) {
-    if (part.type === "text" || part.type === "inlineCode") {
+    if (part.type === "text" || part.type === "inlineCode" || part.type === "math") {
       const text = $createTextNode(part.value);
-      new Set(part.type === "text" ? formats : [...formats, "code" as const]).forEach(format => text.toggleFormat(format));
+      new Set(part.type === "inlineCode" ? [...formats, "code" as const] : formats).forEach(format => text.toggleFormat(format));
       nodes.push(text);
     } else if (part.type === "break") nodes.push($createLineBreakNode());
     else if (part.type === "strong" || part.type === "emphasis" || part.type === "delete") {
@@ -87,6 +87,7 @@ function inlineMeaning(parts: PhrasingContent[], formats: string[] = [], out: un
       if (last?.[0] === kind) last[1] = String(last[1]) + part.value; else out.push([kind, part.value]);
     } else if (part.type === "link") out.push([part.type, part.url, part.title ?? null, inlineMeaning(part.children, formats)]);
     else if (part.type === "image") out.push([part.type, part.url, part.alt ?? "", part.title ?? null]);
+    else if (part.type === "math") out.push([part.type, part.value]);
     else if ("children" in part) inlineMeaning(part.children as PhrasingContent[], [...formats, part.type], out);
     else out.push([part.type]);
   }
