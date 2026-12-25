@@ -1,5 +1,6 @@
+use butler_turn::btcc::AccessMode;
 use chrono::{DateTime, SecondsFormat, Utc};
-use rusqlite::params;
+use rusqlite::{OptionalExtension, params};
 use serde_json::{Map, Value, json};
 use std::sync::Arc;
 
@@ -55,6 +56,25 @@ impl AppApplication {
                 Ok(AutomationDetailView {
                     automation: detail(records::active(db, &id)?),
                 })
+            })
+            .await
+            .map_err(app_error)
+    }
+
+    /// The mode a schedule holds, deleted ones included; `None` for no such schedule.
+    pub async fn automation_access_mode(
+        &self,
+        id: String,
+    ) -> Result<Option<AccessMode>, GatewayApplicationError> {
+        self.storage
+            .read(move |db| {
+                db.query_row(
+                    "SELECT access_mode FROM app_automations WHERE id=?1",
+                    [id],
+                    |row| records::access_at(row, 0),
+                )
+                .optional()
+                .map_err(AppStorageError::sqlite)
             })
             .await
             .map_err(app_error)

@@ -49,6 +49,7 @@ pub(super) async fn admit(
                 slot: slot.map(str::to_owned),
                 model_ref: owner.binding.model_ref.clone(),
                 reasoning_effort: owner.binding.reasoning_effort.clone(),
+                access_mode: owner.access_mode(),
             },
             questions,
             wait,
