@@ -1,5 +1,6 @@
 //! Atomic consumption and durable identity of a fresh retry.
 use super::*;
+use crate::gateway::application::initiated::command_event;
 use rusqlite::OptionalExtension;
 
 pub(in crate::gateway::application) fn consume_fresh_retry(
@@ -20,6 +21,12 @@ pub(in crate::gateway::application) fn consume_fresh_retry(
     if changed != 1 {
         return Err(not_retryable_error());
     }
+    command_event::copy_for_retry(
+        db,
+        source,
+        &reservation.client_message_id,
+        &reservation.created_at,
+    )?;
     db.execute("UPDATE messages SET retryable=0,retry_mode=NULL,retry_with_current_controls=0 WHERE turn_id=?1 AND chat_id=?2 AND role='assistant' AND status='failed'", params![source,reservation.chat_id])
         .map_err(AppStorageError::sqlite)?;
     let turn = read_model::exact_turn(db, source)?;

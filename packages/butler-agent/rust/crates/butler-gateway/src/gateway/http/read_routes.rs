@@ -71,6 +71,7 @@ pub(super) fn get_background_commands(
                 "command": job["command"],
                 "cwd": job["cwd"],
                 "port": job["port"],
+                "wake": job["wake"],
                 "running": job["exited"] != true,
                 "exit_code": job["exit_code"],
                 "created_at": job["created_at"],

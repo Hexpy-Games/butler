@@ -227,6 +227,9 @@ impl AppServer {
         artifacts: Arc<AppMessageFiles>,
         data_root: &std::path::Path,
     ) -> Result<Self, BtccError> {
+        // Waking background commands keep their events in this App.
+        let background_commands = &gateway_config.background_commands;
+        background_commands.attach_wakes(application.clone()).await;
         let server = startup::activate(
             listener,
             application.clone(),

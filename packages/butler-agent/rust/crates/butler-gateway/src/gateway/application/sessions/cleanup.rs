@@ -2,7 +2,7 @@
 //! or later: at startup, before new work or a decision, and before a deletion/archive.
 use super::super::{
     AppApplication, AppAssetCommand, AppMemoryCommand, GatewayApplicationError, app_error, canon,
-    canon_queue, storage::AppStorageError,
+    canon_queue, initiated::command_event, storage::AppStorageError,
 };
 use rusqlite::OptionalExtension;
 use std::sync::Arc;
@@ -320,7 +320,7 @@ pub(in crate::gateway::application) fn record_archive(
         rusqlite::params![session, hint],
     )
     .map_err(AppStorageError::sqlite)?;
-    Ok(())
+    command_event::withdraw_chat(db, session)
 }
 
 pub(in crate::gateway::application) fn record_delete(

@@ -13,7 +13,7 @@ use crate::gateway::application::{
 };
 
 /// Posts that start a turn when the gate releases them.
-const TURN_POSTS: &str = "('work_result','canon_step','pattern_run')";
+const TURN_POSTS: &str = "('work_result','canon_step','pattern_run','command_event')";
 
 pub(super) fn read_held(db: &Connection, read: &mut Candidates) -> Result<(), AppStorageError> {
     let runs = db

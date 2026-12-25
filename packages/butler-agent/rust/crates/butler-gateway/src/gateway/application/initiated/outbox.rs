@@ -25,7 +25,9 @@ impl Entry {
         if self.kind == "canon_step" {
             return Ok(Hold::Free);
         }
-        if self.kind == "work_result" {
+        if self.kind == "command_event" {
+            gate.command_hold(db, &self.chat)
+        } else if self.kind == "work_result" {
             gate.work_hold(&self.chat, self.bypass_quiet_hours)
         } else {
             gate.hold(db, &self.chat, self.bypass_quiet_hours)
@@ -55,7 +57,7 @@ pub(in crate::gateway::application) fn enqueue(
 }
 
 fn held(db: &Connection) -> Result<Vec<Entry>, AppStorageError> {
-    let mut statement = db.prepare_cached("SELECT id,chat_id,bypass_quiet_hours,kind,next_attempt_at FROM app_initiated_messages WHERE state='held' AND posting=0 AND (reason IS NULL OR reason<>'session_model_unavailable') ORDER BY created_at,rowid").map_err(AppStorageError::sqlite)?;
+    let mut statement = db.prepare_cached("SELECT id,chat_id,bypass_quiet_hours,kind,next_attempt_at FROM app_initiated_messages WHERE state='held' AND posting=0 AND (reason IS NULL OR reason<>'session_model_unavailable' OR kind='command_event') ORDER BY created_at,rowid").map_err(AppStorageError::sqlite)?;
     statement
         .query_map([], |r| {
             Ok(Entry {
@@ -97,13 +99,19 @@ impl AppApplication {
             return Ok(());
         }
         let row = entry.clone();
-        let free = self
+        let (hold, gate) = self
             .storage
-            .read(move |db| Ok(matches!(row.hold(&gate, db)?, Hold::Free)))
+            .read(move |db| Ok((row.hold(&gate, db)?, gate)))
             .await
             .map_err(app_error)?;
-        if !free {
+        if matches!(hold, Hold::Paused) {
+            return self.notice_command_limit(entry.chat.clone(), &gate).await;
+        }
+        if !matches!(hold, Hold::Free) {
             return Ok(());
+        }
+        if entry.kind == "command_event" {
+            return self.deliver_command_event(entry.id.clone()).await;
         }
         if entry.kind == "canon_step" {
             super::super::canon_queue::steps::deliver(self, entry.id.clone()).await?;

@@ -5,6 +5,7 @@ use rusqlite::params;
 use super::*;
 use super::{
     admission_identity::{input_digest, serialize_optional, stable_client_id},
+    initiated::command_event,
     queue::QueueReservation,
     service::assert_scope,
     sessions::identity::resolve_owner,
@@ -261,7 +262,7 @@ impl AppApplication {
                     retry::consume_fresh_retry(&transaction, &subscribers, &source, &reservation)?
                 } else {
                     check_owner(&transaction, &reservation, &request)?;
-                    queue::reserve(&transaction, &subscribers, &reservation)?
+                    reserve_new(&transaction, &subscribers, &reservation, &resolved)?
                 };
                 if inserted {
                     transaction
@@ -358,6 +359,23 @@ impl AppApplication {
         };
         self.start_turn(claim, prepared).await
     }
+}
+
+/// Queues a new message; one the user wrote ends a run of woken replies.
+pub(super) fn reserve_new(
+    db: &rusqlite::Connection,
+    subscribers: &EventSubscribers,
+    reservation: &QueueReservation,
+    resolved: &settings::ResolvedControls,
+) -> Result<bool, AppStorageError> {
+    let inserted = queue::reserve(db, subscribers, reservation)?;
+    if inserted
+        && reservation.origin == InputOrigin::User
+        && resolved.persisted["message_origin"].is_null()
+    {
+        command_event::answered(db, &reservation.chat_id)?;
+    }
+    Ok(inserted)
 }
 
 /// A Steward result is admitted only into the chat that now owns its parent runtime session.

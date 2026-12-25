@@ -1,6 +1,8 @@
 //! Butler-authored conversation messages. Origins are open for S4/S5 kinds.
 mod attention;
 pub(super) use attention::enqueue_attention;
+mod command_delivery;
+pub(in crate::gateway::application) mod command_event;
 mod decisions;
 mod failures;
 mod gate;

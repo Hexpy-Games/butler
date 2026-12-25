@@ -22,7 +22,7 @@ use butler_turn::conversation::CanonicalMemoryReadBinding;
 use crate::host::{
     GuidedActivity, GuidedJournal, GuidedPreparation, GuidedPrompt, GuidedSteering,
     GuidedToolBinding, GuidedTools, GuidedWorkAdapter, GuidedWorkTools, PreparedNativeGuidedTurn,
-    TurnGuard, resolve_guided_response_language,
+    TurnGuard, resolve_guided_response_language, user_wrote,
 };
 
 /// All fields are process services or immutable host configuration, never Turn state.
@@ -129,7 +129,12 @@ impl GuidedTurnFactoryAdapter {
                 .await?
                 .unwrap_or_default())
         } else {
-            Ok(turn.original_message.clone())
+            // Only text the user typed lends site trust.
+            Ok(if user_wrote(&turn.context) {
+                turn.original_message.clone()
+            } else {
+                String::new()
+            })
         }
     }
 

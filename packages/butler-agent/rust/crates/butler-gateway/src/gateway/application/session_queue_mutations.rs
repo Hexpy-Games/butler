@@ -8,7 +8,7 @@ use super::{
     SessionQueueView, admission, admission_identity, app_error, events, queue, queue_view, service,
     settings,
 };
-use crate::gateway::application::storage::AppStorageCode;
+use crate::gateway::application::{send::reserve_new, storage::AppStorageCode};
 use crate::gateway::{
     InputOrigin, MessageSendRequest, SessionControlState, VisualAdmissionRequest,
 };
@@ -186,7 +186,7 @@ impl AppApplication {
                         .ok_or_else(invalid_resolution_storage)?,
                 )?;
                 let resumed = queue::stop_id(&transaction, &reservation.chat_id)?.is_some();
-                let inserted = queue::reserve(&transaction, &subscribers, &reservation)?;
+                let inserted = reserve_new(&transaction, &subscribers, &reservation, &resolved)?;
                 transaction.commit().map_err(AppStorageError::sqlite)?;
                 Ok((inserted, resumed, resolved.resolution))
             })

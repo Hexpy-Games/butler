@@ -70,7 +70,8 @@ pub fn guard(turn: &TurnRecord, has_other_tool_result: bool, input: &ResolveAsk)
         || turn.wake_identity.is_some()
         || turn.context.get("scheduleRun").is_some()
         || turn.context.get("subsessionResult").is_some()
-        || turn.context.get("messageOrigin").and_then(Value::as_str) == Some("question_followup")
+        || turn.context.get("messageOrigin").is_some()
+        || turn.context.get("appPosted").and_then(Value::as_bool) == Some(true)
         || turn
             .original_message_id
             .starts_with("worker-result-message:")

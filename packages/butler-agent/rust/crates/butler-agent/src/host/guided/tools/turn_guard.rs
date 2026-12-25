@@ -35,11 +35,16 @@ impl TurnGuard {
                 .cloned()
                 .and_then(|run| serde_json::from_value(run).ok()),
             initial_taint: initial_taint(context, restored),
-            user_started: context["appPosted"] != true
-                && context.get("messageOrigin").is_none()
-                && !context["scheduleRun"].is_object(),
+            user_started: user_wrote(context),
         }
     }
+}
+
+/// Whether the user wrote the message of a turn with this context.
+pub(crate) fn user_wrote(context: &Value) -> bool {
+    context["appPosted"] != true
+        && context.get("messageOrigin").is_none()
+        && !context["scheduleRun"].is_object()
 }
 
 /// A delete is irreversible, and a message the user did not write may carry
@@ -75,7 +80,7 @@ fn initial_taint(context: &Value, restored: Option<&AuthorityLoopContinuation>) 
         .get("attachments")
         .and_then(Value::as_array)
         .is_some_and(|items| !items.is_empty());
-    if resumed == Some("external") || attached {
+    if resumed == Some("external") || attached || context["messageOrigin"] == "command_event" {
         TurnTaint::External
     } else {
         TurnTaint::Clean

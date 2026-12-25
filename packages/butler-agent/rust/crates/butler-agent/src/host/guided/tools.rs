@@ -51,7 +51,7 @@ mod supported;
 mod turn_guard;
 mod wallpaper;
 pub(in crate::host) use message::structured_raw as structured_tool_preview;
-pub(crate) use turn_guard::TurnGuard;
+pub(crate) use turn_guard::{TurnGuard, user_wrote};
 
 use butler_core::tool_protocol::ToolName;
 use parking_lot::Mutex;

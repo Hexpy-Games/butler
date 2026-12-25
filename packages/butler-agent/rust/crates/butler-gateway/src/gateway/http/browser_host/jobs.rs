@@ -40,7 +40,7 @@ pub(in crate::gateway::http) fn observe_job_lifetime(
         let envelope = event.envelope();
         if !matches!(
             envelope.event_type.as_str(),
-            "session.updated" | "session.permanently_deleted"
+            "session.updated" | "session.permanently_deleted" | "session.cleared"
         ) {
             return;
         }
@@ -51,6 +51,14 @@ pub(in crate::gateway::http) fn observe_job_lifetime(
             return;
         };
         if let Some(state) = weak.upgrade() {
+            // A cleared chat stays open: only what ran for its old content ends.
+            if envelope.event_type == "session.cleared" {
+                state.background_commands.cancel_session(&id);
+                runtime.spawn(async move {
+                    state.background_commands.cleanup_closed(&id).await;
+                });
+                return;
+            }
             if session["archived"] != true && envelope.event_type != "session.permanently_deleted" {
                 if session["archived"] == false {
                     state.background_commands.reopen(&id);

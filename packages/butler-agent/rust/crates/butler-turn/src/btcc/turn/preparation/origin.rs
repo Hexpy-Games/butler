@@ -28,7 +28,12 @@ pub(super) fn resolve(
         .and_then(|value| value.get("nativeStewardContext"))
         .is_some_and(js_truthy);
     let wake = matches!(request.trigger, TurnTrigger::AuthorizedWake { .. });
-    let internal = role_internal
+    let command_event = request
+        .app_turn_context
+        .as_ref()
+        .is_some_and(|c| c["messageOrigin"] == "command_event");
+    let internal = command_event
+        || role_internal
         || subsession
         || native_steward
         || subsession_result
@@ -48,6 +53,9 @@ pub(super) fn resolve(
     }
     if let Some(authority) = authority {
         evidence.push(item("authority_continuation", authority));
+    }
+    if command_event {
+        evidence.push(item("command_event", &reference));
     }
     let mut decision = classify_conversation_origin(
         collation,

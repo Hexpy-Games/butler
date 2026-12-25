@@ -164,6 +164,10 @@ impl AppApplication {
             .execute(move |db| current_controls_retry_source(db, &operation_turn))
             .await
             .map_err(map_retry_error)?;
+        let (access, schedule_run) = match source.command {
+            Some((access, run)) => (Some(settings::access_mode_name(&access).into()), run),
+            None => (None, None),
+        };
         let request = MessageSendRequest {
             image_edit: None,
             expected_project_id: None,
@@ -180,10 +184,10 @@ impl AppApplication {
             )),
             model: None,
             reasoning_effort: None,
-            access_mode: None,
+            access_mode: access,
             plan_mode: None,
             subsession_result: source.subsession_result,
-            schedule_run: None,
+            schedule_run,
         };
         self.send_with_reused_attachments(
             SendMessageCommand {
