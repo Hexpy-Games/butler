@@ -24,9 +24,11 @@ pub(crate) fn needle() -> String {
 /// What below the data root can still be read and holds `needle`, as paths
 /// relative to the root. A database is searched row by row and reports
 /// `<file>:<table>`: freed pages may keep bytes from before the deletion, but
-/// no query can return them. Every other file is searched byte by byte.
+/// no query can return them. Every other file is searched byte by byte. The
+/// first 8 characters of a [`needle`] are not searched for: an FTS5 page stores
+/// a word without the letters it shares with the word before it.
 pub(crate) fn holders(root: &Path, needle: &str) -> Result<Vec<PathBuf>, HarnessError> {
-    let needle = Regex::new(&regex::escape(needle)).expect("an escaped needle is a pattern");
+    let needle = Regex::new(&regex::escape(&needle[8..])).expect("an escaped needle is a pattern");
     let mut found = Vec::new();
     let mut folders = vec![root.to_path_buf()];
     while let Some(folder) = folders.pop() {
