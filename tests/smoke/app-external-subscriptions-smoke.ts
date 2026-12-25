@@ -246,6 +246,41 @@ function readAcpRequests(path: string): AcpRequest[] {
   return readFileSync(path, "utf8").trimEnd().split("\n").map((line) => JSON.parse(line));
 }
 
+async function verifyPickerAgentLabels(page: Page, url: string, stateDir: string): Promise<void> {
+  const titles = page.locator('[data-slot="filtered-select-group-title"]');
+  const search = page.locator('[data-test-class="filtered-select-search"]');
+  const claudeItem = page.locator('[data-slot="filtered-select-item"]', {
+    hasText: copy.composer.externalModel("Claude Opus"),
+  });
+  const agyItem = page.locator('[data-slot="filtered-select-item"]', {
+    hasText: copy.composer.externalModel("Gemini 4 Neon"),
+  });
+  const openAgents = async () => {
+    await page.goto(url);
+    await expandComposer(page);
+    await page.locator('[data-test-class="model-button"]').click();
+    await page.getByRole("button", { name: copy.composer.mySubscriptions, exact: true }).first().click();
+    await claudeItem.waitFor();
+  };
+
+  writeFileSync(join(stateDir, "agy-login"), "false", "utf8");
+  await openAgents();
+  assert.deepEqual(await titles.allTextContents(), ["Claude"]);
+
+  writeFileSync(join(stateDir, "agy-login"), "true", "utf8");
+  await openAgents();
+  await agyItem.waitFor();
+  assert.deepEqual(await titles.allTextContents(), ["Claude", "Gemini (Antigravity)"]);
+
+  await search.fill("opus");
+  await agyItem.waitFor({ state: "hidden" });
+  assert.deepEqual(await titles.allTextContents(), ["Claude"]);
+
+  await search.fill("no-such-model");
+  await page.getByText(copy.composer.noModels, { exact: true }).waitFor();
+  assert.deepEqual(await titles.allTextContents(), []);
+}
+
 async function verifyPickerAndChat(
   page: Page,
   url: string,
@@ -402,6 +437,7 @@ async function runCell(cell: string): Promise<void> {
       await verifyPickerBeforeSignIn(page, server.url, cell);
       await verifySettingsSetup(page, fakes.stateDir, cell);
       await verifyAddModelProviders(page);
+      await verifyPickerAgentLabels(page, server.url, fakes.stateDir);
       await verifyPickerAndChat(page, server.url, fakes.stateDir, cell);
       await verifyNotInstalled(page, fakes.stateDir, cell);
     } catch (error) {
