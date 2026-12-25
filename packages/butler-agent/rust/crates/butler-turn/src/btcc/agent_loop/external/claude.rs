@@ -6,6 +6,7 @@ use std::process::Stdio;
 use serde_json::{Value, json};
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader, Lines};
 use tokio::process::{Child, ChildStdin, ChildStdout};
+use tokio_util::sync::CancellationToken;
 
 use crate::btcc::{AgentLoopError, AgentLoopProgress, BtccCode, BtccError};
 
@@ -17,7 +18,7 @@ use super::cli_status::{CLAUDE_MIN_VERSION, CommandRun, meets_min_version, run_p
 use super::shared::{
     ExternalContext, ExternalLaunchConfig, ExternalToolHandler, LoopStep, PromptOutcome,
     SessionRefStore, StreamAccumulator, claude_may_run, io_err, next_child_event,
-    printable_tool_name,
+    printable_tool_name, spawn_unless_stopped,
 };
 
 enum ClaudeTerminal {
@@ -73,9 +74,7 @@ impl ClaudeClient {
         if !proves_min_version(&probe) {
             return Ok(Some(PromptOutcome::RuntimeFailure(version_required())));
         }
-        let Some(mut client) = Self::spawn(&program, &launch, &files)
-            .await
-            .map_err(propagated)?
+        let Some(mut client) = Self::spawn(&program, &launch, &files, context.cancellation).await?
         else {
             return Ok(None);
         };
@@ -107,18 +106,19 @@ impl ClaudeClient {
         program: &CliProgram,
         launch: &ExternalLaunchConfig,
         files: &ClaudeSessionFiles,
-    ) -> Result<Option<Self>, BtccError> {
+        cancellation: &CancellationToken,
+    ) -> Result<Option<Self>, AgentLoopError> {
         let stderr = tokio::fs::OpenOptions::new()
             .create(true)
             .append(true)
             .open(files.session_dir.join("claude.log"))
             .await
-            .map_err(|error| io_err("external_agent_log_open_failed", error))?
+            .map_err(|error| propagated(io_err("external_agent_log_open_failed", error)))?
             .into_std()
             .await;
         let args = build_args(launch, &files.instructions_path);
-        let mut child = match program
-            .command()
+        let mut command = program.command();
+        command
             .args(&args)
             .current_dir(&launch.workspace_dir)
             .env("BUTLER_TURN_TOKEN", &launch.token)
@@ -126,18 +126,17 @@ impl ClaudeClient {
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::from(stderr))
-            .kill_on_drop(true)
-            .spawn()
-        {
-            Ok(child) => child,
-            Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(None),
-            Err(error) => return Err(io_err("external_agent_spawn_failed", error)),
+            .kill_on_drop(true);
+        let Some(mut child) =
+            spawn_unless_stopped(&mut command, cancellation, &launch.turn_id).await?
+        else {
+            return Ok(None);
         };
         let (Some(stdin), Some(stdout)) = (child.stdin.take(), child.stdout.take()) else {
-            return Err(BtccError::relayed(
+            return Err(propagated(BtccError::relayed(
                 "external_agent_stdio_missing",
                 "Claude CLI child stdio unavailable.",
-            ));
+            )));
         };
         Ok(Some(Self {
             child,
@@ -156,8 +155,9 @@ impl ClaudeClient {
     ) -> Result<PromptOutcome, AgentLoopError> {
         let mut stream = StreamAccumulator::new();
         let outcome = self.exchange(prompt, following, &mut stream, context).await;
-        // A failed or stopped run leaves no answer behind.
-        if outcome.is_err() {
+        // A failed run leaves no answer behind. A stopped one keeps what was
+        // said since the last tool call, as a direct model does.
+        if outcome.is_err() && !context.cancellation.is_cancelled() {
             stream.discard(context.progress).await;
         }
         outcome
@@ -170,8 +170,14 @@ impl ClaudeClient {
         stream: &mut StreamAccumulator,
         context: &mut ExternalContext<'_, H>,
     ) -> Result<PromptOutcome, AgentLoopError> {
-        self.write_stdin_line(&user_message(prompt, following))
-            .await?;
+        // Writing the prompt is the model call: after a stop nothing is sent, and
+        // a blocked write does not hold the stop up.
+        let message = user_message(prompt, following);
+        tokio::select! {
+            biased;
+            () = context.cancellation.cancelled() => return Err(turn_cancelled()),
+            written = self.write_stdin_line(&message) => written?,
+        }
         loop {
             match next_child_event(&mut self.lines, context).await? {
                 LoopStep::Cancelled => {

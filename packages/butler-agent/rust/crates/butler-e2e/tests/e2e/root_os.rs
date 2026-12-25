@@ -41,6 +41,13 @@ mod chats_work_support;
 mod memory_rules_support;
 #[path = "support/outbound_http_support.rs"]
 mod outbound_http_support;
+#[path = "support/stop_barrier.rs"]
+#[allow(
+    clippy::unwrap_used,
+    dead_code,
+    reason = "test fixture assertions; each binary uses its own part"
+)]
+mod stop_barrier;
 #[path = "support/terminal_history.rs"]
 mod terminal_history;
 #[path = "support/token_cache_support.rs"]

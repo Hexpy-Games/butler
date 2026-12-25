@@ -5,6 +5,7 @@ mod answers;
 mod environment;
 mod exit;
 mod legacy;
+mod requires_e2e_fixtures;
 mod retry;
 mod retry_marks;
 mod tools;

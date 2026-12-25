@@ -22,6 +22,7 @@ pub(super) async fn execute(
         return Ok(blocked("hook_denied", &reason));
     }
     super::super::execute::start(owner, call, occurrence, &call.name, &args).await?;
+    super::super::execute::refuse_stopped(owner, *invocation, occurrence).await?;
     let result = if call.name == "web_read" {
         super::super::dispatch::web::execute_executor(owner, *invocation, call, occurrence).await
     } else {

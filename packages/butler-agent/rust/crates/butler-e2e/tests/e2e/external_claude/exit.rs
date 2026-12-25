@@ -2,7 +2,7 @@
 
 use std::{
     path::{Path, PathBuf},
-    time::Duration,
+    time::{Duration, Instant},
 };
 
 use butler_e2e::e2e::{
@@ -75,14 +75,18 @@ async fn cla_15_only_the_same_session_waits_for_the_exit() -> Result<(), Harness
         .to_owned();
 
     let (first, pid) = answered_and_running(&s, &log_path).await?;
-    let turn_id = s.gw.say_turn(&other, "Second chat").await?;
+    // Sent together: the first claude's exit grace runs meanwhile. The follow-up
+    // cannot launch before that process is gone, so the next script step is the
+    // other chat's.
+    let other_turn = s.gw.say_turn(&other, "Second chat").await?;
+    let turn_id = running_follow_up(&s).await?;
+    let follow_up_running = Instant::now();
     let turn =
-        s.gw.wait_terminal(&other, &turn_id, Duration::from_secs(30))
+        s.gw.wait_terminal(&other, &other_turn, Duration::from_secs(30))
             .await?;
     assert_eq!(turn_state(&turn), "delivered", "{turn}\n{}", s.agent.logs());
-    let turn_id = running_follow_up(&s).await?;
     // Time in which a follow-up that did not wait would have launched claude.
-    tokio::time::sleep(Duration::from_secs(1)).await;
+    tokio::time::sleep_until((follow_up_running + Duration::from_secs(1)).into()).await;
     assert_eq!(logged(&log_path, "pid")?.len(), 2, "the follow-up launched");
     std::fs::write(release, "")?;
 

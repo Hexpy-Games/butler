@@ -64,6 +64,7 @@ pub(super) async fn execute(
     if record.is_none() {
         start(owner, call, &call_id, &effective_name, &presentation_args).await?;
     }
+    refuse_stopped(owner, invocation, &call_id).await?;
     if let Some(timing) = &timing {
         timing.mark("before_dispatch");
     }
@@ -85,6 +86,23 @@ pub(super) async fn execute(
     }
     let external = reads_external(&effective_name, &presentation_args);
     complete(owner, invocation, call, call_id, (result, external)).await
+}
+
+/// The last step before dispatch: after a stop accepted while the call was
+/// prepared, the tool never starts.
+pub(super) async fn refuse_stopped(
+    owner: &GuidedTools,
+    invocation: GuidedInvocation<'_>,
+    call_id: &str,
+) -> Result<(), ToolExecutionError> {
+    #[cfg(feature = "e2e-fixtures")]
+    butler_turn::btcc::pause_for_test("tool_start", &owner.binding.turn_id).await;
+    if !invocation.cancellation.is_cancelled() {
+        return Ok(());
+    }
+    let status = ToolJournalFinishStatus::Cancelled;
+    finish(owner, call_id, status, None, false).await?;
+    Err(integrity("turn_cancelled"))
 }
 
 /// Resolve the durable occurrence and claim its original suspended call exactly once.
@@ -226,18 +244,14 @@ async fn complete(
     (result, external_content): (JsonDocument, bool),
 ) -> Result<JsonDocument, ToolExecutionError> {
     if invocation.cancellation.is_cancelled() {
-        owner
-            .journal
-            .finish(ToolJournalFinish {
-                call_id,
-                status: ToolJournalFinishStatus::Cancelled,
-                result: None,
-                changed_files: None,
-                error_code: Some("cancelled".into()),
-                external_content: false,
-            })
-            .await
-            .map_err(|error| ToolExecutionError::Integrity(error.into()))?;
+        finish(
+            owner,
+            &call_id,
+            ToolJournalFinishStatus::Cancelled,
+            None,
+            false,
+        )
+        .await?;
         return Err(integrity("turn_cancelled"));
     }
     finish(
@@ -401,7 +415,8 @@ pub(super) async fn finish(
             status,
             result: result.cloned(),
             changed_files: None,
-            error_code: None,
+            error_code: matches!(status, ToolJournalFinishStatus::Cancelled)
+                .then(|| "cancelled".into()),
             external_content,
         })
         .await

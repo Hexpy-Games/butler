@@ -4,9 +4,11 @@ use std::path::{Path, PathBuf};
 
 use serde_json::{Value, json};
 
-use crate::btcc::BtccError;
+use crate::btcc::{AgentLoopProgress, BtccError};
 
-use super::shared::{is_butler_tool, printable_tool_name, sanitize_session_segment};
+use super::shared::{
+    StreamAccumulator, is_butler_tool, printable_tool_name, sanitize_session_segment,
+};
 
 /// What agy puts before the name of a tool on Butler's MCP server.
 const BUTLER_PREFIX: &str = "mcp_butler_";
@@ -100,5 +102,22 @@ pub(super) fn tool_report(params: &Value, tool_names: &[String]) -> ToolReport {
         Some(name) => ToolReport::Foreign(printable_tool_name(name)),
         None if kind == Some("tool_call") => ToolReport::Unnamed,
         None => ToolReport::Nothing,
+    }
+}
+
+/// Streams the answer text of a `session/update`.
+pub(super) async fn observe_acp_update(
+    stream: &mut StreamAccumulator,
+    params: &Value,
+    progress: &dyn AgentLoopProgress,
+) {
+    let Some(update) = params.get("update") else {
+        return;
+    };
+    if update["sessionUpdate"].as_str() != Some("agent_message_chunk") {
+        return;
+    }
+    if let Some(delta) = update.pointer("/content/text").and_then(Value::as_str) {
+        stream.push_delta(delta, progress).await;
     }
 }

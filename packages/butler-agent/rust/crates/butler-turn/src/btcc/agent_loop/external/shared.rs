@@ -8,7 +8,7 @@ use std::pin::Pin;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 use tokio::io::{BufReader, Lines};
-use tokio::process::ChildStdout;
+use tokio::process::{Child, ChildStdout, Command};
 use tokio::sync::mpsc;
 use tokio_util::sync::CancellationToken;
 
@@ -20,6 +20,7 @@ use crate::workspace::SessionBindingStore;
 
 use super::super::continuation::AuthorityLoopContinuation;
 use super::super::ports::propagated;
+use super::super::state::cancelled;
 use super::registry::ToolRequest;
 
 pub(super) enum ToolDispatchOutcome {
@@ -169,6 +170,31 @@ pub(super) struct ExternalLaunchConfig {
     pub earlier_output: Option<String>,
     /// Names of the Butler tools offered this turn.
     pub tool_names: Vec<String>,
+}
+
+/// Starts an external CLI for a turn, unless the turn was stopped; nothing is
+/// awaited between that check and the spawn. `None`: the program is not there.
+pub(super) async fn spawn_unless_stopped(
+    command: &mut Command,
+    cancellation: &CancellationToken,
+    turn_id: &str,
+) -> Result<Option<Child>, AgentLoopError> {
+    #[cfg(feature = "e2e-fixtures")]
+    crate::btcc::pause_for_test("external_start", turn_id).await;
+    #[cfg(not(feature = "e2e-fixtures"))]
+    let _ = turn_id;
+    cancelled(cancellation)?;
+    match command.spawn() {
+        Ok(child) => {
+            // Reached only if the program was started: a test that stops the
+            // turn first asserts it never is.
+            #[cfg(feature = "e2e-fixtures")]
+            crate::btcc::pause_for_test("external_started", turn_id).await;
+            Ok(Some(child))
+        }
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
+        Err(error) => Err(propagated(io_err("external_agent_spawn_failed", error))),
+    }
 }
 
 pub(super) enum LoopStep {

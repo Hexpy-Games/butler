@@ -25,7 +25,7 @@ pub(super) fn write(path: &str) -> Value {
     call("write_file", &json!({"path":path,"content":"from-claude"}))
 }
 
-fn command(command: &str) -> Value {
+pub(super) fn command(command: &str) -> Value {
     call(
         "run_command",
         &json!({"command":command,"summary":"Run step","state_effect":"mutation"}),
