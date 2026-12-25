@@ -25,6 +25,9 @@ export function mathSelection(): { text: string; html: string } | null {
   for (const element of copy.querySelectorAll("*")) {
     if (getComputedStyle(element).userSelect === "none") element.remove();
   }
+  // Pasted HTML has no page to resolve a relative address against.
+  for (const link of copy.querySelectorAll("a[href]")) link.setAttribute("href", (link as HTMLAnchorElement).href);
+  for (const image of copy.querySelectorAll("img")) image.setAttribute("src", image.src);
   const selected = { text: copy.innerText.trim(), html: copy.innerHTML };
   copy.remove();
   return selected;

@@ -1,10 +1,10 @@
 {
   "inputs": {
     "bun.lock": "190d62cbc6ba3573df414c070195066d4cfffe1e9edd1d712c773ff22126e4d8",
-    "deploy/licenses/disclosure.py": "992c3d7f47a0944dc1c0ab0628e11a818b88f9ae7d5f62a5c5692715a175d859",
+    "deploy/licenses/disclosure.py": "141784e15af90e4497cb2af79f29caaef71f1d9fae4d66a2661f15c04f6db6a2",
     "deploy/licenses/generate.mjs": "a8045dc38e8bcc0a58d9dff8fd6a7603dd50ced14b4696081b3b53fcf4765d22",
     "deploy/licenses/inputs.mjs": "f282a89347bb0417662fe569a01592cf263dd7ddbc7e983273e3d9cbe29fd668",
-    "deploy/licenses/refresh.py": "5ef96416f1f0bd24065e0960ac94ca65e63b9a780927d0ea6a58632480278711",
+    "deploy/licenses/refresh.py": "3f62241da1be821fdb96ed95c38c2562f1edac0531381dd074f48630bc293203",
     "packages/butler-agent/rust/Cargo.lock": "215e0195fa2a298b6ff0bfadcc58b1211b2bc3ff1774441baf7930f11ddd94a1",
     "packages/butler-agent/rust/Cargo.toml": "81ca951a00956e98ef7463f17fe35bbab9b369d8d66765aa57374b101fbe02c7",
     "packages/butler-agent/rust/crates/butler-agent-cli/Cargo.toml": "a78b9f47e60ceff2327b78fb009deff1c88812363d6f90e88743b626ceddf2ea",
@@ -33291,6 +33291,34 @@
       "copyright": [
         "Copyright 2013 the V8 project authors. All rights reserved.",
         "Copyright (C) 2005, 2006, 2007, 2008, 2009 Apple Inc. All rights reserved."
+      ]
+    },
+    {
+      "id": "vendored:KaTeX fonts@0.19.1",
+      "name": "KaTeX fonts",
+      "version": "0.19.1",
+      "license": "OFL-1.1",
+      "source": "packages/butler-app/client/ui/src/components/markdown/katex-fonts/LICENSE.txt",
+      "artifacts": [
+        "macOS App/Agent",
+        "Linux x64 DEB/Arch/Agent",
+        "Linux arm64 DEB/Agent",
+        "Unsigned Windows x64 Agent preview"
+      ],
+      "evidenceSha256": [
+        "43dfe4b11e7549283afe448fa4c7f9aa2f46bd75831b8b4aa38c056dbe47ff05"
+      ],
+      "files": [
+        "packages/butler-app/client/ui/src/components/markdown/katex-fonts/LICENSE.txt"
+      ],
+      "links": [
+        "https://github.com/KaTeX/katex-fonts"
+      ],
+      "copyright": [
+        "Copyright (c) 2009-2010, Design Science, Inc. (<www.mathjax.org>)",
+        "Copyright (c) 2014-2018 Khan Academy (<www.khanacademy.org>),",
+        "with Reserved Font Names KaTeX_AMS, KaTeX_Caligraphic, KaTeX_Fraktur, KaTeX_Main, KaTeX_Math, KaTeX_SansSerif,",
+        "KaTeX_Script, KaTeX_Size1, KaTeX_Size2, KaTeX_Size3, KaTeX_Size4, KaTeX_Typewriter."
       ]
     },
     {

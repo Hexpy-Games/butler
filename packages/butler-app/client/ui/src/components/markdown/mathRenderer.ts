@@ -2,15 +2,14 @@ import katex from "katex";
 import "katex/dist/katex.min.css";
 import { mathSelection } from "./mathSelection";
 
-/** KaTeX draws a link or image command in red instead of throwing; a refused formula shows its source like any other. */
-function refuseUntrusted(): boolean {
-  throw new Error("Untrusted TeX command");
-}
+/** KaTeX draws a link or image command it refuses in this color instead of throwing. */
+const REFUSED = "refused";
 
-/** The formula as HTML, or null when it is not valid TeX. */
+/** The formula as HTML, or null when it is not valid TeX or holds a refused command. */
 export function renderMath(value: string, displayMode: boolean): string | null {
   try {
-    return katex.renderToString(value, { displayMode, throwOnError: true, strict: "ignore", trust: refuseUntrusted });
+    const html = katex.renderToString(value, { displayMode, throwOnError: true, strict: "ignore", errorColor: REFUSED });
+    return html.includes(`mathcolor="${REFUSED}"`) ? null : html;
   } catch {
     return null;
   }
