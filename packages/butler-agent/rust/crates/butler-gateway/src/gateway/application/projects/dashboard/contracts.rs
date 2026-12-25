@@ -212,7 +212,8 @@ pub struct AppProjectDashboardPageQuery {
     pub cursor: Option<String>,
     pub limit: usize,
     pub all: bool,
-    pub important: bool,
+    pub pinned: bool,
+    pub from_user: bool,
 }
 
 #[derive(Clone, Debug)]
