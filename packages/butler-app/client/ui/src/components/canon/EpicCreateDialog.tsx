@@ -15,7 +15,6 @@ import { EpicMarkdown } from "./EpicMarkdown.tsx";
 import { LOCAL_PERSON_ID } from "./localPerson.ts";
 import { canonWriteFailure } from "./canonFeedback.ts";
 import { DraftList, DraftQuestion, draftTime } from "./EpicDraftParts.tsx";
-import { isBlank } from "./epicDraftForm.ts";
 import { useEpicDrafts } from "./useEpicDrafts.ts";
 
 /** Callers mount on open (and choose navigation after creation). */
@@ -42,7 +41,7 @@ export function EpicCreateDialog({ projectId, plans, defaultPlanId = null, onClo
     setBusy(true);
     try {
       await drafts.settled();
-      const epic = await createCanonEpic(projectId, { title: title.trim(), description, plan_id: plan, assignee, tags: tags.map(tag => tag.id) });
+      const epic = await createCanonEpic(projectId, { title: title.trim(), description: drafts.latest().description, plan_id: plan, assignee, tags: tags.map(tag => tag.id) });
       void drafts.finish(); notifyStatus(appCopy.canon.created); onCreated(epic); onClose();
     } catch (error) { await canonWriteFailure(error, onRefresh); }
     finally { setBusy(false); }
@@ -64,18 +63,19 @@ export function EpicCreateDialog({ projectId, plans, defaultPlanId = null, onClo
           }} /></Typo.PanelTitle>
         <Properties projectId={projectId} plans={plans} plan={plan} setPlan={plan => change({ plan })} assignee={assignee}
           setAssignee={assignee => change({ assignee })} tags={tags} setTags={tags => change({ tags })} busy={busy} />
-        <MarkdownEditor key={`${drafts.formKey}-${source ? "source" : "rich"}`} value={description} onChange={value => change({ description: value })} label={appCopy.canon.description}
+        <MarkdownEditor key={`${drafts.formKey}-${source ? "source" : "rich"}`} value={description} onChange={value => change({ description: value })} onEdit={drafts.edit} label={appCopy.canon.description}
           placeholder={appCopy.canon.descriptionPlaceholder} disabled={busy} source={source} files={files} refreshFiles={drafts.refreshFiles}
           rawView={rawView} drop={attachments.drop} onEditor={setEditor} insertRef={insertRef} />
       </Stack></ScrollArea>
       {/* A list used during 만들기 or an upload would act on another draft. */}
       <DialogFooter><DraftList disabled={busy || uploading || switching} drafts={drafts.drafts} onSelect={draft => void drafts.select(draft)} onRemove={id => void drafts.remove(id)} compact={compact}>
         {list => <Stack align={compact ? "column" : "row"} cross={compact ? "stretch" : "center"} justify="between" gap="sm" wrap={!compact} grow>
-          <Stack.Item><EditorToolbar editor={source ? null : editor} source={source} onSource={setSource} attach={attach} disabled={busy} /></Stack.Item>
+          {/* The other editor starts from the text typed so far. */}
+          <Stack.Item><EditorToolbar editor={source ? null : editor} source={source} onSource={next => { drafts.latest(); setSource(next); }} attach={attach} disabled={busy} /></Stack.Item>
           <Stack.Item><ButtonContainer size="sm" justify="end">
             {list}
-            <Tooltip label={isBlank(drafts.form) ? appCopy.canon.drafts.empty : undefined}>
-              <Button size="sm" variant="outline" type="button" disabled={busy || uploading || switching || isBlank(drafts.form)}
+            <Tooltip label={drafts.blank ? appCopy.canon.drafts.empty : undefined}>
+              <Button size="sm" variant="outline" type="button" disabled={busy || uploading || switching || drafts.blank}
                 onClick={() => void drafts.keep(onClose)}>{appCopy.canon.drafts.keep}</Button>
             </Tooltip>
             <Tooltip label={!title.trim() ? appCopy.canon.titleRequired : undefined}>
