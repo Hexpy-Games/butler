@@ -6,7 +6,7 @@ use super::{GuidedTools, ordinary};
 use crate::host::guided::command::CommandScope;
 use butler_core::{json::JsonDocument, tool_protocol::ToolName};
 use butler_turn::btcc::{
-    AccessDecision, AccessMode, AuthorityOutcomeInput, CapabilityKind, CommandSandbox,
+    AccessDecision, AccessMode, AuthorityOutcomeInput, CapabilityKind, CommandSandbox, GrantUse,
     ModelRoundToolCall, ToolExecutionError,
 };
 use serde_json::Value;
@@ -97,7 +97,12 @@ async fn approve(
     (input, access): (&Value, &ClassifiedAccess),
 ) -> Result<Result<Option<String>, JsonDocument>, ToolExecutionError> {
     let offer = access.folder_offer();
-    match gate(owner, call, occurrence, input, access.fresh_reason(), offer).await? {
+    // `Ask(Ignore)`: no saved permission may answer this card.
+    let fresh = access.fresh_reason().or_else(|| {
+        (access.decision == AccessDecision::Ask(GrantUse::Ignore))
+            .then_some("authority.taintReason")
+    });
+    match gate(owner, call, occurrence, input, fresh, offer).await? {
         Gate::Pending(value) => JsonDocument::from_value(&value)
             .map(Err)
             .map_err(super::wire_error),

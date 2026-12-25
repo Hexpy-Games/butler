@@ -46,14 +46,17 @@ pub(super) async fn prepare(
         ));
     }
     let target = match call.name.as_str() {
-        "create_automation" => format!(
-            "automation:create:{}",
-            call.arguments
-                .get("id")
-                .and_then(Value::as_str)
-                .filter(|value| !value.trim().is_empty())
-                .unwrap_or(occurrence)
-        ),
+        // Without an id the target names no single call, so a conversation
+        // permission also covers the next identical request.
+        "create_automation" => call
+            .arguments
+            .get("id")
+            .and_then(Value::as_str)
+            .filter(|value| !value.trim().is_empty())
+            .map_or_else(
+                || "automation:create".to_owned(),
+                |id| format!("automation:create:{id}"),
+            ),
         "update_automation" | "delete_automation" => format!(
             "automation:{}:{}",
             call.name,

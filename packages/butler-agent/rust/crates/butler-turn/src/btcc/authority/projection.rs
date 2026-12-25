@@ -145,7 +145,7 @@ pub(in crate::btcc::authority) fn exact_approval(
 }
 
 /// The record's host-derived folder offer, never the input's.
-/// A command card that offers its folder saves only the folder, not command prefixes.
+/// A command card with a folder offer, even an empty one, saves no command prefix.
 fn apply_offer(record: &AuthorityRecord, operation: &mut approval::ApprovalOperation) {
     let Some(offer) = &record.folder_offer else {
         return;

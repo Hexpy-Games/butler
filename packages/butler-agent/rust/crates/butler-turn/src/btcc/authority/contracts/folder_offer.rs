@@ -10,3 +10,11 @@ pub struct FolderOffer {
     #[serde(default)]
     pub read_folders: Vec<String>,
 }
+
+impl FolderOffer {
+    /// The card asks for these folders. Only their own grants open them, so an
+    /// exact-command permission does not answer it.
+    pub(in crate::btcc) fn opens_command_folders(&self) -> bool {
+        self.kind == "command_folder" && !(self.folders.is_empty() && self.read_folders.is_empty())
+    }
+}

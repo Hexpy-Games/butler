@@ -72,8 +72,12 @@ fn command_run(
     if super::super::access::resumes(owner, occurrence) {
         roots.extend(access.offer.iter().cloned());
     }
+    // Project-only isolation cannot hold a command that reaches outside,
+    // whether this approval or a saved permission lets it run.
     let contained = butler_platform::command_sandbox::folder_write_available()
-        || butler_platform::command_sandbox::project_write_available() && roots.is_empty();
+        || butler_platform::command_sandbox::project_write_available()
+            && roots.is_empty()
+            && access.offer.is_empty();
     if !contained {
         return Contained::default();
     }

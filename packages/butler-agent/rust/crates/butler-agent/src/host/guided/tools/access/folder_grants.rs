@@ -1,8 +1,8 @@
 //! Folder grants: each kind covers only its own kind of call.
-use super::GuidedTools;
+use super::{ClassifiedAccess, GuidedTools};
 use butler_turn::btcc::{
-    AccessDecision, CapabilityKind, CommandSandbox, GrantUse, ModelRoundToolCall, PermissionRules,
-    TargetScope, ToolCallOrigin,
+    AccessDecision, CapabilityKind, CommandSandbox, FolderOffer, GrantUse, ModelRoundToolCall,
+    PermissionRules, TargetScope, ToolCallOrigin,
 };
 use butler_turn::workspace::{
     FolderRoots, ScopeRoots, change_folder, change_grant_folders, classify_targets,
@@ -61,6 +61,44 @@ impl GrantKind {
             Self::Command => std::mem::take(&mut rules.command_folders),
             Self::Read => Vec::new(),
         }
+    }
+}
+
+impl ClassifiedAccess {
+    /// What the call's card offers to save. A prefix rule never covers a command
+    /// outside the project and allowed folders, so its card offers folders only.
+    /// With no folder to grant the offer is empty, and allowing the chat saves
+    /// the exact command.
+    pub(in crate::host::guided::tools) fn folder_offer(&self) -> Option<FolderOffer> {
+        let strings = |paths: &[PathBuf]| {
+            paths
+                .iter()
+                .map(|path| path.to_string_lossy().into_owned())
+                .collect()
+        };
+        let Some(grant) = self.grant else {
+            return (matches!(self.kind, CapabilityKind::CommandMutation { .. })
+                && self.scope == TargetScope::Outside
+                && self.decision == AccessDecision::Ask(GrantUse::Honor))
+            .then(|| FolderOffer {
+                kind: GrantKind::Command.rule_kind().into(),
+                folders: Vec::new(),
+                read_folders: Vec::new(),
+            });
+        };
+        if self.offer.is_empty() && self.read_offer.is_empty() {
+            return None;
+        }
+        let kind = if self.read_offer.is_empty() {
+            grant
+        } else {
+            GrantKind::Command
+        };
+        Some(FolderOffer {
+            kind: kind.rule_kind().into(),
+            folders: strings(&self.offer),
+            read_folders: strings(&self.read_offer),
+        })
     }
 }
 

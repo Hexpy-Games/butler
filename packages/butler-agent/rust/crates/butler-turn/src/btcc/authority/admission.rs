@@ -1,3 +1,4 @@
+use super::contracts::folder_offer::FolderOffer;
 use super::contracts::{
     AuthorityAdmissionInput, AuthorityAdmissionResult, AuthorityError, AuthorityRecord,
     AuthorityRepository, AuthorityResult, RequestDecision, RequestOutcome,
@@ -96,6 +97,10 @@ fn free_slot(
         if input.honor_standing_permission
             && input.normalized_input.get("always_confirm") != Some(&serde_json::Value::Bool(true))
             && input.capability != "browser_wait_for_user"
+            && !input
+                .folder_offer
+                .as_ref()
+                .is_some_and(FolderOffer::opens_command_folders)
             && repository.has_permission(&permission::for_admission(input, collation)?.grant_ref)?
         {
             return Ok(Slot::Settled(Box::new(AuthorityAdmissionResult::Granted)));

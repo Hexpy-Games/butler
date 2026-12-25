@@ -122,7 +122,7 @@ async fn build_input(
                 capability: facts.capability,
                 target: facts.target,
                 normalized_input: facts.input,
-                folder_offer: None,
+                folder_offer: classified.folder_offer(),
                 honor_standing_permission: honor_standing,
                 fresh: classified.fresh_reason(),
             },

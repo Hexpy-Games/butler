@@ -5,9 +5,9 @@ mod folder_grants;
 use super::GuidedTools;
 use butler_core::tool_protocol::ToolName;
 use butler_turn::btcc::{
-    AccessDecision, AccessMode, AccessRequest, BtccError, CapabilityKind, CommandSandbox,
-    FolderOffer, GrantUse, ModelRoundToolCall, RuleVerdict, TargetScope, ToolCallOrigin,
-    ToolExecutionError, TurnTaint, apply_allow, decide, needs_scope, rule_verdict,
+    AccessDecision, AccessMode, AccessRequest, BtccError, CapabilityKind, CommandSandbox, GrantUse,
+    ModelRoundToolCall, RuleVerdict, TargetScope, ToolCallOrigin, ToolExecutionError, TurnTaint,
+    apply_allow, decide, needs_scope, rule_verdict,
 };
 use butler_turn::workspace::{
     FolderRelation, FolderRoots, ScopeRoots, allowed_folder, classify_targets,
@@ -87,31 +87,6 @@ pub(super) struct ClassifiedAccess {
     pub read_offer: Vec<PathBuf>,
     /// The call's own-kind grants that cover it; a command may write in them.
     pub granted_roots: Vec<PathBuf>,
-}
-
-impl ClassifiedAccess {
-    pub(super) fn folder_offer(&self) -> Option<FolderOffer> {
-        let grant = self.grant?;
-        if self.offer.is_empty() && self.read_offer.is_empty() {
-            return None;
-        }
-        let strings = |paths: &[PathBuf]| {
-            paths
-                .iter()
-                .map(|path| path.to_string_lossy().into_owned())
-                .collect()
-        };
-        Some(FolderOffer {
-            kind: if self.read_offer.is_empty() {
-                grant.rule_kind()
-            } else {
-                "command_folder"
-            }
-            .into(),
-            folders: strings(&self.offer),
-            read_folders: strings(&self.read_offer),
-        })
-    }
 }
 
 /// One call's classification before the mode decides.
