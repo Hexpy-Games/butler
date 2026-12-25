@@ -126,6 +126,12 @@
   margin-top: var(--space-4);
 }
 
+/* A code block's text sits in the `pre` itself, without the `code` element
+   that carries MarkdownContent's code font. */
+.page .root > pre {
+  font: var(--font-code);
+}
+
 .bold {
   font-weight: var(--font-weight-semibold);
 }
