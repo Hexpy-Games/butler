@@ -1,5 +1,6 @@
 //! How a proposal is stored, sent to the model and accepted.
 use super::*;
+use crate::manage_chats::stub::result;
 use butler_e2e::e2e::chatgpt_wire;
 use std::{collections::BTreeMap, path::Path};
 
@@ -68,12 +69,11 @@ async fn plm_07_proposal_is_stored_whole_and_accepted_once() -> Result<(), Harne
     assert_eq!(turn["execution_controls"]["plan_mode"], false, "{turn}");
     let requests = requests_since(&s, start)?;
     assert_eq!(requests.len(), 1, "{requests:?}");
-    let section = format!("{ACCEPTED_HEADING}\n");
     let input = input_text(&requests[0]);
-    let section = &input[input.find(&section).expect("accepted section")..];
-    assert!(
-        section.contains(&format!("Title: Tidy the notes\n\n{PLAN_TEXT}")),
-        "{section}"
+    assert_eq!(
+        stub::accepted_in(&input),
+        Some(json!({"title":"Tidy the notes","text":PLAN_TEXT})),
+        "{input}"
     );
 
     let counts = (turn_ids(&s, "general").await?, queue_rows(&s, "general")?);
@@ -93,6 +93,54 @@ async fn plm_07_proposal_is_stored_whole_and_accepted_once() -> Result<(), Harne
     for body in &requests {
         assert!(!input_text(body).contains(ACCEPTED_HEADING), "{body}");
     }
+    s.finish().await
+}
+
+/// PLM-07: the proposal survives a tool call beside it or after it.
+#[tokio::test]
+async fn plm_07_proposal_text_survives_other_tool_calls() -> Result<(), HarnessError> {
+    butler_e2e::gate!();
+    let s = setup("PLM-07-TOOLS", Access::FullAccess).await?;
+    plan_mode(&s, "general", true).await?;
+    let mark = |id: &str| json!({"id":id,"name":"propose_plan","arguments":{"title":"Tidy"}});
+    let read = |id: &str| json!({"id":id,"name":"read_file","arguments":{"requests":[{"path":"notes.md"}]}});
+    let remark = "Let me check one more file.";
+    let beside = json!([
+        {"say":PLAN_TEXT,"calls":[mark("mark-beside"),read("read-beside")]},
+        {"say":"That is the plan."},
+    ]);
+    let after = json!([
+        {"say":PLAN_TEXT,"calls":[mark("mark-after")]},
+        {"say":remark,"calls":[read("read-after")]},
+        {"say":"That is all."},
+    ]);
+    for rounds in [beside, after] {
+        let reply = planned(&s, "general", json!({"rounds":rounds})).await?;
+        let text = reply["text"].as_str().unwrap_or_default();
+        assert!(text.contains(PLAN_TEXT), "{reply}");
+        assert!(!text.contains(remark), "{reply}");
+        assert_eq!(reply["plan_proposal"]["status"], "pending", "{reply}");
+    }
+    s.finish().await
+}
+
+/// PLM-07: a plan-mode reply shows no answer cards.
+#[tokio::test]
+async fn plm_07_answer_blocks_are_refused_in_plan_mode() -> Result<(), HarnessError> {
+    butler_e2e::gate!();
+    let s = setup("PLM-07-BLOCKS", Access::FullAccess).await?;
+    plan_mode(&s, "general", true).await?;
+    let blocks = json!({"id":"blocks","name":"answer_blocks","arguments":{"blocks":[
+        {"type":"table","columns":["Note"],"rows":[["One"]]}]}});
+    let rounds = json!([{"calls":[blocks]},{"say":PLAN_TEXT}]);
+    let reply = planned(&s, "general", json!({"rounds":rounds})).await?;
+    assert!(reply["answer_blocks"].is_null(), "{reply}");
+    let output = result(&s, "blocks");
+    assert_eq!(output["ok"], false, "{output}");
+    assert!(
+        output.to_string().contains("plan_mode_text_only"),
+        "{output}"
+    );
     s.finish().await
 }
 

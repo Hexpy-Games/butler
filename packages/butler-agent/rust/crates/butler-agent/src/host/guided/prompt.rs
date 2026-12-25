@@ -117,7 +117,7 @@ fn source_prompt(
     if !effect_summary.is_empty() {
         entries.push("effects", format!("## Persistent effect facts for current Work\n\nApplied receipts are completed facts. Uncertain effects must be reconciled before another attempt.\n\n{}", butler_core::json::Utf16Prefix::new(effect_summary, 6_000).utf8_for_hash()));
     }
-    plan_mode::push(&mut entries, turn, planning);
+    plan_mode::push(&mut entries, turn, planning)?;
     if !material.attachments.is_empty() {
         entries.push("attachments", material.attachments.clone());
     }

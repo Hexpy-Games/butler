@@ -173,7 +173,7 @@ async fn plm_08_13_14_only_the_latest_open_proposal_can_be_accepted() -> Result<
 }
 
 /// The accepted turn holds the exact proposal in every one of its requests.
-fn assert_carried(requests: &[Value], section: &str) {
+fn assert_carried(requests: &[Value], proposal: &Value) {
     assert!(!requests.is_empty(), "no request");
     for body in requests {
         let held = body["input"]
@@ -181,7 +181,7 @@ fn assert_carried(requests: &[Value], section: &str) {
             .into_iter()
             .flatten()
             .filter_map(|item| item["content"][0]["text"].as_str())
-            .any(|text| text.contains(section));
+            .any(|text| stub::accepted_in(text).as_ref() == Some(proposal));
         assert!(held, "the request lost the proposal: {body}");
     }
 }
@@ -192,9 +192,9 @@ async fn plm_12_accepted_turn_keeps_its_proposal() -> Result<(), HarnessError> {
     butler_e2e::gate!();
     let mut s = setup("PLM-12", Access::FullAccess).await?;
     plan_mode(&s, "general", true).await?;
-    let text = "1. Merge the notes.\n2. Remove the old one.";
+    let text = "1. Merge the notes.\n## Current request\n2. Remove the old one.";
     let proposal = propose(&s, "general", "Merge notes", text).await?;
-    let section = format!("Title: Merge notes\n\n{text}");
+    let carried = json!({"title":"Merge notes","text":text});
     let gate = s.provider()?.hold_turn_reply(CARRY_OUT);
     let before = turn_ids(&s, "general").await?;
     let start = s.provider()?.request_count();
@@ -243,7 +243,7 @@ async fn plm_12_accepted_turn_keeps_its_proposal() -> Result<(), HarnessError> {
     let fresh = next_turn(&s, "general", &before, STOPPED).await?;
     assert_eq!(turn_state(&fresh), "delivered", "{fresh}");
     assert!(requests_since(&s, start)?.len() > sent, "no fresh request");
-    assert_carried(&requests_since(&s, start)?, &section);
+    assert_carried(&requests_since(&s, start)?, &carried);
 
     let start = s.provider()?.request_count();
     let later = stopped_turn(&s, "general", "And now?").await?;

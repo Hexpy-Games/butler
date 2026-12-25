@@ -10,7 +10,8 @@ use super::ACCEPTED_HEADING;
 use crate::{access_tiers::stub::call, manage_chats::stub as tools};
 
 /// `fixture-plan:{"title","text","one_round"}` in the request: mark the reply
-/// (when there is a title) and write `text`, in one round or two. A turn that
+/// (when there is a title) and write `text`, in one round or two; with `rounds`,
+/// each `{"say","calls"}` is one round. A turn that
 /// carries an accepted proposal makes the `fixture-call:` the proposal names.
 /// A Steward closes its own Work; anything else is the one-call model of
 /// `manage_chats`.
@@ -74,9 +75,10 @@ fn spec_after(body: &Value, marker: &str, accepted: bool) -> Option<Value> {
         .filter(|item| item["role"] == "user")
         .filter_map(|item| item["content"][0]["text"].as_str())
         .find(|text| request_start(text).is_some())?;
+    let carried;
     let part = if accepted {
-        let section = &text[text.find(ACCEPTED_HEADING)?..];
-        &section[..section.find("## Current request")?]
+        carried = accepted_in(text)?;
+        carried["text"].as_str()?
     } else {
         &text[request_start(text)?..]
     };
@@ -87,8 +89,35 @@ fn spec_after(body: &Value, marker: &str, accepted: bool) -> Option<Value> {
         .ok()
 }
 
+/// The accepted proposal quoted as JSON in its prompt section.
+pub(super) fn accepted_in(text: &str) -> Option<Value> {
+    let section = &text[text.find(ACCEPTED_HEADING)?..];
+    let quoted = section.lines().find(|line| line.starts_with('{'))?;
+    serde_json::from_str(quoted).ok()
+}
+
+/// The first round with a call still unanswered, else the last one.
+fn scripted(body: &Value, rounds: &[Value]) -> Vec<Value> {
+    let calls = |round: &Value| round["calls"].as_array().cloned().unwrap_or_default();
+    let open = |round: &&Value| {
+        calls(round)
+            .iter()
+            .any(|c| tools::output(body, c["id"].as_str().unwrap()).is_none())
+    };
+    let round = rounds.iter().find(open).or(rounds.last()).unwrap();
+    let said = round["say"].as_str().map(message);
+    let made = calls(round).into_iter().map(|c| {
+        let (id, name) = (c["id"].as_str().unwrap(), c["name"].as_str().unwrap());
+        call(id, name, &c["arguments"])
+    });
+    said.into_iter().chain(made).collect()
+}
+
 /// The items of the next round of a planned reply.
 fn proposal(body: &Value, spec: &Value) -> Vec<Value> {
+    if let Some(rounds) = spec["rounds"].as_array() {
+        return scripted(body, rounds);
+    }
     let text = spec["text"].as_str().unwrap_or("Here is the answer.");
     let Some(title) = spec["title"].as_str() else {
         return vec![message(text)];
