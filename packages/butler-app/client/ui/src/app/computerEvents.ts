@@ -14,10 +14,11 @@ export function setComputerConnection(id: string, state: ComputerConnection) {
   useComputerConnections.setState(({ states }) => ({ states: { ...states, [id]: state } }));
 }
 
-/** Connection failures only the user can fix; the gateway's live relay (`live_pump.rs`) does not retry them either. */
+/** Connection failures only the user can fix. The gateway's live relay (`live_pump.rs`) stops at them too, except `project_folder_unsafe`: a corrected folder does not wake it. */
 const COMPUTER_NEEDS_USER = new Set([
   "host_key_changed", "ssh_auth_failed", "ssh_client_missing",
   "remote_key_mismatch", "computer_not_found", "unsupported_computer",
+  "checksum_mismatch", "project_folder_unsafe",
 ]);
 
 export function computerNeedsUser(error: unknown): boolean {

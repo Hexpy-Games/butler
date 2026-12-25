@@ -3,6 +3,7 @@ import { startupResourceReady } from "@/app/startupReady";
 import { useEffect, useRef } from "react";
 import { connectBrowser } from "@/components/browser/browserBridge";
 import { api, apiErrorCode } from "@/app/api.ts";
+import { appCopy } from "@/app/copy.ts";
 import { useOrganization } from "@/app/space/organization";
 import { EMPTY_NAVIGATION } from "@/app/constants.ts";
 import {
@@ -64,6 +65,7 @@ export function useAppBootstrap() {
   >(undefined);
   const uiStateHydratedRef = useRef(false);
   const restoredChatRef = useRef<string | null>(null);
+  const outageNotifiedRef = useRef(false);
   const uiStateTimerRef = useRef<ReturnType<typeof setTimeout> | undefined>(
     undefined,
   );
@@ -217,10 +219,12 @@ export function useAppBootstrap() {
     let cancelled = false;
     let retryTimer: ReturnType<typeof setTimeout> | undefined;
     let failures = 0;
-    const abandonRestoredChat = () => {
-      if (cancelled || restoredChatRef.current !== activeChatId) return;
+    /** Also a chat the user opened, when it has nothing to show. */
+    const leaveGoneChat = () => {
+      const { messageLoadPending, openNewChat } = useButlerStore.getState();
+      if (cancelled || (restoredChatRef.current !== activeChatId && !messageLoadPending)) return;
       restoredChatRef.current = null;
-      void useButlerStore.getState().openNewChat();
+      void openNewChat();
     };
     async function loadMessages() {
       if (!activeSessionView) return;
@@ -233,7 +237,7 @@ export function useAppBootstrap() {
         return;
       }
       if (!isServerBackedSessionId(activeChatId)) {
-        abandonRestoredChat();
+        leaveGoneChat();
         return;
       }
       startSessionViewLoad();
@@ -260,6 +264,7 @@ export function useAppBootstrap() {
         );
         if (cancelled) return;
         setSessionView(data);
+        outageNotifiedRef.current = false;
         settleSessionViewLoad(activeChatId);
         markComputerReached(sessionFromNavigation(useButlerStore.getState().navigation, activeChatId)?.computer_id);
         if (restoredChatRef.current === activeChatId) restoredChatRef.current = null;
@@ -267,17 +272,22 @@ export function useAppBootstrap() {
         void writeCachedMessageList(activeChatId, messageListViewFromSessionView(data));
       } catch (error) {
         if (cancelled) return;
-        markComputerUnreachable(sessionFromNavigation(useButlerStore.getState().navigation, activeChatId)?.computer_id, error);
+        const computerId = sessionFromNavigation(useButlerStore.getState().navigation, activeChatId)?.computer_id;
+        markComputerUnreachable(computerId, error);
         settleSessionViewLoad(activeChatId);
-        if (notify) {
-          notifyError(error, "Message load failed", {
+        // Only the server's answer says the chat is gone; anything else may pass, unless its computer's notice asks the user to act.
+        const gone = apiErrorCode(error) === "session_not_found";
+        const retrying = !gone && !(computerId && computerNeedsUser(error));
+        // One toast per outage, also when the user opens chats meanwhile.
+        if (notify && !(retrying && outageNotifiedRef.current)) {
+          notifyError(error, appCopy.interfaceFeedback.chatLoadFailed, {
             id: `message-load-${activeChatId}`,
           });
         }
+        if (notify && retrying) outageNotifiedRef.current = true;
         setStatus({ label: "ready", tone: "ok" });
-        // Only the server's answer says the chat is gone; anything else may pass, so keep trying.
-        if (apiErrorCode(error) === "session_not_found") abandonRestoredChat();
-        else if (!computerNeedsUser(error)) retryTimer = setTimeout(() => void loadSessionView(false), liveEventReconnectDelayMs(failures++));
+        if (gone) leaveGoneChat();
+        else if (retrying) retryTimer = setTimeout(() => void loadSessionView(false), liveEventReconnectDelayMs(failures++));
       }
     }
     const unsubscribe = useButlerStore.subscribe((state, previous) => {

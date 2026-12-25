@@ -186,6 +186,22 @@ async function verify(page: Page, [language, theme, width]: typeof variants[numb
     apply.dispatchEvent("click"),
   ]);
 
+  let fill!: () => void;
+  const held = new Promise<void>((resolve) => { fill = resolve; });
+  await page.route("**/session-view*", async (route) => { await held; await route.fallback(); });
+  // Without the saved copy the chat has nothing to show until it loads.
+  await page.addInitScript((key) => {
+    if (sessionStorage.getItem(key)) return;
+    sessionStorage.setItem(key, "removed");
+    localStorage.removeItem(key);
+  }, "butler:message-cache:v1:chat-remote");
+  await page.reload();
+  const waiting = page.locator('[data-test-class~="conversation-scroll"] [data-slot="spinner"]');
+  await waiting.waitFor();
+  fill();
+  await page.locator('[data-test-class~="message"][data-test-class~="assistant"]').first().waitFor();
+  assert.equal(await waiting.count(), 0, "the loading mark goes when the chat fills");
+
   fake.unreachable = true;
   await page.reload();
   await notice.waitFor();

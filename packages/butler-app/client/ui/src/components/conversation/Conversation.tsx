@@ -13,6 +13,7 @@ import { isServerBackedSessionId } from "@/app/sessionIds.ts";
 import { useAppearanceTheme } from "@/stores/appearanceStore.ts";
 import { useConversationWallpaper } from "./hooks/useConversationWallpaper";
 import { EmptyState } from "./EmptyState";
+import { ConversationWaiting } from "./ConversationWaiting";
 import { BranchProjectContext } from "./AssistantBranchActions";
 import { useConversationMessages } from "./useConversationMessages.ts";
 import { MessageList } from "./MessageList";
@@ -144,7 +145,7 @@ export function Conversation() {
           />
         </ConversationScroll>
       ) : (
-        <ConversationScroll>{null}</ConversationScroll>
+        <ConversationScroll><ConversationWaiting /></ConversationScroll>
       )}
       <ErrorBoundary key={activeChatId} scope="composer"
         fallback={(retry) => <ComposerCrashFallback retry={retry} onReserveChange={updateComposerReserve} />}>
