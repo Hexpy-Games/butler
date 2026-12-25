@@ -37,7 +37,7 @@ export function CanonPrioritySelect({ projectId, value, disabled, onChange }: {
         }}
         onCloseAutoFocus={event => {
           event.preventDefault();
-          if (!settings) trigger.current?.focus();
+          if (!settings && document.activeElement === document.body) trigger.current?.focus();
         }}>
         <OptionMenu title={copy.label} size="fit">
           {priorities?.levels.map(item => <OptionMenuItem key={item.level} selected={item.level === value}
