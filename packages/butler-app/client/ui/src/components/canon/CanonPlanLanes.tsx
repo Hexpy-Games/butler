@@ -4,9 +4,10 @@ import type { EpicCard as CardData } from "@/app/canonApi.ts";
 import { Box, Button, ButtonContainer, ArrowLeft, ArrowRight, Grid, IconButton, KanbanBoard, KanbanLane, Pencil, Plus, Section, Stack, Tooltip, Typo } from "@/butler-ds";
 import { EpicCard } from "./EpicCard.tsx";
 import { CANON_LANES, canonLaneId } from "./canonLanes.ts";
-export function CanonPlanLanes({ plan, caption, selected, onSelect, onCreate, onEdit, matches, locked }: {
+export function CanonPlanLanes({ plan, caption, selected, onSelect, onCreate, onEdit, matches, locked, bottomInset = 0 }: {
   matches: (epic: CardData) => boolean;
   locked?: string;
+  bottomInset?: number;
   /** `id` is null for the backlog, which has no plan to edit. */
   plan: { id: string | null; title: string; works: CardData[] };
   caption: string; onEdit?: () => void; selected: string | null; onSelect: (id: string) => void; onCreate: (planId: string | null) => void;
@@ -29,6 +30,19 @@ export function CanonPlanLanes({ plan, caption, selected, onSelect, onCreate, on
     update();
     return () => { observer.disconnect(); board.removeEventListener("scroll", update); };
   }, []);
+  // A selected card outside the visible lanes scrolls into view; a visible one stays put.
+  // The next frame has the board's final width, after the detail panel docks. The composer covers the page's bottom inset.
+  const shown = plan.works.some(epic => epic.id === selected && matches(epic));
+  useEffect(() => {
+    if (!selected || !shown) return;
+    const frame = requestAnimationFrame(() => {
+      const card = boardRef.current?.querySelector(`[data-kanban-item="${CSS.escape(selected)}"]`);
+      if (!card) return;
+      const { top, bottom } = card.getBoundingClientRect();
+      card.scrollIntoView({ block: top < 0 || bottom > innerHeight - bottomInset ? "center" : "nearest", inline: "nearest" });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [selected, shown]);
   const scroll = (direction: number) => {
     const board = boardRef.current;
     if (board) board.scrollBy({ left: direction * board.clientWidth * 0.8 });
