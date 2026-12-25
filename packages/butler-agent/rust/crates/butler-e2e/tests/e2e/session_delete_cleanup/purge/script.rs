@@ -55,7 +55,7 @@ fn bind(input: &Value) -> Option<ResponseRecord> {
     message(&json!({"decisions":decisions}).to_string())
 }
 
-fn chat(request: &Value) -> Option<ResponseRecord> {
+pub(super) fn chat(request: &Value) -> Option<ResponseRecord> {
     if is_title_request(request) {
         return Some(title_response("A Concise Chat Title"));
     }
