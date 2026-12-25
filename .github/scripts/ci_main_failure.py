@@ -1,4 +1,5 @@
 """Main-only failure ranges, issue dedupe, recovery closing and revert commands."""
+from datetime import datetime, timedelta, timezone
 import json
 import os
 from pathlib import Path
@@ -10,6 +11,7 @@ BOT = 'github-actions[bot]'
 PASSED = '<!-- passed -->'
 SECTION = r'(<!-- workflow:(\d+) -->)(.*?)(<!-- /workflow:\2 -->)'
 EVENTS = ('push', 'schedule')
+ISSUE_BODY_LIMIT = 65536  # GitHub's issue body limit, in characters
 
 
 def git(*args):
@@ -115,10 +117,12 @@ def only_missing_runners(run, jobs):
     return all(consequence(job) for job in failed)
 
 
-def issue_body(run, base, commits, merges, jobs, marker):
+def issue_body(repository, run, base, commits, merges, jobs, marker, reverts=True):
     lines = [marker, f'[{run["name"]} failed]({run["html_url"]})']
-    lines += [f'Workflow green baseline: `{base}` → `{run["head_sha"]}`', '', 'First-parent commits:']
-    lines += [f'- `{sha}`' for sha in commits]
+    lines += [f'Workflow green baseline: `{base}` → `{run["head_sha"]}`']
+    if base != 'unavailable':
+        compare = f'https://github.com/{repository}/compare/{base}...{run["head_sha"]}'
+        lines += ['', f'Range: [{len(commits)} first-parent commits, {len(merges)} merges]({compare})']
     lines += ['', 'Failing jobs:'] + [f'- [{j["name"]}]({j["html_url"]})' for j in jobs if j['conclusion'] == 'failure']
     missing = [job for job in jobs if unacquired(job)]
     if missing:
@@ -126,7 +130,10 @@ def issue_body(run, base, commits, merges, jobs, marker):
     if only_missing_runners(run, jobs):
         return '\n'.join(lines + ['', 'No runner was assigned, and every failed job depends on those jobs; no revert is proposed.'])
     if base == 'unavailable':
-        lines += ['', 'No proven green baseline is available; no revert is proposed.']
+        reason = ('Scheduled run' if run['event'] == 'schedule' else 'No proven green baseline is available')
+        return '\n'.join(lines + ['', f'{reason}; no revert is proposed.'])
+    if not reverts:
+        return '\n'.join(lines + ['', 'Too many merges to list revert commands in one issue; use the compare range.'])
     lines += ['', 'Confirm the cause before reverting; no automatic merge.', '```sh']
     lines += [f'git revert -m 1 {sha}' for sha in reversed(merges)]
     return '\n'.join(lines + ['```'])
@@ -157,10 +164,12 @@ def report(repository, run):
         retried = rerun_unacquired(repository, run, jobs)
         if retried:
             return report(repository, retried)
-    try:
-        base, commits = failure_range(repository, run, run['event'])
-    except ValueError:
-        base, commits = 'unavailable', []
+    base, commits = 'unavailable', []
+    if run['event'] != 'schedule':
+        try:
+            base, commits = failure_range(repository, run, run['event'])
+        except ValueError:
+            pass
     merges = range_merges(commits)
     # One issue per green baseline (per workflow when there is none): later
     # failing pushes and other workflows failing since that baseline update
@@ -168,14 +177,20 @@ def report(repository, run):
     marker = f'<!-- main-ci-range:{base}:{run["head_sha"]} -->'
     family = f'<!-- main-ci-range:{base}:'
     start, end = f'<!-- workflow:{run["workflow_id"]} -->', f'<!-- /workflow:{run["workflow_id"]} -->'
-    section = issue_body(run, base, commits, merges, jobs, start) + '\n' + end
+    section = issue_body(repository, run, base, commits, merges, jobs, start) + '\n' + end
+    short = issue_body(repository, run, base, commits, merges, jobs, start, reverts=False) + '\n' + end
     pattern = re.escape(start) + '.*?' + re.escape(end)
 
     def put_section(body):
         body = body or marker
-        if start in body:
-            return re.sub(pattern, lambda match: section, body, flags=re.S)
-        return body + '\n\n' + section
+
+        def place(text):
+            if start in body:
+                return re.sub(pattern, lambda match: text, body, flags=re.S)
+            return body + '\n\n' + text
+
+        placed = place(section)
+        return placed if len(placed) <= ISSUE_BODY_LIMIT else place(short)
 
     def same_failure(issue):
         body = issue.get('body') or ''
@@ -185,7 +200,8 @@ def report(repository, run):
         # Without a green baseline there is no shared range: one issue per workflow.
         return base != 'unavailable' or start in body
 
-    title = f'Main CI failure: {base[:8]}..{run["head_sha"][:8]}'
+    subject = f'{run["name"]} ' if base == 'unavailable' else f'{base[:8]}..'
+    title = f'Main CI failure: {subject}{run["head_sha"][:8]}'
     # Query the baseline at the mutation boundary, after range discovery.
     existing = next((i for i in bot_issues(repository, 'all') if same_failure(i)), None)
     if existing is None:
@@ -268,8 +284,105 @@ def resolve(repository, run):
             api(f'{path}/comments', 'POST', dict(body=f'CI passed again: [{run["name"]}]({run["html_url"]}).'))
 
 
+def cron_matches(expr, minute_dt):
+    """Whether a five-field UTC cron expression fires in this minute."""
+    names = {name: str(n) for n, name in enumerate('JAN FEB MAR APR MAY JUN JUL AUG SEP OCT NOV DEC'.split(), 1)}
+    names |= {name: str(n) for n, name in enumerate('SUN MON TUE WED THU FRI SAT'.split())}
+    expr = re.sub('[A-Za-z]{3}', lambda match: names[match[0].upper()], expr)
+
+    def matches(field, value, low, high):
+        for part in field.split(','):
+            span, _, step = part.partition('/')
+            first, _, last = span.partition('-')
+            if span == '*':
+                start, end = low, high
+            else:
+                start = int(first)
+                end = int(last) if last else (high if step else start)
+            if start <= value <= end and (value - start) % int(step or 1) == 0:
+                return True
+        return False
+
+    minute, hour, day, month, weekday = expr.split()
+    day_of_week = minute_dt.isoweekday() % 7
+    days = [matches(day, minute_dt.day, 1, 31),
+            matches(weekday, day_of_week, 0, 7) or (day_of_week == 0 and matches(weekday, 7, 0, 7))]
+    return (matches(minute, minute_dt.minute, 0, 59) and matches(hour, minute_dt.hour, 0, 23)
+            and matches(month, minute_dt.month, 1, 12)
+            and (any(days) if '*' not in (day, weekday) else all(days)))
+
+
+def close_issue(repository, issue, comment):
+    path = f'repos/{repository}/issues/{issue["number"]}'
+    api(path, 'PATCH', dict(state='closed', state_reason='completed'))
+    api(f'{path}/comments', 'POST', dict(body=comment))
+
+
+def schedule_state(repository, workflow, path, cron, fired):
+    """Open or update the issue for a workflow with no finished run since it fired, else close it."""
+    runs = f'repos/{repository}/actions/workflows/{workflow["id"]}/runs?branch=main&event=schedule'
+    since = fired.strftime('%Y-%m-%dT%H:%M:%SZ')
+    done = next((r for r in pages(f'{runs}&created=%3E%3D{since}') if r['status'] == 'completed'), None)
+    marker = f'<!-- main-ci-schedule:{workflow["id"]} -->'
+    found = [i for i in bot_issues(repository, 'all') if marker in (i.get('body') or '')]
+    if done:
+        for issue in found:
+            if issue['state'] == 'open':
+                close_issue(repository, issue, f'Scheduled run finished again: [{done["name"]}]({done["html_url"]}).')
+        return
+    newest = next(iter(api(f'{runs}&per_page=1')['workflow_runs']), None)
+    latest = f'[{newest["status"]}]({newest["html_url"]})' if newest else 'none'
+    body = '\n'.join([marker, f'Workflow file: `{path}`', f'Cron: `{cron}`',
+                      f'No finished scheduled run since: {since}', f'Newest scheduled run on main: {latest}'])
+    title = f'Main CI schedule missing: {workflow["name"]}'
+    existing = next((i for i in found if i.get('state_reason') != 'not_planned'), None)
+    if existing:
+        apply(f'repos/{repository}/issues/{existing["number"]}', lambda _: body,
+              lambda _: dict(title=title, state='open'))
+    else:
+        api(f'repos/{repository}/issues', 'POST', dict(title=title, body=body))
+
+
+def schedules(repository):
+    """Report every scheduled workflow with no finished run within 24 hours of its cron time."""
+    listed = {}
+    for page in range(1, 10001):
+        value = api(f'repos/{repository}/actions/workflows?per_page=100&page={page}')['workflows']
+        listed.update({w['path']: w for w in value})
+        if len(value) < 100:
+            break
+    due = datetime.now(timezone.utc).replace(second=0, microsecond=0) - timedelta(hours=24)
+    active = set()
+    for file in sorted(Path('.github/workflows').glob('*.yml')):
+        block = re.search(r'^  schedule:\n((?:(?:    .*|\s*#.*)?\n)+)', file.read_text(), re.M)
+        crons = re.findall(r'''cron:\s*['"]([^'"]+)['"]''', block[1] if block else '')
+        path = file.as_posix()
+        workflow = listed.get(path)
+        if not crons or not workflow or workflow['state'] != 'active':
+            continue
+        active.add(workflow['id'])
+        times = []
+        for cron in crons:
+            minutes = (due - timedelta(minutes=n) for n in range(8 * 24 * 60 + 1))
+            times += [next((minute for minute in minutes if cron_matches(cron, minute)), None)]
+        fired = max(filter(None, times), default=None)
+        if not fired:
+            continue
+        # GitHub reschedules when a cron change reaches main: earlier fire times do not count.
+        changed = git('log', '-1', '--first-parent', '--diff-merges=first-parent', '--no-patch', '-G', 'cron:',
+                      '--format=%cI', 'HEAD', '--', path)
+        if not changed or fired >= datetime.fromisoformat(changed.replace('Z', '+00:00')):
+            schedule_state(repository, workflow, path, ', '.join(crons), fired)
+    for issue in list(bot_issues(repository, 'open')):
+        marked = re.search(r'<!-- main-ci-schedule:(\d+) -->', issue.get('body') or '')
+        if marked and int(marked[1]) not in active:
+            close_issue(repository, issue, 'Schedule removed or workflow disabled.')
+
+
 if __name__ == '__main__':
     event = json.loads(Path(os.environ['GITHUB_EVENT_PATH']).read_text())
     if os.environ['GITHUB_EVENT_NAME'] == 'workflow_run':
         run = event['workflow_run']
         (resolve if run.get('conclusion') == 'success' else report)(os.environ['GITHUB_REPOSITORY'], run)
+    elif os.environ['GITHUB_EVENT_NAME'] == 'schedule':
+        schedules(os.environ['GITHUB_REPOSITORY'])
