@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { appCopy, useAppLocale } from "@/app/copy.ts";
 import { useButlerStore } from "@/app/store.ts";
 import { appShellTheme } from "@/app/utils.ts";
@@ -15,6 +15,7 @@ export function CanonPrioritySelect({ projectId, value, disabled, onChange }: {
   const { priorities, refresh } = useCanonPriorities(projectId);
   const [settings, setSettings] = useState(false);
   const [open, setOpen] = useState(false);
+  const trigger = useRef<HTMLButtonElement>(null);
   const appSettings = useButlerStore(store => store.settings);
   const name = priorities?.levels.find(item => item.level === value)?.name;
   const label = value === null ? appCopy.canon.none : name ? `P${value} ${name}` : `P${value}`;
@@ -24,10 +25,20 @@ export function CanonPrioritySelect({ projectId, value, disabled, onChange }: {
   };
   return <>
     <Popover open={open} onOpenChange={setOpen}>
-      <PopoverTrigger asChild><SelectButton size="sm" aria-label={`${copy.label}, ${label}`} disabled={disabled}>
+      <PopoverTrigger asChild><SelectButton ref={trigger} size="sm" aria-label={`${copy.label}, ${label}`} disabled={disabled}>
         {label}
       </SelectButton></PopoverTrigger>
-      <PopoverContent align="end" theme={appShellTheme(appSettings)} data-menu-size="compact" sideOffset={6}>
+      <PopoverContent align="end" theme={appShellTheme(appSettings)} data-menu-size="content" sideOffset={6}
+        onOpenAutoFocus={event => {
+          event.preventDefault();
+          const menu = event.currentTarget as HTMLElement;
+          (menu.querySelector<HTMLButtonElement>('[data-slot="option-menu-item"][aria-current="true"]')
+            ?? menu.querySelector<HTMLButtonElement>('[data-slot="option-menu-item"]:not(:disabled)'))?.focus();
+        }}
+        onCloseAutoFocus={event => {
+          event.preventDefault();
+          if (!settings) trigger.current?.focus();
+        }}>
         <OptionMenu title={copy.label} size="fit">
           {priorities?.levels.map(item => <OptionMenuItem key={item.level} selected={item.level === value}
             label={<Stack inline align="row" cross="center" gap="xs"><CanonPriorityTag level={item.level} />{item.name}</Stack>}
@@ -39,6 +50,7 @@ export function CanonPrioritySelect({ projectId, value, disabled, onChange }: {
         </OptionMenu>
       </PopoverContent>
     </Popover>
-    {settings && priorities && <CanonPriorityDialog priorities={priorities} onClose={() => setSettings(false)} onRefresh={refresh} />}
+    {settings && priorities && <CanonPriorityDialog priorities={priorities} onClose={() => setSettings(false)} onRefresh={refresh}
+      returnFocus={() => trigger.current?.focus()} />}
   </>;
 }

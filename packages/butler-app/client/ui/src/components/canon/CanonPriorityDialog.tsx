@@ -4,8 +4,8 @@ import { apiErrorCode } from "@/app/api.ts";
 import { appCopy, useAppLocale } from "@/app/copy.ts";
 import { Box, Button, ButtonContainer, Dialog, DialogContent, DialogForm, IconButton, Input, Plus, Stack, Trash2, Typo } from "@/butler-ds";
 import { canonWriteFailure } from "./canonFeedback.ts";
-export function CanonPriorityDialog({ priorities, onClose, onRefresh }: {
-  priorities: CanonPriorities; onClose: () => void; onRefresh: () => Promise<void>;
+export function CanonPriorityDialog({ priorities, onClose, onRefresh, returnFocus }: {
+  priorities: CanonPriorities; onClose: () => void; onRefresh: () => Promise<void>; returnFocus: () => void;
 }) {
   useAppLocale();
   const copy = appCopy.canon.priority;
@@ -41,13 +41,14 @@ export function CanonPriorityDialog({ priorities, onClose, onRefresh }: {
     } finally { setBusy(false); }
   };
   return <Dialog open onOpenChange={open => { if (!open && !busy) onClose(); }}>
-    <DialogContent size="sm" closeLabel={appCopy.canon.close} aria-describedby={undefined}>
+    <DialogContent size="sm" closeLabel={appCopy.canon.close} aria-describedby={undefined}
+      onCloseAutoFocus={event => { event.preventDefault(); returnFocus(); }}>
       <Stack onSubmit={event => event.stopPropagation()}>
       <DialogForm dialog title={copy.settings} busy={busy} onSubmit={() => void submit()} footer={<ButtonContainer size="sm" justify="end">
           <Button size="sm" type="button" variant="ghost" disabled={busy} onClick={onClose}>{appCopy.canon.cancel}</Button>
           <Button size="sm" type="submit" disabled={busy || blocked}>{appCopy.canon.save}</Button>
         </ButtonContainer>}>
-        {levels.map(item => <Stack key={item.level} align="row" cross="center" gap="xs">
+        {levels.map(item => <Stack key={item.level} align="row" cross="center" gap="sm">
           <Typo.Body numeric="tabular">P{item.level}</Typo.Body>
           <Box grow minWidth="0"><Input aria-label={copy.name(item.level)} placeholder={copy.namePlaceholder} value={item.name} maxLength={32}
             onChange={event => setLevels(levels.map(row => row.level === item.level ? { ...row, name: event.target.value } : row))} /></Box>

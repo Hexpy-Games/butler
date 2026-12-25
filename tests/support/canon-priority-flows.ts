@@ -7,7 +7,9 @@ export async function verifyCanonPriority(page: Page): Promise<void> {
   const tag = page.locator('[data-test-class="canon-board"] [data-kanban-item]').filter({ hasText: "캐논" }).locator('[data-test-class="canon-priority"]');
   const picker = detail.getByRole("button", { name: /^우선순위, / });
   const menu = page.locator('[data-slot="option-menu"]');
-  await picker.click();
+  await picker.focus();
+  await page.keyboard.press("Enter");
+  await page.locator('[data-slot="option-menu-item"]:focus').waitFor();
   await menu.getByRole("button", { name: /^P1/ }).click();
   await picker.filter({ hasText: "P1" }).waitFor();
   await tag.filter({ hasText: "P1" }).waitFor({ state: "attached" });
@@ -21,6 +23,7 @@ export async function verifyCanonPriority(page: Page): Promise<void> {
   await dialog.getByRole("button", { name: "P1 삭제", exact: true }).click();
   await dialog.getByRole("button", { name: "저장", exact: true }).click();
   await dialog.waitFor({ state: "hidden" });
+  await page.waitForFunction(() => document.activeElement?.getAttribute("aria-label")?.startsWith("우선순위, "));
   await picker.filter({ hasText: "없음" }).waitFor();
   await picker.click();
   await menu.getByRole("button", { name: /긴급/ }).waitFor();
