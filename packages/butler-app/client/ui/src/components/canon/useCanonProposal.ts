@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { getCanonProposal, observeCanonProposal, type CanonProposal } from "@/app/canonProposals.ts";
 /** Loads each anchored proposal and re-reads one when its pending ask changes. */
 export function useCanonProposals(ids: readonly string[]) {
@@ -20,5 +20,6 @@ export function useCanonProposals(ids: readonly string[]) {
     });
     return () => { controller.abort(); for (const stop of stops) stop(); };
   }, [key, refresh]);
-  return { proposals: ids.flatMap(id => loaded.get(id) ?? []), refresh };
+  const proposals = useMemo(() => key.split("\n").flatMap(id => loaded.get(id) ?? []), [key, loaded]);
+  return { proposals, refresh };
 }

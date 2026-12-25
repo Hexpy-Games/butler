@@ -45,8 +45,8 @@ let receipt: keyof typeof receipts = "added";
 let proposalState: "open" | "applied" = "applied";
 const errors: string[] = [];
 const message = (): MessageRecord => ({ id: "answer", chat_id: "butler-client", role: "assistant", status: "delivered", text: "요청한 과제를 확인했습니다.", created_at: "2026-11-02T08:00:00Z",
-  ...(fixture === "proposal" ? { canon_proposals: [{ proposal_id: "registration", turn_id: "turn", source_call_id: "create", epic_ids: [] }] } : {}),
-  ...(fixture === "receipt" ? { canon_proposals: Object.entries(receipts[receipt].proposals).map(([id, changes]) => ({ proposal_id: id, turn_id: "turn", source_call_id: id, epic_ids: changes.map(change => change.id) })) } : {}),
+  ...(fixture === "proposal" ? { canon_proposals: [{ proposal_id: "registration", turn_id: "turn", source_call_id: "create" }] } : {}),
+  ...(fixture === "receipt" ? { canon_proposals: Object.keys(receipts[receipt].proposals).map(id => ({ proposal_id: id, turn_id: "turn", source_call_id: id })) } : {}),
   ...(fixture === "answer" || (fixture === "receipt" && receipts[receipt].reply.length) ? { answer_blocks: [{ call_id: "epics", set_ids: [], spec: { v: 2, blocks: [{ type: "epics", project_id: "butler", ids: fixture === "receipt" ? receipts[receipt].reply : epicOrder }] } }] } : {}) });
 async function open(page: Page, base: string, width: number, theme: string, wall: string) {
   background = wall;

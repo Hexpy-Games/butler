@@ -22,7 +22,7 @@ use std::time::Duration;
 use butler_e2e::e2e::HarnessError;
 use butler_e2e::e2e::agent::{CliOutput, Launch};
 use butler_e2e::e2e::install_fixture::{
-    Archive, build_archive_pair, release_platform, write_update_manifest,
+    Archive, build_archive, release_platform, write_update_manifest,
 };
 use butler_e2e::e2e::sandbox::Sandbox;
 use butler_e2e::e2e::stop_intent::{StopOnDrop, instance_record, read_intent};
@@ -72,12 +72,9 @@ impl World {
 
     /// Both version archives, built from the complete binary under test.
     fn archives(&self) -> Result<[Archive; 2], HarnessError> {
-        build_archive_pair(
-            &self.fixtures,
-            ["0.0.1", "0.0.2"],
-            &self.sandbox.binary,
-            &self.sandbox.resources,
-        )
+        let (binary, resources) = (&self.sandbox.binary, &self.sandbox.resources);
+        let build = |version| build_archive(&self.fixtures, version, binary, resources);
+        Ok([build("0.0.1")?, build("0.0.2")?])
     }
 
     /// Offers `archives` to `butler update`.

@@ -20,3 +20,7 @@ export function publishCanonProposalEvent(event: TimelineEvent) {
     for (const listener of listeners.get(id) ?? []) listener();
   }
 }
+const receiptOps = new Set(["epic.create", "epic.edit", "epic.move"]);
+/** The 과제 a receipt box draws. The answer leaves out exactly these, so each 과제 has one card. */
+export const receiptEpicIds = (proposals: readonly CanonProposal[]) => [...new Set(proposals.flatMap(p =>
+  p.state === "applied" ? p.changes.flatMap(change => receiptOps.has(change.op) && change.id ? [change.id] : []) : []))];

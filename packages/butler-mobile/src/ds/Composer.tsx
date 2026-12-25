@@ -30,6 +30,7 @@ export interface ComposerProps {
   trailing?: React.ReactNode;
   attachments?: React.ReactNode;
   testID?: string;
+  inputRef?: React.Ref<ComponentRef<typeof TextInput>>;
 }
 export interface ComposerDockProps {
   children: React.ReactNode;
@@ -46,7 +47,7 @@ const MAX_LINES = 8;
 
 export function Composer({
   value, onChangeText, placeholder, canSend, onSend, mode = "send", onStop, busy, disabled, attach,
-  sendLabel, stopLabel, adjunct, leading, trailing, attachments, testID,
+  sendLabel, stopLabel, adjunct, leading, trailing, attachments, testID, inputRef,
 }: ComposerProps) {
   const t = useTokens();
   const radius = t.length(RADIUS);
@@ -61,6 +62,7 @@ export function Composer({
         <View style={{ borderColor: divider, borderBottomWidth: t.length("--border-hairline") }}>{adjunct}</View>
       ) : null}
       <TextInput
+        ref={inputRef}
         multiline lineBreakStrategyIOS="hangul-word" value={value} onChangeText={onChangeText} placeholder={placeholder}
         placeholderTextColor={t.color("--placeholder")}
         editable={!disabled} testID={testID} accessibilityLabel={placeholder}
