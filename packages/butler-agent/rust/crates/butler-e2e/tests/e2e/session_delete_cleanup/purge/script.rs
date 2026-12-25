@@ -180,10 +180,12 @@ pub(super) async fn say(s: &Scenario, chat: &str, text: &str) -> Result<(), Harn
     Ok(())
 }
 
-pub(super) fn instruction(text: &str, duration: &str, replaces: bool) -> Value {
+/// The call that saves an instruction; `replaces` names the placeholder that
+/// holds the handle of the rule it replaces.
+pub(super) fn instruction(text: &str, duration: &str, replaces: Option<&str>) -> Value {
     let mut args = json!({"kind":"instruction","text":text,"source":"user","duration":duration});
-    if replaces {
-        args["replaces"] = json!("{{TARGET}}");
+    if let Some(name) = replaces {
+        args["replaces"] = json!(format!("{{{{{name}}}}}"));
     }
     json!([["update_explicit_memory", args]])
 }
@@ -211,28 +213,11 @@ pub(super) async fn instruct(
     text: &str,
     duration: &str,
 ) -> Result<(), HarnessError> {
-    run(s, chat, text, instruction(text, duration, false), "Saved.").await?;
+    run(s, chat, text, instruction(text, duration, None), "Saved.").await?;
     let row = saved(s, text, duration).await;
     // A rule for one chat stays in the rule files and is not projected to memory.
     if duration != "this chat" {
         rules::projection(&s.sandbox.data, &row).await;
     }
     Ok(())
-}
-
-/// A turn that replaces the instruction saved in `chat` as `old_text`; returns
-/// the row of its replacement.
-pub(super) async fn correct(
-    s: &Scenario,
-    chat: &str,
-    old_text: &str,
-    old_duration: &str,
-    text: &str,
-    duration: &str,
-) -> Result<Value, HarnessError> {
-    let old = saved(s, old_text, old_duration).await;
-    let handle = old["handle"].as_str().unwrap_or_default().to_owned();
-    s.provider()?.add_placeholder("TARGET", handle);
-    run(s, chat, text, instruction(text, duration, true), "Saved.").await?;
-    Ok(saved(s, text, duration).await)
 }

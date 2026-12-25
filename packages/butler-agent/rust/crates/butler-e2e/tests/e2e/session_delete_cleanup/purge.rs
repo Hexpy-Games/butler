@@ -43,9 +43,6 @@ async fn purge_removes_text_and_keeps_a_twin_chat() -> Result<(), HarnessError> 
     butler_e2e::gate!();
     let mut s = remembering("PURGE-TWIN").await?;
     let Twins { a, b, lasting } = twins(&s).await?;
-    // A turn of B prepared while A's memory existed.
-    say(&s, &b.0, "What do you know?").await?;
-    text_complete(&s.sandbox.data, 6).await?;
     s.agent.terminate().await?;
     // A start blanks the model payloads of finished turns; compare after one.
     s.gw = s.agent.start_again().await?;

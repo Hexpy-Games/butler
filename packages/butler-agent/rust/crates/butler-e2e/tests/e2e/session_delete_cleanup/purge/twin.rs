@@ -1,6 +1,6 @@
 //! Two chats with the same kinds of history, and what one is read back through.
 use super::chat;
-use super::script::{correct, instruction, run, saved};
+use super::script::{instruction, run, saved};
 use super::support::*;
 use crate::memory_stubs::{text_complete, vectors_complete};
 use crate::rule_support as rules;
@@ -116,31 +116,57 @@ pub(super) async fn twins(s: &Scenario) -> Result<Twins, HarnessError> {
     let [always, changed] = &lasting;
     let forever = format!("Use {always} style.");
     let narrow = format!("Use {changed} style.");
-    let save = |text: &str, duration: &str| instruction(text, duration, false)[0].clone();
-    // One turn per chat does its work and gives its instructions.
-    for (chat, needle) in [(&chat_a, &a), (&chat_b, &b)] {
-        let mut steps = work_steps(needle);
-        steps.push(save(&format!("Use {needle} style."), "this chat"));
-        if chat == &chat_a {
-            steps.push(save(&forever, "always"));
-            steps.push(save(&narrow, "this chat"));
-        }
-        run(s, chat, needle, json!(steps), &format!("Reply {needle}")).await?;
-        visit(s, chat, &format!("Visit {needle}")).await?;
-    }
-    for (chat, needle) in [(&chat_a, &a), (&chat_b, &b)] {
-        let text = format!("Use {needle} style.");
-        let corrected = format!("Use {needle} style, corrected.");
-        correct(s, chat, &text, "this chat", &corrected, "this chat").await?;
-    }
     let everywhere = format!("Use {changed} style everywhere.");
-    let widened = correct(s, &chat_a, &narrow, "this chat", &everywhere, "always").await?;
-    for row in [saved(s, &forever, "always").await, widened] {
+    let [first_a, first_b] = [&a, &b].map(|needle| format!("Use {needle} style."));
+    let [fixed_a, fixed_b] = [&a, &b].map(|needle| format!("Use {needle} style, corrected."));
+    let save = |text: &str, duration: &str, replaces: Option<&str>| {
+        instruction(text, duration, replaces)[0].clone()
+    };
+    // One turn per chat does its work and gives its instructions.
+    let mut steps_a = work_steps(&a);
+    steps_a.extend([
+        save(&first_a, "this chat", None),
+        save(&forever, "always", None),
+        save(&narrow, "this chat", None),
+    ]);
+    let mut steps_b = work_steps(&b);
+    steps_b.push(save(&first_b, "this chat", None));
+    let (reply_a, reply_b) = (format!("Reply {a}"), format!("Reply {b}"));
+    tokio::try_join!(
+        run(s, &chat_a, &a, json!(steps_a), &reply_a),
+        run(s, &chat_b, &b, json!(steps_b), &reply_b),
+    )?;
+    visit(s, &chat_a, &format!("Visit {a}")).await?;
+    visit(s, &chat_b, &format!("Visit {b}")).await?;
+    text_complete(&s.sandbox.data, 2).await?;
+    for (name, text) in [
+        ("RULE_A", &first_a),
+        ("RULE_CHANGED", &narrow),
+        ("RULE_B", &first_b),
+    ] {
+        let row = saved(s, text, "this chat").await;
+        let handle = row["handle"].as_str().unwrap_or_default();
+        s.provider()?.add_placeholder(name, handle);
+    }
+    // One correction turn per chat. B's is prepared while A's memory exists.
+    let steps_a = json!([
+        save(&fixed_a, "this chat", Some("RULE_A")),
+        save(&everywhere, "always", Some("RULE_CHANGED")),
+    ]);
+    let steps_b = instruction(&fixed_b, "this chat", Some("RULE_B"));
+    tokio::try_join!(
+        run(s, &chat_a, &fixed_a, steps_a, "Saved."),
+        run(s, &chat_b, &fixed_b, steps_b, "Saved."),
+    )?;
+    saved(s, &fixed_a, "this chat").await;
+    saved(s, &fixed_b, "this chat").await;
+    for text in [&forever, &everywhere] {
+        let row = saved(s, text, "always").await;
         rules::projection(&s.sandbox.data, &row).await;
     }
     // Text projection only: embedding the tool output of both chats on the CPU
     // outlasts the helper's bound, and case 2 covers the vectors.
-    text_complete(&s.sandbox.data, 5).await?;
+    text_complete(&s.sandbox.data, 4).await?;
     Ok(Twins {
         a: (chat_a, a),
         b: (chat_b, b),
