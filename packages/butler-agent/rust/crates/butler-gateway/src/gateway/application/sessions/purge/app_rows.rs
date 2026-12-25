@@ -2,7 +2,9 @@
 //! Every transaction removes at most 256 rows.
 use std::{collections::BTreeSet, path::PathBuf};
 
-use butler_platform::sqlite::{fts_erase_step, retry_truncate_wal, secure_delete, truncate_wal};
+use butler_platform::sqlite::{
+    FtsErase, fts_erase_step, retry_truncate_wal, secure_delete, truncate_wal,
+};
 use rusqlite::{Connection, params, params_from_iter};
 use sha2::{Digest, Sha256};
 
@@ -76,7 +78,6 @@ pub(super) async fn purge(
         delete_all(app, sql, vec![chat.to_owned()]).await?;
     }
     visits(app, chat).await?;
-    erase_terms(app).await?;
     transcript_spool(app, chat, session).await?;
     composer_draft(app, chat).await?;
     empty_wal(app).await
@@ -95,26 +96,26 @@ pub(super) async fn empty_wal(app: &AppApplication) -> Result<(), GatewayApplica
     Ok(())
 }
 
-/// What the deleted rows left in the search indexes, one step at a time.
-async fn erase_terms(app: &AppApplication) -> Result<(), GatewayApplicationError> {
+/// What the deleted rows left in the search indexes, one step at a time. It
+/// rewrites whole indexes, so it runs once for many chats.
+pub(super) async fn erase_terms(app: &AppApplication) -> Result<(), GatewayApplicationError> {
     for table in [
         "messages_fts",
         "browser_history_fts",
         "browser_history_visit_fts",
     ] {
-        let mut start = true;
-        // Outside the lane's batch transaction: the step is a transaction itself.
-        while !app
-            .storage
-            .exclusive(move |db| {
-                secure_delete(db, AppStorageError::sqlite, |db| {
-                    fts_erase_step(db, table, start).map_err(AppStorageError::sqlite)
+        let mut phase = FtsErase::Start;
+        while phase != FtsErase::Done {
+            // Outside the lane's batch transaction: the step is a transaction itself.
+            phase = app
+                .storage
+                .exclusive(move |db| {
+                    secure_delete(db, AppStorageError::sqlite, |db| {
+                        fts_erase_step(db, table, phase).map_err(AppStorageError::sqlite)
+                    })
                 })
-            })
-            .await
-            .map_err(app_error)?
-        {
-            start = false;
+                .await
+                .map_err(app_error)?;
         }
     }
     Ok(())

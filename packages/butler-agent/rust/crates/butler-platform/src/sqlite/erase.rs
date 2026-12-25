@@ -60,11 +60,6 @@ fn fts_setting(db: &Connection, table: &str, key: &str) -> Result<Option<i64>> {
     .optional()
 }
 
-/// Whether the FTS5 table removes deleted terms from its index.
-pub fn fts_secure_delete_enabled(db: &Connection, table: &str) -> Result<bool> {
-    Ok(fts_setting(db, table, "secure-delete")? == Some(1))
-}
-
 fn fts_command(db: &Connection, table: &str, command: &str, value: i64) -> Result<()> {
     db.execute(
         &format!("INSERT INTO {table}({table}, rank) VALUES(?1, ?2)"),
@@ -73,37 +68,92 @@ fn fts_command(db: &Connection, table: &str, command: &str, value: i64) -> Resul
     .map(drop)
 }
 
+/// How far the removal of deleted terms from an FTS5 index is.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum FtsErase {
+    /// Nothing has run yet.
+    Start,
+    /// Segments are being merged within their levels.
+    Settle,
+    /// All segments are being merged into the oldest one.
+    Merge,
+    /// No deleted term is left.
+    Done,
+}
+
+/// Pages one step merges, and the largest index that is built again instead.
+const MERGE_PAGES: i64 = 256;
+
 /// One short transaction that removes what earlier deletions left in an FTS5
-/// index; true once nothing is left, which also turns `secure-delete` on. The
-/// option is set nowhere else: it marks an index that was cleaned. `start` is
-/// for the first step of a run.
-pub fn fts_erase_step(db: &mut Connection, table: &'static str, start: bool) -> Result<bool> {
+/// index; returns the phase of the next one.
+pub fn fts_erase_step(
+    db: &mut Connection,
+    table: &'static str,
+    phase: FtsErase,
+) -> Result<FtsErase> {
     let tx = db.transaction_with_behavior(TransactionBehavior::Immediate)?;
-    if fts_secure_delete_enabled(&tx, table)? {
-        return Ok(true);
+    let mut phase = phase;
+    if phase == FtsErase::Start {
+        touch(&tx, table)?;
+        phase = FtsErase::Settle;
     }
-    let done = if start {
-        // A negative count puts every segment into one merge. It never ends a
-        // run: it also does nothing while an earlier merge is unfinished.
-        fts_command(&tx, table, "merge", -256)?;
-        false
-    } else {
-        // A positive count continues that merge and ignores what was written
-        // since. With `usermerge` 2 it does nothing only when none is left.
-        let usermerge = fts_setting(&tx, table, "usermerge")?.unwrap_or(4);
-        fts_command(&tx, table, "usermerge", 2)?;
-        let changes = |db: &Connection| -> Result<i64> {
-            db.query_row("SELECT total_changes()", [], |row| row.get(0))
+    // Settle leaves at most one segment per level.
+    if matches!(phase, FtsErase::Settle | FtsErase::Merge) && !merged(&tx, table)? {
+        phase = if phase == FtsErase::Merge {
+            FtsErase::Done
+        } else if at_most_one_merge(&tx, table)? {
+            // Such an index may consist of one-page segments only, which the
+            // touch does not separate by level, and is cheap to build again.
+            tx.execute(
+                &format!("INSERT INTO {table}({table}) VALUES('rebuild')"),
+                [],
+            )?;
+            FtsErase::Done
+        } else {
+            // A negative merge puts all segments into the oldest one only when
+            // they are on different levels; else deletion markers stay with
+            // their words. A segment larger than one page is never moved to the
+            // level of the new one, so the touch makes that so.
+            touch(&tx, table)?;
+            fts_command(&tx, table, "merge", -MERGE_PAGES)?;
+            FtsErase::Merge
         };
-        let before = changes(&tx)?;
-        fts_command(&tx, table, "merge", 256)?;
-        let done = changes(&tx)? - before < 2;
-        fts_command(&tx, table, "usermerge", usermerge)?;
-        done
-    };
-    if done {
-        fts_command(&tx, table, "secure-delete", 1)?;
     }
     tx.commit()?;
-    Ok(done)
+    Ok(phase)
+}
+
+/// Continues the merge of the index; false when there was nothing to do.
+fn merged(db: &Connection, table: &str) -> Result<bool> {
+    // With `usermerge` 2 a merge does nothing only when none is left.
+    let usermerge = fts_setting(db, table, "usermerge")?.unwrap_or(4);
+    fts_command(db, table, "usermerge", 2)?;
+    let changes = || db.query_row("SELECT total_changes()", [], |row| row.get::<_, i64>(0));
+    let before = changes()?;
+    fts_command(db, table, "merge", MERGE_PAGES)?;
+    let worked = changes()? - before >= 2;
+    fts_command(db, table, "usermerge", usermerge)?;
+    Ok(worked)
+}
+
+fn at_most_one_merge(db: &Connection, table: &str) -> Result<bool> {
+    let pages: i64 = db.query_row(
+        &format!("SELECT count(*) FROM (SELECT 1 FROM {table}_data LIMIT ?1)"),
+        [MERGE_PAGES + 1],
+        |row| row.get(0),
+    )?;
+    Ok(pages <= MERGE_PAGES)
+}
+
+/// Adds and deletes one row, so that the index gets a new smallest segment.
+fn touch(db: &Connection, table: &str) -> Result<()> {
+    let column: String = db.query_row(
+        "SELECT name FROM pragma_table_info(?1) LIMIT 1",
+        [table],
+        |row| row.get(0),
+    )?;
+    db.execute(&format!("INSERT INTO {table}({column}) VALUES('x')"), [])?;
+    let row = db.last_insert_rowid();
+    db.execute(&format!("DELETE FROM {table} WHERE rowid=?1"), [row])?;
+    Ok(())
 }

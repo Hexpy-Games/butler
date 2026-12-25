@@ -23,7 +23,7 @@ use crate::cognition::{
     ensure_data_authority, graph::GraphRepository,
 };
 use crate::coordination::{CognitionWriteCoordinator, CognitionWriteLease};
-use butler_platform::sqlite;
+use butler_platform::sqlite::{self, FtsErase};
 
 #[derive(Clone)]
 struct Generation {
@@ -83,7 +83,10 @@ async fn purge_leased(
         );
         let pending = blocking(move || graph::prune(&path, &ids, &token)).await?;
         quoted |= pending.windows;
-        erase_terms(&generation.graph, (&mut *lease, &lock), cancellation).await?;
+        // Every removal records 'cache', forgotten only after this, so a crash repeats it.
+        if pending.cache {
+            erase_terms(&generation.graph, (&mut *lease, &lock), cancellation).await?;
+        }
         vectors::remove(&generation, &pending.vectors, cancellation).await?;
         let graph = generation.graph.clone();
         let (data_root, generation) = (data_root.to_owned(), generation.clone());
@@ -99,18 +102,16 @@ async fn erase_terms(
     (lease, lock): (&mut CognitionWriteLease, &Path),
     cancellation: &CancellationToken,
 ) -> CognitionResult<()> {
-    let mut start = true;
-    loop {
+    let mut phase = FtsErase::Start;
+    while phase != FtsErase::Done {
         if cancellation.is_cancelled() {
             return Err(error(CognitionCode::MemoryOperationAborted));
         }
         lease.assert_for_path(lock).map_err(failed)?;
         let path = graph.to_owned();
-        if blocking(move || graph::erase_step(&path, start)).await? {
-            return Ok(());
-        }
-        start = false;
+        phase = blocking(move || graph::erase_step(&path, phase)).await?;
     }
+    Ok(())
 }
 
 async fn empty_wal(graph: &Path) -> CognitionResult<()> {

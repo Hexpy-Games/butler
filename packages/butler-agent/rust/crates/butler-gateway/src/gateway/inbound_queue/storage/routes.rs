@@ -9,7 +9,10 @@ use std::{
 
 use serde::Deserialize;
 
-use super::io::{file_names, io_error, read};
+use super::{
+    finished,
+    io::{file_names, io_error, read},
+};
 use crate::gateway::inbound_queue::QueueResult;
 
 #[derive(Deserialize)]
@@ -77,7 +80,8 @@ pub(in crate::gateway::inbound_queue) fn settled(
 }
 
 /// Removes the pending records of `sessions`; true while a processing record of
-/// them is left.
+/// them is left whose record is not finished. A crash between writing the
+/// finished record and removing the claim leaves such a claim.
 pub(in crate::gateway::inbound_queue) fn withdraw_sessions(
     root: &Path,
     sessions: &BTreeSet<String>,
@@ -99,5 +103,8 @@ pub(in crate::gateway::inbound_queue) fn withdraw_sessions(
         }
     }
     let claimed = hints(root, "processing")?;
-    Ok(claimed.iter().any(|(_, hints)| of_them(hints)))
+    Ok(claimed.iter().any(|(path, hints)| {
+        let id = path.file_stem().and_then(|stem| stem.to_str());
+        of_them(hints) && !id.is_some_and(|id| finished(root, id))
+    }))
 }

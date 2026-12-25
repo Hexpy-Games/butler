@@ -1,6 +1,6 @@
 //! The graph side of a purge: one transaction removes the rows and records what
 //! still has to be removed outside the graph.
-use butler_platform::sqlite;
+use butler_platform::sqlite::{self, FtsErase};
 use rusqlite::{Connection, TransactionBehavior, params};
 use std::{collections::HashSet, path::Path};
 use tokio_util::sync::CancellationToken;
@@ -252,14 +252,14 @@ pub(super) fn done(path: &Path, kind: &str, ids: &[String]) -> CognitionResult<(
 }
 
 /// One step of removing deleted terms from the episode index.
-pub(super) fn erase_step(path: &Path, start: bool) -> CognitionResult<bool> {
+pub(super) fn erase_step(path: &Path, phase: FtsErase) -> CognitionResult<FtsErase> {
     const TABLE: &str = "memory_episode_fts_v1";
     let mut db = sqlite::open(path).map_err(failed)?;
     if !has_table(&db, TABLE)? {
-        return Ok(true);
+        return Ok(FtsErase::Done);
     }
     sqlite::secure_delete(&mut db, failed, |db| {
-        sqlite::fts_erase_step(db, TABLE, start).map_err(failed)
+        sqlite::fts_erase_step(db, TABLE, phase).map_err(failed)
     })
 }
 

@@ -21,6 +21,13 @@ fn record_path(root: &Path, state: &str, queue_id: &str) -> PathBuf {
     root.join(state).join(format!("{queue_id}.json"))
 }
 
+/// Whether the record has a finished copy; a claim left beside it is over.
+fn finished(root: &Path, queue_id: &str) -> bool {
+    ["processed", "failed"]
+        .iter()
+        .any(|state| record_path(root, state, queue_id).exists())
+}
+
 const STATES: [&str; 4] = ["pending", "processing", "processed", "failed"];
 
 /// Terminalize pending work only after its producers and dispatcher have joined.

@@ -92,25 +92,64 @@ async fn pass(app: &AppApplication, cancel: &CancellationToken) -> bool {
         };
         let full = page.len() == PAGE_SIZE;
         close_owners(app, &page, cancel).await;
+        let mut purged = Vec::new();
         for id in page {
             if cancel.is_cancelled() {
                 return finished;
             }
             after.clone_from(&id);
             let _guard = app.session_cleanup_locks.acquire(id.clone()).await;
-            if let Err((step, error)) = purge_one(app, &id, cancel).await {
-                tracing::warn!(
-                    session = %id, step, %error,
-                    "Purge of a deleted conversation is left for later"
-                );
-                finished = false;
+            match purge_one(app, &id, cancel).await {
+                Ok(generation) => purged.extend(generation.map(|generation| (id, generation))),
+                Err((step, error)) => {
+                    tracing::warn!(
+                        session = %id, step, %error,
+                        "Purge of a deleted conversation is left for later"
+                    );
+                    finished = false;
+                }
             }
         }
+        finished &= finish_page(app, purged, cancel).await;
         if !full {
             let copies_dropped = finish_copies(app, cancel).await;
             return finished && copies_dropped;
         }
     }
+}
+
+/// Erases what the purges of a page left in the App database, then marks them.
+/// False when that failed; a cancelled page is not marked.
+async fn finish_page(
+    app: &AppApplication,
+    purged: Vec<(String, i64)>,
+    cancel: &CancellationToken,
+) -> bool {
+    if purged.is_empty() {
+        return true;
+    }
+    let result = tokio::select! {
+        biased;
+        () = cancel.cancelled() => return true,
+        result = erase_and_mark(app, purged) => result,
+    };
+    if let Err((step, error)) = &result {
+        tracing::warn!(step, %error, "Purge of a deleted conversation is left for later");
+    }
+    result.is_ok()
+}
+
+async fn erase_and_mark(app: &AppApplication, purged: Vec<(String, i64)>) -> Result<(), Failure> {
+    app_rows::erase_terms(app)
+        .await
+        .map_err(|error| ("erase_terms", error))?;
+    app_rows::empty_wal(app)
+        .await
+        .map_err(|error| ("empty_logs", error))?;
+    for (id, generation) in purged {
+        mark_purged(app, id, generation).await?;
+    }
+    Ok(())
 }
 
 /// Prompt copies made before the last purge go once no live turn uses one; the
@@ -253,17 +292,20 @@ async fn run_delete_steps(
     Ok(Some((receipt, cleanup_failure)))
 }
 
+/// The generation of the receipt that is ready to be marked, if any.
 async fn purge_one(
     app: &AppApplication,
     id: &str,
     cancel: &CancellationToken,
-) -> Result<(), Failure> {
+) -> Result<Option<i64>, Failure> {
     let Some((receipt, cleanup_failure)) = run_delete_steps(app, id).await? else {
-        return Ok(());
+        return Ok(None);
     };
     tokio::select! {
-        () = cancel.cancelled() => Ok(()),
-        result = purge_stores(app, id, &receipt, cleanup_failure) => result,
+        () = cancel.cancelled() => Ok(None),
+        result = purge_stores(app, id, &receipt, cleanup_failure) => {
+            result.map(|()| Some(receipt.generation))
+        }
     }
 }
 
@@ -318,13 +360,10 @@ async fn purge_stores(
     port.empty_logs()
         .await
         .map_err(|error| ("empty_logs", error))?;
-    app_rows::empty_wal(app)
-        .await
-        .map_err(|error| ("empty_logs", error))?;
     if still_in_use {
         return Err(("in_use", still_in_use_error()));
     }
-    mark_purged(app, id.to_owned(), receipt.generation).await
+    Ok(())
 }
 
 /// The turns the keys and the receipt name.
