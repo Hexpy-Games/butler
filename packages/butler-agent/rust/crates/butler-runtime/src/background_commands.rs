@@ -235,8 +235,9 @@ impl BackgroundCommands {
     /// The output after `since`, the `next` cursor and how the job stands.
     pub fn logs(&self, session: &str, id: &str, since: u64) -> Result<Value, &'static str> {
         let job = self.job(session, id)?;
-        let (text, next, truncated) = job.handle.process.log_since(since);
+        // Described first: an exit reported here has all its output in the log.
         let state = describe(id, &job);
+        let (text, next, truncated) = job.handle.process.log_since(since);
         Ok(json!({
             "status":"ok","job_id":id,"text":text,"next":next,"truncated":truncated,
             "exited":state["exited"],"exit_code":state["exit_code"]
