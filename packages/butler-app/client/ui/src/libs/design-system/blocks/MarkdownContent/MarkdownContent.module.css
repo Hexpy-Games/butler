@@ -249,6 +249,20 @@
   color: var(--syntax-deletion);
 }
 
+/* A formula on its own lines (a span, so it may sit inside a paragraph). The
+   block padding keeps deep subscripts inside the scroller. */
+.mathBlock {
+  display: block;
+  margin-block: var(--space-4);
+  padding-block: var(--space-1);
+  overflow: auto hidden;
+  white-space: pre-wrap;
+}
+
+.mathBlock > span {
+  margin: 0;
+}
+
 /* Compact density (a detail pane, a card): body line height, block gaps one
    step down, headings at body size and semibold, one step above their text. */
 .markdown[data-density="compact"] {
@@ -291,5 +305,9 @@
 }
 
 .markdown[data-density="compact"] .codeFrame {
+  margin-block: var(--space-2);
+}
+
+.markdown[data-density="compact"] .mathBlock {
   margin-block: var(--space-2);
 }

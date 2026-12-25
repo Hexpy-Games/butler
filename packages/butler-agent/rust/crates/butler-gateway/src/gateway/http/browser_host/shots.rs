@@ -37,6 +37,7 @@ async fn store(state: &HttpState, session: &str, result: &mut Value) -> Result<(
     let Ok(file) = state
         .application
         .upload_message_file(crate::gateway::AppFileUpload {
+            copied: false,
             browser_tab: None,
             owner_session_id: Some(session.into()),
             name: "browser-observation.jpg".into(),

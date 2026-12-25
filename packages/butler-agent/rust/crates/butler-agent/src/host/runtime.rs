@@ -190,7 +190,6 @@ impl AgentRuntime {
             tool_output.clone(),
             host_environment.clone(),
         ));
-        let tool_artifacts = Arc::new(super::ToolArtifactReader::new(tool_output.clone()));
         let memory_recall = recall::configured_recall(
             &paths,
             &environment.cognition_paths,
@@ -300,7 +299,7 @@ impl AgentRuntime {
             capabilities,
             command: command.clone(),
             project_tools: project_tools.clone(),
-            tool_artifacts,
+            tool_artifacts: Arc::new(super::ToolArtifactReader::new(tool_output.clone())),
             memory_query: reads.query.clone(),
             memory_recall: reads.recall.clone(),
             memory_writes: memory_writes.clone(),
@@ -362,6 +361,7 @@ impl AgentRuntime {
             work_streams: work_streams.clone(),
             skills: skills.clone(),
             context_maintenance: context_maintenance.clone(),
+            provider: models.provider.clone(),
         });
         let assembly = assemble_runtime_turn(&repositories, preparation, agent, owner);
         startup.phase("runtime_ports");
