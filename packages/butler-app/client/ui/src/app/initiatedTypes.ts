@@ -18,6 +18,8 @@ export interface InitiatedOrigin {
   plan_title?: string;
   epic_title?: string;
   epic_id?: string;
+  command?: string;
+  command_count?: number;
   panel?: PatternProposalPanel | SchedulePausePanel | CanonHoldPanel | CanonTakeHerePanel;
 }
 export interface InitiatedSchedule {

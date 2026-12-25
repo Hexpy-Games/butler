@@ -67,12 +67,13 @@ function RunningCommandRow({ session, job }: { session: string; job: BackgroundC
   const view = () => void viewBackgroundCommand(session, job.id).then(({ id, url }) => openArtifact({
     id, session_id: session, kind: "web", title: job.command, url, created_at: job.created_at, open_action: "route",
   }, session)).catch(() => notifyStatus(c.commandOpenFailed, { tone: "error" }));
+  const wake = job.running && job.wake ? (job.wake === "exit" ? c.commandWakeExit : c.commandWakeOutput) : null;
   return <Stack gap="none" data-test-class="running-command-row" data-command-state={job.running ? "running" : "exited"}>
     <Stack align="row" cross="start" gap="sm">
       <Stack.Item grow minWidth="0">
         <DisclosureRow surface="plain" reveals controlsId={details} open={open} onToggle={() => setOpen(value => !value)}
           icon={<CommandMark job={job} />} title={<Typo.Caption tone="secondary" weight="medium" literal>{job.command}</Typo.Caption>}
-          description={<Typo.Caption as="span" truncate literal>{job.cwd}</Typo.Caption>} />
+          description={<Typo.Caption as="span" truncate literal>{wake ? `${wake} · ${job.cwd}` : job.cwd}</Typo.Caption>} />
       </Stack.Item>
       <ButtonContainer size="icon-sm" wrap={false} shrink={false}>
         {job.running && job.port !== null && <IconButton label={c.commandOpen} data-test-class="running-command-open" onClick={view}><Globe2 size="sm" /></IconButton>}

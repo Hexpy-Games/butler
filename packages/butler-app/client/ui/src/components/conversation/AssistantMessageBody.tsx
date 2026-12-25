@@ -49,6 +49,9 @@ export function AssistantMessageBody({ message, running, liveActivity, turnLiveB
         {message.initiated.plan_title ? appCopy.canon.queue.step(message.initiated.plan_title, message.initiated.epic_title ?? "")
           : appCopy.canon.queue.stepEpic(message.initiated.epic_title ?? "")}
       </Typo.Caption>}
+      {message.initiated?.kind === "command_event" && <Typo.Caption tone="secondary" truncate literal data-test-class="command-event-activity">
+        {appCopy.sessionInfo.commandReply(message.initiated.command ?? "", (message.initiated.command_count ?? 1) - 1)}
+      </Typo.Caption>}
       <MessageLiveGroup live={liveActivity} kept={kept} bubble={bubble}>
         {bubble ? <>
           {message.initiated?.kind === "approval_needed" ? (

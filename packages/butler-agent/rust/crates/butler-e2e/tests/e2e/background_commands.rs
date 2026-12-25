@@ -33,7 +33,7 @@ Bun.serve({hostname:"127.0.0.1",port:Number(process.argv[2]),fetch(request,serve
 },websocket:{open(ws){ws.send("ready")},message(){}}});
 "#;
 
-async fn scenario(
+pub(crate) async fn scenario(
     name: &str,
     access: Access,
 ) -> Result<(Scenario, Arc<Script>, tokio::task::JoinHandle<()>), HarnessError> {
@@ -51,7 +51,7 @@ async fn scenario(
 }
 
 /// Runs one turn whose model calls are `calls`, in order.
-async fn turn(
+pub(crate) async fn turn(
     s: &Scenario,
     script: &Script,
     chat: &str,
@@ -65,7 +65,7 @@ async fn turn(
 }
 
 /// The text the model received for call `id`.
-fn raw_output(script: &Script, id: &str) -> String {
+pub(crate) fn raw_output(script: &Script, id: &str) -> String {
     script
         .requests
         .lock()
@@ -81,7 +81,7 @@ fn raw_output(script: &Script, id: &str) -> String {
 }
 
 /// The result the model received for call `id`, with its fields at the top.
-fn output(script: &Script, id: &str) -> Value {
+pub(crate) fn output(script: &Script, id: &str) -> Value {
     let text = raw_output(script, id);
     let mut value: Value = serde_json::from_str(&text).unwrap();
     while value.get("status").is_none() {
@@ -94,7 +94,7 @@ fn output(script: &Script, id: &str) -> Value {
     value
 }
 
-fn start(id: &str, command: &str, extra: &Value) -> Value {
+pub(crate) fn start(id: &str, command: &str, extra: &Value) -> Value {
     let mut args = json!({"command":command,"summary":"Background","background":true,
         "state_effect":"read_only"});
     args.as_object_mut()
@@ -103,7 +103,7 @@ fn start(id: &str, command: &str, extra: &Value) -> Value {
     call(id, "run_command", &args)
 }
 
-fn job(id: &str, action: &str, extra: &Value) -> Value {
+pub(crate) fn job(id: &str, action: &str, extra: &Value) -> Value {
     let mut args = json!({"action":action});
     args.as_object_mut()
         .unwrap()
@@ -111,11 +111,11 @@ fn job(id: &str, action: &str, extra: &Value) -> Value {
     call(id, "background_command", &args)
 }
 
-fn pid(value: &Value) -> u32 {
+pub(crate) fn pid(value: &Value) -> u32 {
     u32::try_from(value["pid"].as_u64().unwrap()).unwrap()
 }
 
-async fn gone(pid: u32) {
+pub(crate) async fn gone(pid: u32) {
     let deadline = Instant::now() + Duration::from_secs(10);
     while liveness(pid) != Liveness::Gone {
         assert!(Instant::now() < deadline, "process {pid} survived");
