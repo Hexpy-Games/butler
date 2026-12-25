@@ -12,8 +12,9 @@ use serde::Deserialize;
 use super::{
     finished,
     io::{file_names, io_error, read},
+    record_path,
 };
-use crate::gateway::inbound_queue::QueueResult;
+use crate::gateway::inbound_queue::{QueueResult, QueuedInboundEvent};
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -46,6 +47,51 @@ fn hints(root: &Path, state: &str) -> QueueResult<Vec<(PathBuf, Hints)>> {
         }
     }
     Ok(all)
+}
+
+#[derive(Deserialize)]
+struct Controlled {
+    control: Option<Control>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct Control {
+    kind: Option<String>,
+    turn_id: Option<String>,
+}
+
+/// The turn a `cancel_turn` record stops.
+fn stop_turn(record: &QueuedInboundEvent) -> Option<String> {
+    let control = record.envelope.read::<Controlled>().ok()?.control?;
+    if control.kind.as_deref() != Some("cancel_turn") {
+        return None;
+    }
+    control.turn_id
+}
+
+/// The turn of a stop still waiting to be claimed. A republished stop that was
+/// already claimed cuts nothing.
+pub(in crate::gateway::inbound_queue) fn queued_stop(
+    root: &Path,
+    record: &QueuedInboundEvent,
+) -> Option<String> {
+    stop_turn(record).filter(|_| record_path(root, "pending", &record.queue_id).exists())
+}
+
+/// Turns of the stops in pending (deferred included) and processing records.
+pub(in crate::gateway::inbound_queue) fn queued_stops(root: &Path) -> QueueResult<HashSet<String>> {
+    let mut turns = HashSet::new();
+    for state in ["pending", "processing"] {
+        let dir = root.join(state);
+        for name in file_names(&dir)? {
+            let Some(record) = read(&dir.join(name))? else {
+                continue;
+            };
+            turns.extend(stop_turn(&record));
+        }
+    }
+    Ok(turns)
 }
 
 /// Turns and sessions of pending (deferred and parked included) and processing records.

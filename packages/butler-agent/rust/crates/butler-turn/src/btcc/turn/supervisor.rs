@@ -126,6 +126,15 @@ impl TurnExecutionSupervisor {
         }
     }
 
+    /// Whether a registration of the turn holds a permit.
+    pub(super) fn executing(&self, turn_id: &str) -> bool {
+        self.inner
+            .lock()
+            .turns
+            .get(turn_id)
+            .is_some_and(|registration| registration.permit_generation.is_some())
+    }
+
     pub(super) fn observe_stop(&self, ticket: &StopTicket, outcome: &StopPersistenceOutcome) {
         let mut state = self.inner.lock();
         let Some(registration) = state.turns.get_mut(&ticket.turn_id) else {

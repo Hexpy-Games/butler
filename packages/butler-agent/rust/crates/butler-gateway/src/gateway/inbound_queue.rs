@@ -8,7 +8,7 @@ mod record;
 mod storage;
 
 pub use error::{InboundQueueCode, InboundQueueError};
-pub use observers::InboundSettlementListener;
+pub use observers::{InboundSettlementListener, InboundStopListener};
 pub use record::{ClaimedInboundEvent, QueuedInboundEvent};
 
 use parking_lot::Mutex;
@@ -38,6 +38,7 @@ pub struct InboundQueue {
     lane: Arc<Mutex<()>>,
     enqueue_wake: Arc<Notify>,
     settlements: Arc<observers::Observers>,
+    stops: Arc<observers::StopObservers>,
 }
 
 pub(crate) type QueueResult<T> = Result<T, InboundQueueError>;
@@ -178,6 +179,7 @@ impl InboundQueue {
             lane: Arc::new(Mutex::new(())),
             enqueue_wake: Arc::new(Notify::new()),
             settlements: Arc::default(),
+            stops: Arc::default(),
         }
     }
 
@@ -215,6 +217,29 @@ impl InboundQueue {
         self.settlements.add(listener);
     }
 
+    /// Calls `listener` with the turn of every queued stop: those already
+    /// waiting now, later ones when they are queued.
+    pub async fn observe_stops(&self, listener: InboundStopListener) -> QueueResult<()> {
+        self.blocking(move |queue| {
+            let _guard = queue.lane.lock();
+            for turn in storage::queued_stops(&queue.root)? {
+                listener(&turn);
+            }
+            queue.stops.add(listener);
+            Ok(())
+        })
+        .await
+    }
+
+    /// Whether a stop of this turn is still queued or being processed.
+    pub async fn stop_queued(&self, turn: String) -> QueueResult<bool> {
+        self.blocking(move |queue| {
+            let _guard = queue.lane.lock();
+            Ok(storage::queued_stops(&queue.root)?.contains(&turn))
+        })
+        .await
+    }
+
     pub fn enqueue_idempotent(&self, envelope: JsonDocument) -> QueueResult<QueuedInboundEvent> {
         self.enqueue_idempotent_with_metadata(envelope, Map::new())
     }
@@ -239,9 +264,13 @@ impl InboundQueue {
         timing.mark("lock_acquired");
         let result = storage::enqueue_idempotent(&self.root, envelope, metadata, durable);
         timing.mark("record_published");
-        if result.is_ok() {
+        if let Ok(record) = &result {
             // The record is visible before its enqueuer receives the receipt.
             butler_platform::secure_fs::abort_point("inbound_enqueue_renamed");
+            // The lane is still held, so nothing claims the stop before its turn is cut.
+            if let Some(turn) = storage::queued_stop(&self.root, record) {
+                self.stops.queued(&turn);
+            }
             // Either this write or its reconstructing owner is already durable.
             self.enqueue_wake.notify_one();
         }

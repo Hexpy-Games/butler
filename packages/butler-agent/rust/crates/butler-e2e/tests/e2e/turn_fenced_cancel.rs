@@ -113,19 +113,7 @@ async fn race(stop_first: bool, entry: &'static str) -> Result<(), HarnessError>
             "BUTLER_E2E_RESULT_DELIVERED_BARRIER",
             delivered.local_addr()?.to_string(),
         );
-    let (mut barriers, address) =
-        Barriers::start(setup.sandbox.data.join("agent-runtime/btcc.sqlite"), entry).await;
-    let s = setup
-        .env("BUTLER_TEST_PAUSE_ADDR", &address)
-        .start()
-        .await?;
-    s.turn("general", stub::OWNER).await?;
-    let admitted = barriers.next(entry).await;
-    let view = s.gw.get("/session-view?session_id=general").await?;
-    let relation = view.data()["steward_children"][0]["relation"]["relation_id"]
-        .as_str()
-        .unwrap()
-        .to_owned();
+    let (s, mut barriers, admitted, relation) = held_child(setup, entry).await?;
     // A running child permits parent turns for steering. Hold a real parent
     // request so both follow-ups remain queued throughout the cancellation race.
     s.gw.say("general", stub::BUSY).await?;
@@ -297,6 +285,67 @@ async fn race(stop_first: bool, entry: &'static str) -> Result<(), HarnessError>
     s.finish().await?;
     server.abort();
     Ok(())
+}
+#[tokio::test]
+async fn a_stopped_task_ends_cancelled_when_the_service_stops() -> Result<(), HarnessError> {
+    butler_e2e::gate!();
+    let (url, _script, server) = stub::start(false).await?;
+    let setup = Setup::new("TURN-FENCED-CANCEL")?
+        .stub_cassette(Cassette::load("TOOL-01")?)
+        .env("BUTLER_CHATGPT_API_BASE_URL", format!("{url}/v1"));
+    let (mut s, mut barriers, admitted, relation) = held_child(setup, "agent_permit").await?;
+    let cancel =
+        s.gw.post(
+            &format!("/steward-relations/{relation}/cancel"),
+            json!({"parent_session_id":"general"}),
+        )
+        .await?;
+    assert_eq!(cancel.status, 202, "{cancel:?}");
+    let stop = barriers.next("stop_persist").await;
+    butler_platform::instance::request_stop(s.agent.pid().unwrap()).unwrap();
+    until("shutdown did not interrupt the stream", || {
+        s.agent.logs().contains("phase=stream_interrupt")
+    })
+    .await;
+    admitted.release().await;
+    barriers.next("dispatch_failed").await.release().await;
+    wait_result(&s, &relation).await?;
+    stop.release().await;
+    until("no orderly exit", || !s.agent.is_running()).await;
+    assert!(s.agent.reap().unwrap().success());
+    s.gw = s.agent.start_again().await?;
+    wait_result(&s, &relation).await?;
+    s.finish().await?;
+    server.abort();
+    Ok(())
+}
+async fn until(what: &str, mut done: impl FnMut() -> bool) {
+    let deadline = Instant::now() + Duration::from_secs(30);
+    while !done() {
+        assert!(Instant::now() < deadline, "{what}");
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+}
+/// Starts the agent and holds the delegated child at `entry`; returns that
+/// pause and the child's relation.
+async fn held_child(
+    setup: Setup,
+    entry: &'static str,
+) -> Result<(Scenario, Barriers, Pause, String), HarnessError> {
+    let (mut barriers, address) =
+        Barriers::start(setup.sandbox.data.join("agent-runtime/btcc.sqlite"), entry).await;
+    let s = setup
+        .env("BUTLER_TEST_PAUSE_ADDR", &address)
+        .start()
+        .await?;
+    s.turn("general", stub::OWNER).await?;
+    let admitted = barriers.next(entry).await;
+    let view = s.gw.get("/session-view?session_id=general").await?;
+    let relation = view.data()["steward_children"][0]["relation"]["relation_id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    Ok((s, barriers, admitted, relation))
 }
 async fn wait_result(s: &Scenario, relation: &str) -> Result<(), HarnessError> {
     let deadline = Instant::now() + Duration::from_secs(30);

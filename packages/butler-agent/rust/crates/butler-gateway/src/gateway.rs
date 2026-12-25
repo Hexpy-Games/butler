@@ -55,7 +55,7 @@ use tokio_util::sync::CancellationToken;
 
 pub use crate::gateway::inbound_queue::{
     ClaimedInboundEvent, InboundQueue, InboundQueueCode, InboundQueueError, InboundRoutes,
-    InboundSettlementListener, QueuedInboundEvent,
+    InboundSettlementListener, InboundStopListener, QueuedInboundEvent,
 };
 pub use crate::gateway::message_file_store::AppMessageFiles;
 pub use application::briefing_snapshot::{
