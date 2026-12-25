@@ -73,15 +73,16 @@ function $exportInline(parent: ElementNode): PhrasingContent[] {
       else if (lines.has(at + 1) && $isTextNode(next) && !next.getFormat()) {
         // A display formula at the end of the block has a line of its own; a hard break before it would show as a backslash.
         while (runs.at(-1)?.node?.type === "break") runs.pop();
-        if (runs.length) runs.push({ formats: [], text: "\n" });
+        if (runs.some(run => run.text === undefined || run.text.trim())) runs.push({ formats: [], text: "\n" });
       } else runs.push({ formats: [], node: { type: "break" } });
     } else if ($isLinkNode(node)) runs.push({ formats: [], node: { type: "link", url: node.getURL(), title: node.getTitle(), children: $exportInline(node) as never } });
     else if (node instanceof InlineImageNode) runs.push({ formats: [], node: { type: "image", url: node.__url, alt: node.__alt, title: node.__title } });
     at += node.getTextContentSize();
   }
   // A line break with nothing after it would show as a backslash.
-  const blank = (run?: Run) => run?.text !== undefined && !run.code && !run.formats.length && /^[ \t]*$/u.test(run.text);
-  while (runs.at(-1)?.node?.type === "break" || (blank(runs.at(-1)) && runs.at(-2)?.node?.type === "break")) runs.pop();
+  // In a link, text may still follow.
+  const blank = (run?: Run) => run?.text !== undefined && !run.code && /^[ \t]*$/u.test(run.text);
+  while (!$isLinkNode(parent) && (runs.at(-1)?.node?.type === "break" || (blank(runs.at(-1)) && runs.at(-2)?.node?.type === "break"))) runs.pop();
   return nest(settleEdges(runs));
 }
 

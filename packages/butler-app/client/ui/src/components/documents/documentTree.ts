@@ -23,6 +23,7 @@ export const parseMarkdown = (markdown: string): Root => {
 
 const URL_TEXT = /(https?:\/\/[^\s<]+|www\.[^\s<]+)/gu;
 const ADDRESS = new RegExp(URL_TEXT.source, "uy");
+const ADDRESS_END = new RegExp(`${URL_TEXT.source}$`, "u");
 /** Text at even places, and between it the addresses and formulas that stay as typed. */
 export function splitKept(value: string): string[] {
   const parts = [""];
@@ -51,11 +52,19 @@ const text = (references: boolean): Handle => (node, _parent, state, info) => {
 const plainEdges = (markdown: string) => markdown.replace(/^((?:#+ )?)&#x(?:20|9);[ \t]*/u, "$1 ").replace(/(?<!\\)&#x(?:20|9);$/u, " ");
 const paragraph: Handle = (node, parent, state, info) => plainEdges(defaultHandlers.paragraph(node, parent, state, info));
 const heading: Handle = (node, parent, state, info) => plainEdges(defaultHandlers.heading(node, parent, state, info));
+/** An address takes in the backslash of a hard break after it, so the break is written as two spaces there. */
+const lineBreak: Handle = (node, parent, state, info) => {
+  const written = defaultHandlers.break(node, parent, state, info);
+  const siblings: RootContent[] = parent?.children ?? [];
+  let last: RootContent | undefined = siblings[siblings.indexOf(node) - 1];
+  while (last && "children" in last) last = last.children.at(-1);
+  return written === "\\\n" && last?.type === "text" && ADDRESS_END.test(last.value) ? "  \n" : written;
+};
 
 export const treeMarkdown = (block: RootContent, bullet: "-" | "*" = "-"): string => {
   const write = (references: boolean) => toMarkdown({ type: "root", children: [block] }, {
     bullet, bulletOther: bullet === "-" ? "*" : "-", emphasis: "*", strong: "*", fences: true, listItemIndent: "one", resourceLink: true, rule: "-",
-    extensions: [gfmStrikethroughToMarkdown(), gfmTaskListItemToMarkdown()], handlers: { text: text(references), paragraph, heading },
+    extensions: [gfmStrikethroughToMarkdown(), gfmTaskListItemToMarkdown()], handlers: { text: text(references), paragraph, heading, break: lineBreak },
   }).replace(/\n$/u, "");
   // Before a formula's closing mark an escaped "[" or "(" would open a formula; as a character reference it cannot.
   const markdown = write(false);
