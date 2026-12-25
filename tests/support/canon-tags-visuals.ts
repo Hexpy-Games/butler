@@ -56,6 +56,8 @@ export async function captureTagViews(page: Page, shots: string, name: string, t
     assert.equal(await page.getByRole("dialog").locator('[data-test-class="canon-tags-field"] [data-tone]').count(), 8);
   }
   await capture("dialog");
+  // A blank title leaves no draft for the next step.
+  await page.getByRole("dialog").getByLabel("제목", { exact: true }).fill("");
   await page.getByRole("dialog").getByRole("button", { name: "닫기", exact: true }).click();
   if (!before) await board.getByRole("combobox", { name: "태그 필터", exact: true }).click();
   else await board.getByRole("button", { name: "계획", exact: true }).click();

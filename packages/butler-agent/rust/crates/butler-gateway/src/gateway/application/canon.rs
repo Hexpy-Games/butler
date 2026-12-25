@@ -1,5 +1,6 @@
 //! App identity/scope resolution, over the host-owned canon port.
 mod delegated;
+pub(super) mod drafts;
 mod events;
 pub(super) mod files;
 use super::*;

@@ -106,6 +106,10 @@ export interface CanonCopy {
     check: string; quote: string; code: string; bold: string; link: string; linkAddress: string; linkApply: string; linkRemove: string;
     source: string; rich: string; more: string; blocks: string;
   };
+  drafts: {
+    saved: (time: string) => string; notSaved: string; keep: string; kept: string; empty: string; count: (n: number) => string;
+    untitled: string; found: string; startNew: string; resume: string; remove: string;
+  };
   attachFile: string; fileTooLarge: string; tooManyAttachments: string; saving: string; uploadingFile: string;
   searchPlan: string; searchEpic: string; clearSearch: string; noResults: string;
   planGroups: { active: string; finished: string; more: string; less: string };

@@ -6,6 +6,7 @@ mod attachment_recovery;
 mod attachment_sizes;
 mod attachments;
 mod canon;
+mod drafts;
 mod events;
 mod separation;
 mod sidebar;

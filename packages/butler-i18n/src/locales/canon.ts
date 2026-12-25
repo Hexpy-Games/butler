@@ -64,6 +64,10 @@ export const CANON_COPY: Record<"ko-KR" | "en-US", CanonCopy> = {
       check: "체크리스트", quote: "인용", code: "코드 블록", bold: "굵게", link: "링크", linkAddress: "주소", linkApply: "적용", linkRemove: "링크 제거",
       source: "마크다운으로 편집", rich: "서식으로 편집", more: "더보기", blocks: "블록",
     },
+    drafts: {
+      saved: time => `저장됨 ${time}`, notSaved: "저장 안 됨", keep: "임시 저장", kept: "초안으로 저장했습니다", empty: "내용을 입력하세요", count: n => `초안 ${n}`,
+      untitled: "제목 없음", found: "작성하던 초안이 있습니다", startNew: "새로 쓰기", resume: "이어서 쓰기", remove: "초안 삭제",
+    },
     attachFile: "파일 첨부", fileTooLarge: "10MB 이하만 첨부할 수 있습니다",
     tooManyAttachments: "파일은 20개까지 첨부할 수 있습니다", saving: "저장 중", uploadingFile: "업로드 중",
     searchPlan: "계획 검색", searchEpic: "과제 검색", clearSearch: "검색 지우기", noResults: "검색 결과 없음",
@@ -213,6 +217,10 @@ export const CANON_COPY: Record<"ko-KR" | "en-US", CanonCopy> = {
       paragraph: "Text", heading1: "Heading 1", heading2: "Heading 2", heading3: "Heading 3", bullet: "List", number: "Numbered list",
       check: "Checklist", quote: "Quote", code: "Code block", bold: "Bold", link: "Link", linkAddress: "Address", linkApply: "Apply", linkRemove: "Remove link",
       source: "Edit as Markdown", rich: "Edit with formatting", more: "More", blocks: "Blocks",
+    },
+    drafts: {
+      saved: time => `Saved ${time}`, notSaved: "Not saved", keep: "Save draft", kept: "Saved as a draft", empty: "Write something first", count: n => `Drafts ${n}`,
+      untitled: "Untitled", found: "You have an unfinished draft", startNew: "Start new", resume: "Continue", remove: "Delete draft",
     },
     attachFile: "Attach file", fileTooLarge: "Files up to 10 MB",
     tooManyAttachments: "Attach up to 20 files", saving: "Saving", uploadingFile: "Uploading",
