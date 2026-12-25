@@ -78,7 +78,7 @@ pub(crate) use crate::host::service::progress_publisher::ProgressPublisher;
 pub(crate) use crate::host::time::prompt_clock::SystemPromptClock;
 pub(crate) use error::HostError;
 pub(crate) use installation::ResolvedInstallation;
-pub(crate) use runtime::{AgentRuntime, RuntimePaths};
+pub(crate) use runtime::{AgentRuntime, RuntimePaths, schedule_access};
 
 use std::time::{Duration, SystemTime};
 

@@ -17,10 +17,10 @@ import {
 import { readCachedSettings } from "@/app/settingsCache.ts";
 import { notifyError } from "@/app/notifications.ts";
 import { isDraftChatId, sessionFromNavigation } from "@/app/utils.ts";
-import { turnProgressOf } from "@/app/turnProgress.ts";
 import { isServerBackedSessionId } from "@/app/sessionIds.ts";
 import { settleSessionViewLoad, startSessionViewLoad } from "@/app/sessionViewLoad.ts";
 import {
+  messageListViewFromSessionView,
   selectActiveSessionView,
   useButlerStore,
 } from "@/app/store.ts";
@@ -259,26 +259,12 @@ export function useAppBootstrap() {
           `/session-view?session_id=${encodeURIComponent(activeChatId)}`,
         );
         if (cancelled) return;
-        const next: MessageListView = {
-          chat_id: data.session_id,
-          messages: data.messages,
-          turn_progress: data.latest_turn?.id
-            ? { [data.latest_turn.id]: {
-                ...turnProgressOf(data.latest_turn),
-                started_at: data.latest_turn.created_at,
-              } }
-            : {},
-          next_cursor: data.message_window.next_cursor,
-          ...(data.message_window.next_cursor_token
-            ? { next_cursor_token: data.message_window.next_cursor_token }
-            : {}),
-        };
         setSessionView(data);
         settleSessionViewLoad(activeChatId);
         markComputerReached(sessionFromNavigation(useButlerStore.getState().navigation, activeChatId)?.computer_id);
         if (restoredChatRef.current === activeChatId) restoredChatRef.current = null;
         setStatus({ label: "ready", tone: "ok" });
-        void writeCachedMessageList(activeChatId, next);
+        void writeCachedMessageList(activeChatId, messageListViewFromSessionView(data));
       } catch (error) {
         if (cancelled) return;
         markComputerUnreachable(sessionFromNavigation(useButlerStore.getState().navigation, activeChatId)?.computer_id, error);

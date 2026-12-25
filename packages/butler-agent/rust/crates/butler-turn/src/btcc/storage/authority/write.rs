@@ -20,7 +20,11 @@ pub(super) fn revoke_permission(
     .map_err(query::sql)?;
     Ok(())
 }
-pub(super) fn insert(db: &mut Connection, record: &AuthorityRecord) -> AuthorityResult<()> {
+pub(super) fn insert(
+    db: &mut Connection,
+    record: &AuthorityRecord,
+    mode: &crate::btcc::AccessMode,
+) -> AuthorityResult<()> {
     let folder_offer = offer_json(record)?;
     let transaction = db
         .transaction_with_behavior(TransactionBehavior::Immediate)
@@ -79,24 +83,33 @@ pub(super) fn insert(db: &mut Connection, record: &AuthorityRecord) -> Authority
             ],
         )
         .map_err(query::sql)?;
-    if let Some(call) = record
+    await_source_call(&transaction, record)?;
+    super::access_revision::remember_request(&transaction, &record.request_ref, mode)?;
+    transaction.commit().map_err(query::sql)
+}
+/// Marks the tool call that raised the request as waiting for its answer.
+fn await_source_call(
+    transaction: &rusqlite::Transaction<'_>,
+    record: &AuthorityRecord,
+) -> AuthorityResult<()> {
+    let Some(call) = record
         .source_call_id
         .as_deref()
         .filter(|value| !value.is_empty())
-    {
-        let changed = transaction
-            .execute(
-                "UPDATE btcc_guided_tool_calls SET status='awaiting_authority' \
+    else {
+        return Ok(());
+    };
+    let changed = transaction
+        .execute(
+            "UPDATE btcc_guided_tool_calls SET status='awaiting_authority' \
             WHERE call_id=?1 AND turn_id=?2 AND status IN ('started','awaiting_authority')",
-                params![call, record.source_turn_id],
-            )
-            .map_err(query::sql)?;
-        if changed != 1 {
-            return Err(AuthorityError::policy("authority_source_call_not_pending"));
-        }
+            params![call, record.source_turn_id],
+        )
+        .map_err(query::sql)?;
+    if changed != 1 {
+        return Err(AuthorityError::policy("authority_source_call_not_pending"));
     }
-    super::access_revision::remember_request(&transaction, record)?;
-    transaction.commit().map_err(query::sql)
+    Ok(())
 }
 fn offer_json(record: &AuthorityRecord) -> AuthorityResult<Option<String>> {
     record

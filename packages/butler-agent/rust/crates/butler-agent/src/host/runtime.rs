@@ -57,6 +57,7 @@ use butler_turn::workspace::{
     Commands, SessionWorkspaceRecovery, SessionWorktrees, WorkspaceFiles, WorkspaceMutations,
 };
 pub(crate) use contracts::{AgentRuntime, RuntimePaths};
+pub(crate) use delegation_access::schedule_access;
 pub(crate) use owners::MemoryReads;
 use owners::RuntimeOwners;
 use std::path::PathBuf;

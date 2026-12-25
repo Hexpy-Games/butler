@@ -18,28 +18,46 @@ pub(super) async fn current(
     if schedule.is_none() && chat.is_none() {
         return Ok(stored_binding_access_mode(&binding));
     }
-    use butler_gateway::gateway::{GatewayApplication, GatewaySessionControls};
+    if let Some(run) = schedule {
+        return schedule_access(&endpoint, run.automation_id)
+            .await?
+            .ok_or_else(|| {
+                BtccError::relayed(
+                    "delegation_parent_controls_unavailable",
+                    "The schedule is unavailable.",
+                )
+            });
+    }
+    use butler_gateway::gateway::GatewaySessionControls;
     let application = endpoint.application().await.ok_or_else(|| {
         BtccError::relayed(
             "app_gateway_unavailable",
             "App gateway stopped before becoming ready.",
         )
     })?;
-    if let Some(run) = schedule {
-        return application
-            .get_automation(run.automation_id)
-            .await
-            .map(|value| value.automation.summary.access_mode)
-            .map_err(|e| {
-                BtccError::relayed("delegation_parent_controls_unavailable", e.to_string())
-            });
-    }
     let chat = chat.ok_or_else(invalid)?;
     let value = application
         .get_session_controls_view(chat.peer_id.clone())
         .await
         .map_err(|e| BtccError::relayed("delegation_parent_controls_unavailable", e.to_string()))?;
     AccessMode::parse(&value.controls.access_mode).ok_or_else(invalid)
+}
+
+/// One schedule's access mode as it is now; `None` when the id names no schedule.
+pub(crate) async fn schedule_access(
+    endpoint: &crate::host::ActiveAppEndpoint,
+    automation_id: String,
+) -> Result<Option<AccessMode>, BtccError> {
+    let application = endpoint.application().await.ok_or_else(|| {
+        BtccError::relayed(
+            "app_gateway_unavailable",
+            "App gateway stopped before becoming ready.",
+        )
+    })?;
+    application
+        .automation_access_mode(automation_id)
+        .await
+        .map_err(|e| BtccError::relayed("delegation_parent_controls_unavailable", e.to_string()))
 }
 
 fn invalid() -> BtccError {

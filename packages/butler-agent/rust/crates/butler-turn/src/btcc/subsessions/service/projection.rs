@@ -31,6 +31,32 @@ impl SubsessionService {
         ))
     }
 
+    /// The schedule that owns this delegated session: the nearest one up its
+    /// stored delegation chain.
+    pub async fn owning_schedule(&self, session_id: &str) -> Result<Option<String>, BtccError> {
+        let mut current = session_id.to_owned();
+        let mut visited = std::collections::HashSet::new();
+        while visited.insert(current.clone()) {
+            let Some(relation) = self
+                .repository
+                .by_child(current.clone())
+                .await
+                .map_err(BtccError::from)?
+            else {
+                return Ok(None);
+            };
+            let run = self.repository.child_instruction_run(current).await?;
+            if let Some(run) = run.filter(|run| !run.automation_id.is_empty()) {
+                return Ok(Some(run.automation_id));
+            }
+            current = relation.parent_session_id;
+        }
+        Err(BtccError::relayed(
+            "subsession_relation_cycle",
+            "Delegation relations contain a cycle.",
+        ))
+    }
+
     /// Canonical App conversation for browser ownership, including nested workers.
     /// A child binding is never an App docking target, even if its context has an App ID.
     pub async fn browser_owner(&self, session_id: &str) -> Result<Option<String>, BtccError> {
