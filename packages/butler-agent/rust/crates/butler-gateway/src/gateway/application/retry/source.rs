@@ -66,6 +66,8 @@ pub(super) struct CurrentControlsRetrySource {
     pub subsession_result: Option<SubsessionResultContext>,
     /// Set when the source turn answered a command event.
     pub command: Option<(AccessMode, Option<ScheduleRunContext>)>,
+    /// The source turn's plan mode; the other controls are the current ones.
+    pub plan_mode: Option<bool>,
 }
 
 pub(super) fn retry_snapshot(
@@ -122,7 +124,7 @@ pub(super) fn retry_snapshot(
     let queue = db
         .query_row(
             "SELECT text,input_identity_digest,control_resolution_json,controls_json,\
-             attachments_json,content_parts_json,project_source_refs_json,\
+             attachments_json,content_parts_json,COALESCE(project_source_refs_json,'[]'),\
              dispatched_message_id,state,hook_context_json FROM session_queued_messages \
              WHERE chat_id=?1 AND turn_id=?2 ORDER BY rowid DESC LIMIT 1",
             params![turn.0, turn_id],
@@ -275,6 +277,7 @@ pub(super) fn current_controls_retry_source(
         text,
         attachment_ids,
         subsession_result: source_subsession_result(db, turn_id)?,
+        plan_mode: source_plan_mode(db, turn_id)?,
     })
 }
 
@@ -295,6 +298,17 @@ fn source_subsession_result(
         .map(|json| serde_json::from_str(&json))
         .transpose()
         .map_err(|source| execution_controls_error().with_source(source))
+}
+
+fn source_plan_mode(db: &Connection, turn_id: &str) -> Result<Option<bool>, AppStorageError> {
+    db.query_row(
+        "SELECT CASE WHEN json_valid(execution_controls_json) \
+         THEN json_extract(execution_controls_json,'$.plan_mode') END \
+         FROM turns WHERE id=?1",
+        [turn_id],
+        |row| row.get(0),
+    )
+    .map_err(AppStorageError::sqlite)
 }
 
 /// Failed turns carry runtime retry eligibility on the row. Runtime faults

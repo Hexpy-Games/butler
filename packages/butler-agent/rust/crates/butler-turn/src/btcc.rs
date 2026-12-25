@@ -31,7 +31,6 @@ mod guided_turn;
 mod identity;
 pub mod model_route;
 mod progress;
-mod project_plan;
 pub mod storage;
 mod subsessions;
 mod task_graph_identity;
@@ -53,8 +52,9 @@ pub use access::rules::{
 };
 pub use access::{
     AccessDecision, AccessRequest, ApprovalExemptAction, CapabilityKind, CommandSandbox,
-    DenyReason, FullOnlyAction, GrantUse, TargetScope, TurnTaint, decide, needs_scope, same_origin,
-    stored_binding_access_mode, types_text, web_read_carries_data, web_search_carries_data,
+    DenyReason, FullOnlyAction, GrantUse, PLAN_MODE_REFUSAL, TargetScope, TurnTaint, decide,
+    needs_scope, same_origin, stored_binding_access_mode, types_text, web_read_carries_data,
+    web_search_carries_data,
 };
 pub use contracts::{
     AcceptedWorkResult, AcceptedWorkStatus, AccessMode, AdmissionKind, AlreadyDeliveredOutcome,
@@ -167,9 +167,6 @@ pub use model_route::{
     RequestContextMeasurement, TurnModelExecutionFactory,
 };
 pub use progress::{EventVisibility, RuntimeTurnEventInput};
-pub use project_plan::{
-    ProjectLedgerPlan, ProjectLedgerPlanInput, accepted_project_plan, render_accepted_project_plan,
-};
 pub use storage::{
     BtccRepositories, BtccStorage, BtccStorageConfig, ChildRepairCandidates,
     CommittedProgressEvent, ContextCompactionRecord, ContextCompactionRepository,

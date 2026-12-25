@@ -863,16 +863,13 @@ async function bridgeRequest<T>(bridge: ButlerAppBridge, path: string, options: 
       traceparent,
     });
   }
-  const planDecisionMatch = url.pathname.match(
-    /^\/sessions\/([^/]+)\/plan-decisions\/([^/]+)$/u,
+  const planAcceptMatch = url.pathname.match(
+    /^\/sessions\/([^/]+)\/plan-proposals\/([^/]+)\/accept$/u,
   );
-  if (method === "POST" && planDecisionMatch) {
-    const body = parseBody(options.body);
-    return await callBridge<T>(bridge, "decideSessionPlan", {
-      sessionId: decodeURIComponent(planDecisionMatch[1]!),
-      planId: decodeURIComponent(planDecisionMatch[2]!),
-      action: body.action,
-      instruction: body.instruction,
+  if (method === "POST" && planAcceptMatch) {
+    return await callBridge<T>(bridge, "acceptPlanProposal", {
+      sessionId: decodeURIComponent(planAcceptMatch[1]!),
+      messageId: decodeURIComponent(planAcceptMatch[2]!),
     });
   }
   if (method === "GET" && url.pathname === "/project-sessions") {

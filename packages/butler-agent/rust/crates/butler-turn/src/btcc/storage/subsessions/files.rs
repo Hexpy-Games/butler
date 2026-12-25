@@ -38,6 +38,7 @@ impl SqliteSubsessionRepository {
                     artifacts: Vec::new(),
                     changed_files: Vec::new(),
                     answer_blocks: Vec::new(),
+                    proposal: None,
                 };
                 for raw in rows {
                     let (raw, role) = raw.map_err(StorageError::sqlite)?;

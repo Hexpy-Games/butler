@@ -120,7 +120,7 @@ fn blocks(text: &str, paths: &butler_e2e::e2e::sanitize::Placeholders) -> Value 
             "delegated-tools",
             "Granted tools in this delegated session (complete callable set;",
         ),
-        ("accepted-plan", "Accepted Project Ledger Plan:"),
+        ("accepted-plan", "## Accepted proposal (plan mode)"),
         ("request", "User request:"),
         ("request", "## Current request"),
         ("request", "## Delegated result"),

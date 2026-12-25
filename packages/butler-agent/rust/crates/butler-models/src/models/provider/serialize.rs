@@ -319,9 +319,6 @@ fn chat(
     stream: bool,
 ) -> Result<Value, butler_turn::btcc::ModelRoundError> {
     let mut body = Map::new();
-    if !matches!(metadata.provider_id.as_str(), "kimi" | "qwen") {
-        body.insert("temperature".into(), 0.into());
-    }
     body.insert("model".into(), model.into());
     if let Some(max) = request
         .max_output_tokens

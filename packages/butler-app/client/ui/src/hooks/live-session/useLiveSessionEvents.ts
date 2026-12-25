@@ -2,6 +2,7 @@ import { publishCanonQueueEvent } from "@/app/canonQueue.ts";
 import { publishCanonTrustEvent } from "@/app/canonTrust.ts";
 import { notifyStatus } from "@/app/notifications.ts";
 import { publishDocumentEvent } from "@/app/documentEvents";
+import { publishSessionControlsEvent } from "@/app/serverControls.ts";
 import { publishCanonProposalEvent } from "@/app/canonProposals.ts";
 import { publishPendingAsksEvent } from "@/app/pendingAsks.ts";
 import { publishBackgroundCommandsEvent } from "@/app/backgroundCommands.ts";
@@ -122,6 +123,7 @@ export function useLiveSessionEvents(): void {
         },
       });
       publishDocumentEvent(event);
+      publishSessionControlsEvent(event);
       publishCanonEvent(event);
       publishCanonQueueEvent(event);
       publishCanonTrustEvent(event);

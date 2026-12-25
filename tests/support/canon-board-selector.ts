@@ -33,7 +33,7 @@ export async function verifyBoardSelector(page: Page, server: NativeAppServerHan
     const divider = rect(element.querySelector('[data-slot="filtered-select-divider"]')!), title = element.firstElementChild!;
     return { start: search.left - popover.left, end: popover.right - search.right, rowStart: row.left - popover.left, rowEnd: popover.right - row.right,
       titleText: textLeft(title), inputText: search.left + parseFloat(style.borderLeftWidth) + parseFloat(style.paddingLeft),
-      rowText: textLeft(rows[0]!.querySelector("span span")!), above: divider.top - search.bottom, below: row.top - divider.bottom,
+      rowText: textLeft(rows[0]!.querySelector("span span")!), above: divider.top - search.bottom, below: rect(element.querySelector('[data-slot="filtered-select-group-title"]')!).top - divider.bottom,
       top: rect(title).top - popover.top, bottom: popover.bottom - results.bottom };
   });
   assert([panel.rowStart, panel.end, panel.rowEnd].every(inset => Math.abs(inset - panel.start) < 1),
@@ -42,8 +42,8 @@ export async function verifyBoardSelector(page: Page, server: NativeAppServerHan
     `Title, typed text and rows share one text column: ${JSON.stringify(panel)}`);
   assert(Math.abs(panel.above - panel.below) < 1 && panel.above >= 8, `The divider has equal space above and below: ${JSON.stringify(panel)}`);
   assert(Math.abs(panel.top - panel.bottom) < 1, `The panel padding under the results matches the space above the title: ${JSON.stringify(panel)}`);
-  assert.equal(await chooser.locator('[data-slot="filtered-select-filters"], [data-slot="filtered-select-group-title"]').count(), 0,
-    "Flat plan choices have no empty filter or group-title rows");
+  assert.equal(await chooser.locator('[data-slot="filtered-select-filters"]').count(), 0, "Plan choices have no empty filter row");
+  assert.deepEqual(await chooser.locator('[data-slot="filtered-select-group-title"]').allTextContents(), ["진행 중"]);
   assert.equal(await chooser.locator('[data-slot="filtered-select-item"]').last().innerText(), "백로그");
   if (smokeCapture) await page.screenshot({ path: join(shots, `${name}-open.png`), animations: "disabled" });
   await chooser.getByPlaceholder("계획 검색", { exact: true }).fill("단일");

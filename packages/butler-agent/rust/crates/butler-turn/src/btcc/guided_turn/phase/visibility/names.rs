@@ -23,6 +23,7 @@ pub(super) const NON_FULL: &[&str] = &[
     "connector_triage",
     "deliver_files",
     "answer_blocks",
+    "propose_plan",
     "output_check",
     "output_publish",
     "run_command",
@@ -111,9 +112,10 @@ pub(super) const WORKER_DELEGATION: &[&str] = &[
     "read_prior_delegation",
 ];
 /// Tools every legacy surface shows.
-pub(super) const LEGACY_BASE: [&str; 21] = [
+pub(super) const LEGACY_BASE: [&str; 22] = [
     "deliver_files",
     "answer_blocks",
+    "propose_plan",
     "tool_search",
     "tool_describe",
     "tool_call",

@@ -55,6 +55,7 @@
     "app:noticed-patterns:smoke": "npm --prefix packages/butler-app/client/ui run build && bun run tests/smoke/app-noticed-patterns-smoke.ts",
     "app:chats-results:smoke": "npm --prefix packages/butler-app/client/ui run build && bun run tests/smoke/app-chats-results-smoke.ts",
     "app:chats-initiated:smoke": "npm --prefix packages/butler-app/client/ui run build && bun run tests/smoke/app-chats-initiated-smoke.ts",
+    "app:plan-mode:smoke": "npm --prefix packages/butler-app/client/ui run build && bun run tests/smoke/app-plan-mode-smoke.ts",
     "app:chats-bubble:smoke": "npm --prefix packages/butler-app/client/ui run build && bun run tests/smoke/app-chats-bubble-smoke.ts",
     "app:chat-open-cached:smoke": "npm --prefix packages/butler-app/client/ui run build && bun run tests/smoke/app-chat-open-cached-smoke.ts",
     "app:restored-chat:smoke": "npm --prefix packages/butler-app/client/ui run build && bun run tests/smoke/app-restored-chat-smoke.ts",

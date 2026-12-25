@@ -267,6 +267,7 @@ impl JournalPort for Fixture {
                 artifacts: vec![],
                 changed_files: vec![],
                 answer_blocks: Vec::new(),
+                proposal: None,
             })
         })
     }

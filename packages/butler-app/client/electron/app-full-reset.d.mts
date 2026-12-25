@@ -12,6 +12,7 @@ export function requestFullReset(
     serverUrl: string;
     authHeaders: () => Promise<Record<string, string>> | Record<string, string>;
     adminCredential: string | null;
+    withLogsClosed: <T>(send: () => Promise<T>) => Promise<T>;
   },
 ): Promise<{ ok: true } | Extract<SecurityBridgeResult, { ok: false }>>;
 

@@ -26,7 +26,6 @@ pub(super) struct FinalCandidate {
     pub documents: Vec<String>,
     pub plan: Option<Value>,
     pub answer_blocks: Option<Value>,
-    pub activates_plan: bool,
     pub delivery_metadata: Option<Map<String, Value>>,
     pub materialization: ArtifactMaterializationRequest,
     pub existing_message_id: Option<String>,
@@ -77,11 +76,12 @@ pub(super) fn candidate(
     allowed_roots.push(butler_data.join("artifacts/public-data"));
     let (candidates, file_grants) = file_candidates(&message, &allowed_roots);
     let changed_files = changed_files(&message);
+    let text_body = sanitize(message.get("text"));
     let plan = message
         .get("plan")
         .or_else(|| metadata.get("plan"))
-        .and_then(project_plan);
-    let activates_plan = activates_plan(db, &turn_id, plan.as_ref())?;
+        .and_then(project_plan)
+        .filter(|plan| plan["kind"] != "proposal" || !text_body.is_empty());
     let delivery_metadata = delivery_metadata(&metadata);
     Ok(Some(FinalCandidate {
         action_id,
@@ -91,7 +91,7 @@ pub(super) fn candidate(
         claim_id: text(metadata.get("appQueueClaimId")),
         reply_to_message_id: text(message.get("replyToMessageId")),
         processed_claim_verified,
-        text: sanitize(message.get("text")),
+        text: text_body,
         no_visible_reply: metadata.get("noVisibleReply") == Some(&Value::Bool(true)),
         changed_files,
         outputs: ids(&message, "outputs"),
@@ -101,7 +101,6 @@ pub(super) fn candidate(
             .get("answerBlocks")
             .filter(|v| v.is_array())
             .cloned(),
-        activates_plan,
         delivery_metadata,
         materialization: ArtifactMaterializationRequest {
             allowed_roots,
@@ -231,19 +230,6 @@ fn delivery_metadata(metadata: &Map<String, Value>) -> Option<Map<String, Value>
     ]))
 }
 
-fn turn_plan_mode(db: &Connection, turn: &str) -> Result<bool, AppStorageError> {
-    let json: String = db
-        .query_row(
-            "SELECT execution_controls_json FROM turns WHERE id=?1",
-            [turn],
-            |row| row.get(0),
-        )
-        .map_err(AppStorageError::sqlite)?;
-    Ok(serde_json::from_str::<Value>(&json)
-        .ok()
-        .and_then(|v| v.get("plan_mode").and_then(Value::as_bool))
-        .unwrap_or(false))
-}
 fn existing_keys(db: &Connection, message: &str) -> Result<Vec<String>, AppStorageError> {
     let mut statement=db.prepare("SELECT safe_name,mime_type,size_bytes,sha256 FROM message_files WHERE message_id=?1 ORDER BY rowid").map_err(AppStorageError::sqlite)?;
     statement
@@ -329,7 +315,12 @@ fn sanitize(value: Option<&Value>) -> String {
 }
 fn project_plan(value: &Value) -> Option<Value> {
     let plan = value.as_object()?;
-    if plan.get("kind").and_then(Value::as_str) != Some("plan") {
+    let kind = plan.get("kind").and_then(Value::as_str);
+    if kind == Some("proposal") {
+        let title = text(plan.get("title"))?;
+        return Some(serde_json::json!({"kind":"proposal","title":title,"status":"pending"}));
+    }
+    if kind != Some("plan") {
         return None;
     }
     let id = text(plan.get("id"))?;
@@ -389,17 +380,6 @@ fn ids(message: &Map<String, Value>, key: &str) -> Vec<String> {
         .map(str::to_owned)
         .collect()
 }
-fn activates_plan(
-    db: &Connection,
-    turn: &str,
-    plan: Option<&Value>,
-) -> Result<bool, AppStorageError> {
-    Ok(
-        plan.is_some_and(|value| value.get("status").and_then(Value::as_str) == Some("active"))
-            && turn_plan_mode(db, turn)?,
-    )
-}
-
 fn owned_turn(
     db: &Connection,
     chat_id: &str,

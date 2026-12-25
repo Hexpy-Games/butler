@@ -24,6 +24,7 @@ impl std::fmt::Display for GuidedCatalogError {
 pub(crate) struct GuidedCatalog {
     snapshot: GuidedCatalogSnapshot,
     plan_effects: std::collections::HashSet<String>,
+    declared_changes: std::collections::HashSet<String>,
 }
 
 impl GuidedCatalog {
@@ -32,14 +33,24 @@ impl GuidedCatalog {
         let snapshot =
             GuidedCatalogSnapshot::parse(source.source()).map_err(GuidedCatalogError::Policy)?;
         let plan_effects = snapshot.steward_plan_effects().map(str::to_owned).collect();
+        let declared_changes = snapshot
+            .capability_tools()
+            .filter(|tool| snapshot.declares_change(tool.name))
+            .map(|tool| tool.name.to_owned())
+            .collect();
         Ok(Self {
             snapshot,
             plan_effects,
+            declared_changes,
         })
     }
 
     pub(crate) fn steward_plan_effect(&self, name: &str) -> bool {
         self.plan_effects.contains(name)
+    }
+
+    pub(crate) fn declares_change(&self, name: &str) -> bool {
+        self.declared_changes.contains(name)
     }
 
     pub(crate) fn snapshot(&self) -> &GuidedCatalogSnapshot {

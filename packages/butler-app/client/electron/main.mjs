@@ -55,6 +55,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { testRendererConnection } from "./test-renderer-connection.mjs";
 import {
   createBundledAgentSupervisor,
+  fullResetUnsettled,
 } from "./app-agent-supervisor.mjs";
 import { createAppForegroundDoctorView } from "./app-foreground-doctor.mjs";
 import {
@@ -175,7 +176,9 @@ const appLogging = installAppLogging({ app, ipcMain, dataRoot: appWritableDataRo
   getVersion: async () => JSON.parse(await readFile(resolve(__dirname, "package.json"), "utf8")).version,
   readConfig: () => readAppData("/logs/config", { signal: AbortSignal.timeout(1000) }),
   readSettings: () => readAppData("/settings", { signal: AbortSignal.timeout(1000) }),
-  isSender: event => event.sender === mainWindow?.webContents, isWriter: () => appLogOwner });
+  isSender: event => event.sender === mainWindow?.webContents, isWriter: () => appLogOwner,
+  resetUnsettled: () => fullResetUnsettled({ butlerData: butlerDataRoot })
+});
 const preloadPath = resolve(__dirname, "preload.cjs");
 const appCacheBudget = readCacheBudgetArtifact(
   resolve(__dirname, "../shared/cache-budget.json"),
@@ -657,9 +660,11 @@ async function ensureServer() {
   }
   if (shouldUseAppAgentNativeServiceBridge()) {
     await waitForNativeServiceGatewayReady();
+    appLogging.resume();
     return;
   }
   await bundledAgentSupervisor.ensureReady();
+  appLogging.resume();
   if (usesAppForegroundLifecycle && foregroundInstance?.state === "starting") {
     const diagnostics = bundledAgentSupervisor.diagnostics();
     foregroundInstance = transitionAppForeground(foregroundInstance, "ready", {
@@ -2514,6 +2519,7 @@ ipcMain.handle("butler:full-reset-request", async (event, input) => {
   const result = await requestFullReset(input, {
     ensureReady: ensureServer, fetch, serverUrl, authHeaders: appLocalAuthHeaders,
     adminCredential: readAppLocalAdmin({ butlerData: butlerDataRoot }),
+    withLogsClosed: (send) => appLogging.whileClosed(send),
   });
   fullResetAccepted ||= result.ok;
   return result;

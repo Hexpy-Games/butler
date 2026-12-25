@@ -45,6 +45,7 @@ mod permission_rule;
 mod profile;
 mod project_artifacts;
 mod project_source;
+mod propose_plan;
 mod resume;
 mod rules;
 mod supported;
@@ -55,13 +56,12 @@ pub(crate) use turn_guard::TurnGuard;
 
 use butler_core::tool_protocol::ToolName;
 use parking_lot::Mutex;
+use serde_json::Value;
 use std::collections::{HashMap, HashSet};
 use std::future::Future;
 use std::path::PathBuf;
 use std::pin::Pin;
 use std::sync::Arc;
-
-use serde_json::Value;
 
 use crate::host::{GuidedActivity, GuidedWorkTools};
 use butler_memory::cognition::{ExactMemoryQuery, MemoryRecall};
@@ -85,6 +85,8 @@ pub(crate) struct GuidedToolBinding {
     pub app_session_id: Option<String>,
     pub access_mode: butler_turn::btcc::AccessMode,
     pub ledger_tracking: bool,
+    /// Fixed for the turn; later changes to the chat's controls do not lift it.
+    pub plan_mode: bool,
     pub current_user_message: String,
     /// The user's own words: the message itself, or a Steward or Worker packet's `user_request`.
     pub trusted_user_message: String,

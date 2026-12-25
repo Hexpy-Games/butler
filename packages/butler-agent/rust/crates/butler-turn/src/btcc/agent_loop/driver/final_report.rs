@@ -3,14 +3,14 @@ use super::super::contracts::{LoopPhase, ToolError};
 use super::*;
 use butler_core::tool_protocol::ToolName;
 
-/// Answer blocks are part of the final reply itself, not further execution:
-/// a reply round that only shows them still runs.
+/// Answer blocks and the proposal mark are part of the final reply itself, not
+/// further execution: a reply round that only calls them still runs.
 pub(super) fn reply_part(reply: &Reply) -> bool {
     reply.text_call_names.is_empty()
         && reply
             .calls
             .iter()
-            .all(|call| call.name == ToolName::AnswerBlocks)
+            .all(|call| call.name == ToolName::AnswerBlocks || call.name == ToolName::ProposePlan)
 }
 
 pub(super) async fn reject_tools(

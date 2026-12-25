@@ -82,7 +82,7 @@ pub(super) fn from_outcome(result: &TurnOutcomeKind) -> Result<Terminal<'_>, Ing
             outputs: &value.outputs,
             documents: &value.documents,
             changed_files: &value.changed_files,
-            plan: None,
+            plan: value.plan.as_ref(),
         },
         TurnOutcomeKind::Cancelled { turn_id } | TurnOutcomeKind::AlreadyCancelled { turn_id } => {
             cancelled(turn_id)

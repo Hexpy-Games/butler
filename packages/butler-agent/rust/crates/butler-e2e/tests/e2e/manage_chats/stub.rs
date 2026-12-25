@@ -7,7 +7,7 @@ use serde_json::{Value, json};
 
 use crate::{access_tiers::stub::call, browser_usage::stub::response, connectors::stub::find_spec};
 
-pub(super) fn respond(body: &Value) -> Option<ResponseRecord> {
+pub(crate) fn respond(body: &Value) -> Option<ResponseRecord> {
     if is_title_request(body) {
         return None;
     }
@@ -38,7 +38,7 @@ fn answered_spec(input: &Value) -> Option<Value> {
 }
 
 /// The JSON output of the tool call `id`.
-pub(super) fn result(s: &Scenario, id: &str) -> Value {
+pub(crate) fn result(s: &Scenario, id: &str) -> Value {
     s.provider()
         .expect("scenario provider")
         .requests()
@@ -48,7 +48,7 @@ pub(super) fn result(s: &Scenario, id: &str) -> Value {
 }
 
 /// `None` once the call has its output. A `first` spec is called before it.
-fn next_call(body: &Value, spec: &Value) -> Option<Value> {
+pub(crate) fn next_call(body: &Value, spec: &Value) -> Option<Value> {
     if let Some(first) = spec.get("first").and_then(|first| next_call(body, first)) {
         return Some(first);
     }
@@ -73,7 +73,7 @@ fn next_call(body: &Value, spec: &Value) -> Option<Value> {
     })
 }
 
-pub(super) fn output(body: &Value, id: &str) -> Option<Value> {
+pub(crate) fn output(body: &Value, id: &str) -> Option<Value> {
     let output = body["input"]
         .as_array()?
         .iter()

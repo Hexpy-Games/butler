@@ -83,6 +83,7 @@ export const additionalToolLabels = {
   read_operation_result: "작업 결과 읽기",
   promote_reviewed_candidate: "검토된 변경 반영",
   answer_blocks: "답변 카드 만들기",
+  propose_plan: "계획 제안",
   output_publish: "아티팩트 게시",
   output_check: "아티팩트 확인",
   browser_selection: "선택한 요소 읽기",

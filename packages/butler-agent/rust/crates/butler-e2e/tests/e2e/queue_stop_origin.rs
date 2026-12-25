@@ -8,7 +8,7 @@
 use crate::canon_link::{setup, setup_at, stub::Script};
 use crate::canon_plan_run::fixture::plan;
 use butler_e2e::e2e::{HarnessError, gateway::turn_state, scenario::Scenario};
-use rusqlite::{Connection, OptionalExtension, params};
+use rusqlite::{Connection, OptionalExtension};
 use serde_json::json;
 use std::{
     sync::atomic::Ordering,
@@ -18,6 +18,7 @@ mod requires_e2e_fixtures;
 
 const QUESTION: &str = "What does this mean?";
 const F1: &str = "Summarize the result.";
+const PROPOSE: &str = "Propose how to do it.";
 
 fn pause(db: &Connection, chat: &str) -> rusqlite::Result<Option<Vec<String>>> {
     let mut statement = db.prepare("SELECT * FROM session_queue_pauses WHERE chat_id=?1")?;
@@ -178,53 +179,30 @@ async fn user_clicks_resume() -> Result<(), HarnessError> {
     butler_e2e::gate!();
     {
         let (s, script, server, _, chat) = setup("STOP-ORIGIN-PLAN-DECISION", false, false).await?;
-        let turn = s.gw.say_turn(&chat, QUESTION).await?;
+        let path = format!("/sessions/{chat}/controls");
+        let r = s.gw.patch(&path, json!({"plan_mode":true})).await?;
+        assert_eq!(r.status, 200, "{}", r.text);
+        script.calls.lock().unwrap().insert(
+            PROPOSE.into(),
+            vec![("propose_plan", json!({"title":"Repro plan"}))],
+        );
+        let turn = s.gw.say_turn(&chat, PROPOSE).await?;
         s.gw.wait_terminal(&chat, &turn, Duration::from_secs(30))
             .await?;
+        let messages = s.gw.messages(&chat).await?;
+        assert!(
+            messages
+                .iter()
+                .any(|row| row["plan_proposal"]["status"] == "pending"),
+            "{messages:?}"
+        );
         let db = Connection::open(s.sandbox.data.join("app-server/butler-client.sqlite"))?;
-        let ledger: String = db.query_row(
-            "SELECT p.ledger_project_id FROM projects p JOIN chats c ON p.id=c.project_id WHERE c.id=?1",
-            [&chat],
-            |r| r.get(0),
-        )?;
-        let dir = s
-            .sandbox
-            .data
-            .join("project-ledger/projects")
-            .join(ledger)
-            .join("plans");
-        std::fs::create_dir_all(&dir)?;
-        std::fs::write(
-            dir.join("plan-repro.md"),
-            r#"---
-schema: "project-ledger.plan.v1"
-kind: "plan"
-id: "PLAN-REPRO"
-title: "Repro plan"
-status: "draft"
-createdAt: "2026-12-01T00:00:00.000Z"
-updatedAt: "2026-12-01T00:00:00.000Z"
----
-
-# Plan
-
-Do the thing.
-"#,
-        )?;
-        db.execute(
-            "UPDATE messages SET plan_json=?1 WHERE id=(SELECT id FROM messages WHERE chat_id=?2 AND role='assistant' ORDER BY rowid DESC LIMIT 1)",
-            params![json!({"kind":"plan","id":"PLAN-REPRO","title":"Repro plan","status":"draft","body":"# Plan\n\nDo the thing."}).to_string(), chat],
-        )?;
         let turn = t1(&s, &script, &chat).await?;
         stop(&s, &chat, &turn).await?;
         script.finish_report();
-        let r =
-            s.gw.post(
-                &format!("/sessions/{chat}/plan-decisions/PLAN-REPRO"),
-                json!({"action":"instruct","instruction":"Change step two"}),
-            )
-            .await?;
-        assert_eq!(r.status, 200, "{}", r.text);
+        assert!(pause(&db, &chat)?.is_some());
+        // Asking for changes is an ordinary message, with the mode still on.
+        s.gw.say_turn(&chat, "Change step two").await?;
         assert!(pause(&db, &chat)?.is_none());
         s.finish().await?;
         server.abort();

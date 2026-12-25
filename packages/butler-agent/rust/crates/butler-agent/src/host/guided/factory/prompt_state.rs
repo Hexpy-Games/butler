@@ -2,8 +2,7 @@
 use super::GuidedTurnFactoryAdapter;
 use crate::host::guided::prompt::{GuidedTextState, open_asks::Reminders};
 use butler_turn::btcc::{
-    BtccError, GuidedPhaseSelection, GuidedWork, PolicyRole, ProjectLedgerPlan, TurnRecord,
-    WorkTurnScope,
+    BtccError, GuidedPhaseSelection, GuidedWork, PolicyRole, TurnRecord, WorkTurnScope,
 };
 use parking_lot::Mutex;
 use std::sync::Arc;
@@ -13,7 +12,6 @@ pub(super) struct Inputs {
     pub phase: GuidedPhaseSelection,
     pub work: GuidedWork,
     pub work_scope: WorkTurnScope,
-    pub accepted_plan: Option<ProjectLedgerPlan>,
     pub response_language: String,
     pub continuation_budget_enabled: bool,
 }
@@ -78,7 +76,6 @@ pub(super) async fn state(
         journal: factory.preparation.journal.clone(),
         attachment_context: factory.attachment_context.clone(),
         effects: factory.effects.clone(),
-        accepted_plan: input.accepted_plan,
         butler_data: factory.butler_data.to_string_lossy().into_owned(),
         response_language: input.response_language,
         continuation_budget_enabled: input.continuation_budget_enabled,

@@ -184,6 +184,12 @@ class AppLogWriter {
     });
     await this.pending;
   }
+  /** Writes what is queued, then closes every open file; a later row opens a new one. */
+  release() {
+    this.pending = this.flush().catch(() => undefined)
+      .then(() => Promise.allSettled([...this.lanes.keys()].map(lane => this.close(lane)))).then(() => undefined);
+    return this.pending;
+  }
   async quit(timeout = 1000) {
     this.record({ level: "INFO", category: "lifecycle", event: "app.quit", msg: "App quit" });
     this.stopped = true; clearTimeout(this.expiryTimer);

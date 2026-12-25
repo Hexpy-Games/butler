@@ -245,6 +245,8 @@ async fn invoke_mcp(
         raw_arguments,
         origin: call.origin,
     };
+    // MCP calls skip `question::route`, so they are checked here.
+    super::super::dispatch::change_gate::check(owner, &inner).await?;
     let result = match Box::pin(super::super::dispatch::execute(
         owner,
         invocation,

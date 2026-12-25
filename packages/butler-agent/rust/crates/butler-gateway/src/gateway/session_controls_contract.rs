@@ -1,4 +1,4 @@
-//! Session execution controls and plan decisions.
+//! Session execution controls and plan proposals.
 use super::*;
 
 pub trait GatewaySessionControls: Send + Sync {
@@ -32,10 +32,9 @@ pub trait GatewaySessionControls: Send + Sync {
         session_id: String,
         update: AppSessionControlUpdate,
     ) -> ApplicationFuture<AppSessionControlsView>;
-    fn decide_session_plan(
+    fn accept_plan_proposal(
         &self,
         session_id: String,
-        plan_id: String,
-        request: AppPlanDecisionRequest,
-    ) -> ApplicationFuture<AppPlanDecisionResult>;
+        message_id: String,
+    ) -> ApplicationFuture<AppPlanProposalAccept>;
 }

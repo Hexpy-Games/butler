@@ -4,14 +4,7 @@ use std::path::{Component, Path, PathBuf};
 
 use serde_json::Value;
 
-use super::{PlanRecordRead, ProjectLedgerReadError};
-
-pub(super) fn resolve(
-    butler_data: &Path,
-    input: &PlanRecordRead,
-) -> Result<PathBuf, ProjectLedgerReadError> {
-    resolve_workspace(butler_data, &input.workspace_path, &input.app_project_id)
-}
+use super::ProjectLedgerReadError;
 
 pub(super) fn resolve_workspace(
     butler_data: &Path,

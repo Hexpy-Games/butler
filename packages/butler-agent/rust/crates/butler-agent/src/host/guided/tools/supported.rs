@@ -9,6 +9,7 @@ impl GuidedTools {
             || canon(name)
             || super::computers::supports(name)
             || name == ToolName::ProposePermissionRule
+            || name == ToolName::ProposePlan
             || name == ToolName::BackgroundCommand
             || name == ToolName::ManageConversationSessions
             || builtin(name)

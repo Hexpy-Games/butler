@@ -475,6 +475,7 @@ impl GuidedPolicyPort for Fixture {
                 artifacts: Vec::<FinalArtifact>::new(),
                 changed_files: vec![],
                 answer_blocks: Vec::new(),
+                proposal: None,
                 model_identity: Some(ModelIdentity {
                     requested_model_ref: "openai/model".into(),
                     effective_model_ref: "openai/model".into(),

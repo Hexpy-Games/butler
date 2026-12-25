@@ -205,7 +205,7 @@ impl AppApplication {
                         db,
                         &subscribers,
                         "general",
-                        &request,
+                        (&request, crate::gateway::InputOrigin::System),
                         &facts,
                         &now,
                     )

@@ -158,7 +158,7 @@ async fn persist_sections(
     Ok(refs)
 }
 
-/// Authority request/message references of the request and the binding's plan id.
+/// Authority request/message references of the request and the binding's accepted proposal.
 fn insert_request_refs(
     // Passthrough: context document assembled by the context assembler, persisted verbatim; typed reads use ButlerContext.
     context: &mut Map<String, Value>,
@@ -179,13 +179,11 @@ fn insert_request_refs(
     ) {
         context.insert("authorityClientMessageId".into(), value.into());
     }
-    if let Some(plan) = metadata(binding)
-        .get("plan_id")
-        .and_then(Value::as_str)
-        .map(trim_js_whitespace)
-        .filter(|v| !v.is_empty())
+    if let Some(proposal) = metadata(binding)
+        .get("accepted_proposal")
+        .filter(|v| v.is_object())
     {
-        context.insert("planId".into(), plan.into());
+        context.insert("acceptedProposal".into(), proposal.clone());
     }
 }
 

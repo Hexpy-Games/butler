@@ -14,9 +14,9 @@ export function ComposerPlanModeBadge() {
       data-test-class="composer-plan-mode-badge"
       icon={<ListChecks aria-hidden="true" size="xs" />}
       onRemove={() => setPlanMode(false)}
-      removeLabel={`${appCopy.composer.plan} ${appCopy.common.cancel}`}
+      removeLabel={`${appCopy.composer.planMode} ${appCopy.common.cancel}`}
     >
-      {appCopy.composer.plan}
+      {appCopy.composer.planMode}
     </Tag>
   );
 }

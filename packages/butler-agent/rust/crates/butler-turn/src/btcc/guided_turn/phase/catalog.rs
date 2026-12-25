@@ -104,6 +104,17 @@ impl GuidedCatalogSnapshot {
             .map(|tool| tool.name.as_str())
     }
 
+    /// Whether the catalog declares an effect for the tool. A `dynamic` effect is
+    /// decided per call, and replying to the user is not a change.
+    pub fn declares_change(&self, name: &str) -> bool {
+        self.tool(name).is_some_and(|tool| {
+            !matches!(
+                tool.effect_boundary.as_deref(),
+                None | Some("none" | "dynamic")
+            ) && tool.category.as_deref() != Some("message")
+        })
+    }
+
     /// Every catalog tool.
     pub fn capability_tools(&self) -> impl Iterator<Item = GuidedCatalogRead<'_>> {
         self.tools.iter().map(|tool| GuidedCatalogRead {

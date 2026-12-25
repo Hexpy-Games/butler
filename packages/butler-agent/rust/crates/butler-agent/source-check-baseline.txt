@@ -11,11 +11,11 @@ src/host/guided/command.rs	GuidedCommand::execute_observation	149
 src/host/guided/command/evidence.rs	capability_receipts	85
 src/host/guided/command/output.rs	from_streams	159
 src/host/guided/command/output/assemble.rs	assemble	136
-src/host/guided/factory.rs	<GuidedTurnFactoryAdapter as GuidedTurnFactory>::bind_pre_model	163
+src/host/guided/factory.rs	<GuidedTurnFactoryAdapter as GuidedTurnFactory>::bind_pre_model	157
 src/host/guided/file_effects/edit.rs	decode	115
 src/host/guided/file_effects/edit.rs	recover	149
 src/host/guided/file_effects/edit/legacy.rs	recover	90
-src/host/guided/preparation.rs	GuidedPreparation::prepare	100
+src/host/guided/preparation.rs	GuidedPreparation::prepare	95
 src/host/guided/project_tools.rs	GuidedProjectTools::run	126
 src/host/guided/project_tools/evidence.rs	canonical_record	89
 src/host/guided/project_tools/lifecycle.rs	execute	86
@@ -32,7 +32,7 @@ src/host/guided/work_streams/prompt.rs	render	92
 src/host/guided/work_streams/storage.rs	Store::update_todo	101
 src/host/mcp/registry_cli.rs	run	162
 src/host/memory_jobs/recall_metrics.rs	<RecallMetrics as RecallMetricSink>::record	107
-src/host/runtime.rs	AgentRuntime::open	350
+src/host/runtime.rs	AgentRuntime::open	348
 src/host/service/ingress/bind.rs	bind_and_request	132
 src/host/service/ingress/bind.rs	control_request	81
 src/host/service/ingress/bind/policy.rs	upsert_app_binding	202

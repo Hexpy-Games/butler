@@ -3,12 +3,13 @@
 use butler_core::json::JsonDocument;
 use butler_turn::btcc::{
     AccessDecision, AuthorityAdmissionInput, AuthorityAdmissionResult, BtccError, CapabilityKind,
-    GrantUse, GuidedInvocation, ModelRoundToolCall, ToolExecutionError, ToolJournalFinishStatus,
+    DenyReason, GrantUse, GuidedInvocation, ModelRoundToolCall, ToolExecutionError,
+    ToolJournalFinishStatus,
 };
 use serde_json::{Value, json};
 
 use super::access::ClassifiedAccess;
-use super::dispatch::file_observation;
+use super::dispatch::{change_gate, file_observation};
 use super::effect::PrepareError;
 use super::effect::authority::{AdmissionFields, attention_facts, build_admission_input};
 use super::occurrence::occurrence;
@@ -24,6 +25,9 @@ pub(super) async fn classify(
     call: &ModelRoundToolCall,
 ) -> Result<AccessDecision, BtccError> {
     owner.same_turn(invocation)?;
+    if change_gate::plan_mode_refuses(owner, &call.name, &call.arguments) {
+        return Ok(AccessDecision::Deny(DenyReason::PlanMode));
+    }
     permission_mode::in_access(owner, invocation, async {
         let kind = access::gated_kind(owner, call)
             .await

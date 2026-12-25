@@ -5,9 +5,9 @@ import { useButlerStore } from "@/app/store.ts";
 import { ComposerDecoration, composerDecorationEdge } from "@/butler-ds";
 
 /** Only appearance changes invalidate these elements; editor text never does. */
-export function useComposerDecoration({ authority, question, plan }: ReturnType<typeof useComposerDecision>) {
+export function useComposerDecoration({ authority, question }: ReturnType<typeof useComposerDecision>) {
   const replacesInput = Boolean(authority ? !authority.composingMessage
-    : question ? question.waiting : plan && !plan.editingInstruction);
+    : question?.waiting);
   const [theme, character] = useButlerStore(useShallow((state) => [
     state.settings.composer_decoration.theme,
     state.settings.composer_decoration.character,

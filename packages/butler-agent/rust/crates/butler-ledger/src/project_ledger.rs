@@ -41,7 +41,6 @@ pub use publication::{
     ProjectWorkPublicationError, ProjectWorkPublicationOutcome, ProjectWorkTarget,
     ProjectWorkTargetState, RecordEvidence, RecordSections,
 };
-pub(crate) use records::PlanRecordShow;
 pub use result_authority::prepare_exact_project_work_result_authority;
 pub use tool_scope::ProjectLedgerToolScopeLookup;
 mod legacy;
@@ -49,17 +48,6 @@ mod read_error;
 pub use read_error::ProjectLedgerReadError;
 pub use work::ProjectWork;
 pub use work_scope::ProjectWorkScopeLookup;
-
-/// A request to show one plan of the project a workspace resolves to.
-#[derive(Clone, Debug)]
-pub struct PlanRecordRead {
-    /// The workspace whose project identifies the Ledger.
-    pub workspace_path: String,
-    /// The App project id, the fallback Ledger id.
-    pub app_project_id: String,
-    /// The plan id to show.
-    pub plan_id: String,
-}
 
 /// The owner of every Project Ledger under one Butler data root: reads run
 /// on bounded blocking permits, publications one at a time, and `close`
@@ -127,35 +115,6 @@ impl ProjectLedger {
                 idle: Notify::new(),
             }),
         }
-    }
-
-    /// The plan `input` names, as the Bun record reader shows it.
-    pub async fn show_plan_record(
-        &self,
-        input: PlanRecordRead,
-    ) -> Result<PlanRecordShow, ProjectLedgerReadError> {
-        self.run(move |root, _| {
-            let project = active_reference::resolve(root, &input)?;
-            records::show_plan(root, &project, &input.plan_id)
-        })
-        .await
-    }
-
-    /// Resolve an App-owned Project Ledger reference before a Plan decision.
-    pub async fn resolve_app_plan_root(
-        &self,
-        app_project_id: String,
-        ledger_project_id: String,
-    ) -> Result<PathBuf, ProjectLedgerReadError> {
-        self.run(move |root, _| {
-            active_reference::resolve_reference(
-                root,
-                None,
-                &app_project_id,
-                Some(&ledger_project_id),
-            )
-        })
-        .await
     }
 
     /// The dashboard snapshot of the bound Ledger.

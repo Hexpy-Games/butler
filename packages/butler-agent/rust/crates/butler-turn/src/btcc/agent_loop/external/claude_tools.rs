@@ -3,7 +3,7 @@
 use butler_core::json::{CanonicalKeyOrder, canonical_json};
 use serde_json::{Map, Value, json};
 
-use crate::btcc::DenyReason;
+use crate::btcc::{DenyReason, PLAN_MODE_REFUSAL};
 
 use super::registry::ExternalToolDescriptor;
 
@@ -17,7 +17,8 @@ pub(super) const CLAUDE_DROPPED_TOOLS: &[&str] = &[
 ];
 
 pub(super) enum MappedClaudeTool {
-    /// Allowed without calling Butler's access classifier (`mcp__butler__*`, `TodoWrite`).
+    /// Allowed without calling Butler's access classifier (`mcp__butler__*`, `TodoWrite`,
+    /// and `ToolSearch`, which only loads tool definitions).
     Allow,
     /// Rejected immediately because required target fields are missing.
     Deny(String),
@@ -30,7 +31,7 @@ pub(super) enum MappedClaudeTool {
 
 /// Maps a Claude CLI tool invocation to a Butler-shaped tool name and arguments.
 pub(super) fn map_claude_tool(name: &str, input: &Map<String, Value>) -> MappedClaudeTool {
-    if name.starts_with("mcp__butler__") || name == "TodoWrite" {
+    if name.starts_with("mcp__butler__") || matches!(name, "TodoWrite" | "ToolSearch") {
         return MappedClaudeTool::Allow;
     }
     match name {
@@ -196,6 +197,7 @@ pub(super) fn deny_reason_text(reason: DenyReason) -> String {
         DenyReason::FullAccessRequired => "Full access is required for this action.".into(),
         DenyReason::UserRule => "Blocked by the user's permission rules.".into(),
         DenyReason::Unsupported => "not supported by this host".into(),
+        DenyReason::PlanMode => PLAN_MODE_REFUSAL.into(),
     }
 }
 

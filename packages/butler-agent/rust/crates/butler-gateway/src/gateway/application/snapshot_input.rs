@@ -174,7 +174,7 @@ fn claimed_snapshot(
     let mut snapshot = db
         .query_row(
             "SELECT q.chat_id,q.turn_id,q.dispatched_message_id,t.attempt,q.text,m.created_at,\
-         t.execution_controls_json,q.project_source_refs_json,m.content_parts_json,\
+         t.execution_controls_json,COALESCE(q.project_source_refs_json,'[]'),m.content_parts_json,\
          q.control_resolution_json,c.kind,c.project_id,p.workspace_path,p.ledger_project_id,\
          b.seed_json,q.attachments_json,c.runtime_session_hint,q.app_posted FROM session_queued_messages q \
          JOIN turns t ON t.id=q.turn_id JOIN app_owned_messages m ON m.id=q.dispatched_message_id \
@@ -223,7 +223,7 @@ fn claimed_snapshot(
                         .map(|value| parse_json(&value, 8))
                         .transpose()?,
                     authority_request_ref: string_field(&resolution, "authority_request_ref"),
-                    plan_id: string_field(&resolution, "plan_id"),
+                    accepted_proposal: None,
                     attached_files: Vec::new(),
                     queue_attachments: parse_value(&attachments_json, 15)?,
                     reference_chats: Vec::new(),
@@ -240,6 +240,7 @@ fn claimed_snapshot(
             )
         })?;
     snapshot.output_store = super::outputs::output_store(db, &snapshot.chat_id)?;
+    snapshot.accepted_proposal = super::plan_proposals::accepted_proposal(db, queued_id)?;
     populate_snapshot_assets(db, &mut snapshot)?;
     Ok(snapshot)
 }
@@ -334,8 +335,8 @@ fn rebuilt_context(
             snapshot.message_id.clone().into(),
         );
     }
-    if let Some(value) = snapshot.plan_id.as_ref() {
-        context.insert("planId".into(), value.clone().into());
+    if let Some(value) = snapshot.accepted_proposal.as_ref() {
+        context.insert("acceptedProposal".into(), value.clone());
     }
     context
 }

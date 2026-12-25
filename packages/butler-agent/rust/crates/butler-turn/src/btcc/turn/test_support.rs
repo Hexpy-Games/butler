@@ -18,6 +18,7 @@ pub(super) fn agent_result() -> AgentLoopResult {
         artifacts: vec![],
         changed_files: vec![],
         answer_blocks: Vec::new(),
+        plan: None,
         model_identity: None,
     }
 }

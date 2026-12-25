@@ -2,24 +2,22 @@
 
 use std::sync::Arc;
 
-use butler_ledger::project_ledger::ProjectLedgerReadError;
 use butler_turn::btcc::{
     AuthorityDecision, BtccError, DurableWorkService, ExactResultReplaySelection,
     GuidedAuthorityDecision, GuidedContinuationBudgetFactory, GuidedPhaseInput,
     GuidedPhaseSelection, GuidedPreparationError, GuidedSourceRevision, GuidedTurnStart,
     GuidedWork, OperationResultReplayFactory, OperationResultRepository, OperationResultRuntime,
-    OperationResultRuntimeFactory, OperationResultScope, PrincipalAuthority, ProjectLedgerPlan,
-    ReplayMode, SemanticTurn, ToolJournalRepository, TurnContinuationBudgetPort, WorkTurnScope,
+    OperationResultRuntimeFactory, OperationResultScope, PrincipalAuthority, ReplayMode,
+    SemanticTurn, ToolJournalRepository, TurnContinuationBudgetPort, WorkTurnScope,
     guided_authority_loop_decision, load_guided_turn_work, select_phase, work_scope_for_turn,
 };
 use butler_turn::workspace::{SessionWorkspaceRecovery, WorkspaceReference};
 
-use crate::host::{AcceptedPlanProducer, GuidedCatalog};
+use crate::host::GuidedCatalog;
 
 pub(crate) struct GuidedPreparation {
     pub catalog: Arc<GuidedCatalog>,
     pub workspace: SessionWorkspaceRecovery,
-    pub accepted_plans: AcceptedPlanProducer,
     pub work: Arc<DurableWorkService>,
     pub authority: Arc<PrincipalAuthority>,
     pub journal: Arc<ToolJournalRepository>,
@@ -36,7 +34,6 @@ pub(crate) struct PreparedNativeGuidedTurn {
     pub semantic: SemanticTurn,
     pub phase: GuidedPhaseSelection,
     pub workspace: WorkspaceReference,
-    pub accepted_plan: Option<ProjectLedgerPlan>,
     pub initial_work: GuidedWork,
     pub work_scope: WorkTurnScope,
     pub authority_decision: Option<AuthorityDecision>,
@@ -63,37 +60,6 @@ impl GuidedPreparation {
         .map_err(preparation_error)
     }
 
-    async fn accepted_plan(
-        &self,
-        turn: &butler_turn::btcc::TurnRecord,
-        project_id: Option<&str>,
-        workspace: &WorkspaceReference,
-    ) -> Result<Option<ProjectLedgerPlan>, BtccError> {
-        let plan_id = turn
-            .context
-            .get("planId")
-            .and_then(serde_json::Value::as_str)
-            .filter(|v| !v.is_empty());
-        let plan =
-            if let (Some(id), Some(project)) = (plan_id, project_id.filter(|v| !v.is_empty())) {
-                let path = workspace.get().map_err(|e| contract(e.code()))?;
-                self.accepted_plans
-                    .read_accepted(
-                        path.to_string_lossy().into_owned(),
-                        project.to_owned(),
-                        id.to_owned(),
-                    )
-                    .await
-                    .map_err(ledger_error)?
-            } else {
-                None
-            };
-        if plan_id.is_some() && plan.is_none() {
-            return Err(contract("accepted_project_plan_unavailable"));
-        }
-        Ok(plan)
-    }
-
     pub(crate) async fn prepare(
         &self,
         start: &GuidedTurnStart<'_>,
@@ -117,9 +83,6 @@ impl GuidedPreparation {
                 .get("projectRef")
                 .and_then(serde_json::Value::as_str)
         });
-        if attended_project_plan(turn, &policy.tracking_mode, project_id) {
-            return Err(contract("guided_project_plan_mutation_unsupported"));
-        }
         let budget = self.budget.bind(turn, start.claim)?;
         if phase.replay_mode == ReplayMode::Available && turn.model_route.is_none() {
             return Err(contract(
@@ -136,7 +99,6 @@ impl GuidedPreparation {
             .await
             .map_err(BtccError::from)?;
         let workspace = recovered.workspace_reference;
-        let accepted_plan = self.accepted_plan(turn, project_id, &workspace).await?;
         let work_scope = work_scope_for_turn(turn, &policy.tracking_mode);
         let authority_owner = self.subsessions.authority_owner(&turn.session_id).await?;
         let path = workspace.get().map_err(|e| contract(e.code()))?;
@@ -184,7 +146,6 @@ impl GuidedPreparation {
             semantic,
             phase,
             workspace,
-            accepted_plan,
             initial_work,
             work_scope,
             authority_decision,
@@ -200,21 +161,6 @@ fn contract(code: &str) -> BtccError {
     BtccError::relayed(code.to_owned(), code)
 }
 
-#[expect(
-    clippy::needless_pass_by_value,
-    reason = "map_err/iterator adapter taking owned values"
-)]
-fn ledger_error(error: ProjectLedgerReadError) -> BtccError {
-    match error {
-        ProjectLedgerReadError::Resolution { code, .. }
-        | ProjectLedgerReadError::RecordShow { code, .. }
-        | ProjectLedgerReadError::Owner { code, .. }
-        | ProjectLedgerReadError::DashboardInternal { code, .. }
-        | ProjectLedgerReadError::DashboardUnavailable { code, .. } => contract(code),
-        ProjectLedgerReadError::DashboardChanged => contract("source_changed"),
-    }
-}
-
 fn preparation_error(error: GuidedPreparationError) -> BtccError {
     match error {
         GuidedPreparationError::Work(error) => error,
@@ -224,19 +170,4 @@ fn preparation_error(error: GuidedPreparationError) -> BtccError {
             BtccError::relayed("guided_policy_invalid", message)
         }
     }
-}
-
-fn attended_project_plan(
-    turn: &butler_turn::btcc::TurnRecord,
-    tracking_mode: &str,
-    project_id: Option<&str>,
-) -> bool {
-    // An unattended plan continues through the ordinary action permission gates;
-    // an action its mode cannot perform uses the existing schedule fail-fast path.
-    let unattended =
-        turn.context.pointer("/scheduleRun/unattended") == Some(&serde_json::Value::Bool(true));
-    !unattended
-        && tracking_mode == "ledger"
-        && project_id.is_some_and(|id| !id.is_empty())
-        && turn.model_selection.controls.get("planMode") == Some(&serde_json::Value::Bool(true))
 }

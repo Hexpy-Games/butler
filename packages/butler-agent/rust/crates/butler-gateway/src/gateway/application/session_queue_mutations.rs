@@ -173,7 +173,7 @@ impl AppApplication {
                     &transaction,
                     &subscribers,
                     &reservation_base.chat_id,
-                    &request_for_resolution,
+                    (&request_for_resolution, InputOrigin::User),
                     &settings_facts,
                     &reservation_base.created_at,
                 )?;
@@ -301,7 +301,7 @@ impl AppApplication {
                     db,
                     &subscribers,
                     &chat_id,
-                    &resolution_request,
+                    (&resolution_request, InputOrigin::User),
                     &settings_facts,
                     &created_at,
                 )
@@ -311,7 +311,6 @@ impl AppApplication {
         apply_current_bindings(
             &mut resolved.persisted,
             current.control_resolution_json.as_ref(),
-            request.plan_id.as_deref(),
         );
 
         let mut final_request = inspect_request;
@@ -341,11 +340,7 @@ impl AppApplication {
                 "Project sources are unavailable.",
             ));
         }
-        let input_identity_digest = admission_identity::input_digest_with_plan(
-            &final_request,
-            &prepared,
-            request.plan_id.as_deref(),
-        )?;
+        let input_identity_digest = admission_identity::input_digest(&final_request, &prepared)?;
         let visual = self
             .admit_visual_localized(VisualAdmissionRequest {
                 model_ref: resolved.resolution.model.clone(),

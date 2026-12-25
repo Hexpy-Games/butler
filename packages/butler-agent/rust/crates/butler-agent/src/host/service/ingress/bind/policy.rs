@@ -129,9 +129,9 @@ pub(super) async fn upsert_app_binding(
         controls.get("plan_mode").cloned().unwrap_or(Value::Null),
     );
     metadata.insert("turnExecutionControls".into(), controls.clone());
-    if let Some(plan) = context.get("planId") {
-        metadata.insert("plan_id".into(), plan.clone());
-    }
+    // Set on every message, so an accepted proposal belongs to one message only.
+    let accepted = context.get("acceptedProposal").cloned();
+    metadata.insert("accepted_proposal".into(), accepted.unwrap_or(Value::Null));
     let mut policy = json!({
         "accessMode":access.conversation,
         "trackingModeSource":source,"tracking_mode_source":source,

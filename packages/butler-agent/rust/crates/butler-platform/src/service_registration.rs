@@ -419,6 +419,22 @@ pub fn is_owned_by(directory: &Path) -> Result<bool, Error> {
     sys::is_owned_by(directory)
 }
 
+/// Whether a run of the registered job is still going (queued, or running
+/// before or after its service has published its record) on a host where
+/// removing the registration does not end that run. Always false on Unix,
+/// whose managers end the job with the registration. It does not check whose
+/// job it is: ask [`is_owned_by`] first.
+///
+/// # Errors
+///
+/// A manager that cannot be asked.
+pub fn login_start_running() -> Result<bool, Error> {
+    if manager_disabled() {
+        return Ok(false);
+    }
+    sys::login_start_running()
+}
+
 fn unsupported_message() -> &'static str {
     match sys::MANAGER {
         Manager::TaskScheduler => "service registration is unavailable",

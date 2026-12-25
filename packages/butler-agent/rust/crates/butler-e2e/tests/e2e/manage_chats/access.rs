@@ -256,55 +256,31 @@ async fn ses_05_outside_content_asks_again() -> Result<(), HarnessError> {
     outside_content_allows_a_rename().await
 }
 
-/// Leaves `chat` with a draft plan `PLAN-1` that waits for its decision.
-async fn draft_plan(s: &Scenario, chat: &str, title: &str) -> Result<(), HarnessError> {
-    let (_, turn) = s.turn(chat, "Plan the tidy-up").await?;
-    assert_eq!(turn_state(&turn), "delivered", "{turn}");
-    let db = rusqlite::Connection::open(s.sandbox.data.join("app-server/butler-client.sqlite"))?;
-    let ledger: String = db.query_row(
-        "SELECT p.ledger_project_id FROM projects p JOIN chats c ON p.id=c.project_id \
-         WHERE c.id=?1",
-        [chat],
-        |row| row.get(0),
-    )?;
-    let projects = s.sandbox.data.join("project-ledger/projects");
-    let plans = projects.join(ledger).join("plans");
-    std::fs::create_dir_all(&plans)?;
-    let file = format!(
-        "---\nschema: \"project-ledger.plan.v1\"\nkind: \"plan\"\nid: \"PLAN-1\"\n\
-         title: {}\nstatus: \"draft\"\ncreatedAt: \"2026-12-01T00:00:00.000Z\"\n\
-         updatedAt: \"2026-12-01T00:00:00.000Z\"\n---\n\n# Plan\n\nTidy up.\n",
-        json!(title)
-    );
-    std::fs::write(plans.join("plan-1.md"), file)?;
-    let document =
-        json!({"kind":"plan","id":"PLAN-1","title":title,"status":"draft","body":"Tidy up."});
-    db.execute(
-        "UPDATE messages SET plan_json=?1 WHERE id=(SELECT id FROM messages \
-         WHERE chat_id=?2 AND role='assistant' ORDER BY rowid DESC LIMIT 1)",
-        rusqlite::params![document.to_string(), chat],
-    )?;
-    Ok(())
-}
-
 #[tokio::test]
 async fn ses_05_an_accepted_plan_counts_as_posted_by_the_app() -> Result<(), HarnessError> {
     butler_e2e::gate!();
     let s = setup("SES-05-PLAN", Access::FullAccess).await?;
-    let body = json!({"source":"scratch","display_name":"Notes"});
-    let project = s.gw.post("/projects", body).await?.data()["project"]["id"].clone();
-    let body = json!({"kind":"project","title":"Planning","project_id":project});
-    let reply = s.gw.post("/sessions", body).await?;
-    let planning = reply.data()["session"]["id"].as_str().unwrap().to_owned();
-    draft_plan(&s, &planning, "Tidy up").await?;
-    let path = format!("/sessions/{planning}/plan-decisions/PLAN-1");
-    let reply = s.gw.post(&path, json!({"action":"accept"})).await?;
+    s.provider()?
+        .set_chat_responder(crate::plan_mode::stub::respond);
+    let controls = json!({"plan_mode":true});
+    let reply = s.gw.patch("/sessions/general/controls", controls).await?;
+    assert_eq!(reply.status, 200, "{}", reply.text);
+    let spec = json!({"title":"Tidy up","text":"Tidy the notes."});
+    let (turn, _) = s.turn("general", &format!("fixture-plan:{spec}")).await?;
+    let messages = s.gw.messages("general").await?;
+    let proposal = messages
+        .iter()
+        .find(|row| row["role"] == "assistant" && row["turn_id"] == turn)
+        .and_then(|row| row["id"].as_str())
+        .unwrap_or_else(|| panic!("no reply: {messages:?}"));
+    let path = format!("/sessions/general/plan-proposals/{proposal}/accept");
+    let reply = s.gw.post(&path, json!({})).await?;
     assert_eq!(reply.status, 200, "{}", reply.text);
     let db = rusqlite::Connection::open(s.sandbox.data.join("app-server/butler-client.sqlite"))?;
     let app_posted: i64 = db.query_row(
         "SELECT app_posted FROM session_queued_messages \
-         WHERE json_extract(control_resolution_json,'$.plan_id')='PLAN-1'",
-        [],
+         WHERE json_extract(control_resolution_json,'$.proposal_message_id')=?1",
+        [proposal],
         |row| row.get(0),
     )?;
     assert_eq!(app_posted, 1, "the continuation counts as sent by the user");
@@ -312,7 +288,7 @@ async fn ses_05_an_accepted_plan_counts_as_posted_by_the_app() -> Result<(), Har
 }
 
 /// Has the model ask a question in general and puts it off; returns the question.
-async fn put_off(s: &Scenario, call: &str) -> Result<Value, HarnessError> {
+pub(crate) async fn put_off(s: &Scenario, call: &str) -> Result<Value, HarnessError> {
     let turn = ask(s, "general", call, "ask_user", questions()).await?;
     assert_eq!(turn_state(&turn), "waiting_for_form", "{turn}");
     let view = s.gw.get("/session-view?session_id=general").await?;
@@ -335,12 +311,12 @@ async fn answer_later(
     next_stopped(s, &before).await
 }
 
-async fn latest_turn(s: &Scenario) -> Result<Value, HarnessError> {
+pub(crate) async fn latest_turn(s: &Scenario) -> Result<Value, HarnessError> {
     Ok(s.gw.get("/session-view?session_id=general").await?.data()["latest_turn"].clone())
 }
 
 /// Sends the answer to a put off question: a typed request to delete `id`.
-async fn send_answer(
+pub(crate) async fn send_answer(
     s: &Scenario,
     question: &Value,
     call: &str,
@@ -355,7 +331,7 @@ async fn send_answer(
 }
 
 /// The first turn after `before` in general, once it stops.
-async fn next_stopped(s: &Scenario, before: &Value) -> Result<Value, HarnessError> {
+pub(crate) async fn next_stopped(s: &Scenario, before: &Value) -> Result<Value, HarnessError> {
     until(async || {
         let turn = latest_turn(s).await?;
         let stopped = ["waiting_for_form", "failed", "delivered"].contains(&turn_state(&turn));
@@ -384,7 +360,7 @@ async fn asks_then_deny(s: &Scenario, turn: &Value, id: &str) -> Result<(), Harn
 }
 
 /// A model that is unavailable for every chat round.
-fn unavailable(body: &Value) -> Option<ResponseRecord> {
+pub(crate) fn unavailable(body: &Value) -> Option<ResponseRecord> {
     (!is_title_request(body)).then(|| ResponseRecord {
         status: 503,
         headers: vec![],

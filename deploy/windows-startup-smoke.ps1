@@ -9,6 +9,7 @@ $protocolBefore = Get-Content "$env:HOME/protocol-before.json" -Raw
 $sid = [Security.Principal.WindowsIdentity]::GetCurrent().User.Value
 $name = "ButlerAgent-$sid"
 $testOwnsName = $false
+$expectedExecutable = [IO.Path]::GetFullPath((Join-Path $env:BUTLER_E2E_INSTALLED_ROOT 'butler-agent.exe'))
 function Invoke-Startup([string]$Action) {
     $ErrorActionPreference = 'Continue'
     $result = & $Launcher startup $Action --json
@@ -111,20 +112,25 @@ try {
     & schtasks /Delete /TN $name /F | Out-Null
     $ErrorActionPreference = 'Stop'
     if ($LASTEXITCODE -ne 0) { throw 'Native command failed' }
+    # Intentional order: uninstall at once, while the service has not come up yet.
     Invoke-Startup enable | Out-Null
     $ErrorActionPreference = 'Continue'
-    & $Launcher uninstall --keep-data --yes --json | Out-Null
+    $output = (& $Launcher uninstall --keep-data --yes --json 2>&1 | Out-String)
     $ErrorActionPreference = 'Stop'
-    if ($LASTEXITCODE -ne 0) { throw 'Uninstall failed' }
+    if ($LASTEXITCODE -ne 0) { throw "Uninstall failed: $output" }
     $ErrorActionPreference = 'Continue'
     & schtasks /Query /TN $name /XML 2>$null | Out-Null
     $ErrorActionPreference = 'Stop'
     if ($LASTEXITCODE -eq 0) { throw 'Uninstall retained task' }
+    if (Test-Path -LiteralPath (Split-Path $env:BUTLER_E2E_INSTALLED_ROOT)) { throw 'Uninstall retained agent home' }
+    if (Test-Path -LiteralPath $Launcher) { throw 'Uninstall retained launcher' }
+    if (@(Get-CimInstance Win32_Process | Where-Object {
+        $_.ExecutablePath -and [IO.Path]::GetFullPath($_.ExecutablePath) -eq $expectedExecutable
+    }).Count) { throw 'Uninstall left the service running' }
     'PASS Task Scheduler: XML, enable/run, disable/delete, foreign preservation, uninstall'
 } finally {
     # An assertion can fail while the just-started task is still publishing
     # its service receipt. Own only PIDs of this test's unique Agent binary.
-    $expectedExecutable = [IO.Path]::GetFullPath((Join-Path $env:BUTLER_E2E_INSTALLED_ROOT 'butler-agent.exe'))
     $owned = @(Get-CimInstance Win32_Process | Where-Object {
         $_.ExecutablePath -and [IO.Path]::GetFullPath($_.ExecutablePath) -eq $expectedExecutable
     } | ForEach-Object { Get-Process -Id $_.ProcessId -ErrorAction SilentlyContinue })

@@ -24,7 +24,6 @@ use crate::gateway::{
     TurnListView, TurnRecord,
 };
 use artifacts::artifact;
-pub(super) use plan::latest_plan_document_status;
 
 const PAGE_LIMIT: usize = 200;
 
@@ -312,6 +311,7 @@ fn message(
         );
     let retry_current = row.retry_with_current_controls
         || (legacy_resume && row.safe_error_code.as_deref() == Some("runtime_fault"));
+    let (plan_document, plan_proposal) = plan::project(row.plan_json.as_deref());
     Ok(MessageRecord {
         quiet: false,
         incomplete: row.incomplete,
@@ -345,7 +345,8 @@ fn message(
         attachments: (!files.is_empty()).then_some(files),
         artifacts: artifacts.filter(|items: &Vec<_>| !items.is_empty()),
         changed_files: (!changed.is_empty()).then_some(changed),
-        plan_document: parse_optional(row.plan_json.as_deref())?,
+        plan_document,
+        plan_proposal,
         answer_blocks: super::message_projection::answer_blocks(row.blocks_json.as_deref())?,
         work_blocks: None,
         turn_activity_rows: None,

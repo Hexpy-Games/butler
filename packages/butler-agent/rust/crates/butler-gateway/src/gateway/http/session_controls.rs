@@ -1,4 +1,4 @@
-//! Public session controls and Plan decision routes over the App owner.
+//! Public session controls and plan proposal routes over the App owner.
 
 use std::sync::Arc;
 
@@ -11,7 +11,7 @@ use serde_json::Value;
 
 use super::{HttpError, HttpState, MAX_REQUEST_BODY_SIZE, json, read_body_with_limit};
 use crate::gateway::{
-    AppPlanDecisionAction, AppPlanDecisionRequest, AppSessionControlUpdate,
+    AppSessionControlUpdate,
     protocol::{APP_PROTOCOL_VERSION, ApiEnvelope},
 };
 
@@ -54,24 +54,25 @@ pub(super) async fn route(
         )
         .map(Some);
     }
-    let Some((encoded_session, encoded_plan)) = path.split_once("/plan-decisions/") else {
+    let Some((encoded_session, encoded_message)) = path
+        .strip_suffix("/accept")
+        .and_then(|path| path.split_once("/plan-proposals/"))
+    else {
         return Ok(None);
     };
     if request.method() != Method::POST
         || encoded_session.is_empty()
         || encoded_session.contains('/')
-        || encoded_plan.is_empty()
-        || encoded_plan.contains('/')
+        || encoded_message.is_empty()
+        || encoded_message.contains('/')
     {
         return Ok(None);
     }
     let session_id = super::subsessions::decode_component(encoded_session)?;
-    let plan_id = super::subsessions::decode_component(encoded_plan)?;
-    let body = parse_body(request).await?;
-    let decision = plan_decision(&body)?;
+    let message_id = super::subsessions::decode_component(encoded_message)?;
     let data = state
         .application
-        .decide_session_plan(session_id, plan_id, decision)
+        .accept_plan_proposal(session_id, message_id)
         .await?;
     json(
         StatusCode::OK,
@@ -126,33 +127,6 @@ fn controls_update(value: &Value) -> Result<AppSessionControlUpdate, HttpError> 
             .and_then(Value::as_str)
             .map(str::to_owned),
         plan_mode: object.get("plan_mode").and_then(Value::as_bool),
-    })
-}
-
-fn plan_decision(value: &Value) -> Result<AppPlanDecisionRequest, HttpError> {
-    let invalid = || {
-        HttpError::public(
-            400,
-            "invalid_plan_decision",
-            "Plan decision action is required.",
-        )
-    };
-    let object = value.as_object().ok_or_else(invalid)?;
-    let action = match object.get("action").and_then(Value::as_str) {
-        Some("accept") => AppPlanDecisionAction::Accept,
-        Some("reject") => AppPlanDecisionAction::Reject,
-        Some("instruct") => AppPlanDecisionAction::Instruct,
-        _ => return Err(invalid()),
-    };
-    if object.get("instruction").is_some_and(|v| !v.is_string()) {
-        return Err(invalid());
-    }
-    Ok(AppPlanDecisionRequest {
-        action,
-        instruction: object
-            .get("instruction")
-            .and_then(Value::as_str)
-            .map(str::to_owned),
     })
 }
 

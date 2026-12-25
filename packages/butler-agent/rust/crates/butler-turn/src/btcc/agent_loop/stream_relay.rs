@@ -2,7 +2,7 @@
 //! runs, as `model.stream.text_delta` events coalesced to one event per
 //! stream per [`COALESCE`] window, so the durable progress path and the App
 //! see a bounded frame rate. When the loop discards a round's text (the round
-//! called tools other than answer_blocks, or its candidate was sent back or
+//! called tools whose text is not the answer, or its candidate was sent back or
 //! replaced) the relay publishes `model.stream.completed` with status
 //! `discarded` for that stream, after its deltas. When the loop retains a
 //! round's text for the next round, the next stream starts with it.

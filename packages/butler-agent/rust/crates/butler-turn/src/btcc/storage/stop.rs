@@ -187,6 +187,7 @@ fn delivered(
             artifacts: payload.artifacts,
             changed_files: payload.changed_files,
             answer_blocks: payload.answer_blocks,
+            plan: payload.plan,
         },
     )))
 }

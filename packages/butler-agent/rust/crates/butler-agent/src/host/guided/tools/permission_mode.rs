@@ -54,6 +54,18 @@ pub(super) async fn in_access<F: std::future::Future>(
     Ok(super::permission_surface::scope(snapshot, EXECUTION_ACCESS.scope(mode, future)).await)
 }
 
+/// Runs a plan-mode command of a full-access turn contained, as a read-only turn would.
+pub(super) async fn plan_command<F: std::future::Future>(
+    owner: &GuidedTools,
+    future: F,
+) -> F::Output {
+    if owner.binding.plan_mode && owner.access_mode() == AccessMode::FullAccess {
+        EXECUTION_ACCESS.scope(AccessMode::ReadOnly, future).await
+    } else {
+        future.await
+    }
+}
+
 pub(super) async fn approved(
     owner: &GuidedTools,
     occurrence: &str,

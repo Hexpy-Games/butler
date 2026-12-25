@@ -13,6 +13,7 @@ use std::{
     time::{Duration, Instant},
 };
 mod allowlist;
+mod app_logs;
 mod interruption;
 mod review;
 mod round2;

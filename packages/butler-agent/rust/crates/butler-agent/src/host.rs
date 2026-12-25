@@ -66,7 +66,6 @@ pub(crate) use crate::host::app::gateway_lifecycle::ActiveAppEndpoint;
 pub(crate) use crate::host::embedding::owner::EmbeddingOwner;
 pub(crate) use crate::host::guided::tool_output::open_tool_output;
 
-pub(crate) use crate::host::guided::active_plan::AcceptedPlanProducer;
 pub(crate) use crate::host::guided::vision::{ZaiVisionCapability, catalog_for_visual_admission};
 pub(crate) use crate::host::guided::work_streams::WorkStreams;
 pub(crate) use crate::host::guided::worker_profiles::AppWorkerProfileReader;

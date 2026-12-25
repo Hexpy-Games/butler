@@ -305,6 +305,8 @@ pub struct JournalCloseout {
     pub documents: Vec<String>,
     pub changed_files: Vec<crate::btcc::ChangedFileSummary>,
     pub answer_blocks: Vec<serde_json::Value>,
+    /// Title of the last proposal mark.
+    pub proposal: Option<String>,
 }
 
 /// Durable Work of a guided turn.

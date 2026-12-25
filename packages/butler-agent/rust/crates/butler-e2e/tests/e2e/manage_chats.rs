@@ -5,10 +5,10 @@
     clippy::panic,
     reason = "E2E assertions"
 )]
-mod access;
+pub(crate) mod access;
 mod actions;
 mod deferred;
-mod stub;
+pub(crate) mod stub;
 use butler_e2e::e2e::{
     HarnessError,
     cassette::Cassette,
@@ -40,7 +40,7 @@ async fn chat(s: &Scenario, title: &str) -> Result<String, HarnessError> {
     Ok(id)
 }
 
-async fn ask(
+pub(crate) async fn ask(
     s: &Scenario,
     chat: &str,
     id: &str,

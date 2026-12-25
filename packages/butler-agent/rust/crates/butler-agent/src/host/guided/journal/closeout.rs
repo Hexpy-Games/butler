@@ -16,6 +16,7 @@ pub(super) async fn collect(
     let mut artifacts = artifacts::ArtifactCollector::default();
     let mut changed = changed::ChangedCollector::default();
     let mut answer_blocks = Vec::new();
+    let mut proposal = None;
     let mut after = 0;
     loop {
         let page = journal
@@ -36,12 +37,17 @@ pub(super) async fn collect(
             if row.status == "completed" {
                 artifacts.add(row)?;
                 changed.add(row)?;
-                if row.tool_name == "answer_blocks"
-                    && row
-                        .result
-                        .as_ref()
-                        .is_some_and(|r| r.field("ok").ok().flatten() == Some("true"))
-                {
+                let accepted = row
+                    .result
+                    .as_ref()
+                    .is_some_and(|r| r.field("ok").ok().flatten() == Some("true"));
+                if row.tool_name == "propose_plan" && accepted {
+                    let arguments: serde_json::Value = row.arguments.read().map_err(invalid)?;
+                    proposal = arguments["title"].as_str().map(|title| {
+                        butler_core::public_text::trim_js_whitespace(title).to_owned()
+                    });
+                }
+                if row.tool_name == "answer_blocks" && accepted {
                     let mut spec: serde_json::Value = row.arguments.read().map_err(invalid)?;
                     butler_runtime::capabilities::answer_blocks::normalize(&mut spec);
                     butler_runtime::capabilities::answer_blocks::accept(
@@ -78,6 +84,7 @@ pub(super) async fn collect(
         artifacts,
         changed_files,
         answer_blocks,
+        proposal,
     })
 }
 
@@ -190,6 +197,7 @@ pub(super) fn merge_files(mut child: JournalCloseout, own: JournalCloseout) -> J
         artifacts: Vec::new(),
         changed_files: Vec::new(),
         answer_blocks: own.answer_blocks,
+        proposal: own.proposal,
         outputs: child.outputs,
         documents: child.documents,
     };
