@@ -77,6 +77,19 @@ async fn purge_waits_for_a_running_extraction_window() -> Result<(), HarnessErro
          VALUES('e2e-fix',?1,'user_statement','e2e'),('e2e-fix',?2,'user_statement','e2e')",
         [&source, &own_source],
     )?;
+    // A claim of A citing B reaches the search row of B's episode.
+    let rows = db.execute(
+        "UPDATE memory_episode_fts_v1 SET claims=claims||' '||?1 WHERE rowid IN \
+         (SELECT m.id FROM memory_episode_fts_meta m JOIN memory_chunk_sources s \
+         USING(episode_id) WHERE s.source_id=?2)",
+        [&gone, &own_source],
+    )?;
+    assert_eq!(rows, 1);
+    // The index is rewritten later; held here, so that the purge is what is seen.
+    db.execute_batch(
+        "CREATE TRIGGER e2e_hold_reindex BEFORE INSERT ON memory_episode_fts_meta \
+         BEGIN SELECT RAISE(ABORT,'injected'); END",
+    )?;
     // A quote of A in each stored plan of B's window.
     let plans = [
         ("memory_projection_windows", "normalized_plan_json"),
@@ -173,6 +186,13 @@ async fn purge_waits_for_a_running_extraction_window() -> Result<(), HarnessErro
         "{edited}"
     );
     // The same canonical form: a two-item array of strings.
+    let found = holders(&s.sandbox.data, &gone)?;
+    assert!(
+        !found
+            .iter()
+            .any(|path| path.starts_with("cognition/memory/generations")),
+        "{found:#?}"
+    );
     let hashed = json!(["extract-input", edited]).to_string();
     assert_eq!(sha, format!("{:x}", Sha256::digest(hashed)));
     for ((table, column), kept) in plans.into_iter().zip(planned) {
@@ -198,5 +218,6 @@ async fn purge_waits_for_a_running_extraction_window() -> Result<(), HarnessErro
         after["claims"][0]["evidence"].as_array().unwrap().len(),
         own_quotes
     );
+    db.execute_batch("DROP TRIGGER e2e_hold_reindex")?;
     s.finish().await
 }
