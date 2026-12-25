@@ -2,6 +2,15 @@
 use super::*;
 use butler_e2e::e2e::fixtures::FIXTURE_TIME;
 
+/// Holds a command until [`release`]: after the steps that must come first.
+pub(super) const GATE: &str = "while [ ! -f go ]; do sleep 0.2; done";
+
+/// Lets a command held by [`GATE`] in `general` go on.
+pub(super) fn release(s: &Scenario) -> Result<(), HarnessError> {
+    std::fs::write(s.sandbox.chat_folder("general")?.join("go"), "")?;
+    Ok(())
+}
+
 /// The time `ago` before the app's fixed clock.
 pub(super) fn before_now(ago: Duration) -> String {
     let at = chrono::DateTime::parse_from_rfc3339(FIXTURE_TIME).unwrap() - ago;
@@ -52,18 +61,10 @@ async fn a_woken_turn_starts_tainted() -> Result<(), HarnessError> {
         .lock()
         .unwrap()
         .insert(WOKEN.into(), vec![read]);
-    turn(
-        &s,
-        &script,
-        "general",
-        "Start the printer.",
-        vec![start(
-            "print",
-            "sleep 3; echo ready",
-            &json!({"wake":"output"}),
-        )],
-    )
-    .await?;
+    let printer = format!("{GATE}; echo ready");
+    let printer = start("print", &printer, &json!({"wake":"output"}));
+    turn(&s, &script, "general", "Start the printer.", vec![printer]).await?;
+    release(&s)?;
     wait_woken(&script, 1).await;
     let deadline = Instant::now() + Duration::from_secs(30);
     loop {
@@ -98,8 +99,10 @@ async fn a_deleted_chat_keeps_counting_for_the_hour() -> Result<(), HarnessError
     }
     seed_posted(&s, &chats[0], "stale", 2, Duration::from_hours(2))?;
     s.gw = s.agent.start_again().await?;
-    let printer = start("job", "sleep 3; echo done", &json!({"wake":"exit"}));
+    let printer = format!("{GATE}; echo done");
+    let printer = start("job", &printer, &json!({"wake":"exit"}));
     turn(&s, &script, "general", "Start it.", vec![printer]).await?;
+    release(&s)?;
     let held =
         "SELECT count(*) FROM app_initiated_messages WHERE kind='command_event' AND state='held'";
     wait_count(&s, held).await?;
@@ -141,7 +144,8 @@ async fn a_schedules_command_wakes_as_that_run() -> Result<(), HarnessError> {
     butler_e2e::gate!();
     let (s, script, server) = scenario("WAKE-SCHEDULE", Access::FullAccess).await?;
     let prompt = "Start the nightly build.";
-    let build = start("build", "sleep 3; echo built", &json!({"wake":"exit"}));
+    let build = format!("{GATE}; echo built");
+    let build = start("build", &build, &json!({"wake":"exit"}));
     script
         .rounds
         .lock()
@@ -163,6 +167,8 @@ async fn a_schedules_command_wakes_as_that_run() -> Result<(), HarnessError> {
     let id = created.data()["automation"]["id"].clone();
     let due = s.gw.post("/automations/dispatch-due", json!({})).await?;
     assert_eq!(due.status, 202, "{}", due.text);
+    wait_count(&s, "SELECT count(*) FROM turns WHERE state='delivered'").await?;
+    release(&s)?;
     wait_woken(&script, 1).await;
     settled(&s).await?;
     let controls: String = woken_turn(&s, "execution_controls_json")?;
@@ -184,8 +190,10 @@ async fn a_reply_woken_in_quiet_hours_is_quiet() -> Result<(), HarnessError> {
         "quiet hours now",
     )
     .await?;
-    let build = start("build", "sleep 3; echo built", &json!({"wake":"exit"}));
+    let build = format!("{GATE}; echo built");
+    let build = start("build", &build, &json!({"wake":"exit"}));
     turn(&s, &script, "general", "Start it.", vec![build]).await?;
+    release(&s)?;
     wait_woken(&script, 1).await;
     settled(&s).await?;
     assert_eq!(woken_turn::<i64>(&s, "quiet")?, 1);
