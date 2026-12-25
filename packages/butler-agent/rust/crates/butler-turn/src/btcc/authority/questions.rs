@@ -200,6 +200,8 @@ pub struct QuestionBinding {
     pub slot: Option<String>,
     pub model_ref: String,
     pub reasoning_effort: String,
+    /// The permission the asking call runs under.
+    pub access_mode: crate::btcc::AccessMode,
 }
 pub fn question_request_ref(turn_id: &str, call_id: &str) -> String {
     format!("question-ref-{}", question_digest(turn_id, call_id, None))
@@ -260,12 +262,13 @@ impl PrincipalAuthority {
             if repo.has_open_question(&binding.owner_session_id)? {
                 return Err(AuthorityError::policy("question_card_open"));
             }
+            let mode = binding.access_mode.clone();
             let mut record = question_record(binding, questions, sha, now, &collation)?;
             if !wait {
                 record.decision = RequestDecision::Modified;
                 record.private_alternative_input = Some(r#"{"status":"deferred"}"#.into());
             }
-            repo.insert(&record)?;
+            repo.insert(&record, &mode)?;
             projection::admission(&record, &collation)
         })
         .await
