@@ -51,7 +51,7 @@ export function DocumentEditorHeader({ title, note, actions, menuActions, menuLa
  * A document being written: title line, status and the editable page in MarkdownContent's document
  * typography, so a document reads the same while edited as when read. The caller owns the editor engine;
  * `documentEditorClasses` names the classes its nodes take (headings, lists and block embeds need none
- * beyond their elements). Paragraphs Butler is changing take `data-butler-editing="true"`: a Butler-ink
+ * beyond their elements; checklist items use `checkItem` / `checkItemChecked`). Paragraphs Butler is changing take `data-butler-editing="true"`: a Butler-ink
  * wash and rule, faded in and out.
  */
 export function DocumentEditor({ title, note, actions, menuActions, menuLabel, menuRef, controls, children, formatBar, className, ...props }: DocumentEditorProps) {
@@ -71,6 +71,9 @@ export const documentEditorClasses = {
   root: styles.root,
   bold: styles.bold,
   italic: styles.italic,
+  strike: styles.strike,
+  checkItem: styles.checkItem,
+  checkItemChecked: styles.checkItemChecked,
   blockEmbed: styles.blockEmbed,
 } as const;
 
