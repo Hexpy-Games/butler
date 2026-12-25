@@ -71,6 +71,11 @@ async fn a_chat_that_deletes_itself_is_purged_after_its_reply() -> Result<(), Ha
     let app = open(&s, APP)?;
     rules::until(|| scalar(&app, chats, &a).is_ok_and(|count| count == 0)).await;
     purged(&s, &a).await?;
+    let sent = s.provider()?.requests();
+    assert!(
+        !sent.iter().any(|r| r.to_string().contains(&queued)),
+        "the queued message started"
+    );
     s.agent.terminate().await?;
     let data = s.sandbox.data.clone();
     // A purge leaves the chat's own workspace folder and the files made in it.
