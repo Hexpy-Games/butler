@@ -93,6 +93,7 @@ fn conversation_purge(context: Context<'_>) -> Arc<crate::host::purge::Conversat
         turns: context.runtime.turn_purge.clone(),
         conversations: context.runtime.conversations.clone(),
         bindings: context.runtime.bindings.clone(),
+        inbound: context.runtime.inbound_queue.clone(),
         work_streams: context.runtime.work_streams.clone(),
         data_root: context.data_root.to_path_buf(),
         rules: context.runtime.memory_writes.clone(),

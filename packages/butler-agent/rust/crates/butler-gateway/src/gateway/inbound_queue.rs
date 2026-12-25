@@ -13,7 +13,7 @@ pub use record::{ClaimedInboundEvent, QueuedInboundEvent};
 
 use parking_lot::Mutex;
 use std::{
-    collections::HashSet,
+    collections::{BTreeSet, HashSet},
     path::{Path, PathBuf},
     sync::Arc,
 };
@@ -106,6 +106,16 @@ impl InboundQueue {
         self.blocking(move |queue| {
             let _guard = queue.lane.lock();
             storage::withdraw_failed(&queue.root, &queue_id)
+        })
+        .await
+    }
+
+    /// Removes the waiting records of `sessions`, so that none of them starts.
+    /// True while a claimed record of them is still being handled.
+    pub async fn withdraw_sessions_async(&self, sessions: BTreeSet<String>) -> QueueResult<bool> {
+        self.blocking(move |queue| {
+            let _guard = queue.lane.lock();
+            storage::withdraw_sessions(&queue.root, &sessions)
         })
         .await
     }

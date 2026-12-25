@@ -1,10 +1,15 @@
-//! Routing hints of queue records, read for the Settings conversation repair.
+//! Routing hints of queue records, read for the Settings conversation repair
+//! and the purge of deleted conversations.
 
-use std::{collections::HashSet, path::Path};
+use std::{
+    collections::{BTreeSet, HashSet},
+    fs,
+    path::{Path, PathBuf},
+};
 
 use serde::Deserialize;
 
-use super::io::{file_names, read};
+use super::io::{file_names, io_error, read};
 use crate::gateway::inbound_queue::QueueResult;
 
 #[derive(Deserialize)]
@@ -20,19 +25,21 @@ struct Hints {
     session_id: Option<String>,
 }
 
-/// Routing hints of every record in `state`; unparsable records are skipped.
-fn hints(root: &Path, state: &str) -> QueueResult<Vec<Hints>> {
+/// The file and routing hints of every record in `state`; unparsable records
+/// are skipped.
+fn hints(root: &Path, state: &str) -> QueueResult<Vec<(PathBuf, Hints)>> {
     let dir = root.join(state);
     let mut all = Vec::new();
     for name in file_names(&dir)? {
-        let Some(record) = read(&dir.join(name))? else {
+        let path = dir.join(name);
+        let Some(record) = read(&path)? else {
             continue;
         };
         if let Ok(Routing {
             routing_hints: Some(hints),
         }) = record.envelope.read::<Routing>()
         {
-            all.push(hints);
+            all.push((path, hints));
         }
     }
     Ok(all)
@@ -44,7 +51,7 @@ pub(in crate::gateway::inbound_queue) fn live(
 ) -> QueueResult<(HashSet<String>, HashSet<String>)> {
     let (mut turns, mut sessions) = (HashSet::new(), HashSet::new());
     for state in ["pending", "processing"] {
-        for hints in hints(root, state)? {
+        for (_, hints) in hints(root, state)? {
             turns.extend(hints.turn_id);
             sessions.extend(hints.session_id);
         }
@@ -62,9 +69,35 @@ pub(in crate::gateway::inbound_queue) fn settled(
         return Ok(settled);
     }
     for state in ["processed", "failed"] {
-        for hints in hints(root, state)? {
+        for (_, hints) in hints(root, state)? {
             settled.extend(hints.turn_id.filter(|turn| candidates.contains(turn)));
         }
     }
     Ok(settled)
+}
+
+/// Removes the pending records of `sessions`; true while a processing record of
+/// them is left.
+pub(in crate::gateway::inbound_queue) fn withdraw_sessions(
+    root: &Path,
+    sessions: &BTreeSet<String>,
+) -> QueueResult<bool> {
+    let of_them = |hints: &Hints| {
+        hints
+            .session_id
+            .as_ref()
+            .is_some_and(|session| sessions.contains(session))
+    };
+    for (path, hints) in hints(root, "pending")? {
+        if of_them(&hints) {
+            match fs::remove_file(path) {
+                Err(error) if error.kind() != std::io::ErrorKind::NotFound => {
+                    return Err(io_error(error));
+                }
+                _ => {}
+            }
+        }
+    }
+    let claimed = hints(root, "processing")?;
+    Ok(claimed.iter().any(|(_, hints)| of_them(hints)))
 }

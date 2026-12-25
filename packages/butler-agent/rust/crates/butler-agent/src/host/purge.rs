@@ -6,7 +6,7 @@ mod files;
 use std::{collections::BTreeSet, path::PathBuf, sync::Arc};
 
 use butler_gateway::gateway::{
-    AppConversationPurge, AppPurgeKeys, ApplicationFuture, GatewayApplicationError,
+    AppConversationPurge, AppPurgeKeys, ApplicationFuture, GatewayApplicationError, InboundQueue,
 };
 use butler_memory::cognition::{RememberedRuleOwner, purge_conversations};
 use butler_memory::profile::ProfileService;
@@ -24,6 +24,7 @@ pub(super) struct ConversationPurge {
     pub turns: Arc<SqlitePurgeRepository>,
     pub conversations: Arc<AgentConversationStore>,
     pub bindings: SessionBindingStore,
+    pub inbound: Arc<InboundQueue>,
     pub work_streams: Arc<WorkStreams>,
     pub data_root: PathBuf,
     pub rules: Arc<RememberedRuleOwner>,
@@ -71,12 +72,24 @@ impl AppConversationPurge for ConversationPurge {
 }
 
 impl ConversationPurge {
+    /// Fails while a turn of the tree is live or a claimed inbound event of it
+    /// is still being handled; its waiting events are withdrawn.
     async fn read_keys(&self, session: String) -> Result<AppPurgeKeys, GatewayApplicationError> {
         let turns = self
             .turns
             .capture(session)
             .await
             .map_err(GatewayApplicationError::internal_from)?;
+        let claimed = self
+            .inbound
+            .withdraw_sessions_async(turns.sessions.clone())
+            .await
+            .map_err(GatewayApplicationError::internal_from)?;
+        if claimed {
+            return Err(GatewayApplicationError::internal_from(
+                std::io::Error::other("A message of the deleted conversation is still handled"),
+            ));
+        }
         let conversations = self
             .conversations
             .purge_keys(turns.sessions.iter().cloned().collect())
