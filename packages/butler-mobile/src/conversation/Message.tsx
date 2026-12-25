@@ -77,9 +77,9 @@ export const Message = memo(function Message({ message, retryable, sessionId, pr
   return <View style={{ ...(bubble ? { alignSelf: "flex-start", width: "90%" } : { width: "100%" }), gap: t.length("--space-1") }}>
     {!bubble ? <MessageActivity message={message} liveRows={liveRows} /> : null}
     <MessageBody selectable={selectable} style={{ gap: t.length(bubble ? "--space-1" : "--space-3") }}>
-      {proposal ? <ProposalCard messageId={message.id} proposal={proposal}><Markdown text={message.text} /></ProposalCard>
-        : bubble ? (message.text.trim() ? <View style={{ alignSelf: "flex-start", maxWidth: "100%" }}><MessageBubble><Markdown text={message.text} /></MessageBubble></View> : null)
-        : <Markdown text={message.text} />}
+      {proposal ? <ProposalCard messageId={message.id} proposal={proposal}><Markdown text={message.text} streaming={message.status === "streaming"} /></ProposalCard>
+        : bubble ? (message.text.trim() ? <View style={{ alignSelf: "flex-start", maxWidth: "100%" }}><MessageBubble><Markdown text={message.text} streaming={message.status === "streaming"} /></MessageBubble></View> : null)
+        : <Markdown text={message.text} streaming={message.status === "streaming"} />}
       {message.answer_blocks?.length ? <AnswerBlocks sets={message.answer_blocks} /> : null}
       {failed ? <Text tone="danger">{copy.chat.failed}</Text> : null}
       {cancelled ? <Text tone="tertiary">{copy.chat.cancelled}</Text> : null}
