@@ -103,6 +103,7 @@ export interface CanonCopy {
   inlineEdit: { title: string; description: string; unsaved: string; keep: string; discard: string; saved: string; current: string };
   attachFile: string; fileTooLarge: string; tooManyAttachments: string; saving: string; uploadingFile: string;
   searchPlan: string; clearSearch: string; noResults: string;
+  planGroups: { active: string; finished: string; more: string; less: string };
   overview: string; noPlan: string; personalOrder: string;
   sharedOrder: string; backlogOrderHelp: string; sharedGrip: string; planMissing: string; changePlan: string;
   noEpics: string; noDescription: string; conversationFailed: string; epicPlaceholder: string;
