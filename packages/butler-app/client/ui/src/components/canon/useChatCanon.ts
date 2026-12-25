@@ -42,8 +42,8 @@ function mount(projectId: string, listener: () => void) {
 }
 
 /** Mounted answer blocks share one event-driven project read, with no idle cache. */
-export function useChatCanon(projectId: string) {
-  const subscribe = useCallback((notify: () => void) => mount(projectId, notify), [projectId]);
-  const snapshot = useCallback(() => readers.get(projectId)?.snapshot ?? loading, [projectId]);
+export function useChatCanon(projectId: string | null) {
+  const subscribe = useCallback((notify: () => void) => projectId === null ? () => {} : mount(projectId, notify), [projectId]);
+  const snapshot = useCallback(() => projectId === null ? loading : readers.get(projectId)?.snapshot ?? loading, [projectId]);
   return useSyncExternalStore(subscribe, snapshot);
 }

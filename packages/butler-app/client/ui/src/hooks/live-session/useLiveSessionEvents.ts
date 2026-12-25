@@ -249,6 +249,7 @@ export function useLiveSessionEvents(): void {
         refreshVisibleTaskGraphs();
         publishCanonTrustEvent({ type: "stream.reconcile_required" } as TimelineEvent);
         publishCanonQueueEvent({ type: "stream.reconcile_required" } as TimelineEvent);
+        publishCanonProposalEvent({ type: "stream.reconcile_required" } as TimelineEvent);
         // Module changes may have been missed while disconnected.
         void userWallpaperModules.refresh();
         const view = useButlerStore.getState().view;
