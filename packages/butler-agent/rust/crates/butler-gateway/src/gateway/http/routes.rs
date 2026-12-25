@@ -222,6 +222,7 @@ pub(super) const ROUTES: &[(&str, Handler)] = &[
     ("/sessions/{id}/canon/queue/take/{epic}", Handler::Canon),
     ("/projects/{id}/canon", Handler::Canon),
     ("/projects/{id}/canon/tags", Handler::Canon),
+    ("/projects/{id}/canon/priorities", Handler::Canon),
     ("/canon/tags/{id}", Handler::Canon),
     ("/canon/plans/{id}", Handler::Canon),
     ("/canon/epics/{id}", Handler::Canon),

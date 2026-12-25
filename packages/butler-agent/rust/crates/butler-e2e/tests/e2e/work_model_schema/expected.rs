@@ -29,7 +29,7 @@ pub(super) fn assert_rows(db: &Connection) -> rusqlite::Result<()> {
         ("canon_session_epics", 7),
         ("canon_audit", 4),
         ("canon_events", 1),
-        ("canon_counters", 4),
+        ("canon_counters", 5),
         ("canon_intents", 0),
         ("canon_cursors", 0),
         ("canon_epic_work_links", 0),
@@ -192,6 +192,7 @@ pub(super) fn assert_rows(db: &Connection) -> rusqlite::Result<()> {
         values(db, "SELECT * FROM canon_counters ORDER BY key")?,
         json!([
             ["project", "butler", "backlog_revision", 17],
+            ["project", "butler", "epic_number", 9],
             ["project", "butler", "epics", 9],
             ["project", "butler", "plans", 1],
             ["project", "butler", "spec_nodes", 8]

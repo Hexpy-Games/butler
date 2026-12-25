@@ -97,12 +97,11 @@ impl crate::gateway::GatewayProjectDashboard for AppApplication {
     fn attach_project_dashboard_artifact(
         &self,
         project_id: String,
-        artifact_id: String,
-        revision: String,
+        source: AppProjectDashboardSourceQuery,
     ) -> ApplicationFuture<MessageFileRef> {
         let this = self.clone_handle();
         Box::pin(async move {
-            this.attach_project_dashboard_artifact_owned(project_id, artifact_id, revision)
+            this.attach_project_dashboard_artifact_owned(project_id, source)
                 .await
         })
     }

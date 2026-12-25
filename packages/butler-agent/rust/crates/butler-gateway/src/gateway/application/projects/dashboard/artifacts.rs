@@ -1,5 +1,6 @@
 //! Exact published-artifact reads and explicit copy-through attachment.
 
+use bytes::Bytes;
 use rusqlite::{Connection, OptionalExtension, params};
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
@@ -12,6 +13,11 @@ use super::cursor::{self, ArtifactCursor};
 use super::project::read_project;
 use crate::gateway::{AppFileUpload, MessageFileRef};
 use butler_core::public_text::sanitize_public_text;
+
+/// A reply that reached the chat: what Butler published.
+const DELIVERED_REPLY: &str = "m.role='assistant' AND m.status='delivered' AND \
+     NOT (m.safe_error_code IS NOT NULL AND m.safe_error_code IN \
+     ('app_turn_queue_failed','goal_completion_incomplete'))";
 
 pub(super) async fn get(
     application: &AppApplication,
@@ -41,9 +47,19 @@ pub(super) async fn get(
         .as_ref()
         .map_or_else(String::new, |cursor| cursor.file_id.clone());
     let limit = query.limit;
+    let from_user = query.from_user;
     let rows = application
         .storage
-        .read(move |db| read_artifact_page(db, &project_key, before_rowid, &before_file, limit))
+        .read(move |db| {
+            read_artifact_page(
+                db,
+                &project_key,
+                before_rowid,
+                &before_file,
+                limit,
+                from_user,
+            )
+        })
         .await
         .map_err(app_error)?;
     let selected = rows.iter().take(query.limit).collect::<Vec<_>>();
@@ -61,7 +77,7 @@ pub(super) async fn get(
         .flatten();
     let items = selected
         .iter()
-        .map(|row| artifact_summary(row, project_id))
+        .map(|row| artifact_summary(row, project_id, from_user))
         .collect::<Result<Vec<_>, _>>()
         .map_err(app_error)?;
     Ok(json!({
@@ -95,13 +111,24 @@ pub(super) async fn attach(
     if bytes.len() as u64 != file.size_bytes || digest(&bytes) != revision {
         return Err(source_changed("Source changed. Reload it."));
     }
+    upload_copy(application, file.safe_name, Some(file.mime_type), bytes).await
+}
+
+/// Uploads a copy for the composer. A copy is not a new attachment of the user's.
+pub(super) async fn upload_copy(
+    application: &AppApplication,
+    name: String,
+    mime_type: Option<String>,
+    bytes: Bytes,
+) -> Result<MessageFileRef, GatewayApplicationError> {
     application
         .upload_message_file(AppFileUpload {
             browser_tab: None,
             owner_session_id: None,
-            name: file.safe_name,
-            mime_type: Some(file.mime_type),
+            name,
+            mime_type,
             bytes,
+            copied: true,
         })
         .await
 }
@@ -121,21 +148,25 @@ fn read_artifact_page(
     before_rowid: i64,
     before_file: &str,
     limit: usize,
+    from_user: bool,
 ) -> Result<Vec<ArtifactRow>, AppStorageError> {
+    let role = if from_user {
+        "m.role='user' AND f.copied=0"
+    } else {
+        DELIVERED_REPLY
+    };
     let mut statement = db
-        .prepare(
+        .prepare(&format!(
             "SELECT m.rowid,m.id,c.id,m.turn_id,c.title,f.id,f.kind,f.mime_type,\
              f.safe_name,f.size_bytes,f.sha256,f.storage_name,f.created_at,f.source_label,f.deliverable,f.title,f.width,f.height \
              FROM chats c CROSS JOIN app_message_owners mo ON mo.chat_id=c.id \
              CROSS JOIN messages m ON m.chat_id=mo.source_chat_id AND m.rowid BETWEEN mo.first_rowid AND mo.last_rowid \
              JOIN message_attachments a ON a.message_id=m.id \
              JOIN message_files f ON f.id=a.file_id WHERE c.project_id=?1 \
-             AND m.role='assistant' AND m.status='delivered' AND \
-             NOT (m.safe_error_code IS NOT NULL AND m.safe_error_code IN \
-             ('app_turn_queue_failed','goal_completion_incomplete')) \
+             AND {role} \
              AND (m.rowid<?2 OR (m.rowid=?2 AND f.id<?3)) \
-             ORDER BY m.rowid DESC,f.id DESC LIMIT ?4",
-        )
+             ORDER BY m.rowid DESC,f.id DESC LIMIT ?4"
+        ))
         .map_err(AppStorageError::sqlite)?;
     statement
         .query_map(
@@ -173,7 +204,11 @@ fn read_artifact_page(
         .map_err(AppStorageError::sqlite)
 }
 
-fn artifact_summary(row: &ArtifactRow, project_id: &str) -> Result<Value, AppStorageError> {
+fn artifact_summary(
+    row: &ArtifactRow,
+    project_id: &str,
+    uploaded: bool,
+) -> Result<Value, AppStorageError> {
     let file = super::super::super::read_model::message_file_ref(&row.file)?;
     let id = format!("artifact-{}", file.file_id);
     Ok(artifact_value(ArtifactValueInput {
@@ -185,6 +220,7 @@ fn artifact_summary(row: &ArtifactRow, project_id: &str) -> Result<Value, AppSto
         turn_id: row.turn_id.as_deref(),
         session_title: &row.session_title,
         revision: &file.sha256,
+        uploaded,
     }))
 }
 
@@ -198,6 +234,7 @@ struct ArtifactValueInput<'a> {
     turn_id: Option<&'a str>,
     session_title: &'a str,
     revision: &'a str,
+    uploaded: bool,
 }
 
 fn artifact_value(input: ArtifactValueInput<'_>) -> Value {
@@ -210,6 +247,7 @@ fn artifact_value(input: ArtifactValueInput<'_>) -> Value {
         turn_id,
         session_title,
         revision,
+        uploaded,
     } = input;
     json!({
         "id":id,
@@ -218,7 +256,7 @@ fn artifact_value(input: ArtifactValueInput<'_>) -> Value {
         "message_id":message_id,
         "turn_id":turn_id,
         "file_id":file.file_id,
-        "kind":artifact_kind(file),
+        "kind":artifact_kind(file, uploaded),
         "title":sanitize_public_text(&file.safe_name, ""),
         "safe_path_label":sanitize_public_text(&file.safe_name, ""),
         "url":file.url,
@@ -231,11 +269,14 @@ fn artifact_value(input: ArtifactValueInput<'_>) -> Value {
     })
 }
 
-fn artifact_kind(file: &MessageFileRef) -> &'static str {
+fn artifact_kind(file: &MessageFileRef, uploaded: bool) -> &'static str {
     let name = file.safe_name.to_ascii_lowercase();
     let mime = file.mime_type.to_ascii_lowercase();
     if matches!(file.kind, crate::gateway::MessageFileKind::Image) {
         "image"
+    } else if uploaded {
+        // The user's own page is untrusted and shows as source.
+        "attachment"
     } else if mime == "text/csv" || name.ends_with(".csv") {
         "csv_file"
     } else if mime == "text/tab-separated-values" || name.ends_with(".tsv") {
@@ -269,6 +310,7 @@ pub(super) struct DashboardArtifact {
     pub session_title: String,
     pub project_id: String,
     pub revision: String,
+    pub uploaded: bool,
 }
 
 pub(super) fn artifact_json(artifact: &DashboardArtifact) -> Value {
@@ -281,6 +323,24 @@ pub(super) fn artifact_json(artifact: &DashboardArtifact) -> Value {
         turn_id: artifact.turn_id.as_deref(),
         session_title: &artifact.session_title,
         revision: &artifact.revision,
+        uploaded: artifact.uploaded,
+    })
+}
+
+/// A published or attached file as a project source.
+pub(super) fn artifact_document(artifact: &DashboardArtifact) -> Value {
+    let title = sanitize_public_text(&artifact.file.safe_name, "");
+    json!({
+        "id":artifact.id,
+        "project_id":artifact.project_id,
+        "revision":artifact.revision,
+        "kind":"report",
+        "document_type":"artifact",
+        "title":title,
+        "safe_path_label":title,
+        "markdown":"",
+        "updated_at":artifact.file.created_at,
+        "artifact":artifact_json(artifact),
     })
 }
 
@@ -294,15 +354,15 @@ pub(super) fn read_artifact(
     };
     let row = db
         .query_row(
+            &format!(
             "SELECT m.id,c.id,m.turn_id,c.title, f.id,f.kind,f.mime_type,\
-             f.safe_name,f.size_bytes,f.sha256,f.storage_name,f.created_at,f.source_label,f.deliverable,f.title,f.width,f.height FROM chats c \
+             f.safe_name,f.size_bytes,f.sha256,f.storage_name,f.created_at,f.source_label,f.deliverable,f.title,f.width,f.height,m.role FROM chats c \
              CROSS JOIN app_message_owners mo ON mo.chat_id=c.id \
              CROSS JOIN messages m ON m.chat_id=mo.source_chat_id AND m.rowid BETWEEN mo.first_rowid AND mo.last_rowid JOIN message_attachments a ON a.message_id=m.id \
              JOIN message_files f ON f.id=a.file_id WHERE c.project_id=?1 AND f.id=?2 \
-             AND m.role='assistant' AND m.status='delivered' AND \
-             NOT (m.safe_error_code IS NOT NULL AND m.safe_error_code IN \
-             ('app_turn_queue_failed','goal_completion_incomplete')) \
-             ORDER BY m.rowid DESC LIMIT 1",
+             AND (m.role='user' OR ({DELIVERED_REPLY})) \
+             ORDER BY m.rowid DESC LIMIT 1"
+            ),
             params![project_id, file_id],
             |row| {
                 let file_id: String = row.get(4)?;
@@ -336,12 +396,14 @@ pub(super) fn read_artifact(
                         created_at,
                     },
                     sha256,
+                    row.get::<_, String>(17)? == "user",
                 ))
             },
         )
         .optional()
         .map_err(AppStorageError::sqlite)?;
-    let Some((message_id, session_id, turn_id, session_title, file_row, revision)) = row else {
+    let Some((message_id, session_id, turn_id, session_title, file_row, revision, uploaded)) = row
+    else {
         return Ok(None);
     };
     let file = super::super::super::read_model::message_file_ref(&file_row)?;
@@ -354,6 +416,7 @@ pub(super) fn read_artifact(
         session_title: sanitize_public_text(&session_title, ""),
         project_id: project_id.to_owned(),
         revision,
+        uploaded,
     }))
 }
 

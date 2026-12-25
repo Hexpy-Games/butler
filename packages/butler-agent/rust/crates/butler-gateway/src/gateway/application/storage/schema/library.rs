@@ -14,18 +14,32 @@ pub(super) fn create(db: &Connection) -> Result<(), AppStorageError> {
         CREATE TABLE IF NOT EXISTS browser_library_tag(norm TEXT PRIMARY KEY,name TEXT NOT NULL) WITHOUT ROWID;
         CREATE TABLE IF NOT EXISTS browser_library_item_tag(item_id TEXT NOT NULL,norm TEXT NOT NULL,PRIMARY KEY(item_id,norm)) WITHOUT ROWID;
         CREATE INDEX IF NOT EXISTS browser_library_tag_items ON browser_library_item_tag(norm,item_id);").map_err(AppStorageError::sqlite)?;
-    // Filter and sort keys mirrored from the payload (see `library::refresh`).
+    // Filter and sort keys mirrored from the payload (see `library::refresh`);
+    // `project_id` follows the chat (see `follow_projects`).
     for (column, definition) in [
         ("group_id", "TEXT"),
         ("site", "TEXT NOT NULL DEFAULT ''"),
         ("title_key", "TEXT NOT NULL DEFAULT ''"),
+        ("project_id", "TEXT"),
     ] {
         super::migration::ensure_column(db, "browser_library", column, definition)?;
     }
     db.execute_batch("CREATE INDEX IF NOT EXISTS browser_library_time ON browser_library(created_at DESC,id DESC);
         CREATE INDEX IF NOT EXISTS browser_library_group_time ON browser_library(kind,group_id,created_at DESC,id DESC);
         CREATE INDEX IF NOT EXISTS browser_library_site_time ON browser_library(kind,site,created_at DESC,id DESC);
-        CREATE INDEX IF NOT EXISTS browser_library_name ON browser_library(kind,title_key,id);").map_err(AppStorageError::sqlite)
+        CREATE INDEX IF NOT EXISTS browser_library_name ON browser_library(kind,title_key,id);
+        CREATE INDEX IF NOT EXISTS browser_library_project_time ON browser_library(project_id,created_at DESC,id DESC) WHERE project_id IS NOT NULL;
+        CREATE INDEX IF NOT EXISTS browser_library_session ON browser_library(json_extract(payload,'$.session')) WHERE kind IN ('doc','document','output');").map_err(AppStorageError::sqlite)
+}
+/// An artifact is in its chat's project, and stays there when the chat is deleted.
+/// Triggers keep this true for every writer, older versions included.
+pub(super) fn follow_projects(db: &Connection) -> Result<(), AppStorageError> {
+    db.execute_batch("CREATE TRIGGER IF NOT EXISTS library_project_insert AFTER INSERT ON browser_library WHEN NEW.kind IN ('doc','document','output') AND EXISTS(SELECT 1 FROM chats WHERE id=json_extract(NEW.payload,'$.session'))
+        BEGIN UPDATE browser_library SET project_id=(SELECT project_id FROM chats WHERE id=json_extract(NEW.payload,'$.session')) WHERE id=NEW.id; END;
+        CREATE TRIGGER IF NOT EXISTS library_project_update AFTER UPDATE OF payload ON browser_library WHEN NEW.kind IN ('doc','document','output') AND EXISTS(SELECT 1 FROM chats WHERE id=json_extract(NEW.payload,'$.session'))
+        BEGIN UPDATE browser_library SET project_id=(SELECT project_id FROM chats WHERE id=json_extract(NEW.payload,'$.session')) WHERE id=NEW.id; END;
+        CREATE TRIGGER IF NOT EXISTS library_project_move AFTER UPDATE OF project_id ON chats WHEN OLD.project_id IS NOT NEW.project_id
+        BEGIN UPDATE browser_library SET project_id=NEW.project_id WHERE kind IN ('doc','document','output') AND json_extract(payload,'$.session')=NEW.id; END;").map_err(AppStorageError::sqlite)
 }
 /// Runs once on the storage owner thread, in bounded primary-key pages.
 pub(super) fn recover(
@@ -61,6 +75,14 @@ pub(super) fn recover(
     }
     if !migrated(db, 4)? {
         recover_v4(db)?;
+    }
+    if !migrated(db, 5)? {
+        // v5: artifacts carry their chat's project, which outlives the chat.
+        let tx = db.savepoint().map_err(AppStorageError::sqlite)?;
+        tx.execute_batch("UPDATE browser_library SET project_id=(SELECT project_id FROM chats WHERE id=json_extract(browser_library.payload,'$.session')) WHERE kind IN ('doc','document','output');
+            INSERT INTO browser_library_migration(version) VALUES(5);")
+            .map_err(AppStorageError::sqlite)?;
+        tx.commit().map_err(AppStorageError::sqlite)?;
     }
     Ok(())
 }

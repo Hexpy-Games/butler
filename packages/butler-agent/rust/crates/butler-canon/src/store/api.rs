@@ -3,6 +3,7 @@ mod canon;
 pub mod canon_conversation;
 mod epic_delete;
 mod outbox;
+pub mod priorities;
 pub(in crate::store) use epic_delete::{
     relations as epic_relations, settle_panels, stale_spec_drafts,
 };
@@ -18,10 +19,11 @@ use crate::{
 };
 use Resource::{
     Activity, AllowGrant, BacklogOrder, Canon, CheckCriterion, Comment, CreateEpic, CreatePlan,
-    CreateTag, DeleteEpic, DeleteTag, DenyGrant, EditEpic, EditPlan, EditTag, Epic, Grants, List,
-    Plan, PlanOrder, ProposeNewSpec, ProposeSpec, RevokeGrant, Spec, Tags,
+    CreateTag, DeleteEpic, DeleteTag, DenyGrant, EditEpic, EditPlan, EditPriorities, EditTag, Epic,
+    Grants, List, Plan, PlanOrder, Priorities, ProposeNewSpec, ProposeSpec, RevokeGrant, Spec,
+    Tags,
 };
-pub use reads::{canon, epic, epic_only, plan};
+pub use reads::{canon, epic, epic_by_number, epic_only, plan};
 
 #[derive(Clone, Copy, Debug)]
 pub enum Resource {
@@ -50,6 +52,8 @@ pub enum Resource {
     CreateTag,
     EditTag,
     DeleteTag,
+    Priorities,
+    EditPriorities,
 }
 
 /// Identity-only PK lookups, shared by reads and edits before App project checks.
@@ -62,7 +66,8 @@ pub fn project_scope(db: &Connection, resource: Resource, id: &str) -> Result<St
         Activity | Comment | Epic | EditEpic | DeleteEpic | ProposeNewSpec => sql::EPIC_SCOPE,
         Plan | EditPlan | PlanOrder => sql::PLAN_SCOPE,
         EditTag | DeleteTag => sql::TAG_SCOPE,
-        Canon | CreatePlan | CreateEpic | BacklogOrder | Tags | CreateTag => {
+        Canon | CreatePlan | CreateEpic | BacklogOrder | Tags | CreateTag | Priorities
+        | EditPriorities => {
             return Ok(id.to_owned());
         }
     };
@@ -78,11 +83,12 @@ pub fn read(db: &Connection, resource: Resource, id: &str) -> Result<Value> {
         List | Grants | AllowGrant | DenyGrant | RevokeGrant | Comment | ProposeSpec
         | ProposeNewSpec | CheckCriterion => Err(Error::Invalid("request input required")),
         Tags => tags::list(db, id),
+        Priorities => priorities::list(db, id),
         Canon => canon(db, id),
         Plan => plan(db, id),
         Epic => epic(db, id),
         CreatePlan | EditPlan | CreateEpic | EditEpic | DeleteEpic | PlanOrder | BacklogOrder
-        | CreateTag | EditTag | DeleteTag => {
+        | CreateTag | EditTag | DeleteTag | EditPriorities => {
             Err(Error::Invalid("read requires a readable resource"))
         }
     }
@@ -121,6 +127,7 @@ pub fn write(
         CreateTag => tags::create(tx, ctx, id, input),
         EditTag => tags::edit(tx, ctx, id, input),
         DeleteTag => tags::delete(tx, ctx, id),
+        EditPriorities => priorities::edit(tx, ctx, id, input),
         CreatePlan => canon::create_plan(tx, ctx, id, input),
         EditPlan => canon::edit_plan(tx, ctx, id, input),
         CreateEpic => canon::create_epic(tx, ctx, id, input),
@@ -128,7 +135,9 @@ pub fn write(
         DeleteEpic => epic_delete::delete(tx, ctx, id, input),
         PlanOrder => canon::order(tx, ctx, Some(id), id, input),
         BacklogOrder => canon::order(tx, ctx, None, id, input),
-        Canon | Plan | Epic | Tags => Err(Error::Invalid("write requires an editable resource")),
+        Canon | Plan | Epic | Tags | Priorities => {
+            Err(Error::Invalid("write requires an editable resource"))
+        }
     }
 }
 fn input<T: serde::de::DeserializeOwned>(value: Value) -> Result<T> {

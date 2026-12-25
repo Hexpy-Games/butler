@@ -1,6 +1,9 @@
 //! First-message titles: bounded background work with rename-safe persistence.
 use super::*;
+use butler_models::models::parse_model_ref;
+use butler_turn::btcc::external_cli_label;
 use rusqlite::{Connection, OptionalExtension};
+use std::time::Duration;
 use tokio_util::{sync::CancellationToken, task::TaskTracker};
 use tracing::Instrument;
 
@@ -18,6 +21,17 @@ impl SessionTitleOwner {
     }
 }
 
+/// The time a title may take and how often a reply that is no title is asked for.
+/// An external program starts a process per attempt, about 2 s each when idle.
+fn budget(model: &str) -> (Duration, usize) {
+    let provider = parse_model_ref(model).provider_id;
+    if external_cli_label(&provider).is_some() {
+        (Duration::from_secs(20), 2)
+    } else {
+        (Duration::from_secs(5), 1)
+    }
+}
+
 impl AppApplication {
     pub(super) fn generate_session_title(&self, chat: String, model: String) {
         if chat == "general" || chat.starts_with("steward-") || chat.starts_with("worker-") {
@@ -30,18 +44,15 @@ impl AppApplication {
             trace_id = context.trace_id.as_deref(), turn_id = context.turn_id.as_deref(),
             chat_id = context.chat_id.as_deref(), message_id = context.message_id.as_deref());
         span.follows_from(tracing::Span::current());
+        let (limit, attempts) = budget(&model);
         self.session_titles.tasks.spawn(async move {
             let result = tokio::select! {
                 biased;
                 () = cancellation.cancelled() => return,
                 () = app.dependencies.service_shutdown.cancelled() => { cancellation.cancel(); return },
                 result = tokio::time::timeout(
-                    std::time::Duration::from_secs(5),
-                    app.generate_title(
-                        &chat,
-                        &model,
-                        cancellation.clone(),
-                    ),
+                    limit,
+                    app.generate_title(&chat, &model, attempts, cancellation.clone()),
                 ) => result,
             };
             cancellation.cancel();
@@ -60,6 +71,7 @@ impl AppApplication {
         &self,
         chat: &str,
         model: &str,
+        attempts: usize,
         cancellation: CancellationToken,
     ) -> Result<(), &'static str> {
         let id = chat.to_owned();
@@ -80,20 +92,21 @@ impl AppApplication {
         let Some((expected, prompt, runtime)) = input else {
             return Ok(());
         };
-        let generated = self
-            .dependencies
-            .session_title_generator
-            .generate(
-                AppSessionTitleInput {
-                    usage_session_id: Some(runtime),
-                    text: prompt.clone(),
-                    model_ref: model.to_owned(),
-                },
-                cancellation.clone(),
-            )
-            .await
-            .map_err(|_| "provider")?;
-        let title = normalized_title(&generated, &prompt).ok_or("invalid_output")?;
+        let mut title = None;
+        for _ in 0..attempts {
+            let request = AppSessionTitleInput {
+                usage_session_id: Some(runtime.clone()),
+                text: prompt.clone(),
+                model_ref: model.to_owned(),
+            };
+            let generator = &self.dependencies.session_title_generator;
+            let generated = generator.generate(request, cancellation.clone()).await;
+            title = normalized_title(&generated.map_err(|_| "provider")?, &prompt);
+            if title.is_some() {
+                break;
+            }
+        }
+        let title = title.ok_or("invalid_output")?;
         if cancellation.is_cancelled() {
             return Ok(());
         }

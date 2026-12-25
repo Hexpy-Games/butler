@@ -48,6 +48,7 @@ enum Step {
     Hook { hook: HookStep },
     Say { say: String },
     List { list: bool },
+    Fail { fail: String },
 }
 
 #[derive(Default)]
@@ -84,6 +85,13 @@ async fn main() -> Result<(), FakeClaudeError> {
         return Ok(());
     }
 
+    if probe_args
+        .iter()
+        .any(|arg| arg == "--no-session-persistence")
+    {
+        return one_shot(&probe_args);
+    }
+
     let token = std::env::var("BUTLER_TURN_TOKEN").unwrap_or_default();
     let args = parse_args(&token)?;
     let script_path = PathBuf::from(std::env::var("FAKE_CLAUDE_SCRIPT")?);
@@ -113,14 +121,46 @@ async fn main() -> Result<(), FakeClaudeError> {
             "claude_code_version": version()
         }))
         .await?;
-    let said = runner
+    let (said, failed) = runner
         .run_steps(script.get(launch_index).cloned().unwrap_or_default())
         .await?;
-    runner
-        .write_json(
-            &json!({"type":"result","subtype":"success","result":said,"session_id":session_id}),
-        )
-        .await
+    let mut result =
+        json!({"type":"result","subtype":"success","result":said,"session_id":session_id});
+    if failed {
+        result["is_error"] = json!(true);
+    }
+    runner.write_json(&result).await
+}
+
+/// A one-shot question: logs the launch, then prints its scripted messages.
+fn one_shot(args: &[String]) -> Result<(), FakeClaudeError> {
+    let script_path = std::env::var("FAKE_CLAUDE_ONE_SHOT_SCRIPT")?;
+    let log_path = std::env::var("FAKE_CLAUDE_ONE_SHOT_LOG")?;
+    let script: Vec<Vec<Value>> = serde_json::from_str(&std::fs::read_to_string(script_path)?)?;
+    let launch_index = std::fs::read_to_string(&log_path).map_or(0, |text| text.lines().count());
+    let stdin = std::io::read_to_string(std::io::stdin())?;
+    let cwd = std::env::current_dir()?;
+    let record = json!({
+        "pid": std::process::id(),
+        "args": args,
+        "stdin": stdin,
+        "env": sensitive_env_names(),
+        "cwd": cwd.to_string_lossy(),
+        "cwd_entries": std::fs::read_dir(&cwd)?.count(),
+    });
+    let mut log = OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(log_path)?;
+    log.write_all(format!("{record}\n").as_bytes())?;
+    for message in script.get(launch_index).into_iter().flatten() {
+        if message["hang"] == true {
+            std::thread::sleep(std::time::Duration::from_secs(600));
+        } else {
+            println!("{message}");
+        }
+    }
+    Ok(())
 }
 
 /// The version `--version` and `system/init` report.
@@ -175,7 +215,7 @@ impl FakeClaude {
         self.append_line(&format!("prompt_blocks={}", json!(texts)))
     }
 
-    async fn run_steps(&mut self, steps: Vec<Step>) -> Result<String, FakeClaudeError> {
+    async fn run_steps(&mut self, steps: Vec<Step>) -> Result<(String, bool), FakeClaudeError> {
         let mut said = String::new();
         let mut last_result = String::new();
         for step in steps {
@@ -188,6 +228,7 @@ impl FakeClaude {
                 }
                 Step::List { list: true } => self.log_mcp_tools().await?,
                 Step::List { list: false } => {}
+                Step::Fail { fail } => return Ok((fail, true)),
                 Step::Say { say } => {
                     let say = say.replace("$LAST_RESULT", &last_result);
                     said.push_str(&say);
@@ -199,7 +240,7 @@ impl FakeClaude {
                 }
             }
         }
-        Ok(said)
+        Ok((said, false))
     }
 
     /// Calls a Butler tool as the CLI does: the model's `tool_use`, the hook,

@@ -57,14 +57,14 @@ export function useBookmark(url?: string) {
   return bookmark;
 }
 export async function attachLibrary(session: string, item: LibraryItem) {
-  if (item.kind === "scrap" && !item.block) await attachElements(session, [item as PickedElement]);
+  if (item.kind === "scrap" && !item.block) await attachElements(session, [item as PickedElement], true);
   else {
     let data: Blob, name: string;
     if (item.file) {
       const response = await fetch(messageFileUrl(item.file)); if (!response.ok) throw new Error("Saved file is unavailable.");
       data = await response.blob(); name = item.file.safe_name;
     } else { data = new Blob([JSON.stringify({ untrusted_content: { kind: "web_page_data", item } })], { type: "application/json" }); name = "bookmark.json"; }
-    const file = await uploadMessageFile(new File([data], name, { type: data.type }), session);
+    const file = await uploadMessageFile(new File([data], name, { type: data.type }), session, true);
     await attachLibraryReference(session, { kind: "library", id: item.id, title: item.title, site: item.site ?? appCopy.browser[item.kind === "output" ? "output" : item.kind === "document" ? "document" : "bookmarks"], file });
   }
   const store = useButlerStore.getState(); store.openSession(session);

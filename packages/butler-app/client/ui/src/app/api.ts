@@ -180,7 +180,7 @@ function sessionViewResyncPath(
   return `${url.pathname}${url.search}`;
 }
 
-export async function uploadMessageFile(file: File, sessionId?: string): Promise<MessageFileRef> {
+export async function uploadMessageFile(file: File, sessionId?: string, copy = false): Promise<MessageFileRef> {
   const bridge = typeof window !== "undefined" ? window.butlerApp : undefined;
   if (typeof bridge?.uploadMessageFile === "function") {
     const bytes = await file.arrayBuffer();
@@ -189,6 +189,7 @@ export async function uploadMessageFile(file: File, sessionId?: string): Promise
       mimeType: file.type,
       sessionId,
       bytes,
+      copy,
     });
     return result.file;
   }
@@ -196,6 +197,7 @@ export async function uploadMessageFile(file: File, sessionId?: string): Promise
   const form = new FormData();
   form.set("file", file, file.name);
   if (sessionId) form.set("session_id", sessionId);
+  if (copy) form.set("copy", "true");
   const response = await fetch("/message-files", {
     method: "POST",
     body: form,

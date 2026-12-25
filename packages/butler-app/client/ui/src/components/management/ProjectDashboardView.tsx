@@ -14,7 +14,6 @@ import { ProjectDashboardHeader } from "./ProjectDashboardHeader.tsx";
 import { ProjectDocumentDialog } from "./ProjectDocumentDialog.tsx";
 import { ProjectDashboardComposer } from "./ProjectDashboardComposer.tsx";
 import { useProjectDashboardState, type ProjectDashboardTab } from "@/app/projectDashboardState.ts";
-import { useComposerStore } from "@/components/conversation/composerStore.ts";
 import { ProjectStatisticsPanel } from "./ProjectStatisticsPanel.tsx";
 import { ProjectOverviewPanel } from "./ProjectOverviewPanel.tsx";
 import { ProjectWorkBoard } from "./ProjectWorkBoard.tsx";
@@ -23,9 +22,8 @@ import { readProjectDocumentPage } from "@/app/projectDocumentSource.ts";
 import { notifyError } from "@/app/notifications.ts";
 import { ProjectDescription } from "./ProjectDescription.tsx";
 import { ProjectHistoryPanel } from "./ProjectHistoryPanel.tsx";
-import { ProjectResultsPanel } from "./ProjectResultsPanel.tsx";
 import { ProjectBriefingPanel } from "./ProjectBriefingPanel.tsx";
-import { useProjectArtifactAttachment } from "@/hooks/useProjectArtifactAttachment.ts";
+import { useProjectDocumentReference } from "@/hooks/useProjectArtifactAttachment.ts";
 import { useProjectDashboardScroll } from "@/hooks/useProjectDashboardScroll.ts";
 import { useProjectDashboardBackground } from "@/hooks/useProjectDashboardBackground.tsx";
 
@@ -58,11 +56,12 @@ export function ProjectDashboardView({
   const updateDashboardState = useProjectDashboardState((state) => state.update);
   const setTab = (tab: string) => { if (project) updateDashboardState(project.id, { tab: tab as ProjectDashboardTab }); };
   const selectionEpoch = useRef(0);
-  const attachArtifact = useProjectArtifactAttachment(project?.id);
+  const referenceDocument = useProjectDocumentReference(project?.id);
   const { background, onColumnRect, onComposerRect } = useProjectDashboardBackground(project);
   const { selected } = useCanonSelection(project?.id ?? "");
   const ledgerRevision = dashboard?.overview?.status === "ready" ? dashboard.overview.sourceRevision : "unavailable";
   const publicRevision = `${ledgerRevision}:${sessions.map((session) => `${session.id}:${session.last_activity_at}:${session.active_turn_state ?? ""}`).join("|")}`;
+  const materialsRevision = `${publicRevision}:${dashboard?.preferences?.revision}`;
   useEffect(() => { selectionEpoch.current++; setSelectedDocument(null); }, [project?.id]);
   const selectDocument = (document: ProjectDashboardDocument) => {
     const epoch = ++selectionEpoch.current;
@@ -121,9 +120,9 @@ export function ProjectDashboardView({
             {project && <ProjectBriefingPanel key={project.id} projectId={project.id} briefing={dashboard?.briefing}
               onSelect={selectDocument} onUpdated={retry} />}
             <ProjectOverviewPanel overview={dashboard?.overview} projectId={project?.id} onSelect={selectDocument} onShowAll={() => setTab("work")}
-              aside={project && <Section title={appCopy.projectSignpost.importantMaterials} description={appCopy.projectSignpost.importantMaterialsHelp}>
-              <ProjectMaterialsPanel key={`${project.id}:${ledgerRevision}:${dashboard?.preferences?.revision}`} projectId={project.id} onSelect={selectDocument} limit={4}
-                preferences={dashboard?.preferences} onShowAll={() => setTab("materials")} />
+              aside={project && <Section title={appCopy.projectSignpost.materials}>
+              <ProjectMaterialsPanel key={project.id} projectId={project.id} sessions={sessions} revision={materialsRevision}
+                onSelect={selectDocument} onReference={referenceDocument} limit={4} onShowAll={() => setTab("materials")} />
             </Section>} />
             {project && <ProjectBriefingPanel key={`${project.id}:suggestions`} section="suggestions" projectId={project.id} briefing={dashboard?.briefing}
               onSelect={selectDocument} onUpdated={retry} />}
@@ -131,9 +130,8 @@ export function ProjectDashboardView({
           <TabsContent value="statistics">{project && <ProjectStatisticsPanel projectId={project.id} revision={publicRevision} onSelect={selectDocument} />}</TabsContent>
         <TabsContent value="work">{project && <ProjectWorkBoard projectId={project.id} bottomInset={composerHeight}
           onOpenSession={onOpenSession ?? openSession} />}</TabsContent>
-        <TabsContent value="materials">{project && <Stack gap="xl"><ProjectMaterialsPanel key={`${project.id}:${ledgerRevision}:${dashboard?.preferences?.revision}`}
-          projectId={project.id} onSelect={selectDocument} preferences={dashboard?.preferences} onUpdated={retry} />
-          <ProjectResultsPanel key={`${project.id}:${publicRevision}`} projectId={project.id} preferences={dashboard?.preferences} onUpdated={retry} onSelect={selectDocument} /></Stack>}</TabsContent>
+        <TabsContent value="materials">{project && <ProjectMaterialsPanel key={project.id} projectId={project.id} sessions={sessions}
+          revision={materialsRevision} preferences={dashboard?.preferences} onUpdated={retry} onSelect={selectDocument} onReference={referenceDocument} />}</TabsContent>
         <TabsContent value="history">{project && <ProjectHistoryPanel key={`${project.id}:${publicRevision}`} projectId={project.id} onSelect={selectDocument} onOpenSession={onOpenSession ?? openSession} />}</TabsContent>
         </Tabs></Stack>
       </Stack>
@@ -149,10 +147,7 @@ export function ProjectDashboardView({
         onStartChatWithDocument={(document) => {
           if (!project?.id) return;
           setSelectedDocument(null);
-          if (document.artifact && document.revision) { void attachArtifact({ id: document.id, revision: document.revision }); return; }
-          const composer = useComposerStore.getState();
-          if (!composer.text.trim()) composer.setText(appCopy.projectSignpost.sourceQuestion);
-          void composer.addProjectDocument(document);
+          referenceDocument(document);
         }}
       />
     </ManagementPage>

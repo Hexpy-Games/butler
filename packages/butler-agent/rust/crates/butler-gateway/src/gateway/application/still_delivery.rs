@@ -45,6 +45,7 @@ impl AppApplication {
                     return Ok(json!({"still_file": self.message_file_metadata(file).await?}));
                 }
                 let input = AppFileUpload {
+                    copied: false,
                     browser_tab: Some(tab.clone()),
                     owner_session_id: Some(session),
                     name: "browser-step.jpg".into(),
