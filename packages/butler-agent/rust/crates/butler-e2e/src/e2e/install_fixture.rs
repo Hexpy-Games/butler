@@ -2,9 +2,10 @@
 //! `butler.native-agent-install.v1` archive around the binary under test,
 //! the update manifest that offers it, and hostile archives.
 
-use std::fs::{self, File};
+use std::fs::{self, File, OpenOptions};
 use std::io::Write;
 use std::path::{Path, PathBuf};
+use std::process::Command;
 
 use butler_platform::launcher::{self, AGENT_BINARY, STANDALONE_LAUNCHER};
 use butler_platform::process_names::Role;
@@ -15,6 +16,7 @@ use sha2::{Digest, Sha256};
 use tar::{Builder, EntryType, Header};
 
 use super::executable;
+use super::installation::snapshot;
 use super::{HarnessError, harness_error};
 
 mod zip;
@@ -31,47 +33,171 @@ pub struct Archive {
 }
 
 /// Builds this host's release archive in `out_dir` (a zip on Windows, a
-/// `.tar.gz` elsewhere): `binary` as the Agent executable, the sandbox helper
-/// when one sits beside it, the standalone launcher, a copy of `resources`,
-/// and the manifest with the digests the installer verifies. Versions built
-/// from one binary differ by version only, so their directories differ as well.
+/// `.tar.gz` elsewhere): `binary` as the Agent executable (stripped except on
+/// Windows, as releases ship it), the sandbox helper when one sits beside it,
+/// the standalone launcher, a copy of `resources`, and the manifest with the
+/// digests the installer verifies. Versions built from one binary differ by
+/// version only, so their directories differ as well. Equal inputs are packed
+/// once, into a cache shared across test processes, and copied from it.
 pub fn build_archive(
     out_dir: &Path,
     version: &str,
     binary: &Path,
     resources: &Path,
 ) -> Result<Archive, HarnessError> {
-    write_archive(
-        out_dir,
-        version,
-        binary,
-        resources,
-        &file_sha256(binary)?,
-        &tree_sha256(resources)?,
-    )
-}
-
-/// Builds both complete version archives from immutable scenario inputs.
-/// Hash each source once; the installer still verifies each extracted payload.
-pub fn build_archive_pair(
-    out_dir: &Path,
-    versions: [&str; 2],
-    binary: &Path,
-    resources: &Path,
-) -> Result<[Archive; 2], HarnessError> {
-    let binary_sha = file_sha256(binary)?;
+    let source_sha = file_sha256(binary)?;
     let resources_sha = tree_sha256(resources)?;
-    let build = |version| {
-        write_archive(
-            out_dir,
+    let helper = binary.with_file_name(helper_name());
+    let helper = helper.is_file().then_some(helper.as_path());
+    let helper_sha = helper.map(file_sha256).transpose()?.unwrap_or_default();
+    // The packing code is an input too: an edit to it must pack again.
+    let packer = include_str!("install_fixture.rs");
+    let zip_packer = include_str!("install_fixture/zip.rs");
+    let contents = hex(&Sha256::digest(format!(
+        "{source_sha}\n{helper_sha}\n{resources_sha}\n{packer}\n{zip_packer}"
+    )));
+
+    let cache = snapshot::cache_dir()?;
+    let lock = OpenOptions::new()
+        .create(true)
+        .truncate(false)
+        .write(true)
+        .open(cache.join("archive.lock"))?;
+    lock.lock()?;
+    let same_contents = format!("archive-{}-", &contents[..32]);
+    let version_sha = hex(&Sha256::digest(version));
+    let prefix = format!("{same_contents}{}-", &version_sha[..16]);
+    let (cached, sha8) = if let Some(hit) = cached_archive(&cache, &prefix)? {
+        hit
+    } else {
+        remove_other_contents(&cache, &same_contents)?;
+        pack_into_cache(
+            &cache,
+            &prefix,
             version,
             binary,
+            helper,
             resources,
-            &binary_sha,
             &resources_sha,
-        )
+        )?
     };
-    Ok([build(versions[0])?, build(versions[1])?])
+    fs::create_dir_all(out_dir)?;
+    let path = out_dir.join(archive_name(version, &sha8));
+    fs::copy(cached, &path)?;
+    archive(path, version, &sha8)
+}
+
+/// The cached archive named `<prefix><sha8>.<ext>`, with that sha8 (of the
+/// packed binary).
+fn cached_archive(cache: &Path, prefix: &str) -> Result<Option<(PathBuf, String)>, HarnessError> {
+    let suffix = format!(".{}", extension());
+    for entry in fs::read_dir(cache)? {
+        let entry = entry?;
+        let name = entry.file_name().to_string_lossy().into_owned();
+        let sha8 = name
+            .strip_prefix(prefix)
+            .and_then(|rest| rest.strip_suffix(&suffix));
+        if let Some(sha8) = sha8 {
+            return Ok(Some((entry.path(), sha8.to_owned())));
+        }
+    }
+    Ok(None)
+}
+
+/// Removes the archives of other contents, leaving one per version of these.
+fn remove_other_contents(cache: &Path, same_contents: &str) -> Result<(), HarnessError> {
+    for entry in fs::read_dir(cache)? {
+        let entry = entry?;
+        let name = entry.file_name().to_string_lossy().into_owned();
+        if name.starts_with("archive-") && !name.starts_with(same_contents) {
+            fs::remove_file(entry.path())?;
+        }
+    }
+    Ok(())
+}
+
+/// Packs under a temporary name and renames, so that a run killed halfway
+/// leaves no usable name.
+fn pack_into_cache(
+    cache: &Path,
+    prefix: &str,
+    version: &str,
+    binary: &Path,
+    helper: Option<&Path>,
+    resources: &Path,
+    resources_sha: &str,
+) -> Result<(PathBuf, String), HarnessError> {
+    // Windows keeps symbols in a separate file.
+    let windows = launcher::node_platform() == "win32";
+    let stripped = cache.join("agent.stripped");
+    let packed = if windows {
+        binary
+    } else {
+        strip(binary, &stripped)?;
+        &stripped
+    };
+    let partial = cache.join("archive.partial");
+    let binary_sha = file_sha256(packed)?;
+    pack(
+        &partial,
+        version,
+        packed,
+        &binary_sha,
+        helper,
+        resources,
+        resources_sha,
+    )?;
+    if !windows {
+        fs::remove_file(&stripped)?;
+    }
+    let sha8 = binary_sha[..8].to_owned();
+    let path = cache.join(format!("{prefix}{sha8}.{}", extension()));
+    fs::rename(partial, &path)?;
+    Ok((path, sha8))
+}
+
+fn strip(binary: &Path, target: &Path) -> Result<(), HarnessError> {
+    // A killed run may have left a read-only copy.
+    let _ = fs::remove_file(target);
+    let output = Command::new("strip")
+        .arg("-o")
+        .arg(target)
+        .arg(binary)
+        .output()?;
+    if !output.status.success() {
+        return Err(harness_error(format!(
+            "strip {}: {}: {}",
+            binary.display(),
+            output.status,
+            String::from_utf8_lossy(&output.stderr)
+        )));
+    }
+    Ok(())
+}
+
+fn helper_name() -> String {
+    format!("butler-sandbox{}", std::env::consts::EXE_SUFFIX)
+}
+
+fn extension() -> &'static str {
+    if launcher::node_platform() == "win32" {
+        "zip"
+    } else {
+        "tar.gz"
+    }
+}
+
+fn archive_name(version: &str, sha8: &str) -> String {
+    format!("butler-agent-{version}-{sha8}.{}", extension())
+}
+
+fn archive(path: PathBuf, version: &str, sha8: &str) -> Result<Archive, HarnessError> {
+    Ok(Archive {
+        sha256: file_sha256(&path)?,
+        path,
+        version: version.to_owned(),
+        dir: format!("{version}-{sha8}"),
+    })
 }
 
 /// [`build_archive`] around a tiny stand-in executable that differs per
@@ -114,25 +240,34 @@ fn stub(out_dir: &Path, version: &str, tag: &str, status: u8) -> Result<Archive,
     )?;
     fs::write(stage.join("resources/a.txt"), "a")?;
     fs::write(stage.join("resources/nested/b.txt"), "b")?;
-    let archive = build_archive(out_dir, version, &binary, &stage.join("resources"))?;
+    let resources = stage.join("resources");
+    let binary_sha = file_sha256(&binary)?;
+    let path = out_dir.join(archive_name(version, &binary_sha[..8]));
+    pack(
+        &path,
+        version,
+        &binary,
+        &binary_sha,
+        None,
+        &resources,
+        &tree_sha256(&resources)?,
+    )?;
     fs::remove_dir_all(&stage)?;
-    Ok(archive)
+    archive(path, version, &binary_sha[..8])
 }
 
-fn write_archive(
-    out_dir: &Path,
+/// Writes the archive of `binary`, whose SHA-256 is `binary_sha`, to `path`.
+fn pack(
+    path: &Path,
     version: &str,
     binary: &Path,
-    resources: &Path,
     binary_sha: &str,
+    helper: Option<&Path>,
+    resources: &Path,
     resources_sha: &str,
-) -> Result<Archive, HarnessError> {
-    fs::create_dir_all(out_dir)?;
-    let helper_name = format!("butler-sandbox{}", std::env::consts::EXE_SUFFIX);
-    let helper = binary.with_file_name(&helper_name);
-    let helper = helper
-        .is_file()
-        .then_some((helper_name.as_str(), helper.as_path()));
+) -> Result<(), HarnessError> {
+    let helper_name = helper_name();
+    let helper = helper.map(|helper| (helper_name.as_str(), helper));
     let mut manifest = serde_json::json!({
         "schema": "butler.native-agent-install.v1",
         "version": version,
@@ -149,23 +284,12 @@ fn write_archive(
         manifest["sandboxSha256"] = file_sha256(helper)?.into();
     }
     let manifest = serde_json::to_vec_pretty(&manifest)?;
-    let windows = launcher::node_platform() == "win32";
-    let path = out_dir.join(format!(
-        "butler-agent-{version}-{}.{}",
-        &binary_sha[..8],
-        if windows { "zip" } else { "tar.gz" }
-    ));
-    if windows {
-        zip::write_release(&path, binary, helper, resources, &manifest)?;
+    if launcher::node_platform() == "win32" {
+        zip::write_release(path, binary, helper, resources, &manifest)?;
     } else {
-        write_tar(&path, binary, helper, resources, &manifest)?;
+        write_tar(path, binary, helper, resources, &manifest)?;
     }
-    Ok(Archive {
-        sha256: file_sha256(&path)?,
-        path,
-        version: version.to_owned(),
-        dir: format!("{version}-{}", &binary_sha[..8]),
-    })
+    Ok(())
 }
 
 fn write_tar(
