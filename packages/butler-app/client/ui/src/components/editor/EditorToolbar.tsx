@@ -25,6 +25,8 @@ export function EditorToolbar({ editor, source, onSource, attach, disabled }: Pr
   const compact = useMediaMatch(ADAPTIVE_MEDIA.compact);
   const [linking, setLinking] = useState(false);
   const off = disabled || !editor;
+  // A code block holds plain text.
+  const plain = off || block === "code";
   const toggleBold = () => {
     editor?.update($ensureSelection, { discrete: true });
     editor?.dispatchCommand(FORMAT_TEXT_COMMAND, "bold");
@@ -38,16 +40,16 @@ export function EditorToolbar({ editor, source, onSource, attach, disabled }: Pr
     editor?.focus();
   };
   const overflow = [
-    ...(compact && !off ? [{ label: copy.link, onSelect: () => setLinking(true) }] : []),
+    ...(compact && !plain ? [{ label: copy.link, onSelect: () => setLinking(true) }] : []),
     { label: source ? copy.rich : copy.source, onSelect: () => onSource(!source) },
   ];
   return <>
     <Stack align="row" cross="center" gap={compact ? "none" : "xs"} wrap={!compact} onMouseDown={event => event.preventDefault()}>
       <BlockMenu editor={editor} block={block} disabled={off} />
-      <IconButton label={copy.bold} selected={bold} pressed={bold} disabled={off} onClick={toggleBold}><Bold size="sm" /></IconButton>
+      <IconButton label={copy.bold} selected={bold} pressed={bold} disabled={plain} onClick={toggleBold}><Bold size="sm" /></IconButton>
       <IconButton label={copy.bullet} selected={block === "bullet"} pressed={block === "bullet"} disabled={off} onClick={() => toggleList("bullet")}><ListBullet size="sm" /></IconButton>
       <IconButton label={copy.check} selected={block === "check"} pressed={block === "check"} disabled={off} onClick={() => toggleList("check")}><CheckList size="sm" /></IconButton>
-      {compact ? null : <IconButton label={copy.link} selected={link} pressed={link} disabled={off} onClick={() => setLinking(true)}><Link size="sm" /></IconButton>}
+      {compact ? null : <IconButton label={copy.link} selected={link} pressed={link} disabled={plain} onClick={() => setLinking(true)}><Link size="sm" /></IconButton>}
       <Tooltip wrap label={attach.tooltip}>
         <IconButton label={appCopy.canon.attachFile} disabled={attach.disabled} onClick={attach.pick}><Paperclip size="sm" /></IconButton>
       </Tooltip>
