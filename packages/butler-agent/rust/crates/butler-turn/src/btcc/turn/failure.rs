@@ -20,6 +20,46 @@ pub(super) fn runtime_failure_message_for_turn(
     )
 }
 
+fn short_reason(code: &str, korean: bool) -> Option<&'static str> {
+    match (code, korean) {
+        ("no_visible_result", true) => Some("표시할 답변이 없습니다."),
+        ("no_visible_result", false) => Some("No visible answer."),
+        ("provider_output_truncated", true) => Some("답변이 출력 한도에 도달했습니다."),
+        ("provider_output_truncated", false) => {
+            Some("The answer reached the model's output limit.")
+        }
+        ("provider_pause_not_resumed", true) => {
+            Some("모델이 일시 중지 후 이어서 답하지 않았습니다.")
+        }
+        ("provider_pause_not_resumed", false) => Some("The model paused and did not resume."),
+        ("provider_context_limit_exceeded", true) => Some(
+            "필요한 입력이 모델 컨텍스트에 들어가지 않습니다. 첨부를 줄이거나 요청을 나누어 주세요.",
+        ),
+        ("provider_context_limit_exceeded", false) => Some(
+            "The required input cannot fit the model context. Reduce the required attachments or split the request into smaller parts so I can continue.",
+        ),
+        ("provider_stop_unrecognized", true) => Some("모델 응답이 중단되었습니다."),
+        ("provider_stop_unrecognized", false) => Some("The model response stopped."),
+        ("provider_response_refused", true) => Some("모델이 답변을 거절했습니다."),
+        ("provider_response_refused", false) => Some("Model refused the response."),
+        ("external_agent_foreign_tool", true) => {
+            Some("외부 에이전트가 버틀러 밖의 도구를 써서 중단했습니다.")
+        }
+        ("external_agent_foreign_tool", false) => {
+            Some("Stopped: the external agent used a tool outside Butler.")
+        }
+        ("provider_safety_error", true) => Some("안전 필터에 걸렸습니다."),
+        ("provider_safety_error", false) => Some("Provider safety filter."),
+        ("provider_first_response_timeout", true) => {
+            Some("모델이 응답 대기 시간 안에 답하지 않았습니다.")
+        }
+        ("provider_first_response_timeout", false) => {
+            Some("The model didn't respond within its response timeout.")
+        }
+        _ => None,
+    }
+}
+
 fn message(
     failure: &RuntimeFailure,
     accepted_work: Option<&crate::btcc::AcceptedWorkResult>,
@@ -44,37 +84,7 @@ fn message(
             "This model server doesn't support tool calls.".into()
         };
     }
-    let short = match (failure.code.as_str(), korean) {
-        ("no_visible_result", true) => Some("표시할 답변이 없습니다."),
-        ("no_visible_result", false) => Some("No visible answer."),
-        ("provider_output_truncated", true) => Some("답변이 출력 한도에 도달했습니다."),
-        ("provider_output_truncated", false) => {
-            Some("The answer reached the model's output limit.")
-        }
-        ("provider_pause_not_resumed", true) => {
-            Some("모델이 일시 중지 후 이어서 답하지 않았습니다.")
-        }
-        ("provider_pause_not_resumed", false) => Some("The model paused and did not resume."),
-        ("provider_context_limit_exceeded", true) => Some(
-            "필요한 입력이 모델 컨텍스트에 들어가지 않습니다. 첨부를 줄이거나 요청을 나누어 주세요.",
-        ),
-        ("provider_context_limit_exceeded", false) => Some(
-            "The required input cannot fit the model context. Reduce the required attachments or split the request into smaller parts so I can continue.",
-        ),
-        ("provider_stop_unrecognized", true) => Some("모델 응답이 중단되었습니다."),
-        ("provider_stop_unrecognized", false) => Some("The model response stopped."),
-        ("provider_response_refused", true) => Some("모델이 답변을 거절했습니다."),
-        ("provider_response_refused", false) => Some("Model refused the response."),
-        ("provider_safety_error", true) => Some("안전 필터에 걸렸습니다."),
-        ("provider_safety_error", false) => Some("Provider safety filter."),
-        ("provider_first_response_timeout", true) => {
-            Some("모델이 응답 대기 시간 안에 답하지 않았습니다.")
-        }
-        ("provider_first_response_timeout", false) => {
-            Some("The model didn't respond within its response timeout.")
-        }
-        _ => None,
-    };
+    let short = short_reason(&failure.code, korean);
     if let Some(short) = short.filter(|_| !work_completed) {
         return short.into();
     }

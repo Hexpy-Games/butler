@@ -38,6 +38,8 @@ pub(super) enum PromptOutcome {
     Answer(String),
     Suspend(Box<AuthorityLoopContinuation>),
     RuntimeFailure(String),
+    /// The program ran a tool Butler did not offer.
+    ForeignTool(String),
 }
 
 #[derive(Deserialize, Serialize)]
@@ -158,6 +160,9 @@ pub(super) struct ExternalLaunchConfig {
     pub stored_session_id: Option<String>,
     pub prompt: String,
     pub resume_prompt: Option<String>,
+    pub tool_output: Option<String>,
+    /// Names of the Butler tools offered this turn.
+    pub tool_names: Vec<String>,
 }
 
 pub(super) enum LoopStep {
