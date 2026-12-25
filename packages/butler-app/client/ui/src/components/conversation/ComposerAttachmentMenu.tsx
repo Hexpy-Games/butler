@@ -88,6 +88,8 @@ export function ComposerAttachmentMenu() {
               icon={<ImageIcon size="md" />}
               label={appCopy.composer.attachImage}
               disabledReason={imagesBlockedBy ? imageRefusalLabel(imagesBlockedBy) : undefined}
+              disabledReasonSide="right"
+              disabledReasonAlign="end"
               onClick={() => {
                 openAttachmentPicker("images");
                 setOpen(false);
@@ -109,6 +111,8 @@ export function ComposerAttachmentMenu() {
               label={appCopy.composer.planMode}
               selected={planMode}
               disabledReason={planModeAvailable ? undefined : appCopy.composer.planModeUnsupported}
+              disabledReasonSide="right"
+              disabledReasonAlign="end"
               onClick={() => {
                 handlePlanModeChange(true);
                 setOpen(false);
