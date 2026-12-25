@@ -62,8 +62,9 @@ function $importInline(parts: PhrasingContent[], source: string, formats: TextFo
     } else if (part.type === "link") {
       const inner = $importInline(part.children, source, formats);
       if (!inner) return null;
-      // A bare address is text that readers link by themselves.
-      if (/[[<]/u.test(source[part.position!.start.offset!]!)) nodes.push($createLinkNode(part.url, { title: part.title }).append(...inner));
+      // A bare address is text that readers link by themselves; the parser may give it no position.
+      const start = part.position?.start.offset;
+      if (start !== undefined && /[[<]/u.test(source[start]!)) nodes.push($createLinkNode(part.url, { title: part.title }).append(...inner));
       else nodes.push(...inner);
     } else if (part.type === "image" && /^attachment:/iu.test(part.url) && $getEditor().hasNodes([InlineImageNode])) {
       nodes.push(new InlineImageNode(part.url, part.alt ?? "", part.title ?? null));

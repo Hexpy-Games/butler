@@ -38,7 +38,10 @@ interface Run { formats: Wrapper[]; text?: string; code?: boolean; node?: Phrasi
 
 function $exportInline(parent: ElementNode): PhrasingContent[] {
   const runs: Run[] = [];
-  const kept = splitKept(parent.getTextContent()).flatMap((part, index) => Array<boolean>(part.length).fill(index % 2 === 1));
+  const parts = splitKept(parent.getTextContent());
+  const kept = parts.flatMap((part, index) => Array<boolean>(part.length).fill(index % 2 === 1));
+  // Only a formula that is the whole block keeps its lines: elsewhere the next line could start a list or a heading.
+  const alone = parts.length === 3 && !parts[0]!.trim() && !parts[2]!.trim() && !$isHeadingNode(parent);
   let at = 0;
   for (const node of parent.getChildren()) {
     if ($isTextNode(node)) {
@@ -48,10 +51,9 @@ function $exportInline(parent: ElementNode): PhrasingContent[] {
     } else if ($isLineBreakNode(node)) {
       const last = runs.at(-1);
       // A line break inside a formula belongs to it.
-      if (kept[at] && last?.text !== undefined && !last.code) last.text += "\n";
+      if (kept[at] && last?.text !== undefined && !last.code) last.text += alone ? "\n" : " ";
       else runs.push({ formats: [], node: { type: "break" } });
-    }
-    else if ($isLinkNode(node)) runs.push({ formats: [], node: { type: "link", url: node.getURL(), title: node.getTitle(), children: $exportInline(node) as never } });
+    } else if ($isLinkNode(node)) runs.push({ formats: [], node: { type: "link", url: node.getURL(), title: node.getTitle(), children: $exportInline(node) as never } });
     else if (node instanceof InlineImageNode) runs.push({ formats: [], node: { type: "image", url: node.__url, alt: node.__alt, title: node.__title } });
     at += node.getTextContentSize();
   }

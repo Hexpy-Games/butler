@@ -35,13 +35,16 @@ export function splitKept(value: string): string[] {
   return parts;
 }
 /** A bare address or a formula stays as typed: readers link or draw it, and escapes inside would break it. */
-const text: Handle = (node, _parent, state, info) => {
+const text = (references: boolean): Handle => (node, _parent, state, info) => {
   const parts = splitKept(String(node.value));
-  // "[1]" in a link's text would come out as "\[1\]", which is a formula.
-  return parts.map((part, index) => index % 2 ? part : state.safe(part, {
-    ...info, before: index ? parts[index - 1]!.at(-1)! : info.before, after: index < parts.length - 1 ? parts[index + 1]![0]! : info.after,
-    // An underscore inside a word never opens or closes emphasis.
-  }).replace(/(?<=[\p{L}\p{N}])\\_(?=[\p{L}\p{N}])/gu, "_").replace(/(?<!\\)((?:\\\\)*)\\\]/gu, "$1&#93;")).join("");
+  return parts.map((part, index) => {
+    if (index % 2) return part;
+    const safe = state.safe(part, {
+      ...info, before: index ? parts[index - 1]!.at(-1)! : info.before, after: index < parts.length - 1 ? parts[index + 1]![0]! : info.after,
+      // An underscore inside a word never opens or closes emphasis.
+    }).replace(/(?<=[\p{L}\p{N}])\\_(?=[\p{L}\p{N}])/gu, "_");
+    return references ? safe.replace(/(?<!\\)((?:\\\\)*)\\([[(])/gu, (_, before: string, mark: string) => `${before}&#${mark.charCodeAt(0)};`) : safe;
+  }).join("");
 };
 
 /** Spaces at the edge of a block mean nothing to a reader; a character reference would only show in the text. */
@@ -49,7 +52,12 @@ const plainEdges = (markdown: string) => markdown.replace(/^((?:#+ )?)&#x(?:20|9
 const paragraph: Handle = (node, parent, state, info) => plainEdges(defaultHandlers.paragraph(node, parent, state, info));
 const heading: Handle = (node, parent, state, info) => plainEdges(defaultHandlers.heading(node, parent, state, info));
 
-export const treeMarkdown = (block: RootContent, bullet: "-" | "*" = "-"): string => toMarkdown({ type: "root", children: [block] }, {
-  bullet, bulletOther: bullet === "-" ? "*" : "-", emphasis: "*", strong: "*", fences: true, listItemIndent: "one", resourceLink: true, rule: "-",
-  extensions: [gfmStrikethroughToMarkdown(), gfmTaskListItemToMarkdown()], handlers: { text, paragraph, heading },
-}).replace(/\n$/u, "");
+export const treeMarkdown = (block: RootContent, bullet: "-" | "*" = "-"): string => {
+  const write = (references: boolean) => toMarkdown({ type: "root", children: [block] }, {
+    bullet, bulletOther: bullet === "-" ? "*" : "-", emphasis: "*", strong: "*", fences: true, listItemIndent: "one", resourceLink: true, rule: "-",
+    extensions: [gfmStrikethroughToMarkdown(), gfmTaskListItemToMarkdown()], handlers: { text: text(references), paragraph, heading },
+  }).replace(/\n$/u, "");
+  // Before a formula's closing mark an escaped "[" or "(" would open a formula; as a character reference it cannot.
+  const markdown = write(false);
+  return /\\[\])]/u.test(markdown) ? write(true) : markdown;
+};
