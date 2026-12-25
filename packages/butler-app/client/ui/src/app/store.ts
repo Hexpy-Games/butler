@@ -344,6 +344,7 @@ function messageRecordsEqual(
       structurallyEqual(message.artifacts ?? [], other.artifacts ?? []) &&
       structurallyEqual(message.work_blocks ?? [], other.work_blocks ?? []) &&
       structurallyEqual(message.answer_blocks ?? [], other.answer_blocks ?? []) &&
+      structurallyEqual(message.plan_document, other.plan_document) &&
       structurallyEqual(message.plan_proposal, other.plan_proposal) &&
       structurallyEqual(
         message.turn_activity_rows ?? [],

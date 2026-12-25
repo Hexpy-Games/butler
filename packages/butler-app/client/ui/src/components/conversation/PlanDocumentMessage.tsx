@@ -19,7 +19,7 @@ export function PlanDocumentMessage({ plan, bubble = false }: { plan: PlanDocume
               {plan.title}
             </Typo.Label>
           </Stack>
-          <ProjectDocumentMarkdownContent markdown={plan.markdown} />
+          <ProjectDocumentMarkdownContent markdown={plan.markdown ?? plan.body ?? ""} />
         </Stack>
       </SurfacePanel>
     </>

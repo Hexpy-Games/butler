@@ -918,7 +918,9 @@ export interface PlanDocumentRecord {
   id: string;
   title: string;
   status: string;
-  markdown: string;
+  markdown?: string;
+  /** The text as agents of earlier versions send it. */
+  body?: string;
 }
 
 export interface PlanProposalRecord {

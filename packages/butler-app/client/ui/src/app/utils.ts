@@ -1477,6 +1477,7 @@ function messageRecordEqual(
     left.created_at === right.created_at &&
     left.updated_at === right.updated_at &&
     JSON.stringify(left.answer_blocks ?? []) === JSON.stringify(right.answer_blocks ?? []) &&
+    JSON.stringify(left.plan_document) === JSON.stringify(right.plan_document) &&
     JSON.stringify(left.plan_proposal) === JSON.stringify(right.plan_proposal) &&
     workBlockArrayEqual(left.work_blocks ?? [], right.work_blocks ?? []) &&
     progressRowArrayEqual(

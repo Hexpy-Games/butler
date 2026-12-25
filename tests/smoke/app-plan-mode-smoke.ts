@@ -158,17 +158,22 @@ async function accept(page: Page, card: Locator) {
 }
 
 async function oldPlanCard(page: Page) {
-  const stored = { kind: "plan", id: "saved-plan", title: "예전 계획", status: "active", body: "예전 계획의 본문입니다." };
+  const saved = { id: "saved-plan", title: "예전 계획", status: "active", body: "예전 계획의 본문입니다." };
   const db = openDatabase();
   try {
-    const changed = db.query("UPDATE messages SET plan_json=?1 WHERE rowid=(SELECT MAX(rowid) FROM messages "
-      + "WHERE chat_id='general' AND role='assistant')").run(JSON.stringify(stored));
-    assert.equal(changed.changes, 1);
+    const reply = db.query<{ id: string }, [string]>("UPDATE messages SET plan_json=?1 WHERE rowid="
+      + "(SELECT MAX(rowid) FROM messages WHERE chat_id='general' AND role='assistant') RETURNING id")
+      .get(JSON.stringify({ kind: "plan", ...saved }));
+    assert(reply, "a reply to put the card on");
+    // An earlier agent also left the card, in this form, on the reply in its event log, which the page replays.
+    const events = db.query("UPDATE events SET payload_json=json_set(payload_json,'$.message.plan_document',json(?1)) "
+      + "WHERE json_extract(payload_json,'$.message.id')=?2").run(JSON.stringify(saved), reply.id);
+    assert(events.changes > 0, "the event log carries the reply");
   } finally { db.close(); }
   await page.reload();
   const document = page.locator('[data-test-class="plan-document-message"]');
-  await document.getByText(stored.title, { exact: true }).waitFor();
-  await document.getByText(stored.body, { exact: true }).waitFor();
+  await document.getByText(saved.title, { exact: true }).waitFor();
+  await document.getByText(saved.body, { exact: true }).waitFor();
   assert.equal(await document.getByRole("button").count(), 0);
 }
 
