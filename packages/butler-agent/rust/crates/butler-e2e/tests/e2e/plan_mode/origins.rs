@@ -2,9 +2,23 @@
 use super::{accepted::delegate_held, *};
 use crate::connectors;
 use crate::manage_chats::access::{latest_turn, next_stopped, put_off, send_answer};
+use crate::{
+    purge_support::{holders, needle},
+    purged::purged,
+};
 use std::{
     collections::BTreeMap,
     path::{Path, PathBuf},
+    sync::{
+        Arc,
+        atomic::{AtomicBool, Ordering},
+    },
+    time::{Duration, Instant},
+};
+use tokio::{
+    io::{AsyncBufReadExt, AsyncWriteExt, BufReader},
+    net::{TcpListener, TcpStream},
+    sync::mpsc,
 };
 
 /// Starts a held helper with the mode off and lets it report with the mode on.
@@ -86,54 +100,153 @@ async fn plm_02_default_setting() -> Result<(), HarnessError> {
     s.finish().await
 }
 
-/// The App tables with a row that holds `needle` in any column.
-fn tables_holding(s: &Scenario, needle: &str) -> Result<Vec<String>, HarnessError> {
-    let db = app_db(s)?;
-    let tables = db
-        .prepare("SELECT name FROM sqlite_master WHERE type='table' AND sql NOT LIKE '%VIRTUAL%'")?
-        .query_map([], |row| row.get::<_, String>(0))?
-        .collect::<rusqlite::Result<Vec<_>>>()?;
-    let mut holding = Vec::new();
-    for table in tables {
-        let mut query = db.prepare(&format!("SELECT * FROM \"{table}\""))?;
-        let columns = query.column_count();
-        let mut rows = query.query([])?;
-        while let Some(row) = rows.next()? {
-            let held = (0..columns).any(|i| {
-                matches!(row.get_ref(i), Ok(rusqlite::types::ValueRef::Text(text) | rusqlite::types::ValueRef::Blob(text))
-                    if String::from_utf8_lossy(text).contains(needle))
-            });
-            if held {
-                holding.push(table);
-                break;
+/// Answers every pause at once, but hands over, unanswered, the first
+/// `session_bind` after `armed` is set.
+async fn hold_binding(
+    armed: Arc<AtomicBool>,
+) -> Result<(String, mpsc::UnboundedReceiver<TcpStream>), HarnessError> {
+    let listener = TcpListener::bind("127.0.0.1:0").await?;
+    let address = listener.local_addr()?.to_string();
+    let (tx, held) = mpsc::unbounded_channel();
+    tokio::spawn(async move {
+        loop {
+            let (stream, _) = listener.accept().await.unwrap();
+            let mut reader = BufReader::new(stream);
+            let mut line = String::new();
+            reader.read_line(&mut line).await.unwrap();
+            if line.starts_with("session_bind\t") && armed.swap(false, Ordering::SeqCst) {
+                tx.send(reader.into_inner()).unwrap();
+            } else {
+                reader.write_all(b"1").await.unwrap();
             }
         }
-    }
-    Ok(holding)
+    });
+    Ok((address, held))
 }
 
+/// A new chat with a waiting proposal; its title and text are needles.
+async fn proposing(s: &Scenario) -> Result<(String, [String; 2], Value), HarnessError> {
+    let chat = new_chat(s, "Errand").await?;
+    plan_mode(s, &chat, true).await?;
+    let needles = [needle(), needle()];
+    let proposal = propose(s, &chat, &needles[0], &needles[1]).await?;
+    Ok((chat, needles, proposal))
+}
+
+async fn delete_chat(s: &Scenario, chat: &str) -> Result<(), HarnessError> {
+    let path = format!("/sessions/{chat}?permanent=true");
+    let reply = s.gw.delete(&path).await?;
+    assert_eq!(reply.status, 200, "{}", reply.text);
+    Ok(())
+}
+
+/// Waits until the purge has finished `chat` or has put it off. The bound only
+/// detects a hang: a finished purge can wait 30 s before its receipt goes.
+async fn purge_tried(s: &Scenario, chat: &str) -> Result<(), HarnessError> {
+    let deadline = Instant::now() + Duration::from_secs(180);
+    loop {
+        let receipts: i64 = app_db(s)?.query_row(
+            "SELECT count(*) FROM app_session_delete_cleanups WHERE session_id=?1",
+            [chat],
+            |row| row.get(0),
+        )?;
+        let mut put_off = false;
+        for entry in std::fs::read_dir(s.sandbox.data.join("logs/agent/main"))? {
+            put_off |= std::fs::read_to_string(entry?.path())?.lines().any(|line| {
+                line.contains("Purge of a deleted conversation is left for later")
+                    && line.contains(chat)
+            });
+        }
+        if receipts == 0 || put_off {
+            return Ok(());
+        }
+        assert!(
+            Instant::now() < deadline,
+            "the purge of {chat} was not tried:\n{}",
+            s.agent.logs()
+        );
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+}
+
+/// Neither a waiting, a carried out nor a not yet bound proposal of a deleted
+/// chat is left anywhere.
 #[tokio::test]
 async fn deleted_chat_loses_its_proposal() -> Result<(), HarnessError> {
     butler_e2e::gate!();
-    let s = setup("PLM-DELETED", Access::FullAccess).await?;
-    let chat = new_chat(&s, "Errand").await?;
-    plan_mode(&s, &chat, true).await?;
-    let title = "Quokka migration";
-    let proposal = propose(&s, &chat, title, "Move the notes.").await?;
-    assert!(
-        tables_holding(&s, title)?.contains(&"messages".to_owned()),
-        "the scan does not see the stored proposal"
-    );
-    let reply =
-        s.gw.delete(&format!("/sessions/{chat}?permanent=true"))
-            .await?;
-    assert_eq!(reply.status, 200, "{}", reply.text);
-    // The event log keeps the payloads of every chat; this covers what holds the chat itself.
-    let mut held = tables_holding(&s, title)?;
-    held.retain(|table| table != "events");
-    assert_eq!(held, Vec::<String>::new());
-    let reply = accept(&s, &chat, proposal["id"].as_str().unwrap()).await?;
+    let armed = Arc::new(AtomicBool::new(false));
+    let (address, mut held_bindings) = hold_binding(armed.clone()).await?;
+    let mut s = Setup::new("PLM-DELETED")?
+        .access(Access::FullAccess)
+        .stub_cassette(Cassette::load("TOOL-01")?)
+        .env("BUTLER_TEST_PAUSE_ADDR", &address)
+        .start()
+        .await?;
+    s.provider()?.set_chat_responder(stub::respond);
+    let (waiting, waiting_needles, proposal) = proposing(&s).await?;
+    let (done, done_needles, done_proposal) = proposing(&s).await?;
+    let (held, held_needles, held_proposal) = proposing(&s).await?;
+    let (_, kept_needles, _) = proposing(&s).await?;
+
+    let before = turn_ids(&s, &done).await?;
+    accept_ok(&s, &done, &done_proposal).await?;
+    let turn = next_turn(&s, &done, &before, STOPPED).await?;
+    assert_eq!(turn_state(&turn), "delivered", "{turn}");
+
+    // The scan reads a stopped agent's folder; it sees a waiting proposal.
+    s.agent.terminate().await?;
+    let data = s.sandbox.data.clone();
+    for text in &kept_needles {
+        assert_ne!(holders(&data, text)?, [] as [PathBuf; 0]);
+    }
+    s.gw = s.agent.start_again().await?;
+
+    let sent = s.provider()?.requests().len();
+    armed.store(true, Ordering::SeqCst);
+    accept_ok(&s, &held, &held_proposal).await?;
+    let mut pause = tokio::time::timeout(Duration::from_secs(30), held_bindings.recv())
+        .await
+        .expect("the accepted turn was not held")
+        .unwrap();
+
+    delete_chat(&s, &held).await?;
+    purge_tried(&s, &held).await?;
+    pause.write_all(b"1").await?;
+    delete_chat(&s, &waiting).await?;
+    delete_chat(&s, &done).await?;
+    for chat in [&waiting, &done, &held] {
+        purged(&s, chat).await?;
+    }
+    let reply = accept(&s, &waiting, proposal["id"].as_str().unwrap()).await?;
     assert_eq!(reply.status, 404, "{}", reply.text);
+
+    s.agent.terminate().await?;
+    let mut left = Vec::new();
+    for (chat, needles) in [
+        ("waiting", &waiting_needles),
+        ("done", &done_needles),
+        ("held", &held_needles),
+    ] {
+        for (part, text) in ["title", "text"].iter().zip(needles) {
+            left.extend(
+                holders(&data, text)?
+                    .into_iter()
+                    .map(|path| (chat, *part, path)),
+            );
+        }
+    }
+    assert_eq!(left, [] as [(&str, &str, PathBuf); 0]);
+    for text in &kept_needles {
+        assert_ne!(holders(&data, text)?, [] as [PathBuf; 0]);
+    }
+    for request in requests_since(&s, sent)? {
+        let request = request.to_string();
+        assert!(
+            !held_needles.iter().any(|text| request.contains(text)),
+            "the deleted chat's proposal was sent: {request}"
+        );
+    }
+    s.gw = s.agent.start_again().await?;
     s.finish().await
 }
 
