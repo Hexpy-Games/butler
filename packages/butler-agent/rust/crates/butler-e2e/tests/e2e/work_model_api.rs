@@ -7,6 +7,8 @@ mod attachment_sizes;
 mod attachments;
 mod canon;
 mod events;
+mod numbers;
+mod priorities;
 mod separation;
 mod sidebar;
 mod sidebar_fixture;

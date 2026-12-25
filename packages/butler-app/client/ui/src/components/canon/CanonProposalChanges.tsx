@@ -20,10 +20,11 @@ export function CanonProposalChanges({ changes }: { changes: CanonProposal["chan
     {(change.op === "epic.delete" || !change.op.startsWith("epic.")) && change.title && <Typo.PanelTitle wrap="anywhere">{change.title}</Typo.PanelTitle>}
     {change.op === "epic.delete" && <Typo.Caption>{deletion.deleteDetail}</Typo.Caption>}
     {!change.op.startsWith("epic.") && (change.body ?? change.description) && <EpicMarkdown epicId="" description={change.body ?? change.description ?? ""} density="compact" />}
-    {(change.op === "epic.move" || change.status || change.assignee !== undefined || change.due_on !== undefined || change.order_titles) && <Stack gap="lg">
+    {(change.op === "epic.move" || (change.op === "epic.edit" && change.priority !== undefined) || change.status || change.assignee !== undefined || change.due_on !== undefined || change.order_titles) && <Stack gap="lg">
       {change.op === "epic.move" && <CanonProposalFact label={proposalCard.currentPlan} value={change.current_plan_title ?? proposalCard.backlog} />}
       {change.op === "epic.move" && <CanonProposalFact label={proposalCard.destinationPlan} value={change.destination_plan_title ?? proposalCard.backlog} />}
       {change.status && <CanonProposalFact label={appCopy.canon.status} value={appCopy.canon.statuses[change.status as keyof typeof appCopy.canon.statuses] ?? (change.status === "closed" ? proposalCard.closed : proposalCard.opened)} />}
+      {(change.op === "epic.edit" || change.op === "epic.move") && change.priority !== undefined && <CanonProposalFact label={appCopy.canon.priority.label} value={change.priority === null ? appCopy.canon.none : `P${change.priority}`} />}
       {change.assignee !== undefined && <CanonProposalFact label={appCopy.canon.assignee} value={change.assignee === "app-user" ? appCopy.canon.me : change.assignee ?? appCopy.canon.none} />}
       {change.due_on !== undefined && <CanonProposalFact label={appCopy.canon.dueOn} value={change.due_on ?? appCopy.canon.none} />}
       {change.order_titles && <CanonProposalFact label={proposalCard.order} value={change.order_titles.join(" → ")} />}

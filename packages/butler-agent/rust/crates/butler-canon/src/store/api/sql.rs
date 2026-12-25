@@ -21,6 +21,7 @@ SETTLE_MCP_SPEC = "SELECT id,project_id,changes_json FROM canon_proposals INDEXE
 EPIC_CANON_SPEC_IDS = "SELECT node_id FROM canon_spec_nodes WHERE epic_id=?1 AND scope_kind='project' AND visibility='canon'";
 PLAN_SCOPE = "SELECT project_id FROM canon_plans WHERE id=?1";
 EPIC_SCOPE = "SELECT project_id FROM canon_epics WHERE id=?1";
+EPIC_BY_NUMBER = "SELECT id FROM canon_epics WHERE project_id=?1 AND number=?2";
 PLANS = "SELECT * FROM canon_plans WHERE project_id=?1 ORDER BY status DESC,due_on IS NULL,due_on,created_at,id";
 BACKLOG_REVISION = "SELECT count AS revision FROM canon_counters WHERE scope_kind='project' AND scope_ref=?1 AND key='backlog_revision'";
 BUMP_BACKLOG = "INSERT INTO canon_counters(scope_kind,scope_ref,key,count) VALUES('project',?1,'backlog_revision',1) ON CONFLICT(scope_kind,scope_ref,key) DO UPDATE SET count=count+1";
@@ -38,5 +39,9 @@ TAG_EPICS = "SELECT e.id,e.revision FROM canon_epic_tags a JOIN canon_epics e ON
 CLEAR_TAGS = "DELETE FROM canon_epic_tags WHERE epic_id=?1";
 ASSIGN_TAG = "INSERT INTO canon_epic_tags(epic_id,tag_id) VALUES(?1,?2) ON CONFLICT DO NOTHING";
 BUMP_EPIC = "UPDATE canon_epics SET revision=revision+1,updated_at=?2 WHERE id=?1 AND revision=?3";
+PRIORITIES = "SELECT levels,revision FROM canon_priorities WHERE project_id=?1";
+PUT_PRIORITIES = "INSERT INTO canon_priorities(project_id,levels,revision,updated_at,updated_by) VALUES(?1,?2,1,?3,?4) ON CONFLICT(project_id) DO UPDATE SET levels=excluded.levels,revision=revision+1,updated_at=excluded.updated_at,updated_by=excluded.updated_by";
+PRIORITY_EPICS = "SELECT id,revision FROM canon_epics WHERE project_id=?1 AND priority=?2";
+CLEAR_PRIORITY = "UPDATE canon_epics SET priority=NULL WHERE project_id=?1 AND priority=?2";
 PUBLISHED = "UPDATE canon_events SET published=1 WHERE seq=?1 AND published=0";
 }
