@@ -2,7 +2,7 @@
 
 use std::path::{Path, PathBuf};
 
-use serde_json::json;
+use serde_json::{Value, json};
 
 use crate::btcc::{BtccError, ReasoningEffort};
 
@@ -12,6 +12,27 @@ use super::shared::{ExternalLaunchConfig, sanitize_session_segment};
 /// otherwise, and `run_command` may run for longer. This is the largest delay a
 /// JavaScript timer takes; a larger one overflows.
 const MCP_CALL_TIMEOUT_MS: u64 = 2_147_483_647;
+
+/// Butler's variables for a turn, set on the process and as `env` of
+/// `--settings`: claude also applies the `env` of the user's `.claude.json`,
+/// which wins over the process's and loses to `--settings`.
+pub(super) const TURN_ENV: [(&str, &str); 5] = [
+    ("CLAUDE_CODE_DISABLE_AUTO_MEMORY", "1"),
+    // Else claude reads an `@/path` in the prompt itself, past the hook.
+    ("CLAUDE_CODE_DISABLE_FILE_MENTIONS", "1"),
+    // Empty: no personal plugin, and nothing that skips Butler's hook.
+    ("CLAUDE_CODE_PLUGIN_DIRS", ""),
+    ("CLAUDE_CODE_SAFE_MODE", ""),
+    ("CLAUDE_CODE_SIMPLE", ""),
+];
+
+/// The `env` object of a `--settings` argument.
+pub(super) fn settings_env(variables: &[(&str, &str)]) -> Value {
+    let object = variables
+        .iter()
+        .map(|(name, value)| ((*name).to_owned(), Value::from(*value)));
+    Value::Object(object.collect())
+}
 
 /// Guidance for claude alone: it sends one call per reply unless told otherwise.
 const TOOL_BATCHING: &str = "## Tool calls in one reply
@@ -42,6 +63,7 @@ pub(super) fn build_args(launch: &ExternalLaunchConfig, instructions_path: &Path
     })
     .to_string();
     let settings = json!({
+        "env": settings_env(&TURN_ENV),
         "hooks": {
             "PreToolUse": [{
                 "matcher": "*",

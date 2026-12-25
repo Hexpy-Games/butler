@@ -13,7 +13,7 @@ use super::tools::{RAN_NOTE, blocks, call, earlier, journal, second_card, setup,
 use super::{finished, logged, reply, start_claude};
 use crate::access_tiers::{delivered, paused};
 
-fn questions() -> Value {
+pub(super) fn questions() -> Value {
     json!([{"id":"format","eyebrow":"Output","title":"Which format?","kind":"single",
         "allow_custom":true,
         "options":[{"id":"brief","label":"Brief"},{"id":"full","label":"Full"}]}])
@@ -259,7 +259,7 @@ async fn cla_19_a_turn_that_read_nothing_settles_after_a_card() -> Result<(), Ha
     s.finish().await
 }
 
-fn resolve_call(ask_id: &Value) -> Value {
+pub(super) fn resolve_call(ask_id: &Value) -> Value {
     call(
         "resolve_ask",
         &json!({"ask_id":ask_id,"outcome":"answered","answer":"full","quote":"the full one"}),

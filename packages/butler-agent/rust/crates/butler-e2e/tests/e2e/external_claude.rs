@@ -2,8 +2,10 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, reason = "E2E assertions")]
 
 mod answers;
+mod environment;
 mod exit;
 mod legacy;
+mod retry;
 mod tools;
 
 use std::{
@@ -367,53 +369,6 @@ async fn cla_14_file_mentions_stay_text() -> Result<(), HarnessError> {
             .lines()
             .any(|folder| canonicalize(folder).is_ok_and(|folder| folder == chat_folder)),
         "{probed}"
-    );
-    s.finish().await
-}
-
-/// CLA-05: the CLI gets no key or Butler setting from the agent, reads no
-/// settings files, and its hook fails closed.
-#[tokio::test]
-async fn cla_05_isolated_environment_and_settings() -> Result<(), HarnessError> {
-    butler_e2e::gate!();
-    let keys = [
-        "ANTHROPIC_API_KEY",
-        "ANTHROPIC_AUTH_TOKEN",
-        "ANTHROPIC_BASE_URL",
-        "OPENAI_API_KEY",
-        "BUTLER_TAVILY_API_KEY",
-        "CLAUDE_CODE_USE_BEDROCK",
-        "CLAUDE_CODE_SIMPLE",
-        "CLAUDE_CODE_SAFE_MODE",
-    ];
-    let mut setup = Setup::new("CLA-05")?
-        .without_credential()
-        .model(claude_model());
-    for key in keys {
-        setup = setup.env(key, "dummy");
-    }
-    let (s, log_path) = start_claude(setup, json!([[{ "say": "done" }]])).await?;
-    let turn_id = s.gw.say_turn("general", "Say done").await?;
-    let turn =
-        s.gw.wait_terminal("general", &turn_id, Duration::from_secs(30))
-            .await?;
-    assert_eq!(turn_state(&turn), "delivered", "{turn}\n{}", s.agent.logs());
-    let log_text = std::fs::read_to_string(&log_path)?;
-    let names: Vec<&str> = log_text
-        .lines()
-        .find_map(|line| line.strip_prefix("env="))
-        .expect("env line in fake claude log")
-        .split(',')
-        .collect();
-    assert!(names.contains(&"BUTLER_TURN_TOKEN"), "{names:?}");
-    assert!(keys.iter().all(|key| !names.contains(key)), "{names:?}");
-    assert!(
-        log_text.lines().any(|line| line == "setting_sources=[]"),
-        "{log_text}"
-    );
-    assert!(
-        log_text.lines().any(|line| line == "on_failure=block"),
-        "{log_text}"
     );
     s.finish().await
 }

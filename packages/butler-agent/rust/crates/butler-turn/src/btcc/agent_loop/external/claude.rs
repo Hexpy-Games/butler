@@ -11,7 +11,7 @@ use crate::btcc::{AgentLoopError, AgentLoopProgress, BtccCode, BtccError};
 
 use super::super::ports::propagated;
 use super::claude_exit::ClaudeExits;
-use super::claude_launch::{ClaudeSessionFiles, build_args, write_instructions};
+use super::claude_launch::{ClaudeSessionFiles, TURN_ENV, build_args, write_instructions};
 use super::cli_path::CliProgram;
 use super::cli_status::{CLAUDE_MIN_VERSION, CommandRun, meets_min_version, run_probe_command};
 use super::shared::{
@@ -122,9 +122,7 @@ impl ClaudeClient {
             .args(&args)
             .current_dir(&launch.workspace_dir)
             .env("BUTLER_TURN_TOKEN", &launch.token)
-            .env("CLAUDE_CODE_DISABLE_AUTO_MEMORY", "1")
-            // Else claude reads an `@/path` in the prompt itself, past the hook.
-            .env("CLAUDE_CODE_DISABLE_FILE_MENTIONS", "1")
+            .envs(TURN_ENV)
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::from(stderr))

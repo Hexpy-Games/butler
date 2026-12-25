@@ -54,6 +54,10 @@ pub(super) enum Step {
     Fail {
         fail: String,
     },
+    /// The turn stops here until this file exists.
+    Wait {
+        wait_for: PathBuf,
+    },
     /// The process stays after its result until this file exists.
     Linger {
         linger_until: PathBuf,

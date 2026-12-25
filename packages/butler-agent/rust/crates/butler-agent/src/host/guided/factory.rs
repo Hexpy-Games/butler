@@ -283,6 +283,7 @@ impl GuidedTurnFactory for GuidedTurnFactoryAdapter {
                     installation_root: Some(self.installation_root.clone()),
                 },
             )?);
+            tools.restore_marks().await?;
             let journal = self.journal(&start.turn.turn_id, activity.clone(), tools.clone());
             let text = Arc::new(
                 prompt_state::state(

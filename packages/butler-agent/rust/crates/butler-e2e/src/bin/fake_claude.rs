@@ -8,12 +8,15 @@
 use std::fs::OpenOptions;
 use std::io::Write;
 use std::path::{Path, PathBuf};
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use butler_e2e::e2e::fake_env::sensitive_env_names;
+use env::{kept_names, turn_values, wait_for_file};
 use serde_json::{Value, json};
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 
+#[path = "fake_claude/env.rs"]
+mod env;
 #[path = "fake_claude/steps.rs"]
 mod steps;
 use steps::{BuiltinStep, CallStep, HookStep, Step, message_id};
@@ -33,6 +36,7 @@ struct CliArgs {
     mcp_timeout: Option<u64>,
     always_load: bool,
     permission_prompt_tool: bool,
+    settings_env: Value,
 }
 
 struct FakeClaude {
@@ -103,11 +107,7 @@ async fn main() -> Result<(), FakeClaudeError> {
     }
     runner.write_json(&result).await?;
     if let Some(release) = &runner.linger_until {
-        // The cap ends a process that a failed test left behind.
-        let cap = Instant::now() + Duration::from_secs(600);
-        while !release.exists() && Instant::now() < cap {
-            tokio::time::sleep(Duration::from_millis(20)).await;
-        }
+        wait_for_file(release).await;
         runner.append_line(&format!("exited={}", std::process::id()))?;
     }
     Ok(())
@@ -182,6 +182,10 @@ impl FakeClaude {
         self.append_line(&format!("env={}", sensitive_env_names().join(",")))?;
         let mentions = std::env::var("CLAUDE_CODE_DISABLE_FILE_MENTIONS").unwrap_or_default();
         self.append_line(&format!("file_mentions_disabled={mentions}"))?;
+        self.append_line(&format!("kept_env={}", kept_names().join(",")))?;
+        self.append_line(&format!("turn_env={}", turn_values()))?;
+        let settings_env = &self.args.settings_env;
+        self.append_line(&format!("settings_env={settings_env}"))?;
         self.append_line(&format!("pid={}", std::process::id()))?;
         let message: Value = serde_json::from_str(first_line)?;
         let content = &message["message"]["content"];
@@ -222,6 +226,7 @@ impl FakeClaude {
                 }
                 Step::List { list: true } => self.log_mcp_tools().await?,
                 Step::List { list: false } => {}
+                Step::Wait { wait_for } => wait_for_file(&wait_for).await,
                 Step::Linger { linger_until } => self.linger_until = Some(linger_until),
                 Step::Fail { fail } => return Ok((fail, true)),
                 Step::Say { say } => {
@@ -448,6 +453,7 @@ fn parse_args(token: &str) -> Result<CliArgs, FakeClaudeError> {
             "--settings" => {
                 if let Some(raw) = iter.next() {
                     let settings: Value = serde_json::from_str(&raw)?;
+                    parsed.settings_env = settings["env"].clone();
                     let hook = settings.pointer("/hooks/PreToolUse/0/hooks/0");
                     parsed.hook_url = hook.and_then(|e| e["url"].as_str()).map(str::to_owned);
                     parsed.on_failure = hook

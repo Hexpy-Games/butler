@@ -4,7 +4,7 @@
 
 use butler_core::json::JsonDocument;
 use butler_turn::btcc::{
-    AccessDecision, AccessMode, AuthorityLoopContinuation, CapabilityKind, GrantUse,
+    AccessDecision, AccessMode, AuthorityLoopContinuation, BtccError, CapabilityKind, GrantUse,
     ToolExecutionError, TurnTaint,
 };
 use parking_lot::Mutex;
@@ -177,6 +177,24 @@ impl GuidedTools {
         if reads_external(effective_name, args) {
             self.mark_external();
         }
+    }
+
+    /// What the turn was already given before this binding, as when it is
+    /// retried after the agent stopped: its finished calls set the marks they
+    /// set when they ran. A mark is only ever raised.
+    pub(crate) async fn restore_marks(&self) -> Result<(), BtccError> {
+        let calls = self
+            .journal
+            .completed_inputs(self.binding.turn_id.clone())
+            .await
+            .map_err(BtccError::from)?;
+        for (name, arguments) in calls {
+            if super::resume::reads_tool_output(&name) {
+                self.state.lock().has_other_tool_result = true;
+            }
+            self.observe_result(&name, &arguments);
+        }
+        Ok(())
     }
 
     pub(super) fn taint_extensions(&self) -> Map<String, Value> {

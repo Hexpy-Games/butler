@@ -9,6 +9,8 @@ mod write;
 
 use std::sync::Arc;
 
+use serde_json::Value;
+
 use super::{BtccStorage, StorageResult};
 pub use contracts::{
     ToolJournalCloseoutRow, ToolJournalFinish, ToolJournalFinishStatus, ToolJournalRecord,
@@ -99,6 +101,14 @@ impl ToolJournalRepository {
     ) -> StorageResult<Vec<ToolJournalSignature>> {
         self.storage
             .execute(move |db| read::list_signatures(db, &turn_id))
+            .await
+    }
+
+    /// Name and arguments of each of the turn's calls whose result was given
+    /// back.
+    pub async fn completed_inputs(&self, turn_id: String) -> StorageResult<Vec<(String, Value)>> {
+        self.storage
+            .execute(move |db| read::completed_inputs(db, &turn_id))
             .await
     }
 
