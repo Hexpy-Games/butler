@@ -55,9 +55,7 @@ export function AssistantMessageBody({ message, running, liveActivity, turnLiveB
         {message.initiated.plan_title ? appCopy.canon.queue.step(message.initiated.plan_title, message.initiated.epic_title ?? "")
           : appCopy.canon.queue.stepEpic(message.initiated.epic_title ?? "")}
       </Typo.Caption>}
-      {message.initiated?.kind === "command_event" && <Typo.Caption tone="secondary" truncate literal data-test-class="command-event-activity">
-        {appCopy.sessionInfo.commandReply(message.initiated.command ?? "", message.initiated.command_count ?? 1)}
-      </Typo.Caption>}
+      {message.initiated?.kind === "command_event" && <CommandReplyCaption command={message.initiated.command ?? ""} count={message.initiated.command_count ?? 1} />}
       <MessageLiveGroup live={liveActivity} kept={kept} bubble={bubble}>
         {bubble ? <>
           {message.initiated?.kind === "approval_needed" ? (
@@ -81,6 +79,16 @@ export function AssistantMessageBody({ message, running, liveActivity, turnLiveB
         </>}
       </MessageLiveGroup>
     </>
+  );
+}
+
+/** Only the command truncates: how many others woke the reply stays visible. */
+function CommandReplyCaption({ command, count }: { command: string; count: number }) {
+  return (
+    <Stack align="row" gap="xs" data-test-class="command-event-activity">
+      <Typo.Caption tone="secondary" truncate shrink minWidth="0" literal>{appCopy.sessionInfo.commandReply(command)}</Typo.Caption>
+      {count > 1 && <Typo.Caption tone="secondary" wrap="nowrap" shrink={false}>{appCopy.interfaceTemplates.more("", count - 1).trim()}</Typo.Caption>}
+    </Stack>
   );
 }
 
