@@ -69,11 +69,14 @@ def refuse_old_history(pushed, remote):
     if not pushed:
         return
     # Fetch so a clone made before a replacement learns about the list at its next push.
-    # The fetch must not stop a push to ask for a login.
+    # The fetch must not stop a push to ask for a login. The empty refmap leaves
+    # origin/main in place; the user needs it to find their own commits.
     os.environ['GIT_TERMINAL_PROMPT'] = '0'
-    fetched = git_optional('fetch', '--quiet', '--no-tags', remote, 'main')
-    source = 'origin/main' if fetched is None else 'FETCH_HEAD'
+    fetched = git_optional('fetch', '--quiet', '--no-tags', '--refmap=', remote, 'main')
+    source = remote + '/main' if fetched is None else 'FETCH_HEAD'
     listed = set((git_optional('show', source + ':' + REFUSED) or '').split())
+    # A list that names main's own root must not block its correction.
+    listed -= set((git_optional('rev-list', '--max-parents=0', source) or '').split())
     if not listed:
         return
     for ref, sha in pushed:
@@ -82,8 +85,9 @@ def refuse_old_history(pushed, remote):
             raise ValueError(
                 f'{ref} contains commits from the history this repository replaced.\n'
                 'To move your work to a new clone:\n'
-                '1. In this copy, save your own commits: '
+                '1. In this copy, before you fetch, save your own commits: '
                 'git format-patch --output=changes.patch <last main commit in your branch>..<your branch>\n'
+                '   git merge-base origin/main <your branch> prints that last main commit.\n'
                 '2. Clone the repository again and start a branch from origin/main.\n'
                 '3. There: git am -3 changes.patch')
 
