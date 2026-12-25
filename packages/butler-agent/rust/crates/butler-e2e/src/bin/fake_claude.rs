@@ -75,7 +75,7 @@ struct FakeClaude {
 async fn main() -> Result<(), FakeClaudeError> {
     let probe_args: Vec<_> = std::env::args().skip(1).collect();
     if probe_args == ["--version"] {
-        println!("2.1.299 (Claude Code)");
+        println!("{} (Claude Code)", version());
         return Ok(());
     }
     if probe_args == ["auth", "status", "--json"] {
@@ -109,7 +109,7 @@ async fn main() -> Result<(), FakeClaudeError> {
     runner
         .write_json(&json!({
             "type": "system", "subtype": "init", "session_id": session_id,
-            "claude_code_version": std::env::var("FAKE_CLAUDE_VERSION").unwrap_or_else(|_| "2.1.299".into())
+            "claude_code_version": version()
         }))
         .await?;
     let said = runner
@@ -120,6 +120,11 @@ async fn main() -> Result<(), FakeClaudeError> {
             &json!({"type":"result","subtype":"success","result":said,"session_id":session_id}),
         )
         .await
+}
+
+/// The version `--version` and `system/init` report.
+fn version() -> String {
+    std::env::var("FAKE_CLAUDE_VERSION").unwrap_or_else(|_| "2.1.299".into())
 }
 
 impl FakeClaude {

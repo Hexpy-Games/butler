@@ -330,7 +330,7 @@ async fn cla_05_isolated_environment_and_settings() -> Result<(), HarnessError> 
     s.finish().await
 }
 
-/// CLA-06: a CLI too old to block on a failed hook does not run the turn.
+/// CLA-06: a CLI too old to keep a turn inside Butler is never given one.
 #[tokio::test]
 async fn cla_06_old_cli_does_not_run() -> Result<(), HarnessError> {
     butler_e2e::gate!();
@@ -339,7 +339,7 @@ async fn cla_06_old_cli_does_not_run() -> Result<(), HarnessError> {
         .model(claude_model())
         .env("FAKE_CLAUDE_VERSION", "2.1.298");
     let script = json!([[{ "say": "should-not-deliver" }]]);
-    let (s, _) = start_claude(setup, script).await?;
+    let (s, log_path) = start_claude(setup, script).await?;
     let turn_id = s.gw.say_turn("general", "Say done").await?;
     let turn =
         s.gw.wait_terminal("general", &turn_id, Duration::from_secs(30))
@@ -349,6 +349,12 @@ async fn cla_06_old_cli_does_not_run() -> Result<(), HarnessError> {
     assert!(
         !json!(messages).to_string().contains("should-not-deliver"),
         "{messages:?}"
+    );
+    // The fake logs from the moment it is launched for a turn.
+    assert!(
+        !log_path.exists(),
+        "{}",
+        std::fs::read_to_string(&log_path)?
     );
     s.finish().await
 }
