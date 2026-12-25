@@ -82,6 +82,8 @@ export function importDocument(markdown: string, previous?: MarkdownSource): Mar
 export function nodeMarkdown(node: LexicalNode): string {
   return node instanceof RawMarkdownNode ? node.getTextContent() : treeMarkdown($exportBlock(node));
 }
+/** Whether the document writes nothing; stops at the first block that does. */
+export const $isBlankDocument = (): boolean => $getRoot().getChildren().every(node => !nodeMarkdown(node).trim());
 /** Only dirty nodes and their ancestors are visited on editor updates; root order is read on export. */
 export function markDocumentChanges(source: MarkdownSource, keys: Iterable<string>) {
   for (const key of keys) {
@@ -106,12 +108,13 @@ export function exportDocument(source: MarkdownSource): string {
     return { raw, written, first: prior?.first, gap: prior?.gap ?? "", next: prior?.next, same: prior?.raw === raw && prior.written === written };
   });
   // Two unordered lists with one marker would be read as one list: the second takes the other marker.
-  // An indented block under a list that was not above it would be read as part of that list: it is written anew, without its indent.
+  // An indented block under a list would be read as part of that list, unless it is unchanged and was already below it: it is written anew, without its indent.
   const marker = (raw: string) => /^[ \t]*([-*+]) /u.exec(raw)?.[1];
   children.forEach((node, index) => {
     const above = blocks[index - 1], before = above && marker(above.raw);
     const merges = before !== undefined && $isListNode(node) && node.getListType() !== "number" && marker(blocks[index]!.raw) === before;
-    const joins = $isListNode(children[index - 1]) && above?.next !== node.getKey() && /^[ \t]/u.test(blocks[index]!.raw);
+    const joins = above !== undefined && /^[ \t]*(?:[-*+]|\d+[.)])[ \t]/u.test(above.raw) && (above.next !== node.getKey() || !blocks[index]!.same)
+      && /^[ \t]/u.test(blocks[index]!.raw);
     if (!merges && !joins) return;
     const other = before === "-" ? "*" : "-";
     blocks[index] = { ...blocks[index]!, raw: $changedMarkdown(node, source, pass, undefined, merges ? other : undefined).raw, same: false };
