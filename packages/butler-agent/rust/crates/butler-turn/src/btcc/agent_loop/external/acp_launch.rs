@@ -52,28 +52,64 @@ pub(super) fn mcp_servers_value(config: &AcpSessionConfig) -> Value {
     }])
 }
 
-pub(super) fn select_permission_option(params: Option<&Value>) -> String {
-    let allow = params.is_some_and(is_butler_mcp_tool);
-    let wanted_id = if allow { "allow" } else { "deny" };
-    let wanted_kind = if allow { "allow_once" } else { "reject_once" };
+/// The answer to a permission request: allowed once for an offered Butler
+/// tool, else rejected; cancelled when the agent offers no such option.
+pub(super) fn permission_outcome(params: Option<&Value>, tool_names: &[String]) -> Value {
+    let allow = params
+        .and_then(|value| value.pointer("/toolCall/name")?.as_str())
+        .is_some_and(|name| is_butler_tool(name, tool_names));
+    let (wanted_id, wanted_kind) = if allow {
+        ("allow", "allow_once")
+    } else {
+        ("deny", "reject_once")
+    };
     params
         .and_then(|value| value["options"].as_array())
-        .and_then(|options| {
-            options
-                .iter()
-                .find(|option| {
-                    option["optionId"].as_str() == Some(wanted_id)
-                        || option["kind"].as_str() == Some(wanted_kind)
-                })
-                .and_then(|option| option["optionId"].as_str())
+        .into_iter()
+        .flatten()
+        .find(|option| {
+            option["optionId"].as_str() == Some(wanted_id)
+                || option["kind"].as_str() == Some(wanted_kind)
         })
-        .unwrap_or(wanted_id)
-        .to_owned()
+        .and_then(|option| option["optionId"].as_str())
+        .map_or_else(
+            || json!({ "outcome": "cancelled" }),
+            |id| json!({ "outcome": "selected", "optionId": id }),
+        )
 }
 
-fn is_butler_mcp_tool(params: &Value) -> bool {
-    params
-        .get("toolCall")
-        .and_then(|call| call["name"].as_str())
-        .is_some_and(|name| name.starts_with("mcp_butler_"))
+/// Whether `name` is exactly one of the offered tools on Butler's MCP server.
+fn is_butler_tool(name: &str, tool_names: &[String]) -> bool {
+    name.strip_prefix("mcp_butler_")
+        .is_some_and(|tool| tool_names.iter().any(|offered| offered == tool))
+}
+
+/// What a `session/update` says about a tool the agent runs.
+pub(super) enum ToolReport {
+    Foreign(String),
+    Unnamed,
+    Nothing,
+}
+
+/// Judges a tool report by its name, which the agent may send late or never.
+pub(super) fn tool_report(params: &Value, tool_names: &[String]) -> ToolReport {
+    let update = &params["update"];
+    let kind = update["sessionUpdate"].as_str();
+    if !matches!(kind, Some("tool_call" | "tool_call_update")) {
+        return ToolReport::Nothing;
+    }
+    match update["name"].as_str() {
+        Some(name) if is_butler_tool(name, tool_names) => ToolReport::Nothing,
+        Some(name) => ToolReport::Foreign(printable_tool_name(name)),
+        None if kind == Some("tool_call") => ToolReport::Unnamed,
+        None => ToolReport::Nothing,
+    }
+}
+
+/// A foreign tool name made safe to put in a message.
+fn printable_tool_name(name: &str) -> String {
+    name.chars()
+        .filter(|c| c.is_ascii_alphanumeric() || "_-.:/".contains(*c))
+        .take(120)
+        .collect()
 }

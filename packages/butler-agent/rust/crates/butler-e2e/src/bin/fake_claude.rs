@@ -9,6 +9,7 @@ use std::fs::OpenOptions;
 use std::io::Write;
 use std::path::{Path, PathBuf};
 
+use butler_e2e::e2e::fake_env::sensitive_env_names;
 use serde::Deserialize;
 use serde_json::{Value, json};
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
@@ -36,6 +37,8 @@ struct CliArgs {
     hook_url: Option<String>,
     hook_auth: Option<String>,
     resume: Option<String>,
+    setting_sources: Option<String>,
+    on_failure: Option<String>,
 }
 
 struct FakeClaude {
@@ -73,14 +76,18 @@ async fn main() -> Result<(), FakeClaudeError> {
     let resume_tag = runner.args.resume.as_deref().unwrap_or("none");
     runner.append_line(&format!("argv_resume={resume_tag}"))?;
     let mut lines = BufReader::new(tokio::io::stdin()).lines();
-    let _ = lines.next_line().await?;
+    let first = lines.next_line().await?;
+    runner.log_launch_surface(first.as_deref().unwrap_or_default())?;
     let session_id = runner
         .args
         .resume
         .clone()
         .unwrap_or_else(|| "fake-session-1".to_owned());
     runner
-        .write_json(&json!({"type":"system","subtype":"init","session_id":session_id}))
+        .write_json(&json!({
+            "type": "system", "subtype": "init", "session_id": session_id,
+            "claude_code_version": std::env::var("FAKE_CLAUDE_VERSION").unwrap_or_else(|_| "2.1.296".into())
+        }))
         .await?;
     let said = runner
         .run_steps(script.get(launch_index).cloned().unwrap_or_default())
@@ -93,6 +100,29 @@ async fn main() -> Result<(), FakeClaudeError> {
 }
 
 impl FakeClaude {
+    /// Logs the isolation flags, environment names and first prompt's text blocks.
+    fn log_launch_surface(&self, first_line: &str) -> Result<(), FakeClaudeError> {
+        if let Some(sources) = &self.args.setting_sources {
+            self.append_line(&format!("setting_sources=[{sources}]"))?;
+        }
+        if let Some(on_failure) = &self.args.on_failure {
+            self.append_line(&format!("on_failure={on_failure}"))?;
+        }
+        self.append_line(&format!("env={}", sensitive_env_names().join(",")))?;
+        let message: Value = serde_json::from_str(first_line)?;
+        let content = &message["message"]["content"];
+        let texts: Vec<&str> = match content.as_str() {
+            Some(text) => vec![text],
+            None => content
+                .as_array()
+                .into_iter()
+                .flatten()
+                .filter_map(|block| block["text"].as_str())
+                .collect(),
+        };
+        self.append_line(&format!("prompt_blocks={}", json!(texts)))
+    }
+
     async fn run_steps(&mut self, steps: Vec<Step>) -> Result<String, FakeClaudeError> {
         let mut said = String::new();
         for step in steps {
@@ -221,12 +251,16 @@ fn parse_args(token: &str) -> Result<CliArgs, FakeClaudeError> {
                     let settings: Value = serde_json::from_str(&raw)?;
                     let hook = settings.pointer("/hooks/PreToolUse/0/hooks/0");
                     parsed.hook_url = hook.and_then(|e| e["url"].as_str()).map(str::to_owned);
+                    parsed.on_failure = hook
+                        .and_then(|e| e["onFailure"].as_str())
+                        .map(str::to_owned);
                     parsed.hook_auth = hook
                         .and_then(|e| e["headers"]["Authorization"].as_str())
                         .map(|value| value.replace("$BUTLER_TURN_TOKEN", token));
                 }
             }
             "--resume" => parsed.resume = iter.next(),
+            "--setting-sources" => parsed.setting_sources = iter.next(),
             _ => {}
         }
     }

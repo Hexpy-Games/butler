@@ -12,7 +12,8 @@ use crate::btcc::{AgentLoopError, AgentLoopProgress, BtccCode, BtccError, Reason
 use super::super::continuation::AuthorityLoopContinuation;
 use super::super::ports::propagated;
 use super::acp_launch::{
-    AcpSessionConfig, mcp_servers_value, select_permission_option, write_agent_definition,
+    AcpSessionConfig, ToolReport, mcp_servers_value, permission_outcome, tool_report,
+    write_agent_definition,
 };
 use super::shared::{
     ExternalContext, ExternalLaunchConfig, ExternalToolHandler, LoopStep, PromptOutcome,
@@ -25,6 +26,8 @@ pub(super) struct AcpClient {
     lines: Lines<BufReader<ChildStdout>>,
     next_id: u64,
     session_id: Option<String>,
+    tool_names: Vec<String>,
+    unnamed_tool_reported: bool,
 }
 
 impl AcpClient {
@@ -42,6 +45,7 @@ impl AcpClient {
         let Some(mut client) = Self::spawn(&session_dir).await.map_err(propagated)? else {
             return Ok(None);
         };
+        client.tool_names = launch.tool_names;
         let mut model_id = launch
             .model
             .strip_prefix("agy/")
@@ -64,6 +68,7 @@ impl AcpClient {
                 &config,
                 &launch.prompt,
                 launch.resume_prompt.as_deref(),
+                launch.tool_output.as_deref(),
                 context,
             )
             .await;
@@ -76,6 +81,7 @@ impl AcpClient {
         config: &AcpSessionConfig,
         prompt: &str,
         resume_prompt: Option<&str>,
+        tool_output: Option<&str>,
         context: &mut ExternalContext<'_, H>,
     ) -> Result<PromptOutcome, AgentLoopError> {
         if let ControlOutcome::Eof(message) = self.initialize(context).await? {
@@ -97,7 +103,8 @@ impl AcpClient {
         } else {
             prompt
         };
-        self.prompt(&agy_session_id, prompt, context).await
+        self.prompt(&agy_session_id, prompt, tool_output, context)
+            .await
     }
 
     async fn spawn(session_dir: &Path) -> Result<Option<Self>, BtccError> {
@@ -138,6 +145,8 @@ impl AcpClient {
             lines: BufReader::new(stdout).lines(),
             next_id: 1,
             session_id: None,
+            tool_names: Vec::new(),
+            unnamed_tool_reported: false,
         }))
     }
 
@@ -258,13 +267,15 @@ impl AcpClient {
         &mut self,
         session_id: &str,
         prompt_text: &str,
+        tool_output: Option<&str>,
         context: &mut ExternalContext<'_, H>,
     ) -> Result<PromptOutcome, AgentLoopError> {
         let mut stream = StreamAccumulator::new();
-        let params = json!({
-            "sessionId": session_id,
-            "prompt": [{ "type": "text", "text": prompt_text }]
-        });
+        let blocks: Vec<Value> = std::iter::once(prompt_text)
+            .chain(tool_output)
+            .map(|text| json!({ "type": "text", "text": text }))
+            .collect();
+        let params = json!({ "sessionId": session_id, "prompt": blocks });
         match self
             .request("session/prompt", params, Some(&mut stream), context)
             .await
@@ -282,6 +293,10 @@ impl AcpClient {
             Ok(RpcOutcome::Suspended(continuation)) => {
                 stream.discard(context.progress).await;
                 Ok(PromptOutcome::Suspend(continuation))
+            }
+            Ok(RpcOutcome::ForeignTool(name)) => {
+                stream.discard(context.progress).await;
+                Ok(PromptOutcome::ForeignTool(name))
             }
             Ok(RpcOutcome::Eof(message)) => {
                 stream.discard(context.progress).await;
@@ -306,6 +321,9 @@ impl AcpClient {
             RpcOutcome::Suspended(_) => Err(rpc_err(format!(
                 "Unexpected approval suspension during {method}."
             ))),
+            RpcOutcome::ForeignTool(_) => {
+                Err(rpc_err(format!("Unexpected tool call during {method}.")))
+            }
         }
     }
 
@@ -360,11 +378,14 @@ impl AcpClient {
                     let Ok(parsed) = serde_json::from_str::<Value>(line.trim()) else {
                         continue;
                     };
-                    if let Some(response) = self
+                    if let Some(outcome) = self
                         .handle_message(parsed, id, stream.as_deref_mut(), context.progress)
                         .await?
                     {
-                        return Ok(RpcOutcome::Response(response));
+                        if matches!(outcome, RpcOutcome::ForeignTool(_)) {
+                            self.cancel_and_kill().await;
+                        }
+                        return Ok(outcome);
                     }
                 }
             }
@@ -377,7 +398,7 @@ impl AcpClient {
         expected_id: u64,
         stream: Option<&mut StreamAccumulator>,
         progress: &dyn AgentLoopProgress,
-    ) -> Result<Option<Value>, AgentLoopError> {
+    ) -> Result<Option<RpcOutcome>, AgentLoopError> {
         if let Some(method) = message.get("method").and_then(Value::as_str) {
             if let Some(request_id) = message.get("id").cloned() {
                 self.handle_agent_request(method, request_id, message.get("params"))
@@ -386,11 +407,32 @@ impl AcpClient {
                 && let Some(stream) = stream
                 && let Some(params) = message.get("params")
             {
+                if let Some(name) = self.foreign_tool(params) {
+                    return Ok(Some(RpcOutcome::ForeignTool(name)));
+                }
                 observe_acp_update(stream, params, progress).await;
             }
             return Ok(None);
         }
-        Ok((message.get("id").and_then(Value::as_u64) == Some(expected_id)).then_some(message))
+        Ok(
+            (message.get("id").and_then(Value::as_u64) == Some(expected_id))
+                .then_some(RpcOutcome::Response(message)),
+        )
+    }
+
+    /// The name of a reported tool call that is not one of Butler's.
+    fn foreign_tool(&mut self, params: &Value) -> Option<String> {
+        match tool_report(params, &self.tool_names) {
+            ToolReport::Foreign(name) => return Some(name),
+            ToolReport::Unnamed if !self.unnamed_tool_reported => {
+                self.unnamed_tool_reported = true;
+                butler_core::diagnostic!(
+                    "warning: an unnamed tool call from the external agent could not be checked"
+                );
+            }
+            ToolReport::Unnamed | ToolReport::Nothing => {}
+        }
+        None
     }
 
     async fn handle_agent_request(
@@ -400,8 +442,7 @@ impl AcpClient {
         params: Option<&Value>,
     ) -> Result<(), AgentLoopError> {
         if method == "session/request_permission" {
-            let option_id = select_permission_option(params);
-            let outcome = json!({ "outcome": "selected", "optionId": option_id });
+            let outcome = permission_outcome(params, &self.tool_names);
             let response = json!({ "jsonrpc": "2.0", "id": id, "result": { "outcome": outcome } });
             return self.send_json(&response).await;
         }
@@ -419,6 +460,7 @@ enum ControlOutcome<T> {
 enum RpcOutcome {
     Response(Value),
     Suspended(Box<AuthorityLoopContinuation>),
+    ForeignTool(String),
     Eof(String),
 }
 

@@ -184,6 +184,8 @@ impl ExternalAgentLoop {
             stored_session_id: session_refs.current_session_id(&self.repositories).await?,
             prompt: run.resolved.prompt,
             resume_prompt: run.resolved.prompt_without_history,
+            tool_output: run.resolved.tool_output,
+            tool_names: tools.iter().map(|tool| tool.name.clone()).collect(),
         };
         let mut handler = TurnToolHandler {
             input,
@@ -208,14 +210,30 @@ impl ExternalAgentLoop {
             )
             .await;
         };
-        match outcome {
-            PromptOutcome::Answer(text) => finish(input, state, Ending::Answer(text.trim())).await,
-            PromptOutcome::Suspend(continuation) => {
-                finish(input, state, Ending::AwaitAuthority(continuation)).await
-            }
-            PromptOutcome::RuntimeFailure(message) => {
-                finish_external_failure(input, state, "external_agent_failed", message.trim()).await
-            }
+        finish_prompt_outcome(input, state, outcome).await
+    }
+}
+
+async fn finish_prompt_outcome(
+    input: &Invocation<'_>,
+    state: &mut State,
+    outcome: PromptOutcome,
+) -> Result<AgentLoopResult, AgentLoopError> {
+    match outcome {
+        PromptOutcome::Answer(text) => finish(input, state, Ending::Answer(text.trim())).await,
+        PromptOutcome::Suspend(continuation) => {
+            finish(input, state, Ending::AwaitAuthority(continuation)).await
+        }
+        PromptOutcome::RuntimeFailure(message) => {
+            finish_external_failure(input, state, "external_agent_failed", message.trim()).await
+        }
+        PromptOutcome::ForeignTool(name) => {
+            let provider = &input.turn.model_selection.provider;
+            let label = external_cli_label(provider).unwrap_or(provider);
+            let message = format!(
+                "{label} used a tool outside Butler: {name}. The turn was stopped; that tool may already have run."
+            );
+            finish_runtime_failure(input, state, "external_agent_foreign_tool", &message).await
         }
     }
 }

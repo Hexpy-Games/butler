@@ -3,7 +3,9 @@ use crate::btcc::{
 };
 use butler_core::tool_protocol::ToolName;
 
-use super::contracts::{AgentLoopEvent, BatchDisposition, CloseoutInput, ToolOutcome, ToolResult};
+use super::contracts::{
+    AgentLoopEvent, BatchDisposition, CloseoutInput, ModelRoundMessage, ToolOutcome, ToolResult,
+};
 use super::driver::Invocation;
 use super::guided_ports::GuidedInvocation;
 use super::ports::propagated;
@@ -56,6 +58,44 @@ pub(super) async fn record_result(
         error.message = state.feedback_for(&identity, &observation);
     }
     state.tool_results.push(result.clone());
+    let message = timed_result_message(input, call, &result, restored_call_id, &timing).await?;
+    state.messages.push(message);
+    super::state::identify_messages(&mut state.messages, &mut state.next_item_ordinal);
+    emit(
+        input.observer,
+        &AgentLoopEvent::ToolResult {
+            iteration,
+            result: result.clone(),
+        },
+    );
+    if !result.ok || check == OutcomeCheck::RecordOnly {
+        return Ok(None);
+    }
+    input
+        .policy
+        .outcome_from_tool_result(GuidedInvocation::from(input), call, &result)
+        .await
+        .map_err(propagated)
+}
+
+/// The model-facing message of one tool result, bounded by the policy.
+pub(super) async fn result_message(
+    input: &Invocation<'_>,
+    call: &super::contracts::ModelRoundToolCall,
+    result: &ToolResult,
+    restored_call_id: Option<&str>,
+) -> Result<ModelRoundMessage, AgentLoopError> {
+    let timing = super::command_timing::CommandTiming::new("tool_result_message");
+    timed_result_message(input, call, result, restored_call_id, &timing).await
+}
+
+async fn timed_result_message(
+    input: &Invocation<'_>,
+    call: &super::contracts::ModelRoundToolCall,
+    result: &ToolResult,
+    restored_call_id: Option<&str>,
+    timing: &super::command_timing::CommandTiming,
+) -> Result<ModelRoundMessage, AgentLoopError> {
     let operation_call_id = input.policy.operation_result_call_id(&call.id).or_else(|| {
         restored_call_id
             .filter(|id| !id.is_empty())
@@ -75,27 +115,11 @@ pub(super) async fn record_result(
     timing.mark("references_loaded");
     let message = input
         .policy
-        .tool_result_message(input.turn, &result, &references)
+        .tool_result_message(input.turn, result, &references)
         .await
         .map_err(propagated)?;
     timing.mark("message_prepared");
-    state.messages.push(message);
-    super::state::identify_messages(&mut state.messages, &mut state.next_item_ordinal);
-    emit(
-        input.observer,
-        &AgentLoopEvent::ToolResult {
-            iteration,
-            result: result.clone(),
-        },
-    );
-    if !result.ok || check == OutcomeCheck::RecordOnly {
-        return Ok(None);
-    }
-    input
-        .policy
-        .outcome_from_tool_result(GuidedInvocation::from(input), call, &result)
-        .await
-        .map_err(propagated)
+    Ok(message)
 }
 
 pub(super) async fn after_batch(

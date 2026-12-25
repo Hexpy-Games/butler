@@ -1,6 +1,6 @@
 //! The program an external CLI runs from, and the PATH its processes get.
 
-use std::ffi::OsString;
+use std::ffi::{OsStr, OsString};
 use std::path::{PathBuf, absolute};
 
 use butler_platform::{launcher, login_path};
@@ -19,13 +19,36 @@ pub struct CliProgram {
 
 impl CliProgram {
     /// A command for this CLI: the resolved program, with the merged PATH.
+    /// Not passed on: Butler's own keys, variables that bill something other
+    /// than the user's sign-in, and those that make claude skip its hooks.
     pub fn command(&self) -> tokio::process::Command {
         let mut command = tokio::process::Command::new(&self.program);
+        for (name, _) in std::env::vars_os() {
+            if withheld(&name) {
+                command.env_remove(name);
+            }
+        }
         if let Some(path) = &self.search_path {
             command.env("PATH", path);
         }
         command
     }
+}
+
+fn withheld(name: &OsStr) -> bool {
+    const PREFIXES: [&str; 3] = ["BUTLER_", "ANTHROPIC_", "CLAUDE_CODE_USE_"];
+    const NAMES: [&str; 5] = [
+        "OPENAI_API_KEY",
+        "BRAVE_SEARCH_API_KEY",
+        "TAVILY_API_KEY",
+        "CLAUDE_CODE_SIMPLE",
+        "CLAUDE_CODE_SAFE_MODE",
+    ];
+    let name = name.to_string_lossy().to_ascii_uppercase();
+    // The one CLAUDE_CODE_USE_ variable that selects a shell, not a provider.
+    name != "CLAUDE_CODE_USE_POWERSHELL_TOOL"
+        && (NAMES.contains(&name.as_str())
+            || PREFIXES.iter().any(|prefix| name.starts_with(prefix)))
 }
 
 /// Resolves the CLI of `provider_id` (`claude-subscription` or `agy`);

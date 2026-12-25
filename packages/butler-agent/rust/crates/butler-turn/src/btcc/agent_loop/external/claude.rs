@@ -13,6 +13,7 @@ use crate::btcc::{AgentLoopError, AgentLoopProgress, BtccCode, BtccError};
 
 use super::super::ports::propagated;
 use super::claude_launch::{ClaudeSessionFiles, build_args, write_instructions};
+use super::cli_status::{CLAUDE_MIN_VERSION, meets_min_version};
 use super::shared::{
     ExternalContext, ExternalLaunchConfig, ExternalToolHandler, LoopStep, PromptOutcome,
     SessionRefStore, StreamAccumulator, emit_event, io_err, next_child_event,
@@ -52,7 +53,10 @@ impl ClaudeClient {
         } else {
             &launch.prompt
         };
-        match client.drive(prompt, context).await {
+        match client
+            .drive(prompt, launch.tool_output.as_deref(), context)
+            .await
+        {
             Ok(outcome) => Ok(Some(outcome)),
             Err(error) => {
                 client
@@ -85,6 +89,7 @@ impl ClaudeClient {
             .args(&args)
             .current_dir(&launch.workspace_dir)
             .env("BUTLER_TURN_TOKEN", &launch.token)
+            .env("CLAUDE_CODE_DISABLE_AUTO_MEMORY", "1")
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::from(stderr))
@@ -112,12 +117,20 @@ impl ClaudeClient {
     async fn drive<H: ExternalToolHandler>(
         &mut self,
         prompt: &str,
+        tool_output: Option<&str>,
         context: &mut ExternalContext<'_, H>,
     ) -> Result<PromptOutcome, AgentLoopError> {
         let mut stream = StreamAccumulator::new();
+        let content = match tool_output {
+            Some(output) => json!([
+                { "type": "text", "text": prompt },
+                { "type": "text", "text": output }
+            ]),
+            None => json!(prompt),
+        };
         let line = json!({
             "type": "user",
-            "message": { "role": "user", "content": prompt }
+            "message": { "role": "user", "content": content }
         });
         if let Err(error) = self.write_stdin_line(&line).await {
             stream.discard(context.progress).await;
@@ -214,9 +227,18 @@ impl ClaudeClient {
         };
         match kind {
             "system" => {
-                if message.get("subtype").and_then(Value::as_str) == Some("init")
-                    && let Some(session_id) = non_empty_str(message.get("session_id"))
-                {
+                if message.get("subtype").and_then(Value::as_str) != Some("init") {
+                    return Ok(None);
+                }
+                // An older CLI ignores `onFailure`, so its hook would fail open.
+                let version = message["claude_code_version"].as_str().unwrap_or_default();
+                if !meets_min_version(version, CLAUDE_MIN_VERSION) {
+                    self.kill().await;
+                    return Ok(Some(ClaudeTerminal::RuntimeFailure(format!(
+                        "Claude CLI must be {CLAUDE_MIN_VERSION} or newer."
+                    ))));
+                }
+                if let Some(session_id) = non_empty_str(message.get("session_id")) {
                     session_refs.persist(&session_id).await?;
                 }
                 Ok(None)

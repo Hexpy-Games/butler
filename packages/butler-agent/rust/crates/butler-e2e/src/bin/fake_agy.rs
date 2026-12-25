@@ -9,9 +9,10 @@ use std::fs::OpenOptions;
 use std::io::Write;
 use std::path::PathBuf;
 
+use butler_e2e::e2e::fake_env::sensitive_env_names;
 use serde::Deserialize;
 use serde_json::{Value, json};
-use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
+use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader, Lines, Stdin};
 
 #[derive(Clone, Deserialize)]
 #[serde(untagged)]
@@ -27,6 +28,15 @@ enum Step {
     Say {
         say: String,
     },
+    Permission {
+        permission: String,
+    },
+    ToolUpdate {
+        tool_update: String,
+    },
+    ToolCall {
+        tool_call: Option<String>,
+    },
 }
 
 struct FakeAgy {
@@ -34,6 +44,7 @@ struct FakeAgy {
     log_path: PathBuf,
     client: reqwest::Client,
     stdout: tokio::io::Stdout,
+    lines: Lines<BufReader<Stdin>>,
     session_id: Option<String>,
     mcp_url: Option<String>,
     mcp_auth: Option<String>,
@@ -51,12 +62,14 @@ async fn main() -> Result<(), AnyErr> {
         log_path,
         client: reqwest::Client::new(),
         stdout: tokio::io::stdout(),
+        lines: BufReader::new(tokio::io::stdin()).lines(),
         session_id: None,
         mcp_url: None,
         mcp_auth: None,
     };
-    let mut lines = BufReader::new(tokio::io::stdin()).lines();
-    while let Some(line) = lines.next_line().await? {
+    let env = json!({ "method": "env", "names": sensitive_env_names() });
+    server.append_line(&env.to_string())?;
+    while let Some(line) = server.lines.next_line().await? {
         let Ok(message) = serde_json::from_str::<Value>(line.trim()) else {
             continue;
         };
@@ -108,6 +121,14 @@ impl FakeAgy {
                     .to_owned();
                 let index = self.count_logged_prompts();
                 self.append_log(method, Some(&session_id))?;
+                let texts: Vec<&str> = params["prompt"]
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .filter_map(|block| block["text"].as_str())
+                    .collect();
+                let blocks = json!({ "method": "prompt_blocks", "texts": texts });
+                self.append_line(&blocks.to_string())?;
                 self.run_prompt(&session_id, index).await?;
                 self.reply(id, json!({ "stopReason": "end_turn" })).await
             }
@@ -135,6 +156,8 @@ impl FakeAgy {
                         .pointer("/result/content/0/text")
                         .and_then(Value::as_str);
                     last_result = text.map_or_else(|| response.to_string(), str::to_owned);
+                    let logged = json!({ "method": "tool_result", "text": last_result });
+                    self.append_line(&logged.to_string())?;
                 }
                 Step::CallWithToken {
                     call_with_token,
@@ -150,14 +173,65 @@ impl FakeAgy {
                     let content = json!({ "type": "text", "text": text });
                     let update =
                         json!({ "sessionUpdate": "agent_message_chunk", "content": content });
-                    let params = json!({ "sessionId": session_id, "update": update });
-                    let note =
-                        json!({ "jsonrpc": "2.0", "method": "session/update", "params": params });
-                    self.write_json(&note).await?;
+                    self.notify_update(session_id, update).await?;
+                }
+                Step::Permission { permission } => {
+                    self.ask_permission(session_id, &permission).await?;
+                }
+                Step::ToolUpdate { tool_update } => {
+                    let update = json!({
+                        "sessionUpdate": "tool_call_update",
+                        "toolCallId": uuid::Uuid::new_v4().to_string(),
+                        "name": tool_update
+                    });
+                    self.notify_update(session_id, update).await?;
+                }
+                Step::ToolCall { tool_call } => {
+                    let mut update = json!({
+                        "sessionUpdate": "tool_call",
+                        "toolCallId": uuid::Uuid::new_v4().to_string(),
+                        "title": "Tool"
+                    });
+                    if let Some(name) = tool_call {
+                        update["name"] = name.into();
+                    }
+                    self.notify_update(session_id, update).await?;
                 }
             }
         }
         Ok(())
+    }
+
+    async fn notify_update(&mut self, session_id: &str, update: Value) -> Result<(), AnyErr> {
+        let params = json!({ "sessionId": session_id, "update": update });
+        let note = json!({ "jsonrpc": "2.0", "method": "session/update", "params": params });
+        self.write_json(&note).await
+    }
+
+    /// Asks Butler to permit `name` and logs the option it picked.
+    async fn ask_permission(&mut self, session_id: &str, name: &str) -> Result<(), AnyErr> {
+        let id = format!("permission-{}", uuid::Uuid::new_v4());
+        let options = json!([
+            { "optionId": "allow", "kind": "allow_once" },
+            { "optionId": "deny", "kind": "reject_once" }
+        ]);
+        let params =
+            json!({ "sessionId": session_id, "toolCall": { "name": name }, "options": options });
+        let request = json!({
+            "jsonrpc": "2.0", "id": id,
+            "method": "session/request_permission", "params": params
+        });
+        self.write_json(&request).await?;
+        while let Some(line) = self.lines.next_line().await? {
+            let reply: Value = serde_json::from_str(line.trim()).unwrap_or(Value::Null);
+            if reply["id"].as_str() != Some(&id) {
+                continue;
+            }
+            let option = &reply["result"]["outcome"]["optionId"];
+            let logged = json!({ "method": "permission", "name": name, "optionId": option });
+            return self.append_line(&logged.to_string());
+        }
+        Err("stdin closed while waiting for the permission reply".into())
     }
 
     async fn call_mcp(

@@ -35,6 +35,7 @@ pub(super) fn build_args(launch: &ExternalLaunchConfig, instructions_path: &Path
                     "type": "http",
                     "url": format!("{base}/mcp/turn-hook/{}", launch.turn_id),
                     "timeout": 600,
+                    "onFailure": "block",
                     "headers": {
                         "Authorization": "Bearer $BUTLER_TURN_TOKEN"
                     },
@@ -67,6 +68,8 @@ pub(super) fn build_args(launch: &ExternalLaunchConfig, instructions_path: &Path
         "mcp__butler__permission".into(),
         "--settings".into(),
         settings,
+        "--setting-sources".into(),
+        String::new(),
         "--model".into(),
         model_id,
     ];
