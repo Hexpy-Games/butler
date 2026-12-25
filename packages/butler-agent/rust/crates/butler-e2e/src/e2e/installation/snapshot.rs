@@ -59,15 +59,7 @@ pub fn prepare() -> Result<Snapshot, HarnessError> {
     if !SHARED {
         binary::agent_binary()?;
     }
-    let sources = SOURCES
-        .get_or_init(|| Sources::locate().map_err(|error| error.to_string()))
-        .as_ref()
-        .map_err(harness_error)?;
-    fs::create_dir_all(&sources.cache)?;
-    fs::write(
-        sources.cache.join("source"),
-        sources.binary.as_os_str().as_encoded_bytes(),
-    )?;
+    let sources = sources()?;
     let lock = OpenOptions::new()
         .create(true)
         .truncate(false)
@@ -92,6 +84,26 @@ pub fn prepare() -> Result<Snapshot, HarnessError> {
     sweep_stale(&sources.cache, Some(&path))?;
     sweep_orphans(&sources.cache);
     Ok(Snapshot { path, lock })
+}
+
+/// The per-target cache folder, created if missing.
+pub(crate) fn cache_dir() -> Result<PathBuf, HarnessError> {
+    Ok(sources()?.cache.clone())
+}
+
+/// The inputs, located once per process. Their cache folder records the source
+/// binary, so that another target's orphan sweep keeps it.
+fn sources() -> Result<&'static Sources, HarnessError> {
+    let sources = SOURCES
+        .get_or_init(|| Sources::locate().map_err(|error| error.to_string()))
+        .as_ref()
+        .map_err(harness_error)?;
+    fs::create_dir_all(&sources.cache)?;
+    fs::write(
+        sources.cache.join("source"),
+        sources.binary.as_os_str().as_encoded_bytes(),
+    )?;
+    Ok(sources)
 }
 
 /// Collect unused snapshots and staging directories left by interrupted publishers.
