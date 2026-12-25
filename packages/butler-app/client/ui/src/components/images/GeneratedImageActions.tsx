@@ -1,11 +1,10 @@
 import { appCopy, useAppLocale } from "@/app/copy";
 import { DoneIconButton, Download, IconButton, Library, Pencil } from "@/butler-ds";
 import { answerActionFailed, runAnswerAction } from "../conversation/answerBlockActions";
-import { useComposerStore } from "../conversation/composerStore";
 import { saveLibrary } from "../browser/libraryStore";
 import { assetSource, importImageAsset, type ImageAsset } from "./imageApi";
 import { openImageEditor } from "./imageEditorState";
-import { useImageModelReady } from "./imageSettingsState";
+import { useImageEditBlocked } from "./imageSettingsState";
 
 export async function saveGeneratedImage(asset: ImageAsset, session: string, title: string) {
   await saveLibrary({ id: crypto.randomUUID(), kind: "scrap", title,
@@ -24,11 +23,9 @@ export async function downloadGeneratedImage(asset: ImageAsset) {
 }
 export function ImageEditButton({ session, asset, fileId }: { session: string; asset?: ImageAsset; fileId?: string }) {
   useAppLocale();
-  const ready = useImageModelReady();
-  const readOnly = useComposerStore(s => s.accessMode) === "read_only";
+  const reason = useImageEditBlocked();
   const copy = appCopy.conversation.imageTools;
-  const reason = readOnly ? copy.readOnly : !ready ? copy.noModel : undefined;
-  return <IconButton label={reason ?? copy.edit} aria-label={copy.edit} disabled={Boolean(reason)}
+  return <IconButton label={reason ?? copy.edit} aria-label={copy.edit} aria-disabled={Boolean(reason) || undefined}
     onClick={() => runAnswerAction(async () => openImageEditor(session, asset ?? await importImageAsset(session, fileId!)))}><Pencil size="sm" /></IconButton>;
 }
 export function GeneratedImageActions({ asset, session, title }: { asset: ImageAsset; session: string; title: string }) {

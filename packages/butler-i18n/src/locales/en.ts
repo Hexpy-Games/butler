@@ -1307,7 +1307,7 @@ rowMenu: (title) => `${title} menu`, organized: (title) => `Organized into ${tit
       size: "Size", qualityLabel: "Quality", backgroundLabel: "Background", background: { transparent: "Transparent", opaque: "Opaque" }, prompt: "Prompt", default: "Default", auto: "Auto", edit: "Edit", download: "Download",
       editor: "Image editor", brush: "Brush", eraser: "Eraser", brushSize: "Brush size", undo: "Undo",
       original: "Original", compare: "Hold to compare", versions: "Versions", version: (n) => `Version ${n}`,
-      instruction: "What should change?", send: "Send", readOnly: "Read-only", noModel: "No image model", failed: "Couldn't edit", unavailable: "Image request details unavailable.",
+      instruction: "What should change?", send: "Send", readOnly: "Read-only", noModel: "No image model", editUnsupported: "Model can't edit images", failed: "Couldn't edit", unavailable: "Image request details unavailable.",
     },
     imageViewer: {
       zoomIn: "Zoom in", zoomOut: "Zoom out",

@@ -320,7 +320,7 @@ interface ConversationCopy {
     quality: Record<"low" | "medium" | "high" | "xhigh" | "max", string>;
     size: string; qualityLabel: string; backgroundLabel: string; background: Record<"transparent" | "opaque", string>; prompt: string; default: string; auto: string; edit: string; download: string;
     editor: string; brush: string; eraser: string; brushSize: string; undo: string; original: string; compare: string;
-    versions: string; version: (n: number) => string; instruction: string; send: string; readOnly: string; noModel: string; failed: string; unavailable: string;
+    versions: string; version: (n: number) => string; instruction: string; send: string; readOnly: string; noModel: string; editUnsupported: string; failed: string; unavailable: string;
   };
   imageViewer: {
     zoomIn: string; zoomOut: string;
