@@ -59,6 +59,15 @@ DELETE FROM edges WHERE edge_id IN purge_edges;
 UPDATE memory_nodes SET canonical_node_id=NULL WHERE canonical_node_id IN purge_doomed;
 ";
 
+/// The search rows of the episodes whose support changed may still hold the
+/// removed text. They go now; the pending rows bring the entries back.
+const UNINDEX_PENDING: &str = "
+DELETE FROM memory_episode_fts_v1 WHERE rowid IN (SELECT id FROM memory_episode_fts_meta
+  WHERE episode_id IN (SELECT episode_id FROM memory_episode_fts_pending));
+DELETE FROM memory_episode_fts_meta
+  WHERE episode_id IN (SELECT episode_id FROM memory_episode_fts_pending);
+";
+
 pub(super) const VECTOR_KEYS: &str = "SELECT k.value FROM memory_vector_units u, \
   json_each(u.receipt_json,'$.vector_keys') k WHERE u.receipt_json IS NOT NULL AND k.type='text'";
 
@@ -139,6 +148,9 @@ fn remove(db: &mut Connection, conversations: &str) -> CognitionResult<()> {
     tx.execute_batch(DETACH).map_err(failed)?;
     tx.execute_batch(survivors::PRUNE).map_err(failed)?;
     inputs::scrub(&tx, conversations)?;
+    if has_table(&tx, "memory_episode_fts_pending")? {
+        tx.execute_batch(UNINDEX_PENDING).map_err(failed)?;
+    }
     tx.execute_batch(&format!(
         "INSERT OR IGNORE INTO memory_purge_pending SELECT 'vector',id FROM purge_keys \
          WHERE id NOT IN ({VECTOR_KEYS})"
