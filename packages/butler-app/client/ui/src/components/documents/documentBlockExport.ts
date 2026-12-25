@@ -39,6 +39,19 @@ interface Run { formats: Wrapper[]; text?: string; code?: boolean; node?: Phrasi
 /** The opening of a formula that Markdown reads as a block when its lines hold nothing else. */
 const DISPLAY = /^(?:\$\$|\\\[)/u;
 
+/** The offsets of the display formulas at the end of a block that have their lines to themselves. */
+function ownLines(parts: string[]): Set<number> {
+  const offsets = new Set<number>();
+  let at = parts.join("").length;
+  for (let index = parts.length - 2; index > 0; index -= 2) {
+    const formula = parts[index]!, after = parts[index + 1]!;
+    if (!DISPLAY.test(formula) || after.trim() || (index < parts.length - 2 && !after.includes("\n"))) break;
+    at -= formula.length + after.length;
+    offsets.add(at);
+  }
+  return offsets;
+}
+
 function $exportInline(parent: ElementNode): PhrasingContent[] {
   const runs: Run[] = [];
   const parts = splitKept(parent.getTextContent());
@@ -46,9 +59,7 @@ function $exportInline(parent: ElementNode): PhrasingContent[] {
   // Only an unformatted display formula that is a whole paragraph keeps its lines: elsewhere the next line could start a list or a heading.
   const alone = parts.length === 3 && !parts[0] && !parts[2] && DISPLAY.test(parts[1]!) && $isParagraphNode(parent)
     && parent.getChildren().every(child => $isLineBreakNode(child) || ($isTextNode(child) && !child.getFormat()));
-  const formula = parts.at(-2) ?? "";
-  const ending = parts.length > 1 && DISPLAY.test(formula) && /^[ \t]*$/u.test(parts.at(-1)!) && !$isHeadingNode(parent) && !$isLinkNode(parent)
-    ? parent.getTextContent().length - parts.at(-1)!.length - formula.length : -1;
+  const lines = $isHeadingNode(parent) || $isLinkNode(parent) ? new Set<number>() : ownLines(parts);
   let at = 0;
   for (const node of parent.getChildren()) {
     if ($isTextNode(node)) {
@@ -59,15 +70,18 @@ function $exportInline(parent: ElementNode): PhrasingContent[] {
       const last = runs.at(-1), next = node.getNextSibling();
       // A line break inside a formula belongs to it.
       if (kept[at] && last?.text !== undefined && !last.code) last.text += alone ? "\n" : " ";
-      else if (at + 1 === ending && $isTextNode(next) && !next.getFormat()) {
-        // A display formula that ends the block has a line of its own; a hard break before it would show as a backslash.
+      else if (lines.has(at + 1) && $isTextNode(next) && !next.getFormat()) {
+        // A display formula at the end of the block has a line of its own; a hard break before it would show as a backslash.
         while (runs.at(-1)?.node?.type === "break") runs.pop();
-        runs.push({ formats: [], text: "\n" });
+        if (runs.length) runs.push({ formats: [], text: "\n" });
       } else runs.push({ formats: [], node: { type: "break" } });
     } else if ($isLinkNode(node)) runs.push({ formats: [], node: { type: "link", url: node.getURL(), title: node.getTitle(), children: $exportInline(node) as never } });
     else if (node instanceof InlineImageNode) runs.push({ formats: [], node: { type: "image", url: node.__url, alt: node.__alt, title: node.__title } });
     at += node.getTextContentSize();
   }
+  // A line break with nothing after it would show as a backslash.
+  const blank = (run?: Run) => run?.text !== undefined && !run.code && !run.formats.length && /^[ \t]*$/u.test(run.text);
+  while (runs.at(-1)?.node?.type === "break" || (blank(runs.at(-1)) && runs.at(-2)?.node?.type === "break")) runs.pop();
   return nest(settleEdges(runs));
 }
 
