@@ -30,6 +30,9 @@ import { ImageSessionContext } from "./imageViewer";
 import { useElapsed } from "./useElapsed";
 import { ActivityTimeline, LiveTurnWork } from "./ActivityHistory";
 import { projectActivities } from "./activityProjection";
+import { useControls } from "./useControls";
+import { usePlanProposals } from "./usePlanProposals";
+import { ProposalContext } from "./ProposalCard";
 
 export function ConversationScreen({ id, title, project, group, initialText = "", computerRemoved, embedded, onCreated }: {
   id?: string; title: string; project?: string; group?: string; initialText?: string; computerRemoved?: boolean;
@@ -46,6 +49,8 @@ export function ConversationScreen({ id, title, project, group, initialText = ""
   const session = useSessionView(id);
   const { view, error, reload } = session;
   const queue = useSessionQueue(id, view);
+  const controls = useControls(id, !id);
+  const proposals = usePlanProposals({ view, queue, controls, computerRemoved, reload, onRevise: () => composer.current?.focus() });
   const [text, setText] = useState(initialText);
   const [pending, setPending] = useState<string | null>(null);
   const [dockHeight, setDockHeight] = useState(0);
@@ -74,15 +79,16 @@ export function ConversationScreen({ id, title, project, group, initialText = ""
     </View> : !id && pending === null ? <NewChatIntro project={project} title={title} dockHeight={dockHeight}
       setText={setText} onSend={value => { void composer.current?.send(value); }} />
       // The transcript's bottom spacing is the dock's height, so it mounts once the dock has reported it.
-      : !dockHeight ? null : <ConversationMessages {...session} headerInset={embedded ? 0 : headerInset} dockHeight={dockHeight} keyboard={keyboard} sends={sends} jumps={jumps} onAtEndChange={setAtEnd} onLatestChange={setLatest}>{anchors => <>
+      : !dockHeight ? null : <ProposalContext.Provider value={proposals}><ConversationMessages {...session} headerInset={embedded ? 0 : headerInset} dockHeight={dockHeight} keyboard={keyboard} sends={sends} jumps={jumps} onAtEndChange={setAtEnd} onLatestChange={setLatest}>{anchors => <>
       {pending !== null ? <UserMessage message={{ text: pending }}>
         <Text variant="caption" tone="tertiary">{appCopy.sidebar.newSessionStarting}</Text>
       </UserMessage> : null}
       {items.map(item => <QueuedMessageItem key={item.key} item={item} onEdit={setText} refresh={queue.refresh} />)}
       {view ? <TurnStatus view={view} hasDecision={hasDecision} anchors={anchors} /> : null}
       {view && decision ? <PendingRequest decision={decision} view={view} reload={reload} /> : null}
-    </>}</ConversationMessages>}
+    </>}</ConversationMessages></ProposalContext.Provider>}
     <ChatComposer ref={composer} id={id} project={project} group={group} view={view} hasDecision={hasDecision} computerRemoved={computerRemoved}
+      controls={controls} revisingTitle={proposals.revisingTitle} onCancelRevision={proposals.cancelRevision}
       text={text} setText={setText} onPending={setPending} onCreated={onCreated} refreshQueue={queue.refresh}
       onHeightChange={(height, covered) => { setDockHeight(height); setKeyboard(covered); }}
       onSend={() => setSends(value => value + 1)} backdrop={{ color: opaque(stops[stops.length - 1][0]), visible: !atEnd }}
