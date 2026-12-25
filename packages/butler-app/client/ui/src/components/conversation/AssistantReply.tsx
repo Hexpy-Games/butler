@@ -5,13 +5,14 @@ import type { MessageRecord } from "@/app/types";
 import type { RefreshFileUrls } from "@/hooks/useMessageFileSource";
 import { MessageMarkdown } from "./MessageMarkdown";
 import { AnswerBlocks } from "./AnswerBlocks";
+import type { CanonProposal } from "@/app/canonProposals";
 
 /** Text and structured answers keep the same order in every assistant body. */
-export function AssistantReply({ message, refreshFileUrls }: { message: MessageRecord; refreshFileUrls: RefreshFileUrls }) {
+export function AssistantReply({ message, proposals, refreshFileUrls }: { message: MessageRecord; proposals: readonly CanonProposal[]; refreshFileUrls: RefreshFileUrls }) {
   return <>
     <AssistantReplyText message={message} refreshFileUrls={refreshFileUrls} />
     <GeneratedImages message={message} />
-    <AnswerBlocks sets={message.answer_blocks} receipts={message.canon_proposals} messageId={message.id} replyText={message.text} sessionId={message.chat_id} turnId={message.turn_id} />
+    <AnswerBlocks sets={message.answer_blocks} proposals={proposals} messageId={message.id} replyText={message.text} sessionId={message.chat_id} turnId={message.turn_id} />
   </>;
 }
 
