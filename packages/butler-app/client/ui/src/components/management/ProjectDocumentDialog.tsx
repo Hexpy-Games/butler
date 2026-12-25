@@ -43,7 +43,7 @@ export function ProjectDocumentDialog({
       <DialogContent closeLabel={appCopy.common.close} size="xl" layout="scroll-body">
         {document && view && <DocumentReader
           header={<DialogHeader>
-            <DialogDescription>{view.facts[0]?.value}</DialogDescription>
+            <DialogDescription>{view.kindLabel}</DialogDescription>
             <DialogTitle asChild><Typo.H2>{document.title}</Typo.H2></DialogTitle>
           </DialogHeader>}
           facts={view.facts}
@@ -52,13 +52,13 @@ export function ProjectDocumentDialog({
             onClick={() => onStartChatWithDocument(document)}>
             <MessageSquarePlus />{copy.referenceAction}
           </Button>}
-          details={<DisclosureRow title={copy.sourceDetails} surface="plain"
+          details={view.details.length > 0 ? <DisclosureRow title={copy.sourceDetails} surface="plain"
             open={expandedDocument === document.id}
             onToggle={() => setExpandedDocument(expandedDocument === document.id ? null : document.id)}>
             <Stack gap="xs">{view.details.map((entry) =>
               <KeyValueRow key={entry.key} label={entry.label} value={entry.value} valueTextSize="caption" />,
             )}</Stack>
-          </DisclosureRow>}
+          </DisclosureRow> : undefined}
         >
           {document.artifact ? <ArtifactViewer artifact={document.artifact}
             refreshFileUrls={refreshFileUrls} />

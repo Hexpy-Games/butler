@@ -80,7 +80,7 @@ function normalizedProjectDocumentType(
   document: ProjectDashboardDocument,
 ): ProjectDocumentGroup {
   const type = projectDocumentType(document);
-  return type === "message" || type === "reference" || type === "artifact" ? "report" : type;
+  return type === "message" || type === "reference" || type === "artifact" || type === "library" ? "report" : type;
 }
 
 function documentIcon(document: ProjectDashboardDocument) {

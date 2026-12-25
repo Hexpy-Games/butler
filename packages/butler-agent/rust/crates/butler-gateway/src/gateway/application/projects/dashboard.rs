@@ -6,8 +6,10 @@ mod briefing;
 mod contracts;
 mod cursor;
 mod history;
+mod library_items;
 mod materials;
 mod overview;
+mod pinned;
 mod preferences;
 mod project;
 mod session_links;
@@ -131,9 +133,11 @@ impl AppApplication {
     pub(crate) async fn attach_project_dashboard_artifact_owned(
         &self,
         project_id: String,
-        artifact_id: String,
-        revision: String,
+        source: AppProjectDashboardSourceQuery,
     ) -> Result<MessageFileRef, GatewayApplicationError> {
-        artifacts::attach(self, &project_id, &artifact_id, &revision).await
+        if source.kind == "library" {
+            return library_items::attach(self, &project_id, &source.id).await;
+        }
+        artifacts::attach(self, &project_id, &source.id, &source.revision).await
     }
 }

@@ -23,6 +23,7 @@ def check_windows_test_logs_bypass_console_pipeline_and_keep_failure_summary():
         'Stub chat and durable config under a long data path',
         'Read-only real-profile Downloads command',
         'Native service recovery, full shutdown queue and memory reset',
+        'Install lifecycle and archive safety (stub E2E)',
     }
     steps = re.split(r'(?m)^      - name: ', workflow)[1:]
     for name in logged_steps:
@@ -45,7 +46,7 @@ def check_windows_test_logs_bypass_console_pipeline_and_keep_failure_summary():
         logged_sources.append(source)
         assert 'Tee-Object' not in source
         assert_raw_log_command(source, action)
-    assert sum(source.count('cmd /d ') for source in logged_sources) == 10
+    assert sum(source.count('cmd /d ') for source in logged_sources) == 11
     release = (repository / '.github/workflows/release.yml').read_text()
     assert 'path: ${{ runner.temp }}/windows-basic-capabilities.log' in release
     wrapper = (repository / 'deploy/windows-test-log.ps1').read_text()

@@ -17,6 +17,9 @@ export interface CanonTag extends EpicTag {
 export interface CanonTagCreateInput { name: string; color: CanonTagColor }
 export interface CanonTagEditInput { expected_revision: number; name?: string; color?: CanonTagColor }
 export interface CanonTagExists extends Error { code: "tag_exists"; status: 409; existing: CanonTag }
+export interface CanonPriorityLevel { level: number; name: string }
+export interface CanonPriorities { project_id: string; levels: CanonPriorityLevel[]; revision: number }
+export interface CanonPrioritiesInput { expected_revision: number; levels: CanonPriorityLevel[] }
 export interface CanonAgent { person: string; via: string }
 export interface CanonActor { person?: string | null; via?: string | null; origin?: string; client?: string; account?: string; device?: string }
 export interface CanonActivity { seq: number; entity_id: string; kind: string; from?: CanonStatus; to?: CanonStatus; summary: string; body: string | null; actor: CanonActor; at: number }
@@ -24,6 +27,10 @@ export interface CanonActivityPage { activity: CanonActivity[]; activity_before:
 export interface CanonMcpProposal { id: string; spec_id: string | null; summary: string; current_body: string | null; proposed_body: string; actor: CanonActor; base_revision: number | null; created_at: string; approval: { removed: string[]; changed: string[] } | null }
 export interface CriteriaCount { confirmed: number; total: number }
 export interface CanonWork {
+  /** Task number in its project; absent while an online project's server does not give one. */
+  number?: number | null;
+  /** Level 0 (P0) to 9; absent while an online project's server does not give one. */
+  priority?: number | null;
   criteria?: CriteriaCount | null;
   agent?: CanonAgent | null;
   tags: EpicTag[];
@@ -137,12 +144,13 @@ export interface EpicInput {
   plan_id?: string | null;
   before_id?: string;
   tags?: string[];
+  priority?: number | null;
 }
 export interface CanonOrderInput { work_ids: string[]; expected_revision: number }
 export interface CanonProgressChanged { project_id: string; epic_id: string }
 export interface CanonChanged {
   project_id: string;
-  kind: "plan" | "backlog" | "work" | "spec_node" | "tag" | "all";
+  kind: "plan" | "backlog" | "work" | "spec_node" | "tag" | "priority" | "all";
   id: string;
   revision: number;
   origin: "local" | "remote" | "mcp" | "butler";

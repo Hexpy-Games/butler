@@ -13,10 +13,10 @@ struct PlanInput {
     due_on: Option<Option<String>>,
     status: Option<PlanStatus>,
 }
-fn nullable<'de, D: Deserializer<'de>>(
+fn nullable<'de, D: Deserializer<'de>, T: Deserialize<'de>>(
     d: D,
-) -> std::result::Result<Option<Option<String>>, D::Error> {
-    Option::<String>::deserialize(d).map(Some)
+) -> std::result::Result<Option<Option<T>>, D::Error> {
+    Option::<T>::deserialize(d).map(Some)
 }
 fn person(ctx: &Context) -> Result<UserAct> {
     Ok(UserAct::new(text(&ctx.actor, "person")?))
@@ -120,6 +120,8 @@ struct EpicInput {
     plan_id: Option<Option<String>>,
     before_id: Option<String>,
     tags: Option<Vec<String>>,
+    #[serde(default, deserialize_with = "nullable")]
+    priority: Option<Option<i64>>,
 }
 pub(super) fn create_epic(
     tx: &Transaction<'_>,
@@ -155,6 +157,7 @@ pub(super) fn create_epic(
         &Registration::Canon(person(ctx)?),
         input.assignee.as_ref().and_then(|v| v.as_deref()),
         input.tags.as_deref().unwrap_or_default(),
+        input.priority.flatten(),
     )?;
     position(
         tx,
@@ -210,7 +213,7 @@ pub(super) fn edit_epic(
     let row = read_work(tx, id)?;
     edit_fields(tx, ctx, id, &row, &input)?;
     let edited = read_work(tx, id)?;
-    if ["title", "description", "assignee"]
+    if ["title", "description", "assignee", "priority"]
         .iter()
         .any(|key| edited[key] != old[key])
         || rows(tx, sql::EPIC_TAGS, [id])? != old_tags
@@ -230,7 +233,11 @@ fn edit_fields(
     row: &Value,
     input: &EpicInput,
 ) -> Result<()> {
-    if input.title.is_none() && input.description.is_none() && input.assignee.is_none() {
+    if input.title.is_none()
+        && input.description.is_none()
+        && input.assignee.is_none()
+        && input.priority.is_none()
+    {
         return Ok(());
     }
     let mut fields = WorkFields::from_snapshot(row)?;
@@ -243,6 +250,10 @@ fn edit_fields(
     }
     if let Some(s) = &input.assignee {
         fields.assignee = s.clone();
+    }
+    if let Some(priority) = input.priority {
+        super::priorities::check(tx, text(row, "project_id")?, priority)?;
+        fields.priority = priority;
     }
     edit_work(tx, ctx, id, revision(row)?, &fields)?;
     Ok(())

@@ -85,11 +85,16 @@ pub(super) async fn route(
             (StatusCode::OK, data)
         }
         (Method::GET, "/materials" | "/history" | "/artifacts") => {
+            let from = parameters.get("from").map(String::as_str);
+            if from.is_some_and(|v| v != "user") {
+                return Err(invalid("Invalid materials query."));
+            }
             let page = AppProjectDashboardPageQuery {
                 cursor: checked_cursor(&parameters)?,
                 limit: page_limit(&parameters, 50)?,
                 all: parameters.get("all").is_some_and(|v| v == "true"),
-                important: parameters.get("important").is_some_and(|v| v == "true"),
+                pinned: parameters.get("pinned").is_some_and(|v| v == "true"),
+                from_user: from.is_some(),
             };
             let data = match resource {
                 "/materials" => {
@@ -119,7 +124,15 @@ pub(super) async fn route(
             let revision = parameters.get("revision").map(String::as_str).unwrap_or("");
             if !matches!(
                 kind,
-                "work" | "task" | "plan" | "spec" | "report" | "message" | "reference" | "artifact"
+                "work"
+                    | "task"
+                    | "plan"
+                    | "spec"
+                    | "report"
+                    | "message"
+                    | "reference"
+                    | "artifact"
+                    | "library"
             ) || source_id.is_empty()
                 || utf16_len(source_id) > 256
                 || revision.is_empty()
@@ -199,24 +212,10 @@ pub(super) async fn route(
             (StatusCode::ACCEPTED, data)
         }
         (Method::POST, "/attachment") => {
-            let value = body(request).await?;
-            let object = value
-                .as_object()
-                .ok_or_else(|| invalid("Invalid artifact reference."))?;
-            let artifact_id = object.get("id").and_then(Value::as_str).unwrap_or("");
-            let revision = object.get("revision").and_then(Value::as_str).unwrap_or("");
-            if object
-                .keys()
-                .any(|key| !matches!(key.as_str(), "id" | "revision"))
-                || artifact_id.is_empty()
-                || utf16_len(artifact_id) > 256
-                || !digest(revision)
-            {
-                return Err(invalid("Invalid artifact reference."));
-            }
+            let source = attachment_source(&body(request).await?)?;
             let file = state
                 .application
-                .attach_project_dashboard_artifact(id, artifact_id.to_owned(), revision.to_owned())
+                .attach_project_dashboard_artifact(id, source)
                 .await?;
             (StatusCode::CREATED, json_value!({"file": file}))
         }
@@ -230,6 +229,35 @@ pub(super) async fn route(
         },
     )
     .map(Some)
+}
+
+/// Parses the body of an attachment request.
+fn attachment_source(value: &Value) -> Result<AppProjectDashboardSourceQuery, HttpError> {
+    let object = value
+        .as_object()
+        .ok_or_else(|| invalid("Invalid artifact reference."))?;
+    let source_id = object.get("id").and_then(Value::as_str).unwrap_or("");
+    let revision = object.get("revision").and_then(Value::as_str).unwrap_or("");
+    let kind = object
+        .get("kind")
+        .map_or(Some("artifact"), Value::as_str)
+        .unwrap_or("");
+    if object
+        .keys()
+        .any(|key| !matches!(key.as_str(), "id" | "revision" | "kind"))
+        || !matches!(kind, "artifact" | "library")
+        || source_id.is_empty()
+        || utf16_len(source_id) > 256
+        || !digest(revision)
+    {
+        return Err(invalid("Invalid artifact reference."));
+    }
+    Ok(AppProjectDashboardSourceQuery {
+        kind: kind.to_owned(),
+        id: source_id.to_owned(),
+        revision: revision.to_owned(),
+        cursor: None,
+    })
 }
 
 /// Parses a preferences PATCH. `wallpaper` passes through as sent; the
@@ -301,7 +329,7 @@ fn parse_pins(value: &Value) -> Result<Vec<AppProjectDashboardPinRef>, HttpError
         let revision = object.get("revision").and_then(Value::as_str).unwrap_or("");
         if !matches!(
             kind,
-            "work" | "task" | "plan" | "spec" | "report" | "artifact"
+            "work" | "task" | "plan" | "spec" | "report" | "artifact" | "library"
         ) || id.is_empty()
             || utf16_len(id) > 256
             || !digest(revision)

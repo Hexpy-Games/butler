@@ -30,6 +30,8 @@ pub enum AppCanonResource {
     CreateTag,
     EditTag,
     DeleteTag,
+    Priorities,
+    EditPriorities,
 }
 
 pub fn delegate_capability(
@@ -59,11 +61,12 @@ pub fn delegate_capability(
                         | "plan_id"
                         | "before_id"
                         | "tags"
+                        | "priority"
                 )
             }) && keys.keys().any(|key| {
                 matches!(
                     key.as_str(),
-                    "title" | "description" | "plan_id" | "before_id" | "tags"
+                    "title" | "description" | "plan_id" | "before_id" | "tags" | "priority"
                 )
             }) {
                 Some("canon.epic.edit")
@@ -183,6 +186,10 @@ pub trait AppCanonPort: Send + Sync + 'static {
     }
     /// Indexed identity lookup only; never constructs an inspector or its cards.
     fn project_scope(&self, _resource: AppCanonResource, _id: String) -> ApplicationFuture<String> {
+        Box::pin(async { Err(GatewayApplicationError::internal()) })
+    }
+    /// The epic a project's task number names.
+    fn epic_by_number(&self, _project: String, _number: i64) -> ApplicationFuture<String> {
         Box::pin(async { Err(GatewayApplicationError::internal()) })
     }
     /// Whether the request's project is an online project (its Canon lives on butler-cloud).

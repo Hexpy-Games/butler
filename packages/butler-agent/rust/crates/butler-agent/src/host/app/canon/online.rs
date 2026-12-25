@@ -78,7 +78,8 @@ pub(super) async fn route(
 pub(super) fn writes(resource: AppCanonResource) -> bool {
     use AppCanonResource::{
         BacklogOrder, CheckCriterion, Comment, CreateEpic, CreatePlan, CreateTag, DeleteEpic,
-        DeleteTag, EditEpic, EditPlan, EditTag, PlanOrder, ProposeNewSpec, ProposeSpec,
+        DeleteTag, EditEpic, EditPlan, EditPriorities, EditTag, PlanOrder, ProposeNewSpec,
+        ProposeSpec,
     };
     matches!(
         resource,
@@ -96,6 +97,7 @@ pub(super) fn writes(resource: AppCanonResource) -> bool {
             | CreateTag
             | EditTag
             | DeleteTag
+            | EditPriorities
     )
 }
 
@@ -116,6 +118,24 @@ pub(super) async fn execute(
     request: AppCanonRequest,
 ) -> Result<Value, GatewayApplicationError> {
     let name = name(request.resource).ok_or_else(unsupported)?;
+    // The server does not keep a priority yet.
+    if matches!(
+        request.resource,
+        AppCanonResource::CreateEpic | AppCanonResource::EditEpic
+    ) && request
+        .input
+        .as_ref()
+        .is_some_and(|input| input.get("priority").is_some())
+    {
+        return Err(GatewayApplicationError::Public {
+            status: 400,
+            code: "canon_online_unsupported".into(),
+            message:
+                "Priority is not available for online projects yet. Send the request without priority."
+                    .into(),
+            source: None,
+        });
+    }
     // Butler account off on this computer: linked projects are unreachable; their link rows stay.
     let online = online.ok_or_else(butler_account_disabled)?;
     guard(&storage, &request).await?;
@@ -220,9 +240,9 @@ async fn guard(
 fn name(resource: AppCanonResource) -> Option<&'static str> {
     use AppCanonResource::{
         Activity, AllowGrant, BacklogOrder, Canon, CheckCriterion, Comment, CreateEpic, CreatePlan,
-        CreateTag, DeleteEpic, DeleteTag, DenyGrant, EditEpic, EditPlan, EditTag, Epic,
-        EpicProgress, Grants, List, Plan, PlanOrder, ProposeNewSpec, ProposeSpec, RevokeGrant,
-        Spec, Tags,
+        CreateTag, DeleteEpic, DeleteTag, DenyGrant, EditEpic, EditPlan, EditPriorities, EditTag,
+        Epic, EpicProgress, Grants, List, Plan, PlanOrder, Priorities, ProposeNewSpec, ProposeSpec,
+        RevokeGrant, Spec, Tags,
     };
     Some(match resource {
         Canon => "canon",
@@ -243,7 +263,7 @@ fn name(resource: AppCanonResource) -> Option<&'static str> {
         DeleteTag => "delete_tag",
         Comment => "comment",
         Spec | ProposeSpec | ProposeNewSpec | CheckCriterion | Grants | AllowGrant | DenyGrant
-        | RevokeGrant | EpicProgress => return None,
+        | RevokeGrant | EpicProgress | Priorities | EditPriorities => return None,
     })
 }
 

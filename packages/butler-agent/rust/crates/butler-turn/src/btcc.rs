@@ -117,9 +117,9 @@ pub use agent_loop::{
 pub use agent_loop::{
     AgyModel, CliProgram, ExternalAgentLoop, ExternalClassifyOutcome, ExternalCliProbe,
     ExternalCliProbeStatus, ExternalToolDescriptor, ExternalTurnError, ExternalTurnRegistry,
-    GatewayBaseUrlProvider, agy_models, cli_program, external_cli_label, external_cli_min_version,
-    nested_post_tool, nested_pre_tool, probe_external_cli, refresh_agy_models,
-    refresh_cli_search_path,
+    GatewayBaseUrlProvider, OneShotAnswer, OneShotError, OneShotRequest, OneShotRunner, agy_models,
+    cli_program, external_cli_label, external_cli_min_version, nested_post_tool, nested_pre_tool,
+    probe_external_cli, refresh_agy_models, refresh_cli_search_path,
 };
 pub use authority::approval::{
     ApprovalActionKind, ApprovalTarget, ApprovalTargetKind, AuthorityApproval,

@@ -12,13 +12,17 @@ import { answerUrlTransform } from "./answerLinks";
 import { MarkdownCodeBlock } from "./MarkdownCodeBlock";
 import { MessageInlineImage } from "./MessageInlineImage";
 import { remarkPunctuationBoldSuffix } from "./remarkPunctuationBoldSuffix";
+import { MATH_COMPONENTS } from "../markdown/MathFormula";
+import { remarkMath } from "../markdown/remarkMath";
 
 const EMPTY_ATTACHMENTS: MessageFileRef[] = [];
 const EMPTY_ARTIFACTS: SessionArtifactSummary[] = [];
 const MESSAGE_MARKDOWN_PLUGINS: ComponentProps<typeof ReactMarkdown>["remarkPlugins"] = [
   [remarkGfm, { singleTilde: false }],
   remarkPunctuationBoldSuffix,
+  remarkMath,
 ];
+const STREAMING_MARKDOWN_PLUGINS: typeof MESSAGE_MARKDOWN_PLUGINS = [[remarkGfm, { singleTilde: false }], remarkPunctuationBoldSuffix, [remarkMath, { streaming: true }]];
 
 function markdownComponents(
   attachments: MessageFileRef[],
@@ -26,6 +30,7 @@ function markdownComponents(
   refreshFileUrls: RefreshFileUrls | undefined,
 ) {
   return {
+    ...MATH_COMPONENTS,
     pre: MarkdownCodeBlock,
     table: MarkdownTable,
     a: (props: ComponentProps<typeof AnswerLink>) => (
@@ -78,7 +83,7 @@ function MessageMarkdownComponent({
         <ReactMarkdown
           components={components}
           rehypePlugins={[rehypeTextLang, ...rehypePlugins]}
-          remarkPlugins={MESSAGE_MARKDOWN_PLUGINS}
+          remarkPlugins={streaming ? STREAMING_MARKDOWN_PLUGINS : MESSAGE_MARKDOWN_PLUGINS}
           urlTransform={answerUrlTransform}
         >
           {text}

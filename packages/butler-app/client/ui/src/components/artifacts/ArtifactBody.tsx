@@ -2,6 +2,8 @@ import { faviconSrc } from "@/app/favicons.ts";
 import ReactMarkdown from "react-markdown";
 import type { Components } from "react-markdown";
 import remarkGfm from "remark-gfm";
+import { MATH_COMPONENTS } from "../markdown/MathFormula";
+import { remarkMath } from "../markdown/remarkMath";
 import type { ReactNode } from "react";
 import {
   ArtifactPreview,
@@ -28,7 +30,7 @@ import { useArtifactText, type ArtifactTextState } from "./useArtifactText";
 import { ArtifactSaveButton, OpenInAppButton } from "./artifactActions";
 import { ArtifactMedia } from "./ArtifactMedia";
 
-const MARKDOWN_COMPONENTS: Components = { a: MarkdownLink };
+const MARKDOWN_COMPONENTS: Components = { a: MarkdownLink, ...MATH_COMPONENTS };
 
 /**
  * An artifact's content: markdown, a picture, a PDF, code or text in monospace, a page Butler made in its
@@ -106,7 +108,7 @@ function renderPreview(input: {
       <MarkdownContent faviconSrc={faviconSrc}>
         <ReactMarkdown
           components={MARKDOWN_COMPONENTS}
-          remarkPlugins={[remarkGfm]}
+          remarkPlugins={[remarkGfm, remarkMath]}
           rehypePlugins={[rehypeTextLang]}
         >
           {input.text}

@@ -47,7 +47,6 @@ pub trait GatewayProjectDashboard: Send + Sync {
     fn attach_project_dashboard_artifact(
         &self,
         project_id: String,
-        artifact_id: String,
-        revision: String,
+        source: AppProjectDashboardSourceQuery,
     ) -> ApplicationFuture<MessageFileRef>;
 }

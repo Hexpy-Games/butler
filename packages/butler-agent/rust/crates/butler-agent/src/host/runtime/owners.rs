@@ -2,6 +2,7 @@
 
 use super::*;
 use crate::host::service::shutdown_trace::measure;
+use butler_models::models::ModelProvider;
 use butler_runtime::skills::Skills;
 
 pub(super) struct RuntimeOwners {
@@ -29,11 +30,13 @@ pub(super) struct RuntimeOwners {
     pub(super) mutations: WorkspaceMutations,
     pub(super) work_streams: Arc<super::super::WorkStreams>,
     pub(super) skills: Arc<Skills>,
+    pub(super) provider: Arc<ModelProvider>,
 }
 
 impl HostDependencies for RuntimeOwners {
     fn close(&self) -> PortFuture<'_, ()> {
         Box::pin(async move {
+            measure("runtime_one_shot", self.provider.close()).await;
             measure(
                 "runtime_context_maintenance",
                 self.context_maintenance.close(),
@@ -227,6 +230,7 @@ pub(super) fn agent_loop(
         repositories.clone(),
         data_root,
         gateway_base_url,
+        models.one_shot.clone(),
     ));
     Arc::new(super::agent_loop_select::SelectingAgentLoop { native, external })
 }

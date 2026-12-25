@@ -5,6 +5,7 @@ mod anthropic_thinking;
 pub(crate) mod chatgpt_plan;
 mod continuation;
 mod contracts;
+mod external;
 mod history_segments;
 mod local_stream;
 mod output_image;

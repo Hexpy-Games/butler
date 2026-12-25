@@ -15,7 +15,9 @@ import { CanonInlineDraftProvider } from "./CanonInlineDraft.tsx";
 import { EpicInlineFields } from "./EpicInlineFields.tsx";
 import { CanonPersonSelect } from "./CanonPersonSelect.tsx";
 import { CanonPlanSelect } from "./CanonPlanSelect.tsx";
+import { CanonPrioritySelect } from "./CanonPrioritySelect.tsx";
 import { SpecTree } from "./SpecTree.tsx";
+import { CopyTextButton } from "../conversation/CopyTextButton.tsx";
 import { EpicSessionSummary } from "./EpicSessionSummary.tsx";
 export function EpicDetail({ epic, plans, tasks, busy, onWrite, onRefresh, titleRef, compact = false, showConversation = true }: {
   showConversation?: boolean;
@@ -30,22 +32,31 @@ export function EpicDetail({ epic, plans, tasks, busy, onWrite, onRefresh, title
   const locked = useCanonOnlineLock(epic.project_id);
   const disabled = busy || Boolean(locked);
   const plan = plans.find(plan => plan.id === epic.plan_id);
-  const ordinal = plan ? plan.works.findIndex(work => work.id === epic.id) + 1 : 0;
+  const projectName = useButlerStore(state => state.navigation.projects.find(p => p.id === epic.project_id)?.display_name) ?? epic.project_id;
+  // The agent refuses an ambiguous project name, so a shared one gives way to the id.
+  const sharedName = useButlerStore(state => state.navigation.projects.some(p => p.id !== epic.project_id && p.display_name === projectName));
+  const number = epic.number ? `${sharedName ? epic.project_id : projectName}/${epic.number}` : "";
   const statusChanged = (status: CanonStatus) => void onWrite(canonStatusInput(epic, status), copy.statusChanged);
   const properties = <Stack gap="sm">
+      {number && <KeyValueRow valueTextSize="caption" label={copy.number} value={<Stack inline align="row" cross="center" gap="xs" minWidth="0" maxWidth="full">
+        <Typo.Caption data-test-class="canon-epic-number" wrap="anywhere">{number}</Typo.Caption>
+        <CopyTextButton text={number} label={copy.copyNumber} />
+      </Stack>} />}
       <KeyValueRow valueTextSize="caption" label={copy.status} value={<Tooltip wrap label={locked ?? (tasks?.running ? `${copy.running} · ${copy.runningCancel}` : undefined)} side="top"><NativeSelect size="sm" aria-label={copy.status} value={epic.canon_status} disabled={disabled} onChange={event => statusChanged(event.target.value as CanonStatus)}>
         {Object.entries(copy.statuses).map(([value, label]) => <NativeSelectOption key={value} value={value} disabled={Boolean(tasks?.running && (value === "done" || value === "cancelled"))}>{label}</NativeSelectOption>)}
       </NativeSelect></Tooltip>} />
+      {epic.priority !== undefined && <KeyValueRow valueTextSize="caption" label={copy.priority.label} value={<Tooltip label={locked}><Box minWidth="0" shrink>
+        <CanonPrioritySelect projectId={epic.project_id} value={epic.priority} disabled={disabled}
+          onChange={priority => void onWrite({ priority })} />
+      </Box></Tooltip>} />}
       <KeyValueRow valueTextSize="caption" label={copy.assignee} value={<Tooltip label={locked}><Stack gap="xs" cross="end" minWidth="0">
         <Stack inline align="row" cross="center" gap="xs" minWidth="0" maxWidth="full"><CanonAvatar agent={epic.agent} person={epic.assignee} /><Stack gap="none" minWidth="0" shrink><CanonPersonSelect compact value={epic.assignee} disabled={disabled} onChange={assignee => void onWrite({ assignee })} /></Stack></Stack>
         {epic.agent && <Typo.Caption tone="secondary" align="end" wrap="anywhere">{copy.mcp.working(epic.agent.person === LOCAL_PERSON_ID ? person : epic.agent.person, epic.agent.via)}</Typo.Caption>}
       </Stack></Tooltip>} />
-      <KeyValueRow valueTextSize="caption" label={copy.plan} value={<Tooltip label={locked}><Stack inline align="row" cross="center" gap="xs" minWidth="0" maxWidth="full">
-        <Box minWidth="0" shrink>
+      <KeyValueRow valueTextSize="caption" label={copy.plan} value={<Tooltip label={locked}><Box minWidth="0" shrink>
         <CanonPlanSelect compact plans={plans} value={epic.plan_id} disabled={disabled}
-          onChange={plan_id => void onWrite({ plan_id }, copy.moved(plans.find(plan => plan.id === plan_id)?.title ?? copy.backlog))} /></Box>
-        {ordinal > 0 && <Typo.Caption wrap="nowrap" shrink={false}>· {copy.ordinal(ordinal)}</Typo.Caption>}
-      </Stack></Tooltip>} />
+          onChange={plan_id => void onWrite({ plan_id }, copy.moved(plans.find(plan => plan.id === plan_id)?.title ?? copy.backlog))} />
+      </Box></Tooltip>} />
       <KeyValueRow valueTextSize="caption" label={copy.tags.label} value={<Tooltip label={locked}><Box minWidth="0" shrink>
         <CanonTagsField row projectId={epic.project_id} value={epic.tags} disabled={disabled}
           onChange={tags => void onWrite({ tags: tags.map(tag => tag.id) })} />

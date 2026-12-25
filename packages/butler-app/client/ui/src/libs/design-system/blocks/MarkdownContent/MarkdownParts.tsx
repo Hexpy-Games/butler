@@ -1,7 +1,9 @@
-import type { ReactNode, TableHTMLAttributes } from "react";
+import type { HTMLAttributes, ReactNode, TableHTMLAttributes } from "react";
 import { Typo } from "../../components/Typo";
+import type { DsBaseProps } from "../../lib/dsProps";
 import { dsClass } from "../../lib/internal";
 import { useScrollEdges } from "../../lib/useScrollEdges";
+import { cn } from "../../lib/utils";
 import { CodeFrame } from "./CodeFrame";
 import styles from "./MarkdownContent.module.css";
 
@@ -39,4 +41,10 @@ export function MarkdownTable({
 }: TableHTMLAttributes<HTMLTableElement> & { node?: unknown }) {
   const tableFadeRef = useScrollEdges("x");
   return <table ref={tableFadeRef} {...props} />;
+}
+
+/** A formula on its own lines; one wider than the column scrolls sideways with edge fades. */
+export function MarkdownMathBlock({ className, ...props }: DsBaseProps<HTMLAttributes<HTMLSpanElement>>) {
+  const mathFadeRef = useScrollEdges("x");
+  return <span ref={mathFadeRef} className={cn(styles.mathBlock, className)} {...props} />;
 }

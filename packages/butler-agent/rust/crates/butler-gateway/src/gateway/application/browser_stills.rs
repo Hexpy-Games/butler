@@ -67,7 +67,7 @@ impl AppApplication {
                         )
                     })
                 } else {
-                    let row = super::message_files::insert_uploaded(db, Some(&owner), &file, dimensions)?;
+                    let row = super::message_files::insert_uploaded(db, Some(&owner), &file, dimensions, false)?;
                     db.execute("INSERT INTO browser_stills(file_id,owner_session_id,tab_id,created_at) SELECT id,owner_session_id,?2,created_at FROM message_files WHERE id=?1", params![file.id, tab]).map_err(AppStorageError::sqlite)?;
                     Ok(row)
                 }?;

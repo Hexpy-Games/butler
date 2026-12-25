@@ -11,6 +11,7 @@ use super::{AppApplication, AppAssetCommand, AppStorageError, app_error};
 use crate::gateway::ApplicationFuture;
 pub use organize::AppLibraryChange;
 pub use query::AppLibraryQuery;
+pub(super) use query::project_artifact;
 pub(super) use records::{
     bookmark_in_folder, create_folder_groups, deliverable, document, document_id,
     editable_document, output, save, superseded,

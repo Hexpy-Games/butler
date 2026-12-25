@@ -48,7 +48,6 @@ export function CanonPlanLanes({ plan, caption, selected, onSelect, onCreate, on
     const board = boardRef.current;
     if (board) board.scrollBy({ left: direction * board.clientWidth * 0.8 });
   };
-  const ordinals = new Map(plan.works.map((epic, index) => [epic.id, index + 1]));
   return <Section title={<Stack align="row" cross="baseline" gap="sm" wrap>
     <Typo.H3 as="span">{plan.title}</Typo.H3><Typo.Caption tone="secondary">{caption}</Typo.Caption>
   </Stack>} actions={<ButtonContainer size="sm">
@@ -73,7 +72,7 @@ export function CanonPlanLanes({ plan, caption, selected, onSelect, onCreate, on
       const label = status === "blocked" ? appCopy.canon.blockedLane : appCopy.canon.statuses[status];
       return <Box key={status} data-canon-lane={status}>
         <KanbanLane laneId={canonLaneId(plan.id, status)} label={`${plan.title} · ${label}`} height="content" title={`${label} · ${cards.length}`}>
-          {cards.map(epic => <EpicCard key={epic.id} epic={epic} ordinal={ordinals.get(epic.id)}
+          {cards.map(epic => <EpicCard key={epic.id} epic={epic}
             selected={selected === epic.id} onSelect={onSelect} />)}
           {status === "planned" && <Tooltip label={locked}><Button variant="borderless" size="xs" disabled={Boolean(locked)} onClick={() => onCreate(plan.id)}><Plus size="xs" />{appCopy.canon.newEpic}</Button></Tooltip>}
         </KanbanLane>

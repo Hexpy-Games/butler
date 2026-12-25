@@ -78,7 +78,7 @@ export function inspectFontAssets(distDir: string, base = "/"): FontAssetsReport
   const pretendardOfficial = pretendard.length === 1 && sha256(join(distDir, "assets", pretendard[0]!)) === official;
   const noticesPath = join(distDir, "THIRD_PARTY_NOTICES.txt");
   const noticesText = existsSync(noticesPath) ? readFileSync(noticesPath, "utf8") : "";
-  const notices = ["Pretendard", "IBM Plex Mono", "IBM Plex Sans KR", "SIL OPEN FONT LICENSE Version 1.1"]
+  const notices = ["Pretendard", "IBM Plex Mono", "IBM Plex Sans KR", "KaTeX fonts", "SIL OPEN FONT LICENSE Version 1.1"]
     .every((needle) => noticesText.includes(needle));
   return {
     ok: pretendardOfficial && pretendardFace && slices.length === 0 && plex.length > 0

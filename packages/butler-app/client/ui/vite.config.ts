@@ -29,6 +29,18 @@ function hugeiconsPureAnnotationPatch(): Plugin {
   };
 }
 
+// Every supported browser reads woff2, so KaTeX's woff and ttf copies stay out of the bundle.
+function katexWoff2Only(): Plugin {
+  return {
+    name: "butler-katex-woff2-only",
+    enforce: "pre",
+    transform(code, id) {
+      if (!id.includes("katex.min.css")) return null;
+      return { code: code.replace(/,url\([^)]+\.(?:woff|ttf)\) format\("(?:woff|truetype)"\)/g, ""), map: null };
+    },
+  };
+}
+
 // Font OFL texts remain readable beside index.html; the full inventory stays compressed.
 function fontLicenseNotices(): Plugin {
   const require = createRequire(import.meta.url);
@@ -36,6 +48,7 @@ function fontLicenseNotices(): Plugin {
     ["Pretendard Variable 1.3.9", require.resolve("pretendard/dist/LICENSE.txt")],
     ["IBM Plex Mono 2.5.0", path.resolve(designSystemRoot, "fonts/ibm-plex-mono/LICENSE.txt")],
     ["IBM Plex Sans KR 1.1.0", path.resolve(designSystemRoot, "fonts/ibm-plex-sans-kr/LICENSE.txt")],
+    ["KaTeX fonts 0.19.1", path.resolve(srcRoot, "components/markdown/katex-fonts/LICENSE.txt")],
   ];
   return {
     name: "butler-font-license-notices",
@@ -87,7 +100,7 @@ export default defineConfig({
   ),
   base: "./",
   define: { "import.meta.env.BUTLER_APP_VERSION": JSON.stringify(JSON.parse(readFileSync(path.resolve(process.cwd(), "../electron/package.json"), "utf8")).version) },
-  plugins: [startupAssets(process.cwd()), hugeiconsPureAnnotationPatch(), react(), fontLicenseNotices(), thirdPartyNotices(), {
+  plugins: [startupAssets(process.cwd()), hugeiconsPureAnnotationPatch(), katexWoff2Only(), react(), fontLicenseNotices(), thirdPartyNotices(), {
     name: "wallpaper-poster-inputs",
     apply: "build",
     buildStart: () => checkWallpaperPosters(process.cwd()),

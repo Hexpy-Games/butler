@@ -715,8 +715,7 @@ export const enUsCopy: AppCopy = {
   },
   projectSignpost: {
     evidenceCount: (count) => `View ${count} source records`,
-    importantMaterials: "Important materials", projectDocuments: "Project documents", selectedDay: "Selected date", calculation: "How this is counted",
-    importantMaterialsHelp: "Saved materials and plans, specifications, and latest reports explicitly linked to remaining work.",
+    selectedDay: "Selected date", calculation: "How this is counted",
     sessionUnconfirmed: "Conversation link unconfirmed",
     reviewed: "Review recorded", disposition: "Disposition recorded", result: "Tool result registered",
     reported: "Published reply", historyLedgerUnavailable: "Project record history is unavailable. Showing delivered conversation replies only.", linkedResults: (count) => `${count} published artifacts`,
@@ -732,7 +731,7 @@ export const enUsCopy: AppCopy = {
     sourceQuestion: "What should I look into next based on this source? ",
     missingSource: "This saved source is unavailable.",
     loaded: (loaded, total) => `Showing ${loaded} of ${total}`,
-    results: "Published results", noResults: "No results have been published in project conversations yet.",
+    results: "Published results", pinned: "Pinned", noMaterials: "No results or attached files.",
     created: "Created", updated: "Updated", recordedCompletion: "Completion recorded", noHistory: "No records yet.",
     description: "Project description", editDescription: "Edit description", pin: "Pin material", unpin: "Unpin material",
     wallpaper: "Wallpaper",

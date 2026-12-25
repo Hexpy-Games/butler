@@ -45,6 +45,11 @@ pub fn plan(db: &Connection, id: &str) -> Result<Value> {
     plan["works"] = json!(works);
     Ok(plan)
 }
+pub fn epic_by_number(db: &Connection, project: &str, number: i64) -> Result<String> {
+    db.query_row(sql::EPIC_BY_NUMBER, params![project, number], |r| r.get(0))
+        .optional()?
+        .ok_or(Error::NotFound)
+}
 pub fn epic(db: &Connection, id: &str) -> Result<Value> {
     let mut work = epic_only(db, id)?;
     work["proposals"] = super::super::mcp_proposals::open(db, id)?;

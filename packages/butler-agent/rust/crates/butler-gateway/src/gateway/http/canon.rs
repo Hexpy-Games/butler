@@ -145,9 +145,9 @@ fn resource<'a>(
 ) -> Result<(crate::gateway::AppCanonResource, &'a str), HttpError> {
     use crate::gateway::AppCanonResource::{
         Activity, AllowGrant, BacklogOrder, Canon, CheckCriterion, Comment, CreateEpic, CreatePlan,
-        CreateTag, DeleteEpic, DeleteTag, DenyGrant, EditEpic, EditPlan, EditTag, Epic,
-        EpicProgress, Grants, List, Plan, PlanOrder, ProposeNewSpec, ProposeSpec, RevokeGrant,
-        Spec, Tags,
+        CreateTag, DeleteEpic, DeleteTag, DenyGrant, EditEpic, EditPlan, EditPriorities, EditTag,
+        Epic, EpicProgress, Grants, List, Plan, PlanOrder, Priorities, ProposeNewSpec, ProposeSpec,
+        RevokeGrant, Spec, Tags,
     };
     Ok(match (method, parts) {
         (&Method::GET, ["canon", "list"]) => (List, ""),
@@ -165,6 +165,8 @@ fn resource<'a>(
         (&Method::POST, ["projects", id, "canon", "tags"]) => (CreateTag, *id),
         (&Method::PATCH, ["canon", "tags", id]) => (EditTag, *id),
         (&Method::DELETE, ["canon", "tags", id]) => (DeleteTag, *id),
+        (&Method::GET, ["projects", id, "canon", "priorities"]) => (Priorities, *id),
+        (&Method::PATCH, ["projects", id, "canon", "priorities"]) => (EditPriorities, *id),
         (&Method::GET, ["projects", id, "canon"]) => (Canon, *id),
         (&Method::GET, ["canon", "plans", id]) => (Plan, *id),
         (&Method::GET, ["canon", "epics", id]) => (Epic, *id),

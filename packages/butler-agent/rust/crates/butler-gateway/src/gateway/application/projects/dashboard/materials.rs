@@ -5,14 +5,15 @@ use std::collections::{HashMap, HashSet};
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 
-use super::super::{AppApplication, GatewayApplicationError, app_error};
-use super::artifacts::{DashboardArtifact, read_artifact};
+use super::super::{AppApplication, GatewayApplicationError};
+use super::artifacts::DashboardArtifact;
 use super::contracts::{
-    AppProjectDashboardPageQuery, invalid_request, source_changed, unavailable,
+    AppProjectDashboardLedgerRecord, AppProjectDashboardPageQuery, invalid_request, source_changed,
+    unavailable,
 };
 use super::cursor::{self, RevisionOffsetCursor};
-use super::project::{pins, read_project};
-use super::session_links::ProjectSessionLinks;
+use super::pinned::{pin_refs, read_pinned_artifacts};
+use super::project::read_project;
 use butler_core::public_text::sanitize_public_text;
 
 pub(super) async fn get(
@@ -24,6 +25,9 @@ pub(super) async fn get(
         return Err(invalid_request());
     }
     let project = read_project(application, project_id).await?;
+    if query.pinned {
+        return super::pinned::get(application, &project).await;
+    }
     let Some(ledger_id) = project.ledger_project_id.clone() else {
         return Ok(unavailable("unbound"));
     };
@@ -35,21 +39,8 @@ pub(super) async fn get(
     else {
         return Ok(unavailable("source_unavailable"));
     };
-    let pin_rows = pins(&project).map_err(app_error)?;
-    let mut pinned = Vec::new();
-    for value in pin_rows {
-        let Some(object) = value.as_object() else {
-            continue;
-        };
-        let (Some(kind), Some(id), Some(revision)) = (
-            object.get("kind").and_then(Value::as_str),
-            object.get("id").and_then(Value::as_str),
-            object.get("revision").and_then(Value::as_str),
-        ) else {
-            continue;
-        };
-        pinned.push((kind.to_owned(), id.to_owned(), revision.to_owned()));
-    }
+    let mut pinned = pin_refs(&project)?;
+    pinned.retain(|(kind, _, _)| kind != "library");
     let mut kinds: HashSet<&str> = if query.all {
         ["spec", "plan", "report", "work", "task", "artifact"]
             .into_iter()
@@ -66,85 +57,6 @@ pub(super) async fn get(
         .enumerate()
         .map(|(index, (kind, id, _))| (format!("{kind}:{id}"), index))
         .collect::<HashMap<_, _>>();
-    let sessions = application
-        .list_sessions(Some("project".into()), Some(project.id.clone()))
-        .await?;
-    let key = project.id.clone();
-    let links = application
-        .storage
-        .read(move |db| ProjectSessionLinks::read(db, &key))
-        .await
-        .map_err(app_error)?;
-    let overview = super::overview::facts(
-        &snapshot.revision,
-        &snapshot.observed_at,
-        &snapshot.records,
-        &snapshot.works,
-        &sessions,
-        &links,
-    );
-    let relevant_works = overview["remaining"]
-        .as_array()
-        .into_iter()
-        .flatten()
-        .filter_map(|work| work["id"].as_str())
-        .map(str::to_owned)
-        .collect::<HashSet<_>>();
-    let mut related = HashSet::new();
-    for work in &snapshot.works {
-        if !relevant_works.contains(&work.record.id) {
-            continue;
-        }
-        if work.record.spec.as_deref().is_some_and(|id| {
-            snapshot.records.iter().any(|record| {
-                record.id == id
-                    && record.kind == "spec"
-                    && matches!(record.status.as_str(), "active" | "approved")
-            })
-        }) {
-            related.insert(format!(
-                "spec:{}",
-                work.record.spec.as_deref().unwrap_or_default()
-            ));
-        }
-        if let Some(plan) = work
-            .managed
-            .as_ref()
-            .and_then(|managed| managed.current_plan.as_ref())
-        {
-            related.insert(format!("plan:{}", plan.id));
-        }
-    }
-    let mut sorted_records = snapshot.records.clone();
-    sorted_records.sort_by(|a, b| {
-        b.updated_at
-            .cmp(&a.updated_at)
-            .then_with(|| a.id.cmp(&b.id))
-    });
-    let mut latest_reports = HashSet::new();
-    for record in &sorted_records {
-        if record.kind == "report"
-            && record
-                .parent_id
-                .as_ref()
-                .is_some_and(|parent| relevant_works.contains(parent))
-            && latest_reports.insert(record.parent_id.clone().unwrap_or_default())
-        {
-            related.insert(format!("report:{}", record.id));
-        }
-        if matches!(record.kind.as_str(), "spec" | "plan")
-            && record
-                .parent_id
-                .as_ref()
-                .is_some_and(|parent| relevant_works.contains(parent))
-            && matches!(
-                record.status.as_str(),
-                "active" | "approved" | "in_progress"
-            )
-        {
-            related.insert(format!("{}:{}", record.kind, record.id));
-        }
-    }
     let current_plans = snapshot
         .works
         .iter()
@@ -160,26 +72,13 @@ pub(super) async fn get(
         .iter()
         .filter(|record| {
             kinds.contains(record.kind.as_str())
-                && (!query.important
-                    || pin_order.contains_key(&format!("{}:{}", record.kind, record.id))
-                    || related.contains(&format!("{}:{}", record.kind, record.id)))
                 && !(record.kind == "plan"
                     && !pin_order.contains_key(&format!("plan:{}", record.id))
                     && current_plans
                         .get(record.parent_id.as_deref().unwrap_or_default())
                         .is_some_and(|current| current != &record.id))
         })
-        .map(|record| MaterialRow {
-            id: record.id.clone(),
-            kind: record.kind.clone(),
-            title: record.title.clone(),
-            path: record.path.clone(),
-            updated_at: record.updated_at.clone(),
-            status: record.status.clone(),
-            unavailable: record.unavailable,
-            revision: snapshot.revision.clone(),
-            artifact: None,
-        })
+        .map(|record| MaterialRow::from_record(record, &snapshot.revision))
         .collect::<Vec<_>>();
     rows.extend(artifacts.iter().map(|(id, artifact)| MaterialRow {
         id: id.clone(),
@@ -202,17 +101,7 @@ pub(super) async fn get(
         {
             continue;
         }
-        rows.push(MaterialRow {
-            id: id.clone(),
-            kind: kind.clone(),
-            title: String::new(),
-            path: String::new(),
-            updated_at: String::new(),
-            status: "unavailable".into(),
-            unavailable: true,
-            revision: revision.clone(),
-            artifact: None,
-        });
+        rows.push(MaterialRow::missing(kind, id, revision));
     }
     rows.sort_by(|a, b| {
         pin_order
@@ -225,13 +114,6 @@ pub(super) async fn get(
                     .copied()
                     .unwrap_or(usize::MAX),
             )
-            .then_with(|| {
-                if query.important {
-                    (a.kind == "report").cmp(&(b.kind == "report"))
-                } else {
-                    std::cmp::Ordering::Equal
-                }
-            })
             .then_with(|| b.updated_at.cmp(&a.updated_at))
             .then_with(|| a.id.cmp(&b.id))
     });
@@ -240,12 +122,8 @@ pub(super) async fn get(
             .unwrap_or_default(),
     );
     let page_revision = format!(
-        "{}:{}:{}:{}:{}",
-        snapshot.revision,
-        project.preferences_revision,
-        query.all,
-        query.important,
-        artifact_digest
+        "{}:{}:{}:{}",
+        snapshot.revision, project.preferences_revision, query.all, artifact_digest
     );
     let offset = match query.cursor.as_deref() {
         Some(encoded) => {
@@ -281,7 +159,7 @@ pub(super) async fn get(
 }
 
 #[derive(Clone)]
-struct MaterialRow {
+pub(super) struct MaterialRow {
     id: String,
     kind: String,
     title: String,
@@ -294,7 +172,36 @@ struct MaterialRow {
 }
 
 impl MaterialRow {
-    fn document(&self, project_id: &str) -> Value {
+    pub(super) fn from_record(record: &AppProjectDashboardLedgerRecord, revision: &str) -> Self {
+        Self {
+            id: record.id.clone(),
+            kind: record.kind.clone(),
+            title: record.title.clone(),
+            path: record.path.clone(),
+            updated_at: record.updated_at.clone(),
+            status: record.status.clone(),
+            unavailable: record.unavailable,
+            revision: revision.to_owned(),
+            artifact: None,
+        }
+    }
+
+    /// A pin whose source is gone.
+    pub(super) fn missing(kind: &str, id: &str, revision: &str) -> Self {
+        Self {
+            id: id.to_owned(),
+            kind: kind.to_owned(),
+            title: String::new(),
+            path: String::new(),
+            updated_at: String::new(),
+            status: "unavailable".into(),
+            unavailable: true,
+            revision: revision.to_owned(),
+            artifact: None,
+        }
+    }
+
+    pub(super) fn document(&self, project_id: &str) -> Value {
         json!({
             "id":self.id,
             "project_id":project_id,
@@ -310,36 +217,6 @@ impl MaterialRow {
             "artifact":self.artifact,
         })
     }
-}
-
-async fn read_pinned_artifacts(
-    application: &AppApplication,
-    project_id: &str,
-    pins: &[(String, String, String)],
-) -> Result<HashMap<String, DashboardArtifact>, GatewayApplicationError> {
-    let artifacts = pins
-        .iter()
-        .filter(|(kind, _, _)| kind == "artifact")
-        .map(|(_, id, _)| id.clone())
-        .collect::<Vec<_>>();
-    let mut result = HashMap::new();
-    for id in artifacts {
-        let key = project_id.to_owned();
-        let source_id = id.clone();
-        let artifact = application
-            .storage
-            .read(move |db| read_artifact(db, &key, &source_id))
-            .await
-            .map_err(app_error)?;
-        if let Some(artifact) = artifact
-            && pins.iter().any(|(kind, pin_id, revision)| {
-                kind == "artifact" && pin_id == &id && revision == &artifact.revision
-            })
-        {
-            result.insert(id, artifact);
-        }
-    }
-    Ok(result)
 }
 
 fn artifact_json(artifact: &DashboardArtifact) -> Value {

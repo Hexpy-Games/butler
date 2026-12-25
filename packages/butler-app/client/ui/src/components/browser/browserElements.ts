@@ -43,12 +43,12 @@ function mutate(session: string, run: () => Promise<void>) {
   void operation.finally(() => { if (writes.get(session) === operation) writes.delete(session); }).catch(() => {});
   return operation;
 }
-export function attachElements(session: string, elements: PickedElement[]) {
+export function attachElements(session: string, elements: PickedElement[], copy = false) {
   return mutate(session, async () => {
     const items: ElementAttachment[] = [];
     for (const element of elements) {
       const image = await (await fetch(element.crop)).blob();
-      const crop = await uploadMessageFile(new File([image], "element.jpg", { type: "image/jpeg" }), session);
+      const crop = await uploadMessageFile(new File([image], "element.jpg", { type: "image/jpeg" }), session, copy);
       const { crop: _crop, ref: _ref, observation: _observation, ...source } = element;
       const metadata = { untrusted_content: { kind: "untrusted_web_page_data", ...source } };
       items.push({ id: element.id, title: element.title, site: element.site, file: crop, metadata });

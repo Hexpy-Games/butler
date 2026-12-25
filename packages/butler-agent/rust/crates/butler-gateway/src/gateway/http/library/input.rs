@@ -121,6 +121,12 @@ fn artifact(args: &HashMap<String, String>, query: &mut AppLibraryQuery) -> Resu
         }
         query.session = Some(session.to_owned());
     }
+    if let Some(project) = text("project") {
+        if project.len() > 128 {
+            return Err(invalid("project must be a project id."));
+        }
+        query.project = Some(project.to_owned());
+    }
     Ok(())
 }
 
@@ -150,11 +156,15 @@ pub(super) fn kinds(args: &HashMap<String, String>) -> Result<String, HttpError>
     }
     Ok(result.join(","))
 }
-/// `GET /library`: indexed kinds, every filter, pages of 60.
+/// `GET /library`: indexed kinds, every filter, pages of up to 60.
 pub(super) fn page(args: &HashMap<String, String>) -> Result<AppLibraryQuery, HttpError> {
     let mut query = AppLibraryQuery {
         kind: Some(kinds(args)?),
-        limit: 60,
+        limit: args
+            .get("limit")
+            .and_then(|limit| limit.parse::<usize>().ok())
+            .unwrap_or(60)
+            .clamp(1, 60),
         ..AppLibraryQuery::default()
     };
     filters(args, &mut query)?;

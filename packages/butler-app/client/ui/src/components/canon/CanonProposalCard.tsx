@@ -12,6 +12,7 @@ import { MessageAttachments } from "../conversation/MessageAttachments.tsx";
 import { EpicMarkdown } from "./EpicMarkdown.tsx";
 import { CanonProposalProject } from "./CanonProposalProject.tsx";
 import { CanonProposalFact } from "./CanonProposalFact.tsx";
+import { CanonPriorityTag } from "./CanonPriorityTag.tsx";
 import { canonProposalCopy } from "./canonProposalCopy.ts";
 
 const projectOf = (p: CanonProposal) => "id" in p.project ? p.project.id ?? null : null;
@@ -78,7 +79,10 @@ function Proposal({ proposal: p, sessionId, projectId, refresh }: {
           return <Stack key={index} gap="sm">
             <Typo.PanelTitle wrap="anywhere">{epic.title}</Typo.PanelTitle>
             {description.trim() && <EpicMarkdown epicId="" description={description} density="compact" />}
-            {epic.tags.length > 0 && <Stack align="row" gap="xs" wrap>{epic.tags.map((tag, index) => <Tag key={tag.id ?? index} tone={tag.color} size="sm">{tag.name}</Tag>)}</Stack>}
+            {(typeof epic.priority === "number" || epic.tags.length > 0) && <Stack align="row" gap="xs" wrap>
+              {typeof epic.priority === "number" && <CanonPriorityTag level={epic.priority} />}
+              {epic.tags.map((tag, index) => <Tag key={tag.id ?? index} tone={tag.color} size="sm">{tag.name}</Tag>)}
+            </Stack>}
             <MessageAttachments attachments={epic.attachments} sessionId={sessionId} />
           </Stack>;
         })}

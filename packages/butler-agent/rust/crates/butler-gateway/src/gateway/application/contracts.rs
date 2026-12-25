@@ -203,6 +203,8 @@ pub struct AppFileUpload {
     pub name: String,
     pub mime_type: Option<String>,
     pub bytes: Bytes,
+    /// A copy of something Butler already keeps, not a new file of the user's.
+    pub copied: bool,
 }
 
 #[derive(Clone, Debug)]

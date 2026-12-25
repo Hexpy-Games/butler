@@ -90,6 +90,10 @@ export function projectDocumentStatusLabel(document: ProjectDashboardDocument): 
   return appCopy.projectDocumentMetadata.statuses[status] ?? status;
 }
 
+export function fileExtensionLabel(name?: string): string | undefined {
+  return /\.([a-z0-9]{1,8})$/i.exec(name ?? "")?.[1]?.toUpperCase();
+}
+
 export function projectDocumentFileName(
   document: ProjectDashboardDocument,
 ): string {

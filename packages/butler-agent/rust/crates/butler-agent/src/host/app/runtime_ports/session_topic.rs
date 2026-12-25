@@ -42,6 +42,7 @@ impl AppSessionTopicClassifier for AppSessionTopicClassifierAdapter {
                     purpose: "smart_group",
                     effort: &effort,
                     usage_session_id: input.usage_session_id,
+                    external: false,
                 },
                 &messages,
                 cancellation,

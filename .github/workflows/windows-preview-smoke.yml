@@ -205,6 +205,34 @@ jobs:
           python "$env:GITHUB_WORKSPACE/.github/scripts/isolated.py" cargo test --locked --target x86_64-pc-windows-msvc -p butler-e2e --test e2e_install install_safety::ins_17_windows_app_launcher_follows_version -- --exact
           $ErrorActionPreference = 'Stop'
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Install lifecycle and archive safety (stub E2E)
+        if: ${{ !cancelled() && steps.build.outcome == 'success' && steps.harness.outcome == 'success' }}
+        run: |
+          $env:BUTLER_E2E_BIN = "$env:CARGO_TARGET_DIR/x86_64-pc-windows-msvc/debug/butler-agent.exe"
+          $log = "$env:PREVIEW_ROOT/logs/install-e2e.log"
+          $tests = @(
+            'install_lifecycle::ins_02_install_update_rollback_uninstall',
+            'install_safety::ins_04_hostile_archives_install_nothing',
+            'install_safety::ins_05_a_busy_agent_home_is_not_modified',
+            'install_safety::ins_06_update_selects_only_this_platform',
+            'install_zip::ins_18_hostile_zip_entries_install_nothing'
+          )
+          $ErrorActionPreference = 'Continue'
+          cmd /d /c "python `"$env:GITHUB_WORKSPACE/.github/scripts/isolated.py`" cargo test --locked --target x86_64-pc-windows-msvc -p butler-e2e --test e2e_install -- --exact --test-threads=1 $($tests -join ' ') > `"$log`" 2>&1"
+          $testCode = $LASTEXITCODE
+          $ErrorActionPreference = 'Stop'
+          if ($testCode -ne 0) {
+            & "$env:GITHUB_WORKSPACE/deploy/windows-test-log.ps1" -Log $log
+            exit $testCode
+          }
+          # A renamed or removed test must not pass as zero tests run.
+          $missing = @($tests | Where-Object { -not (Select-String -Path $log -SimpleMatch "test $_ ... ok" -Quiet) })
+          if ($missing.Count -ne 0) {
+            Get-Content $log
+            Write-Output "::error::Install E2E did not run and pass: $($missing -join ', ')"
+            exit 1
+          }
+          Write-Output "Install E2E passed: $($tests -join ', ')"
       - name: Terminal settlement without filesystem notifications
         if: ${{ !cancelled() && steps.build.outcome == 'success' && steps.harness.outcome == 'success' }}
         run: |

@@ -23,36 +23,13 @@ pub(super) async fn get(
 ) -> Result<Value, GatewayApplicationError> {
     let project = read_project(application, project_id).await?;
     match query.kind.as_str() {
-        "artifact" => {
-            let id = query.id.clone();
-            let project_key = project.id.clone();
-            let artifact = application
-                .storage
-                .read(move |db| super::artifacts::read_artifact(db, &project_key, &id))
-                .await
-                .map_err(app_error)?;
-            let Some(artifact) = artifact else {
-                return Err(source_unavailable());
-            };
-            if query.revision != artifact.revision {
-                return Err(source_changed("Source changed. Reload it."));
-            }
-            let title = sanitize_public_text(&artifact.file.safe_name, "");
-            let safe_path_label = title.clone();
-            let updated_at = artifact.file.created_at.clone();
-            let artifact_view = super::artifacts::artifact_json(&artifact);
-            return Ok(json!({
-                "id":artifact.id,
-                "project_id":project.id,
-                "revision":artifact.revision,
-                "kind":"report",
-                "document_type":"artifact",
-                "title":title,
-                "safe_path_label":safe_path_label,
-                "markdown":"",
-                "updated_at":updated_at,
-                "artifact":artifact_view,
-            }));
+        "artifact" => return artifact_source(application, &project, &query).await,
+        "library" => {
+            // A library reference names the card, which follows its versions.
+            return super::library_items::read(application, &project.id, &query.id)
+                .await?
+                .map(|item| super::library_items::document(&project.id, &item))
+                .ok_or_else(source_unavailable);
         }
         "message" => {
             let id = query.id.clone();
@@ -168,6 +145,27 @@ pub(super) async fn get(
         updated_at: source.updated_at,
         encoded_cursor: query.cursor.as_deref(),
     })
+}
+
+async fn artifact_source(
+    application: &AppApplication,
+    project: &DashboardProject,
+    query: &AppProjectDashboardSourceQuery,
+) -> Result<Value, GatewayApplicationError> {
+    let id = query.id.clone();
+    let project_key = project.id.clone();
+    let artifact = application
+        .storage
+        .read(move |db| super::artifacts::read_artifact(db, &project_key, &id))
+        .await
+        .map_err(app_error)?;
+    let Some(artifact) = artifact else {
+        return Err(source_unavailable());
+    };
+    if query.revision != artifact.revision {
+        return Err(source_changed("Source changed. Reload it."));
+    }
+    Ok(super::artifacts::artifact_document(&artifact))
 }
 
 struct Report {
@@ -350,7 +348,7 @@ fn ledger_source_error(error: AppProjectDashboardLedgerError) -> GatewayApplicat
     }
 }
 
-fn source_unavailable() -> GatewayApplicationError {
+pub(super) fn source_unavailable() -> GatewayApplicationError {
     GatewayApplicationError::Public {
         status: 404,
         code: "source_unavailable".into(),

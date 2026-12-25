@@ -1,5 +1,7 @@
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
+import { MathAsSource, MATH_COMPONENTS } from "../markdown/MathFormula";
+import { mathSyntax, remarkMath } from "../markdown/remarkMath";
 import { fromMarkdown } from "mdast-util-from-markdown";
 import { MediaFrame, MarkdownContent, rehypeTextLang, MarkdownLink, MarkdownTable, Typo, Stack } from "@/butler-ds";
 import { AnswerBlocks } from "../conversation/AnswerBlocks";
@@ -8,7 +10,7 @@ import type { AnswerBlocksView, AnswerBlockView } from "../../../../../../butler
 import type { DocumentAsset, EditableDocument } from "./documentApi";
 /** Markdown shown as written: the reader's parts and the editor's units that are not editable text. */
 export function DocumentMarkdown({ raw, assets }: { raw: string; assets?: DocumentAsset[] }) {
-  return <MarkdownContent><ReactMarkdown remarkPlugins={[remarkGfm]} rehypePlugins={[rehypeTextLang]} components={{ a: MarkdownLink, table: MarkdownTable,
+  return <MarkdownContent><ReactMarkdown remarkPlugins={[remarkGfm, remarkMath]} rehypePlugins={[rehypeTextLang]} components={{ a: MarkdownLink, table: MarkdownTable, ...MATH_COMPONENTS,
     img: ({ src, alt }) => {
       const asset = assets?.find(asset => asset.id === src);
       const url = gatewayImageSource(asset?.signed_url ?? asset?.url ?? src);
@@ -28,8 +30,8 @@ function printable(spec: AnswerBlocksView): AnswerBlocksView {
   return { ...spec, blocks };
 }
 export function DocumentReadView({ doc, print = false }: { doc: EditableDocument; print?: boolean }) {
-  const nodes = fromMarkdown(doc.body).children;
-  return <div data-document-read-only={doc.id}><Stack gap="md">{nodes.map((node, index) => {
+  const nodes = fromMarkdown(doc.body, mathSyntax(() => doc.body)).children;
+  return <MathAsSource.Provider value={print}><div data-document-read-only={doc.id}><Stack gap="md">{nodes.map((node, index) => {
     const raw = doc.body.slice(node.position!.start.offset!, node.position!.end.offset!);
     if (node.type === "code" && node.lang === "blocks") {
       try {
@@ -48,5 +50,5 @@ export function DocumentReadView({ doc, print = false }: { doc: EditableDocument
       } catch { /* Unknown fences remain visible. */ }
     }
     return <DocumentMarkdown key={index} raw={raw} assets={doc.assets} />;
-  })}</Stack></div>;
+  })}</Stack></div></MathAsSource.Provider>;
 }

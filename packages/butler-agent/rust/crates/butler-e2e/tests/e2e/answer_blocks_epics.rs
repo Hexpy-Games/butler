@@ -120,6 +120,18 @@ async fn epic_ids_validate_and_deliver_without_board_snapshots() -> Result<(), H
     )
     .await?;
     rejected(&script, "unknown or deleted epic id");
+    send(
+        &s,
+        &script,
+        &chat,
+        "Check a numbered task",
+        vec![(
+            "answer_blocks",
+            spec(&project, &[&format!("{project}/{}", epic["number"])]),
+        )],
+    )
+    .await?;
+    rejected(&script, "unknown or deleted epic id");
     data(
         s.gw.send(
             reqwest::Method::DELETE,

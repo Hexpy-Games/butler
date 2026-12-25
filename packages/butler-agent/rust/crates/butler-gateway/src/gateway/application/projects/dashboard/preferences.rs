@@ -14,7 +14,9 @@ use crate::gateway::application::storage::AppStorageCode;
 use crate::gateway::application::wallpapers::{self, WallpaperOrigin};
 use crate::gateway::application::{events, settings};
 
-const PIN_KINDS: &[&str] = &["work", "task", "plan", "spec", "report", "artifact"];
+const PIN_KINDS: &[&str] = &[
+    "work", "task", "plan", "spec", "report", "artifact", "library",
+];
 /// Revision races one wallpaper write retries; each round, one writer wins.
 const WALLPAPER_ATTEMPTS: usize = 5;
 

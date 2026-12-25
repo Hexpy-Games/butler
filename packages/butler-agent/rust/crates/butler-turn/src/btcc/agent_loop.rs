@@ -41,8 +41,9 @@ pub use contracts::{
 pub use external::{
     AgyModel, CliProgram, ExternalAgentLoop, ExternalClassifyOutcome, ExternalCliProbe,
     ExternalCliProbeStatus, ExternalToolDescriptor, ExternalTurnError, ExternalTurnRegistry,
-    GatewayBaseUrlProvider, agy_models, cli_program, external_cli_label, external_cli_min_version,
-    probe_external_cli, refresh_agy_models, refresh_cli_search_path,
+    GatewayBaseUrlProvider, OneShotAnswer, OneShotError, OneShotRequest, OneShotRunner, agy_models,
+    cli_program, external_cli_label, external_cli_min_version, probe_external_cli,
+    refresh_agy_models, refresh_cli_search_path,
 };
 pub use stream_relay::{AnswerBlocksStreamPort, StreamRelay};
 pub use turn_binding::{BoundGuidedTurn, GuidedTurnFactory, GuidedTurnInputs, GuidedTurnStart};

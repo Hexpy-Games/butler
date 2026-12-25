@@ -78,7 +78,7 @@ const COPIES: &[(&str, &str)] = &[
     ),
     (
         "wm_works",
-        "INSERT INTO canon_epics SELECT id,scope_ref,plan_id,spec_node_id,title,description,kind,canon_status,canon_status_source,assignee,plan_rank,origin,revision,created_at,updated_at,created_by FROM wm_works WHERE visibility='canon' ON CONFLICT(id) DO NOTHING",
+        "INSERT INTO canon_epics(id,project_id,plan_id,spec_node_id,title,description,kind,canon_status,canon_status_source,assignee,plan_rank,origin,revision,created_at,updated_at,created_by) SELECT id,scope_ref,plan_id,spec_node_id,title,description,kind,canon_status,canon_status_source,assignee,plan_rank,origin,revision,created_at,updated_at,created_by FROM wm_works WHERE visibility='canon' ON CONFLICT(id) DO NOTHING",
     ),
     (
         "wm_spec_bodies",
