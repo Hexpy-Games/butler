@@ -173,8 +173,9 @@ fn combine_failures(
     Ok(())
 }
 
-/// A project delete answers without waiting for any purge: the worker closes
-/// every chat's owners and finishes its cleanup.
+/// A project delete answers without waiting for any purge: each chat's standing
+/// permissions end here, and the worker closes its owners and finishes its
+/// cleanup.
 pub(in crate::gateway::application) async fn hand_to_purge(
     app: &AppApplication,
     sessions: Vec<String>,
@@ -186,8 +187,49 @@ pub(in crate::gateway::application) async fn hand_to_purge(
         {
             log_left(&session, &error);
         }
+        if let Err(error) = close_receipt(app, session.clone()).await {
+            log_left(&session, &error);
+        }
     }
     app.purge_worker.wake();
+}
+
+/// [`close_deleted`] for the hint in the chat's delete receipt.
+async fn close_receipt(
+    app: &AppApplication,
+    session_id: String,
+) -> Result<(), GatewayApplicationError> {
+    let hint = app
+        .storage
+        .read(move |db| {
+            db.query_row(
+                "SELECT session_hint FROM app_session_delete_cleanups WHERE session_id=?1",
+                [session_id],
+                |row| row.get::<_, Option<String>>(0),
+            )
+            .optional()
+            .map_err(AppStorageError::sqlite)
+        })
+        .await
+        .map_err(app_error)?;
+    match hint.flatten() {
+        Some(hint) => close_deleted(app, hint).await,
+        None => Ok(()),
+    }
+}
+
+/// Ends what a deleted chat under `hint` was still allowed or asked.
+pub(in crate::gateway::application) async fn close_deleted(
+    app: &AppApplication,
+    hint: String,
+) -> Result<(), GatewayApplicationError> {
+    if deletion_pending(app, hint.clone()).await? {
+        app.dependencies
+            .authority_handoff
+            .close_self_session(hint, "session_permanently_deleted".into())
+            .await?;
+    }
+    Ok(())
 }
 
 pub(in crate::gateway::application) async fn chat_archived(
