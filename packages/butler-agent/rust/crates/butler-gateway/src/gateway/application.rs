@@ -277,26 +277,24 @@ impl AppApplication {
         let automation_runs = automations::AutomationRunOwner::start();
         let (retention, retention_wake) = handle::start_retention(&storage, &subscribers).await?;
         let deferred_wake: Arc<tokio::sync::Notify> = Arc::default();
-        let projection =
-            match projection::ProjectionOwner::start(projection::ProjectionContext::new(
-                storage.clone(),
-                dependencies.clone(),
-                subscribers.clone(),
-                config.butler_data.clone(),
-                queue_wake.clone(),
-                retention_wake,
-                (automation_wake.clone(), deferred_wake.clone()),
-            )) {
-                Ok(projection) => projection,
-                Err(error) => {
-                    let _ = queue_dispatcher.close().await;
-                    let _ = automation_scheduler.close().await;
-                    let _ = automation_runs.close().await;
-                    let _ = retention.close().await;
-                    let _ = storage.close().await;
-                    return Err(error);
-                }
-            };
+        let context = projection::ProjectionContext::new(
+            storage.clone(),
+            dependencies.clone(),
+            subscribers.clone(),
+            config.butler_data.clone(),
+            queue_wake.clone(),
+            retention_wake,
+            (automation_wake.clone(), deferred_wake.clone()),
+        );
+        let projection = handle::start_projection(
+            context,
+            &queue_dispatcher,
+            &automation_scheduler,
+            &automation_runs,
+            &retention,
+            &storage,
+        )
+        .await?;
         let application = Self {
             storage,
             dependencies,

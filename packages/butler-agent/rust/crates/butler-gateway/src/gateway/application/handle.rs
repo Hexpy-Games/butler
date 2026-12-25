@@ -78,3 +78,25 @@ pub(super) async fn start_retention(
         cursor,
     ))
 }
+
+/// Starts the projection; if it fails, closes what `open` had started.
+pub(super) async fn start_projection(
+    context: super::projection::ProjectionContext,
+    queue_dispatcher: &super::queue_dispatcher::QueueDispatcher,
+    automation_scheduler: &super::automations::AutomationScheduler,
+    automation_runs: &super::automations::AutomationRunOwner,
+    retention: &super::retention::RetentionOwner,
+    storage: &AppStorage,
+) -> Result<super::projection::ProjectionOwner, GatewayApplicationError> {
+    match super::projection::ProjectionOwner::start(context) {
+        Ok(projection) => Ok(projection),
+        Err(error) => {
+            let _ = queue_dispatcher.close().await;
+            let _ = automation_scheduler.close().await;
+            let _ = automation_runs.close().await;
+            let _ = retention.close().await;
+            let _ = storage.close().await;
+            Err(error)
+        }
+    }
+}
