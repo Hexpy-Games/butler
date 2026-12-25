@@ -60,6 +60,9 @@ pub(super) struct Create {
     pub(super) plan_id: Option<String>,
     /// Tag IDs from canon_list_tags.
     pub(super) tag_ids: Option<Vec<String>>,
+    /// Priority level: 0 is P0, the highest. Must be one of the project's levels (P0-P3 by default); the error for another value lists them. Leave out for online projects.
+    #[schemars(range(min = 0, max = 9))]
+    pub(super) priority: Option<i64>,
 }
 #[derive(Debug, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
@@ -117,6 +120,10 @@ pub(super) struct Edit {
     pub(super) before_id: Option<String>,
     /// Replaces the epic's tags with these tag IDs; [] removes all.
     pub(super) tag_ids: Option<Vec<String>>,
+    /// Priority level: 0 is P0, the highest. Must be one of the project's levels (P0-P3 by default); the error for another value lists them. null clears it. Leave out for online projects.
+    #[serde(default, deserialize_with = "nullable")]
+    #[schemars(range(min = 0, max = 9))]
+    pub(super) priority: Option<Option<i64>>,
 }
 #[derive(Debug, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
@@ -143,6 +150,8 @@ pub(super) struct CreateTag {
     pub(super) name: String,
     pub(super) color: TagColor,
 }
-fn nullable<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Option<Option<String>>, D::Error> {
-    Option::<String>::deserialize(d).map(Some)
+fn nullable<'de, D: serde::Deserializer<'de>, T: Deserialize<'de>>(
+    d: D,
+) -> Result<Option<Option<T>>, D::Error> {
+    Option::<T>::deserialize(d).map(Some)
 }

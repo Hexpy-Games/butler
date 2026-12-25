@@ -239,9 +239,9 @@ pub(crate) fn error(error: StorageError) -> GatewayApplicationError {
 fn store_resource(resource: AppCanonResource) -> store::api::Resource {
     use AppCanonResource::{
         Activity, AllowGrant, BacklogOrder, Canon, CheckCriterion, Comment, CreateEpic, CreatePlan,
-        CreateTag, DeleteEpic, DeleteTag, DenyGrant, EditEpic, EditPlan, EditTag, Epic,
-        EpicProgress, Grants, List, Plan, PlanOrder, ProposeNewSpec, ProposeSpec, RevokeGrant,
-        Spec, Tags,
+        CreateTag, DeleteEpic, DeleteTag, DenyGrant, EditEpic, EditPlan, EditPriorities, EditTag,
+        Epic, EpicProgress, Grants, List, Plan, PlanOrder, Priorities, ProposeNewSpec, ProposeSpec,
+        RevokeGrant, Spec, Tags,
     };
     match resource {
         List => store::api::Resource::List,
@@ -259,6 +259,8 @@ fn store_resource(resource: AppCanonResource) -> store::api::Resource {
         CreateTag => store::api::Resource::CreateTag,
         EditTag => store::api::Resource::EditTag,
         DeleteTag => store::api::Resource::DeleteTag,
+        Priorities => store::api::Resource::Priorities,
+        EditPriorities => store::api::Resource::EditPriorities,
         Canon => store::api::Resource::Canon,
         Plan => store::api::Resource::Plan,
         Epic | EpicProgress => store::api::Resource::Epic,

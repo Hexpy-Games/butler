@@ -393,3 +393,45 @@ async fn en_02_mcp_tools_accept_project_name_and_number() -> Result<(), HarnessE
     assert_eq!(ambiguous["error"]["code"], "invalid_arguments");
     s.finish().await
 }
+
+#[tokio::test]
+async fn ep_mcp_tools_set_and_clear_priority() -> Result<(), HarnessError> {
+    butler_e2e::gate!();
+    let s = Setup::new("EP-mcp")?.data_folder_token().start().await?;
+    let project = project(&s).await?;
+    trust(&s).await?;
+    let created = call(
+        &s,
+        "canon_create_epic",
+        json!({"project":project,"title":"Ranked","priority":0}),
+    )
+    .await?;
+    assert_eq!(created["priority"], 0, "{created}");
+    let listed = call(&s, "canon_list", json!({"project":project})).await?;
+    assert_eq!(listed["epics"][0]["priority"], 0, "{listed}");
+    let id = created["id"].as_str().unwrap();
+    let mut current = created.clone();
+    for priority in [json!(2), Value::Null] {
+        current = call(
+            &s,
+            "canon_edit_epic",
+            json!({"epic_id":id,"expected_revision":current["revision"],"priority":priority}),
+        )
+        .await?;
+        assert!(current["error"].is_null(), "{current}");
+        assert_eq!(current["priority"], priority);
+    }
+    let rejected = call(
+        &s,
+        "canon_edit_epic",
+        json!({"epic_id":id,"expected_revision":current["revision"],"priority":8}),
+    )
+    .await?;
+    assert!(
+        rejected["error"]["message"]
+            .as_str()
+            .is_some_and(|message| message.contains("P0, P1, P2, P3")),
+        "{rejected}"
+    );
+    s.finish().await
+}

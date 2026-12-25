@@ -195,3 +195,25 @@ async fn en_03_butlers_tools_accept_project_name_and_number() -> Result<(), Harn
     server.abort();
     s.finish().await
 }
+
+#[tokio::test]
+async fn ep_butler_proposes_priority() -> Result<(), HarnessError> {
+    butler_e2e::gate!();
+    let (s, script, server, project, chat) = setup("EP-propose", Access::Auto).await?;
+    run(
+        &s,
+        &script,
+        &chat,
+        "급한 과제를 등록해",
+        vec![(
+            "canon_propose",
+            json!({"project_id":project,"summary":"과제 등록","changes":[{"op":"epic.create","title":"급한 과제","priority":0}]}),
+        )],
+    )
+    .await?;
+    let board = data(s.gw.get(&format!("/projects/{project}/canon")).await?, 200);
+    assert_eq!(board["backlog"].as_array().unwrap().len(), 1, "{board}");
+    assert_eq!(board["backlog"][0]["priority"], 0, "{board}");
+    server.abort();
+    s.finish().await
+}

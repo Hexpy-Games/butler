@@ -30,6 +30,8 @@ pub enum AppCanonResource {
     CreateTag,
     EditTag,
     DeleteTag,
+    Priorities,
+    EditPriorities,
 }
 
 pub fn delegate_capability(
@@ -59,11 +61,12 @@ pub fn delegate_capability(
                         | "plan_id"
                         | "before_id"
                         | "tags"
+                        | "priority"
                 )
             }) && keys.keys().any(|key| {
                 matches!(
                     key.as_str(),
-                    "title" | "description" | "plan_id" | "before_id" | "tags"
+                    "title" | "description" | "plan_id" | "before_id" | "tags" | "priority"
                 )
             }) {
                 Some("canon.epic.edit")

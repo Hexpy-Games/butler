@@ -12,6 +12,7 @@ import { createNativeAppServer } from "../support/native-app-server.ts";
 import { launchSmokeBrowser, runSmokeCases } from "../support/smoke-browser.ts";
 import { captureCanonDrag, verifyCanonDrags } from "../support/canon-board-drags.ts";
 import { openCanonBoard, seedCanonBoard, verifyCanonFlows } from "../support/canon-board-scenarios.ts";
+import { verifyCanonPriority } from "../support/canon-priority-flows.ts";
 
 const shots = resolve(process.env.BUTLER_SMOKE_SCREENSHOTS ?? ".tmp/canon-board-smoke");
 mkdirSync(shots, { recursive: true });
@@ -109,6 +110,7 @@ try {
       assert.equal(await detailPanel.getByRole("button", { name: "대화 열기", exact: true }).count(), 1);
       assert.equal(await card.locator('[data-slot="spinner"]').count(), 0, "Idle in-progress conversation shows no Spinner");
       await capture(page, `${name}-detail.png`); if (smokeCapture) count++;
+      if (cell === "1440-light-plain" || cell === "390-light-plain") await verifyCanonPriority(page);
       await detailPanel.getByRole("button", { name: "대화 열기", exact: true }).click();
       await page.locator('[data-test-class="titlebar-title"]').filter({ hasText: "캐논" }).waitFor();
       await openCanonBoard(page);

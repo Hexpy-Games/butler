@@ -111,7 +111,8 @@ fn epic(db: &Connection, change: &Value) -> Result<Value> {
     Ok(
         json!({"title":change.get("title").or_else(||old.as_ref().and_then(|o|o.get("title"))),
         "description":description,
-        "tags":tags,"attachments":attachments}),
+        "tags":tags,"attachments":attachments,
+        "priority":change.get("priority").or_else(||old.as_ref().and_then(|o|o.get("priority")))}),
     )
 }
 pub fn open(

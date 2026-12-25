@@ -68,6 +68,8 @@ async fn existing_epics_are_numbered_once_in_creation_order() -> Result<(), Harn
         "DROP INDEX canon_epics_number;
         DROP INDEX canon_epics_unnumbered;
         ALTER TABLE canon_epics DROP COLUMN number;
+        ALTER TABLE canon_epics DROP COLUMN priority;
+        DROP TABLE canon_priorities;
         DELETE FROM canon_counters WHERE key='epic_number';
         INSERT INTO canon_space_links(project_id,space_id,account_id,role,state,linked_at) VALUES('shared-project','shared-space','account','owner','linked',1);
         INSERT INTO canon_epics(id,project_id,title,origin,created_at,updated_at,created_by) VALUES('wk_placeholder','shared-project','','board',0,0,'{}');",
@@ -84,6 +86,18 @@ async fn existing_epics_are_numbered_once_in_creation_order() -> Result<(), Harn
         let epic = data(s.gw.get(&format!("/canon/epics/{id}")).await?, 200);
         assert_eq!(epic["number"], number);
     }
+    let first = format!("/canon/epics/{}", epics[0]);
+    let epic = data(s.gw.get(&first).await?, 200);
+    assert_eq!(epic.get("priority"), Some(&Value::Null));
+    let ranked = data(
+        s.gw.patch(
+            &first,
+            json!({"expected_revision":epic["revision"],"priority":0}),
+        )
+        .await?,
+        200,
+    );
+    assert_eq!(ranked["priority"], 0);
     s.agent.terminate().await?;
     let db = butler_platform::sqlite::open(&database)?;
     let placeholder: Option<i64> = db.query_row(

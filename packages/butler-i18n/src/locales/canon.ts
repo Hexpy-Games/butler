@@ -129,6 +129,7 @@ export const CANON_COPY: Record<"ko-KR" | "en-US", CanonCopy> = {
     moved: plan => `${plan}에 넣었습니다`,
     personLabel: (name, self) => self ? "나" : `${name} 님`,
     cardStatusChanged: (title, status) => `‘${title}’ ${status}`,
+    priority: { label: "우선순위", settings: "우선순위 설정", name: n => `P${n} 이름`, namePlaceholder: "이름", add: "추가", remove: n => `P${n} 삭제`, affected: n => `과제 ${n}개에서 빠집니다` },
     tags: {
       label: "태그", add: "태그 추가", filter: "태그 필터", search: "태그 검색", searchPlaceholder: "태그 이름", empty: "태그 없음", clearAll: "모두 지우기",
       rename: "이름 바꾸기", recolor: "색 바꾸기", remove: "삭제", name: "태그 이름", color: "태그 색", loading: "불러오는 중",
@@ -274,6 +275,7 @@ export const CANON_COPY: Record<"ko-KR" | "en-US", CanonCopy> = {
     moved: plan => `Moved to ${plan}`,
     personLabel: (name, self) => self ? "Me" : name,
     cardStatusChanged: (title, status) => `‘${title}’ ${status}`,
+    priority: { label: "Priority", settings: "Priority settings", name: n => `P${n} name`, namePlaceholder: "Name", add: "Add", remove: n => `Delete P${n}`, affected: n => n === 1 ? "It will be removed from 1 Epic" : `It will be removed from ${n} Epics` },
     tags: {
       label: "Tags", add: "Add tag", filter: "Tag filter", search: "Search tags", searchPlaceholder: "Tag name", empty: "No tags", clearAll: "Clear all",
       rename: "Rename", recolor: "Change color", remove: "Delete", name: "Tag name", color: "Tag color", loading: "Loading",

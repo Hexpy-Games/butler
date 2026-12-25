@@ -2,6 +2,7 @@
 use rusqlite::Connection;
 mod criteria;
 mod numbers;
+mod priorities;
 mod proposals;
 mod upgrade;
 
@@ -12,6 +13,7 @@ pub fn ensure(connection: &Connection) -> rusqlite::Result<()> {
     let result = create(connection).and_then(|()| upgrade::merged(connection));
     let result = result.and_then(|copied| {
         numbers::upgrade(connection)?;
+        priorities::upgrade(connection)?;
         if copied {
             check_canon(connection)?;
         }

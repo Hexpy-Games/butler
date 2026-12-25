@@ -39,5 +39,9 @@ TAG_EPICS = "SELECT e.id,e.revision FROM canon_epic_tags a JOIN canon_epics e ON
 CLEAR_TAGS = "DELETE FROM canon_epic_tags WHERE epic_id=?1";
 ASSIGN_TAG = "INSERT INTO canon_epic_tags(epic_id,tag_id) VALUES(?1,?2) ON CONFLICT DO NOTHING";
 BUMP_EPIC = "UPDATE canon_epics SET revision=revision+1,updated_at=?2 WHERE id=?1 AND revision=?3";
+PRIORITIES = "SELECT levels,revision FROM canon_priorities WHERE project_id=?1";
+PUT_PRIORITIES = "INSERT INTO canon_priorities(project_id,levels,revision,updated_at,updated_by) VALUES(?1,?2,1,?3,?4) ON CONFLICT(project_id) DO UPDATE SET levels=excluded.levels,revision=revision+1,updated_at=excluded.updated_at,updated_by=excluded.updated_by";
+PRIORITY_EPICS = "SELECT id,revision FROM canon_epics WHERE project_id=?1 AND priority=?2";
+CLEAR_PRIORITY = "UPDATE canon_epics SET priority=NULL WHERE project_id=?1 AND priority=?2";
 PUBLISHED = "UPDATE canon_events SET published=1 WHERE seq=?1 AND published=0";
 }

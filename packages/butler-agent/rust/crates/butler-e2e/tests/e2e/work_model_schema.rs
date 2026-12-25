@@ -97,6 +97,7 @@ async fn cb_12_dev_upgrade_preserves_canon_and_second_start_is_identical()
             "canon_intents",
             "canon_mcp_grants",
             "canon_plans",
+            "canon_priorities",
             "canon_proposals",
             "canon_retained",
             "canon_session_epics",
