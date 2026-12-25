@@ -355,6 +355,7 @@ impl GuidedPolicyPort for GuidedPolicy {
                 artifacts: journal.artifacts,
                 changed_files: journal.changed_files,
                 answer_blocks: journal.answer_blocks,
+                proposal: journal.proposal,
                 model_identity,
                 has_final_work: final_work.has_work,
             })

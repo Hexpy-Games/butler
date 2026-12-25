@@ -58,7 +58,6 @@ pub enum MessageFileKind {
 pub struct SessionQueueUpdateRequest {
     pub content_parts: Option<MessageContent>,
     pub text: Option<String>,
-    pub plan_id: Option<String>,
     pub attachments: Option<Vec<String>>,
     pub model: Option<String>,
     pub reasoning_effort: Option<String>,
@@ -284,6 +283,8 @@ pub struct MessageRecord {
     pub changed_files: Option<Vec<ChangedFileDetail>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub plan_document: Option<Value>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub plan_proposal: Option<PlanProposal>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub answer_blocks: Option<Vec<Value>>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -301,8 +302,6 @@ pub struct QueuedMessageRecord {
     pub text: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub client_message_id: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub plan_id: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub attachments: Option<Vec<MessageFileRef>>,
     pub controls: SessionControlState,
@@ -494,5 +493,7 @@ mod image_edit;
 pub use image_edit::{ImageEditRequest, InputOrigin, MessageSendRequest, SendMessageCommand};
 
 mod message_status;
+mod plan_proposal;
 pub use message_status::MessageStatus;
 pub(super) use message_status::RetryMode;
+pub use plan_proposal::{PlanProposal, PlanProposalStatus};

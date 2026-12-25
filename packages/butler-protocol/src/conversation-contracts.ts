@@ -150,6 +150,8 @@ export interface ConversationMessage {
   text: string;
   answer_blocks?: AnswerBlockSet[];
   work_blocks?: WorkerActivityWorkBlock[];
+  /** A reply that proposes what to do, waiting for the person or accepted. */
+  plan_proposal?: { title: string; status: "pending" | "accepted" };
   /** Set when Butler started the turn (schedule, canon step, delegated result); its request is not in the chat. */
   initiated?: {
     kind: string;
@@ -213,7 +215,6 @@ export interface QueuedMessageRecord {
   text: string;
   /** Transport id of the send; the delivered user message reuses it. */
   client_message_id?: string;
-  plan_id?: string;
   attachments?: MessageFileRef[];
   controls: {
     model: string;
@@ -288,6 +289,14 @@ export interface SessionControlsView {
   controls: SessionControls;
   revision: number;
   catalog_generation: string;
+  /** The chat's agent supports plan proposals. */
+  plan_proposals?: true;
+}
+
+export interface PlanProposalAcceptResult {
+  message: ConversationMessage;
+  controls: SessionControlsView;
+  queue: SessionQueueView;
 }
 
 export interface ContextDetails {

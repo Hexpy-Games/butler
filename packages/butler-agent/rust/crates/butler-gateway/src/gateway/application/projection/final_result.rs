@@ -24,7 +24,6 @@ pub(super) struct FinalApply<'a> {
     pub now: &'a str,
     pub subscribers: &'a EventSubscribers,
     pub checkpoint: Option<&'a super::checkpoint::Checkpoint>,
-    pub continuation: Option<super::super::settings::PlanContinuation>,
     pub turn_event_ids: super::final_turn_events::FinalTurnEventIds,
 }
 
@@ -90,7 +89,7 @@ fn apply(
         save_message(
             &tx,
             input,
-            (apply.now, apply.facts),
+            (apply.now, apply.facts, ended),
             message_id,
             current_existing.is_some(),
         )?;
@@ -152,14 +151,6 @@ fn apply(
             apply.now,
             apply.language,
         )?;
-        if !ended && let Some(continuation) = apply.continuation {
-            super::super::settings::create_plan_continuation(
-                &tx,
-                apply.subscribers,
-                continuation,
-                apply.now,
-            )?;
-        }
         if let Some(message) = ended::message_event(&tx, &input.chat_id, message_id)? {
             super::super::events::append(
                 &tx,
@@ -386,15 +377,19 @@ fn object_value(value: &Value) -> Result<Map<String, Value>, AppStorageError> {
 fn save_message(
     db: &Connection,
     input: &FinalCandidate,
-    delivery: (&str, &crate::gateway::application::AppSettingsFacts),
+    delivery: (&str, &crate::gateway::application::AppSettingsFacts, bool),
     message_id: &str,
     existing: bool,
 ) -> Result<(), AppStorageError> {
-    let (now, facts) = delivery;
+    let (now, facts, ended) = delivery;
+    // A reply of an ended turn is not offered for acceptance.
+    let plan = input.plan.as_ref();
+    let plan = plan.filter(|plan| !ended || plan["kind"] != "proposal");
+    let plan = plan.map(Value::to_string);
     super::super::initiated::save_reply_quiet(db, &input.turn_id, facts, now)?;
     if existing {
         db.execute("UPDATE messages SET text=?1,status='delivered',updated_at=?2,safe_error_code=NULL,retryable=0,plan_json=?3,blocks_json=?5 WHERE id=?4",
-                params![input.text,now,input.plan.as_ref().map(Value::to_string),message_id,input.answer_blocks.as_ref().map(Value::to_string)]).map_err(AppStorageError::sqlite)?;
+                params![input.text,now,plan,message_id,input.answer_blocks.as_ref().map(Value::to_string)]).map_err(AppStorageError::sqlite)?;
         db.execute(
             "DELETE FROM message_attachments WHERE message_id=?1",
             [message_id],
@@ -407,7 +402,7 @@ fn save_message(
         .map_err(AppStorageError::sqlite)?;
     } else {
         db.execute("INSERT INTO messages(id,chat_id,turn_id,role,text,status,created_at,updated_at,retryable,plan_json,blocks_json) VALUES(?1,?2,?3,'assistant',?4,'delivered',?5,?5,0,?6,?7)",
-                params![message_id,input.chat_id,input.turn_id,input.text,now,input.plan.as_ref().map(Value::to_string),input.answer_blocks.as_ref().map(Value::to_string)]).map_err(AppStorageError::sqlite)?;
+                params![message_id,input.chat_id,input.turn_id,input.text,now,plan,input.answer_blocks.as_ref().map(Value::to_string)]).map_err(AppStorageError::sqlite)?;
     }
     super::super::storage::history::found::save(
         db,

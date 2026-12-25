@@ -9,29 +9,27 @@ import { ComposerFileInput } from "./ComposerFileInput";
 import { ComposerTextArea } from "./ComposerTextArea";
 import type { useComposerComputers } from "./hooks/useComposerComputers";
 import { ComposerToolbar } from "./ComposerToolbar";
-import type { ComposerPlanDecision } from "./useComposerPlanDecision";
-import { ComposerPlanDecisionSurface } from "./ComposerPlanDecisionSurface";
-import { ComposerPlanInstructionContext } from "./ComposerPlanInstructionContext";
 import { ComposerAuthorityDecisionSurface } from "./ComposerAuthorityDecisionSurface";
 import { PendingInstructionCard, usePendingInstructions } from "./PendingInstructionCard";
 import { ComposerDecisionAttachment } from "./ComposerDecisionAttachment";
 import type { ComposerAuthorityDecision } from "./useComposerAuthorityDecision";
+import { useComposerStore } from "./composerStore";
+import { useProposalRevision } from "./useProposalRevision";
 
 export function ComposerInputSurface({
   location,
   fileInputRef,
   onFiles,
-  planDecision,
   authorityDecision,
 }: {
   location: ReturnType<typeof useComposerComputers>;
   fileInputRef: RefObject<HTMLInputElement | null>;
   onFiles: (files: FileList | null) => void;
-  planDecision?: ComposerPlanDecision;
   authorityDecision?: ComposerAuthorityDecision;
 }) {
   useAppLocale();
   const epic = useActiveCanonEpic();
+  const revising = useProposalRevision();
   const { item, computerName, refresh, remove } = usePendingInstructions();
   const computerRemoved = useButlerStore(({ navigation, activeChatId }) => {
     const session = sessionFromNavigation(navigation, activeChatId);
@@ -40,22 +38,20 @@ export function ComposerInputSurface({
   if (authorityDecision && !authorityDecision.composingMessage) {
     return <ComposerAuthorityDecisionSurface decision={authorityDecision} />;
   }
-  if (!authorityDecision && planDecision && !planDecision.editingInstruction) {
-    return <ComposerPlanDecisionSurface decision={planDecision} />;
-  }
-  if (!authorityDecision && !planDecision && item) {
+  if (!authorityDecision && item) {
     return <PendingInstructionCard key={item.id} {...{ item, refresh, remove }}
       computerName={computerName ?? appCopy.computers.removedComputer} />;
   }
   const placeholder = computerRemoved ? appCopy.computers.removedComputerSend
-    : authorityDecision ? undefined : planDecision?.instructionPlaceholder ?? (epic ? appCopy.canon.epicPlaceholder : undefined);
+    : authorityDecision ? undefined : revising ? appCopy.composer.proposalRevisePlaceholder : epic ? appCopy.canon.epicPlaceholder : undefined;
   return (
     <>
       <ComposerCardExpandedBody>
         {authorityDecision ? (
           <ComposerDecisionAttachment title={authorityDecision.title} label={appCopy.interfaceTemplates.pendingApprovals(authorityDecision.pendingCount)} onShowDecision={authorityDecision.onShowDecision} />
-        ) : planDecision?.editingInstruction ? (
-          <ComposerPlanInstructionContext decision={planDecision} />
+        ) : revising ? (
+          <ComposerDecisionAttachment testClass="composer-proposal-revision" title={revising.title} label={appCopy.composer.proposalRevise}
+            onShowDecision={() => useComposerStore.getState().setRevisingProposal(null)} />
         ) : null}
         <ComposerTextArea placeholder={placeholder} />
         <ComposerAttachments />

@@ -170,6 +170,10 @@ pub(super) async fn finish(
         && input.semantic.context.empty_response_policy
             == Some(super::contracts::EmptyResponsePolicy::TypedTerminal))
     .then_some(TerminalOutcome::NoVisible);
+    let plan = closeout
+        .proposal
+        .filter(|_| suspension.is_none() && runtime_failure.is_none() && !content.trim().is_empty())
+        .map(|title| serde_json::json!({"kind":"proposal","title":title}));
     Ok(AgentLoopResult {
         route,
         content,
@@ -184,6 +188,7 @@ pub(super) async fn finish(
         artifacts: closeout.artifacts,
         changed_files: closeout.changed_files,
         answer_blocks: closeout.answer_blocks,
+        plan,
         model_identity: closeout.model_identity,
     })
 }
