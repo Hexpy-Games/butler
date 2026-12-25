@@ -50,6 +50,15 @@ export function fullResetPending({ butlerData }) {
   return existsSync(join(butlerData, "state", "full-reset.json"));
 }
 
+/** Whether the Agent may still move the data folder: a reset it has neither applied nor given up. */
+export function fullResetUnsettled({ butlerData }) {
+  try {
+    return !["applied", "cleaned"].includes(JSON.parse(readFileSync(join(butlerData, "state", "full-reset.json"), "utf8")).phase);
+  } catch (error) {
+    return error.code !== "ENOENT";
+  }
+}
+
 export function prepareAppLocalAuth({
   butlerData,
   readOnly = false,

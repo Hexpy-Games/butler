@@ -76,7 +76,6 @@ pub(super) async fn dependencies(
         )),
         project_dashboard_ledger: Arc::new(AppDashboardLedger::new(runtime.project_ledger.clone())),
         project_dashboard_briefing: Arc::new(AppDashboardBriefing::new(&runtime.models, data_root)),
-        plan_decision_ledger: Arc::new(AppPlanDecisionLedger::new(runtime.project_ledger.clone())),
         work_streams: runtime.work_streams.clone(),
         subsessions: Arc::new(AppSubsessions::new(runtime, settings, data_root, owners)),
         external_turns: Arc::new(AppExternalTurns(runtime.external_turns.clone())),

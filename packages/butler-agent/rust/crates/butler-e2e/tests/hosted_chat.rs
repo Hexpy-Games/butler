@@ -292,7 +292,6 @@ fn assert_history(bodies: &[Value], field: &str) {
         "stream_options",
         "tools",
         "tool_choice",
-        "temperature",
         "max_tokens",
         "reasoning_effort",
         "parallel_tool_calls",

@@ -1,4 +1,4 @@
-//! A provider whose catalog entry declares json_object output still gets memory extracted.
+//! A provider that declares json_object output and refuses sampling overrides still answers and gets memory extracted.
 #![allow(clippy::unwrap_used, clippy::expect_used, reason = "E2E assertions")]
 use axum::extract::State;
 use axum::http::StatusCode;
@@ -23,6 +23,9 @@ async fn chat(
     Json(body): Json<Value>,
 ) -> axum::response::Response {
     bodies.lock().unwrap().push(body.clone());
+    if body.get("temperature").is_some() {
+        return (StatusCode::BAD_REQUEST, Json(json!({"error":{"message":"temperature is not adjustable for this model; omit it","type":"invalid_request_error"}}))).into_response();
+    }
     if body["response_format"]["type"] == "json_schema" {
         return (StatusCode::BAD_REQUEST, Json(json!({"error":{"message":"This response_format type is unavailable now","type":"invalid_request_error"}}))).into_response();
     }
@@ -76,8 +79,14 @@ async fn provider_without_json_schema_still_extracts_memory() -> Result<(), Harn
     let (turn_id, turn) = s.turn("general", "Reply with one word.").await?;
     assert_eq!(turn_state(&turn), "delivered", "{turn}");
     tokio::time::timeout(Duration::from_secs(30), async {
-        let active: Value = serde_json::from_slice(&tokio::fs::read(
-            s.sandbox.data.join("cognition/memory/active-generation.json")).await?)?;
+        // Memory publishes its first generation in the background.
+        let descriptor = s.sandbox.data.join("cognition/memory/active-generation.json");
+        let active: Value = loop {
+            if let Ok(bytes) = tokio::fs::read(&descriptor).await {
+                break serde_json::from_slice(&bytes)?;
+            }
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        };
         let graph = s.sandbox.data.join("cognition/memory/generations")
             .join(active["generation_id"].as_str().unwrap()).join("graph.sqlite");
         loop {

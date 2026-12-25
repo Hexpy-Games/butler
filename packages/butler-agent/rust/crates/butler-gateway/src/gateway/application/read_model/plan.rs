@@ -1,38 +1,34 @@
-use rusqlite::Connection;
-use serde_json::Value;
+//! What a stored `plan_json` shows on its message.
 
-use super::super::storage::AppStorageError;
-use crate::gateway::application::storage::AppStorageCode;
+use serde_json::{Value, json};
 
-pub(in crate::gateway::application) fn latest_plan_document_status(
-    connection: &Connection,
-    chat_id: &str,
-    plan_id: &str,
-) -> Result<Option<String>, AppStorageError> {
-    super::require_chat(connection, chat_id)?;
-    let mut statement = connection
-        .prepare(
-            "SELECT plan_json FROM app_owned_messages WHERE chat_id=?1 AND role='assistant' \
-             AND plan_json IS NOT NULL AND NOT (safe_error_code IS NOT NULL AND \
-             safe_error_code IN ('app_turn_queue_failed','goal_completion_incomplete')) \
-             ORDER BY rowid DESC",
-        )
-        .map_err(AppStorageError::sqlite)?;
-    let rows = statement
-        .query_map([chat_id], |row| row.get::<_, String>(0))
-        .map_err(AppStorageError::sqlite)?;
-    for row in rows {
-        let encoded = row.map_err(AppStorageError::sqlite)?;
-        let document = serde_json::from_str::<Value>(&encoded).map_err(|error| {
-            AppStorageError::new(AppStorageCode::AppProjectionJsonInvalid, error.to_string())
-                .with_source(error)
-        })?;
-        if document.get("id").and_then(Value::as_str) == Some(plan_id) {
-            return Ok(document
-                .get("status")
-                .and_then(Value::as_str)
-                .map(str::to_owned));
+use crate::gateway::PlanProposal;
+
+/// An old plan card or a proposal; anything else shows neither.
+pub(super) fn project(stored: Option<&str>) -> (Option<Value>, Option<PlanProposal>) {
+    let Some(stored) = stored.and_then(|text| serde_json::from_str::<Value>(text).ok()) else {
+        return (None, None);
+    };
+    match stored["kind"].as_str() {
+        Some("plan") => (document(&stored), None),
+        Some("proposal") => {
+            let proposal = serde_json::from_value::<PlanProposal>(stored).ok();
+            (
+                None,
+                proposal.filter(|value| !value.title.trim().is_empty()),
+            )
         }
+        _ => (None, None),
     }
-    Ok(None)
+}
+
+/// Stored cards name their text `body`; the App reads `markdown`.
+fn document(stored: &Value) -> Option<Value> {
+    let markdown = stored.get("body").or_else(|| stored.get("markdown"))?;
+    Some(json!({
+        "id": stored.get("id")?.as_str()?,
+        "title": stored.get("title")?.as_str()?,
+        "status": stored.get("status")?.as_str()?,
+        "markdown": markdown.as_str()?,
+    }))
 }

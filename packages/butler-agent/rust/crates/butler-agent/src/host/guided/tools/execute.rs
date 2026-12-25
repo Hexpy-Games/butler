@@ -270,7 +270,7 @@ pub(super) async fn dispatch_result(
         );
         return Err(integrity("e2e_tool_integrity_failure"));
     }
-    match Box::pin(super::question::dispatch(owner, invocation, call, call_id)).await {
+    match Box::pin(super::question::route(owner, invocation, call, call_id)).await {
         Ok(result) => Ok(result),
         Err(ToolExecutionError::Integrity(error)) if super::feedback::solvable(error.code()) => {
             super::feedback::contextual_result(owner, &error).await

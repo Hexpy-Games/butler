@@ -36,9 +36,14 @@ pub(super) fn guided_final(
 ) -> Result<TurnTransition, BtccError> {
     let content = final_content(turn, &result);
     let content_sha256 = digest(&content);
+    // A runtime-error message is never a proposal.
+    let plan = result.plan.clone().filter(|_| {
+        result.runtime_failure.is_none()
+            && !butler_core::public_text::trim_js_whitespace(&result.content).is_empty()
+    });
     let reference = content_ref(
         "payload",
-        &payload_body(turn, &result, &content, &content_sha256)?,
+        &payload_body(turn, &result, &content, &content_sha256, plan.as_ref())?,
     )?;
     let outbox_id = digest(&format!(
         "btcc-canonical-delivery.v2\0{}\0{}",
@@ -60,7 +65,7 @@ pub(super) fn guided_final(
         artifacts: result.artifacts,
         changed_files: result.changed_files,
         answer_blocks: result.answer_blocks,
-        plan: None,
+        plan,
         model_identity: result.model_identity,
         execution_outcome: (result.terminal_outcome
             == Some(super::contracts::TerminalOutcome::Failed))
@@ -109,6 +114,7 @@ fn payload_body(
     result: &super::contracts::AgentLoopResult,
     content: &str,
     content_sha256: &str,
+    plan: Option<&Value>,
 ) -> Result<Value, BtccError> {
     let mut body = Map::new();
     body.insert("turnId".into(), Value::String(turn.turn_id.clone()));
@@ -145,6 +151,9 @@ fn payload_body(
     }
     if !result.changed_files.is_empty() {
         body.insert("changedFiles".into(), json_value(&result.changed_files)?);
+    }
+    if let Some(value) = plan {
+        body.insert("plan".into(), value.clone());
     }
     if let Some(value) = &result.model_identity {
         body.insert("modelIdentity".into(), json_value(value)?);

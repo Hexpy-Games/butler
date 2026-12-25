@@ -179,7 +179,6 @@ fn parse_update(value: &Value) -> Result<SessionQueueUpdateRequest, HttpError> {
     Ok(SessionQueueUpdateRequest {
         content_parts,
         text,
-        plan_id: optional_string(object, "plan_id")?,
         attachments: attachments.map(|items| {
             items
                 .into_iter()

@@ -8,7 +8,7 @@ mod publication;
 mod steward;
 pub(super) mod web;
 pub(super) use web::web_provenance;
-pub(super) mod steward_gate;
+pub(super) mod change_gate;
 mod work;
 mod worker;
 use butler_core::tool_protocol::ToolName;
@@ -392,6 +392,7 @@ pub(super) async fn domain_tool(
         "answer_blocks" => {
             Some(super::answer_blocks::execute(owner, call, call_id, invocation.progress).await)
         }
+        "propose_plan" => Some(super::propose_plan::execute(owner, call)),
         "output_check" => Some(super::outputs::inspect(owner, invocation, call).await),
         "deliver_files" => Some(super::deliver::execute(owner, call).await),
         "background_command" => Some(super::background_command::execute(owner, call).await),

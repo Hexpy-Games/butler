@@ -134,7 +134,7 @@ export function Composer({ large, onReserveChange, scope, onWallpaperRect }: Com
       {...fileDrop}
       {...decoration}
       large={large}
-      expanded={Boolean(scope || decision.plan || decision.authority || decision.question) || presentation.expanded}
+      expanded={Boolean(scope || decision.authority || decision.question) || presentation.expanded}
       floating
       notice={<GitDependencyNotice />}
       adjunct={
@@ -148,7 +148,7 @@ export function Composer({ large, onReserveChange, scope, onWallpaperRect }: Com
       onPointerDownCapture={presentation.onPointerDownCapture}
       onFocusCapture={presentation.onFocusCapture}
       onBlurCapture={presentation.onBlurCapture}
-      onSubmit={requestSlot && !decision.plan?.editingInstruction ? handlers.submit : decision.onSubmit}
+      onSubmit={requestSlot ? handlers.submit : decision.onSubmit}
     >
       <ComposerInputSurface
         location={handlers.location} fileInputRef={fileInputRef}

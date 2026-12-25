@@ -7,11 +7,21 @@ slow-timeout = { period = "60s", terminate-after = 3 }
 # at a time. A new test that installs the model belongs in this group.
 [test-groups]
 bge-m3 = { max-threads = 1 }
+# Each of these tests transfers or unpacks its own ~400 MB Agent; one per core
+# overruns request deadlines and the disk. A new test that installs a real Agent
+# belongs here.
+remote-install = { max-threads = 4 }
 
 [[profile.default.overrides]]
 filter = 'package(=butler-e2e) and binary(/^e2e_/) and (test(/^memory::(cold_recall|batch|compact|hook_context|reset_vectors|recall_judge)::/) or test(=memory::mem_01_chat_memory_source_survives_restart) or test(=memory_existing::existing_generation_metadata_survives_native_writes_and_recall) or test(=access::acc_02_memory_save_proceeds_without_approval_in_ask_first) or test(=memory_wiring_more::wiring_more_correction_supersedes_previous_rule_in_next_prompt) or test(=memory_wiring_more::forget::rules_forget_and_correction_preserve_other_bindings_after_restart))'
 test-group = 'bge-m3'
 # The serial chain starts first so it overlaps the rest of the shard.
+priority = 10
+
+[[profile.default.overrides]]
+filter = 'package(=butler-e2e) and ((binary(=e2e_remote) and test(/^(chatgpt_codex|computer_account|computer_ai_connection|computer_chat|computer_environment|computer_model_sync|computer_ssh_key|remote_deploy|remote_live|remote_memory|remote_self_calls|remote_session_list|remote_sessions)::/)) or (binary(=e2e_install) and test(/^(install_lifecycle|install_systemd)::/)))'
+test-group = 'remote-install'
+# The limited chain starts first so it overlaps the rest of the shard.
 priority = 10
 
 [[profile.default.overrides]]

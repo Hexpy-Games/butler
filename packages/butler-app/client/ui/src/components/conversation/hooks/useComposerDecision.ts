@@ -3,7 +3,6 @@ import { useCallback } from "react";
 import { useComposerStore } from "../composerStore";
 import { useComposerAuthorityDecision } from "../useComposerAuthorityDecision";
 import { useComposerQuestion } from "../useComposerQuestion";
-import { useComposerPlanDecision } from "../useComposerPlanDecision";
 import { useComposerKeyboard } from "./useComposerKeyboard";
 import type { ComposerSubmit } from "./composerEventTypes";
 
@@ -21,15 +20,13 @@ export function useComposerDecision(isComposing: boolean, enabled = true) {
   const activeAuthority = useComposerAuthorityDecision();
   const activeQuestion = useComposerQuestion();
   const question = enabled && !activeAuthority ? activeQuestion : undefined;
-  const activePlan = useComposerPlanDecision();
   const authority = enabled ? activeAuthority : undefined;
-  const plan = enabled ? activePlan : undefined;
-  let onSubmit: ComposerSubmit = plan?.onSubmitInstruction ?? submit;
+  let onSubmit: ComposerSubmit = submit;
   if (question?.waiting) onSubmit = event => event.preventDefault();
   if (authority) {
     onSubmit = authority.composingMessage ? submit : (event) => event.preventDefault();
   }
   const onKeyDown = useComposerKeyboard({ isComposing, multilineSendBehavior,
     setModelMenuOpen, setAccessMenuOpen, submit: onSubmit });
-  return { authority, question, plan, onSubmit, onKeyDown };
+  return { authority, question, onSubmit, onKeyDown };
 }

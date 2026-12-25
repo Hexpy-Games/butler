@@ -21,6 +21,8 @@ pub struct AppSessionControlsView {
     pub controls: SessionControlState,
     pub revision: u64,
     pub catalog_generation: String,
+    /// Always true: tells an App this agent supports plan proposals.
+    pub plan_proposals: bool,
 }
 
 impl AppApplication {
@@ -46,6 +48,7 @@ impl AppApplication {
             controls,
             revision,
             catalog_generation: facts.catalog_generation.clone(),
+            plan_proposals: true,
         })
     }
 
@@ -85,6 +88,7 @@ impl AppApplication {
             controls,
             revision,
             catalog_generation: facts.catalog_generation.clone(),
+            plan_proposals: true,
         })
     }
 }
