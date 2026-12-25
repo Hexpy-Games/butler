@@ -17,6 +17,7 @@ pub struct WorkFields {
     pub description: String,
     pub kind: Option<String>,
     pub assignee: Option<String>,
+    pub priority: Option<i64>,
 }
 impl WorkFields {
     pub fn from_snapshot(value: &Value) -> Result<Self> {
@@ -92,7 +93,7 @@ pub fn create_work(
     input: &NewWork,
     registration: &Registration,
 ) -> Result<Value> {
-    insert_work_assigned(tx, ctx, input, registration, None, &[])
+    insert_work_assigned(tx, ctx, input, registration, None, &[], None)
 }
 
 pub(super) fn insert_work_assigned(
@@ -102,10 +103,13 @@ pub(super) fn insert_work_assigned(
     registration: &Registration,
     assignee: Option<&str>,
     tags: &[String],
+    priority: Option<i64>,
 ) -> Result<Value> {
     let Registration::Canon(_) = registration;
     crate::store::attachments::references(&input.description)?;
     api::tags::validate_creation(tx, &input.project_id, tags)?;
+    api::priorities::check(tx, &input.project_id, priority)?;
+    let number: i64 = tx.query_row(sql::NEXT_EPIC_NUMBER, [&input.project_id], |r| r.get(0))?;
     tx.execute(
         sql::INSERT_WORK,
         params![
@@ -116,7 +120,9 @@ pub(super) fn insert_work_assigned(
             input.origin.as_str(),
             ctx.now,
             ctx.actor.to_string(),
-            assignee
+            assignee,
+            number,
+            priority
         ],
     )?;
     for tag in tags {
@@ -149,6 +155,7 @@ pub fn edit_work(
             fields.description,
             fields.kind,
             fields.assignee,
+            fields.priority,
             ctx.now,
             expected_revision
         ],

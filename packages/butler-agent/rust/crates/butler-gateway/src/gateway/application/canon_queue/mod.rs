@@ -270,6 +270,6 @@ async fn arguments(
             .map_err(app_error)?;
         args["origin_message_id"] = json!(message);
     }
-    refs::normalize(&mut args)?;
+    refs::normalize(app, &mut args).await?;
     Ok(args)
 }

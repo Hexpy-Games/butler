@@ -22,7 +22,7 @@ use butler_turn::conversation::CanonicalMemoryReadBinding;
 use crate::host::{
     GuidedActivity, GuidedJournal, GuidedPreparation, GuidedPrompt, GuidedSteering,
     GuidedToolBinding, GuidedTools, GuidedWorkAdapter, GuidedWorkTools, PreparedNativeGuidedTurn,
-    TurnGuard, resolve_guided_response_language,
+    resolve_guided_response_language,
 };
 
 /// All fields are process services or immutable host configuration, never Turn state.
@@ -261,7 +261,7 @@ impl GuidedTurnFactory for GuidedTurnFactoryAdapter {
                         .authority
                         .as_ref()
                         .map(|cursor| cursor.call_id.clone()),
-                    turn_guard: TurnGuard::new(&start.turn.context, semantic.authority.as_ref()),
+                    turn_guard: self.guard(start.turn, semantic.authority.as_ref()).await?,
                     hooks: hooks.clone(),
                     current_user_message: start.turn.original_message.clone(),
                     trusted_user_message,

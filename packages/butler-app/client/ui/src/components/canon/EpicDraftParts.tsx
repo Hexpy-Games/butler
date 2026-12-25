@@ -16,7 +16,7 @@ export function draftTime(iso: string): string {
 }
 
 function plainText(node: Root | RootContent): string {
-  if (node.type === "text" || node.type === "inlineCode") return node.value;
+  if ("value" in node) return node.type === "html" ? "" : node.value;
   return "children" in node ? node.children.map(plainText).join("") : "";
 }
 

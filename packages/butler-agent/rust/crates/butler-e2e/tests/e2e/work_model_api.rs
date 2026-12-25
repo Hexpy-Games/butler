@@ -8,6 +8,8 @@ mod attachments;
 mod canon;
 mod drafts;
 mod events;
+mod numbers;
+mod priorities;
 mod separation;
 mod sidebar;
 mod sidebar_fixture;

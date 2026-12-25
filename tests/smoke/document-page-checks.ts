@@ -272,7 +272,7 @@ export async function checkDocumentMenu(page: Page, { theme, evidence, fullPage,
 
 /** Opening changes nothing; an edit changes the text it touches and no other character. */
 export const keptSource = [
-  "---\ntitle: a_b\n---", "# Report", "Edited \\(x_{1}\\) &amp; a * b [1]  \nand $$P \\times 2$$ see:www.e.com/a_(b) end", "Other \\(P\\) \\# &copy; _it_ __b__ <https://e.com>\\\nline",
+  "---\ntitle: a_b\n---", "# Report\nEdited \\(x_{1}\\) &amp; a * b [1]  \nand $$P \\times 2$$ see:www.e.com/a_(b) end", "Other \\(P\\) \\# &copy; _it_ __b__ <https://e.com>\\\nline",
   "* one \\(a\\)\n    * two\n\n* three", "up  \nmid  \ndown [t](https://e.com/a_(b) 't')", "- [ ] todo", "1) x\n2) y", "| a | b |\n|:--|---|\n| \\(x\\) | 1\\|2 |", "<div>\n<b>x</b>\n</div>",
   "See [a][r] and note[^1]", "[r]: https://e.com/a_b \"T\"", "[^1]: foot \\(x\\)", "~~~js\na \\* b  \n~~~", "Setext\n======", "last   \n",
 ].join("\n\n");

@@ -176,7 +176,7 @@ pub(in crate::gateway::application) async fn upload(
     let row = app
         .storage
         .execute(move |db| {
-            let row = message_files::insert_uploaded(db, None, &written, dimensions)?;
+            let row = message_files::insert_uploaded(db, None, &written, dimensions, false)?;
             db.execute(
                 "INSERT INTO app_file_pending VALUES(?1,?2)",
                 params![row.id, expires],

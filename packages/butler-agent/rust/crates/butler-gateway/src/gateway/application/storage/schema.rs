@@ -71,6 +71,7 @@ pub(super) fn migrate(
     super::history::schema::upgrade(connection)?;
     initiated::create(connection)?;
     assets::create(connection)?;
+    library::follow_projects(connection)?;
     super::super::image_usage::create(connection)?;
     documents::create(connection)?;
     connection.execute_batch(
@@ -131,6 +132,12 @@ fn ensure_message_file_columns(connection: &Connection) -> Result<(), AppStorage
     migration::ensure_column(connection, "message_files", "width", "INTEGER")?;
     migration::ensure_column(connection, "message_files", "height", "INTEGER")?;
     migration::ensure_column(connection, "message_files", "origin_path", "TEXT")?;
+    migration::ensure_column(
+        connection,
+        "message_files",
+        "copied",
+        "INTEGER NOT NULL DEFAULT 0",
+    )?;
     Ok(())
 }
 

@@ -1,41 +1,52 @@
 import { apiErrorCode } from "@/app/api.ts";
 import { CanonProposalChanges } from "./CanonProposalChanges.tsx";
 import { useState } from "react";
-import { Box, Button, ButtonContainer, Card, Section, Stack, Tag, Tooltip, Typo } from "@/butler-ds";
+import { Box, Button, ButtonContainer, Card, Section, Skeleton, Stack, Tag, Tooltip, Typo } from "@/butler-ds";
 import { openCanonEpic } from "./canonNavigation.ts";
 import { ChatEpicCards } from "./ChatEpicCards.tsx";
 import { useButlerStore } from "@/app/store.ts";
-import { receiptEpicIds, resolveCanonProposal, type CanonProposal } from "@/app/canonProposals.ts";
+import { receiptEpicIds, resolveCanonProposal, type CanonProposal, type ReplyProposal } from "@/app/canonProposals.ts";
 import { notifyError, notifyStatus } from "@/app/notifications.ts";
 import { appCopy } from "@/app/copy.ts";
 import { MessageAttachments } from "../conversation/MessageAttachments.tsx";
 import { EpicMarkdown } from "./EpicMarkdown.tsx";
 import { CanonProposalProject } from "./CanonProposalProject.tsx";
 import { CanonProposalFact } from "./CanonProposalFact.tsx";
+import { CanonPriorityTag } from "./CanonPriorityTag.tsx";
 import { canonProposalCopy } from "./canonProposalCopy.ts";
+import type { AnswerBlockSet } from "../../../../../../butler-protocol/src/app-contracts";
+import { parseAnswerBlocks } from "../../../../../../butler-protocol/src/answer-blocks-parse";
 
 const projectOf = (p: CanonProposal) => "id" in p.project ? p.project.id ?? null : null;
 /** A reply's proposals: drafts and other settled rows stay one per proposal; applied ones merge into one receipt per project. */
-export function CanonProposalCards({ proposals, refresh, sessionId, projectId }: {
-  proposals: readonly CanonProposal[]; refresh: (id: string) => Promise<void>; sessionId: string; projectId: string | null;
+export function CanonProposalCards({ proposals, refresh, sessionId, projectId, answer }: {
+  proposals: readonly ReplyProposal[]; refresh: (id: string) => Promise<void>; sessionId: string; projectId: string | null; answer?: AnswerBlockSet[];
 }) {
+  const applied = proposals.find((p): p is CanonProposal => p.state === "applied");
+  // A proposal still being read waits under the project the answer lists its 과제 in, else in the box that is already there.
+  const placeOf = (p: ReplyProposal) => p.state === "reading" ? listedProject(answer, p.ids) ?? (applied ? projectOf(applied) : null) : projectOf(p);
+  const receipts = proposals.filter(p => p.state === "applied" || p.state === "reading");
   return <>{proposals.map(p => {
-    if (p.state !== "applied") return <Proposal key={p.proposal_id} proposal={p} sessionId={sessionId} projectId={projectId} refresh={() => refresh(p.proposal_id)} />;
-    const group = proposals.filter(other => other.state === "applied" && projectOf(other) === projectOf(p));
-    return group[0] === p ? <AppliedReceipt key={p.proposal_id} proposals={group} /> : null;
+    if (p.state !== "applied" && p.state !== "reading") return <Proposal key={p.proposal_id} proposal={p} sessionId={sessionId} projectId={projectId} refresh={() => refresh(p.proposal_id)} />;
+    const group = receipts.filter(other => placeOf(other) === placeOf(p));
+    return group[0] === p ? <AppliedReceipt key={p.proposal_id} proposals={group} answer={answer} /> : null;
   })}</>;
 }
-function AppliedReceipt({ proposals }: { proposals: CanonProposal[] }) {
+/** The project the answer lists these 과제 under, for a box whose proposals are still being read. */
+const listedProject = (answer: AnswerBlockSet[] | undefined, ids: readonly string[]) => answer
+  ?.flatMap(set => parseAnswerBlocks(set?.spec)?.blocks ?? [])
+  .flatMap(block => block.type === "epics" && block.ids.some(id => ids.includes(id)) ? [block.project_id] : [])[0] ?? null;
+function AppliedReceipt({ proposals, answer }: { proposals: ReplyProposal[]; answer?: AnswerBlockSet[] }) {
   const copy = canonProposalCopy();
-  const [first] = proposals;
-  const project = projectOf(first);
-  const changes = proposals.flatMap(p => p.changes);
+  const applied = proposals.filter((p): p is CanonProposal => p.state === "applied");
+  const reading = applied.length < proposals.length;
   const ids = receiptEpicIds(proposals);
-  return <Box surface="muted" border="hairline" radius="panel" padding="md" data-test-class="canon-proposal-card" data-proposal-id={first.proposal_id} data-state="applied">
-    <Section title={copy.receipt(changes)} actions={<ButtonContainer size="sm" justify="end">
+  const project = applied.length ? projectOf(applied[0]) : listedProject(answer, ids);
+  return <Box surface="muted" border="hairline" radius="panel" padding="md" data-test-class="canon-proposal-card" data-proposal-id={proposals[0].proposal_id} data-state={reading ? "reading" : "applied"}>
+    <Section title={applied.length ? copy.receipt(applied.flatMap(p => p.changes)) : <Skeleton width="1/3" height="title" />} actions={<ButtonContainer size="sm" justify="end">
       <Button size="sm" variant="outline" onClick={() => { if (project) openCanonEpic(project, ids[0]); }}>{copy.open}</Button>
     </ButtonContainer>}>
-      {project && ids.length > 0 && <ChatEpicCards projectId={project} ids={ids} />}
+      {(project || reading) && ids.length > 0 && <ChatEpicCards projectId={project} ids={ids} reading={reading} />}
     </Section>
   </Box>;
 }
@@ -78,7 +89,10 @@ function Proposal({ proposal: p, sessionId, projectId, refresh }: {
           return <Stack key={index} gap="sm">
             <Typo.PanelTitle wrap="anywhere">{epic.title}</Typo.PanelTitle>
             {description.trim() && <EpicMarkdown epicId="" description={description} density="compact" />}
-            {epic.tags.length > 0 && <Stack align="row" gap="xs" wrap>{epic.tags.map((tag, index) => <Tag key={tag.id ?? index} tone={tag.color} size="sm">{tag.name}</Tag>)}</Stack>}
+            {(typeof epic.priority === "number" || epic.tags.length > 0) && <Stack align="row" gap="xs" wrap>
+              {typeof epic.priority === "number" && <CanonPriorityTag level={epic.priority} />}
+              {epic.tags.map((tag, index) => <Tag key={tag.id ?? index} tone={tag.color} size="sm">{tag.name}</Tag>)}
+            </Stack>}
             <MessageAttachments attachments={epic.attachments} sessionId={sessionId} />
           </Stack>;
         })}

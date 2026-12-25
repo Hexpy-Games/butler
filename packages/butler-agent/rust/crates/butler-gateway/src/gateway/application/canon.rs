@@ -3,6 +3,7 @@ mod delegated;
 pub(super) mod drafts;
 mod events;
 pub(super) mod files;
+pub(in crate::gateway::application) mod refs;
 use super::*;
 use AppCanonResource::{CreateEpic, EditEpic, Epic};
 pub(super) use events::start;
@@ -14,6 +15,7 @@ pub(super) fn execute(
     let app = app.clone_handle();
     Box::pin(async move {
         delegated::prepare(&app, &mut request).await?;
+        refs::request(&app, &mut request).await?;
         validate_scope(&app, &request).await?;
         // An online 과제 is written on the server: no file pinning here (attachments online come with phase 2),
         // and the cloud call must not hold the relay's file-lifetime lock.
@@ -73,9 +75,9 @@ async fn validate_scope(
 ) -> Result<(), GatewayApplicationError> {
     use AppCanonResource::{
         Activity, AllowGrant, BacklogOrder, Canon, CheckCriterion, Comment, CreateEpic, CreatePlan,
-        CreateTag, DeleteEpic, DeleteTag, DenyGrant, EditEpic, EditPlan, EditTag, Epic,
-        EpicProgress, Grants, List, Plan, PlanOrder, ProposeNewSpec, ProposeSpec, RevokeGrant,
-        Spec, Tags,
+        CreateTag, DeleteEpic, DeleteTag, DenyGrant, EditEpic, EditPlan, EditPriorities, EditTag,
+        Epic, EpicProgress, Grants, List, Plan, PlanOrder, Priorities, ProposeNewSpec, ProposeSpec,
+        RevokeGrant, Spec, Tags,
     };
     let project = match request.resource {
         Grants | AllowGrant | DenyGrant | RevokeGrant => return Ok(()),
@@ -88,9 +90,8 @@ async fn validate_scope(
                 .project_scope(request.resource, request.id.clone())
                 .await?
         }
-        List | Canon | CreatePlan | CreateEpic | BacklogOrder | Tags | CreateTag => {
-            request.id.clone()
-        }
+        List | Canon | CreatePlan | CreateEpic | BacklogOrder | Tags | CreateTag | Priorities
+        | EditPriorities => request.id.clone(),
     };
     let exists = app
         .storage

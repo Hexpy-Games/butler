@@ -4,10 +4,12 @@
 
 use butler_core::json::JsonDocument;
 use butler_turn::btcc::{
-    AccessDecision, AuthorityLoopContinuation, CapabilityKind, GrantUse, ToolExecutionError,
-    TurnTaint,
+    AccessDecision, AccessMode, AuthorityLoopContinuation, CapabilityKind, GrantUse,
+    ToolExecutionError, TurnTaint,
 };
+use parking_lot::Mutex;
 use serde_json::{Map, Value, json};
+use std::sync::Arc;
 
 use super::GuidedTools;
 
@@ -25,11 +27,41 @@ pub(crate) struct TurnGuard {
     /// The user wrote this turn's message: the App did not compose it (no
     /// `appPosted`, no `messageOrigin`) and no schedule posted it.
     pub(super) user_started: bool,
+    pub(super) owning_schedule: Option<OwningSchedule>,
+}
+
+/// The schedule whose current permission also limits this run.
+#[derive(Clone, Debug)]
+pub(super) struct OwningSchedule {
+    pub(super) automation_id: String,
+    pub(super) last_read: Arc<Mutex<ScheduleRead>>,
+}
+
+#[derive(Debug, Default)]
+pub(super) struct ScheduleRead {
+    pub(super) mode: Option<AccessMode>,
+    pub(super) failure_logged: bool,
 }
 
 impl TurnGuard {
-    pub(crate) fn new(context: &Value, restored: Option<&AuthorityLoopContinuation>) -> Self {
+    pub(crate) fn new(
+        context: &Value,
+        restored: Option<&AuthorityLoopContinuation>,
+        lineage_schedule: Option<String>,
+    ) -> Self {
+        let owning_schedule = lineage_schedule
+            .or_else(|| {
+                context["scheduleRun"]["automation_id"]
+                    .as_str()
+                    .map(str::to_owned)
+            })
+            .filter(|id| !id.is_empty())
+            .map(|automation_id| OwningSchedule {
+                automation_id,
+                last_read: Arc::default(),
+            });
         Self {
+            owning_schedule,
             schedule_run: context
                 .get("scheduleRun")
                 .cloned()

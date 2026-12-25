@@ -1,9 +1,10 @@
 import type { BlockContent, DefinitionContent, List, PhrasingContent, RootContent, Text } from "mdast";
-import { $createLineBreakNode, $createParagraphNode, $createTextNode, $getEditor, $setState, createState, type ElementNode, type LexicalNode, type TextFormatType, type TextNode } from "lexical";
+import { $createLineBreakNode, $createParagraphNode, $createTextNode, $getEditor, $getState, $setState, createState, type ElementNode, type LexicalNode, type TextFormatType, type TextNode } from "lexical";
 import { $createHeadingNode, $createQuoteNode, type HeadingTagType } from "@lexical/rich-text";
 import { $createListItemNode, $createListNode, type ListNode } from "@lexical/list";
 import { $createLinkNode } from "@lexical/link";
 import { CodeBlockNode, InlineImageNode } from "./DocumentNodes";
+import type { Spelling } from "./documentTree";
 
 type Block = RootContent | BlockContent | DefinitionContent;
 export const FORMATS = { strong: "bold", emphasis: "italic", delete: "strikethrough" } as const;
@@ -17,21 +18,24 @@ export const SPELLING = createState("spelling", {
 });
 /** What a link points to, as one string. */
 export const linkTarget = (url: string, title: string | null | undefined): string => JSON.stringify([url, title ?? null]);
-/** The bullet or number delimiter of a list, or the line under a setext heading. */
+/** The bullet or number delimiter of a list. */
 export const MARKER = createState("marker", { parse: value => typeof value === "string" ? value : "" });
 /** Blank lines between the items of a list, or between the parts of an item. */
 export const SPREAD = createState("spread", { parse: value => value === true });
+
+/** Every place where the text of `node` is still what its source spells: Lexical joins neighbours with one spelling. */
+export function $spelledIn(node: TextNode, offset: number): Spelling[] {
+  const spelling = $getState(node, SPELLING), text = node.getTextContent(), found: Spelling[] = [];
+  if (!spelling) return found;
+  for (let at = text.indexOf(spelling.text); at >= 0; at = text.indexOf(spelling.text, at + spelling.text.length)) found.push({ ...spelling, at: at + offset });
+  return found;
+}
 
 /** The editable node for a parsed block, or null for syntax the editor has no node for. */
 export function $importBlock(block: Block, source: string): ElementNode | null {
   if (block.type === "paragraph" || block.type === "heading") {
     const inline = $importInline(block.children, source);
-    if (!inline) return null;
-    if (block.type === "paragraph") return $createParagraphNode().append(...inline);
-    const heading = $createHeadingNode(`h${block.depth}` as HeadingTagType).append(...inline);
-    const written = source.slice(block.position!.start.offset!, block.position!.end.offset!);
-    const underline = written.startsWith("#") ? undefined : /\n[ \t>]*(=+|-+)[ \t]*$/u.exec(written)?.[1];
-    return underline ? $setState(heading, MARKER, underline) : heading;
+    return inline && (block.type === "heading" ? $createHeadingNode(`h${block.depth}` as HeadingTagType) : $createParagraphNode()).append(...inline);
   }
   if (block.type === "blockquote") {
     const only = block.children.length === 1 ? block.children[0]! : null;
@@ -83,8 +87,8 @@ function $importText({ value, data }: Text): TextNode[] {
 function $importInline(parts: PhrasingContent[], source: string, formats: TextFormatType[] = []): LexicalNode[] | null {
   const nodes: LexicalNode[] = [];
   for (const part of parts) {
-    if (part.type === "text" || part.type === "inlineCode") {
-      const applied = new Set(part.type === "text" ? formats : [...formats, "code" as const]);
+    if (part.type === "text" || part.type === "inlineCode" || part.type === "math") {
+      const applied = new Set(part.type === "inlineCode" ? [...formats, "code" as const] : formats);
       for (const text of part.type === "text" ? $importText(part) : [$createTextNode(part.value)]) {
         applied.forEach(format => text.toggleFormat(format));
         nodes.push(text);
@@ -100,7 +104,7 @@ function $importInline(parts: PhrasingContent[], source: string, formats: TextFo
     } else if (part.type === "link") {
       const inner = $importInline(part.children, source, formats);
       if (!inner) return null;
-      // A bare address is text that readers link by themselves.
+      // A bare address is text that readers link by themselves; the parser may give it no position.
       if (part.position && /[[<]/u.test(source[part.position.start.offset!]!)) {
         const start = part.position.start.offset!, end = part.position.end.offset!;
         const link = $createLinkNode(part.url, { title: part.title }).append(...inner);
@@ -130,6 +134,7 @@ function inlineMeaning(parts: PhrasingContent[], formats: string[] = [], out: un
       if (last?.[0] === kind) last[1] = String(last[1]) + part.value; else out.push([kind, part.value]);
     } else if (part.type === "link") out.push([part.type, part.url, part.title ?? null, inlineMeaning(part.children, formats)]);
     else if (part.type === "image") out.push([part.type, part.url, part.alt ?? "", part.title ?? null]);
+    else if (part.type === "math") out.push([part.type, part.value]);
     else if ("children" in part) inlineMeaning(part.children as PhrasingContent[], [...formats, part.type], out);
     else out.push([part.type]);
   }
