@@ -33,7 +33,6 @@ pub use contracts::{
     ModelRouteEventKind, ModelRouteEventWrite, ModelRouteWrite, PreparedTurn, ProgressEvent,
     ProgressWrite, RouteEventStatus, StateExecutionClaim, StopPersistenceOutcome, SuspensionReason,
     TerminalOutcome, TurnCheckpoint, TurnRecord, TurnSemanticState, TurnTransition, WakeIdentity,
-    user_wrote,
 };
 pub use ports::{
     AgentLoop, AgentLoopError, AgentLoopProgress, CanonicalMessageStore, HostDependencies,

@@ -29,14 +29,6 @@ pub struct PreparedTurn {
     pub is_fresh: bool,
 }
 
-/// Whether the user wrote the message of a turn with this context: the App did
-/// not compose it (no `appPosted`, no `messageOrigin`) and no schedule posted it.
-pub fn user_wrote(context: &Value) -> bool {
-    context["appPosted"] != true
-        && context.get("messageOrigin").is_none()
-        && !context["scheduleRun"].is_object()
-}
-
 /// A stored turn (`btcc_turns`): its admission, route, state and delivery.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -77,6 +69,27 @@ pub struct TurnRecord {
     pub execution_fence: u64,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub final_disposition: Option<FinalDisposition>,
+}
+
+impl TurnRecord {
+    /// Whether the message text came from outside: it is a report from other
+    /// work, or it names an origin other than the user's own answer
+    /// (`question_followup`), so unknown origins fail closed. Everything else
+    /// (typed messages, schedule prompts, canon steps, accepted proposals and
+    /// plans, branch follow-ups) is the user's own words or an instruction the
+    /// user set up.
+    pub fn text_from_outside(&self) -> bool {
+        self.context
+            .get("subsessionResult")
+            .is_some_and(Value::is_object)
+            || self
+                .original_message_id
+                .starts_with("worker-result-message:")
+            || self
+                .context
+                .get("messageOrigin")
+                .is_some_and(|origin| !origin.is_null() && origin != "question_followup")
+    }
 }
 
 /// The authorization behind an authorized wake.

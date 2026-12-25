@@ -1,7 +1,7 @@
 //! Delegation starts at the parent's admitted effective tier, with prior ceilings retained.
 use super::{StewardDelegationRequest, SubsessionService};
 use crate::btcc::guided_turn::GuidedExecutionPolicy;
-use crate::btcc::{AccessMode, AttachmentRef, BtccError, user_wrote};
+use crate::btcc::{AccessMode, AttachmentRef, BtccError};
 
 impl SubsessionService {
     pub(super) async fn inherit_steward_access(
@@ -16,13 +16,13 @@ impl SubsessionService {
                 request.previous_relation_id.as_deref(),
             )
             .await?;
-        // Only a turn the user wrote hands on "the user's own words".
-        let by_user = self
+        // Text from outside is not handed on as "the user's own words".
+        let outside = self
             .repository
             .parent_turn(request.parent_turn_id.clone())
             .await?
-            .is_some_and(|turn| user_wrote(&turn.context));
-        request.user_request = if by_user && request.schedule_run.is_none() {
+            .is_some_and(|turn| turn.text_from_outside());
+        request.user_request = if request.schedule_run.is_none() && !outside {
             self.repository
                 .user_request(
                     request.parent_session_id.clone(),

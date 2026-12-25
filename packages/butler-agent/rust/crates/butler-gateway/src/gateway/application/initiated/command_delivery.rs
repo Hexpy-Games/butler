@@ -145,7 +145,10 @@ impl AppApplication {
         };
         // Events merge only into unclaimed rows, so what is read now is final.
         let row = id.clone();
-        let (chat, text, access, schedule_run) = self
+        let facts = self.dependencies.settings_facts.snapshot()?;
+        let subscribers = self.subscribers.clone();
+        let now = self.dependencies.identity_clock.now_iso();
+        let (chat, text, access, plan_mode, schedule_run) = self
             .storage
             .read(move |db| {
                 let (chat, raw): (String, String) = db
@@ -158,7 +161,10 @@ impl AppApplication {
                 let held: Held = serde_json::from_str(&raw).map_err(outbox::json_error)?;
                 let access = access(db, &chat, &held)?;
                 let text = render(&held)?;
-                Ok((chat, text, access, context(&held)))
+                // A woken reply follows the chat's plan mode, whatever started the command.
+                let (controls, _) =
+                    settings::session_controls_view(db, &subscribers, &facts, &chat, &now)?;
+                Ok((chat, text, access, controls.plan_mode, context(&held)))
             })
             .await
             .map_err(app_error)?;
@@ -166,6 +172,7 @@ impl AppApplication {
             text: Some(Value::String(text)),
             client_message_id: Some(Value::String(id)),
             access_mode: Some(settings::access_mode_name(&access).into()),
+            plan_mode: Some(Value::Bool(plan_mode)),
             schedule_run,
             ..MessageSendRequest::default()
         };

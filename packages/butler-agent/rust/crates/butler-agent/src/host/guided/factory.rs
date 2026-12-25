@@ -12,7 +12,6 @@ use std::sync::Arc;
 use butler_memory::cognition::{ExactMemoryQuery, MemoryRecall};
 use butler_runtime::capabilities::Capabilities;
 use butler_runtime::context::{ContextPortAdapter, ConversationSessionReference};
-use butler_turn::btcc::user_wrote;
 use butler_turn::btcc::{
     AgentLoopProgress, BoundGuidedTurn, BtccError, BtccRepositories, ContextCompactionRepository,
     EffectJournal, GuidedPolicyDependencies, GuidedTurnFactory, GuidedTurnInputs, GuidedTurnStart,
@@ -130,11 +129,10 @@ impl GuidedTurnFactoryAdapter {
                 .await?
                 .unwrap_or_default())
         } else {
-            // Only text the user typed lends site trust.
-            Ok(if user_wrote(&turn.context) {
-                turn.original_message.clone()
-            } else {
+            Ok(if turn.text_from_outside() {
                 String::new()
+            } else {
+                turn.original_message.clone()
             })
         }
     }
@@ -385,6 +383,7 @@ impl GuidedTurnFactoryAdapter {
             language,
             turn.original_message.clone(),
         )?
+        .with_outside_request(turn.text_from_outside())
         .with_capability_recovery(&phase.authorized_names, self.preparation.journal.clone());
         let tools = GuidedWorkTools::new(
             self.preparation.work.clone(),

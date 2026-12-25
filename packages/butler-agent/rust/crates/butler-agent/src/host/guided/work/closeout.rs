@@ -102,7 +102,7 @@ struct Copy {
 fn copy(adapter: &GuidedWorkAdapter) -> Copy {
     let lower = adapter.response_language.to_lowercase();
     let korean = adapter.response_language.chars().any(hangul)
-        || adapter.original_request.chars().any(hangul)
+        || (!adapter.outside_request && adapter.original_request.chars().any(hangul))
         || lower.contains("korean")
         || lower.contains("korea")
         || lower.contains("ko");

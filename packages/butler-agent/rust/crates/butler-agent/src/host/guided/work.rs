@@ -23,6 +23,8 @@ pub(crate) struct GuidedWorkAdapter {
     tracking_mode: String,
     response_language: String,
     original_request: String,
+    /// The request came from outside, so it does not choose the reply's language.
+    outside_request: bool,
     capability_recovery: Option<capability_recovery::CapabilityRecovery>,
 }
 
@@ -42,8 +44,14 @@ impl GuidedWorkAdapter {
             tracking_mode,
             response_language,
             original_request,
+            outside_request: false,
             capability_recovery: None,
         })
+    }
+
+    pub(crate) fn with_outside_request(mut self, outside: bool) -> Self {
+        self.outside_request = outside;
+        self
     }
 
     pub(crate) fn with_capability_recovery(

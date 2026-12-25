@@ -5,7 +5,7 @@
 use butler_core::json::JsonDocument;
 use butler_turn::btcc::{
     AccessDecision, AuthorityLoopContinuation, CapabilityKind, GrantUse, ToolExecutionError,
-    TurnTaint, user_wrote,
+    TurnTaint,
 };
 use serde_json::{Map, Value, json};
 
@@ -35,7 +35,9 @@ impl TurnGuard {
                 .cloned()
                 .and_then(|run| serde_json::from_value(run).ok()),
             initial_taint: initial_taint(context, restored),
-            user_started: user_wrote(context),
+            user_started: context["appPosted"] != true
+                && context.get("messageOrigin").is_none()
+                && !context["scheduleRun"].is_object(),
         }
     }
 }

@@ -74,7 +74,7 @@ pub use turn::{
     ModelRoundAcceptanceWrite, ModelRoundKey, ModelRouteEventWrite, ModelRouteWrite, PortFuture,
     PreparedConversation, ProgressEvent, SettledTurn, StateExecutionClaim, SuspensionReason,
     TerminalOutcome, TurnCheckpoint, TurnFacadeDependencies, TurnRecord, TurnSemanticState,
-    TurnStore, WakeIdentity, user_wrote,
+    TurnStore, WakeIdentity,
 };
 pub use turn::{
     AttemptFailure, AttemptHistory, CanonicalMessageStore, DeliveryStatus, FailureDisposition,

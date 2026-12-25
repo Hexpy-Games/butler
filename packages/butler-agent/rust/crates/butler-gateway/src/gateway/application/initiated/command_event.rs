@@ -339,6 +339,22 @@ pub(in crate::gateway::application) fn withdraw_chat(
     Ok(())
 }
 
+/// Removes a deleted chat's rows. A woken reply that was posted still counts
+/// against the hourly limit, so it stays as a row holding nothing of the chat.
+pub(in crate::gateway::application) fn delete_chat(
+    db: &Connection,
+    chat: &str,
+) -> Result<(), AppStorageError> {
+    db.execute("UPDATE app_initiated_messages SET id=lower(hex(randomblob(16))),chat_id='',source_key='deleted:'||lower(hex(randomblob(16))),text='',payload_json='{}',message_id=NULL,reason=NULL,state='deleted' WHERE chat_id=?1 AND kind='command_event' AND posted_at IS NOT NULL", [chat])
+        .map_err(AppStorageError::sqlite)?;
+    db.execute(
+        "DELETE FROM app_initiated_messages WHERE chat_id=?1",
+        [chat],
+    )
+    .map_err(AppStorageError::sqlite)?;
+    Ok(())
+}
+
 /// Commands that wait but no longer live ended with the previous process, and
 /// no command that is gone has a log left to read.
 pub(super) fn reconcile(
