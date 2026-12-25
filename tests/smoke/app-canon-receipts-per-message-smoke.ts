@@ -6,8 +6,10 @@ import { launchSmokeBrowser } from "../support/smoke-browser.ts";
 
 const messageA = "남은 일 과제로 등록해 줘";
 const messageB = "상세페이지 과제도 추가해 줘";
+const messageC = "첫 과제 이름을 바꿔 줘";
 const replyA = "A 등록 완료";
 const replyB = "B 등록 완료";
+const replyC = "C 변경 제안";
 const titlesA = Array.from({ length: 7 }, (_, index) => `과제 A${index + 1}`);
 const titlesB = ["과제 B1"];
 const assistantRows = '[data-test-class~="message"][data-test-class~="assistant"]';
@@ -17,6 +19,7 @@ type StubMessage = { role: string; content: string | null };
 function turn(request: StubModelRequest) {
   if (!request.stream || !Array.isArray(request.body.tools)) return;
   const messages = JSON.stringify(request.messages);
+  if (messages.includes(messageC)) return "C";
   if (messages.includes(messageB)) return "B";
   if (messages.includes(messageA)) return "A";
 }
@@ -27,9 +30,24 @@ function boundEpicIds(request: StubModelRequest) {
   return (output.output?.bound ?? output.bound ?? []).map(ref => ref.replace(/^canon:epic\//u, ""));
 }
 
+const epicBlocks = (ids: string[]) => ({ name: "answer_blocks", arguments: { v: 2, blocks: [{ type: "epics", project_id: projectId, ids }] } });
+
+/** Holds matching reads until released, so an old or late one is a state, not a race. */
+async function holdReads(page: Page, url: RegExp) {
+  const arrived = Promise.withResolvers<void>();
+  const released = Promise.withResolvers<void>();
+  await page.route(url, async route => {
+    if (route.request().method() === "GET") { arrived.resolve(); await released.promise; }
+    await route.continue();
+  });
+  return { arrived: arrived.promise, release: () => released.resolve() };
+}
+
+const proposalRead = /\/canon\/proposals\/[^/]+$/u;
 let projectId = "";
 let idsA: string[] = [];
-const rounds = { A: 0, B: 0 };
+let revisionA1: unknown;
+const rounds = { A: 0, B: 0, C: 0 };
 const server = await createNativeAppServer({
   uiRoot: resolve(process.env.BUTLER_SMOKE_UI_ROOT ?? "packages/butler-app/client/ui/dist"),
   config: { user: { language: "ko" } },
@@ -37,12 +55,19 @@ const server = await createNativeAppServer({
   stubTextStream: async function* (request) {
     const current = turn(request);
     if (current === "B") await Bun.sleep(4_000);
-    yield current === "A" ? replyA : current === "B" ? replyB : "";
+    yield current ? { A: replyA, B: replyB, C: replyC }[current] : "";
   },
   stubToolCall: request => {
     const current = turn(request);
     if (!current) return null;
     const round = rounds[current]++;
+    if (current === "C") {
+      if (round === 0) return {
+        name: "canon_propose",
+        arguments: { project_id: projectId, summary: "이름 변경", changes: [{ op: "epic.edit", id: idsA[0], expected_revision: revisionA1, title: "과제 A1 새 이름" }] },
+      };
+      return round === 1 ? epicBlocks(idsA.slice(0, 2)) : null;
+    }
     if (round === 0) return {
       name: "canon_propose",
       arguments: {
@@ -53,11 +78,29 @@ const server = await createNativeAppServer({
     };
     if (current === "A" && round === 1) {
       idsA = boundEpicIds(request);
-      return { name: "answer_blocks", arguments: { v: 2, blocks: [{ type: "epics", project_id: projectId, ids: idsA }] } };
+      return epicBlocks(idsA);
     }
     return null;
   },
 });
+
+/** 과제 ids of a reply by place: the receipt box or the list inside the answer. */
+const placeCards = (row: Locator) => row.evaluate(node => {
+  const ids = (cards: Element[]) => cards.map(card => card.getAttribute("data-kanban-item"));
+  const [box, answer] = [[], []] as Element[][];
+  for (const card of node.querySelectorAll("[data-kanban-item]")) (card.closest('[data-test-class="canon-proposal-card"]') ? box : answer).push(card);
+  return { box: ids(box), answer: ids(answer) };
+});
+
+/** Records every DOM change that leaves one of the 과제 without a card. */
+const watchCards = (row: Locator, ids: string[]) => row.evaluateHandle((node, ids) => {
+  const gaps: string[][] = [];
+  new MutationObserver(() => {
+    const missing = ids.filter(id => !node.querySelector(`[data-kanban-item="${id}"]`));
+    if (missing.length) gaps.push(missing);
+  }).observe(node, { childList: true, subtree: true });
+  return gaps;
+}, ids);
 
 async function sampleTurnB(page: Page, rowA: Locator, rowB: Locator, sentAt: number) {
   const expected = JSON.stringify([...idsA].sort());
@@ -90,11 +133,18 @@ async function exercise(page: Page) {
 
   await page.goto(server.url);
   await page.locator('[data-slot="composer-compact-preview"]').click();
+  const lateBox = await holdReads(page, proposalRead);
   await send(messageA);
   await assistant(replyA).waitFor();
-  console.log("Step 2 PASS: A reply");
-
+  await lateBox.arrived;
   await assistant(replyA).getByText(titlesA[6], { exact: true }).waitFor();
+  assert.deepEqual(await placeCards(assistant(replyA)), { box: [], answer: idsA }, "Step 2: the answer keeps its cards while the box is late");
+  const gapsA = await watchCards(assistant(replyA), idsA);
+  lateBox.release();
+  await assistant(replyA).locator('[data-test-class="canon-proposal-card"] [data-kanban-item]').nth(6).waitFor();
+  assert.deepEqual(await gapsA.jsonValue(), [], "Step 2: no 과제 vanishes when the box takes over");
+  console.log("Step 2 PASS: A reply, late box");
+
   assert.deepEqual(await cardTitles(replyA), expectA, "Step 3: A cards");
   console.log("Step 3 PASS: A has 7 cards");
 
@@ -109,6 +159,9 @@ async function exercise(page: Page) {
   assert.deepEqual(await Promise.all([cardTitles(replyA), cardTitles(replyB)]), [expectA, expectB], "Step 5: live cards by reply");
   console.log("Step 5 PASS: A has 7 cards and B has 1");
 
+  const { revision, session_ids: [chat] } = await server.api<{ revision: unknown; session_ids: string[] }>(`/canon/epics/${idsA[0]}`);
+  revisionA1 = revision;
+  await server.api(`/sessions/${chat}/controls`, { method: "PATCH", body: JSON.stringify({ access_mode: "ask_first" }) });
   await page.reload();
   await Promise.all([
     assistant(replyA).getByText(titlesA[6], { exact: true }).waitFor(),
@@ -116,6 +169,31 @@ async function exercise(page: Page) {
   ]);
   assert.deepEqual(await Promise.all([cardTitles(replyA), cardTitles(replyB)]), [expectA, expectB], "Step 6: reloaded cards by reply");
   console.log("Step 6 PASS: A has 7 cards and B has 1 after reopening");
+
+  await page.locator('[data-slot="composer-compact-preview"]').click();
+  await send(messageC);
+  const reply = assistant(replyC);
+  const shown = idsA.slice(0, 2);
+  const accept = reply.locator('[data-test-class="canon-proposal-card"][data-state="open"]').getByRole("button", { name: "반영", exact: true });
+  await accept.waitFor();
+  await reply.locator("[data-kanban-item]").nth(1).waitFor();
+  assert.deepEqual(await placeCards(reply), { box: [], answer: shown }, "Step 7: an open draft leaves the answer's cards");
+  const oldView = await holdReads(page, /\/session-view\?/u);
+  const lateReceipt = await holdReads(page, proposalRead);
+  const gapsC = await watchCards(reply, shown);
+  await accept.click();
+  await lateReceipt.arrived;
+  assert.deepEqual(await placeCards(reply), { box: [], answer: shown }, "Step 7: the answer keeps its cards until the box has them");
+  lateReceipt.release();
+  await reply.locator('[data-test-class="canon-proposal-card"][data-state="applied"] [data-kanban-item]').waitFor();
+  const applied = { box: shown.slice(0, 1), answer: shown.slice(1) };
+  assert.deepEqual(await placeCards(reply), applied, "Step 7: the box takes the changed 과제 out of the answer");
+  assert.deepEqual(await gapsC.jsonValue(), [], "Step 7: no 과제 vanishes on 반영");
+  oldView.release();
+  await page.reload();
+  await reply.locator('[data-test-class="canon-proposal-card"][data-state="applied"] [data-kanban-item]').waitFor();
+  assert.deepEqual(await placeCards(reply), applied, "Step 8: reopening shows the same cards");
+  console.log("Step 8 PASS: 반영 shows each 과제 once, live and after reopening");
 }
 
 let browser: Awaited<ReturnType<typeof launchSmokeBrowser>> | undefined;
