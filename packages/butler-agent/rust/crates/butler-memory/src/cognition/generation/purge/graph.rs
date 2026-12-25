@@ -18,26 +18,38 @@ const CHUNKS: &str = "SELECT memory_chunk_id FROM memory_chunks c WHERE memory_c
     AND (s.source_kind<>'conversation' OR s.conversation_session_id IS NULL
       OR s.conversation_session_id NOT IN (SELECT value FROM json_each(?1))))";
 
-/// Edges keep their nodes: those of a node that only the removed episodes
-/// support go first, so that the pruning takes the node with them. A node that
-/// an `identity_match` or `same_claim` edge backed by another source touches
-/// stays: another chat said the same, so the memory came from both.
+/// Edges keep their nodes and support keeps them too, so the nodes of the
+/// removed episodes are stripped of both, for the pruning to take them. A node
+/// belongs to the window that wrote it, and so does its text, whoever else is
+/// cited for it: another chat that said the same has a node of its own. A node
+/// without a window goes when only the removed episodes support it, unless it
+/// is what an `identity_match` or `same_claim` edge backed by another source
+/// points at.
 const DETACH: &str = "
 CREATE TEMP TABLE purge_sources(id TEXT PRIMARY KEY);
 INSERT OR IGNORE INTO purge_sources SELECT source_id FROM memory_chunk_sources
   WHERE episode_id IN reset_chunks;
-CREATE TEMP TABLE purge_shared AS SELECT n.value AS id FROM edges e,
-    json_each(json_array(e.source_node_id,e.target_node_id,e.claim_node_id)) n
-  WHERE n.value IS NOT NULL AND e.rel_type IN ('identity_match','same_claim')
+CREATE TEMP TABLE purge_shared AS SELECT e.target_node_id AS id FROM edges e
+  WHERE e.rel_type IN ('identity_match','same_claim')
     AND EXISTS(SELECT 1 FROM edge_evidence v WHERE v.edge_id=e.edge_id
       AND v.chunk_source_id NOT IN purge_sources);
 CREATE TEMP TABLE purge_doomed(id TEXT PRIMARY KEY);
-INSERT INTO purge_doomed SELECT node_id FROM (
+INSERT INTO purge_doomed SELECT id FROM memory_nodes WHERE window_ref IN
+  (SELECT w.window_ref FROM memory_projection_windows w
+    JOIN memory_projection_jobs j USING(job_id) WHERE j.episode_id IN reset_chunks);
+INSERT OR IGNORE INTO purge_doomed SELECT node_id FROM (
     SELECT node_id,source_id FROM memory_evidence
     UNION ALL SELECT node_id,source_id FROM memory_aliases
     UNION ALL SELECT node_id,source_id FROM memory_mentions)
-  WHERE node_id NOT IN reset_spared_nodes AND node_id NOT IN purge_shared GROUP BY node_id
-  HAVING min(source_id IN purge_sources)=1;
+  WHERE node_id IN (SELECT id FROM memory_nodes WHERE window_ref IS NULL)
+    AND node_id NOT IN reset_spared_nodes AND node_id NOT IN purge_shared
+  GROUP BY node_id HAVING min(source_id IN purge_sources)=1;
+DELETE FROM reset_spared_nodes WHERE id IN purge_doomed;
+DELETE FROM memory_evidence WHERE node_id IN purge_doomed;
+DELETE FROM memory_alias_postings WHERE alias_id IN
+  (SELECT alias_id FROM memory_aliases WHERE node_id IN purge_doomed);
+DELETE FROM memory_aliases WHERE node_id IN purge_doomed;
+DELETE FROM memory_mentions WHERE node_id IN purge_doomed;
 CREATE TEMP TABLE purge_edges AS SELECT edge_id FROM edges WHERE source_node_id IN purge_doomed
   OR target_node_id IN purge_doomed OR claim_node_id IN purge_doomed;
 DELETE FROM edge_evidence WHERE edge_id IN purge_edges;

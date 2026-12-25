@@ -193,7 +193,9 @@ fn rewrite(db: &Connection, window: &Recorded) -> CognitionResult<()> {
         return Ok(());
     }
     let mut input: ExtractInput = serde_json::from_str(&window.input).map_err(failed)?;
+    let mut unquoted = removed.clone();
     if window.said_there {
+        unquoted.extend(input.context_units.iter().map(|unit| unit.ref_id.clone()));
         let before = meaning_input_hash(&input)?;
         input.context_units.clear();
         // A committed meaning still has to match its window's input; one that
@@ -213,8 +215,8 @@ fn rewrite(db: &Connection, window: &Recorded) -> CognitionResult<()> {
             .evidence
             .retain(|evidence| !removed.contains(&evidence.ref_id));
     }
-    if !removed.is_empty() {
-        unquote(db, &window.window, &removed)?;
+    if !unquoted.is_empty() {
+        unquote(db, &window.window, &unquoted)?;
     }
     let value = serde_json::to_value(&input).map_err(failed)?;
     let json = butler_core::json::stringify(&value).map_err(failed)?;

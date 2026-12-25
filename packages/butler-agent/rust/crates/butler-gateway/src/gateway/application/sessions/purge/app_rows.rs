@@ -34,9 +34,11 @@ const CHAT_ROWS: [&str; 4] = [
 const PAGE_END: &str =
     "SELECT max(id) FROM (SELECT id FROM events WHERE id>?1 ORDER BY id LIMIT 256)";
 const POSTED_MESSAGES: &str = "DELETE FROM app_initiated_messages \
-    WHERE message_id IN (SELECT value FROM json_each(?1))";
+    WHERE message_id IN (SELECT value FROM json_each(?1)) \
+    AND message_id NOT IN (SELECT id FROM messages)";
 /// Events that name their chat somewhere else than `$.session_id`, or one of
-/// its turn-less messages.
+/// its turn-less messages. A notice posted again under a derived id is another
+/// chat's message and stays.
 const NAMING_EVENTS: &str = "DELETE FROM events WHERE id>?1 AND id<=?2 \
     AND type<>'session.permanently_deleted' AND (?3 IN (\
     json_extract(payload_json,'$.chat_id'),\
@@ -46,7 +48,8 @@ const NAMING_EVENTS: &str = "DELETE FROM events WHERE id>?1 AND id<=?2 \
     json_extract(payload_json,'$.turn.chat_id'),\
     json_extract(payload_json,'$.automation.target_session_id'),\
     json_extract(payload_json,'$.target_session_id')) \
-    OR json_extract(payload_json,'$.message.id') IN (SELECT value FROM json_each(?4)))";
+    OR (json_extract(payload_json,'$.message.id') IN (SELECT value FROM json_each(?4)) \
+      AND json_extract(payload_json,'$.message.id') NOT IN (SELECT id FROM messages)))";
 /// The deletion notice stays, without what older builds put in it.
 const DELETION_NOTICES: &str = "UPDATE events \
     SET payload_json=json_object('session',json_object('id',?3)) WHERE id>?1 AND id<=?2 \
