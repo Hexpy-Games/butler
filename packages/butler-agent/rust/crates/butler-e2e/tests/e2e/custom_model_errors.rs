@@ -263,6 +263,13 @@ async fn custom_06_reported_model_name_with_spaces_delivers() -> Result<(), Harn
     let (turn, answer) = turn(&s, "Hello there.").await?;
     assert_eq!(turn_state(&turn), "delivered");
     assert_eq!(answer["text"], ChatBehavior::default().answer);
+    assert!(
+        server
+            .chat_requests()
+            .iter()
+            .all(|request| request.get("temperature").is_none()),
+        "a sampling override nobody asked for was sent"
+    );
     s.finish().await
 }
 
