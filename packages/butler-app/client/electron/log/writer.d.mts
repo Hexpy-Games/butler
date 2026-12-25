@@ -18,6 +18,7 @@ export function createAppLogWriter(root: string | null, canWrite?: () => boolean
   remember(value: unknown): void;
   clear(): Promise<void>;
   flush(): Promise<void>;
+  release(): Promise<void>;
   quit(timeout?: number): Promise<void>;
   readonly failure: string | null;
 };

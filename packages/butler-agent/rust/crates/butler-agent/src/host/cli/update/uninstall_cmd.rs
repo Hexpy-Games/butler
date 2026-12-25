@@ -11,6 +11,7 @@ use butler_platform::secure_fs::Canonical;
 use std::io::IsTerminal;
 use std::path::Path;
 use std::process::ExitCode;
+use std::time::{Duration, Instant};
 
 use butler_platform::command_launcher::Removal;
 use butler_platform::service_registration::{self, Activation};
@@ -22,6 +23,10 @@ use super::{Options, ResolvedInstallation};
 use crate::host::cli::error::CliError;
 use crate::host::cli::service;
 use crate::host::service::cli_launcher;
+
+/// How long a run started at login gets to bring its service up and end: well
+/// past a cold start of the shell and the service on a slow machine.
+const LOGIN_START_WAIT: Duration = Duration::from_secs(30);
 
 pub(super) async fn run(installation: ResolvedInstallation, options: &Options) -> ExitCode {
     let store_build = installation.store_build();
@@ -81,7 +86,7 @@ async fn uninstall(
     if options.dry_run {
         return Ok(plan(&context, options));
     }
-    let stopped = stop_service(&context).await?;
+    let stopped = stop_service(&context, options).await?;
     // Deleting the data folder must not race a start: hold the admission lock
     // from here on, and stop if an instance came up meanwhile.
     let _admission = hold_data(&context, options).await?;
@@ -141,8 +146,40 @@ fn plan(context: &Context, options: &Options) -> (Value, String) {
     (data, human)
 }
 
-/// Stops the service if one runs, so no process holds files being removed.
-async fn stop_service(context: &Context) -> Result<bool, CliError> {
+/// Stops the service, and waits out a run started at login that would bring it
+/// up again, so no process holds files being removed. Whether any was stopped.
+async fn stop_service(context: &Context, options: &Options) -> Result<bool, CliError> {
+    let mut stopped = stop_if_running(context).await?;
+    if options.files_only {
+        return Ok(stopped);
+    }
+    let home = context.home.root().to_path_buf();
+    let owned = tokio::task::spawn_blocking(move || service_registration::is_owned_by(&home)).await;
+    // Not our job, or a manager that cannot be asked: unregistering reports that.
+    if !matches!(owned, Ok(Ok(true))) {
+        return Ok(stopped);
+    }
+    let deadline = Instant::now() + LOGIN_START_WAIT;
+    loop {
+        let running = tokio::task::spawn_blocking(service_registration::login_start_running).await;
+        // A failed query counts as running: nothing may be deleted under a run
+        // that may be going.
+        if matches!(running, Ok(Ok(false))) {
+            return Ok(stopped);
+        }
+        if Instant::now() >= deadline {
+            return Err(CliError::failed(
+                "service_stop_failed",
+                "the service started at login is still running, maybe for another data folder; stop it (butler stop --data PATH) and retry",
+            ));
+        }
+        tokio::time::sleep(Duration::from_millis(100)).await;
+        stopped |= stop_if_running(context).await?;
+    }
+}
+
+/// Stops the service if one runs.
+async fn stop_if_running(context: &Context) -> Result<bool, CliError> {
     match service::running_instance_async(&context.data_root).await {
         Ok(None) => Ok(false),
         Ok(Some(_)) => service::stop_running(context.installation.clone(), &context.data_root)
