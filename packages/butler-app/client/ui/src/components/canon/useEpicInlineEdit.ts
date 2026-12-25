@@ -37,6 +37,6 @@ export function useEpicInlineEdit(epic: EpicDetail, onWrite: (input: EpicInput, 
     begin: (field: EpicTextField) => setDraft({ field, value: epic[field], base: epic, revision: epic.revision }),
     change: (value: string) => setDraft(current => current && current.base.id === epic.id && current.field === draft?.field ? { ...current, value, read: undefined } : current),
     edit: (read: () => string) => setDraft(current => current && current.base.id === epic.id && current.field === draft?.field ? { ...current, read } : current),
-    append: (markdown: string) => setDraft(current => current && current.base.id === epic.id && current.field === "description" ? { ...current, value: draftText(current) + markdown, read: undefined } : current),
+    append: (markdown: string) => setDraft(current => current && current.base.id === epic.id && current.field === "description" ? { ...current, value: [draftText(current), markdown].filter(Boolean).join("\n\n"), read: undefined } : current),
   };
 }

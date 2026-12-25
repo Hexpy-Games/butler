@@ -111,10 +111,10 @@ function registerCaretRoom(editor: LexicalEditor) {
     const root = editor.getRootElement(), selection = window.getSelection();
     const scroller = root?.closest<HTMLElement>("[data-scroll-fade]");
     if (!root || !scroller || document.activeElement !== root || !selection?.isCollapsed || !selection.rangeCount) return;
-    const { startContainer } = selection.getRangeAt(0);
-    // An empty block has no caret box of its own; its only child is a line break.
-    const empty = startContainer instanceof Element && startContainer.childNodes.length === 1 && startContainer.firstChild instanceof HTMLBRElement;
-    const line = selection.getRangeAt(0).getClientRects()[0] ?? (empty ? startContainer.getBoundingClientRect() : undefined);
+    const { startContainer, startOffset } = selection.getRangeAt(0);
+    // A blank line has no caret box of its own; its line break has.
+    const next = startContainer.childNodes[startOffset];
+    const line = selection.getRangeAt(0).getClientRects()[0] ?? (next instanceof HTMLBRElement ? next.getBoundingClientRect() : undefined);
     if (!line) return;
     const box = scroller.getBoundingClientRect(), style = getComputedStyle(scroller);
     const above = box.top + parseFloat(style.scrollPaddingTop) - line.top, below = line.bottom - (box.bottom - parseFloat(style.scrollPaddingBottom));
