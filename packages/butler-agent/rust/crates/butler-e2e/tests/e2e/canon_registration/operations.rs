@@ -214,6 +214,34 @@ async fn ep_butler_proposes_priority() -> Result<(), HarnessError> {
     let board = data(s.gw.get(&format!("/projects/{project}/canon")).await?, 200);
     assert_eq!(board["backlog"].as_array().unwrap().len(), 1, "{board}");
     assert_eq!(board["backlog"][0]["priority"], 0, "{board}");
+    let id = board["backlog"][0]["id"].as_str().unwrap();
+    for (message, priority, expected) in [
+        ("우선순위를 낮춰", json!(2), json!(2)),
+        ("없는 단계로 바꿔", json!(9), json!(2)),
+        ("우선순위를 지워", json!(null), json!(null)),
+    ] {
+        let current = data(s.gw.get(&format!("/canon/epics/{id}")).await?, 200);
+        run(
+            &s,
+            &script,
+            &chat,
+            message,
+            vec![(
+                "canon_propose",
+                json!({"project_id":project,"summary":"우선순위 변경","changes":[{"op":"epic.edit","id":id,"expected_revision":current["revision"],"priority":priority}]}),
+            )],
+        )
+        .await?;
+        let epic = data(s.gw.get(&format!("/canon/epics/{id}")).await?, 200);
+        assert_eq!(epic["priority"], expected, "{epic}");
+    }
+    let results = stub::results(&script);
+    assert!(
+        results
+            .iter()
+            .any(|r| r.to_string().contains("P0, P1, P2, P3")),
+        "{results:?}"
+    );
     server.abort();
     s.finish().await
 }
