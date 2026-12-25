@@ -188,40 +188,51 @@ pub(super) fn instruction(text: &str, duration: &str, replaces: bool) -> Value {
     json!([["update_explicit_memory", args]])
 }
 
-/// Saves an instruction in `chat` and waits for it and its memory projection.
-/// `corrected` then replaces it with that text and duration.
-pub(super) async fn instruct(
-    s: &Scenario,
-    chat: &str,
-    text: &str,
-    duration: &str,
-    corrected: Option<(&str, &str)>,
-) -> Result<(), HarnessError> {
+/// Waits until the active rule holds `text` for `duration`; returns its row.
+pub(super) async fn saved(s: &Scenario, text: &str, duration: &str) -> Value {
     let data = &s.sandbox.data;
     // The text file is written before the manifest: match the duration too, so
     // that a correction is never read with the row it replaces.
-    let holding = |text: &str, duration: &str| {
+    let holding = || {
         rules::active_rules(data).into_iter().find(|row| {
             let record = row["record_id"].as_str().unwrap_or_default();
             std::fs::read_to_string(data.join(format!("cognition/memory/rules/{record}.md")))
                 .is_ok_and(|body| body == text && row["duration"] == duration)
         })
     };
+    rules::until(|| holding().is_some()).await;
+    holding().unwrap_or_default()
+}
+
+/// Saves an instruction in `chat` and waits for it and its memory projection.
+pub(super) async fn instruct(
+    s: &Scenario,
+    chat: &str,
+    text: &str,
+    duration: &str,
+) -> Result<(), HarnessError> {
     run(s, chat, text, instruction(text, duration, false), "Saved.").await?;
-    rules::until(|| holding(text, duration).is_some()).await;
-    let mut saved = holding(text, duration).unwrap_or_default();
-    let mut lasting = duration;
-    if let Some((text, duration)) = corrected {
-        let handle = saved["handle"].as_str().unwrap_or_default().to_owned();
-        s.provider()?.add_placeholder("TARGET", handle);
-        run(s, chat, text, instruction(text, duration, true), "Saved.").await?;
-        rules::until(|| holding(text, duration).is_some()).await;
-        saved = holding(text, duration).unwrap_or_default();
-        lasting = duration;
-    }
+    let row = saved(s, text, duration).await;
     // A rule for one chat stays in the rule files and is not projected to memory.
-    if lasting != "this chat" {
-        rules::projection(data, &saved).await;
+    if duration != "this chat" {
+        rules::projection(&s.sandbox.data, &row).await;
     }
     Ok(())
+}
+
+/// A turn that replaces the instruction saved in `chat` as `old_text`; returns
+/// the row of its replacement.
+pub(super) async fn correct(
+    s: &Scenario,
+    chat: &str,
+    old_text: &str,
+    old_duration: &str,
+    text: &str,
+    duration: &str,
+) -> Result<Value, HarnessError> {
+    let old = saved(s, old_text, old_duration).await;
+    let handle = old["handle"].as_str().unwrap_or_default().to_owned();
+    s.provider()?.add_placeholder("TARGET", handle);
+    run(s, chat, text, instruction(text, duration, true), "Saved.").await?;
+    Ok(saved(s, text, duration).await)
 }

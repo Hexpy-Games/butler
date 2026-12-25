@@ -1,8 +1,9 @@
 //! Two chats with the same kinds of history, and what one is read back through.
 use super::chat;
-use super::script::{instruct, run};
+use super::script::{correct, instruction, run, saved};
 use super::support::*;
 use crate::memory_stubs::{text_complete, vectors_complete};
+use crate::rule_support as rules;
 use butler_e2e::e2e::{HarnessError, gateway::Reply, scenario::Scenario, security::AdminClient};
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
@@ -35,16 +36,21 @@ pub(super) async fn visited(s: &Scenario) -> Result<String, HarnessError> {
     Ok(reply.data()["items"].to_string())
 }
 
-/// A turn whose tool arguments and results are large and hold `needle`.
+/// Tool calls whose arguments and results are large and hold `needle`.
+fn work_steps(needle: &str) -> Vec<Value> {
+    vec![
+        json!(["write_file", {"path":format!("notes/{needle}.txt"),
+            "content":format!("{needle} note\n").repeat(150),"create_parents":true}]),
+        json!(["run_command", {"summary":needle,
+            "command":format!("i=0; while [ $i -lt 300 ]; do echo {needle} row $i; i=$((i+1)); done")}]),
+        json!(["update_todo_list", {"title":needle,
+            "todos":[{"content":needle,"active_form":needle,"status":"pending"}]}]),
+    ]
+}
+
+/// A turn of the [`work_steps`].
 pub(super) async fn work(s: &Scenario, chat: &str, needle: &str) -> Result<(), HarnessError> {
-    let steps = json!([
-        ["write_file", {"path":format!("notes/{needle}.txt"),
-            "content":format!("{needle} note\n").repeat(150),"create_parents":true}],
-        ["run_command", {"summary":needle,
-            "command":format!("i=0; while [ $i -lt 300 ]; do echo {needle} row $i; i=$((i+1)); done")}],
-        ["update_todo_list", {"title":needle,
-            "todos":[{"content":needle,"active_form":needle,"status":"pending"}]}],
-    ]);
+    let steps = json!(work_steps(needle));
     run(s, chat, needle, steps, &format!("Reply {needle}")).await?;
     Ok(())
 }
@@ -107,28 +113,34 @@ pub(super) async fn twins(s: &Scenario) -> Result<Twins, HarnessError> {
     let lasting = [needle(), needle()];
     let chat_a = chat(s, &format!("Title {a}")).await?;
     let chat_b = chat(s, &format!("Title {b}")).await?;
+    let [always, changed] = &lasting;
+    let forever = format!("Use {always} style.");
+    let narrow = format!("Use {changed} style.");
+    let save = |text: &str, duration: &str| instruction(text, duration, false)[0].clone();
+    // One turn per chat does its work and gives its instructions.
     for (chat, needle) in [(&chat_a, &a), (&chat_b, &b)] {
-        work(s, chat, needle).await?;
-        let text = format!("Use {needle} style.");
-        let corrected = format!("Use {needle} style, corrected.");
-        instruct(s, chat, &text, "this chat", Some((&corrected, "this chat"))).await?;
+        let mut steps = work_steps(needle);
+        steps.push(save(&format!("Use {needle} style."), "this chat"));
+        if chat == &chat_a {
+            steps.push(save(&forever, "always"));
+            steps.push(save(&narrow, "this chat"));
+        }
+        run(s, chat, needle, json!(steps), &format!("Reply {needle}")).await?;
         visit(s, chat, &format!("Visit {needle}")).await?;
     }
-    let [always, changed] = &lasting;
-    instruct(s, &chat_a, &format!("Use {always} style."), "always", None).await?;
-    let text = format!("Use {changed} style.");
+    for (chat, needle) in [(&chat_a, &a), (&chat_b, &b)] {
+        let text = format!("Use {needle} style.");
+        let corrected = format!("Use {needle} style, corrected.");
+        correct(s, chat, &text, "this chat", &corrected, "this chat").await?;
+    }
     let everywhere = format!("Use {changed} style everywhere.");
-    instruct(
-        s,
-        &chat_a,
-        &text,
-        "this chat",
-        Some((&everywhere, "always")),
-    )
-    .await?;
+    let widened = correct(s, &chat_a, &narrow, "this chat", &everywhere, "always").await?;
+    for row in [saved(s, &forever, "always").await, widened] {
+        rules::projection(&s.sandbox.data, &row).await;
+    }
     // Text projection only: embedding the tool output of both chats on the CPU
     // outlasts the helper's bound, and case 2 covers the vectors.
-    text_complete(&s.sandbox.data, 9).await?;
+    text_complete(&s.sandbox.data, 5).await?;
     Ok(Twins {
         a: (chat_a, a),
         b: (chat_b, b),

@@ -45,7 +45,7 @@ async fn purge_removes_text_and_keeps_a_twin_chat() -> Result<(), HarnessError> 
     let Twins { a, b, lasting } = twins(&s).await?;
     // A turn of B prepared while A's memory existed.
     say(&s, &b.0, "What do you know?").await?;
-    text_complete(&s.sandbox.data, 10).await?;
+    text_complete(&s.sandbox.data, 6).await?;
     s.agent.terminate().await?;
     // A start blanks the model payloads of finished turns; compare after one.
     s.gw = s.agent.start_again().await?;
@@ -119,7 +119,7 @@ async fn purge_removes_text_and_keeps_a_twin_chat() -> Result<(), HarnessError> 
     let drained = || std::fs::read_to_string(&queue).is_ok_and(|text| text.trim().is_empty());
     rules::until(drained).await;
     let later = format!("Use {} style.", needle());
-    instruct(&s, &b.0, &later, "always", None).await?;
+    instruct(&s, &b.0, &later, "always").await?;
     rules::until(drained).await;
     s.finish().await
 }
@@ -358,7 +358,7 @@ async fn purge_with_an_owned_key_deletes_nothing() -> Result<(), HarnessError> {
     let living = chat(&s, "Living").await?;
     work(&s, &a, &text).await?;
     let rule = format!("Use {text} style.");
-    instruct(&s, &a, &rule, "this chat", None).await?;
+    instruct(&s, &a, &rule, "this chat").await?;
     text_complete(&s.sandbox.data, 2).await?;
     s.agent.terminate().await?;
     let keys: Vec<String> = chat_keys(&s, &a)?.into_iter().skip(1).collect();
