@@ -176,7 +176,7 @@ fn claimed_snapshot(
             "SELECT q.chat_id,q.turn_id,q.dispatched_message_id,t.attempt,q.text,m.created_at,\
          t.execution_controls_json,q.project_source_refs_json,m.content_parts_json,\
          q.control_resolution_json,c.kind,c.project_id,p.workspace_path,p.ledger_project_id,\
-         b.seed_json,q.attachments_json,c.runtime_session_hint FROM session_queued_messages q \
+         b.seed_json,q.attachments_json,c.runtime_session_hint,q.app_posted FROM session_queued_messages q \
          JOIN turns t ON t.id=q.turn_id JOIN app_owned_messages m ON m.id=q.dispatched_message_id \
          JOIN chats c ON c.id=q.chat_id LEFT JOIN projects p ON p.id=c.project_id \
          LEFT JOIN app_session_branches b ON b.target_session_id=c.id AND b.state='ready' \
@@ -195,6 +195,7 @@ fn claimed_snapshot(
                 let resolution = parse_value(resolution_json.as_deref().unwrap_or("{}"), 9)?;
                 Ok(ClaimedNativeSnapshot {
                     message_origin: string_field(&resolution, "message_origin"),
+                    app_posted: row.get(17)?,
                     session_id: row
                         .get::<_, Option<String>>(16)?
                         .unwrap_or_else(|| session_hint(&chat_id)),
@@ -250,24 +251,56 @@ fn claimed_snapshot(
 fn rebuilt_turn(
     snapshot: ClaimedNativeSnapshot,
     assets: ResolvedNativeAssets,
-    conversation_access: &AccessMode,
-    default_project_folder: String,
+    access: &AccessMode,
+    folder: String,
 ) -> AppTurn {
+    let context = rebuilt_context(&snapshot, assets.session_references, access, folder);
+    AppTurn {
+        chat_id: snapshot.chat_id,
+        message_id: snapshot.message_id,
+        turn_id: snapshot.turn_id,
+        turn_attempt: snapshot.turn_attempt,
+        text: snapshot.text,
+        timestamp: snapshot.timestamp,
+        session_id: snapshot.session_id,
+        account_id: "local".into(),
+        peer_kind: "dm".into(),
+        sender_id: APP_PERSON_ID.into(),
+        sender_display_name: "Butler App".into(),
+        project_id: snapshot.project.map(|project| project.id),
+        execution_controls: snapshot.execution_controls,
+        app_queue_claim_id: snapshot.app_queue_claim_id,
+        app_turn_context: Value::Object(context),
+        attachments: assets.attachments,
+        image_admission: assets.image_admission,
+        raw_source: "app-server".into(),
+    }
+}
+
+fn rebuilt_context(
+    snapshot: &ClaimedNativeSnapshot,
+    session_references: Value,
+    access: &AccessMode,
+    folder: String,
+) -> Map<String, Value> {
     let mut context = Map::new();
     context.insert("version".into(), Value::from(1));
     if let Some(origin) = &snapshot.message_origin {
         context.insert("messageOrigin".into(), origin.clone().into());
     }
-    context.insert("defaultProjectFolder".into(), default_project_folder.into());
+    if snapshot.app_posted {
+        context.insert("appPosted".into(), true.into());
+    }
+    context.insert("defaultProjectFolder".into(), folder.into());
     if let Some(seed) = snapshot.branch_seed.clone() {
         context.insert("branchSeed".into(), seed);
     }
     context.insert("projectSources".into(), snapshot.project_sources.clone());
-    context.insert("outputStore".into(), snapshot.output_store.into());
+    context.insert("outputStore".into(), snapshot.output_store.clone().into());
     if let Some(parts) = snapshot.content_parts.as_ref() {
         context.insert("contentParts".into(), json!(parts));
     }
-    context.insert("sessionReferences".into(), assets.session_references);
+    context.insert("sessionReferences".into(), session_references);
     context.insert(
         "projectReferences".into(),
         snapshot.project_references.clone(),
@@ -275,7 +308,7 @@ fn rebuilt_turn(
     context.insert(
         "session".into(),
         json!({"id":snapshot.chat_id,"kind":if snapshot.session_kind=="project"{"project"}else{"chat"},
-            "accessMode":settings::access_mode_name(conversation_access)}),
+            "accessMode":settings::access_mode_name(access)}),
     );
     context.insert(
         "conversation".into(),
@@ -304,26 +337,7 @@ fn rebuilt_turn(
     if let Some(value) = snapshot.plan_id.as_ref() {
         context.insert("planId".into(), value.clone().into());
     }
-    AppTurn {
-        chat_id: snapshot.chat_id,
-        message_id: snapshot.message_id,
-        turn_id: snapshot.turn_id,
-        turn_attempt: snapshot.turn_attempt,
-        text: snapshot.text,
-        timestamp: snapshot.timestamp,
-        session_id: snapshot.session_id,
-        account_id: "local".into(),
-        peer_kind: "dm".into(),
-        sender_id: APP_PERSON_ID.into(),
-        sender_display_name: "Butler App".into(),
-        project_id: snapshot.project.map(|project| project.id),
-        execution_controls: snapshot.execution_controls,
-        app_queue_claim_id: snapshot.app_queue_claim_id,
-        app_turn_context: Value::Object(context),
-        attachments: assets.attachments,
-        image_admission: assets.image_admission,
-        raw_source: "app-server".into(),
-    }
+    context
 }
 
 pub(super) fn session_hint(chat_id: &str) -> String {

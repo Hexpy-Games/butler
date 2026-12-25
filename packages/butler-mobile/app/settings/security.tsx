@@ -43,12 +43,13 @@ function where(row: GrantedRow, copy: AppCopy["settings"]["grants"]) {
 export default function SecuritySettings() {
   const locale = useAppLocale(), app = getAppCopy(locale), S = app.settings, copy = S.grants, M = useMobileCopy();
   const grants = useGrants();
+  const targetText = (row: GrantedRow) => grantTargetText(row.target, { signedIn: app.interfaceTemplates.approvalRequest.browserMode.signed_in, deleteConversation: app.interfaceTemplates.approvalRequest.covers.deleteConversation });
   const [query, setQuery] = useState(""), [kind, setKind] = useState<GrantKind | "all">("all"), [selected, select] = useState<GrantedRow>();
   const rows = grants.rows ?? [], hasFilters = rows.length > 8;
   const search = hasFilters ? query.trim().toLocaleLowerCase(locale) : "";
   const kinds = [...new Set(rows.map(row => row.kind))];
   const visible = rows.filter(row => (!hasFilters || kind === "all" || row.kind === kind) && (!search ||
-    [row.target, row.cwd ?? "", ...[...row.places.values()].map(title => title ?? copy.deletedChat), row.project ?? "", copy.kind[row.kind]]
+    [targetText(row), row.cwd ?? "", ...[...row.places.values()].map(title => title ?? copy.deletedChat), row.project ?? "", copy.kind[row.kind]]
       .some(text => text.toLocaleLowerCase(locale).includes(search))));
   const date = new Intl.DateTimeFormat(locale, { month: "short", day: "numeric" });
   return <SettingsScreen title={S.sections.security}>
@@ -57,7 +58,7 @@ export default function SecuritySettings() {
         {hasFilters ? <><ListGroupItem><TextField label={copy.search} value={query} onChangeText={setQuery} /></ListGroupItem>
           <SelectRow<GrantKind | "all"> title={copy.filter} value={kind} options={[{ value: "all", label: copy.filterAll }, ...kinds.map(value => ({ value, label: copy.kind[value] }))]} onSelect={setKind} /></> : null}
         {visible.map(row => <ListRow key={row.key} title={copy.kind[row.kind]}
-          description={`${(grantTargetText(row.target, app.interfaceTemplates.approvalRequest.browserMode.signed_in) || copy.targetUnknown).split("\n")[0]}\n${[row.effect === "ask" ? copy.ask : copy.scope[row.scope], where(row, copy), row.cwd ? copy.cwd(row.cwd) : ""].filter(Boolean).join(" · ")}`}
+          description={`${(targetText(row) || copy.targetUnknown).split("\n")[0]}\n${[row.effect === "ask" ? copy.ask : copy.scope[row.scope], where(row, copy), row.cwd ? copy.cwd(row.cwd) : ""].filter(Boolean).join(" · ")}`}
           meta={date.format(new Date(row.createdAt))} trailing={<IconButton icon={icons.Delete} label={row.effect === "ask" ? copy.revokeAsk : copy.revoke} disabled={Boolean(grants.busy)}
             loading={grants.busy === row.key} onPress={() => row.scope === "always" ? select(row) : void grants.revoke(row)} />} />)}
         {!visible.length ? <ListGroupItem><Text variant="caption">{rows.length ? copy.noMatch : copy.empty}</Text></ListGroupItem> : null}
@@ -66,7 +67,7 @@ export default function SecuritySettings() {
     <Sheet open={Boolean(selected)} onClose={() => select(undefined)} title={selected?.effect === "ask" ? copy.revokeAskTitle : copy.revokeAlwaysTitle}
       description={selected?.effect === "ask" ? copy.revokeAskMessage : copy.revokeAlwaysMessage} cancelLabel={M.settings.cancel}
       action={<Button variant="destructive" label={selected?.effect === "ask" ? copy.revokeAsk : copy.revoke} disabled={Boolean(grants.busy)} onPress={() => { if (selected) { void grants.revoke(selected); select(undefined); } }} />}>
-      {selected ? <ListRow title={copy.kind[selected.kind]} description={selected.target || copy.targetUnknown} /> : null}
+      {selected ? <ListRow title={copy.kind[selected.kind]} description={targetText(selected) || copy.targetUnknown} /> : null}
     </Sheet>
   </SettingsScreen>;
 }

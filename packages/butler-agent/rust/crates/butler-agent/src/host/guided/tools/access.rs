@@ -213,6 +213,7 @@ pub(super) async fn decision_for_kind(
     );
     let decision = remote_taint(owner, call, signin_taint(owner, call, args, decision));
     let decision = uncontained_taint(owner, kind, decision);
+    let decision = super::turn_guard::unrequested_delete(owner, kind, decision);
     let mut access = settled(kind, grant, decision, scoped, command.is_some());
     access.decision = apply_allow(access.decision, verdict, access.scope);
     folder_asks::overlay(&mut access, asked);

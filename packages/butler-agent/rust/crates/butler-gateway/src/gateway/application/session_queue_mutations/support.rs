@@ -152,11 +152,18 @@ pub(super) fn parse_project_sources(value: Option<&str>) -> Result<Value, Gatewa
         .map(|value| value.unwrap_or_else(|| Value::Array(Vec::new())))
 }
 
-pub(super) fn apply_plan_binding(
+/// What an edit keeps from the current resolution: the plan binding and the
+/// message origin mark.
+pub(super) fn apply_current_bindings(
     persisted: &mut Value,
     current: Option<&String>,
-    requested: Option<&str>,
+    requested_plan: Option<&str>,
 ) {
+    apply_plan_binding(persisted, current, requested_plan);
+    apply_message_origin(persisted, current);
+}
+
+fn apply_plan_binding(persisted: &mut Value, current: Option<&String>, requested: Option<&str>) {
     let requested = requested
         .map(trim_js_whitespace)
         .filter(|value| !value.is_empty());
@@ -172,6 +179,19 @@ pub(super) fn apply_plan_binding(
     };
     if let Some(object) = persisted.as_object_mut() {
         object.insert("plan_id".to_owned(), plan_id);
+    }
+}
+
+/// The mark that the App composed the message stays with the edited message.
+fn apply_message_origin(persisted: &mut Value, current: Option<&String>) {
+    let current = current.and_then(|value| serde_json::from_str::<Value>(value).ok());
+    let (Some(current), Some(object)) = (current, persisted.as_object_mut()) else {
+        return;
+    };
+    for key in ["message_origin", "question_ref"] {
+        if let Some(value) = current.get(key) {
+            object.insert(key.to_owned(), value.clone());
+        }
     }
 }
 

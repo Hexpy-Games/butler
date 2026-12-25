@@ -419,6 +419,9 @@ fn insert_result_ref(
     {
         context.insert("messageOrigin".into(), origin.into());
     }
+    if app_turn_context.is_some_and(|c| c["appPosted"] == true) {
+        context.insert("appPosted".into(), true.into());
+    }
     // Every descendant keeps the run identity and browser switches, including
     // Run now. The internal App context carries these without execution controls.
     if transport == "automation" {

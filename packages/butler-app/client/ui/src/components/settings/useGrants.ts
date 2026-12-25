@@ -4,7 +4,7 @@ import { appCopy } from "@/app/copy.ts";
 import { confirmAction } from "@/app/confirmation.ts";
 import { notifyStatus } from "@/app/notifications.ts";
 import { subscribeAuthorityPermissions } from "@/app/authorityPermissionEvents.ts";
-import { groupGrants, type GrantRecord, type GrantedRow } from "../../../../../../butler-protocol/src/permission-grants.ts";
+import { grantTargetText, groupGrants, type GrantRecord, type GrantedRow } from "../../../../../../butler-protocol/src/permission-grants.ts";
 
 export function useGrants() {
   const [rows, setRows] = useState<GrantedRow[]>([]);
@@ -42,10 +42,12 @@ export function useGrants() {
   async function revoke(row: GrantedRow) {
     if (revoking.current.has(row.key)) return;
     const copy = appCopy.settings.grants;
+    const approval = appCopy.interfaceTemplates.approvalRequest;
+    const target = grantTargetText(row.target, { signedIn: approval.browserMode.signed_in, deleteConversation: approval.covers.deleteConversation });
     if (row.scope === "always" && !await confirmAction(row.effect === "ask" ? copy.revokeAskMessage : copy.revokeAlwaysMessage, {
       title: row.effect === "ask" ? copy.revokeAskTitle : copy.revokeAlwaysTitle,
       confirmLabel: row.effect === "ask" ? copy.revokeAsk : copy.revoke, destructive: true,
-      details: [{ label: copy.kind[row.kind], text: row.target || copy.targetUnknown }],
+      details: [{ label: copy.kind[row.kind], text: target || copy.targetUnknown }],
     })) return;
     revoking.current.add(row.key);
     setBusy(new Set(revoking.current));

@@ -3,7 +3,10 @@
 //! all (D8: unattended schedule runs never wait).
 
 use butler_core::json::JsonDocument;
-use butler_turn::btcc::{AuthorityLoopContinuation, ToolExecutionError, TurnTaint};
+use butler_turn::btcc::{
+    AccessDecision, AuthorityLoopContinuation, CapabilityKind, GrantUse, ToolExecutionError,
+    TurnTaint,
+};
 use serde_json::{Map, Value, json};
 
 use super::GuidedTools;
@@ -19,6 +22,9 @@ const WEB_KEY: &str = "turnWeb";
 pub(crate) struct TurnGuard {
     pub(super) schedule_run: Option<butler_turn::btcc::ScheduleRunContext>,
     pub(super) initial_taint: TurnTaint,
+    /// The user wrote this turn's message: the App did not compose it (no
+    /// `appPosted`, no `messageOrigin`) and no schedule posted it.
+    pub(super) user_started: bool,
 }
 
 impl TurnGuard {
@@ -29,7 +35,27 @@ impl TurnGuard {
                 .cloned()
                 .and_then(|run| serde_json::from_value(run).ok()),
             initial_taint: initial_taint(context, restored),
+            user_started: context["appPosted"] != true
+                && context.get("messageOrigin").is_none()
+                && !context["scheduleRun"].is_object(),
         }
+    }
+}
+
+/// A delete is irreversible, and a message the user did not write may carry
+/// content Butler read, so such a turn always asks.
+pub(super) fn unrequested_delete(
+    owner: &GuidedTools,
+    kind: CapabilityKind,
+    decision: AccessDecision,
+) -> AccessDecision {
+    if kind == CapabilityKind::SessionDelete
+        && !owner.binding.turn_guard.user_started
+        && !matches!(decision, AccessDecision::Deny(_))
+    {
+        AccessDecision::Ask(GrantUse::Ignore)
+    } else {
+        decision
     }
 }
 
@@ -211,7 +237,7 @@ fn grant_kind(capability: &str) -> &'static str {
             "schedule"
         }
         "set_wallpaper" | "save_wallpaper_module" => "settings",
-        "start_topic_conversation" => "conversation",
+        "start_topic_conversation" | "manage_conversation_sessions" => "conversation",
         name if name.starts_with("browser_") => "browser",
         _ => "other",
     }

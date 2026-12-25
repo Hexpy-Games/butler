@@ -165,6 +165,8 @@ pub(super) const CLAIM_SQL: &str =
                claim_owner=?2, claimed_at=?3, lease_expires_at=?4, updated_at=?3 \
              WHERE id=?5 AND chat_id=?6 AND state='queued'
                AND NOT EXISTS (SELECT 1 FROM session_queue_pauses p WHERE p.chat_id=?6)
+               AND NOT EXISTS (SELECT 1 FROM app_session_deferred_actions d
+                 JOIN turns r ON r.id=d.turn_id WHERE d.chat_id=?6 AND r.state='delivered')
                AND (json_type(control_resolution_json,'$.subsession_result') IS 'object'
                     OR NOT EXISTS (SELECT 1 FROM app_initiated_messages i WHERE i.chat_id=?6 AND i.kind='work_result' AND i.state='held' AND i.posting=1))
                AND NOT EXISTS (SELECT 1 FROM session_queued_messages active

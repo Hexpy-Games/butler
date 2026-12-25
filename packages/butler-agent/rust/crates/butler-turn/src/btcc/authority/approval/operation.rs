@@ -152,6 +152,9 @@ pub(in crate::btcc::authority) fn exact_operation(facts: ApprovalFacts<'_>) -> A
 }
 
 fn display_targets(facts: &ApprovalFacts<'_>, paths: Vec<&str>) -> Vec<String> {
+    if facts.capability == "manage_conversation_sessions" {
+        return conversation_targets(facts.input);
+    }
     if facts.capability == "propose_permission_rule" {
         paths.into_iter().map(str::to_owned).collect()
     } else if paths.is_empty() {
@@ -170,6 +173,31 @@ fn display_targets(facts: &ApprovalFacts<'_>, paths: Vec<&str>) -> Vec<String> {
             )
             .collect()
     }
+}
+
+/// Every conversation the action changes, named as the App names it.
+fn conversation_targets(input: &Value) -> Vec<String> {
+    let text = |value: &Value| value.as_str().unwrap_or("").to_owned();
+    input["chats"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .map(|chat| {
+            let mut title = text(&chat["title"]);
+            if input["action"] != "rename"
+                && let Some(previous) = chat["previous_title"].as_str()
+            {
+                title = format!("{title} ({previous})");
+            }
+            match input["action"].as_str() {
+                Some("rename") => format!("{title} → {}", text(&input["title"])),
+                Some("move") if input["project_name"].is_string() => {
+                    format!("{title} → {}", text(&input["project_name"]))
+                }
+                _ => title,
+            }
+        })
+        .collect()
 }
 
 fn image_operation(facts: &ApprovalFacts<'_>) -> Option<ImageApprovalOperation> {

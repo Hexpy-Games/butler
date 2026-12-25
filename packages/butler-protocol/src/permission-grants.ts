@@ -1,6 +1,6 @@
 /** `GET /authority-permissions` rows and their settings grouping, shared by desktop and mobile. */
 export type GrantScope = "conversation" | "project" | "always";
-export type GrantKind = "command" | "fileRead" | "fileWrite" | "browser" | "network" | "tool" | "other";
+export type GrantKind = "command" | "fileRead" | "fileWrite" | "browser" | "network" | "tool" | "conversation" | "other";
 export interface GrantRef { grant_ref: string; session_id: string }
 export interface GrantRecord extends GrantRef {
   effect?: "allow" | "deny" | "ask";
@@ -22,16 +22,18 @@ export function grantKind(capability: string): GrantKind {
   if (capability.startsWith("browser_")) return "browser";
   if (/^(web_|fetch_|http_)/u.test(capability)) return "network";
   if (capability === "call_mcp_tool") return "tool";
+  if (capability === "manage_conversation_sessions") return "conversation";
   return "other";
 }
 
 /** Browser site scopes (Rust `site_scope` / `signed_in_scope`). */
 const BROWSER_SITE = /^browser:(signed_out|signed_in):(\S+)$/u;
 
-/** A grant target as shown: a signed-out site scope reads as its site, a signed-in one as its site plus `signedIn`; any other target as stored. */
-export function grantTargetText(target: string, signedIn: string): string {
+/** A grant target as shown: a signed-out site scope reads as its site, a signed-in one as its site plus `labels.signedIn`, the chat deletion scope as `labels.deleteConversation`; any other target as stored. */
+export function grantTargetText(target: string, labels: { signedIn: string; deleteConversation: string }): string {
+  if (target === "conversation:delete") return labels.deleteConversation;
   const scope = BROWSER_SITE.exec(target);
-  return !scope ? target : scope[1] === "signed_in" ? `${scope[2]} · ${signedIn}` : scope[2]!;
+  return !scope ? target : scope[1] === "signed_in" ? `${scope[2]} · ${labels.signedIn}` : scope[2]!;
 }
 
 /** Group by the approved public identity, retaining every storage reference and conversation. */

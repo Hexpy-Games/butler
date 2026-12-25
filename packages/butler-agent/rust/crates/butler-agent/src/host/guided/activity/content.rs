@@ -314,6 +314,7 @@ fn tool_title(name: &str, args: &serde_json::Map<String, Value>) -> String {
         "recall_memory" => "Find a saved memory",
         "read_conversation_context" => "Review conversation context",
         "list_conversation_sessions" => "Find a conversation",
+        "manage_conversation_sessions" => "Manage conversations",
         "read_conversation_session" => "Review a conversation",
         "summarize_user_profile" => "Get to know you",
         "update_explicit_memory" => "Save an instruction",

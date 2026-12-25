@@ -205,6 +205,7 @@ fn transfer_history(db: &Connection, archived: &str) -> Result<(), GatewayApplic
         ("turns", "chat_id"),
         ("session_queued_messages", "chat_id"),
         ("session_queue_pauses", "chat_id"),
+        ("app_session_deferred_actions", "chat_id"),
         ("app_transcript_projection_checkpoints", "chat_id"),
         ("app_transport_projection_staged_outbounds", "chat_id"),
     ] {

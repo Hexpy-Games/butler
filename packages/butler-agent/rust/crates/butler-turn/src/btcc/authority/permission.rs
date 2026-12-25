@@ -108,9 +108,17 @@ fn permission(facts: PermissionFacts<'_>) -> AuthorityResult<ConversationPermiss
                 })
                 .into()
         },
-        description: permission_description(file_edit, command, executable),
+        description: if deletes_conversations(capability, input) {
+            "이 대화에서 요청한 대화 삭제에 적용".into()
+        } else {
+            permission_description(file_edit, command, executable)
+        },
         created_at: String::new(),
     })
+}
+
+fn deletes_conversations(capability: &str, input: &Value) -> bool {
+    capability == ToolName::ManageConversationSessions.as_str() && input["action"] == "delete"
 }
 
 /// The site whose data grant answers this request: a navigation to one site,
@@ -139,7 +147,10 @@ fn permission_scope_key(
         collation,
         ..
     } = facts;
-    let scope = if let Some(site) = data_site(capability, input) {
+    let scope = if deletes_conversations(capability, input) {
+        // Allowing a delete covers later deletes asked from this conversation.
+        json!({"kind":"session_delete","capability":capability})
+    } else if let Some(site) = data_site(capability, input) {
         // Opening, reading and typing on a site share one grant; commits do not.
         json!({"kind":"browser_site","capability":"browser_site_data","target":site})
     } else if capability == "browser_act" && input["always_confirm"] != true {

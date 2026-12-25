@@ -136,6 +136,7 @@ const COLUMNS: &[(&str, &str, &str)] = &[
         "INTEGER NOT NULL DEFAULT 0",
     ),
     ("chats", "computer_id", "TEXT"),
+    ("chats", "title_before_tool", "TEXT"),
 ];
 
 pub(super) fn table_exists(connection: &Connection, table: &str) -> Result<bool, AppStorageError> {

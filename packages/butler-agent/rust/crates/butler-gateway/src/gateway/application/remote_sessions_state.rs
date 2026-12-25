@@ -1,6 +1,33 @@
 use super::{AppApplication, AppSessionSummary};
-use crate::gateway::remote_computers::{self, SessionStateCache, session_state_path};
-use std::collections::{HashMap, hash_map::Entry};
+use crate::gateway::remote_computers::{self, SessionStateCache, active_state, session_state_path};
+use std::{
+    collections::{HashMap, HashSet, hash_map::Entry},
+    path::Path,
+};
+
+/// What the computer last reported about its conversations.
+async fn cached_state(butler_data: &Path, computer_id: &str) -> Option<SessionStateCache> {
+    tokio::fs::read(session_state_path(butler_data, computer_id))
+        .await
+        .ok()
+        .and_then(|bytes| serde_json::from_slice::<SessionStateCache>(&bytes).ok())
+        .filter(|loaded| loaded.version == 1)
+}
+
+/// The chats of the computer whose cached turn state is an active one; a turn
+/// waiting for the user's approval is not running.
+pub async fn remote_running_sessions(butler_data: &Path, computer_id: &str) -> HashSet<String> {
+    cached_state(butler_data, computer_id)
+        .await
+        .into_iter()
+        .flat_map(|loaded| loaded.sessions)
+        .filter(|(_, state)| {
+            let turn = state.active_turn_state.as_deref();
+            active_state(turn) && turn != Some("waiting_for_form")
+        })
+        .map(|(chat, _)| chat)
+        .collect()
+}
 
 impl AppApplication {
     pub(super) async fn load_remote_sessions(&self, sessions: &mut [AppSessionSummary]) {
@@ -23,13 +50,7 @@ impl AppApplication {
             session.computer_name = name.map(|name| (*name).to_owned());
             let state = if name.is_some() {
                 if let Entry::Vacant(entry) = cache.entry(computer_id) {
-                    let path = session_state_path(&self.butler_data, computer_id);
-                    let loaded = tokio::fs::read(path)
-                        .await
-                        .ok()
-                        .and_then(|bytes| serde_json::from_slice::<SessionStateCache>(&bytes).ok())
-                        .filter(|loaded| loaded.version == 1);
-                    entry.insert(loaded);
+                    entry.insert(cached_state(&self.butler_data, computer_id).await);
                 }
                 cache
                     .get(computer_id)

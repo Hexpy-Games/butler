@@ -2,12 +2,14 @@
 //! all-chats instructions and its profile.
 use std::{path::PathBuf, sync::Arc};
 
+use crate::host::conversation_running::mark_delegated_running;
 use crate::host::runtime::MemoryReads;
 use butler_gateway::gateway::{
     GatewayApplicationError, RemovedComputerMessage, RemovedComputerTurn,
 };
 use butler_memory::cognition::RememberedRuleOwner;
 use butler_memory::profile::ProfileService;
+use butler_turn::btcc::SubsessionService;
 use butler_turn::context_ports::{ProfilePromptPort, PromptProjectionInput};
 use butler_turn::conversation::{
     AgentConversationStore, CanonicalMemoryReadBinding, CompletionObservation,
@@ -24,6 +26,7 @@ pub(crate) struct ComputerMemory {
     pub(crate) rules: Arc<RememberedRuleOwner>,
     pub(crate) profile: Arc<ProfileService>,
     pub(crate) reads: MemoryReads,
+    pub(crate) subsessions: Arc<SubsessionService>,
 }
 
 impl ComputerMemory {
@@ -297,7 +300,7 @@ impl ComputerMemory {
                 .query
                 .query(binding, read.arguments)
                 .await
-                .map_err(|e| e.code()),
+                .map_err(|e| e.code().to_owned()),
             "recall_memory" => reads
                 .recall
                 .recall_tool(
@@ -307,22 +310,34 @@ impl ComputerMemory {
                     read.arguments,
                 )
                 .await
-                .map_err(|e| e.code()),
-            "list_conversation_sessions" => reads
-                .tools
-                .list(binding, read.arguments)
-                .await
-                .map_err(|e| e.code()),
+                .map_err(|e| e.code().to_owned()),
+            "list_conversation_sessions" => self.list_conversations(binding, read.arguments).await,
             "read_conversation_session" => reads
                 .reference
                 .read(binding, read.arguments)
                 .await
-                .map_err(|e| e.code()),
-            _ => Err("unsupported_tool"),
+                .map_err(|e| e.code().to_owned()),
+            _ => Err("unsupported_tool".to_owned()),
         };
         Ok(match result {
             Ok(value) => json!({"read_id": read.read_id, "result": value}),
             Err(code) => json!({"read_id": read.read_id, "error": code}),
         })
+    }
+
+    async fn list_conversations(
+        &self,
+        binding: CanonicalMemoryReadBinding,
+        arguments: Value,
+    ) -> Result<Value, String> {
+        let listed = self
+            .reads
+            .tools
+            .list(binding, arguments)
+            .await
+            .map_err(|e| e.code().to_owned())?;
+        mark_delegated_running(&self.subsessions, &self.data, listed)
+            .await
+            .map_err(|e| e.code().to_owned())
     }
 }

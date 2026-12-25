@@ -243,6 +243,11 @@ async fn general_clears_while_a_turn_never_settles_and_its_late_answer_lands_in_
         turn,
         mut held,
     } = held_turn("GENERAL-CLEAR-STUCK", delivering_a_file()).await?;
+    let app = rusqlite::Connection::open(s.sandbox.data.join("app-server/butler-client.sqlite"))?;
+    app.execute(
+        "INSERT INTO app_session_deferred_actions VALUES('general',?1,'stop')",
+        [&turn],
+    )?;
     let clear =
         s.gw.post("/sessions/general/clear", json!({"title":"Stuck"}))
             .await?;
@@ -250,6 +255,14 @@ async fn general_clears_while_a_turn_never_settles_and_its_late_answer_lands_in_
     let archive = clear.data()["archived_session"]["id"].as_str().unwrap();
     assert_eq!(s.gw.messages("general").await?, [] as [Value; 0]);
     assert_eq!(s.gw.turns("general").await?, [] as [Value; 0]);
+    // A Stop waiting on the archived turn leaves General with it.
+    let left: i64 = app.query_row(
+        "SELECT COUNT(*) FROM app_session_deferred_actions WHERE chat_id='general'",
+        [],
+        |row| row.get(0),
+    )?;
+    assert_eq!(left, 0);
+    drop(app);
     // The streamed partial stays beside the failure line.
     let cut = replies(&s, archive, &turn).await?;
     let with = |status: &str| cut.iter().filter(|m| m["status"] == status).count();

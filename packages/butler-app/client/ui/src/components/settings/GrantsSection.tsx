@@ -4,7 +4,7 @@ import { appCopy, useAppLocale } from "@/app/copy.ts";
 import { CardList, EmptyLine, Input, Inline, NativeSelect, NativeSelectOption, Stack } from "@/butler-ds";
 import { GrantRow } from "./GrantRow";
 import { useGrants } from "./useGrants";
-import type { GrantKind } from "../../../../../../butler-protocol/src/permission-grants.ts";
+import { grantTargetText, type GrantKind } from "../../../../../../butler-protocol/src/permission-grants.ts";
 
 const SEARCH_AFTER = 8;
 export function GrantsSection({ grants }: { grants: ReturnType<typeof useGrants> }) {
@@ -16,11 +16,13 @@ export function GrantsSection({ grants }: { grants: ReturnType<typeof useGrants>
   const kinds = useMemo(() => [...new Set(grants.rows.map(row => row.kind))], [grants.rows]);
   const hasFilters = grants.rows.length > SEARCH_AFTER;
   const search = hasFilters ? query.trim().toLocaleLowerCase(locale) : "";
+  const approval = appCopy.interfaceTemplates.approvalRequest;
+  const signedIn = approval.browserMode.signed_in, deleteConversation = approval.covers.deleteConversation;
   const searchable = useMemo(() => grants.rows.map(row => ({
     row,
-    texts: [row.target, row.cwd ?? "", ...[...row.places].map(([id, title]) => sessionDisplayTitle({ id, title: title ?? copy.deletedChat })), row.project ?? "", copy.kind[row.kind]]
+    texts: [grantTargetText(row.target, { signedIn, deleteConversation }), row.cwd ?? "", ...[...row.places].map(([id, title]) => sessionDisplayTitle({ id, title: title ?? copy.deletedChat })), row.project ?? "", copy.kind[row.kind]]
       .map(text => text.toLocaleLowerCase(locale)),
-  })), [grants.rows, locale, copy.deletedChat, copy.kind]);
+  })), [grants.rows, locale, copy.deletedChat, copy.kind, signedIn, deleteConversation]);
   const visible = useMemo(() => searchable.filter(({ row, texts }) =>
     (!hasFilters || kind === "all" || row.kind === kind) && (!search || texts.some(text => text.includes(search))))
     .map(({ row }) => row), [searchable, hasFilters, kind, search]);

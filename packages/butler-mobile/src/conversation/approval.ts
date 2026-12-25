@@ -1,6 +1,6 @@
 import { getAppCopy, type AppCopy, type AppLocale } from "../../../butler-i18n/src/index.ts";
 import { imageApprovalLines, readImageApproval, type ImageApprovalOperation } from "../../../butler-protocol/src/index.ts";
-import type { AnsweredUserQuestions, ConversationMessage, ApprovalSummaryWire, PendingUserQuestions, SessionView, UserQuestion, UserQuestionAnswer } from "../../../butler-protocol/src/index.ts";
+import type { ApprovalSummaryWire, PendingUserQuestions, SessionView } from "../../../butler-protocol/src/index.ts";
 
 type AccessMode = NonNullable<NonNullable<ApprovalSummaryWire["schedule"]>["access_mode"]>;
 type ApprovalTarget = ApprovalSummaryWire["targets"][number];
@@ -25,7 +25,7 @@ type ApprovalRequestCopy = AppCopy["interfaceTemplates"]["approvalRequest"];
 
 export const APPROVAL_ACTION_KINDS = [
   "generate_image", "edit_image", "edit_files", "run_command", "network_command", "web_request", "use_connector", "manage_schedule",
-  "update_project", "start_conversation", "restart_service", "create_worktree", "switch_folder", "other",
+  "update_project", "start_conversation", "restart_service", "create_worktree", "switch_folder", "manage_conversation", "other",
 ] as const;
 export type ApprovalActionKind = (typeof APPROVAL_ACTION_KINDS)[number];
 
@@ -198,7 +198,8 @@ export function approvalRequestView(
     pathDetails: operation ? operationTargets(operation, copy) : [...(!COMMAND_KINDS.has(actionKind) ? approval.examples.filter(isAbsolutePath) : []),
       ...approval.targets.filter(target => target.kind === "outside").map(target => target.path)],
     ruleText,
-    conversationScope: ruleText ?? (approval.targets.some(target => target.kind === "outside") ? copy.covers.other : actionKind === "edit_files" ? copy.covers.editFiles(workspace)
+    conversationScope: ruleText ?? (conversationAction(approval) === "delete" ? copy.covers.deleteConversation
+      : approval.targets.some(target => target.kind === "outside") ? copy.covers.other : actionKind === "edit_files" ? copy.covers.editFiles(workspace)
       : COMMAND_KINDS.has(actionKind) ? copy.covers.command(workspace)
         : copy.covers.other),
     actionKind,
@@ -219,6 +220,8 @@ function actionDetails(approval: ApprovalSummary, kind: ApprovalActionKind,
     ...(typeof schedule.browserSignin === "boolean" ? [copy.scheduleSignin(schedule.browserSignin)] : []),
     ...(typeof schedule.browserPayment === "boolean" ? [copy.schedulePayment(schedule.browserPayment)] : []), ...approval.examples].filter(Boolean);
   if (kind === "manage_schedule") return [copy.scheduleUnavailable];
+  // Every chat gets its own line, also when two share a title.
+  if (kind === "manage_conversation" && operation) return operation.targets;
   // An example is a capped copy of the command: when the operation carries the whole command, a prefix of it is a duplicate.
   const examples = approval.examples.filter(example => !operation?.command || example === operation.command || !operation.command.startsWith(example));
   if (!operation) return details(approval, kind, card, copy);
@@ -227,7 +230,7 @@ function actionDetails(approval: ApprovalSummary, kind: ApprovalActionKind,
   return lines.filter((line, index) => lines.findIndex(other => detailText(other) === detailText(line)) === index);
 }
 
-const SENTENCE_KINDS: ReadonlySet<string> = new Set(["web_request", "manage_schedule"]);
+const SENTENCE_KINDS: ReadonlySet<string> = new Set(["web_request", "manage_schedule", "manage_conversation"]);
 
 /** An operation's targets as shown; a command's target is the folder it runs in. */
 function operationTargets(operation: NonNullable<ApprovalSummary["operation"]>, copy: ApprovalRequestCopy): string[] {
@@ -260,6 +263,11 @@ function sentence(kind: ApprovalActionKind, approval: ApprovalSummary, workspace
         : copy.useConnector(path || null, null);
     }
     case "manage_schedule": return copy.manageSchedule[scheduleOperation(approval).operation];
+    case "manage_conversation": {
+      const action = conversationAction(approval);
+      if (action === "delete") return copy.manageConversation.delete(approval.count);
+      return action ? copy.manageConversation[action] : copy.generic;
+    }
     case "update_project": return copy.updateProject;
     case "start_conversation": return copy.startConversation;
     case "restart_service": return copy.restartService;
@@ -282,6 +290,15 @@ function scheduleOperation(approval: ApprovalSummary): { operation: "create" | "
   if (operation === "delete" || operation === "delete_automation") return { operation: "delete" };
   if (operation === "due") return { operation: "run" };
   return { operation: "change" };
+}
+
+function conversationAction(approval: ApprovalSummary): keyof ApprovalRequestCopy["manageConversation"] | undefined {
+  const path = approval.targets.find((target) => target.kind === "conversation")?.path ?? "";
+  const [, action = ""] = path.split(":");
+  switch (action) {
+    case "rename": case "archive": case "unarchive": case "stop": case "move": case "move_out": case "delete": return action;
+    default: return undefined;
+  }
 }
 
 function details(
@@ -440,20 +457,6 @@ function scheduleTiming(value: NonNullable<ApprovalSummary["schedule"]>, appCopy
   return `${frequency} · ${once ? time : appCopy.automations.next(time)}`;
 }
 
-export interface QuestionDraft { id: string; selected: number[]; text: string; other: string; skipped: boolean }
-
-export function answerOptions(q: UserQuestion) {
-  return q.kind === "text" ? [] : q.options.filter(o => !o.kind || o.kind === "answer" || o.kind === "password_setup");
-}
-export function answerWire(questions: readonly UserQuestion[], answers: readonly QuestionDraft[]): UserQuestionAnswer[] {
-  return questions.map(q => {
-    const a = answers.find(a => a.id === q.id);
-    const options = answerOptions(q);
-    return { id: q.id, selected: a?.selected.flatMap(i => options[i] && options[i].kind !== "password_setup" ? [options[i].id] : []) ?? [],
-      custom: a?.other.trim() || a?.text.trim() || null, skipped: a?.skipped ?? true };
-  });
-}
-
 export type PendingDecision = { kind: "approval"; card: AuthorityApprovalCard; count: number }
   | { kind: "handoff"; card: AuthorityApprovalCard } | { kind: "question"; request: PendingUserQuestions };
 
@@ -465,34 +468,4 @@ export function pendingDecision(view: SessionView): PendingDecision | null {
   if (cards[0]) return browserHandoffView(cards[0], getAppCopy().interfaceTemplates.approvalRequest)
     ? { kind: "handoff", card: cards[0] } : { kind: "approval", card: cards[0], count: cards.length };
   return view.pending_questions?.[0] ? { kind: "question", request: view.pending_questions[0] } : null;
-}
-
-export type ConversationRow = ConversationMessage | { id: string; questionAnswer: AnsweredUserQuestions };
-
-export function withQuestionAnswers(
-  messages: ConversationMessage[], answers: readonly AnsweredUserQuestions[], visible: (message: ConversationMessage) => boolean,
-): ConversationRow[] {
-  const firstAssistant = new Map<string, string>();
-  const lastMessage = new Map<string, string>();
-  const previousMessage = new Map<string, string | undefined>();
-  for (const [index, message] of messages.entries()) {
-    if (message.turn_id) lastMessage.set(message.turn_id, message.id);
-    if (message.turn_id && message.role === "assistant" && !firstAssistant.has(message.turn_id)) {
-      firstAssistant.set(message.turn_id, message.id);
-    }
-    previousMessage.set(message.id, messages[index - 1]?.id);
-  }
-  const after = new Map<string | undefined, ConversationRow[]>();
-  const replaced = new Set<string>();
-  for (const answer of answers) {
-    if (answer.response.status !== "answered") continue;
-    const id = previousMessage.has(answer.followup_message_id) ? previousMessage.get(answer.followup_message_id)
-      : firstAssistant.get(answer.source_turn_id) ?? lastMessage.get(answer.source_turn_id) ?? messages.at(-1)?.id;
-    replaced.add(answer.followup_message_id);
-    const rows = after.get(id) ?? [];
-    rows.push({ id: answer.request_ref, questionAnswer: answer });
-    after.set(id, rows);
-  }
-  return [...(after.get(undefined) ?? []), ...messages.flatMap(message => [message, ...(after.get(message.id) ?? [])])]
-    .filter(row => "questionAnswer" in row || (!replaced.has(row.id) && visible(row)));
 }

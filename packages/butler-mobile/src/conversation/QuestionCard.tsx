@@ -5,7 +5,7 @@ import type { AnsweredUserQuestions, AuthorityDecisionResult, PendingUserQuestio
 import { Button, ButtonGroup, DecisionCard, ListGroup, ListGroupItem, ListRow, Surface, Text, TextField, useTokens } from "@/ds";
 import { useAppLocale } from "@/i18n";
 import { useConversation } from "./live";
-import { answerOptions, answerWire, type QuestionDraft } from "./approval";
+import { answerOptions, answerWire, type QuestionDraft } from "./questionAnswers";
 
 export function QuestionCard({ request, sessionId, reload }: { request: PendingUserQuestions; sessionId: string; reload(): void }) {
   const copy = getAppCopy(useAppLocale()), labels = copy.interfaceDetails.questionPanel;
