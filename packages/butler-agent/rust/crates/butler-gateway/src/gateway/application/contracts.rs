@@ -275,7 +275,6 @@ pub struct AppApplicationDependencies {
     pub new_chat_briefing: Arc<dyn AppNewChatBriefingPort>,
     pub monitoring: Arc<dyn super::AppMonitoringPort>,
     pub project_dashboard_ledger: Arc<dyn super::AppProjectDashboardLedgerPort>,
-    pub plan_decision_ledger: Arc<dyn super::AppPlanDecisionLedgerPort>,
     pub project_dashboard_briefing: Arc<dyn super::AppProjectDashboardBriefingPort>,
     pub relocation_host: Arc<dyn super::AppRelocationHost>,
     pub context_read: Arc<dyn AppContextReadPort>,
@@ -436,7 +435,8 @@ pub struct ClaimedNativeSnapshot {
     pub project_sources: Value,
     pub content_parts: Option<crate::gateway::MessageContent>,
     pub authority_request_ref: Option<String>,
-    pub plan_id: Option<String>,
+    /// `{title,text}` of the accepted proposal this message carries out.
+    pub accepted_proposal: Option<Value>,
     pub attached_files: Vec<AppMessageFileSnapshot>,
     pub queue_attachments: Value,
     pub reference_chats: Vec<AppReferencedChatSnapshot>,

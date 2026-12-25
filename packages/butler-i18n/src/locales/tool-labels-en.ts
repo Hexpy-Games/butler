@@ -83,6 +83,7 @@ export const additionalToolLabels = {
   read_operation_result: "Read operation result",
   promote_reviewed_candidate: "Apply reviewed changes",
   answer_blocks: "Build answer cards",
+  propose_plan: "Propose a plan",
   output_publish: "Publish artifact",
   output_check: "Check artifact",
   browser_selection: "Read selection",

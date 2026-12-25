@@ -24,7 +24,7 @@ mod subsession_queue;
 pub(crate) mod vault_switch;
 mod web_owner;
 mod work_ports;
-use super::{AcceptedPlanProducer, ConversationObserver};
+use super::ConversationObserver;
 use super::{
     GuidedCatalog, GuidedPreparation, GuidedTurnFactoryAdapter, ResolvedInstallation,
     SystemIdentity, SystemPromptClock,
@@ -153,7 +153,6 @@ impl AgentRuntime {
         .await?;
         startup.phase("profile");
         let project_ledger = ProjectLedger::with_collation(&paths.data_root, 2, collation.clone());
-        let plans = AcceptedPlanProducer::from_ledger(project_ledger.clone());
         let project_tools = Arc::new(crate::host::guided::project_tools::GuidedProjectTools::new(
             project_ledger.clone(),
             commands.clone(),
@@ -271,7 +270,6 @@ impl AgentRuntime {
             preparation: GuidedPreparation {
                 catalog,
                 workspace: workspace_recovery.clone(),
-                accepted_plans: plans.clone(),
                 work: work_service,
                 authority: authority.clone(),
                 journal: restart_tool_journal.clone(),
@@ -355,7 +353,7 @@ impl AgentRuntime {
             conversation_reference: reads.reference.clone(),
             conversation_tools: reads.tools.clone(),
             observer: observer.clone(),
-            plans,
+            project_ledger: project_ledger.clone(),
             command,
             commands,
             tool_output,

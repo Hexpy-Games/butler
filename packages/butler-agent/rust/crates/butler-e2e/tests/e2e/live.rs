@@ -24,6 +24,7 @@ mod browse_shop;
 mod drift;
 mod hedge;
 pub(crate) mod hedge_v2;
+mod plan_mode;
 pub(super) mod profile;
 mod recall;
 mod siwc;

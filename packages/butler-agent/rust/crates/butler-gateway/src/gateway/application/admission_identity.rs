@@ -4,7 +4,7 @@ use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 
 use super::{AppIdentityClock, GatewayApplicationError, MessageContent, PreparedAppAdmission};
-use crate::gateway::MessageSendRequest;
+use crate::gateway::{InputOrigin, MessageSendRequest};
 use butler_core::public_text::trim_js_whitespace;
 
 pub(super) fn stable_client_id(
@@ -55,14 +55,6 @@ pub(super) fn input_digest(
     request: &MessageSendRequest,
     prepared: &PreparedAppAdmission,
 ) -> Result<String, GatewayApplicationError> {
-    input_digest_with_plan(request, prepared, None)
-}
-
-pub(super) fn input_digest_with_plan(
-    request: &MessageSendRequest,
-    prepared: &PreparedAppAdmission,
-    plan_id: Option<&str>,
-) -> Result<String, GatewayApplicationError> {
     let requested_ids = request
         .attachments
         .as_ref()
@@ -91,8 +83,9 @@ pub(super) fn input_digest_with_plan(
     if let Some(project) = request.expected_project_id.as_ref() {
         object.insert("expected_project_id".into(), project.clone().into());
     }
+    // `plan_id` stays so digests of stored rows still match a replayed request.
     object.insert("explicit_controls".into(),json!({"model":request.model,"reasoning_effort":request.reasoning_effort,
-        "access_mode":request.access_mode,"plan_mode":request.plan_mode,"plan_id":plan_id,"authority_request_ref":null}));
+        "access_mode":request.access_mode,"plan_mode":request.plan_mode,"plan_id":null,"authority_request_ref":null}));
     object.insert(
         "admission_identity".into(),
         prepared.admission_identity.clone(),
@@ -123,18 +116,26 @@ pub(super) fn resolve_message(
     db: &rusqlite::Connection,
     subscribers: &super::EventSubscribers,
     chat: &str,
-    request: &crate::gateway::MessageSendRequest,
+    (request, origin): (&MessageSendRequest, InputOrigin),
     facts: &std::sync::Arc<super::AppSettingsFacts>,
     now: &str,
 ) -> Result<super::settings::ResolvedControls, super::storage::AppStorageError> {
-    let mut resolution =
-        super::settings::resolve_for_message_send(db, subscribers, chat, request, facts, now)?;
-    if let Some(reference) = request
+    let answered = request
         .client_message_id
         .as_ref()
         .and_then(Value::as_str)
-        .and_then(|id| id.strip_prefix(super::question_followup::CLIENT_ID_PREFIX))
-    {
+        .and_then(|id| id.strip_prefix(super::question_followup::CLIENT_ID_PREFIX));
+    // A late answer is the person's own input, also when the restart path sends it.
+    let origin = answered.map_or(origin, |_| InputOrigin::User);
+    let mut resolution = super::settings::resolve_for_message_send(
+        db,
+        subscribers,
+        chat,
+        (request, origin),
+        facts,
+        now,
+    )?;
+    if let Some(reference) = answered {
         resolution.persisted["message_origin"] = "question_followup".into();
         resolution.persisted["question_ref"] = reference.into();
     }

@@ -98,9 +98,7 @@ pub use application::{
     AppModelCatalogPort, AppModelFallbackFacts, AppModelMetadata, AppMonitorPage,
     AppMonitoringPort, AppNativeAssetResolver, AppNativeIngress, AppNewChatBriefingPort,
     AppNewChatBriefingRequest, AppPersonalizationCommand, AppPersonalizationEvent,
-    AppPersonalizationPort, AppPersonalizationResult, AppPlanDecisionAction,
-    AppPlanDecisionLedgerError, AppPlanDecisionLedgerFuture, AppPlanDecisionLedgerPort,
-    AppPlanDecisionPlan, AppPlanDecisionRequest, AppPlanDecisionResult, AppPlanDecisionStatus,
+    AppPersonalizationPort, AppPersonalizationResult, AppPlanProposalAccept,
     AppProjectActionResult, AppProjectDashboardActionProgress, AppProjectDashboardBriefingPort,
     AppProjectDashboardBriefingPrompt, AppProjectDashboardBriefingRequest,
     AppProjectDashboardCheckpoint, AppProjectDashboardDisposition, AppProjectDashboardLedgerError,
@@ -157,10 +155,10 @@ pub use protocol::{
     AppEventEnvelope, ArtifactKind, ArtifactOpenAction, ChangedFileDetail, DeliveryState,
     EventReplayView, HealthView, InputOrigin, MessageContent, MessageContentPart, MessageFileKind,
     MessageFileRef, MessageListView, MessageRecord, MessageRole, MessageSendRequest,
-    MessageSendResult, MessageStatus, ProgressState, ProjectSourceReference, QueueState,
-    QueuedMessageRecord, RuntimeReadinessView, SendMessageCommand, SessionArtifactSummary,
-    SessionControlState, SessionQueueUpdateRequest, SessionQueueView, TurnListView,
-    TurnProgressSnapshotView, TurnRecord, TurnState,
+    MessageSendResult, MessageStatus, PlanProposal, PlanProposalStatus, ProgressState,
+    ProjectSourceReference, QueueState, QueuedMessageRecord, RuntimeReadinessView,
+    SendMessageCommand, SessionArtifactSummary, SessionControlState, SessionQueueUpdateRequest,
+    SessionQueueView, TurnListView, TurnProgressSnapshotView, TurnRecord, TurnState,
 };
 pub use published_event::{EventSubscription, PublishedEvent};
 pub use security_settings::{

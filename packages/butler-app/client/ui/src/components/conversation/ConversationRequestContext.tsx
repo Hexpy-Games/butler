@@ -5,7 +5,6 @@ import { createPortal } from "react-dom";
 import { ComposerQuestionPanel, Stack } from "@/butler-ds";
 import { useComposerDecision } from "./hooks/useComposerDecision";
 import { ComposerAuthorityDecisionSurface } from "./ComposerAuthorityDecisionSurface";
-import { ComposerPlanDecisionSurface } from "./ComposerPlanDecisionSurface";
 import { ComputerPasswordSheet } from "./ComputerPasswordSheet";
 
 interface RequestSlot {
@@ -39,14 +38,13 @@ export function ConversationRequestProvider({ children }: { children: ReactNode 
 export function ConversationRequestPortal({ decision }: { decision: ReturnType<typeof useComposerDecision> }) {
   const slot = useConversationRequest();
   if (!slot?.target) return null;
-  const { authority, question, plan } = decision;
+  const { authority, question } = decision;
   const content = authority && !authority.composingMessage
     ? <ComposerAuthorityDecisionSurface decision={authority} placement="conversation" />
     : !authority && question ? <>
       <ComposerQuestionPanel key={question.key} {...question.panel} placement="conversation" />
       {question.passwordSheet && <ComputerPasswordSheet key={question.key + ":password"} {...question.passwordSheet} />}
-    </>
-    : !authority && plan && !plan.editingInstruction ? <ComposerPlanDecisionSurface decision={plan} placement="conversation" /> : null;
+    </> : null;
   return createPortal(content, slot.target);
 }
 
@@ -54,11 +52,10 @@ export function useConversationDecision(isComposing: boolean, enabled: boolean) 
   const decision = useComposerDecision(isComposing, enabled);
   const requestSlot = useConversationRequest();
   const active = Boolean(decision.authority && !decision.authority.composingMessage ||
-    !decision.authority && (decision.question || decision.plan && !decision.plan.editingInstruction));
+    !decision.authority && decision.question);
   const kind = decision.authority ? "approval" : decision.question ? "question" : undefined;
   useEffect(() => { requestSlot?.setActive(active); requestSlot?.setKind(kind); }, [requestSlot?.setActive, requestSlot?.setKind, active, kind]);
   const surface = {
-    planDecision: requestSlot && !decision.plan?.editingInstruction ? undefined : decision.plan,
     authorityDecision: requestSlot && !decision.authority?.composingMessage ? undefined : decision.authority,
   };
   return { decision, requestSlot, surface };

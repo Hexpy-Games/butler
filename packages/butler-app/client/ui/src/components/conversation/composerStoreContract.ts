@@ -65,6 +65,12 @@ export interface ComposerStore {
   setContextPopoverOpen: (open: boolean) => void;
   accessMode: AccessMode;
   planMode: boolean;
+  planModeAvailable: boolean;
+  /** The chat stores plan mode on where it is unavailable. */
+  planModeBlocked: boolean;
+  /** The proposal whose changes are being written, in the open chat. */
+  revisingProposal: { messageId: string; title: string } | null;
+  setRevisingProposal: (proposal: ComposerStore["revisingProposal"]) => void;
   model: string;
   modelState: ComposerModelState;
   reasoning: ReasoningEffort;
@@ -85,7 +91,6 @@ export interface ComposerStore {
   ) => void;
   handleAccessModeChange: (mode: AccessMode) => void;
   handlePlanModeChange: (checked: boolean) => void;
-  applyServerPlanMode: (enabled: boolean) => void;
   handleModelChoice: (model: AppModelSummary) => void;
   handleReasoningChange: (effort: ReasoningEffort) => void;
   onStop: () => void;

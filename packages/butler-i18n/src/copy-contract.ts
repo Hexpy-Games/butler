@@ -679,7 +679,7 @@ export interface AppCopy {
     updateReady: string;
     stewardStopFailed: string;
     stewardResumeFailed: string;
-    planDecisionFailed: string;
+    planAcceptFailed: string;
     queueFailed: string;
     queueUpdateFailed: string;
     queueDeleteFailed: string;
@@ -1313,13 +1313,12 @@ export interface AppCopy {
     attachmentCount: CountFormatter;
     permission: string;
     plan: string;
-    planDecision: string;
+    planMode: string;
+    planModeUnsupported: string;
     planAccept: string;
-    planReject: string;
-    planInstruction: string;
-    planInstructionPlaceholder: string;
-    planInstructionSubmit: string;
-    planInstructionActive: string;
+    proposalAccepted: string;
+    proposalRevise: string;
+    proposalRevisePlaceholder: string;
     model: string;
     modelSearch: string;
     modelSearchClear: string;
