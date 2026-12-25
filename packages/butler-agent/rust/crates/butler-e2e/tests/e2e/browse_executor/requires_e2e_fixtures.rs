@@ -10,7 +10,7 @@ async fn a_stop_keeps_a_nested_browser_step_from_starting() -> Result<(), Harnes
     butler_e2e::gate!();
     let act = json!({"notes":"","next":{"act":{"steps":[{"action":"click","ref":"f0-e90"}]}}});
     let (mut barrier, address) = Barrier::start_all(vec!["tool_start", "stop_persist"]).await;
-    let s = Setup::new("BROWSE-STOP")?
+    let mut s = Setup::new("BROWSE-STOP")?
         .stub_cassette(recovery::cassette(
             "https://store.example/product-b",
             &[act.to_string()],
@@ -40,6 +40,9 @@ async fn a_stop_keeps_a_nested_browser_step_from_starting() -> Result<(), Harnes
         s.gw.wait_terminal("general", &turn, Duration::from_secs(30))
             .await?;
     assert_eq!(ended["state"], "cancelled", "{ended}");
+    // A graceful restart waits out the cut run: what follows is what it left.
+    // Nothing at startup closes a `started` row, so a wrong one stays visible.
+    s.restart().await?;
     barrier.assert_none_held();
     assert_eq!(actions.load(Ordering::SeqCst), 0, "the page was acted on");
     let db = rusqlite::Connection::open(s.sandbox.data.join("agent-runtime/btcc.sqlite"))?;

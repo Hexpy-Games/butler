@@ -68,9 +68,11 @@ async fn cla_24_stop_before_the_tool_starts() -> Result<(), HarnessError> {
     ]]);
     let (mut barrier, address) = Barrier::start_all(vec!["tool_start", "stop_persist"]).await;
     let setup = setup("CLA-24", Access::FullAccess)?.env("BUTLER_TEST_PAUSE_ADDR", address);
-    let (s, _) = start_claude(setup, script).await?;
+    let (mut s, _) = start_claude(setup, script).await?;
     let turn = s.gw.say_turn("general", "Run it").await?;
     stop_while_held(&s, &mut barrier, &turn).await?;
+    // A graceful restart waits out the cut run: what follows is what it left.
+    s.restart().await?;
     assert!(!s.sandbox.chat_folder("general")?.join("ran.txt").exists());
     let db = rusqlite::Connection::open(s.sandbox.data.join("agent-runtime/btcc.sqlite"))?;
     let calls = db
