@@ -4,6 +4,7 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, reason = "E2E assertions")]
 use butler_e2e::e2e::{HarnessError, scenario::Scenario};
 use butler_platform::sqlite;
+use regex::bytes::Regex;
 use rusqlite::{Connection, OpenFlags, params_from_iter, types::ValueRef};
 use sha2::{Digest, Sha256};
 use std::{
@@ -25,6 +26,7 @@ pub(crate) fn needle() -> String {
 /// `<file>:<table>`: freed pages may keep bytes from before the deletion, but
 /// no query can return them. Every other file is searched byte by byte.
 pub(crate) fn holders(root: &Path, needle: &str) -> Result<Vec<PathBuf>, HarnessError> {
+    let needle = Regex::new(&regex::escape(needle)).expect("an escaped needle is a pattern");
     let mut found = Vec::new();
     let mut folders = vec![root.to_path_buf()];
     while let Some(folder) = folders.pop() {
@@ -42,10 +44,10 @@ pub(crate) fn holders(root: &Path, needle: &str) -> Result<Vec<PathBuf>, Harness
             } else if kind.is_file() && !belongs_to_database(&path)? {
                 let bytes = std::fs::read(&path)?;
                 if is_database(&bytes) {
-                    for table in tables_holding(&path, needle)? {
+                    for table in tables_holding(&path, &needle)? {
                         found.push(format!("{}:{table}", relative.display()).into());
                     }
-                } else if contains(&bytes, needle) {
+                } else if needle.is_match(&bytes) {
                     found.push(relative);
                 }
             }
@@ -53,12 +55,6 @@ pub(crate) fn holders(root: &Path, needle: &str) -> Result<Vec<PathBuf>, Harness
     }
     found.sort();
     Ok(found)
-}
-
-fn contains(bytes: &[u8], needle: &str) -> bool {
-    bytes
-        .windows(needle.len())
-        .any(|part| part == needle.as_bytes())
 }
 
 fn is_database(bytes: &[u8]) -> bool {
@@ -86,7 +82,7 @@ fn belongs_to_database(path: &Path) -> std::io::Result<bool> {
 }
 
 /// The tables, FTS shadow tables included, with `needle` in a text or blob.
-fn tables_holding(path: &Path, needle: &str) -> Result<Vec<String>, HarnessError> {
+fn tables_holding(path: &Path, needle: &Regex) -> Result<Vec<String>, HarnessError> {
     let db = sqlite::open_with_flags(path, OpenFlags::SQLITE_OPEN_READ_ONLY)?;
     let tables: Vec<String> = db
         .prepare("SELECT name FROM sqlite_master WHERE type='table'")?
@@ -100,7 +96,7 @@ fn tables_holding(path: &Path, needle: &str) -> Result<Vec<String>, HarnessError
         'rows: while let Some(row) = rows.next()? {
             for column in 0..columns {
                 if let ValueRef::Text(value) | ValueRef::Blob(value) = row.get_ref(column)?
-                    && contains(value, needle)
+                    && needle.is_match(value)
                 {
                     holding.push(table.clone());
                     break 'rows;
