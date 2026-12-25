@@ -249,7 +249,7 @@ pub(in crate::gateway::application) async fn chat_archived(
         .map_err(app_error)
 }
 
-pub(in crate::gateway::application) async fn deletion_pending(
+async fn deletion_pending(
     app: &AppApplication,
     hint: String,
 ) -> Result<bool, GatewayApplicationError> {
