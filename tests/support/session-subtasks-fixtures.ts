@@ -51,6 +51,12 @@ function conversation(chat: string, lang: "ko" | "en"): MessageRecord[] {
   ];
 }
 
+/** A read the test forwards ends with its page, so in-flight route handlers are dropped rather than failed. */
+export async function closeSubtaskPage(page: Page): Promise<void> {
+  await page.unrouteAll({ behavior: "ignoreErrors" });
+  await page.close();
+}
+
 /** Active chat, open sidebar, and a replayed event transport (`__emitWorkEvent`); the App's own subscription runs. */
 export async function installSubtaskPage(page: Page, active: string) {
   await page.addInitScript(id => {
