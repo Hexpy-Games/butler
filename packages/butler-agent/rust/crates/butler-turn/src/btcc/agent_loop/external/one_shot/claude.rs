@@ -34,6 +34,9 @@ fn args(request: &OneShotRequest) -> Vec<String> {
         "",
         "--disable-slash-commands",
         "--strict-mcp-config",
+        // `--tools` does not cover MCP tools.
+        "--disallowedTools",
+        "mcp__*",
         "--safe-mode",
         "--setting-sources",
         "",

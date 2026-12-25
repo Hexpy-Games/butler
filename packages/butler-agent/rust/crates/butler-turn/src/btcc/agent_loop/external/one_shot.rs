@@ -25,6 +25,8 @@ use crate::btcc::ReasoningEffort;
 const RUNS_PER_PROGRAM: usize = 2;
 /// Rest after a sign-out, or a usage limit whose reset time is unknown.
 const DEFAULT_REST_SECONDS: i64 = 15 * 60;
+/// The longest rest a reported reset time can ask for; a later time is not a plan's reset.
+const MAX_REST_SECONDS: i64 = 8 * 24 * 60 * 60;
 /// How long a program that has answered gets to exit by itself.
 const EXIT_GRACE: Duration = Duration::from_secs(5);
 
@@ -204,14 +206,15 @@ impl Program {
     }
 
     fn rest_after(&self, result: &Result<OneShotAnswer, OneShotError>) {
+        let now = now();
         let until = match result {
             Err(OneShotError::LimitReached { reset }) => reset
-                .filter(|reset| *reset > now())
-                .unwrap_or(now() + DEFAULT_REST_SECONDS),
-            Err(OneShotError::SignedOut) => now() + DEFAULT_REST_SECONDS,
+                .filter(|reset| *reset > now && *reset <= now + MAX_REST_SECONDS)
+                .unwrap_or(now + DEFAULT_REST_SECONDS),
+            Err(OneShotError::SignedOut) => now + DEFAULT_REST_SECONDS,
             _ => return,
         };
-        self.rest_until.store(until, Ordering::Release);
+        self.rest_until.fetch_max(until, Ordering::AcqRel);
     }
 
     async fn run_in(
@@ -227,7 +230,10 @@ impl Program {
         }
         let created = folder.to_owned();
         tokio::task::spawn_blocking(move || {
-            butler_platform::secure_fs::create_private_dir_all(&created)
+            if let Some(parent) = created.parent() {
+                butler_platform::secure_fs::create_private_dir_all(parent)?;
+            }
+            butler_platform::secure_fs::create_private_dir(&created)
         })
         .await
         .map_err(std::io::Error::other)??;
@@ -322,7 +328,7 @@ async fn end(
             waited = timeout(EXIT_GRACE, child.wait()) => waited.is_ok(),
         };
     if !exited {
-        // A stop request first: the program may be saving a renewed sign-in.
+        // A stop request first where the host has one: the program may be saving a renewed sign-in.
         let _ = signal_group(pid, GroupSignal::Terminate);
         let _ = timeout(TERMINATION_GRACE, child.wait()).await;
     }

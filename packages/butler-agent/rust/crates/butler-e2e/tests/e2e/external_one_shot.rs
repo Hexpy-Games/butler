@@ -174,10 +174,9 @@ async fn one_01_title_comes_from_the_program_without_tools() -> Result<(), Harne
         .iter()
         .map(|arg| arg.as_str().unwrap())
         .collect();
-    assert!(
-        args.windows(2).any(|pair| pair == ["--tools", ""]),
-        "{args:?}"
-    );
+    for expected in [["--tools", ""], ["--disallowedTools", "mcp__*"]] {
+        assert!(args.windows(2).any(|pair| pair == expected), "{args:?}");
+    }
     for flag in [
         "--strict-mcp-config",
         "--safe-mode",
@@ -225,7 +224,7 @@ async fn one_01_title_comes_from_the_program_without_tools() -> Result<(), Harne
 async fn one_02_a_usage_limit_rests_until_its_reset() -> Result<(), HarnessError> {
     butler_e2e::gate!();
     let one = OneShot::start("ONE-02", json!([])).await?;
-    let reset = now() + 8;
+    let reset = now() + 20;
     std::fs::write(
         &one.script,
         json!([
