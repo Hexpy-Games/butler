@@ -14,6 +14,7 @@ mod migration;
 mod open_original;
 mod opened_files;
 mod paths;
+mod project_materials;
 mod ranges;
 mod requires_e2e_fixtures;
 mod security;

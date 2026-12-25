@@ -714,8 +714,7 @@ export const koKrCopy: AppCopy = {
   },
   projectSignpost: {
     evidenceCount: (count) => `근거 기록 ${count}개 보기`,
-    importantMaterials: "중요한 자료", projectDocuments: "프로젝트 문서", selectedDay: "선택한 날짜", calculation: "집계 기준",
-    importantMaterialsHelp: "고정한 자료와 남은 작업에 명시적으로 연결된 계획·기준·최신 보고입니다.",
+    selectedDay: "선택한 날짜", calculation: "집계 기준",
     sessionUnconfirmed: "대화 연결 미확인",
     reviewed: "검토 기록", disposition: "상태 판정 기록", result: "도구 결과 등록",
     reported: "공개 답변", historyLedgerUnavailable: "프로젝트 기록 이력은 확인하지 못했습니다. 대화에서 전달된 공개 답변만 표시합니다.", linkedResults: (count) => `결과 자료 ${count}개`,
@@ -731,7 +730,7 @@ export const koKrCopy: AppCopy = {
     sourceQuestion: "이 자료에서 다음으로 살펴볼 점을 알려주세요. ",
     missingSource: "고정한 자료를 찾을 수 없습니다.",
     loaded: (loaded, total) => `전체 ${total}개 중 ${loaded}개 표시`,
-    results: "공개된 결과 자료", noResults: "대화에서 공개된 결과 자료가 아직 없습니다.",
+    results: "공개된 결과 자료", pinned: "고정", noMaterials: "받은 결과와 첨부한 파일이 없습니다.",
     created: "생성", updated: "갱신", recordedCompletion: "완료 기록", noHistory: "아직 기록이 없습니다.",
     description: "프로젝트 소개", editDescription: "소개 편집", pin: "주요 자료로 고정", unpin: "고정 해제",
     wallpaper: "월페이퍼",
