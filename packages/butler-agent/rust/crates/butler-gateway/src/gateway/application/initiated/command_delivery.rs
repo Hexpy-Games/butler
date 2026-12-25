@@ -66,7 +66,7 @@ fn hourly_until(
     chat: Option<&str>,
     limit: u32,
 ) -> Result<Option<String>, AppStorageError> {
-    let since = shifted(now, Duration::hours(-1))?;
+    let since = hour_start(now)?;
     let reached: Option<String> = db
         .query_row(
             "SELECT posted_at FROM app_initiated_messages WHERE kind='command_event' AND posted_at>?1 AND (?2 IS NULL OR chat_id=?2) ORDER BY posted_at DESC LIMIT 1 OFFSET ?3",
@@ -78,6 +78,11 @@ fn hourly_until(
     reached
         .map(|at| shifted(&at, Duration::hours(1)))
         .transpose()
+}
+
+/// Replies posted after this time count against the hourly limits.
+pub(super) fn hour_start(now: &str) -> Result<String, AppStorageError> {
+    shifted(now, Duration::hours(-1))
 }
 
 fn shifted(at: &str, by: Duration) -> Result<String, AppStorageError> {

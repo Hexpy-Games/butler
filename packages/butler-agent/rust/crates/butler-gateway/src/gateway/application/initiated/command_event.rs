@@ -3,7 +3,7 @@
 use super::super::{
     AppStorageError, admission_identity::canonical_client_id, storage::AppStorageCode,
 };
-use super::command_delivery::{access, context};
+use super::command_delivery::{access, context, hour_start};
 use super::outbox::json_error;
 use butler_platform::background_process::{LINE_BYTES, LINE_LIMIT};
 use butler_runtime::background_commands::WaitingCommand;
@@ -339,17 +339,20 @@ pub(in crate::gateway::application) fn withdraw_chat(
     Ok(())
 }
 
-/// Removes a deleted chat's rows. A woken reply that was posted still counts
-/// against the hourly limit, so it stays as a row holding nothing of the chat.
+/// Removes a deleted chat's rows. A woken reply posted within the last hour
+/// still counts against the hourly limit, so it stays as a row holding nothing
+/// of the chat; such rows from before that go here too.
 pub(in crate::gateway::application) fn delete_chat(
     db: &Connection,
     chat: &str,
+    now: &str,
 ) -> Result<(), AppStorageError> {
-    db.execute("UPDATE app_initiated_messages SET id=lower(hex(randomblob(16))),chat_id='',source_key='deleted:'||lower(hex(randomblob(16))),text='',payload_json='{}',message_id=NULL,reason=NULL,state='deleted' WHERE chat_id=?1 AND kind='command_event' AND posted_at IS NOT NULL", [chat])
+    let since = hour_start(now)?;
+    db.execute("UPDATE app_initiated_messages SET id=lower(hex(randomblob(16))),chat_id='',source_key='deleted:'||lower(hex(randomblob(16))),text='',payload_json='{}',message_id=NULL,reason=NULL,state='deleted' WHERE chat_id=?1 AND kind='command_event' AND posted_at>?2", params![chat, since])
         .map_err(AppStorageError::sqlite)?;
     db.execute(
-        "DELETE FROM app_initiated_messages WHERE chat_id=?1",
-        [chat],
+        "DELETE FROM app_initiated_messages WHERE chat_id=?1 OR (kind='command_event' AND state='deleted' AND posted_at<=?2)",
+        params![chat, since],
     )
     .map_err(AppStorageError::sqlite)?;
     Ok(())
