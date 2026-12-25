@@ -4,7 +4,6 @@ import { apiErrorCode } from "@/app/api.ts";
 import { appCopy, useAppLocale } from "@/app/copy.ts";
 import { Box, Button, ButtonContainer, Dialog, DialogContent, DialogForm, IconButton, Input, Plus, Stack, Trash2, Typo } from "@/butler-ds";
 import { canonWriteFailure } from "./canonFeedback.ts";
-import { CanonPriorityTag } from "./CanonPriorityTag.tsx";
 export function CanonPriorityDialog({ priorities, onClose, onRefresh }: {
   priorities: CanonPriorities; onClose: () => void; onRefresh: () => Promise<void>;
 }) {
@@ -49,7 +48,7 @@ export function CanonPriorityDialog({ priorities, onClose, onRefresh }: {
           <Button size="sm" type="submit" disabled={busy || blocked}>{appCopy.canon.save}</Button>
         </ButtonContainer>}>
         {levels.map(item => <Stack key={item.level} align="row" cross="center" gap="xs">
-          <CanonPriorityTag level={item.level} />
+          <Typo.Body numeric="tabular">P{item.level}</Typo.Body>
           <Box grow minWidth="0"><Input aria-label={copy.name(item.level)} placeholder={copy.namePlaceholder} value={item.name} maxLength={32}
             onChange={event => setLevels(levels.map(row => row.level === item.level ? { ...row, name: event.target.value } : row))} /></Box>
           <IconButton type="button" label={copy.remove(item.level)} disabled={busy || levels.length === 1}
