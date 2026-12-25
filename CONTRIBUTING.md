@@ -149,7 +149,7 @@ Never add work documents (specs, plans, decisions, implementation reports, exper
 
 ## Branches and CI
 
-Work branches use `<type>/<slug>` with type `feat`, `fix`, `perf`, `refactor`, `ci`, `build`, `docs`, `test`, `chore` or `research`. Tool-named prefixes (`codex/`, `claude/`) and `batch/` are forbidden. Candidate fixes use `fix/<v>-<slug>` from `release/<v>`. Merge commits everywhere. There is no merge queue. Fetch and merge the base before pushing; never rebase a pushed branch.
+Work branches use `<type>/<slug>` with type `feat`, `fix`, `perf`, `refactor`, `ci`, `build`, `docs`, `test`, `chore` or `research`. Tool-named prefixes (`codex/`, `claude/`) and `batch/` are forbidden. Candidate fixes use `fix/<v>-<slug>` from `release/<v>`. Merge commits everywhere. There is no merge queue. Fetch and merge the base before pushing; never rebase a pushed branch. The pre-push hook also refuses a branch or tag that contains commits from a history listed in `.github/refused-history` on `main`, and prints how to move the work to a new clone; without that file it does nothing.
 
 Maintainers merge their own branches straight into `main` (or `release/<v>`), without a pull request:
 

@@ -18,6 +18,7 @@ ISOLATE = ROOT / '.github/scripts/isolated.py'
 ARM = 'aarch64-unknown-linux-gnu'
 WINDOWS = 'x86_64-pc-windows-msvc'
 MISSING_TOOLS = set()
+REFUSED = '.github/refused-history'
 HOST_IS_WINDOWS = os.name == 'nt'
 ACTIONLINT_ARGS = ('-shellcheck=', '-pyflakes=')  # same flags as rust-quality.yml lint
 
@@ -63,8 +64,33 @@ def changed_paths(base=None, tip=None):
     return base, sorted(set(paths) - {''})
 
 
+def refuse_old_history(pushed, remote):
+    """Refuse pushed refs that contain a history listed on the remote's main."""
+    if not pushed:
+        return
+    # Fetch so a clone made before a replacement learns about the list at its next push.
+    fetched = git_optional('fetch', '--quiet', '--no-tags', remote, 'main')
+    source = 'origin/main' if fetched is None else 'FETCH_HEAD'
+    listed = set((git_optional('show', source + ':' + REFUSED) or '').split())
+    if not listed:
+        return
+    for ref, sha in pushed:
+        roots = (git_optional('rev-list', '--max-parents=0', sha) or '').split()
+        if listed.intersection(roots):
+            raise ValueError(
+                f'{ref} contains commits from the history this repository replaced.\n'
+                'To move your work to a new clone:\n'
+                '1. In this copy, save your own commits: '
+                'git format-patch --stdout <your first commit>^..<your branch> > changes.patch\n'
+                '2. Clone the repository again and start a branch from origin/main.\n'
+                '3. There: git am -3 changes.patch')
+
+
 def push_ranges(lines, remote='origin'):
     ranges = []
+    lines = list(lines)
+    refuse_old_history([(remote_ref, local_sha) for _, local_sha, remote_ref, _ in map(str.split, lines)
+                        if set(local_sha) != {'0'}], remote)
     for line in lines:
         local_ref, local_sha, remote_ref, remote_sha = line.split()
         if set(local_sha) == {'0'} or not remote_ref.startswith('refs/heads/'):
