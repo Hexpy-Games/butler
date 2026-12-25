@@ -379,10 +379,40 @@ def schedules(repository):
             close_issue(repository, issue, 'Schedule removed or workflow disabled.')
 
 
+def refused_history(repository):
+    """Open an issue while a branch or tag contains refused history, else close it."""
+    listed = Path('.github/refused-history')
+    if not listed.exists():
+        return
+    # --contains fails on an object this checkout does not have.
+    present = [sha for sha in listed.read_text().split()
+               if subprocess.call(['git', 'cat-file', '-e', sha], stderr=subprocess.DEVNULL) == 0]
+    refs = git('for-each-ref', '--format=%(refname)', *[f'--contains={sha}' for sha in present],
+               'refs/remotes/origin', 'refs/tags').splitlines() if present else []
+    marker = '<!-- refused-history -->'
+    found = [i for i in bot_issues(repository, 'all') if marker in (i.get('body') or '')]
+    if not refs:
+        for issue in found:
+            if issue['state'] == 'open':
+                close_issue(repository, issue, 'No branch or tag contains refused history any more.')
+        return
+    body = '\n'.join([marker, 'These refs contain commits from a refused history:', ''] + [f'- `{ref}`' for ref in refs])
+    title = 'Refused history on branches or tags'
+    existing = next((i for i in found if i.get('state_reason') != 'not_planned'), None)
+    if existing:
+        apply(f'repos/{repository}/issues/{existing["number"]}', lambda _: body,
+              lambda _: dict(title=title, state='open'))
+    else:
+        api(f'repos/{repository}/issues', 'POST', dict(title=title, body=body))
+
+
 if __name__ == '__main__':
     event = json.loads(Path(os.environ['GITHUB_EVENT_PATH']).read_text())
     if os.environ['GITHUB_EVENT_NAME'] == 'workflow_run':
         run = event['workflow_run']
         (resolve if run.get('conclusion') == 'success' else report)(os.environ['GITHUB_REPOSITORY'], run)
     elif os.environ['GITHUB_EVENT_NAME'] == 'schedule':
-        schedules(os.environ['GITHUB_REPOSITORY'])
+        try:
+            schedules(os.environ['GITHUB_REPOSITORY'])
+        finally:
+            refused_history(os.environ['GITHUB_REPOSITORY'])
