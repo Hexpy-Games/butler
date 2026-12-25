@@ -65,8 +65,8 @@ const Part = memo(function Part({ part, fontSize, lineHeight, scale, color, disp
 
 const hidden: TextStyle = { fontSize: 0.01, letterSpacing: 0, color: "transparent" };
 
-/** Formula source on one line, as TeX reads it: a newline is a space, a comment ends with its line. A newline in the hidden source would add an empty line. */
-const oneLine = (source: string) => source.replace(/(\\.)|%.*\n[ \t]*|\n/g, (match, escaped?: string) => escaped ?? (match === "\n" ? " " : ""));
+/** Formula source on one line, as TeX reads it: a newline is a space, and so is a comment, which ends with its line. A newline in the hidden source would add an empty line. */
+const oneLine = (source: string) => source.replace(/(\\.)|%.*\n[ \t]*|\n/g, (_, escaped?: string) => escaped ?? " ");
 
 /** A formula inside a DS text; `font.lineHeight` is the line height that text really has. */
 export function MathInline({ token, font, display = false }: { token: MathToken; font: MathFont; display?: boolean }) {

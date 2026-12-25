@@ -22,7 +22,7 @@ export const mathMacros: Record<string, Macro> = {
     return [alias.slice(0, at), `\\${alias.slice(at + 1)}`];
   })),
   ...Object.fromEntries(["arctg", "arcctg", "ch", "cosec", "cotg", "ctg", "cth", "sh", "tg", "th"].map(name => [name, `\\operatorname{${name}}`])),
-  ...Object.fromEntries(["argmax", "argmin", "plim"].map(name => [name, `\\operatorname*{${name}}`])),
+  argmax: "\\operatorname*{arg\\,max}", argmin: "\\operatorname*{arg\\,min}", plim: "\\operatorname*{plim}\\limits",
   llbracket: "\\mathopen{[\\mkern-3.2mu[}", rrbracket: "\\mathclose{]\\mkern-3.2mu]}",
   lBrace: "\\mathopen{\\{\\mkern-3.2mu[}", rBrace: "\\mathclose{]\\mkern-3.2mu\\}}",
   notni: "\\not\\ni", pounds: "\\text{£}", copyright: "\\text{©}", P: "\\text{¶}",

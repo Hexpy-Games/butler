@@ -15,10 +15,11 @@ function nextMath(source: string, from: number, open: boolean): { index: number;
   return null;
 }
 
-/** `nextMath` for marked, which asks again after every token with a shorter rest of the same text: one search answers until its formula is passed. */
+/** `nextMath` for marked, which asks again after every token with a shorter rest of the same text: one search answers until its formula is passed. The start is looked at every time, since what comes before it counts and may differ. */
 function mathFinder(open: boolean): (source: string) => number | undefined {
   let searched = "", found: number | undefined;
   return source => {
+    if (matchMath(source, 0, open)) return 0;
     const passed = searched.length - source.length;
     if (!searched.endsWith(source) || (found !== undefined && found < passed)) {
       searched = source;
@@ -48,11 +49,15 @@ function mathBlock(source: string, open: boolean): MathToken | undefined {
 }
 
 function mathMarked(open: boolean): Marked {
-  // marked asks once per `*`, `_` or `~` with the same `masked` and a shorter `source`.
-  let masked = "", hidden = "";
-  const hide = (source: string, mask: string) => {
-    if (mask !== masked) { masked = mask; hidden = hideMath(source, mask, open); }
-    return hidden;
+  // marked asks once per `*`, `_` or `~` with the same `masked` and a shorter `source`, and in between for the texts nested in it.
+  const hidden = new Map<string, string>();
+  const hide = (source: string, masked: string) => {
+    const known = hidden.get(masked);
+    if (known !== undefined) return known;
+    if (hidden.size >= 100) hidden.clear();
+    const mask = hideMath(source, masked, open);
+    hidden.set(masked, mask);
+    return mask;
   };
   return new Marked({
     gfm: true,

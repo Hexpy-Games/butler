@@ -1,5 +1,5 @@
 diff --git a/ios/RNUITextView.mm b/ios/RNUITextView.mm
-index d7cf2216206d1ca6ebde9be2f7e0bed93d4cbf18..51422d343fac74ca40a2952803b137f3adb2ec17 100644
+index d7cf2216206d1ca6ebde9be2f7e0bed93d4cbf18..147a636f6ac9607d8348d6d3f4a319e729e1a8e2 100644
 --- a/ios/RNUITextView.mm
 +++ b/ios/RNUITextView.mm
 @@ -175,6 +175,15 @@ - (instancetype)initWithFrame:(CGRect)frame
@@ -83,15 +83,15 @@ index d7cf2216206d1ca6ebde9be2f7e0bed93d4cbf18..51422d343fac74ca40a2952803b137f3
 +- (NSString *)transparentTextBefore:(NSUInteger)location
 +{
 +  NSAttributedString *text = _textView.attributedText;
-+  NSRange run = NSMakeRange(location, 0);
-+  while (run.location > 0) {
-+    NSDictionary *attributes = [text attributesAtIndex:run.location - 1 effectiveRange:&run];
-+    UIColor *color = attributes[NSForegroundColorAttributeName];
++  // Several inline views, on several lines, may stand for one text.
++  for (NSUInteger end = location; end > 0; end--) {
++    NSRange run;
++    UIColor *color = [text attribute:NSForegroundColorAttributeName atIndex:end - 1 longestEffectiveRange:&run inRange:NSMakeRange(0, end)];
 +    if (color && CGColorGetAlpha(color.CGColor) == 0) {
 +      return [text.string substringWithRange:run];
 +    }
-+    // Several inline views may stand for one text.
-+    if (!attributes[NSAttachmentAttributeName]) {
++    const unichar character = [text.string characterAtIndex:end - 1];
++    if (character != NSAttachmentCharacter && character != '\n') {
 +      return nil;
 +    }
 +  }
