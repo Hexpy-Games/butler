@@ -254,7 +254,11 @@ function cacheBudgetFromArguments(argv) {
   }
 }
 const messageCacheBudget = cacheBudgetFromArguments(process.argv);
-const messageCacheMemory = hydrateMessageCacheFromLocalStorage();
+// Read on first use, never while the preload loads: the browser may not have
+// taken in the new document yet, and Chromium then leaves the page's
+// localStorage unconnected, so nothing it saves reaches the disk.
+let messageCacheMemory = null;
+const messageCache = () => (messageCacheMemory ??= hydrateMessageCacheFromLocalStorage());
 
 function normalizeLocalServerUrl(value) {
   const url = new URL(value);
@@ -584,14 +588,16 @@ function hydrateMessageCacheFromLocalStorage() {
 }
 
 function readMessageCache(chatId) {
-  const record = messageCacheMemory.get(chatId);
+  const cache = messageCache();
+  const record = cache.get(chatId);
   if (!record) return null;
-  messageCacheMemory.delete(chatId);
-  messageCacheMemory.set(chatId, record);
+  cache.delete(chatId);
+  cache.set(chatId, record);
   return record.snapshot;
 }
 
 function writeMessageCache(chatId, snapshot) {
+  const cache = messageCache();
   const bounded = boundedMessageCacheSnapshot(snapshot);
   if (!bounded || bounded.chat_id !== chatId) {
     return { ok: false };
@@ -600,11 +606,11 @@ function writeMessageCache(chatId, snapshot) {
   if (!Number.isFinite(bytes) || bytes > messageCacheBudget.maxSnapshotBytes) {
     return { ok: false };
   }
-  messageCacheMemory.delete(chatId);
-  messageCacheMemory.set(chatId, { snapshot: bounded, bytes });
-  evictMessageCache(messageCacheMemory, chatId);
+  cache.delete(chatId);
+  cache.set(chatId, { snapshot: bounded, bytes });
+  evictMessageCache(cache, chatId);
   try {
-    if (messageCacheMemory.has(chatId)) {
+    if (cache.has(chatId)) {
       globalThis.localStorage?.setItem(messageCacheKey(chatId), JSON.stringify(bounded));
     } else {
       globalThis.localStorage?.removeItem(messageCacheKey(chatId));
