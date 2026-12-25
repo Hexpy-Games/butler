@@ -34,7 +34,10 @@ function mount(projectId: string, listener: () => void) {
   current.listeners.add(listener);
   return () => {
     current.listeners.delete(listener);
-    if (!current.listeners.size) { current.unsubscribe(); readers.delete(projectId); }
+    // Cards moving between places in one commit unsubscribe before they subscribe again: keep their reader.
+    queueMicrotask(() => {
+      if (!current.listeners.size && readers.get(projectId) === current) { current.unsubscribe(); readers.delete(projectId); }
+    });
   };
 }
 

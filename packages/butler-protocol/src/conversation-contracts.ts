@@ -164,6 +164,7 @@ export interface ConversationMessage {
   };
   attachments?: MessageFileRef[];
   status?: string;
+  incomplete?: boolean;
   delivery_state?: RuntimeDeliveryState;
   safe_error_code?: string;
   retryable?: boolean;
@@ -206,6 +207,8 @@ export interface MessageSendRequest {
   client_message_id: string;
   attachments: { file_id: string }[];
   queue_policy: "send_now" | "enqueue_if_busy";
+  /** For this message only; absent means the chat's own mode. */
+  plan_mode?: boolean;
 }
 
 export interface QueuedMessageRecord {
