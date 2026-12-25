@@ -382,6 +382,7 @@ async fn upload_still(
     let file = state
         .application
         .upload_message_file(crate::gateway::AppFileUpload {
+            copied: false,
             browser_tab: Some(result["tab"].as_str().unwrap_or("").into()),
             owner_session_id: Some(session.into()),
             name: "browser-step.jpg".into(),

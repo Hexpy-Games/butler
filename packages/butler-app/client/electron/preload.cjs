@@ -1139,7 +1139,7 @@ const butlerApp = Object.freeze({
     form.set("file", new Blob([bytes], { type: mimeType || "application/octet-stream" }), name || "attachment");
     return requestBridgeResult(`/projects/${encodeURIComponent(projectId)}/canon/files`, { method: "POST", body: form });
   },
-  uploadMessageFile: ({ name, mimeType, bytes, sessionId }) => {
+  uploadMessageFile: ({ name, mimeType, bytes, sessionId, copy }) => {
     const form = new FormData();
     const fileBytes = bytes instanceof ArrayBuffer
       ? bytes
@@ -1148,6 +1148,7 @@ const butlerApp = Object.freeze({
         : new TextEncoder().encode(String(bytes ?? "")).buffer;
     form.set("file", new Blob([fileBytes], { type: mimeType || "application/octet-stream" }), name || "attachment");
     if (sessionId) form.set("session_id", sessionId);
+    if (copy) form.set("copy", "true");
     return requestJson("/message-files", {
       method: "POST",
       body: form,
