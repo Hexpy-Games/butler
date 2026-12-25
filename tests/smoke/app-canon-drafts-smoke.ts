@@ -153,14 +153,16 @@ async function firstClickKeepsScroll(page: Page): Promise<void> {
 
 async function exactText(page: Page): Promise<void> {
   const head = "* one\n* two\n\n|a|b|\n|-|-|\n|1|2|\n\n- [ ] 할 일\n\n";
-  await writeMarkdown(page, `${head}끝  \n줄\n`);
+  const written = `${head}끝 \\(x_{1}\\) a * b  \n줄\n`;
+  await writeMarkdown(page, written);
+  assert.equal(await readMarkdown(page), written);
   const last = editorOf(page).locator(":scope > p").last();
   const box = await last.boundingBox();
   assert(box);
   await last.click({ position: { x: box.width - 2, y: box.height - 4 } });
   await page.keyboard.press(lineEnd);
   await page.keyboard.type("!");
-  assert.equal(await readMarkdown(page), `${head}끝\\\n줄!\n`);
+  assert.equal(await readMarkdown(page), written.replace("줄", "줄!"));
 }
 
 async function draftLifecycle(page: Page, server: NativeAppServerHandle, projectId: string): Promise<void> {

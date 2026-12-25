@@ -1,5 +1,5 @@
-import type { BlockContent, DefinitionContent, List, PhrasingContent, RootContent } from "mdast";
-import { $createLineBreakNode, $createParagraphNode, $createTextNode, $getEditor, type ElementNode, type LexicalNode, type TextFormatType } from "lexical";
+import type { BlockContent, DefinitionContent, List, PhrasingContent, RootContent, Text } from "mdast";
+import { $createLineBreakNode, $createParagraphNode, $createTextNode, $getEditor, $setState, createState, type ElementNode, type LexicalNode, type TextFormatType, type TextNode } from "lexical";
 import { $createHeadingNode, $createQuoteNode, type HeadingTagType } from "@lexical/rich-text";
 import { $createListItemNode, $createListNode, type ListNode } from "@lexical/list";
 import { $createLinkNode } from "@lexical/link";
@@ -10,11 +10,28 @@ export const FORMATS = { strong: "bold", emphasis: "italic", delete: "strikethro
 export type Wrapper = keyof typeof FORMATS;
 export const WRAPPERS = Object.keys(FORMATS) as Wrapper[];
 
+/** What a node stands for in the source. Lexical copies it when a node is split, copied or moved. */
+export const SPELLING = createState("spelling", {
+  parse: value => (value ?? null) as { text: string; source: string } | null,
+  isEqual: (a, b) => a?.text === b?.text && a?.source === b?.source,
+});
+/** What a link points to, as one string. */
+export const linkTarget = (url: string, title: string | null | undefined): string => JSON.stringify([url, title ?? null]);
+/** The bullet or number delimiter of a list, or the line under a setext heading. */
+export const MARKER = createState("marker", { parse: value => typeof value === "string" ? value : "" });
+/** Blank lines between the items of a list, or between the parts of an item. */
+export const SPREAD = createState("spread", { parse: value => value === true });
+
 /** The editable node for a parsed block, or null for syntax the editor has no node for. */
 export function $importBlock(block: Block, source: string): ElementNode | null {
   if (block.type === "paragraph" || block.type === "heading") {
     const inline = $importInline(block.children, source);
-    return inline && (block.type === "heading" ? $createHeadingNode(`h${block.depth}` as HeadingTagType) : $createParagraphNode()).append(...inline);
+    if (!inline) return null;
+    if (block.type === "paragraph") return $createParagraphNode().append(...inline);
+    const heading = $createHeadingNode(`h${block.depth}` as HeadingTagType).append(...inline);
+    const written = source.slice(block.position!.start.offset!, block.position!.end.offset!);
+    const underline = written.startsWith("#") ? undefined : /\n[ \t>]*(=+|-+)[ \t]*$/u.exec(written)?.[1];
+    return underline ? $setState(heading, MARKER, underline) : heading;
   }
   if (block.type === "blockquote") {
     const only = block.children.length === 1 ? block.children[0]! : null;
@@ -32,12 +49,15 @@ function $importList(list: List, source: string): ListNode | null {
   const checks = list.children.filter(item => typeof item.checked === "boolean").length;
   if (checks && (list.ordered || checks < list.children.length)) return null;
   const node = $createListNode(checks ? "check" : list.ordered ? "number" : "bullet", list.start ?? 1);
+  const offset = list.position!.start.offset!;
+  $setState(node, MARKER, /^\d*(.)/u.exec(source.slice(offset, offset + 12))![1]!);
+  $setState(node, SPREAD, list.spread === true);
   for (const item of list.children) {
     const [first, ...rest] = item.children;
     if (first && first.type !== "paragraph") return null;
     const inline = $importInline(first?.children ?? [], source);
     if (!inline) return null;
-    node.append($createListItemNode(item.checked ?? undefined).append(...inline));
+    node.append($setState($createListItemNode(item.checked ?? undefined), SPREAD, item.spread === true).append(...inline));
     for (const child of rest) {
       const nested = child.type === "list" ? $importList(child, source) : null;
       if (!nested) return null;
@@ -47,15 +67,33 @@ function $importList(list: List, source: string): ListNode | null {
   return node;
 }
 
+/** An escape or a character reference is a text node of its own, so a split never leaves its source with other text. */
+function $importText({ value, data }: Text): TextNode[] {
+  const nodes: TextNode[] = [];
+  let from = 0;
+  for (const { at, text, source } of data?.spelled ?? []) {
+    if (at > from) nodes.push($createTextNode(value.slice(from, at)));
+    nodes.push($setState($createTextNode(text), SPELLING, { text, source }));
+    from = at + text.length;
+  }
+  if (from < value.length) nodes.push($createTextNode(value.slice(from)));
+  return nodes;
+}
+
 function $importInline(parts: PhrasingContent[], source: string, formats: TextFormatType[] = []): LexicalNode[] | null {
   const nodes: LexicalNode[] = [];
   for (const part of parts) {
     if (part.type === "text" || part.type === "inlineCode") {
-      const text = $createTextNode(part.value);
-      new Set(part.type === "text" ? formats : [...formats, "code" as const]).forEach(format => text.toggleFormat(format));
-      nodes.push(text);
-    } else if (part.type === "break") nodes.push($createLineBreakNode());
-    else if (part.type === "strong" || part.type === "emphasis" || part.type === "delete") {
+      const applied = new Set(part.type === "text" ? formats : [...formats, "code" as const]);
+      for (const text of part.type === "text" ? $importText(part) : [$createTextNode(part.value)]) {
+        applied.forEach(format => text.toggleFormat(format));
+        nodes.push(text);
+      }
+    } else if (part.type === "break") {
+      const spaces = /^ {2,}/u.exec(source.slice(part.position!.start.offset!, part.position!.end.offset!))?.[0];
+      const line = $createLineBreakNode();
+      nodes.push(spaces ? $setState(line, SPELLING, { text: "\n", source: spaces }) : line);
+    } else if (part.type === "strong" || part.type === "emphasis" || part.type === "delete") {
       const inner = $importInline(part.children, source, [...formats, FORMATS[part.type]]);
       if (!inner) return null;
       nodes.push(...inner);
@@ -63,8 +101,13 @@ function $importInline(parts: PhrasingContent[], source: string, formats: TextFo
       const inner = $importInline(part.children, source, formats);
       if (!inner) return null;
       // A bare address is text that readers link by themselves.
-      if (/[[<]/u.test(source[part.position!.start.offset!]!)) nodes.push($createLinkNode(part.url, { title: part.title }).append(...inner));
-      else nodes.push(...inner);
+      if (part.position && /[[<]/u.test(source[part.position.start.offset!]!)) {
+        const start = part.position.start.offset!, end = part.position.end.offset!;
+        const link = $createLinkNode(part.url, { title: part.title }).append(...inner);
+        const last = part.children.at(-1), from = source[start] === "<" ? start : last ? last.position?.end.offset : start + 1;
+        const kept = from === undefined ? undefined : source.slice(from, end);
+        nodes.push(kept === undefined || /[\r\n]/u.test(kept) ? link : $setState(link, SPELLING, { text: linkTarget(part.url, part.title), source: kept }));
+      } else nodes.push(...inner);
     } else if (part.type === "image" && /^attachment:/iu.test(part.url) && $getEditor().hasNodes([InlineImageNode])) {
       nodes.push(new InlineImageNode(part.url, part.alt ?? "", part.title ?? null));
     } else return null;
