@@ -109,6 +109,8 @@ export function useComposerControls(
     setAccessMode,
     planMode: planModeAvailable && planMode,
     planModeAvailable,
+    planModeBlocked: !planModeAvailable && session.snapshot?.session_id === activeChatId
+      && session.snapshot.controls.plan_mode,
     setPlanMode,
     persistControls: session.persist,
     composerSelectionTouchedRef,

@@ -66,6 +66,8 @@ export interface ComposerStore {
   accessMode: AccessMode;
   planMode: boolean;
   planModeAvailable: boolean;
+  /** The chat stores plan mode on where it is unavailable. */
+  planModeBlocked: boolean;
   /** The proposal whose changes are being written, in the open chat. */
   revisingProposal: { messageId: string; title: string } | null;
   setRevisingProposal: (proposal: ComposerStore["revisingProposal"]) => void;

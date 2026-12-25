@@ -92,7 +92,7 @@ export function useSessionControlSnapshot(activeChatId: string) {
     )
       .then((data) => {
         if (activeChatRef.current !== activeChatId) return;
-        setSnapshot(data);
+        setSnapshot((current) => current && current.revision > data.revision ? current : data);
         setLoadState("ready");
       })
       .catch((error) => {
@@ -101,6 +101,11 @@ export function useSessionControlSnapshot(activeChatId: string) {
         });
       });
   }, [activeChatId]);
+
+  // Events lost in a stream gap may have changed the controls.
+  useEffect(() => useServerControls.subscribe((state, previous) => {
+    if (state.gaps !== previous.gaps) reload();
+  }), [reload]);
 
   return { loadState, persist, reload, saving: saving > 0, snapshot };
 }

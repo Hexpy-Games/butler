@@ -81,6 +81,7 @@ export const useComposerStore = create<ComposerStore>((set, get) => ({
   accessMode: "ask_except_reads",
   planMode: false,
   planModeAvailable: true,
+  planModeBlocked: false,
   revisingProposal: null,
   setRevisingProposal: (revisingProposal) => set({ revisingProposal }),
   model: "",

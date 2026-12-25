@@ -79,6 +79,7 @@ export function useComposerStoreBridge(props: UseComposerStoreBridgeProps) {
         onStop,
       planMode: controls.planMode,
       planModeAvailable: controls.planModeAvailable,
+      planModeBlocked: controls.planModeBlocked,
       popoverThemeClass: state.popoverThemeClass,
       reasoning: controls.reasoning,
       accessMode: controls.accessMode,
