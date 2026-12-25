@@ -4,6 +4,7 @@ import { canonAsideClose, closeCanonAside, verifyCanonAside } from "../support/c
 // Native stub-backed UI smoke: all planning content is seeded through canon HTTP.
 import { captureBoardEdges } from "../support/canon-board-visuals.ts";
 import { verifyBoardSelector } from "../support/canon-board-selector.ts";
+import { verifyBoardSearch, verifyFinishedPlans } from "../support/canon-board-search.ts";
 import { strict as assert } from "node:assert";
 import { mkdirSync } from "node:fs";
 import { resolve, join } from "node:path";
@@ -127,6 +128,10 @@ try {
         await page.setViewportSize({ width: 1440, height: 900 });
         await verifyCanonDrags(page, server, projectId, planId);
         await verifyCanonFlows(page, server, projectId, planId);
+      }
+      if (cell === "1440-light-plain" || cell === "390-dark-wallpaper") {
+        await page.setViewportSize({ width, height: width === 390 ? 844 : 900 });
+        await verifyBoardSearch(page, server, projectId, await verifyFinishedPlans(page, server, projectId));
       }
       assert.deepEqual(errors, [], "No renderer errors");
       assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), "No viewport overflow");
