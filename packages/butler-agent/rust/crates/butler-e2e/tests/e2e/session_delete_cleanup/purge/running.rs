@@ -41,7 +41,8 @@ async fn purge_waits_for_a_running_extraction_window() -> Result<(), HarnessErro
     // B's own node refines A's, which the second chat's words support too.
     let (own, own_source): (String, String) = db.query_row(
         "SELECT e.node_id,e.source_id FROM memory_evidence e JOIN memory_chunk_sources s \
-         USING(source_id) WHERE s.conversation_session_id=?1 LIMIT 1",
+         USING(source_id) JOIN memory_claims c ON c.node_id=e.node_id \
+         WHERE s.conversation_session_id=?1 LIMIT 1",
         [&of_b],
         |row| Ok((row.get(0)?, row.get(1)?)),
     )?;
@@ -53,6 +54,27 @@ async fn purge_waits_for_a_running_extraction_window() -> Result<(), HarnessErro
     db.execute(
         "INSERT INTO edge_evidence(edge_id,chunk_source_id,basis,extraction_version) \
          VALUES('e2e-link',?1,'user_statement','e2e'),('e2e-link',?2,'user_statement','e2e')",
+        [&source, &own_source],
+    )?;
+    // A's claim corrects B's, so both chats are cited for it and for the edge.
+    db.execute(
+        "INSERT INTO memory_evidence(node_id,source_id,episode_id,revision) \
+         SELECT ?1,source_id,episode_id,revision FROM memory_chunk_sources WHERE source_id=?2",
+        [&node, &own_source],
+    )?;
+    db.execute(
+        "INSERT INTO memory_aliases(node_id,surface_original,nfc_key,folded_key,source_id,\
+         resolution_kind) VALUES(?1,'e2e','e2e','e2e',?2,'create')",
+        [&node, &own_source],
+    )?;
+    db.execute(
+        "INSERT INTO edges(edge_id,source_node_id,target_node_id,rel_type,claim_node_id) \
+         VALUES('e2e-fix',?1,?2,'supersedes',?1)",
+        [&node, &own],
+    )?;
+    db.execute(
+        "INSERT INTO edge_evidence(edge_id,chunk_source_id,basis,extraction_version) \
+         VALUES('e2e-fix',?1,'user_statement','e2e'),('e2e-fix',?2,'user_statement','e2e')",
         [&source, &own_source],
     )?;
     // A quote of A in each stored plan of B's window.
@@ -124,10 +146,17 @@ async fn purge_waits_for_a_running_extraction_window() -> Result<(), HarnessErro
     ] {
         assert_eq!(count(sql, &node)?, 0, "{sql}");
     }
-    assert_eq!(
-        count("SELECT count(*) FROM edges WHERE edge_id=?1", "e2e-link")?,
-        0
-    );
+    for edge in ["e2e-link", "e2e-fix"] {
+        let rows = "SELECT count(*) FROM edges WHERE edge_id=?1";
+        assert_eq!(count(rows, edge)?, 0, "{edge}");
+    }
+    let aliases = "SELECT count(*) FROM memory_aliases WHERE node_id=?1";
+    assert_eq!(count(aliases, &node)?, 0);
+    let claim = "SELECT count(*) FROM memory_claims WHERE node_id=?1";
+    assert_eq!(count(claim, &own)?, 1);
+    let superseding =
+        "SELECT count(*) FROM edges WHERE target_node_id=?1 AND rel_type='supersedes'";
+    assert_eq!(count(superseding, &own)?, 0);
     assert_eq!(
         count("SELECT count(*) FROM memory_nodes WHERE id=?1", &own)?,
         1

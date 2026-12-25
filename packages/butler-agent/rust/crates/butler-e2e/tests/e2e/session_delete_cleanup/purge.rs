@@ -170,7 +170,8 @@ async fn purge_keeps_a_memory_shared_by_two_chats() -> Result<(), HarnessError> 
         conversation(&chat_keys(&s, &a)?, &s)?,
         conversation(&chat_keys(&s, &b)?, &s)?,
     );
-    let shared = {
+    let label = "SELECT label_original FROM memory_nodes WHERE id=?1";
+    let (shared, kept, kept_label) = {
         let db = graph(&s)?;
         let targets = strings(
             &db,
@@ -186,7 +187,15 @@ async fn purge_keeps_a_memory_shared_by_two_chats() -> Result<(), HarnessError> 
              VALUES('unsupported','entity','Unsupported','user','2026-01-01')",
             [],
         )?;
-        targets[0].clone()
+        let sources = strings(
+            &db,
+            "SELECT DISTINCT source_node_id FROM edges WHERE target_node_id=?1 \
+             AND rel_type='identity_match'",
+            &targets[0],
+        )?;
+        assert_eq!(sources.len(), 1, "{sources:?}");
+        let name: String = db.query_row(label, [&sources[0]], |row| row.get(0))?;
+        (targets[0].clone(), sources[0].clone(), name)
     };
     assert_ne!(holders(&data, &own)?, [] as [PathBuf; 0]);
     s.gw = s.agent.start_again().await?;
@@ -195,9 +204,12 @@ async fn purge_keeps_a_memory_shared_by_two_chats() -> Result<(), HarnessError> 
     s.agent.terminate().await?;
     {
         let db = graph(&s)?;
-        assert_eq!(supporters(&db, &shared)?, [b_conversation.as_str()]);
+        // A's node goes with its words; B's own node is the memory that stays.
         let nodes = "SELECT count(*) FROM memory_nodes WHERE id=?1";
-        assert_eq!(scalar(&db, nodes, &shared)?, 1);
+        assert_eq!(scalar(&db, nodes, &shared)?, 0);
+        assert_eq!(supporters(&db, &kept)?, [b_conversation.as_str()]);
+        let name: String = db.query_row(label, [&kept], |row| row.get(0))?;
+        assert_eq!(name, kept_label);
         assert_eq!(scalar(&db, nodes, "unsupported")?, 1);
         for (table, column) in [
             ("memory_nodes", "label_original"),

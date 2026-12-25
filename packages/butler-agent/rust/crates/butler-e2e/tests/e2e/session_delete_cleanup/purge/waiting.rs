@@ -66,5 +66,13 @@ async fn a_waiting_turn_holds_back_only_the_prompt_copies() -> Result<(), Harnes
     s.gw = s.agent.start_again().await?;
     purged(&s, &a).await?;
     purged(&s, &b).await?;
+    s.agent.terminate().await?;
+    for text in [&first, &second] {
+        assert_eq!(
+            holders(&s.sandbox.data, text)?,
+            [] as [std::path::PathBuf; 0]
+        );
+    }
+    s.gw = s.agent.start_again().await?;
     s.finish().await
 }
