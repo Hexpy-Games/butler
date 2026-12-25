@@ -1,6 +1,7 @@
-//! CLA-01 to CLA-17 and PLM-06: external Claude CLI runner on Butler's external loop.
+//! CLA-01 to CLA-20 and PLM-06: external Claude CLI runner on Butler's external loop.
 #![allow(clippy::unwrap_used, clippy::expect_used, reason = "E2E assertions")]
 
+mod answers;
 mod exit;
 mod legacy;
 mod tools;
