@@ -53,6 +53,7 @@ impl AppSessionTitleGenerator for AppSessionTitleGeneratorAdapter {
                     purpose: "title",
                     effort: &effort,
                     usage_session_id: input.usage_session_id,
+                    external: true,
                 },
                 &messages,
                 cancellation,
@@ -97,6 +98,8 @@ pub(super) struct BackgroundRound<'a> {
     pub purpose: &'static str,
     pub effort: &'a ReasoningEffort,
     pub usage_session_id: Option<String>,
+    /// Whether an external program may answer when it is the model.
+    pub external: bool,
 }
 
 /// One short tool-free round attributed as background work.
@@ -106,40 +109,44 @@ pub(super) async fn background_round(
     messages: &[ModelRoundMessage],
     cancellation: CancellationToken,
 ) -> Result<butler_turn::btcc::ModelRoundResult, GatewayApplicationError> {
-    provider
-        .run_round(ModelRoundRequest {
-            max_output_tokens: Some(128.0),
-            round_id: None,
-            model: round.model,
-            messages,
-            instructions: Some(round.instructions),
-            tools: &[],
-            tool_surface_digest: None,
-            tool_choice: None,
-            reasoning_effort: round.effort,
-            cancellation,
-            attachments: &[],
-            image_carrier: None,
-            image_capability: None,
-            image_manifests: &[],
-            verified_image_payload: None,
-            butler_data: None,
-            usage_attribution: Some(&butler_turn::btcc::UsageAttribution::attributed_background(
-                round.purpose,
-                round.usage_session_id,
-                Some("main".into()),
-            )),
-            cache_scope: None,
-            stable_provider_cache_prefix: None,
-            route_context: None,
-            provider_retry_attempts: Some(1.0),
-            route_transport_attempt_ordinal: None,
-            continuation: None,
-            bounded_continuation: None,
-            provider_body_admission: None,
-            stream_observer: None,
-            identity_observer: None,
-        })
-        .await
-        .map_err(GatewayApplicationError::internal_from)
+    let attribution = butler_turn::btcc::UsageAttribution::attributed_background(
+        round.purpose,
+        round.usage_session_id,
+        Some("main".into()),
+    );
+    let request = ModelRoundRequest {
+        max_output_tokens: Some(128.0),
+        round_id: None,
+        model: round.model,
+        messages,
+        instructions: Some(round.instructions),
+        tools: &[],
+        tool_surface_digest: None,
+        tool_choice: None,
+        reasoning_effort: round.effort,
+        cancellation,
+        attachments: &[],
+        image_carrier: None,
+        image_capability: None,
+        image_manifests: &[],
+        verified_image_payload: None,
+        butler_data: None,
+        usage_attribution: Some(&attribution),
+        cache_scope: None,
+        stable_provider_cache_prefix: None,
+        route_context: None,
+        provider_retry_attempts: Some(1.0),
+        route_transport_attempt_ordinal: None,
+        continuation: None,
+        bounded_continuation: None,
+        provider_body_admission: None,
+        stream_observer: None,
+        identity_observer: None,
+    };
+    let result = if round.external {
+        provider.run_background(request).await
+    } else {
+        provider.run_round(request).await
+    };
+    result.map_err(GatewayApplicationError::internal_from)
 }
