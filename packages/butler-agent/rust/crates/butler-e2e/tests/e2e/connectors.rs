@@ -36,14 +36,14 @@ use std::{
     path::{Path, PathBuf},
     time::{Duration, Instant},
 };
-fn setup(name: &str) -> Result<Setup, HarnessError> {
+pub(crate) fn setup(name: &str) -> Result<Setup, HarnessError> {
     let setup = Setup::new(name)?
         .stub_cassette(Cassette::load("TOOL-01")?)
         .env("BUTLER_SECRET_STORE", "system");
     butler_platform::secrets::prepare_system_keychain_for_test(&setup.sandbox.home)?;
     Ok(setup)
 }
-async fn api(
+pub(crate) async fn api(
     s: &Scenario,
     method: Method,
     path: &str,
@@ -53,7 +53,7 @@ async fn api(
         .send(method, path, body, &[])
         .await
 }
-fn package(home: &Path, crash: bool) -> Result<PathBuf, HarnessError> {
+pub(crate) fn package(home: &Path, crash: bool) -> Result<PathBuf, HarnessError> {
     let root = home.join("source-plugin");
     fs::create_dir_all(&root)?;
     fs::copy(
@@ -75,7 +75,7 @@ async fn revision(s: &Scenario) -> Result<u64, HarnessError> {
             .unwrap(),
     )
 }
-async fn install(s: &Scenario, root: &Path) -> Result<(), HarnessError> {
+pub(crate) async fn install(s: &Scenario, root: &Path) -> Result<(), HarnessError> {
     let i = api(
         s,
         Method::POST,
@@ -92,7 +92,11 @@ async fn install(s: &Scenario, root: &Path) -> Result<(), HarnessError> {
     assert_eq!(r.status, 200, "{r:?}");
     Ok(())
 }
-async fn connect(s: &Scenario, mode: &str, interval: f64) -> Result<String, HarnessError> {
+pub(crate) async fn connect(
+    s: &Scenario,
+    mode: &str,
+    interval: f64,
+) -> Result<String, HarnessError> {
     let r=api(s,Method::POST,"/connectors/source/items/accounts",Some(json!({"fields":{"address":"account@example.test"},"secrets":{"ACCESS_KEY":"connector-private-value"},"handling":{"mode":mode,"interval_minutes":interval},"revision":revision(s).await?}))).await?;
     assert_eq!(r.status, 200, "{r:?}");
     assert!(!r.text.contains("connector-private-value"));
@@ -101,7 +105,7 @@ async fn connect(s: &Scenario, mode: &str, interval: f64) -> Result<String, Harn
 fn data(s: &Scenario) -> PathBuf {
     s.sandbox.data.join("plugins/data/source")
 }
-async fn account(s: &Scenario, id: &str, state: &str) -> Result<Value, HarnessError> {
+pub(crate) async fn account(s: &Scenario, id: &str, state: &str) -> Result<Value, HarnessError> {
     let deadline = Instant::now() + Duration::from_secs(15);
     loop {
         let r = api(s, Method::GET, "/connectors", None).await?;
@@ -120,7 +124,7 @@ async fn account(s: &Scenario, id: &str, state: &str) -> Result<Value, HarnessEr
         tokio::time::sleep(Duration::from_millis(25)).await;
     }
 }
-async fn emit(s: &Scenario, id: &str, events: Vec<Value>) -> Result<(), HarnessError> {
+pub(crate) async fn emit(s: &Scenario, id: &str, events: Vec<Value>) -> Result<(), HarnessError> {
     use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
     let control: Value =
         serde_json::from_slice(&fs::read(data(s).join(format!("{id}-control.json")))?)?;
@@ -133,7 +137,7 @@ async fn emit(s: &Scenario, id: &str, events: Vec<Value>) -> Result<(), HarnessE
     assert!(reply.contains("true"));
     Ok(())
 }
-fn event(id: &str) -> Value {
+pub(crate) fn event(id: &str) -> Value {
     json!({"id":id,"dedupe_key":id,"thread_id":id,"received_at":chrono::Utc::now().to_rfc3339(),"from":{"display":"Source","address":"source@example.test"},"addressing":"broadcast","subject":format!("Item {id}"),"snippet":"Compact item","link":"https://example.test/item","attributes":{"List-Id":"updates.example.test"}})
 }
 fn db(s: &Scenario) -> rusqlite::Connection {
@@ -143,7 +147,7 @@ fn db(s: &Scenario) -> rusqlite::Connection {
     )
     .unwrap()
 }
-async fn count(s: &Scenario, sql: &str, n: i64) -> Result<(), HarnessError> {
+pub(crate) async fn count(s: &Scenario, sql: &str, n: i64) -> Result<(), HarnessError> {
     let deadline = Instant::now() + Duration::from_secs(20);
     loop {
         let got: i64 = db(s).query_row(sql, [], |r| r.get(0))?;

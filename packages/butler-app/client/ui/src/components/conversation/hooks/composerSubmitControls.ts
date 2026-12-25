@@ -15,6 +15,7 @@ export function composerControlsForSubmit(input: {
   accessMode: AccessMode;
   planMode: boolean;
   controlsTouched: boolean;
+  planModeBlocked: boolean;
   activeTurn: boolean;
   attachments: SubmitAttachment[];
 }): ComposerControls {
@@ -27,6 +28,8 @@ export function composerControlsForSubmit(input: {
           planMode: input.planMode,
         }
       : {}),
+    // The agent would otherwise apply a stored mode the composer cannot show.
+    ...(input.planModeBlocked ? { planMode: false } : {}),
     queuePolicy: input.activeTurn ? "enqueue_if_busy" : "send_now",
     attachments: input.attachments.map((attachment) => attachment.file),
   };

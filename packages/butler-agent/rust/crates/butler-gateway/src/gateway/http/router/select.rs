@@ -142,7 +142,7 @@ fn monitors(request: &Request<Body>) -> Option<Handler> {
         ),
         (
             path.starts_with("/sessions/")
-                && (path.ends_with("/controls") || path.contains("/plan-decisions/")),
+                && (path.ends_with("/controls") || path.contains("/plan-proposals/")),
             Handler::Controls,
         ),
         (

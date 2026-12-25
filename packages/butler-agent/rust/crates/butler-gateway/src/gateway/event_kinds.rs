@@ -63,7 +63,6 @@ const EVENT_TYPES: &[(&str, Scope)] = &[
     ("session.controls_updated", Scope::Session),
     ("session.created", Scope::Local),
     ("session.permanently_deleted", Scope::Local),
-    ("session.plan_decision", Scope::Session),
     ("session.read", Scope::Local),
     ("session.updated", Scope::Local),
     ("session_queue.changed", Scope::Session),

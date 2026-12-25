@@ -236,7 +236,7 @@ impl AppApplication {
                     &transaction,
                     &subscribers,
                     &reservation_base.chat_id,
-                    &request_for_resolution,
+                    (&request_for_resolution, reservation_base.origin),
                     &settings_facts,
                     &reservation_base.created_at,
                 )?;

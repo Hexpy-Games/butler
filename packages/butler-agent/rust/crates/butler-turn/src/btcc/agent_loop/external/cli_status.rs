@@ -9,7 +9,7 @@ use super::cli_path::{CliProgram, cli_program};
 
 const CLAUDE_ID: &str = "claude-subscription";
 const CLAUDE_LABEL: &str = "Claude";
-const CLAUDE_MIN_VERSION: &str = "2.1.296";
+pub(super) const CLAUDE_MIN_VERSION: &str = "2.1.296";
 
 pub(super) const AGY_ID: &str = "agy";
 const AGY_LABEL: &str = "Gemini (Antigravity)";
@@ -183,6 +183,14 @@ async fn probe_agy() -> ExternalCliProbe {
         status,
         version: Some(version),
     }
+}
+
+/// Whether `version` parses and is at least `min_version`.
+pub(super) fn meets_min_version(version: &str, min_version: &str) -> bool {
+    matches!(
+        (version_parts(version), version_parts(min_version)),
+        (Some(a), Some(b)) if a >= b
+    )
 }
 
 fn version_parts(v: &str) -> Option<Vec<u64>> {

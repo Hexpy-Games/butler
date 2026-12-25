@@ -1,4 +1,4 @@
-//! CLA-01, CLA-02, CLA-03, CLA-04: external Claude CLI runner on Butler's external loop.
+//! CLA-01 to CLA-06: external Claude CLI runner on Butler's external loop.
 #![allow(clippy::unwrap_used, clippy::expect_used, reason = "E2E assertions")]
 
 use std::{path::PathBuf, time::Duration};
@@ -8,9 +8,9 @@ use butler_e2e::e2e::{
     config::ModelChoice,
     gateway::turn_state,
     nonce,
-    scenario::{Access, Setup},
+    scenario::{Access, Scenario, Setup},
 };
-use serde_json::json;
+use serde_json::{Value, json};
 
 fn claude_model() -> ModelChoice {
     ModelChoice {
@@ -21,6 +21,20 @@ fn claude_model() -> ModelChoice {
 
 fn fake_claude_bin() -> Result<PathBuf, HarnessError> {
     butler_e2e::e2e::binary::fixture_binary("fake_claude")
+}
+
+/// Starts `setup` with the fake claude running `script`; returns the fake's log too.
+async fn start_claude(setup: Setup, script: Value) -> Result<(Scenario, PathBuf), HarnessError> {
+    let script_path = setup.sandbox.home.join("fake-claude-script.json");
+    let log_path = setup.sandbox.home.join("fake-claude-log.txt");
+    std::fs::write(&script_path, script.to_string())?;
+    let s = setup
+        .env("BUTLER_CLAUDE_BIN", fake_claude_bin()?.to_string_lossy())
+        .env("FAKE_CLAUDE_SCRIPT", script_path.to_string_lossy())
+        .env("FAKE_CLAUDE_LOG", log_path.to_string_lossy())
+        .start()
+        .await?;
+    Ok((s, log_path))
 }
 
 /// CLA-01: read-only tier hides Butler file/command tools, exposes `permission`, denies Bash via hook.
@@ -170,6 +184,74 @@ async fn cla_03_full_access_read_hook_allow() -> Result<(), HarnessError> {
     s.finish().await
 }
 
+/// PLM-06: in plan mode the CLI's own Edit, Write and Bash are refused, also
+/// under full access, with no card and no change.
+#[tokio::test]
+async fn plm_06_plan_mode_denies_the_clis_own_changes() -> Result<(), HarnessError> {
+    butler_e2e::gate!();
+    let setup = Setup::new("PLM-06")?
+        .access(Access::FullAccess)
+        .without_credential()
+        .model(claude_model());
+    let folder = setup.sandbox.chat_folder("general")?;
+    let seeded = folder.join("seed.txt");
+    std::fs::write(&seeded, "seed")?;
+    let written = folder.join("written.txt");
+    let touched = folder.join("touched.txt");
+    let script_path = setup.sandbox.home.join("fake-claude-script.json");
+    let log_path = setup.sandbox.home.join("fake-claude-log.txt");
+    std::fs::write(
+        &script_path,
+        json!([[
+            { "hook": { "tool_name": "Edit", "tool_input": {
+                "file_path": seeded.to_string_lossy(), "old_string": "seed", "new_string": "changed" } } },
+            { "hook": { "tool_name": "Write", "tool_input": {
+                "file_path": written.to_string_lossy(), "content": "changed" } } },
+            { "hook": { "tool_name": "Bash", "tool_input": {
+                "command": format!("touch '{}'", touched.display()) } } },
+            { "hook": { "tool_name": "ToolSearch", "tool_input": { "query": "select:Read" } } },
+            { "say": "proposal" }
+        ]])
+        .to_string(),
+    )?;
+    let s = setup
+        .env("BUTLER_CLAUDE_BIN", fake_claude_bin()?.to_string_lossy())
+        .env("FAKE_CLAUDE_SCRIPT", script_path.to_string_lossy())
+        .env("FAKE_CLAUDE_LOG", log_path.to_string_lossy())
+        .start()
+        .await?;
+    let controls =
+        s.gw.patch("/sessions/general/controls", json!({"plan_mode":true}))
+            .await?;
+    assert_eq!(controls.status, 200, "{}", controls.text);
+    let turn_id = s.gw.say_turn("general", "Change the files").await?;
+    let turn =
+        s.gw.wait_turn(
+            "general",
+            &turn_id,
+            &["waiting_for_form", "failed", "delivered"],
+            Duration::from_secs(30),
+        )
+        .await?;
+    assert_eq!(turn_state(&turn), "delivered", "{turn}\n{}", s.agent.logs());
+    let cards = s.gw.approval_requests("general").await?;
+    assert!(cards.is_empty(), "{cards:?}");
+    let log_text = std::fs::read_to_string(&log_path)?;
+    assert_eq!(
+        log_text.matches("decision=deny").count(),
+        3,
+        "log: {log_text}"
+    );
+    assert_eq!(
+        log_text.matches("decision=allow").count(),
+        1,
+        "log: {log_text}"
+    );
+    assert_eq!(std::fs::read_to_string(&seeded)?, "seed");
+    assert!(!written.exists() && !touched.exists());
+    s.finish().await
+}
+
 /// CLA-04: a Claude CLI that only the login shell's PATH reaches is found by
 /// 다시 확인 (the refresh action) after the profile changes, and the turn
 /// launches that same file.
@@ -238,5 +320,75 @@ async fn cla_04_login_shell_path_finds_claude() -> Result<(), HarnessError> {
         .find(|m| m["turn_id"] == turn_id && m["role"] == "assistant")
         .expect("assistant message");
     assert_eq!(assistant["text"], "done");
+    s.finish().await
+}
+
+/// CLA-05: the CLI gets no key or Butler setting from the agent, reads no
+/// settings files, and its hook fails closed.
+#[tokio::test]
+async fn cla_05_isolated_environment_and_settings() -> Result<(), HarnessError> {
+    butler_e2e::gate!();
+    let keys = [
+        "ANTHROPIC_API_KEY",
+        "ANTHROPIC_AUTH_TOKEN",
+        "ANTHROPIC_BASE_URL",
+        "OPENAI_API_KEY",
+        "BUTLER_TAVILY_API_KEY",
+        "CLAUDE_CODE_USE_BEDROCK",
+        "CLAUDE_CODE_SIMPLE",
+        "CLAUDE_CODE_SAFE_MODE",
+    ];
+    let mut setup = Setup::new("CLA-05")?
+        .without_credential()
+        .model(claude_model());
+    for key in keys {
+        setup = setup.env(key, "dummy");
+    }
+    let (s, log_path) = start_claude(setup, json!([[{ "say": "done" }]])).await?;
+    let turn_id = s.gw.say_turn("general", "Say done").await?;
+    let turn =
+        s.gw.wait_terminal("general", &turn_id, Duration::from_secs(30))
+            .await?;
+    assert_eq!(turn_state(&turn), "delivered", "{turn}\n{}", s.agent.logs());
+    let log_text = std::fs::read_to_string(&log_path)?;
+    let names: Vec<&str> = log_text
+        .lines()
+        .find_map(|line| line.strip_prefix("env="))
+        .expect("env line in fake claude log")
+        .split(',')
+        .collect();
+    assert!(names.contains(&"BUTLER_TURN_TOKEN"), "{names:?}");
+    assert!(keys.iter().all(|key| !names.contains(key)), "{names:?}");
+    assert!(
+        log_text.lines().any(|line| line == "setting_sources=[]"),
+        "{log_text}"
+    );
+    assert!(
+        log_text.lines().any(|line| line == "on_failure=block"),
+        "{log_text}"
+    );
+    s.finish().await
+}
+
+/// CLA-06: a CLI too old to block on a failed hook does not run the turn.
+#[tokio::test]
+async fn cla_06_old_cli_does_not_run() -> Result<(), HarnessError> {
+    butler_e2e::gate!();
+    let setup = Setup::new("CLA-06")?
+        .without_credential()
+        .model(claude_model())
+        .env("FAKE_CLAUDE_VERSION", "2.1.294");
+    let script = json!([[{ "say": "should-not-deliver" }]]);
+    let (s, _) = start_claude(setup, script).await?;
+    let turn_id = s.gw.say_turn("general", "Say done").await?;
+    let turn =
+        s.gw.wait_terminal("general", &turn_id, Duration::from_secs(30))
+            .await?;
+    assert_eq!(turn_state(&turn), "failed", "{turn}\n{}", s.agent.logs());
+    let messages = s.gw.messages("general").await?;
+    assert!(
+        !json!(messages).to_string().contains("should-not-deliver"),
+        "{messages:?}"
+    );
     s.finish().await
 }

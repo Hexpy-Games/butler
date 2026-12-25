@@ -33,11 +33,12 @@ use serde_json::{Value, json};
 use crate::host::guided::command::CommandScope;
 use butler_core::json::{JsonDocument, visit_raw_object};
 use butler_turn::btcc::{
-    AccessDecision, AccessMode, BtccError, EffectAccess, EffectAdapter, ExecuteEffect, FolderOffer,
-    GuidedInvocation, ModelRoundToolCall, ToolExecutionError, WorkView,
+    AccessDecision, AccessMode, BtccError, CapabilityKind, EffectAccess, EffectAdapter,
+    ExecuteEffect, FolderOffer, GuidedInvocation, ModelRoundToolCall, ToolExecutionError, WorkView,
 };
 
 use super::GuidedTools;
+use super::dispatch::change_gate;
 use contained::{Contained, contained_run};
 use outcome::{contract_feedback, outcome_result};
 
@@ -64,7 +65,12 @@ pub(super) async fn execute(
     } else {
         None
     };
-    let result = Box::pin(execute_effect(owner, invocation, call, occurrence)).await?;
+    let effect = Box::pin(execute_effect(owner, invocation, call, occurrence));
+    let result = if call.name == ToolName::RunCommand {
+        super::permission_mode::plan_command(owner, effect).await?
+    } else {
+        effect.await?
+    };
     Ok(match worktree_snapshot {
         Some(snapshot) => {
             session_folder::follow_new_worktree(owner, &invocation, call, snapshot, result).await
@@ -110,7 +116,7 @@ async fn execute_effect(
         );
     }
     let (decision, fresh) = (access.decision, access.fresh_reason());
-    if let Some(refusal) = admission_refusal(owner, call, decision).await? {
+    if let Some(refusal) = admission_refusal(owner, call, (access.kind, decision)).await? {
         return Ok(refusal);
     }
     let work = owner
@@ -367,8 +373,11 @@ pub(super) fn wire_error(error: butler_core::json::JsonError) -> ToolExecutionEr
 async fn admission_refusal(
     owner: &GuidedTools,
     call: &ModelRoundToolCall,
-    decision: butler_turn::btcc::AccessDecision,
+    (kind, decision): (CapabilityKind, butler_turn::btcc::AccessDecision),
 ) -> Result<Option<JsonDocument>, ToolExecutionError> {
+    if call.name == ToolName::RunCommand && change_gate::plan_mode_refuses_command(owner, kind) {
+        return Err(change_gate::plan_mode_refusal());
+    }
     if decision == butler_turn::btcc::AccessDecision::Deny(butler_turn::btcc::DenyReason::UserRule)
     {
         return denied_by_rule().map(Some);
