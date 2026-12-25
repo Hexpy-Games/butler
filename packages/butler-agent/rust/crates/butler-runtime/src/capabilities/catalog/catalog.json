@@ -8262,7 +8262,7 @@
             },
             "epic_id": {
               "type": "string",
-              "description": "An epic id or canon:epic/ ref."
+              "description": "An epic id, canon:epic/ ref or {project name}/{number}."
             },
             "target_epic_id": {
               "type": "string"
@@ -14896,7 +14896,8 @@
             ]
           },
           "id": {
-            "type": "string"
+            "type": "string",
+            "description": "An epic also goes by {project name}/{number}."
           },
           "project_id": {
             "type": "string"
@@ -15095,7 +15096,7 @@
           },
           "epic_id": {
             "type": "string",
-            "description": "An epic id or canon:epic/ ref."
+            "description": "An epic id, canon:epic/ ref or {project name}/{number}."
           },
           "target_epic_id": {
             "type": "string"

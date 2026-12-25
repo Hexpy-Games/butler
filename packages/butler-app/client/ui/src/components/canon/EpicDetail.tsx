@@ -32,7 +32,9 @@ export function EpicDetail({ epic, plans, tasks, busy, onWrite, onRefresh, title
   const disabled = busy || Boolean(locked);
   const plan = plans.find(plan => plan.id === epic.plan_id);
   const projectName = useButlerStore(state => state.navigation.projects.find(p => p.id === epic.project_id)?.display_name) ?? epic.project_id;
-  const number = epic.number ? `${projectName}/${epic.number}` : "";
+  // The agent refuses an ambiguous project name, so a shared one gives way to the id.
+  const sharedName = useButlerStore(state => state.navigation.projects.some(p => p.id !== epic.project_id && p.display_name === projectName));
+  const number = epic.number ? `${sharedName ? epic.project_id : projectName}/${epic.number}` : "";
   const statusChanged = (status: CanonStatus) => void onWrite(canonStatusInput(epic, status), copy.statusChanged);
   const properties = <Stack gap="sm">
       {number && <KeyValueRow valueTextSize="caption" label={copy.number} value={<Stack inline align="row" cross="center" gap="xs" minWidth="0" maxWidth="full">

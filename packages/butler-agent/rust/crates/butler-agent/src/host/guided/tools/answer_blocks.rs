@@ -113,6 +113,7 @@ pub(super) async fn validate_spec(
 }
 
 /// App canon owns existence and active-project visibility for every referenced id.
+/// Only real ids count: the App looks blocks up by them.
 pub(super) async fn lookup_epics(
     owner: &GuidedTools,
     ids: Vec<String>,
@@ -123,6 +124,7 @@ pub(super) async fn lookup_epics(
             super::canon::request(owner, "read", json!({"arguments":{"view":"epic","id":id}}))
                 .await;
         if result["ok"] == true
+            && result["untrusted_content"]["id"].as_str() == Some(id.as_str())
             && let Some(project) = result["untrusted_content"]["project_id"].as_str()
         {
             projects.insert(id, project.to_owned());
