@@ -49,7 +49,7 @@ export const CANON_COPY: Record<"ko-KR" | "en-US", CanonCopy> = {
       createdActivity: "과제를 만들었습니다", editedActivity: "과제를 고쳤습니다", appliedActivity: "명세 변경 반영", declinedActivity: "명세 변경 거절",
       trustTitle: client => `${client}에 캐논 권한을 줄까요?`, trustDescription: "요청한 권한을 확인하세요", client: "연결 대상", person: "대리하는 사람", requestedPermissions: "요청한 권한",
       trustNotice: person => `이 도구는 ${person} 님 권한으로 일합니다. 작업 내부 기록과 대화는 볼 수 없습니다.`,
-      capabilities: { "canon.read": "계획·과제·명세 읽기", "canon.epic.status": "과제 상태 바꾸기", "canon.epic.comment": "과제에 댓글 달기", "canon.epic.create": "과제 만들기", "canon.plan.create": "계획 만들기", "canon.epic.edit": "과제 내용·태그 고치기, 옮기기", "canon.plan.edit": "계획 고치기", "canon.tag.create": "태그 만들기", "canon.spec.propose": "명세 변경 제안" },
+      capabilities: { "canon.read": "계획·과제·명세 읽기", "canon.epic.status": "과제 상태 바꾸기", "canon.epic.comment": "과제에 댓글 달기", "canon.epic.create": "과제 만들기", "canon.plan.create": "계획 만들기", "canon.epic.edit": "과제 내용·태그 고치기, 옮기기", "canon.plan.edit": "계획 고치기", "canon.tag.create": "태그 만들기", "canon.spec.propose": "명세 변경 제안", "canon.epic.git": "과제에 연결된 브랜치·커밋 읽기, 바꾸기" },
       allow: "허용", deny: "거절", revoke: "권한 해제", remove: "지우기", revoked: "권한을 해제했습니다", deleted: "지웠습니다",
       connectedTools: "버틀러에 연결된 도구", noTools: "연결된 도구가 없습니다", capabilityCount: count => `권한 ${count}개`,
       states: { allowed: "허용됨", pending: "대기 중", denied: "거절됨", revoked: "해제됨" },
@@ -147,6 +147,12 @@ export const CANON_COPY: Record<"ko-KR" | "en-US", CanonCopy> = {
       create: name => `‘${name}’ 만들기`, menu: name => `${name} 태그 메뉴`, removeTag: name => `${name} 빼기`,
       deleteTitle: name => `‘${name}’ 태그를 지울까요?`, deleteDetail: n => `과제 ${n}개에서 빠집니다`,
     },
+    git: {
+      label: "Git", link: "연결", title: "Git 연결", search: "검색", searchPlaceholder: "브랜치 또는 커밋", linked: "연결됨", branches: "브랜치", commits: "커밋",
+      commit: hash => `커밋 ${hash}`, states: { working: "작업 중", merged: "병합됨", missing: "없음", unknown: "확인 안 됨" },
+      empty: "검색 결과 없음", unavailable: "저장소를 읽을 수 없습니다", notFound: "저장소에 없습니다", limit: "20개까지 연결할 수 있습니다",
+      online: "온라인 프로젝트는 아직 지원하지 않습니다", added: "Git 연결", removed: "Git 연결 해제",
+    },
     drag: {
       instructions: "스페이스로 카드를 들고, 화살표로 옮긴 뒤 스페이스로 놓습니다. Esc로 취소합니다.",
       roleDescription: "옮길 수 있는 과제",
@@ -205,7 +211,7 @@ export const CANON_COPY: Record<"ko-KR" | "en-US", CanonCopy> = {
       createdActivity: "Epic created", editedActivity: "Epic edited", appliedActivity: "Spec change applied", declinedActivity: "Spec change declined",
       trustTitle: client => `Give ${client} canon access?`, trustDescription: "Review requested access", client: "Connected tool", person: "Acting for", requestedPermissions: "Requested permissions",
       trustNotice: person => `This tool acts for ${person}. Internal task records and conversations stay private.`,
-      capabilities: { "canon.read": "Read Plans, Epics and Specs", "canon.epic.status": "Change Epic status", "canon.epic.comment": "Comment on Epics", "canon.epic.create": "Create Epics", "canon.plan.create": "Create Plans", "canon.epic.edit": "Edit, tag and move Epics", "canon.plan.edit": "Edit Plans", "canon.tag.create": "Create Tags", "canon.spec.propose": "Propose Spec changes" },
+      capabilities: { "canon.read": "Read Plans, Epics and Specs", "canon.epic.status": "Change Epic status", "canon.epic.comment": "Comment on Epics", "canon.epic.create": "Create Epics", "canon.plan.create": "Create Plans", "canon.epic.edit": "Edit, tag and move Epics", "canon.plan.edit": "Edit Plans", "canon.tag.create": "Create Tags", "canon.spec.propose": "Propose Spec changes", "canon.epic.git": "Read and change branches and commits linked to Epics" },
       allow: "Allow", deny: "Deny", revoke: "Revoke", remove: "Delete", revoked: "Access revoked", deleted: "Deleted",
       connectedTools: "Connected tools", noTools: "No connected tools", capabilityCount: count => `${count} capabilities`,
       states: { allowed: "Allowed", pending: "Pending", denied: "Denied", revoked: "Revoked" },
@@ -302,6 +308,12 @@ export const CANON_COPY: Record<"ko-KR" | "en-US", CanonCopy> = {
       colors: { gray: "Gray", red: "Red", orange: "Orange", yellow: "Yellow", green: "Green", teal: "Teal", blue: "Blue", purple: "Purple" },
       create: name => `Create ‘${name}’`, menu: name => `${name} tag menu`, removeTag: name => `Remove ${name}`,
       deleteTitle: name => `Delete the ‘${name}’ tag?`, deleteDetail: n => n === 1 ? "It will be removed from 1 Epic" : `It will be removed from ${n} Epics`,
+    },
+    git: {
+      label: "Git", link: "Link", title: "Git links", search: "Search", searchPlaceholder: "Branch or commit", linked: "Linked", branches: "Branches", commits: "Commits",
+      commit: hash => `Commit ${hash}`, states: { working: "In progress", merged: "Merged", missing: "Missing", unknown: "Unknown" },
+      empty: "No results", unavailable: "Can't read the repository", notFound: "Not in the repository", limit: "Up to 20 links",
+      online: "Not available for online projects yet", added: "Git links added", removed: "Git links removed",
     },
     drag: {
       instructions: "Press Space to pick the card up. Use arrows to move it, Space to drop it, Escape to cancel.",

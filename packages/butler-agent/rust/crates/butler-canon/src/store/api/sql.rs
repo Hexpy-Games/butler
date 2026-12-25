@@ -43,5 +43,11 @@ PRIORITIES = "SELECT levels,revision FROM canon_priorities WHERE project_id=?1";
 PUT_PRIORITIES = "INSERT INTO canon_priorities(project_id,levels,revision,updated_at,updated_by) VALUES(?1,?2,1,?3,?4) ON CONFLICT(project_id) DO UPDATE SET levels=excluded.levels,revision=revision+1,updated_at=excluded.updated_at,updated_by=excluded.updated_by";
 PRIORITY_EPICS = "SELECT id,revision FROM canon_epics WHERE project_id=?1 AND priority=?2";
 CLEAR_PRIORITY = "UPDATE canon_epics SET priority=NULL WHERE project_id=?1 AND priority=?2";
+EPIC_GIT = "SELECT epic_id,kind,ref,title,tip,worked,pushed_tip FROM canon_epic_git WHERE epic_id=?1 AND repo='' AND kind IN ('branch','commit') ORDER BY kind,linked_at,ref";
+PROJECT_GIT = "SELECT g.epic_id,g.kind,g.ref,g.title,g.tip,g.worked,g.pushed_tip FROM canon_epics e CROSS JOIN canon_epic_git g ON g.epic_id=e.id WHERE e.project_id=?1 AND g.repo='' AND g.kind IN ('branch','commit') ORDER BY g.epic_id,g.kind,g.linked_at,g.ref";
+UNLINK_GIT = "DELETE FROM canon_epic_git WHERE epic_id=?1 AND kind=?2 AND repo='' AND ref NOT IN (SELECT value FROM json_each(?3))";
+LINK_GIT = "INSERT INTO canon_epic_git(epic_id,kind,repo,ref,title,linked_tip,tip,worked,pushed_tip,linked_at,linked_by) VALUES(?1,?2,'',?3,?4,?5,?5,?6,?7,?8,?9)";
+OBSERVE_GIT = "UPDATE canon_epic_git SET tip=?4,worked=max(worked,?5),pushed_tip=coalesce(?6,pushed_tip) WHERE epic_id=?1 AND kind=?2 AND repo='' AND ref=?3";
+ATTACHED_GIT = "SELECT g.epic_id,g.kind,g.repo,g.ref FROM json_each(?1) ids JOIN canon_epic_git g ON g.epic_id=ids.value ORDER BY g.kind,g.linked_at,g.ref";
 PUBLISHED = "UPDATE canon_events SET published=1 WHERE seq=?1 AND published=0";
 }

@@ -147,6 +147,11 @@ export interface CanonCopy {
     create: (name: string) => string; menu: (name: string) => string; removeTag: (name: string) => string;
     deleteTitle: (name: string) => string; deleteDetail: (n: number) => string;
   };
+  git: {
+    label: string; link: string; title: string; search: string; searchPlaceholder: string; linked: string; branches: string; commits: string;
+    commit: (hash: string) => string; states: Record<"working" | "merged" | "missing" | "unknown", string>;
+    empty: string; unavailable: string; notFound: string; limit: string; online: string; added: string; removed: string;
+  };
   drag: {
     instructions: string; roleDescription: string;
     lifted: (item: string, lane: string, position: number) => string;

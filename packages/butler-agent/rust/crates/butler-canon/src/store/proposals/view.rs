@@ -1,5 +1,6 @@
 //! Keyed live projection for transcript cards and independent ask consumers.
 use super::*;
+use crate::store::git;
 
 /// Changes with the ids an applied proposal produced (created epics get their new id).
 pub fn resolved_changes(row: &Value) -> Result<Vec<Value>> {
@@ -66,6 +67,10 @@ pub fn detail(db: &Connection, id: &str, language: &str) -> Result<Value> {
     let plan = plan_id
         .map(|id| read_plan(db, id).map(|p| json!({"id":id,"title":p["title"]})))
         .transpose()?;
+    for change in changes.iter_mut().filter_map(Value::as_object_mut) {
+        change.remove("branches");
+        change.remove("commits");
+    }
     Ok(
         json!({"proposal_id":row["id"],"session_id":row["session_id"],"state":row["state"],
         "summary":row["summary"],"target_label":super::target::label(document, &changes, plan.as_ref(), language),
@@ -108,12 +113,43 @@ fn epic(db: &Connection, change: &Value) -> Result<Value> {
             .into_iter()
             .map(|id| json!({"file_id":id}))
             .collect::<Vec<_>>();
-    Ok(
-        json!({"title":change.get("title").or_else(||old.as_ref().and_then(|o|o.get("title"))),
+    let mut epic = json!({"title":change.get("title").or_else(||old.as_ref().and_then(|o|o.get("title"))),
         "description":description,
         "tags":tags,"attachments":attachments,
-        "priority":change.get("priority").or_else(||old.as_ref().and_then(|o|o.get("priority")))}),
-    )
+        "priority":change.get("priority").or_else(||old.as_ref().and_then(|o|o.get("priority")))});
+    if let Some(diff) = git_diff(db, change, old.as_ref())? {
+        epic["git"] = diff;
+    }
+    Ok(epic)
+}
+/// The links a change adds and removes, in the kinds it names.
+fn git_diff(db: &Connection, change: &Value, old: Option<&Value>) -> Result<Option<Value>> {
+    let stored = old
+        .map(|old| git::of_epic(db, text(old, "id")?))
+        .transpose()?
+        .unwrap_or_default();
+    let (mut added, mut removed) = (Vec::new(), Vec::new());
+    for (key, kind) in [
+        ("branches", git::Kind::Branch),
+        ("commits", git::Kind::Commit),
+    ] {
+        let Some(listed) = change[key].as_array() else {
+            continue;
+        };
+        let stored: Vec<_> = stored.iter().filter(|link| link.kind == kind).collect();
+        for link in listed {
+            if !stored.iter().any(|s| link["ref"] == s.name.as_str()) {
+                added.push(json!({"kind":kind,"ref":link["ref"],"title":link["title"]}));
+            }
+        }
+        for link in stored {
+            if !listed.iter().any(|l| l["ref"] == link.name.as_str()) {
+                removed.push(json!({"kind":kind,"ref":link.name,"title":link.title}));
+            }
+        }
+    }
+    let changed = !added.is_empty() || !removed.is_empty();
+    Ok(changed.then(|| json!({"added":added,"removed":removed})))
 }
 pub fn open(
     db: &Connection,

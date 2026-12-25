@@ -14,6 +14,7 @@ import { CanonProposalProject } from "./CanonProposalProject.tsx";
 import { CanonProposalFact } from "./CanonProposalFact.tsx";
 import { CanonPriorityTag } from "./CanonPriorityTag.tsx";
 import { canonProposalCopy } from "./canonProposalCopy.ts";
+import type { CanonProposalGitRef } from "../../../../../../butler-protocol/src/canon-proposal-contracts.ts";
 import type { AnswerBlockSet } from "../../../../../../butler-protocol/src/app-contracts";
 import { parseAnswerBlocks } from "../../../../../../butler-protocol/src/answer-blocks-parse";
 
@@ -36,6 +37,7 @@ export function CanonProposalCards({ proposals, refresh, sessionId, projectId, a
 const listedProject = (answer: AnswerBlockSet[] | undefined, ids: readonly string[]) => answer
   ?.flatMap(set => parseAnswerBlocks(set?.spec)?.blocks ?? [])
   .flatMap(block => block.type === "epics" && block.ids.some(id => ids.includes(id)) ? [block.project_id] : [])[0] ?? null;
+const gitNames = (links: CanonProposalGitRef[]) => links.map(link => link.kind === "commit" ? link.ref.slice(0, 7) : link.ref).join(", ");
 function AppliedReceipt({ proposals, answer }: { proposals: ReplyProposal[]; answer?: AnswerBlockSet[] }) {
   const copy = canonProposalCopy();
   const applied = proposals.filter((p): p is CanonProposal => p.state === "applied");
@@ -58,7 +60,8 @@ function Proposal({ proposal: p, sessionId, projectId, refresh }: {
   const [target, setTarget] = useState("new_name" in p.project ? "@new" : p.project.id ?? "@new");
   const [name, setName] = useState("new_name" in p.project ? p.project.new_name : "");
   const projects = useButlerStore(state => state.navigation.projects);
-  const chooseProject = !projectId || !("id" in p.project) || p.project.id !== projectId;
+  // Git links name branches of one repository, so the proposal's project is fixed.
+  const chooseProject = !p.epics.some(epic => epic.git) && (!projectId || !("id" in p.project) || p.project.id !== projectId);
   const projectName = target === "@new" ? `${copy.newProject}: ${name}` : projects.find(project => project.id === target)?.display_name ?? ("name" in p.project ? p.project.name : "");
   const deletes = p.changes.some(change => change.op === "epic.delete");
   const mixedDelete = deletes && p.changes.some(change => change.op !== "epic.delete");
@@ -93,6 +96,8 @@ function Proposal({ proposal: p, sessionId, projectId, refresh }: {
               {typeof epic.priority === "number" && <CanonPriorityTag level={epic.priority} />}
               {epic.tags.map((tag, index) => <Tag key={tag.id ?? index} tone={tag.color} size="sm">{tag.name}</Tag>)}
             </Stack>}
+            {Boolean(epic.git?.added.length) && <CanonProposalFact label={appCopy.canon.git.added} value={gitNames(epic.git!.added)} />}
+            {Boolean(epic.git?.removed.length) && <CanonProposalFact label={appCopy.canon.git.removed} value={gitNames(epic.git!.removed)} />}
             <MessageAttachments attachments={epic.attachments} sessionId={sessionId} />
           </Stack>;
         })}

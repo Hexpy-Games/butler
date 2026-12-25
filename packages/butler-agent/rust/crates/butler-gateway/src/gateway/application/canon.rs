@@ -3,6 +3,7 @@ mod delegated;
 pub(super) mod drafts;
 mod events;
 pub(super) mod files;
+pub(super) mod git;
 pub(in crate::gateway::application) mod refs;
 use super::*;
 use AppCanonResource::{CreateEpic, EditEpic, Epic};
@@ -16,7 +17,7 @@ pub(super) fn execute(
     Box::pin(async move {
         delegated::prepare(&app, &mut request).await?;
         refs::request(&app, &mut request).await?;
-        validate_scope(&app, &request).await?;
+        let project = validate_scope(&app, &request).await?;
         // An online 과제 is written on the server: no file pinning here (attachments online come with phase 2),
         // and the cloud call must not hold the relay's file-lifetime lock.
         let online = matches!(request.resource, CreateEpic | EditEpic)
@@ -25,6 +26,14 @@ pub(super) fn execute(
                 .canon
                 .online(request.resource, request.id.clone())
                 .await?;
+        if !online
+            && matches!(request.resource, CreateEpic | EditEpic)
+            && let Some(project) = &project
+            && let Some(input) = request.input.as_mut()
+        {
+            let epic = (request.resource == EditEpic).then_some(request.id.as_str());
+            git::resolve(&app, project, epic, input).await?;
+        }
         // A relay batch cannot consume this write's lifetime pin before canon commits.
         let writing = !online && matches!(request.resource, CreateEpic | EditEpic);
         let _files = if writing {
@@ -72,7 +81,7 @@ pub(super) fn execute(
 async fn validate_scope(
     app: &AppApplication,
     request: &AppCanonRequest,
-) -> Result<(), GatewayApplicationError> {
+) -> Result<Option<String>, GatewayApplicationError> {
     use AppCanonResource::{
         Activity, AllowGrant, BacklogOrder, Canon, CheckCriterion, Comment, CreateEpic, CreatePlan,
         CreateTag, DeleteEpic, DeleteTag, DenyGrant, EditEpic, EditPlan, EditPriorities, EditTag,
@@ -80,8 +89,8 @@ async fn validate_scope(
         RevokeGrant, Spec, Tags,
     };
     let project = match request.resource {
-        Grants | AllowGrant | DenyGrant | RevokeGrant => return Ok(()),
-        List if request.id.is_empty() => return Ok(()),
+        Grants | AllowGrant | DenyGrant | RevokeGrant => return Ok(None),
+        List if request.id.is_empty() => return Ok(None),
         Spec | ProposeSpec | ProposeNewSpec | CheckCriterion | Activity | Comment | Plan
         | EditPlan | PlanOrder | Epic | EpicProgress | EditEpic | DeleteEpic | EditTag
         | DeleteTag => {
@@ -93,15 +102,16 @@ async fn validate_scope(
         List | Canon | CreatePlan | CreateEpic | BacklogOrder | Tags | CreateTag | Priorities
         | EditPriorities => request.id.clone(),
     };
+    let checked = project.clone();
     let exists = app
         .storage
-        .read(move |db| projects::rows::active_by_id(db, &project).map(|p| p.is_some()))
+        .read(move |db| projects::rows::active_by_id(db, &checked).map(|p| p.is_some()))
         .await
         .map_err(app_error)?;
     if !exists {
         return Err(public(404, "project_not_found", "Project not found."));
     }
-    Ok(())
+    Ok(Some(project))
 }
 
 /// Runtime owners stay internal; clients use the App chat ids in their routes.

@@ -23,6 +23,13 @@ pub struct Tag {
     pub color: String,
 }
 #[derive(Debug, Serialize, Deserialize)]
+pub struct GitRef {
+    pub kind: String,
+    pub repo: String,
+    #[serde(rename = "ref")]
+    pub name: String,
+}
+#[derive(Debug, Serialize, Deserialize)]
 pub struct Criterion {
     pub criterion_id: String,
     pub part_id: String,
@@ -77,6 +84,8 @@ pub struct Epic {
     pub specs: Vec<Spec>,
     pub activity: Vec<Activity>,
     pub activity_before: Option<i64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub git: Option<Vec<GitRef>>,
 }
 #[derive(Debug, Serialize, Deserialize)]
 pub struct SpecBody {
@@ -100,6 +109,8 @@ pub struct EpicSummary {
     pub assignee: Option<String>,
     pub order: Option<String>,
     pub updated_at: i64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub git: Option<Vec<GitRef>>,
 }
 
 #[derive(Debug, Serialize, Deserialize)]
@@ -148,6 +159,7 @@ pub fn project_epic(row: &Value, db: &Connection) -> Result<Epic> {
         specs,
         activity: serde_json::from_value(history["activity"].clone())?,
         activity_before: history["activity_before"].as_i64(),
+        git: None,
     })
 }
 fn specs(nodes: &Value) -> Result<Vec<Spec>> {

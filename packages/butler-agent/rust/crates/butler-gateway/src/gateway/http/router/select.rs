@@ -47,6 +47,9 @@ fn personal_canon(parts: &[&str]) -> Option<Handler> {
         ["projects", _, "canon", "drafts"] | ["projects", _, "canon", "drafts", _] => {
             Some(Handler::CanonDrafts)
         }
+        ["projects", _, "canon", "git"] | ["projects", _, "canon", "git", "candidates"] => {
+            Some(Handler::CanonGit)
+        }
         _ => None,
     }
 }

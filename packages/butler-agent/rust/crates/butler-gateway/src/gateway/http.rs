@@ -67,6 +67,7 @@ mod security;
 pub(super) use security::RequestPolicy;
 mod canon;
 mod canon_drafts;
+mod canon_git;
 mod canon_proposals;
 mod canon_queue;
 mod canon_sidebar;

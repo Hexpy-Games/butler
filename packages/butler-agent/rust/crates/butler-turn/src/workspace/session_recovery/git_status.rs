@@ -103,6 +103,17 @@ pub(super) async fn project_git_status(
         abort,
         legacy: None,
     };
+    Ok(succeeded(commands, input)
+        .await?
+        .map(|stdout| parse(&stdout)))
+}
+
+/// Runs a Git command; its output, or `None` when it failed, timed out or was
+/// aborted.
+pub(super) async fn succeeded(
+    commands: &Commands,
+    input: StructuredCommandInput,
+) -> WorkspaceResult<Option<String>> {
     let output = commands
         .submit_structured(input)
         .map_err(WorkspaceError::from)?
@@ -118,7 +129,7 @@ pub(super) async fn project_git_status(
         || output.timed_out
         || output.error.is_some()
         || output.exit_code != Some(0);
-    Ok((!failed).then(|| parse(&output.stdout)))
+    Ok((!failed).then_some(output.stdout))
 }
 
 /// Whether the repository's own config (the `config` and `config.worktree`
