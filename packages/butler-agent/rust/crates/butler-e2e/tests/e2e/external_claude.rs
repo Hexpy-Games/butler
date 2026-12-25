@@ -195,6 +195,7 @@ async fn plm_06_plan_mode_denies_the_clis_own_changes() -> Result<(), HarnessErr
                 "file_path": written.to_string_lossy(), "content": "changed" } } },
             { "hook": { "tool_name": "Bash", "tool_input": {
                 "command": format!("touch '{}'", touched.display()) } } },
+            { "hook": { "tool_name": "ToolSearch", "tool_input": { "query": "select:Read" } } },
             { "say": "proposal" }
         ]])
         .to_string(),
@@ -225,6 +226,11 @@ async fn plm_06_plan_mode_denies_the_clis_own_changes() -> Result<(), HarnessErr
     assert_eq!(
         log_text.matches("decision=deny").count(),
         3,
+        "log: {log_text}"
+    );
+    assert_eq!(
+        log_text.matches("decision=allow").count(),
+        1,
         "log: {log_text}"
     );
     assert_eq!(std::fs::read_to_string(&seeded)?, "seed");

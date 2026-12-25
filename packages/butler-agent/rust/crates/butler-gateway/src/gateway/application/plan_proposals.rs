@@ -9,7 +9,7 @@ use serde_json::{Value, json};
 use super::{
     AppApplication, AppSessionControlUpdate, AppSessionControlsView, AppSettingsFacts,
     EventSubscribers, GatewayApplicationError, admission_identity, app_error, events,
-    message_visibility::owner_visible, public, queue, read_model, service, settings,
+    message_visibility::owner_visible, public, queue, queue_view, read_model, service, settings,
     storage::AppStorageError,
 };
 use crate::gateway::{
@@ -75,8 +75,16 @@ impl AppApplication {
                     "This proposal can no longer be accepted.",
                 ));
             }
-            Outcome::Queued => self.queue_wake.drain_chat(session_id.clone()).await?,
-            Outcome::AlreadyAccepted => {}
+            // The accept is committed, so a queue failure only logs and wakes again.
+            Outcome::Queued => {
+                if let Err(error) = self.queue_wake.drain_chat(session_id.clone()).await {
+                    butler_core::diagnostic!("[gateway] accepted plan was not dispatched: {error}");
+                    let _ = self.queue_wake.chat(session_id.clone()).await;
+                }
+            }
+            Outcome::AlreadyAccepted => {
+                let _ = self.queue_wake.chat(session_id.clone()).await;
+            }
         }
         let chat_id = session_id.clone();
         let message = self
@@ -159,7 +167,7 @@ fn proposal(db: &Connection, input: &Accept) -> Result<Option<(i64, String)>, Ap
 }
 
 /// No turn runs, no message waits, and neither the person nor a newer proposal followed.
-/// A delegated result is hidden from the chat, so a waiting one does not count.
+/// A waiting row the queue view hides, or a delegated result, does not count.
 fn actionable(db: &Connection, chat_id: &str, rowid: i64) -> Result<bool, AppStorageError> {
     let latest: Option<(String, Option<String>)> = db
         .query_row(
@@ -186,16 +194,16 @@ fn actionable(db: &Connection, chat_id: &str, rowid: i64) -> Result<bool, AppSto
         return Ok(false);
     }
     db.query_row(
-        concat!(
+        &format!(
             "SELECT NOT EXISTS(SELECT 1 FROM session_queued_messages WHERE chat_id=?1 \
-             AND state IN ('queued','dispatching') \
+             AND state IN ('queued','dispatching') AND {} \
              AND CASE WHEN json_valid(control_resolution_json) \
              THEN json_extract(control_resolution_json,'$.subsession_result') END IS NULL) \
              AND NOT EXISTS(SELECT 1 FROM app_owned_messages m WHERE m.chat_id=?1 AND m.rowid>?2 \
-             AND ((m.role='user' AND ",
-            owner_visible!(),
-            ") OR CASE WHEN json_valid(m.plan_json) \
-             THEN json_extract(m.plan_json,'$.kind') END='proposal'))"
+             AND ((m.role='user' AND {}) OR CASE WHEN json_valid(m.plan_json) \
+             THEN json_extract(m.plan_json,'$.kind') END='proposal'))",
+            queue_view::VISIBLE,
+            owner_visible!()
         ),
         params![chat_id, rowid],
         |row| row.get(0),

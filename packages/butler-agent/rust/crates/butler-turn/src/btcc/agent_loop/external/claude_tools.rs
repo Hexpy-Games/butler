@@ -17,7 +17,8 @@ pub(super) const CLAUDE_DROPPED_TOOLS: &[&str] = &[
 ];
 
 pub(super) enum MappedClaudeTool {
-    /// Allowed without calling Butler's access classifier (`mcp__butler__*`, `TodoWrite`).
+    /// Allowed without calling Butler's access classifier (`mcp__butler__*`, `TodoWrite`,
+    /// and `ToolSearch`, which only loads tool definitions).
     Allow,
     /// Rejected immediately because required target fields are missing.
     Deny(String),
@@ -30,7 +31,7 @@ pub(super) enum MappedClaudeTool {
 
 /// Maps a Claude CLI tool invocation to a Butler-shaped tool name and arguments.
 pub(super) fn map_claude_tool(name: &str, input: &Map<String, Value>) -> MappedClaudeTool {
-    if name.starts_with("mcp__butler__") || name == "TodoWrite" {
+    if name.starts_with("mcp__butler__") || matches!(name, "TodoWrite" | "ToolSearch") {
         return MappedClaudeTool::Allow;
     }
     match name {
