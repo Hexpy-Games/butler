@@ -1,7 +1,7 @@
 //! Who plan mode applies to, the default setting, and a proposal's lifetime.
 use super::{accepted::delegate_held, gate::assert_refused, *};
 use crate::connectors;
-use crate::manage_chats::access::{latest_turn, next_stopped, put_off, send_answer};
+use crate::manage_chats::access::{latest_turn, next_stopped, put_off, send_answer, unavailable};
 use crate::manage_chats::ask;
 use butler_e2e::e2e::{cassette::ResponseRecord, matching::turn_prompt};
 use std::{
@@ -104,6 +104,36 @@ async fn a_woken_reply_follows_plan_mode() -> Result<(), HarnessError> {
     assert!(!folder.join("woken.txt").exists());
     let reply = reply_of(&s, "general", &id_of(&turn)).await?;
     assert_eq!(reply["plan_proposal"]["status"], "pending", "{reply}");
+    s.finish().await
+}
+
+/// The retried woken reply keeps the mode the chat has on by then.
+#[tokio::test]
+async fn a_fresh_retry_of_a_woken_reply_follows_plan_mode() -> Result<(), HarnessError> {
+    butler_e2e::gate!();
+    let s = setup("PLM-WOKEN-RETRY", Access::FullAccess).await?;
+    let folder = s.sandbox.chat_folder("general")?;
+    let wait = json!({"command":"while [ ! -f go ]; do sleep 0.2; done","summary":"Wait",
+        "state_effect":"mutation","background":true,"wake":"exit"});
+    let started = ask(&s, "general", "start", "run_command", wait).await?;
+    assert_eq!(turn_state(&started), "delivered", "{started}");
+    s.provider()?.set_chat_responder(unavailable);
+    let before = turn_ids(&s, "general").await?;
+    std::fs::write(folder.join("go"), "")?;
+    let failed = next_turn(&s, "general", &before, STOPPED).await?;
+    assert_eq!(turn_state(&failed), "failed", "{failed}");
+    assert_eq!(failed["execution_controls"]["plan_mode"], false, "{failed}");
+    plan_mode(&s, "general", true).await?;
+    s.provider()?.set_chat_responder(woken_writes);
+    let before = turn_ids(&s, "general").await?;
+    let path = format!("/turns/{}/retry-current", id_of(&failed));
+    let retry = s.gw.post(&path, json!({})).await?;
+    assert_eq!(retry.status, 202, "{}", retry.text);
+    let turn = next_turn(&s, "general", &before, STOPPED).await?;
+    assert_eq!(turn_state(&turn), "delivered", "{turn}");
+    assert_eq!(turn["execution_controls"]["plan_mode"], true, "{turn}");
+    assert_refused(&s, "woken-write").await?;
+    assert!(!folder.join("woken.txt").exists());
     s.finish().await
 }
 

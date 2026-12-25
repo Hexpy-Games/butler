@@ -6,18 +6,20 @@
     clippy::panic,
     reason = "test assertions"
 )]
+mod replies;
+
 use crate::access_tiers::stub::{Script, call};
 use crate::background_commands::{gone, job, output, pid, raw_output, scenario, start, turn};
 use crate::browser_signin::schedule::{PAGE, page_host, read_then_type};
 use butler_e2e::e2e::{
     HarnessError,
-    fixtures::FIXTURE_TIME,
     gateway::{TERMINAL, turn_state},
     matching,
     sanitize::Placeholders,
     scenario::{Access, Scenario},
     stop_intent::{control_command, instance_record},
 };
+use replies::{before_now, seed_posted};
 use rusqlite::{Connection, OpenFlags};
 use serde_json::{Value, json};
 use std::{
@@ -425,26 +427,6 @@ async fn event_text_is_not_the_user() -> Result<(), HarnessError> {
     Ok(())
 }
 
-/// The time `ago` before the app's fixed clock.
-fn before_now(ago: Duration) -> String {
-    let at = chrono::DateTime::parse_from_rfc3339(FIXTURE_TIME).unwrap() - ago;
-    at.to_utc()
-        .to_rfc3339_opts(chrono::SecondsFormat::Millis, true)
-}
-
-/// Adds `count` woken replies posted `ago` to general, with the agent stopped.
-fn seed_posted(s: &Scenario, name: &str, count: u32, ago: Duration) -> Result<(), HarnessError> {
-    let at = before_now(ago);
-    let db = Connection::open(app_database(s))?;
-    for index in 0..count {
-        db.execute(
-            "INSERT INTO app_initiated_messages(id,chat_id,kind,source_key,text,payload_json,state,created_at,posted_at) VALUES(?1,'general','command_event',?1,'','{}','posted',?2,?2)",
-            rusqlite::params![format!("{name}-{index}"), at],
-        )?;
-    }
-    Ok(())
-}
-
 #[tokio::test]
 async fn limits_hold_until_the_user_writes() -> Result<(), HarnessError> {
     butler_e2e::gate!();
@@ -453,7 +435,7 @@ async fn limits_hold_until_the_user_writes() -> Result<(), HarnessError> {
     turn(&s, &script, "general", "Start it.", sleeper("first")).await?;
     // The restart ends the command after the run of woken replies.
     s.agent.kill9()?;
-    seed_posted(&s, "row", 50, Duration::from_hours(2))?;
+    seed_posted(&s, "general", "row", 50, Duration::from_hours(2))?;
     s.gw = s.agent.start_again().await?;
     tokio::time::sleep(QUIET).await;
     assert_eq!(woken(&script), Vec::<Value>::new());
@@ -470,7 +452,7 @@ async fn limits_hold_until_the_user_writes() -> Result<(), HarnessError> {
     assert_eq!(woken(&script).len(), 1);
     assert_eq!(notices(s.gw.messages("general").await?), 1);
     s.agent.kill9()?;
-    seed_posted(&s, "recent", 12, Duration::ZERO)?;
+    seed_posted(&s, "general", "recent", 12, Duration::ZERO)?;
     s.gw = s.agent.start_again().await?;
     let printer = start("second", "sleep 3; seq 1 200", &json!({"wake":"output"}));
     turn(&s, &script, "general", "Start another.", vec![printer]).await?;

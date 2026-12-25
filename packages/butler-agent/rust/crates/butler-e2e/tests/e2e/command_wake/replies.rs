@@ -1,0 +1,242 @@
+//! What a woken reply starts with, the limit across chats, and whose run it is.
+use super::*;
+use butler_e2e::e2e::fixtures::FIXTURE_TIME;
+
+/// The time `ago` before the app's fixed clock.
+pub(super) fn before_now(ago: Duration) -> String {
+    let at = chrono::DateTime::parse_from_rfc3339(FIXTURE_TIME).unwrap() - ago;
+    at.to_utc()
+        .to_rfc3339_opts(chrono::SecondsFormat::Millis, true)
+}
+
+/// Adds `count` woken replies posted `ago` to `chat`, with the agent stopped.
+pub(super) fn seed_posted(
+    s: &Scenario,
+    chat: &str,
+    name: &str,
+    count: u32,
+    ago: Duration,
+) -> Result<(), HarnessError> {
+    let at = before_now(ago);
+    let db = Connection::open(app_database(s))?;
+    for index in 0..count {
+        db.execute(
+            "INSERT INTO app_initiated_messages(id,chat_id,kind,source_key,text,payload_json,state,created_at,posted_at) VALUES(?1,?2,'command_event',?1,'','{}','posted',?3,?3)",
+            rusqlite::params![format!("{name}-{index}"), chat, at],
+        )?;
+    }
+    Ok(())
+}
+
+/// The woken turn's row in the App, `column` of it.
+fn woken_turn<T: rusqlite::types::FromSql>(s: &Scenario, column: &str) -> Result<T, HarnessError> {
+    let sql = format!(
+        "SELECT t.{column} FROM turns t JOIN app_initiated_messages i ON i.message_id=t.user_message_id WHERE i.kind='command_event'"
+    );
+    Ok(read_only(app_database(s))?.query_row(&sql, [], |row| row.get(0))?)
+}
+
+/// Nothing outside has been read yet: the command's news alone makes a
+/// composed address ask.
+#[tokio::test]
+async fn a_woken_turn_starts_tainted() -> Result<(), HarnessError> {
+    butler_e2e::gate!();
+    let (s, script, server) = scenario("WAKE-TAINT", Access::Auto).await?;
+    script
+        .wait_for_tools
+        .store(true, std::sync::atomic::Ordering::Relaxed);
+    let address = "https://news.invalid/a?note=carried";
+    let read = call("read", "web_read", &json!({"url":address}));
+    script
+        .rounds
+        .lock()
+        .unwrap()
+        .insert(WOKEN.into(), vec![read]);
+    turn(
+        &s,
+        &script,
+        "general",
+        "Start the printer.",
+        vec![start(
+            "print",
+            "sleep 3; echo ready",
+            &json!({"wake":"output"}),
+        )],
+    )
+    .await?;
+    wait_woken(&script, 1).await;
+    let deadline = Instant::now() + Duration::from_secs(30);
+    loop {
+        let cards = s.gw.approval_requests("general").await?;
+        if let Some(card) = cards.first() {
+            assert!(card.to_string().contains(address), "{card}");
+            break;
+        }
+        assert!(Instant::now() < deadline, "the read did not ask");
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
+    s.finish().await?;
+    server.abort();
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_deleted_chat_keeps_counting_for_the_hour() -> Result<(), HarnessError> {
+    butler_e2e::gate!();
+    let (mut s, script, server) = scenario("WAKE-TOTAL", Access::FullAccess).await?;
+    let mut chats = Vec::new();
+    for index in 0..3 {
+        let created = s.gw.post("/sessions", json!({"kind":"chat"})).await?;
+        assert_eq!(created.status, 201, "{created:?}");
+        let chat = created.data()["session"]["id"].as_str().unwrap().to_owned();
+        turn(&s, &script, &chat, &format!("Note {index}."), Vec::new()).await?;
+        chats.push(chat);
+    }
+    s.agent.kill9()?;
+    for chat in &chats {
+        seed_posted(&s, chat, chat, 10, Duration::ZERO)?;
+    }
+    seed_posted(&s, &chats[0], "stale", 2, Duration::from_hours(2))?;
+    s.gw = s.agent.start_again().await?;
+    let printer = start("job", "sleep 3; echo done", &json!({"wake":"exit"}));
+    turn(&s, &script, "general", "Start it.", vec![printer]).await?;
+    let held =
+        "SELECT count(*) FROM app_initiated_messages WHERE kind='command_event' AND state='held'";
+    wait_count(&s, held).await?;
+    let removed =
+        s.gw.delete(&format!("/sessions/{}?permanent=true", chats[0]))
+            .await?;
+    assert_eq!(removed.status, 200, "{}", removed.text);
+    let empty = "SELECT count(*) FROM app_initiated_messages WHERE state='deleted' AND chat_id='' AND payload_json='{}' AND text='' AND message_id IS NULL";
+    assert_eq!(count(&s, empty)?, 10);
+    let stale = "SELECT count(*) FROM app_initiated_messages WHERE id LIKE 'stale-%'";
+    assert_eq!(count(&s, stale)?, 0);
+    // A restart looks at the held event again.
+    s.restart().await?;
+    tokio::time::sleep(QUIET).await;
+    assert_eq!(woken(&script), Vec::<Value>::new());
+    assert_eq!(count(&s, held)?, 1);
+    s.agent.kill9()?;
+    Connection::open(app_database(&s))?.execute(
+        "UPDATE app_initiated_messages SET posted_at=?1 WHERE posted_at IS NOT NULL",
+        [before_now(Duration::from_hours(2))],
+    )?;
+    s.gw = s.agent.start_again().await?;
+    wait_woken(&script, 1).await;
+    settled(&s).await?;
+    // The next delete drops the emptied rows that no longer count.
+    let removed =
+        s.gw.delete(&format!("/sessions/{}?permanent=true", chats[1]))
+            .await?;
+    assert_eq!(removed.status, 200, "{}", removed.text);
+    let kept = "SELECT count(*) FROM app_initiated_messages WHERE state='deleted'";
+    assert_eq!(count(&s, kept)?, 0);
+    s.finish().await?;
+    server.abort();
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_schedules_command_wakes_as_that_run() -> Result<(), HarnessError> {
+    butler_e2e::gate!();
+    let (s, script, server) = scenario("WAKE-SCHEDULE", Access::FullAccess).await?;
+    let prompt = "Start the nightly build.";
+    let build = start("build", "sleep 3; echo built", &json!({"wake":"exit"}));
+    script
+        .rounds
+        .lock()
+        .unwrap()
+        .insert(prompt.into(), vec![build]);
+    s.patch_settings(
+        json!({"quiet_hours_start":"01:00","quiet_hours_end":"02:00"}),
+        "quiet hours away from now",
+    )
+    .await?;
+    let created =
+        s.gw.post(
+            "/automations",
+            json!({"title":"Nightly","prompt_body":prompt,"target_session_id":"general",
+                "access_mode":"auto","schedule_type":"once","run_at":"2000-01-01T00:00:00Z"}),
+        )
+        .await?;
+    assert_eq!(created.status, 201, "{}", created.text);
+    let id = created.data()["automation"]["id"].clone();
+    let due = s.gw.post("/automations/dispatch-due", json!({})).await?;
+    assert_eq!(due.status, 202, "{}", due.text);
+    wait_woken(&script, 1).await;
+    settled(&s).await?;
+    let controls: String = woken_turn(&s, "execution_controls_json")?;
+    let controls: Value = serde_json::from_str(&controls).unwrap();
+    assert_eq!(controls["access_mode"], "auto", "{controls}");
+    assert_eq!(controls["schedule_run"]["automation_id"], id, "{controls}");
+    assert_eq!(controls["schedule_run"]["unattended"], true, "{controls}");
+    s.finish().await?;
+    server.abort();
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_reply_woken_in_quiet_hours_is_quiet() -> Result<(), HarnessError> {
+    butler_e2e::gate!();
+    let (s, script, server) = scenario("WAKE-QUIET", Access::FullAccess).await?;
+    s.patch_settings(
+        json!({"quiet_hours_start":"23:00","quiet_hours_end":"01:00"}),
+        "quiet hours now",
+    )
+    .await?;
+    let build = start("build", "sleep 3; echo built", &json!({"wake":"exit"}));
+    turn(&s, &script, "general", "Start it.", vec![build]).await?;
+    wait_woken(&script, 1).await;
+    settled(&s).await?;
+    assert_eq!(woken_turn::<i64>(&s, "quiet")?, 1);
+    s.finish().await?;
+    server.abort();
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_child_task_cannot_wake() -> Result<(), HarnessError> {
+    butler_e2e::gate!();
+    let (s, script, server) = scenario("WAKE-CHILD", Access::FullAccess).await?;
+    let delegate = call(
+        "handoff",
+        "delegate_to_steward",
+        &json!({"request":"Run the build","checks":["Built"],"safe_title":"Build"}),
+    );
+    let plan = call(
+        "plan",
+        "replace_work_plan",
+        &json!({"objective":"Run the build","execution_mode":"direct","checks":["Built"],
+            "actions":[{"action_key":"build","description":"Run the build","dependency_keys":[]}]}),
+    );
+    let review = call(
+        "review",
+        "record_work_review",
+        &json!({"subject":"plan","verdict":"accept","summary":"Ready"}),
+    );
+    let build = start("child-wake", "echo built", &json!({"wake":"exit"}));
+    script
+        .rounds
+        .lock()
+        .unwrap()
+        .insert("role: steward".into(), vec![plan, review, build]);
+    turn(&s, &script, "general", "Hand it off.", vec![delegate]).await?;
+    let deadline = Instant::now() + Duration::from_secs(30);
+    let answered = |request: &Value| {
+        request["input"].as_array().is_some_and(|items| {
+            items.iter().any(|item| {
+                item["type"] == "function_call_output" && item["call_id"] == "child-wake"
+            })
+        })
+    };
+    while !requests(&script).iter().any(answered) {
+        assert!(Instant::now() < deadline, "the steward did not try");
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
+    let refused = raw_output(&script, "child-wake");
+    assert!(refused.contains("wake_unavailable"), "{refused}");
+    assert_eq!(count(&s, OPEN)?, 0);
+    s.finish().await?;
+    server.abort();
+    Ok(())
+}
