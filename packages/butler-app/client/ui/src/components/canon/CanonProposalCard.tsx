@@ -5,7 +5,7 @@ import { Box, Button, ButtonContainer, Card, Section, Stack, Tag, Tooltip, Typo 
 import { openCanonEpic } from "./canonNavigation.ts";
 import { ChatEpicCards } from "./ChatEpicCards.tsx";
 import { useButlerStore } from "@/app/store.ts";
-import { resolveCanonProposal, type CanonProposal } from "@/app/canonProposals.ts";
+import { receiptEpicIds, resolveCanonProposal, type CanonProposal } from "@/app/canonProposals.ts";
 import { notifyError, notifyStatus } from "@/app/notifications.ts";
 import { appCopy } from "@/app/copy.ts";
 import { MessageAttachments } from "../conversation/MessageAttachments.tsx";
@@ -13,25 +13,24 @@ import { EpicMarkdown } from "./EpicMarkdown.tsx";
 import { CanonProposalProject } from "./CanonProposalProject.tsx";
 import { CanonProposalFact } from "./CanonProposalFact.tsx";
 import { canonProposalCopy } from "./canonProposalCopy.ts";
-import { useCanonProposals } from "./useCanonProposal.ts";
 
 const projectOf = (p: CanonProposal) => "id" in p.project ? p.project.id ?? null : null;
 /** A reply's proposals: drafts and other settled rows stay one per proposal; applied ones merge into one receipt per project. */
-export function CanonProposalCards({ ids, sessionId, projectId }: { ids: readonly string[]; sessionId: string; projectId: string | null }) {
-  const { proposals, refresh } = useCanonProposals(ids);
+export function CanonProposalCards({ proposals, refresh, sessionId, projectId }: {
+  proposals: readonly CanonProposal[]; refresh: (id: string) => Promise<void>; sessionId: string; projectId: string | null;
+}) {
   return <>{proposals.map(p => {
     if (p.state !== "applied") return <Proposal key={p.proposal_id} proposal={p} sessionId={sessionId} projectId={projectId} refresh={() => refresh(p.proposal_id)} />;
     const group = proposals.filter(other => other.state === "applied" && projectOf(other) === projectOf(p));
     return group[0] === p ? <AppliedReceipt key={p.proposal_id} proposals={group} /> : null;
   })}</>;
 }
-const receiptOps = new Set(["epic.create", "epic.edit", "epic.move"]);
 function AppliedReceipt({ proposals }: { proposals: CanonProposal[] }) {
   const copy = canonProposalCopy();
   const [first] = proposals;
   const project = projectOf(first);
   const changes = proposals.flatMap(p => p.changes);
-  const ids = [...new Set(changes.flatMap(change => receiptOps.has(change.op) && change.id ? [change.id] : []))];
+  const ids = receiptEpicIds(proposals);
   return <Box surface="muted" border="hairline" radius="panel" padding="md" data-test-class="canon-proposal-card" data-proposal-id={first.proposal_id} data-state="applied">
     <Section title={copy.receipt(changes)} actions={<ButtonContainer size="sm" justify="end">
       <Button size="sm" variant="outline" onClick={() => { if (project) openCanonEpic(project, ids[0]); }}>{copy.open}</Button>

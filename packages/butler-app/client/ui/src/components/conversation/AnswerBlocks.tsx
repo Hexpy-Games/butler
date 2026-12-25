@@ -2,12 +2,12 @@ import { ChatEpicCards } from "../canon/ChatEpicCards";
 import { memo, useMemo } from "react";
 import type { AnswerBlockSet } from "../../../../../../butler-protocol/src/app-contracts";
 import type { AnswerBlockView } from "../../../../../../butler-protocol/src/answer-blocks-view";
-import type { CanonProposalAnchor } from "../../../../../../butler-protocol/src/canon-proposal-contracts";
 import { parseAnswerBlocks } from "../../../../../../butler-protocol/src/answer-blocks-parse";
 import { answerMetricTrend } from "../../../../../../butler-protocol/src/answer-metric-trend";
 import { Button, Popup, Inline, KeyValueRow, MetricCard, MetricGrid, Notice, PillButton, Presence, usePresence, Reply, ItemCardSkeleton, Skeleton, Stack } from "@/butler-ds";
 import { useAppLocale } from "@/app/copy";
 import { useButlerStore } from "@/app/store";
+import { receiptEpicIds, type CanonProposal } from "@/app/canonProposals";
 import { useAnswerDrafts, draftBlocks } from "@/app/answerDrafts";
 import { openConversationLink } from "../browser/browserBridge";
 import { AnswerItem } from "./AnswerItem";
@@ -45,12 +45,12 @@ const Block = memo(function Block({ block, path, streaming, incoming }: { block:
 });
 
 /** Domain records are parsed once per changed block snapshot; all presentation belongs to DS blocks. */
-export const AnswerBlocks = memo(function AnswerBlocks({ sets, sessionId, turnId, messageId, replyText, saved, preview, receipts }: { receipts?: readonly CanonProposalAnchor[]; sets?: AnswerBlockSet[]; sessionId?: string; turnId?: string; messageId?: string; replyText?: string; saved?: boolean; preview?: boolean }) {
+export const AnswerBlocks = memo(function AnswerBlocks({ sets, sessionId, turnId, messageId, replyText, saved, preview, proposals }: { proposals?: readonly CanonProposal[]; sets?: AnswerBlockSet[]; sessionId?: string; turnId?: string; messageId?: string; replyText?: string; saved?: boolean; preview?: boolean }) {
   const parsed = useMemo(() => sets?.flatMap(set => {
     const spec = parseAnswerBlocks(set?.spec);
     return spec ? spec.blocks : [];
   }) ?? [], [sets]);
-  const owned = useMemo(() => new Set(receipts?.flatMap(receipt => receipt.epic_ids) ?? []), [receipts]);
+  const owned = useMemo(() => new Set(receiptEpicIds(proposals ?? [])), [proposals]);
   useAppLocale();
   const reducedMotion = useButlerStore(state => state.settings.reduce_motion);
   const draft = useAnswerDrafts(state => turnId ? state.answerDrafts[turnId] : undefined);
