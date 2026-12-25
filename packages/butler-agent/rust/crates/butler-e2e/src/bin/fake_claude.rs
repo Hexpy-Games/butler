@@ -60,6 +60,13 @@ async fn main() -> Result<(), FakeClaudeError> {
         return Ok(());
     }
 
+    if probe_args
+        .iter()
+        .any(|arg| arg == "--no-session-persistence")
+    {
+        return one_shot(&probe_args);
+    }
+
     let token = std::env::var("BUTLER_TURN_TOKEN").unwrap_or_default();
     let args = parse_args(&token)?;
     let script_path = PathBuf::from(std::env::var("FAKE_CLAUDE_SCRIPT")?);
@@ -97,6 +104,37 @@ async fn main() -> Result<(), FakeClaudeError> {
             &json!({"type":"result","subtype":"success","result":said,"session_id":session_id}),
         )
         .await
+}
+
+/// A one-shot question: logs the launch, then prints its scripted messages.
+fn one_shot(args: &[String]) -> Result<(), FakeClaudeError> {
+    let script_path = std::env::var("FAKE_CLAUDE_ONE_SHOT_SCRIPT")?;
+    let log_path = std::env::var("FAKE_CLAUDE_ONE_SHOT_LOG")?;
+    let script: Vec<Vec<Value>> = serde_json::from_str(&std::fs::read_to_string(script_path)?)?;
+    let launch_index = std::fs::read_to_string(&log_path).map_or(0, |text| text.lines().count());
+    let stdin = std::io::read_to_string(std::io::stdin())?;
+    let cwd = std::env::current_dir()?;
+    let record = json!({
+        "pid": std::process::id(),
+        "args": args,
+        "stdin": stdin,
+        "env": sensitive_env_names(),
+        "cwd": cwd.to_string_lossy(),
+        "cwd_entries": std::fs::read_dir(&cwd)?.count(),
+    });
+    let mut log = OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(log_path)?;
+    log.write_all(format!("{record}\n").as_bytes())?;
+    for message in script.get(launch_index).into_iter().flatten() {
+        if message["hang"] == true {
+            std::thread::sleep(std::time::Duration::from_secs(600));
+        } else {
+            println!("{message}");
+        }
+    }
+    Ok(())
 }
 
 impl FakeClaude {

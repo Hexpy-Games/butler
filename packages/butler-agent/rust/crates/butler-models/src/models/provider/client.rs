@@ -48,6 +48,7 @@ pub struct ModelProvider {
     stream_usage: super::stream_usage::StreamUsage,
     summaries: super::thinking_summary::Summaries,
     pub(super) quota: Option<Arc<dyn crate::models::ProviderQuotaSink>>,
+    pub(super) one_shot: Option<butler_turn::btcc::OneShotRunner>,
 }
 
 impl ModelProvider {
@@ -73,6 +74,7 @@ impl ModelProvider {
             stream_usage: super::stream_usage::StreamUsage::default(),
             summaries: Default::default(),
             quota: None,
+            one_shot: None,
         }
     }
 
@@ -305,7 +307,7 @@ impl ModelProvider {
 }
 
 /// The round's index within its turn, as decoded call ids name it.
-fn round_index(request: &ModelRoundRequest<'_>) -> u32 {
+pub(super) fn round_index(request: &ModelRoundRequest<'_>) -> u32 {
     request
         .usage_attribution
         .and_then(|value| value.round_index)

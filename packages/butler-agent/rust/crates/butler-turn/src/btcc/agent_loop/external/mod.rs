@@ -11,6 +11,7 @@ mod cli_path;
 mod cli_status;
 mod dialect;
 mod handler;
+mod one_shot;
 mod registry;
 mod resume;
 mod shared;
@@ -21,6 +22,7 @@ pub use cli_status::{
     ExternalCliProbe, ExternalCliProbeStatus, external_cli_label, external_cli_min_version,
     probe_external_cli,
 };
+pub use one_shot::{OneShotAnswer, OneShotError, OneShotRequest, OneShotRunner};
 pub use registry::{
     ExternalClassifyOutcome, ExternalToolDescriptor, ExternalTurnError, ExternalTurnRegistry,
 };

@@ -14,7 +14,7 @@ use butler_models::models::{
     ProviderObservation, ProviderObservationSink, provider_http_client,
 };
 use butler_runtime::operations::{PromptUsageMetrics, ProviderQuotaStore};
-use butler_turn::btcc::BtccError;
+use butler_turn::btcc::{BtccError, OneShotRunner};
 
 use crate::host::SystemIdentity;
 
@@ -76,6 +76,7 @@ impl ProcessModels {
             Arc::new(SystemIdentity),
         ));
         configuration.set_provider_quota_sink(quota.clone());
+        let one_shot = OneShotRunner::new(&data_root);
         let provider = ModelProvider::new(
             client,
             configuration.clone(),
@@ -84,7 +85,8 @@ impl ProcessModels {
             Arc::new(SystemIdentity),
             Arc::new(PromptUsageMetrics::new(data_root, Arc::new(SystemIdentity))),
         )
-        .with_quota_sink(quota.clone());
+        .with_quota_sink(quota.clone())
+        .with_one_shot(one_shot);
         let provider = Arc::new(match visual_capability {
             Some(capability) => provider.with_visual_capability(capability),
             None => provider,
