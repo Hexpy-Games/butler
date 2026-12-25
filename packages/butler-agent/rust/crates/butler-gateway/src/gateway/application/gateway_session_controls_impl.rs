@@ -38,15 +38,14 @@ impl crate::gateway::GatewaySessionControls for AppApplication {
                 .await
         })
     }
-    fn decide_session_plan(
+    fn accept_plan_proposal(
         &self,
         session_id: String,
-        plan_id: String,
-        request: AppPlanDecisionRequest,
-    ) -> ApplicationFuture<AppPlanDecisionResult> {
+        message_id: String,
+    ) -> ApplicationFuture<AppPlanProposalAccept> {
         let this = self.clone_handle();
         Box::pin(async move {
-            this.decide_session_plan_owned(session_id, plan_id, request)
+            this.accept_plan_proposal_owned(session_id, message_id)
                 .await
         })
     }

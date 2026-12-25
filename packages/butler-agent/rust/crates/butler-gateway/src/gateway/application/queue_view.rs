@@ -214,7 +214,6 @@ fn queue_record(
         chat_id: row.chat_id,
         text,
         client_message_id: row.client_message_id,
-        plan_id: public_plan_id(row.control_resolution_json.as_deref()),
         attachments: (!files.is_empty()).then_some(files),
         controls: serde_json::from_str::<SessionControlState>(&row.controls_json).map_err(
             |error| {
@@ -236,22 +235,6 @@ fn delegated_result_title(resolution_json: Option<&str>) -> Option<String> {
     let resolution = serde_json::from_str::<Value>(resolution_json?).ok()?;
     let title = resolution.get("subsession_result")?.get("safe_title")?;
     title.as_str().map(str::to_owned)
-}
-
-fn public_plan_id(resolution_json: Option<&str>) -> Option<String> {
-    let resolution = serde_json::from_str::<Value>(resolution_json?).ok()?;
-    let controls = resolution.get("controls")?;
-    if controls.get("model")?.as_str().is_none()
-        || resolution.get("sessionControlRevision")?.as_f64().is_none()
-        || resolution.get("catalogGeneration")?.as_str().is_none()
-    {
-        return None;
-    }
-    resolution
-        .get("plan_id")
-        .and_then(Value::as_str)
-        .filter(|id| !id.is_empty())
-        .map(str::to_owned)
 }
 
 fn files_for_ids(
