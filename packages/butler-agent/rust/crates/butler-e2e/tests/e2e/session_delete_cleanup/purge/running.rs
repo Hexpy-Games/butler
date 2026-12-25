@@ -4,6 +4,7 @@ use super::support::*;
 use super::{chat, conversation, delete, graph, left_for_later, receipt};
 use crate::memory_stubs::text_complete;
 use crate::purged::purged;
+use crate::rule_support as rules;
 use butler_e2e::e2e::HarnessError;
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
@@ -141,6 +142,18 @@ async fn purge_waits_for_a_running_extraction_window() -> Result<(), HarnessErro
             |row| Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?)),
         )
     };
+    // The setup queued B's episode for indexing; only the purge may do that.
+    let episode: String = db.query_row(
+        "SELECT episode_id FROM memory_chunk_sources WHERE source_id=?1",
+        [&own_source],
+        |row| row.get(0),
+    )?;
+    db.execute(
+        "DELETE FROM memory_episode_fts_pending WHERE episode_id=?1",
+        [&episode],
+    )?;
+    let queued = "SELECT count(*) FROM memory_episode_fts_pending WHERE episode_id=?1";
+    assert_eq!(scalar(&db, queued, &episode)?, 0);
     s.gw = s.agent.start_again().await?;
     delete(&s, &a).await?;
     left_for_later(&s, 0).await?;
@@ -186,13 +199,6 @@ async fn purge_waits_for_a_running_extraction_window() -> Result<(), HarnessErro
         "{edited}"
     );
     // The same canonical form: a two-item array of strings.
-    let found = holders(&s.sandbox.data, &gone)?;
-    assert!(
-        !found
-            .iter()
-            .any(|path| path.starts_with("cognition/memory/generations")),
-        "{found:#?}"
-    );
     let hashed = json!(["extract-input", edited]).to_string();
     assert_eq!(sha, format!("{:x}", Sha256::digest(hashed)));
     for ((table, column), kept) in plans.into_iter().zip(planned) {
@@ -218,6 +224,25 @@ async fn purge_waits_for_a_running_extraction_window() -> Result<(), HarnessErro
         after["claims"][0]["evidence"].as_array().unwrap().len(),
         own_quotes
     );
+    s.agent.terminate().await?;
+    let found = holders(&s.sandbox.data, &gone)?;
+    assert!(
+        !found
+            .iter()
+            .any(|path| path.starts_with("cognition/memory/generations")),
+        "{found:#?}"
+    );
+    // B's entry comes back from what stays.
     db.execute_batch("DROP TRIGGER e2e_hold_reindex")?;
+    s.gw = s.agent.start_again().await?;
+    let indexed = "SELECT count(*) FROM memory_episode_fts_meta m \
+         JOIN memory_episode_fts_v1 f ON f.rowid=m.id WHERE m.episode_id=?1 \
+         AND instr(f.summary||f.entities||f.claims||f.source,?2)=0 AND NOT EXISTS(\
+         SELECT 1 FROM memory_episode_fts_pending p WHERE p.episode_id=m.episode_id)";
+    rules::until(|| {
+        db.query_row(indexed, [&episode, &gone], |row| row.get::<_, i64>(0))
+            .is_ok_and(|rows| rows == 1)
+    })
+    .await;
     s.finish().await
 }
