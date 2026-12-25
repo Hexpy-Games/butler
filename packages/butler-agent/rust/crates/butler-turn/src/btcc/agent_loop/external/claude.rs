@@ -311,7 +311,11 @@ impl ClaudeClient {
                         stream.push_delta(text, progress).await;
                     }
                 }
-                Some("tool_use") => self.observe_tool_use(block),
+                Some("tool_use") => {
+                    // What was said before a tool call is no part of the answer.
+                    stream.end_round(progress).await;
+                    self.observe_tool_use(block);
+                }
                 _ => {}
             }
         }

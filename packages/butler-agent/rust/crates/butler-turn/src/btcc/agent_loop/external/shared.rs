@@ -217,7 +217,7 @@ pub(super) struct StreamAccumulator {
 impl StreamAccumulator {
     pub(super) fn new() -> Self {
         Self {
-            stream_id: format!("ext-stream-{}", uuid::Uuid::new_v4()),
+            stream_id: new_stream_id(),
             sequence: 0,
             text: String::new(),
         }
@@ -246,6 +246,18 @@ impl StreamAccumulator {
         emit_event(progress, "model.stream.completed", payload).await;
     }
 
+    /// The text streamed so far led to a tool call: the App drops it, and what
+    /// follows is a new stream. `text` keeps it all.
+    pub(super) async fn end_round(&mut self, progress: &dyn AgentLoopProgress) {
+        if self.sequence == 0 {
+            return;
+        }
+        self.discard(progress).await;
+        // Identical events are stored once, so the next discard needs its own id.
+        self.stream_id = new_stream_id();
+        self.sequence = 0;
+    }
+
     pub(super) async fn discard(&self, progress: &dyn AgentLoopProgress) {
         if self.sequence == 0 {
             return;
@@ -256,6 +268,10 @@ impl StreamAccumulator {
         ]);
         emit_event(progress, "model.stream.completed", payload).await;
     }
+}
+
+fn new_stream_id() -> String {
+    format!("ext-stream-{}", uuid::Uuid::new_v4())
 }
 
 async fn emit_event(progress: &dyn AgentLoopProgress, kind: &str, payload: Map<String, Value>) {
