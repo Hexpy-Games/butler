@@ -7,7 +7,7 @@ import { answerMetricTrend } from "../../../../../../butler-protocol/src/answer-
 import { Button, Popup, Inline, KeyValueRow, MetricCard, MetricGrid, Notice, PillButton, Presence, usePresence, Reply, ItemCardSkeleton, Skeleton, Stack } from "@/butler-ds";
 import { useAppLocale } from "@/app/copy";
 import { useButlerStore } from "@/app/store";
-import { receiptEpicIds, type CanonProposal } from "@/app/canonProposals";
+import { receiptEpicIds, type ReplyProposal } from "@/app/canonProposals";
 import { useAnswerDrafts, draftBlocks } from "@/app/answerDrafts";
 import { openConversationLink } from "../browser/browserBridge";
 import { AnswerItem } from "./AnswerItem";
@@ -45,7 +45,7 @@ const Block = memo(function Block({ block, path, streaming, incoming }: { block:
 });
 
 /** Domain records are parsed once per changed block snapshot; all presentation belongs to DS blocks. */
-export const AnswerBlocks = memo(function AnswerBlocks({ sets, sessionId, turnId, messageId, replyText, saved, preview, proposals }: { proposals?: readonly CanonProposal[]; sets?: AnswerBlockSet[]; sessionId?: string; turnId?: string; messageId?: string; replyText?: string; saved?: boolean; preview?: boolean }) {
+export const AnswerBlocks = memo(function AnswerBlocks({ sets, sessionId, turnId, messageId, replyText, saved, preview, proposals }: { proposals?: readonly ReplyProposal[]; sets?: AnswerBlockSet[]; sessionId?: string; turnId?: string; messageId?: string; replyText?: string; saved?: boolean; preview?: boolean }) {
   const parsed = useMemo(() => sets?.flatMap(set => {
     const spec = parseAnswerBlocks(set?.spec);
     return spec ? spec.blocks : [];

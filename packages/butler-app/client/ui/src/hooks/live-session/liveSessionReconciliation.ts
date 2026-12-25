@@ -9,6 +9,7 @@ const SESSION_VIEW_REFRESH_EVENT_TYPES = new Set([
   "message.updated",
   "message.deleted",
   "outputs.changed",
+  "pending_asks.changed",
   "turn.state_changed",
   "turn.progress",
   "turn.queued",
