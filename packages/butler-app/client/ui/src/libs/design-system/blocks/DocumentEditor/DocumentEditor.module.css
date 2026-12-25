@@ -187,6 +187,16 @@
   rotate: 45deg;
 }
 
+/* The engine wraps a nested list in an item of its own: that item is no line. */
+.nestedItem {
+  padding-inline-start: 0;
+  list-style: none;
+}
+
+.nestedItem::before {
+  content: none;
+}
+
 /* A block in the text: its own spacing, an outline when selected as a unit. */
 .blockEmbed {
   margin-block: var(--space-md);
@@ -201,8 +211,9 @@
 }
 
 /* Butler is changing this paragraph: a wash of the Butler inks and an ink
-   rule at the start edge, fading in; it fades out when the change lands. */
-.page [data-butler-editing] {
+   rule at the start edge, fading in; it fades out when the change lands. The resting state never
+   outranks a block's own frame. */
+.page :where([data-butler-editing]) {
   border-radius: var(--radius-control);
   background: transparent;
   box-shadow: inset var(--border-width-strong) 0 0 transparent;
