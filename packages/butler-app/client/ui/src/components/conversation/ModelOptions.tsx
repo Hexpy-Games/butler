@@ -65,32 +65,35 @@ export function ModelOptions({
 
   const modelGroups = useMemo(() => {
     const query = searchValue.trim().toLowerCase();
-    return sources.map((source) => {
-      const items = (providerFilter === "all" || source.id === providerFilter ? source.models : [])
-        .filter((item) => {
-          if (!query) return true;
-          return [
-            modelDisplayName(item),
-            item.model_id,
-            item.provider_label,
-          ].some((field) => field.toLowerCase().includes(query));
-        })
-        .map((item) => ({
-          id: item.model_ref,
-          label: modelDisplayName(item),
-          description: item.external_cli
-            ? externalTokenWindowLabel(item.context_window_tokens)
-            : tokenWindowLabel(item.context_window_tokens),
-          tooltipLabel: item.external_cli && !compact ? subscriptionLimitedLabel : undefined,
-          selected: item.model_ref === value,
-          onSelect: () => onSelect(item),
-        }));
-      return {
-        id: source.id,
-        title: source.label,
-        items,
-      };
-    });
+    return sources
+      .filter((source) => providerFilter === "all" || source.id === providerFilter)
+      .flatMap((source) => source.groups)
+      .map((group) => {
+        const items = group.models
+          .filter((item) => {
+            if (!query) return true;
+            return [
+              modelDisplayName(item),
+              item.model_id,
+              item.provider_label,
+            ].some((field) => field.toLowerCase().includes(query));
+          })
+          .map((item) => ({
+            id: item.model_ref,
+            label: modelDisplayName(item),
+            description: item.external_cli
+              ? externalTokenWindowLabel(item.context_window_tokens)
+              : tokenWindowLabel(item.context_window_tokens),
+            tooltipLabel: item.external_cli && !compact ? subscriptionLimitedLabel : undefined,
+            selected: item.model_ref === value,
+            onSelect: () => onSelect(item),
+          }));
+        return {
+          id: group.id,
+          title: group.label,
+          items,
+        };
+      });
   }, [compact, onSelect, providerFilter, searchValue, sources, subscriptionLimitedLabel, value]);
 
   const groups = useMemo(() => {

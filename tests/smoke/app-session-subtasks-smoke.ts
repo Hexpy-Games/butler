@@ -10,7 +10,7 @@ import { join, resolve } from "node:path";
 import type { Locator, Page } from "playwright";
 import { createNativeAppServer, type NativeAppServerHandle } from "../support/native-app-server.ts";
 import { launchSmokeBrowser, runSmokeCases } from "../support/smoke-browser.ts";
-import { COPY, hoverInset, installSubtaskPage, replaySubtasks, subtaskFixtures, densityDeltas, markDeltas, titleDeltas, type SubtaskReplay } from "../support/session-subtasks-fixtures.ts";
+import { COPY, hoverInset, installSubtaskPage, replaySubtasks, subtaskFixtures, densityDeltas, markDeltas, titleDeltas, type SubtaskReplay, closeSubtaskPage } from "../support/session-subtasks-fixtures.ts";
 import { SESSION_INFO_COPY } from "../../packages/butler-i18n/src/locales/session-info.ts";
 import type { EpicDetail } from "../../packages/butler-protocol/src/canon-contracts.ts";
 
@@ -94,7 +94,7 @@ async function unchangedScreens(epicSession: string, parentId: string) {
   const field = aside(page).locator('[data-test-class="canon-epic-detail"] [data-slot="clickable"]').first();
   results.canonHoverInset = await hoverInset(field);
   await shot(aside(page).locator('[data-session-section="task"]'), "hover-canon");
-  await page.close();
+  await closeSubtaskPage(page);
 }
 
 async function subtaskScreens(parentId: string) {
@@ -103,7 +103,7 @@ async function subtaskScreens(parentId: string) {
   const toggle = page.locator('[data-test-class="session-info-toggle"]');
   // The approval reaches the dot through the subtask alone.
   await toggle.locator('[data-slot="icon-button-indicator"]').waitFor();
-  await page.close();
+  await closeSubtaskPage(page);
   replay.asksOn = true;
   page = await openPage(parentId, replay);
   await verifyPanel(page);
@@ -113,7 +113,7 @@ async function subtaskScreens(parentId: string) {
   await verifyResumeAndObserver(page, replay);
   await verifyFinished(page, replay);
   await verifyStopPaused(page, replay);
-  await page.close();
+  await closeSubtaskPage(page);
   replay.subtasks = subtaskFixtures(lang);
   page = await openPage(parentId, replay, 390, 844);
   await page.locator('[data-test-class="session-info-toggle"]').click();
@@ -126,7 +126,7 @@ async function subtaskScreens(parentId: string) {
   await page.getByRole("button", { name: text.showSidebar, exact: true }).first().click();
   await sidebar(page).locator('[data-test-class="subtask-line"]').first().waitFor();
   await verifyMarkColumn(page, "390");
-  await page.close();
+  await closeSubtaskPage(page);
 }
 
 /**
