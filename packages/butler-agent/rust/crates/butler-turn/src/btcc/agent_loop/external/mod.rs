@@ -206,6 +206,7 @@ impl ExternalAgentLoop {
             cancellation: &input.cancellation,
             session_refs,
         };
+        cancelled(&input.cancellation)?;
         let Some(outcome) = run.dialect.run(launch, &mut context).await? else {
             return finish_external_failure(
                 input,

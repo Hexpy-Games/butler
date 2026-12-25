@@ -119,6 +119,52 @@ async fn cb_11_cancel_before_first_run_through_queue() -> Result<(), HarnessErro
     Ok(())
 }
 
+/// A stop queued before a crash closes the task before its interrupted Workers can wake it.
+#[tokio::test]
+async fn cb_11_stopped_task_stays_stopped_after_a_crash() -> Result<(), HarnessError> {
+    butler_e2e::gate!();
+    let (mut s, script, server) = setup("CB-11-STOPPED-CRASH", 2).await?;
+    s.gw.say("general", "Verify batch red").await?;
+    let (steward, rows) = workers(&s, "general", 2).await?;
+    started(&script, 2).await;
+    steward_parked(&s, &steward).await?;
+    let view = s.gw.get("/session-view?session_id=general").await?;
+    let child = view.data()["steward_children"][0].clone();
+    s.agent.kill9()?;
+    cancel_worker(&s, &child).await?;
+    s.gw = s.agent.start_again().await?;
+    let relations =
+        [&child, &rows[0], &rows[1]].map(|row| row["relation"]["relation_id"].as_str().unwrap());
+    let db = rusqlite::Connection::open(s.sandbox.data.join("agent-runtime/btcc.sqlite"))?;
+    let deadline = Instant::now() + Duration::from_secs(30);
+    loop {
+        let mut statuses = Vec::new();
+        for relation in relations {
+            let status: Option<String> = db.query_row(
+                "SELECT (SELECT status FROM btcc_steward_results WHERE relation_id=?1)",
+                [relation],
+                |r| r.get(0),
+            )?;
+            statuses.extend(status);
+        }
+        if statuses.len() == relations.len() {
+            assert_eq!(statuses, ["cancelled"; 3], "{}", s.agent.logs());
+            break;
+        }
+        assert!(Instant::now() < deadline, "{}", s.agent.logs());
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    let turns: i64 = db.query_row(
+        "SELECT count(*) FROM btcc_turns WHERE session_id=?1",
+        [&steward],
+        |r| r.get(0),
+    )?;
+    assert_eq!(turns, 1);
+    s.finish().await?;
+    server.abort();
+    Ok(())
+}
+
 // App turn controls address chat turns; child cancellation enters through the
 // same durable native control queue used by the subsession service.
 pub(crate) async fn cancel_worker(s: &Scenario, child: &Value) -> Result<(), HarnessError> {

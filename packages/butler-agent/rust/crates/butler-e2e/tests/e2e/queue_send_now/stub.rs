@@ -30,6 +30,15 @@ impl Request {
             )
             .ok();
     }
+    pub(super) fn todo(self) {
+        self.reply
+            .send(
+                json!({"id":"todo","call_id":"todo","type":"function_call",
+            "name":"update_todo_list","status":"completed",
+            "arguments":json!({"todos":[{"content":"Compare","active_form":"Comparing","status":"in_progress"}]}).to_string()}),
+            )
+            .ok();
+    }
 }
 #[derive(Clone)]
 struct Endpoint {
@@ -95,6 +104,12 @@ impl Stub {
             .await
             .expect("provider request deadline")
             .expect("provider closed")
+    }
+    pub(super) fn assert_quiet(&mut self) {
+        assert!(
+            self.requests.try_recv().is_err(),
+            "unexpected provider request"
+        );
     }
 }
 async fn reply(
