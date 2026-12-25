@@ -60,7 +60,7 @@ pub(super) async fn prepare(
     }
     Ok(())
 }
-async fn resolve_project(
+pub(super) async fn resolve_project(
     app: &AppApplication,
     requested: String,
 ) -> Result<String, GatewayApplicationError> {

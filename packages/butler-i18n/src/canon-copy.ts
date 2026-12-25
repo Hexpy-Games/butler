@@ -126,10 +126,11 @@ export interface CanonCopy {
   done: (done: number, total: number) => string;
   tasks: (done: number, total: number) => string;
   due: (date: string) => string;
-  ordinal: (n: number) => string;
+  number: string; copyNumber: string;
   moved: (plan: string) => string;
   personLabel: (name: string, self: boolean) => string;
   cardStatusChanged: (title: string, status: string) => string;
+  priority: { label: string; settings: string; name: (level: number) => string; namePlaceholder: string; add: string; remove: (level: number) => string; affected: (count: number) => string };
   tags: {
     label: string; add: string; filter: string; search: string; searchPlaceholder: string; empty: string; clearAll: string;
     rename: string; recolor: string; remove: string; name: string; color: string; loading: string;
