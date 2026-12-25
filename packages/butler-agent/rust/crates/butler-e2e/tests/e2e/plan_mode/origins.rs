@@ -2,6 +2,10 @@
 use super::{accepted::delegate_held, *};
 use crate::connectors;
 use crate::manage_chats::access::{latest_turn, next_stopped, put_off, send_answer};
+use std::{
+    collections::BTreeMap,
+    path::{Path, PathBuf},
+};
 
 /// Starts a held helper with the mode off and lets it report with the mode on.
 async fn helper_result(s: &Scenario) -> Result<Value, HarnessError> {
@@ -130,5 +134,105 @@ async fn deleted_chat_loses_its_proposal() -> Result<(), HarnessError> {
     assert_eq!(held, Vec::<String>::new());
     let reply = accept(&s, &chat, proposal["id"].as_str().unwrap()).await?;
     assert_eq!(reply.status, 404, "{}", reply.text);
+    s.finish().await
+}
+
+/// Every file under `dir` with its bytes.
+fn files_under(dir: &Path) -> Result<BTreeMap<PathBuf, Vec<u8>>, HarnessError> {
+    let mut files = BTreeMap::new();
+    let mut pending = vec![dir.to_owned()];
+    while let Some(dir) = pending.pop() {
+        for entry in std::fs::read_dir(dir)? {
+            let path = entry?.path();
+            if path.is_dir() {
+                pending.push(path);
+            } else {
+                files.insert(path.clone(), std::fs::read(path)?);
+            }
+        }
+    }
+    Ok(files)
+}
+
+/// The Ledger folder of `chat`'s project, holding one draft plan.
+fn ledger_plan(s: &Scenario, chat: &str, title: &str, body: &str) -> Result<PathBuf, HarnessError> {
+    let ledger: String = app_db(s)?.query_row(
+        "SELECT p.ledger_project_id FROM projects p JOIN chats c ON p.id=c.project_id \
+         WHERE c.id=?1",
+        [chat],
+        |row| row.get(0),
+    )?;
+    let folder = s.sandbox.data.join("project-ledger/projects").join(ledger);
+    let plans = folder.join("plans");
+    std::fs::create_dir_all(&plans)?;
+    let file = format!(
+        "---\nschema: \"project-ledger.plan.v1\"\nkind: \"plan\"\nid: \"PLAN-1\"\n\
+         title: {}\nstatus: \"draft\"\ncreatedAt: \"2026-12-01T00:00:00.000Z\"\n\
+         updatedAt: \"2026-12-01T00:00:00.000Z\"\n---\n\n{body}\n",
+        json!(title)
+    );
+    std::fs::write(plans.join("plan-1.md"), file)?;
+    Ok(folder)
+}
+
+/// A delivered reply whose stored plan is replaced by `stored`; returns its id.
+async fn reply_storing(s: &Scenario, chat: &str, stored: &str) -> Result<String, HarnessError> {
+    let turn = stopped_turn(s, chat, "Plan the tidy-up").await?;
+    assert_eq!(turn_state(&turn), "delivered", "{turn}");
+    let id = reply_of(s, chat, &id_of(&turn)).await?["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let changed = app_db(s)?.execute(
+        "UPDATE messages SET plan_json=?1 WHERE id=?2",
+        [stored, id.as_str()],
+    )?;
+    assert_eq!(changed, 1);
+    Ok(id)
+}
+
+/// PLM-17: an old Ledger card is still shown and is not a proposal.
+#[tokio::test]
+async fn plm_17_old_ledger_card_is_read_only() -> Result<(), HarnessError> {
+    butler_e2e::gate!();
+    let s = setup("PLM-17", Access::FullAccess).await?;
+    let body = json!({"source":"scratch","display_name":"Notes"});
+    let project = s.gw.post("/projects", body).await?.data()["project"]["id"].clone();
+    let body = json!({"kind":"project","title":"Planning","project_id":project});
+    let reply = s.gw.post("/sessions", body).await?;
+    let chat = reply.data()["session"]["id"].as_str().unwrap().to_owned();
+    let text = "# Plan\n\nTidy up.";
+    let card = json!({"kind":"plan","id":"PLAN-1","title":"Tidy up","status":"draft","body":text});
+    let old = reply_storing(&s, &chat, &card.to_string()).await?;
+    let broken = reply_storing(&s, &chat, "{\"kind\":\"plan\",").await?;
+    let folder = ledger_plan(&s, &chat, "Tidy up", text)?;
+    let before = files_under(&folder)?;
+
+    let messages = s.gw.messages(&chat).await?;
+    let listed = |id: &str| {
+        messages
+            .iter()
+            .find(|row| row["id"] == id)
+            .unwrap_or_else(|| panic!("{id} is not listed: {messages:?}"))
+    };
+    let shown = listed(&old);
+    assert_eq!(
+        shown["plan_document"],
+        json!({"id":"PLAN-1","title":"Tidy up","status":"draft","markdown":text}),
+        "{shown}"
+    );
+    assert!(shown.get("plan_proposal").is_none(), "{shown}");
+    let shown = listed(&broken);
+    assert!(shown.get("plan_document").is_none(), "{shown}");
+    assert!(shown.get("plan_proposal").is_none(), "{shown}");
+
+    let reply = accept(&s, &chat, &old).await?;
+    assert_eq!(reply.status, 404, "{}", reply.text);
+    assert!(
+        reply.text.contains("plan_proposal_not_found"),
+        "{}",
+        reply.text
+    );
+    assert_eq!(files_under(&folder)?, before);
     s.finish().await
 }
