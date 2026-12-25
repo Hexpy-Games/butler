@@ -165,6 +165,7 @@ tool_names! {
     BackgroundCommand = "background_command",
     OutputPublish = "output_publish",
     AnswerBlocks = "answer_blocks",
+    ProposePlan = "propose_plan",
     BrowserHistorySearch = "browser_history_search",
     LibrarySearch = "library_search",
     LibraryOrganize = "library_organize",

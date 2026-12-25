@@ -153,7 +153,7 @@ pub struct FinalPayload {
     pub changed_files: Vec<ChangedFileSummary>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub answer_blocks: Vec<serde_json::Value>,
-    /// Passthrough: only pre-cutover payloads carry a plan; it is relayed as stored.
+    /// The reply's proposal mark, or a plan stored by an older payload; relayed as stored.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub plan: Option<Value>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -366,6 +366,8 @@ pub struct AgentLoopResult {
     pub documents: Vec<String>,
     pub changed_files: Vec<ChangedFileSummary>,
     pub answer_blocks: Vec<serde_json::Value>,
+    /// The mark that shows the content as a proposal card.
+    pub plan: Option<Value>,
     pub model_identity: Option<ModelIdentity>,
 }
 

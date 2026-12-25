@@ -45,6 +45,7 @@ mod permission_rule;
 mod profile;
 mod project_artifacts;
 mod project_source;
+mod propose_plan;
 mod resume;
 mod rules;
 mod supported;
@@ -55,13 +56,12 @@ pub(crate) use turn_guard::TurnGuard;
 
 use butler_core::tool_protocol::ToolName;
 use parking_lot::Mutex;
+use serde_json::Value;
 use std::collections::{HashMap, HashSet};
 use std::future::Future;
 use std::path::PathBuf;
 use std::pin::Pin;
 use std::sync::Arc;
-
-use serde_json::Value;
 
 use crate::host::{GuidedActivity, GuidedWorkTools};
 use butler_memory::cognition::{ExactMemoryQuery, MemoryRecall};

@@ -75,6 +75,37 @@
       "durable": false
     },
     {
+      "name": "propose_plan",
+      "definition": {
+        "type": "function",
+        "name": "propose_plan",
+        "description": "Mark this turn's reply as a proposal. Use it only when a Plan mode section is in your context and the request needs changes: the user then sees your reply as a card to accept or to ask for changes. The reply text is the proposal; title is a short name for it in the user's language.",
+        "parameters": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "title": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "title"
+          ]
+        },
+        "effectBoundary": "turn_local",
+        "concurrencySafe": false,
+        "interruptBehavior": "continue",
+        "transcriptVisibility": "hidden"
+      },
+      "effectBoundary": "turn_local",
+      "category": "message",
+      "tags": [
+        "plan",
+        "proposal"
+      ],
+      "durable": false
+    },
+    {
       "name": "web_search",
       "definition": {
         "type": "function",
@@ -8573,6 +8604,27 @@
       "transcriptVisibility": "hidden",
       "handlerValidatesArguments": true
     },
+    "propose_plan": {
+      "type": "function",
+      "name": "propose_plan",
+      "description": "Mark this turn's reply as a proposal. Use it only when a Plan mode section is in your context and the request needs changes: the user then sees your reply as a card to accept or to ask for changes. The reply text is the proposal; title is a short name for it in the user's language.",
+      "parameters": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "title": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "title"
+        ]
+      },
+      "effectBoundary": "turn_local",
+      "concurrencySafe": false,
+      "interruptBehavior": "continue",
+      "transcriptVisibility": "hidden"
+    },
     "read_conversation_session": {
       "type": "function",
       "name": "read_conversation_session",
@@ -15221,6 +15273,7 @@
   "profiles": {
     "startup": [
       "answer_blocks",
+      "propose_plan",
       "get_context_monitor",
       "read_tool_evidence_artifact",
       "list_tool_capabilities",

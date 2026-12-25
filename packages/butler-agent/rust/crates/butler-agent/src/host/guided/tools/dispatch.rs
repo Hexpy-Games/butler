@@ -392,6 +392,7 @@ pub(super) async fn domain_tool(
         "answer_blocks" => {
             Some(super::answer_blocks::execute(owner, call, call_id, invocation.progress).await)
         }
+        "propose_plan" => Some(super::propose_plan::execute(owner, call)),
         "output_check" => Some(super::outputs::inspect(owner, invocation, call).await),
         "deliver_files" => Some(super::deliver::execute(owner, call).await),
         "background_command" => Some(super::background_command::execute(owner, call).await),

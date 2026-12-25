@@ -189,7 +189,6 @@ impl GuidedTurnFactory for GuidedTurnFactoryAdapter {
                 semantic,
                 mut phase,
                 workspace,
-                accepted_plan,
                 initial_work,
                 work_scope,
                 authority_decision,
@@ -293,7 +292,6 @@ impl GuidedTurnFactory for GuidedTurnFactoryAdapter {
                         phase,
                         work: initial_work,
                         work_scope,
-                        accepted_plan,
                         response_language: language,
                         continuation_budget_enabled: budget.is_some(),
                     },
@@ -438,7 +436,10 @@ fn app_session_id(context: &serde_json::Value) -> Option<String> {
         .map(str::to_owned)
 }
 
-fn plan_mode(turn: &butler_turn::btcc::TurnRecord, role: &butler_turn::btcc::PolicyRole) -> bool {
+pub(super) fn plan_mode(
+    turn: &butler_turn::btcc::TurnRecord,
+    role: &butler_turn::btcc::PolicyRole,
+) -> bool {
     *role == butler_turn::btcc::PolicyRole::Butler
         && turn.model_selection.controls.get("planMode") == Some(&serde_json::Value::Bool(true))
 }

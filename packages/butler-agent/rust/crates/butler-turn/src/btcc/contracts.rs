@@ -419,7 +419,7 @@ pub struct DeliveredOutcome {
     pub changed_files: Vec<ChangedFileSummary>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub answer_blocks: Vec<serde_json::Value>,
-    /// Passthrough: only pre-cutover payloads carry a plan; it is relayed as stored.
+    /// The reply's proposal mark, or a plan stored by an older payload; relayed as stored.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub plan: Option<Value>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -451,6 +451,8 @@ pub struct AlreadyDeliveredOutcome {
     pub changed_files: Vec<ChangedFileSummary>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub answer_blocks: Vec<serde_json::Value>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub plan: Option<Value>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]

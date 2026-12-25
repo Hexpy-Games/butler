@@ -346,18 +346,20 @@ fn new_provider_content(state: &State, message: Option<&ModelRoundMessage>) -> b
 }
 
 /// A round whose calls produce nothing the reply must wait for: answer blocks,
-/// or an `ask_user` card with `wait` false, asked beside an already complete reply.
+/// the proposal mark, or an `ask_user` card with `wait` false, asked beside an
+/// already complete reply.
 fn keeps_reply_text(reply: &Reply) -> bool {
     reply.text_call_names.is_empty()
         && reply.calls.iter().all(|call| {
             call.name == ToolName::AnswerBlocks
+                || call.name == ToolName::ProposePlan
                 || (call.name == ToolName::AskUser
                     && call.arguments.get("wait") == Some(&Value::Bool(false)))
         })
 }
 
-/// Text written beside answer blocks or a `wait: false` card is the start of
-/// the answer: they show beside the reply and the next round continues it.
+/// Text written beside answer blocks, the proposal mark or a `wait: false` card
+/// is the start of the answer: the next round continues it.
 /// Text of any other tool round is not the answer.
 fn settle_round_text(prepared: &PreparedPolicy, state: &mut State, reply: &Reply) {
     if keeps_reply_text(reply) {

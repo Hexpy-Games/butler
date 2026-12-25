@@ -20,7 +20,7 @@ pub(super) struct RuntimeOwners {
     pub(super) conversation_reference: Arc<ConversationSessionReference>,
     pub(super) conversation_tools: Arc<ConversationTools>,
     pub(super) observer: Arc<ConversationObserver>,
-    pub(super) plans: AcceptedPlanProducer,
+    pub(super) project_ledger: ProjectLedger,
     pub(super) command: Arc<crate::host::guided::command::GuidedCommand>,
     pub(super) commands: Commands,
     pub(super) tool_output: ToolOutput,
@@ -77,7 +77,7 @@ impl HostDependencies for RuntimeOwners {
             )
             .await
             .map_err(|e| BtccError::relayed(e.code(), e.message()));
-            measure("runtime_plans", self.plans.close()).await;
+            measure("runtime_project_ledger", self.project_ledger.close()).await;
             measure("runtime_command", self.command.close()).await;
             measure("runtime_commands", self.commands.close()).await;
             measure("runtime_tool_output", self.tool_output.close()).await;

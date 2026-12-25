@@ -12,6 +12,7 @@ mod documents;
 mod excerpts;
 pub(in crate::host::guided) mod open_asks;
 mod phase_memory;
+mod plan_mode;
 mod prior_tool;
 pub(in crate::host) mod work_context;
 pub(in crate::host::guided) use canon::run_note;
@@ -22,9 +23,8 @@ use serde_json::Value;
 
 use butler_turn::btcc::{
     BtccError, BtccRepositories, EffectJournal, FinalSynthesis, GuidedInvocation,
-    GuidedPhaseSelection, GuidedWork, ModelRoundTool, PortFuture, ProjectLedgerPlan, PromptImages,
-    PromptPort, RenderedGuidedPrompt, RoundRequestOptions, ToolJournalRepository, TurnRecord,
-    render_accepted_project_plan,
+    GuidedPhaseSelection, GuidedWork, ModelRoundTool, PortFuture, PromptImages, PromptPort,
+    RenderedGuidedPrompt, RoundRequestOptions, ToolJournalRepository, TurnRecord,
 };
 
 pub(crate) struct GuidedTextState {
@@ -40,7 +40,6 @@ pub(crate) struct GuidedTextState {
     pub journal: Arc<ToolJournalRepository>,
     pub attachment_context: Arc<butler_runtime::context::AttachmentContext>,
     pub effects: Arc<dyn EffectJournal>,
-    pub accepted_plan: Option<ProjectLedgerPlan>,
     pub butler_data: String,
     pub response_language: String,
     pub continuation_budget_enabled: bool,
@@ -100,7 +99,9 @@ fn source_prompt(
     if let Some(tools) = delegated_tools(state) {
         entries.push("delegated-tools", tools);
     }
-    if let Some(choice) = helper_choice::helper_choice(state) {
+    // Plan mode does not delegate, so it gets no helper recommendation.
+    let planning = super::factory::plan_mode(turn, &state.phase.execution_policy.role);
+    if !planning && let Some(choice) = helper_choice::helper_choice(state) {
         entries.push("helper-choice", choice);
     }
     if !material.canon.is_empty() {
@@ -116,9 +117,7 @@ fn source_prompt(
     if !effect_summary.is_empty() {
         entries.push("effects", format!("## Persistent effect facts for current Work\n\nApplied receipts are completed facts. Uncertain effects must be reconciled before another attempt.\n\n{}", butler_core::json::Utf16Prefix::new(effect_summary, 6_000).utf8_for_hash()));
     }
-    if let Some(plan) = &state.accepted_plan {
-        entries.push("accepted-plan", render_accepted_project_plan(plan));
-    }
+    plan_mode::push(&mut entries, turn, planning);
     if !material.attachments.is_empty() {
         entries.push("attachments", material.attachments.clone());
     }

@@ -31,7 +31,6 @@ mod guided_turn;
 mod identity;
 pub mod model_route;
 mod progress;
-mod project_plan;
 pub mod storage;
 mod subsessions;
 mod task_graph_identity;
@@ -168,9 +167,6 @@ pub use model_route::{
     RequestContextMeasurement, TurnModelExecutionFactory,
 };
 pub use progress::{EventVisibility, RuntimeTurnEventInput};
-pub use project_plan::{
-    ProjectLedgerPlan, ProjectLedgerPlanInput, accepted_project_plan, render_accepted_project_plan,
-};
 pub use storage::{
     BtccRepositories, BtccStorage, BtccStorageConfig, ChildRepairCandidates,
     CommittedProgressEvent, ContextCompactionRecord, ContextCompactionRepository,
