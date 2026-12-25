@@ -46,7 +46,9 @@ export async function createFromSidebar(page: Page, projectId: string, planId: s
   const dialog = page.getByRole("dialog");
   const create = dialog.getByRole("button", { name: "만들기", exact: true });
   assert(await create.isDisabled());
-  await create.locator("..").hover();
+  const box = await create.boundingBox();
+  assert(box);
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
   await page.getByRole("tooltip", { name: "제목을 입력하세요", exact: true }).waitFor();
   await dialog.getByLabel("제목", { exact: true }).fill("사이드바에서 만든 과제");
   const linked = page.waitForResponse(response => response.request().method() === "POST" && /\/canon\/epics\/[^/]+\/conversation$/u.test(new URL(response.url()).pathname));
