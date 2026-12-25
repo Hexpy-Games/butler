@@ -1,7 +1,7 @@
 import { api, callBridge } from "./api.ts";
 import { appCopy } from "./copy.ts";
 import type { MessageFileRef } from "./types.ts";
-import type { EpicDraft, EpicDraftInput, CanonTag, CanonTagCreateInput, CanonTagEditInput, CanonSidebar, CanonSidebarOrderInput, CanonConversation, CanonOverview, CanonOrderInput, EpicDetail, EpicInput, PlanDetail, PlanInput, EpicProgressSnapshot, CanonSpecDetail, CanonConversationInput } from "../../../../../butler-protocol/src/canon-contracts.ts";
+import type { EpicDraft, EpicDraftInput, CanonPriorities, CanonPrioritiesInput, CanonTag, CanonTagCreateInput, CanonTagEditInput, CanonSidebar, CanonSidebarOrderInput, CanonConversation, CanonOverview, CanonOrderInput, EpicDetail, EpicInput, PlanDetail, PlanInput, EpicProgressSnapshot, CanonSpecDetail, CanonConversationInput } from "../../../../../butler-protocol/src/canon-contracts.ts";
 export type * from "../../../../../butler-protocol/src/canon-contracts.ts";
 const projectPath = (id: string) => `/projects/${encodeURIComponent(id)}/canon`;
 const planPath = (id: string) => `/canon/plans/${encodeURIComponent(id)}`;
@@ -14,6 +14,8 @@ export const deleteCanonTag = (id: string): Promise<{ id: string }> => api(`/can
 export const getCanonDrafts = (projectId: string): Promise<EpicDraft[]> => api<{ drafts: EpicDraft[] }>(`${projectPath(projectId)}/drafts`).then(result => result.drafts);
 export const saveCanonDraft = (projectId: string, input: EpicDraftInput): Promise<EpicDraft> => write(`${projectPath(projectId)}/drafts`, "POST", input);
 export const deleteCanonDraft = (projectId: string, id: string): Promise<{ id: string }> => api(`${projectPath(projectId)}/drafts/${encodeURIComponent(id)}`, { method: "DELETE" });
+export const getCanonPriorities = (projectId: string): Promise<CanonPriorities> => api(`${projectPath(projectId)}/priorities`);
+export const editCanonPriorities = (projectId: string, input: CanonPrioritiesInput): Promise<CanonPriorities> => write(`${projectPath(projectId)}/priorities`, "PATCH", input);
 export const getCanon = (projectId: string): Promise<CanonOverview> => api(projectPath(projectId));
 export const getCanonPlan = (id: string): Promise<PlanDetail> => api(planPath(id));
 export const checkCanonCriterion = (nodeId: string, criterionId: string, input: { confirmed: boolean; expected_revision: number }): Promise<unknown> => write(`/canon/specs/${encodeURIComponent(nodeId)}/criteria/${encodeURIComponent(criterionId)}`, "POST", input);

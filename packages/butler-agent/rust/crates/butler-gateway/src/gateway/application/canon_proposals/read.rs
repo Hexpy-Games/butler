@@ -180,6 +180,8 @@ pub(super) async fn canon_read(
         target_project(app, &session, args["project_id"].as_str())
             .await?
             .ok_or_else(|| public(400, "no_project", "Choose a project."))?
+    } else if resource == AppCanonResource::Epic {
+        super::super::canon::refs::epic_id(app, &field(args, "id")?).await?
     } else {
         field(args, "id")?
     };
