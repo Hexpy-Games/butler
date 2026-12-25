@@ -16,6 +16,7 @@ use butler_e2e::e2e::{
     gateway::{tool_rows, turn_state},
     scenario::{Access, Scenario, Setup},
 };
+use butler_platform::secure_fs::canonicalize;
 use serde_json::{Value, json};
 
 fn claude_model() -> ModelChoice {
@@ -156,6 +157,16 @@ async fn cla_01_surface_launch_and_hook() -> Result<(), HarnessError> {
     assert_eq!(logged(&log_path, "mcp_timeout")?, ["2147483647"]);
     assert_eq!(logged(&log_path, "permission_prompt_tool")?, ["false"]);
     assert_eq!(logged(&log_path, "file_mentions_disabled")?, ["1"]);
+    // The version is judged where the turn runs: a version manager's shim
+    // picks the CLI by folder.
+    let chat_folder = canonicalize(s.sandbox.chat_folder("general")?)?;
+    let probed = std::fs::read_to_string(log_path.with_extension("versions"))?;
+    assert!(
+        probed
+            .lines()
+            .any(|folder| canonicalize(folder).is_ok_and(|folder| folder == chat_folder)),
+        "{probed}"
+    );
     assert_eq!(
         logged(&log_path, "decision")?,
         [

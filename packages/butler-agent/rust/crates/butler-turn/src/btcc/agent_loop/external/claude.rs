@@ -61,7 +61,7 @@ impl ClaudeClient {
             () = context.cancellation.cancelled() => {
                 return Err(propagated(super::super::invalid_contract(BtccCode::TurnCancelled)));
             }
-            probe = run_probe_command(&program, &["--version"]) => probe,
+            probe = run_probe_command(&program, &["--version"], Some(&launch.workspace_dir)) => probe,
         };
         if matches!(probe, CommandRun::SpawnFailed) {
             return Ok(None);

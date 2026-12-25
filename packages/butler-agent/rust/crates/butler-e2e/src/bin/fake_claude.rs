@@ -75,6 +75,7 @@ struct FakeClaude {
 async fn main() -> Result<(), FakeClaudeError> {
     let probe_args: Vec<_> = std::env::args().skip(1).collect();
     if probe_args == ["--version"] {
+        log_version_folder()?;
         println!("{} (Claude Code)", version());
         return Ok(());
     }
@@ -125,6 +126,20 @@ async fn main() -> Result<(), FakeClaudeError> {
 /// The version `--version` and `system/init` report.
 fn version() -> String {
     std::env::var("FAKE_CLAUDE_VERSION").unwrap_or_else(|_| "2.1.299".into())
+}
+
+/// Records where `--version` ran, beside the turn log so that the log still
+/// appears only once a turn is launched.
+fn log_version_folder() -> Result<(), FakeClaudeError> {
+    let Some(log_path) = std::env::var_os("FAKE_CLAUDE_LOG") else {
+        return Ok(());
+    };
+    let mut file = OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(PathBuf::from(log_path).with_extension("versions"))?;
+    writeln!(file, "{}", std::env::current_dir()?.display())?;
+    Ok(())
 }
 
 impl FakeClaude {
