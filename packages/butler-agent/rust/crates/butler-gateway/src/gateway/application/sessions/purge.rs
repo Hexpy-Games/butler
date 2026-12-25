@@ -93,13 +93,14 @@ async fn pass(app: &AppApplication, cancel: &CancellationToken) -> bool {
         let full = page.len() == PAGE_SIZE;
         close_owners(app, &page, cancel).await;
         let mut purged = Vec::new();
+        let mut erase = false;
         for id in page {
             if cancel.is_cancelled() {
                 return finished;
             }
             after.clone_from(&id);
             let _guard = app.session_cleanup_locks.acquire(id.clone()).await;
-            match purge_one(app, &id, cancel).await {
+            match purge_one(app, &id, &mut erase, cancel).await {
                 Ok(generation) => purged.extend(generation.map(|generation| (id, generation))),
                 Err((step, error)) => {
                     tracing::warn!(
@@ -110,7 +111,7 @@ async fn pass(app: &AppApplication, cancel: &CancellationToken) -> bool {
                 }
             }
         }
-        finished &= finish_page(app, purged, cancel).await;
+        finished &= finish_page(app, erase, purged, cancel).await;
         if !full {
             let copies_dropped = finish_copies(app, cancel).await;
             return finished && copies_dropped;
@@ -118,14 +119,16 @@ async fn pass(app: &AppApplication, cancel: &CancellationToken) -> bool {
     }
 }
 
-/// Erases what the purges of a page left in the App database, then marks them.
-/// False when that failed; a cancelled page is not marked.
+/// Erases what the purges of a page left in the App database, also when a purge
+/// failed, then marks the purged ones. False when that failed; a cancelled page
+/// is not marked.
 async fn finish_page(
     app: &AppApplication,
+    erase: bool,
     purged: Vec<(String, i64)>,
     cancel: &CancellationToken,
 ) -> bool {
-    if purged.is_empty() {
+    if !erase {
         return true;
     }
     let result = tokio::select! {
@@ -296,6 +299,7 @@ async fn run_delete_steps(
 async fn purge_one(
     app: &AppApplication,
     id: &str,
+    erase: &mut bool,
     cancel: &CancellationToken,
 ) -> Result<Option<i64>, Failure> {
     let Some((receipt, cleanup_failure)) = run_delete_steps(app, id).await? else {
@@ -303,7 +307,7 @@ async fn purge_one(
     };
     tokio::select! {
         () = cancel.cancelled() => Ok(None),
-        result = purge_stores(app, id, &receipt, cleanup_failure) => {
+        result = purge_stores(app, id, &receipt, erase, cleanup_failure) => {
             result.map(|()| Some(receipt.generation))
         }
     }
@@ -313,6 +317,7 @@ async fn purge_stores(
     app: &AppApplication,
     id: &str,
     receipt: &Receipt,
+    erase: &mut bool,
     cleanup_failure: Option<Failure>,
 ) -> Result<(), Failure> {
     let port = &app.dependencies.conversation_purge;
@@ -336,6 +341,7 @@ async fn purge_stores(
     }
     let purged = port.purge(keys.clone()).await;
     // The App rows go even when a store failed; the first failure is reported.
+    *erase = true;
     let rows = app_rows::purge(
         app,
         id,
