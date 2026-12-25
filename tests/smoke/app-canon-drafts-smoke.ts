@@ -1,0 +1,231 @@
+// New task dialog: typing in the Markdown editor with real key events (Korean through Chromium IME input) and its drafts.
+import { strict as assert } from "node:assert";
+import { resolve } from "node:path";
+import type { CDPSession, Locator, Page } from "playwright";
+import { createNativeAppServer, type NativeAppServerHandle } from "../support/native-app-server.ts";
+import { launchSmokeBrowser } from "../support/smoke-browser.ts";
+import { openCanonBoard, seedCanonBoard, waitToast } from "../support/canon-board-scenarios.ts";
+import { selectBoardPlan } from "../support/canon-board-selector.ts";
+import { closeCanonAside } from "../support/canon-board-aside.ts";
+import { chromiumIme, hangulKeys } from "../support/hangul-ime.ts";
+import type { EpicDetail, EpicDraft } from "../../packages/butler-protocol/src/canon-contracts.ts";
+
+const dialogOf = (page: Page) => page.getByRole("dialog", { name: "새 과제", exact: true });
+const editorOf = (page: Page) => dialogOf(page).getByRole("textbox", { name: "설명", exact: true });
+const titleOf = (page: Page) => dialogOf(page).getByLabel("제목", { exact: true });
+const slashMenu = (page: Page) => page.getByRole("listbox", { name: "블록", exact: true });
+const nextFrames = (page: Page) => page.evaluate(() => new Promise<void>(done => requestAnimationFrame(() => requestAnimationFrame(() => done()))));
+const lineEnd = process.platform === "darwin" ? "Meta+ArrowRight" : "End";
+
+/** Tag and text of each block of the editor. */
+const blocks = (page: Page) => editorOf(page).evaluate(root => [...root.children].map(block => [block.tagName, block.textContent ?? ""]));
+
+const listDrafts = async (server: NativeAppServerHandle, projectId: string) =>
+  (await server.api<{ drafts: EpicDraft[] }>(`/projects/${projectId}/canon/drafts`)).drafts;
+const savedAs = (page: Page, title: string, description: string) => page.waitForResponse(response => {
+  if (response.request().method() !== "POST" || !new URL(response.url()).pathname.endsWith("/canon/drafts")) return false;
+  const body = response.request().postDataJSON().body;
+  return body.title === title && body.description === description;
+});
+
+const server = await createNativeAppServer({ uiRoot: resolve(process.env.BUTLER_SMOKE_UI_ROOT ?? "packages/butler-app/client/ui/dist") });
+let browser: Awaited<ReturnType<typeof launchSmokeBrowser>> | undefined;
+try {
+  const { projectId } = await seedCanonBoard(server);
+  await server.api("/settings", { method: "PATCH", body: JSON.stringify({ language: "ko", appearance_theme: "light" }) });
+  browser = await launchSmokeBrowser();
+  const context = await browser.newContext({ viewport: { width: 1440, height: 1000 }, reducedMotion: "reduce" });
+  const page = await context.newPage();
+  const errors: string[] = [];
+  page.on("pageerror", error => errors.push(error.message));
+  try {
+    await server.signIn(context);
+    await page.goto(server.url, { waitUntil: "load" });
+    await openCanonBoard(page);
+    await selectBoardPlan(page, "백로그");
+    const cdp = await context.newCDPSession(page);
+    await openDialog(page);
+    await selectionAfterClick(page);
+    await imeAfterKeys(page, cdp);
+    await slashWhileComposing(page, cdp);
+    await firstClickKeepsScroll(page);
+    await exactText(page);
+    await draftLifecycle(page, server, projectId);
+    await failedSave(page, server, projectId);
+    await narrowDraftList(page);
+    assert.deepEqual(errors, [], "No renderer errors");
+    assert.equal(server.stubModelCalls.length, 0);
+    console.log(JSON.stringify({ result: "PASS", cases: ["a", "b", "c", "d", "e", "f", "g", "h"] }));
+  } finally { await context.close(); }
+} finally { await browser?.close(); await server.stop(); }
+
+async function openDialog(page: Page): Promise<void> {
+  await page.locator('[data-test-class="canon-board"] [data-canon-backlog]').getByRole("button", { name: "새 과제", exact: true }).click();
+}
+
+async function switchMode(page: Page, item: "마크다운으로 편집" | "서식으로 편집"): Promise<void> {
+  await dialogOf(page).getByRole("button", { name: "더보기", exact: true }).click();
+  await page.getByRole("menuitem", { name: item, exact: true }).click();
+  await page.getByRole("menu").waitFor({ state: "hidden" });
+}
+
+/** Replaces the description through Markdown mode. */
+async function writeMarkdown(page: Page, markdown: string): Promise<void> {
+  await switchMode(page, "마크다운으로 편집");
+  await editorOf(page).fill(markdown);
+  await switchMode(page, "서식으로 편집");
+}
+
+async function readMarkdown(page: Page): Promise<string> {
+  await switchMode(page, "마크다운으로 편집");
+  const value = await editorOf(page).inputValue();
+  await switchMode(page, "서식으로 편집");
+  return value;
+}
+
+async function selectionAfterClick(page: Page): Promise<void> {
+  await writeMarkdown(page, "## 문제\n\n목록이 **10초 넘게** 비어 있습니다.");
+  const words = await editorOf(page).locator("strong").boundingBox();
+  assert(words);
+  await page.mouse.move(words.x + 0.5, words.y + words.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(words.x + words.width - 0.5, words.y + words.height / 2, { steps: 5 });
+  await page.mouse.up();
+  assert.equal(await page.evaluate(() => getSelection()!.toString()), "10초 넘게");
+  await dialogOf(page).getByRole("button", { name: "본문", exact: true }).click();
+  await page.getByRole("menu").waitFor();
+  await page.keyboard.press("Escape");
+  await page.getByRole("menu").waitFor({ state: "hidden" });
+  const heading = editorOf(page).locator("h2");
+  const box = await heading.boundingBox();
+  assert(box);
+  await heading.click({ position: { x: box.width - 2, y: box.height / 2 } });
+  await page.keyboard.press(lineEnd);
+  await page.keyboard.press("Enter");
+  await page.keyboard.type("/");
+  await slashMenu(page).waitFor();
+  assert.equal(await editorOf(page).locator("strong").textContent(), "10초 넘게");
+  assert.deepEqual((await blocks(page)).slice(0, 2), [["H2", "문제"], ["P", "/"]]);
+}
+
+async function imeAfterKeys(page: Page, cdp: CDPSession): Promise<void> {
+  const ime = chromiumIme(page, cdp);
+  await page.keyboard.press("Escape");
+  await page.keyboard.press("Backspace");
+  for (const key of hangulKeys("원격 접속")) await ime.press(key);
+  await ime.commit();
+  await editorOf(page).getByText("원격 접속", { exact: true }).waitFor();
+  assert.deepEqual((await blocks(page))[1], ["P", "원격 접속"]);
+}
+
+async function slashWhileComposing(page: Page, cdp: CDPSession): Promise<void> {
+  const ime = chromiumIme(page, cdp);
+  await page.keyboard.press("Enter");
+  await page.keyboard.type("/");
+  for (const key of hangulKeys("인용")) await ime.press(key);
+  // The keys an IME takes for itself arrive as key code 229.
+  for (const [key, code] of [["Enter", "Enter"], ["ArrowDown", "ArrowDown"], ["ArrowUp", "ArrowUp"]]) {
+    await cdp.send("Input.dispatchKeyEvent", { type: "rawKeyDown", key, code, windowsVirtualKeyCode: 229, nativeVirtualKeyCode: 229 });
+    await cdp.send("Input.dispatchKeyEvent", { type: "keyUp", key, code, windowsVirtualKeyCode: 229, nativeVirtualKeyCode: 229 });
+  }
+  await slashMenu(page).waitFor();
+  assert.equal(await editorOf(page).locator("blockquote").count(), 0, "IME keys do not pick a row");
+  assert.deepEqual((await blocks(page))[2], ["P", "/인용"]);
+  await ime.commit();
+  await page.keyboard.press("Enter");
+  await editorOf(page).locator("blockquote").waitFor();
+  await slashMenu(page).waitFor({ state: "hidden" });
+}
+
+async function firstClickKeepsScroll(page: Page): Promise<void> {
+  await writeMarkdown(page, Array.from({ length: 60 }, (_, index) => `긴 설명 ${index + 1}`).join("\n\n"));
+  const scroller = dialogOf(page).locator("[data-scroll-fade]").filter({ has: page.getByRole("textbox", { name: "설명", exact: true }) }).last();
+  const top = await scroller.evaluate(element => { element.scrollTop = 200; return element.scrollTop; });
+  assert(top > 0, "The description is longer than the dialog");
+  const box = await scroller.boundingBox();
+  assert(box);
+  await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+  await nextFrames(page);
+  assert.equal(await editorOf(page).evaluate(root => root === document.activeElement), true);
+  assert.equal(await scroller.evaluate(element => element.scrollTop), top);
+  assert.equal(await scroller.getAttribute("data-focus-ring-host"), null);
+}
+
+async function exactText(page: Page): Promise<void> {
+  const head = "* one\n* two\n\n|a|b|\n|-|-|\n|1|2|\n\n- [ ] 할 일\n\n";
+  await writeMarkdown(page, `${head}끝  \n줄\n`);
+  const last = editorOf(page).locator(":scope > p").last();
+  const box = await last.boundingBox();
+  assert(box);
+  await last.click({ position: { x: box.width - 2, y: box.height - 4 } });
+  await page.keyboard.press(lineEnd);
+  await page.keyboard.type("!");
+  assert.equal(await readMarkdown(page), `${head}끝\\\n줄!\n`);
+}
+
+async function draftLifecycle(page: Page, server: NativeAppServerHandle, projectId: string): Promise<void> {
+  const title = "초안 과제", text = "초안 내용";
+  await writeMarkdown(page, text);
+  const saved = savedAs(page, title, text);
+  await titleOf(page).fill(title);
+  assert((await saved).ok());
+  await dialogOf(page).getByText(/^저장됨 /u).waitFor();
+  await dialogOf(page).getByRole("button", { name: "닫기", exact: true }).click();
+  await dialogOf(page).waitFor({ state: "hidden" });
+  await openDialog(page);
+  await page.getByRole("alertdialog").getByRole("button", { name: "이어서 쓰기", exact: true }).click();
+  assert.equal(await titleOf(page).inputValue(), title);
+  assert.equal(await editorOf(page).textContent(), text);
+  await dialogOf(page).getByRole("button", { name: "임시 저장", exact: true }).click();
+  await waitToast(page, "초안으로 저장했습니다");
+  await dialogOf(page).waitFor({ state: "hidden" });
+  await openDialog(page);
+  await dialogOf(page).getByRole("button", { name: "초안 1", exact: true }).click();
+  assert.equal(await page.getByRole("alertdialog").count(), 0);
+  await page.locator('[data-slot="popover-content"]').getByText(title, { exact: true }).click();
+  await editorOf(page).getByText(text, { exact: true }).waitFor();
+  assert.equal(await titleOf(page).inputValue(), title);
+  const created = page.waitForResponse(response => response.request().method() === "POST" && new URL(response.url()).pathname.endsWith("/canon/epics"));
+  const deleted = page.waitForResponse(response => response.request().method() === "DELETE" && /\/canon\/drafts\/[^/]+$/u.test(new URL(response.url()).pathname));
+  await dialogOf(page).getByRole("button", { name: "만들기", exact: true }).click();
+  const epic = (await (await created).json()).data as EpicDetail;
+  assert.equal((await server.api<EpicDetail>(`/canon/epics/${epic.id}`)).description, text);
+  assert((await deleted).ok());
+  assert.deepEqual(await listDrafts(server, projectId), []);
+  await closeCanonAside(page);
+}
+
+async function failedSave(page: Page, server: NativeAppServerHandle, projectId: string): Promise<void> {
+  const route = "**/projects/*/canon/drafts";
+  await page.route(route, request => request.request().method() === "POST"
+    ? request.fulfill({ status: 500, contentType: "application/json", body: JSON.stringify({ error: { code: "internal" } }) })
+    : request.continue());
+  await openDialog(page);
+  await titleOf(page).fill("저장 실패 초안");
+  await dialogOf(page).getByRole("status").filter({ hasText: "저장 안 됨" }).waitFor();
+  const refused = page.waitForResponse(response => response.request().method() === "POST" && response.status() === 500);
+  await dialogOf(page).getByRole("button", { name: "닫기", exact: true }).click();
+  await refused;
+  await waitToast(page, "저장 안 됨");
+  assert.equal(await titleOf(page).inputValue(), "저장 실패 초안");
+  await page.unroute(route);
+  await dialogOf(page).getByRole("button", { name: "닫기", exact: true }).click();
+  await dialogOf(page).waitFor({ state: "hidden" });
+  assert.deepEqual((await listDrafts(server, projectId)).map(draft => draft.body.title), ["저장 실패 초안"]);
+}
+
+async function narrowDraftList(page: Page): Promise<void> {
+  await openDialog(page);
+  await page.getByRole("alertdialog").getByRole("button", { name: "새로 쓰기", exact: true }).click();
+  await page.setViewportSize({ width: 390, height: 844 });
+  await dialogOf(page).getByRole("button", { name: "초안 1", exact: true }).click();
+  const list = page.locator('[data-slot="popover-content"]');
+  await list.waitFor();
+  await list.evaluate(element => Promise.all(element.getAnimations().map(animation => animation.finished)));
+  const inside = await dialogOf(page).boundingBox(), box = await list.boundingBox();
+  assert(inside && box && within(box, inside), `The draft list stays inside the dialog: ${JSON.stringify({ box, inside })}`);
+}
+
+function within(box: NonNullable<Awaited<ReturnType<Locator["boundingBox"]>>>, outer: typeof box): boolean {
+  return box.x >= outer.x && box.y >= outer.y && box.x + box.width <= outer.x + outer.width && box.y + box.height <= outer.y + outer.height;
+}
