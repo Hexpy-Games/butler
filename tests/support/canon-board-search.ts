@@ -57,7 +57,8 @@ export async function verifyBoardSearch(page: Page, server: NativeAppServerHandl
   await input.pressSequentially("낙타 설명");
   const titles = popover.locator('[data-slot="filtered-select-group-title"]');
   assert.deepEqual(await titles.allTextContents(), ["설명"]);
-  assert.deepEqual(await popover.locator('[data-slot="filtered-select-item"]').allTextContents(), ["숨은 과제"]);
+  assert.equal(await popover.locator('[data-slot="filtered-select-item"]').count(), 1);
+  assert.equal(await popover.getByRole("button", { name: "숨은 과제 끝낸 계획", exact: true }).count(), 1, "A result names its task, then its plan");
   assert.equal((await popover.boundingBox())!.height, height, "Results keep the popover height");
   assert.deepEqual(await board.locator("[data-canon-lane]").allInnerTexts(), lanes, "Searching leaves the lanes as they are");
   assert.equal(requests.length, 0, "Searching reads nothing from the server");

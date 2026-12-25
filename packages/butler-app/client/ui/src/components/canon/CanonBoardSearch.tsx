@@ -1,9 +1,19 @@
 import { useMemo, useRef, useState } from "react";
 import { appCopy, useAppLocale } from "@/app/copy.ts";
 import type { CanonOverview } from "@/app/canonApi.ts";
-import { FilteredSelectPopover, IconButton, Popover, PopoverContent, PopoverTrigger, Search } from "@/butler-ds";
+import { FilteredSelectPopover, IconButton, Popover, PopoverContent, PopoverTrigger, Search, Stack, Typo } from "@/butler-ds";
 import { CanonStatusGlyph } from "./CanonStatusGlyph.tsx";
 const searchText = (text: string) => text.normalize("NFC").toLocaleLowerCase();
+/** Rough text width: Hangul, kana and Han characters are about twice as wide as Latin ones. */
+const textUnits = (text: string) => text.replace(/[\u1100-\uffff]/gu, "xx").length;
+/** Title, then plan, on one line: when both do not fit, the narrower text keeps its width up to its cap and the wider one is cut. */
+function TaskLabel({ title, plan }: { title: string; plan: string }) {
+  const keepPlan = textUnits(plan) < textUnits(title);
+  return <Stack as="span" align="row" cross="center" gap="xs">
+    <Typo.Text truncate shrink={keepPlan} maxWidth={keepPlan ? undefined : "3/5"}>{title}</Typo.Text>
+    <Typo.Caption tone="secondary" truncate shrink={!keepPlan} maxWidth={keepPlan ? "1/2" : undefined}>{plan}</Typo.Caption>
+  </Stack>;
+}
 /** Finds a task anywhere in the project; the board already holds every title and description. */
 export function CanonBoardSearch({ canon, bottomInset = 0, onSelect }: { canon: CanonOverview | null; bottomInset?: number; onSelect: (id: string) => void }) {
   useAppLocale();
@@ -19,8 +29,8 @@ export function CanonBoardSearch({ canon, bottomInset = 0, onSelect }: { canon: 
   const byText = tasks.filter(task => !inTitle(task) && terms.every(term => task.title.includes(term) || task.description.includes(term)));
   const choose = (id: string) => { trigger.current?.focus(); change(false); onSelect(id); };
   const item = ({ epic, plan }: (typeof tasks)[number]) => ({
-    id: epic.id, icon: <CanonStatusGlyph status={epic.canon_status} />, label: epic.title,
-    tooltipLabel: `${plan ?? copy.backlog} · ${epic.title}`, onSelect: () => choose(epic.id),
+    id: epic.id, icon: <CanonStatusGlyph status={epic.canon_status} />, label: <TaskLabel title={epic.title} plan={plan ?? copy.backlog} />,
+    onSelect: () => choose(epic.id),
   });
   return <Popover open={open} onOpenChange={change}>
     <PopoverTrigger asChild><IconButton ref={trigger} label={copy.searchEpic} disabled={!canon}><Search size="sm" /></IconButton></PopoverTrigger>
