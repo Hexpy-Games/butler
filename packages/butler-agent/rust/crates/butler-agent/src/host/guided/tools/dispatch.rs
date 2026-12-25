@@ -8,7 +8,7 @@ mod publication;
 mod steward;
 pub(super) mod web;
 pub(super) use web::web_provenance;
-pub(super) mod steward_gate;
+pub(super) mod change_gate;
 mod work;
 mod worker;
 use butler_core::tool_protocol::ToolName;

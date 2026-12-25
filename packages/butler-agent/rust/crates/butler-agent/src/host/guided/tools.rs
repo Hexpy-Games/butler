@@ -85,6 +85,8 @@ pub(crate) struct GuidedToolBinding {
     pub app_session_id: Option<String>,
     pub access_mode: butler_turn::btcc::AccessMode,
     pub ledger_tracking: bool,
+    /// Fixed for the turn; later changes to the chat's controls do not lift it.
+    pub plan_mode: bool,
     pub current_user_message: String,
     /// The user's own words: the message itself, or a Steward or Worker packet's `user_request`.
     pub trusted_user_message: String,

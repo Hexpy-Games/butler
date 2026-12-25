@@ -3,7 +3,7 @@
 use butler_core::json::{CanonicalKeyOrder, canonical_json};
 use serde_json::{Map, Value, json};
 
-use crate::btcc::DenyReason;
+use crate::btcc::{DenyReason, PLAN_MODE_REFUSAL};
 
 use super::registry::ExternalToolDescriptor;
 
@@ -196,6 +196,7 @@ pub(super) fn deny_reason_text(reason: DenyReason) -> String {
         DenyReason::FullAccessRequired => "Full access is required for this action.".into(),
         DenyReason::UserRule => "Blocked by the user's permission rules.".into(),
         DenyReason::Unsupported => "not supported by this host".into(),
+        DenyReason::PlanMode => PLAN_MODE_REFUSAL.into(),
     }
 }
 

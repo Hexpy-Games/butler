@@ -8230,7 +8230,7 @@
     },
     {
       "name": "canon_queue",
-      "effectBoundary": "none",
+      "effectBoundary": "project_record",
       "category": "canon",
       "tags": [
         "canon"
@@ -8285,7 +8285,7 @@
             "op"
           ]
         },
-        "effectBoundary": "none",
+        "effectBoundary": "project_record",
         "concurrencySafe": false,
         "interruptBehavior": "continue",
         "transcriptVisibility": "visible"
@@ -15118,7 +15118,7 @@
           "op"
         ]
       },
-      "effectBoundary": "none",
+      "effectBoundary": "project_record",
       "concurrencySafe": false,
       "interruptBehavior": "continue",
       "transcriptVisibility": "visible"

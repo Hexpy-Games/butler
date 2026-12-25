@@ -11,7 +11,7 @@ pub(super) async fn execute(
     let args = Value::Object(call.arguments.clone());
     // Nested steps pass the checks a direct call of the same tool passes.
     if let Err(ToolExecutionError::Integrity(error)) =
-        super::super::dispatch::steward_gate::check(owner, call).await
+        super::super::dispatch::change_gate::check(owner, call).await
     {
         return Ok(blocked(error.code(), error.message()));
     }

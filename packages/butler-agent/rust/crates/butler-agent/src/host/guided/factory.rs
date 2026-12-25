@@ -200,12 +200,7 @@ impl GuidedTurnFactory for GuidedTurnFactoryAdapter {
             } = self.prepare(&start).await?;
             let (workspace_path, root_pins, inventory) =
                 self.resolved_workspace(&workspace, &mut phase).await?;
-            let consent = workspace.consent();
-            let workspace = butler_turn::workspace::WorkspaceReference::new(&workspace_path);
-            workspace.set_read_inventory(inventory.clone());
-            if let Some(consent) = consent {
-                workspace.set_consent(consent);
-            }
+            let workspace = workspace::recovered(&workspace, &workspace_path, inventory);
             let (surface, open_asks) = prompt_state::surface(self, start.turn, &mut phase).await?;
             let policy = &phase.execution_policy;
             let language = resolve_guided_response_language(start.turn, &self.documents).await;
@@ -257,6 +252,7 @@ impl GuidedTurnFactory for GuidedTurnFactoryAdapter {
                     access_mode: policy.access_mode.clone(),
                     ledger_tracking: policy.tracking_mode == "ledger"
                         && policy.project_id.is_some(),
+                    plan_mode: plan_mode(start.turn, &policy.role),
                     owner_session_id: authority_owner,
                     source_session_id: start.turn.session_id.clone(),
                     model_ref: format!("{}/{}", semantic.model.provider, semantic.model.model),
@@ -440,6 +436,11 @@ fn app_session_id(context: &serde_json::Value) -> Option<String> {
         .get("appSessionId")
         .and_then(serde_json::Value::as_str)
         .map(str::to_owned)
+}
+
+fn plan_mode(turn: &butler_turn::btcc::TurnRecord, role: &butler_turn::btcc::PolicyRole) -> bool {
+    *role == butler_turn::btcc::PolicyRole::Butler
+        && turn.model_selection.controls.get("planMode") == Some(&serde_json::Value::Bool(true))
 }
 
 fn web_session(
