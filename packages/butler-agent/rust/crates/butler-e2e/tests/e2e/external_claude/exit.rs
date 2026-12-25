@@ -59,12 +59,12 @@ async fn running_follow_up(s: &Scenario) -> Result<String, HarnessError> {
     Ok(turn_id)
 }
 
-/// CLA-14: a turn ends at claude's result. The session's next turn launches
+/// CLA-15: a turn ends at claude's result. The session's next turn launches
 /// only once that process is gone, and resumes it; another chat does not wait.
 #[tokio::test]
-async fn cla_14_only_the_same_session_waits_for_the_exit() -> Result<(), HarnessError> {
+async fn cla_15_only_the_same_session_waits_for_the_exit() -> Result<(), HarnessError> {
     butler_e2e::gate!();
-    let (s, log_path, release) = start("CLA-14", &["other", "second"]).await?;
+    let (s, log_path, release) = start("CLA-15", &["other", "second"]).await?;
     let created =
         s.gw.post("/sessions", json!({"kind":"chat","title":"Other"}))
             .await?;
@@ -107,12 +107,12 @@ async fn cla_14_only_the_same_session_waits_for_the_exit() -> Result<(), Harness
     s.finish().await
 }
 
-/// CLA-15: a follow-up waiting for an earlier claude can be stopped, and
+/// CLA-16: a follow-up waiting for an earlier claude can be stopped, and
 /// stopping the agent leaves no claude behind.
 #[tokio::test]
-async fn cla_15_stops_while_claude_is_still_exiting() -> Result<(), HarnessError> {
+async fn cla_16_stops_while_claude_is_still_exiting() -> Result<(), HarnessError> {
     butler_e2e::gate!();
-    let (mut s, log_path, _) = start("CLA-15", &["should-not-launch"]).await?;
+    let (mut s, log_path, _) = start("CLA-16", &["should-not-launch"]).await?;
     let (_, pid) = answered_and_running(&s, &log_path).await?;
 
     let turn_id = running_follow_up(&s).await?;

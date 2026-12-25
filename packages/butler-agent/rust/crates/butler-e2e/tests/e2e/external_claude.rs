@@ -1,4 +1,4 @@
-//! CLA-01 to CLA-16 and PLM-06: external Claude CLI runner on Butler's external loop.
+//! CLA-01 to CLA-17 and PLM-06: external Claude CLI runner on Butler's external loop.
 #![allow(clippy::unwrap_used, clippy::expect_used, reason = "E2E assertions")]
 
 mod exit;
@@ -314,6 +314,59 @@ async fn cla_04_login_shell_path_finds_claude() -> Result<(), HarnessError> {
         .find(|m| m["turn_id"] == turn_id && m["role"] == "assistant")
         .expect("assistant message");
     assert_eq!(assistant["text"], "done");
+    s.finish().await
+}
+
+/// CLA-14: an `@/path` in the message stays text, inside and outside the chat's folder.
+#[tokio::test]
+async fn cla_14_file_mentions_stay_text() -> Result<(), HarnessError> {
+    butler_e2e::gate!();
+    let marker = "mention-marker";
+    let setup = Setup::new("CLA-14")?
+        .without_credential()
+        .model(claude_model());
+    let chat_folder = setup.sandbox.chat_folder("general")?;
+    let inside = chat_folder.join("inside.txt");
+    let outside = setup.sandbox.home.join("outside.txt");
+    std::fs::write(&inside, marker)?;
+    std::fs::write(&outside, marker)?;
+    let (s, log_path) = start_claude(setup, json!([[{ "say": "done" }]])).await?;
+    let mentions = [
+        format!("@{}", inside.display()),
+        format!("@{}", outside.display()),
+    ];
+    let text = format!("Compare {} with {}", mentions[0], mentions[1]);
+    let turn_id = s.gw.say_turn("general", &text).await?;
+    let turn =
+        s.gw.wait_terminal("general", &turn_id, Duration::from_secs(30))
+            .await?;
+    assert_eq!(turn_state(&turn), "delivered", "{turn}\n{}", s.agent.logs());
+    let log_text = std::fs::read_to_string(&log_path)?;
+    let blocks: Vec<String> = serde_json::from_str(
+        log_text
+            .lines()
+            .find_map(|line| line.strip_prefix("prompt_blocks="))
+            .expect("prompt_blocks line in fake claude log"),
+    )?;
+    assert!(
+        blocks
+            .iter()
+            .any(|block| mentions.iter().all(|mention| block.contains(mention))),
+        "{blocks:?}"
+    );
+    assert!(
+        log_text.lines().any(|line| line == "mentioned_files=[]"),
+        "{log_text}"
+    );
+    assert!(!log_text.contains(marker), "{log_text}");
+    let chat_folder = canonicalize(chat_folder)?;
+    let probed = std::fs::read_to_string(log_path.with_extension("versions"))?;
+    assert!(
+        probed
+            .lines()
+            .any(|folder| canonicalize(folder).is_ok_and(|folder| folder == chat_folder)),
+        "{probed}"
+    );
     s.finish().await
 }
 
