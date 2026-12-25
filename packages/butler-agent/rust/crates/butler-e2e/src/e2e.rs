@@ -10,6 +10,7 @@ pub mod events;
 pub mod executable;
 pub mod fake_butler_cloud;
 pub mod fake_chatgpt;
+pub mod fake_env;
 pub mod fake_imap;
 pub mod fake_servers;
 pub mod faults;
