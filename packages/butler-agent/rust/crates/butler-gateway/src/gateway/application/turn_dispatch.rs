@@ -145,6 +145,10 @@ impl AppApplication {
             Err(error) => return Err(self.dispatch_error(claim, error).await?),
         };
         self.ensure_dispatch_open(claim).await?;
+        // A chat deleted while the input was prepared gets no event after its purge.
+        if !self.fence_claim(claim, turn_id).await? {
+            return Err(claim_lost());
+        }
         let receipt = match self
             .dependencies
             .native_ingress
@@ -172,11 +176,7 @@ impl AppApplication {
                         }
                     }
                 } else {
-                    return Err(public(
-                        409,
-                        "queued_message_claim_lost",
-                        "The queued message claim was lost.",
-                    ));
+                    return Err(claim_lost());
                 }
             }
         };
@@ -268,6 +268,14 @@ impl AppApplication {
         self.fail_dispatch(claim, code).await?;
         Ok(error)
     }
+}
+
+fn claim_lost() -> GatewayApplicationError {
+    public(
+        409,
+        "queued_message_claim_lost",
+        "The queued message claim was lost.",
+    )
 }
 
 #[cfg(feature = "e2e-fixtures")]

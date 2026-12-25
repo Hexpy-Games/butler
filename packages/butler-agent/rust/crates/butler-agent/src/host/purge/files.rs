@@ -243,13 +243,30 @@ fn inbound_record(path: &Path) -> bool {
                 .is_some_and(|stem| Path::new(stem).extension().is_some_and(|e| e == "json"))
 }
 
-/// Queued and settled inbound events carry the message text.
+/// Whether the file is a claim without a finished record of the same name: its
+/// event is still being handled.
+fn still_handled(root: &Path, state: &str, path: &Path) -> io::Result<bool> {
+    let Some(name) = path.file_name() else {
+        return Ok(false);
+    };
+    if state != "processing" || path.extension().is_none_or(|extension| extension != "json") {
+        return Ok(false);
+    }
+    Ok(!is_file(&root.join("processed").join(name))? && !is_file(&root.join("failed").join(name))?)
+}
+
+/// Queued and settled inbound events carry the message text. One claimed after
+/// the keys were read stays: the second look at the keys sees its claim, and the
+/// purge is tried again.
 fn inbound_events(root: &Path, sessions: &BTreeSet<String>) -> io::Result<()> {
     // In the order an event moves, so one that moves meanwhile is still seen.
     for state in INBOUND_STATES {
         for entry in entries(&root.join(state))? {
             let path = entry.path();
-            if !inbound_record(&path) || !entry.file_type()?.is_file() {
+            if !inbound_record(&path)
+                || !entry.file_type()?.is_file()
+                || still_handled(root, state, &path)?
+            {
                 continue;
             }
             let mut bytes = Vec::new();
