@@ -120,6 +120,7 @@ export async function installInitiatedGateway(page: Page, language: "ko" | "en",
     if (path.endsWith("/runs")) return send({ runs: [] });
     if (path.endsWith("/pending-asks")) return send({ session_id: "general", asks: [], open_count: 0 });
     if (path.includes("wallpaper")) return send({ modules: [], assets: [] });
+    if (path === "/canon/mcp-grants") return send({ grants: [] });
     return send({});
   });
   await installSmokeUiAssets(page, root);
