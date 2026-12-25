@@ -9,12 +9,15 @@ import type {
   ModelCatalogState,
   ModelCatalogView,
   ReasoningEffort,
+  SessionControlsView,
   SettingsView as SettingsData,
 } from "@/app/types.ts";
 import { useSessionControlSnapshot } from "./useSessionControlSnapshot.ts";
 import { runtimeModels } from "@/app/utils.ts";
 import { resolveComposerModelTruth } from "../composerModelResolution.ts";
-import { activeProjectId } from "../composerProjectContext.ts";
+import { useComposerStore } from "../composerStore.ts";
+import { isServerBackedSessionId } from "@/app/sessionIds.ts";
+import { sessionFromNavigation } from "@/app/utils.ts";
 
 export type ComposerControlPatch = {
   model?: string;
@@ -36,12 +39,10 @@ export function useComposerControls(
     useState<ComposerModelState>("loading");
   const [reasoning, setReasoning] = useState<ReasoningEffort>("medium");
   const [accessMode, setAccessMode] = useState(settings.access_mode);
-  const navigation = useButlerStore((state) => state.navigation);
-  const planModeAvailable = Boolean(activeProjectId(navigation, activeChatId));
-  const [planMode, setPlanMode] = useState(
-    planModeAvailable && Boolean(settings.plan_mode_default),
-  );
+  const [planMode, setPlanMode] = useState(Boolean(settings.plan_mode_default));
   const session = useSessionControlSnapshot(activeChatId);
+  const planModeAvailable = usePlanModeAvailable(activeChatId, session.snapshot);
+  useStoredPlanMode(activeChatId, session, setPlanMode);
   const composerSelectionTouchedRef = useRef(false);
   const refreshedGenerationRef = useRef<string | null>(null);
   const setGlobalModelCatalog = useButlerStore(
@@ -53,10 +54,6 @@ export function useComposerControls(
     if (useButlerStore.getState().optimisticSessionStart?.id !== activeChatId) composerSelectionTouchedRef.current = false;
     refreshedGenerationRef.current = null;
   }, [activeChatId]);
-
-  useEffect(() => {
-    if (!planModeAvailable) setPlanMode(false);
-  }, [planModeAvailable]);
 
   useEffect(() => {
     const truth = resolveComposerModelTruth({
@@ -110,11 +107,36 @@ export function useComposerControls(
     setReasoning,
     accessMode,
     setAccessMode,
-    planMode,
+    planMode: planModeAvailable && planMode,
+    planModeAvailable,
     setPlanMode,
     persistControls: session.persist,
     composerSelectionTouchedRef,
   };
+}
+
+/** A newer stored plan mode (an accepted proposal, another device) wins over a choice made here. */
+function useStoredPlanMode(
+  activeChatId: string,
+  { saving, snapshot }: ReturnType<typeof useSessionControlSnapshot>,
+  setPlanMode: (mode: boolean) => void,
+): void {
+  const appliedRef = useRef({ chatId: activeChatId, revision: -1 });
+  useEffect(() => {
+    if (appliedRef.current.chatId !== activeChatId) appliedRef.current = { chatId: activeChatId, revision: -1 };
+    if (saving || snapshot?.session_id !== activeChatId || snapshot.revision <= appliedRef.current.revision) return;
+    appliedRef.current.revision = snapshot.revision;
+    setPlanMode(snapshot.controls.plan_mode);
+  }, [activeChatId, saving, snapshot, setPlanMode]);
+}
+
+/** A chat on another computer has plan mode only once its agent reports proposal support. */
+function usePlanModeAvailable(activeChatId: string, snapshot: SessionControlsView | null): boolean {
+  const onOtherComputer = useButlerStore((state) =>
+    Boolean(sessionFromNavigation(state.navigation, activeChatId)?.computer_id));
+  const draftComputerId = useComposerStore((state) => state.computerId);
+  const remote = onOtherComputer || (!isServerBackedSessionId(activeChatId) && Boolean(draftComputerId));
+  return !remote || (snapshot?.session_id === activeChatId && snapshot.plan_proposals === true);
 }
 
 /** Whichever side is older catches up; the picker stays usable meanwhile. */

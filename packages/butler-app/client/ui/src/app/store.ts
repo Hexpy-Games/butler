@@ -25,6 +25,7 @@ import {
   EMPTY_NAVIGATION,
 } from "./constants.ts";
 import { notifyError } from "./notifications.ts";
+import { requestPlanProposalAccept } from "./planProposal.ts";
 import {
   messageListCursor,
   messageListSyncCursor,
@@ -82,8 +83,6 @@ import type {
   ModelCatalogView,
   ModelCatalogState,
   NavigationView,
-  PlanDecisionAction,
-  PlanDecisionResultView,
   ProjectDashboardDocument,
   ProjectSummary,
   QueuedMessageRecord,
@@ -139,7 +138,7 @@ export interface NavigationSetOptions {
   requestGeneration?: number;
 }
 
-interface ButlerStore {
+export interface ButlerStore {
   leftOpen: boolean;
   sessionInfoOpen: boolean;
   /** A new conversation whose pane stays closed until the user opens it (carried to the session its first send creates). Cleared by openSession. */
@@ -256,12 +255,7 @@ interface ButlerStore {
   resumeObservedSteward: (relationId: string, parentSessionId?: string) => Promise<boolean>;
   reloadMessages: (chatId?: string) => Promise<void>;
   refreshSessionSummary: (chatId?: string) => Promise<void>;
-  submitPlanDecision: (
-    sessionId: string,
-    planId: string,
-    action: PlanDecisionAction,
-    instruction?: string,
-  ) => Promise<PlanDecisionResultView | null>;
+  acceptPlanProposal: (sessionId: string, messageId: string) => Promise<void>;
   sendMessage: (text: string, controls?: ComposerControls) => Promise<void>;
   refreshSessionQueue: (chatId?: string) => Promise<void>;
   refreshAuthorityApprovals: (sessionId?: string) => Promise<boolean>;
@@ -350,6 +344,7 @@ function messageRecordsEqual(
       structurallyEqual(message.artifacts ?? [], other.artifacts ?? []) &&
       structurallyEqual(message.work_blocks ?? [], other.work_blocks ?? []) &&
       structurallyEqual(message.answer_blocks ?? [], other.answer_blocks ?? []) &&
+      structurallyEqual(message.plan_proposal, other.plan_proposal) &&
       structurallyEqual(
         message.turn_activity_rows ?? [],
         other.turn_activity_rows ?? [],
@@ -1482,56 +1477,7 @@ export const useButlerStore = create<ButlerStore>()((set, get) => ({
     }
   },
 
-  submitPlanDecision: async (sessionId, planId, action, instruction) => {
-    const normalizedInstruction = instruction?.trim();
-    if (
-      !isServerBackedSessionId(sessionId) ||
-      !planId.trim() ||
-      (action === "instruct" && !normalizedInstruction)
-    ) {
-      return null;
-    }
-    try {
-      const data = await api<PlanDecisionResultView>(
-        `/sessions/${encodeURIComponent(sessionId)}/plan-decisions/${encodeURIComponent(planId)}`,
-        {
-          method: "POST",
-          body: JSON.stringify({
-            action,
-            ...(normalizedInstruction
-              ? { instruction: normalizedInstruction }
-              : {}),
-          }),
-        },
-      );
-      if (get().activeChatId === sessionId) {
-        const planDocument = {
-          id: data.plan_document.id,
-          title: data.plan_document.title,
-          status: data.plan_document.status ?? "",
-          markdown: data.plan_document.markdown,
-        };
-        set((state) => ({
-          messages: state.messages.map((message) =>
-            message.plan_document?.id === planId
-              ? { ...message, plan_document: planDocument }
-              : message,
-          ),
-          sessionQueue:
-            data.queued?.session_id === sessionId
-              ? data.queued.queued_messages
-              : state.sessionQueue,
-        }));
-        void get().refreshSessionView(sessionId);
-      }
-      return data;
-    } catch (error) {
-      notifyError(error, appCopy.interfaceFeedback.planDecisionFailed, {
-        id: `plan-decision-${sessionId}-${planId}`,
-      });
-      return null;
-    }
-  },
+  acceptPlanProposal: (sessionId, messageId) => requestPlanProposalAccept(sessionId, messageId, set, get),
 
   refreshSessionQueue: async (chatId = get().activeChatId) => {
     if (!isServerBackedSessionId(chatId)) {

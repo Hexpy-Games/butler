@@ -17,6 +17,8 @@ import { CompletedWorkBlocks } from "./CompletedWorkBlocks";
 import { AnswerBlocks } from "./AnswerBlocks";
 import { AssistantReply, AssistantReplyText } from "./AssistantReply";
 import { PlanDocumentMessage } from "./PlanDocumentMessage";
+import { ProposalCard } from "./ProposalCard";
+import { visibleProposal } from "@/app/planProposal";
 import { StewardParentProgress } from "./StewardParentProgress";
 import type { AnchoredStewardProgress } from "./stewardParentProgressProjection";
 
@@ -37,6 +39,7 @@ export function AssistantMessageBody({ message, running, liveActivity, turnLiveB
   const kept = useKeptLiveActivity(liveActivity);
   const hasPhaseActivity = projectTurnActivity(message.turn_activity_rows ?? [], message.turn_id).phaseActivities.length > 0;
   const bubble = isGeneralChat(message.chat_id);
+  const proposal = visibleProposal(message);
   const attachments = <AssistantAttachments message={message}>{attachedParts}</AssistantAttachments>;
   return (
     <>
@@ -53,7 +56,11 @@ export function AssistantMessageBody({ message, running, liveActivity, turnLiveB
         {bubble ? <>
           {message.initiated?.kind === "approval_needed" ? (
             <MessageBubble><InitiatedApprovalLine origin={message.initiated} /></MessageBubble>
-          ) : failureNotice ? <AssistantFailureNotice message={message} /> : message.text.trim() || message.initiated?.kind === "work_failed" ? (
+          ) : failureNotice ? <AssistantFailureNotice message={message} />
+            : proposal ? <ProposalCard message={message} proposal={proposal}>
+              <AssistantReplyText message={message} refreshFileUrls={refreshFileUrls} />
+            </ProposalCard>
+            : message.text.trim() || message.initiated?.kind === "work_failed" ? (
             <MessageBubble><AssistantReplyText message={message} refreshFileUrls={refreshFileUrls} /></MessageBubble>
           ) : null}
           <MessageBubbleAttachments>

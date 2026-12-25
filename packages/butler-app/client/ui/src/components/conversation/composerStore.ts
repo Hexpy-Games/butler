@@ -27,7 +27,8 @@ export const useComposerStore = create<ComposerStore>((set, get) => ({
     const current = get();
     const draftRevision = current.draftRevision + 1;
     const computerId = draftSessionId === current.draftSessionId ? current.computerId : "";
-    set({ draftRevision, draftSessionId, text, contentParts, workspaceMode: "local", computerId });
+    const revisingProposal = draftSessionId === current.draftSessionId ? current.revisingProposal : null;
+    set({ draftRevision, draftSessionId, text, contentParts, workspaceMode: "local", computerId, revisingProposal });
     return draftRevision;
   },
   restoreDraftSession: ({ revision, sessionId, text, contentParts }) => {
@@ -79,6 +80,9 @@ export const useComposerStore = create<ComposerStore>((set, get) => ({
   setContextPopoverOpen: (contextPopoverOpen) => set({ contextPopoverOpen }),
   accessMode: "ask_except_reads",
   planMode: false,
+  planModeAvailable: true,
+  revisingProposal: null,
+  setRevisingProposal: (revisingProposal) => set({ revisingProposal }),
   model: "",
   modelState: "loading",
   reasoning: "medium",
@@ -97,7 +101,6 @@ export const useComposerStore = create<ComposerStore>((set, get) => ({
   focusDraftFromComposerChrome: noop,
   handleAccessModeChange: noop,
   handlePlanModeChange: noop,
-  applyServerPlanMode: noop,
   handleModelChoice: noop,
   handleReasoningChange: noop,
   onStop: noop,

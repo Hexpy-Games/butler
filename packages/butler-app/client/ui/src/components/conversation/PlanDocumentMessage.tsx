@@ -1,5 +1,5 @@
 import type { PlanDocumentRecord } from "@/app/types.ts";
-import { ListChecks, Space, Stack, SurfacePanel, Tag, Typo } from "@/butler-ds";
+import { ListChecks, Space, Stack, SurfacePanel, Typo } from "@/butler-ds";
 import { ProjectDocumentMarkdownContent } from "@/components/management/ProjectDocumentMarkdownContent.tsx";
 
 export function PlanDocumentMessage({ plan, bubble = false }: { plan: PlanDocumentRecord; bubble?: boolean }) {
@@ -10,7 +10,6 @@ export function PlanDocumentMessage({ plan, bubble = false }: { plan: PlanDocume
         aria-label={`Plan: ${plan.title}`}
         data-test-class="plan-document-message"
         elevation="subtle"
-        id={planDocumentElementId(plan.id)}
         role="region"
       >
         <Stack gap="md">
@@ -19,15 +18,10 @@ export function PlanDocumentMessage({ plan, bubble = false }: { plan: PlanDocume
             <Typo.Label as="span" grow minWidth="0" truncate>
               {plan.title}
             </Typo.Label>
-            {plan.status ? <Tag>{plan.status}</Tag> : null}
           </Stack>
           <ProjectDocumentMarkdownContent markdown={plan.markdown} />
         </Stack>
       </SurfacePanel>
     </>
   );
-}
-
-export function planDocumentElementId(planId: string): string {
-  return `plan-document-${encodeURIComponent(planId)}`;
 }

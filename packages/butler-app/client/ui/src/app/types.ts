@@ -783,14 +783,14 @@ export interface SessionControlsView {
   controls: SessionControlState;
   revision: number;
   catalog_generation: string;
+  /** The chat's agent supports plan proposals; change events omit it. */
+  plan_proposals?: true;
 }
 
-export type PlanDecisionAction = "accept" | "reject" | "instruct";
-
-export interface PlanDecisionResultView {
-  plan_document: ProjectDashboardDocument;
+export interface PlanProposalAcceptView {
+  message: MessageRecord;
   controls: SessionControlsView;
-  queued?: SessionQueueView;
+  queue: SessionQueueView;
 }
 
 export type ModelCatalogState =
@@ -921,6 +921,11 @@ export interface PlanDocumentRecord {
   markdown: string;
 }
 
+export interface PlanProposalRecord {
+  title: string;
+  status: "pending" | "accepted";
+}
+
 export interface MessageRecord {
   canon_proposals?: import("../../../../../butler-protocol/src/canon-proposal-contracts.ts").CanonProposalAnchor[];
   quiet?: boolean;
@@ -946,6 +951,8 @@ export interface MessageRecord {
     | "automation";
   text: string;
   plan_document?: PlanDocumentRecord;
+  /** A reply that proposes what to do, waiting for the person or accepted. */
+  plan_proposal?: PlanProposalRecord;
   answer_blocks?: Array<AnswerBlockSet>;
   attachments?: MessageFileRef[];
   artifacts?: SessionArtifactSummary[];
@@ -973,7 +980,6 @@ export interface QueuedMessageRecord {
   text: string;
   /** Transport id of the send; the delivered user message reuses it. */
   client_message_id?: string;
-  plan_id?: string;
   attachments?: MessageFileRef[];
   controls: {
     model: string;
