@@ -6,7 +6,7 @@ import { $isLinkNode } from "@lexical/link";
 import { $isCodeNode } from "@lexical/code-core";
 import { InlineImageNode } from "./DocumentNodes";
 import { FORMATS, WRAPPERS, type Wrapper } from "./documentBlocks";
-import { URL_TEXT } from "./documentTree";
+import { splitKept } from "./documentTree";
 
 export function $exportBlock(node: LexicalNode): BlockContent {
   if ($isListNode(node)) return $exportList(node);
@@ -38,27 +38,45 @@ interface Run { formats: Wrapper[]; text?: string; code?: boolean; node?: Phrasi
 
 function $exportInline(parent: ElementNode): PhrasingContent[] {
   const runs: Run[] = [];
+  const kept = splitKept(parent.getTextContent()).flatMap((part, index) => Array<boolean>(part.length).fill(index % 2 === 1));
+  let at = 0;
   for (const node of parent.getChildren()) {
     if ($isTextNode(node)) {
       const formats = WRAPPERS.filter(wrapper => node.hasFormat(FORMATS[wrapper])), code = node.hasFormat("code"), last = runs.at(-1);
       if (last?.text !== undefined && last.code === code && last.formats.join() === formats.join()) last.text += node.getTextContent();
       else runs.push({ formats, code, text: node.getTextContent() });
-    } else if ($isLineBreakNode(node)) runs.push({ formats: [], node: { type: "break" } });
+    } else if ($isLineBreakNode(node)) {
+      const last = runs.at(-1);
+      // A line break inside a formula belongs to it.
+      if (kept[at] && last?.text !== undefined && !last.code) last.text += "\n";
+      else runs.push({ formats: [], node: { type: "break" } });
+    }
     else if ($isLinkNode(node)) runs.push({ formats: [], node: { type: "link", url: node.getURL(), title: node.getTitle(), children: $exportInline(node) as never } });
     else if (node instanceof InlineImageNode) runs.push({ formats: [], node: { type: "image", url: node.__url, alt: node.__alt, title: node.__title } });
+    at += node.getTextContentSize();
   }
   return nest(settleEdges(runs));
 }
 
 const plain = (run: Run | undefined) => run?.text !== undefined && !run.code ? run.text : undefined;
 const WORD = /[^\s\p{P}\p{S}]/u;
-/** A bare address at the end, with the spaces and punctuation before it. */
-const END_ADDRESS = new RegExp(`[\\s\\p{P}\\p{S}]*${URL_TEXT.source}$`, "u");
+const EDGE = "[\\s\\p{P}\\p{S}]*";
+const HEAD = new RegExp(`^${EDGE}`, "u"), TAIL = new RegExp(`${EDGE}$`, "u");
+/** How much of an edge that touches a word leaves the format: punctuation and spaces, and a formula or address there as a whole. */
+function leaving(text: string, atEnd: boolean): number {
+  const parts = splitKept(text);
+  if (atEnd) parts.reverse();
+  const loose = (part = "") => (atEnd ? TAIL : HEAD).exec(part)![0].length;
+  // An address starts with a letter, so at the start it can stay.
+  if (parts[0] || !parts[1] || (!atEnd && WORD.test(parts[1][0]!))) return loose(parts[0]);
+  return parts[1].length + loose(parts[2]);
+}
 
 /**
  * CommonMark closes `**` only next to a letter or outside punctuation: `**초안(저장)**은` is not bold.
  * Spaces at the edge of a format, and punctuation there that touches a word outside, leave the format.
- * So does a bare address before a word: there it would swallow the closing marks and the word.
+ * So does a formula, and a bare address before a word, each as a whole: marks inside a formula are not read,
+ * and an address would swallow the closing marks and the word.
  */
 function settleEdges(runs: Run[]): Run[] {
   const out: Run[] = [];
@@ -70,10 +88,10 @@ function settleEdges(runs: Run[]): Run[] {
       return { shared, open: shared.length < run.formats.length, word: WORD.test(touching) };
     };
     const before = edge(runs[index - 1], plain(runs[index - 1])?.at(-1) ?? ""), after = edge(runs[index + 1], plain(runs[index + 1])?.[0] ?? "");
-    const head = before.open ? (before.word ? /^[\s\p{P}\p{S}]*/u : /^\s*/u).exec(text)![0] : "";
+    const head = text.slice(0, before.open ? (before.word ? leaving(text, false) : /^\s*/u.exec(text)![0].length) : 0);
     const rest = text.slice(head.length);
-    const tail = after.open ? ((after.word && END_ADDRESS.exec(rest)) || (after.word ? /[\s\p{P}\p{S}]*$/u : /\s*$/u).exec(rest)!)[0] : "";
-    const inner = rest.slice(0, rest.length - tail.length);
+    const length = after.open ? (after.word ? leaving(rest, true) : /\s*$/u.exec(rest)![0].length) : 0;
+    const inner = rest.slice(0, rest.length - length), tail = rest.slice(rest.length - length);
     if (head) out.push({ formats: before.shared, text: head });
     if (inner) out.push({ ...run, text: inner });
     if (tail) out.push({ formats: after.shared, text: tail });
