@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useSyncExternalStore, type MutableRefObject, type ReactNode } from "react";
-import { $getRoot, $getSelection, $isRangeSelection, COMMAND_PRIORITY_HIGH, HISTORIC_TAG, mergeRegister, PASTE_COMMAND, type LexicalEditor } from "lexical";
+import { mergeRegister, type LexicalEditor } from "lexical";
 import { LexicalComposer } from "@lexical/react/LexicalComposer";
 import { useLexicalComposerContext } from "@lexical/react/LexicalComposerContext";
 import { RichTextPlugin } from "@lexical/react/LexicalRichTextPlugin";
@@ -10,19 +10,18 @@ import { ListPlugin } from "@lexical/react/LexicalListPlugin";
 import { CheckListPlugin } from "@lexical/react/LexicalCheckListPlugin";
 import { LinkPlugin } from "@lexical/react/LexicalLinkPlugin";
 import { MarkdownShortcutPlugin } from "@lexical/react/LexicalMarkdownShortcutPlugin";
-import { $isCodeNode } from "@lexical/code-core";
 import type { MessageFileRef } from "@/app/types.ts";
 import { DocumentEditor, documentEditorClasses, Textarea, Typo } from "@/butler-ds";
 import type { useEpicAttachments } from "../canon/useEpicAttachments.tsx";
-import { afterComposition, isComposerComposing, subscribeComposing } from "../conversation/editor/composition";
-import { DOCUMENT_THEME, DOCUMENT_TRANSFORMERS, TEXT_NODES, registerDocumentEditing } from "../documents/documentEditing";
-import { $insertMarkdown, $isBlankDocument, exportDocument, importDocument, markAllChanged, markDocumentChanges, type MarkdownSource } from "../documents/documentMarkdown";
+import { isComposerComposing, subscribeComposing } from "../conversation/editor/composition";
+import { DOCUMENT_THEME, DOCUMENT_TRANSFORMERS, TEXT_NODES } from "../documents/documentEditing";
 import { EditorFiles, InlineImageNode, RawMarkdownView } from "../documents/DocumentNodes";
 import { BlockSlashMenu } from "./BlockSlashMenu.tsx";
+import { useMarkdownSync } from "./useMarkdownSync.ts";
 
 type Insert = MutableRefObject<((markdown: string) => void) | null>;
 
-interface Props {
+export interface MarkdownEditorProps {
   value: string;
   /** The source editor's text changed. */
   onChange: (value: string) => void;
@@ -39,14 +38,20 @@ interface Props {
   drop: ReturnType<typeof useEpicAttachments>["drop"];
   onEditor: (editor: LexicalEditor | null) => void;
   insertRef: Insert;
+  /** Filled with a function that focuses the rich editor, now or once it is editable again. */
+  focusRef?: MutableRefObject<(() => void) | null>;
+  /** Ctrl/Cmd+Enter. */
+  onSave?: () => void;
+  /** Escape, when no menu of the editor takes it. */
+  onCancel?: () => void;
 }
 
 /** A Markdown field. `value` is read once: callers remount it by `key` when they replace the text or change `source`. */
-export function MarkdownEditor(props: Props) {
+export function MarkdownEditor(props: MarkdownEditorProps) {
   return props.source ? <SourceEditor {...props} /> : <RichEditor {...props} />;
 }
 
-function RichEditor(props: Props) {
+function RichEditor(props: MarkdownEditorProps) {
   const { label, placeholder, disabled, files, refreshFiles, rawView, drop } = props;
   const editorFiles = useMemo(() => ({ files, refresh: refreshFiles }), [files, refreshFiles]);
   const { dropActive: _dropActive, ...dropTarget } = drop;
@@ -74,73 +79,23 @@ function Placeholder({ children }: { children: string }) {
   return composing ? null : <Typo.Text as="div">{children}</Typo.Text>;
 }
 
-/** Markdown in and out of the editor, as DocumentBody does it. */
-function Sync({ value, onEdit, disabled, onEditor, insertRef }: Props) {
-  const [editor] = useLexicalComposerContext();
-  const source = useRef<MarkdownSource>({ nodes: new Map(), prefix: "", suffix: "", references: "", settled: new Map() });
-  const edit = useRef(onEdit);
-  edit.current = onEdit;
-  // Registering a transform marks its nodes as changed: every plugin that does so mounts before the load, and so does the history.
-  useEffect(() => registerDocumentEditing(editor), [editor]);
-  useEffect(() => {
-    editor.update(() => { source.current = importDocument(value); }, { tag: "document-load", discrete: true });
-  // The value is loaded once; a replaced text remounts the editor.
-  }, [editor]);
-  useEffect(() => {
-    const read = () => editor.getEditorState().read(() => exportDocument(source.current));
-    return editor.registerUpdateListener(({ editorState, tags, dirtyElements, dirtyLeaves }) => {
-      if (tags.has("document-load") || (!dirtyElements.size && !dirtyLeaves.size)) return;
-      editorState.read(() => {
-        markDocumentChanges(source.current, [...dirtyLeaves, ...[...dirtyElements].filter(([, intentional]) => intentional).map(([key]) => key)]);
-        if (tags.has(HISTORIC_TAG)) markAllChanged(source.current);
-        edit.current(read, $isBlankDocument());
-      });
-    });
-  }, [editor]);
-  useEffect(() => registerMarkdownPaste(editor), [editor]);
-  useEffect(() => editor.setEditable(!disabled), [editor, disabled]);
-  useEffect(() => { onEditor(editor); return () => onEditor(null); }, [editor, onEditor]);
-  useEffect(() => {
-    // An upload can finish while an IME composes.
-    insertRef.current = markdown => afterComposition(editor, () => {
-      editor.update(() => {
-        if (!$isRangeSelection($getSelection())) $getRoot().selectEnd();
-        $insertMarkdown(markdown);
-      });
-      editor.focus();
-    });
-    return () => { insertRef.current = null; };
-  }, [editor, insertRef]);
+function Sync(props: MarkdownEditorProps) {
+  useMarkdownSync(props);
   return null;
 }
 
-/** A clipboard of plain text alone is Markdown, as it was in the plain field. */
-function registerMarkdownPaste(editor: LexicalEditor) {
-  return editor.registerCommand(PASTE_COMMAND, event => {
-    const data = event instanceof ClipboardEvent ? event.clipboardData : null;
-    if (!data || !data.types.includes("text/plain") || data.types.includes("text/html")
-      || data.types.includes("application/x-lexical-editor") || data.files.length) return false;
-    const selection = $getSelection();
-    if (!$isRangeSelection(selection) || $isCodeNode(selection.anchor.getNode().getTopLevelElement())) return false;
-    const text = data.getData("text/plain");
-    if (!text.trim()) return false;
-    event.preventDefault();
-    $insertMarkdown(text, selection);
-    return true;
-  }, COMMAND_PRIORITY_HIGH);
-}
-
-function SourceEditor({ value, onChange, label, placeholder, disabled, drop, insertRef }: Props) {
+function SourceEditor({ value, onChange, label, placeholder, disabled, drop, insertRef, onSave, onCancel }: MarkdownEditorProps) {
   // The textarea, once it has had a caret.
   const field = useRef<HTMLTextAreaElement | null>(null);
   const caret = useRef<number | null>(null);
   useEffect(() => {
-    insertRef.current = markdown => {
+    const insert = (markdown: string) => {
       const start = field.current?.selectionStart ?? value.length, end = field.current?.selectionEnd ?? value.length;
       caret.current = start + markdown.length;
       onChange(value.slice(0, start) + markdown + value.slice(end));
     };
-    return () => { insertRef.current = null; };
+    insertRef.current = insert;
+    return () => { if (insertRef.current === insert) insertRef.current = null; };
   }, [value, onChange, insertRef]);
   useLayoutEffect(() => {
     const position = caret.current;
@@ -150,5 +105,10 @@ function SourceEditor({ value, onChange, label, placeholder, disabled, drop, ins
     field.current.setSelectionRange(position, position);
   }, [value]);
   return <Textarea autoGrow aria-label={label} placeholder={placeholder} disabled={disabled} value={value}
-    onSelect={event => { field.current = event.currentTarget; }} onChange={event => onChange(event.target.value)} {...drop} />;
+    onSelect={event => { field.current = event.currentTarget; }} onChange={event => onChange(event.target.value)}
+    onKeyDown={event => {
+      if (event.nativeEvent.isComposing) return;
+      if (event.key === "Escape" && onCancel) { event.preventDefault(); event.stopPropagation(); onCancel(); }
+      if (event.key === "Enter" && (event.metaKey || event.ctrlKey) && onSave) { event.preventDefault(); onSave(); }
+    }} {...drop} />;
 }

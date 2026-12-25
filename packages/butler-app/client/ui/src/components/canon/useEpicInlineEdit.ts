@@ -2,7 +2,7 @@ import { useLayoutEffect, useRef, useState } from "react";
 import type { EpicDetail, EpicInput } from "@/app/canonApi.ts";
 import { appCopy } from "@/app/copy.ts";
 
-import { useCanonInlineDraft, type EpicTextField } from "./CanonInlineDraft.tsx";
+import { draftText, useCanonInlineDraft, type EpicTextField } from "./CanonInlineDraft.tsx";
 export type { EpicTextField } from "./CanonInlineDraft.tsx";
 
 export function useEpicInlineEdit(epic: EpicDetail, onWrite: (input: EpicInput, message?: string) => Promise<boolean>) {
@@ -16,14 +16,15 @@ export function useEpicInlineEdit(epic: EpicDetail, onWrite: (input: EpicInput, 
   }, [epic, failedRevision, setDraft]);
   const inFlight = useRef<Promise<boolean> | null>(null);
   const cancel = () => { setFailedRevision(null); setDraft(null); };
-  const dirty = Boolean(draft && draft.value !== draft.base[draft.field]);
+  const dirty = () => Boolean(draft && draftText(draft) !== draft.base[draft.field]);
   const valid = !draft || draft.field !== "title" || Boolean(draft.value.trim());
   const save = (): Promise<boolean> => {
     if (inFlight.current) return inFlight.current;
     if (!draft || !valid) return Promise.resolve(false);
-    if (!dirty) { cancel(); return Promise.resolve(true); }
+    const value = draftText(draft);
+    if (value === draft.base[draft.field]) { cancel(); return Promise.resolve(true); }
     const run = async () => {
-      const saved = await onWrite({ [draft.field]: draft.field === "title" ? draft.value.trim() : draft.value,
+      const saved = await onWrite({ [draft.field]: draft.field === "title" ? value.trim() : value,
         expected_revision: draft.revision }, appCopy.canon.inlineEdit.saved);
       if (saved) cancel();
       else setFailedRevision(draft.revision);
@@ -34,6 +35,8 @@ export function useEpicInlineEdit(epic: EpicDetail, onWrite: (input: EpicInput, 
   };
   return { draft, dirty, valid, save, cancel,
     begin: (field: EpicTextField) => setDraft({ field, value: epic[field], base: epic, revision: epic.revision }),
-    change: (value: string) => setDraft(current => current && current.base.id === epic.id && current.field === draft?.field ? { ...current, value } : current),
+    change: (value: string) => setDraft(current => current && current.base.id === epic.id && current.field === draft?.field ? { ...current, value, read: undefined } : current),
+    edit: (read: () => string) => setDraft(current => current && current.base.id === epic.id && current.field === draft?.field ? { ...current, read } : current),
+    append: (markdown: string) => setDraft(current => current && current.base.id === epic.id && current.field === "description" ? { ...current, value: draftText(current) + markdown, read: undefined } : current),
   };
 }

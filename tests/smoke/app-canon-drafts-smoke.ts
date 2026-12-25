@@ -1,4 +1,5 @@
-// New task dialog: typing in the Markdown editor with real key events (Korean through Chromium IME input) and its drafts.
+// New task dialog: typing in the Markdown editor with real key events (Korean through Chromium IME input) and its drafts,
+// and the description of an existing task.
 import { strict as assert } from "node:assert";
 import { resolve } from "node:path";
 import type { CDPSession, Locator, Page } from "playwright";
@@ -7,6 +8,7 @@ import { launchSmokeBrowser } from "../support/smoke-browser.ts";
 import { openCanonBoard, seedCanonBoard, waitToast } from "../support/canon-board-scenarios.ts";
 import { selectBoardPlan } from "../support/canon-board-selector.ts";
 import { closeCanonAside } from "../support/canon-board-aside.ts";
+import { assertFocused } from "../support/canon-inline-edit-flows.ts";
 import { chromiumIme, hangulKeys } from "../support/hangul-ime.ts";
 import type { EpicDetail, EpicDraft } from "../../packages/butler-protocol/src/canon-contracts.ts";
 
@@ -52,10 +54,11 @@ try {
     await exactText(page);
     await draftLifecycle(page, server, projectId);
     await failedSave(page, server, projectId);
+    await detailDescription(page, cdp, server, projectId);
     await narrowDraftList(page);
     assert.deepEqual(errors, [], "No renderer errors");
     assert.equal(server.stubModelCalls.length, 0);
-    console.log(JSON.stringify({ result: "PASS", cases: ["a", "b", "c", "d", "e", "f", "g", "h"] }));
+    console.log(JSON.stringify({ result: "PASS", cases: ["a", "b", "c", "d", "e", "f", "g", "h", "i"] }));
   } finally { await context.close(); }
 } finally { await browser?.close(); await server.stop(); }
 
@@ -63,8 +66,8 @@ async function openDialog(page: Page): Promise<void> {
   await page.locator('[data-test-class="canon-board"] [data-canon-backlog]').getByRole("button", { name: "새 과제", exact: true }).click();
 }
 
-async function switchMode(page: Page, item: "마크다운으로 편집" | "서식으로 편집"): Promise<void> {
-  await dialogOf(page).getByRole("button", { name: "더보기", exact: true }).click();
+async function switchMode(page: Page, item: "마크다운으로 편집" | "서식으로 편집", scope: Locator = dialogOf(page)): Promise<void> {
+  await scope.getByRole("button", { name: "더보기", exact: true }).click();
   await page.getByRole("menuitem", { name: item, exact: true }).click();
   await page.getByRole("menu").waitFor({ state: "hidden" });
 }
@@ -166,8 +169,8 @@ async function exactText(page: Page): Promise<void> {
 }
 
 /** Types after the last character of the description. */
-async function typeAtEnd(page: Page, text: string): Promise<void> {
-  await editorOf(page).press(process.platform === "darwin" ? "Meta+ArrowDown" : "Control+End");
+async function typeAtEnd(page: Page, text: string, editor: Locator = editorOf(page)): Promise<void> {
+  await editor.press(process.platform === "darwin" ? "Meta+ArrowDown" : "Control+End");
   await page.keyboard.type(text);
 }
 
@@ -223,6 +226,120 @@ async function failedSave(page: Page, server: NativeAppServerHandle, projectId: 
   await dialogOf(page).getByRole("button", { name: "닫기", exact: true }).click();
   await dialogOf(page).waitFor({ state: "hidden" });
   assert.deepEqual((await listDrafts(server, projectId)).map(draft => draft.body.title), ["저장 실패 초안"]);
+}
+
+/** The open task of the detail pane and its description editor. */
+function detailOf(page: Page) {
+  const detail = page.locator('[data-test-class="canon-epic-detail"]');
+  return {
+    detail,
+    editor: detail.getByRole("textbox", { name: "설명", exact: true }),
+    trigger: detail.getByRole("button", { name: "설명 편집", exact: true }),
+    save: detail.getByRole("button", { name: "저장", exact: true }),
+  };
+}
+
+async function detailDescription(page: Page, cdp: CDPSession, server: NativeAppServerHandle, projectId: string): Promise<void> {
+  const source = "* one\n* two\n\n|a|b|\n|-|-|\n|1|2|\n\n끝 \\(x_{1}\\) a * b  \n줄\n";
+  const epic = await server.api<EpicDetail>(`/projects/${projectId}/canon/epics`, {
+    method: "POST", body: JSON.stringify({ title: "설명 편집 과제", description: source }),
+  });
+  const card = page.locator(`[data-test-class="canon-board"] [data-kanban-item="${epic.id}"]`);
+  await card.waitFor();
+  await card.getByRole("button").first().click();
+  const path = `/canon/epics/${epic.id}`;
+  let writes = 0;
+  page.on("request", request => { if (request.method() === "PATCH" && new URL(request.url()).pathname === path) writes++; });
+  await unchangedDescription(page, server, epic, () => writes);
+  await editedDescription(page, cdp, server, epic.id, source, () => writes);
+  await cancelledDescription(page, server, epic.id, () => writes);
+  await conflictingDescription(page, server, epic.id);
+  await closeCanonAside(page);
+}
+
+async function unchangedDescription(page: Page, server: NativeAppServerHandle, epic: EpicDetail, writes: () => number): Promise<void> {
+  const { editor, trigger, save } = detailOf(page);
+  for (const leave of [() => save.click(), () => editor.press("Escape")]) {
+    await trigger.click();
+    await assertFocused(editor);
+    await leave();
+    await editor.waitFor({ state: "hidden" });
+    assert.equal(writes(), 0);
+    assert.equal((await server.api<EpicDetail>(`/canon/epics/${epic.id}`)).revision, epic.revision);
+  }
+}
+
+async function editedDescription(page: Page, cdp: CDPSession, server: NativeAppServerHandle, id: string, source: string, writes: () => number): Promise<void> {
+  const { detail, editor, trigger } = detailOf(page);
+  const ime = chromiumIme(page, cdp);
+  await trigger.click();
+  await assertFocused(editor);
+  await typeAtEnd(page, "", editor);
+  await page.keyboard.press("Enter");
+  for (const key of hangulKeys("원격 접속")) await ime.press(key);
+  await switchMode(page, "마크다운으로 편집", detail);
+  const typed = await editor.inputValue();
+  assert(typed.startsWith(source.slice(0, source.indexOf("줄") + 1)), typed);
+  assert(typed.includes("원격 접속"), typed);
+  await switchMode(page, "서식으로 편집", detail);
+  assert.equal(await page.getByRole("alertdialog").count(), 0);
+  await typeAtEnd(page, "", editor);
+  await page.keyboard.press("Enter");
+  await page.keyboard.type("/");
+  await slashMenu(page).waitFor();
+  await page.keyboard.press("Escape");
+  await slashMenu(page).waitFor({ state: "hidden" });
+  assert.equal(await editor.count(), 1, "Escape closes only the menu");
+  await page.keyboard.press("Backspace");
+  await page.keyboard.type("/인용");
+  await page.keyboard.press("Enter");
+  await editor.locator("blockquote").waitFor();
+  await page.keyboard.type("인용문");
+  const saved = page.waitForResponse(response => response.request().method() === "PATCH" && new URL(response.url()).pathname === `/canon/epics/${id}`);
+  await page.keyboard.press("Control+Enter");
+  assert((await saved).ok());
+  await editor.waitFor({ state: "hidden" });
+  assert.equal(writes(), 1);
+  const stored = (await server.api<EpicDetail>(`/canon/epics/${id}`)).description;
+  assert(stored.startsWith(source.slice(0, source.indexOf("끝"))), stored);
+  assert(stored.includes("원격 접속") && stored.includes("> 인용문"), stored);
+}
+
+async function cancelledDescription(page: Page, server: NativeAppServerHandle, id: string, writes: () => number): Promise<void> {
+  const { detail, editor, trigger } = detailOf(page);
+  const before = (await server.api<EpicDetail>(`/canon/epics/${id}`)).description;
+  const count = writes();
+  await trigger.click();
+  await assertFocused(editor);
+  assert.equal(await editor.locator("blockquote").textContent(), "인용문");
+  await typeAtEnd(page, " 취소", editor);
+  await detail.getByRole("button", { name: "취소", exact: true }).click();
+  await editor.waitFor({ state: "hidden" });
+  assert.equal(writes(), count);
+  assert.equal(await page.getByRole("alertdialog").count(), 0);
+  assert.equal((await server.api<EpicDetail>(`/canon/epics/${id}`)).description, before);
+}
+
+async function conflictingDescription(page: Page, server: NativeAppServerHandle, id: string): Promise<void> {
+  const { detail, editor, trigger, save } = detailOf(page);
+  const read = () => server.api<EpicDetail>(`/canon/epics/${id}`);
+  const patched = () => page.waitForResponse(response => response.request().method() === "PATCH" && new URL(response.url()).pathname === `/canon/epics/${id}`);
+  await trigger.click();
+  await assertFocused(editor);
+  await typeAtEnd(page, " 내 글", editor);
+  await server.api(`/canon/epics/${id}`, { method: "PATCH", body: JSON.stringify({ expected_revision: (await read()).revision, description: "다른 사람의 글" }) });
+  const conflict = patched();
+  await save.click();
+  assert.equal((await conflict).status(), 409);
+  await detail.getByText("설명: 다른 사람의 글", { exact: true }).waitFor();
+  await assertFocused(editor);
+  assert((await editor.textContent())?.includes("내 글"));
+  assert.equal((await read()).description, "다른 사람의 글");
+  const saved = patched();
+  await save.click();
+  assert((await saved).ok());
+  await editor.waitFor({ state: "hidden" });
+  assert((await read()).description.includes("내 글"));
 }
 
 async function narrowDraftList(page: Page): Promise<void> {
