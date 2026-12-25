@@ -170,6 +170,68 @@ async fn cla_03_full_access_read_hook_allow() -> Result<(), HarnessError> {
     s.finish().await
 }
 
+/// PLM-06: in plan mode the CLI's own Edit, Write and Bash are refused, also
+/// under full access, with no card and no change.
+#[tokio::test]
+async fn plm_06_plan_mode_denies_the_clis_own_changes() -> Result<(), HarnessError> {
+    butler_e2e::gate!();
+    let setup = Setup::new("PLM-06")?
+        .access(Access::FullAccess)
+        .without_credential()
+        .model(claude_model());
+    let folder = setup.sandbox.chat_folder("general")?;
+    let seeded = folder.join("seed.txt");
+    std::fs::write(&seeded, "seed")?;
+    let written = folder.join("written.txt");
+    let touched = folder.join("touched.txt");
+    let script_path = setup.sandbox.home.join("fake-claude-script.json");
+    let log_path = setup.sandbox.home.join("fake-claude-log.txt");
+    std::fs::write(
+        &script_path,
+        json!([[
+            { "hook": { "tool_name": "Edit", "tool_input": {
+                "file_path": seeded.to_string_lossy(), "old_string": "seed", "new_string": "changed" } } },
+            { "hook": { "tool_name": "Write", "tool_input": {
+                "file_path": written.to_string_lossy(), "content": "changed" } } },
+            { "hook": { "tool_name": "Bash", "tool_input": {
+                "command": format!("touch '{}'", touched.display()) } } },
+            { "say": "proposal" }
+        ]])
+        .to_string(),
+    )?;
+    let s = setup
+        .env("BUTLER_CLAUDE_BIN", fake_claude_bin()?.to_string_lossy())
+        .env("FAKE_CLAUDE_SCRIPT", script_path.to_string_lossy())
+        .env("FAKE_CLAUDE_LOG", log_path.to_string_lossy())
+        .start()
+        .await?;
+    let controls =
+        s.gw.patch("/sessions/general/controls", json!({"plan_mode":true}))
+            .await?;
+    assert_eq!(controls.status, 200, "{}", controls.text);
+    let turn_id = s.gw.say_turn("general", "Change the files").await?;
+    let turn =
+        s.gw.wait_turn(
+            "general",
+            &turn_id,
+            &["waiting_for_form", "failed", "delivered"],
+            Duration::from_secs(30),
+        )
+        .await?;
+    assert_eq!(turn_state(&turn), "delivered", "{turn}\n{}", s.agent.logs());
+    let cards = s.gw.approval_requests("general").await?;
+    assert!(cards.is_empty(), "{cards:?}");
+    let log_text = std::fs::read_to_string(&log_path)?;
+    assert_eq!(
+        log_text.matches("decision=deny").count(),
+        3,
+        "log: {log_text}"
+    );
+    assert_eq!(std::fs::read_to_string(&seeded)?, "seed");
+    assert!(!written.exists() && !touched.exists());
+    s.finish().await
+}
+
 /// CLA-04: a Claude CLI that only the login shell's PATH reaches is found by
 /// 다시 확인 (the refresh action) after the profile changes, and the turn
 /// launches that same file.

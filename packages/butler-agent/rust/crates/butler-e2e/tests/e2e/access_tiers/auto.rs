@@ -414,7 +414,7 @@ async fn unattended_schedule(
         s.gw.wait_terminal(chat, &turn, Duration::from_secs(20))
             .await?;
     assert_eq!(
-        scheduled_turn["execution_controls"]["plan_mode"], true,
+        scheduled_turn["execution_controls"]["plan_mode"], false,
         "{scheduled_turn}"
     );
     assert_eq!(
