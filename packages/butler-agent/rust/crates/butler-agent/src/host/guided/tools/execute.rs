@@ -73,7 +73,8 @@ pub(super) async fn execute(
         effective_name.clone(),
         super::task_writes::dispatch(owner, invocation, call, &call_id, &effective_name),
     )
-    .await?;
+    .await;
+    let result = cancel_if_stopped(owner, &call_id, result).await?;
     if let Some(timing) = &timing {
         timing.mark("result_returned");
     }
@@ -103,6 +104,28 @@ pub(super) async fn refuse_stopped(
     let status = ToolJournalFinishStatus::Cancelled;
     finish(owner, call_id, status, None, false).await?;
     Err(integrity("turn_cancelled"))
+}
+
+/// A dispatch cut by a stop, as by one of its own nested steps, leaves its
+/// call cancelled, as `complete` does.
+async fn cancel_if_stopped(
+    owner: &GuidedTools,
+    call_id: &str,
+    result: Result<JsonDocument, ToolExecutionError>,
+) -> Result<JsonDocument, ToolExecutionError> {
+    if matches!(&result, Err(ToolExecutionError::Integrity(error)) if error.code() == "turn_cancelled")
+    {
+        // A no-op on a row the dispatch already cancelled.
+        finish(
+            owner,
+            call_id,
+            ToolJournalFinishStatus::Cancelled,
+            None,
+            false,
+        )
+        .await?;
+    }
+    result
 }
 
 /// Resolve the durable occurrence and claim its original suspended call exactly once.

@@ -46,7 +46,7 @@ async fn a_stop_keeps_a_nested_browser_step_from_starting() -> Result<(), Harnes
     let steps = db
         .prepare(
             "SELECT tool_name,status,coalesce(external_content,0) FROM btcc_guided_tool_calls
-             WHERE turn_id=?1 AND tool_name!='browse' ORDER BY rowid",
+             WHERE turn_id=?1 ORDER BY rowid",
         )?
         .query_map([&turn], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)))?
         .collect::<Result<Vec<(String, String, bool)>, _>>()?;
@@ -54,6 +54,8 @@ async fn a_stop_keeps_a_nested_browser_step_from_starting() -> Result<(), Harnes
     assert_eq!(
         steps,
         [
+            // The `browse` call itself ends as the step it was cut at.
+            step("browse", "cancelled", false),
             step("browser_open", "completed", true),
             step("browser_observe", "completed", true),
             step("browser_act", "cancelled", false),
