@@ -41,7 +41,14 @@ export function CanonBoard({ projectId, bottomInset }: { projectId: string; bott
   const canon = board.canon?.project_id === projectId ? board.canon : null;
   const selection = useCanonPlanSelection(projectId, canon);
   const cards = useMemo(() => new Map(canon ? canonCards(canon).map(card => [card.id, card]) : []), [canon]);
-  const unhide = (id: string) => { const card = cards.get(id); if (card && !matches(card)) setTagFilter([]); };
+  const show = (id: string) => {
+    const plan = canon ? canonEpicPlan(canon, id) : undefined;
+    if (plan !== undefined && plan !== selection.id) selection.select(plan);
+    const card = cards.get(id);
+    if (card && !matches(card)) setTagFilter([]);
+  };
+  // Counts repeated choices of the open task, so its card scrolls into view again.
+  const [reveal, setReveal] = useState(0);
   // A newly selected task brings its plan on screen, so a task opened from chat is seen in its lanes; a tag filter that would hide the task is cleared.
   const shownFor = useRef<string | null>(null);
   useEffect(() => {
@@ -49,17 +56,15 @@ export function CanonBoard({ projectId, bottomInset }: { projectId: string; bott
     if (!epic) { shownFor.current = null; return; }
     if (!canon || !cards.has(epic) || shownFor.current === epic) return;
     shownFor.current = epic;
-    const plan = canonEpicPlan(canon, epic);
-    if (plan !== undefined && plan !== selection.id) selection.select(plan);
-    unhide(epic);
-  }, [canon, selectionDetail.selected, selection, cards, unhide]);
+    show(epic);
+  }, [canon, selectionDetail.selected, cards, show]);
   const selectedPlan = canon?.plans.find(plan => plan.id === selection.id);
   return <><Stack gap="lg" data-test-class="canon-board">
     {disconnected && <Typo.Caption role="status">{appCopy.projectSignpost.disconnected}</Typo.Caption>}
     <Stack align="row" cross="center" justify="between" gap="sm" wrap>
     <Stack align="row" cross="center" gap="sm" minWidth="0" shrink wrap><Box minWidth="0" shrink><CanonBoardPlanSelect plans={canon?.plans ?? []} value={selection.id} bottomInset={bottomInset} onChange={id => { selection.select(id); selectionDetail.select(null); }} /></Box>
       <Box minWidth="0" shrink><CanonTagChooser filter tags={tags} value={tagFilter} onChange={setTagFilter} disabled={tagEditor.busy} onCreate={locked ? undefined : tagEditor.onCreate} onManage={locked ? undefined : tagEditor.onManage} /></Box>
-      <CanonBoardSearch canon={canon} bottomInset={bottomInset} onSelect={id => { if (id === selectionDetail.selected) unhide(id); else selectionDetail.select(id); }} /></Stack>
+      <CanonBoardSearch canon={canon} bottomInset={bottomInset} onSelect={id => { if (id === selectionDetail.selected) { show(id); setReveal(reveal => reveal + 1); } else selectionDetail.select(id); }} /></Stack>
     <ButtonContainer size="sm" justify="end">
       {link && <CanonOnlineStatusButton link={link} onOpen={() => setOnlineOpen(true)} />}
       <Tooltip label={locked}><Button size="sm" variant="outline" disabled={Boolean(locked)} onClick={() => setCreate({ planId: selection.id })}><Plus size="sm" />{copy.newEpic}</Button></Tooltip>
@@ -75,10 +80,10 @@ export function CanonBoard({ projectId, bottomInset }: { projectId: string; bott
       <Stack gap="xl">
         {!selectedPlan && <Box data-canon-backlog><CanonPlanLanes plan={{ id: null, title: copy.backlog, works: canon.backlog }}
           caption={planCaption({ works: canon.backlog, due_on: null }, locale)} matches={matches} selected={selectionDetail.selected}
-          onSelect={selectionDetail.select} locked={locked} bottomInset={bottomInset} onCreate={planId => setCreate({ planId })} /></Box>}
+          onSelect={selectionDetail.select} locked={locked} bottomInset={bottomInset} reveal={reveal} onCreate={planId => setCreate({ planId })} /></Box>}
         {selectedPlan && <CanonPlanLanes key={selectedPlan.id} plan={selectedPlan} caption={planCaption(selectedPlan, locale)}
           matches={matches} selected={selectionDetail.selected} onSelect={selectionDetail.select} onCreate={planId => setCreate({ planId })}
-          locked={locked} bottomInset={bottomInset} onEdit={() => setPlanForm({ plan: selectedPlan })} />}
+          locked={locked} bottomInset={bottomInset} reveal={reveal} onEdit={() => setPlanForm({ plan: selectedPlan })} />}
       </Stack>
       </KanbanDragScope>
     </Grid>}

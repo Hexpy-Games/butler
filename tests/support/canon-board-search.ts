@@ -3,7 +3,7 @@ import type { Page, Request } from "playwright";
 import { closeCanonAside } from "./canon-board-aside.ts";
 import { selectBoardPlan } from "./canon-board-selector.ts";
 import type { NativeAppServerHandle } from "./native-app-server.ts";
-import type { EpicDetail, PlanDetail } from "../../packages/butler-protocol/src/canon-contracts.ts";
+import type { CanonOverview, EpicDetail, PlanDetail } from "../../packages/butler-protocol/src/canon-contracts.ts";
 const post = (body: unknown): RequestInit => ({ method: "POST", body: JSON.stringify(body) });
 const patch = (body: unknown): RequestInit => ({ method: "PATCH", body: JSON.stringify(body) });
 export async function verifyFinishedPlans(page: Page, server: NativeAppServerHandle, projectId: string): Promise<string> {
@@ -68,8 +68,18 @@ export async function verifyBoardSearch(page: Page, server: NativeAppServerHandl
   await page.keyboard.press("Enter");
   await popover.waitFor();
   assert.equal(await input.inputValue(), "");
-  await page.keyboard.type("숨은");
+  // A composition set through the browser protocol, not a real IME.
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send("Input.imeSetComposition", { text: "숨은", selectionStart: 2, selectionEnd: 2 });
+  await titles.filter({ hasText: "제목" }).waitFor();
   assert.deepEqual(await titles.allTextContents(), ["제목"]);
+  await page.keyboard.press("Enter");
+  assert(await popover.isVisible(), "Enter during a composition keeps the search open");
+  assert.equal(await input.inputValue(), "숨은");
+  assert.equal(await page.locator('[data-test-class="canon-epic-detail"]').count(), 0);
+  await cdp.send("Input.insertText", { text: "숨은" });
+  assert.equal(await input.inputValue(), "숨은");
+  await cdp.detach();
   await page.keyboard.press("Enter");
   await page.locator('[data-test-class="canon-epic-detail"]').getByRole("heading", { name: "숨은 과제", exact: true }).waitFor();
   await page.locator(`[data-plan-id="${finishedPlanId}"]`).waitFor();
@@ -79,12 +89,29 @@ export async function verifyBoardSearch(page: Page, server: NativeAppServerHandl
   await selectBoardPlan(page, "프리뷰 14");
   await page.setViewportSize({ width: page.viewportSize()!.width, height: 600 });
   await page.locator('[data-test-class="canon-plan-lanes"]').evaluate(element => { element.scrollLeft = 0; });
-  await button.click();
-  await popover.waitFor();
-  await page.keyboard.type("크레이트 분리");
-  await page.keyboard.press("Enter");
-  await page.locator('[data-test-class="canon-epic-detail"]').getByRole("heading", { name: "크레이트 분리", exact: true }).waitFor();
+  await chooseTask(page, "크레이트 분리");
   await cardInView(page, "크레이트 분리");
+  if (page.viewportSize()!.width !== 390) await verifyOpenTaskAgain(page, server, projectId, finishedPlanId);
+}
+async function chooseTask(page: Page, title: string): Promise<void> {
+  await page.locator('[data-test-class="canon-board"]').getByRole("button", { name: "과제 검색", exact: true }).click();
+  await page.locator('[data-slot="filtered-select-popover"][aria-label="과제 검색"]').waitFor();
+  await page.keyboard.type(title);
+  await page.keyboard.press("Enter");
+  await page.locator('[data-test-class="canon-epic-detail"]').getByRole("heading", { name: title, exact: true }).waitFor();
+}
+async function verifyOpenTaskAgain(page: Page, server: NativeAppServerHandle, projectId: string, finishedPlanId: string): Promise<void> {
+  const title = "크레이트 분리";
+  await page.locator('[data-test-class="canon-plan-lanes"]').evaluate(element => { element.scrollLeft = 0; });
+  await chooseTask(page, title);
+  await cardInView(page, title);
+  const canon = await server.api<CanonOverview>(`/projects/${projectId}/canon`);
+  const epic = canon.plans.flatMap(plan => plan.works).find(epic => epic.title === title)!;
+  await server.api(`/canon/epics/${epic.id}`, patch({ expected_revision: epic.revision, plan_id: finishedPlanId }));
+  await page.locator('[data-test-class="canon-plan-lanes"] [data-kanban-item]').filter({ hasText: title }).waitFor({ state: "detached" });
+  await chooseTask(page, title);
+  await page.locator(`[data-plan-id="${finishedPlanId}"]`).waitFor();
+  await cardInView(page, title);
 }
 async function cardInView(page: Page, title: string): Promise<void> {
   await page.waitForFunction(title => {

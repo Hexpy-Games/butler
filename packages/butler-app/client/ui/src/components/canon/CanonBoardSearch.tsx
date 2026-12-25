@@ -27,7 +27,9 @@ export function CanonBoardSearch({ canon, bottomInset = 0, onSelect }: { canon: 
     <PopoverContent align="start" data-menu-size="fit" collisionPadding={{ top: 56, right: 8, left: 8, bottom: bottomInset + 8 }}
       onOpenAutoFocus={event => { event.preventDefault(); form.current?.querySelector("input")?.focus(); }}
       onEscapeKeyDown={() => trigger.current?.focus()}>
-      <form ref={form} onSubmit={event => { event.preventDefault(); const first = byTitle[0] ?? byText[0]; if (terms.length && first) choose(first.epic.id); }}>
+      {/* Enter that ends a composition is the IME's, as in the composer. */}
+      <form ref={form} onSubmit={event => { event.preventDefault(); const first = byTitle[0] ?? byText[0]; if (terms.length && first) choose(first.epic.id); }}
+        onKeyDown={event => { if (event.key === "Enter" && (event.nativeEvent.isComposing || event.keyCode === 229)) event.preventDefault(); }}>
         <FilteredSelectPopover title={copy.searchEpic} searchLabel={copy.searchEpic} searchPlaceholder={copy.searchEpic}
           searchClearLabel={copy.clearSearch} searchValue={search} onSearchChange={setSearch}
           filters={[]} activeFilterId="" onFilterChange={() => undefined} emptyLabel={copy.noResults} width="fixed"

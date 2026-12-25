@@ -4,10 +4,11 @@ import type { EpicCard as CardData } from "@/app/canonApi.ts";
 import { Box, Button, ButtonContainer, ArrowLeft, ArrowRight, Grid, IconButton, KanbanBoard, KanbanLane, Pencil, Plus, Section, Stack, Tooltip, Typo } from "@/butler-ds";
 import { EpicCard } from "./EpicCard.tsx";
 import { CANON_LANES, canonLaneId } from "./canonLanes.ts";
-export function CanonPlanLanes({ plan, caption, selected, onSelect, onCreate, onEdit, matches, locked, bottomInset = 0 }: {
+export function CanonPlanLanes({ plan, caption, selected, onSelect, onCreate, onEdit, matches, locked, bottomInset = 0, reveal }: {
   matches: (epic: CardData) => boolean;
   locked?: string;
   bottomInset?: number;
+  reveal?: number;
   /** `id` is null for the backlog, which has no plan to edit. */
   plan: { id: string | null; title: string; works: CardData[] };
   caption: string; onEdit?: () => void; selected: string | null; onSelect: (id: string) => void; onCreate: (planId: string | null) => void;
@@ -42,7 +43,7 @@ export function CanonPlanLanes({ plan, caption, selected, onSelect, onCreate, on
       card.scrollIntoView({ block: top < 0 || bottom > innerHeight - bottomInset ? "center" : "nearest", inline: "nearest" });
     });
     return () => cancelAnimationFrame(frame);
-  }, [selected, shown]);
+  }, [selected, shown, reveal]);
   const scroll = (direction: number) => {
     const board = boardRef.current;
     if (board) board.scrollBy({ left: direction * board.clientWidth * 0.8 });
