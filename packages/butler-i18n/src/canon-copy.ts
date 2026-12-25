@@ -125,7 +125,6 @@ export interface CanonCopy {
   done: (done: number, total: number) => string;
   tasks: (done: number, total: number) => string;
   due: (date: string) => string;
-  ordinal: (n: number) => string;
   number: string; copyNumber: string;
   moved: (plan: string) => string;
   personLabel: (name: string, self: boolean) => string;

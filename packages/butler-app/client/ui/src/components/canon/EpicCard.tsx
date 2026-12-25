@@ -9,16 +9,16 @@ import { CanonEpicActivity } from "./CanonEpicStatus.tsx";
 import { CanonStatusGlyph } from "./CanonStatusGlyph.tsx";
 import { PendingProposalMark } from "./EpicMcpProposals.tsx";
 const STATUS_TONES: Record<CanonStatus, TagTone> = { planned: "neutral", in_progress: "accent", in_review: "warning", blocked: "danger", done: "success", cancelled: "neutral" };
-export function EpicCard({ epic, ordinal, selected, onSelect, showStatus }: {
+export function EpicCard({ epic, selected, onSelect, showStatus }: {
   /** Outside the board there is no lane, so the card shows its status itself. */
   showStatus?: boolean;
-  epic: CardData; ordinal?: number; selected: boolean; onSelect: (id: string) => void;
+  epic: CardData; selected: boolean; onSelect: (id: string) => void;
 }) {
   useAppLocale();
   const copy = appCopy.canon;
   const counts = canonTaskCounts(epic);
   const hasProposal = (epic.pending_spec_proposals ?? 0) > 0;
-  const caption = [epic.number ? `#${epic.number}` : "", ordinal ? copy.ordinal(ordinal) : "", counts.total ? copy.tasks(counts.completed ?? 0, counts.total) : ""].filter(Boolean).join(" · ");
+  const caption = [epic.number ? `#${epic.number}` : "", counts.total ? copy.tasks(counts.completed ?? 0, counts.total) : ""].filter(Boolean).join(" · ");
   return <KanbanCard itemId={epic.id} label={epic.title} selected={selected} onOpen={() => onSelect(epic.id)}>
     <Stack gap="sm">
       <Stack align="row" cross="center" gap="sm">

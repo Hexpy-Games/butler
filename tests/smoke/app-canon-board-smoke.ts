@@ -96,17 +96,12 @@ try {
       await verifyCanonAside(page);
       assert.equal(await board.locator('[data-test-class="canon-epic-detail"]').count(), 0, "Detail is outside the board in the page aside");
       const detailPanel = page.locator('[data-slot="management-page-aside"]');
-      const planControl = await detailPanel.getByRole("combobox", { name: "계획", exact: true }).boundingBox();
-      const ordinal = await detailPanel.getByText("· 1번째", { exact: true }).boundingBox();
       const panelBox = await detailPanel.boundingBox();
-      assert(planControl && ordinal && panelBox && ordinal.x + ordinal.width <= panelBox.x + panelBox.width,
-        "Plan ordinal stays inside the panel");
-      assert(Math.abs(ordinal.y + ordinal.height / 2 - planControl.y - planControl.height / 2) < 4, "Plan ordinal stays inline");
       const number = detailPanel.locator('[data-test-class="canon-epic-number"]');
       const shownNumber = await number.innerText();
       assert.match(shownNumber, /\/\d+$/);
       const numberBox = await number.boundingBox();
-      assert(numberBox && numberBox.x >= panelBox.x && numberBox.x + numberBox.width <= panelBox.x + panelBox.width,
+      assert(numberBox && panelBox && numberBox.x >= panelBox.x && numberBox.x + numberBox.width <= panelBox.x + panelBox.width,
         "Task number stays inside the panel");
       await context.grantPermissions(["clipboard-read", "clipboard-write"]);
       await detailPanel.getByRole("button", { name: "번호 복사", exact: true }).click();
