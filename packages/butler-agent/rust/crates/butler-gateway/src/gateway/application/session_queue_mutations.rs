@@ -15,10 +15,11 @@ use crate::gateway::{
 use butler_core::public_text::trim_js_whitespace;
 pub(in crate::gateway::application) use owner::SessionQueueMutationOwner;
 use support::{
-    apply_plan_binding, attachment_ids, attachment_values, authority_immutable,
-    content_matches_current, content_text, has_authority, has_project_sources, identity_conflict,
-    invalid_resolution_storage, json_string, json_string_storage, not_found_error,
-    parse_project_sources, public_error, request_chat_id, storage_not_found, update_content,
+    apply_message_origin, apply_plan_binding, attachment_ids, attachment_values,
+    authority_immutable, content_matches_current, content_text, has_authority, has_project_sources,
+    identity_conflict, invalid_resolution_storage, json_string, json_string_storage,
+    not_found_error, parse_project_sources, public_error, request_chat_id, storage_not_found,
+    update_content,
 };
 impl AppApplication {
     pub(super) async fn create_session_queue_owned(
@@ -312,6 +313,10 @@ impl AppApplication {
             &mut resolved.persisted,
             current.control_resolution_json.as_ref(),
             request.plan_id.as_deref(),
+        );
+        apply_message_origin(
+            &mut resolved.persisted,
+            current.control_resolution_json.as_ref(),
         );
 
         let mut final_request = inspect_request;

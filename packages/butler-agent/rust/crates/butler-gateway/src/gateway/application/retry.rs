@@ -199,8 +199,8 @@ impl AppApplication {
 }
 
 /// Reserves the retry's queue row. A retry resends the same text, so text the
-/// App composed (posted, or marked with a `message_origin` that a new client id
-/// would not get again) stays App-posted and never counts as the user's.
+/// App posted stays App-posted, and the source's message origin mark goes with
+/// it: a new client id would not get the mark again.
 fn reserve_retry(
     db: &Connection,
     subscribers: &events::EventSubscribers,
@@ -211,13 +211,23 @@ fn reserve_retry(
     if inserted {
         db.execute(
             "UPDATE session_queued_messages SET app_posted=1 WHERE id=?1 AND EXISTS(\
-             SELECT 1 FROM session_queued_messages s WHERE s.turn_id=?2 AND (s.app_posted=1 \
-             OR CASE WHEN json_valid(s.control_resolution_json) \
-             THEN json_extract(s.control_resolution_json,'$.message_origin') IS NOT NULL \
-             ELSE 0 END))",
+             SELECT 1 FROM session_queued_messages s WHERE s.turn_id=?2 AND s.app_posted=1)",
             params![reservation.id, source_turn_id],
         )
         .map_err(AppStorageError::sqlite)?;
+        // `question_ref` is only ever set beside `message_origin`.
+        for path in ["$.message_origin", "$.question_ref"] {
+            db.execute(
+                "UPDATE session_queued_messages SET control_resolution_json=\
+                 json_set(session_queued_messages.control_resolution_json,?3,s.value) \
+                 FROM (SELECT CASE WHEN json_valid(control_resolution_json) \
+                 THEN json_extract(control_resolution_json,?3) END AS value \
+                 FROM session_queued_messages WHERE turn_id=?2) s \
+                 WHERE id=?1 AND s.value IS NOT NULL",
+                params![reservation.id, source_turn_id, path],
+            )
+            .map_err(AppStorageError::sqlite)?;
+        }
     }
     Ok(inserted)
 }

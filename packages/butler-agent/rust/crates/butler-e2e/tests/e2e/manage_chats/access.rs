@@ -330,18 +330,36 @@ async fn answer_later(
     call: &str,
     id: &str,
 ) -> Result<Value, HarnessError> {
-    let before =
-        s.gw.get("/session-view?session_id=general").await?.data()["latest_turn"]["id"].clone();
+    let before = latest_turn(s).await?["id"].clone();
+    send_answer(s, question, call, id).await?;
+    next_stopped(s, &before).await
+}
+
+async fn latest_turn(s: &Scenario) -> Result<Value, HarnessError> {
+    Ok(s.gw.get("/session-view?session_id=general").await?.data()["latest_turn"].clone())
+}
+
+/// Sends the answer to a put off question: a typed request to delete `id`.
+async fn send_answer(
+    s: &Scenario,
+    question: &Value,
+    call: &str,
+    id: &str,
+) -> Result<(), HarnessError> {
     let spec = json!({"id":call,"name":MANAGE,
         "arguments":{"action":"delete","session_ids":[id]}});
     let answer = json!({"id":"format","selected":[],"custom":format!("fixture-call:{spec}"),
         "skipped":false});
     reply(s, question, json!({"status":"answered","answers":[answer]})).await?;
+    Ok(())
+}
+
+/// The first turn after `before` in general, once it stops.
+async fn next_stopped(s: &Scenario, before: &Value) -> Result<Value, HarnessError> {
     until(async || {
-        let view = s.gw.get("/session-view?session_id=general").await?;
-        let turn = view.data()["latest_turn"].clone();
+        let turn = latest_turn(s).await?;
         let stopped = ["waiting_for_form", "failed", "delivered"].contains(&turn_state(&turn));
-        Ok((turn["id"] != before && stopped)
+        Ok((turn["id"] != *before && stopped)
             .then(|| turn.clone())
             .ok_or_else(|| turn.to_string()))
     })
@@ -402,6 +420,41 @@ async fn ses_05_a_later_answer_asks_for_a_delete() -> Result<(), HarnessError> {
             Duration::from_secs(30),
         )
         .await?;
+    // It keeps its place among the user's rows after a Stop.
+    let db = rusqlite::Connection::open(s.sandbox.data.join("app-server/butler-client.sqlite"))?;
+    let app_posted: i64 = db.query_row(
+        "SELECT app_posted FROM session_queued_messages WHERE turn_id=?1",
+        [turn_id_of(&retried).expect("turn id")],
+        |row| row.get(0),
+    )?;
+    assert_eq!(
+        app_posted, 0,
+        "the retried answer counts as posted by the App"
+    );
     asks_then_deny(&s, &retried, &id).await?;
+    s.finish().await
+}
+
+#[tokio::test]
+async fn ses_05_an_edited_later_answer_asks_for_a_delete() -> Result<(), HarnessError> {
+    butler_e2e::gate!();
+    let s = setup("SES-05-EDITED", Access::FullAccess).await?;
+    let id = chat(&s, "Errand").await?;
+    let question = put_off(&s, "ask-later").await?;
+    // A running turn holds the answer in the queue.
+    let gate = s.provider()?.hold_turn_reply("Hold the queue");
+    let accepted = s.gw.say("general", "Hold the queue").await?;
+    let holding = json!(s.gw.accepted_turn(&accepted).await?);
+    send_answer(&s, &question, "delete-edited", &id).await?;
+    let queue = s.gw.get("/session-queue?chat_id=general").await?;
+    let rows = queue.data()["queued_messages"].as_array().expect("queue");
+    let row = rows.iter().find(|row| row["state"] == "queued");
+    let row = row.unwrap_or_else(|| panic!("no queued answer: {}", queue.text));
+    let path = format!("/session-queue/{}", row["id"].as_str().expect("row id"));
+    let edit = s.gw.patch(&path, json!({"reasoning_effort":"low"})).await?;
+    assert_eq!(edit.status, 200, "{}", edit.text);
+    gate.release();
+    let turn = next_stopped(&s, &holding).await?;
+    asks_then_deny(&s, &turn, &id).await?;
     s.finish().await
 }

@@ -175,6 +175,19 @@ pub(super) fn apply_plan_binding(
     }
 }
 
+/// The mark that the App composed the message stays with the edited message.
+pub(super) fn apply_message_origin(persisted: &mut Value, current: Option<&String>) {
+    let current = current.and_then(|value| serde_json::from_str::<Value>(value).ok());
+    let (Some(current), Some(object)) = (current, persisted.as_object_mut()) else {
+        return;
+    };
+    for key in ["message_origin", "question_ref"] {
+        if let Some(value) = current.get(key) {
+            object.insert(key.to_owned(), value.clone());
+        }
+    }
+}
+
 pub(super) fn has_authority(value: Option<&String>) -> bool {
     value
         .and_then(|value| serde_json::from_str::<Value>(value).ok())
