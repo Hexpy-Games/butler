@@ -73,7 +73,7 @@ export function MathInline({ token, font, display = false }: { token: MathToken;
   const parts = drawMath(token);
   if (!parts?.length) return <BaseText selectable>{token.text}</BaseText>;
   return <>
-    {/* The invisible source is what a copied selection and a screen reader get, and it gives the paragraph its line height when the formula comes first. */}
+    {/* The invisible source is what a copied selection, the Copy menu of a long press and a screen reader get, and it gives the paragraph its line height when the formula comes first. */}
     <BaseText selectable style={hidden}>{oneLine(token.text)}</BaseText>
     {parts.map((part, index) => <Fragment key={index}>
       <Part part={part} {...font} display={display} />

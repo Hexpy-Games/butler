@@ -1,5 +1,5 @@
 diff --git a/ios/RNUITextView.mm b/ios/RNUITextView.mm
-index d7cf2216206d1ca6ebde9be2f7e0bed93d4cbf18..9d3cbbfa6592002dc9bb26cf1817801fab7786be 100644
+index d7cf2216206d1ca6ebde9be2f7e0bed93d4cbf18..51422d343fac74ca40a2952803b137f3adb2ec17 100644
 --- a/ios/RNUITextView.mm
 +++ b/ios/RNUITextView.mm
 @@ -175,6 +175,15 @@ - (instancetype)initWithFrame:(CGRect)frame
@@ -28,6 +28,79 @@ index d7cf2216206d1ca6ebde9be2f7e0bed93d4cbf18..9d3cbbfa6592002dc9bb26cf1817801f
  
    // Setting attributedText clears any active text selection. Bail out entirely
    // when neither the text nor its layout changed so a JS-side state update made
+@@ -414,6 +424,21 @@ - (void)handleOutsideTap:(UITapGestureRecognizer *)sender
+ 
+ // MARK: - Touch handling
+ 
++// Inline views lie under _textView, which would take every touch meant for them.
++- (UIView *)hitTest:(CGPoint)point withEvent:(UIEvent *)event
++{
++  for (UIView *view in self.subviews.reverseObjectEnumerator) {
++    if (view == _textView || view == _view) {
++      continue;
++    }
++    UIView *hit = [view hitTest:[view convertPoint:point fromView:self] withEvent:event];
++    if (hit) {
++      return hit;
++    }
++  }
++  return [super hitTest:point withEvent:event];
++}
++
+ - (NSString *)highlightGroupForEventEmitter:(std::shared_ptr<const RNUITextViewChildEventEmitter>)eventEmitter
+                        suppressHighlighting:(BOOL *)suppressHighlighting
+                             hasPressHandler:(BOOL *)hasPressHandler
+@@ -810,6 +835,50 @@ - (CGPoint)getLocationOfPress:(UIGestureRecognizer*)sender
+ 
+ // MARK: - UITextViewDelegate
+ 
++// UIKit would offer to copy or save an inline view as an image, which it is not.
++- (BOOL)textView:(UITextView *)textView shouldInteractWithTextAttachment:(NSTextAttachment *)textAttachment inRange:(NSRange)characterRange interaction:(UITextItemInteraction)interaction
++{
++  return NO;
++}
++
++// Copy the text an inline view stands for instead: the transparent text right before it.
++- (UITextItemMenuConfiguration *)textView:(UITextView *)textView menuConfigurationForTextItem:(UITextItem *)textItem defaultMenu:(UIMenu *)defaultMenu API_AVAILABLE(ios(17.0))
++{
++  if (textItem.contentType != UITextItemContentTypeTextAttachment) {
++    return [UITextItemMenuConfiguration configurationWithMenu:defaultMenu];
++  }
++  NSString *source = textView.selectable ? [self transparentTextBefore:textItem.range.location] : nil;
++  if (!source) {
++    return nil;
++  }
++  NSString *title = [[NSBundle bundleForClass:UIApplication.class] localizedStringForKey:@"Copy" value:nil table:nil];
++  UIAction *copy = [UIAction actionWithTitle:title
++                                      image:[UIImage systemImageNamed:@"doc.on.doc"]
++                                 identifier:nil
++                                    handler:^(__kindof UIAction *action) {
++                                      UIPasteboard.generalPasteboard.string = source;
++                                    }];
++  return [UITextItemMenuConfiguration configurationWithMenu:[UIMenu menuWithChildren:@[ copy ]]];
++}
++
++- (NSString *)transparentTextBefore:(NSUInteger)location
++{
++  NSAttributedString *text = _textView.attributedText;
++  NSRange run = NSMakeRange(location, 0);
++  while (run.location > 0) {
++    NSDictionary *attributes = [text attributesAtIndex:run.location - 1 effectiveRange:&run];
++    UIColor *color = attributes[NSForegroundColorAttributeName];
++    if (color && CGColorGetAlpha(color.CGColor) == 0) {
++      return [text.string substringWithRange:run];
++    }
++    // Several inline views may stand for one text.
++    if (!attributes[NSAttachmentAttributeName]) {
++      return nil;
++    }
++  }
++  return nil;
++}
++
+ - (void)textViewDidChangeSelection:(UITextView *)textView
+ {
+   if (_suppressSelectionChange) {
 diff --git a/ios/RNUITextViewShadowNode.cpp b/ios/RNUITextViewShadowNode.cpp
 index 88843d86d592006a2bf562d952796a0fbcdbf777..8b9bb88f0b9fc86bd209f179714b6bc9e6f8f752 100644
 --- a/ios/RNUITextViewShadowNode.cpp
