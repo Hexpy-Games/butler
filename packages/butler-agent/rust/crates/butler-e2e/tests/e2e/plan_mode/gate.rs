@@ -13,7 +13,7 @@ async fn refused(s: &Scenario, id: &str, name: &str, arguments: Value) -> Result
 }
 
 /// The call `id` was refused and no card waits.
-async fn assert_refused(s: &Scenario, id: &str) -> Result<(), HarnessError> {
+pub(super) async fn assert_refused(s: &Scenario, id: &str) -> Result<(), HarnessError> {
     no_cards(s, "general").await?;
     let output = result(s, id);
     assert_eq!(output["ok"], false, "{id}: {output}");
@@ -55,6 +55,10 @@ async fn plm_03_changes_are_refused_without_a_card() -> Result<(), HarnessError>
     let mut background = command(&format!("touch '{}'", text("background.txt")), "read_only");
     background["background"] = true.into();
     refused(&s, "background", "run_command", background).await?;
+    let mut waking = command(&format!("touch '{}'", text("waking.txt")), "read_only");
+    waking["background"] = true.into();
+    waking["wake"] = "output".into();
+    refused(&s, "waking", "run_command", waking).await?;
     let steward = json!({"request":"Tidy the notes","safe_title":"Tidy"});
     refused(&s, "delegate", "delegate_to_steward", steward).await?;
     let work = json!({"objective":"Tidy the notes"});
@@ -83,6 +87,7 @@ async fn plm_03_changes_are_refused_without_a_card() -> Result<(), HarnessError>
         "written.txt",
         "touched.txt",
         "background.txt",
+        "waking.txt",
         "wrapped.txt",
     ] {
         assert!(!path(file).exists(), "{file} was written");

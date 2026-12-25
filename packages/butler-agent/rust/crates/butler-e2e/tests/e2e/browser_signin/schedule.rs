@@ -1,12 +1,57 @@
 //! A schedule's first tool inherits grants even before its turn id is recorded.
-use super::host::{admin, attach, call, call_turn, snapshot, tab};
-use butler_e2e::e2e::{HarnessError, cassette::Cassette, gateway::turn_state, scenario::Setup};
+use super::host::{Host, admin, attach, call, call_turn, snapshot, tab};
+use crate::access_tiers::stub::call as call_stub;
+use butler_e2e::e2e::{
+    HarnessError,
+    cassette::Cassette,
+    gateway::turn_state,
+    scenario::{Scenario, Setup},
+};
 use serde_json::{Value, json};
 use std::{sync::Arc, time::Duration};
 
 const ASK: &str = "Read the signed-in page";
 const SITE: &str = "fixture-shop.test";
 const URL: &str = "https://fixture-shop.test/account";
+pub(crate) const PAGE: &str = "https://fixture-shop.test/S4/";
+
+/// Types a short note into the page open in tab `s4`.
+fn type_note() -> Value {
+    json!({"tab":"s4","observation":"o1","steps":[{"action":"type","value":"hello"}]})
+}
+
+/// The calls that read the page and then type the note into it.
+pub(crate) fn read_then_type() -> [Value; 3] {
+    let ids = json!({"ids":["native:browser_observe","native:browser_act"]});
+    let read = json!({"id":"native:browser_observe","arguments":{"tab":"s4"}});
+    let typing = json!({"id":"native:browser_act","arguments":type_note()});
+    [
+        call_stub("describe", "tool_describe", &ids),
+        call_stub("read", "tool_call", &read),
+        call_stub("type", "tool_call", &typing),
+    ]
+}
+
+/// A browser host with [`PAGE`] open, signed out, in `general`: it reads the
+/// page, prepares a click or typing, and acts.
+pub(crate) async fn page_host(s: &Scenario) -> Result<Host, HarnessError> {
+    let host = attach(s, Arc::new(|frame: Value| Box::pin(async move {
+        let typing = frame["args"]["steps"][0]["action"] == "type";
+        match frame["op"].as_str() {
+            Some("tab.observe") => json!({"status":"ok","tab":"s4","url":PAGE,"obs":"o1","text":"textbox Note [note]; button Leave with POST [leave-post]"}),
+            Some("tab.prepare") if typing => json!({"status":"ok","tab":"s4","url":PAGE,"obs":"o1","profile":"signed_out",
+                "steps":[{"action":"type","keyboard":true,"deferred":true,"hit":{"role":"focus","name":"","frame":""}}]}),
+            Some("tab.prepare") => json!({"status":"ok","tab":"s4","url":PAGE,"obs":"o1","profile":"signed_out",
+                "steps":[{"action":"click","submit":true,"form_post":true,"hit":{"role":"button","name":"Leave with POST","frame":""}}]}),
+            Some("tab.act") => json!({"status":"ok","tab":"s4","url":PAGE,"obs":"o1","completed":1,"steps":[{"status":"completed"}]}),
+            _ => json!({"status":"ok"}),
+        }
+    }))).await?;
+    let mut page = tab("s4", "conversation:general", PAGE, "agent");
+    page["profile"] = json!("signed_out");
+    snapshot(&admin(s), json!([page])).await?;
+    Ok(host)
+}
 
 #[tokio::test]
 async fn schedule_first_browser_call_inherits_before_turn_id_is_recorded()
@@ -138,8 +183,8 @@ fn cassette(ask: &str, calls: &[(&str, Value)], done: &str) -> Result<Cassette, 
 #[tokio::test]
 async fn executor_form_post_named_by_auto_schedule_is_dispatched() -> Result<(), HarnessError> {
     butler_e2e::gate!();
-    const REQUEST: &str = "Click Leave with POST on the fixture page.";
-    const PAGE: &str = "https://fixture-shop.test/S4/";
+    // The page the prompt names lends its site trust: typing there after reading it does not ask.
+    const REQUEST: &str = "Click Leave with POST on https://fixture-shop.test/S4/ and add a note.";
     let steps = json!([{"action":"click","ref":"leave-post"}]);
     let mut cassette = cassette(
         REQUEST,
@@ -149,6 +194,7 @@ async fn executor_form_post_named_by_auto_schedule_is_dispatched() -> Result<(),
                 "browser_act",
                 json!({"tab":"s4","observation":"o1","steps":[{"action":"click","ref":"leave-post","commits":false}]}),
             ),
+            ("browser_act", type_note()),
         ],
         "Submitted.",
     )?;
@@ -167,18 +213,7 @@ async fn executor_form_post_named_by_auto_schedule_is_dispatched() -> Result<(),
         json!({"browser":{"browsing_agent":"auto"},"quiet_hours_start":"01:00","quiet_hours_end":"02:00"}),
         "schedule browse settings",
     ).await?;
-    let host = attach(&s, Arc::new(|frame: Value| Box::pin(async move {
-        match frame["op"].as_str() {
-            Some("tab.observe") => json!({"status":"ok","tab":"s4","url":PAGE,"obs":"o1","text":"button Leave with POST [leave-post]"}),
-            Some("tab.prepare") => json!({"status":"ok","tab":"s4","url":PAGE,"obs":"o1","profile":"signed_out",
-                "steps":[{"action":"click","submit":true,"form_post":true,"hit":{"role":"button","name":"Leave with POST","frame":""}}]}),
-            Some("tab.act") => json!({"status":"ok","tab":"s4","url":PAGE,"completed":1,"steps":[{"status":"completed"}]}),
-            _ => json!({"status":"ok"}),
-        }
-    }))).await?;
-    let mut page = tab("s4", "conversation:general", PAGE, "agent");
-    page["profile"] = json!("signed_out");
-    snapshot(&admin(&s), json!([page])).await?;
+    let host = page_host(&s).await?;
     let created =
         s.gw.post(
             "/automations",
@@ -222,6 +257,18 @@ async fn executor_form_post_named_by_auto_schedule_is_dispatched() -> Result<(),
                     && result["output"]["reason"] == "submit"
             })
     );
-    assert_eq!(host.ops().iter().filter(|op| *op == "tab.act").count(), 1);
+    assert_eq!(host.ops().iter().filter(|op| *op == "tab.act").count(), 2);
+    let typed = host.last("tab.act").expect("the typing reached the host");
+    assert_eq!(typed["args"]["steps"][0]["action"], "type", "{typed}");
+    assert!(
+        !requests
+            .iter()
+            .flat_map(crate::browser_speed::outputs)
+            .any(|result| result.to_string().contains("schedule_permission_required"))
+    );
+    assert_eq!(
+        s.gw.approval_requests("general").await?,
+        Vec::<Value>::new()
+    );
     s.finish().await
 }
