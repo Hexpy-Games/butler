@@ -50,6 +50,7 @@ mod resume;
 mod rules;
 mod supported;
 mod turn_guard;
+mod unexecuted;
 mod wallpaper;
 pub(in crate::host) use message::structured_raw as structured_tool_preview;
 pub(crate) use turn_guard::TurnGuard;
@@ -463,7 +464,7 @@ impl ToolPort for GuidedTools {
         call: &'a ModelRoundToolCall,
         result: &'a ToolResult,
     ) -> PortFuture<'a, ()> {
-        Box::pin(async move { execute::record_unexecuted(self, invocation, call, result).await })
+        Box::pin(async move { unexecuted::record_unexecuted(self, invocation, call, result).await })
     }
 
     fn operation_result_call_id(&self, provider_call_id: &str) -> Option<String> {

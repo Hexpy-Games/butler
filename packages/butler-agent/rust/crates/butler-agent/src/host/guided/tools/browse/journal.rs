@@ -1,5 +1,6 @@
 //! Nested page calls keep normal tool provenance and durable browser effect identities.
 use super::*;
+use crate::host::guided::tools::turn_guard::reads_external;
 use butler_turn::btcc::ToolJournalFinishStatus;
 
 pub(super) async fn execute(
@@ -31,7 +32,9 @@ pub(super) async fn execute(
     } else {
         ToolJournalFinishStatus::Cancelled
     };
-    super::super::execute::finish(owner, occurrence, status, result.as_ref().ok()).await?;
+    let external = result.is_ok() && reads_external(&call.name, &args);
+    super::super::execute::finish(owner, occurrence, status, result.as_ref().ok(), external)
+        .await?;
     let output = result?;
     owner.observe_result(&call.name, &args);
     browser::discover_reached(owner, &call.name, &output);

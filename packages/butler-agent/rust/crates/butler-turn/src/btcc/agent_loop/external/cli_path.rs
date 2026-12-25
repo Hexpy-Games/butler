@@ -38,7 +38,7 @@ impl CliProgram {
 
 /// The `CLAUDE*` variables passed on. Hundreds of others exist, most of them
 /// undocumented, and some load plugins or make claude skip its hooks.
-const KEPT: [&str; 19] = [
+const KEPT: [&str; 22] = [
     // Sign-in.
     "CLAUDE_CONFIG_DIR",
     "CLAUDE_SECURESTORAGE_CONFIG_DIR",
@@ -52,7 +52,10 @@ const KEPT: [&str; 19] = [
     "CLAUDE_CODE_CLIENT_KEY_PASSPHRASE",
     "CLAUDE_CODE_DISABLE_MTLS_RELOAD_ON_STALE_CONNECTION",
     "CLAUDE_CODE_DISABLE_LOOPED_CROSS_CERT_DROP",
+    "CLAUDE_CODE_DISABLE_SELF_NAMED_CERT_DROP",
     // Proxy and network.
+    "CLAUDE_CODE_HTTP_PROXY",
+    "CLAUDE_CODE_HTTPS_PROXY",
     "CLAUDE_CODE_PROXY_RESOLVES_HOSTS",
     "CLAUDE_CODE_DISABLE_PROXY_SCHEME_REPAIR",
     "CLAUDE_CODE_DISABLE_RESPONSE_COMPRESSION",

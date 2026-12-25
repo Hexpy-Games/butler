@@ -9,8 +9,6 @@ mod write;
 
 use std::sync::Arc;
 
-use serde_json::Value;
-
 use super::{BtccStorage, StorageResult};
 pub use contracts::{
     ToolJournalCloseoutRow, ToolJournalFinish, ToolJournalFinishStatus, ToolJournalRecord,
@@ -104,11 +102,18 @@ impl ToolJournalRepository {
             .await
     }
 
-    /// Name and arguments of each of the turn's calls whose result was given
-    /// back.
-    pub async fn completed_inputs(&self, turn_id: String) -> StorageResult<Vec<(String, Value)>> {
+    /// Marks a call of the turn as bringing in outside content.
+    pub async fn mark_external(&self, turn_id: String, call_id: String) -> StorageResult<()> {
         self.storage
-            .execute(move |db| read::completed_inputs(db, &turn_id))
+            .execute(move |db| write::mark_external(db, &turn_id, &call_id))
+            .await
+    }
+
+    /// Each of the turn's finished calls: its tool and whether it brought in
+    /// outside content.
+    pub async fn completed_marks(&self, turn_id: String) -> StorageResult<Vec<(String, bool)>> {
+        self.storage
+            .execute(move |db| read::completed_marks(db, &turn_id))
             .await
     }
 

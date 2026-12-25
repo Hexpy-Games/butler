@@ -34,6 +34,7 @@ pub(super) async fn cancel(
         call_id,
         ToolJournalFinishStatus::Cancelled,
         Some(&result),
+        false,
     )
     .await
     .map_err(|ToolExecutionError::Integrity(error)| error)?;

@@ -9,7 +9,7 @@ use super::{claude_model, logged, start_claude};
 
 /// Sign-in, certificates, proxy and network, Windows shells and the temp
 /// folder: the `CLAUDE*` names a user's setup needs.
-const KEPT: [&str; 19] = [
+const KEPT: [&str; 22] = [
     "CLAUDE_CONFIG_DIR",
     "CLAUDE_SECURESTORAGE_CONFIG_DIR",
     "CLAUDE_CODE_OAUTH_TOKEN",
@@ -21,6 +21,9 @@ const KEPT: [&str; 19] = [
     "CLAUDE_CODE_CLIENT_KEY_PASSPHRASE",
     "CLAUDE_CODE_DISABLE_MTLS_RELOAD_ON_STALE_CONNECTION",
     "CLAUDE_CODE_DISABLE_LOOPED_CROSS_CERT_DROP",
+    "CLAUDE_CODE_DISABLE_SELF_NAMED_CERT_DROP",
+    "CLAUDE_CODE_HTTP_PROXY",
+    "CLAUDE_CODE_HTTPS_PROXY",
     "CLAUDE_CODE_PROXY_RESOLVES_HOSTS",
     "CLAUDE_CODE_DISABLE_PROXY_SCHEME_REPAIR",
     "CLAUDE_CODE_DISABLE_RESPONSE_COMPRESSION",

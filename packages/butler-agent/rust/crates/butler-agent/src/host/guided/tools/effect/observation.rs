@@ -83,7 +83,7 @@ pub(super) async fn execute(
         .map(Some);
     if widened {
         // An approved observation may have read beyond the project (D5).
-        owner.mark_external();
+        owner.mark_widened(occurrence).await?;
     }
     record_outcome(owner, approval, result.is_ok()).await?;
     match result {

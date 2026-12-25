@@ -5,7 +5,6 @@ use crate::btcc::StorageCode;
 use crate::btcc::identity::digest;
 use crate::btcc::storage::common::{error, json};
 use crate::btcc::storage::{StorageError, StorageResult};
-use serde_json::Value;
 
 const FIELDS: &str = "call_id,tool_name,raw_arguments,arguments_json,status,result_json,
     result_sha256,changed_files_json,error_code,delivery_state,delivery_round_id,delivery_response_sha256";
@@ -185,26 +184,20 @@ pub(super) fn list_signatures(
     .collect()
 }
 
-pub(super) fn completed_inputs(
+pub(super) fn completed_marks(
     db: &Connection,
     turn_id: &str,
-) -> StorageResult<Vec<(String, Value)>> {
+) -> StorageResult<Vec<(String, bool)>> {
     let mut statement = db
         .prepare(
-            "SELECT tool_name,arguments_json FROM btcc_guided_tool_calls
+            "SELECT tool_name,coalesce(external_content,0) FROM btcc_guided_tool_calls
              WHERE turn_id=?1 AND status='completed' ORDER BY rowid",
         )
         .map_err(StorageError::sqlite)?;
     statement
-        .query_map([turn_id], |row| {
-            Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?))
-        })
+        .query_map([turn_id], |row| Ok((row.get(0)?, row.get(1)?)))
         .map_err(StorageError::sqlite)?
-        .map(|row| {
-            let (name, arguments) = row.map_err(StorageError::sqlite)?;
-            let arguments = json(&arguments, StorageCode::ToolJournalJsonInvalid)?;
-            Ok((name, arguments))
-        })
+        .map(|row| row.map_err(StorageError::sqlite))
         .collect()
 }
 

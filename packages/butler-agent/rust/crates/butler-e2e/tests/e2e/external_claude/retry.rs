@@ -29,12 +29,12 @@ fn web(query: &str) -> Value {
     call("web_search", &json!({ "query": query }))
 }
 
-fn long_query() -> String {
+pub(super) fn long_query() -> String {
     "x ".repeat(65)
 }
 
 /// Makes web search answer from the mock.
-fn mock_search(s: &Scenario) -> Result<(), HarnessError> {
+pub(super) fn mock_search(s: &Scenario) -> Result<(), HarnessError> {
     let path = s.sandbox.data.join("butler.config.json");
     let mut config: Value = serde_json::from_slice(&std::fs::read(&path)?)?;
     config["webSearch"] =
@@ -44,7 +44,7 @@ fn mock_search(s: &Scenario) -> Result<(), HarnessError> {
 }
 
 /// Waits until `turn` has a finished call of `tool`.
-async fn ran(s: &Scenario, turn: &str, tool: &str) -> Result<(), HarnessError> {
+pub(super) async fn ran(s: &Scenario, turn: &str, tool: &str) -> Result<(), HarnessError> {
     let db = rusqlite::Connection::open(s.sandbox.data.join("agent-runtime/btcc.sqlite"))?;
     let deadline = Instant::now() + Duration::from_secs(20);
     while db.query_row(
@@ -61,7 +61,11 @@ async fn ran(s: &Scenario, turn: &str, tool: &str) -> Result<(), HarnessError> {
 }
 
 /// Waits for `turn` to reach one of `states`, as the process supervisor too.
-async fn reaches(s: &mut Scenario, turn: &str, states: &[&str]) -> Result<Value, HarnessError> {
+pub(super) async fn reaches(
+    s: &mut Scenario,
+    turn: &str,
+    states: &[&str],
+) -> Result<Value, HarnessError> {
     let deadline = Instant::now() + Duration::from_secs(60);
     loop {
         s.supervise().await?;
@@ -76,7 +80,7 @@ async fn reaches(s: &mut Scenario, turn: &str, states: &[&str]) -> Result<Value,
 }
 
 /// Kills the agent, lets the interrupted turn end failed, and retries it.
-async fn crash_and_retry(s: &mut Scenario, turn: &str) -> Result<(), HarnessError> {
+pub(super) async fn crash_and_retry(s: &mut Scenario, turn: &str) -> Result<(), HarnessError> {
     s.crash_and_restart().await?;
     let failed = reaches(s, turn, &["failed"]).await?;
     assert_eq!(failed["retryable"], true, "{failed}");
@@ -207,14 +211,14 @@ async fn cla_23_retried_turn_keeps_the_web_mark() -> Result<(), HarnessError> {
 
 /// A direct model: one scripted item per round, `None` never answers.
 #[derive(Default)]
-struct Model {
+pub(super) struct Model {
     rounds: Mutex<VecDeque<Option<Value>>>,
     requests: Mutex<Vec<Value>>,
 }
 
 impl Model {
     /// Waits until every scripted round was asked for, the unanswered one too.
-    async fn drained(&self) {
+    pub(super) async fn drained(&self) {
         let deadline = Instant::now() + Duration::from_secs(20);
         while !self.rounds.lock().expect("rounds").is_empty() {
             assert!(Instant::now() < deadline, "the model was not asked");
@@ -222,12 +226,12 @@ impl Model {
         }
     }
 
-    fn push(&self, rounds: impl IntoIterator<Item = Option<Value>>) {
+    pub(super) fn push(&self, rounds: impl IntoIterator<Item = Option<Value>>) {
         self.rounds.lock().expect("rounds").extend(rounds);
     }
 
     /// Everything the model was sent last.
-    fn last_request(&self) -> String {
+    pub(super) fn last_request(&self) -> String {
         let requests = self.requests.lock().expect("requests");
         requests.last().expect("a request").to_string()
     }
@@ -248,17 +252,17 @@ async fn round(
     (headers, crate::token_cache_support::wire(&item)).into_response()
 }
 
-fn said(text: &str) -> Value {
+pub(super) fn said(text: &str) -> Value {
     json!({"type":"message","id":"msg_retry","role":"assistant","status":"completed",
         "content":[{"type":"output_text","text":text,"annotations":[]}]})
 }
 
-fn invoke(name: &str, arguments: &Value) -> Value {
+pub(super) fn invoke(name: &str, arguments: &Value) -> Value {
     json!({"type":"function_call","id":format!("fc_{name}"),"call_id":format!("call_{name}"),
         "name":name,"arguments":arguments.to_string(),"status":"completed"})
 }
 
-async fn direct(
+pub(super) async fn direct(
     name: &str,
     access: Access,
 ) -> Result<(Scenario, Arc<Model>, tokio::task::JoinHandle<()>), HarnessError> {

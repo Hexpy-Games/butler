@@ -67,7 +67,7 @@ pub(super) async fn execute(
     .await;
     if widened {
         // An approved read reached beyond the project: external content (D5).
-        owner.mark_external();
+        owner.mark_widened(occurrence).await?;
     }
     let applied = result.as_ref().is_ok_and(|v| v["ok"] == true);
     record_read_outcome(owner, approval, applied).await?;
