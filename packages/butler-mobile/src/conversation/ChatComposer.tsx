@@ -61,7 +61,7 @@ export function ChatComposer({ ref, id, project, group, view, hasDecision, compu
       leading={model.planMode ? <PlanModeChip onRemove={() => { void model.setPlanMode(false); }} /> : null}
       mode={turn?.cancellable && !text.trim() && !ready.length && !hasReferences ? "stop" : "send"} busy={busy} disabled={!id && busy} onSend={() => { void send(); }} onStop={stop}
       sendLabel={copy.chat.send} stopLabel={copy.chat.stop}
-      attach={computerRemoved ? undefined : { label: appCopy.composer.featureDrawer, onPress: () => setSheet("attach") }}
+      attach={computerRemoved ? undefined : { label: appCopy.composer.featureDrawer, onPress: () => { model.retrySupport(); setSheet("attach"); } }}
       attachments={attachments.items.length ? <AttachmentTiles layout="row" items={attachments.items.map(item => ({
         key: item.key, name: item.name, kind: item.kind, image: item.kind === "image" && item.uri ? { uri: item.uri } : undefined,
         extension: item.reference ? documentKindLabel(item.reference.source.kind, appCopy)

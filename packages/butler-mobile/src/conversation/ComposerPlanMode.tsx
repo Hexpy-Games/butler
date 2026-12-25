@@ -25,11 +25,13 @@ export function ProposalRevision({ title, onCancel }: { title: string; onCancel(
 }
 
 export function ResponseModeGroup({ planMode, supported, onSelect }: {
-  planMode: boolean; supported: boolean | undefined; onSelect(planMode: boolean): void;
+  planMode: boolean; supported: boolean | null | undefined; onSelect(planMode: boolean): void;
 }) {
-  const composer = getAppCopy(useAppLocale()).composer;
+  const appCopy = getAppCopy(useAppLocale());
+  const composer = appCopy.composer;
   const picked = usePicked();
-  const description = supported === false ? composer.planModeUnsupported : undefined;
+  const description = supported === false ? composer.planModeUnsupported
+    : supported === null ? appCopy.interfacePanels.controlsFailed : undefined;
   return <ListGroup label={composer.responseMode}>
     <ListRow icon={icons.MessageSquare} title={composer.normal} {...picked(!planMode, [composer.normal])} onPress={() => onSelect(false)} />
     <ListRow icon={icons.ListChecks} title={composer.planMode} disabled={!supported} description={description}

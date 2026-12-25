@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type Dispatch, type SetStateAction } from "react";
 import type { ModelCatalog, ReasoningEffort, SessionControls, SessionControlsView } from "../../../butler-protocol/src/index.ts";
 import type { GatewayClient } from "../../../butler-protocol/src/client/index.ts";
 import { getAppCopy } from "../../../butler-i18n/src/index.ts";
@@ -14,7 +14,7 @@ function requestControls(client: GatewayClient, sessionId: string) {
   return client.request<SessionControlsView>(`/sessions/${encodeURIComponent(sessionId)}/controls`);
 }
 
-function useControlUpdates(sessionId: string | undefined, newChat: boolean, receive: (next: SessionControlsView) => void, onSupport: (supported: boolean) => void) {
+function useControlUpdates(sessionId: string | undefined, newChat: boolean, receive: (next: SessionControlsView) => void, onSupport: Dispatch<SetStateAction<boolean | null | undefined>>, lookup: number) {
   const { client, reconcile, subscribe } = useConversation();
   const appCopy = getAppCopy(useAppLocale());
   // A new chat has no controls yet; the general chat's say whether this agent supports plan proposals.
@@ -28,10 +28,12 @@ function useControlUpdates(sessionId: string | undefined, newChat: boolean, rece
       onSupport(next.plan_proposals === true);
       if (sessionId) receive(next);
     }).catch(() => {
-      if (!closed && sessionId) showToast({ message: appCopy.interfacePanels.controlsFailed, tone: "error" });
+      if (closed) return;
+      onSupport(known => known ?? null);
+      if (sessionId) showToast({ message: appCopy.interfacePanels.controlsFailed, tone: "error" });
     });
     return () => { closed = true; };
-  }, [client, sessionId, newChat, reconcile, appCopy, receive, onSupport]);
+  }, [client, sessionId, newChat, reconcile, appCopy, receive, onSupport, lookup]);
   useEffect(() => subscribe(event => {
     if (event.type !== "session.controls_updated" || !sessionId || event.payload?.session_id !== sessionId) return;
     const { session_id, revision, catalog_generation, ...controls } = event.payload as unknown as SessionControls & Omit<SessionControlsView, "controls">;
@@ -61,7 +63,9 @@ export function useControls(sessionId: string | undefined, newChat = false) {
   const [draft, setDraft] = useState<DraftControls | null>(null);
   const [catalog, setCatalog] = useState<ModelCatalog | null>(null);
   const [view, setView] = useState<SessionControlsView | null>(null);
-  const [planSupported, setPlanSupported] = useState<boolean | undefined>(undefined);
+  // undefined: not known yet; null: the lookup failed.
+  const [planSupported, setPlanSupported] = useState<boolean | null | undefined>(undefined);
+  const [lookup, setLookup] = useState(0);
   const [planChoice, setPlanChoice] = useState<boolean | null>(null);
   const planSaving = useRef(0);
   const latest = useRef<SessionControlsView | null>(null);
@@ -89,7 +93,7 @@ export function useControls(sessionId: string | undefined, newChat = false) {
       });
     return () => { closed = true; };
   }, [client, sessionId, copy]);
-  useControlUpdates(sessionId, newChat, receive, setPlanSupported);
+  useControlUpdates(sessionId, newChat, receive, setPlanSupported, lookup);
   useCatalogRefresh(view, catalog, setCatalog);
   const controls = sessionId ? view?.controls : draft ?? (catalog && settings ? draftControls(catalog, settings) ?? undefined : undefined);
   const models = catalog?.registered_models?.length ? catalog.registered_models : catalog?.models ?? [];
@@ -125,7 +129,8 @@ export function useControls(sessionId: string | undefined, newChat = false) {
   };
   /** Sent with a message when the mode was chosen here and not saved yet, or the shown mode is not the stored one. */
   const planOverride = planChoice === null && planMode === storedPlanMode ? undefined : planMode;
-  return { controls, models, current, apply, accepted, planMode, planSupported, setPlanMode, planOverride };
+  const retrySupport = () => { if (planSupported === null) setLookup(value => value + 1); };
+  return { controls, models, current, apply, accepted, planMode, planSupported, retrySupport, setPlanMode, planOverride };
 }
 
 export type ChatControls = ReturnType<typeof useControls>;
