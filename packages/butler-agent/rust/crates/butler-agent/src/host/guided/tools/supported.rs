@@ -10,6 +10,7 @@ impl GuidedTools {
             || super::computers::supports(name)
             || name == ToolName::ProposePermissionRule
             || name == ToolName::BackgroundCommand
+            || name == ToolName::ManageConversationSessions
             || builtin(name)
             || documents::supports(name)
             || browser::supports(name)

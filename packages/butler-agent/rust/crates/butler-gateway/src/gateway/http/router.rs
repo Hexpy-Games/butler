@@ -37,6 +37,7 @@ pub(super) enum Handler {
     ConnectionCodes,
     Events,
     Health,
+    InternalSessionActions,
     InternalSessionBranches,
     InternalSubsessionResult,
     Messages,

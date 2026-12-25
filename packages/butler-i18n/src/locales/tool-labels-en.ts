@@ -65,6 +65,7 @@ export const additionalToolLabels = {
   read_conversation_context: "Review conversation context",
   list_conversation_sessions: "Find a conversation",
   read_conversation_session: "Review a conversation",
+  manage_conversation_sessions: "Manage conversations",
   update_explicit_memory: "Save an instruction",
   list_skills: "List skills",
   delegate_to_steward: "Delegate work",

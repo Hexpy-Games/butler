@@ -47,6 +47,7 @@ pub(in crate::gateway::application) fn create_plan_continuation(
             plan_id: input.plan_id,
             text: trim_js_whitespace(&text).to_owned(),
             plan_mode: false,
+            app_posted: true,
             replay_conflict: "This Plan continuation was already accepted with different input.",
             facts: input.facts,
         },
@@ -70,6 +71,7 @@ pub(in crate::gateway::application) fn create_plan_instruction(
             plan_id: input.plan_id,
             text: trim_js_whitespace(&input.text).to_owned(),
             plan_mode: true,
+            app_posted: false,
             replay_conflict: "This client message id was already accepted with different input.",
             facts: input.facts,
         },
@@ -84,6 +86,7 @@ struct PlanQueueMessage {
     plan_id: String,
     text: String,
     plan_mode: bool,
+    app_posted: bool,
     replay_conflict: &'static str,
     facts: Arc<AppSettingsFacts>,
 }
@@ -136,8 +139,8 @@ fn create_plan_queue_message(
         "INSERT INTO session_queued_messages(\
            id,chat_id,text,client_message_id,input_identity_digest,control_resolution_json,\
            controls_json,attachments_json,content_parts_json,state,safe_error_code,dispatched_message_id,\
-           turn_id,claim_id,claim_owner,claimed_at,lease_expires_at,terminal_result_message_id,created_at,updated_at\
-         ) VALUES(?1,?2,?3,?4,?5,?6,?7,'[]',NULL,'queued',NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,?8,?8)",
+           turn_id,claim_id,claim_owner,claimed_at,lease_expires_at,terminal_result_message_id,created_at,updated_at,app_posted\
+         ) VALUES(?1,?2,?3,?4,?5,?6,?7,'[]',NULL,'queued',NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL,?8,?8,?9)",
         params![
             input.queued_id,
             input.chat_id,
@@ -147,6 +150,7 @@ fn create_plan_queue_message(
             resolution_json,
             controls_json,
             now,
+            input.app_posted,
         ],
     )
     .map_err(AppStorageError::sqlite)?;

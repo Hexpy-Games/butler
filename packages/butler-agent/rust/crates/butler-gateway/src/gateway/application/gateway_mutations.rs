@@ -159,6 +159,39 @@ impl GatewayMutationCommands for AppApplication {
         let this = self.clone_handle();
         Box::pin(async move { this.mark_session_read_owned(id).await })
     }
+    fn resolve_session_actions(
+        &self,
+        ids: Vec<String>,
+        project_id: Option<String>,
+    ) -> ApplicationFuture<Value> {
+        let this = self.clone_handle();
+        Box::pin(async move { this.resolve_session_actions_owned(ids, project_id).await })
+    }
+    fn defer_session_action(
+        &self,
+        id: String,
+        current_session_id: String,
+        action: String,
+    ) -> ApplicationFuture<bool> {
+        let this = self.clone_handle();
+        Box::pin(async move {
+            this.defer_session_action_owned(id, current_session_id, action)
+                .await
+        })
+    }
+    fn stop_session(&self, id: String) -> ApplicationFuture<()> {
+        let this = self.clone_handle();
+        Box::pin(async move { this.stop_session_owned(id).await })
+    }
+    fn move_session(
+        &self,
+        operation_id: String,
+        id: String,
+        project_id: Option<String>,
+    ) -> ApplicationFuture<()> {
+        let this = self.clone_handle();
+        Box::pin(async move { this.move_session_owned(operation_id, id, project_id).await })
+    }
     fn delete_session(
         &self,
         id: String,

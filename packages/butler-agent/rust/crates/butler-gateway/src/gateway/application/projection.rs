@@ -60,6 +60,7 @@ pub(super) struct ProjectionContext {
     retention_wake: super::retention::RetentionWake,
     terminal_receipts: std::sync::Arc<terminal_receipts::Pending>,
     automation_wake: std::sync::Arc<tokio::sync::Notify>,
+    deferred_wake: std::sync::Arc<tokio::sync::Notify>,
 }
 impl ProjectionContext {
     fn wake_queued_automations(&self) {
@@ -73,7 +74,10 @@ impl ProjectionContext {
         butler_data: PathBuf,
         queue_wake: super::queue_dispatcher::QueueWake,
         retention_wake: super::retention::RetentionWake,
-        automation_wake: std::sync::Arc<tokio::sync::Notify>,
+        (automation_wake, deferred_wake): (
+            std::sync::Arc<tokio::sync::Notify>,
+            std::sync::Arc<tokio::sync::Notify>,
+        ),
     ) -> Self {
         Self {
             streaming: std::sync::Arc::default(),
@@ -85,6 +89,7 @@ impl ProjectionContext {
             queue_wake,
             retention_wake,
             automation_wake,
+            deferred_wake,
         }
     }
 }

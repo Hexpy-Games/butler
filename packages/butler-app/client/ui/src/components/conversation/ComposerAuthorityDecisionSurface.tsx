@@ -1,10 +1,10 @@
 import { useAppLocale } from "@/app/copy.ts";
 import { appCopy } from "@/app/copy.ts";
 import type { ApprovalActionKind } from "@/app/approvalRequest.ts";
-import { visibleCode, visibleText } from "@/app/visibleText.ts";
+import { visibleCode, visibleText } from "../../../../../../butler-protocol/src/visible-text.ts";
 import {
   ImageIcon, Pencil, Button, ButtonContainer, Clock3, ComposerDecisionPanel, Folder, GitBranch, Globe2, ListChecks, McpServer,
-  MessageSquarePlus, RefreshCcw, ShieldCheck, SplitButton, Terminal, Typo,
+  MessageSquare, MessageSquarePlus, RefreshCcw, ShieldCheck, SplitButton, Terminal, Typo,
 } from "@/butler-ds";
 import type { ComposerAuthorityDecision } from "./useComposerAuthorityDecision";
 import { ComposerBrowserHandoffSurface } from "./ComposerBrowserHandoffSurface";
@@ -13,7 +13,7 @@ import { ComposerBrowserHandoffSurface } from "./ComposerBrowserHandoffSurface";
 const KIND_ICONS: Record<ApprovalActionKind, typeof ShieldCheck> = {
   generate_image: ImageIcon, edit_image: Pencil, edit_files: Folder, run_command: Terminal, network_command: Globe2, web_request: Globe2, use_connector: McpServer,
   manage_schedule: Clock3, update_project: ListChecks, start_conversation: MessageSquarePlus,
-  restart_service: RefreshCcw, create_worktree: GitBranch, switch_folder: Folder, other: ShieldCheck,
+  restart_service: RefreshCcw, create_worktree: GitBranch, switch_folder: Folder, manage_conversation: MessageSquare, other: ShieldCheck,
 };
 
 /**

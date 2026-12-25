@@ -91,7 +91,7 @@ impl AppApplication {
         Ok((request, digest, existing))
     }
 
-    async fn resolve_source_session_id(
+    pub(in crate::gateway::application) async fn resolve_source_session_id(
         &self,
         requested_source: String,
     ) -> Result<String, GatewayApplicationError> {

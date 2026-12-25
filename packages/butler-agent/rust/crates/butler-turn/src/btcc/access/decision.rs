@@ -22,6 +22,9 @@ pub enum CapabilityKind {
     FileEdit,
     Schedule,
     ComputerSetup,
+    /// Renaming, archiving, stopping or moving conversations.
+    SessionChange,
+    SessionDelete,
     SettingsWrite,
     ProjectRecord,
     CanonProposal,
@@ -107,6 +110,9 @@ pub fn decide(mode: &AccessMode, request: AccessRequest) -> AccessDecision {
             Ask(GrantUse::Ignore)
         };
     }
+    if tainted_delete(mode, request) {
+        return Ask(GrantUse::Ignore);
+    }
     if *mode == AccessMode::FullAccess {
         return Allow;
     }
@@ -145,6 +151,7 @@ pub fn decide(mode: &AccessMode, request: AccessRequest) -> AccessDecision {
         Exempt(_) | InternalRead | WorkRecord | ButlerOutput | DeliverFiles | ComputerSetup => {
             Allow
         }
+        CapabilityKind::SessionChange => Allow,
         CommandMutation {
             sandbox: CommandSandbox::Disabled | CommandSandbox::Declined,
         } if auto => Ask(GrantUse::Honor),
@@ -164,6 +171,13 @@ pub fn decide(mode: &AccessMode, request: AccessRequest) -> AccessDecision {
         _ => Ask(GrantUse::Honor),
     }
 }
+/// A delete is irreversible, and content read from outside may have asked for it.
+fn tainted_delete(mode: &AccessMode, request: AccessRequest) -> bool {
+    request.kind == CapabilityKind::SessionDelete
+        && request.taint != TurnTaint::Clean
+        && *mode != AccessMode::ReadOnly
+}
+
 /// Whether `decide` reads the target scope of `kind` under `mode`; callers
 /// classify the filesystem only then.
 pub fn needs_scope(mode: &AccessMode, kind: CapabilityKind) -> bool {
@@ -196,6 +210,8 @@ impl CapabilityKind {
             Self::FileEdit
             | Self::Schedule
             | Self::ComputerSetup
+            | Self::SessionChange
+            | Self::SessionDelete
             | Self::SettingsWrite
             | Self::ProjectRecord
             | Self::CanonProposal
@@ -295,6 +311,12 @@ impl CapabilityKind {
                 Self::SettingsWrite
             }
             StartTopicConversation => Self::CrossConversation,
+            ToolName::ManageConversationSessions
+                if arguments.get("action").and_then(Value::as_str) == Some("delete") =>
+            {
+                Self::SessionDelete
+            }
+            ToolName::ManageConversationSessions => Self::SessionChange,
             ToolName::ControlWork
                 if arguments.get("action").and_then(Value::as_str) == Some("view_result") =>
             {

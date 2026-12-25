@@ -65,6 +65,7 @@ export const additionalToolLabels = {
   read_conversation_context: "대화 기억 확인",
   list_conversation_sessions: "대화 기억 찾기",
   read_conversation_session: "대화 기억 읽기",
+  manage_conversation_sessions: "대화 관리",
   update_explicit_memory: "지침 저장",
   list_skills: "스킬 목록",
   delegate_to_steward: "작업 위임",

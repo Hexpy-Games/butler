@@ -298,6 +298,12 @@ pub(in crate::gateway::http) async fn close_owner(
 ) -> Result<(), HttpError> {
     state.background_commands.close(session);
     let stopped = state.background_commands.stop_closed(session).await;
+    close_browser(state, session).await;
+    stopped.map_err(|reason| error(500, reason))
+}
+
+/// Closes the conversation's browser tabs; closing twice is harmless.
+pub(super) async fn close_browser(state: &HttpState, session: &str) {
     if let Some(headless) = state.headless.clone() {
         headless.close_owner(session).await;
     }
@@ -306,7 +312,6 @@ pub(in crate::gateway::http) async fn close_owner(
     {
         let _ = host.try_send(json!({"id":uuid::Uuid::new_v4().to_string(),"op":"owner.closed","session":session,"args":{},"deadline_ms":5000}));
     }
-    stopped.map_err(|reason| error(500, reason))
 }
 
 pub(super) async fn still(state: Arc<HttpState>, mut value: Value) -> Result<Response, HttpError> {

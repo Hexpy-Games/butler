@@ -80,7 +80,7 @@ impl AppApplication {
                     )?;
 
                     let reservation = reservation(&snapshot, &queue_id, &now);
-                    queue::reserve(&transaction, &subscribers, &reservation)?;
+                    reserve_retry(&transaction, &subscribers, &operation_turn, &reservation)?;
                     let requested_claim = queue::QueueClaim {
                         queued_message_id: queue_id,
                         chat_id: snapshot.chat_id.clone(),
@@ -196,6 +196,38 @@ impl AppApplication {
         )
         .await
     }
+}
+
+/// Reserves the retry's queue row. A retry resends the same text, so text the
+/// App posted stays App-posted, and the source's message origin mark goes with
+/// it: a new client id would not get the mark again.
+fn reserve_retry(
+    db: &Connection,
+    subscribers: &events::EventSubscribers,
+    source_turn_id: &str,
+    reservation: &queue::QueueReservation,
+) -> Result<bool, AppStorageError> {
+    let inserted = queue::reserve(db, subscribers, reservation)?;
+    if inserted {
+        db.execute(
+            "UPDATE session_queued_messages SET app_posted=1 WHERE id=?1 AND EXISTS(\
+             SELECT 1 FROM session_queued_messages s WHERE s.turn_id=?2 AND s.app_posted=1)",
+            params![reservation.id, source_turn_id],
+        )
+        .map_err(AppStorageError::sqlite)?;
+        // Not `question_ref`: the retried message is not a second answer.
+        db.execute(
+            "UPDATE session_queued_messages SET control_resolution_json=json_set(\
+             session_queued_messages.control_resolution_json,'$.message_origin',s.origin) \
+             FROM (SELECT CASE WHEN json_valid(control_resolution_json) \
+             THEN json_extract(control_resolution_json,'$.message_origin') END AS origin \
+             FROM session_queued_messages WHERE turn_id=?2) s \
+             WHERE id=?1 AND s.origin IS NOT NULL",
+            params![reservation.id, source_turn_id],
+        )
+        .map_err(AppStorageError::sqlite)?;
+    }
+    Ok(inserted)
 }
 
 /// Moves a retryable turn (a runtime fault or a crash interruption) at

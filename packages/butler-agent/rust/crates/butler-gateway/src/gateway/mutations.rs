@@ -98,6 +98,34 @@ pub trait GatewayMutationCommands: Send + Sync + 'static {
     fn mark_session_read(&self, _id: String) -> ApplicationFuture<AppSessionReadResult> {
         Box::pin(async { Err(GatewayApplicationError::internal()) })
     }
+    /// The App chats behind `ids` with their titles, and the ids the App does not know.
+    fn resolve_session_actions(
+        &self,
+        _ids: Vec<String>,
+        _project_id: Option<String>,
+    ) -> ApplicationFuture<serde_json::Value> {
+        Box::pin(async { Err(GatewayApplicationError::internal()) })
+    }
+    /// True when the action waits for the replying conversation's reply.
+    fn defer_session_action(
+        &self,
+        _id: String,
+        _current_session_id: String,
+        _action: String,
+    ) -> ApplicationFuture<bool> {
+        Box::pin(async { Err(GatewayApplicationError::internal()) })
+    }
+    fn stop_session(&self, _id: String) -> ApplicationFuture<()> {
+        Box::pin(async { Err(GatewayApplicationError::internal()) })
+    }
+    fn move_session(
+        &self,
+        _operation_id: String,
+        _id: String,
+        _project_id: Option<String>,
+    ) -> ApplicationFuture<()> {
+        Box::pin(async { Err(GatewayApplicationError::internal()) })
+    }
     fn delete_session(
         &self,
         id: String,

@@ -2,13 +2,13 @@ import { sessionDisplayTitle } from "@/app/sessionTitle.ts";
 import { useState, type ReactNode } from "react";
 import { appCopy } from "@/app/copy.ts";
 import {
-  CardListItem, Clickable, FileText, Globe2, IconButton, McpServer, PencilLine, ShieldCheck, Stack,
+  CardListItem, Clickable, FileText, Globe2, IconButton, McpServer, MessageSquare, PencilLine, ShieldCheck, Stack,
   Tag, Terminal, Tooltip, Trash2, Typo,
 } from "@/butler-ds";
 import { grantTargetText, type GrantedRow, type GrantKind } from "../../../../../../butler-protocol/src/permission-grants.ts";
 
 const ICONS: Record<GrantKind, ReactNode> = {
-  command: <Terminal />, fileRead: <FileText />, fileWrite: <PencilLine />, browser: <Globe2 />, network: <Globe2 />, tool: <McpServer />, other: <ShieldCheck />,
+  command: <Terminal />, fileRead: <FileText />, fileWrite: <PencilLine />, browser: <Globe2 />, network: <Globe2 />, tool: <McpServer />, conversation: <MessageSquare />, other: <ShieldCheck />,
 };
 
 function where(row: GrantedRow): string {
@@ -25,7 +25,8 @@ export function GrantRow({ row, dateFormatter, busy, onRevoke }: {
 }) {
   const [expanded, setExpanded] = useState(false);
   const copy = appCopy.settings.grants;
-  const target = grantTargetText(row.target, appCopy.interfaceTemplates.approvalRequest.browserMode.signed_in) || copy.targetUnknown;
+  const approval = appCopy.interfaceTemplates.approvalRequest;
+  const target = grantTargetText(row.target, { signedIn: approval.browserMode.signed_in, deleteConversation: approval.covers.deleteConversation }) || copy.targetUnknown;
   const preview = target.split("\n")[0];
   const date = dateFormatter.format(new Date(row.createdAt));
   return (

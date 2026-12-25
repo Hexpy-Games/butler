@@ -8,6 +8,7 @@ pub(in crate::gateway::application) mod canon_files;
 mod canon_sidebar;
 mod connectors;
 mod core;
+mod deferred_actions;
 mod documents;
 mod initiated;
 mod library;
@@ -219,5 +220,6 @@ fn migrate_app_features(
     connectors::create(connection)?;
     browsing_agent_auto::migrate(connection)?;
     library::recover(connection, butler_data)?;
+    deferred_actions::create(connection)?;
     Ok(())
 }

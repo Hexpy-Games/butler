@@ -70,6 +70,7 @@ mod canon_proposals;
 mod canon_queue;
 mod canon_sidebar;
 mod security_settings;
+mod session_actions;
 mod session_branches;
 mod session_controls;
 mod session_queue;
@@ -392,6 +393,9 @@ async fn route(
         (Method::POST, router::Handler::Messages) => post_message(state, request).await,
         (Method::POST, router::Handler::InternalSubsessionResult) => {
             subsession_result::post(state, request).await
+        }
+        (Method::POST, router::Handler::InternalSessionActions) => {
+            session_actions::post(state, request).await
         }
         (Method::POST, router::Handler::InternalSessionBranches) => {
             session_branches::post(state, request).await

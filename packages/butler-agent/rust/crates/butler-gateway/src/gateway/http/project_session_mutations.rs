@@ -320,7 +320,7 @@ async fn close_project_owners(
     Ok(data)
 }
 
-async fn close_committed_owner<T>(
+pub(super) async fn close_committed_owner<T>(
     state: &HttpState,
     id: &str,
     result: Result<T, GatewayApplicationError>,
@@ -380,6 +380,7 @@ fn session_patch(value: &Value) -> Option<AppSessionUpdate> {
             .and_then(Value::as_str)
             .map(str::to_owned),
         archived: object.get("archived").and_then(Value::as_bool),
+        title_by_tool: false,
     })
 }
 

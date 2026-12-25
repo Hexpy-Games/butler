@@ -13,6 +13,7 @@ pub(super) mod read;
 mod reads;
 #[path = "remote_sessions_state.rs"]
 mod remote_sessions_state;
+pub use remote_sessions_state::remote_running_sessions;
 mod repair;
 mod stopping;
 mod write;

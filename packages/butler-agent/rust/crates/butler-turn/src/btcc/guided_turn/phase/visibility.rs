@@ -1,6 +1,7 @@
 mod browser;
 mod names;
 mod options;
+mod sessions;
 use names::*;
 use std::collections::HashSet;
 
@@ -58,6 +59,7 @@ pub(super) fn legacy_authorized<'a>(
     names.insert("output_check".into());
     authorize_schedules(&mut names, policy, scope);
     authorize_computers(&mut names, policy, scope);
+    sessions::authorize(&mut names, policy);
     apply_access_mode(&mut names, catalog, policy, scope);
     if !scope.worker {
         names.insert(ToolName::ProposePermissionRule.as_str().into());
@@ -287,6 +289,7 @@ fn apply_access_mode(
 /// Their turns start bound to their relation's Work, so they never start Work.
 fn apply_role(names: &mut HashSet<String>, policy: &GuidedExecutionPolicy) {
     authorize_canon(names, policy);
+    sessions::authorize(names, policy);
     if matches!(policy.role, PolicyRole::Steward | PolicyRole::Worker) {
         names.remove("answer_blocks");
         names.remove("resolve_ask");
