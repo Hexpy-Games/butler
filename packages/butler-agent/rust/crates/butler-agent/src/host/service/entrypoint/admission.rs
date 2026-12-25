@@ -63,6 +63,7 @@ pub(super) async fn prepare(
     ));
     super::recover_inbound_queue(queue.clone()).await?;
     stop.check_startup()?;
+    background_commands.stops_with(stop.cancellation().clone());
     let dispatcher = IngressDispatcher::new(
         queue.clone(),
         runtime.btcc.clone(),

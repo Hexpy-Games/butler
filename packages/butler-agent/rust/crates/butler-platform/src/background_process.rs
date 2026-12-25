@@ -10,21 +10,25 @@ use std::{
 use tokio::{
     io::{AsyncRead, AsyncReadExt, AsyncWriteExt},
     process::ChildStdin,
-    sync::watch,
+    sync::{Notify, watch},
 };
 use tokio_util::sync::CancellationToken;
 
 mod ledger;
+mod lines;
 #[cfg(target_os = "linux")]
 mod linux;
 
 pub use ledger::{reap_all, record, remove};
+pub use lines::{LINE_BYTES, LINE_LIMIT, Line, Lines};
 
 /// Combined log tail capacity, in bytes.
 pub const LOG_CAPACITY: usize = 64 * 1024;
 /// SIGKILL completion budget, not a graceful-shutdown allowance. The supervisor
 /// retains the child and exit handles after expiry so cleanup can still finish.
 pub const STOP_WAIT_LIMIT: Duration = Duration::from_secs(3);
+/// How long the exit waits for the output pipes to be read to their end.
+const DRAIN_LIMIT: Duration = Duration::from_secs(1);
 
 /// How the supervisor finished: the exit code (`None` for a signal), or why
 /// completion failed.
@@ -34,6 +38,7 @@ pub type Exit = Result<Option<i32>, String>;
 struct Log {
     ring: VecDeque<u8>,
     total: u64,
+    splitter: lines::Splitter,
 }
 
 /// Owns a command tree. Dropping the handle requests tree termination.
@@ -43,6 +48,7 @@ pub struct BackgroundProcess {
     stdin: tokio::sync::Mutex<Option<ChildStdin>>,
     cancel: CancellationToken,
     running: watch::Receiver<Option<Exit>>,
+    line: Arc<Notify>,
 }
 impl BackgroundProcess {
     /// Start a command that is already prepared and sandboxed, with piped
@@ -62,8 +68,9 @@ impl BackgroundProcess {
             return Err(io::Error::other("Missing piped output"));
         };
         let stdin = child.stdin.take();
-        let out = tokio::spawn(drain(stdout, log.clone()));
-        let err = tokio::spawn(drain(stderr, log.clone()));
+        let line = Arc::new(Notify::new());
+        let mut out = tokio::spawn(drain(stdout, log.clone(), Some(line.clone())));
+        let mut err = tokio::spawn(drain(stderr, log.clone(), None));
         let cancel = CancellationToken::new();
         let stopped = cancel.clone();
         let (send, running) = watch::channel(None);
@@ -79,6 +86,11 @@ impl BackgroundProcess {
             let result = tokio::time::timeout(STOP_WAIT_LIMIT, &mut completion).await;
             match result {
                 Ok(result) => {
+                    // The tree is gone, so the pipes end; a descendant that left the group cannot hold the exit back.
+                    let _ = tokio::time::timeout(DRAIN_LIMIT, async {
+                        let _ = tokio::join!(&mut out, &mut err);
+                    })
+                    .await;
                     let _ = send.send(Some(result.map_err(|error| error.to_string())));
                 }
                 Err(_) => {
@@ -97,6 +109,7 @@ impl BackgroundProcess {
             stdin: tokio::sync::Mutex::new(stdin),
             cancel,
             running,
+            line,
         })
     }
     /// Process id of the containment leader.
@@ -131,6 +144,46 @@ impl BackgroundProcess {
             log.total,
             cursor < oldest,
         )
+    }
+    /// The stdout lines nobody took yet.
+    pub fn lines(&self) -> Lines {
+        self.log
+            .lock()
+            .map(|log| log.splitter.lines.clone())
+            .unwrap_or_default()
+    }
+    /// Forgets the lines a log read from `cursor` up to `next` returned.
+    pub fn forget_lines(&self, cursor: u64, next: u64) {
+        if let Ok(mut log) = self.log.lock() {
+            let from = cursor.max(log.total - log.ring.len() as u64);
+            log.splitter.lines.forget(cursor, from, next);
+        }
+    }
+    /// Forgets the lines before `end`, whatever the log still holds.
+    pub fn take_lines(&self, end: u64) {
+        if let Ok(mut log) = self.log.lock() {
+            log.splitter.lines.forget(0, 0, end);
+        }
+    }
+    /// Resolves when a stdout line waits to be taken.
+    pub async fn next_line(&self) {
+        loop {
+            let notified = self.line.notified();
+            if !self.lines().is_empty() {
+                return;
+            }
+            notified.await;
+        }
+    }
+    /// The last output line that is not blank, at most 500 characters.
+    pub fn last_line(&self) -> String {
+        let (text, ..) = self.log_since(0);
+        text.lines()
+            .rev()
+            .map(str::trim_end)
+            .find(|line| !line.is_empty())
+            .map(|line| line.chars().take(500).collect())
+            .unwrap_or_default()
     }
     /// Write `text` to the command's stdin.
     pub async fn write_stdin(&self, text: &str) -> io::Result<()> {
@@ -183,17 +236,30 @@ impl Drop for Tree {
         let _ = process_control::signal_group(self.0, GroupSignal::Kill);
     }
 }
-async fn drain(mut stream: impl AsyncRead + Unpin, log: Arc<Mutex<Log>>) {
+async fn drain(
+    mut stream: impl AsyncRead + Unpin,
+    log: Arc<Mutex<Log>>,
+    line: Option<Arc<Notify>>,
+) {
     let mut bytes = [0; 4096];
     while let Ok(n) = stream.read(&mut bytes).await {
         if n == 0 {
             break;
         }
+        let mut ended = false;
         if let Ok(mut log) = log.lock() {
+            if line.is_some() {
+                let offset = log.total;
+                let chunk = bytes.get(..n).unwrap_or_default();
+                ended = log.splitter.feed(chunk, offset);
+            }
             let excess = (log.ring.len() + n).saturating_sub(LOG_CAPACITY);
             log.ring.drain(..excess);
             log.ring.extend(bytes.iter().take(n));
             log.total += n as u64;
+        }
+        if ended && let Some(line) = &line {
+            line.notify_one();
         }
     }
 }

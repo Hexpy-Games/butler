@@ -24,7 +24,7 @@ use serde_json::{Map, Value};
 use tokio_util::sync::CancellationToken;
 
 use butler_core::json::JsonDocument;
-use butler_runtime::background_commands::BackgroundCommands;
+use butler_runtime::background_commands::{BackgroundCommands, WakeRequest};
 use butler_runtime::context::ToolOutput;
 use butler_turn::btcc::{BtccError, TargetScope};
 use butler_turn::workspace::{
@@ -65,9 +65,16 @@ pub(crate) struct CommandScope<'a> {
     /// Outside Full Access, the kernel keeps secrets unreadable to commands
     /// that run with the user's access, on hosts that can.
     pub deny_secret_reads: bool,
-    /// The conversation and starting session a background command's job
-    /// belongs to, and the registry it joins.
-    pub background: Option<(String, String, Arc<BackgroundCommands>)>,
+    pub background: Option<BackgroundScope>,
+}
+
+/// The job a background command becomes: its conversation, the session that started it, the registry it joins and whether it wakes the conversation.
+#[derive(Clone)]
+pub(crate) struct BackgroundScope {
+    pub session: String,
+    pub agent: String,
+    pub jobs: Arc<BackgroundCommands>,
+    pub wake: Option<WakeRequest>,
 }
 
 pub(crate) struct PreparedCommandEffect {

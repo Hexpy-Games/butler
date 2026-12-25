@@ -15,6 +15,12 @@ use std::{
 };
 use tokio_util::sync::CancellationToken;
 
+mod wake;
+
+pub use wake::{
+    CommandEnd, CommandEvents, CommandWakes, Saved, WaitingCommand, WakeOn, WakeRequest,
+};
+
 // A failed background receipt may be consumed once by HTTP, then expires.
 const FAILED_RECEIPT_TTL: Duration = Duration::from_secs(5);
 /// Running jobs per session.
@@ -33,6 +39,7 @@ pub struct BackgroundCommands {
     generations: Mutex<HashMap<String, u64>>,
     starts: tokio::sync::Mutex<()>,
     notify: Mutex<Option<Notify>>,
+    wakes: wake::Wakes,
 }
 struct Job {
     session: String,
@@ -44,6 +51,7 @@ struct Job {
     handle: BackgroundStarted,
     created_at: String,
     failure_reported: AtomicBool,
+    wake: Option<wake::JobWake>,
 }
 struct Mount {
     session: String,
@@ -67,7 +75,7 @@ impl BackgroundCommands {
         self: &Arc<Self>,
         (session, agent): (&str, &str),
         command: &str,
-        port: Option<u16>,
+        (port, wake): (Option<u16>, Option<WakeRequest>),
         spawn: impl Future<Output = Result<BackgroundStarted, E>>,
     ) -> Result<Value, StartError<E>> {
         let guard = self.starts.lock().await;
@@ -76,6 +84,9 @@ impl BackgroundCommands {
             && listening(port).await
         {
             return Err(StartError::Refused("port_in_use"));
+        }
+        if wake.is_some() && self.sink().is_none() {
+            return Err(StartError::Refused("wake_unavailable"));
         }
         let handle = spawn.await.map_err(StartError::Spawn)?;
         let id = format!("j-{}", uuid::Uuid::new_v4().simple());
@@ -88,6 +99,7 @@ impl BackgroundCommands {
             handle,
             created_at: chrono::Utc::now().to_rfc3339(),
             failure_reported: AtomicBool::new(false),
+            wake: wake.as_ref().map(|wake| wake::JobWake::new(wake.on)),
         });
         if let Err(reason) = self.register(&id, generation, &job) {
             drop(guard);
@@ -95,6 +107,16 @@ impl BackgroundCommands {
             return Err(StartError::Refused(reason));
         }
         drop(guard); // The first-output window must not block another start or archive.
+        let waking = match wake {
+            Some(request) => match self.begin_wake(&id, &job, request).await {
+                Ok(started) => Some(started),
+                Err(reason) => {
+                    let _ = self.stop_entry(&id, &job, true).await;
+                    return Err(StartError::Refused(reason));
+                }
+            },
+            None => None,
+        };
         self.watch_exit(&job);
         self.notify(session, &[]);
         match port {
@@ -110,6 +132,11 @@ impl BackgroundCommands {
         result["status"] = json!("ok");
         result["log"] = json!(log);
         result["cursor"] = json!(cursor);
+        if let Some(started) = waking {
+            let exited = result["exited"] == true;
+            self.returned(&id, &job, cursor, exited).await;
+            let _ = started.send(());
+        }
         Ok(result)
     }
     fn admit(&self, session: &str, port: Option<u16>) -> Result<u64, &'static str> {
@@ -247,6 +274,7 @@ impl BackgroundCommands {
             .await;
     }
     async fn stop_entry(&self, id: &str, job: &Arc<Job>, report: bool) -> Result<(), &'static str> {
+        Self::mark_stopped(job);
         let failed = job.handle.process.stop().await.is_err();
         if failed && !report {
             // An event can finish before its HTTP lifecycle caller arrives.
@@ -263,6 +291,7 @@ impl BackgroundCommands {
                 jobs.remove(id);
             }
         }
+        self.withdraw(id, job).await;
         self.notify(&job.session, &[]);
         // The platform supervisor retains cleanup ownership even after timeout
         // and removal here. A concurrent waiter shares this entry's completion.
@@ -354,13 +383,18 @@ impl BackgroundCommands {
             return;
         };
         closed.insert(session.into());
+        drop(closed);
+        self.cancel_session(session);
+    }
+    /// Stops the session's jobs and closes its viewers; new jobs may still start.
+    pub fn cancel_session(&self, session: &str) {
         if let Ok(mut generations) = self.generations.lock() {
             let generation = generations.entry(session.into()).or_default();
             *generation = generation.wrapping_add(1);
         }
-        drop(closed);
         if let Ok(jobs) = self.jobs.lock() {
             for job in jobs.values().filter(|job| job.session == session) {
+                Self::mark_stopped(job);
                 job.handle.process.cancellation().cancel();
             }
         }
@@ -423,6 +457,9 @@ fn describe(id: &str, job: &Job) -> Value {
         && !moved.is_empty()
     {
         value["sandbox_violation"] = json!(moved);
+    }
+    if let Some(wake) = &job.wake {
+        value["wake"] = json!(wake.on.as_str());
     }
     value
 }

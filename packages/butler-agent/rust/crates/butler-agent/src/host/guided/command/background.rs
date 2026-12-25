@@ -1,15 +1,14 @@
 //! `run_command` with `background: true`: the command starts exactly as it
 //! would in the foreground, and the caller holds its job instead of waiting.
 use super::{
-    CommandExecution, CommandScope, GuidedCommand, active_root, command_admitted, error,
-    not_admitted, observation_input, registered_access,
+    BackgroundScope, CommandExecution, CommandScope, GuidedCommand, active_root, command_admitted,
+    error, not_admitted, observation_input, registered_access,
 };
 use butler_core::json::JsonDocument;
-use butler_runtime::background_commands::{BackgroundCommands, StartError};
+use butler_runtime::background_commands::StartError;
 use butler_turn::btcc::BtccError;
 use butler_turn::workspace::GuidedCommandInput;
 use serde_json::{Map, Value, json};
-use std::sync::Arc;
 
 pub(super) fn requested(args: &Map<String, Value>) -> bool {
     args.get("background").and_then(Value::as_bool) == Some(true)
@@ -57,10 +56,10 @@ pub(super) async fn start(
     owner: &GuidedCommand,
     mut input: GuidedCommandInput,
     args: &Map<String, Value>,
-    background: Option<&(String, String, Arc<BackgroundCommands>)>,
+    background: Option<&BackgroundScope>,
 ) -> Result<JsonDocument, BtccError> {
     let background = background.filter(|_| !butler_models::models::sealed::is_enabled());
-    let Some((session, agent, jobs)) = background else {
+    let Some(scope) = background else {
         return encoded(&json!({"status":"not_dispatched","reason":"background_unavailable"}));
     };
     input.background = true;
@@ -69,11 +68,12 @@ pub(super) async fn start(
         .and_then(Value::as_u64)
         .and_then(|port| u16::try_from(port).ok());
     let command = input.command.clone();
-    let started = jobs
+    let started = scope
+        .jobs
         .start(
-            (session, agent),
+            (&scope.session, &scope.agent),
             &command,
-            port,
+            (port, scope.wake.clone()),
             owner.commands.start_background(input),
         )
         .await;
