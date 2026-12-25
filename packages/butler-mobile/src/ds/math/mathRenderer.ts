@@ -23,17 +23,15 @@ import "@mathjax/src/mjs/input/tex/textmacros/TextMacrosConfiguration.js";
 import "@mathjax/src/mjs/input/tex/verb/VerbConfiguration.js";
 import { mathjax } from "@mathjax/src/mjs/mathjax.js";
 import { SVG } from "@mathjax/src/mjs/output/svg.js";
+import { mathMacros } from "./mathMacros";
 
 /** One unbreakable piece of a formula, sized in math ems: height above and depth below the baseline, gap the space after it. */
 export interface MathPart { svg: string; width: number; height: number; depth: number; gap: number; newline: boolean }
 
 const packages = ["base", "ams", "amscd", "boldsymbol", "braket", "cancel", "color", "configmacros", "enclose", "extpfeil",
   "gensymb", "mathtools", "newcommand", "textcomp", "textmacros", "verb", "inline-tag"];
-/** Shorthands KaTeX knows and MathJax does not. */
-const macros = {
-  N: "\\mathbb{N}", Z: "\\mathbb{Z}", argmax: "\\operatorname*{argmax}", argmin: "\\operatorname*{argmin}",
-  bm: ["\\boldsymbol{#1}", 1], sout: ["\\enclose{horizontalstrike}{#1}", 1],
-};
+/** Past this many ems a formula is no longer something a screen can paint. */
+const MAX_SIDE = 250, MAX_AREA = 4000;
 /** The widths in em of the spaces MathJax names by size at a line break. */
 const NAMED_GAPS = [0, 0.111, 0.167, 0.222, 0.278, 0.333];
 // Pretendard's Hangul advance at the size MathJax gives text in a formula.
@@ -54,9 +52,17 @@ function clipWindow(node: LiteElement, index: number) {
   adaptor.replace(group, node);
 }
 
+/** MathJax repeats the source on every node; nothing here reads it. */
+function dropSource(node: LiteElement) {
+  adaptor.removeAttribute(node, "data-latex");
+  for (const child of adaptor.childNodes(node)) if ("children" in child) dropSource(child);
+}
+
 function mathPart(svg: LiteElement): MathPart {
   const [, top, width, full] = adaptor.getAttribute(svg, "viewBox").split(" ").map((n: string) => Number(n) / 1000) as [number, number, number, number];
   adaptor.tags(svg, "svg").filter(inner => inner !== svg).forEach(clipWindow);
+  if (Math.max(width, full) > MAX_SIDE || width * full > MAX_AREA) throw new Error("too large");
+  dropSource(svg);
   return { svg: adaptor.outerHTML(svg), width, height: -top, depth: top + full, gap: 0, newline: false };
 }
 
@@ -81,7 +87,7 @@ export function renderMath(value: string, display: boolean): MathPart[] | null {
   try {
     // A document per formula: the macros and labels of one never reach another.
     const page = mathjax.document("", {
-      InputJax: new TeX({ packages, macros, formatError: refuse }),
+      InputJax: new TeX({ packages, macros: mathMacros, formatError: refuse }),
       OutputJax: new SVG({ fontCache: "none", unknownFamily: "Pretendard-Regular" }),
       compileError: refuse,
       typesetError: refuse,

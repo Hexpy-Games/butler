@@ -16,7 +16,7 @@ const MATH_EM = 1.21;
 /** iOS puts an inline view on the descent line of UIKit's default font (Helvetica 12) at the bottom of the line; Android on the baseline. */
 const IOS_VIEW_DESCENT = 2.76;
 
-/** An arriving answer is parsed again on every update. */
+/** An arriving answer is parsed again on every update; the limit is well above the formulas of one screen's texts. */
 const drawn = new Map<string, MathPart[] | null>();
 
 export function drawMath(token: MathToken): MathPart[] | null {
@@ -27,7 +27,7 @@ export function drawMath(token: MathToken): MathPart[] | null {
   // Required here so MathJax runs only from the first formula on.
   const { renderMath } = require("./mathRenderer") as typeof import("./mathRenderer");
   const parts = renderMath(token.value, token.display);
-  if (drawn.size >= 200) drawn.clear();
+  if (drawn.size >= 1000) drawn.clear();
   drawn.set(key, parts);
   return parts;
 }
@@ -65,13 +65,16 @@ const Part = memo(function Part({ part, fontSize, lineHeight, scale, color, disp
 
 const hidden: TextStyle = { fontSize: 0.01, letterSpacing: 0, color: "transparent" };
 
+/** Formula source on one line, as TeX reads it: a newline is a space, a comment ends with its line. A newline in the hidden source would add an empty line. */
+const oneLine = (source: string) => source.replace(/(\\.)|%.*\n[ \t]*|\n/g, (match, escaped?: string) => escaped ?? (match === "\n" ? " " : ""));
+
 /** A formula inside a DS text; `font.lineHeight` is the line height that text really has. */
 export function MathInline({ token, font, display = false }: { token: MathToken; font: MathFont; display?: boolean }) {
   const parts = drawMath(token);
   if (!parts?.length) return <BaseText selectable>{token.text}</BaseText>;
   return <>
     {/* The invisible source is what a copied selection and a screen reader get, and it gives the paragraph its line height when the formula comes first. */}
-    <BaseText selectable style={hidden}>{token.text}</BaseText>
+    <BaseText selectable style={hidden}>{oneLine(token.text)}</BaseText>
     {parts.map((part, index) => <Fragment key={index}>
       <Part part={part} {...font} display={display} />
       {part.newline ? <BaseText selectable>{"\n"}</BaseText> : null}

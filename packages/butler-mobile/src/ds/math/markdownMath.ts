@@ -15,6 +15,20 @@ function nextMath(source: string, from: number, open: boolean): { index: number;
   return null;
 }
 
+/** `nextMath` for marked, which asks again after every token with a shorter rest of the same text: one search answers until its formula is passed. */
+function mathFinder(open: boolean): (source: string) => number | undefined {
+  let searched = "", found: number | undefined;
+  return source => {
+    const passed = searched.length - source.length;
+    if (!searched.endsWith(source) || (found !== undefined && found < passed)) {
+      searched = source;
+      found = nextMath(source, 0, open)?.index;
+      return found;
+    }
+    return found === undefined ? undefined : found - passed;
+  };
+}
+
 /** `masked`, marked's copy of the text with links and code blanked out, with formulas blanked out too: emphasis never starts or ends inside one. */
 function hideMath(source: string, masked: string, open: boolean): string {
   const offset = masked.length - source.length;
@@ -51,7 +65,7 @@ function mathMarked(open: boolean): Marked {
       tokenizer: source => mathBlock(source, open),
     }, {
       name: "math", level: "inline",
-      start: source => nextMath(source, 0, open)?.index,
+      start: mathFinder(open),
       tokenizer(source, tokens) {
         const before = tokens.at(-1)?.raw.slice(-1) ?? "";
         const math = matchMath(before + source, before.length, open);
