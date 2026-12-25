@@ -191,7 +191,7 @@ async fn chat_add_applies_the_answered_values() -> Result<(), HarnessError> {
     s.finish().await?;
 
     const PROMPT: &str = "Wait for the remote gate.";
-    let (deployed, script, _server, _authority, chat) =
+    let (deployed, script, server, authority, chat) =
         super::remote_sessions::remote_chat("COMPUTER-CHAT-TCP", "full_access").await?;
     let work = deployed.remote.0.home.join("work");
     script.rounds.lock().unwrap().insert(
@@ -226,6 +226,13 @@ async fn chat_add_applies_the_answered_values() -> Result<(), HarnessError> {
         .wait_terminal(&chat, &turn, Duration::from_secs(60))
         .await?;
     assert_eq!(turn_state(&done), "delivered");
+    drop((
+        deployed.remote,
+        deployed.sshd,
+        deployed.files,
+        server,
+        authority,
+    ));
     deployed.s.finish().await
 }
 
