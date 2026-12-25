@@ -1,5 +1,5 @@
 diff --git a/ios/RNUITextView.mm b/ios/RNUITextView.mm
-index d7cf2216206d1ca6ebde9be2f7e0bed93d4cbf18..147a636f6ac9607d8348d6d3f4a319e729e1a8e2 100644
+index d7cf2216206d1ca6ebde9be2f7e0bed93d4cbf18..c66bc2233dc87bb3031e10bed8a9e7a784402f93 100644
 --- a/ios/RNUITextView.mm
 +++ b/ios/RNUITextView.mm
 @@ -175,6 +175,15 @@ - (instancetype)initWithFrame:(CGRect)frame
@@ -18,17 +18,18 @@ index d7cf2216206d1ca6ebde9be2f7e0bed93d4cbf18..147a636f6ac9607d8348d6d3f4a319e7
      [self addSubview:_textView];
  
      _pressGestureRecognizer = [[RNUITextViewPressGestureRecognizer alloc] initWithTarget:self
-@@ -252,7 +261,8 @@ - (void)drawRect:(CGRect)rect
+@@ -252,7 +261,9 @@ - (void)drawRect:(CGRect)rect
    const auto &props = *std::static_pointer_cast<RNUITextViewProps const>(_props);
  
    const auto attrString = _state->getData().attributedString;
 -  const auto convertedAttrString = RCTNSAttributedStringFromAttributedString(attrString);
 +  const auto convertedAttrString = [RCTNSAttributedStringFromAttributedString(attrString) mutableCopy];
 +  RCTApplyBaselineOffset(convertedAttrString);
++  [self pressInlineViewsAsText:convertedAttrString];
  
    // Setting attributedText clears any active text selection. Bail out entirely
    // when neither the text nor its layout changed so a JS-side state update made
-@@ -414,6 +424,21 @@ - (void)handleOutsideTap:(UITapGestureRecognizer *)sender
+@@ -414,6 +425,21 @@ - (void)handleOutsideTap:(UITapGestureRecognizer *)sender
  
  // MARK: - Touch handling
  
@@ -50,7 +51,7 @@ index d7cf2216206d1ca6ebde9be2f7e0bed93d4cbf18..147a636f6ac9607d8348d6d3f4a319e7
  - (NSString *)highlightGroupForEventEmitter:(std::shared_ptr<const RNUITextViewChildEventEmitter>)eventEmitter
                         suppressHighlighting:(BOOL *)suppressHighlighting
                              hasPressHandler:(BOOL *)hasPressHandler
-@@ -810,6 +835,50 @@ - (CGPoint)getLocationOfPress:(UIGestureRecognizer*)sender
+@@ -810,6 +836,70 @@ - (CGPoint)getLocationOfPress:(UIGestureRecognizer*)sender
  
  // MARK: - UITextViewDelegate
  
@@ -60,16 +61,17 @@ index d7cf2216206d1ca6ebde9be2f7e0bed93d4cbf18..147a636f6ac9607d8348d6d3f4a319e7
 +  return NO;
 +}
 +
-+// Copy the text an inline view stands for instead: the transparent text right before it.
++// Copy the text an inline view stands for instead.
 +- (UITextItemMenuConfiguration *)textView:(UITextView *)textView menuConfigurationForTextItem:(UITextItem *)textItem defaultMenu:(UIMenu *)defaultMenu API_AVAILABLE(ios(17.0))
 +{
 +  if (textItem.contentType != UITextItemContentTypeTextAttachment) {
 +    return [UITextItemMenuConfiguration configurationWithMenu:defaultMenu];
 +  }
-+  NSString *source = textView.selectable ? [self transparentTextBefore:textItem.range.location] : nil;
-+  if (!source) {
++  const auto range = [self rangeOfTextForInlineViewAt:textItem.range.location in:textView.attributedText];
++  if (!textView.selectable || range.location == NSNotFound) {
 +    return nil;
 +  }
++  NSString *source = [textView.attributedText.string substringWithRange:range];
 +  NSString *title = [[NSBundle bundleForClass:UIApplication.class] localizedStringForKey:@"Copy" value:nil table:nil];
 +  UIAction *copy = [UIAction actionWithTitle:title
 +                                      image:[UIImage systemImageNamed:@"doc.on.doc"]
@@ -80,22 +82,41 @@ index d7cf2216206d1ca6ebde9be2f7e0bed93d4cbf18..147a636f6ac9607d8348d6d3f4a319e7
 +  return [UITextItemMenuConfiguration configurationWithMenu:[UIMenu menuWithChildren:@[ copy ]]];
 +}
 +
-+- (NSString *)transparentTextBefore:(NSUInteger)location
++// An inline view belongs to the link of the text it stands for.
++- (void)pressInlineViewsAsText:(NSMutableAttributedString *)text
 +{
-+  NSAttributedString *text = _textView.attributedText;
-+  // Several inline views, on several lines, may stand for one text.
++  [text enumerateAttribute:NSAttachmentAttributeName
++                   inRange:NSMakeRange(0, text.length)
++                   options:0
++                usingBlock:^(NSTextAttachment *attachment, NSRange range, BOOL *stop) {
++    const auto source = attachment ? [self rangeOfTextForInlineViewAt:range.location in:text] : NSMakeRange(NSNotFound, 0);
++    if (source.location == NSNotFound) {
++      return;
++    }
++    NSData *eventEmitter = [text attribute:RCTAttributedStringEventEmitterKey atIndex:source.location effectiveRange:nullptr];
++    if (eventEmitter) {
++      [text addAttribute:RCTAttributedStringEventEmitterKey value:eventEmitter range:range];
++    }
++  }];
++}
++
++// The transparent text right before an inline view is the text it stands for.
++- (NSRange)rangeOfTextForInlineViewAt:(NSUInteger)location in:(NSAttributedString *)text
++{
++  // Several inline views may stand for one text, on several lines that each start with a transparent space.
 +  for (NSUInteger end = location; end > 0; end--) {
 +    NSRange run;
 +    UIColor *color = [text attribute:NSForegroundColorAttributeName atIndex:end - 1 longestEffectiveRange:&run inRange:NSMakeRange(0, end)];
-+    if (color && CGColorGetAlpha(color.CGColor) == 0) {
-+      return [text.string substringWithRange:run];
++    const auto transparent = color && CGColorGetAlpha(color.CGColor) == 0;
++    const auto character = [text.string characterAtIndex:end - 1];
++    if (transparent && character != ' ') {
++      return run;
 +    }
-+    const unichar character = [text.string characterAtIndex:end - 1];
-+    if (character != NSAttachmentCharacter && character != '\n') {
-+      return nil;
++    if (!transparent && character != NSAttachmentCharacter && character != '\n') {
++      break;
 +    }
 +  }
-+  return nil;
++  return NSMakeRange(NSNotFound, 0);
 +}
 +
  - (void)textViewDidChangeSelection:(UITextView *)textView

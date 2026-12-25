@@ -25,6 +25,7 @@ export const mathMacros: Record<string, Macro> = {
   argmax: "\\operatorname*{arg\\,max}", argmin: "\\operatorname*{arg\\,min}", plim: "\\operatorname*{plim}\\limits",
   llbracket: "\\mathopen{[\\mkern-3.2mu[}", rrbracket: "\\mathclose{]\\mkern-3.2mu]}",
   lBrace: "\\mathopen{\\{\\mkern-3.2mu[}", rBrace: "\\mathclose{]\\mkern-3.2mu\\}}",
+  notag: "", nonumber: "", relax: "",
   notni: "\\not\\ni", pounds: "\\text{£}", copyright: "\\text{©}", P: "\\text{¶}",
   underbar: ["\\underline{\\text{#1}}", 1], raisebox: ["\\raise #1 {\\text{#2}}", 2], sout: ["\\enclose{horizontalstrike}{#1}", 1],
 };

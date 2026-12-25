@@ -1,5 +1,5 @@
-import { Fragment, memo } from "react";
-import { Platform, ScrollView, useWindowDimensions, View, type TextStyle } from "react-native";
+import { Fragment, memo, useState } from "react";
+import { Platform, ScrollView, View, type TextStyle } from "react-native";
 import { SvgXml } from "react-native-svg";
 import { BaseText } from "../internal/BaseText";
 import { Text, type TextTone } from "../Text";
@@ -45,7 +45,8 @@ export function mathRoom(parts: MathPart[], font: MathFont): { lineHeight: numbe
 }
 
 const Part = memo(function Part({ part, fontSize, lineHeight, scale, color, display }: MathFont & { part: MathPart; display: boolean }) {
-  const wide = useWindowDimensions().width / 2;
+  // Wider than the text: only then it takes touches of its own, to scroll.
+  const [scrolls, setScrolls] = useState(false);
   const em = fontSize * scale * MATH_EM;
   const rise = Platform.OS === "ios"
     ? (DESCENT * fontSize + (lineHeight - (ASCENT + DESCENT) * fontSize) / 2) * scale - IOS_VIEW_DESCENT : 0;
@@ -54,11 +55,12 @@ const Part = memo(function Part({ part, fontSize, lineHeight, scale, color, disp
   const height = Math.max(1, above + below);
   const viewBox = [0, -above, width, height].map(n => n * 1000 / em).join(" ");
   const drawing = <SvgXml xml={part.svg} viewBox={viewBox} width={width} height={height} color={color} />;
-  const scrolls = !display && part.width * em > wide;
   return <View pointerEvents={scrolls ? "auto" : "none"}
     style={{ width: (part.width + part.gap) * em, height: ASCENT * fontSize * scale, maxWidth: display ? undefined : "100%" }}>
-    <View style={{ position: "absolute", left: 0, right: part.gap * em, bottom: rise - below }}>
-      {scrolls ? <ScrollView horizontal alwaysBounceHorizontal={false} showsHorizontalScrollIndicator={false}>{drawing}</ScrollView> : drawing}
+    {/* An inline view gets no layout event itself, the views in it do. */}
+    <View style={{ position: "absolute", left: 0, right: part.gap * em, bottom: rise - below }}
+      onLayout={display ? undefined : event => setScrolls(event.nativeEvent.layout.width < part.width * em - 1)}>
+      {scrolls ? <ScrollView horizontal alwaysBounceHorizontal={false}>{drawing}</ScrollView> : drawing}
     </View>
   </View>;
 });
@@ -77,7 +79,8 @@ export function MathInline({ token, font, display = false }: { token: MathToken;
     <BaseText selectable style={hidden}>{oneLine(token.text)}</BaseText>
     {parts.map((part, index) => <Fragment key={index}>
       <Part part={part} {...font} display={display} />
-      {part.newline ? <BaseText selectable>{"\n"}</BaseText> : null}
+      {/* A line that starts with a formula needs a character for its line height. */}
+      {part.newline ? <><BaseText selectable>{"\n"}</BaseText><BaseText selectable style={hidden}>{" "}</BaseText></> : null}
     </Fragment>)}
   </>;
 }
