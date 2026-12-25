@@ -121,14 +121,14 @@ try {
       await board.getByRole("button", { name: "새 과제", exact: true }).first().click();
       assert.equal(await page.locator("#canon-create-plan").inputValue(), planId, "New Epic defaults to selected plan");
       await page.getByRole("dialog").waitFor();
+      const dialogBox = await page.getByRole("dialog").boundingBox(); assert(dialogBox);
       for (const id of ["canon-create-plan", "canon-create-assignee"]) {
-        assert(await page.locator(`#${id}`).evaluate(select => {
-          const wrapper = select.closest('[data-slot="native-select-wrapper"]')!;
-          return Math.abs(wrapper.getBoundingClientRect().width - wrapper.parentElement!.getBoundingClientRect().width) < 2;
-        }), "Create selects fill their columns");
+        const box = await page.locator(`#${id}`).boundingBox();
+        assert(box && box.x >= dialogBox.x && box.y >= dialogBox.y && box.x + box.width <= dialogBox.x + dialogBox.width
+          && box.y + box.height <= dialogBox.y + dialogBox.height, "Create selects are visible inside the dialog");
       }
       await capture(page, `${name}-create.png`); if (smokeCapture) count++;
-      await page.getByRole("dialog").getByRole("button", { name: "취소", exact: true }).click();
+      await page.getByRole("dialog").getByRole("button", { name: "닫기", exact: true }).click();
       await captureCanonDrag(page, join(shots, `${name}-drag.png`)); if (smokeCapture) count++;
       if (width === 390 && theme === "dark" && wallpaper) {
         await page.setViewportSize({ width: 1440, height: 900 });

@@ -6,8 +6,8 @@ use std::sync::Arc;
 
 use serde_json::Value;
 
-use crate::btcc::BtccSource;
 use crate::btcc::storage::BtccStorage;
+use crate::btcc::{AccessMode, BtccSource};
 use butler_core::locale::LocaleCollation;
 
 /// Failures of authority requests (permission, schedule and modify decisions).
@@ -464,7 +464,7 @@ pub(crate) trait AuthorityRepository {
         record: &AuthorityAdmissionInput,
         generation: i64,
     ) -> AuthorityResult<Option<AuthorityRecord>>;
-    fn insert(&mut self, record: &AuthorityRecord) -> AuthorityResult<()>;
+    fn insert(&mut self, record: &AuthorityRecord, mode: &AccessMode) -> AuthorityResult<()>;
     fn find_ref(&mut self, request_ref: &str) -> AuthorityResult<Option<AuthorityRecord>>;
     fn decide(&mut self, write: DecisionWrite) -> AuthorityResult<Option<AuthorityRecord>>;
     fn settle_question_followup(&mut self, request_ref: &str) -> AuthorityResult<()>;

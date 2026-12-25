@@ -1,5 +1,6 @@
 use rusqlite::Connection;
 
+use crate::btcc::AccessMode;
 use crate::btcc::AuthorityError;
 use crate::btcc::authority::contracts::{
     AuthorityAdmissionInput, AuthorityRecord, AuthorityRepository, AuthorityResult, DecisionWrite,
@@ -56,8 +57,8 @@ impl AuthorityRepository for SqliteAuthorityRepository<'_> {
     ) -> AuthorityResult<Option<AuthorityRecord>> {
         query::find_slot(self.db, input, generation)
     }
-    fn insert(&mut self, record: &AuthorityRecord) -> AuthorityResult<()> {
-        write::insert(self.db, record)
+    fn insert(&mut self, record: &AuthorityRecord, mode: &AccessMode) -> AuthorityResult<()> {
+        write::insert(self.db, record, mode)
     }
     fn find_ref(&mut self, request_ref: &str) -> AuthorityResult<Option<AuthorityRecord>> {
         query::find(self.db, "request_ref", request_ref)
