@@ -4,7 +4,7 @@ use std::collections::HashMap;
 use std::process::Stdio;
 use std::time::Duration;
 
-use serde_json::{Map, Value, json};
+use serde_json::{Value, json};
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader, Lines};
 use tokio::process::{Child, ChildStdin, ChildStdout};
 use tokio_util::sync::CancellationToken;
@@ -16,7 +16,8 @@ use super::claude_launch::{ClaudeSessionFiles, build_args, write_instructions};
 use super::cli_status::{CLAUDE_MIN_VERSION, meets_min_version};
 use super::shared::{
     ExternalContext, ExternalLaunchConfig, ExternalToolHandler, LoopStep, PromptOutcome,
-    SessionRefStore, StreamAccumulator, emit_event, io_err, next_child_event,
+    SessionRefStore, StreamAccumulator, claude_may_run, io_err, next_child_event,
+    printable_tool_name,
 };
 
 const RESULT_EXIT_GRACE: Duration = Duration::from_secs(5);
@@ -24,13 +25,17 @@ const RESULT_EXIT_GRACE: Duration = Duration::from_secs(5);
 enum ClaudeTerminal {
     Answer(String),
     RuntimeFailure(String),
+    ForeignTool(String),
 }
 
 pub(super) struct ClaudeClient {
     child: Child,
     stdin: Option<ChildStdin>,
     lines: Lines<BufReader<ChildStdout>>,
-    pending_builtins: HashMap<String, String>,
+    /// Names of the Butler tools offered this turn.
+    tool_names: Vec<String>,
+    /// Calls of other tools still waiting for a result, by `tool_use` id.
+    foreign_calls: HashMap<String, String>,
 }
 
 impl ClaudeClient {
@@ -59,9 +64,6 @@ impl ClaudeClient {
         {
             Ok(outcome) => Ok(Some(outcome)),
             Err(error) => {
-                client
-                    .fail_pending_builtins(context.progress, "Claude CLI stopped with an error.")
-                    .await;
                 client.kill().await;
                 Err(error)
             }
@@ -90,6 +92,8 @@ impl ClaudeClient {
             .current_dir(&launch.workspace_dir)
             .env("BUTLER_TURN_TOKEN", &launch.token)
             .env("CLAUDE_CODE_DISABLE_AUTO_MEMORY", "1")
+            // Else claude reads an `@/path` in the prompt itself, past the hook.
+            .env("CLAUDE_CODE_DISABLE_FILE_MENTIONS", "1")
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::from(stderr))
@@ -110,7 +114,8 @@ impl ClaudeClient {
             child,
             stdin: Some(stdin),
             lines: BufReader::new(stdout).lines(),
-            pending_builtins: HashMap::new(),
+            tool_names: launch.tool_names.clone(),
+            foreign_calls: HashMap::new(),
         }))
     }
 
@@ -121,6 +126,23 @@ impl ClaudeClient {
         context: &mut ExternalContext<'_, H>,
     ) -> Result<PromptOutcome, AgentLoopError> {
         let mut stream = StreamAccumulator::new();
+        let outcome = self
+            .exchange(prompt, tool_output, &mut stream, context)
+            .await;
+        // A failed or stopped run leaves no answer behind.
+        if outcome.is_err() {
+            stream.discard(context.progress).await;
+        }
+        outcome
+    }
+
+    async fn exchange<H: ExternalToolHandler>(
+        &mut self,
+        prompt: &str,
+        tool_output: Option<&str>,
+        stream: &mut StreamAccumulator,
+        context: &mut ExternalContext<'_, H>,
+    ) -> Result<PromptOutcome, AgentLoopError> {
         let content = match tool_output {
             Some(output) => json!([
                 { "type": "text", "text": prompt },
@@ -132,17 +154,11 @@ impl ClaudeClient {
             "type": "user",
             "message": { "role": "user", "content": content }
         });
-        if let Err(error) = self.write_stdin_line(&line).await {
-            stream.discard(context.progress).await;
-            return Err(error);
-        }
+        self.write_stdin_line(&line).await?;
         loop {
             match next_child_event(&mut self.lines, context).await? {
                 LoopStep::Cancelled => {
                     self.kill().await;
-                    stream.discard(context.progress).await;
-                    self.fail_pending_builtins(context.progress, "Cancelled")
-                        .await;
                     return Err(propagated(super::super::invalid_contract(
                         BtccCode::TurnCancelled,
                     )));
@@ -150,8 +166,6 @@ impl ClaudeClient {
                 LoopStep::Suspended(continuation) => {
                     self.kill().await;
                     stream.discard(context.progress).await;
-                    self.fail_pending_builtins(context.progress, "Stopped: waiting for approval")
-                        .await;
                     return Ok(PromptOutcome::Suspend(continuation));
                 }
                 LoopStep::Line(None) => {
@@ -160,7 +174,7 @@ impl ClaudeClient {
                             ClaudeTerminal::RuntimeFailure(
                                 "Claude CLI closed stdout before returning a result.".to_owned(),
                             ),
-                            &stream,
+                            stream,
                             context.progress,
                             context.cancellation,
                         )
@@ -173,7 +187,7 @@ impl ClaudeClient {
                     if let Some(terminal) = self
                         .handle_message(
                             &parsed,
-                            &mut stream,
+                            stream,
                             context.progress,
                             &mut context.session_refs,
                         )
@@ -182,7 +196,7 @@ impl ClaudeClient {
                         return self
                             .finish_terminal(
                                 terminal,
-                                &stream,
+                                stream,
                                 context.progress,
                                 context.cancellation,
                             )
@@ -207,10 +221,14 @@ impl ClaudeClient {
                 Ok(PromptOutcome::Answer(answer))
             }
             ClaudeTerminal::RuntimeFailure(message) => {
-                self.fail_pending_builtins(progress, &message).await;
                 stream.discard(progress).await;
                 self.wait_or_kill(cancellation, RESULT_EXIT_GRACE).await;
                 Ok(PromptOutcome::RuntimeFailure(message))
+            }
+            ClaudeTerminal::ForeignTool(name) => {
+                self.kill().await;
+                stream.discard(progress).await;
+                Ok(PromptOutcome::ForeignTool(name))
             }
         }
     }
@@ -247,10 +265,7 @@ impl ClaudeClient {
                 self.observe_assistant(message, stream, progress).await;
                 Ok(None)
             }
-            "user" => {
-                self.observe_user(message, progress).await;
-                Ok(None)
-            }
+            "user" => Ok(self.observe_user(message).map(ClaudeTerminal::ForeignTool)),
             "result" => {
                 if let Some(session_id) = non_empty_str(message.get("session_id")) {
                     session_refs.persist(&session_id).await?;
@@ -289,62 +304,34 @@ impl ClaudeClient {
                         stream.push_delta(text, progress).await;
                     }
                 }
-                Some("tool_use") => {
-                    let Some(name) = non_empty_str(block.get("name")) else {
-                        continue;
-                    };
-                    if name.starts_with("mcp__butler__") {
-                        continue;
-                    }
-                    let Some(id) = non_empty_str(block.get("id")) else {
-                        continue;
-                    };
-                    self.pending_builtins.insert(id.clone(), name.clone());
-                    emit_builtin_event(progress, "tool.started", "started", &id, &name, None).await;
-                }
+                Some("tool_use") => self.observe_tool_use(block),
                 _ => {}
             }
         }
     }
 
-    async fn observe_user(&mut self, message: &Value, progress: &dyn AgentLoopProgress) {
-        let Some(blocks) = content_blocks(message) else {
+    fn observe_tool_use(&mut self, block: &Value) {
+        let (Some(id), Some(name)) = (
+            non_empty_str(block.get("id")),
+            non_empty_str(block.get("name")),
+        ) else {
             return;
         };
-        for block in blocks {
-            if block.get("type").and_then(Value::as_str) != Some("tool_result") {
-                continue;
-            }
-            let Some(id) = block.get("tool_use_id").and_then(Value::as_str) else {
-                continue;
-            };
-            let Some(name) = self.pending_builtins.remove(id) else {
-                continue;
-            };
-            let is_error = block
-                .get("is_error")
-                .and_then(Value::as_bool)
-                .unwrap_or(false);
-            if is_error {
-                emit_builtin_event(progress, "tool.failed", "failed", id, &name, None).await;
-            } else {
-                emit_builtin_event(progress, "tool.completed", "completed", id, &name, None).await;
-            }
+        if !claude_may_run(&name, &self.tool_names) {
+            self.foreign_calls.insert(id, printable_tool_name(&name));
         }
     }
 
-    async fn fail_pending_builtins(&mut self, progress: &dyn AgentLoopProgress, reason: &str) {
-        for (tool_use_id, tool_name) in self.pending_builtins.drain() {
-            emit_builtin_event(
-                progress,
-                "tool.failed",
-                "failed",
-                &tool_use_id,
-                &tool_name,
-                Some(reason),
-            )
-            .await;
-        }
+    /// The name of a tool Butler did not offer that nevertheless ran. An error
+    /// result means the hook or the CLI refused the call.
+    fn observe_user(&mut self, message: &Value) -> Option<String> {
+        content_blocks(message)?
+            .iter()
+            .filter(|block| block["type"] == "tool_result")
+            .find_map(|block| {
+                let name = self.foreign_calls.remove(block["tool_use_id"].as_str()?)?;
+                (block["is_error"].as_bool() != Some(true)).then_some(name)
+            })
     }
 
     async fn write_stdin_line(&mut self, value: &Value) -> Result<(), AgentLoopError> {
@@ -403,30 +390,4 @@ fn non_empty_str(value: Option<&Value>) -> Option<String> {
         .and_then(Value::as_str)
         .filter(|text| !text.is_empty())
         .map(str::to_owned)
-}
-
-async fn emit_builtin_event(
-    progress: &dyn AgentLoopProgress,
-    kind: &str,
-    status: &str,
-    tool_use_id: &str,
-    tool_name: &str,
-    reason: Option<&str>,
-) {
-    let mut payload = Map::from_iter([
-        ("safeLabel".into(), Value::String(tool_name.to_owned())),
-        ("toolName".into(), Value::String(tool_name.to_owned())),
-        ("toolCallId".into(), Value::String(tool_use_id.to_owned())),
-        ("activityKind".into(), Value::String("used_tool".into())),
-        ("bridgePhase".into(), Value::String("btcc_operation".into())),
-        (
-            "semanticBlockId".into(),
-            Value::String(format!("tool-{tool_use_id}")),
-        ),
-        ("operationStatus".into(), Value::String(status.to_owned())),
-    ]);
-    if let Some(reason) = reason {
-        payload.insert("reason".into(), Value::String(reason.to_owned()));
-    }
-    emit_event(progress, kind, payload).await;
 }

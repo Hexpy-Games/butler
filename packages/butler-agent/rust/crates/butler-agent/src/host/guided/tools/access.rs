@@ -6,8 +6,8 @@ use super::GuidedTools;
 use butler_core::tool_protocol::ToolName;
 use butler_turn::btcc::{
     AccessDecision, AccessMode, AccessRequest, BtccError, CapabilityKind, CommandSandbox,
-    FolderOffer, GrantUse, ModelRoundToolCall, RuleVerdict, TargetScope, ToolCallOrigin,
-    ToolExecutionError, TurnTaint, apply_allow, decide, needs_scope, rule_verdict,
+    FolderOffer, GrantUse, ModelRoundToolCall, RuleVerdict, TargetScope, ToolExecutionError,
+    TurnTaint, apply_allow, decide, needs_scope, rule_verdict,
 };
 use butler_turn::workspace::{
     FolderRelation, FolderRoots, ScopeRoots, allowed_folder, classify_targets,
@@ -163,7 +163,7 @@ pub(super) async fn decision_for_kind(
     let mode = &owner.access_mode();
     let command =
         (call.name == ToolName::RunCommand).then(|| args["command"].as_str().unwrap_or(""));
-    let mut grant = folder_grants::GrantKind::of(owner, call, kind).await;
+    let mut grant = folder_grants::GrantKind::of(owner, kind).await;
     let classify = needs_scope(mode, kind) || grant.is_some() && mode.reviews_effects();
     let ask_kind = folder_asks::ask_kind(kind);
     let mut rules = if command.is_some() || classify || ask_kind.is_some() {
@@ -197,8 +197,7 @@ pub(super) async fn decision_for_kind(
         kind = CapabilityKind::CommandMutation {
             sandbox: CommandSandbox::Declined,
         };
-        grant = (call.origin != Some(ToolCallOrigin::External))
-            .then_some(folder_grants::GrantKind::Command);
+        grant = Some(folder_grants::GrantKind::Command);
     }
     let writable = folder_asks::writable(owner, kind, &scoped.allowed_folders, &scoped.covering)?;
     let reached = scoped.reached.clone();

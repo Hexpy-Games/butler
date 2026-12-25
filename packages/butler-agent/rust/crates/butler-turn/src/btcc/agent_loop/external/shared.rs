@@ -252,11 +252,7 @@ impl StreamAccumulator {
     }
 }
 
-pub(super) async fn emit_event(
-    progress: &dyn AgentLoopProgress,
-    kind: &str,
-    payload: Map<String, Value>,
-) {
+async fn emit_event(progress: &dyn AgentLoopProgress, kind: &str, payload: Map<String, Value>) {
     let mut event = RuntimeTurnEventInput::new(kind);
     event.payload = Some(payload);
     let _ = progress.emit(event).await;
@@ -278,4 +274,31 @@ pub(super) fn sanitize_session_segment(session_id: &str) -> String {
     } else {
         segment
     }
+}
+
+/// Whether `name` is exactly `prefix` followed by one of the offered tools.
+pub(super) fn is_butler_tool<'a>(
+    name: &str,
+    prefix: &str,
+    offered: impl IntoIterator<Item = &'a String>,
+) -> bool {
+    name.strip_prefix(prefix)
+        .is_some_and(|tool| offered.into_iter().any(|name| name == tool))
+}
+
+/// Whether the Claude CLI may run `name`: an offered Butler tool, or
+/// `ToolSearch`, which only loads tool definitions.
+pub(super) fn claude_may_run<'a>(
+    name: &str,
+    offered: impl IntoIterator<Item = &'a String>,
+) -> bool {
+    name == "ToolSearch" || is_butler_tool(name, "mcp__butler__", offered)
+}
+
+/// A foreign tool name made safe to put in a message.
+pub(super) fn printable_tool_name(name: &str) -> String {
+    name.chars()
+        .filter(|c| c.is_ascii_alphanumeric() || "_-.:/".contains(*c))
+        .take(120)
+        .collect()
 }

@@ -163,7 +163,7 @@ pub(in crate::host::guided::tools) async fn gate(
     })
 }
 
-pub(in crate::host::guided::tools) fn admission_input(
+fn admission_input(
     owner: &GuidedTools,
     call: &ModelRoundToolCall,
     occurrence: &str,

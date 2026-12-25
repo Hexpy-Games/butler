@@ -176,7 +176,8 @@ pub enum ToolCallOrigin {
     Text,
     /// Its arguments are incomplete; it is never run.
     Truncated,
-    /// Owned and executed by an external runner (for example a Claude CLI built-in).
+    /// A tool an external runner ran itself. No longer created: only approvals
+    /// stored by earlier versions carry it.
     External,
 }
 

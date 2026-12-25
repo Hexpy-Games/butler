@@ -232,23 +232,14 @@ pub(crate) trait GuidedPolicyPort: Send + Sync {
 
     fn workspace_path(&self) -> Option<std::path::PathBuf>;
 
-    fn classify<'a>(
-        &'a self,
-        invocation: GuidedInvocation<'a>,
-        call: &'a ModelRoundToolCall,
-    ) -> PortFuture<'a, crate::btcc::AccessDecision>;
-
-    fn admit_external<'a>(
-        &'a self,
-        invocation: GuidedInvocation<'a>,
-        call: &'a ModelRoundToolCall,
-    ) -> PortFuture<'a, Option<String>>;
-
-    fn complete_external<'a>(
+    /// Closes the journal row of a parked external call that will not run, unless
+    /// it is closed already. Returns whether it was closed as completed.
+    fn cancel_external<'a>(
         &'a self,
         invocation: GuidedInvocation<'a>,
         call_id: &'a str,
-    ) -> PortFuture<'a, ()>;
+        result: &'a ToolResult,
+    ) -> PortFuture<'a, bool>;
 
     fn begin_context<'a>(
         &'a self,

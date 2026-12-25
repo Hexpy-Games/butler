@@ -429,26 +429,15 @@ impl ToolPort for GuidedTools {
     fn workspace_path(&self) -> Option<PathBuf> {
         Some(self.active_workspace_path())
     }
-    fn classify<'a>(
-        &'a self,
-        invocation: GuidedInvocation<'a>,
-        call: &'a ModelRoundToolCall,
-    ) -> PortFuture<'a, butler_turn::btcc::AccessDecision> {
-        Box::pin(external_authority::classify(self, invocation, call))
-    }
-    fn admit_external<'a>(
-        &'a self,
-        invocation: GuidedInvocation<'a>,
-        call: &'a ModelRoundToolCall,
-    ) -> PortFuture<'a, Option<String>> {
-        Box::pin(external_authority::admit(self, invocation, call))
-    }
-    fn complete_external<'a>(
+    fn cancel_external<'a>(
         &'a self,
         invocation: GuidedInvocation<'a>,
         call_id: &'a str,
-    ) -> PortFuture<'a, ()> {
-        Box::pin(external_authority::complete(self, invocation, call_id))
+        result: &'a ToolResult,
+    ) -> PortFuture<'a, bool> {
+        Box::pin(external_authority::cancel(
+            self, invocation, call_id, result,
+        ))
     }
     fn execute<'a>(
         &'a self,

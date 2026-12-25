@@ -6,7 +6,10 @@ use serde_json::{Value, json};
 
 use crate::btcc::BtccError;
 
-use super::shared::sanitize_session_segment;
+use super::shared::{is_butler_tool, printable_tool_name, sanitize_session_segment};
+
+/// What agy puts before the name of a tool on Butler's MCP server.
+const BUTLER_PREFIX: &str = "mcp_butler_";
 
 pub(super) struct AcpSessionConfig {
     pub cwd: String,
@@ -57,7 +60,7 @@ pub(super) fn mcp_servers_value(config: &AcpSessionConfig) -> Value {
 pub(super) fn permission_outcome(params: Option<&Value>, tool_names: &[String]) -> Value {
     let allow = params
         .and_then(|value| value.pointer("/toolCall/name")?.as_str())
-        .is_some_and(|name| is_butler_tool(name, tool_names));
+        .is_some_and(|name| is_butler_tool(name, BUTLER_PREFIX, tool_names));
     let (wanted_id, wanted_kind) = if allow {
         ("allow", "allow_once")
     } else {
@@ -78,12 +81,6 @@ pub(super) fn permission_outcome(params: Option<&Value>, tool_names: &[String]) 
         )
 }
 
-/// Whether `name` is exactly one of the offered tools on Butler's MCP server.
-fn is_butler_tool(name: &str, tool_names: &[String]) -> bool {
-    name.strip_prefix("mcp_butler_")
-        .is_some_and(|tool| tool_names.iter().any(|offered| offered == tool))
-}
-
 /// What a `session/update` says about a tool the agent runs.
 pub(super) enum ToolReport {
     Foreign(String),
@@ -99,17 +96,9 @@ pub(super) fn tool_report(params: &Value, tool_names: &[String]) -> ToolReport {
         return ToolReport::Nothing;
     }
     match update["name"].as_str() {
-        Some(name) if is_butler_tool(name, tool_names) => ToolReport::Nothing,
+        Some(name) if is_butler_tool(name, BUTLER_PREFIX, tool_names) => ToolReport::Nothing,
         Some(name) => ToolReport::Foreign(printable_tool_name(name)),
         None if kind == Some("tool_call") => ToolReport::Unnamed,
         None => ToolReport::Nothing,
     }
-}
-
-/// A foreign tool name made safe to put in a message.
-fn printable_tool_name(name: &str) -> String {
-    name.chars()
-        .filter(|c| c.is_ascii_alphanumeric() || "_-.:/".contains(*c))
-        .take(120)
-        .collect()
 }

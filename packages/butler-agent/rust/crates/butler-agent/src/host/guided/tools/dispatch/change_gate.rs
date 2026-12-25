@@ -36,11 +36,7 @@ pub(in crate::host::guided::tools) async fn check(
 
 /// Whether the turn's plan mode refuses this call. Plan mode never allows more than
 /// the chat's own permission level; it only refuses what could change something.
-pub(in crate::host::guided::tools) fn plan_mode_refuses(
-    owner: &GuidedTools,
-    name: &str,
-    args: &Map<String, Value>,
-) -> bool {
+fn plan_mode_refuses(owner: &GuidedTools, name: &str, args: &Map<String, Value>) -> bool {
     if !owner.binding.plan_mode {
         return false;
     }

@@ -6,7 +6,6 @@ mod acp_launch;
 mod agy_models;
 mod claude;
 mod claude_launch;
-mod claude_tools;
 mod cli_path;
 mod cli_status;
 mod dialect;
@@ -46,7 +45,6 @@ use super::{
     state::{State, cancelled},
     turn_binding::{GuidedTurnFactory, GuidedTurnStart},
 };
-use claude_tools::CLAUDE_DROPPED_TOOLS;
 use dialect::Dialect;
 use handler::TurnToolHandler;
 use registry::{RegistrationGuard, ToolRequest};
@@ -111,15 +109,12 @@ impl ExternalAgentLoop {
             .prepare(guided_invocation)
             .await
             .map_err(propagated)?;
-        let mut tools = input
+        let tools = input
             .policy
             .resolve_tools(guided_invocation, &prepared.tools, LoopPhase::Working)
             .await
             .map_err(propagated)?
             .tools;
-        if dialect == Dialect::Claude {
-            tools.retain(|tool| !CLAUDE_DROPPED_TOOLS.contains(&tool.name.as_str()));
-        }
         let mut state = State::fresh(&mut prepared);
         let resolved =
             match resume::resolve_prompt(&mut input, &mut state, &prepared, &tools).await? {
@@ -191,8 +186,6 @@ impl ExternalAgentLoop {
             input,
             state,
             tools,
-            dialect: run.dialect,
-            one_shot_approval: run.resolved.one_shot_approval,
         };
         let mut context = ExternalContext {
             tool_rx,

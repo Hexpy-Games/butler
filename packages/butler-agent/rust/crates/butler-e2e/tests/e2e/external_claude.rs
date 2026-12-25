@@ -1,13 +1,19 @@
-//! CLA-01 to CLA-06: external Claude CLI runner on Butler's external loop.
+//! CLA-01 to CLA-13 and PLM-06: external Claude CLI runner on Butler's external loop.
 #![allow(clippy::unwrap_used, clippy::expect_used, reason = "E2E assertions")]
 
-use std::{path::PathBuf, time::Duration};
+mod legacy;
+mod tools;
+
+use std::{
+    path::{Path, PathBuf},
+    time::Duration,
+};
 
 use butler_e2e::e2e::{
     HarnessError,
+    binary::fixture_binary,
     config::ModelChoice,
-    gateway::turn_state,
-    nonce,
+    gateway::{tool_rows, turn_state},
     scenario::{Access, Scenario, Setup},
 };
 use serde_json::{Value, json};
@@ -20,7 +26,7 @@ fn claude_model() -> ModelChoice {
 }
 
 fn fake_claude_bin() -> Result<PathBuf, HarnessError> {
-    butler_e2e::e2e::binary::fixture_binary("fake_claude")
+    fixture_binary("fake_claude")
 }
 
 /// Starts `setup` with the fake claude running `script`; returns the fake's log too.
@@ -37,218 +43,172 @@ async fn start_claude(setup: Setup, script: Value) -> Result<(Scenario, PathBuf)
     Ok((s, log_path))
 }
 
-/// CLA-01: read-only tier hides Butler file/command tools, exposes `permission`, denies Bash via hook.
-#[tokio::test]
-async fn cla_01_read_only_surface_and_hook_deny() -> Result<(), HarnessError> {
-    butler_e2e::gate!();
-    let setup = Setup::new("CLA-01")?
-        .without_credential()
-        .model(claude_model());
-    let script_path = setup.sandbox.home.join("fake-claude-script.json");
-    let log_path = setup.sandbox.home.join("fake-claude-log.txt");
-    std::fs::write(
-        &script_path,
-        json!([[
-            { "list": true },
-            { "hook": { "tool_name": "Bash", "tool_input": { "command": "touch x" } } },
-            { "say": "done" }
-        ]])
-        .to_string(),
-    )?;
-    let s = setup
-        .env("BUTLER_CLAUDE_BIN", fake_claude_bin()?.to_string_lossy())
-        .env("FAKE_CLAUDE_SCRIPT", script_path.to_string_lossy())
-        .env("FAKE_CLAUDE_LOG", log_path.to_string_lossy())
-        .start()
-        .await?;
-    s.patch_settings(json!({ "access_mode": "read_only" }), "read_only")
-        .await?;
-    let turn_id = s.gw.say_turn("general", "Run touch x").await?;
+/// A turn of `general` run to its end.
+async fn finished(s: &Scenario, text: &str) -> Result<(String, Value), HarnessError> {
+    let turn_id = s.gw.say_turn("general", text).await?;
     let turn =
         s.gw.wait_terminal("general", &turn_id, Duration::from_secs(30))
             .await?;
-    assert_eq!(turn_state(&turn), "delivered", "{turn}\n{}", s.agent.logs());
+    Ok((turn_id, turn))
+}
+
+/// The text of the delivered reply of `turn_id`.
+async fn reply(s: &Scenario, turn_id: &str) -> Result<String, HarnessError> {
     let messages = s.gw.messages("general").await?;
-    let assistant = messages
+    let message = messages
         .iter()
         .find(|m| m["turn_id"] == turn_id && m["role"] == "assistant")
         .expect("assistant message");
-    assert_eq!(assistant["text"], "done");
-    let log_text = std::fs::read_to_string(&log_path)?;
-    let tools_line = log_text
+    Ok(message["text"].as_str().unwrap_or_default().to_owned())
+}
+
+/// The values the fake logged as `<key>=<value>`, in order.
+fn logged(log_path: &Path, key: &str) -> Result<Vec<String>, HarnessError> {
+    Ok(std::fs::read_to_string(log_path)?
         .lines()
-        .find(|line| line.starts_with("tools="))
-        .expect("tools line in fake claude log");
-    let tool_names: Vec<&str> = tools_line
-        .trim_start_matches("tools=")
-        .split(',')
-        .filter(|name| !name.is_empty())
-        .collect();
-    assert!(!tool_names.contains(&"run_command"), "{tools_line}");
-    assert!(!tool_names.contains(&"write_file"), "{tools_line}");
-    assert!(tool_names.contains(&"permission"), "{tools_line}");
-    assert!(log_text.contains("decision=deny"), "log: {log_text}");
-    s.finish().await
+        .filter_map(|line| line.strip_prefix(key)?.strip_prefix('=').map(str::to_owned))
+        .collect())
 }
 
-/// CLA-02: Auto mode suspends on unsandboxed Bash hook, approves, resumes with `--resume`, allows one-shot call.
-#[tokio::test]
-async fn cla_02_auto_suspend_approve_resume() -> Result<(), HarnessError> {
-    butler_e2e::gate!();
-    let setup = Setup::new("CLA-02")?
-        .access(Access::Auto)
-        .without_credential()
-        .model(claude_model());
-    let script_path = setup.sandbox.home.join("fake-claude-script.json");
-    let log_path = setup.sandbox.home.join("fake-claude-log.txt");
-    std::fs::write(
-        &script_path,
-        json!([
-            [
-                { "hook": { "tool_name": "Bash", "tool_input": { "command": "touch cla02-marker" } } },
-                { "say": "should-not-deliver" }
-            ],
-            [
-                { "hook": { "tool_name": "Bash", "tool_input": { "command": "touch cla02-marker" } } },
-                { "say": "ok" }
-            ]
-        ])
-        .to_string(),
-    )?;
-    let s = setup
-        .env("BUTLER_CLAUDE_BIN", fake_claude_bin()?.to_string_lossy())
-        .env("FAKE_CLAUDE_SCRIPT", script_path.to_string_lossy())
-        .env("FAKE_CLAUDE_LOG", log_path.to_string_lossy())
-        .start()
-        .await?;
-    let turn_id = super::access_tiers::paused(&s, "general", "Run touch cla02-marker").await?;
-    let cards = s.gw.approval_requests("general").await?;
-    assert_eq!(cards.len(), 1, "{cards:?}");
-    super::access_tiers::approve(&s, "general", "allow", None).await?;
-    super::access_tiers::delivered(&s, "general", &turn_id).await?;
-    let log_text = std::fs::read_to_string(&log_path)?;
-    assert!(
-        log_text.contains("argv_resume=fake-session-1"),
-        "log: {log_text}"
-    );
-    assert!(log_text.contains("decision=allow"), "log: {log_text}");
-    let messages = s.gw.messages("general").await?;
-    let assistant = messages
-        .iter()
-        .find(|m| m["turn_id"] == turn_id && m["role"] == "assistant")
-        .expect("assistant message");
-    assert_eq!(assistant["text"], "ok");
-    s.finish().await
-}
-
-/// CLA-03: full access allows Read hook on a seeded file and delivers the reply.
-#[tokio::test]
-async fn cla_03_full_access_read_hook_allow() -> Result<(), HarnessError> {
-    butler_e2e::gate!();
-    let secret = nonce();
-    let setup = Setup::new("CLA-03")?
+/// The tools agy is offered in the setup CLA-01 gives claude.
+async fn offered_to_agy() -> Result<Vec<String>, HarnessError> {
+    let setup = Setup::new("CLA-01-AGY")?
         .access(Access::FullAccess)
         .without_credential()
-        .model(claude_model());
-    let seeded = setup.sandbox.chat_folder("general")?.join("seed.txt");
-    std::fs::write(&seeded, format!("claude-seed-{secret}"))?;
-    let script_path = setup.sandbox.home.join("fake-claude-script.json");
-    let log_path = setup.sandbox.home.join("fake-claude-log.txt");
+        .model(ModelChoice {
+            model: "agy/gemini-4-neon".into(),
+            effort: Some("high".into()),
+        });
+    let script_path = setup.sandbox.home.join("fake-agy-script.json");
+    let log_path = setup.sandbox.home.join("fake-agy-log.jsonl");
     std::fs::write(
         &script_path,
-        json!([[
-            { "hook": { "tool_name": "Read", "tool_input": { "file_path": seeded.to_string_lossy() } } },
-            { "say": "read" }
-        ]])
-        .to_string(),
+        json!([[{ "list": true }, { "say": "listed" }]]).to_string(),
     )?;
     let s = setup
-        .env("BUTLER_CLAUDE_BIN", fake_claude_bin()?.to_string_lossy())
-        .env("FAKE_CLAUDE_SCRIPT", script_path.to_string_lossy())
-        .env("FAKE_CLAUDE_LOG", log_path.to_string_lossy())
-        .start()
-        .await?;
-    let turn_id = s.gw.say_turn("general", "Read seed.txt").await?;
-    let turn =
-        s.gw.wait_terminal("general", &turn_id, Duration::from_secs(30))
-            .await?;
-    assert_eq!(turn_state(&turn), "delivered", "{turn}\n{}", s.agent.logs());
-    let log_text = std::fs::read_to_string(&log_path)?;
-    assert!(log_text.contains("decision=allow"), "log: {log_text}");
-    let messages = s.gw.messages("general").await?;
-    let assistant = messages
-        .iter()
-        .find(|m| m["turn_id"] == turn_id && m["role"] == "assistant")
-        .expect("assistant message");
-    assert_eq!(assistant["text"], "read");
-    s.finish().await
-}
-
-/// PLM-06: in plan mode the CLI's own Edit, Write and Bash are refused, also
-/// under full access, with no card and no change.
-#[tokio::test]
-async fn plm_06_plan_mode_denies_the_clis_own_changes() -> Result<(), HarnessError> {
-    butler_e2e::gate!();
-    let setup = Setup::new("PLM-06")?
-        .access(Access::FullAccess)
-        .without_credential()
-        .model(claude_model());
-    let folder = setup.sandbox.chat_folder("general")?;
-    let seeded = folder.join("seed.txt");
-    std::fs::write(&seeded, "seed")?;
-    let written = folder.join("written.txt");
-    let touched = folder.join("touched.txt");
-    let script_path = setup.sandbox.home.join("fake-claude-script.json");
-    let log_path = setup.sandbox.home.join("fake-claude-log.txt");
-    std::fs::write(
-        &script_path,
-        json!([[
-            { "hook": { "tool_name": "Edit", "tool_input": {
-                "file_path": seeded.to_string_lossy(), "old_string": "seed", "new_string": "changed" } } },
-            { "hook": { "tool_name": "Write", "tool_input": {
-                "file_path": written.to_string_lossy(), "content": "changed" } } },
-            { "hook": { "tool_name": "Bash", "tool_input": {
-                "command": format!("touch '{}'", touched.display()) } } },
-            { "hook": { "tool_name": "ToolSearch", "tool_input": { "query": "select:Read" } } },
-            { "say": "proposal" }
-        ]])
-        .to_string(),
-    )?;
-    let s = setup
-        .env("BUTLER_CLAUDE_BIN", fake_claude_bin()?.to_string_lossy())
-        .env("FAKE_CLAUDE_SCRIPT", script_path.to_string_lossy())
-        .env("FAKE_CLAUDE_LOG", log_path.to_string_lossy())
-        .start()
-        .await?;
-    let controls =
-        s.gw.patch("/sessions/general/controls", json!({"plan_mode":true}))
-            .await?;
-    assert_eq!(controls.status, 200, "{}", controls.text);
-    let turn_id = s.gw.say_turn("general", "Change the files").await?;
-    let turn =
-        s.gw.wait_turn(
-            "general",
-            &turn_id,
-            &["waiting_for_form", "failed", "delivered"],
-            Duration::from_secs(30),
+        .env(
+            "BUTLER_AGY_BIN",
+            fixture_binary("fake_agy")?.to_string_lossy(),
         )
+        .env("FAKE_AGY_SCRIPT", script_path.to_string_lossy())
+        .env("FAKE_AGY_LOG", log_path.to_string_lossy())
+        .start()
         .await?;
+    let (_, turn) = finished(&s, "List tools").await?;
     assert_eq!(turn_state(&turn), "delivered", "{turn}\n{}", s.agent.logs());
-    let cards = s.gw.approval_requests("general").await?;
-    assert!(cards.is_empty(), "{cards:?}");
-    let log_text = std::fs::read_to_string(&log_path)?;
-    assert_eq!(
-        log_text.matches("decision=deny").count(),
-        3,
-        "log: {log_text}"
+    let names = std::fs::read_to_string(&log_path)?
+        .lines()
+        .filter_map(|line| serde_json::from_str::<Value>(line).ok())
+        .find(|entry| entry["method"] == "tools")
+        .and_then(|entry| serde_json::from_value(entry["names"].clone()).ok())
+        .expect("tools entry in fake agy log");
+    s.finish().await?;
+    Ok(names)
+}
+
+/// CLA-01: claude is offered Butler's tools as agy is, keeps only ToolSearch of
+/// its own, and its hook lets exactly those through.
+#[tokio::test]
+async fn cla_01_surface_launch_and_hook() -> Result<(), HarnessError> {
+    butler_e2e::gate!();
+    let hook = |name: &str| json!({ "hook": { "tool_name": name, "tool_input": {} } });
+    let script = json!([[
+        { "list": true },
+        hook("Bash"),
+        hook("TodoWrite"),
+        hook("mcp__other__x"),
+        hook("mcp__butler__not_offered"),
+        hook("ToolSearch"),
+        hook("mcp__butler__read_file"),
+        { "say": "done" }
+    ]]);
+    let setup = Setup::new("CLA-01")?
+        .access(Access::FullAccess)
+        .without_credential()
+        .model(claude_model());
+    let (s, log_path) = start_claude(setup, script).await?;
+    let (turn_id, turn) = finished(&s, "List tools").await?;
+    assert_eq!(turn_state(&turn), "delivered", "{turn}\n{}", s.agent.logs());
+    assert_eq!(reply(&s, &turn_id).await?, "done");
+    let offered: Vec<String> = logged(&log_path, "tools")?[0]
+        .split(',')
+        .map(str::to_owned)
+        .collect();
+    assert_eq!(offered, offered_to_agy().await?);
+    for name in [
+        "read_file",
+        "write_file",
+        "edit_file",
+        "run_command",
+        "grep_files",
+        "list_files",
+        "web_read",
+        "web_search",
+    ] {
+        assert!(offered.iter().any(|tool| tool == name), "{offered:?}");
+    }
+    assert!(
+        !offered.iter().any(|tool| tool == "permission"),
+        "{offered:?}"
     );
+    assert_eq!(logged(&log_path, "result_sizes")?, ["51200"]);
+    assert_eq!(logged(&log_path, "builtin_tools")?, ["[ToolSearch]"]);
+    assert_eq!(logged(&log_path, "mcp_timeout")?, ["2147483647"]);
+    assert_eq!(logged(&log_path, "permission_prompt_tool")?, ["false"]);
+    assert_eq!(logged(&log_path, "file_mentions_disabled")?, ["1"]);
     assert_eq!(
-        log_text.matches("decision=allow").count(),
-        1,
-        "log: {log_text}"
+        logged(&log_path, "decision")?,
+        [
+            "deny Bash",
+            "deny TodoWrite",
+            "deny mcp__other__x",
+            "deny mcp__butler__not_offered",
+            "allow ToolSearch",
+            "allow mcp__butler__read_file",
+        ]
     );
-    assert_eq!(std::fs::read_to_string(&seeded)?, "seed");
-    assert!(!written.exists() && !touched.exists());
+    s.finish().await
+}
+
+/// CLA-10: a tool of the CLI's own that ran although Butler did not offer it
+/// ends the turn as failed; a denied one, and ToolSearch, do not.
+#[tokio::test]
+async fn cla_10_builtin_that_ran_stops_the_turn() -> Result<(), HarnessError> {
+    butler_e2e::gate!();
+    let bash = |ignore_hook: bool| {
+        json!({ "builtin": {
+            "name": "Bash", "input": { "command": "true" }, "ignore_hook": ignore_hook
+        } })
+    };
+    let script = json!([
+        [
+            bash(false),
+            { "builtin": { "name": "ToolSearch", "input": { "query": "read" } } },
+            { "say": "kept-running" }
+        ],
+        [bash(true), { "say": "should-not-deliver" }]
+    ]);
+    let setup = Setup::new("CLA-10")?
+        .access(Access::FullAccess)
+        .without_credential()
+        .model(claude_model());
+    let (s, _) = start_claude(setup, script).await?;
+    let (turn_id, turn) = finished(&s, "Try a denied tool").await?;
+    assert_eq!(turn_state(&turn), "delivered", "{turn}\n{}", s.agent.logs());
+    assert_eq!(reply(&s, &turn_id).await?, "kept-running");
+    let rows = tool_rows(&s.gw.messages("general").await?, &turn_id);
+    assert!(rows.is_empty(), "{rows:?}");
+    let (_, turn) = finished(&s, "Run a tool anyway").await?;
+    assert_eq!(turn_state(&turn), "failed", "{turn}\n{}", s.agent.logs());
+    assert_eq!(
+        turn["safe_error_code"], "external_agent_foreign_tool",
+        "{turn}"
+    );
+    let messages = s.gw.messages("general").await?;
+    assert!(
+        !json!(messages).to_string().contains("should-not-deliver"),
+        "{messages:?}"
+    );
     s.finish().await
 }
 
@@ -377,7 +337,7 @@ async fn cla_06_old_cli_does_not_run() -> Result<(), HarnessError> {
     let setup = Setup::new("CLA-06")?
         .without_credential()
         .model(claude_model())
-        .env("FAKE_CLAUDE_VERSION", "2.1.294");
+        .env("FAKE_CLAUDE_VERSION", "2.1.298");
     let script = json!([[{ "say": "should-not-deliver" }]]);
     let (s, _) = start_claude(setup, script).await?;
     let turn_id = s.gw.say_turn("general", "Say done").await?;

@@ -8,6 +8,11 @@ use crate::btcc::{BtccError, ReasoningEffort};
 
 use super::shared::{ExternalLaunchConfig, sanitize_session_segment};
 
+/// claude cuts an HTTP MCP call after 60 s unless the server entry says
+/// otherwise, and `run_command` may run for longer. This is the largest delay a
+/// JavaScript timer takes; a larger one overflows.
+const MCP_CALL_TIMEOUT_MS: u64 = 2_147_483_647;
+
 pub(super) struct ClaudeSessionFiles {
     pub session_dir: PathBuf,
     pub instructions_path: PathBuf,
@@ -22,7 +27,8 @@ pub(super) fn build_args(launch: &ExternalLaunchConfig, instructions_path: &Path
                 "url": format!("{base}/mcp/turn/{}", launch.turn_id),
                 "headers": {
                     "Authorization": "Bearer ${BUTLER_TURN_TOKEN}"
-                }
+                },
+                "timeout": MCP_CALL_TIMEOUT_MS
             }
         }
     })
@@ -64,8 +70,8 @@ pub(super) fn build_args(launch: &ExternalLaunchConfig, instructions_path: &Path
         "--strict-mcp-config".into(),
         "--permission-mode".into(),
         "default".into(),
-        "--permission-prompt-tool".into(),
-        "mcp__butler__permission".into(),
+        "--tools".into(),
+        "ToolSearch".into(),
         "--settings".into(),
         settings,
         "--setting-sources".into(),

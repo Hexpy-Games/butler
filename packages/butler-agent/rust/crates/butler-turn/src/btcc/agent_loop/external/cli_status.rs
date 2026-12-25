@@ -9,7 +9,7 @@ use super::cli_path::{CliProgram, cli_program};
 
 const CLAUDE_ID: &str = "claude-subscription";
 const CLAUDE_LABEL: &str = "Claude";
-pub(super) const CLAUDE_MIN_VERSION: &str = "2.1.296";
+pub(super) const CLAUDE_MIN_VERSION: &str = "2.1.299";
 
 pub(super) const AGY_ID: &str = "agy";
 const AGY_LABEL: &str = "Gemini (Antigravity)";

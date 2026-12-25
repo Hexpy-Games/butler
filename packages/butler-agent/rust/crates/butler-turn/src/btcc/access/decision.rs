@@ -79,7 +79,6 @@ pub enum DenyReason {
     FullAccessRequired,
     UserRule,
     Unsupported,
-    PlanMode,
 }
 /// What the model reads when plan mode refuses a call.
 pub const PLAN_MODE_REFUSAL: &str = "Plan mode is on, so this call was not run: it could change something. Do not try another way; if the request needs it, make it a step of your proposal.";
