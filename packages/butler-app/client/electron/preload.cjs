@@ -1097,12 +1097,9 @@ const butlerApp = Object.freeze({
     headers: traceHeaders(traceparent),
     body: JSON.stringify(controls ?? {}),
   }),
-  decideSessionPlan: ({ sessionId, planId, action, instruction } = {}) => requestJson(
-    `/sessions/${encodeURIComponent(sessionId ?? "")}/plan-decisions/${encodeURIComponent(planId ?? "")}`,
-    {
-      method: "POST",
-      body: JSON.stringify({ action, ...(instruction ? { instruction } : {}) }),
-    },
+  acceptPlanProposal: ({ sessionId, messageId } = {}) => requestJson(
+    `/sessions/${encodeURIComponent(sessionId ?? "")}/plan-proposals/${encodeURIComponent(messageId ?? "")}/accept`,
+    { method: "POST" },
   ),
   listProjectSessions: ({ projectId } = {}) => {
     const params = new URLSearchParams();

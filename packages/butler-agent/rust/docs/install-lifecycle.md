@@ -247,6 +247,10 @@ but are never pruned or removed. Deletion never follows symlinks, and read-only
 that is running the uninstall is kept as `butler.exe.old`, because Windows
 cannot delete the last link of a running image; a later `butler install`
 that writes the command deletes it.
+Nothing is deleted while a run of a registered Windows logon task from the Agent
+home is still queued or going: deleting the task does not end it, so uninstall
+waits, stopping the service when it comes up, and after 30 seconds fails with
+nothing deleted.
 
 `--purge-data` also deletes the data folder, but refuses (`unsafe_path`) a
 folder that is a symbolic link *as named* (before its links are resolved), one
@@ -295,7 +299,8 @@ already read it that way. INS-03 runs both App shapes.
   ownership and safe replacement (`sh` script; a bound `butler.exe` hardlink on
   Windows).
 - `service_registration::{install, uninstall, status, is_owned_by, render,
-  definition_path, manager, job, start, stop, restart}` with
+  definition_path, manager, job, start, stop, restart,
+  login_start_running}` with
   `Activation::{Load, FilesOnly}`: launchd, systemd `--user`, and per-user
   Windows Task Scheduler logon tasks. Windows verifies ownership through
   `schtasks /Query /XML` before replacing or removing a task. `job()` says whether the manager has the job

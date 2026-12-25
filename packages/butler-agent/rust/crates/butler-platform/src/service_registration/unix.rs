@@ -21,6 +21,11 @@ pub(super) use super::systemd::manage::{
     stop, uninstall,
 };
 
+/// launchd and systemd end the job when it is unregistered.
+pub(super) fn login_start_running() -> Result<bool, Error> {
+    Ok(false)
+}
+
 pub(super) fn run(program: &str, args: &[&str]) -> io::Result<Output> {
     Command::new(program).args(args).output()
 }

@@ -22,6 +22,7 @@ mod mcp;
 mod one_call_delegation;
 mod pending_asks;
 mod perf_ask_user;
+mod plan_mode;
 mod project_source;
 mod project_workspace;
 mod session_subtasks;

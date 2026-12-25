@@ -107,6 +107,7 @@ export function useComposerSubmit({
         accessMode,
         planMode,
         controlsTouched,
+        planModeBlocked: submitted.planModeBlocked,
         activeTurn,
         attachments: [...attachments, ...elements.map(item => ({ file: item.file }))],
       }), contentParts: messageContent, workspaceMode: submitted.workspaceMode, computerId: submitted.computerId, onRejected: (targetSessionId) => {

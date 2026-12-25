@@ -183,7 +183,7 @@ async fn request(
     if !run.read.is_null() {
         scope["read"] = run.read.clone();
     }
-    if !browser::executor_admits(owner, "browser_act") {
+    if owner.binding.plan_mode || !browser::executor_admits(owner, "browser_act") {
         scope["page_actions"] = json!("unavailable");
     }
     if run.given_tab {

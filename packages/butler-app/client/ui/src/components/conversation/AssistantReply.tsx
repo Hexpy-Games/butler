@@ -6,11 +6,15 @@ import type { RefreshFileUrls } from "@/hooks/useMessageFileSource";
 import { MessageMarkdown } from "./MessageMarkdown";
 import { AnswerBlocks } from "./AnswerBlocks";
 import type { CanonProposal } from "@/app/canonProposals";
+import { visibleProposal } from "@/app/planProposal";
+import { ProposalCard } from "./ProposalCard";
 
 /** Text and structured answers keep the same order in every assistant body. */
 export function AssistantReply({ message, proposals, refreshFileUrls }: { message: MessageRecord; proposals: readonly CanonProposal[]; refreshFileUrls: RefreshFileUrls }) {
+  const proposal = visibleProposal(message);
+  const text = <AssistantReplyText message={message} refreshFileUrls={refreshFileUrls} />;
   return <>
-    <AssistantReplyText message={message} refreshFileUrls={refreshFileUrls} />
+    {proposal ? <ProposalCard message={message} proposal={proposal}>{text}</ProposalCard> : text}
     <GeneratedImages message={message} />
     <AnswerBlocks sets={message.answer_blocks} proposals={proposals} messageId={message.id} replyText={message.text} sessionId={message.chat_id} turnId={message.turn_id} />
   </>;

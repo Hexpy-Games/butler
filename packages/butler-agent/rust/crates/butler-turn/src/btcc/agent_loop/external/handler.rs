@@ -8,6 +8,7 @@ use tokio::sync::oneshot;
 use crate::btcc::{AccessDecision, AgentLoopError};
 
 use super::super::{
+    completion::result_message,
     continuation::AuthorityLoopContinuation,
     contracts::{ModelRoundTool, ModelRoundToolCall, ToolCallOrigin},
     driver::Invocation,
@@ -106,9 +107,14 @@ impl TurnToolHandler<'_, '_> {
                     raw_arguments: original_raw,
                     origin: Some(ToolCallOrigin::External),
                 };
-                let continuation =
-                    resume::build_continuation(self.input, self.tools, &original_call, request_ref)
-                        .await?;
+                let continuation = resume::build_continuation(
+                    self.input,
+                    self.state,
+                    self.tools,
+                    &original_call,
+                    request_ref,
+                )
+                .await?;
                 Ok(ExternalJudgment::Suspend(continuation))
             }
             Err(error) => Ok(ExternalJudgment::Deny(error.message().to_owned())),
@@ -169,12 +175,13 @@ impl TurnToolHandler<'_, '_> {
         if let Some(request_ref) = executed.pending_authority {
             let _ = reply.send(Ok(Value::String(APPROVAL_WAIT_TEXT.into())));
             let continuation =
-                resume::build_continuation(self.input, self.tools, &call, request_ref).await?;
+                resume::build_continuation(self.input, self.state, self.tools, &call, request_ref)
+                    .await?;
             return Ok(ToolDispatchOutcome::Suspend(continuation));
         }
-        let value = resume::tool_result_value(&executed.result);
+        let message = result_message(self.input, &call, &executed.result, None).await?;
         self.state.tool_results.push(executed.result);
-        let _ = reply.send(Ok(value));
+        let _ = reply.send(Ok(Value::String(message.content.to_string())));
         Ok(ToolDispatchOutcome::Continue)
     }
 }

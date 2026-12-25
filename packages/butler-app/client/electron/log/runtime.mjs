@@ -15,8 +15,9 @@ const CATEGORIES = new Set(["app.ui", "http.client"]);
 const EVENTS = new Set(["ui.send", "ui.stop", "ui.model_pick", "ui.retry", "ui.error", "image.fetch"]);
 const TRACE = /^00-(?!0{32})([a-f0-9]{32})-(?!0{16})([a-f0-9]{16})-[a-f0-9]{2}$/u;
 
-export function installAppLogging({ app, ipcMain, dataRoot, getVersion, readConfig, readSettings, isSender, isWriter = () => true }) {
-  writer = createAppLogWriter(dataRoot, isWriter);
+export function installAppLogging({ app, ipcMain, dataRoot, getVersion, readConfig, readSettings, isSender, isWriter = () => true, resetUnsettled = () => false }) {
+  const pause = pauseForReset(resetUnsettled, () => { void refresh(); });
+  writer = createAppLogWriter(dataRoot, () => isWriter() && !pause.active());
   const limits = new WeakMap();
   ipcMain.on("butler:app-log", (event, row) => {
     if (!isSender(event) || !validateRenderer(row)) return;
@@ -65,6 +66,7 @@ export function installAppLogging({ app, ipcMain, dataRoot, getVersion, readConf
   app.on("child-process-gone", (_event, details) => appLog("ERROR", "lifecycle", "process.crash", details));
   return {
     refresh,
+    resume: pause.resume, whileClosed: pause.whileClosed,
     secrets(headers) { for (const [key, value] of Object.entries(headers ?? {})) if (/^(authorization|x-butler-admin)$/iu.test(key)) writer.remember(value); },
     crash(input) {
       const error = normalizeCrash(input, version);
@@ -80,6 +82,28 @@ export function installAppLogging({ app, ipcMain, dataRoot, getVersion, readConf
       child.once("exit", (code, signal) => appLog(code === 0 ? "INFO" : "ERROR", "lifecycle", "agent.exit", { code, signal }));
       child.once("error", error => appLog("ERROR", "lifecycle", "agent.spawn_failed", { code: error.code }));
       return child;
+    },
+  };
+}
+
+// An unsettled full reset still has to move logs/app, and Windows cannot move
+// a folder with an open file: paused, the App touches nothing there. The
+// Agent's journal decides, not its answer, which can be lost once recorded.
+function pauseForReset(resetUnsettled, onResume) {
+  let paused = resetUnsettled(), sending = 0;
+  const resume = () => {
+    if (!paused || sending || resetUnsettled()) return;
+    paused = false;
+    onResume();
+  };
+  return {
+    active: () => paused,
+    resume,
+    /** Sends a reset with every log file closed; a refused one resumes, one the Agent recorded stays paused. */
+    async whileClosed(send) {
+      sending += 1; paused = true;
+      try { await writer.release(); return await send(); }
+      finally { sending -= 1; resume(); }
     },
   };
 }

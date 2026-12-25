@@ -12,6 +12,7 @@ pub(super) fn solvable(code: &str) -> bool {
 pub(super) const SOLVABLE: &[&str] = &[
     "task_invalid",
     "steward_plan_review_required",
+    "plan_mode_no_changes",
     "canon_epic_refs_multiple",
     "canon_epic_not_bound",
     "canon_epic_link_conflict",
@@ -125,7 +126,7 @@ pub(super) fn result(error: &BtccError) -> Result<JsonDocument, ToolExecutionErr
             {"tool":"replace_work_plan"}, {"tool":"record_work_review","subject":"plan","verdict":"accept"}
         ]);
     }
-    if error.code().starts_with("effect_") {
+    if error.code().starts_with("effect_") || error.code() == "plan_mode_no_changes" {
         value["error"]["next_action"] = repair(error.code()).into();
     }
     JsonDocument::from_value(&value).map_err(|source| {
@@ -187,6 +188,9 @@ pub(super) fn repair(code: &str) -> &'static str {
         }
         "schedule_question_unavailable" => {
             return "This scheduled run cannot ask the user. Proceed on a reasonable assumption you state in the report, or skip the step and report what needs the user.";
+        }
+        "plan_mode_no_changes" => {
+            return "Do not retry it. Keep reading, and put this step in your proposal.";
         }
         _ => {}
     }

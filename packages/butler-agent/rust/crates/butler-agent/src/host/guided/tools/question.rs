@@ -130,17 +130,8 @@ fn encode(value: &serde_json::Value) -> Result<JsonDocument, ToolExecutionError>
     })
 }
 
-pub(super) async fn dispatch(
-    owner: &GuidedTools,
-    invocation: GuidedInvocation<'_>,
-    call: &ModelRoundToolCall,
-    call_id: &str,
-) -> Result<JsonDocument, ToolExecutionError> {
-    super::dispatch::steward_gate::check(owner, call).await?;
-    route(owner, invocation, call, call_id).await
-}
-
-/// Runs a native call on its executor, whether it came by name or through `tool_call`.
+/// Checks a native call and runs it on its executor, whether it came by name or through
+/// `tool_call`.
 /// The boxed return ends the future type here, since a bridged call reaches this again.
 pub(super) fn route<'a>(
     owner: &'a GuidedTools,
@@ -151,6 +142,7 @@ pub(super) fn route<'a>(
     Box<dyn std::future::Future<Output = Result<JsonDocument, ToolExecutionError>> + Send + 'a>,
 > {
     Box::pin(async move {
+        super::dispatch::change_gate::check(owner, call).await?;
         if matches!(
             ToolName::parse(&call.name),
             Some(ToolName::CanonRead | ToolName::CanonPropose | ToolName::CanonQueue)

@@ -66,7 +66,12 @@ pub(super) fn changed_files(source: &[ChangedFileSummary]) -> Vec<Value> {
 
 pub(super) fn plan(source: Option<&Value>) -> Option<Value> {
     let input = source?.as_object()?;
-    if input.get("kind")?.as_str()? != "plan" {
+    let kind = input.get("kind")?.as_str()?;
+    if kind == "proposal" {
+        let title = text(input.get("title")?.as_str()?)?;
+        return Some(serde_json::json!({"kind":"proposal","title":title}));
+    }
+    if kind != "plan" {
         return None;
     }
     let mut projected = Map::new();

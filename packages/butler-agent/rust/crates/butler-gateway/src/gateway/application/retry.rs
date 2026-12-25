@@ -181,7 +181,7 @@ impl AppApplication {
             model: None,
             reasoning_effort: None,
             access_mode: None,
-            plan_mode: None,
+            plan_mode: source.plan_mode.map(Value::Bool),
             subsession_result: source.subsession_result,
             schedule_run: None,
         };

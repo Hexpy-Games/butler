@@ -20,7 +20,6 @@ mod default_model;
 mod model;
 mod onboarding;
 pub(super) mod persistence;
-mod plan_continuation;
 mod proactive;
 mod readonly;
 mod timezone;
@@ -36,7 +35,7 @@ mod worker_profiles;
 
 use super::wallpapers::{self, WallpaperOrigin};
 use super::{AppSettingsFacts, EventSubscribers, events, storage::AppStorageError};
-use crate::gateway::{AppWallpaperScope, MessageSendRequest};
+use crate::gateway::{AppWallpaperScope, InputOrigin, MessageSendRequest};
 use butler_core::public_text::trim_js_whitespace;
 use butler_turn::btcc::{ControlResolution, ControlSource};
 use controls::{
@@ -62,9 +61,6 @@ pub(super) use access::{
     schedule_access_mode,
 };
 pub(super) use default_model::record_default_model_policy;
-pub(super) use plan_continuation::{
-    PlanContinuation, PlanInstruction, create_plan_continuation, create_plan_instruction,
-};
 pub(super) use wallpaper::{
     check_agent_source as check_agent_wallpaper_source, check_project as check_project_wallpaper,
     project_unknown_asset as unknown_project_wallpaper, project_view as project_wallpaper_view,
@@ -97,7 +93,7 @@ pub(super) fn resolve_for_message_send(
     db: &Connection,
     subscribers: &EventSubscribers,
     chat_id: &str,
-    request: &MessageSendRequest,
+    (request, origin): (&MessageSendRequest, InputOrigin),
     facts: &Arc<AppSettingsFacts>,
     now: &str,
 ) -> Result<ResolvedControls, AppStorageError> {
@@ -122,6 +118,8 @@ pub(super) fn resolve_for_message_send(
         assert_selectable(&controls.model, &available_models(facts))?;
         controls = normalize_controls(controls, &available_models(facts));
     }
+    // A message the person did not write is held to plan mode only if it says so.
+    controls.plan_mode &= origin != InputOrigin::System || request.plan_mode.is_some();
     assert_selectable(&controls.model, &available_models(facts))?;
     let revision = revision(db, &revision_key)?;
     let source = if message_override {
