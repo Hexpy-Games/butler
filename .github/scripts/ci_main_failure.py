@@ -412,5 +412,7 @@ if __name__ == '__main__':
         run = event['workflow_run']
         (resolve if run.get('conclusion') == 'success' else report)(os.environ['GITHUB_REPOSITORY'], run)
     elif os.environ['GITHUB_EVENT_NAME'] == 'schedule':
-        schedules(os.environ['GITHUB_REPOSITORY'])
-        refused_history(os.environ['GITHUB_REPOSITORY'])
+        try:
+            schedules(os.environ['GITHUB_REPOSITORY'])
+        finally:
+            refused_history(os.environ['GITHUB_REPOSITORY'])

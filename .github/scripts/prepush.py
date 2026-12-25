@@ -69,6 +69,8 @@ def refuse_old_history(pushed, remote):
     if not pushed:
         return
     # Fetch so a clone made before a replacement learns about the list at its next push.
+    # The fetch must not stop a push to ask for a login.
+    os.environ['GIT_TERMINAL_PROMPT'] = '0'
     fetched = git_optional('fetch', '--quiet', '--no-tags', remote, 'main')
     source = 'origin/main' if fetched is None else 'FETCH_HEAD'
     listed = set((git_optional('show', source + ':' + REFUSED) or '').split())
@@ -81,7 +83,7 @@ def refuse_old_history(pushed, remote):
                 f'{ref} contains commits from the history this repository replaced.\n'
                 'To move your work to a new clone:\n'
                 '1. In this copy, save your own commits: '
-                'git format-patch --stdout <your first commit>^..<your branch> > changes.patch\n'
+                'git format-patch --output=changes.patch <last main commit in your branch>..<your branch>\n'
                 '2. Clone the repository again and start a branch from origin/main.\n'
                 '3. There: git am -3 changes.patch')
 
