@@ -13,6 +13,7 @@ import { createNativeAppServer } from "../support/native-app-server.ts";
 import { launchSmokeBrowser, runSmokeCases } from "../support/smoke-browser.ts";
 import { captureCanonDrag, verifyCanonDrags } from "../support/canon-board-drags.ts";
 import { openCanonBoard, seedCanonBoard, verifyCanonFlows } from "../support/canon-board-scenarios.ts";
+import { verifyCanonPriority } from "../support/canon-priority-flows.ts";
 
 const shots = resolve(process.env.BUTLER_SMOKE_SCREENSHOTS ?? ".tmp/canon-board-smoke");
 mkdirSync(shots, { recursive: true });
@@ -97,15 +98,20 @@ try {
       await verifyCanonAside(page);
       assert.equal(await board.locator('[data-test-class="canon-epic-detail"]').count(), 0, "Detail is outside the board in the page aside");
       const detailPanel = page.locator('[data-slot="management-page-aside"]');
-      const planControl = await detailPanel.getByRole("combobox", { name: "계획", exact: true }).boundingBox();
-      const ordinal = await detailPanel.getByText("· 1번째", { exact: true }).boundingBox();
       const panelBox = await detailPanel.boundingBox();
-      assert(planControl && ordinal && panelBox && ordinal.x + ordinal.width <= panelBox.x + panelBox.width,
-        "Plan ordinal stays inside the panel");
-      assert(Math.abs(ordinal.y + ordinal.height / 2 - planControl.y - planControl.height / 2) < 4, "Plan ordinal stays inline");
+      const number = detailPanel.locator('[data-test-class="canon-epic-number"]');
+      const shownNumber = await number.innerText();
+      assert.match(shownNumber, /\/\d+$/);
+      const numberBox = await number.boundingBox();
+      assert(numberBox && panelBox && numberBox.x >= panelBox.x && numberBox.x + numberBox.width <= panelBox.x + panelBox.width,
+        "Task number stays inside the panel");
+      await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+      await detailPanel.getByRole("button", { name: "번호 복사", exact: true }).click();
+      assert.equal(await page.evaluate(() => navigator.clipboard.readText()), shownNumber);
       assert.equal(await detailPanel.getByRole("button", { name: "대화 열기", exact: true }).count(), 1);
       assert.equal(await card.locator('[data-slot="spinner"]').count(), 0, "Idle in-progress conversation shows no Spinner");
       await capture(page, `${name}-detail.png`); if (smokeCapture) count++;
+      if (cell === "1440-light-plain" || cell === "390-light-plain") await verifyCanonPriority(page);
       await detailPanel.getByRole("button", { name: "대화 열기", exact: true }).click();
       await page.locator('[data-test-class="titlebar-title"]').filter({ hasText: "캐논" }).waitFor();
       await openCanonBoard(page);

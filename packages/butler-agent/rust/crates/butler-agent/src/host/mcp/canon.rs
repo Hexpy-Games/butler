@@ -190,8 +190,12 @@ impl McpServer {
         result(async {
             if !(1..=256).contains(&args.title.chars().count()) {return Err(Error::new("invalid_arguments","제목은 1~256자로 입력해 주세요."));}
             let client=Client::local(self,&context).await?;
+            let mut body = json!({"title":args.title,"description":args.description.unwrap_or_default(),"plan_id":args.plan_id,"tags":args.tag_ids.unwrap_or_default(),"assignee":args.assign_to_me.unwrap_or(false).then_some(butler_gateway::gateway::APP_PERSON_ID)});
+            if let Some(priority) = args.priority {
+                body["priority"] = json!(priority);
+            }
             decode::<CanonEpic>(client.request(reqwest::Method::POST,&format!("/projects/{}/canon/epics",component(&args.project)),
-                Some(json!({"title":args.title,"description":args.description.unwrap_or_default(),"plan_id":args.plan_id,"tags":args.tag_ids.unwrap_or_default(),"assignee":args.assign_to_me.unwrap_or(false).then_some(butler_gateway::gateway::APP_PERSON_ID)}))).await?)
+                Some(body)).await?)
         }.await)
     }
     #[tool(
@@ -329,6 +333,9 @@ impl McpServer {
                 }
                 if let Some(tags) = args.tag_ids {
                     body["tags"] = json!(tags);
+                }
+                if let Some(priority) = args.priority {
+                    body["priority"] = json!(priority);
                 }
                 if body.as_object().is_none_or(|body| body.len() == 1) {
                     return Err(Error::new(

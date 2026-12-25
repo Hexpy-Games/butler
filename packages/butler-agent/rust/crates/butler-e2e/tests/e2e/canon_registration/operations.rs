@@ -146,3 +146,102 @@ async fn spec_create_card_publishes_body_and_criteria() -> Result<(), HarnessErr
     server.abort();
     s.finish().await
 }
+
+#[tokio::test]
+async fn en_03_butlers_tools_accept_project_name_and_number() -> Result<(), HarnessError> {
+    butler_e2e::gate!();
+    let (s, script, server, project, chat) = setup("EN-03", Access::Auto).await?;
+    let mut epics = Vec::new();
+    for title in ["첫 과제", "둘째 과제"] {
+        epics.push(data(
+            s.gw.post(
+                &format!("/projects/{project}/canon/epics"),
+                json!({"title":title}),
+            )
+            .await?,
+            201,
+        ));
+    }
+    let first = epics[0]["id"].as_str().unwrap();
+    run(
+        &s,
+        &script,
+        &chat,
+        "첫 과제의 제목을 바꿔",
+        vec![
+            ("canon_read", json!({"view":"epic","id":"제품/1","bind":true})),
+            (
+                "canon_propose",
+                json!({"project_id":project,"summary":"제목 변경","changes":[{"op":"epic.edit","id":"제품/1","expected_revision":epics[0]["revision"],"title":"바꾼 과제"}]}),
+            ),
+        ],
+    )
+    .await?;
+    let epic = data(s.gw.get(&format!("/canon/epics/{first}")).await?, 200);
+    assert_eq!(epic["title"], "바꾼 과제");
+    assert_eq!(epic["session_ids"], json!([chat]));
+    let queue = data(
+        s.gw.post(
+            &format!("/sessions/{chat}/canon/queue"),
+            json!({"op":"start_now","epic_id":"제품/2"}),
+        )
+        .await?,
+        200,
+    );
+    assert_eq!(
+        queue["chains"][0]["steps"][0]["items"][0]["epic_id"], epics[1]["id"],
+        "{queue}"
+    );
+    server.abort();
+    s.finish().await
+}
+
+#[tokio::test]
+async fn ep_butler_proposes_priority() -> Result<(), HarnessError> {
+    butler_e2e::gate!();
+    let (s, script, server, project, chat) = setup("EP-propose", Access::Auto).await?;
+    run(
+        &s,
+        &script,
+        &chat,
+        "급한 과제를 등록해",
+        vec![(
+            "canon_propose",
+            json!({"project_id":project,"summary":"과제 등록","changes":[{"op":"epic.create","title":"급한 과제","priority":0}]}),
+        )],
+    )
+    .await?;
+    let board = data(s.gw.get(&format!("/projects/{project}/canon")).await?, 200);
+    assert_eq!(board["backlog"].as_array().unwrap().len(), 1, "{board}");
+    assert_eq!(board["backlog"][0]["priority"], 0, "{board}");
+    let id = board["backlog"][0]["id"].as_str().unwrap();
+    for (message, priority, expected) in [
+        ("우선순위를 낮춰", json!(2), json!(2)),
+        ("없는 단계로 바꿔", json!(9), json!(2)),
+        ("우선순위를 지워", json!(null), json!(null)),
+    ] {
+        let current = data(s.gw.get(&format!("/canon/epics/{id}")).await?, 200);
+        run(
+            &s,
+            &script,
+            &chat,
+            message,
+            vec![(
+                "canon_propose",
+                json!({"project_id":project,"summary":"우선순위 변경","changes":[{"op":"epic.edit","id":id,"expected_revision":current["revision"],"priority":priority}]}),
+            )],
+        )
+        .await?;
+        let epic = data(s.gw.get(&format!("/canon/epics/{id}")).await?, 200);
+        assert_eq!(epic["priority"], expected, "{epic}");
+    }
+    let results = stub::results(&script);
+    assert!(
+        results
+            .iter()
+            .any(|r| r.to_string().contains("P0, P1, P2, P3")),
+        "{results:?}"
+    );
+    server.abort();
+    s.finish().await
+}

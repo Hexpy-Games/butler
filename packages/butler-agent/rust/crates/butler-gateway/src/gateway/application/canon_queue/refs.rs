@@ -1,10 +1,13 @@
 //! Normalize canon epic references once, before queue authorization and validation.
 use super::*;
 
-pub(super) fn normalize(args: &mut Value) -> Result<(), GatewayApplicationError> {
+pub(super) async fn normalize(
+    app: &AppApplication,
+    args: &mut Value,
+) -> Result<(), GatewayApplicationError> {
     for key in ["epic_id", "target_epic_id"] {
         if let Some(value) = args.get_mut(key) {
-            epic(value)?;
+            epic(app, value).await?;
         }
     }
     for key in ["epic_ids", "steps"] {
@@ -13,18 +16,18 @@ pub(super) fn normalize(args: &mut Value) -> Result<(), GatewayApplicationError>
                 if key == "steps" {
                     if let Some(step) = value.as_array_mut() {
                         for value in step {
-                            epic(value)?;
+                            epic(app, value).await?;
                         }
                     }
                 } else {
-                    epic(value)?;
+                    epic(app, value).await?;
                 }
             }
         }
     }
     Ok(())
 }
-fn epic(value: &mut Value) -> Result<(), GatewayApplicationError> {
+async fn epic(app: &AppApplication, value: &mut Value) -> Result<(), GatewayApplicationError> {
     let Some(id) = value.as_str() else {
         return Ok(());
     };
@@ -37,5 +40,5 @@ fn epic(value: &mut Value) -> Result<(), GatewayApplicationError> {
             "An epic id or canon:epic/ ref is required.",
         ));
     }
-    Ok(())
+    canon::refs::replace(app, value).await
 }
