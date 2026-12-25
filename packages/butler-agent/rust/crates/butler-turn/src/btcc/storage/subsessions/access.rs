@@ -37,15 +37,11 @@ impl SqliteSubsessionRepository {
             .await
             .map_err(BtccError::from)
     }
-}
-
-impl crate::btcc::storage::BtccRepositories {
     pub(crate) async fn child_instruction_run(
         &self,
         session: String,
     ) -> Result<Option<crate::btcc::ScheduleRunContext>, BtccError> {
-        let repository = SqliteSubsessionRepository::new(self.storage.clone());
-        let initial = repository
+        let initial = self
             .by_child(session.clone())
             .await
             .map_err(BtccError::from)?
@@ -54,9 +50,19 @@ impl crate::btcc::storage::BtccRepositories {
         if initial.is_some() {
             return Ok(initial);
         }
-        repository
-            .instruction_run_context(session)
+        self.instruction_run_context(session)
             .await
             .map_err(BtccError::from)
+    }
+}
+
+impl crate::btcc::storage::BtccRepositories {
+    pub(crate) async fn child_instruction_run(
+        &self,
+        session: String,
+    ) -> Result<Option<crate::btcc::ScheduleRunContext>, BtccError> {
+        SqliteSubsessionRepository::new(self.storage.clone())
+            .child_instruction_run(session)
+            .await
     }
 }

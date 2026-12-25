@@ -96,11 +96,7 @@ pub(super) async fn surface(
     owner: &GuidedTools,
     turn: &TurnRecord,
 ) -> Result<Vec<ModelRoundTool>, BtccError> {
-    let mode = owner
-        .authority
-        .execution_access(owner.binding.turn_id.clone())
-        .await?
-        .unwrap_or_else(|| owner.binding.access_mode.clone());
+    let mode = super::permission_mode::current(owner).await?;
     Ok(snapshot(owner, turn, &mode)
         .await?
         .map_or_else(|| owner.binding.surface.clone(), |s| s.tools.clone()))

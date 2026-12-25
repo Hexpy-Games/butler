@@ -223,12 +223,11 @@ pub(in crate::btcc::storage) fn project(
 /// Preserve the admission of the exact card even when its answer narrows future calls.
 pub(super) fn remember_request(
     db: &Connection,
-    record: &crate::btcc::authority::contracts::AuthorityRecord,
+    request_ref: &str,
+    mode: &AccessMode,
 ) -> AuthorityResult<()> {
-    let (_, admitted, _) = admitted(db, &record.source_turn_id)?.ok_or_else(missing_admission)?;
-    let mode = effective(db, &record.source_turn_id)?.unwrap_or(admitted);
     db.execute("UPDATE btcc_authority_requests SET execution_access_mode=COALESCE(execution_access_mode,?2) WHERE request_ref=?1",
-        params![record.request_ref,mode.as_str()]).map_err(sql)?;
+        params![request_ref,mode.as_str()]).map_err(sql)?;
     Ok(())
 }
 

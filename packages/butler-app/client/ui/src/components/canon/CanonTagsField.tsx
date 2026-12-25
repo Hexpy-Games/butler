@@ -4,15 +4,16 @@ import { appCopy, useAppLocale } from "@/app/copy.ts";
 import { Box, Field, FieldLabel, Stack, Tag } from "@/butler-ds";
 import { CanonTagChooser } from "./CanonTagChooser.tsx";
 import { useCanonTagEditor } from "./useCanonTagEditor.tsx";
-export function CanonTagsField({ projectId, value, onChange, disabled, row = false }: {
+export function CanonTagsField({ projectId, value, onChange, disabled, row = false, unsaved }: {
   projectId: string; value: EpicTag[]; onChange: (tags: EpicTag[]) => void; disabled?: boolean; row?: boolean;
+  /** The row belongs to a form that is not saved yet. */ unsaved?: boolean;
 }) {
   useAppLocale();
   const copy = appCopy.canon.tags;
-  // A created (or same-name existing) tag is attached; a deleted tag leaves the open form too, except the property row, whose epic refreshes.
+  // A created (or same-name existing) tag is attached; a deleted tag leaves the open form too, except a saved epic's property row, which refreshes.
   const { tags, busy, dialog, onCreate, onManage } = useCanonTagEditor(projectId, {
     onCreated: tag => onChange([...selected.filter(item => item.id !== tag.id), tag]),
-    onDeleted: tag => { if (!row) onChange(selected.filter(item => item.id !== tag.id)); },
+    onDeleted: tag => { if (!row || unsaved) onChange(selected.filter(item => item.id !== tag.id)); },
   });
   const selected = value.map(tag => tags.find(item => item.id === tag.id) ?? tag);
   const chooser = (chips?: ReactNode) => <CanonTagChooser tags={tags} value={selected.map(tag => tag.id)} disabled={disabled || busy} chips={chips} align={row ? "end" : "start"}

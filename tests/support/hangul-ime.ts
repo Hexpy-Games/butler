@@ -1,6 +1,6 @@
 // Korean 2-beolsik IME models for composer smokes.
 // `hangulAutomaton` is self-contained so it also runs inside Firefox's chrome context.
-import type { Page } from "playwright";
+import type { CDPSession, Page } from "playwright";
 import type { Marionette } from "./firefox-marionette.ts";
 
 export type ImeKeyResult = { commit: string; compose: string; literal: string };
@@ -42,6 +42,28 @@ export function hangulKeys(text: string): string[] {
     if (code < 0 || code > 11171) return [char];
     return [initials[Math.floor(code / 588)], vowels[Math.floor((code % 588) / 28)], finals[code % 28]].filter(Boolean);
   });
+}
+
+/** Chromium CDP IME input: each key composes through the automaton; other keys are pressed as they are. */
+export function chromiumIme(page: Page, cdp: CDPSession) {
+  const ime = hangulAutomaton();
+  let composing = false;
+  return {
+    async press(key: string): Promise<void> {
+      const step = ime.press(key);
+      if (step.literal) {
+        if (composing) await cdp.send("Input.insertText", { text: step.commit });
+        composing = false;
+        await page.keyboard.press(step.literal === " " ? "Space" : step.literal);
+        return;
+      }
+      await cdp.send("Input.dispatchKeyEvent", { type: "rawKeyDown", key: "Process", code: "KeyA", windowsVirtualKeyCode: 229, nativeVirtualKeyCode: 229 });
+      if (step.commit && composing) await cdp.send("Input.insertText", { text: step.commit });
+      await cdp.send("Input.imeSetComposition", { text: step.compose, selectionStart: step.compose.length, selectionEnd: step.compose.length });
+      composing = true;
+    },
+    async commit(): Promise<void> { if (composing) await cdp.send("Input.insertText", { text: ime.text() }); composing = false; ime.reset(); },
+  };
 }
 
 // Gecko TextInputProcessor with the commit policy of Android's GeckoEditable and

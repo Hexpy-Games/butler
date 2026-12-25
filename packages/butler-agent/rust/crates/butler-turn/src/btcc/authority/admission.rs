@@ -12,6 +12,7 @@ const ALLOW_TEXT: &str = "Continue the approved operation exactly once.";
 pub(super) fn admit(
     repository: &mut dyn AuthorityRepository,
     input: AuthorityAdmissionInput,
+    mode: &crate::btcc::AccessMode,
     collation: &butler_core::locale::LocaleCollation,
     clock: &dyn Fn() -> String,
     uuid: &dyn Fn() -> String,
@@ -37,7 +38,7 @@ pub(super) fn admit(
         },
         collation,
     )?;
-    repository.insert(&record)?;
+    repository.insert(&record, mode)?;
     let stored = repository
         .find_identity(&identity_sha)?
         .ok_or_else(|| AuthorityError::policy("authority_request_insert_conflict"))?;

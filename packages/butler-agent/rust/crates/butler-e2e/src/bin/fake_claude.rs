@@ -53,7 +53,8 @@ struct FakeClaude {
 async fn main() -> Result<(), FakeClaudeError> {
     let probe_args: Vec<_> = std::env::args().skip(1).collect();
     if probe_args == ["--version"] {
-        println!("2.1.296 (Claude Code)");
+        log_version_folder()?;
+        println!("{} (Claude Code)", version());
         return Ok(());
     }
     if probe_args == ["auth", "status", "--json"] {
@@ -94,7 +95,7 @@ async fn main() -> Result<(), FakeClaudeError> {
     runner
         .write_json(&json!({
             "type": "system", "subtype": "init", "session_id": session_id,
-            "claude_code_version": std::env::var("FAKE_CLAUDE_VERSION").unwrap_or_else(|_| "2.1.296".into())
+            "claude_code_version": version()
         }))
         .await?;
     let (said, failed) = runner
@@ -106,6 +107,25 @@ async fn main() -> Result<(), FakeClaudeError> {
         result["is_error"] = json!(true);
     }
     runner.write_json(&result).await
+}
+
+/// The version `--version` and `system/init` report.
+fn version() -> String {
+    std::env::var("FAKE_CLAUDE_VERSION").unwrap_or_else(|_| "2.1.299".into())
+}
+
+/// Records where `--version` ran, beside the turn log so that the log still
+/// appears only once a turn is launched.
+fn log_version_folder() -> Result<(), FakeClaudeError> {
+    let Some(log_path) = std::env::var_os("FAKE_CLAUDE_LOG") else {
+        return Ok(());
+    };
+    let mut file = OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(PathBuf::from(log_path).with_extension("versions"))?;
+    writeln!(file, "{}", std::env::current_dir()?.display())?;
+    Ok(())
 }
 
 /// A one-shot question: logs the launch, then prints its scripted messages.
@@ -160,7 +180,11 @@ impl FakeClaude {
                 .filter_map(|block| block["text"].as_str())
                 .collect(),
         };
-        self.append_line(&format!("prompt_blocks={}", json!(texts)))
+        self.append_line(&format!("prompt_blocks={}", json!(texts)))?;
+        self.append_line(&format!(
+            "mentioned_files={}",
+            json!(mentioned_files(&texts))
+        ))
     }
 
     async fn run_steps(&mut self, steps: Vec<Step>) -> Result<(String, bool), FakeClaudeError> {
@@ -270,6 +294,19 @@ impl FakeClaude {
         self.stdout.flush().await?;
         Ok(())
     }
+}
+
+/// The files the real CLI would read by itself: every `@/path` of the prompt, unless it is told not to.
+fn mentioned_files(texts: &[&str]) -> Vec<String> {
+    if std::env::var("CLAUDE_CODE_DISABLE_FILE_MENTIONS").is_ok_and(|value| value == "1") {
+        return Vec::new();
+    }
+    texts
+        .iter()
+        .flat_map(|text| text.split_whitespace())
+        .filter_map(|word| word.strip_prefix('@'))
+        .filter_map(|path| std::fs::read_to_string(path).ok())
+        .collect()
 }
 
 fn parse_args(token: &str) -> Result<CliArgs, FakeClaudeError> {

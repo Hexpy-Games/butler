@@ -1,5 +1,6 @@
 //! Status probing for external subscription CLIs (`claude` and `agy`).
 
+use std::path::Path;
 use std::process::Stdio;
 use std::time::Duration;
 
@@ -9,7 +10,7 @@ use super::cli_path::{CliProgram, cli_program};
 
 const CLAUDE_ID: &str = "claude-subscription";
 const CLAUDE_LABEL: &str = "Claude";
-pub(super) const CLAUDE_MIN_VERSION: &str = "2.1.296";
+pub(super) const CLAUDE_MIN_VERSION: &str = "2.1.299";
 
 pub(super) const AGY_ID: &str = "agy";
 const AGY_LABEL: &str = "Gemini (Antigravity)";
@@ -70,8 +71,16 @@ pub(super) enum CommandRun {
     Exited { success: bool, stdout: Vec<u8> },
 }
 
-pub(super) async fn run_probe_command(program: &CliProgram, args: &[&str]) -> CommandRun {
+/// Runs `program` in `folder`, or in Butler's own when there is none.
+pub(super) async fn run_probe_command(
+    program: &CliProgram,
+    args: &[&str],
+    folder: Option<&Path>,
+) -> CommandRun {
     let mut command = program.command();
+    if let Some(folder) = folder {
+        command.current_dir(folder);
+    }
     command
         .args(args)
         .stdin(Stdio::null())
@@ -95,7 +104,7 @@ async fn probe_version(
     program: &CliProgram,
     min_version: &str,
 ) -> Result<String, ExternalCliProbe> {
-    match run_probe_command(program, &["--version"]).await {
+    match run_probe_command(program, &["--version"], None).await {
         CommandRun::SpawnFailed | CommandRun::Exited { success: false, .. } => {
             Err(ExternalCliProbe {
                 status: ExternalCliProbeStatus::NotInstalled,
@@ -143,7 +152,7 @@ async fn probe_claude() -> ExternalCliProbe {
         Ok(version) => version,
         Err(result) => return result,
     };
-    let status = match run_probe_command(&program, &["auth", "status", "--json"]).await {
+    let status = match run_probe_command(&program, &["auth", "status", "--json"], None).await {
         CommandRun::TimedOut | CommandRun::SpawnFailed => ExternalCliProbeStatus::Unknown,
         CommandRun::Exited { stdout, .. } => {
             let logged_in = serde_json::from_slice::<Value>(&stdout)
@@ -174,7 +183,7 @@ async fn probe_agy() -> ExternalCliProbe {
         Ok(version) => version,
         Err(result) => return result,
     };
-    let status = match run_probe_command(&program, &["login", "--status"]).await {
+    let status = match run_probe_command(&program, &["login", "--status"], None).await {
         CommandRun::TimedOut | CommandRun::SpawnFailed => ExternalCliProbeStatus::Unknown,
         CommandRun::Exited { success: true, .. } => ExternalCliProbeStatus::Ready,
         CommandRun::Exited { success: false, .. } => ExternalCliProbeStatus::SignedOut,

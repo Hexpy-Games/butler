@@ -1,4 +1,5 @@
 import { openDocument } from "../components/documents/documentApi";
+import { withCanonProposals } from "../components/conversation/canonProposalMessages.ts";
 import { initialDocumentView, persistDocumentView } from "./documentRoute";
 import { reconcileAnswerDrafts } from "./answerDrafts";
 import { retainAnswerBlocks } from "./stableAnswerBlocks";
@@ -346,6 +347,7 @@ function messageRecordsEqual(
       structurallyEqual(message.answer_blocks ?? [], other.answer_blocks ?? []) &&
       structurallyEqual(message.plan_document, other.plan_document) &&
       structurallyEqual(message.plan_proposal, other.plan_proposal) &&
+      structurallyEqual(message.canon_proposals, other.canon_proposals) &&
       structurallyEqual(
         message.turn_activity_rows ?? [],
         other.turn_activity_rows ?? [],
@@ -608,7 +610,7 @@ function applyMessageListView(
   };
 }
 
-function messageListViewFromSessionView(view: SessionView): MessageListView {
+export function messageListViewFromSessionView(view: SessionView): MessageListView {
   const turnProgress =
     view.latest_turn?.id && view.latest_turn.progress
       ? { [view.latest_turn.id]: {
@@ -618,7 +620,7 @@ function messageListViewFromSessionView(view: SessionView): MessageListView {
       : {};
   return {
     chat_id: view.session_id,
-    messages: view.messages,
+    messages: withCanonProposals(view.messages, view.canon_proposals ?? []),
     turn_progress: turnProgress,
     next_cursor: view.message_window.next_cursor,
     ...(view.message_window.next_cursor_token
@@ -872,7 +874,7 @@ function applySessionView(
       : [];
   const sourceMessages =
     sameSessionMessages.length > 0
-      ? mergeMessages(sameSessionMessages, messageListView.messages ?? [])
+      ? withCanonProposals(mergeMessages(sameSessionMessages, messageListView.messages ?? []), view.canon_proposals ?? [])
       : (messageListView.messages ?? []);
   const boundedMessages = boundedSessionMessages(sourceMessages);
   const turnProgress = pruneStaleServerTurnProgress(

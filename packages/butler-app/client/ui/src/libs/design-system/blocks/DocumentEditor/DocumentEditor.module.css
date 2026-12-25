@@ -90,7 +90,16 @@
 }
 
 .page {
+  position: relative;
   min-width: 0;
+}
+
+/* The engine's placeholder follows the editable root and sits on its first line. */
+.root + * {
+  position: absolute;
+  inset: 0 0 auto;
+  color: var(--placeholder);
+  pointer-events: none;
 }
 
 /* The editable root: no outline of its own (the page is the field), the
@@ -108,12 +117,84 @@
   margin-block-start: 0;
 }
 
+/* The editable root's blocks keep MarkdownContent's block gap; headings keep
+   their own margins. */
+.page
+  .root
+  > :where(p, ul, ol, pre, blockquote)
+  + :where(p, ul, ol, pre, blockquote) {
+  margin-top: var(--space-4);
+}
+
+/* A code block's text sits in the `pre` itself, without the `code` element
+   that carries MarkdownContent's code font. */
+.page .root > pre {
+  font: var(--font-code);
+}
+
 .bold {
   font-weight: var(--font-weight-semibold);
 }
 
 .italic {
   font-style: italic;
+}
+
+.strike {
+  text-decoration: line-through;
+}
+
+/* A checklist line: no marker, a checkbox on the first line. */
+.checkItem,
+.checkItemChecked {
+  position: relative;
+  padding-inline-start: calc(1em + var(--space-sm));
+  list-style: none;
+}
+
+.checkItem::before,
+.checkItemChecked::before {
+  position: absolute;
+  inset-block-start: calc((1lh - 1em) / 2);
+  inset-inline-start: 0;
+  box-sizing: border-box;
+  width: 1em;
+  height: 1em;
+  border: var(--border-hairline) solid var(--line-strong);
+  border-radius: calc(var(--radius-control) / 2);
+  content: "";
+}
+
+.checkItemChecked {
+  color: var(--text-secondary);
+}
+
+.checkItemChecked::before {
+  border-color: var(--accent);
+  background: var(--accent);
+}
+
+.checkItemChecked::after {
+  position: absolute;
+  inset-block-start: calc((1lh - 1em) / 2 + 0.2em);
+  inset-inline-start: 0.35em;
+  box-sizing: border-box;
+  width: 0.3em;
+  height: 0.55em;
+  border: solid var(--primary-foreground);
+  border-width: 0 var(--border-width-strong) var(--border-width-strong) 0;
+  content: "";
+  rotate: 45deg;
+}
+
+/* The engine wraps a nested list in an item of its own: that item is no line. */
+.nestedItem {
+  padding-inline-start: 0;
+  list-style: none;
+}
+
+.nestedItem::before {
+  content: none;
 }
 
 /* A block in the text: its own spacing, an outline when selected as a unit. */
@@ -130,8 +211,9 @@
 }
 
 /* Butler is changing this paragraph: a wash of the Butler inks and an ink
-   rule at the start edge, fading in; it fades out when the change lands. */
-.page [data-butler-editing] {
+   rule at the start edge, fading in; it fades out when the change lands. The resting state never
+   outranks a block's own frame. */
+.page :where([data-butler-editing]) {
   border-radius: var(--radius-control);
   background: transparent;
   box-shadow: inset var(--border-width-strong) 0 0 transparent;

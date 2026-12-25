@@ -47,6 +47,8 @@ try {
     const card = page.locator('[data-test-class="canon-proposal-card"]');
     if (!baseline) {
       await card.waitFor();
+      // The card moves when the turn ends: the finished answer comes first.
+      await page.locator('[data-test-class~="assistant-footer"]').waitFor();
       assert.equal(await card.getByRole("combobox", { name: "프로젝트" }).inputValue(), projectId);
       await card.getByRole("combobox", { name: "프로젝트" }).selectOption("@new");
       const add = card.getByRole("button", { name: "등록", exact: true });

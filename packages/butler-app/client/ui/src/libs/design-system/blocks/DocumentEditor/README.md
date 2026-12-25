@@ -11,7 +11,7 @@ editor engine (Lexical in the app) and renders it into the page.
 | Export | Props |
 | --- | --- |
 | `DocumentEditor` | `title` (null inside a Dialog whose header shows it: no empty title row), `note` (the status line), `actions`, `menuActions`, `menuLabel`, `menuRef`, `controls`, `children` (the editable root), `formatBar` |
-| `documentEditorClasses` | Class names for the engine's nodes: `root`, `bold`, `italic`, `blockEmbed` |
+| `documentEditorClasses` | Class names for the engine's nodes: `root`, `bold`, `italic`, `strike`, `checkItem`, `checkItemChecked`, `blockEmbed` |
 | `DocumentBlockEmbed` | A block in the text (`selected` outlines it): not editable as text, one unit |
 
 ## Title line

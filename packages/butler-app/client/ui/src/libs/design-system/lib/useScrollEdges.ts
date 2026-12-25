@@ -143,13 +143,22 @@ const RING_HOST = "data-focus-ring-host";
  */
 function trackRingHost(element: HTMLElement, axis: ScrollEdgeAxis) {
   let focused: Element | null = null;
+  let ringless = false;
   const measure = () => {
     const nearer = focused?.parentElement?.closest(`[${RING_HOST}]`);
     const innermost = !nearer || nearer === element || !element.contains(nearer);
-    element.toggleAttribute(RING_HOST, focused !== null && innermost && focusOutgrowsScroller(element, axis, focused));
+    element.toggleAttribute(RING_HOST, focused !== null && !ringless && innermost && focusOutgrowsScroller(element, axis, focused));
   };
   return {
-    focus(target: Element | null) { focused = target; measure(); },
+    focus(target: Element | null) {
+      element.removeAttribute(RING_HOST);
+      // An editable page without a ring of its own never hands one to the
+      // scroller: its caret shows the focus; the page draws no ring.
+      ringless = target instanceof HTMLElement && target.isContentEditable
+        && getComputedStyle(target).outlineStyle === "none" && getComputedStyle(target).boxShadow === "none";
+      focused = target;
+      measure();
+    },
     refresh() { if (focused) measure(); },
     stop() { focused = null; element.removeAttribute(RING_HOST); },
   };
@@ -159,6 +168,7 @@ function trackRingHost(element: HTMLElement, axis: ScrollEdgeAxis) {
  * Scrolls `target` (keyboard focus) so its focus ring sits clear of the
  * scroller's edge fades. Native focus scrolling stops at the scrollport edge
  * and leaves a partly visible control where it is, under the fade.
+ * A target larger than the clear band that already shows part of itself in it stays put.
  */
 export function revealFocusInFades(
   element: HTMLElement,
@@ -166,6 +176,7 @@ export function revealFocusInFades(
   target: Element,
 ) {
   const { low, high, first, last } = ringBand(element, axis, target);
+  if (high - low > last - first && low < last && high > first) return;
   const delta = low < first || high - low > last - first ? low - first : high > last ? high - last : 0;
   if (Math.abs(delta) < 0.5) return;
   if (axis === "x") element.scrollLeft += delta;

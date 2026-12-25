@@ -54,7 +54,7 @@ try {
     await create.getByLabel("제목", { exact: true }).waitFor();
     await capture("create");
     if (!before) await attachmentRing(page, create);
-    await create.getByRole("button", { name: "취소", exact: true }).click();
+    await create.getByRole("button", { name: "닫기", exact: true }).click();
     if (!before && cell === "1440-light") {
       await verifyFiles(page, server, projectId);
     }
@@ -69,17 +69,26 @@ async function verifyFiles(page: import("playwright").Page, server: Awaited<Retu
   await board.locator('[data-canon-backlog]').getByRole("button", { name: "새 과제", exact: true }).click();
   const dialog = page.getByRole("dialog");
   await dialog.getByLabel("제목", { exact: true }).fill("파일 업로드 확인");
+  const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=", "base64");
+  const attachImage = async () => {
+    const picker = page.waitForEvent("filechooser");
+    await dialog.getByRole("button", { name: "파일 첨부", exact: true }).click();
+    await (await picker).setFiles({ name: "capture.png", mimeType: "image/png", buffer: png });
+  };
+  // The formatting editor shows the picture.
+  await attachImage();
+  await dialog.getByRole("textbox", { name: "설명", exact: true }).locator("img").waitFor();
+  await dialog.getByRole("button", { name: "더보기", exact: true }).click();
+  await page.getByRole("menuitem", { name: "마크다운으로 편집", exact: true }).click();
   const description = dialog.locator("textarea");
+  assert.match(await description.inputValue(), /^!\[capture.png\]\(attachment:file-[a-f0-9-]+\)$/u);
   await description.fill("앞 뒤");
   await description.focus();
   await page.keyboard.press("Home");
   await page.keyboard.press("ArrowRight");
   await page.keyboard.press("ArrowRight");
-  const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=", "base64");
-  const picker = page.waitForEvent("filechooser");
-  await dialog.getByRole("button", { name: "파일 첨부", exact: true }).click();
-  await (await picker).setFiles({ name: "capture.png", mimeType: "image/png", buffer: png });
-  await page.waitForFunction(() => document.querySelector<HTMLTextAreaElement>("#canon-create-description")?.value.includes("attachment:file-"));
+  await attachImage();
+  await page.waitForFunction(() => document.querySelector<HTMLTextAreaElement>('[role="dialog"] textarea')?.value.includes("attachment:file-"));
   const markdown = await description.inputValue();
   assert.match(markdown, /^앞 !\[capture.png\]\(attachment:file-[a-f0-9-]+\)뒤$/u);
   // Dropping a file on the editor attaches it like the button; the page composer behind does not take it.
@@ -89,10 +98,10 @@ async function verifyFiles(page: import("playwright").Page, server: Awaited<Retu
     return data;
   });
   await description.dispatchEvent("dragenter", { dataTransfer: dropped });
-  await page.waitForFunction(() => document.querySelector("#canon-create-description")?.getAttribute("data-drop-active") === "true");
+  await page.waitForFunction(() => document.querySelector('[role="dialog"] textarea')?.getAttribute("data-drop-active") === "true");
   await description.dispatchEvent("dragover", { dataTransfer: dropped });
   await description.dispatchEvent("drop", { dataTransfer: dropped });
-  await page.waitForFunction(() => document.querySelector<HTMLTextAreaElement>("#canon-create-description")?.value.includes("[notes.txt](attachment:file-"));
+  await page.waitForFunction(() => document.querySelector<HTMLTextAreaElement>('[role="dialog"] textarea')?.value.includes("[notes.txt](attachment:file-"));
   assert.equal(await page.locator('[data-test-class="composer-card"] [data-slot="attachment-list"]').count(), 0, "The composer does not take a file dropped on the editor");
   const remote: string[] = [];
   page.on("request", request => { if (request.url().includes("remote-image.invalid")) remote.push(request.url()); });

@@ -10,7 +10,7 @@ import { CRASH_LOG_KEY } from "../../packages/butler-app/client/electron/ui-cras
 import { createNativeAppServer, type NativeAppServerHandle } from "../support/native-app-server.ts";
 import { launchSmokeBrowser } from "../support/smoke-browser.ts";
 import { launchMarionetteFirefox, type Marionette, type MarionetteFirefox } from "../support/firefox-marionette.ts";
-import { composeLikeWebKit, hangulAutomaton, hangulKeys, installFirefoxIme } from "../support/hangul-ime.ts";
+import { chromiumIme, composeLikeWebKit, hangulKeys, installFirefoxIme } from "../support/hangul-ime.ts";
 
 type Driver = {
   name: string;
@@ -291,26 +291,13 @@ async function scenarios(driver: Driver, server: NativeAppServerHandle): Promise
 }
 
 async function chromiumDriver(page: Page, cdp: CDPSession): Promise<Driver> {
-  const ime = hangulAutomaton();
-  let composing = false;
+  const ime = chromiumIme(page, cdp);
   return {
     name: "chromium",
     run: (body, args = []) => page.evaluate(`(function () { ${body} }).apply(null, ${JSON.stringify(args)})`),
     click: (x, y) => page.mouse.click(x, y),
-    async press(key) {
-      const step = ime.press(key);
-      if (step.literal) {
-        if (composing) await cdp.send("Input.insertText", { text: step.commit });
-        composing = false;
-        await page.keyboard.press(step.literal === " " ? "Space" : step.literal);
-        return;
-      }
-      await cdp.send("Input.dispatchKeyEvent", { type: "rawKeyDown", key: "Process", code: "KeyA", windowsVirtualKeyCode: 229, nativeVirtualKeyCode: 229 });
-      if (step.commit && composing) await cdp.send("Input.insertText", { text: step.commit });
-      await cdp.send("Input.imeSetComposition", { text: step.compose, selectionStart: step.compose.length, selectionEnd: step.compose.length });
-      composing = true;
-    },
-    async commit() { if (composing) await cdp.send("Input.insertText", { text: ime.text() }); composing = false; ime.reset(); },
+    press: ime.press,
+    commit: ime.commit,
     type: (text) => page.keyboard.type(text),
     async clear() { await page.keyboard.press("ControlOrMeta+a"); await page.keyboard.press("Backspace"); },
     enter: (withModifier) => page.keyboard.press(withModifier ? "ControlOrMeta+Enter" : "Enter"),

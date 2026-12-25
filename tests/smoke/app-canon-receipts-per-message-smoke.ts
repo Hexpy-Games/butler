@@ -92,12 +92,12 @@ const placeCards = (row: Locator) => row.evaluate(node => {
   return { box: ids(box), answer: ids(answer) };
 });
 
-/** Records every DOM change that leaves one of the 과제 without a card. */
+/** Records every DOM change that leaves one of the 과제 without a card, or with two. */
 const watchCards = (row: Locator, ids: string[]) => row.evaluateHandle((node, ids) => {
   const gaps: string[][] = [];
   new MutationObserver(() => {
-    const missing = ids.filter(id => !node.querySelector(`[data-kanban-item="${id}"]`));
-    if (missing.length) gaps.push(missing);
+    const wrong = ids.filter(id => node.querySelectorAll(`[data-kanban-item="${id}"]`).length !== 1);
+    if (wrong.length) gaps.push(wrong);
   }).observe(node, { childList: true, subtree: true });
   return gaps;
 }, ids);
@@ -138,11 +138,12 @@ async function exercise(page: Page) {
   await assistant(replyA).waitFor();
   await lateBox.arrived;
   await assistant(replyA).getByText(titlesA[6], { exact: true }).waitFor();
-  assert.deepEqual(await placeCards(assistant(replyA)), { box: [], answer: idsA }, "Step 2: the answer keeps its cards while the box is late");
+  await assistant(replyA).locator('[data-test-class="canon-proposal-card"] [data-kanban-item]').nth(6).waitFor();
+  assert.deepEqual(await placeCards(assistant(replyA)), { box: idsA, answer: [] }, "Step 2: the box has its place while its proposal is late");
   const gapsA = await watchCards(assistant(replyA), idsA);
   lateBox.release();
-  await assistant(replyA).locator('[data-test-class="canon-proposal-card"] [data-kanban-item]').nth(6).waitFor();
-  assert.deepEqual(await gapsA.jsonValue(), [], "Step 2: no 과제 vanishes when the box takes over");
+  await assistant(replyA).locator('[data-test-class="canon-proposal-card"][data-state="applied"]').getByText("과제 7개 등록", { exact: true }).waitFor();
+  assert.deepEqual(await gapsA.jsonValue(), [], "Step 2: each 과제 keeps exactly one card when the proposal arrives");
   console.log("Step 2 PASS: A reply, late box");
 
   assert.deepEqual(await cardTitles(replyA), expectA, "Step 3: A cards");
@@ -188,12 +189,48 @@ async function exercise(page: Page) {
   await reply.locator('[data-test-class="canon-proposal-card"][data-state="applied"] [data-kanban-item]').waitFor();
   const applied = { box: shown.slice(0, 1), answer: shown.slice(1) };
   assert.deepEqual(await placeCards(reply), applied, "Step 7: the box takes the changed 과제 out of the answer");
-  assert.deepEqual(await gapsC.jsonValue(), [], "Step 7: no 과제 vanishes on 반영");
+  assert.deepEqual(await gapsC.jsonValue(), [], "Step 7: each 과제 keeps exactly one card on 반영");
   oldView.release();
+  // 반영 refreshes the chat, and the saved copy then names the receipt's 과제.
+  await page.waitForFunction(names => Object.values(localStorage).some(saved => saved.includes(names)), `"epic_ids":${JSON.stringify(shown.slice(0, 1))}`);
+  const lateView = await holdReads(page, /\/session-view\?/u);
+  const lateBoxAgain = await holdReads(page, proposalRead);
   await page.reload();
+  await Promise.all([lateView.arrived, lateBoxAgain.arrived]);
+  await reply.locator('[data-test-class="canon-proposal-card"][data-state="reading"] [data-kanban-item]').waitFor();
+  assert.deepEqual(await placeCards(reply), applied, "Step 8: the saved chat already holds the box's place");
+  lateView.release();
+  lateBoxAgain.release();
   await reply.locator('[data-test-class="canon-proposal-card"][data-state="applied"] [data-kanban-item]').waitFor();
   assert.deepEqual(await placeCards(reply), applied, "Step 8: reopening shows the same cards");
+  await page.unrouteAll({ behavior: "wait" });
   console.log("Step 8 PASS: 반영 shows each 과제 once, live and after reopening");
+
+  // A chat view that names other 과제 than the proposal: the proposal wins.
+  await page.route(/\/session-view\?/u, async route => {
+    const { pathname, search } = new URL(route.request().url());
+    const view = await server.api<{ canon_proposals: { epic_ids: string[] }[] }>(pathname + search);
+    for (const anchor of view.canon_proposals) if (anchor.epic_ids.join() === shown[0]) anchor.epic_ids = shown;
+    await route.fulfill({ json: { data: view } });
+  });
+  const lateProposal = await holdReads(page, proposalRead);
+  await page.reload();
+  await lateProposal.arrived;
+  await reply.locator('[data-test-class="canon-proposal-card"][data-state="reading"] [data-kanban-item]').nth(1).waitFor();
+  assert.deepEqual(await placeCards(reply), { box: shown, answer: [] }, "Step 9: the chat's ids hold the place");
+  const gapsOther = await watchCards(reply, shown);
+  lateProposal.release();
+  await reply.locator('[data-test-class="canon-proposal-card"][data-state="applied"] [data-kanban-item]').waitFor();
+  assert.deepEqual(await placeCards(reply), applied, "Step 9: the proposal wins over the chat's ids");
+  assert.deepEqual(await gapsOther.jsonValue(), [], "Step 9: each 과제 keeps exactly one card when they differ");
+  console.log("Step 9 PASS: the proposal decides");
+
+  await page.unrouteAll({ behavior: "wait" });
+  await page.route(proposalRead, route => route.fulfill({ status: 500, json: { error: { code: "unavailable" } } }));
+  await page.reload();
+  await reply.locator('[data-test-class="answer-blocks"] [data-kanban-item]').nth(1).waitFor();
+  assert.deepEqual(await placeCards(reply), { box: [], answer: shown }, "Step 10: a proposal that cannot be read leaves the cards in the answer");
+  console.log("Step 10 PASS: failed read");
 }
 
 let browser: Awaited<ReturnType<typeof launchSmokeBrowser>> | undefined;

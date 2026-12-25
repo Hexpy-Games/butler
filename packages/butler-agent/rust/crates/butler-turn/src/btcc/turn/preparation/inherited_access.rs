@@ -39,11 +39,11 @@ impl DefaultTurnPreparation {
             resume
                 .released_tools
                 .retain(|name| !GuidedExecutionPolicy::requirement_allowed(&mode, name));
-            if binding.role == crate::workspace::SessionRole::Worker
-                && mode != crate::btcc::AccessMode::FullAccess
-            {
-                resume.released_profiles = requirements(runtime, "requiredNativeToolProfiles");
-            }
+            let worker = binding.role == crate::workspace::SessionRole::Worker;
+            resume.released_profiles = requirements(runtime, "requiredNativeToolProfiles");
+            resume
+                .released_profiles
+                .retain(|name| !GuidedExecutionPolicy::profile_allowed(&mode, worker, name));
         }
         Ok(command)
     }
@@ -161,6 +161,14 @@ fn apply_inherited_policy(binding: &mut StoredSessionBinding, mode: &crate::btcc
         } else {
             json!([])
         };
+    } else if let Some(profiles) = policy
+        .get_mut("requiredNativeToolProfiles")
+        .and_then(serde_json::Value::as_array_mut)
+    {
+        profiles.retain(|v| {
+            v.as_str()
+                .is_none_or(|name| GuidedExecutionPolicy::profile_allowed(mode, false, name))
+        });
     }
 }
 

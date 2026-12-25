@@ -59,6 +59,7 @@ CI_LINT_ONLY = (
     '.github/scripts/ci-main-gate.py', '.github/scripts/ci-check-selected.py', '.github/scripts/ds-approval.py',
     # Selection, receipt and hook machinery, and post-release tools.
     '.github/actionlint.yaml', '.github/workflows/cla.yml', '.github/workflows/native-deps.yml', '.github/workflows/ci-changes.yml',
+    '.github/refused-history',
     '.github/actions/changes/*', '.github/actions/yield-to-release/*',
     '.github/actions/ci-input-receipt/*', '.github/scripts/ci_shell.py',
     '.github/scripts/ci-timings.py', '.github/scripts/migrate-ci-releases.py', '.github/scripts/verify-released-agent.py', '.github/scripts/branch-name.py',

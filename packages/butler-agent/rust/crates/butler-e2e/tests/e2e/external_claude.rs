@@ -10,6 +10,7 @@ use butler_e2e::e2e::{
     nonce,
     scenario::{Access, Scenario, Setup},
 };
+use butler_platform::secure_fs::canonicalize;
 use serde_json::{Value, json};
 
 fn claude_model() -> ModelChoice {
@@ -323,6 +324,59 @@ async fn cla_04_login_shell_path_finds_claude() -> Result<(), HarnessError> {
     s.finish().await
 }
 
+/// CLA-14: an `@/path` in the message stays text, inside and outside the chat's folder.
+#[tokio::test]
+async fn cla_14_file_mentions_stay_text() -> Result<(), HarnessError> {
+    butler_e2e::gate!();
+    let marker = "mention-marker";
+    let setup = Setup::new("CLA-14")?
+        .without_credential()
+        .model(claude_model());
+    let chat_folder = setup.sandbox.chat_folder("general")?;
+    let inside = chat_folder.join("inside.txt");
+    let outside = setup.sandbox.home.join("outside.txt");
+    std::fs::write(&inside, marker)?;
+    std::fs::write(&outside, marker)?;
+    let (s, log_path) = start_claude(setup, json!([[{ "say": "done" }]])).await?;
+    let mentions = [
+        format!("@{}", inside.display()),
+        format!("@{}", outside.display()),
+    ];
+    let text = format!("Compare {} with {}", mentions[0], mentions[1]);
+    let turn_id = s.gw.say_turn("general", &text).await?;
+    let turn =
+        s.gw.wait_terminal("general", &turn_id, Duration::from_secs(30))
+            .await?;
+    assert_eq!(turn_state(&turn), "delivered", "{turn}\n{}", s.agent.logs());
+    let log_text = std::fs::read_to_string(&log_path)?;
+    let blocks: Vec<String> = serde_json::from_str(
+        log_text
+            .lines()
+            .find_map(|line| line.strip_prefix("prompt_blocks="))
+            .expect("prompt_blocks line in fake claude log"),
+    )?;
+    assert!(
+        blocks
+            .iter()
+            .any(|block| mentions.iter().all(|mention| block.contains(mention))),
+        "{blocks:?}"
+    );
+    assert!(
+        log_text.lines().any(|line| line == "mentioned_files=[]"),
+        "{log_text}"
+    );
+    assert!(!log_text.contains(marker), "{log_text}");
+    let chat_folder = canonicalize(chat_folder)?;
+    let probed = std::fs::read_to_string(log_path.with_extension("versions"))?;
+    assert!(
+        probed
+            .lines()
+            .any(|folder| canonicalize(folder).is_ok_and(|folder| folder == chat_folder)),
+        "{probed}"
+    );
+    s.finish().await
+}
+
 /// CLA-05: the CLI gets no key or Butler setting from the agent, reads no
 /// settings files, and its hook fails closed.
 #[tokio::test]
@@ -370,16 +424,16 @@ async fn cla_05_isolated_environment_and_settings() -> Result<(), HarnessError> 
     s.finish().await
 }
 
-/// CLA-06: a CLI too old to block on a failed hook does not run the turn.
+/// CLA-06: a CLI too old to keep a turn inside Butler is never given one.
 #[tokio::test]
 async fn cla_06_old_cli_does_not_run() -> Result<(), HarnessError> {
     butler_e2e::gate!();
     let setup = Setup::new("CLA-06")?
         .without_credential()
         .model(claude_model())
-        .env("FAKE_CLAUDE_VERSION", "2.1.294");
+        .env("FAKE_CLAUDE_VERSION", "2.1.298");
     let script = json!([[{ "say": "should-not-deliver" }]]);
-    let (s, _) = start_claude(setup, script).await?;
+    let (s, log_path) = start_claude(setup, script).await?;
     let turn_id = s.gw.say_turn("general", "Say done").await?;
     let turn =
         s.gw.wait_terminal("general", &turn_id, Duration::from_secs(30))
@@ -389,6 +443,12 @@ async fn cla_06_old_cli_does_not_run() -> Result<(), HarnessError> {
     assert!(
         !json!(messages).to_string().contains("should-not-deliver"),
         "{messages:?}"
+    );
+    // The fake logs from the moment it is launched for a turn.
+    assert!(
+        !log_path.exists(),
+        "{}",
+        std::fs::read_to_string(&log_path)?
     );
     s.finish().await
 }

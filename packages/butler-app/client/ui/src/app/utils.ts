@@ -1118,6 +1118,10 @@ function mergeMessageRecord(
   if (previous.work_blocks?.length && !next.work_blocks) {
     next = { ...next, work_blocks: previous.work_blocks };
   }
+  // Only a session view brings anchors: a plain message update keeps the ones it had.
+  if (previous.canon_proposals && !next.canon_proposals) {
+    next = { ...next, canon_proposals: previous.canon_proposals };
+  }
   if (previous.turn_activity_rows?.length && !next.turn_activity_rows) {
     next = {
       ...next,
@@ -1479,6 +1483,7 @@ function messageRecordEqual(
     JSON.stringify(left.answer_blocks ?? []) === JSON.stringify(right.answer_blocks ?? []) &&
     JSON.stringify(left.plan_document) === JSON.stringify(right.plan_document) &&
     JSON.stringify(left.plan_proposal) === JSON.stringify(right.plan_proposal) &&
+    JSON.stringify(left.canon_proposals) === JSON.stringify(right.canon_proposals) &&
     workBlockArrayEqual(left.work_blocks ?? [], right.work_blocks ?? []) &&
     progressRowArrayEqual(
       left.turn_activity_rows ?? [],

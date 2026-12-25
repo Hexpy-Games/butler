@@ -71,7 +71,7 @@ try {
       await page.getByRole("dialog").waitFor();
       await page.waitForFunction(expected => Boolean(document.querySelector('[data-test-class~="project-dashboard-wallpaper"][data-module="butler.silk"]')) === expected, wallpaper);
       await capture(page, `${prefix}-dialog`);
-      await page.getByRole("dialog").getByRole("button", { name: "취소", exact: true }).click();
+      await page.getByRole("dialog").getByRole("button", { name: "닫기", exact: true }).click();
       const created = await createFromSidebar(page, projectId, planId);
       // Close the phone's sidebar before opening its inspector drawer.
       if (width === 390) {

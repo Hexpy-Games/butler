@@ -13,7 +13,8 @@ use crate::btcc::{AgentLoopError, AgentLoopProgress, BtccCode, BtccError};
 
 use super::super::ports::propagated;
 use super::claude_launch::{ClaudeSessionFiles, build_args, write_instructions};
-use super::cli_status::{CLAUDE_MIN_VERSION, meets_min_version};
+use super::cli_path::CliProgram;
+use super::cli_status::{CLAUDE_MIN_VERSION, CommandRun, meets_min_version, run_probe_command};
 use super::shared::{
     ExternalContext, ExternalLaunchConfig, ExternalToolHandler, LoopStep, PromptOutcome,
     SessionRefStore, StreamAccumulator, emit_event, io_err, next_child_event,
@@ -45,7 +46,28 @@ impl ClaudeClient {
         )
         .await
         .map_err(propagated)?;
-        let Some(mut client) = Self::spawn(&launch, &files).await.map_err(propagated)? else {
+        let Some(program) = super::cli_path::cli_program("claude-subscription").await else {
+            return Ok(None);
+        };
+        // Judged before the turn process exists: an older CLI ignores
+        // `CLAUDE_CODE_DISABLE_FILE_MENTIONS` and reads an `@/path` of the prompt.
+        let probe = tokio::select! {
+            biased;
+            () = context.cancellation.cancelled() => {
+                return Err(propagated(super::super::invalid_contract(BtccCode::TurnCancelled)));
+            }
+            probe = run_probe_command(&program, &["--version"], Some(&launch.workspace_dir)) => probe,
+        };
+        if matches!(probe, CommandRun::SpawnFailed) {
+            return Ok(None);
+        }
+        if !proves_min_version(&probe) {
+            return Ok(Some(PromptOutcome::RuntimeFailure(version_required())));
+        }
+        let Some(mut client) = Self::spawn(&program, &launch, &files)
+            .await
+            .map_err(propagated)?
+        else {
             return Ok(None);
         };
         let prompt = if launch.stored_session_id.is_some() {
@@ -69,12 +91,10 @@ impl ClaudeClient {
     }
 
     async fn spawn(
+        program: &CliProgram,
         launch: &ExternalLaunchConfig,
         files: &ClaudeSessionFiles,
     ) -> Result<Option<Self>, BtccError> {
-        let Some(program) = super::cli_path::cli_program("claude-subscription").await else {
-            return Ok(None);
-        };
         let stderr = tokio::fs::OpenOptions::new()
             .create(true)
             .append(true)
@@ -90,6 +110,8 @@ impl ClaudeClient {
             .current_dir(&launch.workspace_dir)
             .env("BUTLER_TURN_TOKEN", &launch.token)
             .env("CLAUDE_CODE_DISABLE_AUTO_MEMORY", "1")
+            // Else claude reads an `@/path` in the prompt itself, past the hook.
+            .env("CLAUDE_CODE_DISABLE_FILE_MENTIONS", "1")
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::from(stderr))
@@ -234,9 +256,7 @@ impl ClaudeClient {
                 let version = message["claude_code_version"].as_str().unwrap_or_default();
                 if !meets_min_version(version, CLAUDE_MIN_VERSION) {
                     self.kill().await;
-                    return Ok(Some(ClaudeTerminal::RuntimeFailure(format!(
-                        "Claude CLI must be {CLAUDE_MIN_VERSION} or newer."
-                    ))));
+                    return Ok(Some(ClaudeTerminal::RuntimeFailure(version_required())));
                 }
                 if let Some(session_id) = non_empty_str(message.get("session_id")) {
                     session_refs.persist(&session_id).await?;
@@ -389,6 +409,20 @@ impl ClaudeClient {
         let _ = self.child.start_kill();
         let _ = self.child.wait().await;
     }
+}
+
+/// Whether a `--version` run shows a CLI new enough. A failed or timed-out run
+/// shows nothing.
+fn proves_min_version(probe: &CommandRun) -> bool {
+    matches!(probe, CommandRun::Exited { success: true, stdout }
+        if String::from_utf8_lossy(stdout)
+            .split_whitespace()
+            .next()
+            .is_some_and(|version| meets_min_version(version, CLAUDE_MIN_VERSION)))
+}
+
+fn version_required() -> String {
+    format!("Claude CLI must be {CLAUDE_MIN_VERSION} or newer.")
 }
 
 fn content_blocks(message: &Value) -> Option<&[Value]> {

@@ -72,11 +72,12 @@ impl PrincipalAuthority {
     pub async fn admit(
         &self,
         input: AuthorityAdmissionInput,
+        mode: crate::btcc::AccessMode,
     ) -> AuthorityResult<AuthorityAdmissionResult> {
         let collation = self.collation.clone();
         let clock = self.clock.clone();
         let uuid = self.uuid.clone();
-        self.in_lane(move |repo| admission::admit(repo, input, &collation, &*clock, &*uuid))
+        self.in_lane(move |repo| admission::admit(repo, input, &mode, &collation, &*clock, &*uuid))
             .await
     }
     /// The owner's pending requests.

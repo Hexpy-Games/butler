@@ -18,21 +18,59 @@ pub(in crate::gateway::application) fn replace(
         return Ok(());
     };
     let epic = payload["id"].as_str().unwrap_or_default();
+    let ids: Vec<String> = ids
+        .iter()
+        .filter_map(Value::as_str)
+        .map(str::to_owned)
+        .collect();
+    reference(db, epic, &ids)?;
+    for id in &ids {
+        db.execute(DELETE_PENDING, [id])
+            .map_err(AppStorageError::sqlite)?;
+    }
+    Ok(())
+}
+
+/// Makes `ids` the files `owner` references. A draft uses this alone: it adds protection and
+/// never takes away an upload's or a task write's pending lifetime.
+pub(in crate::gateway::application) fn reference(
+    db: &Connection,
+    owner: &str,
+    ids: &[String],
+) -> Result<(), AppStorageError> {
     // Insert first: retained references never transiently lose their lifetime.
     for id in ids {
         db.execute(
             "INSERT OR IGNORE INTO app_canon_epic_files SELECT ?1,id FROM message_files WHERE id=?2",
-            params![epic, id.as_str()],
+            params![owner, id],
         )
         .map_err(AppStorageError::sqlite)?;
-        db.execute(DELETE_PENDING, [id.as_str()])
-            .map_err(AppStorageError::sqlite)?;
     }
     db.execute(
         REMOVE_REFS,
-        params![epic, Value::Array(ids.clone()).to_string()],
+        params![owner, serde_json::json!(ids).to_string()],
     )
     .map_err(AppStorageError::sqlite)?;
+    Ok(())
+}
+
+/// The text may still come back by undo, so a file a draft drops lives another 24 h.
+pub(in crate::gateway::application) fn pin_dropped(
+    db: &Connection,
+    owner: &str,
+    keep: &[String],
+    expires: &str,
+) -> Result<(), AppStorageError> {
+    let mut stmt = db.prepare(EPIC_FILES).map_err(AppStorageError::sqlite)?;
+    let ids = stmt
+        .query_map([owner], |r| r.get::<_, String>(0))
+        .map_err(AppStorageError::sqlite)?
+        .collect::<Result<Vec<_>, _>>()
+        .map_err(AppStorageError::sqlite)?;
+    for id in ids.iter().filter(|id| !keep.contains(id)) {
+        db.execute(PIN_PENDING, params![id, expires])
+            .map_err(AppStorageError::sqlite)?;
+    }
     Ok(())
 }
 

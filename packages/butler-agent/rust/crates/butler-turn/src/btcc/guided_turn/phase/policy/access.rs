@@ -25,14 +25,30 @@ pub fn project_turn_access_mode(turn: &mut TurnRecord, mode: &AccessMode) {
             });
         }
     }
-    if policy.get("role").and_then(Value::as_str) == Some("worker")
-        && *mode != AccessMode::FullAccess
-    {
+    let worker = policy.get("role").and_then(Value::as_str) == Some("worker");
+    if worker && *mode != AccessMode::FullAccess {
         policy.insert("requiredNativeToolProfiles".into(), json!([]));
+    } else if let Some(profiles) = policy
+        .get_mut("requiredNativeToolProfiles")
+        .and_then(Value::as_array_mut)
+    {
+        profiles.retain(|profile| {
+            profile
+                .as_str()
+                .is_none_or(|name| GuidedExecutionPolicy::profile_allowed(mode, worker, name))
+        });
     }
 }
 
 impl GuidedExecutionPolicy {
+    /// The profiles that can still be offered below full access: none to a
+    /// worker, else project, and workspace where effects are reviewed. Requiring
+    /// another one would end the turn.
+    pub(crate) fn profile_allowed(mode: &AccessMode, worker: bool, name: &str) -> bool {
+        *mode == AccessMode::FullAccess
+            || !worker && (name == "project" || name == "workspace" && mode.reviews_effects())
+    }
+
     pub(crate) fn requirement_allowed(mode: &AccessMode, name: &str) -> bool {
         !matches!(
             crate::btcc::decide(

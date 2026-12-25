@@ -20,6 +20,7 @@ use tokio_util::{sync::CancellationToken, task::TaskTracker};
 use tracing::Instrument;
 
 use super::cli_path::{CliProgram, cli_program};
+use super::cli_status::{CommandRun, meets_min_version, run_probe_command};
 use crate::btcc::ReasoningEffort;
 
 const RUNS_PER_PROGRAM: usize = 2;
@@ -75,6 +76,8 @@ pub enum OneShotError {
 struct Definition {
     provider: &'static str,
     environment: &'static [(&'static str, &'static str)],
+    /// An older program may ignore part of `environment`.
+    min_version: &'static str,
     args: fn(&OneShotRequest) -> Vec<String>,
     input: fn(&OneShotRequest) -> String,
     /// Reads one output message; returns the outcome once the program reported it.
@@ -244,6 +247,15 @@ impl Program {
         })
         .await
         .map_err(std::io::Error::other)??;
+        // Judged before the program gets the input: it reports its version only after reading it.
+        let new_enough = tokio::select! {
+            biased;
+            () = stop.cancelled() => return Err(OneShotError::Cancelled),
+            new_enough = self.is_new_enough(program, folder) => new_enough,
+        };
+        if !new_enough {
+            return Err(OneShotError::NotIsolated);
+        }
         let mut command = program.command();
         command
             .args((self.definition.args)(request))
@@ -270,6 +282,16 @@ impl Program {
         };
         end(&mut child, &result, stop).await;
         result
+    }
+
+    /// Whether `program`, started in `folder`, shows a version of at least `min_version`.
+    async fn is_new_enough(&self, program: &CliProgram, folder: &Path) -> bool {
+        matches!(run_probe_command(program, &["--version"], Some(folder)).await,
+            CommandRun::Exited { success: true, stdout }
+                if String::from_utf8_lossy(&stdout)
+                    .split_whitespace()
+                    .next()
+                    .is_some_and(|version| meets_min_version(version, self.definition.min_version)))
     }
 }
 

@@ -1,9 +1,23 @@
 use std::sync::Arc;
 
-use crate::host::GuidedActivity;
+use super::GuidedTurnFactoryAdapter;
+use crate::host::{GuidedActivity, TurnGuard};
 use butler_turn::btcc::{
-    AuthorityPort, BtccError, GuidedInvocation, GuidedPresentation, PortFuture,
+    AuthorityLoopContinuation, AuthorityPort, BtccError, GuidedInvocation, GuidedPresentation,
+    PortFuture, TurnRecord,
 };
+
+impl GuidedTurnFactoryAdapter {
+    /// What the turn starts with, including the schedule that owns it.
+    pub(super) async fn guard(
+        &self,
+        turn: &TurnRecord,
+        restored: Option<&AuthorityLoopContinuation>,
+    ) -> Result<TurnGuard, BtccError> {
+        let schedule = self.subsessions.owning_schedule(&turn.session_id).await?;
+        Ok(TurnGuard::new(&turn.context, restored, schedule))
+    }
+}
 
 pub(super) struct BoundAuthority {
     turn_id: String,

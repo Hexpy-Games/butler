@@ -51,7 +51,9 @@ export async function verifyCanonFlows(page: Page, server: NativeAppServerHandle
   const dialog = page.getByRole("dialog");
   const create = dialog.getByRole("button", { name: "만들기", exact: true });
   assert(await create.isDisabled());
-  await create.locator('..').hover();
+  const box = await create.boundingBox();
+  assert(box);
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
   await page.getByRole("tooltip", { name: "제목을 입력하세요", exact: true }).waitFor();
   await dialog.getByLabel("제목", { exact: true }).fill("생성한 과제");
   assert(await create.isEnabled());

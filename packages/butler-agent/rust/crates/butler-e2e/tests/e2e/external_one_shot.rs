@@ -1,4 +1,4 @@
-//! ONE-01 to ONE-04: chat titles asked of the external Claude CLI one-shot.
+//! ONE-01 to ONE-05: chat titles asked of the external Claude CLI one-shot.
 #![allow(clippy::unwrap_used, clippy::expect_used, reason = "E2E assertions")]
 
 use std::{
@@ -23,6 +23,15 @@ struct OneShot {
 
 impl OneShot {
     async fn start(name: &str, turns: Value, launches: Value) -> Result<Self, HarnessError> {
+        Self::start_version(name, "2.1.299", turns, launches).await
+    }
+
+    async fn start_version(
+        name: &str,
+        version: &str,
+        turns: Value,
+        launches: Value,
+    ) -> Result<Self, HarnessError> {
         let setup = Setup::new(name)?.without_credential().model(ModelChoice {
             model: "claude-subscription/sonnet".into(),
             effort: Some("medium".into()),
@@ -35,6 +44,7 @@ impl OneShot {
         let fake = butler_e2e::e2e::binary::fixture_binary("fake_claude")?;
         let s = setup
             .env("BUTLER_CLAUDE_BIN", fake.to_string_lossy())
+            .env("FAKE_CLAUDE_VERSION", version)
             .env("FAKE_CLAUDE_SCRIPT", turn_script.to_string_lossy())
             .env(
                 "FAKE_CLAUDE_LOG",
@@ -107,7 +117,7 @@ impl OneShot {
 }
 
 fn init(tools: &Value) -> Value {
-    json!({"type":"system","subtype":"init","claude_code_version":"2.1.296","tools":tools})
+    json!({"type":"system","subtype":"init","claude_code_version":"2.1.299","tools":tools})
 }
 
 fn answer(text: &str) -> Value {
@@ -198,10 +208,12 @@ async fn one_01_title_comes_from_the_program_without_tools() -> Result<(), Harne
     assert!(launch["stdin"].as_str().unwrap().contains(text), "{launch}");
     let env = launch["env"].as_array().unwrap();
     assert!(!env.contains(&json!("BUTLER_TURN_TOKEN")), "{env:?}");
-    assert!(
-        env.contains(&json!("CLAUDE_CODE_DISABLE_ATTACHMENTS")),
-        "{env:?}"
-    );
+    for name in [
+        "CLAUDE_CODE_DISABLE_ATTACHMENTS",
+        "CLAUDE_CODE_DISABLE_FILE_MENTIONS",
+    ] {
+        assert!(env.contains(&json!(name)), "{env:?}");
+    }
     assert_eq!(launch["cwd_entries"], 0, "{launch}");
     wait("the program and its folder to go", async || {
         !cwd(launch).exists() && liveness(pid(launch)) == Liveness::Gone
@@ -324,5 +336,34 @@ async fn one_04_two_at_once_and_none_after_exit() -> Result<(), HarnessError> {
         assert!(!cwd(launch).exists(), "{launch}");
     }
     assert_eq!(one.launches().len(), 2);
+    one.s.finish().await
+}
+
+/// ONE-05: a program too old to leave an `@/path` alone gets neither the message nor the title question.
+#[tokio::test]
+async fn one_05_an_old_program_is_not_asked() -> Result<(), HarnessError> {
+    butler_e2e::gate!();
+    let one = OneShot::start_version(
+        "ONE-05",
+        "2.1.298",
+        done_turns(),
+        json!([[init(&json!([])), answer("Should not be asked")]]),
+    )
+    .await?;
+    one.first_message("Sum up @/etc/hosts", "failed").await?;
+    wait("the skipped title", async || one.skipped() == 1).await;
+    let launches = one.launches();
+    assert!(launches.is_empty(), "{launches:?}");
+    let db = butler_platform::sqlite::open(one.s.sandbox.data.join("agent-runtime/btcc.sqlite"))?;
+    let raw: String = db.query_row(
+        "SELECT final_payload_json FROM btcc_turns WHERE final_payload_json LIKE '%runtimeFailure%'",
+        [],
+        |row| row.get(0),
+    )?;
+    let payload: Value = serde_json::from_str(&raw)?;
+    assert_eq!(
+        payload["runtimeFailure"]["cause"], "Claude CLI must be 2.1.299 or newer.",
+        "{payload}"
+    );
     one.s.finish().await
 }

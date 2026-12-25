@@ -4,6 +4,7 @@ mod asset_versions;
 mod assets;
 mod browsing_agent_auto;
 pub(in crate::gateway::application) mod canon;
+mod canon_drafts;
 pub(in crate::gateway::application) mod canon_files;
 mod canon_sidebar;
 mod connectors;
@@ -48,6 +49,7 @@ pub(super) fn migrate(
     library::create(connection)?;
     canon_sidebar::create(connection)?;
     canon::create(connection)?;
+    canon_drafts::create(connection)?;
     canon_files::create(connection)?;
     still_delivery::recover(connection)?;
     super::history::schema::create(connection)?;

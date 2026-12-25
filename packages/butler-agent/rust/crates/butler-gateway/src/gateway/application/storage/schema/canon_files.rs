@@ -1,4 +1,5 @@
 //! App owns file lifetimes; canon owns descriptions and publishes references.
+//! The `epic_id` column of app_canon_epic_files names the owner, a task or a draft.
 use super::super::AppStorageError;
 use rusqlite::Connection;
 
@@ -21,6 +22,9 @@ pub(super) fn create(db: &Connection) -> Result<(), AppStorageError> {
       WHEN NEW.message_id IS NULL AND NEW.owner_session_id IS NULL
       AND NOT EXISTS(SELECT 1 FROM app_canon_epic_files WHERE file_id=NEW.id) BEGIN
         INSERT OR IGNORE INTO app_file_sweep VALUES(NEW.id);
+      END;
+      CREATE TRIGGER IF NOT EXISTS canon_draft_delete AFTER DELETE ON app_canon_drafts BEGIN
+        DELETE FROM app_canon_epic_files WHERE epic_id=OLD.id;
       END;").map_err(AppStorageError::sqlite)
 }
 
@@ -50,7 +54,9 @@ pub(in crate::gateway::application) const DELETE_EXPIRED: &str =
 
 /// An installed reference already protects its file. A rejected edit must not
 /// leave an extra pending lifetime that delays removal of that reference.
+/// A draft's reference does not count: it can end before the relay installs the new task's own.
 pub(in crate::gateway::application) const PIN_PENDING: &str =
     "INSERT INTO app_file_pending SELECT ?1,?2
-    WHERE NOT EXISTS(SELECT 1 FROM app_canon_epic_files WHERE file_id=?1)
+    WHERE NOT EXISTS(SELECT 1 FROM app_canon_epic_files f WHERE f.file_id=?1
+      AND NOT EXISTS(SELECT 1 FROM app_canon_drafts d WHERE d.id=f.epic_id))
     ON CONFLICT(file_id) DO UPDATE SET expires_at=excluded.expires_at";

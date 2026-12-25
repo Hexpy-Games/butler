@@ -1,7 +1,7 @@
 import type { MessageFileRef } from "./message-session-contracts.ts";
 import type { CanonTagColor } from "./canon-contracts.ts";
-/** Where a proposal belongs in the transcript. The agent also sends `epic_ids`, for older apps only: what a receipt owns comes from the proposal itself. */
-export interface CanonProposalAnchor { proposal_id: string; turn_id: string; source_call_id: string }
+/** Where a proposal belongs in the transcript. `epic_ids`: the 과제 an applied proposal changed; they only hold the receipt's place until the proposal itself is read. */
+export interface CanonProposalAnchor { proposal_id: string; turn_id: string; source_call_id: string; epic_ids?: string[] }
 export interface CanonProposal {
   proposal_id: string; session_id: string; state: "open" | "applied" | "cancelled" | "superseded" | "stale";
   summary: string; target_label: string;

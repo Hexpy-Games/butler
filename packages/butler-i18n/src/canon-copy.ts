@@ -101,6 +101,15 @@ export interface CanonCopy {
     changeKinds: Record<"changed" | "removed" | "added" | "moved", string>;
   };
   inlineEdit: { title: string; description: string; unsaved: string; keep: string; discard: string; saved: string; current: string };
+  editor: {
+    paragraph: string; heading1: string; heading2: string; heading3: string; bullet: string; number: string;
+    check: string; quote: string; code: string; bold: string; link: string; linkAddress: string; linkApply: string; linkRemove: string;
+    source: string; rich: string; more: string; blocks: string;
+  };
+  drafts: {
+    saved: (time: string) => string; notSaved: string; keep: string; kept: string; empty: string; count: (n: number) => string;
+    untitled: string; found: string; startNew: string; resume: string; remove: string;
+  };
   attachFile: string; fileTooLarge: string; tooManyAttachments: string; saving: string; uploadingFile: string;
   searchPlan: string; searchEpic: string; clearSearch: string; noResults: string;
   planGroups: { active: string; finished: string; more: string; less: string };

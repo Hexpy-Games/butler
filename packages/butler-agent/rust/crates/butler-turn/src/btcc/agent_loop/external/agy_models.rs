@@ -36,7 +36,7 @@ pub async fn refresh_agy_models() {
     if let CommandRun::Exited {
         success: true,
         stdout,
-    } = run_probe_command(&program, &["models"]).await
+    } = run_probe_command(&program, &["models"], None).await
     {
         let models = parse_models(&String::from_utf8_lossy(&stdout));
         if !models.is_empty() {

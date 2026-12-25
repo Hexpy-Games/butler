@@ -13,7 +13,7 @@ import {
   ArrowLeft01Icon, ArrowRight01Icon, ArrowUp01Icon, ArrowUpDownIcon, AttachmentIcon,
   BookOpen01Icon, BotIcon, Briefcase01Icon, BubbleChatIcon, Cancel01Icon, CancelCircleIcon,
   CheckListIcon, CheckmarkCircle02Icon, CircleIcon, Clock03Icon, CollapseIcon, CommandIcon, ComputerIcon,
-  Copy01Icon, Heading01Icon, LeftToRightListBulletIcon, TextBoldIcon, CubeIcon, Eraser01Icon, DatabaseIcon, Delete02Icon, DragDropVerticalIcon, ExpandIcon, File02Icon,
+  Copy01Icon, CubeIcon, Eraser01Icon, DatabaseIcon, Delete02Icon, DragDropVerticalIcon, ExpandIcon, File02Icon,
   FilterIcon, Flag02Icon, FloppyDiskIcon, Folder01Icon, Folder02Icon, FolderAddIcon, GitBranchIcon,
   Globe02Icon, IdentityCardIcon, Image01Icon, LayoutGridIcon, LockIcon, MagicWand01Icon, McpServerIcon, Message01Icon,
   MessageAdd01Icon, MinusSignIcon, Moon02Icon, MoreHorizontalIcon as MoreHorizontalGlyph,
@@ -37,6 +37,7 @@ const TableOfContentsGlyph = [
 
 export { ICON_SIZE, type IconProps, type IconSize } from "./iconBase";
 export * from "./BrowserIcons";
+export * from "./DocumentIcons";
 export * from "./LinkIcons";
 // Export individual icon components. A glyph is mapped once; alternate
 // names (kept for shadcn-style call sites) alias the same component.
@@ -72,9 +73,6 @@ export const Circle = createIcon(CircleIcon);
 export const Clock3 = createIcon(Clock03Icon);
 export const Command = createIcon(CommandIcon);
 export const Copy = createIcon(Copy01Icon);
-export const Bold = createIcon(TextBoldIcon);
-export const Heading = createIcon(Heading01Icon);
-export const ListBullet = createIcon(LeftToRightListBulletIcon);
 export const Database = createIcon(DatabaseIcon);
 /** Six-dot vertical grip for drag handles (sortable rows and cards). */
 export const GripVertical = createIcon(DragDropVerticalIcon);

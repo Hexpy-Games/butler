@@ -68,7 +68,7 @@ case "$1" in
     if [ "$logged" = "true" ]; then
       IFS= read -r line || true
       printf '%s\\n' "$line" | tee -a "$STATE/claude-stdin" >/dev/null
-      printf '{"type":"system","subtype":"init","session_id":"s1"}\\n'
+      printf '{"type":"system","subtype":"init","session_id":"s1","claude_code_version":"%s"}\\n' "$(cat "$STATE/claude-version")"
       printf '{"type":"result","subtype":"success","result":"ok","session_id":"s1"}\\n'
       exit 0
     fi
@@ -131,7 +131,7 @@ exit 1
   chmodSync(claudeBin, 0o755);
   chmodSync(agyBin, 0o755);
 
-  writeFileSync(join(stateDir, "claude-version"), "2.1.296", "utf8");
+  writeFileSync(join(stateDir, "claude-version"), "2.1.299", "utf8");
   writeFileSync(join(stateDir, "claude-login"), "false", "utf8");
   writeFileSync(join(stateDir, "agy-version"), "1.5.0", "utf8");
   writeFileSync(join(stateDir, "agy-login"), "false", "utf8");
@@ -180,7 +180,7 @@ async function verifySettingsSetup(
   const agyRow = section.locator('[data-external-cli-id="agy"]');
 
   // Update-required agy row and signed-out Claude row.
-  await claudeRow.getByText(`${subCopy.status.signed_out} · ${subCopy.version("2.1.296")}`, { exact: true }).waitFor();
+  await claudeRow.getByText(`${subCopy.status.signed_out} · ${subCopy.version("2.1.299")}`, { exact: true }).waitFor();
   await claudeRow.getByText(subCopy.claudePolicy, { exact: true }).waitFor();
   await agyRow.getByText(`${subCopy.status.update_required} · ${subCopy.version("1.5.0")}`, { exact: true }).waitFor();
   await agyRow.getByText(subCopy.minVersion("1.5.28"), { exact: true }).waitFor();
@@ -220,7 +220,7 @@ async function verifySettingsSetup(
 
   // Approve Claude sign-in and sign in agy: both rows turn Ready.
   writeFileSync(join(stateDir, "approve"), "1", "utf8");
-  await claudeRow.getByText(`${subCopy.status.ready} · ${subCopy.version("2.1.296")}`, { exact: true }).waitFor();
+  await claudeRow.getByText(`${subCopy.status.ready} · ${subCopy.version("2.1.299")}`, { exact: true }).waitFor();
   writeFileSync(join(stateDir, "agy-login"), "true", "utf8");
   await agyRow.getByRole("button", { name: subCopy.recheck, exact: true }).click();
   await agyRow.getByText(`${subCopy.status.ready} · ${subCopy.version("1.5.28")}`, { exact: true }).waitFor();

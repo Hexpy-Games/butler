@@ -21,9 +21,9 @@ export const meta: ShowcaseMeta = {
 
 const labels = {
   "en-US": { title: "October budget", saved: "Saved", editing: "Butler is editing", versions: "Versions", export: "Export", close: "Close", chat: "Original chat", markdown: "Export as Markdown", pdf: "Export as PDF", more: "More", heading: "Summary",
-    first: "Spending rose 8% this month, mostly from the trip.", second: "Fixed costs stayed flat; rent is due on the 25th.", spend: "Spending", income: "Income", replay: "Replay" },
+    first: "Spending rose 8% this month, mostly from the trip.", second: "Fixed costs stayed flat; rent is due on the 25th.", spend: "Spending", income: "Income", replay: "Replay", todo: "Check the card bill", done: "Pay rent", struck: "Cancelled" },
   "ko-KR": { title: "10월 예산", saved: "저장됨", editing: "버틀러가 수정 중", versions: "버전 기록", export: "내보내기", close: "닫기", chat: "원래 대화", markdown: "Markdown으로 내보내기", pdf: "PDF로 내보내기", more: "더보기", heading: "요약",
-    first: "이번 달 지출은 여행 때문에 8% 늘었어요.", second: "고정비는 그대로이고, 월세는 25일에 나가요.", spend: "지출", income: "수입", replay: "다시 재생" },
+    first: "이번 달 지출은 여행 때문에 8% 늘었어요.", second: "고정비는 그대로이고, 월세는 25일에 나가요.", spend: "지출", income: "수입", replay: "다시 재생", todo: "카드값 확인", done: "월세 내기", struck: "취소" },
 } as const;
 
 function Page({ context, editing }: { context: ShowcaseRenderContext; editing: boolean }) {
@@ -40,6 +40,10 @@ function Page({ context, editing }: { context: ShowcaseRenderContext; editing: b
           <BlockActionFrame><MetricGrid><MetricCard label={copy.spend} value="₩1,240,000" change="+8%" trend="down" /><MetricCard label={copy.income} value="₩3,100,000" /></MetricGrid></BlockActionFrame>
         </DocumentBlockEmbed>
         <p>{copy.second}</p>
+        <ul>
+          <li className={documentEditorClasses.checkItem}>{copy.todo} <s className={documentEditorClasses.strike}>{copy.struck}</s></li>
+          <li className={documentEditorClasses.checkItemChecked}>{copy.done}</li>
+        </ul>
       </div>
     </DocumentEditor>
   );
