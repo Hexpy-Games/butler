@@ -11,6 +11,16 @@ pub(super) fn release(s: &Scenario) -> Result<(), HarnessError> {
     Ok(())
 }
 
+/// The number of commands each woken reply in `general` names.
+pub(super) async fn command_counts(s: &Scenario) -> Result<Vec<u64>, HarnessError> {
+    let messages = s.gw.messages("general").await?;
+    Ok(messages
+        .iter()
+        .filter(|m| m["initiated"]["kind"] == "command_event")
+        .filter_map(|m| m["initiated"]["command_count"].as_u64())
+        .collect())
+}
+
 /// The time `ago` before the app's fixed clock.
 pub(super) fn before_now(ago: Duration) -> String {
     let at = chrono::DateTime::parse_from_rfc3339(FIXTURE_TIME).unwrap() - ago;
@@ -139,6 +149,16 @@ async fn a_deleted_chat_keeps_counting_for_the_hour() -> Result<(), HarnessError
     Ok(())
 }
 
+async fn set_schedule_access(s: &Scenario, id: &str, mode: &str) -> Result<(), HarnessError> {
+    let reply =
+        s.gw.patch(&format!("/automations/{id}"), json!({"access_mode":mode}))
+            .await?;
+    assert_eq!(reply.status, 200, "{}", reply.text);
+    Ok(())
+}
+
+/// The woken turn runs under its schedule, lowered before the wake and again
+/// between two of its calls.
 #[tokio::test]
 async fn a_schedules_command_wakes_as_that_run() -> Result<(), HarnessError> {
     butler_e2e::gate!();
@@ -146,11 +166,20 @@ async fn a_schedules_command_wakes_as_that_run() -> Result<(), HarnessError> {
     let prompt = "Start the nightly build.";
     let build = format!("{GATE}; echo built");
     let build = start("build", &build, &json!({"wake":"exit"}));
-    script
-        .rounds
-        .lock()
-        .unwrap()
-        .insert(prompt.into(), vec![build]);
+    let command = |id: &str, command: &str| {
+        let args = json!({"command":command,"summary":"Run it","state_effect":"mutation"});
+        call(id, "run_command", &args)
+    };
+    let first = command(
+        "first",
+        "touch at; while [ ! -f lowered ]; do sleep 0.2; done",
+    );
+    let next = command("next", "touch reviewed");
+    {
+        let mut rounds = script.rounds.lock().unwrap();
+        rounds.insert(prompt.into(), vec![build]);
+        rounds.insert(WOKEN.into(), vec![first, next]);
+    }
     s.patch_settings(
         json!({"quiet_hours_start":"01:00","quiet_hours_end":"02:00"}),
         "quiet hours away from now",
@@ -160,17 +189,37 @@ async fn a_schedules_command_wakes_as_that_run() -> Result<(), HarnessError> {
         s.gw.post(
             "/automations",
             json!({"title":"Nightly","prompt_body":prompt,"target_session_id":"general",
-                "access_mode":"auto","schedule_type":"once","run_at":"2000-01-01T00:00:00Z"}),
+                "access_mode":"full_access","schedule_type":"once","run_at":"2000-01-01T00:00:00Z"}),
         )
         .await?;
     assert_eq!(created.status, 201, "{}", created.text);
-    let id = created.data()["automation"]["id"].clone();
+    let id = created.data()["automation"]["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
     let due = s.gw.post("/automations/dispatch-due", json!({})).await?;
     assert_eq!(due.status, 202, "{}", due.text);
     wait_count(&s, "SELECT count(*) FROM turns WHERE state='delivered'").await?;
+    set_schedule_access(&s, &id, "auto").await?;
     release(&s)?;
+    let folder = s.sandbox.chat_folder("general")?;
+    let deadline = Instant::now() + Duration::from_secs(30);
+    while !folder.join("at").exists() {
+        assert!(Instant::now() < deadline, "the woken command did not run");
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    set_schedule_access(&s, &id, "read_only").await?;
+    std::fs::write(folder.join("lowered"), "")?;
     wait_woken(&script, 1).await;
     settled(&s).await?;
+    let refused: Value = serde_json::from_str(&raw_output(&script, "next")).unwrap();
+    let error = &refused.get("output").unwrap_or(&refused)["error"];
+    assert!(!error.is_null(), "{refused}");
+    assert!(!folder.join("reviewed").exists());
+    assert_eq!(
+        s.gw.approval_requests("general").await?,
+        Vec::<Value>::new()
+    );
     let controls: String = woken_turn(&s, "execution_controls_json")?;
     let controls: Value = serde_json::from_str(&controls).unwrap();
     assert_eq!(controls["access_mode"], "auto", "{controls}");

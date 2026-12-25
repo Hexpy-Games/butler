@@ -19,7 +19,7 @@ use butler_e2e::e2e::{
     scenario::{Access, Scenario},
     stop_intent::{control_command, instance_record},
 };
-use replies::{GATE, before_now, release, seed_posted};
+use replies::{GATE, before_now, command_counts, release, seed_posted};
 use rusqlite::{Connection, OpenFlags};
 use serde_json::{Value, json};
 use std::{
@@ -254,6 +254,7 @@ async fn output_waits_for_the_user_and_wakes_once() -> Result<(), HarnessError> 
     assert_eq!(command["lines"], json!(lines));
     assert!(command["more_output_since"].is_u64(), "{command}");
     assert_eq!(command["ended"]["exit_code"], 0, "{command}");
+    assert_eq!(command_counts(&s).await?, [1]);
     s.finish().await?;
     server.abort();
     Ok(())
@@ -347,6 +348,7 @@ async fn only_an_agent_restart_wakes() -> Result<(), HarnessError> {
     }
     assert!(commands[0]["output_may_be_lost"].is_null(), "{commands}");
     assert_eq!(commands[1]["output_may_be_lost"], true, "{commands}");
+    assert_eq!(command_counts(&s).await?, [2]);
     turn(
         &s,
         &script,
