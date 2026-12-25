@@ -14,7 +14,7 @@ use super::super::{
     state::State,
 };
 use super::registry::{ExternalClassifyOutcome, ToolRequest};
-use super::resume;
+use super::resume::{self, RanCalls};
 use super::shared::{ExternalToolHandler, ToolDispatchOutcome, claude_may_run};
 
 const APPROVAL_WAIT_TEXT: &str =
@@ -25,6 +25,9 @@ pub(super) struct TurnToolHandler<'a, 'input> {
     pub input: &'a Invocation<'input>,
     pub state: &'a mut State,
     pub tools: &'a [ModelRoundTool],
+    /// The id of the runner's current reply and its calls that ran. Stays
+    /// `None` for a runner that reports no replies.
+    pub reply: Option<(String, RanCalls)>,
 }
 
 impl TurnToolHandler<'_, '_> {
@@ -57,12 +60,23 @@ impl TurnToolHandler<'_, '_> {
             resume::execute_single_call(self.input, self.state, self.tools, &call).await?;
         if let Some(request_ref) = executed.pending_authority {
             let _ = reply.send(Ok(Value::String(APPROVAL_WAIT_TEXT.into())));
-            let continuation =
-                resume::build_continuation(self.input, self.state, self.tools, &call, request_ref)
-                    .await?;
+            let ran = self.reply.take().map(|(_, ran)| ran).unwrap_or_default();
+            let continuation = resume::build_continuation(
+                self.input,
+                self.state,
+                self.tools,
+                &call,
+                request_ref,
+                ran,
+            )
+            .await?;
             return Ok(ToolDispatchOutcome::Suspend(continuation));
         }
         let message = result_message(self.input, &call, &executed.result, None).await?;
+        if let Some((_, ran)) = &mut self.reply {
+            let call_id = self.input.policy.operation_result_call_id(&call.id);
+            ran.push(call, executed.result.clone(), call_id.unwrap_or_default());
+        }
         self.state.tool_results.push(executed.result);
         let _ = reply.send(Ok(Value::String(message.content.to_string())));
         Ok(ToolDispatchOutcome::Continue)
@@ -70,6 +84,12 @@ impl TurnToolHandler<'_, '_> {
 }
 
 impl ExternalToolHandler for TurnToolHandler<'_, '_> {
+    fn reply_started(&mut self, message_id: &str) {
+        if self.reply.as_ref().is_none_or(|(id, _)| id != message_id) {
+            self.reply = Some((message_id.to_owned(), RanCalls::default()));
+        }
+    }
+
     fn handle<'a>(
         &'a mut self,
         request: ToolRequest,

@@ -28,6 +28,10 @@ pub(super) enum ToolDispatchOutcome {
 }
 
 pub(super) trait ExternalToolHandler: Send {
+    /// Output of the reply `message_id` was read. The runner has saved the
+    /// results of every earlier reply.
+    fn reply_started(&mut self, message_id: &str);
+
     fn handle<'a>(
         &'a mut self,
         request: ToolRequest,
@@ -161,6 +165,8 @@ pub(super) struct ExternalLaunchConfig {
     pub prompt: String,
     pub resume_prompt: Option<String>,
     pub tool_output: Option<String>,
+    /// Read by claude only; see [`super::resume::RanCalls`].
+    pub earlier_output: Option<String>,
     /// Names of the Butler tools offered this turn.
     pub tool_names: Vec<String>,
 }

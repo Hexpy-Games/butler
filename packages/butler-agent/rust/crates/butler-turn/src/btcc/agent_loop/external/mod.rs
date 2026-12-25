@@ -5,6 +5,7 @@ mod acp;
 mod acp_launch;
 mod agy_models;
 mod claude;
+mod claude_exit;
 mod claude_launch;
 mod cli_path;
 mod cli_status;
@@ -47,6 +48,7 @@ use super::{
     state::{State, cancelled},
     turn_binding::{GuidedTurnFactory, GuidedTurnStart},
 };
+use claude_exit::ClaudeExits;
 use dialect::Dialect;
 use handler::TurnToolHandler;
 use registry::{RegistrationGuard, ToolRequest};
@@ -74,6 +76,7 @@ pub struct ExternalAgentLoop {
     data_root: PathBuf,
     gateway_base_url: GatewayBaseUrlProvider,
     one_shot: Arc<OneShotRunner>,
+    claude_exits: ClaudeExits,
 }
 
 impl ExternalAgentLoop {
@@ -99,6 +102,7 @@ impl ExternalAgentLoop {
             data_root,
             gateway_base_url,
             one_shot,
+            claude_exits: ClaudeExits::default(),
         }
     }
 
@@ -185,12 +189,14 @@ impl ExternalAgentLoop {
             prompt: run.resolved.prompt,
             resume_prompt: run.resolved.prompt_without_history,
             tool_output: run.resolved.tool_output,
+            earlier_output: run.resolved.earlier_output,
             tool_names: tools.iter().map(|tool| tool.name.clone()).collect(),
         };
         let mut handler = TurnToolHandler {
             input,
             state,
             tools,
+            reply: None,
         };
         let mut context = ExternalContext {
             tool_rx,
@@ -199,7 +205,11 @@ impl ExternalAgentLoop {
             cancellation: &input.cancellation,
             session_refs,
         };
-        let Some(outcome) = run.dialect.run(launch, &mut context).await? else {
+        let Some(outcome) = run
+            .dialect
+            .run(launch, &mut context, &self.claude_exits)
+            .await?
+        else {
             return finish_external_failure(
                 input,
                 state,

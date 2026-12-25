@@ -8,48 +8,17 @@
 use std::fs::OpenOptions;
 use std::io::Write;
 use std::path::{Path, PathBuf};
+use std::time::{Duration, Instant};
 
 use butler_e2e::e2e::fake_env::sensitive_env_names;
-use serde::Deserialize;
 use serde_json::{Value, json};
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 
+#[path = "fake_claude/steps.rs"]
+mod steps;
+use steps::{BuiltinStep, CallStep, HookStep, Step, message_id};
+
 type FakeClaudeError = Box<dyn std::error::Error>;
-
-#[derive(Clone, Deserialize)]
-struct HookStep {
-    tool_name: String,
-    tool_input: Value,
-}
-
-#[derive(Clone, Deserialize)]
-struct CallStep {
-    name: String,
-    arguments: Value,
-}
-
-/// A tool the CLI runs itself.
-#[derive(Clone, Deserialize)]
-struct BuiltinStep {
-    name: String,
-    input: Value,
-    #[serde(default)]
-    result: String,
-    /// Runs as a CLI whose hook did not.
-    #[serde(default)]
-    ignore_hook: bool,
-}
-
-#[derive(Clone, Deserialize)]
-#[serde(untagged)]
-enum Step {
-    Call { call: CallStep },
-    Builtin { builtin: BuiltinStep },
-    Hook { hook: HookStep },
-    Say { say: String },
-    List { list: bool },
-    Fail { fail: String },
-}
 
 #[derive(Default)]
 struct CliArgs {
@@ -62,6 +31,7 @@ struct CliArgs {
     on_failure: Option<String>,
     tools: Option<String>,
     mcp_timeout: Option<u64>,
+    always_load: bool,
     permission_prompt_tool: bool,
 }
 
@@ -70,6 +40,7 @@ struct FakeClaude {
     log_path: PathBuf,
     client: reqwest::Client,
     stdout: tokio::io::Stdout,
+    linger_until: Option<PathBuf>,
 }
 
 #[tokio::main]
@@ -103,6 +74,7 @@ async fn main() -> Result<(), FakeClaudeError> {
         log_path,
         client: reqwest::Client::new(),
         stdout: tokio::io::stdout(),
+        linger_until: None,
     };
     runner.append_line("launch")?;
     let resume_tag = runner.args.resume.as_deref().unwrap_or("none");
@@ -129,7 +101,16 @@ async fn main() -> Result<(), FakeClaudeError> {
     if failed {
         result["is_error"] = json!(true);
     }
-    runner.write_json(&result).await
+    runner.write_json(&result).await?;
+    if let Some(release) = &runner.linger_until {
+        // The cap ends a process that a failed test left behind.
+        let cap = Instant::now() + Duration::from_secs(600);
+        while !release.exists() && Instant::now() < cap {
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+        runner.append_line(&format!("exited={}", std::process::id()))?;
+    }
+    Ok(())
 }
 
 /// A one-shot question: logs the launch, then prints its scripted messages.
@@ -155,7 +136,7 @@ fn one_shot(args: &[String]) -> Result<(), FakeClaudeError> {
     log.write_all(format!("{record}\n").as_bytes())?;
     for message in script.get(launch_index).into_iter().flatten() {
         if message["hang"] == true {
-            std::thread::sleep(std::time::Duration::from_secs(600));
+            std::thread::sleep(Duration::from_secs(600));
         } else {
             println!("{message}");
         }
@@ -195,6 +176,7 @@ impl FakeClaude {
         self.append_line(&format!("builtin_tools=[{tools}]"))?;
         let timeout = self.args.mcp_timeout.unwrap_or_default();
         self.append_line(&format!("mcp_timeout={timeout}"))?;
+        self.append_line(&format!("always_load={}", self.args.always_load))?;
         let prompt_tool = self.args.permission_prompt_tool;
         self.append_line(&format!("permission_prompt_tool={prompt_tool}"))?;
         self.append_line(&format!("env={}", sensitive_env_names().join(",")))?;
@@ -220,7 +202,15 @@ impl FakeClaude {
         let mut last_result = String::new();
         for step in steps {
             match step {
-                Step::Call { call } => last_result = self.call_butler(call).await?,
+                Step::Call { call } => {
+                    last_result = self.call_butler(&message_id(), call).await?;
+                }
+                Step::Reply { reply } => {
+                    let id = message_id();
+                    for call in reply {
+                        last_result = self.call_butler(&id, call).await?;
+                    }
+                }
                 Step::Builtin { builtin } => self.run_builtin(builtin).await?,
                 Step::Hook { hook } => {
                     let decision = self.call_hook(&hook).await?;
@@ -228,6 +218,7 @@ impl FakeClaude {
                 }
                 Step::List { list: true } => self.log_mcp_tools().await?,
                 Step::List { list: false } => {}
+                Step::Linger { linger_until } => self.linger_until = Some(linger_until),
                 Step::Fail { fail } => return Ok((fail, true)),
                 Step::Say { say } => {
                     let say = say.replace("$LAST_RESULT", &last_result);
@@ -245,12 +236,16 @@ impl FakeClaude {
 
     /// Calls a Butler tool as the CLI does: the model's `tool_use`, the hook,
     /// the MCP call, then the `tool_result`.
-    async fn call_butler(&mut self, call: CallStep) -> Result<String, FakeClaudeError> {
+    async fn call_butler(
+        &mut self,
+        message: &str,
+        call: CallStep,
+    ) -> Result<String, FakeClaudeError> {
         let hook = HookStep {
             tool_name: format!("mcp__butler__{}", call.name),
             tool_input: call.arguments,
         };
-        let id = self.write_tool_use(&hook).await?;
+        let id = self.write_tool_use(message, &hook).await?;
         let (text, is_error) = if self.call_hook(&hook).await? == "allow" {
             self.call_mcp_tool(&call.name, &hook.tool_input).await?
         } else {
@@ -266,7 +261,7 @@ impl FakeClaude {
             tool_name: builtin.name,
             tool_input: builtin.input,
         };
-        let id = self.write_tool_use(&hook).await?;
+        let id = self.write_tool_use(&message_id(), &hook).await?;
         let allowed = builtin.ignore_hook || self.call_hook(&hook).await? == "allow";
         let text = if allowed {
             builtin.result
@@ -276,14 +271,18 @@ impl FakeClaude {
         self.write_tool_result(&id, &text, !allowed).await
     }
 
-    async fn write_tool_use(&mut self, hook: &HookStep) -> Result<String, FakeClaudeError> {
+    async fn write_tool_use(
+        &mut self,
+        message: &str,
+        hook: &HookStep,
+    ) -> Result<String, FakeClaudeError> {
         let id = format!("toolu_{}", uuid::Uuid::new_v4().simple());
         let block = json!({
             "type": "tool_use", "id": id, "name": hook.tool_name, "input": hook.tool_input
         });
         self.write_json(&json!({
             "type": "assistant",
-            "message": {"role": "assistant", "content": [block]}
+            "message": {"id": message, "role": "assistant", "content": [block]}
         }))
         .await?;
         Ok(id)
@@ -399,7 +398,8 @@ impl FakeClaude {
             .create(true)
             .append(true)
             .open(&self.log_path)?;
-        writeln!(file, "{line}")?;
+        // One write, so that processes running side by side keep whole lines.
+        file.write_all(format!("{line}\n").as_bytes())?;
         Ok(())
     }
 
@@ -422,6 +422,7 @@ fn parse_args(token: &str) -> Result<CliArgs, FakeClaudeError> {
                     let butler = &config["mcpServers"]["butler"];
                     parsed.mcp_url = butler["url"].as_str().map(str::to_owned);
                     parsed.mcp_timeout = butler["timeout"].as_u64();
+                    parsed.always_load = butler["alwaysLoad"] == true;
                     parsed.mcp_auth = butler["headers"]["Authorization"]
                         .as_str()
                         .map(|value| value.replace("${BUTLER_TURN_TOKEN}", token));

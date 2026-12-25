@@ -13,6 +13,12 @@ use super::shared::{ExternalLaunchConfig, sanitize_session_segment};
 /// JavaScript timer takes; a larger one overflows.
 const MCP_CALL_TIMEOUT_MS: u64 = 2_147_483_647;
 
+/// Guidance for claude alone: it sends one call per reply unless told otherwise.
+const TOOL_BATCHING: &str = "## Tool calls in one reply
+
+Butler runs the tool calls of one reply one after another, in the order you write them, and every further reply makes the user wait. Save replies, never steps: the Work, its Plan and its settlement stay required wherever the instructions above ask for them. Put each call whose input you can already write into the same reply, also when it needs an earlier one to have run: start_work with the first look at the material; the Plan with the first changes and their check. Leave a call for the next reply when a result decides its input or whether to make it, or when it would be wrong unless every earlier call succeeded.
+";
+
 pub(super) struct ClaudeSessionFiles {
     pub session_dir: PathBuf,
     pub instructions_path: PathBuf,
@@ -28,7 +34,9 @@ pub(super) fn build_args(launch: &ExternalLaunchConfig, instructions_path: &Path
                 "headers": {
                     "Authorization": "Bearer ${BUTLER_TURN_TOKEN}"
                 },
-                "timeout": MCP_CALL_TIMEOUT_MS
+                "timeout": MCP_CALL_TIMEOUT_MS,
+                // Else claude spends a ToolSearch round before its first Butler call.
+                "alwaysLoad": true
             }
         }
     })
@@ -100,7 +108,11 @@ pub(super) async fn write_instructions(
         .await
         .map_err(|error| BtccError::relay("external_agent_dir_failed", error.to_string(), error))?;
     let instructions_path = session_dir.join("instructions.md");
-    tokio::fs::write(&instructions_path, instructions.unwrap_or_default())
+    let instructions = match instructions {
+        Some(instructions) => format!("{instructions}\n\n{TOOL_BATCHING}"),
+        None => TOOL_BATCHING.to_owned(),
+    };
+    tokio::fs::write(&instructions_path, instructions)
         .await
         .map_err(|error| {
             BtccError::relay(

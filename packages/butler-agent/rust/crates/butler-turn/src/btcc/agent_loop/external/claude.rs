@@ -2,16 +2,15 @@
 
 use std::collections::HashMap;
 use std::process::Stdio;
-use std::time::Duration;
 
 use serde_json::{Value, json};
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader, Lines};
 use tokio::process::{Child, ChildStdin, ChildStdout};
-use tokio_util::sync::CancellationToken;
 
 use crate::btcc::{AgentLoopError, AgentLoopProgress, BtccCode, BtccError};
 
 use super::super::ports::propagated;
+use super::claude_exit::ClaudeExits;
 use super::claude_launch::{ClaudeSessionFiles, build_args, write_instructions};
 use super::cli_path::CliProgram;
 use super::cli_status::{CLAUDE_MIN_VERSION, CommandRun, meets_min_version, run_probe_command};
@@ -20,8 +19,6 @@ use super::shared::{
     SessionRefStore, StreamAccumulator, claude_may_run, io_err, next_child_event,
     printable_tool_name,
 };
-
-const RESULT_EXIT_GRACE: Duration = Duration::from_secs(5);
 
 enum ClaudeTerminal {
     Answer(String),
@@ -43,7 +40,14 @@ impl ClaudeClient {
     pub(super) async fn run<H: ExternalToolHandler>(
         launch: ExternalLaunchConfig,
         context: &mut ExternalContext<'_, H>,
+        exits: &ClaudeExits,
     ) -> Result<Option<PromptOutcome>, AgentLoopError> {
+        // The session's earlier process may still be writing the file to resume.
+        tokio::select! {
+            biased;
+            () = context.cancellation.cancelled() => return Err(turn_cancelled()),
+            () = exits.gone(&launch.session_id) => {}
+        }
         let files = write_instructions(
             &launch.data_root,
             &launch.session_id,
@@ -59,7 +63,7 @@ impl ClaudeClient {
         let probe = tokio::select! {
             biased;
             () = context.cancellation.cancelled() => {
-                return Err(propagated(super::super::invalid_contract(BtccCode::TurnCancelled)));
+                return Err(turn_cancelled());
             }
             probe = run_probe_command(&program, &["--version"], Some(&launch.workspace_dir)) => probe,
         };
@@ -80,11 +84,18 @@ impl ClaudeClient {
         } else {
             &launch.prompt
         };
-        match client
-            .drive(prompt, launch.tool_output.as_deref(), context)
-            .await
-        {
-            Ok(outcome) => Ok(Some(outcome)),
+        let following = [&launch.tool_output, &launch.earlier_output];
+        let following: Vec<&str> = following
+            .into_iter()
+            .flatten()
+            .map(String::as_str)
+            .collect();
+        match client.drive(prompt, &following, context).await {
+            Ok(outcome) => {
+                drop(client.stdin.take());
+                exits.reap(&launch.session_id, client.child, client.lines);
+                Ok(Some(outcome))
+            }
             Err(error) => {
                 client.kill().await;
                 Err(error)
@@ -142,13 +153,11 @@ impl ClaudeClient {
     async fn drive<H: ExternalToolHandler>(
         &mut self,
         prompt: &str,
-        tool_output: Option<&str>,
+        following: &[&str],
         context: &mut ExternalContext<'_, H>,
     ) -> Result<PromptOutcome, AgentLoopError> {
         let mut stream = StreamAccumulator::new();
-        let outcome = self
-            .exchange(prompt, tool_output, &mut stream, context)
-            .await;
+        let outcome = self.exchange(prompt, following, &mut stream, context).await;
         // A failed or stopped run leaves no answer behind.
         if outcome.is_err() {
             stream.discard(context.progress).await;
@@ -159,29 +168,17 @@ impl ClaudeClient {
     async fn exchange<H: ExternalToolHandler>(
         &mut self,
         prompt: &str,
-        tool_output: Option<&str>,
+        following: &[&str],
         stream: &mut StreamAccumulator,
         context: &mut ExternalContext<'_, H>,
     ) -> Result<PromptOutcome, AgentLoopError> {
-        let content = match tool_output {
-            Some(output) => json!([
-                { "type": "text", "text": prompt },
-                { "type": "text", "text": output }
-            ]),
-            None => json!(prompt),
-        };
-        let line = json!({
-            "type": "user",
-            "message": { "role": "user", "content": content }
-        });
-        self.write_stdin_line(&line).await?;
+        self.write_stdin_line(&user_message(prompt, following))
+            .await?;
         loop {
             match next_child_event(&mut self.lines, context).await? {
                 LoopStep::Cancelled => {
                     self.kill().await;
-                    return Err(propagated(super::super::invalid_contract(
-                        BtccCode::TurnCancelled,
-                    )));
+                    return Err(turn_cancelled());
                 }
                 LoopStep::Suspended(continuation) => {
                     self.kill().await;
@@ -196,7 +193,6 @@ impl ClaudeClient {
                             ),
                             stream,
                             context.progress,
-                            context.cancellation,
                         )
                         .await;
                 }
@@ -204,6 +200,9 @@ impl ClaudeClient {
                     let Ok(parsed) = serde_json::from_str::<Value>(raw.trim()) else {
                         continue;
                     };
+                    if let Some(id) = reply_id(&parsed) {
+                        context.handler.reply_started(id);
+                    }
                     if let Some(terminal) = self
                         .handle_message(
                             &parsed,
@@ -214,12 +213,7 @@ impl ClaudeClient {
                         .await?
                     {
                         return self
-                            .finish_terminal(
-                                terminal,
-                                stream,
-                                context.progress,
-                                context.cancellation,
-                            )
+                            .finish_terminal(terminal, stream, context.progress)
                             .await;
                     }
                 }
@@ -232,17 +226,14 @@ impl ClaudeClient {
         terminal: ClaudeTerminal,
         stream: &StreamAccumulator,
         progress: &dyn AgentLoopProgress,
-        cancellation: &CancellationToken,
     ) -> Result<PromptOutcome, AgentLoopError> {
         match terminal {
             ClaudeTerminal::Answer(answer) => {
                 stream.complete(progress).await;
-                self.wait_or_kill(cancellation, RESULT_EXIT_GRACE).await;
                 Ok(PromptOutcome::Answer(answer))
             }
             ClaudeTerminal::RuntimeFailure(message) => {
                 stream.discard(progress).await;
-                self.wait_or_kill(cancellation, RESULT_EXIT_GRACE).await;
                 Ok(PromptOutcome::RuntimeFailure(message))
             }
             ClaudeTerminal::ForeignTool(name) => {
@@ -377,18 +368,6 @@ impl ClaudeClient {
             .map_err(|error| propagated(io_err("external_agent_write_failed", error)))
     }
 
-    async fn wait_or_kill(&mut self, cancellation: &CancellationToken, grace: Duration) {
-        drop(self.stdin.take());
-        let exited = tokio::select! {
-            biased;
-            () = cancellation.cancelled() => false,
-            result = tokio::time::timeout(grace, self.child.wait()) => result.is_ok(),
-        };
-        if !exited {
-            self.kill().await;
-        }
-    }
-
     async fn kill(&mut self) {
         drop(self.stdin.take());
         let _ = self.child.start_kill();
@@ -408,6 +387,31 @@ fn proves_min_version(probe: &CommandRun) -> bool {
 
 fn version_required() -> String {
     format!("Claude CLI must be {CLAUDE_MIN_VERSION} or newer.")
+}
+
+/// The stdin line of one user message: the prompt, then the blocks after it.
+fn user_message(prompt: &str, following: &[&str]) -> Value {
+    let content = if following.is_empty() {
+        json!(prompt)
+    } else {
+        std::iter::once(prompt)
+            .chain(following.iter().copied())
+            .map(|text| json!({ "type": "text", "text": text }))
+            .collect()
+    };
+    json!({ "type": "user", "message": { "role": "user", "content": content } })
+}
+
+/// The id of the model reply an `assistant` line belongs to; one reply arrives
+/// as several lines with the same id.
+fn reply_id(message: &Value) -> Option<&str> {
+    (message["type"] == "assistant")
+        .then(|| message.pointer("/message/id")?.as_str())
+        .flatten()
+}
+
+fn turn_cancelled() -> AgentLoopError {
+    propagated(super::super::invalid_contract(BtccCode::TurnCancelled))
 }
 
 fn content_blocks(message: &Value) -> Option<&[Value]> {

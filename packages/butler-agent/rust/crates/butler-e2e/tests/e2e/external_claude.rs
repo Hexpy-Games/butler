@@ -1,6 +1,7 @@
-//! CLA-01 to CLA-13 and PLM-06: external Claude CLI runner on Butler's external loop.
+//! CLA-01 to CLA-16 and PLM-06: external Claude CLI runner on Butler's external loop.
 #![allow(clippy::unwrap_used, clippy::expect_used, reason = "E2E assertions")]
 
+mod exit;
 mod legacy;
 mod tools;
 
@@ -71,6 +72,14 @@ fn logged(log_path: &Path, key: &str) -> Result<Vec<String>, HarnessError> {
         .collect())
 }
 
+const BATCHING_HEADING: &str = "## Tool calls in one reply";
+
+/// What claude's instruction file ends with.
+const BATCHING: &str = "## Tool calls in one reply
+
+Butler runs the tool calls of one reply one after another, in the order you write them, and every further reply makes the user wait. Save replies, never steps: the Work, its Plan and its settlement stay required wherever the instructions above ask for them. Put each call whose input you can already write into the same reply, also when it needs an earlier one to have run: start_work with the first look at the material; the Plan with the first changes and their check. Leave a call for the next reply when a result decides its input or whether to make it, or when it would be wrong unless every earlier call succeeded.
+";
+
 /// The tools agy is offered in the setup CLA-01 gives claude.
 async fn offered_to_agy() -> Result<Vec<String>, HarnessError> {
     let setup = Setup::new("CLA-01-AGY")?
@@ -103,12 +112,19 @@ async fn offered_to_agy() -> Result<Vec<String>, HarnessError> {
         .find(|entry| entry["method"] == "tools")
         .and_then(|entry| serde_json::from_value(entry["names"].clone()).ok())
         .expect("tools entry in fake agy log");
+    let definition = s
+        .sandbox
+        .data
+        .join("external/agy/butler_app-general/.agents/agents/butler.md");
+    let definition = std::fs::read_to_string(definition)?;
+    assert!(!definition.contains(BATCHING_HEADING), "{definition}");
     s.finish().await?;
     Ok(names)
 }
 
-/// CLA-01: claude is offered Butler's tools as agy is, keeps only ToolSearch of
-/// its own, and its hook lets exactly those through.
+/// CLA-01: claude is offered Butler's tools as agy is, loaded up front, keeps
+/// only ToolSearch of its own, and its hook lets exactly those through. It alone
+/// is told to batch its calls.
 #[tokio::test]
 async fn cla_01_surface_launch_and_hook() -> Result<(), HarnessError> {
     butler_e2e::gate!();
@@ -155,6 +171,13 @@ async fn cla_01_surface_launch_and_hook() -> Result<(), HarnessError> {
     assert_eq!(logged(&log_path, "result_sizes")?, ["51200"]);
     assert_eq!(logged(&log_path, "builtin_tools")?, ["[ToolSearch]"]);
     assert_eq!(logged(&log_path, "mcp_timeout")?, ["2147483647"]);
+    assert_eq!(logged(&log_path, "always_load")?, ["true"]);
+    let instructions = s
+        .sandbox
+        .data
+        .join("external/claude/butler_app-general/instructions.md");
+    let instructions = std::fs::read_to_string(instructions)?;
+    assert!(instructions.ends_with(BATCHING), "{instructions}");
     assert_eq!(logged(&log_path, "permission_prompt_tool")?, ["false"]);
     assert_eq!(logged(&log_path, "file_mentions_disabled")?, ["1"]);
     // The version is judged where the turn runs: a version manager's shim
