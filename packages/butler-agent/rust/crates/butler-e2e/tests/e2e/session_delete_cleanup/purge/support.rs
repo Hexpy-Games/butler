@@ -5,6 +5,7 @@
 use butler_e2e::e2e::{HarnessError, scenario::Scenario};
 use butler_platform::sqlite;
 use rusqlite::{Connection, OpenFlags, params_from_iter, types::ValueRef};
+use sha2::{Digest, Sha256};
 use std::{
     collections::BTreeMap,
     io::Read,
@@ -195,4 +196,36 @@ pub(crate) fn chat_rows(
         .into_iter()
         .map(|store| keyed(&*open(s, store)?, keys))
         .collect()
+}
+
+/// A standing "allow" of each kind, given in `session`.
+pub(crate) fn seed_allows(s: &Scenario, session: &str) -> Result<(), HarnessError> {
+    let scope = r#"{"capability":"manage_conversation_sessions","kind":"session_delete"}"#;
+    let scope = format!("{:x}", Sha256::digest(scope.as_bytes()));
+    open(s, BTCC)?.execute(
+        "INSERT INTO btcc_conversation_permissions(grant_ref,owner_session_id,workspace_path,scope_key,title,description,created_at)
+         VALUES('seeded',?1,'',?2,'Delete','Delete','2026-01-01')",
+        [session, &scope],
+    )?;
+    open(s, BTCC)?.execute(
+        "INSERT INTO btcc_permission_rules(rule_id,effect,kind,pattern,owner_session_id,created_at)
+         VALUES('rule-seeded','allow','command_prefix','ls',?1,'2026-01-01')",
+        [session],
+    )?;
+    Ok(())
+}
+
+/// The active conversation permissions and permission rules of `session`.
+pub(crate) fn active_allows(s: &Scenario, session: &str) -> Result<[i64; 2], HarnessError> {
+    let db = open(s, BTCC)?;
+    let active = |table: &str| {
+        let sql = format!(
+            "SELECT count(*) FROM {table} WHERE owner_session_id=?1 AND revoked_at IS NULL"
+        );
+        scalar(&db, &sql, session)
+    };
+    Ok([
+        active("btcc_conversation_permissions")?,
+        active("btcc_permission_rules")?,
+    ])
 }

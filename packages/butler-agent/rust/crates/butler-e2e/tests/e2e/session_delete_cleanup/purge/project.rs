@@ -1,6 +1,7 @@
 //! A project delete answers without waiting for the purge of its chats.
 use super::script::{self, run};
 use super::support::*;
+use super::{chat, delete};
 use crate::purged::purged;
 use crate::rule_support as rules;
 use butler_e2e::e2e::HarnessError;
@@ -32,30 +33,37 @@ async fn project_delete_does_not_wait_for_the_purge() -> Result<(), HarnessError
         run(&s, &chat, &text, json!([]), &format!("Reply {text}")).await?;
         chats.push((chat, text));
     }
+    let solo = chat(&s, "Solo").await?;
+    let text = needle();
+    run(&s, &solo, &text, json!([]), &format!("Reply {text}")).await?;
     crate::memory_fixture::settle(&s.sandbox.data).await?;
-    // The worker takes chats by id and a project lists them by age. With the
-    // lowest id made the youngest, a delete that waits for each chat in turn
-    // meets the one the worker is holding.
-    let lowest = chats.iter().map(|(chat, _)| chat).min().unwrap();
-    open(&s, APP)?.execute(
-        "UPDATE chats SET created_at='9999-01-01T00:00:00.000Z' WHERE id=?1",
-        [lowest],
-    )?;
+    let session = chat_keys(&s, &chats[0].0)?[1].clone();
+    seed_allows(&s, &session)?;
+    assert_eq!(active_allows(&s, &session)?, [1, 1]);
 
-    // No memory can be written meanwhile, so the first purge cannot finish.
+    // No memory can be written meanwhile, so the worker stays in this chat's
+    // stores and reaches no chat of the project.
     let lease = rules::hold_consolidation_lease(&s.sandbox.data)?;
+    delete(&s, &solo).await?;
+    let app = open(&s, APP)?;
+    let held = "SELECT count(*) FROM app_session_delete_cleanups \
+                WHERE session_id=?1 AND keys_json IS NOT NULL";
+    rules::until(|| scalar(&app, held, &solo).is_ok_and(|count| count == 1)).await;
     let path = format!("/projects/{project}?permanent=true");
     let reply = tokio::time::timeout(Duration::from_secs(5), s.gw.delete(&path))
         .await
         .expect("the reply waited for a purge")?;
     assert_eq!(reply.status, 200, "{reply:?}");
-    let receipts: i64 = open(&s, APP)?.query_row(
-        "SELECT count(*) FROM app_session_delete_cleanups WHERE kind='delete'",
-        [],
-        |row| row.get(0),
+    assert_eq!(active_allows(&s, &session)?, [0, 0]);
+    let receipts = scalar(
+        &app,
+        "SELECT count(*) FROM app_session_delete_cleanups WHERE kind='delete' AND session_id<>?1",
+        &solo,
     )?;
     assert!(receipts >= 1, "no purge was left to the worker");
+    drop(app);
     drop(lease);
+    chats.push((solo, text));
     for (chat, _) in &chats {
         purged(&s, chat).await?;
     }
