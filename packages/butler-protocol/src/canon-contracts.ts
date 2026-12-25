@@ -118,6 +118,10 @@ export interface CanonAttachment {
   size_bytes: number; sha256: string; url: string; signed_url?: string; created_at: string;
   width?: number | null; height?: number | null;
 }
+export interface EpicDraftBody { title: string; description: string; plan_id: string | null; assignee: string | null; tags: string[] }
+/** Text started for a new task, private to this Butler. */
+export interface EpicDraft { id: string; revision: number; kept: boolean; updated_at: string; body: EpicDraftBody; attachments: CanonAttachment[] }
+export interface EpicDraftInput { id?: string; revision?: number; kept: boolean; body: EpicDraftBody }
 export interface EpicDetail extends EpicCard { activity?: CanonActivity[]; activity_before?: number | null; proposals?: CanonMcpProposal[]; attachments?: CanonAttachment[]; specs: SpecNode[]; tasks: WorkTask[] }
 export interface EpicProgressSnapshot {
   epic_id: string;

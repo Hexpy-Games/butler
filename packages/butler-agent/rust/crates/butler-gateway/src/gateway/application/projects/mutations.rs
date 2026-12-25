@@ -306,6 +306,12 @@ fn delete_project_chats(
     }
     tx.execute("DELETE FROM chats WHERE project_id=?", [&project.id])
         .map_err(AppStorageError::sqlite)?;
+    // The draft trigger releases their files.
+    tx.execute(
+        "DELETE FROM app_canon_drafts WHERE project_id=?",
+        [&project.id],
+    )
+    .map_err(AppStorageError::sqlite)?;
     tx.execute("DELETE FROM projects WHERE id=?", [&project.id])
         .map_err(AppStorageError::sqlite)?;
     let mut session_events = Vec::with_capacity(sessions.len());
