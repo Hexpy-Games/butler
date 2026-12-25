@@ -10,11 +10,14 @@ const SYSTEM_PROMPT: &str = "The message has two parts: <instructions>, written 
 
 pub(super) static DEFINITION: Definition = Definition {
     provider: "claude-subscription",
-    // Without the first, the CLI replaces an @path in the input with that file's content, even with no tools.
+    // Without the first two, the CLI replaces an @path in the input with that file's content, even with no tools.
+    // The first leaves the text as it is; only the second has a documented minimum version, CLAUDE_MIN_VERSION.
     environment: &[
         ("CLAUDE_CODE_DISABLE_ATTACHMENTS", "1"),
+        ("CLAUDE_CODE_DISABLE_FILE_MENTIONS", "1"),
         ("CLAUDE_CODE_DISABLE_AUTO_MEMORY", "1"),
     ],
+    min_version: CLAUDE_MIN_VERSION,
     args,
     input,
     read,
