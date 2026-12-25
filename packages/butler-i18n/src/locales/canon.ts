@@ -59,6 +59,11 @@ export const CANON_COPY: Record<"ko-KR" | "en-US", CanonCopy> = {
       before: "현재", after: "변경 후", changeKinds: { changed: "변경", removed: "삭제", added: "추가", moved: "이동" },
     },
     inlineEdit: { title: "제목 수정", description: "설명 편집", unsaved: "변경 내용을 저장할까요?", keep: "계속 편집", discard: "저장 안 함", saved: "저장했습니다", current: "현재 값" },
+    editor: {
+      paragraph: "본문", heading1: "제목 1", heading2: "제목 2", heading3: "제목 3", bullet: "목록", number: "번호 목록",
+      check: "체크리스트", quote: "인용", code: "코드 블록", bold: "굵게", link: "링크", linkAddress: "주소", linkApply: "적용", linkRemove: "링크 제거",
+      source: "마크다운으로 편집", rich: "서식으로 편집", more: "더보기", blocks: "블록",
+    },
     attachFile: "파일 첨부", fileTooLarge: "10MB 이하만 첨부할 수 있습니다",
     tooManyAttachments: "파일은 20개까지 첨부할 수 있습니다", saving: "저장 중", uploadingFile: "업로드 중",
     searchPlan: "계획 검색", searchEpic: "과제 검색", clearSearch: "검색 지우기", noResults: "검색 결과 없음",
@@ -204,6 +209,11 @@ export const CANON_COPY: Record<"ko-KR" | "en-US", CanonCopy> = {
       before: "Current", after: "New", changeKinds: { changed: "Changed", removed: "Removed", added: "Added", moved: "Moved" },
     },
     inlineEdit: { title: "Edit title", description: "Edit description", unsaved: "Save changes?", keep: "Keep editing", discard: "Discard", saved: "Saved", current: "Current value" },
+    editor: {
+      paragraph: "Text", heading1: "Heading 1", heading2: "Heading 2", heading3: "Heading 3", bullet: "List", number: "Numbered list",
+      check: "Checklist", quote: "Quote", code: "Code block", bold: "Bold", link: "Link", linkAddress: "Address", linkApply: "Apply", linkRemove: "Remove link",
+      source: "Edit as Markdown", rich: "Edit with formatting", more: "More", blocks: "Blocks",
+    },
     attachFile: "Attach file", fileTooLarge: "Files up to 10 MB",
     tooManyAttachments: "Attach up to 20 files", saving: "Saving", uploadingFile: "Uploading",
     searchPlan: "Search plans", searchEpic: "Search Epics", clearSearch: "Clear search", noResults: "No results",
