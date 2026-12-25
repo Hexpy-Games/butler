@@ -2,6 +2,8 @@ import { useEffect } from "react";
 import { useComputerConnections } from "@/app/computerEvents";
 import { useButlerStore } from "@/app/store";
 import { sessionFromNavigation } from "@/app/utils";
+import { publishCanonProposalEvent } from "@/app/canonProposals.ts";
+import type { TimelineEvent } from "@/app/types.ts";
 
 export function activeComputerUnreachable() {
   const { activeChatId, navigation } = useButlerStore.getState();
@@ -26,6 +28,7 @@ export function useActiveComputerUnreachable() {
       if (states[computerId] === "connected" && wasUnreachable) {
         wasUnreachable = false;
         void chat.reloadMessages(activeChatId);
+        publishCanonProposalEvent({ type: "stream.reconcile_required" } as TimelineEvent);
       }
     });
   }, [activeChatId, computerId]);

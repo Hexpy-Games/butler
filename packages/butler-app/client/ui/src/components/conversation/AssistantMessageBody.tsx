@@ -1,6 +1,6 @@
 import { CanonProposalCards } from "../canon/CanonProposalCard.tsx";
 import { useCanonProposals } from "../canon/useCanonProposal.ts";
-import type { CanonProposal } from "@/app/canonProposals";
+import type { ReplyProposal } from "@/app/canonProposals";
 import { useButlerStore } from "@/app/store.ts";
 import { InitiatedApprovalLine } from "./InitiatedApprovalLine";
 import { InitiatedPanels } from "./InitiatedPanels";
@@ -38,7 +38,7 @@ export function AssistantMessageBody({ message, running, liveActivity, turnLiveB
   attachedParts?: ReactNode;
 }) {
   useAppLocale();
-  const { proposals, refresh } = useCanonProposals(message.canon_proposals?.map(p => p.proposal_id) ?? []);
+  const { proposals, refresh } = useCanonProposals(message.canon_proposals ?? [], running);
   const kept = useKeptLiveActivity(liveActivity);
   const hasPhaseActivity = projectTurnActivity(message.turn_activity_rows ?? [], message.turn_id).phaseActivities.length > 0;
   const bubble = isGeneralChat(message.chat_id);
@@ -83,7 +83,7 @@ export function AssistantMessageBody({ message, running, liveActivity, turnLiveB
 
 function AnswerReply({ message, proposals, failureNotice, stewardProgress, refreshFileUrls }: {
   message: MessageRecord;
-  proposals: readonly CanonProposal[];
+  proposals: readonly ReplyProposal[];
   failureNotice: boolean;
   stewardProgress?: AnchoredStewardProgress;
   refreshFileUrls: RefreshFileUrls;
@@ -104,7 +104,7 @@ function AnswerReply({ message, proposals, failureNotice, stewardProgress, refre
 
 function AssistantAttachments({ message, proposals, refresh, children }: {
   message: MessageRecord;
-  proposals: readonly CanonProposal[];
+  proposals: readonly ReplyProposal[];
   refresh: (id: string) => Promise<void>;
   children: ReactNode;
 }) {
@@ -112,7 +112,7 @@ function AssistantAttachments({ message, proposals, refresh, children }: {
   const projectId = useButlerStore(state => state.sessionViews[sessionId]?.project_id
     ?? (state.sessionView?.session_id === sessionId ? state.sessionView.project_id : null) ?? null);
   return <>
-    <CanonProposalCards proposals={proposals} refresh={refresh} sessionId={sessionId} projectId={projectId} />
+    <CanonProposalCards proposals={proposals} refresh={refresh} sessionId={sessionId} projectId={projectId} answer={message.answer_blocks} />
     {message.question_summary?.map(question => (
       <Stack key={question.id} gap="none" data-test-class="assistant-question-summary">
         <Typo.Caption tone="tertiary">{question.eyebrow}</Typo.Caption>
