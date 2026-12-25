@@ -4,6 +4,8 @@ on:
     workflows: ['*']
     types: [completed]
     branches: [main]
+  schedule:
+    - cron: '37 6 * * *'
 permissions:
   contents: read
   pull-requests: read
@@ -51,6 +53,22 @@ jobs:
           ref: main
           sparse-checkout: .github/scripts
       - name: Close failure issues this passing run resolves
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 .github/scripts/isolated.py python3 .github/scripts/ci_main_failure.py
+  schedules:
+    if: github.event_name == 'schedule'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      issues: write
+      actions: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+      - name: Report scheduled workflows with no finished run
         env:
           GH_TOKEN: ${{ github.token }}
         run: python3 .github/scripts/isolated.py python3 .github/scripts/ci_main_failure.py
