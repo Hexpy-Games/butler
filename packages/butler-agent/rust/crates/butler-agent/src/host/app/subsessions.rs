@@ -115,8 +115,7 @@ impl AppSubsessionPort for AppSubsessions {
 
     fn cancel_subtree(&self, parent: String) -> ApplicationFuture<()> {
         let service = self.service.clone();
-        let btcc = self.btcc.clone();
-        Box::pin(async move { control::cancel_subtree(&service, &btcc, parent).await })
+        Box::pin(async move { control::cancel_subtree(&service, parent).await })
     }
 
     fn live_work(
@@ -230,10 +229,7 @@ impl AppSubsessionPort for AppSubsessions {
         relation_id: String,
     ) -> ApplicationFuture<serde_json::Value> {
         let service = self.service.clone();
-        let btcc = self.btcc.clone();
-        Box::pin(
-            async move { control::cancel(&service, &btcc, parent_session_id, relation_id).await },
-        )
+        Box::pin(async move { control::cancel(&service, parent_session_id, relation_id).await })
     }
 
     fn resume(
