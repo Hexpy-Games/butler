@@ -7,6 +7,7 @@
 mod answer_blocks;
 mod canon_criteria;
 mod canon_git;
+mod canon_github;
 mod canon_handoff;
 mod canon_link;
 mod canon_mcp;

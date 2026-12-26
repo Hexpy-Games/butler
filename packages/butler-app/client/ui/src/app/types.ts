@@ -589,6 +589,8 @@ export interface SettingsView {
   text_size: "default" | "large" | "larger";
   /** false follows the OS; true forces the DS reduced-motion path. */
   reduce_motion: boolean;
+  /** Ask GitHub for the state of linked PRs and branches. */
+  github_status_enabled: boolean;
   collapse_message_box: boolean;
   main_screen_theme: "none" | "bloom" | "silk" | "riso";
   main_screen_theme_preset:

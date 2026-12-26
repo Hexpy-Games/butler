@@ -236,6 +236,7 @@ fn boolean_settings(input: &Map<String, Value>, output: &mut Map<String, Value>)
         "collapse_message_box",
         "show_thinking",
         "reduce_motion",
+        "github_status_enabled",
         "diagnostics_enabled",
         "command_sandbox_enabled",
         "smart_grouping_enabled",

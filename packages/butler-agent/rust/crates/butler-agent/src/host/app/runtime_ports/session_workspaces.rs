@@ -15,11 +15,11 @@ use butler_gateway::gateway::{
 use butler_turn::btcc::{Btcc, SubsessionService};
 use butler_turn::conversation::AgentConversationStore;
 use butler_turn::workspace::{
-    BindSessionWorktreeInput, BindSessionWorktreeResult, GitCandidates, GitLinkState, OwnOptional,
-    ProjectWorkspaceInspection, ResolvedGitLinks, SessionBindingStore, SessionLifecycleState,
-    SessionRole, SessionWorkspaceAuthority, SessionWorkspaceRecovery, SessionWorkspaceValidation,
-    SessionWorktreeAction, SessionWorktrees, UpsertSessionBinding, WorkspaceReference,
-    short_session_worktree_branch,
+    BindSessionWorktreeInput, BindSessionWorktreeResult, GitCandidates, GitHosting, GitShown,
+    GitSnapshot, OwnOptional, ProjectFacts, ProjectWorkspaceInspection, ResolvedGitLinks,
+    SessionBindingStore, SessionLifecycleState, SessionRole, SessionWorkspaceAuthority,
+    SessionWorkspaceRecovery, SessionWorkspaceValidation, SessionWorktreeAction, SessionWorktrees,
+    UpsertSessionBinding, WorkspaceReference, short_session_worktree_branch,
 };
 
 pub(crate) struct AppSessionWorkspaces {
@@ -286,19 +286,46 @@ impl AppSessionWorkspaceProvisioner for AppSessionWorkspaces {
         })
     }
 
-    fn git_link_states(
+    fn git_snapshot(
         &self,
         workspace_path: String,
-        links: Vec<Link>,
+        with_remote: bool,
         cancellation: tokio_util::sync::CancellationToken,
-    ) -> ApplicationFuture<Option<Vec<(Link, GitLinkState)>>> {
+    ) -> ApplicationFuture<Option<GitSnapshot>> {
         let recovery = self.recovery.clone();
         Box::pin(async move {
             recovery
-                .git_link_states(&workspace_path, links, cancellation)
+                .git_snapshot(&workspace_path, with_remote, cancellation)
                 .await
                 .map_err(GatewayApplicationError::internal_from)
         })
+    }
+
+    fn git_link_states(
+        &self,
+        workspace_path: String,
+        snapshot: GitSnapshot,
+        links: Vec<Link>,
+        facts: Option<ProjectFacts>,
+        cancellation: tokio_util::sync::CancellationToken,
+    ) -> ApplicationFuture<Option<Vec<(Link, GitShown)>>> {
+        let recovery = self.recovery.clone();
+        Box::pin(async move {
+            recovery
+                .git_link_states(
+                    &workspace_path,
+                    &snapshot,
+                    links,
+                    facts.as_ref(),
+                    cancellation,
+                )
+                .await
+                .map_err(GatewayApplicationError::internal_from)
+        })
+    }
+
+    fn git_hosting(&self) -> Option<GitHosting> {
+        Some(self.recovery.git_hosting())
     }
 
     fn git_link_resolve(

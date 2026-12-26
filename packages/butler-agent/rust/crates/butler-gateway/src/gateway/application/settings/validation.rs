@@ -31,6 +31,7 @@ const UPDATE_KEYS: &[&str] = &[
     "collapse_message_box",
     "show_thinking",
     "reduce_motion",
+    "github_status_enabled",
     "main_screen_theme",
     "main_screen_theme_preset",
     "main_screen_theme_custom_colors",
@@ -123,6 +124,9 @@ pub(super) fn is_request(value: &Value) -> bool {
         .is_none_or(Value::is_boolean)
         && input.get("show_thinking").is_none_or(Value::is_boolean)
         && input.get("reduce_motion").is_none_or(Value::is_boolean)
+        && input
+            .get("github_status_enabled")
+            .is_none_or(Value::is_boolean)
         && input
             .get("collapse_message_box")
             .is_none_or(Value::is_boolean)

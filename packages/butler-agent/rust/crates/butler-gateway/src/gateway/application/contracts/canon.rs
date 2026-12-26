@@ -44,6 +44,10 @@ pub fn delegate_capabilities(
         Activity, Canon, Comment, CreateEpic, CreatePlan, CreateTag, EditEpic, EditPlan, Epic,
         List, Plan, ProposeNewSpec, ProposeSpec, Spec, Tags,
     };
+    // Pull requests are linked in the App only.
+    if input.is_some_and(|input| input.get("prs").is_some()) {
+        return None;
+    }
     let capability = match resource {
         Canon | List | Plan | Epic | Spec | Activity | Tags => "canon.read",
         EditEpic => return edit_epic_capabilities(input?),

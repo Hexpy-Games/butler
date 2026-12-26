@@ -126,8 +126,8 @@ fn refuse_unsupported_fields(request: &AppCanonRequest) -> Result<(), GatewayApp
     };
     let message = if has("priority") {
         "Priority is not available for online projects yet. Send the request without priority."
-    } else if has("branches") || has("commits") {
-        "Git links are not available for online projects yet. Send the request without branches and commits."
+    } else if has("branches") || has("commits") || has("prs") {
+        "Git links are not available for online projects yet. Send the request without branches, commits and prs."
     } else {
         return Ok(());
     };

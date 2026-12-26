@@ -26,10 +26,16 @@ export interface CanonActivity { seq: number; entity_id: string; kind: string; f
 export interface CanonActivityPage { activity: CanonActivity[]; activity_before: number | null }
 export interface CanonMcpProposal { id: string; spec_id: string | null; summary: string; current_body: string | null; proposed_body: string; actor: CanonActor; base_revision: number | null; created_at: string; approval: { removed: string[]; changed: string[] } | null }
 export interface CriteriaCount { confirmed: number; total: number }
-export type CanonGitKind = "branch" | "commit";
+export type CanonGitKind = "branch" | "commit" | "pr";
 export interface CanonGitRef { kind: CanonGitKind; repo: string; ref: string }
-export type CanonGitLinkState = "working" | "merged" | "missing" | "unknown";
-export interface CanonGitLink extends CanonGitRef { epic_id: string; title: string | null; state: CanonGitLinkState }
+export type CanonGitLinkState = "working" | "open" | "draft" | "merged" | "closed" | "missing" | "no_access" | "unknown";
+export interface CanonGitPull { number: number; repo: string; base: string | null }
+/** `state` is null for a PR that has not been answered yet and is about to be asked. */
+export interface CanonGitLink extends CanonGitRef { epic_id: string; title: string | null; state: CanonGitLinkState | null; pull: CanonGitPull | null }
+export type CanonGitProblem = "not_installed" | "signed_out" | "limited" | "unavailable";
+export interface CanonGitHosting { enabled: boolean; ask: boolean; problem: CanonGitProblem | null }
+export interface CanonGitLinks { links: CanonGitLink[]; hosting: CanonGitHosting }
+export interface CanonGitPulls { pulls: Array<{ repo: string; ref: string; title: string }>; problem: CanonGitProblem | null }
 export interface CanonGitCandidates { branches: string[]; commits: Array<{ ref: string; title: string | null }> }
 export interface CanonWork {
   /** Task number in its project; absent while an online project's server does not give one. */
@@ -39,7 +45,7 @@ export interface CanonWork {
   criteria?: CriteriaCount | null;
   agent?: CanonAgent | null;
   tags: EpicTag[];
-  /** Linked Git branches and commits; absent without links or for an online project. */
+  /** Linked Git branches, commits and PRs; absent without links or for an online project. */
   git?: CanonGitRef[];
   id: string;
   project_id: string;
@@ -159,6 +165,8 @@ export interface EpicInput {
   /** Each replaces all links of its kind, at most 20; a commit may be an abbreviated hash. */
   branches?: string[];
   commits?: string[];
+  /** Replaces all linked PRs, at most 20: a github.com PR address, `#n` of origin, or `github.com/owner/name#n`. */
+  prs?: string[];
 }
 export interface CanonOrderInput { work_ids: string[]; expected_revision: number }
 export interface CanonProgressChanged { project_id: string; epic_id: string }

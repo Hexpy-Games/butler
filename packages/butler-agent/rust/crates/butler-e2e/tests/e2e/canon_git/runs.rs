@@ -1,5 +1,6 @@
 //! Git that is missing, slow or counted, and a repository that names programs.
 use super::*;
+use crate::canon_github::{Fake, answer, enable, states_of};
 use butler_e2e::e2e::git::{assert_hook_can_run, script, slash};
 use std::time::Duration;
 
@@ -17,7 +18,12 @@ async fn wrapped_git(
     let body: Vec<&str> = body.iter().map(String::as_str).collect();
     script(&bin.join("git"), &body)?;
     let path = format!("{}{path_after}", bin.display());
-    setup.env("PATH", path).start().await
+    let world = Fake::folder(&setup.sandbox.root);
+    setup
+        .env("PATH", path)
+        .env("FAKE_GH_DIR", world.to_string_lossy())
+        .start()
+        .await
 }
 
 const SYSTEM_PATH: &str = ":/usr/bin:/bin:/usr/sbin:/sbin";
@@ -172,7 +178,57 @@ async fn gl_05_two_hundred_epics_run_git_at_most_four_times() -> Result<(), Harn
     std::fs::write(&log, "")?;
     assert_eq!(git_links(&s, &empty_id).await?, Vec::<Value>::new());
     assert_eq!(runs(), 0, "Git ran for a project without links");
+    hosted_runs(&s, &project_id, &repo, now, &log).await?;
     s.finish().await
+}
+
+/// The same project with the GitHub setting on: at most seven Git calls for
+/// a remote answer, six for a local one, two when nothing changed.
+async fn hosted_runs(
+    s: &Scenario,
+    project_id: &str,
+    repo: &Path,
+    mut now: BTreeMap<String, String>,
+    log: &Path,
+) -> Result<(), HarnessError> {
+    let fake = Fake::install(&s.sandbox.root, &s.sandbox.root.join("git-bin"))?;
+    git(
+        repo,
+        &[
+            "remote",
+            "add",
+            "origin",
+            "https://github.com/acme/shop.git",
+        ],
+    );
+    let (mut heads, mut ahead) = (json!({}), json!({}));
+    for (name, state) in &now {
+        let remote = format!("refs/remotes/origin/{name}");
+        git(repo, &["update-ref", &remote, name]);
+        heads[name] = rev(repo, name).into();
+        ahead[name] = u64::from(state == "working").into();
+    }
+    let pull = json!({
+        "number": 1, "title": "One", "state": "OPEN", "isDraft": false,
+        "headRefName": "linked-001", "headRefOid": rev(repo, "linked-001"),
+        "baseRefName": "main", "closedAt": null, "updatedAt": "2026-01-01T00:00:00Z",
+    });
+    let shop = json!({"default": "main", "branches": heads, "ahead": ahead, "pulls": [pull]});
+    fake.serve("ok", &json!({"acme/shop": shop}))?;
+    now.insert("linked-001".to_owned(), "open".to_owned());
+    enable(s, true).await?;
+    let runs = || std::fs::read_to_string(log).map_or(0, |text| text.lines().count());
+    std::fs::write(log, "")?;
+    assert_eq!(states_of(&answer(s, project_id, true).await?), now);
+    assert!(runs() <= 7, "a refresh ran Git {} times", runs());
+    std::fs::write(log, "")?;
+    let second = answer(s, project_id, false).await?;
+    assert!(runs() <= 6, "a read ran Git {} times", runs());
+    std::fs::write(log, "")?;
+    assert_eq!(answer(s, project_id, false).await?, second);
+    assert!(runs() <= 2, "unchanged read ran Git {} times", runs());
+    assert_eq!(states_of(&second), now);
+    Ok(())
 }
 
 /// Config that names a program wherever a read of the repository could run one.

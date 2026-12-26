@@ -6,7 +6,8 @@
 //!
 //! - only plumbing (`for-each-ref`, `cat-file --batch-check`, `rev-list`),
 //!   which never reads the index or the worktree, so no filter or index hook
-//!   applies; never `git log`, `show` or `status`;
+//!   applies, and `ls-remote --get-url`, which only prints a URL; never
+//!   `git log`, `show` or `status`;
 //! - no pager, no `core.fsmonitor`, no optional locks, no system config and
 //!   no prompt;
 //! - no lazy fetch and no transport at all (`GIT_ALLOW_PROTOCOL=":"`), so a
@@ -23,6 +24,7 @@ use serde::{Deserialize, Serialize};
 use tokio_util::sync::CancellationToken;
 
 use super::git_status::succeeded;
+use crate::workspace::git_hosting::{ProjectFacts, Pull};
 mod observe;
 mod refs;
 use crate::workspace::{CommandStep, Commands, StructuredCommandInput, WorkspaceResult};
@@ -75,6 +77,34 @@ pub enum State {
     Working,
     Merged,
     Missing,
+    Open,
+    Draft,
+    Closed,
+    NoAccess,
+    Unknown,
+}
+
+/// A link's state, and the pull request it comes from.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Shown {
+    pub state: State,
+    pub pull: Option<Pull>,
+}
+
+/// What one request read from the folder, before anything is asked of the
+/// host.
+#[derive(Clone, Debug)]
+pub struct Snapshot {
+    pub refs: String,
+    /// The URL of `origin`, when it was asked for.
+    pub remote: Option<String>,
+}
+
+impl Snapshot {
+    /// The `origin` branches and their ids.
+    pub fn origin_tips(&self) -> HashMap<String, String> {
+        parse_refs(&self.refs).origin
+    }
 }
 
 /// New links looked up in the repository.
@@ -102,7 +132,9 @@ pub struct CandidateCommit {
 
 struct Cached {
     refs: String,
-    links: Vec<(Link, State)>,
+    asked: Vec<Link>,
+    facts: Option<(u64, Option<String>)>,
+    shown: Vec<(Link, Shown)>,
 }
 
 #[derive(Clone)]
@@ -121,33 +153,60 @@ impl GitLinks {
         }
     }
 
-    /// Each link with its state and new observation; `None`: Git could not
-    /// answer.
+    /// The refs and, when asked, where `origin` points; `None`: Git could
+    /// not answer.
+    pub(super) async fn snapshot(
+        &self,
+        workspace: &str,
+        with_remote: bool,
+        abort: CancellationToken,
+    ) -> WorkspaceResult<Option<Snapshot>> {
+        let Some(refs) = self.refs(workspace, None, &abort).await? else {
+            return Ok(None);
+        };
+        let remote = if with_remote {
+            let args = ["ls-remote", "--get-url", "origin"];
+            let url = self.run(workspace, &args, String::new(), &abort).await?;
+            url.map(|url| url.trim().to_owned())
+        } else {
+            None
+        };
+        Ok(Some(Snapshot { refs, remote }))
+    }
+
+    /// Each branch and commit link with its state and new observation;
+    /// `None`: Git could not answer.
     pub(super) async fn states(
         &self,
         workspace: &str,
+        snapshot: &Snapshot,
         links: Vec<Link>,
+        facts: Option<&ProjectFacts>,
         abort: CancellationToken,
-    ) -> WorkspaceResult<Option<Vec<(Link, State)>>> {
-        let Some(output) = self.refs(workspace, None, &abort).await? else {
-            return Ok(None);
-        };
+    ) -> WorkspaceResult<Option<Vec<(Link, Shown)>>> {
+        let stamp = facts.map(ProjectFacts::stamp);
         if let Some(cached) = self.cache.lock().get(workspace)
-            && cached.refs == output
-            && cached.links.iter().map(|(link, _)| link).eq(links.iter())
+            && cached.refs == snapshot.refs
+            && cached.asked == links
+            && cached.facts == stamp
         {
-            return Ok(Some(cached.links.clone()));
+            return Ok(Some(cached.shown.clone()));
         }
-        let refs = parse_refs(&output);
-        let Some(states) = self.observe(workspace, &refs, links, &abort).await? else {
+        let refs = parse_refs(&snapshot.refs);
+        let Some(shown) = self
+            .observe(workspace, &refs, links.clone(), facts, &abort)
+            .await?
+        else {
             return Ok(None);
         };
         let cached = Cached {
-            refs: output,
-            links: states.clone(),
+            refs: snapshot.refs.clone(),
+            asked: links,
+            facts: stamp,
+            shown: shown.clone(),
         };
         self.cache.lock().insert(workspace.to_owned(), cached);
-        Ok(Some(states))
+        Ok(Some(shown))
     }
 
     pub(super) async fn resolve(
@@ -173,9 +232,16 @@ impl GitLinks {
             return Ok(Some(unknown(name)));
         }
         let mut ids = Vec::new();
-        if !commits.is_empty() {
-            let asked: Vec<String> = commits.iter().map(|c| c.to_ascii_lowercase()).collect();
-            let peeled: Vec<String> = asked.iter().map(|c| format!("{c}^{{commit}}")).collect();
+        let asked: Vec<String> = commits.iter().map(|c| c.to_ascii_lowercase()).collect();
+        let heads = branches
+            .iter()
+            .filter_map(|name| refs.local.get(name).or_else(|| refs.origin.get(name)));
+        let peeled: Vec<String> = asked
+            .iter()
+            .chain(heads)
+            .map(|c| format!("{c}^{{commit}}"))
+            .collect();
+        if !peeled.is_empty() {
             let args = ["cat-file", "--batch-check"];
             let Some(answers) = self.run(workspace, &args, lines(&peeled), &abort).await? else {
                 return Ok(None);
@@ -188,6 +254,12 @@ impl GitLinks {
                 };
                 if !ids.iter().any(|known| known == id) {
                     ids.push(id.to_owned());
+                }
+            }
+            // A ref whose object is gone is not there.
+            for name in &branches {
+                if answers.next().and_then(commit_id).is_none() {
+                    return Ok(Some(unknown(name)));
                 }
             }
         }
@@ -225,6 +297,9 @@ impl GitLinks {
             tip,
             worked: false,
             pushed_tip: None,
+            repo: String::new(),
+            linked_tip: None,
+            linked_at: 0,
         };
         let links = branches
             .into_iter()
@@ -234,17 +309,18 @@ impl GitLinks {
                     .map(|id| link(Kind::Commit, id.clone(), Some(id.clone()))),
             )
             .collect();
-        let Some(states) = self.observe(workspace, refs, links, abort).await? else {
+        let Some(states) = self.observe(workspace, refs, links, None, abort).await? else {
             return Ok(None);
         };
         let mut resolved = Resolved::default();
         for (link, _) in states {
             let list = match link.kind {
                 Kind::Branch => &mut resolved.branches,
-                Kind::Commit => &mut resolved.commits,
+                Kind::Commit | Kind::Pr => &mut resolved.commits,
             };
             list.push(NewLink {
                 name: link.name,
+                repo: link.repo,
                 title: link.title,
                 tip: link.tip,
                 pushed_tip: link.pushed_tip,
@@ -260,10 +336,13 @@ impl GitLinks {
         abort: CancellationToken,
     ) -> WorkspaceResult<Option<Candidates>> {
         let sort = Some("--sort=-committerdate");
-        let Some(output) = self.refs(workspace, sort, &abort).await? else {
-            return Ok(None);
+        let refs = match self.refs(workspace, sort, &abort).await? {
+            Some(output) => parse_refs(&output),
+            None => match self.sound_refs(workspace, &abort).await? {
+                Some(refs) => refs,
+                None => return Ok(None),
+            },
         };
-        let refs = parse_refs(&output);
         let ids = unique(refs.names.iter().flat_map(|name| {
             let local = refs.local.get(name).into_iter();
             local.chain(refs.origin.get(name))
@@ -288,6 +367,26 @@ impl GitLinks {
                 .map(|(name, title)| CandidateCommit { name, title })
                 .collect(),
         }))
+    }
+
+    /// The refs that point at a commit that is there: Git cannot sort by date
+    /// when one does not.
+    async fn sound_refs(
+        &self,
+        workspace: &str,
+        abort: &CancellationToken,
+    ) -> WorkspaceResult<Option<Refs>> {
+        let Some(output) = self.refs(workspace, None, abort).await? else {
+            return Ok(None);
+        };
+        let mut refs = parse_refs(&output);
+        let ids = unique(refs.local.values().chain(refs.origin.values()));
+        let args = ["cat-file", "--batch-check"];
+        let Some(answers) = self.run(workspace, &args, lines(&ids), abort).await? else {
+            return Ok(None);
+        };
+        refs.retain(&answers.lines().filter_map(commit_id).collect());
+        Ok(Some(refs))
     }
 
     async fn refs(

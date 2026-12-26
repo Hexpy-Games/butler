@@ -261,6 +261,10 @@ fn appearance(stored: &Map<String, Value>, output: &mut Map<String, Value>) {
         ),
     );
     output.insert(
+        "github_status_enabled".into(),
+        json!(stored.get("github_status_enabled").and_then(Value::as_bool) == Some(true)),
+    );
+    output.insert(
         "collapse_message_box".into(),
         json!(
             stored

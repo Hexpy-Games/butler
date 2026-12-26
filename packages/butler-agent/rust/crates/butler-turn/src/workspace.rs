@@ -1,6 +1,7 @@
 //! Durable runtime session bindings owned by the workspace domain.
 
 mod bindings;
+mod cli_path;
 mod commands;
 mod contained_reader;
 mod discovery;
@@ -9,6 +10,7 @@ mod error;
 mod file_owner;
 mod file_timing;
 mod files;
+mod git_hosting;
 mod grep;
 mod mutations;
 mod path_guard;
@@ -24,6 +26,8 @@ mod session_recovery;
 mod session_worktree;
 mod status;
 
+pub use cli_path::refresh_cli_search_path;
+pub(crate) use cli_path::{cached_search_path, withheld, withheld_from_other_programs};
 pub use commands::{
     BackgroundStarted, CommandCode, CommandError, CommandStep, Commands, GuidedAccess,
     GuidedCommandInput, GuidedCommandOutput, GuidedSummary, LegacyShell, StructuredCommandInput,
@@ -40,6 +44,11 @@ pub use effect_file::{
 pub use error::{WorkspaceCode, WorkspaceError};
 pub use file_owner::{FileOwnerError, WorkspaceFiles};
 pub use files::{ReadFileInput, WorkspaceFileRead, cursor_path, utf8_prefix_end};
+pub use git_hosting::{
+    Answer as GitAnswer, Ask as GitAsk, Fact as GitFact, Failure as GitHostingFailure, GitHosting,
+    OpenPull, ProjectFacts, Pull, PullState, Repository, Target as GitTarget, asks as git_asks,
+    pull_link, pull_number,
+};
 pub use grep::{GrepCandidate, GrepMatch, GrepRead};
 pub use mutations::{
     BatchResult, ChangedFile, CommittedFile, EditFailure, EditMutation, EditedFile, ExactEdit,
@@ -57,7 +66,8 @@ pub use session_folder::{
 };
 pub use session_recovery::{
     CandidateCommit as GitCandidateCommit, Candidates as GitCandidates,
-    Resolved as ResolvedGitLinks, State as GitLinkState,
+    Resolved as ResolvedGitLinks, Shown as GitShown, Snapshot as GitSnapshot,
+    State as GitLinkState,
 };
 pub use session_recovery::{
     ProjectGitStatus, ProjectWorkspaceInspection, SessionWorkspaceAuthority,

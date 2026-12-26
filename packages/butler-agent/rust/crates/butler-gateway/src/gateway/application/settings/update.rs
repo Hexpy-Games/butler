@@ -126,6 +126,7 @@ pub(super) fn event_payload(projection: &Value) -> Map<String, Value> {
         "collapse_message_box",
         "show_thinking",
         "reduce_motion",
+        "github_status_enabled",
         "main_screen_theme",
         "main_screen_theme_preset",
         "main_screen_theme_custom_colors",

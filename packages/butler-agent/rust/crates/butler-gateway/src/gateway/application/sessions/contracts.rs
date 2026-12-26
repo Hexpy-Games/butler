@@ -1,7 +1,9 @@
 use std::collections::HashMap;
 
 use butler_canon::store::GitLink as Link;
-use butler_turn::workspace::{GitCandidates, GitLinkState, ResolvedGitLinks};
+use butler_turn::workspace::{
+    GitCandidates, GitHosting, GitShown, GitSnapshot, ProjectFacts, ResolvedGitLinks,
+};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use tokio_util::sync::CancellationToken;
@@ -112,15 +114,31 @@ pub trait AppSessionWorkspaceProvisioner: Send + Sync + 'static {
     ) -> ApplicationFuture<Option<crate::gateway::AppProjectGit>> {
         Box::pin(async { Ok(None) })
     }
-    /// The state of each linked branch and commit in the repository
-    /// (`None`: Git could not answer).
+    /// One reading of the repository's refs and, when asked, of where
+    /// `origin` points (`None`: Git could not answer).
+    fn git_snapshot(
+        &self,
+        _workspace_path: String,
+        _with_remote: bool,
+        _cancellation: CancellationToken,
+    ) -> ApplicationFuture<Option<GitSnapshot>> {
+        Box::pin(async { Ok(None) })
+    }
+    /// The state of each linked branch and commit in the repository, with
+    /// what its host answered (`None`: Git could not answer).
     fn git_link_states(
         &self,
         _workspace_path: String,
+        _snapshot: GitSnapshot,
         _links: Vec<Link>,
+        _facts: Option<ProjectFacts>,
         _cancellation: CancellationToken,
-    ) -> ApplicationFuture<Option<Vec<(Link, GitLinkState)>>> {
+    ) -> ApplicationFuture<Option<Vec<(Link, GitShown)>>> {
         Box::pin(async { Ok(None) })
+    }
+    /// The owner of what repository hosts answered.
+    fn git_hosting(&self) -> Option<GitHosting> {
+        None
     }
     /// New links looked up in the repository.
     fn git_link_resolve(

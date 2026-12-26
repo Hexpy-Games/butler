@@ -3,13 +3,13 @@ import { strict as assert } from "node:assert";
 import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync } from "node:fs";
 import { join, resolve } from "node:path";
-import type { Page } from "playwright";
+import type { Locator, Page } from "playwright";
 import { createNativeAppServer, type NativeAppServerHandle } from "../support/native-app-server.ts";
 import { launchSmokeBrowser, runSmokeCases } from "../support/smoke-browser.ts";
 import { openCanonBoard, seedCanonBoard } from "../support/canon-board-scenarios.ts";
 import { selectBoardPlan } from "../support/canon-board-selector.ts";
 import { closeCanonAside } from "../support/canon-board-aside.ts";
-import type { CanonOverview, EpicDetail, EpicInput } from "../../packages/butler-protocol/src/canon-contracts.ts";
+import type { CanonGitLink, CanonGitRef, CanonOverview, EpicDetail, EpicInput } from "../../packages/butler-protocol/src/canon-contracts.ts";
 
 const shots = resolve(process.env.BUTLER_SMOKE_SCREENSHOTS ?? ".tmp/canon-git-smoke");
 mkdirSync(shots, { recursive: true });
@@ -143,6 +143,157 @@ async function verifyFlows(page: Page, server: NativeAppServerHandle, projectId:
   await closeCanonAside(page);
 }
 
+const pullRepo = "github.com/acme/shop";
+/** What the routed `?remote=1` read says about the PRs shown on one epic. */
+const pulls: Array<{ ref: string; state: CanonGitLink["state"]; title: string | null; base: string | null; tag: string }> = [
+  { ref: "1", state: "open", title: "결제 화면 다듬기", base: null, tag: "#1 열림" },
+  { ref: "2", state: "draft", title: "영수증 초안", base: null, tag: "#2 초안" },
+  { ref: "3", state: "merged", title: "결제 수단 저장", base: "release/2.0", tag: "#3 병합됨 → release/2.0" },
+  { ref: "4", state: "closed", title: "예전 결제 흐름", base: null, tag: "#4 닫힘" },
+  { ref: "5", state: "no_access", title: null, base: null, tag: "#5 접근 불가" },
+  { ref: "6", state: "unknown", title: null, base: null, tag: "#6 확인 안 됨" },
+];
+
+/** GitHub is played by page routes: the server holds no PR and its setting is only changed by the app. */
+async function routePulls(page: Page, projectId: string, epicId: string) {
+  let held: { arrive: () => void; released: Promise<void>; off: boolean } | undefined;
+  /** Holds the next remote read until released; `off` answers it as if the setting were off. */
+  const holdRemote = (off = false) => {
+    let arrive = () => {}, release = () => {};
+    const arrived = new Promise<void>(resolve => { arrive = resolve; });
+    held = { arrive, released: new Promise<void>(resolve => { release = resolve; }), off };
+    return { arrived, release };
+  };
+  const refs: CanonGitRef[] = pulls.map(pull => ({ kind: "pr", repo: pullRepo, ref: pull.ref }));
+  const board = `/projects/${projectId}/canon`, epic = `/canon/epics/${epicId}`;
+  const reads = [board, epic, `${board}/git`, `${board}/git/candidates`];
+  await page.route(url => reads.includes(url.pathname), async route => {
+    const url = new URL(route.request().url());
+    if (route.request().method() !== "GET") return route.continue();
+    const remote = url.searchParams.get("remote") === "1";
+    url.searchParams.delete("remote");
+    // A fetch from the test lacks the page's origin, which the server requires.
+    const response = await route.fetch({ url: url.href, headers: { ...route.request().headers(), origin: url.origin } });
+    assert.equal(response.status(), 200, `GET ${url.pathname}`);
+    const json = await response.json();
+    if (url.pathname.endsWith("/canon/git")) {
+      const hold = remote ? held : undefined;
+      if (hold) {
+        held = undefined;
+        hold.arrive();
+        await hold.released;
+      }
+      const enabled: boolean = hold?.off ? false : json.data.hosting.enabled;
+      const answered = remote && !hold?.off;
+      json.data.links.push(...pulls.map(pull => ({ epic_id: epicId, kind: "pr", repo: pullRepo, ref: pull.ref,
+        title: answered ? pull.title : null, state: answered ? pull.state : enabled ? null : "unknown",
+        pull: answered && pull.title ? { number: Number(pull.ref), repo: pullRepo, base: pull.base } : null })));
+      json.data.hosting = { enabled, ask: enabled, problem: answered ? "signed_out" : null };
+    } else if (url.pathname.endsWith("/canon/git/candidates")) {
+      if (remote) json.data = { pulls: [{ repo: pullRepo, ref: "7", title: "장바구니 정리" }], problem: null };
+    } else {
+      const cards = json.data.plans ? [...json.data.backlog, ...json.data.plans.flatMap((plan: { works: EpicDetail[] }) => plan.works)] : [json.data];
+      for (const card of cards) if (card?.id === epicId) card.git = refs;
+    }
+    await route.fulfill({ response, json });
+  });
+  return holdRemote;
+}
+
+async function tabTo(page: Page, target: Locator) {
+  for (let presses = 0; presses < 60; presses++) {
+    if (await target.evaluate(node => node === document.activeElement)) return;
+    await page.keyboard.press("Tab");
+  }
+  assert.fail("Tab never reaches the control");
+}
+
+async function hoverTag(page: Page, field: Locator, tag: string, tooltip: string) {
+  await field.getByText(tag, { exact: true }).hover();
+  await page.getByRole("tooltip").filter({ hasText: tooltip }).waitFor();
+  await page.mouse.move(0, 0);
+}
+
+async function verifyPullPicker(page: Page, popover: Locator, capture: (view: string) => Promise<unknown>) {
+  // The only textbox; its accessible name takes in the clear button once text is typed.
+  const search = popover.getByRole("textbox");
+  const toggle = popover.getByRole("switch", { name: "GitHub 상태", exact: true });
+  await popover.getByRole("button", { name: "#7 장바구니 정리", exact: true }).waitFor();
+  await popover.getByText("PR", { exact: true }).waitFor();
+  await popover.getByText("로그인 필요", { exact: true }).waitFor();
+  await capture("github-picker");
+  // #1 is linked but no candidate of origin: a bare number still offers origin's PR.
+  await search.fill("#1");
+  await popover.getByRole("button", { name: "#1 결제 화면 다듬기", exact: true }).waitFor();
+  await popover.getByRole("button", { name: "PR #1", exact: true }).waitFor();
+  await search.fill("#42");
+  await popover.getByRole("button", { name: "PR #42", exact: true }).waitFor();
+  await toggle.waitFor();
+  await search.fill("https://github.com/acme/shop/pull/43/files");
+  await popover.getByRole("button", { name: "PR #43 acme/shop", exact: true }).waitFor();
+  await tabTo(page, toggle);
+  await page.keyboard.press("Space");
+  await popover.locator('[role="switch"][aria-checked="false"]').waitFor();
+  await popover.getByText("로그인 필요", { exact: true }).waitFor({ state: "hidden" });
+  await popover.getByRole("button", { name: "PR #43 acme/shop", exact: true }).hover();
+  await page.getByRole("tooltip").filter({ hasText: "GitHub 상태를 켜면 연결할 수 있습니다" }).waitFor();
+  await search.fill("");
+  await popover.getByRole("button", { name: "#7 장바구니 정리", exact: true }).waitFor({ state: "hidden" });
+}
+
+async function verifyPulls(page: Page, server: NativeAppServerHandle, projectId: string,
+  repository: Awaited<ReturnType<typeof seedRepository>>, capture: (view: string) => Promise<unknown>) {
+  const id = (await planEpics(server, projectId))("이미지 도구").id;
+  repository.git("remote", "add", "origin", "https://github.com/acme/shop.git");
+  const holdRemote = await routePulls(page, projectId, id);
+  const first = holdRemote();
+  await page.reload({ waitUntil: "load" });
+  await openCanonBoard(page);
+  await selectBoardPlan(page, "프리뷰 14");
+  await openEpic(page, id);
+  const field = page.locator(detailSelector).locator(fieldSelector);
+  const popover = page.locator('[data-slot="filtered-select-popover"]');
+  const trigger = field.getByRole("combobox", { name: "Git 연결", exact: true });
+  await field.getByText("#1 확인 안 됨", { exact: true }).waitFor();
+  await trigger.click();
+  const toggle = popover.getByRole("switch", { name: "GitHub 상태", exact: true });
+  await tabTo(page, toggle);
+  await page.keyboard.press("Space");
+  await popover.locator('[role="switch"][aria-checked="true"]').waitFor();
+  assert.equal((await server.api<{ github_status_enabled: boolean }>("/settings")).github_status_enabled, true);
+  await page.keyboard.press("Escape");
+  await field.getByText("#1", { exact: true }).waitFor();
+  first.release();
+  for (const pull of pulls) await field.getByText(pull.tag, { exact: true }).waitFor();
+  await assertNoOverflow(page);
+  await field.locator(":scope > *").last().scrollIntoViewIfNeeded();
+  await capture("github-detail");
+  await hoverTag(page, field, "#1 열림", "결제 화면 다듬기 · acme/shop");
+  await hoverTag(page, field, "#5 접근 불가", "권한이 없거나 없는 저장소입니다");
+  await hoverTag(page, field, "#6 확인 안 됨", "터미널에서 gh auth login이 필요합니다");
+  await trigger.click();
+  await verifyPullPicker(page, popover, capture);
+  await page.keyboard.press("Escape");
+  await popover.waitFor({ state: "hidden" });
+  await field.getByText("#1 확인 안 됨", { exact: true }).waitFor();
+  await trigger.click();
+  await toggle.click();
+  await field.getByText("#1 열림", { exact: true }).waitFor();
+  // Off and on while a remote read waits: its late "off" answer must not stay.
+  const late = holdRemote(true);
+  await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+  await late.arrived;
+  await toggle.click();
+  await field.getByText("#1 확인 안 됨", { exact: true }).waitFor();
+  await toggle.click();
+  await field.getByText("#1", { exact: true }).waitFor();
+  late.release();
+  for (const pull of pulls) await field.getByText(pull.tag, { exact: true }).waitFor();
+  await page.keyboard.press("Escape");
+  await closeCanonAside(page);
+  await mark(page, id, "open").waitFor();
+}
+
 const server = await createNativeAppServer({ uiRoot: resolve(process.env.BUTLER_SMOKE_UI_ROOT ?? "packages/butler-app/client/ui/dist") });
 let browser: Awaited<ReturnType<typeof launchSmokeBrowser>> | undefined;
 let failure: unknown;
@@ -178,6 +329,7 @@ try {
     if (!before) await seedLinks(server, projectId, repository);
     await captureViews(page, server, projectId, capture);
     if (!before && cell === "1440-light") await verifyFlows(page, server, projectId, repository);
+    if (!before) await verifyPulls(page, server, projectId, repository, capture);
     assert.deepEqual(errors, [], "No renderer errors");
     assert.equal(server.stubModelCalls.length, 0);
   } catch (error) {

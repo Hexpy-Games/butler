@@ -106,6 +106,7 @@ export function settingsWithDefaults(
     ...legacyTheme,
     text_size: record.text_size === "large" || record.text_size === "larger" ? record.text_size : "default",
     reduce_motion: record.reduce_motion === true,
+    github_status_enabled: record.github_status_enabled === true,
     show_thinking: record.show_thinking === true,
     collapse_message_box: record.collapse_message_box !== false,
     // Settings cached before the `wallpaper` key keep their legacy look.

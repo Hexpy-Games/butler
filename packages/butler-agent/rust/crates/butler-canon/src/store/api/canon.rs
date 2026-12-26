@@ -125,6 +125,7 @@ struct EpicInput {
     priority: Option<Option<i64>>,
     branches: Option<Vec<git::NewLink>>,
     commits: Option<Vec<git::NewLink>>,
+    prs: Option<Vec<git::NewLink>>,
 }
 pub(super) fn create_epic(
     tx: &Transaction<'_>,
@@ -165,6 +166,7 @@ pub(super) fn create_epic(
     for (kind, links) in [
         (git::Kind::Branch, &input.branches),
         (git::Kind::Commit, &input.commits),
+        (git::Kind::Pr, &input.prs),
     ] {
         if let Some(links) = links {
             git::assign(tx, ctx, &id, kind, links)?;
@@ -199,10 +201,11 @@ pub(super) fn edit_epic(
     if let Some(tags) = &input.tags {
         tags::replace(tx, ctx, &read_work(tx, id)?, tags)?;
     }
-    if input.branches.is_some() || input.commits.is_some() {
+    let (branches, commits) = (input.branches.as_deref(), input.commits.as_deref());
+    let prs = input.prs.as_deref();
+    if branches.is_some() || commits.is_some() || prs.is_some() {
         let epic = read_work(tx, id)?;
-        let (branches, commits) = (input.branches.as_deref(), input.commits.as_deref());
-        git::replace(tx, ctx, &epic, branches, commits)?;
+        git::replace(tx, ctx, &epic, branches, commits, prs)?;
     }
     if input.plan_id.is_some() || input.before_id.is_some() {
         let dest = input

@@ -157,6 +157,7 @@ pub(super) fn workspace_services(
         commands.clone(),
         files.clone(),
         host_environment.clone(),
+        paths.data_root.clone(),
     );
     (session_worktrees, workspace_recovery)
 }
