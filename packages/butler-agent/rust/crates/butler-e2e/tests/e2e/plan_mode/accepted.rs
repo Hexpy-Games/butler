@@ -346,3 +346,38 @@ async fn plm_11_delete_asks_in_the_accepted_turn() -> Result<(), HarnessError> {
     asks_then_deny(&s, &turn, &chat).await?;
     s.finish().await
 }
+
+/// PLM-18: accept and a fresh retry run the model the request names; the chat keeps its own.
+#[tokio::test]
+async fn plm_18_accept_and_retry_run_the_named_model() -> Result<(), HarnessError> {
+    butler_e2e::gate!();
+    let s = setup("PLM-18", Access::FullAccess).await?;
+    let named = json!({"model":"openai/gpt-6-luna","reasoning_effort":"low"});
+    plan_mode(&s, "general", true).await?;
+    let proposal = propose(&s, "general", "Merge notes", "1. Merge the notes.").await?;
+    s.provider()?.set_chat_responder(unavailable);
+    let before = turn_ids(&s, "general").await?;
+    let start = s.provider()?.request_count();
+    let id = proposal["id"].as_str().unwrap();
+    let path = format!("/sessions/general/plan-proposals/{id}/accept");
+    let accepted = s.gw.post(&path, named.clone()).await?;
+    assert_eq!(accepted.status, 200, "{}", accepted.text);
+    let failed = next_turn(&s, "general", &before, STOPPED).await?;
+    assert_eq!(turn_state(&failed), "failed", "{failed}");
+    s.provider()?.set_chat_responder(stub::respond);
+    let before = turn_ids(&s, "general").await?;
+    let path = format!("/turns/{}/retry-current", id_of(&failed));
+    let retry = s.gw.post(&path, named).await?;
+    assert_eq!(retry.status, 202, "{}", retry.text);
+    let fresh = next_turn(&s, "general", &before, STOPPED).await?;
+    assert_eq!(turn_state(&fresh), "delivered", "{fresh}");
+    let sent = requests_since(&s, start)?;
+    assert!(sent.len() > 1, "{sent:?}");
+    assert!(
+        sent.iter().all(|body| body["model"] == "gpt-6-luna"),
+        "{sent:?}"
+    );
+    let controls = s.gw.get("/sessions/general/controls").await?;
+    assert_eq!(controls.data()["controls"]["model"], s.model.model.as_str());
+    s.finish().await
+}

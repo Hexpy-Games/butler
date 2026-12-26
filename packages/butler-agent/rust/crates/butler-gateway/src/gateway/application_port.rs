@@ -304,6 +304,7 @@ pub trait GatewayApplication:
     fn retry_turn_with_current_controls(
         &self,
         turn_id: String,
+        model: TurnModel,
     ) -> ApplicationFuture<MessageSendResult>;
     fn canon_proposal(
         &self,

@@ -4,7 +4,7 @@ import { appCopy } from "./copy.ts";
 import { notifyError } from "./notifications.ts";
 import { publishSessionControls } from "./serverControls.ts";
 import type { ButlerStore } from "./store.ts";
-import type { MessageRecord, PlanProposalAcceptView, PlanProposalRecord } from "./types.ts";
+import type { ComposerControls, MessageRecord, PlanProposalAcceptView, PlanProposalRecord } from "./types.ts";
 
 /** A failed or stopped reply reads as ordinary text, not as a proposal. */
 export function visibleProposal(message: MessageRecord): PlanProposalRecord | undefined {
@@ -27,13 +27,14 @@ export function isProposalActionable(state: ButlerStore, messageId: string): boo
 export async function requestPlanProposalAccept(
   sessionId: string,
   messageId: string,
+  controls: Pick<ComposerControls, "model" | "reasoningEffort">,
   set: (update: (state: ButlerStore) => Partial<ButlerStore>) => void,
   get: () => ButlerStore,
 ): Promise<void> {
   try {
     const data = await api<PlanProposalAcceptView>(
       `/sessions/${encodeURIComponent(sessionId)}/plan-proposals/${encodeURIComponent(messageId)}/accept`,
-      { method: "POST" },
+      { method: "POST", body: JSON.stringify({ model: controls.model, reasoning_effort: controls.reasoningEffort }) },
     );
     publishSessionControls(data.controls);
     if (get().activeChatId !== sessionId) return;

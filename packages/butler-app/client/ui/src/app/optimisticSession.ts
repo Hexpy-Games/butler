@@ -24,7 +24,7 @@ export interface OptimisticSessionStart {
 
 /** Controls a draft send chose explicitly (a model pick); none when the draft kept the defaults. */
 export function draftSessionControls(controls: ComposerControls, settings: SettingsView): SessionControlState | undefined {
-  // A stand-in model travels with its message only; the chat keeps following Settings.
+  // A stand-in model on untouched controls travels with its message only; the chat keeps following Settings.
   if (!controls.model || !controls.accessMode) return undefined;
   return {
     model: controls.model,

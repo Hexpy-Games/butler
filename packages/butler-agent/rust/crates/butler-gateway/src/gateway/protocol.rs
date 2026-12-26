@@ -491,7 +491,9 @@ pub(super) struct ApiError<'a> {
 }
 
 mod image_edit;
-pub use image_edit::{ImageEditRequest, InputOrigin, MessageSendRequest, SendMessageCommand};
+pub use image_edit::{
+    ImageEditRequest, InputOrigin, MessageSendRequest, SendMessageCommand, TurnModel,
+};
 
 mod message_status;
 mod plan_proposal;

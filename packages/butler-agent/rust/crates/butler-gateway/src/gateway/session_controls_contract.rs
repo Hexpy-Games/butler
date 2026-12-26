@@ -36,5 +36,6 @@ pub trait GatewaySessionControls: Send + Sync {
         &self,
         session_id: String,
         message_id: String,
+        model: TurnModel,
     ) -> ApplicationFuture<AppPlanProposalAccept>;
 }

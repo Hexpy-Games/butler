@@ -3,6 +3,7 @@ import type { MessageRecord } from "@/app/types.ts";
 import { useButlerStore } from "@/app/store.ts";
 import { FailureNotice } from "./FailureNotice";
 import { MessageRetryActions } from "./MessageRetryActions";
+import { substitutedModel } from "./hooks/composerSubmitControls";
 
 export const AssistantFailureNotice = memo(function AssistantFailureNotice({
   message,
@@ -19,7 +20,7 @@ export const AssistantFailureNotice = memo(function AssistantFailureNotice({
     <FailureNotice
       message={message}
       onRetryTurn={retryTurn}
-      onRetryTurnWithCurrentControls={retryTurnWithCurrentControls}
+      onRetryTurnWithCurrentControls={(id) => retryTurnWithCurrentControls(id, substitutedModel())}
       retryingTurnId={retryingTurnId ?? null}
     />
   );
@@ -44,7 +45,7 @@ export const MessageRetryActionsContainer = memo(
         retryingTurnId={retryingTurnId}
         withCurrentControls={withCurrentControls}
         onRetryTurn={retryTurn}
-        onRetryTurnWithCurrentControls={retryTurnWithCurrentControls}
+        onRetryTurnWithCurrentControls={(id) => retryTurnWithCurrentControls(id, substitutedModel())}
       />
     );
   },

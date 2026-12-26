@@ -158,7 +158,7 @@ pub use protocol::{
     MessageSendResult, MessageStatus, PlanProposal, PlanProposalStatus, ProgressState,
     ProjectSourceReference, QueueState, QueuedMessageRecord, RuntimeReadinessView,
     SendMessageCommand, SessionArtifactSummary, SessionControlState, SessionQueueUpdateRequest,
-    SessionQueueView, TurnListView, TurnProgressSnapshotView, TurnRecord, TurnState,
+    SessionQueueView, TurnListView, TurnModel, TurnProgressSnapshotView, TurnRecord, TurnState,
 };
 pub use published_event::{EventSubscription, PublishedEvent};
 pub use security_settings::{

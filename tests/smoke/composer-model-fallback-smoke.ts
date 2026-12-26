@@ -13,6 +13,7 @@ import { registerSecondModel } from "../support/second-stub-model.ts";
 import { getAppCopy } from "../../packages/butler-i18n/src/index.ts";
 
 const CELLS = ["deleted", "error", "unusable"].flatMap(state => captureCells(["light", "dark"]).map(theme => `${state}-${theme}`));
+const UNUSABLE = "openai/gpt-6-luna";
 const out = process.env.BUTLER_COMPOSER_MODEL_SHOTS;
 const phase = process.env.BUTLER_COMPOSER_MODEL_PHASE ?? "after";
 if (out) mkdirSync(out, { recursive: true });
@@ -105,6 +106,8 @@ async function errorCase(page: Page, server: NativeAppServerHandle, theme: strin
 }
 
 async function unusableCase(page: Page, server: NativeAppServerHandle, theme: string): Promise<void> {
+  const settings = await server.api<{ model: string }>("/settings");
+  assert.equal(settings.model, UNUSABLE, "the agent keeps the stored model");
   await page.goto(server.url);
   await assertPickerUsable(page, "Stub");
   await capture(page, `unusable-${theme}`);
@@ -116,7 +119,7 @@ async function runCell(cell: string): Promise<void> {
   const [kind, theme] = cell.split("-") as [string, string];
   const server = await createNativeAppServer({
     uiRoot: resolve("packages/butler-app/client/ui/dist"),
-    config: { user: { name: "Smoke", language: "en" }, ...(kind === "unusable" ? { system: { defaultModel: "openai/gpt-6-luna" } } : {}) },
+    config: { user: { name: "Smoke", language: "en" }, ...(kind === "unusable" ? { system: { defaultModel: UNUSABLE } } : {}) },
     stubReply: (request) =>
       `Reply to ${[...JSON.stringify(request.messages.at(-1)).matchAll(/first|second|third|seed|after error/gu)].at(-1)?.[0] ?? "other"}`,
   });

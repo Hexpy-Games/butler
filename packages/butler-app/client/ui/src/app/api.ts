@@ -872,6 +872,7 @@ async function bridgeRequest<T>(bridge: ButlerAppBridge, path: string, options: 
     return await callBridge<T>(bridge, "acceptPlanProposal", {
       sessionId: decodeURIComponent(planAcceptMatch[1]!),
       messageId: decodeURIComponent(planAcceptMatch[2]!),
+      controls: parseBody(options.body),
     });
   }
   if (method === "GET" && url.pathname === "/project-sessions") {
@@ -1048,7 +1049,7 @@ async function bridgeRequest<T>(bridge: ButlerAppBridge, path: string, options: 
   if (retryMatch) return await callBridge<T>(bridge, "retryTurn", { turnId: decodeURIComponent(retryMatch[1]), traceparent });
   const retryCurrentMatch = method === "POST" ? url.pathname.match(/^\/turns\/([^/]+)\/retry-current$/) : null;
   if (retryCurrentMatch) {
-    return await callBridge<T>(bridge, "retryTurnWithCurrentControls", { turnId: decodeURIComponent(retryCurrentMatch[1]), traceparent });
+    return await callBridge<T>(bridge, "retryTurnWithCurrentControls", { turnId: decodeURIComponent(retryCurrentMatch[1]), controls: parseBody(options.body), traceparent });
   }
   const cancelMatch = method === "POST" ? url.pathname.match(/^\/turns\/([^/]+)\/cancel$/) : null;
   if (cancelMatch) return await callBridge<T>(bridge, "cancelTurn", { turnId: decodeURIComponent(cancelMatch[1]), traceparent });

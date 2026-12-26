@@ -13,7 +13,8 @@ use super::{
     storage::AppStorageError,
 };
 use crate::gateway::{
-    InputOrigin, MessageRecord, MessageSendRequest, SessionQueueView, ui_language::UiLanguage,
+    InputOrigin, MessageRecord, MessageSendRequest, SessionQueueView, TurnModel,
+    ui_language::UiLanguage,
 };
 
 #[derive(Clone, Debug, Serialize)]
@@ -29,6 +30,7 @@ struct Accept {
     queued_id: String,
     facts: Arc<AppSettingsFacts>,
     now: String,
+    model: TurnModel,
 }
 
 enum Outcome {
@@ -43,6 +45,7 @@ impl AppApplication {
         &self,
         session_id: String,
         message_id: String,
+        model: TurnModel,
     ) -> Result<AppPlanProposalAccept, GatewayApplicationError> {
         let outcome = {
             let _update = self.settings_update_lock.lock().await;
@@ -53,6 +56,7 @@ impl AppApplication {
                 queued_id: format!("queued-{}", self.dependencies.identity_clock.new_uuid()),
                 facts: self.dependencies.settings_facts.snapshot()?,
                 now: self.dependencies.identity_clock.now_iso(),
+                model,
             };
             let subscribers = self.subscribers.clone();
             self.storage
@@ -227,6 +231,8 @@ fn queue_carry_out(
         chat_id: Some(input.chat_id.clone().into()),
         text: Some(text.into()),
         client_message_id: Some(client_message_id.clone().into()),
+        model: input.model.model.clone().map(Value::String),
+        reasoning_effort: input.model.reasoning_effort.clone().map(Value::String),
         plan_mode: Some(false.into()),
         ..MessageSendRequest::default()
     };

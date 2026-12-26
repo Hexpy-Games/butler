@@ -6,6 +6,7 @@ import { Button, ButtonContainer, ListChecks, Stack, SurfacePanel, Tag, Typo } f
 import { useState, type ReactNode } from "react";
 import { useComposerStore } from "./composerStore";
 import { focusComposer } from "./editor/focusComposer";
+import { substitutedModel } from "./hooks/composerSubmitControls";
 
 export function ProposalCard({ message, proposal, children }: {
   message: MessageRecord;
@@ -40,7 +41,7 @@ function ProposalActions({ message, title }: { message: MessageRecord; title: st
   };
   const acceptProposal = async () => {
     setPending(true);
-    await accept(message.chat_id!, message.id);
+    await accept(message.chat_id!, message.id, substitutedModel());
     setPending(false);
   };
   return <ButtonContainer size="sm" justify="end">

@@ -13,7 +13,7 @@ use super::{
     events, public, queue, read_model, send::ResolvedAppAdmission, service, settings,
 };
 use crate::gateway::application::storage::AppStorageCode;
-use crate::gateway::{MessageSendRequest, MessageSendResult};
+use crate::gateway::{MessageSendRequest, MessageSendResult, TurnModel};
 use butler_turn::btcc::SubsessionResultContext;
 use source::{
     current_controls_retry_source, reservation, retry_snapshot, verified_execution_controls,
@@ -152,6 +152,7 @@ impl AppApplication {
     pub(super) async fn retry_turn_with_current_controls_owned(
         &self,
         turn_id: String,
+        model: TurnModel,
     ) -> Result<MessageSendResult, GatewayApplicationError> {
         self.wait_retry_ready().await?;
         self.recover_expired().await?;
@@ -195,8 +196,8 @@ impl AppApplication {
                     .map(|file_id| json!({"file_id":file_id}))
                     .collect(),
             )),
-            model: None,
-            reasoning_effort: None,
+            model: model.model.map(Value::String),
+            reasoning_effort: model.reasoning_effort.map(Value::String),
             access_mode: access,
             plan_mode: source.plan_mode.map(Value::Bool),
             subsession_result: source.subsession_result,
