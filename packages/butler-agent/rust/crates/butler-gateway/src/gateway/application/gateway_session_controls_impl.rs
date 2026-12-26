@@ -50,4 +50,15 @@ impl crate::gateway::GatewaySessionControls for AppApplication {
                 .await
         })
     }
+    fn retry_turn_with_current_controls(
+        &self,
+        turn_id: String,
+        model: TurnModel,
+    ) -> ApplicationFuture<MessageSendResult> {
+        let this = self.clone_handle();
+        Box::pin(async move {
+            this.retry_turn_with_current_controls_owned(turn_id, model)
+                .await
+        })
+    }
 }

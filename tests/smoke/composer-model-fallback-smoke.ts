@@ -113,6 +113,10 @@ async function unusableCase(page: Page, server: NativeAppServerHandle, theme: st
   await capture(page, `unusable-${theme}`);
   assert.equal(await send(page, server, "first"), "stub", "a new chat runs the shown model");
   assert.equal(await send(page, server, "second"), "stub", "the open chat runs the shown model");
+  await registerSecondModel(server);
+  await server.api("/settings", { method: "PATCH", body: JSON.stringify({ model: "local/stub-b" }) });
+  await assertPickerUsable(page, "Stub B");
+  assert.equal(await send(page, server, "third"), "stub-b", "a default changed elsewhere is shown and runs");
 }
 
 async function runCell(cell: string): Promise<void> {

@@ -68,10 +68,3 @@ pub struct MessageSendRequest {
     /// and whether nobody attends it.
     pub schedule_run: Option<butler_turn::btcc::ScheduleRunContext>,
 }
-
-/// The model of a turn the client starts without writing a message; what is absent follows the chat.
-#[derive(Clone, Debug, Default, Deserialize)]
-pub struct TurnModel {
-    pub model: Option<String>,
-    pub reasoning_effort: Option<String>,
-}

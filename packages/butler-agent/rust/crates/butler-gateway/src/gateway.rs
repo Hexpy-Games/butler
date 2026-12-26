@@ -158,7 +158,7 @@ pub use protocol::{
     MessageSendResult, MessageStatus, PlanProposal, PlanProposalStatus, ProgressState,
     ProjectSourceReference, QueueState, QueuedMessageRecord, RuntimeReadinessView,
     SendMessageCommand, SessionArtifactSummary, SessionControlState, SessionQueueUpdateRequest,
-    SessionQueueView, TurnListView, TurnModel, TurnProgressSnapshotView, TurnRecord, TurnState,
+    SessionQueueView, TurnListView, TurnProgressSnapshotView, TurnRecord, TurnState,
 };
 pub use published_event::{EventSubscription, PublishedEvent};
 pub use security_settings::{
@@ -182,7 +182,7 @@ pub use project_dashboard_contract::GatewayProjectDashboard;
 
 /// Session controls and Plan decisions use the App revision and Project Ledger owners.
 mod session_controls_contract;
-pub use session_controls_contract::GatewaySessionControls;
+pub use session_controls_contract::{GatewaySessionControls, TurnModel};
 
 /// The durable application operations consumed by the HTTP adapter.
 ///
