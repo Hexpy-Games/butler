@@ -91,7 +91,8 @@ async fn chat_waits_and_answers_once(cli: Cli) -> Result<(), HarnessError> {
     run.s.finish().await
 }
 
-/// EXW-02: a Steward run by the program waits for its Worker, which finishes.
+/// EXW-02: a Steward run by the program waits for its Worker, which finishes,
+/// also when the program goes straight on to another call.
 async fn steward_waits_for_its_worker(cli: Cli) -> Result<(), HarnessError> {
     let setup = setup(cli, "EXW-02", Access::FullAccess)?;
     let release = setup.sandbox.home.join("release");
@@ -104,7 +105,8 @@ async fn steward_waits_for_its_worker(cli: Cli) -> Result<(), HarnessError> {
     );
     let script = json!([
         [delegate("Verify the batch"), say("chat interim")],
-        [plan("workers"), review(), worker, call("wait_for_worker", &json!({})), say("steward interim")],
+        [plan("workers"), review(), worker, call("wait_for_worker", &json!({})),
+            call("list_todo_list", &json!({})), say("steward interim")],
         [plan("direct"), review(), { "wait_for": release }, completed(), say("worker says: verified")],
         [completed(), say("steward says: verified")],
         [say("all verified")]

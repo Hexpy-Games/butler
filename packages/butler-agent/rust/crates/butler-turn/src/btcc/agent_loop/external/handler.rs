@@ -44,7 +44,7 @@ pub(super) struct TurnToolHandler<'a, 'input> {
     /// `None` for a runner that reports no replies.
     pub reply: Option<(String, RanCalls)>,
     /// What the last call that ran asks of the turn. It takes effect once its
-    /// reply is over: the program may still write calls into that reply.
+    /// reply is over: the program may have written more calls into it.
     pub disposition: Option<BatchDisposition>,
 }
 
@@ -135,7 +135,11 @@ impl TurnToolHandler<'_, '_> {
             content.push_str("\n\n");
             content.push_str(&final_report_instruction(offers_blocks));
         }
-        self.disposition = Some(disposition);
+        // agy does not tell where a reply ends, so its later calls may belong to
+        // the next one: a wait it asked for stays.
+        if self.reply.is_some() || self.disposition != Some(BatchDisposition::Wait) {
+            self.disposition = Some(disposition);
+        }
         Ok(())
     }
 
