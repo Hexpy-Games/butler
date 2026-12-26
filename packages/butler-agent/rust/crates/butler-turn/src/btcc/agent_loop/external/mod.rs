@@ -197,7 +197,7 @@ impl ExternalAgentLoop {
             state,
             tools,
             reply: None,
-            disposition: run.resolved.disposition,
+            disposition: None,
         };
         let outcome = self
             .run_program(run.dialect, launch, &mut handler, tool_rx, session_refs)

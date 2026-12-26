@@ -309,13 +309,14 @@ async fn closing_after_the_delegation_reports(cli: Cli) -> Result<(), HarnessErr
     run.s.gw.say_turn("general", "Verify the batch").await?;
     run.answered("report").await?;
     let results = run.tool_results();
-    assert!(results[3].contains("Execution is settled."), "{results:?}");
-    assert!(
-        results
-            .iter()
-            .any(|result| result.contains("final_report_tool_execution_blocked")),
-        "{results:?}"
-    );
+    // The child's results are in the same log.
+    for expected in [
+        "Execution is settled.",
+        "final_report_tool_execution_blocked",
+    ] {
+        let seen = results.iter().any(|result| result.contains(expected));
+        assert!(seen, "{expected}: {results:?}");
+    }
     std::fs::write(&release, "")?;
     run.answered("final answer").await?;
     assert_eq!(run.answers().await?, ["report", "final answer"]);

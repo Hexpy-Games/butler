@@ -244,6 +244,7 @@ async fn approved_disposition_closes_execution(cli: Cli) -> Result<(), HarnessEr
         .unwrap();
     assert!(instruction.contains("Execution is settled."), "{prompts:?}");
     assert!(!output.contains("Execution is settled."), "{prompts:?}");
+    assert!(!instruction.contains("Continue the task."), "{prompts:?}");
     let results = run.tool_results();
     assert!(
         results

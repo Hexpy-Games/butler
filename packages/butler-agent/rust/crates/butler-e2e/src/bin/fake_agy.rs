@@ -374,7 +374,8 @@ impl FakeAgy {
             .create(true)
             .append(true)
             .open(&self.log_path)?;
-        writeln!(file, "{line}")?;
+        // One write, so that processes running side by side keep whole lines.
+        file.write_all(format!("{line}\n").as_bytes())?;
         Ok(())
     }
 
