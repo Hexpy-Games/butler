@@ -1,4 +1,5 @@
 use super::*;
+use crate::store::git;
 use rusqlite::params;
 use serde::{Deserialize, Deserializer};
 use std::collections::BTreeSet;
@@ -122,6 +123,8 @@ struct EpicInput {
     tags: Option<Vec<String>>,
     #[serde(default, deserialize_with = "nullable")]
     priority: Option<Option<i64>>,
+    branches: Option<Vec<git::NewLink>>,
+    commits: Option<Vec<git::NewLink>>,
 }
 pub(super) fn create_epic(
     tx: &Transaction<'_>,
@@ -159,6 +162,14 @@ pub(super) fn create_epic(
         input.tags.as_deref().unwrap_or_default(),
         input.priority.flatten(),
     )?;
+    for (kind, links) in [
+        (git::Kind::Branch, &input.branches),
+        (git::Kind::Commit, &input.commits),
+    ] {
+        if let Some(links) = links {
+            git::assign(tx, ctx, &id, kind, links)?;
+        }
+    }
     position(
         tx,
         ctx,
@@ -177,6 +188,7 @@ pub(super) fn edit_epic(
     let input: EpicInput = input(value)?;
     let old = canon_row(read_work(tx, id)?)?;
     let old_tags = rows(tx, sql::EPIC_TAGS, [id])?;
+    let old_git = git::of_epic(tx, id)?;
     cas(
         &old,
         "revision",
@@ -186,6 +198,11 @@ pub(super) fn edit_epic(
     )?;
     if let Some(tags) = &input.tags {
         tags::replace(tx, ctx, &read_work(tx, id)?, tags)?;
+    }
+    if input.branches.is_some() || input.commits.is_some() {
+        let epic = read_work(tx, id)?;
+        let (branches, commits) = (input.branches.as_deref(), input.commits.as_deref());
+        git::replace(tx, ctx, &epic, branches, commits)?;
     }
     if input.plan_id.is_some() || input.before_id.is_some() {
         let dest = input
@@ -217,6 +234,7 @@ pub(super) fn edit_epic(
         .iter()
         .any(|key| edited[key] != old[key])
         || rows(tx, sql::EPIC_TAGS, [id])? != old_tags
+        || git::of_epic(tx, id)? != old_git
     {
         activity::append(tx, ctx, id, "edited", text(&edited, "title")?, None)?;
     }

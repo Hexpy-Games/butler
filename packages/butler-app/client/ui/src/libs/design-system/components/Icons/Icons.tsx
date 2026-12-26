@@ -14,7 +14,7 @@ import {
   BookOpen01Icon, BotIcon, Briefcase01Icon, BubbleChatIcon, Cancel01Icon, CancelCircleIcon,
   CheckListIcon, CheckmarkCircle02Icon, CircleIcon, Clock03Icon, CollapseIcon, CommandIcon, ComputerIcon,
   Copy01Icon, CubeIcon, Eraser01Icon, DatabaseIcon, Delete02Icon, DragDropVerticalIcon, ExpandIcon, File02Icon,
-  FilterIcon, Flag02Icon, FloppyDiskIcon, Folder01Icon, Folder02Icon, FolderAddIcon, GitBranchIcon,
+  FilterIcon, Flag02Icon, FloppyDiskIcon, Folder01Icon, Folder02Icon, FolderAddIcon, GitBranchIcon, GitMergeIcon,
   Globe02Icon, IdentityCardIcon, Image01Icon, LayoutGridIcon, LockIcon, MagicWand01Icon, McpServerIcon, Message01Icon,
   MessageAdd01Icon, MinusSignIcon, Moon02Icon, MoreHorizontalIcon as MoreHorizontalGlyph,
   Note01Icon, PaintBrush02Icon, PaintBrush04Icon, PanelLeftIcon, PanelLeftOpenIcon, PanelRightCloseIcon,
@@ -88,6 +88,7 @@ export const Folder = createIcon(Folder01Icon);
 export const FolderOpen = createIcon(Folder02Icon);
 export const FolderPlus = createIcon(FolderAddIcon);
 export const GitBranch = createIcon(GitBranchIcon);
+export const GitMerge = createIcon(GitMergeIcon);
 export const Globe2 = createIcon(Globe02Icon);
 export const History = createIcon(Time03Icon);
 export const ImageIcon = createIcon(Image01Icon);

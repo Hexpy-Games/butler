@@ -66,6 +66,36 @@ impl AppCanonPort for AppCanon {
             canon_sidebar::execute(storage, ledger, operation).await
         })
     }
+    fn git_links(&self, project: String) -> ApplicationFuture<Vec<store::GitLink>> {
+        let storage = self.storage.clone();
+        Box::pin(async move {
+            storage
+                .canon_read(move |db| store::git::of_project(db, &project))
+                .await
+                .map_err(error)
+        })
+    }
+    fn epic_git_links(&self, epic: String) -> ApplicationFuture<Vec<store::GitLink>> {
+        let storage = self.storage.clone();
+        Box::pin(async move {
+            storage
+                .canon_read(move |db| store::git::of_epic(db, &epic))
+                .await
+                .map_err(error)
+        })
+    }
+    fn git_observed(&self, links: Vec<store::GitLink>) -> ApplicationFuture<()> {
+        let storage = self.storage.clone();
+        Box::pin(async move {
+            if links.is_empty() {
+                return Ok(());
+            }
+            storage
+                .canon_write(move |tx| store::git::observed(tx, &links))
+                .await
+                .map_err(error)
+        })
+    }
     fn session_epics(&self, sessions: Vec<String>) -> ApplicationFuture<Vec<Vec<String>>> {
         let storage = self.storage.clone();
         Box::pin(async move {

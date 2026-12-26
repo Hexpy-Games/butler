@@ -6,6 +6,7 @@
 //! E2E scenarios of the canon domain (one test binary per domain; see Cargo.toml).
 mod answer_blocks;
 mod canon_criteria;
+mod canon_git;
 mod canon_handoff;
 mod canon_link;
 mod canon_mcp;

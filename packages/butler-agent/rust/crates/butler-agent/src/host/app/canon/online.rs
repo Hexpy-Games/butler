@@ -110,6 +110,35 @@ pub(super) fn unsupported() -> GatewayApplicationError {
     }
 }
 
+/// Epic fields the server does not keep yet.
+fn refuse_unsupported_fields(request: &AppCanonRequest) -> Result<(), GatewayApplicationError> {
+    if !matches!(
+        request.resource,
+        AppCanonResource::CreateEpic | AppCanonResource::EditEpic
+    ) {
+        return Ok(());
+    }
+    let has = |key: &str| {
+        request
+            .input
+            .as_ref()
+            .is_some_and(|input| input.get(key).is_some())
+    };
+    let message = if has("priority") {
+        "Priority is not available for online projects yet. Send the request without priority."
+    } else if has("branches") || has("commits") {
+        "Git links are not available for online projects yet. Send the request without branches and commits."
+    } else {
+        return Ok(());
+    };
+    Err(GatewayApplicationError::Public {
+        status: 400,
+        code: "canon_online_unsupported".into(),
+        message: message.into(),
+        source: None,
+    })
+}
+
 pub(super) async fn execute(
     storage: BtccStorage,
     ledger: progress::ProjectReader,
@@ -118,24 +147,7 @@ pub(super) async fn execute(
     request: AppCanonRequest,
 ) -> Result<Value, GatewayApplicationError> {
     let name = name(request.resource).ok_or_else(unsupported)?;
-    // The server does not keep a priority yet.
-    if matches!(
-        request.resource,
-        AppCanonResource::CreateEpic | AppCanonResource::EditEpic
-    ) && request
-        .input
-        .as_ref()
-        .is_some_and(|input| input.get("priority").is_some())
-    {
-        return Err(GatewayApplicationError::Public {
-            status: 400,
-            code: "canon_online_unsupported".into(),
-            message:
-                "Priority is not available for online projects yet. Send the request without priority."
-                    .into(),
-            source: None,
-        });
-    }
+    refuse_unsupported_fields(&request)?;
     // Butler account off on this computer: linked projects are unreachable; their link rows stay.
     let online = online.ok_or_else(butler_account_disabled)?;
     guard(&storage, &request).await?;

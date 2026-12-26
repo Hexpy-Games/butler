@@ -63,6 +63,10 @@ pub(super) struct Create {
     /// Priority level: 0 is P0, the highest. Must be one of the project's levels (P0-P3 by default); the error for another value lists them. Leave out for online projects.
     #[schemars(range(min = 0, max = 9))]
     pub(super) priority: Option<i64>,
+    /// Git branches of the project's folder. Leave out for online projects.
+    pub(super) branches: Option<Vec<String>>,
+    /// Git commit hashes of the project's folder. Leave out for online projects.
+    pub(super) commits: Option<Vec<String>>,
 }
 #[derive(Debug, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
@@ -124,6 +128,10 @@ pub(super) struct Edit {
     #[serde(default, deserialize_with = "nullable")]
     #[schemars(range(min = 0, max = 9))]
     pub(super) priority: Option<Option<i64>>,
+    /// Replaces the epic's linked branches; [] removes all. Git branches of the project's folder. Leave out for online projects.
+    pub(super) branches: Option<Vec<String>>,
+    /// Replaces the epic's linked commits; [] removes all. Git commit hashes of the project's folder. Leave out for online projects.
+    pub(super) commits: Option<Vec<String>>,
 }
 #[derive(Debug, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]

@@ -26,6 +26,11 @@ export interface CanonActivity { seq: number; entity_id: string; kind: string; f
 export interface CanonActivityPage { activity: CanonActivity[]; activity_before: number | null }
 export interface CanonMcpProposal { id: string; spec_id: string | null; summary: string; current_body: string | null; proposed_body: string; actor: CanonActor; base_revision: number | null; created_at: string; approval: { removed: string[]; changed: string[] } | null }
 export interface CriteriaCount { confirmed: number; total: number }
+export type CanonGitKind = "branch" | "commit";
+export interface CanonGitRef { kind: CanonGitKind; repo: string; ref: string }
+export type CanonGitLinkState = "working" | "merged" | "missing" | "unknown";
+export interface CanonGitLink extends CanonGitRef { epic_id: string; title: string | null; state: CanonGitLinkState }
+export interface CanonGitCandidates { branches: string[]; commits: Array<{ ref: string; title: string | null }> }
 export interface CanonWork {
   /** Task number in its project; absent while an online project's server does not give one. */
   number?: number | null;
@@ -34,6 +39,8 @@ export interface CanonWork {
   criteria?: CriteriaCount | null;
   agent?: CanonAgent | null;
   tags: EpicTag[];
+  /** Linked Git branches and commits; absent without links or for an online project. */
+  git?: CanonGitRef[];
   id: string;
   project_id: string;
   plan_id: string | null;
@@ -149,6 +156,9 @@ export interface EpicInput {
   before_id?: string;
   tags?: string[];
   priority?: number | null;
+  /** Each replaces all links of its kind, at most 20; a commit may be an abbreviated hash. */
+  branches?: string[];
+  commits?: string[];
 }
 export interface CanonOrderInput { work_ids: string[]; expected_revision: number }
 export interface CanonProgressChanged { project_id: string; epic_id: string }

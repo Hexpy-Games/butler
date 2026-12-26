@@ -2,12 +2,14 @@
 
 mod authority;
 mod git;
+mod git_links;
 mod git_status;
 pub(in crate::workspace) mod path;
 
 use std::collections::HashMap;
 use std::sync::Arc;
 
+use butler_canon::store::GitLink as Link;
 use tokio_util::sync::CancellationToken;
 
 use super::{Commands, SessionBindingStore, WorkspaceFiles, WorkspaceReference, WorkspaceResult};
@@ -15,6 +17,8 @@ pub use authority::SessionWorkspaceAuthority;
 use authority::{resolve_authority, resolve_without_folder};
 pub use git::ProjectWorkspaceInspection;
 use git::{inspect_project_workspace, validate_linked_worktree};
+use git_links::GitLinks;
+pub use git_links::{CandidateCommit, Candidates, Resolved, State};
 pub use git_status::ProjectGitStatus;
 
 /// Whether a session worktree is still valid.
@@ -37,6 +41,7 @@ pub struct SessionWorkspaceRecovery {
     commands: Commands,
     files: WorkspaceFiles,
     host_environment: Arc<HashMap<String, String>>,
+    git_links: GitLinks,
 }
 
 impl SessionWorkspaceRecovery {
@@ -48,6 +53,7 @@ impl SessionWorkspaceRecovery {
         host_environment: Arc<HashMap<String, String>>,
     ) -> Self {
         Self {
+            git_links: GitLinks::new(commands.clone(), host_environment.clone()),
             bindings,
             commands,
             files,
@@ -198,6 +204,39 @@ impl SessionWorkspaceRecovery {
             abort,
         )
         .await
+    }
+
+    /// The state of each linked branch and commit (`None`: Git could not
+    /// answer). `abort` bounds its time.
+    pub async fn git_link_states(
+        &self,
+        workspace_path: &str,
+        links: Vec<Link>,
+        abort: CancellationToken,
+    ) -> WorkspaceResult<Option<Vec<(Link, State)>>> {
+        self.git_links.states(workspace_path, links, abort).await
+    }
+
+    /// New links looked up in the repository (`None`: Git could not answer).
+    pub async fn git_link_resolve(
+        &self,
+        workspace_path: &str,
+        branches: Vec<String>,
+        commits: Vec<String>,
+        abort: CancellationToken,
+    ) -> WorkspaceResult<Option<Resolved>> {
+        self.git_links
+            .resolve(workspace_path, branches, commits, abort)
+            .await
+    }
+
+    /// Branches and recent commits to link (`None`: Git could not answer).
+    pub async fn git_link_candidates(
+        &self,
+        workspace_path: &str,
+        abort: CancellationToken,
+    ) -> WorkspaceResult<Option<Candidates>> {
+        self.git_links.candidates(workspace_path, abort).await
     }
 
     /// The Git status of the repository a project folder is in (`None`:

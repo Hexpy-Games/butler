@@ -54,22 +54,18 @@ fn plain_turn(record: &QueuedInboundEvent) -> bool {
     bind::Envelope::from_record(record).is_ok_and(|envelope| envelope.control.is_none())
 }
 
+/// Whether the run ended because a stop cut it.
+pub(super) fn cut_by_stop(error: &IngressError) -> bool {
+    error.code == "inbound_turn_interrupted" && error.message == BtccCode::TurnCancelled.as_str()
+}
+
 /// How the run of an internal child turn that ended with `error` closes the
 /// child. A run a stop request cancelled ends `cancelled`, the same result the
 /// queued stop records (the first saved result is kept), so whichever of the
 /// two settles first answers the parent truthfully. Any other error, and a
 /// failed stop itself, ends the child failed as interrupted.
 pub(super) fn child_end_code(item: &ClaimedInboundEvent, error: &IngressError) -> &'static str {
-    let stopped = error.code == "inbound_turn_interrupted"
-        && error.message == BtccCode::TurnCancelled.as_str()
-        && bind::Envelope::from_record(&item.record).is_ok_and(|envelope| {
-            envelope
-                .control
-                .as_ref()
-                .and_then(|control| control.get("kind"))
-                .and_then(serde_json::Value::as_str)
-                != Some("cancel_turn")
-        });
+    let stopped = cut_by_stop(error) && !super::is_stop(&item.record);
     if stopped {
         CHILD_CANCELLED
     } else {
@@ -125,7 +121,8 @@ pub(super) async fn settle_returning_child(
 }
 
 /// Settles an interrupted turn after ending an internal child turn with
-/// `code` (or the end a retained record still has to save).
+/// `code` (or the end a retained record still has to save). A run interrupted by
+/// a restart or shutdown ends cancelled when a stop of its turn is queued.
 pub(super) async fn settle_closing_child(
     item: &ClaimedInboundEvent,
     queue: &InboundQueue,
@@ -142,12 +139,32 @@ pub(super) async fn settle_closing_child(
         .and_then(serde_json::Value::as_str)
         .unwrap_or(code)
         .to_owned();
+    let code = if code == CHILD_INTERRUPTED
+        && !super::is_stop(&item.record)
+        && stop_queued(item, queue).await
+    {
+        CHILD_CANCELLED.to_owned()
+    } else {
+        code
+    };
     if super::rejected::close_child(item, bindings, subsessions, &code).await
         == super::rejected::ChildClose::Pending
     {
         return Some(retry_child_close(item, queue, &code).await);
     }
     settle(item, queue, bindings, delivery, status).await
+}
+
+/// Whether a stop of the record's turn is still queued.
+async fn stop_queued(item: &ClaimedInboundEvent, queue: &InboundQueue) -> bool {
+    let Some(turn) = bind::Envelope::from_record(&item.record)
+        .ok()
+        .and_then(|envelope| envelope.routing_hints)
+        .and_then(|hints| hints.turn_id)
+    else {
+        return false;
+    };
+    queue.stop_queued(turn).await.unwrap_or(false)
 }
 
 /// The child's failed result could not be saved yet. The record stays queued

@@ -233,6 +233,7 @@ jobs:
               smoke app-live-delegation-smoke
               smoke app-session-subtasks-smoke
               smoke app-canon-tags-smoke
+              smoke app-canon-git-smoke
               ;;
             browser-tabs)
               smoke browser-tab-move-electron

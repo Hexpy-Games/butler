@@ -84,6 +84,17 @@ pub(super) fn session_key(record: &QueuedInboundEvent) -> String {
         .unwrap_or_else(|_| record.queue_id.clone())
 }
 
+pub(super) fn is_stop(record: &QueuedInboundEvent) -> bool {
+    Envelope::from_record(record).is_ok_and(|envelope| {
+        envelope
+            .control
+            .as_ref()
+            .and_then(|control| control.get("kind"))
+            .and_then(serde_json::Value::as_str)
+            == Some("cancel_turn")
+    })
+}
+
 pub(super) fn eligible_for_claim(
     record: &QueuedInboundEvent,
     waiting_sessions: &HashSet<String>,
@@ -141,7 +152,9 @@ async fn one_traced(item: ClaimedInboundEvent, deps: DispatchDependencies) -> In
             if errors::defer_stop_persistence(&item, &queue, &error).await {
                 return IngressPoll::default();
             }
-            tracing::error!(category = "turn", event = "turn.failed", error = %error, "Turn dispatch failed");
+            if !interrupted::cut_by_stop(&error) {
+                tracing::error!(category = "turn", event = "turn.failed", error = %error, "Turn dispatch failed");
+            }
             let subsessions = subsessions.as_ref();
             let poll = failed(
                 &item,
@@ -187,6 +200,7 @@ async fn failed(
             .message
             .bytes()
             .all(|byte| byte.is_ascii_alphanumeric() || byte == b'_')
+        && !interrupted::cut_by_stop(error)
     {
         let envelope = Envelope::from_record(&item.record).ok();
         let turn_id = envelope

@@ -56,6 +56,10 @@ pub use session_folder::{
     is_chat_folder, is_data_folder, read_session_folder, session_folder_marker,
 };
 pub use session_recovery::{
+    CandidateCommit as GitCandidateCommit, Candidates as GitCandidates,
+    Resolved as ResolvedGitLinks, State as GitLinkState,
+};
+pub use session_recovery::{
     ProjectGitStatus, ProjectWorkspaceInspection, SessionWorkspaceAuthority,
     SessionWorkspaceRecovery, SessionWorkspaceValidation,
 };

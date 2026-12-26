@@ -12,37 +12,13 @@
     reason = "test assertions"
 )]
 
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::process::Command;
 
+use butler_e2e::e2e::git::{assert_hook_can_run, git, init_repository, project, script, slash};
 use butler_e2e::e2e::scenario::{Scenario, Setup};
 use butler_e2e::e2e::{HarnessError, harness_error};
 use serde_json::{Value, json};
-
-/// Runs `git` in `folder` with a fixed identity; panics on failure.
-fn git(folder: &Path, args: &[&str]) {
-    let output = Command::new("git")
-        .arg("-C")
-        .arg(folder)
-        .args([
-            "-c",
-            "user.name=Butler E2E",
-            "-c",
-            "user.email=e2e@example.invalid",
-            "-c",
-            "init.defaultBranch=main",
-            "-c",
-            "commit.gpgsign=false",
-        ])
-        .args(args)
-        .output()
-        .expect("git runs");
-    assert!(
-        output.status.success(),
-        "git {args:?}: {}",
-        String::from_utf8_lossy(&output.stderr)
-    );
-}
 
 /// Whether `folder` is inside a Git work tree (an ancestor may be one).
 fn inside_repository(folder: &Path) -> bool {
@@ -52,21 +28,6 @@ fn inside_repository(folder: &Path) -> bool {
         .args(["rev-parse", "--is-inside-work-tree"])
         .output()
         .is_ok_and(|output| output.status.success())
-}
-
-/// Creates a scratch project; its id and folder.
-async fn project(s: &Scenario, name: &str) -> Result<(String, PathBuf), HarnessError> {
-    let created =
-        s.gw.post(
-            "/projects",
-            json!({"source": "scratch", "display_name": name}),
-        )
-        .await?;
-    assert_eq!(created.status, 201, "{}", created.text);
-    let id = created.data()["project"]["id"].as_str().unwrap().to_owned();
-    let folder = s.sandbox.home.join("butler-workspace").join(name);
-    assert!(folder.is_dir(), "no project folder at {}", folder.display());
-    Ok((id, folder))
 }
 
 /// `git` of the project in `GET /projects`.
@@ -170,37 +131,6 @@ async fn prj_04_project_git_state_in_list_and_dashboard() -> Result<(), HarnessE
         assert_eq!(plain_git, state(false, None, None, None, None));
     }
     s.finish().await
-}
-
-/// Initializes a repository with one commit of `tracked.txt` on `main`.
-fn init_repository(folder: &Path) -> Result<(), HarnessError> {
-    git(folder, &["init", "-q"]);
-    std::fs::write(folder.join("tracked.txt"), "first\n")?;
-    git(folder, &["add", "tracked.txt"]);
-    git(folder, &["commit", "-q", "-m", "first"]);
-    Ok(())
-}
-
-/// Writes a shell script: `lines`, one per line. Where files run by their
-/// execute bit it is marked executable; Git for Windows runs it with its own
-/// `sh`.
-fn script(path: &Path, lines: &[&str]) -> Result<(), HarnessError> {
-    butler_e2e::e2e::executable::write_script(path, &format!("#!/bin/sh\n{}\n", lines.join("\n")))?;
-    Ok(())
-}
-
-/// `path` with forward slashes: what Git's shell and config both take.
-fn slash(path: &Path) -> String {
-    path.to_string_lossy().replace('\\', "/")
-}
-
-/// Proves a hook script can run at all here, so that "it did not run" in the
-/// scenario means the product refused it: Git runs it with `args`, then the
-/// marker it leaves is removed.
-fn assert_hook_can_run(folder: &Path, args: &[&str], marker: &Path) {
-    git(folder, args);
-    assert!(marker.exists(), "the hook cannot run in this environment");
-    std::fs::remove_file(marker).unwrap();
 }
 
 /// PRJ-05 — the dashboard never runs a program the repository's own config

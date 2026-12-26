@@ -6,6 +6,7 @@ import { KanbanCard, Stack, Tag, Typo, type TagTone } from "@/butler-ds";
 import { CanonTagList } from "./CanonTagList.tsx";
 import { CanonPriorityTag } from "./CanonPriorityTag.tsx";
 import { CanonAvatar } from "./CanonAvatar.tsx";
+import { CanonGitMark } from "./CanonGitMark.tsx";
 import { CanonEpicActivity } from "./CanonEpicStatus.tsx";
 import { CanonStatusGlyph } from "./CanonStatusGlyph.tsx";
 import { PendingProposalMark } from "./EpicMcpProposals.tsx";
@@ -25,6 +26,7 @@ export function EpicCard({ epic, selected, onSelect, showStatus }: {
       <Stack align="row" cross="center" gap="sm">
         <CanonEpicActivity epic={epic} />
         <Typo.Body data-test-class="canon-epic-title" truncate shrink minWidth="0">{epic.title}</Typo.Body>
+        <CanonGitMark epic={epic} />
         <Stack shrink={false}><CanonAvatar agent={epic.agent} person={epic.assignee} /></Stack>
       </Stack>
       {hasProposal && <PendingProposalMark />}

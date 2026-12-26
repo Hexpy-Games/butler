@@ -62,6 +62,15 @@ async fn roles(a: &Device, b: &Device, ap: &str, bp: &str) -> String {
             "the server holds exactly B's allowed write"
         );
     }
+    let expected = a.epic(&epic).await.unwrap()["revision"].clone();
+    let body = json!({"branches": ["main"], "expected_revision": expected});
+    let reply =
+        a.s.gw
+            .patch(&format!("/canon/epics/{epic}"), body)
+            .await
+            .unwrap();
+    assert_eq!(reply.status, 400, "{}", reply.text);
+    assert_eq!(reply.error_code(), Some("canon_online_unsupported"));
     epic
 }
 

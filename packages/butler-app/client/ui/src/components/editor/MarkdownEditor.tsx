@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useSyncExternalStore, type MutableRefObject, type ReactNode } from "react";
-import { $getRoot, $getSelection, $isRangeSelection, COMMAND_PRIORITY_HIGH, mergeRegister, PASTE_COMMAND, type LexicalEditor } from "lexical";
+import { $getRoot, $getSelection, $isRangeSelection, COMMAND_PRIORITY_HIGH, HISTORIC_TAG, mergeRegister, PASTE_COMMAND, type LexicalEditor } from "lexical";
 import { LexicalComposer } from "@lexical/react/LexicalComposer";
 import { useLexicalComposerContext } from "@lexical/react/LexicalComposerContext";
 import { RichTextPlugin } from "@lexical/react/LexicalRichTextPlugin";
@@ -16,7 +16,7 @@ import { DocumentEditor, documentEditorClasses, Textarea, Typo } from "@/butler-
 import type { useEpicAttachments } from "../canon/useEpicAttachments.tsx";
 import { afterComposition, isComposerComposing, subscribeComposing } from "../conversation/editor/composition";
 import { DOCUMENT_THEME, DOCUMENT_TRANSFORMERS, TEXT_NODES, registerDocumentEditing } from "../documents/documentEditing";
-import { $insertMarkdown, exportDocument, importDocument, markDocumentChanges, type MarkdownSource } from "../documents/documentMarkdown";
+import { $insertMarkdown, $isBlankDocument, exportDocument, importDocument, markAllChanged, markDocumentChanges, type MarkdownSource } from "../documents/documentMarkdown";
 import { EditorFiles, InlineImageNode, RawMarkdownView } from "../documents/DocumentNodes";
 import { BlockSlashMenu } from "./BlockSlashMenu.tsx";
 
@@ -24,7 +24,10 @@ type Insert = MutableRefObject<((markdown: string) => void) | null>;
 
 interface Props {
   value: string;
+  /** The source editor's text changed. */
   onChange: (value: string) => void;
+  /** The rich editor changed: `read` gives its Markdown (as costly as the text is long), `blank` whether it holds none. */
+  onEdit: (read: () => string, blank: boolean) => void;
   label: string;
   placeholder: string;
   disabled: boolean;
@@ -55,8 +58,9 @@ function RichEditor(props: Props) {
       <RichTextPlugin ErrorBoundary={LexicalErrorBoundary} contentEditable={<ContentEditable className={documentEditorClasses.root}
         aria-label={label} aria-placeholder={placeholder} placeholder={<Placeholder>{placeholder}</Placeholder>} />} />
     </DocumentEditor>
+    <ListPlugin /><CheckListPlugin /><LinkPlugin /><MarkdownShortcutPlugin transformers={DOCUMENT_TRANSFORMERS} />
+    <HistoryPlugin />
     <Sync {...props} />
-    <HistoryPlugin /><ListPlugin /><CheckListPlugin /><LinkPlugin /><MarkdownShortcutPlugin transformers={DOCUMENT_TRANSFORMERS} />
     <BlockSlashMenu />
   </LexicalComposer></RawMarkdownView.Provider></EditorFiles.Provider>;
 }
@@ -71,23 +75,28 @@ function Placeholder({ children }: { children: string }) {
 }
 
 /** Markdown in and out of the editor, as DocumentBody does it. */
-function Sync({ value, onChange, disabled, onEditor, insertRef }: Props) {
+function Sync({ value, onEdit, disabled, onEditor, insertRef }: Props) {
   const [editor] = useLexicalComposerContext();
-  const source = useRef<MarkdownSource>({ nodes: new Map(), prefix: "", suffix: "" });
-  const change = useRef(onChange);
-  change.current = onChange;
+  const source = useRef<MarkdownSource>({ nodes: new Map(), prefix: "", suffix: "", references: "", settled: new Map() });
+  const edit = useRef(onEdit);
+  edit.current = onEdit;
+  // Registering a transform marks its nodes as changed: every plugin that does so mounts before the load, and so does the history.
+  useEffect(() => registerDocumentEditing(editor), [editor]);
   useEffect(() => {
     editor.update(() => { source.current = importDocument(value); }, { tag: "document-load", discrete: true });
   // The value is loaded once; a replaced text remounts the editor.
   }, [editor]);
-  useEffect(() => editor.registerUpdateListener(({ editorState, tags, dirtyElements, dirtyLeaves }) => {
-    if (tags.has("document-load") || (!dirtyElements.size && !dirtyLeaves.size)) return;
-    change.current(editorState.read(() => {
-      markDocumentChanges(source.current, [...dirtyLeaves, ...[...dirtyElements].filter(([, intentional]) => intentional).map(([key]) => key)]);
-      return exportDocument(source.current);
-    }));
-  }), [editor]);
-  useEffect(() => registerDocumentEditing(editor), [editor]);
+  useEffect(() => {
+    const read = () => editor.getEditorState().read(() => exportDocument(source.current));
+    return editor.registerUpdateListener(({ editorState, tags, dirtyElements, dirtyLeaves }) => {
+      if (tags.has("document-load") || (!dirtyElements.size && !dirtyLeaves.size)) return;
+      editorState.read(() => {
+        markDocumentChanges(source.current, [...dirtyLeaves, ...[...dirtyElements].filter(([, intentional]) => intentional).map(([key]) => key)]);
+        if (tags.has(HISTORIC_TAG)) markAllChanged(source.current);
+        edit.current(read, $isBlankDocument());
+      });
+    });
+  }, [editor]);
   useEffect(() => registerMarkdownPaste(editor), [editor]);
   useEffect(() => editor.setEditable(!disabled), [editor, disabled]);
   useEffect(() => { onEditor(editor); return () => onEditor(null); }, [editor, onEditor]);

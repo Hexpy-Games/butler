@@ -90,6 +90,7 @@ async fn cb_12_dev_upgrade_preserves_canon_and_second_start_is_identical()
             "canon_counters",
             "canon_criterion_checks",
             "canon_cursors",
+            "canon_epic_git",
             "canon_epic_tags",
             "canon_epic_work_links",
             "canon_epics",

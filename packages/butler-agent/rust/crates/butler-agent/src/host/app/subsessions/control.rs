@@ -16,7 +16,6 @@ pub(super) async fn waiting_turns(
 /// Stops the conversation's own delegations; each one stops its own when it ends.
 pub(super) async fn cancel_subtree(
     service: &SubsessionService,
-    btcc: &butler_turn::btcc::Btcc,
     root: String,
 ) -> Result<(), GatewayApplicationError> {
     let relations = service
@@ -26,7 +25,7 @@ pub(super) async fn cancel_subtree(
         .map_err(GatewayApplicationError::internal_from)?;
     for (parent, relation) in relations.into_iter().filter(|(parent, _)| *parent == root) {
         // One already past stopping must not keep the rest running.
-        if let Err(error) = cancel(service, btcc, parent, relation).await {
+        if let Err(error) = cancel(service, parent, relation).await {
             tracing::warn!(%error, "Delegation of a removed conversation was not stopped");
         }
     }
@@ -35,7 +34,6 @@ pub(super) async fn cancel_subtree(
 
 pub(super) async fn cancel(
     service: &SubsessionService,
-    btcc: &butler_turn::btcc::Btcc,
     parent_session_id: String,
     relation_id: String,
 ) -> Result<serde_json::Value, GatewayApplicationError> {
@@ -50,7 +48,7 @@ pub(super) async fn cancel(
             butler_turn::btcc::ChildRole::Steward => SessionRole::Steward,
         })
         .unwrap_or(SessionRole::Steward);
-    let accepted = service
+    service
         .cancel(SubsessionCancelRequest {
             parent_session_id,
             parent_turn_id: "app-steward-control".into(),
@@ -61,11 +59,5 @@ pub(super) async fn cancel(
             by_user: true,
         })
         .await
-        .map_err(|error| map_error(&error))?;
-    // Persist the stop request before fencing the running model. The
-    // queued stop still owns durable cancellation and result delivery.
-    if let Some(turn_id) = accepted["child_turn_id"].as_str() {
-        btcc.interrupt_turn(turn_id);
-    }
-    Ok(accepted)
+        .map_err(|error| map_error(&error))
 }

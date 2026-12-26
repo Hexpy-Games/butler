@@ -302,8 +302,22 @@ async fn claim_pending(
 ) -> Result<Vec<butler_gateway::gateway::ClaimedInboundEvent>, IngressError> {
     tokio::task::spawn_blocking(move || {
         let mut batch = HashSet::new();
-        queue.claim_eligible(capacity, |record| {
-            dispatch::eligible_for_claim(record, &waiting_sessions, &active_sessions, &mut batch)
+        let mut slots = capacity;
+        queue.claim_eligible(usize::MAX, |record| {
+            let stop = dispatch::is_stop(record);
+            if !stop && slots == 0 {
+                return false;
+            }
+            let eligible = dispatch::eligible_for_claim(
+                record,
+                &waiting_sessions,
+                &active_sessions,
+                &mut batch,
+            );
+            if eligible && !stop {
+                slots -= 1;
+            }
+            eligible
         })
     })
     .await
@@ -325,5 +339,6 @@ async fn waiting_sessions(authority: &PrincipalAuthority) -> Result<HashSet<Stri
         .map(|sessions| sessions.into_iter().collect())
 }
 
-/// Turns dispatched at once across sessions; later claims wait for a slot.
+/// Turns dispatched at once across sessions; later claims wait for a slot. A
+/// stop never waits for one.
 const DISPATCH_CAPACITY: usize = 5;

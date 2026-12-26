@@ -14,6 +14,8 @@ export async function canonWriteFailure(error: unknown, refresh: () => Promise<v
     notifyStatus(code === "permission" ? appCopy.canon.online.lockedViewer : appCopy.canon.online.lockedDetached, { tone: "error" });
     await useCanonOnlineStore.getState().refresh();
     if (code === "canon_online_detached") await refresh();
+  } else if (code === "git_ref_not_found" || code === "git_unavailable") {
+    notifyStatus(code === "git_ref_not_found" ? appCopy.canon.git.notFound : appCopy.canon.git.unavailable, { tone: "error" });
   } else if (code === "butler_account_signed_out") {
     notifyStatus(appCopy.canon.online.signInNeeded, { tone: "error" });
   } else {

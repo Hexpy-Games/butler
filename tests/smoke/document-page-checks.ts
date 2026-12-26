@@ -269,3 +269,37 @@ export async function checkDocumentMenu(page: Page, { theme, evidence, fullPage,
   const session = await page.evaluate(async () => { const path = "/src/app/store.ts"; return (await import(/* @vite-ignore */ path)).useButlerStore.getState().activeChatId; });
   assert.equal(session, "butler-client");
 }
+
+/** Opening changes nothing; an edit changes the text it touches and no other character. */
+export const keptSource = [
+  "---\ntitle: a_b\n---", "# Report\nEdited \\(x_{1}\\) &amp; a * b [1]  \nand $$P \\times 2$$ see:www.e.com/a_(b) end", "Other \\(P\\) \\# &copy; _it_ __b__ <https://e.com>\\\nline",
+  "* one \\(a\\)\n    * two\n\n* three", "up  \nmid  \ndown [t](https://e.com/a_(b) 't')", "- [ ] todo", "1) x\n2) y", "| a | b |\n|:--|---|\n| \\(x\\) | 1\\|2 |", "<div>\n<b>x</b>\n</div>",
+  "See [a][r] and note[^1]", "[r]: https://e.com/a_b \"T\"", "[^1]: foot \\(x\\)", "~~~js\na \\* b  \n~~~", "Setext\n======", "last   \n",
+].join("\n\n");
+export async function checkSourceKept(page: Page, { open, body, saves }: { open: () => Promise<void>; body: () => string; saves: () => number }) {
+  const count = saves(), editor = page.getByRole("textbox", { name: "문서", exact: true });
+  const edited = editor.locator(":scope > p").filter({ hasText: "Edited" });
+  await open();
+  await edited.click(); await page.keyboard.press("ControlOrMeta+a"); await page.keyboard.press("End"); await page.keyboard.press("ControlOrMeta+z");
+  await editor.getByText("last", { exact: true }).scrollIntoViewIfNeeded();
+  await page.waitForTimeout(950);
+  await page.locator('[data-test-class="file-viewer-close"]').click(); await editor.waitFor({ state: "hidden" });
+  await open();
+  assert.equal(saves(), count, "opening, selecting, scrolling and closing save nothing"); assert.equal(body(), keptSource);
+  const saved = () => page.getByText("저장됨", { exact: true }).waitFor();
+  await editor.getByRole("checkbox").click({ position: { x: 6, y: 10 } }); await saved();
+  assert.equal(body(), keptSource.replace("[ ]", "[x]"));
+  await page.keyboard.press("ControlOrMeta+z"); await saved();
+  assert.equal(body(), keptSource, "the first edit can be undone without a caret");
+  await editor.getByText("mid").click(); await page.keyboard.press("Home"); await page.keyboard.press("Shift+End"); await page.keyboard.press("Backspace"); await saved();
+  assert.equal(body(), keptSource.replace("\nmid  \n", "\n\\\n"), "an emptied line stays in its paragraph");
+  await page.keyboard.press("ControlOrMeta+z"); await saved();
+  assert.equal(body(), keptSource);
+  const box = (await edited.boundingBox())!;
+  await edited.click({ position: { x: box.width - 2, y: box.height - 4 } }); await page.keyboard.press("End"); await page.keyboard.type("!");
+  await saved();
+  assert.equal(body(), keptSource.replace(" end", " end!"));
+  for (let step = 0; step < 4; step++) await page.keyboard.press("ArrowLeft");
+  await page.keyboard.press("Enter"); await saved();
+  assert.equal(body(), keptSource.replace(" end", " \n\nend!"), "a split keeps the source on both sides");
+}

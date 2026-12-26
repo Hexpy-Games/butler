@@ -23,7 +23,7 @@ export function documentProfilePlugin() {
         part.type === "code" && part.lang === "blocks" ? "part blocks" : part.type === "paragraph" && part.children[0]?.type === "image" ? "part image" : "part text or raw",
         () => $importPartContent(raw, part, source));\n`;
     } else if (id.endsWith("/DocumentBody.tsx")) {
-      source = replace(source, "source.current = importDocument(body);", 'source.current = __documentProfile("import total", () => importDocument(body));');
+      source = replace(source, "source.current = importDocument(body, source.current);", 'source.current = __documentProfile("import total", () => importDocument(body, source.current));');
       source = replace(source, "editor.update(() => {", '__documentProfile("Lexical update", () => editor.update(() => {');
       source = replace(source, '{ tag: "document-load", discrete: true });', '{ tag: "document-load", discrete: true }));');
     } else if (id.endsWith("/DocumentNodes.tsx")) {

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type RefObject } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { deleteCanonDraft, getCanonDrafts, getCanonTags, saveCanonDraft, type CanonAttachment, type EpicDraft, type EpicTag } from "@/app/canonApi.ts";
 import { appCopy } from "@/app/copy.ts";
 import { rememberSignedFileUrls } from "@/app/messageFileUrls.ts";
@@ -37,8 +37,8 @@ function useDraftList(projectId: string) {
   return { loaded, drafts, files, question, setQuestion, tags, listed, unlist, refreshFiles };
 }
 
-/** Saves and deletes of one dialog's drafts; `current` holds the newest form. */
-export function useDraftStore(projectId: string, current: RefObject<EpicForm>) {
+/** Saves and deletes of one dialog's drafts; `latest` gives the newest form. */
+export function useDraftStore(projectId: string, latest: () => EpicForm) {
   const { listed, unlist, ...list } = useDraftList(projectId);
   const [savedAt, setSavedAt] = useState<string | null>(null);
   const [failed, setFailed] = useState(false);
@@ -55,7 +55,7 @@ export function useDraftStore(projectId: string, current: RefObject<EpicForm>) {
   const settled = () => chain.current;
   const save = (kept: boolean) => queue(async () => {
     if (done.current) return false;
-    const body = draftBody(current.current);
+    const body = draftBody(latest());
     dirty.current = false;
     const sent = stored.current?.id;
     try {
@@ -82,7 +82,7 @@ export function useDraftStore(projectId: string, current: RefObject<EpicForm>) {
     stored.current = null;
     setSavedAt(null);
     // The text on screen is now the only copy.
-    dirty.current = !isBlank(current.current);
+    dirty.current = !isBlank(latest());
   }).catch(requestFailed);
   /** Keeps a draft's own text, so it is not asked about again. */
   const keepAsIs = ({ id, revision, body }: EpicDraft) =>

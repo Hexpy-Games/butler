@@ -266,6 +266,16 @@ impl Commands {
         &self,
         input: StructuredCommandInput,
     ) -> Result<oneshot::Receiver<StructuredCommandOutput>, CommandError> {
+        self.submit_limited(input, None)
+    }
+
+    /// The same, stopping and failing a command that prints more than `output_limit`
+    /// bytes of stdout and stderr together.
+    pub(super) fn submit_limited(
+        &self,
+        input: StructuredCommandInput,
+        output_limit: Option<usize>,
+    ) -> Result<oneshot::Receiver<StructuredCommandOutput>, CommandError> {
         let (active, shutdown) = self.register()?;
         let (tx, rx) = oneshot::channel();
         let host = Arc::clone(&self.inner.host);
@@ -274,7 +284,7 @@ impl Commands {
         // so a cancelled caller cannot abandon the operation midway.
         tokio::spawn(async move {
             let _active = active;
-            structured::dispatch(&*host, input, shutdown, tx).await;
+            structured::dispatch(&*host, input, output_limit, shutdown, tx).await;
         });
         Ok(rx)
     }

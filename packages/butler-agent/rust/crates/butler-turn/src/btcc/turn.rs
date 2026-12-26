@@ -197,6 +197,22 @@ impl TurnFacade {
                     };
                 }
             };
+            // The run was cut before this Stop was durable, so it ended without closing its
+            // conversation turn; a run still executing closes it itself.
+            if !self.runtime.executing(turn_id)
+                && let Err(e) = self
+                    .preparation
+                    .close_settled(
+                        &turn.session_id,
+                        &[SettledTurn {
+                            turn_id: turn_id.to_owned(),
+                            answer_turn_id: None,
+                        }],
+                    )
+                    .await
+            {
+                log_close(turn_id, &e);
+            }
             if let Err(e) = self.close_settled(&turn.session_id).await {
                 log_close(turn_id, &e);
             }

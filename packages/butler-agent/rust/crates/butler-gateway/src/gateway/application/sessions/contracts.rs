@@ -1,5 +1,7 @@
 use std::collections::HashMap;
 
+use butler_canon::store::GitLink as Link;
+use butler_turn::workspace::{GitCandidates, GitLinkState, ResolvedGitLinks};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use tokio_util::sync::CancellationToken;
@@ -108,6 +110,34 @@ pub trait AppSessionWorkspaceProvisioner: Send + Sync + 'static {
         _workspace_path: String,
         _cancellation: CancellationToken,
     ) -> ApplicationFuture<Option<crate::gateway::AppProjectGit>> {
+        Box::pin(async { Ok(None) })
+    }
+    /// The state of each linked branch and commit in the repository
+    /// (`None`: Git could not answer).
+    fn git_link_states(
+        &self,
+        _workspace_path: String,
+        _links: Vec<Link>,
+        _cancellation: CancellationToken,
+    ) -> ApplicationFuture<Option<Vec<(Link, GitLinkState)>>> {
+        Box::pin(async { Ok(None) })
+    }
+    /// New links looked up in the repository.
+    fn git_link_resolve(
+        &self,
+        _workspace_path: String,
+        _branches: Vec<String>,
+        _commits: Vec<String>,
+        _cancellation: CancellationToken,
+    ) -> ApplicationFuture<Option<ResolvedGitLinks>> {
+        Box::pin(async { Ok(None) })
+    }
+    /// Branches and recent commits to link.
+    fn git_link_candidates(
+        &self,
+        _workspace_path: String,
+        _cancellation: CancellationToken,
+    ) -> ApplicationFuture<Option<GitCandidates>> {
         Box::pin(async { Ok(None) })
     }
 }

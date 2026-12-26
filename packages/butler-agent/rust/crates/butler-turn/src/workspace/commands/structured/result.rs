@@ -1,5 +1,6 @@
 use std::time::{Duration, SystemTime};
 
+use crate::workspace::CommandCode;
 use crate::workspace::commands::{CommandError, StructuredCommandOutput};
 
 pub(super) fn pipeline_exit(statuses: &[Option<std::process::ExitStatus>]) -> Option<i32> {
@@ -27,11 +28,12 @@ pub(super) fn bounded_timeout(value: Option<f64>) -> Duration {
 pub(super) struct Stop {
     pub(super) timed_out: bool,
     pub(super) cancelled: bool,
+    pub(super) overflowed: bool,
 }
 
 impl Stop {
     pub(super) fn interrupted(self) -> bool {
-        self.timed_out || self.cancelled
+        self.timed_out || self.cancelled || self.overflowed
     }
 }
 
@@ -63,7 +65,14 @@ pub(super) fn result(
                 .min(u128::from(u64::MAX)),
         )
         .unwrap_or(u64::MAX),
-        error,
+        error: error.or_else(|| {
+            stop.overflowed.then(|| {
+                CommandError::new(
+                    CommandCode::CommandOutputOverflow,
+                    "command output exceeded its limit",
+                )
+            })
+        }),
     }
 }
 

@@ -194,6 +194,11 @@ impl McpServer {
             if let Some(priority) = args.priority {
                 body["priority"] = json!(priority);
             }
+            for (key, value) in [("branches", args.branches), ("commits", args.commits)] {
+                if let Some(value) = value {
+                    body[key] = json!(value);
+                }
+            }
             decode::<CanonEpic>(client.request(reqwest::Method::POST,&format!("/projects/{}/canon/epics",component(&args.project)),
                 Some(body)).await?)
         }.await)
@@ -336,6 +341,11 @@ impl McpServer {
                 }
                 if let Some(priority) = args.priority {
                     body["priority"] = json!(priority);
+                }
+                for (key, value) in [("branches", args.branches), ("commits", args.commits)] {
+                    if let Some(value) = value {
+                        body[key] = json!(value);
+                    }
                 }
                 if body.as_object().is_none_or(|body| body.len() == 1) {
                     return Err(Error::new(

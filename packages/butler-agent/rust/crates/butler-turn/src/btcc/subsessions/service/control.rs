@@ -218,7 +218,7 @@ impl SubsessionService {
                 .await
                 .map_err(BtccError::from)?;
         }
-        let identity = json!({"relation_id":relation.relation_id,"source_message_id":request.source_message_id});
+        let identity = json!({"relation_id":relation.relation_id,"source_message_id":request.source_message_id,"turn_id":turn_id});
         let request_id = format!(
             "cancel-steward-{}",
             &crate::btcc::digest_identity(&identity.to_string())[..40]

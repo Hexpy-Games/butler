@@ -5,6 +5,10 @@ mod agents;
 pub mod api;
 mod attachments;
 pub mod criteria;
+pub mod git;
+pub use git::{
+    Kind as GitLinkKind, LIMIT as GIT_LINK_LIMIT, Link as GitLink, NewLink as NewGitLink,
+};
 pub mod grants;
 pub use grants::sanitize as sanitize_mcp_client;
 pub use public::{

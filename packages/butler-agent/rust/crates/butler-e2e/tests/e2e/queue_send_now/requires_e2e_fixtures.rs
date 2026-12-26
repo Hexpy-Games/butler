@@ -1,11 +1,15 @@
 //! Holds native cancellation after the App has persisted its durable outbox.
 //! Stop must also persist while another connection holds the BTCC write lock.
 use super::*;
+mod stop_takes_effect;
 use tokio::{
     io::{AsyncBufReadExt, AsyncWriteExt, BufReader},
     net::TcpStream,
     sync::mpsc,
 };
+
+const STOP_WRITE_FAULT: &str = "CREATE TRIGGER e2e_stop_write_fault BEFORE INSERT ON btcc_stop_requests \
+     BEGIN SELECT RAISE(ABORT, 'e2e stop write fault'); END";
 
 struct Barrier {
     events: mpsc::UnboundedReceiver<TcpStream>,
@@ -17,7 +21,7 @@ impl Drop for Barrier {
     }
 }
 impl Barrier {
-    async fn start() -> (Self, String) {
+    async fn start(point: &'static str) -> (Self, String) {
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let address = listener.local_addr().unwrap().to_string();
         let (tx, events) = mpsc::unbounded_channel();
@@ -29,7 +33,7 @@ impl Barrier {
                     let mut reader = BufReader::new(stream);
                     let mut line = String::new();
                     reader.read_line(&mut line).await.unwrap();
-                    if line.starts_with("stop_persist\t") {
+                    if line.starts_with(&format!("{point}\t")) {
                         tx.send(reader.into_inner()).unwrap();
                     } else {
                         reader.into_inner().write_all(b"1").await.unwrap();
@@ -94,7 +98,7 @@ fn stop_diagnostic(
 async fn restart() -> Result<(), HarnessError> {
     butler_e2e::gate!();
     let (mut stub, setup) = Stub::setup().await?;
-    let (mut barrier, address) = Barrier::start().await;
+    let (mut barrier, address) = Barrier::start("stop_persist").await;
     let mut s = setup.env("BUTLER_TEST_PAUSE_ADDR", address).start().await?;
     stub.attach(&s)?;
     let running = s.gw.say_turn("general", ORIGINAL).await?;
@@ -141,7 +145,7 @@ async fn restart() -> Result<(), HarnessError> {
 async fn stop_after_send_now_pauses_cancelling_turn() -> Result<(), HarnessError> {
     butler_e2e::gate!();
     let (mut stub, setup) = Stub::setup().await?;
-    let (mut barrier, address) = Barrier::start().await;
+    let (mut barrier, address) = Barrier::start("stop_persist").await;
     let s = setup.env("BUTLER_TEST_PAUSE_ADDR", address).start().await?;
     stub.attach(&s)?;
     let running = s.gw.say_turn("general", ORIGINAL).await?;
@@ -181,7 +185,7 @@ async fn stop_after_send_now_pauses_cancelling_turn() -> Result<(), HarnessError
 async fn stop_persists_when_another_connection_writes_during_it() -> Result<(), HarnessError> {
     butler_e2e::gate!();
     let (mut stub, setup) = Stub::setup().await?;
-    let (mut barrier, address) = Barrier::start().await;
+    let (mut barrier, address) = Barrier::start("stop_persist").await;
     let s = setup.env("BUTLER_TEST_PAUSE_ADDR", address).start().await?;
     stub.attach(&s)?;
     let db = rusqlite::Connection::open(s.sandbox.data.join("agent-runtime/btcc.sqlite"))?;
@@ -230,7 +234,7 @@ async fn stop_persists_when_another_connection_writes_during_it() -> Result<(), 
 async fn stop_is_kept_when_its_storage_write_fails() -> Result<(), HarnessError> {
     butler_e2e::gate!();
     let (mut stub, setup) = Stub::setup().await?;
-    let (mut barrier, address) = Barrier::start().await;
+    let (mut barrier, address) = Barrier::start("stop_persist").await;
     let s = setup.env("BUTLER_TEST_PAUSE_ADDR", address).start().await?;
     stub.attach(&s)?;
     let btcc_db = rusqlite::Connection::open(s.sandbox.data.join("agent-runtime/btcc.sqlite"))?;
@@ -244,10 +248,7 @@ async fn stop_is_kept_when_its_storage_write_fails() -> Result<(), HarnessError>
             .await?;
     assert_eq!(stop.status, 202, "{}", stop.text);
     let mut cancelling = barrier.held().await;
-    btcc_db.execute_batch(
-        "CREATE TRIGGER e2e_stop_write_fault BEFORE INSERT ON btcc_stop_requests \
-         BEGIN SELECT RAISE(ABORT, 'e2e stop write fault'); END",
-    )?;
+    btcc_db.execute_batch(STOP_WRITE_FAULT)?;
     cancelling.write_all(b"1").await?;
 
     let deadline = Instant::now() + Duration::from_secs(30);

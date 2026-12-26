@@ -63,6 +63,13 @@ pub(super) async fn execute(
     if record.is_none() {
         start(owner, call, &call_id, &effective_name, &presentation_args).await?;
     }
+    #[cfg(feature = "e2e-fixtures")]
+    butler_turn::btcc::pause_for_test("tool_start", &owner.binding.turn_id).await;
+    // A stop accepted while the call was prepared: the tool never starts.
+    if invocation.cancellation.is_cancelled() {
+        finish(owner, &call_id, ToolJournalFinishStatus::Cancelled, None).await?;
+        return Err(integrity("turn_cancelled"));
+    }
     if let Some(timing) = &timing {
         timing.mark("before_dispatch");
     }
@@ -223,17 +230,7 @@ async fn complete(
     result: JsonDocument,
 ) -> Result<JsonDocument, ToolExecutionError> {
     if invocation.cancellation.is_cancelled() {
-        owner
-            .journal
-            .finish(ToolJournalFinish {
-                call_id,
-                status: ToolJournalFinishStatus::Cancelled,
-                result: None,
-                changed_files: None,
-                error_code: Some("cancelled".into()),
-            })
-            .await
-            .map_err(|error| ToolExecutionError::Integrity(error.into()))?;
+        finish(owner, &call_id, ToolJournalFinishStatus::Cancelled, None).await?;
         return Err(integrity("turn_cancelled"));
     }
     finish(
@@ -449,7 +446,8 @@ pub(super) async fn finish(
             status,
             result: result.cloned(),
             changed_files: None,
-            error_code: None,
+            error_code: matches!(status, ToolJournalFinishStatus::Cancelled)
+                .then(|| "cancelled".into()),
         })
         .await
         .map_err(|error| ToolExecutionError::Integrity(error.into()))

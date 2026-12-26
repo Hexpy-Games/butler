@@ -1,5 +1,6 @@
 //! Canon port over the existing BTCC storage lanes.
 use super::{ApplicationFuture, GatewayApplicationError};
+use butler_canon::store::GitLink;
 use serde_json::Value;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -34,46 +35,18 @@ pub enum AppCanonResource {
     EditPriorities,
 }
 
-pub fn delegate_capability(
+/// The capabilities a delegated request needs; `None`: not delegable.
+pub fn delegate_capabilities(
     resource: AppCanonResource,
     input: Option<&Value>,
-) -> Option<&'static str> {
+) -> Option<Vec<&'static str>> {
     use AppCanonResource::{
         Activity, Canon, Comment, CreateEpic, CreatePlan, CreateTag, EditEpic, EditPlan, Epic,
         List, Plan, ProposeNewSpec, ProposeSpec, Spec, Tags,
     };
-    match resource {
-        Canon | List | Plan | Epic | Spec | Activity | Tags => Some("canon.read"),
-        EditEpic => {
-            let keys = input?.as_object()?;
-            if keys.contains_key("status")
-                && keys
-                    .keys()
-                    .all(|key| matches!(key.as_str(), "status" | "expected_revision"))
-            {
-                Some("canon.epic.status")
-            } else if keys.keys().all(|key| {
-                matches!(
-                    key.as_str(),
-                    "expected_revision"
-                        | "title"
-                        | "description"
-                        | "plan_id"
-                        | "before_id"
-                        | "tags"
-                        | "priority"
-                )
-            }) && keys.keys().any(|key| {
-                matches!(
-                    key.as_str(),
-                    "title" | "description" | "plan_id" | "before_id" | "tags" | "priority"
-                )
-            }) {
-                Some("canon.epic.edit")
-            } else {
-                None
-            }
-        }
+    let capability = match resource {
+        Canon | List | Plan | Epic | Spec | Activity | Tags => "canon.read",
+        EditEpic => return edit_epic_capabilities(input?),
         EditPlan => {
             let keys = input?.as_object()?;
             (keys.keys().all(|key| {
@@ -84,15 +57,54 @@ pub fn delegate_capability(
             }) && keys
                 .keys()
                 .any(|key| matches!(key.as_str(), "title" | "description" | "due_on")))
-            .then_some("canon.plan.edit")
+            .then_some("canon.plan.edit")?
         }
-        Comment => Some("canon.epic.comment"),
-        CreateEpic => Some("canon.epic.create"),
-        CreatePlan => Some("canon.plan.create"),
-        CreateTag => Some("canon.tag.create"),
-        ProposeSpec | ProposeNewSpec => Some("canon.spec.propose"),
-        _ => None,
+        Comment => "canon.epic.comment",
+        CreateEpic => {
+            let git = input.is_some_and(|input| {
+                input.get("branches").is_some() || input.get("commits").is_some()
+            });
+            let mut capabilities = vec!["canon.epic.create"];
+            if git {
+                capabilities.push("canon.epic.git");
+            }
+            return Some(capabilities);
+        }
+        CreatePlan => "canon.plan.create",
+        CreateTag => "canon.tag.create",
+        ProposeSpec | ProposeNewSpec => "canon.spec.propose",
+        _ => return None,
+    };
+    Some(vec![capability])
+}
+
+fn edit_epic_capabilities(input: &Value) -> Option<Vec<&'static str>> {
+    let keys = input.as_object()?;
+    let git = keys.contains_key("branches") || keys.contains_key("commits");
+    let rest: Vec<&str> = keys
+        .keys()
+        .map(String::as_str)
+        .filter(|key| !matches!(*key, "branches" | "commits" | "expected_revision"))
+        .collect();
+    let mut capabilities = Vec::new();
+    if rest == ["status"] {
+        capabilities.push("canon.epic.status");
+    } else if rest.iter().all(|key| {
+        matches!(
+            *key,
+            "title" | "description" | "plan_id" | "before_id" | "tags" | "priority"
+        )
+    }) {
+        if !rest.is_empty() {
+            capabilities.push("canon.epic.edit");
+        }
+    } else {
+        return None;
     }
+    if git {
+        capabilities.push("canon.epic.git");
+    }
+    (!capabilities.is_empty()).then_some(capabilities)
 }
 
 #[derive(Clone, Debug)]
@@ -177,6 +189,16 @@ pub trait AppCanonPort: Send + Sync + 'static {
     }
     fn canon_operation(&self, _operation: AppCanonOperation) -> ApplicationFuture<Value> {
         Box::pin(async { Err(GatewayApplicationError::internal()) })
+    }
+    /// The stored Git links of a project's epics.
+    fn git_links(&self, _project: String) -> ApplicationFuture<Vec<GitLink>> {
+        Box::pin(async { Ok(Vec::new()) })
+    }
+    fn epic_git_links(&self, _epic: String) -> ApplicationFuture<Vec<GitLink>> {
+        Box::pin(async { Ok(Vec::new()) })
+    }
+    fn git_observed(&self, _links: Vec<GitLink>) -> ApplicationFuture<()> {
+        Box::pin(async { Ok(()) })
     }
     fn session_epics(&self, sessions: Vec<String>) -> ApplicationFuture<Vec<Vec<String>>> {
         Box::pin(async move { Ok(sessions.into_iter().map(|_| Vec::new()).collect()) })

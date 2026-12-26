@@ -107,6 +107,10 @@ impl TurnRuntime {
         self.supervisor.install_stop(turn_id);
     }
 
+    pub(super) fn executing(&self, turn_id: &str) -> bool {
+        self.supervisor.executing(turn_id)
+    }
+
     pub(super) async fn stop(&self, turn_id: &str) -> Result<TurnOutcome, BtccError> {
         // The synchronous fence precedes the first repository await.
         let ticket = self.supervisor.install_stop(turn_id);

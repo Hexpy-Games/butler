@@ -153,14 +153,22 @@ async function firstClickKeepsScroll(page: Page): Promise<void> {
 
 async function exactText(page: Page): Promise<void> {
   const head = "* one\n* two\n\n|a|b|\n|-|-|\n|1|2|\n\n- [ ] 할 일\n\n";
-  await writeMarkdown(page, `${head}끝  \n줄\n`);
+  const written = `${head}끝 \\(x_{1}\\) a * b  \n줄\n`;
+  await writeMarkdown(page, written);
+  assert.equal(await readMarkdown(page), written);
   const last = editorOf(page).locator(":scope > p").last();
   const box = await last.boundingBox();
   assert(box);
   await last.click({ position: { x: box.width - 2, y: box.height - 4 } });
   await page.keyboard.press(lineEnd);
   await page.keyboard.type("!");
-  assert.equal(await readMarkdown(page), `${head}끝\\\n줄!\n`);
+  assert.equal(await readMarkdown(page), written.replace("줄", "줄!"));
+}
+
+/** Types after the last character of the description. */
+async function typeAtEnd(page: Page, text: string): Promise<void> {
+  await editorOf(page).press(process.platform === "darwin" ? "Meta+ArrowDown" : "Control+End");
+  await page.keyboard.type(text);
 }
 
 async function draftLifecycle(page: Page, server: NativeAppServerHandle, projectId: string): Promise<void> {
@@ -170,12 +178,14 @@ async function draftLifecycle(page: Page, server: NativeAppServerHandle, project
   await titleOf(page).fill(title);
   assert((await saved).ok());
   await dialogOf(page).getByText(/^저장됨 /u).waitFor();
+  await typeAtEnd(page, " 하나");
   await dialogOf(page).getByRole("button", { name: "닫기", exact: true }).click();
   await dialogOf(page).waitFor({ state: "hidden" });
   await openDialog(page);
   await page.getByRole("alertdialog").getByRole("button", { name: "이어서 쓰기", exact: true }).click();
   assert.equal(await titleOf(page).inputValue(), title);
-  assert.equal(await editorOf(page).textContent(), text);
+  assert.equal(await editorOf(page).textContent(), `${text} 하나`);
+  await typeAtEnd(page, " 둘");
   await dialogOf(page).getByRole("button", { name: "임시 저장", exact: true }).click();
   await waitToast(page, "초안으로 저장했습니다");
   await dialogOf(page).waitFor({ state: "hidden" });
@@ -183,13 +193,14 @@ async function draftLifecycle(page: Page, server: NativeAppServerHandle, project
   await dialogOf(page).getByRole("button", { name: "초안 1", exact: true }).click();
   assert.equal(await page.getByRole("alertdialog").count(), 0);
   await page.locator('[data-slot="popover-content"]').getByText(title, { exact: true }).click();
-  await editorOf(page).getByText(text, { exact: true }).waitFor();
+  await editorOf(page).getByText(`${text} 하나 둘`, { exact: true }).waitFor();
   assert.equal(await titleOf(page).inputValue(), title);
   const created = page.waitForResponse(response => response.request().method() === "POST" && new URL(response.url()).pathname.endsWith("/canon/epics"));
   const deleted = page.waitForResponse(response => response.request().method() === "DELETE" && /\/canon\/drafts\/[^/]+$/u.test(new URL(response.url()).pathname));
+  await typeAtEnd(page, " 셋");
   await dialogOf(page).getByRole("button", { name: "만들기", exact: true }).click();
   const epic = (await (await created).json()).data as EpicDetail;
-  assert.equal((await server.api<EpicDetail>(`/canon/epics/${epic.id}`)).description, text);
+  assert.equal((await server.api<EpicDetail>(`/canon/epics/${epic.id}`)).description, `${text} 하나 둘 셋`);
   assert((await deleted).ok());
   assert.deepEqual(await listDrafts(server, projectId), []);
   await closeCanonAside(page);
