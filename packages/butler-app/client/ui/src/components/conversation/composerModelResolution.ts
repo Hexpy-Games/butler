@@ -21,6 +21,11 @@ export interface ComposerModelResolution {
   generationMismatch: boolean;
 }
 
+/** The listed model `ref` names, when the catalog says it cannot answer now. */
+export function unavailableModel(models: readonly AppModelSummary[] | undefined, ref: string): AppModelSummary | undefined {
+  return models?.find(model => model.model_ref === ref && model.availability !== undefined && model.availability !== "ready");
+}
+
 /**
  * The model the composer shows. A model that no longer exists falls back to
  * the Settings default, then to the first available model; a failed controls
@@ -50,13 +55,14 @@ export function resolveComposerModelTruth(input: {
     ),
   };
   const selected = controls?.controls.model || input.settings.model;
-  const unavailable = input.catalog.registered_models?.find(model => model.model_ref === selected
-    && model.availability !== undefined && model.availability !== "ready");
+  const unavailable = unavailableModel(input.catalog.registered_models, selected);
   if (unavailable) return { ...base, state: "unavailable", model: selected, metadata: unavailable };
   const models = runtimeModels(input.catalog);
   if (models.length === 0) {
     const settled = input.catalogState === "ready" || input.catalogState === "unavailable";
-    return { ...base, state: settled ? "unavailable" : "loading", model: "" };
+    // Without a registered model, external agents are listed only in `models`.
+    const known = settled ? unavailableModel(input.catalog.models, selected) : undefined;
+    return { ...base, state: settled ? "unavailable" : "loading", model: known?.model_ref ?? "", metadata: known };
   }
   if (input.controlsState === "loading") {
     return { ...base, state: "loading", model: "" };

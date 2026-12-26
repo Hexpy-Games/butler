@@ -106,7 +106,9 @@ export interface AppModelSummary {
   source_url?: string;
   runtime_supported: boolean;
   external_cli?: boolean;
-  availability?: "ready" | "sign_in_required" | "plan_off" | "not_in_plan" | "not_installed";
+  availability?: "ready" | "sign_in_required" | "plan_off" | "not_in_plan" | "not_installed" | "update_required" | "unknown";
+  /** The oldest version Butler can run, when an external agent needs an update. */
+  min_version?: string;
   hosted_api_shape?:
     | "openai_chat_completions"
     | "openai_responses"

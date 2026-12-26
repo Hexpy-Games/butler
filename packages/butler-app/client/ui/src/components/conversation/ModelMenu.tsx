@@ -18,6 +18,7 @@ import {
   reasoningOptionLabel,
 } from "@/app/utils.ts";
 import { ComposerModelStatusButton } from "./ComposerModelStatusButton.tsx";
+import { unavailableModel } from "./composerModelResolution.ts";
 import { ModelOptions, useModelOptionsFilter } from "./ModelOptions.tsx";
 
 export const ModelMenu = memo(function ModelMenu() {
@@ -40,7 +41,7 @@ export const ModelMenu = memo(function ModelMenu() {
     (store) => store.handleReasoningChange,
   );
   const settings = useButlerStore((store) => store.settings);
-  const unavailable = useButlerStore(store => store.modelCatalog.registered_models?.find(item => item.model_ref === model && item.availability !== undefined && item.availability !== "ready"));
+  const unavailable = useButlerStore(({ modelCatalog }) => unavailableModel(modelCatalog.registered_models, model) ?? unavailableModel(modelCatalog.models, model));
   // Owned here, outside the popover, so a reopened menu keeps its search and filter.
   const filter = useModelOptionsFilter();
 
