@@ -28,6 +28,7 @@ enum Step {
     Hook { hook: HookStep },
     Say { say: String },
     List { list: bool },
+    Fail { fail: String },
 }
 
 #[derive(Default)]
@@ -52,12 +53,20 @@ struct FakeClaude {
 async fn main() -> Result<(), FakeClaudeError> {
     let probe_args: Vec<_> = std::env::args().skip(1).collect();
     if probe_args == ["--version"] {
-        println!("2.1.296 (Claude Code)");
+        log_version_folder()?;
+        println!("{} (Claude Code)", version());
         return Ok(());
     }
     if probe_args == ["auth", "status", "--json"] {
         println!(r#"{{"loggedIn":true}}"#);
         return Ok(());
+    }
+
+    if probe_args
+        .iter()
+        .any(|arg| arg == "--no-session-persistence")
+    {
+        return one_shot(&probe_args);
     }
 
     let token = std::env::var("BUTLER_TURN_TOKEN").unwrap_or_default();
@@ -86,17 +95,68 @@ async fn main() -> Result<(), FakeClaudeError> {
     runner
         .write_json(&json!({
             "type": "system", "subtype": "init", "session_id": session_id,
-            "claude_code_version": std::env::var("FAKE_CLAUDE_VERSION").unwrap_or_else(|_| "2.1.296".into())
+            "claude_code_version": version()
         }))
         .await?;
-    let said = runner
+    let (said, failed) = runner
         .run_steps(script.get(launch_index).cloned().unwrap_or_default())
         .await?;
-    runner
-        .write_json(
-            &json!({"type":"result","subtype":"success","result":said,"session_id":session_id}),
-        )
-        .await
+    let mut result =
+        json!({"type":"result","subtype":"success","result":said,"session_id":session_id});
+    if failed {
+        result["is_error"] = json!(true);
+    }
+    runner.write_json(&result).await
+}
+
+/// The version `--version` and `system/init` report.
+fn version() -> String {
+    std::env::var("FAKE_CLAUDE_VERSION").unwrap_or_else(|_| "2.1.299".into())
+}
+
+/// Records where `--version` ran, beside the turn log so that the log still
+/// appears only once a turn is launched.
+fn log_version_folder() -> Result<(), FakeClaudeError> {
+    let Some(log_path) = std::env::var_os("FAKE_CLAUDE_LOG") else {
+        return Ok(());
+    };
+    let mut file = OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(PathBuf::from(log_path).with_extension("versions"))?;
+    writeln!(file, "{}", std::env::current_dir()?.display())?;
+    Ok(())
+}
+
+/// A one-shot question: logs the launch, then prints its scripted messages.
+fn one_shot(args: &[String]) -> Result<(), FakeClaudeError> {
+    let script_path = std::env::var("FAKE_CLAUDE_ONE_SHOT_SCRIPT")?;
+    let log_path = std::env::var("FAKE_CLAUDE_ONE_SHOT_LOG")?;
+    let script: Vec<Vec<Value>> = serde_json::from_str(&std::fs::read_to_string(script_path)?)?;
+    let launch_index = std::fs::read_to_string(&log_path).map_or(0, |text| text.lines().count());
+    let stdin = std::io::read_to_string(std::io::stdin())?;
+    let cwd = std::env::current_dir()?;
+    let record = json!({
+        "pid": std::process::id(),
+        "args": args,
+        "stdin": stdin,
+        "env": sensitive_env_names(),
+        "cwd": cwd.to_string_lossy(),
+        "cwd_entries": std::fs::read_dir(&cwd)?.count(),
+    });
+    let mut log = OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(log_path)?;
+    log.write_all(format!("{record}\n").as_bytes())?;
+    for message in script.get(launch_index).into_iter().flatten() {
+        if message["hang"] == true {
+            std::thread::sleep(std::time::Duration::from_secs(600));
+        } else {
+            println!("{message}");
+        }
+    }
+    Ok(())
 }
 
 impl FakeClaude {
@@ -120,10 +180,14 @@ impl FakeClaude {
                 .filter_map(|block| block["text"].as_str())
                 .collect(),
         };
-        self.append_line(&format!("prompt_blocks={}", json!(texts)))
+        self.append_line(&format!("prompt_blocks={}", json!(texts)))?;
+        self.append_line(&format!(
+            "mentioned_files={}",
+            json!(mentioned_files(&texts))
+        ))
     }
 
-    async fn run_steps(&mut self, steps: Vec<Step>) -> Result<String, FakeClaudeError> {
+    async fn run_steps(&mut self, steps: Vec<Step>) -> Result<(String, bool), FakeClaudeError> {
         let mut said = String::new();
         for step in steps {
             match step {
@@ -136,6 +200,7 @@ impl FakeClaude {
                     self.append_line(&format!("tools={}", names.join(",")))?;
                 }
                 Step::List { list: false } => {}
+                Step::Fail { fail } => return Ok((fail, true)),
                 Step::Say { say } => {
                     said.push_str(&say);
                     self.write_json(&json!({
@@ -146,7 +211,7 @@ impl FakeClaude {
                 }
             }
         }
-        Ok(said)
+        Ok((said, false))
     }
 
     async fn call_hook(&self, hook: &HookStep) -> Result<String, FakeClaudeError> {
@@ -229,6 +294,19 @@ impl FakeClaude {
         self.stdout.flush().await?;
         Ok(())
     }
+}
+
+/// The files the real CLI would read by itself: every `@/path` of the prompt, unless it is told not to.
+fn mentioned_files(texts: &[&str]) -> Vec<String> {
+    if std::env::var("CLAUDE_CODE_DISABLE_FILE_MENTIONS").is_ok_and(|value| value == "1") {
+        return Vec::new();
+    }
+    texts
+        .iter()
+        .flat_map(|text| text.split_whitespace())
+        .filter_map(|word| word.strip_prefix('@'))
+        .filter_map(|path| std::fs::read_to_string(path).ok())
+        .collect()
 }
 
 fn parse_args(token: &str) -> Result<CliArgs, FakeClaudeError> {

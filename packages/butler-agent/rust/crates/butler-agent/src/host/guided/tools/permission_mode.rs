@@ -1,7 +1,9 @@
 //! An immutable permission snapshot for each tool-execution boundary.
 use super::GuidedTools;
 use butler_core::json::JsonDocument;
-use butler_turn::btcc::{AccessMode, GuidedInvocation, ModelRoundToolCall, ToolExecutionError};
+use butler_turn::btcc::{
+    AccessMode, BtccError, GuidedInvocation, ModelRoundToolCall, ToolExecutionError,
+};
 
 tokio::task_local! {
     static EXECUTION_ACCESS: AccessMode;
@@ -38,18 +40,45 @@ pub(super) async fn execute(
     .map_err(ToolExecutionError::Integrity)?
 }
 
+/// The mode the run started with, narrowed by what its owning schedule allows
+/// now. A failed read keeps the last one read, so it never ends the turn.
+pub(super) async fn current(owner: &GuidedTools) -> Result<AccessMode, BtccError> {
+    let start = owner
+        .authority
+        .execution_access(owner.binding.turn_id.clone())
+        .await
+        .map_err(BtccError::from)?
+        .unwrap_or_else(|| owner.binding.access_mode.clone());
+    let Some(schedule) = &owner.binding.turn_guard.owning_schedule else {
+        return Ok(start);
+    };
+    let read =
+        crate::host::schedule_access(&owner.app_endpoint, schedule.automation_id.clone()).await;
+    let mut last = schedule.last_read.lock();
+    let mode = match read {
+        // Not a schedule's id, such as a connector run's.
+        Ok(None) => return Ok(start),
+        Ok(Some(mode)) => {
+            last.mode = Some(mode.clone());
+            mode
+        }
+        Err(error) => {
+            if !std::mem::replace(&mut last.failure_logged, true) {
+                tracing::warn!(%error, "could not read the owning schedule's permission");
+            }
+            last.mode.clone().unwrap_or_else(|| start.clone())
+        }
+    };
+    Ok(start.narrower(mode))
+}
+
 /// Runs `future` under the run's current access mode and its permission snapshot.
 pub(super) async fn in_access<F: std::future::Future>(
     owner: &GuidedTools,
     invocation: GuidedInvocation<'_>,
     future: F,
-) -> Result<F::Output, butler_turn::btcc::BtccError> {
-    let mode = owner
-        .authority
-        .execution_access(owner.binding.turn_id.clone())
-        .await
-        .map_err(butler_turn::btcc::BtccError::from)?
-        .unwrap_or_else(|| owner.binding.access_mode.clone());
+) -> Result<F::Output, BtccError> {
+    let mode = current(owner).await?;
     let snapshot = super::permission_surface::snapshot(owner, invocation.turn, &mode).await?;
     Ok(super::permission_surface::scope(snapshot, EXECUTION_ACCESS.scope(mode, future)).await)
 }

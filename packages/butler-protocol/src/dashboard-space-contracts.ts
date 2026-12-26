@@ -222,6 +222,7 @@ export interface ProjectDashboardActivityDay {
 
 export type ProjectDashboardDocumentType =
   | "artifact"
+  | "library"
   | "reference"
   | "message"
   | "report"
@@ -232,7 +233,7 @@ export type ProjectDashboardDocumentType =
   | "task";
 
 export interface ProjectDashboardDocument {
-  artifact?: SessionArtifactSummary;
+  artifact?: SessionArtifactSummary & { session_title?: string };
   unavailable?: boolean;
   revision?: string;
   project_id?: string;

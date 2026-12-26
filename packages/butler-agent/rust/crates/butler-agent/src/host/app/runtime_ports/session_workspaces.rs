@@ -7,6 +7,7 @@ use std::sync::Arc;
 
 use serde_json::{Map, Value};
 
+use butler_canon::store::GitLink as Link;
 use butler_gateway::gateway::{
     AppProjectGit, AppSessionWorkspaceProvisioner, AppSessionWorkspaceSnapshot, ApplicationFuture,
     GatewayApplicationError,
@@ -14,10 +15,11 @@ use butler_gateway::gateway::{
 use butler_turn::btcc::{Btcc, SubsessionService};
 use butler_turn::conversation::AgentConversationStore;
 use butler_turn::workspace::{
-    BindSessionWorktreeInput, BindSessionWorktreeResult, OwnOptional, ProjectWorkspaceInspection,
-    SessionBindingStore, SessionLifecycleState, SessionRole, SessionWorkspaceAuthority,
-    SessionWorkspaceRecovery, SessionWorkspaceValidation, SessionWorktreeAction, SessionWorktrees,
-    UpsertSessionBinding, WorkspaceReference, short_session_worktree_branch,
+    BindSessionWorktreeInput, BindSessionWorktreeResult, GitCandidates, GitLinkState, OwnOptional,
+    ProjectWorkspaceInspection, ResolvedGitLinks, SessionBindingStore, SessionLifecycleState,
+    SessionRole, SessionWorkspaceAuthority, SessionWorkspaceRecovery, SessionWorkspaceValidation,
+    SessionWorktreeAction, SessionWorktrees, UpsertSessionBinding, WorkspaceReference,
+    short_session_worktree_branch,
 };
 
 pub(crate) struct AppSessionWorkspaces {
@@ -281,6 +283,51 @@ impl AppSessionWorkspaceProvisioner for AppSessionWorkspaces {
                 ahead: status.ahead,
                 behind: status.behind,
             }))
+        })
+    }
+
+    fn git_link_states(
+        &self,
+        workspace_path: String,
+        links: Vec<Link>,
+        cancellation: tokio_util::sync::CancellationToken,
+    ) -> ApplicationFuture<Option<Vec<(Link, GitLinkState)>>> {
+        let recovery = self.recovery.clone();
+        Box::pin(async move {
+            recovery
+                .git_link_states(&workspace_path, links, cancellation)
+                .await
+                .map_err(GatewayApplicationError::internal_from)
+        })
+    }
+
+    fn git_link_resolve(
+        &self,
+        workspace_path: String,
+        branches: Vec<String>,
+        commits: Vec<String>,
+        cancellation: tokio_util::sync::CancellationToken,
+    ) -> ApplicationFuture<Option<ResolvedGitLinks>> {
+        let recovery = self.recovery.clone();
+        Box::pin(async move {
+            recovery
+                .git_link_resolve(&workspace_path, branches, commits, cancellation)
+                .await
+                .map_err(GatewayApplicationError::internal_from)
+        })
+    }
+
+    fn git_link_candidates(
+        &self,
+        workspace_path: String,
+        cancellation: tokio_util::sync::CancellationToken,
+    ) -> ApplicationFuture<Option<GitCandidates>> {
+        let recovery = self.recovery.clone();
+        Box::pin(async move {
+            recovery
+                .git_link_candidates(&workspace_path, cancellation)
+                .await
+                .map_err(GatewayApplicationError::internal_from)
         })
     }
 }

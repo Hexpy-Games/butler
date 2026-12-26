@@ -15,7 +15,7 @@ pub(in crate::store) fn append(
             Some(row["project_id"].clone())
         }
         "tag" => Some(one(tx, sql::TAG, [id])?["project_id"].clone()),
-        "backlog" => Some(json!(id)),
+        "backlog" | "priority" => Some(json!(id)),
         "work" => {
             let row = read_work(tx, id)?;
             Some(row["project_id"].clone())

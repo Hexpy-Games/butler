@@ -1,6 +1,8 @@
 //! Forward canon migration inside BTCC's single IMMEDIATE transaction.
 use rusqlite::Connection;
 mod criteria;
+mod numbers;
+mod priorities;
 mod proposals;
 mod upgrade;
 
@@ -10,6 +12,8 @@ pub fn ensure(connection: &Connection) -> rusqlite::Result<()> {
     connection.pragma_update(None, "defer_foreign_keys", true)?;
     let result = create(connection).and_then(|()| upgrade::merged(connection));
     let result = result.and_then(|copied| {
+        numbers::upgrade(connection)?;
+        priorities::upgrade(connection)?;
         if copied {
             check_canon(connection)?;
         }
@@ -26,6 +30,7 @@ fn create(connection: &Connection) -> rusqlite::Result<()> {
     connection.execute_batch(include_str!("work_schema/entities.sql"))?;
     connection.execute_batch(include_str!("work_schema/specs.sql"))?;
     connection.execute_batch(include_str!("work_schema/tags.sql"))?;
+    connection.execute_batch(include_str!("work_schema/git.sql"))?;
     connection.execute_batch(include_str!("work_schema/support.sql"))?;
     connection.execute_batch(include_str!("work_schema/proposals.sql"))?;
     let had_chains: bool = connection.query_row("SELECT EXISTS(SELECT 1 FROM sqlite_schema WHERE type='table' AND name='canon_session_queue_chains')", [], |r|r.get(0))?;
@@ -115,6 +120,7 @@ fn check_canon(db: &Connection) -> rusqlite::Result<()> {
         "canon_session_queue_heads",
         "canon_session_queue_chains",
         "canon_epic_work_links",
+        "canon_epic_git",
     ] {
         if db
             .prepare(&format!("PRAGMA foreign_key_check('{table}')"))?

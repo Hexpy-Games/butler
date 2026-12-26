@@ -55,7 +55,7 @@ use tokio_util::sync::CancellationToken;
 
 pub use crate::gateway::inbound_queue::{
     ClaimedInboundEvent, InboundQueue, InboundQueueCode, InboundQueueError, InboundRoutes,
-    InboundSettlementListener, QueuedInboundEvent,
+    InboundSettlementListener, InboundStopListener, QueuedInboundEvent,
 };
 pub use crate::gateway::message_file_store::AppMessageFiles;
 pub use application::briefing_snapshot::{
@@ -78,7 +78,7 @@ pub use application::{
     APP_PERSON_ID, AppAssetCommand, AppCanonOperation, AppCardInput, AppImageUsageCommand,
     AppProfileInput, AppSessionTopicClassifier, AppSessionTopicInput, AppSignInCommand,
     AppSignInUpsert, AppVaultCommand, GatewaySignIns, GeneratedAssetKind, ImageUsageOperation,
-    ImageUsageRecord, composite, delegate_capability, mask_bounds,
+    ImageUsageRecord, composite, delegate_capabilities, mask_bounds,
 };
 pub use application::{
     AppAdmissionAuthority, AppAllowedFolder, AppApplication, AppApplicationConfig,

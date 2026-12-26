@@ -7,6 +7,7 @@ import { publishCanonProposalEvent } from "@/app/canonProposals.ts";
 import { publishPendingAsksEvent } from "@/app/pendingAsks.ts";
 import { publishBackgroundCommandsEvent } from "@/app/backgroundCommands.ts";
 import { publishCanonEvent } from "@/app/canonEvents.ts";
+import { publishCanonGitEvent } from "@/app/canonGit.ts";
 import { publishChatGptEvent } from "@/app/chatGptEvents.ts";
 import { receiveModelThinking, reconcileModelThinking, abandonModelThinking } from "@/app/modelThinking";
 import { subscribeNativeUpdateProgress, refreshUpdateProgress } from "@/stores/updateProgressStore";
@@ -125,6 +126,7 @@ export function useLiveSessionEvents(): void {
       publishDocumentEvent(event);
       publishSessionControlsEvent(event);
       publishCanonEvent(event);
+      publishCanonGitEvent(event);
       publishCanonQueueEvent(event);
       publishCanonTrustEvent(event);
       publishPendingAsksEvent(event);
@@ -249,6 +251,7 @@ export function useLiveSessionEvents(): void {
         refreshVisibleTaskGraphs();
         publishCanonTrustEvent({ type: "stream.reconcile_required" } as TimelineEvent);
         publishCanonQueueEvent({ type: "stream.reconcile_required" } as TimelineEvent);
+        publishCanonProposalEvent({ type: "stream.reconcile_required" } as TimelineEvent);
         // Module changes may have been missed while disconnected.
         void userWallpaperModules.refresh();
         const view = useButlerStore.getState().view;

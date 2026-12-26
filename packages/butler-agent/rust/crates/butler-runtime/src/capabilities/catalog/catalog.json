@@ -8240,7 +8240,8 @@
               ]
             },
             "id": {
-              "type": "string"
+              "type": "string",
+              "description": "An epic also goes by {project name}/{number}."
             },
             "project_id": {
               "type": "string"
@@ -8292,7 +8293,7 @@
             },
             "epic_id": {
               "type": "string",
-              "description": "An epic id or canon:epic/ ref."
+              "description": "An epic id, canon:epic/ ref or {project name}/{number}."
             },
             "target_epic_id": {
               "type": "string"
@@ -8456,6 +8457,29 @@
                       "string",
                       "null"
                     ]
+                  },
+                  "priority": {
+                    "type": [
+                      "integer",
+                      "null"
+                    ],
+                    "minimum": 0,
+                    "maximum": 9,
+                    "description": "Epics only. 0 is P0, the highest; must be one of the project's levels (P0-P3 by default). null clears it."
+                  },
+                  "branches": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    },
+                    "description": "Epics only. Git branches of the project's folder; replaces the linked branches, [] removes all."
+                  },
+                  "commits": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    },
+                    "description": "Epics only. Git commit hashes of the project's folder; replaces the linked commits, [] removes all."
                   },
                   "due_on": {
                     "type": [
@@ -14947,7 +14971,8 @@
             ]
           },
           "id": {
-            "type": "string"
+            "type": "string",
+            "description": "An epic also goes by {project name}/{number}."
           },
           "project_id": {
             "type": "string"
@@ -15092,6 +15117,29 @@
                     "null"
                   ]
                 },
+                "priority": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "minimum": 0,
+                  "maximum": 9,
+                  "description": "Epics only. 0 is P0, the highest; must be one of the project's levels (P0-P3 by default). null clears it."
+                },
+                "branches": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "Epics only. Git branches of the project's folder; replaces the linked branches, [] removes all."
+                },
+                "commits": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "Epics only. Git commit hashes of the project's folder; replaces the linked commits, [] removes all."
+                },
                 "due_on": {
                   "type": [
                     "string",
@@ -15146,7 +15194,7 @@
           },
           "epic_id": {
             "type": "string",
-            "description": "An epic id or canon:epic/ ref."
+            "description": "An epic id, canon:epic/ ref or {project name}/{number}."
           },
           "target_epic_id": {
             "type": "string"

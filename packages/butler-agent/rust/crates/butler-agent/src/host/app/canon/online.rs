@@ -78,7 +78,8 @@ pub(super) async fn route(
 pub(super) fn writes(resource: AppCanonResource) -> bool {
     use AppCanonResource::{
         BacklogOrder, CheckCriterion, Comment, CreateEpic, CreatePlan, CreateTag, DeleteEpic,
-        DeleteTag, EditEpic, EditPlan, EditTag, PlanOrder, ProposeNewSpec, ProposeSpec,
+        DeleteTag, EditEpic, EditPlan, EditPriorities, EditTag, PlanOrder, ProposeNewSpec,
+        ProposeSpec,
     };
     matches!(
         resource,
@@ -96,6 +97,7 @@ pub(super) fn writes(resource: AppCanonResource) -> bool {
             | CreateTag
             | EditTag
             | DeleteTag
+            | EditPriorities
     )
 }
 
@@ -108,6 +110,35 @@ pub(super) fn unsupported() -> GatewayApplicationError {
     }
 }
 
+/// Epic fields the server does not keep yet.
+fn refuse_unsupported_fields(request: &AppCanonRequest) -> Result<(), GatewayApplicationError> {
+    if !matches!(
+        request.resource,
+        AppCanonResource::CreateEpic | AppCanonResource::EditEpic
+    ) {
+        return Ok(());
+    }
+    let has = |key: &str| {
+        request
+            .input
+            .as_ref()
+            .is_some_and(|input| input.get(key).is_some())
+    };
+    let message = if has("priority") {
+        "Priority is not available for online projects yet. Send the request without priority."
+    } else if has("branches") || has("commits") {
+        "Git links are not available for online projects yet. Send the request without branches and commits."
+    } else {
+        return Ok(());
+    };
+    Err(GatewayApplicationError::Public {
+        status: 400,
+        code: "canon_online_unsupported".into(),
+        message: message.into(),
+        source: None,
+    })
+}
+
 pub(super) async fn execute(
     storage: BtccStorage,
     ledger: progress::ProjectReader,
@@ -116,6 +147,7 @@ pub(super) async fn execute(
     request: AppCanonRequest,
 ) -> Result<Value, GatewayApplicationError> {
     let name = name(request.resource).ok_or_else(unsupported)?;
+    refuse_unsupported_fields(&request)?;
     // Butler account off on this computer: linked projects are unreachable; their link rows stay.
     let online = online.ok_or_else(butler_account_disabled)?;
     guard(&storage, &request).await?;
@@ -220,9 +252,9 @@ async fn guard(
 fn name(resource: AppCanonResource) -> Option<&'static str> {
     use AppCanonResource::{
         Activity, AllowGrant, BacklogOrder, Canon, CheckCriterion, Comment, CreateEpic, CreatePlan,
-        CreateTag, DeleteEpic, DeleteTag, DenyGrant, EditEpic, EditPlan, EditTag, Epic,
-        EpicProgress, Grants, List, Plan, PlanOrder, ProposeNewSpec, ProposeSpec, RevokeGrant,
-        Spec, Tags,
+        CreateTag, DeleteEpic, DeleteTag, DenyGrant, EditEpic, EditPlan, EditPriorities, EditTag,
+        Epic, EpicProgress, Grants, List, Plan, PlanOrder, Priorities, ProposeNewSpec, ProposeSpec,
+        RevokeGrant, Spec, Tags,
     };
     Some(match resource {
         Canon => "canon",
@@ -243,7 +275,7 @@ fn name(resource: AppCanonResource) -> Option<&'static str> {
         DeleteTag => "delete_tag",
         Comment => "comment",
         Spec | ProposeSpec | ProposeNewSpec | CheckCriterion | Grants | AllowGrant | DenyGrant
-        | RevokeGrant | EpicProgress => return None,
+        | RevokeGrant | EpicProgress | Priorities | EditPriorities => return None,
     })
 }
 

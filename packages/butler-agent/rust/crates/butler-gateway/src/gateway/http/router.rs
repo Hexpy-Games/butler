@@ -88,6 +88,8 @@ pub(super) enum Handler {
     TaskGraphs,
     Canon,
     CanonSidebar,
+    CanonDrafts,
+    CanonGit,
     Updates,
     Wallpapers,
     #[cfg(feature = "e2e-fixtures")]
@@ -124,6 +126,8 @@ fn production() -> impl Iterator<Item = (&'static str, Handler)> {
         .iter()
         .copied()
         .chain(super::canon_sidebar::ROUTES.iter().copied())
+        .chain(super::canon_drafts::ROUTES.iter().copied())
+        .chain(super::canon_git::ROUTES.iter().copied())
 }
 
 fn table() -> impl Iterator<Item = (&'static str, Handler)> {

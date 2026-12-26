@@ -53,6 +53,10 @@ async fn propose(app: &AppApplication, input: Value) -> Result<Value, GatewayApp
         .as_array()
         .cloned()
         .ok_or_else(|| public(400, "invalid_arguments", "changes required"))?;
+    for change in &mut changes {
+        super::canon::refs::change(app, change).await?;
+    }
+    super::canon::git::resolve_proposed(app, project.as_deref(), &mut changes).await?;
     let files = app.canon_file_lifetimes.lock().await;
     read::attachments(app, &session, &mut changes).await?;
     let new_name = changes

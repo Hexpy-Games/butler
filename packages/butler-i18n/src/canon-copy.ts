@@ -101,6 +101,15 @@ export interface CanonCopy {
     changeKinds: Record<"changed" | "removed" | "added" | "moved", string>;
   };
   inlineEdit: { title: string; description: string; unsaved: string; keep: string; discard: string; saved: string; current: string };
+  editor: {
+    paragraph: string; heading1: string; heading2: string; heading3: string; bullet: string; number: string;
+    check: string; quote: string; code: string; bold: string; link: string; linkAddress: string; linkApply: string; linkRemove: string;
+    source: string; rich: string; more: string; blocks: string;
+  };
+  drafts: {
+    saved: (time: string) => string; notSaved: string; keep: string; kept: string; empty: string; count: (n: number) => string;
+    untitled: string; found: string; startNew: string; resume: string; remove: string;
+  };
   attachFile: string; fileTooLarge: string; tooManyAttachments: string; saving: string; uploadingFile: string;
   searchPlan: string; searchEpic: string; clearSearch: string; noResults: string;
   planGroups: { active: string; finished: string; more: string; less: string };
@@ -126,16 +135,22 @@ export interface CanonCopy {
   done: (done: number, total: number) => string;
   tasks: (done: number, total: number) => string;
   due: (date: string) => string;
-  ordinal: (n: number) => string;
+  number: string; copyNumber: string;
   moved: (plan: string) => string;
   personLabel: (name: string, self: boolean) => string;
   cardStatusChanged: (title: string, status: string) => string;
+  priority: { label: string; settings: string; name: (level: number) => string; namePlaceholder: string; add: string; remove: (level: number) => string; affected: (count: number) => string };
   tags: {
     label: string; add: string; filter: string; search: string; searchPlaceholder: string; empty: string; clearAll: string;
     rename: string; recolor: string; remove: string; name: string; color: string; loading: string;
     colors: Record<"gray" | "red" | "orange" | "yellow" | "green" | "teal" | "blue" | "purple", string>;
     create: (name: string) => string; menu: (name: string) => string; removeTag: (name: string) => string;
     deleteTitle: (name: string) => string; deleteDetail: (n: number) => string;
+  };
+  git: {
+    label: string; link: string; title: string; search: string; searchPlaceholder: string; linked: string; branches: string; commits: string;
+    commit: (hash: string) => string; states: Record<"working" | "merged" | "missing" | "unknown", string>;
+    empty: string; unavailable: string; notFound: string; limit: string; online: string; added: string; removed: string;
   };
   drag: {
     instructions: string; roleDescription: string;

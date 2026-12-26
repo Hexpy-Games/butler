@@ -33,6 +33,26 @@ impl GatewayMutationCommands for AppApplication {
         let app = self.clone_handle();
         Box::pin(async move { canon_sidebar::reorder(&app, project, input).await })
     }
+    fn canon_git(&self, project: String) -> ApplicationFuture<Value> {
+        let app = self.clone_handle();
+        Box::pin(async move { super::canon::git::states(&app, project).await })
+    }
+    fn canon_git_candidates(&self, project: String) -> ApplicationFuture<Value> {
+        let app = self.clone_handle();
+        Box::pin(async move { super::canon::git::candidates(&app, project).await })
+    }
+    fn canon_drafts(&self, project: String) -> ApplicationFuture<Value> {
+        let app = self.clone_handle();
+        Box::pin(async move { super::canon::drafts::list(&app, project).await })
+    }
+    fn save_canon_draft(&self, project: String, input: Value) -> ApplicationFuture<Value> {
+        let app = self.clone_handle();
+        Box::pin(async move { super::canon::drafts::save(&app, project, input).await })
+    }
+    fn delete_canon_draft(&self, project: String, id: String) -> ApplicationFuture<Value> {
+        let app = self.clone_handle();
+        Box::pin(async move { super::canon::drafts::delete(&app, project, id).await })
+    }
     fn canon_conversation(
         &self,
         id: String,

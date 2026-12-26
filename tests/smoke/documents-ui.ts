@@ -1,6 +1,6 @@
 // UI behavior smoke: offline gateway fixtures, real Lexical editor and product screens.
 import { captureCells, smokeCapture } from "../support/smoke-capture.ts";
-import { assertDocumentOverflow, assertDocumentLayout, measureDocumentLayout, checkDocumentImage, checkTrailing, checkTitleLine, checkMenuTooltip, clickDocumentAction, checkDocumentMenu, measureHeader, documentHarnessPlugin } from "./document-page-checks";
+import { assertDocumentOverflow, assertDocumentLayout, measureDocumentLayout, checkDocumentImage, checkTrailing, checkTitleLine, checkMenuTooltip, clickDocumentAction, checkDocumentMenu, measureHeader, documentHarnessPlugin, keptSource, checkSourceKept } from "./document-page-checks";
 import assert from "node:assert/strict";
 import { getAppCopy } from "../../packages/butler-i18n/src/index";
 import { execFileSync } from "node:child_process";
@@ -64,7 +64,7 @@ async function setup(page: Page) {
     if (path === `/documents/${head.id}`) {
       if (request.method() === "PUT") {
         const body = request.postDataJSON(); puts.push(body);
-        if (conflict) { conflict = false; head = { ...head, body: head.body.replace("Preserve unknown", "Remote unknown"), rev: head.rev + 1 }; history.unshift(structuredClone(head)); return route.fulfill({ status: 409, json: { error: { code: "revision_conflict", message: "Conflict" } } }); }
+        if (conflict) { conflict = false; head = { ...head, body: head.body.replace("1. one", "1. remote one"), rev: head.rev + 1 }; history.unshift(structuredClone(head)); return route.fulfill({ status: 409, json: { error: { code: "revision_conflict", message: "Conflict" } } }); }
         assert.equal(body.expected_rev, head.rev); head = { ...head, body: body.body, author: "user", rev: head.rev + 1 }; history.unshift(structuredClone(head));
       }
       return answer(projected(head));
@@ -174,7 +174,7 @@ async function interactions(page: Page, width = 1440) {
   conflict = true;
   await editor(page).locator("h1").click(); await page.keyboard.press("ControlOrMeta+End"); await page.keyboard.type(" typed through conflict");
   await page.getByText("저장됨", { exact: true }).waitFor();
-  assert.ok(head.body.includes("typed through conflict")); assert.ok(head.body.includes("Remote unknown"));
+  assert.ok(head.body.includes("typed through conflict")); assert.ok(head.body.includes("1. remote one"));
   await clickDocumentAction(page, "버전 기록");
   await page.getByRole("listbox", { name: "버전 기록" }).getByText("버틀러", { exact: true }).first().waitFor();
   await page.getByRole("option").last().click();
@@ -497,6 +497,9 @@ try {
     await interactions(page);
     await interactions(page, 390);
     await keyboardUnits(page);
+    head = { ...head, body: keptSource }; history = [structuredClone(head)];
+    await checkSourceKept(page, { open: () => open(page), body: () => head.body, saves: () => puts.length });
+    head = { ...head, body: initial }; history = [structuredClone(head)];
     await slotSharing(page);
     await navigation(page);
     await outsideUndo(page);

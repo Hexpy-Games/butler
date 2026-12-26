@@ -2,7 +2,9 @@
 //! result does not mean it ended: its Workers still report, and still stop.
 use super::stub::delegated::STEER;
 use super::*;
-use crate::canon_plan_run::stop_paths::wait_nothing_runs;
+use crate::canon_plan_run::stop_paths::{
+    assert_no_turn_calls_after, turn_calls, wait_nothing_runs,
+};
 use rusqlite::Connection;
 use std::sync::{Arc, atomic::Ordering};
 
@@ -76,10 +78,6 @@ async fn direction_worker_running(name: &str) -> Result<Steered, HarnessError> {
 }
 
 impl Steered {
-    fn model_calls(&self) -> usize {
-        self.script.requests.lock().unwrap().len()
-    }
-
     fn results(&self) -> Result<Vec<String>, HarnessError> {
         Ok(self
             .db
@@ -117,7 +115,7 @@ async fn direction_worker_result_reaches_its_steward() -> Result<(), HarnessErro
 async fn deleting_chat_stops_a_direction_and_its_worker() -> Result<(), HarnessError> {
     butler_e2e::gate!();
     let flow = direction_worker_running("CANON-DIRECTION-DELETE").await?;
-    let calls = flow.model_calls();
+    let calls = turn_calls(&flow.script).len();
     data(
         flow.s
             .gw
@@ -128,10 +126,6 @@ async fn deleting_chat_stops_a_direction_and_its_worker() -> Result<(), HarnessE
     wait_nothing_runs(&flow.s).await?;
     flow.script.release();
     wait_nothing_runs(&flow.s).await?;
-    assert_eq!(
-        flow.model_calls(),
-        calls,
-        "the subtree kept calling the model"
-    );
+    assert_no_turn_calls_after(&flow.script, calls, "the subtree kept calling the model");
     flow.finish().await
 }

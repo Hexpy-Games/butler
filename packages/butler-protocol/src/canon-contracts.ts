@@ -17,16 +17,30 @@ export interface CanonTag extends EpicTag {
 export interface CanonTagCreateInput { name: string; color: CanonTagColor }
 export interface CanonTagEditInput { expected_revision: number; name?: string; color?: CanonTagColor }
 export interface CanonTagExists extends Error { code: "tag_exists"; status: 409; existing: CanonTag }
+export interface CanonPriorityLevel { level: number; name: string }
+export interface CanonPriorities { project_id: string; levels: CanonPriorityLevel[]; revision: number }
+export interface CanonPrioritiesInput { expected_revision: number; levels: CanonPriorityLevel[] }
 export interface CanonAgent { person: string; via: string }
 export interface CanonActor { person?: string | null; via?: string | null; origin?: string; client?: string; account?: string; device?: string }
 export interface CanonActivity { seq: number; entity_id: string; kind: string; from?: CanonStatus; to?: CanonStatus; summary: string; body: string | null; actor: CanonActor; at: number }
 export interface CanonActivityPage { activity: CanonActivity[]; activity_before: number | null }
 export interface CanonMcpProposal { id: string; spec_id: string | null; summary: string; current_body: string | null; proposed_body: string; actor: CanonActor; base_revision: number | null; created_at: string; approval: { removed: string[]; changed: string[] } | null }
 export interface CriteriaCount { confirmed: number; total: number }
+export type CanonGitKind = "branch" | "commit";
+export interface CanonGitRef { kind: CanonGitKind; repo: string; ref: string }
+export type CanonGitLinkState = "working" | "merged" | "missing" | "unknown";
+export interface CanonGitLink extends CanonGitRef { epic_id: string; title: string | null; state: CanonGitLinkState }
+export interface CanonGitCandidates { branches: string[]; commits: Array<{ ref: string; title: string | null }> }
 export interface CanonWork {
+  /** Task number in its project; absent while an online project's server does not give one. */
+  number?: number | null;
+  /** Level 0 (P0) to 9; absent while an online project's server does not give one. */
+  priority?: number | null;
   criteria?: CriteriaCount | null;
   agent?: CanonAgent | null;
   tags: EpicTag[];
+  /** Linked Git branches and commits; absent without links or for an online project. */
+  git?: CanonGitRef[];
   id: string;
   project_id: string;
   plan_id: string | null;
@@ -111,6 +125,10 @@ export interface CanonAttachment {
   size_bytes: number; sha256: string; url: string; signed_url?: string; created_at: string;
   width?: number | null; height?: number | null;
 }
+export interface EpicDraftBody { title: string; description: string; plan_id: string | null; assignee: string | null; tags: string[] }
+/** Text started for a new task, private to this Butler. */
+export interface EpicDraft { id: string; revision: number; kept: boolean; updated_at: string; body: EpicDraftBody; attachments: CanonAttachment[] }
+export interface EpicDraftInput { id?: string; revision?: number; kept: boolean; body: EpicDraftBody }
 export interface EpicDetail extends EpicCard { activity?: CanonActivity[]; activity_before?: number | null; proposals?: CanonMcpProposal[]; attachments?: CanonAttachment[]; specs: SpecNode[]; tasks: WorkTask[] }
 export interface EpicProgressSnapshot {
   epic_id: string;
@@ -137,12 +155,16 @@ export interface EpicInput {
   plan_id?: string | null;
   before_id?: string;
   tags?: string[];
+  priority?: number | null;
+  /** Each replaces all links of its kind, at most 20; a commit may be an abbreviated hash. */
+  branches?: string[];
+  commits?: string[];
 }
 export interface CanonOrderInput { work_ids: string[]; expected_revision: number }
 export interface CanonProgressChanged { project_id: string; epic_id: string }
 export interface CanonChanged {
   project_id: string;
-  kind: "plan" | "backlog" | "work" | "spec_node" | "tag" | "all";
+  kind: "plan" | "backlog" | "work" | "spec_node" | "tag" | "priority" | "all";
   id: string;
   revision: number;
   origin: "local" | "remote" | "mcp" | "butler";

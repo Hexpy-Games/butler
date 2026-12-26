@@ -623,8 +623,7 @@ export interface AppCopy {
     deleted: string; deletedNotice: string; saveAsNew: string };
   projectSignpost: {
     evidenceCount: (count: number) => string;
-    importantMaterials: string; projectDocuments: string; selectedDay: string; calculation: string;
-    importantMaterialsHelp: string;
+    selectedDay: string; calculation: string;
     sessionUnconfirmed: string;
     reviewed: string; disposition: string; result: string;
     reported: string; historyLedgerUnavailable: string; linkedResults: (count: number) => string;
@@ -637,7 +636,7 @@ export interface AppCopy {
     conversationTarget: string; newProjectConversation: string; pendingConversation: string; sourceQuestion: string;
     missingSource: string;
     loaded: (loaded: number, total: number) => string;
-    results: string; noResults: string;
+    results: string; pinned: string; noMaterials: string;
     overview: string; work: string; board: string; materials: string; history: string; statistics: string;
     position: string; remaining: string; completed: string; open: string; blocked: string;
     abandoned: string; unknown: string; registered: string;

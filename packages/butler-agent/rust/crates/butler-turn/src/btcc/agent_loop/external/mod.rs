@@ -11,6 +11,7 @@ mod cli_path;
 mod cli_status;
 mod dialect;
 mod handler;
+mod one_shot;
 mod registry;
 mod resume;
 mod shared;
@@ -21,6 +22,7 @@ pub use cli_status::{
     ExternalCliProbe, ExternalCliProbeStatus, external_cli_label, external_cli_min_version,
     probe_external_cli,
 };
+pub use one_shot::{OneShotAnswer, OneShotError, OneShotRequest, OneShotRunner};
 pub use registry::{
     ExternalClassifyOutcome, ExternalToolDescriptor, ExternalTurnError, ExternalTurnRegistry,
 };
@@ -73,6 +75,7 @@ pub struct ExternalAgentLoop {
     repositories: Arc<BtccRepositories>,
     data_root: PathBuf,
     gateway_base_url: GatewayBaseUrlProvider,
+    one_shot: Arc<OneShotRunner>,
 }
 
 impl ExternalAgentLoop {
@@ -86,6 +89,7 @@ impl ExternalAgentLoop {
         repositories: Arc<BtccRepositories>,
         data_root: PathBuf,
         gateway_base_url: GatewayBaseUrlProvider,
+        one_shot: Arc<OneShotRunner>,
     ) -> Self {
         Self {
             model,
@@ -96,6 +100,7 @@ impl ExternalAgentLoop {
             repositories,
             data_root,
             gateway_base_url,
+            one_shot,
         }
     }
 
@@ -201,6 +206,7 @@ impl ExternalAgentLoop {
             cancellation: &input.cancellation,
             session_refs,
         };
+        cancelled(&input.cancellation)?;
         let Some(outcome) = run.dialect.run(launch, &mut context).await? else {
             return finish_external_failure(
                 input,
@@ -210,6 +216,9 @@ impl ExternalAgentLoop {
             )
             .await;
         };
+        if matches!(outcome, PromptOutcome::Answer(_)) {
+            self.one_shot.end_rest(&input.turn.model_selection.provider);
+        }
         finish_prompt_outcome(input, state, outcome).await
     }
 }

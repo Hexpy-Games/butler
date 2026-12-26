@@ -117,9 +117,9 @@ pub use agent_loop::{
 pub use agent_loop::{
     AgyModel, CliProgram, ExternalAgentLoop, ExternalClassifyOutcome, ExternalCliProbe,
     ExternalCliProbeStatus, ExternalToolDescriptor, ExternalTurnError, ExternalTurnRegistry,
-    GatewayBaseUrlProvider, agy_models, cli_program, external_cli_label, external_cli_min_version,
-    nested_post_tool, nested_pre_tool, probe_external_cli, refresh_agy_models,
-    refresh_cli_search_path,
+    GatewayBaseUrlProvider, OneShotAnswer, OneShotError, OneShotRequest, OneShotRunner, agy_models,
+    cli_program, external_cli_label, external_cli_min_version, nested_post_tool, nested_pre_tool,
+    probe_external_cli, refresh_agy_models, refresh_cli_search_path,
 };
 pub use authority::approval::{
     ApprovalActionKind, ApprovalTarget, ApprovalTargetKind, AuthorityApproval,
@@ -279,8 +279,8 @@ impl Btcc {
 
     /// Fences shutdown execution without cancelling the durable turn. Await the
     /// active run before closing dependencies; its state remains retryable.
-    /// Any other caller must first queue the turn's `cancel_turn` stop, which
-    /// owns its durable cancellation.
+    /// The inbound queue also calls it for every `cancel_turn` stop it holds;
+    /// that record owns the durable cancellation.
     pub fn interrupt_turn(&self, turn_id: &str) {
         self.inner.interrupt_turn(turn_id);
     }

@@ -17,13 +17,13 @@ export function documentProfilePlugin() {
   return { name: "document-profile", enforce: "pre" as const, transform(source: string, id: string) {
     if (!id.includes("/components/documents/") || !/\.(tsx?|jsx?)$/u.test(id)) return;
     if (id.endsWith("/documentMarkdown.ts")) {
-      source = replace(source, "fromMarkdown(markdown, { extensions: [gfmTable()], mdastExtensions: [gfmTableFromMarkdown()] }).children", '__documentProfile("mdast parse", () => fromMarkdown(markdown, { extensions: [gfmTable()], mdastExtensions: [gfmTableFromMarkdown()] })).children');
-      source = replace(source, "function importPart(", "function importPartContent(");
-      source += `\nconst importPart: typeof importPartContent = (raw, part) => __documentProfile(
+      source = replace(source, "const parts = parseMarkdown(markdown).children;", 'const parts = __documentProfile("mdast parse", () => parseMarkdown(markdown).children);');
+      source = replace(source, "function $importPart(", "function $importPartContent(");
+      source += `\nconst $importPart: typeof $importPartContent = (raw, part, source) => __documentProfile(
         part.type === "code" && part.lang === "blocks" ? "part blocks" : part.type === "paragraph" && part.children[0]?.type === "image" ? "part image" : "part text or raw",
-        () => importPartContent(raw, part));\n`;
+        () => $importPartContent(raw, part, source));\n`;
     } else if (id.endsWith("/DocumentBody.tsx")) {
-      source = replace(source, "source.current = importDocument(body);", 'source.current = __documentProfile("import total", () => importDocument(body));');
+      source = replace(source, "source.current = importDocument(body, source.current);", 'source.current = __documentProfile("import total", () => importDocument(body, source.current));');
       source = replace(source, "editor.update(() => {", '__documentProfile("Lexical update", () => editor.update(() => {');
       source = replace(source, '{ tag: "document-load", discrete: true });', '{ tag: "document-load", discrete: true }));');
     } else if (id.endsWith("/DocumentNodes.tsx")) {

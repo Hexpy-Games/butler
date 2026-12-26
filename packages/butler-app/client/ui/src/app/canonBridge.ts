@@ -19,12 +19,14 @@ export function canonBridgeInput(url: URL, verb: string, body: () => Record<stri
       ? order[2] === "edits" && !order[3] ? "editCanonQueue" : order[3] && order[2] === "holds" ? "decideCanonHold" : order[3] && order[2] === "take" ? "takeCanonHere" : undefined : undefined;
     return method ? { method, input: { sessionId: decodeURIComponent(order[1]!), epicId: order[3] ? decodeURIComponent(order[3]) : undefined, body: body() } } : null;
   }
-  const project = url.pathname.match(/^\/projects\/([^/]+)\/canon(?:\/(plans|epics|tags|backlog\/order|sidebar|sidebar-order))?$/u);
+  const project = url.pathname.match(/^\/projects\/([^/]+)\/canon(?:\/(plans|epics|tags|priorities|drafts|backlog\/order|sidebar|sidebar-order|git|git\/candidates))?$/u);
   if (project) {
-    const method = verb === "GET" ? (!project[2] ? "getCanon" : project[2] === "sidebar" ? "getCanonSidebar" : project[2] === "tags" ? "getCanonTags" : undefined) : verb === "POST" ?
-      ({ tags: "createCanonTag", plans: "createCanonPlan", epics: "createCanonEpic", "backlog/order": "orderCanonBacklog", "sidebar-order": "orderCanonSidebar" }[project[2] ?? ""]) : undefined;
+    const method = verb === "GET" ? (!project[2] ? "getCanon" : project[2] === "sidebar" ? "getCanonSidebar" : project[2] === "tags" ? "getCanonTags" : project[2] === "priorities" ? "getCanonPriorities" : project[2] === "drafts" ? "getCanonDrafts" : project[2] === "git" ? "getCanonGit" : project[2] === "git/candidates" ? "getCanonGitCandidates" : undefined) : verb === "PATCH" ? (project[2] === "priorities" ? "editCanonPriorities" : undefined) : verb === "POST" ?
+      ({ tags: "createCanonTag", drafts: "saveCanonDraft", plans: "createCanonPlan", epics: "createCanonEpic", "backlog/order": "orderCanonBacklog", "sidebar-order": "orderCanonSidebar" }[project[2] ?? ""]) : undefined;
     return method ? { method, input: { id: decodeURIComponent(project[1]!), body: body() } } : null;
   }
+  const draft = url.pathname.match(/^\/projects\/([^/]+)\/canon\/drafts\/([^/]+)$/u);
+  if (draft && verb === "DELETE") return { method: "deleteCanonDraft", input: { id: decodeURIComponent(draft[1]!), draftId: decodeURIComponent(draft[2]!) } };
   const tag = url.pathname.match(/^\/canon\/tags\/([^/]+)$/u);
   if (tag && (verb === "PATCH" || verb === "DELETE")) {
     return { method: verb === "PATCH" ? "editCanonTag" : "deleteCanonTag", input: { id: decodeURIComponent(tag[1]!), body: body() } };

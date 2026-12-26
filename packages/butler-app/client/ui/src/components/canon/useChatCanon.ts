@@ -34,13 +34,16 @@ function mount(projectId: string, listener: () => void) {
   current.listeners.add(listener);
   return () => {
     current.listeners.delete(listener);
-    if (!current.listeners.size) { current.unsubscribe(); readers.delete(projectId); }
+    // Cards moving between places in one commit unsubscribe before they subscribe again: keep their reader.
+    queueMicrotask(() => {
+      if (!current.listeners.size && readers.get(projectId) === current) { current.unsubscribe(); readers.delete(projectId); }
+    });
   };
 }
 
 /** Mounted answer blocks share one event-driven project read, with no idle cache. */
-export function useChatCanon(projectId: string) {
-  const subscribe = useCallback((notify: () => void) => mount(projectId, notify), [projectId]);
-  const snapshot = useCallback(() => readers.get(projectId)?.snapshot ?? loading, [projectId]);
+export function useChatCanon(projectId: string | null) {
+  const subscribe = useCallback((notify: () => void) => projectId === null ? () => {} : mount(projectId, notify), [projectId]);
+  const snapshot = useCallback(() => projectId === null ? loading : readers.get(projectId)?.snapshot ?? loading, [projectId]);
   return useSyncExternalStore(subscribe, snapshot);
 }

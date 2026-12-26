@@ -39,7 +39,7 @@ pub(crate) async fn wait_nothing_runs(s: &Scenario) -> Result<(), HarnessError> 
 
 /// The requests Turns made, by user request. Background extraction shares the
 /// endpoint but offers no function tools, so it is not a Turn calling again.
-fn turn_calls(script: &crate::canon_link::stub::Script) -> Vec<String> {
+pub(crate) fn turn_calls(script: &crate::canon_link::stub::Script) -> Vec<String> {
     let placeholders = butler_e2e::e2e::sanitize::Placeholders::default();
     script
         .requests
@@ -58,7 +58,11 @@ fn turn_calls(script: &crate::canon_link::stub::Script) -> Vec<String> {
 }
 
 /// Asserts no Turn called the model after `calls`, naming any that did.
-fn assert_no_turn_calls_after(script: &crate::canon_link::stub::Script, calls: usize, what: &str) {
+pub(crate) fn assert_no_turn_calls_after(
+    script: &crate::canon_link::stub::Script,
+    calls: usize,
+    what: &str,
+) {
     let after = turn_calls(script);
     assert_eq!(after.len(), calls, "{what}: {:?}", after.get(calls..));
 }

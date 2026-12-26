@@ -6,7 +6,7 @@ pub(super) async fn prepare(
     app: &AppApplication,
     request: &mut AppCanonRequest,
 ) -> Result<(), GatewayApplicationError> {
-    use crate::gateway::delegate_capability;
+    use crate::gateway::delegate_capabilities;
     use AppCanonResource::{CreateEpic, CreatePlan, List};
     if let Some(delegate) = &mut request.delegate {
         delegate.name = sanitize(&delegate.name);
@@ -14,24 +14,26 @@ pub(super) async fn prepare(
         if delegate.name.is_empty() || delegate.title.is_empty() {
             return Err(public(400, "invalid_delegate", "Client identity required."));
         }
-        let capability = delegate_capability(request.resource, request.input.as_ref())
+        let capabilities = delegate_capabilities(request.resource, request.input.as_ref())
             .ok_or_else(|| public(403, "permission", "허용되지 않은 작업입니다."))?;
-        let result = app
-            .dependencies
-            .canon
-            .admit(delegate.clone(), capability.into())
-            .await?;
-        if result["allowed"] != true {
-            let code = result["code"].as_str().unwrap_or("permission");
-            return Err(public(
-                403,
-                code,
-                if code == "trust_pending" {
-                    "버틀러 앱에서 허용해 주세요."
-                } else {
-                    "허용되지 않은 작업입니다."
-                },
-            ));
+        for capability in capabilities {
+            let result = app
+                .dependencies
+                .canon
+                .admit(delegate.clone(), capability.into())
+                .await?;
+            if result["allowed"] != true {
+                let code = result["code"].as_str().unwrap_or("permission");
+                return Err(public(
+                    403,
+                    code,
+                    if code == "trust_pending" {
+                        "버틀러 앱에서 허용해 주세요."
+                    } else {
+                        "허용되지 않은 작업입니다."
+                    },
+                ));
+            }
         }
     }
     if (request.resource == List
@@ -60,7 +62,7 @@ pub(super) async fn prepare(
     }
     Ok(())
 }
-async fn resolve_project(
+pub(super) async fn resolve_project(
     app: &AppApplication,
     requested: String,
 ) -> Result<String, GatewayApplicationError> {

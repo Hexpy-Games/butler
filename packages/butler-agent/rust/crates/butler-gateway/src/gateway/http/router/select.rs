@@ -40,15 +40,24 @@ fn family(path: &str, root: &str) -> bool {
             .strip_prefix(root)
             .is_some_and(|rest| rest.starts_with('/'))
 }
+fn personal_canon(parts: &[&str]) -> Option<Handler> {
+    match parts {
+        ["canon", "epics", _, "conversation"]
+        | ["projects", _, "canon", "sidebar" | "sidebar-order"] => Some(Handler::CanonSidebar),
+        ["projects", _, "canon", "drafts"] | ["projects", _, "canon", "drafts", _] => {
+            Some(Handler::CanonDrafts)
+        }
+        ["projects", _, "canon", "git"] | ["projects", _, "canon", "git", "candidates"] => {
+            Some(Handler::CanonGit)
+        }
+        _ => None,
+    }
+}
 fn commands(request: &Request<Body>) -> Option<Handler> {
     let path = request.uri().path();
     let parts = path.trim_start_matches('/').split('/').collect::<Vec<_>>();
-    if matches!(
-        parts.as_slice(),
-        ["canon", "epics", _, "conversation"]
-            | ["projects", _, "canon", "sidebar" | "sidebar-order"]
-    ) {
-        return Some(Handler::CanonSidebar);
+    if let Some(handler) = personal_canon(&parts) {
+        return Some(handler);
     }
     if matches!(
         parts.as_slice(),
@@ -59,34 +68,7 @@ fn commands(request: &Request<Body>) -> Option<Handler> {
         return Some(Handler::PendingAsks);
     }
     let routes = [
-        (
-            matches!(
-                parts.as_slice(),
-                ["canon", "list" | "mcp-grants"]
-                    | ["canon", "mcp-grants", _, "allow" | "deny" | "revoke"]
-                    | ["canon", "specs", _, "proposals"]
-                    | ["canon", "specs", _, "criteria", _]
-                    | [
-                        "canon",
-                        "epics",
-                        _,
-                        "comments" | "activity" | "progress" | "specs"
-                    ]
-                    | ["sessions", _, "canon", _]
-                    | ["sessions", _, "canon", "queue", "edits"]
-                    | ["sessions", _, "canon", "queue", "holds" | "take", _]
-                    | ["projects", _, "canon"]
-                    | ["projects", _, "canon", "plans" | "epics" | "tags" | "files"]
-                    | ["projects", _, "canon", "backlog", "order"]
-                    | [
-                        "canon",
-                        "specs" | "proposals" | "plans" | "epics" | "tags",
-                        _
-                    ]
-                    | ["canon", "plans", _, "order"]
-            ),
-            Handler::Canon,
-        ),
+        (canon(&parts), Handler::Canon),
         (
             matches!(
                 parts.as_slice(),
@@ -119,6 +101,38 @@ fn commands(request: &Request<Body>) -> Option<Handler> {
         .into_iter()
         .find_map(|(matches, handler)| matches.then_some(handler))
         .or_else(|| monitors(request))
+}
+fn canon(parts: &[&str]) -> bool {
+    matches!(
+        parts,
+        ["canon", "list" | "mcp-grants"]
+            | ["canon", "mcp-grants", _, "allow" | "deny" | "revoke"]
+            | ["canon", "specs", _, "proposals"]
+            | ["canon", "specs", _, "criteria", _]
+            | [
+                "canon",
+                "epics",
+                _,
+                "comments" | "activity" | "progress" | "specs"
+            ]
+            | ["sessions", _, "canon", _]
+            | ["sessions", _, "canon", "queue", "edits"]
+            | ["sessions", _, "canon", "queue", "holds" | "take", _]
+            | ["projects", _, "canon"]
+            | [
+                "projects",
+                _,
+                "canon",
+                "plans" | "epics" | "tags" | "priorities" | "files"
+            ]
+            | ["projects", _, "canon", "backlog", "order"]
+            | [
+                "canon",
+                "specs" | "proposals" | "plans" | "epics" | "tags",
+                _
+            ]
+            | ["canon", "plans", _, "order"]
+    )
 }
 fn monitors(request: &Request<Body>) -> Option<Handler> {
     let path = request.uri().path();

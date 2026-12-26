@@ -1,4 +1,6 @@
 import { CanonProposalCards } from "../canon/CanonProposalCard.tsx";
+import { useCanonProposals } from "../canon/useCanonProposal.ts";
+import type { ReplyProposal } from "@/app/canonProposals";
 import { useButlerStore } from "@/app/store.ts";
 import { InitiatedApprovalLine } from "./InitiatedApprovalLine";
 import { InitiatedPanels } from "./InitiatedPanels";
@@ -36,11 +38,12 @@ export function AssistantMessageBody({ message, running, liveActivity, turnLiveB
   attachedParts?: ReactNode;
 }) {
   useAppLocale();
+  const { proposals, refresh } = useCanonProposals(message.canon_proposals ?? [], running);
   const kept = useKeptLiveActivity(liveActivity);
   const hasPhaseActivity = projectTurnActivity(message.turn_activity_rows ?? [], message.turn_id).phaseActivities.length > 0;
   const bubble = isGeneralChat(message.chat_id);
   const proposal = visibleProposal(message);
-  const attachments = <AssistantAttachments message={message}>{attachedParts}</AssistantAttachments>;
+  const attachments = <AssistantAttachments message={message} proposals={proposals} refresh={refresh}>{attachedParts}</AssistantAttachments>;
   return (
     <>
       {!bubble && !turnLiveBelow && <MessageTurnActivity message={message} live={liveActivity} kept={kept} />}
@@ -65,12 +68,12 @@ export function AssistantMessageBody({ message, running, liveActivity, turnLiveB
           ) : null}
           <MessageBubbleAttachments>
             {stewardProgress && <ErrorBoundary fallback={null}><StewardParentProgress progress={stewardProgress} /></ErrorBoundary>}
-            {!failureNotice && <AnswerBlocks sets={message.answer_blocks} receipts={message.canon_proposals} messageId={message.id} replyText={message.text}
+            {!failureNotice && <AnswerBlocks sets={message.answer_blocks} proposals={proposals} messageId={message.id} replyText={message.text}
               sessionId={message.chat_id} turnId={message.turn_id} />}
             {attachments}
           </MessageBubbleAttachments>
         </> : <>
-          <AnswerReply message={message} failureNotice={failureNotice} stewardProgress={stewardProgress} refreshFileUrls={refreshFileUrls} />
+          <AnswerReply message={message} proposals={proposals} failureNotice={failureNotice} stewardProgress={stewardProgress} refreshFileUrls={refreshFileUrls} />
           {attachments}
         </>}
       </MessageLiveGroup>
@@ -78,15 +81,16 @@ export function AssistantMessageBody({ message, running, liveActivity, turnLiveB
   );
 }
 
-function AnswerReply({ message, failureNotice, stewardProgress, refreshFileUrls }: {
+function AnswerReply({ message, proposals, failureNotice, stewardProgress, refreshFileUrls }: {
   message: MessageRecord;
+  proposals: readonly ReplyProposal[];
   failureNotice: boolean;
   stewardProgress?: AnchoredStewardProgress;
   refreshFileUrls: RefreshFileUrls;
 }) {
   const reply = failureNotice
     ? <AssistantFailureNotice message={message} />
-    : <AssistantReply message={message} refreshFileUrls={refreshFileUrls} />;
+    : <AssistantReply message={message} proposals={proposals} refreshFileUrls={refreshFileUrls} />;
   if (!stewardProgress) return reply;
   return (
     <Stack data-test-class="steward-message-content" gap="md">
@@ -98,12 +102,17 @@ function AnswerReply({ message, failureNotice, stewardProgress, refreshFileUrls 
   );
 }
 
-function AssistantAttachments({ message, children }: { message: MessageRecord; children: ReactNode }) {
+function AssistantAttachments({ message, proposals, refresh, children }: {
+  message: MessageRecord;
+  proposals: readonly ReplyProposal[];
+  refresh: (id: string) => Promise<void>;
+  children: ReactNode;
+}) {
   const sessionId = useButlerStore(state => state.activeChatId);
   const projectId = useButlerStore(state => state.sessionViews[sessionId]?.project_id
     ?? (state.sessionView?.session_id === sessionId ? state.sessionView.project_id : null) ?? null);
   return <>
-    {message.canon_proposals?.length ? <CanonProposalCards ids={message.canon_proposals.map(p => p.proposal_id)} sessionId={sessionId} projectId={projectId} /> : null}
+    <CanonProposalCards proposals={proposals} refresh={refresh} sessionId={sessionId} projectId={projectId} answer={message.answer_blocks} />
     {message.question_summary?.map(question => (
       <Stack key={question.id} gap="none" data-test-class="assistant-question-summary">
         <Typo.Caption tone="tertiary">{question.eyebrow}</Typo.Caption>

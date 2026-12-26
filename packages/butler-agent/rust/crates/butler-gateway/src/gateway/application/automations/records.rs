@@ -271,7 +271,7 @@ fn row_at(item: &Row<'_>, at: usize) -> rusqlite::Result<AutomationRow> {
     })
 }
 /// The stored access mode in column `at`; migration fills every row.
-fn access_at(item: &Row<'_>, at: usize) -> rusqlite::Result<AccessMode> {
+pub(super) fn access_at(item: &Row<'_>, at: usize) -> rusqlite::Result<AccessMode> {
     let stored: String = item.get(at)?;
     serde_json::from_value(serde_json::Value::String(stored)).map_err(|error| {
         rusqlite::Error::FromSqlConversionFailure(at, rusqlite::types::Type::Text, Box::new(error))
