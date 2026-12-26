@@ -16,13 +16,15 @@ export interface TextProps {
   literal?: boolean;
   selectable?: boolean;
   accessibilityLabel?: string;
+  /** Replaces the variant's line height. */
+  lineHeight?: number;
 }
 
 const headings = new Set<TextVariant>(["h1", "h2", "h3", "h4", "h5", "h6", "appTitle", "panelTitle"]);
 const aligns = { start: "left", center: "center", end: "right" } as const;
 
 export function Text({
-  children, variant = "body", tone = "primary", weight, align, lines, numeric, literal, selectable, accessibilityLabel,
+  children, variant = "body", tone = "primary", weight, align, lines, numeric, literal, selectable, accessibilityLabel, lineHeight,
 }: TextProps) {
   const t = useTokens();
   const heading = headings.has(variant);
@@ -34,6 +36,7 @@ export function Text({
     ...textStyle(t, variant, weight),
     ...(tone === "inherit" ? null : { color: t.color(toneColors[tone]) }),
     ...(align ? { textAlign: aligns[align] } : null),
+    ...(lineHeight === undefined ? null : { lineHeight }),
     ...(fontVariant.length ? { fontVariant } : null),
   };
   return (
