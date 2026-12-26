@@ -1,4 +1,4 @@
-//! EXW-06 to EXW-09 and EXW-11: an external program's answer is checked before delivery.
+//! EXW-06 to EXW-09, EXW-11 and EXW-12: an external program's answer is checked before delivery.
 
 use butler_e2e::e2e::{HarnessError, events::LiveEvents, gateway::turn_state, scenario::Access};
 use butler_platform::command_sandbox;
@@ -206,7 +206,52 @@ async fn denied_call_is_no_record(cli: Cli) -> Result<(), HarnessError> {
     run.s.finish().await
 }
 
+/// EXW-12: the final report also closes execution when the call that settled
+/// the Work had to be approved, as every record of a connector's turn does.
+async fn approved_disposition_closes_execution(cli: Cli) -> Result<(), HarnessError> {
+    let setup = setup(cli, "EXW-12", Access::FullAccess)?;
+    let folder = setup.sandbox.chat_folder("general")?;
+    let command = call(
+        "run_command",
+        &json!({"command":"echo ran > ran.txt","summary":"Run step","state_effect":"mutation"}),
+    );
+    let [plan, review, disposition] = settled_work();
+    let script = json!([[plan], [review], [disposition], [command, say("report")]]);
+    let run = start(cli, setup, script).await?;
+    let app = run.s.sandbox.data.join("app-server/butler-client.sqlite");
+    rusqlite::Connection::open(app)?.execute(
+        "INSERT INTO app_connector_deliveries(id,account,payload,created_at,admitted_at) \
+         VALUES('event','account','{}',0,'done')",
+        [],
+    )?;
+    let message =
+        json!({"chat_id":"general","text":"Record and report","client_message_id":"event"});
+    let accepted = run.s.gw.send_message(message).await?;
+    let turn = run.s.gw.accepted_turn(&accepted).await?;
+    for process in 1..=3 {
+        run.started(process).await;
+        let states = ["waiting_for_form", "delivered", "failed"];
+        let limit = Duration::from_secs(30);
+        let paused = run.s.gw.wait_turn("general", &turn, &states, limit).await?;
+        assert_eq!(turn_state(&paused), "waiting_for_form", "{paused}");
+        approve(&run.s, "general", "allow", None).await?;
+    }
+    run.answered("report").await?;
+    let prompts = run.prompts();
+    assert!(prompts[3].contains("Execution is settled."), "{prompts:?}");
+    let results = run.tool_results();
+    assert!(
+        results
+            .last()
+            .is_some_and(|result| result.contains("final_report_tool_execution_blocked")),
+        "{results:?}"
+    );
+    assert!(!folder.join("ran.txt").exists());
+    run.s.finish().await
+}
+
 both! {
+    approved_disposition_closes_execution: exw_12_claude_approved_disposition, exw_12_agy_approved_disposition;
     denied_call_is_no_record: exw_11_claude_denied_call, exw_11_agy_denied_call;
     refused_answer_is_replaced: exw_06_claude_refused_once, exw_06_agy_refused_once;
     refusals_are_limited: exw_07_claude_refusal_limit, exw_07_agy_refusal_limit;

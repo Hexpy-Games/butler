@@ -12,8 +12,8 @@ use super::super::continuation::{
     AuthorityBatch, AuthorityLoopContinuation, Refusal, RefusedCall, unexecuted_call,
 };
 use super::super::contracts::{
-    AuthorityDecision, ModelRoundTool, ModelRoundToolCall, PreparedPolicy, ToolCallOrigin,
-    ToolError, ToolResult,
+    AuthorityDecision, BatchDisposition, ModelRoundTool, ModelRoundToolCall, PreparedPolicy,
+    ToolCallOrigin, ToolError, ToolResult,
 };
 use super::super::driver::{Invocation, batch::refuse_call};
 use super::super::guided_ports::GuidedInvocation;
@@ -21,6 +21,7 @@ use super::super::ports::propagated;
 use super::super::progress::{Status, authority_terminal};
 use super::super::state::{State, validate_decision};
 use super::super::tool_batch;
+use super::handler::settle;
 
 /// The prompt to launch the external runner with.
 pub(super) struct ResolvedPrompt {
@@ -30,6 +31,8 @@ pub(super) struct ResolvedPrompt {
     pub tool_output: Option<String>,
     /// The output of the calls that ran before it in the same reply.
     pub earlier_output: Option<String>,
+    /// What the approved call asks of the turn.
+    pub disposition: Option<BatchDisposition>,
 }
 
 impl ResolvedPrompt {
@@ -39,6 +42,7 @@ impl ResolvedPrompt {
             prompt_without_history: None,
             tool_output: None,
             earlier_output: None,
+            disposition: None,
         }
     }
 }
@@ -114,6 +118,7 @@ pub(super) async fn resolve_prompt(
             prompt_without_history: prepared.prompt_without_history.clone(),
             tool_output: None,
             earlier_output: None,
+            disposition: None,
         }));
     };
     let Some(decision) = &prepared.authority_decision else {
@@ -246,6 +251,7 @@ async fn resolve_butler_origin_decision(
 ) -> Result<Result<ResolvedPrompt, Box<AuthorityLoopContinuation>>, AgentLoopError> {
     let name = &call.name;
     let note = earlier.note();
+    let mut disposition = None;
     let (prompt, tool_output) = match decision {
         AuthorityDecision::Allow => {
             let executed = execute_single_call(input, state, batch_tools, call).await?;
@@ -257,9 +263,13 @@ async fn resolve_butler_origin_decision(
             }
             let message =
                 result_message(input, call, &executed.result, Some(continuation_call_id)).await?;
-            let ok = executed.result.ok;
+            let mut content = message.content.to_string();
+            let result = &executed.result;
+            let asked = settle(input, state, batch_tools, call, result, &mut content).await?;
+            disposition = Some(asked);
+            let ok = result.ok;
             state.tool_results.push(executed.result);
-            allowed_prompt(call, ok, note, &message.content)
+            allowed_prompt(call, ok, note, &content)
         }
         AuthorityDecision::Deny => {
             let refused = refuse_call(input, call, Refusal::Denied, RefusedCall::Pending).await?;
@@ -283,6 +293,7 @@ async fn resolve_butler_origin_decision(
         prompt_without_history: None,
         tool_output,
         earlier_output: earlier.output(input).await?,
+        disposition,
     }))
 }
 

@@ -99,7 +99,16 @@ impl TurnToolHandler<'_, '_> {
         let message = result_message(self.input, &call, &executed.result, None).await?;
         let mut content = message.content.to_string();
         if !refused {
-            self.settle(&call, &executed.result, &mut content).await?;
+            let asked = settle(
+                self.input,
+                self.state,
+                self.tools,
+                &call,
+                &executed.result,
+                &mut content,
+            )
+            .await?;
+            self.disposition = Some(asked);
         }
         if let Some((_, ran)) = &mut self.reply {
             let call_id = self.input.policy.operation_result_call_id(&call.id);
@@ -111,34 +120,33 @@ impl TurnToolHandler<'_, '_> {
     }
 }
 
-impl TurnToolHandler<'_, '_> {
-    /// Asks the policy, as after a direct model's batch, what this call means
-    /// for the turn. A later call of the reply replaces the answer.
-    async fn settle(
-        &mut self,
-        call: &ModelRoundToolCall,
-        result: &ToolResult,
-        content: &mut String,
-    ) -> Result<(), AgentLoopError> {
-        let disposition = after_batch(
-            self.input,
-            std::slice::from_ref(call),
-            std::slice::from_ref(result),
-            self.state.iteration,
-        )
-        .await?;
-        if disposition == BatchDisposition::FinalReport {
-            let offers_blocks = self
-                .tools
-                .iter()
-                .any(|tool| tool.name == ToolName::AnswerBlocks);
-            content.push_str("\n\n");
-            content.push_str(&final_report_instruction(offers_blocks));
-        }
-        self.disposition = Some(disposition);
-        Ok(())
+/// Asks the policy, as after a direct model's batch, what a call that ran means
+/// for the turn, and tells the program in `content` when it is time to report.
+/// A later call of the same reply replaces the answer.
+pub(super) async fn settle(
+    input: &Invocation<'_>,
+    state: &State,
+    tools: &[ModelRoundTool],
+    call: &ModelRoundToolCall,
+    result: &ToolResult,
+    content: &mut String,
+) -> Result<BatchDisposition, AgentLoopError> {
+    let disposition = after_batch(
+        input,
+        std::slice::from_ref(call),
+        std::slice::from_ref(result),
+        state.iteration,
+    )
+    .await?;
+    if disposition == BatchDisposition::FinalReport {
+        let offers_blocks = tools.iter().any(|tool| tool.name == ToolName::AnswerBlocks);
+        content.push_str("\n\n");
+        content.push_str(&final_report_instruction(offers_blocks));
     }
+    Ok(disposition)
+}
 
+impl TurnToolHandler<'_, '_> {
     /// Applies what the last call asked; returns whether the turn now waits.
     fn apply_disposition(&mut self) -> bool {
         match self.disposition.take() {
