@@ -100,12 +100,10 @@ pub(super) fn invocation(
         "BUTLER_DATA".into(),
         input.butler_data.to_string_lossy().into_owned(),
     );
-    if !command_sandbox::contained_reads_scoped() {
-        environment.insert(
-            butler_platform::data_paths::ATTACHMENT_IDS_ENV.into(),
-            input.attachments.join(","),
-        );
-    }
+    environment.insert(
+        butler_platform::data_paths::ATTACHMENT_IDS_ENV.into(),
+        input.attachments.join(","),
+    );
     // A background command has no timeout; MXC needs a number, and
     // `u32::MAX` ms is the largest.
     let timeout = if input.background {

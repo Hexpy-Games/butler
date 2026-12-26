@@ -27,6 +27,8 @@ pub struct Plan {
     pub secrets: Vec<WinPath>,
     /// Existing credential roots, resolved by host discovery before redirection.
     pub credentials: Vec<WinPath>,
+    /// Exact attachment files of the command's conversation, read-only.
+    pub attachments: Vec<WinPath>,
     /// Observation: project and extra roots become read grants; only the command temp is writable.
     pub read_only: bool,
 }
@@ -103,8 +105,11 @@ impl Plan {
             }
             deny.push(secret.clone());
         }
-        self.validate(&write, &read, &deny, &scratch)?;
-        let read = minimal_read_grants(&read, &write, &deny);
+        let all_read = [read.as_slice(), &self.attachments].concat();
+        self.validate(&write, &all_read, &deny, &scratch)?;
+        // An attachment never lies below another grant, and the reduction is quadratic.
+        let mut read = minimal_read_grants(&read, &write, &deny);
+        read.extend_from_slice(&self.attachments);
         let env: Vec<_> = env
             .iter()
             .map(|(key, value)| format!("{key}={value}"))
@@ -140,6 +145,7 @@ impl Plan {
             if grant.is_within(&self.data)
                 && !scratch.contains(grant)
                 && !(chat_project && grant == &self.project)
+                && (!self.attachments.contains(grant) || write.contains(grant))
             {
                 return Err("non-scratch data grant");
             }

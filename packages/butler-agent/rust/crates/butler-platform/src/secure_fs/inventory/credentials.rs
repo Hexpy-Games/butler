@@ -144,17 +144,15 @@ pub(crate) fn secret_roots(environment: &HashMap<String, String>) -> Vec<PathBuf
 /// Sandbox-only read policy for Butler's own data: deny `data`, allow back
 /// `readable` and the admitted `attachments` in `message_files`, deny again
 /// `redenied` and `app_profiles`. Never feeds the
-/// credential snapshot (it may name large folders). Windows reads reach only
-/// granted roots, so data is never readable there to begin with; only the
-/// re-denials under a granted root apply.
+/// credential snapshot (it may name large folders). On Windows data is
+/// readable only through granted roots and the admitted `attachments`; under
+/// a granted root only the re-denials apply.
 pub(crate) struct DataReadPolicy {
     #[cfg(not(windows))]
     pub data: Option<PathBuf>,
     #[cfg(not(windows))]
     pub readable: Vec<PathBuf>,
-    #[cfg(not(windows))]
     pub message_files: Option<PathBuf>,
-    #[cfg(not(windows))]
     pub attachments: Vec<String>,
     pub redenied: Vec<PathBuf>,
     pub app_profiles: Vec<PathBuf>,
@@ -198,11 +196,9 @@ pub(crate) fn data_read_policy(environment: &HashMap<String, String>) -> DataRea
         }
     }
     DataReadPolicy {
-        #[cfg(not(windows))]
         message_files: data
             .as_ref()
             .map(|data| data.join(crate::data_paths::MESSAGE_FILES)),
-        #[cfg(not(windows))]
         attachments: environment
             .get(crate::data_paths::ATTACHMENT_IDS_ENV)
             .into_iter()

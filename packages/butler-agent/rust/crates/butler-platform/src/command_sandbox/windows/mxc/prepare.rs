@@ -177,6 +177,7 @@ fn prepare(
         tools,
         secrets,
         credentials,
+        attachments: attachment_grants(host)?,
         read_only,
     };
     check_scratch(writable, &plan)?;
@@ -224,6 +225,36 @@ fn granted_denials(
     Ok(secrets)
 }
 
+/// The conversation's attachment files and text sidecars that are regular
+/// files directly in the attachment folder.
+fn attachment_grants(host: &HashMap<String, String>) -> Result<Vec<WinPath>, Error> {
+    let policy = crate::command_sandbox::credentials::data_read_policy(host);
+    let Some(message_files) = policy.message_files.filter(|path| path.is_dir()) else {
+        return Ok(Vec::new());
+    };
+    // An unusable attachment folder must not refuse commands either.
+    let Ok(folder) = physical_for(&message_files, "attachment folder") else {
+        return Ok(Vec::new());
+    };
+    let mut grants = Vec::new();
+    for id in &policy.attachments {
+        for name in [id.clone(), format!("{id}.txt")] {
+            let path = message_files.join(&name);
+            if !fs::symlink_metadata(&path).is_ok_and(|entry| entry.is_file()) {
+                continue;
+            }
+            // One unreadable attachment must not refuse the chat's other commands.
+            let Ok(grant) = physical_for(&path, "attachment") else {
+                continue;
+            };
+            if grant == folder.join(&name)? {
+                grants.push(grant);
+            }
+        }
+    }
+    Ok(grants)
+}
+
 /// The caller's writable roots must be exactly the plan's scratch roots.
 fn check_scratch(writable: &[&Path], plan: &Plan) -> Result<(), Error> {
     if writable
@@ -244,6 +275,8 @@ fn normalize_host_roots(
     let mut env: BTreeMap<String, String> = host
         .iter()
         .map(|(k, v)| (k.to_ascii_uppercase(), v.clone()))
+        // Policy input only; a real `git.exe` limits one variable to 32,767 characters.
+        .filter(|(k, _)| k != crate::data_paths::ATTACHMENT_IDS_ENV)
         .collect();
     let data = PathBuf::from(environment::get(&env, "BUTLER_DATA").ok_or("BUTLER_DATA required")?);
     for dir in writable {
