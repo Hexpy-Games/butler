@@ -9,7 +9,7 @@ use std::fs::OpenOptions;
 use std::io::Write;
 use std::path::PathBuf;
 
-use butler_e2e::e2e::fake_env::sensitive_env_names;
+use butler_e2e::e2e::fake_env::{last_work_id, sensitive_env_names, wait_for_file, with_work_id};
 use serde::Deserialize;
 use serde_json::{Value, json};
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader, Lines, Stdin};
@@ -19,6 +19,10 @@ use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader, Lines, Stdin};
 enum Step {
     Call {
         call: Value,
+    },
+    /// Calls the model wrote into one reply.
+    Reply {
+        reply: Vec<Value>,
     },
     CallWithToken {
         call_with_token: String,
@@ -37,6 +41,14 @@ enum Step {
     ToolUpdate {
         tool_update: String,
     },
+    /// The prompt ends in an error.
+    Fail {
+        fail: String,
+    },
+    /// The turn stops here until this file exists.
+    Wait {
+        wait_for: PathBuf,
+    },
     ToolCall {
         tool_call: Option<String>,
     },
@@ -51,6 +63,7 @@ struct FakeAgy {
     session_id: Option<String>,
     mcp_url: Option<String>,
     mcp_auth: Option<String>,
+    work_id: String,
 }
 
 type AnyErr = Box<dyn std::error::Error>;
@@ -69,6 +82,7 @@ async fn main() -> Result<(), AnyErr> {
         session_id: None,
         mcp_url: None,
         mcp_auth: None,
+        work_id: String::new(),
     };
     let env = json!({ "method": "env", "names": sensitive_env_names() });
     server.append_line(&env.to_string())?;
@@ -132,8 +146,17 @@ impl FakeAgy {
                     .collect();
                 let blocks = json!({ "method": "prompt_blocks", "texts": texts });
                 self.append_line(&blocks.to_string())?;
-                self.run_prompt(&session_id, index).await?;
-                self.reply(id, json!({ "stopReason": "end_turn" })).await
+                if let Some(work_id) = last_work_id(&texts.join("\n")) {
+                    self.work_id = work_id;
+                }
+                match self.run_prompt(&session_id, index).await? {
+                    None => self.reply(id, json!({ "stopReason": "end_turn" })).await,
+                    Some(message) => {
+                        let error = json!({ "code": -32000, "message": message });
+                        self.write_json(&json!({ "jsonrpc": "2.0", "id": id, "error": error }))
+                            .await
+                    }
+                }
             }
             _ => {
                 self.append_log(method, params["sessionId"].as_str())?;
@@ -147,20 +170,21 @@ impl FakeAgy {
         }
     }
 
-    async fn run_prompt(&mut self, session_id: &str, index: usize) -> Result<(), AnyErr> {
+    /// Returns the error the prompt ends in, if it does.
+    async fn run_prompt(
+        &mut self,
+        session_id: &str,
+        index: usize,
+    ) -> Result<Option<String>, AnyErr> {
         let steps = self.script.get(index).cloned().unwrap_or_default();
         let mut last_result = String::new();
         for step in steps {
             match step {
                 Step::Call { call } => {
-                    let name = call["name"].as_str().unwrap_or_default();
-                    let (_, response) = self.call_mcp(None, name, &call["arguments"]).await?;
-                    let text = response
-                        .pointer("/result/content/0/text")
-                        .and_then(Value::as_str);
-                    last_result = text.map_or_else(|| response.to_string(), str::to_owned);
-                    let logged = json!({ "method": "tool_result", "text": last_result });
-                    self.append_line(&logged.to_string())?;
+                    last_result = self.run_reply(session_id, &[call]).await?;
+                }
+                Step::Reply { reply } => {
+                    last_result = self.run_reply(session_id, &reply).await?;
                 }
                 Step::CallWithToken {
                     call_with_token,
@@ -194,6 +218,8 @@ impl FakeAgy {
                     });
                     self.notify_update(session_id, update).await?;
                 }
+                Step::Fail { fail } => return Ok(Some(fail)),
+                Step::Wait { wait_for } => wait_for_file(&wait_for).await,
                 Step::ToolCall { tool_call } => {
                     let mut update = json!({
                         "sessionUpdate": "tool_call",
@@ -207,7 +233,30 @@ impl FakeAgy {
                 }
             }
         }
-        Ok(())
+        Ok(None)
+    }
+
+    /// Runs the calls of one reply; returns the last result.
+    async fn run_reply(&mut self, session_id: &str, calls: &[Value]) -> Result<String, AnyErr> {
+        // agy reports the usage of a reply once, ahead of the reply's calls.
+        let usage = json!({ "sessionUpdate": "usage_update", "used": 1, "size": 9 });
+        self.notify_update(session_id, usage).await?;
+        let mut last_result = String::new();
+        for call in calls {
+            let name = call["name"].as_str().unwrap_or_default();
+            let arguments = with_work_id(&call["arguments"], &self.work_id);
+            let (_, response) = self.call_mcp(None, name, &arguments).await?;
+            let text = response
+                .pointer("/result/content/0/text")
+                .and_then(Value::as_str);
+            last_result = text.map_or_else(|| response.to_string(), str::to_owned);
+            if let Some(work_id) = last_work_id(&last_result) {
+                self.work_id = work_id;
+            }
+            let logged = json!({ "method": "tool_result", "text": last_result });
+            self.append_line(&logged.to_string())?;
+        }
+        Ok(last_result)
     }
 
     async fn notify_update(&mut self, session_id: &str, update: Value) -> Result<(), AnyErr> {
@@ -325,7 +374,8 @@ impl FakeAgy {
             .create(true)
             .append(true)
             .open(&self.log_path)?;
-        writeln!(file, "{line}")?;
+        // One write, so that processes running side by side keep whole lines.
+        file.write_all(format!("{line}\n").as_bytes())?;
         Ok(())
     }
 

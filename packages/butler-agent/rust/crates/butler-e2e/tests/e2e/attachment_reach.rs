@@ -311,12 +311,12 @@ async fn attachment_reads_in_project_respect_access_modes() -> Result<(), Harnes
 #[tokio::test]
 async fn commands_read_only_their_own_chats_attachments() -> Result<(), HarnessError> {
     use butler_platform::command_sandbox::{
-        approval_free_reads, contained_reads_scoped, project_write_available,
+        POSIX_SHELL, approval_free_reads, project_write_available,
     };
 
     butler_e2e::gate!();
     butler_e2e::skip_unless!(
-        approval_free_reads() && project_write_available() && !contained_reads_scoped(),
+        approval_free_reads() && project_write_available(),
         "Requires attachment reads in the read-only and project-write sandboxes"
     );
     let (url, script, server) = stub::start().await?;
@@ -333,8 +333,24 @@ async fn commands_read_only_their_own_chats_attachments() -> Result<(), HarnessE
     let csv = upload(&s, "data.csv", "text/csv", marker.as_bytes()).await?;
     let png = butler_e2e::e2e::media::digits_png("4821", 12);
     let image = upload(&s, "digits.png", "image/png", &png).await?;
-    let cat = format!("cat '{}'", file_path(&s, &csv).display());
-    let read_both = format!("{cat} && wc -c < '{}'", file_path(&s, &image).display());
+    let cat_file = |file: &Value| {
+        let path = file_path(&s, file);
+        if POSIX_SHELL {
+            format!("cat '{}'", path.display())
+        } else {
+            format!("Get-Content -Raw -LiteralPath '{}'", path.display())
+        }
+    };
+    let cat = cat_file(&csv);
+    let image_path = file_path(&s, &image);
+    let read_both = if POSIX_SHELL {
+        format!("{cat} && wc -c < '{}'", image_path.display())
+    } else {
+        format!(
+            "{cat}; [IO.File]::ReadAllBytes('{}').Length",
+            image_path.display()
+        )
+    };
     let id = send(&s, "Keep these attachments.", &[csv, image]).await?;
     delivered(&s, "general", &id).await?;
 
@@ -360,17 +376,24 @@ async fn commands_read_only_their_own_chats_attachments() -> Result<(), HarnessE
         assert!(output.contains(&png.len().to_string()), "{output}");
     }
 
+    // This chat holds an attachment of its own, so a file grant is in force while the other is refused.
+    let own = project_attachment(&s, &chat).await?;
+    let read_own = cat_file(&own);
+    let id = send_to(&s, &chat, "Keep this attachment.", &[own], Access::Auto).await?;
+    delivered(&s, &chat, &id).await?;
+
     for effect in ["read_only", "mutation"] {
         let prompt = format!("Read the other chat's file with {effect}.");
         command(
             &prompt,
-            json!({"command":cat,"summary":prompt,"state_effect":effect}),
+            json!({"command":format!("{read_own}; {cat}"),"summary":prompt,"state_effect":effect}),
         );
         let id = send_to(&s, &chat, &prompt, &[], Access::Auto).await?;
         delivered(&s, &chat, &id).await?;
         assert_counts(&s, &id, 0, 0)?;
         let output = outputs(&s, &chat, &id, &script, &prompt).await?.join("\n");
         assert!(!output.contains(marker), "{output}");
+        assert!(output.contains("PROJECT-ATTACHMENT-MARKER"), "{output}");
     }
 
     let prompt = "Read the other chat's file without a sandbox.";
