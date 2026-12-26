@@ -203,10 +203,19 @@ async fn delete_a_general_archive(s: &Scenario, script: &Script) -> Result<(), H
     let holds = "SELECT count(*) FROM app_initiated_messages WHERE kind='command_event' AND (payload_json LIKE '%echo done%' OR text LIKE '%echo done%')";
     assert_eq!(count(s, holds)?, 1);
     seed_connector(s, "gone-connector")?;
+    // Claimed, so the held one is not delivered before the clear.
+    Connection::open(app_database(s))?.execute(
+        "INSERT INTO app_initiated_messages(id,chat_id,kind,source_key,text,payload_json,state,posting,created_at) SELECT 'cleared-'||value,'general','command_event','cleared-'||value,'echo withdrawn-marker','{\"command\":\"echo withdrawn-marker\"}',value,value='held',?1 FROM json_each('[\"held\",\"waiting\"]')",
+        [before_now(Duration::ZERO)],
+    )?;
     let cleared =
         s.gw.post("/sessions/general/clear", json!({"title":"Cleared"}))
             .await?;
     assert_eq!(cleared.status, 200, "{}", cleared.text);
+    let marked = "SELECT count(*) FROM app_initiated_messages WHERE payload_json LIKE '%withdrawn-marker%' OR text LIKE '%withdrawn-marker%'";
+    assert_eq!(count(s, marked)?, 0);
+    let withdrawn = "SELECT count(*) FROM app_initiated_messages WHERE id LIKE 'cleared-%' AND state='withdrawn'";
+    assert_eq!(count(s, withdrawn)?, 2);
     let archive = cleared.data()["archived_session"]["id"]
         .as_str()
         .unwrap()

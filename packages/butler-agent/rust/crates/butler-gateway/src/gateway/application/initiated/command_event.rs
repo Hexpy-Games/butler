@@ -336,11 +336,12 @@ pub(super) fn withdraw(db: &Connection, job: &str) -> Result<(), AppStorageError
     })
 }
 
+/// Ends a chat's waiting and held command rows, keeping nothing of the command.
 pub(in crate::gateway::application) fn withdraw_chat(
     db: &Connection,
     chat: &str,
 ) -> Result<(), AppStorageError> {
-    db.execute("UPDATE app_initiated_messages SET state='withdrawn',posting=0 WHERE chat_id=?1 AND kind IN ('command_event','command_limit') AND state IN ('waiting','held')", [chat])
+    db.execute("UPDATE app_initiated_messages SET state='withdrawn',posting=0,text='',payload_json='{}' WHERE chat_id=?1 AND kind IN ('command_event','command_limit') AND state IN ('waiting','held')", [chat])
         .map_err(AppStorageError::sqlite)?;
     Ok(())
 }
