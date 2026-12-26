@@ -5,7 +5,7 @@ import { useButlerStore } from "@/app/store";
 import { notifyError } from "@/app/notifications";
 import {
   Button, ButtonContainer, Dialog, DialogContent, DialogDescription, DialogHeader,
-  DialogTitle, Stack,
+  DialogTitle, Spinner, Stack,
 } from "@/butler-ds";
 
 export function ClearGeneralDialog({ open, onOpenChange }: {
@@ -41,7 +41,7 @@ export function ClearGeneralDialog({ open, onOpenChange }: {
         }}>{appCopy.clearChat.manageMemory}</Button>
         <ButtonContainer size="sm">
           <Button ref={cancel} size="sm" variant="ghost" disabled={pending} onClick={() => onOpenChange(false)}>{appCopy.common.cancel}</Button>
-          <Button size="sm" disabled={pending} onClick={() => { void clear(); }}>{appCopy.clearChat.clear}</Button>
+          <Button size="sm" iconStart={pending ? <Spinner size={14} /> : undefined} disabled={pending} onClick={() => { void clear(); }}>{appCopy.clearChat.clear}</Button>
         </ButtonContainer>
       </Stack>
     </DialogContent>
