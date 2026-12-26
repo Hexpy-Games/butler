@@ -64,8 +64,8 @@ try {
     const captureDecision = (region: Locator, name: string, caption: string) => capture(page, region, name, caption, language, theme, width);
     await proposalDecisions(page, gateway, language, captureDecision);
     await routedDecisions(page, gateway, captureDecision, language);
-    if (language === "en" || (width === 390 && theme === "light")) await replyCaptions(page, gateway, language, width);
     await gateway.showView(session([]));
+    if (language === "en" || (width === 390 && theme === "light")) await replyCaptions(page, gateway, language, width);
     if (language === "en") {
       await gateway.approval();
       await page.getByText("Weekdays at 7:50 AM", { exact: true }).waitFor();

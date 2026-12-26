@@ -60,6 +60,11 @@ export async function installInitiatedGateway(page: Page, language: "ko" | "en",
     conversation_background: { source: { kind: "none" as const }, overlay: 0 } };
   const requests: { path: string; body: unknown; at: number }[] = [];
   await page.addInitScript(code => {
+    // A replaced history starts alone: what the App kept of the old one goes before it loads.
+    if (sessionStorage.getItem("fixture:history-replaced")) {
+      sessionStorage.removeItem("fixture:history-replaced");
+      for (const key of Object.keys(localStorage)) if (key.startsWith("butler:message-cache:v1:")) localStorage.removeItem(key);
+    }
     if (!localStorage.getItem("butler:app-ui-state:v1")) localStorage.setItem("butler:app-ui-state:v1", JSON.stringify({ schema: "butler.app-ui-state.v1", cached_at: new Date().toISOString(), active_session_id: "general", left_open: true, right_open: false }));
     const notifications: unknown[] = [];
     Object.assign(window, { __notifications: notifications });
@@ -131,6 +136,10 @@ export async function installInitiatedGateway(page: Page, language: "ko" | "en",
       id: ++eventId, type, created_at: "2026-10-26T21:00:00Z", payload,
     });
   };
+  const reloadWithNewHistory = async () => {
+    await page.evaluate(() => sessionStorage.setItem("fixture:history-replaced", "1"));
+    await page.reload();
+  };
   return { requests, emit, async showView(next: SessionView) {
     view = next;
     await page.evaluate(id => {
@@ -138,11 +147,11 @@ export async function installInitiatedGateway(page: Page, language: "ko" | "en",
       const cached = JSON.parse(localStorage.getItem(key)!);
       localStorage.setItem(key, JSON.stringify({ ...cached, active_session_id: id }));
     }, next.session_id);
-    await page.reload();
+    await reloadWithNewHistory();
   }, async show(message: MessageRecord) {
     const sameMessage = view.messages[0]?.id === message.id;
     view = session([message]);
-    if (!sameMessage) await page.reload();
+    if (!sameMessage) await reloadWithNewHistory();
     else await emit("message.updated", { session_id: "general", message });
   }, async arrive(message: MessageRecord) {
     view = session([message]); general.unread = true;
