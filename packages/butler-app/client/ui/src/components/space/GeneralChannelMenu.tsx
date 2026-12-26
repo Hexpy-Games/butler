@@ -1,12 +1,10 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { appCopy, useAppLocale } from "@/app/copy";
-import { ACTIVE_TURN_STATES } from "@/app/constants";
-import { useButlerStore } from "@/app/store";
 import { useComposerStore } from "../conversation/composerStore";
 import type { SpaceRowData } from "@/app/space/projection";
 import {
   Archive, DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger,
-  IconButton, IconSlot, MessageSquarePlus, MoreHorizontal, Tooltip,
+  IconButton, IconSlot, MessageSquarePlus, MoreHorizontal,
 } from "@/butler-ds";
 import { ClearGeneralDialog } from "./ClearGeneralDialog";
 
@@ -15,17 +13,6 @@ export function GeneralChannelMenu({ row, open, onOpenChange }: {
 }) {
   useAppLocale();
   const [confirm, setConfirm] = useState(false);
-  const [ready, setReady] = useState(false);
-  const view = useButlerStore(s => s.sessionViews.general);
-  const busy = !ready || ACTIVE_TURN_STATES.has(view?.active_turn?.state ?? "") || ACTIVE_TURN_STATES.has(row.session?.active_turn_state ?? "") ||
-    Boolean(view?.authority_requests?.length || row.session?.attention_required || row.session?.running_delegated_work);
-  useEffect(() => {
-    if (!open) return;
-    let cancelled = false;
-    setReady(false);
-    void useButlerStore.getState().refreshSessionObserver("general").then(loaded => { if (!cancelled) setReady(loaded); });
-    return () => { cancelled = true; };
-  }, [open]);
   return <>
     <DropdownMenu open={open} onOpenChange={onOpenChange}>
       <DropdownMenuTrigger asChild>
@@ -35,13 +22,11 @@ export function GeneralChannelMenu({ row, open, onOpenChange }: {
         <DropdownMenuItem onSelect={() => useComposerStore.getState().insertSessionReference?.({ sessionId: "general", titleSnapshot: row.title })}>
           <IconSlot size="sm"><MessageSquarePlus /></IconSlot>{appCopy.space.reference}
         </DropdownMenuItem>
-        <Tooltip label={busy ? appCopy.clearChat.busy : undefined}>
-          <DropdownMenuItem disabled={busy} onSelect={() => setConfirm(true)}>
-            <IconSlot size="sm"><Archive /></IconSlot>{appCopy.clearChat.title}
-          </DropdownMenuItem>
-        </Tooltip>
+        <DropdownMenuItem onSelect={() => setConfirm(true)}>
+          <IconSlot size="sm"><Archive /></IconSlot>{appCopy.clearChat.title}
+        </DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>
-    <ClearGeneralDialog open={confirm} onOpenChange={setConfirm} busy={busy} />
+    <ClearGeneralDialog open={confirm} onOpenChange={setConfirm} />
   </>;
 }

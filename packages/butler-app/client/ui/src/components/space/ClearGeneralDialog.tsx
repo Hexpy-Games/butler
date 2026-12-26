@@ -5,11 +5,11 @@ import { useButlerStore } from "@/app/store";
 import { notifyError } from "@/app/notifications";
 import {
   Button, ButtonContainer, Dialog, DialogContent, DialogDescription, DialogHeader,
-  DialogTitle, Stack, Tooltip,
+  DialogTitle, Stack,
 } from "@/butler-ds";
 
-export function ClearGeneralDialog({ open, onOpenChange, busy }: {
-  open: boolean; onOpenChange(open: boolean): void; busy: boolean;
+export function ClearGeneralDialog({ open, onOpenChange }: {
+  open: boolean; onOpenChange(open: boolean): void;
 }) {
   const locale = useAppLocale();
   const [pending, setPending] = useState(false);
@@ -41,9 +41,7 @@ export function ClearGeneralDialog({ open, onOpenChange, busy }: {
         }}>{appCopy.clearChat.manageMemory}</Button>
         <ButtonContainer size="sm">
           <Button ref={cancel} size="sm" variant="ghost" disabled={pending} onClick={() => onOpenChange(false)}>{appCopy.common.cancel}</Button>
-          <Tooltip label={busy ? appCopy.clearChat.busy : undefined}>
-            <Button size="sm" disabled={pending || busy} onClick={() => { void clear(); }}>{appCopy.clearChat.clear}</Button>
-          </Tooltip>
+          <Button size="sm" disabled={pending} onClick={() => { void clear(); }}>{appCopy.clearChat.clear}</Button>
         </ButtonContainer>
       </Stack>
     </DialogContent>

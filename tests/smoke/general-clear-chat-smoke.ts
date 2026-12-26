@@ -203,6 +203,26 @@ async function clearDropsSessionInfo() {
     await dialog.waitFor({ state: "hidden" });
     await page.locator('[data-session-section="order"]').waitFor({ state: "detached" });
     assert.equal(orderItems(await readOrder(server, "general")).length, 0);
+
+    const stop = page.locator('[data-test-class="composer-card"]').getByRole("button", { name: copy.composer.stop, exact: true });
+    const send = async (text: string) => {
+      const preview = page.locator('[data-slot="composer-compact-preview"]');
+      if (await preview.isVisible()) await preview.click();
+      await page.locator('[contenteditable="true"]').fill(text);
+      await page.locator('[data-test-class="composer-send-button"]').click();
+      await stop.waitFor();
+    };
+    await send("비울 때 진행 중인 요청입니다.");
+    await page.getByText("확인하고 있습니다.").first().waitFor();
+    await rowMenu(page);
+    await page.getByRole("menuitem", { name: copy.clearChat.title, exact: true }).click();
+    await dialog.getByRole("button", { name: copy.clearChat.clear, exact: true }).click();
+    await dialog.waitFor({ state: "hidden" });
+    await page.getByText("비울 때 진행 중인 요청입니다.").waitFor({ state: "hidden" });
+    await page.getByText("확인하고 있습니다.").waitFor({ state: "hidden" });
+    await stop.waitFor({ state: "hidden" });
+    await send("비운 뒤 보낸 요청입니다.");
+    await page.getByText("비운 뒤 보낸 요청입니다.").first().waitFor();
   } finally { release(); await browser.close(); await server.stop(); rmSync(dir, { recursive: true, force: true }); }
 }
 for (const width of captureCells([1280, 375])) for (const theme of captureCells(["light", "dark"] as const)) await capture(width, theme);
