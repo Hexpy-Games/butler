@@ -1,5 +1,6 @@
 use super::*;
 use crate::manage_chats::access::unavailable;
+use butler_e2e::e2e::gateway::turn_state;
 #[path = "ordering.rs"]
 mod ordering;
 #[path = "pause.rs"]
@@ -135,6 +136,7 @@ async fn ss2_a_retried_report_keeps_its_origin() -> Result<(), HarnessError> {
     butler_e2e::gate!();
     let (mut s, _) = setup("SS2-RETRY", "2026-10-27T12:00:00.000Z").await?;
     create(&s, "general-report", "general", "2026-10-28T12:00:00.000Z").await?;
+    edit(&s, json!({"access_mode":"auto"})).await?;
     s.provider()?.set_chat_responder(unavailable);
     let run =
         s.gw.post("/automations/general-report/run", json!({}))
@@ -148,12 +150,26 @@ async fn ss2_a_retried_report_keeps_its_origin() -> Result<(), HarnessError> {
     let origin = origin_of(&failed);
     assert_eq!(origin["kind"], "schedule_report", "{failed}");
     assert!(failed.get("retries_turn_id").is_none(), "{failed}");
-    // A retried turn reports to no run, and takes the chat's access.
+    // The chat allows everything here; the retry keeps to what its schedule allows.
     let again = retried(&s, &turn).await?;
     let reply = reply_of(&s, &again).await?;
     assert_eq!(origin_of(&reply), origin);
     assert_eq!(reply["retries_turn_id"], turn.as_str(), "{reply}");
     assert_eq!(reply_of(&s, &turn).await?["retryable"], false);
+    let controls = &s.gw.turn("general", &again).await?.unwrap()["execution_controls"];
+    assert_eq!(controls["access_mode"], "auto", "{controls}");
+    assert_eq!(
+        controls["schedule_run"]["automation_id"], "general-report",
+        "{controls}"
+    );
+    // Now the chat allows less than the schedule.
+    let narrowed =
+        s.gw.patch(
+            "/sessions/general/controls",
+            json!({"access_mode":"read_only"}),
+        )
+        .await?;
+    assert_eq!(narrowed.status, 200, "{}", narrowed.text);
     s.provider()?
         .set_chat_responder(|_| Some(butler_e2e::e2e::provider::title_response("Retried.")));
     let last = retried(&s, &again).await?;
@@ -173,10 +189,80 @@ async fn ss2_a_retried_report_keeps_its_origin() -> Result<(), HarnessError> {
         "{events:?}"
     );
     let controls = &s.gw.turn("general", &last).await?.unwrap()["execution_controls"];
-    assert!(controls["schedule_run"].is_null(), "{controls}");
-    assert_eq!(controls["access_mode"], "full_access", "{controls}");
+    assert_eq!(controls["access_mode"], "read_only", "{controls}");
+    assert_eq!(
+        controls["schedule_run"]["automation_id"], "general-report",
+        "{controls}"
+    );
     s.restart().await?;
     assert_eq!(origin_of(&reply_of(&s, &last).await?), origin);
+    s.finish().await
+}
+
+/// The schedule was lowered after its unattended run failed: the retry runs under the lower permission, and the person who asked for it can answer the card.
+#[tokio::test]
+async fn ss2_a_retried_report_follows_its_schedules_permission() -> Result<(), HarnessError> {
+    butler_e2e::gate!();
+    let (s, address) = setup("SS2-RETRY-ACCESS", "2026-10-27T12:00:00.000Z").await?;
+    create(&s, "general-report", "general", "2026-10-27T12:01:00.000Z").await?;
+    let spec = json!({"id":"write","name":"write_file","arguments":{"path":"report.txt","content":"ready"}});
+    edit(
+        &s,
+        json!({"access_mode":"full_access","browser_signin":true,"browser_payment":true,"prompt_body":format!("fixture-call:{spec}")}),
+    )
+    .await?;
+    s.provider()?.set_chat_responder(unavailable);
+    clock(&address, "2026-10-27T12:01:00.000Z").await?;
+    let due = s.gw.post("/automations/dispatch-due", json!({})).await?;
+    assert_eq!(due.status, 202, "{}", due.text);
+    let deadline = Instant::now() + Duration::from_secs(30);
+    let turn = loop {
+        let runs = runs(&s, "general-report").await?;
+        if let Some(turn) = runs.first().and_then(|run| run["turn_id"].as_str()) {
+            break turn.to_owned();
+        }
+        assert!(Instant::now() < deadline, "{runs:?}");
+        tokio::time::sleep(Duration::from_millis(25)).await;
+    };
+    s.gw.wait_terminal("general", &turn, Duration::from_secs(90))
+        .await?;
+    let controls = &s.gw.turn("general", &turn).await?.unwrap()["execution_controls"];
+    assert_eq!(controls["schedule_run"]["unattended"], true, "{controls}");
+    edit(
+        &s,
+        json!({"access_mode":"ask_first","browser_signin":false}),
+    )
+    .await?;
+    s.provider()?
+        .set_chat_responder(crate::manage_chats::stub::respond);
+    let retry =
+        s.gw.post(&format!("/turns/{turn}/retry-current"), json!({}))
+            .await?;
+    assert_eq!(retry.status, 202, "{}", retry.text);
+    let fresh = retry.data()["turn"]["id"].as_str().unwrap().to_owned();
+    let paused =
+        s.gw.wait_turn(
+            "general",
+            &fresh,
+            &["waiting_for_form", "failed", "delivered"],
+            Duration::from_secs(30),
+        )
+        .await?;
+    assert_eq!(turn_state(&paused), "waiting_for_form", "{paused}");
+    let controls = &paused["execution_controls"];
+    assert_eq!(controls["access_mode"], "ask_first", "{controls}");
+    assert_eq!(controls["schedule_run"]["unattended"], false, "{controls}");
+    assert_eq!(
+        controls["schedule_run"]["browser"],
+        json!({"signin":false,"payment":true}),
+        "{controls}"
+    );
+    let file = s.sandbox.chat_folder("general")?.join("report.txt");
+    assert!(!file.exists());
+    crate::access_tiers::authority::approve(&s, "general", "allow", None).await?;
+    s.gw.wait_terminal("general", &fresh, Duration::from_secs(90))
+        .await?;
+    assert!(file.exists());
     s.finish().await
 }
 
@@ -196,6 +282,12 @@ async fn reply_of(s: &Scenario, turn: &str) -> Result<Value, HarnessError> {
         .find(|m| m["role"] == "assistant" && m["turn_id"] == turn)
         .unwrap_or_else(|| panic!("no reply for {turn}: {messages:?}"))
         .clone())
+}
+
+async fn edit(s: &Scenario, change: Value) -> Result<(), HarnessError> {
+    let reply = s.gw.patch("/automations/general-report", change).await?;
+    assert_eq!(reply.status, 200, "{}", reply.text);
+    Ok(())
 }
 
 /// Retries the failed `turn` and returns the fresh turn once it ends.

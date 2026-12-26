@@ -166,8 +166,9 @@ impl AppApplication {
             .storage
             .execute(move |db| {
                 let mut source = current_controls_retry_source(db, &operation_turn)?;
-                // A woken reply's retry also keeps plan mode the chat has on now.
-                if source.command.is_some() {
+                // The retry of a command event's or a schedule run's reply also keeps
+                // plan mode the chat has on now.
+                if source.run_limits.is_some() {
                     let chat = &source.chat_id;
                     let (controls, _) =
                         settings::session_controls_view(db, &subscribers, &facts, chat, &now)?;
@@ -177,7 +178,7 @@ impl AppApplication {
             })
             .await
             .map_err(map_retry_error)?;
-        let (access, schedule_run) = match source.command {
+        let (access, schedule_run) = match source.run_limits {
             Some((access, run)) => (Some(settings::access_mode_name(&access).into()), run),
             None => (None, None),
         };

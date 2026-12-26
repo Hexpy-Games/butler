@@ -1,15 +1,19 @@
 //! Canonical retry eligibility and source-message snapshots.
 
 use rusqlite::{Connection, OptionalExtension, params};
+use serde::de::DeserializeOwned;
 use serde_json::Value;
 
 use super::{AppStorageError, execution_controls_error, not_retryable_error, queue_snapshot_error};
 use crate::gateway::InputOrigin;
-use crate::gateway::application::{initiated::command_event, storage::AppStorageCode};
+use crate::gateway::application::{
+    initiated::{command_event, schedule_now},
+    storage::AppStorageCode,
+};
 use butler_core::public_text::sanitize_public_text;
 use butler_turn::btcc::{
-    AccessMode, ControlResolution, ExecutionControls, ScheduleRunContext, SubsessionResultContext,
-    VerifiedExecutionControls,
+    AccessMode, ControlResolution, ExecutionControls, ScheduleBrowserOptions, ScheduleRunContext,
+    SubsessionResultContext, VerifiedExecutionControls,
 };
 
 pub(super) struct RetrySnapshot {
@@ -64,8 +68,9 @@ pub(super) struct CurrentControlsRetrySource {
     /// Set when the source turn reports a steward result: the fresh turn is
     /// model input too and must stay off the chat.
     pub subsession_result: Option<SubsessionResultContext>,
-    /// Set when the source turn answered a command event.
-    pub command: Option<(AccessMode, Option<ScheduleRunContext>)>,
+    /// Set when a command event or a schedule run started the source turn: the
+    /// access the retry may have, and that run.
+    pub run_limits: Option<(AccessMode, Option<ScheduleRunContext>)>,
     /// The source turn's plan mode; the other controls are the current ones.
     pub plan_mode: Option<bool>,
 }
@@ -269,28 +274,79 @@ pub(super) fn current_controls_retry_source(
         .map_err(AppStorageError::sqlite)?
         .collect::<Result<Vec<_>, _>>()
         .map_err(AppStorageError::sqlite)?;
-    let command = command_event::retry_context(db, &user_message_id)?;
     Ok(CurrentControlsRetrySource {
-        command,
+        run_limits: run_limits(db, turn_id, &user_message_id, &chat_id)?,
         chat_id,
         user_message_id,
         text,
         attachment_ids,
-        subsession_result: source_subsession_result(db, turn_id)?,
+        subsession_result: source_control(db, turn_id, "$.subsession_result")?,
         plan_mode: source_plan_mode(db, turn_id)?,
     })
 }
 
-fn source_subsession_result(
+/// The limits of a reply a command event or a schedule run started, never wider
+/// than what the chat allows now. `None` when only the chat's current controls
+/// apply.
+fn run_limits(
     db: &Connection,
     turn_id: &str,
-) -> Result<Option<SubsessionResultContext>, AppStorageError> {
+    message_id: &str,
+    chat_id: &str,
+) -> Result<Option<(AccessMode, Option<ScheduleRunContext>)>, AppStorageError> {
+    let limits = match command_event::retry_context(db, message_id)? {
+        Some(limits) => Some(limits),
+        None => source_run(db, turn_id)?,
+    };
+    let Some((access, run)) = limits else {
+        return Ok(None);
+    };
+    let chat = super::settings::conversation_access_mode(db, chat_id)?;
+    Ok(Some((access.narrower(chat), run)))
+}
+
+/// The schedule run a source turn belongs to and what the schedule allows now.
+/// The person who retries is there to answer approvals.
+fn source_run(
+    db: &Connection,
+    turn_id: &str,
+) -> Result<Option<(AccessMode, Option<ScheduleRunContext>)>, AppStorageError> {
+    let stored: Option<ScheduleRunContext> = source_control(db, turn_id, "$.schedule_run")?;
+    let Some(mut run) = stored else {
+        return Ok(None);
+    };
+    let access = match schedule_now(db, &run.automation_id)? {
+        Some((access, browser)) => {
+            run.browser = Some(browser);
+            access
+        }
+        // A result can inherit only the outside-content mark of a run without a
+        // schedule: the chat alone limits its access.
+        None if run.automation_id.is_empty() => AccessMode::FullAccess,
+        // A connector's own reply has that mark on its message.
+        None if run.connector_event => return Ok(None),
+        None => {
+            run.browser = Some(ScheduleBrowserOptions::default());
+            AccessMode::ReadOnly
+        }
+    };
+    run.unattended = false;
+    // Only the turn the scheduler started can be late.
+    run.scheduled_at = None;
+    Ok(Some((access, Some(run))))
+}
+
+fn source_control<T: DeserializeOwned>(
+    db: &Connection,
+    turn_id: &str,
+    path: &str,
+) -> Result<Option<T>, AppStorageError> {
     let marker: Option<String> = db
         .query_row(
             "SELECT CASE WHEN json_valid(execution_controls_json) \
-             THEN json_extract(execution_controls_json,'$.subsession_result') END \
+             THEN json_extract(execution_controls_json,?2) END \
              FROM turns WHERE id=?1",
-            [turn_id],
+            [turn_id, path],
             |row| row.get(0),
         )
         .map_err(AppStorageError::sqlite)?;
