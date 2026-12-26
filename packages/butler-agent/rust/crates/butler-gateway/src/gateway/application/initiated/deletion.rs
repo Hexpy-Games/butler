@@ -1,26 +1,61 @@
-//! The initiated rows that go with a permanently deleted chat.
+//! What initiated rows keep of a chat once its messages can no longer reach it.
 use super::super::AppStorageError;
 use super::command_delivery::hour_start;
 use rusqlite::{Connection, params};
 
-/// Chat `?1`'s rows. Cleared General messages move to an archive by rowid range
-/// while their command and connector rows keep General's id, so those go by message.
-const ROWS: &str = "(chat_id=?1 OR chat_id='general' AND kind IN ('command_event','connector_event') AND EXISTS(SELECT 1 FROM app_general_history h JOIN messages m ON m.id=app_initiated_messages.message_id AND m.rowid BETWEEN h.first_rowid AND h.last_rowid WHERE h.archive_id=?1))";
+/// Ids of the messages chat `?1` owns, also those a General archive holds by rowid range.
+macro_rules! owned_messages {
+    () => {
+        "SELECT m.id FROM app_message_owners o CROSS JOIN messages m WHERE o.chat_id=?1 \
+         AND m.chat_id=o.source_chat_id AND m.rowid BETWEEN o.first_rowid AND o.last_rowid"
+    };
+}
 
-/// Removes a deleted chat's rows, while its messages still exist. A woken reply
-/// posted within the last hour still counts against the hourly limit, so it
-/// stays as a row holding nothing of the chat; such rows from before that go here too.
+/// Chat `?1`'s rows. Rows of cleared General messages keep General's id, so
+/// every row goes by its message too.
+const ROWS: &str = concat!("(chat_id=?1 OR message_id IN (", owned_messages!(), "))");
+
+/// Removes a deleted chat's rows and the schedule name stored for its replies,
+/// while its messages still exist. A woken reply posted within the last hour
+/// still counts against the hourly limit, so it stays as a row holding nothing
+/// of the chat; such rows from before that go here too.
 pub(in crate::gateway::application) fn delete_chat(
     db: &Connection,
     chat: &str,
     now: &str,
 ) -> Result<(), AppStorageError> {
     let since = hour_start(now)?;
+    db.execute(
+        concat!(
+            "UPDATE app_automation_run_inputs SET title=NULL WHERE message_id IN (",
+            owned_messages!(),
+            ")"
+        ),
+        [chat],
+    )
+    .map_err(AppStorageError::sqlite)?;
     db.execute(&format!("UPDATE app_initiated_messages SET id=lower(hex(randomblob(16))),chat_id='',source_key='deleted:'||lower(hex(randomblob(16))),text='',payload_json='{{}}',message_id=NULL,reason=NULL,state='deleted' WHERE {ROWS} AND kind='command_event' AND posted_at>?2"), params![chat, since])
         .map_err(AppStorageError::sqlite)?;
     db.execute(
         &format!("DELETE FROM app_initiated_messages WHERE {ROWS} OR (kind='command_event' AND state='deleted' AND posted_at<=?2)"),
         params![chat, since],
+    )
+    .map_err(AppStorageError::sqlite)?;
+    Ok(())
+}
+
+/// Empties the text of `chat`'s rows that have no message and will not get one:
+/// deleting the messages' archive could not find them. State and posting time
+/// stay, so they still count against the hourly limit.
+pub(in crate::gateway::application) fn empty_undeliverable(
+    db: &Connection,
+    chat: &str,
+) -> Result<(), AppStorageError> {
+    db.execute(
+        "UPDATE app_initiated_messages SET text='',payload_json='{}' WHERE chat_id=?1 \
+         AND state NOT IN ('held','waiting','researching') \
+         AND NOT EXISTS(SELECT 1 FROM messages m WHERE m.id=app_initiated_messages.message_id)",
+        [chat],
     )
     .map_err(AppStorageError::sqlite)?;
     Ok(())
