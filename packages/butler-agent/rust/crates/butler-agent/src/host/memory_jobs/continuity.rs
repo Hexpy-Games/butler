@@ -21,9 +21,17 @@ use std::{
 use tokio::{sync::Mutex, task::JoinSet};
 use tokio_util::sync::CancellationToken;
 
+/// The fold of one chat under way.
+struct Running {
+    /// Another turn completed since the fold read the history.
+    dirty: bool,
+    /// Cancelled when the chat is forgotten, or with the owner.
+    stop: CancellationToken,
+}
+
 #[derive(Default)]
 struct State {
-    running: HashMap<String, bool>,
+    running: HashMap<String, Running>,
     failed_windows: HashMap<String, VisibleHistory>,
     deleted: HashSet<String>,
     jobs: JoinSet<()>,
@@ -74,18 +82,23 @@ impl Continuity {
         if state.closed || state.deleted.contains(id) {
             return;
         }
-        if let Some(dirty) = state.running.get_mut(id) {
-            *dirty = true;
+        if let Some(running) = state.running.get_mut(id) {
+            running.dirty = true;
             return;
         }
-        state.running.insert(id.clone(), false);
+        let stop = self.stop.child_token();
+        let running = Running {
+            dirty: false,
+            stop: stop.clone(),
+        };
+        state.running.insert(id.clone(), running);
         let owner = self.clone();
         state.jobs.spawn(async move {
-            owner.run(notice).await;
+            owner.run(notice, stop).await;
         });
     }
 
-    async fn run(&self, notice: CompletionNotice) {
+    async fn run(&self, notice: CompletionNotice, stop: CancellationToken) {
         loop {
             let fresh = self
                 .conversations
@@ -97,7 +110,7 @@ impl Continuity {
                 .failed_windows
                 .remove(&notice.conversation_session_id);
             let visible = fresh.or(previous);
-            let result = self.fold(&notice, visible.as_ref()).await;
+            let result = self.fold(&notice, visible.as_ref(), &stop).await;
             let mut state = self.state.lock().await;
             if let Err(error) = result {
                 let mut chain = error.to_string();
@@ -117,14 +130,13 @@ impl Continuity {
                         .insert(notice.conversation_session_id.clone(), visible);
                 }
             }
-            if !state.closed
+            let again = !state.closed
                 && !state.deleted.contains(&notice.conversation_session_id)
-                && state.running.get(&notice.conversation_session_id) == Some(&true)
-            {
-                state
+                && state
                     .running
-                    .insert(notice.conversation_session_id.clone(), false);
-            } else {
+                    .get_mut(&notice.conversation_session_id)
+                    .is_some_and(|running| std::mem::take(&mut running.dirty));
+            if !again {
                 state.running.remove(&notice.conversation_session_id);
                 break;
             }
@@ -135,6 +147,7 @@ impl Continuity {
         &self,
         notice: &CompletionNotice,
         visible: Option<&VisibleHistory>,
+        stop: &CancellationToken,
     ) -> Result<(), HostError> {
         let root = self.memory_root.clone();
         let id = notice.conversation_session_id.clone();
@@ -144,9 +157,6 @@ impl Continuity {
                 .map_err(failure)?
                 .map_err(failure)?;
         loop {
-            if self.stop.is_cancelled() {
-                return Ok(());
-            }
             let Some(binding) = self
                 .bindings
                 .get_by_session_id(&notice.runtime_session_id)
@@ -176,11 +186,15 @@ impl Continuity {
                 return Ok(());
             };
             let model = self.profile.read_extractor_model().await.map_err(failure)?;
+            if stop.is_cancelled() {
+                return Ok(());
+            }
             let text = self
                 .summarize(
                     notice,
                     &model,
                     &cognition::continuity_prompt(&summary.text, &batch.turns),
+                    stop,
                 )
                 .await?;
             summary = cognition::ContinuitySummary {
@@ -205,6 +219,7 @@ impl Continuity {
         notice: &CompletionNotice,
         model: &butler_memory::profile::ProfilingExtractorModelSnapshot,
         prompt: &str,
+        stop: &CancellationToken,
     ) -> Result<String, HostError> {
         let effort: butler_models::models::ReasoningEffort =
             serde_json::from_value(serde_json::Value::String(model.reasoning_effort.clone()))
@@ -225,7 +240,7 @@ impl Continuity {
                     response_format: None,
                     cache_scope: Some("chat-continuity"),
                     cache_boundary: None,
-                    cancellation: self.stop.child_token(),
+                    cancellation: stop.child_token(),
                     attachments: &[],
                     butler_data: Some(&root),
                     usage_attribution: Some(&attribution),
@@ -287,6 +302,9 @@ impl Continuity {
         let mut state = self.state.lock().await;
         for id in ids {
             state.deleted.insert(id.clone());
+            if let Some(running) = state.running.get(&id) {
+                running.stop.cancel();
+            }
             state.failed_windows.remove(&id);
             self.conversations.take_visible_history(&id);
             let root = self.memory_root.clone();

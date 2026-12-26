@@ -70,6 +70,11 @@ pub(super) async fn run_due(
     let Some(intent) = prepared else {
         return Ok(());
     };
+    // An unfinished deletion holds memory work. The intent keeps the run due,
+    // and the maintenance loop looks again when the deletion is done.
+    if daily.consumer.deletions().held() {
+        return Ok(());
+    }
     if gate.active().is_some()
         || !gate
             .jobs

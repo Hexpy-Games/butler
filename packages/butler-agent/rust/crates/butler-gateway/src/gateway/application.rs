@@ -9,6 +9,7 @@ pub(crate) mod canon_queue;
 pub(crate) mod canon_sidebar;
 mod chat_tasks;
 mod data_reset;
+mod deletion_tasks;
 pub use assets::{AppAssetCommand, GeneratedAssetKind, composite, mask_bounds};
 mod admission;
 mod admission_identity;
@@ -176,7 +177,7 @@ pub use sessions::{
     AppCreateSessionResult, AppSessionActionResult, AppSessionBranchQuery, AppSessionReadResult,
     AppSessionSummary, AppSessionUpdate, AppSessionWorkProgress, AppSessionWorkspaceProvisioner,
     AppSessionWorkspaceSnapshot, AppWorkProgress, AppWorkStreamQuery, AppWorkStreamReader,
-    AppWorkStreamTurnOutcome, AppWorkspaceMode, remote_running_sessions,
+    AppWorkStreamTurnOutcome, AppWorkspaceMode, remote_running_sessions, unpurged_deletion,
 };
 pub use setup::{
     AppCredentialReplaceInput, AppOauthStartInput, AppProviderKeyInput, AppSetupPort,
@@ -228,6 +229,7 @@ pub struct AppApplication {
     session_branches: session_branches::SessionBranchOwner,
     session_titles: chat_tasks::ChatTasks,
     smart_groups: chat_tasks::ChatTasks,
+    deletion_tasks: deletion_tasks::DeletionTasks,
     space_mutations: Arc<space::SpaceMutationOwner>,
     transcript_exports: TranscriptExportOwner,
     project_dashboard_briefing: projects::ProjectDashboardBriefingOwner,
@@ -316,6 +318,7 @@ impl AppApplication {
             session_branches: session_branches::SessionBranchOwner::new(),
             session_titles: chat_tasks::ChatTasks::default(),
             smart_groups: chat_tasks::ChatTasks::default(),
+            deletion_tasks: deletion_tasks::DeletionTasks::default(),
             space_mutations: Arc::new(space::SpaceMutationOwner::new(automation_wake)),
             transcript_exports: TranscriptExportOwner::new(),
             project_dashboard_briefing: projects::ProjectDashboardBriefingOwner::new(),
@@ -411,6 +414,7 @@ impl AppApplication {
         self.cancel_updates();
         self.session_titles.close().await;
         self.smart_groups.close().await;
+        self.deletion_tasks.close().await;
         measure_shutdown(
             "app_project_dashboard_briefing_join",
             self.project_dashboard_briefing.close(),

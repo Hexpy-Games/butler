@@ -302,6 +302,19 @@ impl ConversationSourceReader {
             .map_err(ConversationError::sqlite)
     }
 
+    /// Whether one of these sessions is marked deleted.
+    pub fn any_deleted(&self, ids: &[String]) -> ConversationResult<bool> {
+        let ids = serde_json::to_string(ids).map_err(ConversationError::json)?;
+        self.connection()?
+            .query_row(
+                "SELECT EXISTS(SELECT 1 FROM conversation_sessions \
+                 WHERE id IN (SELECT value FROM json_each(?1)) AND status='deleted')",
+                [ids],
+                |row| row.get(0),
+            )
+            .map_err(ConversationError::sqlite)
+    }
+
     /// A session's message and summary statistics.
     pub fn read_status_context_stats(
         &self,

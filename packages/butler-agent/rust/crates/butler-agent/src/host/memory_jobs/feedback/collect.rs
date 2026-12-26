@@ -142,6 +142,7 @@ fn requests(db: &Connection, day: &DayRange) -> Result<Vec<Request>, HostError> 
          JOIN conversation_turns t ON t.id = m.turn_id
          JOIN conversation_sessions s ON s.id = m.session_id
          WHERE m.role = 'user' AND m.origin_kind = 'user_input'
+           AND s.status != 'deleted'
            AND m.created_at >= ?1 AND m.created_at < ?2
            AND t.completed_at IS NOT NULL
          ORDER BY m.session_id, t.seq, m.seq",

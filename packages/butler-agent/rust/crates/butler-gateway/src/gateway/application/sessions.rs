@@ -8,6 +8,7 @@ pub(super) mod identity;
 mod mutations;
 pub(super) mod purge;
 pub(super) use mutations::{compare_and_set_title, erasing};
+pub use purge::unpurged_deletion;
 mod owner;
 pub(super) mod read;
 mod reads;

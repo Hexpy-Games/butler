@@ -53,11 +53,27 @@ impl AppConversationPurge for ConversationPurge {
         })
     }
 
+    fn live_turns(&self, sessions: BTreeSet<String>) -> ApplicationFuture<Vec<(String, String)>> {
+        let this = self.clone();
+        Box::pin(async move {
+            this.turns
+                .live_turns(sessions)
+                .await
+                .map_err(GatewayApplicationError::internal_from)
+        })
+    }
+
     fn hide(&self, sessions: BTreeSet<String>) -> ApplicationFuture<()> {
         let this = self.clone();
         Box::pin(async move {
-            this.conversations
+            let conversations = this
+                .conversations
                 .mark_deleted(sessions.into_iter().collect())
+                .await
+                .map_err(GatewayApplicationError::internal_from)?;
+            // A fold under way must not send the text it has read.
+            this.continuity
+                .forget_conversations(conversations)
                 .await
                 .map_err(GatewayApplicationError::internal_from)
         })

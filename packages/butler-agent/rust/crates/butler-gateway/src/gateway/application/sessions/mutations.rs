@@ -3,6 +3,7 @@ use serde::{Deserialize, Serialize};
 
 use super::{cleanup, read};
 use crate::gateway::GatewayApplicationError;
+use crate::gateway::application::keyed_locks::KeyedGuard;
 use crate::gateway::application::storage::AppStorageCode;
 use crate::gateway::application::{AppApplication, app_error, events, storage::AppStorageError};
 use butler_core::public_text::trim_js_whitespace;
@@ -148,6 +149,18 @@ impl AppApplication {
             ));
         }
         self.stop_session_work(&session_id, false).await;
+        let app = self.clone_handle();
+        self.deletion_tasks
+            .run(async move { app.commit_deletion(session_id, cleanup_guard).await })
+            .await
+    }
+
+    /// The deletion and what follows its commit.
+    async fn commit_deletion(
+        self,
+        session_id: String,
+        cleanup_guard: KeyedGuard,
+    ) -> Result<AppSessionActionResult, GatewayApplicationError> {
         let clock = self.dependencies.identity_clock.clone();
         let subscribers = self.subscribers.clone();
         let session = session_id.clone();
@@ -160,17 +173,15 @@ impl AppApplication {
         // The deletion is committed: what is left to clean up never fails it.
         let canon = async {
             #[cfg(feature = "e2e-fixtures")]
-            super::super::canon::hold(self, "canon_session_delete").await?;
-            super::super::canon_queue::complete_delete(self, format!("session-delete:{session}"))
+            super::super::canon::hold(&self, "canon_session_delete").await?;
+            super::super::canon_queue::complete_delete(&self, format!("session-delete:{session}"))
                 .await
         }
         .await;
         if let Err(error) = canon {
             cleanup::log_left(&session, &error);
         }
-        cleanup::complete_locked_logged(self, session, &cleanup_guard).await;
-        // Also after an early failure above: the receipt must not wait for a restart.
-        self.purge_worker.wake();
+        cleanup::complete_locked_logged(&self, session, &cleanup_guard).await;
         Ok(result)
     }
 

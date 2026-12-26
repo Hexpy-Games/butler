@@ -48,6 +48,28 @@ impl SqlitePurgeRepository {
             .await
     }
 
+    /// The turns of these sessions that wait to run or run, after their session.
+    pub async fn live_turns(
+        &self,
+        sessions: BTreeSet<String>,
+    ) -> Result<Vec<(String, String)>, StorageError> {
+        let ids = json(&sessions)?;
+        self.storage
+            .execute(move |db| {
+                db.prepare(
+                    "SELECT session_id,turn_id FROM btcc_turns \
+                     WHERE session_id IN (SELECT value FROM json_each(?1)) \
+                     AND semantic_state='admitted'",
+                )
+                .map_err(StorageError::sqlite)?
+                .query_map([ids], |row| Ok((row.get(0)?, row.get(1)?)))
+                .map_err(StorageError::sqlite)?
+                .collect::<Result<_, _>>()
+                .map_err(StorageError::sqlite)
+            })
+            .await
+    }
+
     /// Reads the identities still stored. Fails while any turn of the tree is live.
     pub async fn capture(&self, session: String) -> Result<PurgeCapture, StorageError> {
         let sessions = self

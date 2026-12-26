@@ -27,6 +27,7 @@ impl AppApplication {
             session_branches: self.session_branches.clone(),
             session_titles: self.session_titles.clone(),
             smart_groups: self.smart_groups.clone(),
+            deletion_tasks: self.deletion_tasks.clone(),
             space_mutations: self.space_mutations.clone(),
             transcript_exports: self.transcript_exports.clone(),
             project_dashboard_briefing: self.project_dashboard_briefing.clone(),

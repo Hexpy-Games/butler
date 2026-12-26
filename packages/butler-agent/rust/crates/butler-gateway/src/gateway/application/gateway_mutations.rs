@@ -115,13 +115,7 @@ impl GatewayMutationCommands for AppApplication {
         permanent: bool,
     ) -> ApplicationFuture<AppProjectActionResult> {
         let this = self.clone_handle();
-        Box::pin(async move {
-            let result = this.delete_project_owned(id, permanent).await?;
-            if let Err(error) = this.assets_owned(AppAssetCommand::Sweep).await {
-                tracing::warn!(?error, "Assets of a deleted project were not swept");
-            }
-            Ok(result)
-        })
+        Box::pin(async move { this.delete_project_owned(id, permanent).await })
     }
     fn update_session(
         &self,

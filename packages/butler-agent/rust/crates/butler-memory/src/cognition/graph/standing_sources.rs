@@ -173,6 +173,28 @@ impl GraphRepository {
         ).map_err(db_error)
     }
 
+    /// The conversations the page's current sources were said in.
+    pub(in crate::cognition) fn standing_conversations(
+        &self,
+        page: &Page,
+    ) -> CognitionResult<Vec<String>> {
+        let sources = sources(page);
+        self.connection()?
+            .prepare(&format!(
+                "SELECT DISTINCT s.conversation_session_id FROM memory_chunk_sources s
+                 JOIN (SELECT k.memory_chunk_id AS id, k.current_revision AS revision {sources}) p
+                 ON p.id = s.episode_id AND p.revision = s.revision
+                 WHERE s.conversation_session_id IS NOT NULL"
+            ))
+            .map_err(db_error)?
+            .query_map(named_params! { ":project": page.project() }, |row| {
+                row.get(0)
+            })
+            .map_err(db_error)?
+            .collect::<Result<Vec<_>, _>>()
+            .map_err(db_error)
+    }
+
     pub(in crate::cognition) fn standing_projects(&self) -> CognitionResult<Vec<String>> {
         self.connection()?.prepare(
             "SELECT project_id FROM memory_chunks WHERE status = 'active' AND project_id IS NOT NULL

@@ -243,8 +243,8 @@ impl ConsolidationRunGate {
     }
 }
 
-/// Runs while no deletion is unfinished. A run that a deletion cancelled is
-/// resumed under the same id once the deletion is done.
+/// Runs while no deletion is unfinished. A part that a deletion cancelled is
+/// resumed under the same run once the deletion is done.
 async fn run_between_deletions(
     daily: &DailyCognitionJobs,
     id: String,
@@ -252,18 +252,30 @@ async fn run_between_deletions(
     cancellation: &CancellationToken,
 ) -> Result<CycleRun, HostError> {
     let deletions = daily.consumer.deletions();
+    // The cycle's outcome once it ran to its end; only the night is left then.
+    let mut finished = None;
     loop {
         let Some(work) = deletions.begin(cancellation).await else {
-            return Err("memory_write_aborted".into());
+            return finished.unwrap_or_else(|| Err("memory_write_aborted".into()));
         };
         let token = work.token();
-        let result = daily.consolidation_cycle(id.clone(), started, token).await;
+        let result = match finished.take() {
+            Some(result) => result,
+            None => {
+                let result = daily.consolidation_cycle(id.clone(), started, token).await;
+                if token.is_cancelled() && !cancellation.is_cancelled() {
+                    continue;
+                }
+                result
+            }
+        };
         if !token.is_cancelled() {
             daily.feedback.night(started, token).await;
         }
         if !token.is_cancelled() || cancellation.is_cancelled() {
             return result;
         }
+        finished = Some(result);
     }
 }
 

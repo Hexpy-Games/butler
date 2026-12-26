@@ -56,11 +56,16 @@ impl AgentConversationStore {
     }
 
     /// Marks what is stored for these sessions as deleted, so that no reader
-    /// shows it while it still waits for its removal.
-    pub async fn mark_deleted(&self, sessions: Vec<String>) -> Result<(), ConversationError> {
+    /// shows it while it still waits for its removal. Returns their
+    /// conversation ids.
+    pub async fn mark_deleted(
+        &self,
+        sessions: Vec<String>,
+    ) -> Result<Vec<String>, ConversationError> {
         self.execute(move |db| {
             let tx = db.transaction().map_err(ConversationError::sqlite)?;
-            let owned = json(&conversations_of(&tx, &sessions)?)?;
+            let conversations = conversations_of(&tx, &sessions)?;
+            let owned = json(&conversations)?;
             let changed = tx
                 .execute(
                     "UPDATE conversation_sessions SET status='deleted' \
@@ -71,7 +76,8 @@ impl AgentConversationStore {
             if changed > 0 {
                 bump_public_revision(&tx)?;
             }
-            tx.commit().map_err(ConversationError::sqlite)
+            tx.commit().map_err(ConversationError::sqlite)?;
+            Ok(conversations)
         })
         .await
     }

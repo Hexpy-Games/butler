@@ -35,12 +35,26 @@ pub(in super::super) async fn hide_deleted(
     id: String,
     hint: String,
 ) -> Result<(), GatewayApplicationError> {
-    let port = &app.dependencies.conversation_purge;
-    let sessions = port.tree(hint).await?;
-    ensure_unowned(app, id, sessions.clone())
+    let sessions = owned_tree(app, id, hint)
         .await
         .map_err(|(_, error)| error)?;
-    port.hide(sessions).await
+    app.dependencies.conversation_purge.hide(sessions).await
+}
+
+/// The chat's runtime session and its workers, unless a living chat owns any.
+pub(super) async fn owned_tree(
+    app: &AppApplication,
+    id: String,
+    hint: String,
+) -> Result<BTreeSet<String>, Failure> {
+    let sessions = app
+        .dependencies
+        .conversation_purge
+        .tree(hint)
+        .await
+        .map_err(|error| ("tree", error))?;
+    ensure_unowned(app, id, sessions.clone()).await?;
+    Ok(sessions)
 }
 
 /// Whether a living chat has this id or owns one of the sessions.

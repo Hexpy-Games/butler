@@ -13,6 +13,8 @@ impl AppApplication {
             self.session_titles.cancel(chat);
             self.smart_groups.cancel(chat);
         }
+        // Here, so that no later step can keep the receipts from their purge.
+        self.purge_worker.wake();
     }
 }
 
@@ -37,7 +39,6 @@ pub(in crate::gateway::application) async fn hand_to_purge(
             log_left(&session, &error);
         }
     }
-    app.purge_worker.wake();
 }
 
 /// [`close_deleted`] for the hint in the chat's delete receipt.
@@ -68,11 +69,6 @@ async fn close_receipt(
     }
     // Every step runs; recall and continuity must not wait for the purge.
     let hidden = hide_deleted(app, id, hint.clone()).await;
-    let approvals = close_deleted(app, hint.clone()).await;
-    let context = app
-        .dependencies
-        .authority_handoff
-        .delete_session_context(hint)
-        .await;
-    hidden.and(approvals).and(context)
+    let approvals = close_deleted(app, hint).await;
+    hidden.and(approvals)
 }

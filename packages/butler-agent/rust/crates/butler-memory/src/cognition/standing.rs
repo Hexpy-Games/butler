@@ -1,5 +1,6 @@
 //! Model-kept pages of a generation: the user's standing-fact sheet and one
 //! page per project. The memory model folds new statements into a page.
+use butler_turn::conversation::{ConversationSourceReader, conversation_store_path};
 use std::{
     collections::HashSet,
     fs, io,
@@ -376,10 +377,21 @@ pub(super) fn current(
 ) -> CognitionResult<Option<String>> {
     let (sheet, _) = read(data_root, &page.path(root)).map_err(failure)?;
     let text = sheet.text.trim();
-    if text.is_empty() || !intact(graph, page, &sheet)? {
+    if text.is_empty() || !intact(graph, page, &sheet)? || says_deleted(data_root, graph, page)? {
         return Ok(None);
     }
     Ok(Some(format!("{}\n{text}", page.header())))
+}
+
+/// Whether a source of the page is from a deleted chat that is not purged yet.
+/// Without a readable conversation store that cannot be ruled out.
+fn says_deleted(data_root: &Path, graph: &GraphRepository, page: &Page) -> CognitionResult<bool> {
+    let Ok(canonical) = ConversationSourceReader::open(&conversation_store_path(data_root)) else {
+        return Ok(true);
+    };
+    let deleted = canonical.any_deleted(&graph.standing_conversations(page)?);
+    canonical.close().map_err(CognitionError::from)?;
+    Ok(deleted?)
 }
 
 /// Where the next fold of the page starts.

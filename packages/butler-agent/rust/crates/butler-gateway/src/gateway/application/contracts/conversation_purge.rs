@@ -30,6 +30,8 @@ pub trait AppConversationPurge: Send + Sync + 'static {
     fn capture(&self, session: String) -> ApplicationFuture<AppPurgeKeys>;
     /// The chat's runtime session and every worker session below it, live or not.
     fn tree(&self, session: String) -> ApplicationFuture<BTreeSet<String>>;
+    /// The turns of these sessions that are still live, each after its session.
+    fn live_turns(&self, sessions: BTreeSet<String>) -> ApplicationFuture<Vec<(String, String)>>;
     /// Hides what is stored of these sessions from every reader of
     /// conversations, before its removal and also while turns are live.
     fn hide(&self, sessions: BTreeSet<String>) -> ApplicationFuture<()>;

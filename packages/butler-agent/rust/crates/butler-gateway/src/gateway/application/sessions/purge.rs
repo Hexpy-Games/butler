@@ -1,7 +1,9 @@
 //! Finishes permanent deletions from their durable receipts: removes what the
 //! deleted chat left behind, then clears the receipt. Every step repeats safely.
 mod app_rows;
+mod live;
 mod ownership;
+mod receipts;
 
 use std::{collections::BTreeSet, time::Duration};
 
@@ -17,6 +19,7 @@ use crate::gateway::{
 };
 use ownership::{ensure_unowned, owned_by_living_chat};
 pub(super) use ownership::{hide_deleted, owned};
+pub use receipts::unpurged_deletion;
 
 const PAGE_SIZE: usize = 100;
 /// Waits between attempts while a deletion is unfinished; the last one repeats.
@@ -335,6 +338,7 @@ async fn purge_stores(
     cleanup_failure: Option<Failure>,
 ) -> Result<(), Failure> {
     let port = &app.dependencies.conversation_purge;
+    live::stop_live_turns(app, id, &receipt.hint).await?;
     let mut keys = port
         .capture(receipt.hint.clone())
         .await

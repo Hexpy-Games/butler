@@ -4,6 +4,7 @@ use serde::{Deserialize, Serialize};
 use super::super::sessions::{cleanup, erasing, identity};
 use super::{AppApplication, AppProjectSummary, rows};
 use crate::gateway::GatewayApplicationError;
+use crate::gateway::application::AppAssetCommand;
 use crate::gateway::application::storage::AppStorageCode;
 use crate::gateway::application::{app_error, events, storage::AppStorageError};
 use butler_core::public_text::trim_js_whitespace;
@@ -116,6 +117,24 @@ impl AppApplication {
             self.stop_session_work(&session_id, action != ProjectLifecycle::PermanentDelete)
                 .await;
         }
+        let app = self.clone_handle();
+        self.deletion_tasks
+            .run(async move {
+                app.commit_project_lifecycle(project_id, action, display_name, pinned, sessions)
+                    .await
+            })
+            .await
+    }
+
+    /// The change of the project and what follows its commit.
+    async fn commit_project_lifecycle(
+        self,
+        project_id: String,
+        action: ProjectLifecycle,
+        display_name: Option<String>,
+        pinned: Option<bool>,
+        sessions: Vec<String>,
+    ) -> Result<AppProjectActionResult, GatewayApplicationError> {
         let clock = self.dependencies.identity_clock.clone();
         let subscribers = self.subscribers.clone();
         let (mut result, deleted_sessions) = self
@@ -141,13 +160,18 @@ impl AppApplication {
             .await
             .map_err(app_error)?;
         if action == ProjectLifecycle::PermanentDelete {
-            cleanup::hand_to_purge(self, deleted_sessions).await;
+            cleanup::hand_to_purge(&self, deleted_sessions).await;
         } else {
             for session_id in &sessions {
-                cleanup::complete_logged(self, session_id.clone()).await;
+                cleanup::complete_logged(&self, session_id.clone()).await;
             }
             // Archived sessions close their owners too.
             result.deleted_sessions = sessions;
+        }
+        if action != ProjectLifecycle::Archive
+            && let Err(error) = self.assets_owned(AppAssetCommand::Sweep).await
+        {
+            tracing::warn!(?error, "Assets of a deleted project were not swept");
         }
         Ok(result)
     }

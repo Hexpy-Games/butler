@@ -2,7 +2,7 @@
 //! permanent deletion is unfinished.
 
 use parking_lot::Mutex;
-use tokio::sync::Notify;
+use tokio::sync::{Notify, futures::Notified};
 use tokio_util::sync::CancellationToken;
 
 /// The gate between accepted deletions and background model work. It starts
@@ -10,6 +10,7 @@ use tokio_util::sync::CancellationToken;
 pub struct UnfinishedDeletions {
     state: Mutex<State>,
     settled: Notify,
+    opened: Notify,
 }
 
 struct State {
@@ -37,6 +38,7 @@ impl Default for UnfinishedDeletions {
                 running: Vec::new(),
             }),
             settled: Notify::new(),
+            opened: Notify::new(),
         }
     }
 }
@@ -60,15 +62,28 @@ impl UnfinishedDeletions {
     /// No deletion accepted up to `epoch` is unfinished. Ignored when another
     /// was accepted since.
     pub fn finished(&self, epoch: u64) {
-        {
+        let was_held = {
             let mut state = self.state.lock();
             if state.epoch != epoch {
                 return;
             }
-            state.held = false;
-        }
+            std::mem::replace(&mut state.held, false)
+        };
         self.settled.notify_waiters();
+        if was_held {
+            self.opened.notify_waiters();
+        }
         super::signal_memory_work();
+    }
+
+    /// Whether work is held back now.
+    pub fn held(&self) -> bool {
+        self.state.lock().held
+    }
+
+    /// Resolves when the gate next goes from held to open.
+    pub fn opened(&self) -> Notified<'_> {
+        self.opened.notified()
     }
 
     /// Admits work under a child of `outer`; `None` while held.
