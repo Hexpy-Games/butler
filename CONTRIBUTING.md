@@ -189,16 +189,16 @@ Windows tag evidence comes from `windows-preview-smoke.yml` ("Complete Windows p
 Known-flaky failures can be waived by the coordinator for previews; stable waivers need the owner. On the linked **open issue**, post a comment containing exactly this JSON (fill in the values):
 
 ```json
-{"kind":"integration-waiver","candidate":"0.1.0-preview.11","sha":"<full commit SHA>","workflow":"rust-quality.yml","job":"linux-perf/perf-idle","issue":123,"reason":"Known flaky failure; evidence linked in this issue"}
+{"kind":"integration-waiver","candidate":"0.1.0-preview.11","sha":"<full commit SHA>","workflow":"rust-quality.yml","job":"linux-perf/perf-1","issue":123,"reason":"Known flaky failure; evidence linked in this issue"}
 ```
 
-A waiver for a stable release, or for missing or cancelled evidence, also needs `owner_approval`. Write it as one neutral sentence: that the owner approved, what was approved, the release and the date. Never quote anyone's words, and leave private details out of `reason` too:
+A waiver for a stable release, or for missing or cancelled evidence, needs the owner's approval before it is posted. Anyone who posts it for the owner adds `owner_approval`, even from the owner's account; only a comment the owner writes themselves goes without it. The proof cannot check this field, so never fill it in before the owner has approved. Write it as one neutral sentence: that the owner approved, what was approved (the job, and whether it failed or its evidence is missing), the release and the date. Never quote anyone's words, and leave private details out of `reason` too:
 
 ```json
-{"kind":"integration-waiver","candidate":"0.1.0","sha":"<full commit SHA>","workflow":"rust-quality.yml","job":"linux-perf/perf-idle","issue":123,"reason":"Known flaky failure; evidence linked in this issue","owner_approval":"The owner approved this waiver for 0.1.0 on 2026-01-31."}
+{"kind":"integration-waiver","candidate":"0.1.0","sha":"<full commit SHA>","workflow":"rust-quality.yml","job":"linux-perf/perf-1","issue":123,"reason":"Known flaky failure; evidence linked in this issue","owner_approval":"The owner approved waiving the linux-perf/perf-1 failure for 0.1.0 on 2026-01-31."}
 ```
 
-The proof reads issue comments, checks the open linked issue, the comment author's repository write/maintain/admin permission and their membership in the comma-separated repository variable `BUTLER_RELEASE_COORDINATORS` (the owner is also allowed), and scopes approval to the exact candidate, SHA, workflow and failed job. Missing or cancelled evidence can be waived only with the owner's approval. A waiver that needs the owner is accepted when the account named in the repository variable `BUTLER_RELEASE_OWNER` posts it, or when a coordinator posts it with `owner_approval`. The coordinator tells the owner afterwards, using the waiver links printed in the release run. The proof also requires the aggregate gate (including complete Windows evidence) to pass; an aggregate failure needs a separately named `gate` waiver.
+The proof reads issue comments, checks the open linked issue, the comment author's repository write/maintain/admin permission and their membership in the comma-separated repository variable `BUTLER_RELEASE_COORDINATORS` (the owner is also allowed), and scopes approval to the exact candidate, SHA, workflow and job. For a stable release, or for missing or cancelled evidence, the proof accepts a waiver only from the account named in the repository variable `BUTLER_RELEASE_OWNER`, or from a coordinator with `owner_approval`. After the release run the coordinator sends the owner every waiver link it printed, so the owner can check each record. The proof also requires the aggregate gate (including complete Windows evidence) to pass; an aggregate failure needs a separately named `gate` waiver.
 
 The app release gate fails when the bundled agent version changes and the app version doesn't. The gates are also available locally as the `release:*` scripts in `package.json`.
 
