@@ -70,7 +70,8 @@ fn allow_purge(s: &Scenario) -> Result<(), HarnessError> {
 }
 
 /// Sets the state of the oldest turn and returns the one it had. While that is
-/// `admitted`, the turn counts as live and the purge removes nothing at all.
+/// `admitted`, the turn counts as live and, its stop being refused too, the
+/// purge removes nothing at all.
 fn turn_state(s: &Scenario, state: &str) -> Result<String, HarnessError> {
     let db = open(s, BTCC)?;
     let oldest = "rowid=(SELECT min(rowid) FROM btcc_turns)";
@@ -78,6 +79,12 @@ fn turn_state(s: &Scenario, state: &str) -> Result<String, HarnessError> {
     let had = db.query_row(&sql, [], |row| row.get(0))?;
     let sql = format!("UPDATE btcc_turns SET semantic_state=?1 WHERE {oldest}");
     db.execute(&sql, [state])?;
+    db.execute_batch(if state == "admitted" {
+        "CREATE TRIGGER refuse_stop BEFORE UPDATE OF semantic_state ON btcc_turns \
+         WHEN NEW.semantic_state='cancelled' BEGIN SELECT RAISE(ABORT,'injected'); END"
+    } else {
+        "DROP TRIGGER refuse_stop"
+    })?;
     Ok(had)
 }
 
