@@ -269,6 +269,7 @@ interface ConversationWorkCopy {
 interface ConversationCopy {
   initiated: {
     viewWork: string; needsApproval: string;
+    triggers: { command: string; schedule: string; suggestion: string; work: string };
     workFailed: (state: "retrying" | "failed" | undefined, reasonCode: string | undefined) => string;
     noThanks: string; soundsGood: string;
     dontSuggest: string; mutedTopic: (topic: string) => string; openConversation: (title: string) => string;

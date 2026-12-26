@@ -6,6 +6,7 @@ export interface BackgroundCommand {
   id: string; command: string; cwd: string; port: number | null;
   running: boolean; exit_code: number | null; created_at: string;
   wake?: "exit" | "output" | null;
+  title?: string | null;
 }
 type Reader = { commands: readonly BackgroundCommand[]; listeners: Set<() => void>; controller?: AbortController };
 const EMPTY: readonly BackgroundCommand[] = [];

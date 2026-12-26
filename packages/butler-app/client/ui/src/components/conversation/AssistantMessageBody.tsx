@@ -3,6 +3,7 @@ import { useCanonProposals } from "../canon/useCanonProposal.ts";
 import type { ReplyProposal } from "@/app/canonProposals";
 import { useButlerStore } from "@/app/store.ts";
 import { InitiatedApprovalLine } from "./InitiatedApprovalLine";
+import { InitiatedCaption } from "./InitiatedCaption";
 import { InitiatedPanels } from "./InitiatedPanels";
 import { isGeneralChat } from "@/app/isGeneralChat";
 import { projectTurnActivity } from "@/app/conversation-progress";
@@ -51,11 +52,7 @@ export function AssistantMessageBody({ message, running, liveActivity, turnLiveB
         blocks={message.work_blocks}
         turnId={message.turn_id}
       />}
-      {message.initiated?.kind === "canon_step" && <Typo.Caption tone="secondary" data-test-class="canon-step-activity">
-        {message.initiated.plan_title ? appCopy.canon.queue.step(message.initiated.plan_title, message.initiated.epic_title ?? "")
-          : appCopy.canon.queue.stepEpic(message.initiated.epic_title ?? "")}
-      </Typo.Caption>}
-      {message.initiated?.kind === "command_event" && <CommandReplyCaption command={message.initiated.command ?? ""} count={message.initiated.command_count ?? 1} />}
+      <InitiatedCaption origin={message.initiated} />
       <MessageLiveGroup live={liveActivity} kept={kept} bubble={bubble}>
         {bubble ? <>
           {message.initiated?.kind === "approval_needed" ? (
@@ -79,16 +76,6 @@ export function AssistantMessageBody({ message, running, liveActivity, turnLiveB
         </>}
       </MessageLiveGroup>
     </>
-  );
-}
-
-/** Only the command truncates: how many others woke the reply stays visible. */
-function CommandReplyCaption({ command, count }: { command: string; count: number }) {
-  return (
-    <Stack align="row" gap="xs" data-test-class="command-event-activity">
-      <Typo.Caption tone="secondary" truncate shrink minWidth="0" literal>{appCopy.sessionInfo.commandReply(command)}</Typo.Caption>
-      {count > 1 && <Typo.Caption tone="secondary" wrap="nowrap" shrink={false}>{appCopy.interfaceTemplates.more("", count - 1).trim()}</Typo.Caption>}
-    </Stack>
   );
 }
 

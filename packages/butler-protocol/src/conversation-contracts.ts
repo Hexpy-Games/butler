@@ -160,6 +160,11 @@ export interface ConversationMessage {
     work_title?: string;
     automation_id?: string;
     automation_title?: string;
+    title?: string | null;
+    count?: number;
+    label?: string | null;
+    plan_title?: string | null;
+    epic_title?: string | null;
     panel?: InitiatedPanel;
   };
   attachments?: MessageFileRef[];

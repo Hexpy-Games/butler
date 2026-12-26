@@ -1257,6 +1257,7 @@ rowMenu: (title) => `${title} menu`, organized: (title) => `Organized into ${tit
     initiated: {
       workFailed: (state, reasonCode) => workFailureLine("en-US", state, reasonCode),
       viewWork: "View work", needsApproval: "Needs your OK",
+      triggers: { command: "Background command", schedule: "Schedule", suggestion: "Suggestion", work: "Subtask" },
       noThanks: "No thanks", soundsGood: "Sounds good",
       dontSuggest: "Don't suggest this", mutedTopic: topic => `Muted · ${topic}`, openConversation: title => `Open ‘${title}’`,
       created: action => `Created · ${action}`, skipped: action => `Skipped · ${action}`,

@@ -3,7 +3,9 @@ import type { CanonHoldPanel, CanonTakeHerePanel } from "../../../../../butler-p
 /** Open origin kind allows future initiated work and connector messages. */
 export interface InitiatedOrigin {
   kind: string;
-  label?: string;
+  label?: string | null;
+  title?: string | null;
+  count?: number;
   quiet: boolean;
   automation_id?: string;
   automation_title?: string;
@@ -15,11 +17,9 @@ export interface InitiatedOrigin {
   run_id?: string;
   /** Raw authority approval; narrowed by the shared approval normalizer. */
   approval?: unknown;
-  plan_title?: string;
-  epic_title?: string;
+  plan_title?: string | null;
+  epic_title?: string | null;
   epic_id?: string;
-  command?: string;
-  command_count?: number;
   panel?: PatternProposalPanel | SchedulePausePanel | CanonHoldPanel | CanonTakeHerePanel;
 }
 export interface InitiatedSchedule {
