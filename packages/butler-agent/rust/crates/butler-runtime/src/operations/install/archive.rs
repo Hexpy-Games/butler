@@ -7,7 +7,9 @@
 //! of the tree, and no hard link, device or other special file. Files are
 //! created exclusively, so nothing that is already there is overwritten or
 //! followed. A repeated name is refused in a tar; the zip reader keeps only
-//! the last entry of an identical name, so one file is written once.
+//! the last entry of an identical name, so one file is written once. Links are
+//! created after every file is written, and an entry below an accepted link is
+//! refused by its path, whether or not the host can create links.
 
 use std::collections::HashSet;
 use std::fs::{self, File, OpenOptions};
@@ -16,6 +18,7 @@ use std::path::{Component, Path, PathBuf};
 
 use butler_platform::{install_link, launcher, secure_fs};
 use flate2::read::GzDecoder;
+use indexmap::IndexMap;
 use tar::{Archive, Entry, EntryType};
 use zip::ZipArchive;
 
@@ -45,6 +48,7 @@ pub(super) fn extract(archive: &Path, destination: &Path) -> Result<(), UpdateEr
     let extraction = Extraction {
         destination,
         seen: HashSet::new(),
+        links: IndexMap::new(),
         written: 0,
     };
     if magic.starts_with(GZIP_MAGIC) {
@@ -73,9 +77,12 @@ fn extract_tar(file: File, mut extraction: Extraction<'_>) -> Result<(), UpdateE
                 let mode = entry.header().mode().unwrap_or(0);
                 extraction.write_file(&relative, &mut entry, mode)?;
             }
-            EntryType::Symlink => write_link(extraction.destination, &relative, &entry)?,
+            EntryType::Symlink => extraction.accept_link(relative, &entry)?,
             _ => return Err(UpdateCode::InstallArchiveUnsafe.into()),
         }
+    }
+    for (relative, target) in &extraction.links {
+        write_link(extraction.destination, relative, target)?;
     }
     Ok(())
 }
@@ -108,12 +115,15 @@ fn extract_zip(file: File, mut extraction: Extraction<'_>) -> Result<(), UpdateE
 struct Extraction<'a> {
     destination: &'a Path,
     seen: HashSet<PathBuf>,
+    /// Accepted links and their targets, in archive order.
+    links: IndexMap<PathBuf, PathBuf>,
     written: u64,
 }
 
 impl Extraction<'_> {
     /// The entry's path below the destination; `None` for the archive root
-    /// (`./`). Only portable plain components are allowed, each path once.
+    /// (`./`). Only portable plain components are allowed, each path once,
+    /// none below an accepted link.
     fn admit(&mut self, path: &Path) -> Result<Option<PathBuf>, UpdateError> {
         // Before splitting: Windows would split at `\`.
         if path.to_str().is_none_or(|path| path.contains('\\')) {
@@ -130,10 +140,32 @@ impl Extraction<'_> {
         if relative.as_os_str().is_empty() {
             return Ok(None);
         }
-        if !self.seen.insert(relative.clone()) {
+        let below_link = relative
+            .ancestors()
+            .skip(1)
+            .any(|above| self.links.contains_key(above));
+        if below_link || !self.seen.insert(relative.clone()) {
             return Err(UpdateCode::InstallArchiveUnsafe.into());
         }
         Ok(Some(relative))
+    }
+
+    /// Records a link to create once every file is written.
+    fn accept_link<R: Read>(
+        &mut self,
+        relative: PathBuf,
+        entry: &Entry<'_, R>,
+    ) -> Result<(), UpdateError> {
+        let target = entry
+            .link_name()
+            .map_err(unsafe_entry)?
+            .ok_or(UpdateCode::InstallArchiveUnsafe)?;
+        let depth = relative.components().count().saturating_sub(1);
+        if !link_stays_inside(&target, depth) {
+            return Err(UpdateCode::InstallArchiveUnsafe.into());
+        }
+        self.links.insert(relative, target.into_owned());
+        Ok(())
     }
 
     /// Writes one regular file, counting the bytes actually written: a size
@@ -191,21 +223,9 @@ fn make_directory(destination: &Path, relative: &Path) -> Result<(), UpdateError
     }
 }
 
-fn write_link<R: Read>(
-    destination: &Path,
-    relative: &Path,
-    entry: &Entry<'_, R>,
-) -> Result<(), UpdateError> {
+fn write_link(destination: &Path, relative: &Path, target: &Path) -> Result<(), UpdateError> {
     let parent = ensure_parents(destination, relative)?;
-    let target = entry
-        .link_name()
-        .map_err(unsafe_entry)?
-        .ok_or(UpdateCode::InstallArchiveUnsafe)?;
-    let depth = relative.components().count().saturating_sub(1);
-    if !link_stays_inside(&target, depth) {
-        return Err(UpdateCode::InstallArchiveUnsafe.into());
-    }
-    secure_fs::symlink(&target, &parent.join(file_name(relative)?)).map_err(write_failed)
+    secure_fs::symlink(target, &parent.join(file_name(relative)?)).map_err(write_failed)
 }
 
 /// A link target that cannot lead out of the tree: relative, with `..` only
