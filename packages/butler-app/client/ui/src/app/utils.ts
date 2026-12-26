@@ -1070,6 +1070,7 @@ export function collapseAssistantAttempts(
     }
   }
   const laterUserTurns = new Set<string>();
+  const retriedTurns = new Set<string>();
   const supersededFailures = new Set<MessageRecord>();
   for (let index = messages.length - 1; index >= 0; index--) {
     const message = messages[index]!;
@@ -1077,10 +1078,13 @@ export function collapseAssistantAttempts(
     if (!turnId) continue;
     if (message.role === "user") {
       laterUserTurns.add(turnId);
-    } else if (isAssistantFailureNoticeMessage(message) &&
-      laterUserTurns.size > (laterUserTurns.has(turnId) ? 1 : 0)) {
+      continue;
+    }
+    if (isAssistantFailureNoticeMessage(message) &&
+      (laterUserTurns.size > (laterUserTurns.has(turnId) ? 1 : 0) || retriedTurns.has(turnId))) {
       supersededFailures.add(message);
     }
+    if (message.retries_turn_id) retriedTurns.add(message.retries_turn_id);
   }
   return messages.filter(message => {
     if (isAssistantFailureNoticeMessage(message) && message.turn_id && partialByTurn.has(message.turn_id)) return false;
@@ -1472,6 +1476,7 @@ function messageRecordEqual(
     left.role === right.role &&
     left.text === right.text &&
     JSON.stringify(left.initiated) === JSON.stringify(right.initiated) &&
+    left.retries_turn_id === right.retries_turn_id &&
     left.status === right.status &&
     left.delivery_state === right.delivery_state &&
     stringArrayEqual(left.limitation_codes ?? [], right.limitation_codes ?? []) &&

@@ -338,6 +338,7 @@ function messageRecordsEqual(
       message.text === other.text &&
       structurallyEqual(message.content_parts, other.content_parts) &&
       structurallyEqual(message.initiated, other.initiated) &&
+      message.retries_turn_id === other.retries_turn_id &&
       message.delivery_state === other.delivery_state &&
       structurallyEqual(message.limitation_codes ?? [], other.limitation_codes ?? []) &&
       structurallyEqual(message.limitations ?? [], other.limitations ?? []) &&

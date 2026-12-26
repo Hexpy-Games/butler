@@ -35,6 +35,11 @@ export function initiatedMessage(kind: "proposal" | "report" | "pause" | "routed
       deliverable: true, size_bytes: 6104, url: "/message-files/file-00000000-0000-4000-8000-000000000001", created_at: base.created_at!,
     }] };
 }
+/** A reply that failed and can be retried. */
+export function failedReply(id: string, initiated?: MessageRecord["initiated"]): MessageRecord {
+  return { id, chat_id: "general", turn_id: `turn-${id}`, role: "assistant", status: "failed", cursor: 1, created_at: "2026-10-26T23:00:00Z",
+    text: "", safe_error_code: "provider_unavailable", retryable: true, retry_mode: "fresh", initiated };
+}
 export function session(messages: MessageRecord[], id = "general"): SessionView {
   return { ...HARNESS_SS03_OBSERVER_VIEW, session_id: id, kind: "chat", parent_session_id: undefined, relation: undefined,
     messages, active_turn: null, latest_turn: null, artifacts: [], authority_requests: [], pending_questions: [], steward_children: [], status: "idle",

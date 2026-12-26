@@ -5,7 +5,8 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { Locator, Page } from "playwright";
 import { getAppCopy } from "../../packages/butler-i18n/src";
-import { initiatedMessage, installInitiatedGateway, proposal, session } from "../support/initiated-fixtures";
+import type { MessageRecord } from "../../packages/butler-app/client/ui/src/app/types";
+import { failedReply, initiatedMessage, installInitiatedGateway, proposal, session } from "../support/initiated-fixtures";
 import { HARNESS_SS03_SUMMARY } from "../../packages/butler-app/client/ui/src/app/fixtures";
 import { launchSmokeBrowser } from "../support/smoke-browser";
 import { proposalDecisions, pauseDecisions, routedDecisions } from "../support/initiated-decisions";
@@ -67,6 +68,8 @@ try {
     await gateway.showView(session([]));
     if (language === "en" || (width === 390 && theme === "light")) await replyCaptions(page, gateway, language, width);
     if (language === "en") {
+      await retriedFailures(page, gateway);
+      await gateway.showView(session([]));
       await gateway.approval();
       await page.getByText("Weekdays at 7:50 AM", { exact: true }).waitFor();
       await gateway.approval("daily");
@@ -167,6 +170,53 @@ async function replyCaptions(page: Page, gateway: Awaited<ReturnType<typeof inst
   assert(fit.lines < 1.5, "a long name stays on one line");
   assert.equal(fit.elements, 0, "a name is plain text");
   assert(fit.right <= width && fit.page <= width, JSON.stringify(fit));
+}
+
+/** Only the reply that retries a failure settles it; the user's next message still does. */
+async function retriedFailures(page: Page, gateway: Awaited<ReturnType<typeof installInitiatedGateway>>) {
+  const copy = getAppCopy("en-US");
+  const notice = page.getByRole("region", { name: copy.conversation.failure.regionLabel });
+  const retry = notice.getByRole("button", { name: copy.conversation.failure.retry, exact: true });
+  const caption = page.locator('[data-test-class="initiated-caption"]');
+  const reply = (id: string, text: string, initiated: MessageRecord["initiated"], cursor: number): MessageRecord =>
+    ({ id, chat_id: "general", turn_id: `turn-${id}`, role: "assistant", status: "delivered", cursor, created_at: "2026-10-26T23:00:00Z", text, initiated });
+  const news = reply("news", "Scheduled news.", { kind: "schedule_report", quiet: false, automation_title: "Morning news" }, 3);
+  const spent: MessageRecord = { ...failedReply("spent", { kind: "command_event", quiet: false, count: 1 }), retryable: false, retry_mode: undefined };
+  await gateway.showView(session([spent, news]));
+  await page.getByText("Scheduled news.", { exact: true }).waitFor();
+  assert.equal(await notice.count(), 1, "an unrelated reply leaves a failure that was never retryable");
+  for (const initiated of [
+    { kind: "command_event", quiet: false, title: "App build", count: 1 },
+    { kind: "schedule_report", quiet: false, automation_id: "schedule-1", automation_title: "Morning news" },
+  ] satisfies MessageRecord["initiated"][]) {
+    const { command, schedule } = copy.conversation.initiated.triggers;
+    const line = initiated.kind === "command_event" ? `${command} · App build` : `${schedule} · Morning news`;
+    const failed = failedReply(initiated.kind, initiated);
+    const unrelated = reply(`${initiated.kind}-unrelated`, "Unrelated news.", undefined, 2);
+    await gateway.showView(session([failed, unrelated]));
+    await page.getByText("Unrelated news.", { exact: true }).waitFor();
+    assert.equal(await notice.count(), 1, "an unrelated reply leaves the notice");
+    assert.equal(await retry.count(), 1, "and its Retry");
+    // The failed record stays as cached: it still says it can be retried.
+    const fresh = { ...reply(`${initiated.kind}-fresh`, "Retried.", initiated, 3), retries_turn_id: failed.turn_id };
+    await gateway.emit("message.created", { session_id: "general", message: fresh });
+    const settled = async () => {
+      await page.getByText("Retried.", { exact: true }).waitFor();
+      await page.getByText("Unrelated news.", { exact: true }).waitFor();
+      assert.equal(await notice.count(), 0, `${initiated.kind}: the retried failure is gone`);
+      assert.deepEqual(await caption.allTextContents(), [line, line], `${initiated.kind}: both rows keep their captions`);
+    };
+    await settled();
+    await gateway.showView(session([failed, unrelated, fresh]));
+    await settled();
+  }
+  await gateway.showView(session([
+    { id: "asked", chat_id: "general", turn_id: "turn-own", role: "user", status: "delivered", cursor: 1, created_at: "2026-10-26T23:00:00Z", text: "Summarize." },
+    { ...failedReply("own"), cursor: 2, retryable: false, retry_mode: undefined },
+    news,
+  ]));
+  await page.getByText("Scheduled news.", { exact: true }).waitFor();
+  assert.equal(await notice.count(), 1, "the user's own failure keeps its notice");
 }
 
 async function composing(page: Page, requests: { path: string; at: number }[]) {
