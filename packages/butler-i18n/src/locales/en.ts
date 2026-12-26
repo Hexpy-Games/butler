@@ -788,6 +788,7 @@ export const enUsCopy: AppCopy = {
     queueUpdateFailed: "Queued message update failed",
     queueDeleteFailed: "Queued message delete failed",
     sendFailed: "Message send failed",
+    chatLoadFailed: "Could not load this conversation.",
     stopFailed: "Stop failed",
     projectCreationFailed: "Project creation failed",
     desktopFolderOnly: "Project folder picker is only available in the desktop app.",

@@ -787,6 +787,7 @@ export const koKrCopy: AppCopy = {
     queueUpdateFailed: "대기 메시지 수정 실패",
     queueDeleteFailed: "대기 메시지 삭제 실패",
     sendFailed: "메시지 전송 실패",
+    chatLoadFailed: "대화를 불러오지 못했습니다.",
     stopFailed: "중지 실패",
     projectCreationFailed: "프로젝트 생성 실패",
     desktopFolderOnly: "프로젝트 폴더 선택은 데스크톱 앱에서만 가능합니다.",

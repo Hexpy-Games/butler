@@ -683,6 +683,7 @@ export interface AppCopy {
     queueUpdateFailed: string;
     queueDeleteFailed: string;
     sendFailed: string;
+    chatLoadFailed: string;
     stopFailed: string;
     projectCreationFailed: string;
     desktopFolderOnly: string;
