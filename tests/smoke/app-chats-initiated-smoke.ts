@@ -126,6 +126,11 @@ async function replyCaptions(page: Page, gateway: Awaited<ReturnType<typeof inst
   const { command, schedule, suggestion, work } = copy.conversation.initiated.triggers;
   const more = (count: number) => copy.interfaceTemplates.more("", count).trim();
   const routed = initiatedMessage("routed").initiated!;
+  const answered = (state: "accepted" | "declined") => {
+    const origin = initiatedMessage("routed").initiated!;
+    if (origin.panel?.kind === "pattern_proposal") origin.panel.candidates[0]!.state = state;
+    return origin;
+  };
   const long = `<b>긴 이름</b>\n${"가".repeat(200)}`;
   const cases: [NonNullable<ReturnType<typeof initiatedMessage>["initiated"]>, string[]][] = [
     [{ kind: "command_event", quiet: false, title: "앱 빌드", count: 3 }, [`${command} · 앱 빌드`, more(2)]],
@@ -133,6 +138,8 @@ async function replyCaptions(page: Page, gateway: Awaited<ReturnType<typeof inst
     [{ kind: "schedule_report", quiet: false, automation_title: "아침 소식" }, [`${schedule} · 아침 소식`]],
     [{ kind: "pattern_proposal", quiet: false, panel: proposal }, [suggestion]],
     [routed, [`${suggestion} · 사슴벌레 근황`]],
+    [answered("accepted"), [suggestion]],
+    [answered("declined"), [suggestion]],
     [{ kind: "pattern_start", quiet: false, title: "주간 보고" }, [`${suggestion} · 주간 보고`]],
     [{ kind: "pattern_run", quiet: false, title: "주간 보고" }, [`${suggestion} · 주간 보고`]],
     [{ kind: "connector_event", quiet: false, label: "Mail", title: "회의 안내", count: 2 }, [`Mail · 회의 안내`, more(1)]],

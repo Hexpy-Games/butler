@@ -21,8 +21,8 @@ export function initiatedCaption(copy: AppCopy, origin: ConversationMessage["ini
     case "schedule_report": return named(triggers.schedule, origin.automation_title);
     case "pattern_proposal": {
       const candidates = origin.panel?.kind === "pattern_proposal" ? origin.panel.candidates : [];
-      // A schedule card already shows the name.
-      if (candidates.some(candidate => candidate.action.kind === "schedule")) return { text: triggers.suggestion };
+      // A schedule card, and an answered suggestion's line, already show the name.
+      if (candidates.some(candidate => candidate.state !== "pending" || candidate.action.kind === "schedule")) return { text: triggers.suggestion };
       return named(triggers.suggestion, candidates[0]?.action.title, candidates.length);
     }
     case "pattern_start":
