@@ -10,7 +10,8 @@ export function CanonAside({ projectId, epicId, layout }: { projectId: string; e
   const { select } = useCanonSelection(projectId);
   useEffect(() => {
     const escape = (event: KeyboardEvent) => {
-      if (event.key !== "Escape") return;
+      // Escape while an IME composes ends the composition only.
+      if (event.key !== "Escape" || event.isComposing) return;
       // Let nested fields, menus and popovers consume Escape before dismissing the page detail.
       queueMicrotask(() => {
         if (event.defaultPrevented || document.querySelector('[role="alertdialog"], [role="dialog"]')) return;
