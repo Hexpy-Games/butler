@@ -440,6 +440,9 @@ async fn purge_of_a_general_archive_keeps_general() -> Result<(), HarnessError> 
         .as_str()
         .unwrap()
         .to_owned();
+    // The accepted run keeps its schedule's name, the queued one loses it.
+    let named = "SELECT count(*) FROM app_automation_run_inputs WHERE title=?1";
+    assert_eq!(scalar(&*open(&s, APP)?, named, &old)?, 1);
     run(&s, "general", &new, json!([]), &format!("Reply {new}")).await?;
     text_complete(&s.sandbox.data, 2).await?;
     visit(&s, "general", &format!("Visit {new}")).await?;

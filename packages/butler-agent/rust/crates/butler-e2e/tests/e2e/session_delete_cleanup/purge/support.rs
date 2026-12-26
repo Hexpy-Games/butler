@@ -230,7 +230,8 @@ pub(crate) fn active_allows(s: &Scenario, session: &str) -> Result<[i64; 2], Har
 
 /// Rows of General that hold `needle` and have no message: a failed command
 /// event, one whose queued message is not accepted yet and a held work result.
-/// A held proposal that holds `kept` is General's to post after a clear.
+/// A held proposal that holds `kept` is General's to post after a clear. Also a
+/// queued message of a schedule run of that name, which the seeded schedule owns.
 pub(crate) fn seed_unposted(s: &Scenario, needle: &str, kept: &str) -> Result<(), HarnessError> {
     let db = open(s, APP)?;
     let at = "2026-01-01T00:00:00.000Z";
@@ -264,6 +265,22 @@ pub(crate) fn seed_unposted(s: &Scenario, needle: &str, kept: &str) -> Result<()
          attachments_json,state,created_at,updated_at) \
          VALUES(?1,'general',?2,?3,'{}','[]','queued',?4,?4)",
         [&self::needle(), needle, &message, at],
+    )?;
+    let (run, queued) = (self::needle(), self::needle());
+    db.execute(
+        "INSERT INTO session_queued_messages(id,chat_id,text,client_message_id,controls_json,\
+         attachments_json,state,created_at,updated_at) \
+         VALUES(?1,'general',?2,?1,'{}','[]','queued',?3,?3)",
+        [&queued, needle, at],
+    )?;
+    db.execute(
+        "INSERT INTO app_automation_runs(id,automation_id,target_session_id,state,trigger,\
+         started_at) VALUES(?1,'seeded','general','delivered','manual',?2)",
+        [&run, at],
+    )?;
+    db.execute(
+        "INSERT INTO app_automation_run_inputs(message_id,run_id,title) VALUES(?1,?2,?3)",
+        [&queued, &run, needle],
     )?;
     Ok(())
 }

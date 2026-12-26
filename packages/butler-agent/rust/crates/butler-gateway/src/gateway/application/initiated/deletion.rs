@@ -44,7 +44,8 @@ pub(in crate::gateway::application) fn delete_chat(
     Ok(())
 }
 
-/// Empties the text of `chat`'s rows that have no message and will not get one:
+/// Empties the text of `chat`'s rows that have no message and will not get one,
+/// and the schedule name of its queued messages that were deleted unaccepted:
 /// deleting the messages' archive could not find them. State and posting time
 /// stay, so they still count against the hourly limit.
 pub(in crate::gateway::application) fn empty_undeliverable(
@@ -55,6 +56,14 @@ pub(in crate::gateway::application) fn empty_undeliverable(
         "UPDATE app_initiated_messages SET text='',payload_json='{}' WHERE chat_id=?1 \
          AND state NOT IN ('held','waiting','researching') \
          AND NOT EXISTS(SELECT 1 FROM messages m WHERE m.id=app_initiated_messages.message_id)",
+        [chat],
+    )
+    .map_err(AppStorageError::sqlite)?;
+    db.execute(
+        "UPDATE app_automation_run_inputs SET title=NULL WHERE message_id IN (\
+         SELECT q.client_message_id FROM session_queued_messages q \
+         WHERE q.chat_id=?1 AND q.state='deleted' \
+         AND NOT EXISTS(SELECT 1 FROM messages m WHERE m.id=q.client_message_id))",
         [chat],
     )
     .map_err(AppStorageError::sqlite)?;

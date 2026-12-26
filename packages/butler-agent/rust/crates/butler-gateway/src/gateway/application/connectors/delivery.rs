@@ -107,7 +107,8 @@ fn record_origin(
         .as_str()
         .filter(|subject| !subject.trim().is_empty());
     let origin = json!({"label":label,"title":title,"count":events.as_array().map_or(0, Vec::len)});
-    db.execute("INSERT OR IGNORE INTO app_initiated_messages(id,chat_id,kind,source_key,text,payload_json,state,message_id,created_at,posted_at) VALUES(?1,'general','connector_event',?1,'',?2,'posted',?3,?4,?4)",
+    // A clear empties a row not yet admitted; its retry names the same delivery again.
+    db.execute("INSERT INTO app_initiated_messages(id,chat_id,kind,source_key,text,payload_json,state,message_id,created_at,posted_at) VALUES(?1,'general','connector_event',?1,'',?2,'posted',?3,?4,?4) ON CONFLICT(id) DO UPDATE SET payload_json=excluded.payload_json",
         params![id, origin.to_string(), super::super::admission_identity::canonical_client_id(id), now])
         .map_err(AppStorageError::sqlite)?;
     Ok(())

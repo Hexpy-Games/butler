@@ -126,7 +126,56 @@ async fn pc5_external_injection_cannot_execute_unattended_send() -> Result<(), H
         origin,
         json!({"kind":"connector_event","label":"Items","title":"Item injection","count":1})
     );
+    retried_after_a_clear(&s, &id).await?;
     s.finish().await
+}
+
+/// A delivery that fails before it is queued, and is retried after General was
+/// cleared, still captions its reply.
+async fn retried_after_a_clear(s: &Scenario, id: &str) -> Result<(), HarnessError> {
+    s.provider()?.set_chat_responder(stub::run);
+    let app = s.sandbox.data.join("app-server/butler-client.sqlite");
+    rusqlite::Connection::open(&app)?.execute_batch(
+        "CREATE TRIGGER refuse_queue BEFORE INSERT ON session_queued_messages \
+         BEGIN SELECT RAISE(ABORT,'injected'); END;",
+    )?;
+    emit(s, id, vec![event("retried")]).await?;
+    let deadline = Instant::now() + Duration::from_secs(15);
+    while account(s, id, "connected").await?["last_error"] != "connector_delivery_failed" {
+        assert!(Instant::now() < deadline, "the delivery did not fail");
+        tokio::time::sleep(Duration::from_millis(25)).await;
+    }
+    let cleared =
+        s.gw.post("/sessions/general/clear", json!({"title":"Saved"}))
+            .await?;
+    assert_eq!(cleared.status, 200, "{cleared:?}");
+    rusqlite::Connection::open(&app)?.execute_batch("DROP TRIGGER refuse_queue")?;
+    // The next arrival sends the unfinished delivery first.
+    emit(s, id, vec![event("later")]).await?;
+    count(
+        s,
+        "SELECT count(*) FROM app_connector_deliveries WHERE admitted_at IS NOT NULL",
+        3,
+    )
+    .await?;
+    count(
+        s,
+        "SELECT count(*) FROM turns WHERE state IN ('delivered','failed','cancelled')",
+        3,
+    )
+    .await?;
+    let messages = s.gw.messages("general").await?;
+    let reply = messages
+        .iter()
+        .find(|m| m["role"] == "assistant")
+        .expect("the reply to the retried delivery");
+    let mut origin = reply["initiated"].clone();
+    origin.as_object_mut().unwrap().remove("quiet");
+    assert_eq!(
+        origin,
+        json!({"kind":"connector_event","label":"Items","title":"Item retried","count":1})
+    );
+    Ok(())
 }
 
 #[tokio::test]
