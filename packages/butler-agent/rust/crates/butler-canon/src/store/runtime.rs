@@ -150,7 +150,7 @@ fn epic_context(db: &Connection, epics: Vec<Value>) -> Result<Vec<Value>> {
         let tags = rows(db, super::api::sql::EPIC_TAGS, [id])?;
         if !tags.is_empty() { data["untrusted_content"]["tags"] = json!(tags.iter().map(|tag| &tag["name"]).collect::<Vec<_>>()); }
         let links = super::git::of_epic(db, id)?;
-        if !links.is_empty() { data["untrusted_content"]["git"] = json!(links.iter().map(|link| json!({"kind":link.kind,"ref":link.name})).collect::<Vec<_>>()); }
+        if !links.is_empty() { data["untrusted_content"]["git"] = json!(links.iter().map(|link| if link.repo.is_empty() { json!({"kind":link.kind,"ref":link.name}) } else { json!({"kind":link.kind,"repo":link.repo,"ref":link.name}) }).collect::<Vec<_>>()); }
         let mut specs = Vec::new();
         for node in nodes {
             let Some(revision) = node["active_revision"].as_i64() else { continue; };

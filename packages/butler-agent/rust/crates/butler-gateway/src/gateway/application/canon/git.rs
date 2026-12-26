@@ -1,8 +1,9 @@
-//! Git links of a project's epics: their state, what can be linked, and the
-//! check of new links against the project folder.
+//! Git links of a project's epics: what can be linked, and the check of new
+//! links against the project folder.
 use super::super::*;
-use butler_canon::store::{GIT_LINK_LIMIT as LIMIT, GitLink as Link, GitLinkKind as Kind};
-use butler_turn::workspace::{GitLinkState, ResolvedGitLinks};
+use super::git_hosting;
+use butler_canon::store::{GIT_LINK_LIMIT as LIMIT, GitLinkKind as Kind};
+use butler_turn::workspace::ResolvedGitLinks;
 use rusqlite::{OptionalExtension, params};
 use serde_json::json;
 use std::time::Duration;
@@ -10,75 +11,8 @@ use tokio::time::Instant;
 use tokio_util::sync::CancellationToken;
 
 /// Bounds all Git work of one request, the wait for the project's turn included.
-const GIT_TIMEOUT: Duration = Duration::from_secs(3);
+pub(super) const GIT_TIMEOUT: Duration = Duration::from_secs(3);
 const KINDS: [(&str, Kind); 2] = [("branches", Kind::Branch), ("commits", Kind::Commit)];
-
-pub(in crate::gateway::application) async fn states(
-    app: &AppApplication,
-    project: String,
-) -> Result<Value, GatewayApplicationError> {
-    let workspace = workspace(app, &project).await?;
-    let mut links = app.dependencies.canon.git_links(project.clone()).await?;
-    if links.is_empty() {
-        return Ok(json!({"links":[]}));
-    }
-    let cancel = CancellationToken::new();
-    let _cancel = cancel.clone().drop_guard();
-    let answered = tokio::time::timeout(GIT_TIMEOUT, async {
-        let _turn = app
-            .canon_projection_locks
-            .acquire(format!("git:{project}"))
-            .await;
-        links = app.dependencies.canon.git_links(project.clone()).await?;
-        observe(app, workspace, &links, cancel).await
-    })
-    .await;
-    let states = match answered {
-        Ok(states) => states?,
-        Err(_) => None,
-    };
-    let listed: Vec<Value> = match states {
-        Some(states) => states
-            .iter()
-            .map(|(link, state)| entry(link, &json!(state)))
-            .collect(),
-        None => links
-            .iter()
-            .map(|link| entry(link, &json!("unknown")))
-            .collect(),
-    };
-    Ok(json!({"links":listed}))
-}
-
-/// Asks Git and stores what changed.
-async fn observe(
-    app: &AppApplication,
-    workspace: String,
-    links: &[Link],
-    cancel: CancellationToken,
-) -> Result<Option<Vec<(Link, GitLinkState)>>, GatewayApplicationError> {
-    let answer = app
-        .dependencies
-        .session_workspaces
-        .git_link_states(workspace, links.to_vec(), cancel)
-        .await;
-    let Ok(Some(states)) = answer else {
-        return Ok(None);
-    };
-    let changed = states
-        .iter()
-        .zip(links)
-        .filter(|((seen, _), stored)| seen != *stored)
-        .map(|((seen, _), _)| seen.clone())
-        .collect();
-    app.dependencies.canon.git_observed(changed).await?;
-    Ok(Some(states))
-}
-
-fn entry(link: &Link, state: &Value) -> Value {
-    json!({"epic_id":link.epic_id,"kind":link.kind,"repo":"","ref":link.name,
-        "title":link.title,"state":state})
-}
 
 pub(in crate::gateway::application) async fn candidates(
     app: &AppApplication,
@@ -126,6 +60,13 @@ pub(in crate::gateway::application) async fn resolve_proposed(
     for change in changes.iter_mut().filter(|c| c["op"] == "epic.create") {
         drop_empty(change);
     }
+    if changes.iter().any(|c| c.get("prs").is_some()) {
+        return Err(public(
+            400,
+            "invalid_git_link",
+            "A proposal cannot link pull requests.",
+        ));
+    }
     for change in changes
         .iter_mut()
         .filter(|c| KINDS.iter().any(|(key, _)| c.get(key).is_some()))
@@ -158,7 +99,7 @@ pub(in crate::gateway::application) async fn resolve_proposed(
 /// On a new epic an empty list links nothing, the same as leaving it out.
 pub(super) fn drop_empty(input: &mut Value) {
     if let Some(fields) = input.as_object_mut() {
-        for (key, _) in KINDS {
+        for key in KINDS.iter().map(|(key, _)| *key).chain(["prs"]) {
             if fields
                 .get(key)
                 .and_then(Value::as_array)
@@ -183,7 +124,8 @@ async fn resolve_by(
             asked.push((key, kind, names(value)?));
         }
     }
-    if asked.is_empty() {
+    let prs = input.get("prs").map(names).transpose()?;
+    if asked.is_empty() && prs.is_none() {
         return Ok(());
     }
     let existing = match epic {
@@ -220,7 +162,7 @@ async fn resolve_by(
     for (key, kind, mut list) in kept {
         let new = match kind {
             Kind::Branch => &found.branches,
-            Kind::Commit => &found.commits,
+            Kind::Commit | Kind::Pr => &found.commits,
         };
         for link in new {
             list.push(serde_json::to_value(link).map_err(GatewayApplicationError::internal_from)?);
@@ -231,6 +173,10 @@ async fn resolve_by(
             list.retain(|link| seen.insert(link["ref"].to_string()));
         }
         input[key] = Value::Array(list);
+    }
+    if let Some(prs) = prs {
+        let list = git_hosting::resolve(app, project, &existing, prs, deadline).await?;
+        input["prs"] = Value::Array(list);
     }
     Ok(())
 }
@@ -248,7 +194,7 @@ fn names(value: &Value) -> Result<Vec<String>, GatewayApplicationError> {
             public(
                 400,
                 "invalid_git_link",
-                "Send at most 20 branch names or commit hashes.",
+                "Send at most 20 branch names, commit hashes or pull requests.",
             )
         })
 }
@@ -288,7 +234,10 @@ async fn look_up(
 }
 
 /// The folder of an active project.
-async fn workspace(app: &AppApplication, project: &str) -> Result<String, GatewayApplicationError> {
+pub(super) async fn workspace(
+    app: &AppApplication,
+    project: &str,
+) -> Result<String, GatewayApplicationError> {
     let project = project.to_owned();
     app.storage
         .read(move |db| {
@@ -305,7 +254,7 @@ async fn workspace(app: &AppApplication, project: &str) -> Result<String, Gatewa
         .ok_or_else(|| public(404, "project_not_found", "Project not found."))
 }
 
-fn unavailable() -> GatewayApplicationError {
+pub(super) fn unavailable() -> GatewayApplicationError {
     public(
         503,
         "git_unavailable",
@@ -313,7 +262,7 @@ fn unavailable() -> GatewayApplicationError {
     )
 }
 
-fn public(status: u16, code: &str, message: &str) -> GatewayApplicationError {
+pub(super) fn public(status: u16, code: &str, message: &str) -> GatewayApplicationError {
     GatewayApplicationError::Public {
         status,
         code: code.into(),

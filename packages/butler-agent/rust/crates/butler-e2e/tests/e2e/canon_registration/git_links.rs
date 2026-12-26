@@ -31,6 +31,22 @@ async fn gl_08_drafted_branches_are_fixed_to_their_project() -> Result<(), Harne
     let linked = data(s.gw.get(&format!("/canon/epics/{epic}")).await?, 200);
     assert_eq!(linked["git"][0]["ref"], "topic", "{linked}");
 
+    let mut args = proposal(&project, "요청 연결");
+    args["changes"][0]["prs"] = json!(["https://github.com/acme/shop/pull/1"]);
+    run(
+        &s,
+        &script,
+        &chat,
+        "이 요청을 연결해 줘",
+        vec![("canon_propose", args)],
+    )
+    .await?;
+    let refused = stub::results(&script).pop().unwrap();
+    assert!(
+        refused["error"].is_object(),
+        "a proposal took prs: {refused}"
+    );
+
     let args = json!({"project_ref":"@new","summary":"새 프로젝트","changes":[
         {"op":"project.create","name":"새 제품","project_ref":"@new"},
         {"op":"epic.create","title":"첫 과제","branches":["topic"]}]});

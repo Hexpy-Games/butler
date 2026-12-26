@@ -149,7 +149,10 @@ export interface CanonCopy {
   };
   git: {
     label: string; link: string; title: string; search: string; searchPlaceholder: string; linked: string; branches: string; commits: string;
-    commit: (hash: string) => string; states: Record<"working" | "merged" | "missing" | "unknown", string>;
+    commit: (hash: string) => string; states: Record<"working" | "open" | "draft" | "merged" | "closed" | "missing" | "no_access" | "unknown", string>;
+    githubStatus: string; pulls: string; noAccess: string; off: string;
+    problems: Record<"not_installed" | "signed_out" | "limited" | "unavailable", string>;
+    problemDetails: Record<"not_installed" | "signed_out" | "limited" | "unavailable", string>;
     empty: string; unavailable: string; notFound: string; limit: string; online: string; added: string; removed: string;
   };
   drag: {

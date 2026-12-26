@@ -19,12 +19,15 @@ pub(super) async fn route(
     }
     let parts: Vec<_> = uri.path().trim_start_matches('/').split('/').collect();
     let app = &state.application;
+    let remote = url::form_urlencoded::parse(uri.query().unwrap_or_default().as_bytes())
+        .any(|(key, value)| key == "remote" && value == "1");
     let data = match (request.method(), parts.as_slice()) {
         (&Method::GET, ["projects", id, "canon", "git"]) => {
-            app.canon_git(subsessions::decode_component(id)?).await?
+            app.canon_git(subsessions::decode_component(id)?, remote)
+                .await?
         }
         (&Method::GET, ["projects", id, "canon", "git", "candidates"]) => {
-            app.canon_git_candidates(subsessions::decode_component(id)?)
+            app.canon_git_candidates(subsessions::decode_component(id)?, remote)
                 .await?
         }
         _ => {

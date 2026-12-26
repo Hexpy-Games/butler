@@ -24,6 +24,7 @@ pub(super) fn ui_defaults() -> Value {
     defaults["log_level"] = json!("standard");
     defaults["log_category_levels"] = json!({});
     defaults["log_full"] = Value::Null;
+    defaults["github_status_enabled"] = Value::Bool(false);
     defaults
 }
 

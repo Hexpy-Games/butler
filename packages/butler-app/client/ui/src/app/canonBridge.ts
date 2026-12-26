@@ -23,7 +23,8 @@ export function canonBridgeInput(url: URL, verb: string, body: () => Record<stri
   if (project) {
     const method = verb === "GET" ? (!project[2] ? "getCanon" : project[2] === "sidebar" ? "getCanonSidebar" : project[2] === "tags" ? "getCanonTags" : project[2] === "priorities" ? "getCanonPriorities" : project[2] === "drafts" ? "getCanonDrafts" : project[2] === "git" ? "getCanonGit" : project[2] === "git/candidates" ? "getCanonGitCandidates" : undefined) : verb === "PATCH" ? (project[2] === "priorities" ? "editCanonPriorities" : undefined) : verb === "POST" ?
       ({ tags: "createCanonTag", drafts: "saveCanonDraft", plans: "createCanonPlan", epics: "createCanonEpic", "backlog/order": "orderCanonBacklog", "sidebar-order": "orderCanonSidebar" }[project[2] ?? ""]) : undefined;
-    return method ? { method, input: { id: decodeURIComponent(project[1]!), body: body() } } : null;
+    const remote = url.searchParams.get("remote");
+    return method ? { method, input: { id: decodeURIComponent(project[1]!), body: body(), ...(remote ? { remote } : {}) } } : null;
   }
   const draft = url.pathname.match(/^\/projects\/([^/]+)\/canon\/drafts\/([^/]+)$/u);
   if (draft && verb === "DELETE") return { method: "deleteCanonDraft", input: { id: decodeURIComponent(draft[1]!), draftId: decodeURIComponent(draft[2]!) } };

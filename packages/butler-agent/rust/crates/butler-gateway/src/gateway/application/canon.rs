@@ -4,6 +4,7 @@ pub(super) mod drafts;
 mod events;
 pub(super) mod files;
 pub(super) mod git;
+pub(super) mod git_hosting;
 pub(in crate::gateway::application) mod refs;
 use super::*;
 use AppCanonResource::{CreateEpic, EditEpic, Epic};

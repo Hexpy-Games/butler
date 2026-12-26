@@ -1,8 +1,9 @@
 //! Reads the output of the Git calls.
 use std::collections::{HashMap, HashSet};
 
+use crate::workspace::git_hosting::clean_title;
+
 const ORIGIN_PREFIX: &str = "refs/remotes/origin/";
-const TITLE_CHARS: usize = 200;
 
 /// The local and `origin` branches of one `for-each-ref` output.
 #[derive(Default)]
@@ -13,6 +14,18 @@ pub(super) struct Refs {
     pub(super) names: Vec<String>,
     pub(super) default_name: Option<String>,
     pub(super) default_ids: Vec<String>,
+}
+
+impl Refs {
+    /// Drops everything that points anywhere but at one of `commits`.
+    pub(super) fn retain(&mut self, commits: &HashSet<&str>) {
+        let sound = |id: &String| commits.contains(id.as_str());
+        self.local.retain(|_, id| sound(id));
+        self.origin.retain(|_, id| sound(id));
+        self.default_ids.retain(sound);
+        self.names
+            .retain(|name| self.local.contains_key(name) || self.origin.contains_key(name));
+    }
 }
 
 /// Reads `<id> <ref> <symref>` lines.
@@ -72,12 +85,7 @@ pub(super) fn commit_titles(output: &str) -> Vec<(String, String)> {
         .lines()
         .map(|line| {
             let (id, title) = line.split_once(' ').unwrap_or((line, ""));
-            let title = title
-                .chars()
-                .filter(|character| !character.is_control())
-                .take(TITLE_CHARS)
-                .collect();
-            (id.to_owned(), title)
+            (id.to_owned(), clean_title(title))
         })
         .collect()
 }

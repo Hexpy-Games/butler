@@ -256,6 +256,19 @@ impl super::AppApplication {
         Ok(())
     }
 
+    /// Read per request, like other server-side switches.
+    pub(super) async fn github_status_enabled(
+        &self,
+    ) -> Result<bool, crate::gateway::GatewayApplicationError> {
+        self.storage
+            .read(|db| {
+                Ok(read_json(db, SETTINGS_KEY)?
+                    .is_some_and(|settings| settings["github_status_enabled"] == true))
+            })
+            .await
+            .map_err(super::app_error)
+    }
+
     pub(super) async fn briefing_language(
         &self,
     ) -> Result<String, crate::gateway::GatewayApplicationError> {
@@ -397,6 +410,7 @@ impl super::AppApplication {
     ) -> Result<(), crate::gateway::GatewayApplicationError> {
         let now = self.dependencies.identity_clock.now_iso();
         let subscribers = self.subscribers.clone();
+        let github_off = stored_projection["github_status_enabled"] != true;
         self.storage
             .execute(move |db| {
                 // The view resolves the schedule default (D7); store it only once
@@ -433,7 +447,11 @@ impl super::AppApplication {
                 Ok(())
             })
             .await
-            .map_err(super::app_error)
+            .map_err(super::app_error)?;
+        if github_off {
+            super::canon::git_hosting::stop(self);
+        }
+        Ok(())
     }
 
     async fn resolve_folder_selection(

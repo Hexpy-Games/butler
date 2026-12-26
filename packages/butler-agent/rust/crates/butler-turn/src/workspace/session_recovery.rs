@@ -7,18 +7,20 @@ mod git_status;
 pub(in crate::workspace) mod path;
 
 use std::collections::HashMap;
+use std::path::PathBuf;
 use std::sync::Arc;
 
 use butler_canon::store::GitLink as Link;
 use tokio_util::sync::CancellationToken;
 
+use super::git_hosting::{GitHosting, ProjectFacts};
 use super::{Commands, SessionBindingStore, WorkspaceFiles, WorkspaceReference, WorkspaceResult};
 pub use authority::SessionWorkspaceAuthority;
 use authority::{resolve_authority, resolve_without_folder};
 pub use git::ProjectWorkspaceInspection;
 use git::{inspect_project_workspace, validate_linked_worktree};
 use git_links::GitLinks;
-pub use git_links::{CandidateCommit, Candidates, Resolved, State};
+pub use git_links::{CandidateCommit, Candidates, Resolved, Shown, Snapshot, State};
 pub use git_status::ProjectGitStatus;
 
 /// Whether a session worktree is still valid.
@@ -42,6 +44,7 @@ pub struct SessionWorkspaceRecovery {
     files: WorkspaceFiles,
     host_environment: Arc<HashMap<String, String>>,
     git_links: GitLinks,
+    git_hosting: GitHosting,
 }
 
 impl SessionWorkspaceRecovery {
@@ -51,9 +54,11 @@ impl SessionWorkspaceRecovery {
         commands: Commands,
         files: WorkspaceFiles,
         host_environment: Arc<HashMap<String, String>>,
+        butler_data: PathBuf,
     ) -> Self {
         Self {
             git_links: GitLinks::new(commands.clone(), host_environment.clone()),
+            git_hosting: GitHosting::new(commands.clone(), host_environment.clone(), butler_data),
             bindings,
             commands,
             files,
@@ -206,15 +211,37 @@ impl SessionWorkspaceRecovery {
         .await
     }
 
+    /// What the folder holds, read once per request (`None`: Git could not
+    /// answer). `abort` bounds its time.
+    pub async fn git_snapshot(
+        &self,
+        workspace_path: &str,
+        with_remote: bool,
+        abort: CancellationToken,
+    ) -> WorkspaceResult<Option<Snapshot>> {
+        self.git_links
+            .snapshot(workspace_path, with_remote, abort)
+            .await
+    }
+
     /// The state of each linked branch and commit (`None`: Git could not
     /// answer). `abort` bounds its time.
     pub async fn git_link_states(
         &self,
         workspace_path: &str,
+        snapshot: &Snapshot,
         links: Vec<Link>,
+        facts: Option<&ProjectFacts>,
         abort: CancellationToken,
-    ) -> WorkspaceResult<Option<Vec<(Link, State)>>> {
-        self.git_links.states(workspace_path, links, abort).await
+    ) -> WorkspaceResult<Option<Vec<(Link, Shown)>>> {
+        self.git_links
+            .states(workspace_path, snapshot, links, facts, abort)
+            .await
+    }
+
+    /// What the repository's host answered about the linked names.
+    pub fn git_hosting(&self) -> GitHosting {
+        self.git_hosting.clone()
     }
 
     /// New links looked up in the repository (`None`: Git could not answer).
