@@ -60,12 +60,15 @@ export async function installInitiatedGateway(page: Page, language: "ko" | "en",
     conversation_background: { source: { kind: "none" as const }, overlay: 0 } };
   const requests: { path: string; body: unknown; at: number }[] = [];
   await page.addInitScript(code => {
-    // A replaced history starts alone: what the App kept of the old one goes before it loads.
-    if (sessionStorage.getItem("fixture:history-replaced")) {
+    // A replaced history starts alone: before the App loads, drop its cached messages and open the new view's chat.
+    const replaced = sessionStorage.getItem("fixture:history-replaced");
+    if (replaced) {
       sessionStorage.removeItem("fixture:history-replaced");
       for (const key of Object.keys(localStorage)) if (key.startsWith("butler:message-cache:v1:")) localStorage.removeItem(key);
     }
-    if (!localStorage.getItem("butler:app-ui-state:v1")) localStorage.setItem("butler:app-ui-state:v1", JSON.stringify({ schema: "butler.app-ui-state.v1", cached_at: new Date().toISOString(), active_session_id: "general", left_open: true, right_open: false }));
+    const stored = localStorage.getItem("butler:app-ui-state:v1");
+    if (!stored) localStorage.setItem("butler:app-ui-state:v1", JSON.stringify({ schema: "butler.app-ui-state.v1", cached_at: new Date().toISOString(), active_session_id: replaced ?? "general", left_open: true, right_open: false }));
+    else if (replaced) localStorage.setItem("butler:app-ui-state:v1", JSON.stringify({ ...JSON.parse(stored), active_session_id: replaced }));
     const notifications: unknown[] = [];
     Object.assign(window, { __notifications: notifications });
     const ipcRenderer = {
@@ -137,16 +140,11 @@ export async function installInitiatedGateway(page: Page, language: "ko" | "en",
     });
   };
   const reloadWithNewHistory = async () => {
-    await page.evaluate(() => sessionStorage.setItem("fixture:history-replaced", "1"));
+    await page.evaluate(id => sessionStorage.setItem("fixture:history-replaced", id), view.session_id);
     await page.reload();
   };
   return { requests, emit, async showView(next: SessionView) {
     view = next;
-    await page.evaluate(id => {
-      const key = "butler:app-ui-state:v1";
-      const cached = JSON.parse(localStorage.getItem(key)!);
-      localStorage.setItem(key, JSON.stringify({ ...cached, active_session_id: id }));
-    }, next.session_id);
     await reloadWithNewHistory();
   }, async show(message: MessageRecord) {
     const sameMessage = view.messages[0]?.id === message.id;
