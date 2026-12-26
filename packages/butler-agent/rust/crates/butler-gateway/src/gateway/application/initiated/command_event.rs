@@ -21,6 +21,8 @@ struct Waiting {
     schedule_run: Option<Value>,
     command: String,
     wake: String,
+    #[serde(default)]
+    title: Option<String>,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -34,6 +36,8 @@ pub(super) struct Held {
 pub(super) struct Reported {
     pub(super) job: String,
     pub(super) command: String,
+    #[serde(default)]
+    pub(super) title: Option<String>,
     pub(super) lines: Vec<SavedLine>,
     pub(super) cut: Option<u64>,
     pub(super) end: Option<End>,
@@ -70,7 +74,7 @@ pub(super) struct News {
 
 impl Held {
     /// Adds a command's news within the row's line limits; whether the row changed.
-    fn add(&mut self, command: &str, news: News) -> bool {
+    fn add(&mut self, waiting: &Waiting, news: News) -> bool {
         if news.lines.is_empty() && news.cut.is_none() && news.end.is_none() {
             return false;
         }
@@ -82,7 +86,8 @@ impl Held {
         let at = found.unwrap_or_else(|| {
             self.commands.push(Reported {
                 job: news.job,
-                command: command.into(),
+                command: waiting.command.clone(),
+                title: waiting.title.clone(),
                 lines: Vec::new(),
                 cut: None,
                 end: None,
@@ -175,6 +180,7 @@ pub(super) fn wait(
         schedule_run: command.request.schedule_run,
         command: command.command,
         wake: command.request.on.as_str().into(),
+        title: Some(command.request.title),
     })?;
     db.execute("INSERT INTO app_initiated_messages(id,chat_id,kind,source_key,text,payload_json,state,created_at) VALUES(?1,?2,'command_event',?3,'',?4,'waiting',?5)",
         params![waiting_id(&command.job), command.chat, format!("command:{}", command.job), payload, now])
@@ -204,7 +210,7 @@ fn append(
         if held.access != waiting.access || held.schedule_run != waiting.schedule_run {
             continue;
         }
-        let changed = held.add(&waiting.command, news);
+        let changed = held.add(waiting, news);
         if changed {
             db.execute(
                 "UPDATE app_initiated_messages SET payload_json=?1 WHERE id=?2",
@@ -219,7 +225,7 @@ fn append(
         schedule_run: waiting.schedule_run.clone(),
         commands: Vec::new(),
     };
-    if !held.add(&waiting.command, news) {
+    if !held.add(waiting, news) {
         return Ok(false);
     }
     let id = new_id();
@@ -480,7 +486,7 @@ pub(in crate::gateway::application) fn copy_for_retry(
 pub(super) fn origin(payload: &str) -> Result<Value, AppStorageError> {
     let held: Held = decode(payload)?;
     Ok(json!({
-        "command": held.commands.first().map(|item| item.command.as_str()),
-        "command_count": held.commands.len(),
+        "title": held.commands.first().and_then(|item| item.title.as_deref()),
+        "count": held.commands.len(),
     }))
 }

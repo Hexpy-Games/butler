@@ -8,6 +8,7 @@ For each item, decide a lane with connector_triage: now (tell the user in this c
 ";
 impl AppApplication {
     pub(super) async fn deliver_connector(&self, input: Value) -> Result<Value, PluginError> {
+        let label = input["label"].clone();
         let plan = self
             .storage
             .execute(move |db| plan(db, &input))
@@ -50,6 +51,11 @@ impl AppApplication {
                 scheduled_at: None,
             }),
         };
+        let (key, now) = (id.clone(), self.dependencies.identity_clock.now_iso());
+        self.storage
+            .execute(move |db| record_origin(db, &key, &label, &payload, &now))
+            .await
+            .map_err(storage_error)?;
         self.send(SendMessageCommand {
             origin: InputOrigin::System,
             request,
@@ -86,6 +92,25 @@ impl AppApplication {
             notified.await;
         }
     }
+}
+/// What the reply's caption names. Display data only: trust and permission come
+/// from the run context, never from this row.
+fn record_origin(
+    db: &Connection,
+    id: &str,
+    label: &Value,
+    delivery: &Value,
+    now: &str,
+) -> Result<(), AppStorageError> {
+    let events = &delivery["events"];
+    let title = events[0]["subject"]
+        .as_str()
+        .filter(|subject| !subject.trim().is_empty());
+    let origin = json!({"label":label,"title":title,"count":events.as_array().map_or(0, Vec::len)});
+    db.execute("INSERT OR IGNORE INTO app_initiated_messages(id,chat_id,kind,source_key,text,payload_json,state,message_id,created_at,posted_at) VALUES(?1,'general','connector_event',?1,'',?2,'posted',?3,?4,?4)",
+        params![id, origin.to_string(), super::super::admission_identity::canonical_client_id(id), now])
+        .map_err(AppStorageError::sqlite)?;
+    Ok(())
 }
 fn plan(db: &mut Connection, input: &Value) -> Result<Value, AppStorageError> {
     let account = text(input, "account")?;

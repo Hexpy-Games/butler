@@ -99,7 +99,7 @@ impl BackgroundCommands {
             handle,
             created_at: chrono::Utc::now().to_rfc3339(),
             failure_reported: AtomicBool::new(false),
-            wake: wake.as_ref().map(|wake| wake::JobWake::new(wake.on)),
+            wake: wake.as_ref().map(wake::JobWake::new),
         });
         if let Err(reason) = self.register(&id, generation, &job) {
             drop(guard);
@@ -462,6 +462,7 @@ fn describe(id: &str, job: &Job) -> Value {
     }
     if let Some(wake) = &job.wake {
         value["wake"] = json!(wake.on.as_str());
+        value["title"] = json!(wake.title);
     }
     value
 }

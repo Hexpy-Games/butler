@@ -1,7 +1,7 @@
 //! One admitted, durable authority occurrence gates persistent Effects.
 
 use butler_core::tool_protocol::ToolName;
-use serde_json::{Value, json};
+use serde_json::{Map, Value, json};
 
 use butler_core::json::JsonDocument;
 use butler_turn::btcc::{
@@ -30,7 +30,12 @@ fn public_action_title(call: &ModelRoundToolCall) -> Option<String> {
     if call.name != ToolName::RunCommand {
         return None;
     }
-    let raw = call.arguments.get("summary")?.as_str()?;
+    action_title(&call.arguments)
+}
+
+/// A command's `summary` argument, when it is fit to show.
+pub(in crate::host::guided) fn action_title(args: &Map<String, Value>) -> Option<String> {
+    let raw = args.get("summary")?.as_str()?;
     let raw = butler_core::public_text::trim_js_whitespace(raw);
     if raw.is_empty() || raw.contains(['\n', '\r']) || raw.chars().count() > 32 {
         return None;

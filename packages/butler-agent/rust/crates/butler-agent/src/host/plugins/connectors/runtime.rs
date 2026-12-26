@@ -213,7 +213,10 @@ impl Connectors {
                         }
                     }
                 }
-                let result = tokio::select! {()=cancel.cancelled()=>return,r=self.storage("deliver",json!({"account":account.id}))=>r};
+                let definition = self.definition(&account.plugin, &account.connector);
+                let delivery =
+                    json!({"account":account.id,"label":definition.ok().map(|c| c.label)});
+                let result = tokio::select! {()=cancel.cancelled()=>return,r=self.storage("deliver",delivery)=>r};
                 window = None;
                 if let Err(e) = result {
                     self.status(&account.id, "connected", Some(e.code));

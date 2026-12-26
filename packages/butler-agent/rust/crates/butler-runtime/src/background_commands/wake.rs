@@ -44,6 +44,8 @@ impl WakeOn {
 #[derive(Clone)]
 pub struct WakeRequest {
     pub on: WakeOn,
+    /// The command's name, shown above the replies it starts.
+    pub title: String,
     pub access: String,
     pub schedule_run: Option<Value>,
 }
@@ -103,14 +105,16 @@ impl Default for Wakes {
 
 pub(super) struct JobWake {
     pub(super) on: WakeOn,
+    pub(super) title: String,
     stopped: AtomicBool,
     state: tokio::sync::Mutex<WakeState>,
 }
 
 impl JobWake {
-    pub(super) fn new(on: WakeOn) -> Self {
+    pub(super) fn new(request: &WakeRequest) -> Self {
         Self {
-            on,
+            on: request.on,
+            title: request.title.clone(),
             stopped: AtomicBool::new(false),
             state: tokio::sync::Mutex::default(),
         }

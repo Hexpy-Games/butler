@@ -1,6 +1,6 @@
 //! `background_command`: list, status, logs, input and stop of this
 //! conversation's own background jobs. Acting on your own job is not a new effect.
-use super::{GuidedTools, dispatch::encoded};
+use super::{GuidedTools, dispatch::encoded, effect::authority::action_title};
 use crate::host::guided::command::BackgroundScope;
 use butler_core::json::JsonDocument;
 use butler_runtime::background_commands::{WakeOn, WakeRequest};
@@ -42,6 +42,7 @@ pub(super) async fn scope(
     let agent = owner.binding.source_session_id.clone();
     let wake = match wake {
         Some(on) => {
+            let title = action_title(args).ok_or("wake_needs_summary")?;
             let conversation = owner.subsessions.app_conversation(&agent).await;
             if !matches!(conversation, Ok(Some(_))) {
                 return Err("wake_unavailable");
@@ -50,6 +51,7 @@ pub(super) async fn scope(
             let run = owner.inherited_run();
             Some(WakeRequest {
                 on,
+                title,
                 access: owner.access_mode().as_str().into(),
                 schedule_run: run.and_then(|run| serde_json::to_value(run).ok()),
             })
