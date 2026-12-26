@@ -5,6 +5,9 @@ import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { Page } from "playwright";
 
+const lineStart = process.platform === "darwin" ? "Meta+ArrowLeft" : "Home";
+const lineEnd = process.platform === "darwin" ? "Meta+ArrowRight" : "End";
+
 export const documentHarnessPlugin = {
   name: "document-host-harness",
   resolveId(id: string) { if (id === "/document-host-harness") return id; },
@@ -280,7 +283,7 @@ export async function checkSourceKept(page: Page, { open, body, saves }: { open:
   const count = saves(), editor = page.getByRole("textbox", { name: "문서", exact: true });
   const edited = editor.locator(":scope > p").filter({ hasText: "Edited" });
   await open();
-  await edited.click(); await page.keyboard.press("ControlOrMeta+a"); await page.keyboard.press("End"); await page.keyboard.press("ControlOrMeta+z");
+  await edited.click(); await page.keyboard.press("ControlOrMeta+a"); await page.keyboard.press(lineEnd); await page.keyboard.press("ControlOrMeta+z");
   await editor.getByText("last", { exact: true }).scrollIntoViewIfNeeded();
   await page.waitForTimeout(950);
   await page.locator('[data-test-class="file-viewer-close"]').click(); await editor.waitFor({ state: "hidden" });
@@ -291,12 +294,12 @@ export async function checkSourceKept(page: Page, { open, body, saves }: { open:
   assert.equal(body(), keptSource.replace("[ ]", "[x]"));
   await page.keyboard.press("ControlOrMeta+z"); await saved();
   assert.equal(body(), keptSource, "the first edit can be undone without a caret");
-  await editor.getByText("mid").click(); await page.keyboard.press("Home"); await page.keyboard.press("Shift+End"); await page.keyboard.press("Backspace"); await saved();
+  await editor.getByText("mid").click(); await page.keyboard.press(lineStart); await page.keyboard.press(`Shift+${lineEnd}`); await page.keyboard.press("Backspace"); await saved();
   assert.equal(body(), keptSource.replace("\nmid  \n", "\n\\\n"), "an emptied line stays in its paragraph");
   await page.keyboard.press("ControlOrMeta+z"); await saved();
   assert.equal(body(), keptSource);
   const box = (await edited.boundingBox())!;
-  await edited.click({ position: { x: box.width - 2, y: box.height - 4 } }); await page.keyboard.press("End"); await page.keyboard.type("!");
+  await edited.click({ position: { x: box.width - 2, y: box.height - 4 } }); await page.keyboard.press(lineEnd); await page.keyboard.type("!");
   await saved();
   assert.equal(body(), keptSource.replace(" end", " end!"));
   for (let step = 0; step < 4; step++) await page.keyboard.press("ArrowLeft");
