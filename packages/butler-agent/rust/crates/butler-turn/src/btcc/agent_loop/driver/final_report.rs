@@ -6,11 +6,11 @@ use butler_core::tool_protocol::ToolName;
 /// Answer blocks and the proposal mark are part of the final reply itself, not
 /// further execution: a reply round that only calls them still runs.
 pub(super) fn reply_part(reply: &Reply) -> bool {
-    reply.text_call_names.is_empty()
-        && reply
-            .calls
-            .iter()
-            .all(|call| call.name == ToolName::AnswerBlocks || call.name == ToolName::ProposePlan)
+    reply.text_call_names.is_empty() && reply.calls.iter().all(|call| replies_with(&call.name))
+}
+
+pub(in crate::btcc::agent_loop) fn replies_with(name: &str) -> bool {
+    name == ToolName::AnswerBlocks || name == ToolName::ProposePlan
 }
 
 pub(super) async fn reject_tools(
@@ -38,25 +38,7 @@ pub(super) async fn reject_tools(
                 call: call.clone(),
             },
         );
-        let result = ToolResult {
-            tool_call_id: call.id.clone(),
-            name: call.name.clone(),
-            ok: false,
-            output: None,
-            error: Some(ToolError {
-                code: "final_report_tool_execution_blocked".into(),
-                message: "Tool execution is closed. Report the recorded result in prose.".into(),
-                field: None,
-            }),
-        };
-        input
-            .policy
-            .record_unexecuted(GuidedInvocation::from(input), call, &result)
-            .await
-            .map_err(propagated)?;
-        operation(input.progress, call, Status::Cancelled, None, None)
-            .await
-            .map_err(propagated)?;
+        let result = refuse(input, call).await?;
         record_result(
             input,
             state,
@@ -74,4 +56,31 @@ pub(super) async fn reject_tools(
         Some("final_report_policy".into()),
     ));
     Ok(Some(Step::Continue))
+}
+
+/// Records one call refused because execution is settled.
+pub(in crate::btcc::agent_loop) async fn refuse(
+    input: &Invocation<'_>,
+    call: &ModelRoundToolCall,
+) -> Result<ToolResult, AgentLoopError> {
+    let result = ToolResult {
+        tool_call_id: call.id.clone(),
+        name: call.name.clone(),
+        ok: false,
+        output: None,
+        error: Some(ToolError {
+            code: "final_report_tool_execution_blocked".into(),
+            message: "Tool execution is closed. Report the recorded result in prose.".into(),
+            field: None,
+        }),
+    };
+    input
+        .policy
+        .record_unexecuted(GuidedInvocation::from(input), call, &result)
+        .await
+        .map_err(propagated)?;
+    operation(input.progress, call, Status::Cancelled, None, None)
+        .await
+        .map_err(propagated)?;
+    Ok(result)
 }

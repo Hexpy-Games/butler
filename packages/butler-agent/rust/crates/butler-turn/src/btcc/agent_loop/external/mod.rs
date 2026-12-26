@@ -34,13 +34,13 @@ use tokio_util::sync::CancellationToken;
 
 use crate::btcc::{
     AgentLoop, AgentLoopError, AgentLoopProgress, AgentLoopResult, BtccError, BtccRepositories,
-    RuntimeFailure, StateExecutionClaim, TurnRecord,
+    RuntimeFailure, StateExecutionClaim, SuspensionReason, TurnRecord,
 };
 use crate::workspace::SessionBindingStore;
 
 use super::{
     completion::{Ending, finish},
-    contracts::{LoopPhase, ModelRoundTool},
+    contracts::{BatchDisposition, LoopPhase, ModelRoundTool},
     driver::Invocation,
     guided_policy::GuidedPolicy,
     guided_ports::GuidedInvocation,
@@ -197,19 +197,12 @@ impl ExternalAgentLoop {
             state,
             tools,
             reply: None,
+            disposition: None,
         };
-        let mut context = ExternalContext {
-            tool_rx,
-            handler: &mut handler,
-            progress: input.progress,
-            cancellation: &input.cancellation,
-            session_refs,
-        };
-        let Some(outcome) = run
-            .dialect
-            .run(launch, &mut context, &self.claude_exits)
-            .await?
-        else {
+        let outcome = self
+            .run_program(run.dialect, launch, &mut handler, tool_rx, session_refs)
+            .await?;
+        let Some(outcome) = outcome else {
             return finish_external_failure(
                 input,
                 state,
@@ -218,10 +211,40 @@ impl ExternalAgentLoop {
             )
             .await;
         };
-        if matches!(outcome, PromptOutcome::Answer(_)) {
+        finish_prompt_outcome(input, state, outcome).await
+    }
+
+    async fn run_program(
+        &self,
+        dialect: Dialect,
+        launch: ExternalLaunchConfig,
+        handler: &mut TurnToolHandler<'_, '_>,
+        tool_rx: &mut mpsc::UnboundedReceiver<ToolRequest>,
+        session_refs: SessionRefStore<'_>,
+    ) -> Result<Option<PromptOutcome>, AgentLoopError> {
+        let input = handler.input;
+        let mut context = ExternalContext {
+            tool_rx,
+            handler: &mut *handler,
+            progress: input.progress,
+            cancellation: &input.cancellation,
+            session_refs,
+        };
+        let outcome = dialect
+            .run(launch, &mut context, &self.claude_exits)
+            .await?;
+        if matches!(
+            outcome,
+            Some(PromptOutcome::Answer(_) | PromptOutcome::Waiting)
+        ) {
             self.one_shot.end_rest(&input.turn.model_selection.provider);
         }
-        finish_prompt_outcome(input, state, outcome).await
+        // The child work asked for goes on without the program.
+        let waits = handler.disposition == Some(BatchDisposition::Wait);
+        Ok(match outcome {
+            Some(PromptOutcome::RuntimeFailure(_)) if waits => Some(PromptOutcome::Waiting),
+            outcome => outcome,
+        })
     }
 }
 
@@ -234,6 +257,10 @@ async fn finish_prompt_outcome(
         PromptOutcome::Answer(text) => finish(input, state, Ending::Answer(text.trim())).await,
         PromptOutcome::Suspend(continuation) => {
             finish(input, state, Ending::AwaitAuthority(continuation)).await
+        }
+        PromptOutcome::Waiting => {
+            let reason = SuspensionReason::WaitingForWorker;
+            finish(input, state, Ending::Suspend(reason)).await
         }
         PromptOutcome::RuntimeFailure(message) => {
             finish_external_failure(input, state, "external_agent_failed", message.trim()).await

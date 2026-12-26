@@ -12,13 +12,8 @@ pub(super) async fn settle_answer(
     if let Some(step) = settle_progress(input, state, prepared, &reply).await? {
         return Ok(step);
     }
-    if state.automatic_continuations == 0
-        && state.phase == super::super::contracts::LoopPhase::Working
-        && super::super::completion::bookkeeping_only(&state.tool_results)
-    {
-        return continue_answer(input, state, prepared,
-            "Only progress/bookkeeping is recorded; the request may still be open. Check the original request against the results. Continue any unfinished work. If these records themselves satisfy the request, provide the substantive final answer now; otherwise progress is not completion."
-        ).await;
+    if let Some(reason) = bookkeeping_reason(state) {
+        return continue_answer(input, state, prepared, reason).await;
     }
     let mut text = if state.answer_continuation {
         state.answer_continuation = false;
@@ -31,9 +26,31 @@ pub(super) async fn settle_answer(
         reject_round_text(prepared);
         text = synthesized;
     }
+    match review_answer(input, state, text, iteration).await? {
+        Reviewed::Continue(reason) => continue_answer(input, state, prepared, &reason).await,
+        Reviewed::Accept(content) => finish(input, state, Ending::Answer(&content))
+            .await
+            .map(Step::finished),
+    }
+}
+
+/// Whether a final candidate may be delivered, for either kind of model.
+pub(in crate::btcc::agent_loop) enum Reviewed {
+    Accept(String),
+    Continue(String),
+}
+
+/// The Work review, then the Stop hook. `number` tells one ask of the hook
+/// from the next.
+pub(in crate::btcc::agent_loop) async fn review_answer(
+    input: &Invocation<'_>,
+    state: &mut State,
+    text: String,
+    number: u32,
+) -> Result<Reviewed, AgentLoopError> {
     let review = input
         .policy
-        .review_final_candidate(GuidedInvocation::from(input), &text, iteration)
+        .review_final_candidate(GuidedInvocation::from(input), &text, number)
         .await
         .map_err(propagated)?;
     match review {
@@ -43,7 +60,7 @@ pub(super) async fn settle_answer(
                     BtccCode::BtccAgentLoopFinalCandidateObservationMissing,
                 )));
             }
-            continue_answer(input, state, prepared, &observation).await
+            Ok(Reviewed::Continue(observation))
         }
         CandidateDisposition::Accepted(replacement) => {
             let content = replacement
@@ -54,19 +71,28 @@ pub(super) async fn settle_answer(
                 GuidedInvocation::from(input),
                 &content,
                 state.stop_hook_active,
-                iteration,
+                number,
             )
             .await
             {
                 state.stop_hook_active = true;
-                return continue_answer(input, state, prepared, &reason).await;
+                return Ok(Reviewed::Continue(reason));
             }
-            finish(input, state, Ending::Answer(&content))
-                .await
-                .map(Step::finished)
+            Ok(Reviewed::Accept(content))
         }
     }
 }
+
+/// An answer to records alone is checked once against the request.
+pub(in crate::btcc::agent_loop) fn bookkeeping_reason(state: &State) -> Option<&'static str> {
+    (state.automatic_continuations == 0
+        && state.phase == super::super::contracts::LoopPhase::Working
+        && super::super::completion::bookkeeping_only(&state.tool_results))
+    .then_some("Only progress/bookkeeping is recorded; the request may still be open. Check the original request against the results. Continue any unfinished work. If these records themselves satisfy the request, provide the substantive final answer now; otherwise progress is not completion.")
+}
+
+pub(in crate::btcc::agent_loop) const EMPTY_ANSWER: &str =
+    "Your previous response was empty. Continue and provide the required result.";
 
 /// Nonfinal rounds and cuts continue before a visible final candidate is considered.
 async fn settle_progress(
@@ -90,14 +116,9 @@ async fn settle_progress(
     }
     if reply.text.is_empty() && state.cut_answer.is_empty() {
         state.empty_recovery_used = true;
-        return continue_answer(
-            input,
-            state,
-            prepared,
-            "Your previous response was empty. Continue and provide the required result.",
-        )
-        .await
-        .map(Some);
+        return continue_answer(input, state, prepared, EMPTY_ANSWER)
+            .await
+            .map(Some);
     }
     Ok(None)
 }
@@ -217,16 +238,25 @@ async fn request_continuation(
     state: &mut State,
     reason: &str,
 ) -> Result<Step, AgentLoopError> {
-    state.automatic_continuations = state.automatic_continuations.saturating_add(1);
-    // A report correction cannot reopen settled execution. Explicit user
-    // steering reopens it through append_observations instead.
-    record_continuation(input, state, "turn.continuation.requested", reason).await;
-    let observation = state.feedback(reason);
+    let observation = note_continuation(input, state, reason).await;
     state.messages.push(ModelRoundMessage::user(
         observation,
         Some("automatic_continuation".into()),
     ));
     Ok(Step::Continue)
+}
+
+/// Counts and records one request to go on, and words it for the model.
+pub(in crate::btcc::agent_loop) async fn note_continuation(
+    input: &Invocation<'_>,
+    state: &mut State,
+    reason: &str,
+) -> String {
+    state.automatic_continuations = state.automatic_continuations.saturating_add(1);
+    // A report correction cannot reopen settled execution. Explicit user
+    // steering reopens it through append_observations instead.
+    record_continuation(input, state, "turn.continuation.requested", reason).await;
+    state.feedback(reason)
 }
 
 /// Limits produce a truthful visible status, even when no model answer was accepted.
@@ -249,7 +279,12 @@ pub(super) async fn finish_limit(
     Ok(result)
 }
 
-async fn record_continuation(input: &Invocation<'_>, state: &State, kind: &str, reason: &str) {
+pub(in crate::btcc::agent_loop) async fn record_continuation(
+    input: &Invocation<'_>,
+    state: &State,
+    kind: &str,
+    reason: &str,
+) {
     let mut event = crate::btcc::RuntimeTurnEventInput::new(kind);
     event.payload = serde_json::json!({
         "reason": reason, "automaticContinuations": state.automatic_continuations,

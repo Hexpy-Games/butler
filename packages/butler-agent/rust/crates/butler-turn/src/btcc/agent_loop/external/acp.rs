@@ -12,7 +12,6 @@ use crate::btcc::{AgentLoopError, AgentLoopProgress, BtccCode, BtccError, Reason
 
 use super::super::continuation::AuthorityLoopContinuation;
 use super::super::ports::propagated;
-use super::super::state::cancelled;
 use super::acp_launch::{
     AcpSessionConfig, ToolReport, mcp_servers_value, observe_acp_update, permission_outcome,
     tool_report, write_agent_definition,
@@ -21,6 +20,8 @@ use super::shared::{
     ExternalContext, ExternalLaunchConfig, ExternalToolHandler, LoopStep, PromptOutcome,
     StreamAccumulator, io_err, next_child_event, spawn_unless_stopped,
 };
+
+mod prompt;
 
 pub(super) struct AcpClient {
     child: Child,
@@ -269,54 +270,6 @@ impl AcpClient {
         Ok(ControlOutcome::Value(()))
     }
 
-    async fn prompt<H: ExternalToolHandler>(
-        &mut self,
-        session_id: &str,
-        prompt_text: &str,
-        tool_output: Option<&str>,
-        context: &mut ExternalContext<'_, H>,
-    ) -> Result<PromptOutcome, AgentLoopError> {
-        // The model is called here; a stop may have arrived since the last reply.
-        cancelled(context.cancellation)?;
-        let mut stream = StreamAccumulator::new();
-        let blocks: Vec<Value> = std::iter::once(prompt_text)
-            .chain(tool_output)
-            .map(|text| json!({ "type": "text", "text": text }))
-            .collect();
-        let params = json!({ "sessionId": session_id, "prompt": blocks });
-        match self
-            .request("session/prompt", params, Some(&mut stream), context)
-            .await
-        {
-            Ok(RpcOutcome::Response(response)) => match require_ok(&response, "session/prompt") {
-                Ok(_) => {
-                    stream.complete(context.progress).await;
-                    Ok(PromptOutcome::Answer(stream.text))
-                }
-                Err(error) => {
-                    stream.discard(context.progress).await;
-                    Err(error)
-                }
-            },
-            Ok(RpcOutcome::Suspended(continuation)) => {
-                stream.discard(context.progress).await;
-                Ok(PromptOutcome::Suspend(continuation))
-            }
-            Ok(RpcOutcome::ForeignTool(name)) => {
-                stream.discard(context.progress).await;
-                Ok(PromptOutcome::ForeignTool(name))
-            }
-            Ok(RpcOutcome::Eof(message)) => {
-                stream.discard(context.progress).await;
-                Ok(PromptOutcome::RuntimeFailure(message))
-            }
-            Err(error) => {
-                stream.discard(context.progress).await;
-                Err(error)
-            }
-        }
-    }
-
     async fn request_control<H: ExternalToolHandler>(
         &mut self,
         method: &str,
@@ -326,7 +279,7 @@ impl AcpClient {
         match self.request(method, params, None, context).await? {
             RpcOutcome::Response(response) => Ok(ControlOutcome::Value(response)),
             RpcOutcome::Eof(message) => Ok(ControlOutcome::Eof(message)),
-            RpcOutcome::Suspended(_) => Err(rpc_err(format!(
+            RpcOutcome::Suspended(_) | RpcOutcome::Waiting => Err(rpc_err(format!(
                 "Unexpected approval suspension during {method}."
             ))),
             RpcOutcome::ForeignTool(_) => {
@@ -386,6 +339,14 @@ impl AcpClient {
                     let Ok(parsed) = serde_json::from_str::<Value>(line.trim()) else {
                         continue;
                     };
+                    // Loading a session replays old updates; only a prompt's count.
+                    if stream.is_some()
+                        && starts_reply(&parsed)
+                        && context.handler.reply_started(None)
+                    {
+                        self.cancel_and_kill().await;
+                        return Ok(RpcOutcome::Waiting);
+                    }
                     if let Some(outcome) = self
                         .handle_message(parsed, id, stream.as_deref_mut(), context.progress)
                         .await?
@@ -468,8 +429,21 @@ enum ControlOutcome<T> {
 enum RpcOutcome {
     Response(Value),
     Suspended(Box<AuthorityLoopContinuation>),
+    Waiting,
     ForeignTool(String),
     Eof(String),
+}
+
+/// Whether a `session/update` is from a new model reply once calls have run:
+/// agy reports a reply's usage ahead of the calls in it.
+fn starts_reply(message: &Value) -> bool {
+    message["method"] == "session/update"
+        && matches!(
+            message
+                .pointer("/params/update/sessionUpdate")
+                .and_then(Value::as_str),
+            Some("agent_message_chunk" | "agent_thought_chunk" | "usage_update")
+        )
 }
 
 fn rpc_err(message: String) -> AgentLoopError {

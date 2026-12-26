@@ -13,7 +13,7 @@ use tokio::sync::mpsc;
 use tokio_util::sync::CancellationToken;
 
 use crate::btcc::{
-    AgentLoopError, AgentLoopProgress, BtccError, BtccRepositories, ReasoningEffort,
+    AgentLoopError, AgentLoopProgress, BtccCode, BtccError, BtccRepositories, ReasoningEffort,
     RuntimeTurnEventInput,
 };
 use crate::workspace::SessionBindingStore;
@@ -28,20 +28,34 @@ pub(super) enum ToolDispatchOutcome {
     Suspend(Box<AuthorityLoopContinuation>),
 }
 
-pub(super) trait ExternalToolHandler: Send {
-    /// Output of the reply `message_id` was read. The runner has saved the
-    /// results of every earlier reply.
-    fn reply_started(&mut self, message_id: &str);
+/// What becomes of a finished answer.
+pub(super) enum AnswerCheck {
+    Accepted(String),
+    /// The program is asked to go on, with this prompt.
+    Continue(String),
+    /// The turn waits for child work instead of answering.
+    Wait,
+}
 
-    fn handle<'a>(
-        &'a mut self,
-        request: ToolRequest,
-    ) -> Pin<Box<dyn Future<Output = Result<ToolDispatchOutcome, AgentLoopError>> + Send + 'a>>;
+pub(super) type HandlerFuture<'a, T> =
+    Pin<Box<dyn Future<Output = Result<T, AgentLoopError>> + Send + 'a>>;
+
+pub(super) trait ExternalToolHandler: Send {
+    /// Output of a reply was read; claude names it, agy does not. claude has
+    /// then saved the results of every earlier reply. Returns whether the turn
+    /// now waits for child work, so nothing of this reply counts.
+    fn reply_started(&mut self, message_id: Option<&str>) -> bool;
+
+    fn check_answer<'a>(&'a mut self, text: &'a str) -> HandlerFuture<'a, AnswerCheck>;
+
+    fn handle(&mut self, request: ToolRequest) -> HandlerFuture<'_, ToolDispatchOutcome>;
 }
 
 pub(super) enum PromptOutcome {
     Answer(String),
     Suspend(Box<AuthorityLoopContinuation>),
+    /// The turn waits for child work it started.
+    Waiting,
     RuntimeFailure(String),
     /// The program ran a tool Butler did not offer.
     ForeignTool(String),
@@ -234,6 +248,20 @@ pub(super) async fn next_child_event<H: ExternalToolHandler>(
     }
 }
 
+/// Checks a finished answer; a stop ends the check.
+pub(super) async fn check_unless_stopped<H: ExternalToolHandler>(
+    context: &mut ExternalContext<'_, H>,
+    answer: &str,
+) -> Result<AnswerCheck, AgentLoopError> {
+    tokio::select! {
+        biased;
+        () = context.cancellation.cancelled() => {
+            Err(propagated(super::super::invalid_contract(BtccCode::TurnCancelled)))
+        }
+        checked = context.handler.check_answer(answer) => checked,
+    }
+}
+
 pub(super) struct StreamAccumulator {
     stream_id: String,
     sequence: u64,
@@ -285,13 +313,25 @@ impl StreamAccumulator {
     }
 
     pub(super) async fn discard(&self, progress: &dyn AgentLoopProgress) {
+        self.drop_stream(None, progress).await;
+    }
+
+    /// Discards an answer Butler sent back, so the App clears its text now.
+    pub(super) async fn reject(&self, progress: &dyn AgentLoopProgress) {
+        self.drop_stream(Some("answer_rejected"), progress).await;
+    }
+
+    async fn drop_stream(&self, reason: Option<&str>, progress: &dyn AgentLoopProgress) {
         if self.sequence == 0 {
             return;
         }
-        let payload = Map::from_iter([
+        let mut payload = Map::from_iter([
             ("streamId".into(), self.stream_id.clone().into()),
             ("status".into(), "discarded".into()),
         ]);
+        if let Some(reason) = reason {
+            payload.insert("reason".into(), reason.into());
+        }
         emit_event(progress, "model.stream.completed", payload).await;
     }
 }

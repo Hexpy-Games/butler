@@ -36,9 +36,9 @@ use super::state::{
 };
 use super::tool_batch::{self, PreparedCall};
 
-mod answer;
+pub(super) mod answer;
 pub(super) mod batch;
-mod final_report;
+pub(super) mod final_report;
 use answer::*;
 use batch::*;
 
