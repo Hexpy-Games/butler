@@ -15,6 +15,11 @@ pub(super) fn execute(
 ) -> ApplicationFuture<Value> {
     let app = app.clone_handle();
     Box::pin(async move {
+        if request.resource == CreateEpic
+            && let Some(input) = request.input.as_mut()
+        {
+            git::drop_empty(input);
+        }
         delegated::prepare(&app, &mut request).await?;
         refs::request(&app, &mut request).await?;
         let project = validate_scope(&app, &request).await?;

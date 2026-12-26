@@ -37,6 +37,7 @@ type Pipes = (ChildStdin, ChildStdout, ChildStderr);
 pub(super) async fn dispatch(
     host: &dyn ProcessHost,
     input: StructuredCommandInput,
+    output_limit: Option<usize>,
     shutdown: CancellationToken,
     completion: oneshot::Sender<StructuredCommandOutput>,
 ) {
@@ -48,7 +49,7 @@ pub(super) async fn dispatch(
     });
     let legacy = input.legacy.is_some();
     let mut completion = Some(completion);
-    let output = execute(host, input, shutdown, &mut completion).await;
+    let output = execute(host, input, output_limit, shutdown, &mut completion).await;
     if let Some(started) = timing {
         eprintln!(
             "command_process_timing legacy={legacy} start_utc_us={start_utc_us} elapsed_us={}",
@@ -71,14 +72,15 @@ enum Dialect {
 async fn execute(
     host: &dyn ProcessHost,
     input: StructuredCommandInput,
+    output_limit: Option<usize>,
     shutdown: CancellationToken,
     completion: &mut Completion,
 ) -> StructuredCommandOutput {
     let started = SystemTime::now();
     if input.abort.is_cancelled() {
         let stop = Stop {
-            timed_out: false,
             cancelled: true,
+            ..Stop::default()
         };
         return result(started, Captured::default(), None, stop, None);
     }
@@ -116,6 +118,7 @@ async fn execute(
         io_tasks,
         captured: Captured::default(),
         stop: Stop::default(),
+        output_limit,
         closing: false,
         first_termination: None,
         forced: false,

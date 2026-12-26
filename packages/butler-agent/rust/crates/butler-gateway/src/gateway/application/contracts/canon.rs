@@ -61,13 +61,8 @@ pub fn delegate_capabilities(
         }
         Comment => "canon.epic.comment",
         CreateEpic => {
-            // An empty list links nothing.
             let git = input.is_some_and(|input| {
-                ["branches", "commits"].iter().any(|key| {
-                    input
-                        .get(key)
-                        .is_some_and(|list| list.as_array().is_none_or(|list| !list.is_empty()))
-                })
+                input.get("branches").is_some() || input.get("commits").is_some()
             });
             let mut capabilities = vec!["canon.epic.create"];
             if git {

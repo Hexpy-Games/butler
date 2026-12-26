@@ -20,6 +20,7 @@ pub(super) struct Supervisor<'a> {
     pub(super) decoders: Decoders,
     pub(super) captured: Captured,
     pub(super) stop: Stop,
+    pub(super) output_limit: Option<usize>,
     pub(super) closing: bool,
     pub(super) first_termination: Option<Instant>,
     pub(super) forced: bool,
@@ -82,11 +83,18 @@ impl Supervisor<'_> {
             && self.io_tasks.iter().all(JoinHandle::is_finished)
     }
 
-    /// Output after the result was settled early is dropped.
+    /// Output after the result was settled early, or past the limit, is
+    /// dropped.
     pub(super) fn receive(&mut self, chunk: Option<StreamChunk>, completion: &Completion) {
         match chunk {
-            Some(chunk) if completion.is_some() => {
+            Some(chunk) if completion.is_some() && !self.stop.overflowed => {
                 self.decoders.decode(&chunk, &mut self.captured);
+                let printed = self.captured.stdout.len() + self.captured.stderr.len();
+                if self.output_limit.is_some_and(|limit| printed > limit) {
+                    self.stop.overflowed = true;
+                    self.captured = Captured::default();
+                    self.request_termination();
+                }
             }
             Some(_) => {}
             None => self.decoders.done = true,

@@ -123,19 +123,8 @@ pub(in crate::gateway::application) async fn resolve_proposed(
 ) -> Result<(), GatewayApplicationError> {
     let creating = changes.iter().any(|c| c["op"] == "project.create");
     let deadline = Instant::now() + GIT_TIMEOUT;
-    // On a new epic an empty list links nothing, the same as leaving it out.
     for change in changes.iter_mut().filter(|c| c["op"] == "epic.create") {
-        if let Some(fields) = change.as_object_mut() {
-            for (key, _) in KINDS {
-                if fields
-                    .get(key)
-                    .and_then(Value::as_array)
-                    .is_some_and(Vec::is_empty)
-                {
-                    fields.remove(key);
-                }
-            }
-        }
+        drop_empty(change);
     }
     for change in changes
         .iter_mut()
@@ -164,6 +153,21 @@ pub(in crate::gateway::application) async fn resolve_proposed(
         resolve_by(app, project, epic.as_deref(), change, deadline).await?;
     }
     Ok(())
+}
+
+/// On a new epic an empty list links nothing, the same as leaving it out.
+pub(super) fn drop_empty(input: &mut Value) {
+    if let Some(fields) = input.as_object_mut() {
+        for (key, _) in KINDS {
+            if fields
+                .get(key)
+                .and_then(Value::as_array)
+                .is_some_and(Vec::is_empty)
+            {
+                fields.remove(key);
+            }
+        }
+    }
 }
 
 async fn resolve_by(

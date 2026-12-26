@@ -83,6 +83,31 @@ async fn gl_04_git_missing_or_hanging() -> Result<(), HarnessError> {
     s.finish().await
 }
 
+#[tokio::test]
+async fn gl_04_oversized_git_output_is_refused() -> Result<(), HarnessError> {
+    butler_e2e::gate!();
+    let s = Setup::new("GL-04-LARGE")?.start().await?;
+    let (project_id, _) = linked_topic(&s).await?;
+    let repo = s.sandbox.home.join("butler-workspace/Git Trouble");
+    let message = s.sandbox.root.join("large-message");
+    std::fs::write(&message, "a".repeat(17 * 1024 * 1024))?;
+    git(&repo, &["checkout", "-q", "other"]);
+    let message = slash(&message);
+    let commit = ["commit", "--allow-empty", "-q", "-F", &message];
+    git(&repo, &commit);
+    git(&repo, &["checkout", "-q", "main"]);
+    let candidates =
+        s.gw.get(&format!("/projects/{project_id}/canon/git/candidates"))
+            .await?;
+    assert_eq!(candidates.status, 503, "{}", candidates.text);
+    assert_eq!(candidates.body["error"]["code"], "git_unavailable");
+    assert_eq!(
+        states(&s, &project_id).await?,
+        expected(&[("topic", "working")])
+    );
+    s.finish().await
+}
+
 /// Half of 200 branches point at a merged side commit, half at an unmerged one.
 fn two_hundred_branches(repo: &Path) -> Result<(), HarnessError> {
     init_repository(repo)?;
@@ -201,8 +226,13 @@ async fn gl_06_repository_config_runs_nothing() -> Result<(), HarnessError> {
     let setup = Setup::new("GL-06")?;
     // An inherited GIT_DIR must not point the reads at another repository.
     let elsewhere = setup.sandbox.root.join("no-such-git-dir");
+    // A folder of another owner is readable only through the user's own Git settings.
     let s = setup
         .env("GIT_DIR", elsewhere.display().to_string())
+        .env("GIT_TEST_ASSUME_DIFFERENT_OWNER", "1")
+        .env("GIT_CONFIG_COUNT", "1")
+        .env("GIT_CONFIG_KEY_0", "safe.directory")
+        .env("GIT_CONFIG_VALUE_0", "*")
         .start()
         .await?;
     let (project_id, repo) = project(&s, "Hostile Repo").await?;
@@ -221,10 +251,14 @@ async fn gl_06_repository_config_runs_nothing() -> Result<(), HarnessError> {
         states(&s, &project_id).await?,
         expected(&[("topic", "working"), (&side, "missing")])
     );
+    // A damaged branch file must not hide the others.
+    std::fs::write(repo.join(".git/refs/heads/broken"), "garbage\n")?;
     let candidates =
         s.gw.get(&format!("/projects/{project_id}/canon/git/candidates"))
             .await?;
     assert_eq!(candidates.status, 200, "{}", candidates.text);
+    let branches = candidates.data()["branches"].as_array().unwrap();
+    assert!(branches.contains(&json!("topic")), "{}", candidates.text);
     let ran: Vec<_> = std::fs::read_dir(&markers)?
         .map(|entry| entry.map(|entry| entry.file_name()))
         .collect::<Result<_, _>>()?;

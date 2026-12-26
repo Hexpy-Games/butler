@@ -103,19 +103,20 @@ pub(super) async fn project_git_status(
         abort,
         legacy: None,
     };
-    Ok(succeeded(commands, input)
+    Ok(succeeded(commands, input, None)
         .await?
         .map(|stdout| parse(&stdout)))
 }
 
-/// Runs a Git command; its output, or `None` when it failed, timed out or was
-/// aborted.
+/// Runs a Git command; its output, or `None` when it failed, printed more than
+/// the limit, timed out or was aborted.
 pub(super) async fn succeeded(
     commands: &Commands,
     input: StructuredCommandInput,
+    output_limit: Option<usize>,
 ) -> WorkspaceResult<Option<String>> {
     let output = commands
-        .submit_structured(input)
+        .submit_limited(input, output_limit)
         .map_err(WorkspaceError::from)?
         .await
         .map_err(|source| {

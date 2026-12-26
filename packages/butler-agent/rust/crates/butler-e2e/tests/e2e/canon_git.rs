@@ -326,7 +326,10 @@ async fn gl_10_candidates() -> Result<(), HarnessError> {
     git(&s.sandbox.root, &["init", "-q", "--bare", remote]);
     git(&repo, &["remote", "add", "origin", remote]);
     git(&repo, &["push", "-q", "-u", "origin", "main"]);
-    for (name, year) in [("older", 2031), ("newer", 2032), ("shared", 2033)] {
+    // The tied branches are made last name first.
+    let tied = ["tie-f", "tie-e", "tie-d", "tie-c", "tie-b", "tie-a"];
+    let dated = [("older", 2031), ("newer", 2032), ("shared", 2033)];
+    for (name, year) in dated.into_iter().chain(tied.map(|name| (name, 2030))) {
         git(&repo, &["checkout", "-q", "-b", name, "main"]);
         commit_at(
             &repo,
@@ -343,11 +346,27 @@ async fn gl_10_candidates() -> Result<(), HarnessError> {
     assert_eq!(reply.status, 200, "{}", reply.text);
     assert_eq!(
         reply.data()["branches"],
-        json!(["shared", "newer", "older"])
+        json!([
+            "shared", "newer", "older", "tie-a", "tie-b", "tie-c", "tie-d", "tie-e", "tie-f"
+        ])
     );
     let commits = reply.data()["commits"].as_array().unwrap();
     let titles: Vec<&Value> = commits.iter().map(|commit| &commit["title"]).collect();
-    assert_eq!(titles, ["shared work", "newer work", "older work", "first"]);
-    assert_eq!(commits[3]["ref"], rev(&repo, "main"));
+    assert_eq!(
+        titles,
+        [
+            "shared work",
+            "newer work",
+            "older work",
+            "tie-a work",
+            "tie-b work",
+            "tie-c work",
+            "tie-d work",
+            "tie-e work",
+            "tie-f work",
+            "first"
+        ]
+    );
+    assert_eq!(commits[9]["ref"], rev(&repo, "main"));
     s.finish().await
 }

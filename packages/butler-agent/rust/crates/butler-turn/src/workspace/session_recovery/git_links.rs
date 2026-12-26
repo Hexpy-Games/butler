@@ -42,11 +42,9 @@ const ENVIRONMENT: [(&str, &str); 5] = [
     ("GIT_ALLOW_PROTOCOL", ":"),
 ];
 /// Inherited variables that would point Git at another repository.
-const REPOSITORY_VARIABLES: [&str; 16] = [
+const REPOSITORY_VARIABLES: [&str; 14] = [
     "GIT_ALTERNATE_OBJECT_DIRECTORIES",
     "GIT_CONFIG",
-    "GIT_CONFIG_PARAMETERS",
-    "GIT_CONFIG_COUNT",
     "GIT_OBJECT_DIRECTORY",
     "GIT_DIR",
     "GIT_WORK_TREE",
@@ -63,6 +61,9 @@ const REPOSITORY_VARIABLES: [&str; 16] = [
 /// The most refs, or commits outside the default branch, that one answer may
 /// list; a repository with more is not read.
 const LINE_LIMIT: usize = 100_000;
+/// The most output one Git call may print; names and messages have no length
+/// limit of their own.
+const OUTPUT_LIMIT: usize = 16 * 1024 * 1024;
 const TIMEOUT_MS: f64 = 3_000.0;
 const REF_FORMAT: &str = "--format=%(objectname) %(refname) %(symref)";
 const CANDIDATE_COMMITS: &str = "--max-count=50";
@@ -263,7 +264,10 @@ impl GitLinks {
             return Ok(None);
         };
         let refs = parse_refs(&output);
-        let ids = unique(refs.local.values().chain(refs.origin.values()));
+        let ids = unique(refs.names.iter().flat_map(|name| {
+            let local = refs.local.get(name).into_iter();
+            local.chain(refs.origin.get(name))
+        }));
         let mut commits = String::new();
         if !ids.is_empty() {
             let args = ["rev-list", CANDIDATE_COMMITS, "--pretty=oneline", "--stdin"];
@@ -334,7 +338,7 @@ impl GitLinks {
             abort: abort.clone(),
             legacy: None,
         };
-        succeeded(&self.commands, input).await
+        succeeded(&self.commands, input, Some(OUTPUT_LIMIT)).await
     }
 }
 
