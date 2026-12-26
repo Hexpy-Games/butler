@@ -132,11 +132,7 @@ impl GuidedTurnFactoryAdapter {
                 .await?
                 .unwrap_or_default())
         } else {
-            Ok(if turn.text_from_outside() {
-                String::new()
-            } else {
-                turn.original_message.clone()
-            })
+            Ok(turn.text_unless_outside())
         }
     }
 

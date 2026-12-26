@@ -90,6 +90,15 @@ impl TurnRecord {
                 .get("messageOrigin")
                 .is_some_and(|origin| !origin.is_null() && origin != "question_followup")
     }
+
+    /// The message text, or nothing when it came from outside.
+    pub fn text_unless_outside(&self) -> String {
+        if self.text_from_outside() {
+            String::new()
+        } else {
+            self.original_message.clone()
+        }
+    }
 }
 
 /// The authorization behind an authorized wake.
