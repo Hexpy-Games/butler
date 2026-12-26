@@ -38,6 +38,8 @@ impl MessageSendRequest {
 pub enum InputOrigin {
     User,
     System,
+    /// Butler's delivery of a held command event: it fails when that is gone.
+    CommandEvent,
 }
 
 /// A message send addressed to one chat.

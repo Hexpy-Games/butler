@@ -54,6 +54,8 @@ async fn purge_removes_text_and_keeps_a_twin_chat() -> Result<(), HarnessError> 
     seed_tool_use(&s, &a.0, &a.1)?;
     seed_triggers(&s, &a.0, &a.1)?;
     seed_triggers(&s, &b.0, &b.1)?;
+    // Failed, so that no start sends it.
+    seed_queued_run(&s, &a.0, "failed", &a.1)?;
     let other_triggers = trigger_rows(&s, &b.1)?;
     // The five triggers and the leftovers' proposal.
     assert_eq!(other_triggers.len(), 6);

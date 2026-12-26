@@ -13,7 +13,7 @@ use crate::gateway::{GatewayApplication, InputOrigin, MessageSendRequest, SendMe
 use butler_runtime::background_commands::{
     CommandEvents, CommandWakes, Living, Saved, WaitingCommand,
 };
-use butler_turn::btcc::{AccessMode, ScheduleRunContext};
+use butler_turn::btcc::{AccessMode, ScheduleBrowserOptions, ScheduleRunContext};
 use chrono::{DateTime, Duration};
 use rusqlite::{Connection, OptionalExtension, params};
 use serde_json::{Map, Value, json};
@@ -169,7 +169,8 @@ impl AppApplication {
                 // A woken reply follows the chat's plan mode, whatever started the command.
                 let (controls, _) =
                     settings::session_controls_view(db, &subscribers, &facts, &chat, &now)?;
-                Ok((chat, text, access, controls.plan_mode, context(&held)))
+                let run = context(db, &held)?;
+                Ok((chat, text, access, controls.plan_mode, run))
             })
             .await
             .map_err(app_error)?;
@@ -182,7 +183,7 @@ impl AppApplication {
             ..MessageSendRequest::default()
         };
         self.send_message(SendMessageCommand {
-            origin: InputOrigin::System,
+            origin: InputOrigin::CommandEvent,
             chat_id: chat,
             request,
         })
@@ -305,8 +306,42 @@ pub(super) fn access(
     Ok(start.narrower(now))
 }
 
-pub(super) fn context(held: &Held) -> Option<ScheduleRunContext> {
-    serde_json::from_value(held.schedule_run.clone()?).ok()
+/// The command's run context, its browser switches narrowed by what its
+/// schedule allows now.
+pub(super) fn context(
+    db: &Connection,
+    held: &Held,
+) -> Result<Option<ScheduleRunContext>, AppStorageError> {
+    let stored = held.schedule_run.clone();
+    let run = stored.and_then(|run| serde_json::from_value::<ScheduleRunContext>(run).ok());
+    let Some(mut run) = run else {
+        return Ok(None);
+    };
+    if run.automation_id.is_empty() {
+        return Ok(Some(run));
+    }
+    // A deleted or missing schedule allows neither.
+    let (signin, payment) = db
+        .query_row(
+            "SELECT browser_signin,browser_payment FROM app_automations WHERE id=?1 AND state<>'deleted'",
+            [&run.automation_id],
+            |r| Ok((r.get::<_, bool>(0)?, r.get::<_, bool>(1)?)),
+        )
+        .optional()
+        .map_err(AppStorageError::sqlite)?
+        .unwrap_or_default();
+    // No stored switches refuse nothing, so they narrow like both on.
+    let browser = run.browser.unwrap_or(ScheduleBrowserOptions {
+        signin: true,
+        payment: true,
+        headless: false,
+    });
+    run.browser = Some(ScheduleBrowserOptions {
+        signin: browser.signin && signin,
+        payment: browser.payment && payment,
+        ..browser
+    });
+    Ok(Some(run))
 }
 
 /// The message the woken turn reads.

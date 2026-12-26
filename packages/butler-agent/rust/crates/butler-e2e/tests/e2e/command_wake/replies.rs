@@ -228,7 +228,7 @@ async fn delete_a_general_archive(s: &Scenario, script: &Script) -> Result<(), H
     )?;
     let hour = || -> Result<i64, HarnessError> {
         Ok(read_only(app_database(s))?.query_row(
-            "SELECT count(*) FROM app_initiated_messages WHERE kind='command_event' AND posted_at>?1",
+            "SELECT count(*) FROM app_initiated_messages WHERE kind='command_event' AND chat_id='general' AND posted_at>?1",
             [before_now(Duration::from_hours(1))],
             |row| row.get(0),
         )?)
@@ -287,7 +287,8 @@ async fn a_schedules_command_wakes_as_that_run() -> Result<(), HarnessError> {
         s.gw.post(
             "/automations",
             json!({"title":"Nightly","prompt_body":prompt,"target_session_id":"general",
-                "access_mode":"full_access","schedule_type":"once","run_at":"2000-01-01T00:00:00Z"}),
+                "access_mode":"full_access","schedule_type":"once","run_at":"2000-01-01T00:00:00Z",
+                "browser_signin":true,"browser_payment":true}),
         )
         .await?;
     assert_eq!(created.status, 201, "{}", created.text);
@@ -299,6 +300,13 @@ async fn a_schedules_command_wakes_as_that_run() -> Result<(), HarnessError> {
     assert_eq!(due.status, 202, "{}", due.text);
     wait_count(&s, "SELECT count(*) FROM turns WHERE state='delivered'").await?;
     set_schedule_access(&s, &id, "auto").await?;
+    let off =
+        s.gw.patch(
+            &format!("/automations/{id}"),
+            json!({"browser_signin":false}),
+        )
+        .await?;
+    assert_eq!(off.status, 200, "{}", off.text);
     release(&s)?;
     let folder = s.sandbox.chat_folder("general")?;
     let deadline = Instant::now() + Duration::from_secs(30);
@@ -323,6 +331,12 @@ async fn a_schedules_command_wakes_as_that_run() -> Result<(), HarnessError> {
     assert_eq!(controls["access_mode"], "auto", "{controls}");
     assert_eq!(controls["schedule_run"]["automation_id"], id, "{controls}");
     assert_eq!(controls["schedule_run"]["unattended"], true, "{controls}");
+    let browser = &controls["schedule_run"]["browser"];
+    assert_eq!(
+        browser,
+        &json!({"signin":false,"payment":true}),
+        "{controls}"
+    );
     s.finish().await?;
     server.abort();
     Ok(())

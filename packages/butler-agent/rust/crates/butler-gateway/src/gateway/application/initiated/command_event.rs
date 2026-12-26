@@ -402,11 +402,13 @@ pub(in crate::gateway::application) fn answered(
     })
 }
 
-/// Marks a claimed event posted as the message being admitted; `false` for any other client id.
+/// Marks a claimed event posted as the message being admitted; `false` for any
+/// other client id, unless the send delivers an event, whose row must be there.
 pub(in crate::gateway::application) fn post(
     db: &Connection,
     id: &str,
     text: &str,
+    delivers: bool,
     now: &str,
 ) -> Result<bool, AppStorageError> {
     let event: bool = db
@@ -416,7 +418,7 @@ pub(in crate::gateway::application) fn post(
             |r| r.get(0),
         )
         .map_err(AppStorageError::sqlite)?;
-    if !event {
+    if !event && !delivers {
         return Ok(false);
     }
     let changed = db.execute("UPDATE app_initiated_messages SET state='posted',posting=0,reason=NULL,next_attempt_at=NULL,text=?1,message_id=?2,posted_at=?3 WHERE id=?4 AND kind='command_event' AND state='held' AND posting=1",
@@ -446,7 +448,7 @@ pub(in crate::gateway::application) fn retry_context(
         .map_err(AppStorageError::sqlite)?;
     row.map(|(chat, raw)| {
         let held: Held = decode(&raw)?;
-        Ok((access(db, &chat, &held)?, context(&held)))
+        Ok((access(db, &chat, &held)?, context(db, &held)?))
     })
     .transpose()
 }
