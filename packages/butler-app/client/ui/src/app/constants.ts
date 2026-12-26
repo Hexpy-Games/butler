@@ -53,6 +53,7 @@ export const EMPTY_SETTINGS: SettingsView = {
   appearance_theme: "system",
   text_size: "default",
   reduce_motion: false,
+  github_status_enabled: false,
   collapse_message_box: true,
   main_screen_theme: "riso",
   main_screen_theme_preset: "monochrome",

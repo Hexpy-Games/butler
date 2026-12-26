@@ -18,7 +18,7 @@ use serde_json::{Value, json};
 mod runs;
 
 /// The id `name` points to.
-fn rev(folder: &Path, name: &str) -> String {
+pub(crate) fn rev(folder: &Path, name: &str) -> String {
     let output = Command::new("git")
         .arg("-C")
         .arg(folder)
@@ -30,19 +30,23 @@ fn rev(folder: &Path, name: &str) -> String {
 }
 
 /// A branch of `main` with one commit of its own; `main` stays checked out.
-fn branch_with_commit(folder: &Path, name: &str) {
+pub(crate) fn branch_with_commit(folder: &Path, name: &str) {
     git(folder, &["checkout", "-q", "-b", name, "main"]);
     let message = format!("{name} work");
     git(folder, &["commit", "-q", "--allow-empty", "-m", &message]);
     git(folder, &["checkout", "-q", "main"]);
 }
 
-fn merge(folder: &Path, name: &str) {
+pub(crate) fn merge(folder: &Path, name: &str) {
     let message = format!("merge {name}");
     git(folder, &["merge", "-q", "--no-ff", "-m", &message, name]);
 }
 
-async fn create(s: &Scenario, project: &str, body: Value) -> Result<Value, HarnessError> {
+pub(crate) async fn create(
+    s: &Scenario,
+    project: &str,
+    body: Value,
+) -> Result<Value, HarnessError> {
     let reply =
         s.gw.post(&format!("/projects/{project}/canon/epics"), body)
             .await?;
@@ -50,14 +54,18 @@ async fn create(s: &Scenario, project: &str, body: Value) -> Result<Value, Harne
     Ok(reply.data().clone())
 }
 
-async fn epic(s: &Scenario, id: &str) -> Result<Value, HarnessError> {
+pub(crate) async fn epic(s: &Scenario, id: &str) -> Result<Value, HarnessError> {
     let reply = s.gw.get(&format!("/canon/epics/{id}")).await?;
     assert_eq!(reply.status, 200, "{}", reply.text);
     Ok(reply.data().clone())
 }
 
 /// `PATCH` with the current revision; the status and body.
-async fn edit(s: &Scenario, id: &str, mut body: Value) -> Result<(u16, Value), HarnessError> {
+pub(crate) async fn edit(
+    s: &Scenario,
+    id: &str,
+    mut body: Value,
+) -> Result<(u16, Value), HarnessError> {
     body["expected_revision"] = epic(s, id).await?["revision"].clone();
     let reply = s.gw.patch(&format!("/canon/epics/{id}"), body).await?;
     let value = if reply.status == 200 {
@@ -69,7 +77,7 @@ async fn edit(s: &Scenario, id: &str, mut body: Value) -> Result<(u16, Value), H
 }
 
 /// The epic's card on the project's board.
-async fn card(s: &Scenario, project: &str, id: &str) -> Result<Value, HarnessError> {
+pub(crate) async fn card(s: &Scenario, project: &str, id: &str) -> Result<Value, HarnessError> {
     let reply = s.gw.get(&format!("/projects/{project}/canon")).await?;
     assert_eq!(reply.status, 200, "{}", reply.text);
     reply.data()["backlog"]
@@ -124,7 +132,7 @@ fn names_only(value: &Value) {
     }
 }
 
-fn link(kind: &str, name: &str) -> Value {
+pub(crate) fn link(kind: &str, name: &str) -> Value {
     json!({"kind": kind, "repo": "", "ref": name})
 }
 
@@ -368,5 +376,29 @@ async fn gl_10_candidates() -> Result<(), HarnessError> {
         ]
     );
     assert_eq!(commits[9]["ref"], rev(&repo, "main"));
+    s.finish().await
+}
+
+#[tokio::test]
+async fn gl_19_a_branch_of_a_missing_object_breaks_nothing() -> Result<(), HarnessError> {
+    butler_e2e::gate!();
+    let s = Setup::new("GL-19")?.start().await?;
+    let (project_id, repo) = project(&s, "Broken Ref Repo").await?;
+    init_repository(&repo)?;
+    branch_with_commit(&repo, "healthy");
+    branch_with_commit(&repo, "broken");
+    let body = json!({"title": "Both", "branches": ["healthy", "broken"]});
+    create(&s, &project_id, body).await?;
+    let id = format!("{}\n", "1234567890".repeat(4));
+    std::fs::write(repo.join(".git/refs/heads/broken"), id)?;
+    let candidates =
+        s.gw.get(&format!("/projects/{project_id}/canon/git/candidates"))
+            .await?;
+    assert_eq!(candidates.status, 200, "{}", candidates.text);
+    assert_eq!(candidates.data()["branches"], json!(["healthy"]));
+    assert_eq!(
+        states(&s, &project_id).await?,
+        expected(&[("broken", "missing"), ("healthy", "working")])
+    );
     s.finish().await
 }
