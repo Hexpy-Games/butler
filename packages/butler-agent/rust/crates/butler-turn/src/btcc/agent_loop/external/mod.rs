@@ -199,23 +199,9 @@ impl ExternalAgentLoop {
             reply: None,
             disposition: None,
         };
-        let mut context = ExternalContext {
-            tool_rx,
-            handler: &mut handler,
-            progress: input.progress,
-            cancellation: &input.cancellation,
-            session_refs,
-        };
-        let outcome = run
-            .dialect
-            .run(launch, &mut context, &self.claude_exits)
+        let outcome = self
+            .run_program(run.dialect, launch, &mut handler, tool_rx, session_refs)
             .await?;
-        // The child work asked for goes on without the program.
-        let waits = handler.disposition == Some(BatchDisposition::Wait);
-        let outcome = match outcome {
-            Some(PromptOutcome::RuntimeFailure(_)) if waits => Some(PromptOutcome::Waiting),
-            outcome => outcome,
-        };
         let Some(outcome) = outcome else {
             return finish_external_failure(
                 input,
@@ -225,10 +211,40 @@ impl ExternalAgentLoop {
             )
             .await;
         };
-        if matches!(outcome, PromptOutcome::Answer(_) | PromptOutcome::Waiting) {
+        finish_prompt_outcome(input, state, outcome).await
+    }
+
+    async fn run_program(
+        &self,
+        dialect: Dialect,
+        launch: ExternalLaunchConfig,
+        handler: &mut TurnToolHandler<'_, '_>,
+        tool_rx: &mut mpsc::UnboundedReceiver<ToolRequest>,
+        session_refs: SessionRefStore<'_>,
+    ) -> Result<Option<PromptOutcome>, AgentLoopError> {
+        let input = handler.input;
+        let mut context = ExternalContext {
+            tool_rx,
+            handler: &mut *handler,
+            progress: input.progress,
+            cancellation: &input.cancellation,
+            session_refs,
+        };
+        let outcome = dialect
+            .run(launch, &mut context, &self.claude_exits)
+            .await?;
+        if matches!(
+            outcome,
+            Some(PromptOutcome::Answer(_) | PromptOutcome::Waiting)
+        ) {
             self.one_shot.end_rest(&input.turn.model_selection.provider);
         }
-        finish_prompt_outcome(input, state, outcome).await
+        // The child work asked for goes on without the program.
+        let waits = handler.disposition == Some(BatchDisposition::Wait);
+        Ok(match outcome {
+            Some(PromptOutcome::RuntimeFailure(_)) if waits => Some(PromptOutcome::Waiting),
+            outcome => outcome,
+        })
     }
 }
 
