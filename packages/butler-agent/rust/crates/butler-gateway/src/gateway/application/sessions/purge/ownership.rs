@@ -4,7 +4,7 @@ use std::collections::BTreeSet;
 
 use butler_turn::conversation::{ConversationCode, ConversationError};
 
-use super::{super::identity, Failure};
+use super::{super::identity, Failure, live::stop_live_turns};
 use crate::gateway::{
     GatewayApplicationError,
     application::{AppApplication, app_error, storage::AppStorageError},
@@ -28,21 +28,24 @@ pub(super) async fn ensure_unowned(
     Ok(())
 }
 
-/// Hides the text of a deleted chat and its workers from readers, ahead of the
-/// purge and under the purge's own ownership check.
+/// Stops what a deleted chat and its workers still run and hides their text
+/// from readers, ahead of the purge and under the purge's own ownership check.
 pub(in super::super) async fn hide_deleted(
     app: &AppApplication,
     id: String,
     hint: String,
 ) -> Result<(), GatewayApplicationError> {
-    let sessions = owned_tree(app, id, hint)
+    let sessions = owned_tree(app, id.clone(), hint)
         .await
         .map_err(|(_, error)| error)?;
-    app.dependencies.conversation_purge.hide(sessions).await
+    // A turn that could not be stopped must not keep the text readable.
+    let stopped = stop_live_turns(app, &id, sessions.clone()).await;
+    let hidden = app.dependencies.conversation_purge.hide(sessions).await;
+    stopped.and(hidden)
 }
 
 /// The chat's runtime session and its workers, unless a living chat owns any.
-pub(super) async fn owned_tree(
+async fn owned_tree(
     app: &AppApplication,
     id: String,
     hint: String,

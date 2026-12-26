@@ -389,9 +389,11 @@ fn says_deleted(data_root: &Path, graph: &GraphRepository, page: &Page) -> Cogni
     let Ok(canonical) = ConversationSourceReader::open(&conversation_store_path(data_root)) else {
         return Ok(true);
     };
-    let deleted = canonical.any_deleted(&graph.standing_conversations(page)?);
+    let deleted = canonical.deleted_sessions();
     canonical.close().map_err(CognitionError::from)?;
-    Ok(deleted?)
+    let deleted = deleted?;
+    // The graph is asked only while a deletion is left to purge.
+    Ok(!deleted.is_empty() && graph.standing_said_in(page, &deleted)?)
 }
 
 /// Where the next fold of the page starts.

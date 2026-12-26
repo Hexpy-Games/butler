@@ -9,8 +9,9 @@ use crate::gateway::{
     application::{app_error, storage::AppStorageError},
 };
 
-/// True while the App database holds a delete receipt that is not purged. A
-/// missing database or table holds none. Blocks.
+/// True while the App database holds a delete receipt that is not purged, of a
+/// chat that does not exist again. A missing database or table holds none.
+/// Blocks.
 pub fn unpurged_deletion(path: &Path) -> Result<bool, GatewayApplicationError> {
     if !path
         .try_exists()
@@ -37,8 +38,10 @@ fn query(db: &Connection) -> rusqlite::Result<bool> {
     } else {
         " AND purged_at IS NULL"
     };
+    // A chat created again under the id holds no memory work back.
     let sql = format!(
-        "SELECT EXISTS(SELECT 1 FROM app_session_delete_cleanups WHERE kind='delete'{unpurged})"
+        "SELECT EXISTS(SELECT 1 FROM app_session_delete_cleanups r WHERE r.kind='delete'{unpurged} \
+         AND NOT EXISTS(SELECT 1 FROM chats WHERE chats.id=r.session_id))"
     );
     db.query_row(&sql, [], |row| row.get(0))
 }

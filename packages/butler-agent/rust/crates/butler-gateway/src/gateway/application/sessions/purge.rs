@@ -338,7 +338,6 @@ async fn purge_stores(
     cleanup_failure: Option<Failure>,
 ) -> Result<(), Failure> {
     let port = &app.dependencies.conversation_purge;
-    live::stop_live_turns(app, id, &receipt.hint).await?;
     let mut keys = port
         .capture(receipt.hint.clone())
         .await
