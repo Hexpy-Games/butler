@@ -1,14 +1,62 @@
 //! Indexed origin projection shared by reads and live events.
 use super::super::AppStorageError;
+use crate::gateway::MessageRecord;
 use rusqlite::{Connection, OptionalExtension};
 use serde_json::{Value, json};
+
+/// The turn an assistant message answers for (a fresh retry answers for the turn
+/// it retries) and the turn its own turn retries, both absent for another role.
+/// `UNION` ends the walk on any data; `CROSS JOIN` keeps every step a lookup by
+/// id, whatever the index statistics say.
+const ANSWERED_TURN: &str = "WITH RECURSIVE chain(id) AS (\
+     SELECT turn_id FROM messages WHERE id=?1 AND role='assistant' AND turn_id IS NOT NULL \
+     UNION \
+     SELECT t.id FROM chain c CROSS JOIN session_queued_messages q ON q.turn_id=c.id \
+     CROSS JOIN turns t ON t.fresh_retry_queue_id=q.id) \
+     SELECT id,(SELECT t.id FROM messages m CROSS JOIN session_queued_messages q ON q.turn_id=m.turn_id \
+     CROSS JOIN turns t ON t.fresh_retry_queue_id=q.id WHERE m.id=?1 AND t.chat_id=q.chat_id) \
+     FROM chain c WHERE NOT EXISTS (SELECT 1 FROM session_queued_messages q \
+     CROSS JOIN turns t ON t.fresh_retry_queue_id=q.id WHERE q.turn_id=c.id)";
 
 pub(in crate::gateway::application) fn origin(
     db: &Connection,
     id: &str,
 ) -> Result<Option<Value>, AppStorageError> {
+    let (turn, _) = answered_turn(db, id)?;
+    origin_on(db, id, turn.as_deref())
+}
+
+/// Sets an assistant record's origin and the turn its reply retries.
+pub(in crate::gateway::application) fn set_origin(
+    db: &Connection,
+    message: &mut MessageRecord,
+) -> Result<(), AppStorageError> {
+    let (turn, retries) = answered_turn(db, &message.id)?;
+    message.initiated = origin_on(db, &message.id, turn.as_deref())?;
+    message.retries_turn_id = retries;
+    Ok(())
+}
+
+fn answered_turn(
+    db: &Connection,
+    id: &str,
+) -> Result<(Option<String>, Option<String>), AppStorageError> {
+    db.prepare_cached(ANSWERED_TURN)
+        .and_then(|mut walk| {
+            walk.query_row([id], |r| Ok((r.get(0)?, r.get(1)?)))
+                .optional()
+        })
+        .map(Option::unwrap_or_default)
+        .map_err(AppStorageError::sqlite)
+}
+
+fn origin_on(
+    db: &Connection,
+    id: &str,
+    turn: Option<&str>,
+) -> Result<Option<Value>, AppStorageError> {
     // A reply to a Butler-written step, whose request row is hidden (message_visibility), carries the step's origin.
-    let step: Option<(String, String)> = db.query_row("SELECT i.kind,i.payload_json FROM messages m JOIN turns t ON t.id=m.turn_id JOIN app_initiated_messages i ON i.message_id=t.user_message_id WHERE m.id=?1 AND m.role='assistant' AND i.kind IN ('canon_step','pattern_run','command_event','connector_event')",[id],|r|Ok((r.get(0)?, r.get(1)?))).optional().map_err(AppStorageError::sqlite)?;
+    let step: Option<(String, String)> = db.query_row("SELECT i.kind,i.payload_json FROM turns t JOIN app_initiated_messages i ON i.message_id=t.user_message_id WHERE t.id=?1 AND i.kind IN ('canon_step','pattern_run','command_event','connector_event')",[turn],|r|Ok((r.get(0)?, r.get(1)?))).optional().map_err(AppStorageError::sqlite)?;
     if let Some((kind, raw)) = step {
         if kind == "command_event" || kind == "connector_event" {
             let mut value = if kind == "command_event" {
@@ -28,8 +76,8 @@ pub(in crate::gateway::application) fn origin(
         return Ok(Some(value));
     }
     let work: Option<String> = db.query_row(
-        "SELECT json_extract(t.execution_controls_json,'$.subsession_result') FROM messages m JOIN turns t ON t.id=m.turn_id WHERE m.id=?1 AND m.role='assistant' AND json_valid(t.execution_controls_json) AND json_extract(t.execution_controls_json,'$.subsession_result.child_session_id') IS NOT NULL",
-        [id], |r| r.get(0)).optional().map_err(AppStorageError::sqlite)?;
+        "SELECT json_extract(t.execution_controls_json,'$.subsession_result') FROM turns t WHERE t.id=?1 AND json_valid(t.execution_controls_json) AND json_extract(t.execution_controls_json,'$.subsession_result.child_session_id') IS NOT NULL",
+        [turn], |r| r.get(0)).optional().map_err(AppStorageError::sqlite)?;
     if let Some(raw) = work {
         let quiet = self::quiet(db, id)?;
         let context: Value = serde_json::from_str(&raw).map_err(super::outbox::json_error)?;
@@ -52,13 +100,13 @@ pub(in crate::gateway::application) fn origin(
     }
     let schedule: Option<(String, Option<String>)> = db
         .query_row(
-            "SELECT r.automation_id,i.title FROM messages m JOIN turns t ON t.id=m.turn_id
+            "SELECT r.automation_id,i.title FROM turns t
          JOIN app_automation_run_inputs i ON i.message_id=t.user_message_id
          JOIN app_automation_runs r ON r.id=i.run_id
-         WHERE m.id=?1 AND m.role='assistant'
+         WHERE t.id=?1
          AND CASE WHEN json_valid(t.execution_controls_json)
          THEN json_extract(t.execution_controls_json,'$.schedule_run') END IS NOT NULL",
-            [id],
+            [turn],
             |r| Ok((r.get(0)?, r.get(1)?)),
         )
         .optional()

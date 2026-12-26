@@ -1,4 +1,5 @@
 use super::*;
+use crate::manage_chats::access::unavailable;
 #[path = "ordering.rs"]
 mod ordering;
 #[path = "pause.rs"]
@@ -126,4 +127,85 @@ async fn quiet_hours_queue_then_release_without_a_new_request() -> Result<(), Ha
     assert_eq!(records[0]["scheduled_at"], "2026-10-27T06:59:59.000Z");
     assert_eq!(records[0]["late"], false);
     s.finish().await
+}
+
+/// A retried report keeps its caption, also a retry of the retry.
+#[tokio::test]
+async fn ss2_a_retried_report_keeps_its_origin() -> Result<(), HarnessError> {
+    butler_e2e::gate!();
+    let (mut s, _) = setup("SS2-RETRY", "2026-10-27T12:00:00.000Z").await?;
+    create(&s, "general-report", "general", "2026-10-28T12:00:00.000Z").await?;
+    s.provider()?.set_chat_responder(unavailable);
+    let run =
+        s.gw.post("/automations/general-report/run", json!({}))
+            .await?;
+    assert_eq!(run.status, 202, "{}", run.text);
+    let turn = run.data()["run"]["turn_id"].as_str().unwrap().to_owned();
+    s.gw.wait_terminal("general", &turn, Duration::from_secs(90))
+        .await?;
+    let failed = reply_of(&s, &turn).await?;
+    assert_eq!(failed["status"], "failed", "{failed}");
+    let origin = origin_of(&failed);
+    assert_eq!(origin["kind"], "schedule_report", "{failed}");
+    assert!(failed.get("retries_turn_id").is_none(), "{failed}");
+    // A retried turn reports to no run, and takes the chat's access.
+    let again = retried(&s, &turn).await?;
+    let reply = reply_of(&s, &again).await?;
+    assert_eq!(origin_of(&reply), origin);
+    assert_eq!(reply["retries_turn_id"], turn.as_str(), "{reply}");
+    assert_eq!(reply_of(&s, &turn).await?["retryable"], false);
+    s.provider()?
+        .set_chat_responder(|_| Some(butler_e2e::e2e::provider::title_response("Retried.")));
+    let last = retried(&s, &again).await?;
+    let reply = reply_of(&s, &last).await?;
+    assert_eq!(reply["status"], "delivered", "{reply}");
+    assert_eq!(origin_of(&reply), origin);
+    assert_eq!(reply["retries_turn_id"], again.as_str(), "{reply}");
+    let events = s.gw.events_since(0).await?;
+    assert!(
+        events.iter().any(|e| {
+            let message = &e["payload"]["message"];
+            (e["type"] == "message.created" || e["type"] == "message.updated")
+                && message["id"] == reply["id"]
+                && message["initiated"]["kind"] == "schedule_report"
+                && message["retries_turn_id"] == again.as_str()
+        }),
+        "{events:?}"
+    );
+    let controls = &s.gw.turn("general", &last).await?.unwrap()["execution_controls"];
+    assert!(controls["schedule_run"].is_null(), "{controls}");
+    assert_eq!(controls["access_mode"], "full_access", "{controls}");
+    s.restart().await?;
+    assert_eq!(origin_of(&reply_of(&s, &last).await?), origin);
+    s.finish().await
+}
+
+/// The reply's origin without `quiet`, which is each reply's own.
+fn origin_of(reply: &Value) -> Value {
+    let mut origin = reply["initiated"].clone();
+    if let Some(fields) = origin.as_object_mut() {
+        fields.remove("quiet");
+    }
+    origin
+}
+
+async fn reply_of(s: &Scenario, turn: &str) -> Result<Value, HarnessError> {
+    let messages = s.gw.messages("general").await?;
+    Ok(messages
+        .iter()
+        .find(|m| m["role"] == "assistant" && m["turn_id"] == turn)
+        .unwrap_or_else(|| panic!("no reply for {turn}: {messages:?}"))
+        .clone())
+}
+
+/// Retries the failed `turn` and returns the fresh turn once it ends.
+async fn retried(s: &Scenario, turn: &str) -> Result<String, HarnessError> {
+    let reply =
+        s.gw.post(&format!("/turns/{turn}/retry-current"), json!({}))
+            .await?;
+    assert_eq!(reply.status, 202, "{}", reply.text);
+    let fresh = reply.data()["turn"]["id"].as_str().unwrap().to_owned();
+    s.gw.wait_terminal("general", &fresh, Duration::from_secs(90))
+        .await?;
+    Ok(fresh)
 }

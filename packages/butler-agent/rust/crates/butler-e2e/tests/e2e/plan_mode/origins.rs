@@ -137,6 +137,10 @@ async fn a_fresh_retry_of_a_woken_reply_follows_plan_mode() -> Result<(), Harnes
     let failed = next_turn(&s, "general", &before, STOPPED).await?;
     assert_eq!(turn_state(&failed), "failed", "{failed}");
     assert_eq!(failed["execution_controls"]["plan_mode"], false, "{failed}");
+    let first = reply_of(&s, "general", &id_of(&failed)).await?;
+    assert!(first.get("retries_turn_id").is_none(), "{first}");
+    let origin = first["initiated"].clone();
+    assert_eq!(origin["kind"], "command_event", "{origin}");
     plan_mode(&s, "general", true).await?;
     s.provider()?.set_chat_responder(woken_writes);
     let before = turn_ids(&s, "general").await?;
@@ -148,6 +152,9 @@ async fn a_fresh_retry_of_a_woken_reply_follows_plan_mode() -> Result<(), Harnes
     assert_eq!(turn["execution_controls"]["plan_mode"], true, "{turn}");
     assert_refused(&s, "woken-write").await?;
     assert!(!folder.join("woken.txt").exists());
+    let reply = reply_of(&s, "general", &id_of(&turn)).await?;
+    assert_eq!(reply["initiated"], origin, "{reply}");
+    assert_eq!(reply["retries_turn_id"], id_of(&failed), "{reply}");
     s.finish().await
 }
 

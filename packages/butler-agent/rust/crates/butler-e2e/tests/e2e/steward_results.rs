@@ -255,6 +255,12 @@ async fn retrying_a_failed_result_turn_keeps_it_off_the_chat() -> Result<(), Har
         .filter_map(|message| message["text"].as_str())
         .collect();
     assert_eq!(asked, ["Owner question"], "the retry is visible");
+    let reply = messages
+        .iter()
+        .find(|message| message["role"] == "assistant")
+        .expect("the reply to the retried result");
+    assert_eq!(reply["initiated"]["kind"], "work_result", "{reply}");
+    assert_eq!(reply["initiated"]["work_title"], "Atlas", "{reply}");
     let events = s.gw.events_since(0).await?;
     assert!(
         !events.iter().any(|event| {
@@ -296,7 +302,8 @@ async fn retry_after_dispatch_ready(s: &Scenario) -> Result<(), HarnessError> {
 fn seed_failed_result_turn(s: &Scenario) {
     let db = sqlite::open(s.sandbox.data.join("app-server/butler-client.sqlite")).unwrap();
     let controls = json!({"subsession_result": {
-        "relation_id": RELATION, "result_id": "steward-result-5", "safe_title": "Atlas"}});
+        "relation_id": RELATION, "result_id": "steward-result-5", "safe_title": "Atlas",
+        "child_session_id": "child-00c0ffee"}});
     let fault = json!({"event": {"kind": "runtime.fault", "payload": {
         "faultId": "fault-1", "kind": "provider", "publicSummary": "The provider stopped.",
         "retryable": true}}});

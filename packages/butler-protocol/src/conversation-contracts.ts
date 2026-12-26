@@ -167,6 +167,8 @@ export interface ConversationMessage {
     epic_title?: string | null;
     panel?: InitiatedPanel;
   };
+  /** The turn a retried reply's turn retries. */
+  retries_turn_id?: string;
   attachments?: MessageFileRef[];
   status?: string;
   incomplete?: boolean;

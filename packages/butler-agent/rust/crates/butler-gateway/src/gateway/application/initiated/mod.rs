@@ -26,6 +26,6 @@ pub(super) use failures::{save_reply_quiet, save_wake_quiet};
 
 pub(super) use decisions::Decisions;
 pub(super) use gate::{Composing, Gate, Hold};
-pub(super) use projection::{origin, quiet};
+pub(super) use projection::{origin, quiet, set_origin};
 
 pub(super) use proposals::public_proposals;
