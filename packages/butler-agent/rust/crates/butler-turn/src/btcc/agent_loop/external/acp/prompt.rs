@@ -39,7 +39,14 @@ impl AcpClient {
             // `None`: the prompt finished, and its answer is still to be checked.
             let ended = match response {
                 Ok(RpcOutcome::Response(response)) => {
-                    require_ok(&response, "session/prompt").map(|_| None)
+                    match require_ok(&response, "session/prompt") {
+                        Ok(_) => Ok(None),
+                        // The child work asked for goes on without the program.
+                        Err(_) if context.handler.reply_started(None) => {
+                            Ok(Some(PromptOutcome::Waiting))
+                        }
+                        Err(error) => Err(error),
+                    }
                 }
                 Ok(RpcOutcome::Suspended(continuation)) => {
                     Ok(Some(PromptOutcome::Suspend(continuation)))

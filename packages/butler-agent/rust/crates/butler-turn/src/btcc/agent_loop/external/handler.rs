@@ -135,11 +135,7 @@ impl TurnToolHandler<'_, '_> {
             content.push_str("\n\n");
             content.push_str(&final_report_instruction(offers_blocks));
         }
-        // agy does not tell where a reply ends, so its later calls may belong to
-        // the next one: a wait it asked for stays.
-        if self.reply.is_some() || self.disposition != Some(BatchDisposition::Wait) {
-            self.disposition = Some(disposition);
-        }
+        self.disposition = Some(disposition);
         Ok(())
     }
 

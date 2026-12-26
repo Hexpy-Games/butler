@@ -40,7 +40,7 @@ use crate::workspace::SessionBindingStore;
 
 use super::{
     completion::{Ending, finish},
-    contracts::{LoopPhase, ModelRoundTool},
+    contracts::{BatchDisposition, LoopPhase, ModelRoundTool},
     driver::Invocation,
     guided_policy::GuidedPolicy,
     guided_ports::GuidedInvocation,
@@ -206,11 +206,17 @@ impl ExternalAgentLoop {
             cancellation: &input.cancellation,
             session_refs,
         };
-        let Some(outcome) = run
+        let outcome = run
             .dialect
             .run(launch, &mut context, &self.claude_exits)
-            .await?
-        else {
+            .await?;
+        // The child work asked for goes on without the program.
+        let waits = handler.disposition == Some(BatchDisposition::Wait);
+        let outcome = match outcome {
+            Some(PromptOutcome::RuntimeFailure(_)) if waits => Some(PromptOutcome::Waiting),
+            outcome => outcome,
+        };
+        let Some(outcome) = outcome else {
             return finish_external_failure(
                 input,
                 state,

@@ -339,7 +339,7 @@ impl AcpClient {
                     let Ok(parsed) = serde_json::from_str::<Value>(line.trim()) else {
                         continue;
                     };
-                    // Loading a session replays old chunks; only a prompt's count.
+                    // Loading a session replays old updates; only a prompt's count.
                     if stream.is_some()
                         && starts_reply(&parsed)
                         && context.handler.reply_started(None)
@@ -434,14 +434,15 @@ enum RpcOutcome {
     Eof(String),
 }
 
-/// Whether a `session/update` is the model writing again after its calls.
+/// Whether a `session/update` is from a new model reply once calls have run:
+/// agy reports a reply's usage ahead of the calls in it.
 fn starts_reply(message: &Value) -> bool {
     message["method"] == "session/update"
         && matches!(
             message
                 .pointer("/params/update/sessionUpdate")
                 .and_then(Value::as_str),
-            Some("agent_message_chunk" | "agent_thought_chunk")
+            Some("agent_message_chunk" | "agent_thought_chunk" | "usage_update")
         )
 }
 

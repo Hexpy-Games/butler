@@ -37,6 +37,10 @@ enum Step {
     ToolUpdate {
         tool_update: String,
     },
+    /// The prompt ends in an error.
+    Fail {
+        fail: String,
+    },
     /// The turn stops here until this file exists.
     Wait {
         wait_for: PathBuf,
@@ -141,8 +145,14 @@ impl FakeAgy {
                 if let Some(work_id) = last_work_id(&texts.join("\n")) {
                     self.work_id = work_id;
                 }
-                self.run_prompt(&session_id, index).await?;
-                self.reply(id, json!({ "stopReason": "end_turn" })).await
+                match self.run_prompt(&session_id, index).await? {
+                    None => self.reply(id, json!({ "stopReason": "end_turn" })).await,
+                    Some(message) => {
+                        let error = json!({ "code": -32000, "message": message });
+                        self.write_json(&json!({ "jsonrpc": "2.0", "id": id, "error": error }))
+                            .await
+                    }
+                }
             }
             _ => {
                 self.append_log(method, params["sessionId"].as_str())?;
@@ -156,12 +166,20 @@ impl FakeAgy {
         }
     }
 
-    async fn run_prompt(&mut self, session_id: &str, index: usize) -> Result<(), AnyErr> {
+    /// Returns the error the prompt ends in, if it does.
+    async fn run_prompt(
+        &mut self,
+        session_id: &str,
+        index: usize,
+    ) -> Result<Option<String>, AnyErr> {
         let steps = self.script.get(index).cloned().unwrap_or_default();
         let mut last_result = String::new();
         for step in steps {
             match step {
                 Step::Call { call } => {
+                    // agy reports the usage of a reply ahead of the reply's calls.
+                    let usage = json!({ "sessionUpdate": "usage_update", "used": 1, "size": 9 });
+                    self.notify_update(session_id, usage).await?;
                     let name = call["name"].as_str().unwrap_or_default();
                     let arguments = with_work_id(&call["arguments"], &self.work_id);
                     let (_, response) = self.call_mcp(None, name, &arguments).await?;
@@ -207,6 +225,7 @@ impl FakeAgy {
                     });
                     self.notify_update(session_id, update).await?;
                 }
+                Step::Fail { fail } => return Ok(Some(fail)),
                 Step::Wait { wait_for } => wait_for_file(&wait_for).await,
                 Step::ToolCall { tool_call } => {
                     let mut update = json!({
@@ -221,7 +240,7 @@ impl FakeAgy {
                 }
             }
         }
-        Ok(())
+        Ok(None)
     }
 
     async fn notify_update(&mut self, session_id: &str, update: Value) -> Result<(), AnyErr> {

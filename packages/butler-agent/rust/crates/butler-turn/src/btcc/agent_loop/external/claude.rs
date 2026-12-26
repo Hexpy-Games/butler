@@ -261,8 +261,9 @@ impl ClaudeClient {
                     .await?;
                 Ok(None)
             }
+            // The process ends by itself, as after an answer, and saves its session.
             AnswerCheck::Wait => {
-                self.abandon(stream, context.progress).await;
+                stream.discard(context.progress).await;
                 Ok(Some(PromptOutcome::Waiting))
             }
         }

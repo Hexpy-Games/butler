@@ -1,4 +1,4 @@
-//! EXW-06 to EXW-09: an external program's answer is checked before delivery.
+//! EXW-06 to EXW-09 and EXW-11: an external program's answer is checked before delivery.
 
 use butler_e2e::e2e::{HarnessError, events::LiveEvents, gateway::turn_state, scenario::Access};
 use butler_platform::command_sandbox;
@@ -7,7 +7,7 @@ use std::time::{Duration, Instant};
 
 use super::support::{CHECK, Cli, configure, payloads, script_hook, setup, start};
 use super::waiting::{call, say, settled_work};
-use crate::access_tiers::{approve, paused};
+use crate::access_tiers::{approve, delivered, paused};
 
 /// EXW-06: an answer a Stop hook refuses once is replaced by the next one of
 /// the same process.
@@ -174,7 +174,40 @@ async fn exw_09_claude_stop_during_the_check() -> Result<(), HarnessError> {
     run.s.finish().await
 }
 
+/// EXW-11: a denied call counts as a result: the answer to it is not sent back
+/// as one that rests on records alone, only for the Work it left open.
+async fn denied_call_is_no_record(cli: Cli) -> Result<(), HarnessError> {
+    let work = call("start_work", &json!({"objective":"Write it"}));
+    let write = call("write_file", &json!({"path":"out.txt","content":"x"}));
+    let script = json!([
+        [work, write, say("not delivered")],
+        [say("left unchanged")],
+        [say("left unchanged")],
+        [say("left unchanged")],
+        [say("left unchanged")]
+    ]);
+    let run = start(cli, setup(cli, "EXW-11", Access::AskAlways)?, script).await?;
+    let turn = paused(&run.s, "general", "Write it").await?;
+    let results = run.tool_results();
+    assert!(results[0].contains("\"ok\":true"), "{results:?}");
+    approve(&run.s, "general", "deny", None).await?;
+    delivered(&run.s, "general", &turn).await?;
+    let prompts = run.prompts();
+    assert!(
+        prompts[2].contains("record_work_disposition"),
+        "{prompts:?}"
+    );
+    assert!(
+        !prompts
+            .iter()
+            .any(|p| p.contains("Only progress/bookkeeping")),
+        "{prompts:?}"
+    );
+    run.s.finish().await
+}
+
 both! {
+    denied_call_is_no_record: exw_11_claude_denied_call, exw_11_agy_denied_call;
     refused_answer_is_replaced: exw_06_claude_refused_once, exw_06_agy_refused_once;
     refusals_are_limited: exw_07_claude_refusal_limit, exw_07_agy_refusal_limit;
 }

@@ -1,4 +1,4 @@
-//! EXW-01 to EXW-09: a turn answered by claude or agy waits for its child work
+//! EXW-01 to EXW-11: a turn answered by claude or agy waits for its child work
 //! and has its answer checked, as a direct model's is.
 #![allow(clippy::unwrap_used, clippy::expect_used, reason = "E2E assertions")]
 

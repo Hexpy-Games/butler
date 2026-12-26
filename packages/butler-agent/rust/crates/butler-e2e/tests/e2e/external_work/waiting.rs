@@ -1,4 +1,4 @@
-//! EXW-01 to EXW-05: a turn of an external program waits for the child work it
+//! EXW-01 to EXW-05 and EXW-10: a turn of an external program waits for the child work it
 //! started, and gets its outcome.
 
 use butler_e2e::e2e::{HarnessError, events::LiveEvents, gateway::turn_state, scenario::Access};
@@ -213,8 +213,8 @@ async fn exw_05_claude_one_reply_delegates_twice() -> Result<(), HarnessError> {
         [{ "reply": [reply[0]["call"], reply[1]["call"]] }, say("chat interim")],
         child,
         child,
-        [say("one in")],
-        [say("both in")]
+        [say("answer")],
+        [say("answer")]
     ]);
     let run = start(Cli::Claude, setup, script).await?;
     run.s.gw.say_turn("general", "Verify both").await?;
@@ -232,15 +232,39 @@ async fn exw_05_claude_one_reply_delegates_twice() -> Result<(), HarnessError> {
          FROM btcc_subsession_outbox",
     )
     .await?;
-    assert!(
-        !json!(run.s.gw.messages("general").await?)
-            .to_string()
-            .contains("chat interim")
-    );
+    // Each result is answered, and the turn that waited is settled.
+    run.until(
+        "SELECT count(*)=3 AND min(semantic_state)='delivered' AND max(semantic_state)='delivered' \
+         FROM btcc_turns WHERE session_id='butler/app-general'",
+    )
+    .await?;
+    run.answered("answer").await?;
+    let answers = run.answers().await?;
+    assert!(answers.iter().all(|text| text == "answer"), "{answers:?}");
+    run.s.finish().await
+}
+
+/// EXW-10: a program that fails after it started child work still leaves the
+/// chat waiting for it.
+async fn failure_after_delegating_still_waits(cli: Cli) -> Result<(), HarnessError> {
+    let setup = setup(cli, "EXW-10", Access::FullAccess)?;
+    let release = setup.sandbox.home.join("release");
+    let script = json!([
+        [delegate("Verify the batch"), { "fail": "program broke" }],
+        settling_child(&release, "child says: verified"),
+        [say("final answer")]
+    ]);
+    let run = start(cli, setup, script).await?;
+    run.s.gw.say_turn("general", "Verify the batch").await?;
+    run.chat_waits().await?;
+    std::fs::write(&release, "")?;
+    run.answered("final answer").await?;
+    assert_eq!(run.answers().await?, ["final answer"]);
     run.s.finish().await
 }
 
 both! {
+    failure_after_delegating_still_waits: exw_10_claude_fails_after_delegating, exw_10_agy_fails_after_delegating;
     chat_waits_and_answers_once: exw_01_claude_chat_waits, exw_01_agy_chat_waits;
     steward_waits_for_its_worker: exw_02_claude_steward_waits, exw_02_agy_steward_waits;
     child_failure_reaches_the_waiting_chat: exw_03_claude_child_fails, exw_03_agy_child_fails;

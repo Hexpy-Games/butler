@@ -262,14 +262,16 @@ async fn resolve_butler_origin_decision(
             allowed_prompt(call, ok, note, &message.content)
         }
         AuthorityDecision::Deny => {
-            let _ = refuse_call(input, call, Refusal::Denied, RefusedCall::Pending).await?;
+            let refused = refuse_call(input, call, Refusal::Denied, RefusedCall::Pending).await?;
+            state.tool_results.push(refused);
             let prompt = format!(
                 "The user denied `{name}`. Do not retry it. Calls of the same reply that had not run by then were not run.{note} Continue without it or explain."
             );
             (prompt, None)
         }
         AuthorityDecision::Modify { input: text } => {
-            let _ = refuse_call(input, call, Refusal::Modified, RefusedCall::Pending).await?;
+            let refused = refuse_call(input, call, Refusal::Modified, RefusedCall::Pending).await?;
+            state.tool_results.push(refused);
             let prompt = format!(
                 "The user did not approve `{name}` and said: {text}. Calls of the same reply that had not run by then were not run.{note} Continue accordingly."
             );
