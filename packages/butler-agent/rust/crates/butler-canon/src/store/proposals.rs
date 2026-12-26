@@ -167,6 +167,14 @@ pub fn select_target(
         return Err(Error::Invalid("proposal is no longer open"));
     }
     let mut doc = row["document"].clone();
+    let linked = doc["changes"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .any(|c| c.get("branches").is_some() || c.get("commits").is_some());
+    if linked && (project != row["project_id"].as_str() || name.is_some()) {
+        return Err(Error::Invalid("linked branches fix the project"));
+    }
     doc["new_name"] = json!(name);
     let changes = doc["changes"]
         .as_array_mut()

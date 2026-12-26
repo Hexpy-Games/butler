@@ -1,7 +1,7 @@
 //! Durable admission. The caller owns the BTCC IMMEDIATE transaction.
 use super::*;
 use rusqlite::params;
-pub const CAPABILITIES: [&str; 9] = [
+pub const CAPABILITIES: [&str; 10] = [
     "canon.read",
     "canon.epic.status",
     "canon.epic.comment",
@@ -11,6 +11,7 @@ pub const CAPABILITIES: [&str; 9] = [
     "canon.epic.edit",
     "canon.plan.edit",
     "canon.tag.create",
+    "canon.epic.git",
 ];
 
 /// Display text is never an identity table or an authorization decision.
@@ -150,9 +151,12 @@ pub fn check(db: &Connection, ctx: &Context, capability: &str) -> Result<Option<
     }
     Ok(None)
 }
+pub fn allowed(db: &Connection, ctx: &Context, capability: &str) -> Result<bool> {
+    Ok(check(db, ctx, capability)?.is_some_and(|r| r["allowed"] == true))
+}
 /// Recheck in the same snapshot/transaction as the delegated operation.
 pub fn require(db: &Connection, ctx: &Context, capability: &str) -> Result<()> {
-    if check(db, ctx, capability)?.is_some_and(|r| r["allowed"] == true) {
+    if allowed(db, ctx, capability)? {
         Ok(())
     } else {
         Err(Error::Permission)

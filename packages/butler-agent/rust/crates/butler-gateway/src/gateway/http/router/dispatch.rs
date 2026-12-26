@@ -94,6 +94,7 @@ async fn commands(
         Handler::ImageFixtures => image_fixtures::route(state, request).await,
         Handler::CanonSidebar => canon_sidebar::route(state, request, uri).await,
         Handler::CanonDrafts => canon_drafts::route(state, request, uri).await,
+        Handler::CanonGit => canon_git::route(state, request, uri).await,
         Handler::Canon => canon::route(state, request, uri).await,
         Handler::TaskGraphs => task_graphs::route(state, request, uri).await,
         Handler::Subsessions => required(subsessions::route(state, request, uri).await?),
