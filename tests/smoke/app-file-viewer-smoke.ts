@@ -25,10 +25,16 @@ const theme = process.env.BUTLER_FILE_VIEWER_CASE ?? "light";
 const shots = resolve(process.env.BUTLER_SMOKE_SCREENSHOTS ?? "/tmp/butler-file-viewer-shots");
 mkdirSync(shots, { recursive: true });
 const title = "릴리스 노트 검토";
-const server = await createNativeAppServer({ uiRoot: resolve(process.env.BUTLER_SMOKE_UI_ROOT ?? "packages/butler-app/client/ui/dist") });
+const server = await createNativeAppServer({ uiRoot: resolve(process.env.BUTLER_SMOKE_UI_ROOT ?? "packages/butler-app/client/ui/dist"),
+  env: { BUTLER_SECRET_STORE: "file", BUTLER_PLATFORM_SYSTEM_SECRETS: "0" } });
 let browser: Awaited<ReturnType<typeof launchSmokeBrowser>> | undefined;
 try {
   await server.api("/settings", { method: "PATCH", body: JSON.stringify({ language: "ko", appearance_theme: theme }) });
+  const createOnly = (await server.api<{ models: Array<{ model_ref: string; provider_id: string; edit: boolean }> }>("/settings/image-model")).models.find((m) => !m.edit);
+  assert(createOnly, "a create-only image model exists");
+  const key = await server.api<{ credential: { id: string } }>("/credentials", { method: "POST", body: JSON.stringify({ provider_id: createOnly.provider_id, api_key: "image-smoke-key" }) });
+  await server.api("/settings/image-model/registered", { method: "POST", body: JSON.stringify({ model_ref: createOnly.model_ref, credential_id: key.credential.id }) });
+  await server.api("/settings/image-model", { method: "PUT", body: JSON.stringify({ model_ref: createOnly.model_ref, credential_id: key.credential.id }) });
   browser = await launchSmokeBrowser();
   const page = await browser.newPage({ viewport: { width: 1440, height: 960 }, deviceScaleFactor: 2, colorScheme: theme as "light" | "dark" });
   const errors: string[] = [];
@@ -143,6 +149,16 @@ try {
   await verifyGeometry(viewer, "image");
   await verifyHeader(viewer, "image", { compact: false, library: false });
   await capture("image");
+  // The selected image model cannot edit: 편집 stays focusable, says why, and opens nothing.
+  const edit = viewer.locator('[data-test-class="file-viewer-edit"]');
+  const editReason = page.getByRole("tooltip").filter({ hasText: "편집을 지원하지 않는 모델" });
+  assert.equal(await edit.getAttribute("aria-disabled"), "true");
+  await edit.focus(); await page.keyboard.press("Shift+Tab"); await page.keyboard.press("Tab");
+  await editReason.waitFor();
+  await page.keyboard.press("Enter");
+  assert.equal(await page.locator('[data-test-class="image-editor"]').count(), 0);
+  await edit.blur();
+  await editReason.waitFor({ state: "detached" });
 
   // A wide pane: every file fills its width.
   await page.setViewportSize({ width: 1800, height: 960 });

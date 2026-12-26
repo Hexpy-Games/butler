@@ -88,6 +88,13 @@ mod outbound_http_support;
 mod schedule_cassette;
 #[path = "support/setup_local_models_support.rs"]
 mod setup_local_models_support;
+#[path = "support/stop_barrier.rs"]
+#[allow(
+    clippy::unwrap_used,
+    dead_code,
+    reason = "test fixture assertions; each binary uses its own part"
+)]
+mod stop_barrier;
 #[path = "storage_correction/seed.rs"]
 mod storage_correction_seed;
 #[path = "support/token_cache_support.rs"]

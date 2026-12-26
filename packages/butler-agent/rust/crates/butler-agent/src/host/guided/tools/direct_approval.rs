@@ -76,7 +76,7 @@ enum Gate {
     Pending(Value),
     Allowed(Option<String>),
 }
-pub(super) fn admission_input(
+fn admission_input(
     owner: &GuidedTools,
     call: &ModelRoundToolCall,
     occurrence: &str,

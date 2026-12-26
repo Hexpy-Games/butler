@@ -78,6 +78,9 @@ export const surfaces: Surface[] = [
     route: "&surface=ss03", heights: [2400, 360] },
   { name: "autoGrow-textarea", s: '[data-canon-inline-editor] textarea', c: ":scope", note: "native textarea border box; product epic description edit",
     navigate: async (p, state) => { await info(p); await p.getByRole("button", { name: copy.canon.inlineEdit.description, exact: true }).click();
+      await p.locator('[data-canon-inline-editor]').getByRole("button", { name: copy.canon.editor.more, exact: true }).click();
+      await p.getByRole("menuitem", { name: copy.canon.editor.source, exact: true }).click();
+      await p.getByRole("menu").waitFor({ state: "hidden" });
       await p.locator('[data-canon-inline-editor] textarea').fill(lines(state)); }, leave: async p => { await p.keyboard.press("Escape"); } },
   { name: "file-viewer", s: test("file-viewer-scroll"), c: child, note: "FileViewerPage ScrollArea content",
     navigate: async p => { await p.locator(test("message-artifact-list")).getByText("Layout file.txt", { exact: true }).click();

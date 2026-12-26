@@ -18,14 +18,18 @@ export function EpicInlineFields({ epic, busy, locked, onWrite, titleRef, compac
 }) {
   const edit = useEpicInlineEdit(epic, onWrite);
   const [uploads] = useCanonInlineUploads();
+  const writing = busy;
   busy = busy || Boolean(uploads.pendingFile);
   const save = () => busy ? Promise.resolve(false) : edit.save();
   const root = useRef<HTMLElement>(null);
   const triggers = { title: useRef<HTMLElement>(null), description: useRef<HTMLElement>(null) };
   const lastField = useRef<EpicTextField | null>(null);
+  const editorFocus = useRef<(() => void) | null>(null);
   const focus = () => {
-    if (edit.draft) root.current?.querySelector<HTMLElement>("input, textarea")?.focus();
-    else if (lastField.current) triggers[lastField.current].current?.focus();
+    if (edit.draft) {
+      if (editorFocus.current) editorFocus.current();
+      else root.current?.querySelector<HTMLElement>("input, textarea")?.focus();
+    } else if (lastField.current) triggers[lastField.current].current?.focus();
   };
   useLayoutEffect(() => {
     if (edit.draft) lastField.current = edit.draft.field;
@@ -33,7 +37,7 @@ export function EpicInlineFields({ epic, busy, locked, onWrite, titleRef, compac
   }, [edit.draft]);
   const references = epicAttachmentReferences(epic.description);
   const unreferenced = (epic.attachments ?? []).filter(file => !references.has(file.file_id));
-  const guard = useInlineExitGuard({ editing: Boolean(edit.draft), busy, dirty: edit.dirty || Boolean(uploads.pendingFile), save, cancel: edit.cancel, focus });
+  const guard = useInlineExitGuard({ editing: Boolean(edit.draft), busy, dirty: () => edit.dirty() || Boolean(uploads.pendingFile), save, cancel: edit.cancel, focus });
   const remountedDraft = useRef(Boolean(edit.draft));
   useLayoutEffect(() => { if (remountedDraft.current) { remountedDraft.current = false; void guard.leave(); } }, []);
   const begin = async (field: EpicTextField) => {
@@ -45,14 +49,15 @@ export function EpicInlineFields({ epic, busy, locked, onWrite, titleRef, compac
       if (event.relatedTarget == null && !document.hasFocus()) return;
       const field = (event.target as HTMLElement).closest("[data-canon-inline-editor]");
       if (!edit.draft || guard.open || !field || field.contains(event.relatedTarget as Node)) return;
-      if (guard.acting() || !(event.target as HTMLElement).isConnected || (event.target as HTMLButtonElement).disabled) return;
+      // A field disabled under the focus did not lose it to the user.
+      if (guard.acting() || !(event.target as HTMLElement).isConnected || (event.target as HTMLElement).matches(":disabled, [contenteditable=false]")) return;
       guard.blur();
     }}>
       {(["title", "description"] as const).map(field => <Stack gap="sm" key={field}>
         <Stack align="row" cross="start" gap="lg">
           <Box grow minWidth="0">{edit.draft?.field === field
-          ? <EpicFieldInput epic={epic} field={field} value={edit.draft.value} busy={busy} valid={edit.valid}
-            current={edit.draft.current} base={edit.draft.base} onChange={edit.change} onSave={guard.save} onCancel={guard.cancel} />
+          ? <EpicFieldInput epic={epic} draft={edit.draft} busy={writing} valid={edit.valid} onChange={edit.change} onEdit={edit.edit} onAppend={edit.append}
+            onSave={guard.save} onCancel={guard.cancel} onStay={guard.stay} focusRef={editorFocus} />
           : <EpicFieldRest field={field} epic={epic} compact={compact} titleRef={titleRef} triggerRef={triggers[field]} busy={busy} locked={locked} onEdit={() => void begin(field)} />}</Box>
           {field === "title" && titleAction && <Box shrink={false}>{titleAction}</Box>}
         </Stack>

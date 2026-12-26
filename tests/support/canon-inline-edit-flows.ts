@@ -38,6 +38,14 @@ export async function inlineShot(page: Page, dir: string, name: string) {
   }
 }
 
+/** Opens the description's source editor from the open rich editor. */
+export async function editDescriptionSource(page: Page): Promise<void> {
+  await page.locator("[data-canon-inline-editor]").getByRole("button", { name: "더보기", exact: true }).click();
+  await page.getByRole("menuitem", { name: "마크다운으로 편집", exact: true }).click();
+  await page.getByRole("menu").waitFor({ state: "hidden" });
+  await page.locator("[data-canon-inline-editor] textarea").focus();
+}
+
 const editedTitle = "문서 화면 정리와 검색 개선안";
 export const description = "문서 목록과 검색 흐름을 정리합니다.\n\n- 제목과 최근 수정일 표시\n- **검색 결과**에서 본문 확인\n- 선택한 문서의 태그 정리\n\n[검토 자료](https://example.com/guide)를 참고합니다.";
 
@@ -70,6 +78,7 @@ export async function verifyInlineFields(page: Page, server: NativeAppServerHand
   await detail(page).getByRole("group", { name: "설명 편집", exact: true }).hover(); await page.getByRole("tooltip", { name: "설명 편집", exact: true }).waitFor();
   await inlineShot(page, shots, "pane-desc-hover");
   await body.focus(); await page.keyboard.press("Enter");
+  await editDescriptionSource(page);
   const textarea = detail(page).getByLabel("설명", { exact: true });
   const before = await read(server, id);
   let writes = 0;
@@ -169,6 +178,7 @@ export async function verifyInlineExits(page: Page, server: NativeAppServerHandl
     }
   }
   await detail(page).getByRole("button", { name: "설명 편집", exact: true }).click();
+  await editDescriptionSource(page);
   const textarea = detail(page).getByLabel("설명", { exact: true });
   await textarea.fill("설명 초안");
   await textarea.press("Tab"); await ring(page);

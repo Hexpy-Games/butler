@@ -5,8 +5,8 @@ mod acp;
 mod acp_launch;
 mod agy_models;
 mod claude;
+mod claude_exit;
 mod claude_launch;
-mod claude_tools;
 mod cli_path;
 mod cli_status;
 mod dialect;
@@ -48,7 +48,7 @@ use super::{
     state::{State, cancelled},
     turn_binding::{GuidedTurnFactory, GuidedTurnStart},
 };
-use claude_tools::CLAUDE_DROPPED_TOOLS;
+use claude_exit::ClaudeExits;
 use dialect::Dialect;
 use handler::TurnToolHandler;
 use registry::{RegistrationGuard, ToolRequest};
@@ -76,6 +76,7 @@ pub struct ExternalAgentLoop {
     data_root: PathBuf,
     gateway_base_url: GatewayBaseUrlProvider,
     one_shot: Arc<OneShotRunner>,
+    claude_exits: ClaudeExits,
 }
 
 impl ExternalAgentLoop {
@@ -101,6 +102,7 @@ impl ExternalAgentLoop {
             data_root,
             gateway_base_url,
             one_shot,
+            claude_exits: ClaudeExits::default(),
         }
     }
 
@@ -116,15 +118,12 @@ impl ExternalAgentLoop {
             .prepare(guided_invocation)
             .await
             .map_err(propagated)?;
-        let mut tools = input
+        let tools = input
             .policy
             .resolve_tools(guided_invocation, &prepared.tools, LoopPhase::Working)
             .await
             .map_err(propagated)?
             .tools;
-        if dialect == Dialect::Claude {
-            tools.retain(|tool| !CLAUDE_DROPPED_TOOLS.contains(&tool.name.as_str()));
-        }
         let mut state = State::fresh(&mut prepared);
         let resolved =
             match resume::resolve_prompt(&mut input, &mut state, &prepared, &tools).await? {
@@ -190,14 +189,14 @@ impl ExternalAgentLoop {
             prompt: run.resolved.prompt,
             resume_prompt: run.resolved.prompt_without_history,
             tool_output: run.resolved.tool_output,
+            earlier_output: run.resolved.earlier_output,
             tool_names: tools.iter().map(|tool| tool.name.clone()).collect(),
         };
         let mut handler = TurnToolHandler {
             input,
             state,
             tools,
-            dialect: run.dialect,
-            one_shot_approval: run.resolved.one_shot_approval,
+            reply: None,
         };
         let mut context = ExternalContext {
             tool_rx,
@@ -206,8 +205,11 @@ impl ExternalAgentLoop {
             cancellation: &input.cancellation,
             session_refs,
         };
-        cancelled(&input.cancellation)?;
-        let Some(outcome) = run.dialect.run(launch, &mut context).await? else {
+        let Some(outcome) = run
+            .dialect
+            .run(launch, &mut context, &self.claude_exits)
+            .await?
+        else {
             return finish_external_failure(
                 input,
                 state,

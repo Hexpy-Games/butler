@@ -61,7 +61,7 @@ impl ClassifiedAccess {
 }
 
 /// The folder rule kind whose entries govern a call of this kind. Unlike
-/// `GrantKind::of` it ignores the call's origin and sandbox: an ask only adds a card.
+/// `GrantKind::of` it ignores the call's sandbox: an ask only adds a card.
 pub(super) fn ask_kind(kind: CapabilityKind) -> Option<&'static str> {
     match kind {
         CapabilityKind::FileRead | CapabilityKind::CommandObservation { .. } => Some("read_folder"),

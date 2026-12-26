@@ -4,6 +4,7 @@ use crate::btcc::{AgentLoopError, BtccError};
 
 use super::acp::AcpClient;
 use super::claude::ClaudeClient;
+use super::claude_exit::ClaudeExits;
 use super::shared::{ExternalContext, ExternalLaunchConfig, ExternalToolHandler, PromptOutcome};
 
 const AGY_NOT_FOUND_MESSAGE: &str = "Antigravity (agy) was not found.";
@@ -38,10 +39,11 @@ impl Dialect {
         self,
         config: ExternalLaunchConfig,
         context: &mut ExternalContext<'_, H>,
+        claude_exits: &ClaudeExits,
     ) -> Result<Option<PromptOutcome>, AgentLoopError> {
         match self {
             Self::Agy => AcpClient::run(config, context).await,
-            Self::Claude => ClaudeClient::run(config, context).await,
+            Self::Claude => ClaudeClient::run(config, context, claude_exits).await,
         }
     }
 }

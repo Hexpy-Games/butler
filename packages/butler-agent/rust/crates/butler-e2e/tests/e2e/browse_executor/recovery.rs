@@ -1,7 +1,7 @@
 use super::*;
 use butler_e2e::e2e::cassette::Cassette;
 
-fn cassette(url: &str, replies: &[String]) -> Result<Cassette, HarnessError> {
+pub(super) fn cassette(url: &str, replies: &[String]) -> Result<Cassette, HarnessError> {
     let template = Cassette::load("TOOL-01")?;
     let mut c = Cassette::load("TOOL-01")?;
     c.exchanges.clear();

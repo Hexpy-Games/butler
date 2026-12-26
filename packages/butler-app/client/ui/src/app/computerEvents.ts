@@ -14,11 +14,27 @@ export function setComputerConnection(id: string, state: ComputerConnection) {
   useComputerConnections.setState(({ states }) => ({ states: { ...states, [id]: state } }));
 }
 
+/** Connection failures only the user can fix. The gateway's live relay (`live_pump.rs`) stops at them too, except `project_folder_unsafe`: a corrected folder does not wake it. */
+const COMPUTER_NEEDS_USER = new Set([
+  "host_key_changed", "ssh_auth_failed", "ssh_client_missing",
+  "remote_key_mismatch", "computer_not_found", "unsupported_computer",
+  "checksum_mismatch", "project_folder_unsafe",
+]);
+
+export function computerNeedsUser(error: unknown): boolean {
+  return COMPUTER_NEEDS_USER.has(apiErrorCode(error) ?? "");
+}
+
 export function markComputerUnreachable(id: string | undefined, error: unknown) {
   const code = apiErrorCode(error);
-  if (id && (code === "remote_unavailable" || code === "remote_request_failed" || code === "ssh_unreachable")) {
+  if (id && (code === "remote_unavailable" || code === "remote_request_failed" || code === "ssh_unreachable" || computerNeedsUser(error))) {
     setComputerConnection(id, "unreachable");
   }
+}
+
+/** A loaded session view proves the computer answers again. */
+export function markComputerReached(id: string | undefined) {
+  if (id && useComputerConnections.getState().states[id] === "unreachable") setComputerConnection(id, "connected");
 }
 
 export function publishComputerEvent(event: TimelineEvent, { refreshNavigation, recent, openSettings }: {

@@ -10,10 +10,11 @@ export interface ImageSelection { model_ref: string; credential_id: string | nul
 export interface ImageModel {
   model_ref: string; display_name: string; provider_id: string; provider_label: string;
   credential_id: string | null;
+  edit: boolean;
   qualities: string[]; default_quality: string | null;
   credentials: Array<{ id: string; label: string; masked_value: string; selectable: boolean; auth_type: string }>;
 }
-export interface ImageSettings { selected: ImageSelection | null; models: ImageModel[]; registered: string[] }
+export interface ImageSettings { selected: (ImageSelection & { provider_id: string }) | null; models: ImageModel[]; registered: string[] }
 export const getImageSettings = () => api<ImageSettings>("/settings/image-model");
 export const getImageMeta = (id: string, signal?: AbortSignal) => api<ImageAsset>(`/message-assets/${encodeURIComponent(id)}/meta`, { signal });
 export const importImageAsset = (session: string, fileId: string) => api<ImageAsset>(

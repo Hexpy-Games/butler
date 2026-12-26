@@ -4,7 +4,7 @@
 
 use butler_core::json::JsonDocument;
 use butler_turn::btcc::{
-    AccessDecision, AccessMode, AuthorityLoopContinuation, CapabilityKind, GrantUse,
+    AccessDecision, AccessMode, AuthorityLoopContinuation, BtccError, CapabilityKind, GrantUse,
     ToolExecutionError, TurnTaint,
 };
 use parking_lot::Mutex;
@@ -138,7 +138,7 @@ pub(super) fn restore_web(
 
 /// Tools whose results bring in content from the web, a connector or a page,
 /// including a command that reaches the network.
-fn reads_external(name: &str, args: &Value) -> bool {
+pub(super) fn reads_external(name: &str, args: &Value) -> bool {
     (name == "run_command" && args["state_effect"] == "remote_observation")
         || matches!(
             name,
@@ -172,11 +172,41 @@ impl GuidedTools {
         }
     }
 
+    /// An approved read or command of `call_id` reached beyond the project: it
+    /// is external content (D5), for this binding and for a restored one.
+    pub(super) async fn mark_widened(&self, call_id: &str) -> Result<(), ToolExecutionError> {
+        self.mark_external();
+        self.journal
+            .mark_external(self.binding.turn_id.clone(), call_id.into())
+            .await
+            .map_err(|error| ToolExecutionError::Integrity(error.into()))
+    }
+
     /// Records the taint a finished call of `effective_name` brings in.
     pub(super) fn observe_result(&self, effective_name: &str, args: &Value) {
         if reads_external(effective_name, args) {
             self.mark_external();
         }
+    }
+
+    /// What the turn was already given before this binding, as when it is
+    /// retried after the agent stopped: its finished calls set the marks they
+    /// set when they ran. A mark is only ever raised.
+    pub(crate) async fn restore_marks(&self) -> Result<(), BtccError> {
+        let calls = self
+            .journal
+            .completed_marks(self.binding.turn_id.clone())
+            .await
+            .map_err(BtccError::from)?;
+        for (name, external) in calls {
+            if super::resume::reads_tool_output(&name) {
+                self.state.lock().has_other_tool_result = true;
+            }
+            if external {
+                self.mark_external();
+            }
+        }
+        Ok(())
     }
 
     pub(super) fn taint_extensions(&self) -> Map<String, Value> {

@@ -102,6 +102,21 @@ impl ToolJournalRepository {
             .await
     }
 
+    /// Marks a call of the turn as bringing in outside content.
+    pub async fn mark_external(&self, turn_id: String, call_id: String) -> StorageResult<()> {
+        self.storage
+            .execute(move |db| write::mark_external(db, &turn_id, &call_id))
+            .await
+    }
+
+    /// Each of the turn's finished calls: its tool and whether it brought in
+    /// outside content.
+    pub async fn completed_marks(&self, turn_id: String) -> StorageResult<Vec<(String, bool)>> {
+        self.storage
+            .execute(move |db| read::completed_marks(db, &turn_id))
+            .await
+    }
+
     /// Work backfill consumes identities, never prior result bodies or arguments.
     pub async fn completed_call_identities(
         &self,

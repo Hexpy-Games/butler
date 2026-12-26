@@ -2,7 +2,7 @@ import { strict as assert } from "node:assert";
 import type { Page } from "playwright";
 import type { NativeAppServerHandle } from "./native-app-server.ts";
 import type { EpicDetail } from "../../packages/butler-protocol/src/canon-contracts.ts";
-import { inlineShot, assertFocused } from "./canon-inline-edit-flows.ts";
+import { inlineShot, assertFocused, editDescriptionSource } from "./canon-inline-edit-flows.ts";
 import { probeFocusRing } from "./focus-ring-clipping.ts";
 
 const detail = (page: Page) => page.locator('[data-test-class="canon-epic-detail"]');
@@ -76,6 +76,7 @@ async function verifyLayoutAndGraph(page: Page, shots: string) {
 
 export async function verifyInlineAttachment(page: Page, id: string) {
   await detail(page).getByRole("button", { name: "설명 편집", exact: true }).click();
+  await editDescriptionSource(page);
   const textarea = detail(page).getByLabel("설명", { exact: true });
   const text = await textarea.inputValue();
   await verifyWindowBlur(page, textarea);
@@ -89,7 +90,7 @@ export async function verifyInlineAttachment(page: Page, id: string) {
     await route.fulfill({ response });
   });
   const uploaded = page.waitForResponse(response => response.request().method() === "POST" && /\/canon\/files$/u.test(new URL(response.url()).pathname));
-  await detail(page).getByLabel("파일 첨부", { exact: true }).setInputFiles({ name: "문서 검토.txt", mimeType: "text/plain", buffer: Buffer.from("검색 흐름과 문서 배치를 검토합니다.") });
+  await detail(page).locator('input[type="file"]').setInputFiles({ name: "문서 검토.txt", mimeType: "text/plain", buffer: Buffer.from("검색 흐름과 문서 배치를 검토합니다.") });
   try { await detail(page).locator('[data-slot="attachment-item"][data-upload="uploading"]').waitFor(); }
   finally { release(); }
   const response = await uploaded; assert(response.ok());
@@ -109,6 +110,7 @@ export async function verifyInlineAttachment(page: Page, id: string) {
   await file.waitFor();
   assert.equal(await detail(page).locator('[data-slot="attachment-list"]').count(), 0, "Markdown already renders the attached file");
   await detail(page).getByRole("button", { name: "설명 편집", exact: true }).click();
+  await editDescriptionSource(page);
   await textarea.fill(text);
   assert.equal(await pill.count(), 0, "Saved attachments also follow draft references");
   await textarea.press("Escape");
@@ -120,13 +122,15 @@ export async function verifyInlineAttachment(page: Page, id: string) {
 export async function verifyEmptyDescription(page: Page, id: string) {
   const body = detail(page).getByRole("button", { name: "설명 편집", exact: true });
   await body.click();
+  await editDescriptionSource(page);
   const textarea = detail(page).getByLabel("설명", { exact: true });
   const original = await textarea.inputValue();
   await textarea.fill("");
   const cleared = patch(page, id); await detail(page).getByRole("button", { name: "저장", exact: true }).click();
   assert((await cleared).ok());
   await detail(page).getByText("재현 방법, 기대 결과", { exact: true }).waitFor();
-  await body.click(); assert.equal(await textarea.inputValue(), "");
+  await body.click(); await editDescriptionSource(page);
+  assert.equal(await textarea.inputValue(), "");
   await textarea.fill(original);
   const restored = patch(page, id); await detail(page).getByRole("button", { name: "저장", exact: true }).click();
   assert((await restored).ok()); await body.waitFor();
@@ -155,7 +159,9 @@ async function verifyDialogFocus(page: Page) {
     const trigger = detail(page).getByRole("button", { name: field === "제목" ? "제목 수정" : "설명 편집", exact: true });
     const editor = detail(page).getByLabel(field, { exact: true });
     for (const choice of ["계속 편집", "저장 안 함", "저장"]) {
-      await trigger.click(); await editor.fill(`${await editor.inputValue()} 검토`);
+      await trigger.click();
+      if (field === "설명") await editDescriptionSource(page);
+      await editor.fill(`${await editor.inputValue()} 검토`);
       await editor.evaluate(element => (element as HTMLElement).blur());
       await dialog(page).waitFor();
       const saved = choice === "저장" ? patch(page, (await detail(page).getAttribute("data-epic-id"))!) : null;

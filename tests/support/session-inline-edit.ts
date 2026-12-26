@@ -6,6 +6,7 @@ import type { Locator, Page } from "playwright";
 import type { NativeAppServerHandle } from "./native-app-server.ts";
 import type { EpicDetail } from "../../packages/butler-protocol/src/canon-contracts.ts";
 
+import { editDescriptionSource } from "./canon-inline-edit-flows.ts";
 import { verifyInlineBleed, verifyInlineKeyboardRing } from "./inline-bleed-geometry.ts";
 
 const review = process.env.BUTLER_INLINE_REVIEW_DIR ?? "/tmp/butler-inline-review";
@@ -18,6 +19,12 @@ const input = (page: Page, field: Field) => detail(page).getByLabel(labels[field
 const dialog = (page: Page) => page.getByRole("alertdialog", { name: "변경 내용을 저장할까요?", exact: true });
 const read = (server: NativeAppServerHandle, id: string) => server.api<EpicDetail>(`/canon/epics/${id}`);
 const response = (page: Page, id: string) => page.waitForResponse(r => r.request().method() === "PATCH" && new URL(r.url()).pathname === `/canon/epics/${id}`);
+
+/** Opens a field's plain control: the description through its source editor. */
+async function open(page: Page, field: Field) {
+  await trigger(page, field).click();
+  if (field === "description") await editDescriptionSource(page);
+}
 
 async function watchDialogs(page: Page) {
   await page.evaluate(() => {
@@ -53,7 +60,7 @@ async function capture(page: Page, theme: string, name: string) {
 
 export async function verifyDelayedInlineSave(page: Page, server: NativeAppServerHandle, id: string, field: Field, theme?: string) {
   const value = field === "title" ? "릴리스 노트 정리 완료" : "변경 사항을 정리합니다.";
-  await trigger(page, field).click();
+  await open(page, field);
   await input(page, field).fill(value);
   await watchDialogs(page);
   if (theme) await capture(page, theme, `${field}-editing`);
@@ -94,9 +101,9 @@ async function verifyFailedSaveFocus(page: Page, id: string, field: Field) {
     const failed = response(page, id);
     await detail(page).getByRole("button", { name: "저장", exact: true }).click();
     assert.equal((await failed).status(), 503);
-    await page.waitForFunction(element => document.activeElement === element && !(element as HTMLInputElement).disabled,
+    await page.waitForFunction(element => document.activeElement === element && !element!.matches(":disabled, [contenteditable=false]"),
       await input(page, field).elementHandle());
-    assert.equal(await input(page, field).inputValue(), "저장 실패 후에도 유지할 초안");
+    assert.equal(field === "description" ? await input(page, field).textContent() : await input(page, field).inputValue(), "저장 실패 후에도 유지할 초안");
     assert.equal(await dialog(page).count(), 0);
     await input(page, field).press("Escape");
   } finally { await page.unroute(url, fail); }
@@ -105,7 +112,7 @@ async function verifyFailedSaveFocus(page: Page, id: string, field: Field) {
 async function verifyCancelAndKeyboard(page: Page, server: NativeAppServerHandle, id: string, field: Field) {
   const before = (await read(server, id))[field];
   for (const cancel of ["button", "Escape"]) {
-    await trigger(page, field).click(); await input(page, field).fill("버릴 초안");
+    await open(page, field); await input(page, field).fill("버릴 초안");
     await watchDialogs(page);
     if (cancel === "button") await detail(page).getByRole("button", { name: "취소", exact: true }).click();
     else await input(page, field).press("Escape");
@@ -114,7 +121,7 @@ async function verifyCancelAndKeyboard(page: Page, server: NativeAppServerHandle
   }
   for (const key of field === "title" ? ["Enter"] : ["Meta+Enter", "Control+Enter"]) {
     const value = `${before} ${key}`;
-    await trigger(page, field).click(); await input(page, field).fill(value);
+    await open(page, field); await input(page, field).fill(value);
     const saved = response(page, id); await input(page, field).press(key); assert((await saved).ok());
     await trigger(page, field).waitFor(); assert.equal((await read(server, id))[field], value);
   }
@@ -132,7 +139,7 @@ async function verifyExits(page: Page, field: Field) {
     else if (exit === "panel") await page.locator('[data-test-class="session-info-toggle"]').click();
     else if (exit === "navigation") await page.getByRole("button", { name: "설정", exact: true }).click();
     else {
-      for (let index = 0; index < 8 && !await dialog(page).isVisible(); index++) await page.keyboard.press("Tab");
+      for (let index = 0; index < 12 && !await dialog(page).isVisible(); index++) await page.keyboard.press("Tab");
     }
     await dialog(page).waitFor();
     await dialog(page).getByRole("button", { name: "계속 편집", exact: true }).click();
@@ -178,7 +185,7 @@ async function verifyGeometry(page: Page, server: NativeAppServerHandle, id: str
     assert.deepEqual(hover, rest, `${name}: hover height and first text y are exactly equal`);
     if (name !== "title") await capture(page, theme, `after-${name}-hover`);
     await verifyInlineKeyboardRing(trigger(page, field));
-    await trigger(page, field).click();
+    await open(page, field);
     const edit = await geometry(input(page, field), true);
     measurements.push({ field, name, rest, hover, edit });
     await input(page, field).press("Escape");

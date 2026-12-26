@@ -20,7 +20,8 @@ pub struct CliProgram {
 impl CliProgram {
     /// A command for this CLI: the resolved program, with the merged PATH.
     /// Not passed on: Butler's own keys, variables that bill something other
-    /// than the user's sign-in, and those that make claude skip its hooks.
+    /// than the user's sign-in, and every `CLAUDE*` or `CCR_` variable that
+    /// is not needed to sign in or connect.
     pub fn command(&self) -> tokio::process::Command {
         let mut command = tokio::process::Command::new(&self.program);
         for (name, _) in std::env::vars_os() {
@@ -35,20 +36,46 @@ impl CliProgram {
     }
 }
 
+/// The `CLAUDE*` variables passed on. Hundreds of others exist, most of them
+/// undocumented, and some load plugins or make claude skip its hooks.
+const KEPT: [&str; 22] = [
+    // Sign-in.
+    "CLAUDE_CONFIG_DIR",
+    "CLAUDE_SECURESTORAGE_CONFIG_DIR",
+    "CLAUDE_CODE_OAUTH_TOKEN",
+    "CLAUDE_CODE_OAUTH_REFRESH_TOKEN",
+    "CLAUDE_CODE_OAUTH_SCOPES",
+    // Certificates.
+    "CLAUDE_CODE_CERT_STORE",
+    "CLAUDE_CODE_CLIENT_CERT",
+    "CLAUDE_CODE_CLIENT_KEY",
+    "CLAUDE_CODE_CLIENT_KEY_PASSPHRASE",
+    "CLAUDE_CODE_DISABLE_MTLS_RELOAD_ON_STALE_CONNECTION",
+    "CLAUDE_CODE_DISABLE_LOOPED_CROSS_CERT_DROP",
+    "CLAUDE_CODE_DISABLE_SELF_NAMED_CERT_DROP",
+    // Proxy and network.
+    "CLAUDE_CODE_HTTP_PROXY",
+    "CLAUDE_CODE_HTTPS_PROXY",
+    "CLAUDE_CODE_PROXY_RESOLVES_HOSTS",
+    "CLAUDE_CODE_DISABLE_PROXY_SCHEME_REPAIR",
+    "CLAUDE_CODE_DISABLE_RESPONSE_COMPRESSION",
+    "CLAUDE_CODE_GZIP_REQUEST_BODIES",
+    "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC",
+    // Windows shells.
+    "CLAUDE_CODE_GIT_BASH_PATH",
+    "CLAUDE_CODE_USE_POWERSHELL_TOOL",
+    // Temp folder.
+    "CLAUDE_CODE_TMPDIR",
+];
+
 fn withheld(name: &OsStr) -> bool {
-    const PREFIXES: [&str; 3] = ["BUTLER_", "ANTHROPIC_", "CLAUDE_CODE_USE_"];
-    const NAMES: [&str; 5] = [
-        "OPENAI_API_KEY",
-        "BRAVE_SEARCH_API_KEY",
-        "TAVILY_API_KEY",
-        "CLAUDE_CODE_SIMPLE",
-        "CLAUDE_CODE_SAFE_MODE",
-    ];
+    const PREFIXES: [&str; 2] = ["BUTLER_", "ANTHROPIC_"];
+    const NAMES: [&str; 3] = ["OPENAI_API_KEY", "BRAVE_SEARCH_API_KEY", "TAVILY_API_KEY"];
     let name = name.to_string_lossy().to_ascii_uppercase();
-    // The one CLAUDE_CODE_USE_ variable that selects a shell, not a provider.
-    name != "CLAUDE_CODE_USE_POWERSHELL_TOOL"
-        && (NAMES.contains(&name.as_str())
-            || PREFIXES.iter().any(|prefix| name.starts_with(prefix)))
+    if name.starts_with("CLAUDE") || name.starts_with("CCR_") {
+        return !KEPT.contains(&name.as_str());
+    }
+    NAMES.contains(&name.as_str()) || PREFIXES.iter().any(|prefix| name.starts_with(prefix))
 }
 
 /// Resolves the CLI of `provider_id` (`claude-subscription` or `agy`);

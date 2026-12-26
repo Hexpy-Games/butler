@@ -31,7 +31,7 @@ export function EpicCreateDialog({ projectId, plans, defaultPlanId = null, onClo
   const { title, description, plan, assignee, tags } = drafts.form;
   const insertRef = useRef<((markdown: string) => void) | null>(null);
   const insert = useCallback((markdown: string) => insertRef.current?.(markdown), []);
-  const attachments = useEpicAttachments(projectId, description, value => change({ description: value }), busy, insert);
+  const attachments = useEpicAttachments(projectId, busy, insert);
   const { uploading } = attachments;
   const files = useMemo(() => [...drafts.files, ...attachments.files], [drafts.files, attachments.files]);
   const rawView = useCallback((raw: string) => <EpicMarkdown epicId="" description={raw} attachments={files} />, [files]);

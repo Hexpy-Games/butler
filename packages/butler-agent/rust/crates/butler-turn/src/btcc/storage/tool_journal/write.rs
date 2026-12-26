@@ -79,8 +79,9 @@ pub(super) fn finish(
     let updated = db
         .execute(
             "UPDATE btcc_guided_tool_calls SET status=?1,result_json=?2,result_sha256=?3,
-        changed_files_json=?4,error_code=?5,finished_at=?6
-        WHERE call_id=?7 AND status IN ('started','awaiting_authority')",
+        changed_files_json=?4,error_code=?5,finished_at=?6,
+        external_content=CASE WHEN external_content=1 THEN 1 ELSE ?7 END
+        WHERE call_id=?8 AND status IN ('started','awaiting_authority')",
             params![
                 input.status.as_str(),
                 result_json,
@@ -88,6 +89,7 @@ pub(super) fn finish(
                 changed_files_json,
                 input.error_code,
                 finished_at,
+                input.external_content,
                 input.call_id
             ],
         )
@@ -118,4 +120,14 @@ pub(super) fn finish(
         StorageCode::GuidedToolResultIdentityConflict,
         "Guided tool result identity conflict",
     ))
+}
+
+/// Marks a call whose result will bring in outside content, ahead of `finish`.
+pub(super) fn mark_external(db: &Connection, turn_id: &str, call_id: &str) -> StorageResult<()> {
+    db.execute(
+        "UPDATE btcc_guided_tool_calls SET external_content=1 WHERE turn_id=?1 AND call_id=?2",
+        params![turn_id, call_id],
+    )
+    .map_err(StorageError::sqlite)?;
+    Ok(())
 }

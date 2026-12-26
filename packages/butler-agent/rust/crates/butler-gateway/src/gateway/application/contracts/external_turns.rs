@@ -17,12 +17,8 @@ pub trait AppExternalTurnPort: Send + Sync {
         arguments: Map<String, Value>,
     ) -> ApplicationFuture<Value>;
 
-    fn classify(
-        &self,
-        turn_id: String,
-        name: String,
-        arguments: Map<String, Value>,
-    ) -> ApplicationFuture<ExternalClassifyOutcome>;
+    fn classify(&self, turn_id: String, name: String)
+    -> ApplicationFuture<ExternalClassifyOutcome>;
 }
 
 /// Fallback port when no external turn registry is composed.
@@ -50,7 +46,6 @@ impl AppExternalTurnPort for UnavailableExternalTurns {
         &self,
         _turn_id: String,
         _name: String,
-        _arguments: Map<String, Value>,
     ) -> ApplicationFuture<ExternalClassifyOutcome> {
         Box::pin(async { Err(GatewayApplicationError::internal()) })
     }

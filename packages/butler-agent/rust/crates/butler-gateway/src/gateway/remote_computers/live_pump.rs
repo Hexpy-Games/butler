@@ -28,13 +28,14 @@ enum Ended {
     Lost(String),
 }
 
-const PERMANENT: [&str; 6] = [
+const PERMANENT: [&str; 7] = [
     "host_key_changed",
     "ssh_auth_failed",
     "ssh_client_missing",
     "remote_key_mismatch",
     "computer_not_found",
     "unsupported_computer",
+    "checksum_mismatch",
 ];
 
 pub(super) async fn run(pump: Pump) {

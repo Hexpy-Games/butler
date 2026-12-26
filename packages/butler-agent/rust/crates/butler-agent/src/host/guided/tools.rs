@@ -50,6 +50,7 @@ mod resume;
 mod rules;
 mod supported;
 mod turn_guard;
+mod unexecuted;
 mod wallpaper;
 pub(in crate::host) use message::structured_raw as structured_tool_preview;
 pub(crate) use turn_guard::TurnGuard;
@@ -429,26 +430,15 @@ impl ToolPort for GuidedTools {
     fn workspace_path(&self) -> Option<PathBuf> {
         Some(self.active_workspace_path())
     }
-    fn classify<'a>(
-        &'a self,
-        invocation: GuidedInvocation<'a>,
-        call: &'a ModelRoundToolCall,
-    ) -> PortFuture<'a, butler_turn::btcc::AccessDecision> {
-        Box::pin(external_authority::classify(self, invocation, call))
-    }
-    fn admit_external<'a>(
-        &'a self,
-        invocation: GuidedInvocation<'a>,
-        call: &'a ModelRoundToolCall,
-    ) -> PortFuture<'a, Option<String>> {
-        Box::pin(external_authority::admit(self, invocation, call))
-    }
-    fn complete_external<'a>(
+    fn cancel_external<'a>(
         &'a self,
         invocation: GuidedInvocation<'a>,
         call_id: &'a str,
-    ) -> PortFuture<'a, ()> {
-        Box::pin(external_authority::complete(self, invocation, call_id))
+        result: &'a ToolResult,
+    ) -> PortFuture<'a, bool> {
+        Box::pin(external_authority::cancel(
+            self, invocation, call_id, result,
+        ))
     }
     fn execute<'a>(
         &'a self,
@@ -474,7 +464,7 @@ impl ToolPort for GuidedTools {
         call: &'a ModelRoundToolCall,
         result: &'a ToolResult,
     ) -> PortFuture<'a, ()> {
-        Box::pin(async move { execute::record_unexecuted(self, invocation, call, result).await })
+        Box::pin(async move { unexecuted::record_unexecuted(self, invocation, call, result).await })
     }
 
     fn operation_result_call_id(&self, provider_call_id: &str) -> Option<String> {

@@ -108,30 +108,15 @@ impl GuidedPolicyPort for GuidedPolicy {
         self.dependencies.tools.workspace_path()
     }
 
-    fn classify<'a>(
-        &'a self,
-        invocation: GuidedInvocation<'a>,
-        call: &'a ModelRoundToolCall,
-    ) -> PortFuture<'a, crate::btcc::AccessDecision> {
-        self.dependencies.tools.classify(invocation, call)
-    }
-
-    fn admit_external<'a>(
-        &'a self,
-        invocation: GuidedInvocation<'a>,
-        call: &'a ModelRoundToolCall,
-    ) -> PortFuture<'a, Option<String>> {
-        self.dependencies.tools.admit_external(invocation, call)
-    }
-
-    fn complete_external<'a>(
+    fn cancel_external<'a>(
         &'a self,
         invocation: GuidedInvocation<'a>,
         call_id: &'a str,
-    ) -> PortFuture<'a, ()> {
+        result: &'a ToolResult,
+    ) -> PortFuture<'a, bool> {
         self.dependencies
             .tools
-            .complete_external(invocation, call_id)
+            .cancel_external(invocation, call_id, result)
     }
 
     fn begin_context<'a>(

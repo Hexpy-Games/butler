@@ -2,11 +2,43 @@
 
 use std::path::{Path, PathBuf};
 
-use serde_json::json;
+use serde_json::{Value, json};
 
 use crate::btcc::{BtccError, ReasoningEffort};
 
 use super::shared::{ExternalLaunchConfig, sanitize_session_segment};
+
+/// claude cuts an HTTP MCP call after 60 s unless the server entry says
+/// otherwise, and `run_command` may run for longer. This is the largest delay a
+/// JavaScript timer takes; a larger one overflows.
+const MCP_CALL_TIMEOUT_MS: u64 = 2_147_483_647;
+
+/// Butler's variables for a turn, set on the process and as `env` of
+/// `--settings`: claude also applies the `env` of the user's `.claude.json`,
+/// which wins over the process's and loses to `--settings`.
+pub(super) const TURN_ENV: [(&str, &str); 5] = [
+    ("CLAUDE_CODE_DISABLE_AUTO_MEMORY", "1"),
+    // Else claude reads an `@/path` in the prompt itself, past the hook.
+    ("CLAUDE_CODE_DISABLE_FILE_MENTIONS", "1"),
+    // Empty: no personal plugin, and nothing that skips Butler's hook.
+    ("CLAUDE_CODE_PLUGIN_DIRS", ""),
+    ("CLAUDE_CODE_SAFE_MODE", ""),
+    ("CLAUDE_CODE_SIMPLE", ""),
+];
+
+/// The `env` object of a `--settings` argument.
+pub(super) fn settings_env(variables: &[(&str, &str)]) -> Value {
+    let object = variables
+        .iter()
+        .map(|(name, value)| ((*name).to_owned(), Value::from(*value)));
+    Value::Object(object.collect())
+}
+
+/// Guidance for claude alone: it sends one call per reply unless told otherwise.
+const TOOL_BATCHING: &str = "## Tool calls in one reply
+
+Butler runs the tool calls of one reply one after another, in the order you write them, and every further reply makes the user wait. Save replies, never steps: the Work, its Plan and its settlement stay required wherever the instructions above ask for them. Put each call whose input you can already write into the same reply, also when it needs an earlier one to have run: start_work with the first look at the material; the Plan with the first changes and their check. Leave a call for the next reply when a result decides its input or whether to make it, or when it would be wrong unless every earlier call succeeded.
+";
 
 pub(super) struct ClaudeSessionFiles {
     pub session_dir: PathBuf,
@@ -22,12 +54,16 @@ pub(super) fn build_args(launch: &ExternalLaunchConfig, instructions_path: &Path
                 "url": format!("{base}/mcp/turn/{}", launch.turn_id),
                 "headers": {
                     "Authorization": "Bearer ${BUTLER_TURN_TOKEN}"
-                }
+                },
+                "timeout": MCP_CALL_TIMEOUT_MS,
+                // Else claude spends a ToolSearch round before its first Butler call.
+                "alwaysLoad": true
             }
         }
     })
     .to_string();
     let settings = json!({
+        "env": settings_env(&TURN_ENV),
         "hooks": {
             "PreToolUse": [{
                 "matcher": "*",
@@ -64,8 +100,8 @@ pub(super) fn build_args(launch: &ExternalLaunchConfig, instructions_path: &Path
         "--strict-mcp-config".into(),
         "--permission-mode".into(),
         "default".into(),
-        "--permission-prompt-tool".into(),
-        "mcp__butler__permission".into(),
+        "--tools".into(),
+        "ToolSearch".into(),
         "--settings".into(),
         settings,
         "--setting-sources".into(),
@@ -94,7 +130,11 @@ pub(super) async fn write_instructions(
         .await
         .map_err(|error| BtccError::relay("external_agent_dir_failed", error.to_string(), error))?;
     let instructions_path = session_dir.join("instructions.md");
-    tokio::fs::write(&instructions_path, instructions.unwrap_or_default())
+    let instructions = match instructions {
+        Some(instructions) => format!("{instructions}\n\n{TOOL_BATCHING}"),
+        None => TOOL_BATCHING.to_owned(),
+    };
+    tokio::fs::write(&instructions_path, instructions)
         .await
         .map_err(|error| {
             BtccError::relay(

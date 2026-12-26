@@ -19,6 +19,7 @@ export async function verifyImageToolsElectron(evidence: string) {
     const catalog = await bridge<{ models: Array<{ model_ref: string; provider_id: string; default_quality: string }> }>("imageModelSettings");
     const model = catalog.models.find(model => model.provider_id === "openai")!; assert(model);
     const key = await app.gateway.api<{ credential: { id: string } }>("/credentials", { method: "POST", body: JSON.stringify({ provider_id: model.provider_id, api_key: "image-bridge-stub" }) });
+    await app.gateway.api("/settings/image-model/registered", { method: "POST", body: JSON.stringify({ model_ref: model.model_ref, credential_id: key.credential.id }) });
     const selection = { model_ref: model.model_ref, credential_id: key.credential.id, default_quality: model.default_quality };
     const selected = await bridge<{ selected: typeof selection }>("imageModelSettings", { method: "PUT", body: selection });
     assert.deepEqual(selected.selected.model_ref, selection.model_ref);

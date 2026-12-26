@@ -9,7 +9,7 @@ import { closeImageEditor, selectImageEditorVersion, useImageEditorState } from 
 import { ImageEditorToolbar } from "./ImageEditorToolbar";
 import { ImageVersionStrip } from "./ImageVersionStrip";
 import { useImageEditTurn } from "./useImageEditTurn";
-import { useImageModelReady } from "./imageSettingsState";
+import { useImageEditBlocked } from "./imageSettingsState";
 
 export function ImageEditor({ session, initial }: { session: string; initial: ImageAsset }) {
   useAppLocale();
@@ -19,11 +19,9 @@ export function ImageEditor({ session, initial }: { session: string; initial: Im
   const [tool, setTool] = useState<MaskTool>("brush"), [size, setSize] = useState(32);
   const [strokes, setStrokes] = useState(0), [compare, setCompare] = useState(false), [text, setText] = useState("");
   const [sending, setSending] = useState(false);
-  const readOnly = useComposerStore(s => s.accessMode) === "read_only";
-  const ready = useImageModelReady();
   const turn = useImageEditTurn(asset.id);
   const locked = sending || turn.generating || Boolean(turn.result);
-  const reason = readOnly ? c.readOnly : !ready ? c.noModel : undefined;
+  const reason = useImageEditBlocked();
   useEffect(() => { closeButton.current?.focus(); }, []);
   useEffect(() => {
     const controller = new AbortController();
@@ -73,7 +71,7 @@ export function ImageEditor({ session, initial }: { session: string; initial: Im
       generating={sending || turn.generating} resultSrc={turn.result ? assetSource(turn.result) : undefined} onResultShown={shown} /></Box>
     <ImageVersionStrip versions={versions} current={asset.id} disabled={locked} onSelect={selectVersion} />
     <Box paddingX="md"><Textarea aria-label={c.instruction} placeholder={c.instruction} value={text} onChange={event => setText(event.target.value)} /></Box>
-    <Box padding="md"><ButtonContainer size="sm" justify="end"><Tooltip label={reason}><Button disabled={Boolean(reason) || locked || !text.trim()}
+    <Box padding="md"><ButtonContainer size="sm" justify="end"><Tooltip label={reason}><Button aria-disabled={Boolean(reason) || undefined} disabled={!reason && (locked || !text.trim())}
       onClick={() => void send()} iconStart={locked ? <Spinner /> : undefined}>{c.send}</Button></Tooltip></ButtonContainer></Box>
   </Stack>;
 }

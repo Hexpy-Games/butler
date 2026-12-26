@@ -8,6 +8,7 @@ import { openCanonBoard, seedCanonBoard, waitToast } from "../support/canon-boar
 import { selectBoardPlan } from "../support/canon-board-selector.ts";
 import { closeCanonAside } from "../support/canon-board-aside.ts";
 import { probeFocusRing } from "../support/focus-ring-clipping.ts";
+import { editDescriptionSource } from "../support/canon-inline-edit-flows.ts";
 import type { EpicDetail } from "../../packages/butler-protocol/src/canon-contracts.ts";
 
 const cells = captureCells([1440, 390]).flatMap(width => captureCells(["light", "dark"]).map(theme => `${width}-${theme}`));
@@ -43,6 +44,8 @@ try {
     };
     await capture("detail");
     await detail.getByRole("button", { name: "설명 편집", exact: true }).click();
+    // The "before" build has the plain field only.
+    if (!before) await editDescriptionSource(page);
     await detail.locator("textarea").waitFor();
     await capture("edit");
     if (!before) await attachmentRing(page, detail);
@@ -120,6 +123,7 @@ async function verifyFiles(page: import("playwright").Page, server: Awaited<Retu
   const epic = await server.api<EpicDetail>(`/canon/epics/${id}`);
   const file = epic.attachments?.[0]; assert(file);
   await detail.getByRole("button", { name: "설명 편집", exact: true }).click();
+  await editDescriptionSource(page);
   const editDescription = detail.locator("textarea");
   await editDescription.focus();
   await page.keyboard.press("Control+Home");
@@ -134,6 +138,7 @@ async function verifyFiles(page: import("playwright").Page, server: Awaited<Retu
   const notesFile = await fetch(new URL(notesUrl, server.url), { headers: server.authHeaders });
   assert.equal(notesFile.status, 200); assert.equal(await notesFile.text(), "Reference notes");
   await detail.getByRole("button", { name: "설명 편집", exact: true }).click();
+  await editDescriptionSource(page);
   await detail.locator('input[type="file"]').setInputFiles({ name: "large.txt", mimeType: "text/plain", buffer: Buffer.alloc(11 * 1024 * 1024) });
   await waitToast(page, "10MB 이하만 첨부할 수 있습니다");
   await page.route("**/projects/*/canon/files", route => route.fulfill({ status: 413, contentType: "application/json", body: JSON.stringify({ error: { code: "file_too_large" } }) }));

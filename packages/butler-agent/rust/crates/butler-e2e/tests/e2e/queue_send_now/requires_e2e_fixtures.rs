@@ -2,54 +2,11 @@
 //! Stop must also persist while another connection holds the BTCC write lock.
 use super::*;
 mod stop_takes_effect;
-use tokio::{
-    io::{AsyncBufReadExt, AsyncWriteExt, BufReader},
-    net::TcpStream,
-    sync::mpsc,
-};
+use crate::stop_barrier::Barrier;
+use tokio::io::AsyncWriteExt;
 
 const STOP_WRITE_FAULT: &str = "CREATE TRIGGER e2e_stop_write_fault BEFORE INSERT ON btcc_stop_requests \
      BEGIN SELECT RAISE(ABORT, 'e2e stop write fault'); END";
-
-struct Barrier {
-    events: mpsc::UnboundedReceiver<TcpStream>,
-    server: tokio::task::JoinHandle<()>,
-}
-impl Drop for Barrier {
-    fn drop(&mut self) {
-        self.server.abort();
-    }
-}
-impl Barrier {
-    async fn start(point: &'static str) -> (Self, String) {
-        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
-        let address = listener.local_addr().unwrap().to_string();
-        let (tx, events) = mpsc::unbounded_channel();
-        let server = tokio::spawn(async move {
-            loop {
-                let (stream, _) = listener.accept().await.unwrap();
-                let tx = tx.clone();
-                tokio::spawn(async move {
-                    let mut reader = BufReader::new(stream);
-                    let mut line = String::new();
-                    reader.read_line(&mut line).await.unwrap();
-                    if line.starts_with(&format!("{point}\t")) {
-                        tx.send(reader.into_inner()).unwrap();
-                    } else {
-                        reader.into_inner().write_all(b"1").await.unwrap();
-                    }
-                });
-            }
-        });
-        (Self { events, server }, address)
-    }
-    async fn held(&mut self) -> TcpStream {
-        tokio::time::timeout(Duration::from_secs(30), self.events.recv())
-            .await
-            .unwrap()
-            .unwrap()
-    }
-}
 
 fn stop_fault_lines(logs: &str, turn_id: &str) -> Vec<String> {
     logs.lines()

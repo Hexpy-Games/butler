@@ -28,6 +28,9 @@ enum Step {
     Say {
         say: String,
     },
+    List {
+        list: bool,
+    },
     Permission {
         permission: String,
     },
@@ -175,6 +178,11 @@ impl FakeAgy {
                         json!({ "sessionUpdate": "agent_message_chunk", "content": content });
                     self.notify_update(session_id, update).await?;
                 }
+                Step::List { list: true } => {
+                    let logged = json!({ "method": "tools", "names": self.list_tools().await? });
+                    self.append_line(&logged.to_string())?;
+                }
+                Step::List { list: false } => {}
                 Step::Permission { permission } => {
                     self.ask_permission(session_id, &permission).await?;
                 }
@@ -232,6 +240,19 @@ impl FakeAgy {
             return self.append_line(&logged.to_string());
         }
         Err("stdin closed while waiting for the permission reply".into())
+    }
+
+    async fn list_tools(&self) -> Result<Value, AnyErr> {
+        let url = self.mcp_url.as_deref().ok_or("missing mcp server url")?;
+        let auth = self.mcp_auth.clone().unwrap_or_default();
+        let body = json!({ "jsonrpc": "2.0", "id": 1, "method": "tools/list", "params": {} });
+        let (_, response) = self.mcp_post(url, &auth, &body).await?;
+        let tools = response.pointer("/result/tools").and_then(Value::as_array);
+        Ok(tools
+            .into_iter()
+            .flatten()
+            .map(|tool| tool["name"].clone())
+            .collect())
     }
 
     async fn call_mcp(

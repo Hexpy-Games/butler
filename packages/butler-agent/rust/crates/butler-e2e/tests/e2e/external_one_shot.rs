@@ -52,6 +52,10 @@ impl OneShot {
             )
             .env("FAKE_CLAUDE_ONE_SHOT_SCRIPT", script.to_string_lossy())
             .env("FAKE_CLAUDE_ONE_SHOT_LOG", log.to_string_lossy())
+            // What a user's shell may carry: two switches and a sign-in.
+            .env("CLAUDE_CODE_PLUGIN_DIRS", "personal")
+            .env("CLAUDE_CODE_INVENTED_SWITCH", "personal")
+            .env("CLAUDE_CODE_OAUTH_TOKEN", "dummy")
             .start()
             .await?;
         std::fs::write(&script, launches.to_string())?;
@@ -201,9 +205,22 @@ async fn one_01_title_comes_from_the_program_without_tools() -> Result<(), Harne
     ] {
         assert!(args.contains(&flag), "{args:?}");
     }
-    for flag in ["--mcp-config", "--settings", "--resume"] {
+    for flag in ["--mcp-config", "--resume"] {
         assert!(!args.contains(&flag), "{args:?}");
     }
+    // The `env` of the user's own settings loses to these.
+    let settings = args
+        .iter()
+        .position(|arg| *arg == "--settings")
+        .expect("--settings");
+    assert_eq!(
+        serde_json::from_str::<Value>(args[settings + 1])?,
+        json!({"env": {
+            "CLAUDE_CODE_DISABLE_ATTACHMENTS": "1",
+            "CLAUDE_CODE_DISABLE_FILE_MENTIONS": "1",
+            "CLAUDE_CODE_DISABLE_AUTO_MEMORY": "1",
+        }})
+    );
     assert!(args.iter().all(|arg| !arg.contains(text)), "{args:?}");
     assert!(launch["stdin"].as_str().unwrap().contains(text), "{launch}");
     let env = launch["env"].as_array().unwrap();
@@ -213,6 +230,10 @@ async fn one_01_title_comes_from_the_program_without_tools() -> Result<(), Harne
         "CLAUDE_CODE_DISABLE_FILE_MENTIONS",
     ] {
         assert!(env.contains(&json!(name)), "{env:?}");
+    }
+    assert!(env.contains(&json!("CLAUDE_CODE_OAUTH_TOKEN")), "{env:?}");
+    for name in ["CLAUDE_CODE_PLUGIN_DIRS", "CLAUDE_CODE_INVENTED_SWITCH"] {
+        assert!(!env.contains(&json!(name)), "{env:?}");
     }
     assert_eq!(launch["cwd_entries"], 0, "{launch}");
     wait("the program and its folder to go", async || {

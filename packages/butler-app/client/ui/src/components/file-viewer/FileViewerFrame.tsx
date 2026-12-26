@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { appCopy } from "@/app/copy";
-import { ArrowLeft, Box, Button, ButtonContainer, IconButton, OverflowActionMenu, PageContainer, ScrollArea, Separator, Stack, Typo, X, type OverflowActionMenuItem } from "@/butler-ds";
+import { ArrowLeft, Box, Button, ButtonContainer, IconButton, OverflowActionMenu, PageContainer, ScrollArea, Separator, Stack, Tooltip, Typo, X, type OverflowActionMenuItem } from "@/butler-ds";
 
 export const FILE_VIEWER_PAGE_ID = "file-viewer-page";
 
@@ -26,7 +26,7 @@ export interface FileViewerAction {
   /** Keep this action an icon button at every header width. */
   iconOnly?: boolean;
   disabled?: boolean;
-  /** Tooltip of a disabled labelled action: why it is unavailable. */
+  /** Why a disabled action is unavailable: the labelled button's tooltip. With a reason that button stays focusable (aria-disabled); the icon button does only if `tooltip` is set too. */
   disabledReason?: string;
   /** The header's main action: its label shows only where there is room, and it stays visible when the others fold into ⋯. */
   primary?: boolean;
@@ -63,14 +63,21 @@ export function FileViewerHeader({ title, meta, leading, actions = [], onClose, 
           </Stack>
           {compact ? null : leading}
           <ButtonContainer size={compact ? "icon-sm" : "sm"} wrap={false} shrink={false}>
-            {shown.map((action) => compact || action.iconOnly || (action.primary && size !== "wide")
-              ? <IconButton key={action.id} label={action.tooltip ?? action.label} aria-label={action.ariaLabel ?? action.label} data-test-class={`file-viewer-${action.id}`}
-                aria-haspopup={action.expanded === undefined ? undefined : "dialog"} aria-expanded={action.expanded}
-                disabled={action.disabled} onClick={(event) => action.run(event.currentTarget)}>{action.icon}</IconButton>
-              : <Button key={action.id} size="sm" variant="outline" iconStart={action.labelIcon ? action.icon : undefined} text={action.label}
+            {shown.map((action) => {
+              // A disabled action whose tooltip says why stays focusable, so the tooltip can be read.
+              const reason = action.disabled ? action.disabledReason : undefined;
+              if (compact || action.iconOnly || (action.primary && size !== "wide")) {
+                // The icon button's tooltip is `tooltip` or the label, so only `tooltip` can say why.
+                const explained = reason && action.tooltip;
+                return <IconButton key={action.id} label={action.tooltip ?? action.label} aria-label={action.ariaLabel ?? action.label} data-test-class={`file-viewer-${action.id}`}
+                  aria-haspopup={action.expanded === undefined ? undefined : "dialog"} aria-expanded={action.expanded}
+                  aria-disabled={explained ? true : undefined} disabled={!explained && action.disabled} onClick={(event) => action.run(event.currentTarget)}>{action.icon}</IconButton>;
+              }
+              return <Tooltip key={action.id} label={reason} wrap><Button size="sm" variant="outline" iconStart={action.labelIcon ? action.icon : undefined} text={action.label}
                 aria-label={action.ariaLabel} data-test-class={`file-viewer-${action.id}`}
                 aria-haspopup={action.expanded === undefined ? undefined : "dialog"} aria-expanded={action.expanded}
-                disabled={action.disabled} title={action.disabled ? action.disabledReason : undefined} onClick={(event) => action.run(event.currentTarget)} />)}
+                aria-disabled={reason ? true : undefined} disabled={!reason && action.disabled} onClick={(event) => action.run(event.currentTarget)} /></Tooltip>;
+            })}
             {folded ? <OverflowActionMenu items={foldedActions(actions)} label={appCopy.browser.more} /> : null}
             {onClose ? <FileViewerCloseButton onClose={onClose} /> : null}
           </ButtonContainer>

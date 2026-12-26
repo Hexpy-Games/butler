@@ -97,7 +97,7 @@ def waiver(comment, candidate, sha, workflow, job, repository, issue_open, permi
     author = comment['user']['login']
     # Coordinators are repository writers. A stable waiver, and any waiver of
     # missing evidence, needs the owner: their own comment, or a coordinator
-    # comment recording the owner's chat approval verbatim in owner_approval.
+    # comment recording the owner's approval in owner_approval, in neutral words.
     writer = author in set(coordinators) | {owner} and permission(author) in ('write', 'maintain', 'admin')
     approval = entry.get('owner_approval')
     owner_approved = author == owner or (isinstance(approval, str) and bool(approval.strip()))

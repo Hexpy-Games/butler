@@ -6,18 +6,20 @@ use std::process::Stdio;
 use serde_json::{Value, json};
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader, Lines};
 use tokio::process::{Child, ChildStdin, ChildStdout};
+use tokio_util::sync::CancellationToken;
 
 use crate::btcc::{AgentLoopError, AgentLoopProgress, BtccCode, BtccError, ReasoningEffort};
 
 use super::super::continuation::AuthorityLoopContinuation;
 use super::super::ports::propagated;
+use super::super::state::cancelled;
 use super::acp_launch::{
-    AcpSessionConfig, ToolReport, mcp_servers_value, permission_outcome, tool_report,
-    write_agent_definition,
+    AcpSessionConfig, ToolReport, mcp_servers_value, observe_acp_update, permission_outcome,
+    tool_report, write_agent_definition,
 };
 use super::shared::{
     ExternalContext, ExternalLaunchConfig, ExternalToolHandler, LoopStep, PromptOutcome,
-    StreamAccumulator, io_err, next_child_event,
+    StreamAccumulator, io_err, next_child_event, spawn_unless_stopped,
 };
 
 pub(super) struct AcpClient {
@@ -42,7 +44,9 @@ impl AcpClient {
         )
         .await
         .map_err(propagated)?;
-        let Some(mut client) = Self::spawn(&session_dir).await.map_err(propagated)? else {
+        let Some(mut client) =
+            Self::spawn(&session_dir, &launch.turn_id, context.cancellation).await?
+        else {
             return Ok(None);
         };
         client.tool_names = launch.tool_names;
@@ -107,7 +111,11 @@ impl AcpClient {
             .await
     }
 
-    async fn spawn(session_dir: &Path) -> Result<Option<Self>, BtccError> {
+    async fn spawn(
+        session_dir: &Path,
+        turn_id: &str,
+        cancellation: &CancellationToken,
+    ) -> Result<Option<Self>, AgentLoopError> {
         let Some(program) = super::cli_path::cli_program("agy").await else {
             return Ok(None);
         };
@@ -116,28 +124,26 @@ impl AcpClient {
             .append(true)
             .open(session_dir.join("agy-stderr.log"))
             .await
-            .map_err(|error| io_err("external_agent_log_open_failed", error))?
+            .map_err(|error| propagated(io_err("external_agent_log_open_failed", error)))?
             .into_std()
             .await;
-        let mut child = match program
-            .command()
+        let mut command = program.command();
+        command
             .args(["acp", "--agent", "butler"])
             .current_dir(session_dir)
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::from(stderr))
-            .kill_on_drop(true)
-            .spawn()
-        {
-            Ok(child) => child,
-            Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(None),
-            Err(error) => return Err(io_err("external_agent_spawn_failed", error)),
+            .kill_on_drop(true);
+        let Some(mut child) = spawn_unless_stopped(&mut command, cancellation, turn_id).await?
+        else {
+            return Ok(None);
         };
         let (Some(stdin), Some(stdout)) = (child.stdin.take(), child.stdout.take()) else {
-            return Err(BtccError::relayed(
+            return Err(propagated(BtccError::relayed(
                 "external_agent_stdio_missing",
                 "Antigravity child stdio unavailable.",
-            ));
+            )));
         };
         Ok(Some(Self {
             child,
@@ -270,6 +276,8 @@ impl AcpClient {
         tool_output: Option<&str>,
         context: &mut ExternalContext<'_, H>,
     ) -> Result<PromptOutcome, AgentLoopError> {
+        // The model is called here; a stop may have arrived since the last reply.
+        cancelled(context.cancellation)?;
         let mut stream = StreamAccumulator::new();
         let blocks: Vec<Value> = std::iter::once(prompt_text)
             .chain(tool_output)
@@ -462,22 +470,6 @@ enum RpcOutcome {
     Suspended(Box<AuthorityLoopContinuation>),
     ForeignTool(String),
     Eof(String),
-}
-
-async fn observe_acp_update(
-    stream: &mut StreamAccumulator,
-    params: &Value,
-    progress: &dyn AgentLoopProgress,
-) {
-    let Some(update) = params.get("update") else {
-        return;
-    };
-    if update["sessionUpdate"].as_str() != Some("agent_message_chunk") {
-        return;
-    }
-    if let Some(delta) = update.pointer("/content/text").and_then(Value::as_str) {
-        stream.push_delta(delta, progress).await;
-    }
 }
 
 fn rpc_err(message: String) -> AgentLoopError {
