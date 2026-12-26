@@ -215,6 +215,9 @@ impl PublicMemorySnapshot {
         direction: &str,
         limit: usize,
     ) -> ConversationResult<Vec<ConversationMessageWithParts>> {
+        if self.reader.deleted(session_id)? {
+            return Ok(Vec::new());
+        }
         crate::conversation::messages::around(
             self.reader.connection()?,
             ReadAroundInput {

@@ -173,6 +173,29 @@ impl GraphRepository {
         ).map_err(db_error)
     }
 
+    /// Whether a current source of the page was said in one of these
+    /// conversations.
+    pub(in crate::cognition) fn standing_said_in(
+        &self,
+        page: &Page,
+        conversations: &[String],
+    ) -> CognitionResult<bool> {
+        let sources = sources(page);
+        let ids = serde_json::json!(conversations).to_string();
+        self.connection()?
+            .query_row(
+                &format!(
+                    "SELECT EXISTS(SELECT 1 {sources} AND EXISTS(
+                     SELECT 1 FROM memory_chunk_sources s
+                     WHERE s.episode_id = k.memory_chunk_id AND s.revision = k.current_revision
+                     AND s.conversation_session_id IN (SELECT value FROM json_each(:ids))))"
+                ),
+                named_params! { ":project": page.project(), ":ids": ids },
+                |row| row.get(0),
+            )
+            .map_err(db_error)
+    }
+
     pub(in crate::cognition) fn standing_projects(&self) -> CognitionResult<Vec<String>> {
         self.connection()?.prepare(
             "SELECT project_id FROM memory_chunks WHERE status = 'active' AND project_id IS NOT NULL

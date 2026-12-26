@@ -1,6 +1,7 @@
 //! Canon port. SQL runs only on the BTCC writer/read lanes.
 use super::{BtccRepositories, BtccStorage, StorageError, StorageResult};
 use butler_canon::store;
+use butler_platform::sqlite::secure_delete;
 use rusqlite::{Connection, TransactionBehavior};
 use store::Transaction;
 
@@ -20,14 +21,17 @@ impl BtccStorage {
         T: Send + 'static,
         F: FnOnce(&Transaction<'_>) -> store::Result<T> + Send + 'static,
     {
+        self.execute(move |db| transact(db, operation)).await
+    }
+    /// [`Self::canon_write`] for an operation that deletes text: freed pages
+    /// are overwritten.
+    pub async fn canon_erase<T, F>(&self, operation: F) -> StorageResult<T>
+    where
+        T: Send + 'static,
+        F: FnOnce(&Transaction<'_>) -> store::Result<T> + Send + 'static,
+    {
         self.execute(move |db| {
-            let tx = db
-                .transaction_with_behavior(TransactionBehavior::Immediate)
-                .map_err(StorageError::sqlite)?;
-            let tx = Transaction::new(tx).map_err(work_error)?;
-            let value = operation(&tx).map_err(work_error)?;
-            tx.commit().map_err(StorageError::sqlite)?;
-            Ok(value)
+            secure_delete(db, StorageError::sqlite, |db| transact(db, operation))
         })
         .await
     }
@@ -40,6 +44,18 @@ impl BtccStorage {
         // The pool owns the fresh WAL snapshot for the whole closure.
         self.read(move |db| operation(db).map_err(work_error)).await
     }
+}
+fn transact<T>(
+    db: &mut Connection,
+    operation: impl FnOnce(&Transaction<'_>) -> store::Result<T>,
+) -> StorageResult<T> {
+    let tx = db
+        .transaction_with_behavior(TransactionBehavior::Immediate)
+        .map_err(StorageError::sqlite)?;
+    let tx = Transaction::new(tx).map_err(work_error)?;
+    let value = operation(&tx).map_err(work_error)?;
+    tx.commit().map_err(StorageError::sqlite)?;
+    Ok(value)
 }
 pub(super) fn work_error(error: store::Error) -> StorageError {
     if let store::Error::Sqlite(error) = error {

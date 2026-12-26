@@ -263,6 +263,8 @@ pub(in crate::conversation) fn cognition(
     let mut clauses = vec![
         "visibility='model'".to_owned(),
         "origin_kind <> 'connector'".to_owned(),
+        "session_id NOT IN (SELECT id FROM conversation_sessions WHERE status='deleted')"
+            .to_owned(),
     ];
     let mut values = Vec::new();
     if let Some(session) = input

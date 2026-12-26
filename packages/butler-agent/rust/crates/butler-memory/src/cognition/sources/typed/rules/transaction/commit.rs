@@ -243,7 +243,10 @@ fn exclude(owner: &RememberedRuleOwner, intent: &Intent) -> CognitionResult<()> 
     let closed = graph.close();
     consumed.and(closed)?;
     // An already acknowledged old observation must be explicitly republished.
-    if let Some(prior) = &intent.previous {
+    // A chat's own instruction was never published, so a forgotten one is not.
+    if let Some(prior) = &intent.previous
+        && !(forgotten && intent.entry.scope_session_id.is_some())
+    {
         owner.publisher.publish_typed_source(
             &crate::cognition::TypedMemorySourceNotice::ExplicitRule {
                 record_id: prior.record_id.clone(),

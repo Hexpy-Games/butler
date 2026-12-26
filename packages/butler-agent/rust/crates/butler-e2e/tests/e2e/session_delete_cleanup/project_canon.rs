@@ -36,11 +36,7 @@ async fn check_delete(fail_canon: bool) -> Result<(), HarnessError> {
         count(&canon, "canon_session_epics"),
         count(&db, "app_canon_session_deletes")
     );
-    assert_eq!(
-        reply.status,
-        if fail_canon { 500 } else { 200 },
-        "{reply:?}"
-    );
+    assert_eq!(reply.status, 200, "{reply:?}");
     assert_eq!(
         db.query_row::<i64, _, _>(
             "SELECT count(*) FROM projects WHERE id=?1",
@@ -55,8 +51,12 @@ async fn check_delete(fail_canon: bool) -> Result<(), HarnessError> {
         0,
         "initiated messages leaked"
     );
+    // One purge worker takes the chats in turn: wait for both before the checks.
     for fixture in &fixtures {
-        recovered(&s, fixture)?;
+        purged(&s, &fixture.chat).await?;
+    }
+    for fixture in &fixtures {
+        recovered(&s, fixture).await?;
     }
     let closed = closed_owners(&mut host).await?;
     for fixture in &fixtures {

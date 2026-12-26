@@ -131,6 +131,10 @@ impl DailyCognitionJobs {
         self.phases.patterns.repository()
     }
 
+    pub(in crate::host) fn coordinator(&self) -> Arc<CognitionWriteCoordinator> {
+        Arc::clone(&self.coordinator)
+    }
+
     pub(in crate::host) fn feedback(&self) -> &super::feedback::FeedbackLoop {
         &self.feedback
     }
@@ -188,6 +192,8 @@ impl DailyCognitionJobs {
         if cancellation.is_cancelled() {
             return Err("memory_write_aborted".into());
         }
+        // A deletion may have removed text since this run first read it.
+        self.phases.briefing.suggestions().clear().await;
         if active_memory_descriptor_exists(&self.data_root, &self.paths)
             .map_err(|error| error.code().to_owned())?
             && let Err(error) = self.consumer.drain_vectors(cancellation).await

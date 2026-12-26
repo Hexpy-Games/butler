@@ -20,7 +20,7 @@ use crate::cognition::CognitionCode;
 use crate::{
     cognition::{
         CognitionEmbeddingPort, CognitionError, CognitionPathEnvironment,
-        CognitionRegistrationService, CognitionResult, MemoryGenerationTarget,
+        CognitionRegistrationService, CognitionResult, MemoryGenerationTarget, UnfinishedDeletions,
     },
     coordination::{CognitionWriteCoordinator, ConsolidationLockState},
 };
@@ -72,6 +72,7 @@ pub struct MemorySyncConsumer {
     vector_batch: Arc<AtomicBool>,
     inventory: Arc<inventory::InventoryWake>,
     dead_letters: Arc<Mutex<process::DeadLettered>>,
+    deletions: Arc<UnfinishedDeletions>,
 }
 
 impl MemorySyncConsumer {
@@ -114,7 +115,13 @@ impl MemorySyncConsumer {
             vector_batch: Arc::new(AtomicBool::new(false)),
             inventory: Arc::new(inventory::InventoryWake::started()),
             dead_letters: Arc::default(),
+            deletions: Arc::default(),
         }
+    }
+
+    /// Extraction waits while this gate is held; it starts held.
+    pub fn deletions(&self) -> Arc<UnfinishedDeletions> {
+        self.deletions.clone()
     }
 
     /// Use the runtime's configured instruction owner for every capture drain.
@@ -157,6 +164,7 @@ impl MemorySyncConsumer {
             consumer = consumer.with_embedding(embedding.clone());
         }
         consumer.admission = self.admission.clone();
+        consumer.deletions = self.deletions.clone();
         consumer
     }
 
@@ -239,6 +247,7 @@ impl MemorySyncConsumer {
             dead_letters: self.dead_letters.clone(),
             probe: self.probe.clone(),
             vector_batch: self.vector_batch.clone(),
+            deletions: self.deletions.clone(),
             daily_batch,
             shutdown: operation.clone(),
         };
@@ -308,6 +317,7 @@ impl MemorySyncConsumer {
             dead_letters: self.dead_letters.clone(),
             probe: self.probe.clone(),
             vector_batch: self.vector_batch.clone(),
+            deletions: self.deletions.clone(),
             daily_batch: false,
             shutdown: operation.clone(),
         };

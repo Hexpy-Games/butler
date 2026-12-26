@@ -1,5 +1,6 @@
 use super::super::output_blob_index::Unreadable;
 use super::*;
+use crate::purged::purged;
 
 async fn unreadable_delete(stale: bool) -> Result<(), HarnessError> {
     let setup = setup("OWNER-DELETE-IO")?;
@@ -26,7 +27,7 @@ async fn unreadable_delete(stale: bool) -> Result<(), HarnessError> {
     let reply =
         s.gw.delete(&format!("/sessions/{source}?permanent=true"))
             .await?;
-    assert_eq!(reply.status, 500, "{reply:?}");
+    assert_eq!(reply.status, 200, "{reply:?}");
     assert!(
         manifest(&s.sandbox.data, &own).is_file(),
         "read failure deleted another manifest"
@@ -54,6 +55,7 @@ async fn unreadable_delete(stale: bool) -> Result<(), HarnessError> {
     std::fs::remove_dir(&path)?;
     std::fs::write(&path, bytes)?;
     s.gw = s.agent.start_again().await?;
+    purged(&s, &source).await?;
     assert!(!manifest(&s.sandbox.data, &own).exists());
     assert_eq!(path.is_file(), stale);
     no_session_rows(&s.sandbox.data, &source)?;

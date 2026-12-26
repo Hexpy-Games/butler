@@ -60,12 +60,7 @@ impl CompletionPublisher {
     /// Queues the turn for memory projection.
     pub fn publish(&self, notice: &CompletionNotice) -> CognitionResult<()> {
         let observation = observation::publish(&self.memory_root, notice)?;
-        queue::append(
-            &self.memory_root,
-            &observation,
-            &notice.completed_at,
-            &(self.now_iso)(),
-        )?;
+        queue::append(&self.memory_root, &observation, &notice.completed_at)?;
         signal_memory_work();
         Ok(())
     }

@@ -38,6 +38,24 @@ pub enum AppHistoryCommand {
         butler_only: bool,
     },
 }
+/// Removes one page of a deleted conversation's visits; returns how many.
+pub(in crate::gateway::application) fn delete_conversation_visits(
+    db: &mut rusqlite::Connection,
+    conversation: &str,
+) -> Result<usize, AppStorageError> {
+    let tx = db.savepoint().map_err(AppStorageError::sqlite)?;
+    let ids = tx
+        .prepare("SELECT id FROM browser_history WHERE conversation_id=?1 LIMIT 256")
+        .map_err(AppStorageError::sqlite)?
+        .query_map([conversation], |row| row.get(0))
+        .map_err(AppStorageError::sqlite)?
+        .collect::<Result<Vec<i64>, _>>()
+        .map_err(AppStorageError::sqlite)?;
+    records::delete_ids(&tx, &ids)?;
+    tx.commit().map_err(AppStorageError::sqlite)?;
+    Ok(ids.len())
+}
+
 impl AppApplication {
     pub(in crate::gateway::application) fn history_owned(
         &self,

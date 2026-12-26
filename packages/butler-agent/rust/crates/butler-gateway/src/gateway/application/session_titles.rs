@@ -4,22 +4,8 @@ use butler_models::models::parse_model_ref;
 use butler_turn::btcc::external_cli_label;
 use rusqlite::{Connection, OptionalExtension};
 use std::time::Duration;
-use tokio_util::{sync::CancellationToken, task::TaskTracker};
+use tokio_util::sync::CancellationToken;
 use tracing::Instrument;
-
-#[derive(Clone, Default)]
-pub(super) struct SessionTitleOwner {
-    tasks: TaskTracker,
-    cancellation: CancellationToken,
-}
-
-impl SessionTitleOwner {
-    pub(super) async fn close(&self) {
-        self.cancellation.cancel();
-        self.tasks.close();
-        self.tasks.wait().await;
-    }
-}
 
 /// The time a title may take and how often a reply that is no title is asked for.
 /// An external program starts a process per attempt, about 2 s each when idle.
@@ -38,14 +24,14 @@ impl AppApplication {
             return;
         }
         let app = self.clone_handle();
-        let cancellation = self.session_titles.cancellation.child_token();
         let context = butler_log::TraceContext::current();
         let span = tracing::info_span!(parent: None, "session.title",
             trace_id = context.trace_id.as_deref(), turn_id = context.turn_id.as_deref(),
             chat_id = context.chat_id.as_deref(), message_id = context.message_id.as_deref());
         span.follows_from(tracing::Span::current());
         let (limit, attempts) = budget(&model);
-        self.session_titles.tasks.spawn(async move {
+        let owner = chat.clone();
+        self.session_titles.spawn(&owner, |cancellation| async move {
             let result = tokio::select! {
                 biased;
                 () = cancellation.cancelled() => return,

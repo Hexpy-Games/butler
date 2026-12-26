@@ -1,3 +1,4 @@
+use butler_platform::sqlite::secure_delete;
 use std::sync::Arc;
 
 use rusqlite::{Connection, params};
@@ -126,13 +127,15 @@ impl SessionBindingStore {
     pub async fn delete_session(&self, session_id: &str) -> WorkspaceResult<()> {
         let session_id = session_id.to_owned();
         self.execute(move |connection| {
-            connection
-                .execute(
-                    "DELETE FROM session_bindings WHERE session_id = ?",
-                    [&session_id],
-                )
-                .map_err(WorkspaceError::sqlite)?;
-            Ok(())
+            secure_delete(connection, WorkspaceError::sqlite, |connection| {
+                connection
+                    .execute(
+                        "DELETE FROM session_bindings WHERE session_id = ?",
+                        [&session_id],
+                    )
+                    .map_err(WorkspaceError::sqlite)?;
+                Ok(())
+            })
         })
         .await
     }

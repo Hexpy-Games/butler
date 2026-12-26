@@ -5,7 +5,9 @@ use crate::cognition::CognitionCode;
 use crate::cognition::{
     ConsumeTypedLifecycleInput, MemoryGenerationTarget, RegisterTypedSourceInput,
     resolve_active_generation,
-    sources::{TypedMemoryLifecycle, read_typed_memory_lifecycle, read_typed_record},
+    sources::{
+        TypedMemoryLifecycle, explicit_rule_bound, read_typed_memory_lifecycle, read_typed_record,
+    },
 };
 use crate::lenient::Arg;
 
@@ -75,19 +77,14 @@ async fn process_source(
         .as_ref()
         .is_none_or(|owner| owner.revision != revision || owner.operation_id != operation_id)
     {
-        let disposition = match read_typed_memory_lifecycle(
-            &input.data_root,
+        let Some(disposition) = stale_disposition(
+            input,
             &memory_root,
-            kind,
-            record_id,
-            operation_id,
-            revision,
-        )? {
-            Some(TypedMemoryLifecycle::Forgotten) => TypedMemoryLifecycle::Forgotten,
-            Some(TypedMemoryLifecycle::Superseded) => TypedMemoryLifecycle::Superseded,
-            Some(TypedMemoryLifecycle::Current) | None => {
-                return Err(error(CognitionCode::MemorySourceChanged));
-            }
+            [kind, record_id, operation_id, revision],
+            owner.is_none(),
+        )?
+        else {
+            return super::super::blocking::ack(root, job_id).await;
         };
         input
             .registration
@@ -125,6 +122,37 @@ async fn process_source(
         return Ok(false);
     }
     super::super::blocking::ack(root, job_id).await
+}
+
+/// How a notice that no longer matches its record retires it. `None` when
+/// nothing is left of an instruction: there is nothing to register or retire,
+/// and the notice must not hold up the queue.
+fn stale_disposition(
+    input: &Input,
+    memory_root: &std::path::Path,
+    [kind, record_id, operation_id, revision]: [&str; 4],
+    record_gone: bool,
+) -> crate::cognition::CognitionResult<Option<TypedMemoryLifecycle>> {
+    match read_typed_memory_lifecycle(
+        &input.data_root,
+        memory_root,
+        kind,
+        record_id,
+        operation_id,
+        revision,
+    )? {
+        Some(TypedMemoryLifecycle::Forgotten) => Ok(Some(TypedMemoryLifecycle::Forgotten)),
+        Some(TypedMemoryLifecycle::Superseded) => Ok(Some(TypedMemoryLifecycle::Superseded)),
+        None if kind == "explicit_record"
+            && record_gone
+            && !explicit_rule_bound(memory_root, record_id)? =>
+        {
+            Ok(None)
+        }
+        Some(TypedMemoryLifecycle::Current) | None => {
+            Err(error(CognitionCode::MemorySourceChanged))
+        }
+    }
 }
 
 fn required(field: &Arg<String>) -> crate::cognition::CognitionResult<&str> {

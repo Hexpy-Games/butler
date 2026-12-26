@@ -34,6 +34,7 @@ pub(crate) struct AgentRuntime {
     pub btcc: Btcc,
     pub canon: Arc<crate::host::app::canon::AppCanon>,
     pub bindings: SessionBindingStore,
+    pub turn_purge: Arc<butler_turn::btcc::SqlitePurgeRepository>,
     pub models: ProcessModels,
     pub context_budget: Arc<ContextBudgetOwner>,
     pub continuity: Arc<crate::host::memory_jobs::continuity::Continuity>,

@@ -325,6 +325,11 @@ impl BtccRepositories {
             .map_err(BtccError::from)
     }
 
+    /// The repository that removes permanently deleted sessions.
+    pub fn turn_purge(&self) -> super::SqlitePurgeRepository {
+        super::SqlitePurgeRepository::new(self.storage.clone())
+    }
+
     /// The context compaction repository.
     pub fn context_compactions(&self) -> super::ContextCompactionRepository {
         super::ContextCompactionRepository::new(self.storage.clone())

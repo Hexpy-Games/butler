@@ -5,6 +5,8 @@ pub(in crate::cognition) mod cache;
 mod initialize;
 mod manifest;
 pub(crate) mod pins;
+mod purge;
+pub use purge::purge_conversations;
 mod read;
 pub(crate) mod reset;
 mod stage;

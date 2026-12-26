@@ -31,6 +31,7 @@ pub(in super::super) struct Input {
     pub probe: Arc<super::super::probe::ProbeReader>,
     pub dead_letters: Arc<Mutex<super::DeadLettered>>,
     pub vector_batch: Arc<AtomicBool>,
+    pub deletions: Arc<crate::cognition::UnfinishedDeletions>,
     pub daily_batch: bool,
     pub shutdown: CancellationToken,
 }

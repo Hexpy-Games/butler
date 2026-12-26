@@ -56,11 +56,7 @@ async fn check_project_owner(fail_cleanup: bool) -> Result<(), HarnessError> {
     );
     app(&s)?.execute_batch("DROP TRIGGER refuse_delete")?;
     let reply = s.gw.delete(&path).await?;
-    assert_eq!(
-        reply.status,
-        if fail_cleanup { 500 } else { 200 },
-        "{reply:?}"
-    );
+    assert_eq!(reply.status, 200, "{reply:?}");
     assert_eq!(
         app(&s)?.query_row(
             "SELECT count(*) FROM projects WHERE id=?1",
@@ -69,6 +65,9 @@ async fn check_project_owner(fail_cleanup: bool) -> Result<(), HarnessError> {
         )?,
         0
     );
+    if !fail_cleanup {
+        purged(&s, &fixture.chat).await?;
+    }
     assert_eq!(
         count(&*app(&s)?, "app_session_delete_cleanups"),
         i64::from(fail_cleanup)

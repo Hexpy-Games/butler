@@ -377,7 +377,7 @@ fn assert_candidates_current(
     Ok(resolved)
 }
 
-fn meaning_input_hash(input: &ExtractInput) -> CognitionResult<String> {
+pub(in crate::cognition) fn meaning_input_hash(input: &ExtractInput) -> CognitionResult<String> {
     let mut value = serde_json::to_value(input).map_err(json_error)?;
     let Some(object) = value.as_object_mut() else {
         return Err(CognitionError::new(

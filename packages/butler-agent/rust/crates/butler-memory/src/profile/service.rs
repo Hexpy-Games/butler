@@ -6,6 +6,7 @@ mod extraction;
 mod onboarding_update;
 mod personalization;
 mod prompt_port;
+mod purge;
 mod reset;
 use parking_lot::Mutex;
 use std::collections::HashSet;

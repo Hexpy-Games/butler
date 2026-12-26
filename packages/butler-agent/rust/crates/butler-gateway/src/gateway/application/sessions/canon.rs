@@ -3,6 +3,11 @@ use super::super::AppTurn;
 use super::*;
 use rusqlite::params;
 
+/// The session hint of the chat projected for an owner.
+pub(in crate::gateway::application) fn owner_hint(owner: &str) -> &str {
+    owner.strip_prefix("butler/app-").unwrap_or(owner)
+}
+
 pub(in crate::gateway::application) fn project(
     db: &Connection,
     subscribers: &EventSubscribers,
@@ -22,12 +27,7 @@ pub(in crate::gateway::application) fn project(
                 kind: AppChatKind::Project,
                 title: payload["title"].as_str().map(str::to_owned),
                 project_id: payload["project_id"].as_str().map(str::to_owned),
-                session_hint: Some(
-                    owner
-                        .strip_prefix("butler/app-")
-                        .unwrap_or(owner)
-                        .to_owned(),
-                ),
+                session_hint: Some(owner_hint(owner).to_owned()),
                 group_id: None,
             },
             clock,

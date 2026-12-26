@@ -8,6 +8,8 @@ pub(in crate::gateway::application) fn create(db: &Connection) -> Result<(), App
         conversation_id TEXT, butler_driven INTEGER NOT NULL, source TEXT NOT NULL,
         UNIQUE(url,visited_at));
         CREATE INDEX IF NOT EXISTS browser_history_source ON browser_history(source);
+        CREATE INDEX IF NOT EXISTS browser_history_conversation
+            ON browser_history(conversation_id) WHERE conversation_id IS NOT NULL;
         CREATE INDEX IF NOT EXISTS browser_history_time ON browser_history(visited_at DESC,id DESC);
         CREATE INDEX IF NOT EXISTS browser_history_driven_time ON browser_history(butler_driven,visited_at DESC,id DESC);
         CREATE INDEX IF NOT EXISTS browser_history_url_time ON browser_history(url,visited_at DESC,id DESC);

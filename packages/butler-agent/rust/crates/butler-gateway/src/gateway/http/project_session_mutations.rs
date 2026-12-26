@@ -313,20 +313,10 @@ async fn close_project_owners(
     state: &HttpState,
     result: Result<crate::gateway::AppProjectActionResult, GatewayApplicationError>,
 ) -> Result<crate::gateway::AppProjectActionResult, HttpError> {
-    let sessions = match &result {
-        Ok(data) => data.deleted_sessions.as_slice(),
-        Err(error) => error.committed_sessions(),
-    };
-    let mut closed = Ok(());
-    for id in sessions {
-        let outcome = super::browser_host::agent_calls::close_owner(state, id).await;
-        if closed.is_ok() {
-            closed = outcome;
-        }
-    }
-    // Attempt every committed owner and preserve the application's error first.
     let data = result?;
-    closed?;
+    for id in &data.deleted_sessions {
+        close_logged(state, id).await;
+    }
     Ok(data)
 }
 
@@ -335,19 +325,17 @@ pub(super) async fn close_committed_owner<T>(
     id: &str,
     result: Result<T, GatewayApplicationError>,
 ) -> Result<T, HttpError> {
-    let closed = if result
-        .as_ref()
-        .err()
-        .is_none_or(GatewayApplicationError::committed)
-    {
-        super::browser_host::agent_calls::close_owner(state, id).await
-    } else {
-        Ok(())
-    };
-    // Always close committed owners, preserving the application failure if both fail.
     let data = result?;
-    closed?;
+    close_logged(state, id).await;
     Ok(data)
+}
+
+/// The change is committed: an owner that did not close never fails it.
+async fn close_logged(state: &HttpState, id: &str) {
+    if let Err(error) = super::browser_host::agent_calls::close_owner(state, id).await {
+        let status = error.status();
+        tracing::warn!(session = %id, %status, "A removed conversation was not fully closed");
+    }
 }
 
 fn project_patch(value: &Value) -> Result<AppProjectUpdate, HttpError> {

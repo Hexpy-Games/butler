@@ -1,6 +1,7 @@
 //! Prompt-cache and web-search telemetry projections, streamed from DATA logs.
 
 mod availability;
+pub use availability::session_transcript_path;
 mod buckets;
 mod history;
 mod log;

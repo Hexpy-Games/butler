@@ -123,15 +123,7 @@ impl GatewayMutationCommands for AppApplication {
         permanent: bool,
     ) -> ApplicationFuture<AppProjectActionResult> {
         let this = self.clone_handle();
-        Box::pin(async move {
-            let result = this.delete_project_owned(id, permanent).await?;
-            this.assets_owned(AppAssetCommand::Sweep)
-                .await
-                .map_err(|error| {
-                    error.after_commit_with_sessions(result.deleted_sessions.clone())
-                })?;
-            Ok(result)
-        })
+        Box::pin(async move { this.delete_project_owned(id, permanent).await })
     }
     fn update_session(
         &self,

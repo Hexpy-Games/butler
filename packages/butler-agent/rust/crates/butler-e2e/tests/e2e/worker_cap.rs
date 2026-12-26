@@ -7,6 +7,8 @@
 )]
 #[path = "worker_cap/plans.rs"]
 mod plans;
+#[path = "worker_cap/purge.rs"]
+mod purge;
 #[path = "worker_cap/recovery.rs"]
 pub(crate) mod recovery;
 #[path = "worker_cap/regressions.rs"]

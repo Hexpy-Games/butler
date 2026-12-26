@@ -240,6 +240,9 @@ impl StandingFacts {
                     return Ok(());
                 };
                 next.text = text;
+                if cancellation.is_cancelled() {
+                    return Ok(());
+                }
             }
             let Some(published) = self
                 .publish(generation, page, next, &model.effective_model, building)
@@ -336,7 +339,12 @@ impl StandingFacts {
             }
             cognition::write_standing(&data_root, &root, &page, &sheet, &model, building)
                 .map_err(failure)?;
-            Ok(Some(sheet))
+            // The reply may predate a purge. Checked after the write: a purge
+            // that commits later discards the page itself.
+            let stale =
+                cognition::discard_stale_standing(&data_root, &active.graph_path, &root, &page)
+                    .map_err(failure)?;
+            Ok((!stale).then_some(sheet))
         })
         .await
         .map_err(failure)?

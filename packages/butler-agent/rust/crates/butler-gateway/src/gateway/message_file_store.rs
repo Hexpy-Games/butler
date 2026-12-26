@@ -133,8 +133,8 @@ impl AppArtifactMaterializer for AppMessageFiles {
 }
 
 impl AppMessageFileStorage for AppMessageFiles {
-    fn remove_original(&self, id: String) -> ApplicationFuture<()> {
-        self.run_file_job(move |root, _| upload::remove(root, &id))
+    fn remove_originals(&self, ids: Vec<String>) -> ApplicationFuture<()> {
+        self.run_file_job(move |root, _| upload::remove(root, &ids))
     }
     fn replace_browser_still(
         &self,

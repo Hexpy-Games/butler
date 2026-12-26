@@ -99,6 +99,30 @@ pub(super) async fn compact_if_fragmented(table: &Table) -> lancedb::Result<bool
         .is_some_and(|metrics| metrics.fragments_removed > 0))
 }
 
+/// Rewrites every fragment that holds deleted rows and drops all older
+/// versions, so that deleted rows do not stay in the table files.
+pub(super) async fn erase_deleted(table: &Table) -> lancedb::Result<()> {
+    table
+        .optimize(OptimizeAction::Compact {
+            options: CompactionOptions {
+                target_rows_per_fragment: TARGET_ROWS_PER_FRAGMENT,
+                materialize_deletions: true,
+                materialize_deletions_threshold: 0.0,
+                ..Default::default()
+            },
+            remap_options: None,
+        })
+        .await?;
+    table
+        .optimize(OptimizeAction::Prune {
+            older_than: Some(chrono::TimeDelta::zero()),
+            delete_unverified: Some(false),
+            error_if_tagged_old_versions: Some(false),
+        })
+        .await?;
+    Ok(())
+}
+
 /// Removes every version older than the newest [`RETAINED_VERSIONS`]; tagged
 /// versions stay. Returns the number of versions removed.
 pub(super) async fn prune_old_versions(table: &Table) -> lancedb::Result<u64> {

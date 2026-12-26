@@ -56,7 +56,7 @@ async fn stuck_record_does_not_walk_per_delete() -> Result<(), HarnessError> {
     let r =
         s.gw.delete(&format!("/sessions/{stuck}?permanent=true"))
             .await?;
-    assert_eq!(r.status, 500, "{r:?}");
+    assert_eq!(r.status, 200, "{r:?}");
     std::fs::write(
         s.sandbox
             .data

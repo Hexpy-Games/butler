@@ -263,7 +263,7 @@ async fn ses_02_delete_with_failed_cleanup_reports_done() -> Result<(), HarnessE
     let id = chat(&s, "Finished errand").await?;
     let app = rusqlite::Connection::open(s.sandbox.data.join("app-server/butler-client.sqlite"))?;
     app.execute_batch(
-        "CREATE TRIGGER fail_cleanup BEFORE DELETE ON app_session_delete_cleanups \
+        "CREATE TRIGGER fail_cleanup BEFORE DELETE ON app_canon_session_deletes \
          BEGIN SELECT RAISE(ABORT,'injected'); END;",
     )?;
     let arguments = json!({"action":"delete","session_ids":[id]});
@@ -273,5 +273,12 @@ async fn ses_02_delete_with_failed_cleanup_reports_done() -> Result<(), HarnessE
     assert_eq!(results[0]["ok"], true, "{results}");
     assert_eq!(results[0]["title"], "Finished errand", "{results}");
     assert_eq!(session(&s, &id).await, None);
+    // The injected failure was met: its receipt was not removed.
+    let left: i64 = app.query_row(
+        "SELECT count(*) FROM app_canon_session_deletes",
+        [],
+        |row| row.get(0),
+    )?;
+    assert_eq!(left, 1);
     s.finish().await
 }

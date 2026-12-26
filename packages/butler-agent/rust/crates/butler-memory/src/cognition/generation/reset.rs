@@ -6,7 +6,7 @@ pub(crate) mod reextract;
 mod retirement;
 #[cfg(feature = "e2e-fixtures")]
 mod settlement;
-mod survivors;
+pub(super) mod survivors;
 mod vectors;
 use super::{MemoryGenerationHandle, ProjectionMode, resolve_active_generation, swap};
 use crate::{

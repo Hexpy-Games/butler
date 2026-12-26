@@ -5,8 +5,9 @@ use butler_platform::sqlite;
 use std::fs::{self, File, OpenOptions};
 use std::io::{BufRead, BufReader, Write};
 use std::path::Path;
+use std::time::Duration;
 
-use rusqlite::{ErrorCode, params};
+use rusqlite::ErrorCode;
 use serde_json::{Value, json};
 
 use super::TypedMemorySourceNotice;
@@ -14,63 +15,46 @@ use super::observation::PublishedObservation;
 use crate::cognition::CognitionCode;
 use crate::cognition::{CognitionError, CognitionResult};
 
-pub(super) fn append(
-    root: &Path,
-    observation: &PublishedObservation,
-    created_at: &str,
-    acquired_at: &str,
-) -> CognitionResult<()> {
-    let parent = root.join("queue");
-    let path = parent.join("sync.jsonl");
-    fs::create_dir_all(&parent).map_err(io_error)?;
-    let lock_path = path.with_extension("jsonl.coord.sqlite");
-    let db = sqlite::open(lock_path).map_err(sqlite_error)?;
-    db.busy_timeout(std::time::Duration::ZERO)
-        .map_err(sqlite_error)?;
+const LOCK_WAIT: Duration = Duration::from_secs(5);
+
+/// Runs `work` holding the lock of the queue at `path`. A writer holds it for
+/// one synced file change, so others wait for it.
+fn locked<T>(path: &Path, work: impl FnOnce() -> CognitionResult<T>) -> CognitionResult<T> {
+    let db = sqlite::open(path.with_extension("jsonl.coord.sqlite")).map_err(sqlite_error)?;
+    db.busy_timeout(LOCK_WAIT).map_err(sqlite_error)?;
     db.execute_batch("BEGIN EXCLUSIVE").map_err(|error| {
         if matches!(error, rusqlite::Error::SqliteFailure(inner, _) if inner.code == ErrorCode::DatabaseBusy || inner.code == ErrorCode::DatabaseLocked) {
             CognitionError::new(CognitionCode::MemoryQueueBusy, "memory_queue_busy")
-        } else { sqlite_error(error) }
+        } else {
+            sqlite_error(error)
+        }
     })?;
-    let result = (|| {
-        db.execute_batch(
-            "CREATE TABLE IF NOT EXISTS queue_lock_owner(\
-            singleton INTEGER PRIMARY KEY CHECK(singleton = 1),\
-            pid INTEGER NOT NULL, nonce TEXT NOT NULL, acquired_at TEXT NOT NULL)",
-        )
-        .map_err(sqlite_error)?;
-        db.execute("INSERT INTO queue_lock_owner(singleton,pid,nonce,acquired_at) VALUES(1,?1,?2,?3) \
-            ON CONFLICT(singleton) DO UPDATE SET pid=excluded.pid,nonce=excluded.nonce,acquired_at=excluded.acquired_at",
-            params![std::process::id(), uuid::Uuid::new_v4().to_string(), acquired_at]).map_err(sqlite_error)?;
-        let request = json!({
-            "schema_version": "butler.memory-sync-request.v3",
-            "job_id": observation.job_id,
-            "source": {
-                "kind": "conversation_turn",
-                "session_id": observation.session_id,
-                "turn_id": observation.turn_id,
-                "outcome_generation": observation.generation,
-            },
-            "created_at": created_at,
-        });
-        if queued(&path, &observation.job_id)? {
-            return Ok(());
-        }
-        let existed = path.exists();
-        let mut file = butler_platform::secure_fs::append_private(&path).map_err(io_error)?;
-        write_entry(&mut file, &request.to_string()).map_err(io_error)?;
-        file.sync_all().map_err(io_error)?;
-        if !existed {
-            butler_platform::secure_fs::sync_path(parent).map_err(io_error)?;
-        }
-        Ok(())
-    })();
+    let result = work();
     if result.is_ok() {
         db.execute_batch("COMMIT").map_err(sqlite_error)?;
     } else {
         let _ = db.execute_batch("ROLLBACK");
     }
     result
+}
+
+pub(super) fn append(
+    root: &Path,
+    observation: &PublishedObservation,
+    created_at: &str,
+) -> CognitionResult<()> {
+    let request = json!({
+        "schema_version": "butler.memory-sync-request.v3",
+        "job_id": observation.job_id,
+        "source": {
+            "kind": "conversation_turn",
+            "session_id": observation.session_id,
+            "turn_id": observation.turn_id,
+            "outcome_generation": observation.generation,
+        },
+        "created_at": created_at,
+    });
+    append_idempotent(root, &observation.job_id, &request.to_string())
 }
 
 pub(super) fn append_typed(
@@ -86,43 +70,15 @@ pub(super) fn append_typed(
         source,
         json_string(created_at)?,
     );
-    append_idempotent(root, &job_id, &entry, created_at)?;
+    append_idempotent(root, &job_id, &entry)?;
     Ok(job_id)
 }
 
-fn append_idempotent(
-    root: &Path,
-    job_id: &str,
-    entry: &str,
-    acquired_at: &str,
-) -> CognitionResult<()> {
+fn append_idempotent(root: &Path, job_id: &str, entry: &str) -> CognitionResult<()> {
     let parent = root.join("queue");
     let path = parent.join("sync.jsonl");
     fs::create_dir_all(&parent).map_err(io_error)?;
-    let lock_path = path.with_extension("jsonl.coord.sqlite");
-    let db = sqlite::open(lock_path).map_err(sqlite_error)?;
-    db.busy_timeout(std::time::Duration::ZERO)
-        .map_err(sqlite_error)?;
-    db.execute_batch("BEGIN EXCLUSIVE").map_err(|error| {
-        if matches!(error, rusqlite::Error::SqliteFailure(inner, _) if inner.code == ErrorCode::DatabaseBusy || inner.code == ErrorCode::DatabaseLocked) {
-            CognitionError::new(CognitionCode::MemoryQueueBusy, "memory_queue_busy")
-        } else {
-            sqlite_error(error)
-        }
-    })?;
-    let result = (|| {
-        db.execute_batch(
-            "CREATE TABLE IF NOT EXISTS queue_lock_owner(\
-            singleton INTEGER PRIMARY KEY CHECK(singleton = 1),\
-            pid INTEGER NOT NULL, nonce TEXT NOT NULL, acquired_at TEXT NOT NULL)",
-        )
-        .map_err(sqlite_error)?;
-        db.execute(
-            "INSERT INTO queue_lock_owner(singleton,pid,nonce,acquired_at) VALUES(1,?1,?2,?3) \
-             ON CONFLICT(singleton) DO UPDATE SET pid=excluded.pid,nonce=excluded.nonce,acquired_at=excluded.acquired_at",
-            params![std::process::id(), uuid::Uuid::new_v4().to_string(), acquired_at],
-        )
-        .map_err(sqlite_error)?;
+    locked(&path, || {
         if queued(&path, job_id)? {
             return Ok(());
         }
@@ -131,16 +87,10 @@ fn append_idempotent(
         write_entry(&mut file, entry).map_err(io_error)?;
         file.sync_all().map_err(io_error)?;
         if !existed {
-            butler_platform::secure_fs::sync_path(parent).map_err(io_error)?;
+            butler_platform::secure_fs::sync_path(&parent).map_err(io_error)?;
         }
         Ok(())
-    })();
-    if result.is_ok() {
-        db.execute_batch("COMMIT").map_err(sqlite_error)?;
-    } else {
-        let _ = db.execute_batch("ROLLBACK");
-    }
-    result
+    })
 }
 
 fn json_string(value: &str) -> CognitionResult<String> {
@@ -195,18 +145,7 @@ pub(super) fn peek(root: &Path) -> CognitionResult<Option<Value>> {
 /// leaves the original queue intact; replayed registration is idempotent.
 pub(super) fn ack(root: &Path, expected: &str) -> CognitionResult<bool> {
     let path = root.join("queue/sync.jsonl");
-    let lock_path = path.with_extension("jsonl.coord.sqlite");
-    let db = sqlite::open(lock_path).map_err(sqlite_error)?;
-    db.busy_timeout(std::time::Duration::ZERO)
-        .map_err(sqlite_error)?;
-    db.execute_batch("BEGIN EXCLUSIVE").map_err(sqlite_error)?;
-    let result = rewrite_without(&path, expected);
-    if result.is_ok() {
-        db.execute_batch("COMMIT").map_err(sqlite_error)?;
-    } else {
-        let _ = db.execute_batch("ROLLBACK");
-    }
-    result
+    locked(&path, || rewrite_without(&path, expected))
 }
 
 fn rewrite_without(path: &Path, expected: &str) -> CognitionResult<bool> {

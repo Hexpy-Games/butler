@@ -1,6 +1,15 @@
 //! Canon runtime reads. Kept public so the integrated schema can pin every plan.
+/// The calls that are a Work's plan, checkpoint, review and disposition records,
+/// as an SQL list. The turn store's purge keeps those of Work that stays.
+#[macro_export]
+macro_rules! work_record_tools {
+    () => {
+        "'replace_work_plan','record_work_checkpoint','record_work_review','record_work_disposition'"
+    };
+}
+
 macro_rules! queries {
-    ($($name:ident => $sql:literal),+ $(,)?) => {
+    ($($name:ident => $sql:expr),+ $(,)?) => {
         #[derive(Clone, Copy, Debug)]
         pub enum Query { $($name),+ }
         impl Query {
@@ -23,7 +32,7 @@ queries! {
     Works => "SELECT w.*,l.epic_id,l.linked_at,l.reported_applied FROM canon_epic_work_links l JOIN btcc_guided_works w ON w.work_id=l.btcc_work_id WHERE l.epic_id=?1 ORDER BY l.linked_at,l.btcc_work_id",
     Applied => "UPDATE canon_epic_work_links SET reported_applied=1 WHERE btcc_work_id=?1 AND reported_applied=0",
     HistoryTurns => "SELECT DISTINCT turn_id FROM btcc_guided_turn_work_bindings INDEXED BY idx_btcc_guided_turn_work_history WHERE work_id=?1",
-    HistoryCalls => "SELECT rowid,arguments_json,result_json,tool_name,turn_id,finished_at FROM btcc_guided_tool_calls INDEXED BY idx_btcc_guided_tool_calls_turn WHERE turn_id=?1 AND status='completed' AND tool_name IN ('replace_work_plan','record_work_checkpoint','record_work_review','record_work_disposition') ORDER BY started_at,rowid",
+    HistoryCalls => concat!("SELECT rowid,arguments_json,result_json,tool_name,turn_id,finished_at FROM btcc_guided_tool_calls INDEXED BY idx_btcc_guided_tool_calls_turn WHERE turn_id=?1 AND status='completed' AND tool_name IN (", crate::work_record_tools!(), ") ORDER BY started_at,rowid"),
     Work => "SELECT * FROM btcc_guided_works WHERE work_id=?1",
     Plan => "SELECT * FROM btcc_guided_work_plan_revisions WHERE work_id=?1 ORDER BY revision DESC LIMIT 1",
     Checkpoints => "SELECT * FROM btcc_guided_work_checkpoint_revisions WHERE work_id=?1 ORDER BY revision",

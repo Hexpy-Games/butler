@@ -39,6 +39,17 @@ fn batch(
     cap: usize,
     visible: Option<&VisibleHistory>,
 ) -> ConversationResult<Option<ContinuityBatch>> {
+    // A deleted chat's turns are folded into nothing, also after a restart.
+    let deleted: bool = db
+        .query_row(
+            "SELECT EXISTS(SELECT 1 FROM conversation_sessions WHERE id=?1 AND status='deleted')",
+            [session],
+            |row| row.get(0),
+        )
+        .map_err(ConversationError::sqlite)?;
+    if deleted {
+        return Ok(None);
+    }
     let sizes = completed_sizes(db, session, through as f64)?;
     let mut keep = sizes.len();
     let mut used = 0;

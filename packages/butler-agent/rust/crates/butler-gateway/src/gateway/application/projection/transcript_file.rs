@@ -1,11 +1,24 @@
 //! Transcript file identity, bounded byte-window reads, and checkpoint reuse.
 
-use std::{path::PathBuf, time::UNIX_EPOCH};
+use std::{
+    path::{Path, PathBuf},
+    time::UNIX_EPOCH,
+};
 
 use sha2::{Digest, Sha256};
 
 use super::{ProjectionContext, checkpoint::Checkpoint};
 use crate::gateway::application::{GatewayApplicationError, app_error};
+
+/// Where the projection keeps the temporary copy of a chat's transcript window.
+pub(in crate::gateway::application) fn spool_file(
+    data: &Path,
+    chat: &str,
+    session: &str,
+) -> PathBuf {
+    let transcript = data.join("transcripts").join(transcript_name(session));
+    spool_path(data, chat, &transcript)
+}
 
 pub(in crate::gateway::application) async fn sync_chat_once(
     context: &ProjectionContext,

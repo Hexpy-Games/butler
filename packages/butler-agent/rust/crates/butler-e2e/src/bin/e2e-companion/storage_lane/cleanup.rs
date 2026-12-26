@@ -24,6 +24,14 @@ pub(super) fn run(path: &Path) {
             )?,
             0
         );
+        assert_eq!(
+            db.query_row(
+                "SELECT turns_json,keys_json FROM app_session_delete_cleanups WHERE session_id='legacy'",
+                [],
+                |r| Ok((r.get::<_, Option<String>>(0)?, r.get::<_, Option<String>>(1)?))
+            )?,
+            (None, None)
+        );
         for original_kind in ["archive", "delete"] {
             db.execute(
                 "INSERT INTO app_session_delete_cleanups(session_id,kind) VALUES(?1,?2)",

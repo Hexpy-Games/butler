@@ -7,10 +7,10 @@ use std::{
 };
 use transaction::Request;
 use work::Drain;
-static SERIAL: parking_lot::Mutex<()> = parking_lot::Mutex::new(());
+pub(super) static SERIAL: parking_lot::Mutex<()> = parking_lot::Mutex::new(());
 #[derive(Serialize, Deserialize)]
 pub(super) struct Captured {
-    request: Request,
+    pub(super) request: Request,
     pub(super) entry: Entry,
     text: String,
     fence: String,

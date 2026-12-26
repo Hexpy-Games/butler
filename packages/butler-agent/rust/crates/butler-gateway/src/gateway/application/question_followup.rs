@@ -62,7 +62,8 @@ impl AppApplication {
         let session = self.owner_chat(input.owner_session_id.clone()).await?;
         timing.mark("owner_resolved");
         // No approval of a removed conversation can be decided, also one raised by
-        // work that outlived the archive.
+        // work that outlived the archive or a deletion still being cleaned up.
+        cleanup::close_deleted(self, input.owner_session_id.clone()).await?;
         if cleanup::chat_archived(self, session.clone()).await? {
             let hint = self.runtime_hint(&session).await?;
             self.dependencies

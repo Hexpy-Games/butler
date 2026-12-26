@@ -4,6 +4,7 @@ mod approvals;
 mod deletion;
 mod schedules;
 use super::output_blob_index::{Unreadable, chat, content, db, hash, scalar, schema, seed, setup};
+use crate::purged::purged;
 use butler_e2e::e2e::{HarnessError, scenario::Scenario};
 use butler_platform::sqlite;
 use butler_runtime::outputs::OutputStore;
@@ -147,6 +148,7 @@ async fn corrupt_manifest_does_not_jam_general_and_archive_delete_collects_it()
         s.gw.delete(&format!("/sessions/{archive}?permanent=true"))
             .await?;
     assert_eq!(r.status, 200, "{r:?}");
+    purged(&s, &archive).await?;
     deletion::collected(&s, &archive, &[&bad, &good], &[b"Unservable", b"Servable"])?;
     let (_, turn) = s.turn("general", "Publish").await?;
     assert_eq!(turn["state"], "delivered", "{turn}");
@@ -187,6 +189,7 @@ async fn corrupt_manifest_archive_delete_preserves_shared_live_blob() -> Result<
         scalar(&s.sandbox.data, "SELECT count(*) FROM output_blob_sweep")?,
         0
     );
+    purged(&s, &archive).await?;
     assert_eq!(count(&s, "app_session_delete_cleanups")?, 0);
     owned(&s, &good, &live)?;
     content(&s, &good, "Shared").await?;

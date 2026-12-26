@@ -45,7 +45,7 @@ pub use service_readiness::ServiceReadiness;
 pub use status_summary::{
     UsageMonitor, UsageMonitorSources, read_context_tool, read_metrics_status,
     read_prompt_cache_telemetry, read_usage_tool, render_metrics_status, render_status_context,
-    tail_operational_metric_events,
+    session_transcript_path, tail_operational_metric_events,
 };
 pub use update::{
     AgentArchiveUpdateService, AgentUpdateRequest, AppUpdateService, KEEP_VERSIONS, UpdateError,

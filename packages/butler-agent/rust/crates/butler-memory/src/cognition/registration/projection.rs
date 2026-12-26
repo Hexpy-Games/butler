@@ -234,7 +234,7 @@ async fn settle_failure(
     error: &CognitionError,
     adapter_entered: &AtomicBool,
 ) -> CognitionResult<GraphProgress> {
-    if error.code() == CognitionCode::MemoryExtractCancelled.as_str() {
+    if cancelled(operation, error) {
         return Err(error.clone());
     }
     let provider = if adapter_entered.load(Ordering::Acquire) {
@@ -304,6 +304,17 @@ async fn settle_failure(
             state.graph.progress(&job)
         })
         .await
+}
+
+/// The extractor's cancellation, or a write refused because the caller
+/// cancelled: neither is the window's failure.
+fn cancelled(operation: &Operation, error: &CognitionError) -> bool {
+    error.code() == CognitionCode::MemoryExtractCancelled.as_str()
+        || (error.code() == CognitionCode::MemoryWriteAborted.as_str()
+            && operation
+                .cancellation
+                .as_ref()
+                .is_some_and(CancellationToken::is_cancelled))
 }
 
 fn failure_retry(error: &CognitionError) -> (RepairBudget, Option<String>) {

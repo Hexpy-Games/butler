@@ -83,7 +83,7 @@ pub(super) fn read_tools(
 }
 
 /// `transcripts/<session id>.jsonl`, the id reduced to file-name characters.
-fn session_transcript_path(data_root: &Path, session_id: &str) -> PathBuf {
+pub fn session_transcript_path(data_root: &Path, session_id: &str) -> PathBuf {
     let safe = session_id
         .trim()
         .chars()

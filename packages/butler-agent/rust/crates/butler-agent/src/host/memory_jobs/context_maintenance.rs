@@ -116,6 +116,11 @@ impl ContextMaintenance {
                 if cancellation.is_cancelled() {
                     break;
                 }
+                // Registered before the jobs look, so that no opening is missed.
+                let deletions = daily_cognition.consumer.deletions();
+                let opened = deletions.opened();
+                tokio::pin!(opened);
+                opened.as_mut().enable();
                 let now_ms = current_epoch_millis();
                 match timezone.local_day_and_minute(now_ms) {
                     Ok((day, minute)) => {
@@ -164,6 +169,7 @@ impl ContextMaintenance {
                     () = cancellation.cancelled() => break,
                     _ = schedule_changes.changed() => {},
                     _ = system_wake.changed() => {},
+                    () = opened => {},
                     () = butler_core::wall_clock::wait_until(deadline, current_epoch_millis) => {}
                 }
             }

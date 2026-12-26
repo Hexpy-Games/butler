@@ -107,6 +107,29 @@ pub fn transition(
     Ok(row)
 }
 
+/// Removes the drafts of a deleted chat that nobody accepted. Applied ones are
+/// the epic's history and stay.
+pub(super) fn discard_session_drafts(
+    tx: &Transaction<'_>,
+    ctx: &Context,
+    session: &str,
+) -> Result<()> {
+    let open: Vec<String> = tx
+        .prepare(queries::OPEN_SESSION)?
+        .query_map([session], |row| row.get("id"))?
+        .collect::<rusqlite::Result<_>>()?;
+    tx.execute(
+        "DELETE FROM canon_proposals WHERE session_id=?1 AND source='chat' AND state<>'applied'",
+        [session],
+    )?;
+    // An open window drops the card of a draft that closed.
+    for id in open {
+        let row = json!({"id":id,"session_id":session,"source":"chat","state":"cancelled"});
+        notify(tx, ctx, &row)?;
+    }
+    Ok(())
+}
+
 pub fn bind(tx: &Transaction<'_>, ctx: &Context, epic: &str, session: &str) -> Result<()> {
     super::entities::bind_session_with_home(tx, ctx, epic, session, false)
 }

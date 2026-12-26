@@ -31,9 +31,9 @@ pub(super) struct Intent {
 }
 
 #[derive(Deserialize, Serialize)]
-struct Receipt {
-    request: Request,
-    result: RememberedRuleReceipt,
+pub(super) struct Receipt {
+    pub(super) request: Request,
+    pub(super) result: RememberedRuleReceipt,
 }
 
 #[derive(Deserialize, Serialize)]

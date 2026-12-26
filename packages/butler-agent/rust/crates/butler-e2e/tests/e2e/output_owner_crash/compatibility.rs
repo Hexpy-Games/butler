@@ -67,11 +67,7 @@ async fn malformed(complete: bool, clear: bool) -> Result<(), HarnessError> {
     };
     // Clearing skips unservable manifests; pre-migration deletion still requires parsing.
     let kept = clear || !complete;
-    assert_eq!(
-        r.status,
-        if !clear && !complete { 500 } else { 200 },
-        "{r:?}"
-    );
+    assert_eq!(r.status, 200, "{r:?}");
     if clear {
         let archived = r.data()["archived_session"]["id"].as_str().unwrap();
         assert_eq!(listed(&s, archived).await?, [id.as_str()]);
