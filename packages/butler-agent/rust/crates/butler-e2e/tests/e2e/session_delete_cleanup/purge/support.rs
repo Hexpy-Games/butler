@@ -227,3 +227,53 @@ pub(crate) fn active_allows(s: &Scenario, session: &str) -> Result<[i64; 2], Har
         active("btcc_permission_rules")?,
     ])
 }
+
+/// Rows of General that hold `needle` and have no message: a failed command
+/// event, one whose queued message is not accepted yet and a held work result.
+/// A held proposal that holds `kept` is General's to post after a clear.
+pub(crate) fn seed_unposted(s: &Scenario, needle: &str, kept: &str) -> Result<(), HarnessError> {
+    let db = open(s, APP)?;
+    let at = "2026-01-01T00:00:00.000Z";
+    let later = "2999-01-01T00:00:00.000Z";
+    let message = self::needle();
+    for (kind, state, text, message_id) in [
+        ("command_event", "failed", needle, None),
+        ("command_event", "posted", needle, Some(&message)),
+        ("work_result", "held", needle, None),
+        ("pattern_proposal", "held", kept, None),
+    ] {
+        let payload = serde_json::json!({"title":text}).to_string();
+        db.execute(
+            "INSERT INTO app_initiated_messages(id,chat_id,kind,source_key,text,payload_json,\
+             state,message_id,created_at,next_attempt_at) VALUES(?1,'general',?2,?1,?3,?4,?5,\
+             ?6,?7,?8)",
+            rusqlite::params![
+                self::needle(),
+                kind,
+                text,
+                payload,
+                state,
+                message_id,
+                at,
+                later
+            ],
+        )?;
+    }
+    db.execute(
+        "INSERT INTO session_queued_messages(id,chat_id,text,client_message_id,controls_json,\
+         attachments_json,state,created_at,updated_at) \
+         VALUES(?1,'general',?2,?3,'{}','[]','queued',?4,?4)",
+        [&self::needle(), needle, &message, at],
+    )?;
+    Ok(())
+}
+
+/// The state and text of General's rows that hold `needle` as their text.
+pub(crate) fn unposted_rows(s: &Scenario, needle: &str) -> Result<Vec<String>, HarnessError> {
+    strings(
+        &*open(s, APP)?,
+        "SELECT json_array(chat_id,kind,state,text,payload_json) \
+         FROM app_initiated_messages WHERE text=?1",
+        needle,
+    )
+}

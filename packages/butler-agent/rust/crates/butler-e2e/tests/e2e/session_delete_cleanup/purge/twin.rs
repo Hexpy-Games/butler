@@ -10,6 +10,7 @@ use sha2::{Digest, Sha256};
 use std::{
     collections::{BTreeMap, BTreeSet},
     path::PathBuf,
+    time::Duration,
 };
 
 pub(super) async fn visit(s: &Scenario, chat: &str, title: &str) -> Result<(), HarnessError> {
@@ -303,4 +304,131 @@ pub(super) fn posted_rows(s: &Scenario, text: &str) -> Result<[i64; 3], HarnessE
         count("SELECT count(*) FROM app_initiated_messages WHERE message_id=?1")?,
         count("SELECT count(*) FROM events WHERE json_extract(payload_json,'$.message.id')=?1")?,
     ])
+}
+
+/// What starts replies in `chat`, with `needle` in every stored name and text:
+/// a posted and a held command event, a mail, an accepted step and a schedule
+/// run. Written while the agent is stopped.
+pub(super) fn seed_triggers(s: &Scenario, chat: &str, needle: &str) -> Result<(), HarnessError> {
+    let db = open(s, APP)?;
+    let at = "2026-01-01T00:00:00.000Z";
+    // As the App writes it, so that a start leaves the held row alone.
+    let command = format!(
+        r#"{{"access":"full_access","schedule_run":null,"commands":[{{"job":"{needle}","command":"{needle}","title":"{needle}","lines":[{{"text":"{needle}","start":0,"end":1}}],"cut":null,"end":null,"output_lost":false}}]}}"#
+    );
+    let mail = json!({"label":"Mail","title":needle,"count":1}).to_string();
+    let step = json!({"after":null,"title":needle}).to_string();
+    let message = || -> Result<String, HarnessError> {
+        let id = super::support::needle();
+        db.execute(
+            "INSERT INTO messages(id,chat_id,role,text,status,created_at,updated_at,retryable) \
+             VALUES(?1,?2,'assistant',?1,'delivered',?3,?3,0)",
+            [&id, chat, at],
+        )?;
+        Ok(id)
+    };
+    for (kind, text, payload) in [
+        ("command_event", needle, &command),
+        ("connector_event", "", &mail),
+        ("pattern_run", needle, &step),
+    ] {
+        db.execute(
+            "INSERT INTO app_initiated_messages(id,chat_id,kind,source_key,text,payload_json,\
+             state,message_id,created_at,posted_at) VALUES(?1,?2,?3,?1,?4,?5,'posted',?6,?7,?7)",
+            [
+                &super::support::needle(),
+                chat,
+                kind,
+                text,
+                payload,
+                &message()?,
+                at,
+            ],
+        )?;
+    }
+    // Due far ahead, so that it stays held.
+    db.execute(
+        "INSERT INTO app_initiated_messages(id,chat_id,kind,source_key,text,payload_json,state,\
+         created_at,next_attempt_at) VALUES(?1,?2,'command_event',?1,'',?3,'held',?4,\
+         '2999-01-01T00:00:00.000Z')",
+        [&super::support::needle(), chat, &command, at],
+    )?;
+    db.execute(
+        "INSERT OR IGNORE INTO app_automations(id,title,prompt_body,target_kind,target_session_id,\
+         interval_seconds,state,last_run_state,created_at,updated_at) \
+         VALUES('seeded','Seeded','Seeded','chat','general',3600,'paused','delivered',?1,?1)",
+        [at],
+    )?;
+    let run = super::support::needle();
+    db.execute(
+        "INSERT INTO app_automation_runs(id,automation_id,target_session_id,state,trigger,\
+         started_at,completed_at) VALUES(?1,'seeded','general','delivered','manual',?2,?2)",
+        [&run, at],
+    )?;
+    db.execute(
+        "INSERT INTO app_automation_run_inputs(message_id,run_id,title) VALUES(?1,?2,?3)",
+        [&message()?, &run, needle],
+    )?;
+    // The seeded messages owe no monitor refresh, which a start would pay.
+    db.execute(
+        "DELETE FROM app_work_monitor_dirty WHERE chat_id=?1",
+        [chat],
+    )?;
+    Ok(())
+}
+
+/// The [`seed_triggers`] rows that still hold `needle`, as stored.
+pub(super) fn trigger_rows(s: &Scenario, needle: &str) -> Result<Vec<String>, HarnessError> {
+    strings(
+        &*open(s, APP)?,
+        "SELECT json_array(kind,chat_id,state,text,payload_json,message_id) \
+         FROM app_initiated_messages WHERE instr(text||payload_json,?1)>0 \
+         UNION ALL SELECT json_array(message_id,run_id,title) \
+         FROM app_automation_run_inputs WHERE title=?1 ORDER BY 1",
+        needle,
+    )
+}
+
+/// Leaves a command of `chat` waiting to wake it, named and spelled with
+/// `needle`; it prints once `go` is in the chat's folder.
+pub(super) async fn waiting_command(
+    s: &Scenario,
+    chat: &str,
+    needle: &str,
+) -> Result<(), HarnessError> {
+    let command = format!("while [ ! -f go ]; do sleep 0.2; done; echo {needle}");
+    let steps = json!([["run_command", {"summary":needle,"command":command,
+        "background":true,"wake":"output"}]]);
+    run(s, chat, needle, steps, "Watching.").await?;
+    let waiting = scalar(
+        &*open(s, APP)?,
+        "SELECT count(*) FROM app_initiated_messages WHERE kind='command_event' \
+         AND state='waiting' AND instr(payload_json,?1)>0",
+        needle,
+    )?;
+    assert_eq!(waiting, 1, "no command waits");
+    Ok(())
+}
+
+/// Lets the [`waiting_command`] of a deleted chat print: it wakes no reply and
+/// no model is sent its `needle`.
+pub(super) async fn assert_stays_quiet(
+    s: &Scenario,
+    chat: &str,
+    needle: &str,
+) -> Result<(), HarnessError> {
+    let turns = || -> Result<i64, HarnessError> {
+        let db = open(s, APP)?;
+        Ok(db.query_row("SELECT count(*) FROM turns", [], |row| row.get(0))?)
+    };
+    let (before, sent) = (turns()?, s.provider()?.requests().len());
+    std::fs::write(s.sandbox.chat_folder(chat)?.join("go"), "")?;
+    // Far past the command's 0.2 s poll; nothing is expected to happen.
+    tokio::time::sleep(Duration::from_secs(2)).await;
+    assert_eq!(turns()?, before);
+    for request in s.provider()?.requests().split_off(sent) {
+        let request = request.to_string();
+        assert!(!request.contains(needle), "{request}");
+    }
+    Ok(())
 }
