@@ -1059,7 +1059,7 @@ export const enUsCopy: AppCopy = {
     success: "Successes",
     failures: "Failures",
   },
-  clearChat: { archiveCount: (count: number) => `Archive (${count})`, title: "Clear chat", description: "This chat moves to Archive and you start fresh. Instructions and memories stay.", memory: "", manageMemory: "Manage memory ›", clear: "Clear", failed: "Could not clear chat.", archivedTitle: (date: string) => `Chats · ${date}` },
+  clearChat: { archiveCount: (count: number) => `Archive (${count})`, title: "Clear chat", description: "This chat moves to Archive and you start fresh. Running work stops. Instructions and memories stay.", memory: "", manageMemory: "Manage memory ›", clear: "Clear", failed: "Could not clear chat.", archivedTitle: (date: string) => `Chats · ${date}` },
   space: {
     general: "Chats",
     space: "Space",
