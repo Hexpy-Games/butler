@@ -1413,7 +1413,7 @@ rowMenu: (title) => `${title} menu`, organized: (title) => `Organized into ${tit
       more: "What's different",
       heading: "Not available with external agents",
       items: [
-        "Completion check and run limits",
+        "Run limits",
         "Automatic model switching",
         "Long-chat compaction",
         "Resuming after a restart",
