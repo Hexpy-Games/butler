@@ -16,9 +16,9 @@ use super::claude_launch::{ClaudeSessionFiles, TURN_ENV, build_args, write_instr
 use super::cli_path::CliProgram;
 use super::cli_status::{CLAUDE_MIN_VERSION, CommandRun, meets_min_version, run_probe_command};
 use super::shared::{
-    ExternalContext, ExternalLaunchConfig, ExternalToolHandler, LoopStep, PromptOutcome,
-    SessionRefStore, StreamAccumulator, claude_may_run, io_err, next_child_event,
-    printable_tool_name, spawn_unless_stopped,
+    AnswerCheck, ExternalContext, ExternalLaunchConfig, ExternalToolHandler, LoopStep,
+    PromptOutcome, SessionRefStore, StreamAccumulator, check_unless_stopped, claude_may_run,
+    io_err, next_child_event, printable_tool_name, spawn_unless_stopped,
 };
 
 enum ClaudeTerminal {
@@ -170,14 +170,8 @@ impl ClaudeClient {
         stream: &mut StreamAccumulator,
         context: &mut ExternalContext<'_, H>,
     ) -> Result<PromptOutcome, AgentLoopError> {
-        // Writing the prompt is the model call: after a stop nothing is sent, and
-        // a blocked write does not hold the stop up.
         let message = user_message(prompt, following);
-        tokio::select! {
-            biased;
-            () = context.cancellation.cancelled() => return Err(turn_cancelled()),
-            written = self.write_stdin_line(&message) => written?,
-        }
+        self.send_prompt(&message, context.cancellation).await?;
         loop {
             match next_child_event(&mut self.lines, context).await? {
                 LoopStep::Cancelled => {
@@ -185,67 +179,99 @@ impl ClaudeClient {
                     return Err(turn_cancelled());
                 }
                 LoopStep::Suspended(continuation) => {
-                    self.kill().await;
-                    stream.discard(context.progress).await;
+                    self.abandon(stream, context.progress).await;
                     return Ok(PromptOutcome::Suspend(continuation));
                 }
                 LoopStep::Line(None) => {
-                    return self
-                        .finish_terminal(
-                            ClaudeTerminal::RuntimeFailure(
-                                "Claude CLI closed stdout before returning a result.".to_owned(),
-                            ),
-                            stream,
-                            context.progress,
-                        )
-                        .await;
+                    stream.discard(context.progress).await;
+                    return Ok(PromptOutcome::RuntimeFailure(
+                        "Claude CLI closed stdout before returning a result.".to_owned(),
+                    ));
                 }
                 LoopStep::Line(Some(raw)) => {
                     let Ok(parsed) = serde_json::from_str::<Value>(raw.trim()) else {
                         continue;
                     };
-                    if let Some(id) = reply_id(&parsed) {
-                        context.handler.reply_started(id);
+                    if let Some(id) = reply_id(&parsed)
+                        && context.handler.reply_started(Some(id))
+                    {
+                        self.abandon(stream, context.progress).await;
+                        return Ok(PromptOutcome::Waiting);
                     }
-                    if let Some(terminal) = self
+                    let terminal = self
                         .handle_message(
                             &parsed,
                             stream,
                             context.progress,
                             &mut context.session_refs,
                         )
-                        .await?
+                        .await?;
+                    if let Some(terminal) = terminal
+                        && let Some(outcome) = self.settle(terminal, stream, context).await?
                     {
-                        return self
-                            .finish_terminal(terminal, stream, context.progress)
-                            .await;
+                        return Ok(outcome);
                     }
                 }
             }
         }
     }
 
-    async fn finish_terminal(
+    /// Writing a prompt is the model call: after a stop nothing is sent, and a
+    /// blocked write does not hold the stop up.
+    async fn send_prompt(
+        &mut self,
+        message: &Value,
+        cancellation: &CancellationToken,
+    ) -> Result<(), AgentLoopError> {
+        tokio::select! {
+            biased;
+            () = cancellation.cancelled() => Err(turn_cancelled()),
+            written = self.write_stdin_line(message) => written,
+        }
+    }
+
+    /// What the program's `result` or a tool of its own means for the turn.
+    /// `None`: the same process was asked to go on.
+    async fn settle<H: ExternalToolHandler>(
         &mut self,
         terminal: ClaudeTerminal,
-        stream: &StreamAccumulator,
-        progress: &dyn AgentLoopProgress,
-    ) -> Result<PromptOutcome, AgentLoopError> {
-        match terminal {
-            ClaudeTerminal::Answer(answer) => {
-                stream.complete(progress).await;
-                Ok(PromptOutcome::Answer(answer))
-            }
+        stream: &mut StreamAccumulator,
+        context: &mut ExternalContext<'_, H>,
+    ) -> Result<Option<PromptOutcome>, AgentLoopError> {
+        let answer = match terminal {
+            ClaudeTerminal::Answer(answer) => answer,
             ClaudeTerminal::RuntimeFailure(message) => {
-                stream.discard(progress).await;
-                Ok(PromptOutcome::RuntimeFailure(message))
+                stream.discard(context.progress).await;
+                return Ok(Some(PromptOutcome::RuntimeFailure(message)));
             }
             ClaudeTerminal::ForeignTool(name) => {
-                self.kill().await;
-                stream.discard(progress).await;
-                Ok(PromptOutcome::ForeignTool(name))
+                self.abandon(stream, context.progress).await;
+                return Ok(Some(PromptOutcome::ForeignTool(name)));
+            }
+        };
+        match check_unless_stopped(context, &answer).await? {
+            AnswerCheck::Accepted(content) => {
+                stream.complete(context.progress).await;
+                Ok(Some(PromptOutcome::Answer(content)))
+            }
+            AnswerCheck::Continue(prompt) => {
+                stream.reject(context.progress).await;
+                *stream = StreamAccumulator::new();
+                self.send_prompt(&user_message(&prompt, &[]), context.cancellation)
+                    .await?;
+                Ok(None)
+            }
+            AnswerCheck::Wait => {
+                self.abandon(stream, context.progress).await;
+                Ok(Some(PromptOutcome::Waiting))
             }
         }
+    }
+
+    /// Ends the process and drops what it streamed: the turn goes on later.
+    async fn abandon(&mut self, stream: &StreamAccumulator, progress: &dyn AgentLoopProgress) {
+        self.kill().await;
+        stream.discard(progress).await;
     }
 
     async fn handle_message(

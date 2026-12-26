@@ -14,6 +14,7 @@ mod cli_reply_language;
 mod cli_surface;
 mod external_claude;
 mod external_one_shot;
+mod external_work;
 mod linux_sandbox;
 mod local_zone;
 mod long_paths;

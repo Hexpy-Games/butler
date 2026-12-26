@@ -9,7 +9,7 @@ use std::fs::OpenOptions;
 use std::io::Write;
 use std::path::PathBuf;
 
-use butler_e2e::e2e::fake_env::sensitive_env_names;
+use butler_e2e::e2e::fake_env::{last_work_id, sensitive_env_names, wait_for_file, with_work_id};
 use serde::Deserialize;
 use serde_json::{Value, json};
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader, Lines, Stdin};
@@ -37,6 +37,10 @@ enum Step {
     ToolUpdate {
         tool_update: String,
     },
+    /// The turn stops here until this file exists.
+    Wait {
+        wait_for: PathBuf,
+    },
     ToolCall {
         tool_call: Option<String>,
     },
@@ -51,6 +55,7 @@ struct FakeAgy {
     session_id: Option<String>,
     mcp_url: Option<String>,
     mcp_auth: Option<String>,
+    work_id: String,
 }
 
 type AnyErr = Box<dyn std::error::Error>;
@@ -69,6 +74,7 @@ async fn main() -> Result<(), AnyErr> {
         session_id: None,
         mcp_url: None,
         mcp_auth: None,
+        work_id: String::new(),
     };
     let env = json!({ "method": "env", "names": sensitive_env_names() });
     server.append_line(&env.to_string())?;
@@ -132,6 +138,9 @@ impl FakeAgy {
                     .collect();
                 let blocks = json!({ "method": "prompt_blocks", "texts": texts });
                 self.append_line(&blocks.to_string())?;
+                if let Some(work_id) = last_work_id(&texts.join("\n")) {
+                    self.work_id = work_id;
+                }
                 self.run_prompt(&session_id, index).await?;
                 self.reply(id, json!({ "stopReason": "end_turn" })).await
             }
@@ -154,11 +163,15 @@ impl FakeAgy {
             match step {
                 Step::Call { call } => {
                     let name = call["name"].as_str().unwrap_or_default();
-                    let (_, response) = self.call_mcp(None, name, &call["arguments"]).await?;
+                    let arguments = with_work_id(&call["arguments"], &self.work_id);
+                    let (_, response) = self.call_mcp(None, name, &arguments).await?;
                     let text = response
                         .pointer("/result/content/0/text")
                         .and_then(Value::as_str);
                     last_result = text.map_or_else(|| response.to_string(), str::to_owned);
+                    if let Some(work_id) = last_work_id(&last_result) {
+                        self.work_id = work_id;
+                    }
                     let logged = json!({ "method": "tool_result", "text": last_result });
                     self.append_line(&logged.to_string())?;
                 }
@@ -194,6 +207,7 @@ impl FakeAgy {
                     });
                     self.notify_update(session_id, update).await?;
                 }
+                Step::Wait { wait_for } => wait_for_file(&wait_for).await,
                 Step::ToolCall { tool_call } => {
                     let mut update = json!({
                         "sessionUpdate": "tool_call",

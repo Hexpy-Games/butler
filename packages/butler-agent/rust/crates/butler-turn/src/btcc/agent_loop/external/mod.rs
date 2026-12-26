@@ -34,7 +34,7 @@ use tokio_util::sync::CancellationToken;
 
 use crate::btcc::{
     AgentLoop, AgentLoopError, AgentLoopProgress, AgentLoopResult, BtccError, BtccRepositories,
-    RuntimeFailure, StateExecutionClaim, TurnRecord,
+    RuntimeFailure, StateExecutionClaim, SuspensionReason, TurnRecord,
 };
 use crate::workspace::SessionBindingStore;
 
@@ -197,6 +197,7 @@ impl ExternalAgentLoop {
             state,
             tools,
             reply: None,
+            disposition: None,
         };
         let mut context = ExternalContext {
             tool_rx,
@@ -218,7 +219,7 @@ impl ExternalAgentLoop {
             )
             .await;
         };
-        if matches!(outcome, PromptOutcome::Answer(_)) {
+        if matches!(outcome, PromptOutcome::Answer(_) | PromptOutcome::Waiting) {
             self.one_shot.end_rest(&input.turn.model_selection.provider);
         }
         finish_prompt_outcome(input, state, outcome).await
@@ -234,6 +235,10 @@ async fn finish_prompt_outcome(
         PromptOutcome::Answer(text) => finish(input, state, Ending::Answer(text.trim())).await,
         PromptOutcome::Suspend(continuation) => {
             finish(input, state, Ending::AwaitAuthority(continuation)).await
+        }
+        PromptOutcome::Waiting => {
+            let reason = SuspensionReason::WaitingForWorker;
+            finish(input, state, Ending::Suspend(reason)).await
         }
         PromptOutcome::RuntimeFailure(message) => {
             finish_external_failure(input, state, "external_agent_failed", message.trim()).await

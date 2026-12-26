@@ -1,0 +1,180 @@
+//! EXW-06 to EXW-09: an external program's answer is checked before delivery.
+
+use butler_e2e::e2e::{HarnessError, events::LiveEvents, gateway::turn_state, scenario::Access};
+use butler_platform::command_sandbox;
+use serde_json::{Value, json};
+use std::time::{Duration, Instant};
+
+use super::support::{CHECK, Cli, configure, payloads, script_hook, setup, start};
+use super::waiting::{call, say, settled_work};
+use crate::access_tiers::{approve, paused};
+
+/// EXW-06: an answer a Stop hook refuses once is replaced by the next one of
+/// the same process.
+async fn refused_answer_is_replaced(cli: Cli) -> Result<(), HarnessError> {
+    let setup = setup(cli, "EXW-06", Access::FullAccess)?;
+    let seen = setup.sandbox.home.join("payloads.jsonl");
+    let hook = script_hook(
+        &setup,
+        "observe",
+        &json!({"HOOK_OUTPUT":seen,"HOOK_STOP_ONCE":setup.sandbox.home.join("stop-once")}),
+    )?;
+    configure(&setup, &hook)?;
+    let run = start(
+        cli,
+        setup,
+        json!([[say("first-answer")], [say("second-answer")]]),
+    )
+    .await?;
+    let live = LiveEvents::subscribe(&run.s.gw, 0).await?;
+    run.s.gw.say_turn("general", "Answer me").await?;
+    run.answered("second-answer").await?;
+    assert_eq!(run.answers().await?, ["second-answer"]);
+    assert_eq!(run.processes(), 1);
+    let prompts = run.prompts();
+    assert_eq!(prompts.len(), 2, "{prompts:?}");
+    assert!(
+        prompts[1].starts_with(&format!("{CHECK}\n\nobserve: Continue once")),
+        "{prompts:?}"
+    );
+    let active: Vec<Value> = payloads(&seen)?
+        .iter()
+        .map(|payload| payload["stop_hook_active"].clone())
+        .collect();
+    assert_eq!(active, [false, true]);
+    live.wait_for(Duration::from_secs(10), |event| {
+        event["payload"]["event"]["payload"]["reason"] == "answer_rejected"
+    })
+    .await?;
+    run.s.finish().await
+}
+
+/// EXW-07: a hook that always refuses gets three requests in all, across an
+/// approval card, and then the answer is delivered.
+async fn refusals_are_limited(cli: Cli) -> Result<(), HarnessError> {
+    let setup = setup(cli, "EXW-07", Access::AskAlways)?;
+    let refuse = if command_sandbox::POSIX_SHELL {
+        "echo 'Not yet' >&2; exit 2"
+    } else {
+        "echo Not yet 1>&2 & exit /b 2"
+    };
+    configure(
+        &setup,
+        &json!({"id":"never","event":"Stop","type":"command","command":refuse,"timeout_ms":60000}),
+    )?;
+    let write = call("write_file", &json!({"path":"out.txt","content":"x"}));
+    let script = json!([
+        [say("answer-1")],
+        [write, say("not delivered")],
+        [say("answer-2")],
+        [say("answer-3")],
+        [say("answer-4")]
+    ]);
+    let run = start(cli, setup, script).await?;
+    let turn = paused(&run.s, "general", "Answer me").await?;
+    approve(&run.s, "general", "allow", None).await?;
+    run.answered("answer-4").await?;
+    let prompts = run.prompts();
+    assert_eq!(prompts.len(), 5, "{prompts:?}");
+    let checks = prompts.iter().filter(|p| p.starts_with(CHECK)).count();
+    assert_eq!(checks, 3, "{prompts:?}");
+    let ended = run.s.gw.turn("general", &turn).await?.unwrap();
+    assert_eq!(turn_state(&ended), "delivered", "{ended}");
+    let shown = run.answers().await?;
+    assert_eq!(shown, ["answer-4"]);
+    run.s.finish().await
+}
+
+/// EXW-08: once its Work is settled claude is told to report, its next command
+/// is refused, and answer blocks still run.
+#[tokio::test]
+async fn exw_08_claude_final_report_closes_execution() -> Result<(), HarnessError> {
+    butler_e2e::gate!();
+    let setup = setup(Cli::Claude, "EXW-08", Access::FullAccess)?;
+    let folder = setup.sandbox.chat_folder("general")?;
+    let command = call(
+        "run_command",
+        &json!({"command":"echo ran > ran.txt","summary":"Run step","state_effect":"mutation"}),
+    );
+    let blocks = call(
+        "answer_blocks",
+        &json!({"v":1,"blocks":[{"type":"cards","id":"methods","items":[
+            {"title":"Method A","text":"First method."},{"title":"Method B","text":"Second method."}]}]}),
+    );
+    let [plan, review, disposition] = settled_work();
+    let script = json!([[plan, review, disposition, command, blocks, say("report")]]);
+    let run = start(Cli::Claude, setup, script).await?;
+    run.s.gw.say_turn("general", "Record and report").await?;
+    run.answered("report").await?;
+    let results = run.tool_results();
+    assert_eq!(results.len(), 5, "{results:?}");
+    assert!(results[2].contains("Execution is settled."), "{results:?}");
+    assert!(
+        results[3].contains("final_report_tool_execution_blocked"),
+        "{results:?}"
+    );
+    assert!(results[4].contains("\"ok\":true"), "{results:?}");
+    assert!(!folder.join("ran.txt").exists());
+    let messages = run.s.gw.messages("general").await?;
+    let reply = messages.iter().find(|m| m["text"] == "report").unwrap();
+    assert_eq!(
+        reply["answer_blocks"].as_array().map(Vec::len),
+        Some(1),
+        "{reply}"
+    );
+    run.s.finish().await
+}
+
+/// EXW-09: a stop while the answer is being checked sends claude nothing more.
+#[tokio::test]
+async fn exw_09_claude_stop_during_the_check() -> Result<(), HarnessError> {
+    butler_e2e::gate!();
+    let setup = setup(Cli::Claude, "EXW-09", Access::FullAccess)?;
+    let held = setup.sandbox.home.join("held");
+    let release = setup.sandbox.home.join("release");
+    let hook = script_hook(
+        &setup,
+        "hold",
+        &json!({"HOOK_HELD":held,"HOOK_RELEASE":release,
+            "HOOK_TEXT":"{\"decision\":\"deny\",\"reason\":\"Go on\"}"}),
+    )?;
+    configure(&setup, &hook)?;
+    let mut run = start(
+        Cli::Claude,
+        setup,
+        json!([[say("held-answer")], [say("never")]]),
+    )
+    .await?;
+    let turn = run.s.gw.say_turn("general", "Answer me").await?;
+    let deadline = Instant::now() + Duration::from_secs(30);
+    while !held.exists() {
+        assert!(
+            Instant::now() < deadline,
+            "no check\n{}",
+            run.s.agent.logs()
+        );
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    let stopped = run
+        .s
+        .gw
+        .post(&format!("/turns/{turn}/cancel"), json!({}))
+        .await?;
+    assert_eq!(stopped.status, 202, "{}", stopped.text);
+    let ended = run
+        .s
+        .gw
+        .wait_terminal("general", &turn, Duration::from_secs(30))
+        .await?;
+    assert_eq!(turn_state(&ended), "cancelled", "{ended}");
+    std::fs::write(&release, "")?;
+    // A graceful restart waits out the cut run: what follows is what it sent.
+    run.s.restart().await?;
+    assert_eq!(run.prompts().len(), 1, "{:?}", run.prompts());
+    run.s.finish().await
+}
+
+both! {
+    refused_answer_is_replaced: exw_06_claude_refused_once, exw_06_agy_refused_once;
+    refusals_are_limited: exw_07_claude_refusal_limit, exw_07_agy_refusal_limit;
+}

@@ -10,11 +10,14 @@ use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-use butler_e2e::e2e::fake_env::sensitive_env_names;
-use env::{kept_names, turn_values, wait_for_file};
+use args::{CliArgs, parse_args};
+use butler_e2e::e2e::fake_env::{last_work_id, sensitive_env_names, wait_for_file, with_work_id};
+use env::{kept_names, turn_values};
 use serde_json::{Value, json};
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 
+#[path = "fake_claude/args.rs"]
+mod args;
 #[path = "fake_claude/env.rs"]
 mod env;
 #[path = "fake_claude/steps.rs"]
@@ -23,28 +26,13 @@ use steps::{BuiltinStep, CallStep, HookStep, Step, message_id};
 
 type FakeClaudeError = Box<dyn std::error::Error>;
 
-#[derive(Default)]
-struct CliArgs {
-    mcp_url: Option<String>,
-    mcp_auth: Option<String>,
-    hook_url: Option<String>,
-    hook_auth: Option<String>,
-    resume: Option<String>,
-    setting_sources: Option<String>,
-    on_failure: Option<String>,
-    tools: Option<String>,
-    mcp_timeout: Option<u64>,
-    always_load: bool,
-    permission_prompt_tool: bool,
-    settings_env: Value,
-}
-
 struct FakeClaude {
     args: CliArgs,
     log_path: PathBuf,
     client: reqwest::Client,
     stdout: tokio::io::Stdout,
     linger_until: Option<PathBuf>,
+    work_id: String,
 }
 
 #[tokio::main]
@@ -72,13 +60,14 @@ async fn main() -> Result<(), FakeClaudeError> {
     let script_path = PathBuf::from(std::env::var("FAKE_CLAUDE_SCRIPT")?);
     let log_path = PathBuf::from(std::env::var("FAKE_CLAUDE_LOG")?);
     let script: Vec<Vec<Step>> = serde_json::from_str(&std::fs::read_to_string(&script_path)?)?;
-    let launch_index = count_launches(&log_path);
+    let prompt_index = count_prompts(&log_path);
     let mut runner = FakeClaude {
         args,
         log_path,
         client: reqwest::Client::new(),
         stdout: tokio::io::stdout(),
         linger_until: None,
+        work_id: String::new(),
     };
     runner.append_line("launch")?;
     let resume_tag = runner.args.resume.as_deref().unwrap_or("none");
@@ -97,15 +86,27 @@ async fn main() -> Result<(), FakeClaudeError> {
             "claude_code_version": version()
         }))
         .await?;
-    let (said, failed) = runner
-        .run_steps(script.get(launch_index).cloned().unwrap_or_default())
-        .await?;
-    let mut result =
-        json!({"type":"result","subtype":"success","result":said,"session_id":session_id});
-    if failed {
-        result["is_error"] = json!(true);
+    runner.note_work_id(first.as_deref().unwrap_or_default());
+    let mut index = prompt_index;
+    loop {
+        let (said, failed) = runner
+            .run_steps(script.get(index).cloned().unwrap_or_default())
+            .await?;
+        let mut result =
+            json!({"type":"result","subtype":"success","result":said,"session_id":session_id});
+        if failed {
+            result["is_error"] = json!(true);
+        }
+        runner.write_json(&result).await?;
+        // Like the CLI, the process takes further prompts until stdin closes.
+        let Some(line) = lines.next_line().await? else {
+            break;
+        };
+        index = count_prompts(&runner.log_path);
+        let message: Value = serde_json::from_str(&line)?;
+        runner.append_line(&format!("followup={}", json!(texts_of(&message))))?;
+        runner.note_work_id(&line);
     }
-    runner.write_json(&result).await?;
     if let Some(release) = &runner.linger_until {
         wait_for_file(release).await;
         runner.append_line(&format!("exited={}", std::process::id()))?;
@@ -188,21 +189,23 @@ impl FakeClaude {
         self.append_line(&format!("settings_env={settings_env}"))?;
         self.append_line(&format!("pid={}", std::process::id()))?;
         let message: Value = serde_json::from_str(first_line)?;
-        let content = &message["message"]["content"];
-        let texts: Vec<&str> = match content.as_str() {
-            Some(text) => vec![text],
-            None => content
-                .as_array()
-                .into_iter()
-                .flatten()
-                .filter_map(|block| block["text"].as_str())
-                .collect(),
-        };
+        let texts = texts_of(&message);
         self.append_line(&format!("prompt_blocks={}", json!(texts)))?;
         self.append_line(&format!(
             "mentioned_files={}",
             json!(mentioned_files(&texts))
         ))
+    }
+
+    /// `line` is a stdin message or a tool result.
+    fn note_work_id(&mut self, line: &str) {
+        let text = serde_json::from_str::<Value>(line)
+            .ok()
+            .filter(|message| message["type"] == "user")
+            .map_or_else(|| line.to_owned(), |message| texts_of(&message).join("\n"));
+        if let Some(work_id) = last_work_id(&text) {
+            self.work_id = work_id;
+        }
     }
 
     async fn run_steps(&mut self, steps: Vec<Step>) -> Result<(String, bool), FakeClaudeError> {
@@ -232,9 +235,11 @@ impl FakeClaude {
                 Step::Say { say } => {
                     let say = say.replace("$LAST_RESULT", &last_result);
                     said.push_str(&say);
+                    let id = message_id();
+                    let content = json!([{"type": "text", "text": say}]);
                     self.write_json(&json!({
                         "type": "assistant",
-                        "message": {"role": "assistant", "content": [{"type": "text", "text": say}]}
+                        "message": {"id": id, "role": "assistant", "content": content}
                     }))
                     .await?;
                 }
@@ -252,7 +257,7 @@ impl FakeClaude {
     ) -> Result<String, FakeClaudeError> {
         let hook = HookStep {
             tool_name: format!("mcp__butler__{}", call.name),
-            tool_input: call.arguments,
+            tool_input: with_work_id(&call.arguments, &self.work_id),
         };
         let id = self.write_tool_use(message, &hook).await?;
         let (text, is_error) = if self.call_hook(&hook).await? == "allow" {
@@ -260,6 +265,7 @@ impl FakeClaude {
         } else {
             ("Denied by the hook.".to_owned(), true)
         };
+        self.note_work_id(&text);
         self.write_tool_result(&id, &text, is_error).await?;
         self.append_line(&format!("tool_result={}", text.replace('\n', " ")))?;
         Ok(text)
@@ -433,49 +439,25 @@ fn mentioned_files(texts: &[&str]) -> Vec<String> {
         .collect()
 }
 
-fn parse_args(token: &str) -> Result<CliArgs, FakeClaudeError> {
-    let mut parsed = CliArgs::default();
-    let mut iter = std::env::args().skip(1);
-    while let Some(flag) = iter.next() {
-        match flag.as_str() {
-            "--mcp-config" => {
-                if let Some(raw) = iter.next() {
-                    let config: Value = serde_json::from_str(&raw)?;
-                    let butler = &config["mcpServers"]["butler"];
-                    parsed.mcp_url = butler["url"].as_str().map(str::to_owned);
-                    parsed.mcp_timeout = butler["timeout"].as_u64();
-                    parsed.always_load = butler["alwaysLoad"] == true;
-                    parsed.mcp_auth = butler["headers"]["Authorization"]
-                        .as_str()
-                        .map(|value| value.replace("${BUTLER_TURN_TOKEN}", token));
-                }
-            }
-            "--settings" => {
-                if let Some(raw) = iter.next() {
-                    let settings: Value = serde_json::from_str(&raw)?;
-                    parsed.settings_env = settings["env"].clone();
-                    let hook = settings.pointer("/hooks/PreToolUse/0/hooks/0");
-                    parsed.hook_url = hook.and_then(|e| e["url"].as_str()).map(str::to_owned);
-                    parsed.on_failure = hook
-                        .and_then(|e| e["onFailure"].as_str())
-                        .map(str::to_owned);
-                    parsed.hook_auth = hook
-                        .and_then(|e| e["headers"]["Authorization"].as_str())
-                        .map(|value| value.replace("$BUTLER_TURN_TOKEN", token));
-                }
-            }
-            "--resume" => parsed.resume = iter.next(),
-            "--tools" => parsed.tools = iter.next(),
-            "--permission-prompt-tool" => parsed.permission_prompt_tool = true,
-            "--setting-sources" => parsed.setting_sources = iter.next(),
-            _ => {}
-        }
-    }
-    Ok(parsed)
+/// The prompts the script has served, over every process so far.
+fn count_prompts(log_path: &Path) -> usize {
+    std::fs::read_to_string(log_path).map_or(0, |text| {
+        text.lines()
+            .filter(|line| line.trim() == "launch" || line.starts_with("followup="))
+            .count()
+    })
 }
 
-fn count_launches(log_path: &Path) -> usize {
-    std::fs::read_to_string(log_path).map_or(0, |text| {
-        text.lines().filter(|line| line.trim() == "launch").count()
-    })
+/// The text blocks of a stdin user message.
+fn texts_of(message: &Value) -> Vec<&str> {
+    let content = &message["message"]["content"];
+    match content.as_str() {
+        Some(text) => vec![text],
+        None => content
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(|block| block["text"].as_str())
+            .collect(),
+    }
 }
