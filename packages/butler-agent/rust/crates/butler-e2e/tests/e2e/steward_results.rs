@@ -247,6 +247,11 @@ async fn retrying_a_failed_result_turn_keeps_it_off_the_chat() -> Result<(), Har
         .unwrap();
     let marker = &fresh["execution_controls"]["subsession_result"];
     assert_eq!(marker["result_id"], "steward-result-5", "{fresh}");
+    let run = &fresh["execution_controls"]["schedule_run"];
+    assert_eq!(
+        run["connector_event"], true,
+        "the outside-content mark is lost: {fresh}"
+    );
 
     let messages = s.gw.messages(CHAT).await?;
     let asked: Vec<&str> = messages
@@ -303,7 +308,8 @@ fn seed_failed_result_turn(s: &Scenario) {
     let db = sqlite::open(s.sandbox.data.join("app-server/butler-client.sqlite")).unwrap();
     let controls = json!({"subsession_result": {
         "relation_id": RELATION, "result_id": "steward-result-5", "safe_title": "Atlas",
-        "child_session_id": "child-00c0ffee"}});
+        "child_session_id": "child-00c0ffee"},
+        "schedule_run": {"unattended": true, "connector_event": true}});
     let fault = json!({"event": {"kind": "runtime.fault", "payload": {
         "faultId": "fault-1", "kind": "provider", "publicSummary": "The provider stopped.",
         "retryable": true}}});

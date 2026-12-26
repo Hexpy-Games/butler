@@ -2,6 +2,7 @@
 mod attention;
 pub(super) use attention::enqueue_attention;
 mod command_delivery;
+pub(super) use command_delivery::schedule_now;
 pub(in crate::gateway::application) mod command_event;
 mod decisions;
 pub(in crate::gateway::application) mod deletion;

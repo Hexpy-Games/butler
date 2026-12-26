@@ -277,6 +277,43 @@ impl CommandWakes for AppApplication {
     }
 }
 
+/// What the schedule `id` allows now: its access and its browser switches. A
+/// deleted one allows only reading; `None` when no schedule has that id.
+pub(in crate::gateway::application) fn schedule_now(
+    db: &Connection,
+    id: &str,
+) -> Result<Option<(AccessMode, ScheduleBrowserOptions)>, AppStorageError> {
+    let row = db
+        .query_row(
+            "SELECT state<>'deleted',access_mode,browser_signin,browser_payment FROM app_automations WHERE id=?1",
+            [id],
+            |r| {
+                Ok((
+                    r.get::<_, bool>(0)?,
+                    r.get::<_, String>(1)?,
+                    r.get::<_, bool>(2)?,
+                    r.get::<_, bool>(3)?,
+                ))
+            },
+        )
+        .optional()
+        .map_err(AppStorageError::sqlite)?;
+    Ok(row.map(|(live, mode, signin, payment)| {
+        if !live {
+            return (AccessMode::ReadOnly, ScheduleBrowserOptions::default());
+        }
+        let browser = ScheduleBrowserOptions {
+            signin,
+            payment,
+            headless: false,
+        };
+        (
+            AccessMode::parse(&mode).unwrap_or(AccessMode::ReadOnly),
+            browser,
+        )
+    }))
+}
+
 /// The command's starting access, narrowed by what its chat or schedule allows now.
 pub(super) fn access(
     db: &Connection,
@@ -291,16 +328,7 @@ pub(super) fn access(
         .filter(|id| !id.is_empty());
     let now = match schedule {
         // A deleted or missing schedule allows nothing beyond reading.
-        Some(id) => db
-            .query_row(
-                "SELECT access_mode FROM app_automations WHERE id=?1 AND state<>'deleted'",
-                [id],
-                |r| r.get::<_, String>(0),
-            )
-            .optional()
-            .map_err(AppStorageError::sqlite)?
-            .and_then(|mode| AccessMode::parse(&mode))
-            .unwrap_or(AccessMode::ReadOnly),
+        Some(id) => schedule_now(db, id)?.map_or(AccessMode::ReadOnly, |(access, _)| access),
         None => settings::conversation_access_mode(db, chat)?,
     };
     Ok(start.narrower(now))
@@ -321,14 +349,8 @@ pub(super) fn context(
         return Ok(Some(run));
     }
     // A deleted or missing schedule allows neither.
-    let (signin, payment) = db
-        .query_row(
-            "SELECT browser_signin,browser_payment FROM app_automations WHERE id=?1 AND state<>'deleted'",
-            [&run.automation_id],
-            |r| Ok((r.get::<_, bool>(0)?, r.get::<_, bool>(1)?)),
-        )
-        .optional()
-        .map_err(AppStorageError::sqlite)?
+    let allowed = schedule_now(db, &run.automation_id)?
+        .map(|(_, browser)| browser)
         .unwrap_or_default();
     // No stored switches refuse nothing, so they narrow like both on.
     let browser = run.browser.unwrap_or(ScheduleBrowserOptions {
@@ -337,8 +359,8 @@ pub(super) fn context(
         headless: false,
     });
     run.browser = Some(ScheduleBrowserOptions {
-        signin: browser.signin && signin,
-        payment: browser.payment && payment,
+        signin: browser.signin && allowed.signin,
+        payment: browser.payment && allowed.payment,
         ..browser
     });
     Ok(Some(run))
