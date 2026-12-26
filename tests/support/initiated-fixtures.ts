@@ -35,6 +35,11 @@ export function initiatedMessage(kind: "proposal" | "report" | "pause" | "routed
       deliverable: true, size_bytes: 6104, url: "/message-files/file-00000000-0000-4000-8000-000000000001", created_at: base.created_at!,
     }] };
 }
+/** A reply that failed and can be retried. */
+export function failedReply(id: string, initiated?: MessageRecord["initiated"]): MessageRecord {
+  return { id, chat_id: "general", turn_id: `turn-${id}`, role: "assistant", status: "failed", cursor: 1, created_at: "2026-10-26T23:00:00Z",
+    text: "", safe_error_code: "provider_unavailable", retryable: true, retry_mode: "fresh", initiated };
+}
 export function session(messages: MessageRecord[], id = "general"): SessionView {
   return { ...HARNESS_SS03_OBSERVER_VIEW, session_id: id, kind: "chat", parent_session_id: undefined, relation: undefined,
     messages, active_turn: null, latest_turn: null, artifacts: [], authority_requests: [], pending_questions: [], steward_children: [], status: "idle",
@@ -60,7 +65,15 @@ export async function installInitiatedGateway(page: Page, language: "ko" | "en",
     conversation_background: { source: { kind: "none" as const }, overlay: 0 } };
   const requests: { path: string; body: unknown; at: number }[] = [];
   await page.addInitScript(code => {
-    if (!localStorage.getItem("butler:app-ui-state:v1")) localStorage.setItem("butler:app-ui-state:v1", JSON.stringify({ schema: "butler.app-ui-state.v1", cached_at: new Date().toISOString(), active_session_id: "general", left_open: true, right_open: false }));
+    // A replaced history starts alone: before the App loads, drop its cached messages and open the new view's chat.
+    const replaced = sessionStorage.getItem("fixture:history-replaced");
+    if (replaced) {
+      sessionStorage.removeItem("fixture:history-replaced");
+      for (const key of Object.keys(localStorage)) if (key.startsWith("butler:message-cache:v1:")) localStorage.removeItem(key);
+    }
+    const stored = localStorage.getItem("butler:app-ui-state:v1");
+    if (!stored) localStorage.setItem("butler:app-ui-state:v1", JSON.stringify({ schema: "butler.app-ui-state.v1", cached_at: new Date().toISOString(), active_session_id: replaced ?? "general", left_open: true, right_open: false }));
+    else if (replaced) localStorage.setItem("butler:app-ui-state:v1", JSON.stringify({ ...JSON.parse(stored), active_session_id: replaced }));
     const notifications: unknown[] = [];
     Object.assign(window, { __notifications: notifications });
     const ipcRenderer = {
@@ -120,6 +133,7 @@ export async function installInitiatedGateway(page: Page, language: "ko" | "en",
     if (path.endsWith("/runs")) return send({ runs: [] });
     if (path.endsWith("/pending-asks")) return send({ session_id: "general", asks: [], open_count: 0 });
     if (path.includes("wallpaper")) return send({ modules: [], assets: [] });
+    if (path === "/canon/mcp-grants") return send({ grants: [] });
     return send({});
   });
   await installSmokeUiAssets(page, root);
@@ -130,18 +144,17 @@ export async function installInitiatedGateway(page: Page, language: "ko" | "en",
       id: ++eventId, type, created_at: "2026-10-26T21:00:00Z", payload,
     });
   };
+  const reloadWithNewHistory = async () => {
+    await page.evaluate(id => sessionStorage.setItem("fixture:history-replaced", id), view.session_id);
+    await page.reload();
+  };
   return { requests, emit, async showView(next: SessionView) {
     view = next;
-    await page.evaluate(id => {
-      const key = "butler:app-ui-state:v1";
-      const cached = JSON.parse(localStorage.getItem(key)!);
-      localStorage.setItem(key, JSON.stringify({ ...cached, active_session_id: id }));
-    }, next.session_id);
-    await page.reload();
+    await reloadWithNewHistory();
   }, async show(message: MessageRecord) {
     const sameMessage = view.messages[0]?.id === message.id;
     view = session([message]);
-    if (!sameMessage) await page.reload();
+    if (!sameMessage) await reloadWithNewHistory();
     else await emit("message.updated", { session_id: "general", message });
   }, async arrive(message: MessageRecord) {
     view = session([message]); general.unread = true;

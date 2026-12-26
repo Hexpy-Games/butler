@@ -935,9 +935,11 @@ export interface MessageRecord {
   quiet?: boolean;
   /** Terminal failure grouped with this turn's retained partial answer. */
   failure_notice?: MessageRecord;
-  /** A later accepted turn exists in the chat: this failure is history, no card. */
+  /** A later turn settled this failure: it is history, no card. */
   superseded?: boolean;
   initiated?: import("./initiatedTypes").InitiatedOrigin;
+  /** The turn a retried reply's turn retries. */
+  retries_turn_id?: string;
   question_answer?: AnsweredUserQuestions;
   question_summary?: UserQuestion[];
   system_event_kind?: "context.compaction.started" | "context.compaction.completed";

@@ -351,6 +351,11 @@
               "maximum": 65535,
               "description": "With background: the port the server listens on; the start waits until it accepts connections (at most 10 s). Open it with browser_open http://localhost:<port>."
             },
+            "wake": {
+              "type": "string",
+              "enum": ["exit", "output"],
+              "description": "With background: start a new reply in this conversation when the command ends (exit), or on each new stdout line and at its end (output). Then end your reply instead of polling. For output, print one complete line per event, flush each line, and print failures too. summary is then shown above each new reply as the command's name: say what it does in the user's language, such as '앱 빌드', not the command."
+            },
             "sandbox": {
               "type": "string",
               "enum": [
@@ -10396,6 +10401,11 @@
             "minimum": 1024,
             "maximum": 65535,
             "description": "With background: the port the server listens on; the start waits until it accepts connections (at most 10 s). Open it with browser_open http://localhost:<port>."
+          },
+          "wake": {
+            "type": "string",
+            "enum": ["exit", "output"],
+            "description": "With background: start a new reply in this conversation when the command ends (exit), or on each new stdout line and at its end (output). Then end your reply instead of polling. For output, print one complete line per event, flush each line, and print failures too. summary is then shown above each new reply as the command's name: say what it does in the user's language, such as '앱 빌드', not the command."
           },
           "sandbox": {
             "type": "string",

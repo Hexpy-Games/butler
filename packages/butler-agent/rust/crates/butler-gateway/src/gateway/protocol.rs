@@ -231,7 +231,6 @@ pub enum ChangedFileLineType {
     Deleted,
 }
 
-/// The server-selected action for a terminal failure.
 #[derive(Clone, Debug, Deserialize, Serialize)]
 pub struct MessageRecord {
     /// Posted inside quiet hours: no OS notification. Omitted when false.
@@ -240,6 +239,8 @@ pub struct MessageRecord {
     /// Open origin contract: S4 work results and S5 connector briefs add kinds.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub initiated: Option<Value>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub retries_turn_id: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub content_parts: Option<MessageContent>,
     pub id: String,

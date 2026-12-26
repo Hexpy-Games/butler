@@ -132,7 +132,7 @@ impl GuidedTurnFactoryAdapter {
                 .await?
                 .unwrap_or_default())
         } else {
-            Ok(turn.original_message.clone())
+            Ok(turn.text_unless_outside())
         }
     }
 
@@ -382,6 +382,7 @@ impl GuidedTurnFactoryAdapter {
             language,
             turn.original_message.clone(),
         )?
+        .with_outside_request(turn.text_from_outside())
         .with_capability_recovery(&phase.authorized_names, self.preparation.journal.clone());
         let tools = GuidedWorkTools::new(
             self.preparation.work.clone(),

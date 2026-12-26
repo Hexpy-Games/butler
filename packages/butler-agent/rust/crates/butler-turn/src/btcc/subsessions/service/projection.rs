@@ -81,6 +81,34 @@ impl SubsessionService {
             }))
     }
 
+    /// The App conversation this session itself is; `None` for a delegated child and a background run.
+    pub async fn app_conversation(&self, session_id: &str) -> Result<Option<String>, BtccError> {
+        let relation = self
+            .repository
+            .by_child(session_id.to_owned())
+            .await
+            .map_err(BtccError::from)?;
+        if relation.is_some() {
+            return Ok(None);
+        }
+        let binding = self
+            .bindings
+            .get_by_session_id(session_id)
+            .await
+            .map_err(BtccError::from)?;
+        Ok(binding
+            .filter(|binding| binding.role == crate::workspace::SessionRole::Butler)
+            .and_then(|binding| {
+                binding
+                    .transport_bindings
+                    .into_iter()
+                    .find(|transport| {
+                        transport.transport == "app" && !transport.peer_id.trim().is_empty()
+                    })
+                    .map(|transport| transport.peer_id)
+            }))
+    }
+
     /// Prompt lines describing the parent's worker tasks.
     pub async fn worker_prompt_lines(
         &self,

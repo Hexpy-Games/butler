@@ -52,11 +52,19 @@ async fn purge_removes_text_and_keeps_a_twin_chat() -> Result<(), HarnessError> 
     seed_leftovers(&s, &a.0, &a.1)?;
     seed_leftovers(&s, &b.0, &b.1)?;
     seed_tool_use(&s, &a.0, &a.1)?;
+    seed_triggers(&s, &a.0, &a.1)?;
+    seed_triggers(&s, &b.0, &b.1)?;
+    // Failed, so that no start sends it.
+    seed_queued_run(&s, &a.0, "failed", &a.1)?;
+    let other_triggers = trigger_rows(&s, &b.1)?;
+    // The five triggers and the leftovers' proposal.
+    assert_eq!(other_triggers.len(), 6);
     assert_stored(&holders(&data, &a.1)?);
     let held = stores(&holders(&data, &b.1)?);
     let keys = chat_keys(&s, &b.0)?;
     let rows = lasting_rows(&s, &keys)?;
     s.gw = s.agent.start_again().await?;
+    waiting_command(&s, &a.0, &a.1).await?;
     let totals = usage(&s).await?;
     let probe = &totals["tools"]["byTool"][TOOL];
     assert_eq!(
@@ -69,6 +77,7 @@ async fn purge_removes_text_and_keeps_a_twin_chat() -> Result<(), HarnessError> 
 
     delete(&s, &a.0).await?;
     purged(&s, &a.0).await?;
+    assert_stays_quiet(&s, &a.0, &a.1).await?;
     let view =
         s.gw.get(&format!("/session-view?session_id={}", a.0))
             .await?;
@@ -95,6 +104,7 @@ async fn purge_removes_text_and_keeps_a_twin_chat() -> Result<(), HarnessError> 
     assert_eq!(left, [] as [PathBuf; 0]);
     assert_eq!(stores(&holders(&data, &b.1)?), held);
     assert_eq!(lasting_rows(&s, &keys)?, rows);
+    assert_eq!(trigger_rows(&s, &b.1)?, other_triggers);
 
     s.gw = s.agent.start_again().await?;
     let first = s.provider()?.requests().len();
@@ -419,6 +429,11 @@ async fn purge_of_a_general_archive_keeps_general() -> Result<(), HarnessError> 
     text_complete(&s.sandbox.data, 1).await?;
     let (old_posted, new_posted) = (needle(), needle());
     seed_posted(&s, &old_posted)?;
+    seed_triggers(&s, "general", &old)?;
+    let held = needle();
+    seed_unposted(&s, &old, &held)?;
+    let held_rows = unposted_rows(&s, &held)?;
+    assert_eq!(held_rows.len(), 1);
     let cleared =
         s.gw.post("/sessions/general/clear", json!({"title":"Saved"}))
             .await?;
@@ -427,14 +442,24 @@ async fn purge_of_a_general_archive_keeps_general() -> Result<(), HarnessError> 
         .as_str()
         .unwrap()
         .to_owned();
+    // The accepted run keeps its schedule's name, the queued one loses it.
+    let named = "SELECT count(*) FROM app_automation_run_inputs WHERE title=?1";
+    assert_eq!(scalar(&*open(&s, APP)?, named, &old)?, 1);
     run(&s, "general", &new, json!([]), &format!("Reply {new}")).await?;
     text_complete(&s.sandbox.data, 2).await?;
     visit(&s, "general", &format!("Visit {new}")).await?;
     seed_posted(&s, &new_posted)?;
+    seed_triggers(&s, "general", &new)?;
+    let newer_triggers = trigger_rows(&s, &new)?;
+    assert_eq!(newer_triggers.len(), 5);
     let turns = s.gw.turns("general").await?;
     s.agent.terminate().await?;
     let data = s.sandbox.data.clone();
-    assert_ne!(holders(&data, &old)?, [] as [PathBuf; 0]);
+    let stored = holders(&data, &old)?;
+    for place in ["app_initiated_messages", "app_automation_run_inputs"] {
+        let table = PathBuf::from(format!("{APP}:{place}"));
+        assert!(stored.contains(&table), "{stored:#?}");
+    }
     s.gw = s.agent.start_again().await?;
     delete(&s, &archive).await?;
     purged(&s, &archive).await?;
@@ -444,6 +469,8 @@ async fn purge_of_a_general_archive_keeps_general() -> Result<(), HarnessError> 
     assert_eq!(holders(&data, &old)?, [] as [PathBuf; 0]);
     assert_eq!(holders(&data, &old_posted)?, [] as [PathBuf; 0]);
     assert_eq!(posted_rows(&s, &new_posted)?, [1, 1, 1]);
+    assert_eq!(trigger_rows(&s, &new)?, newer_triggers);
+    assert_eq!(unposted_rows(&s, &held)?, held_rows);
     let kept = holders(&data, &new)?;
     for place in [APP, BTCC, CONVERSATIONS, "cognition/memory/generations/"] {
         assert!(

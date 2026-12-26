@@ -115,7 +115,20 @@ pub(in crate::gateway::application) fn save_reply_quiet(
     now: &str,
 ) -> Result<(), AppStorageError> {
     let quiet = super::Gate::for_admission(db, facts, now)?.quiet()?;
-    db.execute("UPDATE turns SET quiet=?1 WHERE id=?2 AND (json_type(execution_controls_json,'$.subsession_result')='object' OR json_type(execution_controls_json,'$.schedule_run')='object')", params![quiet,turn]).map_err(AppStorageError::sqlite)?;
+    db.execute("UPDATE turns SET quiet=?1 WHERE id=?2 AND (json_type(execution_controls_json,'$.subsession_result')='object' OR json_type(execution_controls_json,'$.schedule_run')='object' OR EXISTS(SELECT 1 FROM app_initiated_messages i WHERE i.message_id=turns.user_message_id AND i.kind='command_event'))", params![quiet,turn]).map_err(AppStorageError::sqlite)?;
+    Ok(())
+}
+
+/// A woken reply can fail before any answer is saved, so its turn takes the
+/// quiet-hours decision when it is accepted too.
+pub(in crate::gateway::application) fn save_wake_quiet(
+    db: &Connection,
+    turn: &str,
+    facts: &AppSettingsFacts,
+    now: &str,
+) -> Result<(), AppStorageError> {
+    let quiet = super::Gate::for_admission(db, facts, now)?.quiet()?;
+    db.execute("UPDATE turns SET quiet=?1 WHERE id=?2 AND EXISTS(SELECT 1 FROM app_initiated_messages i WHERE i.message_id=turns.user_message_id AND i.kind='command_event')", params![quiet,turn]).map_err(AppStorageError::sqlite)?;
     Ok(())
 }
 

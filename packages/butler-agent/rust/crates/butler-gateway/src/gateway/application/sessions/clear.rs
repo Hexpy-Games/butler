@@ -3,6 +3,7 @@ use super::{identity::runtime_hint, read};
 use crate::gateway::application::{
     AppApplication, AppIdentityClock, AppStorageError, app_error, canon_queue,
     events::{self, EventSubscribers},
+    initiated::{command_event, deletion},
 };
 use crate::gateway::{AppEventEnvelope, GatewayApplicationError};
 use rusqlite::{Connection, params};
@@ -129,6 +130,8 @@ fn clear(
     timed_execute(&tx, "INSERT INTO app_general_history(archive_id,first_rowid,last_rowid) SELECT ?1,COALESCE((SELECT MAX(last_rowid) FROM app_general_history),0)+1,(SELECT COALESCE(MAX(rowid),0) FROM messages WHERE chat_id='general') WHERE EXISTS(SELECT 1 FROM messages WHERE chat_id='general' AND rowid>COALESCE((SELECT MAX(last_rowid) FROM app_general_history),0))", [&archived_id]).map_err(sql_error)?;
     timed_execute(&tx, "UPDATE session_queued_messages SET state='deleted',claim_id=NULL,claim_owner=NULL,claimed_at=NULL,lease_expires_at=NULL,updated_at=?1 WHERE chat_id='general' AND (state='queued' OR (state='dispatching' AND turn_id IS NULL))", [&now]).map_err(sql_error)?;
     timed_execute(&tx, "UPDATE app_initiated_messages SET state='withdrawn',posting=0 WHERE chat_id='general' AND kind='work_result' AND state='held'", []).map_err(sql_error)?;
+    command_event::withdraw_chat(&tx, "general").map_err(app_error)?;
+    deletion::empty_undeliverable(&tx, "general").map_err(app_error)?;
     transfer_history(&tx, &archived_id)?;
     timed_execute(&tx, "UPDATE chats SET conversation_session_id=NULL,runtime_session_hint=?1,updated_at=?2 WHERE id='general'", params![fresh_hint,now]).map_err(sql_error)?;
     timed_execute(

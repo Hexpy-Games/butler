@@ -119,7 +119,7 @@ pub(super) fn resolve_for_message_send(
         controls = normalize_controls(controls, &available_models(facts));
     }
     // A message the person did not write is held to plan mode only if it says so.
-    controls.plan_mode &= origin != InputOrigin::System || request.plan_mode.is_some();
+    controls.plan_mode &= origin == InputOrigin::User || request.plan_mode.is_some();
     assert_selectable(&controls.model, &available_models(facts))?;
     let revision = revision(db, &revision_key)?;
     let source = if message_override {

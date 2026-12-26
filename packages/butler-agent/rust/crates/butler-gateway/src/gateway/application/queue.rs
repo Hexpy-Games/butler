@@ -132,7 +132,7 @@ pub(super) fn reserve(
                 input.project_source_refs_json,
                 input.created_at,
                 input.hook_context_json,
-                input.origin == InputOrigin::System,
+                input.origin != InputOrigin::User,
             ],
         )
         .map_err(AppStorageError::sqlite)?;

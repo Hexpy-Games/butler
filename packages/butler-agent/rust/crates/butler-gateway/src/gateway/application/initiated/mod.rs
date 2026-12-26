@@ -1,7 +1,10 @@
 //! Butler-authored conversation messages. Origins are open for S4/S5 kinds.
 mod attention;
 pub(super) use attention::enqueue_attention;
+mod command_delivery;
+pub(in crate::gateway::application) mod command_event;
 mod decisions;
+pub(in crate::gateway::application) mod deletion;
 mod failures;
 mod gate;
 mod notes;
@@ -19,10 +22,10 @@ mod proposals;
 mod research;
 mod retry;
 mod work;
-pub(super) use failures::save_reply_quiet;
+pub(super) use failures::{save_reply_quiet, save_wake_quiet};
 
 pub(super) use decisions::Decisions;
 pub(super) use gate::{Composing, Gate, Hold};
-pub(super) use projection::{origin, quiet};
+pub(super) use projection::{origin, quiet, set_origin};
 
 pub(super) use proposals::public_proposals;

@@ -9,6 +9,7 @@ pub(super) fn create(connection: &Connection) -> Result<(), AppStorageError> {
     connection
         .execute_batch(SIGNIN_SCHEMA)
         .map_err(AppStorageError::sqlite)?;
+    super::migration::ensure_column(connection, "app_automation_run_inputs", "title", "TEXT")?;
     migrate_accounts(connection)
 }
 

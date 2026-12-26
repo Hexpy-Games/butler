@@ -1,11 +1,13 @@
 //! Who plan mode applies to, the default setting, and a proposal's lifetime.
-use super::{accepted::delegate_held, *};
+use super::{accepted::delegate_held, gate::assert_refused, *};
 use crate::connectors;
-use crate::manage_chats::access::{latest_turn, next_stopped, put_off, send_answer};
+use crate::manage_chats::access::{latest_turn, next_stopped, put_off, send_answer, unavailable};
+use crate::manage_chats::ask;
 use crate::{
     purge_support::{holders, needle},
     purged::purged,
 };
+use butler_e2e::e2e::{cassette::ResponseRecord, matching::turn_prompt};
 use std::{
     collections::BTreeMap,
     path::{Path, PathBuf},
@@ -76,6 +78,83 @@ async fn plm_15_16_other_origins() -> Result<(), HarnessError> {
         let turn = late_answer(&mut s, call, restart).await?;
         assert_eq!(turn["execution_controls"]["plan_mode"], true, "{turn}");
     }
+    s.finish().await
+}
+
+/// A woken turn that tries a write and then proposes; the rest is the plan stub.
+fn woken_writes(body: &Value) -> Option<ResponseRecord> {
+    let mut body = body.clone();
+    if turn_prompt(&body).contains("[Background command]") {
+        let write = json!({"id":"woken-write","name":"write_file",
+            "arguments":{"path":"woken.txt","content":"changed"}});
+        let mark = json!({"id":"woken-mark","name":"propose_plan","arguments":{"title":"Tidy up"}});
+        let spec =
+            json!({"rounds":[{"calls":[write]},{"calls":[mark]},{"say":"Tidy.","calls":[]}]});
+        let text = format!("## Current request\nfixture-plan:{spec}");
+        let item = json!({"role":"user","content":[{"type":"input_text","text":text}]});
+        body["input"].as_array_mut()?.push(item);
+    }
+    stub::respond(&body)
+}
+
+/// A woken reply follows the chat's mode, not the mode its command started in.
+#[tokio::test]
+async fn a_woken_reply_follows_plan_mode() -> Result<(), HarnessError> {
+    butler_e2e::gate!();
+    let s = setup("PLM-WOKEN", Access::FullAccess).await?;
+    let folder = s.sandbox.chat_folder("general")?;
+    let wait = json!({"command":"while [ ! -f go ]; do sleep 0.2; done","summary":"Wait",
+        "state_effect":"mutation","background":true,"wake":"exit"});
+    let started = ask(&s, "general", "start", "run_command", wait).await?;
+    assert_eq!(turn_state(&started), "delivered", "{started}");
+    plan_mode(&s, "general", true).await?;
+    s.provider()?.set_chat_responder(woken_writes);
+    let before = turn_ids(&s, "general").await?;
+    std::fs::write(folder.join("go"), "")?;
+    let turn = next_turn(&s, "general", &before, STOPPED).await?;
+    assert_eq!(turn_state(&turn), "delivered", "{turn}");
+    assert_eq!(turn["execution_controls"]["plan_mode"], true, "{turn}");
+    assert_refused(&s, "woken-write").await?;
+    assert!(!folder.join("woken.txt").exists());
+    let reply = reply_of(&s, "general", &id_of(&turn)).await?;
+    assert_eq!(reply["plan_proposal"]["status"], "pending", "{reply}");
+    s.finish().await
+}
+
+/// The retried woken reply keeps the mode the chat has on by then.
+#[tokio::test]
+async fn a_fresh_retry_of_a_woken_reply_follows_plan_mode() -> Result<(), HarnessError> {
+    butler_e2e::gate!();
+    let s = setup("PLM-WOKEN-RETRY", Access::FullAccess).await?;
+    let folder = s.sandbox.chat_folder("general")?;
+    let wait = json!({"command":"while [ ! -f go ]; do sleep 0.2; done","summary":"Wait",
+        "state_effect":"mutation","background":true,"wake":"exit"});
+    let started = ask(&s, "general", "start", "run_command", wait).await?;
+    assert_eq!(turn_state(&started), "delivered", "{started}");
+    s.provider()?.set_chat_responder(unavailable);
+    let before = turn_ids(&s, "general").await?;
+    std::fs::write(folder.join("go"), "")?;
+    let failed = next_turn(&s, "general", &before, STOPPED).await?;
+    assert_eq!(turn_state(&failed), "failed", "{failed}");
+    assert_eq!(failed["execution_controls"]["plan_mode"], false, "{failed}");
+    let first = reply_of(&s, "general", &id_of(&failed)).await?;
+    assert!(first.get("retries_turn_id").is_none(), "{first}");
+    let origin = first["initiated"].clone();
+    assert_eq!(origin["kind"], "command_event", "{origin}");
+    plan_mode(&s, "general", true).await?;
+    s.provider()?.set_chat_responder(woken_writes);
+    let before = turn_ids(&s, "general").await?;
+    let path = format!("/turns/{}/retry-current", id_of(&failed));
+    let retry = s.gw.post(&path, json!({})).await?;
+    assert_eq!(retry.status, 202, "{}", retry.text);
+    let turn = next_turn(&s, "general", &before, STOPPED).await?;
+    assert_eq!(turn_state(&turn), "delivered", "{turn}");
+    assert_eq!(turn["execution_controls"]["plan_mode"], true, "{turn}");
+    assert_refused(&s, "woken-write").await?;
+    assert!(!folder.join("woken.txt").exists());
+    let reply = reply_of(&s, "general", &id_of(&turn)).await?;
+    assert_eq!(reply["initiated"], origin, "{reply}");
+    assert_eq!(reply["retries_turn_id"], id_of(&failed), "{reply}");
     s.finish().await
 }
 

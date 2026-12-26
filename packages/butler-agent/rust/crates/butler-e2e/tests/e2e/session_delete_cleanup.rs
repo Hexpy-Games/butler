@@ -12,10 +12,13 @@ use crate::idle_resources::writes::quiet_after_settle;
 use crate::purged::purged;
 use butler_e2e::e2e::{
     HarnessError,
+    cassette::ResponseRecord,
+    provider::{is_title_request, title_response},
     scenario::{Scenario, Setup},
 };
 use butler_platform::process_control::{Liveness, liveness};
 use butler_platform::sqlite;
+use purge::support::{holders, needle};
 use rusqlite::{Connection, params};
 use serde_json::json;
 use sha2::{Digest, Sha256};
@@ -235,6 +238,36 @@ async fn recovered(s: &Scenario, deleted: &Deleted) -> Result<(), HarnessError> 
     Ok(())
 }
 
+/// Runs a schedule named `name` in `chat` while the model refuses, then retries it.
+async fn retried_schedule_reply(s: &Scenario, chat: &str, name: &str) -> Result<(), HarnessError> {
+    s.provider()?.set_chat_responder(|body| {
+        (!is_title_request(body)).then(|| ResponseRecord {
+            status: 503,
+            headers: vec![],
+            chunks: vec![],
+        })
+    });
+    let schedule = json!({"id":"doomed","title":name,"prompt_body":"Prepare a report.",
+        "target_session_id":chat,"schedule_type":"interval","interval_seconds":86400,
+        "start_at":"2999-01-01T00:00:00.000Z"});
+    let created = s.gw.post("/automations", schedule).await?;
+    assert_eq!(created.status, 201, "{created:?}");
+    let run = s.gw.post("/automations/doomed/run", json!({})).await?;
+    assert_eq!(run.status, 202, "{run:?}");
+    let failed = run.data()["run"]["turn_id"].as_str().unwrap().to_owned();
+    s.gw.wait_terminal(chat, &failed, Duration::from_secs(90))
+        .await?;
+    s.provider()?
+        .set_chat_responder(|_| Some(title_response("Retried.")));
+    let path = format!("/turns/{failed}/retry-current");
+    let retry = s.gw.post(&path, json!({})).await?;
+    assert_eq!(retry.status, 202, "{retry:?}");
+    let fresh = retry.data()["turn"]["id"].as_str().unwrap().to_owned();
+    s.gw.wait_terminal(chat, &fresh, Duration::from_secs(90))
+        .await?;
+    Ok(())
+}
+
 #[tokio::test]
 async fn failed_step_runs_rest_and_recovers_on_restart() -> Result<(), HarnessError> {
     butler_e2e::gate!();
@@ -277,6 +310,9 @@ async fn next_permanent_delete_recovers_previous_cleanup() -> Result<(), Harness
     fail_delete(&s, &deleted).await?;
     outputs(&s)?.execute_batch("DROP TRIGGER fail_delete")?;
     let other = chat(&s).await?;
+    // The second chat holds a failed schedule reply and its retry.
+    let name = needle();
+    retried_schedule_reply(&s, &other, &name).await?;
     let reply =
         s.gw.delete(&format!("/sessions/{other}?permanent=true"))
             .await?;
@@ -292,5 +328,8 @@ async fn next_permanent_delete_recovers_previous_cleanup() -> Result<(), Harness
         )?,
         0
     );
+    s.agent.terminate().await?;
+    assert_eq!(holders(&s.sandbox.data, &name)?, [] as [PathBuf; 0]);
+    s.gw = s.agent.start_again().await?;
     s.finish().await
 }

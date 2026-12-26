@@ -8,6 +8,7 @@ export * from "./canon-proposal-contracts.ts";
 export * from "./canon-queue-contracts.ts";
 export * from "./dashboard-space-contracts.ts";
 export * from "./image-approval.ts";
+export * from "./initiated-caption.ts";
 export * from "./message-session-contracts.ts";
 export * from "./pending-asks-contracts.ts";
 export * from "./permission-grants.ts";

@@ -150,6 +150,12 @@ pub(super) fn resolve_message(
         if connected {
             resolution.persisted["message_origin"] = "connector".into();
         }
+        let text = request.text.as_ref().and_then(Value::as_str);
+        let event = origin == InputOrigin::CommandEvent;
+        let text = text.unwrap_or_default();
+        if super::initiated::command_event::post(db, id, text, event, now)? {
+            resolution.persisted["message_origin"] = "command_event".into();
+        }
     }
     Ok(resolution)
 }

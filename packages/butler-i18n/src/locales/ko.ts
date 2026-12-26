@@ -1256,6 +1256,7 @@ rowMenu: (title) => `${title} 메뉴`, organized: (title) => `${title} 그룹으
     initiated: {
       workFailed: (state, reasonCode) => workFailureLine("ko-KR", state, reasonCode),
       viewWork: "작업 보기", needsApproval: "확인 필요",
+      triggers: { command: "백그라운드 명령", schedule: "예약 작업", suggestion: "제안", work: "하위 작업" },
       noThanks: "괜찮아요", soundsGood: "좋아요",
       dontSuggest: "앞으로 제안 받지 않기", mutedTopic: topic => `제안 받지 않아요 · ${topic}`, openConversation: title => `‘${title}’ 열기`,
       created: action => `만들었어요 · ${action}`, skipped: action => `안 만들었어요 · ${action}`,

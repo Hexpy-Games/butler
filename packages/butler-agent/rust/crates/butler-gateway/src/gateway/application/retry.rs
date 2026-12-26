@@ -159,11 +159,28 @@ impl AppApplication {
             return Ok(result);
         }
         let operation_turn = turn_id.clone();
+        let facts = self.dependencies.settings_facts.snapshot()?;
+        let subscribers = self.subscribers.clone();
+        let now = self.dependencies.identity_clock.now_iso();
         let source = self
             .storage
-            .execute(move |db| current_controls_retry_source(db, &operation_turn))
+            .execute(move |db| {
+                let mut source = current_controls_retry_source(db, &operation_turn)?;
+                // A woken reply's retry also keeps plan mode the chat has on now.
+                if source.command.is_some() {
+                    let chat = &source.chat_id;
+                    let (controls, _) =
+                        settings::session_controls_view(db, &subscribers, &facts, chat, &now)?;
+                    source.plan_mode = Some(controls.plan_mode || source.plan_mode == Some(true));
+                }
+                Ok(source)
+            })
             .await
             .map_err(map_retry_error)?;
+        let (access, schedule_run) = match source.command {
+            Some((access, run)) => (Some(settings::access_mode_name(&access).into()), run),
+            None => (None, None),
+        };
         let request = MessageSendRequest {
             image_edit: None,
             expected_project_id: None,
@@ -180,10 +197,10 @@ impl AppApplication {
             )),
             model: None,
             reasoning_effort: None,
-            access_mode: None,
+            access_mode: access,
             plan_mode: source.plan_mode.map(Value::Bool),
             subsession_result: source.subsession_result,
-            schedule_run: None,
+            schedule_run,
         };
         self.send_with_reused_attachments(
             SendMessageCommand {

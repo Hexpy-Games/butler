@@ -270,7 +270,9 @@ pub(super) fn create_post_backfill_indexes(connection: &Connection) -> Result<()
              CREATE INDEX IF NOT EXISTS messages_streaming_turn_idx \
                ON messages(turn_id) WHERE role='assistant' AND status='streaming';\
              CREATE INDEX IF NOT EXISTS messages_assistant_turn_idx \
-               ON messages(chat_id,turn_id) WHERE role='assistant';",
+               ON messages(chat_id,turn_id) WHERE role='assistant';\
+             CREATE INDEX IF NOT EXISTS turns_fresh_retry_idx \
+               ON turns(fresh_retry_queue_id) WHERE fresh_retry_queue_id IS NOT NULL;",
         )
         .map_err(AppStorageError::sqlite)
 }

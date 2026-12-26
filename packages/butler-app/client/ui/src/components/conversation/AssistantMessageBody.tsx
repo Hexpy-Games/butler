@@ -3,6 +3,7 @@ import { useCanonProposals } from "../canon/useCanonProposal.ts";
 import type { ReplyProposal } from "@/app/canonProposals";
 import { useButlerStore } from "@/app/store.ts";
 import { InitiatedApprovalLine } from "./InitiatedApprovalLine";
+import { InitiatedCaption } from "./InitiatedCaption";
 import { InitiatedPanels } from "./InitiatedPanels";
 import { isGeneralChat } from "@/app/isGeneralChat";
 import { projectTurnActivity } from "@/app/conversation-progress";
@@ -51,10 +52,7 @@ export function AssistantMessageBody({ message, running, liveActivity, turnLiveB
         blocks={message.work_blocks}
         turnId={message.turn_id}
       />}
-      {message.initiated?.kind === "canon_step" && <Typo.Caption tone="secondary" data-test-class="canon-step-activity">
-        {message.initiated.plan_title ? appCopy.canon.queue.step(message.initiated.plan_title, message.initiated.epic_title ?? "")
-          : appCopy.canon.queue.stepEpic(message.initiated.epic_title ?? "")}
-      </Typo.Caption>}
+      <InitiatedCaption origin={message.initiated} />
       <MessageLiveGroup live={liveActivity} kept={kept} bubble={bubble}>
         {bubble ? <>
           {message.initiated?.kind === "approval_needed" ? (

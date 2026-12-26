@@ -1,5 +1,6 @@
 //! Atomic consumption and durable identity of a fresh retry.
 use super::*;
+use crate::gateway::application::initiated::command_event;
 use rusqlite::OptionalExtension;
 
 pub(in crate::gateway::application) fn consume_fresh_retry(
@@ -20,6 +21,12 @@ pub(in crate::gateway::application) fn consume_fresh_retry(
     if changed != 1 {
         return Err(not_retryable_error());
     }
+    command_event::copy_for_retry(
+        db,
+        source,
+        &reservation.client_message_id,
+        &reservation.created_at,
+    )?;
     // The fresh message keeps the proposal its source message carries out.
     db.execute(
         "UPDATE session_queued_messages SET control_resolution_json=json_set(\

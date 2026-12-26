@@ -107,7 +107,7 @@ fn initial_taint(context: &Value, restored: Option<&AuthorityLoopContinuation>) 
         .get("attachments")
         .and_then(Value::as_array)
         .is_some_and(|items| !items.is_empty());
-    if resumed == Some("external") || attached {
+    if resumed == Some("external") || attached || context["messageOrigin"] == "command_event" {
         TurnTaint::External
     } else {
         TurnTaint::Clean

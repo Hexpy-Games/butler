@@ -71,6 +71,36 @@ pub struct TurnRecord {
     pub final_disposition: Option<FinalDisposition>,
 }
 
+impl TurnRecord {
+    /// Whether the message text came from outside: it is a report from other
+    /// work, or it names an origin other than the user's own answer
+    /// (`question_followup`), so unknown origins fail closed. Everything else
+    /// (typed messages, schedule prompts, canon steps, accepted proposals and
+    /// plans, branch follow-ups) is the user's own words or an instruction the
+    /// user set up.
+    pub fn text_from_outside(&self) -> bool {
+        self.context
+            .get("subsessionResult")
+            .is_some_and(Value::is_object)
+            || self
+                .original_message_id
+                .starts_with("worker-result-message:")
+            || self
+                .context
+                .get("messageOrigin")
+                .is_some_and(|origin| !origin.is_null() && origin != "question_followup")
+    }
+
+    /// The message text, or nothing when it came from outside.
+    pub fn text_unless_outside(&self) -> String {
+        if self.text_from_outside() {
+            String::new()
+        } else {
+            self.original_message.clone()
+        }
+    }
+}
+
 /// The authorization behind an authorized wake.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]

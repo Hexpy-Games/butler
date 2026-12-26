@@ -89,14 +89,13 @@ async fn execute_effect(
     if call.name == ToolName::RunCommand {
         scope.attachments = command_attachments(owner).await?;
     }
-    if call.name == ToolName::RunCommand
-        && call.arguments.get("background").and_then(Value::as_bool) == Some(true)
-    {
-        scope.background = Some((
-            owner.job_session().await,
-            owner.binding.source_session_id.clone(),
-            owner.app_endpoint.background_commands(),
-        ));
+    if call.name == ToolName::RunCommand {
+        match super::background_command::scope(owner, &call.arguments).await {
+            Ok(background) => scope.background = background,
+            Err(reason) => {
+                return super::dispatch::encoded(&super::background_command::refusal(reason));
+            }
+        }
     }
     if let Some(result) = observation::execute(owner, call, occurrence, &scope).await? {
         return Ok(result);

@@ -82,6 +82,7 @@ pub fn guard(turn: &TurnRecord, has_other_tool_result: bool, input: &ResolveAsk)
         || turn
             .original_message_id
             .starts_with("worker-result-message:")
+        || turn.text_from_outside()
     {
         return Some(refusal(
             "not_user_turn",

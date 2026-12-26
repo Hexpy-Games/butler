@@ -3,7 +3,7 @@
 //! a deletion/archive. Deletion debt is finished by the purge worker.
 use super::super::{
     AppApplication, AppAssetCommand, AppMemoryCommand, GatewayApplicationError, app_error, canon,
-    canon_queue, storage::AppStorageError,
+    canon_queue, initiated::command_event, storage::AppStorageError,
 };
 use super::{identity, purge};
 use rusqlite::OptionalExtension;
@@ -385,7 +385,7 @@ pub(in crate::gateway::application) fn record_archive(
         rusqlite::params![session, hint],
     )
     .map_err(AppStorageError::sqlite)?;
-    Ok(())
+    command_event::withdraw_chat(db, session)
 }
 
 /// Records the debt of a permanent deletion while the chat's rows still exist.

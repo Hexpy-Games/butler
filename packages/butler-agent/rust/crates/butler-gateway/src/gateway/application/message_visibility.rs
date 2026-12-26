@@ -1,6 +1,6 @@
 //! Which stored messages the owner may see.
 //!
-//! Butler-written turn inputs (canon steps and accepted proposal steps) are hidden:
+//! Butler-written turn inputs (canon steps, accepted proposal steps and command events) are hidden:
 //! only the initiated user row; their assistant replies stay visible.
 //! The queue tray applies the same initiated-message identity filter.
 //!
@@ -33,7 +33,7 @@ macro_rules! owner_visible {
          (m.text GLOB 'Subsession result'||char(10)||'*' \
           AND m.text GLOB '*'||char(10)||'Relation ref: relation-[0-9a-f][0-9a-f][0-9a-f][0-9a-f]*' \
           AND m.text GLOB '*'||char(10)||'Result ref: steward-result-[0-9a-f][0-9a-f][0-9a-f][0-9a-f]*') \
-         OR EXISTS (SELECT 1 FROM app_initiated_messages ci WHERE ci.message_id=m.id AND ci.kind IN ('canon_step','pattern_run')) \
+         OR EXISTS (SELECT 1 FROM app_initiated_messages ci WHERE ci.message_id=m.id AND ci.kind IN ('canon_step','pattern_run','command_event')) \
          OR EXISTS (SELECT 1 FROM turns dt WHERE dt.user_message_id=m.id AND \
          CASE WHEN json_valid(dt.execution_controls_json) \
          THEN json_extract(dt.execution_controls_json,'$.subsession_result') END IS NOT NULL) \

@@ -7,7 +7,6 @@ use std::sync::Arc;
 use serde_json::{Map, Value};
 use tokio_util::sync::CancellationToken;
 
-use butler_runtime::background_commands::BackgroundCommands;
 use butler_runtime::context::ToolOutput;
 use butler_turn::btcc::{
     AdapterOutcome, BtccError, EffectAdapter, EffectAdapterError, EffectError, EffectFuture,
@@ -15,7 +14,9 @@ use butler_turn::btcc::{
 };
 use butler_turn::workspace::Commands;
 
-use super::{CommandScope, GuidedCommand, PreparedCommandEffect, active_root, error};
+use super::{
+    BackgroundScope, CommandScope, GuidedCommand, PreparedCommandEffect, active_root, error,
+};
 
 pub(super) async fn prepare(
     owner: &GuidedCommand,
@@ -143,7 +144,7 @@ struct CommandEffectAdapter {
     /// Outside Full Access and without `sandbox: "none"`: secrets stay
     /// unreadable to the command on hosts that can deny them.
     deny_secret_reads: bool,
-    background: Option<(String, String, Arc<BackgroundCommands>)>,
+    background: Option<BackgroundScope>,
 }
 
 impl EffectAdapter for CommandEffectAdapter {
@@ -393,6 +394,22 @@ fn normalize(value: &Value) -> Result<Value, crate::host::HostError> {
         }
         result.insert("output_paths".into(), Value::Array(normalized));
     }
+    keep_background_fields(source, &mut result)?;
+    if let Some(value) = source.get("output_mode") {
+        let raw = value
+            .as_str()
+            .filter(|mode| matches!(*mode, "auto" | "silent_on_success" | "full"))
+            .ok_or("run_command output_mode is invalid")?;
+        result.insert("output_mode".into(), Value::String(raw.into()));
+    }
+    Ok(Value::Object(result))
+}
+
+/// The fields of a background start, when the call has them.
+fn keep_background_fields(
+    source: &Map<String, Value>,
+    result: &mut Map<String, Value>,
+) -> Result<(), crate::host::HostError> {
     if let Some(value) = source.get("background") {
         let background = value
             .as_bool()
@@ -406,12 +423,12 @@ fn normalize(value: &Value) -> Result<Value, crate::host::HostError> {
             .ok_or("run_command port must be 1024-65535")?;
         result.insert("port".into(), Value::from(port));
     }
-    if let Some(value) = source.get("output_mode") {
+    if let Some(value) = source.get("wake") {
         let raw = value
             .as_str()
-            .filter(|mode| matches!(*mode, "auto" | "silent_on_success" | "full"))
-            .ok_or("run_command output_mode is invalid")?;
-        result.insert("output_mode".into(), Value::String(raw.into()));
+            .filter(|wake| matches!(*wake, "exit" | "output"))
+            .ok_or("run_command wake is invalid")?;
+        result.insert("wake".into(), Value::String(raw.into()));
     }
-    Ok(Value::Object(result))
+    Ok(())
 }

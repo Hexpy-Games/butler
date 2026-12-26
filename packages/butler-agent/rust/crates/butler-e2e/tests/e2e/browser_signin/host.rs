@@ -7,7 +7,7 @@ use std::sync::{Arc, Mutex};
 
 pub(super) type Respond = Arc<dyn Fn(Value) -> BoxFuture<'static, Value> + Send + Sync>;
 
-pub(super) struct Host {
+pub(crate) struct Host {
     pub frames: Arc<Mutex<Vec<Value>>>,
     task: tokio::task::JoinHandle<()>,
 }
@@ -62,7 +62,7 @@ pub(super) async fn attach(s: &Scenario, respond: Respond) -> Result<Host, Harne
 }
 
 impl Host {
-    pub(super) fn ops(&self) -> Vec<String> {
+    pub(crate) fn ops(&self) -> Vec<String> {
         self.frames
             .lock()
             .unwrap()

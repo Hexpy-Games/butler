@@ -16,7 +16,13 @@ impl SubsessionService {
                 request.previous_relation_id.as_deref(),
             )
             .await?;
-        request.user_request = if request.schedule_run.is_none() {
+        // Text from outside is not handed on as "the user's own words".
+        let outside = self
+            .repository
+            .parent_turn(request.parent_turn_id.clone())
+            .await?
+            .is_some_and(|turn| turn.text_from_outside());
+        request.user_request = if request.schedule_run.is_none() && !outside {
             self.repository
                 .user_request(
                     request.parent_session_id.clone(),

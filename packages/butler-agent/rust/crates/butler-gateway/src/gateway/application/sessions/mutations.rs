@@ -1,3 +1,4 @@
+use crate::gateway::application::initiated::deletion;
 use rusqlite::{Connection, params};
 use serde::{Deserialize, Serialize};
 
@@ -265,11 +266,7 @@ fn delete_chat(
         ));
     }
     cleanup::record_delete(&tx, session_id, &session.session_hint)?;
-    tx.execute(
-        "DELETE FROM app_initiated_messages WHERE chat_id=?1",
-        [session_id],
-    )
-    .map_err(AppStorageError::sqlite)?;
+    deletion::delete_chat(&tx, session_id, &clock.now_iso())?;
     // Before the chat row: the monitor refresh would drop its summary later.
     tx.execute(
         "DELETE FROM app_work_monitor WHERE chat_id=?1",

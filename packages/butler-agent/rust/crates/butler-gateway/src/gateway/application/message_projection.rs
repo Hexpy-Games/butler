@@ -27,7 +27,7 @@ pub(super) fn decorate(
             continue;
         }
         message.quiet = super::initiated::quiet(db, &message.id)?;
-        message.initiated = super::initiated::origin(db, &message.id)?;
+        super::initiated::set_origin(db, message)?;
         let Some(turn) = message.turn_id.as_deref() else {
             continue;
         };

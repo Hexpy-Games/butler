@@ -5,10 +5,11 @@ use serde_json::Value;
 
 use super::{AppStorageError, execution_controls_error, not_retryable_error, queue_snapshot_error};
 use crate::gateway::InputOrigin;
-use crate::gateway::application::storage::AppStorageCode;
+use crate::gateway::application::{initiated::command_event, storage::AppStorageCode};
 use butler_core::public_text::sanitize_public_text;
 use butler_turn::btcc::{
-    ControlResolution, ExecutionControls, SubsessionResultContext, VerifiedExecutionControls,
+    AccessMode, ControlResolution, ExecutionControls, ScheduleRunContext, SubsessionResultContext,
+    VerifiedExecutionControls,
 };
 
 pub(super) struct RetrySnapshot {
@@ -63,6 +64,8 @@ pub(super) struct CurrentControlsRetrySource {
     /// Set when the source turn reports a steward result: the fresh turn is
     /// model input too and must stay off the chat.
     pub subsession_result: Option<SubsessionResultContext>,
+    /// Set when the source turn answered a command event.
+    pub command: Option<(AccessMode, Option<ScheduleRunContext>)>,
     /// The source turn's plan mode; the other controls are the current ones.
     pub plan_mode: Option<bool>,
 }
@@ -266,7 +269,9 @@ pub(super) fn current_controls_retry_source(
         .map_err(AppStorageError::sqlite)?
         .collect::<Result<Vec<_>, _>>()
         .map_err(AppStorageError::sqlite)?;
+    let command = command_event::retry_context(db, &user_message_id)?;
     Ok(CurrentControlsRetrySource {
+        command,
         chat_id,
         user_message_id,
         text,

@@ -15,11 +15,15 @@ pub(in crate::gateway::application) enum Hold {
     Busy,
     Typing(String),
     Quiet(String),
+    /// Too many woken replies in a row; a message from the user frees it.
+    Paused,
+    /// The hour's limit of woken replies is reached.
+    Later(String),
 }
 impl Hold {
     pub(in crate::gateway::application) fn until(self) -> Option<String> {
         match self {
-            Self::Typing(at) | Self::Quiet(at) => Some(at),
+            Self::Typing(at) | Self::Quiet(at) | Self::Later(at) => Some(at),
             _ => None,
         }
     }
@@ -169,8 +173,7 @@ impl Gate {
         if chat != "general" {
             return Ok(Hold::Free);
         }
-        let lease = self.composing.lock().get(chat).cloned();
-        if let Some(until) = lease.filter(|at| at.as_str() > self.now.as_str()) {
+        if let Some(until) = self.typing_until(chat) {
             return Ok(Hold::Typing(until));
         }
         if !bypass && self.quiet()? {
@@ -185,6 +188,12 @@ impl Gate {
             )?));
         }
         Ok(Hold::Free)
+    }
+
+    /// The end of the chat's live composing lease.
+    pub(super) fn typing_until(&self, chat: &str) -> Option<String> {
+        let lease = self.composing.lock().get(chat).cloned();
+        lease.filter(|at| at.as_str() > self.now.as_str())
     }
 
     pub(super) fn local(&self, at: &str) -> Result<chrono::NaiveDateTime, AppStorageError> {
@@ -215,7 +224,7 @@ fn string(settings: &Value, key: &str, default: &str) -> String {
     settings[key].as_str().unwrap_or(default).to_owned()
 }
 
-fn stopped(db: &Connection, chat: &str) -> Result<bool, AppStorageError> {
+pub(super) fn stopped(db: &Connection, chat: &str) -> Result<bool, AppStorageError> {
     db.query_row(
         "SELECT EXISTS(SELECT 1 FROM session_queue_pauses WHERE chat_id=?1)",
         [chat],
@@ -224,7 +233,7 @@ fn stopped(db: &Connection, chat: &str) -> Result<bool, AppStorageError> {
     .map_err(AppStorageError::sqlite)
 }
 
-fn queued(db: &Connection, chat: &str) -> Result<bool, AppStorageError> {
+pub(super) fn queued(db: &Connection, chat: &str) -> Result<bool, AppStorageError> {
     db.query_row(
         "SELECT EXISTS(SELECT 1 FROM session_queued_messages WHERE chat_id=?1 AND state IN ('queued','dispatching'))",
         [chat],
@@ -232,7 +241,7 @@ fn queued(db: &Connection, chat: &str) -> Result<bool, AppStorageError> {
     ).map_err(AppStorageError::sqlite)
 }
 
-fn relocating(db: &Connection, chat: &str) -> Result<bool, AppStorageError> {
+pub(super) fn relocating(db: &Connection, chat: &str) -> Result<bool, AppStorageError> {
     db.query_row(
         "SELECT EXISTS(SELECT 1 FROM app_session_context_gate WHERE session_id=?1 AND owner_kind='relocate')",
         [chat],

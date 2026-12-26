@@ -40,7 +40,7 @@ impl AppApplication {
             let permanent = permanent || (kind == "canon_step" && reason == "session_model_unavailable");
             let next = retry_at(&now, attempts)?;
             let changed = tx.execute("UPDATE app_initiated_messages SET state=?1,posting=0,reason=?2,attempts=attempts+1,next_attempt_at=?3 WHERE id=?4 AND state='held'",
-                params![if permanent {"failed"} else {"held"},reason,if permanent || reason == "session_model_unavailable" {None} else {Some(next)},&id])
+                params![if permanent {"failed"} else {"held"},reason,if permanent || (reason == "session_model_unavailable" && kind != "command_event") {None} else {Some(next)},&id])
                 .map_err(super::super::AppStorageError::sqlite)?;
             if permanent && changed == 1 && kind == "work_result"
                 && let Some(event) = super::failures::enqueue(&tx, &id, &reason_kind, &gate.language, false, &now)? {

@@ -65,14 +65,15 @@ function RunningCommandRow({ session, job }: { session: string; job: BackgroundC
       .finally(() => { setBusy(false); refreshBackgroundCommands(session); });
   };
   const view = () => void viewBackgroundCommand(session, job.id).then(({ id, url }) => openArtifact({
-    id, session_id: session, kind: "web", title: job.command, url, created_at: job.created_at, open_action: "route",
+    id, session_id: session, kind: "web", title: job.title ?? job.command, url, created_at: job.created_at, open_action: "route",
   }, session)).catch(() => notifyStatus(c.commandOpenFailed, { tone: "error" }));
+  const wake = job.running && job.wake ? (job.wake === "exit" ? c.commandWakeExit : c.commandWakeOutput) : null;
   return <Stack gap="none" data-test-class="running-command-row" data-command-state={job.running ? "running" : "exited"}>
     <Stack align="row" cross="start" gap="sm">
       <Stack.Item grow minWidth="0">
         <DisclosureRow surface="plain" reveals controlsId={details} open={open} onToggle={() => setOpen(value => !value)}
-          icon={<CommandMark job={job} />} title={<Typo.Caption tone="secondary" weight="medium" literal>{job.command}</Typo.Caption>}
-          description={<Typo.Caption as="span" truncate literal>{job.cwd}</Typo.Caption>} />
+          icon={<CommandMark job={job} />} title={<Typo.Caption tone="secondary" weight="medium" literal>{job.title ?? job.command}</Typo.Caption>}
+          description={<Typo.Caption as="span" truncate literal>{wake ? `${wake} · ${job.cwd}` : job.cwd}</Typo.Caption>} />
       </Stack.Item>
       <ButtonContainer size="icon-sm" wrap={false} shrink={false}>
         {job.running && job.port !== null && <IconButton label={c.commandOpen} data-test-class="running-command-open" onClick={view}><Globe2 size="sm" /></IconButton>}
@@ -83,6 +84,7 @@ function RunningCommandRow({ session, job }: { session: string; job: BackgroundC
     </Stack>
     {/* Full width under the row, values on the card's edge like the other session-info facts. */}
     <Collapsible open={open} id={details}>
+      {job.title && <KeyValueRow label={c.command} value={null} description={<Typo.Caption as="span" wrap="anywhere" literal>{job.command}</Typo.Caption>} />}
       <KeyValueRow label={c.folder} value={null} description={<Typo.Caption as="span" wrap="anywhere" literal>{job.cwd}</Typo.Caption>} />
       {job.port !== null && <KeyValueRow label={c.commandPort} value={String(job.port)} valueTextSize="caption" />}
       {!job.running && job.exit_code !== null && <KeyValueRow label={c.commandExitCode} value={String(job.exit_code)} valueTextSize="caption" />}

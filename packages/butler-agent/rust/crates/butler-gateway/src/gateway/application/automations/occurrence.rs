@@ -75,6 +75,11 @@ impl AppApplication {
                 )
                 .map_err(AppStorageError::sqlite)?;
                 let schedule = super::records::active(db, &record.automation_id)?;
+                db.execute(
+                    "UPDATE app_automation_run_inputs SET title=?1 WHERE run_id=?2",
+                    rusqlite::params![schedule.title, run],
+                )
+                .map_err(AppStorageError::sqlite)?;
                 Ok((
                     scheduled_at,
                     butler_turn::btcc::ScheduleBrowserOptions {

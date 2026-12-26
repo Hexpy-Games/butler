@@ -19,7 +19,7 @@ mod live;
 mod native_import;
 mod oneclick;
 mod password_undo;
-mod schedule;
+pub(crate) mod schedule;
 mod tool;
 mod vault;
 mod vault_switch;

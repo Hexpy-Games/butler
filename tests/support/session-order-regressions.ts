@@ -14,12 +14,12 @@ export async function assertStepActivity(page: Page) {
   for (const reply of await replies.all()) {
     const result = await reply.evaluate(node => {
       const body = node.closest('[data-test-class="message-body"]')!;
-      const lines = body.querySelectorAll('[data-test-class="canon-step-activity"]');
+      const lines = body.querySelectorAll('[data-test-class="initiated-caption"][data-initiated-kind="canon_step"]');
       return { count: lines.length, before: !!((lines[0]?.compareDocumentPosition(node) ?? 0) & Node.DOCUMENT_POSITION_FOLLOWING) };
     });
     assert.deepEqual(result, { count: 1, before: true }, "each step reply has exactly one activity line before it");
   }
-  assert.equal(await page.locator('[data-test-class="canon-step-activity"]').count(), await replies.count());
+  assert.equal(await page.locator('[data-test-class="initiated-caption"][data-initiated-kind="canon_step"]').count(), await replies.count());
   await assertNoCanonInstructions(page);
 }
 
