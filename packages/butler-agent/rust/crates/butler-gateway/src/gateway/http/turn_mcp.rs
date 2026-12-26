@@ -17,19 +17,24 @@ use rmcp::{
     ErrorData as McpError, RoleServer, ServerHandler,
     model::{
         CallToolRequestParams, CallToolResponse, CallToolResult, ContentBlock, Implementation,
-        ListToolsResult, PaginatedRequestParams, ServerCapabilities, ServerConfig, Tool,
+        ListToolsResult, MetaObject, PaginatedRequestParams, ServerCapabilities, ServerConfig,
+        Tool,
     },
     service::RequestContext,
     transport::streamable_http_server::{
         StreamableHttpServerConfig, StreamableHttpService, session::never::NeverSessionManager,
     },
 };
-use serde_json::{Map, Value, json};
+use serde_json::{Value, json};
 
 use super::{HttpState, listeners};
 use crate::gateway::{AppExternalTurnPort, auth};
 
 const TURN_PATH_PREFIXES: &[&str] = &["/mcp/turn/", "/mcp/turn-hook/"];
+
+/// Butler's own bound for a tool result. claude writes a longer one to a file
+/// it has no built-in tool to read.
+const MAX_RESULT_CHARS: u32 = 50 * 1024;
 
 #[derive(Clone)]
 struct TurnId(String);
@@ -122,18 +127,11 @@ async fn handle_turn_hook(
     else {
         return hook_reply("deny", "Missing tool_name in PreToolUse hook payload.");
     };
-    let tool_input = payload
-        .get("tool_input")
-        .and_then(Value::as_object)
-        .cloned()
-        .unwrap_or_else(Map::new);
     let Some(port) = state.application.external_turns() else {
         return hook_reply("deny", "External turn port unavailable.");
     };
-    match port.classify(turn_id, tool_name, tool_input).await {
-        Ok(ExternalClassifyOutcome::Allow) => {
-            hook_reply("allow", "Allowed by Butler access policy.")
-        }
+    match port.classify(turn_id, tool_name).await {
+        Ok(ExternalClassifyOutcome::Allow) => hook_reply("allow", "Butler's own tool."),
         Ok(ExternalClassifyOutcome::Deny(reason)) => hook_reply("deny", &reason),
         Err(_) => hook_reply("deny", "Hook classification failed."),
     }
@@ -192,9 +190,17 @@ impl ServerHandler for TurnMcpServer {
             .list(turn_id)
             .await
             .map_err(|error| McpError::internal_error(error.to_string(), None))?;
+        let mut meta = MetaObject::default();
+        meta.0.insert(
+            "anthropic/maxResultSizeChars".into(),
+            MAX_RESULT_CHARS.into(),
+        );
         let tools = descriptors
             .into_iter()
-            .map(|tool| Tool::new(tool.name, tool.description, Arc::new(tool.parameters)))
+            .map(|tool| {
+                Tool::new(tool.name, tool.description, Arc::new(tool.parameters))
+                    .with_meta(meta.clone())
+            })
             .collect();
         Ok(ListToolsResult {
             tools,

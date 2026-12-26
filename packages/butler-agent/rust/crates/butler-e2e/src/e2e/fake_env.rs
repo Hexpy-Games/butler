@@ -6,7 +6,7 @@ pub fn sensitive_env_names() -> Vec<String> {
         .map(|(name, _)| name.to_string_lossy().into_owned())
         .filter(|name| {
             let upper = name.to_ascii_uppercase();
-            ["BUTLER_", "ANTHROPIC_", "CLAUDE_CODE_"]
+            ["BUTLER_", "ANTHROPIC_", "CLAUDE", "CCR_"]
                 .iter()
                 .any(|prefix| upper.starts_with(prefix))
                 || upper.contains("API_KEY")

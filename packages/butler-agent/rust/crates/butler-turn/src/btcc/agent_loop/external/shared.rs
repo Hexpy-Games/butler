@@ -8,7 +8,7 @@ use std::pin::Pin;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 use tokio::io::{BufReader, Lines};
-use tokio::process::ChildStdout;
+use tokio::process::{Child, ChildStdout, Command};
 use tokio::sync::mpsc;
 use tokio_util::sync::CancellationToken;
 
@@ -20,6 +20,7 @@ use crate::workspace::SessionBindingStore;
 
 use super::super::continuation::AuthorityLoopContinuation;
 use super::super::ports::propagated;
+use super::super::state::cancelled;
 use super::registry::ToolRequest;
 
 pub(super) enum ToolDispatchOutcome {
@@ -28,6 +29,10 @@ pub(super) enum ToolDispatchOutcome {
 }
 
 pub(super) trait ExternalToolHandler: Send {
+    /// Output of the reply `message_id` was read. The runner has saved the
+    /// results of every earlier reply.
+    fn reply_started(&mut self, message_id: &str);
+
     fn handle<'a>(
         &'a mut self,
         request: ToolRequest,
@@ -161,8 +166,35 @@ pub(super) struct ExternalLaunchConfig {
     pub prompt: String,
     pub resume_prompt: Option<String>,
     pub tool_output: Option<String>,
+    /// Read by claude only; see [`super::resume::RanCalls`].
+    pub earlier_output: Option<String>,
     /// Names of the Butler tools offered this turn.
     pub tool_names: Vec<String>,
+}
+
+/// Starts an external CLI for a turn, unless the turn was stopped; nothing is
+/// awaited between that check and the spawn. `None`: the program is not there.
+pub(super) async fn spawn_unless_stopped(
+    command: &mut Command,
+    cancellation: &CancellationToken,
+    turn_id: &str,
+) -> Result<Option<Child>, AgentLoopError> {
+    #[cfg(feature = "e2e-fixtures")]
+    crate::btcc::pause_for_test("external_start", turn_id).await;
+    #[cfg(not(feature = "e2e-fixtures"))]
+    let _ = turn_id;
+    cancelled(cancellation)?;
+    match command.spawn() {
+        Ok(child) => {
+            // Reached only if the program was started: a test that stops the
+            // turn first asserts it never is.
+            #[cfg(feature = "e2e-fixtures")]
+            crate::btcc::pause_for_test("external_started", turn_id).await;
+            Ok(Some(child))
+        }
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
+        Err(error) => Err(propagated(io_err("external_agent_spawn_failed", error))),
+    }
 }
 
 pub(super) enum LoopStep {
@@ -211,7 +243,7 @@ pub(super) struct StreamAccumulator {
 impl StreamAccumulator {
     pub(super) fn new() -> Self {
         Self {
-            stream_id: format!("ext-stream-{}", uuid::Uuid::new_v4()),
+            stream_id: new_stream_id(),
             sequence: 0,
             text: String::new(),
         }
@@ -240,6 +272,18 @@ impl StreamAccumulator {
         emit_event(progress, "model.stream.completed", payload).await;
     }
 
+    /// The text streamed so far led to a tool call: the App drops it, and what
+    /// follows is a new stream. `text` keeps it all.
+    pub(super) async fn end_round(&mut self, progress: &dyn AgentLoopProgress) {
+        if self.sequence == 0 {
+            return;
+        }
+        self.discard(progress).await;
+        // Identical events are stored once, so the next discard needs its own id.
+        self.stream_id = new_stream_id();
+        self.sequence = 0;
+    }
+
     pub(super) async fn discard(&self, progress: &dyn AgentLoopProgress) {
         if self.sequence == 0 {
             return;
@@ -252,11 +296,11 @@ impl StreamAccumulator {
     }
 }
 
-pub(super) async fn emit_event(
-    progress: &dyn AgentLoopProgress,
-    kind: &str,
-    payload: Map<String, Value>,
-) {
+fn new_stream_id() -> String {
+    format!("ext-stream-{}", uuid::Uuid::new_v4())
+}
+
+async fn emit_event(progress: &dyn AgentLoopProgress, kind: &str, payload: Map<String, Value>) {
     let mut event = RuntimeTurnEventInput::new(kind);
     event.payload = Some(payload);
     let _ = progress.emit(event).await;
@@ -278,4 +322,31 @@ pub(super) fn sanitize_session_segment(session_id: &str) -> String {
     } else {
         segment
     }
+}
+
+/// Whether `name` is exactly `prefix` followed by one of the offered tools.
+pub(super) fn is_butler_tool<'a>(
+    name: &str,
+    prefix: &str,
+    offered: impl IntoIterator<Item = &'a String>,
+) -> bool {
+    name.strip_prefix(prefix)
+        .is_some_and(|tool| offered.into_iter().any(|name| name == tool))
+}
+
+/// Whether the Claude CLI may run `name`: an offered Butler tool, or
+/// `ToolSearch`, which only loads tool definitions.
+pub(super) fn claude_may_run<'a>(
+    name: &str,
+    offered: impl IntoIterator<Item = &'a String>,
+) -> bool {
+    name == "ToolSearch" || is_butler_tool(name, "mcp__butler__", offered)
+}
+
+/// A foreign tool name made safe to put in a message.
+pub(super) fn printable_tool_name(name: &str) -> String {
+    name.chars()
+        .filter(|c| c.is_ascii_alphanumeric() || "_-.:/".contains(*c))
+        .take(120)
+        .collect()
 }

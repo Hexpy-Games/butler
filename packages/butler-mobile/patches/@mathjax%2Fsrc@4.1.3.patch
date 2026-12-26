@@ -1,0 +1,24 @@
+diff --git a/mjs/output/svg/DefaultFont.js b/mjs/output/svg/DefaultFont.js
+index 7ef58853363d7e7242c099441b87dfd261c17743..c0734339a2ff540575b426b7a241949a471080a5 100644
+--- a/mjs/output/svg/DefaultFont.js
++++ b/mjs/output/svg/DefaultFont.js
+@@ -1,4 +1,4 @@
+-import { Font } from '#default-font/svg/default.js';
++import { Font } from '@mathjax/mathjax-tex-font/mjs/svg/default.js';
+ export const fontName = Font.fontName;
+ export const DefaultFont = Font.DefaultFont;
+ //# sourceMappingURL=DefaultFont.js.map
+\ No newline at end of file
+diff --git a/mjs/util/context.js b/mjs/util/context.js
+index 969bdee553ff723447757cc6f3324f0c96e5f1a9..afe8dcf6caaaec02cdad52fbafe3526e438993eb 100644
+--- a/mjs/util/context.js
++++ b/mjs/util/context.js
+@@ -4,7 +4,7 @@ export const context = {
+     window: hasWindow ? window : null,
+     document: hasWindow ? window.document : null,
+     os: (() => {
+-        if (hasWindow && window.navigator) {
++        if (hasWindow && window.navigator?.appVersion) {
+             const app = window.navigator.appVersion;
+             const osNames = [
+                 ['Win', 'Windows'],

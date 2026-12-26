@@ -212,6 +212,7 @@ fn ensure_guided_tool_result_delivery_columns(db: &Connection) -> rusqlite::Resu
         ("changed_files_json", "TEXT"),
         ("read_source", "TEXT"),
         ("read_source_session", "TEXT"),
+        ("external_content", "INTEGER"),
     ] {
         ensure_column(db, "btcc_guided_tool_calls", name, declaration)?;
     }

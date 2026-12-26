@@ -67,7 +67,7 @@ pub(super) async fn execute(
     .await;
     if widened {
         // An approved read reached beyond the project: external content (D5).
-        owner.mark_external();
+        owner.mark_widened(occurrence).await?;
     }
     let applied = result.as_ref().is_ok_and(|v| v["ok"] == true);
     record_read_outcome(owner, approval, applied).await?;
@@ -163,7 +163,7 @@ pub(in crate::host::guided::tools) async fn gate(
     })
 }
 
-pub(in crate::host::guided::tools) fn admission_input(
+fn admission_input(
     owner: &GuidedTools,
     call: &ModelRoundToolCall,
     occurrence: &str,

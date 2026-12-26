@@ -787,6 +787,7 @@ export const koKrCopy: AppCopy = {
     queueUpdateFailed: "대기 메시지 수정 실패",
     queueDeleteFailed: "대기 메시지 삭제 실패",
     sendFailed: "메시지 전송 실패",
+    chatLoadFailed: "대화를 불러오지 못했습니다.",
     stopFailed: "중지 실패",
     projectCreationFailed: "프로젝트 생성 실패",
     desktopFolderOnly: "프로젝트 폴더 선택은 데스크톱 앱에서만 가능합니다.",
@@ -1304,7 +1305,7 @@ rowMenu: (title) => `${title} 메뉴`, organized: (title) => `${title} 그룹으
       size: "크기", qualityLabel: "품질", backgroundLabel: "배경", background: { transparent: "투명", opaque: "불투명" }, prompt: "프롬프트", default: "기본", auto: "자동", edit: "편집", download: "다운로드",
       editor: "이미지 편집", brush: "브러시", eraser: "지우개", brushSize: "브러시 크기", undo: "실행 취소",
       original: "원본", compare: "길게 눌러 비교", versions: "버전", version: (n) => `버전 ${n}`,
-      instruction: "무엇을 바꿀까요?", send: "보내기", readOnly: "읽기 전용", noModel: "이미지 모델 없음", failed: "편집하지 못했어요", unavailable: "이미지 요청 정보를 확인할 수 없어요.",
+      instruction: "무엇을 바꿀까요?", send: "보내기", readOnly: "읽기 전용", noModel: "이미지 모델 없음", editUnsupported: "편집을 지원하지 않는 모델", failed: "편집하지 못했어요", unavailable: "이미지 요청 정보를 확인할 수 없어요.",
     },
     imageViewer: {
       zoomIn: "확대", zoomOut: "축소",

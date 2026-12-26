@@ -26,6 +26,7 @@ impl PrincipalAuthority {
             return Ok(result);
         }
         let owner = turn.session_id.clone();
+        let turn_id = turn.turn_id.clone();
         let now = (self.clock)();
         self.in_lane(move |repo| {
             let Some(reference) = input.ask_id.strip_prefix("question:") else {
@@ -41,6 +42,13 @@ impl PrincipalAuthority {
                 return Ok(refusal(
                     "approval_card_only",
                     "Approvals are settled only on their card. Tell the user it is waiting there.",
+                ));
+            }
+            // The user's message was written before this question existed.
+            if record.source_turn_id == turn_id {
+                return Ok(refusal(
+                    "asked_this_turn",
+                    "This question was asked in this turn, so the user's message cannot answer it. Leave it open; the user can answer on the card or in their next message.",
                 ));
             }
             if record.close_reason.is_some()

@@ -113,7 +113,8 @@ pub(super) async fn close_spent(
     run: &Run,
 ) {
     for (i, tab) in run.opened.iter().enumerate() {
-        if tab != &run.tab {
+        // After a stop no further step starts.
+        if tab != &run.tab && !invocation.cancellation.is_cancelled() {
             let _ = browser_call(
                 owner,
                 invocation,

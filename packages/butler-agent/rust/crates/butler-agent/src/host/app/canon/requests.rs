@@ -1,5 +1,5 @@
 use super::*;
-use butler_gateway::gateway::{APP_PERSON_ID, AppCanonDelegate, delegate_capability};
+use butler_gateway::gateway::{APP_PERSON_ID, AppCanonDelegate, delegate_capabilities};
 pub(super) fn context(delegate: Option<AppCanonDelegate>) -> store::Context {
     store::Context {
         now: chrono::Utc::now().timestamp_millis(),
@@ -65,7 +65,11 @@ pub(super) fn execute(
                 .canon_write(move |tx| {
                     require(tx, &ctx, resource, Some(&input))?;
                     let value = store::write_api(tx, &ctx, store_resource(resource), &id, input)?;
-                    project(tx, resource, value, delegated)
+                    let mut value = project(tx, resource, value, delegated)?;
+                    if delegated {
+                        attach_git(tx, &ctx, resource, &mut value)?;
+                    }
+                    Ok(value)
                 })
                 .await;
             match written {
@@ -81,7 +85,13 @@ pub(super) fn execute(
         } else {
             let ctx = context(delegate);
             storage
-                .canon_read(move |db| read(db, resource, &id, input, &ctx))
+                .canon_read(move |db| {
+                    let mut value = read(db, resource, &id, input, &ctx)?;
+                    if delegated {
+                        attach_git(db, &ctx, resource, &mut value)?;
+                    }
+                    Ok(value)
+                })
                 .await
                 .map_err(error)
         }?;
@@ -126,8 +136,34 @@ pub(super) fn require(
     if ctx.actor["origin"] != "mcp" {
         return Ok(());
     }
-    let capability = delegate_capability(resource, input).ok_or(store::Error::Permission)?;
-    store::grants::require(db, ctx, capability)
+    let capabilities = delegate_capabilities(resource, input).ok_or(store::Error::Permission)?;
+    for capability in capabilities {
+        store::grants::require(db, ctx, capability)?;
+    }
+    Ok(())
+}
+
+/// Git link names are part of a delegated answer only with their own grant.
+fn attach_git(
+    db: &rusqlite::Connection,
+    ctx: &store::Context,
+    resource: AppCanonResource,
+    value: &mut Value,
+) -> store::Result<()> {
+    use AppCanonResource::{Canon, CreateEpic, EditEpic, Epic, List, Plan};
+    if !matches!(resource, List | Canon | Plan | Epic | CreateEpic | EditEpic)
+        || !store::grants::allowed(db, ctx, "canon.epic.git")?
+    {
+        return Ok(());
+    }
+    if matches!(resource, List | Canon | Plan) {
+        match value["epics"].as_array_mut() {
+            Some(epics) => store::git::attach(db, epics),
+            None => Ok(()),
+        }
+    } else {
+        store::git::attach(db, std::slice::from_mut(value))
+    }
 }
 
 fn read(

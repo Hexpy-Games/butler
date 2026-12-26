@@ -10,6 +10,7 @@ import { appCopy, useAppLocale } from "@/app/copy.ts";
 import type { EpicDetail as Epic, EpicInput, PlanCards, EpicProgressSnapshot, CanonStatus } from "@/app/canonApi.ts";
 import { Box, Button, ButtonContainer, KeyValueRow, NativeSelect, NativeSelectOption, Stack, Tooltip, Typo } from "@/butler-ds";
 import { CanonTagsField } from "./CanonTagsField.tsx";
+import { CanonGitField } from "./CanonGitField.tsx";
 import { CanonAvatar } from "./CanonAvatar.tsx";
 import { CanonInlineDraftProvider } from "./CanonInlineDraft.tsx";
 import { EpicInlineFields } from "./EpicInlineFields.tsx";
@@ -61,6 +62,7 @@ export function EpicDetail({ epic, plans, tasks, busy, onWrite, onRefresh, title
         <CanonTagsField row projectId={epic.project_id} value={epic.tags} disabled={disabled}
           onChange={tags => void onWrite({ tags: tags.map(tag => tag.id) })} />
       </Box></Tooltip>} />
+      <CanonGitField epic={epic} disabled={disabled} locked={locked} onWrite={onWrite} />
     </Stack>;
   return <Stack gap="lg" data-test-class="canon-epic-detail" data-epic-id={epic.id}>
     <CanonInlineDraftProvider><EpicInlineFields epic={epic} busy={disabled} locked={locked} onWrite={onWrite} titleRef={titleRef} compact={compact}

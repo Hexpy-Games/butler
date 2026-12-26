@@ -8467,6 +8467,20 @@
                     "maximum": 9,
                     "description": "Epics only. 0 is P0, the highest; must be one of the project's levels (P0-P3 by default). null clears it."
                   },
+                  "branches": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    },
+                    "description": "Epics only. Git branches of the project's folder; replaces the linked branches, [] removes all."
+                  },
+                  "commits": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    },
+                    "description": "Epics only. Git commit hashes of the project's folder; replaces the linked commits, [] removes all."
+                  },
                   "due_on": {
                     "type": [
                       "string",
@@ -15111,6 +15125,20 @@
                   "minimum": 0,
                   "maximum": 9,
                   "description": "Epics only. 0 is P0, the highest; must be one of the project's levels (P0-P3 by default). null clears it."
+                },
+                "branches": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "Epics only. Git branches of the project's folder; replaces the linked branches, [] removes all."
+                },
+                "commits": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "Epics only. Git commit hashes of the project's folder; replaces the linked commits, [] removes all."
                 },
                 "due_on": {
                   "type": [

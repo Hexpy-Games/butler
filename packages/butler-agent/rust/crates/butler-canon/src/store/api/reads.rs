@@ -13,6 +13,7 @@ fn cards(db: &Connection, plan: Option<&str>, project: &str) -> Result<Vec<Value
     }
     super::super::agents::enrich(db, &mut works)?;
     super::super::criteria::enrich(db, &mut works)?;
+    super::super::git::attach(db, &mut works)?;
     let pending = super::super::mcp_proposals::open_counts(db, project)?;
     for work in &mut works {
         if let Some(count) = pending.get(text(work, "id")?) {
@@ -56,6 +57,7 @@ pub fn epic(db: &Connection, id: &str) -> Result<Value> {
     let mut works = [public_work(db, work)?];
     super::super::agents::enrich(db, &mut works)?;
     super::super::criteria::enrich(db, &mut works)?;
+    super::super::git::attach(db, &mut works)?;
     Ok(works[0].take())
 }
 /// Canon-only snapshot: no runtime owners, sessions, proposals or task reads.

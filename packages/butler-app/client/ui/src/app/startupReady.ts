@@ -1,4 +1,4 @@
-/** Readiness comes from fresh bootstrap data, then two render frames, never a timer. */
+/** Readiness comes from bootstrap data (for the chat: its cache or its loading state), then two render frames, never a timer. */
 const loaded = new Set<string>();
 let signaled = false;
 export function startupResourceReady(resource: string) {
