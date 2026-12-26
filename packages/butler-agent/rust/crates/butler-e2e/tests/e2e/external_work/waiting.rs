@@ -1,4 +1,4 @@
-//! EXW-01 to EXW-05 and EXW-10: a turn of an external program waits for the child work it
+//! EXW-01 to EXW-05, EXW-10, EXW-13 and EXW-14: a turn of an external program waits for the child work it
 //! started, and gets its outcome.
 
 use butler_e2e::e2e::{HarnessError, events::LiveEvents, gateway::turn_state, scenario::Access};
@@ -263,7 +263,69 @@ async fn failure_after_delegating_still_waits(cli: Cli) -> Result<(), HarnessErr
     run.s.finish().await
 }
 
+/// EXW-13: a call of the next reply that would need approval does not run and
+/// asks for no card: the chat already waits.
+async fn no_card_after_the_wait(cli: Cli) -> Result<(), HarnessError> {
+    let setup = setup(cli, "EXW-13", Access::AskAlways)?;
+    let folder = setup.sandbox.chat_folder("general")?;
+    let release = setup.sandbox.home.join("release");
+    let write = call("write_file", &json!({"path":"out.txt","content":"x"}));
+    let script = json!([
+        [delegate("Verify the batch"), write, say("chat interim")],
+        settling_child(&release, "child says: verified"),
+        [say("final answer")]
+    ]);
+    let run = start(cli, setup, script).await?;
+    run.s.gw.say_turn("general", "Verify the batch").await?;
+    run.chat_waits().await?;
+    let cards = run.s.gw.approval_requests("general").await?;
+    assert_eq!(cards, Vec::<Value>::new());
+    std::fs::write(&release, "")?;
+    run.answered("final answer").await?;
+    assert_eq!(run.answers().await?, ["final answer"]);
+    assert!(!folder.join("out.txt").exists());
+    run.s.finish().await
+}
+
+/// EXW-14: the last call of a reply decides: closing the Work right after the
+/// delegation starts the final report instead of a wait.
+async fn closing_after_the_delegation_reports(cli: Cli) -> Result<(), HarnessError> {
+    let setup = setup(cli, "EXW-14", Access::FullAccess)?;
+    let release = setup.sandbox.home.join("release");
+    // The delegation took over the Work, so only its child can complete it.
+    let close = call(
+        "record_work_disposition",
+        &json!({"work_id":"$WORK_ID","disposition":"blocked","summary":"Handed over",
+            "next_condition":"The child reports"}),
+    );
+    let delegation = delegate("Verify the batch");
+    let write = call("write_file", &json!({"path":"out.txt","content":"x"}));
+    let script = json!([
+        [plan("direct"), review(), { "reply": [delegation["call"], close["call"]] }, write, say("report")],
+        settling_child(&release, "child says: verified"),
+        [say("final answer")]
+    ]);
+    let run = start(cli, setup, script).await?;
+    run.s.gw.say_turn("general", "Verify the batch").await?;
+    run.answered("report").await?;
+    let results = run.tool_results();
+    assert!(results[3].contains("Execution is settled."), "{results:?}");
+    assert!(
+        results
+            .iter()
+            .any(|result| result.contains("final_report_tool_execution_blocked")),
+        "{results:?}"
+    );
+    std::fs::write(&release, "")?;
+    run.answered("final answer").await?;
+    assert_eq!(run.answers().await?, ["report", "final answer"]);
+    assert!(run.holds(&child_result("success"))?);
+    run.s.finish().await
+}
+
 both! {
+    no_card_after_the_wait: exw_13_claude_no_card_after_the_wait, exw_13_agy_no_card_after_the_wait;
+    closing_after_the_delegation_reports: exw_14_claude_closes_after_delegating, exw_14_agy_closes_after_delegating;
     failure_after_delegating_still_waits: exw_10_claude_fails_after_delegating, exw_10_agy_fails_after_delegating;
     chat_waits_and_answers_once: exw_01_claude_chat_waits, exw_01_agy_chat_waits;
     steward_waits_for_its_worker: exw_02_claude_steward_waits, exw_02_agy_steward_waits;
